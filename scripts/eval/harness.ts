@@ -6,7 +6,7 @@
 import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import {
-  answerRequest, getRun, listOpenProposals, submitRun, updateSettings, withCoreContext, type World,
+  addProject, answerRequest, claimNextRun, finishRun, getRun, listOpenProposals, startSession, submitRun, trustProject, updateSettings, withCoreContext, type World,
 } from "@zirma/core";
 import { createPiEngine } from "@zirma/engine-pi";
 import { todoModule, addTodo, listTodos, type Todo } from "@zirma/module-todo";
@@ -22,6 +22,9 @@ export interface Seed {
   todos?: Array<{ title: string; due?: string; at?: string; startDate?: string }>;
   /** Local times "YYYY-MM-DD HH:MM", or `date` for whole days. */
   events?: Array<{ title: string; start?: string; end?: string; date?: string; mine?: boolean; attendees?: number; invite?: boolean; location?: string }>;
+  /** Conversations held before this one, each a list of [what the user said, what was answered], `daysAgo` days back.
+   * `session`: a development session in a project, which recall must never find (docs/design/memory.md 4.2). */
+  chats?: Array<{ daysAgo: number; turns: Array<[string, string]>; session?: boolean }>;
 }
 
 export interface CalendarStep { op: string; title: string; start?: string; end?: string; date?: string; endDate?: string; location?: string; notes?: string; event?: string; response?: string; repeat?: { every: string; until?: string }; preview: string }
@@ -120,6 +123,29 @@ function seedTodos(world: World, s: Seed): void {
   withCoreContext({ actor: "user" }, () => { for (const todo of s.todos ?? []) addTodo(world, todo); });
 }
 
+/** Earlier conversations, written straight into the world as finished turns: no model is called for them. */
+function seedChats(world: World, s: Seed, dataDir: string): void {
+  let count = 0;
+  for (const chat of s.chats ?? []) {
+    let conversationId: string | undefined;
+    if (chat.session) {
+      const path = join(dataDir, `project-${count}`);
+      mkdirSync(path, { recursive: true });
+      const project = addProject(world, { path });
+      trustProject(world, project.id);
+      conversationId = startSession(world, { projectId: project.id, title: chat.turns[0][0] }).id;
+    }
+    let now = Date.now() - chat.daysAgo * 86_400_000;
+    for (const [said, reply] of chat.turns) {
+      const { run } = withCoreContext({ actor: "user" }, () => submitRun(world, { requestId: `seed-chat-${++count}`, goal: said, profile: chat.session ? "developer" : "assistant", conversationId, now }));
+      conversationId = run.conversationId;
+      claimNextRun(world, "seed", { now });
+      finishRun(world, run.id, "seed", { status: "completed", reply }, { now });
+      now += 60_000;
+    }
+  }
+}
+
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export async function runScenario(scenario: Scenario, options: { root: string; model?: string; thinking?: string; locale?: string; timeoutMs?: number }): Promise<Result> {
@@ -137,6 +163,7 @@ export async function runScenario(scenario: Scenario, options: { root: string; m
       locale: options.locale ?? "zh", preferredName: "Sam", model: options.model ?? null, thinking: options.thinking ?? null,
     }));
     seedTodos(world, scenario.seed ?? BASE_SEED);
+    seedChats(world, scenario.seed ?? BASE_SEED, dataDir);
     await home.syncModule("calendar");
     const before = new Map(listTodos(world, { includeDone: true, includeArchived: true }).map((todo) => [todo.id, todo]));
     let conversationId: string | undefined;
