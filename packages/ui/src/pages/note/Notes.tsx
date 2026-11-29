@@ -2,13 +2,15 @@
  * the user's pages as a tree, and the pages the assistant keeps. On the right, one page: its icon, its title (the
  * file name), its words written as they look, the pages under it and the pages that mention it. Every page has a
  * history, and a change in it can be taken back. A file changed elsewhere is never written over: the page asks. */
-import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { CoreEvent, Proposal, Run } from "@zirma/protocol";
 import type { HistoryEntry, NotePage, NotesSnapshot, PageDetail, Suggestion, TidyStart, TidyState } from "@zirma/module-notes/types";
 import { PAGE_ICONS } from "@zirma/module-notes/types";
 import { useClient } from "../../client.tsx";
 import { useNotesAddresses } from "./addresses.ts";
+import { useMadeFromNotes, useTidying } from "./tidying.ts";
+import { useTransient } from "../../transient.ts";
 import { intlLocale, t } from "../../i18n/index.ts";
 import { Icon } from "../../shell/icons.tsx";
 import { when } from "../../shell/Nav.tsx";
@@ -16,7 +18,7 @@ import { NoteEditor, type EditorHandle, type SaveState } from "./NoteEditor.tsx"
 import { PageGlyph } from "./pageIcons.tsx";
 import { CheatSheet } from "./CheatSheet.tsx";
 import { KeptView } from "./KeptView.tsx";
-import { TidyLine, TidyRules, worthTidying, type Pasted } from "./Tidy.tsx";
+import { TidyLine, TidyRules, worthTidying } from "./Tidy.tsx";
 import { pastedWords } from "../../shell/pasted.ts";
 import type { PageLine } from "../../shell/about.ts";
 import type { Selected } from "./ask.ts";
@@ -39,6 +41,8 @@ function useOp(): (name: string, input: unknown) => Promise<OpAnswer> {
 }
 
 const byTime = (a: NotePage, b: NotePage) => b.mtime - a.mtime;
+/** The pages a page is under: `a/b/c` is under `a` and `a/b`. */
+const pagesAbove = (id: string) => id.split("/").slice(0, -1).map((_, i, parts) => parts.slice(0, i + 1).join("/"));
 
 /** Recent's groups (prototype/notes-home.html B): which day a page was last changed, and the time or date beside it. */
 type Day = "today" | "yesterday" | "earlier";
@@ -177,9 +181,8 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
   // Tidying (docs/design/notes-zirma.md 2.2): the one being done or just done on the open page, and one that was on
   // this page a moment ago and now names another: the page was given its name, and the window follows it there.
   const tidyAll = useMemo(() => snapshot?.tidy ?? [], [snapshot]);
-  const tidy = at ? tidyAll.findLast((one) => one.page === at) ?? null : null;
-  const shownTidy = useRef<{ id: string; page: string } | null>(null);
-  const renamed = at && shownTidy.current?.page === at ? tidyAll.find((one) => one.id === shownTidy.current!.id && one.page !== at) : undefined;
+  const tidying = useTidying({ at, tidyAll, close: (id) => void op("note.tidy_close", { id }), onRenamed: (to) => openNew(to) });
+  const { tidy, renamed, starting, setStarting, offers, offer, madeFor, setMadeFor } = tidying;
   const gone = !!(at && detail && detail.fp !== null && snapshot && !pages.some((page) => page.id === at) && !isKnown(at) && !renamed);
   const listed = useMemo(() => new Set((todos ?? []).filter((todo) => todo.source?.kind === "note").map((todo) => todo.source!.ref)), [todos]);
   const exists = (target: string) => {
@@ -194,7 +197,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
   const [menu, setMenu] = useState<"more" | "icon" | "move" | null>(null);
   const [moveFilter, setMoveFilter] = useState("");
   const [sheet, setSheet] = useState<{ path: string; text: string } | null>(null);
-  const [toast, setToast] = useState<{ text: string; undo?: () => void; look?: () => void } | null>(null);
+  const [toast, setToast] = useTransient<{ text: string; undo?: () => void; look?: () => void }>(6000);
   /** The words to flash in the page being opened (from a source number on one of the assistant's pages). */
   const [flash, setFlash] = useState<{ page: string; words: string } | null>(null);
   const suggestions = useMemo(() => snapshot?.suggestions ?? [], [snapshot]);
@@ -209,49 +212,25 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
   const made = useRef(new Set<string>());
   const touched = useRef(new Set<string>());
   const [choose, setChoose] = useState<{ name: string; pages: NotePage[] } | null>(null);
-  /** Pages something was pasted into while they were empty: each may be tidied, until the user says no. */
-  const [offers, setOffers] = useState<Record<string, Pasted>>({});
-  const offered = useRef(new Map<string, Pasted>());
-  /** The page whose tidying was just asked for (and the tidying, once the home node has answered), until the page
-   * list from the home node carries it. */
-  const [starting, setStarting] = useState<{ page: string; id: string | null } | null>(null);
-  /** A line the page says once instead of tidying (the web is off for a page that is only an address). */
-  const [tidyNote, setTidyNote] = useState<{ page: string; text: string } | null>(null);
-  /** The page the assistant just made from what was said in the bar, and whether pasted words went with it. */
-  const [madeFor, setMadeFor] = useState<{ page: string; pasted: boolean } | null>(null);
   const [rulesOpen, setRulesOpen] = useState(false);
   /** Words pasted onto Recent, for the page made for them. */
   const pending = useRef<{ page: string; text: string } | null>(null);
-  /** What leaving the open page closes: the line a finished tidying left there. */
-  const leaving = useRef<TidyState | null>(null);
 
   const page = at ? pages.find((one) => one.id === at) ?? null : null;
-  // A drop shows its order at once; the page list from the home node takes over once it has it.
+  const mtime = page?.mtime;
+  // A drop shows its order at once; the page list from the home node takes over once it has it (put down while
+  // rendering, so the order never flickers back).
   const [placed, setPlaced] = useState<{ parent: string | null; ids: string[] } | null>(null);
-  useEffect(() => {
-    if (placed && placed.ids.every((id, rank) => pages.find((one) => one.id === id)?.rank === rank)) setPlaced(null);
-  }, [pages, placed]);
+  if (placed && placed.ids.every((id, rank) => pages.find((one) => one.id === id)?.rank === rank)) setPlaced(null);
   const yours = pages.filter((one) => !one.zirma)
     .map((one) => (placed && one.parent === placed.parent && placed.ids.includes(one.id) ? { ...one, rank: placed.ids.indexOf(one.id) } : one));
   const kept = pages.filter((one) => one.zirma);
 
-  useEffect(() => {
-    if (!toast) return;
-    const timer = window.setTimeout(() => setToast(null), 6000);
-    return () => window.clearTimeout(timer);
-  }, [toast]);
-
-  useEffect(() => {
-    const kept = snapshot?.kept;
-    if (!snapshot) return;
-    if (seenKept.current === undefined) { seenKept.current = kept?.entry ?? null; return; }
-    if (!kept || kept.entry === seenKept.current) return;
-    seenKept.current = kept.entry;
-    // Only a change of the last few minutes: an old one is in the page's history.
-    if (Date.now() - Date.parse(kept.at) > 5 * 60_000) return;
-    const name = kept.page.split("/").pop()!;
+  // The assistant changed one of its pages: told once, with Look and Undo. What it had done before this page first
+  // looked is not new, and a change older than a few minutes is only in the page's history.
+  const keptChanged = useEffectEvent((kept: { page: string; entry: string }) => {
     setToast({
-      text: t("notes.kept.updated", { title: name }),
+      text: t("notes.kept.updated", { title: kept.page.split("/").pop()! }),
       look: () => void openPage(kept.page),
       undo: async () => {
         const answer = await op("note.undo", { entry: kept.entry });
@@ -259,7 +238,15 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
         else if (at === kept.page) await reload(kept.page).catch(() => {});
       },
     });
-  }, [snapshot?.kept?.entry]);
+  });
+  useEffect(() => {
+    if (!snapshot) return;
+    const kept = snapshot.kept;
+    if (seenKept.current === undefined) { seenKept.current = kept?.entry ?? null; return; }
+    if (!kept || kept.entry === seenKept.current) return;
+    seenKept.current = kept.entry;
+    if (Date.now() - Date.parse(kept.at) <= 5 * 60_000) keptChanged(kept);
+  }, [snapshot]);
 
   // The page's words, read when it opens.
   useEffect(() => {
@@ -274,47 +261,20 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
       setTitle(found.title);
       loadedAt.current = found.mtime;
     }).catch(() => {});
-    // The way to this page is open in the tree.
-    setOpen((was) => {
-      const next = new Set(was);
-      for (let up = at.includes("/") ? at.slice(0, at.lastIndexOf("/")) : null; up; up = up.includes("/") ? up.slice(0, up.lastIndexOf("/")) : null) next.add(up);
-      return next;
-    });
-    return () => {
-      live = false;
-      // Leaving a page made here and never touched: it is not kept (the home node checks it is as it was made).
-      if (made.current.delete(at) && !touched.current.has(at)) void op("note.discard", { id: at });
-      // The line a finished tidying left here goes with the page.
-      if (leaving.current?.page === at) void op("note.tidy_close", { id: leaving.current.id });
-      setTidyNote(null);
-      setMadeFor((was) => (was?.page === at ? null : was));
-    };
+    return () => { live = false; };
+  }, [api, at]);
+  // The way to the open page is open in the tree.
+  useEffect(() => {
+    if (at) setOpen((was) => new Set([...was, ...pagesAbove(at)]));
   }, [at]);
-  // After the cleanup above has run for the page that was left.
-  useEffect(() => {
-    leaving.current = tidy && (tidy.state === "done" || tidy.state === "failed") ? tidy : null;
-    if (tidy) shownTidy.current = { id: tidy.id, page: tidy.page };
-    else if (shownTidy.current?.page !== at) shownTidy.current = null;
-  });
-  // The page was given its name by the tidying: the window goes with it.
-  useEffect(() => {
-    if (renamed) openNew(renamed.page);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [renamed?.page]);
-  // The home node has it: the line now comes from there. A page that was tidied is not offered again.
-  useEffect(() => {
-    if (starting?.id && tidyAll.some((one) => one.id === starting.id)) setStarting(null);
-    const over = tidyAll.filter((one) => (one.state === "done" || one.state === "held") && offers[one.page]);
-    if (over.length) setOffers((was) => Object.fromEntries(Object.entries(was).filter(([page]) => !over.some((one) => one.page === page))));
-  }, [tidyAll, starting, offers]);
-  // A tidying that was stopped at once never shows up: the line does not wait for it for ever.
-  useEffect(() => {
-    if (!starting) return;
-    const timer = window.setTimeout(() => setStarting(null), 8000);
-    return () => window.clearTimeout(timer);
-  }, [starting]);
+  // Leaving a page made here and never touched: it is not kept (the home node checks it is as it was made).
+  const discard = useEffectEvent((id: string) => void op("note.discard", { id }));
+  useEffect(() => () => {
+    if (at && made.current.delete(at) && !touched.current.has(at)) discard(at);
+  }, [at]);
 
   // Pasting onto Recent, with the cursor nowhere: a new page at the top, with the words in it.
+  const pasteOnRecent = useEffectEvent((text: string) => void pasteNew(text));
   useEffect(() => {
     if (at) return;
     const onPaste = (event: ClipboardEvent) => {
@@ -322,54 +282,48 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
       const text = event.clipboardData?.getData("text/plain")?.trim();
       if (!text) return;
       event.preventDefault();
-      void pasteNew(text);
+      pasteOnRecent(text);
     };
     window.addEventListener("paste", onPaste);
     return () => window.removeEventListener("paste", onPaste);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [at]);
 
   // A page the assistant made from what was said in the bar under this page: opened, unless words are being written
   // in another page right now (then it is only told).
-  const seenMade = useRef<Set<string> | null>(null);
-  useEffect(() => {
-    const asked = (runs ?? []).filter((run) => run.context?.view === "note.list");
-    const events = asked.flatMap((run) => (receipts?.[run.id] ?? []).filter((event) => event.kind === "note.created" && event.actor === "alfred").map((event) => ({ event, run })));
-    if (!seenMade.current) { seenMade.current = new Set(events.map((one) => one.event.id)); return; }
-    // Only what was made just now: an older turn read in later (a conversation scrolled back) opens nothing.
-    const fresh = events.filter((one) => !seenMade.current!.has(one.event.id) && Date.now() - Date.parse(one.event.at) < 60_000);
-    for (const one of events) seenMade.current.add(one.event.id);
-    const last = fresh.at(-1);
-    const id = last ? String(last.event.payload.page ?? "") : "";
-    if (!last || !id) return;
+  useMadeFromNotes(runs, receipts, (id) => {
     setMadeFor({ page: id, pasted: pastedWords.waiting() });
     if (document.activeElement?.closest(".nt-doc")) setToast({ text: t("notes.tidy.madeToast", { title: id.split("/").pop()! }), look: () => void openPage(id) });
     else openNew(id);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [runs, receipts]);
+  });
 
   // Changed elsewhere (another app, an undo): taken in while nothing here is waiting to be saved.
   useEffect(() => {
-    if (!at || !page || !detail || page.mtime <= loadedAt.current) return;
-    loadedAt.current = page.mtime;
+    if (!at || mtime === undefined || !detail || mtime <= loadedAt.current) return;
+    loadedAt.current = mtime;
     api.query<PageDetail>("note.page", { id: at }).then((found) => {
       if (found.fp === editor.current?.fp() || editor.current?.dirty()) return;
       editor.current?.load(found.text, found.fp);
       setDetail(found);
     }).catch(() => {});
-  }, [page?.mtime, at, detail]);
+  }, [api, at, mtime, detail]);
 
   // A suggestion made on the open page after it was read (a tidying suggests where the page belongs once it has
   // written it): the page's suggestions are read again.
   const waiting = suggestions.filter((one) => one.page === at).map((one) => one.id).sort().join(",");
+  const shown = detail && detail.id === at ? (detail.suggestions ?? []).map((one) => one.id).sort().join(",") : null;
   useEffect(() => {
-    if (!at || detail?.id !== at || (detail.suggestions ?? []).map((one) => one.id).sort().join(",") === waiting) return;
+    if (!at || shown === null || shown === waiting) return;
     api.query<PageDetail>("note.page", { id: at }).then((found) => setDetail((was) => (was && was.id === found.id ? { ...was, suggestions: found.suggestions } : was))).catch(() => {});
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [waiting, at, detail?.id]);
+  }, [api, at, shown, waiting]);
 
   const refreshHistory = () => { if (at) api.query<HistoryEntry[]>("note.history", { id: at }).then(setHistory).catch(() => {}); };
-  useEffect(() => { if (historyOpen) refreshHistory(); }, [historyOpen, at, page?.mtime]);
+  // Read again while it is open and the page changes; an answer for a page already left is not shown.
+  useEffect(() => {
+    if (!historyOpen || !at) return;
+    let live = true;
+    api.query<HistoryEntry[]>("note.history", { id: at }).then((found) => { if (live) setHistory(found); }).catch(() => {});
+    return () => { live = false; };
+  }, [api, historyOpen, at, mtime]);
 
   /** Opens a page this window has just made or moved, which the page list may not have yet. */
   const openNew = (id: string) => {
@@ -415,11 +369,6 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
     openNew(made.id);
   };
 
-  const offer = (id: string, pasted: Pasted | null) => {
-    if (pasted) offered.current.set(id, pasted);
-    setOffers((was) => { const next = { ...was }; if (pasted) next[id] = pasted; else delete next[id]; return next; });
-  };
-
   /** "Tidy into a note": the page as it is saved now goes to the model (the home node starts it, with a permit for
    * exactly this version). */
   const tidyNow = async () => {
@@ -429,16 +378,16 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
     const fp = editor.current?.fp() ?? detail.fp;
     if (!fp) return;
     setStarting({ page: id, id: null });
-    setTidyNote(null);
+    tidying.setNote(null);
     const answer = await notes.tidy({ library: detail.library, id, fp });
     if (answer?.ok) {
       // Known by its id from here on: finished quickly, it may come back already under the page's new name.
-      shownTidy.current = { id: answer.id, page: id };
+      tidying.follow({ id: answer.id, page: id });
       setStarting({ page: id, id: answer.id });
       return;
     }
     setStarting(null);
-    if (answer?.reason === "web_off") { offer(id, null); setTidyNote({ page: id, text: t("notes.tidy.webOff") }); }
+    if (answer?.reason === "web_off") { offer(id, null); tidying.setNote({ page: id, text: t("notes.tidy.webOff") }); }
     else setToast({ text: t(answer?.reason === "changed" ? "notes.tidy.changed" : answer ? "notes.failed" : "notes.offline") });
   };
 
@@ -461,8 +410,8 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
     const answer = await op(name, { id: state.id });
     if (answer.ok === false || !answer.id) { setToast({ text: t(UNDO_WHY[answer.reason ?? "changed"] ?? "notes.undo.changed") }); return; }
     // Taken back, the page is what was pasted again, and can be tidied again.
-    const was = offered.current.get(detail.id);
-    if (name === "note.tidy_undo" && was) { offered.current.set(answer.id, was); offer(answer.id, was); }
+    const was = tidying.pasted(detail.id);
+    if (name === "note.tidy_undo" && was) offer(answer.id, was);
     if (answer.id !== detail.id) openNew(answer.id);
     else await reload(detail.id).catch(() => {});
     refreshHistory();
@@ -703,7 +652,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
     : tidy?.state === "held" ? <TidyLine kind="held" onDecline={() => void op("note.tidy_close", { id: tidy.id })} onApply={() => void settleTidy("note.tidy_apply", tidy)}
         onLook={() => void api.query<{ text?: string }>("note.held", { id: tidy.id }).then((found) => { if (found.text !== undefined) setSheet({ path: t("notes.tidy.heldTitle"), text: found.text }); }).catch(() => {})} />
     : tidy?.state === "failed" ? <TidyLine kind="failed" onAgain={() => void tidyNow()} onClose={() => void op("note.tidy_close", { id: tidy.id })} />
-    : tidyNote?.page === at ? <TidyLine kind="note" text={tidyNote.text} onClose={() => setTidyNote(null)} />
+    : tidying.note?.page === at ? <TidyLine kind="note" text={tidying.note.text} onClose={() => tidying.setNote(null)} />
     : madeFor?.page === at ? <TidyLine kind="made" pasted={madeFor.pasted} onUndo={() => void unmake()} onClose={() => setMadeFor(null)} />
     : offers[at] ? <TidyLine kind="offer" pasted={offers[at]} first={!snapshot?.tidied} busy={!!starting} onTidy={() => void tidyNow()} onSkip={() => offer(at, null)} onRules={() => setRulesOpen(true)} />
     : null;
