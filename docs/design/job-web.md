@@ -1,6 +1,6 @@
 # 模块的后台任务：能上网，点了就跑（草案）
 
-> 状态：v0.1（2026-11-27），**待你看**。没有代码。
+> 状态：v0.1（2026-11-27），**待你看**。没有代码。 **`goal-talk.md` v0.2（2026-11-28）取代了这份**：开头那场对话和建世界观都是有人在场的对话，不走后台任务；这份留着备查。
 > 起因：`goals.md` 第 6 节。G4（Zirma 查资料、写世界观）要一个带上网工具、用户一点就开始的后台任务，现在两样都没有。
 > 依据：`docs/design/web.md` §3.3、§5（已批准）；`docs/design/module-host.md` §2（草稿）；`docs/design/goals.md` 4.12、第 5 节；`packages/module-kit/src/index.ts`（`ModuleJob`、`jobProfiles`）；`packages/server/src/{profiles,note-compile}.ts`；`packages/server/src/web/tools.ts`；`packages/core/src/{executor,runs}.ts`；`docs/research/goals-trial/`。
 > 标记：**【事实】** 读代码或文档核实过；**【已定】** 别的文档里批准过的；没有标记的是本草案的【建议】。
