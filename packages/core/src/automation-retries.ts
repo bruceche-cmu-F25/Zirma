@@ -7,6 +7,7 @@
  * Apart from automations.ts and runs.ts, which both need it (and automations.ts imports runs.ts). Reads the database only.
  */
 import type { DatabaseSync } from "node:sqlite";
+import { RUN_WORK_SQL } from "./events.ts";
 
 /** How long after a try ends the next one starts; as many tries again as there are waits. */
 export const RETRY_AFTER_MS: readonly number[] = [2 * 60_000, 10 * 60_000, 30 * 60_000];
@@ -27,9 +28,9 @@ export function scheduledAttempt(requestId: string): { slot: number; attempt: nu
   return match ? { slot: Number(match[1]), attempt: Number(match[2] ?? 0) } : null;
 }
 
-/** Whether a run did anything: an event under it that is not about the run itself. */
+/** Whether a run did anything: an event under it that is its work (not about the run itself, nor its reply being read). */
 export function leftSomething(db: DatabaseSync, runId: string): boolean {
-  return !!db.prepare("SELECT 1 FROM core_events WHERE run_id = ? AND kind NOT LIKE 'run.%' LIMIT 1").get(runId);
+  return !!db.prepare(`SELECT 1 FROM core_events WHERE run_id = ? AND ${RUN_WORK_SQL} LIMIT 1`).get(runId);
 }
 
 /** Whether a scheduled firing that ended failed or interrupted is to be tried again: it left nothing, it has tries

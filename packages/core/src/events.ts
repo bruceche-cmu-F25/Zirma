@@ -143,11 +143,16 @@ export function onEvents(world: World, listener: (kinds: ReadonlySet<string>) =>
   });
 }
 
-/** The work events (not lifecycle) written under each run, by run id. */
+/** Events written under a run that are not its work: the run's own lifecycle, and the user reading its reply
+ * (`conversation.read` names the reply by its run). Everything else under a run is something the run did. */
+export const RUN_WORK_SQL = "kind NOT LIKE 'run.%' AND kind != 'conversation.read'";
+export const isRunWork = (kind: string): boolean => !kind.startsWith("run.") && kind !== "conversation.read";
+
+/** The work events (not lifecycle, not bookkeeping) written under each run, by run id. */
 export function listRunReceipts(world: World, runIds: readonly string[]): Record<string, CoreEvent[]> {
   const receipts: Record<string, CoreEvent[]> = {};
   const rows = world.db.prepare(`SELECT * FROM core_events WHERE run_id IN (SELECT value FROM json_each(?))
-    AND kind NOT LIKE 'run.%' ORDER BY seq`).all(JSON.stringify(runIds));
+    AND ${RUN_WORK_SQL} ORDER BY seq`).all(JSON.stringify(runIds));
   for (const event of rows.map(toEvent)) (receipts[event.runId!] ??= []).push(event);
   return receipts;
 }

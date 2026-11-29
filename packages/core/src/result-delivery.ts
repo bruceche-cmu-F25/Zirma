@@ -2,6 +2,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { TEMPLATE_TEXT, type AutomationTemplate } from "./automation-templates.ts";
 import type { AwayDigest } from "./presence.ts";
 import { localeOf } from "./settings.ts";
+import { RUN_WORK_SQL } from "./events.ts";
 
 // A user can ask for delivery in the initial message or change their mind while it runs.
 // Match explicit requests in their own prose. An ordinary question asking for the answer in
@@ -56,7 +57,7 @@ export function resultDestination(db: DatabaseSync, run: DeliveryRun, status: st
   if (requested === false || (!run.automationId && !requested)) return null;
   // "Only when there is something": a run that changed nothing and proposed nothing stays quiet.
   if (options.notify === "changes" && status === "completed" && !requested &&
-      !db.prepare("SELECT 1 FROM core_events WHERE run_id = ? AND kind NOT LIKE 'run.%' LIMIT 1").get(run.id)) return null;
+      !db.prepare(`SELECT 1 FROM core_events WHERE run_id = ? AND ${RUN_WORK_SQL} LIMIT 1`).get(run.id)) return null;
   return {
     delivery: "inbox", ...(template ? { template } : {}),
     ...(options.layout === "sections" ? { layout: "sections" as const } : {}), ...(options.keep === "latest" ? { keep: "latest" as const } : {}),
