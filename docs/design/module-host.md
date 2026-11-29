@@ -1,6 +1,7 @@
 # 模块宿主：模块自己的后台、模块之间的桥、状态怎么刷、路由怎么写
 
-> 状态：v0.1 草稿（2026-11-26），**待 Bruce 看**。还没有代码。
+> 状态：v0.2（2026-11-28）。第 2、3 节 **Bruce 已批准**（2026-11-28：审计之后说「做第一和第二个」，第 7 节三条按建议），H1 已按它写了代码（第 8 节）。第 4、5 节还是提案；第 5.5 节（界面）是 v0.2 新加的，**Bruce 还没看过**。
+> v0.2 的改动：第 2、3 节按代码里真正需要的样子收窄了契约（没有单独的 `reactions`，改成 `start(host)` 里用 `host.onEvents`；`due` 自己交回「起了以后记什么」），原因写在各节里；加了第 5.5 节和第 8 节。
 > 起因：2026-11-26 对最近几个 PR（#14–#26）的架构检查，发现第 1 节这几处。
 > 依据：`docs/ARCHITECTURE.md` §5.8（模块契约）、§9.1（不写死）；`packages/module-kit/src/index.ts`；`packages/server/src/{cli,home,http,passes,notes,note-compile,note-todos,todo-sources}.ts`。
 >
@@ -9,11 +10,10 @@
 ## 0. 结论
 
 1. 模块契约（`ZirmaModule`）现在只管「被叫到时做什么」：操作、工具、快照、同步、投递。模块**自己要一直做的事**（看文件夹、定时跑任务、跟着别的模块的事件动）没有地方放，于是都写进了 `packages/server`，并且靠 `id === "note"` 加 `as unknown as` 找到模块。
-2. 【建议】契约加三样，都由主节点统一调度，模块只说「做什么」：
-   - `start(host) → stop`：模块自己的后台（看文件夹）。
-   - `reactions`：在某些事件之后做一件事（待办勾了，笔记里的方框跟着勾）。
-   - `jobs[*].due(world, now)`：后台任务什么时候该跑；主节点每 30 秒问一遍，到了就按任务自己的能力档起一个 run。
-3. 【建议】两个模块之间的事（笔记和待办、日历和待办）写成**桥**：一个小文件，声明它连哪两个模块，只用两边公开的函数，由主节点装上。server 不再认识任何具体模块。
+2. 契约加两样，都由主节点统一调度，模块只说「做什么」（v0.2，已做）：
+   - `start(host) → stop`：模块自己的后台（看文件夹、跟着事件动）。事件用注入进来的 `host.onEvents` 订阅。
+   - `jobs[*].due(world, clock)`：后台任务什么时候该跑；主节点每 30 秒问一遍，到了就按任务自己的能力档起一个 run。
+3. 两个模块之间的事（笔记和待办、日历和待办）写成**桥**：一个小文件，声明它连哪两个模块，只用两边公开的函数，由主节点装上（v0.2，已做）。server 除了组装点不再按名字找模块；还剩的几处见第 8 节。
 4. 【建议】`/api/state` 只在模块的快照**真的变了**时才重算：每个模块记一个版本号，它自己的事件来了才加一。
 5. 【建议】HTTP 路由改成一张表，每条写明谁能调（本机、配对设备、要开发权限）和请求体的 schema；检查由表统一做，不再每条路由手写。
 
@@ -37,53 +37,69 @@
 
 ## 2. 模块自己的后台
 
-【建议】`ZirmaModule` 加：
+【已批准，H1 已做】`ZirmaModule` 加两样（`packages/module-kit/src/index.ts`）：
 
 ```ts
-/** 主节点启动后调一次；返回的函数在关闭时调。只做模块自己的事：看它的文件夹、开它的定时器。 */
+/** 主节点起来以后调一次；返回的函数在关闭时调。只做模块自己的事：看它的文件夹、开它的定时器。 */
 start?(host: ModuleHost): () => void;
-
-/** 在这些事件之后（事务提交以后，不在事务里）做一件事。主节点合并同一刻的多个事件，一次调一回。 */
-reactions?: ReadonlyArray<{ after: readonly string[]; run(world: World, kinds: ReadonlySet<string>): void }>;
 
 interface ModuleJob {
   instructions: ...; tools: ...;
-  /** 这个任务现在该不该跑；该跑就给出这一次的目标。主节点每 30 秒问一次，同一个任务同一时间只有一个 run。 */
-  due?(world: World, now: number): { goal: string; title: string } | null;
-  /** run 起了以后告诉模块，它记下自己的状态。 */
-  started?(world: World, runId: string): void;
+  /** 这个任务现在该不该跑。主节点每 30 秒问一次（被叫醒时马上问）。模块在这里记自己的账
+   *（上一趟的 run 结束了就收尾、不用模型的活直接干掉），该跑就交回这一趟要起的 run。 */
+  due?(world: World, clock: JobClock): JobRun | null;
+}
+
+interface JobClock {
+  now: number;
+  /** 这个任务以前起的某个 run 现在怎样了（id 是模块自己记着的）。 */
+  runState(runId: string): "unfinished" | "completed" | "failed" | "gone";
+}
+
+interface JobRun {
+  requestId: string;   // 这一趟的唯一名字：同一趟不会起两个 run
+  goal: string;
+  title: string;       // 这个 run 的对话标题；对话一开始就归档，不算用户的对话，但留着可查
+  started(runId: string): void;   // run 起了，模块记下
+  failed?(error: unknown): void;  // 没起成，模块收尾
 }
 
 interface ModuleHost {
   world: World;
   log(message: string): void;
-  /** 让主节点马上问一遍 jobs 的 due，不等 30 秒（用户在对话里说「开一页」）。 */
-  wake(): void;
+  /** 每次提交记下了哪些事件，提交落地时就告诉你：记下要做什么，过后再做（定时器、setImmediate），不在里面写。 */
+  onEvents(listener: (kinds: ReadonlySet<string>) => void): () => void;
+  /** 马上把这个模块自己的镜像读一遍（它的 `sync`）。 */
+  sync(): Promise<void>;
 }
 ```
 
-- 主节点统一负责：定时、「同一任务只有一个 run」（用 core 的 `isRunUnfinished`）、run 的对话标题和归档、出错写日志。
-- `note-compile.ts` 里的判断（安静 5 分钟、每天一次、被叫到）挪进笔记模块的 `due`。
-- `notes.ts` 里的文件监听挪进笔记模块的 `start`。
-- 保存页面的专用地址（不走操作，免得自动保存把正文抄进事件日志）保留，但改成模块声明的 `routes`（第 5 节），不再是 server 里的特例。
+- 主节点统一负责（`packages/server/src/module-host.ts`）：定时、按任务自己的能力档（`<模块>-<任务>`）起 run、对话标题和归档、出错写日志。
+- `note-compile.ts` 的判断（安静 5 分钟、每天一次、被叫到）进了笔记模块的 `jobs.compile.due`；`link-file.ts` 的进了链接模块的 `jobs.file.due`。server 里这两个文件删了。
+- `notes.ts` 里的文件监听进了笔记模块的 `start`。
+- 保存页面的专用地址还在 `server/src/notes.ts`，等第 5 节的路由表做了再挪成模块声明的 `routes`。
+
+和 v0.1 不一样的两处，以及为什么：
+
+1. **没有单独的 `reactions`。** v0.1 想让主节点在事件之后统一调一个无状态的 `run(world, kinds)`。真正要搬的两处都做不成这样：笔记和待办的那一处要记着每条待办上次是不是勾着；日历和待办的那一处要在提交落地的当下判断「这是不是我自己刚写的」，晚一拍就会多跑一遍。所以只留一个生命周期钩子 `start(host)`，订阅事件用注入进来的 `host.onEvents`，语义和 core 的 `onEvents` 完全一样。契约更小，行为不变。
+2. **`due` 自己交回 `started` / `failed`。** v0.1 是模块上另放一个 `started(world, runId)`。两个任务记账的方式不同（笔记记一趟的种类，链接记一趟的 id），让 `due` 把「起了以后记什么」连同目标一起交回来，主节点就不用知道任何一种。
 
 ## 3. 模块之间的桥
 
-【建议】
+【已批准，H1 已做】
 
 ```ts
-// modules/bridges/note-todo.ts（或者放在 todo 模块里，见第 7 节）
-export const noteTodoBridge = defineBridge({
-  between: ["note", "todo"],
-  reactions: [{ after: ["todo.completed", "todo.updated", "todo.added"], run(world) { ... } }],
-  start(host) { ... },   // 启动时对一遍账
-});
+/** 连着几个模块的一小段：只用它们公开的函数，不读它们的表。 */
+interface ModuleBridge {
+  between: readonly string[];              // 少一个，主节点就不装它，不报错
+  start(host: BridgeHost): () => void;     // BridgeHost = ModuleHost 去掉 sync
+}
 ```
 
-- 桥只调两边模块**导出的函数**，不读对方的表（这条和现在一样）。
-- 主节点只装「两头都在」的桥：少一个模块，桥就不装，不报错。
-- `cli.ts` 里的 `onMoved` 回调、`note-todos.ts`、`todo-sources.ts` 都变成桥。
-- 有了桥，`createNotesModule` 返回的额外方法（`library`、`indexChanged`）只给桥和模块自己的路由用，server 不用再按 id 找模块、也不用强转。
+- 桥是工厂函数造出来的，要用的模块在**启动文件里递进去**（构造注入），不按 id 去找，也不强转：`noteTodoBridge(notesModule)`、`calendarTodoBridge(calendarModule)`。
+- 两座桥都放在 `modules/todo/src/bridges.ts`（第 7 节第 1 条的建议：放进依赖的那一方）。
+- `note-todos.ts`、`todo-sources.ts` 从 server 里删了。保存页面时「方框勾了，待办跟着勾」原来是 server 的保存地址直接调待办模块；现在笔记模块有 `onSaved`，桥订阅它，保存地址只告诉笔记模块「存好了」。
+- `cli.ts` 是唯一的组装点：列出模块和桥，把它们递给主节点。目标模块要的 `onMoved` 还是在这里递（它本来就是构造注入）。server 的其他文件不再按名字找模块。
 
 ## 4. 状态刷新
 
@@ -107,12 +123,38 @@ route({ method: "POST", path: "/api/runs", access: "device", body: SubmitRunSche
 - 模块也能用同一个 `route` 声明自己的地址（笔记的保存、附件）。
 - 一次挪一组路由，每组挪完测试照样过；不一次重写。
 
+## 5.5 界面这一半（v0.2 新加，Bruce 还没看过）
+
+【事实】`packages/ui/src/shell/pages.tsx` 已经是一张登记表（`modulePage(...)`），但六个模块的页面定义都写在这一个文件里，页面组件散在 `packages/ui/src/` 顶层。加一个模块要改这个文件。
+
+【建议】
+
+- 每个模块的页面定义挪到自己的文件：`packages/ui/src/pages/<模块>.tsx`，只导出一个 `PageDef`（或几个）。`pages.tsx` 只剩「把它们收成一张表」和壳自己的页面（今天、通知、设置……）。
+- 页面组件跟着挪进同一个文件夹（`pages/todo/Todos.tsx` ……），一个模块的界面在一处。
+- `http.ts` 里 `/api/runs/:id/sources` 写死的 `"calendar"`、`"mail"` 改成模块声明的钩子（模块说「这条来源现在还在不在」），server 不再认识这两个名字。
+- 第一版**不做**运行时加载：私有模块的界面还是和 Zirma 一起构建，只是加一个模块等于加一个文件夹加表里一行。要不要做成不重新构建也能加，等真有私有模块再定。
+
 ## 6. 用户能自己建什么、改什么
 
 这份是内部结构，用户看不到。和用户有关的只有一条：私有模块（自己写的）能用同样的契约接进来，包括后台任务和桥；契约以外不需要改 Zirma 的代码。
 
 ## 7. 待定
 
-1. 桥放在哪：单独一个 `modules/bridges/`，还是放进「依赖的那一方」（笔记和待办的桥放进 todo）？【建议】先放进 todo 和笔记各自的目录里一个 `bridges.ts`，等桥多了再单独放。
-2. `reactions` 出错时要不要重试？【建议】第一版只写日志；需要「一定送到」的（比如对外改动）照旧走对外队列。
-3. 顺序：【建议】先做第 2、3 节（去掉 server 里的模块特例），再做第 4 节（性能），最后第 5 节（路由，量最大、风险最小，可以慢慢挪）。
+三条都按建议定了（Bruce 2026-11-28）：
+
+1. 桥放在哪：放进依赖的那一方（`modules/todo/src/bridges.ts`），等桥多了再单独放。
+2. 事件之后的动作出错：只写日志；需要「一定送到」的照旧走对外队列。
+3. 顺序：先第 2、3 节（去掉 server 里的模块特例），再第 4 节（性能），最后第 5 节（路由）。
+
+还没定的：第 5.5 节（界面）整节。
+
+## 8. 落地
+
+| 步 | 内容 | 状态 |
+|---|---|---|
+| H1 | 契约加 `start`、`jobs.due`、桥；主节点的 `module-host.ts`；笔记的文件监听和整理、链接的自动归类、两座桥搬出 server；`cli.ts` 不再按名字找模块 | 已做（2026-11-28），没合 |
+| H2 | 第 5.5 节：界面每个模块一个文件夹；`sources` 钩子 | 等 Bruce 看第 5.5 节 |
+| H3 | 第 4 节：快照按版本号刷新 | 没做 |
+| H4 | 第 5 节：路由表；笔记的保存和附件地址变成模块声明的 `routes` | 没做 |
+
+H1 之后 server 里还认识具体模块的地方：`cli.ts`（组装点，应该的）、`notes.ts`（笔记的四个地址，等 H4）、`run-sources.ts` 和 `http.ts` 的 sources（等 H2）、`reminders.ts`（提醒读日历、待办、邮件的快照，另议）。

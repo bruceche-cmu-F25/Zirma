@@ -217,6 +217,14 @@ export function describeEvents(world: World, from: string, to: string): string {
 
 const Day = (description: string) => Type.Optional(Type.String({ pattern: "^\\d{4}-\\d{2}-\\d{2}$", description }));
 
+/** The calendar as a device is shown it: the events in the mirror's window, what is waiting to go out, and how each
+ * account's last read went. */
+export function calendarSnapshot(world: World): CalendarSnapshot {
+  const today = localDate();
+  const { from, to } = mirrorWindow(today);
+  return { today, from, to, events: listEvents(world, from, to), pending: pendingChanges(world), sources: calendarSources(world) };
+}
+
 export const calendarModule = defineModule({
   id: "calendar",
   title: "Calendar",
@@ -251,11 +259,7 @@ export const calendarModule = defineModule({
     "There is no tool to cancel or delete an event: say so, and that they can delete one they organize on the Calendar page here (open it with show_view); for someone else's meeting, propose declining it.",
     "Propose straight away from what they said, without asking first: an event with no end is one hour unless its kind suggests otherwise (an exam is two or three), a part of the day with no hour (\"afternoon\") is a hold over that part, and times are the user's local time. Say what you assumed in the summary; they change it there.",
   ].join(" "),
-  snapshot(world): CalendarSnapshot {
-    const today = localDate();
-    const { from, to } = mirrorWindow(today);
-    return { today, from, to, events: listEvents(world, from, to), pending: pendingChanges(world), sources: calendarSources(world) };
-  },
+  snapshot: calendarSnapshot,
   sync: { everyMs: 5 * 60_000, run: syncCalendar },
   deliver: deliverCalendar,
 });

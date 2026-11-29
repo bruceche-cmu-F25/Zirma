@@ -9,11 +9,12 @@ import { join } from "node:path";
 import { getConversation, getRun, listConversations, type EnginePort, type EngineRequest } from "@zirma/core";
 import { createNotesModule, indexLibrary, setCompile, ZIRMA_DIR } from "@zirma/module-notes";
 import { openHome } from "../src/index.ts";
-import { tickNoteCompile } from "../src/note-compile.ts";
+import { tickModuleJobs } from "../src/module-host.ts";
 
 test("a pass runs under the notes' profile, out of the user's chats, and writes only Zirma's page", async () => {
   const root = mkdtempSync(join(tmpdir(), "zirma-compile-notes-"));
-  const notes = createNotesModule({ defaultRoot: root });
+  // No waiting for the pages to be left alone.
+  const notes = createNotesModule({ defaultRoot: root, quietMs: 0 });
   const seen: EngineRequest[] = [];
   const engine: EnginePort = {
     async submit(request) {
@@ -24,14 +25,15 @@ test("a pass runs under the notes' profile, out of the user's chats, and writes 
     },
   };
   const home = openHome({ dataDir: mkdtempSync(join(tmpdir(), "zirma-compile-")), engine, modules: [notes] });
+  const tick = (now: number) => tickModuleJobs(home, now)[0]?.runId ?? null;
   try {
     const { library } = notes.library(home.world);
     writeFileSync(join(root, "V60 参数.md"), "粉水比 1:15\n");
     indexLibrary(home.world, library);
     // Off until the user switches it on.
-    assert.equal(tickNoteCompile(home, Date.now(), 0), null);
+    assert.equal(tick(Date.now()), null);
     setCompile(home.world, { enabled: true });
-    const runId = tickNoteCompile(home, Date.now(), 0);
+    const runId = tick(Date.now());
     assert.ok(runId);
     await home.idle();
     for (let i = 0; i < 50 && getRun(home.world, runId).run.state !== "completed"; i++) { await new Promise((resolve) => setTimeout(resolve, 20)); await home.idle(); }
@@ -47,7 +49,7 @@ test("a pass runs under the notes' profile, out of the user's chats, and writes 
     assert.match(readFileSync(join(root, ZIRMA_DIR, "咖啡.md"), "utf8"), /- 粉水比 1:15(（| \()\[\[V60 参数\]\][）)]/);
     assert.ok(!existsSync(join(root, "咖啡.md")));
     // Nothing changed since: no second pass.
-    assert.equal(tickNoteCompile(home, Date.now() + 1000, 0), null);
+    assert.equal(tick(Date.now() + 1000), null);
   } finally {
     home.close();
   }

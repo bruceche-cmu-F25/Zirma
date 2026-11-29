@@ -13,7 +13,9 @@ import { getRun, listAreas, updateSettings, withCoreContext } from "@zirma/core"
 import { createPiEngine } from "@zirma/engine-pi";
 import { createLinksModule, ensureTopic, listClips, listTopics, QUIET_MS, recordPage, saveClip, setAutoFile, topicPath, topicTree, updateClip, type Topic } from "@zirma/module-links";
 import { openHome } from "@zirma/server";
-import { tickLinkFile } from "../../packages/server/src/link-file.ts";
+import { tickModuleJobs } from "../../packages/server/src/module-host.ts";
+
+const tickLinkFile = (home: Parameters<typeof tickModuleJobs>[0], now: number) => tickModuleJobs(home, now)[0]?.runId ?? null;
 
 interface Page { path: string; title: string; description?: string; note?: string }
 interface Outcome { where: Record<string, string>; made: Topic[]; topics: Topic[]; reply: string; state: string }

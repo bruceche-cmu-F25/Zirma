@@ -44,10 +44,61 @@ export const RUN_LEVELS: readonly PermissionLevel[] = ["read", "local"];
 export interface ModuleJob {
   instructions: string | ((world: World) => string);
   tools: readonly ModuleTool[];
+  /** Whether a run of this job is due now. The home node asks every half minute. The module keeps its own books
+   * here (ends a pass whose run is over, does the part that needs no model) and answers the run to start, or null.
+   * A job without it is started only by code that names it. */
+  due?(world: World, clock: JobClock): JobRun | null;
   /** `given`: the job may also read the web addresses written in its own request (the one the home node started it
    * with), and no other. Left out, a job has nothing to do with the web. */
   web?: "given";
 }
+
+/** What a job is told when it is asked whether it is due. */
+export interface JobClock {
+  now: number;
+  /** How a run this job started earlier stands now (the module kept its id); `gone` when there is no such run. */
+  runState(runId: string): "unfinished" | "completed" | "failed" | "gone";
+}
+
+/** One run of a job, as the module wants it started. Its conversation is archived from the start: it is not one of
+ * the user's chats and never waits on them, but it is kept, so what was read and written can be looked at later. */
+export interface JobRun {
+  /** Names this start: asked twice with the same one, the home node starts one run. */
+  requestId: string;
+  goal: string;
+  /** The title of the run's conversation, in the user's language. */
+  title: string;
+  /** The run was started: the module notes its id. */
+  started(runId: string): void;
+  /** It could not be started: the module takes back what it set up for it. */
+  failed?(error: unknown): void;
+}
+
+/** What the home node hands a module that has work of its own to do (ZirmaModule.start). */
+export interface ModuleHost {
+  world: World;
+  /** For the operator's log. */
+  log(message: string): void;
+  /** Hears which kinds of events each commit recorded, as the commit lands. Note what there is to do and do it
+   * afterwards (a timer, setImmediate): never write from inside the listener. Returns what stops listening. */
+  onEvents(listener: (kinds: ReadonlySet<string>) => void): () => void;
+  /** Reads the module's own mirror again now (its `sync`); resolves when that pass is done. */
+  sync(): Promise<void>;
+}
+
+/** What a bridge is handed: a module's host without a mirror of its own to read. */
+export type BridgeHost = Omit<ModuleHost, "sync">;
+
+/** A small piece that joins modules (a to-do ticked in a note is finished on the todo list). It uses only what
+ * those modules offer in the open and never reads their tables; the code that puts the home node together hands it
+ * the modules it joins. The home node starts it only when every module it names is there. */
+export interface ModuleBridge {
+  /** The ids of the modules it joins. */
+  between: readonly string[];
+  /** Called once the home node is up; returns what stops it. */
+  start(host: BridgeHost): () => void;
+}
+export const defineBridge = (bridge: ModuleBridge): ModuleBridge => bridge;
 
 /** A domain operation a device invokes directly (a click, an edit). It has no permission level: a device's own
  * command is the user's decision. Levels say what a run may do, and belong to tools. */
@@ -103,8 +154,12 @@ export interface ZirmaModule {
   guidance?: string | ((world: World) => string);
   /** Work the module has a model do in the background, each under a profile of its own (`<module>-<job>`): what the
    * run is told it is, and the only tools it gets. Nobody is there (unattended), so only `read` and `local` tools are
-   * bound; a job's tools are offered to no other run. Started by the module's host code, never by the model. */
+   * bound; a job's tools are offered to no other run. Started by the home node when the job says it is due
+   * (`ModuleJob.due`), never by the model. */
   jobs?: Readonly<Record<string, ModuleJob>>;
+  /** Work of the module's own that goes on while the home node is up (watching its folder, following events).
+   * Called once the node is up; returns what stops it. What it needs of the node comes in `host`. */
+  start?(host: ModuleHost): () => void;
   /** The user removed an area: move what of this module's was in it to `moveTo`, or to no area. Runs in the same
    * transaction as the removal (`removeArea`). */
   areaRemoved?(world: World, id: string, moveTo: string | null): void;

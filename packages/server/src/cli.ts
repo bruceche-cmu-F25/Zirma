@@ -6,8 +6,8 @@
 import { parseArgs } from "node:util";
 import { join } from "node:path";
 import { createPiEngine } from "@zirma/engine-pi";
-import { moveNoteSources, todoModule } from "@zirma/module-todo";
-import { calendarModule } from "@zirma/module-calendar";
+import { calendarTodoBridge, moveNoteSources, noteTodoBridge, todoModule } from "@zirma/module-todo";
+import { calendarModule, calendarSnapshot } from "@zirma/module-calendar";
 import { mailModule } from "@zirma/module-mail";
 import { linksModule } from "@zirma/module-links";
 import { createNotesModule } from "@zirma/module-notes";
@@ -26,13 +26,10 @@ import { GoogleConnections } from "./google.ts";
 import { createCredentialStore, McpConnectors, ModelAccounts, Skills } from "@zirma/engine-pi";
 import { adoptLegacyEnv, checkStage, currentStage, recordDomainEvent } from "@zirma/core";
 import { defaultSecretStore } from "./secrets.ts";
-import { watchTodoSources } from "./todo-sources.ts";
 import { watchReminders } from "./reminders.ts";
 import { moveRenamedFolders } from "./rename.ts";
-import { defaultNotesRoot, watchNotes } from "./notes.ts";
-import { watchNoteCompile } from "./note-compile.ts";
-import { watchLinkFile } from "./link-file.ts";
-import { watchNoteTodos } from "./note-todos.ts";
+import { defaultNotesRoot } from "./notes.ts";
+import { hostModules } from "./module-host.ts";
 
 // The notes module needs the data directory for its default library, so the list is made once that is known.
 const baseModules = [todoModule, calendarModule, mailModule, linksModule];
@@ -55,6 +52,9 @@ const dataDir = values["data-dir"] ?? defaultDataDir();
 const notesModule = createNotesModule({ defaultRoot: defaultNotesRoot(dataDir), onMoved: (world, from, to) => { moveNoteSources(world, from, to); } });
 // A goal is a folder of the notes (docs/design/goals.md 4.1): the goals module reads and writes through the notes' library.
 const MODULES = [...baseModules, notesModule, createGoalsModule({ notes: notesModule, onMoved: (world, from, to) => { moveNoteSources(world, from, to); } })];
+// What joins them: calendar events become todos by themselves (which ones is the user's choice, on the Todos page),
+// and a note's to-do and its todo are ticked together. Each is handed the module it reads from.
+const BRIDGES = [calendarTodoBridge(calendarSnapshot), noteTodoBridge(notesModule.tasks)];
 // A development run never opens production's world or its keychain (core stage.ts).
 const crossing = checkStage(dataDir);
 if (crossing) {
@@ -112,18 +112,11 @@ if (command === "serve") {
   remote.events.on("revoked", (id) => { push.unsubscribe(id); home.outlets.forget(id); });
   // The phones' notifications: one more outlet the home node's attention can hand a notice to.
   home.reach(() => push.reaches());
-  // Calendar events become todos by themselves (which ones is the user's choice, on the Todos page).
-  const stopTodoSources = watchTodoSources(home.world, calendarModule, log);
   // Events about to start, todos about to be due, mail from the people the user named: told on Zirma's own.
   const stopReminders = watchReminders({ world: home.world, modules: home.modules, syncModule: home.syncModule }, log);
-  // The notes folder: another app's changes are read in a moment after they happen.
-  const stopNotes = watchNotes(home, log);
-  // Zirma's layer of the notes: its passes through them, run in the background.
-  const stopNoteCompile = watchNoteCompile(home, log);
-  // Links filed on their own, once the user switched it on (or pressed the Unfiled button).
-  const stopLinkFile = watchLinkFile(home, log);
-  // A note's to-do finished or reopened on the todo list: its box in the note follows (and the other way round on save).
-  const stopNoteTodos = watchNoteTodos(home.world, home.modules.find((module) => module.id === "note") as unknown as Parameters<typeof watchNoteTodos>[1], log);
+  // What the modules do on their own (the notes folder is watched, the notes are gone through, links are filed), and
+  // the bridges between them.
+  const stopModules = hostModules(home, BRIDGES);
   // Speech to text for every device; the model loads when someone starts talking.
   const voice = new Transcriber({ log });
   const speaker = new Speaker({ log, secrets: defaultSecretStore(dataDir) });
@@ -148,12 +141,8 @@ if (command === "serve") {
   });
   ingress.on("error", (error: NodeJS.ErrnoException) => log(`ingress port ${ingressPort} unavailable (${error.code ?? error.message}); other devices cannot connect`));
   const stop = async () => {
-    stopTodoSources();
     stopReminders();
-    stopNotes();
-    stopNoteCompile();
-    stopLinkFile();
-    stopNoteTodos();
+    stopModules();
     voice.close();
     speaker.close();
     google.close();
