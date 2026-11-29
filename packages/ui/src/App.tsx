@@ -4,6 +4,7 @@ import { ApiError, api, deviceId } from "./api.ts";
 import { desktop } from "./desktop.ts";
 import { resumePush } from "./push.ts";
 import { useRoute } from "./shell/useRoute.ts";
+import { refreshMemory } from "./notes/memory.ts";
 import { ZirmaPanel, figureState } from "./shell/ZirmaPanel.tsx";
 import { Welcome } from "./shell/Welcome.tsx";
 import { FirstRun, type TourStop } from "./shell/FirstRun.tsx";
@@ -213,6 +214,8 @@ function Workspace({ state, alfred }: { state: StateResponse; alfred: Zirma }) {
   const [showArchive, setShowArchive] = useState(false);
   const [archived, setArchived] = useState<{ conversation: Conversation; reopen?: () => boolean } | null>(null);
   const dismissArchive = useCallback(() => setArchived(null), []);
+  // A fact taken back, put back or answered, here or on another device: the lines about it under replies follow.
+  useEffect(() => onEvent((event) => { if (event.kind.startsWith("note.")) refreshMemory(); }), [onEvent]);
   useEffect(() => onEvent((event) => {
     if (event.kind !== "conversation.archived" || !event.payload.deferred) return;
     const id = event.subject?.slice("conversation:".length);
@@ -369,9 +372,11 @@ function Workspace({ state, alfred }: { state: StateResponse; alfred: Zirma }) {
     else setLayout({ alfred: layout.alfred === "closed" ? "open" : "closed" });
   }, [phone, layout.alfred, setLayout]);
 
-  // A bare page (Code) takes the room Zirma's panel would; on a phone the panel is a sheet anyway.
+  // A bare page draws its own top. One that is itself a conversation (Code, Chats) also takes the room Zirma's panel
+  // and ask bar would; Notes keeps both. On a phone the panel is a sheet anyway.
   const bare = !!current?.bare;
-  const alfredMode = phone ? (sheet === "alfred" ? "open" : "closed") : bare ? "closed" : layout.alfred;
+  const solo = bare && !current?.ask;
+  const alfredMode = phone ? (sheet === "alfred" ? "open" : "closed") : solo ? "closed" : layout.alfred;
   const size = widths(layout, viewport, alfredMode === "open");
   /** The sidebar as drawn: folded away when the window has no room for it beside Zirma. */
   const navMode = size.navMode;
@@ -402,7 +407,7 @@ function Workspace({ state, alfred }: { state: StateResponse; alfred: Zirma }) {
     if (key) goPage(key);
   };
   // The page a question is asked from, unless Zirma spans the window and the page is out of sight.
-  const view = pageView(current, state);
+  const view = pageView(current, state, route.item);
   const pageTitle = (key: string) => pages.find((page) => page.key === key)?.title;
   const automationOf = (id: string) => { const found = state?.automations?.find((automation) => automation.id === id); return found ? automationTitle(found) : undefined; };
 
@@ -454,13 +459,13 @@ function Workspace({ state, alfred }: { state: StateResponse; alfred: Zirma }) {
   }, [selected, go, context]);
   const line = useMemo(() => ({ about: about?.key ?? null, attach, ask: askPicked, revise: revisePicked }), [about?.key, attach, askPicked, revisePicked]);
   /** The ask bar is where Zirma is talked to: its panel is closed and the page leaves it room. */
-  const barHere = !phone && !bare && alfredMode === "closed";
+  const barHere = !phone && !solo && alfredMode === "closed";
   /** From the palette: the answer comes out of the ask bar when it is there, else in the panel. */
   const askAnywhere = useCallback((text: string) => {
-    if (phone && !bare) setAsking(true);
+    if (phone && !solo) setAsking(true);
     else if (!barHere) showZirma();
     ask(text).catch(() => {});
-  }, [ask, phone, bare, barHere, showZirma]);
+  }, [ask, phone, solo, barHere, showZirma]);
 
   // The Mac app: a notification was clicked, or the hotkey brought the window up.
   useEffect(() => desktop?.onFocusRun((runId) => openRun(runId)), [openRun]);
@@ -563,6 +568,9 @@ function Workspace({ state, alfred }: { state: StateResponse; alfred: Zirma }) {
     onFolder: (id) => goTo("link.list", id),
     onPlace: (url) => { window.open(url, "_blank", "noopener,noreferrer"); },
   };
+  // Under the Notes page the bar finds its pages first (everywhere else ⌘K finds them).
+  const notePages = current && moduleOf(current) === "note" ? snapshotOf(state, "note")?.pages : undefined;
+  const barFind: FindSources = notePages ? { ...find, notes: { pages: notePages, onOpen: (id) => goTo("note.list", id) } } : find;
 
   // On a phone, a swipe in from the screen's edge goes to the page beside this one in the dock (swipe.ts). Not while
   // something is laid over the page.
@@ -649,7 +657,7 @@ function Workspace({ state, alfred }: { state: StateResponse; alfred: Zirma }) {
             })}</div>
             {/* Under the page: the page's own controls are at its top, Zirma and search at its foot. */}
             {barHere && (
-              <AskBar state={state} selected={selected} figure={figure} suggestions={view?.suggestions ?? []} find={find} page={current.key} about={about} onAbout={setAbout}
+              <AskBar state={state} selected={selected} figure={figure} suggestions={view?.suggestions ?? []} find={barFind} page={current.key} about={about} onAbout={setAbout}
                 onAsk={ask} onOpen={showZirma} onProposal={showProposal} onEvent={onEvent} />
             )}
           </>
@@ -677,9 +685,9 @@ function Workspace({ state, alfred }: { state: StateResponse; alfred: Zirma }) {
 
       {phone && sheet !== "alfred" && (
         <Dock state={state} pages={listed} page={navigationPage} figure={figure} onPage={goPage} talk={quick}
-          onZirma={() => (asking || bare ? setSheet("alfred") : setAsking(true))} onMenu={() => setSheet("nav")}
-          ask={asking && !bare ? (
-            <AskBar dock state={state} selected={selected} figure={figure} suggestions={view?.suggestions ?? []} find={find} page={current?.key} about={about} onAbout={setAbout}
+          onZirma={() => (asking || solo ? setSheet("alfred") : setAsking(true))} onMenu={() => setSheet("nav")}
+          ask={asking && !solo ? (
+            <AskBar dock state={state} selected={selected} figure={figure} suggestions={view?.suggestions ?? []} find={barFind} page={current?.key} about={about} onAbout={setAbout}
               onAsk={ask} onOpen={() => setSheet("alfred")} onProposal={showProposal} onEvent={onEvent} onBack={() => { setAsking(false); setAbout(null); }} />
           ) : undefined} />
       )}

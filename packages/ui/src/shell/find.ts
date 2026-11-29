@@ -5,6 +5,7 @@ import type { LinksSnapshot } from "@zirma/module-links/types";
 import type { TodoSnapshot } from "@zirma/module-todo/types";
 import type { CalendarSnapshot } from "@zirma/module-calendar/types";
 import type { MailSnapshot } from "@zirma/module-mail/types";
+import type { NotePage } from "@zirma/module-notes/types";
 import { intlLocale, t } from "../i18n/index.ts";
 import type { IconName } from "./icons.tsx";
 
@@ -23,16 +24,19 @@ export interface FindSources {
   links?: Pick<LinksSnapshot, "places" | "folders">;
   onFolder?(id: string): void;
   onPlace?(url: string): void;
+  /** The notes, where the bar is under them: their pages are found first, by name. */
+  notes?: { pages: ReadonlyArray<Pick<NotePage, "id" | "title" | "file" | "zirma" | "mtime">>; onOpen(id: string): void };
   onPage(key: string): void;
   onSelect(id: string): void;
 }
 
 /** Everything whose name contains the words, pages first, then commands, then conversations (the newest few). With
- * no words: all pages and commands, and the last conversations. */
-export function findItems(query: string, { pages, commands, conversations, links, onFolder, onPlace, onPage, onSelect }: FindSources): FindItem[] {
+ * no words: all pages and commands, and the last conversations. Under the notes, their pages come before all of it. */
+export function findItems(query: string, { pages, commands, conversations, links, notes, onFolder, onPlace, onPage, onSelect }: FindSources): FindItem[] {
   const q = query.trim().toLowerCase();
   const match = (text: string) => !q || text.toLowerCase().includes(q);
   return [
+    ...findNotes(q, notes),
     ...pages.filter((page) => match(page.title)).map((page, n) => ({
       kind: "page" as const, id: `page:${page.key}`, label: t("pal.go", { title: page.title }), icon: page.icon, hint: n < 9 ? `⌥${n + 1}` : undefined, run: () => onPage(page.key),
     })),
@@ -42,6 +46,27 @@ export function findItems(query: string, { pages, commands, conversations, links
       kind: "conversation" as const, id: `conv:${conversation.id}`, label: conversation.title, unread: !!conversation.unreadReplyId, icon: "chat" as const, hint: t("pal.conversation"), run: () => onSelect(conversation.id),
     })),
   ];
+}
+
+/** How many note pages the bar lists; typing more narrows them. */
+const NOTES = 4;
+
+/** Note pages whose name has the words: the user's before the ones Zirma keeps; the page named exactly so, then a
+ * name that starts with the words, then one that only has them; then the latest changed. A page under another shows
+ * its path. */
+function findNotes(query: string, notes: FindSources["notes"]): FindItem[] {
+  if (!query || !notes) return [];
+  const rank = (page: { title: string; zirma: boolean }) => {
+    const name = page.title.toLowerCase();
+    return (page.zirma ? 3 : 0) + (name === query ? 0 : name.startsWith(query) ? 1 : 2);
+  };
+  return notes.pages.filter((page) => page.file && page.title.toLowerCase().includes(query))
+    .sort((a, b) => rank(a) - rank(b) || b.mtime - a.mtime).slice(0, NOTES)
+    .map((page) => ({
+      kind: "note" as const, id: `note:${page.id}`, icon: "write" as const,
+      label: page.id.split("/").slice(page.zirma ? 1 : 0).join(" / "),
+      hint: page.zirma ? t("notes.tag") : undefined, run: () => notes.onOpen(page.id),
+    }));
 }
 
 /** The same site stays reachable under its name or address after moving into a folder. */
@@ -72,9 +97,10 @@ function findPlaces(query: string, links: FindSources["links"], onFolder: FindSo
 
 /** In the ask bar, what Enter does with the words when nothing was picked by hand: it goes to the first page or
  * command whose name contains all of them, and otherwise says them to Zirma (-1). A conversation is never the
- * default: its title is usually a question once asked, and asking that again must not open the old one instead. */
+ * default: its title is usually a question once asked, and asking that again must not open the old one instead.
+ * Nor is a note: there are many, and a short request ("summary") would open one that happens to be named so. */
 export function defaultPick(items: readonly FindItem[]): number {
-  return items.findIndex((item) => item.kind !== "conversation");
+  return items.findIndex((item) => item.kind !== "conversation" && item.kind !== "note");
 }
 
 /** What ⌘K finds besides places to go: the things on the pages, by their words. Only ⌘K lists them; in the ask bar a
