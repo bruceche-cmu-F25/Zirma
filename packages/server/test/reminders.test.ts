@@ -4,7 +4,8 @@ import { CORE_MIGRATIONS, listNotices, openWorld, updateSettings, type World } f
 import { calendarModule } from "@zirma/module-calendar";
 import { mailModule } from "@zirma/module-mail";
 import { addTodo, todoModule } from "@zirma/module-todo";
-import { nextLookIn, remindNow } from "../src/reminders.ts";
+import { defineModule, type ZirmaModule } from "@zirma/module-kit";
+import { nextLookIn, reminderData, remindNow, watchReminders } from "../src/reminders.ts";
 
 const MIN = 60_000;
 const modules = [calendarModule, todoModule, mailModule];
@@ -65,4 +66,44 @@ test("the next look waits at most a minute: a thing months away does not set off
   assert.equal(nextLookIn(now + 20_000, now), 20_000);
   assert.equal(nextLookIn(now - 5, now), 0);
   assert.equal(nextLookIn(now + 40 * 24 * 60 * MIN, now), null);
+});
+
+test("what each module gives is gathered, and a day off is whichever module says so (the todo list, by the user's words)", () => {
+  const event = (id: string, title: string, calendarId = "main") => ({ id, title, allDay: true, calendarId, dayOff: false });
+  const calendar = defineModule({ id: "calendar", title: "Calendar", migrations: [], ops: [], tools: [],
+    reminders: { read: () => ({ events: [event("e1", "Holiday: Thanksgiving"), event("e2", "Offsite"), event("e3", "Anything", "en.usa#holiday@group.v.calendar.google.com")] }) } });
+  const words = defineModule({ id: "days", title: "Days", migrations: [], ops: [], tools: [],
+    reminders: { read: () => ({}), dayOff: (_world, one) => one.allDay && /holiday/i.test(one.title) } });
+  const w = world();
+  const dayOffs = (list: ZirmaModule[]) => reminderData(w, list).events.map((one) => [one.id, one.dayOff]);
+  assert.deepEqual(dayOffs([calendar, words]), [["e1", true], ["e2", false], ["e3", false]]);
+  assert.deepEqual(dayOffs([calendar]), [["e1", false], ["e2", false], ["e3", false]], "no module to say: no day off");
+  assert.ok(reminderData(w, [calendar, words]).events.every((one) => !("calendarId" in one)), "the calendar asked about, not handed on");
+  // The real todo list: its words, and a holiday calendar.
+  const real = reminderData(w, [calendar, todoModule]).events.map((one) => [one.id, one.dayOff]);
+  assert.deepEqual(real.find(([id]) => id === "e3"), ["e3", true]);
+});
+
+test("a module's outside service is read as often as its reminders want, and only while they want it", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "setInterval", "Date"], now: 1_000_000 });
+  let wanted: number | null = 5 * MIN;
+  const read: string[] = [];
+  const mail = defineModule({ id: "mail", title: "Mail", migrations: [], ops: [], tools: [], reminders: { read: () => ({}), syncEveryMs: () => wanted } });
+  const quiet = defineModule({ id: "quiet", title: "Quiet", migrations: [], ops: [], tools: [], reminders: { read: () => ({}) } });
+  const w = world();
+  const stop = watchReminders({ world: w, modules: [mail, quiet], syncModule: async (id) => { read.push(id); } });
+  try {
+    t.mock.timers.tick(4 * MIN);
+    assert.deepEqual(read, [], "not before its interval");
+    t.mock.timers.tick(MIN + 30_000);
+    assert.deepEqual(read, ["mail"]);
+    t.mock.timers.tick(5 * MIN);
+    assert.deepEqual(read, ["mail", "mail"]);
+    wanted = null;
+    t.mock.timers.tick(10 * MIN);
+    assert.deepEqual(read, ["mail", "mail"], "its reminders off: read as usual only");
+  } finally {
+    stop();
+    w.close();
+  }
 });

@@ -4,10 +4,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { claimNextRun, CORE_MIGRATIONS, createAutomation, deleteAutomation, finishRun, openWorld, runAutomationNow } from "@zirma/core";
+import { calendarModule } from "@zirma/module-calendar";
+import { mailModule } from "@zirma/module-mail";
+import { todoModule } from "@zirma/module-todo";
 import { readSources } from "../src/source-reads.ts";
 import { sourcesToday, runSources } from "../src/run-sources.ts";
 
 const date = "2026-11-20", timezone = "America/Los_Angeles";
+/** The modules that read a run's sources from their own tools. */
+const MODULES = [calendarModule, todoModule, mailModule];
 test("brief sources use the edition day, keep actual due tasks and opened mail, and distinguish unreadable from empty", () => {
   const day = (text: string) => ({ name: "calendar_list", args: {}, text });
   const tasks = (lines: string[]) => ({ name: "todo_list", args: {}, text: `Today is ${date} (user's local date).\n${lines.join("\n")}` });
@@ -19,7 +24,7 @@ test("brief sources use the edition day, keep actual due tasks and opened mail, 
       "[ ] range  Read (2026-11-18 – 2026-11-20)", "[ ] done-soon  Later (due tomorrow)", "[x] past  Done (was due 2026-11-16)",
       "[ ] maybe  Proposed (due today) (your suggestion; the user has not kept it yet)", "[ ] track  Open-ended (planned 2026-11-20, not a deadline)"]),
     mail, mail, { name: "mail_read", args: { id: "other" }, text: "No such message" },
-  ], [learn]);
+  ], [learn], MODULES);
   assert.deepEqual(result, {
     date, timezone,
     calendar: [{ id: "a", title: "Continuing", allDay: false, start: null, end: "01:00" }, { id: "b", title: "Event (fall)", allDay: true, start: null, end: null }],
@@ -27,10 +32,13 @@ test("brief sources use the edition day, keep actual due tasks and opened mail, 
       { id: "old", title: "Call", due: "2026-11-17", overdue: true }, { id: "range", title: "Read", due: date, overdue: false }],
     mail: [{ id: "msg", from: "Example <a@example.test>", subject: "FYI" }],
   });
-  assert.deepEqual(readSources(date, timezone, [day("Fri 2026-11-20: nothing"), tasks(["No open todos."]), { name: "mail_list", args: {}, text: "No mail matches." }]),
+  assert.deepEqual(readSources(date, timezone, [day("Fri 2026-11-20: nothing"), tasks(["No open todos."]), { name: "mail_list", args: {}, text: "No mail matches." }], [], MODULES),
     { date, timezone, calendar: [], todos: [], mail: [] });
   assert.deepEqual(readSources(date, timezone, [day("Fri 2026-11-20: nothing\nCould not read a@example.test just now (offline); this may be out of date."),
-    tasks(["Unknown format"]), { name: "mail_list", args: {}, text: "The user's mail is not connected." }]), { date, timezone, calendar: null, todos: null, mail: null });
+    tasks(["Unknown format"]), { name: "mail_list", args: {}, text: "The user's mail is not connected." }], [], MODULES), { date, timezone, calendar: null, todos: null, mail: null });
+  // Each module reads only its own tools' results; a module that is not here reads nothing, and its entry is absent.
+  const todosOnly = readSources(date, timezone, [day("Fri 2026-11-20: nothing"), tasks(["No open todos."])], [], [todoModule]);
+  assert.deepEqual(todosOnly, { date, timezone, todos: [] });
 });
 
 test("a completed automation run reads only its actual transcript branch, prompt, tool calls and final reply, also after its rule is deleted", async (t) => {
@@ -65,14 +73,14 @@ test("a completed automation run reads only its actual transcript branch, prompt
   ];
   writeFileSync(file, transcript.map((row) => JSON.stringify(row)).join("\n"));
   const expected = { date, timezone, calendar: [{ id: "immutable", title: "Original title", start: "09:00", end: "10:00", allDay: false }], todos: null, mail: null };
-  assert.deepEqual(await runSources(world, done), expected);
+  assert.deepEqual(await runSources(world, done, MODULES), expected);
   const custom = createAutomation(world, { name: "Morning brief", goal: run.goal, schedule }, time(500));
-  assert.deepEqual(await runSources(world, { ...done, automationId: custom.id }), expected, "any automation's run has its sources, not only the sample's");
-  assert.equal(await runSources(world, { ...done, outcome: { ...done.outcome!, reply: "Something else" } }), null);
+  assert.deepEqual(await runSources(world, { ...done, automationId: custom.id }, MODULES), expected, "any automation's run has its sources, not only the sample's");
+  assert.equal(await runSources(world, { ...done, outcome: { ...done.outcome!, reply: "Something else" } }, MODULES), null);
   deleteAutomation(world, rule.id, time(500));
-  assert.deepEqual(await runSources(world, done), expected);
+  assert.deepEqual(await runSources(world, done, MODULES), expected);
   renameSync(file, file + ".removed");
-  assert.equal(await runSources(world, done), null);
+  assert.equal(await runSources(world, done, MODULES), null);
 });
 
 test("each module lays what it knows of its own things today over the record; one that knows nothing leaves it as it was", () => {

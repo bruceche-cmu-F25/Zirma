@@ -1,5 +1,6 @@
 /** Gmail's recent inbox and previously seen saved or important messages, mirrored for reading on the home node. */
-import { listOutbound, recordDomainEvent, withDefaultActor, type World, defineModule, defineOp, defineQuery, defineTool, ServiceError, Type, type ModuleServices } from "@zirma/module-kit";
+import { getSettings, listOutbound, mailRemindersOn, recordDomainEvent, withDefaultActor, type World, defineModule, defineOp, defineQuery, defineTool, ServiceError, Type, type ModuleServices } from "@zirma/module-kit";
+import { mailReads } from "./sources.ts";
 import { archiveOp, deliverArchive, VISIBLE_MAIL } from "./archive.ts";
 import { deliverStar, favoriteOp, starsOnTheirWay } from "./favorites.ts";
 import { INBOX_MAX, readInbox, unescapeHtml } from "./google.ts";
@@ -254,6 +255,9 @@ export function citedToday(read: ReadonlyArray<{ id: string }> | null | undefine
     .map(({ id, account, from, subject }) => ({ id, from, subject, key: `${account}|${id}` }));
 }
 
+/** How often the mail is read while mail reminders are on (otherwise every thirty minutes, `sync.everyMs`). */
+export const MAIL_REMINDERS_EVERY_MS = 5 * 60_000;
+
 /** The messages the Mail page shows: what is in the inbox, and what was starred, marked important or kept. */
 const shownMessages = (world: World) => world.db.prepare(`SELECT ${MESSAGE_SUMMARY} FROM ${VISIBLE_MAIL}
   WHERE visible_inbox = 1 OR starred = 1 OR important = 1 OR local_saved = 1 ORDER BY received_at DESC`).all().map(toMessage);
@@ -343,6 +347,17 @@ export const mailModule = defineModule({
   sourcesToday(world, read, reply) {
     const cited = citedToday(read.mail as Array<{ id: string }> | null | undefined, reply, shownMessages(world));
     return cited.length ? { cited } : {};
+  },
+  sourcesRead: mailReads,
+  // Its new mail, told when it is from someone the user asked about; while that is on, it is read every five minutes.
+  reminders: {
+    read: (world) => ({
+      mail: shownMessages(world).map((message) => ({
+        id: message.id, account: message.account, from: message.from, fromEmail: message.fromEmail, subject: message.subject, receivedAt: message.receivedAt,
+        unread: message.unread, important: message.important, category: message.category, inInbox: message.inInbox,
+      })),
+    }),
+    syncEveryMs: (world) => (mailRemindersOn(getSettings(world).reminders.mail) ? MAIL_REMINDERS_EVERY_MS : null),
   },
   // Mail on its way out is shown too, and which accounts are connected.
   snapshotAfter: ["outbound.", "connection."],

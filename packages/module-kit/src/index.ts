@@ -11,6 +11,7 @@ import {
   addArea, deleteAreaRow, describeAreas, listAreas, type Area,
   addPreference, listPreferences, removePreference, MAX_PREFERENCE,
   claimOutbound, finishOutbound, retryOutbound, type Outbound,
+  type ReminderEvent, type ReminderTodo, type ReminderMail,
 } from "@zirma/core";
 import type { FileKind } from "@zirma/core";
 import { Type, type Static, type TSchema } from "typebox";
@@ -32,6 +33,7 @@ export {
   getProposal, amendProposal, ProposalStateError,
   saidHere, userSaid, plainSaid, type SaidHere,
   actingRun,
+  type Area, type ReminderEvent, type ReminderTodo, type ReminderMail, getSettings, mailRemindersOn,
 } from "@zirma/core";
 
 /** How much consent an operation needs (ARCHITECTURE.md §5.2). `external` changes something outside Zirma (the
@@ -190,6 +192,25 @@ export interface ZirmaModule {
    * key of a message that is still in the mailbox. What it returns is laid over the record; something that has
    * gone gets nothing. `reply` is what the run said. */
   sourcesToday?(world: World, read: Readonly<Record<string, unknown>>, reply: string): Record<string, unknown>;
+  /** What a finished run read of this module's things, for that record. `tools`: which of its tools count as reading
+   * the user's things. `read`: what those calls said, oldest first, made into the record's entries (by name:
+   * `calendar`, `todos`, `mail`, …); an entry left null was not read, or could not be. It reads what the tools said
+   * then, never the module's tables now: the record is of that day. */
+  sourcesRead?: {
+    tools: readonly string[];
+    read(reads: readonly ToolRead[], day: { date: string; areas: readonly Area[] }): Record<string, unknown>;
+  };
+  /** What this module gives the reminders (docs/design/reminders.md): its things to be told about, as plain data. */
+  reminders?: {
+    read(world: World): { events?: ReminderEvent[]; todos?: ReminderTodo[]; mail?: ReminderMail[] };
+    /** Whether an all-day event is a day off by this module's words (the todo list's): not a meeting to be told about. */
+    dayOff?(world: World, event: { allDay: boolean; title: string; calendarId?: string }): boolean;
+    /** What changes what `read` says, as event kinds or their beginnings; this module's own (`<id>.`) unless said. */
+    after?: readonly string[];
+    /** While its reminders are on, how often the home node has this module's outside service read (mail: every five
+     * minutes); null: as usual. */
+    syncEveryMs?(world: World): number | null;
+  };
   /** For a module that mirrors an outside service (a calendar, a mailbox): the home node calls `run` now and then,
    * and when a device asks for fresh data. It reads through `services` and writes its own tables; a failure is the
    * module's to record (say, per account) so its page can say what went wrong. Never called concurrently. */
@@ -345,6 +366,9 @@ function checked<P extends TSchema>(schema: P, input: unknown, what: string): St
   const first = [...Value.Errors(schema, input)][0];
   throw new OpInputError(`Invalid ${what}${first ? `: ${first.instancePath || "input"} ${first.message}` : ""}`);
 }
+
+/** A tool's result in a finished run, as the home node kept it: which tool, what it was asked, what it said. */
+export interface ToolRead { name: string; args: Record<string, unknown>; text: string }
 
 /** A value checked against a schema, as an operation's input is: for a route's JSON body (the home node does it). */
 export const checkedAgainst = checked;

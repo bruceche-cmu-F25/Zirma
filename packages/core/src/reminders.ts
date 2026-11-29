@@ -22,6 +22,8 @@ export interface ReminderEvent {
   /** A video call link. */
   meeting?: string;
   response?: "accepted" | "declined" | "tentative" | "needsAction";
+  /** The calendar it is in (a holiday calendar's events are days off). */
+  calendarId?: string;
   /** A day off by the user's own words (the todo module's `isDayOff`): not a meeting to be told about. */
   dayOff: boolean;
 }

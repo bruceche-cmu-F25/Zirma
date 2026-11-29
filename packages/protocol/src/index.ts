@@ -539,11 +539,12 @@ export interface SubmitRunResponse { run: Run; replayed: boolean }
 export interface RunSources {
   date: string;
   timezone: string;
-  /** `k`: the event's colour slot in the calendar now (tokens.css `data-k`). */
-  calendar: Array<{ id: string; title: string; start: string | null; end: string | null; allDay: boolean; k?: string }> | null;
-  todos: Array<{ id: string; title: string; due: string; overdue: boolean; at?: string; area?: Area }> | null;
+  /** What each module read, by its own key (its `sourcesRead`); absent when the module is not on this home node.
+   * `k`: the event's colour slot in the calendar now (tokens.css `data-k`). */
+  calendar?: Array<{ id: string; title: string; start: string | null; end: string | null; allDay: boolean; k?: string }> | null;
+  todos?: Array<{ id: string; title: string; due: string; overdue: boolean; at?: string; area?: Area }> | null;
   /** Messages opened in full, without their body. Reading one makes no claim that it needs a reply. */
-  mail: Array<{ id: string; subject: string; from: string }> | null;
+  mail?: Array<{ id: string; subject: string; from: string }> | null;
   /** Messages the edition's words point at by id and that are still in the mailbox: who sent each, and its key
    * on the Mail page (`<account>|<id>`). */
   cited?: Array<{ id: string; from: string; subject: string; key: string }>;
