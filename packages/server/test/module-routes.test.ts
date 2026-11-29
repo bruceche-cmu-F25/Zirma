@@ -6,12 +6,13 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { defineModule, defineRoute, RouteRefusal, Type, type ZirmaModule } from "@zirma/module-kit";
-import { accessFor, checkAccess } from "../src/access.ts";
+import { checkAccess } from "../src/access.ts";
 import { createHttpServer, openHome } from "../src/index.ts";
 import { moduleRoutes } from "../src/module-routes.ts";
+import { NODE_TABLE, routeTable } from "../src/routes/index.ts";
 
 const bare = (id: string, routes: ZirmaModule["routes"], snapshot?: () => unknown) => defineModule({ id, title: id, migrations: [], ops: [], tools: [], routes, ...(snapshot ? { snapshot } : {}) });
-const taken = (method: string, path: string) => accessFor(method, path) !== null;
+const taken = (method: string, path: string) => NODE_TABLE.accessFor(method, path) !== null;
 
 async function serving(modules: ZirmaModule[]) {
   const home = openHome({ dataDir: mkdtempSync(join(tmpdir(), "zirma-routes-")), engine: { submit: async () => ({ reply: "" }) }, modules, verifySnapshots: false });
@@ -92,11 +93,11 @@ test("a module's address is served: its body read and checked first, its answer 
 
 test("who may reach a module's address is what the route says, and decided before it is called", () => {
   const handle = () => ({ status: 200, json: {} });
-  const routes = moduleRoutes([bare("demo", [
+  const routes = routeTable(moduleRoutes([bare("demo", [
     defineRoute({ method: "GET", path: "/api/demo/open", access: "device", handle }),
     defineRoute({ method: "POST", path: "/api/demo/mac", access: "local", handle }),
     defineRoute({ method: "POST", path: "/api/demo/code", access: "dev", handle }),
-  ])], taken);
+  ])], taken));
   const phone = { local: false, dev: false }, trusted = { local: false, dev: true }, mac = { local: true, dev: false };
   const refusal = (work: () => void) => { try { work(); return null; } catch (error) { return [(error as { status: number }).status, (error as { code?: string }).code]; } };
   assert.equal(refusal(() => checkAccess(phone, "GET", "/api/demo/open", routes.accessFor)), null);
@@ -108,9 +109,9 @@ test("who may reach a module's address is what the route says, and decided befor
   // Another method of an address that exists is still under its level (the Mac-only one is not opened by a GET).
   assert.deepEqual(refusal(() => checkAccess(phone, "GET", "/api/demo/mac", routes.accessFor)), [403, "local_only"]);
   assert.deepEqual(refusal(() => checkAccess(mac, "GET", "/api/demo/none", routes.accessFor)), [404, undefined]);
-  // Without the modules' addresses, theirs do not exist: the home node's own list never names a module's.
-  assert.deepEqual(refusal(() => checkAccess(mac, "GET", "/api/demo/open")), [404, undefined]);
-  assert.equal(accessFor("POST", "/api/notes/save"), null);
+  // Without the modules' addresses, theirs do not exist: the home node's own table never names a module's.
+  assert.deepEqual(refusal(() => checkAccess(mac, "GET", "/api/demo/open", NODE_TABLE.accessFor)), [404, undefined]);
+  assert.equal(NODE_TABLE.accessFor("POST", "/api/notes/save"), null);
 });
 
 test("a module that claims an address of the home node's, another module's, or none under /api/<name>/ does not start", () => {

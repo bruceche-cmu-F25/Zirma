@@ -182,7 +182,8 @@ export interface ZirmaModule {
    * In development a snapshot kept wrongly is logged with what was recorded meanwhile. */
   snapshotAfter?: readonly string[];
   /** The snapshot also says things by the clock alone (a line that goes away after a while, "again at 14:30"). A
-   * kept one may then be a little behind with nothing recorded, and development does not report that. */
+   * kept one may then be a little behind, and development cannot tell that from a kind left out of `snapshotAfter`,
+   * so it does not check this module's (the thirty seconds still bound it). */
   snapshotReadsClock?: boolean;
   /** What a finished run read of the user's things is kept as it was read (the home node's record of the run's
    * sources, by name: `calendar`, `mail`, …). A module may say where its own are today: an event's colour now, the

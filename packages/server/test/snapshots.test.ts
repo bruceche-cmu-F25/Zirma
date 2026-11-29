@@ -96,16 +96,15 @@ test("checked as it is read, a snapshot kept wrongly is served right and logged 
     snapshots.read("todo");
     assert.equal(lines.length, 1, "said once");
 
-    // One that reads the clock may differ with nothing recorded; with something recorded it is told like any other.
+    // One that reads the clock may differ for that alone, with or without something else recorded meanwhile (a
+    // presence report, found by the real app's run): it is not told on, and is still served right.
     snapshots.read("link");
     link.state.says = "later";
-    snapshots.read("link");
-    assert.equal(lines.length, 1);
+    assert.deepEqual(snapshots.read("link")!.snapshot, { says: "later" });
     link.state.says = "later still";
-    record(world, "area.renamed");
-    snapshots.read("link");
-    assert.equal(lines.length, 2);
-    assert.match(lines[1], /snapshot of link/);
+    record(world, "presence.away");
+    assert.deepEqual(snapshots.read("link")!.snapshot, { says: "later still" });
+    assert.equal(lines.length, 1);
   } finally {
     snapshots.close();
     world.close();

@@ -70,8 +70,9 @@ export function keepSnapshots({ world, modules, verify = false, log = () => {}, 
       if (fresh && !verify) return entry;
       const snapshot = module.snapshot(world);
       const revision = revisionOf(snapshot);
-      // A module that reads the clock may differ with nothing recorded; with something recorded it is a kind it did not name.
-      if (fresh && revision !== entry.revision && !(module.snapshotReadsClock && entry.since.size === 0)) {
+      // A module that reads the clock may differ for that alone, whatever else was recorded meanwhile: it is not told
+      // on (the thirty seconds still bound it).
+      if (fresh && revision !== entry.revision && !module.snapshotReadsClock) {
         log(`snapshot of ${id}: changed while it was kept. Recorded since: ${[...entry.since].join(", ") || "nothing"}. Name what changes it in the module's snapshotAfter.`);
       }
       const next: Kept = { snapshot, revision, at, day, stale: false, since: new Set() };

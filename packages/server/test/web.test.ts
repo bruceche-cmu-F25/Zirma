@@ -21,7 +21,7 @@ import { firecrawl, firecrawlReader, parseFirecrawlPage, parseFirecrawlSearch } 
 import { connectorProvider, parseConnectorAnswer, type ConnectorSearch } from "../src/web/connectors.ts";
 import { searchToolsOf } from "@zirma/engine-pi";
 import { DAILY_LIMIT, siteOf, WebAccess } from "../src/web/access.ts";
-import { accessFor } from "../src/access.ts";
+import { NODE_TABLE } from "../src/routes/index.ts";
 import { pdfToText, rawGitHub, readPage } from "../src/web/read.ts";
 import { addressesIn, carriesData, normalize, webTools } from "../src/web/tools.ts";
 
@@ -235,7 +235,7 @@ test("answering \"always\" to a web address allows its site, and changes nothing
 
 test("Settings → Web is reached only from this machine: it holds keys", () => {
   for (const [method, path] of [["GET", "/api/web"], ["POST", "/api/web"], ["POST", "/api/web/keys/bocha"], ["POST", "/api/web/test/exa"], ["POST", "/api/web/records/clear"]] as const) {
-    assert.equal(accessFor(method, path), "local", `${method} ${path}`);
+    assert.equal(NODE_TABLE.accessFor(method, path), "local", `${method} ${path}`);
   }
 });
 
