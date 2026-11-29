@@ -13,5 +13,6 @@ export function mergeHistory(current: ConversationDetail, page: ConversationDeta
     activity: { ...base.activity, ...preferred.activity },
     files: { ...base.files, ...preferred.files },
     nextCursor: older ? page.nextCursor : current.nextCursor,
+    again: older ? current.again : page.again,
   };
 }

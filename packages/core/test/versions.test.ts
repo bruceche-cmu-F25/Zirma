@@ -4,8 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import {
-  addFile, againRun, CORE_MIGRATIONS, createRunDrain, getConversation, getRun, listConversations, listRunFiles, openWorld,
-  recordDomainEvent, resumeRun, RunError, runAfter, runBranches, submitRun, useVersion, type EngineRequest, type World,
+  addFile, againable, againRun, CORE_MIGRATIONS, createRunDrain, getConversation, getRun, listConversations, listRunFiles, openWorld,
+  recordDomainEvent, resumeRun, RunError, runAfter, runBranches, submitRun, useVersion, versionsOf, type EngineRequest, type World,
 } from "../src/index.ts";
 
 const profiles = { chat: { instructions: "", tools: [] } };
@@ -170,4 +170,20 @@ test("a turn branches when it does not simply follow the conversation's previous
   assert.equal(runBranches(w, fourth), true, "after switching back, the session last ran the other version");
   const [heardFourth] = await drain(w);
   assert.deepEqual([heardFourth.turn, heardFourth.after, heardFourth.branched], [fourth.id, third.id, true]);
+});
+
+test("whether the last turn can be done again now, and every version of a turn", async () => {
+  const w = world();
+  const first = ask(w, "a", "Hello");
+  assert.equal(againable(w, first.conversationId), null, "not while it runs");
+  await drain(w);
+  assert.equal(againable(w, first.conversationId), first.id);
+  const again = againRun(w, first.id, { requestId: "a2" }).run;
+  assert.equal(againable(w, first.conversationId), null, "not while the new version runs");
+  await drain(w);
+  assert.equal(againable(w, first.conversationId), again.id);
+  assert.deepEqual(new Set(versionsOf(w, [again.id])), new Set([first.id, again.id]), "one version brings the others");
+  w.tx(() => recordDomainEvent(w, { kind: "todo.added", subject: "todo:t1", runId: again.id, payload: {}, now: Date.now() }));
+  assert.equal(againable(w, first.conversationId), null, "not once it changed things");
+  assert.equal(againable(w, "nope"), null);
 });
