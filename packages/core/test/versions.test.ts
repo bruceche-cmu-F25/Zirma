@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import {
-  addFile, againRun, CORE_MIGRATIONS, createRunDrain, getConversation, getRun, listConversations, listRunFiles, openWorld,
+  addFile, againRun, CORE_MIGRATIONS, createRunDrain, getConversation, getRun, listConversations, listRunFiles, markConversationReplyRead, openWorld,
   recordDomainEvent, resumeRun, RunError, runAfter, runBranches, submitRun, useVersion, type EngineRequest, type World,
 } from "../src/index.ts";
 
@@ -102,6 +102,15 @@ test("not offered: an earlier turn, one that changed things, while something run
 
   assert.throws(() => againRun(w, "nope", { requestId: "x6" }), (error) => code(error) === "missing");
   assert.throws(() => againRun(w, third.id, { requestId: "x7", goal: "   " }), (error) => code(error) === "invalid");
+});
+
+test("a reply that has been read can still be done again: reading it is not something the turn did", async () => {
+  const w = world();
+  const run = ask(w, "a", "Name a cat");
+  await drain(w);
+  markConversationReplyRead(w, run.conversationId, run.id);
+  assert.equal(getConversation(w, run.conversationId).unreadReplyId, null);
+  assert.ok(againRun(w, run.id, { requestId: "a2" }).run);
 });
 
 test("a failed or interrupted turn can be done again; the set-aside one no longer waits on the user", async () => {
