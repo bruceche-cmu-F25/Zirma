@@ -6,6 +6,7 @@ import {
 import type { TodoSnapshot } from "./types.ts";
 
 export * from "./domain.ts";
+export { calendarTodoBridge, noteTodoBridge, type CalendarView, type NoteTasks } from "./bridges.ts";
 export type { TodoSnapshot } from "./types.ts";
 export { isDayOff, offMatcher, SAMPLE_OFF_WORDS } from "./types.ts";
 

@@ -2,7 +2,7 @@
  * changing pages, once a day (before the morning brief, so the brief can use it), and when the user asks for a page
  * on a subject. This file decides whether a pass is due and what that pass is told to look at; the home node starts
  * it as a run under the notes' own profile (`note-compile`), whose only tools are the ones below in index.ts. */
-import type { World } from "@zirma/module-kit";
+import type { JobClock, JobRun, World } from "@zirma/module-kit";
 import { ABOUT } from "./layer.ts";
 import { isSkipped } from "./layer-store.ts";
 import type { Locale } from "./kept-format.ts";
@@ -153,6 +153,30 @@ export function compileStarted(world: World, pass: DuePass, run: string | null):
     state.run = run;
     write(world, state);
   });
+}
+
+/** How long the user's pages must be left alone after a change before Zirma goes through them. */
+export function quietMs(env: NodeJS.ProcessEnv = process.env): number {
+  const said = Number(env.ZIRMA_NOTES_QUIET_MS);
+  return Number.isFinite(said) && said >= 0 ? said : 5 * 60_000;
+}
+
+/** The compile job's answer when the home node asks whether a pass is due (module-kit `ModuleJob.due`): the user has
+ * left their pages alone for a while since changing them, the daily time has come, or they asked for a page on a
+ * subject. Before a pass, `prune` takes sources that are gone out of Zirma's pages, which needs no model; a daily
+ * pass with nothing to look at is only marked done. */
+export function compilePassRun(world: World, clock: JobClock, options: { quietMs: number; locale: Locale; prune(): void }): JobRun | null {
+  const state = compileState(world);
+  const running = !!state.run && clock.runState(state.run) === "unfinished";
+  const pass = compileDue(world, { now: clock.now, quietMs: options.quietMs, running, locale: options.locale });
+  if (!pass) return null;
+  // Sources that are gone go first; the pass then sees the pages as they are.
+  try { options.prune(); } catch { /* the library is not there: the pass will say so */ }
+  if (!pass.goal) { compileStarted(world, pass, null); return null; }
+  return {
+    requestId: `note-compile:${pass.kind}:${clock.now}`, goal: pass.goal, title: options.locale === "zh" ? "整理笔记" : "Keeping notes",
+    started: (runId) => compileStarted(world, pass, runId),
+  };
 }
 
 /** What the compile run is told it is (the profile's instructions). `{assistant}` becomes the assistant's name. */

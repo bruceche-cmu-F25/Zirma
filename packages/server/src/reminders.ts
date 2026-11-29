@@ -2,8 +2,8 @@
  * the core's `planReminders` what to tell now, and makes the notices; attention then takes them to wherever the user
  * is (a window, the Mac's figure, the phone).
  *
- * Like todo-sources.ts it is a place that knows several modules. None reads another's tables: each module's
- * snapshot is taken as a device would get it and handed to the core as plain data.
+ * It is a place that still knows several modules by name (docs/design/module-host.md §8). None reads another's
+ * tables: each module's snapshot is taken as a device would get it and handed to the core as plain data.
  *
  * It looks again every minute, at the moment the next thing comes up, and soon after anything it depends on changes.
  * While mail reminders are on, it also has the mail read every five minutes instead of every thirty.

@@ -1,16 +1,15 @@
 /** The notes on the home node (notes.md 4.11, research 3.4): where the library is by default, the one address that
  * saves a page's text (not an operation: operations keep their input, and autosave would copy the user's notes into
- * the event log), and a watcher that reads the library again whenever another app changes a file in it. */
+ * the event log), and the addresses for the files in it. */
 import { execFile } from "node:child_process";
-import { existsSync, readFileSync, watch, type FSWatcher } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { currentStage, recordDomainEvent } from "@zirma/core";
-import { savePage, type SaveAnswer } from "@zirma/module-notes";
+import { savePage, type createNotesModule, type SaveAnswer } from "@zirma/module-notes";
 import type { Home } from "./home.ts";
 import { MAX_FILE_BYTES, sniff } from "./files.ts";
-import { mirrorNoteTicks } from "./note-todos.ts";
 import { HttpError, readBytes, readJson, send } from "./wire.ts";
 
 /** Pages larger than this are not saved through the editor. */
@@ -23,13 +22,10 @@ export function defaultNotesRoot(dataDir: string, env: NodeJS.ProcessEnv = proce
   return currentStage(env) === "production" && !env.ZIRMA_DATA_DIR ? join(homedir(), "Documents", "notes") : join(dataDir, "notes");
 }
 
-interface NotesModuleHandle {
-  library(world: Home["world"]): { library: import("@zirma/module-notes").Library; id: string };
-  indexChanged?(world: Home["world"], ids: readonly string[]): number | null;
-}
-
-function notesOf(home: Home): NotesModuleHandle {
-  const module = home.modules.find((candidate) => candidate.id === "note") as unknown as NotesModuleHandle | undefined;
+/** The notes module as its own addresses use it. They find it by its id until modules declare their addresses
+ * themselves (docs/design/module-host.md §5); nothing else in the home node looks a module up by name. */
+function notesOf(home: Home): ReturnType<typeof createNotesModule> {
+  const module = home.modules.find((candidate) => candidate.id === "note") as ReturnType<typeof createNotesModule> | undefined;
   if (!module?.library) throw new HttpError(404, "Notes are not on this home node");
   return module;
 }
@@ -46,7 +42,8 @@ export async function notesRoute(home: Home, req: IncomingMessage, res: ServerRe
   if (typeof body.library !== "string" || typeof body.id !== "string" || typeof body.text !== "string" || !(typeof body.base === "string" || body.base === null)) {
     throw new HttpError(400, "library, id, base and text are required");
   }
-  const { library, id } = notesOf(home).library(home.world);
+  const notes = notesOf(home);
+  const { library, id } = notes.library(home.world);
   // What the page was, to see which to-dos were ticked or unticked by this save.
   let before: string | null = null;
   try { before = library.read(body.id)?.text ?? null; } catch (error) {
@@ -62,7 +59,7 @@ export async function notesRoute(home: Home, req: IncomingMessage, res: ServerRe
   }
   if (answer.ok) {
     announce(home, body.id);
-    if (before !== null) mirrorNoteTicks(home.world, id, body.id, before, body.text, (message) => home.log(message));
+    if (before !== null) notes.saved(home.world, body.id, before, body.text);
   }
   send(res, answer.ok ? 200 : 409, answer);
   return true;
@@ -87,67 +84,6 @@ function announce(home: Home, page: string): void {
   if (last.timer) return;
   last.timer = setTimeout(tell, ANNOUNCE_MS - (Date.now() - last.at));
   last.timer.unref();
-}
-
-/** Reads the library again a moment after a file in it changes (another app, a sync service). Follows the library
- * when the user points the notes elsewhere. The home node's own saves are read at once; seeing them again here costs
- * one look at a file's time and size. */
-export function watchNotes(home: Home, log: (message: string) => void): () => void {
-  let module: NotesModuleHandle;
-  try { module = notesOf(home); } catch { return () => {}; }
-  let watcher: FSWatcher | null = null;
-  let root = "";
-  let timer: NodeJS.Timeout | undefined;
-  let running = false, again = false;
-  /** The pages the watcher saw change since the last read; null: something it could not name (read everything). */
-  let names: Set<string> | null = new Set();
-  // A change during a pass gets one more pass after it: the running one may have listed the folder already.
-  const read = () => {
-    if (running) { again = true; return; }
-    const changed = names;
-    names = new Set();
-    running = true;
-    // Just the pages that changed when the watcher named them all (a save, an edit in another app); the whole
-    // folder otherwise (a move, a folder, a file it could not name).
-    const quick = changed && changed.size && module.indexChanged ? (() => { try { return module.indexChanged!(home.world, [...changed]) !== undefined; } catch { return false; } })() : false;
-    (quick ? Promise.resolve() : home.syncModule("note")).catch((error: Error) => log(`notes: ${error.message}`)).finally(() => {
-      running = false;
-      if (again) { again = false; read(); }
-    });
-  };
-  const pass = (name?: string | null) => {
-    if (!name) names = null;
-    else if (names) {
-      const path = String(name).split(/[\\/]/).join("/");
-      if (/\.md$/i.test(path) && !path.split("/").some((part) => part.startsWith("."))) names.add(path.replace(/\.md$/i, ""));
-      else if (!path.split("/").some((part) => part.startsWith("."))) names = null;
-    }
-    clearTimeout(timer);
-    timer = setTimeout(read, 400);
-  };
-  const follow = () => {
-    let now: string;
-    try { now = module.library(home.world).library.root; } catch { return; }
-    if (now === root && watcher) return;
-    watcher?.close();
-    watcher = null;
-    root = now;
-    try {
-      watcher = watch(root, { recursive: true }, (_event, name) => {
-        // Saving writes a temporary file first, and versions go to the trash: neither is a page.
-        if (name && /(^|\/)\.[^/]*$/.test(String(name)) && !String(name).endsWith(".md")) return;
-        if (name && String(name).split(/[\\/]/).some((part) => part.startsWith("."))) return;
-        pass(name ? String(name) : null);
-      });
-      watcher.on("error", () => { watcher?.close(); watcher = null; });
-    } catch (error) {
-      log(`notes: cannot watch ${root}: ${(error as Error).message}`);
-    }
-    pass(null);
-  };
-  follow();
-  const every = setInterval(follow, 10_000);
-  return () => { clearInterval(every); clearTimeout(timer); watcher?.close(); };
 }
 
 /** A page id from the address, or null for none. */

@@ -9,7 +9,9 @@ import { join } from "node:path";
 import { getConversation, getRun, listConversations, listEvents, type EnginePort, type EngineRequest } from "@zirma/core";
 import { createLinksModule, currentPass, listClips, QUIET_MS, recordPage, saveClip, setAutoFile, waitingCount } from "@zirma/module-links";
 import { openHome } from "../src/index.ts";
-import { tickLinkFile } from "../src/link-file.ts";
+import { tickModuleJobs } from "../src/module-host.ts";
+
+const tickLinkFile = (home: Parameters<typeof tickModuleJobs>[0], now: number) => tickModuleJobs(home, now)[0]?.runId ?? null;
 
 test("a pass files the batch under the links' own profile, out of the user's chats, and the next tick finishes it", async () => {
   const links = createLinksModule({ fetcher: async (url) => ({ url, title: "A page" }), icons: async () => null, covers: async () => null });

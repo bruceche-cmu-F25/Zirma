@@ -10,7 +10,7 @@ import {
 } from "./domain.ts";
 import { IMPORT_CHUNK } from "./bookmarks.ts";
 import { setAutoFile } from "./autofile.ts";
-import { autoFileSnapshot, fileOne, FILE_INSTRUCTIONS, markPassSeen, startSweep, undoFilePass } from "./filing.ts";
+import { autoFileSnapshot, fileOne, FILE_INSTRUCTIONS, filePassRun, markPassSeen, startSweep, undoFilePass } from "./filing.ts";
 import { findTopic, topicPath, topicTree, under } from "./tree.ts";
 import { getCover, largeCovers, pendingCovers, recordCover, replaceCover } from "./covers.ts";
 import { fetchCover, fetchIcon, shrinkCover, fetchPage, PageFetchError, type IconFetcher, type PageFetcher, type PageInfo } from "./fetch.ts";
@@ -150,9 +150,10 @@ export function createLinksModule(options: { fetcher?: PageFetcher; icons?: Icon
     ].join("\n"),
     areaRemoved: (world, id, moveTo) => { moveTopicsOutOfArea(world, id, moveTo); },
     jobs: {
-      // Zirma's passes that file links on their own (links-autofile.md): the home node starts them (link-file.ts).
+      // Zirma's passes that file links on their own (links-autofile.md): the home node asks `due` when to start one.
       file: {
         instructions: FILE_INSTRUCTIONS,
+        due: filePassRun,
         tools: [defineTool({
           name: "link_file", label: "File link", level: "local",
           description: "File one link of this pass: into one of the user's categories (its path), or a new broad category at the top of an area (its name and the area's id). Or skip it.",
