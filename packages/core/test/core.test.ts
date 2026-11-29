@@ -77,6 +77,22 @@ test("a reply that claims work without a tool call has no receipts", async () =>
   assert.deepEqual(getRun(w, run.id).run.outcome?.receipts, []);
 });
 
+test("a model request the provider refused ends the run failed with a short code, not completed and empty", async () => {
+  const w = world();
+  const refused: EnginePort = { submit: async () => { throw Object.assign(new Error("429 Too Many Requests"), { name: "RateLimitedError" }); } };
+  const broken: EnginePort = { submit: async () => { throw new Error("500 Internal Server Error"); } };
+  const { run: first } = submitRun(w, { requestId: "r1", goal: "add a kite", profile: "tasks" });
+  await executeNextRun(w, refused, { owner: "node-a", profiles: profiles(w) });
+  const { run: second } = submitRun(w, { requestId: "r2", goal: "add a ball", profile: "tasks" });
+  await executeNextRun(w, broken, { owner: "node-a", profiles: profiles(w) });
+  for (const [id, code] of [[first.id, "rate_limited"], [second.id, "engine_failed"]] as const) {
+    const { run } = getRun(w, id);
+    assert.equal(run.state, "failed");
+    assert.equal(run.outcome?.error, code);
+    assert.equal(run.outcome?.reply, undefined, "the provider's raw words are never kept on the run");
+  }
+});
+
 test("a write under a lapsed lease is refused and rolled back", async () => {
   const w = world();
   let now = Date.now();

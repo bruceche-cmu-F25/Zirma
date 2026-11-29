@@ -56,6 +56,7 @@ import { createMcpTransport, createMcpVault, type McpSecrets } from "./mcp-store
 import { composePrompt, titlePrompt, type ExternalStep, type ModelInfo, type RunJob, type ToParent, type ToWorker } from "./protocol.ts";
 import { Skills } from "./skills.ts";
 import { titleThinkingLevel } from "./title-thinking.ts";
+import { failureName, turnFailure } from "./turn-failure.ts";
 import { placeFor, readRecord, recordEnd } from "./turns.ts";
 import { defaultSecretStore, normalizeCommand, type Attachment } from "@zirma/core";
 import { createCredentialStore } from "./credentials.ts";
@@ -523,6 +524,9 @@ async function runTurn(run: string, job: RunJob): Promise<string> {
         ...(usage ? { tokens: usage.tokens ?? undefined, contextWindow: usage.contextWindow, percent: usage.percent ?? undefined } : {}),
       },
     });
+    // A request the model's provider refused or dropped (429, timeout, its own error) ends a failed turn, not an empty reply.
+    const failure = turnFailure(session.messages.slice(before));
+    if (failure) throw failure;
     return session.messages.slice(before).filter((message) => message.role === "assistant").map((message) => wordsOf(message).trim()).filter(Boolean).join("\n\n");
   } finally {
     unsubscribe();
@@ -549,9 +553,6 @@ function wordsOf(message: unknown): string {
 }
 
 let currentAbort: (() => void) | null = null;
-
-/** What Pi says when no model can be used: none signed in, or no key for the one chosen. */
-export const NO_MODEL = /no api key (?:found|for)|no models? (?:are |is )?available|no model selected|model not available/i;
 
 async function models(): Promise<ModelInfo[]> {
   const runtime = await ModelRuntime.create(modelOptions);
@@ -593,13 +594,10 @@ process.on("message", async (message: ToWorker) => {
     busy = true;
     runTurn(message.run, message.job).then(
       (reply) => send({ type: "done", run: message.run, reply }),
-      (error: unknown) => send({
-        type: "error", run: message.run,
-        message: error instanceof Error ? error.message : String(error),
-        ...(error instanceof Error && ["AbortError", "TimeoutError"].includes(error.name) ? { code: error.name }
-          // Nothing to think with yet (no key, no sign-in): the user is told to connect a model, not that it broke.
-          : error instanceof Error && NO_MODEL.test(error.message) ? { code: "EngineUnavailableError" } : {}),
-      }),
+      (error: unknown) => {
+        const code = failureName(error);
+        send({ type: "error", run: message.run, message: error instanceof Error ? error.message : String(error), ...(code ? { code } : {}) });
+      },
     ).finally(() => { busy = false; });
   } else if (message.type === "tool_result" || message.type === "allow_result") {
     const waiting = pending.get(message.call);
