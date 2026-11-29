@@ -13,9 +13,9 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { getRun, updateSettings, withCoreContext } from "@zirma/core";
 import { createPiEngine } from "@zirma/engine-pi";
-import { createNotesModule, openSuggestions, tidyStates } from "@zirma/module-notes";
+import { createNotesModule, openSuggestions, startTidy, tidyStates } from "@zirma/module-notes";
 import { openHome } from "@zirma/server";
-import { startNoteTidy } from "../../packages/server/src/note-tidy.ts";
+import { startJob } from "../../packages/server/src/module-host.ts";
 
 /** The user's pages before the paste: made up, like everything here. */
 const PAGES: Record<string, string> = {
@@ -147,7 +147,9 @@ async function run(scenario: Scenario, options: { root: string; model?: string; 
     withCoreContext({ actor: "user" }, () => updateSettings(world, { locale: "zh", preferredName: "Sam", model: options.model ?? null, thinking: options.thinking ?? null }));
     await home.syncModule("note");
     const { library, id } = notes.library(world);
-    const answer = startNoteTidy(home, { library: id, id: PASTED, fp: library.read(PASTED)!.fp });
+    // The press, as the notes' own address answers it on this home node.
+    const answer = startTidy(world, { library, id }, { library: id, id: PASTED, fp: library.read(PASTED)!.fp },
+      { webOn: home.web.config().on, startJob: (job, run) => startJob(home, notes.id, job, run) });
     if (!answer.ok) throw new Error(`the press was refused: ${answer.reason}`);
     const runId = tidyStates(world)[0]?.run;
     if (!runId) throw new Error("no run started");

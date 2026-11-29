@@ -12,6 +12,7 @@ import {
   addPreference, listPreferences, removePreference, MAX_PREFERENCE,
   claimOutbound, finishOutbound, retryOutbound, type Outbound,
 } from "@zirma/core";
+import type { FileKind } from "@zirma/core";
 import { Type, type Static, type TSchema } from "typebox";
 import { Value } from "typebox/value";
 
@@ -171,6 +172,8 @@ export interface ZirmaModule {
    * a line the run reads. */
   proposed?(world: World, proposal: { id: string; steps: readonly ProposalStep[]; replaced: readonly ProposalStep[] }): string | void;
   /** What a device needs to draw this module right now. JSON. */
+  /** Addresses the module answers itself (see `ModuleRoute`). */
+  routes?: readonly ModuleRoute[];
   snapshot?(world: World): unknown;
   /** What changes the snapshot besides this module's own events (`<id>.…`), as event kinds or their beginnings
    * (`"outbound."`, `"connection."`). The home node keeps a snapshot until one of them is recorded, or one of this
@@ -340,6 +343,63 @@ function checked<P extends TSchema>(schema: P, input: unknown, what: string): St
   if (Value.Check(schema, input)) return input as Static<P>;
   const first = [...Value.Errors(schema, input)][0];
   throw new OpInputError(`Invalid ${what}${first ? `: ${first.instancePath || "input"} ${first.message}` : ""}`);
+}
+
+/** A value checked against a schema, as an operation's input is: for a route's JSON body (the home node does it). */
+export const checkedAgainst = checked;
+
+// ---- addresses of a module's own -----------------------------------------------------------------------------------
+
+/** Who may use an address: any paired device (and this machine); a device let into development sessions; or only
+ * the machine the home node runs on. */
+export type RouteAccess = "device" | "dev" | "local";
+
+/** What a route is handed. */
+export interface RouteRequest<B = unknown> {
+  world: World;
+  query: URLSearchParams;
+  /** The body: the JSON, checked against `body.json`; or the bytes; undefined for a route that takes none. */
+  body: B;
+  /** What these bytes are, told from the bytes themselves; null for what the home node does not hand to a browser
+   * as itself. */
+  sniff(bytes: Uint8Array): { kind: FileKind; type: string } | null;
+  /** The route wrote something its module's snapshot says and recorded no event for it (yet). */
+  changed(): void;
+  /** Starts a run of one of this module's jobs now, as the home node does for one that is due: under the job's own
+   * profile, in a conversation of its own that is archived from the start. Answers the run's id. If it cannot be
+   * started, `run.failed` is called and the error thrown on. */
+  startJob(job: string, run: JobRun): string;
+  /** Whether the user lets Zirma read the web. */
+  web: { on: boolean };
+  log(message: string): void;
+}
+
+/** What a route answers: JSON, or bytes with their headers (a HEAD of a GET route gets the headers alone). */
+export type RouteAnswer =
+  | { status: number; json: unknown }
+  | { status: number; headers: Record<string, string | number>; bytes: Uint8Array };
+
+/** An address the module answers itself, for what is not an operation (operations keep their input in the log: a
+ * page's text saved every second, a file's bytes). The home node decides who may reach it from `access`, reads the
+ * body within its limit and checks it, and only then calls `handle`. `path` is the whole address (`/api/notes/save`);
+ * it may not be one of the home node's own, or another module's. */
+export interface ModuleRoute<B = unknown> {
+  /** GET also answers HEAD. */
+  method: "GET" | "POST";
+  path: string;
+  access: RouteAccess;
+  body?: { json: TSchema; maxBytes?: number } | { bytes: { max: number; tooBig: string; code?: string } };
+  handle(request: RouteRequest<B>): RouteAnswer | Promise<RouteAnswer>;
+}
+/** Keeps a route's body type while building a module. */
+export const defineRoute = <B = undefined>(route: ModuleRoute<B>): ModuleRoute => route as unknown as ModuleRoute;
+
+/** What a route throws to refuse: the status and words the device gets, and a code its page can tell apart. */
+export class RouteRefusal extends Error {
+  override name = "RouteRefusal";
+  readonly status: number;
+  readonly code?: string;
+  constructor(status: number, message: string, code?: string) { super(message); this.status = status; this.code = code; }
 }
 
 export class UnknownOpError extends Error {

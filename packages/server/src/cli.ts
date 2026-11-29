@@ -4,6 +4,7 @@
  *  Options: --data-dir <dir>  --port <n>  --ingress-port <n> (default port + 10)
  */
 import { parseArgs } from "node:util";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import { createPiEngine } from "@zirma/engine-pi";
 import { calendarTodoBridge, moveNoteSources, noteTodoBridge, todoModule } from "@zirma/module-todo";
@@ -28,7 +29,6 @@ import { adoptLegacyEnv, checkStage, currentStage, recordDomainEvent } from "@zi
 import { defaultSecretStore } from "./secrets.ts";
 import { watchReminders } from "./reminders.ts";
 import { moveRenamedFolders } from "./rename.ts";
-import { defaultNotesRoot } from "./notes.ts";
 import { hostModules } from "./module-host.ts";
 
 // The notes module needs the data directory for its default library, so the list is made once that is known.
@@ -49,6 +49,14 @@ const { values, positionals } = parseArgs({
 if (!values["data-dir"]) moveRenamedFolders(undefined, log);
 const dataDir = values["data-dir"] ?? defaultDataDir();
 // A note page that moves takes its todos along (the todo list knows them by page): the one place that knows both.
+/** Where the notes are kept unless the user says otherwise. The installed app keeps them in `~/Documents/notes`; a
+ * development or trial node keeps its own next to its world, so it never writes into the user's real notes
+ * (AGENTS.md "Never touch"). ZIRMA_NOTES_DIR overrides both. */
+function defaultNotesRoot(dataDir: string, env: NodeJS.ProcessEnv = process.env): string {
+  if (env.ZIRMA_NOTES_DIR) return env.ZIRMA_NOTES_DIR;
+  return currentStage(env) === "production" && !env.ZIRMA_DATA_DIR ? join(homedir(), "Documents", "notes") : join(dataDir, "notes");
+}
+
 const notesModule = createNotesModule({ defaultRoot: defaultNotesRoot(dataDir), onMoved: (world, from, to) => { moveNoteSources(world, from, to); } });
 // A goal is a folder of the notes (docs/design/goals.md 4.1): the goals module reads and writes through the notes' library.
 const MODULES = [...baseModules, notesModule, createGoalsModule({ notes: notesModule, onMoved: (world, from, to) => { moveNoteSources(world, from, to); } })];
