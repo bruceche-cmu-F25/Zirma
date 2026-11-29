@@ -27,6 +27,7 @@ import { appendDictation } from "./voice/wav.ts";
 import { AttachButton, AttachChips, SentFiles, useComposer } from "./attach.tsx";
 import { useTalkField } from "./workspace/talkFields.ts";
 import { sends } from "./prefs.ts";
+import { dropSent, handSent, handedSent, landed, type SentTurn } from "./sentTurn.ts";
 
 const BUSY = new Set<Run["state"]>(["queued", "running", "cancelling"]);
 /** The same empty list each time, so a turn with nothing recorded is not redrawn for a new one. */
@@ -312,6 +313,24 @@ const Turn = memo(function Turn({ run, receipts, activity, files, highlighted, a
   );
 });
 
+/** A message on its way, or sent with its turn not loaded yet: the words, and a working line that says which. */
+function SentTurnView({ sent }: { sent: SentTurn }) {
+  return (
+    <li className="turn" data-sent={sent.runId ? "accepted" : "sending"}>
+      <MessageBubble text={sent.goal} />
+      <SentFiles files={sent.files} />
+      <div className="reply-row">
+        <span className="turn-dot" data-phase="busy" data-latest="true" aria-hidden="true" />
+        <div className="reply-col">
+          <div className="reply" data-state="queued">
+            <p className="working" role="status"><span className="working-label">{t(sent.runId ? "run.thinking" : "run.sending")}</span></p>
+          </div>
+        </div>
+      </div>
+    </li>
+  );
+}
+
 const MODES: SessionMode[] = ["plan", "ask", "edits"];
 const THINKING: Array<[ThinkingLevel | "", Key]> = [["", "think.default"], ["off", "think.off"], ["low", "think.low"], ["medium", "think.medium"], ["high", "think.high"], ["xhigh", "think.xhigh"], ["max", "think.max"]];
 
@@ -503,6 +522,8 @@ export function Conversation({ id, preferredModel, highlighted, context, suggest
   const [detail, setDetail] = useState<ConversationDetail | null>(null);
   // Picked for a conversation not started yet; its first message carries it.
   const [pending, setPending] = useState<Tuned>(UNTUNED);
+  // The message just sent, shown until its turn loads; a new conversation's comes from the page it was typed on.
+  const [sent, setSent] = useState<SentTurn | null>(() => handedSent(id));
   const { store, text: draft, sending, attachments } = useComposer(sessionToolbar && id ? id : undefined);
   const setDraft = store.setText;
   const [error, setError] = useState<string | null>(null);
@@ -566,6 +587,11 @@ export function Conversation({ id, preferredModel, highlighted, context, suggest
 
   // A turn's other versions (regenerated or edited) stay out of the line until R3 shows a switch for them.
   const runs = useMemo(() => (detail?.runs ?? []).filter((run) => !run.setAside), [detail?.runs]);
+  useEffect(() => {
+    if (!sent || !landed(sent, (detail?.runs ?? []).map((run) => run.id))) return;
+    setSent(null);
+    if (id) dropSent(id);
+  }, [sent, detail?.runs, id]);
   const working = runs.find((run) => run.state === "running");
   const stopTarget = stoppableRun(runs);
   // The last turn's versions: every run of its group, set-aside ones included, oldest first.
@@ -674,7 +700,23 @@ export function Conversation({ id, preferredModel, highlighted, context, suggest
     setError(null);
     const picked = !id && (pending.model || pending.thinking || pending.speed)
       ? { model: pending.model, thinking: pending.thinking, speed: pending.speed } : undefined;
-    const submit = () => api.submit(goal, id ?? undefined, context, files, picked).then(({ run }) => { if (!id) onStarted(run.conversationId); });
+    // A message that becomes a turn of its own shows at once, with the box emptied, not when the node has answered:
+    // on a slow network the page would otherwise not change for seconds. Words added to a turn at work, or an answer to
+    // its question, show on that turn as they did.
+    const newTurn = timing === "afterTurn" || (!answerTarget && !steerTarget);
+    const shown = attachments.items.flatMap((item) => item.state === "ready" && item.file && files.includes(item.file.id) ? [item.file] : []);
+    if (newTurn) {
+      setSent({ goal, files: shown, runId: null });
+      if (store.snapshot().text === text) setDraft("");
+    }
+    const submit = () => api.submit(goal, id ?? undefined, context, files, picked).then(({ run }) => {
+      const turn = { goal, files: shown, runId: run.id };
+      if (newTurn) setSent(turn);
+      if (!id) {
+        handSent(run.conversationId, turn);
+        onStarted(run.conversationId);
+      }
+    });
     // The target may have just finished, or the question been answered elsewhere. Keep the words as a follow-up.
     const orSubmit = (reason: unknown) => {
       if (reason instanceof ApiError && reason.status === 409) return submit();
@@ -685,7 +727,14 @@ export function Conversation({ id, preferredModel, highlighted, context, suggest
       : submit();
     attempt
       .then(() => store.sent(text, files))
-      .catch((reason: Error) => setError(reason.message))
+      .catch((reason: Error) => {
+        setError(reason.message);
+        // Not sent: the words go back in the box, unless something new was typed there meanwhile.
+        if (newTurn) {
+          setSent(null);
+          if (!store.snapshot().text) setDraft(text);
+        }
+      })
       .finally(() => store.endSend());
   };
   const onKey = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -712,7 +761,7 @@ export function Conversation({ id, preferredModel, highlighted, context, suggest
   return (
     <section className="conversation" data-slim={slim || undefined} aria-label={detail?.conversation.title ?? t("conv.new")}>
       {!slim && <ConversationHead title={id ? detail?.conversation.title ?? "…" : t("conv.new")} detail={detail} sessionToolbar={sessionToolbar} />}
-      {!id || runs.length === 0 ? (
+      {(!id || runs.length === 0) && !sent ? (
         <div className="empty">
           <p className="empty-title">{t("conv.emptyTitle")}</p>
           <p className="quiet">{t("conv.emptyHint")}</p>
@@ -724,9 +773,10 @@ export function Conversation({ id, preferredModel, highlighted, context, suggest
           </li>}
           {runs.map((run, index) => (
             <Turn key={run.id} run={run} unread={detail?.conversation.unreadReplyId === run.id} receipts={detail?.receipts[run.id] ?? NO_EVENTS} activity={detail?.activity[run.id] ?? NO_EVENTS}
-              files={detail?.files?.[run.id]} onGrow={follow} highlighted={highlighted.has(run.id)} askedOn={askedOn(run, runs[index - 1])} startedBy={startedBy(run)} latest={index === runs.length - 1} held={!!waitingOn && waitingOn.id !== run.id}
+              files={detail?.files?.[run.id]} onGrow={follow} highlighted={highlighted.has(run.id)} askedOn={askedOn(run, runs[index - 1])} startedBy={startedBy(run)} latest={index === runs.length - 1 && !sent} held={!!waitingOn && waitingOn.id !== run.id}
               versions={index === runs.length - 1 ? lastVersions : undefined} />
           ))}
+          {sent && <SentTurnView sent={sent} />}
         </ol>
       )}
       {id && runs.length > 0 && <SelectionActions list={list} onFollowUp={followUp} onExplain={explain} />}

@@ -1,0 +1,136 @@
+/** Tidying a page (docs/design/notes-zirma.md 2.2, 2.3): the one line at the top of a page that something was pasted
+ * into, and the text that says how the assistant should shape a page.
+ *
+ * The line never does anything by itself. Pasted words land as they are; "Tidy into a note" is what hands the page to
+ * the model, and until it is pressed nothing leaves this machine. While the model works the page can still be read
+ * and changed; what it wrote can be looked at beside the original and taken back. */
+import { useEffect, useState, type ReactNode } from "react";
+import type { TidyState } from "@zirma/module-notes/types";
+import { api } from "../api.ts";
+import { intlLocale, t } from "../i18n/index.ts";
+import { Icon } from "../shell/icons.tsx";
+import "./tidy.css";
+
+/** What was pasted into an empty page, as the line counts it. */
+export interface Pasted { chars: number; link: boolean }
+
+const ADDRESS = /^https?:\/\/\S+$/i;
+
+/** Whether pasted words are worth offering to tidy: five lines or more, three hundred characters or more, or nothing
+ * but a web address. A sentence or two is just the user's line. */
+export function worthTidying(text: string): Pasted | null {
+  const said = text.trim();
+  const chars = [...said].length;
+  if (ADDRESS.test(said)) return { chars, link: true };
+  const lines = said.split(/\r?\n/).filter((line) => line.trim()).length;
+  return lines >= 5 || chars >= 300 ? { chars, link: false } : null;
+}
+
+export const count = (n: number) => n.toLocaleString(intlLocale());
+
+/** What the line says, and what can be done from it. */
+export type TidyLineProps =
+  | { kind: "offer"; pasted: Pasted; first: boolean; busy: boolean; onTidy(): void; onSkip(): void; onRules(): void }
+  | { kind: "running"; onStop(): void }
+  | { kind: "done"; state: TidyState; onOriginal(): void; onUndo(): void; onClose(): void }
+  | { kind: "held"; onLook(): void; onDecline(): void; onApply(): void }
+  | { kind: "failed"; onAgain(): void; onClose(): void }
+  | { kind: "made"; pasted: boolean; onUndo(): void; onClose(): void }
+  | { kind: "note"; text: string; onClose(): void };
+
+export function TidyLine(props: TidyLineProps) {
+  const close = (onClose: () => void) => <button type="button" className="nt-ib" onClick={onClose} aria-label={t("common.close")}><Icon name="close" /></button>;
+  let said: ReactNode, acts: ReactNode, under: ReactNode = null;
+  switch (props.kind) {
+    case "offer":
+      said = props.pasted.link ? t("notes.tidy.offerLink") : t("notes.tidy.offer", { n: count(props.pasted.chars) });
+      acts = <>
+        <button type="button" className="nt-btn" onClick={props.onSkip}>{t("notes.tidy.skip")}</button>
+        <button type="button" className="nt-btn nt-pri" disabled={props.busy} onClick={props.onTidy}>{t("notes.tidy.do")}</button>
+      </>;
+      // Said once, before the first page ever goes to a model; the rules are always a click away.
+      under = <p className="nt-tidy-under">{props.first && <span>{t("notes.tidy.sends")}</span>}<button type="button" onClick={props.onRules}>{t("notes.rules.title")}</button></p>;
+      break;
+    case "running":
+      said = <span className="nt-tidy-busy" role="status">{t("notes.tidy.running")}</span>;
+      acts = <button type="button" className="nt-btn" onClick={props.onStop}>{t("notes.tidy.stop")}</button>;
+      break;
+    case "done":
+      said = t(props.state.changed ? "notes.tidy.done" : "notes.tidy.same");
+      acts = <>
+        {props.state.changed && props.state.entry && <button type="button" className="nt-btn" onClick={props.onOriginal}>{t("notes.tidy.original")}</button>}
+        {props.state.changed && <button type="button" className="nt-btn" onClick={props.onUndo}>{t("notes.undo")}</button>}
+        {close(props.onClose)}
+      </>;
+      break;
+    case "held":
+      said = t("notes.tidy.held");
+      acts = <>
+        <button type="button" className="nt-btn" onClick={props.onLook}>{t("notes.kept.look")}</button>
+        <button type="button" className="nt-btn" onClick={props.onDecline}>{t("notes.sug.no")}</button>
+        <button type="button" className="nt-btn nt-pri" onClick={props.onApply}>{t("notes.tidy.apply")}</button>
+      </>;
+      break;
+    case "failed":
+      said = t("notes.tidy.failed");
+      acts = <><button type="button" className="nt-btn" onClick={props.onAgain}>{t("notes.tidy.again")}</button>{close(props.onClose)}</>;
+      break;
+    case "made":
+      said = t(props.pasted ? "notes.tidy.made" : "notes.tidy.madeNew");
+      acts = <><button type="button" className="nt-btn" onClick={props.onUndo}>{t("notes.undo")}</button>{close(props.onClose)}</>;
+      break;
+    case "note":
+      said = props.text;
+      acts = close(props.onClose);
+      break;
+  }
+  return (
+    <div className="nt-tidy" role="group" aria-label={t("notes.tidy.label")} data-kind={props.kind}>
+      <Icon name="zirma" />
+      <p className="nt-tidy-said">{said}</p>
+      <div className="nt-tidy-acts">{acts}</div>
+      {under}
+    </div>
+  );
+}
+
+interface Rules { text: string; sample: string; custom: boolean }
+
+/** How the assistant shapes a page when it tidies one: the user's own words, with a sample to go back to. Shown in
+ * the notes' settings and, from the line on a page, in a pop-up. */
+export function TidyRules({ id = "notes-rules", plain = "nt-btn", primary = "nt-btn nt-pri" }: {
+  id?: string;
+  /** The buttons' classes, for where it is shown (the notes page's own, or the settings'). */
+  plain?: string; primary?: string;
+}) {
+  const [rules, setRules] = useState<Rules | null>(null);
+  const [draft, setDraft] = useState("");
+  const [said, setSaid] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    api.query<Rules>("note.rules", {}).then((found) => { if (live) { setRules(found); setDraft(found.text); } }).catch(() => {});
+    return () => { live = false; };
+  }, []);
+  const save = async (tidy: string | null) => {
+    setSaid(null);
+    try {
+      const next = (await api.op("note.rules", { tidy })).result as Rules;
+      setRules(next);
+      setDraft(next.text);
+      setSaid(t(tidy === null ? "notes.rules.restored" : "notes.rules.saved"));
+    } catch (reason) { setSaid((reason as Error).message); }
+  };
+  if (!rules) return null;
+  const changed = draft.trim() !== rules.text.trim();
+  return (
+    <div className="nt-rules">
+      <label htmlFor={id}>{t("notes.rules.title")}</label>
+      <textarea id={id} value={draft} rows={10} maxLength={4000} spellCheck={false} onChange={(event) => { setDraft(event.target.value); setSaid(null); }} />
+      <div className="nt-rules-foot">
+        <p aria-live="polite">{said ?? t("notes.rules.note")}</p>
+        {(rules.custom || changed) && <button type="button" className={plain} onClick={() => void save(null)}>{t("notes.rules.restore")}</button>}
+        <button type="button" className={primary} disabled={!changed || !draft.trim()} onClick={() => void save(draft)}>{t("settings.save")}</button>
+      </div>
+    </div>
+  );
+}

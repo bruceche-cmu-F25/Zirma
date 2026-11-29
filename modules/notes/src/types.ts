@@ -28,7 +28,29 @@ export interface NotesSnapshot {
   kept?: { page: string; entry: string; at: string } | null;
   /** Whether Zirma keeps its layer, when its daily pass is, and whether a pass is running now. */
   compile?: { enabled: boolean; daily: string; running: boolean };
+  /** Pages being tidied, or just tidied (docs/design/notes-zirma.md 2.2): the line at the top of each. */
+  tidy?: TidyState[];
+  /** Whether a page was ever tidied: before the first time, the button says what it sends to the model. */
+  tidied?: boolean;
 }
+
+/** One tidying of a page the user asked for, as a device shows it. `running`: the model has the page (`run` can be
+ * stopped). `done`: written (`changed` false: it needed no change); `entry` is the change in the page's history.
+ * `held`: finished, but the user had changed the page meanwhile, so it waits for their yes. `failed`: it ended
+ * without writing. */
+export interface TidyState {
+  id: string;
+  page: string;
+  run: string | null;
+  state: "running" | "done" | "held" | "failed";
+  entry?: string | null;
+  changed?: boolean;
+}
+
+/** What POST /api/notes/tidy answers. `web_off`: the page is only a web address and the web is switched off. */
+export type TidyStart =
+  | { ok: true; id: string }
+  | { ok: false; reason: "library" | "gone" | "changed" | "zirma" | "empty" | "web_off" };
 
 /** What a device shows of a page of Zirma's: its lines with numbered sources, the source pages in order, when it was
  * brought up to date, and whether it was changed outside Zirma (then Zirma leaves it alone until the user decides). */
@@ -105,5 +127,6 @@ export type PageIcon = (typeof PAGE_ICONS)[number];
 export const NOTE_OPS = [
   "note.create", "note.move", "note.order", "note.delete", "note.discard", "note.icon", "note.undo", "note.library", "note.edit",
   "note.reject", "note.adopt", "note.return", "note.suggestion", "note.compile",
+  "note.tidy_close", "note.tidy_apply", "note.tidy_undo", "note.rules",
 ] as const;
 export type NoteOp = (typeof NOTE_OPS)[number];
