@@ -1,5 +1,5 @@
 /** What every address of the home node shares: reading what a device sent, answering in JSON, and saying a refusal
- * as a status. http.ts and the route files beside it (connections-http.ts, skills-http.ts) all go through here, so a
+ * as a status. http.ts and every route (routes/) go through here, so a
  * body is read one way and an error means the same status whichever address it came from.
  *
  * A route throws; it does not answer its own errors. The listener (http.ts `dispatch`) catches, asks `statusOf`,
