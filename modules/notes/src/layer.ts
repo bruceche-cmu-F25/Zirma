@@ -5,15 +5,15 @@
  * The rules are here, in code, not in what the model is told: Zirma writes only in its own folder, a line without a
  * source in the user's pages is dropped, a line the user removed is not written again, a subject the user deleted or
  * took is not kept again, and a page changed outside Zirma is left alone until the user says what to do. */
-import { newId, recordDomainEvent, type World } from "@zirma/module-kit";
+import { newId, plainSaid, recordDomainEvent, userSaid, type SaidHere, type World } from "@zirma/module-kit";
 import { setProperty } from "./markdown/index.ts";
 import { indexLibrary, indexOne, movePage, recordEdit, recordStep } from "./domain.ts";
-import { composeKept, readKept, sameKept, splitSources, type KeptSource, type Locale } from "./kept-format.ts";
+import { composeKept, localDay, readKept, sameKept, splitSources, type KeptSource, type Locale } from "./kept-format.ts";
 import {
   addReject, addSkip, dropKept, isRejected, isSkipped, keptRow, keyOf, noteKept, plainWords, rejectsOf, alike,
 } from "./layer-store.ts";
 import { Library, LibraryError, safeName, ZIRMA_DIR } from "./library.ts";
-import { PAGE_ICONS, type KeptDetail, type Suggestion } from "./types.ts";
+import { PAGE_ICONS, type KeptDetail, type MemoryStates, type Suggestion } from "./types.ts";
 
 const inZirma = (id: string) => id.startsWith(`${ZIRMA_DIR}/`);
 const titleOf = (id: string) => id.slice(id.lastIndexOf("/") + 1);
@@ -148,7 +148,8 @@ function writePage(world: World, library: Library, input: KeepInput, locale: Loc
 
 function writeKept(
   world: World, library: Library, id: string, read: { text: string; fp: string } | null, text: string,
-  by: { actor: "user" | "alfred"; why: string; extra?: Record<string, unknown> }, counts: { lines: number; unsourced: number; removed: number },
+  by: { actor: "user" | "alfred"; why: string; extra?: Record<string, unknown>; event?: { kind: string; payload: Record<string, unknown> } },
+  counts: { lines: number; unsourced: number; removed: number },
 ): KeepAnswer {
   const saved = library.save(id, read?.fp ?? null, text);
   if (!saved.ok) return { ok: false, reason: "edited", message: `“${titleOf(id)}” was changed outside Zirma just now; left as it is.` };
@@ -159,7 +160,7 @@ function writeKept(
     entry = read
       ? recordEdit(world, id, read.text, text, by.actor, by.why, by.extra)
       : recordStep(world, id, "create", { id, why: by.why, ...by.extra }, { after: text }, by.actor);
-    recordDomainEvent(world, { kind: "note.kept", subject: `note:${id}`, actor: by.actor, payload: { page: id, entry, created: !read } });
+    recordDomainEvent(world, { kind: by.event?.kind ?? "note.kept", subject: `note:${id}`, actor: by.actor, payload: { page: id, entry, created: !read, ...by.event?.payload } });
   });
   return { ok: true, id, created: !read, unchanged: false, entry, ...counts };
 }
@@ -343,7 +344,9 @@ function insertSuggestion(world: World, input: Omit<Suggestion, "id" | "at"> & {
   world.tx(() => {
     world.db.prepare("INSERT INTO note_suggestions (id, page, kind, find, replace, under, reason, sources, key, state, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?)")
       .run(id, input.page, input.kind, input.find, input.replace, input.under, input.reason, JSON.stringify(input.sources), input.key, new Date().toISOString());
-    recordDomainEvent(world, { kind: "note.suggested", subject: `note:${input.page}`, actor: "alfred", payload: { page: input.page, kind: input.kind, id } });
+    // A fact to remember is asked under the reply too (memory.md 4.3): the line there needs its words.
+    const asked = input.kind === "remember" ? { fact: input.replace, from: input.reason } : {};
+    recordDomainEvent(world, { kind: "note.suggested", subject: `note:${input.page}`, actor: "alfred", payload: { page: input.page, kind: input.kind, id, ...asked } });
   });
   return id;
 }
@@ -395,6 +398,7 @@ export function suggestRemember(world: World, library: Library, input: { fact: s
   const fact = oneLine(input.fact);
   const from = oneLine(input.from).slice(0, 120);
   if (!fact || !from) return "Give the fact and where it came from.";
+  if (looksSecret(fact)) return SECRET;
   const id = aboutId(locale);
   const read = library.read(id);
   if (read && readKept(read.text).lines.some((line) => alike(line.text, fact) >= 0.8)) return "That is already on the page.";
@@ -404,7 +408,144 @@ export function suggestRemember(world: World, library: Library, input: { fact: s
   if (before) return before;
   const label = locale === "zh" ? `来自${from}` : `from ${from}`;
   insertSuggestion(world, { page: id, kind: "remember", find: null, replace: fact.slice(0, 300), under: null, reason: label, sources: [{ page: null, label }], key });
-  return `Asked the user whether to remember it; it waits on the page “${ABOUT[locale]}”.`;
+  return `Asked the user whether to remember it: they answer on a line under your reply, or on the page “${ABOUT[locale]}”. It is not remembered until they say yes.`;
+}
+
+/* ── What the user said themself (memory.md 4.3) ── */
+
+const SECRET = "Not kept: it looks like a key, a password, a card or an ID number. Those are never remembered.";
+
+/** Whether a line looks like something that opens a door: twelve or more digits in a row (a card, an ID; a phone
+ * number is shorter, and one written with its country code, "+86…", is let through), a card written in groups of
+ * four, or a long run of letters and digits mixed (a key, a token). */
+export function looksSecret(text: string): boolean {
+  if ((text.match(/\+?\d{12,}/g) ?? []).some((run) => !run.startsWith("+") || run.length > 16)) return true;
+  if (/(?<!\d)\d{4}(?:[ -]\d{4}){2,}(?!\d)/.test(text)) return true;
+  if (/-----BEGIN [A-Z ]+-----|\b(?:sk|pk|rk)-[A-Za-z0-9_-]{16,}|\b(?:ghp|gho|ghs|github_pat|xox[abpr])[-_][A-Za-z0-9_-]{16,}|\bAKIA[0-9A-Z]{12,}/.test(text)) return true;
+  // Twenty letters and digits unbroken, or longer with a key's separators and both cases: not a word, a name or a path.
+  if ((text.match(/[A-Za-z0-9]{20,}/g) ?? []).some((run) => /[A-Za-z]/.test(run) && /\d/.test(run))) return true;
+  return (text.match(/[A-Za-z0-9_+/=-]{24,}/g) ?? []).some((run) => /[A-Z]/.test(run) && /[a-z]/.test(run) && /\d/.test(run));
+}
+
+const HAN = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
+
+/** Whether the user's words have anything to do with the fact: they share two Chinese characters in a row, or four
+ * letters or digits. A quote that is the user's but about something else ("看看这封邮件") does not carry a fact
+ * that came from somewhere else. It is a bar, not a proof: what was written is shown under the reply either way. */
+export function supports(quote: string, fact: string): boolean {
+  const said = plainSaid(quote), kept = plainSaid(fact);
+  for (let i = 0; i + 2 <= kept.length; i++) {
+    const two = kept.slice(i, i + 2);
+    if (HAN.test(two[0]) && HAN.test(two[1]) && said.includes(two)) return true;
+    if (i + 4 <= kept.length && said.includes(kept.slice(i, i + 4))) return true;
+  }
+  return false;
+}
+
+/** Where a fact the user said is marked as coming from, at the end of its line. */
+const saidLabel = (locale: Locale, day: string) => (locale === "zh" ? `来自对话 · ${day}` : `from a chat · ${day}`);
+
+/**
+ * A fact about the user, from the everyday assistant. With the user's own words for it (`quote`: part of a message
+ * they wrote in this conversation, about the same thing) it is written on the page about them at once, and the
+ * reply shows a line that takes it back. Without them, or with words that are not the user's, it is asked first, as
+ * anything read in a mail, the calendar or a page is. Answers what the model reads back.
+ */
+export function rememberSaid(
+  world: World, library: Library, input: { fact: string; quote?: string | null; from?: string | null }, said: SaidHere | null, locale: Locale,
+): string {
+  const fact = oneLine(input.fact).slice(0, 300);
+  if (!fact) return "Give the fact.";
+  if (looksSecret(fact)) return SECRET;
+  const quote = String(input.quote ?? "").trim();
+  const theirs = !!quote && userSaid(said, quote) && supports(quote, fact);
+  if (!theirs) {
+    const from = oneLine(input.from) || (locale === "zh" ? "对话" : "the conversation");
+    const asked = suggestRemember(world, library, { fact, from }, locale);
+    return quote && asked.startsWith("Asked") ? `Those are not the user's own words about this in this conversation, so it is not written straight in. ${asked}` : asked;
+  }
+  const name = ABOUT[locale];
+  const id = aboutId(locale);
+  if (Object.values(ABOUT).some((one) => isSkipped(world, one))) return `The user removed the page “${name}”: nothing is remembered there.`;
+  // The page is made empty first, so taking this fact back takes back a line, not the page.
+  if (!library.read(id)) writeKept(world, library, id, null, composeKept({ icon: "person", sections: [] }, locale), { actor: "alfred", why: locale === "zh" ? "放了一张空页，记下关于你的事" : "An empty page for what Zirma learns about you" }, { lines: 0, unsourced: 0, removed: 0 });
+  const read = library.read(id);
+  if (!read || keptRow(world, id)?.fp !== read.fp) return `“${name}” was changed outside Zirma; it stays as it is until the user decides. Nothing was written.`;
+  const page = readKept(read.text);
+  if (page.lines.some((line) => alike(line.text, fact) >= 0.8)) return "That is already on the page.";
+  if (isRejected(rejectsOf(world, id), fact, [])) return "The user took that back before; leave it.";
+  const sections = page.sections.map((section) => ({ heading: section.heading, lines: section.lines.map((line) => ({ text: line.text, sources: line.sources })) }));
+  if (!sections.length) sections.push({ heading: null, lines: [] });
+  sections[sections.length - 1].lines.push({ text: fact, sources: [{ target: null, label: saidLabel(locale, localDay()) }] });
+  const text = composeKept({ icon: page.props.icon || "person", sections }, locale);
+  const answer = writeKept(world, library, id, read, text, {
+    actor: "alfred", why: locale === "zh" ? "你在对话里说的" : "You said it in a chat",
+    extra: said ? { said: { run: said.runId, conversation: said.conversationId } } : undefined,
+    event: { kind: "note.remembered", payload: { fact } },
+  }, { lines: 0, unsourced: 0, removed: 0 });
+  if (!answer.ok) return answer.message;
+  return `Noted on the page “${name}”. The user sees a line under your reply and can take it back there: do not ask them to confirm it, and do not make a point of it.`;
+}
+
+/**
+ * "Forget that": the line on the page about the user goes, and is not written again. Only on the user's own asking,
+ * in a conversation. The page's history keeps it, so the line under the reply can put it back.
+ */
+export function forgetFact(world: World, library: Library, input: { fact: string }, said: SaidHere | null, locale: Locale): string {
+  if (!said?.asked) return "Only when the user asks for it, in a conversation with them.";
+  // The line as the model copied it may still end with where it came from: the words are what is compared.
+  const wanted = splitSources(oneLine(input.fact)).text;
+  if (!wanted) return "Say which fact, as the page has it.";
+  const id = aboutId(locale);
+  const read = library.read(id);
+  if (!read) return "There is no such fact: the page about the user is empty.";
+  if (keptRow(world, id)?.fp !== read.fp) return `“${ABOUT[locale]}” was changed outside Zirma; it stays as it is until the user decides.`;
+  const scored = readKept(read.text).lines.map((line) => ({ line, score: alike(line.text, wanted) })).sort((a, b) => b.score - a.score);
+  const found = scored[0];
+  if (!found || found.score < 0.6) return "That is not on the page about the user; nothing to forget. Copy the line as the page has it.";
+  if (scored[1] && scored[1].score >= 0.6 && found.score - scored[1].score < 0.1) return "More than one line on the page reads like that; say which, with the line's own words.";
+  const line = found.line;
+  const lines = read.text.split("\n");
+  lines.splice(line.at, 1);
+  const text = lines.join("\n");
+  const saved = library.save(id, read.fp, text);
+  if (!saved.ok) return `“${ABOUT[locale]}” was changed just now; left as it is.`;
+  world.tx(() => {
+    noteKept(world, id, text, saved.fp);
+    indexOne(world, library, id);
+    const sources = line.sources.filter((source) => source.target).map((source) => source.target!.toLowerCase());
+    const reject = addReject(world, id, line.text, sources);
+    const entry = recordEdit(world, id, read.text, text, "alfred", locale === "zh" ? "你说忘掉这一条" : "You said to forget this", { reject, words: line.text, sources, forgot: { run: said.runId, conversation: said.conversationId } });
+    recordDomainEvent(world, { kind: "note.forgotten", subject: `note:${id}`, actor: "alfred", payload: { page: id, entry, fact: line.text } });
+  });
+  return `Forgotten: “${line.text}”, taken off the notes' page about the user (a fact, not a preference). The user sees a line under your reply and can put it back there.`;
+}
+
+/* ── Where the lines under a reply stand now ── */
+
+/** What the lines under a reply ("Noted … Undo", "Note this? Yes / No") need to show how things stand now: they
+ * were recorded when the reply was written, and the user may have answered or taken something back since, here or
+ * on the page. */
+export function memoryStates(world: World, input: { entries?: readonly string[]; suggestions?: readonly string[] }): MemoryStates {
+  const entry = (id: string) => {
+    const row = world.db.prepare("SELECT undone, before IS NOT NULL OR after IS NOT NULL AS can FROM note_history WHERE id = ?").get(id);
+    return row ? { undone: row.undone === 1, can: row.can === 1 } : null;
+  };
+  const out: MemoryStates = { entries: {}, suggestions: {} };
+  for (const id of new Set(input.entries ?? [])) {
+    const found = entry(id);
+    if (found) out.entries[id] = found;
+  }
+  for (const id of new Set(input.suggestions ?? [])) {
+    const row = world.db.prepare("SELECT state FROM note_suggestions WHERE id = ?").get(id);
+    if (!row) continue;
+    const made = row.state === "accepted"
+      ? world.db.prepare("SELECT id FROM note_history WHERE json_extract(extra, '$.suggestion') = ? ORDER BY at DESC, rowid DESC LIMIT 1").get(id)?.id as string | undefined
+      : undefined;
+    const found = made ? entry(made) : null;
+    out.suggestions[id] = { state: row.state as MemoryStates["suggestions"][string]["state"], entry: made ?? null, undone: found?.undone ?? false, can: found?.can ?? false };
+  }
+  return out;
 }
 
 /** The suggestions waiting for the user, on one page or on all. An edit whose words are no longer in its page is not

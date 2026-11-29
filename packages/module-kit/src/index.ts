@@ -18,7 +18,8 @@ import { Value } from "typebox/value";
 export { Type, type Static, type TSchema };
 
 /** What of the core a module may use: the world and its migrations, recording its own events, the shared areas of
- * life, the user's language, the outbound queue for changes outside Zirma, and amending its own proposed steps.
+ * life, the user's language, the outbound queue for changes outside Zirma, amending its own proposed steps, and
+ * what the user said themself in the conversation a run is working in.
  * Modules import these from here, never from @zirma/core (packages/server/test/module-types.test.ts holds them to
  * it), so the core can change everything else, run internals included, without touching a module. */
 export {
@@ -28,6 +29,7 @@ export {
   userLocale, localeOf, localeTag, acceptLanguage,
   enqueueOutbound, listOutbound,
   getProposal, amendProposal, ProposalStateError,
+  saidHere, userSaid, plainSaid, type SaidHere,
 } from "@zirma/core";
 
 /** How much consent an operation needs (ARCHITECTURE.md §5.2). `external` changes something outside Zirma (the

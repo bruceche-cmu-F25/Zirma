@@ -1,7 +1,17 @@
 <!doctype html>
 <!--
-  Zirma: Notes (v5, 2026-11-26). A prototype for docs/design/notes.md and docs/design/notes-two-layers.md. No build
-  step; the pages are made up, and scripts stand in for the disk and the model.
+  Zirma: Notes (v6, 2026-11-28). A prototype for docs/design/notes.md, docs/design/notes-two-layers.md and
+  docs/design/notes-zirma.md. No build step; the pages are made up, and scripts stand in for the disk and the model.
+  v6 adds Zirma on the page (notes-zirma.md):
+    Paste    what you paste lands as it is, in an empty page, on Recent (a new page), or in the line at the bottom
+             (a chip). One row offers to tidy it into a note; nothing is sent until you click. The row then says
+             Zirma is tidying, then that it did, with "the original" and Undo. A page you changed meanwhile is not
+             replaced: the result waits. The strip's "Try pasting" has ready material; your own clipboard works too.
+    Tidy     adds structure (title, headings, lists, to-dos, a code block, [[links]] to pages you have) and drops
+             nothing. How to tidy is the user's own text ("How Zirma tidies"). The samples' results are written by
+             hand; anything else goes through a few rules of thumb.
+    Select   select words in a line, Ask Zirma (or ⌘J): they sit in the line at the bottom, you say what you want,
+             and the change comes back as a suggestion in place. The stand-in can only shorten.
   v5 keeps only the core, and every piece is general:
     Page     the one kind of thing. A page has an icon you pick (stored by name, `icon: cup`), a title (= file name),
              blocks and sub-pages. No system pages: no Quick Notes folder, no Check-up, no Updates page. A new page
@@ -36,7 +46,7 @@
 [hidden] { display: none !important; }
 html, body { margin: 0; height: 100%; }
 body { height: 100dvh; display: flex; flex-direction: column; background: var(--paper); color: var(--ink); font: 15px/1.6 var(--sans); overflow: hidden; -webkit-font-smoothing: antialiased; }
-button, input { font: inherit; color: inherit; }
+button, input, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; border: 0; background: none; padding: 0; text-align: inherit; }
 button:disabled { cursor: default; }
 h1, h3, p, ul, ol { margin: 0; padding: 0; }
@@ -252,6 +262,38 @@ svg.i { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor;
 .toast button { flex: none; padding: 4px 8px; border-radius: 7px; font-weight: 600; opacity: .8; }
 .toast button:hover { opacity: 1; background: color-mix(in oklch, var(--bg) 14%, transparent); }
 
+/* ── Paste and tidy: one row at the top of the page; a chip over the line; the bar over a selection ── */
+.tidy { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0 0 14px; padding: 8px 8px 8px 12px; border-radius: 12px; background: var(--alf-soft); color: var(--ink); font-size: .875rem; line-height: 1.5; }
+.tidy > .zm { width: 16px; height: 16px; }
+.tidy .go { flex: 1 1 12em; min-width: 0; }
+.tidy .acts { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+.tidy .sub { flex-basis: 100%; color: var(--muted); font-size: .75rem; }
+.tidy .ib { width: 28px; height: 28px; }
+.lk { color: var(--alf); border-bottom: 1px solid color-mix(in oklch, var(--alf) 35%, transparent); }
+.lk:hover { border-bottom-color: currentColor; }
+@keyframes pulse { 50% { opacity: .3; transform: scale(.8); } }
+.busy > .zm { animation: pulse 1.1s ease-in-out infinite; }
+.blk.code .ed { padding: 10px 12px; border-radius: 8px; background: var(--paper); font: .8125rem/1.6 var(--mono); }
+.meta .src { color: var(--copy); word-break: break-all; }
+.clip { display: flex; align-items: center; gap: 10px; padding: 6px 6px 6px 12px; border-radius: 12px; background: var(--raise); box-shadow: var(--shadow), 0 0 0 1px var(--line); font-size: .8125rem; }
+.clip > svg { width: 16px; height: 16px; color: var(--muted); }
+.clip > svg.zm { color: var(--alf); }
+.clip .ct { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.4; }
+.clip .ct b, .clip .ct span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.clip .ct b { font-weight: 600; }
+.clip .ct span { color: var(--muted); }
+.main[data-about] .toast { bottom: 134px; }
+.selbar { position: fixed; z-index: 45; padding: 3px; border-radius: 10px; background: var(--raise); box-shadow: var(--shadow), 0 0 0 1px var(--line); }
+.selbar button { display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px; border-radius: 7px; font-size: .8125rem; white-space: nowrap; }
+.selbar button:hover { background: var(--wash); }
+.selbar svg { width: 15px; height: 15px; }
+.selbar kbd { padding: 0 5px; border-radius: 5px; box-shadow: 0 0 0 1px var(--line); color: var(--muted); font: .6875rem/17px var(--sans); }
+.sheet .hh b { font-size: .875rem; }
+.sheet .note { padding: 12px 16px 0; color: var(--muted); font-size: .8125rem; }
+.sheet textarea { flex: 1; min-height: min(46vh, 320px); margin: 8px; padding: 8px; border: 0; border-radius: 8px; outline: none; background: var(--paper); resize: none; font: .875rem/1.7 var(--sans); }
+.hbtns { display: flex; flex-wrap: wrap; gap: 6px; }
+@media (hover: none) { .selbar kbd { display: none; } }
+
 /* ── Narrow: the side becomes a drawer, history covers the page ── */
 @container app (max-width: 720px) {
   .side { position: absolute; z-index: 30; inset: 0 auto 0 0; width: min(290px, 86%); box-shadow: var(--shadow); display: none; }
@@ -262,7 +304,7 @@ svg.i { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor;
   .ttl { font-size: 1.625rem; }
   .hist { width: 100%; border-left: 0; }
 }
-@media (prefers-reduced-motion: reduce) { .flash { animation: none; background: var(--alf-soft); } .node .tw svg { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .flash { animation: none; background: var(--alf-soft); } .node .tw svg { transition: none; } .busy > .zm { animation: none; } }
 </style>
 </head>
 <body>
@@ -284,6 +326,7 @@ svg.i { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor;
       <div class="scroll" id="scroll"><div class="doc" id="doc"></div></div>
       <div class="ask">
         <div class="askout" id="askout" hidden></div>
+        <div class="clip" id="clip" hidden></div>
         <label class="askbox"><span class="ic" id="askIcon"></span><input id="ask" autocomplete="off" spellcheck="false"><kbd>⌘K</kbd></label>
       </div>
       <aside class="hist" id="hist" hidden></aside>
@@ -292,6 +335,7 @@ svg.i { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor;
   </div>
 </div>
 <div class="pop" id="pop" hidden></div>
+<div class="selbar" id="selbar" hidden></div>
 <div class="modal" id="modal" hidden></div>
 <script>
 const $ = (s) => document.querySelector(s);
@@ -364,7 +408,7 @@ const SAMPLE = {
       ["z3", "关于你", "heart", [], 45 * HOUR, [["周末常在家手冲咖啡", ["p1b1", "p4b1"]], ["计划去京都三天", ["p3b1"]]]],
     ],
     made: "开了这一页，整理了 3 行", took: "因为《京都三天》，加了一行",
-    hint: "示例是编的。试试：在任何一页写一句带「咖啡」的话；或在另一页再写一次 [[耶加雪菲]]；或在底下问「水温多少」。",
+    hint: "示例是编的。v6：在「最近」上 ⌘V，或贴进一张空页、底下那一行；「试试贴」里有现成的材料。选中一段字，问 Zirma。",
   },
   en: {
     you: [
@@ -380,12 +424,12 @@ const SAMPLE = {
       ["z3", "About you", "heart", [], 45 * HOUR, [["Brews pour-over at home on weekends", ["p1b1", "p4b1"]], ["Planning three days in Kyoto", ["p3b1"]]]],
     ],
     made: "Started this page with 3 lines", took: "Added a line, from “Kyoto, three days”",
-    hint: "Sample data is made up. Try: write a line mentioning “coffee” on any page; or write [[Yirgacheffe]] on another page; or ask “water temperature” below.",
+    hint: "Sample data is made up. v6: press ⌘V on Recent, or paste into an empty page or the line below; “Try pasting” has material. Select some words and ask Zirma.",
   },
 };
 
 function seed(kind) {
-  S = { lang: S.lang, kind, narrow: S.narrow, pages: {}, hist: [], at: "recent", open: new Set(["p1"]), notMake: [], clock: NOW, histOpen: false, drawer: false, answer: null };
+  S = { lang: S.lang, kind, narrow: S.narrow, pages: {}, hist: [], at: "recent", open: new Set(["p1"]), notMake: [], clock: NOW, histOpen: false, drawer: false, answer: null, tidy: {}, about: null, told: S.told, rules: S.rules };
   if (kind === "empty") return;
   const D = SAMPLE[S.lang];
   for (const [id, title, icon, parent, ago, blocks] of D.you) {
@@ -522,7 +566,8 @@ function render() { renderProto(); renderTree(); renderMain(); }
 function renderProto() {
   const on = (x) => `aria-pressed="${x}"`;
   const dark = document.documentElement.dataset.scheme === "dark";
-  $("#proto").innerHTML = `<b>Notes v5</b>
+  $("#proto").innerHTML = `<b>Notes v6</b>
+    <span class="lab">${t("试试贴", "Try pasting")}</span>${Object.entries(PASTE[S.lang]).map(([k, v]) => `<button type="button" data-s="${k}">${v.label}</button>`).join("")}
     <span class="lab">${t("数据", "Data")}</span><button type="button" data-p="sample" ${on(S.kind !== "empty")}>${t("示例", "Sample")}</button><button type="button" data-p="empty" ${on(S.kind === "empty")}>${t("空库", "Empty")}</button>
     <span class="lab">${t("语言", "Language")}</span><button type="button" data-p="zh" ${on(S.lang === "zh")}>中文</button><button type="button" data-p="en" ${on(S.lang === "en")}>EN</button>
     <span class="lab">${t("外观", "Look")}</span><button type="button" data-p="light" ${on(!dark)}>${t("浅", "Light")}</button><button type="button" data-p="dark" ${on(dark)}>${t("深", "Dark")}</button>
@@ -577,7 +622,8 @@ function renderMain() {
   $("#doc").innerHTML = pg ? pageView(pg) : recentView();
   S.rendering = false;
   $("#askIcon").innerHTML = ICON.search;
-  $("#ask").placeholder = t("搜索，或问 Zirma", "Search, or ask Zirma");
+  drawClip();
+  $("#selbar").innerHTML = `<button type="button" data-a="askz">${ICON.zirma}<span>${t("问 Zirma", "Ask Zirma")}</span><kbd>⌘J</kbd></button>`;
   $("#app").toggleAttribute("data-drawer", S.drawer);
   renderHist();
 }
@@ -598,7 +644,9 @@ function pageView(pg) {
     const n = srcPages(pg).length;
     html += `<div class="meta">${ICON.zirma}<span>${t(`Zirma 整理 · 来自 ${n} 页 · ${when(pg.t)} 更新`, `Kept by Zirma · from ${n} page${n === 1 ? "" : "s"} · updated ${when(pg.t)}`)}</span><button type="button" class="btn" data-a="own" title="${t("变成你的页，Zirma 不再改它", "It becomes your page; Zirma stops changing it")}">${t("收下", "Make it mine")}</button></div>`;
   }
+  if (!z && pg.source) html += `<div class="meta"><span>${t("来源", "Source")}</span><span class="src">${esc(pg.source.replace(/^https?:\/\//, ""))}</span></div>`;
   html += `</div>`;
+  if (!z) html += `<div id="tidyhost">${tidyRow(pg)}</div>`;
   if (z) {
     const order = srcPages(pg);
     html += `<ul class="zls">${pg.blocks.map((b) => zLine(b, order, true)).join("")}</ul>`;
@@ -637,7 +685,7 @@ function blockView(b) {
     return `<div class="${cls}" data-b="${b.id}"><div class="row">${pre}<div class="ed">${esc(a)}<del>${esc(d)}</del><ins>${esc(i)}</ins>${esc(z)}</div></div>
       <div class="why">${ICON.zirma}<span class="go">${esc(b.sug.why)}${srcBtns(b.sug.src, order)}</span><span class="acts"><button type="button" class="btn" data-a="sugno" data-b="${b.id}">${t("不要", "No")}</button><button type="button" class="btn pri" data-a="sugok" data-b="${b.id}">${t("好", "Yes")}</button></span></div></div>`;
   }
-  return `<div class="${cls}" data-b="${b.id}"><div class="row">${pre}<div class="ed" contenteditable="true" data-b="${b.id}" data-ph="${b.k === "h" ? t("标题", "Heading") : t("写点什么；[[ 链接一页", "Write; [[ links a page")}" spellcheck="false">${inline(b.text)}</div></div></div>`;
+  return `<div class="${cls}" data-b="${b.id}"><div class="row">${pre}<div class="ed" contenteditable="true" data-b="${b.id}" data-ph="${b.k === "h" ? t("标题", "Heading") : b.k === "code" ? t("代码", "Code") : t("写点什么；[[ 链接一页", "Write; [[ links a page")}" spellcheck="false">${b.k === "code" ? esc(b.text) : inline(b.text)}</div></div></div>`;
 }
 function renderHist() {
   const el = $("#hist"), pg = cur();
@@ -649,13 +697,15 @@ function renderHist() {
       <div class="hw"><span class="who">${e.who === "z" ? `${ICON.zirma}Zirma` : t("你", "You")}</span><span class="tm">${when(e.at)}${e.undone ? ` · ${t("已撤回", "undone")}` : ""}</span></div>
       <p class="hsay">${esc(e.say)}</p>
       ${e.lines.length ? `<div class="lines">${e.lines.map((l) => `<div class="ln ${l.k}">${esc(plain(l.text))}</div>`).join("")}</div>` : ""}
-      ${e.ops.length ? `<button type="button" class="btn" data-a="undo" data-e="${e.id}">${e.undone ? t("恢复", "Redo") : t("撤回", "Undo")}</button>` : ""}
+      <div class="hbtns">${e.ops.length ? `<button type="button" class="btn" data-a="undo" data-e="${e.id}">${e.undone ? t("恢复", "Redo") : t("撤回", "Undo")}</button>` : ""}${e.raw ? `<button type="button" class="btn" data-a="raw" data-e="${e.id}">${t("看原文", "The original")}</button>` : ""}</div>
     </div>`).join("") : `<p class="none">${t("还没有改动。", "No changes yet.")}</p>`}</div>`;
 }
 
 /* ── Doing things ── */
 function go(id, flash) {
   S.at = id; S.drawer = false; S.answer = null;
+  for (const [k, st] of Object.entries(S.tidy)) if (k !== id && st.state === "done") delete S.tidy[k];
+  if (S.about?.kind === "sel" && S.about.page !== id) S.about = null;
   $("#askout").hidden = true;
   for (let q = S.pages[id]; q?.parent; q = S.pages[q.parent]) S.open.add(q.parent);
   render();
@@ -679,7 +729,7 @@ function dropPage(id) {
   const walk = (x) => { ids.push(x); kids(x).forEach((c) => walk(c.id)); };
   walk(id);
   const p = S.pages[id], before = ids.map((x) => ({ id: x, data: clone(S.pages[x]) }));
-  ids.forEach((x) => delete S.pages[x]);
+  ids.forEach((x) => { delete S.pages[x]; clearTimeout(S.tidy[x]?.timer); delete S.tidy[x]; });
   if (p.owner === "z") S.notMake.push(p.title.toLowerCase());
   const e = log(id, "you", t("删掉了这一页", "Deleted this page"), [{ k: "page", page: id, before, after: ids.map((x) => ({ id: x, data: null })) }]);
   S.at = "recent"; S.histOpen = false;
@@ -753,6 +803,7 @@ function terms(q) {
 }
 function askLive() {
   const q = $("#ask").value.trim(), out = $("#askout");
+  if (S.about) { out.hidden = true; return; }
   if (!q) { out.hidden = !S.answer; if (S.answer) out.innerHTML = S.answer; return; }
   const ps = all().filter((p) => nameOf(p).toLowerCase().includes(q.toLowerCase())).slice(0, 5);
   out.hidden = false;
@@ -775,6 +826,370 @@ function answer(q) {
   $("#askout").innerHTML = S.answer; $("#askout").hidden = false;
 }
 
+/* ── Paste and tidy (docs/design/notes-zirma.md) ──
+   What you paste lands as it is. One row at the top of the page offers to tidy it; nothing is sent until you click.
+   The tidying is a stand-in for the model: the strip's samples have a result written by hand, anything else goes
+   through a few rules of thumb (tidyGuess). */
+const PASTE = {
+  zh: {
+    meet: {
+      label: "会议记录", title: "周会 11-27",
+      raw: ["周会 11-27 语音，随手记的", "林晓：编辑器还是倾向块编辑，ProseMirror 的许可证看过了，MIT，没问题", "我：那表格呢，表格编辑要自己做", "林晓：对，表格先做最简单的，合并单元格不做", "周远：手机上拖块不好用，建议手机先不做拖动，用菜单挪", "定了：手机不做拖，用「挪到…」", "我 周五前把表格的原型发出来", "林晓 下周二前看完许可证清单", "下次周会 12-4 周四"].join("\n"),
+      blocks: [["p", "语音，随手记的。"], ["h", "结论"], ["li", "手机不做拖动，用「挪到…」菜单"], ["li", "表格先做最简单的，不做合并单元格"], ["li", "ProseMirror 的许可证是 MIT，没问题"],
+        ["h", "谁说了什么"], ["li", "[[林晓]]：还是倾向块编辑；许可证看过了"], ["li", "周远：手机上拖块不好用，建议先用菜单挪"], ["li", "我：表格编辑要自己做"],
+        ["h", "要做的"], ["todo", "我：周五前把表格的原型发出来"], ["todo", "[[林晓]]：下周二前看完许可证清单"], ["h", "下次"], ["p", "12-4 周四"]],
+    },
+    article: {
+      label: "文章", title: "水温到底该多少度", move: "p1",
+      raw: ["水温到底该多少度", "很多人冲浅烘豆时照着包装写的 90 度来，结果杯子里发酸、发涩，香气也出不来。原因不在豆子，在水温偏低：浅烘豆质地硬，可溶物出得慢，水不够热就萃不透。", "实际试下来，浅烘用 93 到 96 度比较稳，花香和甜感都会更明显；中烘降到 90 到 92 度；深烘再低一些，86 到 88 度，不然容易苦。", "水温只是一头。同一支豆子，磨细一点或者把焖蒸从 30 秒拉到 45 秒，效果和升两三度差不多。所以一次只动一个变量，不然不知道是谁起的作用。", "最后记一句：温度计比手感可靠。壶嘴出水时已经比壶里低了两三度，量的是壶里的水。"].join("\n"),
+      blocks: [["h", "要点"], ["li", "浅烘发酸发涩，多半是水温偏低"], ["li", "浅烘 93 到 96 度，中烘 90 到 92 度，深烘 86 到 88 度"], ["li", "一次只动一个变量"],
+        ["h", "为什么浅烘要更热"], ["p", "很多人冲浅烘豆时照着包装写的 90 度来，结果杯子里发酸、发涩，香气也出不来。原因不在豆子，在水温偏低：浅烘豆质地硬，可溶物出得慢，水不够热就萃不透。"],
+        ["h", "各烘焙度的水温"], ["li", "浅烘：93 到 96 度比较稳，花香和甜感更明显"], ["li", "中烘：90 到 92 度"], ["li", "深烘：86 到 88 度，不然容易苦"],
+        ["h", "别的变量"], ["p", "水温只是一头。同一支豆子，磨细一点或者把焖蒸从 30 秒拉到 45 秒，效果和升两三度差不多。所以一次只动一个变量，不然不知道是谁起的作用。"],
+        ["h", "量水温"], ["p", "温度计比手感可靠。壶嘴出水时已经比壶里低了两三度，量的是壶里的水。"]],
+    },
+    url: {
+      label: "网址", title: "焖蒸时间怎么定", move: "p1", source: "https://example.com/blog/bloom-time",
+      raw: "https://example.com/blog/bloom-time",
+      blocks: [["h", "要点"], ["li", "焖蒸是让咖啡粉先排气，后面的水才吃得进去"], ["li", "新鲜的豆子气多，焖 40 到 45 秒；放了三周以上的，30 秒够了"], ["li", "焖蒸的水量是粉重的两到三倍"],
+        ["h", "摘录"], ["p", "「看粉床：不再冒泡了，就可以接着注水。」"]],
+    },
+    code: {
+      label: "代码", title: "压视频（ffmpeg）",
+      raw: ["# 压视频发群里", "ffmpeg -i in.mov \\", "  -vf \"scale=1280:-2\" \\", "  -c:v libx264 -crf 23 \\", "  -an out.mp4", "ls -lh out.mp4"].join("\n"),
+      blocks: [["p", "把 in.mov 缩到宽 1280、去掉声音，存成 out.mp4，再看一眼大小。发群里用。"], ["code", ["ffmpeg -i in.mov \\", "  -vf \"scale=1280:-2\" \\", "  -c:v libx264 -crf 23 \\", "  -an out.mp4", "ls -lh out.mp4"].join("\n")]],
+    },
+    thought: { label: "一句话", raw: "下次把焖蒸拉到 45 秒，看酸味会不会降" },
+  },
+  en: {
+    meet: {
+      label: "Meeting", title: "Weekly sync 11-27",
+      raw: ["Weekly sync 11-27, voice call, rough notes", "Lin Xiao: still prefers block editing; checked the ProseMirror licence, MIT, fine", "Me: what about tables, we’d have to build table editing", "Lin Xiao: yes, simplest tables first, no merged cells", "Zhou Yuan: dragging blocks is bad on the phone, skip drag there and move by menu", "Agreed: no drag on the phone, use “Move to…”", "Me send the table prototype by Friday", "Lin Xiao finish the licence list by next Tuesday", "Next sync 12-4, Thursday"].join("\n"),
+      blocks: [["p", "Voice call, rough notes."], ["h", "Decisions"], ["li", "No drag on the phone; use the “Move to…” menu"], ["li", "Simplest tables first, no merged cells"], ["li", "The ProseMirror licence is MIT, fine"],
+        ["h", "Who said what"], ["li", "[[Lin Xiao]]: still prefers block editing; checked the licence"], ["li", "Zhou Yuan: dragging blocks is bad on the phone, move by menu for now"], ["li", "Me: we’d have to build table editing"],
+        ["h", "To do"], ["todo", "Me: send the table prototype by Friday"], ["todo", "[[Lin Xiao]]: finish the licence list by next Tuesday"], ["h", "Next"], ["p", "12-4, Thursday"]],
+    },
+    article: {
+      label: "Article", title: "What temperature should the water be", move: "p1",
+      raw: ["What temperature should the water be", "Many people brew light roasts at the 90°C printed on the bag, and get a sour, astringent cup with little aroma. The beans are not the problem; the water is too cool. Light roasts are dense and give up their solubles slowly, so cooler water under-extracts them.", "In practice 93 to 96°C is reliable for light roasts, with clearer florals and sweetness; drop to 90 to 92°C for medium; lower again for dark, 86 to 88°C, or it turns bitter.", "Temperature is only one lever. With the same beans, grinding a little finer or stretching the bloom from 30 to 45 seconds does about as much as two or three degrees. So change one variable at a time, or you won’t know which one did it.", "One last note: a thermometer beats feel. Water leaving the spout is already two or three degrees cooler than in the kettle; measure the water in the kettle."].join("\n"),
+      blocks: [["h", "Key points"], ["li", "A sour, astringent light roast usually means the water was too cool"], ["li", "Light 93 to 96°C, medium 90 to 92°C, dark 86 to 88°C"], ["li", "Change one variable at a time"],
+        ["h", "Why light roasts need more heat"], ["p", "Many people brew light roasts at the 90°C printed on the bag, and get a sour, astringent cup with little aroma. The beans are not the problem; the water is too cool. Light roasts are dense and give up their solubles slowly, so cooler water under-extracts them."],
+        ["h", "Water by roast"], ["li", "Light: 93 to 96°C is reliable, with clearer florals and sweetness"], ["li", "Medium: 90 to 92°C"], ["li", "Dark: 86 to 88°C, or it turns bitter"],
+        ["h", "Other levers"], ["p", "Temperature is only one lever. With the same beans, grinding a little finer or stretching the bloom from 30 to 45 seconds does about as much as two or three degrees. So change one variable at a time, or you won’t know which one did it."],
+        ["h", "Measuring"], ["p", "A thermometer beats feel. Water leaving the spout is already two or three degrees cooler than in the kettle; measure the water in the kettle."]],
+    },
+    url: {
+      label: "Link", title: "How long to bloom", move: "p1", source: "https://example.com/blog/bloom-time",
+      raw: "https://example.com/blog/bloom-time",
+      blocks: [["h", "Key points"], ["li", "The bloom lets the grounds release gas so the later water can soak in"], ["li", "Fresh beans hold more gas: bloom 40 to 45 seconds; after three weeks, 30 is enough"], ["li", "Use two to three times the coffee’s weight in water"],
+        ["h", "Quotes"], ["p", "“Watch the bed: when it stops bubbling, keep pouring.”"]],
+    },
+    code: {
+      label: "Code", title: "Shrink a video (ffmpeg)",
+      raw: ["# shrink a video for the group chat", "ffmpeg -i in.mov \\", "  -vf \"scale=1280:-2\" \\", "  -c:v libx264 -crf 23 \\", "  -an out.mp4", "ls -lh out.mp4"].join("\n"),
+      blocks: [["p", "Scales in.mov to 1280 wide, drops the sound, saves out.mp4, then shows its size. For the group chat."], ["code", ["ffmpeg -i in.mov \\", "  -vf \"scale=1280:-2\" \\", "  -c:v libx264 -crf 23 \\", "  -an out.mp4", "ls -lh out.mp4"].join("\n")]],
+    },
+    thought: { label: "One line", raw: "Next time stretch the bloom to 45 seconds and see if the sourness drops" },
+  },
+};
+const RULES = {
+  zh: ["1. 不丢内容：事实、数字、名字、要紧的原话都留着，只加结构。", "2. 不加自己的话：不评论，不补我没写的事。拿不准的地方保持原样。", "3. 先认出是什么，再排：", "   - 会议或聊天记录：结论在前，再是各人说了什么，要做的事写成待办。", "   - 长文章：最上面两三行要点，下面按小标题排。", "   - 代码或命令：放进代码块，上面一句它是做什么的。", "   - 一两句想法：不动，只起个名字。", "4. 标题要短，照我别的页起名的样子。", "5. 提到我已有的页，写成 [[双链]]。", "6. 语言跟着材料。"].join("\n"),
+  en: ["1. Drop nothing: facts, numbers, names and the words that matter stay. Only add structure.", "2. Add nothing of your own: no comments, nothing I didn’t write. Where unsure, leave it as it is.", "3. See what it is first, then lay it out:", "   - A meeting or chat log: decisions first, then who said what, things to do as to-dos.", "   - A long article: two or three key points on top, then sections.", "   - Code or commands: in a code block, with one line above on what it does.", "   - A thought or two: leave it, just name it.", "4. Short titles, like my other pages.", "5. Pages I already have become [[links]].", "6. Keep the material’s language."].join("\n"),
+};
+const fmtN = (n) => n.toLocaleString("en-US");
+const isBlank = (pg) => !!pg && pg.owner === "you" && pg.blocks.every((b) => !b.text.trim() && !b.sug);
+const loneUrl = (s) => /^https?:\/\/\S+$/.test(s.trim());
+const worthTidy = (s) => loneUrl(s) || s.trim().length >= 300 || s.split("\n").filter((l) => l.trim()).length >= 5;
+const rawBlocks = (id, text) => { const bs = text.split("\n").filter((l) => l.trim()).map((l) => ({ id: nid(`${id}b`), k: "p", text: l.replace(/\s+$/, "") })); return bs.length ? bs : [{ id: nid(`${id}b`), k: "p", text: "" }]; };
+const mkBlocks = (id, list) => list.map(([k, text]) => ({ id: nid(`${id}b`), k, text, ...(k === "todo" ? { done: false } : {}) }));
+const pageOp = (id, before, after) => ({ k: "page", page: id, before: [{ id, data: before }], after: [{ id, data: after }] });
+const snapOf = (pg) => JSON.stringify([pg.title, pg.blocks.map((b) => [b.k, b.text, b.done])]);
+function uniq(title, self) { if (!title) return ""; let n = title, i = 2; while (byTitle(n) && byTitle(n) !== self) n = `${title} ${i++}`; return n; }
+/** The line being typed in is taken into the page before anything reads the page. */
+function flush() {
+  const a = document.activeElement;
+  if (a?.matches?.(".ed[contenteditable]")) { const [p, b] = blockAt(a.dataset.b); if (b) setText(p, b, a.textContent); }
+  else if (a?.id === "ttl" && cur()) setTitle(cur(), a.textContent);
+}
+
+/* Landing: as it is, at once. */
+function pasteInto(pg, text) {
+  const before = clone(pg);
+  pg.blocks = rawBlocks(pg.id, text); pg.t = tick();
+  log(pg.id, "you", t("贴进来一段", "Pasted"), [pageOp(pg.id, before, clone(pg))]);
+  clearTimeout(S.tidy[pg.id]?.timer);
+  if (worthTidy(text)) S.tidy[pg.id] = { state: "offer", raw: text }; else delete S.tidy[pg.id];
+  render();
+}
+function pasteNew(text) {
+  const id = nid("p"), p = { id, title: "", icon: null, owner: "you", parent: null, t: tick(), blocks: [] };
+  p.blocks = rawBlocks(id, text);
+  S.pages[id] = p;
+  log(id, "you", t("贴进来，新建了这一页", "Pasted into a new page"), [pageOp(id, null, clone(p))]);
+  if (worthTidy(text)) S.tidy[id] = { state: "offer", raw: text };
+  go(id);
+}
+function pasteAt(ed, text) {
+  const pg = cur(), i = pg.blocks.findIndex((x) => x.id === ed.dataset.b), b = pg.blocks[i];
+  if (!b) return;
+  const lines = text.split("\n").filter((l) => l.trim());
+  const blank = !ed.textContent.trim() && pg.blocks.every((x) => x === b || (!x.text.trim() && !x.sug));
+  if (blank && (lines.length > 1 || worthTidy(text))) return pasteInto(pg, text);
+  // A page that already has words: an ordinary paste, and nothing is offered.
+  if (b.k === "code") return void document.execCommand("insertText", false, text);
+  if (lines.length <= 1) return void document.execCommand("insertText", false, (lines[0] ?? "").trim());
+  const now = ed.textContent, off = caretOffset(ed);
+  setText(pg, b, now.slice(0, off) + lines[0].trim());
+  const rest = lines.slice(1).map((l) => ({ id: nid(`${pg.id}b`), k: "p", text: l.trim() }));
+  rest[rest.length - 1].text += now.slice(off);
+  pg.blocks.splice(i + 1, 0, ...rest);
+  redrawDoc(rest[rest.length - 1].id);
+}
+function onPaste(text, target, e) {
+  text = text.replace(/\r/g, "");
+  if (!text.trim()) return;
+  if (target?.id === "ask") {
+    // More than a line does not fit the line: it sits over it as a chip, whole.
+    if (/\n/.test(text.trim()) || text.trim().length > 120) { e?.preventDefault(); S.about = { kind: "clip", text: text.trim() }; drawClip(); }
+    return;
+  }
+  if (target?.closest?.("input, textarea, #ttl")) return;
+  const ed = target?.closest?.(".ed[contenteditable]");
+  e?.preventDefault();
+  if (ed) return pasteAt(ed, text);
+  const pg = cur();
+  if (!pg) return pasteNew(text);
+  if (isBlank(pg)) pasteInto(pg, text);
+}
+/** The strip's samples: as if pasted where you are (the line if the cursor is in it, an empty page, else a new page). */
+function samplePaste(key) {
+  const text = PASTE[S.lang][key].raw, a = document.activeElement;
+  if (a?.id === "ask") {
+    if (/\n/.test(text) || text.length > 120) { S.about = { kind: "clip", text }; drawClip(); } else { a.value = text; askLive(); }
+    return;
+  }
+  flush();
+  const pg = cur();
+  if (pg && isBlank(pg)) {
+    if (/\n/.test(text) || worthTidy(text)) return pasteInto(pg, text);
+    pg.blocks[0].text = text; pg.t = tick();
+    return render();
+  }
+  pasteNew(text);
+}
+
+/* Tidying (the stand-in). */
+const cut = (s) => { const c = plain(s).replace(/^#+\s*/, "").split(/[。.!?！？:：，,;；]/)[0].trim(); return c.length > 24 ? c.slice(0, 24).trim() : c; };
+function linkUp(text, self) {
+  for (const p of all()) {
+    const n = p.title;
+    if (!n || n.length < 2 || p === self || text.includes(`[[${n}`)) continue;
+    const i = text.indexOf(n);
+    if (i >= 0 && !/\[\[[^\]]*$/.test(text.slice(0, i))) text = `${text.slice(0, i)}[[${n}]]${text.slice(i + n.length)}`;
+  }
+  return text;
+}
+function tidyGuess(text) {
+  const lines = text.split("\n").map((l) => l.replace(/\s+$/, "")).filter((l) => l.trim());
+  if (loneUrl(text)) {
+    let host = text; try { host = new URL(text).hostname.replace(/^www\./, ""); } catch { /* keep */ }
+    return { title: host, source: text, blocks: [["p", t("（原型不读网页。真的会在这里写要点和几句摘录。）", "(The prototype doesn’t read web pages. Key points and a few quotes would go here.)")]] };
+  }
+  const codey = lines.filter((l) => /^\s*(\$ |#!|\/\/|import |from |const |let |var |function |def |class |if \(|for \(|return |npm |git |cd |curl |sudo |pip |brew )|[{};\\]\s*$|=>/.test(l)).length;
+  if (codey >= Math.max(2, lines.length * 0.6)) return { title: t("代码片段", "Snippet"), blocks: [["code", text]] };
+  // A thought or two: left alone, only named.
+  if (lines.length < 3 && text.length < 300) return { title: cut(lines[0]), blocks: lines.map((l) => ["p", l.trim()]) };
+  const out = [], todos = [], endP = /[。.!?！？:：;；,，、]$/;
+  let title = "";
+  lines.forEach((line, i) => {
+    const l = line.trim(), next = lines[i + 1]?.trim() ?? "";
+    let m;
+    if ((m = l.match(/^(?:[-*•·]\s*)?\[[ xX]?\]\s*(.+)$/)) || (m = l.match(/^(?:todo|to-do|待办)[:：]\s*(.+)$/i))) return todos.push(m[1]);
+    if ((m = l.match(/^(?:[-*•·]|\d+[.、)）])\s+(.+)$/))) return out.push(["li", m[1]]);
+    if (/^#{1,4}\s+/.test(l)) { const h = l.replace(/^#+\s+/, ""); return i === 0 ? (title = h) : out.push(["h", h]); }
+    if ((m = l.match(/^([^\s:：，,。]{1,12})[:：]\s*(\S.*)$/)) && !/^https?$/i.test(m[1])) return out.push(["li", `${m[1]}${t("：", ": ")}${m[2]}`]);
+    if (l.length <= 22 && !endP.test(l) && (i === 0 || next.length > l.length)) return i === 0 ? (title = l) : out.push(["h", l]);
+    out.push(["p", l]);
+  });
+  if (todos.length) { if (out.length) out.push(["h", t("要做的", "To do")]); todos.forEach((x) => out.push(["todo", x])); }
+  return { title: title || cut(lines[0]), blocks: out };
+}
+function tidyOf(raw, self) {
+  const key = raw.replace(/\r/g, "").trim();
+  const canned = Object.values(PASTE[S.lang]).find((s) => s.blocks && s.raw.trim() === key);
+  const res = canned ? { title: canned.title, source: canned.source, move: canned.move, blocks: clone(canned.blocks) } : tidyGuess(key);
+  // Only pages you have are linked.
+  for (const b of res.blocks) if (b[0] !== "code") b[1] = canned ? b[1].replace(LINK, (m, a, al) => (byTitle(a.trim()) ? m : al || a)) : linkUp(b[1], self);
+  return res;
+}
+function tidyStart(id) {
+  const st = S.tidy[id], pg = S.pages[id];
+  if (!st || !pg) return;
+  S.told = true;
+  st.state = "busy"; st.snap = snapOf(pg);
+  st.timer = setTimeout(() => tidyDone(id), 1700);
+  drawRows();
+}
+function tidyDone(id) {
+  const st = S.tidy[id], pg = S.pages[id];
+  if (!st || !pg || st.state !== "busy") return;
+  if (S.at === id) flush();
+  const res = tidyOf(st.raw, pg);
+  // The page changed since you clicked: the result is not put in over your words. It waits.
+  if (snapOf(pg) !== st.snap) { st.state = "ready"; st.res = res; if (S.at === id) drawRows(); return; }
+  applyTidy(id, res);
+}
+function applyTidy(id, res) {
+  const pg = S.pages[id], st = S.tidy[id], before = clone(pg);
+  pg.blocks = mkBlocks(id, res.blocks);
+  if (!pg.title && res.title) pg.title = uniq(res.title, pg);
+  if (res.source) pg.source = res.source;
+  pg.t = tick();
+  st.entry = log(id, "z", t("你点了「整理」，整理了这一页", "Tidied this page, as you asked"), [pageOp(id, before, clone(pg))]);
+  st.entry.raw = st.raw;
+  st.state = "done"; st.res = null;
+  st.move = res.move && S.pages[res.move] && !pg.parent ? res.move : null;
+  if (S.at === id) return render();
+  renderTree();
+  toast(t(`Zirma 整理好了《${nameOf(pg)}》`, `Zirma tidied “${nameOf(pg)}”`), [[t("看看", "View"), () => go(id)]]);
+}
+function tidyUndo(id) {
+  const st = S.tidy[id];
+  if (!st?.entry) return;
+  flip(st.entry);
+  if (!st.entry.undone) return;
+  delete S.tidy[id];
+  if (st.made) {
+    // The page is gone; what you pasted is back in the line, so nothing is lost.
+    S.about = { kind: "clip", text: st.raw }; drawClip();
+    return toast(t("撤回了，贴的东西回到了底下那一行", "Undone; what you pasted is back in the line below"));
+  }
+  render();
+  toast(t("换回了原文", "Back to what you pasted"));
+}
+/** From the line at the bottom: Zirma writes a new page out of what was pasted (you asked, so it is written). */
+function clipToPage(say) {
+  const raw = S.about.text, out = $("#askout");
+  S.about = null; S.answer = null; drawClip();
+  $("#ask").value = ""; $("#ask").blur();
+  out.innerHTML = `<div class="ah busy">${ICON.zirma}${t("Zirma 在写这一页…", "Zirma is writing the page…")}</div>`; out.hidden = false;
+  setTimeout(() => {
+    const res = tidyOf(raw, null), id = nid("p");
+    let note = "";
+    if (say) {
+      const at = res.blocks.findIndex((b) => b[0] === "h" && /^(结论|Decisions)$/.test(b[1]));
+      if (/结论|conclusion|decision/i.test(say) && at >= 0) { const end = res.blocks.findIndex((b, i) => i > at && b[0] === "h"); res.blocks = res.blocks.slice(at + 1, end < 0 ? undefined : end); }
+      else note = t(`原型听不懂「${say}」，照平常的规矩整理了`, `The prototype can’t follow “${say}”; tidied the usual way`);
+    }
+    const p = { id, title: uniq(res.title || ""), icon: null, owner: "you", parent: null, t: tick(), blocks: mkBlocks(id, res.blocks), ...(res.source ? { source: res.source } : {}) };
+    S.pages[id] = p;
+    const entry = log(id, "z", t("你贴进来的，Zirma 记成了这一页", "Zirma made this page from what you pasted"), [pageOp(id, null, clone(p))]);
+    entry.raw = raw;
+    S.tidy[id] = { state: "done", raw, entry, made: true, note, move: res.move && S.pages[res.move] ? res.move : null };
+    go(id);
+  }, 1700);
+}
+function tidyRow(pg) {
+  const st = S.tidy[pg.id];
+  if (!st || (st.state === "done" && st.entry?.undone)) return "";
+  const btn = (a, label, pri) => `<button type="button" class="btn${pri ? " pri" : ""}" data-a="${a}">${label}</button>`;
+  let html = "";
+  if (st.state === "offer") {
+    const n = st.raw.trim().length;
+    html = `<div class="tidy">${ICON.zirma}<span class="go">${loneUrl(st.raw) ? t("贴进来一个网址", "Pasted a link") : t(`贴进来 ${fmtN(n)} 字`, `Pasted ${fmtN(n)} characters`)}</span>
+      <span class="acts">${btn("tidyno", t("不用", "No"))}${btn("tidy", t("整理成笔记", "Tidy into a note"), true)}</span>
+      <span class="sub">${S.told ? "" : t("整理会把这段发给你选的模型。", "Tidying sends this to the model you chose. ")}<button type="button" class="lk" data-a="rules">${t("整理的规矩", "How Zirma tidies")}</button></span></div>`;
+  } else if (st.state === "busy") {
+    html = `<div class="tidy busy">${ICON.zirma}<span class="go">${t("Zirma 在整理…", "Zirma is tidying…")}</span><span class="acts">${btn("tidystop", t("停", "Stop"))}</span></div>`;
+  } else if (st.state === "ready") {
+    html = `<div class="tidy">${ICON.zirma}<span class="go">${t("整理好了。你刚改过这一页，所以没有换上。", "Tidied. You changed the page meanwhile, so it was not replaced.")}</span>
+      <span class="acts">${btn("tidyview", t("看看", "Look"))}${btn("tidyx", t("不要", "No"))}${btn("tidyuse", t("换上", "Use it"), true)}</span></div>`;
+  } else {
+    html = `<div class="tidy">${ICON.zirma}<span class="go">${st.made ? t("Zirma 把你贴的记成了这一页", "Zirma made this page from what you pasted") : t("Zirma 整理了这一页", "Zirma tidied this page")}</span>
+      <span class="acts">${btn("raw", t("看原文", "The original"))}${btn("tidyundo", t("撤回", "Undo"))}<button type="button" class="ib" data-a="tidyx" aria-label="${t("知道了", "Dismiss")}">${ICON.x}</button></span>
+      ${st.note ? `<span class="sub">${esc(st.note)}</span>` : ""}</div>`;
+    const to = st.move && S.pages[st.move];
+    if (to && !pg.parent) html += `<div class="tidy">${ICON.zirma}<span class="go">${t(`挪到《${esc(nameOf(to))}》下面？`, `Move under “${esc(nameOf(to))}”?`)}</span><span class="acts">${btn("moveno", t("不要", "No"))}${btn("moveok", t("好", "Yes"), true)}</span></div>`;
+  }
+  return html;
+}
+function drawRows() { const host = $("#tidyhost"), pg = cur(); if (host && pg) host.innerHTML = tidyRow(pg); }
+function showRaw(e) {
+  const st = S.tidy[e.page], back = !e.undone && S.pages[e.page] && !st?.made && e.ops[0]?.before[0].data;
+  sheet(`<b>${t("贴进来时的样子", "As it was pasted")}</b>${back ? `<button type="button" class="btn" data-a="rawback" data-e="${e.id}">${t("换回原文", "Put it back")}</button>` : ""}`, `<pre>${esc(e.raw)}</pre>`);
+}
+const rulesText = () => S.rules ?? RULES[S.lang];
+function showRules() {
+  sheet(`<b>${t("整理的规矩", "How Zirma tidies")}</b><button type="button" class="btn" data-a="rulesreset">${t("恢复示例", "Reset to the sample")}</button>`,
+    `<p class="note">${t("在笔记设置里。Zirma 每次整理都照它来；这段是你的，随便改。（原型里改了不起作用。）", "Lives in the notes’ settings. Zirma follows it every time it tidies; it is yours to change. (Changing it does nothing in the prototype.)")}</p><textarea id="rules" spellcheck="false">${esc(rulesText())}</textarea>`);
+}
+
+/* The line at the bottom can hold one thing your words are about: what you pasted, or what you selected. */
+function drawClip() {
+  const el = $("#clip"), a = S.about;
+  $("#ask").closest(".main").toggleAttribute("data-about", !!a);
+  $("#ask").placeholder = !a ? t("搜索，或问 Zirma", "Search, or ask Zirma") : a.kind === "clip" ? t("回车记成一页；也可以先说怎么记", "Enter makes a page; or say how first") : t("想怎么改这段？", "What should change?");
+  if (!a) { el.hidden = true; return; }
+  const first = a.text.split("\n").find((l) => l.trim())?.trim() ?? "";
+  const name = a.kind === "clip" ? (loneUrl(a.text) ? t("贴进来的网址", "Pasted link") : t(`贴进来的文字 · ${fmtN(a.text.length)} 字`, `Pasted text · ${fmtN(a.text.length)} characters`)) : t(`《${nameOf(S.pages[a.page])}》里选中的`, `Selected in “${nameOf(S.pages[a.page])}”`);
+  el.innerHTML = `${a.kind === "clip" ? ICON.doc : ICON.zirma}<span class="ct"><b>${esc(name)}</b><span>${esc(first)}</span></span><button type="button" class="ib" data-a="clipx" aria-label="${t("拿掉", "Remove")}">${ICON.x}</button>`;
+  el.hidden = false;
+  $("#askout").hidden = true;
+}
+function selInfo() {
+  const s = getSelection();
+  if (!s.rangeCount || s.isCollapsed) return null;
+  const r = s.getRangeAt(0), from = r.startContainer.nodeType === 1 ? r.startContainer : r.startContainer.parentElement;
+  const el = from?.closest?.(".ed[contenteditable]");
+  const text = s.toString();
+  if (!el || !el.contains(r.endContainer) || !text.trim() || /\n/.test(text)) return null;
+  const pre = document.createRange();
+  pre.selectNodeContents(el); pre.setEnd(r.startContainer, r.startOffset);
+  const start = pre.toString().length;
+  return { b: el.dataset.b, start, end: start + text.length, text, rect: r.getBoundingClientRect() };
+}
+function drawSel() {
+  const bar = $("#selbar"), info = cur()?.owner === "you" ? selInfo() : null;
+  if (!info) { bar.hidden = true; return; }
+  bar.hidden = false;
+  const w = bar.offsetWidth, top = info.rect.top - 42;
+  bar.style.left = `${Math.max(8, Math.min(info.rect.left + info.rect.width / 2 - w / 2, innerWidth - w - 8))}px`;
+  bar.style.top = `${top < 44 ? info.rect.bottom + 8 : top}px`;
+}
+function attachSel() {
+  const info = selInfo();
+  if (!info) return;
+  S.about = { kind: "sel", page: S.at, b: info.b, start: info.start, end: info.end, text: info.text };
+  $("#selbar").hidden = true;
+  drawClip();
+  $("#ask").focus();
+}
+/** The stand-in can do one thing with a passage: make it shorter. */
+function shorten(s) {
+  let out = s.replace(/（[^）]*）|\([^)]*\)/g, "").replace(/其实|然后|就是说|非常|比较|\b(really|very|just|actually|basically|quite) /gi, "");
+  const parts = out.split(/(?<=[，；,;])\s*/);
+  if (parts.length > 1) { const tail = out.match(/[。.!?！？]$/)?.[0] ?? ""; out = parts.slice(0, -1).join(S.lang === "en" ? " " : "").replace(/[，；,;]\s*$/, "") + tail; }
+  return out.trim();
+}
+function askAbout(say) {
+  const a = S.about, [pg, b] = blockAt(a.b), out = $("#askout");
+  S.about = null; drawClip();
+  $("#ask").value = ""; $("#ask").blur();
+  if (!b || b.sug || b.text.slice(a.start, a.end) !== a.text) return toast(t("这一段已经变了，再选一次", "That passage changed; select it again"));
+  out.innerHTML = `<div class="ah busy">${ICON.zirma}${t("Zirma 在看这段…", "Zirma is reading it…")}</div>`; out.hidden = false;
+  setTimeout(() => {
+    const short = shorten(a.text);
+    if (!S.pages[pg.id] || b.text.slice(a.start, a.end) !== a.text) { out.hidden = true; return; }
+    if (!short || short === a.text) {
+      S.answer = `<div class="ans"><div class="aq"><b>${esc(say)}</b><button type="button" class="ib" data-a="ansclose" aria-label="${t("关闭", "Close")}">${ICON.x}</button></div><p class="al">${t("原型只会改短，这段已经够短了。", "The prototype can only shorten, and this is already short.")}</p></div>`;
+      out.innerHTML = S.answer; return;
+    }
+    // A change to your words is a suggestion in place: nothing is written until you say Yes.
+    b.sug = { to: b.text.slice(0, a.start) + short + b.text.slice(a.end), why: t(`你说「${say}」。（原型只会改短）`, `You said “${say}”. (The prototype can only shorten.)`), src: [] };
+    go(pg.id, b.id);
+  }, 1200);
+}
+
 /* ── Menus, sheet, toast ── */
 function openPop(anchor, html) {
   const pop = $("#pop");
@@ -789,19 +1204,21 @@ function toMd(p) {
     return ["---", "zirma: maintained", `icon: ${p.icon}`, `updated: ${stamp(p.t)}`, `from: [${srcPages(p).map((id) => `"[[${S.pages[id].title}]]"`).join(", ")}]`, "---", "",
       ...p.blocks.map((b) => `- ${b.text}${srcTail(b)}`)].join("\n");
   }
-  const out = p.icon ? ["---", `icon: ${p.icon}`, "---", ""] : [];
+  const props = [p.icon && `icon: ${p.icon}`, p.source && `source: ${p.source}`].filter(Boolean);
+  const out = props.length ? ["---", ...props, "---", ""] : [];
   p.blocks.forEach((b, i) => {
     const prev = p.blocks[i - 1], list = (x) => x && (x.k === "li" || x.k === "todo");
     if (i && !(list(prev) && list(b))) out.push("");
-    out.push(b.k === "h" ? `## ${b.text}` : b.k === "li" ? `- ${b.text}` : b.k === "todo" ? `- [${b.done ? "x" : " "}] ${b.text}` : b.text);
+    out.push(b.k === "h" ? `## ${b.text}` : b.k === "li" ? `- ${b.text}` : b.k === "todo" ? `- [${b.done ? "x" : " "}] ${b.text}` : b.k === "code" ? "```\n" + b.text + "\n```" : b.text);
   });
   return out.join("\n");
 }
-function showMd(p) {
+function sheet(head, body) {
   const m = $("#modal");
-  m.innerHTML = `<div class="sheet" role="dialog" aria-label="Markdown"><div class="hh"><code>${esc(pathOf(p))}</code><button type="button" class="ib" data-a="mdclose" aria-label="${t("关闭", "Close")}">${ICON.x}</button></div><pre>${esc(toMd(p))}</pre></div>`;
+  m.innerHTML = `<div class="sheet" role="dialog"><div class="hh">${head}<button type="button" class="ib" data-a="mdclose" aria-label="${t("关闭", "Close")}">${ICON.x}</button></div>${body}</div>`;
   m.hidden = false;
 }
+const showMd = (p) => sheet(`<code>${esc(pathOf(p))}</code>`, `<pre>${esc(toMd(p))}</pre>`);
 let toastTimer, toastActs = [];
 function toast(msg, acts = []) {
   const el = $("#toast");
@@ -814,6 +1231,8 @@ function toast(msg, acts = []) {
 
 /* ── Events ── */
 document.addEventListener("click", (e) => {
+  const s = e.target.closest("[data-s]");
+  if (s) return samplePaste(s.dataset.s);
   const p = e.target.closest("[data-p]");
   if (p) {
     const v = p.dataset.p;
@@ -874,10 +1293,31 @@ document.addEventListener("click", (e) => {
     case "mdclose": $("#modal").hidden = true; return;
     case "drop": closePop(); return dropPage(pg.id);
     case "ansclose": S.answer = null; $("#askout").hidden = true; return;
+    case "tidy": return tidyStart(pg.id);
+    case "tidystop": { const st = S.tidy[pg.id]; clearTimeout(st.timer); st.state = "offer"; return drawRows(); }
+    case "tidyno": case "tidyx": delete S.tidy[pg.id]; return drawRows();
+    case "tidyview": { const st = S.tidy[pg.id]; return sheet(`<b>${t("整理后的样子", "Tidied")}</b><button type="button" class="btn pri" data-a="tidyuse">${t("换上", "Use it")}</button>`, `<pre>${esc(toMd({ owner: "you", blocks: st.res.blocks.map(([k, text]) => ({ k, text })) }))}</pre>`); }
+    case "tidyuse": $("#modal").hidden = true; return applyTidy(pg.id, S.tidy[pg.id].res);
+    case "tidyundo": return tidyUndo(pg.id);
+    case "raw": { const en = el.dataset.e ? S.hist.find((x) => x.id === el.dataset.e) : S.tidy[pg.id]?.entry; return en && showRaw(en); }
+    case "rawback": { $("#modal").hidden = true; const en = S.hist.find((x) => x.id === el.dataset.e); if (en && S.tidy[en.page]?.entry === en) return tidyUndo(en.page); return en && flip(en); }
+    case "rules": return showRules();
+    case "rulesreset": S.rules = null; $("#rules").value = rulesText(); return;
+    case "moveno": S.tidy[pg.id].move = null; return drawRows();
+    case "moveok": {
+      const st = S.tidy[pg.id], to = S.pages[st.move], before = clone(pg);
+      st.move = null; pg.parent = to.id; pg.t = tick(); S.open.add(to.id);
+      const en = log(pg.id, "you", t(`接受了建议：挪到《${nameOf(to)}》下面`, `Accepted: moved under “${nameOf(to)}”`), [pageOp(pg.id, before, clone(pg))]);
+      render();
+      return toast(t("挪好了", "Moved"), [[t("撤回", "Undo"), () => flip(en)]]);
+    }
+    case "clipx": S.about = null; drawClip(); return $("#ask").focus();
+    case "askz": return attachSel();
     case "toast": { $("#toast").hidden = true; return toastActs[+el.dataset.i]?.[1](); }
   }
 });
 document.addEventListener("mousedown", (e) => {
+  if (e.target.closest("[data-s], #selbar")) return e.preventDefault();
   // A link inside a line you can edit still opens on click.
   const l = e.target.closest(".ed[contenteditable] .wl");
   if (l) { e.preventDefault(); followLink(l.dataset.t); }
@@ -902,15 +1342,24 @@ document.addEventListener("focusout", (e) => {
 });
 document.addEventListener("keydown", (e) => {
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); $("#ask").focus(); return; }
+  // ⌘J: to Zirma, with what is selected.
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "j") { e.preventDefault(); return selInfo() ? attachSel() : $("#ask").focus(); }
   if (e.key === "Escape") {
     if (!$("#modal").hidden) { $("#modal").hidden = true; return; }
     if (!$("#pop").hidden) return closePop();
-    if (e.target.id === "ask") { $("#ask").value = ""; S.answer = null; $("#askout").hidden = true; return e.target.blur(); }
+    if (e.target.id === "ask") { $("#ask").value = ""; S.answer = null; S.about = null; drawClip(); $("#askout").hidden = true; return e.target.blur(); }
     if (S.histOpen) { S.histOpen = false; return renderHist(); }
     if (S.drawer) { S.drawer = false; return $("#app").toggleAttribute("data-drawer", false); }
     if (e.target.matches?.(".ed, #ttl")) return e.target.blur();
   }
-  if (e.target.id === "ask" && e.key === "Enter" && !e.isComposing && e.target.value.trim()) return answer(e.target.value.trim());
+  if (e.target.id === "ask" && e.key === "Enter" && !e.isComposing) {
+    const v = e.target.value.trim();
+    if (S.about?.kind === "clip") return clipToPage(v);
+    if (S.about?.kind === "sel") return v ? askAbout(v) : undefined;
+    // An address alone: Zirma reads it and keeps it as a page.
+    if (loneUrl(v)) { S.about = { kind: "clip", text: v }; return clipToPage(""); }
+    return v ? answer(v) : undefined;
+  }
   if (e.target.matches?.(".node") && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); return e.target.click(); }
   if (e.target.id === "ttl" && e.key === "Enter" && !e.isComposing) {
     e.preventDefault();
@@ -921,6 +1370,7 @@ document.addEventListener("keydown", (e) => {
   const el = e.target;
   if (!el.matches?.(".ed[contenteditable]") || e.isComposing) return;
   const pg = cur(), i = pg.blocks.findIndex((x) => x.id === el.dataset.b), b = pg.blocks[i];
+  if (b.k === "code" && e.key === "Enter") { e.preventDefault(); return void document.execCommand("insertText", false, "\n"); }
   if (e.key === "Enter" && !e.shiftKey) {
     e.preventDefault();
     const text = el.textContent, off = caretOffset(el);
@@ -947,6 +1397,7 @@ document.addEventListener("keydown", (e) => {
 });
 document.addEventListener("input", (e) => {
   if (e.target.id === "ask") return askLive();
+  if (e.target.id === "rules") { S.rules = e.target.value; return; }
   const el = e.target;
   if (!el.matches?.(".ed[contenteditable]")) return;
   const [, b] = blockAt(el.dataset.b);
@@ -958,6 +1409,11 @@ document.addEventListener("input", (e) => {
   b.text = el.textContent.slice(m[1].length);
   redrawDoc(b.id);
 });
+
+document.addEventListener("paste", (e) => onPaste(e.clipboardData?.getData("text/plain") ?? "", e.target, e));
+let selTimer;
+document.addEventListener("selectionchange", () => { clearTimeout(selTimer); selTimer = setTimeout(drawSel, 120); });
+$("#scroll").addEventListener("scroll", () => { $("#selbar").hidden = true; }, { passive: true });
 
 if (matchMedia("(prefers-color-scheme: dark)").matches) document.documentElement.dataset.scheme = "dark";
 S.narrow = params.get("w") === "phone";

@@ -386,6 +386,27 @@ body.resizing { cursor: col-resize; user-select: none; }
 .pulse { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); animation: breathe 1.6s ease-in-out infinite; }
 .receipts { display: flex; flex-direction: column; gap: 4px; padding: 8px 12px; border-left: 2px solid var(--accent); background: var(--accent-soft); border-radius: 0 8px 8px 0; font-size: .8125rem; color: var(--copy); }
 .receipts li::before { content: "✓ "; color: var(--accent); }
+/* A receipt about a fact (KeptReceipt.tsx; memory.md 4.3): the fact opens the page about the user, and what can be
+   done with it sits after it. A wrapped line hangs under its words, not under its mark. In a reply's receipts and in
+   the ask bar's card alike. */
+li.kept { padding-left: 1.25em; text-indent: -1.25em; line-height: 1.55; color: var(--copy); overflow-wrap: anywhere; }
+:is(.receipts, .ask-did) li.kept::before { content: "✓ "; color: var(--accent); }
+:is(.receipts, .ask-did) li.kept[data-s="asked"]::before { content: "? "; color: var(--warm); font-weight: 600; }
+:is(.receipts, .ask-did) li.kept:is([data-s="undone"], [data-s="declined"])::before { content: "– "; color: var(--muted); }
+li.kept:is([data-s="undone"], [data-s="declined"]) { color: var(--muted); }
+.kept .fact { color: var(--ink); text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; border-radius: 3px; }
+.kept .fact:hover { text-decoration-color: var(--accent); }
+.kept:is([data-s="undone"], [data-s="declined"]) .fact { color: inherit; text-decoration: line-through; text-decoration-color: var(--line); }
+.kept .src { color: var(--muted); }
+.kept .acts { white-space: nowrap; margin-left: 4px; }
+.kept .act { min-height: 22px; padding: 0 3px; border-radius: 5px; color: var(--accent); font-weight: 550; }
+.kept .act:hover:not(:disabled) { background: var(--accent-soft); }
+.kept .act.quiet { color: var(--copy); font-weight: 400; }
+.kept .act + .act { margin-left: 4px; }
+.kept-failed { margin-left: 6px; color: var(--muted); }
+@media (pointer: coarse) { .kept .act { min-height: 30px; padding: 0 6px; } }
+/* In the ask bar's card the receipts sit side by side; a line about a fact takes a row of its own. */
+.ask-did li.kept { flex: 1 0 100%; }
 .turn-actions { display: flex; gap: 8px; }
 .turn-actions button, .notice-actions button, .todo-add button {
   min-height: 34px; padding: 0 14px; border-radius: 999px; background: var(--accent-solid); color: var(--accent-ink); font-size: .8125rem;

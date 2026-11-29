@@ -43,6 +43,9 @@
 .lt-option:hover { background: var(--wash); color: var(--ink); }
 .lt-option[aria-selected="true"] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 .lt-option-area { padding: 8px 8px 2px; color: var(--muted); font-size: .75rem; }
+/* Choosing an area: its colour dot before its name; a long name wraps under itself, not under the dot. */
+.lt-option-dot { display: flex; align-items: center; gap: 8px; flex: none; padding-block: 5px; }
+.lt-option-dot > span:last-child { min-width: 0; overflow-wrap: anywhere; }
 .lt-pick h3 { color: var(--ink); font-size: 1rem; }
 
 /* ── The category's head: where it is, search, list or cards ── */

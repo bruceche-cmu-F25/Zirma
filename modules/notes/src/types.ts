@@ -85,6 +85,15 @@ export interface HistoryEntry {
   undoable: boolean;
 }
 
+/** How the lines about facts under a reply stand now (query `note.memory`; docs/design/memory.md 4.3). */
+export interface MemoryStates {
+  /** A change to the page about the user, by its history entry: still in place or taken back, and whether that can
+   * be flipped from here (the texts are kept for a month). Absent when there is no such entry. */
+  entries: Record<string, { undone: boolean; can: boolean }>;
+  /** A fact that was asked first, by its suggestion: where it stands, and the change a yes made. */
+  suggestions: Record<string, { state: "open" | "accepted" | "declined" | "stale"; entry: string | null; undone: boolean; can: boolean }>;
+}
+
 /** The line icons a page can take, by name (notes-two-layers.md 4.2). */
 export const PAGE_ICONS = [
   "doc", "book", "cup", "map", "calendar", "person", "star", "flag", "bulb", "leaf", "flask", "code", "home", "heart", "compass", "palette", "music", "chat",
@@ -98,4 +107,4 @@ export const NOTE_OPS = [
   "note.reject", "note.adopt", "note.return", "note.suggestion", "note.compile",
 ] as const;
 export type NoteOp = (typeof NOTE_OPS)[number];
-export const NOTE_QUERIES = ["note.page", "note.search", "note.history"] as const;
+export const NOTE_QUERIES = ["note.page", "note.search", "note.history", "note.memory"] as const;
