@@ -1,0 +1,419 @@
+<!doctype html>
+<!--
+  Zirma: memory, the three places M2 to M4 show up (v0.2, 2026-11-28). A prototype for docs/design/memory.md §8;
+  Bruce looked at it the same day: the line sits among the receipts, a fact from a mail is answered on the line, Undo can be put back.
+  No build step; the conversations, the proposal and the preferences are made up, and nothing is saved.
+    Conversation  what Zirma wrote down from what you said, as one more line among the reply's receipts, with Undo.
+                  Four cases: one fact, three facts beside another receipt, a fact seen in a mail (asked first),
+                  and forgetting.
+    Inbox         a preference Zirma guessed from three corrections: a proposal with what it rests on. Accept,
+                  change the words, or No thanks.
+    Settings      General: one line under Preferences that leads to the notes' "About you" page, and a Memory
+                  group with a single switch.
+  Strip on top: language, light/dark, desktop/phone, which place, and for the conversation the case.
+-->
+<html lang="zh-CN" data-theme="paper">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Zirma：记忆</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="tokens.css">
+<style>
+:root { --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Segoe UI", sans-serif; --ease: cubic-bezier(.23, 1, .32, 1);
+  --accent: var(--alf); --accent-soft: var(--alf-soft); --accent-solid: var(--alf-solid); --accent-ink: var(--on-alf, #fff); }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; }
+body { height: 100dvh; display: flex; flex-direction: column; background: var(--paper); color: var(--ink); font: 1rem/1.55 var(--sans); overflow: hidden; -webkit-font-smoothing: antialiased; }
+button, input, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; border: 0; background: none; padding: 0; text-align: inherit; }
+p, ul, ol, h1, h2, h3 { margin: 0; padding: 0; }
+ul, ol { list-style: none; }
+svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+:focus-visible { outline: 2px solid var(--alf); outline-offset: 3px; }
+
+/* ── The prototype's own strip ── */
+.proto { flex: none; display: flex; align-items: center; gap: 4px; padding: 6px 10px; background: var(--ink); color: var(--bg); font-size: .75rem; overflow-x: auto; white-space: nowrap; scrollbar-width: none; }
+.proto::-webkit-scrollbar { display: none; }
+.proto b { flex: none; padding: 0 6px; }
+.proto .lab { flex: none; padding: 0 4px 0 10px; opacity: .6; }
+.proto button { flex: none; height: 26px; display: inline-flex; align-items: center; padding: 0 10px; border-radius: 8px; opacity: .72; }
+.proto button:hover { opacity: 1; }
+.proto button[aria-pressed="true"] { background: var(--bg); color: var(--ink); opacity: 1; }
+.proto .grow { flex: 1; min-width: 8px; }
+
+/* ── Frame: the app on the left, what to look at on the right (below, when narrow) ── */
+.stage { flex: 1; min-height: 0; display: flex; justify-content: center; gap: 0; overflow: hidden; }
+.app { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--bg); }
+.look { flex: none; width: 300px; overflow-y: auto; padding: 22px 20px; border-left: 1px solid var(--line-soft); background: var(--paper); color: var(--copy); font-size: .8125rem; line-height: 1.6; }
+.look h2 { margin-bottom: 8px; color: var(--muted); font-size: .75rem; font-weight: 500; }
+.look li { position: relative; padding: 0 0 10px 14px; overflow-wrap: anywhere; }
+.look li::before { content: ""; position: absolute; left: 2px; top: .62em; width: 5px; height: 5px; border-radius: 50%; background: var(--line); }
+.look li b { color: var(--ink); font-weight: 600; }
+.stage[data-phone] { background: var(--paper); }
+.stage[data-phone] .app { flex: none; width: min(390px, 100%); box-shadow: 0 0 0 1px var(--line); }
+@media (max-width: 860px) {
+  .stage { flex-direction: column; justify-content: flex-start; overflow-y: auto; }
+  .app { flex: none; min-height: 68dvh; }
+  .stage[data-phone] .app { align-self: center; }
+  .look { width: auto; border-left: 0; border-top: 1px solid var(--line-soft); overflow: visible; }
+}
+
+/* Top bar, as the app's: the page's icon, its title, one grey line */
+.top { flex: none; display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 6px 16px; border-bottom: 1px solid var(--line-soft); }
+.top .i { width: 20px; height: 20px; stroke-width: 1.8; color: var(--k, var(--alf)); }
+.top h1 { flex: none; font-size: 1.0625rem; font-weight: 650; }
+.top .sum { flex: 1; min-width: 0; color: var(--muted); font-size: .8125rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.body { flex: 1; min-height: 0; overflow-y: auto; }
+
+/* ── Conversation, as packages/ui/src/styles.css draws it ── */
+.turns { padding: 28px max(16px, 6%) 20px; display: flex; flex-direction: column; gap: 22px; }
+.turn { display: flex; flex-direction: column; gap: 8px; max-width: 35rem; width: 100%; margin: 0 auto; }
+.said { align-self: flex-end; max-width: 85%; padding: 9px 14px; border-radius: 18px 18px 5px 18px; background: color-mix(in oklab, var(--alf) 16%, var(--raise)); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--alf) 22%, transparent); color: var(--ink); font-size: .9375rem; line-height: 1.6; overflow-wrap: anywhere; }
+.reply-row { display: flex; align-items: flex-start; gap: 10px; }
+.turn-dot { flex: none; width: 7px; height: 7px; margin: 18px 0 0 2px; border-radius: 50%; background: var(--alf); }
+.reply-col { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 5px; }
+.reply { max-width: 100%; display: flex; flex-direction: column; gap: 8px; padding: 10px 14px; border-radius: 5px 18px 18px 18px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line-soft), 0 1px 2px #0000000a; color: var(--copy); }
+.steps { display: flex; flex-direction: column; gap: 2px; font-size: .8125rem; color: var(--muted); overflow-wrap: anywhere; }
+.reply-text { color: var(--ink); font-size: .9375rem; line-height: 1.6; overflow-wrap: anywhere; }
+.receipts { align-self: stretch; display: flex; flex-direction: column; gap: 4px; padding: 8px 12px; border-left: 2px solid var(--accent); background: var(--accent-soft); border-radius: 0 8px 8px 0; font-size: .8125rem; color: var(--copy); overflow-wrap: anywhere; }
+.run-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding-left: 2px; color: var(--muted); font-size: .75rem; }
+.run-meta .i { width: 13px; height: 13px; }
+
+/* The new line: what was written down, and taking it back. One of the reply's receipts. */
+.kept { padding-left: 1.25em; text-indent: -1.25em; line-height: 1.55; }
+.kept::before { content: "✓ "; color: var(--accent); }
+.kept[data-s="asked"]::before { content: "? "; color: var(--warm); font-weight: 600; }
+.kept[data-s="undone"]::before, .kept[data-s="declined"]::before { content: "– "; color: var(--muted); }
+.kept[data-s="undone"], .kept[data-s="declined"] { color: var(--muted); }
+.kept[data-s="undone"] .fact, .kept[data-s="declined"] .fact { text-decoration: line-through; text-decoration-color: var(--line); }
+.kept .fact { color: inherit; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; border-radius: 3px; }
+.kept:not([data-s="undone"], [data-s="declined"]) .fact { color: var(--ink); }
+.kept .fact:hover { text-decoration-color: var(--accent); }
+.kept .src { color: var(--muted); }
+.kept .acts { white-space: nowrap; margin-left: 4px; }
+.act { min-height: 22px; padding: 0 3px; border-radius: 5px; color: var(--accent); font-weight: 550; }
+.act:hover { background: var(--accent-soft); }
+.act.quiet { color: var(--copy); font-weight: 400; }
+.act + .act { margin-left: 4px; }
+.stage[data-phone] .act { min-height: 30px; padding: 0 6px; }
+
+/* ── Inbox: one item open, as the app's detail ── */
+.inbox { padding: 26px max(16px, 6%) 30px; }
+.inbox-detail { width: min(100%, 44rem); margin-inline: auto; display: flex; flex-direction: column; gap: 18px; overflow-wrap: anywhere; }
+.inbox-detail-head { display: grid; gap: 6px; padding-bottom: 14px; border-bottom: 1px solid var(--line-soft); }
+.inbox-detail h2 { font-size: 1.5rem; line-height: 1.25; font-weight: 650; letter-spacing: -.02em; }
+.inbox-kind { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; color: var(--muted); font-size: .8125rem; font-variant-numeric: tabular-nums; }
+.tag { display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 6px; background: color-mix(in oklab, var(--warm) 14%, transparent); color: var(--warm); font-size: .75rem; font-weight: 600; }
+.link { color: var(--copy); text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; border-radius: 3px; }
+.link:hover { color: var(--ink); text-decoration-color: var(--accent); }
+.inbox-summary { color: var(--copy); line-height: 1.65; }
+.card { padding: 12px 16px; border-radius: 12px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line-soft); }
+.card-label { margin-bottom: 6px; color: var(--muted); font-size: .75rem; }
+.basis { display: flex; flex-direction: column; font-size: .875rem; }
+.basis li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; padding: 6px 0; }
+.basis li + li { border-top: 1px solid var(--line-soft); }
+.basis time { flex: none; min-width: 5.2em; color: var(--muted); font-size: .8125rem; font-variant-numeric: tabular-nums; }
+.basis .what { flex: 1 1 9em; min-width: 0; }
+.basis .change { flex: none; color: var(--copy); font-size: .8125rem; font-variant-numeric: tabular-nums; }
+.basis .change s { color: var(--muted); }
+.step { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-size: .875rem; }
+.step > span { flex: none; color: var(--copy); }
+.step textarea { flex: 1 1 12em; min-width: 0; min-height: 32px; field-sizing: content; resize: none; padding: 5px 10px; line-height: 1.4; overflow-wrap: anywhere; border: 0; border-radius: 8px; outline: 0; background: var(--field, var(--raise)); box-shadow: inset 0 0 0 1px var(--line); color: var(--ink); font-weight: 550; }
+.step textarea:focus { box-shadow: inset 0 0 0 1.5px var(--alf); }
+.inbox-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.inbox-actions button { min-height: 34px; padding: 0 16px; border-radius: 999px; background: var(--accent-solid); color: var(--accent-ink); font-size: .8125rem; }
+.inbox-actions button.ghost { background: none; color: var(--copy); box-shadow: inset 0 0 0 1px var(--line); }
+.inbox-actions button.ghost:hover { color: var(--ink); box-shadow: inset 0 0 0 1px var(--copy); }
+.inbox-actions button:disabled { opacity: .45; cursor: default; }
+.small { font-size: .8125rem; }
+.quiet { color: var(--muted); }
+.done-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 10px 14px; border-left: 2px solid var(--accent); border-radius: 0 8px 8px 0; background: var(--accent-soft); color: var(--copy); font-size: .875rem; }
+.done-line[data-no] { border-color: var(--line); background: var(--wash); }
+
+/* ── Settings → General, as settings.css ── */
+.settings { padding: 26px max(16px, 6%) 30px; }
+.set-in { max-width: 680px; margin: 0 auto; }
+.set-section { display: flex; flex-direction: column; gap: 12px; margin-bottom: 36px; }
+.set-section h2 { font-size: 1.125rem; font-weight: 600; }
+.set-lead { color: var(--muted); font-size: .8125rem; overflow-wrap: anywhere; }
+.set-rows { border-top: 1px solid var(--line-soft); }
+.set-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 14px; row-gap: 2px; align-items: center; min-height: 54px; padding: 10px 2px; border-bottom: 1px solid var(--line-soft); }
+.set-row .set-name { grid-column: 1; color: var(--ink); font-weight: 500; overflow-wrap: anywhere; }
+.set-row .set-note { grid-column: 1; grid-row: 2; color: var(--muted); font-size: .8125rem; overflow-wrap: anywhere; }
+.set-row .set-end { grid-column: 2; grid-row: 1 / 3; display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: .8125rem; }
+.pref { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; min-height: 46px; padding: 8px 2px; border-bottom: 1px solid var(--line-soft); }
+.pref .text { flex: 1 1 12em; min-width: 0; color: var(--ink); overflow-wrap: anywhere; }
+.pref .by { flex: none; color: var(--muted); font-size: .75rem; }
+.pref .tool { flex: none; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 7px; color: var(--muted); }
+.pref .tool:hover { background: var(--wash); color: var(--ink); }
+.pref[data-new] .text { animation: fresh 1.6s var(--ease); }
+@keyframes fresh { from { background: var(--accent-soft); } to { background: transparent; } }
+.pref.add .text { color: var(--muted); }
+.set-button { flex: none; min-height: 32px; display: inline-flex; align-items: center; padding: 0 14px; border-radius: 8px; background: var(--accent-solid); color: var(--accent-ink); font-size: .8125rem; opacity: .45; }
+/* The new row under the preferences: it leads to the page of facts. A whole-row button. */
+.go { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 14px; row-gap: 2px; align-items: center; min-height: 54px; padding: 10px 2px; border-bottom: 1px solid var(--line-soft); border-radius: 6px; }
+.go:hover .set-name { text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
+.go .set-name { grid-column: 1; color: var(--ink); font-weight: 500; overflow-wrap: anywhere; }
+.go .set-note { grid-column: 1; grid-row: 2; color: var(--muted); font-size: .8125rem; overflow-wrap: anywhere; }
+.go .set-end { grid-column: 2; grid-row: 1 / 3; display: flex; align-items: center; gap: 4px; color: var(--muted); font-size: .8125rem; white-space: nowrap; }
+.switch { position: relative; flex: none; width: 38px; height: 22px; border-radius: 11px; background: var(--line); }
+.switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px #0003; transition: transform 200ms var(--ease); }
+.switch[aria-checked="true"] { background: var(--ok); }
+.switch[aria-checked="true"]::after { transform: translateX(16px); }
+
+/* A word from the prototype itself, when a link would leave these three places: a line under the page, in the flow,
+   so it never lies over what is being read. */
+.toast { flex: none; padding: 8px 16px; background: var(--ink); color: var(--bg); font-size: .8125rem; text-align: center; overflow-wrap: anywhere; }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="proto" id="proto"></div>
+<div class="stage" id="stage"><div class="app" id="app"></div><aside class="look" id="look"></aside></div>
+<script>
+const I = {
+  chat: "M4 5.5h12v8H9l-3.5 3v-3H4z", inbox: "M3.5 11.5 5.5 5h9l2 6.5V15.5h-13zM3.5 11.5H8l1 2h2l1-2h4.5",
+  gear: "M10 12.6a2.6 2.6 0 1 0 0-5.2 2.6 2.6 0 0 0 0 5.2zM10 3.2v1.9M10 14.9v1.9M3.2 10h1.9M14.9 10h1.9M5.2 5.2l1.35 1.35M13.45 13.45l1.35 1.35M5.2 14.8l1.35-1.35M13.45 6.55l1.35-1.35",
+  copy: "M7.5 7.5h8v8h-8zM4.5 12.5v-8h8", trash: "M4.5 6h11M8 6V4.5h4V6M6 6l.6 9.5h6.8L14 6", next: "M8 5l5 5-5 5",
+};
+const icon = (name) => `<svg class="i" viewBox="0 0 20 20" aria-hidden="true"><path d="${I[name]}"/></svg>`;
+const esc = (text) => String(text).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+/* What is made up here: the assistant is called Ana (the app's default), today is 2026-11-28. */
+const FACTS = {
+  osaka: ["12 月 3 日飞大阪", "Flying to Osaka on December 3"],
+  move: ["12 月搬到上海", "Moving to Shanghai in December"],
+  job: ["1 月 6 日新公司入职", "Starting the new job on January 6"],
+  wfh: ["周三在家办公", "Working from home on Wednesdays"],
+};
+const SCENES = {
+  one: {
+    name: ["一件", "One"],
+    said: ["我 12 月 3 日飞大阪，帮我看看那周还有什么安排", "I'm flying to Osaka on December 3. What else is on that week?"],
+    steps: [["Calendar", "2026-11-30 – 2026-12-06"]],
+    reply: ["那周三下午 3 点有牙医，周五 2 点和张伟同步。3 日当天是空的。", "That week you have the dentist on Wednesday at 3 pm and a sync with Zhang Wei on Friday at 2. December 3 itself is free."],
+    lines: [{ fact: "osaka", s: "kept" }],
+  },
+  three: {
+    name: ["三件", "Three"],
+    said: ["我下个月搬到上海，新公司 1 月 6 日入职，以后周三都在家办公。先帮我加个待办：退掉现在的房子", "I'm moving to Shanghai next month, the new job starts on January 6, and from then on I work from home on Wednesdays. First, add a todo: give notice on the flat"],
+    steps: [["Add todo", ["退掉现在的房子", "Give notice on the flat"]]],
+    reply: ["加上了。搬家那周要我把会往后挪吗？", "Added. Shall I move that week's meetings back for the move?"],
+    done: [["添加了待办「退掉现在的房子」", "Added the todo “Give notice on the flat”"]],
+    lines: [{ fact: "move", s: "kept" }, { fact: "job", s: "kept" }, { fact: "wfh", s: "kept" }],
+  },
+  mail: {
+    name: ["邮件里的", "From a mail"],
+    said: ["看看那封机票确认邮件说了什么", "What does the flight confirmation mail say?"],
+    steps: [["Read mail", ["机票确认 CA927", "Flight confirmation CA927"]]],
+    reply: ["CA927，12 月 3 日 09:15 北京飞大阪，已出票。", "CA927, Beijing to Osaka, December 3 at 09:15. The ticket is issued."],
+    lines: [{ fact: "osaka", s: "asked", from: ["邮件里看到的", "seen in a mail"] }],
+  },
+  forget: {
+    name: ["忘掉", "Forget"],
+    said: ["大阪不去了，忘了这件事", "Osaka is off. Forget about it"],
+    steps: [],
+    reply: ["好，不再记着了。", "Done, I no longer keep it."],
+    lines: [{ fact: "osaka", s: "forgotten" }],
+  },
+};
+const BASIS = [
+  { date: ["11 月 12 日", "Nov 12"], what: ["和张伟同步", "Sync with Zhang Wei"] },
+  { date: ["11 月 19 日", "Nov 19"], what: ["设计评审", "Design review"] },
+  { date: ["11 月 25 日", "Nov 25"], what: ["和导师的周会", "Weekly with my advisor"] },
+];
+const PREFS = [
+  { text: ["回答简短一点", "Keep answers short"], by: false },
+  { text: ["周一是一周的第一天", "My week starts on Monday"], by: true },
+  { text: ["上午 10 点前不排会", "No meetings before 10 am"], by: false },
+];
+
+const start = () => ({ lines: Object.fromEntries(Object.entries(SCENES).map(([id, scene]) => [id, scene.lines.map((line) => line.s)])), proposal: "open", pref: null, review: true });
+const S = { lang: "zh", scheme: "light", phone: false, view: "chat", scene: "one", toast: null, ...start() };
+const t = (zh, en) => (S.lang === "zh" ? zh : en);
+const pick = (pair) => (Array.isArray(pair) ? t(pair[0], pair[1]) : pair);
+const prefText = () => S.pref ?? t("会议默认 30 分钟", "Meetings are 30 minutes by default");
+
+/* ── Conversation ── */
+function keptLine(scene, index) {
+  const line = SCENES[scene].lines[index], s = S.lines[scene][index];
+  const fact = `<a href="#about" class="fact" data-act="about">${esc(pick(FACTS[line.fact]))}</a>`;
+  const act = (name, label, quiet) => `<button type="button" class="act${quiet ? " quiet" : ""}" data-act="${name}" data-i="${index}">${label}</button>`;
+  const from = line.from ? `<span class="src">（${esc(pick(line.from))}）</span>` : "";
+  const body = {
+    kept: `${t("记下了：", "Noted: ")}${fact} <span class="acts">${act("undo", t("撤回", "Undo"))}</span>`,
+    undone: `${t("已撤回：", "Taken back: ")}${fact} <span class="acts">${act("redo", t("恢复", "Restore"), true)}</span>`,
+    asked: `${t("记下：", "Note: ")}${fact}${S.lang === "zh" ? from : ` ${from.replace("（", "(").replace("）", ")")}`} <span class="acts">${act("yes", t("好", "Yes"))}${act("no", t("不用", "No"), true)}</span>`,
+    declined: `${t("没记：", "Not noted: ")}${fact}`,
+    forgotten: `${t("忘掉了：", "Forgotten: ")}${fact} <span class="acts">${act("redo", t("放回", "Put back"), true)}</span>`,
+  }[s];
+  return `<li class="kept" data-s="${s}">${body}</li>`;
+}
+function chatView() {
+  const scene = SCENES[S.scene];
+  const lines = scene.lines.map((_, index) => keptLine(S.scene, index)).join("");
+  const done = (scene.done ?? []).map((line) => `<li class="kept">${esc(pick(line))}</li>`).join("");
+  const receipts = done + lines;
+  return `<div class="turns"><div class="turn">
+    <p class="said">${esc(pick(scene.said))}</p>
+    <div class="reply-row"><span class="turn-dot" aria-hidden="true"></span><div class="reply-col">
+      <div class="reply">
+        ${scene.steps.length ? `<ol class="steps">${scene.steps.map(([label, about]) => `<li>✓ ${esc(label)}：${esc(pick(about))}</li>`).join("")}</ol>` : ""}
+        <p class="reply-text">${esc(pick(scene.reply))}</p>
+        ${receipts ? `<ul class="receipts" aria-label="${t("实际做了的事", "What was actually done")}">${receipts}</ul>` : ""}
+      </div>
+      <div class="run-meta">${icon("copy")}<span>deepseek-flash</span><span>2.1s</span></div>
+    </div></div>
+  </div></div>`;
+}
+
+/* ── Inbox ── */
+function inboxView() {
+  const open = S.proposal === "open";
+  const end = S.proposal === "accepted"
+    ? `<p class="done-line">✓ ${t("加进偏好了：", "Added to your preferences: ")}<b>${esc(prefText())}</b><button type="button" class="act" data-act="see">${t("去设置看", "See it in Settings")}</button></p>`
+    : `<p class="done-line" data-no>${t("好，这一条不会再提。", "All right. I will not suggest this one again.")}</p>`;
+  return `<div class="inbox"><article class="inbox-detail">
+    <header class="inbox-detail-head">
+      <h2>${t("以后会议默认 30 分钟？", "Make meetings 30 minutes by default?")}</h2>
+      <p class="inbox-kind"><span class="tag">${t("提议", "Proposal")}</span><time>${t("今天 09:12", "Today 09:12")}</time><button type="button" class="link" data-act="review">${t("来自一次回顾", "From a review")}</button></p>
+    </header>
+    <p class="inbox-summary">${t("你 3 次把我提的 60 分钟会议改成了 30 分钟。", "Three times you changed a 60-minute meeting I proposed to 30 minutes.")}</p>
+    <div class="card">
+      <p class="card-label">${t("依据", "What this rests on")}</p>
+      <ul class="basis">${BASIS.map((row) => `<li><time>${pick(row.date)}</time><button type="button" class="link what" data-act="basis">${esc(pick(row.what))}</button><span class="change"><s>60</s> → 30 ${t("分钟", "min")}</span></li>`).join("")}</ul>
+    </div>
+    <div class="card">
+      <p class="card-label">${t("接受后会做这 1 件事", "Accepting does this")}</p>
+      <label class="step"><span>${t("加一条偏好", "Add a preference")}</span><textarea id="pref" rows="1" maxlength="300" ${open ? "" : "disabled"} aria-label="${t("这条偏好", "The preference")}">${esc(prefText())}</textarea></label>
+    </div>
+    ${open ? `<div class="inbox-actions">
+      <button type="button" data-act="accept">${t("接受", "Accept")}</button>
+      <button type="button" class="ghost" data-act="edit">${t("改一下", "Change it")}</button>
+      <button type="button" class="ghost" data-act="decline">${t("不用了", "No thanks")}</button>
+    </div>
+    <p class="quiet small">${t("12 月 12 日前有效。点「不用了」，这一条不会再提。", "Open until December 12. If you say no, this one is not suggested again.")}</p>` : end}
+  </article></div>`;
+}
+
+/* ── Settings → General ── */
+function settingsView() {
+  const prefs = [...PREFS.map((pref) => ({ text: pick(pref.text), by: pref.by })), ...(S.proposal === "accepted" ? [{ text: prefText(), by: true, fresh: true }] : [])];
+  return `<div class="settings"><div class="set-in">
+    <section class="set-section">
+      <h2>${t("偏好", "Preferences")}</h2>
+      <p class="set-lead">${t("你说过的习惯和规矩，Ana 每次做事前都会读。它记下的也在这里，可以改或删。", "How you like things done. Ana reads these before everything it does; what it noted from you is here too, to change or remove.")}</p>
+      <div class="set-rows">
+        ${prefs.map((pref) => `<div class="pref" ${pref.fresh ? "data-new" : ""}><span class="text">${esc(pref.text)}</span>${pref.by ? `<span class="by">${t("Ana 记的", "Noted by Ana")}</span>` : ""}<button type="button" class="tool" aria-label="${t("删除", "Remove")}" data-act="noop">${icon("trash")}</button></div>`).join("")}
+        <div class="pref add"><span class="text">${t("加一条，比如「回答简短一点」", "Add one, like “Keep answers short”")}</span><span class="set-button">${t("添加", "Add")}</span></div>
+        <button type="button" class="go" data-act="about">
+          <span class="set-name">${t("Ana 记得的关于你的事", "What Ana remembers about you")}</span>
+          <span class="set-note">${t("事实，不是规矩。在笔记的「关于你」一页，能改能删。", "Facts, not rules. On the notes' “About you” page, yours to change or remove.")}</span>
+          <span class="set-end">${t("12 件", "12 things")}${icon("next")}</span>
+        </button>
+      </div>
+    </section>
+    <section class="set-section">
+      <h2>${t("记忆", "Memory")}</h2>
+      <div class="set-rows">
+        <div class="set-row">
+          <span class="set-name">${t("对话后回顾", "Review after a conversation")}</span>
+          <span class="set-note">${t("对话停下半小时后，Ana 再看一遍，补记漏掉的事。", "Half an hour after a conversation goes quiet, Ana reads it once more and notes what it missed.")}</span>
+          <span class="set-end"><button type="button" class="switch" role="switch" aria-checked="${S.review}" aria-label="${t("对话后回顾", "Review after a conversation")}" data-act="review-switch"></button></span>
+        </div>
+      </div>
+      <p class="set-lead">${t("回顾和找以前的对话，都会把那些话发给你现在用的模型。", "Reviewing and looking back both send those words to the model you use now.")}</p>
+    </section>
+  </div></div>`;
+}
+
+const VIEWS = {
+  chat: { name: ["对话", "Conversation"], icon: "chat", title: () => t("对话", "Chats"), sum: () => "", view: chatView },
+  inbox: { name: ["通知", "Inbox"], icon: "inbox", k: "var(--warm)", title: () => t("通知", "Inbox"), sum: () => t("1 件等你", "1 waiting"), view: inboxView },
+  settings: { name: ["设置", "Settings"], icon: "gear", k: "var(--muted)", title: () => t("设置", "Settings"), sum: () => t("通用", "General"), view: settingsView },
+};
+const LOOK = {
+  chat: () => [
+    t("<b>你亲口说的事直接记。</b>回复里多一行「记下了」，点「撤回」就去掉，这件事也不会再记。", "<b>What you said yourself is noted at once.</b> One more line in the reply; Undo removes it, and it is not noted again."),
+    t("<b>别人写的照旧先问。</b>「邮件里的」那一种：在这一行上直接答，不用去「关于你」页。", "<b>What others wrote still asks first.</b> The “From a mail” case is answered on the line itself, with no trip to the “About you” page."),
+    t("<b>在回执里。</b>和「添加了待办」同一块：它本来就是实际做了的事。", "<b>Among the receipts,</b> with “Added the todo”: it is something that was actually done."),
+    t("<b>撤回了还能恢复。</b>那一行留着，变灰划掉，免得点错。", "<b>Undo can be put back.</b> The line stays, greyed and struck through, in case of a slip."),
+    t("点那件事本身，会打开笔记里的「关于你」。", "Clicking the fact itself opens the notes' “About you” page."),
+  ],
+  inbox: () => [
+    t("<b>猜出来的规矩不会自己生效。</b>它是通知里的一条提议，带着依据：哪三次、改了什么。", "<b>A guessed rule never takes effect by itself.</b> It is a proposal in the inbox with what it rests on: which three times, and what you changed."),
+    t("<b>那句话可以直接改</b>，再点「接受」。", "<b>The sentence can be edited in place</b>, then accepted."),
+    t("<b>「不用了」之后不再提同一条。</b>同时最多挂一条，一天最多新提一条。", "<b>After “No thanks” it is not suggested again.</b> At most one is open at a time, and one new one a day."),
+    t("接受之后，「去设置看」会带你到偏好里新的那一行。", "After accepting, “See it in Settings” takes you to the new line among the preferences."),
+  ],
+  settings: () => [
+    t("<b>不加新页面。</b>偏好下面多一行，指向笔记里的「关于你」。", "<b>No new page.</b> One more row under the preferences, leading to the notes' “About you” page."),
+    t("<b>「记忆」一组只有一个开关。</b>", "<b>The Memory group has a single switch.</b>"),
+    t("开关下面一句话，说清这些话会发给谁。", "One sentence under it says who those words are sent to."),
+  ],
+};
+
+function render() {
+  const root = document.documentElement;
+  root.lang = S.lang === "zh" ? "zh-CN" : "en";
+  if (S.scheme === "dark") root.dataset.scheme = "dark"; else delete root.dataset.scheme;
+  document.title = t("Zirma：记忆", "Zirma: memory");
+  document.getElementById("stage").toggleAttribute("data-phone", S.phone);
+  const on = (yes) => `aria-pressed="${yes}"`;
+  const group = (label, key, options) => `<span class="lab">${label}</span>${options.map(([value, name]) => `<button type="button" data-set="${key}" data-v="${value}" ${on(String(S[key]) === String(value))}>${name}</button>`).join("")}`;
+  document.getElementById("proto").innerHTML = `<b>${t("记忆 · 原型", "Memory · prototype")}</b>
+    ${group(t("语言", "Language"), "lang", [["zh", "中文"], ["en", "EN"]])}
+    ${group(t("外观", "Look"), "scheme", [["light", t("浅", "Light")], ["dark", t("深", "Dark")]])}
+    ${group(t("宽度", "Width"), "phone", [[false, t("桌面", "Desktop")], [true, t("手机", "Phone")]])}
+    ${group(t("看哪一处", "Place"), "view", Object.entries(VIEWS).map(([id, view]) => [id, pick(view.name)]))}
+    ${S.view === "chat" ? group(t("情形", "Case"), "scene", Object.entries(SCENES).map(([id, scene]) => [id, pick(scene.name)])) : ""}
+    <span class="grow"></span><button type="button" data-set="reset">${t("重来", "Start over")}</button>`;
+  const view = VIEWS[S.view];
+  document.getElementById("app").innerHTML = `<header class="top" style="--k:${view.k ?? "var(--alf)"}">${icon(view.icon)}<h1>${view.title()}</h1><span class="sum">${esc(view.sum())}</span></header>
+    <div class="body">${view.view()}</div>${S.toast ? `<p class="toast" role="status">${esc(S.toast)}</p>` : ""}`;
+  document.getElementById("look").innerHTML = `<h2>${t("这一处看什么", "What to look at here")}</h2><ul>${LOOK[S.view]().map((line) => `<li>${line}</li>`).join("")}</ul>`;
+}
+
+let toastTimer;
+function toast(text) {
+  S.toast = text;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { S.toast = null; render(); }, 2600);
+}
+
+document.addEventListener("click", (event) => {
+  if (event.target.closest("a[href^='#']")) event.preventDefault();
+  const set = event.target.closest("[data-set]");
+  if (set) {
+    const key = set.dataset.set, value = set.dataset.v;
+    if (key === "reset") Object.assign(S, start(), { toast: null });
+    else S[key] = key === "phone" ? value === "true" : value;
+    return render();
+  }
+  const target = event.target.closest("[data-act]");
+  if (!target) return;
+  const act = target.dataset.act, index = Number(target.dataset.i);
+  const lines = S.lines[S.scene];
+  if (act === "undo") lines[index] = "undone";
+  else if (act === "redo" || act === "yes") lines[index] = "kept";
+  else if (act === "no") lines[index] = "declined";
+  else if (act === "about") toast(t("原型：这里会打开笔记里的「关于你」", "Prototype: this opens the notes' “About you” page"));
+  else if (act === "review") toast(t("原型：这里会打开那次回顾留下的对话", "Prototype: this opens the conversation that review left"));
+  else if (act === "basis") toast(t("原型：这里会打开那次提议", "Prototype: this opens that proposal"));
+  else if (act === "accept") { S.pref = document.getElementById("pref").value.trim() || null; S.proposal = "accepted"; }
+  else if (act === "decline") S.proposal = "declined";
+  else if (act === "edit") { const field = document.getElementById("pref"); field.focus(); field.select(); return; }
+  else if (act === "see") S.view = "settings";
+  else if (act === "review-switch") S.review = !S.review;
+  else return;
+  render();
+});
+document.addEventListener("input", (event) => { if (event.target.id === "pref") S.pref = event.target.value; });
+// Return ends the edit: it is one sentence, not a paragraph.
+document.addEventListener("keydown", (event) => { if (event.target.id === "pref" && event.key === "Enter") { event.preventDefault(); event.target.blur(); } });
+render();
+</script>
+</body>
+</html>
