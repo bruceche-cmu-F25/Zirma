@@ -1,0 +1,290 @@
+<!doctype html>
+<!--
+  Zirma: before building, the agent grills you one question at a time; what comes out is a plan you can open any time.
+  Layout prototype with sample data only; no build step. Design: docs/design/align.md (v0.3).
+  Two tabs: 推敲 (the grilling) and 方案 (the plan). Changing a line of the plan goes back to the grilling.
+  ?lang=en, ?scheme=dark, ?bare hides the prototype controls. Under 760px it is the phone layout.
+  The project, files and names are sample data.
+-->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Zirma 推敲</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="tokens.css">
+<style>
+:root {
+  --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Segoe UI", sans-serif;
+  --ease: cubic-bezier(.23, 1, .32, 1);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { background: var(--bg); color: var(--ink); font: 14.5px/1.6 var(--sans); overflow: hidden; -webkit-font-smoothing: antialiased; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; border: 0; background: none; padding: 0; text-align: inherit; }
+h1, h2, p, ul { margin: 0; padding: 0; }
+ul { list-style: none; }
+:focus-visible { outline: 2px solid var(--alf); outline-offset: 2px; }
+.muted { color: var(--muted); }
+
+/* Shell */
+.app { height: 100dvh; display: grid; grid-template-columns: 220px minmax(0, 1fr); }
+.side { min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 1px; padding: 10px 8px 12px; background: var(--paper); border-right: 1px solid var(--line-soft); }
+.lights { display: flex; gap: 8px; padding: 4px 6px 14px; }
+.lights i { width: 12px; height: 12px; border-radius: 50%; background: var(--line); }
+.proj { padding: 2px 9px 6px; font-weight: 600; font-size: 14px; }
+.nav-label { display: flex; align-items: center; padding: 12px 9px 4px; color: var(--muted); font-size: 12px; }
+.nav-label button { margin-left: auto; color: var(--muted); font-size: 16px; line-height: 1; }
+.nav-item { width: 100%; display: flex; align-items: center; gap: 8px; padding: 6px 9px; border-radius: 8px; color: var(--copy); font-size: 13.5px; text-align: left; }
+.nav-item:hover { background: var(--wash); }
+.nav-item[aria-current="page"] { background: var(--wash); color: var(--ink); font-weight: 500; }
+.nav-item .t { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--warm); }
+.spacer { flex: 1; min-height: 16px; }
+.proto { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 6px; border-radius: 10px; outline: 1px dashed var(--line); outline-offset: -1px; font-size: 11.5px; }
+.proto b { width: 100%; padding: 0 4px 2px; color: var(--muted); font-weight: 500; }
+.proto button { height: 24px; padding: 0 8px; border-radius: 7px; color: var(--copy); white-space: nowrap; }
+.proto button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+html[data-bare] .proto, html[data-bare] .mnav .pc { display: none; }
+
+.main { min-width: 0; min-height: 0; display: flex; flex-direction: column; container: page / inline-size; }
+.mnav { display: none; }
+.top { flex: none; min-height: 52px; display: flex; align-items: center; gap: 12px; padding: 8px 20px 8px 24px; border-bottom: 1px solid var(--line-soft); }
+.top h1 { min-width: 0; font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.top .end { margin-left: auto; display: flex; align-items: center; gap: 10px; flex: none; }
+.seg { display: inline-flex; padding: 2px; border-radius: 9px; background: var(--wash); }
+.seg button { height: 26px; padding: 0 12px; border-radius: 7px; color: var(--copy); font-size: 13px; white-space: nowrap; }
+.seg button[aria-pressed="true"] { background: var(--raise); color: var(--ink); box-shadow: 0 1px 2px #0002; }
+.body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.btn { min-height: 30px; display: inline-flex; align-items: center; padding: 0 14px; border-radius: 999px; background: var(--ink); color: var(--bg); font-size: 13px; font-weight: 500; white-space: nowrap; }
+.btn[disabled] { opacity: .35; cursor: default; }
+.link { color: var(--alf); font-size: 13px; text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--alf) 35%, transparent); text-underline-offset: 3px; white-space: nowrap; }
+.tag { display: inline-flex; align-items: center; min-height: 20px; padding: 0 7px; border-radius: 6px; background: var(--wash); color: var(--muted); font-size: 11.5px; font-weight: 500; white-space: nowrap; }
+.tag.rec { background: color-mix(in srgb, var(--alf) 14%, transparent); color: var(--alf); }
+.tag.push { background: color-mix(in srgb, var(--warm) 16%, transparent); color: var(--warm); }
+.toast { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); z-index: 9; padding: 8px 14px; border-radius: 999px; background: var(--ink); color: var(--bg); font-size: 13px; box-shadow: 0 6px 20px #0003; max-width: calc(100vw - 32px); }
+.fadein { animation: fadein 300ms var(--ease); }
+@keyframes fadein { from { opacity: 0; transform: translateY(4px); } }
+.col { width: 100%; max-width: 680px; margin: 0 auto; padding: 24px 28px; }
+
+/* Grill */
+.msgs { flex: 1; min-height: 0; overflow-y: auto; }
+.msgs .col { display: flex; flex-direction: column; gap: 14px; padding-bottom: 32px; }
+.m-me { align-self: flex-end; max-width: 85%; padding: 7px 12px; border-radius: 14px 14px 4px 14px; background: var(--wash); }
+.m-al { color: var(--ink); }
+.ask { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; border-radius: 14px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line); }
+.ask .head { display: flex; align-items: flex-start; gap: 8px; }
+.ask .q { flex: 1; min-width: 0; font-weight: 600; font-size: 15px; }
+.ask .why { color: var(--copy); font-size: 13px; }
+.opt { width: 100%; display: flex; align-items: flex-start; gap: 8px; padding: 9px 12px; border-radius: 10px; box-shadow: inset 0 0 0 1px var(--line); text-align: left; font-size: 14px; }
+.opt:hover:not([disabled]) { background: var(--wash); }
+.opt[disabled] { cursor: default; }
+.opt[aria-pressed="true"] { box-shadow: inset 0 0 0 1.5px var(--alf); background: color-mix(in srgb, var(--alf) 8%, transparent); }
+.ask.answered .opt:not([aria-pressed="true"]) { opacity: .5; }
+.opt .w { flex: 1; min-width: 0; }
+.opt small { display: block; color: var(--muted); font-size: 12.5px; }
+.composer { flex: none; padding: 0 0 14px; }
+.composer .col { padding-top: 0; padding-bottom: 0; display: flex; flex-direction: column; gap: 6px; }
+.box { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 14px; border-radius: 16px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line); }
+.box input { flex: 1; min-width: 0; border: 0; background: none; outline: none; font-size: 14px; }
+.box input::placeholder { color: var(--muted); }
+.under { display: flex; justify-content: flex-end; }
+
+/* Plan */
+.plan { flex: 1; min-height: 0; overflow-y: auto; }
+.plan .col { display: flex; flex-direction: column; gap: 24px; padding-bottom: 48px; }
+.plan h2 { font-size: 13px; font-weight: 600; color: var(--muted); margin-bottom: 8px; }
+.goal { font-size: 18px; font-weight: 500; line-height: 1.5; }
+.still { color: var(--warm); font-size: 13px; }
+.dec { display: flex; flex-direction: column; border-top: 1px solid var(--line-soft); }
+.dec li { display: flex; align-items: baseline; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--line-soft); }
+.dec .w { flex: 1; min-width: 0; }
+.dec .w small { display: block; color: var(--muted); font-size: 12.5px; }
+.dec .w span { color: var(--ink); }
+.lines { display: flex; flex-direction: column; gap: 4px; }
+.lines li { display: flex; gap: 8px; }
+.lines li::before { content: "·"; color: var(--muted); }
+
+@container page (max-width: 560px) {
+  .top { padding: 8px 16px; }
+  .col { padding: 16px; }
+  .composer .col { padding: 0 16px; }
+  .goal { font-size: 16px; }
+}
+@media (max-width: 760px) {
+  .app { grid-template-columns: minmax(0, 1fr); }
+  .side { display: none; }
+  .mnav { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 8px 16px; border-bottom: 1px solid var(--line-soft); background: var(--paper); font-size: 13px; }
+  .mnav .n { font-weight: 600; margin-right: auto; }
+  .mnav button { height: 26px; padding: 0 8px; border-radius: 7px; font-size: 12px; color: var(--copy); white-space: nowrap; }
+  .mnav button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; } }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="side" id="side"></aside>
+  <main class="main">
+    <nav class="mnav" id="mnav"></nav>
+    <header class="top" id="top"></header>
+    <div class="body" id="body"></div>
+  </main>
+</div>
+<div id="toast"></div>
+<script>
+const qs = new URLSearchParams(location.search);
+const S = { lang: qs.get("lang") === "en" ? "en" : "zh", scheme: qs.get("scheme") === "dark" ? "dark" : "light", tab: "grill", ans: {}, by: {}, msgs: [], done: false };
+if (qs.has("bare")) document.documentElement.dataset.bare = "";
+const L = (zh, en) => (S.lang === "en" ? en : zh);
+const T = (x) => (Array.isArray(x) ? L(x[0], x[1]) : x);
+const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+/* Sample: a commission form on a static portfolio site. opts: [zh, en, effect zh, effect en]; rec = recommended. */
+const Q = {
+  where: { q: ["留言送到哪", "Where messages go"], why: ["你说过不要后端，这一条决定加不加东西", "You said no backend; this decides whether anything gets added"], rec: 0,
+    opts: [["第三方免费表单，发到你的邮箱", "A free form service mails them to you", "不写服务器；免费档每月 50 条，够约稿用", "No server; 50 a month free is plenty"], ["只放一个邮箱链接", "Just an email link", "什么都不加；对方要自己写邮件", "Adds nothing; they write the email themselves"]] },
+  fields: { q: ["表单填什么", "What the form asks"], why: ["填得越多，来的人越少", "The more it asks, the fewer people finish"], rec: 0,
+    opts: [["名字、邮箱、想法", "Name, email, idea", "三栏，最快填完", "Three fields, quickest"], ["再加预算和希望的日期", "Plus budget and date", "你好筛选；有人会嫌麻烦", "Easier to sift; some will find it a chore"]] },
+  entry: { q: ["约稿入口放在哪", "Where people find it"], why: ["多数人是看了某张画才想约稿的", "Most people want a commission after seeing a particular work"], rec: 1,
+    opts: [["单独一个联系页", "A contact page", "最常见", "The usual"], ["联系页，再在每个作品弹窗里放「约这类画」", "A contact page, plus “Commission one like this” in each work's pop-up", "对方带着作品名来，你回得快", "They arrive naming a work, so you reply faster"]] },
+  after: { push: 1, q: ["你没提：对方发出之后看到什么", "You didn't say: what people see after sending"], why: ["你只说了你收到。等不到回音的人，常常就去找别人了", "You only covered you receiving it. People who hear nothing often go to someone else"], rec: 0,
+    opts: [["显示「收到了，通常三天内回你」", "“Got it, I usually reply within three days”", "一行字；你要守住这个时间", "One line; you have to keep to it"], ["只显示「收到了」", "Just “Got it”", "最省；对方不知道要等多久", "Cheapest; they don't know how long to wait"]] },
+  spam: { q: ["怎么挡垃圾留言", "Stopping spam"], why: ["公开的表单，几天内就会有机器人来填", "A public form gets bots within days"], rec: 0,
+    opts: [["一个看不见的陷阱栏", "An invisible trap field", "挡住大部分机器人，不打扰真人", "Stops most bots, bothers no one"], ["验证码", "A captcha", "多一个服务；填的人会烦", "Another service; annoys people"]] },
+};
+const ORDER = ["where", "fields", "entry", "after", "spam"];
+const needed = (id) => (S.ans.where === 1 ? !["fields", "after", "spam"].includes(id) : true);
+const queue = () => ORDER.filter((id) => needed(id) && S.ans[id] == null);
+const answerText = (id) => (typeof S.ans[id] === "string" ? S.ans[id] : T(Q[id].opts[S.ans[id]]));
+
+function reset() {
+  S.ans = {}; S.by = {}; S.done = false; S.tab = "grill";
+  S.msgs = [["me", ["想加一个约稿表单", "I want a commission form"]],
+    ["al", ["我先读了代码：现在没有后端，托管是静态的。我一个一个问，你随时可以说够了。", "I read the code first: no backend, static hosting. I'll ask one at a time; say enough whenever you like."]],
+    ["ask", "where"]];
+}
+function next() {
+  const left = queue();
+  if (left.length) S.msgs.push(["ask", left[0]]);
+  else { S.done = true; S.msgs.push(["al", ["想清楚了。方案写好了。", "That's thought through. The plan is written."], "plan"]); }
+}
+function answer(id, val, by = "you") {
+  S.ans[id] = val; S.by[id] = by;
+  S.msgs.push(["me", typeof val === "string" ? [val, val] : Q[id].opts[val]]);
+  if (id === "where" && val === 1) S.msgs.push(["al", ["那表单相关的几条就不用问了。", "Then the form questions aren't needed."]]);
+  next();
+}
+function enough() {
+  for (const id of queue()) { S.ans[id] = Q[id].rec; S.by[id] = "rec"; }
+  S.done = true; S.msgs.push(["al", ["好。没问到的按推荐写进了方案，标了出来。", "OK. What I didn't ask went in as recommended, and is marked."], "plan"]);
+}
+function reask(id) {
+  delete S.ans[id]; delete S.by[id]; S.done = false; S.tab = "grill";
+  S.msgs.push(["al", ["好，重新说这一条：", "OK, this one again:"]]); S.msgs.push(["ask", id]);
+}
+const current = () => { const last = S.msgs[S.msgs.length - 1]; return last && last[0] === "ask" && S.ans[last[1]] == null ? last[1] : null; };
+
+/* Plan, derived from the answers */
+function plan() {
+  const a = (id) => S.ans[id], form = a("where") !== 1, pop = a("entry") === 1;
+  const how = [];
+  how.push((pop ? L("新加一个联系页，每个作品弹窗里放「约这类画」", "A new contact page, and “Commission one like this” in each work's pop-up") : L("新加一个联系页", "A new contact page")));
+  if (form) {
+    how.push(L("表单交给免费表单服务，每条留言发到你的邮箱", "A free form service mails each message to you"));
+    if (a("spam") != null) how.push(a("spam") === 1 ? L("加验证码挡机器人", "A captcha stops bots") : L("一个看不见的陷阱栏挡机器人", "An invisible trap field stops bots"));
+  } else if (a("where") === 1) how.push(L("放一个「写信给我」，点了打开邮件", "“Write to me” opens an email to you"));
+  const done = [];
+  if (form) {
+    done.push(L("联系页能打开，手机上不挤", "The contact page opens and fits a phone"));
+    done.push(a("after") === 0 ? L("发出后写着「通常三天内回你」，你的邮箱收到一封", "After sending it says “I usually reply within three days”, and your inbox gets one") : L("发出后你的邮箱收到一封", "After sending, your inbox gets one"));
+  } else done.push(L("点「写信给我」打开邮件，收件人是你", "“Write to me” opens an email addressed to you"));
+  if (pop) done.push(L("作品弹窗里的「约这类画」带着作品名过去", "“Commission one like this” carries the work's name"));
+  done.push(L("没加后端，没加付费服务", "No backend, no paid services added"));
+  return { how, done };
+}
+
+/* Render */
+function sideHTML() {
+  const items = [["开题", "Kickoff"], ["作品详情改成弹窗", "Details as a pop-up"], ["约稿表单", "Commission form", 1], ["按年份筛选", "Filter by year", 0, 1]];
+  return `<div class="lights"><i></i><i></i><i></i></div><div class="proj">my-portfolio</div>
+    <div class="nav-label">${L("方案", "Plans")}<button data-new aria-label="${L("新的推敲", "New")}">+</button></div>
+    ${items.map(([zh, en, cur, grilling]) => `<button class="nav-item" ${cur ? 'aria-current="page"' : "data-other"}><span class="t">${L(zh, en)}</span>${(cur && !S.done) || grilling ? '<span class="dot" title="' + L("还在推敲", "Still grilling") + '"></span>' : ""}</button>`).join("")}
+    <div class="spacer"></div><div class="proto"><b>${L("原型", "Prototype")}</b>${controls()}</div>`;
+}
+function controls() {
+  return `<button data-lang="zh" aria-pressed="${S.lang === "zh"}">中</button><button data-lang="en" aria-pressed="${S.lang === "en"}">EN</button>
+    <button data-sch="light" aria-pressed="${S.scheme === "light"}">${L("浅", "Light")}</button><button data-sch="dark" aria-pressed="${S.scheme === "dark"}">${L("深", "Dark")}</button>
+    <button data-reset>${L("重来", "Restart")}</button>`;
+}
+function askHTML(id, live) {
+  const n = Q[id], chosen = S.ans[id];
+  return `<div class="ask ${live ? "fadein" : "answered"}">
+    <div class="head"><span class="q">${esc(T(n.q))}</span>${n.push ? `<span class="tag push">${L("顶回来", "Push-back")}</span>` : ""}</div>
+    <span class="why">${esc(T(n.why))}</span>
+    ${n.opts.map((o, i) => `<button class="opt" data-ans="${id}" data-i="${i}" aria-pressed="${chosen === i}" ${live ? "" : "disabled"}><span class="w">${esc(T(o))}<small>${esc(L(o[2], o[3]))}</small></span>${i === n.rec ? `<span class="tag rec">${L("推荐", "Recommended")}</span>` : ""}</button>`).join("")}
+  </div>`;
+}
+function grillHTML() {
+  const cur = current();
+  return `<div class="msgs" id="msgs"><div class="col">${S.msgs.map((m) => {
+    if (m[0] === "me") return `<div class="m-me">${esc(T(m[1]))}</div>`;
+    if (m[0] === "al") return `<div class="m-al">${esc(T(m[1]))}${m[2] ? ` <button class="link" data-tab="plan">${L("看方案", "See the plan")}</button>` : ""}</div>`;
+    return askHTML(m[1], m[1] === cur);
+  }).join("")}</div></div>
+  <div class="composer"><div class="col">
+    <div class="box"><input id="say" placeholder="${cur ? L("点上面的选项，或直接说", "Pick above, or just say it") : L("还想改什么，直接说", "Anything to change? Just say it")}" aria-label="${L("回答", "Answer")}"></div>
+    ${cur ? `<div class="under"><button class="link" data-enough>${L("够了，写方案", "Enough, write the plan")}</button></div>` : ""}
+  </div></div>`;
+}
+function planHTML() {
+  const P = plan(), ids = ORDER.filter((id) => needed(id) && S.ans[id] != null);
+  return `<div class="plan"><div class="col fadein">
+    ${S.done ? "" : `<p class="still">${L(`还在推敲：已定 ${ids.length} 条`, `Still grilling: ${ids.length} settled`)}</p>`}
+    <section><h2>${L("要做什么", "What")}</h2><p class="goal">${L("想约稿的人能在网站上留下名字、邮箱和想法，我在邮箱里收到。", "People who want a commission can leave their name, email and idea on the site, and it reaches my inbox.")}</p></section>
+    <section><h2>${L("定下的事", "Decided")}</h2><ul class="dec">${ids.map((id) => `<li><span class="w"><small>${esc(T(Q[id].q))}</small><span>${esc(answerText(id))}</span></span>${S.by[id] === "rec" ? `<span class="tag">${L("按推荐", "As recommended")}</span>` : ""}<button class="link" data-reask="${id}">${L("改", "Change")}</button></li>`).join("") || `<li class="muted">${L("还没有", "Nothing yet")}</li>`}</ul></section>
+    ${S.done ? `<section><h2>${L("怎么做", "How")}</h2><ul class="lines">${P.how.map((l) => `<li>${esc(l)}</li>`).join("")}</ul></section>
+    <section><h2>${L("怎么算做好", "Done when")}</h2><ul class="lines">${P.done.map((l) => `<li>${esc(l)}</li>`).join("")}</ul></section>` : ""}
+  </div></div>`;
+}
+function render() {
+  document.documentElement.lang = S.lang === "en" ? "en" : "zh-CN";
+  document.documentElement.dataset.scheme = S.scheme;
+  document.title = L("Zirma 推敲", "Zirma grilling");
+  document.getElementById("side").innerHTML = sideHTML();
+  document.getElementById("mnav").innerHTML = `<span class="n">my-portfolio</span><span class="pc">${controls()}</span>`;
+  document.getElementById("top").innerHTML = `<h1>${L("约稿表单", "Commission form")}</h1>
+    <span class="end"><span class="seg"><button data-tab="grill" aria-pressed="${S.tab === "grill"}">${L("推敲", "Grill")}</button><button data-tab="plan" aria-pressed="${S.tab === "plan"}">${L("方案", "Plan")}</button></span>
+    ${S.tab === "plan" ? `<button class="btn" data-go ${S.done ? "" : "disabled"}>${L("开始做", "Start")}</button>` : ""}</span>`;
+  document.getElementById("body").innerHTML = S.tab === "grill" ? grillHTML() : planHTML();
+  const m = document.getElementById("msgs"); if (m) m.scrollTop = m.scrollHeight;
+}
+function toast(msg) { const t = document.getElementById("toast"); t.innerHTML = `<div class="toast">${esc(msg)}</div>`; clearTimeout(toast.h); toast.h = setTimeout(() => (t.innerHTML = ""), 2600); }
+
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  const d = b.dataset;
+  if (d.lang) { S.lang = d.lang; return render(); }
+  if (d.sch) { S.scheme = d.sch; return render(); }
+  if ("reset" in d) { reset(); return render(); }
+  if (d.tab) { S.tab = d.tab; return render(); }
+  if (d.ans) { answer(d.ans, +d.i); return render(); }
+  if ("enough" in d) { enough(); return render(); }
+  if (d.reask) { reask(d.reask); return render(); }
+  if ("go" in d) return toast(L("开始做：开一个开发会话，按这份方案做", "Start: a dev session opens and works from this plan"));
+  if ("new" in d) return toast(L("新的推敲：说一句想做什么", "New: say what you want to build"));
+  if ("other" in d) return toast(L("原型里只做了「约稿表单」", "Only “Commission form” is in the prototype"));
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Enter" || e.target.id !== "say" || e.isComposing) return;
+  const text = e.target.value.trim(); if (!text) return;
+  const cur = current();
+  if (cur) answer(cur, text); else S.msgs.push(["me", [text, text]], ["al", ["好，记下了。哪一条要改，在方案里点「改」。", "Noted. To change a line, press Change on the plan."]]);
+  render(); document.getElementById("say")?.focus();
+});
+reset();
+render();
+</script>
+</body>
+</html>

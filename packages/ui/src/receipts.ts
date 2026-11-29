@@ -6,6 +6,36 @@ const FIELD: Record<string, Key> = {
   status: "field.status", done: "field.done", area: "field.area",
 };
 
+/** A receipt about what Zirma knows of the user (docs/design/memory.md 4.3): a fact written from what they said,
+ * a fact read elsewhere that waits for their yes, a fact forgotten on their asking. Each is drawn as a line that can
+ * be answered or taken back (KeptReceipt.tsx). */
+export type MemoryReceipt =
+  | { how: "noted" | "forgot"; fact: string; page: string; entry: string | null }
+  | { how: "asked"; fact: string; page: string; suggestion: string; from: string };
+
+export function memoryReceipt(event: CoreEvent): MemoryReceipt | null {
+  const { fact, page } = event.payload;
+  if (typeof fact !== "string" || !fact || typeof page !== "string") return null;
+  const entry = typeof event.payload.entry === "string" ? event.payload.entry : null;
+  if (event.kind === "note.remembered") return { how: "noted", fact, page, entry };
+  if (event.kind === "note.forgotten") return { how: "forgot", fact, page, entry };
+  if (event.kind === "note.suggested" && event.payload.kind === "remember" && typeof event.payload.id === "string") {
+    return { how: "asked", fact, page, suggestion: event.payload.id, from: typeof event.payload.from === "string" ? event.payload.from : "" };
+  }
+  return null;
+}
+
+/** The page's own record of a write ("edited", "created", "kept") says nothing more than the line about the fact
+ * that was written: one write, one line. */
+const WRITE = new Set(["note.edited", "note.created", "note.kept"]);
+
+/** A run's receipts as they are listed: without the records that a line about a fact already stands for. */
+export function listedReceipts(events: readonly CoreEvent[]): CoreEvent[] {
+  const pages = new Set(events.map((event) => memoryReceipt(event)?.page).filter(Boolean));
+  if (!pages.size) return events as CoreEvent[];
+  return events.filter((event) => !(WRITE.has(event.kind) && pages.has(String(event.payload.page))));
+}
+
 /** One line per receipt, from what was recorded, not from the model's words. */
 export function describeReceipt(event: CoreEvent): string {
   const title = typeof event.payload.title === "string" ? event.payload.title : "";
@@ -26,6 +56,11 @@ export function describeReceipt(event: CoreEvent): string {
     case "link.topic_added": return t("rcpt.link.topic", { title: String(event.payload.name ?? "") });
     case "todo.imported": return t("rcpt.imported", { n: Number(event.payload.imported) });
     case "proposal.opened": return t("rcpt.proposed", { title });
+    case "note.remembered": case "note.forgotten": case "note.suggested": {
+      const memory = memoryReceipt(event);
+      if (!memory) return event.kind;
+      return t(memory.how === "noted" ? "mem.noted" : memory.how === "forgot" ? "mem.forgot" : "mem.ask") + memory.fact;
+    }
     case "file.changed": return t(event.payload.created ? "rcpt.fileNew" : "rcpt.file", { path: String(event.payload.path), added: Number(event.payload.added) || 0, removed: Number(event.payload.removed) || 0 });
     default: return event.kind;
   }

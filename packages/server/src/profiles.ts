@@ -6,6 +6,7 @@ import { assistantNameOf, coreContext, describePreferences, getSettings, userLoc
 import { askUserTool, assistantTools, jobProfiles, moduleGuidance, runTools, type ZirmaModule } from "@zirma/module-kit";
 import { isLocalPage, type BrowserPage, type Desk } from "./desk.ts";
 import type { Processes } from "./processes.ts";
+import { recallTools } from "./recall.ts";
 import type { Terminals } from "./terminals.ts";
 import type { WebAccess } from "./web/access.ts";
 import { webTools } from "./web/tools.ts";
@@ -18,13 +19,14 @@ const named = (world: World, text: string): string => text.replaceAll("{assistan
 export const DEVELOPER_PROFILE = "developer";
 /** What an automation's runs get: nobody is there, so only reading and reversible changes; the rest is proposed. */
 export const AUTOMATION_PROFILE = "automation";
-/** Not for an automation's own runs: asking (nobody answers), and making or changing automations (only the user does). */
+/** Not for an automation's own runs: asking (nobody answers), making or changing automations and preferences (only
+ * the user does), and forgetting a fact about the user (only on their asking; docs/design/memory.md 4.3). */
 /** What the user is asked before a tool of a session goes further, in their language. */
 const ASK: Record<Locale, { readPage: string; background: string }> = {
   zh: { readPage: "允许 {assistant} 读浏览器里这个页面吗？", background: "允许 {assistant} 在后台运行这条命令吗？" },
   en: { readPage: "Let {assistant} read this page in the browser?", background: "Let {assistant} run this command in the background?" },
 };
-const UNATTENDED_EXCLUDED = new Set(["ask_user", "automation_add", "automation_update", "area_add", "preference_add", "preference_remove"]);
+const UNATTENDED_EXCLUDED = new Set(["ask_user", "automation_add", "automation_update", "area_add", "preference_add", "preference_remove", "note_forget"]);
 
 const PERSONA = `You are {assistant}, the user's personal assistant in Zirma, carrying out one request in a conversation.
 Use only the tools you have. Make exactly the changes the request asks for. If the request needs something
@@ -231,6 +233,9 @@ export function profiles(world: World, modules: readonly ZirmaModule[], devices:
     const tools = webTools(world, { ...(web ? { web } : {}) });
     return config && !config.search.length ? tools.filter((tool) => tool.name !== "web_search") : tools;
   };
+  // Looking back at earlier conversations (docs/design/memory.md 4.2): everyday turns and the automations' results.
+  // A development session gets neither tool, and its turns are never found.
+  const recall = recallTools(world, { profiles: [ASSISTANT_PROFILE, AUTOMATION_PROFILE] });
   // Read for each run: some modules' guidance names the user's own data (their areas).
   const guidance = () => moduleGuidance(world, modules);
   // The user's name and what they have said about how they like things (core preferences.ts), read for each run too.
@@ -238,7 +243,7 @@ export function profiles(world: World, modules: readonly ZirmaModule[], devices:
   return {
     [ASSISTANT_PROFILE]: {
       get instructions() { return named(world, [PERSONA, user(), guidance()].filter(Boolean).join("\n\n")); },
-      get tools() { return [...runTools(world, modules), ...assistantTools(world, modules), ...online()]; },
+      get tools() { return [...runTools(world, modules), ...assistantTools(world, modules), ...recall, ...online()]; },
     },
     [DEVELOPER_PROFILE]: {
       // A session is about its project's code, kept apart from the everyday: none of the modules' tools (todos,
@@ -260,7 +265,7 @@ export function profiles(world: World, modules: readonly ZirmaModule[], devices:
     [AUTOMATION_PROFILE]: {
       get instructions() { return named(world, [PERSONA, UNATTENDED, user(), guidance()].filter(Boolean).join("\n\n")); },
       // Nothing irreversible is offered at all (not even to ask about), and nothing that asks.
-      get tools() { return [...runTools(world, modules, { askFor: [] }), ...assistantTools(world, modules).filter((tool) => !UNATTENDED_EXCLUDED.has(tool.name)), ...online()]; },
+      get tools() { return [...runTools(world, modules, { askFor: [] }), ...assistantTools(world, modules), ...recall, ...online()].filter((tool) => !UNATTENDED_EXCLUDED.has(tool.name)); },
       unattended: true,
     },
     // The modules' own background work (the notes' compile task): only the tools the module gives it.

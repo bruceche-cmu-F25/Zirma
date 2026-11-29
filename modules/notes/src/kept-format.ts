@@ -95,6 +95,11 @@ export function sourceSuffix(sources: readonly KeptSource[], locale: Locale): st
   return locale === "zh" ? `（${parts.join("、")}）` : ` (${parts.join(", ")})`;
 }
 
+/** The local day, as a line says when the user said something: `2026-11-28`. */
+export function localDay(at = new Date()): string {
+  return stamp(at).slice(0, 10);
+}
+
 /** The local time as the page says it was brought up to date: `2026-11-26 08:00`. */
 export function stamp(at = new Date()): string {
   const pad = (n: number) => String(n).padStart(2, "0");
