@@ -12,7 +12,7 @@ import { useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Area } from "@zirma/protocol";
 import type { LinksSnapshot } from "@zirma/module-links/types";
-import { counts, inNode, isRecent, itemsOf, linkTree, type Item } from "./linkTree.ts";
+import { counts, inNode, isRecent, linkTree, type Item } from "./linkTree.ts";
 import { TreeNav } from "./LinksTree.tsx";
 import { PlaceCard } from "./LinkRows.tsx";
 import { ImportBookmarks } from "./LinkImport.tsx";
@@ -25,6 +25,7 @@ import { t } from "./i18n/index.ts";
 import type { Board } from "./links/board.tsx";
 import { Card } from "./links/Card.tsx";
 import { LinksHead } from "./links/LinksHead.tsx";
+import { linkItems } from "./links/model.tsx";
 import { linkNames } from "./links/names.ts";
 import { useFindKey, useNarrowPage } from "./links/pageHooks.ts";
 import { SaveField } from "./links/SaveField.tsx";
@@ -50,7 +51,7 @@ export function Links({ snapshot, fresh, areas, focus, onFocused, side }: { snap
   const sayText = (text: string) => say({ text });
 
   const tree = useMemo(() => linkTree(topics, areas.map((area) => area.id)), [topics, areas]);
-  const items = useMemo(() => itemsOf(places, clips), [places, clips]);
+  const items = useMemo(() => linkItems(places, clips), [places, clips]);
   const names = linkNames(tree, areas);
   const place = useLinkPlace(tree, names);
   const { node, view } = place;

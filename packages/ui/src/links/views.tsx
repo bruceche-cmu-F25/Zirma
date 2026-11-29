@@ -3,14 +3,15 @@ import type { AutoFileState } from "@zirma/module-links/types";
 import { clipSections } from "../clipSections.ts";
 import { t } from "../i18n/index.ts";
 import { SweepOffer } from "../LinkAutoFile.tsx";
-import { byNewest, inNode, isRecent, itemsOf, nodeTopics, searchTopics, type Item } from "../linkTree.ts";
+import { byNewest, inNode, isRecent, nodeTopics, searchTopics, type Item } from "../linkTree.ts";
 import { AreaCards, CategoryCard, Filters, ItemRun, areaTops, type Board } from "./board.tsx";
+import { linkItems } from "./model.tsx";
 
 /** Everything at a glance: the newest, then every category as a card, area by area. */
 export function Overview({ board, shelf: shelfOpen }: { board: Board; shelf: { expanded: boolean; toggle(): void } }) {
   const { tree, clips } = board;
   if (!board.items.length) return <p className="quiet empty-list">{t("links.empty")}</p>;
-  const newest = itemsOf([], clips.filter((clip) => isRecent(clip)).slice(0, 5));
+  const newest = linkItems([], clips.filter((clip) => isRecent(clip)).slice(0, 5));
   const { shelf } = clipSections(clips, "all", "all", Date.now());
   const loose = board.countsAll.get("none") ?? 0;
   return <>
@@ -20,7 +21,7 @@ export function Overview({ board, shelf: shelfOpen }: { board: Board; shelf: { e
         <h3 className="lk-label">{t("links.watchLater")}<span className="count">{shelf.length}</span>
           {shelf.length > 4 && <button type="button" className="lk-see" aria-expanded={shelfOpen.expanded} onClick={shelfOpen.toggle}>{t(shelfOpen.expanded ? "links.shelf.less" : "links.shelf.all")}</button>}
         </h3>
-        <ItemRun board={board} list={itemsOf([], shelfOpen.expanded ? shelf : shelf.slice(0, 4))} as="grid" />
+        <ItemRun board={board} list={linkItems([], shelfOpen.expanded ? shelf : shelf.slice(0, 4))} as="grid" />
       </section>
     )}
     {tree.roots.map((root) => <AreaCards key={root} board={board} root={root} />)}

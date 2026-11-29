@@ -1,7 +1,8 @@
 /** The Links page's words: what platforms and kinds of link are called, and how a link without a title is named. */
 import type { ReactNode } from "react";
-import type { Clip, ClipState, LinkType } from "@zirma/module-links/types";
+import type { Clip, ClipState, LinkType, Place } from "@zirma/module-links/types";
 import { getLocale, t, type Key, type Locale } from "../i18n/index.ts";
+import { itemsOf, type Item } from "../linkTree.ts";
 
 /** How a platform is called; anything else goes by its site. */
 const PLATFORM: Record<string, string | Record<Locale, string>> = {
@@ -22,6 +23,8 @@ export const GLYPH: Record<LinkType, ReactNode> = {
   doc: <path d="M6 3.5h5.5L15 7v9.5H6zM11.5 3.5V7H15M8.5 11h4M8.5 13.5h4" />,
 };
 
+/** What a link is called everywhere on the page. One whose page gave no title, on a platform whose addresses say
+ * nothing (a short link, a video id), is named for what it is. */
 export function cardTitle(clip: Clip) {
   if (clip.titleSource === "url") {
     if (clip.platform === "bilibili") return t(clip.type === "video" ? "links.untitled.bilibili" : "links.untitled.bilibiliPage");
@@ -31,3 +34,6 @@ export function cardTitle(clip: Clip) {
 }
 
 export const sourceHost = (url: string) => { try { return new URL(url).hostname; } catch { return url; } };
+
+/** The page's rows, each under the name it is shown by (`cardTitle`). */
+export const linkItems = (places: readonly Place[], clips: readonly Clip[]): Item[] => itemsOf(places, clips, cardTitle);
