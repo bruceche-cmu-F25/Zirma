@@ -568,8 +568,7 @@ async function route(home: Home, peer: Peer, req: IncomingMessage, res: ServerRe
   if (run && method === "GET" && run[2] === "sources") {
     const detail = getRun(home.world, run[1]);
     const evidence = await runSources(home.world, detail.run);
-    const now = (id: string) => home.modules.find((module) => module.id === id)?.snapshot?.(home.world) as Parameters<typeof sourcesToday>[2] | undefined;
-    return send(res, 200, { evidence: evidence && sourcesToday(evidence, detail.run.outcome?.reply ?? "", { events: now("calendar")?.events, messages: now("mail")?.messages }) });
+    return send(res, 200, { evidence: evidence && sourcesToday(home.world, home.modules, evidence, detail.run.outcome?.reply ?? "") });
   }
   if (run && method === "POST" && run[2] === "steer") {
     const body = await readJson<SteerRequest>(req);

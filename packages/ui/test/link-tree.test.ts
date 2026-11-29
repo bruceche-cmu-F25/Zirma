@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Clip, Place, Topic } from "@zirma/module-links/types";
 import { parseBookmarks, proposeImport } from "@zirma/module-links/bookmarks";
-import { counts, inNode, itemsOf, linkTree, mergeProposed, nodePath, searchItems, searchTopics, searchWords, setProposedArea } from "../src/linkTree.ts";
+import { counts, inNode, itemsOf, linkTree, mergeProposed, nodePath, searchItems, searchTopics, searchWords, setProposedArea } from "../src/pages/link/linkTree.ts";
 
 const topics: Topic[] = [
   { id: "learn", name: "Learning", area: "learn" },

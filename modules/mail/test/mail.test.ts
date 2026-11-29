@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { CORE_MIGRATIONS, listEvents, listNotices, listOutbound, openWorld, type World } from "@zirma/core";
 import { deliverQueued, invokeOp, runQuery, ServiceError, type GoogleService, type GoogleSession } from "@zirma/module-kit";
-import { extractBody, listMail, mailModule, mapMessage, parseAddress, syncMail, type MailDetail, type MailSnapshot } from "../src/index.ts";
+import { citedToday, extractBody, listMail, mailModule, mapMessage, parseAddress, syncMail, type MailDetail, type MailSnapshot } from "../src/index.ts";
 
 const world = (): World => openWorld(":memory:", [...CORE_MIGRATIONS, ...mailModule.migrations]);
 const b64 = (text: string) => Buffer.from(text).toString("base64url");
@@ -383,4 +383,16 @@ test("temporary read failures preserve retained mail until the account is explic
   google.accounts = () => [];
   await syncMail(w, { google });
   assert.deepEqual([page().sources, page().messages], [[], []]);
+});
+
+test("the messages a run opened or names by id are cited with their key on the Mail page, if they are still there", () => {
+  const reply = "## Mail\n- [Risk] Check the sign-in (mail:opened)\n- [等你] 回复邀请（邮件：listed）\n- [FYI] Old notice (mail:deleted)";
+  const messages = [{ id: "opened", account: "a@example.test", from: "Example", subject: "Sign-in" }, { id: "listed", account: "a@example.test", from: "Lin", subject: "Moved" },
+    { id: "unrelated", account: "a@example.test", from: "Shop", subject: "Sale" }];
+  assert.deepEqual(citedToday([{ id: "opened" }], reply, messages),
+    [{ id: "opened", from: "Example", subject: "Sign-in", key: "a@example.test|opened" }, { id: "listed", from: "Lin", subject: "Moved", key: "a@example.test|listed" }]);
+  assert.deepEqual(citedToday(null, "No ids here.", messages), []);
+  const w = world();
+  assert.deepEqual(mailModule.sourcesToday!(w, { mail: [{ id: "opened" }] }, reply), {}, "nothing cited from an empty mailbox, and nothing added");
+  w.close();
 });

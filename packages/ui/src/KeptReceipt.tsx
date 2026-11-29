@@ -11,7 +11,7 @@ import { useState } from "react";
 import { useClient } from "./client.tsx";
 import { t, type Key } from "./i18n/index.ts";
 import type { MemoryReceipt } from "./receipts.ts";
-import { refreshMemory, useAskState, useEntryState } from "./notes/memory.ts";
+import { refreshMemory, useAskState, useEntryState } from "./pages/note/memory.ts";
 
 type Shape = { s: "kept" | "undone" | "asked" | "declined" | "forgotten" | "back"; lead: Key; acts: Array<{ label: Key; quiet?: boolean; run(): Promise<unknown> }> };
 

@@ -6,7 +6,7 @@
  * looking at another tab. The tab last looked at is where the page opens next time, on this device.
  */
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { NotesFolder } from "./notes/NotesFolder.tsx";
+import { NotesFolder } from "./pages/note/NotesFolder.tsx";
 import type { RemoteResponse, StateResponse } from "@zirma/protocol";
 import { ApiError } from "./api.ts";
 import { useClient } from "./client.tsx";

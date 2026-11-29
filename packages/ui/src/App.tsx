@@ -3,7 +3,7 @@ import type { Notice, StateResponse } from "@zirma/protocol";
 import { useClient } from "./client.tsx";
 import { desktop } from "./desktop.ts";
 import { resumePush } from "./push.ts";
-import { refreshMemory } from "./notes/memory.ts";
+import { refreshMemory } from "./pages/note/memory.ts";
 import { ZirmaPanel } from "./shell/ZirmaPanel.tsx";
 import { Welcome } from "./shell/Welcome.tsx";
 import { FirstRun } from "./shell/FirstRun.tsx";

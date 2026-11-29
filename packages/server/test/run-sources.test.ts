@@ -75,22 +75,26 @@ test("a completed automation run reads only its actual transcript branch, prompt
   assert.equal(await runSources(world, done), null);
 });
 
-test("today's colours and mail keys are added beside the record, only for what still exists", () => {
-  const record = {
-    date, timezone, todos: null,
-    calendar: [{ id: "kept", title: "Lecture", start: "09:00", end: "10:00", allDay: false }, { id: "gone", title: "Cancelled", start: null, end: null, allDay: true }],
-    mail: [{ id: "opened", from: "Example <a@example.test>", subject: "Sign-in" }],
-  };
-  const reply = "## Mail\n- [Risk] Check the sign-in (mail:opened)\n- [等你] 回复邀请（邮件：listed）\n- [FYI] Old notice (mail:deleted)";
-  const now = {
-    events: [{ id: "kept", k: "violet" }, { id: "other", k: "blue" }],
-    messages: [{ id: "opened", account: "a@example.test", from: "Example", subject: "Sign-in" }, { id: "listed", account: "a@example.test", from: "Lin", subject: "Moved" },
-      { id: "unrelated", account: "a@example.test", from: "Shop", subject: "Sale" }],
-  };
-  assert.deepEqual(sourcesToday(record, reply, now), {
-    ...record,
-    calendar: [{ ...record.calendar[0], k: "violet" }, record.calendar[1]],
-    cited: [{ id: "opened", from: "Example", subject: "Sign-in", key: "a@example.test|opened" }, { id: "listed", from: "Lin", subject: "Moved", key: "a@example.test|listed" }],
-  });
-  assert.deepEqual(sourcesToday({ ...record, calendar: null, mail: null }, "No ids here.", {}), { ...record, calendar: null, mail: null });
+test("each module lays what it knows of its own things today over the record; one that knows nothing leaves it as it was", () => {
+  const world = openWorld(":memory:", CORE_MIGRATIONS);
+  try {
+    const record = {
+      date, timezone, todos: null,
+      calendar: [{ id: "kept", title: "Lecture", start: "09:00", end: "10:00", allDay: false }],
+      mail: [{ id: "opened", from: "Example <a@example.test>", subject: "Sign-in" }],
+    };
+    const heard: string[] = [];
+    const colours = { sourcesToday: (_world: unknown, read: Readonly<Record<string, unknown>>) => ({ calendar: (read.calendar as typeof record.calendar).map((event) => ({ ...event, k: "violet" })) }) };
+    const cites = { sourcesToday: (_world: unknown, read: Readonly<Record<string, unknown>>, reply: string) => { heard.push(reply, String((read.calendar as Array<{ k?: string }>)[0].k)); return { cited: [{ id: "opened", from: "Example", subject: "Sign-in", key: "a@example.test|opened" }] }; } };
+    const silent = { sourcesToday: () => ({}) }, none = {};
+    assert.deepEqual(sourcesToday(world, [colours, none, cites, silent], record, "the reply"), {
+      ...record,
+      calendar: [{ ...record.calendar[0], k: "violet" }],
+      cited: [{ id: "opened", from: "Example", subject: "Sign-in", key: "a@example.test|opened" }],
+    });
+    assert.deepEqual(heard, ["the reply", "violet"], "a module is handed the reply, and the record as the ones before it left it");
+    assert.deepEqual(sourcesToday(world, [none, silent], record, ""), record);
+  } finally {
+    world.close();
+  }
 });

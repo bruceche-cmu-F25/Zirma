@@ -7,6 +7,7 @@ import { lstat, readdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { CONVERSATION_ID, listAreas, type Area, type Run, type World } from "@zirma/core";
+import type { ZirmaModule } from "@zirma/module-kit";
 import type { RunSources } from "@zirma/protocol";
 import { readSources, type SourceRead } from "./source-reads.ts";
 
@@ -106,18 +107,13 @@ export async function runSources(world: Pick<World, "db" | "path">, run: Run): P
   }
 }
 
-/** Where the edition's things are today. What the run read stays as it was read; this only adds identity for
- * things that still exist: an event's colour slot, and the Mail page key of each message the reply names by id.
- * A message or event that has since gone gets nothing, and the page shows it without colour or link. */
-export function sourcesToday(evidence: RunSources, reply: string, now: {
-  events?: Array<{ id: string; k: string }>;
-  messages?: Array<{ id: string; account: string; from: string; subject: string }>;
-}): RunSources {
-  const colours = new Map(now.events?.map((event) => [event.id, event.k]));
-  const calendar = evidence.calendar?.map((event) => (colours.has(event.id) ? { ...event, k: colours.get(event.id)! } : event)) ?? null;
-  const ids = new Set(evidence.mail?.map((message) => message.id));
-  for (const match of reply.matchAll(/[(（]\s*(?:mail|邮件)\s*[:：]\s*([\w-]{1,64})\s*[)）]/gi)) ids.add(match[1]!);
-  const cited = (now.messages ?? []).filter((message, index, all) => ids.has(message.id) && all.findIndex((other) => other.id === message.id) === index)
-    .map(({ id, account, from, subject }) => ({ id, from, subject, key: `${account}|${id}` }));
-  return { ...evidence, calendar, ...(cited.length ? { cited } : {}) };
+/** Where the edition's things are today. What the run read stays as it was read; each module adds what it knows of
+ * its own things that still exist (its `sourcesToday`: an event's colour slot, the Mail page key of a message the
+ * reply names). A thing that has since gone gets nothing, and the page shows it without colour or link. */
+export function sourcesToday(world: World, modules: ReadonlyArray<Pick<ZirmaModule, "sourcesToday">>, evidence: RunSources, reply: string): RunSources {
+  let now = evidence;
+  for (const module of modules) {
+    if (module.sourcesToday) now = { ...now, ...module.sourcesToday(world, now as unknown as Record<string, unknown>, reply) };
+  }
+  return now;
 }

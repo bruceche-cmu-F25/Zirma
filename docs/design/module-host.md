@@ -1,6 +1,7 @@
 # 模块宿主：模块自己的后台、模块之间的桥、状态怎么刷、路由怎么写
 
-> 状态：v0.2（2026-11-28）。第 2、3 节 **Bruce 已批准**（2026-11-28：审计之后说「做第一和第二个」，第 7 节三条按建议），H1 已按它写了代码（第 8 节）。第 4、5 节还是提案；第 5.5 节（界面）是 v0.2 新加的，**Bruce 还没看过**。
+> 状态：v0.3（2026-11-28）。第 2、3 节 **Bruce 已批准**（2026-11-28：审计之后说「做第一和第二个」，第 7 节三条按建议），H1 已做。第 4、5、5.5 节：Bruce 2026-11-28 说「做这几个还没做的」，点名了「模块宿主的界面那一半、状态刷新和路由表」，我把这当成**按建议批准**（他当时没读第 5.5 节，这是我的理解，不对就改回来）；H2 已按 5.5 节做了，H3、H4 见第 8 节。
+> v0.3 的改动：第 5.5 节按做出来的样子改了两处（页面定义放进模块自己的文件夹，不放在文件夹旁边；`sources` 钩子叫 `sourcesToday`），第 8 节更新。
 > v0.2 的改动：第 2、3 节按代码里真正需要的样子收窄了契约（没有单独的 `reactions`，改成 `start(host)` 里用 `host.onEvents`；`due` 自己交回「起了以后记什么」），原因写在各节里；加了第 5.5 节和第 8 节。
 > 起因：2026-11-26 对最近几个 PR（#14–#26）的架构检查，发现第 1 节这几处。
 > 依据：`docs/ARCHITECTURE.md` §5.8（模块契约）、§9.1（不写死）；`packages/module-kit/src/index.ts`；`packages/server/src/{cli,home,http,passes,notes,note-compile,note-todos,todo-sources}.ts`。
@@ -123,16 +124,20 @@ route({ method: "POST", path: "/api/runs", access: "device", body: SubmitRunSche
 - 模块也能用同一个 `route` 声明自己的地址（笔记的保存、附件）。
 - 一次挪一组路由，每组挪完测试照样过；不一次重写。
 
-## 5.5 界面这一半（v0.2 新加，Bruce 还没看过）
+## 5.5 界面这一半（已做，H2）
 
-【事实】`packages/ui/src/shell/pages.tsx` 已经是一张登记表（`modulePage(...)`），但六个模块的页面定义都写在这一个文件里，页面组件散在 `packages/ui/src/` 顶层。加一个模块要改这个文件。
+【事实，做之前】`packages/ui/src/shell/pages.tsx` 已经是一张登记表（`modulePage(...)`），但六个模块的页面定义都写在这一个文件里，页面组件散在 `packages/ui/src/` 顶层。加一个模块要改这个文件。
 
-【建议】
+【做成的样子】
 
-- 每个模块的页面定义挪到自己的文件：`packages/ui/src/pages/<模块>.tsx`，只导出一个 `PageDef`（或几个）。`pages.tsx` 只剩「把它们收成一张表」和壳自己的页面（今天、通知、设置……）。
-- 页面组件跟着挪进同一个文件夹（`pages/todo/Todos.tsx` ……），一个模块的界面在一处。
-- `http.ts` 里 `/api/runs/:id/sources` 写死的 `"calendar"`、`"mail"` 改成模块声明的钩子（模块说「这条来源现在还在不在」），server 不再认识这两个名字。
-- 第一版**不做**运行时加载：私有模块的界面还是和 Zirma 一起构建，只是加一个模块等于加一个文件夹加表里一行。要不要做成不重新构建也能加，等真有私有模块再定。
+- 一个模块的界面在一个文件夹里：`packages/ui/src/pages/<模块 id>/`（`calendar`、`todo`、`mail`、`link`、`note`、`goal`）。页面组件、它的 hook 和零件、它的样式都在里面。
+- 文件夹里的 `page.tsx` 导出这个模块的页面定义（`calendarPages` ……），对着 `shell/page.ts` 里的契约写（`PageDef`、`PageProps`、`modulePage`）。
+  - 和 v0.2 的提案有一处不同：提案是 `pages/<模块>.tsx` 放在文件夹旁边，做的时候放进了文件夹里，这样「一个模块的界面在一处」不打折扣。
+- `shell/pages.tsx` 只剩两件事：壳自己的页面（今天、通知、自动任务、对话、开发、设置），和把各模块的页面收成一张表。加一个模块的界面等于加一个文件夹，再在表里加一行。
+- server 这边：`/api/runs/:id/sources` 不再认识 `"calendar"`、`"mail"`。模块契约加了 `sourcesToday(world, read, reply)`：一次运行读过的东西按原样留着，每个模块说它自己的东西今天在哪（日历：事件现在的颜色；邮件：回复里点到的、还在邮箱里的信在 Mail 页上的键），主节点把各模块交回来的盖上去。已经不在的东西什么也不加。
+- 第一版**不做**运行时加载：私有模块的界面还是和 Zirma 一起构建。要不要做成不重新构建也能加，等真有私有模块再定。
+
+【还没做的】`run-sources.ts` 读运行记录时还按工具名认（`calendar_list`、`todo_list`、`mail_list`、`mail_read`），`source-reads.ts` 还按这几个工具的输出格式解析。要彻底不认识，得让模块声明「我的哪些工具算来源、它的输出怎么读成来源」，这比 5.5 节大，另议。
 
 ## 6. 用户能自己建什么、改什么
 
@@ -153,8 +158,8 @@ route({ method: "POST", path: "/api/runs", access: "device", body: SubmitRunSche
 | 步 | 内容 | 状态 |
 |---|---|---|
 | H1 | 契约加 `start`、`jobs.due`、桥；主节点的 `module-host.ts`；笔记的文件监听和整理、链接的自动归类、两座桥搬出 server；`cli.ts` 不再按名字找模块 | 已做（2026-11-28），没合 |
-| H2 | 第 5.5 节：界面每个模块一个文件夹；`sources` 钩子 | 等 Bruce 看第 5.5 节 |
+| H2 | 第 5.5 节：界面每个模块一个文件夹（`pages/<模块>/`，各有 `page.tsx`）；`sourcesToday` 钩子 | 已做（2026-11-28），没合 |
 | H3 | 第 4 节：快照按版本号刷新 | 没做 |
 | H4 | 第 5 节：路由表；笔记的保存和附件地址变成模块声明的 `routes` | 没做 |
 
-H1 之后 server 里还认识具体模块的地方：`cli.ts`（组装点，应该的）、`notes.ts`（笔记的四个地址，等 H4）、`run-sources.ts` 和 `http.ts` 的 sources（等 H2）、`reminders.ts`（提醒读日历、待办、邮件的快照，另议）。
+H2 之后 server 里还认识具体模块的地方：`cli.ts`（组装点，应该的）、`notes.ts`（笔记的四个地址，等 H4）、`run-sources.ts` 和 `source-reads.ts`（按工具名读一次运行的来源，见第 5.5 节末）、`reminders.ts`（提醒读日历、待办、邮件的快照，另议）。
