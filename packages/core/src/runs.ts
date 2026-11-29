@@ -11,7 +11,7 @@ import { EventEmitter } from "node:events";
 import type { DatabaseSync } from "node:sqlite";
 import { withCoreContext } from "./context.ts";
 import { CONVERSATION_ID, ConversationError, checkTuning, createConversation, requireOpenSession, recordUnreadReply, titleFrom, touchConversation, updateConversation, type Speed, type ThinkingLevel } from "./conversations.ts";
-import { appendEvent, readRunEvents, type CoreEvent } from "./events.ts";
+import { appendEvent, isRunWork, readRunEvents, type CoreEvent } from "./events.ts";
 import { attachFiles } from "./files.ts";
 import { iso, newId } from "./ids.ts";
 import { createNotice } from "./notices.ts";
@@ -184,7 +184,7 @@ function runEvent(db: DatabaseSync, run: Run, kind: string, now: number, payload
 }
 
 function receiptsOf(db: DatabaseSync, runId: string): string[] {
-  return readRunEvents(db, runId).filter((event) => !event.kind.startsWith("run.")).map((event) => event.id);
+  return readRunEvents(db, runId).filter((event) => isRunWork(event.kind)).map((event) => event.id);
 }
 
 /** The question or interrupted attempt is no longer waiting for a decision. */
