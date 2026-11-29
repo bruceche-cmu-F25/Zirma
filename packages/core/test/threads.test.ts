@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   addProject, answerRequest, claimNextRun, finishRun, markConversationReplyRead, startSession, trustProject, CORE_MIGRATIONS, createRunDrain, getConversation, getRun, heartbeatRun, listArchivedConversations, listConversations, listEvents, listNotices,
-  openWorld, recordDomainEvent, requestCancel, RunError, submitRun, sweepRuns, updateConversation, updateSettings,
+  listRunReceipts, openWorld, recordDomainEvent, requestCancel, RunError, submitRun, sweepRuns, updateConversation, updateSettings,
   type EnginePort, type RunProfile, type RunTool, type World,
 } from "../src/index.ts";
 
@@ -58,6 +58,8 @@ test("ordinary replies stay unread until that reply is viewed; archive clears th
   assert.equal(getConversation(w, chat).unreadReplyId, null);
   assert.equal(getConversation(w, chat).updatedAt, lastActivity);
   assert.equal(listEvents(w).events.filter((e) => e.kind === "conversation.read").length, 1);
+  // Reading a reply is not something its run did: it is no receipt under the reply.
+  assert.deepEqual(listRunReceipts(w, [first.id, second.id]), {});
   reply("three", chat);
   updateConversation(w, chat, { archived: true });
   assert.equal(updateConversation(w, chat, { archived: false }).unreadReplyId, null);

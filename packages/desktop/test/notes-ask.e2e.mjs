@@ -147,6 +147,10 @@ for (const locale of ["en", "zh"]) {
     await shot(page, "panel");
     await page.keyboard.press("Meta+.");
     await field.waitFor();
+    // The reply has been read by now. Reading it is not something the turn did: no line for it under the reply.
+    await bar.locator(".ask-card .reply-text").waitFor();
+    await page.waitForTimeout(600);
+    assert.equal(await bar.locator(".ask-did").count(), 0, "a read reply shows no receipt of being read");
 
     // Narrow: nothing of the page's own (its help button, the path and buttons above) shares room with the bar.
     // (At 700 and under the app is laid out as on a phone: further down.)
