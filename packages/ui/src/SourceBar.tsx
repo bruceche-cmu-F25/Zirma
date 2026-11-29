@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { api } from "./api.ts";
+import { useClient } from "./client.tsx";
 import { Logo } from "./brand/Logo.tsx";
 import { t } from "./i18n/index.ts";
 
@@ -11,6 +11,7 @@ const hhmm = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: "2-di
  * read (why), or when it was read, with a button to read it again now. `children`: what the page chooses from that
  * source (the calendar's calendars), at the row's far end. */
 export function SourceBar({ module, mark, sources, notConnected, children }: { module: string; mark: string; sources: Source[]; notConnected: string; children?: ReactNode }) {
+  const api = useClient();
   const [busy, setBusy] = useState(false);
   const refresh = () => {
     setBusy(true);

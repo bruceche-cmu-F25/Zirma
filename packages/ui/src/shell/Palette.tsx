@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { api } from "../api.ts";
+import { useClient } from "../client.tsx";
 import { t, type Key } from "../i18n/index.ts";
 import { findContent, findItems, type ContentSources, type FindItem, type FindSources } from "./find.ts";
 import { Icon } from "./icons.tsx";
@@ -34,6 +34,7 @@ const SECTIONS: ReadonlyArray<{ kinds: readonly Kind[]; title: Key }> = [
  * event, a letter, a site or a conversation, and opens it; or, at the foot, says the words to Zirma. What is listed
  * is grouped by kind, with the best match on top. The ask bar under the page is for talking to Zirma (`/`). */
 export function Palette({ find, content, onAsk, onClose }: PaletteProps) {
+  const api = useClient();
   const [query, setQuery] = useState("");
   const [index, setIndex] = useState(0);
   const input = useRef<HTMLInputElement>(null);

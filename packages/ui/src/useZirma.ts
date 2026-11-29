@@ -3,7 +3,8 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CoreEvent, StateResponse } from "@zirma/protocol";
-import { api, isUnpaired, subscribe, type Connection } from "./api.ts";
+import { isUnpaired, type Connection } from "./api.ts";
+import { useClient } from "./client.tsx";
 import { liveReplies } from "./live.ts";
 import { heldRevisions, mergeState } from "./stateMerge.ts";
 
@@ -26,6 +27,7 @@ export interface Zirma {
 }
 
 export function useZirma(): Zirma {
+  const api = useClient();
   const [state, setState] = useState<StateResponse | null>(null);
   const [connection, setConnection] = useState<Connection>("connecting");
   const [error, setError] = useState<string | null>(null);
@@ -85,7 +87,7 @@ export function useZirma(): Zirma {
     api.state().then((initial) => {
       if (cancelled) return;
       take(initial);
-      unsubscribe = subscribe(initial.cursor, {
+      unsubscribe = api.subscribe(initial.cursor, {
         event: received,
         live: liveReplies.apply,
         connection: (next) => {

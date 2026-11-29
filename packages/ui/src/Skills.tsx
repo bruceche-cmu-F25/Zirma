@@ -10,7 +10,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { FoundSkill, SkillContent, SkillInfo, SkillSearchResponse, SkillSearchResult, SkillsResponse, SkillUpdatesResponse } from "@zirma/protocol";
-import { request as call } from "./api.ts";
+import { useClient } from "./client.tsx";
 import { intlLocale, t } from "./i18n/index.ts";
 import { Markdown } from "./Markdown.tsx";
 
@@ -31,12 +31,13 @@ function Pop({ onClose, children }: { onClose(): void; children: ReactNode }) {
 }
 
 function SkillCard({ skill, onClose, onRemove }: { skill: SkillInfo; onClose(): void; onRemove(): void }) {
+  const api = useClient();
   const [content, setContent] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
   useEffect(() => {
     let alive = true;
-    call<SkillContent>(`/api/skills/content?id=${encodeURIComponent(skill.id)}`).then((next) => { if (alive) setContent(next.content); }, (reason: Error) => { if (alive) setError(reason.message); });
+    api.request<SkillContent>(`/api/skills/content?id=${encodeURIComponent(skill.id)}`).then((next) => { if (alive) setContent(next.content); }, (reason: Error) => { if (alive) setError(reason.message); });
     return () => { alive = false; };
   }, [skill.id]);
   return (
@@ -59,6 +60,7 @@ function SkillCard({ skill, onClose, onRemove }: { skill: SkillInfo; onClose(): 
 }
 
 export function Skills() {
+  const api = useClient();
   const [data, setData] = useState<SkillsResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -74,7 +76,7 @@ export function Skills() {
   const alive = useRef(true);
   useEffect(() => () => { alive.current = false; }, []);
 
-  const load = useCallback(() => call<SkillsResponse>("/api/skills").then((next) => { if (alive.current) setData(next); }, (reason: Error) => setError(reason.message)), []);
+  const load = useCallback(() => api.request<SkillsResponse>("/api/skills").then((next) => { if (alive.current) setData(next); }, (reason: Error) => setError(reason.message)), []);
   useEffect(() => { void load(); }, [load]);
 
   const run = (key: string, action: () => Promise<unknown>) => {
@@ -82,16 +84,16 @@ export function Skills() {
     setBusy(key);
     return action().then(() => load(), (reason: Error) => { setError(reason.message); void load(); }).finally(() => { if (alive.current) setBusy(null); });
   };
-  const toggle = (skill: SkillInfo) => run(skill.id, () => call(`/api/skills/${skill.enabled ? "disable" : "enable"}`, { id: skill.id }));
-  const remove = (skill: SkillInfo) => { setViewing(null); void run(skill.id, () => call("/api/skills/remove", { id: skill.id })); };
-  const addFound = (found: FoundSkill) => run(found.path, () => call("/api/skills/add", { path: found.path }));
+  const toggle = (skill: SkillInfo) => run(skill.id, () => api.request(`/api/skills/${skill.enabled ? "disable" : "enable"}`, { id: skill.id }));
+  const remove = (skill: SkillInfo) => { setViewing(null); void run(skill.id, () => api.request("/api/skills/remove", { id: skill.id })); };
+  const addFound = (found: FoundSkill) => run(found.path, () => api.request("/api/skills/add", { path: found.path }));
   const install = (result: SkillSearchResult) => run(result.package, async () => {
-    await call("/api/skills/add", { package: result.package });
+    await api.request("/api/skills/add", { package: result.package });
     setQuery("");
     setResults((current) => current?.map((item) => (item.package === result.package ? { ...item, added: true } : item)) ?? null);
   });
   const update = (skill: SkillInfo) => run(skill.id, async () => {
-    await call("/api/skills/update", { id: skill.id });
+    await api.request("/api/skills/update", { id: skill.id });
     setUpdates((current) => current && { ...current, updates: current.updates.filter((id) => id !== skill.id) });
   });
   const search = (event: FormEvent) => {
@@ -99,14 +101,14 @@ export function Skills() {
     if (!query.trim() || searching) return;
     setError(null);
     setSearching(true);
-    call<SkillSearchResponse>("/api/skills/search", { query: query.trim() })
+    api.request<SkillSearchResponse>("/api/skills/search", { query: query.trim() })
       .then((next) => { if (alive.current) setResults(next.results); }, (reason: Error) => setError(reason.message))
       .finally(() => { if (alive.current) setSearching(false); });
   };
   const check = () => {
     setError(null);
     setChecking(true);
-    call<SkillUpdatesResponse>("/api/skills/updates", {})
+    api.request<SkillUpdatesResponse>("/api/skills/updates", {})
       .then((next) => { if (alive.current) setUpdates(next); }, (reason: Error) => setError(reason.message))
       .finally(() => { if (alive.current) setChecking(false); });
   };

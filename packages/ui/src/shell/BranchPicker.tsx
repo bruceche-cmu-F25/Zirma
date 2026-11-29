@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { ProjectBranches } from "@zirma/protocol";
-import { api } from "../api.ts";
+import { useClient } from "../client.tsx";
 import { t } from "../i18n/index.ts";
 import { Icon } from "./icons.tsx";
 import { Select, type Choice } from "./Select.tsx";
@@ -12,6 +12,7 @@ export const branchNameOf = (target: BranchTarget) => target.startsWith("refs/he
 export function BranchPicker({ projectId, target, onChange }: {
   projectId: string; target: BranchTarget; onChange(target: BranchTarget): void;
 }) {
+  const api = useClient();
   const [catalog, setCatalog] = useState<ProjectBranches | null>(null);
   const [failed, setFailed] = useState(false);
   const [refresh, setRefresh] = useState(0);

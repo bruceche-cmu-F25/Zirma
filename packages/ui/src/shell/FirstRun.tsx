@@ -9,7 +9,7 @@ import { createPortal } from "react-dom";
 import type { ConnectionsResponse, ModelAccountsResponse, StateResponse } from "@zirma/protocol";
 import { Accounts } from "../Accounts.tsx";
 import { ModelSettings } from "../ModelSettings.tsx";
-import { api, request as call } from "../api.ts";
+import { useClient } from "../client.tsx";
 import { t, type Key } from "../i18n/index.ts";
 import { Figure } from "./Figure.tsx";
 import { owedSteps, withoutSamples, type FirstRunStep } from "./first-run.ts";
@@ -108,6 +108,7 @@ function Tour({ place, onEnd }: { place: TourPlace; onEnd(): void }) {
 export function FirstRun({ state, name, saveName, place, onDone }: {
   state: StateResponse; name: string | null; saveName(name: string): Promise<void>; place: TourPlace; onDone(): void;
 }) {
+  const api = useClient();
   // What is owed is decided once, when it opens: a step does not vanish from under the user while they are on it.
   const [steps, setSteps] = useState<FirstRunStep[] | null>(null);
   const [at, setAt] = useState(0);
@@ -125,8 +126,8 @@ export function FirstRun({ state, name, saveName, place, onDone }: {
   useEffect(() => {
     let alive = true;
     Promise.all([
-      call<ModelAccountsResponse>("/api/connections/models").then((data) => data.providers.filter((provider) => provider.status.configured).length, () => null),
-      call<ConnectionsResponse>("/api/connections").then((data) => ({ accounts: data.google.accounts.length, ready: data.google.client.configured }), () => null),
+      api.request<ModelAccountsResponse>("/api/connections/models").then((data) => data.providers.filter((provider) => provider.status.configured).length, () => null),
+      api.request<ConnectionsResponse>("/api/connections").then((data) => ({ accounts: data.google.accounts.length, ready: data.google.client.configured }), () => null),
     ]).then(([models, google]) => { if (alive) setSteps(owedSteps({ ...opened.current, models, google })); });
     return () => { alive = false; };
   }, []);

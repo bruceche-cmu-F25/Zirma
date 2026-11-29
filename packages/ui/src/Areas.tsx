@@ -4,7 +4,7 @@
  */
 import { useState, type FormEvent } from "react";
 import type { Area, StateResponse } from "@zirma/protocol";
-import { api } from "./api.ts";
+import { useClient } from "./client.tsx";
 import { t } from "./i18n/index.ts";
 import { Icon } from "./shell/icons.tsx";
 import { Select } from "./shell/Select.tsx";
@@ -14,6 +14,7 @@ import { snapshotOf } from "./modules.ts";
 const COLOURS = ["blue", "green", "violet", "orange", "teal", "yellow", "pink", "gray"] as const;
 
 export function Areas({ state }: { state: StateResponse }) {
+  const api = useClient();
   const areas = state.areas ?? [];
   const todos = snapshotOf(state, "todo")?.todos ?? [];
   const topics = snapshotOf(state, "link")?.topics ?? [];

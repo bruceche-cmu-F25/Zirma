@@ -1,10 +1,11 @@
 import { useState, type FormEvent } from "react";
 import type { RemoteResponse } from "@zirma/protocol";
-import { api } from "./api.ts";
+import { useClient } from "./client.tsx";
 import { t } from "./i18n/index.ts";
 
 /** Only the home Mac can enable, reset or remove the remote-browser password. */
 export function WebLockSetting({ enabled, onChange }: { enabled: boolean; onChange(next: RemoteResponse): void }) {
+  const api = useClient();
   const [editing, setEditing] = useState(false);
   const [password, setPassword] = useState("");
   const [confirmation, setConfirmation] = useState("");

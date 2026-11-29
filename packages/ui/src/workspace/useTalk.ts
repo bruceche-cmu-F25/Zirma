@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import type { StateResponse } from "@zirma/protocol";
-import { ApiError, api } from "../api.ts";
+import { ApiError } from "../api.ts";
+import { useClient } from "../client.tsx";
 import { desktop } from "../desktop.ts";
 import type { About, PageLine, Picked } from "../shell/about.ts";
 import { continues } from "../shell/ask.ts";
@@ -42,6 +43,7 @@ export function useTalk({ state, route, view, pageKey, arrangement, frame }: {
   arrangement: Pick<Arrangement, "phone" | "showZirma" | "showBar" | "setAsking">;
   frame: Pick<Frame, "solo" | "barHere">;
 }): Talk {
+  const api = useClient();
   const { conversations, runs } = state;
   const { selected, go } = route;
   const { phone, showZirma, showBar, setAsking } = arrangement;
@@ -118,7 +120,7 @@ export function useTalk({ state, route, view, pageKey, arrangement, frame }: {
       setAsking(true);
       if (run.request) return;
       const reply = run.outcome?.reply;
-      if (reply && !voiceSettings().muted) void say(firstSentences(forSpeech(reply), 2).text, { key: `reply:${run.id}` });
+      if (reply && !voiceSettings().muted) void say(api, firstSentences(forSpeech(reply), 2).text, { key: `reply:${run.id}` });
     },
   });
 

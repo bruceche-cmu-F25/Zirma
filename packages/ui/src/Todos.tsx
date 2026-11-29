@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import type { Area, Automation } from "@zirma/protocol";
 import type { CalendarEvent, CalendarSnapshot } from "@zirma/module-calendar/types";
 import { isDayOff, SAMPLE_OFF_WORDS, type CalendarMode, type TodoOp, type TodoSnapshot } from "@zirma/module-todo/types";
-import { api } from "./api.ts";
+import { useClient } from "./client.tsx";
 import { AddBar, Pill, PickerPill } from "./AddBar.tsx";
 import { Linked, OutLink } from "./Linked.tsx";
 import { getLocale, t, type Key, getAssistant } from "./i18n/index.ts";
@@ -183,6 +183,7 @@ function Meta({ todo, today, all, areas, when, hour, children }: { todo: Item; t
 /* ── Doing things ── */
 
 function useRun(onError: OnError) {
+  const api = useClient();
   const [busy, setBusy] = useState(false);
   const run = (op: TodoOp, input: unknown, then?: () => void) => {
     setBusy(true);
@@ -663,6 +664,7 @@ const MODES: CalendarMode[] = ["off", "allday", "all"];
 /** What becomes a todo without the user writing it: calendar events (which ones), and what Zirma picks out of
  * mail (an automation, switched on and off here and run on its schedule). */
 function Sources({ mode, words, picking, onError }: { mode: CalendarMode; words: string[]; picking?: Automation; onError: OnError }) {
+  const api = useClient();
   const [word, setWord] = useState("");
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -734,6 +736,7 @@ const savedView = (): View => { try { const view = localStorage.getItem(VIEW_KEY
 /** The todo page: what is open, day by day with today beside it, or as a board, or what repeats as a week (the
  * user picks; the device keeps it). */
 export function Todos({ snapshot, fresh, areas, automations, calendar, line, go }: { snapshot: TodoSnapshot; fresh: ReadonlySet<string>; areas: Area[]; automations?: Automation[]; calendar?: CalendarSnapshot; line?: PageLine; go?(page: string, item?: string): void }) {
+  const api = useClient();
   const [title, setTitle] = useState("");
   const [due, setDue] = useState("");
   const [at, setAt] = useState("");

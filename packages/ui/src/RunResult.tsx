@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { Run, RunState } from "@zirma/protocol";
-import { api } from "./api.ts";
+import { useClient } from "./client.tsx";
 import { SectionsResult } from "./Sections.tsx";
 import { Markdown } from "./Markdown.tsx";
 import { t, type Key } from "./i18n/index.ts";
@@ -16,6 +16,7 @@ export const resultStatus = (state: RunState) => t(stateLabel[state]);
 /** The full persisted reply, also for a notice older than the recent runs in /state. */
 /** `sections`: drawn in sections (an automation with `layout: sections`). */
 export function RunResult({ runId, run, preview, reading = false, sections = false }: { runId: string; run?: Run; preview?: string; reading?: boolean; sections?: boolean }) {
+  const api = useClient();
   const [fetched, setFetched] = useState<Run | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);

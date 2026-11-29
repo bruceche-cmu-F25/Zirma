@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Proposal, StateResponse } from "@zirma/protocol";
 import type { MailSnapshot } from "@zirma/module-mail/types";
-import { api } from "./api.ts";
+import { useClient } from "./client.tsx";
 import { Linked, OutLink } from "./Linked.tsx";
 import { RunResult } from "./RunResult.tsx";
 import { Request } from "./Conversation.tsx";
@@ -54,6 +54,7 @@ function reviewLink(payload: Record<string, unknown>, mail?: MailSnapshot) {
 export function Detail({ item, onDone, onOpenConversation, conversationTitle, line, mail }: {
   item: InboxItem; mail?: MailSnapshot; onDone(message?: string): void; onOpenConversation(conversationId: string, runId?: string): void; conversationTitle?: string; line: PageLine;
 }) {
+  const api = useClient();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => { setError(null); }, [item.id]);

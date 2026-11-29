@@ -4,7 +4,7 @@
  */
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { DeviceKind } from "@zirma/protocol";
-import { api } from "./api.ts";
+import { useClient } from "./client.tsx";
 import { Figure } from "./shell/Figure.tsx";
 import { t } from "./i18n/index.ts";
 import "./settings.css";
@@ -22,6 +22,7 @@ function thisDevice(): { name: string; kind: DeviceKind } {
 }
 
 export function Pair({ onPaired }: { onPaired: () => void }) {
+  const api = useClient();
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

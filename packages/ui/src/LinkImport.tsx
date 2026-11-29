@@ -8,7 +8,7 @@ import type { Topic } from "@zirma/module-links/types";
 import { IMPORT_CHUNK, importEntries, parseBookmarks, proposeImport, type ImportProposal } from "@zirma/module-links/bookmarks";
 import { mergeProposed, setProposedArea } from "./linkTree.ts";
 import { Mark } from "./LinkRows.tsx";
-import { api } from "./api.ts";
+import { useClient } from "./client.tsx";
 import { Pop } from "./shell/Pop.tsx";
 import { Select } from "./shell/Select.tsx";
 import { Icon } from "./shell/icons.tsx";
@@ -19,6 +19,7 @@ const host = (url: string) => { try { return new URL(url).hostname.replace(/^www
 export function ImportBookmarks({ topics, areas, onClose, onDone }: {
   topics: Topic[]; areas: Area[]; onClose(): void; onDone(result: { importId: string; added: number; filed: number }): void;
 }) {
+  const api = useClient();
   const [proposal, setProposal] = useState<ImportProposal | null>(null);
   const [picked, setPicked] = useState<string>("");
   const [renaming, setRenaming] = useState<string | null>(null);

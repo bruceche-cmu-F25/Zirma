@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { StateResponse } from "@zirma/protocol";
-import { api } from "../api.ts";
+import { useClient } from "../client.tsx";
 import { SHOW_FIRST_RUN } from "../firstRunEvent.ts";
 import type { TourStop } from "../shell/FirstRun.tsx";
 import type { NavMode } from "../shell/layout.ts";
@@ -28,6 +28,7 @@ export function useOpening({ state, go, arrangement }: {
   go: Route["go"];
   arrangement: Pick<Arrangement, "phone" | "layout" | "setLayout" | "setSheet" | "setAsking">;
 }): Opening {
+  const api = useClient();
   const { phone, layout, setLayout, setSheet, setAsking } = arrangement;
   const savedName = state.settings?.preferredName ?? null;
   const [name, setName] = useState(savedName);

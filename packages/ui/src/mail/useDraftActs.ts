@@ -2,7 +2,7 @@
  * message is begun. Nothing goes out without a press on send: Zirma's draft as it stands is its proposal accepted,
  * anything else is the user's own `mail.send`. */
 import type { MailMessage } from "@zirma/module-mail/types";
-import { api } from "../api.ts";
+import { useClient } from "../client.tsx";
 import { outcomeText } from "../Inbox.tsx";
 import type { PageLine, Picked } from "../shell/about.ts";
 import { t } from "../i18n/index.ts";
@@ -27,6 +27,7 @@ export function useDraftActs({ messages, drafts, own, line, view, runs, notice }
   messages: readonly MailMessage[]; drafts: Drafts; own: OwnDrafts; line: PageLine;
   view: Pick<MailView, "pick">; runs: Pick<WritingRuns, "following">; notice: Pick<Notice, "say">;
 }): DraftActs {
+  const api = useClient();
   const { put, drop } = own;
   const { answers } = drafts;
   const thingOf = (draft: Draft) => answers(draft) ?? COMPOSE;

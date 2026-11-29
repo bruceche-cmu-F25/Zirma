@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import type { WebLockStatus } from "@zirma/protocol";
-import { api, ApiError, isUnpaired } from "./api.ts";
+import { ApiError, isUnpaired } from "./api.ts";
+import { useClient } from "./client.tsx";
 import { desktop } from "./desktop.ts";
 import { t, useLocale } from "./i18n/index.ts";
 import { Pair } from "./Pair.tsx";
@@ -50,6 +51,7 @@ export function WebLockGate({ children }: { children: ReactNode }) {
 /** Mount private views only after the home answers. A visual cover also hides portaled views
  * before mobile browsers freeze a background page or restore it out of the back/forward cache. */
 function BrowserGate({ children }: { children: ReactNode }) {
+  const api = useClient();
   useLocale();
   const [screen, setScreen] = useState<Screen>("checking");
   const check = useRef(() => {});

@@ -1,11 +1,12 @@
 /** Subscription quota windows, shared by the home node's model settings and the paired-device view. */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type { ModelUsage, ModelUsageResponse, ModelUsageWindow } from "@zirma/protocol";
-import { request } from "./api.ts";
+import { useClient } from "./client.tsx";
 import { Logo, providerMark } from "./brand/Logo.tsx";
 import { t } from "./i18n/index.ts";
 
 export function useSubscriptionUsage() {
+  const api = useClient();
   const [usage, setUsage] = useState<ModelUsage[]>([]);
   const [checking, setChecking] = useState(true);
   const [failed, setFailed] = useState(false);
@@ -15,7 +16,7 @@ export function useSubscriptionUsage() {
     const id = ++latest.current;
     setChecking(true);
     setFailed(false);
-    request<ModelUsageResponse>(`/api/connections/models/usage${fresh ? "?fresh=1" : ""}`)
+    api.request<ModelUsageResponse>(`/api/connections/models/usage${fresh ? "?fresh=1" : ""}`)
       .then(({ usage }) => { if (id === latest.current) setUsage(usage); },
         () => { if (id === latest.current) setFailed(true); })
       .finally(() => { if (id === latest.current) setChecking(false); });

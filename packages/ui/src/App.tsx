@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import type { Notice, StateResponse } from "@zirma/protocol";
-import { api } from "./api.ts";
+import { useClient } from "./client.tsx";
 import { desktop } from "./desktop.ts";
 import { resumePush } from "./push.ts";
 import { refreshMemory } from "./notes/memory.ts";
@@ -53,6 +53,7 @@ if (/iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIn
 }
 
 export function App() {
+  const api = useClient();
   const attending = useAttention();
   const zirma = useZirma();
   const { state, error, unpaired } = zirma;
@@ -60,7 +61,7 @@ export function App() {
   useKeepVoiceSettings(state?.settings?.voice);
   // A phone that had notifications on gets its subscription back if the home node lost it.
   const connected = !!state;
-  useEffect(() => { if (connected && !desktop) resumePush().catch(() => {}); }, [connected]);
+  useEffect(() => { if (connected && !desktop) resumePush(api).catch(() => {}); }, [connected]);
 
   // What the assistant is called (Ana, Kata, or the user's own name for it): every sentence it says uses it.
   setAssistant(assistantNameFor(state?.settings));
@@ -89,6 +90,7 @@ export function App() {
 /** The workspace: sidebar, one page at a time, and Zirma beside it. What each part of it does is a hook of its own
  * (workspace/); here they are put together and drawn. */
 function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
+  const api = useClient();
   const { connection, fresh, onEvent, refresh } = zirma;
   const arrangement = useArrangement();
   const { phone, sheet, setSheet, asking, setAsking, showZirma } = arrangement;
@@ -109,7 +111,7 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
   const [showArchive, setShowArchive] = useState(false);
 
   // A fact taken back, put back or answered, here or on another device: the lines about it under replies follow.
-  useEffect(() => onEvent((event) => { if (event.kind.startsWith("note.")) refreshMemory(); }), [onEvent]);
+  useEffect(() => onEvent((event) => { if (event.kind.startsWith("note.")) refreshMemory(api); }), [onEvent]);
   // The Mac app: a notification was clicked, or the hotkey brought the window up.
   useEffect(() => desktop?.onFocusRun((runId) => openRun(runId)), [openRun]);
 

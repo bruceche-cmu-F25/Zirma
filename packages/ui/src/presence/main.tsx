@@ -26,7 +26,8 @@ import { SpeechCard } from "../speech/SpeechCard.tsx";
 import { useSpeech, type Said } from "../speech/useSpeech.ts";
 import { firstSentences, forSpeech, say, stopSpeaking, useKeepVoiceSettings, voiceSettings } from "../speech/voice.ts";
 import { useQuickTalk } from "../voice/useQuickTalk.ts";
-import { api } from "../api.ts";
+import { createClient } from "../api.ts";
+import { ClientProvider, useClient } from "../client.tsx";
 import type { Run } from "@zirma/protocol";
 import { WebLockGate } from "../WebLockGate.tsx";
 import { useZirma } from "../useZirma.ts";
@@ -63,6 +64,7 @@ function demoSide(): FigureSide {
 }
 
 function Presence() {
+  const api = useClient();
   const { state } = useZirma();
   // Speak the user's language, as set on the home node.
   useLocale();
@@ -135,11 +137,11 @@ function Presence() {
     // A reply to quick talk is always said (the user asked out loud): its first two sentences, the rest is on the card.
     if (isReply(current)) {
       const reply = typeof current.payload.reply === "string" ? forSpeech(current.payload.reply) : said.body;
-      void say(firstSentences(reply, 2).text || said.title, { key: current.id });
+      void say(api, firstSentences(reply, 2).text || said.title, { key: current.id });
       return;
     }
     if (!speakFigure) return;
-    void say([said.title, said.body].filter(Boolean).join("。").replace(/([。！？.!?])。/g, "$1"), { key: current.id });
+    void say(api, [said.title, said.body].filter(Boolean).join("。").replace(/([。！？.!?])。/g, "$1"), { key: current.id });
   }, [phase, current, said]);
 
   // ── Quick talk: hold the figure, or the hotkey ──
@@ -319,4 +321,9 @@ function playDemo(hear: (notices: Notice[], visit: boolean) => void): () => void
   return () => timers.forEach((timer) => window.clearTimeout(timer));
 }
 
-createRoot(document.getElementById("root")!).render(<StrictMode><WebLockGate><Presence /></WebLockGate></StrictMode>);
+// The figure's window is a page of its own, with its own client of the home node.
+const client = createClient();
+
+createRoot(document.getElementById("root")!).render(
+  <StrictMode><ClientProvider client={client}><WebLockGate><Presence /></WebLockGate></ClientProvider></StrictMode>,
+);

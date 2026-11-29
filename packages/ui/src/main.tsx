@@ -1,10 +1,17 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { createClient } from "./api.ts";
 import { App } from "./App.tsx";
+import { ClientProvider } from "./client.tsx";
 import { WebLockGate } from "./WebLockGate.tsx";
 import "./styles.css";
 import { followVisualViewport } from "./viewport.ts";
 
 followVisualViewport();
 
-createRoot(document.getElementById("root")!).render(<StrictMode><WebLockGate><App /></WebLockGate></StrictMode>);
+// The one place the page's client of the home node is made; everything under it is handed this one (client.tsx).
+const client = createClient();
+
+createRoot(document.getElementById("root")!).render(
+  <StrictMode><ClientProvider client={client}><WebLockGate><App /></WebLockGate></ClientProvider></StrictMode>,
+);

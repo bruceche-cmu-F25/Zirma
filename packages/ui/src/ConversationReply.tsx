@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useRef } from "react";
-import { api } from "./api.ts";
+import { useClient } from "./client.tsx";
 import { Markdown } from "./Markdown.tsx";
 
 export const WindowAttention = createContext(false);
@@ -8,6 +8,7 @@ export const WindowAttention = createContext(false);
 export function ConversationReply({ text, conversationId, runId, unread }: {
   text: string; conversationId: string; runId: string; unread: boolean;
 }) {
+  const api = useClient();
   const attending = useContext(WindowAttention);
   const body = useRef<HTMLDivElement>(null);
   useEffect(() => {

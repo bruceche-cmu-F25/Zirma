@@ -3,7 +3,7 @@
  * home node decides which window, figure or phone gets a notice (handed.ts is this window's half of that).
  */
 import { useCallback, useEffect, useRef } from "react";
-import { api } from "./api.ts";
+import { useClient } from "./client.tsx";
 
 /** While someone is looking, said again this often; an outlet that goes quiet is forgotten after three of these. */
 const REPORT_MS = 30_000;
@@ -14,6 +14,7 @@ const BACK_AFTER_MS = 45_000;
 const INPUT = ["pointerdown", "pointermove", "keydown", "wheel", "touchstart"] as const;
 
 export function useOutlet(attending: boolean): void {
+  const api = useClient();
   const lastInput = useRef(Date.now());
   const looking = useRef(attending);
   /** What this window last said. */

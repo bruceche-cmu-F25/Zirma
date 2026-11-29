@@ -9,7 +9,7 @@ import { createPortal } from "react-dom";
 import type { GoalDetail, GoalsSnapshot, GoalStep, GoalSummary } from "@zirma/module-goals/types";
 import type { NotesSnapshot, PageDetail } from "@zirma/module-notes/types";
 import { PickerPill } from "../AddBar.tsx";
-import { api } from "../api.ts";
+import { useClient } from "../client.tsx";
 import { intlLocale, t } from "../i18n/index.ts";
 import { Markdown } from "../Markdown.tsx";
 import type { OpName } from "../modules.ts";
@@ -27,9 +27,10 @@ const PAGE = "goal.home";
 const KEPT = "zirma.goal";
 
 type Answer = { error?: string; code?: string; id?: string; page?: string; key?: string; entry?: string | null; ok?: boolean };
-async function op(name: OpName, input: unknown): Promise<Answer> {
-  const response = await api.op(name, input);
-  return (response.result ?? {}) as Answer;
+/** A goal op, answered with its result alone. */
+function useOp(): (name: OpName, input: unknown) => Promise<Answer> {
+  const api = useClient();
+  return async (name, input) => ((await api.op(name, input)).result ?? {}) as Answer;
 }
 
 /** Where the address points: a goal and one of its pages (`<id>/route`), or the page for a new goal. */
@@ -67,6 +68,8 @@ export function Goals({ snapshot, notes, item, go, side }: {
   go(page: string, item?: string): void;
   side: HTMLElement | null;
 }) {
+  const api = useClient();
+  const op = useOp();
   const goals = snapshot?.goals ?? [];
   // With nothing named in the address: back where this device last was, else the first goal, else a new one.
   const asked = item ?? (() => {
@@ -393,6 +396,7 @@ export function Goals({ snapshot, notes, item, go, side }: {
 
 /** The page for a goal that does not exist yet: one question, and the user's own sentence as the answer. */
 function NewGoal({ onMade, onFailed }: { onMade(id: string): void; onFailed(): void }) {
+  const op = useOp();
   const [sentence, setSentence] = useState("");
   const [busy, setBusy] = useState(false);
   const submit = async (event?: FormEvent) => {
@@ -425,6 +429,7 @@ const AHEAD = [3, 6, 12] as const;
 /** The goal's card: what the user wants to reach and why, in their words; a deadline and a pace if they want them;
  * the folder's name. Every field is theirs: Zirma writes none of them. */
 function GoalCard({ goal, onClose, onSaved, onRemoved, onFailed }: { goal: GoalDetail; onClose(): void; onSaved(): void; onRemoved(entry: string | null): void; onFailed(): void }) {
+  const op = useOp();
   const [sentence, setSentence] = useState(goal.sentence);
   const [why, setWhy] = useState(goal.why);
   const [deadline, setDeadline] = useState<string | null>(goal.deadline);

@@ -1,6 +1,7 @@
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { AwayDigest, Notice } from "@zirma/protocol";
-import { api, deviceId } from "../api.ts";
+import { deviceId } from "../api.ts";
+import { useClient } from "../client.tsx";
 import { WindowAttention } from "../ConversationReply.tsx";
 import { handed } from "../handed.ts";
 import { t } from "../i18n/index.ts";
@@ -26,6 +27,7 @@ function noticeItemVisible(item: string): boolean {
  * leading there.
  */
 export function useNotices(notices: Notice[], onPresented: (notice: Notice) => void, ready: boolean): { shown: Notice[]; remove(notice: Notice): void; acknowledge(notice: Notice): void } {
+  const api = useClient();
   const [shown, setShown] = useState<Notice[]>([]);
   const handled = useRef(new Set<string>());
   const attending = useContext(WindowAttention);

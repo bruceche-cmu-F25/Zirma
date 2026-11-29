@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { EngineModel } from "@zirma/protocol";
-import { api } from "../api.ts";
+import { useClient } from "../client.tsx";
 import { Logo, modelMark } from "../brand/Logo.tsx";
 import { t } from "../i18n/index.ts";
 import { Icon } from "./icons.tsx";
@@ -10,6 +10,7 @@ import { Select, type Choice } from "./Select.tsx";
 export function ModelPicker({ model, preferred, onChange, disabled }: {
   model: string | null; preferred?: string | null; onChange(model: string | null): void; disabled?: boolean;
 }) {
+  const api = useClient();
   const [models, setModels] = useState<EngineModel[]>([]);
   const [status, setStatus] = useState<"loading" | "ready" | "failed">("loading");
   const [attempt, setAttempt] = useState(0);

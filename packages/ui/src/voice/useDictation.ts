@@ -7,7 +7,8 @@
  * speech model as soon as recording starts, so the loading happens while the user speaks.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, ApiError } from "../api.ts";
+import { ApiError } from "../api.ts";
+import { useClient } from "../client.tsx";
 import { t } from "../i18n/dict.ts";
 import { concat, downsample, encodeWav } from "./wav.ts";
 import { audioSession, stopSpeaking } from "../speech/voice.ts";
@@ -72,6 +73,7 @@ export interface Dictation {
 
 /** `onText` gets the words once they are back (never called with nothing). */
 export function useDictation(onText: (text: string) => void): Dictation {
+  const api = useClient();
   const owner = useRef(Symbol("dictation")).current;
   const [state, setState] = useState<DictationState>("idle");
   const [level, setLevel] = useState(0);

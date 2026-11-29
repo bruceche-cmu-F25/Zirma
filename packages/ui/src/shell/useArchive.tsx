@@ -1,6 +1,7 @@
 import type { Conversation } from "@zirma/protocol";
 import { useState, type ReactNode } from "react";
-import { ApiError, api } from "../api.ts";
+import { ApiError } from "../api.ts";
+import { useClient } from "../client.tsx";
 import { t } from "../i18n/index.ts";
 import { Pop } from "./Pop.tsx";
 
@@ -12,6 +13,7 @@ export type ArchiveConversation = (conversation: Conversation, worktree?: "keep"
 export function useArchive(onArchive: ArchiveConversation): {
   archive: ArchiveConversation; archiving: boolean; archiveError: string; asking: boolean; dialogs: ReactNode;
 } {
+  const api = useClient();
   // A session whose worktree holds work not committed: archiving it asks whether to keep that folder or drop it.
   const [dirty, setDirty] = useState<{ conversation: Conversation; count: number } | null>(null);
   const [unfinished, setUnfinished] = useState<{ conversation: Conversation; count: number } | null>(null);

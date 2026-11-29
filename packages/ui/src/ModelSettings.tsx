@@ -6,7 +6,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { EngineModel, ModelAccountsResponse, ModelAuthMethod, ModelProvider, ModelSignIn, StateResponse, ThinkingLevel } from "@zirma/protocol";
-import { api, request as call } from "./api.ts";
+import { useClient } from "./client.tsx";
 import { Logo, providerMark } from "./brand/Logo.tsx";
 import { t } from "./i18n/index.ts";
 import { UsageMeter, useSubscriptionUsage } from "./SubscriptionUsage.tsx";
@@ -27,6 +27,7 @@ type Said = { kind: "done" | "signedOut"; name: string } | { kind: "imported"; n
 
 /** `setup`: inside the first run (shell/FirstRun.tsx), only the ways to connect; `onConfigured` hears how many are. */
 export function ModelSettings({ setup, onConfigured }: { setup?: boolean; onConfigured?(n: number): void } = {}) {
+  const api = useClient();
   const [data, setData] = useState<ModelAccountsResponse | null>(null);
   const [models, setModels] = useState<EngineModel[]>([]);
   const [preferred, setPreferred] = useState<{ model: string | null; thinking: ThinkingLevel | null }>({ model: null, thinking: null });
@@ -41,13 +42,13 @@ export function ModelSettings({ setup, onConfigured }: { setup?: boolean; onConf
   const opened = useRef(new Set<string>());
 
   const load = useCallback(() => {
-    call<ModelAccountsResponse>("/api/connections/models").then(setData, (reason: Error) => setError(reason.message));
+    api.request<ModelAccountsResponse>("/api/connections/models").then(setData, (reason: Error) => setError(reason.message));
     api.models().then((response) => setModels(response.models), () => setModels([]));
     loadUsage();
   }, [loadUsage]);
   useEffect(() => {
     load();
-    call<StateResponse>("/api/state?modules=0").then((state) => setPreferred({ model: state.settings.model ?? null, thinking: state.settings.thinking ?? null }), () => {});
+    api.request<StateResponse>("/api/state?modules=0").then((state) => setPreferred({ model: state.settings.model ?? null, thinking: state.settings.thinking ?? null }), () => {});
   }, [load]);
 
   // Follow a sign-in while it runs; open the provider's page the first time it appears (the Mac app sends it to the
@@ -55,7 +56,7 @@ export function ModelSettings({ setup, onConfigured }: { setup?: boolean; onConf
   useEffect(() => {
     if (!flow || flow.status !== "running") return;
     const timer = setInterval(() => {
-      call<ModelSignIn>(`/api/connections/models/flows/${flow.id}`).then((next) => {
+      api.request<ModelSignIn>(`/api/connections/models/flows/${flow.id}`).then((next) => {
         setFlow(next);
         if (next.status !== "running") {
           const name = data?.providers.find((provider) => provider.id === next.provider)?.name ?? next.provider;
@@ -84,18 +85,18 @@ export function ModelSettings({ setup, onConfigured }: { setup?: boolean; onConf
     setSaid(null);
     setAnswer("");
     setCopied(false);
-    call<ModelSignIn>(`/api/connections/models/${provider.id}/login`, { method }).then(setFlow, (reason: Error) => setError(reason.message));
+    api.request<ModelSignIn>(`/api/connections/models/${provider.id}/login`, { method }).then(setFlow, (reason: Error) => setError(reason.message));
   };
   const cancel = () => {
-    if (flow) call<ModelSignIn>(`/api/connections/models/flows/${flow.id}/cancel`, {}).then(setFlow, () => setFlow(null));
+    if (flow) api.request<ModelSignIn>(`/api/connections/models/flows/${flow.id}/cancel`, {}).then(setFlow, () => setFlow(null));
   };
   const reply = (value: string) => {
     if (!flow?.prompt) return;
-    call<ModelSignIn>(`/api/connections/models/flows/${flow.id}/answer`, { promptId: flow.prompt.id, value }).then((next) => { setFlow(next); setAnswer(""); }, (reason: Error) => setError(reason.message));
+    api.request<ModelSignIn>(`/api/connections/models/flows/${flow.id}/answer`, { promptId: flow.prompt.id, value }).then((next) => { setFlow(next); setAnswer(""); }, (reason: Error) => setError(reason.message));
   };
   const logout = (provider: ModelProvider) => {
     setError(null);
-    call<ModelAccountsResponse>(`/api/connections/models/${provider.id}/logout`, {}).then((next) => {
+    api.request<ModelAccountsResponse>(`/api/connections/models/${provider.id}/logout`, {}).then((next) => {
       setData(next);
       loadUsage();
       setSaid({ kind: "signedOut", name: provider.name });
@@ -104,7 +105,7 @@ export function ModelSettings({ setup, onConfigured }: { setup?: boolean; onConf
   };
   const importPi = () => {
     if (!data) return;
-    call<ModelAccountsResponse>("/api/connections/models/import", { providers: data.piKeys.map((item) => item.id) }).then((next) => {
+    api.request<ModelAccountsResponse>("/api/connections/models/import", { providers: data.piKeys.map((item) => item.id) }).then((next) => {
       setSaid({ kind: "imported", n: data.piKeys.length - next.piKeys.length });
       setData(next);
       api.models().then((response) => setModels(response.models), () => {});

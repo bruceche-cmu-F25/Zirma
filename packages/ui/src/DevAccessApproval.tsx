@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { DeviceInfo, RemoteResponse } from "@zirma/protocol";
-import { api } from "./api.ts";
+import { useClient } from "./client.tsx";
 import { t } from "./i18n/index.ts";
 
 /** The home node shows the same decision in the workspace and beside the requesting device in Settings. */
@@ -8,6 +8,7 @@ export function DevAccessApproval({ device, onDecision }: {
   device: Pick<DeviceInfo, "id" | "name">;
   onDecision(response: RemoteResponse): void;
 }) {
+  const api = useClient();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   async function decide(allow: boolean) {

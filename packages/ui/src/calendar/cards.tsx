@@ -2,7 +2,7 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { CalendarEvent, CalendarOp, CalendarPending } from "@zirma/module-calendar/types";
-import { api } from "../api.ts";
+import { useClient } from "../client.tsx";
 import { Linked, OutLink } from "../Linked.tsx";
 import { t, type Key } from "../i18n/index.ts";
 import { Select } from "../shell/Select.tsx";
@@ -24,6 +24,7 @@ export function Pop({ onClose, children }: { onClose(): void; children: ReactNod
 }
 
 export function EventCard({ event, onClose, onEdit, onDelete, onSay }: { event: Shown; onClose(): void; onEdit?: () => void; onDelete?: () => void; onSay?: () => void }) {
+  const api = useClient();
   const when = whenText(event);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -74,6 +75,7 @@ export function EventCard({ event, onClose, onEdit, onDelete, onSay }: { event: 
 /** Deleting an event cannot be taken back from here, so it is asked once, in the same kind of card over the page:
  * what goes, when it was, and who hears of it. */
 export function DeleteAsk({ event, onClose, onDeleted }: { event: CalendarEvent; onClose(): void; onDeleted(change: CalendarPending): void }) {
+  const api = useClient();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const remove = () => {
@@ -106,6 +108,7 @@ export function EventEditor({ draft, targets, k, range, onChange, onClose, onSav
   draft: Draft; targets: Target[]; k: string; range: { from: string; to: string };
   onChange(next: Draft): void; onClose(): void; onSaved(change: CalendarPending): void; onDelete?: () => void;
 }) {
+  const api = useClient();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const event = draft.event;

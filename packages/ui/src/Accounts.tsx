@@ -6,7 +6,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ConnectFlow, ConnectStart, ConnectionsResponse, GoogleAccount, GoogleCapability, GoogleCheck as Check } from "@zirma/protocol";
-import { request as call } from "./api.ts";
+import { useClient } from "./client.tsx";
 import { Logo } from "./brand/Logo.tsx";
 import { GoogleClientSetup } from "./GoogleClientSetup.tsx";
 import { localeTag, t, useLocale, type Key } from "./i18n/index.ts";
@@ -33,6 +33,7 @@ interface Pending { flow: ConnectStart; for: string }
 
 /** `setup`: inside the first run (shell/FirstRun.tsx), only connecting; `onConfigured` hears how many accounts there are. */
 export function Accounts({ setup, onConfigured }: { setup?: boolean; onConfigured?(n: number): void } = {}) {
+  const api = useClient();
   const locale = useLocale();
   const [data, setData] = useState<ConnectionsResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -45,14 +46,14 @@ export function Accounts({ setup, onConfigured }: { setup?: boolean; onConfigure
   const alive = useRef(true);
   useEffect(() => () => { alive.current = false; }, []);
 
-  const load = useCallback(() => call<ConnectionsResponse>("/api/connections").then(setData, (reason: Error) => setError(reason.message)), []);
+  const load = useCallback(() => api.request<ConnectionsResponse>("/api/connections").then(setData, (reason: Error) => setError(reason.message)), []);
   useEffect(() => { void load(); }, [load]);
 
   // Watch the sign-in until Google sends the browser back (or the user gives up).
   useEffect(() => {
     if (!pending) return;
     const timer = setInterval(() => {
-      call<ConnectFlow>(`/api/connections/flows/${pending.flow.id}`).then((flow) => {
+      api.request<ConnectFlow>(`/api/connections/flows/${pending.flow.id}`).then((flow) => {
         if (!alive.current || flow.status === "waiting") return;
         setPending(null);
         if (flow.status === "done") setSaid({ kind: "connected", email: flow.account, missing: flow.missing });
@@ -66,7 +67,7 @@ export function Accounts({ setup, onConfigured }: { setup?: boolean; onConfigure
   const connect = (capabilities: GoogleCapability[], email?: string) => {
     setError(null);
     setSaid(null);
-    call<{ flow: ConnectStart }>("/api/connections/google/connect", { capabilities, ...(email ? { account: email } : {}) }).then(({ flow }) => {
+    api.request<{ flow: ConnectStart }>("/api/connections/google/connect", { capabilities, ...(email ? { account: email } : {}) }).then(({ flow }) => {
       setPending({ flow, for: email ?? "new" });
       const opened = window.open(flow.url, "_blank");
       if (opened) opened.opener = null;
@@ -74,22 +75,22 @@ export function Accounts({ setup, onConfigured }: { setup?: boolean; onConfigure
   };
   const cancel = () => {
     if (!pending) return;
-    void call(`/api/connections/flows/${pending.flow.id}/cancel`, {}).finally(() => setPending(null));
+    void api.request(`/api/connections/flows/${pending.flow.id}/cancel`, {}).finally(() => setPending(null));
   };
   const toggle = (item: GoogleAccount, cap: GoogleCapability) => {
-    if (item.capabilities.includes(cap)) call(account(item.email, "disable"), { capability: cap }).then(load, (reason: Error) => setError(reason.message));
+    if (item.capabilities.includes(cap)) api.request(account(item.email, "disable"), { capability: cap }).then(load, (reason: Error) => setError(reason.message));
     else connect([cap], item.email);
   };
   const check = (email: string) => {
     setChecks((current) => ({ ...current, [email]: { reading: true } }));
-    call<Check>(account(email, "check")).then(
+    api.request<Check>(account(email, "check")).then(
       (result) => setChecks((current) => ({ ...current, [email]: { result } })),
       (reason: Error) => { setChecks((current) => ({ ...current, [email]: { error: reason.message } })); void load(); },
     );
   };
   const disconnect = (email: string) => {
     setConfirming(null);
-    call<{ revoked: boolean }>(account(email, "disconnect"), {}).then(({ revoked }) => {
+    api.request<{ revoked: boolean }>(account(email, "disconnect"), {}).then(({ revoked }) => {
       setSaid({ kind: "disconnected", email, revoked });
       void load();
     }, (reason: Error) => setError(reason.message));

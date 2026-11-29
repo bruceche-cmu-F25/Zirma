@@ -4,7 +4,7 @@
  */
 import { useRef, useState } from "react";
 import type { ConnectionsResponse } from "@zirma/protocol";
-import { request as call } from "./api.ts";
+import { useClient } from "./client.tsx";
 import { t, type Key } from "./i18n/index.ts";
 
 const STEPS: Array<{ key: Key; links: Array<{ label: Key; href: string }> }> = [
@@ -30,6 +30,7 @@ export function clientProblem(file: unknown): Key | null {
 }
 
 export function GoogleClientSetup({ onSaved }: { onSaved(next: ConnectionsResponse): void }) {
+  const api = useClient();
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -43,7 +44,7 @@ export function GoogleClientSetup({ onSaved }: { onSaved(next: ConnectionsRespon
     const problem = clientProblem(parsed);
     if (problem) { setError(t(problem)); return; }
     setBusy(true);
-    call<ConnectionsResponse>("/api/connections/google/client", { client: parsed })
+    api.request<ConnectionsResponse>("/api/connections/google/client", { client: parsed })
       .then(onSaved, (reason: Error) => setError(reason.message))
       .finally(() => { setBusy(false); if (input.current) input.current.value = ""; });
   };

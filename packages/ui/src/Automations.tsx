@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import type { Automation, Run, StateResponse } from "@zirma/protocol";
-import { api, type AutomationOptions } from "./api.ts";
+import { type AutomationOptions } from "./api.ts";
+import { useClient } from "./client.tsx";
 import { automationTitle, hhmm, scheduleText, whenText } from "./automationText.ts";
 import { AutomationHistory } from "./AutomationHistory.tsx";
 import { errorText } from "./receipts.ts";
@@ -41,6 +42,7 @@ function Choices<T extends string>({ label, value, options, onChange, text }: { 
 /** Making or changing one: its name, what to do, when, and how its results are shown and told. A sample (the morning
  * brief) is changed like any other: its words are shown in full, and kept as the user's once they change them. */
 function AutomationForm({ automation, onDone }: { automation?: Automation; onDone(saved?: Automation): void }) {
+  const api = useClient();
   const template = automation?.template ?? null;
   const shownName = automation ? automationTitle(automation) : "";
   const shownGoal = automation?.instruction ?? automation?.goal ?? "";
@@ -133,6 +135,7 @@ function AutomationPage({ automation, recent, onOpenConversation, onPick }: {
   /** Go to another automation (a copy just made), or to the first one left (after deleting this one). */
   onPick(id: string | null): void;
 }) {
+  const api = useClient();
   const [editing, setEditing] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);

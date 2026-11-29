@@ -1,7 +1,7 @@
 /** One message, open: its text, what was answered, and the reply being made under it. */
 import { useEffect, useState } from "react";
 import type { MailDetail, MailMessage, MailSent } from "@zirma/module-mail/types";
-import { api } from "../api.ts";
+import { useClient } from "../client.tsx";
 import { Linked, OutLink } from "../Linked.tsx";
 import type { PageLine } from "../shell/about.ts";
 import { intlLocale, t } from "../i18n/index.ts";
@@ -32,6 +32,7 @@ interface ReaderProps {
 
 
 export function Reader({ message, draft, writing, sent, canSend, favorite, archive, watch, line, acts, written, onWritten, onDraft, onOwn, onBack }: ReaderProps) {
+  const api = useClient();
   const [detail, setDetail] = useState<MailDetail | "loading" | "gone">("loading");
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {

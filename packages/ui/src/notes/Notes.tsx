@@ -7,7 +7,7 @@ import { createPortal } from "react-dom";
 import type { CoreEvent, Run } from "@zirma/protocol";
 import type { HistoryEntry, NotePage, NotesSnapshot, PageDetail, Suggestion, TidyStart, TidyState } from "@zirma/module-notes/types";
 import { PAGE_ICONS } from "@zirma/module-notes/types";
-import { api } from "../api.ts";
+import { useClient } from "../client.tsx";
 import { intlLocale, t } from "../i18n/index.ts";
 import { Icon } from "../shell/icons.tsx";
 import { when } from "../shell/Nav.tsx";
@@ -22,9 +22,10 @@ import "./notes.css";
 
 type OpAnswer = { error?: string; code?: string; id?: string; ok?: boolean; reason?: string; entry?: string | null };
 
-async function op(name: string, input: unknown): Promise<OpAnswer> {
-  const response = await api.op(name as never, input);
-  return (response.result ?? {}) as OpAnswer;
+/** A notes op, answered with its result alone. */
+function useOp(): (name: string, input: unknown) => Promise<OpAnswer> {
+  const api = useClient();
+  return async (name, input) => ((await api.op(name as never, input)).result ?? {}) as OpAnswer;
 }
 
 const byTime = (a: NotePage, b: NotePage) => b.mtime - a.mtime;
@@ -143,6 +144,8 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts }
   runs?: readonly Run[];
   receipts?: Readonly<Record<string, readonly CoreEvent[]>>;
 }) {
+  const api = useClient();
+  const op = useOp();
   const pages = useMemo(() => snapshot?.pages ?? [], [snapshot]);
   // The item is a page, and after `#`, one to-do on it to bring into view (from the todo list).
   const hash = asked ? asked.indexOf("#") : -1;

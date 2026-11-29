@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { Run } from "@zirma/protocol";
-import { api } from "./api.ts";
+import { useClient } from "./client.tsx";
 import { t } from "./i18n/index.ts";
 
 /** A conversation has at most one leased run. Before it starts, the oldest queued turn is next. */
@@ -14,6 +14,7 @@ export function stoppableRun(runs: readonly Run[]): Run | undefined {
 }
 
 export function StopRun({ run, onError }: { run: Run; onError(message: string | null): void }) {
+  const api = useClient();
   const [requested, setRequested] = useState(false);
   const stopping = requested || run.state === "cancelling";
   const label = t(stopping ? "run.cancelling" : "composer.stop");

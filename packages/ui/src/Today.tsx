@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { Todo } from "@zirma/module-todo/types";
 import type { StateResponse } from "@zirma/protocol";
-import { api } from "./api.ts";
+import { useClient } from "./client.tsx";
 import { Detail } from "./Inbox.tsx";
 import type { InboxItem } from "./shell/inbox.ts";
 import type { PageLine } from "./shell/about.ts";
@@ -52,6 +52,7 @@ function placeLink(location?: string): { href: string; site: string } | null {
 /** Whether no model can be used yet (none signed in, no key): asked when the page opens and when the window comes
  * back, since connecting one happens in Settings or in another window. */
 function useNoModel(): boolean {
+  const api = useClient();
   const [none, setNone] = useState(false);
   useEffect(() => {
     let alive = true;
@@ -247,6 +248,7 @@ type Rest = "mail" | "doing" | "done";
 /** 今天: the note Zirma writes about everything (docs/design/today-and-inbox.md, 3.1b). One sentence on what is
  * next; the day on one line, every row the same shape; the rest as counts that open in place. Nothing empty is shown. */
 export function Today({ state, name, go, onOpenConversation, line: bar }: TodayProps) {
+  const api = useClient();
   const now = useNow();
   const noModel = useNoModel();
   const model = useMemo(() => todayModel(state, now), [state, now]);
