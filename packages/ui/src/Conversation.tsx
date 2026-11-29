@@ -25,6 +25,7 @@ import { Icon } from "./shell/icons.tsx";
 import { MicButton } from "./voice/MicButton.tsx";
 import { appendDictation } from "./voice/wav.ts";
 import { AttachButton, AttachChips, SentFiles, useComposer } from "./attach.tsx";
+import { useTalkField } from "./workspace/talkFields.ts";
 import { sends } from "./prefs.ts";
 import { dropSent, handSent, handedSent, landed, type SentTurn } from "./sentTurn.ts";
 
@@ -528,6 +529,7 @@ export function Conversation({ id, preferredModel, highlighted, context, suggest
   const [error, setError] = useState<string | null>(null);
   const list = useRef<HTMLOListElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
+  useTalkField("composer", field);
   const [loadingEarlier, setLoadingEarlier] = useState(false);
   const readingEarlier = useRef(false);
   const anchor = useRef<{ element: HTMLElement; top: number } | null>(null);

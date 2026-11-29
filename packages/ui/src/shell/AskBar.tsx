@@ -45,6 +45,7 @@ import { Icon } from "./icons.tsx";
 import { MOD } from "./Nav.tsx";
 import { readLine, type Reading } from "./read.ts";
 import { calendarTarget, dayChoices, localToday, put, PutRefused, whenText, type Put } from "./take.ts";
+import { useTalkField } from "../workspace/talkFields.ts";
 import "./ask.css";
 import { snapshotOf } from "../modules.ts";
 import { pastedWords } from "./pasted.ts";
@@ -186,6 +187,7 @@ export function AskBar({ state, selected, figure, suggestions, dock, find, page,
   const [decided, setDecided] = useState<{ runId: string; text: string } | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLInputElement>(null);
+  useTalkField("bar", field);
   const hovered = useRef(false);
 
   const run = newestRun(state.runs, selected);
