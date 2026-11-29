@@ -171,6 +171,10 @@ export const api = {
   runSources: (runId: string) => call<{ evidence: RunSources | null }>(`/api/runs/${encodeURIComponent(runId)}/sources`),
   cancel: (runId: string) => post<Run>(`/api/runs/${runId}/cancel`, { requestId: newRequestId() }),
   resume: (runId: string) => post<Run>(`/api/runs/${runId}/resume`, { requestId: newRequestId() }),
+  /** Another version of the conversation's last turn: the same message again, or `goal` instead (an edit). */
+  again: (runId: string, goal?: string) => post<SubmitRunResponse>(`/api/runs/${runId}/again`, { requestId: newRequestId(), ...(goal !== undefined ? { goal } : {}) }),
+  /** Go on from this version of the last turn. */
+  useVersion: (runId: string) => post<Run>(`/api/runs/${runId}/use`, { requestId: newRequestId() }),
   op: (op: OpName, input: unknown, requestId = newRequestId()) => post<OpResponse>(`/api/ops/${op}`, { requestId, input }),
   present: (id: string) => post<Notice>(`/api/notices/${id}/present`, { client: deviceId }),
   acknowledge: (id: string) => post<Notice>(`/api/notices/${id}/acknowledge`, {}),

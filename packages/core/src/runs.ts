@@ -656,6 +656,22 @@ export function againRun(world: World, id: string, input: { requestId: string; g
   });
 }
 
+/** The conversation's last turn, when it can be done again right now (againRun would take it): its run id. */
+export function againable(world: World, conversationId: string): string | null {
+  const run = lastInUse(world.db, conversationId);
+  if (!run) return null;
+  try { versionable(world.db, run); } catch { return null; }
+  return didSomething(world.db, run.id) ? null : run.id;
+}
+
+/** Every version of these runs' turns, so a device that hears about one version also learns which one is in use. */
+export function versionsOf(world: World, runIds: readonly string[]): string[] {
+  if (!runIds.length) return [];
+  const marks = runIds.map(() => "?").join(",");
+  return world.db.prepare(`SELECT id FROM core_runs WHERE COALESCE(version_of, id) IN
+    (SELECT COALESCE(version_of, id) FROM core_runs WHERE id IN (${marks}))`).all(...runIds).map((row) => row.id as string);
+}
+
 /** Go on from this version of the conversation's last turn; the turn's other versions are set aside. */
 export function useVersion(world: World, id: string, options: { now?: number } = {}): Run {
   const now = options.now ?? Date.now();

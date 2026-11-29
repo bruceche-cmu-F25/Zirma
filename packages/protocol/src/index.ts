@@ -285,6 +285,9 @@ export interface ConversationDetail {
   receipts: Record<string, CoreEvent[]>;
   /** Per run: how it went (`run.step`, `run.view`, `run.waiting`, `run.answered`, `run.steered`, `run.usage`), oldest first. */
   activity: Record<string, CoreEvent[]>;
+  /** The last turn's run id when it can be regenerated or edited right now (POST /api/runs/:id/again); null when it
+   * cannot. Absent from an older home node. */
+  again?: string | null;
 }
 
 export type ThinkingLevel = "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";

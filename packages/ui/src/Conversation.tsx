@@ -12,7 +12,7 @@ import { RunFailure } from "./RunFailure.tsx";
 import { StopRun, stoppableRun } from "./StopRun.tsx";
 import { Diff } from "./Diff.tsx";
 import { Linked } from "./Linked.tsx";
-import { MessageBubble } from "./MessageBubble.tsx";
+import { MessageBubble, MessageEditor } from "./MessageBubble.tsx";
 import { ReadAloud } from "./speech/ReadAloud.tsx";
 import { SelectionActions } from "./SelectionActions.tsx";
 import { ConversationReply } from "./ConversationReply.tsx";
@@ -185,7 +185,11 @@ export function Request({ run, request, showQuestion = true, onAnswered }: {
 
 /** One turn. It follows its own reply as it is written (live.ts), so a word arriving redraws this turn and no other;
  * `onGrow` says the reply got longer, for the list to keep its end in view. */
-const Turn = memo(function Turn({ run, receipts, activity, files, highlighted, askedOn, startedBy, latest, unread, held, onGrow }: { run: Run; unread: boolean; receipts: CoreEvent[]; activity: CoreEvent[]; files?: FileInfo[]; highlighted: boolean; askedOn?: string; startedBy?: string; latest: boolean; held: boolean; onGrow(): void }) {
+/** The last turn's versions (docs/design/chat-regenerate.md): whether it can be regenerated or edited now, and its
+ * versions oldest first when there is more than one, with whether switching is open (nothing is running). */
+interface TurnVersions { again: boolean; group: Run[]; canSwitch: boolean }
+
+const Turn = memo(function Turn({ run, receipts, activity, files, highlighted, askedOn, startedBy, latest, unread, held, versions, onGrow }: { run: Run; unread: boolean; receipts: CoreEvent[]; activity: CoreEvent[]; files?: FileInfo[]; highlighted: boolean; askedOn?: string; startedBy?: string; latest: boolean; held: boolean; versions?: TurnVersions; onGrow(): void }) {
   // The stream ends a moment before the finished reply loads. The words stay up for that moment, so the reply does
   // not empty and fill again.
   const live = useLiveText(run.id, BUSY.has(run.state));
@@ -197,10 +201,20 @@ const Turn = memo(function Turn({ run, receipts, activity, files, highlighted, a
     setError(null);
     action().catch((reason: Error) => setError(reason.message)).finally(() => setBusy(false));
   };
+  // The message being edited, before it is sent as another version; null when not editing.
+  const [editing, setEditing] = useState<string | null>(null);
   const outcome = run.outcome;
   const runSteps = steps(activity);
   const answers = activity.filter((event) => event.kind === "run.answered");
   const added = activity.filter((event) => event.kind === "run.steered");
+  // Words added while it worked belong to that version: regenerating offers them in the edit box instead of
+  // dropping them silently.
+  const regenerate = () => {
+    if (added.length) setEditing([run.goal, ...added.map((event) => String(event.payload.text))].join("\n"));
+    else act(() => api.again(run.id));
+  };
+  const index = versions ? versions.group.findIndex((member) => member.id === run.id) : -1;
+  const switchTo = (member: Run | undefined) => { if (member) act(() => api.useVersion(member.id)); };
   const usage = activity.filter((event) => event.kind === "run.usage").at(-1);
   const working = BUSY.has(run.state);
   const now = useNow(working);
@@ -222,9 +236,11 @@ const Turn = memo(function Turn({ run, receipts, activity, files, highlighted, a
     <li className="turn" data-highlighted={highlighted || undefined} id={`run-${run.id}`}>
       {askedOn && <p className="asked-on">{askedOn}</p>}
       {/* An automation's run: nobody said anything; say which automation started it, and when. */}
-      {startedBy ? <p className="asked-on auto-from" title={run.goal}>{startedBy}</p> : <MessageBubble text={run.goal} />}
+      {startedBy ? <p className="asked-on auto-from" title={run.goal}>{startedBy}</p>
+        : editing !== null ? <MessageEditor initial={editing} busy={busy} onCancel={() => setEditing(null)} onSend={(text) => act(async () => { await api.again(run.id, text); setEditing(null); })} />
+        : <MessageBubble text={run.goal} onEdit={versions?.again ? () => setEditing(run.goal) : undefined} />}
       <SentFiles files={files} />
-      {added.map((event) => <MessageBubble key={event.id} text={String(event.payload.text)} added />)}
+      {editing === null && added.map((event) => <MessageBubble key={event.id} text={String(event.payload.text)} added />)}
       <div className="reply-row">
         <span className="turn-dot" data-phase={dot} data-latest={latest || undefined} aria-hidden="true" />
         <div className="reply-col">
@@ -263,12 +279,26 @@ const Turn = memo(function Turn({ run, receipts, activity, files, highlighted, a
               </div>
             )}
           </div>
-          {(meta.length > 0 || outcome?.reply) && (
+          {(meta.length > 0 || outcome?.reply || versions?.again || (versions && versions.group.length > 1)) && (
             <div className="run-meta" title={metaTitle}>
-              {outcome?.reply && (
+              {versions && versions.group.length > 1 && index >= 0 && (
+                <span className="versions" role="group" aria-label={t("conv.version", { n: index + 1, total: versions.group.length })}>
+                  <button type="button" className="version-step" disabled={!versions.canSwitch || busy || index === 0} onClick={() => switchTo(versions.group[index - 1])}
+                    aria-label={t("conv.prevVersion")} title={t("conv.prevVersion")}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12 5l-5 5 5 5" /></svg></button>
+                  <span className="version-count" aria-hidden="true">{index + 1}/{versions.group.length}</span>
+                  <button type="button" className="version-step" disabled={!versions.canSwitch || busy || index === versions.group.length - 1} onClick={() => switchTo(versions.group[index + 1])}
+                    aria-label={t("conv.nextVersion")} title={t("conv.nextVersion")}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8 5l5 5-5 5" /></svg></button>
+                </span>
+              )}
+              {(outcome?.reply || versions?.again) && (
                 <span className="reply-tools">
-                  <CopyButton className="reply-copy" text={() => outcome.reply!} label={t("conv.copyReply")} />
-                  <ReadAloud id={`reply:${run.id}`} text={outcome.reply} />
+                  {outcome?.reply && <CopyButton className="reply-copy" text={() => outcome.reply!} label={t("conv.copyReply")} />}
+                  {outcome?.reply && <ReadAloud id={`reply:${run.id}`} text={outcome.reply} />}
+                  {versions?.again && editing === null && (
+                    <button type="button" className="copy-btn reply-copy reply-again" disabled={busy} onClick={regenerate} aria-label={t("conv.regenerate")} title={t("conv.regenerate")}>
+                      <Icon name="again" />
+                    </button>
+                  )}
                 </span>
               )}
               {meta.map((part, index) => <span key={part} className="meta-part">{mark && index === 0 && <Logo name={mark} />}{part}</span>)}
@@ -536,6 +566,17 @@ export function Conversation({ id, preferredModel, highlighted, context, suggest
   const runs = useMemo(() => (detail?.runs ?? []).filter((run) => !run.setAside), [detail?.runs]);
   const working = runs.find((run) => run.state === "running");
   const stopTarget = stoppableRun(runs);
+  // The last turn's versions: every run of its group, set-aside ones included, oldest first.
+  const lastTurn = runs.at(-1);
+  const busyHere = runs.some((run) => BUSY.has(run.state) || !!run.request);
+  const lastVersions = useMemo<TurnVersions | undefined>(() => {
+    if (!lastTurn || lastTurn.automationId) return undefined;
+    const root = lastTurn.versionOf ?? lastTurn.id;
+    const group = (detail?.runs ?? []).filter((run) => (run.versionOf ?? run.id) === root)
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || (a.historyOrder ?? 0) - (b.historyOrder ?? 0));
+    const again = !!lastTurn && detail?.again === lastTurn.id && !sessionToolbar;
+    return again || group.length > 1 ? { again, group, canSwitch: !busyHere } : undefined;
+  }, [lastTurn, detail?.runs, detail?.again, busyHere, sessionToolbar]);
   // A turn waiting on the user holds the conversation: a new message would queue behind it and never start. So
   // words typed while it asks a question are the answer to that question; a yes-or-no on a change stays a button.
   const waitingOn = runs.find((run) => run.request);
@@ -681,7 +722,8 @@ export function Conversation({ id, preferredModel, highlighted, context, suggest
           </li>}
           {runs.map((run, index) => (
             <Turn key={run.id} run={run} unread={detail?.conversation.unreadReplyId === run.id} receipts={detail?.receipts[run.id] ?? NO_EVENTS} activity={detail?.activity[run.id] ?? NO_EVENTS}
-              files={detail?.files?.[run.id]} onGrow={follow} highlighted={highlighted.has(run.id)} askedOn={askedOn(run, runs[index - 1])} startedBy={startedBy(run)} latest={index === runs.length - 1} held={!!waitingOn && waitingOn.id !== run.id} />
+              files={detail?.files?.[run.id]} onGrow={follow} highlighted={highlighted.has(run.id)} askedOn={askedOn(run, runs[index - 1])} startedBy={startedBy(run)} latest={index === runs.length - 1} held={!!waitingOn && waitingOn.id !== run.id}
+              versions={index === runs.length - 1 ? lastVersions : undefined} />
           ))}
         </ol>
       )}

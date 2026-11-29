@@ -19,7 +19,7 @@ import { extname, join, normalize, sep } from "node:path";
 import {
   listAreas, listPreferences, getSettings, listOpenProposals, userLocale, withCoreContext, listAutomations, type Locale, type World,
   acknowledgeNotice, answerRequest, claimNotice, getConversation, markConversationReplyRead, getRun, listAutomationRuns, getAutomation, latestEventSeq, listConversations, listArchivedConversations, listEvents, listNotices,
-  listRunActivity, listRunReceipts, listRuns, conversationRuns, presentNotice, reportPresence, submitRun, againRun,
+  listRunActivity, listRunReceipts, listRuns, conversationRuns, presentNotice, reportPresence, submitRun, againRun, againable, versionsOf,
   deviceForToken, listDevices, requestDevAccess, DEVICE_KINDS, DEVICE_SCOPES, type Device, type DeviceKind, type DeviceScope, type LiveUpdate,
   getProject, listProjects, getFile, listRunFiles, requireOpenSession, isSession, runInSession, sessionEvent, sessionIds, sessionRoot,
 } from "@zirma/core";
@@ -180,9 +180,13 @@ function conversationDetail(home: Home, id: string, query: URLSearchParams): Con
   if ((before !== undefined && (!validId.test(before) || changed)) || (changed && (changed.length > 64 || changed.some((key) => !validId.test(key))))) {
     throw new HttpError(400, "Invalid history query");
   }
-  const page = conversationRuns(home.world, id, { before, changed });
+  // A changed run brings its turn's other versions: a new version sets the old one aside without an event of its own.
+  const page = conversationRuns(home.world, id, { before, changed: changed && versionsOf(home.world, changed).slice(0, 64) });
   const ids = page.runs.map((run) => run.id);
-  return { conversation, ...page, receipts: listRunReceipts(home.world, ids), activity: listRunActivity(home.world, ids), files: listRunFiles(home.world, ids) };
+  return {
+    conversation, ...page, receipts: listRunReceipts(home.world, ids), activity: listRunActivity(home.world, ids), files: listRunFiles(home.world, ids),
+    again: againable(home.world, id),
+  };
 }
 
 const RUN_ENDED = new Set(["run.completed", "run.failed", "run.cancelled", "run.interrupted"]);
