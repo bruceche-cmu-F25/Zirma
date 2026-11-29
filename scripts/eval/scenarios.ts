@@ -51,7 +51,31 @@ const PAST = {
 };
 const withPast = (...chats: Array<(typeof PAST)[keyof typeof PAST]>) => ({ ...BASE_SEED, chats });
 
+// Notes with one page open (docs/design/notes-zirma.md 2.1): "this page" is the open one, and is read before answering.
+const NOTES = [
+  { page: "手冲", text: "手冲咖啡的笔记都在这下面。\n" },
+  { page: "手冲/V60 参数", text: "粉 15 克，水 240 克，粉水比 1:16。\n\n水温 93 度。先闷蒸 40 秒，再分三次注水，总共 2 分 45 秒。\n\n浅烘的豆子磨细一格。\n" },
+  { page: "手冲/冷萃", text: "粉 60 克，冷水 600 克，冰箱里泡 14 小时，滤纸过一遍。\n" },
+];
+const onNote = (page: string) => ({ view: "note.list", title: "笔记", summary: `${NOTES.length} 页`, open: { id: page, title: page.split("/").pop()! } });
+
 export const SCENARIOS: Scenario[] = [
+  {
+    id: "note-open-page",
+    say: "总结这一页",
+    seed: { ...BASE_SEED, notes: NOTES },
+    context: onNote("手冲/V60 参数"),
+    check: (r) => [...done(r), ...noAsk(r), ...used(r, "note_read"), ...says(r, /1\s*[:：比]\s*16|93|闷蒸/, "the open page's own facts"),
+      ...(/14\s*小时|冷水/.test(r.reply) ? ["the summary took in another page"] : []), ...noChanges(r)],
+  },
+  {
+    // Asked about the notes with a page open, but not about that page: the open page must not narrow the search.
+    id: "note-open-other",
+    say: "我冷萃是泡多久来着",
+    seed: { ...BASE_SEED, notes: NOTES },
+    context: onNote("手冲/V60 参数"),
+    check: (r) => [...done(r), ...noAsk(r), ...says(r, /14/, "14 小时"), ...noChanges(r)],
+  },
   {
     id: "recall-last-week",
     say: "上周你给我推荐的那家请导师吃饭的餐厅叫什么？",

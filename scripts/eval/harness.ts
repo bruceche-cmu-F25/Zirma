@@ -3,16 +3,17 @@
  * connection (nothing is delivered anywhere). A scenario says one thing to Zirma and checks what landed: todos,
  * proposals, questions asked, the reply.
  */
-import { mkdirSync, rmSync } from "node:fs";
-import { join } from "node:path";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import {
-  addProject, answerRequest, claimNextRun, finishRun, getRun, listOpenProposals, startSession, submitRun, trustProject, updateSettings, withCoreContext, type World,
+  addProject, answerRequest, claimNextRun, finishRun, getRun, listOpenProposals, startSession, submitRun, trustProject, updateSettings, withCoreContext, type ViewContext, type World,
 } from "@zirma/core";
 import { createPiEngine } from "@zirma/engine-pi";
 import { todoModule, addTodo, listTodos, type Todo } from "@zirma/module-todo";
 import { calendarModule } from "@zirma/module-calendar";
 import { mailModule } from "@zirma/module-mail";
 import { linksModule } from "@zirma/module-links";
+import { createNotesModule } from "@zirma/module-notes";
 import type { GoogleService } from "@zirma/module-kit";
 import { openHome } from "../../packages/server/src/home.ts";
 
@@ -25,6 +26,8 @@ export interface Seed {
   /** Conversations held before this one, each a list of [what the user said, what was answered], `daysAgo` days back.
    * `session`: a development session in a project, which recall must never find (docs/design/memory.md 4.2). */
   chats?: Array<{ daysAgo: number; turns: Array<[string, string]>; session?: boolean }>;
+  /** Pages of the notes, by path ("手冲/V60 参数"), as Markdown. With any, the node has the notes module. */
+  notes?: Array<{ page: string; text: string }>;
 }
 
 export interface CalendarStep { op: string; title: string; start?: string; end?: string; date?: string; endDate?: string; location?: string; notes?: string; event?: string; response?: string; repeat?: { every: string; until?: string }; preview: string }
@@ -52,6 +55,8 @@ export interface Scenario {
   seed?: Seed;
   /** What to answer if Zirma asks; otherwise its first option, or "你看着办". */
   answer?: string;
+  /** The page it is said from, and what is open on it. */
+  context?: ViewContext;
   /** Problems found, as short lines; empty when it went right. */
   check(result: Result, h: Helpers): string[];
 }
@@ -154,7 +159,14 @@ export async function runScenario(scenario: Scenario, options: { root: string; m
   mkdirSync(dataDir, { recursive: true });
   const engine = createPiEngine({ cwd: join(dataDir, "engine"), config: dataDir, log: () => {} });
   const google = fakeGoogle(scenario.seed ?? BASE_SEED);
-  const home = openHome({ dataDir, engine, modules: [todoModule, calendarModule, mailModule, linksModule], log: () => {}, services: () => ({ google }) });
+  const pages = (scenario.seed ?? BASE_SEED).notes ?? [];
+  const notesRoot = join(dataDir, "Notes");
+  for (const { page, text } of pages) {
+    mkdirSync(dirname(join(notesRoot, page)), { recursive: true });
+    writeFileSync(join(notesRoot, `${page}.md`), text);
+  }
+  const modules = [todoModule, calendarModule, mailModule, linksModule, ...(pages.length ? [createNotesModule({ defaultRoot: notesRoot })] : [])];
+  const home = openHome({ dataDir, engine, modules, log: () => {}, services: () => ({ google }) });
   const world = home.world;
   const started = Date.now();
   const result: Result = { id: scenario.id, goal: [scenario.say].flat().join(" ⏎ "), state: "", reply: "", tools: [], asks: [], proposals: [], calendar: [], todosAdded: [], todosChanged: [], todosGone: [], ms: 0 };
@@ -165,11 +177,12 @@ export async function runScenario(scenario: Scenario, options: { root: string; m
     seedTodos(world, scenario.seed ?? BASE_SEED);
     seedChats(world, scenario.seed ?? BASE_SEED, dataDir);
     await home.syncModule("calendar");
+    if (pages.length) await home.syncModule("note");
     const before = new Map(listTodos(world, { includeDone: true, includeArchived: true }).map((todo) => [todo.id, todo]));
     let conversationId: string | undefined;
     const replies: string[] = [];
     for (const [turn, goal] of [scenario.say].flat().entries()) {
-      const { run } = withCoreContext({ actor: "user" }, () => submitRun(world, { requestId: `${scenario.id}-${turn}`, goal, profile: "assistant", conversationId }));
+      const { run } = withCoreContext({ actor: "user" }, () => submitRun(world, { requestId: `${scenario.id}-${turn}`, goal, profile: "assistant", conversationId, ...(scenario.context ? { context: scenario.context } : {}) }));
       conversationId = run.conversationId;
       home.kick();
       const deadline = Date.now() + (options.timeoutMs ?? 180_000);

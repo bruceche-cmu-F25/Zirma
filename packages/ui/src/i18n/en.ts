@@ -1598,6 +1598,7 @@ export const en: Record<keyof typeof zh, string> = {
   // The ask bar under the page (shell/AskBar.tsx)
   "ask.label": "Ask {assistant}",
   "ask.placeholder": "Ask {assistant}",
+  "ask.placeholder.notes": "Find a page, or ask {assistant}",
   "ask.open": "Open the conversation",
   "ask.back": "Back to the tabs",
   "ask.about.clear": "Never mind this",

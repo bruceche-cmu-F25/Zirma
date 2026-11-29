@@ -1597,6 +1597,7 @@ export const zh = {
   // The ask bar under the page (shell/AskBar.tsx)
   "ask.label": "问 {assistant}",
   "ask.placeholder": "问 {assistant}",
+  "ask.placeholder.notes": "找一页，或问 {assistant}",
   "ask.open": "展开对话",
   "ask.back": "回到标签",
   "ask.about.clear": "不说这个了",

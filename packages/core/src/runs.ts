@@ -81,6 +81,9 @@ export interface ViewContext {
   title?: string;
   summary?: string;
   selection?: { id: string; title?: string };
+  /** What is open on the page, when it shows one thing among many (a note, by its path): what "this page" means in
+   * the question. Not picked for this turn as a selection is, so the answer comes where answers come. */
+  open?: { id: string; title?: string };
   /** Said out loud, not typed (quick talk, docs/design/voice.md §1.2): the words are a transcript, and the reply
    * will be read aloud. `view` is then the page the user was on, or `core.voice` when there was none (the Mac's
    * figure, the hotkey). */
@@ -98,12 +101,16 @@ export function viewContext(input: unknown): ViewContext | null {
   if (typeof value !== "object" || typeof value.view !== "string" || !VIEW.test(value.view) || value.view.length > 64) throw new Error("Invalid view context");
   const selection = value.selection as Record<string, unknown> | undefined;
   if (selection !== undefined && (typeof selection !== "object" || typeof selection.id !== "string" || !selection.id || selection.id.length > 64)) throw new Error("Invalid view context");
+  // A note is named by its path, so this id may be as long as one.
+  const open = value.open as Record<string, unknown> | undefined;
+  if (open !== undefined && (typeof open !== "object" || open === null || typeof open.id !== "string" || !open.id || open.id.length > 1000)) throw new Error("Invalid view context");
   if (value.spoken !== undefined && value.spoken !== true) throw new Error("Invalid view context");
   return {
     view: value.view,
     ...(value.title !== undefined ? { title: text(value.title, 80) } : {}),
     ...(value.summary !== undefined ? { summary: text(value.summary, 300) } : {}),
     ...(selection ? { selection: { id: selection.id as string, ...(selection.title !== undefined ? { title: text(selection.title, 200) } : {}) } } : {}),
+    ...(open ? { open: { id: open.id as string, ...(open.title !== undefined ? { title: text(open.title, 200) } : {}) } } : {}),
     ...(value.spoken ? { spoken: true as const } : {}),
   };
 }

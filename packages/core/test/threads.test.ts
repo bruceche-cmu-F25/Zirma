@@ -265,14 +265,18 @@ test("a run remembers the page it was asked from and hands it to the engine; a m
 
   // Said out loud: kept, and only as `true`.
   assert.deepEqual(submitRun(w, { requestId: "r3", goal: "明天三点交材料", profile: "tasks", context: { view: "core.voice", spoken: true } }).run.context, { view: "core.voice", spoken: true });
-  for (const bad of [{ view: "Todo List" }, { view: "todo.list", summary: "x".repeat(301) }, { view: "todo.list", selection: {} }, { view: "core.voice", spoken: "yes" }, "todo.list", [1]]) {
+  // What is open on the page (a note, named by its path, which may be long) comes along too.
+  const open = { view: "note.list", title: "Notes", open: { id: `手冲/${"参数".repeat(60)}`, title: "参数" } };
+  assert.deepEqual(submitRun(w, { requestId: "r4", goal: "总结这一页", profile: "tasks", context: open }).run.context, open);
+  for (const bad of [{ view: "Todo List" }, { view: "todo.list", summary: "x".repeat(301) }, { view: "todo.list", selection: {} }, { view: "note.list", open: { id: "" } }, { view: "note.list", open: "手冲" },
+    { view: "note.list", open: { id: "x".repeat(1001) } }, { view: "core.voice", spoken: "yes" }, "todo.list", [1]]) {
     assert.throws(() => submitRun(w, { requestId: `bad-${JSON.stringify(bad).length}`, goal: "x", profile: "tasks", context: bad }), /Invalid view context/);
   }
 
   const seen: unknown[] = [];
   await createRunDrain(w, { submit: async (request) => { seen.push(request.context); return { reply: "ok" }; } }, { owner: "home", profiles: profiles(w) }).kick();
-  assert.equal(seen.length, 3);
-  assert.deepEqual(seen.filter(Boolean), [context, { view: "core.voice", spoken: true }], "only runs asked from a page, or by voice, carry one");
+  assert.equal(seen.length, 4);
+  assert.deepEqual(seen.filter(Boolean), [context, { view: "core.voice", spoken: true }, open], "only runs asked from a page, or by voice, carry one");
 });
 
 test("a first message can carry the model, thinking level and speed its new conversation is made with", async () => {
