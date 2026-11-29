@@ -60,6 +60,8 @@ export async function notesRoute(home: Home, req: IncomingMessage, res: ServerRe
     throw error;
   }
   if (answer.ok) {
+    // The page is saved now; the event that tells of it may be a moment behind (`announce`).
+    home.changed("note");
     announce(home, body.id);
     if (before !== null) notes.saved(home.world, body.id, before, body.text);
   }

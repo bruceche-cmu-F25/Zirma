@@ -627,11 +627,13 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & {
     // Another app's changes to the folder are read a moment after they happen.
     start: (host) => watchLibrary({
       root: () => ready(host.world).library.root,
-      indexChanged: (ids) => { try { indexFiles(host.world, ready(host.world).library, ids); return true; } catch { return false; } },
+      indexChanged: (ids) => { try { indexFiles(host.world, ready(host.world).library, ids); host.changed(); return true; } catch { return false; } },
       sync: host.sync,
       log: host.log,
     }),
     snapshot,
+    // Whether its passes are running is the runs' to say.
+    snapshotAfter: ["run."],
     sync: {
       // The watcher on the home node asks for a pass as soon as a file changes; this is the safety net for folders
       // a sync service writes into without the watcher noticing.

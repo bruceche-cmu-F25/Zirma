@@ -138,6 +138,10 @@ export function createLinksModule(options: { fetcher?: PageFetcher; icons?: Icon
     title: "Links",
     migrations: MIGRATIONS,
     snapshot,
+    // Whether a filing pass is running is the runs' to say; and its lines come and go by the clock (filing.ts
+    // `autoFileSnapshot`: a line about a pass stays for a while, a failed one says when it is tried again).
+    snapshotAfter: ["run."],
+    snapshotReadsClock: true,
     views: [{ id: "list", title: "Links" }],
     guidance: (world) => [
       "Links: the user's places (sites they visit; pinned ones are tiles on top) and clips (things they saved from the internet: a video, an article, a post), filed in a tree of categories (topics): each area holds topics, and a topic may hold topics of its own, two levels at most.",

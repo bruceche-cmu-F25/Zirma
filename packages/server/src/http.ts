@@ -10,7 +10,6 @@
  * A device's commands are not written out here. A module's are its operations (`/api/ops/<name>`); the harness's own
  * are in commands.ts, and each address below that changes something only names one of them.
  */
-import { createHash } from "node:crypto";
 import { createReadStream, existsSync, statSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
@@ -136,11 +135,11 @@ function state(home: Home, peer: Peer, has: ReturnType<typeof held> = { none: fa
   // revision, a digest of what it says; a device that names the one it holds is not sent the same thing again.
   const modules: Record<string, unknown> = {};
   const revisions: Record<string, string> = {};
-  if (!has.none) for (const module of home.modules) if (module.snapshot) {
-    const snapshot = module.snapshot(home.world);
-    const revision = createHash("sha1").update(JSON.stringify(snapshot)).digest("base64url").slice(0, 16);
-    revisions[module.id] = revision;
-    if (has.revisions.get(module.id) !== revision) modules[module.id] = snapshot;
+  if (!has.none) for (const module of home.modules) {
+    const kept = home.snapshot(module.id);
+    if (!kept) continue;
+    revisions[module.id] = kept.revision;
+    if (has.revisions.get(module.id) !== kept.revision) modules[module.id] = kept.snapshot;
   }
   // A device without `dev` gets a development session's title and whether it is busy, and nothing it said or did.
   const devAccess = mayDev(peer) ? "allowed" : !peer.local && peer.device?.devAccessRequested ? "pending" : "off";

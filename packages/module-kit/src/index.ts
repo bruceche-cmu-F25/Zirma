@@ -84,10 +84,13 @@ export interface ModuleHost {
   onEvents(listener: (kinds: ReadonlySet<string>) => void): () => void;
   /** Reads the module's own mirror again now (its `sync`); resolves when that pass is done. */
   sync(): Promise<void>;
+  /** The module's own work wrote something its snapshot says, and recorded no event for it (a file read in from
+   * the folder): the snapshot the home node keeps is worked out again when next asked for. */
+  changed(): void;
 }
 
 /** What a bridge is handed: a module's host without a mirror of its own to read. */
-export type BridgeHost = Omit<ModuleHost, "sync">;
+export type BridgeHost = Omit<ModuleHost, "sync" | "changed">;
 
 /** A small piece that joins modules (a to-do ticked in a note is finished on the todo list). It uses only what
  * those modules offer in the open and never reads their tables; the code that puts the home node together hands it
@@ -169,6 +172,15 @@ export interface ZirmaModule {
   proposed?(world: World, proposal: { id: string; steps: readonly ProposalStep[]; replaced: readonly ProposalStep[] }): string | void;
   /** What a device needs to draw this module right now. JSON. */
   snapshot?(world: World): unknown;
+  /** What changes the snapshot besides this module's own events (`<id>.…`), as event kinds or their beginnings
+   * (`"outbound."`, `"connection."`). The home node keeps a snapshot until one of them is recorded, or one of this
+   * module's operations was carried out, or it has run a pass of this module, or the day has changed; so a snapshot
+   * may read nothing whose change is none of these (a tool that writes records an event of the module's own).
+   * In development a snapshot kept wrongly is logged with what was recorded meanwhile. */
+  snapshotAfter?: readonly string[];
+  /** The snapshot also says things by the clock alone (a line that goes away after a while, "again at 14:30"). A
+   * kept one may then be a little behind with nothing recorded, and development does not report that. */
+  snapshotReadsClock?: boolean;
   /** What a finished run read of the user's things is kept as it was read (the home node's record of the run's
    * sources, by name: `calendar`, `mail`, …). A module may say where its own are today: an event's colour now, the
    * key of a message that is still in the mailbox. What it returns is laid over the record; something that has

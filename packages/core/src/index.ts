@@ -34,7 +34,7 @@ export {
   listNotices, undeliveredNotices, isOpen, claimNotice, releaseNotice, presentNotice, acknowledgeNotice, createNotice, NoticeStateError, WELCOME_HOLDER,
   type Notice, type NoticeState,
 } from "./notices.ts";
-export { runCommand, commandReplay, CommandConflictError } from "./commands.ts";
+export { runCommand, commandReplay, onCommands, CommandConflictError } from "./commands.ts";
 export { attends, decide, noticeClass, ATTENTION, NOTICE_CLASSES, type AttentionPolicy, type Decision, type NoticeClass, type Outlet } from "./attention.ts";
 export {
   reportPresence, isReturn, PRESENCE_KINDS, RETURN_AFTER_MS, AWAY_RETURN_MS,

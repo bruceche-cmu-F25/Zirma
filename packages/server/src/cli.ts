@@ -74,7 +74,11 @@ if (command === "serve") {
   let home: ReturnType<typeof openHome>;
   let services: ModuleServices = {};
   try {
-    home = openHome({ dataDir, engine, modules: MODULES, presence, log, services: () => services });
+    home = openHome({
+      dataDir, engine, modules: MODULES, presence, log, services: () => services,
+      // The installed app trusts the snapshots it kept; from source each is checked as it is read.
+      verifySnapshots: currentStage() !== "production",
+    });
   } catch (error) {
     if (!(error instanceof Error && error.name === "AlreadyRunningError")) throw error;
     console.error(`[zirma] ${error.message}. Stop it first, or use another --data-dir.`);
