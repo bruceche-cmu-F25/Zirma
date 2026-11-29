@@ -319,8 +319,9 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts }
     const asked = (runs ?? []).filter((run) => run.context?.view === "note.list");
     const events = asked.flatMap((run) => (receipts?.[run.id] ?? []).filter((event) => event.kind === "note.created" && event.actor === "alfred").map((event) => ({ event, run })));
     if (!seenMade.current) { seenMade.current = new Set(events.map((one) => one.event.id)); return; }
-    const fresh = events.filter((one) => !seenMade.current!.has(one.event.id));
-    for (const one of fresh) seenMade.current.add(one.event.id);
+    // Only what was made just now: an older turn read in later (a conversation scrolled back) opens nothing.
+    const fresh = events.filter((one) => !seenMade.current!.has(one.event.id) && Date.now() - Date.parse(one.event.at) < 60_000);
+    for (const one of events) seenMade.current.add(one.event.id);
     const last = fresh.at(-1);
     const id = last ? String(last.event.payload.page ?? "") : "";
     if (!last || !id) return;
@@ -428,9 +429,10 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts }
     else setToast({ text: t(answer?.reason === "changed" ? "notes.tidy.changed" : answer ? "notes.failed" : "notes.offline") });
   };
 
+  /** Stop: the permit goes first, so nothing can be written from this moment; then the run is told to end. */
   const stopTidy = async (state: TidyState) => {
-    if (state.run) await api.cancel(state.run).catch(() => {});
     await op("note.tidy_close", { id: state.id });
+    if (state.run) await api.cancel(state.run).catch(() => {});
   };
 
   const showOriginal = async (entry: string) => {

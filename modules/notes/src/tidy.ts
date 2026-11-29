@@ -236,7 +236,9 @@ function putTidied(world: World, library: Library, permit: Permit, read: { text:
   let entry: string | null = null;
   if (text !== read.text) {
     const saved = library.save(permit.page, read.fp, text);
-    if (!saved.ok) return { ok: false };
+    // Not written: the file was no longer that version. (Written while another app wrote too: it did go in, and the
+    // other app's version was set aside by the library, so it is history like any other write.)
+    if (!saved.ok && !saved.written) return { ok: false };
     world.tx(() => {
       indexOne(world, library, permit.page);
       entry = recordEdit(world, permit.page, read.text, text, "alfred", TIDY_SUMMARY, { tidy: permit.id });

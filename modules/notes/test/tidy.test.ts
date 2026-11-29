@@ -118,6 +118,17 @@ test("a page changed after the press is not written over: the result waits, and 
   assert.equal(states()[0].state, "done");
 });
 
+test("a tidying the user stopped can no longer write, even while its run is still winding down", () => {
+  const { write, press, tidy, file, states, op } = setup();
+  write("无标题", `${PASTED}\n`);
+  const { run } = press("无标题");
+  // Stop closes the permit first; the run (still holding its lease) calls the tool a moment later.
+  op("note.tidy_close", { id: states()[0].id });
+  assert.match(tidy(run, { text: TIDIED, title: "发布对齐" }), /no permit/);
+  assert.equal(file("无标题"), `${PASTED}\n`);
+  assert.deepEqual(states(), []);
+});
+
 test("declining a held result leaves the page as the user has it", () => {
   const { write, press, tidy, file, states, op } = setup();
   write("无标题", `${PASTED}\n`);
