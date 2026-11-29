@@ -72,10 +72,6 @@ export const ACCESS: readonly Rule[] = [
   rule("*", "/api/queries/:name", "device"),
   rule("*", "/api/modules/:module/files/:name", "device"),
   rule("*", "/api/modules/:module/sync", "device"),
-  // A note's text saved, a file put in a note, a file of the notes read: the user's own, from any of their devices (notes.ts).
-  rule("*", "/api/notes/(save|attach|file|tidy)", "device"),
-  // Showing the notes folder in the Finder: on the Mac the home node runs on.
-  rule("*", "/api/notes/reveal", "local"),
   rule("*", "/api/notices/:id/(claim|present|acknowledge)", "device"),
   rule("*", "/api/settings", "device"),
   rule("*", "/api/areas/*", "device"),
@@ -118,8 +114,10 @@ export function accessFor(method: string, path: string): Access | null {
 }
 
 /** Throws unless the asker may use the address: 404 for an unknown one, 403 for one above their level. */
-export function checkAccess(asker: Asker, method: string, path: string): void {
-  const access = accessFor(method, path);
+/** `also`: the addresses that are not in the list above because modules declare them, with their levels
+ * (module-routes.ts). The list is asked first. */
+export function checkAccess(asker: Asker, method: string, path: string, also?: (method: string, path: string) => Access | null): void {
+  const access = accessFor(method, path) ?? also?.(method, path) ?? null;
   if (!access) throw new HttpError(404, "Not found");
   if (asker.local || access === "device") return;
   if (access === "local") throw new HttpError(403, LOCAL_ONLY, "local_only");

@@ -22,6 +22,7 @@ import {
 import { askCompile, compileInstructions, compilePassRun, compileState, quietMs, setCompile } from "./compile.ts";
 import { applyHeld, closeTidy, everTidied, pruneTidy, RULES_MAX, rulesForRun, setTidyRules, TIDY_MIGRATIONS, tidyHeld, tidyInstructions, tidyOriginal, tidyRules, tidyStates, tidyWrite, undoTidy } from "./tidy.ts";
 import { setProperty } from "./markdown/index.ts";
+import { notesRoutes } from "./routes.ts";
 import { watchLibrary } from "./watch.ts";
 import type { Locale } from "./kept-format.ts";
 
@@ -34,6 +35,7 @@ export {
 } from "./layer.ts";
 export { compileDue, compileStarted, compileState, setCompile, askCompile, compileInstructions, quietMs, type DuePass, type CompileState } from "./compile.ts";
 export { readKept, composeKept, splitSources } from "./kept-format.ts";
+export { startTidy } from "./routes.ts";
 export { TIDY_PROFILE, TIDY_SAMPLE, TIDY_SUMMARY, askTidy, tidyStarted, tidyWrite, tidyStates, tidyRules, setTidyRules, onlyAddress, isUntitled, applyHeld, undoTidy, closeTidy, type AskTidy } from "./tidy.ts";
 
 export interface NotesOptions {
@@ -260,6 +262,14 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & {
     }),
     suggestMoveTool,
   ];
+
+  const libraryOf = (world: World) => { const { library, id } = ready(world); return { library, id }; };
+  /** A page was saved from the editor: the to-dos ticked or unticked by it are told to whoever listens. */
+  const saved = (world: World, page: string, before: string, after: string) => {
+    if (!ticked.size) return;
+    const changes = taskChanges(ready(world).id, page, before, after);
+    if (changes.length) for (const listener of ticked) listener(world, page, changes);
+  };
 
   const module = defineModule({
     id: "note",
@@ -621,7 +631,7 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & {
         },
       },
       // One page the user pasted into and asked to have tidied (notes-zirma.md 2.2): the home node starts it when
-      // the user asks (server note-tidy.ts), with a permit for that page. No `due`: never by the clock.
+      // the user asks (routes.ts `startTidy`), with a permit for that page. No `due`: never by the clock.
       tidy: { instructions: (world) => tidyInstructions(world, localeOf(world)), tools: tidyTools, web: "given" },
     },
     // Another app's changes to the folder are read a moment after they happen.
@@ -631,6 +641,7 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & {
       sync: host.sync,
       log: host.log,
     }),
+    routes: notesRoutes({ library: libraryOf, saved }),
     snapshot,
     // Whether its passes are running is the runs' to say.
     snapshotAfter: ["run."],
@@ -654,12 +665,8 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & {
     },
   });
   return Object.assign(module, {
-    library: (world: World) => { const { library, id } = ready(world); return { library, id }; },
-    saved(world: World, page: string, before: string, after: string) {
-      if (!ticked.size) return;
-      const changes = taskChanges(ready(world).id, page, before, after);
-      if (changes.length) for (const listener of ticked) listener(world, page, changes);
-    },
+    library: libraryOf,
+    saved,
     tasks: {
       onTicked(listener) { ticked.add(listener); return () => { ticked.delete(listener); }; },
       setChecked(world, ref, checked) { const { library, id } = ready(world); return setTaskChecked(world, library, id, ref, checked); },

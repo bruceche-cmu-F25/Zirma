@@ -8,9 +8,14 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { getConversation, getRun, listConversations, type EnginePort, type EngineRequest } from "@zirma/core";
-import { createNotesModule, indexLibrary, tidyStates } from "@zirma/module-notes";
+import { createNotesModule, indexLibrary, startTidy, tidyStates } from "@zirma/module-notes";
 import { openHome } from "../src/index.ts";
-import { startNoteTidy } from "../src/note-tidy.ts";
+import { startJob } from "../src/module-host.ts";
+import type { Home } from "../src/index.ts";
+
+/** A press on "tidy into a note", as the notes' own address answers it on this home node. */
+const startNoteTidy = (home: Home, notes: ReturnType<typeof createNotesModule>, input: { library: string; id: string; fp: string }) =>
+  startTidy(home.world, notes.library(home.world), input, { webOn: home.web.config().on, startJob: (job, run) => startJob(home, notes.id, job, run) });
 
 function setup(engine: EnginePort) {
   const root = mkdtempSync(join(tmpdir(), "zirma-tidy-notes-"));
@@ -18,7 +23,7 @@ function setup(engine: EnginePort) {
   const home = openHome({ dataDir: mkdtempSync(join(tmpdir(), "zirma-tidy-")), engine, modules: [notes] });
   const { library, id } = notes.library(home.world);
   const write = (page: string, text: string) => { writeFileSync(join(root, `${page}.md`), text); indexLibrary(home.world, library); };
-  const press = (page: string) => startNoteTidy(home, { library: id, id: page, fp: library.read(page)!.fp });
+  const press = (page: string) => startNoteTidy(home, notes, { library: id, id: page, fp: library.read(page)!.fp });
   const settle = async () => {
     for (let i = 0; i < 100; i++) {
       await home.idle();
@@ -26,7 +31,7 @@ function setup(engine: EnginePort) {
       await new Promise((resolve) => setTimeout(resolve, 20));
     }
   };
-  return { root, home, library, libraryId: id, write, press, settle };
+  return { root, home, notes, library, libraryId: id, write, press, settle };
 }
 
 test("the press starts one run under the tidy profile, out of the user's chats, and that run writes the page", async () => {
@@ -107,11 +112,11 @@ test("with the web switched off, a page that is only an address is not sent anyw
 });
 
 test("a press from another library, or on a page that changed, starts nothing", () => {
-  const { home, library, libraryId, write } = setup({ async submit() { throw new Error("no run should start"); } });
+  const { home, notes, library, libraryId, write } = setup({ async submit() { throw new Error("no run should start"); } });
   try {
     write("无标题", "一\n二\n");
-    assert.deepEqual(startNoteTidy(home, { library: "another-library", id: "无标题", fp: library.read("无标题")!.fp }), { ok: false, reason: "library" });
-    assert.deepEqual(startNoteTidy(home, { library: libraryId, id: "无标题", fp: "an-older-version" }), { ok: false, reason: "changed" });
+    assert.deepEqual(startNoteTidy(home, notes, { library: "another-library", id: "无标题", fp: library.read("无标题")!.fp }), { ok: false, reason: "library" });
+    assert.deepEqual(startNoteTidy(home, notes, { library: libraryId, id: "无标题", fp: "an-older-version" }), { ok: false, reason: "changed" });
     assert.deepEqual(tidyStates(home.world), []);
   } finally {
     home.close();

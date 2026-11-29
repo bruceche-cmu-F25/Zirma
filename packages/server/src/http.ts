@@ -48,7 +48,6 @@ import { isCloudProvider } from "./speak-cloud.ts";
 import { MAX_FILE_BYTES } from "./files.ts";
 import { encodingFor, HttpError, overTheWire, pack, parseObject, readBytes, readJson, send, statusOf, type Encoding } from "./wire.ts";
 import { checkAccess, NEEDS_DEV } from "./access.ts";
-import { notesRoute } from "./notes.ts";
 
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
 const TYPES: Record<string, string> = {
@@ -858,7 +857,7 @@ function dispatch(home: Home, options: ServeOptions, peer: Peer, req: IncomingMe
       if (await authorizeBrowser(options.remote!.webLock, peer.device, req, res, path)) return;
     }
     // Who may use which address is decided here, once, for every address (access.ts).
-    if (path.startsWith("/api/")) checkAccess({ local: peer.local, dev: mayDev(peer) }, req.method ?? "GET", path);
+    if (path.startsWith("/api/")) checkAccess({ local: peer.local, dev: mayDev(peer) }, req.method ?? "GET", path, home.routes.accessFor);
     if (await remoteRoute(home, options, peer, req, res, path)) return;
     if (!peer.local) {
       if (!peer.device) throw new HttpError(401, "This device is not paired with Zirma yet", "unpaired");
@@ -887,7 +886,8 @@ function dispatch(home: Home, options: ServeOptions, peer: Peer, req: IncomingMe
     if (options.skills && (path === "/api/skills" || path.startsWith("/api/skills/")) && await handleSkills(options.skills, req, res, url)) return;
     if ((path === "/api/web" || path.startsWith("/api/web/")) && await handleWeb(home.web, req, res, url)) return;
     if (path === "/api/outlets") return outletRoute(home, peer, req, res);
-    if (path.startsWith("/api/notes/") && await notesRoute(home, req, res, path, url)) return;
+    // An address a module answers itself (module-routes.ts).
+    if (await home.routes.answer(home, req, res, url)) return;
     await route(home, peer, req, res, url);
   };
   answer().catch((error: unknown) => {

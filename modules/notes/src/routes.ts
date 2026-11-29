@@ -1,0 +1,176 @@
+/** The notes' own addresses on the home node (notes.md 4.11, research 3.4): the one that saves a page's text (not an
+ * operation: operations keep their input, and autosave would copy the user's notes into the event log), and those
+ * for the files in the library. Declared as the module's `routes`; the home node decides who may reach each and
+ * reads the body (module-kit `ModuleRoute`).
+ */
+import { execFile } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
+import { defineRoute, recordDomainEvent, RouteRefusal, Type, userLocale, type JobRun, type ModuleRoute, type World } from "@zirma/module-kit";
+import { savePage } from "./domain.ts";
+import type { Library } from "./library.ts";
+import { askTidy, closeTidy, onlyAddress, tidyStarted } from "./tidy.ts";
+import type { TidyStart } from "./types.ts";
+
+/** Pages larger than this are not saved through the editor. */
+const MAX_PAGE_BYTES = 5 * 1024 * 1024;
+/** A file put in a page. */
+const MAX_FILE_BYTES = 20 * 1024 * 1024;
+
+/** What the routes need of the module they belong to. */
+export interface NotesRoutesOptions {
+  library(world: World): { library: Library; id: string };
+  /** A page was saved from the editor: what it said before, and now (the to-dos ticked in between are told on). */
+  saved(world: World, page: string, before: string, after: string): void;
+}
+
+/** What the library refuses is the request's fault: said as it is, with its code. */
+function refusing<T>(work: () => T): T {
+  try { return work(); } catch (error) {
+    if ((error as Error).name === "LibraryError") throw new RouteRefusal(400, (error as Error).message, (error as { code?: string }).code);
+    throw error;
+  }
+}
+
+/** Devices learn of a change through an event (they read the state again when one comes). Autosave writes every
+ * second or so: a page's saves are told at most every two seconds, and the last of a burst is always told, so an
+ * open page on another device takes it in. The event carries the page's path only, never its words. */
+const ANNOUNCE_MS = 2000;
+/** Per world (a test opens several in one process), and only pages told within the last window. */
+const announcers = new WeakMap<World, Map<string, { at: number; timer?: NodeJS.Timeout }>>();
+function announce(world: World, page: string): void {
+  let announced = announcers.get(world);
+  if (!announced) announcers.set(world, announced = new Map());
+  for (const [name, entry] of announced) if (!entry.timer && Date.now() - entry.at >= ANNOUNCE_MS) announced.delete(name);
+  const tell = () => {
+    announced.set(page, { at: Date.now() });
+    try { world.tx(() => recordDomainEvent(world, { kind: "note.saved", subject: `note:${page}`, actor: "user", payload: { page } })); } catch { /* the world is closing */ }
+  };
+  const last = announced.get(page);
+  if (!last || Date.now() - last.at >= ANNOUNCE_MS) { tell(); return; }
+  if (last.timer) return;
+  last.timer = setTimeout(tell, ANNOUNCE_MS - (Date.now() - last.at));
+  last.timer.unref();
+}
+
+/** A page id from the address, or null for none. */
+function pageParam(query: URLSearchParams): string | null {
+  const page = query.get("page") ?? query.get("from");
+  return page && page.length <= 1000 ? page : null;
+}
+
+/** Starts tidying one page the user pasted into (docs/design/notes-zirma.md 2.2, 3). This is the only place a
+ * tidying starts: the permit is made for the page as it is now (tidy.ts), and the run started here, as the notes'
+ * `tidy` job, is the one run that permit lets write the page. `library` and `fp` are what the device was looking at:
+ * another library, or a page that is no longer that version, is refused, so what goes to the model is what the user
+ * saw when they pressed. */
+export function startTidy(world: World, notes: { library: Library; id: string }, input: { library: string; id: string; fp: string },
+  host: { webOn: boolean; startJob(job: string, run: JobRun): string }): TidyStart {
+  const { library, id } = notes;
+  if (input.library !== id) return { ok: false, reason: "library" };
+  // A page that is only an address is read from the web: with the web switched off there is nothing to tidy, and
+  // the page stays the link it is.
+  const read = library.read(input.id);
+  if (read && onlyAddress(read.text) && !host.webOn) return { ok: false, reason: "web_off" };
+  const locale = userLocale(world) === "zh" ? "zh" : "en";
+  const asked = askTidy(world, library, { page: input.id, fp: input.fp }, locale);
+  if (!asked.ok) return asked;
+  host.startJob("tidy", {
+    requestId: `note-tidy:${asked.id}`, goal: asked.goal, title: locale === "zh" ? `整理：${asked.title}` : `Tidying: ${asked.title}`,
+    started: (run) => tidyStarted(world, asked.id, run),
+    failed: () => { closeTidy(world, asked.id); },
+  });
+  return { ok: true, id: asked.id };
+}
+
+const SaveBody = Type.Object({ library: Type.String(), id: Type.String(), base: Type.Union([Type.String(), Type.Null()]), text: Type.String() });
+const RevealBody = Type.Object({ id: Type.Optional(Type.Unknown()) });
+const TidyBody = Type.Object({ library: Type.String(), id: Type.String({ maxLength: 1000 }), fp: Type.String() });
+
+export function notesRoutes(notes: NotesRoutesOptions): ModuleRoute[] {
+  return [
+    /** POST /api/notes/save {library, id, base, text}: 200 {fp}, or 409 with why (another library; the file is not
+     * the version the text was made from, with the file as it is now; a page of Zirma's). */
+    defineRoute<{ library: string; id: string; base: string | null; text: string }>({
+      method: "POST", path: "/api/notes/save", access: "device", body: { json: SaveBody, maxBytes: MAX_PAGE_BYTES },
+      handle({ world, body, changed, log }) {
+        const { library, id } = notes.library(world);
+        // What the page was, to see which to-dos were ticked or unticked by this save.
+        let before: string | null = null;
+        try { before = library.read(body.id)?.text ?? null; } catch (error) {
+          // The save itself says what is wrong with the file; only the to-dos' mirror is lost here, so say that.
+          log(`notes: could not read "${body.id}" before saving; its ticked to-dos will not reach the todo list: ${(error as Error).message}`);
+        }
+        const answer = refusing(() => savePage(world, library, id, body));
+        if (answer.ok) {
+          // The page is saved now; the event that tells of it may be a moment behind (`announce`).
+          changed();
+          announce(world, body.id);
+          if (before !== null) notes.saved(world, body.id, before, body.text);
+        }
+        return { status: answer.ok ? 200 : 409, json: answer };
+      },
+    }),
+    /** POST /api/notes/tidy {library, id, fp}: the user asked to have the page tidied into a note. 200 with the
+     * tidying's id, or 409 with why not (the page is not the version they were looking at, the web is off for a
+     * page that is only an address…). Like a save, not an operation: it starts a run, and what the run is told
+     * names the page. */
+    defineRoute<{ library: string; id: string; fp: string }>({
+      method: "POST", path: "/api/notes/tidy", access: "device", body: { json: TidyBody },
+      handle({ world, body, web, startJob }) {
+        const answer = refusing(() => startTidy(world, notes.library(world), body, { webOn: web.on, startJob }));
+        return { status: answer.ok ? 200 : 409, json: answer };
+      },
+    }),
+    /** POST /api/notes/attach?page=<id>&name=<file name>, the bytes as the body: a file the user put in a page (a
+     * pasted picture, a dropped PDF), kept in the library's attachment folder. Answers the name to embed. */
+    defineRoute<Uint8Array>({
+      method: "POST", path: "/api/notes/attach", access: "device", body: { bytes: { max: MAX_FILE_BYTES, tooBig: "A file can be 20 MB at most", code: "file_too_big" } },
+      handle({ world, query, body: bytes, sniff }) {
+        if (!bytes.length) throw new RouteRefusal(400, "The file is empty", "empty");
+        const { library } = notes.library(world);
+        const saved = refusing(() => library.saveAttachment(pageParam(query), (query.get("name") ?? "file").slice(0, 200), Buffer.from(bytes)));
+        return { status: 201, json: { ...saved, image: sniff(bytes)?.kind === "image" } };
+      },
+    }),
+    /** GET /api/notes/file?name=<embed target>&from=<page>, or ?path=<a picture's path>&from=<page>: a file in the
+     * library, found as Obsidian finds it. Only bytes to a browser: a picture is shown as a picture, anything else
+     * is handed over as a download; neither may run anything. */
+    defineRoute({
+      method: "GET", path: "/api/notes/file", access: "device",
+      handle({ world, query, sniff }) {
+        const { library } = notes.library(world);
+        const target = query.get("name") ?? query.get("path") ?? "";
+        let found: string | null = null;
+        try { found = target.length <= 1000 ? library.findFile(target, pageParam(query)) : null; } catch { found = null; }
+        if (!found || /\.md$/i.test(found)) throw new RouteRefusal(404, "No such file in the notes");
+        const bytes = readFileSync(found);
+        const kind = sniff(bytes);
+        const name = found.split(/[\\/]/).pop()!;
+        return {
+          status: 200, bytes,
+          headers: {
+            "Content-Type": kind?.kind === "image" ? kind.type : kind?.kind === "pdf" ? "application/pdf" : "application/octet-stream",
+            "Content-Length": bytes.length, "Cache-Control": "private, max-age=60", "X-Content-Type-Options": "nosniff",
+            "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+            ...(kind?.kind === "image" ? {} : { "Content-Disposition": `${kind?.kind === "pdf" ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(name)}` }),
+          },
+        };
+      },
+    }),
+    /** POST /api/notes/reveal {id?}: shows the notes folder, or one page's file, in the Finder of the Mac the home
+     * node runs on. Only that Mac may ask. */
+    defineRoute<{ id?: unknown }>({
+      method: "POST", path: "/api/notes/reveal", access: "local", body: { json: RevealBody },
+      handle({ world, body }) {
+        const { library } = notes.library(world);
+        let target = library.root;
+        if (typeof body.id === "string" && body.id) {
+          try { const file = library.file(body.id); if (existsSync(file)) target = file; } catch { /* the folder, then */ }
+        }
+        if (process.platform !== "darwin") throw new RouteRefusal(501, "Only on a Mac");
+        execFile("/usr/bin/open", target === library.root ? [target] : ["-R", target], () => {});
+        return { status: 200, json: {} };
+      },
+    }),
+  ];
+}

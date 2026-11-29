@@ -1,6 +1,6 @@
 # 模块宿主：模块自己的后台、模块之间的桥、状态怎么刷、路由怎么写
 
-> 状态：v0.3（2026-11-28）。第 2、3 节 **Bruce 已批准**（2026-11-28：审计之后说「做第一和第二个」，第 7 节三条按建议），H1 已做。第 4、5、5.5 节：Bruce 2026-11-28 说「做这几个还没做的」，点名了「模块宿主的界面那一半、状态刷新和路由表」，我把这当成**按建议批准**（他当时没读第 5.5 节，这是我的理解，不对就改回来）；H2、H3 已做，H4 见第 8 节。
+> 状态：v0.3（2026-11-28）。第 2、3 节 **Bruce 已批准**（2026-11-28：审计之后说「做第一和第二个」，第 7 节三条按建议），H1 已做。第 4、5、5.5 节：Bruce 2026-11-28 说「做这几个还没做的」，点名了「模块宿主的界面那一半、状态刷新和路由表」，我把这当成**按建议批准**（他当时没读第 5.5 节，这是我的理解，不对就改回来）；H2、H3 和 H4 的第一步已做，剩下的见第 8 节。
 > v0.3 的改动：第 5.5 节按做出来的样子改了两处（页面定义放进模块自己的文件夹，不放在文件夹旁边；`sources` 钩子叫 `sourcesToday`），第 8 节更新。
 > v0.2 的改动：第 2、3 节按代码里真正需要的样子收窄了契约（没有单独的 `reactions`，改成 `start(host)` 里用 `host.onEvents`；`due` 自己交回「起了以后记什么」），原因写在各节里；加了第 5.5 节和第 8 节。
 > 起因：2026-11-26 对最近几个 PR（#14–#26）的架构检查，发现第 1 节这几处。
@@ -126,18 +126,20 @@ interface ModuleBridge {
 
 【约定】模块的工具（Zirma 调用的那些）如果写了数据，要记一条自己的事件。现有的都记了；新写的漏了，开发环境的日志会报。
 
-## 5. 路由表
+## 5. 路由表（第一步已做，H4）
 
-【建议】
+【提案原话】一张路由表，每条写明方法、地址、谁能用、body 的样子；进 handler 之前统一做权限、`readJson` 加大小上限、schema 校验；模块也能声明自己的地址；一次挪一组，不一次重写。
 
-```ts
-route({ method: "POST", path: "/api/runs", access: "device", body: SubmitRunSchema, dev: (body) => isSession(world, body.conversationId) }, handler);
-```
+【已经做的：模块自己的地址】
 
-- `access`：`local`（只有这台 Mac）、`device`（配对设备也行）；`dev` 说这一条要不要开发权限。
-- 进 handler 之前统一做：权限、`readJson` 加大小上限、schema 校验，错误统一成 400 / 403。
-- 模块也能用同一个 `route` 声明自己的地址（笔记的保存、附件）。
-- 一次挪一组路由，每组挪完测试照样过；不一次重写。
+- 契约（`@zirma/module-kit`）：模块的 `routes`，每条是一个 `ModuleRoute`：`method`、`path`（完整地址，如 `/api/notes/save`）、`access`（`device` / `dev` / `local`）、`body`（一个 JSON schema 加大小上限，或原始字节加大小上限）、`handle`。
+- 主节点（`packages/server/src/module-routes.ts`）对所有模块一样地处理，文件里不出现模块名：先按 `access` 判权限，再按上限读 body、按 schema 校验，都过了才调模块的 `handle`。模块用 `RouteRefusal(status, message, code)` 拒绝；回答是 JSON，或带响应头的字节（GET 的 HEAD 只发响应头）。
+- 模块声明的地址不能是主节点自己的（`access.ts` 那张表里的），不能和别的模块重复，必须在 `/api/<名字>/` 下面。违反的，主节点在打开任何东西之前就报错，不启动。
+- `access.ts` 那张表里不再有模块的地址。没人声明的地址照旧是 404。
+- 笔记的五个地址（保存、整理、放附件、读文件、在访达里显示）搬进了笔记模块的 `routes.ts`，`packages/server/src/notes.ts` 和 `note-tidy.ts` 删了。
+- 「整理」这个地址要现在就启动笔记的 `tidy` 任务，所以路由拿到的东西里多了 `startJob(任务名, run)`：和主节点发现任务到期时启动它是同一段代码（`module-host.ts` 的 `startJob`）。还多了 `web.on`（用户让不让读网页）。笔记文件夹默认放哪（和运行阶段有关）留在 `cli.ts`，那是组装点的事。
+
+【还没做的】`http.ts` 里主节点自己的约 80 条地址还是一长串 `if`，权限在 `access.ts`、body 的校验散在各处。把它们挪成同一张表是 H4 的后半，按提案一组一组挪。
 
 ## 5.5 界面这一半（已做，H2）
 
@@ -175,6 +177,7 @@ route({ method: "POST", path: "/api/runs", access: "device", body: SubmitRunSche
 | H1 | 契约加 `start`、`jobs.due`、桥；主节点的 `module-host.ts`；笔记的文件监听和整理、链接的自动归类、两座桥搬出 server；`cli.ts` 不再按名字找模块 | 已做（2026-11-28），没合 |
 | H2 | 第 5.5 节：界面每个模块一个文件夹（`pages/<模块>/`，各有 `page.tsx`）；`sourcesToday` 钩子 | 已做（2026-11-28），没合 |
 | H3 | 第 4 节：快照留到可能变了为止（`snapshots.ts`、`snapshotAfter`、`host.changed()`） | 已做（2026-11-29），没合 |
-| H4 | 第 5 节：路由表；笔记的保存和附件地址变成模块声明的 `routes` | 没做 |
+| H4 | 第 5 节：模块声明自己的地址（`routes`、`module-routes.ts`），笔记的五个地址搬进笔记模块 | 已做（2026-11-29），没合 |
+| H4b | 第 5 节后半：`http.ts` 里主节点自己的地址挪成同一张表 | 没做 |
 
-H2 之后 server 里还认识具体模块的地方：`cli.ts`（组装点，应该的）、`notes.ts`（笔记的四个地址，等 H4）、`run-sources.ts` 和 `source-reads.ts`（按工具名读一次运行的来源，见第 5.5 节末）、`reminders.ts`（提醒读日历、待办、邮件的快照，另议）。
+H4 之后 server 里还认识具体模块的地方：`cli.ts`（组装点，应该的）、`run-sources.ts` 和 `source-reads.ts`（按工具名读一次运行的来源，见第 5.5 节末）、`reminders.ts`（提醒读日历、待办、邮件的快照，另议）。

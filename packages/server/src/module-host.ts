@@ -10,7 +10,7 @@
  * Nothing in this file knows a module by name.
  */
 import { getRun, isRunUnfinished, onEvents, submitRun, updateConversation } from "@zirma/core";
-import type { BridgeHost, JobClock, ModuleBridge } from "@zirma/module-kit";
+import type { BridgeHost, JobClock, JobRun, ModuleBridge } from "@zirma/module-kit";
 import type { Home } from "./home.ts";
 
 /** How long after the home node starts jobs are first asked, and how often after that. */
@@ -29,35 +29,42 @@ function clockAt(world: Home["world"], now: number): JobClock {
   };
 }
 
+/** Starts a run of a module's job: under the job's own profile (`<module>-<job>`), in a conversation of its own that
+ * is archived from the start (not one of the user's chats, but kept, so what was read and written can be looked at
+ * afterwards). The one way such a run is started, whether the clock found it due or the module asked for it now.
+ * If it cannot be started, the job is told (`failed`) and the error thrown on. */
+export function startJob(home: Pick<Home, "world" | "modules" | "kick">, module: string, name: string, due: JobRun, now = Date.now()): string {
+  if (!home.modules.find((one) => one.id === module)?.jobs?.[name]) throw new Error(`Module ${module} has no job ${name}`);
+  try {
+    const { run } = submitRun(home.world, { requestId: due.requestId, goal: due.goal, profile: `${module}-${name}`, now });
+    updateConversation(home.world, run.conversationId, { title: due.title, archived: true, now });
+    due.started(run.id);
+    home.kick();
+    return run.id;
+  } catch (error) {
+    due.failed?.(error);
+    throw error;
+  }
+}
+
 /** Asks every job whether it is due and starts the ones that are. Returns what it started. Safe to call as often as
  * you like: a job with a run under way answers that nothing is due. One job failing does not keep the others from
  * being asked. */
 export function tickModuleJobs(home: Pick<Home, "world" | "modules" | "kick" | "log">, now = Date.now()): Array<{ job: string; runId: string }> {
-  const { world } = home;
-  const clock = clockAt(world, now);
+  const clock = clockAt(home.world, now);
   const started: Array<{ job: string; runId: string }> = [];
   for (const module of home.modules) {
     for (const [name, job] of Object.entries(module.jobs ?? {})) {
       if (!job.due) continue;
       const profile = `${module.id}-${name}`;
       try {
-        const due = job.due(world, clock);
-        if (!due) continue;
-        try {
-          const { run } = submitRun(world, { requestId: due.requestId, goal: due.goal, profile, now });
-          updateConversation(world, run.conversationId, { title: due.title, archived: true, now });
-          due.started(run.id);
-          started.push({ job: profile, runId: run.id });
-        } catch (error) {
-          due.failed?.(error);
-          throw error;
-        }
+        const due = job.due(home.world, clock);
+        if (due) started.push({ job: profile, runId: startJob(home, module.id, name, due, now) });
       } catch (error) {
         home.log(`${profile}: ${said(error)}`);
       }
     }
   }
-  if (started.length) home.kick();
   return started;
 }
 

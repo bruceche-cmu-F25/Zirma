@@ -12,6 +12,8 @@ import {
 import { moduleMigrations, type ZirmaModule, type ModuleServices } from "@zirma/module-kit";
 import { syncAssistantName } from "./assistant-name.ts";
 import { Outlets, watchAttention, type Reach } from "./attention.ts";
+import { accessFor } from "./access.ts";
+import { moduleRoutes, type ModuleRoutes } from "./module-routes.ts";
 import { keepSnapshots, type Snapshot } from "./snapshots.ts";
 import { FileStore, type FileStoreOptions } from "./files.ts";
 import { createTitler } from "./titles.ts";
@@ -88,6 +90,8 @@ export interface Home {
   syncModule(id: string): Promise<void>;
   /** A module's snapshot as devices are sent it, with its revision; null for a module with none. Kept between the
    * things that could change it (snapshots.ts), so asking again costs nothing. */
+  /** The addresses the modules answer themselves (module-routes.ts). */
+  routes: ModuleRoutes;
   snapshot(id: string): Snapshot | null;
   /** Something a module's snapshot says was written with no event recorded and outside its passes: the kept
    * snapshot is worked out again when next asked for. */
@@ -137,6 +141,8 @@ function lock(path: string): () => void {
 }
 
 export function openHome(options: HomeOptions): Home {
+  // Before anything is opened: a module that claims an address it may not have stops the node here.
+  const routes = moduleRoutes(options.modules, (method, path) => accessFor(method, path) !== null);
   mkdirSync(options.dataDir, { recursive: true, mode: 0o700 });
   const unlock = lock(join(options.dataDir, "home-node.lock"));
   let world: World;
@@ -233,6 +239,7 @@ export function openHome(options: HomeOptions): Home {
     models: () => options.engine.models?.() ?? Promise.resolve([]),
     tickAutomations,
     syncModule: passes.sync,
+    routes,
     snapshot: snapshots.read,
     changed: snapshots.touch,
     deliver: passes.deliver,

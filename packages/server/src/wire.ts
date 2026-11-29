@@ -160,6 +160,11 @@ export function statusOf(error: unknown): { status: number; body: ErrorResponse 
   if (error instanceof HttpError) return { status: error.status, body: { error: error.message, ...(error.code ? { code: error.code } : {}) } };
   const name = error instanceof Error ? error.name : "";
   const message = error instanceof Error ? error.message : "Request failed";
+  // What a module's own address refuses with (module-kit `RouteRefusal`): the status and code are its to say.
+  if (name === "RouteRefusal") {
+    const { status, code } = error as { status?: unknown; code?: unknown };
+    return { status: typeof status === "number" && status >= 400 && status < 600 ? status : 400, body: { error: message, ...(typeof code === "string" ? { code } : {}) } };
+  }
   const refusal = REFUSALS[name];
   if (refusal) {
     const code = (error as { code?: unknown }).code;
