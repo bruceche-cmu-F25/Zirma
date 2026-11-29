@@ -1292,6 +1292,8 @@ export const en: Record<keyof typeof zh, string> = {
   "links.tree.newName": "New category name",
   "links.tree.newIn": "New category in {area}",
   "links.tree.rename": "Rename",
+  "links.tree.toArea": "Move to area…",
+  "links.tree.toAreaOf": "Move “{name}” to…",
   "links.tree.merge": "Merge into…",
   "links.tree.mergeInto": "Merge “{name}” into…",
   "links.tree.mergeHint": "Its links and sub-categories go to the one you pick.",

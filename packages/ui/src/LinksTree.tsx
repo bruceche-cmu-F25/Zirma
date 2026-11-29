@@ -24,6 +24,7 @@ export function TreeNav({ tree, areas, counts, node, open, searching, inApp, onP
   const [menu, setMenu] = useState<string | null>(null);
   const [naming, setNaming] = useState<{ node: string; mode: "rename" | "child" } | null>(null);
   const [merging, setMerging] = useState<string | null>(null);
+  const [placing, setPlacing] = useState<string | null>(null);
   const [over, setOver] = useState<string | null>(null);
   const area = (id: string) => areas.find((candidate) => candidate.id === id);
   const areaName = (key: string) => key === "area:" ? t("links.tree.noArea") : area(key.slice(5))?.name ?? key.slice(5);
@@ -76,6 +77,10 @@ export function TreeNav({ tree, areas, counts, node, open, searching, inApp, onP
           )}
           {opts.topic && <>
             <button type="button" role="menuitem" onClick={() => { setMenu(null); setNaming({ node: key, mode: "rename" }); }}>{t("links.tree.rename")}</button>
+            {/* Only a category at the top has an area of its own; one under another takes its parent's. */}
+            {areas.length > 0 && !tree.byId.get(key)?.parentId && (
+              <button type="button" role="menuitem" onClick={() => { setMenu(null); setPlacing(key); }}>{t("links.tree.toArea")}</button>
+            )}
             <button type="button" role="menuitem" onClick={() => { setMenu(null); setMerging(key); }}>{t("links.tree.merge")}</button>
             <button type="button" role="menuitem" className="danger" disabled={busy} onClick={() => {
               setMenu(null);
@@ -128,6 +133,12 @@ export function TreeNav({ tree, areas, counts, node, open, searching, inApp, onP
           ];
         })}
       </div>
+      {placing && <AreaPick areas={areas} name={tree.byId.get(placing)?.name ?? ""} value={tree.byId.get(placing)?.area ?? ""} onClose={() => setPlacing(null)}
+        onPick={(to) => {
+          const id = placing, name = tree.byId.get(id)?.name ?? "";
+          setPlacing(null);
+          if (to !== (tree.byId.get(id)?.area ?? "")) void run("link.topic", { id, area: to }, () => onSaid(t("links.tree.moved", { title: name, to: areaName(`area:${to}`) })));
+        }} />}
       {merging && <MergePick tree={tree} areaName={areaName} from={merging} onClose={() => setMerging(null)}
         onPick={(into) => { const from = merging; setMerging(null); void run("link.merge", { id: from, into }, () => { if (node === from) onPick(into); onSaid(t("links.tree.merged", { name: tree.byId.get(from)?.name ?? "", into: tree.byId.get(into)?.name ?? "" })); }); }} />}
     </nav>
@@ -193,6 +204,25 @@ function MergePick({ tree, areaName, from, onPick, onClose }: { tree: Tree; area
       <h3>{t("links.tree.mergeInto", { name })}</h3>
       <p className="quiet">{t("links.tree.mergeHint")}</p>
       <TopicList tree={tree} areaName={areaName} skip={gone} onPick={onPick} />
+      <div className="lr-foot"><span /><button type="button" className="lk-btn" onClick={onClose}>{t("common.cancel")}</button></div>
+    </div>
+  </Pop>;
+}
+
+/** Choosing the area a top category sits in: the user's areas with their colours, then none. An area with no
+ * category yet has no row in the tree to drag one onto. */
+function AreaPick({ areas, name, value, onPick, onClose }: { areas: Area[]; name: string; value: string; onPick(area: string): void; onClose(): void }) {
+  const title = t("links.tree.toAreaOf", { name });
+  const choices = [...areas.map((area) => ({ id: area.id, name: area.name, k: area.k })), { id: "", name: t("links.tree.noArea"), k: "gray" }];
+  return <Pop onClose={onClose}>
+    <div className="ev-edit lt-pick" role="dialog" aria-label={title}>
+      <h3>{title}</h3>
+      <div className="lt-options" role="listbox">
+        {choices.map((choice) => (
+          <button key={choice.id} type="button" role="option" aria-selected={value === choice.id} className="lt-option lt-option-dot" data-k={choice.k}
+            onClick={() => onPick(choice.id)}><span className="lt-dot" /><span>{choice.name}</span></button>
+        ))}
+      </div>
       <div className="lr-foot"><span /><button type="button" className="lk-btn" onClick={onClose}>{t("common.cancel")}</button></div>
     </div>
   </Pop>;
