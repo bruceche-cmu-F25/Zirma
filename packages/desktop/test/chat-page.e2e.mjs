@@ -132,12 +132,18 @@ for (const locale of ["en", "zh"]) {
 
     // Phone: the list first, then tap in, and back.
     await page.setViewportSize({ width: 390, height: 800 });
+    // A phone with a home bar: 34px at the foot of the screen that is not the page's to use.
+    const HOME_BAR = 34;
+    await (await page.context().newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets: { bottom: HOME_BAR } });
     await page.reload();
     await page.locator(".chats[data-narrow] > .ch-list").waitFor();
     assert.equal(await page.locator(".chats .ch-open").count(), 0);
     await shot("phone-list");
     await page.locator(".chats > .ch-list .ch-row").first().click();
     await page.locator(".chats .ch-open .turns .turn").first().waitFor();
+    // The open conversation covers the dock, so its foot stops above the home bar by itself.
+    const foot = await page.evaluate(() => Math.max(...[...document.querySelectorAll(".chats .ch-open :is(.composer, .session-settings)")].map((el) => el.getBoundingClientRect().bottom)));
+    assert.ok(foot <= 800 - HOME_BAR, `the composer and what is under it clear the home bar (${foot})`);
     await shot("phone-open");
     await page.locator(".chats .ch-head .icon-btn").click();
     await page.locator(".chats > .ch-list").waitFor();

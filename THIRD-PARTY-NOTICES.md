@@ -8,6 +8,7 @@ says what, where, and under which licence. Where code was adapted, the file it l
 | In Zirma | From | Licence |
 | --- | --- | --- |
 | `packages/engine-pi/src/skills.ts`: switching a skill off and on by editing one frontmatter line (`setSkillDisabled`, `frontmatterBlock`) | [pi-web](https://github.com/agegr/pi-web), `lib/skill-frontmatter.ts` | MIT, © 2026 agegr |
+| `packages/engine-pi/src/title-thinking.ts`: the least thinking level a model allows, for naming a conversation (`titleThinkingLevel`) | [pi-web](https://github.com/agegr/pi-web), `lib/session-title.ts` (`resolveTitleThinkingLevel`) | MIT, © 2026 agegr |
 | `packages/engine-pi/src/usage.ts`: the request and response formats for a subscription's usage windows | [pi-web](https://github.com/agegr/pi-web), `lib/provider-usage.ts`, which follows [@narumitw/pi-usage](https://github.com/narumiruna/pi-extensions) | MIT, © 2026 agegr; MIT, © 2026 narumiruna |
 | `packages/server/src/web/providers/bocha.ts`: the request to 博查's web search, its freshness values, reading its answer, and keeping results to one site | [pi-web-access](https://github.com/nicobailon/pi-web-access) 0.48.0, `bocha.ts` (`mapFreshness`, `parseSearchResponse`, the domain filter) | MIT, © 2025 Nico Bailon |
 | `packages/server/src/web/providers/brave.ts`: the request to Brave's web search, its freshness codes, keeping results to one site, and taking Brave's marks out of titles and excerpts | [pi-web-access](https://github.com/nicobailon/pi-web-access) 0.48.0, `brave.ts` (`buildBraveQuery`, `matchesDomainFilters`, `stripHtml`) | MIT, © 2025 Nico Bailon |
@@ -24,6 +25,7 @@ says what, where, and under which licence. Where code was adapted, the file it l
 | `packages/ui/src/brand/svg/`: `gmail`, `google-calendar` | [gilbarbara/logos](https://github.com/gilbarbara/logos), through `@iconify-json/logos` 1.2.20 | CC0-1.0 |
 | `packages/ui/src/fonts/GeistSerif-Regular.woff2`: the Geist Serif font, for the wordmark; `prototype/fonts/GeistSerifVF.woff2`: the same font with its variable axis, for `prototype/serif.html` | [Geist](https://github.com/vercel/geist-font), through `geist` 1.9.2 | SIL OFL 1.1, © 2023 Vercel; the licence text is beside each file (`GeistSerif-OFL.txt`) |
 | `prototype/goals.html`: the telescope icon of the Goals mode (`scope` in its icon table), paths unchanged, stroke width 1.6 | [Tabler Icons](https://github.com/tabler/tabler-icons) 3.19.0, `icons/outline/telescope.svg` | MIT, © 2020-2024 Paweł Kuna |
+| `packages/ui/src/shell/icons.tsx`: the same telescope icon in the app (`scope`), its four paths unchanged and joined into one, drawn on its own 24 × 24 grid | [Tabler Icons](https://github.com/tabler/tabler-icons) 3.19.0, `icons/outline/telescope.svg` | MIT, © 2020-2024 Paweł Kuna |
 
 The logos are trademarks of their owners; see `packages/ui/src/brand/README.md`.
 

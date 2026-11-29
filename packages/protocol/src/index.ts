@@ -125,6 +125,8 @@ export interface Run {
 /** The page a request came from: its view, title, one line of what it shows, and what was selected on it. */
 export interface ViewContext {
   view: string; title?: string; summary?: string; selection?: { id: string; title?: string };
+  /** What is open on the page, when it shows one thing among many (a note): what "this page" means in the question. */
+  open?: { id: string; title?: string };
   /** Said out loud (quick talk): a transcript, and the reply is read aloud. `view` is `core.voice` when asked from no page. */
   spoken?: true;
 }
@@ -513,6 +515,11 @@ export interface SubmitRunRequest {
   requestId: string; goal: string; conversationId?: string; context?: ViewContext;
   /** Ids of files uploaded for this message (at most 10). */
   attachments?: string[];
+  /** Only without `conversationId`: the model (`provider/model`), thinking level and speed the new conversation is
+   * made with, picked before its first message. Later changes go through POST /api/conversations/:id. */
+  model?: string | null;
+  thinking?: ThinkingLevel | null;
+  speed?: "fast" | null;
 }
 export interface SubmitRunResponse { run: Run; replayed: boolean }
 /** Sources consulted during this edition. Null means there is no attributable successful read of that source.
@@ -711,7 +718,9 @@ export interface Automation {
   instruction: string;
   /** When it fires next; null when it is off. */
   nextAt: string | null;
-  lastRun: { id: string; state: RunState; at: string; reply: string | null } | null;
+  /** `error`: why it failed (the run's code). `tries`: which try of its slot this was, when not the first.
+   * `retryAt`: when it is tried again, while another try is coming (a firing that failed before doing anything). */
+  lastRun: { id: string; state: RunState; at: string; reply: string | null; error?: string; tries?: number; retryAt?: string } | null;
 }
 export interface AutomationHistory { runs: Run[]; nextCursor: string | null }
 export interface NewAutomationRequest { requestId: string; name: string; goal: string; schedule: Schedule; enabled?: boolean }

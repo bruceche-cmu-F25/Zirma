@@ -10,12 +10,13 @@ import { createHash } from "node:crypto";
 import { EventEmitter } from "node:events";
 import type { DatabaseSync } from "node:sqlite";
 import { withCoreContext } from "./context.ts";
-import { CONVERSATION_ID, ConversationError, createConversation, requireOpenSession, recordUnreadReply, titleFrom, touchConversation, updateConversation } from "./conversations.ts";
+import { CONVERSATION_ID, ConversationError, checkTuning, createConversation, requireOpenSession, recordUnreadReply, titleFrom, touchConversation, updateConversation, type Speed, type ThinkingLevel } from "./conversations.ts";
 import { appendEvent, readRunEvents, type CoreEvent } from "./events.ts";
 import { attachFiles } from "./files.ts";
 import { iso, newId } from "./ids.ts";
 import { createNotice } from "./notices.ts";
-import { resultDestination, retirePreviousEditions } from "./result-delivery.ts";
+import { resultDestination, retireFailedEditions, retirePreviousEditions } from "./result-delivery.ts";
+import { FAILED_STREAK, failedStreak, heldForRetry, scheduledAttempt } from "./automation-retries.ts";
 import { TEMPLATE_TEXT, type AutomationTemplate } from "./automation-templates.ts";
 import { localeOf } from "./settings.ts";
 import { RUN_STATES, UNFINISHED_RUN_STATES } from "./schema.ts";
@@ -80,6 +81,9 @@ export interface ViewContext {
   title?: string;
   summary?: string;
   selection?: { id: string; title?: string };
+  /** What is open on the page, when it shows one thing among many (a note, by its path): what "this page" means in
+   * the question. Not picked for this turn as a selection is, so the answer comes where answers come. */
+  open?: { id: string; title?: string };
   /** Said out loud, not typed (quick talk, docs/design/voice.md §1.2): the words are a transcript, and the reply
    * will be read aloud. `view` is then the page the user was on, or `core.voice` when there was none (the Mac's
    * figure, the hotkey). */
@@ -97,12 +101,16 @@ export function viewContext(input: unknown): ViewContext | null {
   if (typeof value !== "object" || typeof value.view !== "string" || !VIEW.test(value.view) || value.view.length > 64) throw new Error("Invalid view context");
   const selection = value.selection as Record<string, unknown> | undefined;
   if (selection !== undefined && (typeof selection !== "object" || typeof selection.id !== "string" || !selection.id || selection.id.length > 64)) throw new Error("Invalid view context");
+  // A note is named by its path, so this id may be as long as one.
+  const open = value.open as Record<string, unknown> | undefined;
+  if (open !== undefined && (typeof open !== "object" || open === null || typeof open.id !== "string" || !open.id || open.id.length > 1000)) throw new Error("Invalid view context");
   if (value.spoken !== undefined && value.spoken !== true) throw new Error("Invalid view context");
   return {
     view: value.view,
     ...(value.title !== undefined ? { title: text(value.title, 80) } : {}),
     ...(value.summary !== undefined ? { summary: text(value.summary, 300) } : {}),
     ...(selection ? { selection: { id: selection.id as string, ...(selection.title !== undefined ? { title: text(selection.title, 200) } : {}) } } : {}),
+    ...(open ? { open: { id: open.id as string, ...(open.title !== undefined ? { title: text(open.title, 200) } : {}) } } : {}),
     ...(value.spoken ? { spoken: true as const } : {}),
   };
 }
@@ -187,7 +195,48 @@ function interrupt(db: DatabaseSync, run: Run, now: number): void {
   setState(db, run, "interrupted", now, { lease_owner: null, lease_until: null, request: null });
   closeWaitingNotices(db, run.id, now);
   const event = runEvent(db, run, "interrupted", now, { attempt: run.attempt });
+  // An automation's firing that did nothing yet is tried again by the clock, so nobody is asked (automation-retries.ts).
+  if (heldForRetry(db, run)) return;
   createNotice(db, { eventSeq: event.seq, kind: "run_interrupted", payload: { runId: run.id, conversationId: run.conversationId, ...said(db, run) }, now });
+}
+
+/** Puts an ended run's result where it goes (result-delivery.ts): the Inbox, or for a chat's reply nobody asked to be
+ * told about, the conversation's unread mark.
+ * An automation's scheduled firings that keep failing are told once, at the FAILED_STREAK-th in a row, as one notice
+ * that takes the place of the earlier ones; the ones after it are not told until one goes through. */
+function tellResult(db: DatabaseSync, run: Run, outcome: RunOutcome, eventSeq: number, now: number): void {
+  const destination = resultDestination(db, run, outcome.status);
+  if (!destination) {
+    if (!run.automationId && outcome.status === "completed" && outcome.reply) recordUnreadReply(db, run.conversationId, run.id);
+    return;
+  }
+  const streak = outcome.status === "failed" && run.automationId && scheduledAttempt(run.requestId) ? failedStreak(db, run.automationId) : 0;
+  if (streak > FAILED_STREAK) return;
+  createNotice(db, {
+    eventSeq, kind: "run_result", now,
+    payload: {
+      runId: run.id, conversationId: run.conversationId, status: outcome.status, ...said(db, run), ...destination, receipts: outcome.receipts.length,
+      ...(outcome.reply ? { reply: outcome.reply.slice(0, 280) } : {}),
+      ...(outcome.error ? { error: outcome.error } : {}), ...(streak === FAILED_STREAK ? { streak } : {}),
+    },
+  });
+  if (streak === FAILED_STREAK) retireFailedEditions(db, run.automationId!, run.id);
+  if (destination.keep === "latest" && outcome.status === "completed" && run.automationId) retirePreviousEditions(db, run.automationId, run.id);
+}
+
+/** For the automations' clock: says what was held back while a firing could still be tried again, now that no try is
+ * coming. Once: a run that already has its notice is left alone. */
+export function releaseHeldRun(world: World, id: string, options: { now?: number } = {}): void {
+  const now = options.now ?? Date.now();
+  world.tx((db) => {
+    const run = load(db, id);
+    if (run.state !== "failed" && run.state !== "interrupted") return;
+    if (db.prepare("SELECT 1 FROM core_notices WHERE kind IN ('run_result', 'run_interrupted') AND json_extract(payload, '$.runId') = ? LIMIT 1").get(id)) return;
+    const event = db.prepare("SELECT seq FROM core_events WHERE run_id = ? AND kind = ? ORDER BY seq DESC LIMIT 1").get(id, `run.${run.state}`);
+    if (!event) return;
+    if (run.state === "interrupted") createNotice(db, { eventSeq: event.seq as number, kind: "run_interrupted", payload: { runId: id, conversationId: run.conversationId, ...said(db, run) }, now });
+    else if (run.outcome) tellResult(db, run, run.outcome, event.seq as number, now);
+  });
 }
 
 export interface SubmitRunInput {
@@ -202,6 +251,11 @@ export interface SubmitRunInput {
   automationId?: string;
   /** Files sent with the message (files.ts), by id: uploaded before, and no other message's. */
   attachments?: readonly string[];
+  /** For a run that starts a new conversation: the model, thinking level and speed it is made with (picked
+   * before its first message). An existing conversation is changed with updateConversation instead. */
+  model?: string | null;
+  thinking?: ThinkingLevel | null;
+  speed?: Speed | null;
   now?: number;
 }
 
@@ -216,9 +270,14 @@ export function submitRun(world: World, input: SubmitRunInput): { run: Run; repl
   if (!goal || goal.length > 8000) throw new Error("Goal must be 1–8000 characters");
   const context = viewContext(input.context);
   const attachments = [...new Set(input.attachments ?? [])];
+  const tuning = { model: input.model ?? null, thinking: input.thinking ?? null, speed: input.speed ?? null };
+  const tuned = !!(tuning.model || tuning.thinking || tuning.speed);
+  if (tuned && input.conversationId !== undefined) throw new ConversationError("invalid", "A model, thinking level or speed comes with a new conversation's first message only");
+  checkTuning(tuning);
   const hash = createHash("sha256").update(JSON.stringify({
     goal, profile: input.profile, conversationId: input.conversationId ?? null, ...(context ? { context } : {}),
     ...(input.automationId ? { automationId: input.automationId } : {}), ...(attachments.length ? { attachments } : {}),
+    ...(tuned ? { tuning } : {}),
   })).digest("hex");
   const now = input.now ?? Date.now();
   return world.tx((db) => {
@@ -229,7 +288,7 @@ export function submitRun(world: World, input: SubmitRunInput): { run: Run; repl
     }
     let conversationId = input.conversationId;
     if (conversationId) { requireOpenSession(db, conversationId); touchConversation(db, conversationId, now); }
-    else conversationId = createConversation(db, { title: titleFrom(goal), now });
+    else conversationId = createConversation(db, { title: titleFrom(goal), now, ...tuning });
     const id = newId();
     db.prepare(`INSERT INTO core_runs (id, request_id, request_hash, conversation_id, goal, profile, state, created_at, updated_at, context, automation_id)
       VALUES (?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?)`).run(id, input.requestId, hash, conversationId, goal, input.profile, iso(now), iso(now), context ? JSON.stringify(context) : null, input.automationId ?? null);
@@ -322,19 +381,8 @@ export function finishRun(world: World, id: string, owner: string, result: Omit<
     closeWaitingNotices(db, id, now);
     touchConversation(db, run.conversationId, now);
     const event = runEvent(db, run, result.status, now, { receipts: receipts.length });
-    const destination = resultDestination(db, run, result.status);
-    if (destination) {
-      createNotice(db, {
-        eventSeq: event.seq, kind: "run_result", now,
-        payload: {
-          runId: id, conversationId: run.conversationId, status: result.status, ...said(db, run), ...destination, receipts: receipts.length,
-          ...(outcome.reply ? { reply: outcome.reply.slice(0, 280) } : {}),
-        },
-      });
-      if (destination.keep === "latest" && result.status === "completed" && run.automationId) retirePreviousEditions(db, run.automationId, id);
-    } else if (!run.automationId && result.status === "completed" && outcome.reply) {
-      recordUnreadReply(db, run.conversationId, id);
-    }
+    // An automation's firing that failed before doing anything is tried again, and not told while a try is coming.
+    if (!(result.status === "failed" && heldForRetry(db, run, result.error))) tellResult(db, run, outcome, event.seq, now);
     return detailRun(db, id);
   });
 }
