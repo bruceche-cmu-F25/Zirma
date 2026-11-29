@@ -8,6 +8,7 @@ import type { CoreEvent, Run } from "@zirma/protocol";
 import type { HistoryEntry, NotePage, NotesSnapshot, PageDetail, Suggestion, TidyStart, TidyState } from "@zirma/module-notes/types";
 import { PAGE_ICONS } from "@zirma/module-notes/types";
 import { useClient } from "../../client.tsx";
+import { useNotesAddresses } from "./addresses.ts";
 import { intlLocale, t } from "../../i18n/index.ts";
 import { Icon } from "../../shell/icons.tsx";
 import { when } from "../../shell/Nav.tsx";
@@ -145,6 +146,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts }
   receipts?: Readonly<Record<string, readonly CoreEvent[]>>;
 }) {
   const api = useClient();
+  const notes = useNotesAddresses();
   const op = useOp();
   const pages = useMemo(() => snapshot?.pages ?? [], [snapshot]);
   // The item is a page, and after `#`, one to-do on it to bring into view (from the todo list).
@@ -385,7 +387,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts }
     if (!text) madeHere.current.add(made.id);
     if (text) {
       const found = await api.query<PageDetail>("note.page", { id: made.id });
-      await fetch("/api/notes/save", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ library: found.library, id: made.id, base: found.fp, text }) });
+      await notes.save({ library: found.library, id: made.id, base: found.fp, text });
     }
     if (parent) setOpen((was) => new Set(was).add(parent));
     openNew(made.id);
@@ -415,11 +417,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts }
     if (!fp) return;
     setStarting({ page: id, id: null });
     setTidyNote(null);
-    let answer: TidyStart | null = null;
-    try {
-      const response = await fetch("/api/notes/tidy", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ library: detail.library, id, fp }) });
-      if (response.status === 200 || response.status === 409) answer = await response.json() as TidyStart;
-    } catch { answer = null; }
+    const answer = await notes.tidy({ library: detail.library, id, fp });
     if (answer?.ok) {
       // Known by its id from here on: finished quickly, it may come back already under the page's new name.
       shownTidy.current = { id: answer.id, page: id };
@@ -690,7 +688,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts }
               {page && !page.zirma && <button type="button" role="menuitem" onClick={() => { setMenu(null); void newPage(page.id); }}>{t("notes.newSub")}</button>}
               {page && !page.zirma && page.file && <button type="button" role="menuitem" onClick={() => setMenu("icon")}>{detail?.icon ? t("notes.icon.change") : t("notes.icon.add")}</button>}
               {page && !page.zirma && <button type="button" role="menuitem" onClick={() => { setMoveFilter(""); setMenu("move"); }}>{t("notes.moveTo")}</button>}
-              {onThisMac && <button type="button" role="menuitem" onClick={() => { setMenu(null); void fetch("/api/notes/reveal", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: at }) }); }}>{t("notes.reveal")}</button>}
+              {onThisMac && <button type="button" role="menuitem" onClick={() => { setMenu(null); void notes.reveal(at ?? undefined); }}>{t("notes.reveal")}</button>}
               {page?.zirma && page.file && <button type="button" role="menuitem" onClick={() => void adopt()}>{t("notes.kept.adopt")}</button>}
               {page?.file !== false && page && <button type="button" role="menuitem" className="nt-bad" onClick={() => void remove()}>{t("notes.delete")}</button>}
             </div>}
