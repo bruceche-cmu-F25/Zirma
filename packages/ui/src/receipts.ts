@@ -61,6 +61,9 @@ export function describeReceipt(event: CoreEvent): string {
       if (!memory) return event.kind;
       return t(memory.how === "noted" ? "mem.noted" : memory.how === "forgot" ? "mem.forgot" : "mem.ask") + memory.fact;
     }
+    // A page of the notes, by its name (the last part of its path).
+    case "note.created": return t("rcpt.note.created", { title: String(event.payload.page ?? "").split("/").pop() ?? "" });
+    case "note.edited": return t("rcpt.note.edited", { title: String(event.payload.page ?? "").split("/").pop() ?? "" });
     case "file.changed": return t(event.payload.created ? "rcpt.fileNew" : "rcpt.file", { path: String(event.payload.path), added: Number(event.payload.added) || 0, removed: Number(event.payload.removed) || 0 });
     default: return event.kind;
   }

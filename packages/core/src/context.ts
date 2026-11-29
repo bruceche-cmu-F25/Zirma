@@ -26,3 +26,8 @@ export function withDefaultActor<T>(actor: Actor, action: () => T): T {
 export function coreContext(): CoreContext | undefined {
   return storage.getStore();
 }
+
+/** The run that is acting now: set while one of its tools is being called, null anywhere else. */
+export function actingRun(): string | null {
+  return storage.getStore()?.run?.id ?? null;
+}

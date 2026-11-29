@@ -20,7 +20,7 @@
  * The bar is a row of the page, not something floating over it, so nothing on the page is ever under it. Only the
  * card, the suggestions and what was found sit over the page, and only for a while.
  */
-import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent } from "react";
 import type { CoreEvent, Proposal, Run, StateResponse } from "@zirma/protocol";
 import { api, newRequestId } from "../api.ts";
 import { Request } from "../Conversation.tsx";
@@ -47,6 +47,11 @@ import { readLine, type Reading } from "./read.ts";
 import { calendarTarget, dayChoices, localToday, put, PutRefused, whenText, type Put } from "./take.ts";
 import "./ask.css";
 import { snapshotOf } from "../modules.ts";
+import { pastedWords } from "./pasted.ts";
+
+/** Pasted words that do not belong in a one-line field: more than one line of them, or a great many. They go with
+ * the message as a chip above the bar instead (notes-zirma.md 2.2). One line (an address, a sentence) is typed in. */
+const tooMuchForOneLine = (text: string) => text.split(/\r?\n/).filter((line) => line.trim()).length > 1 || [...text].length > 300;
 
 /** How many found things are listed above the bar; typing more narrows them. */
 const FOUND = 6;
@@ -236,14 +241,16 @@ export function AskBar({ state, selected, figure, suggestions, dock, find, page,
   }, [confirmed, run?.id]);
 
   // Clicking away: the suggestions go, and a card whose turn is over folds. One still going or waiting stays.
+  // On the click, not on the press: what is over the page's foot can push a row of the page down (a page's own
+  // notice), and folding it under a pressed button would move the button from under the pointer before the click.
   useEffect(() => {
-    const away = (event: PointerEvent) => {
+    const away = (event: MouseEvent) => {
       if (root.current?.contains(event.target as Node)) return;
       setFocused(false);
       if (where === "over") setCard(false);
     };
-    document.addEventListener("pointerdown", away);
-    return () => document.removeEventListener("pointerdown", away);
+    document.addEventListener("click", away, true);
+    return () => document.removeEventListener("click", away, true);
   }, [where]);
 
   // "/" puts the cursor in the bar, from anywhere that is not a field.
@@ -347,7 +354,11 @@ export function AskBar({ state, selected, figure, suggestions, dock, find, page,
     event?.preventDefault();
     // Files alone are a message too; words about a picked thing take no files.
     const files = about ? [] : attachments.ids;
-    const goal = text.trim() || (files.length ? t("attach.look") : "");
+    // Words pasted in go with it as a chip. On the notes page that is how a page is made of them: the message says
+    // so, with whatever was typed beside it ("only the conclusions").
+    const words = about ? undefined : attachments.items.find((item) => item.words && item.state === "ready")?.words;
+    const keep = !!words && !!find.notes;
+    const goal = keep ? `${t("ask.paste.keep")}${text.trim() ? `${t("ask.paste.with")}${text.trim()}` : ""}` : text.trim() || (files.length ? t("attach.look") : "");
     if (!goal || sending || attachments.busy) return;
     setSending(true);
     setError(null);
@@ -362,7 +373,7 @@ export function AskBar({ state, selected, figure, suggestions, dock, find, page,
       return;
     }
     onAsk(goal, files)
-      .then(() => { if (text === draft) setDraft(""); attachments.clear(); setCard(true); })
+      .then(() => { if (text === draft) setDraft(""); attachments.clear(); pastedWords.sent(words ?? null); setCard(true); })
       .catch((reason: Error) => setError(reason.message))
       .finally(() => setSending(false));
   };
@@ -398,6 +409,18 @@ export function AskBar({ state, selected, figure, suggestions, dock, find, page,
     if (card && where === "over") setCard(false);
     else { setFocused(false); field.current?.blur(); if (dock && !draft) onBack?.(); }
   };
+
+  // Words pasted into the bar: one line goes into the field as typed; more become a chip above it.
+  const onPaste = (event: ClipboardEvent) => {
+    if (event.clipboardData.files.length) { attachments.onPaste(event); return; }
+    const text = event.clipboardData.getData("text/plain");
+    if (!tooMuchForOneLine(text)) return;
+    event.preventDefault();
+    attachments.addWords(text.trim());
+    setFocused(true);
+  };
+  // The page made from pasted words was taken back (notes): they are in the bar again.
+  useEffect(() => pastedWords.onBack((text) => { attachments.addWords(text); field.current?.focus(); }), []);
 
   const hasMessage = !!draft.trim() || (!about && attachments.items.length > 0);
   const showCard = card && !!run;
@@ -474,7 +497,7 @@ export function AskBar({ state, selected, figure, suggestions, dock, find, page,
           {error && <p className="problem small ask-error" role="alert">{error}</p>}
         </div>
       )}
-      <form className="ask-form" onSubmit={(event) => { event.preventDefault(); go(lit); }} onPaste={about ? undefined : attachments.onPaste} onDrop={about ? undefined : attachments.onDrop} onDragOver={about ? undefined : attachments.onDragOver}>
+      <form className="ask-form" onSubmit={(event) => { event.preventDefault(); go(lit); }} onPaste={about ? undefined : onPaste} onDrop={about ? undefined : attachments.onDrop} onDragOver={about ? undefined : attachments.onDragOver}>
         {dock
           ? <button type="button" className="icon-btn" onClick={onBack} aria-label={t("ask.back")} title={t("ask.back")}><Icon name="down" /></button>
           : <button type="button" className="ask-figure" onClick={onOpen} aria-label={t("fab.open", { key: `${MOD}.` })} title={t("fab.open", { key: `${MOD}.` })}><Figure state={figure} size={28} anchor /></button>}

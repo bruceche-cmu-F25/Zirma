@@ -268,7 +268,7 @@ const PAGES: PageDef[] = [
       const page = id ? snapshot?.pages.find((one) => one.id === id && one.file) : undefined;
       return page && { id: page.id, title: page.title };
     },
-    render: ({ snapshot, item, go, side, state }) => <Notes snapshot={snapshot} item={item} go={go} side={side} todos={snapshotOf(state, "todo")?.todos} />,
+    render: ({ snapshot, item, go, side, state }) => <Notes snapshot={snapshot} item={item} go={go} side={side} todos={snapshotOf(state, "todo")?.todos} runs={state.runs} receipts={state.receipts} />,
   }),
   {
     key: "core.automations", get title() { return t("page.automations"); }, icon: "clock", k: "green", group: "modules", side: true,
