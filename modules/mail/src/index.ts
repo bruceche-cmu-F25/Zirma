@@ -244,6 +244,20 @@ function notConnected(world: World): string | null {
   return null;
 }
 
+/** The messages a run's words point at by id, "(mail:ID)", or that it opened, and that are still in the mailbox:
+ * who sent each, and its key on the Mail page (`<account>|<id>`). */
+export function citedToday(read: ReadonlyArray<{ id: string }> | null | undefined, reply: string,
+  messages: ReadonlyArray<{ id: string; account: string; from: string; subject: string }>): Array<{ id: string; from: string; subject: string; key: string }> {
+  const ids = new Set(read?.map((message) => message.id));
+  for (const match of reply.matchAll(/[(（]\s*(?:mail|邮件)\s*[:：]\s*([\w-]{1,64})\s*[)）]/gi)) ids.add(match[1]!);
+  return messages.filter((message, index, all) => ids.has(message.id) && all.findIndex((other) => other.id === message.id) === index)
+    .map(({ id, account, from, subject }) => ({ id, from, subject, key: `${account}|${id}` }));
+}
+
+/** The messages the Mail page shows: what is in the inbox, and what was starred, marked important or kept. */
+const shownMessages = (world: World) => world.db.prepare(`SELECT ${MESSAGE_SUMMARY} FROM ${VISIBLE_MAIL}
+  WHERE visible_inbox = 1 OR starred = 1 OR important = 1 OR local_saved = 1 ORDER BY received_at DESC`).all().map(toMessage);
+
 export const mailModule = defineModule({
   id: "mail",
   title: "Mail",
@@ -326,11 +340,11 @@ export const mailModule = defineModule({
     "To send or reply, propose it (mail_send inside `propose`): the user reads the whole email and nothing is sent until they accept. You cannot archive or delete mail.",
     "Asked from the Mail page to draft or reply (the selected item is the message's id): read it with mail_read, write the whole email yourself and propose it at once, one mail_send with reply_to. The user's few words are what it should say, not its text; with no words, write the reply that fits. Do not ask first unless a wrong guess would matter: they read and edit the draft before it goes. Answer in the language of the email you reply to, short and plain, in the user's voice, and after proposing say one short line.",
   ].join(" "),
-  snapshot(world): MailSnapshot {
-    const messages = world.db.prepare(`SELECT ${MESSAGE_SUMMARY} FROM ${VISIBLE_MAIL}
-      WHERE visible_inbox = 1 OR starred = 1 OR important = 1 OR local_saved = 1 ORDER BY received_at DESC`).all().map(toMessage);
-    return { messages, sources: mailSources(world), sent: listSent(world) };
+  sourcesToday(world, read, reply) {
+    const cited = citedToday(read.mail as Array<{ id: string }> | null | undefined, reply, shownMessages(world));
+    return cited.length ? { cited } : {};
   },
+  snapshot: (world): MailSnapshot => ({ messages: shownMessages(world), sources: mailSources(world), sent: listSent(world) }),
   sync: { everyMs: 30 * 60_000, onEvents: ["connection.connected", "connection.updated", "connection.disconnected"], run: syncMail },
   deliver(world, outbound, services, signal) {
     switch (outbound.action) {

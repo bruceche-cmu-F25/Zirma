@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Clip } from "@zirma/module-links/types";
 import { parseLinkPaste } from "@zirma/module-links/url";
-import { legacyShareClip, linkSaveFields } from "../src/linkShareCompat.ts";
-import { clipSections } from "../src/clipSections.ts";
+import { legacyShareClip, linkSaveFields } from "../src/pages/link/linkShareCompat.ts";
+import { clipSections } from "../src/pages/link/clipSections.ts";
 import { linkParts } from "../src/links.ts";
 import { startLayout } from "../src/shell/layout.ts";
 

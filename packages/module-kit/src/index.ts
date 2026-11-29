@@ -169,6 +169,11 @@ export interface ZirmaModule {
   proposed?(world: World, proposal: { id: string; steps: readonly ProposalStep[]; replaced: readonly ProposalStep[] }): string | void;
   /** What a device needs to draw this module right now. JSON. */
   snapshot?(world: World): unknown;
+  /** What a finished run read of the user's things is kept as it was read (the home node's record of the run's
+   * sources, by name: `calendar`, `mail`, …). A module may say where its own are today: an event's colour now, the
+   * key of a message that is still in the mailbox. What it returns is laid over the record; something that has
+   * gone gets nothing. `reply` is what the run said. */
+  sourcesToday?(world: World, read: Readonly<Record<string, unknown>>, reply: string): Record<string, unknown>;
   /** For a module that mirrors an outside service (a calendar, a mailbox): the home node calls `run` now and then,
    * and when a device asks for fresh data. It reads through `services` and writes its own tables; a failure is the
    * module's to record (say, per account) so its page can say what went wrong. Never called concurrently. */

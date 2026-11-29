@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { CORE_MIGRATIONS, listEvents as coreEvents, openWorld, type World } from "@zirma/core";
 import { ServiceError, type GoogleService } from "@zirma/module-kit";
-import { calendarModule, describeEvents, mapEvent, mirrorWindow, syncCalendar, type CalendarSnapshot } from "../src/index.ts";
+import { calendarModule, describeEvents, eventsToday, mapEvent, mirrorWindow, syncCalendar, type CalendarSnapshot } from "../src/index.ts";
 
 const world = (): World => openWorld(":memory:", [...CORE_MIGRATIONS, ...calendarModule.migrations]);
 /** Local time on the home node, as Google would send it (an instant). 2026-11-19 is a Thursday. */
@@ -127,4 +127,13 @@ test("the mirror holds this month and the next, whole, with a week on either sid
   assert.deepEqual(mirrorWindow("2026-11-19"), { from: "2026-10-25", to: "2027-01-07" });
   assert.deepEqual(mirrorWindow("2026-12-01"), { from: "2026-11-24", to: "2027-02-07" }, "on the 1st: still a week back, and across the year");
   assert.deepEqual(mirrorWindow("2027-01-31"), { from: "2026-12-25", to: "2027-03-07" }, "February ends on its own last day");
+});
+
+test("events a run read get the colour they have in the calendar today; one that has gone keeps none", () => {
+  const read = [{ id: "kept", title: "Lecture" }, { id: "gone", title: "Cancelled" }];
+  assert.deepEqual(eventsToday(read, [{ id: "kept", k: "violet" }, { id: "other", k: "blue" }]), [{ id: "kept", title: "Lecture", k: "violet" }, { id: "gone", title: "Cancelled" }]);
+  assert.equal(eventsToday(null, [{ id: "kept", k: "violet" }]), null, "a calendar that could not be read stays unread");
+  const w = world();
+  assert.deepEqual(calendarModule.sourcesToday!(w, { calendar: read, mail: null }, ""), { calendar: read }, "an empty calendar colours nothing");
+  w.close();
 });

@@ -225,6 +225,14 @@ export function calendarSnapshot(world: World): CalendarSnapshot {
   return { today, from, to, events: listEvents(world, from, to), pending: pendingChanges(world), sources: calendarSources(world) };
 }
 
+/** An event a run read, as the home node kept it; `k` is its colour slot in the calendar now. */
+interface ReadEvent { id: string; k?: string }
+/** The events a run read, each with the colour it has in the calendar today. One that has since gone keeps none. */
+export function eventsToday<E extends ReadEvent>(read: readonly E[] | null | undefined, events: ReadonlyArray<{ id: string; k: string }>): E[] | null {
+  const colours = new Map(events.map((event) => [event.id, event.k]));
+  return read?.map((event) => (colours.has(event.id) ? { ...event, k: colours.get(event.id)! } : event)) ?? null;
+}
+
 export const calendarModule = defineModule({
   id: "calendar",
   title: "Calendar",
@@ -260,6 +268,7 @@ export const calendarModule = defineModule({
     "Propose straight away from what they said, without asking first: an event with no end is one hour unless its kind suggests otherwise (an exam is two or three), a part of the day with no hour (\"afternoon\") is a hold over that part, and times are the user's local time. Say what you assumed in the summary; they change it there.",
   ].join(" "),
   snapshot: calendarSnapshot,
+  sourcesToday: (world, read) => ({ calendar: eventsToday(read.calendar as ReadEvent[] | null | undefined, calendarSnapshot(world).events) }),
   sync: { everyMs: 5 * 60_000, run: syncCalendar },
   deliver: deliverCalendar,
 });

@@ -1,0 +1,88 @@
+/** What a page of the workspace is, to the shell: its name and lines, and how it is drawn (`PageDef`), and what it is
+ * handed when it is (`PageProps`). A module's interface writes its pages against this (pages/<module>/page.tsx); the
+ * shell collects them into one table (pages.tsx). */
+import type { ReactNode } from "react";
+import type { Area, StateResponse } from "@zirma/protocol";
+import type { ChatProps } from "../Chats.tsx";
+import type { DevProps } from "../Dev.tsx";
+import type { NamePreference } from "../General.tsx";
+import type { Key } from "../i18n/index.ts";
+import type { ModuleId, ModuleSnapshots } from "../modules.ts";
+import type { PageLine } from "./about.ts";
+import type { IconName } from "./icons.tsx";
+
+export interface PageProps<S = unknown> extends NamePreference {
+  /** A module page's own snapshot (see `modulePage`); nothing a core page reads. */
+  snapshot: S;
+  /** Reload the current snapshot after a user action. */
+  refresh(): void;
+  /** Subjects (like `todo:abc`) Zirma changed in the last few seconds. */
+  fresh: ReadonlySet<string>;
+  /** The shared areas of life (core's kernel), for pages that sort by them. */
+  areas: Area[];
+  /** Core pages only: the whole state, and ways to reach the rest of the workspace. */
+  state: StateResponse;
+  focus: string | null;
+  onFocused(): void;
+  openConversation(conversationId: string, runId?: string): void;
+  /** To another page, and to one thing on it: an Inbox item (`p:…`), a letter (`<account>|<id>`). */
+  go(page: string, item?: string): void;
+  /** The thing a page was asked to bring up, and how it says it has. Mail's; the Inbox has `focus`. */
+  item: string | null;
+  onItem(): void;
+  /** The Code page: its open session and what a conversation needs. */
+  dev: Omit<DevProps, "state">;
+  /** The Chats page: the open conversation and what a conversation needs (docs/design/chat.md). */
+  chat: ChatProps;
+  /** The bar under the page: where words about a thing picked on this page are written. */
+  line: PageLine;
+  /** For a page with `side`: where its own side column goes (the sidebar's place; it slides in and out of view there,
+   * and stays the page's while the user looks at the pages list), or null when there is no sidebar (a phone, the
+   * sidebar folded). Then the page keeps its column inside itself. */
+  side: HTMLElement | null;
+}
+
+export interface PageDef<S = unknown> {
+  /** `<module>.<view>`, as the home node names the view. */
+  key: string;
+  title: string;
+  icon: IconName;
+  /** Category colour slot (tokens.css `data-k`). */
+  k: string;
+  /** Sidebar group. Today ("today") has its own row at the top of daily navigation. "dev" and "goals" are
+   * workspaces of their own, switched to from the top bar. */
+  group: "today" | "work" | "modules" | "dev" | "goals" | "system";
+  /** The page draws its own top (no title and summary above it), and Zirma's panel steps aside for it. */
+  bare?: boolean;
+  /** A bare page that is not itself a conversation keeps Zirma where the other pages have it (Notes): the ask bar
+   * under the page, and the panel beside it when opened. */
+  ask?: boolean;
+  /** The page brings its own side column (Notes: its page tree). While it is open the sidebar's pages list slides
+   * away and the page's column takes its place, with a row back to the list at its top. Not a mode: leaving the page
+   * brings the list back. */
+  side?: boolean;
+  /** A number for the sidebar, or nothing. */
+  badge?(snapshot: S, state: StateResponse): number | undefined;
+  /** A small mark beside the name: something new waits to be read there (Chats: a reply not yet read). */
+  dot?(snapshot: S, state: StateResponse): boolean;
+  /** One plain line under the page title: the facts. It also tells Zirma what you were looking at when you ask. */
+  summary?(snapshot: S, state: StateResponse): string;
+  /** What the quiet line beside the page's name says when it is not the summary: 今天 shows the date, since its
+   * facts are the page itself. */
+  topline?(state: StateResponse): string;
+  /** Zirma's line about the page, shown under its name while nothing is going on. A few words: how many things,
+   * not a sentence about them. */
+  headline?(snapshot: S, state: StateResponse): string;
+  /** What is open on the page, when it shows one thing among many (Notes: the page being read). A question asked
+   * from here carries it, so "this page" needs no name. */
+  open?(snapshot: S, item: string | null): { id: string; title?: string } | undefined;
+  /** Questions worth asking from this page, most useful first; the chips above the composer. */
+  suggestions?(snapshot: S, state: StateResponse): Key[];
+  render(props: PageProps<S>): ReactNode;
+}
+
+/** A module's page: its lines and its body get that module's snapshot, typed. The registry keeps every page as a plain
+ * `PageDef`; the shell hands each page `state.modules[moduleOf(page)]`, which the key makes this module's. */
+export function modulePage<K extends ModuleId>(_module: K, page: PageDef<ModuleSnapshots[K] | undefined> & { key: `${K}.${string}` }): PageDef {
+  return page as unknown as PageDef;
+}

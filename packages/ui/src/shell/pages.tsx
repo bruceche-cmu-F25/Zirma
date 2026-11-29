@@ -1,160 +1,39 @@
-/** The workspace's pages. A module's page is one of its views: the home node says which exist (StateResponse.views),
- * this registry says how to draw them, and the page gets only its own module's snapshot and the shared helpers.
- * Core pages (`core.*`: the inbox, later automations) belong to the shell and read the core's state.
+/** The workspace's pages, as one table. A module's page is one of its views: the home node says which exist
+ * (StateResponse.views), and the module's own folder says how to draw them (pages/<module>/page.tsx). Adding a module's
+ * interface is adding its folder and one line to the table below. The pages that belong to the shell (`core.*`:
+ * today, the inbox, automations, chats, coding, settings) are written here and read the core's state.
  */
-import type { ReactNode } from "react";
-import type { Area, StateResponse, ViewContext } from "@zirma/protocol";
-import type { CalendarSnapshot } from "@zirma/module-calendar/types";
-import type { MailSnapshot } from "@zirma/module-mail/types";
-import type { TodoSnapshot } from "@zirma/module-todo/types";
+import type { StateResponse, ViewContext } from "@zirma/protocol";
 import { Automations } from "../Automations.tsx";
-import { Calendar } from "../Calendar.tsx";
-import { Mail } from "../Mail.tsx";
 import { automationTitle, whenText } from "../automationText.ts";
-import type { DevProps } from "../Dev.tsx";
-import { sessionsOf } from "../sessions.ts";
-import { lazyPage } from "./lazyPage.tsx";
-import type { NamePreference } from "../General.tsx";
+import { Chats, dailyConversations } from "../Chats.tsx";
 import { Inbox } from "../Inbox.tsx";
-import { Links } from "../Links.tsx";
+import { intlLocale, t } from "../i18n/index.ts";
+import { calendarPages } from "../pages/calendar/page.tsx";
+import { goalPages } from "../pages/goal/page.tsx";
+import { linkPages } from "../pages/link/page.tsx";
+import { mailPages } from "../pages/mail/page.tsx";
+import { notePages } from "../pages/note/page.tsx";
+import { todoPages } from "../pages/todo/page.tsx";
+import { sessionsOf } from "../sessions.ts";
 import { Today } from "../Today.tsx";
-import { Todos } from "../Todos.tsx";
-import { intlLocale, t, type Key } from "../i18n/index.ts";
-import type { PageLine } from "./about.ts";
 import { inboxItems, waitingCount } from "./inbox.ts";
-import type { IconName } from "./icons.tsx";
+import { lazyPage } from "./lazyPage.tsx";
+import type { PageDef } from "./page.ts";
 import { todayModel, todaySummary } from "./today.ts";
-import { snapshotOf, type ModuleId, type ModuleSnapshots } from "../modules.ts";
+
+export type { PageDef, PageProps } from "./page.ts";
 
 // Loaded when first opened (lazyPage.tsx): the two pages with the most code of their own that a window may never show.
 const Dev = lazyPage(() => import("../Dev.tsx").then((module) => module.Dev));
 const Settings = lazyPage(() => import("../Settings.tsx").then((module) => module.Settings));
-// The notes page brings its editor (ProseMirror); it loads when notes are first opened.
-import { Chats, dailyConversations, type ChatProps } from "../Chats.tsx";
-const Notes = lazyPage(() => import("../notes/Notes.tsx").then((module) => module.Notes));
-// The Goals mode shares the notes' editor; it loads when the mode is first opened.
-const Goals = lazyPage(() => import("../goals/Goals.tsx").then((module) => module.Goals));
-
-export interface PageProps<S = unknown> extends NamePreference {
-  /** A module page's own snapshot (see `modulePage`); nothing a core page reads. */
-  snapshot: S;
-  /** Reload the current snapshot after a user action. */
-  refresh(): void;
-  /** Subjects (like `todo:abc`) Zirma changed in the last few seconds. */
-  fresh: ReadonlySet<string>;
-  /** The shared areas of life (core's kernel), for pages that sort by them. */
-  areas: Area[];
-  /** Core pages only: the whole state, and ways to reach the rest of the workspace. */
-  state: StateResponse;
-  focus: string | null;
-  onFocused(): void;
-  openConversation(conversationId: string, runId?: string): void;
-  /** To another page, and to one thing on it: an Inbox item (`p:…`), a letter (`<account>|<id>`). */
-  go(page: string, item?: string): void;
-  /** The thing a page was asked to bring up, and how it says it has. Mail's; the Inbox has `focus`. */
-  item: string | null;
-  onItem(): void;
-  /** The Code page: its open session and what a conversation needs. */
-  dev: Omit<DevProps, "state">;
-  /** The Chats page: the open conversation and what a conversation needs (docs/design/chat.md). */
-  chat: ChatProps;
-  /** The bar under the page: where words about a thing picked on this page are written. */
-  line: PageLine;
-  /** For a page with `side`: where its own side column goes (the sidebar's place; it slides in and out of view there,
-   * and stays the page's while the user looks at the pages list), or null when there is no sidebar (a phone, the
-   * sidebar folded). Then the page keeps its column inside itself. */
-  side: HTMLElement | null;
-}
-
-export interface PageDef<S = unknown> {
-  /** `<module>.<view>`, as the home node names the view. */
-  key: string;
-  title: string;
-  icon: IconName;
-  /** Category colour slot (tokens.css `data-k`). */
-  k: string;
-  /** Sidebar group. Today ("today") has its own row at the top of daily navigation. "dev" and "goals" are
-   * workspaces of their own, switched to from the top bar. */
-  group: "today" | "work" | "modules" | "dev" | "goals" | "system";
-  /** The page draws its own top (no title and summary above it), and Zirma's panel steps aside for it. */
-  bare?: boolean;
-  /** A bare page that is not itself a conversation keeps Zirma where the other pages have it (Notes): the ask bar
-   * under the page, and the panel beside it when opened. */
-  ask?: boolean;
-  /** The page brings its own side column (Notes: its page tree). While it is open the sidebar's pages list slides
-   * away and the page's column takes its place, with a row back to the list at its top. Not a mode: leaving the page
-   * brings the list back. */
-  side?: boolean;
-  /** A number for the sidebar, or nothing. */
-  badge?(snapshot: S, state: StateResponse): number | undefined;
-  /** A small mark beside the name: something new waits to be read there (Chats: a reply not yet read). */
-  dot?(snapshot: S, state: StateResponse): boolean;
-  /** One plain line under the page title: the facts. It also tells Zirma what you were looking at when you ask. */
-  summary?(snapshot: S, state: StateResponse): string;
-  /** What the quiet line beside the page's name says when it is not the summary: 今天 shows the date, since its
-   * facts are the page itself. */
-  topline?(state: StateResponse): string;
-  /** Zirma's line about the page, shown under its name while nothing is going on. A few words: how many things,
-   * not a sentence about them. */
-  headline?(snapshot: S, state: StateResponse): string;
-  /** What is open on the page, when it shows one thing among many (Notes: the page being read). A question asked
-   * from here carries it, so "this page" needs no name. */
-  open?(snapshot: S, item: string | null): { id: string; title?: string } | undefined;
-  /** Questions worth asking from this page, most useful first; the chips above the composer. */
-  suggestions?(snapshot: S, state: StateResponse): Key[];
-  render(props: PageProps<S>): ReactNode;
-}
 
 /** The automation that fires next, if any is on. */
-/** Today's calendar as the page's lines need it: what is left today, tomorrow's count, and this week's. */
-function calendarCounts(snapshot: CalendarSnapshot | undefined, now: number = Date.now()) {
-  const { today = "", events = [], sources = [] } = snapshot ?? {};
-  const [y, m, d] = (today || "1970-01-01").split("-").map(Number);
-  const day = (offset: number) => { const date = new Date(y, m - 1, d + offset); return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`; };
-  const sinceMonday = (new Date(y, m - 1, d).getDay() + 6) % 7;
-  const monday = day(-sinceMonday), sunday = day(6 - sinceMonday);
-  const mine = events.filter((event) => event.response !== "declined");
-  const todays = mine.filter((event) => event.startDate <= today && event.endDate >= today);
-  const left = todays.filter((event) => event.start && event.startDate === today && Date.parse(event.end ?? event.start) > now).sort((a, b) => a.start!.localeCompare(b.start!));
-  return {
-    sources, today: todays.length, left, broken: sources.some((source) => source.error),
-    tomorrow: mine.filter((event) => event.startDate <= day(1) && event.endDate >= day(1)).length,
-    week: mine.filter((event) => event.endDate >= monday && event.startDate <= sunday).length,
-  };
-}
-
-/** The page counts unread mail across categories; the sidebar badge tracks the primary inbox. */
-function unreadMail(snapshot: MailSnapshot | undefined) {
-  const { messages = [], sources = [] } = snapshot ?? {};
-  const inbox = messages.filter((message) => message.inInbox !== false);
-  const unread = inbox.filter((message) => message.unread);
-  return { sources, canRead: sources.some((source) => source.canRead !== false), all: inbox.length, unread: unread.length,
-    primaryUnread: unread.filter((message) => message.category === "primary").length, broken: sources.some((source) => source.error) };
-}
-
 function soonest(state: StateResponse) {
   return (state.automations ?? []).filter((automation) => automation.enabled && automation.nextAt).sort((a, b) => a.nextAt!.localeCompare(b.nextAt!))[0];
 }
 
-/** Counts the todo page and its lines share. A range running today counts as due today. */
-function todoCounts(snapshot: TodoSnapshot | undefined) {
-  const { todos = [], today = "" } = snapshot ?? {};
-  // Zirma's suggestions are not todos until the user keeps them.
-  const open = todos.filter((todo) => !todo.done && !todo.suggested);
-  const runsToday = (todo: (typeof open)[number]) => !!todo.due && (todo.due === today || (!!todo.startDate && todo.startDate <= today && todo.due >= today));
-  return {
-    open: open.length,
-    late: open.filter((todo) => !!todo.due && todo.due < today && !runsToday(todo)).length,
-    today: open.filter(runsToday).length,
-  };
-}
-
-/** A module's page: its lines and its body get that module's snapshot, typed. The registry keeps every page as a plain
- * `PageDef`; the shell hands each page `state.modules[moduleOf(page)]`, which the key makes this module's. */
-function modulePage<K extends ModuleId>(_module: K, page: PageDef<ModuleSnapshots[K] | undefined> & { key: `${K}.${string}` }): PageDef {
-  return page as unknown as PageDef;
-}
-
+/** In the order the sidebar lists them until the user says otherwise (Settings → General → Pages). */
 const PAGES: PageDef[] = [
   // First, so it is where the app opens: what is next and where to go in (docs/design/today-and-inbox.md).
   {
@@ -188,88 +67,11 @@ const PAGES: PageDef[] = [
       <Inbox state={state} focus={focus} onFocused={onFocused} onOpenConversation={openConversation} line={line} />
     ),
   },
-  modulePage("calendar", {
-    key: "calendar.week", get title() { return t("page.calendar"); }, icon: "cal", k: "now", group: "work",
-    summary: (snapshot) => {
-      const counts = calendarCounts(snapshot);
-      return counts.sources.length ? t("cal.sum", { today: counts.today, week: counts.week }) : t("src.notConnected.cal");
-    },
-    headline: (snapshot) => {
-      const counts = calendarCounts(snapshot);
-      if (!counts.sources.length) return t("head.cal.connect");
-      if (counts.broken) return t("head.cal.error");
-      const next = counts.left[0];
-      if (next) return t("head.cal.next", { at: new Date(next.start!).toTimeString().slice(0, 5), title: next.title, n: counts.left.length - 1 });
-      return t(counts.today ? "head.cal.doneToday" : "head.cal.free", { n: counts.tomorrow });
-    },
-    suggestions: (snapshot) => calendarCounts(snapshot).sources.length ? ["sug.cal.afternoon", "sug.cal.freeDay", "sug.cal.tomorrow"] : [],
-    render: ({ snapshot, line, state }) => <Calendar snapshot={snapshot} line={line} proposals={state.proposals} />,
-  }),
-  modulePage("todo", {
-    key: "todo.list", get title() { return t("page.todos"); }, icon: "todo", k: "blue", group: "work",
-    badge: (snapshot) => snapshot?.todos.filter((todo) => !todo.done && !todo.suggested).length,
-    summary: (snapshot) => {
-      const { open, late } = todoCounts(snapshot);
-      return open ? t("page.todos.open", { n: open }) + (late ? t("page.todos.late", { n: late }) : "") : t("page.todos.allDone");
-    },
-    headline: (snapshot) => {
-      const { open, late, today } = todoCounts(snapshot);
-      if (late) return today ? t("head.todos.late", { late, today }) : t("head.todos.lateOnly", { late });
-      if (today) return t("head.todos.today", { today });
-      return open ? t("head.todos.open", { n: open }) : t("head.todos.clear");
-    },
-    suggestions: (snapshot) => {
-      const { open, late } = todoCounts(snapshot);
-      if (!open) return [];
-      return late ? ["sug.todos.first", "sug.todos.late", "sug.todos.week"] : ["sug.todos.first", "sug.todos.week"];
-    },
-    render: ({ snapshot, fresh, areas, state, line, go }) => <Todos snapshot={snapshot!} fresh={fresh} areas={areas} automations={state.automations} calendar={snapshotOf(state, "calendar")} line={line} go={go} />,
-  }),
-  modulePage("mail", {
-    key: "mail.inbox", get title() { return t("page.mail"); }, icon: "mail", k: "teal", group: "modules", side: true,
-    badge: (snapshot) => unreadMail(snapshot).primaryUnread || undefined,
-    summary: (snapshot) => {
-      const mail = unreadMail(snapshot);
-      if (!mail.sources.length) return t("src.notConnected.mail");
-      return mail.canRead ? t("mail.sum", { unread: mail.unread, n: mail.all }) : t("mail.sendOnly");
-    },
-    headline: (snapshot) => {
-      const mail = unreadMail(snapshot);
-      if (!mail.sources.length) return t("head.mail.connect");
-      if (!mail.canRead) return t("mail.sendOnly");
-      if (mail.broken) return t("head.mail.error");
-      return mail.unread ? t("head.mail.unread", { n: mail.unread }) : t("head.mail.clear");
-    },
-    suggestions: (snapshot) => unreadMail(snapshot).canRead ? ["sug.mail.reply", "sug.mail.today", "sug.mail.important"] : [],
-    render: ({ snapshot, state, line, item, onItem, refresh, side }) => <Mail snapshot={snapshot} state={state} line={line} focus={item} onFocused={onItem} refresh={refresh} side={side} />,
-  }),
-  modulePage("link", {
-    key: "link.list", get title() { return t("page.links"); }, icon: "link", k: "violet", group: "modules", side: true,
-    summary: (snapshot) => {
-      const clips = snapshot?.clips ?? [];
-      return clips.length ? t("links.sum", { n: clips.length, unread: clips.filter((clip) => clip.state === "unread").length }) : t("links.sum.none");
-    },
-    headline: (snapshot) => {
-      const clips = snapshot?.clips ?? [];
-      const unread = clips.filter((clip) => clip.state === "unread").length;
-      return unread ? t("head.links.unread", { n: unread }) : t("head.links.clear");
-    },
-    render: ({ snapshot, fresh, areas, item, onItem, side }) => <Links snapshot={snapshot} fresh={fresh} areas={areas} focus={item} onFocused={onItem} side={side} />,
-  }),
-  modulePage("note", {
-    key: "note.list", get title() { return t("page.notes"); }, icon: "write", k: "warm", group: "modules", bare: true, ask: true, side: true,
-    summary: (snapshot) => {
-      const pages = snapshot?.pages.filter((page) => page.file) ?? [];
-      return pages.length ? t("notes.sum", { n: pages.length }) : t("notes.sum.none");
-    },
-    // The item may end in `#<a to-do on the page>`.
-    open: (snapshot, item) => {
-      const id = item?.split("#")[0];
-      const page = id ? snapshot?.pages.find((one) => one.id === id && one.file) : undefined;
-      return page && { id: page.id, title: page.title };
-    },
-    render: ({ snapshot, item, go, side, state }) => <Notes snapshot={snapshot} item={item} go={go} side={side} todos={snapshotOf(state, "todo")?.todos} runs={state.runs} receipts={state.receipts} />,
-  }),
+  ...calendarPages,
+  ...todoPages,
+  ...mailPages,
+  ...linkPages,
+  ...notePages,
   {
     key: "core.automations", get title() { return t("page.automations"); }, icon: "clock", k: "green", group: "modules", side: true,
     summary: (_, state) => {
@@ -298,16 +100,7 @@ const PAGES: PageDef[] = [
     summary: (_, state) => state.projects?.length ? t("page.dev.summary", { n: state.projects.length }) : t("page.dev.none"),
     render: ({ state, dev }) => <Dev state={state} {...dev} />,
   },
-  modulePage("goal", {
-    // The third workspace (docs/design/goals.md 4.13): its own sidebar (which goal, its pages, the steps at hand), and
-    // its own top (the goal's one line), so the page is bare and brings its side column.
-    key: "goal.home", get title() { return t("page.goals"); }, icon: "scope", k: "violet", group: "goals", bare: true, side: true,
-    summary: (snapshot) => {
-      const n = snapshot?.goals.length ?? 0;
-      return n ? t("goals.sum", { n }) : t("goals.sum.none");
-    },
-    render: ({ snapshot, item, go, side, state }) => <Goals snapshot={snapshot} notes={snapshotOf(state, "note")} item={item} go={go} side={side} />,
-  }),
+  ...goalPages,
   {
     key: "core.settings", get title() { return t("page.settings"); }, icon: "gear", k: "gray", group: "system",
     summary: () => t("page.settings.summary"),
