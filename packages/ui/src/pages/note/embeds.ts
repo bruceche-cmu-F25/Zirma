@@ -7,6 +7,7 @@ import { Decoration, DecorationSet, type EditorView, type NodeView } from "prose
 import { readableBlock, wordsKey } from "@zirma/module-notes/markdown";
 import { nodeToBlock, schema } from "./schema.ts";
 import { t } from "../../i18n/index.ts";
+import type { NotesAddresses } from "./addresses.ts";
 
 const IMAGE = /\.(png|jpe?g|gif|webp|avif|bmp)$/i;
 /** A file, not a page: a name with an extension other than `.md`. */
@@ -166,19 +167,12 @@ export function showTask(view: EditorView, context: { library: string; page: str
 
 /* ── Files put in a page ── */
 
-export async function uploadFile(file: File, page: string): Promise<{ name: string; image: boolean }> {
-  const response = await fetch(`/api/notes/attach?page=${encodeURIComponent(page)}&name=${encodeURIComponent(file.name || "file")}`, { method: "POST", body: file });
-  const body = await response.json().catch(() => ({})) as { name?: string; image?: boolean; error?: string };
-  if (!response.ok || !body.name) throw new Error(body.error ?? t("notes.failed"));
-  return { name: body.name, image: !!body.image };
-}
-
 /** The files of a paste or a drop, put in the page where they landed, one after another, as `![[name]]`. */
-export async function putFiles(view: EditorView, files: File[], at: number, page: string, onError: (message: string) => void): Promise<void> {
+export async function putFiles(view: EditorView, files: File[], at: number, page: string, attach: NotesAddresses["attach"], onError: (message: string) => void): Promise<void> {
   let pos = at;
   for (const file of files) {
     try {
-      const { name } = await uploadFile(file, page);
+      const { name } = await attach(file, page);
       const node = schema.nodes.wiki.create({ target: name, embed: true, raw: "" });
       const bounded = Math.min(pos, view.state.doc.content.size);
       const tr = view.state.tr.insert(bounded, node);

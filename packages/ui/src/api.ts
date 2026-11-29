@@ -135,6 +135,20 @@ export function createClient(transport: Transport = browser) {
     return answer<T>(response);
   }
 
+  /** One request to an address a module answers itself (module-kit `ModuleRoute`): sent once, like `request`, as JSON or
+   * as a file's bytes. `answers`: the statuses whose body is the address's answer rather than a refusal (a save that
+   * found the page changed answers 409 with the page as it is now). Fails with an ApiError otherwise. */
+  async function moduleRoute<T>(path: string, body: unknown, answers: readonly number[] = []): Promise<{ status: number; body: T }> {
+    let response: Response;
+    try {
+      response = await http(path, body instanceof Blob ? { method: "POST", body } : json(body));
+    } catch {
+      throw new ApiError(0, t("api.unreachable"));
+    }
+    if (answers.includes(response.status)) return { status: response.status, body: await response.json() as T };
+    return { status: response.status, body: await answer<T>(response) };
+  }
+
   const commands = {
     /** `have`: the revisions of the module snapshots this device already holds (the last state's `revisions`); the
      * home node leaves those snapshots out when they still say the same. `have: null`: no snapshots at all. */
@@ -283,7 +297,7 @@ export function createClient(transport: Transport = browser) {
     return () => source.close();
   }
 
-  return { ...commands, request, subscribe };
+  return { ...commands, request, moduleRoute, subscribe };
 }
 
 export type Client = ReturnType<typeof createClient>;

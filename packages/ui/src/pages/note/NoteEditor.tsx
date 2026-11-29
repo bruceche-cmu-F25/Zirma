@@ -20,6 +20,7 @@ import { likeliestBlock, placeEdits, suggestionCard, suggestKey, suggestPlugin }
 import { AtomView, fileUrl, isFileName, linkName, putFiles, showTask, tasksKey, tasksPlugin, WikiView, type PageContext } from "./embeds.ts";
 import { CalloutView, cellAt, Overlays, runSlash, slashItems, slashQuery, tableCommands } from "./blocks.tsx";
 import { t } from "../../i18n/index.ts";
+import { useNotesAddresses } from "./addresses.ts";
 
 export type SaveState =
   | { kind: "saved" }
@@ -43,21 +44,6 @@ export interface EditorHandle {
   fp(): string | null;
   /** Whether there are words not saved yet. */
   dirty(): boolean;
-}
-
-type SaveAnswer =
-  | { ok: true; fp: string }
-  | { ok: false; reason: "library" | "zirma" }
-  | { ok: false; reason: "changed"; current: { text: string; fp: string } | null };
-
-async function save(body: { library: string; id: string; base: string | null; text: string }): Promise<SaveAnswer | "offline"> {
-  try {
-    const response = await fetch("/api/notes/save", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-    if (response.status !== 200 && response.status !== 409) return "offline";
-    return await response.json() as SaveAnswer;
-  } catch {
-    return "offline";
-  }
 }
 
 /* ── Keys ── */
@@ -245,6 +231,7 @@ export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, 
   /** Words to paste in as the page opens (pasted onto Recent, which made this page for them). */
   paste?: string | null;
 }) {
+  const notes = useNotesAddresses();
   const host = useRef<HTMLDivElement>(null);
   const wrap = useRef<HTMLDivElement>(null);
   const files = useRef<HTMLInputElement>(null);
@@ -286,7 +273,7 @@ export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, 
     if (composed.text === current.text) { report.current({ kind: "saved" }); return; }
     current.busy = true;
     report.current({ kind: "saving" });
-    const answer = await save({ library: detail.library, id: detail.id, base: current.fp, text: composed.text });
+    const answer = await notes.save({ library: detail.library, id: detail.id, base: current.fp, text: composed.text });
     current.busy = false;
     if (answer === "offline") report.current({ kind: "offline" });
     else if (answer.ok) {
@@ -371,7 +358,7 @@ export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, 
         if (!editable) return false;
         const files = [...(event.clipboardData?.files ?? [])];
         if (files.length) {
-          void putFiles(view, files, view.state.selection.from, detail.id, (message) => latest.current.onError(message));
+          void putFiles(view, files, view.state.selection.from, detail.id, notes.attach, (message) => latest.current.onError(message));
           return true;
         }
         const text = event.clipboardData?.getData("text/plain")?.trim() ?? "";
@@ -401,7 +388,7 @@ export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, 
         if (!files.length) return false;
         const at = view.posAtCoords({ left: (event as DragEvent).clientX, top: (event as DragEvent).clientY })?.pos ?? view.state.selection.from;
         event.preventDefault();
-        void putFiles(view, files, at, detail.id, (message) => latest.current.onError(message));
+        void putFiles(view, files, at, detail.id, notes.attach, (message) => latest.current.onError(message));
         return true;
       },
       handleKeyDown(_view, event) {
@@ -507,7 +494,7 @@ export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, 
       <input ref={files} type="file" multiple hidden onChange={(event) => {
         const chosen = [...(event.target.files ?? [])];
         event.target.value = "";
-        if (view.current && chosen.length) void putFiles(view.current, chosen, view.current.state.selection.from, detail.id, (message) => latest.current.onError(message));
+        if (view.current && chosen.length) void putFiles(view.current, chosen, view.current.state.selection.from, detail.id, notes.attach, (message) => latest.current.onError(message));
       }} />
     </div>
   );
