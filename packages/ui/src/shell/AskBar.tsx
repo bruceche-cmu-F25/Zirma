@@ -476,7 +476,7 @@ export function AskBar({ state, selected, figure, suggestions, dock, find, page,
         )}
         <input
           ref={field} value={draft} onChange={(event) => { setDraft(event.target.value); setPicked(null); setError(null); }} onKeyDown={onKey} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
-          placeholder={about ? about.placeholder : t(where === "busy" ? "composer.working" : "ask.placeholder")} aria-label={about ? about.label : t("ask.label")} maxLength={8000} autoComplete="off" enterKeyHint="send"
+          placeholder={about ? about.placeholder : t(where === "busy" ? "composer.working" : find.notes && !dock ? "ask.placeholder.notes" : "ask.placeholder")} aria-label={about ? about.label : t("ask.label")} maxLength={8000} autoComplete="off" enterKeyHint="send"
           role="combobox" aria-expanded={asking > 0} aria-controls="ask-found" aria-activedescendant={asking > 0 ? `ask-found-${lit}` : undefined}
         />
         {!dock && !draft && !focused && !about && <kbd aria-hidden="true">{MOD}J</kbd>}

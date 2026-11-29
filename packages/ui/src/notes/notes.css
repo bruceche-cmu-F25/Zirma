@@ -148,6 +148,10 @@ button.nt-head-icon:hover { background: var(--wash); }
 .nt-toast { position: absolute; left: 50%; bottom: 20px; z-index: 40; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; width: max-content; max-width: calc(100% - 32px); padding: 6px 6px 6px 14px; border-radius: 12px; background: var(--ink); color: var(--bg); font-size: .8125rem; box-shadow: var(--shadow); }
 .nt-toast span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding-right: 8px; }
 .nt-toast button { flex: none; padding: 4px 8px; border-radius: 7px; font-weight: 600; color: var(--bg); }
+/* While Zirma's card, or what the bar found, is up over the foot of the page, the toast is a row of the page
+   instead, under the bar at its top: in the page's flow, so it is over nothing at any width. */
+.workspace:has(.ask-over) .nt-top { order: -2; }
+.workspace:has(.ask-over) .nt-toast { position: static; order: -1; flex: none; align-self: center; margin: 0 16px 8px; transform: none; }
 
 /* History */
 .nt-history { position: absolute; z-index: 20; top: 0; right: 0; bottom: 0; width: 340px; display: flex; flex-direction: column; background: var(--raise); border-left: 1px solid var(--line); box-shadow: var(--shadow); }
