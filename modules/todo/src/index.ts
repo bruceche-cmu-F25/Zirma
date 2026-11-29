@@ -3,7 +3,8 @@ import {
   acceptTodo, addFromNote, addTodo, sameTodo, todosForProposedEvents, completeTodo, deleteTodo, formatTodo, getTodoSettings, listTodos, MIGRATIONS, moveTodosOutOfArea, resolveTodo, setTodoSettings, suggestTodo, todoRevision,
   updateTodo, type Todo,
 } from "./domain.ts";
-import type { TodoSnapshot } from "./types.ts";
+import { todoReads } from "./sources.ts";
+import { isDayOff, type TodoSnapshot } from "./types.ts";
 
 export * from "./domain.ts";
 export { calendarTodoBridge, noteTodoBridge, type CalendarView, type NoteTasks } from "./bridges.ts";
@@ -93,6 +94,17 @@ export const todoModule = defineModule({
   title: "Todos",
   migrations: MIGRATIONS,
   snapshot,
+  sourcesRead: todoReads,
+  // Its todos, to be told about before they are due; and which all-day events are days off, by the user's words.
+  reminders: {
+    read: (world) => ({
+      todos: snapshot(world).todos.map((item) => ({
+        id: item.id, title: item.title, done: item.done, due: item.due, at: item.at, archivedAt: item.archivedAt, suggested: item.suggested,
+        fromCalendar: item.source?.kind === "calendar", area: item.area,
+      })),
+    }),
+    dayOff: (world, event) => isDayOff(event, getTodoSettings(world).offWords),
+  },
   views: [{ id: "list", title: "Todos" }],
   guidance: (world) => [
     "Todos: when the user mentions something they intend to do later, record it with todo_add instead of only acknowledging it.",

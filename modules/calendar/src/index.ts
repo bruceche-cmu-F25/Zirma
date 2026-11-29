@@ -12,6 +12,7 @@ import { addDays, readAccount } from "./google.ts";
 import { calendarSources, colourSeries, putEvent, seriesOf } from "./mirror.ts";
 import { calendarOps, calendarQueries, calendarWriteTools, deliverCalendar, pendingChanges } from "./write.ts";
 import type { CalendarEvent, CalendarSnapshot } from "./types.ts";
+import { calendarReads } from "./sources.ts";
 
 export type { CalendarEvent, CalendarPending, CalendarSnapshot, CalendarSource, CalendarWhen } from "./types.ts";
 export { calendarSources } from "./mirror.ts";
@@ -270,6 +271,16 @@ export const calendarModule = defineModule({
   snapshot: calendarSnapshot,
   // Changes on their way to Google are drawn too, and which accounts are connected.
   snapshotAfter: ["outbound.", "connection."],
+  sourcesRead: calendarReads,
+  // Its events, to be told about before they start (a day off is not a meeting: the todo list's words say which).
+  reminders: {
+    read: (world) => ({
+      events: calendarSnapshot(world).events.map((event) => ({
+        id: event.id, title: event.title, allDay: event.allDay, start: event.start, location: event.location, meeting: event.meeting,
+        response: event.response, calendarId: event.calendarId, dayOff: false,
+      })),
+    }),
+  },
   sourcesToday: (world, read) => ({ calendar: eventsToday(read.calendar as ReadEvent[] | null | undefined, calendarSnapshot(world).events) }),
   sync: { everyMs: 5 * 60_000, run: syncCalendar },
   deliver: deliverCalendar,

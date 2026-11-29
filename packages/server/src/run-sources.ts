@@ -7,15 +7,14 @@ import { lstat, readdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { CONVERSATION_ID, listAreas, type Area, type Run, type World } from "@zirma/core";
-import type { ZirmaModule } from "@zirma/module-kit";
+import type { ToolRead, ZirmaModule } from "@zirma/module-kit";
 import type { RunSources } from "@zirma/protocol";
-import { readSources, type SourceRead } from "./source-reads.ts";
+import { readSources, sourceTools } from "./source-reads.ts";
 
 interface Part { type?: string; text?: string; id?: string; name?: string; arguments?: Record<string, unknown> }
 interface Message { role?: string; content?: Part[]; toolName?: string; toolCallId?: string; isError?: boolean }
 interface SessionEntry { id: string; parentId?: string; timestamp: string; type?: string; message?: Message }
 
-const SOURCE_TOOL = new Set(["calendar_list", "todo_list", "mail_list", "mail_read"]);
 const parts = (message?: Message): Part[] => Array.isArray(message?.content) ? message.content : [];
 const words = (message?: Message): string => parts(message).filter((p) => p?.type === "text" && typeof p.text === "string").map((p) => p.text).join("");
 
@@ -28,7 +27,9 @@ function promptDate(prompt: string, goal: string): { date: string; timezone: str
   return { date: header[1], timezone: header[2] };
 }
 
-function fromBranch(entries: Map<string, SessionEntry>, end: SessionEntry, goal: string, areas: readonly Area[]): RunSources | null {
+function fromBranch(entries: Map<string, SessionEntry>, end: SessionEntry, goal: string, areas: readonly Area[], modules: readonly ZirmaModule[]): RunSources | null {
+  /** The tools whose results are a source: every module names its own. */
+  const tools = sourceTools(modules);
   const branch: Message[] = [], seen = new Set<string>();
   for (let entry: SessionEntry | undefined = end; entry && !seen.has(entry.id); entry = entry.parentId ? entries.get(entry.parentId) : undefined) {
     seen.add(entry.id);
@@ -38,18 +39,18 @@ function fromBranch(entries: Map<string, SessionEntry>, end: SessionEntry, goal:
       const header = promptDate(words(message), goal);
       if (!header) continue; // A user's steer can follow the initial prompt within the same attempt.
       const calls = new Map<string, { name: string; args: Record<string, unknown> }>();
-      const reads: SourceRead[] = [];
+      const reads: ToolRead[] = [];
       for (const item of branch.reverse()) {
         if (item.role === "assistant") {
           for (const p of parts(item)) {
-            if (p?.type === "toolCall" && p.id && p.name && SOURCE_TOOL.has(p.name)) calls.set(p.id, { name: p.name, args: p.arguments ?? {} });
+            if (p?.type === "toolCall" && p.id && p.name && tools.has(p.name)) calls.set(p.id, { name: p.name, args: p.arguments ?? {} });
           }
         } else if (item.role === "toolResult" && item.toolCallId && !item.isError) {
           const call = calls.get(item.toolCallId);
           if (call && call.name === item.toolName) reads.push({ ...call, text: words(item) });
         }
       }
-      return readSources(header.date, header.timezone, reads, areas);
+      return readSources(header.date, header.timezone, reads, areas, modules);
     }
     branch.push(message);
   }
@@ -57,7 +58,7 @@ function fromBranch(entries: Map<string, SessionEntry>, end: SessionEntry, goal:
 }
 
 /** Streams a single session without loading its whole history. Only the completed attempt's entries are retained. */
-async function sessionEvidence(file: string, run: Run, started: string, ended: string, areas: readonly Area[]): Promise<RunSources | null> {
+async function sessionEvidence(file: string, run: Run, started: string, ended: string, areas: readonly Area[], modules: readonly ZirmaModule[]): Promise<RunSources | null> {
   const entries = new Map<string, SessionEntry>();
   const final: SessionEntry[] = [];
   const saved = run.outcome?.reply;
@@ -80,10 +81,10 @@ async function sessionEvidence(file: string, run: Run, started: string, ended: s
       }
     }
   } finally { lines.close(); input.destroy(); }
-  return final.length === 1 ? fromBranch(entries, final[0], run.goal, areas) : null;
+  return final.length === 1 ? fromBranch(entries, final[0], run.goal, areas, modules) : null;
 }
 
-export async function runSources(world: Pick<World, "db" | "path">, run: Run): Promise<RunSources | null> {
+export async function runSources(world: Pick<World, "db" | "path">, run: Run, modules: readonly ZirmaModule[]): Promise<RunSources | null> {
   if (run.state !== "completed" || !run.automationId || !CONVERSATION_ID.test(run.conversationId) || world.path === ":memory:") return null;
   const times = world.db.prepare(`SELECT
     (SELECT at FROM core_events WHERE run_id = ? AND kind = 'run.started' ORDER BY seq DESC LIMIT 1) AS started,
@@ -96,7 +97,7 @@ export async function runSources(world: Pick<World, "db" | "path">, run: Run): P
     let found: RunSources | null = null;
     for (const item of await readdir(dir, { withFileTypes: true })) {
       if (!item.isFile() || !item.name.endsWith(".jsonl")) continue;
-      const evidence = await sessionEvidence(join(dir, item.name), run, times.started, times.ended, listAreas(world as World));
+      const evidence = await sessionEvidence(join(dir, item.name), run, times.started, times.ended, listAreas(world as World), modules);
       if (evidence && found) return null;
       if (evidence) found = evidence;
     }

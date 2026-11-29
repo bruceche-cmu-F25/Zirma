@@ -46,7 +46,7 @@ export const RUN_ROUTES = [
     async handle(context) {
       const { home } = context;
       const detail = getRun(home.world, ofRun(context));
-      const evidence = await runSources(home.world, detail.run);
+      const evidence = await runSources(home.world, detail.run, home.modules);
       return json(200, { evidence: evidence && sourcesToday(home.world, home.modules, evidence, detail.run.outcome?.reply ?? "") });
     },
   }),

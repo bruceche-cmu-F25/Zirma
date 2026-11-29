@@ -1,27 +1,20 @@
-/** Reminders on the home node (docs/design/reminders.md §4): it looks at the calendar, the todos and the mail, asks
- * the core's `planReminders` what to tell now, and makes the notices; attention then takes them to wherever the user
- * is (a window, the Mac's figure, the phone).
+/** Reminders on the home node (docs/design/reminders.md §4): it gathers what each module gives the reminders (its
+ * `reminders`: the calendar's events, the todos, the mail), asks the core's `planReminders` what to tell now, and
+ * makes the notices; attention then takes them to wherever the user is (a window, the Mac's figure, the phone).
  *
- * It is a place that still knows several modules by name (docs/design/module-host.md §8). None reads another's
- * tables: each module's snapshot is taken as a device would get it and handed to the core as plain data.
+ * It knows no module by name. Each module hands in its own things as plain data; whether an all-day event is a day
+ * off is whichever module says so (the todo list, by the user's words).
  *
  * It looks again every minute, at the moment the next thing comes up, and soon after anything it depends on changes.
- * While mail reminders are on, it also has the mail read every five minutes instead of every thirty.
+ * A module whose reminders want its outside service read more often (mail, while mail reminders are on) has it read
+ * as often as it says.
  */
-import {
-  getSettings, mailRemindersOn, onEvents, planReminders, remindersTold, tellReminders,
-  type ReminderEvent, type ReminderMail, type ReminderTodo, type World,
-} from "@zirma/core";
+import { getSettings, onEvents, planReminders, remindersTold, tellReminders, type ReminderEvent, type ReminderMail, type ReminderTodo, type World } from "@zirma/core";
 import type { ZirmaModule } from "@zirma/module-kit";
-import type { CalendarSnapshot } from "@zirma/module-calendar";
-import type { MailSnapshot } from "@zirma/module-mail";
-import { isDayOff, type TodoSnapshot } from "@zirma/module-todo";
 
 const EVERY_MS = 60_000;
-/** How often the mail is read while mail reminders are on. */
-export const MAIL_EVERY_MS = 5 * 60_000;
-/** What reminders depend on. Its own `reminder.due` is not among them. */
-const NEWS = ["calendar.synced", "mail.synced", "mail.read", "settings.changed", "todo.added", "todo.updated", "todo.completed", "todo.deleted"];
+/** How often it checks whether a module's outside service is due to be read for its reminders. */
+const SYNC_TICK_MS = 30_000;
 
 export interface ReminderHome {
   world: World;
@@ -30,30 +23,29 @@ export interface ReminderHome {
   syncModule(id: string): Promise<void>;
 }
 
-/** The data `planReminders` needs, from the modules' snapshots. A module that is not there gives nothing. */
+/** The data `planReminders` needs, from every module that gives the reminders something. */
 export function reminderData(world: World, modules: readonly ZirmaModule[]): { events: ReminderEvent[]; todos: ReminderTodo[]; mail: ReminderMail[] } {
-  const snapshot = <T>(id: string): T | null => {
-    const module = modules.find((candidate) => candidate.id === id);
-    return module?.snapshot ? module.snapshot(world) as T : null;
-  };
-  const todo = snapshot<TodoSnapshot>("todo");
-  const calendar = snapshot<CalendarSnapshot>("calendar");
-  const mail = snapshot<MailSnapshot>("mail");
-  const words = todo?.settings?.offWords;
+  const events: ReminderEvent[] = [], todos: ReminderTodo[] = [], mail: ReminderMail[] = [];
+  const dayOff: Array<(event: ReminderEvent) => boolean> = [];
+  for (const { reminders } of modules) {
+    if (!reminders) continue;
+    const given = reminders.read(world);
+    events.push(...given.events ?? []);
+    todos.push(...given.todos ?? []);
+    mail.push(...given.mail ?? []);
+    if (reminders.dayOff) dayOff.push((event) => reminders.dayOff!(world, event));
+  }
   return {
-    events: (calendar?.events ?? []).map((event) => ({
-      id: event.id, title: event.title, allDay: event.allDay, start: event.start, location: event.location, meeting: event.meeting,
-      response: event.response, dayOff: isDayOff(event, words),
-    })),
-    todos: (todo?.todos ?? []).map((item) => ({
-      id: item.id, title: item.title, done: item.done, due: item.due, at: item.at, archivedAt: item.archivedAt, suggested: item.suggested,
-      fromCalendar: item.source?.kind === "calendar", area: item.area,
-    })),
-    mail: (mail?.messages ?? []).map((message) => ({
-      id: message.id, account: message.account, from: message.from, fromEmail: message.fromEmail, subject: message.subject, receivedAt: message.receivedAt,
-      unread: message.unread, important: message.important, category: message.category, inInbox: message.inInbox,
-    })),
+    // The calendar an event is in is asked about (a holiday calendar's events are days off), then left out of the plan.
+    events: events.map(({ calendarId, ...event }) => ({ ...event, dayOff: event.dayOff || dayOff.some((off) => off({ ...event, calendarId })) })),
+    todos, mail,
   };
+}
+
+/** What the reminders depend on: each module's own events (or what it names), and the settings. Their own
+ * `reminder.due` is not among them. */
+function newsOf(modules: readonly ZirmaModule[]): string[] {
+  return ["settings.changed", ...modules.flatMap((module) => (module.reminders ? module.reminders.after ?? [`${module.id}.`] : []))];
 }
 
 /** How long until the look for the next thing, or null when the minute's look comes first. Never a wait longer than
@@ -102,16 +94,26 @@ export function watchReminders(home: ReminderHome, log?: (message: string) => vo
     timer.unref();
   }
   // What this look writes itself is not news to it.
-  const off = onEvents(world, (kinds) => { if (!looking && NEWS.some((kind) => kinds.has(kind))) soon(500); });
+  const news = newsOf(home.modules);
+  const off = onEvents(world, (kinds) => { if (!looking && [...kinds].some((kind) => news.some((one) => kind.startsWith(one)))) soon(500); });
   soon(5000);
   const every = setInterval(() => soon(0), EVERY_MS);
   every.unref();
-  const mail = setInterval(() => {
+  // A module's outside service, read as often as its reminders want while they are on.
+  const started = Date.now();
+  const readAt = new Map<string, number>();
+  const reading = setInterval(() => {
     if (!world.db.isOpen) return;
-    try {
-      if (mailRemindersOn(getSettings(world).reminders.mail)) home.syncModule("mail").catch((error) => log?.(`reminders: reading mail: ${error instanceof Error ? error.message : String(error)}`));
-    } catch { /* closing */ }
-  }, MAIL_EVERY_MS);
-  mail.unref();
-  return () => { off(); clearInterval(every); clearInterval(mail); if (timer) clearTimeout(timer); };
+    const now = Date.now();
+    for (const module of home.modules) {
+      try {
+        const every = module.reminders?.syncEveryMs?.(world);
+        if (!every || now - (readAt.get(module.id) ?? started) < every) continue;
+        readAt.set(module.id, now);
+        home.syncModule(module.id).catch((error) => log?.(`reminders: reading ${module.id}: ${error instanceof Error ? error.message : String(error)}`));
+      } catch { /* closing */ }
+    }
+  }, SYNC_TICK_MS);
+  reading.unref();
+  return () => { off(); clearInterval(every); clearInterval(reading); if (timer) clearTimeout(timer); };
 }
