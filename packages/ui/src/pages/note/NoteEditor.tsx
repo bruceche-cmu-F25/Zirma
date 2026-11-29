@@ -21,6 +21,7 @@ import { AtomView, fileUrl, isFileName, linkName, putFiles, showTask, tasksKey, 
 import { CalloutView, cellAt, Overlays, runSlash, slashItems, slashQuery, tableCommands } from "./blocks.tsx";
 import { t } from "../../i18n/index.ts";
 import { useNotesAddresses } from "./addresses.ts";
+import { askedKey, askedPlugin, selectedSource, type Selected } from "./ask.ts";
 
 export type SaveState =
   | { kind: "saved" }
@@ -202,7 +203,7 @@ class ItemView implements NodeView {
 const isBlank = (doc: PmNode) => doc.childCount <= 1 && !doc.firstChild?.content.size;
 const ADDRESS = /^https?:\/\/\S+$/i;
 
-export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, tasks, focus, flash, suggestions, onDecide, onError, onEdit, onSubpage, onPasted, paste }: {
+export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, tasks, focus, flash, suggestions, onDecide, onError, onEdit, onSubpage, onPasted, paste, onAsk, onAskPage, asked }: {
   detail: PageDetail;
   readOnly: boolean;
   /** A link to a page was clicked. */
@@ -230,6 +231,12 @@ export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, 
   onPasted?(text: string): void;
   /** Words to paste in as the page opens (pasted onto Recent, which made this page for them). */
   paste?: string | null;
+  /** The user asks Zirma about the selected words (the bar over them, ⌘J), or about the page (`/ask`). */
+  onAsk?(selected: Selected): void;
+  onAskPage?(): void;
+  /** Whether the words last asked about are still being asked about (in the bar, or being answered): they stay
+   * marked until not. */
+  asked?: boolean;
 }) {
   const notes = useNotesAddresses();
   const host = useRef<HTMLDivElement>(null);
@@ -242,9 +249,22 @@ export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, 
   /** The `/` that was closed with Escape: its menu stays closed until the cursor leaves it. */
   const dismissed = useRef<number | null>(null);
   const slashRef = useRef<{ at: { from: number; to: number; query: string } | null; index: number }>({ at: null, index: 0 });
+  /** The selected words go to the bar under the page, and stay marked here while they are asked about. */
+  const askSelected = (): boolean => {
+    const editor = view.current;
+    const picked = editor && latest.current.onAsk ? selectedSource(editor.state) : null;
+    if (!editor || !picked) return false;
+    // The mark shows the words from now on; the selection's own bar goes (the cursor is about to leave for the bar).
+    const tr = editor.state.tr.setMeta(askedKey, { from: picked.from, to: picked.to }).setMeta("addToHistory", false);
+    editor.dispatch(tr.setSelection(TextSelection.near(tr.doc.resolve(picked.to))));
+    latest.current.onAsk!(picked);
+    return true;
+  };
   const slashContext = {
     newSubpage: () => latest.current.onSubpage?.() ?? Promise.resolve(null),
     pickFiles: () => files.current?.click(),
+    ask: askSelected,
+    askPage: () => latest.current.onAskPage?.(),
   };
   const page = useRef<{ parsed: ParsedPage; text: string; fp: string | null; busy: boolean; again: boolean; stuck: boolean }>({
     parsed: parsePage(detail.text), text: detail.text, fp: detail.fp, busy: false, again: false, stuck: false,
@@ -256,8 +276,8 @@ export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, 
   report.current = onState;
   const linkTo = useRef(onLink);
   linkTo.current = onLink;
-  const latest = useRef({ exists, tasks, onError, onEdit, onSubpage, suggestions, onDecide, onPasted });
-  latest.current = { exists, tasks, onError, onEdit, onSubpage, suggestions, onDecide, onPasted };
+  const latest = useRef({ exists, tasks, onError, onEdit, onSubpage, suggestions, onDecide, onPasted, onAsk, onAskPage });
+  latest.current = { exists, tasks, onError, onEdit, onSubpage, suggestions, onDecide, onPasted, onAsk, onAskPage };
   const hooks = { list: () => latest.current.suggestions ?? [], decide: (one: Suggestion, accept: boolean) => latest.current.onDecide?.(one, accept) };
   const context = (): PageContext => ({ page: detail.id, library: detail.library, exists: (target) => latest.current.exists(target) });
 
@@ -314,8 +334,9 @@ export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, 
 
   const stateFor = (parsed: ParsedPage) => EditorState.create({
     doc: blocksToDoc(parsed.blocks.map((source) => source.block), blanksBefore(parsed)),
-    plugins: readOnly ? [] : [rules, keys, keymap(baseKeymap), history(), dropCursor({ color: "var(--alf)" }), trailing,
-      tasksPlugin(() => ({ ...context(), put: (ref, words) => latest.current.tasks?.put(ref, words) })), suggestPlugin(hooks)],
+    // ⌘J with words selected asks about them; with none, the workspace's ⌘J puts the cursor in the bar (the page).
+    plugins: readOnly ? [] : [rules, keymap({ "Mod-j": () => askSelected() }), keys, keymap(baseKeymap), history(), dropCursor({ color: "var(--alf)" }), trailing,
+      tasksPlugin(() => ({ ...context(), put: (ref, words) => latest.current.tasks?.put(ref, words) })), suggestPlugin(hooks), askedPlugin()],
   });
 
   useEffect(() => {
@@ -472,6 +493,12 @@ export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, 
     if (editor && !readOnly) editor.dispatch(editor.state.tr.setMeta(suggestKey, true).setMeta("addToHistory", false));
   }, [suggestions, readOnly]);
   const unplaced = view.current && suggestions?.length ? placeEdits(view.current.state.doc, suggestions).unplaced : [];
+
+  // Asked and answered (or let go of): the words are no longer marked.
+  useEffect(() => {
+    const editor = view.current;
+    if (editor && !asked && askedKey.getState(editor.state)) editor.dispatch(editor.state.tr.setMeta(askedKey, null).setMeta("addToHistory", false));
+  }, [asked]);
 
   // The todo list changed (a to-do was put there): the marks at the to-dos follow.
   useEffect(() => {

@@ -24,6 +24,8 @@ export interface PageLine {
   about: string | null;
   /** Puts a thing in the bar and the cursor after it; null takes it out. */
   attach(about: About | null): void;
+  /** The cursor into the bar with nothing in it: a question about the page as a whole (Notes' `/ask`). */
+  focus(): void;
   /** Asks Zirma about something picked on this page. What it makes of it shows on the page, where the thing is.
    * Resolves with the run's id, for the page to follow. */
   ask(goal: string, picked: Picked): Promise<string>;

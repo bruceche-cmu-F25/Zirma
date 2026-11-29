@@ -4,7 +4,7 @@
  * history, and a change in it can be taken back. A file changed elsewhere is never written over: the page asks. */
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import type { CoreEvent, Run } from "@zirma/protocol";
+import type { CoreEvent, Proposal, Run } from "@zirma/protocol";
 import type { HistoryEntry, NotePage, NotesSnapshot, PageDetail, Suggestion, TidyStart, TidyState } from "@zirma/module-notes/types";
 import { PAGE_ICONS } from "@zirma/module-notes/types";
 import { useClient } from "../../client.tsx";
@@ -18,8 +18,17 @@ import { CheatSheet } from "./CheatSheet.tsx";
 import { KeptView } from "./KeptView.tsx";
 import { TidyLine, TidyRules, worthTidying, type Pasted } from "./Tidy.tsx";
 import { pastedWords } from "../../shell/pasted.ts";
+import type { PageLine } from "../../shell/about.ts";
+import type { Selected } from "./ask.ts";
 import "../../side-tree.css";
 import "./notes.css";
+
+/** The key of selected words in the bar under the page: `note:ask:<page>:<from>-<to>`. */
+const ASK = "note:ask:";
+/** A proposal drawn as a suggestion: its id after this. */
+const PROPOSAL = "proposal:";
+/** A run that is still going. */
+const GOING = new Set<Run["state"]>(["queued", "running", "cancelling"]);
 
 type OpAnswer = { error?: string; code?: string; id?: string; ok?: boolean; reason?: string; entry?: string | null };
 
@@ -137,8 +146,12 @@ const UNDO_WHY: Record<string, Parameters<typeof t>[0]> = { changed: "notes.undo
 
 const isField = (target: EventTarget | null) => target instanceof HTMLElement && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
 
-export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts }: {
+export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, proposals, line }: {
   snapshot: NotesSnapshot | undefined; item: string | null; go(page: string, item?: string): void; side?: HTMLElement | null;
+  /** The bar under the page: selected words are asked about there (notes-zirma.md 2.4). */
+  line?: PageLine;
+  /** Changes Zirma proposed from a conversation (`note_edit`): one to this page is shown where its words are. */
+  proposals?: readonly Proposal[];
   /** The todo list, to show which to-dos of a page are on it. */
   todos?: ReadonlyArray<{ source?: { kind: string; ref: string } }>;
   /** The turns asked of the assistant and what each changed: a page one of them made from here is opened. */
@@ -539,9 +552,64 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts }
     setSheet({ path: `${snapshot?.library.root ?? ""}/${detail.id}.md`, text: found.text });
   };
 
+  // Asking about selected words (notes-zirma.md 2.4): they go to the bar under the page with their source, and the
+  // question carries them as its `selection`, so what comes of it shows here (a change is a suggestion where the
+  // words are) and the answer card stays down while it works. The words stay marked until then.
+  const [askedRun, setAskedRun] = useState<{ page: string; run: string | null; at: number } | null>(null);
+  const askSelected = (picked: Selected) => {
+    if (!line || !detail || detail.zirma) return;
+    const id = detail.id, name = detail.title;
+    const about = (title: string) => t(picked.lines === 1 ? "notes.ask.about.one" : "notes.ask.about", { title, n: picked.lines });
+    line.attach({
+      key: `${ASK}${id}:${picked.from}-${picked.to}`,
+      label: about(name.length > 18 ? `${name.slice(0, 17)}…` : name),
+      placeholder: t("notes.ask.placeholder"),
+      chips: [t("notes.ask.chip.short"), t("notes.ask.chip.explain"), t("notes.ask.chip.translate")],
+      send: async (words) => {
+        // The page as it is now: what was typed is saved before the question goes, so what Zirma reads is what is shown.
+        await editor.current?.flush();
+        setAskedRun({ page: id, run: null, at: Date.now() });
+        try {
+          const run = await line.ask(words, { id, title: about(name).slice(0, 200), text: picked.text });
+          setAskedRun({ page: id, run, at: Date.now() });
+        } catch (reason) { setAskedRun(null); throw reason; }
+      },
+    });
+  };
+  const followed = askedRun && detail && askedRun.page === detail.id
+    ? (askedRun.run ? (runs ?? []).find((run) => run.id === askedRun.run) : undefined) : undefined;
+  const askingHere = !!detail && (
+    !!line?.about?.startsWith(`${ASK}${detail.id}:`)
+    || (askedRun?.page === detail.id && (followed ? GOING.has(followed.state) : Date.now() - askedRun.at < 15_000))
+    || (runs ?? []).some((run) => GOING.has(run.state) && run.context?.view === "note.list" && run.context.selection?.id === detail.id));
+
+  // A change to this page proposed in a conversation (asked about selected words, most often) is drawn where its words
+  // are, as the suggestions are; a yes or no here is the proposal's own.
+  // One proposal may change a few places in the page: each is drawn, and a yes or no to one is to all of them.
+  const proposed = useMemo(() => !detail || detail.zirma ? [] : (proposals ?? []).flatMap((proposal): Suggestion[] => {
+    if (proposal.state !== "open" || proposal.stale || proposal.revising) return [];
+    const inputs = proposal.steps.map((step) => step.op === "note.edit" ? step.input as { id?: string; find?: string; replace?: string } : null);
+    if (!inputs.every((input) => input?.id === detail.id && !!input.find && typeof input.replace === "string")) return [];
+    const reason = proposal.summary || proposal.title;
+    return inputs.map((input, i) => ({
+      id: `${PROPOSAL}${proposal.id}${i ? `#${i}` : ""}`, page: detail.id, kind: "edit", find: input!.find!, replace: input!.replace!, under: null,
+      reason: inputs.length > 1 ? `${reason} ${t("notes.sug.together", { n: inputs.length })}` : reason, sources: [], at: proposal.createdAt,
+    }));
+  }), [proposals, detail]);
+  const edits = useMemo(() => [...(detail?.suggestions ?? []).filter((one) => one.kind === "edit"), ...proposed], [detail, proposed]);
+
   /** The user's yes or no to one of the assistant's suggestions. A yes can be taken back from the toast. */
   const decide = async (suggestion: Suggestion, accept: boolean) => {
     await editor.current?.flush();
+    if (suggestion.id.startsWith(PROPOSAL)) {
+      const id = suggestion.id.slice(PROPOSAL.length).split("#")[0];
+      try {
+        const { proposal } = await (accept ? api.accept(id) : api.decline(id));
+        if (accept) setToast({ text: t(proposal.outcome?.error ? "notes.sug.stale" : "notes.sug.done") });
+      } catch { setToast({ text: t("notes.sug.stale") }); }
+      if (detail) await reload(detail.id).catch(() => {});
+      return;
+    }
     const answer = await op("note.suggestion", { id: suggestion.id, accept });
     if (answer.ok === false) setToast({ text: t("notes.sug.stale") });
     else if (accept) setToast({ text: t("notes.sug.done"), ...(answer.entry ? { undo: async () => { await op("note.undo", { entry: answer.entry }); if (detail) await reload(answer.id ?? detail.id).catch(() => {}); } } : {}) });
@@ -815,11 +883,12 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts }
                   onAdopt={() => void adopt()} onReturn={() => void giveBack()} onDecide={(one, accept) => void decide(one, accept)} />
               ) : <NoteEditor key={`${detail.library}:${detail.id}`} detail={detail} readOnly={detail.zirma} handle={editor} onState={setSave}
                 flash={flash?.page === detail.id ? flash.words : null}
-                suggestions={detail.zirma ? undefined : (detail.suggestions ?? []).filter((one) => one.kind === "edit")}
+                suggestions={detail.zirma ? undefined : edits}
                 onDecide={(one, accept) => void decide(one, accept)}
                 onEdit={() => touched.current.add(detail.id)}
                 paste={pending.current?.page === detail.id ? pending.current.text : null}
                 onPasted={(text) => { pending.current = null; offer(detail.id, worthTidying(text)); }}
+                onAsk={line ? askSelected : undefined} onAskPage={line ? () => line.focus() : undefined} asked={askingHere}
                 onSubpage={async () => {
                   const made = await op("note.create", { parent: detail.id, title: t("notes.untitled") });
                   if (!made.id) { setToast({ text: made.error ?? t("notes.failed") }); return null; }

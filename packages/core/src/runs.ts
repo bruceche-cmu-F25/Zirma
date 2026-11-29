@@ -84,7 +84,9 @@ export interface ViewContext {
   view: string;
   title?: string;
   summary?: string;
-  selection?: { id: string; title?: string };
+  /** What this request is about, picked on the page: a mail, a todo, words selected in a note. `text` is the words
+   * themselves as the page has them now, saved or not (a note's selected source, docs/design/notes-zirma.md 2.4). */
+  selection?: { id: string; title?: string; text?: string };
   /** What is open on the page, when it shows one thing among many (a note, by its path): what "this page" means in
    * the question. Not picked for this turn as a selection is, so the answer comes where answers come. */
   open?: { id: string; title?: string };
@@ -94,6 +96,8 @@ export interface ViewContext {
   spoken?: true;
 }
 const VIEW = /^[a-z][a-z0-9]*\.[a-z][a-z_]*$/;
+/** The most selected words a request carries; a page clips a longer selection before asking. */
+export const SELECTED_TEXT = 4000;
 /** Checks and bounds a context from a device; anything malformed is refused, not trimmed into something else. */
 export function viewContext(input: unknown): ViewContext | null {
   if (input === undefined || input === null) return null;
@@ -101,8 +105,8 @@ export function viewContext(input: unknown): ViewContext | null {
   const text = (field: unknown, max: number) => (field === undefined ? undefined : typeof field === "string" && field.length <= max ? field : (() => { throw new Error("Invalid view context"); })());
   if (typeof value !== "object" || typeof value.view !== "string" || !VIEW.test(value.view) || value.view.length > 64) throw new Error("Invalid view context");
   const selection = value.selection as Record<string, unknown> | undefined;
-  if (selection !== undefined && (typeof selection !== "object" || typeof selection.id !== "string" || !selection.id || selection.id.length > 64)) throw new Error("Invalid view context");
-  // A note is named by its path, so this id may be as long as one.
+  // A note is named by its path, so these ids may be as long as one.
+  if (selection !== undefined && (typeof selection !== "object" || selection === null || typeof selection.id !== "string" || !selection.id || selection.id.length > 1000)) throw new Error("Invalid view context");
   const open = value.open as Record<string, unknown> | undefined;
   if (open !== undefined && (typeof open !== "object" || open === null || typeof open.id !== "string" || !open.id || open.id.length > 1000)) throw new Error("Invalid view context");
   if (value.spoken !== undefined && value.spoken !== true) throw new Error("Invalid view context");
@@ -110,7 +114,11 @@ export function viewContext(input: unknown): ViewContext | null {
     view: value.view,
     ...(value.title !== undefined ? { title: text(value.title, 80) } : {}),
     ...(value.summary !== undefined ? { summary: text(value.summary, 300) } : {}),
-    ...(selection ? { selection: { id: selection.id as string, ...(selection.title !== undefined ? { title: text(selection.title, 200) } : {}) } } : {}),
+    ...(selection ? { selection: {
+      id: selection.id as string,
+      ...(selection.title !== undefined ? { title: text(selection.title, 200) } : {}),
+      ...(selection.text !== undefined ? { text: text(selection.text, SELECTED_TEXT) } : {}),
+    } } : {}),
     ...(open ? { open: { id: open.id as string, ...(open.title !== undefined ? { title: text(open.title, 200) } : {}) } } : {}),
     ...(value.spoken ? { spoken: true as const } : {}),
   };

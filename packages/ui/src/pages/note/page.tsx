@@ -20,6 +20,6 @@ export const notePages = [
       const page = id ? snapshot?.pages.find((one) => one.id === id && one.file) : undefined;
       return page && { id: page.id, title: page.title };
     },
-    render: ({ snapshot, item, go, side, state }) => <Notes snapshot={snapshot} item={item} go={go} side={side} todos={snapshotOf(state, "todo")?.todos} runs={state.runs} receipts={state.receipts} />,
+    render: ({ snapshot, item, go, side, state, line }) => <Notes snapshot={snapshot} item={item} go={go} side={side} todos={snapshotOf(state, "todo")?.todos} runs={state.runs} receipts={state.receipts} proposals={state.proposals} line={line} />,
   }),
 ];

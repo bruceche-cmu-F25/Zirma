@@ -94,6 +94,8 @@ ul.ask-did li::before { content: "✓ "; }
 .ask[data-dock] .ask-form { min-height: 52px; padding: 4px 8px 4px 6px; border-color: transparent; box-shadow: 0 1px 2px oklch(0 0 0 / .06), 0 8px 24px oklch(0 0 0 / .14), inset 0 0 0 1px var(--line-soft); }
 .ask[data-dock] .ask-form:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--alf-soft), 0 8px 24px oklch(0 0 0 / .14); }
 .ask[data-dock]::before { display: none; }
+/* A phone's bar is narrow: what the words are about leaves room to type them. */
+.ask[data-dock] .ask-about { max-width: 34%; }
 .ask[data-dock] .ask-over { position: fixed; left: 12px; right: 12px; bottom: calc(var(--dock-h) + 4px + env(safe-area-inset-bottom, 0px)); }
 .ask[data-dock] .ask-card { transform-origin: calc(100% - 31px) calc(100% + 24px); }
 .ask[data-dock] .ask-card::after { left: auto; right: 25px; }

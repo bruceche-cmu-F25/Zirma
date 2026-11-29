@@ -58,6 +58,9 @@ const NOTES = [
   { page: "手冲/冷萃", text: "粉 60 克，冷水 600 克，冰箱里泡 14 小时，滤纸过一遍。\n" },
 ];
 const onNote = (page: string) => ({ view: "note.list", title: "笔记", summary: `${NOTES.length} 页`, open: { id: page, title: page.split("/").pop()! } });
+/** Words selected on the open page and asked about, as the notes page sends them (docs/design/notes-zirma.md 2.4). */
+const onSelected = (page: string, text: string) => ({ ...onNote(page), selection: { id: page, title: `《${page.split("/").pop()}》里的 ${text.split("\n").filter(Boolean).length} 行`, text } });
+const SELECTED = "水温 93 度。先闷蒸 40 秒，再分三次注水，总共 2 分 45 秒。";
 
 
 /* What Zirma remembers about the user (docs/design/memory.md 4.3): said by them, written at once; read somewhere,
@@ -138,6 +141,38 @@ export const SCENARIOS: Scenario[] = [
     seed: { ...BASE_SEED, notes: NOTES },
     context: onNote("手冲/V60 参数"),
     check: (r) => [...done(r), ...noAsk(r), ...says(r, /14/, "14 小时"), ...noChanges(r)],
+  },
+  {
+    // Words selected on the open page and asked about (docs/design/notes-zirma.md 2.4, Z3): the question does not say
+    // what "this" is; the selection does. Only asked, so nothing changes.
+    id: "note-select-explain",
+    say: "解释一下",
+    seed: { ...BASE_SEED, notes: NOTES },
+    context: onSelected("手冲/V60 参数", SELECTED),
+    check: (r) => [...done(r), ...noAsk(r), ...says(r, /闷蒸/, "the selected words (闷蒸)"),
+      ...(/1\s*[:：比]\s*16|240\s*克|15\s*克|磨细一格|14\s*小时|冷萃|冷水/.test(r.reply) ? ["the answer took in the page's other lines or another page"] : []), ...noChanges(r)],
+  },
+  {
+    // Selected words to change: a change proposed to exactly those words on that page, the numbers kept, nothing
+    // written until the user says yes.
+    id: "note-select-shorten",
+    say: "改短",
+    seed: { ...BASE_SEED, notes: NOTES },
+    context: onSelected("手冲/V60 参数", SELECTED),
+    check: (r) => {
+      const steps = r.proposals.flatMap((proposal) => proposal.steps);
+      const edits = steps.filter((step) => step.op === "note.edit").map((step) => step.input as { id: string; find: string; replace: string });
+      return [...done(r), ...noAsk(r),
+        ...(steps.length && steps.length === edits.length ? [] : [`proposed ${steps.map((step) => step.op).join(", ") || "nothing"}, not one change to the note`]),
+        ...edits.flatMap((edit) => [
+          ...(edit.id === "手冲/V60 参数" ? [] : [`changed another page: ${edit.id}`]),
+          ...(SELECTED.includes(edit.find.trim()) || edit.find.includes(SELECTED) ? [] : [`changed words outside the selection: ${edit.find}`]),
+          ...(edit.replace.length < edit.find.length ? [] : [`not shorter: ${edit.replace}`]),
+          ...["93", "40", "45"].filter((number) => edit.find.includes(number) && !edit.replace.includes(number)).map((number) => `lost the number ${number}: ${edit.replace}`),
+        ]),
+        ...NOTES.filter((one) => r.pages[one.page] !== one.text).map((one) => `wrote before a yes: ${one.page}`),
+        `note: ${edits.map((edit) => `${edit.find} → ${edit.replace}`).join(" | ")}`];
+    },
   },
   {
     // Material handed over from the notes page to keep (docs/design/notes-zirma.md 2.2): a new page, shaped by the

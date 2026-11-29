@@ -261,6 +261,10 @@ button.nt-head-icon:hover { background: var(--wash); }
 .nt-bar { position: absolute; z-index: 30; display: flex; align-items: center; gap: 2px; padding: 4px; border-radius: 10px; background: var(--ink); color: var(--bg); box-shadow: var(--shadow); white-space: nowrap; }
 .nt-bar button { min-width: 30px; height: 28px; padding: 0 8px; border-radius: 7px; font-size: .8125rem; color: var(--bg); opacity: .82; }
 .nt-bar button:hover, .nt-bar button[aria-pressed="true"] { opacity: 1; background: color-mix(in oklch, var(--bg) 16%, transparent); }
+/* Asking Zirma about the words: set apart from the formatting. */
+.nt-bar .nt-bar-ask { margin-left: 2px; padding: 0 10px; box-shadow: inset 1px 0 0 color-mix(in oklch, var(--bg) 22%, transparent); border-radius: 0 7px 7px 0; opacity: 1; font-weight: 600; }
+/* The words a question is about, while it is written and answered. */
+.nt-asked { background: var(--alf-soft); box-shadow: 0 1px 0 var(--alf); border-radius: 2px; }
 .nt-bar code { font: inherit; font-family: var(--mono, ui-monospace, Menlo, monospace); background: none; padding: 0; }
 .nt-bar input { width: 220px; height: 28px; padding: 0 8px; border: 0; border-radius: 7px; background: color-mix(in oklch, var(--bg) 14%, transparent); color: var(--bg); font: inherit; font-size: .8125rem; outline: none; }
 .nt-table-bar { position: absolute; z-index: 20; display: flex; gap: 4px; }

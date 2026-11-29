@@ -8,6 +8,7 @@ import { NodeSelection, TextSelection, type Command, type EditorState } from "pr
 import type { EditorView, NodeView } from "prosemirror-view";
 import { schema } from "./schema.ts";
 import { t, type Key } from "../../i18n/index.ts";
+import { MOD } from "../../shell/Nav.tsx";
 
 /* ── Tables ── */
 
@@ -187,6 +188,10 @@ export interface SlashContext {
   newSubpage(): Promise<string | null>;
   /** Asks for files and puts them where the cursor is. */
   pickFiles(): void;
+  /** Asks Zirma about the selected words (the bar over them, ⌘J); false when there are none to ask about. */
+  ask(): boolean;
+  /** Asks Zirma about the whole page: the cursor goes to the bar under it (`/ask`). */
+  askPage(): void;
 }
 
 interface SlashItem { id: string; label: Key; words: string; mark: string; run(view: EditorView, context: SlashContext): void }
@@ -223,6 +228,7 @@ export const SLASH_ITEMS: SlashItem[] = [
     void context.newSubpage().then((id) => { if (id) view.dispatch(view.state.tr.replaceSelectionWith(schema.nodes.wiki.create({ target: id, alias: id.split("/").pop(), raw: "" }), false)); });
   } },
   { id: "file", label: "notes.slash.file", words: "image picture file 图片 文件 附件", mark: "+", run: (_view, context) => context.pickFiles() },
+  { id: "ask", label: "notes.slash.ask", words: "ask zirma ai 问 提问 问问", mark: "?", run: (_view, context) => context.askPage() },
 ];
 
 /** The words typed after `/` in the cursor's line, with where they are; null when there is no menu to show. */
@@ -249,11 +255,11 @@ export function slashItems(query: string): SlashItem[] {
   return SLASH_ITEMS.map((item) => ({ item, rank: rank(item) })).filter((one) => one.rank < 3).sort((a, b) => a.rank - b.rank).map((one) => one.item);
 }
 
-/** The chosen item: the `/words` go, the block becomes what was chosen. */
+/** The chosen item: the `/words` go, the block becomes what was chosen. Asking leaves the cursor in the bar. */
 export function runSlash(view: EditorView, at: { from: number; to: number }, item: SlashItem, context: SlashContext) {
   view.dispatch(view.state.tr.delete(at.from, at.to));
+  if (item.id !== "ask") view.focus();
   item.run(view, context);
-  view.focus();
 }
 
 /* ── What floats over the editor ── */
@@ -272,6 +278,7 @@ export function Overlays({ view, host, tick, slash, context }: {
   const linkInput = useRef<HTMLInputElement>(null);
   /** The words a link is being written for (the editor may lose its selection while the field has the keys). */
   const linkRange = useRef<{ from: number; to: number } | null>(null);
+  const bar = useRef<HTMLDivElement>(null);
 
   // The handle follows the pointer from block to block (not on a phone: there, / and the selection bar are enough).
   useEffect(() => {
@@ -337,9 +344,10 @@ export function Overlays({ view, host, tick, slash, context }: {
       {words && (() => {
         const range = linkRange.current ?? sel;
         const start = place(range.from, false), end = place(range.to, false);
-        const left = Math.max(0, Math.min(start.left, end.left));
+        // Kept inside the page's column: it is wider than the words it is over when they sit near the right edge.
+        const left = Math.max(0, Math.min(start.left, end.left, origin.width - (bar.current?.offsetWidth ?? 0)));
         return (
-          <div className="nt-bar" role="toolbar" aria-label={t("notes.bar.title")} style={{ left, top: Math.min(start.top, end.top) - 42 }} onMouseDown={(event) => { if ((event.target as HTMLElement).tagName !== "INPUT") event.preventDefault(); }}>
+          <div ref={bar} className="nt-bar" role="toolbar" aria-label={t("notes.bar.title")} style={{ left, top: Math.min(start.top, end.top) - 42 }} onMouseDown={(event) => { if ((event.target as HTMLElement).tagName !== "INPUT") event.preventDefault(); }}>
             {link === null ? (
               <>
                 <button type="button" aria-pressed={active("strong")} onClick={() => mark("strong")} title={t("notes.help.bold")}><b>B</b></button>
@@ -347,6 +355,7 @@ export function Overlays({ view, host, tick, slash, context }: {
                 <button type="button" aria-pressed={active("strike")} onClick={() => mark("strike")} title={t("notes.help.strike")}><s>S</s></button>
                 <button type="button" aria-pressed={active("code")} onClick={() => mark("code")} title={t("notes.help.inlineCode")}><code>{"</>"}</code></button>
                 <button type="button" aria-pressed={active("link")} onClick={() => { linkRange.current = { from: sel.from, to: sel.to }; setLink(""); }} title={t("notes.bar.link")}>{t("notes.bar.link")}</button>
+                <button type="button" className="nt-bar-ask" onClick={() => context.ask()} title={`${t("notes.bar.ask")} (${MOD}J)`}>{t("notes.bar.ask")}</button>
               </>
             ) : (
               <form onSubmit={(event) => { event.preventDefault(); applyLink(link); }}>

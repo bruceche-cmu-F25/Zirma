@@ -95,8 +95,6 @@ export function useTalk({ state, route, view, pageKey, arrangement, frame }: {
     if (run && run.conversationId !== selected) go({ selected: run.conversationId });
     return run?.id ?? null;
   }, [selected, go, context]);
-  const line = useMemo<PageLine>(() => ({ about: about?.key ?? null, attach, ask: askPicked, revise: revisePicked }), [about?.key, attach, askPicked, revisePicked]);
-
   const fields = useRef<TalkFields>({ bar: null, composer: null });
   const focus = useCallback((toggle = false) => {
     const bar = fields.current.bar;
@@ -109,6 +107,13 @@ export function useTalk({ state, route, view, pageKey, arrangement, frame }: {
     // The composer is drawn with the panel, a frame from now.
     requestAnimationFrame(() => fields.current.composer?.focus());
   }, [showZirma]);
+  const focusLine = useCallback(() => {
+    setAbout(null);
+    // On a phone the bar is drawn when asked for, a frame from now.
+    if (!fields.current.bar) showBar();
+    requestAnimationFrame(() => focus());
+  }, [focus, showBar]);
+  const line = useMemo<PageLine>(() => ({ about: about?.key ?? null, attach, focus: focusLine, ask: askPicked, revise: revisePicked }), [about?.key, attach, focusLine, askPicked, revisePicked]);
   useEffect(() => desktop?.onFocusComposer(() => focus()), [focus]);
 
   const quick = useQuickTalk({

@@ -133,7 +133,10 @@ export interface Run {
 export interface AgainRunRequest { requestId: string; goal?: string }
 /** The page a request came from: its view, title, one line of what it shows, and what was selected on it. */
 export interface ViewContext {
-  view: string; title?: string; summary?: string; selection?: { id: string; title?: string };
+  view: string; title?: string; summary?: string;
+  /** What this request is about, picked on the page. `text`: the words themselves, as the page has them now (a note's
+   * selected source, at most 4,000 characters). */
+  selection?: { id: string; title?: string; text?: string };
   /** What is open on the page, when it shows one thing among many (a note): what "this page" means in the question. */
   open?: { id: string; title?: string };
   /** Said out loud (quick talk): a transcript, and the reply is read aloud. `view` is `core.voice` when asked from no page. */
