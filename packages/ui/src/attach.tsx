@@ -5,7 +5,7 @@
 import { useMemo, useRef, useSyncExternalStore, type ClipboardEvent, type DragEvent } from "react";
 import type { FileInfo } from "@zirma/protocol";
 import { ApiError, api } from "./api.ts";
-import { t, type Key } from "./i18n/index.ts";
+import { intlLocale, t, type Key } from "./i18n/index.ts";
 import { Icon } from "./shell/icons.tsx";
 import { composerDraft, type Pending } from "./composerDraft.ts";
 
@@ -24,6 +24,9 @@ export interface Attachments {
   /** Something is still on its way up: the message waits for it. */
   busy: boolean;
   add(files: Iterable<File>): void;
+  /** Words pasted into a one-line field, too many or too many lines to sit in it: they go as a text file, shown as
+   * a chip that says how long they are. */
+  addWords(text: string): void;
   remove(key: string): void;
   clear(): void;
   /** For a composer's element: files pasted or dropped onto it are attached. */
@@ -36,13 +39,13 @@ export function useComposer(sessionId?: string) {
   const store = useMemo(() => composerDraft(sessionId), [sessionId]);
   const { items, text, sending } = useSyncExternalStore(store.subscribe, store.snapshot);
   const setItems = store.setItems;
-  const add = (files: Iterable<File>) => {
+  const add = (files: Iterable<File>, extra: Pick<Pending, "note" | "words"> = {}) => {
     for (const file of files) {
       if (store.snapshot().items.length >= MAX_ATTACHMENTS) break;
       const key = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
       // A pasted screenshot has no name of its own.
       const name = file.name || `${t("attach.pasted")}.${file.type.split("/")[1] ?? "png"}`;
-      setItems((now) => [...now, { key, name, size: file.size, state: "uploading" }]);
+      setItems((now) => [...now, { key, name, size: file.size, state: "uploading", ...extra }]);
       api.upload(file, name).then(
         (info) => setItems((now) => now.map((item) => (item.key === key ? { ...item, state: "ready", file: info } : item))),
         (reason: unknown) => {
@@ -53,7 +56,11 @@ export function useComposer(sessionId?: string) {
     }
   };
   const attachments: Attachments = {
-    items, add,
+    items, add: (files) => add(files),
+    addWords(text) {
+      const n = [...text.trim()].length.toLocaleString(intlLocale());
+      add([new File([text], `${t("attach.pastedText")}.md`, { type: "text/markdown" })], { note: t("attach.chars", { n }), words: text });
+    },
     remove: (key) => setItems((now) => now.filter((item) => item.key !== key)),
     clear: () => setItems(() => []),
     ids: items.flatMap((item) => (item.state === "ready" && item.file ? [item.file.id] : [])),
@@ -98,8 +105,9 @@ export function AttachChips({ attachments }: { attachments: Attachments }) {
         <li key={item.key} className="attach-chip" data-state={item.state} title={item.error ?? item.name}>
           {/* The picture comes back from the home node once it is there (the page may only load images from it). */}
           {item.file?.kind === "image" ? <img src={`/api/files/${item.file.id}`} alt="" /> : <span className="attach-kind">{item.name.split(".").at(-1)?.slice(0, 4).toUpperCase()}</span>}
-          <span className="attach-name">{item.name}</span>
-          <span className="attach-note">{item.state === "uploading" ? t("attach.uploading") : item.state === "failed" ? item.error ?? t("attach.reselect") : fileSize(item.size)}</span>
+          {/* Pasted words are not a file of the user's: no file name, only what they are. */}
+          <span className="attach-name">{item.words ? t("attach.pastedText") : item.name}</span>
+          <span className="attach-note">{item.state === "uploading" ? t("attach.uploading") : item.state === "failed" ? item.error ?? t("attach.reselect") : item.note ?? fileSize(item.size)}</span>
           <button type="button" onClick={() => attachments.remove(item.key)} aria-label={t("attach.remove", { name: item.name })}><Icon name="close" /></button>
         </li>
       ))}

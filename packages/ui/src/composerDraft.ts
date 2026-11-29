@@ -7,6 +7,10 @@ export interface Pending {
   state: "uploading" | "ready" | "failed";
   file?: FileInfo;
   error?: string;
+  /** What the chip says in place of the file's size (pasted words: how many characters). */
+  note?: string;
+  /** Pasted words, kept so they can be put back if what was made from them is taken back. */
+  words?: string;
 }
 
 interface Draft { text: string; items: Pending[]; sending: boolean }

@@ -321,6 +321,7 @@ button.nt-ref:hover { background: var(--alf); color: var(--on-alf); }
 .nt-sug-acts { display: flex; gap: 6px; margin-left: auto; }
 .nt-sug-acts .nt-btn { min-height: 28px; padding: 3px 12px; }
 .nt-sug-move { margin-top: 0; }
+.nt-entry-acts { display: flex; flex-wrap: wrap; gap: 6px; }
 .nt-sug-loose { margin: 0 0 4px; font-size: .8125rem; }
 .nt-sug-loose p { margin: 0 0 2px; color: var(--muted); overflow-wrap: anywhere; }
 .nt-sug-loose del { color: var(--muted); }
