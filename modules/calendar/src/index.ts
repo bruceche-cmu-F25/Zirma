@@ -268,6 +268,8 @@ export const calendarModule = defineModule({
     "Propose straight away from what they said, without asking first: an event with no end is one hour unless its kind suggests otherwise (an exam is two or three), a part of the day with no hour (\"afternoon\") is a hold over that part, and times are the user's local time. Say what you assumed in the summary; they change it there.",
   ].join(" "),
   snapshot: calendarSnapshot,
+  // Changes on their way to Google are drawn too, and which accounts are connected.
+  snapshotAfter: ["outbound.", "connection."],
   sourcesToday: (world, read) => ({ calendar: eventsToday(read.calendar as ReadEvent[] | null | undefined, calendarSnapshot(world).events) }),
   sync: { everyMs: 5 * 60_000, run: syncCalendar },
   deliver: deliverCalendar,

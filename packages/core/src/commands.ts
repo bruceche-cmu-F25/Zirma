@@ -43,3 +43,20 @@ export function runCommand<T>(
     return { result, replayed: false };
   });
 }
+
+/** For whoever must know that a command was carried out, whatever it recorded (a command may change what a page
+ * shows and record no event): calls `listener` after each commit in which commands ran, with their names. A command
+ * answered from its record (a replay) ran before and is not told again. Returns an unsubscribe function. */
+export function onCommands(world: World, listener: (commands: ReadonlySet<string>) => void): () => void {
+  const top = () => (world.db.prepare("SELECT COALESCE(MAX(rowid), 0) AS top FROM core_commands").get()!.top as number);
+  let seen = top();
+  return world.onCommit(() => {
+    const now = top();
+    // Old records are cleared away now and then (upkeep.ts); an emptied table starts counting again.
+    if (now < seen) seen = 0;
+    if (now === seen) return;
+    const rows = world.db.prepare("SELECT DISTINCT command FROM core_commands WHERE rowid > ?").all(seen);
+    seen = now;
+    listener(new Set(rows.map((row) => row.command as string)));
+  });
+}

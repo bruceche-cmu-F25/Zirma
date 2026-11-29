@@ -26,6 +26,8 @@ export interface PassesOptions {
   log?: (message: string) => void;
   /** The first wait before trying again a pass that could not reach its service (tests shorten it). */
   retryFirstMs?: number;
+  /** A pass of a module is over (whether or not it changed anything). */
+  onPass?(id: string): void;
 }
 
 export interface ModulePasses {
@@ -74,6 +76,7 @@ export function modulePasses(options: PassesOptions): ModulePasses {
       .catch((error) => { if (!stopped()) options.log?.(`module ${module.id}: ${error instanceof Error ? error.message : String(error)}`); })
       .finally(() => {
         passes.delete(module.id);
+        options.onPass?.(module.id);
         // One more pass right after, not at the next scheduled one: for a change still waiting to go out, or to read
         // again after the event.
         const unsent = again.delete(module.id) && !stopped() && queued(module.id);

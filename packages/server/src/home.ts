@@ -12,6 +12,7 @@ import {
 import { moduleMigrations, type ZirmaModule, type ModuleServices } from "@zirma/module-kit";
 import { syncAssistantName } from "./assistant-name.ts";
 import { Outlets, watchAttention, type Reach } from "./attention.ts";
+import { keepSnapshots, type Snapshot } from "./snapshots.ts";
 import { FileStore, type FileStoreOptions } from "./files.ts";
 import { createTitler } from "./titles.ts";
 import { Terminals } from "./terminals.ts";
@@ -33,6 +34,9 @@ export interface HomeOptions {
   modules: readonly ZirmaModule[];
   /** How long away counts as away (a user preference). */
   presence?: PresenceOptions;
+  /** Work every kept snapshot out again when it is read and log one that was kept wrongly (snapshots.ts). On unless
+   * said otherwise: only the installed app, which says so, trusts what it kept. */
+  verifySnapshots?: boolean;
   /** The attention table's waits, when not the usual ones (tests). */
   attention?: AttentionPolicy;
   /** For the operator's log. */
@@ -82,6 +86,12 @@ export interface Home {
   models(): Promise<EngineModel[]>;
   /** Refreshes a module's mirror of an outside service now (a device asked); resolves when done. */
   syncModule(id: string): Promise<void>;
+  /** A module's snapshot as devices are sent it, with its revision; null for a module with none. Kept between the
+   * things that could change it (snapshots.ts), so asking again costs nothing. */
+  snapshot(id: string): Snapshot | null;
+  /** Something a module's snapshot says was written with no event recorded and outside its passes: the kept
+   * snapshot is worked out again when next asked for. */
+  changed(id: string): void;
   /** Delivers accepted outside changes now (after a proposal is accepted, an op clicked), not at the next sync. */
   deliver(): void;
   /** Starts the runs of automations that are due now (the clock calls it; tests call it with a time). */
@@ -192,7 +202,9 @@ export function openHome(options: HomeOptions): Home {
   firstTidy.unref();
   tidying.unref();
 
-  const passes = modulePasses({ world, modules: options.modules, services: options.services, log: options.log });
+  // The modules' snapshots, kept until something could have changed them; a pass writes without always saying so.
+  const snapshots = keepSnapshots({ world, modules: options.modules, verify: options.verifySnapshots ?? true, log: options.log });
+  const passes = modulePasses({ world, modules: options.modules, services: options.services, log: options.log, onPass: snapshots.touch });
   // Who tells the user about a notice, where and when: decided here, once, for every device.
   const outlets = new Outlets();
   const reaches: Array<() => Reach[]> = [];
@@ -221,6 +233,8 @@ export function openHome(options: HomeOptions): Home {
     models: () => options.engine.models?.() ?? Promise.resolve([]),
     tickAutomations,
     syncModule: passes.sync,
+    snapshot: snapshots.read,
+    changed: snapshots.touch,
     deliver: passes.deliver,
     idle: () => current,
     close() {
@@ -229,6 +243,7 @@ export function openHome(options: HomeOptions): Home {
       clearInterval(tidying);
       archives.close();
       passes.close();
+      snapshots.close();
       files.close();
       terminals.closeAll();
       processes.stopAll();

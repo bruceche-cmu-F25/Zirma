@@ -71,7 +71,7 @@ export function hostModules(home: Home, bridges: readonly ModuleBridge[] = []): 
   };
 
   for (const module of home.modules) {
-    if (module.start) starting(`module ${module.id}`, () => module.start!({ ...host, sync: () => home.syncModule(module.id) }));
+    if (module.start) starting(`module ${module.id}`, () => module.start!({ ...host, sync: () => home.syncModule(module.id), changed: () => home.changed(module.id) }));
   }
   const here = new Set(home.modules.map((module) => module.id));
   for (const bridge of bridges) {

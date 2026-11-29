@@ -344,6 +344,8 @@ export const mailModule = defineModule({
     const cited = citedToday(read.mail as Array<{ id: string }> | null | undefined, reply, shownMessages(world));
     return cited.length ? { cited } : {};
   },
+  // Mail on its way out is shown too, and which accounts are connected.
+  snapshotAfter: ["outbound.", "connection."],
   snapshot: (world): MailSnapshot => ({ messages: shownMessages(world), sources: mailSources(world), sent: listSent(world) }),
   sync: { everyMs: 30 * 60_000, onEvents: ["connection.connected", "connection.updated", "connection.disconnected"], run: syncMail },
   deliver(world, outbound, services, signal) {

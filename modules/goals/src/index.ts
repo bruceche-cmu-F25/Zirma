@@ -105,6 +105,8 @@ export function createGoalsModule(options: GoalsOptions): ZirmaModule {
     ],
     tools: [],
     snapshot,
+    // A goal's pages are notes.
+    snapshotAfter: ["note."],
     sync: {
       // The folders are read again a moment after a page of the notes is saved, made, renamed or deleted here, or
       // read in after another app changed it (a goal's pages are pages of the notes); and now and then besides.
