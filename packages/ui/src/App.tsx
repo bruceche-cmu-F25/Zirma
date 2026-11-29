@@ -4,6 +4,7 @@ import { ApiError, api, deviceId } from "./api.ts";
 import { desktop } from "./desktop.ts";
 import { resumePush } from "./push.ts";
 import { useRoute } from "./shell/useRoute.ts";
+import { refreshMemory } from "./notes/memory.ts";
 import { ZirmaPanel, figureState } from "./shell/ZirmaPanel.tsx";
 import { Welcome } from "./shell/Welcome.tsx";
 import { FirstRun, type TourStop } from "./shell/FirstRun.tsx";
@@ -213,6 +214,8 @@ function Workspace({ state, alfred }: { state: StateResponse; alfred: Zirma }) {
   const [showArchive, setShowArchive] = useState(false);
   const [archived, setArchived] = useState<{ conversation: Conversation; reopen?: () => boolean } | null>(null);
   const dismissArchive = useCallback(() => setArchived(null), []);
+  // A fact taken back, put back or answered, here or on another device: the lines about it under replies follow.
+  useEffect(() => onEvent((event) => { if (event.kind.startsWith("note.")) refreshMemory(); }), [onEvent]);
   useEffect(() => onEvent((event) => {
     if (event.kind !== "conversation.archived" || !event.payload.deferred) return;
     const id = event.subject?.slice("conversation:".length);

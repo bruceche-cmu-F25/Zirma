@@ -13,7 +13,7 @@ import { todoModule, addTodo, listTodos, type Todo } from "@zirma/module-todo";
 import { calendarModule } from "@zirma/module-calendar";
 import { mailModule } from "@zirma/module-mail";
 import { linksModule } from "@zirma/module-links";
-import { createNotesModule } from "@zirma/module-notes";
+import { aboutId, createNotesModule, openSuggestions, readKept, rememberSaid } from "@zirma/module-notes";
 import type { GoogleService } from "@zirma/module-kit";
 import { openHome } from "../../packages/server/src/home.ts";
 
@@ -28,6 +28,9 @@ export interface Seed {
   chats?: Array<{ daysAgo: number; turns: Array<[string, string]>; session?: boolean }>;
   /** Pages of the notes, by path ("手冲/V60 参数"), as Markdown. With any, the node has the notes module. */
   notes?: Array<{ page: string; text: string }>;
+  /** Facts already on the notes' page about the user, one line each. With this (even empty), the node has the notes
+   * module too. */
+  about?: string[];
 }
 
 export interface CalendarStep { op: string; title: string; start?: string; end?: string; date?: string; endDate?: string; location?: string; notes?: string; event?: string; response?: string; repeat?: { every: string; until?: string }; preview: string }
@@ -44,6 +47,10 @@ export interface Result {
   todosAdded: Todo[];
   todosChanged: Array<{ before: Todo; after: Todo }>;
   todosGone: Todo[];
+  /** What the notes' page about the user says afterwards, line by line (docs/design/memory.md 4.3). */
+  about: string[];
+  /** Facts waiting for the user's yes: read somewhere, not said by them. */
+  aboutAsked: string[];
   ms: number;
   model?: string;
 }
@@ -165,17 +172,23 @@ export async function runScenario(scenario: Scenario, options: { root: string; m
     mkdirSync(dirname(join(notesRoot, page)), { recursive: true });
     writeFileSync(join(notesRoot, `${page}.md`), text);
   }
-  const modules = [todoModule, calendarModule, mailModule, linksModule, ...(pages.length ? [createNotesModule({ defaultRoot: notesRoot })] : [])];
+  // The notes are a folder of this throwaway node: nothing of anyone's real notes.
+  const notes = pages.length || (scenario.seed ?? BASE_SEED).about ? createNotesModule({ defaultRoot: notesRoot }) : null;
+  const modules = [todoModule, calendarModule, mailModule, linksModule, ...(notes ? [notes] : [])];
   const home = openHome({ dataDir, engine, modules, log: () => {}, services: () => ({ google }) });
   const world = home.world;
   const started = Date.now();
-  const result: Result = { id: scenario.id, goal: [scenario.say].flat().join(" ⏎ "), state: "", reply: "", tools: [], asks: [], proposals: [], calendar: [], todosAdded: [], todosChanged: [], todosGone: [], ms: 0 };
+  const result: Result = { id: scenario.id, goal: [scenario.say].flat().join(" ⏎ "), state: "", reply: "", tools: [], asks: [], proposals: [], calendar: [], todosAdded: [], todosChanged: [], todosGone: [], about: [], aboutAsked: [], ms: 0 };
   try {
     withCoreContext({ actor: "user" }, () => updateSettings(world, {
       locale: options.locale ?? "zh", preferredName: "Sam", model: options.model ?? null, thinking: options.thinking ?? null,
     }));
     seedTodos(world, scenario.seed ?? BASE_SEED);
     seedChats(world, scenario.seed ?? BASE_SEED, dataDir);
+    const locale = (options.locale ?? "zh") === "zh" ? "zh" : "en";
+    const library = notes?.library(world).library;
+    // Written as if the user had said each one, by the same code a conversation uses.
+    if (library) for (const fact of (scenario.seed ?? BASE_SEED).about ?? []) rememberSaid(world, library, { fact, quote: `我${fact}` }, { runId: "seed", conversationId: "seed", asked: true, words: [`我${fact}`] }, locale);
     await home.syncModule("calendar");
     if (pages.length) await home.syncModule("note");
     const before = new Map(listTodos(world, { includeDone: true, includeArchived: true }).map((todo) => [todo.id, todo]));
@@ -243,6 +256,9 @@ export async function runScenario(scenario: Scenario, options: { root: string; m
       before.delete(todo.id);
     }
     result.todosGone = [...before.values()];
+    const about = library?.read(aboutId(locale));
+    result.about = about ? readKept(about.text).lines.map((line) => line.text) : [];
+    result.aboutAsked = library ? openSuggestions(world, library, aboutId(locale)).filter((one) => one.kind === "remember").map((one) => one.replace ?? "") : [];
   } catch (error) {
     result.state = "harness_error";
     result.error = error instanceof Error ? error.message : String(error);

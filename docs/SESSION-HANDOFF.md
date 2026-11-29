@@ -103,7 +103,7 @@ Zirma（读作 ZEER-ma；2026-11-23 前叫 Alfred，11-24 前叫 Isocline）是�
 | 开发页浏览器的第三步（Zirma 自己点和填）、截图给模型 | 没做 | `dev-terminal-browser.md` §4、§5 |
 | 今天页 T2–T4（通知收窄、判断层、通知的卡）、T6 学习段 | 没开始 | `today-and-inbox.md` §7 |
 | "少说话"的剩余：待办提议在待办页上的虚线行；提议被你手改后自动让位 | 没做，也没有设计文档 | `prototype/less-talk.html` |
-| 记忆：Zirma 怎么越用越懂你 | 设计 2026-11-28 已批准：不新建记忆库（偏好 + 「关于你」），加五步 M1 回忆、M2 你亲口说的直接记、M3 对话后回顾、M4 从纠正里学、M5 不变旧。M1 做完了（PR #75）；M2 的原型 `prototype/memory.html` Bruce 看过了，三件事按建议定了（回执里、在这一行上答、撤回后能恢复）；M2 的代码和其余几步没开始。`ASSISTANT.md`（人设）还没有设计 | `memory.md`、`ARCHITECTURE.md` §5.1 |
+| 记忆：Zirma 怎么越用越懂你 | 设计 2026-11-28 已批准：不新建记忆库（偏好 + 「关于你」），加五步 M1 回忆、M2 你亲口说的直接记、M3 对话后回顾、M4 从纠正里学、M5 不变旧。M1 做完了（PR #75）；M2 的原型 `prototype/memory.html` Bruce 看过了，三件事按建议定了（回执里、在这一行上答、撤回后能恢复）；M2 做了（你亲口说的直接记进「关于你」，回执里一行能撤回；别人写的在这一行上问；`note_forget`），真实模型评测 7/7，还没在真的 App 里用过；M3 到 M5 没开始。`ASSISTANT.md`（人设）还没有设计 | `memory.md`、`ARCHITECTURE.md` §5.1 |
 | 远程访问的 tsnet 版本 | 以后 | `remote-access.md` |
 | 对外发布：开发者签名和公证、自动更新、Intel 或通用包、libvips 许可证、Python 打进包 | 没做 | `packaging.md` §7 |
 | Google 应用验证 | 没做；现在是"已发布、未验证"，上限 100 人 | `settings-and-connections.md` §3.1 |

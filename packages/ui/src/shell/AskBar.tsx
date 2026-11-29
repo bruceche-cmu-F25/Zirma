@@ -30,7 +30,8 @@ import { t } from "../i18n/index.ts";
 import { outcomeText } from "../Inbox.tsx";
 import { ConversationReply } from "../ConversationReply.tsx";
 import { Markdown } from "../Markdown.tsx";
-import { describeReceipt } from "../receipts.ts";
+import { describeReceipt, listedReceipts, memoryReceipt } from "../receipts.ts";
+import { KeptReceipt } from "../KeptReceipt.tsx";
 import { RunFailure } from "../RunFailure.tsx";
 import { StopRun, stoppableRun } from "../StopRun.tsx";
 import { MicButton } from "../voice/MicButton.tsx";
@@ -120,7 +121,14 @@ function AskCard({ run, unread, live, doing, receipts, proposal, decided, onOpen
         {run.state === "interrupted" && <p className="problem">{t("run.interrupted")}</p>}
         {proposal && <Decide proposal={proposal} onLook={() => onProposal(proposal.id)} onDecided={onDecided} />}
         {decided && <p className="ask-did">{decided}</p>}
-        {receipts.length > 0 && <ul className="ask-did">{receipts.map((event) => <li key={event.id}>{describeReceipt(event)}</li>)}</ul>}
+        {receipts.length > 0 && (
+          <ul className="ask-did">
+            {listedReceipts(receipts).map((event) => {
+              const memory = memoryReceipt(event);
+              return memory ? <KeptReceipt key={event.id} memory={memory} /> : <li key={event.id}>{describeReceipt(event)}</li>;
+            })}
+          </ul>
+        )}
       </div>
       <div className="ask-foot">
         {(run.state === "queued" || run.state === "running") && (
@@ -212,8 +220,10 @@ export function AskBar({ state, selected, figure, suggestions, dock, find, page,
     setDoing(event.payload.status === "started" ? { runId, label } : (now) => (now?.runId === runId ? null : now));
   }), [onEvent]);
 
-  // A card that only confirmed something done folds away by itself.
-  const confirmed = card && run?.state === "completed" && receipts.length > 0 && !proposal;
+  // A card that only confirmed something done folds away by itself. Not one that asks whether to note a fact: that
+  // line waits for a yes or a no.
+  const asksYou = receipts.some((event) => memoryReceipt(event)?.how === "asked");
+  const confirmed = card && run?.state === "completed" && receipts.length > 0 && !proposal && !asksYou;
   useEffect(() => {
     if (!confirmed) return;
     let timer = 0;
