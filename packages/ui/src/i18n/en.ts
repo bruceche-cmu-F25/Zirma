@@ -155,6 +155,7 @@ export const en: Record<keyof typeof zh, string> = {
   "stats.noReport": "Awaiting first usage report",
   "stats.estimate": "Estimated cost",
   "run.queued": "Queued",
+  "run.sending": "Sending",
   "run.held": "Starts after your answer above",
   "run.running": "Working",
   "run.cancelling": "Stopping",
