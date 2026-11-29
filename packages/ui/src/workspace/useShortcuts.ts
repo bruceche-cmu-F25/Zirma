@@ -23,7 +23,8 @@ export function useShortcuts({ off, pages, togglePalette, talk, toggleZirma, tog
       const key = event.key.toLowerCase();
       const run = (action: () => void) => { event.preventDefault(); action(); };
       if (mod && key === "k") return run(togglePalette);
-      if (mod && key === "j") return run(talk);
+      // A page may take ⌘J first (Notes: the selected words go to the bar with it).
+      if (mod && key === "j") return event.defaultPrevented ? undefined : run(talk);
       if (mod && key === ".") return run(toggleZirma);
       if (mod && key === "\\") return run(toggleNav);
       if (mod && key === ",") return run(() => goPage("core.settings"));
