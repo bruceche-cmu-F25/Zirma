@@ -463,7 +463,7 @@ const SCENES = [["product", ["产品", "Product"], "product"], ["map", ["地图"
 const scopeChip = () => `<span class="scope">${ic("scope")}${L("范围：作品内容 · 页面", "Scope: Works · Pages")}</span>`;
 function protoControls() {
   return `<button data-lang="zh" aria-pressed="${S.lang === "zh"}">中</button><button data-lang="en" aria-pressed="${S.lang === "en"}">EN</button>
-    <button data-scheme="light" aria-pressed="${S.scheme === "light"}">${L("浅", "Light")}</button><button data-scheme="dark" aria-pressed="${S.scheme === "dark"}">${L("深", "Dark")}</button>
+    <button data-sch="light" aria-pressed="${S.scheme === "light"}">${L("浅", "Light")}</button><button data-sch="dark" aria-pressed="${S.scheme === "dark"}">${L("深", "Dark")}</button>
     <button data-replay>${L("重播会话", "Replay")}</button><button data-fresh aria-pressed="${S.fresh}">${L("空项目", "Empty project")}</button>`;
 }
 function renderSide() {
@@ -802,7 +802,7 @@ document.addEventListener("click", (e) => {
   const b = e.target.closest("button"); if (!b) return;
   const d = b.dataset;
   if (d.lang) { S.lang = d.lang; return render(); }
-  if (d.scheme) { S.scheme = d.scheme; return render(); }
+  if (d.sch) { S.scheme = d.sch; return render(); }
   if ("replay" in d) return replay();
   if ("fresh" in d) { S.fresh = !S.fresh; S.scene = "product"; return render(); }
   if (d.node) { S.sel = d.node; S.confirm = null; }

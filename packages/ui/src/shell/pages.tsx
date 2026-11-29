@@ -78,6 +78,9 @@ export interface PageDef<S = unknown> {
   group: "alfred" | "work" | "modules" | "dev" | "goals" | "system";
   /** The page draws its own top (no title and summary above it), and Zirma's panel steps aside for it. */
   bare?: boolean;
+  /** A bare page that is not itself a conversation keeps Zirma where the other pages have it (Notes): the ask bar
+   * under the page, and the panel beside it when opened. */
+  ask?: boolean;
   /** The page brings its own side column (Notes: its page tree). While it is open the sidebar's pages list slides
    * away and the page's column takes its place, with a row back to the list at its top. Not a mode: leaving the page
    * brings the list back. */
@@ -94,6 +97,9 @@ export interface PageDef<S = unknown> {
   /** Zirma's line about the page, shown under its name while nothing is going on. A few words: how many things,
    * not a sentence about them. */
   headline?(snapshot: S, state: StateResponse): string;
+  /** What is open on the page, when it shows one thing among many (Notes: the page being read). A question asked
+   * from here carries it, so "this page" needs no name. */
+  open?(snapshot: S, item: string | null): { id: string; title?: string } | undefined;
   /** Questions worth asking from this page, most useful first; the chips above the composer. */
   suggestions?(snapshot: S, state: StateResponse): Key[];
   render(props: PageProps<S>): ReactNode;
@@ -251,10 +257,16 @@ const PAGES: PageDef[] = [
     render: ({ snapshot, fresh, areas, item, onItem, side }) => <Links snapshot={snapshot} fresh={fresh} areas={areas} focus={item} onFocused={onItem} side={side} />,
   }),
   modulePage("note", {
-    key: "note.list", get title() { return t("page.notes"); }, icon: "write", k: "warm", group: "modules", bare: true, side: true,
+    key: "note.list", get title() { return t("page.notes"); }, icon: "write", k: "warm", group: "modules", bare: true, ask: true, side: true,
     summary: (snapshot) => {
       const pages = snapshot?.pages.filter((page) => page.file) ?? [];
       return pages.length ? t("notes.sum", { n: pages.length }) : t("notes.sum.none");
+    },
+    // The item may end in `#<a to-do on the page>`.
+    open: (snapshot, item) => {
+      const id = item?.split("#")[0];
+      const page = id ? snapshot?.pages.find((one) => one.id === id && one.file) : undefined;
+      return page && { id: page.id, title: page.title };
     },
     render: ({ snapshot, item, go, side, state }) => <Notes snapshot={snapshot} item={item} go={go} side={side} todos={snapshotOf(state, "todo")?.todos} />,
   }),
@@ -350,12 +362,13 @@ export interface PageView {
   headline?: string;
   suggestions: string[];
 }
-export function pageView(page: PageDef | undefined, state: StateResponse): PageView | undefined {
+export function pageView(page: PageDef | undefined, state: StateResponse, item: string | null = null): PageView | undefined {
   if (!page) return undefined;
   const snapshot = state.modules[moduleOf(page)];
   const summary = page.summary?.(snapshot, state);
+  const open = page.open?.(snapshot, item);
   return {
-    context: { view: page.key, title: page.title, ...(summary ? { summary } : {}) },
+    context: { view: page.key, title: page.title, ...(summary ? { summary } : {}), ...(open ? { open } : {}) },
     title: page.title,
     headline: page.headline?.(snapshot, state),
     suggestions: (page.suggestions?.(snapshot, state) ?? []).map((key) => t(key)),

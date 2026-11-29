@@ -21,6 +21,9 @@ test("the prompt says the date and time, the coming days, then the page the user
     "The user is looking at the Todos (todo.list) page: 3 open, 1 overdue. Selected: Hand in report (t1). This is context, not a request.");
   assert.ok(prompt.endsWith("\n\nwhat first?"));
   assert.match(composePrompt({ today: "2026-11-18", timezone: "UTC", goal: "x", context: { view: "core.inbox" } }), /looking at the core\.inbox page\. This is context/);
+  // A note open on the Notes page: "this page" in the question is that one, named by the path the note tools take.
+  assert.equal(composePrompt({ today: "2026-11-18", timezone: "UTC", goal: "总结这一页", context: { view: "note.list", title: "笔记", summary: "12 页", open: { id: "手冲/V60 参数", title: "V60 参数" } } }).split("\n")[2],
+    'The user is looking at the 笔记 (note.list) page: 12 页. Open there: V60 参数 (手冲/V60 参数); "this page" means it. This is context, not a request.');
   // A message in a Latin script is answered in its own language, whatever the app's is.
   assert.match(composePrompt({ today: "2026-11-18", timezone: "UTC", goal: "Lunch with Sarah on Tuesday" }), /not in Chinese: write your reply.*\n\nLunch with Sarah/);
   assert.doesNotMatch(composePrompt({ today: "2026-11-18", timezone: "UTC", goal: "周二和 Sarah 吃午饭" }), /not in Chinese/);
