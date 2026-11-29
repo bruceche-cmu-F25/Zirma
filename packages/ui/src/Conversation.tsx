@@ -6,7 +6,8 @@ import { useLiveText } from "./live.ts";
 import { ApiError, api } from "./api.ts";
 import { Logo, modelMark } from "./brand/Logo.tsx";
 import { intlLocale, t, type Key } from "./i18n/index.ts";
-import { describeReceipt } from "./receipts.ts";
+import { describeReceipt, listedReceipts, memoryReceipt } from "./receipts.ts";
+import { KeptReceipt } from "./KeptReceipt.tsx";
 import { RunFailure } from "./RunFailure.tsx";
 import { StopRun, stoppableRun } from "./StopRun.tsx";
 import { Diff } from "./Diff.tsx";
@@ -249,7 +250,10 @@ const Turn = memo(function Turn({ run, receipts, activity, files, highlighted, a
             {run.state === "interrupted" && <p className="problem">{t("run.interrupted")}</p>}
             {receipts.length > 0 && (
               <ul className="receipts" aria-label={t("run.receipts")}>
-                {receipts.map((event) => <li key={event.id}>{describeReceipt(event)}</li>)}
+                {listedReceipts(receipts).map((event) => {
+                  const memory = memoryReceipt(event);
+                  return memory ? <KeptReceipt key={event.id} memory={memory} /> : <li key={event.id}>{describeReceipt(event)}</li>;
+                })}
               </ul>
             )}
             {(run.state === "queued" || run.state === "running" || run.state === "interrupted" || run.request) && (

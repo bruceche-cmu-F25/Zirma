@@ -29,6 +29,7 @@ export {
   type Conversation, type ThinkingLevel, type SessionWorktree, type Speed,
 } from "./conversations.ts";
 export { searchChats, readChat, recallTerms, RECALL_LIMIT, type ChatHit, type ChatLine, type ChatPart, type ChatTurn } from "./recall.ts";
+export { saidHere, userSaid, plainSaid, QUOTE_MIN, type SaidHere } from "./said.ts";
 export {
   listNotices, undeliveredNotices, isOpen, claimNotice, releaseNotice, presentNotice, acknowledgeNotice, createNotice, NoticeStateError, WELCOME_HOLDER,
   type Notice, type NoticeState,
