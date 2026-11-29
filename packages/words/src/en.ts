@@ -39,6 +39,9 @@ export const en: Record<keyof typeof zh, string> = {
   // The shell
   "page.loadFailed": "This page didn’t load",
   "page.reload": "Reload",
+  "crash.window": "Zirma hit an error",
+  "crash.page": "This page hit an error",
+  "crash.pageHint": "Other pages still work",
   "page.none": "No pages yet",
   "page.noneHint": "Modules add their pages here once they are installed.",
   "resize.nav": "Drag to resize; drag all the way in to fold it to icons. Double-click to switch.",

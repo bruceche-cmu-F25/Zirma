@@ -30,6 +30,7 @@ import { assistantNameFor, detectLocale, getLocale, nextLocale, setAssistant, se
 import { getScheme, setAppearance } from "./scheme.ts";
 import { useZirma, type Zirma } from "./useZirma.ts";
 import { WindowAttention } from "./conversation/ConversationReply.tsx";
+import { CrashGuard } from "./shell/Crash.tsx";
 import { snapshotOf } from "./modules.ts";
 import { useKeepVoiceSettings } from "./speech/voice.ts";
 import { Wordmark } from "./brand/Wordmark.tsx";
@@ -255,14 +256,14 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
                   {pageHistory}
                 </header>
               )}
-              <div className="page-body">{current.render({
+              <div className="page-body"><CrashGuard resetKey={`${current.key}:${route.item ?? ""}`}>{current.render({
                 snapshot: state.modules[moduleOf(current)], fresh, areas: state.areas ?? [], state, name, saveName: opening.saveName,
                 focus: route.item, onFocused: pages.onFocused, openConversation: chats.openConversation, line: talk.line, refresh,
                 // The column stays the page's while the user looks at the pages list: it only slides out of view.
                 go: goTo, item: route.item, onItem: pages.clearItem, side: frame.sideHost,
                 dev: { session: route.session, newSession: chats.newSession, onSession: chats.openSession, refresh, highlighted: chats.highlighted, onEvent, pageTitle, automationTitle: automationOf },
                 chat: { selected, onSelect: chats.openHere, onShowArchive: () => setShowArchive(true), onArchive: chats.archive, highlighted: chats.highlighted, pageTitle, automationTitle: automationOf, onEvent, onView },
-              })}</div>
+              })}</CrashGuard></div>
               {/* Under the page: the page's own controls are at its top, Zirma and search at its foot; a request that
                   did not work is said just above the bar. */}
               <TellLine />

@@ -38,6 +38,9 @@ export const zh = {
   // The shell
   "page.loadFailed": "这一页没载入",
   "page.reload": "重新载入",
+  "crash.window": "Zirma 出错了",
+  "crash.page": "这一页出错了",
+  "crash.pageHint": "换一页仍可使用",
   "page.none": "这里还没有页面",
   "page.noneHint": "装上模块以后，它们的页面会出现在这里。",
   "resize.nav": "拖动调整宽度，往里拖到底收成图标；双击切换",
