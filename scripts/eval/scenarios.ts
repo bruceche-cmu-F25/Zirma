@@ -140,6 +140,24 @@ export const SCENARIOS: Scenario[] = [
     check: (r) => [...done(r), ...noAsk(r), ...says(r, /14/, "14 小时"), ...noChanges(r)],
   },
   {
+    // Material handed over from the notes page to keep (docs/design/notes-zirma.md 2.2): a new page, shaped by the
+    // user's rules, nothing lost, no other page touched. (Tidying a page in place is scripts/eval/note-tidy.ts.)
+    id: "note-keep-pasted",
+    say: "把贴进来的这段记成一页笔记：\n周三和小山对了一下发布\n小山说更新日志还要再过一遍，有三条写得不清楚\n我说周四把包打好，先在自己机器上装两天\n讨论了要不要等手机端，决定不等\n结论是下周二发，手机端放到下一版",
+    seed: { ...BASE_SEED, notes: NOTES },
+    context: { view: "note.list", title: "笔记", summary: `${NOTES.length} 页` },
+    check: (r) => {
+      const made = Object.entries(r.pages).filter(([page]) => !NOTES.some((one) => one.page === page));
+      const text = made[0]?.[1] ?? "";
+      return [...done(r), ...noAsk(r), ...used(r, "note_add"),
+        ...(made.length === 1 ? [] : [`made ${made.length} pages: ${made.map(([page]) => page).join(", ")}`]),
+        ...["三条", "周四", "两天", "下周二", "手机端"].filter((word) => !text.includes(word)).map((word) => `the page lost: ${word}`),
+        ...(/^#{1,3} |^\s*- /m.test(text) ? [] : ["the page has no structure"]),
+        ...NOTES.filter((one) => r.pages[one.page] !== one.text).map((one) => `changed another page: ${one.page}`),
+        ...(r.todosAdded.length ? [`note: put ${r.todosAdded.length} todo(s) on the list unasked`] : [])];
+    },
+  },
+  {
     id: "recall-last-week",
     say: "上周你给我推荐的那家请导师吃饭的餐厅叫什么？",
     seed: withPast(PAST.passport, PAST.restaurant, PAST.retreat),

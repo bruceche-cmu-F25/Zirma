@@ -10,6 +10,7 @@ import { currentStage, recordDomainEvent } from "@zirma/core";
 import { savePage, type createNotesModule, type SaveAnswer } from "@zirma/module-notes";
 import type { Home } from "./home.ts";
 import { MAX_FILE_BYTES, sniff } from "./files.ts";
+import { startNoteTidy } from "./note-tidy.ts";
 import { HttpError, readBytes, readJson, send } from "./wire.ts";
 
 /** Pages larger than this are not saved through the editor. */
@@ -36,6 +37,7 @@ export async function notesRoute(home: Home, req: IncomingMessage, res: ServerRe
   if (path === "/api/notes/attach") return attach(home, req, res, url);
   if (path === "/api/notes/file") return file(home, req, res, url);
   if (path === "/api/notes/reveal") return reveal(home, req, res);
+  if (path === "/api/notes/tidy") return tidy(home, req, res);
   if (path !== "/api/notes/save") return false;
   if (req.method !== "POST") throw new HttpError(405, "POST only");
   const body = await readJson<{ library?: unknown; id?: unknown; base?: unknown; text?: unknown }>(req, MAX_PAGE_BYTES);
@@ -84,6 +86,25 @@ function announce(home: Home, page: string): void {
   if (last.timer) return;
   last.timer = setTimeout(tell, ANNOUNCE_MS - (Date.now() - last.at));
   last.timer.unref();
+}
+
+/** POST /api/notes/tidy {library, id, fp}: the user asked to have the page tidied into a note. 200 with the tidying's
+ * id, or 409 with why not (the page is not the version they were looking at, the web is off for a page that is only
+ * an address…). Like a save, not an operation: it starts a run, and what the run is told names the page. */
+async function tidy(home: Home, req: IncomingMessage, res: ServerResponse): Promise<boolean> {
+  if (req.method !== "POST") throw new HttpError(405, "POST only");
+  const body = await readJson<{ library?: unknown; id?: unknown; fp?: unknown }>(req);
+  if (typeof body.library !== "string" || typeof body.id !== "string" || typeof body.fp !== "string" || body.id.length > 1000) throw new HttpError(400, "library, id and fp are required");
+  notesOf(home);
+  let answer;
+  try {
+    answer = startNoteTidy(home, { library: body.library, id: body.id, fp: body.fp });
+  } catch (error) {
+    if ((error as Error).name === "LibraryError") throw new HttpError(400, (error as Error).message, (error as { code?: string }).code);
+    throw error;
+  }
+  send(res, answer.ok ? 200 : 409, answer);
+  return true;
 }
 
 /** A page id from the address, or null for none. */

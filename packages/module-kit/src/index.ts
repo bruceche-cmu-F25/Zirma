@@ -18,8 +18,8 @@ import { Value } from "typebox/value";
 export { Type, type Static, type TSchema };
 
 /** What of the core a module may use: the world and its migrations, recording its own events, the shared areas of
- * life, the user's language, the outbound queue for changes outside Zirma, amending its own proposed steps, and
- * what the user said themself in the conversation a run is working in.
+ * life, the user's language, the outbound queue for changes outside Zirma, amending its own proposed steps,
+ * what the user said themself in the conversation a run is working in, and which run is calling a tool.
  * Modules import these from here, never from @zirma/core (packages/server/test/module-types.test.ts holds them to
  * it), so the core can change everything else, run internals included, without touching a module. */
 export {
@@ -30,6 +30,7 @@ export {
   enqueueOutbound, listOutbound,
   getProposal, amendProposal, ProposalStateError,
   saidHere, userSaid, plainSaid, type SaidHere,
+  actingRun,
 } from "@zirma/core";
 
 /** How much consent an operation needs (ARCHITECTURE.md §5.2). `external` changes something outside Zirma (the
@@ -47,6 +48,9 @@ export interface ModuleJob {
    * here (ends a pass whose run is over, does the part that needs no model) and answers the run to start, or null.
    * A job without it is started only by code that names it. */
   due?(world: World, clock: JobClock): JobRun | null;
+  /** `given`: the job may also read the web addresses written in its own request (the one the home node started it
+   * with), and no other. Left out, a job has nothing to do with the web. */
+  web?: "given";
 }
 
 /** What a job is told when it is asked whether it is due. */
@@ -366,14 +370,15 @@ export function runTools(
 }
 
 /** The profiles of the modules' background jobs (ZirmaModule.jobs), by name (`<module>-<job>`). */
-export function jobProfiles(world: World, modules: readonly ZirmaModule[]): Record<string, { instructions: string; tools: RunTool[]; unattended: true }> {
-  const out: Record<string, { instructions: string; tools: RunTool[]; unattended: true }> = {};
+export function jobProfiles(world: World, modules: readonly ZirmaModule[]): Record<string, { instructions: string; tools: RunTool[]; unattended: true; web?: "given" }> {
+  const out: Record<string, { instructions: string; tools: RunTool[]; unattended: true; web?: "given" }> = {};
   for (const module of modules) {
     for (const [name, job] of Object.entries(module.jobs ?? {})) {
       out[`${module.id}-${name}`] = {
         get instructions() { return typeof job.instructions === "function" ? job.instructions(world) : job.instructions; },
         tools: job.tools.filter((tool) => RUN_LEVELS.includes(tool.level)).map((tool) => bindTool(world, tool, RUN_LEVELS)),
         unattended: true,
+        ...(job.web ? { web: job.web } : {}),
       };
     }
   }

@@ -9,7 +9,7 @@ import type { Processes } from "./processes.ts";
 import { recallTools } from "./recall.ts";
 import type { Terminals } from "./terminals.ts";
 import type { WebAccess } from "./web/access.ts";
-import { webTools } from "./web/tools.ts";
+import { givenAddressOnly, webTools } from "./web/tools.ts";
 
 export const ASSISTANT_PROFILE = "assistant";
 /** The assistant's name as the user set it (core settings), put where a text says `{assistant}`. */
@@ -268,10 +268,14 @@ export function profiles(world: World, modules: readonly ZirmaModule[], devices:
       get tools() { return [...runTools(world, modules, { askFor: [] }), ...assistantTools(world, modules), ...recall, ...online()].filter((tool) => !UNATTENDED_EXCLUDED.has(tool.name)); },
       unattended: true,
     },
-    // The modules' own background work (the notes' compile task): only the tools the module gives it.
+    // The modules' own background work (the notes' compile task): only the tools the module gives it. A job that
+    // says so may also read the addresses its own request names, while the web is on, and nothing else of the web.
     ...Object.fromEntries(Object.entries(jobProfiles(world, modules)).map(([name, job]) => [name, {
       get instructions() { return named(world, job.instructions); },
-      tools: job.tools,
+      get tools() {
+        if (job.web !== "given") return job.tools;
+        return [...job.tools, ...online().filter((tool) => tool.name === "web_fetch").map((tool) => givenAddressOnly(world, tool))];
+      },
       unattended: true,
     }])),
   };
