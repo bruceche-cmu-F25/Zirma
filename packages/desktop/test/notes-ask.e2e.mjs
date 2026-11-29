@@ -71,7 +71,7 @@ for (const locale of ["en", "zh"]) {
     page.setDefaultTimeout(5000);
     await page.goto(base + "/#p=note.list");
     const bar = page.locator("main.page > .ask");
-    const field = bar.locator(".ask-form input[role=combobox]");
+    const field = bar.locator(".ask-form [role=combobox]");
     await field.waitFor();
     assert.match(await field.getAttribute("placeholder"), words.placeholder, "the bar says what it is for here");
     assert.equal(await page.locator(".workspace").getAttribute("data-zirma"), "closed");
@@ -182,7 +182,7 @@ for (const locale of ["en", "zh"]) {
     await phone.locator(".nt-row", { hasText: words.under }).click();
     await phone.locator(".nt-title").waitFor();
     await phone.locator(".dock-zirma").click();
-    const dockField = phone.locator(".ask[data-dock] .ask-form input[role=combobox]");
+    const dockField = phone.locator(".ask[data-dock] .ask-form [role=combobox]");
     await dockField.waitFor();
     assert.equal(await phone.locator(".workspace").getAttribute("data-sheet"), null, "the bar, not the panel's sheet");
     await dockField.fill(words.ask);

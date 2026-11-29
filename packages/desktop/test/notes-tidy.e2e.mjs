@@ -243,7 +243,7 @@ for (const locale of ["en", "zh"]) {
     await page.goto(base + "/#p=note.list");
     await page.locator(".nt-recent").waitFor();
     const bar = page.locator("main.page > .ask");
-    const field = bar.locator(".ask-form input[role=combobox]");
+    const field = bar.locator(".ask-form [role=combobox]");
     await field.click();
     await paste(page, pasted);
     const chip = bar.locator(".attach-chip");

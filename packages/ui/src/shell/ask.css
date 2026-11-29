@@ -11,8 +11,11 @@
 .ask-form:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--alf-soft); }
 .ask-figure { flex: none; width: 36px; height: 36px; display: grid; place-items: center; border-radius: 50%; }
 .ask-figure:hover { background: var(--wash); }
-.ask-form input { flex: 1; min-width: 0; height: 34px; padding: 0 4px; border: 0; background: none; outline: none; }
-.ask-form input::placeholder { color: var(--muted); }
+.ask-form textarea { flex: 1; min-width: 0; height: 34px; max-height: min(34vh, 168px); padding: 6px 4px; border: 0; background: none; outline: none; color: inherit; font: inherit; line-height: 22px; resize: none; overflow-y: auto; scrollbar-width: thin; }
+.ask-form textarea::placeholder { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Past one line: the pill becomes a rounded box, and what is beside the field stays by its last line. */
+.ask-form[data-tall] { align-items: flex-end; border-radius: 20px; }
+.ask-form[data-tall] > .ask-about { margin-bottom: 4px; }
 .ask-form kbd { flex: none; min-width: 20px; padding: 0 6px; border-radius: 6px; background: var(--wash); color: var(--muted); font: .6875rem/1.7 var(--mono); text-align: center; }
 .ask-form .send { width: 34px; height: 34px; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--accent-solid); color: var(--accent-ink); }
 .ask-form .send:disabled { opacity: 1; background: color-mix(in oklab, var(--field), var(--ink) 9%); color: var(--muted); }
@@ -92,6 +95,10 @@ ul.ask-did li::before { content: "✓ "; }
    and the suggestions sit above the dock, the card's tail pointing down at that figure. */
 .ask[data-dock] { flex: 1; min-width: 0; width: auto; margin: 0; position: static; }
 .ask[data-dock] .ask-form { min-height: 52px; padding: 4px 8px 4px 6px; border-color: transparent; box-shadow: 0 1px 2px oklch(0 0 0 / .06), 0 8px 24px oklch(0 0 0 / .14), inset 0 0 0 1px var(--line-soft); }
+/* Words that wrap get the bar's whole width, with the buttons on a row under them. */
+.ask[data-dock] .ask-form[data-tall] { flex-wrap: wrap; row-gap: 2px; padding-top: 6px; }
+.ask[data-dock] .ask-form[data-tall] textarea { order: -1; flex-basis: 100%; padding: 4px 8px; }
+.ask[data-dock] .ask-form[data-tall] > :first-child { margin-right: auto; }
 .ask[data-dock] .ask-form:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--alf-soft), 0 8px 24px oklch(0 0 0 / .14); }
 .ask[data-dock]::before { display: none; }
 /* A phone's bar is narrow: what the words are about leaves room to type them. */
