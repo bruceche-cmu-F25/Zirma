@@ -751,7 +751,9 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts }
               })}</div> : <div className="nt-empty"><p>{t("notes.empty")}</p><button type="button" className="nt-btn nt-pri" onClick={() => void newPage(null)}><Icon name="plus" />{t("notes.new")}</button></div>}
             </div>
           )}
-          {at && detail && (
+          {/* Only the open page's own words: for the moment between choosing another page and its words being read, the
+              page before is not shown under the new page's path. */}
+          {at && detail?.id === at && (
             <div className="nt-doc-wrap">
               {/* The page's icon stands beside its title (and its name in the tree); a click on it changes it. The pages under
                   it follow straight after: part of what the page is, not an appendix at its end. */}

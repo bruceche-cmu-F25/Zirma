@@ -129,12 +129,26 @@ for (const locale of ["en", "zh"]) {
     assert.equal(await page.locator(".nt-crumb").count(), 0, "a top-level page has nothing above it");
     const [chip, words] = await Promise.all([page.locator(".nt-kid").first().boundingBox(), page.locator(".nt-doc").boundingBox()]);
     assert.ok(chip.y < words.y, "the pages under it come before its words");
-    // A page under it: the path names the page above, not this one.
+    // A page under it: the path names the page above, not this one. Between the press and its words being read, the
+    // page before is never shown under the new page's path.
+    await page.evaluate(() => {
+      window.__stale = false;
+      window.__staleWatch = new MutationObserver(() => {
+        if (document.querySelector(".nt-crumb") && document.querySelector(".nt-title")?.value === "Cherry") window.__stale = true;
+      });
+      window.__staleWatch.observe(document.body, { childList: true, subtree: true, attributes: true });
+    });
     await page.locator(".nt-kid", { hasText: "Banana" }).click();
     await page.locator(".nt-crumb").first().waitFor();
+    await page.waitForFunction(() => document.querySelector(".nt-title")?.value === "Banana");
+    assert.equal(await page.evaluate(() => { window.__staleWatch.disconnect(); return window.__stale; }), false, "the page before is not shown under the new path");
     assert.deepEqual(await page.locator(".nt-crumb").allTextContents(), ["Cherry"]);
     // The history and ⋯ buttons end at the page's right edge, not the window's.
-    const [more, column] = await Promise.all([page.getByRole("button", { name: locale === "en" ? "More" : "更多" }).boundingBox(), page.locator(".nt-doc-wrap").boundingBox()]);
+    // The path and buttons come first; the page's column once its own text has been read (never the page before's).
+    const moreButton = page.getByRole("button", { name: locale === "en" ? "More" : "更多" });
+    const pageColumn = page.locator(".nt-doc-wrap");
+    await Promise.all([moreButton.waitFor(), pageColumn.waitFor()]);
+    const [more, column] = await Promise.all([moreButton.boundingBox(), pageColumn.boundingBox()]);
     assert.ok(more.x + more.width <= column.x + column.width, "⋯ inside the page's column");
     if (shots) await page.screenshot({ path: join(shots, `notes-page-${locale}-nested.png`) });
     // The app sidebar folded: the tree comes into the page with its own +, still one New page button on Recent.
