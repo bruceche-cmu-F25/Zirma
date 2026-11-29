@@ -1313,6 +1313,8 @@ export const zh = {
   "links.tree.newName": "新分类的名字",
   "links.tree.newIn": "在「{area}」里新建分类",
   "links.tree.rename": "改名",
+  "links.tree.toArea": "移到领域…",
+  "links.tree.toAreaOf": "把「{name}」移到…",
   "links.tree.merge": "合并到…",
   "links.tree.mergeInto": "把「{name}」合并到…",
   "links.tree.mergeHint": "它下面的链接和子分类都归到选中的那一格。",
