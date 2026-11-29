@@ -5,6 +5,7 @@
  * L1: a saved page is looked up for its title; it is not read or summarised yet, and the card does not pretend so.
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import type { Area } from "@zirma/protocol";
 import type { Clip, ClipState, LinksSnapshot, LinkType, Topic } from "@zirma/module-links/types";
 import { classify, parseLinkPaste } from "@zirma/module-links/url";
@@ -23,6 +24,7 @@ import { LinkDeleteDialog, onDeleteKey } from "./LinkDeleteDialog.tsx";
 import { Icon } from "./shell/icons.tsx";
 import { Select } from "./shell/Select.tsx";
 import { OutLink } from "./Linked.tsx";
+import { AutoFileButton, AutoFileLine, FiledByZirma, SweepOffer, useAutoFile } from "./LinkAutoFile.tsx";
 import { getLocale, t, type Key, type Locale } from "./i18n/index.ts";
 import { when } from "./shell/Nav.tsx";
 import "./links-page.css";
@@ -182,6 +184,7 @@ function Card({ clip, topics, areas, open, fresh, onOpen, onError }: {
       {open && (
         <div className="lk-more">
           {clip.description && <p className="lk-desc"><span>{t("links.pageSays")}</span>{clip.description}</p>}
+          {clip.filedByZirma && topic && <FiledByZirma path={topicChain(topicTree(topics), topic.id).map((step) => step.name).join(" › ")} busy={busy} onPutBack={() => update({ topicId: "" })} />}
           {untitled && !looking && (
             <div className="lk-hint">
               <span>{t(clip.fetch === "failed" ? WHY[clip.fetchError ?? ""] ?? "links.why.other" : "links.noTitle")}</span>
@@ -224,7 +227,9 @@ const store = (key: string, value: unknown) => { try { localStorage.setItem(key,
 /** Below this width the tree folds into the page: areas first, then category after category, tapped into. */
 const NARROW = 720;
 
-export function Links({ snapshot, fresh, areas, focus, onFocused }: { snapshot: LinksSnapshot | undefined; fresh: ReadonlySet<string>; areas: Area[]; focus?: string | null; onFocused?(): void }) {
+/** `side`: the app sidebar's slot while it has room (PageDef.side). The category tree goes there, as Notes' page tree
+ * does (links.md §4.10.8); without it the tree stays inside the page. */
+export function Links({ snapshot, fresh, areas, focus, onFocused, side }: { snapshot: LinksSnapshot | undefined; fresh: ReadonlySet<string>; areas: Area[]; focus?: string | null; onFocused?(): void; side?: HTMLElement | null }) {
   const { places = [], folders = [], clips: rawClips = [], topics = [] } = snapshot ?? {};
   const clips = useMemo(() => snapshot?.sharedTitles ? rawClips : rawClips.map(legacyShareClip), [rawClips, snapshot?.sharedTitles]);
   const [draft, setDraft] = useState("");
@@ -251,6 +256,7 @@ export function Links({ snapshot, fresh, areas, focus, onFocused }: { snapshot: 
   const [narrow, setNarrow] = useState(false);
   const page = useRef<HTMLElement>(null);
   const field = useRef<HTMLInputElement>(null);
+  const autoFile = useAutoFile(snapshot?.autoFile, setError, (text) => setSaid({ text }));
 
   useEffect(() => {
     const element = page.current;
@@ -412,7 +418,7 @@ export function Links({ snapshot, fresh, areas, focus, onFocused }: { snapshot: 
   const nodeView = () => {
     if (node === "recent" || node === "none") {
       const list = filtered(inNode(tree, node, items).sort(byNewest));
-      return <>{filters(inNode(tree, node, items))}{draw(list, { path: node === "recent" }) ?? <p className="quiet empty-list">{t("links.emptyFilter")}</p>}</>;
+      return <>{node === "none" && <SweepOffer state={snapshot?.autoFile} onError={setError} onSaid={(text) => setSaid({ text })} />}{filters(inNode(tree, node, items))}{draw(list, { path: node === "recent" }) ?? <p className="quiet empty-list">{t("links.emptyFilter")}</p>}</>;
     }
     if (node.startsWith("area:")) return areaCards(node) ?? <p className="quiet empty-list">{t("links.tree.emptyHint")}</p>;
     const all = inNode(tree, node, items);
@@ -420,9 +426,9 @@ export function Links({ snapshot, fresh, areas, focus, onFocused }: { snapshot: 
     const kids = tree.children.get(node) ?? [];
     return <>
       {filters(all)}
-      {narrow && kids.length > 0 && <ul className="lc-grid">{kids.map((kid) => categoryCard(kid.id, kid.name, kOf(kid.id)))}</ul>}
+      {drill && kids.length > 0 && <ul className="lc-grid">{kids.map((kid) => categoryCard(kid.id, kid.name, kOf(kid.id)))}</ul>}
       {direct.length > 0 && <section className="lk-group">{draw(direct)}</section>}
-      {!narrow && kids.map((kid) => {
+      {!drill && kids.map((kid) => {
         const inside = filtered(inNode(tree, kid.id, items).sort(byNewest));
         if (!inside.length && (type !== "all" || only !== "all")) return null;
         return (
@@ -455,7 +461,11 @@ export function Links({ snapshot, fresh, areas, focus, onFocused }: { snapshot: 
   const crumbNodes = node.startsWith("area:") || !tree.byId.has(node) ? [node] : [`area:${topicChain(tree, node)[0]?.area ?? ""}`, ...topicChain(tree, node).map((topic) => topic.id)];
   const back = node === "all" ? null : crumbNodes.length > 1 ? crumbNodes[crumbNodes.length - 2] : "all";
   const openedItem = items.find((item) => item.id === opened);
-  const showTree = !narrow && !treeHidden;
+  const showTree = !side && !narrow && !treeHidden;
+  // With the tree in the sidebar a narrow page needs no tapping in: it lays out as a wide one does.
+  const drill = narrow && !side;
+  const treeNav = (inApp: boolean) => <TreeNav tree={tree} areas={areas} counts={treeCounts} node={node} open={open} searching={searching} inApp={inApp}
+    onPick={go} onToggle={toggle} onDropLink={fileTo} onError={setError} onSaid={(text) => setSaid({ text })} />;
 
   return (
     <section className="links" ref={page} aria-label={t("page.links")} data-narrow={narrow || undefined} data-tree={showTree || undefined}>
@@ -485,17 +495,17 @@ export function Links({ snapshot, fresh, areas, focus, onFocused }: { snapshot: 
         {!searching && <Places places={places.filter((place) => !place.unpinned)} folders={folders} focus={focus} onFocused={onFocused} onError={setError} />}
 
         <div className="lk-body">
-          {showTree && <TreeNav tree={tree} areas={areas} counts={treeCounts} node={node} open={open} searching={searching}
-            onPick={go} onToggle={toggle} onDropLink={fileTo} onError={setError} onSaid={(text) => setSaid({ text })} />}
+          {showTree && treeNav(false)}
           <div className="lk-col">
             <div className="lk-head">
-              {narrow && back && !searching && <button type="button" className="lk-back" onClick={() => go(back)} aria-label={t("links.back")}><Icon name="back" /></button>}
+              {drill && back && !searching && <button type="button" className="lk-back" onClick={() => go(back)} aria-label={t("links.back")}><Icon name="back" /></button>}
               <h2 className="lk-crumbs">
-                {searching ? <span>{t("links.search.title")}</span> : narrow ? <span>{crumbs[crumbs.length - 1]}</span> : crumbs.map((name, index) => index < crumbs.length - 1 && crumbNodes[index]
+                {searching ? <span>{t("links.search.title")}</span> : drill ? <span>{crumbs[crumbs.length - 1]}</span> : crumbs.map((name, index) => index < crumbs.length - 1 && crumbNodes[index]
                   ? <span key={index}><button type="button" onClick={() => go(crumbNodes[index])}>{name}</button><span className="sep">›</span></span>
                   : <span key={index}>{name}</span>)}
                 {!searching && <span className="count">{node === "all" ? items.length : node === "recent" ? treeCounts.get("recent") : inNode(tree, node, items).length}</span>}
               </h2>
+              <AutoFileButton state={snapshot?.autoFile} busy={autoFile.busy} onPress={autoFile.press} />
               <div className="lk-views" role="group" aria-label={t("links.view.label")}>
                 <button type="button" aria-pressed={view === "list"} aria-label={t("links.view.list")} title={t("links.view.list")} onClick={() => setView("list")}><Icon name="list" /></button>
                 <button type="button" aria-pressed={view === "grid"} aria-label={t("links.view.grid")} title={t("links.view.grid")} onClick={() => setView("grid")}><Icon name="grid" /></button>
@@ -503,16 +513,21 @@ export function Links({ snapshot, fresh, areas, focus, onFocused }: { snapshot: 
               <span className="lk-more-wrap">
                 <button type="button" className="lk-icon-btn" aria-label={t("links.more")} title={t("links.more")} aria-expanded={menu} onClick={() => setMenu(!menu)}><Icon name="more" /></button>
                 {menu && <Menu onClose={() => setMenu(false)}>
+                  {snapshot?.autoFile && <button type="button" role="menuitem" className="la-menu-item" onClick={() => { setMenu(false); autoFile.press(); }}>
+                    {t("links.auto.button")}{snapshot.autoFile.enabled ? ` · ${t("links.auto.onShort")}` : ""}</button>}
                   <button type="button" role="menuitem" onClick={() => { setMenu(false); setImporting(true); }}>{t("links.import.title")}…</button>
-                  {!narrow && <button type="button" role="menuitem" onClick={() => { setMenu(false); setTreeHidden(showTree); store("zirma.links.treeHidden", showTree); }}>{t(showTree ? "links.tree.hide" : "links.tree.show")}</button>}
+                  {!narrow && !side && <button type="button" role="menuitem" onClick={() => { setMenu(false); setTreeHidden(showTree); store("zirma.links.treeHidden", showTree); }}>{t(showTree ? "links.tree.hide" : "links.tree.show")}</button>}
                 </Menu>}
               </span>
             </div>
+            {!searching && <AutoFileLine state={snapshot?.autoFile} onError={setError} onSaid={(text) => setSaid({ text })} />}
             {searching ? results() : node === "all" ? overview() : nodeView()}
           </div>
         </div>
       </div>
 
+      {side && createPortal(treeNav(true), side)}
+      {autoFile.view}
       {openedItem?.kind === "place" && <PlaceCard place={openedItem.place} tree={tree} areas={areas} pathText={pathText} onClose={() => setOpened(null)} onError={setError} />}
       {openedItem?.kind === "clip" && (
         <Pop onClose={() => setOpened(null)}>

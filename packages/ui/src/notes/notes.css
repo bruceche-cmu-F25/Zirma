@@ -1,0 +1,335 @@
+/* The notes page (prototype/notes.html v5). Lays out by the page column (@container page), not the window. */
+.notes { position: relative; flex: 1; min-height: 0; display: flex; background: var(--bg); }
+.notes svg, .nt-side svg { width: 17px; height: 17px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.nt-glyph { color: var(--muted); }
+
+/* The side: Recent, the user's pages, the assistant's pages. Rows, twists and labels are side-tree.css (shared with Links). */
+.nt-side { flex: none; width: 248px; display: flex; flex-direction: column; background: color-mix(in oklch, var(--wash) 55%, var(--bg)); border-right: 1px solid var(--line-soft); }
+.nt-side-head { flex: none; display: flex; align-items: center; gap: 4px; height: 48px; padding: 0 8px 0 16px; }
+.nt-side-head b { flex: 1; min-width: 0; font-size: .875rem; font-weight: 600; }
+.nt-side-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 0 8px 16px; }
+.nt-label svg { width: 13px; height: 13px; }
+.nt-node { gap: 2px; padding: 0 2px 0 calc(var(--d, 0) * 14px); }
+/* Dragging a page in the tree: the page held fades, a line shows where it would go, or the page it would go into lights
+   up as a Links category does. */
+.nt-node { position: relative; }
+.nt-node[data-held] { opacity: .45; }
+.nt-node[data-drop="inside"] { background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent); }
+.nt-node:is([data-drop="before"], [data-drop="after"])::before { content: ""; position: absolute; left: calc(var(--d, 0) * 14px + 22px); right: 4px; height: 2px; border-radius: 1px; background: var(--accent); pointer-events: none; }
+.nt-node[data-drop="before"]::before { top: -1px; }
+.nt-node[data-drop="after"]::before { bottom: -1px; }
+.nt-hint { margin: 0; padding: 2px 8px 0 28px; color: var(--muted); font-size: .8125rem; line-height: 1.5; }
+.nt-node-main { flex: 1; min-width: 0; height: 100%; display: flex; align-items: center; gap: 7px; padding: 0 4px; text-align: left; }
+.nt-node-main svg { width: 16px; height: 16px; color: var(--muted); }
+.nt-add { flex: none; width: 22px; height: 22px; display: none; place-items: center; border-radius: 6px; color: var(--muted); }
+.nt-add svg { width: 14px; height: 14px; }
+.nt-node:hover .nt-add, .nt-add:focus-visible { display: grid; }
+.nt-add:hover { background: var(--line-soft); color: var(--ink); }
+@media (hover: none) { .nt-add { display: grid; } }
+.nt-scrim { display: none; }
+/* In the app's side column (PageDef.side): the column is the sidebar's, so no width, colour or border of its own. */
+.nt-side.nt-in-app { flex: 1; width: auto; min-height: 0; background: none; border-right: 0; }
+.nt-in-app .nt-side-scroll { padding: 2px 8px 12px; }
+.nt-in-app .nt-new-row { margin: 0 8px; color: var(--copy); }
+
+/* The main column */
+/* The page is dotted paper: one faint dot every 24px across the whole column, the bar at its top included; the words
+ * scroll over it. */
+.nt-main { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; --dot: color-mix(in oklch, var(--muted) 28%, transparent); background-image: radial-gradient(circle at 1px 1px, var(--dot) 1px, transparent 1.4px); background-size: 24px 24px; background-position: 11px 11px; }
+.nt-top { flex: none; display: flex; height: 48px; }
+/* Laid out as the page's column below it (.nt-doc-wrap): the path starts where the words start, the buttons end where
+   they end. */
+.nt-top-in { flex: 1 1 auto; min-width: 0; max-width: 740px; display: flex; align-items: center; gap: 2px; margin: 0 auto 0 clamp(0px, calc((100% - 740px) / 4), 120px); padding: 0 50px; }
+.nt-ib { flex: none; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 8px; color: var(--muted); }
+.nt-ib:hover, .nt-ib[aria-pressed="true"] { background: var(--wash); color: var(--ink); }
+.nt-only-narrow { display: none; }
+.nt-crumbs { flex: 1; min-width: 0; display: flex; align-items: center; overflow: hidden; white-space: nowrap; color: var(--muted); font-size: .875rem; }
+.nt-crumb { min-width: 0; display: inline-flex; align-items: center; }
+.nt-crumb button { min-width: 0; display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 6px; border-radius: 6px; }
+.nt-crumb button span { overflow: hidden; text-overflow: ellipsis; }
+.nt-crumb button:hover { background: var(--wash); color: var(--ink); }
+.nt-crumbs svg { width: 14px; height: 14px; }
+.nt-sl { flex: none; padding: 0 1px; color: var(--line); }
+.nt-status { flex: none; color: var(--muted); font-size: .75rem; padding: 0 6px; }
+.nt-scroll { flex: 1; min-height: 0; overflow-y: auto; }
+/* The page leans left, towards its tree: a quarter of the spare width on its left (120px at most), the rest on its
+   right. Centred, a wide window left a wide empty band between the tree and the words. */
+.nt-doc-wrap { max-width: 740px; margin: 0 auto 0 clamp(0px, calc((100% - 740px) / 4), 120px); padding: 28px 56px 120px; }
+
+/* A page's head */
+.nt-head { margin-bottom: 16px; }
+.nt-head-row { display: flex; align-items: center; gap: 8px; }
+.nt-head-row .nt-title { flex: 1; min-width: 0; width: auto; }
+.nt-head-icon { flex: none; width: 40px; height: 40px; margin-left: -7px; display: grid; place-items: center; border-radius: 10px; }
+.nt-head-icon .nt-glyph { width: 28px; height: 28px; stroke-width: 1.5; color: var(--copy); }
+button.nt-head-icon:hover { background: var(--wash); }
+/* The pages under this one, right under its title: one small chip each. */
+.nt-kids { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.nt-kid { max-width: 100%; min-width: 0; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px 0 8px; border-radius: 8px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line-soft); color: var(--copy); font-size: .8125rem; }
+.nt-kid .nt-glyph { width: 15px; height: 15px; }
+.nt-kid span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.nt-kid:hover { background: var(--wash); color: var(--ink); }
+.nt-title, .nt-title-static { width: 100%; margin: 0; padding: 0; border: 0; outline: none; background: none; color: var(--ink); font: 700 2rem/1.25 var(--sans, inherit); letter-spacing: -.01em; }
+.nt-title::placeholder { color: var(--line); }
+.nt-meta { display: flex; align-items: center; gap: 6px; margin: 10px 0 0; color: var(--muted); font-size: .8125rem; }
+.nt-meta svg { width: 14px; height: 14px; color: var(--alf); }
+
+/* The editor */
+.nt-editor { min-height: 160px; }
+.nt-doc { outline: none; font-size: 1rem; line-height: 1.65; color: var(--ink); white-space: pre-wrap; word-break: break-word; padding-bottom: 80px; min-height: 14em; }
+.nt-doc > * { margin: 0; }
+.nt-doc p { min-height: 1.65em; padding: 2px 0; }
+.nt-doc h2, .nt-doc h3, .nt-doc h4 { margin: 18px 0 2px; font-weight: 650; line-height: 1.35; }
+.nt-doc h2 { font-size: 1.5rem; }
+.nt-doc h3 { font-size: 1.25rem; }
+.nt-doc h4 { font-size: 1.0625rem; }
+.nt-doc blockquote { margin: 4px 0; padding: 2px 0 2px 14px; border-left: 3px solid var(--line); color: var(--copy); }
+.nt-doc pre { margin: 6px 0; padding: 10px 12px; border-radius: 10px; background: var(--wash); font: .875rem/1.55 var(--mono, ui-monospace, Menlo, monospace); white-space: pre-wrap; }
+.nt-doc pre.nt-raw { background: none; box-shadow: inset 0 0 0 1px var(--line); color: var(--copy); }
+.nt-doc code { padding: 0 3px; border-radius: 4px; background: var(--wash); font: .9em var(--mono, ui-monospace, Menlo, monospace); }
+.nt-doc pre code { padding: 0; background: none; font: inherit; }
+.nt-rule hr { margin: 14px 0; border: 0; border-top: 1px solid var(--line); }
+.nt-item { display: flex; align-items: flex-start; gap: 8px; padding: 2px 0 2px calc(var(--depth, 0) * 24px); }
+.nt-item-text { flex: 1; min-width: 0; }
+.nt-marker { flex: none; min-width: 18px; height: 1.65em; display: grid; place-items: center; color: var(--copy); font-variant-numeric: tabular-nums; }
+.nt-bullet > .nt-marker::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+.nt-task > .nt-marker { width: 16px; min-width: 16px; height: 16px; margin: calc(.825em - 8px) 1px 0; border-radius: 4px; box-shadow: inset 0 0 0 1.5px var(--muted); cursor: pointer; }
+.nt-task > .nt-marker[aria-checked="true"] { background: var(--alf-solid); box-shadow: none; }
+.nt-task > .nt-marker[aria-checked="true"]::after { content: ""; width: 8px; height: 4px; margin-top: -2px; border-left: 2px solid var(--on-alf); border-bottom: 2px solid var(--on-alf); transform: rotate(-45deg); }
+.nt-checked > .nt-item-text { color: var(--muted); text-decoration: line-through; }
+.nt-wiki { color: var(--alf); text-decoration: none; border-bottom: 1px solid color-mix(in oklch, var(--alf) 35%, transparent); cursor: pointer; }
+.nt-atom { padding: 0 2px; border-radius: 4px; color: var(--muted); font: .875em var(--mono, ui-monospace, Menlo, monospace); }
+.nt-link { color: var(--alf); }
+.ProseMirror-selectednode { outline: 2px solid var(--alf-soft); border-radius: 4px; }
+.ProseMirror .ProseMirror-gapcursor { display: none; }
+
+/* Under the page */
+.nt-sec { margin-top: 32px; }
+.nt-sec h3 { margin: 0 0 4px; color: var(--muted); font-size: .75rem; font-weight: 500; }
+.nt-link-row { width: calc(100% + 16px); min-width: 0; display: flex; align-items: center; gap: 8px; min-height: 34px; margin-left: -8px; padding: 4px 8px; border-radius: 8px; color: var(--copy); font-size: .875rem; text-align: left; }
+.nt-link-row span:not(.nt-tag) { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.nt-link-row:hover { background: var(--wash); color: var(--ink); }
+.nt-tag { flex: none; padding: 0 6px; border-radius: 5px; background: var(--alf-soft); color: var(--alf); font-size: .6875rem; font-weight: 600; line-height: 18px; }
+
+.nt-recent { margin-top: 4px; }
+/* Recent (prototype/notes-home.html B): grouped by day, one line a page: its icon, the page it is in, its name, its
+   first words, the time or the date. */
+.nt-day h3 { margin: 18px 0 2px; color: var(--muted); font-size: .75rem; font-weight: 500; }
+.nt-day:first-child h3 { margin-top: 12px; }
+.nt-row { width: calc(100% + 16px); min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 36px; margin-left: -8px; padding: 0 8px; border-radius: 8px; text-align: left; }
+.nt-row:hover { background: var(--wash); }
+.nt-row .nt-glyph { flex: none; width: 16px; height: 16px; }
+.nt-row-name { flex: 0 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--ink); font-size: .875rem; }
+.nt-row-path { color: var(--muted); }
+.nt-row-path i { padding: 0 5px; color: var(--line); font-style: normal; }
+.nt-row-first { flex: 1 1 0; min-width: 0; padding-left: 6px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--muted); font-size: .8125rem; }
+.nt-row-when { flex: none; margin-left: auto; color: var(--muted); font-size: .75rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.nt-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; margin-top: 20px; color: var(--muted); }
+.nt-empty p { margin: 0; }
+
+/* Buttons, menus, banners, toast */
+.nt-btn { flex: none; height: 28px; display: inline-flex; align-items: center; gap: 6px; padding: 0 11px; border-radius: 8px; background: var(--raise); box-shadow: 0 0 0 1px var(--line); color: var(--ink); font-size: .8125rem; white-space: nowrap; }
+.nt-btn svg { width: 15px; height: 15px; }
+.nt-btn:hover { background: var(--wash); }
+.nt-btn.nt-pri { background: var(--alf-solid); color: var(--on-alf); box-shadow: none; }
+.nt-menu-wrap { position: relative; }
+.nt-menu { position: absolute; z-index: 30; top: calc(100% + 4px); right: 0; min-width: 200px; padding: 6px; border-radius: 12px; background: var(--raise); box-shadow: var(--shadow), 0 0 0 1px var(--line); display: flex; flex-direction: column; }
+.nt-menu > button { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 10px; border-radius: 8px; font-size: .875rem; text-align: left; white-space: nowrap; }
+.nt-menu > button:hover { background: var(--wash); }
+.nt-menu .nt-bad { color: var(--now); }
+.nt-icons { left: auto; right: 0; top: 100%; display: grid; grid-template-columns: repeat(6, 34px); gap: 4px; min-width: 0; }
+.nt-icons > button { width: 34px; height: 34px; padding: 0; justify-content: center; }
+.nt-icons > button[aria-checked="true"] { background: var(--wash); }
+.nt-icons .nt-glyph { color: var(--ink); }
+.nt-icons .nt-icons-off { grid-column: 1 / -1; width: auto; justify-content: flex-start; padding: 0 8px; color: var(--copy); }
+.nt-banner { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 0 0 12px; padding: 10px 12px; border-radius: 12px; background: color-mix(in oklch, var(--warm) 14%, var(--bg)); color: var(--ink); font-size: .875rem; }
+.nt-banner span { flex: 1 1 14em; min-width: 0; }
+.nt-main > .nt-banner { margin: 0 16px 8px; }
+.nt-toast { position: absolute; left: 50%; bottom: 20px; z-index: 40; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; width: max-content; max-width: calc(100% - 32px); padding: 6px 6px 6px 14px; border-radius: 12px; background: var(--ink); color: var(--bg); font-size: .8125rem; box-shadow: var(--shadow); }
+.nt-toast span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding-right: 8px; }
+.nt-toast button { flex: none; padding: 4px 8px; border-radius: 7px; font-weight: 600; color: var(--bg); }
+/* While Zirma's card, or what the bar found, is up over the foot of the page, the toast is a row of the page
+   instead, under the bar at its top: in the page's flow, so it is over nothing at any width. */
+.workspace:has(.ask-over) .nt-top { order: -2; }
+.workspace:has(.ask-over) .nt-toast { position: static; order: -1; flex: none; align-self: center; margin: 0 16px 8px; transform: none; }
+
+/* History */
+.nt-history { position: absolute; z-index: 20; top: 0; right: 0; bottom: 0; width: 340px; display: flex; flex-direction: column; background: var(--raise); border-left: 1px solid var(--line); box-shadow: var(--shadow); }
+.nt-history-head { flex: none; display: flex; align-items: center; gap: 8px; height: 48px; padding: 0 8px 0 16px; border-bottom: 1px solid var(--line-soft); }
+.nt-history-head b, .nt-history-head code { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: .875rem; }
+.nt-history-head code { color: var(--muted); font: .75rem var(--mono, ui-monospace, Menlo, monospace); }
+.nt-history-list { flex: 1; min-height: 0; overflow-y: auto; }
+.nt-history-list > .nt-hint { padding: 16px; }
+.nt-entry { padding: 12px 16px 14px; border-bottom: 1px solid var(--line-soft); }
+.nt-entry-who { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: .75rem; }
+.nt-entry-who b { color: var(--ink); font-weight: 600; }
+.nt-entry-who span { margin-left: auto; }
+.nt-entry p { margin: 4px 0 6px; font-size: .875rem; }
+.nt-entry[data-undone] p, .nt-entry[data-undone] .nt-lines { opacity: .5; }
+.nt-lines { margin-bottom: 8px; padding: 6px 8px; border-radius: 8px; background: var(--paper); font-size: .8125rem; line-height: 1.5; }
+.nt-ln { word-break: break-word; }
+.nt-ln::before { display: inline-block; width: 14px; font-family: var(--mono, ui-monospace, Menlo, monospace); }
+.nt-ln-add { color: var(--ok); }
+.nt-ln-add::before { content: "+"; }
+.nt-ln-del { color: var(--muted); text-decoration: line-through; }
+.nt-ln-del::before { content: "-"; }
+
+/* The Markdown a page is saved as */
+.nt-sheet-back { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 16px; background: oklch(0 0 0 / .28); }
+.nt-sheet { width: min(640px, 100%); max-height: 82vh; display: flex; flex-direction: column; border-radius: 16px; background: var(--raise); box-shadow: var(--shadow); }
+.nt-sheet pre { margin: 0; padding: 16px; overflow: auto; font: .8125rem/1.6 var(--mono, ui-monospace, Menlo, monospace); white-space: pre-wrap; word-break: break-word; }
+
+/* Narrow: the side is a drawer, the history covers the page */
+@container page (max-width: 720px) {
+  .nt-side { position: absolute; z-index: 30; inset: 0 auto 0 0; width: min(290px, 86%); box-shadow: var(--shadow); display: none; }
+  .notes[data-drawer] .nt-side { display: flex; }
+  .notes[data-drawer] .nt-scrim { display: block; position: absolute; inset: 0; z-index: 29; background: oklch(0 0 0 / .25); }
+  .nt-only-narrow { display: grid; }
+  .nt-doc-wrap { padding: 18px 20px 120px; }
+  .nt-top-in { padding: 0 14px; }
+  .nt-row-first { display: none; }
+  .nt-title, .nt-title-static { font-size: 1.625rem; }
+  .nt-history { width: 100%; border-left: 0; }
+}
+
+/* Pictures and files in a page, links, to-dos onto the todo list */
+.nt-embed { display: inline-block; max-width: 100%; margin: 4px 0; vertical-align: top; line-height: 0; }
+.nt-embed img { max-width: 100%; max-height: 70vh; border-radius: 8px; box-shadow: 0 0 0 1px var(--line-soft); }
+.nt-embed.nt-broken { line-height: 1.5; padding: 2px 8px; border-radius: 6px; box-shadow: inset 0 0 0 1px var(--line); color: var(--muted); font-size: .875rem; }
+.ProseMirror-selectednode.nt-embed img { box-shadow: 0 0 0 2px var(--alf); }
+.nt-file { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 1px 8px 1px 6px; border-radius: 6px; background: var(--wash); color: var(--ink); font-size: .875rem; text-decoration: none; vertical-align: 1px; cursor: pointer; }
+.nt-file svg { width: 14px; height: 14px; color: var(--muted); }
+.nt-file span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.nt-file:hover { background: var(--line-soft); }
+.nt-doc .nt-link { color: var(--alf); text-decoration: underline; text-decoration-color: color-mix(in oklch, var(--alf) 35%, transparent); text-underline-offset: 3px; cursor: pointer; word-break: break-all; }
+.nt-wiki.nt-missing { color: var(--copy); border-bottom: 1px dashed var(--line); }
+.nt-to-todo, .nt-in-todo { margin-left: 8px; padding: 0 6px; border-radius: 5px; font-size: .75rem; line-height: 18px; vertical-align: 1px; white-space: nowrap; user-select: none; }
+.nt-to-todo { color: var(--muted); box-shadow: inset 0 0 0 1px var(--line); opacity: 0; transition: opacity 120ms; cursor: pointer; }
+.nt-item:hover .nt-to-todo, .nt-to-todo:focus-visible { opacity: 1; }
+@media (hover: none) { .nt-to-todo { opacity: .7; } }
+.nt-to-todo:hover { color: var(--ink); background: var(--wash); }
+.nt-in-todo { color: var(--alf); background: var(--alf-soft); }
+@keyframes nt-flash { from { background: var(--alf-soft); } to { background: transparent; } }
+.nt-flash { animation: nt-flash 1.8s cubic-bezier(.23, 1, .32, 1); border-radius: 6px; }
+@media (prefers-reduced-motion: reduce) { .nt-flash { animation: none; background: var(--alf-soft); } .nt-to-todo { transition: none; } }
+
+/* How to write: a quiet "?" in the page's corner, and the card it opens */
+.nt-help-btn { position: absolute; right: 16px; bottom: 16px; z-index: 15; width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; box-shadow: inset 0 0 0 1px var(--line); color: var(--muted); font-size: .8125rem; font-weight: 600; opacity: .55; transition: opacity 120ms; }
+.nt-help-btn:hover, .nt-help-btn[aria-expanded="true"], .nt-help-btn:focus-visible { opacity: 1; background: var(--raise); color: var(--ink); }
+.nt-help { position: absolute; right: 16px; bottom: 52px; z-index: 35; width: min(340px, calc(100% - 32px)); max-height: min(70vh, 560px); display: flex; flex-direction: column; border-radius: 14px; background: var(--raise); box-shadow: var(--shadow), 0 0 0 1px var(--line); }
+.nt-help-head { flex: none; display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 6px 0 14px; border-bottom: 1px solid var(--line-soft); }
+.nt-help-head b { flex: 1; font-size: .875rem; }
+.nt-help-body { overflow-y: auto; padding: 4px 14px 12px; }
+.nt-help h4 { margin: 12px 0 4px; color: var(--muted); font-size: .6875rem; font-weight: 500; }
+.nt-help dl { margin: 0; }
+.nt-help dl > div { display: flex; align-items: baseline; gap: 12px; padding: 3px 0; font-size: .8125rem; }
+.nt-help dt { flex: none; width: 112px; min-width: 0; }
+.nt-help dt code { display: inline-block; max-width: 100%; padding: 0 5px; border-radius: 4px; background: var(--wash); color: var(--ink); font: .75rem/1.6 var(--mono, ui-monospace, Menlo, monospace); white-space: pre; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
+.nt-help dd { flex: 1; min-width: 0; margin: 0; color: var(--copy); }
+.nt-help-foot { margin: 12px 0 0; color: var(--muted); font-size: .75rem; }
+/* On a phone the corner is the dock's: the card opens from ⋯ instead. */
+.nt-help-item { display: none !important; }
+@container page (max-width: 720px) {
+  .nt-help-btn { display: none; }
+  .nt-help-item { display: flex !important; }
+  .nt-help { right: 12px; bottom: auto; top: 52px; }
+}
+@media (prefers-reduced-motion: reduce) { .nt-help-btn { transition: none; } }
+
+/* Move to… : a page picker under ⋯ */
+.nt-move { width: min(320px, calc(100vw - 32px)); padding: 8px; gap: 4px; }
+.nt-move input { width: 100%; height: 32px; padding: 0 10px; border: 0; border-radius: 8px; background: var(--wash); color: var(--ink); font: inherit; font-size: .875rem; outline: none; }
+.nt-move-list { max-height: min(50vh, 360px); overflow-y: auto; display: flex; flex-direction: column; }
+.nt-move-list > button { display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 0 10px; border-radius: 8px; font-size: .875rem; text-align: left; }
+.nt-move-list > button:hover { background: var(--wash); }
+.nt-move-list > button span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.nt-move-list svg { width: 16px; height: 16px; color: var(--muted); }
+
+/* Recent: its heading, and a new page from right there (on a phone the tree is in a drawer). */
+.nt-recent-head { display: flex; align-items: center; gap: 12px; }
+.nt-recent-head .nt-title-static { flex: 1; min-width: 0; width: auto; }
+/* Its own New page only while the tree is folded into the drawer. */
+.nt-recent-head .nt-btn.nt-only-narrow { display: none; }
+@container page (max-width: 720px) { .nt-recent-head .nt-btn.nt-only-narrow { display: inline-flex; } }
+
+/* Writing blocks: what floats over the editor (blocks.tsx) */
+.nt-editor-wrap { position: relative; }
+.nt-slash { position: absolute; z-index: 30; width: 220px; max-height: 300px; overflow-y: auto; padding: 6px; border-radius: 12px; background: var(--raise); box-shadow: var(--shadow), 0 0 0 1px var(--line); display: flex; flex-direction: column; }
+.nt-slash button { display: flex; align-items: center; gap: 10px; min-height: 32px; padding: 0 8px; border-radius: 8px; font-size: .875rem; text-align: left; }
+.nt-slash button[aria-selected="true"] { background: var(--wash); }
+.nt-slash-mark { flex: none; width: 28px; height: 22px; display: grid; place-items: center; border-radius: 6px; box-shadow: inset 0 0 0 1px var(--line); color: var(--muted); font: 600 .6875rem var(--mono, ui-monospace, Menlo, monospace); }
+.nt-bar { position: absolute; z-index: 30; display: flex; align-items: center; gap: 2px; padding: 4px; border-radius: 10px; background: var(--ink); color: var(--bg); box-shadow: var(--shadow); white-space: nowrap; }
+.nt-bar button { min-width: 30px; height: 28px; padding: 0 8px; border-radius: 7px; font-size: .8125rem; color: var(--bg); opacity: .82; }
+.nt-bar button:hover, .nt-bar button[aria-pressed="true"] { opacity: 1; background: color-mix(in oklch, var(--bg) 16%, transparent); }
+.nt-bar code { font: inherit; font-family: var(--mono, ui-monospace, Menlo, monospace); background: none; padding: 0; }
+.nt-bar input { width: 220px; height: 28px; padding: 0 8px; border: 0; border-radius: 7px; background: color-mix(in oklch, var(--bg) 14%, transparent); color: var(--bg); font: inherit; font-size: .8125rem; outline: none; }
+.nt-table-bar { position: absolute; z-index: 20; display: flex; gap: 4px; }
+.nt-table-bar button { height: 24px; padding: 0 8px; border-radius: 6px; background: var(--raise); box-shadow: 0 0 0 1px var(--line); color: var(--copy); font-size: .75rem; }
+.nt-table-bar button:hover { color: var(--ink); background: var(--wash); }
+.nt-handle { position: absolute; left: -52px; z-index: 10; display: flex; align-items: center; gap: 1px; height: 26px; }
+.nt-handle button, .nt-grip { width: 22px; height: 24px; display: grid; place-items: center; border-radius: 6px; color: var(--muted); font-size: 1rem; line-height: 1; }
+.nt-grip { cursor: grab; }
+.nt-grip svg { width: 16px; height: 16px; fill: currentColor; stroke: none; }
+.nt-handle button:hover, .nt-grip:hover { background: var(--wash); color: var(--ink); }
+@container page (max-width: 720px) { .nt-handle { display: none; } }
+@media (hover: none) { .nt-handle { display: none; } }
+
+/* Tables and callouts in a page */
+.nt-doc .nt-table { margin: 8px 0; overflow-x: auto; }
+.nt-doc table { border-collapse: collapse; min-width: 50%; font-size: .9375rem; }
+.nt-doc td { min-width: 64px; padding: 6px 10px; border: 1px solid var(--line); vertical-align: top; }
+.nt-doc tr:first-child td { background: var(--wash); font-weight: 600; }
+.nt-callout { margin: 6px 0; padding: 8px 12px 10px; border-radius: 10px; background: color-mix(in oklch, var(--k-callout, var(--alf)) 9%, var(--bg)); box-shadow: inset 3px 0 0 var(--k-callout, var(--alf)); }
+.nt-callout[data-type="tip"] { --k-callout: var(--ok); }
+.nt-callout[data-type="warning"], .nt-callout[data-type="question"] { --k-callout: var(--warm); }
+.nt-callout[data-type="danger"] { --k-callout: var(--now); }
+.nt-callout-head { display: flex; align-items: center; gap: 8px; margin-bottom: 2px; }
+.nt-callout-kind { flex: none; height: 22px; padding: 0 8px; border-radius: 6px; background: color-mix(in oklch, var(--k-callout, var(--alf)) 16%, transparent); color: var(--k-callout, var(--alf)); font-size: .75rem; font-weight: 600; }
+.nt-callout-title { flex: 1; min-width: 0; height: 24px; border: 0; outline: none; background: none; color: var(--ink); font: inherit; font-weight: 600; }
+.nt-callout-title::placeholder { color: var(--line); font-weight: 400; }
+.nt-callout-body { min-height: 1.6em; }
+
+/* The assistant's pages (notes-two-layers.md 4.4): read only, each line with numbered sources and a quiet ×. */
+.nt-kept-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 0 0 18px; color: var(--muted); font-size: .8125rem; }
+.nt-kept-meta > span { flex: 1 1 12em; min-width: 0; }
+.nt-kept-meta svg { width: 15px; height: 15px; color: var(--alf); }
+.nt-kept-body h2 { margin: 22px 0 6px; font-size: 1.0625rem; font-weight: 650; }
+.nt-kept-body ul { margin: 0; padding: 0 0 0 1.25em; }
+.nt-kept-body { font-size: 1rem; line-height: 1.65; }
+.nt-kept-empty { margin: 0 0 12px; color: var(--muted); font-size: .9375rem; line-height: 1.6; }
+.nt-kept-line { position: relative; padding: 3px 28px 3px 0; overflow-wrap: anywhere; }
+.nt-kept-text { margin-right: 4px; }
+.nt-ref { display: inline-flex; align-items: center; justify-content: center; min-width: 16px; height: 16px; margin: 0 2px; padding: 0 3px; border-radius: 5px; background: var(--alf-soft); color: var(--alf); font-size: .6875rem; font-weight: 600; line-height: 1; vertical-align: 2px; font-variant-numeric: tabular-nums; }
+button.nt-ref:hover { background: var(--alf); color: var(--on-alf); }
+.nt-kept-x { position: absolute; top: 4px; right: 0; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 7px; color: var(--muted); opacity: 0; }
+.nt-kept-x svg { width: 13px; height: 13px; }
+.nt-kept-line:hover .nt-kept-x, .nt-kept-x:focus-visible { opacity: 1; }
+.nt-kept-x:hover { background: var(--wash); color: var(--ink); }
+@media (hover: none) { .nt-kept-x { opacity: .55; } }
+.nt-kept-sources ol { margin: 0; padding: 0; list-style: none; }
+.nt-kept-sources li { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.nt-kept-sources li .nt-link-row { flex: 1; min-width: 0; }
+.nt-kept-word { padding: 6px 8px; color: var(--muted); font-size: .875rem; overflow-wrap: anywhere; }
+
+/* Suggestions (4.5): struck words, the new words beside them, a small card with why and No / Yes. */
+.nt-sug-del { text-decoration: line-through; text-decoration-color: color-mix(in oklch, var(--warm) 80%, var(--ink)); color: var(--muted); }
+.nt-sug-ins { margin-left: 3px; padding: 0 3px; border-radius: 4px; background: var(--alf-soft); color: var(--alf); }
+.nt-sug-card { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 6px 0 12px; padding: 8px 10px 8px 12px; border: 1px solid var(--line-soft); border-left: 3px solid var(--alf); border-radius: 10px; background: var(--raise); font-size: .8125rem; color: var(--ink); white-space: normal; user-select: none; }
+.nt-sug-card p { margin: 0; }
+.nt-sug-fact { flex: 1 1 100%; font-weight: 600; overflow-wrap: anywhere; }
+.nt-sug-why { flex: 1 1 14em; min-width: 0; color: var(--muted); overflow-wrap: anywhere; }
+.nt-sug-acts { display: flex; gap: 6px; margin-left: auto; }
+.nt-sug-acts .nt-btn { min-height: 28px; padding: 3px 12px; }
+.nt-sug-move { margin-top: 0; }
+.nt-sug-loose { margin: 0 0 4px; font-size: .8125rem; }
+.nt-sug-loose p { margin: 0 0 2px; color: var(--muted); overflow-wrap: anywhere; }
+.nt-sug-loose del { color: var(--muted); }
+.nt-sug-loose ins { text-decoration: none; color: var(--alf); }
+.nt-dot { flex: none; width: 6px; height: 6px; margin-left: 4px; border-radius: 50%; background: var(--alf); }
+.nt-sug-count { display: inline-flex; align-items: center; gap: 8px; margin: 12px 0 0; padding: 6px 12px; border-radius: 999px; background: var(--alf-soft); color: var(--alf); font-size: .8125rem; font-weight: 600; }
+.nt-sug-count .nt-dot { margin: 0; }
+.nt-running { display: flex; align-items: center; gap: 6px; margin: 10px 0 0; }
+.nt-running svg { width: 14px; height: 14px; color: var(--alf); }
+.nt-flash { animation: nt-flash 2.2s ease-out; border-radius: 6px; }
+@keyframes nt-flash { 0%, 30% { background: color-mix(in oklch, var(--alf) 22%, transparent); } 100% { background: transparent; } }
+@media (prefers-reduced-motion: reduce) { .nt-flash { animation: none; background: var(--alf-soft); } }

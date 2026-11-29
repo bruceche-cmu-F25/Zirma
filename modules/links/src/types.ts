@@ -17,6 +17,8 @@ export interface Place {
   folderId?: string;
   /** Where it sits in the category tree. */
   topicId?: string;
+  /** Zirma put it in its category, and the user has not moved it since (links-autofile.md §4). */
+  filedByZirma?: true;
   /** Kept in the tree only, not on the top row (an imported site starts so). */
   unpinned?: true;
   /** Order within its folder or among the top-level places and folders. */
@@ -50,6 +52,8 @@ export interface Clip {
   /** Why it was saved, in the user's words. */
   note?: string;
   topicId?: string;
+  /** Zirma put it in its category, and the user has not moved it since (links-autofile.md §4). */
+  filedByZirma?: true;
   state: ClipState;
   savedAt: string;
   /** Looking the page up: waiting, done, or why it could not be. */
@@ -75,6 +79,27 @@ export interface Topic {
   area?: string;
   /** The topic it sits under; none for a topic at the top of its area. */
   parentId?: string;
+  /** Zirma made it, and the user has not renamed, moved or filed anything into it since. */
+  byZirma?: true;
+}
+
+/** Filing links on their own (docs/design/links-autofile.md): off until the user turns it on from the Links page. */
+export interface AutoFileState {
+  enabled: boolean;
+  /** How many links it filed today, of the day's allowance. */
+  today: number;
+  perDay: number;
+  /** Links nobody has put anywhere yet (no category, not left in Unfiled on purpose): what the Unfiled button offers. */
+  unsorted?: number;
+  /** A pass is going through links now. */
+  filing?: boolean;
+  /** The Unfiled button was pressed and its passes are not done. */
+  sweeping?: boolean;
+  /** The last pass that filed something, for the line on top of the page: until the user saw or undid it, a day at most. */
+  last?: { id: string; filed: number; made: number; at: string };
+  /** The newest pass failed (no model, a refused key, a used-up quota): its links wait, and the next try is at
+   * `retryAt`. Until the user closes the line, a day at most. */
+  failed?: { id: string; at: string; retryAt: string };
 }
 
 export interface LinksSnapshot {
@@ -85,9 +110,10 @@ export interface LinksSnapshot {
   /** Newest first. */
   clips: Clip[];
   topics: Topic[];
+  autoFile?: AutoFileState;
 }
 
 /** The operations a device may ask of this module (POST /api/ops/<name>), as the module defines them. A test on the
  * home node checks this list against the module's own, so a device cannot name one that is not there. */
-export const LINK_OPS = ["link.save", "link.update", "link.remove", "link.refetch", "link.pin", "link.rename", "link.ungroup", "link.group", "link.move", "link.order", "link.topic", "link.place", "link.merge", "link.import", "link.import_undo"] as const;
+export const LINK_OPS = ["link.save", "link.update", "link.remove", "link.refetch", "link.pin", "link.rename", "link.ungroup", "link.group", "link.move", "link.order", "link.topic", "link.place", "link.merge", "link.import", "link.import_undo", "link.autofile", "link.autofile_undo", "link.autofile_seen", "link.autofile_sweep"] as const;
 export type LinkOp = (typeof LINK_OPS)[number];

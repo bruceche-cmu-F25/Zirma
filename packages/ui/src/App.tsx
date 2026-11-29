@@ -15,7 +15,7 @@ import type { FindCommand, FindSources } from "./shell/find.ts";
 import { Dock } from "./shell/Dock.tsx";
 import { Says } from "./shell/Says.tsx";
 import type { FigureState } from "./entity/tesseract.js";
-import { inboxTarget, noticeLines } from "./noticeText.ts";
+import { inboxTarget, noticeLines, reminderPage } from "./noticeText.ts";
 import type { Outcome, Said } from "./speech/useSpeech.ts";
 import { Icon } from "./shell/icons.tsx";
 import { ALF, dragHandle, NAV, PHONE, useLayout, useMedia, useViewportWidth, widths } from "./shell/layout.ts";
@@ -24,7 +24,9 @@ import { DevAccessApproval } from "./DevAccessApproval.tsx";
 import { ArchiveNotice } from "./shell/ArchiveNotice.tsx";
 import { MOD, Nav } from "./shell/Nav.tsx";
 import { Topbar, type Mode } from "./shell/Topbar.tsx";
-import { availablePages, listedPages, moduleOf, pageView } from "./shell/pages.tsx";
+import { availablePages, dockOrder, listedPages, moduleOf, pageView } from "./shell/pages.tsx";
+import { pageBeside, useEdgeSwipe } from "./swipe.ts";
+import { useDockShortcut } from "./prefs.ts";
 import { automationTitle } from "./automationText.ts";
 import { Palette } from "./shell/Palette.tsx";
 import { Pair } from "./Pair.tsx";
@@ -51,6 +53,7 @@ if (/iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIn
 }
 
 const DEV_PAGE = "core.dev";
+const CHAT_PAGE = "core.chat";
 
 /** True while the user is looking at this window: visible and focused. In the
  * Mac app the app says so; a page alone cannot tell a hidden window apart.
@@ -129,7 +132,7 @@ function useNotices(notices: Notice[], onPresented: (notice: Notice) => void, re
 }
 
 /** How long Zirma's card about a notice stays once said (never while the pointer is on it); it stays in 通知 after. */
-const STAY_MS: Record<string, number> = { welcome: 15_000, run_result: 12_000, run_interrupted: 20_000 };
+const STAY_MS: Record<string, number> = { welcome: 15_000, run_result: 12_000, run_interrupted: 20_000, reminder: 30_000 };
 
 /** What Zirma says in the app about a notice; the button is what can be done here. */
 function noticeSaid(notice: Notice, name: string | null, inInbox: boolean): Said {
@@ -200,8 +203,7 @@ function Workspace({ state, alfred }: { state: StateResponse; alfred: Zirma }) {
   const [sheet, setSheet] = useState<"alfred" | "nav" | null>(null);
   const revealPage = useCallback(() => {
     setSheet(null);
-    if (layout.alfred === "wide") setLayout({ alfred: "open" });
-  }, [layout.alfred, setLayout]);
+  }, []);
   const route = useRoute(revealPage);
   const [newSession, setNewSession] = useState<{ projectId: string; key: number } | null>(null);
   const selected = route.selected;
@@ -304,15 +306,15 @@ function Workspace({ state, alfred }: { state: StateResponse; alfred: Zirma }) {
     showZirma();
   }, [route, showZirma, state?.conversations, openSession]);
 
-  /** A conversation picked from the sidebar's list: going to it. With Zirma out of sight it opens across the whole
-   * page; with the panel already beside a page it only changes conversation there, so what Zirma is looking at stays.
-   * Elsewhere (the inbox, an automation, the ask bar) a conversation opens beside the page it was opened from. */
-  const selectFromList = useCallback((id: string | null) => {
-    select(id);
-    const development = !!id && !!state?.conversations.find((conversation) => conversation.id === id)?.projectId;
-    if (!phone && !development && layout.alfred === "closed") setLayout({ alfred: "wide" });
-  }, [select, phone, layout.alfred, setLayout, state?.conversations]);
-
+  /** A conversation opened on the Chats page: it is the page there, so Zirma's panel stays as it was. */
+  const openHere = useCallback((id: string | null) => route.go({ selected: id }), [route]);
+  /** Going to a conversation, rather than asking beside a page (docs/design/chat.md §4.3): ⌘K, a new conversation, the
+   * panel's "Open in Chats". An everyday one opens on the Chats page, a development session on the Code page. */
+  const openInChats = useCallback((id: string | null) => {
+    if (id && state?.conversations.find((conversation) => conversation.id === id)?.projectId) { openSession(id); return; }
+    setSheet(null);
+    route.go({ page: CHAT_PAGE, selected: id });
+  }, [route, state?.conversations, openSession]);
   const showInboxItem = useCallback((item: string) => {
     route.go({ page: "core.inbox", item });
     revealPage();
@@ -367,33 +369,42 @@ function Workspace({ state, alfred }: { state: StateResponse; alfred: Zirma }) {
     else setLayout({ alfred: layout.alfred === "closed" ? "open" : "closed" });
   }, [phone, layout.alfred, setLayout]);
 
-  // A bare page (Code) takes the room Zirma's panel would; on a phone the panel is a sheet anyway.
+  // A bare page draws its own top. One that is itself a conversation (Code, Chats) also takes the room Zirma's panel
+  // and ask bar would; Notes keeps both. On a phone the panel is a sheet anyway.
   const bare = !!current?.bare;
-  const alfredMode = phone ? (sheet === "alfred" ? "open" : "closed") : bare ? "closed" : layout.alfred;
+  const solo = bare && !current?.ask;
+  const alfredMode = phone ? (sheet === "alfred" ? "open" : "closed") : solo ? "closed" : layout.alfred;
   const size = widths(layout, viewport, alfredMode === "open");
   /** The sidebar as drawn: folded away when the window has no room for it beside Zirma. */
   const navMode = size.navMode;
   const navVisible = phone ? sheet === "nav" : navMode === "full";
+  /** A page with its own side column (PageDef.side) puts it where the pages list was; `navPeek` is the user going
+   * back to the list while that page stays open. Opening another page ends it. */
+  const [sideHost, setSideHost] = useState<HTMLElement | null>(null);
+  const [navPeek, setNavPeek] = useState(false);
+  useEffect(() => setNavPeek(false), [current?.key]);
+  const pageSide = !!current?.side && navVisible && !phone && !navPeek;
   const toggleNav = useCallback(() => {
     // Folded for want of room: showing it puts Zirma away, which is what makes the room.
     if (layout.nav === "full" && navMode === "hidden") setLayout({ alfred: "closed" });
     else setLayout({ nav: layout.nav === "full" ? "hidden" : "full" });
   }, [layout.nav, navMode, setLayout]);
   // Settings keeps the current workspace. Each workspace remembers its last page.
-  const pageMode: Mode | null = !current || current.group === "system" ? null : current.group === "dev" ? "dev" : "daily";
+  const pageMode: Mode | null = !current || current.group === "system" ? null : current.group === "dev" ? "dev" : current.group === "goals" ? "goals" : "daily";
   const lastMode = useRef<Mode>("daily");
-  const lastPage = useRef<Record<Mode, string>>({ daily: "", dev: "" });
+  const lastPage = useRef<Record<Mode, string>>({ daily: "", dev: "", goals: "" });
   if (pageMode && current) { lastMode.current = pageMode; lastPage.current[pageMode] = current.key; }
   const mode = pageMode ?? lastMode.current;
   const accessRequest = state.devAccessRequests?.[0];
-  const hasDev = pages.some((page) => page.group === "dev");
+  // The workspaces this home node has, for the top bar's switch: daily always, Code and Goals when their pages exist.
+  const modes: Mode[] = ["daily", ...(pages.some((page) => page.group === "dev") ? ["dev" as const] : []), ...(pages.some((page) => page.group === "goals") ? ["goals" as const] : [])];
   const switchMode = (next: Mode) => {
-    const first = listed.find((page) => (next === "dev" ? page.group === "dev" : page.group === "alfred" || page.group === "work" || page.group === "modules"));
+    const first = listed.find((page) => (next === "daily" ? page.group === "alfred" || page.group === "work" || page.group === "modules" : page.group === next));
     const key = lastPage.current[next] || first?.key;
     if (key) goPage(key);
   };
   // The page a question is asked from, unless Zirma spans the window and the page is out of sight.
-  const view = phone || layout.alfred !== "wide" ? pageView(current, state) : undefined;
+  const view = pageView(current, state, route.item);
   const pageTitle = (key: string) => pages.find((page) => page.key === key)?.title;
   const automationOf = (id: string) => { const found = state?.automations?.find((automation) => automation.id === id); return found ? automationTitle(found) : undefined; };
 
@@ -445,13 +456,13 @@ function Workspace({ state, alfred }: { state: StateResponse; alfred: Zirma }) {
   }, [selected, go, context]);
   const line = useMemo(() => ({ about: about?.key ?? null, attach, ask: askPicked, revise: revisePicked }), [about?.key, attach, askPicked, revisePicked]);
   /** The ask bar is where Zirma is talked to: its panel is closed and the page leaves it room. */
-  const barHere = !phone && !bare && alfredMode === "closed";
+  const barHere = !phone && !solo && alfredMode === "closed";
   /** From the palette: the answer comes out of the ask bar when it is there, else in the panel. */
   const askAnywhere = useCallback((text: string) => {
-    if (phone && !bare) setAsking(true);
+    if (phone && !solo) setAsking(true);
     else if (!barHere) showZirma();
     ask(text).catch(() => {});
-  }, [ask, phone, bare, barHere, showZirma]);
+  }, [ask, phone, solo, barHere, showZirma]);
 
   // The Mac app: a notification was clicked, or the hotkey brought the window up.
   useEffect(() => desktop?.onFocusRun((runId) => openRun(runId)), [openRun]);
@@ -540,7 +551,7 @@ function Workspace({ state, alfred }: { state: StateResponse; alfred: Zirma }) {
 
   /** What searching can run besides going to a page or a conversation: in the ask bar, and in ⌘K's palette. */
   const commands: FindCommand[] = [
-    { id: "new", label: t("cmd.new"), icon: "plus", run: () => select(null) },
+    { id: "new", label: t("cmd.new"), icon: "plus", run: () => openInChats(null) },
     { id: "alfred", label: t(alfredMode === "closed" ? "cmd.openZirma" : "cmd.closeZirma"), icon: "panel", hint: `${MOD}.`, run: toggleZirma },
     ...(phone ? [] : [{ id: "nav", label: t(navMode === "full" ? "cmd.foldNav" : "cmd.unfoldNav"), icon: "rail" as const, hint: `${MOD}\\`, run: toggleNav }]),
     { id: "language", label: t("cmd.language"), icon: "chat", run: () => switchLanguage() },
@@ -549,11 +560,23 @@ function Workspace({ state, alfred }: { state: StateResponse; alfred: Zirma }) {
       : { id: "scheme", label: t("scheme.to.dark"), icon: "moon" as const, run: () => setAppearance("dark") },
   ];
   const find: FindSources = {
-    pages, commands, conversations: state.conversations, onPage: goPage, onSelect: select,
+    pages, commands, conversations: state.conversations, onPage: goPage, onSelect: openInChats,
     links: snapshotOf(state, "link"),
     onFolder: (id) => goTo("link.list", id),
     onPlace: (url) => { window.open(url, "_blank", "noopener,noreferrer"); },
   };
+  // Under the Notes page the bar finds its pages first (everywhere else ⌘K finds them).
+  const notePages = current && moduleOf(current) === "note" ? snapshotOf(state, "note")?.pages : undefined;
+  const barFind: FindSources = notePages ? { ...find, notes: { pages: notePages, onOpen: (id) => goTo("note.list", id) } } : find;
+
+  // On a phone, a swipe in from the screen's edge goes to the page beside this one in the dock (swipe.ts). Not while
+  // something is laid over the page.
+  const dockShortcut = useDockShortcut();
+  const dockKeys = dockOrder(listed, dockShortcut).map((page) => page.key);
+  const sidebarKeys = listed.map((page) => page.key);
+  const edge = useEdgeSwipe(phone && !sheet && !asking && !palette && !showArchive && !firstRun && !greet,
+    (side) => current ? pageBeside(dockKeys, sidebarKeys, current.key, side) : null, goPage);
+  const edgeTo = edge && pages.find((page) => page.key === edge.to);
 
   const pageHistory = (
     <div className="page-history" role="group" aria-label={t("nav.history")}>
@@ -565,9 +588,9 @@ function Workspace({ state, alfred }: { state: StateResponse; alfred: Zirma }) {
   );
 
   const panel = (
-    <ZirmaPanel selected={selected} figure={figure} wide={alfredMode === "wide"} phone={phone}
+    <ZirmaPanel selected={selected} figure={figure} phone={phone}
       highlighted={highlighted} view={view} pageTitle={pageTitle} automationTitle={automationOf} onEvent={onEvent} onView={onView} onStarted={onStarted}
-      onWide={() => setLayout({ alfred: layout.alfred === "wide" ? "open" : "wide" })}
+      onOpenChats={() => openInChats(selected)}
       onClose={() => (phone ? setSheet(null) : setLayout({ alfred: "closed" }))} />
   );
 
@@ -576,14 +599,25 @@ function Workspace({ state, alfred }: { state: StateResponse; alfred: Zirma }) {
       data-sheet={sheet ?? undefined} style={{ "--nav-px": `${size.nav}px`, "--alf-px": `${size.alf}px` } as CSSProperties}>
       {greet && <Welcome name={name!} onDone={endOpening} />}
       {firstRun && <FirstRun state={state} name={name} saveName={saveName} place={{ phone, show: showStop }} onDone={endFirstRun} />}
-      {!phone && <Topbar pageHistory={pageHistory} navOpen={navMode === "full"} onNav={toggleNav} mode={mode} onMode={hasDev ? switchMode : undefined} onLanguage={switchLanguage}
-        heading={current && alfredMode !== "wide" ? { title: current.title, icon: current.icon, k: current.k, summary: bare ? undefined : current.topline?.(state) ?? current.summary?.(state.modules[moduleOf(current)], state) } : undefined}
+      {!phone && <Topbar pageHistory={pageHistory} navOpen={navMode === "full"} onNav={toggleNav} mode={mode} modes={modes} onMode={modes.length > 1 ? switchMode : undefined} onLanguage={switchLanguage}
+        heading={current ? { title: current.title, icon: current.icon, k: current.k, summary: bare ? undefined : current.topline?.(state) ?? current.summary?.(state.modules[moduleOf(current)], state) } : undefined}
         system={pages.filter((page) => page.group === "system")} page={current?.key ?? ""} onPage={goPage} />}
       <div className="sidebar" data-visible={navVisible || undefined}>
         {navVisible && (
-          <Nav state={state} pages={listed} page={alfredMode === "wide" ? "" : navigationPage} mode={phone ? "all" : mode} selected={selected} session={bare ? route.session : null}
-            onSession={openSession} onNewProjectSession={(projectId) => openSession(null, projectId)} connection={connection} onArchive={archiveConversation} onShowArchive={() => setShowArchive(true)}
-            onPage={goPage} onSelect={(id) => { setSheet(null); selectFromList(id); }} onClose={phone ? () => setSheet(null) : undefined} onLanguage={switchLanguage} />
+          <div className="side-views" data-swap={pageSide || undefined}>
+            <div className="side-view side-nav" inert={pageSide || undefined}>
+              <Nav state={state} pages={listed} page={navigationPage} mode={phone ? "all" : mode} session={bare ? route.session : null}
+                onSession={openSession} onNewProjectSession={(projectId) => openSession(null, projectId)} connection={connection} onArchive={archiveConversation} onShowArchive={() => setShowArchive(true)}
+                onPage={(key) => { if (key === current?.key) setNavPeek(false); goPage(key); }} onClose={phone ? () => setSheet(null) : undefined} onLanguage={switchLanguage} />
+            </div>
+            {!phone && (
+              <div className="side-view side-page" inert={!pageSide || undefined} data-k={current?.k}>
+                {/* A workspace of one page (Goals) has no list behind its column to go back to. */}
+                {current?.side && current.group !== "goals" && <button type="button" className="side-back" onClick={() => setNavPeek(true)} title={t("nav.back")}><Icon name="back" /><span>{current.title}</span></button>}
+                <div className="side-host" ref={setSideHost} />
+              </div>
+            )}
+          </div>
         )}
         {archived && <ArchiveNotice key={archived.conversation.id + archived.conversation.archivedAt} conversation={archived.conversation}
           onDismiss={dismissArchive} onUndo={async () => {
@@ -613,12 +647,14 @@ function Workspace({ state, alfred }: { state: StateResponse; alfred: Zirma }) {
             <div className="page-body">{current.render({
               snapshot: state.modules[moduleOf(current)], fresh, areas: state.areas ?? [], state, name, saveName,
               focus: inboxFocus, onFocused, openConversation, line, refresh: alfred.refresh,
-              go: goTo, item: route.item, onItem: clearItem,
+              // The column stays the page's while the user looks at the pages list: it only slides out of view.
+              go: goTo, item: route.item, onItem: clearItem, side: current.side && navVisible && !phone ? sideHost : null,
               dev: { session: route.session, newSession, onSession: openSession, refresh: alfred.refresh, highlighted, onEvent, pageTitle, automationTitle: automationOf },
+              chat: { selected, onSelect: openHere, onShowArchive: () => setShowArchive(true), onArchive: archiveConversation, highlighted, pageTitle, automationTitle: automationOf, onEvent, onView },
             })}</div>
             {/* Under the page: the page's own controls are at its top, Zirma and search at its foot. */}
             {barHere && (
-              <AskBar state={state} selected={selected} figure={figure} suggestions={view?.suggestions ?? []} find={find} page={current.key} about={about} onAbout={setAbout}
+              <AskBar state={state} selected={selected} figure={figure} suggestions={view?.suggestions ?? []} find={barFind} page={current.key} about={about} onAbout={setAbout}
                 onAsk={ask} onOpen={showZirma} onProposal={showProposal} onEvent={onEvent} />
             )}
           </>
@@ -646,11 +682,16 @@ function Workspace({ state, alfred }: { state: StateResponse; alfred: Zirma }) {
 
       {phone && sheet !== "alfred" && (
         <Dock state={state} pages={listed} page={navigationPage} figure={figure} onPage={goPage} talk={quick}
-          onZirma={() => (asking || bare ? setSheet("alfred") : setAsking(true))} onMenu={() => setSheet("nav")}
-          ask={asking && !bare ? (
-            <AskBar dock state={state} selected={selected} figure={figure} suggestions={view?.suggestions ?? []} find={find} page={current?.key} about={about} onAbout={setAbout}
+          onZirma={() => (asking || solo ? setSheet("alfred") : setAsking(true))} onMenu={() => setSheet("nav")}
+          ask={asking && !solo ? (
+            <AskBar dock state={state} selected={selected} figure={figure} suggestions={view?.suggestions ?? []} find={barFind} page={current?.key} about={about} onAbout={setAbout}
               onAsk={ask} onOpen={() => setSheet("alfred")} onProposal={showProposal} onEvent={onEvent} onBack={() => { setAsking(false); setAbout(null); }} />
           ) : undefined} />
+      )}
+
+      {edge && edgeTo && (
+        <div className="edge-pull" data-side={edge.side} data-k={edgeTo.k} data-armed={edge.pull >= 1 || undefined} aria-hidden="true"
+          style={{ "--pull": edge.pull.toFixed(3) } as CSSProperties}><Icon name={edgeTo.icon} /></div>
       )}
 
       {palette && (
@@ -658,6 +699,7 @@ function Workspace({ state, alfred }: { state: StateResponse; alfred: Zirma }) {
           todo: snapshotOf(state, "todo"),
           calendar: snapshotOf(state, "calendar"),
           mail: snapshotOf(state, "mail"),
+          notes: !!snapshotOf(state, "note"),
           onOpen: goTo,
         }} />
       )}
@@ -666,6 +708,13 @@ function Workspace({ state, alfred }: { state: StateResponse; alfred: Zirma }) {
         items={shown} id={(notice) => notice.id} lines={(notice) => noticeSaid(notice, name, inInbox)} stayMs={(notice) => STAY_MS[notice.kind] ?? 25_000}
         remove={unshow} onMood={setSpeaking} done={(notice, outcome: Outcome) => {
           if (outcome === "timeout") return; // left in 通知, not acknowledged
+          const reminded = reminderPage(notice);
+          if (reminded) {
+            // Said is told: a reminder is gone once it has been seen, and opening it shows what it is about.
+            acknowledge(notice);
+            if (outcome === "open") goTo(reminded.page, reminded.item);
+            return;
+          }
           const item = inboxTarget(notice);
           if (item) {
             if (outcome === "open") showInboxItem(item);

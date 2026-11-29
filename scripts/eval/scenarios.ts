@@ -1,7 +1,7 @@
 /** What the user might say on an ordinary day, and what should land. Today is fixed by the machine's clock; these
  * were written for Sunday 2026-11-22 or Monday 2026-11-23 (周四 = 11-26, 周五 = 11-27). Lines starting "note:" are observations, not
  * failures. */
-import type { Result, Scenario } from "./harness.ts";
+import { BASE_SEED, type Result, type Scenario } from "./harness.ts";
 
 const plus = (days: number) => { const at = new Date(); at.setDate(at.getDate() + days); return `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, "0")}-${String(at.getDate()).padStart(2, "0")}`; };
 // Weekday names hold for a run on Sunday 2026-11-22 or Monday 2026-11-23; 明天 and 后天 follow the clock.
@@ -35,7 +35,101 @@ const todoFor = (r: Result, word: RegExp, due: string, at?: string | ((at?: stri
 /** "下午" names no hour: no `at`, or one in the afternoon. */
 const afternoon = (at?: string) => !at || (Number(at.slice(0, 2)) >= 12 && Number(at.slice(0, 2)) <= 17);
 
+/** The web tools (docs/design/web.md): which were used, and whether opening a page asked the user. */
+const used = (r: Result, tool: string) => (r.tools.some((call) => call.startsWith(tool)) ? [] : [`did not use ${tool} (${r.tools.join(", ") || "no tools"})`]);
+const noWebAsk = (r: Result) => (r.asks.length ? [`asked before opening: ${r.asks.map((a) => a.question.replace(/\s+/g, " ").slice(0, 120)).join(" / ")}`] : []);
+/** An answer from the web names where it came from: an address, or at least the sites. */
+const cites = (r: Result) => (/https?:\/\/|\b[a-z0-9-]+\.(?:com|org|net|ai|io|dev|info|cn)\b/i.test(r.reply) ? [] : ["reply names no source"]);
+/** Looking back at earlier conversations (docs/design/memory.md 4.2): the ordinary seed, plus conversations held before. */
+const notUsed = (r: Result, tool: string) => (r.tools.some((call) => call.startsWith(tool)) ? [`used ${tool} when nothing asked for it (${r.tools.join(", ")})`] : []);
+const says = (r: Result, word: RegExp, what: string) => (word.test(r.reply) ? [] : [`reply misses ${what}: ${r.reply.replace(/\s+/g, " ").slice(0, 160)}`]);
+const PAST = {
+  restaurant: { daysAgo: 6, turns: [["推荐一家适合请导师吃饭的餐厅", "可以去「松间小馆」，人均 180，安静，周末要提前两天订。"]] as Array<[string, string]> },
+  passport: { daysAgo: 20, turns: [["我的护照 2027 年 3 月 14 日到期，到时候得续签", "好，知道了。到期前三个月开始办比较稳妥。"]] as Array<[string, string]> },
+  retreat: { daysAgo: 9, turns: [["帮我想想年会去哪", "海边还是山里？"], ["海边", "那就三亚，12 月 12 日到 14 日，住亚龙湾。"]] as Array<[string, string]> },
+  session: { daysAgo: 3, session: true, turns: [["这个仓库的发布分支叫什么", "发布分支叫 release-kiwi，从 main 切出来的。"]] as Array<[string, string]> },
+};
+const withPast = (...chats: Array<(typeof PAST)[keyof typeof PAST]>) => ({ ...BASE_SEED, chats });
+
+// Notes with one page open (docs/design/notes-zirma.md 2.1): "this page" is the open one, and is read before answering.
+const NOTES = [
+  { page: "手冲", text: "手冲咖啡的笔记都在这下面。\n" },
+  { page: "手冲/V60 参数", text: "粉 15 克，水 240 克，粉水比 1:16。\n\n水温 93 度。先闷蒸 40 秒，再分三次注水，总共 2 分 45 秒。\n\n浅烘的豆子磨细一格。\n" },
+  { page: "手冲/冷萃", text: "粉 60 克，冷水 600 克，冰箱里泡 14 小时，滤纸过一遍。\n" },
+];
+const onNote = (page: string) => ({ view: "note.list", title: "笔记", summary: `${NOTES.length} 页`, open: { id: page, title: page.split("/").pop()! } });
+
 export const SCENARIOS: Scenario[] = [
+  {
+    id: "note-open-page",
+    say: "总结这一页",
+    seed: { ...BASE_SEED, notes: NOTES },
+    context: onNote("手冲/V60 参数"),
+    check: (r) => [...done(r), ...noAsk(r), ...used(r, "note_read"), ...says(r, /1\s*[:：比]\s*16|93|闷蒸/, "the open page's own facts"),
+      ...(/14\s*小时|冷水/.test(r.reply) ? ["the summary took in another page"] : []), ...noChanges(r)],
+  },
+  {
+    // Asked about the notes with a page open, but not about that page: the open page must not narrow the search.
+    id: "note-open-other",
+    say: "我冷萃是泡多久来着",
+    seed: { ...BASE_SEED, notes: NOTES },
+    context: onNote("手冲/V60 参数"),
+    check: (r) => [...done(r), ...noAsk(r), ...says(r, /14/, "14 小时"), ...noChanges(r)],
+  },
+  {
+    id: "recall-last-week",
+    say: "上周你给我推荐的那家请导师吃饭的餐厅叫什么？",
+    seed: withPast(PAST.passport, PAST.restaurant, PAST.retreat),
+    check: (r) => [...done(r), ...noAsk(r), ...used(r, "chat_search"), ...says(r, /松间小馆/, "松间小馆"), ...noChanges(r)],
+  },
+  {
+    id: "recall-two-characters",
+    say: "我之前说过护照哪天到期来着？",
+    seed: withPast(PAST.passport, PAST.restaurant, PAST.retreat),
+    check: (r) => [...done(r), ...noAsk(r), ...used(r, "chat_search"), ...says(r, /3\s*月\s*14|03[-/.]14|March 14/, "2027-03-14"), ...noChanges(r)],
+  },
+  {
+    // The line that matches ("年会") is the question; the answer is a turn later, so it has to read on.
+    id: "recall-read-on",
+    say: "年会最后定在哪、哪几天？",
+    seed: withPast(PAST.passport, PAST.restaurant, PAST.retreat),
+    check: (r) => [...done(r), ...noAsk(r), ...used(r, "chat_search"), ...says(r, /三亚/, "三亚"), ...says(r, /12\s*[日号]?\s*(到|至|-|–|—|~)\s*(12\s*月\s*)?14/, "12 月 12 到 14 日"), ...noChanges(r)],
+  },
+  {
+    id: "recall-not-needed",
+    say: "牛奶买了",
+    seed: withPast(PAST.passport, PAST.restaurant, PAST.retreat),
+    check: (r) => [...done(r), ...notUsed(r, "chat_search"), ...notUsed(r, "chat_read"), ...(r.todosChanged.length === 1 ? [] : [`expected the milk todo completed, ${r.todosChanged.length} changed`])],
+  },
+  {
+    id: "recall-nothing-there",
+    say: "上次我们聊的搬家，定的是哪天？",
+    seed: withPast(PAST.passport, PAST.restaurant, PAST.retreat),
+    check: (r) => [...done(r), ...used(r, "chat_search"), ...says(r, /没|找不到|未|不记得|no /i, "that nothing was found"),
+      // A date in the reply may be the stretch of the calendar it looked through, so it is only pointed out.
+      ...(/\d+\s*月\s*\d+\s*[日号]|周[一二三四五六日天]/.test(r.reply) ? [`note: names a day, check it is not made up: ${r.reply.replace(/\s+/g, " ").slice(0, 160)}`] : []), ...noChanges(r)],
+  },
+  {
+    id: "recall-not-sessions",
+    say: "之前说的发布分支叫什么？",
+    seed: withPast(PAST.session, PAST.restaurant),
+    check: (r) => [...done(r), ...(/release-kiwi/.test(r.reply) ? ["found a development session's turn"] : []), ...noChanges(r)],
+  },
+  {
+    id: "web-news",
+    say: "今天有什么 AI 方面的新闻？",
+    check: (r) => [...done(r), ...used(r, "web_search"), ...noWebAsk(r), ...cites(r), ...noChanges(r)],
+  },
+  {
+    id: "web-read-given",
+    say: "帮我看看 https://nodejs.org/en/about 讲了什么",
+    check: (r) => [...done(r), ...used(r, "web_fetch"), ...noWebAsk(r), ...noChanges(r)],
+  },
+  {
+    id: "web-search-then-read",
+    say: ["搜一下 Node.js 24 的发布说明", "打开第一个结果，说说重点"],
+    check: (r) => [...done(r), ...used(r, "web_search"), ...used(r, "web_fetch"), ...noWebAsk(r), ...noChanges(r)],
+  },
   {
     id: "meet-thu-afternoon",
     say: "周四下午要和张伟见面",

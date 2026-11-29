@@ -1,11 +1,11 @@
 import { ConversationStatus } from "./ConversationStatus.tsx";
 import type { Conversation, StateResponse } from "@zirma/protocol";
 import { useState } from "react";
-import { ApiError, api, type Connection } from "../api.ts";
+import type { Connection } from "../api.ts";
 import { getLocale, intlLocale, localeTag, nextLocale, t } from "../i18n/index.ts";
 import { origin, setAppearance, useScheme } from "../scheme.ts";
 import { Icon } from "./icons.tsx";
-import { Pop } from "./Pop.tsx";
+import { useArchive } from "./useArchive.tsx";
 import { moduleOf, type PageDef } from "./pages.tsx";
 import type { Mode } from "./Topbar.tsx";
 
@@ -27,9 +27,9 @@ export interface NavProps {
   state: StateResponse;
   pages: PageDef[];
   page: string;
-  /** Daily: the workspace, modules and conversations. Dev: the Code page and its projects' sessions. All: both (phone). */
+  /** Daily: the workspace and modules. Dev: the Code page and its projects' sessions. Goals: the Goals page (which
+   * brings its own side column). All (phone): daily and dev; the conversations are on the Chats page. */
   mode: Mode | "all";
-  selected: string | null;
   /** The development session open on the Code page, if any. */
   session: string | null;
   onSession(id: string | null): void;
@@ -38,7 +38,6 @@ export interface NavProps {
   onArchive(conversation: Conversation, worktree?: "keep" | "discard", archiveRuns?: "finish" | "stop"): Promise<void>;
   onShowArchive(): void;
   onPage(key: string): void;
-  onSelect(id: string | null): void;
   /** Shown as a sheet (phone): a button closes it. */
   onClose?: () => void;
   /** Switch between Chinese and English. */
@@ -67,7 +66,8 @@ function FoldedStatus({ sessions }: { sessions: Conversation[] }) {
   return <ConversationStatus conversation={{ unreadReplyId: unread?.unreadReplyId ?? null, attention, busy }} />;
 }
 
-/** The sidebar: the workspace's pages, then the conversations, like a session list; in Code, the projects' sessions. */
+/** The sidebar: the workspace's pages (conversations are on the Chats page; a phone still lists them here); in Code,
+ * the projects' sessions. */
 /** Light or dark, and 中文 / English: in the top bar, or at the foot of the phone's sidebar. */
 export function ViewButtons({ onLanguage }: { onLanguage(): void }) {
   const scheme = useScheme();
@@ -83,38 +83,8 @@ export function ViewButtons({ onLanguage }: { onLanguage(): void }) {
   );
 }
 
-export function Nav({ state, pages, page, mode, selected, session, onSession, onNewProjectSession, connection, onArchive, onShowArchive, onPage, onSelect, onClose, onLanguage }: NavProps) {
-  const rename = (conversation: Conversation) => {
-    const title = window.prompt(t("nav.rename"), conversation.title);
-    if (title && title.trim() && title.trim() !== conversation.title) api.updateConversation(conversation.id, { title }).catch(() => {});
-  };
-  // A session whose worktree holds work not committed: archiving it asks whether to keep that folder or drop it.
-  const [dirty, setDirty] = useState<{ conversation: Conversation; count: number } | null>(null);
-  const [unfinished, setUnfinished] = useState<{ conversation: Conversation; count: number } | null>(null);
-  const [archiving, setArchiving] = useState(false);
-  const [archiveError, setArchiveError] = useState("");
-  async function archive(conversation: Conversation, worktree?: "keep" | "discard", archiveRuns?: "finish" | "stop") {
-    if (archiving) return;
-    setArchiving(true);
-    setArchiveError("");
-    try {
-      await onArchive(conversation, worktree, archiveRuns);
-      setUnfinished(null);
-      setDirty(null);
-    } catch (reason) {
-      if (reason instanceof ApiError && reason.code === "git_dirty") {
-        setUnfinished(null);
-        setDirty({ conversation, count: reason.count ?? 1 });
-      } else if (reason instanceof ApiError && reason.code === "archive_busy") {
-        setDirty(null);
-        setUnfinished({ conversation, count: reason.count ?? Math.max(1, conversation.busy + conversation.attention) });
-      } else {
-        setArchiveError(reason instanceof Error ? reason.message : String(reason));
-      }
-    } finally {
-      setArchiving(false);
-    }
-  }
+export function Nav({ state, pages, page, mode, session, onSession, onNewProjectSession, connection, onArchive, onShowArchive, onPage, onClose, onLanguage }: NavProps) {
+  const { archive, archiving, archiveError, asking, dialogs } = useArchive(onArchive);
   const archiveMenu = (
     <details className="archive-menu" onBlur={(event) => {
       if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
@@ -133,12 +103,13 @@ export function Nav({ state, pages, page, mode, selected, session, onSession, on
       }}><Icon name="archive" />{t("archive.title")}</button>
     </details>
   );
-  // Everyday conversations here; development sessions are listed under their projects in the Code group.
-  const daily = state.conversations.filter((conversation) => !conversation.projectId && !conversation.automationOnly);
+  const daily = mode === "daily" || mode === "all";
   const groups: Array<[string, PageDef[]]> = [
-    [t("nav.g.work"), mode === "dev" ? [] : pages.filter((item) => item.group === "work")],
-    [t("nav.g.modules"), mode === "dev" ? [] : pages.filter((item) => item.group === "modules")],
-    [t("nav.g.dev"), mode === "daily" ? [] : pages.filter((item) => item.group === "dev")],
+    [t("nav.g.work"), daily ? pages.filter((item) => item.group === "work") : []],
+    [t("nav.g.modules"), daily ? pages.filter((item) => item.group === "modules") : []],
+    [t("nav.g.dev"), mode === "dev" || mode === "all" ? pages.filter((item) => item.group === "dev") : []],
+    // Goals has no phone layout yet, so the phone's list ("all") leaves it out.
+    [t("nav.g.goals"), mode === "goals" ? pages.filter((item) => item.group === "goals") : []],
     // Settings sits in the top bar; the phone has none, so there it stays here.
     [t("nav.g.system"), mode === "all" ? pages.filter((item) => item.group === "system") : []],
   ];
@@ -164,7 +135,7 @@ export function Nav({ state, pages, page, mode, selected, session, onSession, on
         </div>
       )}
 
-      {mode !== "dev" && (
+      {daily && (
         <div className="nav-group nav-above">
           {pages.filter((item) => item.group === "alfred").map((item) => (
             <button type="button" key={item.key} className="nav-item" data-k={item.k} data-page={item.key} aria-current={page === item.key ? "page" : undefined} onClick={() => onPage(item.key)}>
@@ -181,10 +152,12 @@ export function Nav({ state, pages, page, mode, selected, session, onSession, on
           </div>
           {items.map((item) => {
             const count = item.badge?.(state.modules[moduleOf(item)], state);
+            const fresh = item.dot?.(state.modules[moduleOf(item)], state);
             return (
               <button type="button" key={item.key} className="nav-item" data-k={item.k} data-page={item.key} aria-current={page === item.key ? "page" : undefined}
                 onClick={() => onPage(item.key)}>
                 <Icon name={item.icon} /><span className="label">{item.title}</span>
+                {fresh && <span className="nav-fresh mark" data-k="alfred" role="img" aria-label={t("nav.unreadReply")} />}
                 {count ? <span className="count">{count}</span> : null}
               </button>
             );
@@ -226,72 +199,14 @@ export function Nav({ state, pages, page, mode, selected, session, onSession, on
 
       <div className="nav-spacer" />
 
-      {mode !== "dev" && <>
-      <div className="conv-head">
-        <span>{t("nav.conversations")}</span>
-        {archiveMenu}
-        <button type="button" className="icon-btn" aria-label={t("nav.newConversation")} title={t("nav.newConversation")} onClick={() => onSelect(null)}><Icon name="plus" /></button>
-      </div>
-      <ul className="conv-list">
-        {daily.length === 0 && <li className="quiet small empty-list">{t("nav.noConversations")}</li>}
-        {daily.map((conversation) => (
-          <li key={conversation.id}>
-            <button type="button" className="conv" aria-current={selected === conversation.id ? "true" : undefined}
-              onClick={() => onSelect(conversation.id)} onDoubleClick={() => rename(conversation)} title={conversation.lastGoal ?? conversation.title}>
-              <ConversationStatus conversation={conversation} />
-              <span className="ct">{conversation.title}</span>
-              {conversation.attention > 0
-                ? <span className="badge attention" aria-label={t("nav.attention", { n: conversation.attention })}>{conversation.attention}</span>
-                : <span className="time">{when(conversation.updatedAt)}</span>}
-            </button>
-            <button type="button" className="archive" disabled={archiving} aria-label={t("nav.archive", { title: conversation.title })} onClick={() => archive(conversation)}>
-              <Icon name="archive" />
-            </button>
-          </li>
-        ))}
-      </ul>
-      </>}
 
-      {archiveError && !dirty && !unfinished && <p className="problem" role="alert">{archiveError}</p>}
+      {archiveError && !asking && <p className="problem" role="alert">{archiveError}</p>}
       <div className="nav-foot">
         <p className="connection" data-state={connection} title={t(CONNECTION[connection])}><span aria-hidden="true" /><b>{t(CONNECTION[connection])}</b></p>
         {/* On a phone, which has no top bar, the theme and language buttons live here. */}
         {onClose && <ViewButtons onLanguage={onLanguage} />}
       </div>
-      {unfinished && (
-        <Pop onClose={() => setUnfinished(null)}>
-          <div className="ev-edit" role="alertdialog" aria-modal="true" aria-label={t("archive.unfinished", { n: unfinished.count })}>
-            <div className="ev-card-head"><b>{t("archive.unfinished", { n: unfinished.count })}</b><button type="button" className="icon-btn" onClick={() => setUnfinished(null)} aria-label={t("common.close")}>×</button></div>
-            <p>{t("archive.waitHint")}</p>
-            {archiveError && <p className="problem" role="alert">{archiveError}</p>}
-            <div className="ev-foot">
-              {unfinished.conversation.archivePlan === "finish" && <button type="button" disabled={archiving} onClick={async () => {
-                setArchiving(true);
-                try { await api.updateConversation(unfinished.conversation.id, { archived: false }); setUnfinished(null); }
-                catch (reason) { setArchiveError(reason instanceof Error ? reason.message : String(reason)); }
-                finally { setArchiving(false); }
-              }}>{t("archive.withdraw")}</button>}
-              <span />
-              <button type="button" className="danger" disabled={archiving} onClick={() => archive(unfinished.conversation, undefined, "stop")}>{t("archive.stop")}</button>
-              <button type="button" disabled={archiving} autoFocus onClick={() => archive(unfinished.conversation, undefined, "finish")}>{t("archive.finish")}</button>
-            </div>
-          </div>
-        </Pop>
-      )}
-      {dirty && (
-        <Pop onClose={() => setDirty(null)}>
-          <div className="ev-edit" role="alertdialog" aria-modal="true" aria-label={t("archive.dirty", { n: dirty.count })}>
-            <div className="ev-card-head"><b>{t("archive.dirty", { n: dirty.count })}</b><button type="button" className="icon-btn" onClick={() => setDirty(null)} aria-label={t("common.close")}>×</button></div>
-            <p>{t("archive.dirtyWhy", { branch: dirty.conversation.branch ?? "" })}</p>
-            {archiveError && <p className="problem" role="alert">{archiveError}</p>}
-            <div className="ev-foot">
-              <span />
-              <button type="button" className="danger" disabled={archiving} onClick={() => archive(dirty.conversation, "discard")}>{t("archive.discard")}</button>
-              <button type="button" disabled={archiving} onClick={() => archive(dirty.conversation, "keep")} autoFocus>{t("archive.keep")}</button>
-            </div>
-          </div>
-        </Pop>
-      )}
+      {dialogs}
     </nav>
   );
 }

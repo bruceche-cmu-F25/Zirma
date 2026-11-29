@@ -34,6 +34,7 @@ import { DEVELOPER_PROFILE } from "./profiles.ts";
 import { command, profileFor, sessionWrites } from "./commands.ts";
 import { handleConnections } from "./connections-http.ts";
 import { handleSkills } from "./skills-http.ts";
+import { handleWeb } from "./web-http.ts";
 import { sourcesToday, runSources } from "./run-sources.ts";
 import { reviewCommit } from "./commit-review.ts";
 import { branchState, projectBranches, pullRequest, workspaceChanges, workspaceDiff } from "./workspace.ts";
@@ -48,6 +49,7 @@ import { isCloudProvider } from "./speak-cloud.ts";
 import { MAX_FILE_BYTES } from "./files.ts";
 import { encodingFor, HttpError, overTheWire, pack, parseObject, readBytes, readJson, send, statusOf, type Encoding } from "./wire.ts";
 import { checkAccess, NEEDS_DEV } from "./access.ts";
+import { notesRoute } from "./notes.ts";
 
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
 const TYPES: Record<string, string> = {
@@ -394,11 +396,14 @@ async function route(home: Home, peer: Peer, req: IncomingMessage, res: ServerRe
     const body = await readJson<SubmitRunRequest>(req);
     if (typeof body.requestId !== "string" || typeof body.goal !== "string") throw new HttpError(400, "requestId and goal are required");
     if (body.attachments !== undefined && !(Array.isArray(body.attachments) && body.attachments.every((id) => typeof id === "string"))) throw new HttpError(400, "attachments is a list of file ids");
+    for (const field of ["model", "thinking", "speed"] as const) {
+      if (body[field] != null && typeof body[field] !== "string") throw new HttpError(400, `${field} is a string or null`);
+    }
     needDev(isSession(home.world, body.conversationId));
     const profile = profileFor(home.world, body.conversationId);
     // A session is its own page: what page the user had open is not its context.
     const context = profile === DEVELOPER_PROFILE ? undefined : body.context;
-    const result = withCoreContext({ actor: "user" }, () => submitRun(home.world, { requestId: body.requestId, goal: body.goal, profile, conversationId: body.conversationId, context, attachments: body.attachments }));
+    const result = withCoreContext({ actor: "user" }, () => submitRun(home.world, { requestId: body.requestId, goal: body.goal, profile, conversationId: body.conversationId, context, attachments: body.attachments, model: body.model, thinking: body.thinking, speed: body.speed }));
     home.kick();
     return send(res, result.replayed ? 200 : 202, result);
   }
@@ -869,7 +874,9 @@ function dispatch(home: Home, options: ServeOptions, peer: Peer, req: IncomingMe
     if (path.startsWith("/api/connections") && (options.google || options.models || options.mcp)
       && await handleConnections({ google: options.google, models: options.models, mcp: options.mcp }, req, res, url)) return;
     if (options.skills && (path === "/api/skills" || path.startsWith("/api/skills/")) && await handleSkills(options.skills, req, res, url)) return;
+    if ((path === "/api/web" || path.startsWith("/api/web/")) && await handleWeb(home.web, req, res, url)) return;
     if (path === "/api/outlets") return outletRoute(home, peer, req, res);
+    if (path.startsWith("/api/notes/") && await notesRoute(home, req, res, path, url)) return;
     await route(home, peer, req, res, url);
   };
   answer().catch((error: unknown) => {
