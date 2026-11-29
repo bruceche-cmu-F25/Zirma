@@ -75,7 +75,7 @@ Zirma（读作 ZEER-ma；2026-11-23 前叫 Alfred，11-24 前叫 Isocline）是�
 | PR #6：人始终在控制（产品、地图、决策三样东西，加会话回执） | 草案 v0.3，**待看，未批准**；代码没开始 | 分支 `docs/in-control`：`docs/design/in-control.md`、`prototype/in-control.html` |
 | PR #7：新的工作目录和新代码用 Zirma 命名 | 小改，等合 | 分支 `docs/worktree-names` |
 | 日历上的待办（每天一行「待办」，拖下来的都落在今天） | 草案 v0.1，**待看**；起因是 Bruce 一句话，理解错了就整篇作废 | `docs/design/calendar-todos.md`、`prototype/calendar-todos.html` |
-| 目标（第三种模式，一个长期目标一个地方；原名学习模式） | v0.10（2026-11-27），不当老师（去掉练习、出题、间隔重复和「提示」做法）；世界观页和路线页都照「先讲明白、你来问」重做了，第 8 节的项都定了；已批准；只做电脑端；G1 做了（`modules/goals`：目标和文件夹、第三个模式、世界观和路线两页的显示和手改），还没有接模型；下一刀是让模块的后台任务能要上网工具，再做 G4 | `docs/design/goals.md`、`prototype/goals.html` |
+| 目标（第三种模式，一个长期目标一个地方；原名学习模式） | v0.10（2026-11-27），不当老师（去掉练习、出题、间隔重复和「提示」做法）；世界观页和路线页都照「先讲明白、你来问」重做了，第 8 节的项都定了；已批准；只做电脑端；G1 做了（`modules/goals`：目标和文件夹、第三个模式、世界观和路线两页的显示和手改），还没有接模型。2026-11-28 v0.12 开头还在改，待他看：一句话之后是一场正常的对话（不设上限，能给图片和 PDF，默认联网），边聊边记进核心；核心是笔记里的一页，直接改；他觉得清楚了才建世界观，路线另下功夫（4.0，原型里有；怎么搭见 `goal-talk.md` v0.2）；它定了以后先做 G1b（聊清楚），前置是模块自己的能力档、对话绑在目标上、上网 | `docs/design/goals.md`、`prototype/goals.html` |
 | 多个邮箱 | 草案 v0.1，没批准 | `docs/design/mail-accounts.md` |
 | Notes（`Alfred Notes` 文件夹里的 Markdown，Obsidian 可选） | **已批准，代码没开始**。原型 Bruce 还没看；下一步 N1、N2 连着做 | `docs/design/notes.md`、`prototype/notes.html` |
 
