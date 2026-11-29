@@ -137,7 +137,7 @@ export function Nav({ state, pages, page, mode, session, onSession, onNewProject
 
       {daily && (
         <div className="nav-group nav-above">
-          {pages.filter((item) => item.group === "alfred").map((item) => (
+          {pages.filter((item) => item.group === "today").map((item) => (
             <button type="button" key={item.key} className="nav-item" data-k={item.k} data-page={item.key} aria-current={page === item.key ? "page" : undefined} onClick={() => onPage(item.key)}>
               <Icon name={item.icon} /><span className="label">{item.title}</span>
             </button>
@@ -157,7 +157,7 @@ export function Nav({ state, pages, page, mode, session, onSession, onNewProject
               <button type="button" key={item.key} className="nav-item" data-k={item.k} data-page={item.key} aria-current={page === item.key ? "page" : undefined}
                 onClick={() => onPage(item.key)}>
                 <Icon name={item.icon} /><span className="label">{item.title}</span>
-                {fresh && <span className="nav-fresh mark" data-k="alfred" role="img" aria-label={t("nav.unreadReply")} />}
+                {fresh && <span className="nav-fresh mark" data-k="zirma" role="img" aria-label={t("nav.unreadReply")} />}
                 {count ? <span className="count">{count}</span> : null}
               </button>
             );

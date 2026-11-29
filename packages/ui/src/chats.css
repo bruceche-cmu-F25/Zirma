@@ -1,4 +1,4 @@
-/* The Chats page (docs/design/chat.md). The conversation sits on Zirma's paper (the `.alfred` styles), as it did
+/* The Chats page (docs/design/chat.md). The conversation sits on Zirma's paper (the `.zirma` styles), as it did
    when Zirma spread across the page; its words lean left, as the Notes page does. Laid out by the page's width. */
 .chats { flex: 1; min-height: 0; display: flex; }
 .chats .ch-open { flex: 1; min-width: 0; grid-area: auto; border-left: 0; }
@@ -9,10 +9,10 @@
 /* On a phone the open conversation covers the whole screen, the dock too, as Zirma's sheet does: so its foot clears
    the home bar itself, where the sheet's composer stops. With the keyboard up there is no home bar to clear. */
 @media (max-width: 700px) {
-  .chats .alfred.ch-open .composer:not(:has(+ .session-settings)) { margin-bottom: calc(18px + env(safe-area-inset-bottom, 0px)); }
-  .chats .alfred.ch-open .session-settings { margin-bottom: calc(4px + env(safe-area-inset-bottom, 0px)); }
-  html[data-keyboard] .chats .alfred.ch-open .composer:not(:has(+ .session-settings)) { margin-bottom: 8px; }
-  html[data-keyboard] .chats .alfred.ch-open .session-settings { margin-bottom: 4px; }
+  .chats .zirma.ch-open .composer:not(:has(+ .session-settings)) { margin-bottom: calc(18px + env(safe-area-inset-bottom, 0px)); }
+  .chats .zirma.ch-open .session-settings { margin-bottom: calc(4px + env(safe-area-inset-bottom, 0px)); }
+  html[data-keyboard] .chats .zirma.ch-open .composer:not(:has(+ .session-settings)) { margin-bottom: 8px; }
+  html[data-keyboard] .chats .zirma.ch-open .session-settings { margin-bottom: 4px; }
 }
 
 /* The list: in the app sidebar it is the sidebar's; in the page, a column of its own. */

@@ -17,7 +17,7 @@ import {
   createMcpAuthProvider, McpRefreshLockBusyError, type McpOAuthServerStore, type McpOAuthSettings, type McpOAuthState, type OAuthChallenge,
 } from "@earendil-works/pi-mcp/oauth";
 import type { SecretStore } from "@zirma/core";
-import { alfredMeta } from "./mcp-config.ts";
+import { zirmaMeta } from "./mcp-config.ts";
 
 /** The name Zirma registers under with an authorization server; the user sees it on the consent page. */
 export const MCP_CLIENT_NAME = "Zirma";
@@ -147,7 +147,7 @@ export function oauthSettings(config: Record<string, unknown>): McpOAuthSettings
 
 /** How one server is authorised: its own header (a token the user gave), or OAuth, or nothing. */
 export function usesHeaderAuth(config: Record<string, unknown>): boolean {
-  const named = [...Object.keys((config.headers as Record<string, string> | undefined) ?? {}), ...(alfredMeta(config).secretHeaders ?? [])];
+  const named = [...Object.keys((config.headers as Record<string, string> | undefined) ?? {}), ...(zirmaMeta(config).secretHeaders ?? [])];
   return named.some((header) => header.toLowerCase() === "authorization");
 }
 

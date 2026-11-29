@@ -305,9 +305,6 @@ const BY_NAME = new Map(OPS.map((op) => [op.name, op]));
 // the home node, covering the replay check through the database commit, so two phones cannot claim one branch.
 const checkouts = new WeakMap<Home, Promise<unknown>>();
 
-/** The names of the harness's commands. */
-export const HARNESS_COMMANDS: readonly string[] = OPS.map((op) => op.name);
-
 /**
  * A device's command to the harness. `sent` is the request's body (its `requestId` and the command's own fields);
  * `where` is what the address said (which automation, which run), and wins over the body.

@@ -101,7 +101,7 @@ function TopicPill({ topics, areas, pick, onPick }: {
     );
   }
   const chosen = "topicId" in pick ? topics.find((topic) => topic.id === pick.topicId) : undefined;
-  const k = chosen ? areas.find((area) => area.id === chosen.area)?.k : "alfred";
+  const k = chosen ? areas.find((area) => area.id === chosen.area)?.k : "zirma";
   const text = "topic" in pick ? `${pick.topic} · ${t("links.topic.isNew")}` : chosen?.name ?? t("links.topic.none");
   const areaName = (id: string | undefined) => areas.find((area) => area.id === id)?.name;
   return (
@@ -315,7 +315,7 @@ export function Links({ snapshot, fresh, areas, focus, onFocused, side }: { snap
   const words = searchWords(query);
   const searching = words.length > 0;
   const scoped = searching && !scopeAll && node !== "all" && node !== "recent";
-  const matches = useMemo(() => searching ? searchItems(items, words, itemPath) : items, [items, query, tree]); // eslint-disable-line react-hooks/exhaustive-deps
+  const matches = useMemo(() => searching ? searchItems(items, words, itemPath) : items, [items, query, tree]);
   const treeCounts = useMemo(() => counts(tree, matches), [tree, matches]);
   treeCounts.set("all", matches.length);
   treeCounts.set("recent", clips.filter((clip) => isRecent(clip)).length);
@@ -488,7 +488,7 @@ export function Links({ snapshot, fresh, areas, focus, onFocused, side }: { snap
             <span>{platformName(kind.platform) ?? kind.host}</span>
             {found.title && <span className="lk-share-title">{found.title}</span>}
             {found.note && <span className="lk-note">{found.note}</span>}
-            {"topic" in pick && <span className="tag" data-k="alfred">{pick.topic} · {t("links.topic.isNew")}</span>}
+            {"topic" in pick && <span className="tag" data-k="zirma">{pick.topic} · {t("links.topic.isNew")}</span>}
           </p>
         )}
         {error && <p className="problem small" role="alert">{error}</p>}

@@ -27,7 +27,7 @@ const STOPS: TourStop[] = ["today", "inbox", "ask", "pages"];
 function targetOf(stop: TourStop, phone: boolean): Element | null {
   if (stop === "today") return document.querySelector(".today-lede") ?? document.querySelector("main.page .page-body");
   if (stop === "inbox") return document.querySelector(`${phone ? ".dock" : ".sidebar"} [data-page="core.inbox"]`);
-  if (stop === "ask") return document.querySelector(phone ? ".dock-alfred" : ".ask-form") ?? document.querySelector(".ask");
+  if (stop === "ask") return document.querySelector(phone ? ".dock-zirma" : ".ask-form") ?? document.querySelector(".ask");
   return document.querySelector(phone ? ".dock-tabs" : ".sidebar .nav");
 }
 

@@ -61,7 +61,7 @@ export function Dock({ state, pages, page, figure, onPage, onZirma, onMenu, ask,
         </div>
       )}
       {listening && <span className="dock-listening" role="status" style={{ "--level": talk!.dictation.level.toFixed(2) } as CSSProperties}>{t("voice.quick.listening")}</span>}
-      <button type="button" className="dock-alfred" aria-label={getAssistant()} data-listening={listening || undefined}
+      <button type="button" className="dock-zirma" aria-label={getAssistant()} data-listening={listening || undefined}
         onPointerDown={(event) => {
           if (!talk || event.button !== 0) return;
           const held = { timer: 0, talking: false };

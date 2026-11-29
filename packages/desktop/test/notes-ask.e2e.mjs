@@ -74,7 +74,7 @@ for (const locale of ["en", "zh"]) {
     const field = bar.locator(".ask-form input[role=combobox]");
     await field.waitFor();
     assert.match(await field.getAttribute("placeholder"), words.placeholder, "the bar says what it is for here");
-    assert.equal(await page.locator(".workspace").getAttribute("data-alfred"), "closed");
+    assert.equal(await page.locator(".workspace").getAttribute("data-zirma"), "closed");
     // The bar is a row under the page, not over it.
     const under = async (message) => {
       const [body, row] = [await page.locator("main.page > .page-body").boundingBox(), await bar.locator(".ask-form").boundingBox()];
@@ -136,7 +136,7 @@ for (const locale of ["en", "zh"]) {
 
     // Zirma's panel opens beside the page (⌘.), and the bar gives way to it; what is asked there carries the page too.
     await page.keyboard.press("Meta+.");
-    await page.locator('.workspace[data-alfred="open"]').waitFor();
+    await page.locator('.workspace[data-zirma="open"]').waitFor();
     assert.equal(await bar.count(), 0);
     assert.equal(await title.inputValue(), words.under, "the page stays beside the panel");
     const composer = page.locator(".composer textarea").last();
@@ -178,10 +178,10 @@ for (const locale of ["en", "zh"]) {
     const phone = await browser.newPage({ viewport: { width: 390, height: 800 }, locale: locale === "en" ? "en-US" : "zh-CN", hasTouch: true });
     phone.setDefaultTimeout(5000);
     await phone.goto(base + `/#p=note.list`);
-    await phone.locator(".dock-alfred").waitFor();
+    await phone.locator(".dock-zirma").waitFor();
     await phone.locator(".nt-row", { hasText: words.under }).click();
     await phone.locator(".nt-title").waitFor();
-    await phone.locator(".dock-alfred").click();
+    await phone.locator(".dock-zirma").click();
     const dockField = phone.locator(".ask[data-dock] .ask-form input[role=combobox]");
     await dockField.waitFor();
     assert.equal(await phone.locator(".workspace").getAttribute("data-sheet"), null, "the bar, not the panel's sheet");

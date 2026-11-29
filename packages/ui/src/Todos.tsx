@@ -85,15 +85,15 @@ function repeatLabel(repeat: Repeat): string {
 const notYet = (todo: Item, today: string) => !!todo.source?.repeat && !todo.done && !!todo.due && (todo.startDate ?? todo.due) > today;
 
 /** Who put it on the list: the calendar, mail (picked out by Zirma), Zirma in a conversation, or the user. */
-type Origin = "calendar" | "mail" | "note" | "alfred" | "you";
-const originOf = (todo: Item): Origin => todo.source?.kind ?? (todo.changedBy?.kind === "todo.added" ? "alfred" : "you");
+type Origin = "calendar" | "mail" | "note" | "zirma" | "you";
+const originOf = (todo: Item): Origin => todo.source?.kind ?? (todo.changedBy?.kind === "todo.added" ? "zirma" : "you");
 const addedDay = (todo: Item) => iso(new Date(todo.createdAt));
 /** The notes page's item for a note's to-do: its page and, after `#`, which to-do there (`note:<library>:<page>#…`). */
 const noteItem = (ref: string) => ref.replace(/^note:[^:]+:/, "");
 /** How long somebody's own todo has waited; a calendar's todo was put there by a date, not left. */
 const waited = (todo: Item, today: string) => {
   const origin = originOf(todo);
-  if (todo.done || todo.suggested || todo.source?.repeat || (origin !== "you" && origin !== "alfred")) return 0;
+  if (todo.done || todo.suggested || todo.source?.repeat || (origin !== "you" && origin !== "zirma")) return 0;
   return Math.max(0, between(addedDay(todo), today));
 };
 const STALE_DAYS = 7;
@@ -111,7 +111,7 @@ function streakOf(todo: Item, all: Item[]): number {
 const ICON: Record<Origin | "repeat" | "wait" | "link" | "off" | "cal" | "note", ReactNode> = {
   calendar: <path d="M3.5 5.5h13v11h-13zM3.5 8.5h13M7 3.5v3M13 3.5v3" />,
   mail: <><rect x="3" y="5" width="14" height="10.5" rx="2" /><path d="M3.5 6.5l6.5 4.5 6.5-4.5" /></>,
-  alfred: <><path d="M10 2.8l6.2 3.6v7.2L10 17.2l-6.2-3.6V6.4z" /><path d="M10 10l6.2-3.6M10 10v7.2M10 10L3.8 6.4" /></>,
+  zirma: <><path d="M10 2.8l6.2 3.6v7.2L10 17.2l-6.2-3.6V6.4z" /><path d="M10 10l6.2-3.6M10 10v7.2M10 10L3.8 6.4" /></>,
   you: <><circle cx="10" cy="7" r="3" /><path d="M4.5 16.5c.8-2.8 3-4.2 5.5-4.2s4.7 1.4 5.5 4.2" /></>,
   repeat: <><path d="M4.5 9a5.5 5.5 0 0 1 9.6-3.4L15.5 7M15.5 3.5V7H12M15.5 11a5.5 5.5 0 0 1-9.6 3.4L4.5 13M4.5 16.5V13H8" /></>,
   wait: <path d="M6 3.5h8M6 16.5h8M7 3.5c0 3.8 6 3.8 6 6.5s-6 2.7-6 6.5M13 3.5c0 3.8-6 3.8-6 6.5s6 2.7 6 6.5" />,
@@ -127,7 +127,7 @@ function originShort(todo: Item): string {
   if (origin === "calendar") return todo.source!.label;
   if (origin === "mail") return t("todo.src.mail");
   if (origin === "note") return todo.source!.label;
-  if (origin === "alfred") return getAssistant();
+  if (origin === "zirma") return getAssistant();
   return t("todo.from.you");
 }
 function originLong(todo: Item): string {
@@ -135,7 +135,7 @@ function originLong(todo: Item): string {
   if (origin === "calendar") return t("todo.from.calendar", { name: todo.source!.label });
   if (origin === "mail") return t("todo.from.mail", { subject: todo.source!.label });
   if (origin === "note") return t("todo.from.note", { title: todo.source!.label });
-  return t(origin === "alfred" ? "todo.from.alfred" : "todo.from.youLong");
+  return t(origin === "zirma" ? "todo.from.zirma" : "todo.from.youLong");
 }
 
 /** Under a day or an hour away (or past it): how long is left. Nothing for what repeats; its days come by themselves. */
@@ -173,7 +173,7 @@ function Meta({ todo, today, all, areas, when, hour, children }: { todo: Item; t
       {todo.source?.repeat && !todo.done && (
         <span><Icon name="repeat" />{repeatLabel(todo.source.repeat)}{streak > 0 && ` · ${t("todo.streak", { n: streak })}`}</span>
       )}
-      {origin !== "you" && <span className={origin === "alfred" ? "by" : undefined} title={originLong(todo)}>{origin !== "alfred" && <Icon name={origin} />}{originShort(todo)}</span>}
+      {origin !== "you" && <span className={origin === "zirma" ? "by" : undefined} title={originLong(todo)}>{origin !== "zirma" && <Icon name={origin} />}{originShort(todo)}</span>}
       {days >= STALE_DAYS && <span className="stale" title={t("todo.waitedLong", { n: days })}><Icon name="wait" />{t("todo.waited", { n: days })}</span>}
       {todo.url && <span><Icon name="link" />{t("todo.hasLink")}</span>}
     </span>

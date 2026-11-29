@@ -24,7 +24,7 @@ function address(route: Route) {
 }
 
 function savedVisit(): Visit | undefined {
-  return history.state?.alfredPage;
+  return history.state?.zirmaPage;
 }
 
 function directions(visit: Visit) {
@@ -51,14 +51,14 @@ export function useRoute(revealPage: () => void) {
   }, []);
 
   useEffect(() => {
-    if (!savedVisit()) history.replaceState({ ...history.state, alfredPage: latest.current.visit }, "");
+    if (!savedVisit()) history.replaceState({ ...history.state, zirmaPage: latest.current.visit }, "");
     const update = () => {
       const previous = latest.current;
       const route = readRoute();
       // An ordinary #p= link also makes a visit; the browser creates that entry without our marker.
       let visit = savedVisit() ?? { index: previous.visit.index + 1, hasNext: false };
       if (visit.index < previous.visit.index) visit = { ...visit, hasNext: true };
-      history.replaceState({ ...history.state, alfredPage: visit }, "");
+      history.replaceState({ ...history.state, zirmaPage: visit }, "");
       show(route, visit);
       if (pageOf(route) !== pageOf(previous.route)) revealPage();
     };
@@ -75,12 +75,12 @@ export function useRoute(revealPage: () => void) {
     const { route, visit } = latest.current;
     const next = { ...route, ...patch };
     if (pageOf(next) === pageOf(route)) {
-      history.replaceState({ ...history.state, alfredPage: visit }, "", address(next));
+      history.replaceState({ ...history.state, zirmaPage: visit }, "", address(next));
       return show(next, visit);
     }
-    history.replaceState({ ...history.state, alfredPage: { ...visit, hasNext: true } }, "");
+    history.replaceState({ ...history.state, zirmaPage: { ...visit, hasNext: true } }, "");
     const nextVisit: Visit = { index: visit.index + 1, hasNext: false };
-    history.pushState({ alfredPage: nextVisit }, "", address(next));
+    history.pushState({ zirmaPage: nextVisit }, "", address(next));
     return show(next, nextVisit);
   }, [show]);
 

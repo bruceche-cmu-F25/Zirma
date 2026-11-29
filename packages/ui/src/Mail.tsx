@@ -127,7 +127,7 @@ const GOING = new Set<Run["state"]>(["queued", "running", "cancelling"]);
 
 /** A draft: Zirma's (a step of an open proposal) or the user's own (kept on this device). */
 type Draft =
-  | { kind: "alfred"; key: string; input: SendInput; at: string; proposal: Proposal; index: number }
+  | { kind: "zirma"; key: string; input: SendInput; at: string; proposal: Proposal; index: number }
   | ({ kind: "own" } & OwnDraft);
 interface OwnDraft { key: string; input: SendInput; at: string; requestId?: string }
 
@@ -181,8 +181,8 @@ function DraftCard({ draft, acts, changing, heading, written, onWritten }: {
   onWritten?(): void;
 }) {
   const { input } = draft;
-  const others = draft.kind === "alfred" ? draft.proposal.steps.filter((_, index) => index !== draft.index) : [];
-  const stale = draft.kind === "alfred" && !!draft.proposal.stale;
+  const others = draft.kind === "zirma" ? draft.proposal.steps.filter((_, index) => index !== draft.index) : [];
+  const stale = draft.kind === "zirma" && !!draft.proposal.stale;
   // A proposal with more steps is accepted as it was shown; its words change through Zirma.
   const editable = others.length === 0 && !stale;
   const [text, setText] = useState(input.body);
@@ -208,9 +208,9 @@ function DraftCard({ draft, acts, changing, heading, written, onWritten }: {
   };
   const write = (next: string) => { setText(next); if (draft.kind === "own") acts.keep(draft, next); };
   return (
-    <section className="mail-draft" ref={root} data-own={draft.kind === "own" || undefined} data-on={changing || undefined} aria-label={t(draft.kind === "own" ? "mail.draft.own" : "mail.draft.alfred")}>
+    <section className="mail-draft" ref={root} data-own={draft.kind === "own" || undefined} data-on={changing || undefined} aria-label={t(draft.kind === "own" ? "mail.draft.own" : "mail.draft.zirma")}>
       <p className="mail-draft-head">
-        <b>{t(draft.kind === "own" ? "mail.draft.own" : "mail.draft.alfred")}</b>
+        <b>{t(draft.kind === "own" ? "mail.draft.own" : "mail.draft.zirma")}</b>
         <span>{t("mail.to")} {input.to.join(", ")}{input.cc.length > 0 && ` · ${t("mail.cc")} ${input.cc.join(", ")}`}</span>
       </p>
       {heading && <p className="mail-draft-subject">{input.subject || t("mail.nosubject")}</p>}
@@ -448,7 +448,7 @@ export function Mail({ snapshot, state, line, focus, onFocused, refresh, side }:
   const drafts = useMemo<Draft[]>(() => [
     // One being rewritten is not offered: the page shows the new version being written in its place.
     ...(state.proposals ?? []).filter((proposal) => !proposal.revising).flatMap((proposal) => proposal.steps.flatMap((step, index): Draft[] => (step.op === "mail.send"
-      ? [{ kind: "alfred", key: `${proposal.id}:${index}`, input: step.input as SendInput, at: proposal.createdAt, proposal, index }] : []))),
+      ? [{ kind: "zirma", key: `${proposal.id}:${index}`, input: step.input as SendInput, at: proposal.createdAt, proposal, index }] : []))),
     ...own.map((draft): Draft => ({ kind: "own", ...draft })),
   ], [state.proposals, own]);
 
@@ -456,19 +456,19 @@ export function Mail({ snapshot, state, line, focus, onFocused, refresh, side }:
   // were already waiting when it opened are simply there.
   const known = useRef<Set<string> | null>(null);
   const fresh = useRef(new Set<string>());
-  for (const draft of drafts) if (draft.kind === "alfred" && known.current && !known.current.has(draft.key)) fresh.current.add(draft.key);
+  for (const draft of drafts) if (draft.kind === "zirma" && known.current && !known.current.has(draft.key)) fresh.current.add(draft.key);
   known.current = new Set(drafts.map((draft) => draft.key));
   const shownWritten = (draft: Draft | undefined) => ({ written: !!draft && fresh.current.has(draft.key), onWritten: () => { if (draft) fresh.current.delete(draft.key); } });
 
   /** The message a draft answers: the one it replies to, or the one picked when Zirma was asked for it. */
   const answers = useCallback((draft: Draft): string | null => {
     if (draft.input.replyTo) return `${draft.input.account}|${draft.input.replyTo.id}`;
-    if (draft.kind !== "alfred") return null;
+    if (draft.kind !== "zirma") return null;
     const asked = runs.find((run) => run.id === draft.proposal.runId)?.context;
     return asked?.view === VIEW && asked.selection && asked.selection.id !== COMPOSE ? `${draft.input.account}|${asked.selection.id}` : null;
   }, [runs]);
   // Zirma's newest draft for a message comes before the user's own.
-  const draftFor = (key: string) => drafts.filter((draft) => answers(draft) === key).sort((a, b) => (a.kind === b.kind ? b.at.localeCompare(a.at) : a.kind === "alfred" ? -1 : 1))[0];
+  const draftFor = (key: string) => drafts.filter((draft) => answers(draft) === key).sort((a, b) => (a.kind === b.kind ? b.at.localeCompare(a.at) : a.kind === "zirma" ? -1 : 1))[0];
   const isWriting = (thing: string, selection: string) => {
     const followed = follow[thing];
     if (followed) {
@@ -505,7 +505,7 @@ export function Mail({ snapshot, state, line, focus, onFocused, refresh, side }:
   const composeRun = follow[COMPOSE]?.run;
   useEffect(() => {
     if (!picked?.startsWith("d:") || openDraft || composing) return;
-    const made = drafts.find((draft) => draft.kind === "alfred" && draft.proposal.runId === composeRun);
+    const made = drafts.find((draft) => draft.kind === "zirma" && draft.proposal.runId === composeRun);
     const under = made && answers(made);
     setPicked(made ? (under && messages.some((message) => messageKey(message) === under) ? under : `d:${made.key}`) : null);
   }, [picked, openDraft, composing, composeRun, drafts]);
@@ -623,7 +623,7 @@ export function Mail({ snapshot, state, line, focus, onFocused, refresh, side }:
         key, label: t("mail.change.about"), placeholder: t("mail.change.placeholder"),
         chips: [t("mail.chip.shorter"), t("mail.chip.warmer"), t("mail.chip.direct")],
         async send(words) {
-          if (draft.kind === "alfred") {
+          if (draft.kind === "zirma") {
             // What the user already changed by hand is where the new version starts.
             const edited = body !== draft.input.body.trim();
             following(thing)(await line.revise(draft.proposal.id, edited ? `${words}\n${t("mail.change.mine")}\n${body}` : words, about));
@@ -790,7 +790,7 @@ export function Mail({ snapshot, state, line, focus, onFocused, refresh, side }:
                       <li key={draft.key}>
                         <button type="button" className="mail-row mail-draft-row" aria-current={picked === target || undefined} onClick={() => setPicked(target)}>
                           <span className="mail-draft-title">{draft.input.subject.trim() || t("mail.draft.untitled")}</span>
-                          <span className="mail-meta">{draft.kind === "alfred" && <span className="tag" data-k="alfred">{getAssistant()}</span>}<time dateTime={draft.at}>{when(draft.at)}</time></span>
+                          <span className="mail-meta">{draft.kind === "zirma" && <span className="tag" data-k="zirma">{getAssistant()}</span>}<time dateTime={draft.at}>{when(draft.at)}</time></span>
                           {recipients && <span className="mail-draft-to">{t("mail.to")} {recipients}</span>}
                           {preview && <span className="mail-snippet">{preview}</span>}
                         </button>
@@ -812,7 +812,7 @@ export function Mail({ snapshot, state, line, focus, onFocused, refresh, side }:
                           <span className="mail-dot" aria-hidden="true" />
                           <span className="mail-who">{message.from}</span>
                           <span className="mail-meta">
-                            {draftFor(key) ? <span className="tag" data-k="alfred">{t("mail.tag.draft")}</span> : replied.has(key) && <span className="tag">{t("mail.tag.replied")}</span>}
+                            {draftFor(key) ? <span className="tag" data-k="zirma">{t("mail.tag.draft")}</span> : replied.has(key) && <span className="tag">{t("mail.tag.replied")}</span>}
                             <time>{when(message.receivedAt)}</time>
                           </span>
                           <span className="mail-subject">{message.subject}</span>

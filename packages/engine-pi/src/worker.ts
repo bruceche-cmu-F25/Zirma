@@ -252,7 +252,7 @@ function gate(state: Pick<Warm, "run" | "files" | "locale">, ours: ReadonlySet<s
   };
 }
 
-function alfredTools(state: { run: string | null }, job: RunJob): ToolDefinition[] {
+function zirmaTools(state: { run: string | null }, job: RunJob): ToolDefinition[] {
   return job.tools.map((spec): ToolDefinition => ({
     name: spec.name,
     label: spec.label,
@@ -297,7 +297,7 @@ async function open(job: RunJob, options: { fresh?: boolean } = {}): Promise<War
   const dir = join(sessions, job.thread);
   mkdirSync(dir, { recursive: true });
   const state: Warm = { session: null as unknown as AgentSession, shape, development: Boolean(job.workspace), run: null, idle: null, files: new Set(), speed: null, locale: "en" };
-  const definitions = alfredTools(state, job);
+  const definitions = zirmaTools(state, job);
   const root = job.workspace ? real(job.workspace.root) : null;
   // The user's other trusted projects: free to look in, and named so "my other repo" needs no question.
   const others = (job.workspace?.others ?? []).map((other) => ({ name: other.name, root: real(other.root) })).filter((other) => other.root !== root);

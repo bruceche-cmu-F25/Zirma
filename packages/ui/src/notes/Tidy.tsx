@@ -86,7 +86,7 @@ export function TidyLine(props: TidyLineProps) {
   }
   return (
     <div className="nt-tidy" role="group" aria-label={t("notes.tidy.label")} data-kind={props.kind}>
-      <Icon name="alfred" />
+      <Icon name="zirma" />
       <p className="nt-tidy-said">{said}</p>
       <div className="nt-tidy-acts">{acts}</div>
       {under}

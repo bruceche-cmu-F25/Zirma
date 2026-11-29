@@ -111,7 +111,7 @@ for (const locale of ["en", "zh"]) for (const [width, height] of [[1280, 800], [
       await page.goto("https://zirma.test/#p=todo.list&c=c1");
       await page.locator('.side-nav [data-page="core.chat"]').waitFor();
       await page.keyboard.press("Meta+Period");
-      const panel = page.locator(".workspace > .alfred");
+      const panel = page.locator(".workspace > .zirma");
       await panel.locator(".turn").last().locator(".reply-copy").waitFor();
       assert.equal(await panel.locator(".run-meta .meta-part:visible").count(), 0);
     }

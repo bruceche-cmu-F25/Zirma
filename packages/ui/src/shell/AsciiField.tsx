@@ -50,7 +50,7 @@ export function AsciiField() {
     const draw = (which: number) => {
       const context = contexts[which]!;
       const style = getComputedStyle(box);
-      const ink = style.color, alfred = style.outlineColor;
+      const ink = style.color, accent = style.outlineColor;
       const t = at[which];
       const cols = Math.ceil(width / CELL_W), rows = Math.ceil(height / CELL_H);
       context.clearRect(0, 0, madeW, madeH);
@@ -61,7 +61,7 @@ export function AsciiField() {
           // Each cell changes its bit of code at its own moment, not all of them on one beat.
           const beat = level > .45 ? Math.floor(t / 2.5 + chance(x, y, 0)) : 0;
           const code = level > .45 && chance(x, y, beat) > .93;
-          context.fillStyle = code ? alfred : ink;
+          context.fillStyle = code ? accent : ink;
           context.globalAlpha = code ? .85 : .3 + level * .5;
           context.fillText(code ? CODE[Math.floor(chance(y, x, beat) * CODE.length)] : RAMP[Math.min(RAMP.length - 1, Math.floor(level * RAMP.length))],
             x * CELL_W + CELL_W / 2, y * CELL_H + CELL_H / 2);

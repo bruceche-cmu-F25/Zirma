@@ -44,5 +44,5 @@ export function Figure({ state, size, className, anchor, centered, enter }: { st
       onPointerDown={() => live.current?.play("poke")}
     />
   );
-  return anchor ? <span className="figure-anchor" data-alfred-anchor="">{drawing}</span> : drawing;
+  return anchor ? <span className="figure-anchor" data-zirma-anchor="">{drawing}</span> : drawing;
 }

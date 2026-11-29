@@ -7,7 +7,7 @@ import { useCallback, useEffect, useState, type PointerEvent as ReactPointerEven
 
 export type NavMode = "full" | "hidden";
 export type ZirmaMode = "open" | "closed";
-export interface Layout { nav: NavMode; navW: number; alfW: number; alfred: ZirmaMode }
+export interface Layout { nav: NavMode; navW: number; alfW: number; zirma: ZirmaMode }
 
 /** min: the top bar's lead sits over the sidebar at the same width, and in the Mac app it holds the window buttons,
  * the sidebar button and the Daily | Code | Goals switch (styles.css .topbar-lead): 222px. */
@@ -19,12 +19,12 @@ export const PHONE = "(max-width: 700px)";
 const KEY = "zirma.layout";
 
 /** What is kept between visits: everything but Zirma's panel. */
-type Saved = Omit<Layout, "alfred">;
+type Saved = Omit<Layout, "zirma">;
 
 /** `saved`: what localStorage holds, as text. Zirma always starts closed, whatever it was left as: the page has the
  * room, and the figure waits in the top right corner until it is asked something or has something to say. */
 export function startLayout(saved: string | null, windowWidth: number): Layout {
-  const fallback: Layout = { nav: windowWidth < 900 ? "hidden" : "full", navW: NAV.def, alfW: ALF.def, alfred: "closed" };
+  const fallback: Layout = { nav: windowWidth < 900 ? "hidden" : "full", navW: NAV.def, alfW: ALF.def, zirma: "closed" };
   try {
     const kept = JSON.parse(saved ?? "null") as Partial<Saved> | null;
     if (!kept || typeof kept !== "object") return fallback;
@@ -33,7 +33,7 @@ export function startLayout(saved: string | null, windowWidth: number): Layout {
       nav: kept.nav === "full" ? "full" : kept.nav === "hidden" || (kept.nav as unknown) === "rail" ? "hidden" : fallback.nav,
       navW: typeof kept.navW === "number" ? Math.min(NAV.max, Math.max(NAV.min, kept.navW)) : NAV.def,
       alfW: typeof kept.alfW === "number" ? Math.min(ALF.max, Math.max(ALF.min, kept.alfW)) : ALF.def,
-      alfred: "closed",
+      zirma: "closed",
     };
   } catch {
     return fallback;
@@ -72,10 +72,10 @@ export function useLayout(): [Layout, (patch: Partial<Layout>) => void] {
  * for a full sidebar, Zirma and a page of ALF.pageFloor, the sidebar gives way: it narrows, then folds away
  * (`navMode`; the remembered choice in `layout.nav` is left alone, so it comes back when there is room).
  */
-export function widths(layout: Layout, viewport: number, alfredBeside = false): { nav: number; navMode: NavMode; alf: number } {
+export function widths(layout: Layout, viewport: number, panelBeside = false): { nav: number; navMode: NavMode; alf: number } {
   let navMode = layout.nav;
   let nav = navMode === "hidden" ? 0 : layout.navW;
-  if (alfredBeside && navMode === "full") {
+  if (panelBeside && navMode === "full") {
     const spare = viewport - ALF.min - ALF.pageFloor;
     if (spare < NAV.min) { navMode = "hidden"; nav = 0; }
     else nav = Math.min(nav, spare);

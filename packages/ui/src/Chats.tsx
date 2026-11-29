@@ -134,7 +134,7 @@ export function Chats({ state, side, selected, onSelect, onShowArchive, onArchiv
       {side && createPortal(list, side)}
       {showList && list}
       {showConversation && (
-        <div className="alfred ch-open">
+        <div className="zirma ch-open">
           {listHere && narrow && (
             <header className="ch-head">
               <button type="button" className="icon-btn" onClick={() => setListing(true)} aria-label={t("chat.all")} title={t("chat.all")}><Icon name="back" /></button>

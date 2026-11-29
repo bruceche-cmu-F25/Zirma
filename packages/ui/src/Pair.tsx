@@ -44,7 +44,7 @@ export function Pair({ onPaired }: { onPaired: () => void }) {
     tried.current = true;
     const fromLink = new URLSearchParams(location.search).get("pair");
     if (fromLink) { setCode(fromLink); pair(fromLink); }
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, []);
 
   const submit = (event: FormEvent) => { event.preventDefault(); pair(code); };
 

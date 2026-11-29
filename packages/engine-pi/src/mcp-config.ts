@@ -54,7 +54,7 @@ export function mcpEntryProblem(name: string, config: unknown): string | null {
 export const mcpPath = (dir: string) => join(dir, "mcp.json");
 
 /** What Zirma keeps with an entry. */
-export function alfredMeta(config: Record<string, unknown>): ZirmaMeta {
+export function zirmaMeta(config: Record<string, unknown>): ZirmaMeta {
   const meta = record(config.alfred) ? config.alfred : {};
   return {
     ...(typeof meta.title === "string" ? { title: meta.title } : {}),

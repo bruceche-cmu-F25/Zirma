@@ -130,4 +130,3 @@ export const NOTE_OPS = [
   "note.tidy_close", "note.tidy_apply", "note.tidy_undo", "note.rules",
 ] as const;
 export type NoteOp = (typeof NOTE_OPS)[number];
-export const NOTE_QUERIES = ["note.page", "note.search", "note.history", "note.memory", "note.original", "note.held", "note.rules"] as const;

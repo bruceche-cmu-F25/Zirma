@@ -71,4 +71,3 @@ export interface GoalDetail extends GoalSummary {
  * route by hand is the notes' own save (POST /api/notes/save): they are pages of the notes. */
 export const GOAL_OPS = ["goal.create", "goal.update", "goal.step", "goal.page", "goal.remove", "goal.restore"] as const;
 export type GoalOp = (typeof GOAL_OPS)[number];
-export const GOAL_QUERIES = ["goal.detail"] as const;

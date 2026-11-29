@@ -42,7 +42,7 @@ export interface ZirmaPanelProps {
 /** Zirma beside the page: one row with the figure and the page it is looking at, then the open conversation. */
 export function ZirmaPanel({ selected, figure, phone, highlighted, view, pageTitle, automationTitle, onEvent, onView, onStarted, onOpenChats, onClose }: ZirmaPanelProps) {
   return (
-    <aside className="alfred" aria-label={getAssistant()}>
+    <aside className="zirma" aria-label={getAssistant()}>
       <header className="alf-head">
         <Figure state={figure} size={28} anchor />
         <p className="alf-name">Zirma{view && <span className="alf-looking">{t("panel.looking", { page: view.title })}</span>}</p>

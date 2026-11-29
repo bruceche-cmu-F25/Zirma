@@ -77,7 +77,7 @@ export function ModelSettings({ setup, onConfigured }: { setup?: boolean; onConf
   }, [flow]);
 
   const configured = data ? data.providers.filter((provider) => provider.status.configured).length : null;
-  useEffect(() => { if (configured !== null) onConfigured?.(configured); }, [configured]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (configured !== null) onConfigured?.(configured); }, [configured]);
 
   const start = (provider: ModelProvider, method: ModelAuthMethod) => {
     setError(null);

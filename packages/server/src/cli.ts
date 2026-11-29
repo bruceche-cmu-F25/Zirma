@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/** alfred serve            run the home node (loopback; other devices come in through Tailscale Serve)
+/** zirma serve             run the home node (loopback; other devices come in through Tailscale Serve)
  *
  *  Options: --data-dir <dir>  --port <n>  --ingress-port <n> (default port + 10)
  */
@@ -171,6 +171,6 @@ if (command === "serve") {
   process.on("SIGINT", () => void stop());
   process.on("SIGTERM", () => void stop());
 } else {
-  console.error(`Unknown command: ${command}\nUsage: alfred serve`);
+  console.error(`Unknown command: ${command}\nUsage: zirma serve`);
   process.exit(2);
 }

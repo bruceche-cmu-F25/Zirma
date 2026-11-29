@@ -477,7 +477,6 @@ export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, 
       view.current = null;
     };
     // One editor per page: the page's id and library pick it; later changes to the detail are loaded on purpose.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [detail.id, detail.library, readOnly]);
 
   // New or answered suggestions: drawn again.

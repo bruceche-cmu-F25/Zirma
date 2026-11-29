@@ -91,10 +91,6 @@ export function keptRow(world: World, id: string): { fp: string; text: string; a
   return row ? { fp: row.fp as string, text: row.text as string, at: row.at as string } : null;
 }
 
-export function moveKept(world: World, from: string, to: string): void {
-  world.db.prepare("UPDATE note_kept SET id = ? WHERE id = ?").run(to, from);
-}
-
 export function dropKept(world: World, id: string): void {
   world.db.prepare("DELETE FROM note_kept WHERE id = ?").run(id);
 }

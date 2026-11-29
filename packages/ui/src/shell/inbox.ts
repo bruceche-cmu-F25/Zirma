@@ -14,7 +14,7 @@ import { outboundWhat } from "../noticeText.ts";
 import { errorText } from "../receipts.ts";
 
 export type InboxKind = "decide" | "result" | "away" | "remind";
-export const KINDS: Array<[InboxKind, Key, string]> = [["decide", "inbox.k.decide", "warm"], ["result", "inbox.k.result", "alfred"], ["away", "inbox.k.away", "gray"], ["remind", "inbox.k.remind", "teal"]];
+export const KINDS: Array<[InboxKind, Key, string]> = [["decide", "inbox.k.decide", "warm"], ["result", "inbox.k.result", "zirma"], ["away", "inbox.k.away", "gray"], ["remind", "inbox.k.remind", "teal"]];
 export const kindName = (kind: InboxKind) => t(KINDS.find(([id]) => id === kind)![1]);
 export const kindColour = (kind: InboxKind) => KINDS.find(([id]) => id === kind)![2];
 

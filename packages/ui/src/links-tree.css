@@ -33,8 +33,6 @@
 .lt-menu button { height: 30px; padding: 0 10px; border-radius: 6px; color: var(--copy); font-size: .8125rem; text-align: left; white-space: nowrap; }
 .lt-menu button:hover, .lt-menu button:focus-visible { background: var(--wash); color: var(--ink); outline: none; }
 .lt-menu button.danger { color: var(--bad); }
-.lt-empty { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px 2px 0; }
-.lt-empty .lt-node { width: 100%; }
 /* In the app sidebar (links.md §4.10.8): the sidebar's own width and type size, as Notes' page tree is there. */
 .lt.lt-in-app { flex: 1; width: auto; min-height: 0; padding: 2px 8px 16px; border-right: 0; }
 /* Choosing a category: every one, indented under its area. */
@@ -67,10 +65,6 @@
 .lk-views button[aria-pressed="true"] { background: var(--wash); color: var(--ink); }
 .lk-views svg { width: 15px; height: 15px; }
 .lk-col .lk-filters { padding-top: 4px; }
-.lk-area-block > h2 { display: flex; align-items: center; gap: 8px; margin-top: 22px; font-size: 1rem; font-weight: 650; color: var(--ink); }
-.lk-area-block > h2 .mark { width: 9px; height: 9px; border-radius: 50%; background: var(--k-solid); }
-.lk-area-block > h2 .count, .lk-topic > h3 .count { color: var(--muted); font-size: .75rem; font-weight: 400; }
-.lk-topic > h3 button:hover, .lk-area-block > h2 button:hover { text-decoration: underline; text-underline-offset: 3px; }
 .lk-see { display: inline-flex; margin: 4px 8px 0; color: var(--accent); font-size: .8125rem; }
 .lk-see:hover { text-decoration: underline; }
 .lk-hollow { padding: 4px 8px; font-size: .8125rem; }
@@ -90,7 +84,7 @@
 .lr-sub { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--muted); font-size: .75rem; line-height: 1.4; }
 .lr-state { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
 .lr-state[data-s="todo"] { background: var(--warm); }
-.lr-type, .lr-n { flex: none; min-width: 3em; color: var(--muted); font-size: .75rem; text-align: right; font-variant-numeric: tabular-nums; }
+.lr-type { flex: none; min-width: 3em; color: var(--muted); font-size: .75rem; text-align: right; font-variant-numeric: tabular-nums; }
 .lr-go { flex: none; width: 30px; height: 30px; display: grid; place-items: center; margin-right: 4px; border-radius: 7px; color: var(--muted); text-decoration: none; }
 .lr-go:hover { background: var(--line-soft); color: var(--ink); }
 .lr-go { font-size: .875rem; line-height: 1; }

@@ -117,7 +117,7 @@ export function Accounts({ setup, onConfigured }: { setup?: boolean; onConfigure
 
   const google = data?.google;
   const accounts = google ? google.accounts.length : null;
-  useEffect(() => { if (accounts !== null) onConfigured?.(accounts); }, [accounts]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (accounts !== null) onConfigured?.(accounts); }, [accounts]);
   return (
     <section className="set-section">
       {!setup && <h2>{t("settings.accounts")}</h2>}
