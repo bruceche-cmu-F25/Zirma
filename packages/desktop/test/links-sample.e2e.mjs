@@ -44,28 +44,33 @@ test("Links and old demo bookmarks open the personal library and keep shelf and 
   const base = `http://127.0.0.1:${server.address().port}`;
   await page.goto(base + "/#p=core.today");
   await page.locator('nav [data-page="link.list"]').click();
-  await page.locator(".lk-shelf .lk-card").first().waitFor();
+  await page.locator(".links .lr-row").first().waitFor();
   assert.equal(await page.getByRole("link", { name: "5-video demo" }).count(), 0);
   await page.goto("about:blank");
   await page.goto(base + "/#p=link.sample");
 
-  const shelf = page.locator(".lk-shelf");
-  const cards = shelf.locator(".lk-card");
-  const all = page.getByRole("button", { name: "See all", exact: true });
+  // As cards, the videos still to watch have a run of their own: four of them, and the rest behind "See all".
+  await page.locator(".lk-views").getByRole("button", { name: "Cards", exact: true }).click();
+  const shelf = page.locator(".lk-group").filter({ has: page.locator(".lk-label", { hasText: "Watch later" }) });
+  const cards = shelf.locator(".lg-tile");
+  const all = shelf.getByRole("button", { name: "See all", exact: true });
   await all.waitFor();
-  assert.equal(await cards.count(), 3);
+  assert.equal(await cards.count(), 4);
   await all.click();
-  assert.deepEqual((await cards.locator(".lk-title").allTextContents()).sort(),
+  assert.deepEqual((await cards.locator(".lg-title").allTextContents()).sort(),
     ["Personal video a", "Personal video b", "Personal video c", "Personal video d", "Personal video e"]);
   const last = cards.last();
-  const title = await last.locator(".lk-title").innerText();
-  await last.locator(".lk-card-delete").click();
-  await page.getByRole("dialog").getByRole("button", { name: "Delete", exact: true }).click();
+  const title = await last.locator(".lg-title").innerText();
+  await last.locator(".lg-open").click();
+  await page.locator(".lk-popcard .lk-acts").getByRole("button", { name: "Delete", exact: true }).click();
+  await page.locator("dialog.lk-delete-dialog").getByRole("button", { name: "Delete", exact: true }).click();
   await shelf.getByText(title, { exact: true }).waitFor({ state: "detached" });
   await page.reload();
-  await all.click();
+  // Cards are remembered, and four need no "See all".
+  await cards.first().waitFor();
   assert.equal(await cards.count(), 4);
-  assert.equal(await shelf.getByText(title, { exact: true }).count(), 0);
+  assert.equal(await all.count(), 0);
+  assert.equal(await page.getByText(title, { exact: true }).count(), 0);
 
   await page.getByRole("button", { name: "Edit", exact: true }).click();
   const organizer = page.locator(".lk-place-band > .lk-organizer");

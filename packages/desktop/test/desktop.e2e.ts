@@ -16,9 +16,10 @@ import { fileURLToPath } from "node:url";
 import { _electron as electron, type ElectronApplication, type Page } from "playwright-core";
 import type { StateResponse, SubmitRunResponse } from "@zirma/protocol";
 
-const PORT = 7481;
-const dataDir = mkdtempSync(join(process.env.ZIRMA_E2E_TMP ?? tmpdir(), "alfred-desktop-e2e-"));
-const label = `alfred.home-node.${createHash("sha256").update(dataDir).digest("hex").slice(0, 8)}`;
+// Not 7481: the ingress for other devices is ten above, and 7491 is the development node's own port.
+const PORT = 7461;
+const dataDir = mkdtempSync(join(process.env.ZIRMA_E2E_TMP ?? tmpdir(), "zirma-desktop-e2e-"));
+const label = `zirma.home-node.${createHash("sha256").update(dataDir).digest("hex").slice(0, 8)}`;
 const plist = join(homedir(), "Library", "LaunchAgents", `${label}.plist`);
 const base = `http://127.0.0.1:${PORT}`;
 const appDir = fileURLToPath(new URL("..", import.meta.url));
@@ -71,17 +72,22 @@ try {
   step("First open: the app installs the home node under launchd and starts it");
   app = await launch();
   const { main, figure } = await windows(app);
+  // The app tells the home node how long the Mac has been left untouched, and a result is only said to someone who
+  // is here (attention.md). Nobody touches the Mac during this run, so here it always answers: just now.
+  await app.evaluate(({ powerMonitor }) => {
+    powerMonitor.getSystemIdleTime = () => 0;
+    powerMonitor.getSystemIdleState = () => "active";
+  });
   assert.ok(launchdLoaded(), "launchd agent loaded");
   assert.ok(existsSync(plist), "plist written");
   ok(`launchd agent ${label} is loaded and answers on :${PORT}`);
   // A new world opens on the first-run walkthrough (ui shell/FirstRun.tsx); this run is about what is behind it.
   await fetch(`${base}/api/settings`, { method: "POST", headers: { "content-type": "application/json" },
     body: JSON.stringify({ requestId: crypto.randomUUID(), patch: { firstRunAt: new Date().toISOString() } }) });
-  // Zirma's panel may have been left closed: open it from the floating button.
-  await main.waitForSelector(".composer textarea, .fab");
-  if (await main.$(".fab")) await main.click(".fab");
-  await main.waitForSelector(".composer textarea");
-  await figure.waitForSelector(".figure svg line");
+  // Somewhere to talk to Zirma is up: the bar under the page, or the panel's own field if it was left open.
+  await main.waitForSelector(".ask-form input, .composer textarea");
+  // The figure is drawn (its first lines are often ones that are not shown in this state).
+  await figure.waitForSelector(".figure svg line", { state: "attached" });
   await main.screenshot({ path: join(shots, "main.png") });
   await figure.screenshot({ path: join(shots, "figure.png") });
   ok("main window and the figure window are up");
@@ -107,18 +113,21 @@ try {
   await sleep(1500);
   const welcomes = world((db) => db.prepare("SELECT state, claimed_by FROM core_notices WHERE kind = 'welcome'").all());
   assert.equal(welcomes.length, 1, "exactly one welcome");
-  assert.equal(welcomes[0].state, "presented");
+  // Shown, and perhaps already put away by the figure.
+  assert.ok(["presented", "acknowledged"].includes(String(welcomes[0].state)), `the welcome was shown (${welcomes[0].state})`);
   assert.match(String(welcomes[0].claimed_by), /^mac-/);
   ok("one welcome, presented by this Mac");
 
   step("A result while the main window is not in front is said by the figure on this Mac");
-  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((window) => window.webContents.getURL().endsWith(":7481/"))?.hide());
+  await app.evaluate(({ BrowserWindow }, port) => BrowserWindow.getAllWindows().find((window) => window.webContents.getURL().endsWith(`:${port}/`))?.hide(), PORT);
+  // The page hears that it is no longer looked at a moment after the window goes; until then it could take the notice.
+  await sleep(800);
   const first = await (await fetch(`${base}/api/runs`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ requestId: "e2e-notify", goal: "加一个待办：给自行车打气，做完告诉我。" }) })).json() as SubmitRunResponse;
   const notified = await waitFor("the result notice presented", async () => {
     const notice = (await state()).notices.find((candidate) => candidate.payload.runId === first.run.id);
-    return notice && notice.state === "presented" ? notice : null;
+    return notice && (notice.state === "presented" || notice.state === "acknowledged") ? notice : null;
   }, 120_000);
-  assert.match(String(notified.claimedBy), /^mac-[0-9a-f]+$/, "claimed by the Mac app itself, not a window");
+  assert.match(String(notified.claimedBy), /^mac-[0-9a-f]+$/, `claimed by the Mac app itself, not a window (${notified.claimedBy})`);
   ok(`run finished and the Mac app presented its notice (${notified.claimedBy})`);
   await figure.waitForSelector(".speech", { timeout: 10_000 });
   await figure.screenshot({ path: join(shots, "figure-result.png") });

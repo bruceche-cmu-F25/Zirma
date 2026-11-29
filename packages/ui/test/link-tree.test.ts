@@ -27,6 +27,16 @@ test("each link is counted at its category, every category above it, and its are
   assert.deepEqual(nodePath(tree, "road", (id) => ({ learn: "学习" })[id]), ["学习", "Learning", "Roadmaps"]);
 });
 
+test("a link goes by the name the page gives it, and is found by that name as by its address", () => {
+  const untitled = clip("x", "xhslink.com", undefined, { url: "https://xhslink.com/o/Code", titleSource: "url", platform: "xiaohongshu" });
+  const named = (one: Clip) => (one.titleSource === "url" ? "Xiaohongshu post" : one.title);
+  assert.deepEqual(itemsOf([], [untitled, clip("a", "Kept title")]).map((item) => item.title), ["xhslink.com", "Kept title"], "the saved title unless told otherwise");
+  const items = itemsOf([], [untitled, clip("a", "Kept title")], named);
+  assert.deepEqual(items.map((item) => item.title), ["Xiaohongshu post", "Kept title"]);
+  assert.deepEqual(searchItems(items, searchWords("xiaohongshu post"), () => "").map((item) => item.id), ["x"]);
+  assert.deepEqual(searchItems(items, searchWords("xhslink"), () => "").map((item) => item.id), ["x"]);
+});
+
 test("a search finds links by any of their words or their category, titles first, and categories by their path", () => {
   const tree = linkTree(topics, ["learn", "work"]);
   const items = itemsOf([place("sys", "System Design", "road")], [clip("a", "Notes", "road", { note: "system design prep" }), clip("bb", "Résumé tips", "jobs")]);

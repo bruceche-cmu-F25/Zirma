@@ -48,7 +48,8 @@ test("Links: a pass that did not go through says when it tries again, in zh and 
 
   await new Promise((resolve, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolve));
   const base = `http://127.0.0.1:${server.address().port}`;
-  const said = { en: /Filing did not go through; trying again at \d\d:\d\d/, zh: /归类没成功，\d\d:\d\d 再试/ };
+  // Half an hour on is tomorrow when this runs late in the evening.
+  const said = { en: /Filing did not go through; trying again (tomorrow )?at \d\d:\d\d/, zh: /归类没成功，(明天 )?\d\d:\d\d 再试/ };
   for (const locale of ["en", "zh"]) {
     for (const width of [1180, 640]) {
       updateSettings(w, { locale, firstRunAt: new Date().toISOString() });

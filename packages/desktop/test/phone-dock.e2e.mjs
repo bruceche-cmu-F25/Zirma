@@ -218,6 +218,9 @@ test("Coding, dock and desktop figures vary at rest and yield to a real status o
       close() {}
     };
   });
+  // A figure starts its resting moves on a beat of its own, drawn at random (entity/tesseract.js): from some beats a
+  // sample this long ends before every move has come round. Here they all start on the first.
+  await page.addInitScript(() => { Math.random = () => 0.05; });
   await page.goto("https://alfred.test/#p=core.dev");
   const header = ".dev-new-head svg", dock = ".dock-zirma svg";
   await page.locator(header + "[data-state]").waitFor();

@@ -12,9 +12,11 @@ export type ItemType = Item["type"];
 /** The nodes that are not categories: everything, the latest clips, and what is filed nowhere. */
 export type Node = "all" | "recent" | "none" | `area:${string}` | string;
 
-export function itemsOf(places: readonly Place[], clips: readonly Clip[]): Item[] {
+/** `titleOf`: what a clip is called on the page, when that is not the title it was saved with (one that has none
+ * yet goes by a name for what it is, not by its address). */
+export function itemsOf(places: readonly Place[], clips: readonly Clip[], titleOf: (clip: Clip) => string = (clip) => clip.title): Item[] {
   return [
-    ...clips.map((clip): Item => ({ kind: "clip", id: clip.id, title: clip.title, url: clip.url, topicId: clip.topicId, type: clip.type, clip })),
+    ...clips.map((clip): Item => ({ kind: "clip", id: clip.id, title: titleOf(clip), url: clip.url, topicId: clip.topicId, type: clip.type, clip })),
     ...places.map((place): Item => ({ kind: "place", id: place.id, title: place.title, url: place.url, topicId: place.topicId, type: "site", place })),
   ];
 }
