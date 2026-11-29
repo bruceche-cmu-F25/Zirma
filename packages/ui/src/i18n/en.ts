@@ -276,6 +276,7 @@ export const en: Record<keyof typeof zh, string> = {
   "err.unknown_profile": "There is no capability profile for this request.",
   "err.lease_lost": "Its turn to work ran out; later changes were not written.",
   "err.engine_crashed": "The model stopped unexpectedly",
+  "err.rate_limited": "The model is busy or out of quota. Try again later.",
 
   // Pages
   "page.inbox": "Inbox",

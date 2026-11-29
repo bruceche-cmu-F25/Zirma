@@ -210,6 +210,15 @@ test("with no model to run with, another try cannot help: told at once, with the
   assert.deepEqual(tick(w, at(19, 8, 30)), []);
 });
 
+test("a firing the model's provider turned away for now (rate limited) is tried again, and not told yet", () => {
+  const w = world();
+  createAutomation(w, { name: "Brief", goal: "Brief me", schedule: { at: "07:30", days: EVERY_DAY } }, at(19, 6));
+  tick(w, at(19, 7, 30));
+  fail(w, at(19, 7, 31), "rate_limited");
+  assert.deepEqual(results(w), []);
+  assert.equal(tick(w, at(19, 7, 33)).length, 1);
+});
+
 test("a new slot, a change to the rule, or switching it off ends the tries", () => {
   const w = world();
   const automation = createAutomation(w, { name: "Brief", goal: "Brief me", schedule: { at: "07:30", days: EVERY_DAY } }, at(19, 6));
