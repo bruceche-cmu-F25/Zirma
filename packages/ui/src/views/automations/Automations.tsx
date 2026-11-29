@@ -26,6 +26,8 @@ function lastText(automation: Automation): string {
 const LAYOUTS = ["text", "sections"] as const;
 const KEEPS = ["all", "latest"] as const;
 const NOTIFIES = ["always", "changes"] as const;
+/** Whether each firing starts from a fresh context or is given the last result (core automations.ts firingContext). */
+const CARRIES = ["fresh", "last"] as const;
 const COLOURS = ["blue", "green", "violet", "orange", "teal", "yellow", "pink", "gray"] as const;
 
 function Choices<T extends string>({ label, value, options, onChange, text }: { label: string; value: T; options: readonly T[]; onChange(value: T): void; text(value: T): string }) {
@@ -50,6 +52,7 @@ function AutomationForm({ automation, onDone }: { automation?: Automation; onDon
   const [goal, setGoal] = useState(shownGoal);
   const [options, setOptions] = useState<AutomationOptions>({
     layout: automation?.layout ?? "text", keep: automation?.keep ?? "all", notify: automation?.notify ?? "always", k: automation?.k ?? "green",
+    continueLast: automation?.continueLast ?? false,
   });
   const option = <K extends keyof AutomationOptions>(key: K) => (value: AutomationOptions[K]) => setOptions((current) => ({ ...current, [key]: value }));
   const [at, setAt] = useState(automation?.schedule.at ?? "08:00");
@@ -105,12 +108,13 @@ function AutomationForm({ automation, onDone }: { automation?: Automation; onDon
         </div>
       </div>
       {days.length === 0 && <p className="quiet small">{t("auto.daysNeeded")}</p>}
-      <details className="auto-more" open={!!automation && (options.layout !== "text" || options.keep !== "all" || options.notify !== "always")}>
+      <details className="auto-more" open={!!automation && (options.layout !== "text" || options.keep !== "all" || options.notify !== "always" || options.continueLast)}>
         <summary><Icon name="down" />{t("auto.more")}</summary>
         <div className="auto-options">
           <Choices label={t("auto.layout")} value={options.layout} options={LAYOUTS} onChange={option("layout")} text={(value) => t(`auto.layout.${value}`)} />
           <Choices label={t("auto.keep")} value={options.keep} options={KEEPS} onChange={option("keep")} text={(value) => t(`auto.keep.${value}`)} />
           <Choices label={t("auto.notify")} value={options.notify} options={NOTIFIES} onChange={option("notify")} text={(value) => t(`auto.notify.${value}`)} />
+          <Choices label={t("auto.carry")} value={options.continueLast ? "last" : "fresh"} options={CARRIES} onChange={(value) => option("continueLast")(value === "last")} text={(value) => t(`auto.carry.${value}`)} />
           <div className="field" role="radiogroup" aria-label={t("auto.colour")}>
             <span>{t("auto.colour")}</span>
             <div className="auto-colours">
@@ -180,7 +184,7 @@ function AutomationPage({ automation, recent, onOpenConversation, onPick }: {
         <button type="button" className="ghost small" disabled={busy} onClick={() => setEditing(true)}>{t("auto.edit")}</button>
         <button type="button" className="ghost small" disabled={busy} title={t("auto.copy.note")} onClick={() => act(() => api.createAutomation({
           name: t("auto.copyName", { name: title }).slice(0, 60), goal: automation.instruction, schedule: automation.schedule, enabled: false,
-          layout: automation.layout, keep: automation.keep, notify: automation.notify, k: automation.k,
+          layout: automation.layout, keep: automation.keep, notify: automation.notify, k: automation.k, continueLast: automation.continueLast,
         }), (copy) => onPick(copy.id))}>{t("auto.copy")}</button>
         <button type="button" className={confirming ? "ghost small danger" : "ghost small"} disabled={busy} onClick={remove}>{t(confirming ? "auto.confirmDelete" : "auto.delete")}</button>
       </div>

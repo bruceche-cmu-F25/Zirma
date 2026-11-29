@@ -7,7 +7,7 @@ import {
   claimNextRun, CORE_MIGRATIONS, createAutomation, createRunDrain, deleteAutomation, ensureTemplates, finishRun, fireDueAutomations, getConversation, getRun, latestSlot,
   listAutomationRuns, listAutomations, listDevices, listEvents, listNotices, listRuns, nextSlot, openWorld, recordDomainEvent, runAutomationNow, submitRun, sweepRuns,
   updateAutomation, updateSettings, withCoreContext,
-  type EnginePort, type Run, type RunProfile, type World,
+  getAutomation, type EnginePort, type EngineRequest, type Run, type RunProfile, type World,
 } from "../src/index.ts";
 import { oldAutomation } from "./old-world.ts";
 
@@ -347,6 +347,68 @@ test("a notice about an automation's run calls it by the automation's name", asy
   assert.equal(notice.payload.automationId, brief.id);
 });
 
+test("every firing starts from a fresh context; a follow-up the user writes goes on from the firing it follows", async () => {
+  const w = world();
+  const seen: Array<{ goal: string; history: EngineRequest["history"]; after: EngineRequest["after"] }> = [];
+  let reply = 0;
+  const engine: EnginePort = { async submit(request) { seen.push({ goal: request.goal, history: request.history, after: request.after }); return { reply: `Edition ${++reply}` }; } };
+  const drain = createRunDrain(w, engine, { owner: "home", profiles: { automation: { instructions: "", tools: [], unattended: true }, chat: { instructions: "", tools: [] } } });
+  const automation = createAutomation(w, { name: "Brief", goal: "Brief me", schedule: { at: "07:30", days: EVERY_DAY } }, at(19, 6));
+  assert.equal(automation.continueLast, false, "off unless asked for");
+  for (const day of [19, 20, 21]) { tick(w, at(day, 7, 30)); await drain.kick(); }
+  const runs = listAutomationRuns(w, automation.id).runs;
+  assert.equal(new Set(runs.map((run) => run.conversationId)).size, 1, "its firings still share one conversation");
+  assert.deepEqual(seen.map((request) => [request.history, request.after]), [[[], null], [[], null], [[], null]],
+    "none is given the firings before it, nor a session to go on from");
+  // The user follows up under the last edition: that goes on from it, as any turn in a conversation does.
+  const follow = submitRun(w, { requestId: "follow", goal: "Why the third?", profile: "chat", conversationId: runs[0].conversationId, now: at(21, 8) }).run;
+  await drain.kick();
+  assert.equal(seen[3].after, runs[0].id);
+  assert.ok(seen[3].history.length > 0);
+  // The next firing knows nothing of that exchange either.
+  tick(w, at(22, 7, 30)); await drain.kick();
+  assert.deepEqual([seen[4].history, seen[4].after], [[], null]);
+  assert.equal(getRun(w, follow.id).run.state, "completed");
+  w.close();
+});
+
+test("a rule set to continue from its last firing is given that firing's result, not the conversation", async () => {
+  const w = world();
+  const seen: EngineRequest["history"][] = [];
+  const replies = ["", "Yesterday: three emails", "You are welcome", "x".repeat(5000)];
+  let fail = true;
+  const engine: EnginePort = {
+    async submit(request) {
+      seen.push(request.history);
+      if (fail) { fail = false; throw new Error("down"); }
+      return { reply: replies[seen.length - 1] ?? "later" };
+    },
+  };
+  const drain = createRunDrain(w, engine, { owner: "home", profiles: { automation: { instructions: "", tools: [], unattended: true }, chat: { instructions: "", tools: [] } } });
+  const made = createAutomation(w, { name: "Changes", goal: "What changed since last time?", schedule: { at: "07:30", days: EVERY_DAY }, continueLast: true }, at(19, 6));
+  assert.equal(made.continueLast, true);
+  runAutomationNow(w, made.id, "first", { profile: "automation", now: at(19, 7) }); await drain.kick();
+  assert.deepEqual(seen[0], [], "a first firing has nothing to go on from; one that failed is not carried");
+  runAutomationNow(w, made.id, "second", { profile: "automation", now: at(19, 8) }); await drain.kick();
+  assert.deepEqual(seen[1], [], "the failed firing before it is not a result");
+  // A follow-up in between is the user's, not a firing: it is not what the next firing is given.
+  const conversationId = getAutomation(w, made.id).conversationId!;
+  submitRun(w, { requestId: "aside", goal: "Thanks", profile: "chat", conversationId, now: at(19, 9) }); await drain.kick();
+  runAutomationNow(w, made.id, "third", { profile: "automation", now: at(19, 10) }); await drain.kick();
+  assert.equal(seen[3].length, 2);
+  assert.match(seen[3][0].text, /previous run of this automation/);
+  assert.equal(seen[3][1].text, "Yesterday: three emails");
+  runAutomationNow(w, made.id, "fourth", { profile: "automation", now: at(19, 11) }); await drain.kick();
+  assert.equal(seen[4][1].text.length, 4000, "at most what a result is kept at");
+  // Switched off again, the next firing starts with nothing.
+  updateAutomation(w, made.id, { continueLast: false }, at(19, 12));
+  runAutomationNow(w, made.id, "fifth", { profile: "automation", now: at(19, 13) }); await drain.kick();
+  assert.deepEqual(seen[5], []);
+  assert.throws(() => updateAutomation(w, made.id, { continueLast: "yes" }), /continueLast must be true or false/);
+  assert.deepEqual(listEvents(w).events.filter((event) => event.kind === "automation.updated").map((event) => event.payload.changes), [{ continueLast: [true, false] }]);
+  w.close();
+});
+
 test("upgrading a world keeps its automations, devices and sessions as they were", () => {
   const dir = mkdtempSync(join(tmpdir(), "alfred-upgrade-"));
   const path = join(dir, "world.sqlite");
@@ -367,6 +429,7 @@ test("upgrading a world keeps its automations, devices and sessions as they were
   assert.equal(all.find((automation) => automation.id === mine.id)!.goal, "Look over my todos");
   assert.deepEqual([kept.layout, kept.keep, kept.k], ["sections", "latest", "orange"], "the brief keeps how it behaved, now as its options");
   assert.deepEqual([all.find((automation) => automation.template === "mail_todos")!.notify, all.find((automation) => automation.id === mine.id)!.layout], ["changes", "text"]);
+  assert.deepEqual(all.map((automation) => automation.continueLast), [false, false, false], "every rule starts its next firing from a fresh context");
   assert.deepEqual(listDevices(after).map((device) => [device.name, device.scopes, device.devAccessRequested]), [["Phone", [], false]]);
   after.close();
 });

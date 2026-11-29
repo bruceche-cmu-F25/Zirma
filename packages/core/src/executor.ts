@@ -16,6 +16,7 @@ import { listRunFiles, type FileInfo } from "./files.ts";
 import { newId } from "./ids.ts";
 import { getSettings, userLocale, type Locale } from "./settings.ts";
 import { completionNotification } from "./result-delivery.ts";
+import { firingContext } from "./automations.ts";
 import {
   answerRequest, claimNextRun, conversationBefore, finishRun, heartbeatRun, runAfter, runBranches, openRequest, RUN_LEASE_MS, runAnswers, sweepRuns,
   type Run, type RunRequest, type ViewContext,
@@ -366,6 +367,8 @@ async function drive(world: World, run: Run, engine: EnginePort, options: Execut
   const preferred = getSettings(world);
   const model = conversation.model ?? preferred.model, thinking = conversation.thinking ?? preferred.thinking;
   const files = options.attach ? listRunFiles(world, [run.id])[run.id] ?? [] : [];
+  // An automation's firing starts from a fresh context, not from its conversation's earlier firings.
+  const firing = firingContext(world, run);
   const attachments = files.length ? options.attach!(files) : [];
   const request: EngineRequest = {
     ...(workspace ? { workspace } : {}),
@@ -378,10 +381,10 @@ async function drive(world: World, run: Run, engine: EnginePort, options: Execut
     goal: run.goal,
     ...(run.context ? { context: run.context } : {}),
     instructions: workspace && profile.modes ? `${profile.instructions}\n\n${profile.modes[workspace.mode]}` : profile.instructions,
-    history: conversationBefore(world, run),
+    history: firing ? firing.history : conversationBefore(world, run),
     turn: run.id,
-    after: runAfter(world, run),
-    branched: runBranches(world, run),
+    after: firing ? firing.after : runAfter(world, run),
+    branched: firing ? true : runBranches(world, run),
     tools,
     today: localDate(),
     now: localTime(),

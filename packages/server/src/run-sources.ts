@@ -1,9 +1,11 @@
 /** Read the sources a completed automation run actually used (the morning brief's, or any other's shown in
  * sections) from its persisted Pi turn.
  * The rule, attempt timestamps, exact prompt, returned reply and tool call IDs all come from that edition.
- * The live mail/calendar mirrors and today's timezone are never consulted. */
+ * The live mail/calendar mirrors and today's timezone are never consulted.
+ * Every firing starts a session file of its own in the conversation's folder (core automations.ts firingContext), so
+ * a rule that has fired for a year has a file per firing: only those written to since the run started are read. */
 import { createReadStream } from "node:fs";
-import { lstat, readdir } from "node:fs/promises";
+import { lstat, readdir, stat } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { CONVERSATION_ID, listAreas, type Area, type Run, type World } from "@zirma/core";
@@ -18,10 +20,18 @@ interface SessionEntry { id: string; parentId?: string; timestamp: string; type?
 const parts = (message?: Message): Part[] => Array.isArray(message?.content) ? message.content : [];
 const words = (message?: Message): string => parts(message).filter((p) => p?.type === "text" && typeof p.text === "string").map((p) => p.text).join("");
 
+/** The edition's day and timezone, from the header the engine puts before the run's goal (engine-pi composePrompt):
+ * a block of lines with no blank line in it, the first "Today is <date> (<weekday>)[, now HH:MM], timezone <zone>.",
+ * then the coming days, and perhaps what page the user was on or which language to answer in. */
 function promptDate(prompt: string, goal: string): { date: string; timezone: string } | null {
   if (!prompt.endsWith(`\n\n${goal}`)) return null;
-  // On a cold worker the current prompt can follow an earlier conversation summary.
-  const header = /(?:^|\n\n---\n\n)Today is (\d{4}-\d\d-\d\d) \([A-Za-z]+\), timezone ([\w/+.:_-]+)\.$/.exec(prompt.slice(0, -(goal.length + 2)));
+  const before = prompt.slice(0, -(goal.length + 2));
+  // A fresh session can begin with earlier turns given as context (a rule that goes on from its last result, or a
+  // conversation older than its session), then `---`. They may hold a `---` of their own: the header is after the last.
+  const cut = before.lastIndexOf("\n\n---\n\n");
+  const block = cut < 0 ? before : before.slice(cut + 7);
+  if (block.includes("\n\n")) return null;
+  const header = /^Today is (\d{4}-\d\d-\d\d) \([A-Za-z]+\)(?:, now \d\d:\d\d)?, timezone ([\w/+.:_-]+)\.$/.exec(block.split("\n")[0]);
   if (!header) return null;
   try { new Intl.DateTimeFormat("en", { timeZone: header[2] }); } catch { return null; }
   return { date: header[1], timezone: header[2] };
@@ -92,11 +102,14 @@ export async function runSources(world: Pick<World, "db" | "path">, run: Run, mo
   if (typeof times?.started !== "string" || typeof times.ended !== "string") return null;
 
   const dir = join(dirname(world.path), "engine", "sessions", run.conversationId);
+  // A second's slack: the file's clock and the event's are the same machine's, but not written at the same instant.
+  const since = Date.parse(times.started) - 1000;
   try {
     if (!(await lstat(dir)).isDirectory()) return null;
     let found: RunSources | null = null;
     for (const item of await readdir(dir, { withFileTypes: true })) {
       if (!item.isFile() || !item.name.endsWith(".jsonl")) continue;
+      if ((await stat(join(dir, item.name))).mtimeMs < since) continue; // Nothing in it is from this run.
       const evidence = await sessionEvidence(join(dir, item.name), run, times.started, times.ended, listAreas(world as World), modules);
       if (evidence && found) return null;
       if (evidence) found = evidence;

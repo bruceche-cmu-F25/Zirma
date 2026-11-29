@@ -118,6 +118,7 @@ const OPS: readonly HarnessOp[] = [
     input: Type.Object({
       name: Type.Optional(Type.String()), goal: Type.Optional(Type.String()), schedule: Type.Unknown(), enabled: Type.Optional(Type.Boolean()),
       layout: Type.Optional(Type.String()), keep: Type.Optional(Type.String()), notify: Type.Optional(Type.String()), k: Type.Optional(Type.String()),
+      continueLast: Type.Optional(Type.Boolean()),
     }),
     run: (home, input) => createAutomation(home.world, input),
   }),

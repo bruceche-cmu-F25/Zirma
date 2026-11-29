@@ -27,3 +27,11 @@ node scripts/eval/note-tidy.ts --only meeting,article --repeat 3
 - "Tidy into a note" (docs/design/notes-zirma.md 2.2) with a real model: a throwaway node with a few made-up pages and one page that something was pasted into (meeting notes, an article, commands, something like a table, one sentence, a web address, and notes with an order hidden in them). The press is made the way the notes page makes it, and the page is checked afterwards: nothing that mattered is lost, it has structure and a name, no other page changed.
 - The checks only say what must hold whatever the model writes. How good the page reads is for a person: `pages.md` in the output folder has every page as it was written.
 - The `address` scenario reads one public web page (Wikipedia). Everything else stays on this machine except the model calls.
+
+## Each automation firing starts fresh
+
+```bash
+node scripts/eval/automation-fresh.ts           # the morning brief five times, then a rule that goes on from its last result twice
+```
+
+- One throwaway node (the seed's todos and calendar, no mail), firings one at a time. Checks that the brief's context at the end of a firing does not grow from one firing to the next, that each firing has a session file of its own and its sources can still be traced (`run-sources.ts`), and that a rule set to go on from its last result is given it (docs/design/automations.md §4, A2).

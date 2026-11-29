@@ -8,6 +8,10 @@
  *  3. Turned off, it never fires; turned on or rescheduled, it starts from the next slot, never one already past.
  *  4. A firing that did not go through and left nothing behind is tried again, a few times (automation-retries.ts);
  *     one that did something is never run twice. A new slot, a change to the rule, or switching it off ends the tries.
+ *  5. Every firing starts from a fresh context: the engine is not given the conversation's earlier firings, only,
+ *     for a rule that asks for it (`continueLast`), the last firing's result (firingContext). Its runs still share one
+ *     conversation, so the page and the history read as one; a follow-up the user writes there goes on from the
+ *     firing it follows (docs/design/automations.md §4).
  * Times are the home node's local time.
  */
 import type { DatabaseSync } from "node:sqlite";
@@ -56,6 +60,9 @@ export interface Automation {
   goal: string | null;
   schedule: Schedule;
   enabled: boolean;
+  /** Each firing is given the last firing's result to go on from ("what changed since yesterday"). Off, a firing
+   * knows nothing of the ones before it. */
+  continueLast: boolean;
   /** Where its runs go; made on the first firing. */
   conversationId: string | null;
   /** The last slot it fired for or skipped (ISO). */
@@ -135,7 +142,7 @@ function toAutomation(row: Record<string, unknown>): Automation {
   return {
     id: row.id as string, name: row.name as string | null, template: row.template as AutomationTemplate | null, goal: row.goal as string | null,
     layout: row.layout as AutomationLayout, keep: row.keep as AutomationKeep, notify: row.notify as AutomationNotify, k: row.k as AreaColour,
-    schedule: JSON.parse(row.schedule as string) as Schedule, enabled: row.enabled === 1, conversationId: row.conversation_id as string | null,
+    schedule: JSON.parse(row.schedule as string) as Schedule, enabled: row.enabled === 1, continueLast: row.continue_last === 1, conversationId: row.conversation_id as string | null,
     lastSlot: row.last_slot as string | null, lastRunId: row.last_run_id as string | null,
     createdAt: row.created_at as string, updatedAt: row.updated_at as string,
   };
@@ -178,7 +185,12 @@ export function listAutomations(world: World, now: number = Date.now()): Automat
 
 export interface NewAutomation {
   name?: string; goal?: string; template?: AutomationTemplate; schedule: unknown; enabled?: boolean;
-  layout?: unknown; keep?: unknown; notify?: unknown; k?: unknown;
+  layout?: unknown; keep?: unknown; notify?: unknown; k?: unknown; continueLast?: unknown;
+}
+
+function flag(value: unknown, field: string): boolean {
+  if (typeof value !== "boolean") throw new AutomationError("invalid", `${field} must be true or false`);
+  return value;
 }
 
 function option<T extends string>(value: unknown, allowed: readonly T[], field: string): T {
@@ -199,21 +211,22 @@ export function createAutomation(world: World, input: NewAutomation, now: number
   const keep = option(input.keep ?? preset.keep ?? "all", AUTOMATION_KEEPS, "keep");
   const notify = option(input.notify ?? preset.notify ?? "always", AUTOMATION_NOTIFIES, "notify");
   const k = option(input.k ?? preset.k ?? "green", AREA_COLOURS, "k");
+  const continueLast = flag(input.continueLast ?? false, "continueLast");
   return world.tx((db) => {
     const id = newId();
     const last = latestSlot(when, now);
-    db.prepare(`INSERT INTO core_automations (id, name, template, goal, schedule, enabled, last_slot, created_at, updated_at, layout, keep, notify, k)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(id, name, template, goal, JSON.stringify(when), enabled ? 1 : 0, last === null ? null : iso(last), iso(now), iso(now), layout, keep, notify, k);
+    db.prepare(`INSERT INTO core_automations (id, name, template, goal, schedule, enabled, last_slot, created_at, updated_at, layout, keep, notify, k, continue_last)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(id, name, template, goal, JSON.stringify(when), enabled ? 1 : 0, last === null ? null : iso(last), iso(now), iso(now), layout, keep, notify, k, continueLast ? 1 : 0);
     recordDomainEvent(world, { kind: "automation.created", subject: `automation:${id}`, payload: { name, template, schedule: when, enabled }, now });
     return load(db, id);
   });
 }
 
-export interface AutomationPatch { name?: unknown; goal?: unknown; schedule?: unknown; enabled?: unknown; layout?: unknown; keep?: unknown; notify?: unknown; k?: unknown }
+export interface AutomationPatch { name?: unknown; goal?: unknown; schedule?: unknown; enabled?: unknown; layout?: unknown; keep?: unknown; notify?: unknown; k?: unknown; continueLast?: unknown }
 
 /** Rename, reword, reschedule, or turn on and off. Turning on or rescheduling starts from the next slot. */
 export function updateAutomation(world: World, id: string, patch: AutomationPatch, now: number = Date.now()): Automation {
-  const unknown = Object.keys(patch).filter((key) => !["name", "goal", "schedule", "enabled", "layout", "keep", "notify", "k"].includes(key));
+  const unknown = Object.keys(patch).filter((key) => !["name", "goal", "schedule", "enabled", "layout", "keep", "notify", "k", "continueLast"].includes(key));
   if (unknown.length) throw new AutomationError("invalid", `Unknown field: ${unknown.join(", ")}`);
   if (patch.enabled !== undefined && typeof patch.enabled !== "boolean") throw new AutomationError("invalid", "enabled must be true or false");
   return world.tx((db) => {
@@ -224,19 +237,20 @@ export function updateAutomation(world: World, id: string, patch: AutomationPatc
       ...(patch.goal !== undefined ? { goal: text(patch.goal, "goal", 2000) } : {}),
       ...(patch.schedule !== undefined ? { schedule: schedule(patch.schedule) } : {}),
       ...(patch.enabled !== undefined ? { enabled: patch.enabled as boolean } : {}),
+      ...(patch.continueLast !== undefined ? { continueLast: flag(patch.continueLast, "continueLast") } : {}),
       ...Object.fromEntries((Object.keys(OPTIONS) as Array<keyof typeof OPTIONS>).filter((key) => patch[key] !== undefined)
         .map((key) => [key, option(patch[key], OPTIONS[key] as readonly string[], key)])),
     };
     const rescheduled = JSON.stringify(after.schedule) !== JSON.stringify(before.schedule);
     const switchedOn = after.enabled && !before.enabled;
     const changes: Record<string, [unknown, unknown]> = {};
-    for (const key of ["name", "goal", "schedule", "layout", "keep", "notify", "k"] as const) {
+    for (const key of ["name", "goal", "schedule", "layout", "keep", "notify", "k", "continueLast"] as const) {
       if (JSON.stringify(before[key]) !== JSON.stringify(after[key])) changes[key] = [before[key], after[key]];
     }
     if (!Object.keys(changes).length && after.enabled === before.enabled) return before;
     const last = rescheduled || switchedOn ? latestSlot(after.schedule, now) : null;
-    db.prepare(`UPDATE core_automations SET name = ?, goal = ?, schedule = ?, enabled = ?, layout = ?, keep = ?, notify = ?, k = ?, updated_at = ?${rescheduled || switchedOn ? ", last_slot = ?" : ""} WHERE id = ?`)
-      .run(after.name, after.goal, JSON.stringify(after.schedule), after.enabled ? 1 : 0, after.layout, after.keep, after.notify, after.k, iso(now), ...(rescheduled || switchedOn ? [last === null ? null : iso(last)] : []), id);
+    db.prepare(`UPDATE core_automations SET name = ?, goal = ?, schedule = ?, enabled = ?, layout = ?, keep = ?, notify = ?, k = ?, continue_last = ?, updated_at = ?${rescheduled || switchedOn ? ", last_slot = ?" : ""} WHERE id = ?`)
+      .run(after.name, after.goal, JSON.stringify(after.schedule), after.enabled ? 1 : 0, after.layout, after.keep, after.notify, after.k, after.continueLast ? 1 : 0, iso(now), ...(rescheduled || switchedOn ? [last === null ? null : iso(last)] : []), id);
     if (Object.keys(changes).length) recordDomainEvent(world, { kind: "automation.updated", subject: `automation:${id}`, payload: { changes }, now });
     if (after.enabled !== before.enabled) recordDomainEvent(world, { kind: "automation.toggled", subject: `automation:${id}`, payload: { enabled: after.enabled }, now });
     return load(db, id);
@@ -361,6 +375,34 @@ function settleHeld(world: World, automation: Automation, held: HeldFiring, prof
     releaseHeldRun(world, held.runId, { now });
   });
   return null;
+}
+
+/** How much of an earlier firing's result a firing is given: the length a run's result is kept at. */
+const CARRIED_CHARS = 4000;
+
+/** What the engine is given of the past for one of an automation's firings (EngineRequest `history` and `after`), or
+ * null for any other run, which goes on from its conversation as usual. A firing starts from a fresh context: none of
+ * the conversation's earlier turns, and no session to go on from (`after: null`). A rule set to `continueLast` is given
+ * the last firing that went through, as a result, not as a conversation: one earlier exchange whose reply is that
+ * result. Read when the run starts, so it is the rule as it is then (a deleted rule gives nothing). */
+export function firingContext(world: World, run: Pick<Run, "id" | "automationId">): { history: Array<{ role: "user" | "assistant"; text: string }>; after: null } | null {
+  if (!run.automationId) return null;
+  const rule = world.db.prepare("SELECT continue_last FROM core_automations WHERE id = ?").get(run.automationId);
+  if (rule?.continue_last !== 1) return { history: [], after: null };
+  const last = world.db.prepare(`SELECT p.updated_at, p.outcome FROM core_runs p WHERE p.automation_id = ? AND p.id != ? AND p.state = 'completed'
+      AND (p.created_at, p.rowid) < (SELECT created_at, rowid FROM core_runs WHERE id = ?)
+    ORDER BY p.created_at DESC, p.rowid DESC LIMIT 1`).get(run.automationId, run.id, run.id);
+  const reply = last?.outcome ? (JSON.parse(last.outcome as string) as { reply?: string }).reply?.trim() : undefined;
+  if (!last || !reply) return { history: [], after: null };
+  const when = new Date(last.updated_at as string);
+  const stamp = `${when.getFullYear()}-${String(when.getMonth() + 1).padStart(2, "0")}-${String(when.getDate()).padStart(2, "0")} ${when.toTimeString().slice(0, 5)}`;
+  return {
+    history: [
+      { role: "user", text: `(The previous run of this automation, finished ${stamp}. Its result is below, to compare with or go on from.)` },
+      { role: "assistant", text: reply.slice(0, CARRIED_CHARS) },
+    ],
+    after: null,
+  };
 }
 
 /** The user's "run it now": a run outside the schedule, which leaves the schedule as it was. */
