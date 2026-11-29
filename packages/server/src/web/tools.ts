@@ -257,3 +257,19 @@ export function webTools(world: World, options: WebToolOptions = {}): RunTool[] 
   };
   return [search, fetchTool];
 }
+
+/** `web_fetch` for a module's job that may read only the addresses its own request names (module-kit ModuleJob.web
+ * `given`): any other address is refused here, before anything is opened, whatever a page told the model. */
+export function givenAddressOnly(world: World, fetch: RunTool): RunTool {
+  return {
+    ...fetch,
+    description: "Read the web address your request names, as text. It is the only address you can open.",
+    execute(params, signal, context) {
+      const url = normalize(String(params.url ?? ""));
+      const id = coreContext()?.run?.id;
+      const given = id ? new Set(addressesIn(getRun(world, id).run.goal)) : new Set<string>();
+      if (!url || !given.has(url)) return "Not opened: you can only open the address your request names.";
+      return fetch.execute(params, signal, context);
+    },
+  };
+}

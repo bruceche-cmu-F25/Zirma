@@ -4,7 +4,7 @@
  */
 export { openWorld, type Migration, type World } from "./world.ts";
 export { CORE_MIGRATIONS, ACTORS, RUN_STATES, UNFINISHED_RUN_STATES, NOTICE_STATES, PROPOSAL_STATES } from "./schema.ts";
-export { withCoreContext, withDefaultActor, coreContext, type Actor, type CoreContext } from "./context.ts";
+export { withCoreContext, withDefaultActor, coreContext, actingRun, type Actor, type CoreContext } from "./context.ts";
 export { newId } from "./ids.ts";
 export {
   AREA_COLOURS, SAMPLE_AREAS, listAreas, isArea, areaName, describeAreas, unknownArea, addArea, updateArea, moveArea, deleteAreaRow, AreaError,

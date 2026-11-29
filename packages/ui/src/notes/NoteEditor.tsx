@@ -212,7 +212,11 @@ class ItemView implements NodeView {
   }
 }
 
-export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, tasks, focus, flash, suggestions, onDecide, onError, onEdit, onSubpage }: {
+/** A page with nothing written in it yet: one empty line. */
+const isBlank = (doc: PmNode) => doc.childCount <= 1 && !doc.firstChild?.content.size;
+const ADDRESS = /^https?:\/\/\S+$/i;
+
+export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, tasks, focus, flash, suggestions, onDecide, onError, onEdit, onSubpage, onPasted, paste }: {
   detail: PageDetail;
   readOnly: boolean;
   /** A link to a page was clicked. */
@@ -236,6 +240,10 @@ export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, 
   onEdit?(): void;
   /** Makes a page under this one (from the / menu) and answers its name. */
   onSubpage?(): Promise<string | null>;
+  /** Words were pasted into the page while it had nothing in it: the page may offer to tidy them (Notes.tsx). */
+  onPasted?(text: string): void;
+  /** Words to paste in as the page opens (pasted onto Recent, which made this page for them). */
+  paste?: string | null;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const wrap = useRef<HTMLDivElement>(null);
@@ -261,8 +269,8 @@ export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, 
   report.current = onState;
   const linkTo = useRef(onLink);
   linkTo.current = onLink;
-  const latest = useRef({ exists, tasks, onError, onEdit, onSubpage, suggestions, onDecide });
-  latest.current = { exists, tasks, onError, onEdit, onSubpage, suggestions, onDecide };
+  const latest = useRef({ exists, tasks, onError, onEdit, onSubpage, suggestions, onDecide, onPasted });
+  latest.current = { exists, tasks, onError, onEdit, onSubpage, suggestions, onDecide, onPasted };
   const hooks = { list: () => latest.current.suggestions ?? [], decide: (one: Suggestion, accept: boolean) => latest.current.onDecide?.(one, accept) };
   const context = (): PageContext => ({ page: detail.id, library: detail.library, exists: (target) => latest.current.exists(target) });
 
@@ -366,9 +374,10 @@ export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, 
           void putFiles(view, files, view.state.selection.from, detail.id, (message) => latest.current.onError(message));
           return true;
         }
-        // An address pasted: a link on the words picked, or the address itself, which opens when clicked.
         const text = event.clipboardData?.getData("text/plain")?.trim() ?? "";
-        if (!/^https?:\/\/\S+$/i.test(text)) return false;
+        if (text && isBlank(view.state.doc)) latest.current.onPasted?.(text);
+        // An address pasted: a link on the words picked, or the address itself, which opens when clicked.
+        if (!ADDRESS.test(text)) return false;
         const { from, to, empty } = view.state.selection;
         if (!empty && view.state.doc.resolve(from).parent.inlineContent && !isTextish(view.state.doc.resolve(from).parent)) {
           view.dispatch(view.state.tr.addMark(from, to, schema.marks.link.create({ href: text })));
@@ -451,6 +460,14 @@ export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, 
     }
     // A new page opens with the cursor in its first line.
     if (editable && !detail.text.trim()) editor.dispatch(editor.state.tr.setSelection(TextSelection.atStart(editor.state.doc)));
+    // Made for words pasted onto Recent: they go in as a paste here would, and are saved at once.
+    const pasted = editable ? paste?.trim() : "";
+    if (pasted && isBlank(editor.state.doc)) {
+      latest.current.onPasted?.(pasted);
+      if (ADDRESS.test(pasted)) editor.dispatch(editor.state.tr.replaceSelectionWith(schema.nodes.atom.create({ raw: pasted }), false));
+      else editor.pasteText(pasted);
+      void flush();
+    }
     const leave = () => void flush();
     window.addEventListener("pagehide", leave);
     return () => {
