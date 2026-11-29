@@ -118,7 +118,7 @@ function Manage({ remote, onChange, onError }: { remote: Local; onChange(next: R
     }, () => {}), 2000);
     const expire = setTimeout(() => setPairing(null), Date.parse(pairing.expiresAt) - Date.now());
     return () => { clearInterval(timer); clearTimeout(expire); };
-  }, [pairing]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [pairing]);
 
   const toggle = () => {
     setBusy(true);

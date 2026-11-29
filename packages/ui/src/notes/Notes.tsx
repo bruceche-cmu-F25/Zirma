@@ -212,7 +212,6 @@ export function Notes({ snapshot, item: asked, go, side, todos }: {
         else if (at === kept.page) await reload(kept.page).catch(() => {});
       },
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [snapshot?.kept?.entry]);
 
   // The page's words, read when it opens.
@@ -444,7 +443,7 @@ export function Notes({ snapshot, item: asked, go, side, todos }: {
           <div className="nt-label">{t("notes.yours")}</div>
           {yours.length ? <Tree pages={yours} under={null} depth={0} at={at} open={open} marked={marked} onOpen={(id) => void openPage(id)} onToggle={toggle} onAdd={(parent) => void newPage(parent)} drag={drag} />
             : <p className="nt-hint">{t("notes.empty")}</p>}
-          <div className="nt-label"><Icon name="alfred" />{t("notes.zirma")}</div>
+          <div className="nt-label"><Icon name="zirma" />{t("notes.zirma")}</div>
           {kept.length ? <Tree pages={kept} under={null} depth={0} at={at} open={open} marked={marked} onOpen={(id) => void openPage(id)} onToggle={toggle} />
             : <p className="nt-hint">{t("notes.zirma.empty")}</p>}
         </div>
@@ -532,7 +531,7 @@ export function Notes({ snapshot, item: asked, go, side, todos }: {
                   <span className="nt-dot" />{t("notes.sug.count", { n: suggestions.length })}
                 </button>
               )}
-              {snapshot?.compile?.running && <p className="nt-hint nt-running"><Icon name="alfred" />{t("notes.kept.running")}</p>}
+              {snapshot?.compile?.running && <p className="nt-hint nt-running"><Icon name="zirma" />{t("notes.kept.running")}</p>}
               {/* One line a page, grouped by day: the page it is in before its name (the tree keeps the shape). */}
               {pages.length ? <div className="nt-recent">{DAYS.map((day) => {
                 const rows = [...pages].filter((one) => one.file).sort(byTime).map((one) => ({ one, ...dayOf(one.mtime) })).filter((row) => row.day === day);
@@ -569,7 +568,7 @@ export function Notes({ snapshot, item: asked, go, side, todos }: {
                       onChange={(event) => { touched.current.add(detail.id); setTitle(event.target.value); }} onBlur={() => void rename()}
                       onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing) { event.preventDefault(); (event.target as HTMLInputElement).blur(); } }} />}
                 </div>
-                {detail.zirma && !detail.kept && <p className="nt-meta"><Icon name="alfred" />{t("notes.readonly")}</p>}
+                {detail.zirma && !detail.kept && <p className="nt-meta"><Icon name="zirma" />{t("notes.readonly")}</p>}
                 {kids.length > 0 && <div className="nt-kids" role="group" aria-label={t("notes.subpages")}>{kids.map((one) => (
                   <button type="button" key={one.id} className="nt-kid" onClick={() => void openPage(one.id)}><PageGlyph name={one.icon} size={15} /><span>{one.title}</span></button>
                 ))}</div>}

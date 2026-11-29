@@ -93,7 +93,7 @@ export function Palette({ find, content, onAsk, onClose }: PaletteProps) {
           <Icon name={item.icon} />
           <span className="pal-label">{item.label}</span>
           {item.detail && <small>{item.detail}</small>}
-          {item.unread && <i className="mark" data-k="alfred" role="img" aria-label={t("nav.unreadReply")} />}
+          {item.unread && <i className="mark" data-k="zirma" role="img" aria-label={t("nav.unreadReply")} />}
           {item.kind === "ask" ? <kbd>{at === index ? "↵" : "⌘↵"}</kbd> : item.hint ? <kbd>{at === index ? "↵" : item.hint}</kbd> : at === index ? <kbd>↵</kbd> : null}
         </button>
       </li>
@@ -118,7 +118,7 @@ export function Palette({ find, content, onAsk, onClose }: PaletteProps) {
             <li key={`h:${group.title}`} className="pal-head" role="presentation">{t(group.title)}</li>,
             ...group.items.map(row),
           ])}
-          {ask && <li className="pal-head" role="presentation">{t("pal.alfred")}</li>}
+          {ask && <li className="pal-head" role="presentation">{t("pal.zirma")}</li>}
           {ask && row(ask)}
         </ul>
       </div>

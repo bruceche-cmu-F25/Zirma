@@ -5,7 +5,7 @@ import { randomBytes } from "node:crypto";
 import { statSync } from "node:fs";
 import { isAbsolute, resolve } from "node:path";
 import { newId, recordDomainEvent, type Migration, type World } from "@zirma/module-kit";
-import { findTask, linkPage, parsePage, readableBlock, setProperty, taskRef, type Block, type ParsedPage } from "./markdown/index.ts";
+import { findTask, linkPage, parsePage, readableBlock, setProperty, taskRef, type ParsedPage } from "./markdown/index.ts";
 import { fingerprint, idOf, Library, LibraryError, parentOf, safeName, ZIRMA_DIR, type PageFile, type SaveResult } from "./library.ts";
 import type { HistoryEntry, NotePage, PageDetail, SearchHit } from "./types.ts";
 import { addReject, addSkip, keptRow, moveRejects, noteKept, removeReject, removeSkip } from "./layer-store.ts";
@@ -712,10 +712,6 @@ export function applyEdit(world: World, library: Library, libraryId: string, inp
   if (!input.find || at === -1 || read.text.indexOf(input.find, at + 1) !== -1) return { ok: false, reason: "stale" };
   const text = read.text.slice(0, at) + input.replace + read.text.slice(at + input.find.length);
   return savePage(world, library, libraryId, { library: libraryId, id: input.id, base: read.fp, text });
-}
-
-export function blocksOf(text: string): Block[] {
-  return parsePage(text).blocks.map((source) => source.block);
 }
 
 export type { ParsedPage };

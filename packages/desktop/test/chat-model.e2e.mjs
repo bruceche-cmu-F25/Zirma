@@ -123,8 +123,8 @@ for (const locale of ["en", "zh"]) for (const [width, height] of [[1280, 800], [
       await page.goto("https://zirma.test/#p=todo.list");
       await page.locator('.side-nav [data-page="core.chat"]').waitFor();
       await page.keyboard.press("Meta+Period");
-      await page.locator(".workspace > .alfred .composer").waitFor();
-      assert.equal(await page.locator(".workspace > .alfred .session-settings").count(), 0);
+      await page.locator(".workspace > .zirma .composer").waitFor();
+      assert.equal(await page.locator(".workspace > .zirma .session-settings").count(), 0);
     }
   });
 }

@@ -202,7 +202,7 @@ export function todayModel(state: StateResponse, now: number = Date.now()): Toda
       const read = readSections(automation.lastRun!.reply!);
       const text = read.sections.length ? read.lead.map((row) => row.text).join(" ").trim() : "";
       const item = results.find((result) => result.runId === automation.lastRun!.id);
-      return text ? { text, name: automationTitle(automation), k: automation.k ?? "alfred", automationId: automation.id, ...(item ? { inbox: item.id } : {}) } : null;
+      return text ? { text, name: automationTitle(automation), k: automation.k ?? "zirma", automationId: automation.id, ...(item ? { inbox: item.id } : {}) } : null;
     }).find(Boolean) ?? undefined;
 
   return {

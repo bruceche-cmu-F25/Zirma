@@ -68,7 +68,7 @@ for (const locale of ["en", "zh"]) {
     assert.equal((await page.locator('.side-nav [data-page="core.chat"] .count').innerText()).trim(), "2", "and it counts what waits on you");
     await shot("main-sidebar");
     await page.keyboard.press("Meta+Period");
-    await page.locator(".workspace > .alfred").waitFor();
+    await page.locator(".workspace > .zirma").waitFor();
     await page.locator(".alf-head").getByRole("button", { name: zh ? "在对话页打开" : "Open in Chats" }).click();
     await page.waitForFunction(() => location.hash.includes("p=core.chat"));
     await page.locator(".chats .ch-open").waitFor();
@@ -88,7 +88,7 @@ for (const locale of ["en", "zh"]) {
     assert.deepEqual(await side.locator(".ch-row .st-name").allTextContents(), conversations.slice(0, 3).map((c) => c.title));
     assert.equal((await side.locator(".ch-row").nth(1).locator(".ch-waiting").innerText()).trim(), "2");
     assert.equal(await page.locator(".chats > .ch-list").count(), 0, "the list is not also in the page");
-    assert.equal(await page.locator(".workspace > .alfred").count(), 0, "no panel beside the Chats page");
+    assert.equal(await page.locator(".workspace > .zirma").count(), 0, "no panel beside the Chats page");
 
     // Picking one opens it in the page.
     await side.locator(".ch-row").first().click();

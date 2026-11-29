@@ -120,8 +120,8 @@ test("the phone's fourth Dock shortcut can be changed or removed in General sett
     await page.setViewportSize({ width, height: 844 });
     assert.ok(await dock.evaluate((nav) => {
       const pill = nav.querySelector(".dock-tabs").getBoundingClientRect();
-      const alfred = nav.querySelector(".dock-alfred").getBoundingClientRect();
-      return pill.left >= 0 && pill.right <= alfred.left && alfred.right <= window.innerWidth &&
+      const zirma = nav.querySelector(".dock-zirma").getBoundingClientRect();
+      return pill.left >= 0 && pill.right <= zirma.left && zirma.right <= window.innerWidth &&
         [...nav.querySelectorAll(".dock-tabs button")].every((button) => button.getBoundingClientRect().right <= pill.right && button.getBoundingClientRect().width >= 36);
     }), `all six dock buttons fit at ${width}px, none narrower than 36px`);
   }
@@ -168,7 +168,7 @@ test("the wireframe animates around the centre of the phone's Zirma button", asy
   });
   await serveBuild(page);
   await page.goto("https://alfred.test/");
-  const figure = page.locator(".dock-alfred svg");
+  const figure = page.locator(".dock-zirma svg");
   await figure.locator("line").first().waitFor({ state: "attached" });
   const { drift, sizes } = await figure.evaluate(async (svg) => {
     const button = svg.closest("button");
@@ -219,7 +219,7 @@ test("Coding, dock and desktop figures vary at rest and yield to a real status o
     };
   });
   await page.goto("https://alfred.test/#p=core.dev");
-  const header = ".dev-new-head svg", dock = ".dock-alfred svg";
+  const header = ".dev-new-head svg", dock = ".dock-zirma svg";
   await page.locator(header + "[data-state]").waitFor();
   const [headerPoses, dockPoses] = await sampleMotion(page, [header, dock], 48);
   for (const poses of [headerPoses, dockPoses]) {
@@ -281,7 +281,7 @@ test("quick capture retries uncertain writes once and reports a refused undo", a
     return route.fulfill({ json: { result: { id: op }, replayed: writes.filter(([, key]) => key === requestId).length > 1 } });
   });
   await page.goto("https://alfred.test/");
-  await page.locator(".dock-alfred").click();
+  await page.locator(".dock-zirma").click();
   const field = page.locator(".ask-form [role=combobox]");
   await field.fill("Groceries tomorrow, meeting tomorrow at 3pm");
   await field.press("Enter");
@@ -317,7 +317,7 @@ test("a file stays with a dated question in the phone ask bar", async (t) => {
   const quickWrites = [];
   page.on("request", (request) => { if (request.url().includes("/api/ops/")) quickWrites.push(request.url()); });
   await page.goto("https://alfred.test/");
-  await page.locator(".dock-alfred").click();
+  await page.locator(".dock-zirma").click();
   const form = page.locator(".ask-form");
   const field = form.getByRole("combobox");
   await field.fill("Review tomorrow");

@@ -73,9 +73,9 @@ export interface PageDef<S = unknown> {
   icon: IconName;
   /** Category colour slot (tokens.css `data-k`). */
   k: string;
-  /** Sidebar group. Today ("alfred") has its own row at the top of daily navigation. "dev" and "goals" are
+  /** Sidebar group. Today ("today") has its own row at the top of daily navigation. "dev" and "goals" are
    * workspaces of their own, switched to from the top bar. */
-  group: "alfred" | "work" | "modules" | "dev" | "goals" | "system";
+  group: "today" | "work" | "modules" | "dev" | "goals" | "system";
   /** The page draws its own top (no title and summary above it), and Zirma's panel steps aside for it. */
   bare?: boolean;
   /** A bare page that is not itself a conversation keeps Zirma where the other pages have it (Notes): the ask bar
@@ -158,7 +158,7 @@ function modulePage<K extends ModuleId>(_module: K, page: PageDef<ModuleSnapshot
 const PAGES: PageDef[] = [
   // First, so it is where the app opens: what is next and where to go in (docs/design/today-and-inbox.md).
   {
-    key: "core.today", get title() { return t("page.today"); }, icon: "home", k: "alfred", group: "alfred",
+    key: "core.today", get title() { return t("page.today"); }, icon: "home", k: "zirma", group: "today",
     summary: (_, state) => todaySummary(state),
     topline: (state) => {
       const [y, m, d] = todayModel(state).date.split("-").map(Number);
@@ -286,7 +286,7 @@ const PAGES: PageDef[] = [
     render: ({ state, side, openConversation }) => <Automations state={state} side={side} onOpenConversation={openConversation} />,
   },
   {
-    key: "core.chat", get title() { return t("page.chat"); }, icon: "chat", k: "alfred", group: "modules", bare: true, side: true,
+    key: "core.chat", get title() { return t("page.chat"); }, icon: "chat", k: "zirma", group: "modules", bare: true, side: true,
     badge: (_, state) => dailyConversations(state).reduce((sum, conversation) => sum + conversation.attention, 0) || undefined,
     dot: (_, state) => dailyConversations(state).some((conversation) => !!conversation.unreadReplyId),
     summary: (_, state) => t("chat.sum", { n: dailyConversations(state).length }),
@@ -338,7 +338,7 @@ export function listedPages(state: StateResponse, pages: PageDef[] = availablePa
 /** Keep the first three daily pages and the Chats page in the dock (docs/design/chat.md §4.4) and offer the remaining
  * pages for the extra shortcut. A Chats page the user has hidden stays out. */
 export function dockPages(pages: PageDef[]) {
-  const daily = pages.filter((page) => page.group === "alfred" || page.group === "work").slice(0, 3);
+  const daily = pages.filter((page) => page.group === "today" || page.group === "work").slice(0, 3);
   const chats = pages.find((page) => page.key === "core.chat");
   const fixed = chats ? [...daily, chats] : daily;
   // The Goals workspace has no phone layout yet (docs/design/goals.md 4.13): it is not offered as a shortcut.

@@ -326,22 +326,20 @@ export function jobProfiles(world: World, modules: readonly ZirmaModule[]): Reco
 }
 
 function bindTool(world: World, tool: ModuleTool, levels: readonly PermissionLevel[]): RunTool {
-  {
-    const parse = (params: Record<string, unknown>) => checked(tool.parameters, params, `parameters for ${tool.name}`);
-    const safely = (text: () => string | undefined) => { try { return text(); } catch { return undefined; } };
-    const runTool: RunTool = {
-      name: tool.name,
-      label: tool.label,
-      description: tool.description,
-      parameters: tool.parameters as unknown as Record<string, unknown>,
-      execute: (params) => tool.execute(world, parse(params)),
-      ...(tool.describe ? { describe: (params) => safely(() => tool.describe!(world, parse(params))) ?? "" } : {}),
-    };
-    if (!levels.includes(tool.level)) {
-      runTool.permission = (params) => safely(() => tool.confirm?.(world, parse(params))) ?? `${tool.label}？`;
-    }
-    return runTool;
+  const parse = (params: Record<string, unknown>) => checked(tool.parameters, params, `parameters for ${tool.name}`);
+  const safely = (text: () => string | undefined) => { try { return text(); } catch { return undefined; } };
+  const runTool: RunTool = {
+    name: tool.name,
+    label: tool.label,
+    description: tool.description,
+    parameters: tool.parameters as unknown as Record<string, unknown>,
+    execute: (params) => tool.execute(world, parse(params)),
+    ...(tool.describe ? { describe: (params) => safely(() => tool.describe!(world, parse(params))) ?? "" } : {}),
+  };
+  if (!levels.includes(tool.level)) {
+    runTool.permission = (params) => safely(() => tool.confirm?.(world, parse(params))) ?? `${tool.label}？`;
   }
+  return runTool;
 }
 
 /** Runs one proposal step as the device operation it is, with the same input checks as a click. Throws on failure

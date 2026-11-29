@@ -93,9 +93,6 @@ export interface ViewContext {
    * figure, the hotkey). */
   spoken?: true;
 }
-/** The view of a run asked by voice from no page. */
-export const VOICE_VIEW = "core.voice";
-
 const VIEW = /^[a-z][a-z0-9]*\.[a-z][a-z_]*$/;
 /** Checks and bounds a context from a device; anything malformed is refused, not trimmed into something else. */
 export function viewContext(input: unknown): ViewContext | null {

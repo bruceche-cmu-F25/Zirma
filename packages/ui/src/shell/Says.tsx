@@ -29,7 +29,7 @@ interface Placement { top: number; left: number; tail: Tail; tailAt: number }
 
 /** The figure in sight to speak from: the first one laid out on screen. */
 function findAnchor(): HTMLElement | null {
-  for (const element of document.querySelectorAll<HTMLElement>("[data-alfred-anchor]")) {
+  for (const element of document.querySelectorAll<HTMLElement>("[data-zirma-anchor]")) {
     const rect = element.getBoundingClientRect();
     if (rect.width > 0 && rect.bottom > 0 && rect.top < innerHeight && rect.right > 0 && rect.left < innerWidth) return element;
   }
@@ -37,7 +37,7 @@ function findAnchor(): HTMLElement | null {
 }
 
 /** The panel's head, when the figure to speak from is the one in the open Zirma panel. */
-const panelHead = (anchor: Element | null) => anchor?.closest<HTMLElement>(".alfred .alf-head") ?? null;
+const panelHead = (anchor: Element | null) => anchor?.closest<HTMLElement>(".zirma .alf-head") ?? null;
 
 /** Brief, from the panel's figure: on the head's lower edge, in the gap between Zirma's line and the conversation's
  * title, starting on the panel's left line. */

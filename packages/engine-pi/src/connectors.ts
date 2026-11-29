@@ -23,7 +23,7 @@ import type { SecretStore } from "@zirma/core";
 import type { McpCatalogItem, McpConnector, McpConnectorsResponse, McpSearchResult, McpSignIn, NewMcpConnector } from "@zirma/protocol";
 import { MCP_CATALOG } from "./mcp-catalog.ts";
 import { findMcpOnMac, MCP_REGISTRY, registryPlan, registryResult, registryScore, type McpPlan, type RegistryEntry } from "./mcp-find.ts";
-import { alfredMeta, MCP_NAME, mcpEntryProblem, readMcpFile, shownCommand, shownUrl, writeMcpFile, type ZirmaMeta } from "./mcp-config.ts";
+import { zirmaMeta, MCP_NAME, mcpEntryProblem, readMcpFile, shownCommand, shownUrl, writeMcpFile, type ZirmaMeta } from "./mcp-config.ts";
 import { createMcpTransport, createMcpVault, MCP_CLIENT_NAME, oauthSettings, usesHeaderAuth, type McpVault } from "./mcp-store.ts";
 
 export class McpConnectorError extends Error {
@@ -190,7 +190,7 @@ export class McpConnectors {
     const file = readMcpFile(this.#options.dataDir);
     const servers: McpConnector[] = [];
     for (const [name, config] of Object.entries(file.servers)) {
-      const meta = alfredMeta(config);
+      const meta = zirmaMeta(config);
       const usable = !mcpEntryProblem(name, config) && config.enabled !== false;
       const cached = this.#probes.get(name);
       const probe = cached && Date.now() - cached.at < PROBE_TTL_MS ? cached.probe : undefined;
@@ -198,7 +198,7 @@ export class McpConnectors {
       const signedIn = typeof config.url === "string" && MCP_NAME.test(name) ? await this.#vault.signedIn(name, config.url).catch(() => false) : false;
       servers.push(this.#describe(name, config, meta, usable ? probe : undefined, signedIn));
     }
-    const added = new Set(Object.values(file.servers).map((config) => alfredMeta(config).catalog).filter(Boolean));
+    const added = new Set(Object.values(file.servers).map((config) => zirmaMeta(config).catalog).filter(Boolean));
     const urls = new Set(Object.values(file.servers).map((config) => config.url).filter((url) => typeof url === "string"));
     const catalog: McpCatalogItem[] = MCP_CATALOG.map((entry) => ({
       id: entry.id, title: entry.title, url: entry.url, auth: entry.auth, about: entry.about,
@@ -263,7 +263,7 @@ export class McpConnectors {
     const usable = !mcpEntryProblem(name, config) && config.enabled !== false;
     const probe = usable ? await this.#probe(name, config, fresh) : undefined;
     const signedIn = typeof config.url === "string" ? await this.#vault.signedIn(name, config.url).catch(() => false) : false;
-    return this.#describe(name, config, alfredMeta(config), probe, signedIn);
+    return this.#describe(name, config, zirmaMeta(config), probe, signedIn);
   }
 
   /** The search tools of the connectors that are on and connected, from what was found when each was last reached

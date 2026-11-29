@@ -6,7 +6,7 @@
   "license": "MIT",
   "type": "module",
   "bin": {
-    "alfred": "./src/cli.ts"
+    "zirma": "./src/cli.ts"
   },
   "exports": {
     ".": "./src/index.ts",

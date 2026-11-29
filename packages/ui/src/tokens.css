@@ -133,5 +133,5 @@
   --k-line: oklch(.47 .09 var(--k, 250));
 }
 /* Zirma and neutral reuse the roles with their own colours. */
-[data-k="alfred"], [data-scheme="dark"] [data-k="alfred"] { --k-solid: var(--alf); --k-fill: var(--alf-soft); --k-text: var(--alf); --k-line: color-mix(in oklch, var(--alf) 50%, transparent); }
+[data-k="zirma"], [data-scheme="dark"] [data-k="zirma"] { --k-solid: var(--alf); --k-fill: var(--alf-soft); --k-text: var(--alf); --k-line: color-mix(in oklch, var(--alf) 50%, transparent); }
 [data-k="gray"], [data-scheme="dark"] [data-k="gray"] { --k-solid: var(--muted); --k-fill: var(--wash); --k-text: var(--copy); --k-line: var(--line); }

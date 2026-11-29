@@ -107,4 +107,3 @@ export const NOTE_OPS = [
   "note.reject", "note.adopt", "note.return", "note.suggestion", "note.compile",
 ] as const;
 export type NoteOp = (typeof NOTE_OPS)[number];
-export const NOTE_QUERIES = ["note.page", "note.search", "note.history", "note.memory"] as const;

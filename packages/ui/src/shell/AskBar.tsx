@@ -464,7 +464,7 @@ export function AskBar({ state, selected, figure, suggestions, dock, find, page,
                 return (
                   <li key={item.id}>
                     <button type="button" id={`ask-found-${n}`} role="option" aria-selected={n === lit} onMouseDown={(event) => event.preventDefault()} onMouseMove={() => setPicked(n)} onClick={() => go(n)}>
-                      <Icon name={item.icon} /><span>{item.label}</span>{item.unread && <i className="mark" data-k="alfred" role="img" aria-label={t("nav.unreadReply")} />}<kbd>{n === lit ? "↵" : item.hint}</kbd>
+                      <Icon name={item.icon} /><span>{item.label}</span>{item.unread && <i className="mark" data-k="zirma" role="img" aria-label={t("nav.unreadReply")} />}<kbd>{n === lit ? "↵" : item.hint}</kbd>
                     </button>
                   </li>
                 );

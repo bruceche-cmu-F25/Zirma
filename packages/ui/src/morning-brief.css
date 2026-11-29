@@ -72,7 +72,7 @@
 .brief-all-day ul { display: grid; gap: 4px; padding-left: 14px; font-size: .875rem; color: var(--copy); }
 .brief-section h4 { color: var(--muted); font-size: .75rem; font-weight: 550; }
 .brief-task-group { padding-top: 4px; }
-.brief-task-group + .brief-task-group, .brief-reported { margin-top: 8px; }
+.brief-task-group + .brief-task-group { margin-top: 8px; }
 .brief-tasks > li { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 8px; border-bottom: 1px solid var(--line-soft); padding: 7px 0; font-size: .9375rem; }
 .brief-tasks > li:last-child { border-bottom: 0; }
 .brief-task-title { min-width: 0; flex: 1 1 7rem; position: relative; }
@@ -83,7 +83,6 @@
 .brief-editorial-list > li::before { content: ""; position: absolute; left: 1px; top: calc(7px + .65em); width: 4px; height: 4px; border-radius: 50%; background: var(--muted); }
 .brief-editorial-list > li + li { border-top: 1px solid var(--line-soft); }
 .brief-editorial-list .md, .brief-original .md { font-size: .9375rem; line-height: 1.5; }
-.brief-reported:first-child { margin-top: 0; }
 .brief-disclosure { border-top: 1px solid var(--line-soft); }
 .morning-brief .brief-disclosure + .brief-disclosure { margin-top: 0; }
 .brief-disclosure summary { display: flex; align-items: center; gap: 7px; width: fit-content; max-width: 100%; padding: 9px 1px; list-style: none; cursor: pointer; color: var(--copy); font-size: .8125rem; }
@@ -96,7 +95,6 @@
 .brief-mail-sources strong { font-size: .875rem; font-weight: 550; }
 .brief-mail-sources span { color: var(--muted); font-size: .8125rem; }
 .brief-original .md { padding: 4px 0 12px; }
-.brief-coverage { margin: 0 0 12px 22px; color: var(--muted); font-size: .8125rem; }
 
 /* Colour says one thing each (docs/design/style.md §2): a section's icon is its page's, a dot or a circle is the
    event's calendar or the todo's area, red is danger or a missed date, amber waits for you. Small marks only,

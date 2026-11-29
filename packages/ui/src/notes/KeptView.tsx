@@ -42,7 +42,7 @@ export function KeptView({ detail, onSource, onReject, onAdopt, onReturn, onDeci
         </div>
       )}
       <div className="nt-kept-meta">
-        <Icon name="alfred" />
+        <Icon name="zirma" />
         <span>{t(pages === 1 ? "notes.kept.metaOne" : "notes.kept.meta", { n: pages, when: updated && !Number.isNaN(updated.getTime()) ? when(updated.toISOString()) : "—" })}</span>
         {kept.state === "ok" && <button type="button" className="nt-btn" onClick={onAdopt} title={t("notes.kept.adoptHint")}>{t("notes.kept.adopt")}</button>}
       </div>
