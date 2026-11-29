@@ -27,9 +27,11 @@ test("regenerate, edit and switch: the model sees the version in use and never t
     const { messages, model } = JSON.parse(body) as { model: string; messages: Array<{ role: string; content: unknown }> };
     const words = (content: unknown) => typeof content === "string" ? content
       : Array.isArray(content) ? content.map((part) => (part as { text?: string }).text ?? "").join("") : "";
-    seen.push(messages.filter((message) => message.role !== "system").map((message) => `${message.role}: ${words(message.content)}`).join("\n"));
+    // Naming a new chat (titles.ts) is its own small call: answered, but not a turn of the conversation.
+    const naming = messages.some((message) => message.role === "system" && /You name conversations/.test(words(message.content)));
+    if (!naming) seen.push(messages.filter((message) => message.role !== "system").map((message) => `${message.role}: ${words(message.content)}`).join("\n"));
     const part = { id: "fixture", object: "chat.completion.chunk", created: 1, model,
-      choices: [{ index: 0, delta: { role: "assistant", content: `R${++replies}` }, finish_reason: "stop" }] };
+      choices: [{ index: 0, delta: { role: "assistant", content: naming ? "A title" : `R${++replies}` }, finish_reason: "stop" }] };
     res.writeHead(200, { "Content-Type": "text/event-stream" }).end(`data: ${JSON.stringify(part)}\n\ndata: [DONE]\n\n`);
   });
   await new Promise<void>((resolve) => provider.listen(0, "127.0.0.1", resolve));
