@@ -1,11 +1,13 @@
 /** The notes in Settings (notes.md 4.1, notes-two-layers.md 4.5, 4.8, 5): where they are kept (on the Mac the home
  * node runs on, a way to show the folder and to choose another; choosing another moves nothing), and whether the
- * assistant keeps its own pages from them, which sends their words to the model, and when its daily pass is. */
+ * assistant keeps its own pages from them, which sends their words to the model, and when its daily pass is; and how
+ * the assistant shapes a page it is asked to tidy. */
 import { useState, type FormEvent } from "react";
 import type { StateResponse } from "@zirma/protocol";
 import { api } from "../api.ts";
 import { t } from "../i18n/index.ts";
 import { snapshotOf } from "../modules.ts";
+import { TidyRules } from "./Tidy.tsx";
 
 export function NotesFolder({ state, local }: { state: StateResponse; local: boolean }) {
   const notes = snapshotOf(state, "note");
@@ -76,6 +78,8 @@ export function NotesFolder({ state, local }: { state: StateResponse; local: boo
         )}
         <p className="set-note" aria-live="polite">{said ?? t("notes.compile.note")}</p>
         {compile.enabled && <p className="set-note">{t("notes.about.note")}</p>}
+        {/* How a pasted page is tidied into a note: the user's own text (docs/design/notes-zirma.md 2.3). */}
+        <div className="set-row set-notes-rules"><TidyRules plain="set-button ghost" primary="set-button" /></div>
       </div>
     </section>
   );

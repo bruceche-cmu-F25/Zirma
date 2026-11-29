@@ -51,6 +51,8 @@ export interface Result {
   about: string[];
   /** Facts waiting for the user's yes: read somewhere, not said by them. */
   aboutAsked: string[];
+  /** The user's pages in the notes afterwards, by path, as Markdown (Zirma's own pages are left out). */
+  pages: Record<string, string>;
   ms: number;
   model?: string;
 }
@@ -178,7 +180,7 @@ export async function runScenario(scenario: Scenario, options: { root: string; m
   const home = openHome({ dataDir, engine, modules, log: () => {}, services: () => ({ google }) });
   const world = home.world;
   const started = Date.now();
-  const result: Result = { id: scenario.id, goal: [scenario.say].flat().join(" ⏎ "), state: "", reply: "", tools: [], asks: [], proposals: [], calendar: [], todosAdded: [], todosChanged: [], todosGone: [], about: [], aboutAsked: [], ms: 0 };
+  const result: Result = { id: scenario.id, goal: [scenario.say].flat().join(" ⏎ "), state: "", reply: "", tools: [], asks: [], proposals: [], calendar: [], todosAdded: [], todosChanged: [], todosGone: [], about: [], aboutAsked: [], pages: {}, ms: 0 };
   try {
     withCoreContext({ actor: "user" }, () => updateSettings(world, {
       locale: options.locale ?? "zh", preferredName: "Sam", model: options.model ?? null, thinking: options.thinking ?? null,
@@ -258,6 +260,7 @@ export async function runScenario(scenario: Scenario, options: { root: string; m
     result.todosGone = [...before.values()];
     const about = library?.read(aboutId(locale));
     result.about = about ? readKept(about.text).lines.map((line) => line.text) : [];
+    if (library) for (const page of library.list()) if (page.file && !page.zirma) result.pages[page.id] = library.read(page.id)?.text ?? "";
     result.aboutAsked = library ? openSuggestions(world, library, aboutId(locale)).filter((one) => one.kind === "remember").map((one) => one.replace ?? "") : [];
   } catch (error) {
     result.state = "harness_error";

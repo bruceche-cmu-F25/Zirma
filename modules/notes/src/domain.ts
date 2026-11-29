@@ -462,8 +462,17 @@ function relink(world: World, library: Library, from: string, to: string, pages:
   return { changed, skipped };
 }
 
+/** What is kept by a page's path goes with the page, and with every page under it, when it gets a new one: its
+ * history, and a tidying of it that is still open (tidy.ts). */
+function followPage(world: World, from: string, to: string): void {
+  const under = `${from.replace(/[\\%_]/g, "\\$&")}/%`;
+  for (const table of ["note_history", "note_tidy"]) {
+    world.db.prepare(`UPDATE ${table} SET page = ? || substr(page, ?) WHERE page = ? OR page LIKE ? ESCAPE '\\'`).run(to, from.length + 1, from, under);
+  }
+}
+
 /** Renames and/or moves a page with its sub-pages; links that would lose it follow (notes.md 4.4 #5). */
-export function movePage(world: World, library: Library, input: { id: string; title?: string; parent?: string | null }): { id: string; changed: string[]; skipped: string[] } {
+export function movePage(world: World, library: Library, input: { id: string; title?: string; parent?: string | null; actor?: "user" | "alfred" }): { id: string; changed: string[]; skipped: string[] } {
   if (inZirma(input.id)) throw new LibraryError("bad_name", "Zirma's pages are Zirma's; make one yours first");
   const title = input.title !== undefined ? safeName(input.title) : input.id.split("/").pop()!;
   if (!title) throw new LibraryError("bad_name", "A page needs a name");
@@ -477,11 +486,10 @@ export function movePage(world: World, library: Library, input: { id: string; ti
   let result = { changed: [] as string[], skipped: [] as string[] };
   world.tx(() => {
     // The page, and every page under it, keep their history under the new names.
-    world.db.prepare("UPDATE note_history SET page = ? || substr(page, ?) WHERE page = ? OR page LIKE ? ESCAPE '\\'")
-      .run(to, input.id.length + 1, input.id, `${input.id.replace(/[\\%_]/g, "\\$&")}/%`);
+    followPage(world, input.id, to);
     followOrder(world, input.id, to);
     indexLibrary(world, library);
-    recordStep(world, to, "rename", { from: input.id, to });
+    recordStep(world, to, "rename", { from: input.id, to }, {}, input.actor ?? "user");
     result = relink(world, library, input.id, to, linking);
   });
   return { id: to, ...result };
@@ -658,8 +666,7 @@ export function flipHistory(world: World, library: Library, entryId: string, red
         const [now, back] = redo ? [extra.from, extra.to] : [extra.to, extra.from];
         library.move(now, back);
         world.tx(() => {
-          world.db.prepare("UPDATE note_history SET page = ? || substr(page, ?) WHERE page = ? OR page LIKE ? ESCAPE '\\'")
-            .run(back, now.length + 1, now, `${now.replace(/[\\%_]/g, "\\$&")}/%`);
+          followPage(world, now, back);
           followOrder(world, now, back);
           indexLibrary(world, library);
         });
