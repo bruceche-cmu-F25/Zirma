@@ -4,7 +4,8 @@
  */
 import { useMemo, useRef, useSyncExternalStore, type ClipboardEvent, type DragEvent } from "react";
 import type { FileInfo } from "@zirma/protocol";
-import { ApiError, api } from "./api.ts";
+import { ApiError } from "./api.ts";
+import { useClient } from "./client.tsx";
 import { intlLocale, t, type Key } from "./i18n/index.ts";
 import { Icon } from "./shell/icons.tsx";
 import { composerDraft, type Pending } from "./composerDraft.ts";
@@ -36,6 +37,7 @@ export interface Attachments {
 }
 
 export function useComposer(sessionId?: string) {
+  const api = useClient();
   const store = useMemo(() => composerDraft(sessionId), [sessionId]);
   const { items, text, sending } = useSyncExternalStore(store.subscribe, store.snapshot);
   const setItems = store.setItems;

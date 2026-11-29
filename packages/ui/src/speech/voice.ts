@@ -6,7 +6,7 @@
  */
 import { useEffect, useSyncExternalStore } from "react";
 import type { VoiceSettings } from "@zirma/protocol";
-import { api } from "../api.ts";
+import type { Client } from "../api.ts";
 
 // ── The user's voice settings, as this window last heard them from the home node ──
 
@@ -85,7 +85,7 @@ export interface SayOptions {
 
 /** Says `text` (plain text; see `forSpeech`), replacing whatever was being said. Resolves when it has all been
  * said, or was stopped, or failed (a failure is quiet: the words are on screen anyway). */
-export async function say(text: string, options: SayOptions = {}): Promise<"done" | "stopped" | "failed"> {
+export async function say(api: Pick<Client, "speak">, text: string, options: SayOptions = {}): Promise<"done" | "stopped" | "failed"> {
   stopSpeaking();
   if (settings.muted && !options.voice) return "stopped";
   const pieces = sentences(text);

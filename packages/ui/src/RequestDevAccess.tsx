@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { RemoteResponse } from "@zirma/protocol";
-import { api } from "./api.ts";
+import { useClient } from "./client.tsx";
 import { t } from "./i18n/index.ts";
 
 /** The same action is available in a locked coding session and in this device's settings. */
@@ -8,6 +8,7 @@ export function RequestDevAccess({ pending, onRequested }: {
   pending: boolean;
   onRequested?(remote: Extract<RemoteResponse, { local: false }>): void;
 }) {
+  const api = useClient();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const request = async () => {

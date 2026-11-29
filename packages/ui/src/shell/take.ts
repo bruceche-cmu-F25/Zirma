@@ -2,7 +2,7 @@
  * calendar, by the same operations the pages use when the user types there. No run, no proposal: the line showed
  * what it would become, and Enter was the yes. Each thing put down can be taken back. */
 import type { CalendarSnapshot } from "@zirma/module-calendar/types";
-import { api, newRequestId } from "../api.ts";
+import { newRequestId, type Client } from "../api.ts";
 import { intlLocale, t, type Key } from "../i18n/index.ts";
 import { weekday, type Reading } from "./read.ts";
 
@@ -66,7 +66,7 @@ export interface Put { kind: Reading["kind"]; page: string; undo(): Promise<unkn
 /** A refusal in a successful HTTP response was recorded under the request ID; retrying it needs a fresh ID. */
 export class PutRefused extends Error {}
 
-function remove(op: "calendar.delete" | "todo.delete", input: { account?: string; id: string }) {
+function remove(api: Pick<Client, "op">, op: "calendar.delete" | "todo.delete", input: { account?: string; id: string }) {
   let requestId = newRequestId();
   return async () => {
     const { result } = await api.op(op, input, requestId);
@@ -78,7 +78,7 @@ function remove(op: "calendar.delete" | "todo.delete", input: { account?: string
   };
 }
 
-export async function put(item: Reading, kind: Reading["kind"], target: Target | null, today: string, requestId: string): Promise<Put> {
+export async function put(api: Pick<Client, "op">, item: Reading, kind: Reading["kind"], target: Target | null, today: string, requestId: string): Promise<Put> {
   if (kind === "event" && target) {
     const when = item.start
       ? (({ start, end }) => ({ start: start.toISOString(), end: end.toISOString() }))(span(item, today))
@@ -87,10 +87,10 @@ export async function put(item: Reading, kind: Reading["kind"], target: Target |
     if (result.error) throw new PutRefused(t(`cal.err.${result.error}` as Key));
     if (!result.id) throw new Error(t("api.unreachable"));
     const id = result.id;
-    return { kind: "event", page: "calendar.week", undo: remove("calendar.delete", { account: target.account, id }) };
+    return { kind: "event", page: "calendar.week", undo: remove(api, "calendar.delete", { account: target.account, id }) };
   }
   // A todo's hour needs its day: an hour said by itself is today's.
   const due = item.day ?? (item.start ? today : null);
   const todo = (await api.op("todo.add", { title: item.title, ...(due ? { due } : {}), ...(due && item.start ? { at: item.start } : {}) }, requestId)).result as { id: string };
-  return { kind: "todo", page: "todo.list", undo: remove("todo.delete", { id: todo.id }) };
+  return { kind: "todo", page: "todo.list", undo: remove(api, "todo.delete", { id: todo.id }) };
 }

@@ -1,6 +1,6 @@
 import type { ArchivedConversation, Project } from "@zirma/protocol";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { api } from "./api.ts";
+import { useClient } from "./client.tsx";
 import { intlLocale, t } from "./i18n/index.ts";
 import { Icon } from "./shell/icons.tsx";
 import type { Zirma } from "./useZirma.ts";
@@ -14,6 +14,7 @@ interface ArchivedConversationsProps {
 }
 
 export function ArchivedConversations({ projects, onClose, onRestore, onEvent }: ArchivedConversationsProps) {
+  const api = useClient();
   const dialog = useRef<HTMLDialogElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
   const [rows, setRows] = useState<ArchivedConversation[] | null>(null);

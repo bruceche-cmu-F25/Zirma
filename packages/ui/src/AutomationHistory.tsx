@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { Automation, Run } from "@zirma/protocol";
-import { api } from "./api.ts";
+import { useClient } from "./client.tsx";
 import { automationTitle, editionDate, editionTitle, hhmm } from "./automationText.ts";
 import { t } from "./i18n/index.ts";
 import { resultStatus, RunResult } from "./RunResult.tsx";
@@ -9,6 +9,7 @@ import { resultStatus, RunResult } from "./RunResult.tsx";
 export function AutomationHistory({ automation, recent, onOpenConversation }: {
   automation: Automation; recent: Run[]; onOpenConversation(conversationId: string, runId?: string): void;
 }) {
+  const api = useClient();
   const [runs, setRuns] = useState<Run[]>([]);
   const [page, setPage] = useState<{ before?: string }>({});
   const [next, setNext] = useState<string | null>(null);

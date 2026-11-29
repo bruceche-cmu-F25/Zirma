@@ -4,13 +4,14 @@
  */
 import { useState, type FormEvent } from "react";
 import type { Preference, StateResponse } from "@zirma/protocol";
-import { api } from "./api.ts";
+import { useClient } from "./client.tsx";
 import { t } from "./i18n/index.ts";
 import { Icon } from "./shell/icons.tsx";
 
 const MAX = 300;
 
 export function Preferences({ state }: { state: StateResponse }) {
+  const api = useClient();
   const preferences = state.preferences ?? [];
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);

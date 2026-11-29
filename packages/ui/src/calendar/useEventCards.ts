@@ -2,7 +2,7 @@
  * delete; and how a new event is started. */
 import { useEffect, useState } from "react";
 import type { CalendarEvent } from "@zirma/module-calendar/types";
-import { api } from "../api.ts";
+import { useClient } from "../client.tsx";
 import { clock, draftOf, same, type Draft, type Shown, type Target } from "./model.ts";
 
 export interface EventCards {
@@ -34,6 +34,7 @@ export function useEventCards({ events, targets, connected, inRange }: {
   /** The days the mirror holds: an event outside them would not be seen again here. */
   inRange(day: string): boolean;
 }): EventCards {
+  const api = useClient();
   const [picked, setPicked] = useState<Pick<CalendarEvent, "account" | "id"> | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [removing, setRemoving] = useState<CalendarEvent | null>(null);

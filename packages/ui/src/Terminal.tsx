@@ -5,7 +5,8 @@
  */
 import { useEffect, useRef, useState } from "react";
 import type { TerminalInfo } from "@zirma/protocol";
-import { ApiError, request as post } from "./api.ts";
+import { ApiError } from "./api.ts";
+import { useClient } from "./client.tsx";
 import { t } from "./i18n/index.ts";
 import "@xterm/xterm/css/xterm.css";
 
@@ -17,6 +18,7 @@ function theme() {
 }
 
 export function Terminal({ session, onClose }: { session: string; onClose(): void }) {
+  const api = useClient();
   const host = useRef<HTMLDivElement>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [exited, setExited] = useState(false);
@@ -39,7 +41,7 @@ export function Terminal({ session, onClose }: { session: string; onClose(): voi
       fit.fit();
       let source: EventSource | null = null;
       try {
-        await post<TerminalInfo>(base, { cols: term.cols, rows: term.rows });
+        await api.request<TerminalInfo>(base, { cols: term.cols, rows: term.rows });
       } catch (reason) {
         if (alive) setProblem(reason instanceof ApiError && reason.code === "local_only" ? t("term.localOnly") : reason instanceof ApiError && reason.code === "terminal_unavailable" ? t("term.unavailable") : (reason as Error).message);
         term.dispose();
@@ -55,9 +57,9 @@ export function Terminal({ session, onClose }: { session: string; onClose(): voi
       source.onerror = () => { if (source?.readyState === EventSource.CLOSED && alive) setExited(true); };
       // Keys go out a few at a time: one request per burst of typing, in order.
       let pending = "", sending = Promise.resolve();
-      const flush = () => { const data = pending; pending = ""; if (data) sending = sending.then(() => post(`${base}/input`, { data }).then(() => undefined, () => undefined)); };
+      const flush = () => { const data = pending; pending = ""; if (data) sending = sending.then(() => api.request(`${base}/input`, { data }).then(() => undefined, () => undefined)); };
       const typed = term.onData((data) => { pending += data; queueMicrotask(flush); });
-      const resized = term.onResize(({ cols, rows }) => { void post(`${base}/resize`, { cols, rows }).catch(() => {}); });
+      const resized = term.onResize(({ cols, rows }) => { void api.request(`${base}/resize`, { cols, rows }).catch(() => {}); });
       const observer = new ResizeObserver(() => { try { fit.fit(); } catch { /* not laid out yet */ } });
       observer.observe(host.current);
       // The page's colours change with light and dark.
@@ -69,7 +71,7 @@ export function Terminal({ session, onClose }: { session: string; onClose(): voi
     return () => { alive = false; cleanup(); };
   }, [session, round]);
 
-  const end = () => { void post(`/api/conversations/${session}/terminal/close`, {}).catch(() => {}).finally(onClose); };
+  const end = () => { void api.request(`/api/conversations/${session}/terminal/close`, {}).catch(() => {}).finally(onClose); };
   return (
     <section className="dev-term" aria-label={t("term.title")}>
       <header>

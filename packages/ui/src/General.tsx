@@ -3,7 +3,7 @@
  * github.com/agegr/pi-web, MIT).
  */
 import { useId, useState, type FormEvent, type KeyboardEvent, type MouseEvent } from "react";
-import { api } from "./api.ts";
+import { useClient } from "./client.tsx";
 import { CHARACTER_NAMES, LOCALE_INFO, LOCALES, setAssistant, setLocale, t, useLocale, type Locale } from "./i18n/index.ts";
 import { SEND_KEYS, setDockShortcut, setSendKey, setTextSize, TEXT_SIZES, useDockShortcut, useSendKey, useTextSize } from "./prefs.ts";
 import { origin, setAppearance, useAppearance, type Appearance } from "./scheme.ts";
@@ -67,6 +67,7 @@ function ChoiceRow<T extends string>({ label, note, options, value, onChoose, cl
 }
 
 export function General({ name: savedName, saveName, dockOptions, assistant = { character: "ana", name: null } }: GeneralProps) {
+  const api = useClient();
   const phone = useMedia(PHONE);
   const dockShortcut = useDockShortcut();
   const locale = useLocale();

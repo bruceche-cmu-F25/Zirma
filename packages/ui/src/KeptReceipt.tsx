@@ -8,17 +8,17 @@
  * The fact itself opens the notes' page about the user. What the line shows is how things stand now, not how they
  * stood when the reply was written (notes/memory.ts). */
 import { useState } from "react";
-import { api } from "./api.ts";
+import { useClient } from "./client.tsx";
 import { t, type Key } from "./i18n/index.ts";
 import type { MemoryReceipt } from "./receipts.ts";
 import { refreshMemory, useAskState, useEntryState } from "./notes/memory.ts";
 
 type Shape = { s: "kept" | "undone" | "asked" | "declined" | "forgotten" | "back"; lead: Key; acts: Array<{ label: Key; quiet?: boolean; run(): Promise<unknown> }> };
 
-const flip = (entry: string, redo: boolean) => () => api.op("note.undo", { entry, redo });
-const decide = (id: string, accept: boolean) => () => api.op("note.suggestion", { id, accept });
-
 export function KeptReceipt({ memory }: { memory: MemoryReceipt }) {
+  const api = useClient();
+  const flip = (entry: string, redo: boolean) => () => api.op("note.undo", { entry, redo });
+  const decide = (id: string, accept: boolean) => () => api.op("note.suggestion", { id, accept });
   const asked = useAskState(memory.how === "asked" ? memory.suggestion : null);
   const entryId = memory.how === "asked" ? asked?.entry ?? null : memory.entry;
   const entry = useEntryState(entryId);
@@ -49,7 +49,7 @@ export function KeptReceipt({ memory }: { memory: MemoryReceipt }) {
     run()
       .then((response) => { if ((response as { result?: { ok?: boolean } }).result?.ok === false) setFailed(true); })
       .catch(() => setFailed(true))
-      .finally(() => { setBusy(false); refreshMemory(); });
+      .finally(() => { setBusy(false); refreshMemory(api); });
   };
 
   return (

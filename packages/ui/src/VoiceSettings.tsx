@@ -4,7 +4,7 @@
  * that machine. */
 import { useEffect, useState, type FormEvent } from "react";
 import type { SpeechServiceStatus, VoiceSettings as Voice, VoiceStatus } from "@zirma/protocol";
-import { api } from "./api.ts";
+import { useClient } from "./client.tsx";
 import { t, useLocale } from "./i18n/index.ts";
 import { hasMark, Logo } from "./brand/Logo.tsx";
 import { Select } from "./shell/Select.tsx";
@@ -15,6 +15,7 @@ const MAX_WORDS = 40;
 const TRY = "voice-try";
 
 export function VoiceSettings({ local }: { local: boolean }) {
+  const api = useClient();
   const locale = useLocale();
   const voice = useVoiceSettings();
   const speaking = useSpeaking() === TRY;
@@ -81,11 +82,11 @@ export function VoiceSettings({ local }: { local: boolean }) {
           <span className="set-end">
             {voices.length > 0 && (
               <Select className="model-select field-select" label={t("voice.settings.voice")} value={current}
-                onChange={(id) => { void save({ voice: id }); void say(sample, { key: TRY, voice: id, rate: voice.rate }); }}
+                onChange={(id) => { void save({ voice: id }); void say(api, sample, { key: TRY, voice: id, rate: voice.rate }); }}
                 options={voices.map((item) => ({ value: item.id, label: label(item.id) }))} />
             )}
             <button type="button" className="set-button ghost" disabled={!speak?.available}
-              onClick={() => { if (speaking) stopSpeaking(TRY); else void say(sample, { key: TRY, voice: current || undefined, rate: voice.rate }); }}>
+              onClick={() => { if (speaking) stopSpeaking(TRY); else void say(api, sample, { key: TRY, voice: current || undefined, rate: voice.rate }); }}>
               {speaking ? t("voice.stopReading") : t("voice.settings.try")}
             </button>
           </span>
@@ -117,7 +118,7 @@ export function VoiceSettings({ local }: { local: boolean }) {
             <span className="chips set-chips" role="radiogroup" aria-label={t("voice.settings.rate")}>
               {RATES.map(([rate, name]) => (
                 <button type="button" key={name} className="chip" role="radio" aria-checked={voice.rate === rate} aria-pressed={voice.rate === rate}
-                  onClick={() => { void save({ rate }); void say(sample, { key: TRY, voice: current || undefined, rate }); }}>{t(`voice.settings.rate.${name}`)}</button>
+                  onClick={() => { void save({ rate }); void say(api, sample, { key: TRY, voice: current || undefined, rate }); }}>{t(`voice.settings.rate.${name}`)}</button>
               ))}
             </span>
           </span>
@@ -152,6 +153,7 @@ export function VoiceSettings({ local }: { local: boolean }) {
 function ServiceRow({ service, local, onChange, onError }: {
   service: SpeechServiceStatus; local: boolean; onChange(next: Omit<VoiceStatus["speak"], "current">): void; onError(message: string | null): void;
 }) {
+  const api = useClient();
   const [key, setKey] = useState("");
   const [busy, setBusy] = useState(false);
   const act = (work: Promise<Omit<VoiceStatus["speak"], "current">>) => {

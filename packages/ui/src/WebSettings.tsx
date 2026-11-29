@@ -5,7 +5,8 @@
  */
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import type { WebResponse, WebService, WebTestResponse } from "@zirma/protocol";
-import { ApiError, request as call } from "./api.ts";
+import { ApiError } from "./api.ts";
+import { useClient } from "./client.tsx";
 import { connectorMark, hasMark, Logo } from "./brand/Logo.tsx";
 import { getLocale, t } from "./i18n/index.ts";
 import { openSettings } from "./settingsTab.ts";
@@ -33,6 +34,7 @@ function when(at: string): string {
 }
 
 export function WebSettings() {
+  const api = useClient();
   const [data, setData] = useState<WebResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -48,7 +50,7 @@ export function WebSettings() {
   const alive = useRef(true);
   useEffect(() => () => { alive.current = false; }, []);
 
-  const load = useCallback(() => call<WebResponse>("/api/web").then((next) => { if (alive.current) setData(next); }, (reason: Error) => setError(reason.message)), []);
+  const load = useCallback(() => api.request<WebResponse>("/api/web").then((next) => { if (alive.current) setData(next); }, (reason: Error) => setError(reason.message)), []);
   useEffect(() => { void load(); }, [load]);
 
   const run = async (label: string, action: () => Promise<WebResponse>) => {
@@ -65,7 +67,7 @@ export function WebSettings() {
       if (alive.current) setBusy(null);
     }
   };
-  const save = (change: Partial<Pick<WebResponse, "on" | "search" | "read" | "sites">>) => run("save", () => call<WebResponse>("/api/web", change));
+  const save = (change: Partial<Pick<WebResponse, "on" | "search" | "read" | "sites">>) => run("save", () => api.request<WebResponse>("/api/web", change));
 
   if (!data) {
     return (
@@ -132,8 +134,8 @@ export function WebSettings() {
     const value = typed.trim();
     if (!value) return;
     const ok = await run(service.id, () => service.needs === "address"
-      ? call<WebResponse>(`/api/web/address/${service.id}`, { address: value })
-      : call<WebResponse>(`/api/web/keys/${service.id}`, { key: value }));
+      ? api.request<WebResponse>(`/api/web/address/${service.id}`, { address: value })
+      : api.request<WebResponse>(`/api/web/keys/${service.id}`, { key: value }));
     if (!ok) return;
     setKey("");
     setDrafts(({ [service.id]: _, ...rest }) => rest);
@@ -146,7 +148,7 @@ export function WebSettings() {
     setOpen({ id: service.id, what: "test" });
     setTested({ id: service.id, reading: kind === "read" });
     try {
-      const result = await call<WebTestResponse>(`/api/web/test/${encodeURIComponent(service.id)}`, { query: t("web.test.query") });
+      const result = await api.request<WebTestResponse>(`/api/web/test/${encodeURIComponent(service.id)}`, { query: t("web.test.query") });
       if (alive.current) setTested({ id: service.id, result });
     } catch (reason) {
       if (alive.current) setTested({ id: service.id, error: (reason as Error).message, ...(reason instanceof ApiError && reason.code ? { code: reason.code } : {}) });
@@ -192,7 +194,7 @@ export function WebSettings() {
         {has && (
           <div className="set-actions">
             <button type="button" className="set-button ghost" disabled={!!busy}
-              onClick={() => { setOpen(null); void run(service.id, () => (address ? call<WebResponse>(`/api/web/address/${service.id}`, { address: "" }) : call<WebResponse>(`/api/web/keys/${service.id}/remove`, {}))); }}>
+              onClick={() => { setOpen(null); void run(service.id, () => (address ? api.request<WebResponse>(`/api/web/address/${service.id}`, { address: "" }) : api.request<WebResponse>(`/api/web/keys/${service.id}/remove`, {}))); }}>
               {t(address ? "web.address.remove" : "web.key.remove")}
             </button>
           </div>
@@ -358,7 +360,7 @@ export function WebSettings() {
           </ul>
           <div className="set-actions">
             {data.records.length > records.length && <button type="button" className="set-button ghost" onClick={() => setAllRecords(true)}>{t("web.records.all", { n: data.records.length })}</button>}
-            <button type="button" className="set-button ghost" disabled={!!busy} onClick={() => void run("clear", () => call<WebResponse>("/api/web/records/clear", {}))}>{t("web.records.clear")}</button>
+            <button type="button" className="set-button ghost" disabled={!!busy} onClick={() => void run("clear", () => api.request<WebResponse>("/api/web/records/clear", {}))}>{t("web.records.clear")}</button>
           </div>
         </>
       )}

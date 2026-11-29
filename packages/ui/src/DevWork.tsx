@@ -6,7 +6,8 @@
  */
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import type { SessionBranch, SessionChanges, SessionProcess, SessionPullRequest } from "@zirma/protocol";
-import { ApiError, api } from "./api.ts";
+import { ApiError } from "./api.ts";
+import { useClient } from "./client.tsx";
 import { t } from "./i18n/index.ts";
 import { Icon } from "./shell/icons.tsx";
 import { Pop } from "./shell/Pop.tsx";
@@ -16,6 +17,7 @@ const errorOf = (reason: unknown) => (reason instanceof ApiError && reason.code 
 
 /** Commit and pull request: two buttons under the changes, and a line on where the branch stands. */
 export function Ship({ id, title, changes, onChanged }: { id: string; title: string; changes: SessionChanges | null; onChanged(): void }) {
+  const api = useClient();
   const [branch, setBranch] = useState<SessionBranch | null>(null);
   const [pr, setPr] = useState<SessionPullRequest["pr"] | undefined>(undefined);
   const [card, setCard] = useState<"commit" | "publish" | null>(null);
@@ -59,6 +61,7 @@ export function Ship({ id, title, changes, onChanged }: { id: string; title: str
 }
 
 function CommitCard({ id, title, changes, onClose, onDone }: { id: string; title: string; changes: SessionChanges; onClose(): void; onDone(): void }) {
+  const api = useClient();
   const [message, setMessage] = useState(title);
   const [files, setFiles] = useState(changes.files);
   const [paths, setPaths] = useState(changes.suggested ?? []);
@@ -119,6 +122,7 @@ function CommitCard({ id, title, changes, onClose, onDone }: { id: string; title
 function PublishCard({ id, title, branch, main, pr, onClose, onDone }: {
   id: string; title: string; branch: string; main: string | null; pr: SessionPullRequest["pr"]; onClose(): void; onDone(pr: SessionPullRequest["pr"]): void;
 }) {
+  const api = useClient();
   const update = pr?.state === "OPEN";
   const [name, setName] = useState(title);
   const [body, setBody] = useState("");
@@ -158,6 +162,7 @@ function PublishCard({ id, title, branch, main, pr, onClose, onDone }: {
 
 /** A session's background processes, read again every few seconds while the session is open. */
 export function useProcesses(id: string): { list: SessionProcess[]; reload(): void } {
+  const api = useClient();
   const [list, setList] = useState<SessionProcess[]>([]);
   const reload = useCallback(() => { api.processes(id).then((next) => setList(next.processes), () => {}); }, [id]);
   useEffect(() => {
@@ -173,6 +178,7 @@ export function useProcesses(id: string): { list: SessionProcess[]; reload(): vo
 export function Processes({ id, mode, processes, onOpen, onLogs }: {
   id: string; mode: string; processes: { list: SessionProcess[]; reload(): void }; onOpen(url: string): void; onLogs(process: SessionProcess): void;
 }) {
+  const api = useClient();
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
   const start = (event: FormEvent) => {
@@ -215,6 +221,7 @@ export function Processes({ id, mode, processes, onOpen, onLogs }: {
 /** What a process printed, in the session's drawer; read again while it runs and the window is in view, and only
  * taken when there is something new. Once it has ended and nothing more comes, it is not asked again. */
 export function ProcessLogs({ id, process }: { id: string; process: SessionProcess }) {
+  const api = useClient();
   const [text, setText] = useState<string | null>(null);
   useEffect(() => {
     let alive = true;

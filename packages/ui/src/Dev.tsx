@@ -8,7 +8,8 @@ import { ConversationStatus } from "./shell/ConversationStatus.tsx";
  */
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactElement } from "react";
 import type { Conversation as ConversationRow, CoreEvent, Project, SessionChanges, SessionMode, StateResponse } from "@zirma/protocol";
-import { ApiError, api } from "./api.ts";
+import { ApiError } from "./api.ts";
+import { useClient } from "./client.tsx";
 import { sessionsOf } from "./sessions.ts";
 import { Conversation } from "./Conversation.tsx";
 import { desktop } from "./desktop.ts";
@@ -89,6 +90,7 @@ const MODES: SessionMode[] = ["plan", "ask", "edits"];
 const PANEL_KEY = "zirma.devPanel";
 
 function Session({ id, conversation, state, onSession, highlighted, onEvent, pageTitle, automationTitle }: DevProps & { id: string; conversation?: ConversationRow }) {
+  const api = useClient();
   const project = state.projects?.find((candidate) => candidate.id === conversation?.projectId);
   // Open by default where there is room beside the session; on a narrow screen it opens over it, when asked.
   const [panel, setPanel] = useState(() => { try { return matchMedia("(min-width: 1001px)").matches && localStorage.getItem(PANEL_KEY) !== "closed"; } catch { return false; } });
@@ -243,6 +245,7 @@ function Session({ id, conversation, state, onSession, highlighted, onEvent, pag
 }
 
 function NewSession({ state, onSession, setup, initialProjectId }: { state: StateResponse; onSession(id: string): void; setup: ReactElement | null; initialProjectId?: string }) {
+  const api = useClient();
   const projects = state.projects ?? [];
   const [chosen, setChosen] = useState<string | null>(() => initialProjectId ?? projects.find((project) => project.trustedAt)?.id ?? null);
   const [chosenMode, setChosenMode] = useState<SessionMode | undefined>();

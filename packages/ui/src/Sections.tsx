@@ -9,7 +9,7 @@
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { RunSources, Run } from "@zirma/protocol";
-import { api } from "./api.ts";
+import { useClient } from "./client.tsx";
 import { readSections, type RefKind, type Row, type Section } from "./sections.ts";
 import { Markdown } from "./Markdown.tsx";
 import { Linked } from "./Linked.tsx";
@@ -182,6 +182,7 @@ function Disclosure({ className, label, children }: { className: string; label: 
 }
 
 export function SectionsResult({ run }: { run: Run }) {
+  const api = useClient();
   const [result, setResult] = useState<{ id: string; sources: Sources | null; error?: boolean } | null>(null);
   const [retry, setRetry] = useState(0);
   useEffect(() => {

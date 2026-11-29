@@ -1,8 +1,11 @@
 /** Turning push notifications on and off on this device (a phone paired through Tailscale). The service worker
  * (public/sw.js) only shows them. On an iPhone, Web Push works only in the app added to the home screen.
  */
-import { api } from "./api.ts";
 import { resumeStep } from "./push-resume.ts";
+import type { Client } from "./api.ts";
+
+/** What of the home node's client this needs. */
+type PushClient = Pick<Client, "pushInfo" | "pushSubscribe" | "pushUnsubscribe">;
 
 export type PushSupport = "ok" | "homeScreen" | "unsupported" | "denied";
 
@@ -38,7 +41,7 @@ const isWanted = () => { try { return localStorage.getItem(WANTED) === "on"; } c
 const keyText = (key: ArrayBuffer) => btoa(String.fromCharCode(...new Uint8Array(key))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 
 /** Subscribes this browser for the home node's key and hands the subscription over. Permission must be granted. */
-async function subscribe(publicKey: string, worker: ServiceWorkerRegistration): Promise<void> {
+async function subscribe(api: PushClient, publicKey: string, worker: ServiceWorkerRegistration): Promise<void> {
   let subscription = await worker.pushManager.getSubscription();
   // A subscription made for another key (a home node that started over) cannot receive from this one.
   const key = subscription?.options.applicationServerKey;
@@ -51,11 +54,11 @@ async function subscribe(publicKey: string, worker: ServiceWorkerRegistration): 
 }
 
 /** Call straight from a tap: iOS shows the permission prompt only inside the user's gesture. */
-export async function enablePush(): Promise<void> {
+export async function enablePush(api: PushClient): Promise<void> {
   const permission = Notification.permission === "default" ? await Notification.requestPermission() : Notification.permission;
   if (permission !== "granted") throw new Error("denied");
   const [{ publicKey }, worker] = await Promise.all([api.pushInfo(), registration()]);
-  await subscribe(publicKey, worker);
+  await subscribe(api, publicKey, worker);
   wanted(true);
 }
 
@@ -63,7 +66,7 @@ export async function enablePush(): Promise<void> {
  * (push-resume.ts says why every time), made anew first if it is gone or for another key (a push service said it was
  * gone, iOS dropped it, the node got a new key). Without asking, as the permission is still granted. Nothing happens
  * on a device that never turned them on. */
-export async function resumePush(): Promise<void> {
+export async function resumePush(api: PushClient): Promise<void> {
   if (pushSupport() !== "ok" || Notification.permission !== "granted") return;
   const worker = await navigator.serviceWorker.getRegistration("/");
   const existing = await worker?.pushManager.getSubscription();
@@ -72,11 +75,11 @@ export async function resumePush(): Promise<void> {
   const { publicKey } = await api.pushInfo();
   const key = existing?.options.applicationServerKey;
   if (existing && resumeStep(key ? keyText(key) : null, publicKey) === "resend") await api.pushSubscribe(existing.toJSON());
-  else await subscribe(publicKey, worker ?? await registration());
+  else await subscribe(api, publicKey, worker ?? await registration());
   wanted(true);
 }
 
-export async function disablePush(): Promise<void> {
+export async function disablePush(api: PushClient): Promise<void> {
   wanted(false);
   try {
     const worker = await navigator.serviceWorker.getRegistration("/");

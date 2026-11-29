@@ -3,7 +3,7 @@
  * proposes is moved the same way and stays a proposal, at its new time (calendar.retime). */
 import { useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import type { CalendarPending } from "@zirma/module-calendar/types";
-import { api } from "../api.ts";
+import { useClient } from "../client.tsx";
 import { t, type Key } from "../i18n/index.ts";
 import { HOUR, clock, instant, minutesOf, movable, snap, type Shown } from "./model.ts";
 import type { Events } from "./useEvents.ts";
@@ -35,6 +35,7 @@ export function useCarry({ visible, inRange, events }: {
   inRange(day: string): boolean;
   events: Pick<Events, "sent" | "unsend" | "retime" | "forgetRetime">;
 }): Carry {
+  const api = useClient();
   const [carry, setCarry] = useState<Carry["now"]>(null);
   const [error, setError] = useState<string | null>(null);
   const grip = useRef<{ event: Shown; x: number; y: number; was: number; moved: boolean } | null>(null);

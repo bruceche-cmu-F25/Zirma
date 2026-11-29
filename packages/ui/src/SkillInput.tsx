@@ -1,7 +1,8 @@
 /** A leading slash opens Zirma's installed skills and the ones available to add on this Mac. */
 import { useEffect, useId, useRef, useState, type ComponentProps, type KeyboardEvent, type RefObject } from "react";
 import type { FoundSkill, SkillInfo, SkillsResponse } from "@zirma/protocol";
-import { ApiError, request } from "./api.ts";
+import { ApiError } from "./api.ts";
+import { useClient } from "./client.tsx";
 import { t } from "./i18n/index.ts";
 import "./skill-input.css";
 
@@ -26,6 +27,7 @@ function matches(catalog: SkillsResponse, query: string): Option[] {
 }
 
 export function SkillInput({ field, value, onValueChange, skills = true, onKeyDown, ...props }: Props) {
+  const api = useClient();
   const localField = useRef<HTMLTextAreaElement>(null);
   const input = field ?? localField;
   const menu = useRef<HTMLDivElement>(null);
@@ -45,7 +47,7 @@ export function SkillInput({ field, value, onValueChange, skills = true, onKeyDo
     let active = true;
     setCatalog(null);
     setError("");
-    request<SkillsResponse>("/api/skills").then((result) => {
+    api.request<SkillsResponse>("/api/skills").then((result) => {
       if (active) setCatalog(result);
     }, (reason: Error) => {
       if (active) setError(reason instanceof ApiError && reason.code === "local_only" ? t("skills.localOnly") : reason.message);
@@ -65,7 +67,7 @@ export function SkillInput({ field, value, onValueChange, skills = true, onKeyDo
       setAdding(true);
       setError("");
       try {
-        const installed = await request<SkillInfo>("/api/skills/add", { path: skill.path });
+        const installed = await api.request<SkillInfo>("/api/skills/add", { path: skill.path });
         setCatalog((old) => old && ({ ...old, skills: [...old.skills, installed], found: old.found.filter((entry) => entry.path !== skill.path) }));
         if (!installed.enabled) { setError(t("skills.enableFirst")); return; }
         name = installed.name;

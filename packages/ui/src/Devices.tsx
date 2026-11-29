@@ -5,7 +5,7 @@ import { Fragment, useEffect, useState } from "react";
 import { encode } from "uqr";
 import type { DeviceInfo, PairingCode, RemoteResponse } from "@zirma/protocol";
 import { WebLockSetting } from "./WebLockSetting.tsx";
-import { api } from "./api.ts";
+import { useClient } from "./client.tsx";
 import { DevAccessApproval } from "./DevAccessApproval.tsx";
 import { RequestDevAccess } from "./RequestDevAccess.tsx";
 import { Logo } from "./brand/Logo.tsx";
@@ -101,6 +101,7 @@ function CopyAddress({ url, label, primary = false }: { url: string; label: stri
 
 /** On the Mac. */
 function Manage({ remote, onChange, onError }: { remote: Local; onChange(next: RemoteResponse): void; onError(message: string | null): void }) {
+  const api = useClient();
   const [busy, setBusy] = useState(false);
   const [pairing, setPairing] = useState<PairingCode | null>(null);
 
@@ -222,6 +223,7 @@ function Manage({ remote, onChange, onError }: { remote: Local; onChange(next: R
 /** On another device. */
 /** Push notifications on this device: a notice nobody takes within seconds (you are away from the Mac) comes here. */
 function Notifications({ device }: { device: DeviceInfo }) {
+  const api = useClient();
   const [on, setOn] = useState(!!device.push);
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<string | null>(null);
@@ -229,7 +231,7 @@ function Notifications({ device }: { device: DeviceInfo }) {
   const toggle = () => {
     setBusy(true);
     setSaid(null);
-    (on ? disablePush() : enablePush()).then(
+    (on ? disablePush(api) : enablePush(api)).then(
       () => setOn(!on),
       (reason: Error) => setSaid(reason.message === "denied" ? t("push.denied") : t("push.failed", { error: reason.message })),
     ).finally(() => setBusy(false));
@@ -255,8 +257,9 @@ function Notifications({ device }: { device: DeviceInfo }) {
 }
 
 function Self({ device, onChange }: { device: DeviceInfo; onChange(next: RemoteResponse): void }) {
+  const api = useClient();
   const [confirming, setConfirming] = useState(false);
-  const forget = () => disablePush().catch(() => {}).then(() => api.forgetDevice()).finally(() => location.reload());
+  const forget = () => disablePush(api).catch(() => {}).then(() => api.forgetDevice()).finally(() => location.reload());
   return (
     <>
       <p className="quiet small">{t("devices.self.note")}</p>

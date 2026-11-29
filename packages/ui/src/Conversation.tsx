@@ -3,7 +3,8 @@ import { flushSync } from "react-dom";
 import { fastSpeed, type ConversationDetail, type CoreEvent, type FileInfo, type Run, type RunRequest, type SessionMode, type ThinkingLevel, type ViewContext } from "@zirma/protocol";
 import { mergeHistory } from "./conversationHistory.ts";
 import { useLiveText } from "./live.ts";
-import { ApiError, api } from "./api.ts";
+import { ApiError } from "./api.ts";
+import { useClient } from "./client.tsx";
 import { Logo, modelMark } from "./brand/Logo.tsx";
 import { intlLocale, t, type Key } from "./i18n/index.ts";
 import { describeReceipt, listedReceipts, memoryReceipt } from "./receipts.ts";
@@ -139,6 +140,7 @@ const PERMISSION_ANSWER: Record<string, Key> = {
 export function Request({ run, request, showQuestion = true, onAnswered }: {
   run: Run; request: RunRequest; showQuestion?: boolean; onAnswered?(): void;
 }) {
+  const api = useClient();
   const [busy, setBusy] = useState(false);
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -192,6 +194,7 @@ export function Request({ run, request, showQuestion = true, onAnswered }: {
 interface TurnVersions { again: boolean; group: Run[]; canSwitch: boolean }
 
 const Turn = memo(function Turn({ run, receipts, activity, files, highlighted, askedOn, startedBy, latest, unread, held, versions, onGrow }: { run: Run; unread: boolean; receipts: CoreEvent[]; activity: CoreEvent[]; files?: FileInfo[]; highlighted: boolean; askedOn?: string; startedBy?: string; latest: boolean; held: boolean; versions?: TurnVersions; onGrow(): void }) {
+  const api = useClient();
   // The stream ends a moment before the finished reply loads. The words stay up for that moment, so the reply does
   // not empty and fill again.
   const live = useLiveText(run.id, BUSY.has(run.state));
@@ -519,6 +522,7 @@ export interface ConversationProps {
 }
 
 export function Conversation({ id, preferredModel, highlighted, context, suggestions, pageTitle, automationTitle, onEvent, onView, onStarted, slim, tuning, sessionToolbar }: ConversationProps) {
+  const api = useClient();
   const [detail, setDetail] = useState<ConversationDetail | null>(null);
   // Picked for a conversation not started yet; its first message carries it.
   const [pending, setPending] = useState<Tuned>(UNTUNED);

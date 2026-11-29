@@ -6,7 +6,7 @@
  * and changed; what it wrote can be looked at beside the original and taken back. */
 import { useEffect, useState, type ReactNode } from "react";
 import type { TidyState } from "@zirma/module-notes/types";
-import { api } from "../api.ts";
+import { useClient } from "../client.tsx";
 import { intlLocale, t } from "../i18n/index.ts";
 import { Icon } from "../shell/icons.tsx";
 import "./tidy.css";
@@ -103,6 +103,7 @@ export function TidyRules({ id = "notes-rules", plain = "nt-btn", primary = "nt-
   /** The buttons' classes, for where it is shown (the notes page's own, or the settings'). */
   plain?: string; primary?: string;
 }) {
+  const api = useClient();
   const [rules, setRules] = useState<Rules | null>(null);
   const [draft, setDraft] = useState("");
   const [said, setSaid] = useState<string | null>(null);

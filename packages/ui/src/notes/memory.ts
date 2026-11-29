@@ -4,7 +4,11 @@
  * them all, again whenever something about the notes was recorded (App.tsx). */
 import { useEffect, useSyncExternalStore } from "react";
 import type { MemoryStates } from "@zirma/module-notes/types";
-import { api } from "../api.ts";
+import type { Client } from "../api.ts";
+import { useClient } from "../client.tsx";
+
+/** What of the home node's client the lines are read with. */
+type Reader = Pick<Client, "query">;
 
 type EntryState = MemoryStates["entries"][string];
 type AskState = MemoryStates["suggestions"][string];
@@ -18,7 +22,7 @@ let timer: number | undefined;
 let reading = false;
 let again = false;
 
-async function read(): Promise<void> {
+async function read(api: Reader): Promise<void> {
   if (reading) { again = true; return; }
   const entries = [...shown.entries.keys()].slice(-200), suggestions = [...shown.suggestions.keys()].slice(-200);
   if (!entries.length && !suggestions.length) return;
@@ -33,22 +37,23 @@ async function read(): Promise<void> {
     // Not reachable just now: the lines stay as they were, and the next event or action reads again.
   } finally {
     reading = false;
-    if (again) { again = false; void read(); }
+    if (again) { again = false; void read(api); }
   }
 }
 
 /** Read the lines on screen again, soon: something about the notes changed. */
-export function refreshMemory(): void {
+export function refreshMemory(api: Reader): void {
   if (timer !== undefined) return;
-  timer = window.setTimeout(() => { timer = undefined; void read(); }, 80);
+  timer = window.setTimeout(() => { timer = undefined; void read(api); }, 80);
 }
 
 function useShown<T>(kind: "entries" | "suggestions", id: string | null): T | null | undefined {
+  const api = useClient();
   useEffect(() => {
     if (!id) return;
     const counts = shown[kind];
     counts.set(id, (counts.get(id) ?? 0) + 1);
-    if (!known[kind].has(id)) refreshMemory();
+    if (!known[kind].has(id)) refreshMemory(api);
     return () => {
       const left = (counts.get(id) ?? 1) - 1;
       if (left > 0) counts.set(id, left); else counts.delete(id);

@@ -8,7 +8,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Run, ViewContext } from "@zirma/protocol";
-import { api } from "../api.ts";
+import { useClient } from "../client.tsx";
 import { t } from "../i18n/dict.ts";
 import { unlockAudio } from "../speech/voice.ts";
 import { useDictation, type Dictation } from "./useDictation.ts";
@@ -44,6 +44,7 @@ export interface QuickTalk {
 }
 
 export function useQuickTalk(options: QuickTalkOptions): QuickTalk {
+  const api = useClient();
   const opts = useRef(options);
   opts.current = options;
   const [phase, setPhase] = useState<"idle" | "sending" | "waiting">("idle");

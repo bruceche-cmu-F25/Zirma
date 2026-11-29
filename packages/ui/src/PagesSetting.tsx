@@ -4,12 +4,13 @@
  */
 import { Fragment, useState } from "react";
 import type { StateResponse } from "@zirma/protocol";
-import { api } from "./api.ts";
+import { useClient } from "./client.tsx";
 import { t } from "./i18n/index.ts";
 import { Icon } from "./shell/icons.tsx";
 import { availablePages, canHide, type PageDef } from "./shell/pages.tsx";
 
 export function PagesSetting({ state }: { state: StateResponse }) {
+  const api = useClient();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const all = availablePages(state);

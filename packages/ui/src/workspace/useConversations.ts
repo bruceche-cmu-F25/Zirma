@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import type { Conversation, CoreEvent, StateResponse } from "@zirma/protocol";
-import { api } from "../api.ts";
+import { useClient } from "../client.tsx";
 import type { Arrangement } from "./useArrangement.ts";
 import type { Pages } from "./usePages.ts";
 
@@ -44,6 +44,7 @@ export function useConversations({ state, pages, arrangement, refresh, onEvent }
   refresh(): void;
   onEvent(listener: (event: CoreEvent) => void): () => void;
 }): Conversations {
+  const api = useClient();
   const { route, showInboxItem } = pages;
   const { showZirma, revealPage } = arrangement;
   const { go, session, leaveArchived } = route;

@@ -5,7 +5,7 @@
 import type { Conversation as ConversationRow, CoreEvent, StateResponse } from "@zirma/protocol";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { api } from "./api.ts";
+import { useClient } from "./client.tsx";
 import { Conversation } from "./Conversation.tsx";
 import { ConversationStatus } from "./shell/ConversationStatus.tsx";
 import { Icon } from "./shell/icons.tsx";
@@ -43,6 +43,7 @@ function daysAgo(iso: string, now = new Date()): number {
 const NARROW = 720;
 
 export function Chats({ state, side, selected, onSelect, onShowArchive, onArchive, highlighted, pageTitle, automationTitle, onEvent, onView }: ChatProps & { state: StateResponse; side: HTMLElement | null }) {
+  const api = useClient();
   const page = useRef<HTMLElement>(null);
   const [narrow, setNarrow] = useState(false);
   // On a narrow page, whether the list is showing (else the open conversation).

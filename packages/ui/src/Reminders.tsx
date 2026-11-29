@@ -2,7 +2,7 @@
  * own, and how early. All of it lives on the home node, so every device reminds alike. */
 import { useState, type FormEvent } from "react";
 import type { ReminderSettings, StateResponse } from "@zirma/protocol";
-import { api } from "./api.ts";
+import { useClient } from "./client.tsx";
 import { t, useLocale } from "./i18n/index.ts";
 import { Select } from "./shell/Select.tsx";
 import { Chips } from "./VoiceSettings.tsx";
@@ -16,6 +16,7 @@ const EMAIL = /^[^\s@<>]{1,64}@[^\s@<>]{1,255}$/;
 const howEarly = (minutes: number) => minutes >= 60 ? t("rem.hours", { n: minutes / 60 }) : t("rem.min", { n: minutes });
 
 export function Reminders({ state }: { state: StateResponse }) {
+  const api = useClient();
   useLocale();
   const settings = state.settings.reminders ?? DEFAULTS;
   const [error, setError] = useState<string | null>(null);

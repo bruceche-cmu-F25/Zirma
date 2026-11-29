@@ -22,7 +22,8 @@
  */
 import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent } from "react";
 import type { CoreEvent, Proposal, Run, StateResponse } from "@zirma/protocol";
-import { api, newRequestId } from "../api.ts";
+import { newRequestId } from "../api.ts";
+import { useClient } from "../client.tsx";
 import { Request } from "../Conversation.tsx";
 import type { FigureState } from "../entity/tesseract.js";
 import { useLiveText } from "../live.ts";
@@ -65,6 +66,7 @@ const editable = (target: EventTarget | null) => target instanceof HTMLElement &
 
 /** A proposal the run left, decided right here; its details and "change it" are in the inbox. */
 function Decide({ proposal, onLook, onDecided }: { proposal: Proposal; onLook(): void; onDecided(said: string): void }) {
+  const api = useClient();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const act = (action: () => Promise<unknown>) => {
@@ -108,6 +110,7 @@ interface CardProps {
 
 /** The newest turn: what was asked, in one quiet line, and Zirma's side of it. */
 function AskCard({ run, unread, live, doing, receipts, proposal, decided, onOpen, onProposal, onDecided, onClose, onHover }: CardProps) {
+  const api = useClient();
   const body = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState(false);
   const where = standing(run);
@@ -176,6 +179,7 @@ export interface AskBarProps {
 }
 
 export function AskBar({ state, selected, figure, suggestions, dock, find, page, about, onAbout, onAsk, onOpen, onProposal, onEvent, onBack }: AskBarProps) {
+  const api = useClient();
   const [draft, setDraft] = useState("");
   /** The found thing picked with the arrow keys; null while Enter does its default. */
   const [picked, setPicked] = useState<number | null>(null);
@@ -313,7 +317,7 @@ export function AskBar({ state, selected, figure, suggestions, dock, find, page,
         attempts.set(key, attempt);
         if (!attempt.saved) {
           try {
-            const saved = await put(item, kind, target, today, attempt.requestId);
+            const saved = await put(api, item, kind, target, today, attempt.requestId);
             attempt.saved = { ...saved, undo: async () => { await saved.undo(); attempts.delete(key); } };
           } catch (reason) {
             if (reason instanceof PutRefused) attempts.delete(key);

@@ -25,8 +25,10 @@ import { useNow } from "./calendar/useNow.ts";
 import { usePeriod } from "./calendar/usePeriod.ts";
 import { useStretch } from "./calendar/useStretch.ts";
 import { WeekGrid } from "./calendar/WeekGrid.tsx";
+import { useClient } from "./client.tsx";
 
 export function Calendar({ snapshot, line, proposals }: { snapshot: CalendarSnapshot | undefined; line?: PageLine; proposals?: readonly Proposal[] }) {
+  const api = useClient();
   const today = snapshot?.today ?? ymd(new Date());
   const phone = useMedia(PHONE);
   const now = useNow();
@@ -74,7 +76,7 @@ export function Calendar({ snapshot, line, proposals }: { snapshot: CalendarSnap
             : draft ? <EventEditor draft={draft} targets={targets} k={draftK} range={range} onChange={cards.setDraft} onClose={() => cards.setDraft(null)} onSaved={events.sent}
                 onDelete={draft.event ? () => cards.askDelete(draft.event!) : undefined} />
             : picked && <EventCard event={picked} onClose={cards.closePicked}
-                onSay={line && changeable ? () => { cards.closePicked(); sayAbout(line, picked, today, events.sent); } : undefined}
+                onSay={line && changeable ? () => { cards.closePicked(); sayAbout(api, line, picked, today, events.sent); } : undefined}
                 onEdit={changeable ? () => cards.edit(picked) : undefined} onDelete={changeable ? () => cards.askDelete(picked) : undefined} />}
         </Pop>
       )}

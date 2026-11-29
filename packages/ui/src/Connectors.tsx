@@ -10,7 +10,7 @@
  */
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import type { FoundMcpServer, McpCatalogItem, McpConnector, McpConnectorsResponse, McpSearchResponse, McpSearchResult, McpSignIn } from "@zirma/protocol";
-import { request as call } from "./api.ts";
+import { useClient } from "./client.tsx";
 import { connectorMark, Logo } from "./brand/Logo.tsx";
 import { getLocale, t } from "./i18n/index.ts";
 
@@ -27,6 +27,7 @@ type Own = { kind: "url" | "command"; name: string; where: string; secretName: s
 const EMPTY: Own = { kind: "url", name: "", where: "", secretName: "", secret: "" };
 
 export function Connectors() {
+  const api = useClient();
   const [data, setData] = useState<McpConnectorsResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [flow, setFlow] = useState<Extract<McpSignIn, { status: "waiting" }> | null>(null);
@@ -48,7 +49,7 @@ export function Connectors() {
   const alive = useRef(true);
   useEffect(() => () => { alive.current = false; }, []);
 
-  const load = useCallback(() => call<McpConnectorsResponse>("/api/connections/mcp").then((next) => { if (alive.current) setData(next); }, (reason: Error) => setError(reason.message)), []);
+  const load = useCallback(() => api.request<McpConnectorsResponse>("/api/connections/mcp").then((next) => { if (alive.current) setData(next); }, (reason: Error) => setError(reason.message)), []);
   useEffect(() => { void load(); }, [load]);
   // A server not looked at yet is looked at in the background: ask again until none is left.
   const checking = data?.servers.some((server) => server.state === "checking") ?? false;
@@ -61,7 +62,7 @@ export function Connectors() {
   useEffect(() => {
     if (!flow) return;
     const timer = setInterval(() => {
-      call<McpSignIn>(`/api/connections/mcp/flows/${flow.id}`).then((next) => {
+      api.request<McpSignIn>(`/api/connections/mcp/flows/${flow.id}`).then((next) => {
         if (!alive.current || next.status === "waiting") return;
         setFlow(null);
         if (next.status === "failed") setError(t("mcp.signInFailed", { error: next.error }));
@@ -77,25 +78,25 @@ export function Connectors() {
     return action().then(() => load(), (reason: Error) => { setError(reason.message); void load(); }).finally(() => { if (alive.current) setBusy(null); });
   };
   const signIn = (name: string) => run(name, async () => {
-    const started = await call<McpSignIn>(at(name, "login"), {});
+    const started = await api.request<McpSignIn>(at(name, "login"), {});
     if (started.status === "waiting") { setFlow(started); open(started.url); }
   });
   /** A server just added that wants a sign-in has it started at once. */
   const signInIfNeeded = async (added: McpConnector) => {
     if (added.state !== "needs_login") return;
-    const started = await call<McpSignIn>(at(added.name, "login"), {});
+    const started = await api.request<McpSignIn>(at(added.name, "login"), {});
     if (started.status === "waiting") { setFlow(started); open(started.url); }
   };
   const addFromCatalog = (entry: McpCatalogItem, secret?: string) => run(entry.id, async () => {
-    const added = await call<McpConnector>("/api/connections/mcp", { catalog: entry.id, ...(secret ? { token: secret } : {}) });
+    const added = await api.request<McpConnector>("/api/connections/mcp", { catalog: entry.id, ...(secret ? { token: secret } : {}) });
     setTokenFor(null);
     setToken("");
     await signInIfNeeded(added);
   });
-  const addFound = (found: FoundMcpServer) => run(found.id, async () => signInIfNeeded(await call<McpConnector>("/api/connections/mcp", { found: found.id })));
+  const addFound = (found: FoundMcpServer) => run(found.id, async () => signInIfNeeded(await api.request<McpConnector>("/api/connections/mcp", { found: found.id })));
   const addFromRegistry = (result: McpSearchResult, given?: Record<string, string>) => run(result.id, async () => {
     // A server that runs on this Mac goes in only with the yes to the command shown in its card.
-    const added = await call<McpConnector>("/api/connections/mcp", { registry: result.id, ...(given ? { values: given } : {}), ...(result.kind === "stdio" ? { runs: result.where } : {}) });
+    const added = await api.request<McpConnector>("/api/connections/mcp", { registry: result.id, ...(given ? { values: given } : {}), ...(result.kind === "stdio" ? { runs: result.where } : {}) });
     setResults((current) => current?.map((item) => (item.id === result.id ? { ...item, added: true } : item)) ?? null);
     setFillFor(null);
     setValues({});
@@ -107,7 +108,7 @@ export function Connectors() {
     setError(null);
     setSearching(true);
     setFillFor(null);
-    call<McpSearchResponse>("/api/connections/mcp/search", { query: query.trim() })
+    api.request<McpSearchResponse>("/api/connections/mcp/search", { query: query.trim() })
       .then((next) => { if (alive.current) setResults(next.results); }, (reason: Error) => setError(reason.message))
       .finally(() => { if (alive.current) setSearching(false); });
   };
@@ -117,7 +118,7 @@ export function Connectors() {
     const secret = own.secretName.trim() && own.secret ? { [own.secretName.trim()]: own.secret } : undefined;
     const [command, ...args] = where.split(/\s+/);
     void run("own", async () => {
-      await call<McpConnector>("/api/connections/mcp", own.kind === "url"
+      await api.request<McpConnector>("/api/connections/mcp", own.kind === "url"
         ? { name: own.name.trim(), url: where, ...(secret ? { headers: secret } : {}) }
         : { name: own.name.trim(), command, args, ...(secret ? { env: secret } : {}) });
       setOwn(EMPTY);
@@ -168,12 +169,12 @@ export function Connectors() {
                   {status(server)}
                   {server.state === "needs_login" && <button type="button" className="set-button" disabled={!!busy || !!flow} onClick={() => void signIn(server.name)}>{t("models.signIn")}</button>}
                   {server.signedIn && server.state !== "needs_login" && (
-                    <button type="button" className="set-button ghost" disabled={!!busy} onClick={() => void run(server.name, () => call(at(server.name, "logout"), {}))}>{t("models.signOut")}</button>
+                    <button type="button" className="set-button ghost" disabled={!!busy} onClick={() => void run(server.name, () => api.request(at(server.name, "logout"), {}))}>{t("models.signOut")}</button>
                   )}
-                  {server.state === "error" && <button type="button" className="set-button ghost" disabled={!!busy} onClick={() => void run(server.name, () => call(at(server.name, "check"), {}))}>{t("mcp.retry")}</button>}
+                  {server.state === "error" && <button type="button" className="set-button ghost" disabled={!!busy} onClick={() => void run(server.name, () => api.request(at(server.name, "check"), {}))}>{t("mcp.retry")}</button>}
                   <button type="button" className="set-button ghost" onClick={() => setRemoving(removing === server.name ? null : server.name)}>{t("mcp.remove")}</button>
                   <button type="button" className="set-switch" role="switch" aria-checked={server.enabled} aria-label={t("mcp.use", { name: server.title })} disabled={!!busy}
-                    onClick={() => void run(server.name, () => call(at(server.name, server.enabled ? "disable" : "enable"), {}))} />
+                    onClick={() => void run(server.name, () => api.request(at(server.name, server.enabled ? "disable" : "enable"), {}))} />
                 </span>
               </div>
               {flow?.server === server.name && (
@@ -181,7 +182,7 @@ export function Connectors() {
                   <div className="set-flow-head small"><span className="pulse" />{t("mcp.waiting", { name: server.title })}</div>
                   <div className="set-actions">
                     <a className="set-button" href={flow.url} target="_blank" rel="noopener noreferrer">{t("models.flow.open")}</a>
-                    <button type="button" className="set-button ghost" onClick={() => { void call(`/api/connections/mcp/flows/${flow.id}/cancel`, {}).finally(() => { setFlow(null); void load(); }); }}>{t("common.cancel")}</button>
+                    <button type="button" className="set-button ghost" onClick={() => { void api.request(`/api/connections/mcp/flows/${flow.id}/cancel`, {}).finally(() => { setFlow(null); void load(); }); }}>{t("common.cancel")}</button>
                   </div>
                 </div>
               )}
@@ -189,7 +190,7 @@ export function Connectors() {
                 <div className="set-flow">
                   {t("mcp.remove.confirm", { name: server.title })}
                   <div className="set-actions">
-                    <button type="button" className="set-button" onClick={() => { setRemoving(null); void run(server.name, () => call(at(server.name, "remove"), {})); }}>{t("mcp.remove")}</button>
+                    <button type="button" className="set-button" onClick={() => { setRemoving(null); void run(server.name, () => api.request(at(server.name, "remove"), {})); }}>{t("mcp.remove")}</button>
                     <button type="button" className="set-button ghost" onClick={() => setRemoving(null)}>{t("common.cancel")}</button>
                   </div>
                 </div>

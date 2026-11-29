@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import type { Project } from "@zirma/protocol";
-import { ApiError, api } from "./api.ts";
+import { ApiError } from "./api.ts";
+import { useClient } from "./client.tsx";
 import { desktop } from "./desktop.ts";
 import { t } from "./i18n/index.ts";
 import { Icon } from "./shell/icons.tsx";
@@ -13,6 +14,7 @@ interface ProjectPickerProps {
 }
 
 export function ProjectPicker({ projects, chosen, onChoose, onClose }: ProjectPickerProps) {
+  const api = useClient();
   const dialog = useRef<HTMLDialogElement>(null);
   const field = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);

@@ -4,12 +4,13 @@
  * the assistant shapes a page it is asked to tidy. */
 import { useState, type FormEvent } from "react";
 import type { StateResponse } from "@zirma/protocol";
-import { api } from "../api.ts";
+import { useClient } from "../client.tsx";
 import { t } from "../i18n/index.ts";
 import { snapshotOf } from "../modules.ts";
 import { TidyRules } from "./Tidy.tsx";
 
 export function NotesFolder({ state, local }: { state: StateResponse; local: boolean }) {
+  const api = useClient();
   const notes = snapshotOf(state, "note");
   const [typing, setTyping] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);

@@ -8,7 +8,8 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { NotesFolder } from "./notes/NotesFolder.tsx";
 import type { RemoteResponse, StateResponse } from "@zirma/protocol";
-import { api, ApiError } from "./api.ts";
+import { ApiError } from "./api.ts";
+import { useClient } from "./client.tsx";
 import type { Zirma } from "./useZirma.ts";
 import { Accounts } from "./Accounts.tsx";
 import { Connectors } from "./Connectors.tsx";
@@ -44,6 +45,7 @@ const TABS: Array<{ id: Tab; icon: IconName; home?: true }> = [
 ];
 
 export function Settings({ name, saveName, dockOptions, onEvent, state }: GeneralProps & Pick<Zirma, "onEvent"> & { state: StateResponse }) {
+  const api = useClient();
   useLocale();
   /** Null until known; an older home node without remote access answers 404, which is treated as the Mac. */
   const [remote, setRemote] = useState<RemoteResponse | null | "old" | "unavailable">(null);

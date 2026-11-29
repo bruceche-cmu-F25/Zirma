@@ -2,7 +2,7 @@
  * writes again. Each is handed to its button as props. */
 import { useState } from "react";
 import type { MailMessage, MailSnapshot } from "@zirma/module-mail/types";
-import { api } from "../api.ts";
+import { useClient } from "../client.tsx";
 import { t } from "../i18n/index.ts";
 import { messageKey } from "./model.ts";
 import type { ArchiveProps, FavoriteProps, WatchProps } from "./parts.tsx";
@@ -24,6 +24,7 @@ export function useMessageActions({ sources, watched, refresh, notice }: {
   refresh(): void;
   notice: Notice;
 }): MessageActions {
+  const api = useClient();
   const [savingFavorites, setSavingFavorites] = useState<string[]>([]);
   const [archiving, setArchiving] = useState<string[]>([]);
   const [watchPending, setWatchPending] = useState(false);
