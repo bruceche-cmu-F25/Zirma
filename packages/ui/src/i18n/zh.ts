@@ -154,6 +154,7 @@ export const zh = {
   "stats.noReport": "等待首次用量上报",
   "stats.estimate": "预估费用",
   "run.queued": "排队中",
+  "run.sending": "发送中",
   "run.held": "等你回答上面的问题",
   "run.running": "在办",
   "run.cancelling": "正在停下",
