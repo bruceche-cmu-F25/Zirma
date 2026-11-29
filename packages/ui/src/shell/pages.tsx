@@ -30,7 +30,10 @@ import { snapshotOf, type ModuleId, type ModuleSnapshots } from "../modules.ts";
 const Dev = lazyPage(() => import("../Dev.tsx").then((module) => module.Dev));
 const Settings = lazyPage(() => import("../Settings.tsx").then((module) => module.Settings));
 // The notes page brings its editor (ProseMirror); it loads when notes are first opened.
+import { Chats, dailyConversations, type ChatProps } from "../Chats.tsx";
 const Notes = lazyPage(() => import("../notes/Notes.tsx").then((module) => module.Notes));
+// The Goals mode shares the notes' editor; it loads when the mode is first opened.
+const Goals = lazyPage(() => import("../goals/Goals.tsx").then((module) => module.Goals));
 
 export interface PageProps<S = unknown> extends NamePreference {
   /** A module page's own snapshot (see `modulePage`); nothing a core page reads. */
@@ -53,6 +56,8 @@ export interface PageProps<S = unknown> extends NamePreference {
   onItem(): void;
   /** The Code page: its open session and what a conversation needs. */
   dev: Omit<DevProps, "state">;
+  /** The Chats page: the open conversation and what a conversation needs (docs/design/chat.md). */
+  chat: ChatProps;
   /** The bar under the page: where words about a thing picked on this page are written. */
   line: PageLine;
   /** For a page with `side`: where its own side column goes (the sidebar's place; it slides in and out of view there,
@@ -68,16 +73,22 @@ export interface PageDef<S = unknown> {
   icon: IconName;
   /** Category colour slot (tokens.css `data-k`). */
   k: string;
-  /** Sidebar group. Today ("alfred") has its own row at the top of daily navigation. */
-  group: "alfred" | "work" | "modules" | "dev" | "system";
+  /** Sidebar group. Today ("alfred") has its own row at the top of daily navigation. "dev" and "goals" are
+   * workspaces of their own, switched to from the top bar. */
+  group: "alfred" | "work" | "modules" | "dev" | "goals" | "system";
   /** The page draws its own top (no title and summary above it), and Zirma's panel steps aside for it. */
   bare?: boolean;
+  /** A bare page that is not itself a conversation keeps Zirma where the other pages have it (Notes): the ask bar
+   * under the page, and the panel beside it when opened. */
+  ask?: boolean;
   /** The page brings its own side column (Notes: its page tree). While it is open the sidebar's pages list slides
    * away and the page's column takes its place, with a row back to the list at its top. Not a mode: leaving the page
    * brings the list back. */
   side?: boolean;
   /** A number for the sidebar, or nothing. */
   badge?(snapshot: S, state: StateResponse): number | undefined;
+  /** A small mark beside the name: something new waits to be read there (Chats: a reply not yet read). */
+  dot?(snapshot: S, state: StateResponse): boolean;
   /** One plain line under the page title: the facts. It also tells Zirma what you were looking at when you ask. */
   summary?(snapshot: S, state: StateResponse): string;
   /** What the quiet line beside the page's name says when it is not the summary: 今天 shows the date, since its
@@ -86,6 +97,9 @@ export interface PageDef<S = unknown> {
   /** Zirma's line about the page, shown under its name while nothing is going on. A few words: how many things,
    * not a sentence about them. */
   headline?(snapshot: S, state: StateResponse): string;
+  /** What is open on the page, when it shows one thing among many (Notes: the page being read). A question asked
+   * from here carries it, so "this page" needs no name. */
+  open?(snapshot: S, item: string | null): { id: string; title?: string } | undefined;
   /** Questions worth asking from this page, most useful first; the chips above the composer. */
   suggestions?(snapshot: S, state: StateResponse): Key[];
   render(props: PageProps<S>): ReactNode;
@@ -212,7 +226,7 @@ const PAGES: PageDef[] = [
     render: ({ snapshot, fresh, areas, state, line, go }) => <Todos snapshot={snapshot!} fresh={fresh} areas={areas} automations={state.automations} calendar={snapshotOf(state, "calendar")} line={line} go={go} />,
   }),
   modulePage("mail", {
-    key: "mail.inbox", get title() { return t("page.mail"); }, icon: "mail", k: "teal", group: "modules",
+    key: "mail.inbox", get title() { return t("page.mail"); }, icon: "mail", k: "teal", group: "modules", side: true,
     badge: (snapshot) => unreadMail(snapshot).primaryUnread || undefined,
     summary: (snapshot) => {
       const mail = unreadMail(snapshot);
@@ -227,10 +241,10 @@ const PAGES: PageDef[] = [
       return mail.unread ? t("head.mail.unread", { n: mail.unread }) : t("head.mail.clear");
     },
     suggestions: (snapshot) => unreadMail(snapshot).canRead ? ["sug.mail.reply", "sug.mail.today", "sug.mail.important"] : [],
-    render: ({ snapshot, state, line, item, onItem, refresh }) => <Mail snapshot={snapshot} state={state} line={line} focus={item} onFocused={onItem} refresh={refresh} />,
+    render: ({ snapshot, state, line, item, onItem, refresh, side }) => <Mail snapshot={snapshot} state={state} line={line} focus={item} onFocused={onItem} refresh={refresh} side={side} />,
   }),
   modulePage("link", {
-    key: "link.list", get title() { return t("page.links"); }, icon: "link", k: "violet", group: "modules",
+    key: "link.list", get title() { return t("page.links"); }, icon: "link", k: "violet", group: "modules", side: true,
     summary: (snapshot) => {
       const clips = snapshot?.clips ?? [];
       return clips.length ? t("links.sum", { n: clips.length, unread: clips.filter((clip) => clip.state === "unread").length }) : t("links.sum.none");
@@ -240,18 +254,24 @@ const PAGES: PageDef[] = [
       const unread = clips.filter((clip) => clip.state === "unread").length;
       return unread ? t("head.links.unread", { n: unread }) : t("head.links.clear");
     },
-    render: ({ snapshot, fresh, areas, item, onItem }) => <Links snapshot={snapshot} fresh={fresh} areas={areas} focus={item} onFocused={onItem} />,
+    render: ({ snapshot, fresh, areas, item, onItem, side }) => <Links snapshot={snapshot} fresh={fresh} areas={areas} focus={item} onFocused={onItem} side={side} />,
   }),
   modulePage("note", {
-    key: "note.list", get title() { return t("page.notes"); }, icon: "write", k: "warm", group: "modules", bare: true, side: true,
+    key: "note.list", get title() { return t("page.notes"); }, icon: "write", k: "warm", group: "modules", bare: true, ask: true, side: true,
     summary: (snapshot) => {
       const pages = snapshot?.pages.filter((page) => page.file) ?? [];
       return pages.length ? t("notes.sum", { n: pages.length }) : t("notes.sum.none");
     },
+    // The item may end in `#<a to-do on the page>`.
+    open: (snapshot, item) => {
+      const id = item?.split("#")[0];
+      const page = id ? snapshot?.pages.find((one) => one.id === id && one.file) : undefined;
+      return page && { id: page.id, title: page.title };
+    },
     render: ({ snapshot, item, go, side, state }) => <Notes snapshot={snapshot} item={item} go={go} side={side} todos={snapshotOf(state, "todo")?.todos} />,
   }),
   {
-    key: "core.automations", get title() { return t("page.automations"); }, icon: "clock", k: "green", group: "modules",
+    key: "core.automations", get title() { return t("page.automations"); }, icon: "clock", k: "green", group: "modules", side: true,
     summary: (_, state) => {
       const all = state.automations ?? [], next = soonest(state);
       if (!all.length) return t("auto.sum.empty");
@@ -263,7 +283,14 @@ const PAGES: PageDef[] = [
       return next ? t("head.auto.next", { name: automationTitle(next), when: whenText(next.nextAt!) }) : t("head.auto.off");
     },
     suggestions: () => ["sug.auto.weekly", "sug.auto.which"],
-    render: ({ state, openConversation }) => <Automations state={state} onOpenConversation={openConversation} />,
+    render: ({ state, side, openConversation }) => <Automations state={state} side={side} onOpenConversation={openConversation} />,
+  },
+  {
+    key: "core.chat", get title() { return t("page.chat"); }, icon: "chat", k: "alfred", group: "modules", bare: true, side: true,
+    badge: (_, state) => dailyConversations(state).reduce((sum, conversation) => sum + conversation.attention, 0) || undefined,
+    dot: (_, state) => dailyConversations(state).some((conversation) => !!conversation.unreadReplyId),
+    summary: (_, state) => t("chat.sum", { n: dailyConversations(state).length }),
+    render: ({ state, chat, side }) => <Chats state={state} side={side} {...chat} />,
   },
   {
     key: "core.dev", get title() { return t("page.dev"); }, icon: "code", k: "violet", group: "dev", bare: true,
@@ -271,6 +298,16 @@ const PAGES: PageDef[] = [
     summary: (_, state) => state.projects?.length ? t("page.dev.summary", { n: state.projects.length }) : t("page.dev.none"),
     render: ({ state, dev }) => <Dev state={state} {...dev} />,
   },
+  modulePage("goal", {
+    // The third workspace (docs/design/goals.md 4.13): its own sidebar (which goal, its pages, the steps at hand), and
+    // its own top (the goal's one line), so the page is bare and brings its side column.
+    key: "goal.home", get title() { return t("page.goals"); }, icon: "scope", k: "violet", group: "goals", bare: true, side: true,
+    summary: (snapshot) => {
+      const n = snapshot?.goals.length ?? 0;
+      return n ? t("goals.sum", { n }) : t("goals.sum.none");
+    },
+    render: ({ snapshot, item, go, side, state }) => <Goals snapshot={snapshot} notes={snapshotOf(state, "note")} item={item} go={go} side={side} />,
+  }),
   {
     key: "core.settings", get title() { return t("page.settings"); }, icon: "gear", k: "gray", group: "system",
     summary: () => t("page.settings.summary"),
@@ -298,17 +335,22 @@ export function listedPages(state: StateResponse, pages: PageDef[] = availablePa
   return pages.filter((page) => !(hidden.has(page.key) && canHide(page)));
 }
 
-/** Keep the first three daily pages in the dock and offer the remaining pages for the extra shortcut. */
+/** Keep the first three daily pages and the Chats page in the dock (docs/design/chat.md §4.4) and offer the remaining
+ * pages for the extra shortcut. A Chats page the user has hidden stays out. */
 export function dockPages(pages: PageDef[]) {
-  const fixed = pages.filter((page) => page.group === "alfred" || page.group === "work").slice(0, 3);
-  return { fixed, options: pages.filter((page) => !fixed.includes(page)) };
+  const daily = pages.filter((page) => page.group === "alfred" || page.group === "work").slice(0, 3);
+  const chats = pages.find((page) => page.key === "core.chat");
+  const fixed = chats ? [...daily, chats] : daily;
+  // The Goals workspace has no phone layout yet (docs/design/goals.md 4.13): it is not offered as a shortcut.
+  return { daily, chats, fixed, options: pages.filter((page) => !fixed.includes(page) && page.group !== "goals") };
 }
 
-/** The dock's pages from left to right: the fixed ones, then this device's shortcut. */
+/** The dock's pages from left to right: the daily ones, this device's shortcut, then Chats beside Zirma. In the
+ * sidebar's order, so a swipe from the edge (swipe.ts) moves through them as the sidebar lists them. */
 export function dockOrder(pages: PageDef[], shortcut: string): PageDef[] {
-  const { fixed, options } = dockPages(pages);
+  const { daily, chats, options } = dockPages(pages);
   const extra = options.find((item) => item.key === shortcut);
-  return extra ? [...fixed, extra] : fixed;
+  return [...daily, ...(extra ? [extra] : []), ...(chats ? [chats] : [])];
 }
 
 export const moduleOf = (page: PageDef) => page.key.split(".")[0];
@@ -320,12 +362,13 @@ export interface PageView {
   headline?: string;
   suggestions: string[];
 }
-export function pageView(page: PageDef | undefined, state: StateResponse): PageView | undefined {
+export function pageView(page: PageDef | undefined, state: StateResponse, item: string | null = null): PageView | undefined {
   if (!page) return undefined;
   const snapshot = state.modules[moduleOf(page)];
   const summary = page.summary?.(snapshot, state);
+  const open = page.open?.(snapshot, item);
   return {
-    context: { view: page.key, title: page.title, ...(summary ? { summary } : {}) },
+    context: { view: page.key, title: page.title, ...(summary ? { summary } : {}), ...(open ? { open } : {}) },
     title: page.title,
     headline: page.headline?.(snapshot, state),
     suggestions: (page.suggestions?.(snapshot, state) ?? []).map((key) => t(key)),

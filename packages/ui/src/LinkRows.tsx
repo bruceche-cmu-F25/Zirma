@@ -11,6 +11,7 @@ import { SiteIcon, linkFileUrl, useOp } from "./linkControls.tsx";
 import { LinkDeleteDialog, onDeleteKey } from "./LinkDeleteDialog.tsx";
 import { playbackTime } from "./clipSections.ts";
 import { OutLink } from "./Linked.tsx";
+import { FiledByZirma } from "./LinkAutoFile.tsx";
 import { Pop } from "./shell/Pop.tsx";
 import { Icon } from "./shell/icons.tsx";
 import { t, type Key } from "./i18n/index.ts";
@@ -36,6 +37,8 @@ export function sourceOf(item: Item, platformName: (id: string) => string | unde
   const site = platform && (clip.site === classify(clip.url).host || clip.site.toLowerCase() === clip.platform) ? undefined : clip.site;
   return [platform, clip.author ?? site, clip.durationSeconds ? playbackTime(clip.durationSeconds) : undefined].filter(Boolean).join(" · ");
 }
+
+/** Zirma put it in its category, and the user has not moved it since. */
 
 export function Row({ item, sub, k, fresh, platformName, onOpen }: {
   item: Item; sub?: string; k?: string; fresh?: boolean; platformName(id: string): string | undefined; onOpen(): void;
@@ -116,6 +119,7 @@ export function PlaceCard({ place, tree, areas, pathText, onClose, onError }: {
           <span>{t("links.tree.category")}</span>
           <button type="button" className="lk-btn" aria-expanded={filing} onClick={() => setFiling(!filing)}>{pathText(place.topicId) || t("links.tree.none")}<Icon name="down" /></button>
         </div>
+        {place.filedByZirma && <FiledByZirma path={pathText(place.topicId)} busy={busy} onPutBack={() => void run("link.place", { id: place.id, topicId: "" })} />}
         {filing && <TopicList tree={tree} areaName={areaName} value={place.topicId} onPick={(topicId) => { setFiling(false); void run("link.place", { id: place.id, topicId: topicId === place.topicId ? "" : topicId }); }} />}
         <div className="lr-foot">
           <OutLink className="lk-btn solid" href={place.url}>{t("links.open")} ↗</OutLink>

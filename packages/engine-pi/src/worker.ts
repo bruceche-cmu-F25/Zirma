@@ -53,8 +53,9 @@ import { fasterPayload } from "./speed.ts";
 import { LOOKERS, look, real } from "./looking.ts";
 import { loadZirmaMcpConfig, mcpPath } from "./mcp-config.ts";
 import { createMcpTransport, createMcpVault, type McpSecrets } from "./mcp-store.ts";
-import { composePrompt, type ExternalStep, type ModelInfo, type RunJob, type ToParent, type ToWorker } from "./protocol.ts";
+import { composePrompt, titlePrompt, type ExternalStep, type ModelInfo, type RunJob, type ToParent, type ToWorker } from "./protocol.ts";
 import { Skills } from "./skills.ts";
+import { titleThinkingLevel } from "./title-thinking.ts";
 import { defaultSecretStore, normalizeCommand, type Attachment } from "@zirma/core";
 import { createCredentialStore } from "./credentials.ts";
 
@@ -516,7 +517,7 @@ function wordsOf(message: unknown): string {
 let currentAbort: (() => void) | null = null;
 
 /** What Pi says when no model can be used: none signed in, or no key for the one chosen. */
-export const NO_MODEL = /no api key found|no models? (?:are |is )?available|no model selected|model not available/i;
+export const NO_MODEL = /no api key (?:found|for)|no models? (?:are |is )?available|no model selected|model not available/i;
 
 async function models(): Promise<ModelInfo[]> {
   const runtime = await ModelRuntime.create(modelOptions);
@@ -528,6 +529,22 @@ async function models(): Promise<ModelInfo[]> {
     ...(model.id === preferred?.id && model.provider === preferred.provider ? { engineDefault: true } : {}),
     ...(model.contextWindow ? { contextWindow: model.contextWindow } : {}),
   }));
+}
+
+/** One plain call, no tools and no session: a short title for a new conversation (protocol.ts titlePrompt). */
+async function title(job: { goal: string; reply: string; model: string | null }): Promise<string> {
+  const runtime = await ModelRuntime.create(modelOptions);
+  const slash = job.model?.indexOf("/") ?? -1;
+  const chosen = job.model && slash > 0 ? runtime.getModel(job.model.slice(0, slash), job.model.slice(slash + 1)) : undefined;
+  const model = chosen ?? await engineDefault(runtime, SettingsManager.create(cwd, agentDir));
+  if (!model) throw new Error("No model to name the conversation with");
+  const prompt = titlePrompt(job.goal, job.reply);
+  const thinking = titleThinkingLevel(model);
+  // Too small and too unique to reuse a cached prefix or to write a cache nobody reads.
+  const answer = await runtime.completeSimple(model, { systemPrompt: prompt.system, messages: [{ role: "user", content: prompt.user, timestamp: Date.now() }] },
+    { maxTokens: 1024, cacheRetention: "none", signal: AbortSignal.timeout(30_000), ...(thinking !== "off" ? { reasoning: thinking } : {}) });
+  if (answer.stopReason === "error" || answer.stopReason === "aborted") throw new Error(answer.errorMessage ?? "The model did not answer");
+  return answer.content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("");
 }
 
 async function shutdown(): Promise<never> {
@@ -571,6 +588,11 @@ process.on("message", async (message: ToWorker) => {
     }
   } else if (message.type === "release") {
     void close(message.thread);
+  } else if (message.type === "title") {
+    title(message).then(
+      (text) => send({ type: "title_result", id: message.id, title: text }),
+      (error: unknown) => send({ type: "title_result", id: message.id, error: error instanceof Error ? error.message : String(error) }),
+    );
   } else if (message.type === "models") {
     models().then(
       (list) => send({ type: "models_result", id: message.id, models: list }),

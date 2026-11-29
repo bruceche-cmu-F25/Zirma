@@ -8,6 +8,7 @@
  * user's own `mail.send`.
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import type { Proposal, Run, StateResponse } from "@zirma/protocol";
 import type { MailCategory, MailDetail, MailMessage, MailSent, MailSnapshot, SendInput } from "@zirma/module-mail/types";
 import { api, newRequestId } from "./api.ts";
@@ -15,7 +16,8 @@ import { NewMail } from "./NewMail.tsx";
 import { outcomeText } from "./Inbox.tsx";
 import { Linked, OutLink } from "./Linked.tsx";
 import { SourceBar } from "./SourceBar.tsx";
-import { Icon } from "./shell/icons.tsx";
+import { Icon, type IconName } from "./shell/icons.tsx";
+import "./side-tree.css";
 import { Select } from "./shell/Select.tsx";
 import { PHONE, useMedia } from "./shell/layout.ts";
 import { useRowSwipe } from "./swipe.ts";
@@ -30,6 +32,9 @@ const FILTERS: Array<[Filter, Key]> = [
   ["inbox", "mail.inbox"], ["unread", "mail.unread"],
   ["favorites", "mail.favorites"], ["important", "mail.important"], ["drafts", "mail.drafts"],
 ];
+
+/** The places in the sidebar (workspace-architecture.md §6, a page's own sidebar). */
+const FILTER_ICONS: Record<Filter, IconName> = { inbox: "inbox", unread: "mail", favorites: "star", important: "flag", drafts: "write" };
 
 const CATEGORIES: Array<[CategoryFilter, Key]> = [
   ["all", "mail.allCategories"], ["primary", "mail.primary"], ["social", "mail.social"],
@@ -291,6 +296,8 @@ interface ReaderProps {
   canSend: boolean;
   favorite: FavoriteProps;
   archive: ArchiveProps;
+  /** Whether new mail from this sender is told (Settings → Reminders), and how to change that. */
+  watch: WatchProps;
   line: PageLine;
   acts: Acts;
   /** The draft has just come from Zirma, and has not been written out yet. */
@@ -311,7 +318,16 @@ function MailBack({ onBack }: { onBack: () => void }) {
   );
 }
 
-function Reader({ message, draft, writing, sent, canSend, favorite, archive, line, acts, written, onWritten, onDraft, onOwn, onBack }: ReaderProps) {
+interface WatchProps { watching: boolean; pending: boolean; onChange(on: boolean): void }
+
+/** "Remind me when they write": the sender joins the reminders' list (docs/design/reminders.md §5). */
+function WatchButton({ watching, pending, onChange }: WatchProps) {
+  return watching
+    ? <button type="button" className="ghost small mail-watch" aria-pressed="true" disabled={pending} title={t("rem.mail.unwatch")} onClick={() => onChange(false)}><Icon name="check" />{t("rem.mail.watching")}</button>
+    : <button type="button" className="ghost small mail-watch" aria-pressed="false" disabled={pending} onClick={() => onChange(true)}>{t("rem.mail.watch")}</button>;
+}
+
+function Reader({ message, draft, writing, sent, canSend, favorite, archive, watch, line, acts, written, onWritten, onDraft, onOwn, onBack }: ReaderProps) {
   const [detail, setDetail] = useState<MailDetail | "loading" | "gone">("loading");
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -352,6 +368,7 @@ function Reader({ message, draft, writing, sent, canSend, favorite, archive, lin
       <div className="mail-message-actions">
         <FavoriteButton {...favorite} />
         <ArchiveButton {...archive} />
+        <WatchButton {...watch} />
         {message.localSaved && !message.starred && favorite.canModify &&
           <button type="button" className="ghost small" disabled={favorite.pending} onClick={() => favorite.onChange(message, true)}>{t("mail.favorite.sync")}</button>}
         {!favorite.canModify && <a className="small" href="#p=core.settings">{t("mail.favorite.enable")}</a>}
@@ -385,9 +402,11 @@ function Reader({ message, draft, writing, sent, canSend, favorite, archive, lin
   );
 }
 
-export function Mail({ snapshot, state, line, focus, onFocused, refresh }: {
+export function Mail({ snapshot, state, line, focus, onFocused, refresh, side }: {
   snapshot: MailSnapshot | undefined; state: StateResponse; line: PageLine;
   refresh(): void;
+  /** The app sidebar's slot while it has room (PageDef.side): the places go there, as Notes' tree does. */
+  side?: HTMLElement | null;
   /** A letter to open (`<account>|<id>`), asked for from another page. */
   focus?: string | null; onFocused?(): void;
 }) {
@@ -545,6 +564,22 @@ export function Mail({ snapshot, state, line, focus, onFocused, refresh }: {
   const archiveProps = (message: MailMessage): ArchiveProps => ({
     message, canModify: canModify(message), pending: archiving.includes(messageKey(message)), onArchive: archive,
   });
+  // Reminders of new mail from a sender: the list lives in the settings, so every device shows the same.
+  const [watchPending, setWatchPending] = useState(false);
+  const watchProps = (message: MailMessage): WatchProps => {
+    const senders = state.settings.reminders?.mail.senders ?? [];
+    const address = message.fromEmail.toLowerCase();
+    return {
+      watching: senders.includes(address), pending: watchPending,
+      onChange: (on) => {
+        setWatchPending(true);
+        setActionError(null);
+        api.settings({ reminders: { mail: { senders: on ? [...senders, address] : senders.filter((known) => known !== address) } } })
+          .catch((reason: Error) => setActionError(reason.message))
+          .finally(() => setWatchPending(false));
+      },
+    };
+  };
 
   const thingOf = (draft: Draft) => answers(draft) ?? COMPOSE;
   const pickedFor = (draft: Draft): Picked => {
@@ -647,7 +682,7 @@ export function Mail({ snapshot, state, line, focus, onFocused, refresh }: {
   const replied = new Set(sentMail.filter((sent) => sent.replyTo && sent.state === "done").map((sent) => `${sent.account}|${sent.replyTo}`));
   const pane = open ? (
     <Reader key={picked} message={open} draft={draftFor(messageKey(open))} writing={isWriting(messageKey(open), open.id)}
-      favorite={favoriteProps(open)} archive={archiveProps(open)}
+      favorite={favoriteProps(open)} archive={archiveProps(open)} watch={watchProps(open)}
       sent={sentMail.filter((sent) => sent.replyTo === open.id && sent.account === open.account)}
       canSend={sources.find((source) => source.account === open.account)?.canSend ?? false}
       line={line} acts={acts} {...shownWritten(draftFor(messageKey(open)))} onDraft={draftReply(open)} onOwn={ownReply(open)} onBack={() => setPicked(null)} />
@@ -672,9 +707,23 @@ export function Mail({ snapshot, state, line, focus, onFocused, refresh }: {
   const needsConnection = !sources.length || sources.some((source) => source.error);
   const sourceBar = <SourceBar module="mail" mark="gmail" sources={sources} notConnected={t("src.notConnected.mail")} />;
   const chooseView = (view: Filter) => { setFilter(view); setPicked(null); };
+  // In the sidebar: a new letter on top, then the places with their counts (workspace-architecture.md §6).
+  const inSide = !!side && !phone;
+  const sideNav = inSide && createPortal(
+    <nav className="st-list" aria-label={t("mail.filters")}>
+      <button type="button" className="st-node" onClick={startNew}><span className="st-space" /><Icon name="plus" /><span className="st-name">{t("mail.new")}</span></button>
+      {hasViews && FILTERS.map(([id, label]) => (
+        <button type="button" key={id} className="st-node" aria-current={filter === id ? "true" : undefined} onClick={() => chooseView(id)}>
+          <span className="st-space" /><Icon name={FILTER_ICONS[id]} /><span className="st-name">{t(label)}</span><span className="st-count">{count(id) || ""}</span>
+        </button>
+      ))}
+    </nav>,
+    side,
+  );
 
   return (
-    <section className="mail" data-composing={ownCompose || undefined} aria-label={t("page.mail")}>
+    <section className="mail" data-composing={ownCompose || undefined} data-side={inSide || undefined} aria-label={t("page.mail")}>
+      {sideNav}
       {phone ? (
         <div className="mail-toolbar mail-phone-toolbar">
           <div className="mail-phone-row">
@@ -692,7 +741,7 @@ export function Mail({ snapshot, state, line, focus, onFocused, refresh }: {
               <button type="button" popoverTarget={moreId} popoverTargetAction="hide" aria-label={t("common.close")}><Icon name="close" /></button>
             </div>
             <button type="button" className="mail-phone-draft" popoverTarget={moreId} popoverTargetAction="hide"
-              aria-pressed={line.about === "mail:compose"} onClick={compose}><Icon name="alfred" />{t("mail.compose")}</button>
+              aria-pressed={line.about === "mail:compose"} onClick={compose}>{t("mail.compose")}</button>
             {!needsConnection && sourceBar}
           </div>}
         </div>
@@ -701,20 +750,20 @@ export function Mail({ snapshot, state, line, focus, onFocused, refresh }: {
           {sourceBar}
           <div className="mail-toolbar-actions">
             {hasViews && <button type="button" className="mail-compose" aria-pressed={line.about === "mail:compose"} onClick={compose}>{t("mail.compose")}</button>}
-            <button type="button" className="mail-new" onClick={startNew}><Icon name="plus" />{t("mail.new")}</button>
+            {!inSide && <button type="button" className="mail-new" onClick={startNew}><Icon name="plus" />{t("mail.new")}</button>}
           </div>
         </div>
       )}
       {hasViews && (
         <>
           {!phone && <div className="mail-filterbar">
-            <div className="mail-filters" role="group" aria-label={t("mail.filters")}>
+            {!inSide && <div className="mail-filters" role="group" aria-label={t("mail.filters")}>
               {FILTERS.map(([id, label]) => (
                 <button type="button" key={id} aria-pressed={filter === id} onClick={() => chooseView(id)}>
                   {t(label)} <span className="count">{count(id)}</span>
                 </button>
               ))}
-            </div>
+            </div>}
             {filter !== "drafts" && (
               <span className="mail-category">
                 <span aria-hidden="true">{t("mail.category")}</span>

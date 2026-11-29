@@ -19,6 +19,7 @@ function setup() {
   const root = mkdtempSync(join(tmpdir(), "zirma-notes-test-"));
   const module = createNotesModule({ defaultRoot: root });
   const world: World = openWorld(":memory:", [...CORE_MIGRATIONS, ...module.migrations]);
+  world.db.prepare("INSERT INTO core_settings (key, value, updated_at) VALUES ('locale', '\"en\"', '2026-01-01T00:00:00Z')").run();
   const { library, id } = module.library(world);
   const write = (path: string, text: string) => { mkdirSync(join(root, path, ".."), { recursive: true }); writeFileSync(join(root, `${path}.md`), text); };
   const index = () => indexLibrary(world, library);
@@ -47,7 +48,7 @@ test("the index lists pages in pages, folders as pages, skips hidden things, and
   index();
   const snapshot = module.snapshot!(world) as NotesSnapshot;
   const byId = new Map(snapshot.pages.map((page) => [page.id, page]));
-  assert.deepEqual([...byId.keys()].sort(), ["手冲", "手冲/V60 参数", "只有文件夹", "只有文件夹/里面", "只有文件夹/里面/一页", "项目", `${ZIRMA_DIR}/咖啡`].sort());
+  assert.deepEqual([...byId.keys()].sort(), ["手冲", "手冲/V60 参数", "只有文件夹", "只有文件夹/里面", "只有文件夹/里面/一页", "项目", `${ZIRMA_DIR}/咖啡`, `${ZIRMA_DIR}/About you`].sort());
   assert.equal(byId.get("手冲/V60 参数")!.parent, "手冲");
   assert.equal(byId.get("手冲")!.icon, "cup");
   assert.equal(byId.get("只有文件夹")!.file, false);
@@ -207,8 +208,37 @@ test("pages in pages: a new sub-page makes the folder, a move takes the sub-page
   assert.ok(existsSync(join(root, "手冲 2/手冲/V60 参数.md")));
   op("note.delete", { id: "手冲 2" });
   const ids = (module.snapshot!(world) as NotesSnapshot).pages.map((page) => page.id);
-  assert.deepEqual(ids, []);
+  assert.deepEqual(ids, [`${ZIRMA_DIR}/About you`], "only the empty page about the user is left");
   assert.ok(readdirSync(join(root, ".trash")).length >= 1);
+});
+
+test("the order pages are dragged into is kept, follows a rename, and resets when a page moves under another", () => {
+  const { op, world, module } = setup();
+  for (const title of ["甲", "乙", "丙"]) op("note.create", { title });
+  op("note.create", { parent: "甲", title: "子" });
+  const order = (parent: string | null) => (module.snapshot!(world) as NotesSnapshot).pages
+    .filter((page) => page.parent === parent && !page.zirma)
+    .sort((a, b) => (a.rank ?? Infinity) - (b.rank ?? Infinity) || a.title.localeCompare(b.title)).map((page) => page.id);
+  const byName = order(null);
+  assert.equal(new Set(byName).size, 3, "never placed: by name");
+  assert.deepEqual(op("note.order", { parent: null, ids: ["丙", "甲", "乙", "甲/子", "没有"] }), { ok: true, ids: ["丙", "甲", "乙"] }, "only the pages directly under it");
+  assert.deepEqual(order(null), ["丙", "甲", "乙"]);
+  op("note.order", { parent: "甲", ids: ["甲/子"] });
+  op("note.move", { id: "甲", title: "甲甲" });
+  assert.deepEqual(order(null), ["丙", "甲甲", "乙"], "a rename keeps its place");
+  assert.equal((module.snapshot!(world) as NotesSnapshot).pages.find((page) => page.id === "甲甲/子")!.rank, 0, "the pages under it keep theirs");
+  const [renamed] = listHistory(world, "甲甲");
+  assert.deepEqual(op("note.undo", { entry: renamed.id }), { ok: true });
+  assert.deepEqual(order(null), ["丙", "甲", "乙"], "taken back, it is still in its place");
+  op("note.move", { id: "丙", parent: "乙" });
+  assert.deepEqual(order(null), ["甲", "乙"]);
+  assert.equal((module.snapshot!(world) as NotesSnapshot).pages.find((page) => page.id === "乙/丙")!.rank, null, "moved under another: after the pages there");
+  assert.ok(op("note.order", { parent: ZIRMA_DIR, ids: [] }).error, "Zirma's pages are not reordered");
+  op("note.delete", { id: "甲" });
+  op("note.create", { title: "甲" });
+  const rank = (id: string) => (module.snapshot!(world) as NotesSnapshot).pages.find((page) => page.id === id)?.rank;
+  assert.equal(rank("甲"), null, "a new page by a deleted one's name does not take its old place");
+  assert.equal(world.db.prepare("SELECT count(*) AS n FROM note_order WHERE id = '甲' OR id LIKE '甲/%'").get()!.n, 0, "nothing left behind for it or the pages under it");
 });
 
 test("a change is taken back while its lines are as it left them, and put back again", () => {

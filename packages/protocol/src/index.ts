@@ -94,7 +94,8 @@ export interface RunRequest {
   /** For `permission`: exactly what would happen, such as a file's diff. */
   detail?: string;
   /** What `detail` is, when it is not a diff: a shell command, shown whole. */
-  detailKind?: "command";
+  /** `command`: the detail is a shell command; `site`: it is a web address, and "always" allows its site. */
+  detailKind?: "command" | "site";
   /** For a command: what answering `always` allows for the rest of the session (that command, also with more arguments). */
   grant?: string;
   createdAt: string;
@@ -124,6 +125,8 @@ export interface Run {
 /** The page a request came from: its view, title, one line of what it shows, and what was selected on it. */
 export interface ViewContext {
   view: string; title?: string; summary?: string; selection?: { id: string; title?: string };
+  /** What is open on the page, when it shows one thing among many (a note): what "this page" means in the question. */
+  open?: { id: string; title?: string };
   /** Said out loud (quick talk): a transcript, and the reply is read aloud. `view` is `core.voice` when asked from no page. */
   spoken?: true;
 }
@@ -367,6 +370,32 @@ export interface UserSettings {
   character: "ana" | "kata";
   /** What the assistant is called; null: the character's own name. */
   assistantName: string | null;
+  /** What Zirma reminds the user of, and how early (docs/design/reminders.md §5). Absent from an older home node. */
+  reminders?: ReminderSettings;
+}
+export interface ReminderSettings {
+  /** Events with a time: minutes before they start (5, 10, 15, 30, 60). */
+  events: { on: boolean; beforeMin: number };
+  /** Todos with an hour: minutes before it (15, 30, 60, 120, 180). */
+  todos: { on: boolean; beforeMin: number };
+  /** New mail from these addresses, and what Gmail marks important when `important` is on; `since` is the node's. */
+  mail: { senders: string[]; important: boolean; since: string | null };
+}
+/** A reminder as a notice carries it (kind `reminder`): one or more things about to happen, told together. */
+export interface ReminderItem {
+  source: "event" | "todo" | "mail";
+  /** The event's, todo's or message's id. */
+  id: string;
+  title: string;
+  /** When it happens (an event's start, a todo's hour), or when the mail came. ISO. */
+  at: string;
+  location?: string;
+  meeting?: boolean;
+  /** A message's sender, and the mailbox it came to. */
+  from?: string;
+  account?: string;
+  /** A todo's area (an area id). */
+  area?: string;
 }
 export interface VoiceSettings {
   /** The Mac's figure reads out what it says. Replies to quick talk are always read out, unless muted. */
@@ -380,7 +409,13 @@ export interface VoiceSettings {
   /** Words given to the speech model with every recording (at most 40). */
   words: string[];
 }
-export interface SettingsRequest { requestId: string; patch: Omit<Partial<UserSettings>, "voice"> & { voice?: Partial<VoiceSettings> } }
+export interface SettingsRequest {
+  requestId: string;
+  patch: Omit<Partial<UserSettings>, "voice" | "reminders"> & {
+    voice?: Partial<VoiceSettings>;
+    reminders?: { events?: Partial<ReminderSettings["events"]>; todos?: Partial<ReminderSettings["todos"]>; mail?: Partial<Omit<ReminderSettings["mail"], "since">> };
+  };
+}
 
 /** A voice Zirma can speak in (`GET /api/voice`). */
 export type SpeechService = "elevenlabs" | "inworld" | "boson";
@@ -480,6 +515,11 @@ export interface SubmitRunRequest {
   requestId: string; goal: string; conversationId?: string; context?: ViewContext;
   /** Ids of files uploaded for this message (at most 10). */
   attachments?: string[];
+  /** Only without `conversationId`: the model (`provider/model`), thinking level and speed the new conversation is
+   * made with, picked before its first message. Later changes go through POST /api/conversations/:id. */
+  model?: string | null;
+  thinking?: ThinkingLevel | null;
+  speed?: "fast" | null;
 }
 export interface SubmitRunResponse { run: Run; replayed: boolean }
 /** Sources consulted during this edition. Null means there is no attributable successful read of that source.
@@ -678,7 +718,9 @@ export interface Automation {
   instruction: string;
   /** When it fires next; null when it is off. */
   nextAt: string | null;
-  lastRun: { id: string; state: RunState; at: string; reply: string | null } | null;
+  /** `error`: why it failed (the run's code). `tries`: which try of its slot this was, when not the first.
+   * `retryAt`: when it is tried again, while another try is coming (a firing that failed before doing anything). */
+  lastRun: { id: string; state: RunState; at: string; reply: string | null; error?: string; tries?: number; retryAt?: string } | null;
 }
 export interface AutomationHistory { runs: Run[]; nextCursor: string | null }
 export interface NewAutomationRequest { requestId: string; name: string; goal: string; schedule: Schedule; enabled?: boolean }
@@ -769,7 +811,8 @@ export interface ModelSignIn {
  * node's machine. No secret ever appears in a response.
  *
  *   GET  /api/connections/mcp                        McpConnectorsResponse (a server not looked at lately is `checking`: ask again)
- *   POST /api/connections/mcp                        NewMcpConnector -> McpConnector (from the catalog, or the user's own)
+ *   POST /api/connections/mcp                        NewMcpConnector -> McpConnector (from the catalog, this Mac, the registry, or the user's own)
+ *   POST /api/connections/mcp/search                 { query } -> McpSearchResponse (asks the MCP Registry)
  *   POST /api/connections/mcp/:name/login            -> McpSignIn (open its `url` in the system browser)
  *   GET  /api/connections/mcp/flows/:id              McpSignIn (poll while `waiting`)
  *   POST /api/connections/mcp/flows/:id/cancel       -> McpSignIn
@@ -811,11 +854,51 @@ export interface McpCatalogItem {
   /** Already among the user's connectors. */
   added: boolean;
 }
-export interface McpConnectorsResponse { servers: McpConnector[]; catalog: McpCatalogItem[]; /** `mcp.json` could not be read. */ error?: string }
-/** From the catalog: `catalog` (and `token` when it takes one). The user's own: `name` with `url` or `command`;
- * `headers` and `env` are secrets and are kept in the keychain. */
+/** An MCP server another agent on this Mac has (Claude, Cursor, Codex…) and Zirma does not. No secret is in it. */
+export interface FoundMcpServer {
+  /** What `add` takes as `found`. */
+  id: string;
+  name: string;
+  kind: "http" | "stdio";
+  /** Its address or command line, with credentials masked. */
+  where: string;
+  /** The agent it was found in. */
+  place: string;
+}
+export interface McpConnectorsResponse {
+  servers: McpConnector[]; catalog: McpCatalogItem[];
+  /** Servers other agents on this Mac have. */
+  found: FoundMcpServer[];
+  /** `mcp.json` could not be read. */
+  error?: string;
+}
+/** Something a server needs before it is added: a header for an address, an environment variable for a command. */
+export interface McpInput { name: string; kind: "header" | "env"; description?: string; secret: boolean }
+/** A server in the MCP Registry that Zirma can add: by its address, or by running its npm or PyPI package. */
+export interface McpSearchResult {
+  /** Its registry name (`io.github.owner/server`), what `add` takes as `registry`. */
+  id: string;
+  title: string;
+  description: string;
+  kind: "http" | "stdio";
+  where: string;
+  /** Its website or repository. */
+  page?: string;
+  /** What the user gives when adding it; kept in the keychain. */
+  inputs: McpInput[];
+  added: boolean;
+}
+export interface McpSearchResponse { results: McpSearchResult[] }
+/** From the catalog: `catalog` (and `token` when it takes one). From this Mac: `found`. From the registry:
+ * `registry`, with `values` for its inputs. The user's own: `name` with `url` or `command`; `headers`, `env` and
+ * `values` are secrets and are kept in the keychain. */
 export interface NewMcpConnector {
   catalog?: string; token?: string;
+  found?: string;
+  registry?: string; values?: Record<string, string>;
+  /** For a registry server that runs on this Mac: the command the user was shown and said yes to (`where`). It must
+   * still be what the registry says, or nothing is added. */
+  runs?: string;
   name?: string; url?: string; command?: string; args?: string[];
   headers?: Record<string, string>; env?: Record<string, string>;
 }
@@ -864,6 +947,48 @@ export interface SkillSearchResult {
   added: boolean;
 }
 export interface SkillSearchResponse { results: SkillSearchResult[] }
+
+/** Settings → Web (`GET /api/web`, docs/design/web.md §4): one of the search services Zirma knows. */
+export interface WebService {
+  id: string;
+  title: string;
+  /** Its name on the Chinese page, when it has its own there ("博查" for Bocha). */
+  zhTitle?: string;
+  about: { zh: string; en: string };
+  /** `nothing`: works as it is (a key may still raise its limit); `key`: unused until a key is given; `address`: one
+   * the user runs themself, unused until its address is given. */
+  needs: "nothing" | "key" | "address" | "model";
+  /** For one that searches with a model's API key: Pi's id of that provider. `hasKey` says whether Models has one. */
+  modelProvider?: string;
+  /** Where the user makes a key (or, for one that needs an address, how to set one up). */
+  keyPage?: string;
+  hasKey: boolean;
+  /** The address of one the user runs themself. */
+  address?: string;
+  /** Searches it answered (or pages it read) today. */
+  today: number;
+  /** It said its limit was reached today; it is tried after the others until tomorrow. */
+  limited?: boolean;
+  /** A connector's search tool, not a service Zirma itself knows: no key, and its name is the connector's. */
+  connector?: boolean;
+}
+export interface WebRecord { at: string; kind: "search" | "open"; what: string; provider?: string }
+export interface WebResponse {
+  on: boolean;
+  /** The search services in use, by id, in the order they are tried. */
+  search: string[];
+  /** Every search service there is to use: Zirma's own, then the connectors' search tools. */
+  services: WebService[];
+  /** The reading services in use, by id, in order: tried when Zirma cannot read a page itself. */
+  read: string[];
+  readers: WebService[];
+  /** Sites whose pages open without asking. */
+  sites: string[];
+  /** The latest searches and opened pages, newest first. */
+  records: WebRecord[];
+}
+/** `POST /api/web/test/:id`: one search with one service, or for a reading service, one page read. */
+export interface WebTestResponse { results: Array<{ title: string; url: string; snippet: string; published?: string }>; ms: number; page?: { title: string | null; chars: number } }
 export interface SkillUpdatesResponse { /** Ids of the skills with a newer version. */ updates: string[]; /** Ids that could not be asked about. */ failed: string[] }
 
 /** Whether a model can write faster for a higher price, and how its provider is asked: Anthropic's fast mode
