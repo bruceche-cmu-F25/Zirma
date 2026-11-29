@@ -1,0 +1,126 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import type { StateResponse } from "@zirma/protocol";
+import { ApiError, api } from "../api.ts";
+import { desktop } from "../desktop.ts";
+import type { About, PageLine, Picked } from "../shell/about.ts";
+import { continues } from "../shell/ask.ts";
+import type { PageView } from "../shell/pages.tsx";
+import { firstSentences, forSpeech, say, voiceSettings } from "../speech/voice.ts";
+import { useQuickTalk, type QuickTalk } from "../voice/useQuickTalk.ts";
+import type { TalkFields } from "./talkFields.ts";
+import type { Arrangement, Frame } from "./useArrangement.ts";
+import type { Route } from "./usePages.ts";
+
+export interface Talk {
+  /** Says something to Zirma from outside its panel (the ask bar, the palette). It joins the open conversation
+   * while that is recent, going straight into a turn that is still running; otherwise it starts a new one. */
+  ask(text: string, attachments?: string[]): Promise<void>;
+  /** From the palette: the answer comes out of the ask bar when it is there, else in the panel. */
+  askAnywhere(text: string): void;
+  /** What the user picked on the page to say something about: the bar's next words go to it (shell/about.ts). */
+  about: About | null;
+  setAbout(about: About | null): void;
+  /** What a page is given to ask about one thing on it. */
+  line: PageLine;
+  /** Where you talk to Zirma, with the cursor in it: the ask bar when it is there (talking does not need the panel),
+   * else the panel's composer. ⌘J, and the Mac app's hotkey. */
+  focus(toggle?: boolean): void;
+  /** For TalkFieldsContext: the ask bar and the composer put their fields here. */
+  fields: RefObject<TalkFields>;
+  /** Quick talk on a phone (docs/design/voice.md §1.1): hold the Zirma bubble, say it, let go. It joins the open
+   * conversation while that is recent; the reply is said out loud and shows in the ask bar. */
+  quick: QuickTalk;
+}
+
+/** Talking to Zirma from the workspace: in words (the ask bar, the palette), about a thing on the page, or aloud. */
+export function useTalk({ state, route, view, pageKey, arrangement, frame }: {
+  state: StateResponse;
+  route: Pick<Route, "selected" | "go">;
+  /** The page a question is asked from. */
+  view: PageView | undefined;
+  pageKey: string | undefined;
+  arrangement: Pick<Arrangement, "phone" | "showZirma" | "showBar" | "setAsking">;
+  frame: Pick<Frame, "solo" | "barHere">;
+}): Talk {
+  const { conversations, runs } = state;
+  const { selected, go } = route;
+  const { phone, showZirma, showBar, setAsking } = arrangement;
+  const { solo, barHere } = frame;
+  // The same page and facts are the same context, whichever render they came from.
+  const contextKey = view ? JSON.stringify(view.context) : "";
+  const context = useMemo(() => (contextKey ? JSON.parse(contextKey) as PageView["context"] : undefined), [contextKey]);
+
+  const ask = useCallback(async (text: string, attachments?: string[]) => {
+    const target = continues(conversations.find((conversation) => conversation.id === selected), Date.now());
+    const submit = () => api.submit(text, target ?? undefined, context, attachments).then(({ run }) => { if (run.conversationId !== selected) go({ selected: run.conversationId }); });
+    const working = target ? runs.find((run) => run.conversationId === target && run.state === "running") : undefined;
+    // A turn that asked a question takes these words as its answer: as a new message they would queue behind it.
+    const asking = target ? runs.find((run) => run.conversationId === target && run.request?.kind === "input") : undefined;
+    // Words can join the turn that is working; files cannot, so with files it is the next message.
+    if ((!working && !asking) || attachments?.length) return submit();
+    // It may have just finished: then it goes as a new message.
+    const orSubmit = (reason: unknown) => {
+      if (reason instanceof ApiError && reason.status === 409) return submit();
+      throw reason;
+    };
+    if (asking) await api.respond(asking.id, asking.request!.id, text).then(() => undefined, orSubmit);
+    else await api.steer(working!.id, text).then(() => undefined, orSubmit);
+  }, [conversations, runs, selected, go, context]);
+
+  const askAnywhere = useCallback((text: string) => {
+    if (phone && !solo) setAsking(true);
+    else if (!barHere) showZirma();
+    ask(text).catch(() => {});
+  }, [ask, phone, solo, barHere, showZirma, setAsking]);
+
+  const [about, setAbout] = useState<About | null>(null);
+  useEffect(() => setAbout(null), [pageKey]);
+  const attach = useCallback((next: About | null) => {
+    setAbout(next);
+    // The bar is where the words are written.
+    if (next) showBar();
+  }, [showBar]);
+  /** A question about one thing on the page. It joins the open conversation only while that is recent and at rest. */
+  const askPicked = useCallback(async (goal: string, picked: Picked) => {
+    const open = conversations.find((conversation) => conversation.id === selected);
+    const target = open && !open.busy && !open.attention ? continues(open, Date.now()) : null;
+    const { run } = await api.submit(goal, target ?? undefined, context ? { ...context, selection: picked } : undefined);
+    if (run.conversationId !== selected) go({ selected: run.conversationId });
+    return run.id;
+  }, [conversations, selected, go, context]);
+  const revisePicked = useCallback(async (proposalId: string, text: string, picked: Picked) => {
+    const { run } = await api.revise(proposalId, text, context ? { ...context, selection: picked } : undefined);
+    if (run && run.conversationId !== selected) go({ selected: run.conversationId });
+    return run?.id ?? null;
+  }, [selected, go, context]);
+  const line = useMemo<PageLine>(() => ({ about: about?.key ?? null, attach, ask: askPicked, revise: revisePicked }), [about?.key, attach, askPicked, revisePicked]);
+
+  const fields = useRef<TalkFields>({ bar: null, composer: null });
+  const focus = useCallback((toggle = false) => {
+    const bar = fields.current.bar;
+    if (bar) {
+      if (toggle && document.activeElement === bar) bar.blur();
+      else bar.focus();
+      return;
+    }
+    showZirma();
+    // The composer is drawn with the panel, a frame from now.
+    requestAnimationFrame(() => fields.current.composer?.focus());
+  }, [showZirma]);
+  useEffect(() => desktop?.onFocusComposer(() => focus()), [focus]);
+
+  const quick = useQuickTalk({
+    conversation: () => continues(conversations.find((conversation) => conversation.id === selected), Date.now()) ?? undefined,
+    remember: (id) => { if (id !== selected) go({ selected: id }); },
+    context: () => context ?? { view: "core.voice" },
+    runs,
+    onReply: (run) => {
+      setAsking(true);
+      if (run.request) return;
+      const reply = run.outcome?.reply;
+      if (reply && !voiceSettings().muted) void say(firstSentences(forSpeech(reply), 2).text, { key: `reply:${run.id}` });
+    },
+  });
+
+  return { ask, askAnywhere, about, setAbout, line, focus, fields, quick };
+}
