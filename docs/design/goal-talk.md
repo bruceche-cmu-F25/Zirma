@@ -3,7 +3,7 @@
 > 状态：v0.2（2026-11-28），**待你看**。没有代码。
 > 这是 `goals.md` 4.0「先聊清楚」的工程设计：它说要什么，这里说怎么搭。
 > v0.2 的改动：你逐条答了 `goals.md` v0.11 的九条，这份跟着改。聊是正常的对话，不是一问一答的流程；核心是笔记里的一页，不再是带编号的八个小节；默认联网；一个目标三条对话，不是一条（为了对话装不下的时候不丢要紧的话）。
-> 它取代 `job-web.md`（按「后台任务」写的草案，没合进主干）。
+> 它取代 `job-web.md`（按「后台任务」写的草案；2026-11-28 和这份一起作为草案合进了主干，以这份为准）。
 > 依据：`goals.md` 4.0、4.4、4.5、4.12；`align.md`（推敲）；`web.md` §3.3、§5；`packages/server/src/{profiles,commands,files}.ts`；`packages/core/src/{schema,executor,runs}.ts`；`packages/module-kit/src/index.ts`；`packages/ui/src/{Conversation,attach}.tsx`；`packages/engine-pi/src/worker.ts`；Pi 自带的 `docs/compaction.md`。
 > 标记：**【事实】** 读代码或文档核实过；**【没核实】** 动手前要查；没有标记的是本草案的【建议】。
 
