@@ -265,14 +265,38 @@ test("a run remembers the page it was asked from and hands it to the engine; a m
 
   // Said out loud: kept, and only as `true`.
   assert.deepEqual(submitRun(w, { requestId: "r3", goal: "明天三点交材料", profile: "tasks", context: { view: "core.voice", spoken: true } }).run.context, { view: "core.voice", spoken: true });
-  for (const bad of [{ view: "Todo List" }, { view: "todo.list", summary: "x".repeat(301) }, { view: "todo.list", selection: {} }, { view: "core.voice", spoken: "yes" }, "todo.list", [1]]) {
+  // What is open on the page (a note, named by its path, which may be long) comes along too.
+  const open = { view: "note.list", title: "Notes", open: { id: `手冲/${"参数".repeat(60)}`, title: "参数" } };
+  assert.deepEqual(submitRun(w, { requestId: "r4", goal: "总结这一页", profile: "tasks", context: open }).run.context, open);
+  for (const bad of [{ view: "Todo List" }, { view: "todo.list", summary: "x".repeat(301) }, { view: "todo.list", selection: {} }, { view: "note.list", open: { id: "" } }, { view: "note.list", open: "手冲" },
+    { view: "note.list", open: { id: "x".repeat(1001) } }, { view: "core.voice", spoken: "yes" }, "todo.list", [1]]) {
     assert.throws(() => submitRun(w, { requestId: `bad-${JSON.stringify(bad).length}`, goal: "x", profile: "tasks", context: bad }), /Invalid view context/);
   }
 
   const seen: unknown[] = [];
   await createRunDrain(w, { submit: async (request) => { seen.push(request.context); return { reply: "ok" }; } }, { owner: "home", profiles: profiles(w) }).kick();
-  assert.equal(seen.length, 3);
-  assert.deepEqual(seen.filter(Boolean), [context, { view: "core.voice", spoken: true }], "only runs asked from a page, or by voice, carry one");
+  assert.equal(seen.length, 4);
+  assert.deepEqual(seen.filter(Boolean), [context, { view: "core.voice", spoken: true }, open], "only runs asked from a page, or by voice, carry one");
+});
+
+test("a first message can carry the model, thinking level and speed its new conversation is made with", async () => {
+  const w = world();
+  updateSettings(w, { model: "anthropic/claude-sonnet-5-5", thinking: "low" });
+  const tuned = submitRun(w, { requestId: "t1", goal: "hi", profile: "tasks", model: "openai/gpt-5.4", thinking: "high", speed: "fast" });
+  const made = getConversation(w, tuned.run.conversationId);
+  assert.deepEqual([made.model, made.thinking, made.speed], ["openai/gpt-5.4", "high", "fast"]);
+  // The same request again is the same run; with another choice it is a different request.
+  assert.equal(submitRun(w, { requestId: "t1", goal: "hi", profile: "tasks", model: "openai/gpt-5.4", thinking: "high", speed: "fast" }).replayed, true);
+  assert.throws(() => submitRun(w, { requestId: "t1", goal: "hi", profile: "tasks", model: "openai/gpt-5.5" }), RunError);
+  // Only a new conversation takes them: an open one is changed with updateConversation.
+  assert.throws(() => submitRun(w, { requestId: "t2", goal: "more", profile: "tasks", conversationId: made.id, model: "openai/gpt-5.4" }), /first message only/);
+  assert.throws(() => submitRun(w, { requestId: "t3", goal: "hi", profile: "tasks", thinking: "huge" as never }), /Unknown thinking level/);
+  assert.throws(() => submitRun(w, { requestId: "t4", goal: "hi", profile: "tasks", speed: "slow" as never }), /Unknown speed/);
+  assert.throws(() => submitRun(w, { requestId: "t5", goal: "hi", profile: "tasks", model: "no slash" }), /provider\/model/);
+  assert.equal(listConversations(w).length, 1, "a refused first message makes no conversation");
+  const seen: unknown[] = [];
+  await createRunDrain(w, { submit: async (request) => { seen.push([request.model, request.thinking]); return { reply: "ok" }; } }, { owner: "home", profiles: profiles(w) }).kick();
+  assert.deepEqual(seen, [["openai/gpt-5.4", "high"]], "the picked model and level win over the defaults");
 });
 
 test("a conversation without its own model uses the user's default model and thinking level", async () => {

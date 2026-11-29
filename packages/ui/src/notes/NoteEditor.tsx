@@ -347,6 +347,9 @@ export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, 
         return true;
       },
       handleDOMEvents: {
+        // The cursor left the words (for the bar under the page, say): they are saved now, so a question asked
+        // next is about the page as it stands.
+        blur() { void flush(); return false; },
         // A link in the words opens, in a new tab, as it does on a page you read.
         click(_view, event) {
           const link = (event.target as Element).closest?.("a.nt-link, a.nt-file") as HTMLAnchorElement | null;

@@ -10,7 +10,7 @@ import { createHash } from "node:crypto";
 import { EventEmitter } from "node:events";
 import type { DatabaseSync } from "node:sqlite";
 import { withCoreContext } from "./context.ts";
-import { CONVERSATION_ID, ConversationError, createConversation, requireOpenSession, recordUnreadReply, titleFrom, touchConversation, updateConversation } from "./conversations.ts";
+import { CONVERSATION_ID, ConversationError, checkTuning, createConversation, requireOpenSession, recordUnreadReply, titleFrom, touchConversation, updateConversation, type Speed, type ThinkingLevel } from "./conversations.ts";
 import { appendEvent, readRunEvents, type CoreEvent } from "./events.ts";
 import { attachFiles } from "./files.ts";
 import { iso, newId } from "./ids.ts";
@@ -81,6 +81,9 @@ export interface ViewContext {
   title?: string;
   summary?: string;
   selection?: { id: string; title?: string };
+  /** What is open on the page, when it shows one thing among many (a note, by its path): what "this page" means in
+   * the question. Not picked for this turn as a selection is, so the answer comes where answers come. */
+  open?: { id: string; title?: string };
   /** Said out loud, not typed (quick talk, docs/design/voice.md §1.2): the words are a transcript, and the reply
    * will be read aloud. `view` is then the page the user was on, or `core.voice` when there was none (the Mac's
    * figure, the hotkey). */
@@ -98,12 +101,16 @@ export function viewContext(input: unknown): ViewContext | null {
   if (typeof value !== "object" || typeof value.view !== "string" || !VIEW.test(value.view) || value.view.length > 64) throw new Error("Invalid view context");
   const selection = value.selection as Record<string, unknown> | undefined;
   if (selection !== undefined && (typeof selection !== "object" || typeof selection.id !== "string" || !selection.id || selection.id.length > 64)) throw new Error("Invalid view context");
+  // A note is named by its path, so this id may be as long as one.
+  const open = value.open as Record<string, unknown> | undefined;
+  if (open !== undefined && (typeof open !== "object" || open === null || typeof open.id !== "string" || !open.id || open.id.length > 1000)) throw new Error("Invalid view context");
   if (value.spoken !== undefined && value.spoken !== true) throw new Error("Invalid view context");
   return {
     view: value.view,
     ...(value.title !== undefined ? { title: text(value.title, 80) } : {}),
     ...(value.summary !== undefined ? { summary: text(value.summary, 300) } : {}),
     ...(selection ? { selection: { id: selection.id as string, ...(selection.title !== undefined ? { title: text(selection.title, 200) } : {}) } } : {}),
+    ...(open ? { open: { id: open.id as string, ...(open.title !== undefined ? { title: text(open.title, 200) } : {}) } } : {}),
     ...(value.spoken ? { spoken: true as const } : {}),
   };
 }
@@ -244,6 +251,11 @@ export interface SubmitRunInput {
   automationId?: string;
   /** Files sent with the message (files.ts), by id: uploaded before, and no other message's. */
   attachments?: readonly string[];
+  /** For a run that starts a new conversation: the model, thinking level and speed it is made with (picked
+   * before its first message). An existing conversation is changed with updateConversation instead. */
+  model?: string | null;
+  thinking?: ThinkingLevel | null;
+  speed?: Speed | null;
   now?: number;
 }
 
@@ -258,9 +270,14 @@ export function submitRun(world: World, input: SubmitRunInput): { run: Run; repl
   if (!goal || goal.length > 8000) throw new Error("Goal must be 1–8000 characters");
   const context = viewContext(input.context);
   const attachments = [...new Set(input.attachments ?? [])];
+  const tuning = { model: input.model ?? null, thinking: input.thinking ?? null, speed: input.speed ?? null };
+  const tuned = !!(tuning.model || tuning.thinking || tuning.speed);
+  if (tuned && input.conversationId !== undefined) throw new ConversationError("invalid", "A model, thinking level or speed comes with a new conversation's first message only");
+  checkTuning(tuning);
   const hash = createHash("sha256").update(JSON.stringify({
     goal, profile: input.profile, conversationId: input.conversationId ?? null, ...(context ? { context } : {}),
     ...(input.automationId ? { automationId: input.automationId } : {}), ...(attachments.length ? { attachments } : {}),
+    ...(tuned ? { tuning } : {}),
   })).digest("hex");
   const now = input.now ?? Date.now();
   return world.tx((db) => {
@@ -271,7 +288,7 @@ export function submitRun(world: World, input: SubmitRunInput): { run: Run; repl
     }
     let conversationId = input.conversationId;
     if (conversationId) { requireOpenSession(db, conversationId); touchConversation(db, conversationId, now); }
-    else conversationId = createConversation(db, { title: titleFrom(goal), now });
+    else conversationId = createConversation(db, { title: titleFrom(goal), now, ...tuning });
     const id = newId();
     db.prepare(`INSERT INTO core_runs (id, request_id, request_hash, conversation_id, goal, profile, state, created_at, updated_at, context, automation_id)
       VALUES (?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?)`).run(id, input.requestId, hash, conversationId, goal, input.profile, iso(now), iso(now), context ? JSON.stringify(context) : null, input.automationId ?? null);
