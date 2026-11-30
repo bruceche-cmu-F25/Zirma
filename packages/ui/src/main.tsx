@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { createClient } from "./api.ts";
 import { App } from "./App.tsx";
 import { ClientProvider } from "./client.tsx";
+import { CrashGuard } from "./shell/Crash.tsx";
 import { TellProvider } from "./shell/Tell.tsx";
 import { WebLockGate } from "./access/WebLockGate.tsx";
 import "./styles.css";
@@ -14,5 +15,5 @@ followVisualViewport();
 const client = createClient();
 
 createRoot(document.getElementById("root")!).render(
-  <StrictMode><ClientProvider client={client}><WebLockGate><TellProvider><App /></TellProvider></WebLockGate></ClientProvider></StrictMode>,
+  <StrictMode><CrashGuard whole><ClientProvider client={client}><WebLockGate><TellProvider><App /></TellProvider></WebLockGate></ClientProvider></CrashGuard></StrictMode>,
 );

@@ -81,8 +81,30 @@ export interface PageDef<S = unknown> {
   render(props: PageProps<S>): ReactNode;
 }
 
+/** What each of a page's lines gives when it throws: nothing to show. */
+const quiet = { badge: undefined, dot: false, summary: "", headline: "", open: undefined, suggestions: [] } as const;
+
 /** A module's page: its lines and its body get that module's snapshot, typed. The registry keeps every page as a plain
- * `PageDef`; the shell hands each page `state.modules[moduleOf(page)]`, which the key makes this module's. */
+ * `PageDef`; the shell hands each page `state.modules[moduleOf(page)]`, which the key makes this module's.
+ *
+ * The lines are drawn outside the page (the sidebar's count, the top bar, Today, the chips), where a snapshot the code
+ * did not expect would take the whole window down. So each one that throws says nothing instead, and the error is
+ * logged once; the page's body, drawn inside the page's own guard (shell/Crash.tsx), is where the failure shows. */
 export function modulePage<K extends ModuleId>(_module: K, page: PageDef<ModuleSnapshots[K] | undefined> & { key: `${K}.${string}` }): PageDef {
+  const lines = page as unknown as Record<keyof typeof quiet, ((...args: unknown[]) => unknown) | undefined>;
+  for (const name of Object.keys(quiet) as (keyof typeof quiet)[]) {
+    const line = lines[name];
+    if (!line) continue;
+    let logged = false;
+    // In place, not a copy: a page's `title` is a getter that follows the language.
+    lines[name] = (...args) => {
+      try {
+        return line(...args);
+      } catch (error) {
+        if (!logged) { logged = true; console.error(`[zirma] ${page.key}: its ${name} failed`, error); }
+        return quiet[name];
+      }
+    };
+  }
   return page as unknown as PageDef;
 }
