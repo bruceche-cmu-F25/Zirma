@@ -13,6 +13,7 @@ import type { FoundSkill, SkillContent, SkillInfo, SkillSearchResponse, SkillSea
 import { useClient } from "../../client.tsx";
 import { intlLocale, t } from "../../i18n/index.ts";
 import { Markdown } from "../../markdown/Markdown.tsx";
+import { useProblem } from "../../shell/Problem.tsx";
 
 /** How many skills a list shows before "show all": Zirma's own, and the ones found on this Mac. */
 const FEW = 10;
@@ -33,11 +34,11 @@ function Pop({ onClose, children }: { onClose(): void; children: ReactNode }) {
 function SkillCard({ skill, onClose, onRemove }: { skill: SkillInfo; onClose(): void; onRemove(): void }) {
   const api = useClient();
   const [content, setContent] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useProblem();
   const [asking, setAsking] = useState(false);
   useEffect(() => {
     let alive = true;
-    api.request<SkillContent>(`/api/skills/content?id=${encodeURIComponent(skill.id)}`).then((next) => { if (alive) setContent(next.content); }, (reason: Error) => { if (alive) setError(reason.message); });
+    api.request<SkillContent>(`/api/skills/content?id=${encodeURIComponent(skill.id)}`).then((next) => { if (alive) setContent(next.content); }, (reason: Error) => { if (alive) setError(reason); });
     return () => { alive = false; };
   }, [skill.id]);
   return (
@@ -62,7 +63,7 @@ function SkillCard({ skill, onClose, onRemove }: { skill: SkillInfo; onClose(): 
 export function Skills() {
   const api = useClient();
   const [data, setData] = useState<SkillsResponse | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useProblem();
   const [busy, setBusy] = useState<string | null>(null);
   const [viewing, setViewing] = useState<string | null>(null);
   /** One box: what is typed narrows the Mac's skills as it is typed, and is what skills.sh is asked for. */
@@ -76,13 +77,13 @@ export function Skills() {
   const alive = useRef(true);
   useEffect(() => () => { alive.current = false; }, []);
 
-  const load = useCallback(() => api.request<SkillsResponse>("/api/skills").then((next) => { if (alive.current) setData(next); }, (reason: Error) => setError(reason.message)), []);
+  const load = useCallback(() => api.request<SkillsResponse>("/api/skills").then((next) => { if (alive.current) setData(next); }, (reason: Error) => setError(reason)), []);
   useEffect(() => { void load(); }, [load]);
 
   const run = (key: string, action: () => Promise<unknown>) => {
     setError(null);
     setBusy(key);
-    return action().then(() => load(), (reason: Error) => { setError(reason.message); void load(); }).finally(() => { if (alive.current) setBusy(null); });
+    return action().then(() => load(), (reason: Error) => { setError(reason); void load(); }).finally(() => { if (alive.current) setBusy(null); });
   };
   const toggle = (skill: SkillInfo) => run(skill.id, () => api.request(`/api/skills/${skill.enabled ? "disable" : "enable"}`, { id: skill.id }));
   const remove = (skill: SkillInfo) => { setViewing(null); void run(skill.id, () => api.request("/api/skills/remove", { id: skill.id })); };
@@ -102,14 +103,14 @@ export function Skills() {
     setError(null);
     setSearching(true);
     api.request<SkillSearchResponse>("/api/skills/search", { query: query.trim() })
-      .then((next) => { if (alive.current) setResults(next.results); }, (reason: Error) => setError(reason.message))
+      .then((next) => { if (alive.current) setResults(next.results); }, (reason: Error) => setError(reason))
       .finally(() => { if (alive.current) setSearching(false); });
   };
   const check = () => {
     setError(null);
     setChecking(true);
     api.request<SkillUpdatesResponse>("/api/skills/updates", {})
-      .then((next) => { if (alive.current) setUpdates(next); }, (reason: Error) => setError(reason.message))
+      .then((next) => { if (alive.current) setUpdates(next); }, (reason: Error) => setError(reason))
       .finally(() => { if (alive.current) setChecking(false); });
   };
 

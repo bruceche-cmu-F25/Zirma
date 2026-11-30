@@ -13,7 +13,7 @@ export function stoppableRun(runs: readonly Run[]): Run | undefined {
   return queued;
 }
 
-export function StopRun({ run, onError }: { run: Run; onError(message: string | null): void }) {
+export function StopRun({ run, onError }: { run: Run; onError(problem: unknown): void }) {
   const api = useClient();
   const [requested, setRequested] = useState(false);
   const stopping = requested || run.state === "cancelling";
@@ -26,7 +26,7 @@ export function StopRun({ run, onError }: { run: Run; onError(message: string | 
       await api.cancel(run.id);
     } catch (reason) {
       setRequested(false);
-      onError((reason as Error).message);
+      onError(reason);
     }
   };
   return (

@@ -7,6 +7,7 @@ import { Linked, OutLink } from "../../markdown/Linked.tsx";
 import { t, type Key } from "../../i18n/index.ts";
 import { Select } from "../../shell/Select.tsx";
 import { addDays, key, clock, minutesIn, dayDiff, draftWhen, eventWhen, sameWhen, whenText, type Shown, type Draft, type Target } from "./model.ts";
+import { useProblem } from "../../shell/Problem.tsx";
 
 /** What opens over the calendar: a card in the middle of the window, the page blurred behind it. One event's details,
  * the event being typed, and the question before a delete are all shown this way, one at a time in the same place.
@@ -27,13 +28,13 @@ export function EventCard({ event, onClose, onEdit, onDelete, onSay }: { event: 
   const api = useClient();
   const when = whenText(event);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useProblem();
   /** Yes or no to Zirma's proposal, from where it would land. */
   const decide = (yes: boolean) => {
     if (!event.proposed) return;
     setBusy(true);
     setError(null);
-    (yes ? api.accept(event.proposed.id) : api.decline(event.proposed.id)).then(onClose, (reason: Error) => { setError(reason.message); setBusy(false); });
+    (yes ? api.accept(event.proposed.id) : api.decline(event.proposed.id)).then(onClose, (reason: Error) => { setError(reason); setBusy(false); });
   };
   return (
     <div className="ev-edit ev-view" data-k={event.k} role="dialog" aria-modal="true" aria-label={event.title}>
@@ -77,7 +78,7 @@ export function EventCard({ event, onClose, onEdit, onDelete, onSay }: { event: 
 export function DeleteAsk({ event, onClose, onDeleted }: { event: CalendarEvent; onClose(): void; onDeleted(change: CalendarPending): void }) {
   const api = useClient();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useProblem();
   const remove = () => {
     setBusy(true);
     setError(null);
@@ -86,7 +87,7 @@ export function DeleteAsk({ event, onClose, onDeleted }: { event: CalendarEvent;
       if (result.error && result.error !== "gone") return setError(t(`cal.err.${result.error}` as Key));
       onDeleted({ id: event.id, account: event.account, calendarId: event.calendarId, added: false, removed: true });
       onClose();
-    }).catch((reason: Error) => setError(reason.message)).finally(() => setBusy(false));
+    }).catch((reason: Error) => setError(reason)).finally(() => setBusy(false));
   };
   const hint = event.attendees > 1 ? t("cal.tellsGuests", { n: event.attendees - 1 }) : event.recurring ? t("cal.deleteOne") : "";
   return (
@@ -110,7 +111,7 @@ export function EventEditor({ draft, targets, k, range, onChange, onClose, onSav
 }) {
   const api = useClient();
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useProblem();
   const event = draft.event;
   const when = draftWhen(draft);
   const set = (fields: Partial<Draft>) => { setError(null); onChange({ ...draft, ...fields }); };
@@ -149,7 +150,7 @@ export function EventEditor({ draft, targets, k, range, onChange, onClose, onSav
       if (result.error && result.error !== "nothing") return setError(t(`cal.err.${result.error}` as Key));
       if (!result.error) onSaved({ ...change, id: result.id ?? change.id, ...(result.k ? { k: result.k } : {}) });
       onClose();
-    }).catch((reason: Error) => setError(reason.message)).finally(() => setSaving(false));
+    }).catch((reason: Error) => setError(reason)).finally(() => setSaving(false));
   };
 
   const hint = event && event.attendees > 1 ? t("cal.tellsGuests", { n: event.attendees - 1 }) : event?.recurring ? t("cal.onlyThis") : "";

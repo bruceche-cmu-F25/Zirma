@@ -17,6 +17,7 @@ import "./inbox-reader.css";
 import { intlLocale, t, useLocale } from "../../i18n/index.ts";
 import { snapshotOf } from "../../modules.ts";
 import { quietly } from "../../failure.ts";
+import { useProblem } from "../../shell/Problem.tsx";
 
 export interface InboxProps {
   state: StateResponse;
@@ -59,7 +60,7 @@ export function Detail({ item, onDone, onOpenConversation, conversationTitle, li
 }) {
   const api = useClient();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useProblem();
   if (useChanged(item.id)) setError(null);
   // Another item, or none: the words in the bar were about the one before.
   const lineNow = useRef(line);
@@ -69,7 +70,7 @@ export function Detail({ item, onDone, onOpenConversation, conversationTitle, li
   const act = (action: () => Promise<string | undefined | void>) => {
     setBusy(true);
     setError(null);
-    action().then((message) => onDone(message ?? undefined)).catch((reason: Error) => setError(reason.message)).finally(() => setBusy(false));
+    action().then((message) => onDone(message ?? undefined)).catch((reason: Error) => setError(reason)).finally(() => setBusy(false));
   };
   const { proposal, run, notice, edition } = item;
   const acknowledge = async () => {

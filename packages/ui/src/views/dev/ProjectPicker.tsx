@@ -5,6 +5,7 @@ import { useClient } from "../../client.tsx";
 import { desktop } from "../../desktop.ts";
 import { t } from "../../i18n/index.ts";
 import { Icon } from "../../shell/icons.tsx";
+import { useProblem } from "../../shell/Problem.tsx";
 
 interface ProjectPickerProps {
   projects: Project[];
@@ -22,7 +23,7 @@ export function ProjectPicker({ projects, chosen, onChoose, onClose }: ProjectPi
   const [query, setQuery] = useState("");
   const [path, setPath] = useState("");
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useProblem();
   const search = query.trim().toLowerCase();
   const matches = projects.filter((project) => project.name.toLowerCase().includes(search) || project.path.toLowerCase().includes(search));
 
@@ -44,7 +45,7 @@ export function ProjectPicker({ projects, chosen, onChoose, onClose }: ProjectPi
     } catch (reason) {
       setError(reason instanceof ApiError && reason.code === "local_only" ? t("dev.addLocal")
         : reason instanceof ApiError && reason.code === "invalid" ? t("dev.invalidFolder")
-        : reason instanceof Error ? reason.message : String(reason));
+        : reason);
     } finally {
       setPending(false);
     }
@@ -55,7 +56,7 @@ export function ProjectPicker({ projects, chosen, onChoose, onClose }: ProjectPi
       if (folder) { setPath(folder); setError(""); }
       field.current?.focus();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason));
+      setError(reason);
     }
   };
 

@@ -9,6 +9,7 @@ import { useClient } from "../client.tsx";
 import { intlLocale, t, type Key } from "../i18n/index.ts";
 import { Icon } from "../shell/icons.tsx";
 import { composerDraft, type Pending } from "./composerDraft.ts";
+import { failureText } from "../failure.ts";
 
 export const MAX_ATTACHMENTS = 10;
 /** What the file picker offers. The home node decides by the bytes; this only keeps the picker useful, and on a
@@ -52,7 +53,7 @@ export function useComposer(sessionId?: string) {
         (info) => setItems((now) => now.map((item) => (item.key === key ? { ...item, state: "ready", file: info } : item))),
         (reason: unknown) => {
           const why = reason instanceof ApiError && reason.code ? WHY[reason.code] : undefined;
-          setItems((now) => now.map((item) => (item.key === key ? { ...item, state: "failed", error: why ? t(why) : reason instanceof Error ? reason.message : String(reason) } : item)));
+          setItems((now) => now.map((item) => (item.key === key ? { ...item, state: "failed", error: why ? t(why) : failureText(reason).text } : item)));
         },
       );
     }

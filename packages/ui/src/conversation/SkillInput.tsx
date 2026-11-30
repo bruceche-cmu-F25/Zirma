@@ -5,6 +5,7 @@ import { ApiError } from "../api.ts";
 import { useClient } from "../client.tsx";
 import { t } from "../i18n/index.ts";
 import "./skill-input.css";
+import { useProblem } from "../shell/Problem.tsx";
 
 type Option = SkillInfo | FoundSkill;
 type Props = Omit<ComponentProps<"textarea">, "ref" | "value" | "onChange"> & {
@@ -36,7 +37,7 @@ export function SkillInput({ field, value, onValueChange, skills = true, onKeyDo
   const [focused, setFocused] = useState(false);
   const [dismissed, setDismissed] = useState(false);
   const [catalog, setCatalog] = useState<SkillsResponse | null>(null);
-  const [error, setError] = useState("");
+  const [error, setError] = useProblem();
   const [index, setIndex] = useState(0);
   const [adding, setAdding] = useState(false);
   const query = /^\/(?:skill:)?([^\s/:]*)$/u.exec(value)?.[1]?.toLowerCase();
@@ -50,7 +51,7 @@ export function SkillInput({ field, value, onValueChange, skills = true, onKeyDo
     api.request<SkillsResponse>("/api/skills").then((result) => {
       if (active) setCatalog(result);
     }, (reason: Error) => {
-      if (active) setError(reason instanceof ApiError && reason.code === "local_only" ? t("skills.localOnly") : reason.message);
+      if (active) setError(reason instanceof ApiError && reason.code === "local_only" ? t("skills.localOnly") : reason);
     });
     return () => { active = false; };
   }, [open]);
@@ -71,7 +72,7 @@ export function SkillInput({ field, value, onValueChange, skills = true, onKeyDo
         setCatalog((old) => old && ({ ...old, skills: [...old.skills, installed], found: old.found.filter((entry) => entry.path !== skill.path) }));
         if (!installed.enabled) { setError(t("skills.enableFirst")); return; }
         name = installed.name;
-      } catch (reason) { setError((reason as Error).message); return; }
+      } catch (reason) { setError(reason); return; }
       finally { setAdding(false); }
     }
     // An import can finish after the user edits the draft, changes focus, or leaves this session.

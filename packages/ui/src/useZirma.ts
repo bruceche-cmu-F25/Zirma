@@ -16,7 +16,8 @@ const RUN_ENDED = new Set(["run.completed", "run.failed", "run.cancelled", "run.
 export interface Zirma {
   state: StateResponse | null;
   connection: Connection;
-  error: string | null;
+  /** Why the last read did not work (said by failure.ts), or null once one has. */
+  error: unknown;
   /** This device came in from another machine and is not paired (or was revoked): show pairing instead. */
   unpaired: boolean;
   /** Subjects (like `todo:abc`) that Zirma changed in the last few seconds. */
@@ -30,7 +31,7 @@ export function useZirma(): Zirma {
   const api = useClient();
   const [state, setState] = useState<StateResponse | null>(null);
   const [connection, setConnection] = useState<Connection>("connecting");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const [unpaired, setUnpaired] = useState(false);
   const [fresh, setFresh] = useState<ReadonlySet<string>>(new Set());
   const listeners = useRef(new Set<(event: CoreEvent) => void>());
@@ -42,7 +43,7 @@ export function useZirma(): Zirma {
 
   const failed = useCallback((reason: Error) => {
     if (isUnpaired(reason)) setUnpaired(true);
-    else setError(reason.message);
+    else setError(reason);
   }, []);
   const take = useCallback((next: StateResponse) => {
     latest.current = mergeState(latest.current, next);

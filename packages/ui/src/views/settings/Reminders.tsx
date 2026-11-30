@@ -6,6 +6,7 @@ import { useClient } from "../../client.tsx";
 import { t, useLocale } from "../../i18n/index.ts";
 import { Select } from "../../shell/Select.tsx";
 import { Chips } from "./VoiceSettings.tsx";
+import { useProblem } from "../../shell/Problem.tsx";
 
 const EVENT_MINUTES = [5, 10, 15, 30, 60];
 const TODO_MINUTES = [15, 30, 60, 120, 180];
@@ -19,10 +20,10 @@ export function Reminders({ state }: { state: StateResponse }) {
   const api = useClient();
   useLocale();
   const settings = state.settings.reminders ?? DEFAULTS;
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useProblem();
   const [address, setAddress] = useState("");
   const save = (patch: NonNullable<Parameters<typeof api.settings>[0]["reminders"]>) =>
-    api.settings({ reminders: patch }).then(() => setError(null), (reason: Error) => setError(reason.message));
+    api.settings({ reminders: patch }).then(() => setError(null), (reason: Error) => setError(reason));
 
   const timed = (key: "events" | "todos", minutes: number[]) => (
     <div className="set-row">

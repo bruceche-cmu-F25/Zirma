@@ -16,7 +16,7 @@ const remember = () => { try { localStorage.setItem(ASKED_KEY, "1"); } catch { /
 /** Turning filing on its own on or off. Off, the first press says what it does and what it sends before turning it
  * on; later presses turn it on at once. On, a press shows today's count and the way to turn it off. The head's
  * button and, on a phone, the ⋯ menu both press it. */
-export function useAutoFile(state: AutoFileState | undefined, onError: (message: string | null) => void, onSaid: (text: string) => void) {
+export function useAutoFile(state: AutoFileState | undefined, onError: (problem: unknown) => void, onSaid: (text: string) => void) {
   const { busy, run } = useOp(onError);
   const [card, setCard] = useState(false);
   const turn = (enabled: boolean) => void run("link.autofile", { enabled }, () => {
@@ -57,7 +57,7 @@ export function AutoFileButton({ state, busy, onPress }: { state: AutoFileState 
 
 /** One line above the links: that the last pass did not go through and when it tries again; what the last pass filed,
  * with its undo, until seen (a day at most); or that Zirma is going through Not filed. */
-export function AutoFileLine({ state, onError, onSaid }: { state: AutoFileState | undefined; onError(message: string | null): void; onSaid(text: string): void }) {
+export function AutoFileLine({ state, onError, onSaid }: { state: AutoFileState | undefined; onError(problem: unknown): void; onSaid(text: string): void }) {
   const { busy, run } = useOp(onError);
   const last = state?.last;
   const failed = state?.failed;
@@ -88,7 +88,7 @@ export function AutoFileLine({ state, onError, onSaid }: { state: AutoFileState 
 }
 
 /** In Not filed: the links nobody has filed yet, and a way to have Zirma go through them (it asks first). */
-export function SweepOffer({ state, onError, onSaid }: { state: AutoFileState | undefined; onError(message: string | null): void; onSaid(text: string): void }) {
+export function SweepOffer({ state, onError, onSaid }: { state: AutoFileState | undefined; onError(problem: unknown): void; onSaid(text: string): void }) {
   const { busy, run } = useOp(onError);
   const [card, setCard] = useState(false);
   const n = state?.unsorted ?? 0;

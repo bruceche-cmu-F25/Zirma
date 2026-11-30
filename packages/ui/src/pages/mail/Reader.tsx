@@ -10,6 +10,7 @@ import { DraftCard, SentCard, Writing } from "./DraftCard.tsx";
 import { messageKey, short, type Acts, type Draft } from "./model.ts";
 import { ArchiveButton, FavoriteButton, MailBack, WatchButton, type ArchiveProps, type FavoriteProps, type WatchProps } from "./parts.tsx";
 import { useTell } from "../../shell/Tell.tsx";
+import { useProblem } from "../../shell/Problem.tsx";
 interface ReaderProps {
   message: MailMessage;
   draft: Draft | undefined;
@@ -37,7 +38,7 @@ export function Reader({ message, draft, writing, sent, canSend, favorite, archi
   const api = useClient();
   const tell = useTell();
   const [detail, setDetail] = useState<MailDetail | "loading" | "gone">("loading");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useProblem();
   useEffect(() => {
     let alive = true;
     setDetail("loading");
@@ -51,14 +52,14 @@ export function Reader({ message, draft, writing, sent, canSend, favorite, archi
     const markRead = () => {
       if (document.hidden) return;
       document.removeEventListener("visibilitychange", markRead);
-      void api.op("mail.mark_read", { account: detail.account, id: detail.id }).catch((reason: Error) => setError(reason.message));
+      void api.op("mail.mark_read", { account: detail.account, id: detail.id }).catch((reason: Error) => setError(reason));
     };
     document.addEventListener("visibilitychange", markRead);
     markRead();
     return () => document.removeEventListener("visibilitychange", markRead);
   }, [detail]);
   const replyKey = `mail:reply:${messageKey(message)}`;
-  const start = (words?: string) => { setError(null); return onDraft(words).catch((reason: Error) => { setError(reason.message); throw reason; }); };
+  const start = (words?: string) => { setError(null); return onDraft(words).catch((reason: Error) => { setError(reason); throw reason; }); };
   const inLine = () => line.attach(line.about === replyKey ? null : {
     key: replyKey, label: t("mail.reply.about", { who: short(message.from, 24) }), placeholder: t("mail.reply.placeholder"),
     chips: [t("mail.chip.yes"), t("mail.chip.no"), t("mail.chip.thanks")],

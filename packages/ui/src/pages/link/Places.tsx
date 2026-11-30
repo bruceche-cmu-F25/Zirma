@@ -19,7 +19,7 @@ function mark(place: Place) {
 }
 
 export function Places({ places, folders, focus, onFocused, onError }: {
-  places: Place[]; folders: PlaceFolder[]; focus?: string | null; onFocused?(): void; onError(message: string | null): void;
+  places: Place[]; folders: PlaceFolder[]; focus?: string | null; onFocused?(): void; onError(problem: unknown): void;
 }) {
   const { busy, run } = useOp(onError);
   const [editing, setEditing] = useState(false);

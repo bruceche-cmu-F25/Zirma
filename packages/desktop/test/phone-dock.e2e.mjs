@@ -288,7 +288,10 @@ test("quick capture retries uncertain writes once and reports a refused undo", a
   const field = page.locator(".ask-form [role=combobox]");
   await field.fill("Groceries tomorrow, meeting tomorrow at 3pm");
   await field.press("Enter");
-  await page.getByRole("alert").filter({ hasText: "Response lost" }).waitFor();
+  // Said like any failure (errors.md §4.3): what broke, with the home node's own words only as the tooltip.
+  const lost = page.getByRole("alert").filter({ hasText: "Didn’t work" });
+  await lost.waitFor();
+  assert.equal(await lost.locator("[title='Response lost']").count(), 1);
   await field.press("Enter");
   await page.getByText("2 added", { exact: true }).waitFor();
   assert.deepEqual(writes.map(([op]) => op), ["todo.add", "calendar.create", "calendar.create"]);

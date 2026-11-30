@@ -8,11 +8,12 @@ import { useClient } from "../../client.tsx";
 import { t } from "../../i18n/index.ts";
 import { Icon } from "../../shell/icons.tsx";
 import { availablePages, canHide, type PageDef } from "../../shell/pages.tsx";
+import { useProblem } from "../../shell/Problem.tsx";
 
 export function PagesSetting({ state }: { state: StateResponse }) {
   const api = useClient();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useProblem();
   const all = availablePages(state);
   const rows = all.filter(canHide);
   const hidden = new Set(state.settings?.pages?.hidden ?? []);
@@ -22,7 +23,7 @@ export function PagesSetting({ state }: { state: StateResponse }) {
     setError(null);
     try {
       await api.settings({ pages: { order: next.order ?? all.map((page) => page.key), hidden: next.hidden ?? [...hidden] } });
-    } catch (reason) { setError((reason as Error).message); } finally { setBusy(false); }
+    } catch (reason) { setError(reason); } finally { setBusy(false); }
   };
   /** Swap a page with its neighbour in the same group. */
   const move = (page: PageDef, by: -1 | 1) => {

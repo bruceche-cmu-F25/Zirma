@@ -11,6 +11,7 @@ import { t } from "../../i18n/index.ts";
 import { quietly } from "../../failure.ts";
 import { useTell } from "../../shell/Tell.tsx";
 import "@xterm/xterm/css/xterm.css";
+import { useProblem } from "../../shell/Problem.tsx";
 
 /** The page's own colours, for the terminal's background, text and cursor. */
 function theme() {
@@ -23,7 +24,7 @@ export function Terminal({ session, onClose }: { session: string; onClose(): voi
   const api = useClient();
   const tell = useTell();
   const host = useRef<HTMLDivElement>(null);
-  const [problem, setProblem] = useState<string | null>(null);
+  const [problem, setProblem] = useProblem();
   const [exited, setExited] = useState(false);
   /** Bumped to open a fresh shell after the last one exited. */
   const [round, setRound] = useState(0);
@@ -46,7 +47,7 @@ export function Terminal({ session, onClose }: { session: string; onClose(): voi
       try {
         await api.request<TerminalInfo>(base, { cols: term.cols, rows: term.rows });
       } catch (reason) {
-        if (alive) setProblem(reason instanceof ApiError && reason.code === "local_only" ? t("term.localOnly") : reason instanceof ApiError && reason.code === "terminal_unavailable" ? t("term.unavailable") : (reason as Error).message);
+        if (alive) setProblem(reason instanceof ApiError && reason.code === "local_only" ? t("term.localOnly") : reason instanceof ApiError && reason.code === "terminal_unavailable" ? t("term.unavailable") : reason);
         term.dispose();
         return;
       }

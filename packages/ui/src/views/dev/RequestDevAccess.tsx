@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { RemoteResponse } from "@zirma/protocol";
 import { useClient } from "../../client.tsx";
 import { t } from "../../i18n/index.ts";
+import { useProblem } from "../../shell/Problem.tsx";
 
 /** The same action is available in a locked coding session and in this device's settings. */
 export function RequestDevAccess({ pending, onRequested }: {
@@ -10,7 +11,7 @@ export function RequestDevAccess({ pending, onRequested }: {
 }) {
   const api = useClient();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useProblem();
   const request = async () => {
     setBusy(true);
     setError(null);
@@ -18,7 +19,7 @@ export function RequestDevAccess({ pending, onRequested }: {
       const remote = await api.requestDevAccess();
       onRequested?.(remote);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason));
+      setError(reason);
     } finally {
       setBusy(false);
     }

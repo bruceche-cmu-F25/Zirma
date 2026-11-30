@@ -34,6 +34,7 @@ import { ProjectPicker } from "./ProjectPicker.tsx";
 import { RequestDevAccess } from "./RequestDevAccess.tsx";
 import { useTell } from "../../shell/Tell.tsx";
 import { ReadFailed } from "../../shell/ReadFailed.tsx";
+import { useProblem } from "../../shell/Problem.tsx";
 import type { SessionProcess } from "@zirma/protocol";
 
 const CODING_FIGURE_SIZE = 48;
@@ -266,7 +267,7 @@ function NewSession({ state, onSession, setup, initialProjectId }: { state: Stat
     setPicking(false);
   };
   const [picking, setPicking] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useProblem();
   // Reopening a project from its sidebar button restores that project's unsent text and files.
   const { store, text: draft, sending: busy, attachments } = useComposer(initialProjectId && chosen ? `new-project:${chosen}` : undefined);
   const setDraft = store.setText;
@@ -276,7 +277,7 @@ function NewSession({ state, onSession, setup, initialProjectId }: { state: Stat
   const fail = (reason: unknown) => setError(reason instanceof ApiError && reason.code === "local_only" ? t("dev.addLocal")
     : reason instanceof ApiError && reason.code === "needs_dev" ? t("dev.needsScope")
     : reason instanceof ApiError && ["git_not_git", "git_no_commit", "git_subproject", "git_branch_missing", "git_branch_in_use"].includes(reason.code ?? "") ? t(`git.${reason.code!.slice(4)}` as Key)
-    : reason instanceof Error ? reason.message : String(reason));
+    : reason);
 
   const trust = (target: Project) => { setError(null); api.trustProject(target.id).catch(fail); };
 

@@ -28,6 +28,7 @@ import { Palette } from "./shell/Palette.tsx";
 import { Pair } from "./access/Pair.tsx";
 import { assistantNameFor, detectLocale, getLocale, nextLocale, setAssistant, setLocale, t, useLocale, type Locale } from "./i18n/index.ts";
 import { getScheme, setAppearance } from "./scheme.ts";
+import { failureWhy } from "./failure.ts";
 import { useZirma, type Zirma } from "./useZirma.ts";
 import { WindowAttention } from "./conversation/ConversationReply.tsx";
 import { CrashGuard } from "./shell/Crash.tsx";
@@ -82,7 +83,7 @@ export function App() {
     return (
       <main className="boot">
         <Wordmark />
-        <p className="quiet">{error ? t("boot.error", { error }) : t("boot.connecting")}</p>
+        <p className="quiet">{error ? t("boot.error", { error: failureWhy(error) }) : t("boot.connecting")}</p>
       </main>
     );
   }

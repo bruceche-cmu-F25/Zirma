@@ -1,18 +1,20 @@
 /** On the grid, with a mouse: an event made in Zirma is carried to another hour or day and put down there. It keeps
  * its length, moves by quarter hours, and goes to Google as a change saved in the editor would. One Zirma only
  * proposes is moved the same way and stays a proposal, at its new time (calendar.retime). */
-import { useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import type { CalendarPending } from "@zirma/module-calendar/types";
 import { useClient } from "../../client.tsx";
 import { t, type Key } from "../../i18n/index.ts";
 import { HOUR, clock, instant, minutesOf, movable, snap, type Shown } from "./model.ts";
 import type { Events } from "./useEvents.ts";
+import { useProblem } from "../../shell/Problem.tsx";
+import { Explained } from "../../failure.ts";
 
 export interface Carry {
   /** While an event is being carried: where it would be put down. */
   now: { event: Shown; day: string; start: number } | null;
   /** Why the last one could not be moved. */
-  error: string | null;
+  error: ReactNode;
   /** The pointer handlers of an event on the grid (none for one that cannot be moved). */
   handle(event: Shown): {
     onPointerDown?(down: ReactPointerEvent<HTMLButtonElement>): void;
@@ -26,7 +28,7 @@ export interface Carry {
 
 function refused(response: { result: unknown }) {
   const result = response.result as { error?: string };
-  if (result.error && result.error !== "nothing") throw new Error(t(`cal.err.${result.error}` as Key));
+  if (result.error && result.error !== "nothing") throw new Explained(t(`cal.err.${result.error}` as Key));
 }
 
 export function useCarry({ visible, inRange, events }: {
@@ -37,7 +39,7 @@ export function useCarry({ visible, inRange, events }: {
 }): Carry {
   const api = useClient();
   const [carry, setCarry] = useState<Carry["now"]>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useProblem();
   const grip = useRef<{ event: Shown; x: number; y: number; was: number; moved: boolean } | null>(null);
   const carried = useRef(false);
 
@@ -82,13 +84,13 @@ export function useCarry({ visible, inRange, events }: {
         const when = { start: start.toISOString(), end: new Date(start.getTime() + length).toISOString() };
         if (event.proposed) {
           events.retime(event.id, when);
-          api.op("calendar.retime", { proposal: event.proposed.id, step: event.proposed.step, when }).then(refused).catch((reason: Error) => { events.forgetRetime(event.id); setError(reason.message); });
+          api.op("calendar.retime", { proposal: event.proposed.id, step: event.proposed.step, when }).then(refused).catch((reason: Error) => { events.forgetRetime(event.id); setError(reason); });
           return;
         }
         // Drawn there at once, as one on its way; taken back if it is refused.
         const change: CalendarPending = { id: event.id, account: event.account, calendarId: event.calendarId, added: false, when };
         events.sent(change);
-        api.op("calendar.edit", { account: event.account, id: event.id, when }).then(refused).catch((reason: Error) => { events.unsend(change); setError(reason.message); });
+        api.op("calendar.edit", { account: event.account, id: event.id, when }).then(refused).catch((reason: Error) => { events.unsend(change); setError(reason); });
       },
       onPointerCancel() { grip.current = null; setCarry(null); },
     },
