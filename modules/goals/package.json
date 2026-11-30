@@ -12,5 +12,8 @@
   "dependencies": {
     "@zirma/module-kit": "*",
     "@zirma/module-notes": "*"
+  },
+  "devDependencies": {
+    "@zirma/core": "*"
   }
 }

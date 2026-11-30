@@ -13,8 +13,10 @@
     "./bookmarks": "./src/bookmarks.ts"
   },
   "dependencies": {
-    "@zirma/core": "*",
     "@zirma/module-kit": "*",
     "sharp": "^0.35.5"
+  },
+  "devDependencies": {
+    "@zirma/core": "*"
   }
 }

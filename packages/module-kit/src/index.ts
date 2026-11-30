@@ -21,7 +21,8 @@ export { Type, type Static, type TSchema };
 
 /** What of the core a module may use: the world and its migrations, recording its own events, the shared areas of
  * life, the user's language, the outbound queue for changes outside Zirma, amending its own proposed steps,
- * what the user said themself in the conversation a run is working in, and which run is calling a tool.
+ * what the user said themself in the conversation a run is working in, which run is calling a tool, and reading a
+ * page on the public web without reaching this machine or a private network (core net.ts).
  * Modules import these from here, never from @zirma/core (packages/server/test/module-types.test.ts holds them to
  * it), so the core can change everything else, run internals included, without touching a module. */
 export {
@@ -35,6 +36,7 @@ export {
   actingRun,
   type Area, type ReminderEvent, type ReminderTodo, type ReminderMail, getSettings, mailRemindersOn,
 } from "@zirma/core";
+export { getPublic, readBody, decodeText, isPublicAddress, publicLookup, PageFetchError, type Lookup } from "@zirma/core/net";
 
 /** How much consent an operation needs (ARCHITECTURE.md §5.2). `external` changes something outside Zirma (the
  * user's Google Calendar, an email sent from their Gmail): a run never does it directly, it can only propose it. */

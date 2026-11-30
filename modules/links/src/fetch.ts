@@ -9,7 +9,7 @@
  */
 import { isIP } from "node:net";
 import type { IncomingMessage } from "node:http";
-import { decodeText as decode, getPublic, isPublicAddress, type Lookup, PageFetchError, publicLookup, readBody } from "@zirma/core/net";
+import { decodeText as decode, getPublic, isPublicAddress, type Lookup, PageFetchError, publicLookup, readBody } from "@zirma/module-kit";
 import sharp from "sharp";
 
 export { isPublicAddress, PageFetchError };
