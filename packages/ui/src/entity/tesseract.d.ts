@@ -23,8 +23,9 @@ export interface FigureOptions {
   dark?: boolean;
   /** "auto" reads the nearest ancestor's background; a CSS colour; or null for no depth shading. */
   background?: "auto" | string | null;
-  /** A move to come in with, when the figure starts as the body ("grow": from a point). */
-  enter?: FigureMove | null;
+  /** A move to come in with, when the figure starts as the body ("grow": from a point), or moves played one after
+   * another (["grow", "tiptoe"]). */
+  enter?: FigureMove | readonly FigureMove[] | null;
   /** Cycle through the body's turns and gestures while the requested state stays at rest or hello. */
   ambient?: boolean;
 }

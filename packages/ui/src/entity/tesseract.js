@@ -549,9 +549,10 @@ function step(I, t, still) {
     else {
       if (m.settles) I.calmAt = t;
       // Every move ends on the resting pose, so at rest it simply hands over (its lines may be cut differently, but
-      // they lie in the same places); over the greeting it glides into that pose.
-      I.play = null;
-      if (I.now !== "rest") { I.mode = "glide"; I.changed = t; I.glideFrom = I.pose.map((piece) => [[...piece[0]], [...piece[1]]]); }
+      // they lie in the same places), to the next move of an entrance if there is one; over the greeting it glides
+      // into that pose.
+      I.play = P.then?.length ? { move: P.then[0], start: t, then: P.then.slice(1) } : null;
+      if (!I.play && I.now !== "rest") { I.mode = "glide"; I.changed = t; I.glideFrom = I.pose.map((piece) => [[...piece[0]], [...piece[1]]]); }
     }
   }
 
@@ -636,7 +637,8 @@ const clockNow = () => (reduced() ? 0.6 : (typeof performance === "object" ? per
  * width: stroke width in the 120 box (≈ 4 at 100 px+, 5.5 at 36 px, 7 at 18 px).
  * mono: menu-bar style, currentColor except notice/done/error, no depth; small: drop the W edges at small sizes.
  * background: "auto" (nearest ancestor's background), a CSS colour, or null (no depth shading).
- * enter: a move to come in with ("grow": from a point), when the figure starts as the body.
+ * enter: a move to come in with ("grow": from a point), when the figure starts as the body; or a list of moves,
+ * played one after another (["grow", "tiptoe"]: grows, then spins up on a corner before it settles).
  */
 export function createFigure(svg, { state = "rest", width = 4, mono = false, small = false, centered = false, dark = false, background = "auto", enter = null, ambient = false } = {}) {
   const first = STATES.includes(state) ? state : "rest";
@@ -664,16 +666,19 @@ export function createFigure(svg, { state = "rest", width = 4, mono = false, sma
     ? new IntersectionObserver((entries) => { I.seen = entries[entries.length - 1].isIntersecting; I.due = 0; }) : null;
   watch?.observe(svg);
   pauseIdle(I, t0);
-  const play = (move) => {
-    if (!MOVE[move] || reduced() || !BODY.includes(I.state)) return false;
-    if (move === "unfold" && (I.mono || I.small)) return false; // the net needs room; at small sizes it is a tangle
+  // The net needs room; at small sizes it is a tangle.
+  const fits = (move) => !!MOVE[move] && !(move === "unfold" && (I.mono || I.small));
+  const play = (move, then = []) => {
+    if (!fits(move) || reduced() || !BODY.includes(I.state)) return false;
+    then = then.filter(fits);
     const start = clockNow() + (I.idle?.turn ? GLIDE_S : 0);
-    pauseIdle(I, start + MOVE[move].dur);
-    I.play = { move, start };
+    pauseIdle(I, start + [move, ...then].reduce((s, m) => s + MOVE[m].dur, 0));
+    I.play = { move, start, then };
     I.due = 0;
     return true;
   };
-  if (enter && BODY.includes(first)) play(enter);
+  const [entrance, ...then] = [enter ?? []].flat();
+  if (entrance && BODY.includes(first)) play(entrance, then);
   figures.add(I);
   if (!running) { running = true; requestAnimationFrame(frameAll); }
   return {
@@ -686,7 +691,7 @@ export function createFigure(svg, { state = "rest", width = 4, mono = false, sma
     },
     /** Plays a one-shot move over the body (rest or hello). Returns false when it cannot: another figure is showing,
      * motion is reduced, or (unfold) the figure is too small. */
-    play,
+    play: (move) => play(move),
     setDark(next) { I.dark = !!next; I.bg = resolveBg(svg, background); I.due = 0; I.fresh = true; },
     /** Re-reads the background colour, e.g. after a theme change. */
     refresh() {
