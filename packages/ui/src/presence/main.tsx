@@ -26,6 +26,7 @@ import { SpeechCard } from "../speech/SpeechCard.tsx";
 import { useSpeech, type Said } from "../speech/useSpeech.ts";
 import { firstSentences, forSpeech, say, stopSpeaking, useKeepVoiceSettings, voiceSettings } from "../speech/voice.ts";
 import { useQuickTalk } from "../voice/useQuickTalk.ts";
+import { useTransient } from "../transient.ts";
 import { createClient } from "../api.ts";
 import { ClientProvider, useClient } from "../client.tsx";
 import type { Run } from "@zirma/protocol";
@@ -145,7 +146,8 @@ function Presence() {
   }, [phase, current, said]);
 
   // ── Quick talk: hold the figure, or the hotkey ──
-  const [heard, setHeard] = useState<string | null>(null);
+  /** A line about quick talk failing, gone after a few seconds. */
+  const [heard, setHeard] = useTransient<string>(4000);
   /** How the talking was started: holding the figure (let go to send) or the hotkey (press it again). */
   const [how, setHow] = useState<"hold" | "key">("hold");
   const quick = useQuickTalk({
@@ -166,7 +168,7 @@ function Presence() {
         if (notice.kind === "run_result" && notice.payload.runId === run.id && notice.state !== "acknowledged") api.acknowledge(notice.id).catch(() => {});
       }
     },
-    onError: (message) => { setHeard(message); window.setTimeout(() => setHeard(null), 4000); },
+    onError: setHeard,
   });
   useEffect(() => { if (quick.runId) quickRuns.current.add(quick.runId); }, [quick.runId]);
   const quickRef = useRef(quick);

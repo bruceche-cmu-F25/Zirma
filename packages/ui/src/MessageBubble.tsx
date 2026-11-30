@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type MouseEvent } from "react";
 import { Linked } from "./Linked.tsx";
 import { t } from "./i18n/index.ts";
+import { useCopyFeedback } from "./shell/CopyButton.tsx";
 import { Icon } from "./shell/icons.tsx";
 
 /** `onEdit`: the last turn's message can be edited and sent again (docs/design/chat-regenerate.md). */
@@ -8,7 +9,7 @@ export function MessageBubble({ text, added = false, onEdit }: { text: string; a
   const messageId = useId();
   const bubble = useRef<HTMLParagraphElement>(null);
   const [open, setOpen] = useState(false);
-  const [feedback, setFeedback] = useState<"copied" | "manual" | null>(null);
+  const [feedback, setFeedback] = useCopyFeedback();
   useEffect(() => {
     if (!open) return;
     const outside = (event: PointerEvent) => {
@@ -17,11 +18,6 @@ export function MessageBubble({ text, added = false, onEdit }: { text: string; a
     document.addEventListener("pointerdown", outside, true);
     return () => document.removeEventListener("pointerdown", outside, true);
   }, [open]);
-  useEffect(() => {
-    if (!feedback) return;
-    const timer = window.setTimeout(() => setFeedback(null), feedback === "copied" ? 1600 : 4000);
-    return () => window.clearTimeout(timer);
-  }, [feedback]);
 
   const copy = async (event: MouseEvent<HTMLButtonElement>) => {
     event.stopPropagation();

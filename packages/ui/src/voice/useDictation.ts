@@ -10,6 +10,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError } from "../api.ts";
 import { useClient } from "../client.tsx";
 import { t } from "../i18n/dict.ts";
+import { useTransient } from "../transient.ts";
 import { concat, downsample, encodeWav } from "./wav.ts";
 import { audioSession, stopSpeaking } from "../speech/voice.ts";
 
@@ -78,7 +79,8 @@ export function useDictation(onText: (text: string) => void): Dictation {
   const [state, setState] = useState<DictationState>("idle");
   const [level, setLevel] = useState(0);
   const [seconds, setSeconds] = useState(0);
-  const [error, setError] = useState<string | null>(null);
+  /** What went wrong, fading after a while. */
+  const [error, setError] = useTransient<string>(6000);
   const onTextRef = useRef(onText);
   onTextRef.current = onText;
   const stateRef = useRef(state);
@@ -181,13 +183,6 @@ export function useDictation(onText: (text: string) => void): Dictation {
 
   // Leaving the page mid-sentence lets the microphone go.
   useEffect(() => () => { if (current?.owner === owner) { release(current); current = null; } }, [owner]);
-
-  // An error fades after a while.
-  useEffect(() => {
-    if (!error) return;
-    const timer = setTimeout(() => setError(null), 6000);
-    return () => clearTimeout(timer);
-  }, [error]);
 
   const toggle = useCallback(() => {
     if (stateRef.current === "recording") void stop();
