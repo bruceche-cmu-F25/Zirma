@@ -18,6 +18,7 @@
     "@zirma/core": "*",
     "@zirma/protocol": "*",
     "@zirma/server": "*",
-    "@zirma/ui": "*"
+    "@zirma/ui": "*",
+    "@zirma/words": "*"
   }
 }

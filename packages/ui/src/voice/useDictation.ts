@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError } from "../api.ts";
 import { useClient } from "../client.tsx";
-import { t } from "../i18n/dict.ts";
+import { t } from "@zirma/words/dict";
 import { useTransient } from "../transient.ts";
 import { concat, downsample, encodeWav } from "./wav.ts";
 import { audioSession, stopSpeaking } from "../speech/voice.ts";

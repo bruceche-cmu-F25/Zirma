@@ -6,7 +6,7 @@ import { execFileSync, spawn } from "node:child_process";
 import { createWriteStream, mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import type { Locale } from "@zirma/ui/i18n";
+import type { Locale } from "@zirma/words/dict";
 
 export const UPDATE_LOG = join(homedir(), "Library", "Logs", "Zirma", "install-mac.log");
 

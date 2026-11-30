@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { CoreEvent } from "@zirma/protocol";
-import { setLocale } from "../src/i18n/dict.ts";
+import { setLocale } from "@zirma/words/dict";
 import { describeReceipt, listedReceipts, memoryReceipt } from "../src/conversation/receipts.ts";
 
 let seq = 0;

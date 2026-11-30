@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Run, ViewContext } from "@zirma/protocol";
 import { useClient } from "../client.tsx";
-import { t } from "../i18n/dict.ts";
+import { t } from "@zirma/words/dict";
 import { unlockAudio } from "../speech/voice.ts";
 import { useDictation, type Dictation } from "./useDictation.ts";
 

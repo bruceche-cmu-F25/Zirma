@@ -14,9 +14,9 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import webpush from "web-push";
 import { isSession, listDevices, userLocale, type DeviceScope, type Outlet, type World } from "@zirma/core";
-import { getAssistant, translate, type Key } from "@zirma/ui/i18n";
-import { inboxTarget, inboxUrl, outboundWhat, pageUrl, reminderPage, reminderText } from "@zirma/ui/notice";
-import { plainText } from "@zirma/ui/markdown";
+import { getAssistant, translate, type Key } from "@zirma/words/dict";
+import { inboxTarget, inboxUrl, outboundWhat, pageUrl, reminderPage, reminderText } from "@zirma/words/notice";
+import { plainText } from "@zirma/words/markdown";
 import type { Reach } from "./attention.ts";
 import type { SecretStore } from "./secrets.ts";
 

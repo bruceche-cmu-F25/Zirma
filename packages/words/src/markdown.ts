@@ -8,7 +8,7 @@
  * - HTML is text, and an image is a link to it: a reply never makes the page fetch an address by itself.
  * Text that is still arriving reads as far as it has come: an open fence is code to the end, an open `**` is itself. */
 import { linkParts } from "./links.ts";
-import { readRow } from "../views/today/sections.ts";
+import { readRow } from "./sections.ts";
 
 export type Inline =
   | string

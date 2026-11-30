@@ -38,14 +38,11 @@
     "@zirma/module-notes": "*",
     "@zirma/module-todo": "*",
     "@zirma/protocol": "*",
+    "@zirma/words": "*",
     "vite": "8.3.8"
   },
   "exports": {
-    "./welcome": "./src/notices/welcome.ts",
     "./inbox": "./src/shell/inbox.ts",
-    "./notice": "./src/notices/noticeText.ts",
-    "./figure": "./src/entity/tesseract.js",
-    "./i18n": "./src/i18n/dict.ts",
-    "./markdown": "./src/markdown/markdown.ts"
+    "./figure": "./src/entity/tesseract.js"
   }
 }

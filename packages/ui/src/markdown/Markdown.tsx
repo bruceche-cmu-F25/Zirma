@@ -3,7 +3,7 @@ import { OutLink } from "./Linked.tsx";
 import { highlight } from "./highlight.ts";
 import { t } from "../i18n/index.ts";
 import { CopyButton } from "../shell/CopyButton.tsx";
-import { inboxReadingBlocks, parseMarkdown, type Block, type Inline } from "./markdown.ts";
+import { inboxReadingBlocks, parseMarkdown, type Block, type Inline } from "@zirma/words/markdown";
 import "./markdown.css";
 
 function inline(nodes: Inline[]): ReactNode[] {

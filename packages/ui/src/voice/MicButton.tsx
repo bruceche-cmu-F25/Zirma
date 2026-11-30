@@ -2,7 +2,7 @@
  * the words land where the cursor is, to read over before sending. */
 import type { CSSProperties } from "react";
 import { Icon } from "../shell/icons.tsx";
-import { t } from "../i18n/dict.ts";
+import { t } from "@zirma/words/dict";
 import { dictationSupported, useDictation } from "./useDictation.ts";
 
 export function MicButton({ onText, disabled, className = "" }: { onText: (text: string) => void; disabled?: boolean; className?: string }) {

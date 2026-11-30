@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { inboxReadingBlocks, parseInline, parseMarkdown, plainText } from "../src/markdown/markdown.ts";
+import { inboxReadingBlocks, parseInline, parseMarkdown, plainText } from "../src/markdown.ts";
 
 test("bold, italic, strike and code inside a line", () => {
   assert.deepEqual(parseInline("**Today (PT):** AGAI 6–7am"), [{ kind: "strong", children: ["Today (PT):"] }, " AGAI 6–7am"]);

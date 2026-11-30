@@ -8,7 +8,7 @@ import type { Area, Preference,
 } from "@zirma/protocol";
 import "./desktop.ts";
 import type { OpName } from "./modules.ts";
-import { t } from "./i18n/dict.ts";
+import { t } from "@zirma/words/dict";
 
 /** The options every automation has (core automations.ts). */
 export type AutomationOptions = Pick<Automation, "layout" | "keep" | "notify" | "k">;

@@ -1,14 +1,17 @@
 import type { Notice } from "@zirma/protocol";
-import type { FigureState } from "../entity/tesseract.js";
-import { getLocale, localeTag, translate, type Locale, getAssistant } from "../i18n/dict.ts";
-import { plainText } from "../markdown/markdown.ts";
+import { getLocale, localeTag, translate, type Locale, getAssistant } from "./dict.ts";
+import { plainText } from "./markdown.ts";
+
+/** The figure states a notice can put the figure in. */
+export type NoticeMood = "rest" | "notice" | "done" | "error";
 
 /** What Zirma says about a notice, how the figure looks while saying it, and what opening it means. */
 export interface NoticeLines {
   title: string;
   body: string;
-  /** The figure's state while this notice is on screen. */
-  mood: FigureState;
+  /** The figure's state while this notice is on screen: one of the figure's own states (the interface's
+   * entity/tesseract.js), named here so this package needs nothing of the interface. */
+  mood: NoticeMood;
   /** A question is closed by answering it and a proposal by deciding it, never just by opening them. */
   closesOnOpen: boolean;
   /** The label of the open button. */

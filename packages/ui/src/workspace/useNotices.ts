@@ -5,10 +5,10 @@ import { useClient } from "../client.tsx";
 import { WindowAttention } from "../conversation/ConversationReply.tsx";
 import { handed } from "../notices/handed.ts";
 import { t } from "../i18n/index.ts";
-import { inboxTarget, noticeLines } from "../notices/noticeText.ts";
+import { inboxTarget, noticeLines } from "@zirma/words/notice";
 import { useOutlet } from "../notices/outlet.ts";
 import type { Said } from "../speech/useSpeech.ts";
-import { welcomeLines } from "../notices/welcome.ts";
+import { welcomeLines } from "@zirma/words/welcome";
 import { quietly } from "../failure.ts";
 
 /** A run can stay selected while its panel is closed. Only a visible result counts as read. */
