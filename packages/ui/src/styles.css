@@ -206,20 +206,17 @@ body.resizing { cursor: col-resize; user-select: none; }
 /* Zirma: the figure, a line on what it is doing, and the conversation. */
 .zirma { grid-area: alf; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--raise); border-left: 1px solid var(--line-soft); }
 /* A faint grid under Zirma's panel and conversation, the paper its wireframe figure is drawn on: it marks Zirma's
-   place apart from the pages, whose ground is flat. It fades out where the words are, the middle and the composer,
-   and shows at the edges. Layers, top first: the middle's fade, the bottom's fade, the lines, the ground. */
-.zirma {
-  --grid: color-mix(in oklab, var(--line-soft) 70%, transparent);
-  --grid-cell: 24px;
-  background:
-    radial-gradient(ellipse 62% 58% at 50% 48%, var(--raise) 30%, transparent 100%),
-    linear-gradient(to top, var(--raise) 0, transparent 160px),
-    linear-gradient(to right, var(--grid) 1px, transparent 1px) center / var(--grid-cell) var(--grid-cell),
-    linear-gradient(to bottom, var(--grid) 1px, transparent 1px) center / var(--grid-cell) var(--grid-cell),
-    var(--raise);
+   place apart from the pages, whose ground is flat. An isometric grid (triangles of 24px, one side upright), the
+   same view the figure is drawn in. One even sheet, no fades: the lines sit so close to the ground that words read
+   over them. The tile is a mask over a layer painted in the grid colour, so the colour still follows the theme. */
+.zirma { position: relative; isolation: isolate; --grid: color-mix(in oklab, var(--line-soft) 30%, transparent); }
+.zirma::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: var(--grid);
+  --iso: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='41.569' height='24'%3E%3Cpath d='M0 0V24M20.785 0V24M41.569 0V24M0 0L41.569 24M0 24L41.569 0' fill='none' stroke='%23000'/%3E%3C/svg%3E");
+  -webkit-mask: var(--iso) 0 0 / 41.569px 24px repeat; mask: var(--iso) 0 0 / 41.569px 24px repeat;
 }
-/* On a dark ground a thin line reads fainter: the grid takes the whole soft line there. */
-[data-scheme="dark"] .zirma { --grid: var(--line-soft); }
+/* On a dark ground a thin line reads fainter: the grid takes more of the soft line there. */
+[data-scheme="dark"] .zirma { --grid: color-mix(in oklab, var(--line-soft) 45%, transparent); }
 /* Everything in the panel starts on one line, 16px in: the figure, what is said, the chips, the composer. */
 .alf-head { flex: none; display: flex; align-items: center; gap: 10px; padding: 10px 8px 6px 16px; }
 .alf-head .figure { flex: none; }
