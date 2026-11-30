@@ -9,6 +9,8 @@ import { createPortal } from "react-dom";
 import type { GoalDetail, GoalsSnapshot, GoalStep, GoalSummary } from "@zirma/module-goals/types";
 import type { NotesSnapshot, PageDetail } from "@zirma/module-notes/types";
 import { PickerPill } from "../../AddBar.tsx";
+import { useChanged } from "../../changed.ts";
+import { useTransient } from "../../transient.ts";
 import { useClient } from "../../client.tsx";
 import { intlLocale, t } from "../../i18n/index.ts";
 import { Markdown } from "../../Markdown.tsx";
@@ -90,7 +92,7 @@ export function Goals({ snapshot, notes, item, go, side }: {
   const [editing, setEditing] = useState<{ which: "picture" | "route"; page: PageDetail; at: string } | null>(null);
   const at = `${goalId}/${view}`;
   const [save, setSave] = useState<SaveState>({ kind: "saved" });
-  const [toast, setToast] = useState<{ text: string; undo?: () => void } | null>(null);
+  const [toast, setToast] = useTransient<{ text: string; undo?: () => void }>(6000);
   const editor = useRef<EditorHandle>(null);
   const reload = useCallback(() => setTick((n) => n + 1), []);
 
@@ -107,10 +109,9 @@ export function Goals({ snapshot, notes, item, go, side }: {
   }, [goalId, view, stamp, tick]);
   useEffect(() => { if (goalId) keep(`${goalId}/${view}`); }, [goalId, view]);
   // The address moved from under the editor (the browser's Back): the editor goes, and saves as it closes.
-  useEffect(() => { setEditing((was) => (was && was.at !== at ? null : was)); }, [at]);
+  if (editing && editing.at !== at) setEditing(null);
   // What was open in one goal means nothing in another (two routes may both have a step `s1`).
-  useEffect(() => { setOpenTopic(null); setOpenStep(null); }, [goalId]);
-  useEffect(() => { if (!toast) return; const timer = window.setTimeout(() => setToast(null), 6000); return () => window.clearTimeout(timer); }, [toast]);
+  if (useChanged(goalId)) { setOpenTopic(null); setOpenStep(null); }
   useEffect(() => {
     if (!menu) return;
     const away = (down: PointerEvent) => { if (!(down.target as HTMLElement).closest?.(".gl-pick-wrap")) setMenu(false); };
