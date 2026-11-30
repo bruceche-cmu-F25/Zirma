@@ -85,7 +85,7 @@ try {
   await fetch(`${base}/api/settings`, { method: "POST", headers: { "content-type": "application/json" },
     body: JSON.stringify({ requestId: crypto.randomUUID(), patch: { firstRunAt: new Date().toISOString() } }) });
   // Somewhere to talk to Zirma is up: the bar under the page, or the panel's own field if it was left open.
-  await main.waitForSelector(".ask-form input, .composer textarea");
+  await main.waitForSelector(".ask-form textarea, .composer textarea");
   // The figure is drawn (its first lines are often ones that are not shown in this state).
   await figure.waitForSelector(".figure svg line", { state: "attached" });
   await main.screenshot({ path: join(shots, "main.png") });

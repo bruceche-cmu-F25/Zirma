@@ -2,7 +2,7 @@ import { createContext, useContext, useLayoutEffect, type RefObject } from "reac
 
 /** The fields the user writes to Zirma in, while they are on screen: the ask bar's and a conversation's composer. */
 export interface TalkFields {
-  bar: HTMLInputElement | null;
+  bar: HTMLTextAreaElement | null;
   composer: HTMLTextAreaElement | null;
 }
 

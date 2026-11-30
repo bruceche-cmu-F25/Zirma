@@ -5,6 +5,7 @@ import { useClient } from "../../client.tsx";
 import { Linked, OutLink } from "../../markdown/Linked.tsx";
 import type { PageLine } from "../../shell/about.ts";
 import { intlLocale, t } from "../../i18n/index.ts";
+import { openSettings } from "../../settingsTab.ts";
 import { DraftCard, SentCard, Writing } from "./DraftCard.tsx";
 import { messageKey, short, type Acts, type Draft } from "./model.ts";
 import { ArchiveButton, FavoriteButton, MailBack, WatchButton, type ArchiveProps, type FavoriteProps, type WatchProps } from "./parts.tsx";
@@ -78,7 +79,7 @@ export function Reader({ message, draft, writing, sent, canSend, favorite, archi
         <WatchButton {...watch} />
         {message.localSaved && !message.starred && favorite.canModify &&
           <button type="button" className="ghost small" disabled={favorite.pending} onClick={() => favorite.onChange(message, true)}>{t("mail.favorite.sync")}</button>}
-        {!favorite.canModify && <a className="small" href="#p=core.settings">{t("mail.favorite.enable")}</a>}
+        {!favorite.canModify && <a className="small" href="#p=core.settings" onClick={(event) => { event.preventDefault(); openSettings("accounts"); }}>{t("mail.favorite.enable")}</a>}
       </div>
       {detail === "loading" && <p className="quiet">{t("mail.loading")}</p>}
       {detail === "gone" && <p className="quiet">{t("mail.gone")}</p>}

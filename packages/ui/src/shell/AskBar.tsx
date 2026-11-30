@@ -20,7 +20,7 @@
  * The bar is a row of the page, not something floating over it, so nothing on the page is ever under it. Only the
  * card, the suggestions and what was found sit over the page, and only for a while.
  */
-import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent } from "react";
 import type { CoreEvent, Proposal, Run, StateResponse } from "@zirma/protocol";
 import { newRequestId } from "../api.ts";
 import { useClient } from "../client.tsx";
@@ -56,6 +56,9 @@ import { failureText } from "../failure.ts";
 /** Pasted words that do not belong in a one-line field: more than one line of them, or a great many. They go with
  * the message as a chip above the bar instead (notes-zirma.md 2.2). One line (an address, a sentence) is typed in. */
 const tooMuchForOneLine = (text: string) => text.split(/\r?\n/).filter((line) => line.trim()).length > 1 || [...text].length > 300;
+
+/** The field's height with one line in it (ask.css); taller means the words have wrapped. */
+const ONE_LINE_PX = 40;
 
 /** How many found things are listed above the bar; typing more narrows them. */
 const FOUND = 6;
@@ -200,8 +203,24 @@ export function AskBar({ state, selected, figure, suggestions, dock, find, page,
   const [doing, setDoing] = useState<{ runId: string; label: string } | null>(null);
   const [decided, setDecided] = useState<{ runId: string; text: string } | null>(null);
   const root = useRef<HTMLDivElement>(null);
-  const field = useRef<HTMLInputElement>(null);
+  const field = useRef<HTMLTextAreaElement>(null);
   useTalkField("bar", field);
+  // The field grows with what is typed, a line at a time up to a few (then it scrolls); past one line the bar's
+  // round ends straighten and its buttons stay on the last line. On a phone the field then takes a row of its own,
+  // above the buttons; being wider there, it may fit on one line again, so it keeps that row until the words are
+  // shorter than when they first wrapped.
+  const [tall, setTall] = useState(false);
+  const wrappedAt = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    const el = field.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
+    const wraps = el.scrollHeight > ONE_LINE_PX;
+    if (wraps) wrappedAt.current ??= draft.length;
+    else if (!dock || wrappedAt.current === null || draft.length < wrappedAt.current) wrappedAt.current = null;
+    setTall(wrappedAt.current !== null);
+  }, [draft, about, dock, tall]);
   const hovered = useRef(false);
 
   const run = newestRun(state.runs, selected);
@@ -417,7 +436,7 @@ export function AskBar({ state, selected, figure, suggestions, dock, find, page,
     setFocused(false);
     item.run();
   };
-  const onKey = (event: KeyboardEvent<HTMLInputElement>) => {
+  const onKey = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     // Enter that confirms an IME's candidate is not Enter that sends.
     if (event.key === "Enter" && (event.nativeEvent.isComposing || event.keyCode === 229)) { event.preventDefault(); return; }
     if (asking > 0 && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
@@ -425,7 +444,8 @@ export function AskBar({ state, selected, figure, suggestions, dock, find, page,
       setPicked(Math.max(0, Math.min(asking, lit + (event.key === "ArrowUp" ? -1 : 1))));
       return;
     }
-    if (event.key === "Enter" && lit < asking) { event.preventDefault(); go(lit); return; }
+    // Enter takes the lit row or sends; Shift+Enter starts a new line.
+    if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); go(lit); return; }
     // Backing out of an empty field lets go of the thing it was about.
     if (about && !draft && (event.key === "Escape" || event.key === "Backspace")) { event.preventDefault(); onAbout?.(null); return; }
     if (event.key !== "Escape") return;
@@ -520,7 +540,7 @@ export function AskBar({ state, selected, figure, suggestions, dock, find, page,
           {error && <p className="problem small ask-error" role="alert">{error}</p>}
         </div>
       )}
-      <form className="ask-form" onSubmit={(event) => { event.preventDefault(); go(lit); }} onPaste={about ? undefined : onPaste} onDrop={about ? undefined : attachments.onDrop} onDragOver={about ? undefined : attachments.onDragOver}>
+      <form className="ask-form" data-tall={tall || undefined} onSubmit={(event) => { event.preventDefault(); go(lit); }} onPaste={about ? undefined : onPaste} onDrop={about ? undefined : attachments.onDrop} onDragOver={about ? undefined : attachments.onDragOver}>
         {dock
           ? <button type="button" className="icon-btn" onClick={onBack} aria-label={t("ask.back")} title={t("ask.back")}><Icon name="down" /></button>
           : <button type="button" className="ask-figure" onClick={onOpen} aria-label={t("fab.open", { key: `${MOD}.` })} title={t("fab.open", { key: `${MOD}.` })}><Figure state={figure} size={28} anchor /></button>}
@@ -530,8 +550,8 @@ export function AskBar({ state, selected, figure, suggestions, dock, find, page,
             <button type="button" aria-label={t("ask.about.clear")} title={t("ask.about.clear")} onMouseDown={(event) => event.preventDefault()} onClick={() => onAbout?.(null)}><Icon name="close" /></button>
           </span>
         )}
-        <input
-          ref={field} value={draft} onChange={(event) => { setDraft(event.target.value); setPicked(null); setError(null); }} onKeyDown={onKey} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
+        <textarea
+          ref={field} rows={1} value={draft} onChange={(event) => { setDraft(event.target.value); setPicked(null); setError(null); }} onKeyDown={onKey} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
           placeholder={about ? about.placeholder : t(where === "busy" ? "composer.working" : find.notes && !dock ? "ask.placeholder.notes" : "ask.placeholder")} aria-label={about ? about.label : t("ask.label")} maxLength={8000} autoComplete="off" enterKeyHint="send"
           role="combobox" aria-expanded={asking > 0} aria-controls="ask-found" aria-activedescendant={asking > 0 ? `ask-found-${lit}` : undefined}
         />

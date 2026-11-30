@@ -119,7 +119,7 @@ for (const locale of ["en", "zh"]) {
     page.setDefaultTimeout(5000);
     await open(page);
     const bar = page.locator("main.page > .ask");
-    const field = bar.locator(".ask-form input[role=combobox]");
+    const field = bar.locator(".ask-form [role=combobox]");
     const about = bar.locator(".ask-about > span");
     const doc = page.locator(".nt-doc");
     const marked = page.locator(".nt-doc .nt-asked");
@@ -258,11 +258,11 @@ for (const locale of ["en", "zh"]) {
     assert.match(await dock.locator(".ask-about > span").innerText(), words.one);
     const row = await dock.locator(".ask-form").boundingBox();
     assert.ok(row.x >= 0 && row.x + row.width <= 390, "the bar fits the phone");
-    assert.ok(apart(await dock.locator(".ask-about").boundingBox(), await dock.locator(".ask-form input[role=combobox]").boundingBox()), "the label and the field on a phone");
-    assert.ok((await dock.locator(".ask-form input[role=combobox]").boundingBox()).width >= 60, "room to type on a phone");
+    assert.ok(apart(await dock.locator(".ask-about").boundingBox(), await dock.locator(".ask-form [role=combobox]").boundingBox()), "the label and the field on a phone");
+    assert.ok((await dock.locator(".ask-form [role=combobox]").boundingBox()).width >= 60, "room to type on a phone");
     await shot(phone, "phone-about");
-    await dock.locator(".ask-form input[role=combobox]").fill(words.explain);
-    await dock.locator(".ask-form input[role=combobox]").press("Enter");
+    await dock.locator(".ask-form [role=combobox]").fill(words.explain);
+    await dock.locator(".ask-form [role=combobox]").press("Enter");
     const fourth = await got(4);
     assert.equal(fourth.context.selection.text, `${words.shorter}${words.typed}`);
   });
