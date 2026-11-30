@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { linkParts } from "./links.ts";
+import { linkParts } from "@zirma/words/links";
 import "./links.css";
 
 /** A link that leads outside Zirma, drawn so it reads as one. It opens in a new tab; in the Mac app, in the

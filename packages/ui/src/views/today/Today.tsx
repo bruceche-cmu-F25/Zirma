@@ -9,7 +9,7 @@ import { Icon, type IconName } from "../../shell/icons.tsx";
 import { when as ago } from "../../shell/Nav.tsx";
 import { todayFocus, todayLine, todayModel, untilText, type LineRow, type TodayFocus, type TodayModel } from "../../shell/today.ts";
 import { intlLocale, t, type Key } from "../../i18n/index.ts";
-import { plainText } from "../../markdown/markdown.ts";
+import { plainText } from "@zirma/words/markdown";
 import "./today.css";
 import { snapshotOf } from "../../modules.ts";
 import { openSettings } from "../settings/settingsTab.ts";

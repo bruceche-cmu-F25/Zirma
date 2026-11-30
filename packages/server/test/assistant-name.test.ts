@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { updateSettings } from "@zirma/core";
-import { getAssistant, translate } from "@zirma/ui/i18n";
+import { getAssistant, translate } from "@zirma/words/dict";
 import { openHome } from "../src/home.ts";
 import { syncAssistantName } from "../src/assistant-name.ts";
 import { ASSISTANT_PROFILE, DEVELOPER_PROFILE, profiles } from "../src/profiles.ts";

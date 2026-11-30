@@ -12,7 +12,7 @@ import { AskBar } from "./shell/AskBar.tsx";
 import type { FindCommand, FindSources } from "./shell/find.ts";
 import { Dock } from "./shell/Dock.tsx";
 import { Says } from "./shell/Says.tsx";
-import { inboxTarget, reminderPage } from "./notices/noticeText.ts";
+import { inboxTarget, reminderPage } from "@zirma/words/notice";
 import type { Outcome } from "./speech/useSpeech.ts";
 import { Icon } from "./shell/icons.tsx";
 import { ArchivedConversations } from "./views/chats/ArchivedConversations.tsx";

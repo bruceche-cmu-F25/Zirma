@@ -482,6 +482,7 @@ packages/
   module-kit/  模块契约：操作、查询、工具、视图、同步、投递；模块能用的核心接口也只从这里出
   server/      主节点：HTTP + SSE、访问表、设备配对和令牌、Google、推送、语音转写、开发会话（worktree、终端、进程）、托管界面
   engine-pi/   Pi 适配器：子进程池、模型账号、MCP 连接器、技能
+  words/       Zirma 说的话，不带 React：中英文字典、通知和欢迎语的文案、Markdown 读成块或纯文本；界面、Mac App、主节点（手机推送）都用它
   ui/          所有设备共用的界面：壳、各页、形象、设置（React + Vite）
   desktop/     Mac App：Electron 外壳、launchd 常驻主节点、热键、通知、在场上报、浏览器窗格、Mac 设备能力
 modules/
@@ -504,16 +505,19 @@ docs/
 pages/<模块 id>/  一个模块的界面
 views/<名字>/     不属于模块的页：today、inbox、chats、automations、dev、settings
 conversation/    对话：消息、回复、回执、附件、输入框草稿（对话页、开发页、底部问答条共用）
-markdown/        Markdown 渲染、代码高亮、链接卡片
-notices/         通知文案、出口上报、欢迎语、手机推送
+markdown/        把 Markdown 画出来、代码高亮、链接卡片（读 Markdown 在 packages/words）
+notices/         出口上报、手机推送的订阅（通知文案和欢迎语在 packages/words）
 access/          配对和网页锁
 shell/           外框和各页共用的小部件（侧栏、顶栏、问答条、Select、AddBar……）
 workspace/       外框的状态钩子
-brand/ entity/ presence/ speech/ voice/ i18n/ fonts/
+brand/ entity/ presence/ speech/ voice/ fonts/
+i18n/            useLocale 钩子；字典本身在 packages/words
 根目录           只放入口和全局的东西：App、main、api、client、useZirma、modules、样式和主题
 ```
 
 新文件放进它所属的文件夹；根目录不再加页面或组件。
+
+依赖只朝一个方向（2026-11-29）：`server` 不引用 `ui`。界面、Mac App 和主节点都要说的话（字典、通知文案、Markdown 转纯文本）放在 `packages/words`，它只依赖 `protocol`。
 
 【已实现】（2026-11-23）打包：`npm run package:mac` 打出 `Zirma.app`，`npm run install:mac -- <tag>` 从一个版本 tag 装进 `/Applications`，生产只从 tag 装。见 `docs/packaging.md` 和 `docs/WORKFLOW.md` 第 5 节。
 

@@ -4,7 +4,7 @@ import type { Clip } from "@zirma/module-links/types";
 import { parseLinkPaste } from "@zirma/module-links/url";
 import { legacyShareClip, linkSaveFields } from "../src/pages/link/linkShareCompat.ts";
 import { clipSections } from "../src/pages/link/clipSections.ts";
-import { linkParts } from "../src/markdown/links.ts";
+import { linkParts } from "@zirma/words/links";
 import { startLayout } from "../src/shell/layout.ts";
 
 const links = (text: string) => linkParts(text).filter((part) => typeof part !== "string").map((part) => (part as { url: string }).url);

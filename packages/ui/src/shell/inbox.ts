@@ -6,11 +6,11 @@
  *   away    what happened while the user was away
  */
 import type { AwayDigest, Notice, Proposal, Run, StateResponse } from "@zirma/protocol";
-import { getLocale, t, type Key } from "../i18n/dict.ts";
-import { plainText } from "../markdown/markdown.ts";
+import { getLocale, t, type Key } from "@zirma/words/dict";
+import { plainText } from "@zirma/words/markdown";
 import { automationTitle, editionTitle } from "../views/automations/automationText.ts";
-import { awayUpdate } from "../notices/welcome.ts";
-import { outboundWhat } from "../notices/noticeText.ts";
+import { awayUpdate } from "@zirma/words/welcome";
+import { outboundWhat } from "@zirma/words/notice";
 import { errorText } from "../conversation/receipts.ts";
 
 export type InboxKind = "decide" | "result" | "away" | "remind";

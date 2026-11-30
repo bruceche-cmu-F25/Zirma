@@ -21,7 +21,7 @@ import { desktop, type FigureSide } from "../desktop.ts";
 import { createFigure, type Figure, type FigureState } from "../entity/tesseract.js";
 import { assistantNameFor, setAssistant, setLocale, t, useLocale, getAssistant } from "../i18n/index.ts";
 import { waitingCount } from "../shell/inbox.ts";
-import { noticeLines } from "../notices/noticeText.ts";
+import { noticeLines } from "@zirma/words/notice";
 import { SpeechCard } from "../speech/SpeechCard.tsx";
 import { useSpeech, type Said } from "../speech/useSpeech.ts";
 import { firstSentences, forSpeech, say, stopSpeaking, useKeepVoiceSettings, voiceSettings } from "../speech/voice.ts";
@@ -32,7 +32,7 @@ import { ClientProvider, useClient } from "../client.tsx";
 import type { Run } from "@zirma/protocol";
 import { WebLockGate } from "../access/WebLockGate.tsx";
 import { useZirma } from "../useZirma.ts";
-import { welcomeLines } from "../notices/welcome.ts";
+import { welcomeLines } from "@zirma/words/welcome";
 import { quietly } from "../failure.ts";
 import "./presence.css";
 

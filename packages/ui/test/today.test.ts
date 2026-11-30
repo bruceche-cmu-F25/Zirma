@@ -4,7 +4,7 @@ import type { CalendarEvent, CalendarSnapshot } from "@zirma/module-calendar/typ
 import type { MailMessage, MailSnapshot } from "@zirma/module-mail/types";
 import type { Todo, TodoSnapshot } from "@zirma/module-todo/types";
 import { PROTOCOL_VERSION, type Conversation, type Proposal, type Run, type StateResponse } from "@zirma/protocol";
-import { setLocale } from "../src/i18n/dict.ts";
+import { setLocale } from "@zirma/words/dict";
 import { machineMail, todayFocus, todayLine, todayModel, todaySummary, untilText } from "../src/shell/today.ts";
 
 // Friday 20 November 2026, on whatever clock the test runs on: every instant below is made from local hours.

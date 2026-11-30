@@ -1,5 +1,5 @@
 import type { AwayDigest } from "@zirma/protocol";
-import { getLocale, translate, type Locale } from "../i18n/dict.ts";
+import { getLocale, translate, type Locale } from "./dict.ts";
 
 function duration(ms: number, locale: Locale): string {
   if (ms < 60_000) return translate(locale, "away.moment");

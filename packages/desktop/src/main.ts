@@ -14,10 +14,10 @@ import {
   type IpcMainEvent, type MenuItemConstructorOptions,
 } from "electron";
 import type { AwayDigest, Notice, PresenceResponse, StateResponse } from "@zirma/protocol";
-import { assistantNameFor, detectLocale, setAssistant, translate, type Key, type Locale } from "@zirma/ui/i18n";
+import { assistantNameFor, detectLocale, setAssistant, translate, type Key, type Locale } from "@zirma/words/dict";
 import { waitingCount } from "@zirma/ui/inbox";
-import { inboxTarget, inboxUrl, noticeLines, pageUrl, reminderPage } from "@zirma/ui/notice";
-import { awayUpdate, welcomeLines } from "@zirma/ui/welcome";
+import { inboxTarget, inboxUrl, noticeLines, pageUrl, reminderPage } from "@zirma/words/notice";
+import { awayUpdate, welcomeLines } from "@zirma/words/welcome";
 import { BrowserPane } from "./browser.ts";
 import { HomeClient } from "./client.ts";
 import { ensureHomeNode, healthy, homeNodeConfig, restartHomeNode, retireLegacyAgent, stopHomeNode, type HomeNodeMode } from "./home-node.ts";

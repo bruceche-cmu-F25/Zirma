@@ -6,7 +6,7 @@ import {
   listNotices, listRuns, openWorld, reportPresence, runAutomationNow, startSession, submitRun, trustProject,
 } from "@zirma/core";
 import { PROTOCOL_VERSION, type AwayDigest, type StateResponse } from "@zirma/protocol";
-import { setLocale } from "../src/i18n/dict.ts";
+import { setLocale } from "@zirma/words/dict";
 import { editionTitle } from "../src/views/automations/automationText.ts";
 import { inboxItems } from "../src/shell/inbox.ts";
 
