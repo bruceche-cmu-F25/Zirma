@@ -87,22 +87,40 @@ export async function readMaterials(world: World, library: Library, libraryId: s
   let read = 0;
   for (const file of todo) {
     if (Date.now() - started > (options.budgetMs ?? BUDGET_MS)) break;
-    const found = await readOne(library, file, readPdf);
-    world.tx(() => {
-      forget(world, libraryId, file.path);
-      world.db.prepare("INSERT INTO note_files (library, path, kind, state, pages, mtime, size, read_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
-        .run(libraryId, file.path, kindOf(file.path)!, found.state, found.total, file.mtime, file.size, new Date().toISOString());
-      const page = world.db.prepare("INSERT INTO note_file_pages (library, path, page, text) VALUES (?, ?, ?, ?)");
-      const words = world.db.prepare("INSERT INTO note_file_text (library, path, page, body) VALUES (?, ?, ?, ?)");
-      found.pages.forEach((text, index) => {
-        if (!text) return;
-        page.run(libraryId, file.path, index + 1, text);
-        words.run(libraryId, file.path, index + 1, text);
-      });
-    });
+    store(world, libraryId, file, await readOne(library, file, readPdf));
     read++;
   }
   return read;
+}
+
+/** One file of the library read now, unless it was read as it is (a file just put in a page, a file about to be
+ * merged into one). Null when the library has no such file, or it is a PDF and there is no reader. */
+export async function readMaterialNow(world: World, library: Library, libraryId: string, path: string, readPdf: ReadPdf | undefined): Promise<NoteFile | null> {
+  const file = library.files(["pdf", "txt"]).find((one) => one.path === path);
+  if (!file || (kindOf(path) === "pdf" && !readPdf)) return null;
+  const row = world.db.prepare("SELECT mtime, size FROM note_files WHERE library = ? AND path = ?").get(libraryId, path);
+  if (!row || row.mtime !== file.mtime || row.size !== file.size) store(world, libraryId, file, await readOne(library, file, readPdf));
+  return findMaterial(world, libraryId, path);
+}
+
+function store(world: World, libraryId: string, file: { path: string; mtime: number; size: number }, found: { state: FileState; pages: string[]; total: number }): void {
+  world.tx(() => {
+    forget(world, libraryId, file.path);
+    world.db.prepare("INSERT INTO note_files (library, path, kind, state, pages, mtime, size, read_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+      .run(libraryId, file.path, kindOf(file.path)!, found.state, found.total, file.mtime, file.size, new Date().toISOString());
+    const page = world.db.prepare("INSERT INTO note_file_pages (library, path, page, text) VALUES (?, ?, ?, ?)");
+    const words = world.db.prepare("INSERT INTO note_file_text (library, path, page, body) VALUES (?, ?, ?, ?)");
+    found.pages.forEach((text, index) => {
+      if (!text) return;
+      page.run(libraryId, file.path, index + 1, text);
+      words.run(libraryId, file.path, index + 1, text);
+    });
+  });
+}
+
+/** The words of one page of a file (the whole of a text file), as the page that cites it shows them. */
+export function materialPage(world: World, libraryId: string, path: string, page: number): string | null {
+  return (world.db.prepare("SELECT text FROM note_file_pages WHERE library = ? AND path = ? AND page = ?").get(libraryId, path, page)?.text as string | undefined) ?? null;
 }
 
 async function readOne(library: Library, file: { path: string; size: number }, readPdf: ReadPdf | undefined): Promise<{ state: FileState; pages: string[]; total: number }> {

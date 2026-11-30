@@ -12,9 +12,18 @@ import { Icon } from "../../shell/icons.tsx";
 import { ReadFailed } from "../../shell/ReadFailed.tsx";
 import "./tidy.css";
 import { useProblem } from "../../shell/Problem.tsx";
+import type { FileInfo } from "./addresses.ts";
 
-/** What was pasted into an empty page, as the line counts it. */
-export interface Pasted { chars: number; link: boolean }
+const fileName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
+
+/** What the line offers to tidy the page with: words pasted into an empty page (Z2), as it counts them; or, on a page
+ * with words of the user's own (docs/design/notes-study.md 3.1), words `added` to it or a `file` put in it. */
+export interface Pasted {
+  chars: number;
+  link: boolean;
+  added?: string;
+  file?: FileInfo & { name: string };
+}
 
 const ADDRESS = /^https?:\/\/\S+$/i;
 
@@ -33,9 +42,9 @@ export const count = (n: number) => n.toLocaleString(intlLocale());
 /** What the line says, and what can be done from it. */
 export type TidyLineProps =
   | { kind: "offer"; pasted: Pasted; first: boolean; busy: boolean; onTidy(): void; onSkip(): void; onRules(): void }
-  | { kind: "running"; onStop(): void }
+  | { kind: "running"; merging?: boolean; onStop(): void }
   | { kind: "done"; state: TidyState; onOriginal(): void; onUndo(): void; onClose(): void }
-  | { kind: "held"; onLook(): void; onDecline(): void; onApply(): void }
+  | { kind: "held"; altered?: number; onLook(): void; onDecline(): void; onApply(): void }
   | { kind: "failed"; onAgain(): void; onClose(): void }
   | { kind: "made"; pasted: boolean; onUndo(): void; onClose(): void }
   | { kind: "note"; text: string; onClose(): void };
@@ -44,21 +53,28 @@ export function TidyLine(props: TidyLineProps) {
   const close = (onClose: () => void) => <button type="button" className="nt-ib" onClick={onClose} aria-label={t("common.close")}><Icon name="close" /></button>;
   let said: ReactNode, acts: ReactNode, under: ReactNode = null;
   switch (props.kind) {
-    case "offer":
-      said = props.pasted.link ? t("notes.tidy.offerLink") : t("notes.tidy.offer", { n: count(props.pasted.chars) });
+    case "offer": {
+      const { file, added } = props.pasted;
+      const merging = !!file || added !== undefined;
+      said = file ? (file.kind === "pdf" ? t("notes.study.offerFile", { name: file.name, pages: count(file.pages) }) : t("notes.study.offerText", { name: file.name }))
+        : props.pasted.link ? t("notes.tidy.offerLink") : t("notes.tidy.offer", { n: count(props.pasted.chars) });
       acts = <>
         <button type="button" className="nt-btn" onClick={props.onSkip}>{t("notes.tidy.skip")}</button>
-        <button type="button" className="nt-btn nt-pri" disabled={props.busy} onClick={props.onTidy}>{t("notes.tidy.do")}</button>
+        <button type="button" className="nt-btn nt-pri" disabled={props.busy} onClick={props.onTidy}>{t(merging ? "notes.study.do" : "notes.tidy.do")}</button>
       </>;
       // Said once, before the first page ever goes to a model; the rules are always a click away.
-      under = <p className="nt-tidy-under">{props.first && <span>{t("notes.tidy.sends")}</span>}<button type="button" onClick={props.onRules}>{t("notes.rules.title")}</button></p>;
+      under = <p className="nt-tidy-under">{props.first && <span>{t(merging ? "notes.study.sends" : "notes.tidy.sends")}</span>}<button type="button" onClick={props.onRules}>{t("notes.rules.title")}</button></p>;
       break;
+    }
     case "running":
-      said = <span className="nt-tidy-busy" role="status">{t("notes.tidy.running")}</span>;
+      said = <span className="nt-tidy-busy" role="status">{t(props.merging ? "notes.study.running" : "notes.tidy.running")}</span>;
       acts = <button type="button" className="nt-btn" onClick={props.onStop}>{t("notes.tidy.stop")}</button>;
       break;
     case "done":
-      said = t(props.state.changed ? "notes.tidy.done" : "notes.tidy.same");
+      said = !props.state.changed ? t("notes.tidy.same")
+        : props.state.material ? t("notes.study.done", { name: fileName(props.state.material), n: count(props.state.own ?? 0) })
+        : props.state.pasted ? t("notes.study.donePasted", { n: count(props.state.own ?? 0) })
+        : t("notes.tidy.done");
       acts = <>
         {props.state.changed && props.state.entry && <button type="button" className="nt-btn" onClick={props.onOriginal}>{t("notes.tidy.original")}</button>}
         {props.state.changed && <button type="button" className="nt-btn" onClick={props.onUndo}>{t("notes.undo")}</button>}
@@ -66,7 +82,7 @@ export function TidyLine(props: TidyLineProps) {
       </>;
       break;
     case "held":
-      said = t("notes.tidy.held");
+      said = props.altered ? t("notes.study.altered", { n: count(props.altered) }) : t("notes.tidy.held");
       acts = <>
         <button type="button" className="nt-btn" onClick={props.onLook}>{t("notes.kept.look")}</button>
         <button type="button" className="nt-btn" onClick={props.onDecline}>{t("notes.sug.no")}</button>

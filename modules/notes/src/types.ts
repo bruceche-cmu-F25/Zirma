@@ -45,12 +45,19 @@ export interface TidyState {
   state: "running" | "done" | "held" | "failed";
   entry?: string | null;
   changed?: boolean;
+  /** Merged into the user's own notes (notes-study.md 3): the file's path in the library, or `pasted` for words just
+   * pasted in; `own`, how many lines of the user's the page had; `altered` (held only), how many of them the result
+   * changed or lost, which is why it waits. */
+  material?: string;
+  pasted?: boolean;
+  own?: number;
+  altered?: number;
 }
 
 /** What POST /api/notes/tidy answers. `web_off`: the page is only a web address and the web is switched off. */
 export type TidyStart =
   | { ok: true; id: string }
-  | { ok: false; reason: "library" | "gone" | "changed" | "zirma" | "empty" | "web_off" };
+  | { ok: false; reason: "library" | "gone" | "changed" | "zirma" | "empty" | "web_off" | "unreadable" | "unread" };
 
 /** What a device shows of a page of Zirma's: its lines with numbered sources, the source pages in order, when it was
  * brought up to date, and whether it was changed outside Zirma (then Zirma leaves it alone until the user decides). */

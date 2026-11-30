@@ -9,6 +9,7 @@ import { nodeToBlock, schema } from "./schema.ts";
 import { t } from "../../i18n/index.ts";
 import type { NotesAddresses } from "./addresses.ts";
 import { failureWhy } from "../../failure.ts";
+import { fileTarget } from "./study.ts";
 
 const IMAGE = /\.(png|jpe?g|gif|webp|avif|bmp)$/i;
 /** A file, not a page: a name with an extension other than `.md`. */
@@ -24,6 +25,11 @@ export interface PageContext {
   library: string;
   /** Whether a page of this name or path is in the library. */
   exists(target: string): boolean;
+  /** A PDF or text file in the page: tidy the page with it (notes-study.md 3.1). Absent where the page is not the
+   * user's to tidy. */
+  tidyWith?(name: string): void;
+  /** A line's `p.12` was clicked or tapped: that page of the file (`Attachments/x.pdf#page=12`). */
+  source?(target: string): void;
 }
 
 export const fileUrl = (name: string, page: string) => `/api/notes/file?name=${encodeURIComponent(name)}&from=${encodeURIComponent(page)}`;
@@ -44,6 +50,9 @@ function picture(src: string, alt: string): HTMLElement {
   return wrap;
 }
 
+/** Zirma's mark (the small four-point star), drawn. */
+const STAR = "M10 3.5c.5 3.4 3.1 6 6.5 6.5-3.4.5-6 3.1-6.5 6.5-.5-3.4-3.1-6-6.5-6.5 3.4-.5 6-3.1 6.5-6.5z";
+
 function fileChip(href: string, name: string): HTMLElement {
   const chip = document.createElement("a");
   chip.className = "nt-file";
@@ -58,15 +67,42 @@ function fileChip(href: string, name: string): HTMLElement {
   return chip;
 }
 
-/** `[[page]]`, `[[page|alias]]`, `![[picture.png]]`, `![[file.pdf]]`. */
+/** `[[page]]`, `[[page|alias]]`, `![[picture.png]]`, `![[file.pdf]]`, and `[[file.pdf#page=12|p.12]]`: where a line
+ * from a file came from (notes-study.md 3.2), a small `p.12` that opens that page's words. */
 export class WikiView implements NodeView {
   dom: HTMLElement;
   constructor(node: PmNode, context: PageContext) {
     const { target, alias, embed } = node.attrs as { target: string; alias: string | null; embed: boolean };
     const name = linkName(target);
+    const file = fileTarget(target);
     if (embed && IMAGE.test(name)) this.dom = picture(fileUrl(name, context.page), alias ?? name);
-    else if (FILE.test(name)) this.dom = fileChip(fileUrl(name, context.page), alias ?? name);
-    else {
+    else if (file && !embed) {
+      const chip = document.createElement("a");
+      chip.className = "nt-pn";
+      chip.dataset.target = target;
+      chip.title = file.name.split("/").pop()!;
+      chip.textContent = alias ?? (file.page ? `p.${file.page}` : chip.title);
+      // Its own listener: a tap on a phone does not reach the editor's own click handling of an inline node.
+      chip.addEventListener("mousedown", (event) => event.preventDefault());
+      chip.addEventListener("click", (event) => { event.preventDefault(); context.source?.(target); });
+      this.dom = chip;
+    } else if (FILE.test(name)) {
+      this.dom = fileChip(fileUrl(name, context.page), alias ?? name);
+      if (file && context.tidyWith) {
+        const wrap = document.createElement("span");
+        wrap.className = "nt-file-wrap";
+        const tidy = document.createElement("button");
+        tidy.type = "button";
+        tidy.className = "nt-file-tidy";
+        tidy.title = t("notes.study.tidyWith");
+        tidy.setAttribute("aria-label", t("notes.study.tidyWith"));
+        tidy.innerHTML = `<svg viewBox="0 0 20 20" aria-hidden="true"><path d="${STAR}"/></svg>`;
+        tidy.addEventListener("mousedown", (event) => event.preventDefault());
+        tidy.addEventListener("click", (event) => { event.preventDefault(); context.tidyWith?.(name); });
+        wrap.append(this.dom, tidy);
+        this.dom = wrap;
+      }
+    } else {
       const link = document.createElement("a");
       link.className = `nt-wiki${embed ? " nt-embed-page" : ""}${context.exists(name) ? "" : " nt-missing"}`;
       link.dataset.target = target;
@@ -75,6 +111,7 @@ export class WikiView implements NodeView {
     }
   }
   ignoreMutation() { return true; }
+  stopEvent(event: Event) { return (event.target as Element | null)?.closest?.(".nt-file-tidy, .nt-pn") != null; }
 }
 
 /** Something kept as written: a picture (`![](…)`), a bare address (a link), a line break, or the source itself. */
@@ -168,12 +205,16 @@ export function showTask(view: EditorView, context: { library: string; page: str
 
 /* ── Files put in a page ── */
 
-/** The files of a paste or a drop, put in the page where they landed, one after another, as `![[name]]`. */
-export async function putFiles(view: EditorView, files: File[], at: number, page: string, attach: NotesAddresses["attach"], onError: (message: string) => void): Promise<void> {
+/** The files of a paste or a drop, put in the page where they landed, one after another, as `![[name]]`. Answers
+ * what was kept of each, with what the home node read of a PDF or text file. */
+export async function putFiles(view: EditorView, files: File[], at: number, page: string, attach: NotesAddresses["attach"], onError: (message: string) => void): Promise<Attached[]> {
   let pos = at;
+  const kept: Attached[] = [];
   for (const file of files) {
     try {
-      const { name } = await attach(file, page);
+      const attached = await attach(file, page);
+      const { name } = attached;
+      kept.push(attached);
       const node = schema.nodes.wiki.create({ target: name, embed: true, raw: "" });
       const bounded = Math.min(pos, view.state.doc.content.size);
       const tr = view.state.tr.insert(bounded, node);
@@ -183,4 +224,7 @@ export async function putFiles(view: EditorView, files: File[], at: number, page
       onError(t("notes.uploadFailed", { why: failureWhy(error) }));
     }
   }
+  return kept;
 }
+
+export type Attached = Awaited<ReturnType<NotesAddresses["attach"]>>;

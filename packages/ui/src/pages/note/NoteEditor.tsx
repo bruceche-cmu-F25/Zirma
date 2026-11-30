@@ -22,6 +22,8 @@ import { CalloutView, cellAt, Overlays, runSlash, slashItems, slashQuery, tableC
 import { t } from "../../i18n/index.ts";
 import { useNotesAddresses } from "./addresses.ts";
 import { askedKey, askedPlugin, insertAfterAsked, replaceAsked, selectedSource, type AskKind, type Selected } from "./ask.ts";
+import { fileTarget, studyPlugin } from "./study.ts";
+import type { Attached } from "./embeds.ts";
 
 export type SaveState =
   | { kind: "saved" }
@@ -213,7 +215,7 @@ class ItemView implements NodeView {
 const isBlank = (doc: PmNode) => doc.childCount <= 1 && !doc.firstChild?.content.size;
 const ADDRESS = /^https?:\/\/\S+$/i;
 
-export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, tasks, focus, flash, suggestions, onDecide, onError, onEdit, onSubpage, onPasted, paste, onAsk, onAskPage, asked, answer, onLetGo }: {
+export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, tasks, focus, flash, suggestions, onDecide, onError, onEdit, onSubpage, onPasted, onAdded, onFiled, onSource, tidyWith, paste, onAsk, onAskPage, asked, answer, onLetGo }: {
   detail: PageDetail;
   readOnly: boolean;
   /** A link to a page was clicked. */
@@ -239,6 +241,14 @@ export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, 
   onSubpage?(): Promise<string | null>;
   /** Words were pasted into the page while it had nothing in it: the page may offer to tidy them (Notes.tsx). */
   onPasted?(text: string): void;
+  /** Words were pasted into the page while it had words of its own (notes-study.md 3.1): it may offer to merge them. */
+  onAdded?(text: string): void;
+  /** Files were put in the page (pasted, dropped, picked), with what the home node read of each PDF or text file. */
+  onFiled?(kept: Attached[]): void;
+  /** A line's `p.12` was clicked: the link to that page of a file (`Attachments/x.pdf#page=12`). */
+  onSource?(target: string): void;
+  /** A PDF or text file in the page offers to tidy the page with it. */
+  tidyWith?(name: string): void;
   /** Words to paste in as the page opens (pasted onto Recent, which made this page for them). */
   paste?: string | null;
   /** The user asks Zirma about the selected words (the bar over them: explain, translate, ask; ⌘J asks), or about the
@@ -291,10 +301,18 @@ export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, 
   report.current = onState;
   const linkTo = useRef(onLink);
   linkTo.current = onLink;
-  const latest = useRef({ exists, tasks, onError, onEdit, onSubpage, suggestions, onDecide, onPasted, onAsk, onAskPage, answer, onLetGo });
-  latest.current = { exists, tasks, onError, onEdit, onSubpage, suggestions, onDecide, onPasted, onAsk, onAskPage, answer, onLetGo };
+  const latest = useRef({ exists, tasks, onError, onEdit, onSubpage, suggestions, onDecide, onPasted, onAdded, onFiled, onSource, tidyWith, onAsk, onAskPage, answer, onLetGo });
+  latest.current = { exists, tasks, onError, onEdit, onSubpage, suggestions, onDecide, onPasted, onAdded, onFiled, onSource, tidyWith, onAsk, onAskPage, answer, onLetGo };
   const hooks = { list: () => latest.current.suggestions ?? [], decide: (one: Suggestion, accept: boolean) => latest.current.onDecide?.(one, accept) };
-  const context = (): PageContext => ({ page: detail.id, library: detail.library, exists: (target) => latest.current.exists(target) });
+  const context = (): PageContext => ({
+    page: detail.id, library: detail.library, exists: (target) => latest.current.exists(target),
+    ...(latest.current.tidyWith ? { tidyWith: (name: string) => latest.current.tidyWith?.(name) } : {}),
+    source: (target: string) => latest.current.onSource?.(target),
+  });
+  /** Files into the page where they landed; then the page hears what was kept. */
+  const putHere = (editor: EditorView, chosen: File[], at: number) => {
+    void putFiles(editor, chosen, at, detail.id, notes.attach, (message) => latest.current.onError(message)).then((kept) => { if (kept.length) latest.current.onFiled?.(kept); });
+  };
 
   const flush = async (): Promise<void> => {
     window.clearTimeout(timer.current);
@@ -373,7 +391,7 @@ export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, 
   const stateFor = (parsed: ParsedPage) => EditorState.create({
     doc: blocksToDoc(parsed.blocks.map((source) => source.block), blanksBefore(parsed)),
     // ⌘J with words selected asks about them; with none, the workspace's ⌘J puts the cursor in the bar (the page).
-    plugins: readOnly ? [] : [rules, keymap({ "Mod-j": () => askSelected("ask") }), keys, keymap(baseKeymap), history(), dropCursor({ color: "var(--alf)" }), trailing,
+    plugins: readOnly ? [studyPlugin()] : [studyPlugin(), rules, keymap({ "Mod-j": () => askSelected("ask") }), keys, keymap(baseKeymap), history(), dropCursor({ color: "var(--alf)" }), trailing,
       tasksPlugin(() => ({ ...context(), put: (ref, words) => latest.current.tasks?.put(ref, words) })), suggestPlugin(hooks), askedPlugin(() => latest.current.answer ?? null)],
   });
 
@@ -393,6 +411,8 @@ export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, 
         if (node.type !== schema.nodes.wiki) return false;
         const name = linkName(node.attrs.target as string);
         // A picture is selected by a click; a file opens; a page is gone to.
+        // A line's `p.12` opens that page of the file itself (WikiView), not the whole file.
+        if (!node.attrs.embed && fileTarget(node.attrs.target as string)) return true;
         if (isFileName(name)) {
           if (!node.attrs.embed || !/\.(png|jpe?g|gif|webp|avif|bmp)$/i.test(name)) window.open(fileUrl(name, detail.id), "_blank", "noopener,noreferrer");
           return !node.attrs.embed || !/\.(png|jpe?g|gif|webp|avif|bmp)$/i.test(name);
@@ -417,11 +437,12 @@ export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, 
         if (!editable) return false;
         const files = [...(event.clipboardData?.files ?? [])];
         if (files.length) {
-          void putFiles(view, files, view.state.selection.from, detail.id, notes.attach, (message) => latest.current.onError(message));
+          putHere(view, files, view.state.selection.from);
           return true;
         }
         const text = event.clipboardData?.getData("text/plain")?.trim() ?? "";
         if (text && isBlank(view.state.doc)) latest.current.onPasted?.(text);
+        else if (text) latest.current.onAdded?.(text);
         // An address pasted: a link on the words picked, or the address itself, which opens when clicked.
         if (!ADDRESS.test(text)) return false;
         const { from, to, empty } = view.state.selection;
@@ -447,7 +468,7 @@ export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, 
         if (!files.length) return false;
         const at = view.posAtCoords({ left: (event as DragEvent).clientX, top: (event as DragEvent).clientY })?.pos ?? view.state.selection.from;
         event.preventDefault();
-        void putFiles(view, files, at, detail.id, notes.attach, (message) => latest.current.onError(message));
+        putHere(view, files, at);
         return true;
       },
       handleKeyDown(_view, event) {
@@ -568,7 +589,7 @@ export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, 
       <input ref={files} type="file" multiple hidden onChange={(event) => {
         const chosen = [...(event.target.files ?? [])];
         event.target.value = "";
-        if (view.current && chosen.length) void putFiles(view.current, chosen, view.current.state.selection.from, detail.id, notes.attach, (message) => latest.current.onError(message));
+        if (view.current && chosen.length) putHere(view.current, chosen, view.current.state.selection.from);
       }} />
     </div>
   );

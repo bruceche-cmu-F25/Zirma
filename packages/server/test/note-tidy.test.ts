@@ -60,7 +60,7 @@ test("the press starts one run under the tidy profile, out of the user's chats, 
     assert.match(chat.title, /无标题/);
     assert.ok(!listConversations(home.world).some((one) => one.id === run.conversationId));
     // Only the tidy tools; the web tool is there for a pasted address (the web is on by default).
-    assert.deepEqual(seen[0].tools.map((tool) => tool.name).sort(), ["note_list", "note_read", "note_search", "note_suggest_move", "note_tidy", "web_fetch"]);
+    assert.deepEqual(seen[0].tools.map((tool) => tool.name).sort(), ["note_list", "note_material_read", "note_read", "note_search", "note_suggest_move", "note_tidy", "web_fetch"]);
     // What the run is told names the page, never its words (they are read with note_read).
     assert.match(seen[0].goal, /\[\[无标题\]\]/);
     assert.doesNotMatch(seen[0].goal, /林晓/);

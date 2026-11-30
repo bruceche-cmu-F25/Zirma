@@ -18,7 +18,8 @@ import { PageGlyph } from "./pageIcons.tsx";
 import { CheatSheet } from "./CheatSheet.tsx";
 import { KeptView } from "./KeptView.tsx";
 import { NORMAL_TEXT_WIDTH, TextWidthBar, useTextWidth } from "./TextWidth.tsx";
-import { TidyLine, TidyRules, worthTidying } from "./Tidy.tsx";
+import { TidyLine, TidyRules, worthTidying, type Pasted } from "./Tidy.tsx";
+import { SlideCard, StudyBar, useStudy } from "./Study.tsx";
 import { pastedWords } from "../../shell/pasted.ts";
 import type { PageLine } from "../../shell/about.ts";
 import { useAnswer } from "./answer.tsx";
@@ -379,16 +380,21 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
   };
 
   /** "Tidy into a note": the page as it is saved now goes to the model (the home node starts it, with a permit for
-   * exactly this version). */
-  const tidyNow = async () => {
+   * exactly this version). With a file or words added to a page of the user's own notes (what the line offered, or
+   * `with`), the page is tidied with them (docs/design/notes-study.md 3). */
+  const tidyNow = async (with_?: Pasted) => {
     if (!detail || starting) return;
     const id = detail.id;
+    const offered = with_ ?? offers[id];
     await editor.current?.flush();
     const fp = editor.current?.fp() ?? detail.fp;
     if (!fp) return;
     setStarting({ page: id, id: null });
     tidying.setNote(null);
-    const answer = await notes.tidy({ library: detail.library, id, fp });
+    const answer = await notes.tidy({
+      library: detail.library, id, fp,
+      ...(offered?.file ? { material: offered.file.path } : {}), ...(offered?.added !== undefined ? { pasted: offered.added } : {}),
+    });
     if (answer?.ok) {
       // Known by its id from here on: finished quickly, it may come back already under the page's new name.
       tidying.follow({ id: answer.id, page: id });
@@ -397,8 +403,14 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
     }
     setStarting(null);
     if (answer?.reason === "web_off") { offer(id, null); tidying.setNote({ page: id, text: t("notes.tidy.webOff") }); }
+    else if (answer?.reason === "unreadable" && offered?.file) { offer(id, null); tidying.setNote({ page: id, text: t("notes.study.unreadable", { name: offered.file.name }) }); }
     else tell.say({ text: t(answer?.reason === "changed" ? "notes.tidy.changed" : answer ? "notes.failed" : "notes.offline") });
   };
+
+  const study = useStudy({
+    detail, offer, setNote: tidying.setNote,
+    tidyWith: (pasted) => { if (!detail) return; offer(detail.id, pasted); void tidyNow(pasted); },
+  });
 
   /** Stop: the permit goes first, so nothing can be written from this moment; then the run is told to end. */
   const stopTidy = async (state: TidyState) => {
@@ -633,9 +645,9 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
   // The one line about tidying at the top of the open page. What the home node knows comes first; then what this
   // window knows (a page the assistant just made, something just pasted).
   const tidyLine = !detail || detail.id !== at ? null
-    : tidy?.state === "running" || (starting?.page === at && !renamed) ? <TidyLine kind="running" onStop={() => { if (tidy) void stopTidy(tidy); else if (starting?.id) void op("note.tidy_close", { id: starting.id }).then(() => setStarting(null)); }} />
+    : tidy?.state === "running" || (starting?.page === at && !renamed) ? <TidyLine kind="running" merging={!!(tidy?.material || tidy?.pasted || offers[at]?.file || offers[at]?.added !== undefined)} onStop={() => { if (tidy) void stopTidy(tidy); else if (starting?.id) void op("note.tidy_close", { id: starting.id }).then(() => setStarting(null)); }} />
     : tidy?.state === "done" ? <TidyLine kind="done" state={tidy} onOriginal={() => { if (tidy.entry) void showOriginal(tidy.entry); }} onUndo={() => void settleTidy("note.tidy_undo", tidy)} onClose={() => void op("note.tidy_close", { id: tidy.id })} />
-    : tidy?.state === "held" ? <TidyLine kind="held" onDecline={() => void op("note.tidy_close", { id: tidy.id })} onApply={() => void settleTidy("note.tidy_apply", tidy)}
+    : tidy?.state === "held" ? <TidyLine kind="held" altered={tidy.altered} onDecline={() => void op("note.tidy_close", { id: tidy.id })} onApply={() => void settleTidy("note.tidy_apply", tidy)}
         onLook={() => { const look = () => void api.query<{ text?: string }>("note.held", { id: tidy.id }).then((found) => { if (found.text !== undefined) setSheet({ path: t("notes.tidy.heldTitle"), text: found.text }); }).catch((error: unknown) => tell.failed(error, { retry: look })); look(); }} />
     : tidy?.state === "failed" ? <TidyLine kind="failed" onAgain={() => void tidyNow()} onClose={() => void op("note.tidy_close", { id: tidy.id })} />
     : tidying.note?.page === at ? <TidyLine kind="note" text={tidying.note.text} onClose={() => tidying.setNote(null)} />
@@ -824,13 +836,18 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
               {detail.zirma && detail.kept ? (
                 <KeptView detail={detail} onSource={(id, words) => void openPage(id, words)} onReject={(index, words) => void rejectLine(index, words)}
                   onAdopt={() => void adopt()} onReturn={() => void giveBack()} onDecide={(one, accept) => void decide(one, accept)} />
-              ) : <NoteEditor key={`${detail.library}:${detail.id}`} detail={detail} readOnly={detail.zirma} handle={editor} onState={setSave}
+              ) : <>
+              {!detail.zirma && <StudyBar text={detail.text} onlyMine={study.onlyMine} onToggle={() => study.setOnlyMine(!study.onlyMine)} />}
+              <div className="nt-study-wrap" data-only-mine={study.onlyMine || undefined}>
+              <NoteEditor key={`${detail.library}:${detail.id}`} detail={detail} readOnly={detail.zirma} handle={editor} onState={setSave}
                 flash={flash?.page === detail.id ? flash.words : null}
                 suggestions={detail.zirma ? undefined : edits}
                 onDecide={(one, accept) => void decide(one, accept)}
                 onEdit={() => { touched.current.add(detail.id); answer.edited(); }}
                 paste={pending.current?.page === detail.id ? pending.current.text : null}
                 onPasted={(text) => { pending.current = null; offer(detail.id, worthTidying(text)); }}
+                onAdded={study.onAdded} onFiled={study.onFiled} onSource={(target) => void study.onSource(target)}
+                tidyWith={detail.zirma ? undefined : (name) => void study.tidyWith(name)}
                 onAsk={line ? answer.ask : undefined} onAskPage={line ? () => line.focus() : undefined} asked={askingHere} answer={answer.host} onLetGo={answer.close}
                 onSubpage={async () => {
                   const made = await op("note.create", { parent: detail.id, title: t("notes.untitled") });
@@ -856,7 +873,9 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
                   if (named.length === 1 || here.length === 1) void openPage((named.length === 1 ? named[0] : here[0]).id);
                   else if (named.length > 1) setChoose({ name: said, pages: named });
                   else void newPage(null, undefined, said);
-                }} />}
+                }} />
+              </div>
+              </>}
               {detail.mentions.length > 0 && <div className="nt-sec"><h3>{t("notes.mentions")}</h3>{detail.mentions.map((one) => (
                 <button type="button" key={one.id} className="nt-link-row" onClick={() => void openPage(one.id)}><PageGlyph name={one.icon} /><span>{one.title}</span>{one.zirma && <span className="nt-tag">{t("notes.tag")}</span>}</button>
               ))}</div>}
@@ -895,6 +914,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
           </div>
         </div>
       )}
+      {study.slide && detail && <SlideCard slide={study.slide} page={detail.id} onClose={study.closeSlide} />}
       {sheet && (
         <div className="nt-sheet-back" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setSheet(null); }}>
           <div className="nt-sheet" role="dialog" aria-label={sheet.path}>

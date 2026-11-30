@@ -241,7 +241,7 @@ test("a run that ends without writing shows as failed; one the user stopped show
 
 test("the tidy task has its own few tools, and no other run is offered note_tidy", () => {
   const { tools, world, module } = setup();
-  assert.deepEqual(tools.map((one) => one.name).sort(), ["note_list", "note_read", "note_search", "note_suggest_move", "note_tidy"]);
+  assert.deepEqual(tools.map((one) => one.name).sort(), ["note_list", "note_material_read", "note_read", "note_search", "note_suggest_move", "note_tidy"]);
   assert.ok(!runTools(world, [module]).some((one) => one.name === "note_tidy"));
   assert.equal(jobProfiles(world, [module])[TIDY_PROFILE].web, "given");
   assert.equal(jobProfiles(world, [module])["note-compile"].web, undefined);

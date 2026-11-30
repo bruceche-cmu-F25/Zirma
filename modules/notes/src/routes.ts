@@ -10,6 +10,7 @@ import { savePage } from "./domain.ts";
 import type { Library } from "./library.ts";
 import { askTidy, closeTidy, onlyAddress, tidyStarted } from "./tidy.ts";
 import type { TidyStart } from "./types.ts";
+import type { NoteFile } from "./material.ts";
 
 /** Pages larger than this are not saved through the editor. */
 const MAX_PAGE_BYTES = 5 * 1024 * 1024;
@@ -21,6 +22,9 @@ export interface NotesRoutesOptions {
   library(world: World): { library: Library; id: string };
   /** A page was saved from the editor: what it said before, and now (the to-dos ticked in between are told on). */
   saved(world: World, page: string, before: string, after: string): void;
+  /** A file in the library (its path there) read now unless it was already read as it is; null when there is no
+   * such file to read (material.ts `readMaterialNow`). */
+  readFile(world: World, path: string): Promise<NoteFile | null>;
 }
 
 /** What the library refuses is the request's fault: said as it is, with its code. */
@@ -63,7 +67,7 @@ function pageParam(query: URLSearchParams): string | null {
  * `tidy` job, is the one run that permit lets write the page. `library` and `fp` are what the device was looking at:
  * another library, or a page that is no longer that version, is refused, so what goes to the model is what the user
  * saw when they pressed. */
-export function startTidy(world: World, notes: { library: Library; id: string }, input: { library: string; id: string; fp: string },
+export function startTidy(world: World, notes: { library: Library; id: string }, input: { library: string; id: string; fp: string; material?: NoteFile | null; pasted?: string },
   host: { webOn: boolean; startJob(job: string, run: JobRun): string }): TidyStart {
   const { library, id } = notes;
   if (input.library !== id) return { ok: false, reason: "library" };
@@ -72,7 +76,13 @@ export function startTidy(world: World, notes: { library: Library; id: string },
   const read = library.read(input.id);
   if (read && onlyAddress(read.text) && !host.webOn) return { ok: false, reason: "web_off" };
   const locale = userLocale(world) === "zh" ? "zh" : "en";
-  const asked = askTidy(world, library, { page: input.id, fp: input.fp }, locale);
+  // Merging a file into the page (notes-study.md 3): it must have words to merge. A scan, a file too big or one that
+  // would not open is said, not sent.
+  if (input.material === null) return { ok: false, reason: "gone" };
+  if (input.material && input.material.state !== "read") return { ok: false, reason: "unreadable" };
+  const asked = askTidy(world, library, {
+    page: input.id, fp: input.fp, ...(input.material ? { material: input.material } : {}), ...(input.pasted !== undefined ? { pasted: input.pasted } : {}),
+  }, locale);
   if (!asked.ok) return asked;
   host.startJob("tidy", {
     requestId: `note-tidy:${asked.id}`, goal: asked.goal, title: locale === "zh" ? `整理：${asked.title}` : `Tidying: ${asked.title}`,
@@ -84,7 +94,12 @@ export function startTidy(world: World, notes: { library: Library; id: string },
 
 const SaveBody = Type.Object({ library: Type.String(), id: Type.String(), base: Type.Union([Type.String(), Type.Null()]), text: Type.String() });
 const RevealBody = Type.Object({ id: Type.Optional(Type.Unknown()) });
-const TidyBody = Type.Object({ library: Type.String(), id: Type.String({ maxLength: 1000 }), fp: Type.String() });
+const TidyBody = Type.Object({
+  library: Type.String(), id: Type.String({ maxLength: 1000 }), fp: Type.String(),
+  /** A file in the library to merge into the page (its path there), or words just pasted into it (notes-study.md 3). */
+  material: Type.Optional(Type.String({ minLength: 1, maxLength: 1000 })),
+  pasted: Type.Optional(Type.String({ maxLength: 100_000 })),
+});
 
 export function notesRoutes(notes: NotesRoutesOptions): ModuleRoute[] {
   return [
@@ -114,10 +129,12 @@ export function notesRoutes(notes: NotesRoutesOptions): ModuleRoute[] {
      * tidying's id, or 409 with why not (the page is not the version they were looking at, the web is off for a
      * page that is only an address…). Like a save, not an operation: it starts a run, and what the run is told
      * names the page. */
-    defineRoute<{ library: string; id: string; fp: string }>({
-      method: "POST", path: "/api/notes/tidy", access: "device", body: { json: TidyBody },
-      handle({ world, body, web, startJob }) {
-        const answer = refusing(() => startTidy(world, notes.library(world), body, { webOn: web.on, startJob }));
+    defineRoute<{ library: string; id: string; fp: string; material?: string; pasted?: string }>({
+      method: "POST", path: "/api/notes/tidy", access: "device", body: { json: TidyBody, maxBytes: 512 * 1024 },
+      async handle({ world, body, web, startJob }) {
+        // The file is read before the press is answered, so the run has its words from the start.
+        const material = body.material === undefined ? undefined : await notes.readFile(world, body.material).catch(() => null);
+        const answer = refusing(() => startTidy(world, notes.library(world), { ...body, material }, { webOn: web.on, startJob }));
         return { status: answer.ok ? 200 : 409, json: answer };
       },
     }),
@@ -125,11 +142,14 @@ export function notesRoutes(notes: NotesRoutesOptions): ModuleRoute[] {
      * pasted picture, a dropped PDF), kept in the library's attachment folder. Answers the name to embed. */
     defineRoute<Uint8Array>({
       method: "POST", path: "/api/notes/attach", access: "device", body: { bytes: { max: MAX_FILE_BYTES, tooBig: "A file can be 20 MB at most", code: "file_too_big" } },
-      handle({ world, query, body: bytes, sniff }) {
+      async handle({ world, query, body: bytes, sniff }) {
         if (!bytes.length) throw new RouteRefusal(400, "The file is empty", "empty");
         const { library } = notes.library(world);
         const saved = refusing(() => library.saveAttachment(pageParam(query), (query.get("name") ?? "file").slice(0, 200), Buffer.from(bytes)));
-        return { status: 201, json: { ...saved, image: sniff(bytes)?.kind === "image" } };
+        // A PDF or text file is read at once (notes-study.md 3.1): the page can say how many pages it has, and offer
+        // to merge it in, without waiting for the library's next pass.
+        const file = /\.(pdf|txt)$/i.test(saved.path) ? await notes.readFile(world, saved.path).catch(() => null) : null;
+        return { status: 201, json: { ...saved, image: sniff(bytes)?.kind === "image", ...(file ? { file } : {}) } };
       },
     }),
     /** GET /api/notes/file?name=<embed target>&from=<page>, or ?path=<a picture's path>&from=<page>: a file in the

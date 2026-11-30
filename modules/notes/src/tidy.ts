@@ -15,6 +15,8 @@ import { parentOf, safeName, ZIRMA_DIR, type Library } from "./library.ts";
 import { parsePage, setProperty } from "./markdown/index.ts";
 import type { Locale } from "./kept-format.ts";
 import type { TidyState } from "./types.ts";
+import type { NoteFile } from "./material.ts";
+import { mergeGoal, missingOwn, ownLines } from "./merge.ts";
 
 export const TIDY_MIGRATIONS: Migration[] = [{
   id: "note:5",
@@ -42,6 +44,17 @@ CREATE TABLE note_rules (
   at TEXT NOT NULL
 ) STRICT;
 `,
+}, {
+  // Tidying a page with the user's own notes and a file, or words just pasted in (docs/design/notes-study.md 3):
+  // which file (its path in the library) or which words; how many of the user's lines the page had, and how many the
+  // result changed or lost (then it is held, not written).
+  id: "note:7",
+  sql: `
+ALTER TABLE note_tidy ADD COLUMN material TEXT;
+ALTER TABLE note_tidy ADD COLUMN pasted TEXT;
+ALTER TABLE note_tidy ADD COLUMN own INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE note_tidy ADD COLUMN altered INTEGER NOT NULL DEFAULT 0;
+`,
 }];
 
 /** The tidy task's profile (module-kit jobProfiles): `<module>-<job>`. */
@@ -50,6 +63,8 @@ export const TIDY_PROFILE = "note-tidy";
 export const TIDY_SUMMARY = "tidy";
 /** A finished permit is shown on its page for this long if nobody closed it (the window was shut first). */
 const SHOWN_MS = 60 * 60_000;
+/** How much of the words just pasted in a permit keeps (the merge is told them as they are). */
+const PASTED_MAX = 100_000;
 /** How long the rules can be. */
 export const RULES_MAX = 4000;
 
@@ -167,12 +182,17 @@ export function isUntitled(title: string): boolean {
 interface Permit {
   id: string; page: string; fp: string; url: string | null; named: boolean; run: string | null;
   state: "running" | "done" | "held" | "closed"; body: string | null; title: string | null; entry: string | null; renamed: string | null; changed: boolean; at: string;
+  /** Merging into the user's own notes: the file (its path in the library), or the words just pasted in. */
+  material: string | null; pasted: string | null;
+  /** How many lines of the user's the page had when they pressed; how many of them the result changed or lost. */
+  own: number; altered: number;
 }
 
 const toPermit = (row: Record<string, unknown>): Permit => ({
   id: row.id as string, page: row.page as string, fp: row.fp as string, url: (row.url as string | null) ?? null, named: row.named === 1,
   run: (row.run as string | null) ?? null, state: row.state as Permit["state"], body: (row.body as string | null) ?? null, title: (row.title as string | null) ?? null,
   entry: (row.entry as string | null) ?? null, renamed: (row.renamed as string | null) ?? null, changed: row.changed === 1, at: row.at as string,
+  material: (row.material as string | null) ?? null, pasted: (row.pasted as string | null) ?? null, own: Number(row.own ?? 0), altered: Number(row.altered ?? 0),
 });
 
 const permitById = (world: World, id: string): Permit | null => {
@@ -187,21 +207,36 @@ export type AskTidy =
   | { ok: false; reason: "gone" | "changed" | "zirma" | "empty" };
 
 /** The user pressed "tidy" on a page: the permit, and what the run is told. An earlier permit for the page that is
- * still open is closed (its run, if one is still going, then finds none and writes nothing). */
-export function askTidy(world: World, library: Library, input: { page: string; fp: string }, locale: Locale): AskTidy {
+ * still open is closed (its run, if one is still going, then finds none and writes nothing).
+ *
+ * With `material` (a file the caller has read, notes-study.md 3) or `pasted` (words just pasted into a page that has
+ * the user's own notes), the page is merged: the run may read that one file, and what it writes goes in only if every
+ * line of the user's is still there word for word (`tidyWrite`). */
+export function askTidy(world: World, library: Library, input: { page: string; fp: string; material?: NoteFile; pasted?: string }, locale: Locale): AskTidy {
   if (inZirma(input.page)) return { ok: false, reason: "zirma" };
   const read = library.read(input.page);
   if (!read) return { ok: false, reason: "gone" };
   if (read.fp !== input.fp) return { ok: false, reason: "changed" };
   if (!bodyOf(read.text).body.trim()) return { ok: false, reason: "empty" };
-  const url = onlyAddress(read.text);
+  const merging = !!input.material || input.pasted !== undefined;
+  const pasted = input.pasted !== undefined ? input.pasted.slice(0, PASTED_MAX) : null;
+  const url = merging ? null : onlyAddress(read.text);
   const named = !isUntitled(titleOf(input.page));
+  const own = merging ? ownLines(read.text, pasted).length : 0;
   const id = newId();
   world.tx((db) => {
     db.prepare("UPDATE note_tidy SET state = 'closed' WHERE page = ? AND state != 'closed'").run(input.page);
-    db.prepare("INSERT INTO note_tidy (id, page, fp, url, named, state, at) VALUES (?, ?, ?, ?, ?, 'running', ?)").run(id, input.page, read.fp, url, named ? 1 : 0, now());
+    db.prepare("INSERT INTO note_tidy (id, page, fp, url, named, state, at, material, pasted, own) VALUES (?, ?, ?, ?, ?, 'running', ?, ?, ?, ?)")
+      .run(id, input.page, read.fp, url, named ? 1 : 0, now(), input.material?.path ?? null, pasted, own);
     recordDomainEvent(world, { kind: "note.tidy_asked", subject: `note:${input.page}`, actor: "user", payload: { page: input.page } });
   });
+  if (merging) {
+    const goal = [
+      mergeGoal({ page: input.page, file: input.material ?? null, pasted, locale }),
+      named ? "The user named this page themself: give no title." : "The page has no name yet: give it a short one with `title`.",
+    ].join("\n\n");
+    return { ok: true, id, goal, title: titleOf(input.page), url: null };
+  }
   const goal = [
     `Tidy the page [[${input.page}]] of the user's notes: they pasted it in and asked you to shape it into a note. Read it with note_read, then write it once with note_tidy.`,
     ...(url ? [`The page holds only a web address: ${url}\nRead that address with web_fetch (it is the only address you may open) and write the page from what it says, the way the rules say an address is kept. If it cannot be read, change nothing and say so.`] : []),
@@ -287,6 +322,17 @@ export function tidyWrite(world: World, library: Library, run: string | null, in
     return "The user changed the page while you worked, so your version was not put in: it waits there for their yes. You are done; do not write it again.";
   };
   if (read.fp !== permit.fp) return hold();
+  // Merged into the user's own notes: every line of theirs must still be there, word for word (notes-study.md 3.3).
+  if (permit.material || permit.pasted !== null) {
+    const missing = missingOwn(read.text, body, permit.pasted);
+    if (missing.length) {
+      world.tx((db) => {
+        db.prepare("UPDATE note_tidy SET state = 'held', body = ?, title = ?, altered = ?, at = ? WHERE id = ?").run(body, title, missing.length, now(), permit.id);
+        recordDomainEvent(world, { kind: "note.tidy_held", subject: `note:${permit.page}`, actor: "alfred", payload: { page: permit.page } });
+      });
+      return `Not written: ${missing.length} of the user's lines are changed or missing in your version (${missing.slice(0, 3).map((line) => `"${line.slice(0, 80)}"`).join(", ")}). It waits for the user to look at it. You are done; do not write it again.`;
+    }
+  }
   const put = putTidied(world, library, permit, read, body, title, onMoved);
   if (!put.ok) return hold();
   if (!put.changed) return `The page already reads like that; nothing changed. It is [[${put.page}]].`;
@@ -351,8 +397,12 @@ export function tidyStates(world: World): TidyState[] {
   const out: TidyState[] = [];
   for (const row of rows) {
     const permit = toPermit(row);
-    const base = { id: permit.id, page: permit.page, run: permit.run };
-    if (permit.state === "held") out.push({ ...base, state: "held" });
+    const base = {
+      id: permit.id, page: permit.page, run: permit.run,
+      ...(permit.material ? { material: permit.material } : {}), ...(permit.pasted !== null ? { pasted: true } : {}),
+      ...(permit.material || permit.pasted !== null ? { own: permit.own } : {}),
+    };
+    if (permit.state === "held") out.push({ ...base, state: "held", ...(permit.altered ? { altered: permit.altered } : {}) });
     else if (permit.state === "done") {
       if (Date.now() - Date.parse(permit.at) < SHOWN_MS) out.push({ ...base, state: "done", entry: permit.entry, changed: permit.changed });
     } else {
@@ -374,6 +424,12 @@ export function everTidied(world: World): boolean {
 export function tidyOriginal(world: World, entry: string): { text: string } | null {
   const row = world.db.prepare("SELECT before FROM note_history WHERE id = ? AND summary = ?").get(entry, TIDY_SUMMARY);
   return row && row.before !== null ? { text: bodyOf(row.before as string).body } : null;
+}
+
+/** The file a tidying run may read (its permit's), by the run; null when it has none. */
+export function permitMaterial(world: World, run: string | null): string | null {
+  if (!run) return null;
+  return (world.db.prepare("SELECT material FROM note_tidy WHERE run = ? AND state = 'running'").get(run)?.material as string | null | undefined) ?? null;
 }
 
 /** A result that waits for the user's yes: its words. */
