@@ -155,7 +155,7 @@ test("Links: Auto-file, its line, its marks and Not filed's offer, in zh and en,
   await page.goto(base + "/#p=link.list");
   await page.locator(".la-line .lk-see").click();
   await page.locator(".la-line").waitFor({ state: "detached" });
-  await page.locator(".lk-toast").waitFor();
+  await page.locator(".tell").waitFor();
   await page.locator(".lt-node", { hasText: "Tools" }).waitFor({ state: "detached" });
   await page.close();
 });

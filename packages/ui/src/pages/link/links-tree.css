@@ -135,9 +135,6 @@
 .li-sheet > footer > span { flex: 1; min-width: 0; font-size: .75rem; }
 .li-sheet > .problem { padding: 6px 18px 0; }
 
-.lk-toast { position: fixed; left: 50%; bottom: calc(20px + var(--dock-clear, 0px)); z-index: 50; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; max-width: min(560px, calc(100vw - 32px)); padding: 8px 8px 8px 14px; border-radius: 12px; background: var(--ink); color: var(--bg); font-size: .8125rem; box-shadow: var(--shadow); }
-.lk-toast span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.lk-toast button { flex: none; height: 26px; padding: 0 10px; border-radius: 7px; background: color-mix(in oklch, var(--bg) 18%, transparent); color: var(--bg); }
 
 @container page (max-width: 720px) {
   .lk-head { flex-wrap: wrap; row-gap: 6px; }

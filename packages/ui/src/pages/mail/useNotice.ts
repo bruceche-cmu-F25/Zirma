@@ -1,27 +1,21 @@
-/** What the page says back after something was done to a message or a draft: one line that goes away by itself,
- * and one for what went wrong, which stays until the next thing is tried. */
-import { useCallback, useEffect, useState } from "react";
-
-/** How long a line that says something went well stays. */
-const SAID_MS = 5000;
+/** What the page says back after something was done to a message or a draft: a line at the foot of the window that
+ * goes away by itself (shell/Tell.tsx), and one on the page for what went wrong, which stays until the next thing is
+ * tried. */
+import { useCallback, useState } from "react";
+import { useTell } from "../../shell/Tell.tsx";
 
 export interface Notice {
-  said: string | null;
   error: string | null;
-  say(words: string | null): void;
+  say(words: string): void;
   fail(words: string | null): void;
-  /** Before trying something new: neither line is about it. */
+  /** Before trying something new: the line about what went wrong is not about it. */
   clear(): void;
 }
 
 export function useNotice(): Notice {
-  const [said, say] = useState<string | null>(null);
+  const tell = useTell();
   const [error, fail] = useState<string | null>(null);
-  useEffect(() => {
-    if (!said) return;
-    const timer = window.setTimeout(() => say(null), SAID_MS);
-    return () => window.clearTimeout(timer);
-  }, [said]);
-  const clear = useCallback(() => { say(null); fail(null); }, []);
-  return { said, error, say, fail, clear };
+  const say = useCallback((words: string) => tell.say({ text: words }), [tell]);
+  const clear = useCallback(() => fail(null), []);
+  return { error, say, fail, clear };
 }

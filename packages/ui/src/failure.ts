@@ -13,6 +13,10 @@ export function failureKind(error: unknown): FailureKind {
   return error.status >= 400 && error.status < 500 ? "refused" : "broken";
 }
 
+/** An op that answered no instead of throwing (`{ error, code }`), as the refusal it is, so it is said like any other:
+ * by its code, never in the home node's words. */
+export const refusal = (answer: { error?: string; code?: string }): ApiError => new ApiError(400, answer.error ?? "", answer.code);
+
 /** A refusal's code, as the home node spells it (`google_reconnect`, `missing`), to the words for why. The part after
  * a service's prefix is looked up too, so `mail_reconnect` and `google_reconnect` are both "reconnect". */
 const WHY: Record<string, Key> = {

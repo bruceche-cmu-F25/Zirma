@@ -25,6 +25,8 @@ export const en: Record<keyof typeof zh, string> = {
   "fail.failed": "Didn’t work",
   "fail.because": "Didn’t work: {why}",
   "fail.retry": "Retry",
+  "tell.undo": "Undo",
+  "tell.look": "Look",
   "fail.read": "Couldn’t load",
   "fail.code.missing": "it’s gone",
   "fail.code.invalid": "that isn’t valid",
@@ -2040,6 +2042,5 @@ export const en: Record<keyof typeof zh, string> = {
   "goals.card.removeAsk": "Its folder goes to the notes' trash; you can undo it.",
   "goals.card.removeYes": "Delete",
   "goals.removed": "Deleted “{name}”",
-  "goals.undo": "Undo",
   "goals.failed": "That did not work; try again",
 };

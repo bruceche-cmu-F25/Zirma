@@ -99,7 +99,6 @@ export function Mail({ snapshot, state, line, focus, onFocused, refresh, side }:
       {hasViews && (
         <>
           {!phone && <MailFilterBar view={places} inSide={inSide} />}
-          {notice.said && <p className="inbox-said" role="status">{notice.said}</p>}
           {notice.error && <p className="problem small" role="alert">{notice.error}</p>}
           <div className="mail-split" data-reading={open || newMail.open || waiting ? true : undefined}>
             <ul className="mail-list">

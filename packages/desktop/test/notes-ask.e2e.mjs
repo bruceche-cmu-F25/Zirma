@@ -128,8 +128,8 @@ for (const locale of ["en", "zh"]) {
     assert.ok(second.text?.includes(words.typed), `the page was saved before the question went: ${JSON.stringify(second.text)}`);
     await bar.locator(".ask-card .reply-text", { hasText: words.reply }).waitFor();
     await under("a page");
-    // A toast of the page's own (the assistant changed one of its pages meanwhile) is not said under the card.
-    const toast = page.locator(".nt-toast");
+    // The line at the foot (the assistant changed one of its pages meanwhile) is not said under the card.
+    const toast = page.locator(".tell");
     if (await toast.isVisible()) assert.ok(apart(await toast.boundingBox(), await bar.locator(".ask-card").boundingBox()), "the toast and the card");
     await shot(page, "page-answer");
     await bar.locator(".ask-close").click();
