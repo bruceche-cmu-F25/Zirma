@@ -1,0 +1,884 @@
+<!doctype html>
+<!--
+  Zirma: Notes and a course (2026-11-30). A prototype for docs/design/notes-study.md (draft, not approved).
+  No build step; the pages and the slides are made up, and scripts stand in for the model.
+    Slides   a lecture page with your own notes; "Drop the slides" puts a PDF in it and the row at the top offers to
+             tidy the page with it. Your lines stay word for word; lines from the slides carry p.N at the end (a link
+             to that page of the PDF) and read a shade lighter. "Only mine" folds them away. Undo, the original, and
+             a result held back when you typed meanwhile, as in Z2.
+    Batch    "Drop a batch" on the course: a list first (names, order, scans, a match to a page you have), then one
+             page per file in the background, with progress, stop and undo of the whole batch.
+    Review   the course's "..." menu: the scope first, then a page in Zirma's layer: each lecture, links between
+             lectures, what you noted as unclear (answered by the slides or still open), what disagrees. Every line
+             has a source. The strip's "Questions" shows option B (not recommended).
+  The interface switches between Chinese and English; the notes and slides are Chinese only.
+-->
+<html lang="zh-CN" data-theme="paper">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Zirma：笔记和课</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="tokens.css">
+<style>
+:root {
+  --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Segoe UI", sans-serif;
+  --mono: "SF Mono", ui-monospace, Menlo, monospace;
+  --ease: cubic-bezier(.23, 1, .32, 1);
+  --side: color-mix(in oklch, var(--wash) 55%, var(--bg));
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; }
+body { height: 100dvh; display: flex; flex-direction: column; background: var(--paper); color: var(--ink); font: 15px/1.6 var(--sans); overflow: hidden; -webkit-font-smoothing: antialiased; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; border: 0; background: none; padding: 0; text-align: inherit; }
+button:disabled { cursor: default; opacity: .45; }
+h1, h2, h3, p, ul { margin: 0; padding: 0; }
+svg.i { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+:focus-visible { outline: 2px solid var(--alf); outline-offset: 2px; }
+.zm { color: var(--alf); }
+
+/* ── The prototype's own strip ── */
+.proto { flex: none; display: flex; align-items: center; gap: 4px; padding: 6px 10px; background: var(--ink); color: var(--bg); font-size: 12px; overflow-x: auto; white-space: nowrap; scrollbar-width: none; }
+.proto b { flex: none; padding: 0 6px; }
+.proto .lab { flex: none; padding: 0 4px 0 10px; opacity: .6; }
+.proto button { flex: none; height: 26px; display: inline-flex; align-items: center; padding: 0 10px; border-radius: 8px; color: var(--bg); opacity: .72; }
+.proto button:hover { opacity: 1; }
+.proto button[aria-pressed="true"] { background: var(--bg); color: var(--ink); opacity: 1; }
+
+/* ── Frame ── */
+.stage { flex: 1; min-height: 0; display: flex; justify-content: center; }
+.app { position: relative; flex: 1; min-width: 0; display: flex; background: var(--bg); container: app / inline-size; }
+.stage[data-narrow] .app { flex: none; width: 390px; box-shadow: 0 0 0 1px var(--line); }
+.ib { flex: none; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 8px; color: var(--muted); }
+.ib:hover { background: var(--wash); color: var(--ink); }
+.ib svg { width: 17px; height: 17px; }
+.btn { flex: none; height: 28px; display: inline-flex; align-items: center; gap: 6px; padding: 0 11px; border-radius: 8px; font-size: .8125rem; background: var(--raise); box-shadow: 0 0 0 1px var(--line); white-space: nowrap; }
+.btn:hover:not(:disabled) { background: var(--wash); }
+.btn.pri { background: var(--alf-solid); color: var(--on-alf); box-shadow: none; }
+.btn.pri:hover:not(:disabled) { background: var(--alf-solid); filter: brightness(1.06); }
+.btn.ghost { box-shadow: none; background: none; color: var(--copy); }
+.btn.ghost:hover { background: var(--wash); }
+
+/* ── Side ── */
+.side { flex: none; width: 248px; display: flex; flex-direction: column; background: var(--side); border-right: 1px solid var(--line-soft); }
+.side-head { flex: none; display: flex; align-items: center; height: 48px; padding: 0 8px 0 16px; }
+.side-head b { flex: 1; font-size: .875rem; font-weight: 600; }
+.side-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 0 8px 16px; }
+.lab { display: flex; align-items: center; gap: 6px; height: 34px; padding: 14px 8px 0; color: var(--muted); font-size: .75rem; }
+.lab svg { width: 13px; height: 13px; }
+.node { position: relative; display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 6px 0 calc(6px + var(--d, 0) * 16px); border-radius: 8px; color: var(--copy); font-size: .875rem; cursor: pointer; user-select: none; }
+.node:hover { background: var(--wash); color: var(--ink); }
+.node[aria-current="true"] { background: var(--wash); color: var(--ink); font-weight: 600; }
+.node .ic { flex: none; width: 18px; height: 18px; display: grid; place-items: center; color: var(--muted); }
+.node .ic svg { width: 15px; height: 15px; }
+.node .nm { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.node .dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--alf); }
+.node .dot.live { animation: pulse 1s ease-in-out infinite; }
+.node.fresh { animation: flash 1.6s var(--ease); }
+.scrim { display: none; }
+
+/* ── Main ── */
+.main { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.top { flex: none; display: flex; align-items: center; gap: 2px; height: 48px; padding: 0 10px; }
+.crumbs { flex: 1; min-width: 0; display: flex; align-items: center; overflow: hidden; color: var(--muted); font-size: .875rem; white-space: nowrap; }
+.crumbs button { min-width: 0; display: inline-flex; align-items: center; height: 28px; padding: 0 6px; border-radius: 6px; overflow: hidden; text-overflow: ellipsis; }
+.crumbs button:hover { background: var(--wash); color: var(--ink); }
+.crumbs button:last-child { color: var(--ink); }
+.crumbs .sl { flex: none; padding: 0 1px; color: var(--line); }
+.only-narrow { display: none !important; }
+.scroll { flex: 1; min-height: 0; overflow-y: auto; }
+.doc { max-width: 740px; margin: 0 auto; padding: 32px 56px 160px; }
+.picon { width: 44px; height: 44px; display: grid; place-items: center; margin: 0 0 6px -4px; color: var(--ink); }
+.picon svg { width: 34px; height: 34px; stroke-width: 1.3; }
+.ttl { font-size: 2rem; font-weight: 700; line-height: 1.25; letter-spacing: -.01em; word-break: break-word; }
+.meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 8px 0 16px; color: var(--muted); font-size: .8125rem; }
+.meta .zm { width: 15px; height: 15px; }
+.meta .lk { color: var(--alf); }
+.meta .lk:hover { text-decoration: underline; }
+.sw { display: inline-flex; align-items: center; gap: 7px; height: 26px; padding: 0 8px 0 6px; border-radius: 7px; color: var(--copy); }
+.sw:hover { background: var(--wash); }
+.sw i { position: relative; width: 26px; height: 16px; border-radius: 8px; background: var(--line); transition: background 160ms var(--ease); }
+.sw i::after { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: var(--raise); transition: transform 160ms var(--ease); }
+.sw[aria-checked="true"] i { background: var(--alf-solid); }
+.sw[aria-checked="true"] i::after { transform: translateX(10px); }
+
+/* blocks */
+.blk { position: relative; display: flex; align-items: flex-start; gap: 6px; padding: 1px 0 1px calc(var(--d, 0) * 22px); }
+.blk.h { margin-top: 18px; font-size: 1.1875rem; font-weight: 650; line-height: 1.45; }
+.blk.h:first-child, .file + .blk.h { margin-top: 4px; }
+.bul { flex: none; width: 18px; height: 1.6em; display: grid; place-items: center; color: var(--ink); }
+.bul::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+.ed { flex: 1; min-width: 0; outline: none; white-space: pre-wrap; word-break: break-word; }
+.blk.m .ed { color: var(--copy); }
+.blk.m .bul { color: var(--muted); }
+.blk.m::before { content: ""; position: absolute; left: calc(var(--d, 0) * 22px - 8px); top: 4px; bottom: 4px; width: 2px; border-radius: 1px; background: color-mix(in oklch, var(--alf) 38%, transparent); }
+.blk.w::before { background: var(--warm); }
+.blk.w .ed .wl { color: var(--warm); font-weight: 600; margin-right: 4px; }
+.pn { display: inline-block; height: 18px; margin-left: 6px; padding: 0 5px; border-radius: 5px; background: var(--wash); color: var(--copy); font-size: .6875rem; font-weight: 600; line-height: 18px; vertical-align: 1px; white-space: nowrap; cursor: pointer; user-select: none; }
+.pn:hover { background: var(--alf-soft); color: var(--alf); }
+.s { display: inline-block; min-width: 17px; height: 17px; margin-left: 4px; padding: 0 4px; border-radius: 5px; background: var(--alf-soft); color: var(--alf); font-size: .6875rem; font-weight: 650; line-height: 17px; text-align: center; vertical-align: 1px; cursor: pointer; }
+.s:hover { background: var(--alf-solid); color: var(--on-alf); }
+.s + .pn { margin-left: 3px; }
+.sub-hide .blk.m { display: none; }
+
+/* a file in a page */
+.file { display: flex; align-items: center; gap: 10px; margin: 4px 0 10px; padding: 8px 10px; border-radius: 10px; background: var(--raise); box-shadow: 0 0 0 1px var(--line-soft); cursor: pointer; user-select: none; }
+.file:hover { box-shadow: 0 0 0 1px var(--line); }
+.file > svg { width: 22px; height: 22px; color: var(--muted); }
+.file .ft { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.4; }
+.file .ft b { font-size: .875rem; font-weight: 600; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.file .ft span { color: var(--muted); font-size: .75rem; }
+.file.new { animation: flash 1.6s var(--ease); }
+
+/* the row at the top of the page (Z2's .tidy) */
+.tidy { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0 0 14px; padding: 8px 8px 8px 12px; border-radius: 12px; background: var(--alf-soft); font-size: .875rem; line-height: 1.5; }
+.tidy > svg.zm { width: 16px; height: 16px; }
+.tidy .go { flex: 1 1 13em; min-width: 0; }
+.tidy .go b { font-weight: 600; }
+.tidy .acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-left: auto; }
+.tidy .sub { flex-basis: 100%; color: var(--muted); font-size: .75rem; }
+.tidy .bar { flex-basis: 100%; height: 3px; border-radius: 2px; background: color-mix(in oklch, var(--alf) 14%, transparent); overflow: hidden; }
+.tidy .bar i { display: block; height: 100%; background: var(--alf); transition: width 300ms var(--ease); }
+.tidy.busy > svg.zm { animation: pulse 1.1s ease-in-out infinite; }
+.tidy.warn { background: color-mix(in oklch, var(--warm) 14%, var(--bg)); }
+
+/* sub-pages and sources at the end of a page */
+.sec { margin-top: 32px; }
+.sec h3 { margin-bottom: 4px; color: var(--muted); font-size: .75rem; font-weight: 500; }
+.pr { width: calc(100% + 16px); margin-left: -8px; min-width: 0; display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 4px 8px; border-radius: 8px; color: var(--copy); font-size: .875rem; }
+.pr:hover { background: var(--wash); color: var(--ink); }
+.pr .ic { flex: none; width: 18px; display: grid; place-items: center; color: var(--muted); }
+.pr .ic svg { width: 15px; height: 15px; }
+.pr .nm { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.pr .num { flex: none; width: 18px; color: var(--alf); font-size: .75rem; font-weight: 650; text-align: center; }
+.pr .dim { flex: none; color: var(--muted); font-size: .75rem; }
+
+/* Zirma's review page */
+.rv h2 { margin: 26px 0 6px; font-size: 1.1875rem; font-weight: 650; }
+.rv h4 { margin: 12px 0 2px; color: var(--muted); font-size: .8125rem; font-weight: 600; }
+.zl { position: relative; display: flex; align-items: flex-start; gap: 6px; padding: 1px 30px 1px 0; border-radius: 6px; }
+.zl .tx { flex: 1; min-width: 0; word-break: break-word; }
+.zl .x { position: absolute; top: 2px; right: 2px; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 6px; color: var(--muted); opacity: 0; }
+.zl:hover .x, .zl .x:focus-visible { opacity: 1; }
+@media (hover: none) { .zl .x { opacity: .55; } }
+.zl .x:hover { background: var(--wash); color: var(--ink); }
+.zl .x svg { width: 14px; height: 14px; }
+.zl .q { color: var(--copy); }
+.zl .wl { color: var(--warm); font-weight: 600; margin-right: 4px; }
+.lec { margin: 2px 0; border-radius: 8px; }
+.lec > button { width: 100%; display: flex; align-items: baseline; gap: 8px; padding: 5px 4px; border-radius: 8px; text-align: left; }
+.lec > button:hover { background: var(--wash); }
+.lec > button svg { flex: none; width: 12px; height: 12px; color: var(--muted); align-self: center; transition: transform 160ms var(--ease); }
+.lec[data-open] > button svg { transform: rotate(90deg); }
+.lec > button b { flex: none; font-weight: 600; }
+.lec > button span { flex: 1; min-width: 0; color: var(--muted); font-size: .875rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.lec[data-open] > button span { display: none; }
+.lec .in { padding: 0 0 6px 20px; }
+.qa summary { cursor: pointer; color: var(--copy); }
+.qa summary::marker { color: var(--muted); }
+.qa .ans { margin: 2px 0 6px 16px; color: var(--copy); font-size: .875rem; }
+.tag { display: inline-block; padding: 0 6px; border-radius: 5px; background: var(--wash); color: var(--muted); font-size: .6875rem; font-weight: 600; line-height: 18px; vertical-align: 1px; }
+
+/* ── The line at the bottom ── */
+.ask { position: absolute; left: 0; right: 0; bottom: 0; z-index: 10; display: flex; justify-content: center; padding: 26px 16px 14px; pointer-events: none; background: linear-gradient(to bottom, transparent, var(--bg) 24px); }
+.askbox { pointer-events: auto; width: min(640px, 100%); display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 8px 0 14px; border-radius: 14px; background: var(--raise); box-shadow: var(--shadow), 0 0 0 1px var(--line); }
+.askbox svg { color: var(--muted); }
+.askbox input { flex: 1; min-width: 0; border: 0; outline: none; background: none; }
+.askbox input::placeholder { color: var(--muted); }
+
+/* ── Menus, pop-up cards, toast ── */
+.pop { position: fixed; z-index: 50; min-width: 190px; padding: 6px; border-radius: 12px; background: var(--raise); box-shadow: var(--shadow), 0 0 0 1px var(--line); }
+.mi { width: 100%; display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 10px; border-radius: 8px; font-size: .875rem; white-space: nowrap; }
+.mi:hover:not(:disabled) { background: var(--wash); }
+.mi svg { width: 16px; height: 16px; color: var(--muted); }
+.modal { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 16px; background: oklch(0 0 0 / .16); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.card { width: min(600px, 100%); max-height: 84vh; display: flex; flex-direction: column; border-radius: 16px; background: var(--raise); box-shadow: var(--shadow), 0 0 0 1px var(--line-soft); }
+.card .hh { flex: none; display: flex; align-items: center; gap: 8px; min-height: 52px; padding: 8px 8px 8px 18px; border-bottom: 1px solid var(--line-soft); }
+.card .hh b { flex: 1; min-width: 0; font-size: .9375rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.card .bd { flex: 1; min-height: 0; overflow-y: auto; padding: 12px 18px; }
+.card .ft { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px 12px 18px; border-top: 1px solid var(--line-soft); }
+.card .ft { justify-content: flex-end; }
+.card .ft .say { flex: 1 1 100%; min-width: 0; color: var(--muted); font-size: .8125rem; line-height: 1.45; }
+.card .ft .say:empty { display: none; }
+.card pre { margin: 0; font: .8125rem/1.65 var(--mono); white-space: pre-wrap; word-break: break-word; }
+.card .slide { padding: 14px 16px; border-radius: 10px; background: var(--paper); font-size: .9375rem; line-height: 1.7; white-space: pre-wrap; }
+.card .note { margin-bottom: 8px; color: var(--muted); font-size: .8125rem; }
+.scope { display: flex; flex-direction: column; gap: 2px; }
+.scope div { display: flex; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line-soft); font-size: .875rem; }
+.scope div:last-child { border-bottom: 0; }
+.scope span { flex: 1; color: var(--copy); }
+.scope b { font-weight: 600; }
+/* the batch list */
+.fl { display: flex; flex-direction: column; }
+.fr { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; align-items: start; gap: 2px 10px; padding: 8px 0; border-bottom: 1px solid var(--line-soft); }
+.fr:last-child { border-bottom: 0; }
+.fr input[type=checkbox] { margin: 4px 0 0; width: 16px; height: 16px; accent-color: var(--alf-solid); }
+.fr .fn { min-width: 0; display: flex; flex-direction: column; }
+.fr .fn small { color: var(--muted); font-size: .75rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.fr .fn input { width: 100%; height: 28px; margin-top: 2px; padding: 0 8px; border: 0; border-radius: 7px; background: var(--field, var(--paper)); box-shadow: inset 0 0 0 1px var(--line-soft); font-size: .875rem; outline: none; }
+.fr .fn input:focus { box-shadow: inset 0 0 0 1.5px var(--alf); }
+.fr .fn .to { display: flex; align-items: center; gap: 6px; height: 28px; margin-top: 2px; font-size: .875rem; }
+.fr .fn .to svg { width: 14px; height: 14px; color: var(--muted); }
+.fr .pg { color: var(--muted); font-size: .75rem; white-space: nowrap; padding-top: 3px; }
+.fr .why { grid-column: 2 / 4; color: var(--muted); font-size: .75rem; }
+.fr .why.warn { color: var(--warm); }
+.fr.off .fn, .fr.off .pg { opacity: .55; }
+.toast { position: absolute; left: 50%; bottom: 74px; z-index: 40; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; width: max-content; max-width: calc(100% - 32px); padding: 7px 8px 7px 14px; border-radius: 12px; background: var(--ink); color: var(--bg); font-size: .8125rem; box-shadow: var(--shadow); }
+.toast span { min-width: 0; }
+.toast button { flex: none; padding: 3px 8px; border-radius: 7px; color: var(--bg); font-weight: 600; }
+.toast button:hover { background: color-mix(in oklch, var(--bg) 14%, transparent); }
+
+@keyframes pulse { 50% { opacity: .3; } }
+@keyframes flash { from { background: var(--alf-soft); } to { background: transparent; } }
+
+/* ── Narrow: the side becomes a drawer ── */
+@container app (max-width: 720px) {
+  .side { position: absolute; z-index: 30; inset: 0 auto 0 0; width: min(290px, 86%); box-shadow: var(--shadow); display: none; }
+  .app[data-drawer] .side { display: flex; }
+  .app[data-drawer] .scrim { display: block; position: absolute; inset: 0; z-index: 29; background: oklch(0 0 0 / .25); }
+  .only-narrow { display: grid !important; }
+  .doc { padding: 18px 18px 160px; }
+  .ttl { font-size: 1.5rem; }
+  .blk { padding-left: calc(var(--d, 0) * 16px); }
+  .blk.m::before { left: calc(var(--d, 0) * 16px - 7px); }
+}
+@media (prefers-reduced-motion: reduce) { .tidy.busy > svg.zm, .node .dot.live, .node.fresh, .file.new { animation: none; } }
+</style>
+</head>
+<body>
+<div class="proto" id="proto"></div>
+<div class="stage" id="stage">
+  <div class="app" id="app">
+    <aside class="side">
+      <div class="side-head"><b id="sideName"></b></div>
+      <nav class="side-scroll" id="tree"></nav>
+    </aside>
+    <div class="scrim" data-a="drawer"></div>
+    <main class="main">
+      <div class="top">
+        <button type="button" class="ib only-narrow" data-a="drawer" id="drawerBtn"></button>
+        <div class="crumbs" id="crumbs"></div>
+        <button type="button" class="ib" data-a="more" id="moreBtn"></button>
+      </div>
+      <div class="scroll" id="scroll"><div class="doc" id="doc"></div></div>
+      <div class="ask"><label class="askbox"><span id="askIcon"></span><input id="ask" autocomplete="off" spellcheck="false"></label></div>
+      <div class="toast" id="toast" hidden></div>
+    </main>
+  </div>
+</div>
+<div class="pop" id="pop" hidden></div>
+<div class="modal" id="modal" hidden></div>
+<script>
+const $ = (s) => document.querySelector(s);
+const params = new URLSearchParams(location.search);
+const t = (zh, en) => (S.lang === "zh" ? zh : en);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const clone = (o) => JSON.parse(JSON.stringify(o));
+
+/* ── Icons: line drawings ── */
+const svg = (d) => `<svg class="i" viewBox="0 0 20 20">${d}</svg>`;
+const ICON = {
+  doc: svg(`<path d="M5.5 3.5h6l3 3v10h-9z"/><path d="M11.5 3.5v3h3M8 10.5h4M8 13.5h4"/>`),
+  book: svg(`<path d="M4 4.5h4.5A1.5 1.5 0 0110 6v10a1.5 1.5 0 00-1.5-1.5H4zM16 4.5h-4.5A1.5 1.5 0 0010 6v10a1.5 1.5 0 011.5-1.5H16z"/>`),
+  pdf: svg(`<path d="M5.5 3.5h6l3 3v10h-9z"/><path d="M11.5 3.5v3h3"/><path d="M7.5 13.5v-3h1.2a1 1 0 010 2H7.5M11 10.5v3M11 10.5h1.6M11 12h1.2"/>`),
+  more: svg(`<circle cx="5" cy="10" r=".9" fill="currentColor"/><circle cx="10" cy="10" r=".9" fill="currentColor"/><circle cx="15" cy="10" r=".9" fill="currentColor"/>`),
+  tw: svg(`<path d="M8 5l5 5-5 5"/>`),
+  side: svg(`<rect x="3" y="4" width="14" height="12" rx="2.5"/><path d="M8 4v12"/>`),
+  x: svg(`<path d="M5.5 5.5l9 9M14.5 5.5l-9 9"/>`),
+  arrow: svg(`<path d="M4 10h11M11 5l5 5-5 5"/>`),
+  search: svg(`<circle cx="9" cy="9" r="5"/><path d="M13 13l3.5 3.5"/>`),
+  open: svg(`<path d="M11 4.5h4.5V9M15.5 4.5l-7 7M13.5 12v3.5h-9v-9H8"/>`),
+  review: svg(`<path d="M4 4.5h12v11H4z"/><path d="M7 8h6M7 11h4"/><path d="M12.5 13l1.2 1.2 2.3-2.4"/>`),
+  zirma: `<svg class="i zm" viewBox="0 0 20 20"><path d="M10 3.5c.5 3.4 3.1 6 6.5 6.5-3.4.5-6 3.1-6.5 6.5-.5-3.4-3.1-6-6.5-6.5 3.4-.5 6-3.1 6.5-6.5z" fill="currentColor" stroke="none"/></svg>`,
+};
+
+/* ── Made-up material: the slides' pages a source can point at ── */
+const F20 = "第20讲 课件.pdf";
+const SLIDES = {
+  [F20]: { pages: 32, text: {
+    3: "线性可分\n\n两类点能被一个超平面分开：\nw·x + b = 0\n\nw 是法向量，b 是偏置。",
+    5: "间隔（margin）\n\n点 x 到超平面的距离：|w·x + b| / ‖w‖\n缩放 w、b，使支持向量上 |w·x + b| = 1\n于是两侧的间隔加起来：2 / ‖w‖",
+    8: "原问题\n\nmin  ½‖w‖²\ns.t. yᵢ(w·xᵢ + b) ≥ 1,  i = 1…n\n\n间隔最大 ⇔ ‖w‖ 最小",
+    12: "对偶问题\n\n每个约束一个拉格朗日乘子 αᵢ ≥ 0\nmax Σαᵢ − ½ ΣΣ αᵢαⱼ yᵢyⱼ (xᵢ·xⱼ)\ns.t. Σαᵢyᵢ = 0\n\n数据只以内积 xᵢ·xⱼ 出现。",
+    14: "支持向量\n\nKKT 条件：αᵢ > 0 只在 yᵢ(w·xᵢ + b) = 1 的点上\n这些点就是支持向量；其它点的 αᵢ = 0，不影响边界。",
+    18: "软间隔\n\n引入松弛变量 ξᵢ ≥ 0：yᵢ(w·xᵢ + b) ≥ 1 − ξᵢ\nmin ½‖w‖² + C Σξᵢ\n\nC 大：错分代价高 → 间隔窄、训练误差小，容易过拟合",
+    22: "核技巧（kernel trick）\n\n对偶里只出现内积 xᵢ·xⱼ\n把它换成 K(xᵢ, xⱼ) = φ(xᵢ)·φ(xⱼ)\n就不用显式算高维映射 φ。",
+    24: "常用核\n\n线性：x·z\n多项式：(x·z + c)^d\nRBF（高斯）：exp(−γ‖x − z‖²)",
+    25: "RBF 的 γ\n\nγ 大：每个点只影响很近的地方 → 边界弯曲，容易过拟合\nγ 小：边界平滑，可能欠拟合",
+  } },
+};
+
+/* ── A lecture page you wrote, and what tidying it with the slides gives ── */
+const Y = (x, d = 0) => ({ t: "li", x, d });
+const M = (x, f, p, d = 0, w = false) => ({ t: "li", x, f, p, d, w });
+const H = (x) => ({ t: "h", x });
+const FILE = (f, pages, scan = false) => ({ t: "file", f, pages, scan });
+
+const P20_MINE = [
+  Y("找一条线把两类分开，要离两边最远"),
+  Y("margin = 2/||w||  ??为什么是这个"),
+  Y("支持向量：离线最近的那几个点"),
+  Y("软间隔 C 越大越不容忍错分"),
+  Y("核函数：把数据映射到高维？ 没听懂 kernel trick"),
+  Y("RBF 核的 γ 越大越平滑"),
+  Y("老师说期末必考对偶问题"),
+  Y("作业 6 下周三交"),
+];
+const P20_TIDIED = [
+  FILE(F20, 32),
+  H("间隔"),
+  Y("找一条线把两类分开，要离两边最远"),
+  M("超平面写成 w·x + b = 0", F20, 3),
+  Y("margin = 2/||w||  ??为什么是这个"),
+  M("点到超平面的距离是 |w·x+b| / ‖w‖；支持向量上 |w·x+b| = 1，两边加起来就是 2/‖w‖", F20, 5, 1),
+  Y("支持向量：离线最近的那几个点"),
+  H("原问题和对偶"),
+  M("原问题：min ½‖w‖²，约束 yᵢ(w·xᵢ + b) ≥ 1", F20, 8),
+  Y("老师说期末必考对偶问题"),
+  M("对偶：每个约束一个拉格朗日乘子 αᵢ，式子里只剩内积 xᵢ·xⱼ", F20, 12),
+  M("解出来只有支持向量的 αᵢ > 0，别的点不影响边界", F20, 14),
+  H("软间隔"),
+  Y("软间隔 C 越大越不容忍错分"),
+  M("松弛变量 ξᵢ 允许点越过间隔；C 大 → 间隔窄、错分少，容易过拟合", F20, 18),
+  H("核函数"),
+  Y("核函数：把数据映射到高维？ 没听懂 kernel trick"),
+  M("对偶里数据只以内积出现，把内积换成 K(xᵢ, xⱼ)，就不用真的算高维的映射", F20, 22, 1),
+  M("常用的核：线性、多项式、RBF（高斯）", F20, 24),
+  Y("RBF 核的 γ 越大越平滑"),
+  M("课件写 γ 越大，边界越弯，越容易过拟合", F20, 25, 1, true),
+  H("其它"),
+  Y("作业 6 下周三交"),
+];
+
+/* ── The batch: files dropped on the course, as the list shows them ── */
+const LECTURES = [
+  { n: 1, file: "第01讲 绪论.pdf", guess: "第 1 讲 绪论", name: "第 1 讲 绪论", pages: 24, lines: [["这门课讲有监督学习、无监督学习和模型评估", 3], ["有监督：给了标签，学一个从 x 到 y 的映射", 6], ["评分：作业 30%，期中 20%，期末 50%", 22]] },
+  { n: 2, file: "L02-线代与概率回顾.pdf", guess: "第 2 讲 线代与概率回顾", name: "第 2 讲 线性代数和概率回顾", pages: 30, lines: [["矩阵求导的几条常用公式：∂(xᵀAx)/∂x = (A + Aᵀ)x", 7], ["贝叶斯公式 P(A|B) = P(B|A)P(A) / P(B)", 18], ["期望的线性：E[aX + bY] = aE[X] + bE[Y]", 21]] },
+  { n: 3, file: "L03-线性回归.pdf", guess: "第 3 讲 线性回归", name: "第 3 讲 线性回归", pages: 28, match: "p3" },
+  { n: 4, file: "lecture04_logistic.pdf", guess: "第 4 讲 logistic", name: "第 4 讲 逻辑回归", pages: 26, lines: [["用 sigmoid 把 w·x 压到 0 到 1 之间，当成概率", 4], ["损失是交叉熵，没有闭式解，用梯度下降", 11], ["决策边界 w·x = 0 是一条直线", 15]] },
+  { n: 5, file: "第5讲 过拟合.pdf", guess: "第 5 讲 过拟合", name: "第 5 讲 过拟合和交叉验证", pages: 22, lines: [["训练误差小、测试误差大就是过拟合", 3], ["k 折交叉验证：分 k 份，轮流留一份做验证", 12], ["偏差和方差此消彼长", 17]] },
+  { n: 6, file: "06 决策树.pdf", guess: "第 6 讲 决策树", name: "第 6 讲 决策树", pages: 27, lines: [["每一步选让信息增益最大的特征来分", 8], ["基尼系数是另一种量不纯度的办法", 12], ["剪枝防止过拟合", 20]] },
+  { n: 7, file: "第07讲 神经网络(扫描).pdf", guess: "第 7 讲 神经网络", name: "第 7 讲 神经网络", pages: 19, scan: true },
+  { n: 8, file: "第08讲 正则化.pdf", guess: "第 8 讲 正则化", name: "第 8 讲 正则化", pages: 25, match: "p8" },
+  { n: 9, file: "lecture09-naive-bayes.pdf", guess: "第 9 讲 naive bayes", name: "第 9 讲 朴素贝叶斯", pages: 21, lines: [["假设给定类别时各个特征相互独立", 5], ["拉普拉斯平滑：每个计数加一，避免概率为 0", 14]] },
+  { n: 10, file: "L10 kNN.pdf", guess: "第 10 讲 kNN", name: "第 10 讲 k 近邻", pages: 16, lines: [["找最近的 k 个点投票", 3], ["k 小容易过拟合，k 大边界太平", 9], ["特征要先标准化，不然距离被大的特征占满", 12]] },
+  { n: 11, file: "第11讲 聚类.pdf", guess: "第 11 讲 聚类", name: "第 11 讲 聚类", pages: 29, lines: [["k-means：分配到最近的中心，再重算中心，直到不变", 6], ["结果依赖初始中心，k-means++ 选得更分散", 15], ["肘部法选 k", 22]] },
+  { n: 12, file: "第12讲 PCA.pdf", guess: "第 12 讲 PCA", name: "第 12 讲 主成分分析", pages: 24, lines: [["找方差最大的方向投影", 4], ["主成分就是协方差矩阵的特征向量", 10], ["按特征值大小留前几个，看累计解释的方差", 17]] },
+  { n: 0, file: "期中复习.pptx", pptx: true },
+];
+/* What tidying a page you already had with the batch's file adds (the file matched it). */
+const MATCH_TIDY = {
+  p3: (f) => [FILE(f, 28), H("最小二乘"), Y("最小二乘：误差平方和最小"), M("目标 J(θ) = ½ Σ (θᵀxᵢ − yᵢ)²", f, 4), Y("正规方程？矩阵求逆那里没跟上"), M("令 ∇J = 0 得 XᵀXθ = Xᵀy，所以 θ = (XᵀX)⁻¹Xᵀy；XᵀX 不可逆时加一点正则", f, 9, 1), H("梯度下降"), Y("特征很多的时候用梯度下降"), M("每步 θ ← θ − η ∇J；η 太大会发散", f, 13)],
+  p8: (f) => [FILE(f, 25), H("L2 和 L1"), Y("L2 正则：损失里加 λ‖w‖²，w 变小"), Y("L1 会让一些 w 变成 0"), M("L1 的等高线是菱形，最优点常落在角上，所以有的 w 正好是 0", f, 11, 1), H("选 λ"), Y("λ 怎么选：交叉验证"), M("λ 从小到大扫一遍，选验证误差最小的", f, 19)],
+};
+
+/* ── Pages ── */
+function fresh() {
+  return {
+    pages: {
+      ml: { id: "ml", title: "机器学习", icon: "book", parent: null, blocks: [{ t: "p", x: "周二、周四 10:00 · 期末 1 月 12 日" }] },
+      p3: { id: "p3", title: "第 3 讲 线性回归", parent: "ml", n: 3, blocks: [Y("最小二乘：误差平方和最小"), Y("正规方程？矩阵求逆那里没跟上"), Y("特征很多的时候用梯度下降")] },
+      p8: { id: "p8", title: "第 8 讲 正则化", parent: "ml", n: 8, blocks: [Y("L2 正则：损失里加 λ‖w‖²，w 变小"), Y("L1 会让一些 w 变成 0"), Y("λ 怎么选：交叉验证")] },
+      p15: { id: "p15", title: "第 15 讲 EM 算法", parent: "ml", n: 15, blocks: [Y("EM：E 步算隐变量的期望，M 步最大化"), Y("为什么一定收敛？没懂"), Y("高斯混合模型是例子")] },
+      p20: { id: "p20", title: "第 20 讲 支持向量机", parent: "ml", n: 20, blocks: clone(P20_MINE) },
+      home: { id: "home", title: "这学期", icon: "doc", parent: null, blocks: [Y("周三下午实验室"), Y("1 月 12 日期末")] },
+    },
+    order: ["ml", "home"],
+    at: "p20",
+    banner: {},          // page → the row at the top
+    snap: {},            // page → its blocks before Zirma tidied it
+    held: {},            // page → a result waiting because the page changed
+    edited: {},          // page → typed in while Zirma was tidying it
+    onlyMine: false,
+    told: false,         // the one-time line about sending to the model
+    batch: null, review: null, removed: new Set(),
+  };
+}
+let S = { lang: params.get("lang") === "en" ? "en" : "zh", narrow: params.has("narrow"), quiz: "none", drawer: false, ...fresh() };
+const page = (id = S.at) => S.pages[id];
+const kids = (id) => Object.values(S.pages).filter((p) => p.parent === id && !p.zirma).sort((a, b) => (a.n ?? 99) - (b.n ?? 99) || a.title.localeCompare(b.title));
+const isMat = (b) => b.t === "li" && b.f;
+const mine = (blocks) => blocks.filter((b) => b.t === "li" && !b.f);
+const filesIn = (p) => p.blocks.filter((b) => b.t === "file");
+const timers = new Set();
+const later = (fn, ms) => { const id = setTimeout(() => { timers.delete(id); fn(); }, ms); timers.add(id); return id; };
+const stopAll = () => { for (const id of timers) clearTimeout(id); timers.clear(); };
+
+/* ── The strip ── */
+function renderProto() {
+  const b = (a, label, on) => `<button type="button" data-a="${a}"${on === undefined ? "" : ` aria-pressed="${on}"`}>${label}</button>`;
+  $("#proto").innerHTML = `<b>${t("笔记和课", "Notes and a course")}</b>`
+    + b("lang:zh", "中文", S.lang === "zh") + b("lang:en", "English", S.lang === "en")
+    + `<span class="lab">${t("宽窄", "Width")}</span>` + b("w:wide", t("宽", "Wide"), !S.narrow) + b("w:narrow", t("窄", "Narrow"), S.narrow)
+    + `<span class="lab">${t("试试", "Try")}</span>` + b("try:slides", t("1 拖进课件", "1 Drop the slides")) + b("try:batch", t("2 拖进一批", "2 Drop a batch")) + b("try:review", t("3 复习", "3 Review"))
+    + `<span class="lab">${t("出题（待定）", "Questions (open)")}</span>` + b("quiz:none", t("不出", "None"), S.quiz === "none") + b("quiz:b", t("B 自己问自己", "B Ask yourself"), S.quiz === "b")
+    + `<span class="lab"></span>` + b("reset", t("重来", "Start over"));
+}
+
+/* ── Side ── */
+function renderTree() {
+  const row = (p, d) => {
+    const busy = S.batch?.making === p.id || (S.banner[p.id]?.kind === "busy");
+    const dot = busy ? `<span class="dot live"></span>` : "";
+    return `<div class="node${p.fresh ? " fresh" : ""}" style="--d:${d}" data-go="${p.id}" aria-current="${p.id === S.at}"><span class="ic">${ICON[p.icon] ?? ICON.doc}</span><span class="nm">${esc(p.title)}</span>${dot}</div>`
+      + kids(p.id).map((k) => row(k, d + 1)).join("");
+  };
+  const yours = S.order.map((id) => S.pages[id]).filter(Boolean).map((p) => row(p, 0)).join("");
+  const kept = Object.values(S.pages).filter((p) => p.zirma).map((p) => `<div class="node" data-go="${p.id}" aria-current="${p.id === S.at}"><span class="ic">${ICON.review}</span><span class="nm">${esc(p.title)}</span></div>`).join("");
+  $("#tree").innerHTML = `<div class="lab">${t("你的", "Yours")}</div>${yours}<div class="lab">${ICON.zirma}${t("Zirma 整理的", "Kept by Zirma")}</div>${kept || `<div class="lab" style="padding-top:2px;height:auto">${t("还没有", "None yet")}</div>`}`;
+  for (const p of Object.values(S.pages)) delete p.fresh;
+}
+
+/* ── The page ── */
+function chip(b) { return `<span class="pn" data-slide="${esc(b.f)}|${b.p}" title="${esc(b.f)}">p.${b.p}</span>`; }
+function blockHtml(b, i) {
+  if (b.t === "file") {
+    const sub = b.scan ? t("扫描件，读不出字", "A scan: no text to read") : t(`${b.pages} 页 · 读出了字`, `${b.pages} pages · text read`);
+    return `<div class="file${b.new ? " new" : ""}" data-file="${i}">${ICON.pdf}<span class="ft"><b>${esc(b.f)}</b><span>${sub}</span></span></div>`;
+  }
+  if (b.t === "h") return `<div class="blk h" data-i="${i}"><div class="ed" contenteditable="true">${esc(b.x)}</div></div>`;
+  if (b.t === "p") return `<div class="blk" data-i="${i}"><div class="ed" contenteditable="true">${esc(b.x)}</div></div>`;
+  const cls = `blk${b.f ? " m" : ""}${b.w ? " w" : ""}`;
+  const warn = b.w ? `<span class="wl" contenteditable="false">${t("对不上：", "Disagrees: ")}</span>` : "";
+  return `<div class="${cls}" style="--d:${b.d || 0}" data-i="${i}"><span class="bul"></span><div class="ed" contenteditable="true">${warn}${esc(b.x)}${b.f ? `<span contenteditable="false">${chip(b)}</span>` : ""}</div></div>`;
+}
+
+function bannerHtml(p) {
+  const bn = S.banner[p.id];
+  if (!bn) return "";
+  const z = ICON.zirma;
+  const btn = (a, label, pri) => `<button type="button" class="btn${pri ? " pri" : " ghost"}" data-a="${a}">${label}</button>`;
+  const close = `<button type="button" class="ib" data-a="bn:close" aria-label="${t("关掉", "Close")}">${ICON.x}</button>`;
+  const told = S.told ? "" : `<span class="sub">${t("会把这一页和这份材料的字发给你选的模型", "This sends the page and the file's text to the model you chose")}</span>`;
+  switch (bn.kind) {
+    case "offer": return `<div class="tidy">${z}<span class="go">${t(`加了《${esc(bn.f)}》· ${bn.pages} 页`, `Added “${esc(bn.f)}” · ${bn.pages} pages`)}</span><span class="acts">${btn("bn:close", t("不用", "No"))}${btn("tidy", t("用它重新整理这一页", "Tidy this page with it"), true)}</span>${told}</div>`;
+    case "busy": return `<div class="tidy busy">${z}<span class="go">${t("Zirma 在读课件，整理这一页…", "Zirma is reading the slides and tidying this page…")}</span><span class="acts">${btn("tidy:stop", t("停", "Stop"))}</span></div>`;
+    case "done": return `<div class="tidy">${z}<span class="go">${t(`Zirma 用《${esc(bn.f)}》整理了这一页 · <b>你的 ${bn.n} 行都在</b>`, `Zirma tidied this page with “${esc(bn.f)}” · <b>all ${bn.n} of your lines are here</b>`)}</span><span class="acts">${btn("orig", t("看原文", "The original"))}${btn("undo", t("撤回", "Undo"))}${close}</span></div>`;
+    case "held": return `<div class="tidy warn">${z}<span class="go">${t("整理好了。你刚改过这一页，所以没有换上", "Tidied. You changed the page meanwhile, so it was not put in")}</span><span class="acts">${btn("held:look", t("看看", "Look"))}${btn("bn:close", t("不要", "Drop it"))}${btn("held:take", t("换上", "Put it in"), true)}</span></div>`;
+    case "kept": return `<div class="tidy">${z}<span class="go">${t(`Zirma 从《${esc(bn.f)}》记成了这一页`, `Zirma made this page from “${esc(bn.f)}”`)}</span><span class="acts">${close}</span></div>`;
+    case "scan": return `<div class="tidy">${z}<span class="go">${t(`《${esc(bn.f)}》是扫描件，Zirma 读不出字`, `“${esc(bn.f)}” is a scan; Zirma can't read it`)}</span><span class="acts">${close}</span></div>`;
+    case "batch": {
+      const pct = Math.round((bn.i / bn.n) * 100);
+      return `<div class="tidy busy">${z}<span class="go">${t(`Zirma 在读第 ${bn.i + 1} / ${bn.n} 份 · ${esc(bn.name)}`, `Zirma is reading ${bn.i + 1} of ${bn.n} · ${esc(bn.name)}`)}</span><span class="acts">${btn("batch:stop", t("停", "Stop"))}</span><span class="bar"><i style="width:${pct}%"></i></span></div>`;
+    }
+    case "batchDone": {
+      const parts = [t(`记好了 ${bn.made} 页`, `${bn.made} pages made`)];
+      if (bn.tidied) parts.push(t(`整理了 ${bn.tidied} 页`, `${bn.tidied} tidied`));
+      if (bn.skipped) parts.push(t(`${bn.skipped} 份没读`, `${bn.skipped} not read`));
+      const head = bn.stopped ? t("停了 · ", "Stopped · ") : "";
+      return `<div class="tidy">${z}<span class="go">${head}${parts.join(" · ")}</span><span class="acts">${bn.stopped ? btn("batch:go", t("接着做", "Go on")) : ""}${btn("batch:undo", t("撤回这一批", "Undo the batch"))}${close}</span></div>`;
+    }
+    case "review": {
+      const pct = Math.round((bn.i / bn.n) * 100);
+      const say = bn.i < bn.n - 1 ? t(`在复习第 ${bn.i + 1} / ${bn.n - 1} 讲 · ${esc(bn.name)}`, `Reviewing ${bn.i + 1} of ${bn.n - 1} · ${esc(bn.name)}`) : t("把各讲合起来…", "Putting the lectures together…");
+      return `<div class="tidy busy">${z}<span class="go">${say}</span><span class="acts">${btn("review:stop", t("停", "Stop"))}</span><span class="bar"><i style="width:${pct}%"></i></span></div>`;
+    }
+  }
+  return "";
+}
+
+function renderPage() {
+  const p = page();
+  if (p.zirma) return renderReview(p);
+  const hasMat = p.blocks.some(isMat);
+  const sub = kids(p.id);
+  const meta = [];
+  if (hasMat) meta.push(`<button type="button" class="sw" role="switch" data-a="only" aria-checked="${S.onlyMine}"><i></i>${t("只看我写的", "Only mine")}</button>`);
+  if (hasMat) meta.push(`<span>${t(`你的 ${mine(p.blocks).length} 行 · 课件的 ${p.blocks.filter(isMat).length} 行`, `${mine(p.blocks).length} lines yours · ${p.blocks.filter(isMat).length} from the slides`)}</span>`);
+  let html = `${p.icon ? `<div class="picon">${ICON[p.icon]}</div>` : ""}<h1 class="ttl">${esc(p.title)}</h1>`
+    + (meta.length ? `<div class="meta">${meta.join("")}</div>` : `<div class="meta"></div>`)
+    + bannerHtml(p)
+    + `<div class="body${S.onlyMine && hasMat ? " sub-hide" : ""}" id="body">${p.blocks.map(blockHtml).join("")}</div>`;
+  if (sub.length) {
+    html += `<div class="sec"><h3>${t(`子页面 · ${sub.length}`, `Sub-pages · ${sub.length}`)}</h3>${sub.map((k) => `<button type="button" class="pr" data-go="${k.id}"><span class="ic">${ICON.doc}</span><span class="nm">${esc(k.title)}</span>${filesIn(k).length ? `<span class="dim">${ICON.pdf.replace('class="i"', 'class="i" style="width:14px;height:14px;vertical-align:-2px"')}</span>` : ""}</button>`).join("")}</div>`;
+  }
+  $("#doc").innerHTML = html;
+}
+
+/* ── Crumbs ── */
+function renderTop() {
+  const p = page();
+  const chain = [];
+  for (let at = p; at; at = at.parent ? S.pages[at.parent] : null) chain.unshift(at);
+  if (p.zirma) chain.unshift({ id: null, title: t("Zirma 整理的", "Kept by Zirma") });
+  $("#crumbs").innerHTML = chain.map((c, i) => `${i ? `<span class="sl">/</span>` : ""}<button type="button"${c.id ? ` data-go="${c.id}"` : ""}>${esc(c.title)}</button>`).join("");
+  $("#moreBtn").innerHTML = ICON.more;
+  $("#drawerBtn").innerHTML = ICON.side;
+}
+
+function render() {
+  document.documentElement.lang = S.lang === "zh" ? "zh-CN" : "en";
+  $("#stage").toggleAttribute("data-narrow", S.narrow);
+  $("#app").toggleAttribute("data-drawer", S.drawer);
+  $("#sideName").textContent = t("笔记", "Notes");
+  $("#askIcon").innerHTML = ICON.search;
+  $("#ask").placeholder = t("问 Zirma，或找一页", "Ask Zirma, or find a page");
+  renderProto(); renderTree(); renderTop(); renderPage();
+}
+
+/* ── Toast ── */
+let toastTimer = 0;
+function toast(msg, action) {
+  const el = $("#toast");
+  el.innerHTML = `<span>${esc(msg)}</span>${action ? `<button type="button" data-a="${action.a}">${esc(action.label)}</button>` : ""}`;
+  el.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.hidden = true; }, 3600);
+}
+
+/* ── Pop-up cards (page blurred behind) ── */
+function openCard(head, body, foot) {
+  const m = $("#modal");
+  m.innerHTML = `<div class="card" role="dialog" aria-modal="true"><div class="hh"><b>${head}</b><button type="button" class="ib" data-a="card:close" aria-label="${t("关掉", "Close")}">${ICON.x}</button></div><div class="bd">${body}</div>${foot ? `<div class="ft">${foot}</div>` : ""}</div>`;
+  m.hidden = false;
+}
+const closeCard = () => { $("#modal").hidden = true; $("#modal").innerHTML = ""; };
+
+function showSlide(f, p) {
+  const text = SLIDES[f]?.text[p] ?? t("（原型里这一页没有写内容）", "(This page has no words in the prototype)");
+  openCard(`${esc(f)} · ${t(`第 ${p} 页`, `page ${p}`)}`, `<div class="note">${t("从 PDF 里读出来的字", "The text read from the PDF")}</div><div class="slide">${esc(text)}</div>`,
+    `<span class="say"></span><button type="button" class="btn" data-a="pdfopen">${t("打开 PDF 到这一页", "Open the PDF at this page")}</button>`);
+}
+
+/* Markdown of a page, as the file has it. */
+function md(p, blocks = p.blocks) {
+  return blocks.map((b) => {
+    if (b.t === "file") return `![[${b.f}]]\n`;
+    if (b.t === "h") return `\n## ${b.x}`;
+    if (b.t === "p") return b.x;
+    const pad = "  ".repeat(b.d || 0);
+    return `${pad}- ${b.w ? t("对不上：", "Disagrees: ") : ""}${b.x}${b.f ? ` [[${b.f}#page=${b.p}|p.${b.p}]]` : ""}`;
+  }).join("\n").trim();
+}
+
+/* ── Flow 1: the slides into a page with your notes ── */
+function dropSlides() {
+  stopAll();
+  S.at = "p20"; S.drawer = false;
+  const p = page();
+  if (!filesIn(p).some((b) => b.f === F20)) p.blocks.push({ ...FILE(F20, 32), new: true });
+  S.banner.p20 = { kind: "offer", f: F20, pages: 32 };
+  render();
+  for (const b of p.blocks) delete b.new;
+  $("#scroll").scrollTop = 0;
+}
+function startTidy(pid = S.at) {
+  const p = page(pid);
+  const f = filesIn(p)[0];
+  if (!f || f.scan) return;
+  S.told = true;
+  S.edited[pid] = false;
+  S.banner[pid] = { kind: "busy", f: f.f };
+  render();
+  later(() => {
+    const result = pid === "p20" ? clone(P20_TIDIED) : p.blocks;
+    if (S.edited[pid]) { S.held[pid] = result; S.banner[pid] = { kind: "held", f: f.f }; }
+    else applyTidy(pid, result, f.f);
+    render();
+  }, 2200);
+}
+function applyTidy(pid, result, f) {
+  const p = page(pid);
+  S.snap[pid] = clone(p.blocks);
+  p.blocks = result;
+  S.banner[pid] = { kind: "done", f, n: mine(result).length };
+  delete S.held[pid];
+}
+
+/* ── Flow 2: a batch on the course ── */
+function dropBatch() {
+  stopAll();
+  S.at = "ml"; S.drawer = false;
+  S.batchList = LECTURES.map((l) => ({ ...l, on: !l.scan && !l.pptx, title: l.match ? null : l.guess, edited: false, matchMode: "tidy" }));
+  render();
+  showBatchList();
+}
+function showBatchList() {
+  const L = S.batchList;
+  const rows = L.map((l, i) => {
+    let to, why = "", whyCls = "why";
+    if (l.pptx) { to = `<span class="to" style="color:var(--muted)">—</span>`; why = t("PPT 读不了，先导出成 PDF", "Can't read PowerPoint yet: export it as a PDF"); whyCls += " warn"; }
+    else if (l.match) {
+      const mp = S.pages[l.match];
+      to = `<span class="to">${ICON.arrow}${t(`用它整理《${esc(mp.title)}》`, `Tidy “${esc(mp.title)}” with it`)}</span>`;
+      why = t("对上了你已有的一页", "Matches a page you have");
+    } else {
+      to = `<input data-name="${i}" value="${esc(l.title)}" aria-label="${t("记成", "Page name")}">`;
+      if (l.scan) { why = t("扫描件，读不出字。勾上也只是放进一页，Zirma 不读", "A scan: no text. Ticked, it only gets a page; Zirma doesn't read it"); whyCls += " warn"; }
+    }
+    return `<div class="fr${l.on ? "" : " off"}"><input type="checkbox" data-pick="${i}"${l.on ? " checked" : ""}${l.pptx ? " disabled" : ""} aria-label="${esc(l.file)}"><span class="fn"><small>${esc(l.file)}</small>${to}</span><span class="pg">${l.pages ? t(`${l.pages} 页`, `${l.pages} pp.`) : ""}</span>${why ? `<span class="${whyCls}">${why}</span>` : ""}</div>`;
+  }).join("");
+  const picked = L.filter((l) => l.on && !l.scan);
+  const chars = picked.reduce((n, l) => n + l.pages * 1150, 0);
+  const wan = (chars / 10000).toFixed(0);
+  openCard(t(`放进《机器学习》下面，一份一页`, `Into “机器学习”, one page per file`),
+    `<div class="note">${t("按文件名里的讲数排好了。名字能改；Zirma 读过以后会照内容再起一次，你改过的不动。", "Sorted by the lecture number in each file name. Names can be changed; Zirma names them again from what they say, except the ones you changed.")}</div><div class="fl">${rows}</div>`,
+    `<span class="say">${t(`会把 ${picked.length} 份的字（约 ${wan} 万字）发给你选的模型`, `Sends the text of ${picked.length} files (about ${(chars / 1000).toFixed(0)}k characters) to the model you chose`)}</span><button type="button" class="btn ghost" data-a="card:close">${t("取消", "Cancel")}</button><button type="button" class="btn pri" data-a="batch:start"${L.some((l) => l.on) ? "" : " disabled"}>${t(`开始（${L.filter((l) => l.on).length} 份）`, `Start (${L.filter((l) => l.on).length})`)}</button>`);
+}
+function startBatch() {
+  const todo = S.batchList.filter((l) => l.on);
+  closeCard();
+  S.batch = { todo, i: 0, made: [], tidied: [], skipped: S.batchList.filter((l) => !l.on).length, snaps: {} };
+  stepBatch();
+}
+function stepBatch() {
+  const B = S.batch;
+  if (!B) return;
+  if (B.i >= B.todo.length) { S.batch.making = null; S.banner.ml = { kind: "batchDone", made: B.made.length, tidied: B.tidied.length, skipped: B.skipped }; render(); return; }
+  const l = B.todo[B.i];
+  const id = `b${l.n}`;
+  B.making = l.match ?? id;
+  S.banner.ml = { kind: "batch", i: B.i, n: B.todo.length, name: l.match ? S.pages[l.match].title : (l.edited ? l.title : l.name) };
+  render();
+  later(() => {
+    if (l.match) {
+      const mp = S.pages[l.match];
+      B.snaps[l.match] = clone(mp.blocks);
+      S.snap[l.match] = clone(mp.blocks);
+      mp.blocks = MATCH_TIDY[l.match](l.file);
+      S.banner[l.match] = { kind: "done", f: l.file, n: mine(mp.blocks).length };
+      B.tidied.push(l.match);
+    } else {
+      const blocks = [FILE(l.file, l.pages, !!l.scan)];
+      if (!l.scan) { blocks.push(H("这一讲讲了什么")); for (const [x, pg] of l.lines) blocks.push(M(x, l.file, pg)); }
+      S.pages[id] = { id, title: l.edited ? l.title : l.name, parent: "ml", n: l.n, blocks, fresh: true };
+      S.banner[id] = l.scan ? { kind: "scan", f: l.file } : { kind: "kept", f: l.file };
+      B.made.push(id);
+    }
+    B.i++;
+    stepBatch();
+  }, 750);
+}
+function stopBatch() {
+  stopAll();
+  const B = S.batch;
+  B.making = null;
+  S.banner.ml = { kind: "batchDone", made: B.made.length, tidied: B.tidied.length, skipped: B.skipped + (B.todo.length - B.i), stopped: true };
+  render();
+}
+function undoBatch() {
+  stopAll();
+  const B = S.batch;
+  if (!B) return;
+  for (const id of B.made) { delete S.pages[id]; delete S.banner[id]; }
+  for (const [id, blocks] of Object.entries(B.snaps)) { S.pages[id].blocks = blocks; delete S.banner[id]; delete S.snap[id]; }
+  delete S.banner.ml;
+  const n = B.made.length;
+  S.batch = null;
+  render();
+  toast(t(`${n} 页进了废纸篓，能找回；文件还在 Attachments/`, `${n} pages went to the trash and can come back; the files stay in Attachments/`));
+}
+
+/* ── Flow 3: review a course ── */
+function scopeOf(cid) {
+  const ks = kids(cid);
+  const files = ks.flatMap((k) => filesIn(k));
+  const unread = files.filter((f) => f.scan).length;
+  const chars = ks.length * 1500 + (files.length - unread) * 28000;
+  return { ks, files: files.length, unread, chars };
+}
+function showReviewScope() {
+  stopAll();
+  S.at = "ml"; S.drawer = false; render();
+  const s = scopeOf("ml");
+  openCard(t("复习《机器学习》", "Review “机器学习”"),
+    `<div class="scope">
+      <div><span>${t("这一页下面的页", "Pages under it")}</span><b>${s.ks.length}</b></div>
+      <div><span>${t("里面放着的材料", "Files in them")}</span><b>${s.files}</b></div>
+      <div><span>${t("读不出字的", "Can't be read")}</span><b>${s.unread}</b></div>
+    </div>
+    <div class="note" style="margin-top:12px">${t("Zirma 一讲一讲读，再合起来，做成「Zirma 整理的」里的一页。每一行都有出处。不会自己更新，想更新就再做一次。", "Zirma reads one lecture at a time, then puts them together into a page under “Kept by Zirma”. Every line has a source. It won't update by itself; do it again when you want.")}</div>`,
+    `<span class="say">${t(`会把这些字（约 ${(s.chars / 10000).toFixed(0)} 万字）发给你选的模型，分 ${s.ks.length + 1} 步做`, `Sends this text (about ${(s.chars / 1000).toFixed(0)}k characters) to the model you chose, in ${s.ks.length + 1} steps`)}</span><button type="button" class="btn ghost" data-a="card:close">${t("取消", "Cancel")}</button><button type="button" class="btn pri" data-a="review:start">${t("开始", "Start")}</button>`);
+}
+function startReview() {
+  closeCard();
+  const ks = kids("ml");
+  const prev = S.pages.rv?.count;
+  S.review = { ks, i: 0, prev };
+  stepReview();
+}
+function stepReview() {
+  const R = S.review;
+  if (!R) return;
+  const n = R.ks.length + 1;
+  if (R.i >= n) {
+    delete S.banner.ml;
+    const added = R.prev != null && R.ks.length > R.prev ? R.ks.length - R.prev : 0;
+    S.pages.rv = { id: "rv", title: "机器学习 · 复习", zirma: true, course: "ml", count: R.ks.length, at: new Date(), added };
+    S.removed = new Set();
+    S.review = null; S.at = "rv"; render(); $("#scroll").scrollTop = 0; return;
+  }
+  S.banner.ml = { kind: "review", i: R.i, n, name: R.ks[R.i]?.title ?? "" };
+  render();
+  later(() => { R.i++; stepReview(); }, R.i < R.ks.length ? 420 : 900);
+}
+
+/* The review page, built from what the course's pages hold now (a stand-in for the model). */
+function renderReview(rp) {
+  const ks = kids(rp.course);
+  const srcs = [];
+  const sref = (id) => { let i = srcs.indexOf(id); if (i < 0) { srcs.push(id); i = srcs.length - 1; } return `<span class="s" data-go="${id}" title="${esc(S.pages[id]?.title)}">${i + 1}</span>`; };
+  const has = (id, f) => S.pages[id] && filesIn(S.pages[id]).some((b) => !f || b.f === f);
+  let key = 0;
+  const line = (inner) => { const k = `l${key++}`; return S.removed.has(k) ? "" : `<div class="zl" data-k="${k}"><span class="bul"></span><span class="tx">${inner}</span><button type="button" class="x" data-a="zx" aria-label="${t("不对，删掉这行", "Not right, remove this line")}">${ICON.x}</button></div>`; };
+  const pn = (f, p) => `<span class="pn" data-slide="${esc(f)}|${p}" title="${esc(f)}">p.${p}</span>`;
+
+  // Each lecture: its slide lines if it has them, else your lines.
+  const lec = ks.map((k) => {
+    const m = k.blocks.filter(isMat).filter((b) => !b.w).slice(0, 4);
+    const y = mine(k.blocks).filter((b) => !/[？?]|没懂|没听懂|没跟上/.test(b.x)).slice(0, 3);
+    const items = m.length ? m.map((b) => line(`${esc(b.x)}${sref(k.id)}${pn(b.f, b.p)}`)) : y.map((b) => line(`${esc(b.x)}${sref(k.id)}`));
+    const scan = filesIn(k).some((f) => f.scan) && !m.length && !y.length;
+    const first = (m[0] ?? y[0])?.x ?? t("扫描件，没读", "A scan, not read");
+    return `<div class="lec" data-lec="${k.id}"><button type="button" data-a="lec">${ICON.tw}<b>${esc(k.title)}</b><span>${esc(first)}</span></button><div class="in" hidden>${scan ? `<div class="zl"><span class="tx" style="color:var(--muted)">${t("这一讲的课件是扫描件，没读；这一页也没有你写的字", "This lecture's file is a scan and wasn't read; the page has none of your words either")}</span></div>` : items.join("")}</div></div>`;
+  }).join("");
+
+  // Between lectures: only when the pages it names are there.
+  const links = [
+    [["p8", "p20"], "第 8 讲的 L2 正则和第 20 讲软间隔里的 C 是同一种取舍：拟合得紧，还是边界简单"],
+    [["p3", "b4", "p15"], "第 3 讲的梯度下降，在第 4 讲逻辑回归和第 15 讲 EM 的 M 步里都在用"],
+    [["b5", "p8"], "第 5 讲的交叉验证就是第 8 讲选 λ 的办法"],
+    [["b10", "p20"], "k 近邻（第 10 讲）和 RBF 核（第 20 讲）都靠「离得近就像」，都要先把特征标准化"],
+  ].filter(([ids]) => ids.filter((id) => S.pages[id]).length >= 2)
+    .map(([ids, x]) => line(`${esc(x)}${ids.filter((id) => S.pages[id]).map(sref).join("")}`)).join("");
+
+  // What you noted as unclear: answered by a file in that page, or still open.
+  const unclear = [
+    { id: "p20", q: "margin = 2/||w||  ??为什么是这个", f: F20, p: 5, a: "课件推了一遍：支持向量上 |w·x+b| = 1，两边各 1/‖w‖" },
+    { id: "p20", q: "没听懂 kernel trick", f: F20, p: 22, a: "对偶里只有内积，换成 K(xᵢ, xⱼ) 就不用算高维映射" },
+    { id: "p3", q: "正规方程？矩阵求逆那里没跟上", f: "L03-线性回归.pdf", p: 9, a: "令梯度为 0 得 θ = (XᵀX)⁻¹Xᵀy" },
+    { id: "p15", q: "为什么一定收敛？没懂", f: null },
+  ].filter((u) => S.pages[u.id]);
+  const solved = unclear.filter((u) => u.f && has(u.id, u.f));
+  const open = unclear.filter((u) => !solved.includes(u));
+  const solvedHtml = solved.map((u) => line(`<span class="q">「${esc(u.q)}」</span> → ${esc(u.a)}${sref(u.id)}${pn(u.f, u.p)}`)).join("");
+  const openHtml = open.map((u) => line(`<span class="q">「${esc(u.q)}」</span> · ${has(u.id) ? t("这一页的材料里没讲", "the page's file doesn't cover it") : t("这一页里还没有材料", "no file in this page yet")}${sref(u.id)}`)).join("");
+
+  const disagree = has("p20", F20) ? line(`<span class="wl">${t("对不上", "Disagrees")}</span>${t("第 20 讲你写「γ 越大越平滑」，课件写 γ 越大，边界越弯", "Lecture 20: you wrote “γ 越大越平滑”; the slides say a larger γ bends the boundary")}${sref("p20")}${pn(F20, 25)}`) : "";
+
+  // Option B (open question): a few questions per lecture, answers folded, with their source.
+  let quiz = "";
+  if (S.quiz === "b") {
+    const qs = [
+      ["p20", "为什么间隔是 2/‖w‖？", "支持向量上 |w·x+b| = 1，到超平面的距离各是 1/‖w‖", F20, 5],
+      ["p20", "对偶问题里为什么能用核函数？", "对偶里数据只以内积出现，可以换成 K(xᵢ, xⱼ)", F20, 22],
+      ["p8", "为什么 L1 会让一些 w 正好是 0？", "L1 的等高线是菱形，最优点常落在角上", "第08讲 正则化.pdf", 11],
+      ["p3", "正规方程是怎么来的？", "令 ∇J = 0，得 XᵀXθ = Xᵀy", "L03-线性回归.pdf", 9],
+    ].filter(([id, , , f]) => has(id, f));
+    quiz = `<h2>${t("自己问自己", "Ask yourself")} <span class="tag">${t("待定 · B", "Open · B")}</span></h2><div class="note" style="color:var(--muted);font-size:.8125rem;margin-bottom:6px">${t("不打分，不记录。答案折着，点开才看。", "No score, nothing recorded. Answers stay folded until you open them.")}</div>`
+      + (qs.length ? qs.map(([id, q, a, f, p]) => `<details class="qa"><summary>${esc(q)}${sref(id)}</summary><div class="ans">${esc(a)}${pn(f, p)}</div></details>`).join("") : `<div class="zl"><span class="tx" style="color:var(--muted)">${t("页里还没有材料，没有可问的", "No files in the pages yet, nothing to ask")}</span></div>`);
+  }
+
+  const files = ks.flatMap((k) => filesIn(k)).length;
+  const meta = `<div class="meta">${ICON.zirma}<span>${t(`Zirma 整理 · 来自 ${ks.length} 页、${files} 份材料 · 今天`, `Kept by Zirma · from ${ks.length} pages and ${files} files · today`)}</span><button type="button" class="lk" data-a="review:again">${t("再做一次", "Do it again")}</button></div>`;
+  const added = rp.added ? `<div class="tidy">${ICON.zirma}<span class="go">${t(`比上次多了 ${rp.added} 讲`, `${rp.added} more lectures than last time`)}</span><span class="acts"><button type="button" class="ib" data-a="rv:seen">${ICON.x}</button></span></div>` : "";
+  const sec = (title, body, empty) => `<h2>${title}</h2>${body || `<div class="zl"><span class="tx" style="color:var(--muted)">${empty}</span></div>`}`;
+  const body = `<div class="rv">`
+    + sec(t("每一讲", "Each lecture"), lec, "")
+    + sec(t("讲和讲之间", "Between lectures"), links, t("还没找到", "None found yet"))
+    + `<h2>${t("你记下没懂的", "What you noted as unclear")}</h2>`
+    + `<h4>${t("材料里有答案的", "Answered by a file")}</h4>${solvedHtml || `<div class="zl"><span class="tx" style="color:var(--muted)">${t("还没有", "None yet")}</span></div>`}`
+    + `<h4>${t("还没解开的", "Still open")}</h4>${openHtml || `<div class="zl"><span class="tx" style="color:var(--muted)">${t("没有了", "None")}</span></div>`}`
+    + sec(t("对不上的", "Where they disagree"), disagree, t("没找到", "None found"))
+    + quiz
+    + `<div class="sec"><h3>${t("来源", "Sources")}</h3>${srcs.map((id, i) => `<button type="button" class="pr" data-go="${id}"><span class="num">${i + 1}</span><span class="nm">${esc(S.pages[id].title)}</span>${filesIn(S.pages[id]).length ? `<span class="dim">${t(`${filesIn(S.pages[id]).length} 份材料`, `${filesIn(S.pages[id]).length} file`)}</span>` : ""}</button>`).join("")}</div>`
+    + `</div>`;
+  $("#doc").innerHTML = `<div class="picon">${ICON.review}</div><h1 class="ttl">${esc(rp.title)}</h1>${meta}${added}${body}`;
+}
+
+/* ── Menus ── */
+function menu(anchor, items) {
+  const pop = $("#pop");
+  pop.innerHTML = items.map((it) => `<button type="button" class="mi" data-a="${it.a}"${it.off ? " disabled" : ""}>${it.icon ?? ""}<span>${it.label}</span></button>`).join("");
+  pop.hidden = false;
+  const r = anchor.getBoundingClientRect();
+  const w = pop.offsetWidth;
+  pop.style.top = `${r.bottom + 4}px`;
+  pop.style.left = `${Math.max(8, Math.min(r.left, innerWidth - w - 8))}px`;
+}
+const closeMenu = () => { $("#pop").hidden = true; };
+
+/* ── Events ── */
+document.addEventListener("click", (e) => {
+  const el = e.target.closest("[data-a],[data-go],[data-slide],[data-file],[data-pick]");
+  if (!e.target.closest("#pop") && !e.target.closest("[data-a=more]") && !e.target.closest("[data-file]")) closeMenu();
+  if (e.target === $("#modal")) { closeCard(); return; }
+  if (!el) return;
+  if (el.dataset.slide) { const [f, p] = el.dataset.slide.split("|"); showSlide(f, Number(p)); return; }
+  if (el.dataset.go) { S.at = el.dataset.go; S.drawer = false; closeMenu(); render(); $("#scroll").scrollTop = 0; return; }
+  if (el.dataset.file != null) {
+    const b = page().blocks[Number(el.dataset.file)];
+    const others = mine(page().blocks).length > 0;
+    menu(el, [
+      { a: "pdfopen", label: t("打开", "Open"), icon: ICON.open },
+      { a: "tidy", label: t("用它重新整理这一页", "Tidy this page with it"), icon: ICON.zirma.replace('class="i zm"', 'class="i"'), off: b.scan || !others },
+    ]);
+    return;
+  }
+  if (el.dataset.pick != null) { const l = S.batchList[Number(el.dataset.pick)]; l.on = el.checked; showBatchList(); return; }
+  const a = el.dataset.a;
+  const [k, v] = a.split(":");
+  if (k === "lang") { S.lang = v; render(); return; }
+  if (k === "w") { S.narrow = v === "narrow"; S.drawer = false; render(); return; }
+  if (k === "quiz") { S.quiz = v; render(); return; }
+  if (a === "reset") { stopAll(); closeCard(); S = { ...S, ...fresh() }; render(); return; }
+  if (a === "try:slides") { closeCard(); dropSlides(); return; }
+  if (a === "try:batch") { if (S.batch) { toast(t("这一批已经放进去了，先撤回或重来", "The batch is already in; undo it or start over")); S.at = "ml"; render(); return; } dropBatch(); return; }
+  if (a === "try:review") { closeCard(); showReviewScope(); return; }
+  if (a === "drawer") { S.drawer = !S.drawer; render(); return; }
+  if (a === "more") {
+    const p = page();
+    if (p.zirma) { menu(el, [{ a: "review:again", label: t("再做一次", "Do it again"), icon: ICON.review }]); return; }
+    menu(el, [{ a: "review:open", label: t("复习", "Review"), icon: ICON.review, off: !kids(p.id).length }]);
+    return;
+  }
+  closeMenu();
+  if (a === "card:close") { closeCard(); return; }
+  if (a === "pdfopen") { toast(t("原型里没有真的 PDF", "No real PDF in the prototype")); return; }
+  if (a === "tidy") { startTidy(); return; }
+  if (a === "tidy:stop") { stopAll(); S.banner[S.at] = filesIn(page()).length ? { kind: "offer", f: filesIn(page())[0].f, pages: filesIn(page())[0].pages } : null; render(); return; }
+  if (a === "bn:close") { delete S.banner[S.at]; delete S.held[S.at]; render(); return; }
+  if (a === "only") { S.onlyMine = !S.onlyMine; render(); return; }
+  if (a === "undo") {
+    const snap = S.snap[S.at];
+    if (snap) { page().blocks = snap; delete S.snap[S.at]; }
+    const f = filesIn(page())[0];
+    S.banner[S.at] = f ? { kind: "offer", f: f.f, pages: f.pages } : null;
+    render(); toast(t("撤回了，回到整理前的样子", "Undone: back to how it was")); return;
+  }
+  if (a === "orig") { openCard(t("整理前", "Before tidying"), `<pre>${esc(md(page(), S.snap[S.at] ?? page().blocks))}</pre>`); return; }
+  if (a === "held:look") { openCard(t("整理好的样子", "The tidied page"), `<pre>${esc(md(page(), S.held[S.at]))}</pre>`, `<span class="say"></span><button type="button" class="btn ghost" data-a="card:close">${t("关掉", "Close")}</button><button type="button" class="btn pri" data-a="held:take">${t("换上", "Put it in")}</button>`); return; }
+  if (a === "held:take") { closeCard(); const f = filesIn(page())[0]; applyTidy(S.at, S.held[S.at], f.f); render(); return; }
+  if (a === "batch:start") { startBatch(); return; }
+  if (a === "batch:stop") { stopBatch(); return; }
+  if (a === "batch:go") { const B = S.batch; B.skipped = S.batchList.filter((l) => !l.on).length; stepBatch(); return; }
+  if (a === "batch:undo") { undoBatch(); return; }
+  if (a === "review:open" || a === "review:again") { showReviewScope(); return; }
+  if (a === "review:start") { startReview(); return; }
+  if (a === "review:stop") { stopAll(); S.review = null; delete S.banner.ml; render(); toast(t("停了，没有做出复习页", "Stopped; no review page made")); return; }
+  if (a === "rv:seen") { page().added = 0; render(); return; }
+  if (a === "lec") { const box = el.closest(".lec"); const open = !box.hasAttribute("data-open"); box.toggleAttribute("data-open", open); box.querySelector(".in").hidden = !open; return; }
+  if (a === "zx") { const k = el.closest(".zl").dataset.k; S.removed.add(k); const opened = [...document.querySelectorAll(".lec[data-open]")].map((x) => x.dataset.lec); render(); for (const id of opened) { const box = document.querySelector(`.lec[data-lec="${id}"]`); box?.setAttribute("data-open", ""); if (box) box.querySelector(".in").hidden = false; } toast(t("去掉了，再做一次时不加回来", "Removed; it won't come back next time")); return; }
+});
+
+// Typing in the page: the words change; while Zirma is tidying, its result waits.
+document.addEventListener("input", (e) => {
+  const blk = e.target.closest?.(".blk");
+  if (blk) {
+    const b = page().blocks[Number(blk.dataset.i)];
+    if (b) { const ed = blk.querySelector(".ed"); b.x = [...ed.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join("").trim(); }
+    if (S.banner[S.at]?.kind === "busy") S.edited[S.at] = true;
+    return;
+  }
+  const name = e.target.dataset?.name;
+  if (name != null) { const l = S.batchList[Number(name)]; l.title = e.target.value; l.edited = true; }
+});
+$("#ask").addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.value.trim()) { toast(t("原型里这一行不接模型", "This line isn't wired to a model in the prototype")); e.target.value = ""; } });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") { closeMenu(); closeCard(); } });
+
+render();
+</script>
+</body>
+</html>
