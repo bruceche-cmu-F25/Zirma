@@ -80,3 +80,42 @@ export function studyPlugin(): Plugin {
     props: { decorations: (state) => studyKey.getState(state) as DecorationSet },
   });
 }
+
+/* ── A batch of files put on a page (notes-study.md 4): what each file is likely to be ── */
+
+/** The lecture number a file or page name carries: `第3讲`, `第 03 课`, `L03`, `lecture04_x`, `week 5`, `06 决策树`.
+ * Null when it carries none. */
+export function lectureNumber(name: string): number | null {
+  const base = name.replace(/\.[A-Za-z0-9]{1,8}$/, "");
+  const said = /第\s*0*(\d{1,3})\s*[讲課课章节周回]/.exec(base)
+    ?? /(?:^|[^A-Za-z])(?:lecture|lect|lec|week|wk|chapter|ch|session|class|unit|l|w)[\s._-]*0*(\d{1,3})(?![0-9])/i.exec(base)
+    ?? /^0*(\d{1,3})(?=[\s._-]|$)/.exec(base);
+  return said ? Number(said[1]) : null;
+}
+
+/** The name a page for a file starts with: the lecture's number said the way the app speaks, then the rest of the
+ * file's name in words. The user can change it in the list. */
+export function guessTitle(file: string, locale: "zh" | "en"): string {
+  const base = file.replace(/\.[A-Za-z0-9]{1,8}$/, "");
+  const n = lectureNumber(file);
+  const rest = base
+    .replace(/第\s*0*\d{1,3}\s*[讲課课章节周回]/, " ")
+    .replace(/(?:^|(?<=[^A-Za-z]))(?:lecture|lect|lec|week|wk|chapter|ch|session|class|unit|l|w)[\s._-]*0*\d{1,3}(?![0-9])/i, " ")
+    .replace(/^0*\d{1,3}(?=[\s._-]|$)/, " ")
+    .replace(/[_.-]+/g, " ").replace(/\s+/g, " ").trim();
+  if (n === null) return rest || base;
+  return `${locale === "zh" ? `第 ${n} 讲` : `Lecture ${n}`}${rest ? ` ${rest}` : ""}`;
+}
+
+/** The page among `pages` (names) that carries the same lecture number as the file; null for none, or for two. */
+export function matchPage(file: string, pages: ReadonlyArray<{ id: string; title: string }>): string | null {
+  const n = lectureNumber(file);
+  if (n === null) return null;
+  const same = pages.filter((page) => lectureNumber(page.title) === n);
+  return same.length === 1 ? same[0].id : null;
+}
+
+/** Files in lecture order: by number, then those without one by name. */
+export function byLecture<T extends { name: string }>(files: readonly T[]): T[] {
+  return [...files].sort((a, b) => (lectureNumber(a.name) ?? 1e6) - (lectureNumber(b.name) ?? 1e6) || a.name.localeCompare(b.name));
+}

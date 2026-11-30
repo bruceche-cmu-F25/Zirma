@@ -24,6 +24,7 @@ import { useNotesAddresses } from "./addresses.ts";
 import { askedKey, askedPlugin, insertAfterAsked, replaceAsked, selectedSource, type AskKind, type Selected } from "./ask.ts";
 import { fileTarget, studyPlugin } from "./study.ts";
 import type { Attached } from "./embeds.ts";
+import { filesOf } from "./Batch.tsx";
 
 export type SaveState =
   | { kind: "saved" }
@@ -215,7 +216,7 @@ class ItemView implements NodeView {
 const isBlank = (doc: PmNode) => doc.childCount <= 1 && !doc.firstChild?.content.size;
 const ADDRESS = /^https?:\/\/\S+$/i;
 
-export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, tasks, focus, flash, suggestions, onDecide, onError, onEdit, onSubpage, onPasted, onAdded, onFiled, onSource, tidyWith, paste, onAsk, onAskPage, asked, answer, onLetGo }: {
+export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, tasks, focus, flash, suggestions, onDecide, onError, onEdit, onSubpage, onPasted, onAdded, onFiled, onSource, tidyWith, onBatch, paste, onAsk, onAskPage, asked, answer, onLetGo }: {
   detail: PageDetail;
   readOnly: boolean;
   /** A link to a page was clicked. */
@@ -249,6 +250,8 @@ export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, 
   onSource?(target: string): void;
   /** A PDF or text file in the page offers to tidy the page with it. */
   tidyWith?(name: string): void;
+  /** Two files or more, or a folder, put on the page: a batch, one page each (notes-study.md 4), not embeds here. */
+  onBatch?(files: Promise<File[]>): void;
   /** Words to paste in as the page opens (pasted onto Recent, which made this page for them). */
   paste?: string | null;
   /** The user asks Zirma about the selected words (the bar over them: explain, translate, ask; ⌘J asks), or about the
@@ -301,8 +304,8 @@ export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, 
   report.current = onState;
   const linkTo = useRef(onLink);
   linkTo.current = onLink;
-  const latest = useRef({ exists, tasks, onError, onEdit, onSubpage, suggestions, onDecide, onPasted, onAdded, onFiled, onSource, tidyWith, onAsk, onAskPage, answer, onLetGo });
-  latest.current = { exists, tasks, onError, onEdit, onSubpage, suggestions, onDecide, onPasted, onAdded, onFiled, onSource, tidyWith, onAsk, onAskPage, answer, onLetGo };
+  const latest = useRef({ exists, tasks, onError, onEdit, onSubpage, suggestions, onDecide, onPasted, onAdded, onFiled, onSource, tidyWith, onBatch, onAsk, onAskPage, answer, onLetGo });
+  latest.current = { exists, tasks, onError, onEdit, onSubpage, suggestions, onDecide, onPasted, onAdded, onFiled, onSource, tidyWith, onBatch, onAsk, onAskPage, answer, onLetGo };
   const hooks = { list: () => latest.current.suggestions ?? [], decide: (one: Suggestion, accept: boolean) => latest.current.onDecide?.(one, accept) };
   const context = (): PageContext => ({
     page: detail.id, library: detail.library, exists: (target) => latest.current.exists(target),
@@ -436,6 +439,7 @@ export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, 
       handlePaste(view, event) {
         if (!editable) return false;
         const files = [...(event.clipboardData?.files ?? [])];
+        if (files.length >= 2 && latest.current.onBatch) { latest.current.onBatch(Promise.resolve(files)); return true; }
         if (files.length) {
           putHere(view, files, view.state.selection.from);
           return true;
@@ -464,8 +468,12 @@ export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, 
       },
       handleDrop(view, event) {
         if (!editable) return false;
-        const files = [...((event as DragEvent).dataTransfer?.files ?? [])];
+        const transfer = (event as DragEvent).dataTransfer;
+        const files = [...(transfer?.files ?? [])];
         if (!files.length) return false;
+        // Two files or more, or a folder: a batch (its entries are taken now, while the drop still holds them).
+        const folder = [...(transfer?.items ?? [])].some((item) => item.webkitGetAsEntry?.()?.isDirectory);
+        if (transfer && (files.length >= 2 || folder) && latest.current.onBatch) { event.preventDefault(); latest.current.onBatch(filesOf(transfer)); return true; }
         const at = view.posAtCoords({ left: (event as DragEvent).clientX, top: (event as DragEvent).clientY })?.pos ?? view.state.selection.from;
         event.preventDefault();
         putHere(view, files, at);

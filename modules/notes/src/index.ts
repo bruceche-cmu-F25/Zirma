@@ -5,6 +5,7 @@
  * Saving a page's text is not an operation (operations keep their input, and autosave would copy the user's notes
  * into the event log): it is `savePage`, which the home node serves at POST /api/notes/save. Creating, renaming,
  * moving and deleting are small and are operations. */
+import { AsyncResource } from "node:async_hooks";
 import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, relative, sep } from "node:path";
@@ -24,6 +25,7 @@ import { askCompile, compileInstructions, compilePassRun, compileState, quietMs,
 import { applyHeld, closeTidy, everTidied, permitMaterial, pruneTidy, RULES_MAX, rulesForRun, setTidyRules, TIDY_MIGRATIONS, tidyHeld, tidyInstructions, tidyOriginal, tidyRules, tidyStates, tidyWrite, undoTidy } from "./tidy.ts";
 import { setProperty } from "./markdown/index.ts";
 import { findMaterial, MATERIAL_MIGRATIONS, materialPage, pagesUsing, readMaterial, readMaterialNow, readMaterials, searchMaterials, type ReadPdf } from "./material.ts";
+import { BATCH_MIGRATIONS, batchStates, closeBatch, nextBatchRun, resumeBatch, stopBatch, undoBatch } from "./batch.ts";
 import { notesRoutes } from "./routes.ts";
 import { watchLibrary } from "./watch.ts";
 import type { Locale } from "./kept-format.ts";
@@ -38,6 +40,7 @@ export {
 export { compileDue, compileStarted, compileState, setCompile, askCompile, compileInstructions, quietMs, type DuePass, type CompileState } from "./compile.ts";
 export { readKept, composeKept, splitSources } from "./kept-format.ts";
 export { startTidy } from "./routes.ts";
+export { startBatch, nextBatchRun, stopBatch, resumeBatch, undoBatch, closeBatch, batchStates, BATCH_MAX, type StartBatch } from "./batch.ts";
 export { readMaterials, readMaterialNow, materialPage, searchMaterials, findMaterial, readMaterial, pagesUsing, pagesWanted, FILE_MAX_BYTES, FILE_MAX_PAGES, type ReadPdf, type NoteFile, type FileState } from "./material.ts";
 export { lineWords, ownLines, missingOwn, isFileLine, mergeGoal } from "./merge.ts";
 export { TIDY_PROFILE, TIDY_SAMPLE, TIDY_SUMMARY, askTidy, tidyStarted, tidyWrite, tidyStates, tidyRules, setTidyRules, onlyAddress, isUntitled, applyHeld, undoTidy, closeTidy, type AskTidy } from "./tidy.ts";
@@ -142,6 +145,7 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & {
       kept: last ? { page: last.page as string, entry: last.id as string, at: last.at as string } : null,
       compile: { enabled: state.enabled, daily: state.daily, running },
       tidy: tidyStates(world),
+      batches: batchStates(world),
       tidied: everTidied(world),
     };
   };
@@ -332,7 +336,7 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & {
   const module = defineModule({
     id: "note",
     title: "Notes",
-    migrations: [...MIGRATIONS, ...LAYER_MIGRATIONS, ...ORDER_MIGRATIONS, ...TIDY_MIGRATIONS, ...MATERIAL_MIGRATIONS],
+    migrations: [...MIGRATIONS, ...LAYER_MIGRATIONS, ...ORDER_MIGRATIONS, ...TIDY_MIGRATIONS, ...MATERIAL_MIGRATIONS, ...BATCH_MIGRATIONS],
     views: [{ id: "list", title: "Notes" }],
     ops: [
       defineOp({
@@ -468,6 +472,40 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & {
           const state = setCompile(world, { enabled: input.enabled, daily: input.daily });
           if (input.now || input.subject) askCompile(world, input.subject ?? null);
           return { enabled: state.enabled, daily: state.daily };
+        },
+      }),
+      defineOp({
+        // A batch of files put on a page (notes-study.md 4): stop (the file being worked on is let go; its run is the
+        // device's to cancel, with the id answered here), go on, take it all back, put its line away.
+        name: "note.batch_stop",
+        input: Type.Object({ id: Type.String({ minLength: 1, maxLength: 64 }) }),
+        run: (world, input) => stopBatch(world, input.id),
+      }),
+      defineOp({
+        name: "note.batch_go",
+        input: Type.Object({ id: Type.String({ minLength: 1, maxLength: 64 }) }),
+        run: (world, input) => resumeBatch(world, input.id),
+      }),
+      defineOp({
+        name: "note.batch_undo",
+        input: Type.Object({ id: Type.String({ minLength: 1, maxLength: 64 }) }),
+        run: (world, input) => undoBatch(world, ready(world).library, input.id, (from, to) => options.onMoved?.(world, from, to)),
+      }),
+      defineOp({
+        name: "note.batch_close",
+        input: Type.Object({ id: Type.String({ minLength: 1, maxLength: 64 }) }),
+        run: (world, input) => { closeBatch(world, input.id); return { ok: true }; },
+      }),
+      defineOp({
+        // Files dropped for a batch and then not used (the list was cancelled, or they were left unticked): into the
+        // trash, where they can be taken back by hand. Only files, never pages.
+        name: "note.files_trash",
+        input: Type.Object({ paths: Type.Array(Type.String({ minLength: 1, maxLength: 1000 }), { maxItems: 60 }) }),
+        run: (world, input) => {
+          const { library } = ready(world);
+          let trashed = 0;
+          for (const path of input.paths) { try { library.trashFile(path); trashed++; } catch { /* not there, or not a file */ } }
+          return { ok: true, trashed };
         },
       }),
       defineOp({
@@ -713,17 +751,43 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & {
           return compilePassRun(world, clock, { quietMs: options.quietMs ?? quietMs(), locale, prune: () => { pruneSources(world, ready(world).library, locale); } });
         },
       },
-      // One page the user pasted into and asked to have tidied (notes-zirma.md 2.2): the home node starts it when
-      // the user asks (routes.ts `startTidy`), with a permit for that page. No `due`: never by the clock.
-      tidy: { instructions: (world) => tidyInstructions(world, localeOf(world)), tools: tidyTools, web: "given" },
+      // One page the user pasted into and asked to have tidied (notes-zirma.md 2.2), or one file of a batch
+      // (notes-study.md 4): the home node starts it when the user asks (routes.ts `startTidy`), with a permit for that
+      // page; a batch's next file when the run before it ends.
+      tidy: {
+        instructions: (world) => tidyInstructions(world, localeOf(world)), tools: tidyTools, web: "given",
+        // Never a tidying of its own on the clock: only the next file of a batch the user started, if the moment the
+        // run before it ended was missed (batch.ts; the module's own start takes it at once).
+        due: (world) => { const { library, id } = ready(world); return nextBatchRun(world, library, id, localeOf(world)); },
+      },
     },
     // Another app's changes to the folder are read a moment after they happen.
-    start: (host) => watchLibrary({
-      root: () => ready(host.world).library.root,
-      indexChanged: (ids) => { try { indexFiles(host.world, ready(host.world).library, ids); host.changed(); return true; } catch { return false; } },
-      sync: host.sync,
-      log: host.log,
-    }),
+    start: (host) => {
+      const stopWatching = watchLibrary({
+        root: () => ready(host.world).library.root,
+        indexChanged: (ids) => { try { indexFiles(host.world, ready(host.world).library, ids); host.changed(); return true; } catch { return false; } },
+        sync: host.sync,
+        log: host.log,
+      });
+      // A batch takes its next file the moment the run before it ends (or the batch is started or taken up again),
+      // not on the clock's next tick (batch.ts).
+      let soon: NodeJS.Timeout | undefined;
+      // Bound to the module's own context, here: the events that call for it are heard inside a run's commit, and a
+      // timer set there would carry that run along, so the next file's page would be made as the run that just ended.
+      const pump = AsyncResource.bind(() => {
+        soon = undefined;
+        try {
+          const { library, id } = ready(host.world);
+          const run = nextBatchRun(host.world, library, id, localeOf(host.world));
+          if (run) host.startJob("tidy", run);
+        } catch (error) { host.log(`notes: batch: ${(error as Error).message}`); }
+      });
+      const stopHearing = host.onEvents((kinds) => {
+        if (soon || ![...kinds].some((kind) => kind.startsWith("run.") || kind === "note.batch_started" || kind.startsWith("note.tid"))) return;
+        soon = setTimeout(pump, 0);
+      });
+      return () => { clearTimeout(soon); stopHearing(); stopWatching(); };
+    },
     routes: notesRoutes({ library: libraryOf, saved, readFile: (world, path) => { const { library, id } = ready(world); return readMaterialNow(world, library, id, path, options.readPdf); } }),
     snapshot,
     // Whether its passes are running is the runs' to say.

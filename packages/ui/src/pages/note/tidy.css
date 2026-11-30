@@ -51,3 +51,28 @@
 .nt-slide-text { max-height: min(52vh, 420px); overflow-y: auto; padding: 12px 14px; border-radius: 10px; background: var(--paper); color: var(--ink); font-size: .875rem; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
 .nt-slide-foot { display: flex; justify-content: flex-end; }
 .nt-slide-foot a { text-decoration: none; }
+/* A batch of files put on a page (notes-study.md 4): the list over the blurred page, then one line on the page. */
+.ev-edit.nt-batch { width: min(600px, 100%); }
+.nt-batch-rows { max-height: min(54vh, 460px); overflow-y: auto; margin: 0 -4px; padding: 0 4px; }
+.nt-batch-row { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; align-items: start; gap: 2px 10px; padding: 8px 0; border-bottom: 1px solid var(--line-soft); }
+.nt-batch-row:last-child { border-bottom: 0; }
+.nt-batch-row > input[type="checkbox"] { width: 16px; height: 16px; margin: 3px 0 0; accent-color: var(--alf-solid, var(--alf)); }
+.nt-batch-what { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.nt-batch-what small { color: var(--muted); font-size: .75rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.nt-batch-name { width: 100%; min-width: 0; height: 30px; padding: 0 9px; border: 0; border-radius: 8px; background: var(--paper); box-shadow: inset 0 0 0 1px var(--line-soft); color: var(--ink); font: inherit; font-size: .875rem; outline: none; }
+.nt-batch-name:focus { box-shadow: inset 0 0 0 1.5px var(--alf); }
+.nt-batch-name:disabled { opacity: .55; }
+.nt-batch-into { display: flex; align-items: center; gap: 6px; min-height: 30px; color: var(--ink); font-size: .875rem; overflow-wrap: anywhere; }
+.nt-batch-into svg { flex: none; width: 14px; height: 14px; color: var(--muted); }
+.nt-batch-pages { padding-top: 2px; color: var(--muted); font-size: .75rem; white-space: nowrap; }
+.nt-batch-why { grid-column: 2 / 4; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; color: var(--muted); font-size: .75rem; }
+.nt-batch-why[data-warn] { color: var(--warm); }
+.nt-batch-why button { padding: 0; color: var(--alf); font-size: inherit; }
+.nt-batch-why button:hover { text-decoration: underline; }
+.nt-batch-row[data-off] .nt-batch-what, .nt-batch-row[data-off] .nt-batch-pages { opacity: .6; }
+.nt-batch-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; }
+.nt-batch-foot > span { flex: 1 1 100%; color: var(--muted); font-size: .75rem; }
+.nt-batch-foot > span:empty { display: none; }
+.nt-batch-bar { flex: 1 1 100%; height: 3px; border-radius: 2px; background: color-mix(in oklch, var(--alf) 14%, transparent); overflow: hidden; }
+.nt-batch-bar i { display: block; height: 100%; background: var(--alf); transition: width 300ms var(--ease, ease); }
+@media (prefers-reduced-motion: reduce) { .nt-batch-bar i { transition: none; } }

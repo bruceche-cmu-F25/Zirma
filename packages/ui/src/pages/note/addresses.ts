@@ -4,9 +4,12 @@
 import { useMemo } from "react";
 import type { TidyStart } from "@zirma/module-notes/types";
 
+/** What POST /api/notes/batch answers (modules/notes batch.ts `startBatch`). */
+export type BatchStart = { ok: true; id: string } | { ok: false; reason: "library" | "gone" | "zirma" | "empty" | "too_many" | "busy" };
+
 /** A PDF or text file in the notes, as the home node read it (modules/notes material.ts `NoteFile`); `unread` while
  * it is there and not read yet. */
-export interface FileInfo { path: string; kind: "pdf" | "text"; state: "read" | "scan" | "big" | "failed" | "unread"; pages: number }
+export interface FileInfo { path: string; kind: "pdf" | "text"; state: "read" | "scan" | "big" | "failed" | "unread"; pages: number; chars?: number }
 import type { Client } from "../../api.ts";
 import { useClient } from "../../client.tsx";
 
@@ -22,7 +25,10 @@ export interface NotesAddresses {
   tidy(body: { library: string; id: string; fp: string; material?: string; pasted?: string }): Promise<TidyStart | null>;
   /** A file put in a page: the name to embed it by, whether it is a picture, and for a PDF or text file what was
    * read of it. */
-  attach(file: File, page: string): Promise<{ name: string; image: boolean; file?: FileInfo }>;
+  attach(file: File, page: string): Promise<{ name: string; path: string; image: boolean; file?: FileInfo }>;
+  /** Starts a batch of files put on a page, one page each (notes-study.md 4); null when the home node could not be
+   * asked. */
+  batch(body: { library: string; parent: string; items: Array<{ path: string; title: string; into?: string | null }> }): Promise<BatchStart | null>;
   /** Shows the notes folder, or one page's file, in the Finder (only on the Mac the home node runs on). */
   reveal(page?: string): Promise<void>;
 }
@@ -37,9 +43,12 @@ export function notesAddresses(api: Pick<Client, "moduleRoute">): NotesAddresses
     },
     async attach(file, page) {
       const path = `/api/notes/attach?page=${encodeURIComponent(page)}&name=${encodeURIComponent(file.name || "file")}`;
-      const { body } = await api.moduleRoute<{ name?: string; image?: boolean; file?: FileInfo }>(path, file);
+      const { body } = await api.moduleRoute<{ name?: string; path?: string; image?: boolean; file?: FileInfo }>(path, file);
       if (!body.name) throw new Error("The file was not kept");
-      return { name: body.name, image: !!body.image, ...(body.file ? { file: body.file } : {}) };
+      return { name: body.name, path: body.path ?? body.name, image: !!body.image, ...(body.file ? { file: body.file } : {}) };
+    },
+    async batch(body) {
+      try { return (await api.moduleRoute<BatchStart>("/api/notes/batch", body, [409])).body; } catch { return null; }
     },
     async reveal(page) {
       await api.moduleRoute("/api/notes/reveal", page ? { id: page } : {});

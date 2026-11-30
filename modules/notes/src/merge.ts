@@ -63,8 +63,10 @@ export function missingOwn(before: string, after: string, pasted?: string | null
 
 /** What the run is told when the page has the user's own notes and something to merge in: the product's own words
  * (docs/design/notes-study.md 3.2), the same for everyone. How a page is shaped beyond that is the user's rules. */
-export function mergeGoal(input: { page: string; file: NoteFile | null; pasted: string | null; locale: "zh" | "en" }): string {
+export function mergeGoal(input: { page: string; file: NoteFile | null; pasted: string | null; locale: "zh" | "en"; own?: number }): string {
   const { page, file, pasted, locale } = input;
+  // A page that holds only the file (one lecture of a batch, notes-study.md 4.3): what the lecture covered, from it.
+  if (file && input.own === 0) return freshGoal(page, file, locale);
   const source = file
     ? file.kind === "pdf" ? `\`[[${file.path}#page=N|p.N]]\`, N being the page of the file it comes from` : `\`[[${file.path}]]\``
     : null;
@@ -77,7 +79,7 @@ export function mergeGoal(input: { page: string; file: NoteFile | null; pasted: 
     [
       "1. Every line of the user's stays word for word: do not reword, shorten, join, split, correct, link or remove any of them, and add nothing to the end of one. You may move their lines under headings and keep several in one list; keep their order where you can.",
       file
-        ? `2. Add from the file what they did not note: the key points, definitions, formulas, steps and examples that matter for this page. End every line you add with its source, ${source}. Never put a source on a line of the user's.`
+        ? `2. Add from the file what they did not note: the key points, definitions, formulas, steps and examples that matter for this page. Write each as a list item (not a table row), and end every line you add with its source, ${source}. Never put a source on a line of the user's.`
         : "2. Shape the pasted words like the rest of the page (headings, lists); they may be rearranged. Lose nothing of them.",
       file ? "3. Do not copy the whole file: leave out its title page, contents, thanks and repeated headings. If your lines would far outnumber the user's, add fewer." : "",
       file ? "4. Where a line of the user's asks a question or says they did not understand something, and the file answers it, put the answer right under that line, one level deeper, with its source." : "",
@@ -90,4 +92,22 @@ export function mergeGoal(input: { page: string; file: NoteFile | null; pasted: 
     "If a line of the user's is changed or missing, the page is not written: the user is shown your version and decides.",
     `When you are done, reply with one short line saying what you did, in ${locale === "zh" ? "Chinese" : "English"}.`,
   ].filter(Boolean).join("\n\n");
+}
+
+/** A new page that holds only the file: the user's notes are not there yet, so the page says what the file covers,
+ * every line from it with its page, and the user adds their own beside it later (and tidies with it again). */
+function freshGoal(page: string, file: NoteFile, locale: "zh" | "en"): string {
+  const source = file.kind === "pdf" ? `\`[[${file.path}#page=N|p.N]]\`, N being the page of the file it comes from` : `\`[[${file.path}]]\``;
+  const covered = locale === "zh" ? "这一讲讲了什么" : "What this lecture covered";
+  return [
+    `Write the page [[${page}]] of the user's notes from the file ${file.path}${file.kind === "pdf" ? ` (a PDF of ${file.pages} pages)` : ""}: the page is new and holds only the file (one lecture's slides or handout, say). Read the file with note_material_read (page by page for a long one), then write the page once with note_tidy.`,
+    "What to write:",
+    [
+      `1. Keep the line that embeds the file (\`![[${file.path.split("/").pop()}]]\`) first.`,
+      `2. Then a heading \`## ${covered}\` and three to five lines on what the file covers, the way a student would say it.`,
+      "3. Then the file's own sections as headings, each with the key points, definitions, formulas, steps and examples that matter. Do not copy the whole file: leave out its title page, contents, thanks and repeated headings.",
+      `4. Write each point as a list item (not a table row), and end every line you write under the headings with its source, ${source}. A line with nothing in the file to point to is not written.`,
+    ].join("\n"),
+    `When you are done, reply with one short line saying what you did, in ${locale === "zh" ? "Chinese" : "English"}.`,
+  ].join("\n\n");
 }

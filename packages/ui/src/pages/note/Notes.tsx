@@ -20,6 +20,7 @@ import { KeptView } from "./KeptView.tsx";
 import { NORMAL_TEXT_WIDTH, TextWidthBar, useTextWidth } from "./TextWidth.tsx";
 import { TidyLine, TidyRules, worthTidying, type Pasted } from "./Tidy.tsx";
 import { SlideCard, StudyBar, useStudy } from "./Study.tsx";
+import { BatchCard, BatchLine, useBatch } from "./Batch.tsx";
 import { pastedWords } from "../../shell/pasted.ts";
 import type { PageLine } from "../../shell/about.ts";
 import { useAnswer } from "./answer.tsx";
@@ -407,8 +408,9 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
     else tell.say({ text: t(answer?.reason === "changed" ? "notes.tidy.changed" : answer ? "notes.failed" : "notes.offline") });
   };
 
+  const batch = useBatch({ detail, pages, say: (text) => tell.say({ text }) });
   const study = useStudy({
-    detail, offer, setNote: tidying.setNote,
+    detail, offer, setNote: tidying.setNote, failed: (error) => tell.failed(error),
     tidyWith: (pasted) => { if (!detail) return; offer(detail.id, pasted); void tidyNow(pasted); },
   });
 
@@ -654,6 +656,8 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
     : madeFor?.page === at ? <TidyLine kind="made" pasted={madeFor.pasted} onUndo={() => void unmake()} onClose={() => setMadeFor(null)} />
     : offers[at] ? <TidyLine kind="offer" pasted={offers[at]} first={!snapshot?.tidied} busy={!!starting} onTidy={() => void tidyNow()} onSkip={() => offer(at, null)} onRules={() => setRulesOpen(true)} />
     : null;
+  // A batch of files put on this page (notes-study.md 4): its line, above the tidying's.
+  const batchHere = at ? (snapshot?.batches ?? []).findLast((one) => one.page === at) : undefined;
   // Up top, only the pages above this one: the page's own name is its title just below.
   const crumbs = at ? at.split("/").slice(0, -1) : [];
   // The page above this one (the assistant's own folder is not a page).
@@ -822,6 +826,11 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
                 </div>
               )}
               {save.kind === "offline" && <p className="nt-banner">{t("notes.offline")}</p>}
+              {!detail.zirma && batchHere && <BatchLine state={batchHere}
+                onStop={() => void op("note.batch_stop", { id: batchHere.id }).then((answer) => { const run = (answer as { run?: string | null }).run; if (run) void api.cancel(run).catch((error: unknown) => tell.failed(error)); })}
+                onGo={() => void op("note.batch_go", { id: batchHere.id })}
+                onUndo={() => void op("note.batch_undo", { id: batchHere.id }).then((answer) => { if ((answer as { ok?: boolean }).ok) tell.say({ text: t("notes.batch.undone", { n: (answer as { pages?: number }).pages ?? 0 }) }); })}
+                onClose={() => void op("note.batch_close", { id: batchHere.id })} />}
               {!detail.zirma && tidyLine}
               {!detail.zirma && (detail.suggestions ?? []).filter((one) => one.kind === "move").map((one) => (
                 <div key={one.id} className="nt-sug nt-sug-card nt-sug-move" role="group" aria-label={t("notes.sug.label")}>
@@ -848,6 +857,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
                 onPasted={(text) => { pending.current = null; offer(detail.id, worthTidying(text)); }}
                 onAdded={study.onAdded} onFiled={study.onFiled} onSource={(target) => void study.onSource(target)}
                 tidyWith={detail.zirma ? undefined : (name) => void study.tidyWith(name)}
+                onBatch={detail.zirma ? undefined : (files) => void files.then((all) => batch.open(all))}
                 onAsk={line ? answer.ask : undefined} onAskPage={line ? () => line.focus() : undefined} asked={askingHere} answer={answer.host} onLetGo={answer.close}
                 onSubpage={async () => {
                   const made = await op("note.create", { parent: detail.id, title: t("notes.untitled") });
@@ -914,6 +924,8 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
           </div>
         </div>
       )}
+      {batch.list && <BatchCard batch={batch} parentTitle={pages.find((one) => one.id === batch.list!.parent)?.title ?? batch.list.parent}
+        pageTitle={(id) => pages.find((one) => one.id === id)?.title ?? id.split("/").pop()!} />}
       {study.slide && detail && <SlideCard slide={study.slide} page={detail.id} onClose={study.closeSlide} />}
       {sheet && (
         <div className="nt-sheet-back" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setSheet(null); }}>

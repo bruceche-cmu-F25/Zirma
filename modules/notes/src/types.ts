@@ -30,6 +30,8 @@ export interface NotesSnapshot {
   compile?: { enabled: boolean; daily: string; running: boolean };
   /** Pages being tidied, or just tidied (docs/design/notes-zirma.md 2.2): the line at the top of each. */
   tidy?: TidyState[];
+  /** Batches of files put on a page (notes-study.md 4). */
+  batches?: BatchState[];
   /** Whether a page was ever tidied: before the first time, the button says what it sends to the model. */
   tidied?: boolean;
 }
@@ -52,6 +54,25 @@ export interface TidyState {
   pasted?: boolean;
   own?: number;
   altered?: number;
+}
+
+/** A batch of files put on a page, one page each (notes-study.md 4), as a device shows it on that page. `finished`:
+ * how many files are done with, whatever came of them; `current`: the one being worked on (its run can be stopped).
+ * `made`: pages made; `tidied`: pages of the user's merged into; `unread`: scans and the like, given a page unread;
+ * `held`: merges waiting for the user's look; `pages`: every page it made or merged into. */
+export interface BatchState {
+  id: string;
+  page: string;
+  state: "running" | "stopped" | "done";
+  total: number;
+  finished: number;
+  current: { title: string; page: string | null; run: string | null } | null;
+  made: number;
+  tidied: number;
+  unread: number;
+  failed: number;
+  held: number;
+  pages: string[];
 }
 
 /** What POST /api/notes/tidy answers. `web_off`: the page is only a web address and the web is switched off. */
@@ -135,5 +156,6 @@ export const NOTE_OPS = [
   "note.create", "note.move", "note.order", "note.delete", "note.discard", "note.icon", "note.undo", "note.library", "note.edit",
   "note.reject", "note.adopt", "note.return", "note.suggestion", "note.compile",
   "note.tidy_close", "note.tidy_apply", "note.tidy_undo", "note.rules",
+  "note.batch_stop", "note.batch_go", "note.batch_undo", "note.batch_close", "note.files_trash",
 ] as const;
 export type NoteOp = (typeof NOTE_OPS)[number];

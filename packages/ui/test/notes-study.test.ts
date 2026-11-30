@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readBlocks } from "@zirma/module-notes/markdown";
 import { blocksToDoc } from "../src/pages/note/schema.ts";
-import { countLines, countText, disagrees, fileTarget, fromFile } from "../src/pages/note/study.ts";
+import { byLecture, countLines, countText, disagrees, fileTarget, fromFile, guessTitle, lectureNumber, matchPage } from "../src/pages/note/study.ts";
 
 const PAGE = [
   "![[第20讲 课件.pdf]]",
@@ -39,4 +39,25 @@ test("which lines came from a file, which says the file disagrees, and how many 
   // The page's Markdown, counted before it is open (the bar over it): the same answer.
   assert.deepEqual(countText(PAGE), { mine: 4, from: 4 });
   assert.deepEqual(countText("- 只有我的一行\n"), { mine: 1, from: 0 });
+});
+
+test("a lecture's number is read from a file's name however it is written, and the page's name follows from it", () => {
+  const names = ["第01讲 绪论.pdf", "L02-线代与概率回顾.pdf", "lecture04_logistic.pdf", "第5讲 过拟合.pdf", "06 决策树.pdf", "Week 7 - Neural nets.pdf", "期中复习.pptx", "Lecture12.PCA.pdf", "第 3 课 线性回归.pdf"];
+  assert.deepEqual(names.map(lectureNumber), [1, 2, 4, 5, 6, 7, null, 12, 3]);
+  assert.equal(guessTitle("第01讲 绪论.pdf", "zh"), "第 1 讲 绪论");
+  assert.equal(guessTitle("L02-线代与概率回顾.pdf", "zh"), "第 2 讲 线代与概率回顾");
+  assert.equal(guessTitle("lecture04_logistic.pdf", "en"), "Lecture 4 logistic");
+  assert.equal(guessTitle("06 决策树.pdf", "zh"), "第 6 讲 决策树");
+  assert.equal(guessTitle("期中复习.pptx", "zh"), "期中复习");
+  assert.equal(guessTitle("Lecture12.PCA.pdf", "en"), "Lecture 12 PCA");
+  // "Linear" is not lecture "inear".
+  assert.equal(lectureNumber("Linear models.pdf"), null);
+});
+
+test("a file is matched to the one page with its lecture's number, and files are put in lecture order", () => {
+  const pages = [{ id: "ML/第 3 讲 线性回归", title: "第 3 讲 线性回归" }, { id: "ML/第 8 讲 正则化", title: "第 8 讲 正则化" }, { id: "ML/期末", title: "期末" }];
+  assert.equal(matchPage("L03-线性回归.pdf", pages), "ML/第 3 讲 线性回归");
+  assert.equal(matchPage("第4讲.pdf", pages), null);
+  assert.equal(matchPage("notes.pdf", pages), null);
+  assert.deepEqual(byLecture([{ name: "第10讲.pdf" }, { name: "期中复习.pptx" }, { name: "L02.pdf" }, { name: "第1讲.pdf" }]).map((one) => one.name), ["第1讲.pdf", "L02.pdf", "第10讲.pdf", "期中复习.pptx"]);
 });

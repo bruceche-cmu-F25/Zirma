@@ -11,6 +11,7 @@ import type { Library } from "./library.ts";
 import { askTidy, closeTidy, onlyAddress, tidyStarted } from "./tidy.ts";
 import type { TidyStart } from "./types.ts";
 import type { NoteFile } from "./material.ts";
+import { BATCH_MAX, nextBatchRun, startBatch } from "./batch.ts";
 
 /** Pages larger than this are not saved through the editor. */
 const MAX_PAGE_BYTES = 5 * 1024 * 1024;
@@ -92,6 +93,13 @@ export function startTidy(world: World, notes: { library: Library; id: string },
   return { ok: true, id: asked.id };
 }
 
+const BatchBody = Type.Object({
+  library: Type.String(), parent: Type.String({ minLength: 1, maxLength: 1000 }),
+  items: Type.Array(Type.Object({
+    path: Type.String({ minLength: 1, maxLength: 1000 }), title: Type.String({ maxLength: 200 }), into: Type.Optional(Type.Union([Type.String({ maxLength: 1000 }), Type.Null()])),
+  }), { minItems: 1, maxItems: BATCH_MAX }),
+});
+
 const SaveBody = Type.Object({ library: Type.String(), id: Type.String(), base: Type.Union([Type.String(), Type.Null()]), text: Type.String() });
 const RevealBody = Type.Object({ id: Type.Optional(Type.Unknown()) });
 const TidyBody = Type.Object({
@@ -135,6 +143,24 @@ export function notesRoutes(notes: NotesRoutesOptions): ModuleRoute[] {
         // The file is read before the press is answered, so the run has its words from the start.
         const material = body.material === undefined ? undefined : await notes.readFile(world, body.material).catch(() => null);
         const answer = refusing(() => startTidy(world, notes.library(world), { ...body, material }, { webOn: web.on, startJob }));
+        return { status: answer.ok ? 200 : 409, json: answer };
+      },
+    }),
+    /** POST /api/notes/batch {library, parent, items}: the user pressed start on the list of files put on a page
+     * (notes-study.md 4): one page each under `parent`, or merged into the page `into`. Every file is read first; the
+     * first one is started at once, the rest as each run ends. 200 with the batch's id, or 409 with why not. */
+    defineRoute<{ library: string; parent: string; items: Array<{ path: string; title: string; into?: string | null }> }>({
+      method: "POST", path: "/api/notes/batch", access: "device", body: { json: BatchBody },
+      async handle({ world, body, startJob }) {
+        const { library, id } = notes.library(world);
+        if (body.library !== id) return { status: 409, json: { ok: false, reason: "library" } };
+        for (const item of body.items) await notes.readFile(world, item.path).catch(() => null);
+        const answer = refusing(() => startBatch(world, library, body));
+        if (answer.ok) {
+          const locale = userLocale(world) === "zh" ? "zh" : "en";
+          const run = nextBatchRun(world, library, id, locale);
+          if (run) startJob("tidy", run);
+        }
         return { status: answer.ok ? 200 : 409, json: answer };
       },
     }),

@@ -16,7 +16,7 @@ import { countText, fileTarget } from "./study.ts";
 const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 export interface SlidePage { name: string; path: string; page: number; pages: number; text: string | null }
 
-export function useStudy({ detail, offer, tidyWith, setNote }: {
+export function useStudy({ detail, offer, tidyWith, setNote, failed }: {
   detail: PageDetail | null;
   /** Offers to tidy a page with something (the line at its top), or takes the offer back. */
   offer(page: string, pasted: Pasted | null): void;
@@ -24,6 +24,8 @@ export function useStudy({ detail, offer, tidyWith, setNote }: {
   tidyWith(pasted: Pasted): void;
   /** A line the page says once (a file that cannot be read). */
   setNote(note: { page: string; text: string } | null): void;
+  /** A request that failed, told the way the page tells failures. */
+  failed(error: unknown): void;
 }) {
   const api = useClient();
   const [slide, setSlide] = useState<SlidePage | null>(null);
@@ -34,7 +36,7 @@ export function useStudy({ detail, offer, tidyWith, setNote }: {
     try {
       const found = await api.query<FileInfo | { error: string }>("note.file", { name, from });
       return "error" in found ? null : found;
-    } catch { return null; }
+    } catch (error) { failed(error); return null; }
   };
   /** A file that cannot be tidied with says why, once, on the page. */
   const sayWhy = (page: string, file: FileInfo) => setNote({ page, text: t(file.state === "scan" ? "notes.study.scan" : "notes.study.unreadable", { name: nameOf(file.path) }) });
@@ -70,8 +72,8 @@ export function useStudy({ detail, offer, tidyWith, setNote }: {
       const file = await fileInfo(said.name, detail.id);
       if (!file) return;
       const page = said.page ?? 1;
-      let text: string | null = null;
-      try { text = (await api.query<{ text: string | null }>("note.file_page", { path: file.path, page })).text; } catch { text = null; }
+      let text: string | null;
+      try { text = (await api.query<{ text: string | null }>("note.file_page", { path: file.path, page })).text; } catch (error) { failed(error); return; }
       setSlide({ name: nameOf(file.path), path: file.path, page, pages: file.pages, text });
     },
   };

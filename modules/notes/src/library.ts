@@ -137,6 +137,18 @@ export class Library {
     return out;
   }
 
+  /** Moves a file that is not a page (a PDF dropped and then not used) into `.trash/<when>/`, where it can be taken
+   * back by hand. Returns where. */
+  trashFile(path: string): string {
+    if (/\.md$/i.test(path)) throw new LibraryError("bad_name", "A page goes to the trash as a page");
+    const from = this.inside(join(this.root, ...segments(path)));
+    if (!existsSync(from) || !statSync(from).isFile()) throw new LibraryError("not_found", `No file ${path}`);
+    const place = join(TRASH_DIR, `${new Date().toISOString().replace(/[:.]/g, "-")} ${randomBytes(3).toString("hex")}`);
+    mkdirSync(join(this.root, place), { recursive: true });
+    renameSync(from, join(this.root, place, titleOf(path)));
+    return place;
+  }
+
   /** The bytes of a file in the library that is not a page, by its path inside the library. */
   fileBytes(path: string): Buffer {
     return readFileSync(this.inside(join(this.root, ...segments(path))));

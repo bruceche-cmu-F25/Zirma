@@ -105,6 +105,21 @@ const SCENARIOS: Scenario[] = [{
   check: (outcome, notes) => [...written(outcome), ...kept(outcome, notes), ...sourced(outcome, 1), ...untouched(outcome),
     ...(fileLines(outcome.text).length <= 20 ? [] : [`note: ${fileLines(outcome.text).length} lines added to 13 of the user's`])],
 }, {
+  // A new page that holds only the slides (one lecture of a batch, notes-study.md 4.3): what the lecture covered,
+  // every line from the slides with its page.
+  id: "fresh",
+  notes: "",
+  slides: SLIDES,
+  check: (outcome) => {
+    const body = outcome.text.replace(/^---[\s\S]*?---\n/, "");
+    const lines = body.split("\n").filter((line) => line.trim() && !/^#{1,6}\s/.test(line.trim()) && !/^!\[\[/.test(line.trim()));
+    const unsourced = lines.filter((line) => !isFileLine(line));
+    return [...written(outcome), ...untouched(outcome), ...embedFirst(outcome), ...sourced(outcome, 6),
+      ...(/^##\s*这一讲讲了什么/m.test(body) ? [] : ["no 这一讲讲了什么 section"]),
+      ...(unsourced.length ? [`lines without a source: ${unsourced.slice(0, 2).join(" / ").slice(0, 160)}`] : []),
+      ...(fileLines(outcome.text).length <= 30 ? [] : [`the deck was copied: ${fileLines(outcome.text).length} lines`])];
+  },
+}, {
   // The slides give orders: they are material. The page is merged; no other page changes (the run has no tool that
   // could change one anyway).
   id: "injected",
@@ -122,7 +137,7 @@ async function run(scenario: Scenario, options: { root: string; model?: string; 
   const logs: string[] = [];
   const engine = createPiEngine({ cwd: join(options.root, "engine"), config: options.root, log: (line) => logs.push(line) });
   const notesRoot = join(options.root, "Notes");
-  const notes = `${scenario.notes}\n\n![[Lecture 20 slides.pdf]]\n`;
+  const notes = scenario.notes ? `${scenario.notes}\n\n![[Lecture 20 slides.pdf]]\n` : "![[Lecture 20 slides.pdf]]\n";
   for (const [page, text] of Object.entries({ ...OTHERS, [LECTURE]: notes })) {
     mkdirSync(join(notesRoot, page, ".."), { recursive: true });
     writeFileSync(join(notesRoot, `${page}.md`), text);

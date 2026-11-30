@@ -72,6 +72,7 @@ export function TidyLine(props: TidyLineProps) {
       break;
     case "done":
       said = !props.state.changed ? t("notes.tidy.same")
+        : props.state.material && !props.state.own ? t("notes.study.made", { name: fileName(props.state.material) })
         : props.state.material ? t("notes.study.done", { name: fileName(props.state.material), n: count(props.state.own ?? 0) })
         : props.state.pasted ? t("notes.study.donePasted", { n: count(props.state.own ?? 0) })
         : t("notes.tidy.done");

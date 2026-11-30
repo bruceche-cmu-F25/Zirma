@@ -51,6 +51,8 @@ export interface NoteFile {
   state: FileState;
   /** A PDF's pages; 1 for a text file. */
   pages: number;
+  /** How many characters were read out of it (what a model would be sent). */
+  chars: number;
 }
 
 /** Files bigger than this, or PDFs with more pages, are not read (notes-study.md 6.4). */
@@ -151,7 +153,9 @@ export function findMaterial(world: World, libraryId: string, ref: string): Note
   const exact = rows.find((row) => (row.path as string).toLowerCase() === lower);
   const named = rows.filter((row) => nameOf(row.path as string).toLowerCase() === lower);
   const row = exact ?? (named.length === 1 ? named[0] : null);
-  return row ? { path: row.path as string, kind: row.kind as NoteFile["kind"], state: row.state as FileState, pages: row.pages as number } : null;
+  if (!row) return null;
+  const chars = Number(world.db.prepare("SELECT COALESCE(SUM(length(text)), 0) AS n FROM note_file_pages WHERE library = ? AND path = ?").get(libraryId, row.path)?.n ?? 0);
+  return { path: row.path as string, kind: row.kind as NoteFile["kind"], state: row.state as FileState, pages: row.pages as number, chars };
 }
 
 /** The pages that link or embed a file (`![[第20讲 课件.pdf]]`, `[[Attachments/第20讲 课件.pdf#page=3]]`): a link

@@ -232,7 +232,7 @@ export function askTidy(world: World, library: Library, input: { page: string; f
   });
   if (merging) {
     const goal = [
-      mergeGoal({ page: input.page, file: input.material ?? null, pasted, locale }),
+      mergeGoal({ page: input.page, file: input.material ?? null, pasted, locale, own }),
       named ? "The user named this page themself: give no title." : "The page has no name yet: give it a short one with `title`.",
     ].join("\n\n");
     return { ok: true, id, goal, title: titleOf(input.page), url: null };
