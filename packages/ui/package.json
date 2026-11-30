@@ -41,11 +41,11 @@
     "vite": "8.3.8"
   },
   "exports": {
-    "./welcome": "./src/welcome.ts",
+    "./welcome": "./src/notices/welcome.ts",
     "./inbox": "./src/shell/inbox.ts",
-    "./notice": "./src/noticeText.ts",
+    "./notice": "./src/notices/noticeText.ts",
     "./figure": "./src/entity/tesseract.js",
     "./i18n": "./src/i18n/dict.ts",
-    "./markdown": "./src/markdown.ts"
+    "./markdown": "./src/markdown/markdown.ts"
   }
 }

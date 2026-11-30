@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { readRow, readSections } from "../src/sections.ts";
+import { readRow, readSections } from "../src/views/today/sections.ts";
 
 test("a result reads as its lead, then one section per heading it wrote, whatever the headings say", () => {
   const read = readSections("Start with the sign-in check. (mail:m2)\n\n## 本周回顾\n- 读完两篇论文\n- 健身三次\n\n## Mail / decisions\n- [Decide] Reply to Lin (mail:m1)\n- [Risk] Check the sign-in (mail:m2)\n\n## Garden\nWater the tomatoes.\n\nRepot the basil.");

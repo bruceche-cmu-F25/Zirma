@@ -6,7 +6,7 @@
  */
 import type { Proposal } from "@zirma/protocol";
 import type { CalendarSnapshot } from "@zirma/module-calendar/types";
-import { SourceBar } from "../../SourceBar.tsx";
+import { SourceBar } from "../../shell/SourceBar.tsx";
 import { t } from "../../i18n/index.ts";
 import type { PageLine } from "../../shell/about.ts";
 import { PHONE, useMedia } from "../../shell/layout.ts";

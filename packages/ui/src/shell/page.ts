@@ -3,9 +3,9 @@
  * shell collects them into one table (pages.tsx). */
 import type { ReactNode } from "react";
 import type { Area, StateResponse } from "@zirma/protocol";
-import type { ChatProps } from "../Chats.tsx";
-import type { DevProps } from "../Dev.tsx";
-import type { NamePreference } from "../General.tsx";
+import type { ChatProps } from "../views/chats/Chats.tsx";
+import type { DevProps } from "../views/dev/Dev.tsx";
+import type { NamePreference } from "../views/settings/General.tsx";
 import type { Key } from "../i18n/index.ts";
 import type { ModuleId, ModuleSnapshots } from "../modules.ts";
 import type { PageLine } from "./about.ts";

@@ -2,13 +2,13 @@ import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { AwayDigest, Notice } from "@zirma/protocol";
 import { deviceId } from "../api.ts";
 import { useClient } from "../client.tsx";
-import { WindowAttention } from "../ConversationReply.tsx";
-import { handed } from "../handed.ts";
+import { WindowAttention } from "../conversation/ConversationReply.tsx";
+import { handed } from "../notices/handed.ts";
 import { t } from "../i18n/index.ts";
-import { inboxTarget, noticeLines } from "../noticeText.ts";
-import { useOutlet } from "../outlet.ts";
+import { inboxTarget, noticeLines } from "../notices/noticeText.ts";
+import { useOutlet } from "../notices/outlet.ts";
 import type { Said } from "../speech/useSpeech.ts";
-import { welcomeLines } from "../welcome.ts";
+import { welcomeLines } from "../notices/welcome.ts";
 
 /** A run can stay selected while its panel is closed. Only a visible result counts as read. */
 function noticeItemVisible(item: string): boolean {

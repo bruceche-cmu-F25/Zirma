@@ -1,6 +1,6 @@
 import type { CoreEvent, StateResponse } from "@zirma/protocol";
 import type { FigureState } from "../entity/tesseract.js";
-import { Conversation } from "../Conversation.tsx";
+import { Conversation } from "../conversation/Conversation.tsx";
 import { Figure } from "./Figure.tsx";
 import { Icon } from "./icons.tsx";
 import { waitingCount } from "./inbox.ts";

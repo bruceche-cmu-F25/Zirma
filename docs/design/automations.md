@@ -2,7 +2,7 @@
 
 > 状态：v0.2（2026-11-27），**已批准**：第 10 节十条都按建议定（Bruce：「都按建议」）。还没有代码。
 > 起因：Bruce 问「我们现在的 automation 是怎么做的，和主流做法有什么不同？有哪些好的和还有缺陷的地方」，然后要一份草案。
-> 依据：`packages/core/src/{automations,automation-templates,runs,executor,result-delivery,events}.ts`、`packages/server/src/{home,profiles,passes,note-compile,link-file,run-sources}.ts`、`packages/module-kit/src/index.ts`、`packages/ui/src/Automations.tsx`；[workspace-architecture.md](workspace-architecture.md) §5.2（W5）和「页面自己的侧栏」；[module-host.md](module-host.md) v0.1 草稿；[reminders.md](reminders.md)；[links-autofile.md](links-autofile.md)。
+> 依据：`packages/core/src/{automations,automation-templates,runs,executor,result-delivery,events}.ts`、`packages/server/src/{home,profiles,passes,note-compile,link-file,run-sources}.ts`、`packages/module-kit/src/index.ts`、`packages/ui/src/views/automations/Automations.tsx`；[workspace-architecture.md](workspace-architecture.md) §5.2（W5）和「页面自己的侧栏」；[module-host.md](module-host.md) v0.1 草稿；[reminders.md](reminders.md)；[links-autofile.md](links-autofile.md)。
 > 数字来自开发节点的世界（只读查询，只取次数和 token 数）。正式节点没有看。
 >
 > 标记：**【事实】** 读过代码或查过数据；**【建议】** 本文的提案，现在都已定；**【待查】** 做的时候先查清的。

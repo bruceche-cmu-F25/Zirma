@@ -16,10 +16,10 @@ import type { Clip } from "@zirma/module-links/types";
 import type { MailMessage } from "@zirma/module-mail/types";
 import type { Todo } from "@zirma/module-todo/types";
 import type { Run, StateResponse } from "@zirma/protocol";
-import { automationTitle, hhmm, whenText } from "../automationText.ts";
+import { automationTitle, hhmm, whenText } from "../views/automations/automationText.ts";
 import { t } from "../i18n/dict.ts";
 import { inboxItems, type InboxItem } from "./inbox.ts";
-import { readSections } from "../sections.ts";
+import { readSections } from "../views/today/sections.ts";
 import { snapshotOf } from "../modules.ts";
 
 const pad = (n: number) => String(n).padStart(2, "0");

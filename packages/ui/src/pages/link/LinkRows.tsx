@@ -10,7 +10,7 @@ import { DRAG_LINK, TopicList } from "./LinksTree.tsx";
 import { SiteIcon, linkFileUrl, useOp } from "./linkControls.tsx";
 import { LinkDeleteDialog, onDeleteKey } from "./LinkDeleteDialog.tsx";
 import { playbackTime } from "./clipSections.ts";
-import { OutLink } from "../../Linked.tsx";
+import { OutLink } from "../../markdown/Linked.tsx";
 import { FiledByZirma } from "./LinkAutoFile.tsx";
 import { Pop } from "../../shell/Pop.tsx";
 import { Icon } from "../../shell/icons.tsx";

@@ -1,7 +1,7 @@
 # 重新生成与编辑：一轮对话可以有几个版本
 
 > 状态：v0.5（2026-11-28）：照着做出来的代码改了两处，4.3 的附件（不复制，用第一版的）和 4.5 的位置记录（不贴名字，记在旁边的小文件里，原因见 7）；做法的意思没变。v0.4 **已批准**（Bruce：「Approve, commit, PR」），第 8 节七条全部定了。前三条（旧回复留着可切、只限最后一轮、做过事的一轮不给按钮）Bruce 已经同意（「可以，写设计文档」）；第 8 节第 4 条他不要（「4不要」：重新生成不带模型单子）；第 6 条按他的说法定了（「可以放在一个预输入框里」：补充过的一轮，重新生成先打开预先填好的编辑框）；第 5、7 条按建议（「Approve 5 and 7」）。「改了再发」改叫「编辑」，和按钮同名。v0.3、v0.2、v0.1 同日。
-> 依据：本仓库的 `packages/core/src/runs.ts`（`core_runs`、`submitRun`、`conversationBefore`、`receiptsOf`）、`schema.ts`、`executor.ts`（`EngineRequest.history`）、`packages/engine-pi/src/worker.ts`（`open`：每段对话一个 Pi 会话文件，`SessionManager.continueRecent`；`history` 只在会话是新的时候才带上）、Pi 的 `AgentSession.navigateTree` 和 `SessionManager.branch / appendLabelChange`（`@earendil-works/pi-coding-agent` 里的实现）、`packages/ui/src/Conversation.tsx`（`Turn`、`MessageBubble`、回复下面那一行）。上一轮对比 ChatGPT 列出的六件缺的事里的第 3、4 件（第 1、2、5、6 件是 #67）。
+> 依据：本仓库的 `packages/core/src/runs.ts`（`core_runs`、`submitRun`、`conversationBefore`、`receiptsOf`）、`schema.ts`、`executor.ts`（`EngineRequest.history`）、`packages/engine-pi/src/worker.ts`（`open`：每段对话一个 Pi 会话文件，`SessionManager.continueRecent`；`history` 只在会话是新的时候才带上）、Pi 的 `AgentSession.navigateTree` 和 `SessionManager.branch / appendLabelChange`（`@earendil-works/pi-coding-agent` 里的实现）、`packages/ui/src/conversation/Conversation.tsx`（`Turn`、`MessageBubble`、回复下面那一行）。上一轮对比 ChatGPT 列出的六件缺的事里的第 3、4 件（第 1、2、5、6 件是 #67）。
 > 标记：**【事实】** 读代码核实过；**【建议】** 本方案的提案（已批准）；**【已定】** Bruce 已经同意的。
 
 ## 0. 结论

@@ -42,12 +42,12 @@ The logos are trademarks of their owners; see `packages/ui/src/brand/README.md`.
 These parts were written for Zirma, but their shape follows [pi-web](https://github.com/agegr/pi-web) (MIT,
 © 2026 agegr):
 
-- Settings split into tabs, and the General tab (`packages/ui/src/Settings.tsx`, `packages/ui/src/General.tsx`)
-- Settings → Skills, and adding a skill from [skills.sh](https://skills.sh) (`packages/ui/src/Skills.tsx`,
+- Settings split into tabs, and the General tab (`packages/ui/src/views/settings/Settings.tsx`, `packages/ui/src/views/settings/General.tsx`)
+- Settings → Skills, and adding a skill from [skills.sh](https://skills.sh) (`packages/ui/src/views/settings/Skills.tsx`,
   `packages/engine-pi/src/skills.ts`)
 - Masking credentials in a connector's address or command (`packages/engine-pi/src/connectors.ts`)
 - The usage line under a conversation: tokens in and out, cost, how full the context is
-  (`packages/ui/src/Conversation.tsx`, `packages/ui/src/styles.css`)
+  (`packages/ui/src/conversation/Conversation.tsx`, `packages/ui/src/styles.css`)
 - Keeping a conversation's session open between turns (`packages/engine-pi`)
 
 ## Where Zirma came from

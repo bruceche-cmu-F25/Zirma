@@ -125,7 +125,7 @@
 **做到哪了（2026-11-23）**：V1–V5 都做了，没提交。
 
 - 主节点：`packages/server/src/speak.ts`（`Speaker`：系统声音、本机模型、按需加载、闲置卸载）、`packages/server/voice/speak.py`（Qwen3-TTS 工作进程）；本机模型和识别共用 `packages/server/src/model-process.ts`。接口 `GET /api/voice`（多了 `speak`）、`POST /api/voice/speak`、`POST /api/voice/speak/warm`、`POST /api/voice/model`（下载并加载）。转写时带上常用词和你的称呼。
-- 设置：`UserSettings.voice`（`speakFigure`、`muted`、`voice`、`rate`、`words`），一次只改给到的字段。设置 → 语音（`packages/ui/src/VoiceSettings.tsx`）。
+- 设置：`UserSettings.voice`（`speakFigure`、`muted`、`voice`、`rate`、`words`），一次只改给到的字段。设置 → 语音（`packages/ui/src/views/settings/VoiceSettings.tsx`）。
 - 设备：`packages/ui/src/speech/voice.ts`（播放器：一次一个声音，按句要音频，你一开口就停）、`speech/spoken.ts`（Markdown 变成念的文字、切句）、`speech/ReadAloud.tsx`（每条回复下的小喇叭）。
 - 形象：念它说的话；按住它说话，松手发出；⌥⇧Space 切换式快说（菜单栏也有「对 Alfred 说」）；右键菜单和菜单栏的「静音」。快说的回复用说话卡片 + 声音，不再另弹一条通知。
 - 手机：按住 Alfred 圆泡说话，松手发出，回复在手机上念，ask bar 打开显示文字。

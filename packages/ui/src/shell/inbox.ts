@@ -7,11 +7,11 @@
  */
 import type { AwayDigest, Notice, Proposal, Run, StateResponse } from "@zirma/protocol";
 import { getLocale, t, type Key } from "../i18n/dict.ts";
-import { plainText } from "../markdown.ts";
-import { automationTitle, editionTitle } from "../automationText.ts";
-import { awayUpdate } from "../welcome.ts";
-import { outboundWhat } from "../noticeText.ts";
-import { errorText } from "../receipts.ts";
+import { plainText } from "../markdown/markdown.ts";
+import { automationTitle, editionTitle } from "../views/automations/automationText.ts";
+import { awayUpdate } from "../notices/welcome.ts";
+import { outboundWhat } from "../notices/noticeText.ts";
+import { errorText } from "../conversation/receipts.ts";
 
 export type InboxKind = "decide" | "result" | "away" | "remind";
 export const KINDS: Array<[InboxKind, Key, string]> = [["decide", "inbox.k.decide", "warm"], ["result", "inbox.k.result", "zirma"], ["away", "inbox.k.away", "gray"], ["remind", "inbox.k.remind", "teal"]];

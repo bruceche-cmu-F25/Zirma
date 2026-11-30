@@ -7,7 +7,7 @@ import {
 } from "@zirma/core";
 import { PROTOCOL_VERSION, type AwayDigest, type StateResponse } from "@zirma/protocol";
 import { setLocale } from "../src/i18n/dict.ts";
-import { editionTitle } from "../src/automationText.ts";
+import { editionTitle } from "../src/views/automations/automationText.ts";
 import { inboxItems } from "../src/shell/inbox.ts";
 
 const start = Date.UTC(2026, 10, 20, 7);

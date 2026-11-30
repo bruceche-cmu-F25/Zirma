@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { HIGHLIGHT_LIMIT, highlight, languageOf } from "../src/highlight.ts";
+import { HIGHLIGHT_LIMIT, highlight, languageOf } from "../src/markdown/highlight.ts";
 
 const join = (code: string, lang?: string) => highlight(code, lang).map((token) => token.text).join("");
 const kinds = (code: string, lang: string) => highlight(code, lang).filter((token) => token.kind !== "plain").map((token) => `${token.kind}:${token.text}`);

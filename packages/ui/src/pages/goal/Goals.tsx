@@ -8,17 +8,17 @@ import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNod
 import { createPortal } from "react-dom";
 import type { GoalDetail, GoalsSnapshot, GoalStep, GoalSummary } from "@zirma/module-goals/types";
 import type { NotesSnapshot, PageDetail } from "@zirma/module-notes/types";
-import { PickerPill } from "../../AddBar.tsx";
+import { PickerPill } from "../../shell/AddBar.tsx";
 import { useChanged } from "../../changed.ts";
 import { useTransient } from "../../transient.ts";
 import { useClient } from "../../client.tsx";
 import { intlLocale, t } from "../../i18n/index.ts";
-import { Markdown } from "../../Markdown.tsx";
+import { Markdown } from "../../markdown/Markdown.tsx";
 import type { OpName } from "../../modules.ts";
 import { NoteEditor, type EditorHandle, type SaveState } from "../note/NoteEditor.tsx";
 import { Icon, type IconName } from "../../shell/icons.tsx";
 import { Pop } from "../../shell/Pop.tsx";
-import "../../side-tree.css";
+import "../../shell/side-tree.css";
 import "../note/notes.css";
 import "./goals.css";
 

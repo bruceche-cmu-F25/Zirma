@@ -3,7 +3,7 @@
 import { useId } from "react";
 import { createPortal } from "react-dom";
 import type { MailSnapshot } from "@zirma/module-mail/types";
-import { SourceBar } from "../../SourceBar.tsx";
+import { SourceBar } from "../../shell/SourceBar.tsx";
 import { Icon } from "../../shell/icons.tsx";
 import { Select } from "../../shell/Select.tsx";
 import { t } from "../../i18n/index.ts";
