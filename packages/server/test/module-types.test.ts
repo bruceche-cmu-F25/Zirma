@@ -34,8 +34,33 @@ test("modules import nothing from @zirma/core directly", () => {
     const src = join(modules, module, "src");
     for (const file of readdirSync(src, { recursive: true, encoding: "utf8" })) {
       if (!/\.tsx?$/.test(file)) continue;
-      if (/from\s+["']@zirma\/core["']/.test(readFileSync(join(src, file), "utf8"))) offenders.push(`${module}/src/${file}`);
+      if (/from\s+["']@zirma\/core(\/[^"']*)?["']/.test(readFileSync(join(src, file), "utf8"))) offenders.push(`${module}/src/${file}`);
     }
   }
   assert.deepEqual(offenders, []);
+});
+
+/** Which module may build on which (ARCHITECTURE §5.8): goals are folders of notes pages. Every other link between
+ * two modules is a bridge the home node wires up (docs/design/module-host.md §3), not an import. */
+const BUILT_ON: Record<string, string[]> = { "module-goals": ["module-notes"] };
+
+test("a module imports another module only where it is built on it, and says so in its package.json", () => {
+  const modules = fileURLToPath(new URL("../../../modules/", import.meta.url));
+  const found: Record<string, string[]> = {};
+  const declared: Record<string, string[]> = {};
+  for (const module of readdirSync(modules)) {
+    const manifest = JSON.parse(readFileSync(join(modules, module, "package.json"), "utf8")) as { name: string; dependencies?: Record<string, string> };
+    const name = manifest.name.replace("@zirma/", "");
+    const deps = Object.keys(manifest.dependencies ?? {}).filter((dep) => dep.startsWith("@zirma/module-") && dep !== "@zirma/module-kit");
+    if (deps.length) declared[name] = deps.map((dep) => dep.replace("@zirma/", "")).sort();
+    const src = join(modules, module, "src");
+    const used = new Set<string>();
+    for (const file of readdirSync(src, { recursive: true, encoding: "utf8" })) {
+      if (!/\.tsx?$/.test(file)) continue;
+      for (const match of readFileSync(join(src, file), "utf8").matchAll(/from\s+["']@zirma\/(module-(?!kit["'/])[a-z-]+)/g)) used.add(match[1]!);
+    }
+    if (used.size) found[name] = [...used].sort();
+  }
+  assert.deepEqual(found, BUILT_ON);
+  assert.deepEqual(declared, BUILT_ON);
 });

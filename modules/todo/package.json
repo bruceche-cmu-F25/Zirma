@@ -10,7 +10,9 @@
     "./types": "./src/types.ts"
   },
   "dependencies": {
-    "@zirma/core": "*",
     "@zirma/module-kit": "*"
+  },
+  "devDependencies": {
+    "@zirma/core": "*"
   }
 }

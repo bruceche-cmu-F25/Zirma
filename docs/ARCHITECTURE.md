@@ -372,7 +372,8 @@ Robin 现在把 harness（会话、任务、通知、界面框架）和 Bruce �
 规则：
 
 - 模块只通过 harness 提供的接口写世界（Robin 里的 `recordDomainEvent` 就是这个形状），不直接碰别的模块的表。
-- 【已实现】（2026-11-23）模块的源码只从 `@zirma/module-kit` 拿核心的东西，不直接引用 `@zirma/core`。`module-kit` 开头列出了模块能用的那几样：世界和迁移、记自己的事件、领域、用户的语言、对外改动的队列、改自己提议的步骤。`packages/server/test/module-types.test.ts` 把这条规则锁住。
+- 【已实现】（2026-11-23）模块的源码只从 `@zirma/module-kit` 拿核心的东西，不直接引用 `@zirma/core`。`module-kit` 开头列出了模块能用的那几样：世界和迁移、记自己的事件、领域、用户的语言、对外改动的队列、改自己提议的步骤、安全地读公开网页（2026-11-29 补上，链接模块以前绕过 `module-kit` 直接用 `@zirma/core/net`）。`@zirma/core` 在模块的 `package.json` 里只是测试用的依赖。`packages/server/test/module-types.test.ts` 把这条规则锁住，`@zirma/core/…` 这样的子路径也算。
+- 【已定】（2026-11-29）模块之间一般不互相 import：两个模块之间的事写成桥，由主节点在启动文件里接上（`docs/design/module-host.md` 第 3 节）。唯一的例外是一个模块**建在**另一个模块上：目标就是笔记里的一个文件夹，所以 `goals` 直接用 `notes` 公开的函数，并在自己的 `package.json` 里写明。依赖只朝一个方向，`notes` 不知道 `goals`。允许的这几条列在同一个测试里（`BUILT_ON`），多出一条测试就不过。
 - 【已实现】（2026-11-23）设备能调的操作名列在每个模块的 `types.ts` 里（如 `TODO_OPS`），界面的 `api.op()` 只收这些名字；同一个测试核对这份清单和模块自己的操作一致。各模块快照的类型由界面的 `packages/ui/src/modules.ts` 统一给出（`snapshotOf`），页面不再自己强转。
 - 用户亲手做的对外改动（例如邮件的星标）也走对外动作的队列：本地立刻改，外面那一步排队、重试、失败时告诉用户，和接受提议后的对外动作同一条路。
 - 模块是一方代码，跟 Zirma 一起装，拥有完整的 Node 权限。文档里如实写明：装模块就是信任这段代码，不是沙箱。
