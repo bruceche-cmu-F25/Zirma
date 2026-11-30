@@ -69,9 +69,10 @@ for (const locale of ["en", "zh"]) {
     await page.setViewportSize({ width: 390, height: 800 });
     await page.goto("https://zirma.test/#p=todo.list");
     await crash.waitFor();
-    // Just after the window narrows, the top bar can still be laid out for the wide window for a moment; give it a
-    // second to settle, so what is checked is the narrow page and not that moment.
-    await page.waitForFunction(() => document.documentElement.scrollWidth <= window.innerWidth, null, { timeout: 1000 }).catch(() => {});
+    // A browser tells a page its window changed size only at its next frame (resize and media-query events), so
+    // measured before that, the page is still the wide window's at the new width; it is never drawn that way. Measure
+    // what is drawn: after two frames, the first of which delivers the change.
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
     const wide = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
     assert.equal(wide, false, "nothing runs off the side");
     assert.equal(await overlaps(page, ".page-body .crash"), 0);
