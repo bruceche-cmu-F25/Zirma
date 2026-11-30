@@ -128,7 +128,7 @@ const REFUSALS: Record<string, Refusal> = {
   AreaError: { by: { missing: 404, taken: 409 }, otherwise: 400, code: "area_" },
   PreferenceError: { by: { missing: 404, full: 409 }, otherwise: 400, code: "preference_" },
   DeviceError: { by: { missing: 404 }, otherwise: 400, code: "" },
-  ProjectError: { by: { missing: 404, untrusted: 409 }, otherwise: 400, code: "" },
+  ProjectError: { by: { missing: 404, untrusted: 409, exists: 409 }, otherwise: 400, code: "" },
   FileError: { by: { missing: 404, taken: 409 }, otherwise: 400, code: "file_" },
   // Something is not in the state the command needs, unless the code says the command itself was wrong.
   RunError: { by: { invalid: 400, missing: 404 }, otherwise: 409, code: "" },

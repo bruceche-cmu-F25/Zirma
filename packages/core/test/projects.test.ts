@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, realpathSync, symlinkSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import {
-  addProject, CORE_MIGRATIONS, createRunDrain, getConversation, getRun, isSession, listEvents, listProjects, openWorld, ProjectError,
+  addProject, CORE_MIGRATIONS, createProject, createRunDrain, defaultProjectParent, discardProjectFolder, newProjectFolder, getConversation, getRun, isSession, listEvents, listProjects, openWorld, ProjectError,
   removeProject, runInSession, sessionEvent, sessionIds, startSession, submitRun, trustProject, updateConversation,
   type EngineRequest, type EnginePort, type RunProfile, type World,
 } from "../src/index.ts";
@@ -39,6 +40,58 @@ test("a project is a real folder, added once, untrusted until the user says so",
   removeProject(w, added.id);
   assert.equal(listProjects(w).length, 0);
   assert.equal(getConversation(w, session.id).projectId, added.id, "its sessions stay");
+});
+
+test("a new project is a folder Zirma makes, with an empty git repository on main, untrusted like an added one", async () => {
+  const w = world();
+  const parent = realpathSync(folder());
+  Object.assign(process.env, { GIT_AUTHOR_NAME: "Test", GIT_AUTHOR_EMAIL: "test@example.com", GIT_COMMITTER_NAME: "Test", GIT_COMMITTER_EMAIL: "test@example.com" });
+  const made = await newProjectFolder({ parent, name: " shop " });
+  assert.deepEqual(made, { path: join(parent, "shop"), made: true });
+  assert.equal(String(execFileSync("git", ["-C", made.path, "symbolic-ref", "--short", "HEAD"])).trim(), "main");
+  assert.equal(String(execFileSync("git", ["-C", made.path, "log", "--format=%s"])).trim(), "Initial commit", "an empty first commit, for worktrees");
+  assert.equal(String(execFileSync("git", ["-C", made.path, "status", "--porcelain"])), "", "and nothing else in it");
+  const project = createProject(w, { path: made.path, name: "shop" });
+  assert.equal(project.path, made.path);
+  assert.equal(project.name, "shop");
+  assert.equal(project.trustedAt, null);
+  assert.deepEqual(listEvents(w).events.map((event) => event.kind).filter((kind) => kind.startsWith("project.")), ["project.created"]);
+  assert.equal(createProject(w, { path: made.path }).id, project.id, "one folder is one project");
+
+  // An empty folder already there is used; one with anything in it is not.
+  mkdirSync(join(parent, "empty"));
+  assert.deepEqual(await newProjectFolder({ parent, name: "empty" }), { path: join(parent, "empty"), made: false });
+  await assert.rejects(newProjectFolder({ parent, name: "shop" }), (error: ProjectError) => error.code === "exists");
+  writeFileSync(join(parent, "notes.txt"), "x");
+  await assert.rejects(newProjectFolder({ parent, name: "notes.txt" }), (error: ProjectError) => error.code === "exists");
+  for (const name of ["a/b", "", " ", ".", ".."]) {
+    await assert.rejects(newProjectFolder({ parent, name }), (error: ProjectError) => error.code === "invalid", JSON.stringify(name));
+  }
+  await assert.rejects(newProjectFolder({ parent: "relative", name: "x" }), (error: ProjectError) => error.code === "invalid");
+  await assert.rejects(newProjectFolder({ parent: join(parent, "missing"), name: "x" }), (error: ProjectError) => error.code === "invalid");
+  assert.equal(existsSync(join(parent, "missing")), false, "a missing parent is not made");
+  assert.throws(() => createProject(w, { path: join(parent, "nowhere") }), ProjectError, "only a folder it made");
+
+  // `~` is the home folder; undoing removes what it made, and only that.
+  const home = realpathSync(folder());
+  const tilde = await newProjectFolder({ parent: "~", name: "app" }, home);
+  assert.equal(tilde.path, join(home, "app"));
+  await discardProjectFolder(tilde);
+  assert.equal(existsSync(tilde.path), false);
+  const kept = await newProjectFolder({ parent: "~/", name: "empty2" }, home).then(async (created) => { await discardProjectFolder({ ...created, made: false }); return created.path; });
+  assert.ok(existsSync(kept) && !existsSync(join(kept, ".git")), "a folder that was there stays, without the repository");
+});
+
+test("a new project goes beside the latest one, else in ~/code, else in the home folder", () => {
+  const w = world();
+  const home = realpathSync(folder());
+  assert.equal(defaultProjectParent(w, home), home);
+  mkdirSync(join(home, "code"));
+  assert.equal(defaultProjectParent(w, home), join(home, "code"));
+  const elsewhere = realpathSync(folder());
+  mkdirSync(join(elsewhere, "site"));
+  addProject(w, { path: join(elsewhere, "site") });
+  assert.equal(defaultProjectParent(w, home), elsewhere);
 });
 
 test("a session's runs get the project's folder; a wrong profile or a removed project fails the run", async () => {
