@@ -37,9 +37,9 @@
  * scroll over it. */
 .nt-main { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; --dot: color-mix(in oklch, var(--muted) 28%, transparent); background-image: radial-gradient(circle at 1px 1px, var(--dot) 1px, transparent 1.4px); background-size: 24px 24px; background-position: 11px 11px; }
 .nt-top { flex: none; display: flex; height: 48px; }
-/* Laid out as the page's column below it (.nt-doc-wrap): the path starts where the words start, the buttons end where
-   they end. */
-.nt-top-in { flex: 1 1 auto; min-width: 0; max-width: 740px; display: flex; align-items: center; gap: 2px; margin: 0 auto 0 clamp(0px, calc((100% - 740px) / 4), 120px); padding: 0 50px; }
+/* Across the whole page, like the title under it: the path starts where the words start, the buttons end at the page's
+   right edge. */
+.nt-top-in { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 2px; padding: 0 50px; }
 .nt-ib { flex: none; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 8px; color: var(--muted); }
 .nt-ib:hover, .nt-ib[aria-pressed="true"] { background: var(--wash); color: var(--ink); }
 .nt-only-narrow { display: none; }
@@ -52,9 +52,16 @@
 .nt-sl { flex: none; padding: 0 1px; color: var(--line); }
 .nt-status { flex: none; color: var(--muted); font-size: .75rem; padding: 0 6px; }
 .nt-scroll { flex: 1; min-height: 0; overflow-y: auto; }
-/* The page leans left, towards its tree: a quarter of the spare width on its left (120px at most), the rest on its
-   right. Centred, a wide window left a wide empty band between the tree and the words. */
-.nt-doc-wrap { max-width: 740px; margin: 0 auto 0 clamp(0px, calc((100% - 740px) / 4), 120px); padding: 28px 56px 120px; }
+/* The page: its head across the whole width, its words in a column of the width the user chose (--nt-text, set on
+   .nt-main), starting under the title. The left padding leaves room for a block's handle (.nt-handle), the right one
+   for the width bar. */
+.nt-doc-wrap { padding: 28px 56px 120px; }
+.nt-text { position: relative; max-width: var(--nt-text, 680px); }
+/* The width bar on the words' right edge (TextWidth.tsx): a faint line while the pointer is over the words, the app's
+   divider look on the bar itself. */
+.nt-width { top: 0; right: -28px; outline-offset: -3px; }
+.nt-text:hover > .nt-width::after { background: var(--line-soft); }
+.nt-text > .nt-width:hover::after, .nt-text > .nt-width.active::after, .nt-width:focus-visible::after { left: 3px; width: 3px; background: var(--accent); }
 
 /* A page's head */
 .nt-head { margin-bottom: 16px; }
@@ -178,6 +185,8 @@ button.nt-head-icon:hover { background: var(--wash); }
   .notes[data-drawer] .nt-scrim { display: block; position: absolute; inset: 0; z-index: 29; background: oklch(0 0 0 / .25); }
   .nt-only-narrow { display: grid; }
   .nt-doc-wrap { padding: 18px 20px 120px; }
+  .nt-text { max-width: none; }
+  .nt-width { display: none; }
   .nt-top-in { padding: 0 14px; }
   .nt-row-first { display: none; }
   .nt-title, .nt-title-static { font-size: 1.625rem; }
