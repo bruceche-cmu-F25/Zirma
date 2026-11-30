@@ -9,7 +9,7 @@ import { errorText } from "./receipts.ts";
 import { Icon } from "./shell/icons.tsx";
 import { MicButton } from "./voice/MicButton.tsx";
 import { appendDictation } from "./voice/wav.ts";
-import { t, type Key } from "./i18n/index.ts";
+import { t } from "./i18n/index.ts";
 
 const EVERY_DAY = [1, 2, 3, 4, 5, 6, 7];
 function lastText(automation: Automation): string {

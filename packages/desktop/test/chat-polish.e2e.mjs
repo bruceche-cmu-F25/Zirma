@@ -74,11 +74,14 @@ for (const locale of ["en", "zh"]) for (const [width, height] of [[1280, 800], [
     await page.locator('.md-code-head .copy-btn[data-done="copied"]').waitFor();
     assert.equal((await last.locator(".md-code-head .copy-btn").innerText()).trim(), zh ? "已复制" : "Copied");
     await shot("code");
+    // The tick goes again after a moment (1.6 s), and the button reads as before.
+    await page.locator(".md-code-head .copy-btn:not([data-done])").waitFor({ timeout: 3000 });
 
     // The reply: copied whole, as it was written.
     await last.locator(".reply-copy").click();
     assert.equal(await clipboard(), runs.at(-1).outcome.reply);
     await last.locator('.reply-copy[data-done="copied"]').waitFor();
+    await last.locator(".reply-copy:not([data-done])").waitFor({ timeout: 3000 });
 
     // Nothing overlaps or leaves the page.
     const fits = await page.evaluate(() => {

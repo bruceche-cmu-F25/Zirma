@@ -5,7 +5,7 @@
 import { Fragment, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { CoreEvent, Proposal, Run } from "@zirma/protocol";
-import type { HistoryEntry, NotePage, NotesSnapshot, PageDetail, Suggestion, TidyStart, TidyState } from "@zirma/module-notes/types";
+import type { HistoryEntry, NotePage, NotesSnapshot, PageDetail, Suggestion, TidyState } from "@zirma/module-notes/types";
 import { PAGE_ICONS } from "@zirma/module-notes/types";
 import { useClient } from "../../client.tsx";
 import { useNotesAddresses } from "./addresses.ts";

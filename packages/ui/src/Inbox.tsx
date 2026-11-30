@@ -1,7 +1,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Proposal, StateResponse } from "@zirma/protocol";
 import type { MailSnapshot } from "@zirma/module-mail/types";
+import { useChanged } from "./changed.ts";
 import { useClient } from "./client.tsx";
+import { useTransient } from "./transient.ts";
 import { Linked, OutLink } from "./Linked.tsx";
 import { RunResult } from "./RunResult.tsx";
 import { Request } from "./Conversation.tsx";
@@ -57,7 +59,7 @@ export function Detail({ item, onDone, onOpenConversation, conversationTitle, li
   const api = useClient();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  useEffect(() => { setError(null); }, [item.id]);
+  if (useChanged(item.id)) setError(null);
   // Another item, or none: the words in the bar were about the one before.
   const lineNow = useRef(line);
   lineNow.current = line;
@@ -226,7 +228,7 @@ export function Inbox({ state, focus, onFocused, onOpenConversation, line }: Inb
   const items = useMemo(() => inboxItems(state), [state, locale]);
   const [filter, setFilter] = useState<InboxKind | "all">("all");
   const [selected, setSelected] = useState<string | null>(null);
-  const [said, setSaid] = useState<string | null>(null);
+  const [said, setSaid] = useTransient<string>(5000);
 
   useEffect(() => {
     if (!focus) return;
@@ -236,10 +238,10 @@ export function Inbox({ state, focus, onFocused, onOpenConversation, line }: Inb
     else { setSelected(null); setSaid(t("inbox.noLongerPending")); }
     onFocused();
   }, [focus, items, onFocused]);
-  useEffect(() => { if (!said) return; const timer = window.setTimeout(() => setSaid(null), 5000); return () => window.clearTimeout(timer); }, [said]);
 
+  // A kind that has gone leaves its filter: put back to all while rendering, so it does not come back with the kind.
   const activeFilter = items.some((item) => item.kind === filter) ? filter : "all";
-  useEffect(() => { if (filter !== activeFilter) setFilter(activeFilter); }, [filter, activeFilter]);
+  if (filter !== activeFilter) setFilter(activeFilter);
   const shown = items.filter((item) => activeFilter === "all" || item.kind === activeFilter);
   const firstUpdate = shown.findIndex((item) => item.kind !== "decide");
   const grouped = activeFilter === "all" && firstUpdate > 0;

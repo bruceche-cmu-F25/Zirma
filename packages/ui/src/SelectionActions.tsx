@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { t } from "./i18n/index.ts";
+import { useCopyFeedback } from "./shell/CopyButton.tsx";
 import "./selection-actions.css";
 
 interface SelectionActionsProps {
@@ -24,7 +25,7 @@ function selectedExcerpt(list: HTMLOListElement | null): Excerpt | null {
 
 export function SelectionActions({ list, onFollowUp, onExplain }: SelectionActionsProps) {
   const [excerpt, setExcerpt] = useState<Excerpt | null>(null);
-  const [feedback, setFeedback] = useState<"copied" | "manual" | null>(null);
+  const [feedback, setFeedback] = useCopyFeedback();
   const bar = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -124,11 +125,6 @@ export function SelectionActions({ list, onFollowUp, onExplain }: SelectionActio
     };
   }, [excerpt, list]);
 
-  useEffect(() => {
-    if (!feedback) return;
-    const timer = window.setTimeout(() => setFeedback(null), feedback === "copied" ? 1600 : 4000);
-    return () => window.clearTimeout(timer);
-  }, [feedback]);
 
   if (!excerpt) return null;
   const act = (action: (text: string) => void) => {

@@ -165,7 +165,7 @@ test("paths that would leave the library are refused", () => {
 });
 
 test("9. a rename takes the links along; a page being changed elsewhere is skipped and named", () => {
-  const { write, index, world, library, op } = setup();
+  const { write, index, library, op } = setup();
   write("旧名", "内容\n");
   write("甲", "看 [[旧名]] 和 [[旧名|别名]] 还有 [[旧名#小节]]。\n");
   write("乙", "也提到 ![[旧名]]。\n");

@@ -123,7 +123,7 @@ test("nothing is claimed when no push went out, and a gone subscription is dropp
 
 test("a revoked device gets nothing", async () => {
   const sent: string[] = [];
-  const { world, push, phone, watch, close } = setUp(async (subscription) => { sent.push(subscription.endpoint); });
+  const { world, push, phone, close } = setUp(async (subscription) => { sent.push(subscription.endpoint); });
   try {
     push.subscribe(phone.id, APPLE);
     revokeDevice(world, phone.id);
