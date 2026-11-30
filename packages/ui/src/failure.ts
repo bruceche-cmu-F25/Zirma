@@ -1,6 +1,7 @@
-/** When a request fails (docs/design/errors.md): what kind of failure it met (§3), and the one way to let a failure
- * go unsaid (§4.5). How a failure is told to you is the bottom line's (E2); this file only names them. */
+/** When a request fails (docs/design/errors.md): what kind of failure it met (§3), what is said about it (§4.3), and
+ * the one way to let a failure go unsaid (§4.5). Where it is said is the bottom line's (shell/Tell.tsx). */
 import { ApiError } from "./api.ts";
+import { t, type Key } from "./i18n/index.ts";
 
 /** `offline`: the home node was not reached; the client tried three times and threw with status 0. `refused`: it
  * answered no (4xx), usually with a code. `broken`: anything else (5xx, an answer that made no sense, our own bug). */
@@ -10,6 +11,32 @@ export function failureKind(error: unknown): FailureKind {
   if (!(error instanceof ApiError)) return "broken";
   if (error.status === 0) return "offline";
   return error.status >= 400 && error.status < 500 ? "refused" : "broken";
+}
+
+/** A refusal's code, as the home node spells it (`google_reconnect`, `missing`), to the words for why. The part after
+ * a service's prefix is looked up too, so `mail_reconnect` and `google_reconnect` are both "reconnect". */
+const WHY: Record<string, Key> = {
+  missing: "fail.code.missing", invalid: "fail.code.invalid", state: "fail.code.state", busy: "fail.code.busy",
+  conflict: "fail.code.conflict", session_closed: "fail.code.session_closed", reconnect: "fail.code.reconnect",
+};
+const whyOf = (code: string | undefined): Key | undefined => code === undefined ? undefined : WHY[code] ?? WHY[code.slice(code.indexOf("_") + 1)];
+
+/** Refusals that may go the other way a moment later, so trying again makes sense. */
+const PASSING = new Set(["busy", "conflict"]);
+
+/** What a failure is said as, and whether trying again could help. The home node's own words are never the line
+ * (they are English, and may name a path): they are `detail`, for a tooltip. */
+export function failureText(error: unknown): { kind: FailureKind; text: string; detail?: string; retryable: boolean } {
+  const kind = failureKind(error);
+  const detail = error instanceof Error && error.message ? error.message : undefined;
+  if (kind === "offline") return { kind, text: t("fail.offline"), retryable: false };
+  const why = error instanceof ApiError ? whyOf(error.code) : undefined;
+  const code = error instanceof ApiError ? error.code : undefined;
+  return {
+    kind, detail,
+    text: kind === "refused" && why ? t("fail.because", { why: t(why) }) : t("fail.failed"),
+    retryable: kind === "broken" || (code !== undefined && PASSING.has(code)),
+  };
 }
 
 /** Why a failure may go unsaid. Each names a kind of request whose failure you have nothing to do about:

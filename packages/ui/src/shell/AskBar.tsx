@@ -50,6 +50,8 @@ import { useTalkField } from "../workspace/talkFields.ts";
 import "./ask.css";
 import { snapshotOf } from "../modules.ts";
 import { pastedWords } from "./pasted.ts";
+import { useTell } from "./Tell.tsx";
+import { failureText } from "../failure.ts";
 
 /** Pasted words that do not belong in a one-line field: more than one line of them, or a great many. They go with
  * the message as a chip above the bar instead (notes-zirma.md 2.2). One line (an address, a sentence) is typed in. */
@@ -72,7 +74,7 @@ function Decide({ proposal, onLook, onDecided }: { proposal: Proposal; onLook():
   const act = (action: () => Promise<unknown>) => {
     setBusy(true);
     setError(null);
-    action().catch((reason: Error) => setError(reason.message)).finally(() => setBusy(false));
+    action().catch((reason: unknown) => setError(failureText(reason).text)).finally(() => setBusy(false));
   };
   return (
     <div className="ask-decide" data-notice-item={`p:${proposal.id}`}>
@@ -111,8 +113,14 @@ interface CardProps {
 /** The newest turn: what was asked, in one quiet line, and Zirma's side of it. */
 function AskCard({ run, unread, live, doing, receipts, proposal, decided, onOpen, onProposal, onDecided, onClose, onHover }: CardProps) {
   const api = useClient();
+  const tell = useTell();
   const body = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState(false);
+  /** Cancels or continues the run, busy while it goes; one that did not go through is said at the foot, with Retry. */
+  const act = (action: () => Promise<unknown>) => {
+    setBusy(true);
+    action().catch((error: unknown) => tell.failed(error, { retry: () => act(action) })).finally(() => setBusy(false));
+  };
   const where = standing(run);
   const outcome = run.outcome;
   // A long reply scrolls inside the card, following its end as it is written.
@@ -141,9 +149,9 @@ function AskCard({ run, unread, live, doing, receipts, proposal, decided, onOpen
       </div>
       <div className="ask-foot">
         {(run.state === "queued" || run.state === "running") && (
-          <button type="button" disabled={busy} onClick={() => { setBusy(true); api.cancel(run.id).catch(() => {}).finally(() => setBusy(false)); }}>{t("common.cancel")}</button>
+          <button type="button" disabled={busy} onClick={() => act(() => api.cancel(run.id))}>{t("common.cancel")}</button>
         )}
-        {run.state === "interrupted" && <button type="button" disabled={busy} onClick={() => { setBusy(true); api.resume(run.id).catch(() => {}).finally(() => setBusy(false)); }}>{t("common.continue")}</button>}
+        {run.state === "interrupted" && <button type="button" disabled={busy} onClick={() => act(() => api.resume(run.id))}>{t("common.continue")}</button>}
         <span className="grow" />
         <button type="button" onClick={onOpen}>{t("ask.open")} ↗</button>
       </div>

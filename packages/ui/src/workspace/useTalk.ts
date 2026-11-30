@@ -11,6 +11,7 @@ import { useQuickTalk, type QuickTalk } from "../voice/useQuickTalk.ts";
 import type { TalkFields } from "./talkFields.ts";
 import type { Arrangement, Frame } from "./useArrangement.ts";
 import type { Route } from "./usePages.ts";
+import { useTell } from "../shell/Tell.tsx";
 
 export interface Talk {
   /** Says something to Zirma from outside its panel (the ask bar, the palette). It joins the open conversation
@@ -46,6 +47,7 @@ export function useTalk({ state, route, view, pageKey, arrangement, frame }: {
   frame: Pick<Frame, "solo" | "barHere">;
 }): Talk {
   const api = useClient();
+  const tell = useTell();
   const { conversations, runs } = state;
   const { selected, go } = route;
   const { phone, showZirma, showBar, setAsking } = arrangement;
@@ -74,8 +76,8 @@ export function useTalk({ state, route, view, pageKey, arrangement, frame }: {
   const askAnywhere = useCallback((text: string) => {
     if (phone && !solo) setAsking(true);
     else if (!barHere) showZirma();
-    ask(text).catch(() => {});
-  }, [ask, phone, solo, barHere, showZirma, setAsking]);
+    ask(text).catch((error: unknown) => tell.failed(error));
+  }, [ask, phone, solo, barHere, showZirma, setAsking, tell]);
 
   const [about, setAbout] = useState<About | null>(null);
   const [shown, setShown] = useState<ReadonlySet<string>>(() => new Set());

@@ -78,7 +78,7 @@ export function ViewButtons({ onLanguage }: { onLanguage(): void }) {
         aria-label={t(`scheme.to.${other}`)} title={t(`scheme.to.${other}`)}>
         <Icon name={other === "dark" ? "moon" : "sun"} />
       </button>
-      <button type="button" className="lang" onClick={onLanguage} title={t("nav.languageTitle")} lang={localeTag(nextLocale(getLocale()))}>{t("nav.language")}</button>
+      <button type="button" className="lang" onClick={() => onLanguage()} title={t("nav.languageTitle")} lang={localeTag(nextLocale(getLocale()))}>{t("nav.language")}</button>
     </span>
   );
 }

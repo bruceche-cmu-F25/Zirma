@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import { useClient } from "../client.tsx";
 import { Logo } from "../brand/Logo.tsx";
 import { t } from "../i18n/index.ts";
+import { useTell } from "./Tell.tsx";
 
 export interface Source { account: string; syncedAt: string | null; error: string | null; reconnect: boolean }
 
@@ -13,9 +14,10 @@ const hhmm = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: "2-di
 export function SourceBar({ module, mark, sources, notConnected, children }: { module: string; mark: string; sources: Source[]; notConnected: string; children?: ReactNode }) {
   const api = useClient();
   const [busy, setBusy] = useState(false);
+  const tell = useTell();
   const refresh = () => {
     setBusy(true);
-    api.syncModule(module).catch(() => {}).finally(() => setBusy(false));
+    api.syncModule(module).catch((error: unknown) => tell.failed(error, { retry: refresh })).finally(() => setBusy(false));
   };
   if (!sources.length) {
     return <p className="source-bar"><Logo name={mark} /><span>{notConnected}</span><a href="#p=core.settings">{t("src.connect")}</a></p>;

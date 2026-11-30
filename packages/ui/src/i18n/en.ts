@@ -20,6 +20,19 @@ export const en: Record<keyof typeof zh, string> = {
   "api.unreachable": "Can't reach the Zirma home node",
   "api.failed": "Request failed ({status})",
 
+  // A request that failed, said at the foot of the window (docs/design/errors.md §4.3)
+  "fail.offline": "Not connected",
+  "fail.failed": "Didn’t work",
+  "fail.because": "Didn’t work: {why}",
+  "fail.retry": "Retry",
+  "fail.code.missing": "it’s gone",
+  "fail.code.invalid": "that isn’t valid",
+  "fail.code.state": "not possible right now",
+  "fail.code.busy": "busy, try again shortly",
+  "fail.code.conflict": "it was just changed elsewhere",
+  "fail.code.session_closed": "this session has ended",
+  "fail.code.reconnect": "Google needs reconnecting",
+
   // The shell
   "page.loadFailed": "This page didn’t load",
   "page.reload": "Reload",

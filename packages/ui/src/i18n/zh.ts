@@ -19,6 +19,19 @@ export const zh = {
   "api.unreachable": "连不上 Zirma 主节点",
   "api.failed": "请求失败（{status}）",
 
+  // A request that failed, said at the foot of the window (docs/design/errors.md §4.3)
+  "fail.offline": "没连上",
+  "fail.failed": "没做成",
+  "fail.because": "没做成：{why}",
+  "fail.retry": "重试",
+  "fail.code.missing": "它已经不在了",
+  "fail.code.invalid": "内容不对",
+  "fail.code.state": "现在做不了",
+  "fail.code.busy": "正忙，等会儿再试",
+  "fail.code.conflict": "刚被别处改了",
+  "fail.code.session_closed": "这个会话已经结束",
+  "fail.code.reconnect": "要重新连一下 Google",
+
   // The shell
   "page.loadFailed": "这一页没载入",
   "page.reload": "重新载入",
