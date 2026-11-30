@@ -10,13 +10,13 @@ import { join } from "node:path";
 import { actingRun, defineModule, defineOp, defineQuery, defineTool, saidHere, Type, userLocale, type World, type ZirmaModule } from "@zirma/module-kit";
 import {
   applyEdit, createPage, discardPage, flipHistory, indexFiles, getPage, indexLibrary, libraryRow, listHistory, listPages, MIGRATIONS, movePage, ORDER_MIGRATIONS, orderPages, pageDetail, pruneHistory, searchPages,
-  setIcon, setLibrary, setTaskChecked, taskChanges, trashPage,
+  setIcon, setLibrary, setLibraryError, setTaskChecked, taskChanges, trashPage,
 } from "./domain.ts";
 import { Library, LibraryError } from "./library.ts";
 import { PAGE_ICONS, type NotesSnapshot } from "./types.ts";
 import { LAYER_MIGRATIONS } from "./layer-store.ts";
 import {
-  aboutId, adoptPage, ensureAbout, decideSuggestion, findUserPage, forgetFact, keepPage, keptDetail, memoryStates, openSuggestions, rejectLine, rememberFromNotes,
+  aboutId, adoptPage, ensureAbout, decideSuggestion, forgetFact, keepPage, keptDetail, memoryStates, openSuggestions, rejectLine, rememberFromNotes,
   pruneSources, rememberSaid, returnPage, suggestEdit, suggestMove,
 } from "./layer.ts";
 import { askCompile, compileInstructions, compilePassRun, compileState, quietMs, setCompile } from "./compile.ts";
@@ -656,10 +656,9 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & {
           library.pruneVersions();
           pruneHistory(world);
           pruneTidy(world);
-          world.tx((db) => db.prepare("UPDATE note_library SET error = NULL, scanned_at = ? WHERE one = 1 AND error IS NOT NULL").run(new Date().toISOString()));
+          setLibraryError(world, null);
         } catch (error) {
-          const message = error instanceof LibraryError ? error.code : "unreadable";
-          world.tx((db) => db.prepare("UPDATE note_library SET error = ?, scanned_at = ? WHERE one = 1").run(message, new Date().toISOString()));
+          setLibraryError(world, error instanceof LibraryError ? error.code : "unreadable");
         }
       },
     },

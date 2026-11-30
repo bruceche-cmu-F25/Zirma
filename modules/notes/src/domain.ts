@@ -101,8 +101,13 @@ export function setLibrary(world: World, root: string): LibraryRow {
   return { root: path, library, error: null };
 }
 
-function setLibraryError(world: World, error: string | null): void {
-  world.tx((db) => db.prepare("UPDATE note_library SET error = ?, scanned_at = ? WHERE one = 1").run(error, new Date().toISOString()));
+/** What the last pass over the folder found wrong (a LibraryError code), or null once it was read again. Putting the
+ * error down touches the row only when there was one. */
+export function setLibraryError(world: World, error: string | null): void {
+  const at = new Date().toISOString();
+  world.tx((db) => (error === null
+    ? db.prepare("UPDATE note_library SET error = NULL, scanned_at = ? WHERE one = 1 AND error IS NOT NULL").run(at)
+    : db.prepare("UPDATE note_library SET error = ?, scanned_at = ? WHERE one = 1").run(error, at)));
 }
 
 /* ── The index ── */

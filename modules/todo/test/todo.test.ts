@@ -4,7 +4,7 @@ import { acceptProposal, CORE_MIGRATIONS, listEvents, listOpenProposals, openWor
 import { applyStep, assistantTools, invokeOp, moduleMigrations, OpInputError, runTools } from "@zirma/module-kit";
 import {
   addTodo, completeTodo, formatTodo, listTodos, TodoConflictError, todoModule,
-  todoRevision, updateTodo, type Todo, type TodoSnapshot,
+  todoRevision, updateTodo, type TodoSnapshot,
 } from "../src/index.ts";
 
 function world(): World {

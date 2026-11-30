@@ -6,6 +6,7 @@
     "lib": ["es2024"],
     "types": ["node"],
     "strict": true,
+    "noUnusedLocals": true,
     "noEmit": true,
     "allowImportingTsExtensions": true,
     "erasableSyntaxOnly": true,

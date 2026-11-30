@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { CORE_MIGRATIONS, listEvents, openWorld, type World } from "@zirma/core";
 import { invokeOp, runQuery, runTools, type SaidHere } from "@zirma/module-kit";
 import {
-  aboutId, createNotesModule, forgetFact, looksSecret, memoryStates, openSuggestions, readKept, rememberSaid, supports, type MemoryStates,
+  aboutId, createNotesModule, forgetFact, looksSecret, openSuggestions, readKept, rememberSaid, supports, type MemoryStates,
 } from "../src/index.ts";
 
 function setup(locale: "zh" | "en" = "zh") {
