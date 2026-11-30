@@ -37,7 +37,7 @@ export function notesAddresses(api: Pick<Client, "moduleRoute">): NotesAddresses
       return { name: body.name, image: !!body.image };
     },
     async reveal(page) {
-      await api.moduleRoute("/api/notes/reveal", page ? { id: page } : {}).catch(() => {});
+      await api.moduleRoute("/api/notes/reveal", page ? { id: page } : {});
     },
   };
 }

@@ -22,6 +22,7 @@ import { TidyLine, TidyRules, worthTidying } from "./Tidy.tsx";
 import { pastedWords } from "../../shell/pasted.ts";
 import type { PageLine } from "../../shell/about.ts";
 import { useAnswer } from "./answer.tsx";
+import { useTell } from "../../shell/Tell.tsx";
 import "../../shell/side-tree.css";
 import "./notes.css";
 
@@ -162,6 +163,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
 }) {
   const api = useClient();
   const notes = useNotesAddresses();
+  const tell = useTell();
   const op = useOp();
   const pages = useMemo(() => snapshot?.pages ?? [], [snapshot]);
   // The item is a page, and after `#`, one to-do on it to bring into view (from the todo list).
@@ -392,7 +394,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
   /** Stop: the permit goes first, so nothing can be written from this moment; then the run is told to end. */
   const stopTidy = async (state: TidyState) => {
     await op("note.tidy_close", { id: state.id });
-    if (state.run) await api.cancel(state.run).catch(() => {});
+    if (state.run) await api.cancel(state.run).catch((error: unknown) => tell.failed(error, { retry: () => void stopTidy(state) }));
   };
 
   const showOriginal = async (entry: string) => {
@@ -624,7 +626,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
     : tidy?.state === "running" || (starting?.page === at && !renamed) ? <TidyLine kind="running" onStop={() => { if (tidy) void stopTidy(tidy); else if (starting?.id) void op("note.tidy_close", { id: starting.id }).then(() => setStarting(null)); }} />
     : tidy?.state === "done" ? <TidyLine kind="done" state={tidy} onOriginal={() => { if (tidy.entry) void showOriginal(tidy.entry); }} onUndo={() => void settleTidy("note.tidy_undo", tidy)} onClose={() => void op("note.tidy_close", { id: tidy.id })} />
     : tidy?.state === "held" ? <TidyLine kind="held" onDecline={() => void op("note.tidy_close", { id: tidy.id })} onApply={() => void settleTidy("note.tidy_apply", tidy)}
-        onLook={() => void api.query<{ text?: string }>("note.held", { id: tidy.id }).then((found) => { if (found.text !== undefined) setSheet({ path: t("notes.tidy.heldTitle"), text: found.text }); }).catch(() => {})} />
+        onLook={() => { const look = () => void api.query<{ text?: string }>("note.held", { id: tidy.id }).then((found) => { if (found.text !== undefined) setSheet({ path: t("notes.tidy.heldTitle"), text: found.text }); }).catch((error: unknown) => tell.failed(error, { retry: look })); look(); }} />
     : tidy?.state === "failed" ? <TidyLine kind="failed" onAgain={() => void tidyNow()} onClose={() => void op("note.tidy_close", { id: tidy.id })} />
     : tidying.note?.page === at ? <TidyLine kind="note" text={tidying.note.text} onClose={() => tidying.setNote(null)} />
     : madeFor?.page === at ? <TidyLine kind="made" pasted={madeFor.pasted} onUndo={() => void unmake()} onClose={() => setMadeFor(null)} />
@@ -680,7 +682,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
               {page && !page.zirma && <button type="button" role="menuitem" onClick={() => { setMenu(null); void newPage(page.id); }}>{t("notes.newSub")}</button>}
               {page && !page.zirma && page.file && <button type="button" role="menuitem" onClick={() => setMenu("icon")}>{detail?.icon ? t("notes.icon.change") : t("notes.icon.add")}</button>}
               {page && !page.zirma && <button type="button" role="menuitem" onClick={() => { setMoveFilter(""); setMenu("move"); }}>{t("notes.moveTo")}</button>}
-              {onThisMac && <button type="button" role="menuitem" onClick={() => { setMenu(null); void notes.reveal(at ?? undefined); }}>{t("notes.reveal")}</button>}
+              {onThisMac && <button type="button" role="menuitem" onClick={() => { setMenu(null); const reveal = () => notes.reveal(at ?? undefined).catch((error: unknown) => tell.failed(error, { retry: reveal })); void reveal(); }}>{t("notes.reveal")}</button>}
               {page?.zirma && page.file && <button type="button" role="menuitem" onClick={() => void adopt()}>{t("notes.kept.adopt")}</button>}
               {page?.file !== false && page && <button type="button" role="menuitem" className="nt-bad" onClick={() => void remove()}>{t("notes.delete")}</button>}
             </div>}

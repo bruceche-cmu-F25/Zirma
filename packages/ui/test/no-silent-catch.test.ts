@@ -13,24 +13,15 @@ const SRC = fileURLToPath(new URL("../src/", import.meta.url));
 /** A failed request let go without a word (docs/design/errors.md §4.6). */
 const SILENT = /\.catch\(\s*\(\)\s*=>\s*(\{\s*\}|null|undefined)\s*\)/g;
 
-/** The ones still waiting for the bottom line (E2: your actions) or for an empty page to say so (E3: reads), by file.
- * A count may only go down, and when it does this list goes down with it; E4 leaves it empty. */
+/** The ones still waiting for an empty page to say so (E3: reads), by file. A count may only go down, and when it
+ * does this list goes down with it; E4 leaves it empty. */
 const NOT_YET: Record<string, number> = {
-  "App.tsx": 1,
-  "views/chats/Chats.tsx": 1,
   "conversation/Conversation.tsx": 1,
-  "views/dev/Dev.tsx": 3,
-  "shell/SourceBar.tsx": 1,
-  "views/dev/Terminal.tsx": 1,
   "pages/calendar/useEventCards.ts": 1,
   "pages/goal/Goals.tsx": 1,
-  "pages/mail/Reader.tsx": 1,
-  "pages/note/Notes.tsx": 17,
+  "pages/note/Notes.tsx": 15,
   "pages/note/Tidy.tsx": 1,
-  "pages/note/addresses.ts": 1,
-  "shell/AskBar.tsx": 2,
-  "workspace/useConversations.ts": 1,
-  "workspace/useTalk.ts": 1,
+  "views/dev/Dev.tsx": 1,
 };
 
 const sources = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {

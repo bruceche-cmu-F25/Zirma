@@ -8,6 +8,7 @@ import { intlLocale, t } from "../../i18n/index.ts";
 import { DraftCard, SentCard, Writing } from "./DraftCard.tsx";
 import { messageKey, short, type Acts, type Draft } from "./model.ts";
 import { ArchiveButton, FavoriteButton, MailBack, WatchButton, type ArchiveProps, type FavoriteProps, type WatchProps } from "./parts.tsx";
+import { useTell } from "../../shell/Tell.tsx";
 interface ReaderProps {
   message: MailMessage;
   draft: Draft | undefined;
@@ -33,6 +34,7 @@ interface ReaderProps {
 
 export function Reader({ message, draft, writing, sent, canSend, favorite, archive, watch, line, acts, written, onWritten, onDraft, onOwn, onBack }: ReaderProps) {
   const api = useClient();
+  const tell = useTell();
   const [detail, setDetail] = useState<MailDetail | "loading" | "gone">("loading");
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -94,7 +96,7 @@ export function Reader({ message, draft, writing, sent, canSend, favorite, archi
           <div className="mail-reply">
             <div className="inbox-actions">
               {/* Once answered, another reply is possible but no longer the thing to do. */}
-              <button type="button" className={sent.some((one) => one.state === "done") ? "ghost" : undefined} onClick={() => { void start().catch(() => {}); }}>{t("mail.reply.draft")}</button>
+              <button type="button" className={sent.some((one) => one.state === "done") ? "ghost" : undefined} onClick={() => { void start().catch((error: unknown) => tell.failed(error)); }}>{t("mail.reply.draft")}</button>
               <button type="button" className="ghost" aria-pressed={line.about === replyKey} onClick={inLine}>{t("mail.reply.line")}</button>
               {canSend && <button type="button" className="ghost" onClick={() => onOwn()}>{t("mail.reply.own")}</button>}
             </div>

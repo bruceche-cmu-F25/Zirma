@@ -9,10 +9,12 @@ import { notesAddresses } from "./addresses.ts";
 import { t } from "../../i18n/index.ts";
 import { snapshotOf } from "../../modules.ts";
 import { TidyRules } from "./Tidy.tsx";
+import { useTell } from "../../shell/Tell.tsx";
 
 export function NotesFolder({ state, local }: { state: StateResponse; local: boolean }) {
   const api = useClient();
   const addresses = notesAddresses(api);
+  const tell = useTell();
   const notes = snapshotOf(state, "note");
   const [typing, setTyping] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -38,7 +40,7 @@ export function NotesFolder({ state, local }: { state: StateResponse; local: boo
     if (picked) await change(picked);
     else if (!window.alfredDesktop?.pickFolder) setTyping(root);
   };
-  const reveal = () => void addresses.reveal();
+  const reveal = (): void => void addresses.reveal().catch((error: unknown) => tell.failed(error, { retry: reveal }));
   const submit = (event: FormEvent) => { event.preventDefault(); if (typing?.trim()) void change(typing.trim()); };
   return (
     <section className="set-group" aria-labelledby="settings-notes">

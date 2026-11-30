@@ -32,6 +32,7 @@ import { when } from "../../shell/Nav.tsx";
 import { ProcessLogs, Processes, Ship, useProcesses } from "./DevWork.tsx";
 import { ProjectPicker } from "./ProjectPicker.tsx";
 import { RequestDevAccess } from "./RequestDevAccess.tsx";
+import { useTell } from "../../shell/Tell.tsx";
 import type { SessionProcess } from "@zirma/protocol";
 
 const CODING_FIGURE_SIZE = 48;
@@ -91,6 +92,7 @@ const PANEL_KEY = "zirma.devPanel";
 
 function Session({ id, conversation, state, onSession, highlighted, onEvent, pageTitle, automationTitle }: DevProps & { id: string; conversation?: ConversationRow }) {
   const api = useClient();
+  const tell = useTell();
   const project = state.projects?.find((candidate) => candidate.id === conversation?.projectId);
   // Open by default where there is room beside the session; on a narrow screen it opens over it, when asked.
   const [panel, setPanel] = useState(() => { try { return matchMedia("(min-width: 1001px)").matches && localStorage.getItem(PANEL_KEY) !== "closed"; } catch { return false; } });
@@ -191,7 +193,7 @@ function Session({ id, conversation, state, onSession, highlighted, onEvent, pag
             <div className="dev-modes" role="radiogroup" aria-label={t("mode.title")}>
               {MODES.map((candidate) => (
                 <button type="button" key={candidate} role="radio" aria-checked={mode === candidate} data-mode={candidate}
-                  onClick={() => { if (candidate !== mode) api.updateConversation(id, { mode: candidate }).catch(() => {}); }}>
+                  onClick={() => { if (candidate !== mode) { const pick = (): void => void api.updateConversation(id, { mode: candidate }).catch((error: unknown) => tell.failed(error, { retry: pick })); pick(); } }}>
                   <b>{t(`mode.${candidate}` as Key)}</b><span>{t(`mode.${candidate}.hint` as Key)}</span>
                 </button>
               ))}
@@ -207,7 +209,7 @@ function Session({ id, conversation, state, onSession, highlighted, onEvent, pag
                   {allowed.map((command) => (
                     <li key={command}>
                       <code title={command}>{command}</code>
-                      <button type="button" className="icon-btn" onClick={() => { api.updateConversation(id, { forgetCommand: command }).catch(() => {}); }}
+                      <button type="button" className="icon-btn" onClick={() => { const forget = (): void => void api.updateConversation(id, { forgetCommand: command }).catch((error: unknown) => tell.failed(error, { retry: forget })); forget(); }}
                         aria-label={t("dev.commandForget", { command })} title={t("dev.commandForget", { command })}>×</button>
                     </li>
                   ))}

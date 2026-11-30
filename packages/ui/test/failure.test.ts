@@ -1,0 +1,39 @@
+/** What a failed request is said as (docs/design/errors.md §4.3): never the home node's own words, and Retry only
+ * where trying again could help. */
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+// api.ts names this window when it is first read; a test has none (as in client.test.ts).
+(globalThis as { window?: unknown }).window ??= {};
+const { ApiError } = await import("../src/api.ts");
+const { failureText } = await import("../src/failure.ts");
+const { setLocale } = await import("../src/i18n/dict.ts");
+
+test("not reached: said as not connected, in the interface's language, with nothing to try", () => {
+  setLocale("zh");
+  assert.deepEqual(failureText(new ApiError(0, "连不上 Zirma 主节点")), { kind: "offline", text: "没连上", retryable: false });
+  setLocale("en");
+  assert.equal(failureText(new ApiError(0, "Can't reach the Zirma home node")).text, "Not connected");
+});
+
+test("a refusal is said by its code; a service's prefix does not hide it; an unknown code is only 'didn't work'", () => {
+  setLocale("zh");
+  assert.equal(failureText(new ApiError(404, "Conversation not found", "missing")).text, "没做成：它已经不在了");
+  assert.equal(failureText(new ApiError(409, "Reconnect Google", "google_reconnect")).text, "没做成：要重新连一下 Google");
+  assert.equal(failureText(new ApiError(409, "Reconnect Google", "mail_reconnect")).text, "没做成：要重新连一下 Google");
+  const unknown = failureText(new ApiError(400, "The folder needs a full path", "bad_name"));
+  assert.equal(unknown.text, "没做成");
+  assert.equal(unknown.detail, "The folder needs a full path", "the home node's words only as the detail");
+  setLocale("en");
+  assert.equal(failureText(new ApiError(409, "Busy", "busy")).text, "Didn’t work: busy, try again shortly");
+});
+
+test("Retry only where trying again could help: something broke, or the home node was busy or changing", () => {
+  assert.equal(failureText(new ApiError(500, "Request failed (500)")).retryable, true);
+  assert.equal(failureText(new TypeError("x is undefined")).retryable, true);
+  assert.equal(failureText(new ApiError(409, "Busy", "busy")).retryable, true);
+  assert.equal(failureText(new ApiError(409, "Changed", "conflict")).retryable, true);
+  assert.equal(failureText(new ApiError(404, "Gone", "missing")).retryable, false);
+  assert.equal(failureText(new ApiError(400, "Bad", "invalid")).retryable, false);
+  assert.equal(failureText(new ApiError(0, "unreachable")).retryable, false);
+});

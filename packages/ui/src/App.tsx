@@ -7,6 +7,7 @@ import { refreshMemory } from "./pages/note/memory.ts";
 import { ZirmaPanel } from "./shell/ZirmaPanel.tsx";
 import { Welcome } from "./shell/Welcome.tsx";
 import { FirstRun } from "./shell/FirstRun.tsx";
+import { TellLine, useTell } from "./shell/Tell.tsx";
 import { AskBar } from "./shell/AskBar.tsx";
 import type { FindCommand, FindSources } from "./shell/find.ts";
 import { Dock } from "./shell/Dock.tsx";
@@ -92,6 +93,7 @@ export function App() {
  * (workspace/); here they are put together and drawn. */
 function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
   const api = useClient();
+  const tell = useTell();
   const { connection, fresh, onEvent, refresh } = zirma;
   const arrangement = useArrangement();
   const { phone, sheet, setSheet, asking, setAsking, showZirma } = arrangement;
@@ -150,8 +152,8 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
   const switchLanguage = useCallback((to?: Locale) => {
     const next: Locale = to ?? nextLocale(getLocale());
     setLocale(next);
-    api.settings({ locale: next }).catch(() => {});
-  }, []);
+    api.settings({ locale: next }).catch((error: unknown) => tell.failed(error, { retry: () => switchLanguage(next) }));
+  }, [tell]);
   // A run opened a module's view: show that page.
   const onView = useCallback((module: string, view: string) => goPage(`${module}.${view}`), [goPage]);
   const showProposal = useCallback((id: string) => showInboxItem(`p:${id}`), [showInboxItem]);
@@ -261,7 +263,9 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
                 dev: { session: route.session, newSession: chats.newSession, onSession: chats.openSession, refresh, highlighted: chats.highlighted, onEvent, pageTitle, automationTitle: automationOf },
                 chat: { selected, onSelect: chats.openHere, onShowArchive: () => setShowArchive(true), onArchive: chats.archive, highlighted: chats.highlighted, pageTitle, automationTitle: automationOf, onEvent, onView },
               })}</div>
-              {/* Under the page: the page's own controls are at its top, Zirma and search at its foot. */}
+              {/* Under the page: the page's own controls are at its top, Zirma and search at its foot; a request that
+                  did not work is said just above the bar. */}
+              <TellLine />
               {frame.barHere && askBar(false)}
             </>
           ) : (

@@ -9,6 +9,7 @@ import { ApiError } from "../../api.ts";
 import { useClient } from "../../client.tsx";
 import { t } from "../../i18n/index.ts";
 import { quietly } from "../../failure.ts";
+import { useTell } from "../../shell/Tell.tsx";
 import "@xterm/xterm/css/xterm.css";
 
 /** The page's own colours, for the terminal's background, text and cursor. */
@@ -20,6 +21,7 @@ function theme() {
 
 export function Terminal({ session, onClose }: { session: string; onClose(): void }) {
   const api = useClient();
+  const tell = useTell();
   const host = useRef<HTMLDivElement>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [exited, setExited] = useState(false);
@@ -72,7 +74,7 @@ export function Terminal({ session, onClose }: { session: string; onClose(): voi
     return () => { alive = false; cleanup(); };
   }, [session, round]);
 
-  const end = () => { void api.request(`/api/conversations/${session}/terminal/close`, {}).catch(() => {}).finally(onClose); };
+  const end = () => { void api.request(`/api/conversations/${session}/terminal/close`, {}).catch((error: unknown) => tell.failed(error)).finally(onClose); };
   return (
     <section className="dev-term" aria-label={t("term.title")}>
       <header>

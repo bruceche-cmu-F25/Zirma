@@ -3,6 +3,7 @@ import type { Conversation, CoreEvent, StateResponse } from "@zirma/protocol";
 import { useClient } from "../client.tsx";
 import type { Arrangement } from "./useArrangement.ts";
 import type { Pages } from "./usePages.ts";
+import { useTell } from "../shell/Tell.tsx";
 
 const DEV_PAGE = "core.dev";
 const CHAT_PAGE = "core.chat";
@@ -45,6 +46,7 @@ export function useConversations({ state, pages, arrangement, refresh, onEvent }
   onEvent(listener: (event: CoreEvent) => void): () => void;
 }): Conversations {
   const api = useClient();
+  const tell = useTell();
   const { route, showInboxItem } = pages;
   const { showZirma, revealPage } = arrangement;
   const { go, session, leaveArchived } = route;
@@ -86,8 +88,8 @@ export function useConversations({ state, pages, arrangement, refresh, onEvent }
     const proposal = proposals?.find((candidate) => candidate.runId === runId);
     if (proposal) { showInboxItem(`p:${proposal.id}`); return; }
     if (conversationId) openConversation(conversationId, runId);
-    else api.run(runId).then(({ run }) => openConversation(run.conversationId, runId)).catch(() => {});
-  }, [proposals, showInboxItem, openConversation]);
+    else api.run(runId).then(({ run }) => openConversation(run.conversationId, runId)).catch((error: unknown) => tell.failed(error, { retry: () => openRun(runId) }));
+  }, [proposals, showInboxItem, openConversation, tell]);
 
   // A session that was to be archived once its turns ended now has been: it is no longer there to show.
   useEffect(() => onEvent((event) => {

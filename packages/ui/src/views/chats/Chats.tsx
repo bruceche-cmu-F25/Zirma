@@ -11,6 +11,7 @@ import { ConversationStatus } from "../../shell/ConversationStatus.tsx";
 import { Icon } from "../../shell/icons.tsx";
 import { useArchive, type ArchiveConversation } from "../../shell/useArchive.tsx";
 import { t, type Key } from "../../i18n/index.ts";
+import { useTell } from "../../shell/Tell.tsx";
 import "../../shell/side-tree.css";
 import "./chats.css";
 
@@ -44,6 +45,7 @@ const NARROW = 720;
 
 export function Chats({ state, side, selected, onSelect, onShowArchive, onArchive, highlighted, pageTitle, automationTitle, onEvent, onView }: ChatProps & { state: StateResponse; side: HTMLElement | null }) {
   const api = useClient();
+  const tell = useTell();
   const page = useRef<HTMLElement>(null);
   const [narrow, setNarrow] = useState(false);
   // On a narrow page, whether the list is showing (else the open conversation).
@@ -74,7 +76,7 @@ export function Chats({ state, side, selected, onSelect, onShowArchive, onArchiv
   const rename = (conversation: ConversationRow, title: string) => {
     setRenaming(null);
     const name = title.trim();
-    if (name && name !== conversation.title) api.updateConversation(conversation.id, { title: name }).catch(() => {});
+    if (name && name !== conversation.title) api.updateConversation(conversation.id, { title: name }).catch((error: unknown) => tell.failed(error, { retry: () => rename(conversation, name) }));
   };
 
   const row = (conversation: ConversationRow): ReactNode => (
