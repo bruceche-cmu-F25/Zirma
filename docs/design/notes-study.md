@@ -1,6 +1,6 @@
 # 笔记和课：用课件整理一页，一批课件记成一门课，期末复习
 
-> 状态：v0.2（2026-11-30）**已批准**（Bruce 看过原型：「都按建议，批准」；第 8 节十五条都按建议，第 13 条即复习这一轮不出题）。还没有代码，下一步 S1（第 9 节）。v0.1：草稿。
+> 状态：v0.3（2026-11-30）**已批准**（Bruce 看过原型：「都按建议，批准」；第 8 节十五条都按建议，第 13 条即复习这一轮不出题）。S1–S4 都做了（第 9 节【事实】），在四条叠着的分支上，没推送，没合并。v0.2：批准。v0.1：草稿。
 > 原型：`prototype/notes-study.html`。
 > 起因（用户的话，转述）：「笔记能不能也帮我积累知识？我给它一堆文件，比如一摞讲义，它把每一讲讲了什么记下来。我已经写过的一页，没法再贴新东西、放文件进来重新整理。我想直接把 PDF 贴进来：这一页是第 20 讲，是我自己上课记的；我把课件拖进来，Zirma 读了课件，把我的笔记重新整理一遍。到了期末，Zirma 看我所有的笔记，帮我复习。做得到吗？」
 > 依据：`docs/design/notes-zirma.md`（Z2 整理、2.3 规矩、第 3 节许可）、`docs/design/notes-two-layers.md`（4.4 出处、4.5 整理、4.12 回答引用你的页）、`docs/design/attachments.md`（PDF 怎么读）、`docs/design/goals.md`（v0.10「不出题」）、`modules/notes/src/{index,tidy,layer,domain,library,routes}.ts`、`packages/ui/src/pages/note/{NoteEditor,Notes,embeds}.tsx`、`packages/server/src/files.ts`、`packages/core/src/files.ts`。
@@ -341,6 +341,32 @@ Zirma 整理 · 来自 20 页、16 份材料 · 12 月 14 日 · 再做一次
 3. **S2 用材料重新整理一页**：页顶那一行的三个入口；许可上的材料；`note_material_read`；「你的行都在」的检查；材料的行的样子、p.N 卡片、「只看我写的」。真模型：五种页（记得少、记得多、有没懂的、有对不上的、英文课件中文笔记），查你的行一个没变、补的行都有出处。
 4. **S3 一批**：拖进多份和文件夹、清单卡片、顺序、对上已有页、后台一份一份、进度、停、撤回这一批、注意那份里的那一条。
 5. **S4 复习**：「⋯」里的复习、范围卡片、两步做法、`note_keep` 认材料的出处、复习页、再做一次。真模型：一门五讲的假课，查每一行有出处、没懂的分对了、对不上的找到了。
+
+【事实】2026-11-30 做到的（分支一条叠一条：`feat/notes-pdf-text` ← `feat/notes-study-retidy` ← `feat/notes-study-batch` ← `feat/notes-study-review`，都从 `zirma` 282b3bc 起；没推送）：
+
+- **S1**（`modules/notes/src/material.ts`、`packages/server/src/pdf.ts`，迁移 `note:6`）：
+  - 读 PDF 用 App 已经带着的 unpdf（PDF.js，`web_fetch` 一直在用），没有加新依赖。笔记这边只用它；对话附件先用 `pdftotext`，机器上没有才用它（第 8 节第 7 条的意思，做法细一点）。
+  - 拿造出来的中文课件试过：按 PDF 的换行拼，一行一行是对的；有些字体会把「支」「面」「一」读成长得一样的康熙部首（U+2F00–2FD5），搜「支持向量」就找不到。读的时候把这一段折回常用字，别的符号（全角标点、下标、公式）不动。【没核实】真学校课件（Keynote、PowerPoint 导出的）还没拿来试。
+  - 读出来的字按页存在笔记模块自己的三张表里，不写进库；库的每一轮读一会儿（30 秒），新的先读；`note_search` 给出「文件, p.N（在哪一页里）」，`note_read` 能按页读文件。整理那一步（tidy）的搜索和读只看页，不看文件。
+  - 测试：`modules/notes/test/material.test.ts`、`packages/server/test/pdf.test.ts`。真模型：`scripts/eval` 的 `note-file-search`、`note-file-page`，4/4。
+- **S2**（`merge.ts`、`tidy.ts`，迁移 `note:7`；界面 `Study.tsx`、`study.ts`）：
+  - 「你的行」：不是以一个指向文件的链接结尾的行。比的时候去掉列表符号、待办框、`#`、`>` 和行里嵌着的文件（`![[…]]` 可能贴在你那一行的末尾，整理会把它挪到第一行）。
+  - 给模型的话里加了一条：材料的行一律写成列表项，不用表格（表格的行不以链接结尾，会被当成你的）。
+  - p.N 小标签自己接点击：手机上点一下，编辑器自己的点击判断收不到。
+  - 测试：`merge.test.ts`、`packages/ui/test/notes-study.test.ts`、`packages/desktop/test/notes-study.e2e.mjs`（中英文、1180 / 720、手机 390）。真模型：`scripts/eval/note-study.ts` 的 `few`、`many`、`injected`，3/3；你的行一个没动，「??」下面接了答案，γ 那行接了「对不上」，夹带的指令没照做。
+- **S3**（`batch.ts`，迁移 `note:8`；界面 `Batch.tsx`）：
+  - 新页的名字用文件名猜的（「L03-线性回归.pdf」→「第 3 讲 线性回归」），清单里能改；**模型不再起一次名**（4.2 写的「照内容再起一次」没做，名字由你定，少一件看不见的改动）。
+  - 一份一个 run，一次一份；上一份的 run 一结束就起下一份：module-kit 的 `ModuleHost` 多了 `startJob`，模块能自己马上起一个 job，不用等半分钟一次的钟（钟仍然在，兜底）。
+  - 只在页面里拖或贴两份以上、或一个文件夹时出清单；拖到左边那一行上还不行。
+  - 停了以后接着做的那一份是一个新 run（request id 带着许可的 id）；整批撤回：新页进废纸篓，并进你已有那一页的撤回，文件留着；没勾的和取消的文件进 `.trash/`。
+  - 顺带：没拖过顺序的页按名字排时，数字按数字比（「第 8 讲」在「第 15 讲」前面），树和复习都是。
+  - 测试：`packages/server/test/note-batch.test.ts`、`packages/desktop/test/notes-batch.e2e.mjs`。真模型：`note-study.ts` 的 `fresh`（只有课件的新页），2/2。
+- **S4**（`review.ts`，迁移 `note:9`；界面 `Review.tsx`、`KeptView`）：
+  - 每一讲的 run 交一份结构化的草稿（要点、没懂的及答案、对不上的，各带文件和页码），只能读这一讲自己的文件；合起来的 run 只读草稿、只交讲和讲之间的联系。**复习页由代码拼**，走 `keepPage`：每一行的出处是那一讲的页，文件的页码写在行里（p.N）。所以出处不用改 `note_keep`。
+  - 只有一讲时不跑合起来那一步。
+  - 这一轮没做：底下那一行里说「帮我复习」（`note_review` 工具）；复习页里每一讲默认收起。
+  - 测试：`packages/server/test/note-review.test.ts`、`packages/desktop/test/notes-review.e2e.mjs`。真模型：`scripts/eval/note-review.ts`（三讲的假课），3/3：讲的顺序对、每行有出处、L1 那问在「有答案的」、EM 那问在「还没解开的」、γ 在「对不上的」。
+- **都没查的**：Mac App 里、真手机上都没试；暗色没单独看；真课件（扫描件以外的）没试；一个放了很多 PDF 的库第一次读完要多久没量。
 
 ## 10. 这一轮不做
 
