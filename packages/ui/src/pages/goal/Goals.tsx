@@ -18,6 +18,7 @@ import type { OpName } from "../../modules.ts";
 import { NoteEditor, type EditorHandle, type SaveState } from "../note/NoteEditor.tsx";
 import { Icon, type IconName } from "../../shell/icons.tsx";
 import { Pop } from "../../shell/Pop.tsx";
+import { ReadFailed } from "../../shell/ReadFailed.tsx";
 import "../../shell/side-tree.css";
 import "../note/notes.css";
 import "./goals.css";
@@ -82,6 +83,8 @@ export function Goals({ snapshot, notes, item, go, side }: {
   const listed = goals.find((goal) => goal.id === goalId);
 
   const [detail, setDetail] = useState<GoalDetail | null>(null);
+  /** Why the goal could not be read, while there is none to show (errors.md §4.4). */
+  const [readFailed, setReadFailed] = useState<unknown>(null);
   const [gone, setGone] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
   const [menu, setMenu] = useState(false);
@@ -103,8 +106,9 @@ export function Goals({ snapshot, notes, item, go, side }: {
     let alive = true;
     api.query<GoalDetail & { error?: string }>("goal.detail", { id: goalId }).then((found) => {
       if (!alive) return;
+      setReadFailed(null);
       if (found.error) { setDetail(null); setGone(goalId); } else { setDetail(found); setGone(null); }
-    }).catch(() => {});
+    }, (error: unknown) => { if (alive) setReadFailed(error); });
     return () => { alive = false; };
   }, [goalId, view, stamp, tick]);
   useEffect(() => { if (goalId) keep(`${goalId}/${view}`); }, [goalId, view]);
@@ -215,6 +219,8 @@ export function Goals({ snapshot, notes, item, go, side }: {
   let body: ReactNode = null;
   if (fresh) {
     body = <NewGoal onMade={(id) => void open(`${id}/picture`)} onFailed={() => setToast({ text: t("goals.failed") })} />;
+  } else if (!goal && readFailed) {
+    body = <div className="gl-col"><ReadFailed error={readFailed} retry={reload} /></div>;
   } else if (goal && editing && editing.at === at) {
     const state = save.kind;
     body = (

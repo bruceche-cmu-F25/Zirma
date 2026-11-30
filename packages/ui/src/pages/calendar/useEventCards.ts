@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import type { CalendarEvent } from "@zirma/module-calendar/types";
 import { useClient } from "../../client.tsx";
 import { clock, draftOf, same, type Draft, type Shown, type Target } from "./model.ts";
+import { quietly } from "../../failure.ts";
 
 export interface EventCards {
   picked: Shown | null;
@@ -45,9 +46,9 @@ export function useEventCards({ events, targets, connected, inRange }: {
   useEffect(() => {
     if (!editing) return;
     let live = true;
-    api.query<{ notes?: string }>("calendar.event", { account: editing.account, id: editing.id }).then((answer) => {
+    void quietly(api.query<{ notes?: string }>("calendar.event", { account: editing.account, id: editing.id }).then((answer) => {
       if (live && typeof answer.notes === "string") setDraft((current) => current?.event && same(current.event, editing) && current.notes === null ? { ...current, notes: answer.notes!, notesWere: answer.notes! } : current);
-    }).catch(() => {});
+    }), "best-effort");
     return () => { live = false; };
   }, [editing?.account, editing?.id]);
 

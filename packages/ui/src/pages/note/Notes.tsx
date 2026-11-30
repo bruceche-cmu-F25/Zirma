@@ -23,6 +23,8 @@ import { pastedWords } from "../../shell/pasted.ts";
 import type { PageLine } from "../../shell/about.ts";
 import { useAnswer } from "./answer.tsx";
 import { useTell } from "../../shell/Tell.tsx";
+import { quietly } from "../../failure.ts";
+import { ReadFailed } from "../../shell/ReadFailed.tsx";
 import "../../shell/side-tree.css";
 import "./notes.css";
 
@@ -235,7 +237,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
       undo: async () => {
         const answer = await op("note.undo", { entry: kept.entry });
         if (answer.ok === false) setToast({ text: t(UNDO_WHY[answer.reason ?? "changed"] ?? "notes.undo.changed") });
-        else if (at === kept.page) await reload(kept.page).catch(() => {});
+        else if (at === kept.page) await quietly(reload(kept.page), "refresh");
       },
     });
   });
@@ -248,21 +250,25 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
     if (Date.now() - Date.parse(kept.at) <= 5 * 60_000) keptChanged(kept);
   }, [snapshot]);
 
-  // The page's words, read when it opens.
+  // The page's words, read when it opens. Not read, the page says so where its words would be (errors.md §4.4).
+  const [openFailed, setOpenFailed] = useState<{ page: string; error: unknown } | null>(null);
+  const [openTries, setOpenTries] = useState(0);
   useEffect(() => {
     setDetail(null);
+    setOpenFailed(null);
     setSave({ kind: "saved" });
     setMenu(null);
     if (!at) return;
     let live = true;
     api.query<PageDetail & { error?: string }>("note.page", { id: at }).then((found) => {
-      if (!live || found.error) return;
+      if (!live) return;
+      if (found.error) { setOpenFailed({ page: at, error: new Error(found.error) }); return; }
       setDetail(found);
       setTitle(found.title);
       loadedAt.current = found.mtime;
-    }).catch(() => {});
+    }).catch((error: unknown) => { if (live) setOpenFailed({ page: at, error }); });
     return () => { live = false; };
-  }, [api, at]);
+  }, [api, at, openTries]);
   // The way to the open page is open in the tree.
   useEffect(() => {
     if (at) setOpen((was) => new Set([...was, ...pagesAbove(at)]));
@@ -300,11 +306,11 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
   useEffect(() => {
     if (!at || mtime === undefined || !detail || mtime <= loadedAt.current) return;
     loadedAt.current = mtime;
-    api.query<PageDetail>("note.page", { id: at }).then((found) => {
+    void quietly(api.query<PageDetail>("note.page", { id: at }).then((found) => {
       if (found.fp === editor.current?.fp() || editor.current?.dirty()) return;
       editor.current?.load(found.text, found.fp);
       setDetail(found);
-    }).catch(() => {});
+    }), "refresh");
   }, [api, at, mtime, detail]);
 
   // A suggestion made on the open page after it was read (a tidying suggests where the page belongs once it has
@@ -313,17 +319,19 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
   const shown = detail && detail.id === at ? (detail.suggestions ?? []).map((one) => one.id).sort().join(",") : null;
   useEffect(() => {
     if (!at || shown === null || shown === waiting) return;
-    api.query<PageDetail>("note.page", { id: at }).then((found) => setDetail((was) => (was && was.id === found.id ? { ...was, suggestions: found.suggestions } : was))).catch(() => {});
+    void quietly(api.query<PageDetail>("note.page", { id: at }).then((found) => setDetail((was) => (was && was.id === found.id ? { ...was, suggestions: found.suggestions } : was))), "refresh");
   }, [api, at, shown, waiting]);
 
-  const refreshHistory = () => { if (at) api.query<HistoryEntry[]>("note.history", { id: at }).then(setHistory).catch(() => {}); };
+  const refreshHistory = () => { if (at) void quietly(api.query<HistoryEntry[]>("note.history", { id: at }).then(setHistory), "refresh"); };
+  const [historyFailed, setHistoryFailed] = useState<unknown>(null);
+  const [historyTries, setHistoryTries] = useState(0);
   // Read again while it is open and the page changes; an answer for a page already left is not shown.
   useEffect(() => {
     if (!historyOpen || !at) return;
     let live = true;
-    api.query<HistoryEntry[]>("note.history", { id: at }).then((found) => { if (live) setHistory(found); }).catch(() => {});
+    api.query<HistoryEntry[]>("note.history", { id: at }).then((found) => { if (live) { setHistory(found); setHistoryFailed(null); } }, (error: unknown) => { if (live) setHistoryFailed(error); });
     return () => { live = false; };
-  }, [api, historyOpen, at, mtime]);
+  }, [api, historyOpen, at, mtime, historyTries]);
 
   /** Opens a page this window has just made or moved, which the page list may not have yet. */
   const openNew = (id: string) => {
@@ -398,8 +406,9 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
   };
 
   const showOriginal = async (entry: string) => {
-    const found = await api.query<{ text?: string; error?: string }>("note.original", { entry }).catch(() => null);
-    if (found?.text !== undefined) setSheet({ path: t("notes.tidy.original"), text: found.text });
+    let found: { text?: string; error?: string };
+    try { found = await api.query<{ text?: string; error?: string }>("note.original", { entry }); } catch (error) { tell.failed(error, { retry: () => void showOriginal(entry) }); return; }
+    if (found.text !== undefined) setSheet({ path: t("notes.tidy.original"), text: found.text });
     else setToast({ text: t("notes.tidy.noOriginal") });
   };
 
@@ -413,7 +422,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
     const was = tidying.pasted(detail.id);
     if (name === "note.tidy_undo" && was) offer(answer.id, was);
     if (answer.id !== detail.id) openNew(answer.id);
-    else await reload(detail.id).catch(() => {});
+    else await quietly(reload(detail.id), "refresh");
     refreshHistory();
   };
 
@@ -477,7 +486,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
     if (answer.ok === false) setToast({ text: t(UNDO_WHY[answer.reason ?? "changed"] ?? "notes.undo.changed") });
     if (entry.kind === "rename" && answer.ok) { openNew((entry.undone ? entry.extra.to : entry.extra.from) ?? detail.id); return; }
     if (entry.kind === "create" && answer.ok && !entry.undone) { go("note.list"); return; }
-    await reload(detail.id).catch(() => {});
+    await quietly(reload(detail.id), "refresh");
     refreshHistory();
   };
 
@@ -532,22 +541,22 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
         const { proposal } = await (accept ? api.accept(id) : api.decline(id));
         if (accept) setToast({ text: t(proposal.outcome?.error ? "notes.sug.stale" : "notes.sug.done") });
       } catch { setToast({ text: t("notes.sug.stale") }); }
-      if (detail) await reload(detail.id).catch(() => {});
+      if (detail) await quietly(reload(detail.id), "refresh");
       return;
     }
     const answer = await op("note.suggestion", { id: suggestion.id, accept });
     if (answer.ok === false) setToast({ text: t("notes.sug.stale") });
-    else if (accept) setToast({ text: t("notes.sug.done"), ...(answer.entry ? { undo: async () => { await op("note.undo", { entry: answer.entry }); if (detail) await reload(answer.id ?? detail.id).catch(() => {}); } } : {}) });
+    else if (accept) setToast({ text: t("notes.sug.done"), ...(answer.entry ? { undo: async () => { await op("note.undo", { entry: answer.entry }); if (detail) await quietly(reload(answer.id ?? detail.id), "refresh"); } } : {}) });
     if (answer.ok && accept && suggestion.kind === "move" && answer.id && answer.id !== detail?.id) { openNew(answer.id); return; }
-    if (detail) await reload(detail.id).catch(() => {});
+    if (detail) await quietly(reload(detail.id), "refresh");
   };
 
   const rejectLine = async (index: number, words: string) => {
     if (!detail) return;
     const answer = await op("note.reject", { id: detail.id, index, words });
     if (answer.ok === false) setToast({ text: t("notes.undo.changed") });
-    else setToast({ text: t("notes.kept.removed"), ...(answer.entry ? { undo: async () => { await op("note.undo", { entry: answer.entry }); await reload(detail.id).catch(() => {}); } } : {}) });
-    await reload(detail.id).catch(() => {});
+    else setToast({ text: t("notes.kept.removed"), ...(answer.entry ? { undo: async () => { await op("note.undo", { entry: answer.entry }); await quietly(reload(detail.id), "refresh"); } } : {}) });
+    await quietly(reload(detail.id), "refresh");
   };
 
   const adopt = async () => {
@@ -564,7 +573,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
     const answer = await op("note.return", { id: detail.id });
     if (answer.ok === false) { setToast({ text: answer.error ?? t("notes.failed") }); return; }
     setToast({ text: t("notes.kept.returned") });
-    if (answer.id) await reload(detail.id).catch(() => {}); else go("note.list");
+    if (answer.id) await quietly(reload(detail.id), "refresh"); else go("note.list");
   };
 
   const toggle = (id: string) => setOpen((was) => { const next = new Set(was); if (!next.delete(id)) next.add(id); return next; });
@@ -745,6 +754,9 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
           )}
           {/* Only the open page's own words: for the moment between choosing another page and its words being read, the
               page before is not shown under the new page's path. */}
+          {at && detail?.id !== at && openFailed?.page === at && (
+            <div className="nt-doc-wrap"><ReadFailed error={openFailed.error} retry={() => setOpenTries((n) => n + 1)} /></div>
+          )}
           {at && detail?.id === at && (
             <div className="nt-doc-wrap">
               {/* The page's icon stands beside its title (and its name in the tree); a click on it changes it. The pages under
@@ -860,7 +872,8 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
                     {entry.undoable && <button type="button" className="nt-btn" onClick={() => void flip(entry)}>{entry.undone ? t("notes.redo") : t("notes.undo")}</button>}
                   </div>
                 </div>
-              )) : <p className="nt-hint">{t("notes.history.none")}</p>}
+              )) : historyFailed ? <div className="nt-hint"><ReadFailed error={historyFailed} retry={() => setHistoryTries((n) => n + 1)} /></div>
+                : <p className="nt-hint">{t("notes.history.none")}</p>}
             </div>
           </aside>
         )}

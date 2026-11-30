@@ -25,6 +25,7 @@ export const en: Record<keyof typeof zh, string> = {
   "fail.failed": "Didn’t work",
   "fail.because": "Didn’t work: {why}",
   "fail.retry": "Retry",
+  "fail.read": "Couldn’t load",
   "fail.code.missing": "it’s gone",
   "fail.code.invalid": "that isn’t valid",
   "fail.code.state": "not possible right now",

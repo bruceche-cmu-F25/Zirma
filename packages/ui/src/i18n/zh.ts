@@ -24,6 +24,7 @@ export const zh = {
   "fail.failed": "没做成",
   "fail.because": "没做成：{why}",
   "fail.retry": "重试",
+  "fail.read": "没读到",
   "fail.code.missing": "它已经不在了",
   "fail.code.invalid": "内容不对",
   "fail.code.state": "现在做不了",
