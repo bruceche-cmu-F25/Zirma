@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { Automation, Run } from "@zirma/protocol";
 import { useClient } from "../../client.tsx";
-import { automationTitle, editionDate, editionTitle, hhmm } from "./automationText.ts";
+import { automationTitle, editionDate, editionTitle, hhmm } from "../../shell/automationText.ts";
 import { t } from "../../i18n/index.ts";
 import { resultStatus, RunResult } from "../../conversation/RunResult.tsx";
 import { useProblem } from "../../shell/Problem.tsx";

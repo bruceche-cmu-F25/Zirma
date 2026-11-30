@@ -13,7 +13,7 @@ import { useClient } from "../client.tsx";
 import { t, type Key } from "../i18n/index.ts";
 import { Figure } from "./Figure.tsx";
 import { owedSteps, withoutSamples, type FirstRunStep } from "./first-run.ts";
-import { automationTitle } from "../views/automations/automationText.ts";
+import { automationTitle } from "./automationText.ts";
 import { quietly } from "../failure.ts";
 import "./first-run.css";
 import { useProblem } from "./Problem.tsx";
