@@ -427,4 +427,9 @@ ALTER TABLE core_runs ADD COLUMN version_of TEXT CHECK (version_of IS NULL OR le
 ALTER TABLE core_runs ADD COLUMN set_aside INTEGER NOT NULL DEFAULT 0 CHECK (set_aside IN (0, 1));
 CREATE INDEX core_runs_version ON core_runs(version_of) WHERE version_of IS NOT NULL;
 `,
+}, {
+  // Each firing of an automation starts from a fresh context; a rule can choose to be given its last result
+  // (automations.ts firingContext, docs/design/automations.md §4).
+  id: "core:35",
+  sql: "ALTER TABLE core_automations ADD COLUMN continue_last INTEGER NOT NULL DEFAULT 0 CHECK (continue_last IN (0, 1));",
 }];

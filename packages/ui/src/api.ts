@@ -11,7 +11,7 @@ import type { OpName } from "./modules.ts";
 import { t } from "@zirma/words/dict";
 
 /** The options every automation has (core automations.ts). */
-export type AutomationOptions = Pick<Automation, "layout" | "keep" | "notify" | "k">;
+export type AutomationOptions = Pick<Automation, "layout" | "keep" | "notify" | "k" | "continueLast">;
 
 const DEVICE_KEY = "zirma.device";
 

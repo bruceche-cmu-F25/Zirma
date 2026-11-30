@@ -726,6 +726,8 @@ export interface Automation {
   goal: string | null;
   schedule: Schedule;
   enabled: boolean;
+  /** Each firing is given the last firing's result to go on from; off, every firing starts from a fresh context. */
+  continueLast: boolean;
   conversationId: string | null;
   lastSlot: string | null;
   lastRunId: string | null;

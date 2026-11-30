@@ -620,13 +620,14 @@ export function assistantTools(world: World, modules: readonly ZirmaModule[]): R
     layout: Type.Optional(Type.Union([Type.Literal("text"), Type.Literal("sections")], { description: "sections: its results are shown like the morning brief, a lead then one block per heading, rows linked to what they are about; for a digest or review. text otherwise" })),
     keep: Type.Optional(Type.Union([Type.Literal("all"), Type.Literal("latest")], { description: "latest: only its newest result stays in the inbox; for something that replaces itself, like a daily digest" })),
     notify: Type.Optional(Type.Union([Type.Literal("always"), Type.Literal("changes")], { description: "changes: tell the user only when a run changed or proposed something; for a watcher that is usually quiet" })),
+    continueLast: Type.Optional(Type.Boolean({ description: "true: each run is given the last run's result, for one that compares with last time (\"what changed since yesterday\"). Off, each run starts fresh, knowing nothing of earlier ones" })),
   };
-  const chosen = (params: Record<string, unknown>) => Object.fromEntries((["layout", "keep", "notify"] as const).filter((key) => params[key] !== undefined).map((key) => [key, params[key]]));
+  const chosen = (params: Record<string, unknown>) => Object.fromEntries((["layout", "keep", "notify", "continueLast"] as const).filter((key) => params[key] !== undefined).map((key) => [key, params[key]]));
   const sayAutomation = (automation: AutomationView) => [
     `${automation.id}: ${automationName(automation, userLocale(world))}`,
     `${automation.schedule.days.length === 7 ? "every day" : `weekdays ${automation.schedule.days.join(",")}`} at ${automation.schedule.at}`,
     automation.enabled ? `on, next ${automation.nextAt}` : "off",
-    `results ${automation.layout === "sections" ? "in sections" : "as text"}, ${automation.keep === "latest" ? "only the latest kept" : "all kept"}, ${automation.notify === "changes" ? "told only on changes" : "told every time"}`,
+    `results ${automation.layout === "sections" ? "in sections" : "as text"}, ${automation.keep === "latest" ? "only the latest kept" : "all kept"}, ${automation.notify === "changes" ? "told only on changes" : "told every time"}, ${automation.continueLast ? "given the last result" : "starts fresh"}`,
     ...(automation.goal ? [`does: ${automation.goal}`] : []),
   ].join(" | ");
   const attempt = (action: () => string) => { try { return action(); } catch (error) { return `Not done: ${(error as Error).message}`; } };

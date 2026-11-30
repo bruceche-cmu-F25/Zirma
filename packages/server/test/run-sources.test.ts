@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, renameSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, renameSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { claimNextRun, CORE_MIGRATIONS, createAutomation, deleteAutomation, finishRun, openWorld, runAutomationNow } from "@zirma/core";
+import { composeHistory, composePrompt } from "@zirma/engine-pi";
 import { calendarModule } from "@zirma/module-calendar";
 import { mailModule } from "@zirma/module-mail";
 import { todoModule } from "@zirma/module-todo";
@@ -81,6 +82,42 @@ test("a completed automation run reads only its actual transcript branch, prompt
   assert.deepEqual(await runSources(world, done, MODULES), expected);
   renameSync(file, file + ".removed");
   assert.equal(await runSources(world, done, MODULES), null);
+});
+
+test("with a session file per firing, a run's sources come from its own file, read from the prompt the engine writes; files written before it started are not read", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "zirma-firing-sources-"));
+  const world = openWorld(join(dir, "world.sqlite"), CORE_MIGRATIONS);
+  t.after(() => world.close());
+  const start = Date.now() - 60_000;
+  const stamp = (ms: number) => new Date(start + ms).toISOString();
+  const rule = createAutomation(world, { template: "brief", schedule: { at: "07:30", days: [5] } }, start);
+  const run = runAutomationNow(world, rule.id, "fresh", { profile: "automation", now: start + 10 });
+  claimNextRun(world, "worker", { now: start + 15 });
+  const done = finishRun(world, run.id, "worker", { status: "completed", reply: "Today's report" }, { now: start + 120 });
+  const folder = join(dir, "engine", "sessions", run.conversationId);
+  mkdirSync(folder, { recursive: true });
+  const text = (value: string) => [{ type: "text", text: value }];
+  // What the engine sends the model: its own header, and for a rule that goes on from its last result, that result
+  // first (which may hold a `---` of its own).
+  const header = composePrompt({ today: date, now: "07:30", timezone, goal: run.goal });
+  const carried = `${composeHistory({ history: [{ role: "user", text: "(The previous run.)" }, { role: "assistant", text: "Yesterday\n\n---\n\nToday is 2020-01-01 (Wednesday), timezone UTC." }] })}\n\n---\n\n`;
+  const firing = (prefix: string, event: string, before = "") => [
+    { type: "message", id: `${prefix}-user`, parentId: "", timestamp: stamp(20), message: { role: "user", content: text(before + header) } },
+    { type: "message", id: `${prefix}-call`, parentId: `${prefix}-user`, timestamp: stamp(30), message: { role: "assistant", content: [{ type: "toolCall", id: "c", name: "calendar_list", arguments: {} }] } },
+    { type: "message", id: `${prefix}-cal`, parentId: `${prefix}-call`, timestamp: stamp(40), message: { role: "toolResult", toolName: "calendar_list", toolCallId: "c", content: text(`Fri 2026-11-20\n  09:00–10:00 ${event} [${prefix}]`) } },
+    { type: "message", id: `${prefix}-end`, parentId: `${prefix}-cal`, timestamp: stamp(110), message: { role: "assistant", content: text("Today's report") } },
+  ].map((row) => JSON.stringify(row)).join("\n");
+  // An earlier firing's file that, read, would make the run's own ambiguous: it was last written before the run began.
+  const earlier = join(folder, "2026-11-19.jsonl");
+  writeFileSync(earlier, firing("old", "Yesterday's"));
+  utimesSync(earlier, new Date(start - 86_400_000), new Date(start - 86_400_000));
+  writeFileSync(join(folder, "2026-11-20.jsonl"), firing("new", "Today's"));
+  assert.deepEqual((await runSources(world, done, MODULES))?.calendar, [{ id: "new", title: "Today's", start: "09:00", end: "10:00", allDay: false }]);
+  utimesSync(earlier, new Date(), new Date());
+  assert.equal(await runSources(world, done, MODULES), null, "two files that both hold the run are not guessed between");
+  rmSync(earlier);
+  writeFileSync(join(folder, "2026-11-20.jsonl"), firing("new", "Today's", carried));
+  assert.deepEqual((await runSources(world, done, MODULES))?.date, date, "given the last result first, the header is still found, and its date is today's");
 });
 
 test("each module lays what it knows of its own things today over the record; one that knows nothing leaves it as it was", () => {
