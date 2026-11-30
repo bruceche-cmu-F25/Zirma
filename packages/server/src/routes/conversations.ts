@@ -1,6 +1,6 @@
 /** Conversations (development sessions among them), project folders, and the Mac app's own channel. */
 import {
-  againable, conversationRuns, getConversation, getProject, isSession, listArchivedConversations, listRunActivity, listRunFiles, listRunReceipts,
+  againable, conversationRuns, defaultProjectParent, getConversation, getProject, isSession, listArchivedConversations, listRunActivity, listRunFiles, listRunReceipts,
   markConversationReplyRead, versionsOf,
 } from "@zirma/core";
 import { Type } from "@zirma/module-kit";
@@ -75,6 +75,15 @@ export const CONVERSATION_ROUTES = [
   route<Record<string, unknown>>({
     method: "POST", path: "/api/projects", access: "local", body: { json: ANY_OBJECT },
     handle: async (context) => json(200, await ask(context, "project.add")),
+  }),
+  // A new project: where it goes unless the user names another place, and making it (a folder with `git init`).
+  route({
+    method: "GET", path: "/api/projects/new", access: "local",
+    handle: ({ home }) => json(200, { parent: defaultProjectParent(home.world) }),
+  }),
+  route<Record<string, unknown>>({
+    method: "POST", path: "/api/projects/new", access: "local", body: { json: ANY_OBJECT },
+    handle: async (context) => json(200, await ask(context, "project.create")),
   }),
   ...(["trust", "remove"] as const).map((action) => route<Record<string, unknown>>({
     method: "POST", path: `/api/projects/:id/${action}`, access: "local", body: { json: ANY_OBJECT },
