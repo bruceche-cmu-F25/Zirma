@@ -42,6 +42,7 @@ import { useOpening } from "./workspace/useOpening.ts";
 import { usePages } from "./workspace/usePages.ts";
 import { useShortcuts } from "./workspace/useShortcuts.ts";
 import { useTalk } from "./workspace/useTalk.ts";
+import { quietly } from "./failure.ts";
 
 if (desktop) document.documentElement.classList.add("desktop");
 desktop?.onFullScreen?.((full) => document.documentElement.classList.toggle("full-screen", full));
@@ -61,7 +62,7 @@ export function App() {
   useKeepVoiceSettings(state?.settings?.voice);
   // A phone that had notifications on gets its subscription back if the home node lost it.
   const connected = !!state;
-  useEffect(() => { if (connected && !desktop) resumePush(api).catch(() => {}); }, [connected]);
+  useEffect(() => { if (connected && !desktop) quietly(resumePush(api), "housekeeping"); }, [connected]);
 
   // What the assistant is called (Ana, Kata, or the user's own name for it): every sentence it says uses it.
   setAssistant(assistantNameFor(state?.settings));
@@ -71,7 +72,7 @@ export function App() {
   useEffect(() => {
     if (!state) return;
     if (savedLocale) setLocale(savedLocale);
-    else if (!askedLocale.current) { askedLocale.current = true; api.settings({ locale: detectLocale() }).catch(() => {}); }
+    else if (!askedLocale.current) { askedLocale.current = true; quietly(api.settings({ locale: detectLocale() }), "housekeeping"); }
   }, [state, savedLocale]);
   // Another device that is not paired (or was revoked): pair first; a reload then starts with its token.
   if (unpaired) return <Pair onPaired={() => location.reload()} />;

@@ -33,6 +33,7 @@ import type { Run } from "@zirma/protocol";
 import { WebLockGate } from "../access/WebLockGate.tsx";
 import { useZirma } from "../useZirma.ts";
 import { welcomeLines } from "../notices/welcome.ts";
+import { quietly } from "../failure.ts";
 import "./presence.css";
 
 const BUSY = new Set(["queued", "running", "cancelling"]);
@@ -100,7 +101,7 @@ function Presence() {
   const quickRuns = useRef(new Set<string>());
   const hear = useCallback((notices: Notice[], visit: boolean) => {
     const own = notices.filter((notice) => notice.kind === "run_result" && quickRuns.current.has(String(notice.payload.runId)));
-    for (const notice of own) { desktop?.noticeDone(notice.id, "open"); api.acknowledge(notice.id).catch(() => {}); }
+    for (const notice of own) { desktop?.noticeDone(notice.id, "open"); quietly(api.acknowledge(notice.id), "receipt"); }
     const rest = notices.filter((notice) => !own.includes(notice));
     if (!rest.length) { if (visit && !own.length) setVisiting(true); if (own.length) desktop?.settle(); return; }
     setQueue((current) => [...current, ...rest.filter((notice) => !current.some((known) => known.id === notice.id))]);
@@ -165,7 +166,7 @@ function Presence() {
       }]);
       // Its result notice, if the home node made one before this saw the run end, is this reply.
       for (const notice of state?.notices ?? []) {
-        if (notice.kind === "run_result" && notice.payload.runId === run.id && notice.state !== "acknowledged") api.acknowledge(notice.id).catch(() => {});
+        if (notice.kind === "run_result" && notice.payload.runId === run.id && notice.state !== "acknowledged") quietly(api.acknowledge(notice.id), "receipt");
       }
     },
     onError: setHeard,

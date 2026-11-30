@@ -9,6 +9,7 @@ import { inboxTarget, noticeLines } from "../notices/noticeText.ts";
 import { useOutlet } from "../notices/outlet.ts";
 import type { Said } from "../speech/useSpeech.ts";
 import { welcomeLines } from "../notices/welcome.ts";
+import { quietly } from "../failure.ts";
 
 /** A run can stay selected while its panel is closed. Only a visible result counts as read. */
 function noticeItemVisible(item: string): boolean {
@@ -62,7 +63,7 @@ export function useNotices(notices: Notice[], onPresented: (notice: Notice) => v
 
   const remove = useCallback((notice: Notice) => setShown((current) => current.filter((item) => item.id !== notice.id)), []);
   // A question is closed by answering it.
-  const acknowledge = useCallback((notice: Notice) => { if (notice.kind !== "run_request") api.acknowledge(notice.id).catch(() => {}); }, []);
+  const acknowledge = useCallback((notice: Notice) => { if (notice.kind !== "run_request") quietly(api.acknowledge(notice.id), "receipt"); }, []);
   return { shown, remove, acknowledge };
 }
 
