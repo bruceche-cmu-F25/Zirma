@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import { createClient } from "./api.ts";
 import { App } from "./App.tsx";
 import { ClientProvider } from "./client.tsx";
-import { WebLockGate } from "./WebLockGate.tsx";
+import { WebLockGate } from "./access/WebLockGate.tsx";
 import "./styles.css";
 import { followVisualViewport } from "./viewport.ts";
 

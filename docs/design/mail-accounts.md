@@ -1,7 +1,7 @@
 # 多个邮箱：先把多个 Gmail 做完整，再接别家
 
 > 状态：草案 v0.1（2026-11-21），**尚未批准**，没有据此改代码。
-> 依据：本仓库的 `modules/mail`、`packages/server/src/google.ts`、`google-service.ts`、`packages/module-kit`、`packages/ui/src/Mail.tsx`、`NewMail.tsx`、`SourceBar.tsx`、`Accounts.tsx`；`docs/design/settings-and-connections.md`；Gmail API 和 Microsoft 的官方文档（2026-11-21 读，链接在文末）。
+> 依据：本仓库的 `modules/mail`、`packages/server/src/google.ts`、`google-service.ts`、`packages/module-kit`、`packages/ui/src/pages/mail/Mail.tsx`、`NewMail.tsx`、`SourceBar.tsx`、`Accounts.tsx`；`docs/design/settings-and-connections.md`；Gmail API 和 Microsoft 的官方文档（2026-11-21 读，链接在文末）。
 > 标记：**【事实】** 读代码或文档核实过；**【建议】** 本草案的提案；**【没核实】** 凭已有了解写的，动手前要查；**【待定】** 见第 7 节。
 
 ## 0. 结论
@@ -24,8 +24,8 @@
 
   | 缺口 | 位置 |
   |---|---|
-  | 邮件列表的行上不显示是哪个邮箱的，也不能只看一个邮箱 | `packages/ui/src/Mail.tsx` |
-  | 来源栏只说第一个出错的账号（账号名藏在悬停提示里）和最新一次读的时间 | `packages/ui/src/SourceBar.tsx` |
+  | 邮件列表的行上不显示是哪个邮箱的，也不能只看一个邮箱 | `packages/ui/src/pages/mail/Mail.tsx` |
+  | 来源栏只说第一个出错的账号（账号名藏在悬停提示里）和最新一次读的时间 | `packages/ui/src/shell/SourceBar.tsx` |
   | `mail_list` 给 Alfred 的结果不带账号，也不能按账号查 | `modules/mail/src/index.ts` |
   | Alfred 写新邮件时，发件账号固定是字母序第一个，它没法选；你自己写新邮件时默认的也是这一个 | `modules/mail/src/write.ts:107`、`Mail.tsx:529` |
   | 发信的提议卡上不写从哪个邮箱发 | `modules/mail/src/write.ts`（`SAY`） |

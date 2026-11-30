@@ -7,13 +7,13 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import type { ConnectionsResponse, ModelAccountsResponse, StateResponse } from "@zirma/protocol";
-import { Accounts } from "../Accounts.tsx";
-import { ModelSettings } from "../ModelSettings.tsx";
+import { Accounts } from "../views/settings/Accounts.tsx";
+import { ModelSettings } from "../views/settings/ModelSettings.tsx";
 import { useClient } from "../client.tsx";
 import { t, type Key } from "../i18n/index.ts";
 import { Figure } from "./Figure.tsx";
 import { owedSteps, withoutSamples, type FirstRunStep } from "./first-run.ts";
-import { automationTitle } from "../automationText.ts";
+import { automationTitle } from "../views/automations/automationText.ts";
 import "./first-run.css";
 
 /** How long "nice to meet you" is up before the next step. */

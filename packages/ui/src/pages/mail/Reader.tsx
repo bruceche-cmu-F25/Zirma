@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import type { MailDetail, MailMessage, MailSent } from "@zirma/module-mail/types";
 import { useClient } from "../../client.tsx";
-import { Linked, OutLink } from "../../Linked.tsx";
+import { Linked, OutLink } from "../../markdown/Linked.tsx";
 import type { PageLine } from "../../shell/about.ts";
 import { intlLocale, t } from "../../i18n/index.ts";
 import { DraftCard, SentCard, Writing } from "./DraftCard.tsx";

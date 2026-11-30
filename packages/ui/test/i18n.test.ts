@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { en } from "../src/i18n/en.ts";
 import { detectLocale, translate } from "../src/i18n/dict.ts";
 import { zh } from "../src/i18n/zh.ts";
-import { welcomeLines } from "../src/welcome.ts";
+import { welcomeLines } from "../src/notices/welcome.ts";
 
 test("both languages have every key, and none is empty", () => {
   assert.deepEqual(Object.keys(en).sort(), Object.keys(zh).sort());

@@ -9,7 +9,7 @@ import { t, type Key } from "../../i18n/index.ts";
 import { FiledByZirma } from "./LinkAutoFile.tsx";
 import { SiteIcon, linkFileUrl, useOp } from "./linkControls.tsx";
 import { LinkDeleteDialog, onDeleteKey } from "./LinkDeleteDialog.tsx";
-import { OutLink } from "../../Linked.tsx";
+import { OutLink } from "../../markdown/Linked.tsx";
 import { Icon } from "../../shell/icons.tsx";
 import { when } from "../../shell/Nav.tsx";
 import { platformName, WHY, STATES, GLYPH, cardTitle } from "./model.tsx";

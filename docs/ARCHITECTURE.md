@@ -497,6 +497,23 @@ docs/
 
 模块自己的后台（`start`、`jobs.<名字>.due`）和模块之间的桥由主节点统一运行（`packages/server/src/module-host.ts`，2026-11-28）；一个模块的界面在 `packages/ui/src/pages/<模块 id>/` 一个文件夹里，由 `shell/pages.tsx` 收成一张表；`packages/server` 里还认识具体模块的几处，见 `docs/design/module-host.md` 第 8 节。
 
+`packages/ui/src` 按"这个文件属于谁"分文件夹（2026-11-29）：
+
+```text
+pages/<模块 id>/  一个模块的界面
+views/<名字>/     不属于模块的页：today、inbox、chats、automations、dev、settings
+conversation/    对话：消息、回复、回执、附件、输入框草稿（对话页、开发页、底部问答条共用）
+markdown/        Markdown 渲染、代码高亮、链接卡片
+notices/         通知文案、出口上报、欢迎语、手机推送
+access/          配对和网页锁
+shell/           外框和各页共用的小部件（侧栏、顶栏、问答条、Select、AddBar……）
+workspace/       外框的状态钩子
+brand/ entity/ presence/ speech/ voice/ i18n/ fonts/
+根目录           只放入口和全局的东西：App、main、api、client、useZirma、modules、样式和主题
+```
+
+新文件放进它所属的文件夹；根目录不再加页面或组件。
+
 【已实现】（2026-11-23）打包：`npm run package:mac` 打出 `Zirma.app`，`npm run install:mac -- <tag>` 从一个版本 tag 装进 `/Applications`，生产只从 tag 装。见 `docs/packaging.md` 和 `docs/WORKFLOW.md` 第 5 节。
 
 个人模块在另一个私有仓库，结构和 `modules/` 相同。

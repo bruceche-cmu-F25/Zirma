@@ -3,7 +3,7 @@ import { useState } from "react";
 import type { Area } from "@zirma/protocol";
 import type { Topic } from "@zirma/module-links/types";
 import { topicChain, topicTree } from "@zirma/module-links/tree";
-import { Pill } from "../../AddBar.tsx";
+import { Pill } from "../../shell/AddBar.tsx";
 import { t } from "../../i18n/index.ts";
 import { Select } from "../../shell/Select.tsx";
 

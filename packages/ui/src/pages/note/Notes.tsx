@@ -22,10 +22,9 @@ import { TidyLine, TidyRules, worthTidying } from "./Tidy.tsx";
 import { pastedWords } from "../../shell/pasted.ts";
 import type { PageLine } from "../../shell/about.ts";
 import { useAnswer } from "./answer.tsx";
-import "../../side-tree.css";
+import "../../shell/side-tree.css";
 import "./notes.css";
 
-/** The key of selected words in the bar under the page: `note:ask:<page>:<from>-<to>`. */
 /** A proposal drawn as a suggestion: its id after this. */
 const PROPOSAL = "proposal:";
 /** A run that is still going. */

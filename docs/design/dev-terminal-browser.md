@@ -3,7 +3,7 @@
 > 状态：v0.1（2026-11-19），**已实现第一版**。Bruce 2026-11-19 提的需求（"开发这里要能打开 terminal，要能有 browser"），按当时对话里的方案做。
 > 这改掉了 `dev-mode.md` 第 7 节的"不做内嵌终端"。
 > 另一份文档 [browser.md](browser.md) 是另一件事：让 Alfred 用你登录过的 Chrome 去读登录墙后面的页面（先存着，没做）。这一份说的是开发页里 Mac App 自带的那个浏览器窗格。
-> 依据：`packages/server/src/terminals.ts`、`packages/ui/src/Terminal.tsx`、`packages/desktop/src/browser.ts`、`packages/server/src/desk.ts`、`packages/ui/src/BrowserPane.tsx`。
+> 依据：`packages/server/src/terminals.ts`、`packages/ui/src/views/dev/Terminal.tsx`、`packages/desktop/src/browser.ts`、`packages/server/src/desk.ts`、`packages/ui/src/views/dev/BrowserPane.tsx`。
 
 ## 0. 结论
 

@@ -3,7 +3,7 @@
 > 状态：v0.7（2026-11-29）**已批准**（Bruce 看过原型：「批准，做 Z1」；第 6 节七条他没有另说，按建议走）。Z1、Z2、Z3 都做了（见第 4 节）。v0.7：2.6「选中以后：解释、问、翻译」（Z4）**批准**（Bruce：「Approve, build it」；2.6 最后那张表六条按建议），原型 `prototype/notes-select.html`。v0.6：Z4 草稿。v0.5：Z3 做完，2.4 照实际做的补了【事实，Z3】。v0.4：Z2 做完，2.2、2.3、第 3 节照实际做的补了【事实，Z2】。v0.3：批准；写明整理由模型做（Bruce：「整理要用模型去整理」）；2.1 和第 4 节照 Z1 实际做的改。v0.2：做了原型（Bruce：「做原型」），页顶那一行的几个样子照原型写进了 2.2。
 > 原型：`prototype/notes.html` v6（在 v5 上加的，第 7 节）；Z4 的是 `prototype/notes-select.html`（2.6 最后）。
 > 起因：Bruce 2026-11-28：「notes 也需要 agent 帮我整理笔记，比如我直接 paste 一个什么东西进来，他就知道怎么帮我生成一篇笔记。现在 notes 里没有 zirma，没有 agent 在。」
-> 依据：`docs/design/notes.md`（4.5「Zirma 在页面里」、4.7 工具）、`docs/design/notes-two-layers.md`（4.3、4.12、第 2 节第 14 条）、`packages/ui/src/App.tsx`（`bare`、`barHere`）、`packages/ui/src/shell/AskBar.tsx`、`shell/about.ts`、`packages/ui/src/attach.tsx`、`packages/ui/src/notes/NoteEditor.tsx`、`modules/notes/src/index.ts`、`packages/server/src/profiles.ts`。
+> 依据：`docs/design/notes.md`（4.5「Zirma 在页面里」、4.7 工具）、`docs/design/notes-two-layers.md`（4.3、4.12、第 2 节第 14 条）、`packages/ui/src/App.tsx`（`bare`、`barHere`）、`packages/ui/src/shell/AskBar.tsx`、`shell/about.ts`、`packages/ui/src/conversation/attach.tsx`、`packages/ui/src/pages/note/NoteEditor.tsx`、`modules/notes/src/index.ts`、`packages/server/src/profiles.ts`。
 > 标记：**【事实】** 读代码核实过；**【已定】** 以前的文档里 Bruce 定过的；**【建议】** 本文的提案；**【没核实】** 动手前要查。
 
 ## 0. 结论

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { composerDraft } from "../src/composerDraft.ts";
+import { composerDraft } from "../src/conversation/composerDraft.ts";
 
 test("a late upload and send finish in their original session without clearing newer edits", () => {
   const a = composerDraft("session-a"), b = composerDraft("session-b");

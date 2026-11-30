@@ -11,7 +11,7 @@ import type { PageDetail } from "@zirma/module-notes/types";
 import { getLocale, t } from "../../i18n/index.ts";
 import { Icon } from "../../shell/icons.tsx";
 import type { About, PageLine } from "../../shell/about.ts";
-import { Markdown } from "../../Markdown.tsx";
+import { Markdown } from "../../markdown/Markdown.tsx";
 import { useLiveText } from "../../live.ts";
 import { translateTo, type AskKind, type Selected } from "./ask.ts";
 import type { EditorHandle } from "./NoteEditor.tsx";
