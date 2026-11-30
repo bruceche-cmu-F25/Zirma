@@ -1,23 +1,25 @@
 <!doctype html>
 <!--
-  Zirma: Notes and a course (2026-11-30). A prototype for docs/design/notes-study.md (draft, not approved).
+  Zirma: Notes and files (2026-11-30, v0.4). A prototype for docs/design/notes-study.md (v0.4: sections 4 and 5 not
+  approved yet).
   No build step; the pages and the slides are made up, and scripts stand in for the model.
     Slides   a lecture page with your own notes; "Drop the slides" puts a PDF in it and the row at the top offers to
              tidy the page with it. Your lines stay word for word; lines from the slides carry p.N at the end (a link
              to that page of the PDF) and read a shade lighter. "Only mine" folds them away. Undo, the original, and
              a result held back when you typed meanwhile, as in Z2.
-    Batch    "Drop a batch" on the course: a list first (names, order, scans, a match to a page you have), then one
-             page per file in the background, with progress, stop and undo of the whole batch.
-    Review   the course's "..." menu: the scope first, then a page in Zirma's layer: each lecture, links between
-             lectures, what you noted as unclear (answered by the slides or still open), what disagrees. Every line
-             has a source. The strip's "Questions" shows option B (not recommended).
+    Batch    "Drop a batch" on a page: a list first (names = the file names, order by the number in them, scans, a
+             match to a page you have), then one page per file in the background, with progress, stop and undo.
+    Gather   a page's "..." menu, "Gather into a page": the scope, then a "way" (what to get from each page and how to
+             lay out the page). Ways are the user's: the strip's "Ways" lists them to add, edit, delete; three samples
+             (a review outline, what each page covers, terms and formulas). The page in Zirma's layer takes the way's
+             shape; every line has a source. Review is one way, not the feature.
   The interface switches between Chinese and English; the notes and slides are Chinese only.
 -->
 <html lang="zh-CN" data-theme="paper">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Zirma：笔记和课</title>
+<title>Zirma：笔记和文件</title>
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="tokens.css">
 <style>
@@ -155,7 +157,28 @@ svg.i { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor;
 .pr .num { flex: none; width: 18px; color: var(--alf); font-size: .75rem; font-weight: 650; text-align: center; }
 .pr .dim { flex: none; color: var(--muted); font-size: .75rem; }
 
-/* Zirma's review page */
+/* Gathering into a page: the way picker (the app's own Select, not a native one), the way's words, the ways list */
+.fl-lab { display: block; margin: 14px 0 5px; color: var(--muted); font-size: .75rem; }
+.sel { position: relative; }
+.sel-btn { width: 100%; height: 34px; display: flex; align-items: center; gap: 8px; padding: 0 10px; border-radius: 9px; background: var(--paper); box-shadow: inset 0 0 0 1px var(--line-soft); font-size: .875rem; text-align: left; }
+.sel-btn span { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.sel-btn svg { width: 13px; height: 13px; color: var(--muted); transform: rotate(90deg); }
+.sel-list { position: absolute; z-index: 5; left: 0; right: 0; top: 38px; padding: 4px; border-radius: 10px; background: var(--raise); box-shadow: var(--shadow), 0 0 0 1px var(--line); }
+.sel-list .opt { width: 100%; display: block; height: 32px; padding: 0 10px; border-radius: 7px; font-size: .875rem; text-align: left; }
+.sel-list .opt:hover, .sel-list .opt[aria-selected="true"] { background: var(--wash); }
+.way-text { width: 100%; margin-top: 8px; padding: 9px 10px; border: 0; border-radius: 9px; background: var(--paper); box-shadow: inset 0 0 0 1px var(--line-soft); color: var(--ink); font: inherit; font-size: .8125rem; line-height: 1.6; resize: vertical; outline: none; }
+.way-title { width: 100%; height: 34px; padding: 0 10px; border: 0; border-radius: 9px; background: var(--paper); box-shadow: inset 0 0 0 1px var(--line-soft); font-size: .875rem; outline: none; }
+.way-text:focus, .way-title:focus, .way-save input:focus { box-shadow: inset 0 0 0 1.5px var(--alf); }
+.way-save { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: 6px; color: var(--muted); font-size: .75rem; }
+.way-save span { flex: 1; min-width: 0; }
+.way-save input { flex: 1 1 10em; min-width: 0; height: 30px; padding: 0 9px; border: 0; border-radius: 8px; background: var(--paper); box-shadow: inset 0 0 0 1px var(--line-soft); font-size: .8125rem; outline: none; }
+.ways { display: flex; flex-direction: column; margin-top: 8px; }
+.way-row { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 9px 8px; border-radius: 9px; text-align: left; }
+.way-row:hover { background: var(--wash); }
+.way-row b { font-weight: 600; font-size: .875rem; }
+.way-row span { max-width: 100%; color: var(--muted); font-size: .75rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+
+/* Zirma's gathered page */
 .rv h2 { margin: 26px 0 6px; font-size: 1.1875rem; font-weight: 650; }
 .rv h4 { margin: 12px 0 2px; color: var(--muted); font-size: .8125rem; font-weight: 600; }
 .zl { position: relative; display: flex; align-items: flex-start; gap: 6px; padding: 1px 30px 1px 0; border-radius: 6px; }
@@ -354,18 +377,18 @@ const P20_TIDIED = [
 
 /* ── The batch: files dropped on the course, as the list shows them ── */
 const LECTURES = [
-  { n: 1, file: "第01讲 绪论.pdf", guess: "第 1 讲 绪论", name: "第 1 讲 绪论", pages: 24, lines: [["这门课讲有监督学习、无监督学习和模型评估", 3], ["有监督：给了标签，学一个从 x 到 y 的映射", 6], ["评分：作业 30%，期中 20%，期末 50%", 22]] },
-  { n: 2, file: "L02-线代与概率回顾.pdf", guess: "第 2 讲 线代与概率回顾", name: "第 2 讲 线性代数和概率回顾", pages: 30, lines: [["矩阵求导的几条常用公式：∂(xᵀAx)/∂x = (A + Aᵀ)x", 7], ["贝叶斯公式 P(A|B) = P(B|A)P(A) / P(B)", 18], ["期望的线性：E[aX + bY] = aE[X] + bE[Y]", 21]] },
-  { n: 3, file: "L03-线性回归.pdf", guess: "第 3 讲 线性回归", name: "第 3 讲 线性回归", pages: 28, match: "p3" },
-  { n: 4, file: "lecture04_logistic.pdf", guess: "第 4 讲 logistic", name: "第 4 讲 逻辑回归", pages: 26, lines: [["用 sigmoid 把 w·x 压到 0 到 1 之间，当成概率", 4], ["损失是交叉熵，没有闭式解，用梯度下降", 11], ["决策边界 w·x = 0 是一条直线", 15]] },
-  { n: 5, file: "第5讲 过拟合.pdf", guess: "第 5 讲 过拟合", name: "第 5 讲 过拟合和交叉验证", pages: 22, lines: [["训练误差小、测试误差大就是过拟合", 3], ["k 折交叉验证：分 k 份，轮流留一份做验证", 12], ["偏差和方差此消彼长", 17]] },
-  { n: 6, file: "06 决策树.pdf", guess: "第 6 讲 决策树", name: "第 6 讲 决策树", pages: 27, lines: [["每一步选让信息增益最大的特征来分", 8], ["基尼系数是另一种量不纯度的办法", 12], ["剪枝防止过拟合", 20]] },
-  { n: 7, file: "第07讲 神经网络(扫描).pdf", guess: "第 7 讲 神经网络", name: "第 7 讲 神经网络", pages: 19, scan: true },
-  { n: 8, file: "第08讲 正则化.pdf", guess: "第 8 讲 正则化", name: "第 8 讲 正则化", pages: 25, match: "p8" },
-  { n: 9, file: "lecture09-naive-bayes.pdf", guess: "第 9 讲 naive bayes", name: "第 9 讲 朴素贝叶斯", pages: 21, lines: [["假设给定类别时各个特征相互独立", 5], ["拉普拉斯平滑：每个计数加一，避免概率为 0", 14]] },
-  { n: 10, file: "L10 kNN.pdf", guess: "第 10 讲 kNN", name: "第 10 讲 k 近邻", pages: 16, lines: [["找最近的 k 个点投票", 3], ["k 小容易过拟合，k 大边界太平", 9], ["特征要先标准化，不然距离被大的特征占满", 12]] },
-  { n: 11, file: "第11讲 聚类.pdf", guess: "第 11 讲 聚类", name: "第 11 讲 聚类", pages: 29, lines: [["k-means：分配到最近的中心，再重算中心，直到不变", 6], ["结果依赖初始中心，k-means++ 选得更分散", 15], ["肘部法选 k", 22]] },
-  { n: 12, file: "第12讲 PCA.pdf", guess: "第 12 讲 PCA", name: "第 12 讲 主成分分析", pages: 24, lines: [["找方差最大的方向投影", 4], ["主成分就是协方差矩阵的特征向量", 10], ["按特征值大小留前几个，看累计解释的方差", 17]] },
+  { n: 1, file: "第01讲 绪论.pdf", guess: "第01讲 绪论", name: "第01讲 绪论", pages: 24, lines: [["这门课讲有监督学习、无监督学习和模型评估", 3], ["有监督：给了标签，学一个从 x 到 y 的映射", 6], ["评分：作业 30%，期中 20%，期末 50%", 22]] },
+  { n: 2, file: "L02-线代与概率回顾.pdf", guess: "L02 线代与概率回顾", name: "L02 线代与概率回顾", pages: 30, lines: [["矩阵求导的几条常用公式：∂(xᵀAx)/∂x = (A + Aᵀ)x", 7], ["贝叶斯公式 P(A|B) = P(B|A)P(A) / P(B)", 18], ["期望的线性：E[aX + bY] = aE[X] + bE[Y]", 21]] },
+  { n: 3, file: "L03-线性回归.pdf", guess: "L03 线性回归", name: "L03 线性回归", pages: 28, match: "p3" },
+  { n: 4, file: "lecture04_logistic.pdf", guess: "lecture04 logistic", name: "lecture04 logistic", pages: 26, lines: [["用 sigmoid 把 w·x 压到 0 到 1 之间，当成概率", 4], ["损失是交叉熵，没有闭式解，用梯度下降", 11], ["决策边界 w·x = 0 是一条直线", 15]] },
+  { n: 5, file: "第5讲 过拟合.pdf", guess: "第5讲 过拟合", name: "第5讲 过拟合", pages: 22, lines: [["训练误差小、测试误差大就是过拟合", 3], ["k 折交叉验证：分 k 份，轮流留一份做验证", 12], ["偏差和方差此消彼长", 17]] },
+  { n: 6, file: "06 决策树.pdf", guess: "06 决策树", name: "06 决策树", pages: 27, lines: [["每一步选让信息增益最大的特征来分", 8], ["基尼系数是另一种量不纯度的办法", 12], ["剪枝防止过拟合", 20]] },
+  { n: 7, file: "第07讲 神经网络(扫描).pdf", guess: "第07讲 神经网络(扫描)", name: "第07讲 神经网络(扫描)", pages: 19, scan: true },
+  { n: 8, file: "第08讲 正则化.pdf", guess: "第08讲 正则化", name: "第08讲 正则化", pages: 25, match: "p8" },
+  { n: 9, file: "lecture09-naive-bayes.pdf", guess: "lecture09 naive bayes", name: "lecture09 naive bayes", pages: 21, lines: [["假设给定类别时各个特征相互独立", 5], ["拉普拉斯平滑：每个计数加一，避免概率为 0", 14]] },
+  { n: 10, file: "L10 kNN.pdf", guess: "L10 kNN", name: "L10 kNN", pages: 16, lines: [["找最近的 k 个点投票", 3], ["k 小容易过拟合，k 大边界太平", 9], ["特征要先标准化，不然距离被大的特征占满", 12]] },
+  { n: 11, file: "第11讲 聚类.pdf", guess: "第11讲 聚类", name: "第11讲 聚类", pages: 29, lines: [["k-means：分配到最近的中心，再重算中心，直到不变", 6], ["结果依赖初始中心，k-means++ 选得更分散", 15], ["肘部法选 k", 22]] },
+  { n: 12, file: "第12讲 PCA.pdf", guess: "第12讲 PCA", name: "第12讲 PCA", pages: 24, lines: [["找方差最大的方向投影", 4], ["主成分就是协方差矩阵的特征向量", 10], ["按特征值大小留前几个，看累计解释的方差", 17]] },
   { n: 0, file: "期中复习.pptx", pptx: true },
 ];
 /* What tidying a page you already had with the batch's file adds (the file matched it). */
@@ -393,10 +416,11 @@ function fresh() {
     edited: {},          // page → typed in while Zirma was tidying it
     onlyMine: false,
     told: false,         // the one-time line about sending to the model
-    batch: null, review: null, removed: new Set(),
+    batch: null, gather: null, removed: new Set(),
+    ways: sampleWays(), wayEdit: null,
   };
 }
-let S = { lang: params.get("lang") === "en" ? "en" : "zh", narrow: params.has("narrow"), quiz: "none", drawer: false, ...fresh() };
+let S = { lang: params.get("lang") === "en" ? "en" : "zh", narrow: params.has("narrow"), drawer: false, ...fresh() };
 const page = (id = S.at) => S.pages[id];
 const kids = (id) => Object.values(S.pages).filter((p) => p.parent === id && !p.zirma).sort((a, b) => (a.n ?? 99) - (b.n ?? 99) || a.title.localeCompare(b.title));
 const isMat = (b) => b.t === "li" && b.f;
@@ -409,11 +433,11 @@ const stopAll = () => { for (const id of timers) clearTimeout(id); timers.clear(
 /* ── The strip ── */
 function renderProto() {
   const b = (a, label, on) => `<button type="button" data-a="${a}"${on === undefined ? "" : ` aria-pressed="${on}"`}>${label}</button>`;
-  $("#proto").innerHTML = `<b>${t("笔记和课", "Notes and a course")}</b>`
+  $("#proto").innerHTML = `<b>${t("笔记和文件", "Notes and files")}</b>`
     + b("lang:zh", "中文", S.lang === "zh") + b("lang:en", "English", S.lang === "en")
     + `<span class="lab">${t("宽窄", "Width")}</span>` + b("w:wide", t("宽", "Wide"), !S.narrow) + b("w:narrow", t("窄", "Narrow"), S.narrow)
-    + `<span class="lab">${t("试试", "Try")}</span>` + b("try:slides", t("1 拖进课件", "1 Drop the slides")) + b("try:batch", t("2 拖进一批", "2 Drop a batch")) + b("try:review", t("3 复习", "3 Review"))
-    + `<span class="lab">${t("出题（待定）", "Questions (open)")}</span>` + b("quiz:none", t("不出", "None"), S.quiz === "none") + b("quiz:b", t("B 自己问自己", "B Ask yourself"), S.quiz === "b")
+    + `<span class="lab">${t("试试", "Try")}</span>` + b("try:slides", t("1 拖进课件", "1 Drop the slides")) + b("try:batch", t("2 拖进一批", "2 Drop a batch")) + b("try:gather", t("3 汇成一页", "3 Gather"))
+    + `<span class="lab"></span>` + b("ways", t("做法", "Ways"))
     + `<span class="lab"></span>` + b("reset", t("重来", "Start over"));
 }
 
@@ -470,18 +494,19 @@ function bannerHtml(p) {
       const head = bn.stopped ? t("停了 · ", "Stopped · ") : "";
       return `<div class="tidy">${z}<span class="go">${head}${parts.join(" · ")}</span><span class="acts">${bn.stopped ? btn("batch:go", t("接着做", "Go on")) : ""}${btn("batch:undo", t("撤回这一批", "Undo the batch"))}${close}</span></div>`;
     }
-    case "review": {
+    case "gather": {
       const pct = Math.round((bn.i / bn.n) * 100);
-      const say = bn.i < bn.n - 1 ? t(`在复习第 ${bn.i + 1} / ${bn.n - 1} 讲 · ${esc(bn.name)}`, `Reviewing ${bn.i + 1} of ${bn.n - 1} · ${esc(bn.name)}`) : t("把各讲合起来…", "Putting the lectures together…");
-      return `<div class="tidy busy">${z}<span class="go">${say}</span><span class="acts">${btn("review:stop", t("停", "Stop"))}</span><span class="bar"><i style="width:${pct}%"></i></span></div>`;
+      const say = bn.i < bn.n - 1 ? t(`在读第 ${bn.i + 1} / ${bn.n - 1} 页 · 《${esc(bn.name)}》`, `Reading ${bn.i + 1} of ${bn.n - 1} · “${esc(bn.name)}”`) : t("在合起来…", "Putting it together…");
+      return `<div class="tidy busy">${z}<span class="go">${say}</span><span class="acts">${btn("gather:stop", t("停", "Stop"))}</span><span class="bar"><i style="width:${pct}%"></i></span></div>`;
     }
+    case "gathered": return `<div class="tidy">${z}<span class="go">${t(`《${esc(bn.title)}》做好了`, `“${esc(bn.title)}” is ready`)}</span><span class="acts"><button type="button" class="btn pri" data-go="${bn.page}">${t("打开", "Open")}</button>${close}</span></div>`;
   }
   return "";
 }
 
 function renderPage() {
   const p = page();
-  if (p.zirma) return renderReview(p);
+  if (p.zirma) return renderGathered(p);
   const hasMat = p.blocks.some(isMat);
   const sub = kids(p.id);
   const meta = [];
@@ -614,7 +639,7 @@ function showBatchList() {
   const chars = picked.reduce((n, l) => n + l.pages * 1150, 0);
   const wan = (chars / 10000).toFixed(0);
   openCard(t(`放进《机器学习》下面，一份一页`, `Into “机器学习”, one page per file`),
-    `<div class="note">${t("按文件名里的讲数排好了。名字能改；Zirma 读过以后会照内容再起一次，你改过的不动。", "Sorted by the lecture number in each file name. Names can be changed; Zirma names them again from what they say, except the ones you changed.")}</div><div class="fl">${rows}</div>`,
+    `<div class="note">${t("按文件名里的编号排好了。页名就是文件名，能改。", "Sorted by the number in each file name. Page names are the file names, and can be changed.")}</div><div class="fl">${rows}</div>`,
     `<span class="say">${t(`会把 ${picked.length} 份的字（约 ${wan} 万字）发给你选的模型`, `Sends the text of ${picked.length} files (about ${(chars / 1000).toFixed(0)}k characters) to the model you chose`)}</span><button type="button" class="btn ghost" data-a="card:close">${t("取消", "Cancel")}</button><button type="button" class="btn pri" data-a="batch:start"${L.some((l) => l.on) ? "" : " disabled"}>${t(`开始（${L.filter((l) => l.on).length} 份）`, `Start (${L.filter((l) => l.on).length})`)}</button>`);
 }
 function startBatch() {
@@ -642,7 +667,8 @@ function stepBatch() {
       B.tidied.push(l.match);
     } else {
       const blocks = [FILE(l.file, l.pages, !!l.scan)];
-      if (!l.scan) { blocks.push(H("这一讲讲了什么")); for (const [x, pg] of l.lines) blocks.push(M(x, l.file, pg)); }
+      // What the user's tidying rules say a page of one file starts with (their text; the sample says this).
+      if (!l.scan) { blocks.push(H("这份文件讲了什么")); for (const [x, pg] of l.lines) blocks.push(M(x, l.file, pg)); }
       S.pages[id] = { id, title: l.edited ? l.title : l.name, parent: "ml", n: l.n, blocks, fresh: true };
       S.banner[id] = l.scan ? { kind: "scan", f: l.file } : { kind: "kept", f: l.file };
       B.made.push(id);
@@ -671,7 +697,24 @@ function undoBatch() {
   toast(t(`${n} 页进了废纸篓，能找回；文件还在 Attachments/`, `${n} pages went to the trash and can come back; the files stay in Attachments/`));
 }
 
-/* ── Flow 3: review a course ── */
+/* ── Flow 3: gather a page's pages into one page, the way the user picks (notes-study.md 5, v0.4) ── */
+/** The ways a new install starts with: samples, each the user's to change or delete. `kind` says which stand-in
+ * draws its page here (the model does in the app); a way the user writes is drawn by the plain stand-in. */
+function sampleWays() {
+  // The samples are written in the language the app speaks when they are made (then they are the user's words).
+  const zh = (window.protoLang ?? (params.get("lang") === "en" ? "en" : "zh")) === "zh";
+  return [
+    { id: "w1", kind: "outline", name: zh ? "复习提纲" : "Review outline", text: zh
+      ? "每一页取最值得记住的三到六个要点；我记下没懂的地方（像在问问题、写着没懂的行），文件里有没有答案；我写的和文件说的不一样的地方。\n整页：每一页一节，然后一节页和页之间的联系，然后没懂的（分有答案的和还没解开的），最后对不上的。"
+      : "From each page, the three to six points most worth remembering; what I noted as unclear (lines that ask, or say I didn't get it) and whether the files answer it; where what I wrote and the files differ.\nThe page: a section per page, then how the pages link, then what was unclear (answered, still open), then what disagrees." },
+    { id: "w2", kind: "covered", name: zh ? "每页讲了什么" : "What each page covers", text: zh
+      ? "每一页取三五行，说它讲了什么。\n整页：每一页一节，按顺序。"
+      : "Three to five lines on what each page covers.\nThe page: a section per page, in order." },
+    { id: "w3", kind: "terms", name: zh ? "名词和公式表" : "Terms and formulas", text: zh
+      ? "每一页取它定义的名词和公式，一个一行，写清是什么。\n整页：名词一节、公式一节。"
+      : "The terms and formulas each page defines, one a line, saying what it is.\nThe page: terms, then formulas." },
+  ];
+}
 function scopeOf(cid) {
   const ks = kids(cid);
   const files = ks.flatMap((k) => filesIn(k));
@@ -679,44 +722,65 @@ function scopeOf(cid) {
   const chars = ks.length * 1500 + (files.length - unread) * 28000;
   return { ks, files: files.length, unread, chars };
 }
-function showReviewScope() {
+/** The card: what would be read, which way, the page's name. `way` null: written for this time. */
+function showGather(course = "ml", wayId = S.ways[0]?.id ?? null) {
   stopAll();
-  S.at = "ml"; S.drawer = false; render();
-  const s = scopeOf("ml");
-  openCard(t("复习《机器学习》", "Review “机器学习”"),
+  S.at = course; S.drawer = false; render();
+  const way = S.ways.find((w) => w.id === wayId) ?? null;
+  const ct = S.pages[course].title;
+  S.gatherCard = { course, way: way?.id ?? null, text: way?.text ?? "", title: `${ct} · ${way?.name ?? t("汇总", "Gathered")}`, titleEdited: false, edited: false, open: false, naming: false };
+  drawGatherCard();
+}
+function drawGatherCard() {
+  const G = S.gatherCard, s = scopeOf(G.course);
+  const way = S.ways.find((w) => w.id === G.way);
+  const label = way ? esc(way.name) : t("这一次自己写", "Write it for this time");
+  const options = S.ways.map((w) => `<button type="button" class="opt" data-way="${w.id}" aria-selected="${w.id === G.way}">${esc(w.name)}</button>`).join("")
+    + `<button type="button" class="opt" data-way="" aria-selected="${!G.way}">${t("这一次自己写", "Write it for this time")}</button>`;
+  openCard(t(`汇成一页：《${esc(S.pages[G.course].title)}》下面的页`, `Gather the pages under “${esc(S.pages[G.course].title)}”`),
     `<div class="scope">
       <div><span>${t("这一页下面的页", "Pages under it")}</span><b>${s.ks.length}</b></div>
-      <div><span>${t("里面放着的材料", "Files in them")}</span><b>${s.files}</b></div>
+      <div><span>${t("里面放着的文件", "Files in them")}</span><b>${s.files}</b></div>
       <div><span>${t("读不出字的", "Can't be read")}</span><b>${s.unread}</b></div>
     </div>
-    <div class="note" style="margin-top:12px">${t("Zirma 一讲一讲读，再合起来，做成「Zirma 整理的」里的一页。每一行都有出处。不会自己更新，想更新就再做一次。", "Zirma reads one lecture at a time, then puts them together into a page under “Kept by Zirma”. Every line has a source. It won't update by itself; do it again when you want.")}</div>`,
-    `<span class="say">${t(`会把这些字（约 ${(s.chars / 10000).toFixed(0)} 万字）发给你选的模型，分 ${s.ks.length + 1} 步做`, `Sends this text (about ${(s.chars / 1000).toFixed(0)}k characters) to the model you chose, in ${s.ks.length + 1} steps`)}</span><button type="button" class="btn ghost" data-a="card:close">${t("取消", "Cancel")}</button><button type="button" class="btn pri" data-a="review:start">${t("开始", "Start")}</button>`);
+    <label class="fl-lab">${t("做法", "Way")}</label>
+    <div class="sel"><button type="button" class="sel-btn" data-a="sel" aria-expanded="${G.open}"><span>${label}</span>${ICON.tw}</button>${G.open ? `<div class="sel-list" role="listbox">${options}</div>` : ""}</div>
+    <textarea class="way-text" data-gtext rows="5" placeholder="${t("要什么：每一页里取什么，整页怎么排", "What you want: what to get from each page, how to lay out the page")}">${esc(G.text)}</textarea>
+    ${G.edited && G.text.trim() ? (G.naming
+      ? `<div class="way-save"><input data-gname placeholder="${t("做法的名字", "The way's name")}" value="${esc(way ? `${way.name} 2` : "")}"><button type="button" class="btn" data-a="gather:saveway">${t("存", "Save")}</button></div>`
+      : `<div class="way-save"><span>${t("这一次改过了", "Changed for this time")}</span><button type="button" class="btn ghost" data-a="gather:name">${t("存成做法", "Save as a way")}</button></div>`) : ""}
+    <label class="fl-lab">${t("页名", "Page name")}</label>
+    <input class="way-title" data-gtitle value="${esc(G.title)}">
+    <div class="note" style="margin-top:10px">${t("Zirma 一页一页读（连同页里的文件），再照做法合起来，写进「Zirma 整理的」里的一页。每一行都有出处，你的页一个字不动。不会自己更新。", "Zirma reads one page at a time (with its files), then puts them together the way you chose, into a page under “Kept by Zirma”. Every line has a source; your pages are not touched. It won't update by itself.")}</div>`,
+    `<span class="say">${t(`会把这些字（约 ${(s.chars / 10000).toFixed(0)} 万字）发给你选的模型，分 ${s.ks.length + 1} 步做`, `Sends this text (about ${(s.chars / 1000).toFixed(0)}k characters) to the model you chose, in ${s.ks.length + 1} steps`)}</span><button type="button" class="btn ghost" data-a="card:close">${t("取消", "Cancel")}</button><button type="button" class="btn pri" data-a="gather:start"${G.text.trim() && G.title.trim() ? "" : " disabled"}>${t("开始", "Start")}</button>`);
 }
-function startReview() {
+function startGather() {
+  const G = S.gatherCard;
   closeCard();
-  const ks = kids("ml");
-  const prev = S.pages.rv?.count;
-  S.review = { ks, i: 0, prev };
-  stepReview();
+  const way = S.ways.find((w) => w.id === G.way);
+  // The stand-in draws a sample's page by its kind; a way changed for this time, or written by the user, by the plain one.
+  const kind = way && !G.edited ? way.kind : "custom";
+  S.gather = { course: G.course, ks: kids(G.course), i: 0, kind, wayName: way?.name ?? t("这一次自己写的", "Written for this time"), wayText: G.text, wayId: G.way, title: G.title.trim() };
+  stepGather();
 }
-function stepReview() {
-  const R = S.review;
+function stepGather() {
+  const R = S.gather;
   if (!R) return;
   const n = R.ks.length + 1;
   if (R.i >= n) {
-    delete S.banner.ml;
-    const added = R.prev != null && R.ks.length > R.prev ? R.ks.length - R.prev : 0;
-    S.pages.rv = { id: "rv", title: "机器学习 · 复习", zirma: true, course: "ml", count: R.ks.length, at: new Date(), added };
+    const id = `g:${R.title}`;
+    S.pages[id] = { id, title: R.title, zirma: true, course: R.course, kind: R.kind, wayName: R.wayName, wayText: R.wayText, wayId: R.wayId, at: new Date() };
+    S.banner[R.course] = { kind: "gathered", title: R.title, page: id };
     S.removed = new Set();
-    S.review = null; S.at = "rv"; render(); $("#scroll").scrollTop = 0; return;
+    S.gather = null; render(); return;
   }
-  S.banner.ml = { kind: "review", i: R.i, n, name: R.ks[R.i]?.title ?? "" };
+  S.banner[R.course] = { kind: "gather", i: R.i, n, name: R.ks[R.i]?.title ?? "" };
   render();
-  later(() => { R.i++; stepReview(); }, R.i < R.ks.length ? 420 : 900);
+  later(() => { R.i++; stepGather(); }, R.i < R.ks.length ? 380 : 800);
 }
 
-/* The review page, built from what the course's pages hold now (a stand-in for the model). */
-function renderReview(rp) {
+/* The gathered page: a stand-in for the model, shaped by the way (the app's model follows the way's own words). */
+function renderGathered(rp) {
   const ks = kids(rp.course);
   const srcs = [];
   const sref = (id) => { let i = srcs.indexOf(id); if (i < 0) { srcs.push(id); i = srcs.length - 1; } return `<span class="s" data-go="${id}" title="${esc(S.pages[id]?.title)}">${i + 1}</span>`; };
@@ -724,68 +788,74 @@ function renderReview(rp) {
   let key = 0;
   const line = (inner) => { const k = `l${key++}`; return S.removed.has(k) ? "" : `<div class="zl" data-k="${k}"><span class="bul"></span><span class="tx">${inner}</span><button type="button" class="x" data-a="zx" aria-label="${t("不对，删掉这行", "Not right, remove this line")}">${ICON.x}</button></div>`; };
   const pn = (f, p) => `<span class="pn" data-slide="${esc(f)}|${p}" title="${esc(f)}">p.${p}</span>`;
-
-  // Each lecture: its slide lines if it has them, else your lines.
-  const lec = ks.map((k) => {
-    const m = k.blocks.filter(isMat).filter((b) => !b.w).slice(0, 4);
-    const y = mine(k.blocks).filter((b) => !/[？?]|没懂|没听懂|没跟上/.test(b.x)).slice(0, 3);
-    const items = m.length ? m.map((b) => line(`${esc(b.x)}${sref(k.id)}${pn(b.f, b.p)}`)) : y.map((b) => line(`${esc(b.x)}${sref(k.id)}`));
-    const scan = filesIn(k).some((f) => f.scan) && !m.length && !y.length;
-    const first = (m[0] ?? y[0])?.x ?? t("扫描件，没读", "A scan, not read");
-    return `<div class="lec" data-lec="${k.id}"><button type="button" data-a="lec">${ICON.tw}<b>${esc(k.title)}</b><span>${esc(first)}</span></button><div class="in" hidden>${scan ? `<div class="zl"><span class="tx" style="color:var(--muted)">${t("这一讲的课件是扫描件，没读；这一页也没有你写的字", "This lecture's file is a scan and wasn't read; the page has none of your words either")}</span></div>` : items.join("")}</div></div>`;
-  }).join("");
-
-  // Between lectures: only when the pages it names are there.
-  const links = [
-    [["p8", "p20"], "第 8 讲的 L2 正则和第 20 讲软间隔里的 C 是同一种取舍：拟合得紧，还是边界简单"],
-    [["p3", "b4", "p15"], "第 3 讲的梯度下降，在第 4 讲逻辑回归和第 15 讲 EM 的 M 步里都在用"],
-    [["b5", "p8"], "第 5 讲的交叉验证就是第 8 讲选 λ 的办法"],
-    [["b10", "p20"], "k 近邻（第 10 讲）和 RBF 核（第 20 讲）都靠「离得近就像」，都要先把特征标准化"],
-  ].filter(([ids]) => ids.filter((id) => S.pages[id]).length >= 2)
-    .map(([ids, x]) => line(`${esc(x)}${ids.filter((id) => S.pages[id]).map(sref).join("")}`)).join("");
-
-  // What you noted as unclear: answered by a file in that page, or still open.
-  const unclear = [
-    { id: "p20", q: "margin = 2/||w||  ??为什么是这个", f: F20, p: 5, a: "课件推了一遍：支持向量上 |w·x+b| = 1，两边各 1/‖w‖" },
-    { id: "p20", q: "没听懂 kernel trick", f: F20, p: 22, a: "对偶里只有内积，换成 K(xᵢ, xⱼ) 就不用算高维映射" },
-    { id: "p3", q: "正规方程？矩阵求逆那里没跟上", f: "L03-线性回归.pdf", p: 9, a: "令梯度为 0 得 θ = (XᵀX)⁻¹Xᵀy" },
-    { id: "p15", q: "为什么一定收敛？没懂", f: null },
-  ].filter((u) => S.pages[u.id]);
-  const solved = unclear.filter((u) => u.f && has(u.id, u.f));
-  const open = unclear.filter((u) => !solved.includes(u));
-  const solvedHtml = solved.map((u) => line(`<span class="q">「${esc(u.q)}」</span> → ${esc(u.a)}${sref(u.id)}${pn(u.f, u.p)}`)).join("");
-  const openHtml = open.map((u) => line(`<span class="q">「${esc(u.q)}」</span> · ${has(u.id) ? t("这一页的材料里没讲", "the page's file doesn't cover it") : t("这一页里还没有材料", "no file in this page yet")}${sref(u.id)}`)).join("");
-
-  const disagree = has("p20", F20) ? line(`<span class="wl">${t("对不上", "Disagrees")}</span>${t("第 20 讲你写「γ 越大越平滑」，课件写 γ 越大，边界越弯", "Lecture 20: you wrote “γ 越大越平滑”; the slides say a larger γ bends the boundary")}${sref("p20")}${pn(F20, 25)}`) : "";
-
-  // Option B (open question): a few questions per lecture, answers folded, with their source.
-  let quiz = "";
-  if (S.quiz === "b") {
-    const qs = [
-      ["p20", "为什么间隔是 2/‖w‖？", "支持向量上 |w·x+b| = 1，到超平面的距离各是 1/‖w‖", F20, 5],
-      ["p20", "对偶问题里为什么能用核函数？", "对偶里数据只以内积出现，可以换成 K(xᵢ, xⱼ)", F20, 22],
-      ["p8", "为什么 L1 会让一些 w 正好是 0？", "L1 的等高线是菱形，最优点常落在角上", "第08讲 正则化.pdf", 11],
-      ["p3", "正规方程是怎么来的？", "令 ∇J = 0，得 XᵀXθ = Xᵀy", "L03-线性回归.pdf", 9],
-    ].filter(([id, , , f]) => has(id, f));
-    quiz = `<h2>${t("自己问自己", "Ask yourself")} <span class="tag">${t("待定 · B", "Open · B")}</span></h2><div class="note" style="color:var(--muted);font-size:.8125rem;margin-bottom:6px">${t("不打分，不记录。答案折着，点开才看。", "No score, nothing recorded. Answers stay folded until you open them.")}</div>`
-      + (qs.length ? qs.map(([id, q, a, f, p]) => `<details class="qa"><summary>${esc(q)}${sref(id)}</summary><div class="ans">${esc(a)}${pn(f, p)}</div></details>`).join("") : `<div class="zl"><span class="tx" style="color:var(--muted)">${t("页里还没有材料，没有可问的", "No files in the pages yet, nothing to ask")}</span></div>`);
+  const sec = (title, body) => (body ? `<h2>${title}</h2>${body}` : "");
+  /** A page's lines: from its files if it has them, else the user's own. */
+  const linesOf = (k, most) => {
+    const m = k.blocks.filter(isMat).filter((b) => !b.w).slice(0, most);
+    const y = mine(k.blocks).filter((b) => !/[？?]|没懂|没听懂|没跟上/.test(b.x)).slice(0, most);
+    return m.length ? m.map((b) => line(`${esc(b.x)}${sref(k.id)}${pn(b.f, b.p)}`)) : y.map((b) => line(`${esc(b.x)}${sref(k.id)}`));
+  };
+  let body = "";
+  if (rp.kind === "outline") {
+    const per = ks.map((k) => sec(esc(k.title), linesOf(k, 4).join(""))).join("");
+    const links = [
+      [["p8", "p20"], "第 8 讲的 L2 正则和第 20 讲软间隔里的 C 是同一种取舍：拟合得紧，还是边界简单"],
+      [["p3", "b4", "p15"], "第 3 讲的梯度下降，在第 4 讲逻辑回归和第 15 讲 EM 的 M 步里都在用"],
+      [["b5", "p8"], "第 5 讲的交叉验证就是第 8 讲选 λ 的办法"],
+    ].filter(([ids]) => ids.filter((id) => S.pages[id]).length >= 2).map(([ids, x]) => line(`${esc(x)}${ids.filter((id) => S.pages[id]).map(sref).join("")}`)).join("");
+    const unclear = [
+      { id: "p20", q: "margin = 2/||w||  ??为什么是这个", f: F20, p: 5, a: "课件推了一遍：支持向量上 |w·x+b| = 1，两边各 1/‖w‖" },
+      { id: "p3", q: "正规方程？矩阵求逆那里没跟上", f: "L03-线性回归.pdf", p: 9, a: "令梯度为 0 得 θ = (XᵀX)⁻¹Xᵀy" },
+      { id: "p15", q: "为什么一定收敛？没懂", f: null },
+    ].filter((u) => S.pages[u.id]);
+    const solved = unclear.filter((u) => u.f && has(u.id, u.f)), open = unclear.filter((u) => !solved.includes(u));
+    const disagree = has("p20", F20) ? line(`<span class="wl">${t("对不上", "Disagrees")}</span>${t("第 20 讲你写「γ 越大越平滑」，课件写 γ 越大，边界越弯", "Lecture 20: you wrote “γ 越大越平滑”; the slides say a larger γ bends the boundary")}${sref("p20")}${pn(F20, 25)}`) : "";
+    body = per + sec(t("页和页之间", "Between pages"), links)
+      + sec(t("你记下没懂的：材料里有答案的", "What you noted as unclear: answered by a file"), solved.map((u) => line(`<span class="q">「${esc(u.q)}」</span> → ${esc(u.a)}${sref(u.id)}${pn(u.f, u.p)}`)).join(""))
+      + sec(t("你记下没懂的：还没解开的", "What you noted as unclear: still open"), open.map((u) => line(`<span class="q">「${esc(u.q)}」</span>${sref(u.id)}`)).join(""))
+      + sec(t("对不上的", "Where they disagree"), disagree);
+  } else if (rp.kind === "covered") {
+    body = ks.map((k) => sec(esc(k.title), linesOf(k, 3).join(""))).join("");
+  } else if (rp.kind === "terms") {
+    const terms = [
+      ["p20", "支持向量：间隔边界上的点，只有它们的 αᵢ 大于 0", F20, 14],
+      ["p20", "松弛变量 ξ：允许点越过间隔", F20, 18],
+      ["p8", "L1 / L2 正则：在损失里加 ‖w‖₁ 或 ‖w‖²", null, null],
+      ["b11", "k-means：分配到最近的中心，再重算中心", "第11讲 聚类.pdf", 6],
+    ].filter(([id, , f]) => S.pages[id] && (!f || has(id, f)));
+    const formulas = [
+      ["p20", "间隔 = 2/‖w‖", F20, 5],
+      ["p3", "正规方程 θ = (XᵀX)⁻¹Xᵀy", "L03-线性回归.pdf", 9],
+      ["b2", "贝叶斯公式 P(A|B) = P(B|A)P(A) / P(B)", "L02-线代与概率回顾.pdf", 18],
+    ].filter(([id, , f]) => S.pages[id] && (!f || has(id, f)));
+    const one = ([id, x, f, p]) => line(`${esc(x)}${sref(id)}${f && p ? pn(f, p) : ""}`);
+    body = sec(t("名词", "Terms"), terms.map(one).join("")) + sec(t("公式", "Formulas"), formulas.map(one).join(""));
+  } else {
+    body = `<div class="tidy">${ICON.zirma}<span class="go">${t("原型里，自己写的做法由一个简单的替身照着做：每一页取前两行。App 里是模型照你写的做。", "In the prototype a way you write is followed by a simple stand-in: two lines from each page. In the app the model follows your words.")}</span></div>`
+      + ks.map((k) => sec(esc(k.title), linesOf(k, 2).join(""))).join("");
   }
-
   const files = ks.flatMap((k) => filesIn(k)).length;
-  const meta = `<div class="meta">${ICON.zirma}<span>${t(`Zirma 整理 · 来自 ${ks.length} 页、${files} 份材料 · 今天`, `Kept by Zirma · from ${ks.length} pages and ${files} files · today`)}</span><button type="button" class="lk" data-a="review:again">${t("再做一次", "Do it again")}</button></div>`;
-  const added = rp.added ? `<div class="tidy">${ICON.zirma}<span class="go">${t(`比上次多了 ${rp.added} 讲`, `${rp.added} more lectures than last time`)}</span><span class="acts"><button type="button" class="ib" data-a="rv:seen">${ICON.x}</button></span></div>` : "";
-  const sec = (title, body, empty) => `<h2>${title}</h2>${body || `<div class="zl"><span class="tx" style="color:var(--muted)">${empty}</span></div>`}`;
-  const body = `<div class="rv">`
-    + sec(t("每一讲", "Each lecture"), lec, "")
-    + sec(t("讲和讲之间", "Between lectures"), links, t("还没找到", "None found yet"))
-    + `<h2>${t("你记下没懂的", "What you noted as unclear")}</h2>`
-    + `<h4>${t("材料里有答案的", "Answered by a file")}</h4>${solvedHtml || `<div class="zl"><span class="tx" style="color:var(--muted)">${t("还没有", "None yet")}</span></div>`}`
-    + `<h4>${t("还没解开的", "Still open")}</h4>${openHtml || `<div class="zl"><span class="tx" style="color:var(--muted)">${t("没有了", "None")}</span></div>`}`
-    + sec(t("对不上的", "Where they disagree"), disagree, t("没找到", "None found"))
-    + quiz
-    + `<div class="sec"><h3>${t("来源", "Sources")}</h3>${srcs.map((id, i) => `<button type="button" class="pr" data-go="${id}"><span class="num">${i + 1}</span><span class="nm">${esc(S.pages[id].title)}</span>${filesIn(S.pages[id]).length ? `<span class="dim">${t(`${filesIn(S.pages[id]).length} 份材料`, `${filesIn(S.pages[id]).length} file`)}</span>` : ""}</button>`).join("")}</div>`
-    + `</div>`;
-  $("#doc").innerHTML = `<div class="picon">${ICON.review}</div><h1 class="ttl">${esc(rp.title)}</h1>${meta}${added}${body}`;
+  const meta = `<div class="meta">${ICON.zirma}<span>${t(`Zirma 整理 · 来自 ${ks.length} 页、${files} 份文件 · 做法：${esc(rp.wayName)} · 今天`, `Kept by Zirma · from ${ks.length} pages and ${files} files · way: ${esc(rp.wayName)} · today`)}</span><button type="button" class="lk" data-a="gather:again">${t("再做一次", "Do it again")}</button></div>`;
+  const sources = `<div class="sec"><h3>${t("来源", "Sources")}</h3>${srcs.map((id, i) => `<button type="button" class="pr" data-go="${id}"><span class="num">${i + 1}</span><span class="nm">${esc(S.pages[id].title)}</span></button>`).join("")}</div>`;
+  $("#doc").innerHTML = `<div class="picon">${ICON.review}</div><h1 class="ttl">${esc(rp.title)}</h1>${meta}<div class="rv">${body}${sources}</div>`;
+}
+
+/* ── The ways: the user's own, in the notes' settings (here, a card) ── */
+function showWays() {
+  closeMenu();
+  const E = S.wayEdit;
+  if (E) {
+    openCard(E.id ? t("改做法", "Edit the way") : t("新建做法", "New way"),
+      `<label class="fl-lab">${t("名字", "Name")}</label><input class="way-title" data-wname value="${esc(E.name)}">
+       <label class="fl-lab">${t("要什么", "What you want")}</label><textarea class="way-text" data-wtext rows="7" placeholder="${t("每一页里取什么，整页怎么排", "What to get from each page, how to lay out the page")}">${esc(E.text)}</textarea>`,
+      `<span class="say"></span>${E.id ? `<button type="button" class="btn ghost" data-a="way:delete" style="color:var(--now)">${t("删掉", "Delete")}</button>` : ""}<button type="button" class="btn ghost" data-a="way:back">${t("取消", "Cancel")}</button><button type="button" class="btn pri" data-a="way:save">${t("存", "Save")}</button>`);
+    return;
+  }
+  const rows = S.ways.map((w) => `<button type="button" class="way-row" data-wayedit="${w.id}"><b>${esc(w.name)}</b><span>${esc(w.text.split("\n")[0])}</span></button>`).join("")
+    || `<div class="note">${t("还没有做法", "No ways yet")}</div>`;
+  openCard(t("汇成一页的做法", "Ways to gather a page"),
+    `<div class="note">${t("每个做法说每一页里取什么、整页怎么排。是你的，能新建、改、删。", "Each way says what to get from each page and how to lay out the page. They are yours to add, edit and delete.")}</div><div class="ways">${rows}</div>`,
+    `<span class="say"></span><button type="button" class="btn ghost" data-a="way:restore">${t("恢复示例", "Restore the samples")}</button><button type="button" class="btn pri" data-a="way:new">${t("新建做法", "New way")}</button>`);
 }
 
 /* ── Menus ── */
@@ -802,6 +872,15 @@ const closeMenu = () => { $("#pop").hidden = true; };
 
 /* ── Events ── */
 document.addEventListener("click", (e) => {
+  const opt = e.target.closest("[data-way]");
+  if (opt && S.gatherCard) {
+    const G = S.gatherCard, way = S.ways.find((w) => w.id === opt.dataset.way) ?? null;
+    Object.assign(G, { way: way?.id ?? null, text: way?.text ?? "", edited: false, naming: false, open: false });
+    if (!G.titleEdited) G.title = `${S.pages[G.course].title} · ${way?.name ?? t("汇总", "Gathered")}`;
+    drawGatherCard(); return;
+  }
+  const edit = e.target.closest("[data-wayedit]");
+  if (edit) { const w = S.ways.find((one) => one.id === edit.dataset.wayedit); S.wayEdit = { id: w.id, name: w.name, text: w.text }; showWays(); return; }
   const el = e.target.closest("[data-a],[data-go],[data-slide],[data-file],[data-pick]");
   if (!e.target.closest("#pop") && !e.target.closest("[data-a=more]") && !e.target.closest("[data-file]")) closeMenu();
   if (e.target === $("#modal")) { closeCard(); return; }
@@ -820,18 +899,18 @@ document.addEventListener("click", (e) => {
   if (el.dataset.pick != null) { const l = S.batchList[Number(el.dataset.pick)]; l.on = el.checked; showBatchList(); return; }
   const a = el.dataset.a;
   const [k, v] = a.split(":");
-  if (k === "lang") { S.lang = v; render(); return; }
+  if (k === "lang") { S.lang = v; window.protoLang = v; render(); return; }
   if (k === "w") { S.narrow = v === "narrow"; S.drawer = false; render(); return; }
-  if (k === "quiz") { S.quiz = v; render(); return; }
   if (a === "reset") { stopAll(); closeCard(); S = { ...S, ...fresh() }; render(); return; }
   if (a === "try:slides") { closeCard(); dropSlides(); return; }
   if (a === "try:batch") { if (S.batch) { toast(t("这一批已经放进去了，先撤回或重来", "The batch is already in; undo it or start over")); S.at = "ml"; render(); return; } dropBatch(); return; }
-  if (a === "try:review") { closeCard(); showReviewScope(); return; }
+  if (a === "try:gather") { closeCard(); showGather(); return; }
+  if (a === "ways") { S.wayEdit = null; showWays(); return; }
   if (a === "drawer") { S.drawer = !S.drawer; render(); return; }
   if (a === "more") {
     const p = page();
-    if (p.zirma) { menu(el, [{ a: "review:again", label: t("再做一次", "Do it again"), icon: ICON.review }]); return; }
-    menu(el, [{ a: "review:open", label: t("复习", "Review"), icon: ICON.review, off: !kids(p.id).length }]);
+    if (p.zirma) { menu(el, [{ a: "gather:again", label: t("再做一次", "Do it again"), icon: ICON.review }]); return; }
+    menu(el, [{ a: "gather:open", label: t("汇成一页", "Gather into a page"), icon: ICON.review, off: !kids(p.id).length }]);
     return;
   }
   closeMenu();
@@ -855,10 +934,33 @@ document.addEventListener("click", (e) => {
   if (a === "batch:stop") { stopBatch(); return; }
   if (a === "batch:go") { const B = S.batch; B.skipped = S.batchList.filter((l) => !l.on).length; stepBatch(); return; }
   if (a === "batch:undo") { undoBatch(); return; }
-  if (a === "review:open" || a === "review:again") { showReviewScope(); return; }
-  if (a === "review:start") { startReview(); return; }
-  if (a === "review:stop") { stopAll(); S.review = null; delete S.banner.ml; render(); toast(t("停了，没有做出复习页", "Stopped; no review page made")); return; }
-  if (a === "rv:seen") { page().added = 0; render(); return; }
+  if (a === "gather:open") { showGather(S.at); return; }
+  if (a === "gather:again") { const p = page(); showGather(p.course, p.wayId ?? S.ways[0]?.id); if (!p.wayId) { S.gatherCard.text = p.wayText; S.gatherCard.edited = true; S.gatherCard.way = null; } S.gatherCard.title = p.title; drawGatherCard(); return; }
+  if (a === "gather:start") { startGather(); return; }
+  if (a === "gather:stop") { stopAll(); const c = S.gather?.course; S.gather = null; if (c) delete S.banner[c]; render(); toast(t("停了，没有做出那一页", "Stopped; no page made")); return; }
+  if (a === "sel") { S.gatherCard.open = !S.gatherCard.open; drawGatherCard(); return; }
+  if (a === "gather:name") { S.gatherCard.naming = true; drawGatherCard(); return; }
+  if (a === "gather:saveway") {
+    const G = S.gatherCard, name = (document.querySelector("[data-gname]")?.value ?? "").trim();
+    if (!name) return;
+    const id = `w${Date.now()}`;
+    S.ways.push({ id, kind: "custom", name, text: G.text });
+    Object.assign(G, { way: id, edited: false, naming: false });
+    if (!G.titleEdited) G.title = `${S.pages[G.course].title} · ${name}`;
+    drawGatherCard(); toast(t(`存成了做法《${name}》`, `Saved as the way “${name}”`)); return;
+  }
+  if (a === "way:new") { S.wayEdit = { id: null, name: "", text: "" }; showWays(); return; }
+  if (a === "way:back") { S.wayEdit = null; showWays(); return; }
+  if (a === "way:save") {
+    const name = (document.querySelector("[data-wname]")?.value ?? "").trim(), text = (document.querySelector("[data-wtext]")?.value ?? "").trim();
+    if (!name || !text) return;
+    const E = S.wayEdit;
+    if (E.id) Object.assign(S.ways.find((w) => w.id === E.id), { name, text, kind: S.ways.find((w) => w.id === E.id).text === text ? S.ways.find((w) => w.id === E.id).kind : "custom" });
+    else S.ways.push({ id: `w${Date.now()}`, kind: "custom", name, text });
+    S.wayEdit = null; showWays(); return;
+  }
+  if (a === "way:delete") { const E = S.wayEdit; S.ways = S.ways.filter((w) => w.id !== E.id); S.wayEdit = null; showWays(); toast(t("删掉了", "Deleted")); return; }
+  if (a === "way:restore") { const have = new Set(S.ways.map((w) => w.id)); for (const w of sampleWays()) if (!have.has(w.id)) S.ways.push(w); showWays(); return; }
   if (a === "lec") { const box = el.closest(".lec"); const open = !box.hasAttribute("data-open"); box.toggleAttribute("data-open", open); box.querySelector(".in").hidden = !open; return; }
   if (a === "zx") { const k = el.closest(".zl").dataset.k; S.removed.add(k); const opened = [...document.querySelectorAll(".lec[data-open]")].map((x) => x.dataset.lec); render(); for (const id of opened) { const box = document.querySelector(`.lec[data-lec="${id}"]`); box?.setAttribute("data-open", ""); if (box) box.querySelector(".in").hidden = false; } toast(t("去掉了，再做一次时不加回来", "Removed; it won't come back next time")); return; }
 });
@@ -872,6 +974,16 @@ document.addEventListener("input", (e) => {
     if (S.banner[S.at]?.kind === "busy") S.edited[S.at] = true;
     return;
   }
+  if (e.target.matches?.("[data-gtext]") && S.gatherCard) {
+    const G = S.gatherCard, was = S.ways.find((w) => w.id === G.way)?.text ?? "";
+    const before = G.edited && G.text.trim();
+    G.text = e.target.value; G.edited = G.text !== was;
+    // Redrawn only when "save as a way" appears or goes, so typing keeps its place.
+    if (!!(G.edited && G.text.trim()) !== !!before) { const at = e.target.selectionStart; drawGatherCard(); const box = document.querySelector("[data-gtext]"); box.focus(); box.setSelectionRange(at, at); }
+    const start = document.querySelector("[data-a='gather:start']"); if (start) start.disabled = !(G.text.trim() && G.title.trim());
+    return;
+  }
+  if (e.target.matches?.("[data-gtitle]") && S.gatherCard) { S.gatherCard.title = e.target.value; S.gatherCard.titleEdited = true; const start = document.querySelector("[data-a='gather:start']"); if (start) start.disabled = !(S.gatherCard.text.trim() && S.gatherCard.title.trim()); return; }
   const name = e.target.dataset?.name;
   if (name != null) { const l = S.batchList[Number(name)]; l.title = e.target.value; l.edited = true; }
 });
