@@ -1,0 +1,163 @@
+<!doctype html>
+<!--
+  Zirma's panel: which geometric ground to draw the conversation on. A prototype: no build step, sample words.
+  Nine grounds side by side, all at the same strength, so only the shape differs. Each pattern is one SVG tile used
+  as a mask over a layer painted in the grid colour, so the colour still comes from the theme's tokens
+  (light, dark, every theme) and the same rule works in the app. The slider sets how strong the lines are.
+  Ideas from the usual pattern catalogues (isometric and triangle lattices, honeycomb, Truchet tiles, graph paper);
+  every tile here is drawn from scratch.
+-->
+<html lang="zh-CN" data-theme="paper">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zirma：面板背景</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="tokens.css">
+<style>
+:root { --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Segoe UI", sans-serif; --mix: 45%; }
+[data-scheme="dark"] { --mix-boost: 20%; }
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--ink); font: 14px/1.6 var(--sans); -webkit-font-smoothing: antialiased; padding: 20px 16px 40px; }
+button, input { font: inherit; color: inherit; }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; max-width: 1560px; margin: 0 auto 18px; }
+header h1 { margin: 0; font-size: 1.125rem; font-weight: 600; }
+header .tools { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; margin-left: auto; color: var(--muted); font-size: .8125rem; }
+header label { display: flex; align-items: center; gap: 8px; }
+header input[type=range] { width: 120px; accent-color: var(--alf); }
+.seg { display: inline-flex; padding: 2px; border-radius: 9px; background: var(--wash); }
+.seg button { border: 0; background: none; padding: 3px 10px; border-radius: 7px; cursor: pointer; color: var(--muted); }
+.seg button[aria-pressed=true] { background: var(--raise); color: var(--ink); box-shadow: 0 1px 2px rgb(0 0 0 / .08); }
+
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 18px; max-width: 1560px; margin: 0 auto; }
+figure { margin: 0; min-width: 0; }
+figcaption { display: flex; align-items: baseline; gap: 8px; padding: 0 2px 8px; min-width: 0; }
+figcaption b { flex: none; font-weight: 600; }
+figcaption span { min-width: 0; color: var(--muted); font-size: .8125rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* The panel, as in the app: the ground, then the pattern layer, then the words. */
+.panel { position: relative; isolation: isolate; height: 440px; display: flex; flex-direction: column; border: 1px solid var(--line-soft); border-radius: 12px; overflow: hidden; background: var(--raise); }
+.panel::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: color-mix(in oklab, var(--line-soft) calc(var(--mix) + var(--mix-boost, 0%)), transparent);
+  -webkit-mask: var(--tile) var(--pos, 0 0) / var(--size) repeat; mask: var(--tile) var(--pos, 0 0) / var(--size) repeat; }
+.head { display: flex; align-items: center; gap: 10px; padding: 10px 16px 6px; font-weight: 600; }
+.head svg { width: 22px; height: 22px; fill: none; stroke: var(--alf); stroke-width: 1.3; stroke-linejoin: round; }
+.head small { color: var(--muted); font-weight: 400; font-size: .8125rem; }
+.turns { flex: 1; display: flex; flex-direction: column; gap: 14px; padding: 12px 16px; overflow: hidden; }
+.you { align-self: flex-end; max-width: 85%; padding: 6px 12px; border-radius: 12px; background: var(--wash); }
+.say { color: var(--ink); }
+.composer { margin: 0 12px 12px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--raise); color: var(--faint, var(--muted)); }
+</style>
+</head>
+<body>
+<header>
+  <h1>面板背景：几何图形</h1>
+  <div class="tools">
+    <label>线条深浅 <input id="mix" type="range" min="15" max="90" value="45"> <output id="mixOut">45%</output></label>
+    <div class="seg" id="scheme"><button data-v="light" aria-pressed="true">浅色</button><button data-v="dark" aria-pressed="false">深色</button></div>
+    <div class="seg" id="lang"><button data-v="zh" aria-pressed="true">中文</button><button data-v="en" aria-pressed="false">English</button></div>
+  </div>
+</header>
+<main class="grid" id="grid"></main>
+
+<script>
+const S3 = Math.sqrt(3);
+/* A tile: its size and the line segments (and dots) on it. Each segment is also drawn one tile over in every
+   direction, so a line on the tile's edge is whole once the tiles meet. */
+function tile(w, h, parts) {
+  const shifts = [-1, 0, 1].flatMap((i) => [-1, 0, 1].map((j) => [i * w, j * h]));
+  let body = "";
+  for (const [dx, dy] of shifts) body += `<g transform="translate(${dx} ${dy})">${parts}</g>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><g fill="none" stroke="#000" stroke-width="1" stroke-linecap="round">${body}</g></svg>`;
+  return { tile: `url("data:image/svg+xml,${encodeURIComponent(svg)}")`, size: `${w}px ${h}px` };
+}
+const line = (x1, y1, x2, y2) => `<path d="M${x1} ${y1}L${x2} ${y2}"/>`;
+
+// Pointy-top hexagon around (cx, cy), radius r; `cube` adds the three inner edges of a cube seen from above.
+function hex(cx, cy, r, cube) {
+  const p = [90, 150, 210, 270, 330, 30].map((a) => [cx + r * Math.cos(a * Math.PI / 180), cy - r * Math.sin(a * Math.PI / 180)]);
+  let d = `<path d="M${p.map((q) => q.join(" ")).join("L")}Z"/>`;
+  if (cube) for (const k of [1, 3, 5]) d += line(cx, cy, p[k][0], p[k][1]);
+  return d;
+}
+function hexTile(r, cube) {
+  const w = r * S3, h = 3 * r;
+  return tile(w, h, hex(0, 0, r, cube) + hex(w / 2, 1.5 * r, r, cube));
+}
+// Truchet: in each cell, two quarter circles joining the midpoints of the sides, turned one way or the other.
+function truchet(cell, n, seed) {
+  let s = seed, parts = "";
+  const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  const h = cell / 2;
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+    const x = i * cell, y = j * cell;
+    parts += rnd() < .5
+      ? `<path d="M${x + h} ${y}A${h} ${h} 0 0 1 ${x} ${y + h}M${x + cell} ${y + h}A${h} ${h} 0 0 0 ${x + h} ${y + cell}"/>`
+      : `<path d="M${x + h} ${y}A${h} ${h} 0 0 0 ${x + cell} ${y + h}M${x} ${y + h}A${h} ${h} 0 0 1 ${x + h} ${y + cell}"/>`;
+  }
+  return tile(cell * n, cell * n, parts);
+}
+
+const L = 24, IW = L * S3; // isometric: triangle side 24, one side upright
+const GROUNDS = [
+  { id: "square", zh: ["方格", "现在用的，24px"], en: ["Square grid", "What the app has now, 24px"],
+    ...tile(24, 24, line(0, 0, 24, 0) + line(0, 0, 0, 24)) },
+  { id: "dots", zh: ["点阵", "和笔记页一样，最安静"], en: ["Dot grid", "Same as the Notes page, the quietest"],
+    ...tile(24, 24, `<circle cx="0" cy="0" r=".9" fill="#000" stroke="none"/>`), pos: "12px 12px" },
+  { id: "cross", zh: ["十字标", "只在交点画小十字，像制图纸"], en: ["Cross marks", "Small crosses at the crossings, like drafting paper"],
+    ...tile(24, 24, line(-3, 0, 3, 0) + line(0, -3, 0, 3)), pos: "12px 12px" },
+  { id: "graph", zh: ["坐标纸", "细格 + 每 4 格一条粗线"], en: ["Graph paper", "Fine cells, a stronger line every 4"],
+    ...tile(96, 96, [0, 24, 48, 72].map((v) => line(v, 0, v, 96) + line(0, v, 96, v)).join("") + `<path d="M0 0H96M0 0V96" stroke-width="2"/>`) },
+  { id: "iso", zh: ["等距网格", "三向线，和立体线框形象同一种透视"], en: ["Isometric grid", "Three directions, the same view as the wireframe figure"],
+    ...tile(IW, L, line(0, 0, 0, L) + line(IW / 2, 0, IW / 2, L) + line(0, 0, IW, L) + line(0, L, IW, 0)) },
+  { id: "isodots", zh: ["等距点阵", "等距网格只留交点"], en: ["Isometric dots", "The isometric grid's crossings only"],
+    ...tile(IW, L, `<circle cx="0" cy="0" r=".9" fill="#000" stroke="none"/><circle cx="${IW / 2}" cy="${L / 2}" r=".9" fill="#000" stroke="none"/>`) },
+  { id: "cubes", zh: ["立方块", "六边形里加 Y，看起来是一堆立方体"], en: ["Cubes", "A Y in every hexagon: a field of cubes"],
+    ...hexTile(16, true) },
+  { id: "hex", zh: ["蜂窝", "六边形"], en: ["Honeycomb", "Hexagons"],
+    ...hexTile(16, false) },
+  { id: "truchet", zh: ["Truchet 弧线", "随机转向的四分之一圆，连成曲线"], en: ["Truchet arcs", "Quarter circles turned at random, joining into curves"],
+    ...truchet(24, 8, 7) },
+];
+
+const WORDS = {
+  zh: { looking: "在看 · 待办", you: "明天下午三点提醒我交报告", say: "好，已加到明天的待办，下午三点提醒你。这一段长一点，看看文字压在背景上读起来怎么样。", composer: "接着说…" },
+  en: { looking: "Looking at Todos", you: "Remind me to send the report at 3pm tomorrow", say: "Done: added to tomorrow's todos, with a reminder at 3pm. This line runs longer to see how words read over the ground.", composer: "Go on…" },
+};
+const CUBE = `<svg viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z M12 12l8-4.5 M12 12v9 M12 12L4 7.5"/></svg>`;
+
+function render(lang) {
+  const w = WORDS[lang];
+  document.getElementById("grid").innerHTML = GROUNDS.map((g) => `
+    <figure>
+      <figcaption><b>${g[lang][0]}</b><span>${g[lang][1]}</span></figcaption>
+      <div class="panel" style='--tile:${g.tile};--size:${g.size};${g.pos ? `--pos:${g.pos}` : ""}'>
+        <div class="head">${CUBE}Zirma <small>${w.looking}</small></div>
+        <div class="turns"><div class="you">${w.you}</div><div class="say">${w.say}</div><div class="you">${w.you}</div><div class="say">${w.say}</div></div>
+        <div class="composer">${w.composer}</div>
+      </div>
+    </figure>`).join("");
+  document.documentElement.lang = lang === "zh" ? "zh-CN" : "en";
+}
+
+function seg(id, apply) {
+  const box = document.getElementById(id);
+  box.addEventListener("click", (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    for (const x of box.children) x.setAttribute("aria-pressed", String(x === b));
+    apply(b.dataset.v);
+  });
+}
+seg("scheme", (v) => document.documentElement.dataset.scheme = v);
+seg("lang", render);
+const mix = document.getElementById("mix");
+mix.addEventListener("input", () => { document.documentElement.style.setProperty("--mix", `${mix.value}%`); document.getElementById("mixOut").textContent = `${mix.value}%`; });
+const q = new URLSearchParams(location.search);
+if (q.get("scheme") === "dark") document.querySelector('#scheme [data-v="dark"]').click();
+if (q.get("mix")) { mix.value = q.get("mix"); mix.dispatchEvent(new Event("input")); }
+render(q.get("lang") === "en" ? "en" : "zh");
+if (q.get("lang") === "en") for (const b of document.getElementById("lang").children) b.setAttribute("aria-pressed", String(b.dataset.v === "en"));
+</script>
+</body>
+</html>
