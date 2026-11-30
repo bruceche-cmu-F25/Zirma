@@ -118,11 +118,10 @@ test("voice settings: a patch changes only what it names, and bad values are ref
   }
 });
 
-test("the default voice is the character's: Ana's a woman's, Kata's a man's; a voice the user picked is kept", async () => {
+test("with no voice picked the language's default speaks; a voice the user picked is kept", async () => {
   const speaker = new Speaker({ sayCommand: SAY, modelPresent: () => false });
   assert.equal(await speaker.pick(null, "zh"), "system:Tingting");
-  assert.equal(await speaker.pick(null, "en", "ana"), "system:Samantha");
-  assert.equal(await speaker.pick(null, "zh", "kata"), "system:Eddy (Chinese (China mainland))");
-  assert.equal(await speaker.pick(null, "en", "kata"), "system:Daniel");
-  assert.equal(await speaker.pick("system:Flo (Chinese (China mainland))", "zh", "kata"), "system:Flo (Chinese (China mainland))");
+  assert.equal(await speaker.pick(null, "en"), "system:Samantha");
+  assert.equal(await speaker.pick("system:Eddy (Chinese (China mainland))", "zh"), "system:Eddy (Chinese (China mainland))");
+  assert.equal(await speaker.pick("system:Daniel", "zh"), "system:Daniel", "a voice of another language is still the user's");
 });

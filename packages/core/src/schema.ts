@@ -4,6 +4,7 @@
 import { PREFERENCE_MIGRATION_SQL } from "./preferences.ts";
 import { AREA_MIGRATION_SQL } from "./areas.ts";
 import { migrateResultDelivery } from "./result-delivery.ts";
+import { dropCharacter } from "./settings.ts";
 import type { Migration } from "./world.ts";
 
 export const RUN_STATES = [
@@ -432,4 +433,9 @@ CREATE INDEX core_runs_version ON core_runs(version_of) WHERE version_of IS NOT 
   // (automations.ts firingContext, docs/design/automations.md §4).
   id: "core:35",
   sql: "ALTER TABLE core_automations ADD COLUMN continue_last INTEGER NOT NULL DEFAULT 0 CHECK (continue_last IN (0, 1));",
+}, {
+  // One assistant, Zirma, whose voice is a setting of its own: the Ana / Kata choice is gone (settings.ts dropCharacter).
+  id: "core:36",
+  sql: "",
+  apply: dropCharacter,
 }];

@@ -43,8 +43,6 @@ a:hover { text-decoration-color: var(--accent); }
 .problem { color: var(--bad); }
 .count { font: .75rem var(--mono); color: var(--muted); }
 .wordmark { font: 1.375rem/1 var(--wordmark); letter-spacing: .01em; }
-/* The two voices' colours: Ana warm, Kata the app's own blue (settings, the character picker). */
-:root { --ana: oklch(.62 .13 40); --kata: var(--alf); }
 /* The wordmark's i: a blue square turned 25° where the font's dot would be (Wordmark.tsx). */
 .wm-i { position: relative; display: inline-block; }
 .wm-dot { position: absolute; left: .147em; top: .193em; width: .13em; height: .13em; transform: translate(-50%, -50%) rotate(25deg); background: var(--alf); }

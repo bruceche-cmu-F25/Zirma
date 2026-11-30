@@ -69,8 +69,6 @@
   background: var(--field); color: var(--ink); font-weight: 600; box-shadow: inset 0 0 0 1px var(--line);
 }
 .settings .set-chips [role="radio"]:focus-visible { outline: 2px solid var(--set-focus); outline-offset: -2px; }
-.set-general [data-character]::before { content: ""; width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--ana); }
-.set-general [data-character="kata"]::before { background: var(--kata); }
 .set-section.set-general { gap: 28px; }
 .set-group-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 12px; margin-bottom: 10px; }
 .set-group-head h3 { font-size: 1.125rem; font-weight: 600; line-height: 1.4; color: var(--ink); }
@@ -163,7 +161,7 @@ html[data-web-covered] dialog[open] { display: none !important; }
 @container page (max-width: 32rem) {
   .set-group-head { flex-direction: column; }
   .set-general .set-row { column-gap: 10px; }
-  .set-general .set-row:is(.set-preferred-name, :has([data-character], .set-note)) {
+  .set-general .set-row:is(.set-preferred-name, :has(.set-note)) {
     grid-template-columns: minmax(0, 1fr);
     & > .set-end { grid-column: 1; grid-row: 3; justify-content: flex-start; margin-top: 4px; }
   }
@@ -309,8 +307,14 @@ button.area-dot:hover, button.area-dot:focus-visible, button.area-dot[aria-check
 .voice-words button:hover { color: var(--ink); background: var(--wash); }
 .voice-word-add { display: flex; gap: 6px; }
 .voice-word-add .model-input { width: 160px; }
+/* Its name: a field and a save button, under the label once the page is narrow. */
+.voice-name-form { display: flex; gap: 6px; }
+.voice-name-form .model-input { width: 13em; min-width: 0; }
 @container page (max-width: 560px) {
   .set-row.set-words .set-end { align-items: flex-start; }
+  .set-row.voice-name { grid-template-columns: minmax(0, 1fr); }
+  .set-row.voice-name > .set-end { grid-column: 1; grid-row: 3; justify-content: flex-start; margin-top: 6px; }
+  .voice-name-form .model-input { width: auto; flex: 1; font-size: 1rem; }
   .voice-words { justify-content: flex-start; }
 }
 /* Settings → Voice: the speech services, one row each under a heading row. */

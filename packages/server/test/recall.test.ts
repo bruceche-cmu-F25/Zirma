@@ -61,8 +61,8 @@ test("chat_read gives the turn in its place, says where the conversation goes on
 
   const part = call(now.id, "chat_read", { turn: second.id });
   assert.match(part, /^From the conversation "帮我想想年会去哪", oldest first, between the tags\./);
-  assert.ok(part.includes(`[turn ${first.id} · `) && part.includes("User: 帮我想想年会去哪\nAna: 海边还是山里？"), part);
-  assert.ok(part.includes("User: 海边\nAna: 那就三亚，12 月中旬人少。\n</past_conversation>"), part);
+  assert.ok(part.includes(`[turn ${first.id} · `) && part.includes("User: 帮我想想年会去哪\nZirma: 海边还是山里？"), part);
+  assert.ok(part.includes("User: 海边\nZirma: 那就三亚，12 月中旬人少。\n</past_conversation>"), part);
   assert.match(part, /This is where the conversation starts\. This is where it ends\.$/);
 
   assert.match(call(now.id, "chat_read", { turn: second.id, show: "later" }), /^Nothing comes after that turn/);

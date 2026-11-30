@@ -116,7 +116,7 @@ docs/                architecture, design docs, research, workflow
 
 ## The name
 
-Zirma (say ZEER-ma) is a city in Italo Calvino's *Invisible Cities*. You talk with one of two characters, **Ana** or **Kata**, named for the two directions of the fourth dimension; pick one, or give it a name of your own, in Settings → General. The app was called Alfred, then Isocline, until November 2026; an older install moves its data over by itself the first time the new app opens.
+Zirma (say ZEER-ma) is a city in Italo Calvino's *Invisible Cities*. The assistant you talk with is called Zirma too; give it a name of your own and pick the voice it speaks in, in Settings → Voice. The app was called Alfred, then Isocline, until November 2026; an older install moves its data over by itself the first time the new app opens.
 
 ## Licence
 

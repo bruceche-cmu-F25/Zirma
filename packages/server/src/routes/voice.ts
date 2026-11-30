@@ -32,7 +32,7 @@ export const VOICE_ROUTES = [
       const why = voice ? await voice.unavailable() : "No speech model on this node";
       const settings = getSettings(home.world);
       const speak = speaker ? await speaker.status() : null;
-      const current = speaker && speak?.available ? await speaker.pick(settings.voice.voice, userLocale(home.world), settings.character).catch(() => null) : null;
+      const current = speaker && speak?.available ? await speaker.pick(settings.voice.voice, userLocale(home.world)).catch(() => null) : null;
       return json(200, {
         available: !why, reason: why, loaded: voice?.loaded ?? false,
         speak: speak ? { ...speak, current } : { available: false, reason: "Not on this node", voices: [], model: null, modelBytes: 0, current: null },
@@ -64,8 +64,8 @@ export const VOICE_ROUTES = [
       const speaker = speakerOf(context);
       const { home, body } = context;
       // What is not given is the user's choice.
-      const { voice: settings, character } = getSettings(home.world);
-      const wav = await speaker.speak({ text: body.text, voice: body.voice ?? settings.voice, rate: body.rate ?? settings.rate, locale: userLocale(home.world), character });
+      const { voice: settings } = getSettings(home.world);
+      const wav = await speaker.speak({ text: body.text, voice: body.voice ?? settings.voice, rate: body.rate ?? settings.rate, locale: userLocale(home.world) });
       return { status: 200, headers: { "Content-Type": "audio/wav", "Content-Length": wav.length, "Cache-Control": "no-store" }, bytes: wav };
     },
   }),
