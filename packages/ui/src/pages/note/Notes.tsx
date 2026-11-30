@@ -2,7 +2,7 @@
  * the user's pages as a tree, and the pages the assistant keeps. On the right, one page: its icon, its title (the
  * file name), its words written as they look, the pages under it and the pages that mention it. Every page has a
  * history, and a change in it can be taken back. A file changed elsewhere is never written over: the page asks. */
-import { Fragment, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useEffectEvent, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { CoreEvent, Proposal, Run } from "@zirma/protocol";
 import type { HistoryEntry, NotePage, NotesSnapshot, PageDetail, Suggestion, TidyState } from "@zirma/module-notes/types";
@@ -18,6 +18,7 @@ import { NoteEditor, type EditorHandle, type SaveState } from "./NoteEditor.tsx"
 import { PageGlyph } from "./pageIcons.tsx";
 import { CheatSheet } from "./CheatSheet.tsx";
 import { KeptView } from "./KeptView.tsx";
+import { NORMAL_TEXT_WIDTH, TextWidthBar, useTextWidth } from "./TextWidth.tsx";
 import { TidyLine, TidyRules, worthTidying } from "./Tidy.tsx";
 import { pastedWords } from "../../shell/pasted.ts";
 import type { PageLine } from "../../shell/about.ts";
@@ -206,6 +207,8 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
   const seenKept = useRef<string | null | undefined>(undefined);
   const [title, setTitle] = useState("");
   const [help, setHelp] = useState(false);
+  const [textWidth, setTextWidth] = useTextWidth();
+  const textColumn = useRef<HTMLDivElement>(null);
   const editor = useRef<EditorHandle>(null);
   const loadedAt = useRef<number>(0);
   /** Pages made here, and those of them touched (anything typed). Made and left untouched, a page is not kept. */
@@ -682,8 +685,8 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
         side,
       )}
       <button type="button" className="nt-scrim" aria-label={t("common.close")} onClick={() => setDrawer(false)} />
-      <div className="nt-main">
-        {/* The bar over the page spans the page's column, so its buttons sit at the words' right edge, not the window's. */}
+      {/* The path, buttons and title span the page; the words keep the reading width the user chose (TextWidth.tsx). */}
+      <div className="nt-main" style={{ "--nt-text": `${textWidth ?? NORMAL_TEXT_WIDTH}px` } as CSSProperties}>
         <div className="nt-top"><div className="nt-top-in">
           {!side && <button type="button" className="nt-ib nt-only-narrow" onClick={() => setDrawer(true)} aria-label={t("notes.pages")}><Icon name="rail" /></button>}
           {/* One step up: the page this one is in, or Recent from a page at the top. */}
@@ -739,6 +742,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
                 {/* The tree beside it has a New page row; folded into the drawer, the page needs its own. */}
                 {pages.length > 0 && !side && <button type="button" className="nt-btn nt-only-narrow" onClick={() => void newPage(null)}><Icon name="plus" />{t("notes.new")}</button>}
               </div>
+              <div className="nt-text">
               {suggestions.length > 0 && (
                 <button type="button" className="nt-sug-count" onClick={() => void openPage(suggestions[0].page)}>
                   <span className="nt-dot" />{t("notes.sug.count", { n: suggestions.length })}
@@ -764,6 +768,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
                   })}
                 </section>;
               })}</div> : <div className="nt-empty"><p>{t("notes.empty")}</p><button type="button" className="nt-btn nt-pri" onClick={() => void newPage(null)}><Icon name="plus" />{t("notes.new")}</button></div>}
+              </div>
             </div>
           )}
           {/* Only the open page's own words: for the moment between choosing another page and its words being read, the
@@ -788,6 +793,8 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
                   <button type="button" key={one.id} className="nt-kid" onClick={() => void openPage(one.id)}><PageGlyph name={one.icon} size={15} /><span>{one.title}</span></button>
                 ))}</div>}
               </div>
+              <div ref={textColumn} className="nt-text">
+              <TextWidthBar column={textColumn} width={textWidth} onWidth={setTextWidth} />
               {gone && save.kind !== "changed" && (
                 <div className="nt-banner" role="alert">
                   <span>{t("notes.goneElsewhere")}</span>
@@ -866,6 +873,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
               {detail.mentions.length > 0 && <div className="nt-sec"><h3>{t("notes.mentions")}</h3>{detail.mentions.map((one) => (
                 <button type="button" key={one.id} className="nt-link-row" onClick={() => void openPage(one.id)}><PageGlyph name={one.icon} /><span>{one.title}</span>{one.zirma && <span className="nt-tag">{t("notes.tag")}</span>}</button>
               ))}</div>}
+              </div>
             </div>
           )}
         </div>
