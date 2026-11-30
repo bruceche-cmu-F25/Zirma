@@ -13,10 +13,12 @@ import { todoChange } from "../../shell/say.ts";
 import { PHONE, useMedia } from "../../shell/layout.ts";
 import { Select } from "../../shell/Select.tsx";
 import "./todos-phone.css";
+import { refusal } from "../../failure.ts";
+import { useProblem } from "../../shell/Problem.tsx";
 
 type Item = TodoSnapshot["todos"][number];
 type View = "list" | "board" | "week";
-type OnError = (message: string | null) => void;
+type OnError = (problem: unknown) => void;
 
 /* ── Days ── */
 
@@ -190,9 +192,9 @@ function useRun(onError: OnError) {
     setBusy(true);
     onError(null);
     api.op(op, input).then((response) => {
-      const result = response.result as { error?: string } | null;
-      if (result && typeof result.error === "string") onError(result.error); else then?.();
-    }).catch((reason: Error) => onError(reason.message)).finally(() => setBusy(false));
+      const result = response.result as { error?: string; code?: string } | null;
+      if (result && typeof result.error === "string") onError(refusal(result)); else then?.();
+    }).catch((reason: unknown) => onError(reason)).finally(() => setBusy(false));
   };
   return { busy, run };
 }
@@ -671,7 +673,7 @@ function Sources({ mode, words, picking, onError }: { mode: CalendarMode; words:
   const [busy, setBusy] = useState(false);
   const act = (action: () => Promise<unknown>) => {
     setBusy(true);
-    action().catch((reason: Error) => onError(reason.message)).finally(() => setBusy(false));
+    action().catch((reason: unknown) => onError(reason)).finally(() => setBusy(false));
   };
   useEffect(() => {
     if (!open) return;
@@ -743,7 +745,7 @@ export function Todos({ snapshot, fresh, areas, automations, calendar, line, go 
   const [at, setAt] = useState("");
   const [filter, setFilter] = useState<string>("all");
   const [newArea, setNewArea] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useProblem();
   const [showDone, setShowDone] = useState(false);
   const [view, setView] = useState<View>(savedView);
   const [opened, setOpened] = useState<string | null>(null);
@@ -766,8 +768,8 @@ export function Todos({ snapshot, fresh, areas, automations, calendar, line, go 
         const response = "done" in change
           ? await api.op("todo.complete", { id: todo.id })
           : await api.op("todo.update", { id: todo.id, patch: { ...change.patch, startDate: "" } });
-        const result = response.result as { error?: string } | null;
-        if (result && typeof result.error === "string") throw new Error(result.error);
+        const result = response.result as { error?: string; code?: string } | null;
+        if (result && typeof result.error === "string") throw refusal(result);
       },
     });
   };

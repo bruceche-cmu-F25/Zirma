@@ -5,6 +5,7 @@ import { SectionsResult } from "../views/today/Sections.tsx";
 import { Markdown } from "../markdown/Markdown.tsx";
 import { t, type Key } from "../i18n/index.ts";
 import { RunFailure } from "./RunFailure.tsx";
+import { useProblem } from "../shell/Problem.tsx";
 
 const stateLabel: Record<RunState, Key> = {
   queued: "run.queued", running: "run.running", cancelling: "run.cancelling",
@@ -18,7 +19,7 @@ export const resultStatus = (state: RunState) => t(stateLabel[state]);
 export function RunResult({ runId, run, preview, reading = false, sections = false }: { runId: string; run?: Run; preview?: string; reading?: boolean; sections?: boolean }) {
   const api = useClient();
   const [fetched, setFetched] = useState<Run | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useProblem();
   const [attempt, setAttempt] = useState(0);
   const supplied = run?.outcome?.replyTruncated ? undefined : run;
   useEffect(() => {
@@ -26,7 +27,7 @@ export function RunResult({ runId, run, preview, reading = false, sections = fal
     let current = true;
     setError(null);
     api.run(runId).then(({ run }) => { if (current) setFetched(run); })
-      .catch((reason: Error) => { if (current) setError(reason.message); });
+      .catch((reason: Error) => { if (current) setError(reason); });
     return () => { current = false; };
   }, [runId, supplied, attempt]);
   const className = reading ? "run-reading inbox-result-reading" : "run-reading";

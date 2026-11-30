@@ -2,6 +2,8 @@ import { useState, type FormEvent } from "react";
 import type { RemoteResponse } from "@zirma/protocol";
 import { useClient } from "../../client.tsx";
 import { t } from "../../i18n/index.ts";
+import { useProblem } from "../../shell/Problem.tsx";
+import { ApiError } from "../../api.ts";
 
 /** Only the home Mac can enable, reset or remove the remote-browser password. */
 export function WebLockSetting({ enabled, onChange }: { enabled: boolean; onChange(next: RemoteResponse): void }) {
@@ -10,7 +12,7 @@ export function WebLockSetting({ enabled, onChange }: { enabled: boolean; onChan
   const [password, setPassword] = useState("");
   const [confirmation, setConfirmation] = useState("");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useProblem();
 
   const close = () => {
     setEditing(false);
@@ -25,7 +27,7 @@ export function WebLockSetting({ enabled, onChange }: { enabled: boolean; onChan
       onChange(await api.setWebLock(enable, enable ? password : undefined));
       close();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : t("webLock.unavailable"));
+      setError(reason instanceof ApiError && reason.status === 0 ? t("webLock.unavailable") : reason);
     } finally {
       setBusy(false);
     }

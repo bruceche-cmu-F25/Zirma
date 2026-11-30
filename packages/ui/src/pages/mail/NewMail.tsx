@@ -3,6 +3,7 @@ import type { SendInput } from "@zirma/module-mail/types";
 import { Icon } from "../../shell/icons.tsx";
 import { Select } from "../../shell/Select.tsx";
 import { t } from "../../i18n/index.ts";
+import { useProblem } from "../../shell/Problem.tsx";
 
 interface Props {
   input: SendInput;
@@ -15,7 +16,7 @@ interface Props {
 }
 
 export function NewMail({ input, accounts, busy, onChange, onBack, onDiscard, onSend }: Props) {
-  const [error, setError] = useState("");
+  const [error, setError] = useProblem();
   const [showCc, setShowCc] = useState(() => input.cc.some(Boolean));
   const ccId = useId();
   const ccField = useRef<HTMLInputElement>(null);
@@ -34,7 +35,7 @@ export function NewMail({ input, accounts, busy, onChange, onBack, onDiscard, on
     if (to.length + cc.length > 20) { setError(t("mail.tooManyRecipients")); return; }
     setError("");
     try { await onSend({ account, to, cc, subject: input.subject, body: input.body }); }
-    catch (reason) { setError((reason as Error).message); }
+    catch (reason) { setError(reason); }
   };
   return (
     <form className="mail-editor" onSubmit={submit} aria-label={t("mail.compose.about")}>

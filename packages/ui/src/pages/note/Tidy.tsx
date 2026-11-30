@@ -11,6 +11,7 @@ import { intlLocale, t } from "../../i18n/index.ts";
 import { Icon } from "../../shell/icons.tsx";
 import { ReadFailed } from "../../shell/ReadFailed.tsx";
 import "./tidy.css";
+import { useProblem } from "../../shell/Problem.tsx";
 
 /** What was pasted into an empty page, as the line counts it. */
 export interface Pasted { chars: number; link: boolean }
@@ -107,7 +108,7 @@ export function TidyRules({ id = "notes-rules", plain = "nt-btn", primary = "nt-
   const api = useClient();
   const [rules, setRules] = useState<Rules | null>(null);
   const [draft, setDraft] = useState("");
-  const [said, setSaid] = useState<string | null>(null);
+  const [said, setSaid] = useProblem();
   const [readFailed, setReadFailed] = useState<unknown>(null);
   const [tries, setTries] = useState(0);
   useEffect(() => {
@@ -122,7 +123,7 @@ export function TidyRules({ id = "notes-rules", plain = "nt-btn", primary = "nt-
       setRules(next);
       setDraft(next.text);
       setSaid(t(tidy === null ? "notes.rules.restored" : "notes.rules.saved"));
-    } catch (reason) { setSaid((reason as Error).message); }
+    } catch (reason) { setSaid(reason); }
   };
   if (!rules) return readFailed ? <ReadFailed error={readFailed} retry={() => setTries((n) => n + 1)} /> : null;
   const changed = draft.trim() !== rules.text.trim();

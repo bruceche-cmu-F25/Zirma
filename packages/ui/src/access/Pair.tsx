@@ -9,6 +9,7 @@ import { Figure } from "../shell/Figure.tsx";
 import { t } from "../i18n/index.ts";
 import "../views/settings/settings.css";
 import { Wordmark } from "../brand/Wordmark.tsx";
+import { useProblem } from "../shell/Problem.tsx";
 
 /** A name and kind the user would recognise in the Mac's device list. */
 function thisDevice(): { name: string; kind: DeviceKind } {
@@ -25,7 +26,7 @@ export function Pair({ onPaired }: { onPaired: () => void }) {
   const api = useClient();
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useProblem();
   const tried = useRef(false);
 
   const pair = (value: string) => {
@@ -37,7 +38,7 @@ export function Pair({ onPaired }: { onPaired: () => void }) {
       // Drop the spent code from the address (and from the home screen's start page).
       history.replaceState(null, "", location.pathname);
       onPaired();
-    }, (reason: Error) => { setBusy(false); setError(reason.message); });
+    }, (reason: Error) => { setBusy(false); setError(reason); });
   };
 
   useEffect(() => {

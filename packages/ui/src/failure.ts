@@ -17,6 +17,10 @@ export function failureKind(error: unknown): FailureKind {
  * by its code, never in the home node's words. */
 export const refusal = (answer: { error?: string; code?: string }): ApiError => new ApiError(400, answer.error ?? "", answer.code);
 
+/** A failure already put in our own words (a calendar's "that event is gone", how a proposal turned out): it is said
+ * as it is. Anything else thrown is said by its kind and code, below. */
+export class Explained extends Error {}
+
 /** A refusal's code, as the home node spells it (`google_reconnect`, `missing`), to the words for why. The part after
  * a service's prefix is looked up too, so `mail_reconnect` and `google_reconnect` are both "reconnect". */
 const WHY: Record<string, Key> = {
@@ -31,6 +35,7 @@ const PASSING = new Set(["busy", "conflict"]);
 /** What a failure is said as, and whether trying again could help. The home node's own words are never the line
  * (they are English, and may name a path): they are `detail`, for a tooltip. */
 export function failureText(error: unknown): { kind: FailureKind; text: string; detail?: string; retryable: boolean } {
+  if (error instanceof Explained) return { kind: "refused", text: error.message, retryable: false };
   const kind = failureKind(error);
   const detail = error instanceof Error && error.message ? error.message : undefined;
   if (kind === "offline") return { kind, text: t("fail.offline"), retryable: false };
@@ -41,6 +46,15 @@ export function failureText(error: unknown): { kind: FailureKind; text: string; 
     text: kind === "refused" && why ? t("fail.because", { why: t(why) }) : t("fail.failed"),
     retryable: kind === "broken" || (code !== undefined && PASSING.has(code)),
   };
+}
+
+/** Only the why, for a sentence that already says what did not work ("Couldn't archive “Lunch”. {why}"): not
+ * connected, the refusal's reason, or that something went wrong. */
+export function failureWhy(error: unknown): string {
+  if (error instanceof Explained) return error.message;
+  if (failureKind(error) === "offline") return t("fail.offline");
+  const why = error instanceof ApiError ? whyOf(error.code) : undefined;
+  return why ? t(why) : t("fail.unknown");
 }
 
 /** Why a failure may go unsaid. Each names a kind of request whose failure you have nothing to do about:

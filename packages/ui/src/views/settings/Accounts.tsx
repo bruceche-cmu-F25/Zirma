@@ -10,6 +10,8 @@ import { useClient } from "../../client.tsx";
 import { Logo } from "../../brand/Logo.tsx";
 import { GoogleClientSetup } from "./GoogleClientSetup.tsx";
 import { localeTag, t, useLocale, type Key } from "../../i18n/index.ts";
+import { useProblem } from "../../shell/Problem.tsx";
+import { failureWhy } from "../../failure.ts";
 
 const CAPS: GoogleCapability[] = ["calRead", "calWrite", "mailRead", "mailModify", "mailSend"];
 const capName = (id: GoogleCapability) => t(`settings.cap.${id}` as Key);
@@ -36,7 +38,7 @@ export function Accounts({ setup, onConfigured }: { setup?: boolean; onConfigure
   const api = useClient();
   const locale = useLocale();
   const [data, setData] = useState<ConnectionsResponse | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useProblem();
   const [said, setSaid] = useState<Said | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
   // What a new connection asks for: reading by default; changing and sending only if ticked now (or switched on later).
@@ -46,7 +48,7 @@ export function Accounts({ setup, onConfigured }: { setup?: boolean; onConfigure
   const alive = useRef(true);
   useEffect(() => () => { alive.current = false; }, []);
 
-  const load = useCallback(() => api.request<ConnectionsResponse>("/api/connections").then(setData, (reason: Error) => setError(reason.message)), []);
+  const load = useCallback(() => api.request<ConnectionsResponse>("/api/connections").then(setData, (reason: Error) => setError(reason)), []);
   useEffect(() => { void load(); }, [load]);
 
   // Watch the sign-in until Google sends the browser back (or the user gives up).
@@ -71,21 +73,21 @@ export function Accounts({ setup, onConfigured }: { setup?: boolean; onConfigure
       setPending({ flow, for: email ?? "new" });
       const opened = window.open(flow.url, "_blank");
       if (opened) opened.opener = null;
-    }, (reason: Error) => setError(reason.message));
+    }, (reason: Error) => setError(reason));
   };
   const cancel = () => {
     if (!pending) return;
     void api.request(`/api/connections/flows/${pending.flow.id}/cancel`, {}).finally(() => setPending(null));
   };
   const toggle = (item: GoogleAccount, cap: GoogleCapability) => {
-    if (item.capabilities.includes(cap)) api.request(account(item.email, "disable"), { capability: cap }).then(load, (reason: Error) => setError(reason.message));
+    if (item.capabilities.includes(cap)) api.request(account(item.email, "disable"), { capability: cap }).then(load, (reason: Error) => setError(reason));
     else connect([cap], item.email);
   };
   const check = (email: string) => {
     setChecks((current) => ({ ...current, [email]: { reading: true } }));
     api.request<Check>(account(email, "check")).then(
       (result) => setChecks((current) => ({ ...current, [email]: { result } })),
-      (reason: Error) => { setChecks((current) => ({ ...current, [email]: { error: reason.message } })); void load(); },
+      (reason: Error) => { setChecks((current) => ({ ...current, [email]: { error: failureWhy(reason) } })); void load(); },
     );
   };
   const disconnect = (email: string) => {
@@ -93,7 +95,7 @@ export function Accounts({ setup, onConfigured }: { setup?: boolean; onConfigure
     api.request<{ revoked: boolean }>(account(email, "disconnect"), {}).then(({ revoked }) => {
       setSaid({ kind: "disconnected", email, revoked });
       void load();
-    }, (reason: Error) => setError(reason.message));
+    }, (reason: Error) => setError(reason));
   };
 
   const checkLines = (state: CheckState): string[] => {

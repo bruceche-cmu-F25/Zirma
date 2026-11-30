@@ -5,6 +5,7 @@ import { MicButton } from "../../voice/MicButton.tsx";
 import { appendDictation } from "../../voice/wav.ts";
 import { t } from "../../i18n/index.ts";
 import { when, type Acts, type Draft } from "./model.ts";
+import { useProblem } from "../../shell/Problem.tsx";
 /** One draft, where it will go: who it is for, its text (changed by hand, if it is the only thing to decide), and
  * send, change, or not. */
 export function DraftCard({ draft, acts, changing, heading, written, onWritten }: {
@@ -20,7 +21,7 @@ export function DraftCard({ draft, acts, changing, heading, written, onWritten }
   const editable = others.length === 0 && !stale;
   const [text, setText] = useState(input.body);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useProblem();
   const root = useRef<HTMLElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const [shown, writing, finish] = useWritten(input.body, !!written);
@@ -37,7 +38,7 @@ export function DraftCard({ draft, acts, changing, heading, written, onWritten }
   const act = (action: () => Promise<void>) => {
     setBusy(true);
     setError(null);
-    action().catch((reason: Error) => setError(reason.message)).finally(() => setBusy(false));
+    action().catch((reason: Error) => setError(reason)).finally(() => setBusy(false));
   };
   const write = (next: string) => { setText(next); if (draft.kind === "own") acts.keep(draft, next); };
   return (

@@ -4,6 +4,7 @@ import { useClient } from "../../client.tsx";
 import { automationTitle, editionDate, editionTitle, hhmm } from "./automationText.ts";
 import { t } from "../../i18n/index.ts";
 import { resultStatus, RunResult } from "../../conversation/RunResult.tsx";
+import { useProblem } from "../../shell/Problem.tsx";
 
 /** History is paged by the automation's runs, independently of the shared conversation's manual turns. */
 export function AutomationHistory({ automation, recent, onOpenConversation }: {
@@ -14,7 +15,7 @@ export function AutomationHistory({ automation, recent, onOpenConversation }: {
   const [page, setPage] = useState<{ before?: string }>({});
   const [next, setNext] = useState<string | null>(null);
   const [busy, setBusy] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useProblem();
   const [selected, setSelected] = useState<string | null>(null);
   useEffect(() => {
     let current = true;
@@ -24,7 +25,7 @@ export function AutomationHistory({ automation, recent, onOpenConversation }: {
       if (!current) return;
       setRuns((past) => page.before ? [...past, ...result.runs] : result.runs);
       setNext(result.nextCursor);
-    }).catch((reason: Error) => { if (current) setError(reason.message); })
+    }).catch((reason: Error) => { if (current) setError(reason); })
       .finally(() => { if (current) setBusy(false); });
     return () => { current = false; };
   }, [automation.id, page]);

@@ -8,6 +8,7 @@ import { readableBlock, wordsKey } from "@zirma/module-notes/markdown";
 import { nodeToBlock, schema } from "./schema.ts";
 import { t } from "../../i18n/index.ts";
 import type { NotesAddresses } from "./addresses.ts";
+import { failureWhy } from "../../failure.ts";
 
 const IMAGE = /\.(png|jpe?g|gif|webp|avif|bmp)$/i;
 /** A file, not a page: a name with an extension other than `.md`. */
@@ -179,7 +180,7 @@ export async function putFiles(view: EditorView, files: File[], at: number, page
       view.dispatch(tr);
       pos = tr.mapping.map(bounded);
     } catch (error) {
-      onError(t("notes.uploadFailed", { why: (error as Error).message }));
+      onError(t("notes.uploadFailed", { why: failureWhy(error) }));
     }
   }
 }

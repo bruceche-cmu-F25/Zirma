@@ -12,6 +12,8 @@ import { Logo } from "../../brand/Logo.tsx";
 import { intlLocale, t, type Key } from "../../i18n/index.ts";
 import { disablePush, enablePush, pushSupport } from "../../notices/push.ts";
 import { quietly } from "../../failure.ts";
+import { useProblem } from "../../shell/Problem.tsx";
+import { failureWhy } from "../../failure.ts";
 
 type Local = Extract<RemoteResponse, { local: true }>;
 
@@ -101,12 +103,12 @@ function CopyAddress({ url, label, primary = false }: { url: string; label: stri
 }
 
 /** On the Mac. */
-function Manage({ remote, onChange, onError }: { remote: Local; onChange(next: RemoteResponse): void; onError(message: string | null): void }) {
+function Manage({ remote, onChange, onError }: { remote: Local; onChange(next: RemoteResponse): void; onError(problem: unknown): void }) {
   const api = useClient();
   const [busy, setBusy] = useState(false);
   const [pairing, setPairing] = useState<PairingCode | null>(null);
 
-  const fail = (reason: Error) => onError(reason.message);
+  const fail = (reason: Error) => onError(reason);
   const reload = () => api.remote().then(onChange, fail);
 
   // A device that just paired shows up in the list; the code it spent goes away.
@@ -227,19 +229,19 @@ function Notifications({ device }: { device: DeviceInfo }) {
   const api = useClient();
   const [on, setOn] = useState(!!device.push);
   const [busy, setBusy] = useState(false);
-  const [said, setSaid] = useState<string | null>(null);
+  const [said, setSaid] = useProblem();
   const support = pushSupport();
   const toggle = () => {
     setBusy(true);
     setSaid(null);
     (on ? disablePush(api) : enablePush(api)).then(
       () => setOn(!on),
-      (reason: Error) => setSaid(reason.message === "denied" ? t("push.denied") : t("push.failed", { error: reason.message })),
+      (reason: Error) => setSaid(reason.message === "denied" ? t("push.denied") : t("push.failed", { error: failureWhy(reason) })),
     ).finally(() => setBusy(false));
   };
   const test = () => {
     setSaid(null);
-    api.pushTest().then((result) => setSaid(result.accepted ? t("push.sent") : t("push.notSent")), (reason: Error) => setSaid(reason.message));
+    api.pushTest().then((result) => setSaid(result.accepted ? t("push.sent") : t("push.notSent")), (reason: Error) => setSaid(reason));
   };
   return (
     <>

@@ -57,7 +57,7 @@ export const dictationSupported = () =>
 function describe(error: unknown): string {
   if (error instanceof DOMException && (error.name === "NotAllowedError" || error.name === "SecurityError")) return t("voice.denied");
   if (error instanceof DOMException && error.name === "NotFoundError") return t("voice.noMic");
-  if (error instanceof ApiError && error.code === "voice_unavailable") return t("voice.unavailable", { reason: error.message });
+  if (error instanceof ApiError && error.code === "voice_unavailable") return t("voice.unavailable", { reason: t("voice.setUp") });
   if (error instanceof ApiError && error.status === 404) return t("voice.unavailable", { reason: t("voice.noServer") });
   return t("voice.failed");
 }

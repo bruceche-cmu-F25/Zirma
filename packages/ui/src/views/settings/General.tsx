@@ -10,6 +10,7 @@ import { origin, setAppearance, useAppearance, type Appearance } from "../../sch
 import { PHONE, useMedia } from "../../shell/layout.ts";
 import { Select } from "../../shell/Select.tsx";
 import { SHOW_FIRST_RUN } from "../../firstRunEvent.ts";
+import { useProblem } from "../../shell/Problem.tsx";
 
 export interface NamePreference { name: string | null; saveName(name: string): Promise<void> }
 export interface GeneralProps extends NamePreference {
@@ -74,7 +75,7 @@ export function General({ name: savedName, saveName, dockOptions, assistant = { 
   const appearance = useAppearance();
   const textSize = useTextSize();
   const sendKey = useSendKey();
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useProblem();
   const [draftName, setDraftName] = useState<string | null>(null);
   const [savingName, setSavingName] = useState(false);
 
@@ -89,7 +90,7 @@ export function General({ name: savedName, saveName, dockOptions, assistant = { 
       await saveName(name.trim());
       setDraftName(null);
     } catch (reason) {
-      setError((reason as Error).message);
+      setError(reason);
     } finally {
       setSavingName(false);
     }
@@ -104,20 +105,20 @@ export function General({ name: savedName, saveName, dockOptions, assistant = { 
     if (character === assistant.character) return;
     // The voice goes with the character: a voice picked for the other one is let go, so the new one speaks in its own.
     if (!assistant.name) setAssistant(CHARACTER_NAMES[character]);
-    api.settings({ character, voice: { voice: null } }).catch((reason: Error) => setError(reason.message));
+    api.settings({ character, voice: { voice: null } }).catch((reason: Error) => setError(reason));
   };
   const submitAssistant = (event: FormEvent) => {
     event.preventDefault();
     if (!canSaveAssistant) return;
     const next = assistantName.trim() || null;
     setAssistant(next ?? assistantDefault);
-    api.settings({ assistantName: next }).then(() => setDraftAssistant(null), (reason: Error) => setError(reason.message));
+    api.settings({ assistantName: next }).then(() => setDraftAssistant(null), (reason: Error) => setError(reason));
   };
 
   const chooseLanguage = (next: Locale) => {
     // The UI switches at once; the home node keeps it, and every device follows.
     setLocale(next);
-    api.settings({ locale: next }).catch((reason: Error) => setError(reason.message));
+    api.settings({ locale: next }).catch((reason: Error) => setError(reason));
   };
 
   return (

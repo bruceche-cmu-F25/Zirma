@@ -11,6 +11,7 @@ import { Logo, providerMark } from "../../brand/Logo.tsx";
 import { t } from "../../i18n/index.ts";
 import { UsageMeter, useSubscriptionUsage } from "./SubscriptionUsage.tsx";
 import { Select } from "../../shell/Select.tsx";
+import { useProblem } from "../../shell/Problem.tsx";
 
 /** API-key providers shown before "show all": the ones most people have. Configured ones always show. */
 const COMMON = ["anthropic", "openai", "google", "openrouter", "deepseek", "xai", "mistral", "groq", "moonshotai", "kimi-coding"];
@@ -33,7 +34,7 @@ export function ModelSettings({ setup, onConfigured }: { setup?: boolean; onConf
   const [preferred, setPreferred] = useState<{ model: string | null; thinking: ThinkingLevel | null }>({ model: null, thinking: null });
   const [flow, setFlow] = useState<ModelSignIn | null>(null);
   const [answer, setAnswer] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useProblem();
   const [said, setSaid] = useState<Said | null>(null);
   const [showAll, setShowAll] = useState(false);
   const [piHidden, setPiHidden] = useState(dismissedPi);
@@ -42,7 +43,7 @@ export function ModelSettings({ setup, onConfigured }: { setup?: boolean; onConf
   const opened = useRef(new Set<string>());
 
   const load = useCallback(() => {
-    api.request<ModelAccountsResponse>("/api/connections/models").then(setData, (reason: Error) => setError(reason.message));
+    api.request<ModelAccountsResponse>("/api/connections/models").then(setData, (reason: Error) => setError(reason));
     api.models().then((response) => setModels(response.models), () => setModels([]));
     loadUsage();
   }, [loadUsage]);
@@ -85,14 +86,14 @@ export function ModelSettings({ setup, onConfigured }: { setup?: boolean; onConf
     setSaid(null);
     setAnswer("");
     setCopied(false);
-    api.request<ModelSignIn>(`/api/connections/models/${provider.id}/login`, { method }).then(setFlow, (reason: Error) => setError(reason.message));
+    api.request<ModelSignIn>(`/api/connections/models/${provider.id}/login`, { method }).then(setFlow, (reason: Error) => setError(reason));
   };
   const cancel = () => {
     if (flow) api.request<ModelSignIn>(`/api/connections/models/flows/${flow.id}/cancel`, {}).then(setFlow, () => setFlow(null));
   };
   const reply = (value: string) => {
     if (!flow?.prompt) return;
-    api.request<ModelSignIn>(`/api/connections/models/flows/${flow.id}/answer`, { promptId: flow.prompt.id, value }).then((next) => { setFlow(next); setAnswer(""); }, (reason: Error) => setError(reason.message));
+    api.request<ModelSignIn>(`/api/connections/models/flows/${flow.id}/answer`, { promptId: flow.prompt.id, value }).then((next) => { setFlow(next); setAnswer(""); }, (reason: Error) => setError(reason));
   };
   const logout = (provider: ModelProvider) => {
     setError(null);
@@ -101,7 +102,7 @@ export function ModelSettings({ setup, onConfigured }: { setup?: boolean; onConf
       loadUsage();
       setSaid({ kind: "signedOut", name: provider.name });
       api.models().then((response) => setModels(response.models), () => {});
-    }, (reason: Error) => setError(reason.message));
+    }, (reason: Error) => setError(reason));
   };
   const importPi = () => {
     if (!data) return;
@@ -109,7 +110,7 @@ export function ModelSettings({ setup, onConfigured }: { setup?: boolean; onConf
       setSaid({ kind: "imported", n: data.piKeys.length - next.piKeys.length });
       setData(next);
       api.models().then((response) => setModels(response.models), () => {});
-    }, (reason: Error) => setError(reason.message));
+    }, (reason: Error) => setError(reason));
   };
   const skipPi = () => {
     setPiHidden(true);
@@ -117,7 +118,7 @@ export function ModelSettings({ setup, onConfigured }: { setup?: boolean; onConf
   };
   const choose = (patch: { model?: string | null; thinking?: ThinkingLevel | null }) => {
     setPreferred((current) => ({ ...current, ...patch }));
-    api.settings(patch).catch((reason: Error) => setError(reason.message));
+    api.settings(patch).catch((reason: Error) => setError(reason));
   };
 
   const piSub = new Set(data?.piSubscriptions.map((item) => item.id) ?? []);

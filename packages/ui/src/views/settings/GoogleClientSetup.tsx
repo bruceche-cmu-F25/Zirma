@@ -6,6 +6,7 @@ import { useRef, useState } from "react";
 import type { ConnectionsResponse } from "@zirma/protocol";
 import { useClient } from "../../client.tsx";
 import { t, type Key } from "../../i18n/index.ts";
+import { useProblem } from "../../shell/Problem.tsx";
 
 const STEPS: Array<{ key: Key; links: Array<{ label: Key; href: string }> }> = [
   { key: "gclient.step.project", links: [{ label: "gclient.link.project", href: "https://console.cloud.google.com/projectcreate" }] },
@@ -32,7 +33,7 @@ export function clientProblem(file: unknown): Key | null {
 export function GoogleClientSetup({ onSaved }: { onSaved(next: ConnectionsResponse): void }) {
   const api = useClient();
   const [open, setOpen] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useProblem();
   const [busy, setBusy] = useState(false);
   const input = useRef<HTMLInputElement>(null);
 
@@ -45,7 +46,7 @@ export function GoogleClientSetup({ onSaved }: { onSaved(next: ConnectionsRespon
     if (problem) { setError(t(problem)); return; }
     setBusy(true);
     api.request<ConnectionsResponse>("/api/connections/google/client", { client: parsed })
-      .then(onSaved, (reason: Error) => setError(reason.message))
+      .then(onSaved, (reason: Error) => setError(reason))
       .finally(() => { setBusy(false); if (input.current) input.current.value = ""; });
   };
 

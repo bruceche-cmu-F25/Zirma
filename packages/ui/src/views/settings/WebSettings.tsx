@@ -10,6 +10,8 @@ import { useClient } from "../../client.tsx";
 import { connectorMark, hasMark, Logo } from "../../brand/Logo.tsx";
 import { getLocale, t } from "../../i18n/index.ts";
 import { openSettings } from "./settingsTab.ts";
+import { useProblem } from "../../shell/Problem.tsx";
+import { said } from "../../shell/Problem.tsx";
 
 type Open = { id: string; what: "key" | "address" | "test" } | null;
 type Kind = "search" | "read";
@@ -36,13 +38,13 @@ function when(at: string): string {
 export function WebSettings() {
   const api = useClient();
   const [data, setData] = useState<WebResponse | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useProblem();
   const [busy, setBusy] = useState<string | null>(null);
   /** A row being dragged by its handle: the order as it stands under the pointer, saved when it is let go. */
   const [drag, setDrag] = useState<{ kind: Kind; id: string; ids: string[]; moved: boolean } | null>(null);
   const [open, setOpen] = useState<Open>(null);
   const [key, setKey] = useState("");
-  const [tested, setTested] = useState<{ id: string; reading?: boolean; result?: WebTestResponse; error?: string; code?: string } | null>(null);
+  const [tested, setTested] = useState<{ id: string; reading?: boolean; result?: WebTestResponse; error?: unknown; code?: string } | null>(null);
   const [site, setSite] = useState("");
   /** What is typed into the key or address field of a service not yet in use. */
   const [drafts, setDrafts] = useState<Record<string, string>>({});
@@ -50,7 +52,7 @@ export function WebSettings() {
   const alive = useRef(true);
   useEffect(() => () => { alive.current = false; }, []);
 
-  const load = useCallback(() => api.request<WebResponse>("/api/web").then((next) => { if (alive.current) setData(next); }, (reason: Error) => setError(reason.message)), []);
+  const load = useCallback(() => api.request<WebResponse>("/api/web").then((next) => { if (alive.current) setData(next); }, (reason: Error) => setError(reason)), []);
   useEffect(() => { void load(); }, [load]);
 
   const run = async (label: string, action: () => Promise<WebResponse>) => {
@@ -61,7 +63,7 @@ export function WebSettings() {
       if (alive.current) setData(next);
       return true;
     } catch (reason) {
-      if (alive.current) setError((reason as Error).message);
+      if (alive.current) setError(reason);
       return false;
     } finally {
       if (alive.current) setBusy(null);
@@ -151,7 +153,7 @@ export function WebSettings() {
       const result = await api.request<WebTestResponse>(`/api/web/test/${encodeURIComponent(service.id)}`, { query: t("web.test.query") });
       if (alive.current) setTested({ id: service.id, result });
     } catch (reason) {
-      if (alive.current) setTested({ id: service.id, error: (reason as Error).message, ...(reason instanceof ApiError && reason.code ? { code: reason.code } : {}) });
+      if (alive.current) setTested({ id: service.id, error: reason, ...(reason instanceof ApiError && reason.code ? { code: reason.code } : {}) });
     }
   };
   const note = (service: WebService) => {
@@ -206,7 +208,7 @@ export function WebSettings() {
   const testResult = (service: WebService) => open?.id === service.id && open.what === "test" && tested?.id === service.id && (
     <div className="set-flow web-test" role="status">
       {!tested.result && !tested.error && <span className="small"><span className="pulse" />{t(tested.reading ? "web.test.reading" : "web.test.running")}</span>}
-      {tested.error && <span className="problem small">{failure(service, tested.code, tested.error)}</span>}
+      {!!tested.error && <span className="problem small">{failure(service, tested.code, tested.error)}</span>}
       {tested.result?.page && (
         <span className="small quiet">{t("web.test.read", { n: tested.result.page.chars, s: (tested.result.ms / 1000).toFixed(1) })}{tested.result.page.title ? ` · ${tested.result.page.title}` : ""}</span>
       )}
@@ -224,10 +226,10 @@ export function WebSettings() {
   );
 
   /** Why a try failed, in the page's words where Zirma knows them; the service's own words otherwise. */
-  const failure = (service: WebService, code: string | undefined, said: string) => {
+  const failure = (service: WebService, code: string | undefined, problem: unknown) => {
     if (code === "web_limit") return t("web.limited");
     if (code === "web_refused") return service.needs === "address" ? t("web.address.json") : t("web.test.refused", { name: name(service) });
-    return said;
+    return said(problem);
   };
 
   /** The services in use, in order, with their buttons; then the others, each with a button that puts it at the end

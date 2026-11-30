@@ -7,13 +7,14 @@ import type { Preference, StateResponse } from "@zirma/protocol";
 import { useClient } from "../../client.tsx";
 import { t } from "../../i18n/index.ts";
 import { Icon } from "../../shell/icons.tsx";
+import { useProblem } from "../../shell/Problem.tsx";
 
 const MAX = 300;
 
 export function Preferences({ state }: { state: StateResponse }) {
   const api = useClient();
   const preferences = state.preferences ?? [];
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useProblem();
   const [busy, setBusy] = useState(false);
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [fresh, setFresh] = useState("");
@@ -21,7 +22,7 @@ export function Preferences({ state }: { state: StateResponse }) {
   const act = async (work: () => Promise<unknown>) => {
     setBusy(true);
     setError(null);
-    try { await work(); return true; } catch (reason) { setError((reason as Error).message); return false; } finally { setBusy(false); }
+    try { await work(); return true; } catch (reason) { setError(reason); return false; } finally { setBusy(false); }
   };
   const save = (preference: Preference) => {
     const text = (draft[preference.id] ?? preference.text).trim();

@@ -2,7 +2,8 @@
  * calendar, by the same operations the pages use when the user types there. No run, no proposal: the line showed
  * what it would become, and Enter was the yes. Each thing put down can be taken back. */
 import type { CalendarSnapshot } from "@zirma/module-calendar/types";
-import { newRequestId, type Client } from "../api.ts";
+import { ApiError, newRequestId, type Client } from "../api.ts";
+import { Explained, failureWhy, refusal } from "../failure.ts";
 import { intlLocale, t, type Key } from "../i18n/index.ts";
 import { weekday, type Reading } from "./read.ts";
 
@@ -64,7 +65,7 @@ export function whenText(item: Reading, kind: Reading["kind"], today: string): s
 export interface Put { kind: Reading["kind"]; page: string; undo(): Promise<unknown> }
 
 /** A refusal in a successful HTTP response was recorded under the request ID; retrying it needs a fresh ID. */
-export class PutRefused extends Error {}
+export class PutRefused extends Explained {}
 
 function remove(api: Pick<Client, "op">, op: "calendar.delete" | "todo.delete", input: { account?: string; id: string }) {
   let requestId = newRequestId();
@@ -73,7 +74,7 @@ function remove(api: Pick<Client, "op">, op: "calendar.delete" | "todo.delete", 
     const { error } = result as { error?: string };
     if (error) {
       requestId = newRequestId();
-      throw new PutRefused(op === "calendar.delete" ? t(`cal.err.${error}` as Key) : error);
+      throw new PutRefused(op === "calendar.delete" ? t(`cal.err.${error}` as Key) : failureWhy(refusal(result as { error?: string; code?: string })));
     }
   };
 }
@@ -85,7 +86,7 @@ export async function put(api: Pick<Client, "op">, item: Reading, kind: Reading[
       : { date: item.day ?? today, endDate: item.day ?? today };
     const result = (await api.op("calendar.create", { ...target, title: item.title, when }, requestId)).result as { id?: string; error?: string };
     if (result.error) throw new PutRefused(t(`cal.err.${result.error}` as Key));
-    if (!result.id) throw new Error(t("api.unreachable"));
+    if (!result.id) throw new ApiError(0, t("api.unreachable"));
     const id = result.id;
     return { kind: "event", page: "calendar.week", undo: remove(api, "calendar.delete", { account: target.account, id }) };
   }

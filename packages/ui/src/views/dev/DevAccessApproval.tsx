@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { DeviceInfo, RemoteResponse } from "@zirma/protocol";
 import { useClient } from "../../client.tsx";
 import { t } from "../../i18n/index.ts";
+import { useProblem } from "../../shell/Problem.tsx";
 
 /** The home node shows the same decision in the workspace and beside the requesting device in Settings. */
 export function DevAccessApproval({ device, onDecision }: {
@@ -10,14 +11,14 @@ export function DevAccessApproval({ device, onDecision }: {
 }) {
   const api = useClient();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useProblem();
   async function decide(allow: boolean) {
     setBusy(true);
     setError("");
     try {
       onDecision(await api.deviceScope(device.id, { scope: "dev", enabled: allow, onlyIfRequested: true }));
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason));
+      setError(reason);
     } finally {
       setBusy(false);
     }

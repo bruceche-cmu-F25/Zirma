@@ -10,6 +10,8 @@ import { t } from "../../i18n/index.ts";
 import { snapshotOf } from "../../modules.ts";
 import { TidyRules } from "./Tidy.tsx";
 import { useTell } from "../../shell/Tell.tsx";
+import { refusal } from "../../failure.ts";
+import { useProblem } from "../../shell/Problem.tsx";
 
 export function NotesFolder({ state, local }: { state: StateResponse; local: boolean }) {
   const api = useClient();
@@ -17,22 +19,25 @@ export function NotesFolder({ state, local }: { state: StateResponse; local: boo
   const tell = useTell();
   const notes = snapshotOf(state, "note");
   const [typing, setTyping] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useProblem();
   const [said, setSaid] = useState<string | null>(null);
   if (!notes) return null;
   const compile = notes.compile ?? { enabled: true, daily: "07:30", running: false };
   const setCompile = async (input: { enabled?: boolean; daily?: string; now?: boolean }) => {
     setSaid(null);
-    const answer = await api.op("note.compile", input).catch((reason: Error) => ({ result: { error: reason.message } }));
-    const result = answer.result as { error?: string } | null;
-    if (result?.error) setError(result.error);
+    const answer = await api.op("note.compile", input).catch((reason: unknown) => { setError(reason); return null; });
+    if (!answer) return;
+    const result = answer.result as { error?: string; code?: string } | null;
+    if (result?.error) setError(refusal(result));
     else if (input.now) setSaid(t("notes.compile.started"));
   };
   const root = notes.library.root;
   const change = async (next: string) => {
     setError(null);
-    const answer = (await api.op("note.library", { root: next }).catch((reason: Error) => ({ result: { error: reason.message } }))).result as { error?: string } | null;
-    if (answer?.error) setError(answer.error);
+    const response = await api.op("note.library", { root: next }).catch((reason: unknown) => { setError(reason); return null; });
+    if (!response) return;
+    const answer = response.result as { error?: string; code?: string } | null;
+    if (answer?.error) setError(refusal(answer));
     else setTyping(null);
   };
   const choose = async () => {

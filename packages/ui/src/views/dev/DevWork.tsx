@@ -11,9 +11,10 @@ import { useClient } from "../../client.tsx";
 import { t } from "../../i18n/index.ts";
 import { Icon } from "../../shell/icons.tsx";
 import { Pop } from "../../shell/Pop.tsx";
+import { useProblem } from "../../shell/Problem.tsx";
 
 const errorOf = (reason: unknown) => (reason instanceof ApiError && reason.code && reason.code.startsWith("git_") && reason.code !== "git_failed"
-  ? t(`git.${reason.code.slice(4)}` as Parameters<typeof t>[0]) : reason instanceof Error ? reason.message : String(reason));
+  ? t(`git.${reason.code.slice(4)}` as Parameters<typeof t>[0]) : reason);
 
 /** Commit and pull request: two buttons under the changes, and a line on where the branch stands. */
 export function Ship({ id, title, changes, onChanged }: { id: string; title: string; changes: SessionChanges | null; onChanged(): void }) {
@@ -67,7 +68,7 @@ function CommitCard({ id, title, changes, onClose, onDone }: { id: string; title
   const [paths, setPaths] = useState(changes.suggested ?? []);
   const [review, setReview] = useState<{ paths: string[]; token: string; patch: string } | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useProblem();
   const current = review?.paths === paths ? review : null;
   useEffect(() => {
     if (!paths.length) return;
@@ -127,7 +128,7 @@ function PublishCard({ id, title, branch, main, pr, onClose, onDone }: {
   const [name, setName] = useState(title);
   const [body, setBody] = useState("");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useProblem();
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (!name.trim() || busy) return;
@@ -180,13 +181,13 @@ export function Processes({ id, mode, processes, onOpen, onLogs }: {
 }) {
   const api = useClient();
   const [draft, setDraft] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useProblem();
   const start = (event: FormEvent) => {
     event.preventDefault();
     if (!draft.trim()) return;
     setError(null);
     api.startProcess(id, draft.trim()).then(() => { setDraft(""); processes.reload(); }, (reason) => {
-      setError(reason instanceof ApiError && reason.code === "local_only" ? t("proc.localOnly") : reason instanceof Error ? reason.message : String(reason));
+      setError(reason instanceof ApiError && reason.code === "local_only" ? t("proc.localOnly") : reason);
     });
   };
   const stop = (process: SessionProcess) => { api.stopProcess(id, process.id).then(processes.reload, () => {}); };

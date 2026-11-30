@@ -9,6 +9,8 @@ import { t, useLocale } from "../../i18n/index.ts";
 import { hasMark, Logo } from "../../brand/Logo.tsx";
 import { Select } from "../../shell/Select.tsx";
 import { say, stopSpeaking, useSpeaking, useVoiceSettings } from "../../speech/voice.ts";
+import { useProblem } from "../../shell/Problem.tsx";
+import { failureWhy } from "../../failure.ts";
 
 const RATES: Array<[number, "slow" | "normal" | "fast"]> = [[0.85, "slow"], [1, "normal"], [1.2, "fast"]];
 const MAX_WORDS = 40;
@@ -20,20 +22,20 @@ export function VoiceSettings({ local }: { local: boolean }) {
   const voice = useVoiceSettings();
   const speaking = useSpeaking() === TRY;
   const [status, setStatus] = useState<VoiceStatus | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useProblem();
   const [word, setWord] = useState("");
 
   // What voices there are; while the model is being got ready, asked again now and then.
   const loading = status?.speak.model === "loading";
   useEffect(() => {
     let live = true;
-    const load = () => api.voice().then((next) => { if (live) setStatus(next); }, (reason: Error) => { if (live) setError(reason.message); });
+    const load = () => api.voice().then((next) => { if (live) setStatus(next); }, (reason: Error) => { if (live) setError(reason); });
     void load();
     const timer = loading ? window.setInterval(load, 3000) : undefined;
     return () => { live = false; window.clearInterval(timer); };
   }, [loading, voice.voice]);
 
-  const save = (patch: Partial<Voice>) => api.settings({ voice: patch }).then(() => setError(null), (reason: Error) => setError(reason.message));
+  const save = (patch: Partial<Voice>) => api.settings({ voice: patch }).then(() => setError(null), (reason: Error) => setError(reason));
   const speak = status?.speak;
   const lang = locale === "zh" ? "zh" : "en";
   // The services' voices first (the user brought a key for them), then this language's own, then the rest.
@@ -98,7 +100,7 @@ export function VoiceSettings({ local }: { local: boolean }) {
             <span className="set-end">
               {speak.model === "loading"
                 ? <span className="quiet small" role="status">{t("voice.settings.model.loading")}</span>
-                : <button type="button" className="set-button" onClick={() => api.voiceModel().then(() => api.voice().then(setStatus), (reason: Error) => setError(reason.message))}>{t("voice.settings.model.get")}</button>}
+                : <button type="button" className="set-button" onClick={() => api.voiceModel().then(() => api.voice().then(setStatus), (reason: Error) => setError(reason))}>{t("voice.settings.model.get")}</button>}
             </span>
           </div>
         )}
@@ -158,7 +160,7 @@ function ServiceRow({ service, local, onChange, onError }: {
   const [busy, setBusy] = useState(false);
   const act = (work: Promise<Omit<VoiceStatus["speak"], "current">>) => {
     setBusy(true);
-    work.then((next) => { onChange(next); onError(null); setKey(""); }, (reason: Error) => onError(t("voice.services.refused", { name: service.name, reason: reason.message })))
+    work.then((next) => { onChange(next); onError(null); setKey(""); }, (reason: Error) => onError(t("voice.services.refused", { name: service.name, reason: failureWhy(reason) })))
       .finally(() => setBusy(false));
   };
   const note = service.error ? t("voice.services.error", { reason: service.error })

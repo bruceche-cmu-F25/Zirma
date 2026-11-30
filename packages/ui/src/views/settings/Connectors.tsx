@@ -13,6 +13,7 @@ import type { FoundMcpServer, McpCatalogItem, McpConnector, McpConnectorsRespons
 import { useClient } from "../../client.tsx";
 import { connectorMark, Logo } from "../../brand/Logo.tsx";
 import { getLocale, t } from "../../i18n/index.ts";
+import { useProblem } from "../../shell/Problem.tsx";
 
 const at = (name: string, action: string) => `/api/connections/mcp/${encodeURIComponent(name)}/${action}`;
 const open = (url: string) => { const page = window.open(url, "_blank"); if (page) page.opener = null; };
@@ -29,7 +30,7 @@ const EMPTY: Own = { kind: "url", name: "", where: "", secretName: "", secret: "
 export function Connectors() {
   const api = useClient();
   const [data, setData] = useState<McpConnectorsResponse | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useProblem();
   const [flow, setFlow] = useState<Extract<McpSignIn, { status: "waiting" }> | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   /** The catalog entry whose token is being pasted. */
@@ -49,7 +50,7 @@ export function Connectors() {
   const alive = useRef(true);
   useEffect(() => () => { alive.current = false; }, []);
 
-  const load = useCallback(() => api.request<McpConnectorsResponse>("/api/connections/mcp").then((next) => { if (alive.current) setData(next); }, (reason: Error) => setError(reason.message)), []);
+  const load = useCallback(() => api.request<McpConnectorsResponse>("/api/connections/mcp").then((next) => { if (alive.current) setData(next); }, (reason: Error) => setError(reason)), []);
   useEffect(() => { void load(); }, [load]);
   // A server not looked at yet is looked at in the background: ask again until none is left.
   const checking = data?.servers.some((server) => server.state === "checking") ?? false;
@@ -75,7 +76,7 @@ export function Connectors() {
   const run = (key: string, action: () => Promise<unknown>) => {
     setError(null);
     setBusy(key);
-    return action().then(() => load(), (reason: Error) => { setError(reason.message); void load(); }).finally(() => { if (alive.current) setBusy(null); });
+    return action().then(() => load(), (reason: Error) => { setError(reason); void load(); }).finally(() => { if (alive.current) setBusy(null); });
   };
   const signIn = (name: string) => run(name, async () => {
     const started = await api.request<McpSignIn>(at(name, "login"), {});
@@ -109,7 +110,7 @@ export function Connectors() {
     setSearching(true);
     setFillFor(null);
     api.request<McpSearchResponse>("/api/connections/mcp/search", { query: query.trim() })
-      .then((next) => { if (alive.current) setResults(next.results); }, (reason: Error) => setError(reason.message))
+      .then((next) => { if (alive.current) setResults(next.results); }, (reason: Error) => setError(reason))
       .finally(() => { if (alive.current) setSearching(false); });
   };
   const addOwn = (event: FormEvent) => {

@@ -2,6 +2,7 @@ import type { Conversation } from "@zirma/protocol";
 import { useEffect, useRef, useState } from "react";
 import { t } from "../i18n/index.ts";
 import { Icon } from "./icons.tsx";
+import { useProblem } from "./Problem.tsx";
 
 interface ArchiveNoticeProps {
   conversation: Conversation;
@@ -14,7 +15,7 @@ export function ArchiveNotice({ conversation, onUndo, onDismiss }: ArchiveNotice
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
   const [restoring, setRestoring] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useProblem();
   const paused = hovered || focused || restoring || !!error;
   useEffect(() => {
     if (paused) return;
@@ -33,7 +34,7 @@ export function ArchiveNotice({ conversation, onUndo, onDismiss }: ArchiveNotice
     try {
       await onUndo();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason));
+      setError(reason);
       setRestoring(false);
     }
   }
