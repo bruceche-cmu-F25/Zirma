@@ -261,8 +261,11 @@ button.nt-head-icon:hover { background: var(--wash); }
 .nt-bar { position: absolute; z-index: 30; display: flex; align-items: center; gap: 2px; padding: 4px; border-radius: 10px; background: var(--ink); color: var(--bg); box-shadow: var(--shadow); white-space: nowrap; }
 .nt-bar button { min-width: 30px; height: 28px; padding: 0 8px; border-radius: 7px; font-size: .8125rem; color: var(--bg); opacity: .82; }
 .nt-bar button:hover, .nt-bar button[aria-pressed="true"] { opacity: 1; background: color-mix(in oklch, var(--bg) 16%, transparent); }
-/* Asking Zirma about the words: set apart from the formatting. */
-.nt-bar .nt-bar-ask { margin-left: 2px; padding: 0 10px; box-shadow: inset 1px 0 0 color-mix(in oklch, var(--bg) 22%, transparent); border-radius: 0 7px 7px 0; opacity: 1; font-weight: 600; }
+/* Explain, translate, ask (notes-zirma.md 2.6): set apart from the formatting; in a narrow column only their icons. */
+.nt-bar-sep { flex: none; width: 1px; height: 18px; margin: 0 3px; background: color-mix(in oklch, var(--bg) 22%, transparent); }
+.nt-bar .nt-bar-z { display: inline-flex; align-items: center; gap: 5px; opacity: 1; }
+.nt-bar .nt-bar-z svg { width: 15px; height: 15px; flex: none; }
+@container page (max-width: 560px) { .nt-bar .nt-bar-z span { display: none; } .nt-bar .nt-bar-z { padding: 0 7px; } }
 /* The words a question is about, while it is written and answered. */
 .nt-asked { background: var(--alf-soft); box-shadow: 0 1px 0 var(--alf); border-radius: 2px; }
 .nt-bar code { font: inherit; font-family: var(--mono, ui-monospace, Menlo, monospace); background: none; padding: 0; }
@@ -338,3 +341,34 @@ button.nt-ref:hover { background: var(--alf); color: var(--on-alf); }
 .nt-flash { animation: nt-flash 2.2s ease-out; border-radius: 6px; }
 @keyframes nt-flash { 0%, 30% { background: color-mix(in oklch, var(--alf) 22%, transparent); } 100% { background: transparent; } }
 @media (prefers-reduced-motion: reduce) { .nt-flash { animation: none; background: var(--alf-soft); } }
+
+/* The answer under asked words (notes-zirma.md 2.6): drawn by the editor after their block, never in the file. */
+.nt-answer-host { display: block; }
+.nt-answer { margin: 6px 0 14px; border: 1px solid var(--line-soft); border-left: 3px solid var(--alf); border-radius: 10px; background: var(--raise); color: var(--ink); font-size: .875rem; line-height: 1.6; white-space: normal; user-select: text; cursor: auto; }
+.nt-answer-head { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 6px 6px 0 12px; color: var(--muted); font-size: .75rem; }
+.nt-answer-head > svg { width: 14px; height: 14px; flex: none; color: var(--alf); }
+.nt-answer-head b { color: var(--ink); font-weight: 600; }
+.nt-answer-x { flex: none; width: 26px; height: 26px; margin-left: auto; display: grid; place-items: center; border-radius: 6px; color: var(--muted); }
+.nt-answer-x:hover { background: var(--wash); color: var(--ink); }
+.nt-answer-x svg { width: 14px; height: 14px; }
+.nt-answer-body { max-height: 19.5em; overflow-y: auto; padding: 2px 12px 4px; overflow-wrap: anywhere; }
+.nt-answer-turn + .nt-answer-turn { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--line-soft); }
+.nt-answer-q { margin: 0 0 2px; color: var(--muted); font-size: .8125rem; }
+.nt-answer-note { margin: 0; color: var(--muted); font-size: .8125rem; }
+.nt-answer-text > :first-child { margin-top: 0; }
+.nt-answer-text > :last-child { margin-bottom: 0; }
+.nt-answer-text p { margin: 0 0 6px; }
+.nt-answer-wait { display: flex; gap: 4px; padding: 6px 0; }
+.nt-answer-wait span { width: 5px; height: 5px; border-radius: 50%; background: var(--alf); animation: nt-answer-wait 1.1s ease-in-out infinite; }
+.nt-answer-wait span:nth-child(2) { animation-delay: .15s; }
+.nt-answer-wait span:nth-child(3) { animation-delay: .3s; }
+@keyframes nt-answer-wait { 50% { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { .nt-answer-wait span { animation: none; } }
+.nt-answer-fold { display: block; margin-bottom: 6px; color: var(--muted); font-size: .75rem; }
+.nt-answer-fold:hover:not(:disabled) { color: var(--ink); }
+.nt-answer-acts { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; padding: 4px 8px 8px 10px; }
+.nt-answer-gap { flex: 1; }
+.nt-answer-stale { margin-right: auto; color: var(--muted); font-size: .75rem; }
+.nt-answer .nt-ghost { box-shadow: none; background: none; color: var(--copy); }
+.nt-answer .nt-ghost:hover { background: var(--wash); color: var(--ink); }
+.nt-answer .nt-btn:disabled { opacity: .45; cursor: default; }

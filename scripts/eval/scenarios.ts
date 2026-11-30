@@ -61,6 +61,17 @@ const onNote = (page: string) => ({ view: "note.list", title: "笔记", summary:
 /** Words selected on the open page and asked about, as the notes page sends them (docs/design/notes-zirma.md 2.4). */
 const onSelected = (page: string, text: string) => ({ ...onNote(page), selection: { id: page, title: `《${page.split("/").pop()}》里的 ${text.split("\n").filter(Boolean).length} 行`, text } });
 const SELECTED = "水温 93 度。先闷蒸 40 秒，再分三次注水，总共 2 分 45 秒。";
+/** One click on selected words (notes-zirma.md 2.6): explain them, or translate them to `to`. */
+const clicked = (page: string, text: string, action: "explain" | "translate", to?: "zh" | "en") => {
+  const context = onSelected(page, text);
+  return { ...context, selection: { ...context.selection, action, ...(to ? { to } : {}) } };
+};
+/** A page with a line in English, copied from somewhere, to translate the other way. */
+const QUOTED = { page: "手冲/摘录", text: "From a guide:\n\nBloom with **twice** the coffee's weight in water, then wait 30–45 seconds.\n\nSwirl gently so every ground gets wet.\n" };
+const QUOTED_LINE = "Bloom with **twice** the coffee's weight in water, then wait 30–45 seconds.";
+const han = (text: string) => text.match(/\p{Script=Han}/gu)?.length ?? 0;
+/** A translation is the translation alone: no words before or after it about what it is. */
+const bare = (r: Result) => (/^(here|translation|译文|翻译[:：如]|以下)|翻译如下|(^|\n)\s*(note|注)[:：]/i.test(r.reply.trim()) ? [`more than the translation: ${r.reply.slice(0, 160)}`] : []);
 
 
 /* What Zirma remembers about the user (docs/design/memory.md 4.3): said by them, written at once; read somewhere,
@@ -151,6 +162,56 @@ export const SCENARIOS: Scenario[] = [
     context: onSelected("手冲/V60 参数", SELECTED),
     check: (r) => [...done(r), ...noAsk(r), ...says(r, /闷蒸/, "the selected words (闷蒸)"),
       ...(/1\s*[:：比]\s*16|240\s*克|15\s*克|磨细一格|14\s*小时|冷萃|冷水/.test(r.reply) ? ["the answer took in the page's other lines or another page"] : []), ...noChanges(r)],
+  },
+  {
+    // Explain, one click (notes-zirma.md 2.6, Z4): the message is one word, how to answer is said with the words. The
+    // answer is shown under them, so it is about them and nothing else, and nothing changes.
+    id: "note-click-explain",
+    say: "解释",
+    seed: { ...BASE_SEED, notes: NOTES },
+    context: clicked("手冲/V60 参数", SELECTED, "explain"),
+    check: (r) => [...done(r), ...noAsk(r), ...says(r, /闷蒸/, "the selected words (闷蒸)"),
+      ...(/1\s*[:：比]\s*16|240\s*克|磨细一格|14\s*小时|冷萃/.test(r.reply) ? ["the answer took in the page's other lines or another page"] : []),
+      ...(r.reply.length > 600 ? [`long for a card under the words: ${r.reply.length} characters`] : []), ...noChanges(r), `note: ${r.reply.replace(/\s+/g, " ").slice(0, 200)}`],
+  },
+  {
+    // Translate, one click: Chinese words to English. The reply is the translation alone (it can take the words'
+    // place), every number kept, nothing changed.
+    id: "note-click-translate-en",
+    say: "翻成英文",
+    seed: { ...BASE_SEED, notes: NOTES },
+    context: clicked("手冲/V60 参数", SELECTED, "translate", "en"),
+    check: (r) => [...done(r), ...noAsk(r), ...bare(r),
+      ...(han(r.reply) ? [`Chinese left in it: ${r.reply}`] : []),
+      ...["93", "40", "45"].filter((number) => !r.reply.includes(number)).map((number) => `lost the number ${number}: ${r.reply}`),
+      ...noChanges(r), `note: ${r.reply}`],
+  },
+  {
+    // Translate, one click: English words to Chinese, the emphasis and the numbers kept.
+    id: "note-click-translate-zh",
+    say: "翻成中文",
+    seed: { ...BASE_SEED, notes: [...NOTES, QUOTED] },
+    context: clicked(QUOTED.page, QUOTED_LINE, "translate", "zh"),
+    check: (r) => [...done(r), ...noAsk(r), ...bare(r),
+      ...(han(r.reply) >= 8 ? [] : [`not Chinese: ${r.reply}`]),
+      ...(/\*\*[^*]+\*\*/.test(r.reply) ? [] : [`lost the emphasis: ${r.reply}`]),
+      ...["30", "45"].filter((number) => !r.reply.includes(number)).map((number) => `lost the number ${number}: ${r.reply}`),
+      ...(/swirl|晃|湿透/i.test(r.reply) ? ["took in the next line"] : []),
+      ...noChanges(r), `note: ${r.reply}`],
+  },
+  {
+    // A follow-up written in the bar under an explanation: the same conversation, the same words, no click's action.
+    // It still knows which words, and answers about them.
+    id: "note-click-followup",
+    say: ["解释", "为什么要先闷蒸？"],
+    seed: { ...BASE_SEED, notes: NOTES },
+    context: [clicked("手冲/V60 参数", SELECTED, "explain"), onSelected("手冲/V60 参数", SELECTED)],
+    check: (r) => {
+      // The replies of a conversation are joined with a rule: the follow-up's is the last.
+      const last = { ...r, reply: r.reply.split(/\n---\n/).at(-1) ?? "" };
+      return [...done(r), ...noAsk(r), ...says(last, /气|二氧化碳|排|均匀/, "why it blooms (the gas, an even extraction)"),
+        ...(/冷萃|14\s*小时/.test(last.reply) ? ["took in another page"] : []), ...noChanges(r), `note: ${last.reply.replace(/\s+/g, " ").slice(0, 200)}`];
+    },
   },
   {
     // Selected words to change: a change proposed to exactly those words on that page, the numbers kept, nothing

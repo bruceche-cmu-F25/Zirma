@@ -64,8 +64,9 @@ export interface Scenario {
   seed?: Seed;
   /** What to answer if Zirma asks; otherwise its first option, or "你看着办". */
   answer?: string;
-  /** The page it is said from, and what is open on it. */
-  context?: ViewContext;
+  /** The page it is said from, and what is open on it. A list: one for each thing said, in turn (a click's first
+   * question, then the follow-ups written in the bar). */
+  context?: ViewContext | ViewContext[];
   /** Problems found, as short lines; empty when it went right. */
   check(result: Result, h: Helpers): string[];
 }
@@ -197,7 +198,8 @@ export async function runScenario(scenario: Scenario, options: { root: string; m
     let conversationId: string | undefined;
     const replies: string[] = [];
     for (const [turn, goal] of [scenario.say].flat().entries()) {
-      const { run } = withCoreContext({ actor: "user" }, () => submitRun(world, { requestId: `${scenario.id}-${turn}`, goal, profile: "assistant", conversationId, ...(scenario.context ? { context: scenario.context } : {}) }));
+      const context = Array.isArray(scenario.context) ? scenario.context[turn] : scenario.context;
+      const { run } = withCoreContext({ actor: "user" }, () => submitRun(world, { requestId: `${scenario.id}-${turn}`, goal, profile: "assistant", conversationId, ...(context ? { context } : {}) }));
       conversationId = run.conversationId;
       home.kick();
       const deadline = Date.now() + (options.timeoutMs ?? 180_000);

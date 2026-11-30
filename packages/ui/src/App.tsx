@@ -197,7 +197,7 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
     </div>
   );
   const askBar = (dock: boolean) => (
-    <AskBar dock={dock || undefined} state={state} selected={selected} figure={figure} suggestions={view?.suggestions ?? []} find={barFind} page={current?.key} about={talk.about} onAbout={talk.setAbout}
+    <AskBar dock={dock || undefined} state={state} selected={selected} figure={figure} suggestions={view?.suggestions ?? []} find={barFind} page={current?.key} about={talk.about} onAbout={talk.setAbout} shown={talk.shown}
       onAsk={talk.ask} onOpen={dock ? () => setSheet("zirma") : showZirma} onProposal={showProposal} onEvent={onEvent}
       onBack={dock ? () => { setAsking(false); talk.setAbout(null); } : undefined} />
   );

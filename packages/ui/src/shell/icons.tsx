@@ -25,6 +25,9 @@ const PATHS = {
   inbox: "M3.5 11.5 5.5 5h9l2 6.5V15.5h-13zM3.5 11.5H8l1 2h2l1-2h4.5",
   zirma: MARK,
   chat: "M4 5.5h12v8H9l-3.5 3v-3H4z",
+  // Selected words in a note (notes-zirma.md 2.6): what they mean, and the same words in the other language.
+  explain: "M10 17a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM8 8a2 2 0 1 1 3 1.7c-.7.4-1 .9-1 1.6M10 13.8v.2",
+  translate: "M3 5h7M6.5 3.5V5M4.5 5c.6 2.4 2.2 4.2 4.5 5.2M8.5 5c-.6 2.4-2.2 4.2-4.5 5.2M10.5 17l3-7.5 3 7.5M11.6 14.6h3.8",
   copy: "M4.5 3h7a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 3 11.5v-7A1.5 1.5 0 0 1 4.5 3zM13 7h2.5a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 7 15.5V13",
   again: "M16 10a6 6 0 1 1-1.8-4.3M16.2 3.6v3.6h-3.6",
   sendMail: "m3 9 13.5-5.5-4.8 13-2.9-5.4L3 9zm5.8 2.1 7.7-7.6",

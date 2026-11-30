@@ -11,8 +11,11 @@ export interface About {
   placeholder: string;
   /** Likely words, one tap each. */
   chips?: string[];
-  /** Takes the words. The thing leaves the bar once this resolves. */
+  /** Takes the words. The thing leaves the bar once this resolves, unless it `stays`. */
   send(text: string): Promise<void>;
+  /** It stays in the bar after the words go: a conversation about it goes on (a note's selected words while their
+   * answer is open under them, notes-zirma.md 2.6). The page takes it out. */
+  stays?: boolean;
 }
 
 /** What was picked on the page, as a run hears about it (ViewContext.selection). */
@@ -27,8 +30,14 @@ export interface PageLine {
   /** The cursor into the bar with nothing in it: a question about the page as a whole (Notes' `/ask`). */
   focus(): void;
   /** Asks Zirma about something picked on this page. What it makes of it shows on the page, where the thing is.
-   * Resolves with the run's id, for the page to follow. */
-  ask(goal: string, picked: Picked): Promise<string>;
+   * Resolves with the run's id, for the page to follow. It joins the open conversation while that is recent and at
+   * rest, unless `conversation` says which: null starts a new one, an id goes on with that one. */
+  ask(goal: string, picked: Picked, how?: { conversation?: string | null }): Promise<string>;
+  /** The turns whose answers this page shows itself (under a note's selected words): the card over the bar stays down
+   * for them, unless one asks the user something or fails. */
+  show(runIds: readonly string[]): void;
+  /** Opens a conversation in Zirma's panel (to go on with it at length). */
+  open(conversationId: string): void;
   /** Asks for a change to a proposal that is shown on this page, with the thing it is about. Resolves with the id
    * of the run that writes the new version. */
   revise(proposalId: string, text: string, picked: Picked): Promise<string | null>;

@@ -85,8 +85,10 @@ export interface ViewContext {
   title?: string;
   summary?: string;
   /** What this request is about, picked on the page: a mail, a todo, words selected in a note. `text` is the words
-   * themselves as the page has them now, saved or not (a note's selected source, docs/design/notes-zirma.md 2.4). */
-  selection?: { id: string; title?: string; text?: string };
+   * themselves as the page has them now, saved or not (a note's selected source, docs/design/notes-zirma.md 2.4).
+   * `action`: what the user asked of the words with one click (explain them, translate them), so the message can stay
+   * one word and how is said to the model; `to`: the language a translation goes to (notes-zirma.md 2.6). */
+  selection?: { id: string; title?: string; text?: string; action?: SelectedAction; to?: "zh" | "en" };
   /** What is open on the page, when it shows one thing among many (a note, by its path): what "this page" means in
    * the question. Not picked for this turn as a selection is, so the answer comes where answers come. */
   open?: { id: string; title?: string };
@@ -95,6 +97,9 @@ export interface ViewContext {
    * figure, the hotkey). */
   spoken?: true;
 }
+/** What one click on selected words asks for (notes-zirma.md 2.6). Asking in words carries none. */
+export type SelectedAction = "explain" | "translate";
+const ACTIONS: readonly unknown[] = ["explain", "translate"];
 const VIEW = /^[a-z][a-z0-9]*\.[a-z][a-z_]*$/;
 /** The most selected words a request carries; a page clips a longer selection before asking. */
 export const SELECTED_TEXT = 4000;
@@ -107,6 +112,10 @@ export function viewContext(input: unknown): ViewContext | null {
   const selection = value.selection as Record<string, unknown> | undefined;
   // A note is named by its path, so these ids may be as long as one.
   if (selection !== undefined && (typeof selection !== "object" || selection === null || typeof selection.id !== "string" || !selection.id || selection.id.length > 1000)) throw new Error("Invalid view context");
+  // A target language only with a translation, and only one of the two the app speaks.
+  if (selection && ((selection.action !== undefined && !ACTIONS.includes(selection.action))
+    || (selection.to !== undefined && (selection.action !== "translate" || (selection.to !== "zh" && selection.to !== "en")))
+    || (selection.action === "translate" && selection.to === undefined))) throw new Error("Invalid view context");
   const open = value.open as Record<string, unknown> | undefined;
   if (open !== undefined && (typeof open !== "object" || open === null || typeof open.id !== "string" || !open.id || open.id.length > 1000)) throw new Error("Invalid view context");
   if (value.spoken !== undefined && value.spoken !== true) throw new Error("Invalid view context");
@@ -118,6 +127,8 @@ export function viewContext(input: unknown): ViewContext | null {
       id: selection.id as string,
       ...(selection.title !== undefined ? { title: text(selection.title, 200) } : {}),
       ...(selection.text !== undefined ? { text: text(selection.text, SELECTED_TEXT) } : {}),
+      ...(selection.action !== undefined ? { action: selection.action as SelectedAction } : {}),
+      ...(selection.to !== undefined ? { to: selection.to as "zh" | "en" } : {}),
     } } : {}),
     ...(open ? { open: { id: open.id as string, ...(open.title !== undefined ? { title: text(open.title, 200) } : {}) } } : {}),
     ...(value.spoken ? { spoken: true as const } : {}),
