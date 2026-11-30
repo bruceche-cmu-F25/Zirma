@@ -10,7 +10,7 @@
  */
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { t } from "../i18n/index.ts";
-import { Wordmark } from "../Wordmark.tsx";
+import { Wordmark } from "../brand/Wordmark.tsx";
 
 interface Props {
   children: ReactNode;

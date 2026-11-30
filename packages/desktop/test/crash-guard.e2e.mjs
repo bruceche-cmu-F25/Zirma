@@ -69,6 +69,9 @@ for (const locale of ["en", "zh"]) {
     await page.setViewportSize({ width: 390, height: 800 });
     await page.goto("https://zirma.test/#p=todo.list");
     await crash.waitFor();
+    // Just after the window narrows, the top bar can still be laid out for the wide window for a moment; give it a
+    // second to settle, so what is checked is the narrow page and not that moment.
+    await page.waitForFunction(() => document.documentElement.scrollWidth <= window.innerWidth, null, { timeout: 1000 }).catch(() => {});
     const wide = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
     assert.equal(wide, false, "nothing runs off the side");
     assert.equal(await overlaps(page, ".page-body .crash"), 0);
