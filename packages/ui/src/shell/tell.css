@@ -2,9 +2,9 @@
    no height, just above the bar under the page; the line hangs from it, over the page, so it never moves anything. */
 .tell-anchor { position: relative; flex: none; height: 0; z-index: 45; }
 .tell { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; width: max-content; max-width: calc(100% - 32px); padding: 6px 6px 6px 14px; border-radius: 12px; background: var(--ink); color: var(--bg); font-size: .8125rem; box-shadow: var(--shadow); animation: tell-in .16s var(--ease); }
-.tell[data-offline] { padding-right: 14px; }
+.tell:not(:has(button)) { padding-right: 14px; }
 .tell span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding-right: 8px; }
-.tell[data-offline] span { padding-right: 0; }
+.tell:not(:has(button)) span { padding-right: 0; }
 .tell button { flex: none; padding: 4px 8px; border-radius: 7px; font-weight: 600; color: var(--bg); }
 .tell button:hover { background: color-mix(in oklch, var(--bg) 18%, transparent); }
 /* No bar under the page (a phone, where the dock floats at the foot): clear the dock. */

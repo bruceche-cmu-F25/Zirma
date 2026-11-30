@@ -31,7 +31,7 @@ const WORDS = {
     tr: { "Swirl gently so every ground gets wet.": "轻轻晃一晃，让每一粒粉都湿透。", "轻轻搅拌": "Stir gently", "水温 92 度，闷蒸 **40 秒**。": "Water at 92°C, bloom for **40 seconds**." },
     buttons: ["解释", "翻译", "问"], explain: "解释", toLine1: "翻成中文", toLine2: "翻成英文", head1: "中文", switchTo: "换成中文",
     explanation: "闷蒸就是先倒一点水让粉泡一会儿，把里面的气体放掉。", follow: "追问", keep: "放进页里", replace: "替换", below: "插在下面",
-    question: "为什么是 40 秒？", answer: "这么久，大部分气体就放完了。", simpler: "再简单点", about: /^《V60 参数》里的 1 行$/, stale: "原文改过了", undo: "撤回",
+    question: "为什么是 40 秒？", answer: "这么久，大部分气体就放完了。", simpler: "再简单点", about: /^《V60 参数》里的 1 行$/, stale: "原文改过了", undo: "撤销",
   },
 };
 
@@ -200,7 +200,7 @@ for (const locale of ["en", "zh"]) {
     await until(async () => (await card.count()) === 0 && (await marked.count()) === 0 && (await about.count()) === 0, "kept: the card and the words in the bar go");
     await page.locator(".nt-doc blockquote", { hasText: words.answer }).waitFor();
     await until(() => file().includes(`> ${words.answer}`), () => `saved as a quote: ${file()}`);
-    await page.locator(".nt-toast button", { hasText: words.undo }).click();
+    await page.locator(".tell button", { hasText: words.undo }).click();
     await until(() => !file().includes(words.answer), () => `undone: ${file()}`);
 
     // Translate the line in the other language: to the app's language; the answer is the translation, with

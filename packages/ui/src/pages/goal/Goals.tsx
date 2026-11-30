@@ -10,7 +10,7 @@ import type { GoalDetail, GoalsSnapshot, GoalStep, GoalSummary } from "@zirma/mo
 import type { NotesSnapshot, PageDetail } from "@zirma/module-notes/types";
 import { PickerPill } from "../../shell/AddBar.tsx";
 import { useChanged } from "../../changed.ts";
-import { useTransient } from "../../transient.ts";
+import { useTell } from "../../shell/Tell.tsx";
 import { useClient } from "../../client.tsx";
 import { intlLocale, t } from "../../i18n/index.ts";
 import { Markdown } from "../../markdown/Markdown.tsx";
@@ -95,7 +95,7 @@ export function Goals({ snapshot, notes, item, go, side }: {
   const [editing, setEditing] = useState<{ which: "picture" | "route"; page: PageDetail; at: string } | null>(null);
   const at = `${goalId}/${view}`;
   const [save, setSave] = useState<SaveState>({ kind: "saved" });
-  const [toast, setToast] = useTransient<{ text: string; undo?: () => void }>(6000);
+  const tell = useTell();
   const editor = useRef<EditorHandle>(null);
   const reload = useCallback(() => setTick((n) => n + 1), []);
 
@@ -136,14 +136,14 @@ export function Goals({ snapshot, notes, item, go, side }: {
     reload();
   };
   const open = async (to: string) => { await closeEditor(); setMenu(false); go(PAGE, to); };
-  const fail = (answer: Answer) => { if (answer.error) setToast({ text: t("goals.failed") }); return !!answer.error; };
+  const fail = (answer: Answer) => { if (answer.error) tell.say({ text: t("goals.failed") }); return !!answer.error; };
 
   const edit = async (which: "picture" | "route") => {
     if (!goal) return;
     const made = await op("goal.page", { id: goal.id, which });
     if (fail(made) || !made.page) return;
     const page = await api.query<PageDetail & { error?: string }>("note.page", { id: made.page });
-    if (page.error) { setToast({ text: t("goals.failed") }); return; }
+    if (page.error) { tell.say({ text: t("goals.failed") }); return; }
     setSave({ kind: "saved" });
     setEditing({ which, page, at });
   };
@@ -218,7 +218,7 @@ export function Goals({ snapshot, notes, item, go, side }: {
   /* ── The page ── */
   let body: ReactNode = null;
   if (fresh) {
-    body = <NewGoal onMade={(id) => void open(`${id}/picture`)} onFailed={() => setToast({ text: t("goals.failed") })} />;
+    body = <NewGoal onMade={(id) => void open(`${id}/picture`)} onFailed={() => tell.say({ text: t("goals.failed") })} />;
   } else if (!goal && readFailed) {
     body = <div className="gl-col"><ReadFailed error={readFailed} retry={reload} /></div>;
   } else if (goal && editing && editing.at === at) {
@@ -240,7 +240,7 @@ export function Goals({ snapshot, notes, item, go, side }: {
         {(save.kind === "offline" || save.kind === "library" || save.kind === "unsaved") && <p className="nt-banner" role="alert">{t("goals.edit.notSaved")}</p>}
         <NoteEditor key={`${editing.page.library}:${editing.page.id}`} detail={editing.page} readOnly={false} handle={editor} onState={setSave}
           onLink={(target) => { const page = linked(target); if (page) void closeEditor().then(() => go("note.list", page.id)); }}
-          exists={exists} onError={(message) => setToast({ text: message })} />
+          exists={exists} onError={(message) => tell.say({ text: message })} />
       </div>
     );
   } else if (goal) {
@@ -380,21 +380,15 @@ export function Goals({ snapshot, notes, item, go, side }: {
           </div>
         )}
         <div className="gl-scroll">{body}</div>
-        {toast && (
-          <div className="nt-toast" role="status">
-            <span>{toast.text}</span>
-            {toast.undo && <button type="button" onClick={() => { toast.undo!(); setToast(null); }}>{t("goals.undo")}</button>}
-          </div>
-        )}
       </div>
       {card && goal && (
-        <GoalCard goal={goal} onClose={() => setCard(false)} onSaved={reload} onFailed={() => setToast({ text: t("goals.failed") })}
+        <GoalCard goal={goal} onClose={() => setCard(false)} onSaved={reload} onFailed={() => tell.say({ text: t("goals.failed") })}
           onRemoved={(entry) => {
             setCard(false);
             const name = goal.name, id = goal.id;
             const rest = goals.find((one) => one.id !== id);
             void open(rest ? `${rest.id}/desk` : "new");
-            setToast({ text: t("goals.removed", { name }), undo: entry ? () => { void op("goal.restore", { entry }).then((answer) => { if (!fail(answer)) go(PAGE, `${id}/desk`); }); } : undefined });
+            tell.say({ text: t("goals.removed", { name }), undo: entry ? () => { void op("goal.restore", { entry }).then((answer) => { if (!fail(answer)) go(PAGE, `${id}/desk`); }); } : undefined });
           }} />
       )}
     </section>

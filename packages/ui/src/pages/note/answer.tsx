@@ -10,6 +10,7 @@ import type { Proposal, Run } from "@zirma/protocol";
 import type { PageDetail } from "@zirma/module-notes/types";
 import { getLocale, t } from "../../i18n/index.ts";
 import { Icon } from "../../shell/icons.tsx";
+import { useTell } from "../../shell/Tell.tsx";
 import type { About, PageLine } from "../../shell/about.ts";
 import { Markdown } from "../../markdown/Markdown.tsx";
 import { useLiveText } from "../../live.ts";
@@ -44,14 +45,14 @@ interface Answer {
   runs: string[];
 }
 
-export function useAnswer({ line, detail, editor, runs, proposals, onToast }: {
+export function useAnswer({ line, detail, editor, runs, proposals }: {
   line: PageLine | undefined;
   detail: PageDetail | null;
   editor: RefObject<EditorHandle | null>;
   runs: readonly Run[] | undefined;
   proposals: readonly Proposal[] | undefined;
-  onToast(toast: { text: string; undo?: () => void }): void;
 }) {
+  const tell = useTell();
   const [answer, setAnswer] = useState<Answer | null>(null);
   /** Edits to the page since: the card says when the words no longer read as they did. */
   const [, setEdits] = useState(0);
@@ -121,7 +122,7 @@ export function useAnswer({ line, detail, editor, runs, proposals, onToast }: {
     attach(a);
     const asked = kind === "explain" ? send(a, t("notes.goal.explain"), { kind })
       : kind === "translate" ? send(a, t("notes.goal.translate", { lang: languageName(a.to!) }), { kind, to: a.to! }) : null;
-    asked?.catch((reason: Error) => { onToast({ text: reason.message }); close(); });
+    asked?.catch((reason: unknown) => { tell.failed(reason); close(); });
   };
 
   // After the first answer, the likely words in the bar are follow-ups (the cursor stays where it is: maybe the page).
@@ -154,10 +155,10 @@ export function useAnswer({ line, detail, editor, runs, proposals, onToast }: {
 
   /** The newest answer put in the page: in the words' place, or under them (a kept answer as quote lines). */
   const put = (where: "replace" | "after", quote = false) => {
-    if (!reply || !editor.current?.putAsked(reply, where, quote)) { onToast({ text: t("notes.answer.changed") }); return; }
+    if (!reply || !editor.current?.putAsked(reply, where, quote)) { tell.say({ text: t("notes.answer.changed") }); return; }
     close();
     const handle = editor.current;
-    onToast({ text: t(where === "replace" ? "notes.answer.replaced" : quote ? "notes.answer.kept" : "notes.answer.inserted"), undo: () => handle?.undo() });
+    tell.say({ text: t(where === "replace" ? "notes.answer.replaced" : quote ? "notes.answer.kept" : "notes.answer.inserted"), undo: () => handle?.undo() });
   };
 
   const stale = !!answer && answer.kind === "translate" && editor.current?.askedText() !== answer.plain;
@@ -169,10 +170,10 @@ export function useAnswer({ line, detail, editor, runs, proposals, onToast }: {
       onKeep={() => put("after", true)}
       onReplace={() => put("replace")}
       onBelow={() => put("after")}
-      onCopy={() => { navigator.clipboard?.writeText(reply).then(() => onToast({ text: t("notes.answer.copied") }), () => {}); }}
+      onCopy={() => { navigator.clipboard?.writeText(reply).then(() => tell.say({ text: t("notes.answer.copied") }), () => {}); }}
       onSwitch={() => {
         const to: Language = answer.to === "zh" ? "en" : "zh";
-        send(answer, t("notes.goal.translate", { lang: languageName(to) }), { kind: "translate", to }).catch((reason: Error) => onToast({ text: reason.message }));
+        send(answer, t("notes.goal.translate", { lang: languageName(to) }), { kind: "translate", to }).catch((reason: Error) => tell.say({ text: reason.message }));
       }} />, host) : null;
 
   return {

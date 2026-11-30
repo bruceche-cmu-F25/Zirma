@@ -24,6 +24,8 @@ export const zh = {
   "fail.failed": "没做成",
   "fail.because": "没做成：{why}",
   "fail.retry": "重试",
+  "tell.undo": "撤销",
+  "tell.look": "看看",
   "fail.read": "没读到",
   "fail.code.missing": "它已经不在了",
   "fail.code.invalid": "内容不对",
@@ -2039,6 +2041,5 @@ export const zh = {
   "goals.card.removeAsk": "文件夹会移到笔记的废纸篓，可以撤销。",
   "goals.card.removeYes": "删除",
   "goals.removed": "已删除「{name}」",
-  "goals.undo": "撤销",
   "goals.failed": "没做成，再试一次",
 } as const;

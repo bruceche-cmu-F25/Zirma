@@ -33,7 +33,7 @@ import { store, stored } from "./storage.ts";
 import { useLinkField } from "./useLinkField.ts";
 import { useLinkFilter } from "./useLinkFilter.ts";
 import { useLinkPlace } from "./useLinkPlace.ts";
-import { useToast } from "./useToast.ts";
+import { useTell } from "../../shell/Tell.tsx";
 import { NodeView, Overview, Results } from "./views.tsx";
 import "./links-page.css";
 import "./links-tree.css";
@@ -47,7 +47,7 @@ export function Links({ snapshot, fresh, areas, focus, onFocused, side }: { snap
   const clips = useMemo(() => snapshot?.sharedTitles ? rawClips : rawClips.map(legacyShareClip), [rawClips, snapshot?.sharedTitles]);
   const [error, setError] = useState<string | null>(null);
   const op = useOp(setError);
-  const { said, say } = useToast();
+  const { say } = useTell();
   const sayText = (text: string) => say({ text });
 
   const tree = useMemo(() => linkTree(topics, areas.map((area) => area.id)), [topics, areas]);
@@ -137,8 +137,6 @@ export function Links({ snapshot, fresh, areas, focus, onFocused, side }: { snap
           go("all");
           say({ text: t("links.import.done", { n: added, filed }), undo: () => void op.run("link.import_undo", { importId }, () => say({ text: t("links.import.undone") })) });
         }} />}
-      {said && <div className="lk-toast" role="status"><span>{said.text}</span>
-        {said.undo && <button type="button" onClick={() => { const undo = said.undo!; say(null); undo(); }}>{t("links.undo")}</button>}</div>}
     </section>
   );
 }

@@ -3,7 +3,7 @@ import type { Proposal, StateResponse } from "@zirma/protocol";
 import type { MailSnapshot } from "@zirma/module-mail/types";
 import { useChanged } from "../../changed.ts";
 import { useClient } from "../../client.tsx";
-import { useTransient } from "../../transient.ts";
+import { useTell } from "../../shell/Tell.tsx";
 import { Linked, OutLink } from "../../markdown/Linked.tsx";
 import { RunResult } from "../../conversation/RunResult.tsx";
 import { Request } from "../../conversation/Conversation.tsx";
@@ -229,14 +229,14 @@ export function Inbox({ state, focus, onFocused, onOpenConversation, line }: Inb
   const items = useMemo(() => inboxItems(state), [state, locale]);
   const [filter, setFilter] = useState<InboxKind | "all">("all");
   const [selected, setSelected] = useState<string | null>(null);
-  const [said, setSaid] = useTransient<string>(5000);
+  const tell = useTell();
 
   useEffect(() => {
     if (!focus) return;
     setFilter("all");
     const target = items.find((item) => item.id === focus || item.alsoNotices?.some((notice) => `n:${notice.id}` === focus));
     if (target) setSelected(target.id);
-    else { setSelected(null); setSaid(t("inbox.noLongerPending")); }
+    else { setSelected(null); tell.say({ text: t("inbox.noLongerPending") }); }
     onFocused();
   }, [focus, items, onFocused]);
 
@@ -268,7 +268,6 @@ export function Inbox({ state, focus, onFocused, onOpenConversation, line }: Inb
           ))}
         </div>
       )}
-      {said && <p className="inbox-said" role="status">{said}</p>}
       {!items.length ? (
         <div className="empty inbox-entry">
           <div className="inbox-entry-center">
@@ -321,7 +320,7 @@ export function Inbox({ state, focus, onFocused, onOpenConversation, line }: Inb
                 requestAnimationFrame(() => returnTo.current?.focus());
               }}>{t("inbox.back")}</button>}
               <Detail item={detail} mail={snapshotOf(state, "mail")} conversationTitle={titleOf(detail.conversationId) ?? undefined} onOpenConversation={onOpenConversation} line={line}
-                onDone={(message) => { setSelected(null); if (message) setSaid(message); }} />
+                onDone={(message) => { setSelected(null); if (message) tell.say({ text: message }); }} />
             </div>
           )}
         </div>
