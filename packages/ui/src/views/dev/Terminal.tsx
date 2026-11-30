@@ -8,6 +8,7 @@ import type { TerminalInfo } from "@zirma/protocol";
 import { ApiError } from "../../api.ts";
 import { useClient } from "../../client.tsx";
 import { t } from "../../i18n/index.ts";
+import { quietly } from "../../failure.ts";
 import "@xterm/xterm/css/xterm.css";
 
 /** The page's own colours, for the terminal's background, text and cursor. */
@@ -59,7 +60,7 @@ export function Terminal({ session, onClose }: { session: string; onClose(): voi
       let pending = "", sending = Promise.resolve();
       const flush = () => { const data = pending; pending = ""; if (data) sending = sending.then(() => api.request(`${base}/input`, { data }).then(() => undefined, () => undefined)); };
       const typed = term.onData((data) => { pending += data; queueMicrotask(flush); });
-      const resized = term.onResize(({ cols, rows }) => { void api.request(`${base}/resize`, { cols, rows }).catch(() => {}); });
+      const resized = term.onResize(({ cols, rows }) => { quietly(api.request(`${base}/resize`, { cols, rows }), "best-effort"); });
       const observer = new ResizeObserver(() => { try { fit.fit(); } catch { /* not laid out yet */ } });
       observer.observe(host.current);
       // The page's colours change with light and dark.

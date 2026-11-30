@@ -16,6 +16,7 @@ import { editionDate, hhmm } from "../automations/automationText.ts";
 import "./inbox-reader.css";
 import { intlLocale, t, useLocale } from "../../i18n/index.ts";
 import { snapshotOf } from "../../modules.ts";
+import { quietly } from "../../failure.ts";
 
 export interface InboxProps {
   state: StateResponse;
@@ -179,7 +180,7 @@ export function Detail({ item, onDone, onOpenConversation, conversationTitle, li
               {result.name ? t("inbox.openNamedResult", { name: result.name }) : t("inbox.openTimedResult", { time: new Date(result.at).toLocaleTimeString(intlLocale(), { hour: "numeric", minute: "2-digit" }) })}
             </button>
           ))}
-          {item.conversationId && <button type="button" className={edition ? "ghost" : undefined} onClick={() => { if (!edition) void acknowledge().catch(() => {}); onOpenConversation(item.conversationId!, item.runId ?? undefined); }}>{t("inbox.openConversation")}</button>}
+          {item.conversationId && <button type="button" className={edition ? "ghost" : undefined} onClick={() => { if (!edition) quietly(acknowledge(), "receipt"); onOpenConversation(item.conversationId!, item.runId ?? undefined); }}>{t("inbox.openConversation")}</button>}
           {!edition && <button type="button" className={item.conversationId || item.results?.length ? "ghost" : undefined} disabled={busy} onClick={() => act(acknowledge)}>{t("common.gotIt")}</button>}
         </div>
       )}

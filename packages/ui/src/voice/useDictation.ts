@@ -13,6 +13,7 @@ import { t } from "../i18n/dict.ts";
 import { useTransient } from "../transient.ts";
 import { concat, downsample, encodeWav } from "./wav.ts";
 import { audioSession, stopSpeaking } from "../speech/voice.ts";
+import { quietly } from "../failure.ts";
 
 export type DictationState = "idle" | "starting" | "recording" | "transcribing";
 
@@ -130,7 +131,7 @@ export function useDictation(onText: (text: string) => void): Dictation {
     setState("starting");
     // The user talking is Zirma's cue to stop.
     stopSpeaking();
-    void api.voiceWarm().catch(() => {});
+    quietly(api.voiceWarm(), "warm-up");
     try {
       const ctx = await audioContext();
       audioSession("play-and-record");

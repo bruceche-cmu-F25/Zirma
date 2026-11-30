@@ -33,6 +33,7 @@ export function useVoiceSettings(): VoiceSettings {
 
 export { firstSentences, forSpeech, sentences } from "./spoken.ts";
 import { sentences } from "./spoken.ts";
+import { quietly } from "../failure.ts";
 
 // ── The player ──
 
@@ -64,7 +65,7 @@ export function audioSession(type: "playback" | "play-and-record" | "auto"): voi
 /** Call from a click or key press on a phone: browsers only let sound start after one. */
 export function unlockAudio(): void {
   audioSession("playback");
-  void audio().resume().catch(() => {});
+  quietly(audio().resume(), "best-effort");
 }
 
 export function stopSpeaking(key?: string): void {
@@ -95,7 +96,7 @@ export async function say(api: Pick<Client, "speak">, text: string, options: Say
   notify();
   audioSession("playback");
   const ctx = audio();
-  void ctx.resume().catch(() => {});
+  quietly(ctx.resume(), "best-effort");
   const fetchPiece = async (piece: string) => {
     const wav = await api.speak(piece, options.voice, options.rate);
     return ctx.decodeAudioData(await wav.arrayBuffer());
@@ -106,7 +107,7 @@ export async function say(api: Pick<Client, "speak">, text: string, options: Say
       const buffer = await next;
       if (mine !== generation) return "stopped";
       // Ask for the next while this one plays.
-      if (index + 1 < pieces.length) { next = fetchPiece(pieces[index + 1]!); next.catch(() => {}); }
+      if (index + 1 < pieces.length) { next = fetchPiece(pieces[index + 1]!); quietly(next, "warm-up"); }
       await new Promise<void>((resolve) => {
         const node = ctx.createBufferSource();
         node.buffer = buffer;

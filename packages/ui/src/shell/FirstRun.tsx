@@ -14,6 +14,7 @@ import { t, type Key } from "../i18n/index.ts";
 import { Figure } from "./Figure.tsx";
 import { owedSteps, withoutSamples, type FirstRunStep } from "./first-run.ts";
 import { automationTitle } from "../views/automations/automationText.ts";
+import { quietly } from "../failure.ts";
 import "./first-run.css";
 
 /** How long "nice to meet you" is up before the next step. */
@@ -134,7 +135,7 @@ export function FirstRun({ state, name, saveName, place, onDone }: {
 
   const finish = useCallback(() => {
     // Remembered by the home node; this window moves on whether or not that write gets through.
-    api.settings({ firstRunAt: new Date().toISOString() }).catch(() => {});
+    quietly(api.settings({ firstRunAt: new Date().toISOString() }), "housekeeping");
     onDone();
   }, [onDone]);
 

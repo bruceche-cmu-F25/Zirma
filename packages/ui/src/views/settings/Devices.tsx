@@ -11,6 +11,7 @@ import { RequestDevAccess } from "../dev/RequestDevAccess.tsx";
 import { Logo } from "../../brand/Logo.tsx";
 import { intlLocale, t, type Key } from "../../i18n/index.ts";
 import { disablePush, enablePush, pushSupport } from "../../notices/push.ts";
+import { quietly } from "../../failure.ts";
 
 type Local = Extract<RemoteResponse, { local: true }>;
 
@@ -259,7 +260,7 @@ function Notifications({ device }: { device: DeviceInfo }) {
 function Self({ device, onChange }: { device: DeviceInfo; onChange(next: RemoteResponse): void }) {
   const api = useClient();
   const [confirming, setConfirming] = useState(false);
-  const forget = () => disablePush(api).catch(() => {}).then(() => api.forgetDevice()).finally(() => location.reload());
+  const forget = () => quietly(disablePush(api), "best-effort").then(() => api.forgetDevice()).finally(() => location.reload());
   return (
     <>
       <p className="quiet small">{t("devices.self.note")}</p>
