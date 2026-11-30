@@ -3,7 +3,7 @@
 > 状态：v0.2，**2026-11-26 已批准**，§8 按建议定（只有截止日的待办不单独提醒；日程提醒默认开）。
 > v0.2 的改动：对着 `zirma` 最新的代码（05d9ed0）重新核实了一遍，补了四处 v0.1 没看到的：欢迎语会把所有没送出的通知一口吞掉（§3 第 4 条）；生成通知必须挂在一个事件上（§3 第 5 条）；「新信」改成按收到时间算，不用另记同步状态（§2）；邮件加快读信不用改模块契约（§4）。§8 写上了我的建议答案。
 > 起因：你 2026-11-25 说手机上「该来的没来」。查下来，推送本身没坏：11 月 24、25 日早上 7:30 的结果都推到了 iPhone，Apple 也收下了。没来的是日程、待办、邮件的提醒，因为 Zirma 从来不做这三种提醒。
-> 依据：`packages/core/src/attention.ts`（决定用的表）、`packages/server/src/attention.ts`（分派）、`packages/core/src/notices.ts`（通知和过期）、`packages/server/src/push.ts`（推送的措辞）、`modules/calendar/src/types.ts`、`modules/todo/src/types.ts`、`modules/mail/src/types.ts`、`packages/server/src/todo-sources.ts`；[attention.md](attention.md)、[today-and-inbox.md](today-and-inbox.md)、[calendar-todos.md](calendar-todos.md)。
+> 依据：`packages/core/src/attention.ts`（决定用的表）、`packages/server/src/attention.ts`（分派）、`packages/core/src/notices.ts`（通知和过期）、`packages/server/src/push.ts`（推送的措辞）、`modules/calendar/src/types.ts`、`modules/todo/src/types.ts`、`modules/mail/src/types.ts`、`packages/server/src/todo-sources.ts`（2026-11-29 起由 `packages/server/src/module-host.ts` 统一运行，这个文件没有了）；[attention.md](attention.md)、[today-and-inbox.md](today-and-inbox.md)、[calendar-todos.md](calendar-todos.md)。
 > 标记：**【事实】** 读代码核实过；**【默认】** 我的默认，等你点头。
 
 ## 0. 结论

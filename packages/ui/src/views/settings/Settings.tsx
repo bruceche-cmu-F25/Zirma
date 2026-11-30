@@ -26,7 +26,7 @@ import { VoiceSettings } from "./VoiceSettings.tsx";
 import { WebSettings } from "./WebSettings.tsx";
 import { t, useLocale, type Key } from "../../i18n/index.ts";
 import { Icon, type IconName } from "../../shell/icons.tsx";
-import { SETTINGS_TAB_EVENT, takeSettingsTab, type SettingsTab } from "./settingsTab.ts";
+import { SETTINGS_TAB_EVENT, takeSettingsTab, type SettingsTab } from "../../shell/settingsTab.ts";
 import "./settings.css";
 
 type Tab = SettingsTab;

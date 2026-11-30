@@ -5,7 +5,7 @@
 > v0.3 的改动：第 5.5 节按做出来的样子改了两处（页面定义放进模块自己的文件夹，不放在文件夹旁边；`sources` 钩子叫 `sourcesToday`），第 8 节更新。
 > v0.2 的改动：第 2、3 节按代码里真正需要的样子收窄了契约（没有单独的 `reactions`，改成 `start(host)` 里用 `host.onEvents`；`due` 自己交回「起了以后记什么」），原因写在各节里；加了第 5.5 节和第 8 节。
 > 起因：2026-11-26 对最近几个 PR（#14–#26）的架构检查，发现第 1 节这几处。
-> 依据：`docs/ARCHITECTURE.md` §5.8（模块契约）、§9.1（不写死）；`packages/module-kit/src/index.ts`；`packages/server/src/{cli,home,http,passes,notes,note-compile,note-todos,todo-sources}.ts`。
+> 依据：`docs/ARCHITECTURE.md` §5.8（模块契约）、§9.1（不写死）；`packages/module-kit/src/index.ts`；`packages/server/src/{cli,home,http,passes,notes,note-compile,note-todos,todo-sources}.ts`（这份文档动手之前的样子；其中 `notes`、`note-compile`、`todo-sources` 后来按这份文档并进了模块和 `module-host.ts`）。
 >
 > 标记：**【事实】** 读过代码；**【建议】** 本文的提案；**【待定】** 第 7 节。
 

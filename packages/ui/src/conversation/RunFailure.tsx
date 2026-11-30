@@ -4,7 +4,7 @@ import { createFigure, drawFigurePose } from "../entity/tesseract.js";
 import { t } from "../i18n/index.ts";
 import { errorText } from "./receipts.ts";
 import { Icon } from "../shell/icons.tsx";
-import { openSettings } from "../views/settings/settingsTab.ts";
+import { openSettings } from "../shell/settingsTab.ts";
 
 /** A turn that fails in view shakes briefly. Reading an old turn paints the same crossed beams at rest. */
 export function RunFailure({ run }: { run: Run }) {

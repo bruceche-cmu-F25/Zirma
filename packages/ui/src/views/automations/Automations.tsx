@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import type { Automation, Run, StateResponse } from "@zirma/protocol";
 import { type AutomationOptions } from "../../api.ts";
 import { useClient } from "../../client.tsx";
-import { automationTitle, hhmm, scheduleText, whenText } from "./automationText.ts";
+import { automationTitle, hhmm, scheduleText, whenText } from "../../shell/automationText.ts";
 import { AutomationHistory } from "./AutomationHistory.tsx";
 import { errorText } from "../../conversation/receipts.ts";
 import { Icon } from "../../shell/icons.tsx";

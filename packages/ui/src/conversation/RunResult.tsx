@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { Run, RunState } from "@zirma/protocol";
 import { useClient } from "../client.tsx";
-import { SectionsResult } from "../views/today/Sections.tsx";
+import { SectionsResult } from "../markdown/Sections.tsx";
 import { Markdown } from "../markdown/Markdown.tsx";
 import { t, type Key } from "../i18n/index.ts";
 import { RunFailure } from "./RunFailure.tsx";

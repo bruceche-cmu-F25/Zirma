@@ -5,7 +5,7 @@ import { useClient } from "../../client.tsx";
 import { Linked, OutLink } from "../../markdown/Linked.tsx";
 import type { PageLine } from "../../shell/about.ts";
 import { intlLocale, t } from "../../i18n/index.ts";
-import { openSettings } from "../../views/settings/settingsTab.ts";
+import { openSettings } from "../../shell/settingsTab.ts";
 import { DraftCard, SentCard, Writing } from "./DraftCard.tsx";
 import { messageKey, short, type Acts, type Draft } from "./model.ts";
 import { ArchiveButton, FavoriteButton, MailBack, WatchButton, type ArchiveProps, type FavoriteProps, type WatchProps } from "./parts.tsx";

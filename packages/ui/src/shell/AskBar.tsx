@@ -28,7 +28,7 @@ import { Request } from "../conversation/Conversation.tsx";
 import type { FigureState } from "../entity/tesseract.js";
 import { useLiveText } from "../live.ts";
 import { t } from "../i18n/index.ts";
-import { outcomeText } from "../views/inbox/Inbox.tsx";
+import { outcomeText } from "./inbox.ts";
 import { ConversationReply } from "../conversation/ConversationReply.tsx";
 import { Markdown } from "../markdown/Markdown.tsx";
 import { describeReceipt, listedReceipts, memoryReceipt } from "../conversation/receipts.ts";

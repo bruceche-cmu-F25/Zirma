@@ -3,7 +3,7 @@
  * anything else is the user's own `mail.send`. */
 import type { MailMessage } from "@zirma/module-mail/types";
 import { useClient } from "../../client.tsx";
-import { outcomeText } from "../../views/inbox/Inbox.tsx";
+import { outcomeText } from "../../shell/inbox.ts";
 import type { PageLine, Picked } from "../../shell/about.ts";
 import { t } from "../../i18n/index.ts";
 import { COMPOSE, messageKey, pickedOf, short, type Acts, type Draft, type OwnDraft } from "./model.ts";

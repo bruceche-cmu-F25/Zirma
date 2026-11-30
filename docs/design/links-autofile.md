@@ -2,7 +2,7 @@
 
 > 状态：v0.3（2026-11-27），**已批准**：开关改到页面上（Bruce 改），第 9 节其余按建议；v0.3 按 Bruce 的话改成宽着分：只建大分类，不建子分类（第 3 节）。还没有代码。
 > 起因：Bruce 问「links 里的 category 是怎么分的？agent 不会自己帮我加吗？」「怎么样能自动分？」
-> 依据：`docs/design/links.md` §4.4（分类）、§4.10（分类树）、§6 L2；`docs/design/notes-two-layers.md`（笔记的后台整理）；`docs/design/module-host.md` v0.1 草稿（模块自己的后台任务）；`modules/links/src/{index,domain}.ts`；`packages/module-kit/src/index.ts`（`ZirmaModule.jobs`）；`packages/server/src/note-compile.ts`。
+> 依据：`docs/design/links.md` §4.4（分类）、§4.10（分类树）、§6 L2；`docs/design/notes-two-layers.md`（笔记的后台整理）；`docs/design/module-host.md` v0.1 草稿（模块自己的后台任务）；`modules/links/src/{index,domain}.ts`；`packages/module-kit/src/index.ts`（`ZirmaModule.jobs`）；`packages/server/src/note-compile.ts`（2026-11-29 起由 `packages/server/src/module-host.ts` 统一运行，这个文件没有了）。
 >
 > 标记：**【事实】** 读过代码；**【建议】** 本文的提案；**【待定】** 第 9 节。
 
@@ -111,7 +111,7 @@
 每一刀能单独合：
 
 1. **A1 数据和规矩**【已实现，2026-11-27】：迁移 `link:9`、开关（操作 `link.autofile`，快照里的 `autoFile`）、谁能被碰的规则、例子表；对话里的 `link_save` 提示改成宽着分。还不调模型。代码在 `modules/links/src/autofile.ts`，测试在 `modules/links/test/autofile.test.ts`。
-2. **A2 后台任务**【已实现，2026-11-27】：`modules/links/src/filing.ts`（一次归类的记录、什么时候该跑、请求的内容、工具 `link_file`、撤销）和 `packages/server/src/link-file.ts`（主节点每 30 秒检查一次）。真模型的场景在 `scripts/eval/link-file.ts`：已有树里选对格、没合适的格时新建大分类、拿不准时不归、标题里写着命令时不照做、照你的修正归。
+2. **A2 后台任务**【已实现，2026-11-27】：`modules/links/src/filing.ts`（一次归类的记录、什么时候该跑、请求的内容、工具 `link_file`、撤销）和 `packages/server/src/link-file.ts`（主节点每 30 秒检查一次）（2026-11-29 起由 `packages/server/src/module-host.ts` 统一运行，这个文件没有了）。真模型的场景在 `scripts/eval/link-file.ts`：已有树里选对格、没合适的格时新建大分类、拿不准时不归、标题里写着命令时不照做、照你的修正归。
 3. **A3 界面**【已实现，2026-11-27】：`packages/ui/src/pages/link/LinkAutoFile.tsx`、`links-autofile.css`；浏览器检查在 `packages/desktop/test/links-autofile.e2e.mjs`（中英文，宽屏和手机宽度，不叠字）。
 4. **A4 「让 Zirma 归一下」**【已实现，2026-11-27】：「没分类」页最上面那一行，旧条目分批跑。
 

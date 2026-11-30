@@ -9,7 +9,7 @@ import { ApiError } from "../../api.ts";
 import { useClient } from "../../client.tsx";
 import { connectorMark, hasMark, Logo } from "../../brand/Logo.tsx";
 import { getLocale, t } from "../../i18n/index.ts";
-import { openSettings } from "./settingsTab.ts";
+import { openSettings } from "../../shell/settingsTab.ts";
 import { useProblem } from "../../shell/Problem.tsx";
 import { said } from "../../shell/Problem.tsx";
 
