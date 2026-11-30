@@ -9,6 +9,8 @@ import type { EditorView, NodeView } from "prosemirror-view";
 import { schema } from "./schema.ts";
 import { t, type Key } from "../../i18n/index.ts";
 import { MOD } from "../../shell/Nav.tsx";
+import { Icon } from "../../shell/icons.tsx";
+import type { AskKind } from "./ask.ts";
 
 /* ── Tables ── */
 
@@ -188,8 +190,9 @@ export interface SlashContext {
   newSubpage(): Promise<string | null>;
   /** Asks for files and puts them where the cursor is. */
   pickFiles(): void;
-  /** Asks Zirma about the selected words (the bar over them, ⌘J); false when there are none to ask about. */
-  ask(): boolean;
+  /** Asks Zirma about the selected words (the bar over them: explain, translate, ask; ⌘J asks); false when there are
+   * none to ask about. */
+  ask(kind?: AskKind): boolean;
   /** Asks Zirma about the whole page: the cursor goes to the bar under it (`/ask`). */
   askPage(): void;
 }
@@ -355,7 +358,10 @@ export function Overlays({ view, host, tick, slash, context }: {
                 <button type="button" aria-pressed={active("strike")} onClick={() => mark("strike")} title={t("notes.help.strike")}><s>S</s></button>
                 <button type="button" aria-pressed={active("code")} onClick={() => mark("code")} title={t("notes.help.inlineCode")}><code>{"</>"}</code></button>
                 <button type="button" aria-pressed={active("link")} onClick={() => { linkRange.current = { from: sel.from, to: sel.to }; setLink(""); }} title={t("notes.bar.link")}>{t("notes.bar.link")}</button>
-                <button type="button" className="nt-bar-ask" onClick={() => context.ask()} title={`${t("notes.bar.ask")} (${MOD}J)`}>{t("notes.bar.ask")}</button>
+                <span className="nt-bar-sep" aria-hidden="true" />
+                <button type="button" className="nt-bar-z" data-ask="explain" onClick={() => context.ask("explain")} title={t("notes.bar.explain")} aria-label={t("notes.bar.explain")}><Icon name="explain" /><span>{t("notes.bar.explain")}</span></button>
+                <button type="button" className="nt-bar-z" data-ask="translate" onClick={() => context.ask("translate")} title={t("notes.bar.translate")} aria-label={t("notes.bar.translate")}><Icon name="translate" /><span>{t("notes.bar.translate")}</span></button>
+                <button type="button" className="nt-bar-z nt-bar-ask" data-ask="ask" onClick={() => context.ask("ask")} title={`${t("notes.bar.ask")} (${MOD}J)`} aria-label={t("notes.bar.ask")}><Icon name="chat" /><span>{t("notes.bar.askShort")}</span></button>
               </>
             ) : (
               <form onSubmit={(event) => { event.preventDefault(); applyLink(link); }}>

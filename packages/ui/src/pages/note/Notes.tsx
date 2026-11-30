@@ -21,12 +21,10 @@ import { KeptView } from "./KeptView.tsx";
 import { TidyLine, TidyRules, worthTidying } from "./Tidy.tsx";
 import { pastedWords } from "../../shell/pasted.ts";
 import type { PageLine } from "../../shell/about.ts";
-import type { Selected } from "./ask.ts";
+import { useAnswer } from "./answer.tsx";
 import "../../shell/side-tree.css";
 import "./notes.css";
 
-/** The key of selected words in the bar under the page: `note:ask:<page>:<from>-<to>`. */
-const ASK = "note:ask:";
 /** A proposal drawn as a suggestion: its id after this. */
 const PROPOSAL = "proposal:";
 /** A run that is still going. */
@@ -501,35 +499,11 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
     setSheet({ path: `${snapshot?.library.root ?? ""}/${detail.id}.md`, text: found.text });
   };
 
-  // Asking about selected words (notes-zirma.md 2.4): they go to the bar under the page with their source, and the
-  // question carries them as its `selection`, so what comes of it shows here (a change is a suggestion where the
-  // words are) and the answer card stays down while it works. The words stay marked until then.
-  const [askedRun, setAskedRun] = useState<{ page: string; run: string | null; at: number } | null>(null);
-  const askSelected = (picked: Selected) => {
-    if (!line || !detail || detail.zirma) return;
-    const id = detail.id, name = detail.title;
-    const about = (title: string) => t(picked.lines === 1 ? "notes.ask.about.one" : "notes.ask.about", { title, n: picked.lines });
-    line.attach({
-      key: `${ASK}${id}:${picked.from}-${picked.to}`,
-      label: about(name.length > 18 ? `${name.slice(0, 17)}…` : name),
-      placeholder: t("notes.ask.placeholder"),
-      chips: [t("notes.ask.chip.short"), t("notes.ask.chip.explain"), t("notes.ask.chip.translate")],
-      send: async (words) => {
-        // The page as it is now: what was typed is saved before the question goes, so what Zirma reads is what is shown.
-        await editor.current?.flush();
-        setAskedRun({ page: id, run: null, at: Date.now() });
-        try {
-          const run = await line.ask(words, { id, title: about(name).slice(0, 200), text: picked.text });
-          setAskedRun({ page: id, run, at: Date.now() });
-        } catch (reason) { setAskedRun(null); throw reason; }
-      },
-    });
-  };
-  const followed = askedRun && detail && askedRun.page === detail.id
-    ? (askedRun.run ? (runs ?? []).find((run) => run.id === askedRun.run) : undefined) : undefined;
-  const askingHere = !!detail && (
-    !!line?.about?.startsWith(`${ASK}${detail.id}:`)
-    || (askedRun?.page === detail.id && (followed ? GOING.has(followed.state) : Date.now() - askedRun.at < 15_000))
+  // Asking about selected words (notes-zirma.md 2.4, 2.6): explain, translate or ask; the answer shows under the words,
+  // and a change Zirma proposes shows where they are. The words stay marked while the answer is open or a change to
+  // them is being worked on.
+  const answer = useAnswer({ line, detail, editor, runs, proposals, onToast: setToast });
+  const askingHere = !!detail && (answer.open
     || (runs ?? []).some((run) => GOING.has(run.state) && run.context?.view === "note.list" && run.context.selection?.id === detail.id));
 
   // A change to this page proposed in a conversation (asked about selected words, most often) is drawn where its words
@@ -674,6 +648,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
           {tree}
         </nav>
       )}
+      {answer.card}
       {side && createPortal(
         <nav className="nt-side nt-in-app" aria-label={t("notes.pages")}>
           <div className="nt-node nt-new-row"><span className="nt-tw-space" /><button type="button" className="nt-node-main" onClick={() => void newPage(null)}><Icon name="plus" /><span className="nt-name">{t("notes.new")}</span></button></div>
@@ -834,10 +809,10 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
                 flash={flash?.page === detail.id ? flash.words : null}
                 suggestions={detail.zirma ? undefined : edits}
                 onDecide={(one, accept) => void decide(one, accept)}
-                onEdit={() => touched.current.add(detail.id)}
+                onEdit={() => { touched.current.add(detail.id); answer.edited(); }}
                 paste={pending.current?.page === detail.id ? pending.current.text : null}
                 onPasted={(text) => { pending.current = null; offer(detail.id, worthTidying(text)); }}
-                onAsk={line ? askSelected : undefined} onAskPage={line ? () => line.focus() : undefined} asked={askingHere}
+                onAsk={line ? answer.ask : undefined} onAskPage={line ? () => line.focus() : undefined} asked={askingHere} answer={answer.host} onLetGo={answer.close}
                 onSubpage={async () => {
                   const made = await op("note.create", { parent: detail.id, title: t("notes.untitled") });
                   if (!made.id) { setToast({ text: made.error ?? t("notes.failed") }); return null; }

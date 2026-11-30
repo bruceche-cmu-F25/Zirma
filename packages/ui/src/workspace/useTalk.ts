@@ -23,6 +23,8 @@ export interface Talk {
   setAbout(about: About | null): void;
   /** What a page is given to ask about one thing on it. */
   line: PageLine;
+  /** The turns whose answers the page in view shows itself (PageLine.show). */
+  shown: ReadonlySet<string>;
   /** Where you talk to Zirma, with the cursor in it: the ask bar when it is there (talking does not need the panel),
    * else the panel's composer. ⌘J, and the Mac app's hotkey. */
   focus(toggle?: boolean): void;
@@ -76,16 +78,19 @@ export function useTalk({ state, route, view, pageKey, arrangement, frame }: {
   }, [ask, phone, solo, barHere, showZirma, setAsking]);
 
   const [about, setAbout] = useState<About | null>(null);
-  useEffect(() => setAbout(null), [pageKey]);
+  const [shown, setShown] = useState<ReadonlySet<string>>(() => new Set());
+  useEffect(() => { setAbout(null); setShown(new Set()); }, [pageKey]);
+  const show = useCallback((ids: readonly string[]) => setShown((was) => (ids.length === was.size && ids.every((id) => was.has(id)) ? was : new Set(ids))), []);
+  const openConversation = useCallback((id: string) => { go({ selected: id }); showZirma(); }, [go, showZirma]);
   const attach = useCallback((next: About | null) => {
     setAbout(next);
     // The bar is where the words are written.
     if (next) showBar();
   }, [showBar]);
   /** A question about one thing on the page. It joins the open conversation only while that is recent and at rest. */
-  const askPicked = useCallback(async (goal: string, picked: Picked) => {
+  const askPicked = useCallback(async (goal: string, picked: Picked, how?: { conversation?: string | null }) => {
     const open = conversations.find((conversation) => conversation.id === selected);
-    const target = open && !open.busy && !open.attention ? continues(open, Date.now()) : null;
+    const target = how?.conversation !== undefined ? how.conversation : open && !open.busy && !open.attention ? continues(open, Date.now()) : null;
     const { run } = await api.submit(goal, target ?? undefined, context ? { ...context, selection: picked } : undefined);
     if (run.conversationId !== selected) go({ selected: run.conversationId });
     return run.id;
@@ -113,7 +118,8 @@ export function useTalk({ state, route, view, pageKey, arrangement, frame }: {
     if (!fields.current.bar) showBar();
     requestAnimationFrame(() => focus());
   }, [focus, showBar]);
-  const line = useMemo<PageLine>(() => ({ about: about?.key ?? null, attach, focus: focusLine, ask: askPicked, revise: revisePicked }), [about?.key, attach, focusLine, askPicked, revisePicked]);
+  const line = useMemo<PageLine>(() => ({ about: about?.key ?? null, attach, focus: focusLine, ask: askPicked, revise: revisePicked, show, open: openConversation }),
+    [about?.key, attach, focusLine, askPicked, revisePicked, show, openConversation]);
   useEffect(() => desktop?.onFocusComposer(() => focus()), [focus]);
 
   const quick = useQuickTalk({
@@ -129,5 +135,5 @@ export function useTalk({ state, route, view, pageKey, arrangement, frame }: {
     },
   });
 
-  return { ask, askAnywhere, about, setAbout, line, focus, fields, quick };
+  return { ask, askAnywhere, about, setAbout, line, shown, focus, fields, quick };
 }

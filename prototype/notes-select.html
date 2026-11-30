@@ -1,0 +1,428 @@
+<!doctype html>
+<!--
+  Zirma: Notes, what selecting words offers (Z4, 2026-11-29). A prototype for docs/design/notes-zirma.md 2.6.
+  No build step; the page is made up and scripts stand in for the model.
+    Bar      over selected words: the five format buttons, then Explain, Translate, Ask (icons only in a narrow column).
+    Card     the answer shows under the words, in the page, not in the card over the line at the bottom. One per page.
+    Follow   while the card is open the line at the bottom keeps the words, so what you write next continues the same
+             conversation about the same words. New words start a new conversation.
+    Translate goes to English when the words are mostly Chinese, to Chinese when mostly Latin, else to the app's
+             language; one click switches. Replace (undoable), Insert below (keeps both), Copy.
+  The stand-in translates whole sentences and knows a few words to explain; anything else gets a plain answer.
+-->
+<html lang="zh-CN" data-theme="paper">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Zirma：选中以后</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="tokens.css">
+<style>
+:root {
+  --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Segoe UI", sans-serif;
+  --mono: "SF Mono", ui-monospace, Menlo, monospace;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; }
+body { height: 100dvh; display: flex; flex-direction: column; background: var(--paper); color: var(--ink); font: 15px/1.6 var(--sans); overflow: hidden; -webkit-font-smoothing: antialiased; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; border: 0; background: none; padding: 0; }
+button:disabled { cursor: default; opacity: .45; }
+svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+svg.zm { width: 14px; height: 14px; flex: none; color: var(--alf); }
+:focus-visible { outline: 2px solid var(--alf); outline-offset: 2px; }
+
+/* The prototype's own strip */
+.proto { flex: none; display: flex; align-items: center; gap: 4px; padding: 6px 10px; background: var(--ink); color: var(--bg); font-size: 12px; overflow-x: auto; white-space: nowrap; scrollbar-width: none; }
+.proto b { padding: 0 6px; }
+.proto .lab { padding: 0 4px 0 10px; opacity: .6; }
+.proto button { padding: 2px 8px; border-radius: 6px; color: var(--bg); opacity: .75; }
+.proto button[aria-pressed="true"] { opacity: 1; background: color-mix(in oklch, var(--bg) 18%, transparent); }
+.proto .what { padding-left: 10px; opacity: .6; }
+
+.stage { flex: 1; min-height: 0; display: flex; justify-content: center; background: var(--bg); }
+.page { container: page / inline-size; position: relative; flex: 1; max-width: 100%; display: flex; flex-direction: column; min-height: 0; background: var(--bg); }
+.stage[data-narrow] .page { flex: none; width: 390px; box-shadow: 0 0 0 1px var(--line); }
+.scroll { flex: 1; min-height: 0; overflow-y: auto; }
+.text { position: relative; max-width: 680px; margin: 0 auto; padding: 40px 32px 140px; }
+@container page (max-width: 560px) { .text { padding: 20px 16px 140px; } }
+.crumb { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: .8125rem; margin-bottom: 10px; }
+h1 { margin: 0 0 18px; font-size: 1.75rem; line-height: 1.25; font-weight: 650; letter-spacing: -.01em; }
+.ed { outline: none; }
+.ed h2 { margin: 22px 0 6px; font-size: 1.0625rem; font-weight: 650; }
+.ed p { margin: 0 0 8px; }
+.ed ul { margin: 0 0 8px; padding-left: 22px; }
+.ed li { margin: 2px 0; }
+.ed blockquote { margin: 6px 0 10px; padding: 2px 0 2px 12px; border-left: 3px solid var(--line); color: var(--copy); }
+::highlight(asked) { background-color: var(--alf-soft); text-decoration: underline; text-decoration-color: var(--alf); text-underline-offset: 3px; }
+
+/* The bar over selected words: the app's dark one (notes.css .nt-bar) */
+.bar { position: absolute; z-index: 30; display: flex; align-items: center; gap: 2px; padding: 4px; border-radius: 10px; background: var(--ink); color: var(--bg); box-shadow: var(--shadow); white-space: nowrap; }
+.bar button { display: flex; align-items: center; justify-content: center; gap: 5px; min-width: 30px; height: 28px; padding: 0 8px; border-radius: 7px; font-size: .8125rem; color: var(--bg); opacity: .82; }
+.bar button:hover { opacity: 1; background: color-mix(in oklch, var(--bg) 16%, transparent); }
+.bar code { font-family: var(--mono); }
+.bar .sep { width: 1px; height: 18px; margin: 0 3px; background: color-mix(in oklch, var(--bg) 22%, transparent); }
+.bar .z { opacity: 1; }
+@container page (max-width: 560px) { .bar .z span { display: none; } .bar .z { padding: 0 7px; } }
+
+/* The answer card, under the words' block (the app: a widget like the suggestion card, notes.css .nt-sug-card) */
+.card { position: relative; margin: 6px 0 14px; border: 1px solid var(--line-soft); border-left: 3px solid var(--alf); border-radius: 10px; background: var(--raise); font-size: .875rem; color: var(--ink); user-select: text; }
+.card .hd { display: flex; align-items: center; gap: 6px; padding: 7px 6px 0 12px; color: var(--muted); font-size: .75rem; }
+.card .hd b { color: var(--ink); font-weight: 600; }
+.card .hd .sw { color: var(--alf); }
+.card .hd .x { margin-left: auto; width: 26px; height: 26px; display: grid; place-items: center; border-radius: 6px; color: var(--muted); }
+.card .hd .x:hover { background: var(--wash); }
+.card .body { max-height: 19.5em; overflow-y: auto; padding: 4px 12px 2px; line-height: 1.6; }
+.card .turn + .turn { margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--line-soft); }
+.card .q { color: var(--muted); font-size: .8125rem; }
+.card .a { white-space: pre-wrap; overflow-wrap: anywhere; }
+.card .a.live::after { content: ""; display: inline-block; width: 6px; height: 6px; margin-left: 4px; border-radius: 50%; background: var(--alf); animation: pulse 1s ease-in-out infinite; vertical-align: middle; }
+@keyframes pulse { 50% { opacity: .25; } }
+.card .fold { display: block; color: var(--muted); font-size: .75rem; margin-bottom: 6px; }
+.card .fold:hover { color: var(--ink); }
+.card .acts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; padding: 6px 8px 8px 10px; }
+.card .acts .note { color: var(--muted); font-size: .75rem; margin-right: auto; }
+.btn { height: 28px; padding: 0 10px; border-radius: 7px; font-size: .8125rem; box-shadow: inset 0 0 0 1px var(--line); background: var(--raise); }
+.btn:hover:not(:disabled) { background: var(--wash); }
+.btn.pri { background: var(--ink); color: var(--bg); box-shadow: none; }
+.btn.pri:hover:not(:disabled) { background: var(--ink); opacity: .9; }
+.btn.ghost { box-shadow: none; background: none; color: var(--copy); }
+.btn.ghost:hover { background: var(--wash); }
+
+/* The line at the bottom of the page (shell/AskBar) */
+.foot { position: absolute; left: 0; right: 0; bottom: 0; padding: 28px 16px 16px; pointer-events: none; background: linear-gradient(to bottom, transparent, var(--bg) 26px); }
+.foot > * { pointer-events: auto; }
+.foot-in { max-width: 680px; margin: 0 auto; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+.chips button { height: 26px; padding: 0 10px; border-radius: 13px; font-size: .75rem; background: var(--raise); box-shadow: 0 0 0 1px var(--line); color: var(--copy); }
+.chips button:hover { color: var(--ink); }
+.line { display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 5px 5px 5px 8px; border-radius: 14px; background: var(--raise); box-shadow: var(--shadow), 0 0 0 1px var(--line); }
+.about { flex: none; max-width: 34%; display: flex; align-items: center; gap: 4px; height: 28px; padding: 0 4px 0 9px; border-radius: 8px; background: var(--alf-soft); color: var(--alf); font-size: .8125rem; }
+.about span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.about button { width: 20px; height: 20px; display: grid; place-items: center; border-radius: 5px; }
+.about button:hover { background: color-mix(in oklch, var(--alf) 14%, transparent); }
+.about svg.i { width: 12px; height: 12px; }
+.line input { flex: 1; min-width: 0; height: 32px; border: 0; outline: none; background: none; font-size: .9375rem; }
+.line .send { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 9px; background: var(--ink); color: var(--bg); }
+.toast { position: absolute; left: 50%; bottom: 82px; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; max-width: calc(100% - 32px); padding: 8px 8px 8px 14px; border-radius: 10px; background: var(--ink); color: var(--bg); font-size: .8125rem; box-shadow: var(--shadow); z-index: 40; }
+.toast button { padding: 3px 8px; border-radius: 6px; color: var(--bg); font-weight: 600; }
+.toast button:hover { background: color-mix(in oklch, var(--bg) 16%, transparent); }
+.foot[data-about] ~ .toast { bottom: 116px; }
+</style>
+</head>
+<body>
+<div class="proto" id="proto"></div>
+<div class="stage" id="stage">
+  <div class="page" id="page">
+    <div class="scroll" id="scroll"><div class="text" id="text"></div></div>
+    <div class="foot" id="foot"></div>
+    <div class="toast" id="toast" hidden></div>
+  </div>
+</div>
+<script>
+const params = new URLSearchParams(location.search);
+const S = { lang: params.get("lang") === "en" ? "en" : "zh", narrow: params.has("narrow"), card: null, about: null, undo: null };
+const t = (zh, en) => (S.lang === "zh" ? zh : en);
+const $ = (q) => document.querySelector(q);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const svg = (d) => `<svg class="i" viewBox="0 0 20 20">${d}</svg>`;
+const ICON = {
+  explain: svg(`<circle cx="10" cy="10" r="7"/><path d="M8 8a2 2 0 113 1.7c-.7.4-1 .9-1 1.6M10 13.8v.2"/>`),
+  translate: svg(`<path d="M3 5h7M6.5 3.5V5M4.5 5c.6 2.4 2.2 4.2 4.5 5.2M8.5 5c-.6 2.4-2.2 4.2-4.5 5.2"/><path d="M10.5 17l3-7.5 3 7.5M11.6 14.6h3.8"/>`),
+  ask: svg(`<path d="M4 5h12v8.5H9.5L6 16v-2.5H4z"/>`),
+  x: svg(`<path d="M5.5 5.5l9 9M14.5 5.5l-9 9"/>`),
+  up: svg(`<path d="M10 15V5M5.5 9.5L10 5l4.5 4.5"/>`),
+  doc: svg(`<path d="M5.5 3.5h6l3 3v10h-9z"/><path d="M11.5 3.5v3h3"/>`),
+  zirma: `<svg class="zm" viewBox="0 0 20 20"><path d="M10 3.5c.5 3.4 3.1 6 6.5 6.5-3.4.5-6 3.1-6.5 6.5-.5-3.4-3.1-6-6.5-6.5 3.4-.5 6-3.1 6.5-6.5z" fill="currentColor"/></svg>`,
+};
+
+// The page: every sentence in both languages, so the stand-in can translate whole sentences. `home` is the language
+// a sentence is written in on the page; the quoted part is in the other language.
+const SENT = {
+  s1: { zh: "93 度的水，粉水比 1:15。", en: "Water at 93°C, a 1:15 coffee-to-water ratio." },
+  s2: { zh: "先闷蒸 40 秒，让粉里的二氧化碳排出去。", en: "Bloom for 40 seconds first, so the carbon dioxide in the grounds escapes." },
+  s3: { zh: "之后分三次注水，总时长 2:45 左右。", en: "Then pour in three stages, about 2:45 in total." },
+  s4: { zh: "TDS 在 1.3 上下时最顺口。", en: "It tastes smoothest with a TDS of around 1.3." },
+  s5: { zh: "闷蒸时用粉重两倍的水。", en: "Bloom with twice the coffee's weight in water." },
+  s6: { zh: "轻轻晃一晃，让每一粒粉都湿透。", en: "Swirl gently so every ground gets wet." },
+  s7: { zh: "最后粉床是平的，说明萃取得均匀。", en: "A flat bed at the end means an even extraction." },
+  s8: { zh: "粗一格研磨，看看苦味会不会少一点。", en: "Grind one step coarser and see if it gets less bitter." },
+  s9: { zh: "换成 92 度。", en: "Try 92°C." },
+};
+const other = (l) => (l === "zh" ? "en" : "zh");
+function pageHTML() {
+  const L = S.lang, Q = other(L);
+  const s = (id, l) => `<span class="s" data-s="${id}" data-l="${l}">${esc(SENT[id][l])}</span>`;
+  return `
+    <h2>${t("冲法", "Method")}</h2>
+    <p>${s("s1", L)}${L === "en" ? " " : ""}${s("s2", L)}</p>
+    <p>${s("s3", L)}${L === "en" ? " " : ""}${s("s4", L)}</p>
+    <h2>${t("摘自一篇英文教程", "From a Chinese guide")}</h2>
+    <p>${s("s5", Q)}${Q === "en" ? " " : ""}${s("s6", Q)}${Q === "en" ? " " : ""}${s("s7", Q)}</p>
+    <h2>${t("下次试", "Next time")}</h2>
+    <ul><li>${s("s8", L)}</li><li>${s("s9", L)}</li></ul>`;
+}
+
+const EXPLAIN = [
+  { k: /闷蒸|bloom/i, zh: "闷蒸就是正式冲之前，先倒一点水（大约粉重的两倍）让粉泡 30 到 45 秒。\n新烘的豆子里有二氧化碳，不先放掉，冲的时候气泡会把水顶开，有的粉泡到了、有的没泡到，味道就不均。", en: "Blooming means pouring a little water first (about twice the coffee's weight) and letting the grounds sit for 30–45 seconds.\nFresh beans hold carbon dioxide; if it isn't let out, bubbles push the water away and some grounds get less of it, so the cup tastes uneven." },
+  { k: /粉水比|1:15|ratio/i, zh: "粉水比 1:15 是说 1 克咖啡粉配 15 克水。比如 15 克粉就用 225 克水。\n数字越小越浓，越大越淡。", en: "A 1:15 ratio means 15 g of water for every gram of coffee: 15 g of coffee takes 225 g of water.\nA smaller number makes it stronger, a bigger one lighter." },
+  { k: /TDS/i, zh: "TDS 是溶在咖啡里的固形物占多少，用折射仪量。1.3 就是 1.3%。\n太低喝着水，太高发苦发涩。手冲一般在 1.2 到 1.45 之间。", en: "TDS is the share of the cup that is dissolved coffee, measured with a refractometer; 1.3 means 1.3%.\nToo low tastes watery, too high bitter. Pour-over usually sits between 1.2 and 1.45." },
+  { k: /晃|swirl/i, zh: "晃一晃是把滤杯轻轻转几圈，让结块的粉散开、都碰到水，比用勺子搅温和。", en: "Swirling is turning the dripper gently a few times so clumps break up and every ground meets the water; gentler than stirring with a spoon." },
+  { k: /粉床|bed/i, zh: "粉床是冲完后滤纸里剩下的那层粉。表面平，说明水是均匀流过去的；有坑或者一边高，说明水走了捷径，有的粉萃取多了、有的少了。", en: "The bed is the layer of grounds left in the filter. A flat top means the water passed through evenly; a crater or a slope means it took a shortcut, over-extracting some grounds and under-extracting others." },
+  { k: /研磨|grind/i, zh: "粗一格研磨，水流得快一点、接触时间短一点，苦味通常会少。代价是可能变淡，所以一次只改一样。", en: "A coarser grind lets the water through faster and for less time, which usually means less bitterness. It may also taste weaker, so change one thing at a time." },
+];
+function explainFor(text) {
+  const hit = EXPLAIN.find((e) => e.k.test(text));
+  if (hit) return hit[S.lang];
+  return t(`这几行就是字面上的意思：「${text.trim()}」。\n里面没有生僻的词。要我讲哪一处，接着问。`, `It means what it says: “${text.trim()}”.\nNo unusual words in it. Ask on if you want one part explained.`);
+}
+function followFor(q, words) {
+  if (/例子|举个|example/i.test(q)) return t("比如 15 克粉：先倒 30 克水闷蒸 40 秒，再分三次倒到 225 克，2:45 左右滴完。", "Say 15 g of coffee: 30 g of water to bloom for 40 seconds, then three pours up to 225 g, done around 2:45.");
+  if (/为什么|why/i.test(q)) return t("因为不均匀的萃取会同时带出苦和酸，这几行说的步骤都是为了让每一粒粉受到的水差不多。", "Because uneven extraction brings out bitterness and sourness at once; every step here is about giving each ground about the same water.");
+  if (/简单|短|simpl|short/i.test(q)) return t("一句话：先少量水泡一下，再慢慢冲完。", "In one line: wet it a little first, then pour the rest slowly.");
+  if (/改|换个说法|要点|rewrite|bullet|shorten/i.test(q)) return t("（原型）要改字的，会像 Z3 一样变成原处的建议：旧字划掉、新字标出、「不要 / 好」。", "(Prototype) A change to the words becomes a suggestion in place, as in Z3: old words struck, new words marked, No / Yes.");
+  return t(`关于「${words.slice(0, 18)}${words.length > 18 ? "…" : ""}」：${q.replace(/[？?]$/, "")}，这里的回答是原型的脚本写的，真的会由你选的模型来答，还记得是这几行。`, `On “${words.slice(0, 24)}${words.length > 24 ? "…" : ""}”: the prototype's script writes this; the real answer comes from your model, which still knows these are the words.`);
+}
+
+// What the words are, and where a translation goes.
+function langOf(text) {
+  const han = (text.match(/[㐀-鿿]/g) || []).length, latin = (text.match(/[A-Za-z]/g) || []).length;
+  if (han >= latin && han > 0) return "zh";
+  if (latin > 0) return "en";
+  return null;
+}
+const targetFor = (text) => { const l = langOf(text); return l === "zh" ? "en" : l === "en" ? "zh" : S.lang; };
+const langName = (l) => (l === "zh" ? t("中文", "Chinese") : t("英文", "English"));
+
+function renderProto() {
+  const on = (b) => `aria-pressed="${b}"`;
+  $("#proto").innerHTML = `<b>Zirma · ${t("选中以后", "After selecting")}</b>
+    <span class="lab">${t("语言", "Language")}</span><button data-p="zh" ${on(S.lang === "zh")}>中文</button><button data-p="en" ${on(S.lang === "en")}>EN</button>
+    <span class="lab">${t("宽度", "Width")}</span><button data-p="wide" ${on(!S.narrow)}>${t("宽", "Wide")}</button><button data-p="narrow" ${on(S.narrow)}>${t("手机", "Phone")}</button>
+    <button data-p="reset">${t("重来", "Reset")}</button>
+    <span class="what">${t("选中页里任意几个字：解释、翻译、问。回答是脚本写的。", "Select any words on the page: Explain, Translate, Ask. Scripts stand in for the model.")}</span>`;
+  document.documentElement.lang = S.lang === "zh" ? "zh-CN" : "en";
+  $("#stage").toggleAttribute("data-narrow", S.narrow);
+}
+function seed() {
+  S.card = null; S.about = null; S.undo = null;
+  if (window.CSS?.highlights) CSS.highlights.delete("asked");
+  $("#text").innerHTML = `<div class="crumb">${ICON.doc}<span>${t("手冲", "Pour-over")}</span></div><h1>${t("V60 参数", "V60 notes")}</h1><div class="ed" id="ed" contenteditable="true" spellcheck="false">${pageHTML()}</div>`;
+  renderProto(); renderFoot(); hideBar(); toast(null);
+}
+
+// ── The bar over a selection ──
+let bar = null;
+function selRange() {
+  const sel = getSelection();
+  if (!sel || sel.isCollapsed || !sel.rangeCount) return null;
+  const r = sel.getRangeAt(0), ed = $("#ed");
+  if (!ed || !ed.contains(r.commonAncestorContainer) || r.commonAncestorContainer.closest?.(".card") || r.startContainer.parentElement?.closest(".card")) return null;
+  return r.toString().trim() ? r : null;
+}
+function hideBar() { bar?.remove(); bar = null; }
+function drawBar() {
+  const r = selRange();
+  if (!r) return hideBar();
+  const text = r.toString(), to = targetFor(text);
+  if (!bar) { bar = document.createElement("div"); bar.className = "bar"; bar.setAttribute("role", "toolbar"); $("#text").appendChild(bar); }
+  bar.innerHTML = `<button data-f="bold" title="${t("粗体", "Bold")}"><b>B</b></button><button data-f="italic" title="${t("斜体", "Italic")}"><i>I</i></button><button data-f="strikeThrough" title="${t("删除线", "Strikethrough")}"><s>S</s></button><button data-f="code" title="${t("代码", "Code")}"><code>&lt;/&gt;</code></button><button class="fmt-link" title="${t("链接", "Link")}">${t("链接", "Link")}</button>
+    <span class="sep"></span>
+    <button class="z" data-a="explain" title="${t("解释", "Explain")}">${ICON.explain}<span>${t("解释", "Explain")}</span></button>
+    <button class="z" data-a="translate" title="${t(`翻成${langName(to)}`, `Translate to ${langName(to)}`)}">${ICON.translate}<span>${t("翻译", "Translate")}</span></button>
+    <button class="z" data-a="ask" title="${t("问 Zirma (⌘J)", "Ask Zirma (⌘J)")}">${ICON.ask}<span>${t("问", "Ask")}</span></button>`;
+  const box = $("#text").getBoundingClientRect(), rect = r.getClientRects()[0] || r.getBoundingClientRect();
+  const w = bar.offsetWidth;
+  bar.style.left = `${Math.max(4, Math.min(rect.left - box.left, box.width - w - 4))}px`;
+  bar.style.top = `${rect.top - box.top - 42}px`;
+}
+
+// ── The words a card is about: the sentences they touch (the stand-in translates whole sentences) ──
+function touched(r) { return [...$("#ed").querySelectorAll(".s")].filter((s) => r.intersectsNode(s)); }
+function blockOf(node) { let n = node.nodeType === 1 ? node : node.parentElement; while (n && n.parentElement !== $("#ed")) n = n.parentElement; return n; }
+function mark(range) {
+  if (!window.CSS?.highlights) return;
+  if (range) CSS.highlights.set("asked", new Highlight(range)); else CSS.highlights.delete("asked");
+}
+function markSpans(spans) {
+  if (!spans.length) return mark(null);
+  const r = document.createRange(); r.setStartBefore(spans[0]); r.setEndAfter(spans[spans.length - 1]); mark(r);
+}
+
+let conv = 0;
+function open(kind, r) {
+  const text = r.toString().trim(), spans = touched(r);
+  const after = blockOf(r.endContainer);
+  closeCard(false);
+  const card = { id: ++conv, kind, text, spans, orig: spans.map((s) => s.textContent), turns: [], to: kind === "translate" ? targetFor(text) : null, live: false };
+  S.card = card;
+  const el = document.createElement("div");
+  el.className = "card"; el.id = "card"; el.contentEditable = "false";
+  after.after(el);
+  mark(r.cloneRange());
+  getSelection().removeAllRanges(); hideBar();
+  // While the card is open the line keeps the words: what is written next continues this conversation.
+  const lines = text.split("\n").filter((l) => l.trim()).length || 1;
+  S.about = { label: t(`《V60 参数》里的 ${lines} 行`, `${lines} line${lines > 1 ? "s" : ""} of “V60 notes”`) };
+  renderFoot();
+  if (kind === "explain") answer(t("解释", "Explain"), explainFor(text));
+  else if (kind === "translate") translate();
+  else { drawCard(); $("#ask").focus(); }
+}
+function translationOf(card) {
+  const sep = card.to === "en" ? " " : "";
+  return card.spans.map((s) => SENT[s.dataset.s][card.to]).join(sep) || card.text;
+}
+function translate() {
+  const c = S.card;
+  answer(t(`翻成${langName(c.to)}`, `Translate to ${langName(c.to)}`), translationOf(c));
+}
+function answer(q, a) {
+  const c = S.card; if (!c) return;
+  const turn = { q, a: "", full: a };
+  c.turns.push(turn); c.live = true; drawCard();
+  // After the first answer the chips under the card are follow-ups; what is being typed stays.
+  if (c.turns.length === 1 && S.about) { const v = $("#ask")?.value ?? "", f = document.activeElement?.id === "ask"; renderFoot(); $("#ask").value = v; if (f) $("#ask").focus(); }
+  let i = 0; const step = S.lang === "zh" ? 2 : 4;
+  const tick = () => {
+    if (S.card !== c) return;
+    i += step; turn.a = a.slice(0, i);
+    if (i < a.length) { drawCard(); setTimeout(tick, 22); } else { c.live = false; drawCard(); }
+  };
+  setTimeout(tick, 380);
+}
+const changed = (c) => c.spans.some((s, i) => !s.isConnected || s.textContent !== c.orig[i]);
+function drawCard() {
+  const c = S.card, el = $("#card"); if (!c || !el) return;
+  const head = c.kind === "translate" ? langName(c.to) : c.kind === "explain" ? t("解释", "Explain") : t("问", "Ask");
+  const shown = c.turns.length > 3 ? c.turns.slice(-3) : c.turns;
+  const folded = c.turns.length - shown.length;
+  const turns = shown.map((tu, i) => {
+    const showQ = c.kind === "ask" || i > 0 || folded || c.turns.indexOf(tu) > 0;
+    return `<div class="turn">${showQ ? `<div class="q">${esc(tu.q)}</div>` : ""}<div class="a${c.live && tu === c.turns.at(-1) ? " live" : ""}">${esc(tu.a)}</div></div>`;
+  }).join("");
+  const empty = !c.turns.length ? `<div class="q">${t("在底下那一行写你想问的，回车。", "Write your question in the line below and press Enter.")}</div>` : "";
+  let acts = "";
+  if (c.turns.length && !c.live) {
+    if (c.kind === "translate") {
+      const stale = changed(c);
+      acts = `${stale ? `<span class="note">${t("原文改过了", "The words changed")}</span>` : ""}
+        <button class="btn ghost" data-a="switch">${t(`换成${langName(other(c.to))}`, `To ${langName(other(c.to))}`)}</button>
+        <button class="btn" data-a="copy">${t("复制", "Copy")}</button>
+        <button class="btn" data-a="below">${t("插在下面", "Insert below")}</button>
+        <button class="btn pri" data-a="replace" ${stale ? "disabled" : ""}>${t("替换", "Replace")}</button>`;
+    } else {
+      acts = `<button class="btn ghost" data-a="chat">${t("在对话里看", "Open in chat")}</button><span style="flex:1"></span>
+        <button class="btn" data-a="keep">${t("放进页里", "Add to page")}</button>
+        <button class="btn pri" data-a="follow">${t("追问", "Follow up")}</button>`;
+    }
+  }
+  el.innerHTML = `<div class="hd">${ICON.zirma}<b>${esc(head)}</b>${c.live ? `<span>${t("在写…", "Writing…")}</span>` : ""}<button class="x" data-a="close" aria-label="${t("关掉", "Close")}">${ICON.x}</button></div>
+    <div class="body">${folded ? `<button class="fold" data-a="chat">${t(`前面 ${folded} 轮 · 在对话里看`, `${folded} earlier · open in chat`)}</button>` : ""}${turns}${empty}</div>
+    ${acts ? `<div class="acts">${acts}</div>` : ""}`;
+  const body = el.querySelector(".body"); body.scrollTop = body.scrollHeight;
+}
+function closeCard(redraw = true) {
+  $("#card")?.remove(); S.card = null; mark(null);
+  if (redraw) { S.about = null; renderFoot(); }
+}
+
+// ── The line at the bottom ──
+function renderFoot() {
+  const a = S.about, c = S.card;
+  const chips = a ? (c && c.turns.length ? [t("再简单点", "Simpler"), t("举个例子", "An example"), t("为什么", "Why")] : [t("改短", "Shorten"), t("换个说法", "Rephrase"), t("列成要点", "As bullets")]) : [];
+  $("#foot").toggleAttribute("data-about", !!a);
+  $("#foot").innerHTML = `<div class="foot-in">${chips.length ? `<div class="chips">${chips.map((x) => `<button data-chip="${esc(x)}">${esc(x)}</button>`).join("")}</div>` : ""}
+    <form class="line" id="lineform">${a ? `<span class="about"><span>${esc(a.label)}</span><button type="button" data-a="detach" aria-label="${t("去掉", "Remove")}">${ICON.x}</button></span>` : ""}
+    <input id="ask" autocomplete="off" placeholder="${a ? (c && c.turns.length ? t("接着问", "Ask more") : t("问点什么", "Ask something")) : t("搜索，或问 Zirma", "Search, or ask Zirma")}">
+    <button class="send" type="submit" aria-label="${t("发送", "Send")}">${ICON.up}</button></form></div>`;
+}
+function send(words) {
+  words = words.trim(); if (!words) return;
+  if (S.about && S.card) {
+    const c = S.card;
+    if (c.kind === "translate" && !/为什么|why|意思|mean/i.test(words)) {
+      // A follow-up to a translation gives a new version; Replace and Insert use the newest.
+      return answer(words, translationOf(c));
+    }
+    return answer(words, c.kind === "ask" && !c.turns.length ? (/意思|mean|解释|explain/i.test(words) ? explainFor(c.text) : followFor(words, c.text)) : followFor(words, c.text));
+  }
+  toast(t("（原型）没挂着字时，这一问是问整页，回答照旧从那一行上面的卡片出来。", "(Prototype) With no words attached it asks about the page; the answer comes out of the card over the line, as now."));
+}
+
+function toast(text, undo) {
+  const el = $("#toast");
+  if (!text) { el.hidden = true; return; }
+  el.innerHTML = `<span>${esc(text)}</span>${undo ? `<button data-a="undo">${t("撤回", "Undo")}</button>` : ""}`;
+  el.hidden = false;
+  clearTimeout(toast.timer); toast.timer = setTimeout(() => { el.hidden = true; }, 5000);
+}
+function snapshot() { S.undo = $("#ed").innerHTML; }
+
+function act(a) {
+  const c = S.card;
+  switch (a) {
+    case "explain": case "translate": case "ask": { const r = selRange(); if (r) open(a, r); return; }
+    case "close": return closeCard();
+    case "detach": S.about = null; renderFoot(); return;
+    case "follow": if (!S.about) { S.about = { label: t("《V60 参数》里的这几行", "These lines of “V60 notes”") }; renderFoot(); } $("#ask").focus(); return;
+    case "chat": return toast(t("（原型）在 Zirma 面板里打开这段对话。", "(Prototype) Opens this conversation in Zirma's panel."));
+    case "switch": c.to = other(c.to); return translate();
+    case "copy": navigator.clipboard?.writeText(c.turns.at(-1).full).catch(() => {}); return toast(t("复制了译文", "Copied the translation"));
+    case "replace": {
+      snapshot();
+      c.spans.forEach((s) => { s.textContent = SENT[s.dataset.s][c.to]; s.dataset.l = c.to; });
+      closeCard();
+      return toast(t("换成了译文", "Replaced with the translation"), true);
+    }
+    case "below": {
+      snapshot();
+      const p = document.createElement("p"); p.textContent = c.turns.at(-1).full;
+      $("#card").after(p);
+      closeCard();
+      return toast(t("译文插在了下面", "Translation added below"), true);
+    }
+    case "keep": {
+      snapshot();
+      const q = document.createElement("blockquote"); q.textContent = c.turns.at(-1).full;
+      $("#card").after(q);
+      closeCard();
+      return toast(t("放进了页里", "Added to the page"), true);
+    }
+    case "undo": if (S.undo != null) { $("#ed").innerHTML = S.undo; S.undo = null; S.card = null; $("#card")?.remove(); mark(null); } toast(null); return;
+  }
+}
+
+document.addEventListener("mousedown", (e) => { if (e.target.closest(".bar")) e.preventDefault(); });
+document.addEventListener("click", (e) => {
+  const p = e.target.closest("[data-p]");
+  if (p) {
+    const v = p.dataset.p;
+    if (v === "zh" || v === "en") S.lang = v;
+    if (v === "wide") S.narrow = false;
+    if (v === "narrow") S.narrow = true;
+    return seed();
+  }
+  const f = e.target.closest("[data-f]");
+  if (f) { document.execCommand(f.dataset.f === "code" ? "italic" : f.dataset.f); return drawBar(); }
+  const chip = e.target.closest("[data-chip]");
+  if (chip) return send(chip.dataset.chip);
+  const a = e.target.closest("[data-a]");
+  if (a) return act(a.dataset.a);
+});
+document.addEventListener("submit", (e) => { e.preventDefault(); const f = $("#ask"); const v = f.value; f.value = ""; send(v); });
+let selTimer = 0;
+document.addEventListener("selectionchange", () => { clearTimeout(selTimer); selTimer = setTimeout(drawBar, 100); });
+document.addEventListener("input", (e) => { if (e.target.closest?.("#ed") && S.card) drawCard(); });
+document.addEventListener("keydown", (e) => {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "j") { const r = selRange(); if (r) { e.preventDefault(); open("ask", r); } return; }
+  if (e.key !== "Escape") return;
+  if (document.activeElement?.id === "ask" && S.about) { S.about = null; renderFoot(); return; }
+  if (S.card) closeCard();
+});
+$("#scroll").addEventListener("scroll", () => drawBar(), { passive: true });
+seed();
+</script>
+</body>
+</html>

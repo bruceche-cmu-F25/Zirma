@@ -21,7 +21,7 @@ import { AtomView, fileUrl, isFileName, linkName, putFiles, showTask, tasksKey, 
 import { CalloutView, cellAt, Overlays, runSlash, slashItems, slashQuery, tableCommands } from "./blocks.tsx";
 import { t } from "../../i18n/index.ts";
 import { useNotesAddresses } from "./addresses.ts";
-import { askedKey, askedPlugin, selectedSource, type Selected } from "./ask.ts";
+import { askedKey, askedPlugin, insertAfterAsked, replaceAsked, selectedSource, type AskKind, type Selected } from "./ask.ts";
 
 export type SaveState =
   | { kind: "saved" }
@@ -45,6 +45,16 @@ export interface EditorHandle {
   fp(): string | null;
   /** Whether there are words not saved yet. */
   dirty(): boolean;
+  /** The asked words as they read now (plain), or null when they are no longer marked: changed since they were asked
+   * about, a translation of them is not put in their place. */
+  askedText(): string | null;
+  /** The asked words as the file would have them now (Markdown), for a follow-up question about them. */
+  askedSource(): string | null;
+  /** Takes back the last change, as ⌘Z does (a translation put in, from the toast). */
+  undo(): void;
+  /** The asked words replaced by `markdown`, or `markdown` put after their block (`quote`: as quote lines). Written
+   * like typing: ⌘Z takes it back, and the page saves. False when the words are no longer marked. */
+  putAsked(markdown: string, where: "replace" | "after", quote?: boolean): boolean;
 }
 
 /* ── Keys ── */
@@ -203,7 +213,7 @@ class ItemView implements NodeView {
 const isBlank = (doc: PmNode) => doc.childCount <= 1 && !doc.firstChild?.content.size;
 const ADDRESS = /^https?:\/\/\S+$/i;
 
-export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, tasks, focus, flash, suggestions, onDecide, onError, onEdit, onSubpage, onPasted, paste, onAsk, onAskPage, asked }: {
+export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, tasks, focus, flash, suggestions, onDecide, onError, onEdit, onSubpage, onPasted, paste, onAsk, onAskPage, asked, answer, onLetGo }: {
   detail: PageDetail;
   readOnly: boolean;
   /** A link to a page was clicked. */
@@ -231,12 +241,17 @@ export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, 
   onPasted?(text: string): void;
   /** Words to paste in as the page opens (pasted onto Recent, which made this page for them). */
   paste?: string | null;
-  /** The user asks Zirma about the selected words (the bar over them, ⌘J), or about the page (`/ask`). */
-  onAsk?(selected: Selected): void;
+  /** The user asks Zirma about the selected words (the bar over them: explain, translate, ask; ⌘J asks), or about the
+   * page (`/ask`). */
+  onAsk?(selected: Selected, kind: AskKind): void;
   onAskPage?(): void;
   /** Whether the words last asked about are still being asked about (in the bar, or being answered): they stay
    * marked until not. */
   asked?: boolean;
+  /** Where the answer to the asked words is drawn (Notes' answer card), under their block while they are marked. */
+  answer?: HTMLElement | null;
+  /** Escape in the page while the answer is open: it goes. */
+  onLetGo?(): void;
 }) {
   const notes = useNotesAddresses();
   const host = useRef<HTMLDivElement>(null);
@@ -250,14 +265,14 @@ export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, 
   const dismissed = useRef<number | null>(null);
   const slashRef = useRef<{ at: { from: number; to: number; query: string } | null; index: number }>({ at: null, index: 0 });
   /** The selected words go to the bar under the page, and stay marked here while they are asked about. */
-  const askSelected = (): boolean => {
+  const askSelected = (kind: AskKind = "ask"): boolean => {
     const editor = view.current;
     const picked = editor && latest.current.onAsk ? selectedSource(editor.state) : null;
     if (!editor || !picked) return false;
     // The mark shows the words from now on; the selection's own bar goes (the cursor is about to leave for the bar).
     const tr = editor.state.tr.setMeta(askedKey, { from: picked.from, to: picked.to }).setMeta("addToHistory", false);
     editor.dispatch(tr.setSelection(TextSelection.near(tr.doc.resolve(picked.to))));
-    latest.current.onAsk!(picked);
+    latest.current.onAsk!(picked, kind);
     return true;
   };
   const slashContext = {
@@ -276,8 +291,8 @@ export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, 
   report.current = onState;
   const linkTo = useRef(onLink);
   linkTo.current = onLink;
-  const latest = useRef({ exists, tasks, onError, onEdit, onSubpage, suggestions, onDecide, onPasted, onAsk, onAskPage });
-  latest.current = { exists, tasks, onError, onEdit, onSubpage, suggestions, onDecide, onPasted, onAsk, onAskPage };
+  const latest = useRef({ exists, tasks, onError, onEdit, onSubpage, suggestions, onDecide, onPasted, onAsk, onAskPage, answer, onLetGo });
+  latest.current = { exists, tasks, onError, onEdit, onSubpage, suggestions, onDecide, onPasted, onAsk, onAskPage, answer, onLetGo };
   const hooks = { list: () => latest.current.suggestions ?? [], decide: (one: Suggestion, accept: boolean) => latest.current.onDecide?.(one, accept) };
   const context = (): PageContext => ({ page: detail.id, library: detail.library, exists: (target) => latest.current.exists(target) });
 
@@ -330,13 +345,36 @@ export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, 
       const composed = compose(page.current.parsed, assignSources(page.current.parsed, docToBlocks(editor.state.doc)));
       return !composed.ok || composed.text !== page.current.text;
     },
+    askedSource() {
+      const editor = view.current;
+      const range = editor ? askedKey.getState(editor.state) : null;
+      return editor && range ? selectedSource(editor.state, range)?.text ?? null : null;
+    },
+    undo() {
+      const editor = view.current;
+      if (editor) undo(editor.state, editor.dispatch);
+    },
+    askedText() {
+      const editor = view.current;
+      const range = editor ? askedKey.getState(editor.state) : null;
+      return editor && range ? editor.state.doc.textBetween(range.from, range.to, "\n", " ") : null;
+    },
+    putAsked(markdown, where, quote) {
+      const editor = view.current;
+      const range = editor && !readOnly ? askedKey.getState(editor.state) : null;
+      if (!editor || !range) return false;
+      const tr = where === "replace" ? replaceAsked(editor.state, range, markdown) : insertAfterAsked(editor.state, range, markdown, quote);
+      if (!tr) return false;
+      editor.dispatch(tr.scrollIntoView());
+      return true;
+    },
   }));
 
   const stateFor = (parsed: ParsedPage) => EditorState.create({
     doc: blocksToDoc(parsed.blocks.map((source) => source.block), blanksBefore(parsed)),
     // ⌘J with words selected asks about them; with none, the workspace's ⌘J puts the cursor in the bar (the page).
-    plugins: readOnly ? [] : [rules, keymap({ "Mod-j": () => askSelected() }), keys, keymap(baseKeymap), history(), dropCursor({ color: "var(--alf)" }), trailing,
-      tasksPlugin(() => ({ ...context(), put: (ref, words) => latest.current.tasks?.put(ref, words) })), suggestPlugin(hooks), askedPlugin()],
+    plugins: readOnly ? [] : [rules, keymap({ "Mod-j": () => askSelected("ask") }), keys, keymap(baseKeymap), history(), dropCursor({ color: "var(--alf)" }), trailing,
+      tasksPlugin(() => ({ ...context(), put: (ref, words) => latest.current.tasks?.put(ref, words) })), suggestPlugin(hooks), askedPlugin(() => latest.current.answer ?? null)],
   });
 
   useEffect(() => {
@@ -414,7 +452,10 @@ export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, 
       },
       handleKeyDown(_view, event) {
         const open = slashRef.current;
-        if (!open.at || event.isComposing) return false;
+        if (event.isComposing) return false;
+        // Escape lets an answer under asked words go (when no / menu is open to close first).
+        if (event.key === "Escape" && !open.at && latest.current.answer && latest.current.onLetGo) { latest.current.onLetGo(); return true; }
+        if (!open.at) return false;
         const items = slashItems(open.at.query);
         if (!items.length) return false;
         if (event.key === "ArrowDown" || event.key === "ArrowUp") {
@@ -493,6 +534,12 @@ export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, 
     if (editor && !readOnly) editor.dispatch(editor.state.tr.setMeta(suggestKey, true).setMeta("addToHistory", false));
   }, [suggestions, readOnly]);
   const unplaced = view.current && suggestions?.length ? placeEdits(view.current.state.doc, suggestions).unplaced : [];
+
+  // The answer's card came or went: drawn again under the words.
+  useEffect(() => {
+    const editor = view.current;
+    if (editor && !readOnly) editor.dispatch(editor.state.tr.setMeta("answer", true).setMeta("addToHistory", false));
+  }, [answer, readOnly]);
 
   // Asked and answered (or let go of): the words are no longer marked.
   useEffect(() => {

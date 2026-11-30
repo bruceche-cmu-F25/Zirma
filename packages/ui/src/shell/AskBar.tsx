@@ -167,6 +167,8 @@ export interface AskBarProps {
   page?: string;
   /** The thing the next words are about, picked on the page. */
   about?: About | null;
+  /** Turns whose answers the page in view shows itself: no card comes up for them unless they wait or fail. */
+  shown?: ReadonlySet<string>;
   onAbout?(about: null): void;
   /** Sends the words: to the open conversation while it is recent, else as a new one. */
   /** `attachments`: ids of files uploaded for this message. */
@@ -178,7 +180,7 @@ export interface AskBarProps {
   onBack?(): void;
 }
 
-export function AskBar({ state, selected, figure, suggestions, dock, find, page, about, onAbout, onAsk, onOpen, onProposal, onEvent, onBack }: AskBarProps) {
+export function AskBar({ state, selected, figure, suggestions, dock, find, page, about, onAbout, shown, onAsk, onOpen, onProposal, onEvent, onBack }: AskBarProps) {
   const api = useClient();
   const [draft, setDraft] = useState("");
   /** The found thing picked with the arrow keys; null while Enter does its default. */
@@ -212,7 +214,8 @@ export function AskBar({ state, selected, figure, suggestions, dock, find, page,
   const moved = run ? `${run.id}:${where}` : "";
   // A turn about a thing on the page in view is followed there: its draft is written where the thing is. The card
   // is for what the page cannot show: a question back, an answer in words, a failure.
-  const inPlace = !!run?.context?.selection && run.context.view === page && (where === "busy" || !!proposal);
+  const inPlace = (!!run?.context?.selection && run.context.view === page && (where === "busy" || !!proposal))
+    || (!!run && !!shown?.has(run.id) && where !== "waiting" && run.state !== "failed");
   const first = useRef(true);
   useEffect(() => {
     if (first.current) { first.current = false; if (where === "waiting") setCard(true); return; }
@@ -220,7 +223,8 @@ export function AskBar({ state, selected, figure, suggestions, dock, find, page,
   }, [moved]);
   // A thing was put in the bar: the cursor goes after it.
   const aboutKey = about?.key;
-  useEffect(() => { if (aboutKey) { setError(null); field.current?.focus(); } }, [aboutKey]);
+  // Already there (put in again from the page): the field is focused as it was, and its likely words come back.
+  useEffect(() => { if (aboutKey) { setError(null); field.current?.focus(); setFocused(true); } }, [aboutKey]);
 
   // What it is doing now, from its steps as they happen.
   useEffect(() => onEvent((event) => {
@@ -373,7 +377,12 @@ export function AskBar({ state, selected, figure, suggestions, dock, find, page,
       // Words about the thing in the bar go to it; it then leaves the bar.
       about.send(goal)
         // What comes of the words shows on the page: the cursor leaves the bar, so nothing opens over it.
-        .then(() => { if (text === draft) setDraft(""); onAbout?.(null); field.current?.blur(); setFocused(false); })
+        .then(() => {
+          if (text === draft) setDraft("");
+          // One that stays is talked about on: the cursor stays for the next words.
+          if (about.stays) return;
+          onAbout?.(null); field.current?.blur(); setFocused(false);
+        })
         .catch((reason: Error) => setError(reason.message))
         .finally(() => setSending(false));
       return;

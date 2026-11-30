@@ -2,7 +2,8 @@
  * (ZIRMA_UI_DIR=<dir> to use another build; SHOTS=<dir> to keep screenshots). docs/design/notes-zirma.md 2.4 (Z3):
  * words selected on a page are asked about from the bar over them, with ⌘J, or a page as a whole with `/ask`. The
  * question carries the words as its `selection`, as the page has them now; a change Zirma proposes shows where the
- * words are, and the answer card stays down for it. */
+ * words are, and the answer card stays down for it. Since 2.6 (Z4) an answer in words shows under the words too
+ * (notes-select-actions.e2e.mjs has the rest of that). */
 import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -18,14 +19,14 @@ const WORDS = {
   en: {
     top: "Pour-over", under: "V60 recipe",
     lines: ["Water at 92 degrees, bloom for **40 seconds**.", "One to fifteen, a medium-fine grind, poured in three slow rounds.", "Stir it gently at the end."],
-    typed: " Then wait.", about: /^2 lines of “V60 recipe”$/, one: /^1 line of “V60 recipe”$/, button: /^Ask /, slash: "ask",
+    typed: " Then wait.", about: /^2 lines of “V60 recipe”$/, one: /^1 line of “V60 recipe”$/, button: /^Ask /, barAsk: /^Ask$/, slash: "ask",
     shorter: "One to fifteen, medium-fine, three pours.", why: "Shorter, same numbers.", change: "Make it shorter", explain: "What does this mean",
     reply: "It means stirring once so the bed settles flat.", whole: "Summarise this page", yes: "Yes",
   },
   zh: {
     top: "手冲", under: "V60 参数",
     lines: ["水温 92 度，闷蒸 **40 秒**。", "粉水比 1:15，研磨中细，分三次慢慢注水。", "最后轻轻搅拌一下。"],
-    typed: "再等一会。", about: /^《V60 参数》里的 2 行$/, one: /^《V60 参数》里的 1 行$/, button: /^问 /, slash: "问",
+    typed: "再等一会。", about: /^《V60 参数》里的 2 行$/, one: /^《V60 参数》里的 1 行$/, button: /^问 /, barAsk: /^问$/, slash: "问",
     shorter: "粉水比 1:15，中细，注三次。", why: "改短了，数字没变。", change: "改短", explain: "这是什么意思",
     reply: "搅一下是为了让粉层平整。", whole: "总结这一页", yes: "好",
   },
@@ -123,14 +124,14 @@ for (const locale of ["en", "zh"]) {
     const doc = page.locator(".nt-doc");
     const marked = page.locator(".nt-doc .nt-asked");
 
-    // Words typed, not yet saved, then the two lines selected at once: the bar over them has "Ask Zirma".
+    // Words typed, not yet saved, then the two lines selected at once: the bar over them has "Ask".
     await doc.locator("p", { hasText: words.lines[1].slice(0, 8) }).click();
     await page.keyboard.press("End");
     await page.keyboard.type(words.typed);
     await select(page, 0, 1);
     const ask = page.locator(".nt-bar .nt-bar-ask");
     await ask.waitFor();
-    assert.match(await ask.innerText(), words.button);
+    assert.match(await ask.innerText(), words.barAsk);
     await shot(page, "bar");
     await ask.click();
     // The words go to the bar under the page, with the cursor after them; on the page they stay marked.
@@ -175,19 +176,22 @@ for (const locale of ["en", "zh"]) {
     await doc.locator("p", { hasText: words.shorter }).waitFor();
     await until(async () => (await page.locator(".nt-doc .nt-sug-ins").count()) === 0, "the suggestion goes once it is taken");
 
-    // ⌘J with one line selected: the same, from the keys. A question that only asks is answered in the card.
+    // ⌘J with one line selected: the same, from the keys. A question that only asks is answered under the words
+    // (notes-zirma.md 2.6), not in the card over the bar; the words stay marked until that answer is closed.
     await select(page, 2);
     await page.keyboard.press("Meta+j");
     await about.waitFor();
     assert.match(await about.innerText(), words.one);
-    await bar.locator(".ask-chips .suggestion", { hasText: words.explain }).click();
+    await field.fill(words.explain);
+    await field.press("Enter");
     const second = await got(2);
     assert.equal(second.goal, words.explain);
     assert.equal(second.context.selection.text, words.lines[2]);
-    await bar.locator(".ask-card .reply-text", { hasText: words.reply }).waitFor();
-    await until(async () => (await marked.count()) === 0, "answered: no longer marked");
+    await page.locator(".nt-doc .nt-answer .nt-answer-text", { hasText: words.reply }).waitFor();
+    assert.equal(await bar.locator(".ask-card").count(), 0, "the answer is under the words");
     await shot(page, "answer");
-    await bar.locator(".ask-close").click();
+    await page.locator(".nt-doc .nt-answer .nt-answer-x").click();
+    await until(async () => (await marked.count()) === 0 && (await about.count()) === 0, "closed: no longer marked");
 
     // Let go of from the bar (Escape in the empty field): nothing is asked and nothing stays marked.
     await select(page, 0);
@@ -242,6 +246,7 @@ for (const locale of ["en", "zh"]) {
     phone.setDefaultTimeout(5000);
     await open(phone);
     await select(phone, 1);
+    // Icons only there: the label is the button's name.
     const phoneAsk = phone.locator(".nt-bar .nt-bar-ask");
     await phoneAsk.waitFor();
     const over = await phone.locator(".nt-bar").boundingBox();
