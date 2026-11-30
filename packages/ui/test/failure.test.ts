@@ -7,7 +7,7 @@ import { test } from "node:test";
 (globalThis as { window?: unknown }).window ??= {};
 const { ApiError } = await import("../src/api.ts");
 const { failureText } = await import("../src/failure.ts");
-const { setLocale } = await import("../src/i18n/dict.ts");
+const { setLocale } = await import("@zirma/words/dict");
 
 test("not reached: said as not connected, in the interface's language, with nothing to try", () => {
   setLocale("zh");
