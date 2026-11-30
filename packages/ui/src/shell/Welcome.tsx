@@ -1,12 +1,14 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { intlLocale, t } from "../i18n/index.ts";
-import { moveSeconds } from "../entity/tesseract.js";
+import { moveSeconds, type FigureMove } from "../entity/tesseract.js";
 import { Figure } from "./Figure.tsx";
 import "./welcome.css";
 
-/** Reduced motion skips the entrance. Both modes give the finished figure the same reading time. */
-const GROW_MS = moveSeconds("grow") * 1000, HOLD_MS = 4_000, LEAVE_MS = 280;
+/** Zirma grows from a point, then spins up on a corner before it settles. Reduced motion skips the entrance. Both
+ * modes give the finished figure the same reading time. */
+const ENTRANCE: readonly FigureMove[] = ["grow", "tiptoe"];
+const ENTER_MS = ENTRANCE.reduce((ms, move) => ms + moveSeconds(move) * 1000, 0), HOLD_MS = 4_000, LEAVE_MS = 280;
 const still = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** Returning users see the local clock and a greeting over their workspace. A key or click dismisses it immediately. */
@@ -27,7 +29,7 @@ export function Welcome({ name, onDone }: { name: string; onDone(): void }) {
       window.clearTimeout(clockTimer);
       if (document.hidden) return;
       updateClock();
-      timer = window.setTimeout(() => setLeaving(true), still() ? HOLD_MS : GROW_MS + HOLD_MS);
+      timer = window.setTimeout(() => setLeaving(true), still() ? HOLD_MS : ENTER_MS + HOLD_MS);
     };
     const skipOnKey = (event: KeyboardEvent) => {
       event.stopPropagation();
@@ -59,7 +61,7 @@ export function Welcome({ name, onDone }: { name: string; onDone(): void }) {
         <span className="welcome-time">{now.toLocaleTimeString(intlLocale(), { hour: "2-digit", minute: "2-digit", hourCycle: "h23" })}</span>
       </time>
       <div className="welcome-in">
-        <Figure state="rest" size={96} centered enter />
+        <Figure state="rest" size={96} centered enter={ENTRANCE} />
         <p id="welcome-line" className="welcome-line" role="status">{t("greet.back", { name })}</p>
       </div>
       <button type="button" className="welcome-skip" aria-describedby="welcome-line" onClick={onDone}>

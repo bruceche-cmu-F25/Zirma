@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { createFigure, type Figure as Live, type FigureState } from "../entity/tesseract.js";
+import { createFigure, type Figure as Live, type FigureMove, type FigureState } from "../entity/tesseract.js";
 
 const isDark = () => document.documentElement.dataset.scheme === "dark";
 
@@ -10,8 +10,8 @@ let entered: object | null = null;
 /** Zirma's figure at a given size. Its far lines fade toward whatever it sits on, and it follows light and dark.
  * Touching it makes it flinch and wobble (a poke). `anchor`: Zirma speaks from this one (shell/Says.tsx); it is
  * wrapped so the drawing can hop while the wrapper stays still to measure. `enter`: it comes in growing whether or
- * not it is the first. */
-export function Figure({ state, size, className, anchor, centered, enter }: { state: FigureState; size: number; className?: string; anchor?: boolean; centered?: boolean; enter?: boolean }) {
+ * not it is the first; or comes in with these moves, one after another (a constant, so the figure is not remade). */
+export function Figure({ state, size, className, anchor, centered, enter }: { state: FigureState; size: number; className?: string; anchor?: boolean; centered?: boolean; enter?: boolean | readonly FigureMove[] }) {
   const svg = useRef<SVGSVGElement>(null);
   const live = useRef<Live | null>(null);
 
@@ -21,7 +21,7 @@ export function Figure({ state, size, className, anchor, centered, enter }: { st
     // Thicker lines at small sizes; below 48 px the tesseract drops the edges joining its two cubes.
     const figure = createFigure(svg.current, {
       width: size >= 100 ? 4 : size >= 48 ? 4.6 : 5.6, small: size < 48, centered,
-      dark: isDark(), enter: first || enter ? "grow" : null, ambient: true,
+      dark: isDark(), enter: Array.isArray(enter) ? enter : first || enter ? "grow" : null, ambient: true,
     });
     const born = performance.now();
     if (first) entered = figure;
