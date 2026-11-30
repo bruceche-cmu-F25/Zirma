@@ -45,8 +45,10 @@ export function failureText(error: unknown): { kind: FailureKind; text: string; 
  * - `housekeeping`: keeps a record up to date that is written again next time (this device's push subscription,
  *   the first visit being over, the language picked for you on a first visit).
  * - `best-effort`: helps if it works and leaves what you asked for done if not (a terminal's size, sound waking up,
- *   letting go of push before this device is forgotten). */
-export type QuietReason = "warm-up" | "receipt" | "housekeeping" | "best-effort";
+ *   letting go of push before this device is forgotten, an event's notes read in for editing).
+ * - `refresh`: reads again what the page already shows (after something you did there, or a change elsewhere); if it
+ *   fails, the page keeps what it had and reads again on the next change (errors.md §4.4). */
+export type QuietReason = "warm-up" | "receipt" | "housekeeping" | "best-effort" | "refresh";
 
 /** Lets `work` fail without a word, for a reason that says why that is right. What it hands back settles either way
  * and never fails, so what must follow regardless can follow it. In development the failure is still written to the

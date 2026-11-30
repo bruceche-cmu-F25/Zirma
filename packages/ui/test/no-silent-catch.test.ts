@@ -13,35 +13,19 @@ const SRC = fileURLToPath(new URL("../src/", import.meta.url));
 /** A failed request let go without a word (docs/design/errors.md §4.6). */
 const SILENT = /\.catch\(\s*\(\)\s*=>\s*(\{\s*\}|null|undefined)\s*\)/g;
 
-/** The ones still waiting for an empty page to say so (E3: reads), by file. A count may only go down, and when it
- * does this list goes down with it; E4 leaves it empty. */
-const NOT_YET: Record<string, number> = {
-  "conversation/Conversation.tsx": 1,
-  "pages/calendar/useEventCards.ts": 1,
-  "pages/goal/Goals.tsx": 1,
-  "pages/note/Notes.tsx": 15,
-  "pages/note/Tidy.tsx": 1,
-  "views/dev/Dev.tsx": 1,
-};
 
 const sources = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
   const path = join(dir, entry.name);
   return entry.isDirectory() ? sources(path) : /\.(ts|tsx)$/.test(entry.name) && !entry.name.endsWith(".d.ts") ? [path] : [];
 });
 
-test("no failed request is let go without a word, except through quietly() and the ones listed as not yet told", () => {
-  const found: Record<string, number> = {};
+test("no failed request is let go without a word, except through quietly(work, why)", () => {
+  const found: string[] = [];
   for (const path of sources(SRC)) {
     const count = readFileSync(path, "utf8").match(SILENT)?.length ?? 0;
-    if (count) found[relative(SRC, path).split("\\").join("/")] = count;
+    if (count) found.push(`${relative(SRC, path).split("\\").join("/")} (${count})`);
   }
-  for (const [file, count] of Object.entries(found)) {
-    assert.ok(file in NOT_YET, `${file}: a request's failure is swallowed (${count}). Tell it (errors.md §4.1) or use quietly(work, why).`);
-    assert.ok(count <= NOT_YET[file]!, `${file}: ${count} swallowed failures, ${NOT_YET[file]} allowed. A new one: tell it, or quietly(work, why).`);
-  }
-  for (const [file, allowed] of Object.entries(NOT_YET)) {
-    assert.equal(found[file] ?? 0, allowed, `${file}: now ${found[file] ?? 0}, listed ${allowed}. Lower NOT_YET to match.`);
-  }
+  assert.deepEqual(found, [], "A request's failure is swallowed. Tell it (errors.md §4.1: useTell, or ReadFailed where a page would be empty) or use quietly(work, why).");
 });
 
 test("a failure's kind: not reached, said no, or anything else", () => {

@@ -14,3 +14,8 @@
 .page:has(.ask-over) .tell { top: 10px; bottom: auto; }
 @keyframes tell-in { from { opacity: 0; transform: translate(-50%, 4px); } }
 @media (prefers-reduced-motion: reduce) { .tell { animation: none; } }
+
+/* A page's contents that could not be read, said where they would be (shell/ReadFailed.tsx): quiet text and Retry. */
+.read-failed { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; margin: 12px 0; color: var(--muted); font-size: .875rem; }
+.read-failed button { padding: 3px 10px; border: 1px solid var(--line); border-radius: 8px; color: var(--ink); font-size: .8125rem; }
+.read-failed button:hover { background: var(--wash); }

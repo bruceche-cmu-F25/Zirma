@@ -33,6 +33,7 @@ import { ProcessLogs, Processes, Ship, useProcesses } from "./DevWork.tsx";
 import { ProjectPicker } from "./ProjectPicker.tsx";
 import { RequestDevAccess } from "./RequestDevAccess.tsx";
 import { useTell } from "../../shell/Tell.tsx";
+import { ReadFailed } from "../../shell/ReadFailed.tsx";
 import type { SessionProcess } from "@zirma/protocol";
 
 const CODING_FIGURE_SIZE = 48;
@@ -97,6 +98,8 @@ function Session({ id, conversation, state, onSession, highlighted, onEvent, pag
   // Open by default where there is room beside the session; on a narrow screen it opens over it, when asked.
   const [panel, setPanel] = useState(() => { try { return matchMedia("(min-width: 1001px)").matches && localStorage.getItem(PANEL_KEY) !== "closed"; } catch { return false; } });
   const [changes, setChanges] = useState<SessionChanges | null>(null);
+  /** Why the changed files could not be read, while none have been (errors.md §4.4). */
+  const [changesFailed, setChangesFailed] = useState<unknown>(null);
   const [open, setOpen] = useState<{ path: string; diff: string | null } | null>(null);
   // A background process's output, in the same drawer as a diff.
   const [logs, setLogs] = useState<SessionProcess | null>(null);
@@ -113,7 +116,7 @@ function Session({ id, conversation, state, onSession, highlighted, onEvent, pag
   const [reloads, setReloads] = useState(0);
   useEffect(() => {
     let alive = true;
-    const load = () => api.changes(id).then((next) => { if (alive) setChanges(next); }).catch(() => {});
+    const load = () => api.changes(id).then((next) => { if (alive) { setChanges(next); setChangesFailed(null); } }, (error: unknown) => { if (alive) setChangesFailed(error); });
     void load();
     const off = onEvent((event) => {
       if (event.kind !== "file.changed" && event.kind !== "run.completed" && event.kind !== "run.failed") return;
@@ -185,7 +188,7 @@ function Session({ id, conversation, state, onSession, highlighted, onEvent, pag
             <h3>{t("dev.env")}</h3>
             {project && <p className="kv" title={project.path}><Icon name="folder" /><span className="mono">{project.path}</span></p>}
             {conversation?.worktree && <p className="kv" title={conversation.worktree}><Icon name="layers" /><span>{t("dev.worktreeAt")}</span></p>}
-            <p className="kv"><Icon name="branch" /><span className="mono">{changes?.branch ?? t("dev.noGit")}</span></p>
+            <p className="kv"><Icon name="branch" /><span className="mono">{changes ? changes.branch ?? t("dev.noGit") : ""}</span></p>
             {changes?.gone && <p className="small problem">{t("dev.gone")}</p>}
           </section>
           <section>
@@ -220,7 +223,8 @@ function Session({ id, conversation, state, onSession, highlighted, onEvent, pag
           </section>
           <section>
             <h3>{t("dev.changes")}{files.length > 0 && <span className="mono"><span className="add">+{added}</span> <span className="del">−{removed}</span></span>}</h3>
-            {files.length === 0 ? <p className="small quiet">{t("dev.noChanges")}</p> : (
+            {!changes && changesFailed !== null && <ReadFailed error={changesFailed} retry={() => setReloads((n) => n + 1)} />}
+            {files.length === 0 ? changes && <p className="small quiet">{t("dev.noChanges")}</p> : (
               <ul className="dev-files">
                 {files.map((file) => (
                   <li key={file.path}>

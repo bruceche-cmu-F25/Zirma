@@ -29,6 +29,7 @@ import { AttachButton, AttachChips, SentFiles, useComposer } from "./attach.tsx"
 import { useTalkField } from "../workspace/talkFields.ts";
 import { sends } from "../prefs.ts";
 import { dropSent, handSent, handedSent, landed, type SentTurn } from "./sentTurn.ts";
+import { quietly } from "../failure.ts";
 
 const BUSY = new Set<Run["state"]>(["queued", "running", "cancelling"]);
 /** The same empty list each time, so a turn with nothing recorded is not redrawn for a new one. */
@@ -580,7 +581,7 @@ export function Conversation({ id, preferredModel, highlighted, context, suggest
       if (event.subject !== `conversation:${id}` && !event.runId) return;
       if (event.kind === "run.view" && event.runId) {
         // Only views opened now, by a run here: not ones replayed from history.
-        api.run(event.runId).then(({ run }) => { if (run.conversationId === id) view.current(String(event.payload.module), String(event.payload.view)); }).catch(() => {});
+        void quietly(api.run(event.runId).then(({ run }) => { if (run.conversationId === id) view.current(String(event.payload.module), String(event.payload.view)); }), "best-effort");
       }
       if (event.runId) changed.add(event.runId);
       refresh = true;

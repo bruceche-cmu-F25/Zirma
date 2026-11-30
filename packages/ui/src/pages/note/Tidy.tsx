@@ -9,6 +9,7 @@ import type { TidyState } from "@zirma/module-notes/types";
 import { useClient } from "../../client.tsx";
 import { intlLocale, t } from "../../i18n/index.ts";
 import { Icon } from "../../shell/icons.tsx";
+import { ReadFailed } from "../../shell/ReadFailed.tsx";
 import "./tidy.css";
 
 /** What was pasted into an empty page, as the line counts it. */
@@ -107,11 +108,13 @@ export function TidyRules({ id = "notes-rules", plain = "nt-btn", primary = "nt-
   const [rules, setRules] = useState<Rules | null>(null);
   const [draft, setDraft] = useState("");
   const [said, setSaid] = useState<string | null>(null);
+  const [readFailed, setReadFailed] = useState<unknown>(null);
+  const [tries, setTries] = useState(0);
   useEffect(() => {
     let live = true;
-    api.query<Rules>("note.rules", {}).then((found) => { if (live) { setRules(found); setDraft(found.text); } }).catch(() => {});
+    api.query<Rules>("note.rules", {}).then((found) => { if (live) { setRules(found); setDraft(found.text); setReadFailed(null); } }, (error: unknown) => { if (live) setReadFailed(error); });
     return () => { live = false; };
-  }, []);
+  }, [api, tries]);
   const save = async (tidy: string | null) => {
     setSaid(null);
     try {
@@ -121,7 +124,7 @@ export function TidyRules({ id = "notes-rules", plain = "nt-btn", primary = "nt-
       setSaid(t(tidy === null ? "notes.rules.restored" : "notes.rules.saved"));
     } catch (reason) { setSaid((reason as Error).message); }
   };
-  if (!rules) return null;
+  if (!rules) return readFailed ? <ReadFailed error={readFailed} retry={() => setTries((n) => n + 1)} /> : null;
   const changed = draft.trim() !== rules.text.trim();
   return (
     <div className="nt-rules">
