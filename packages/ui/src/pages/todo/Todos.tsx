@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import type { Area, Automation } from "@zirma/protocol";
 import type { CalendarEvent, CalendarSnapshot } from "@zirma/module-calendar/types";
 import { isDayOff, SAMPLE_OFF_WORDS, type CalendarMode, type TodoOp, type TodoSnapshot } from "@zirma/module-todo/types";
+import { useChanged } from "../../changed.ts";
 import { useClient } from "../../client.tsx";
 import { AddBar, Pill, PickerPill } from "../../AddBar.tsx";
 import { Linked, OutLink } from "../../Linked.tsx";
@@ -244,7 +245,7 @@ function TodoCard({ todo, today, all, areas, now, go, onClose, onError, onSay }:
   const { busy, run } = useRun(onError);
   const [title, setTitle] = useState(todo.title);
   const [confirming, setConfirming] = useState(false);
-  useEffect(() => setTitle(todo.title), [todo.title]);
+  if (useChanged(todo.title)) setTitle(todo.title);
   const patch = (change: Record<string, unknown>) => run("todo.update", { id: todo.id, revision: todo.revision, patch: change });
   const saveTitle = () => { const next = title.trim(); if (next && next !== todo.title) patch({ title: next }); else setTitle(todo.title); };
   const area = areas.find((candidate) => candidate.id === todo.area);
@@ -796,8 +797,9 @@ export function Todos({ snapshot, fresh, areas, automations, calendar, line, go 
       .sort((a, b) => a.from.localeCompare(b.from));
   }, [events, snapshot.settings?.offWords]);
 
-  // New todos go into the area being looked at.
-  useEffect(() => { setNewArea(areas.some((area) => area.id === filter) ? filter : ""); }, [filter, areas]);
+  // New todos go into the area being looked at: chosen again when the filter or the list of areas changes, not each
+  // time the areas come in anew with nothing changed (that took back an area picked for the next todo).
+  if (useChanged(`${filter}|${areas.map((area) => area.id).join(",")}`)) setNewArea(areas.some((area) => area.id === filter) ? filter : "");
   const pickView = (next: View) => { setView(next); try { localStorage.setItem(VIEW_KEY, next); } catch { /* kept for this visit only */ } };
 
   const add = () => run("todo.add", { title: title.trim(), ...(due ? { due } : {}), ...(due && at ? { at } : {}), ...(newArea ? { area: newArea } : {}) },

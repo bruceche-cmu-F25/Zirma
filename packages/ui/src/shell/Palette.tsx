@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type SetStateAction } from "react";
 import { useClient } from "../client.tsx";
 import { t, type Key } from "../i18n/index.ts";
 import { findContent, findItems, type ContentSources, type FindItem, type FindSources } from "./find.ts";
@@ -71,7 +71,8 @@ export function Palette({ find, content, onAsk, onClose }: PaletteProps) {
     return { top: best, groups, items };
   }, [query, find, content, onAsk, notes]);
 
-  useEffect(() => { setIndex(0); }, [query]);
+  /** New words: the first row is chosen again. */
+  const setWords = (next: SetStateAction<string>) => { setQuery(next); setIndex(0); };
   useEffect(() => { list.current?.querySelector(`#pal-${index}`)?.scrollIntoView({ block: "nearest" }); }, [index]);
 
   const choose = (item: Item | undefined) => { if (!item) return; onClose(); item.run(); };
@@ -107,10 +108,10 @@ export function Palette({ find, content, onAsk, onClose }: PaletteProps) {
       <div className="pal" role="dialog" aria-modal="true" aria-label={t("pal.label")}>
         <span className="with-mic pal-field">
           <Icon name="search" />
-          <input ref={input} value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={onKey}
+          <input ref={input} value={query} onChange={(event) => setWords(event.target.value)} onKeyDown={onKey}
             placeholder={t("pal.placeholder")} aria-label={t("pal.label")}
             role="combobox" aria-expanded="true" aria-controls="palette-list" aria-activedescendant={items[index] ? `pal-${index}` : undefined} />
-          <MicButton className="small" onText={(words) => { setQuery((now) => appendDictation(now, words)); input.current?.focus(); }} />
+          <MicButton className="small" onText={(words) => { setWords((now) => appendDictation(now, words)); input.current?.focus(); }} />
         </span>
         <ul id="palette-list" role="listbox" ref={list}>
           {top && <li className="pal-head" role="presentation">{t("pal.top")}</li>}
