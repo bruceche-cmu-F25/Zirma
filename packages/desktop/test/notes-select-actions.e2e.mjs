@@ -128,7 +128,7 @@ for (const locale of ["en", "zh"]) {
     page.setDefaultTimeout(5000);
     await open(page);
     const bar = page.locator("main.page > .ask");
-    const field = bar.locator(".ask-form input[role=combobox]");
+    const field = bar.locator(".ask-form [role=combobox]");
     const about = bar.locator(".ask-about > span");
     const card = page.locator(".nt-doc .nt-answer");
     const marked = page.locator(".nt-doc .nt-asked");
