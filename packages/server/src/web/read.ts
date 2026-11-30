@@ -12,6 +12,7 @@ import { decodeText, getPublic, isPublicAddress, type Lookup, PageFetchError, pu
 import { Readability } from "@mozilla/readability";
 import { parseHTML } from "linkedom";
 import TurndownService from "turndown";
+import { readPdfPages, type PdfPages } from "../pdf.ts";
 
 export interface ReadPage {
   /** Where the address ended up after redirects. */
@@ -115,29 +116,15 @@ export async function readPage(input: string, options: { signal?: AbortSignal; l
 
 /** A PDF's text, page by page, with its title from its own details or else its file name. */
 export async function pdfToText(bytes: Buffer, url: URL): Promise<Omit<ReadPage, "url">> {
-  const { getDocumentProxy } = await import("unpdf");
-  let pdf: Awaited<ReturnType<typeof getDocumentProxy>>;
+  let pdf: PdfPages;
   try {
-    pdf = await getDocumentProxy(new Uint8Array(bytes));
+    pdf = await readPdfPages(bytes, { maxPages: MAX_PDF_PAGES });
   } catch {
     throw new PageFetchError("not_html", "The PDF could not be opened");
   }
-  try {
-    const info = ((await pdf.getMetadata().catch(() => null))?.info ?? {}) as Record<string, unknown>;
-    const named = typeof info.Title === "string" ? info.Title.trim() : "";
-    const file = decodeURIComponent(url.pathname.split("/").pop() ?? "").replace(/\.pdf$/i, "").replace(/[_-]+/g, " ").trim();
-    const author = typeof info.Author === "string" && info.Author.trim() ? info.Author.trim() : undefined;
-    const reading = Math.min(pdf.numPages, MAX_PDF_PAGES);
-    const pages: string[] = [];
-    for (let number = 1; number <= reading; number++) {
-      const page = await pdf.getPage(number);
-      const items = (await page.getTextContent()).items as Array<{ str?: string }>;
-      const line = items.map((item) => item.str ?? "").join(" ").replace(/\s+/g, " ").trim();
-      if (line) pages.push(`<!-- Page ${number} -->\n${line}`);
-    }
-    const rest = pdf.numPages > reading ? `\n\n[Only the first ${reading} of ${pdf.numPages} pages were read]` : "";
-    return { ...(named || file ? { title: named || file } : {}), ...(author ? { author } : {}), text: pages.join("\n\n") + rest };
-  } finally {
-    await pdf.cleanup().catch(() => undefined);
-  }
+  const file = decodeURIComponent(url.pathname.split("/").pop() ?? "").replace(/\.pdf$/i, "").replace(/[_-]+/g, " ").trim();
+  const pages = pdf.pages.map((text, index) => (text ? `<!-- Page ${index + 1} -->\n${text}` : "")).filter(Boolean);
+  const rest = pdf.total > pdf.pages.length ? `\n\n[Only the first ${pdf.pages.length} of ${pdf.total} pages were read]` : "";
+  const title = pdf.title || file;
+  return { ...(title ? { title } : {}), ...(pdf.author ? { author: pdf.author } : {}), text: pages.join("\n\n") + rest };
 }

@@ -16,6 +16,7 @@ import { linksModule } from "@zirma/module-links";
 import { aboutId, createNotesModule, openSuggestions, readKept, rememberSaid } from "@zirma/module-notes";
 import type { GoogleService } from "@zirma/module-kit";
 import { openHome } from "../../packages/server/src/home.ts";
+import { readPdfPages } from "../../packages/server/src/pdf.ts";
 
 export const ACCOUNT = "test@example.com";
 
@@ -31,6 +32,30 @@ export interface Seed {
   /** Facts already on the notes' page about the user, one line each. With this (even empty), the node has the notes
    * module too. */
   about?: string[];
+  /** Files put in the notes (`Attachments/第20讲.pdf`): a PDF, its pages given as lines of plain ASCII text (made
+   * here as a real PDF and read with the app's own reader), or a text file. With any, the node has the notes module. */
+  files?: Array<{ path: string; pdf?: string[][]; text?: string }>;
+}
+
+/** A real PDF, one page per entry, each line of a page under the one before, in Helvetica (ASCII only). */
+export function simplePdf(pages: string[][]): Buffer {
+  const objects: string[] = [];
+  const add = (object: string) => { objects.push(object); return objects.length; };
+  const catalog = add(""), tree = add(""), font = add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>");
+  const escape = (line: string) => line.replace(/[\\()]/g, "\\$&");
+  const kids = pages.map((lines) => {
+    const stream = `BT /F1 12 Tf 15 TL 30 560 Td ${lines.map((line) => `(${escape(line)}) Tj T*`).join(" ")} ET`;
+    const contents = add(`<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`);
+    return add(`<< /Type /Page /Parent ${tree} 0 R /MediaBox [0 0 800 600] /Contents ${contents} 0 R /Resources << /Font << /F1 ${font} 0 R >> >> >>`);
+  });
+  objects[catalog - 1] = `<< /Type /Catalog /Pages ${tree} 0 R >>`;
+  objects[tree - 1] = `<< /Type /Pages /Kids [${kids.map((kid) => `${kid} 0 R`).join(" ")}] /Count ${kids.length} >>`;
+  let body = "%PDF-1.4\n";
+  const offsets = objects.map((object, index) => { const at = body.length; body += `${index + 1} 0 obj\n${object}\nendobj\n`; return at; });
+  const xref = body.length;
+  body += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${offsets.map((at) => `${String(at).padStart(10, "0")} 00000 n \n`).join("")}`;
+  body += `trailer\n<< /Size ${objects.length + 1} /Root ${catalog} 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return Buffer.from(body, "latin1");
 }
 
 export interface CalendarStep { op: string; title: string; start?: string; end?: string; date?: string; endDate?: string; location?: string; notes?: string; event?: string; response?: string; repeat?: { every: string; until?: string }; preview: string }
@@ -175,8 +200,13 @@ export async function runScenario(scenario: Scenario, options: { root: string; m
     mkdirSync(dirname(join(notesRoot, page)), { recursive: true });
     writeFileSync(join(notesRoot, `${page}.md`), text);
   }
+  const files = (scenario.seed ?? BASE_SEED).files ?? [];
+  for (const file of files) {
+    mkdirSync(dirname(join(notesRoot, file.path)), { recursive: true });
+    writeFileSync(join(notesRoot, file.path), file.pdf ? simplePdf(file.pdf) : file.text ?? "");
+  }
   // The notes are a folder of this throwaway node: nothing of anyone's real notes.
-  const notes = pages.length || (scenario.seed ?? BASE_SEED).about ? createNotesModule({ defaultRoot: notesRoot }) : null;
+  const notes = pages.length || files.length || (scenario.seed ?? BASE_SEED).about ? createNotesModule({ defaultRoot: notesRoot, readPdf: readPdfPages }) : null;
   const modules = [todoModule, calendarModule, mailModule, linksModule, ...(notes ? [notes] : [])];
   const home = openHome({ dataDir, engine, modules, log: () => {}, services: () => ({ google }) });
   const world = home.world;
@@ -193,7 +223,7 @@ export async function runScenario(scenario: Scenario, options: { root: string; m
     // Written as if the user had said each one, by the same code a conversation uses.
     if (library) for (const fact of (scenario.seed ?? BASE_SEED).about ?? []) rememberSaid(world, library, { fact, quote: `我${fact}` }, { runId: "seed", conversationId: "seed", asked: true, words: [`我${fact}`] }, locale);
     await home.syncModule("calendar");
-    if (pages.length) await home.syncModule("note");
+    if (pages.length || files.length) await home.syncModule("note");
     const before = new Map(listTodos(world, { includeDone: true, includeArchived: true }).map((todo) => [todo.id, todo]));
     let conversationId: string | undefined;
     const replies: string[] = [];
