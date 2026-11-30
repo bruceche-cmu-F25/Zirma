@@ -357,7 +357,7 @@ AION、Monolith、Klein、Laplace、Hilbert、Euler、Planck、Aleph、Tessa：�
 
 **做了（R1–R4），没提交。** `npm test` 446 个通过，类型检查通过，`Isocline.app` 和 `Isocline-0.1.0-arm64.dmg` 已打包。
 
-- **R1 品牌**：App 名、可执行文件和辅助进程都叫 Isocline，bundle id `io.github.<owner>.isocline`；菜单、托盘、通知、窗口、HTML 标题、manifest；中英文里指产品的约 40 条文案；README、THIRD-PARTY-NOTICES。字标 `packages/ui/src/Wordmark.tsx`：小写 isocline，两个 i 的点一暖（Ana）一蓝（Kata），按第 2 节的建议。
+- **R1 品牌**：App 名、可执行文件和辅助进程都叫 Isocline，bundle id `io.github.<owner>.isocline`；菜单、托盘、通知、窗口、HTML 标题、manifest；中英文里指产品的约 40 条文案；README、THIRD-PARTY-NOTICES。字标 `packages/ui/src/brand/Wordmark.tsx`：小写 isocline，两个 i 的点一暖（Ana）一蓝（Kata），按第 2 节的建议。
 - **R2 助手名**：设置里多了 `character`（ana / kata，默认 ana）和 `assistantName`（空就用角色名）；设置 → 通用里两行：选 Ana · 女声 / Kata · 男声，改名字。中英文里助手说话、做事的 58 条文案改成 `{assistant}`，`dict.ts` 的 translate 自动填；主节点（推送、提议的文字）、网页、Mac App 都跟着设置走。引擎提示词是 "You are {名字}, the user's personal assistant in Isocline"。没指定声音时，Ana 用女声（婷婷 / Samantha），Kata 用男声（Eddy / Daniel）；换角色会放掉之前选的声音。**没做**：按日常 / 开发自动切换角色（Bruce 说先不做）；形象本身的颜色还没跟角色变。
 - **R3 迁移**：数据目录、日志（`packages/server/src/rename.ts`，主节点启动和 Mac App 启动时各跑一次，开发世界不动）；launchd：新 App 先停掉并删除 `alfred.home-node`（`retireLegacyAgent`），再挪目录，再装 `isocline.home-node`；钥匙串（`core/src/legacy.ts` 的 `carryingOver`，只复制不删旧的）；配对手机的 cookie（旧名照认，认出来就换发新名）；解锁会话的 cookie（旧名照认）；浏览器里约 20 个 `alfred.*` 设置在 `scheme.js` 里一次性改成 `isocline.*`；`ALFRED_*` 环境变量照认（`adoptLegacyEnv`）。
 - **R4 内部**：包名 `@isocline/*`、环境变量 `ISOCLINE_*`、新日程 id 前缀 `isocline…`（日历页两个前缀都认）、新分支前缀 `isocline/`、快照 ref `refs/isocline/snapshots/`、CLI `npm run isocline`、临时文件前缀。

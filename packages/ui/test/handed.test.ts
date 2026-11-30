@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { handed } from "../src/handed.ts";
+import { handed } from "../src/notices/handed.ts";
 
 test("a window shows only what the home node handed to it, and never takes a notice for itself", () => {
   const me = "web-1";

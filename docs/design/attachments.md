@@ -1,7 +1,7 @@
 # 多文件输入：跟一句话一起发文件
 
 > 状态：v0.1（2026-11-19），**已实现第一版**。Bruce 2026-11-19 提的需求（"对话框要支持多文件输入，图片、PDF、md、json 等"），按当时对话里的方案做，没有另外走一轮评审。
-> 依据：`packages/core/src/files.ts`、`packages/server/src/files.ts`、`packages/engine-pi/src/worker.ts`（`attached`）、`packages/ui/src/attach.tsx`。
+> 依据：`packages/core/src/files.ts`、`packages/server/src/files.ts`、`packages/engine-pi/src/worker.ts`（`attached`）、`packages/ui/src/conversation/attach.tsx`。
 > 标记：**【事实】** 代码里有、测试或实测过；**【没做】** 说过但还没有。
 
 ## 0. 结论

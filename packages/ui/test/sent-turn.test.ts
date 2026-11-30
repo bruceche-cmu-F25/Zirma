@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { dropSent, handSent, handedSent, landed } from "../src/sentTurn.ts";
+import { dropSent, handSent, handedSent, landed } from "../src/conversation/sentTurn.ts";
 
 test("a new conversation's first message is handed to its page and stays until dropped", () => {
   const turn = { goal: "what is worth buying", files: [], runId: "r1" };

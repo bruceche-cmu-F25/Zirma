@@ -5,8 +5,8 @@ import type { CalendarEvent, CalendarSnapshot } from "@zirma/module-calendar/typ
 import { isDayOff, SAMPLE_OFF_WORDS, type CalendarMode, type TodoOp, type TodoSnapshot } from "@zirma/module-todo/types";
 import { useChanged } from "../../changed.ts";
 import { useClient } from "../../client.tsx";
-import { AddBar, Pill, PickerPill } from "../../AddBar.tsx";
-import { Linked, OutLink } from "../../Linked.tsx";
+import { AddBar, Pill, PickerPill } from "../../shell/AddBar.tsx";
+import { Linked, OutLink } from "../../markdown/Linked.tsx";
 import { getLocale, t, type Key, getAssistant } from "../../i18n/index.ts";
 import type { PageLine } from "../../shell/about.ts";
 import { todoChange } from "../../shell/say.ts";

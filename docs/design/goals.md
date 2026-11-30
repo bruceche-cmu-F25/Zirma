@@ -10,7 +10,7 @@
 > v0.7 的改动：你问世界观怎么摆才周全又不重（一个领域有好几个模块，每个模块里有高层和很多底层的知识；思维导图太大、不好展示）。4.4 改成一张板：一列一个模块，一行一个主题，第三层以下在点开的那一行里；加「要管的 / 全部」的开关。你说「重做成板」。
 > v0.6 的改动：世界观和路线都要用户自己摸索，Zirma 是搜索和整理的工具，只是加速这个过程；第 2 节开头补了痛点和目的（你的原话）；从几个现成的问题起步，不做成暗的。先做电脑端，手机版不做。
 > 原型：`prototype/goals.html`（定目标、**聊清楚和核心**、世界观、选走法和路线、书桌、倒计时、收尾、记录和热力图；中英文；深浅色；只看电脑宽度，手机布局不再跟着改）。
-> 依据：`docs/ARCHITECTURE.md` 第 1 节「人始终在控制，agent 只是帮手」；`docs/design/in-control.md`；`docs/research/workspace-capabilities.md`；`docs/design/notes.md`、`attention.md`、`dev-terminal-browser.md`；`packages/ui/src/BrowserPane.tsx`、`packages/desktop/src/browser.ts`；pi-web-robin 的 Learning Hub、研究台、练题文档；James Clear《原子习惯》的四步回路。
+> 依据：`docs/ARCHITECTURE.md` 第 1 节「人始终在控制，agent 只是帮手」；`docs/design/in-control.md`；`docs/research/workspace-capabilities.md`；`docs/design/notes.md`、`attention.md`、`dev-terminal-browser.md`；`packages/ui/src/views/dev/BrowserPane.tsx`、`packages/desktop/src/browser.ts`；pi-web-robin 的 Learning Hub、研究台、练题文档；James Clear《原子习惯》的四步回路。
 > 标记：**【已定】** 你说过的；**【事实】** 读代码或文档核实过；**【没核实】** 凭已有了解写的，动手前要查。没有标记的都是本草案的【建议】。
 
 ## 这个产品相信什么

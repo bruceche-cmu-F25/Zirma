@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { CoreEvent } from "@zirma/protocol";
 import { setLocale } from "../src/i18n/dict.ts";
-import { describeReceipt, listedReceipts, memoryReceipt } from "../src/receipts.ts";
+import { describeReceipt, listedReceipts, memoryReceipt } from "../src/conversation/receipts.ts";
 
 let seq = 0;
 const event = (kind: string, payload: Record<string, unknown>): CoreEvent => ({ seq: ++seq, id: `e${seq}`, at: "2026-11-28T09:00:00Z", kind, subject: null, runId: "run-1", actor: "alfred", payload });

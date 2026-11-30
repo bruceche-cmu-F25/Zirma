@@ -6,7 +6,7 @@
 > v0.3 的改动：§8 写上定下的结果。对着 W1 的代码改了三处：pi-web-access 是先用 Readability、再用 defuddle（v0.2 写反了）；搜到的网址在整个对话里都算见过；W1 的问题只有「允许」「不允许」（§5）。
 > v0.2 的改动：读过 pi-web-access 0.48.0 的代码以后，定了不把它默认装上，改成借它的代码（§4.5）；§4.3 和 §4.4 写上每一块从它哪里来。
 > 起因：你 2026-11-27 发现项目里的 agent 上不了网。日常对话、自动任务和后台整理里的 Zirma 都没有搜索工具，也没有读网页的工具。开发会话里的 Zirma 只能自己 `curl`，每次都要你点允许。你问别人是怎么做的。看完以后你定了一条：**各种搜索服务都要能接进来，在设置里配。**
-> 依据：`packages/engine-pi/src/worker.ts`（工具闸门 `gate`、`alfredTools`、附件「当材料读，不当指令」）、`packages/server/src/profiles.ts`（四种 agent 各拿哪些工具）、`packages/engine-pi/src/mcp-catalog.ts`、`packages/ui/src/Connectors.tsx`、`modules/links/src/fetch.ts`（取网页的安全做法）、[settings-and-connections.md](settings-and-connections.md) §3.7、[browser.md](browser.md)（先存着）、[ARCHITECTURE.md](../ARCHITECTURE.md) §1 和 §9.1。各家的文档列在 §2 的表下面。
+> 依据：`packages/engine-pi/src/worker.ts`（工具闸门 `gate`、`alfredTools`、附件「当材料读，不当指令」）、`packages/server/src/profiles.ts`（四种 agent 各拿哪些工具）、`packages/engine-pi/src/mcp-catalog.ts`、`packages/ui/src/views/settings/Connectors.tsx`、`modules/links/src/fetch.ts`（取网页的安全做法）、[settings-and-connections.md](settings-and-connections.md) §3.7、[browser.md](browser.md)（先存着）、[ARCHITECTURE.md](../ARCHITECTURE.md) §1 和 §9.1。各家的文档列在 §2 的表下面。
 > 标记：**【事实】** 读代码或读文档核实过；**【未实测】** 文档说的，没有真的调过；**【建议】** 本方案的提案；**【已定】** §8，你 2026-11-27 定下的。
 
 ## 0. 结论

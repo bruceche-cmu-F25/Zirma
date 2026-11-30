@@ -2,7 +2,7 @@
 
 > 状态：v0.1 草案（2026-11-24），等你看。原型：[prototype/calendar-todos.html](../../prototype/calendar-todos.html)。代码没开始。
 > 起因：你 2026-11-24 的原话「每天也没有延期的任务日历上」。我理解成：日历页只画日程，待办一条都不上；没做完、拖下来的待办，日历上也看不到。**如果你说的是别的意思，这份文档整个作废。**
-> 依据：`packages/ui/src/Calendar.tsx`（三种视图）、`packages/ui/src/Todos.tsx`（`runsOn`、`TodayProgress`、待办卡片）、`modules/todo/src/types.ts`（待办的日期字段）、[today-and-inbox.md](today-and-inbox.md) §3.1c（排一下今天）。
+> 依据：`packages/ui/src/pages/calendar/Calendar.tsx`（三种视图）、`packages/ui/src/pages/todo/Todos.tsx`（`runsOn`、`TodayProgress`、待办卡片）、`modules/todo/src/types.ts`（待办的日期字段）、[today-and-inbox.md](today-and-inbox.md) §3.1c（排一下今天）。
 > 标记：**【事实】** 读代码核实过；**【默认】** 我的默认，等你点头。
 
 ## 0. 结论

@@ -1,7 +1,7 @@
 # 日常与开发：两种对话（草案）
 
 > 状态：v0.2（2026-11-18），**已批准**：第 8 节五个决定都按建议定下。D1–D5 已做完（D5 2026-11-20）；之后是 ACP 引擎和沙箱。
-> 依据：Alfred 的 `packages/engine-pi/src/worker.ts`、`packages/engine-pi/src/pool.ts`、`packages/core/src/conversations.ts`、`packages/core/src/devices.ts`、`packages/server/src/home.ts`、`packages/ui/src/Conversation.tsx`；Pi（`pi-coding-agent` 1.5.2）的 `sdk.d.ts`、`docs/security.md`、`docs/extensions.md`；Claude Code 桌面版和 pi web 的截图（Bruce 2026-11-18 给的）。
+> 依据：Alfred 的 `packages/engine-pi/src/worker.ts`、`packages/engine-pi/src/pool.ts`、`packages/core/src/conversations.ts`、`packages/core/src/devices.ts`、`packages/server/src/home.ts`、`packages/ui/src/conversation/Conversation.tsx`；Pi（`pi-coding-agent` 1.5.2）的 `sdk.d.ts`、`docs/security.md`、`docs/extensions.md`；Claude Code 桌面版和 pi web 的截图（Bruce 2026-11-18 给的）。
 > 原型：`prototype/dev.html`。
 > 标记：**【事实】** 读代码或文档核实过；**【建议】** 本方案的提案，已随批准生效；**【已定】** 第 8 节。
 

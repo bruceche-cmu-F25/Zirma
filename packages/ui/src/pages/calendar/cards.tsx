@@ -3,7 +3,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { CalendarEvent, CalendarOp, CalendarPending } from "@zirma/module-calendar/types";
 import { useClient } from "../../client.tsx";
-import { Linked, OutLink } from "../../Linked.tsx";
+import { Linked, OutLink } from "../../markdown/Linked.tsx";
 import { t, type Key } from "../../i18n/index.ts";
 import { Select } from "../../shell/Select.tsx";
 import { addDays, key, clock, minutesIn, dayDiff, draftWhen, eventWhen, sameWhen, whenText, type Shown, type Draft, type Target } from "./model.ts";

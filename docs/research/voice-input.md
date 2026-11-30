@@ -41,7 +41,7 @@
 
 【事实】
 
-- **对话组件只有一份**：`packages/ui/src/Conversation.tsx` 的 `<form className="composer">`，一个 textarea 加底栏（模型、思考、权限、发送）。日常面板、开发页、手机都用它。
+- **对话组件只有一份**：`packages/ui/src/conversation/Conversation.tsx` 的 `<form className="composer">`，一个 textarea 加底栏（模型、思考、权限、发送）。日常面板、开发页、手机都用它。
 - **形象已有 `listen` 状态**：`packages/ui/src/entity/tesseract.js` 的十种状态里有 `listen`，还没有地方用它。
 - **Alfred 说话已经有了**：`packages/ui/src/speech/useSpeech.ts`（形象跳起来、卡片里逐字出字）。快说的回复直接走这条路。
 - **Mac 端是 Electron 45**，已经注册了一个全局快捷键 `Alt+Space`（打开主窗口，`packages/desktop/src/main.ts:24`）。没有麦克风权限的相关代码。

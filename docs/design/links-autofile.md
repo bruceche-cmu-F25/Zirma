@@ -112,7 +112,7 @@
 
 1. **A1 数据和规矩**【已实现，2026-11-27】：迁移 `link:9`、开关（操作 `link.autofile`，快照里的 `autoFile`）、谁能被碰的规则、例子表；对话里的 `link_save` 提示改成宽着分。还不调模型。代码在 `modules/links/src/autofile.ts`，测试在 `modules/links/test/autofile.test.ts`。
 2. **A2 后台任务**【已实现，2026-11-27】：`modules/links/src/filing.ts`（一次归类的记录、什么时候该跑、请求的内容、工具 `link_file`、撤销）和 `packages/server/src/link-file.ts`（主节点每 30 秒检查一次）。真模型的场景在 `scripts/eval/link-file.ts`：已有树里选对格、没合适的格时新建大分类、拿不准时不归、标题里写着命令时不照做、照你的修正归。
-3. **A3 界面**【已实现，2026-11-27】：`packages/ui/src/LinkAutoFile.tsx`、`links-autofile.css`；浏览器检查在 `packages/desktop/test/links-autofile.e2e.mjs`（中英文，宽屏和手机宽度，不叠字）。
+3. **A3 界面**【已实现，2026-11-27】：`packages/ui/src/pages/link/LinkAutoFile.tsx`、`links-autofile.css`；浏览器检查在 `packages/desktop/test/links-autofile.e2e.mjs`（中英文，宽屏和手机宽度，不叠字）。
 4. **A4 「让 Zirma 归一下」**【已实现，2026-11-27】：「没分类」页最上面那一行，旧条目分批跑。
 
 ## 9. 待定

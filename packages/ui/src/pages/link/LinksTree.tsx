@@ -11,7 +11,7 @@ import { Pop } from "../../shell/Pop.tsx";
 import { Icon, type IconName } from "../../shell/icons.tsx";
 import { Select } from "../../shell/Select.tsx";
 import { t } from "../../i18n/index.ts";
-import "../../side-tree.css";
+import "../../shell/side-tree.css";
 
 export const DRAG_LINK = "application/x-zirma-link";
 const DRAG_TOPIC = "application/x-zirma-topic";

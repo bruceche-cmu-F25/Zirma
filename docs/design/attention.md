@@ -158,7 +158,7 @@
 
 **A3 做了什么**：
 
-- 每个出口向主节点说它看到的事实（`POST /api/outlets`）：是不是正被看着，上一次被用是多久以前。App 的每个窗口都说（Mac 窗口、浏览器、手机页面，`packages/ui/src/outlet.ts`），Mac 的形象也说（`packages/desktop/src/main.ts`）。被看着的时候每 30 秒说一次，状态一变立刻说；没人看的时候说一次就不再说。
+- 每个出口向主节点说它看到的事实（`POST /api/outlets`）：是不是正被看着，上一次被用是多久以前。App 的每个窗口都说（Mac 窗口、浏览器、手机页面，`packages/ui/src/notices/outlet.ts`），Mac 的形象也说（`packages/desktop/src/main.ts`）。被看着的时候每 30 秒说一次，状态一变立刻说；没人看的时候说一次就不再说。
 - 主节点只记每个出口最新的一句（`packages/server/src/attention.ts` 的 `Outlets`），放在内存里：它是「现在看到什么」，不是「发生过什么」，所以不进事件流，重启后半分钟内各设备会再说一遍。90 秒没消息的出口不再算数；设备取消配对，它的出口当场清掉。
 - 上报挂在发出它的设备名下：从本机来的记 `home`，从远程来的记那台配对设备的 id。没配对的设备不能上报。`GET /api/outlets` 能看到现在有哪些出口。
 - 在场心跳不再是事件。「上次看到你」改成世界里的一行状态（`core_presence`，迁移 `core:12` 会从旧事件里把它算出来）。事件流里只留真正的变化：第一次出现、离开（`presence.away`）、离开后回来（`presence.active`）、久别归来（`presence.returned`）。实测：改之前真实数据 246 条事件里有 183 条是心跳；改之后连续几次「还在」不产生任何事件。

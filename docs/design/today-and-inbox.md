@@ -1,7 +1,7 @@
 # 「今天」和通知：你的注意力放在哪
 
 > 状态：v0.1（2026-11-20）。方向已经和你逐条对齐（第 9 节）；这份文档本身你还没看过，第 10 节是我顺手定的默认。原型：[prototype/today.html](../../prototype/today.html)（2026-11-20 做好，你还没看过）。代码：T1（「今天」骨架）和 T5（首次引导）已做，没提交；T2–T4 没开始。 **2026-11-20 晚：你看了 T1 说杂、不直观，页面重想了一遍，见 3.1b 和 [prototype/alfred.html](../../prototype/alfred.html)，等你看。** **同一晚你说照原型做进 App：做了，没提交，见 3.1b 末尾。**
-> 依据：`packages/ui/src/Inbox.tsx`、`InboxEntry.tsx`、`shell/inbox.ts`、`shell/pages.tsx`、`App.tsx`；`packages/core/src/result-delivery.ts`、`notices.ts`、`attention.ts`；没提交的早报改动（`MorningBrief.tsx`、`packages/server/src/morning-brief.ts`）；[workspace-architecture.md](workspace-architecture.md) 第 5.3 节；[attention.md](attention.md)。
+> 依据：`packages/ui/src/views/inbox/Inbox.tsx`、`InboxEntry.tsx`、`shell/inbox.ts`、`shell/pages.tsx`、`App.tsx`；`packages/core/src/result-delivery.ts`、`notices.ts`、`attention.ts`；没提交的早报改动（`MorningBrief.tsx`、`packages/server/src/morning-brief.ts`）；[workspace-architecture.md](workspace-architecture.md) 第 5.3 节；[attention.md](attention.md)。
 > 标记：**【事实】** 读代码或实测核实过；**【已定】** 你在 2026-11-20 选的；**【默认】** 我的默认，等你点头。
 
 ## 0. 结论

@@ -301,7 +301,7 @@
    - 做了什么：
      - `packages/core/src/said.ts`：这个对话里哪些话是你亲口说的。
      - `modules/notes/src/layer.ts`：`rememberSaid`、`forgetFact`、`looksSecret`、`memoryStates`；工具 `note_remember`（多了 `quote`）和 `note_forget`；查询 `note.memory`。没有迁移。
-     - 界面：`packages/ui/src/KeptReceipt.tsx`（回执里那一行，对话页和底部问答条的卡片都用）、`notes/memory.ts`（这一行现在的状态）。等你答「好 / 不用」的卡片不会自己收起。
+     - 界面：`packages/ui/src/conversation/KeptReceipt.tsx`（回执里那一行，对话页和底部问答条的卡片都用）、`notes/memory.ts`（这一行现在的状态）。等你答「好 / 不用」的卡片不会自己收起。
      - 同一次写入只列一行：页自己的「改了」「新建」记录不再和这一行并排。
    - 量过：`scripts/eval` 七条 `remember-*`，deepseek-flash（低思考）7/7，默认模型 7/7（亲口说的直接记、一句三件事各记一行、邀请里的"请记住"没记、没什么可记时不记、规矩进偏好不进这里、忘掉、健康的事不记也不问）。
    - 没做：从「关于你」的一行点回那次对话；「今天」里的那一行（那是 M3 的）；在真的 Mac App 和手机上用。

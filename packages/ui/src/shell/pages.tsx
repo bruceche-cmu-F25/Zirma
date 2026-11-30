@@ -4,10 +4,10 @@
  * today, the inbox, automations, chats, coding, settings) are written here and read the core's state.
  */
 import type { StateResponse, ViewContext } from "@zirma/protocol";
-import { Automations } from "../Automations.tsx";
-import { automationTitle, whenText } from "../automationText.ts";
-import { Chats, dailyConversations } from "../Chats.tsx";
-import { Inbox } from "../Inbox.tsx";
+import { Automations } from "../views/automations/Automations.tsx";
+import { automationTitle, whenText } from "../views/automations/automationText.ts";
+import { Chats, dailyConversations } from "../views/chats/Chats.tsx";
+import { Inbox } from "../views/inbox/Inbox.tsx";
 import { intlLocale, t } from "../i18n/index.ts";
 import { calendarPages } from "../pages/calendar/page.tsx";
 import { goalPages } from "../pages/goal/page.tsx";
@@ -15,8 +15,8 @@ import { linkPages } from "../pages/link/page.tsx";
 import { mailPages } from "../pages/mail/page.tsx";
 import { notePages } from "../pages/note/page.tsx";
 import { todoPages } from "../pages/todo/page.tsx";
-import { sessionsOf } from "../sessions.ts";
-import { Today } from "../Today.tsx";
+import { sessionsOf } from "../views/dev/sessions.ts";
+import { Today } from "../views/today/Today.tsx";
 import { inboxItems, waitingCount } from "./inbox.ts";
 import { lazyPage } from "./lazyPage.tsx";
 import type { PageDef } from "./page.ts";
@@ -25,8 +25,8 @@ import { todayModel, todaySummary } from "./today.ts";
 export type { PageDef, PageProps } from "./page.ts";
 
 // Loaded when first opened (lazyPage.tsx): the two pages with the most code of their own that a window may never show.
-const Dev = lazyPage(() => import("../Dev.tsx").then((module) => module.Dev));
-const Settings = lazyPage(() => import("../Settings.tsx").then((module) => module.Settings));
+const Dev = lazyPage(() => import("../views/dev/Dev.tsx").then((module) => module.Dev));
+const Settings = lazyPage(() => import("../views/settings/Settings.tsx").then((module) => module.Settings));
 
 /** The automation that fires next, if any is on. */
 function soonest(state: StateResponse) {
