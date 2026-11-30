@@ -34,7 +34,14 @@ export function useMailView({ snapshot, line, focus, onFocused }: {
   const [filter, setFilter] = useState<Filter>("inbox");
   const [category, setCategory] = useState<CategoryFilter | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
+  const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set());
   const messages = snapshot?.messages ?? [];
+
+  // A letter opened in Unread stays listed there, read, until the view changes or the page is left (it unmounts).
+  useEffect(() => {
+    if (filter !== "unread" || !picked || picked.startsWith("d:")) return;
+    setOpened((keys) => keys.has(picked) ? keys : new Set(keys).add(picked));
+  }, [filter, picked]);
 
   useEffect(() => {
     if (!focus) return;
@@ -72,10 +79,10 @@ export function useMailView({ snapshot, line, focus, onFocused }: {
     filter, category: categoryFor(filter, category), picked,
     pick: setPicked,
     unpick: (key) => setPicked((current) => current === key ? null : current),
-    chooseView: (view) => { setFilter(view); setPicked(null); },
-    chooseCategory: (next) => { setCategory(next); setPicked(null); },
+    chooseView: (view) => { setFilter(view); setPicked(null); setOpened(new Set()); },
+    chooseCategory: (next) => { setCategory(next); setPicked(null); setOpened(new Set()); },
     showDraft: (key) => { setFilter("drafts"); setPicked(`d:${key}`); },
-    shown: messages.filter((message) => matchesFilter(message, filter, category)),
+    shown: messages.filter((message) => matchesFilter(message, filter, category, opened)),
     open,
     countOf: (view) => messages.filter((message) => matchesFilter(message, view, category)).length,
   };
