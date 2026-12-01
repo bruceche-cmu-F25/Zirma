@@ -12,7 +12,7 @@ import { useNotesAddresses } from "./addresses.ts";
 import { useMadeFromNotes, useTidying } from "./tidying.ts";
 import { intlLocale, t } from "../../i18n/index.ts";
 import { Icon } from "../../shell/icons.tsx";
-import { MOD, when } from "../../shell/Nav.tsx";
+import { when } from "../../shell/Nav.tsx";
 import { NoteEditor, type EditorHandle, type SaveState } from "./NoteEditor.tsx";
 import { PageGlyph } from "./pageIcons.tsx";
 import { CheatSheet } from "./CheatSheet.tsx";
@@ -78,12 +78,14 @@ export interface TreeDrag {
   end(): void;
 }
 
-function Tree({ pages, under, depth, at, open, marked, chosen, onOpen, onChoose, onToggle, onAdd, drag }: {
+function Tree({ pages, under, depth, at, open, marked, chosen, choosing, onOpen, onChoose, onToggle, onAdd, drag }: {
   pages: NotePage[]; under: string | null; depth: number; at: string | null; open: ReadonlySet<string>;
   /** Pages with the assistant's suggestions waiting: a small dot. */
   marked?: ReadonlySet<string>;
   /** Pages chosen to talk about together (规整, Connect.tsx): ⌘-click (Ctrl elsewhere) chooses one. */
   chosen?: ReadonlySet<string>;
+  /** Choosing pages to 规整 (its row on the left): a click on a page picks it, and each page has a box to tick. */
+  choosing?: boolean;
   onOpen(id: string): void; onChoose?(id: string): void; onToggle(id: string): void; onAdd?(parent: string): void;
   drag?: TreeDrag;
 }): ReactNode {
@@ -103,7 +105,7 @@ function Tree({ pages, under, depth, at, open, marked, chosen, onOpen, onChoose,
     return (
       <div key={page.id} role="treeitem" aria-expanded={kids ? expanded : undefined} aria-selected={at === page.id}>
         <div className="nt-node" style={{ "--d": depth } as React.CSSProperties} data-current={at === page.id || undefined} data-chosen={chosen?.has(page.id) || undefined}
-          data-drop={dropping} data-held={drag?.held === page.id || undefined} draggable={!!drag}
+          data-drop={dropping} data-held={drag?.held === page.id || undefined} data-choosing={choosing || undefined} draggable={!!drag && !choosing}
           onDragStart={drag && ((event) => {
             event.dataTransfer.setData(DRAG_NOTE, page.id);
             event.dataTransfer.effectAllowed = "move";
@@ -124,14 +126,17 @@ function Tree({ pages, under, depth, at, open, marked, chosen, onOpen, onChoose,
           {kids
             ? <button type="button" className="nt-tw" data-open={expanded || undefined} onClick={() => onToggle(page.id)} aria-label={t("notes.expand")}><Icon name="forward" /></button>
             : <span className="nt-tw-space" />}
-          <button type="button" className="nt-node-main" onClick={(event) => { if (onChoose && (event.metaKey || event.ctrlKey)) onChoose(page.id); else onOpen(page.id); }}>
+          <button type="button" className="nt-node-main" aria-pressed={choosing ? !!chosen?.has(page.id) : undefined}
+            // ⌘ or Ctrl held, a click chooses without opening; held on a row that can be dragged, the press starts no drag.
+            onMouseDown={(event) => { if (onChoose && (event.metaKey || event.ctrlKey)) event.preventDefault(); }}
+            onClick={(event) => { if (onChoose && (choosing || event.metaKey || event.ctrlKey)) { event.preventDefault(); onChoose(page.id); } else onOpen(page.id); }}>
             <PageGlyph name={page.icon} />
             <span className="nt-name">{page.title}</span>
             {marked?.has(page.id) && <span className="nt-dot" aria-label={t("notes.sug.label")} />}
           </button>
           {onAdd && <button type="button" className="nt-add" onClick={() => onAdd(page.id)} aria-label={t("notes.newSub")} title={t("notes.newSub")}><Icon name="plus" /></button>}
         </div>
-        {kids && expanded && <div role="group"><Tree pages={pages} under={page.id} depth={depth + 1} at={at} open={open} marked={marked} chosen={chosen} onOpen={onOpen} onChoose={onChoose} onToggle={onToggle} onAdd={onAdd} drag={drag} /></div>}
+        {kids && expanded && <div role="group"><Tree pages={pages} under={page.id} depth={depth + 1} at={at} open={open} marked={marked} chosen={chosen} choosing={choosing} onOpen={onOpen} onChoose={onChoose} onToggle={onToggle} onAdd={onAdd} drag={drag} /></div>}
       </div>
     );
   });
@@ -663,7 +668,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
             <button type="button" className="nt-node-main" onClick={() => void openPage(null)}><Icon name="clock" /><span className="nt-name">{t("notes.recent")}</span></button>
           </div>
           <div className="nt-label">{t("notes.yours")}</div>
-          {yours.length ? <Tree pages={yours} under={null} depth={0} at={at} open={open} marked={marked} chosen={connect.chosen} onOpen={(id) => void openPage(id)} onChoose={line ? connect.choose : undefined} onToggle={toggle} onAdd={(parent) => void newPage(parent)} drag={drag} />
+          {yours.length ? <Tree pages={yours} under={null} depth={0} at={at} open={open} marked={marked} chosen={connect.chosen} choosing={connect.choosing} onOpen={(id) => void openPage(id)} onChoose={line ? connect.choose : undefined} onToggle={toggle} onAdd={(parent) => void newPage(parent)} drag={drag} />
             : <p className="nt-hint">{t("notes.empty")}</p>}
           <div className="nt-label"><Icon name="zirma" />{t("notes.zirma")}</div>
           {kept.length ? <Tree pages={kept} under={null} depth={0} at={at} open={open} marked={marked} onOpen={(id) => void openPage(id)} onToggle={toggle} />
@@ -713,6 +718,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
           <div className="nt-side-head">
             <b>{t("page.notes")}</b>
             <button type="button" className="nt-ib" onClick={() => setImporting(true)} aria-label={t("notes.import.button")} title={t("notes.import.button")}><Icon name="import" /></button>
+            {line && <button type="button" className="nt-ib" onClick={() => connect.pick(at)} aria-label={t("notes.connect.go")} title={t("notes.connect.pickHint")}><Icon name="link" /></button>}
             <button type="button" className="nt-ib" onClick={() => void newPage(null)} aria-label={t("notes.new")} title={t("notes.new")}><Icon name="plus" /></button>
           </div>
           {tree}
@@ -723,6 +729,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
         <nav className="nt-side nt-in-app" aria-label={t("notes.pages")}>
           <div className="nt-node nt-new-row"><span className="nt-tw-space" /><button type="button" className="nt-node-main" onClick={() => void newPage(null)}><Icon name="plus" /><span className="nt-name">{t("notes.new")}</span></button></div>
           <div className="nt-node nt-new-row"><span className="nt-tw-space" /><button type="button" className="nt-node-main" onClick={() => setImporting(true)}><Icon name="import" /><span className="nt-name">{t("notes.import.button")}</span></button></div>
+          {line && <div className="nt-node nt-new-row"><span className="nt-tw-space" /><button type="button" className="nt-node-main" title={t("notes.connect.pickHint")} onClick={() => connect.pick(at)}><Icon name="link" /><span className="nt-name">{t("notes.connect.go")}</span></button></div>}
           {tree}
         </nav>,
         side,
@@ -752,7 +759,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
               {page && !page.zirma && page.file && <button type="button" role="menuitem" onClick={() => setMenu("icon")}>{detail?.icon ? t("notes.icon.change") : t("notes.icon.add")}</button>}
               {page && !page.zirma && <button type="button" role="menuitem" onClick={() => { setMoveFilter(""); setMenu("move"); }}>{t("notes.moveTo")}</button>}
               {page && !page.zirma && page.file && line && <button type="button" role="menuitem" className="nt-menu-two" onClick={() => { setMenu(null); connect.startWith(page.id); }}>
-                <span>{t("notes.connect.withKids")}</span><small>{t("notes.connect.hint", { key: MOD })}</small>
+                <span>{t("notes.connect.withKids")}</span><small>{t("notes.connect.hint")}</small>
               </button>}
               {onThisMac && <button type="button" role="menuitem" onClick={() => { setMenu(null); const reveal = () => notes.reveal(at ?? undefined).catch((error: unknown) => tell.failed(error, { retry: reveal })); void reveal(); }}>{t("notes.reveal")}</button>}
               {page?.zirma && page.file && <button type="button" role="menuitem" onClick={() => void adopt()}>{t("notes.kept.adopt")}</button>}

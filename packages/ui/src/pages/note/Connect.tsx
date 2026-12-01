@@ -66,11 +66,22 @@ export function useConnect({ pages, line, library, notes, connects, at, onOpen }
   // The first answer is in: from here on the conversation is what holds the scope.
   useEffect(() => { if (pending && fromConversation && keyOf(fromConversation.scope) === keyOf(pending.scope)) setPending(null); }, [pending, fromConversation]);
 
-  const choose = useCallback((id: string) => setChosen((was) => {
-    const next = new Set(was);
-    if (next.has(id)) next.delete(id); else next.add(id);
-    return next;
-  }), []);
+  /** Choosing pages to 规整: started from the 规整 row (a click on a page then picks it), or by ⌘/Ctrl-clicking one. */
+  const [choosing, setChoosing] = useState(false);
+  const choose = useCallback((id: string) => {
+    setChoosing(true);
+    setChosen((was) => {
+      const next = new Set(was);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
+  }, []);
+  /** The 规整 row: choosing begins with the page that is open, when it is one of the user's. */
+  const pick = useCallback((open: string | null) => {
+    setChoosing(true);
+    setChosen(open && pages.some((page) => page.id === open) ? new Set([open]) : new Set());
+  }, [pages]);
+  const stopChoosing = useCallback(() => { setChoosing(false); setChosen(new Set()); }, []);
 
   /** 结束: the scope leaves this page, and the conversation leaves the panel, so the next question is a new one (core
    * would keep any later turn of it to these pages). The conversation itself stays, in the chats list. */
@@ -89,6 +100,7 @@ export function useConnect({ pages, line, library, notes, connects, at, onOpen }
     if (line.scoped) line.leave();
     setPending({ scope, name, parent, conversation: null });
     setChosen(new Set());
+    setChoosing(false);
   }, [line, pages, tell]);
 
   /** A page and every page under it. */
@@ -161,11 +173,11 @@ export function useConnect({ pages, line, library, notes, connects, at, onOpen }
       <button type="button" className="nt-btn nt-pri" disabled={!active.conversation} title={active.conversation ? undefined : t("notes.connect.first")} onClick={() => setSaving(true)}>{t("notes.connect.save")}</button>
       <button type="button" className="nt-btn" onClick={end}>{t("notes.connect.end")}</button>
     </div>
-  ) : chosen.size ? (
+  ) : choosing ? (
     <div className="nt-connect-bar" role="group" aria-label={t("notes.connect.chosen", { n: count(chosen.size) })}>
-      <span>{t("notes.connect.chosen", { n: count(chosen.size) })}</span>
-      <button type="button" className="nt-btn nt-pri" onClick={() => start([...chosen])}>{t("notes.connect.go")}</button>
-      <button type="button" className="nt-btn" onClick={() => setChosen(new Set())}>{t("common.cancel")}</button>
+      <span><Icon name="link" />{chosen.size ? t("notes.connect.chosen", { n: count(chosen.size) }) : t("notes.connect.choosing")}</span>
+      <button type="button" className="nt-btn nt-pri" disabled={!chosen.size} onClick={() => start([...chosen])}>{t("notes.connect.go")}</button>
+      <button type="button" className="nt-btn" onClick={stopChoosing}>{t("common.cancel")}</button>
     </div>
   ) : null;
 
@@ -189,7 +201,8 @@ export function useConnect({ pages, line, library, notes, connects, at, onOpen }
 
   // The tree marks the pages it is about while it is on, else the ones being chosen.
   const marked: ReadonlySet<string> = active ? new Set(active.scope.pages) : chosen;
-  return { chosen: marked, choose, start, startWith, active, end, bar, status, card };
+  // While choosing, a click on a page picks it (no key held): the tree marks each page with a box to tick.
+  return { chosen: marked, choosing: choosing && !active, choose, pick, start, startWith, active, end, bar, status, card };
 }
 
 function SaveCard({ pages, active, onClose, onSave }: {
