@@ -23,6 +23,7 @@ import { SlideCard, StudyBar, useStudy } from "./Study.tsx";
 import { BatchCard, BatchLine, useBatch } from "./Batch.tsx";
 import { guessTitle } from "./study.ts";
 import { ImportCard } from "./Import.tsx";
+import { useConnect } from "./Connect.tsx";
 import { pastedWords } from "../../shell/pasted.ts";
 import type { PageLine } from "../../shell/about.ts";
 import { useAnswer } from "./answer.tsx";
@@ -61,8 +62,9 @@ function dayOf(mtime: number, now = new Date()): { day: Day; at: string } {
 const DAYS: Day[] = ["today", "yesterday", "earlier"];
 /** On the Mac the home node runs on, things can be shown in its Finder. */
 const onThisMac = typeof location !== "undefined" && ["127.0.0.1", "localhost", "[::1]"].includes(location.hostname);
-/** Where the user dragged it among the pages beside it, then by name: pages never placed come after (notes.md 4.5). */
-export const byPlace = (a: NotePage, b: NotePage) => (a.rank ?? Infinity) - (b.rank ?? Infinity) || a.title.localeCompare(b.title);
+/** Where the user dragged it among the pages beside it, then by name, numbers as numbers (第 8 讲 before 第 15 讲): pages
+ * never placed come after (notes.md 4.5). */
+export const byPlace = (a: NotePage, b: NotePage) => (a.rank ?? Infinity) - (b.rank ?? Infinity) || a.title.localeCompare(b.title, undefined, { numeric: true });
 
 const DRAG_NOTE = "application/x-zirma-note";
 export type Where = "before" | "after" | "inside";
@@ -76,11 +78,13 @@ export interface TreeDrag {
   end(): void;
 }
 
-function Tree({ pages, under, depth, at, open, marked, onOpen, onToggle, onAdd, drag }: {
+function Tree({ pages, under, depth, at, open, marked, chosen, onOpen, onChoose, onToggle, onAdd, drag }: {
   pages: NotePage[]; under: string | null; depth: number; at: string | null; open: ReadonlySet<string>;
   /** Pages with the assistant's suggestions waiting: a small dot. */
   marked?: ReadonlySet<string>;
-  onOpen(id: string): void; onToggle(id: string): void; onAdd?(parent: string): void;
+  /** Pages chosen to talk about together (串起来, Connect.tsx): ⌘-click (Ctrl elsewhere) chooses one. */
+  chosen?: ReadonlySet<string>;
+  onOpen(id: string): void; onChoose?(id: string): void; onToggle(id: string): void; onAdd?(parent: string): void;
   drag?: TreeDrag;
 }): ReactNode {
   const here = pages.filter((page) => page.parent === under).sort(byPlace);
@@ -98,7 +102,7 @@ function Tree({ pages, under, depth, at, open, marked, onOpen, onToggle, onAdd, 
     const dropping = drag?.over?.id === page.id ? drag.over.where : undefined;
     return (
       <div key={page.id} role="treeitem" aria-expanded={kids ? expanded : undefined} aria-selected={at === page.id}>
-        <div className="nt-node" style={{ "--d": depth } as React.CSSProperties} data-current={at === page.id || undefined}
+        <div className="nt-node" style={{ "--d": depth } as React.CSSProperties} data-current={at === page.id || undefined} data-chosen={chosen?.has(page.id) || undefined}
           data-drop={dropping} data-held={drag?.held === page.id || undefined} draggable={!!drag}
           onDragStart={drag && ((event) => {
             event.dataTransfer.setData(DRAG_NOTE, page.id);
@@ -120,14 +124,14 @@ function Tree({ pages, under, depth, at, open, marked, onOpen, onToggle, onAdd, 
           {kids
             ? <button type="button" className="nt-tw" data-open={expanded || undefined} onClick={() => onToggle(page.id)} aria-label={t("notes.expand")}><Icon name="forward" /></button>
             : <span className="nt-tw-space" />}
-          <button type="button" className="nt-node-main" onClick={() => onOpen(page.id)}>
+          <button type="button" className="nt-node-main" onClick={(event) => { if (onChoose && (event.metaKey || event.ctrlKey)) onChoose(page.id); else onOpen(page.id); }}>
             <PageGlyph name={page.icon} />
             <span className="nt-name">{page.title}</span>
             {marked?.has(page.id) && <span className="nt-dot" aria-label={t("notes.sug.label")} />}
           </button>
           {onAdd && <button type="button" className="nt-add" onClick={() => onAdd(page.id)} aria-label={t("notes.newSub")} title={t("notes.newSub")}><Icon name="plus" /></button>}
         </div>
-        {kids && expanded && <div role="group"><Tree pages={pages} under={page.id} depth={depth + 1} at={at} open={open} marked={marked} onOpen={onOpen} onToggle={onToggle} onAdd={onAdd} drag={drag} /></div>}
+        {kids && expanded && <div role="group"><Tree pages={pages} under={page.id} depth={depth + 1} at={at} open={open} marked={marked} chosen={chosen} onOpen={onOpen} onChoose={onChoose} onToggle={onToggle} onAdd={onAdd} drag={drag} /></div>}
       </div>
     );
   });
@@ -427,6 +431,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
   };
 
   const batch = useBatch({ library: snapshot?.library.id ?? null, pages, say: (text) => tell.say({ text }) });
+  const connect = useConnect({ pages: yours, line, library: snapshot?.library.id, notes, connects: snapshot?.connects ?? [], onOpen: (id) => void openPage(id) });
   /** "Import" (notes-study.md 4.2): files and addresses to explain, and where their pages go. */
   const [importing, setImporting] = useState(false);
   const study = useStudy({
@@ -652,12 +657,13 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
   };
   const tree = (
     <div className="nt-side-scroll" role="tree">
+          {connect.bar}
           <div className="nt-node" data-current={!at || undefined}>
             <span className="nt-tw-space" />
             <button type="button" className="nt-node-main" onClick={() => void openPage(null)}><Icon name="clock" /><span className="nt-name">{t("notes.recent")}</span></button>
           </div>
           <div className="nt-label">{t("notes.yours")}</div>
-          {yours.length ? <Tree pages={yours} under={null} depth={0} at={at} open={open} marked={marked} onOpen={(id) => void openPage(id)} onToggle={toggle} onAdd={(parent) => void newPage(parent)} drag={drag} />
+          {yours.length ? <Tree pages={yours} under={null} depth={0} at={at} open={open} marked={marked} chosen={connect.chosen} onOpen={(id) => void openPage(id)} onChoose={line ? connect.choose : undefined} onToggle={toggle} onAdd={(parent) => void newPage(parent)} drag={drag} />
             : <p className="nt-hint">{t("notes.empty")}</p>}
           <div className="nt-label"><Icon name="zirma" />{t("notes.zirma")}</div>
           {kept.length ? <Tree pages={kept} under={null} depth={0} at={at} open={open} marked={marked} onOpen={(id) => void openPage(id)} onToggle={toggle} />
@@ -742,6 +748,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
               {page && !page.zirma && <button type="button" role="menuitem" onClick={() => { setMenu(null); void newPage(page.id); }}>{t("notes.newSub")}</button>}
               {page && !page.zirma && page.file && <button type="button" role="menuitem" onClick={() => setMenu("icon")}>{detail?.icon ? t("notes.icon.change") : t("notes.icon.add")}</button>}
               {page && !page.zirma && <button type="button" role="menuitem" onClick={() => { setMoveFilter(""); setMenu("move"); }}>{t("notes.moveTo")}</button>}
+              {page && !page.zirma && page.file && line && <button type="button" role="menuitem" onClick={() => { setMenu(null); connect.startWith(page.id); }}>{t("notes.connect.withKids")}</button>}
               {onThisMac && <button type="button" role="menuitem" onClick={() => { setMenu(null); const reveal = () => notes.reveal(at ?? undefined).catch((error: unknown) => tell.failed(error, { retry: reveal })); void reveal(); }}>{t("notes.reveal")}</button>}
               {page?.zirma && page.file && <button type="button" role="menuitem" onClick={() => void adopt()}>{t("notes.kept.adopt")}</button>}
               {page?.file !== false && page && <button type="button" role="menuitem" className="nt-bad" onClick={() => void remove()}>{t("notes.delete")}</button>}
@@ -778,6 +785,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
                 {!side && <button type="button" className="nt-btn nt-only-narrow" onClick={() => setImporting(true)}><Icon name="import" />{t("notes.import.button")}</button>}
               </div>
               {batchRecent && batchLine(batchRecent)}
+              {connect.status}
               <div className="nt-text">
               {suggestions.length > 0 && (
                 <button type="button" className="nt-sug-count" onClick={() => void openPage(suggestions[0].page)}>
@@ -863,6 +871,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
               )}
               {save.kind === "offline" && <p className="nt-banner">{t("notes.offline")}</p>}
               {!detail.zirma && batchHere && batchLine(batchHere)}
+              {connect.status}
               {!detail.zirma && tidyLine}
               {!detail.zirma && (detail.suggestions ?? []).filter((one) => one.kind === "move").map((one) => (
                 <div key={one.id} className="nt-sug nt-sug-card nt-sug-move" role="group" aria-label={t("notes.sug.label")}>
@@ -957,6 +966,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
           </div>
         </div>
       )}
+      {connect.card}
       {importing && <ImportCard pages={pages} at={at} onClose={() => setImporting(false)} onNext={(input) => { setImporting(false); void batch.open(input); }} />}
       {batch.list && <BatchCard batch={batch} parentTitle={batch.list.parent ? pages.find((one) => one.id === batch.list!.parent)?.title ?? batch.list.parent : t("notes.import.top")}
         pageTitle={(id) => pages.find((one) => one.id === id)?.title ?? id.split("/").pop()!} />}

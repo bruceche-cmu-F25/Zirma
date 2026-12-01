@@ -32,9 +32,16 @@ export interface NotesSnapshot {
   tidy?: TidyState[];
   /** Batches of files put on a page (notes-study.md 4). */
   batches?: BatchState[];
+  /** Conversations being saved as a page, or just saved (串起来, notes-study.md 5.3). */
+  connects?: ConnectState[];
   /** Whether a page was ever tidied: before the first time, the button says what it sends to the model. */
   tidied?: boolean;
 }
+
+/** A conversation about some pages being saved as a page of the user's (notes-study.md 5.3): `running` while its run
+ * works, `done` with the page it made (`dropped`: lines left out for naming no source), `failed` when the run ended
+ * without writing. */
+export interface ConnectState { id: string; conversation: string; title: string; state: "running" | "done" | "failed" | "closed"; page: string | null; dropped: number }
 
 /** One tidying of a page the user asked for, as a device shows it. `running`: the model has the page (`run` can be
  * stopped). `done`: written (`changed` false: it needed no change); `entry` is the change in the page's history.
@@ -163,5 +170,6 @@ export const NOTE_OPS = [
   "note.reject", "note.adopt", "note.return", "note.suggestion", "note.compile",
   "note.tidy_close", "note.tidy_apply", "note.tidy_undo", "note.rules",
   "note.batch_stop", "note.batch_go", "note.batch_undo", "note.batch_close", "note.batch_retry", "note.files_trash",
+  "note.connect_close",
 ] as const;
 export type NoteOp = (typeof NOTE_OPS)[number];

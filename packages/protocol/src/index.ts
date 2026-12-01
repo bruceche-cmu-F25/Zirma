@@ -144,6 +144,8 @@ export interface ViewContext {
   open?: { id: string; title?: string };
   /** Said out loud (quick talk): a transcript, and the reply is read aloud. `view` is `core.voice` when asked from no page. */
   spoken?: true;
+  /** The pages a conversation is about (串起来): given with its first message, kept for the rest of it. At most 200. */
+  scope?: { title: string; pages: string[] };
 }
 
 export interface Conversation {

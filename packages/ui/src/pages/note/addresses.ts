@@ -18,6 +18,9 @@ export type SaveAnswer =
   | { ok: false; reason: "library" | "zirma" }
   | { ok: false; reason: "changed"; current: { text: string; fp: string } | null };
 
+/** What POST /api/notes/connect/save answers (modules/notes connect.ts `askConnect`). */
+export type ConnectStart = { ok: true; id: string } | { ok: false; reason: "library" | "conversation" | "pages" | "parent" | "title" };
+
 export interface NotesAddresses {
   /** A page's text, made from the version `base`; "offline" when the home node could not be asked or failed. */
   save(body: { library: string; id: string; base: string | null; text: string }): Promise<SaveAnswer | "offline">;
@@ -32,6 +35,9 @@ export interface NotesAddresses {
   /** A web page kept in the notes as a text file, to explain (notes-study.md 4.5); `web_off` when the web is switched
    * off, `unreadable` when the page could not be read; null when the home node could not be asked. */
   keepWeb(body: { url: string; page: string | null }): Promise<{ ok: true; name: string; path: string; title: string; file: FileInfo } | { ok: false; reason: "web_off" | "unreadable" | "empty" } | null>;
+  /** Saves a conversation about some pages as a new page of the user's (notes-study.md 5.3): the run that writes it is
+   * started. A refusal says why; a failure to reach the home node throws. */
+  connectSave(body: { library: string; conversation: string; pages: string[]; title: string; parent: string | null; ask?: string }): Promise<ConnectStart>;
   /** Shows the notes folder, or one page's file, in the Finder (only on the Mac the home node runs on). */
   reveal(page?: string): Promise<void>;
 }
@@ -55,6 +61,9 @@ export function notesAddresses(api: Pick<Client, "moduleRoute">): NotesAddresses
     },
     async keepWeb(body) {
       try { return (await api.moduleRoute<{ ok: true; name: string; path: string; title: string; file: FileInfo } | { ok: false; reason: "web_off" | "unreadable" | "empty" }>("/api/notes/web", body, [409])).body; } catch { return null; }
+    },
+    async connectSave(body) {
+      return (await api.moduleRoute<ConnectStart>("/api/notes/connect/save", body, [409])).body;
     },
     async reveal(page) {
       await api.moduleRoute("/api/notes/reveal", page ? { id: page } : {});

@@ -12,6 +12,7 @@ import { askTidy, closeTidy, onlyAddress, tidyStarted } from "./tidy.ts";
 import type { TidyStart } from "./types.ts";
 import type { NoteFile } from "./material.ts";
 import { BATCH_MAX, nextBatchRun, startBatch } from "./batch.ts";
+import { askConnect, connectFailed, connectStarted } from "./connect.ts";
 
 /** Pages larger than this are not saved through the editor. */
 const MAX_PAGE_BYTES = 5 * 1024 * 1024;
@@ -103,6 +104,13 @@ const BatchBody = Type.Object({
   }), { minItems: 1, maxItems: BATCH_MAX }),
 });
 
+const ConnectBody = Type.Object({
+  library: Type.String(), conversation: Type.String({ minLength: 1, maxLength: 64 }),
+  pages: Type.Array(Type.String({ minLength: 1, maxLength: 1000 }), { minItems: 1, maxItems: 200 }),
+  title: Type.String({ minLength: 1, maxLength: 200 }), parent: Type.Union([Type.String({ maxLength: 1000 }), Type.Null()]),
+  ask: Type.Optional(Type.String({ maxLength: 2000 })),
+});
+
 const WebBody = Type.Object({ page: Type.Optional(Type.Union([Type.String({ maxLength: 1000 }), Type.Null()])), url: Type.String({ minLength: 1, maxLength: 2000 }) });
 
 const SaveBody = Type.Object({ library: Type.String(), id: Type.String(), base: Type.Union([Type.String(), Type.Null()]), text: Type.String() });
@@ -151,6 +159,25 @@ export function notesRoutes(notes: NotesRoutesOptions): ModuleRoute[] {
         const material = body.material === undefined ? undefined : await notes.readFile(world, body.material).catch(() => null);
         const answer = refusing(() => startTidy(world, notes.library(world), { ...body, material }, { webOn: web.on, startJob }));
         return { status: answer.ok ? 200 : 409, json: answer };
+      },
+    }),
+    /** POST /api/notes/connect/save {library, conversation, pages, title, parent, ask?}: the user pressed save on a
+     * conversation about some pages (notes-study.md 5.3). A permit for one new page, and the run that writes it, started
+     * now. 200 with the save's id, or 409 with why not. */
+    defineRoute<{ library: string; conversation: string; pages: string[]; title: string; parent: string | null; ask?: string }>({
+      method: "POST", path: "/api/notes/connect/save", access: "device", body: { json: ConnectBody },
+      handle({ world, body, startJob }) {
+        const { id } = notes.library(world);
+        if (body.library !== id) return { status: 409, json: { ok: false, reason: "library" } };
+        const locale = userLocale(world) === "zh" ? "zh" : "en";
+        const asked = askConnect(world, { ...body, parent: body.parent || null }, locale);
+        if (!asked.ok) return { status: 409, json: asked };
+        startJob("connect", {
+          requestId: `note-connect:${asked.id}`, goal: asked.goal, title: locale === "zh" ? `存成一页：${asked.title}` : `Saving as a page: ${asked.title}`,
+          started: (run) => connectStarted(world, asked.id, run),
+          failed: () => connectFailed(world, asked.id),
+        });
+        return { status: 200, json: { ok: true, id: asked.id } };
       },
     }),
     /** POST /api/notes/batch {library, parent, items}: the user pressed start on the list of files put on a page

@@ -33,7 +33,7 @@ export {
   enqueueOutbound, listOutbound,
   getProposal, amendProposal, ProposalStateError,
   saidHere, userSaid, plainSaid, type SaidHere,
-  actingRun,
+  actingRun, runScope, conversationWords, SCOPE_PAGES, type Scope, assistantNameOf,
   type Area, type ReminderEvent, type ReminderTodo, type ReminderMail, getSettings, mailRemindersOn,
 } from "@zirma/core";
 export { getPublic, readBody, decodeText, isPublicAddress, publicLookup, PageFetchError, type Lookup } from "@zirma/core/net";

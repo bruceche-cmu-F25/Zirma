@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   addProject, answerRequest, claimNextRun, finishRun, markConversationReplyRead, startSession, trustProject, CORE_MIGRATIONS, createRunDrain, getConversation, getRun, heartbeatRun, listArchivedConversations, listConversations, listEvents, listNotices,
-  listRunReceipts, openWorld, recordDomainEvent, requestCancel, RunError, submitRun, sweepRuns, updateConversation, updateSettings,
+  listRunReceipts, openWorld, runScope, conversationWords, recordDomainEvent, requestCancel, RunError, submitRun, sweepRuns, updateConversation, updateSettings,
   type EnginePort, type RunProfile, type RunTool, type World,
 } from "../src/index.ts";
 
@@ -287,6 +287,34 @@ test("a run remembers the page it was asked from and hands it to the engine; a m
   await createRunDrain(w, { submit: async (request) => { seen.push(request.context); return { reply: "ok" }; } }, { owner: "home", profiles: profiles(w) }).kick();
   assert.equal(seen.length, 6);
   assert.deepEqual(seen.filter(Boolean), [context, { view: "core.voice", spoken: true }, open, picked, translate], "only runs asked from a page, or by voice, carry one");
+});
+
+test("a conversation about some pages keeps them for every turn, named after them; a malformed scope is refused", async () => {
+  const w = world();
+  const scope = { title: "串起来：机器学习", pages: ["机器学习/第 1 讲", "机器学习/第 2 讲"] };
+  const first = submitRun(w, { requestId: "s1", goal: "先讲个大概", profile: "tasks", context: { view: "note.list", scope } }).run;
+  assert.deepEqual(first.context?.scope, scope);
+  assert.equal(getConversation(w, first.conversationId).title, "串起来：机器学习", "named after the scope, not the first words");
+  assert.deepEqual(runScope(w, first.id), scope);
+  // A later message from anywhere (the Chats page, the phone) is about the same pages; another scope sent with it is not taken.
+  const later = submitRun(w, { requestId: "s2", goal: "再说一遍", profile: "tasks", conversationId: first.conversationId }).run;
+  assert.deepEqual(later.context, { view: "note.list", scope });
+  const elsewhere = submitRun(w, { requestId: "s3", goal: "还有呢", profile: "tasks", conversationId: first.conversationId, context: { view: "core.chat", scope: { title: "别的", pages: ["别的"] } } }).run;
+  assert.deepEqual(elsewhere.context, { view: "core.chat", scope });
+  // An ordinary conversation has none.
+  assert.equal(runScope(w, submitRun(w, { requestId: "s4", goal: "hi", profile: "tasks" }).run.id), null);
+  for (const bad of [{ title: "", pages: ["a"] }, { title: "x", pages: [] }, { title: "x", pages: ["a", "a"] }, { title: "x", pages: Array.from({ length: 201 }, (_, i) => `p${i}`) },
+    { title: "x", pages: [""] }, { title: "x".repeat(201), pages: ["a"] }, { title: "x", pages: "a" }, "x"]) {
+    assert.throws(() => submitRun(w, { requestId: `bad-scope-${JSON.stringify(bad).length}`, goal: "x", profile: "tasks", context: { view: "note.list", scope: bad } }), /Invalid view context/);
+  }
+  // Its words, oldest first, as a run that saves it reads them; the latest kept when it is long.
+  await createRunDrain(w, { submit: async (request) => ({ reply: `答：${request.goal}` }) }, { owner: "home", profiles: profiles(w) }).kick();
+  const words = conversationWords(w, first.conversationId)!;
+  assert.deepEqual(words.turns.map((turn) => turn.said), ["先讲个大概", "再说一遍", "还有呢"]);
+  assert.equal(words.turns[0].reply, "答：先讲个大概");
+  const short = conversationWords(w, first.conversationId, 10)!;
+  assert.deepEqual([short.turns.map((turn) => turn.said), short.cut], [["还有呢"], 2]);
+  assert.equal(conversationWords(w, "nope"), null);
 });
 
 test("a first message can carry the model, thinking level and speed its new conversation is made with", async () => {

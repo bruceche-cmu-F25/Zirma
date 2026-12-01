@@ -3,7 +3,7 @@ import type { StateResponse } from "@zirma/protocol";
 import { ApiError } from "../api.ts";
 import { useClient } from "../client.tsx";
 import { desktop } from "../desktop.ts";
-import type { About, PageLine, Picked } from "../shell/about.ts";
+import type { About, PageLine, Picked, Scope } from "../shell/about.ts";
 import { continues } from "../shell/ask.ts";
 import type { PageView } from "../shell/pages.tsx";
 import { firstSentences, forSpeech, say, voiceSettings } from "../speech/voice.ts";
@@ -102,6 +102,13 @@ export function useTalk({ state, route, view, pageKey, arrangement, frame }: {
     if (run && run.conversationId !== selected) go({ selected: run.conversationId });
     return run?.id ?? null;
   }, [selected, go, context]);
+  /** A question about some pages the user chose: its own conversation, shown in the panel. */
+  const talkAbout = useCallback(async (goal: string, how: { conversation: string | null; scope: Scope }) => {
+    const { run } = await api.submit(goal, how.conversation ?? undefined, { ...(context ?? { view: "note.list" }), scope: how.scope });
+    go({ selected: run.conversationId });
+    showZirma();
+    return run.conversationId;
+  }, [go, context, showZirma]);
   const fields = useRef<TalkFields>({ bar: null, composer: null });
   const focus = useCallback((toggle = false) => {
     const bar = fields.current.bar;
@@ -120,8 +127,8 @@ export function useTalk({ state, route, view, pageKey, arrangement, frame }: {
     if (!fields.current.bar) showBar();
     requestAnimationFrame(() => focus());
   }, [focus, showBar]);
-  const line = useMemo<PageLine>(() => ({ about: about?.key ?? null, attach, focus: focusLine, ask: askPicked, revise: revisePicked, show, open: openConversation }),
-    [about?.key, attach, focusLine, askPicked, revisePicked, show, openConversation]);
+  const line = useMemo<PageLine>(() => ({ about: about?.key ?? null, attach, focus: focusLine, ask: askPicked, talk: talkAbout, revise: revisePicked, show, open: openConversation }),
+    [about?.key, attach, focusLine, askPicked, talkAbout, revisePicked, show, openConversation]);
   useEffect(() => desktop?.onFocusComposer(() => focus()), [focus]);
 
   const quick = useQuickTalk({

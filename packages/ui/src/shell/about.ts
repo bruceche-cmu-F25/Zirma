@@ -18,6 +18,9 @@ export interface About {
   stays?: boolean;
 }
 
+/** The pages a conversation is about, as a run hears about them (ViewContext.scope). */
+export type Scope = NonNullable<ViewContext["scope"]>;
+
 /** What was picked on the page, as a run hears about it (ViewContext.selection). */
 export type Picked = NonNullable<ViewContext["selection"]>;
 
@@ -36,6 +39,10 @@ export interface PageLine {
   /** The turns whose answers this page shows itself (under a note's selected words): the card over the bar stays down
    * for them, unless one asks the user something or fails. */
   show(runIds: readonly string[]): void;
+  /** Talks about some pages the user chose (串起来, notes-study.md 5.2): a new conversation when `conversation` is null,
+   * else that one; it opens in Zirma's panel. The scope goes with the first message and stays with the conversation.
+   * Resolves with the conversation's id. */
+  talk(goal: string, how: { conversation: string | null; scope: Scope }): Promise<string>;
   /** Opens a conversation in Zirma's panel (to go on with it at length). */
   open(conversationId: string): void;
   /** Asks for a change to a proposal that is shown on this page, with the thing it is about. Resolves with the id

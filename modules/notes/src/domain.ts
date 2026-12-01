@@ -413,14 +413,14 @@ export function recordStep(world: World, page: string, kind: "create" | "rename"
 }
 
 /** A new page: at the top of the user's layer unless a parent is named, with a name no page there has yet. */
-export function createPage(world: World, library: Library, input: { parent?: string | null; title: string; text?: string; actor?: "user" | "alfred" }): { id: string } {
+export function createPage(world: World, library: Library, input: { parent?: string | null; title: string; text?: string; actor?: "user" | "alfred"; why?: string }): { id: string } {
   if (input.parent && inZirma(input.parent)) throw new LibraryError("bad_name", "Zirma's pages are Zirma's");
   const id = library.freeName(input.parent ?? null, input.title);
   const text = input.text ?? `---\ncreated: ${new Date().toISOString().slice(0, 10)}\n---\n`;
   library.create(id, text);
   world.tx(() => {
     indexOne(world, library, id);
-    recordStep(world, id, "create", { id }, { after: text }, input.actor ?? "user");
+    recordStep(world, id, "create", { id, ...(input.why ? { why: input.why } : {}) }, { after: text }, input.actor ?? "user");
   });
   return { id };
 }

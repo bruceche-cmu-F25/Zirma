@@ -96,7 +96,14 @@ export interface ViewContext {
    * will be read aloud. `view` is then the page the user was on, or `core.voice` when there was none (the Mac's
    * figure, the hotkey). */
   spoken?: true;
+  /** The pages a conversation is about (串起来, docs/design/notes-study.md 5): it answers from them alone, and the notes'
+   * tools read nothing else unless the user says so. Given with the conversation's first message and kept for the
+   * rest of it (`submitRun`): a scope does not change within a conversation. `title` names the conversation. */
+  scope?: Scope;
 }
+export interface Scope { title: string; pages: string[] }
+/** The most pages one scope holds. */
+export const SCOPE_PAGES = 200;
 /** What one click on selected words asks for (notes-zirma.md 2.6). Asking in words carries none. */
 export type SelectedAction = "explain" | "translate";
 const ACTIONS: readonly unknown[] = ["explain", "translate"];
@@ -119,6 +126,11 @@ export function viewContext(input: unknown): ViewContext | null {
   const open = value.open as Record<string, unknown> | undefined;
   if (open !== undefined && (typeof open !== "object" || open === null || typeof open.id !== "string" || !open.id || open.id.length > 1000)) throw new Error("Invalid view context");
   if (value.spoken !== undefined && value.spoken !== true) throw new Error("Invalid view context");
+  const scope = value.scope as Record<string, unknown> | undefined;
+  if (scope !== undefined && (typeof scope !== "object" || scope === null || typeof scope.title !== "string" || !scope.title.trim() || scope.title.length > 200
+    || !Array.isArray(scope.pages) || !scope.pages.length || scope.pages.length > SCOPE_PAGES
+    || scope.pages.some((page) => typeof page !== "string" || !page || page.length > 1000)
+    || new Set(scope.pages).size !== scope.pages.length)) throw new Error("Invalid view context");
   return {
     view: value.view,
     ...(value.title !== undefined ? { title: text(value.title, 80) } : {}),
@@ -132,7 +144,20 @@ export function viewContext(input: unknown): ViewContext | null {
     } } : {}),
     ...(open ? { open: { id: open.id as string, ...(open.title !== undefined ? { title: text(open.title, 200) } : {}) } } : {}),
     ...(value.spoken ? { spoken: true as const } : {}),
+    ...(scope ? { scope: { title: (scope.title as string).trim(), pages: [...scope.pages as string[]] } } : {}),
   };
+}
+
+/** The scope a run was asked in, if any: what the notes' tools may read for it (notes-study.md 6.5.2). */
+export function runScope(world: World, runId: string): Scope | null {
+  const row = world.db.prepare("SELECT json_extract(context, '$.scope') AS scope FROM core_runs WHERE id = ?").get(runId);
+  return row?.scope ? JSON.parse(row.scope as string) as Scope : null;
+}
+
+/** The scope a conversation was started with, if it was (its first run that had one). */
+function conversationScope(db: DatabaseSync, conversationId: string): Scope | null {
+  const row = db.prepare("SELECT json_extract(context, '$.scope') AS scope FROM core_runs WHERE conversation_id = ? AND json_extract(context, '$.scope') IS NOT NULL ORDER BY created_at, rowid LIMIT 1").get(conversationId);
+  return row ? JSON.parse(row.scope as string) as Scope : null;
 }
 
 export class RunError extends Error {
@@ -295,14 +320,14 @@ export function submitRun(world: World, input: SubmitRunInput): { run: Run; repl
   if (input.conversationId !== undefined && !CONVERSATION_ID.test(input.conversationId)) throw new ConversationError("invalid");
   const goal = input.goal.trim();
   if (!goal || goal.length > 8000) throw new Error("Goal must be 1–8000 characters");
-  const context = viewContext(input.context);
+  const asked = viewContext(input.context);
   const attachments = [...new Set(input.attachments ?? [])];
   const tuning = { model: input.model ?? null, thinking: input.thinking ?? null, speed: input.speed ?? null };
   const tuned = !!(tuning.model || tuning.thinking || tuning.speed);
   if (tuned && input.conversationId !== undefined) throw new ConversationError("invalid", "A model, thinking level or speed comes with a new conversation's first message only");
   checkTuning(tuning);
   const hash = createHash("sha256").update(JSON.stringify({
-    goal, profile: input.profile, conversationId: input.conversationId ?? null, ...(context ? { context } : {}),
+    goal, profile: input.profile, conversationId: input.conversationId ?? null, ...(asked ? { context: asked } : {}),
     ...(input.automationId ? { automationId: input.automationId } : {}), ...(attachments.length ? { attachments } : {}),
     ...(tuned ? { tuning } : {}),
   })).digest("hex");
@@ -314,8 +339,14 @@ export function submitRun(world: World, input: SubmitRunInput): { run: Run; repl
       return { run: toRun(existing), replayed: true };
     }
     let conversationId = input.conversationId;
-    if (conversationId) { requireOpenSession(db, conversationId); touchConversation(db, conversationId, now); }
-    else conversationId = createConversation(db, { title: titleFrom(goal), now, ...tuning });
+    let context = asked;
+    if (conversationId) {
+      requireOpenSession(db, conversationId); touchConversation(db, conversationId, now);
+      // A conversation keeps the scope it was started with, whatever page the next message comes from: every turn of it
+      // is about the same pages (notes-study.md 5.2).
+      const scope = conversationScope(db, conversationId);
+      if (scope) context = { ...(context ?? { view: "note.list" }), scope };
+    } else conversationId = createConversation(db, { title: titleFrom(context?.scope?.title ?? goal), now, ...tuning });
     const id = newId();
     db.prepare(`INSERT INTO core_runs (id, request_id, request_hash, conversation_id, goal, profile, state, created_at, updated_at, context, automation_id)
       VALUES (?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?)`).run(id, input.requestId, hash, conversationId, goal, input.profile, iso(now), iso(now), context ? JSON.stringify(context) : null, input.automationId ?? null);
