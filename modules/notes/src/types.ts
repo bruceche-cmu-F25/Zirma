@@ -54,6 +54,9 @@ export interface TidyState {
   pasted?: boolean;
   own?: number;
   altered?: number;
+  /** `explain`: a file explained on a page of its own (notes-study.md 4.4); then `altered` (held) counts the lines
+   * that still had no source. */
+  mode?: "explain";
 }
 
 /** A batch of files put on a page, one page each (notes-study.md 4), as a device shows it on that page. `finished`:

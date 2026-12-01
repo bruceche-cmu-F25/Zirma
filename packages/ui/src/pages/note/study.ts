@@ -7,15 +7,16 @@ import { Plugin, PluginKey } from "prosemirror-state";
 import { Decoration, DecorationSet } from "prosemirror-view";
 import { schema } from "./schema.ts";
 
-const FILE_TARGET = /\.(pdf|txt)$/i;
+const FILE_TARGET = /\.(pdf|txt|csv)$/i;
 
-/** A link's target as a file and a page of it: `Attachments/x.pdf#page=12` → { name, page: 12 }. Null for a link to
- * a page of the notes, or to a file that is not a PDF or text file. */
-export function fileTarget(target: string): { name: string; page: number | null } | null {
+/** A link's target as a file and a page or row of it: `Attachments/x.pdf#page=12` → { name, page: 12 },
+ * `成绩.csv#row=42` → { name, row: 42 }. Null for a link to a page of the notes, or to a file the notes do not read. */
+export function fileTarget(target: string): { name: string; page: number | null; row?: number } | null {
   const [name, rest = ""] = target.split("#");
   if (!FILE_TARGET.test(name.trim())) return null;
   const page = /(?:^|&)page=(\d+)/.exec(rest)?.[1];
-  return { name: name.trim(), page: page ? Number(page) : null };
+  const row = /(?:^|&)row=(\d+)/.exec(rest)?.[1];
+  return { name: name.trim(), page: page ? Number(page) : null, ...(row ? { row: Number(row) } : {}) };
 }
 
 /** The words a line from a file starts with when it says the file disagrees with the user's line above it: the
@@ -41,6 +42,7 @@ export function countLines(doc: PmNode): { mine: number; from: number } {
   let mine = 0, from = 0;
   doc.forEach((block) => {
     if (!block.isTextblock || block.type === schema.nodes.heading || !block.textContent.trim()) return;
+    if (block.type === schema.nodes.callout && String(block.attrs.type).toLowerCase() === "explain") return;
     if (fromFile(block)) from++;
     else if (!(block.childCount === 1 && block.firstChild?.type === schema.nodes.wiki && block.firstChild.attrs.embed)) mine++;
   });
@@ -48,14 +50,18 @@ export function countLines(doc: PmNode): { mine: number; from: number } {
 }
 
 /** A line that came from a file, as the page's Markdown has it (the same rule as the module's merge.ts). */
-const FROM_FILE_LINE = /(?<!!)\[\[[^\]\n]*\.(?:pdf|txt)(?:#[^\]\n]*)?(?:\|[^\]\n]*)?\]\]\s*$/i;
+const FROM_FILE_LINE = /(?<!!)\[\[[^\]\n]*\.(?:pdf|txt|csv)(?:#[^\]\n]*)?(?:\|[^\]\n]*)?\]\]\s*$/i;
 
 /** How many lines of a page's Markdown came from files, and how many are the user's (as `countLines`: headings,
  * blank lines, properties and lines that only embed a file left out). */
 export function countText(text: string): { mine: number; from: number } {
-  let mine = 0, from = 0;
+  let mine = 0, from = 0, explained = false;
   for (const line of text.replace(/^\uFEFF?---\n[\s\S]*?\n---\n?/, "").split(/\r?\n/)) {
     const said = line.trim();
+    // Zirma's explaining (a `> [!explain]` block) is neither the user's nor the file's.
+    if (/^>\s*\[!explain\]/i.test(said)) { explained = true; continue; }
+    if (explained && said.startsWith(">")) continue;
+    explained = false;
     if (!said.replace(/!\[\[[^\]\n]+\]\]/g, "").trim() || /^(`{3,}|~{3,}|#{1,6}\s)/.test(said)) continue;
     if (FROM_FILE_LINE.test(said)) from++; else mine++;
   }
@@ -81,30 +87,19 @@ export function studyPlugin(): Plugin {
   });
 }
 
-/* ── A batch of files put on a page (notes-study.md 4): what each file is likely to be ── */
+/* ── A batch of files put on a page (notes-study.md 4.3): its names and order ── */
 
-/** The lecture number a file or page name carries: `第3讲`, `第 03 课`, `L03`, `lecture04_x`, `week 5`, `06 决策树`.
- * Null when it carries none. */
+/** The number a file or page name carries, for ordering and matching: the first number in it (`第3讲`, `L03`,
+ * `lecture04_x`, `Chapter 3`, `06 决策树`). Null when it has none. */
 export function lectureNumber(name: string): number | null {
-  const base = name.replace(/\.[A-Za-z0-9]{1,8}$/, "");
-  const said = /第\s*0*(\d{1,3})\s*[讲課课章节周回]/.exec(base)
-    ?? /(?:^|[^A-Za-z])(?:lecture|lect|lec|week|wk|chapter|ch|session|class|unit|l|w)[\s._-]*0*(\d{1,3})(?![0-9])/i.exec(base)
-    ?? /^0*(\d{1,3})(?=[\s._-]|$)/.exec(base);
+  const said = /(\d{1,4})/.exec(name.replace(/\.[A-Za-z0-9]{1,8}$/, ""));
   return said ? Number(said[1]) : null;
 }
 
-/** The name a page for a file starts with: the lecture's number said the way the app speaks, then the rest of the
- * file's name in words. The user can change it in the list. */
-export function guessTitle(file: string, locale: "zh" | "en"): string {
+/** A new page's name: the file's own name, without its extension, underscores and dashes as spaces. */
+export function guessTitle(file: string): string {
   const base = file.replace(/\.[A-Za-z0-9]{1,8}$/, "");
-  const n = lectureNumber(file);
-  const rest = base
-    .replace(/第\s*0*\d{1,3}\s*[讲課课章节周回]/, " ")
-    .replace(/(?:^|(?<=[^A-Za-z]))(?:lecture|lect|lec|week|wk|chapter|ch|session|class|unit|l|w)[\s._-]*0*\d{1,3}(?![0-9])/i, " ")
-    .replace(/^0*\d{1,3}(?=[\s._-]|$)/, " ")
-    .replace(/[_.-]+/g, " ").replace(/\s+/g, " ").trim();
-  if (n === null) return rest || base;
-  return `${locale === "zh" ? `第 ${n} 讲` : `Lecture ${n}`}${rest ? ` ${rest}` : ""}`;
+  return base.replace(/[_-]+/g, " ").replace(/\s+/g, " ").trim() || base;
 }
 
 /** The page among `pages` (names) that carries the same lecture number as the file; null for none, or for two. */

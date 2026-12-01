@@ -64,7 +64,8 @@ export type StartBatch = { ok: true; id: string } | { ok: false; reason: "gone" 
  * (`kept`). One batch at a time on a page. */
 export function startBatch(world: World, library: Library, input: { parent: string; items: ReadonlyArray<{ path: string; title: string; into?: string | null }> }): StartBatch {
   if (input.parent.startsWith("zirma_notes")) return { ok: false, reason: "zirma" };
-  if (!library.read(input.parent) && !library.list().some((page) => page.id === input.parent)) return { ok: false, reason: "gone" };
+  // "": the top level (the line about it is on Recent); else a page of the user's that is there.
+  if (input.parent && !library.read(input.parent) && !library.list().some((page) => page.id === input.parent)) return { ok: false, reason: "gone" };
   if (!input.items.length) return { ok: false, reason: "empty" };
   if (input.items.length > BATCH_MAX) return { ok: false, reason: "too_many" };
   if (world.db.prepare("SELECT 1 FROM note_batch WHERE parent = ? AND state = 'running'").get(input.parent)) return { ok: false, reason: "busy" };
@@ -126,8 +127,8 @@ function beginItem(world: World, library: Library, libraryId: string, batch: Bat
   const file = findMaterial(world, libraryId, item.path);
   if (!item.into) {
     try {
-      item.page = createPage(world, library, { parent: batch.parent, title: item.title, text: `![[${nameOf(item.path)}]]\n`, actor: "alfred" }).id;
-      placeInOrder(world, batch);
+      item.page = createPage(world, library, { parent: batch.parent || null, title: item.title, text: `![[${nameOf(item.path)}]]\n`, actor: "alfred" }).id;
+      if (batch.parent) placeInOrder(world, batch);
     } catch { item.status = "failed"; write(world, batch); return null; }
   } else item.page = item.into;
   if (!file || file.state !== "read") { item.status = file ? "kept" : "failed"; write(world, batch); return null; }
@@ -141,7 +142,7 @@ function beginItem(world: World, library: Library, libraryId: string, batch: Bat
   return {
     // Per permit: a file taken up again after a stop is a new run, not the one that was let go.
     requestId: `note-batch:${batch.id}:${index}:${asked.id}`, goal: asked.goal,
-    title: locale === "zh" ? `记成一页：${item.title}` : `Making a page: ${item.title}`,
+    title: locale === "zh" ? `讲明白：${item.title}` : `Explaining: ${item.title}`,
     started: (run) => tidyStarted(world, asked.id, run),
     failed: () => { closeTidy(world, asked.id); },
   };

@@ -18,8 +18,8 @@ import { hostModules } from "../../server/src/module-host.ts";
 import { readPdfPages } from "../../server/src/pdf.ts";
 
 const WORDS = {
-  en: { title: /^Into “ML”, one page per file$/, into: /Tidy “L3 Linear regression” with it/, unsupported: /export it as a PDF/, scan: /A scan/, sends: /Sends the text of 3 files/, start: "Start (3)", running: /reading 1 of 3 · “Lecture 1 Intro”/, done: /^2 pages made · 1 tidied$/, made: /made this page from “L01-Intro\.pdf”/, undone: /2 pages went to the trash/ },
-  zh: { title: /^放进《ML》下面，一份一页$/, into: /用它整理《L3 Linear regression》/, unsupported: /先导出成 PDF/, scan: /扫描件/, sends: /会把 3 份的字/, start: "开始（3 份）", running: /在读第 1 \/ 3 份 · 《第 1 讲 Intro》/, done: /^记好了 2 页 · 整理了 1 页$/, made: /从《L01-Intro\.pdf》记成了这一页/, undone: /2 页进了废纸篓/ },
+  en: { title: /^Explain, into “ML”$/, matched: /Matches a page you have/, merge: "Tidy that page with it", into: /Tidy “L3 Linear regression” with it/, unsupported: /export it as a PDF/, scan: /A scan/, sends: /Sends the text of 3 files/, start: "Start (3)", running: /explaining 1 of 3 · “Intro”/, done: /^2 pages explained · 1 tidied$/, made: /explained “L01-Intro\.pdf” on this page/, undone: /2 pages went to the trash/, top: "Top level", web: "Web page", rows: /40 rows · 3 columns/ },
+  zh: { title: /^讲明白，放进《ML》下面$/, matched: /对上了你已有的一页/, merge: "用它整理那一页", into: /用它整理《L3 Linear regression》/, unsupported: /先导出成 PDF/, scan: /扫描件/, sends: /会把 3 份的字/, start: "开始（3 份）", running: /在讲第 1 \/ 3 份 · 《Intro》/, done: /^讲明白了 2 页 · 整理了 1 页$/, made: /从《L01-Intro\.pdf》讲明白了这一页/, undone: /2 页进了废纸篓/, top: "最上层", web: "网页", rows: /40 行 · 3 列/ },
 };
 
 /** A real PDF, one page per entry, each line under the one before (Helvetica, ASCII). An entry with no lines: a blank
@@ -67,7 +67,7 @@ for (const locale of ["en", "zh"]) {
     t.after(() => browser.close());
     const dataDir = mkdtempSync(join(tmpdir(), "zirma-notes-batch-test-"));
     const root = join(dataDir, "Notes");
-    const notes = createNotesModule({ defaultRoot: root, readPdf: readPdfPages });
+    const notes = createNotesModule({ defaultRoot: root, readPdf: readPdfPages, readWeb: async (url) => ({ url, title: "What is RAG", text: "RAG retrieves a few passages first, then answers from them. If it retrieves the wrong ones, the answer is wrong too." }) });
     /** The stand-in: each run waits for the test; it writes the page from the file it was given, keeping the user's lines. */
     const runs = [];
     const gates = [];
@@ -76,10 +76,10 @@ for (const locale of ["en", "zh"]) {
       if (!tidy) return { reply: "" };
       runs.push(request.goal);
       await new Promise((resolve) => gates.push(resolve));
-      const path = /(?:with|from) the file (.+?) \(a PDF/.exec(request.goal)[1];
+      const path = /the file (.+?)(?: \(a | on the page)/.exec(request.goal)[1];
       const page = /\[\[(.+?)\]\]/.exec(request.goal)[1];
       const mine = String(await request.tools.find((tool) => tool.name === "note_read").execute({ page }, new AbortController().signal)).split("\n").filter((line) => line.startsWith("- "));
-      const text = [`![[${path.split("/").pop()}]]`, "", "## Covered", "", ...mine, `- The first key idea [[${path}#page=2|p.2]]`, ""].join("\n");
+      const text = [`![[${path.split("/").pop()}]]`, "", "## Covered", "", ...mine, `- The first key idea [[${path}${/\.pdf$/.test(path) ? "#page=2|p.2" : ""}]]`, "", "> [!explain] Explained", "> Like an open-book exam.", ""].join("\n");
       return { reply: String(await tidy.execute({ text }, new AbortController().signal)) };
     } } });
     const stopModules = hostModules(home);
@@ -124,7 +124,11 @@ for (const locale of ["en", "zh"]) {
     const names = await card.locator(".nt-batch-what small").allInnerTexts();
     assert.deepEqual(names, ["L01-Intro.pdf", "L03-Linear.pdf", "L04-Logistic.pdf", "L07-Scan.pdf", "Midterm review.pptx"]);
     const rows = card.locator(".nt-batch-row");
-    assert.match(await rows.nth(1).innerText(), words.into, "the third lecture is matched to the page the user has");
+    // The file whose number matches the page the user has is offered to it, not sent there: a new page is the default.
+    assert.match(await rows.nth(1).innerText(), words.matched);
+    assert.equal(await rows.nth(1).locator(".nt-batch-name").inputValue(), "L03 Linear", "named after the file");
+    await rows.nth(1).getByRole("button", { name: words.merge }).click();
+    assert.match(await rows.nth(1).innerText(), words.into);
     assert.match(await rows.nth(3).locator(".nt-batch-why").innerText(), words.scan);
     assert.equal(await rows.nth(3).locator("input[type=checkbox]").isChecked(), false);
     assert.match(await rows.nth(4).locator(".nt-batch-why").innerText(), words.unsupported);
@@ -135,7 +139,8 @@ for (const locale of ["en", "zh"]) {
     assert.equal(attachments().length, 5, "the files are in the notes' attachments");
     // The name of a page can be changed in the list.
     const firstName = rows.nth(0).locator(".nt-batch-name");
-    await firstName.fill(locale === "zh" ? "第 1 讲 Intro" : "Lecture 1 Intro");
+    assert.equal(await firstName.inputValue(), "L01 Intro");
+    await firstName.fill("Intro");
     await shot(page, "list");
     // At a narrow width, a row's parts keep their own room.
     await page.setViewportSize({ width: 720, height: 700 });
@@ -162,17 +167,16 @@ for (const locale of ["en", "zh"]) {
     }
     await until(async () => (await line.getAttribute("data-kind")) === "batch-done", "the batch is done");
     assert.match(await line.locator(".nt-tidy-said").innerText(), words.done);
-    assert.match(runs[0], /^Write the page \[\[ML\//);
+    assert.match(runs[0], /^Explain the file .* on the page \[\[ML\//);
     assert.match(runs[1], /^Tidy the page \[\[ML\/L3 Linear regression\]\] of the user's notes with the file/);
     // The pages, in the list's order under the course, the user's lecture among them.
     const under = listPages(home.world).filter((one) => one.parent === "ML").sort((a, b) => (a.rank ?? 99) - (b.rank ?? 99)).map((one) => one.title);
-    const lecture = (n, rest) => (locale === "zh" ? `第 ${n} 讲 ${rest}` : `Lecture ${n} ${rest}`);
-    assert.deepEqual(under, [lecture(1, "Intro"), "L3 Linear regression", lecture(4, "Logistic")]);
+    assert.deepEqual(under, ["Intro", "L3 Linear regression", "L04 Logistic"]);
     assert.match(readFileSync(join(root, "ML", "L3 Linear regression.md"), "utf8"), /- least squares: smallest sum of squared errors\n/);
     await shot(page, "done");
 
     // A page it made says where it came from.
-    await page.goto(`${base}/#p=note.list&item=${encodeURIComponent(`ML/${lecture(1, "Intro")}`)}`);
+    await page.goto(`${base}/#p=note.list&item=${encodeURIComponent("ML/Intro")}`);
     const made = page.locator(".nt-tidy");
     await until(async () => words.made.test(await made.innerText().catch(() => "")), "the made page says where it came from");
     await shot(page, "made");
@@ -196,5 +200,29 @@ for (const locale of ["en", "zh"]) {
     assert.equal(readFileSync(join(root, "ML", "L3 Linear regression.md"), "utf8"), "- least squares: smallest sum of squared errors\n");
     assert.deepEqual(attachments(), ["L01-Intro.pdf", "L03-Linear.pdf", "L04-Logistic.pdf"]);
     await page.locator(".tell, [role=status]").filter({ hasText: words.undone }).first().waitFor();
+
+    // "Import": a CSV and a web page, to the top level. The page is kept as a text file; the CSV is read here.
+    await page.goto(base + "/#p=note.list");
+    await page.locator(".nt-recent-head, .nt-recent").first().waitFor();
+    await page.locator("button", { hasText: locale === "zh" ? "导入" : "Import" }).first().click();
+    const imp = page.locator(".nt-import");
+    await imp.waitFor();
+    await imp.locator("input[type=file]").setInputFiles({ name: "grades.csv", mimeType: "text/csv", buffer: Buffer.from(["id,class,maths", ...Array.from({ length: 40 }, (_, i) => `${i + 1},${(i % 3) + 1},${50 + i}`)].join("\n")) });
+    await imp.locator("textarea").fill("https://example.com/what-is-rag");
+    assert.equal(await imp.locator(".nt-import-where").innerText(), words.top);
+    await shot(page, "import");
+    await imp.locator(".nt-pri").click();
+    await card.waitFor();
+    await until(async () => (await card.locator(".nt-batch-row").count()) === 2 && !(await card.locator(".nt-slide-note").innerText()).match(/\d+ \/ \d+|of \d/), "both are in");
+    assert.match(await card.locator(".nt-batch-row").nth(0).innerText(), words.rows);
+    assert.match(await card.locator(".nt-batch-row").nth(1).innerText(), new RegExp(words.web));
+    assert.equal(await card.locator(".nt-batch-row").nth(1).locator(".nt-batch-name").inputValue(), "What is RAG");
+    assert.ok(attachments().includes("What is RAG.txt"), "the page is kept as a text file");
+    await card.locator(".nt-batch-foot .nt-pri").click();
+    await until(() => runs.length === 4 && gates.length === 4, "the first of the two started");
+    gates[3](); await until(() => gates.length === 5, "the second started"); gates[4]();
+    await until(() => listPages(home.world).some((one) => one.title === "What is RAG" && one.parent === null), "the web page's page is at the top");
+    assert.match(runs[3], /a table of 40 rows and 3 columns/);
+    await shot(page, "imported");
   });
 }

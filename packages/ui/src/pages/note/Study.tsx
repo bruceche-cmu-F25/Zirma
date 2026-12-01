@@ -14,7 +14,7 @@ import { count, worthTidying, type Pasted } from "./Tidy.tsx";
 import { countText, fileTarget } from "./study.ts";
 
 const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
-export interface SlidePage { name: string; path: string; page: number; pages: number; text: string | null }
+export interface SlidePage { name: string; path: string; page: number; row?: number; pages: number; text: string | null }
 
 export function useStudy({ detail, offer, tidyWith, setNote, failed }: {
   detail: PageDetail | null;
@@ -54,7 +54,8 @@ export function useStudy({ detail, offer, tidyWith, setNote, failed }: {
       if (!detail) return;
       const last = kept.findLast((one) => one.file);
       if (!last?.file) return;
-      if (last.file.state === "read") offer(detail.id, { chars: 0, link: false, file: { ...last.file, name: nameOf(last.file.path) } });
+      // A page with no words of the user's yet: the file is explained on it (notes-study.md 4.4).
+      if (last.file.state === "read") offer(detail.id, { chars: 0, link: false, file: { ...last.file, name: nameOf(last.file.path) }, explain: countText(detail.text).mine === 0 });
       else if (last.file.state !== "unread") sayWhy(detail.id, last.file);
     },
     /** The file's own button: tidy the page with it now. */
@@ -73,8 +74,8 @@ export function useStudy({ detail, offer, tidyWith, setNote, failed }: {
       if (!file) return;
       const page = said.page ?? 1;
       let text: string | null;
-      try { text = (await api.query<{ text: string | null }>("note.file_page", { path: file.path, page })).text; } catch (error) { failed(error); return; }
-      setSlide({ name: nameOf(file.path), path: file.path, page, pages: file.pages, text });
+      try { text = (await api.query<{ text: string | null }>("note.file_page", { path: file.path, ...(said.row ? { row: said.row } : { page }) })).text; } catch (error) { failed(error); return; }
+      setSlide({ name: nameOf(file.path), path: file.path, page, ...(said.row ? { row: said.row } : {}), pages: file.pages, text });
     },
   };
 }
@@ -94,11 +95,12 @@ export function StudyBar({ text, onlyMine, onToggle }: { text: string; onlyMine:
 /** The card a line's `p.12` opens: the words read from that page of the file, and the file itself at that page. */
 export function SlideCard({ slide, page, onClose }: { slide: SlidePage; page: string; onClose(): void }) {
   const href = `${fileUrl(slide.path, page)}${/\.pdf$/i.test(slide.path) ? `#page=${slide.page}` : ""}`;
+  const where = slide.row ? t("notes.study.row", { name: slide.name, row: slide.row }) : /\.pdf$/i.test(slide.path) ? t("notes.study.slide", { name: slide.name, page: slide.page }) : slide.name;
   return (
     <Pop onClose={onClose}>
-      <div className="ev-edit nt-slide" role="dialog" aria-label={t("notes.study.slide", { name: slide.name, page: slide.page })}>
+      <div className="ev-edit nt-slide" role="dialog" aria-label={where}>
         <div className="nt-slide-head">
-          <b>{t("notes.study.slide", { name: slide.name, page: slide.page })}</b>
+          <b>{where}</b>
           <button type="button" className="nt-ib" onClick={onClose} aria-label={t("common.close")}><Icon name="close" /></button>
         </div>
         <p className="nt-slide-note">{t("notes.study.slideNote")}</p>

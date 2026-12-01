@@ -73,7 +73,7 @@ function standIn(options: { hold?: () => Promise<void> } = {}) {
       try {
         goals.push(request.goal);
         await options.hold?.();
-        const path = /(?:with|from) the file (.+?) \(a PDF/.exec(request.goal)![1];
+        const path = /the file (.+?) \(a PDF/.exec(request.goal)![1];
         const page = /\[\[(.+?)\]\]/.exec(request.goal)![1];
         const read = request.tools.find((tool) => tool.name === "note_read")!;
         const mine = String(await read.execute({ page }, new AbortController().signal)).split("\n").filter((line) => line.startsWith("- "));
@@ -94,7 +94,7 @@ test("one page per file, one file at a time, in the list's order; a matched page
     await settle(() => batchStates(home.world)[0]?.state === "done");
     assert.equal(model.most(), 1, "never two files at a time");
     assert.equal(model.goals.length, 3, "three files read; the scan is not");
-    assert.match(model.goals[0], /^Write the page \[\[机器学习\/第 1 讲 绪论\]\]/, "a new page: what the lecture covered");
+    assert.match(model.goals[0], /^Explain the file Attachments\/第01讲 绪论\.pdf .*on the page \[\[机器学习\/第 1 讲 绪论\]\]/, "a new page: the file explained");
     assert.match(model.goals[1], /^Tidy the page \[\[机器学习\/第 3 讲 线性回归\]\] of the user's notes with the file/, "a matched page: merged");
     const [state] = batchStates(home.world);
     assert.deepEqual({ made: state.made, tidied: state.tidied, unread: state.unread, failed: state.failed, finished: state.finished, total: state.total },

@@ -26,6 +26,8 @@ export interface NotesRoutesOptions {
   /** A file in the library (its path there) read now unless it was already read as it is; null when there is no
    * such file to read (material.ts `readMaterialNow`). */
   readFile(world: World, path: string): Promise<NoteFile | null>;
+  /** A web page kept in the notes as a text file (notes-study.md 4.5). */
+  keepWeb(world: World, input: { url: string; page: string | null }): Promise<{ ok: true; name: string; path: string; title: string; file: NoteFile } | { ok: false; reason: "unreadable" | "empty" }>;
 }
 
 /** What the library refuses is the request's fault: said as it is, with its code. */
@@ -94,11 +96,13 @@ export function startTidy(world: World, notes: { library: Library; id: string },
 }
 
 const BatchBody = Type.Object({
-  library: Type.String(), parent: Type.String({ minLength: 1, maxLength: 1000 }),
+  library: Type.String(), parent: Type.String({ maxLength: 1000 }),
   items: Type.Array(Type.Object({
     path: Type.String({ minLength: 1, maxLength: 1000 }), title: Type.String({ maxLength: 200 }), into: Type.Optional(Type.Union([Type.String({ maxLength: 1000 }), Type.Null()])),
   }), { minItems: 1, maxItems: BATCH_MAX }),
 });
+
+const WebBody = Type.Object({ page: Type.Optional(Type.Union([Type.String({ maxLength: 1000 }), Type.Null()])), url: Type.String({ minLength: 1, maxLength: 2000 }) });
 
 const SaveBody = Type.Object({ library: Type.String(), id: Type.String(), base: Type.Union([Type.String(), Type.Null()]), text: Type.String() });
 const RevealBody = Type.Object({ id: Type.Optional(Type.Unknown()) });
@@ -164,6 +168,19 @@ export function notesRoutes(notes: NotesRoutesOptions): ModuleRoute[] {
         return { status: answer.ok ? 200 : 409, json: answer };
       },
     }),
+    /** POST /api/notes/web {page, url}: a web page to explain, kept in the notes as a text file (notes-study.md 4.5).
+     * 200 with what was kept (as attach answers a file), 409 when the web is off or the page could not be read. */
+    defineRoute<{ page?: string | null; url: string }>({
+      method: "POST", path: "/api/notes/web", access: "device", body: { json: WebBody },
+      async handle({ world, body, web }) {
+        if (!web.on) return { status: 409, json: { ok: false, reason: "web_off" } };
+        let url: URL;
+        try { url = new URL(body.url); } catch { return { status: 409, json: { ok: false, reason: "unreadable" } }; }
+        if (url.protocol !== "https:" && url.protocol !== "http:") return { status: 409, json: { ok: false, reason: "unreadable" } };
+        const kept = await notes.keepWeb(world, { url: url.href, page: body.page ?? null });
+        return { status: kept.ok ? 200 : 409, json: kept };
+      },
+    }),
     /** POST /api/notes/attach?page=<id>&name=<file name>, the bytes as the body: a file the user put in a page (a
      * pasted picture, a dropped PDF), kept in the library's attachment folder. Answers the name to embed. */
     defineRoute<Uint8Array>({
@@ -174,7 +191,7 @@ export function notesRoutes(notes: NotesRoutesOptions): ModuleRoute[] {
         const saved = refusing(() => library.saveAttachment(pageParam(query), (query.get("name") ?? "file").slice(0, 200), Buffer.from(bytes)));
         // A PDF or text file is read at once (notes-study.md 3.1): the page can say how many pages it has, and offer
         // to merge it in, without waiting for the library's next pass.
-        const file = /\.(pdf|txt)$/i.test(saved.path) ? await notes.readFile(world, saved.path).catch(() => null) : null;
+        const file = /\.(pdf|txt|csv)$/i.test(saved.path) ? await notes.readFile(world, saved.path).catch(() => null) : null;
         return { status: 201, json: { ...saved, image: sniff(bytes)?.kind === "image", ...(file ? { file } : {}) } };
       },
     }),

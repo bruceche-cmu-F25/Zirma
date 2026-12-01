@@ -136,7 +136,8 @@ export class CalloutView implements NodeView {
     this.kind.addEventListener("mousedown", (event) => event.preventDefault());
     this.kind.addEventListener("click", () => {
       const pos = getPos();
-      if (pos === undefined) return;
+      // Zirma's explaining (notes-study.md 4.4) is its own kind: not one to cycle through.
+      if (pos === undefined || String(this.node.attrs.type).toLowerCase() === "explain") return;
       const at = CALLOUT_TYPES.indexOf(this.node.attrs.type as (typeof CALLOUT_TYPES)[number]);
       view.dispatch(view.state.tr.setNodeMarkup(pos, undefined, { ...this.node.attrs, type: CALLOUT_TYPES[(at + 1) % CALLOUT_TYPES.length] }));
     });
@@ -168,7 +169,7 @@ export class CalloutView implements NodeView {
   private paint() {
     const type = String(this.node.attrs.type).toLowerCase();
     this.dom.dataset.type = type;
-    this.kind.textContent = (CALLOUT_TYPES as readonly string[]).includes(type) ? t(`notes.callout.${type}` as Key) : type;
+    this.kind.textContent = (CALLOUT_TYPES as readonly string[]).includes(type) || type === "explain" ? t(`notes.callout.${type}` as Key) : type;
     if (document.activeElement !== this.title) this.title.value = this.node.attrs.title as string;
   }
   update(node: PmNode) {

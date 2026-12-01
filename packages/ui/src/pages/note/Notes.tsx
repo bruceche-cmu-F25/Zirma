@@ -5,7 +5,7 @@
 import { Fragment, useEffect, useEffectEvent, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { CoreEvent, Proposal, Run } from "@zirma/protocol";
-import type { HistoryEntry, NotePage, NotesSnapshot, PageDetail, Suggestion, TidyState } from "@zirma/module-notes/types";
+import type { BatchState, HistoryEntry, NotePage, NotesSnapshot, PageDetail, Suggestion, TidyState } from "@zirma/module-notes/types";
 import { PAGE_ICONS } from "@zirma/module-notes/types";
 import { useClient } from "../../client.tsx";
 import { useNotesAddresses } from "./addresses.ts";
@@ -21,6 +21,7 @@ import { NORMAL_TEXT_WIDTH, TextWidthBar, useTextWidth } from "./TextWidth.tsx";
 import { TidyLine, TidyRules, worthTidying, type Pasted } from "./Tidy.tsx";
 import { SlideCard, StudyBar, useStudy } from "./Study.tsx";
 import { BatchCard, BatchLine, useBatch } from "./Batch.tsx";
+import { ImportCard } from "./Import.tsx";
 import { pastedWords } from "../../shell/pasted.ts";
 import type { PageLine } from "../../shell/about.ts";
 import { useAnswer } from "./answer.tsx";
@@ -408,7 +409,9 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
     else tell.say({ text: t(answer?.reason === "changed" ? "notes.tidy.changed" : answer ? "notes.failed" : "notes.offline") });
   };
 
-  const batch = useBatch({ detail, pages, say: (text) => tell.say({ text }) });
+  const batch = useBatch({ library: snapshot?.library.id ?? null, pages, say: (text) => tell.say({ text }) });
+  /** "Import" (notes-study.md 4.2): files and addresses to explain, and where their pages go. */
+  const [importing, setImporting] = useState(false);
   const study = useStudy({
     detail, offer, setNote: tidying.setNote, failed: (error) => tell.failed(error),
     tidyWith: (pasted) => { if (!detail) return; offer(detail.id, pasted); void tidyNow(pasted); },
@@ -649,7 +652,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
   const tidyLine = !detail || detail.id !== at ? null
     : tidy?.state === "running" || (starting?.page === at && !renamed) ? <TidyLine kind="running" merging={!!(tidy?.material || tidy?.pasted || offers[at]?.file || offers[at]?.added !== undefined)} onStop={() => { if (tidy) void stopTidy(tidy); else if (starting?.id) void op("note.tidy_close", { id: starting.id }).then(() => setStarting(null)); }} />
     : tidy?.state === "done" ? <TidyLine kind="done" state={tidy} onOriginal={() => { if (tidy.entry) void showOriginal(tidy.entry); }} onUndo={() => void settleTidy("note.tidy_undo", tidy)} onClose={() => void op("note.tidy_close", { id: tidy.id })} />
-    : tidy?.state === "held" ? <TidyLine kind="held" altered={tidy.altered} onDecline={() => void op("note.tidy_close", { id: tidy.id })} onApply={() => void settleTidy("note.tidy_apply", tidy)}
+    : tidy?.state === "held" ? <TidyLine kind="held" altered={tidy.altered} explain={tidy.mode === "explain"} onDecline={() => void op("note.tidy_close", { id: tidy.id })} onApply={() => void settleTidy("note.tidy_apply", tidy)}
         onLook={() => { const look = () => void api.query<{ text?: string }>("note.held", { id: tidy.id }).then((found) => { if (found.text !== undefined) setSheet({ path: t("notes.tidy.heldTitle"), text: found.text }); }).catch((error: unknown) => tell.failed(error, { retry: look })); look(); }} />
     : tidy?.state === "failed" ? <TidyLine kind="failed" onAgain={() => void tidyNow()} onClose={() => void op("note.tidy_close", { id: tidy.id })} />
     : tidying.note?.page === at ? <TidyLine kind="note" text={tidying.note.text} onClose={() => tidying.setNote(null)} />
@@ -658,6 +661,15 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
     : null;
   // A batch of files put on this page (notes-study.md 4): its line, above the tidying's.
   const batchHere = at ? (snapshot?.batches ?? []).findLast((one) => one.page === at) : undefined;
+  // A batch put at the top level has its line on Recent.
+  const batchRecent = !at ? (snapshot?.batches ?? []).findLast((one) => one.page === "") : undefined;
+  const batchLine = (state: BatchState) => (
+    <BatchLine state={state}
+      onStop={() => void op("note.batch_stop", { id: state.id }).then((answer) => { const run = (answer as { run?: string | null }).run; if (run) void api.cancel(run).catch((error: unknown) => tell.failed(error)); })}
+      onGo={() => void op("note.batch_go", { id: state.id })}
+      onUndo={() => void op("note.batch_undo", { id: state.id }).then((answer) => { if ((answer as { ok?: boolean }).ok) tell.say({ text: t("notes.batch.undone", { n: (answer as { pages?: number }).pages ?? 0 }) }); })}
+      onClose={() => void op("note.batch_close", { id: state.id })} />
+  );
   // Up top, only the pages above this one: the page's own name is its title just below.
   const crumbs = at ? at.split("/").slice(0, -1) : [];
   // The page above this one (the assistant's own folder is not a page).
@@ -671,6 +683,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
         <nav className="nt-side" aria-label={t("notes.pages")}>
           <div className="nt-side-head">
             <b>{t("page.notes")}</b>
+            <button type="button" className="nt-ib" onClick={() => setImporting(true)} aria-label={t("notes.import.button")} title={t("notes.import.button")}><Icon name="import" /></button>
             <button type="button" className="nt-ib" onClick={() => void newPage(null)} aria-label={t("notes.new")} title={t("notes.new")}><Icon name="plus" /></button>
           </div>
           {tree}
@@ -680,6 +693,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
       {side && createPortal(
         <nav className="nt-side nt-in-app" aria-label={t("notes.pages")}>
           <div className="nt-node nt-new-row"><span className="nt-tw-space" /><button type="button" className="nt-node-main" onClick={() => void newPage(null)}><Icon name="plus" /><span className="nt-name">{t("notes.new")}</span></button></div>
+          <div className="nt-node nt-new-row"><span className="nt-tw-space" /><button type="button" className="nt-node-main" onClick={() => setImporting(true)}><Icon name="import" /><span className="nt-name">{t("notes.import.button")}</span></button></div>
           {tree}
         </nav>,
         side,
@@ -741,7 +755,9 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
                 <h1 className="nt-title-static">{t("notes.recent")}</h1>
                 {/* The tree beside it has a New page row; folded into the drawer, the page needs its own. */}
                 {pages.length > 0 && !side && <button type="button" className="nt-btn nt-only-narrow" onClick={() => void newPage(null)}><Icon name="plus" />{t("notes.new")}</button>}
+                {!side && <button type="button" className="nt-btn nt-only-narrow" onClick={() => setImporting(true)}><Icon name="import" />{t("notes.import.button")}</button>}
               </div>
+              {batchRecent && batchLine(batchRecent)}
               <div className="nt-text">
               {suggestions.length > 0 && (
                 <button type="button" className="nt-sug-count" onClick={() => void openPage(suggestions[0].page)}>
@@ -826,11 +842,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
                 </div>
               )}
               {save.kind === "offline" && <p className="nt-banner">{t("notes.offline")}</p>}
-              {!detail.zirma && batchHere && <BatchLine state={batchHere}
-                onStop={() => void op("note.batch_stop", { id: batchHere.id }).then((answer) => { const run = (answer as { run?: string | null }).run; if (run) void api.cancel(run).catch((error: unknown) => tell.failed(error)); })}
-                onGo={() => void op("note.batch_go", { id: batchHere.id })}
-                onUndo={() => void op("note.batch_undo", { id: batchHere.id }).then((answer) => { if ((answer as { ok?: boolean }).ok) tell.say({ text: t("notes.batch.undone", { n: (answer as { pages?: number }).pages ?? 0 }) }); })}
-                onClose={() => void op("note.batch_close", { id: batchHere.id })} />}
+              {!detail.zirma && batchHere && batchLine(batchHere)}
               {!detail.zirma && tidyLine}
               {!detail.zirma && (detail.suggestions ?? []).filter((one) => one.kind === "move").map((one) => (
                 <div key={one.id} className="nt-sug nt-sug-card nt-sug-move" role="group" aria-label={t("notes.sug.label")}>
@@ -857,7 +869,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
                 onPasted={(text) => { pending.current = null; offer(detail.id, worthTidying(text)); }}
                 onAdded={study.onAdded} onFiled={study.onFiled} onSource={(target) => void study.onSource(target)}
                 tidyWith={detail.zirma ? undefined : (name) => void study.tidyWith(name)}
-                onBatch={detail.zirma ? undefined : (files) => void files.then((all) => batch.open(all))}
+                onBatch={detail.zirma ? undefined : (files) => void files.then((all) => batch.open({ parent: detail.id, files: all }))}
                 onAsk={line ? answer.ask : undefined} onAskPage={line ? () => line.focus() : undefined} asked={askingHere} answer={answer.host} onLetGo={answer.close}
                 onSubpage={async () => {
                   const made = await op("note.create", { parent: detail.id, title: t("notes.untitled") });
@@ -924,7 +936,8 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
           </div>
         </div>
       )}
-      {batch.list && <BatchCard batch={batch} parentTitle={pages.find((one) => one.id === batch.list!.parent)?.title ?? batch.list.parent}
+      {importing && <ImportCard pages={pages} at={at} onClose={() => setImporting(false)} onNext={(input) => { setImporting(false); void batch.open(input); }} />}
+      {batch.list && <BatchCard batch={batch} parentTitle={batch.list.parent ? pages.find((one) => one.id === batch.list!.parent)?.title ?? batch.list.parent : t("notes.import.top")}
         pageTitle={(id) => pages.find((one) => one.id === id)?.title ?? id.split("/").pop()!} />}
       {study.slide && detail && <SlideCard slide={study.slide} page={detail.id} onClose={study.closeSlide} />}
       {sheet && (

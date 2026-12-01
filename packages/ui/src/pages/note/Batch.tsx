@@ -4,7 +4,7 @@
  * read. Only "start" sends anything to the model. Files left out, or the whole list cancelled, go to the trash. While
  * it runs, and after, the course's page has one line: how far, stop, go on, take it all back. */
 import { useState } from "react";
-import type { BatchState, NotePage, PageDetail } from "@zirma/module-notes/types";
+import type { BatchState, NotePage } from "@zirma/module-notes/types";
 import { useClient } from "../../client.tsx";
 import { getLocale, t } from "../../i18n/index.ts";
 import { Icon } from "../../shell/icons.tsx";
@@ -49,13 +49,20 @@ interface Row {
   on: boolean;
   /** Why it is not read, when it is not. */
   why: string | null;
+  /** A web page (kept as a text file once it was read). */
+  web?: boolean;
 }
 
 interface List { parent: string; rows: Row[]; putting: { n: number; total: number } | null }
 
-const readable = (path: string) => /\.(pdf|txt)$/i.test(path);
+const readable = (path: string) => /\.(pdf|txt|csv)$/i.test(path);
 
-export function useBatch({ detail, pages, say }: { detail: PageDetail | null; pages: readonly NotePage[]; say(text: string): void }) {
+export function useBatch({ library, pages, say }: {
+  /** The open library's id (a batch is started in it, and refused in another). */
+  library: string | null;
+  pages: readonly NotePage[];
+  say(text: string): void;
+}) {
   const api = useClient();
   const notes = useNotesAddresses();
   const [list, setList] = useState<List | null>(null);
@@ -66,29 +73,35 @@ export function useBatch({ detail, pages, say }: { detail: PageDetail | null; pa
 
   return {
     list, busy,
-    /** Files dropped or pasted on the open page: put in the notes, then the list. */
-    async open(files: File[]) {
-      if (!detail || detail.zirma || !files.length) return;
-      const parent = detail.id;
-      const picked = byLecture(files.filter((file) => !file.name.startsWith(".")));
-      if (picked.length > MAX) { say(t("notes.batch.tooMany", { n: MAX })); return; }
-      const children = pages.filter((page) => page.parent === parent && !page.zirma);
-      const locale = getLocale() === "zh" ? "zh" : "en";
-      setList({ parent, rows: [], putting: { n: 0, total: picked.length } });
+    /** Files and web addresses to explain under `parent` ("": the top level), dropped on a page or chosen in
+     * "Import": put in the notes (a web page as a text file), then the list. Nothing goes to a model yet. */
+    async open(input: { parent: string; files: File[]; urls?: string[] }) {
+      const { parent } = input;
+      const picked = byLecture(input.files.filter((file) => !file.name.startsWith(".")));
+      const urls = (input.urls ?? []).map((one) => one.trim()).filter((one) => /^https?:\/\//i.test(one));
+      const total = picked.length + urls.length;
+      if (!total) return;
+      if (total > MAX) { say(t("notes.batch.tooMany", { n: MAX })); return; }
+      const children = pages.filter((page) => (page.parent ?? "") === parent && !page.zirma);
+      setList({ parent, rows: [], putting: { n: 0, total } });
       const rows: Row[] = [];
-      for (const [index, file] of picked.entries()) {
+      let done = 0;
+      for (const file of picked) {
         try {
-          const kept = await notes.attach(file, parent);
-          const match = readable(file.name) ? matchPage(file.name, children) : null;
+          const kept = await notes.attach(file, parent || "");
           const why = !readable(file.name) ? t("notes.batch.unsupported")
             : kept.file?.state === "scan" ? t("notes.batch.scan")
             : kept.file && kept.file.state !== "read" ? t("notes.batch.big") : null;
-          rows.push({
-            name: file.name, path: kept.path, info: kept.file, title: guessTitle(file.name, locale), match, merge: !!match,
-            on: readable(file.name) && kept.file?.state === "read", why,
-          });
+          // A page with the same number is offered, not chosen: a new page is the default (notes-study.md 4.3).
+          rows.push({ name: file.name, path: kept.path, info: kept.file, title: guessTitle(file.name), match: readable(file.name) ? matchPage(file.name, children) : null, merge: false, on: readable(file.name) && kept.file?.state === "read", why });
         } catch { /* not kept: the attach said why already, or it is simply not in the list */ }
-        setList({ parent, rows: [...rows], putting: { n: index + 1, total: picked.length } });
+        setList({ parent, rows: [...rows], putting: { n: ++done, total } });
+      }
+      for (const url of urls) {
+        const kept = await notes.keepWeb({ url, page: parent || null });
+        if (kept?.ok) rows.push({ name: url, path: kept.path, info: kept.file, title: kept.title, match: null, merge: false, on: true, why: null, web: true });
+        else rows.push({ name: url, path: "", title: url, match: null, merge: false, on: false, why: t(kept?.ok === false && kept.reason === "web_off" ? "notes.batch.webOff" : "notes.batch.webFailed"), web: true });
+        setList({ parent, rows: [...rows], putting: { n: ++done, total } });
       }
       setList({ parent, rows, putting: null });
     },
@@ -98,20 +111,20 @@ export function useBatch({ detail, pages, say }: { detail: PageDetail | null; pa
     /** The list put away without starting: the files go to the trash. */
     cancel() {
       if (!list) return;
-      trash(list.rows.map((row) => row.path));
+      trash(list.rows.map((row) => row.path).filter(Boolean));
       setList(null);
     },
     async start() {
-      if (!list || !detail || busy) return;
+      if (!list || !library || busy) return;
       const chosen = list.rows.filter((row) => row.on);
       setBusy(true);
       const answer = await notes.batch({
-        library: detail.library, parent: list.parent,
+        library, parent: list.parent,
         items: chosen.map((row) => ({ path: row.path, title: row.title.trim() || row.name, ...(row.match && row.merge ? { into: row.match } : {}) })),
       });
       setBusy(false);
       if (!answer?.ok) { say(t(answer?.reason === "busy" ? "notes.batch.busy" : answer ? "notes.failed" : "notes.offline")); return; }
-      trash(list.rows.filter((row) => !row.on).map((row) => row.path));
+      trash(list.rows.filter((row) => !row.on).map((row) => row.path).filter(Boolean));
       setList(null);
     },
   };
@@ -136,7 +149,7 @@ export function BatchCard({ batch, parentTitle, pageTitle }: { batch: BatchHandl
         <div className="nt-batch-rows">
           {list.rows.map((row, index) => (
             <div key={row.path} className="nt-batch-row" data-off={!row.on || undefined}>
-              <input type="checkbox" checked={row.on} disabled={!readable(row.name) || (row.info?.state !== "read" && row.info?.state !== "scan")} aria-label={row.name}
+              <input type="checkbox" checked={row.on} disabled={!row.path || (!row.web && !readable(row.name)) || (row.info?.state !== "read" && row.info?.state !== "scan")} aria-label={row.name}
                 onChange={(event) => batch.set(index, { on: event.target.checked })} />
               <span className="nt-batch-what">
                 <small>{row.name}</small>
@@ -144,7 +157,8 @@ export function BatchCard({ batch, parentTitle, pageTitle }: { batch: BatchHandl
                   ? <span className="nt-batch-into"><Icon name="forward" />{t("notes.batch.into", { page: pageTitle(row.match) })}</span>
                   : <input className="nt-batch-name" value={row.title} disabled={!row.on} aria-label={t("notes.batch.label")} onChange={(event) => batch.set(index, { title: event.target.value })} />}
               </span>
-              <span className="nt-batch-pages">{row.info?.kind === "pdf" && row.info.pages ? t("notes.batch.pages", { n: count(row.info.pages) }) : ""}</span>
+              <span className="nt-batch-pages">{row.web ? t("notes.batch.web") : row.info?.kind === "pdf" && row.info.pages ? t("notes.batch.pages", { n: count(row.info.pages) })
+                : row.info?.kind === "table" ? t("notes.batch.rows", { rows: count(row.info.pages), cols: count(row.info.cols ?? 0) }) : ""}</span>
               {(row.why || row.match) && (
                 <span className="nt-batch-why" data-warn={row.why ? true : undefined}>
                   {row.why ?? t("notes.batch.matched")}

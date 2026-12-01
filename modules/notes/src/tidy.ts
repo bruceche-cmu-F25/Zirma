@@ -16,7 +16,7 @@ import { parsePage, setProperty } from "./markdown/index.ts";
 import type { Locale } from "./kept-format.ts";
 import type { TidyState } from "./types.ts";
 import type { NoteFile } from "./material.ts";
-import { mergeGoal, missingOwn, ownLines } from "./merge.ts";
+import { explainGoal, mergeGoal, missingOwn, ownLines, unsourcedLines } from "./merge.ts";
 
 export const TIDY_MIGRATIONS: Migration[] = [{
   id: "note:5",
@@ -55,7 +55,20 @@ ALTER TABLE note_tidy ADD COLUMN pasted TEXT;
 ALTER TABLE note_tidy ADD COLUMN own INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE note_tidy ADD COLUMN altered INTEGER NOT NULL DEFAULT 0;
 `,
+}, {
+  // Explaining a file on a page of its own (notes-study.md 4.4): the permit's mode, how many times the run was told
+  // to fix lines without a source, and the user's own words on how to explain.
+  id: "note:9",
+  sql: `
+ALTER TABLE note_tidy ADD COLUMN mode TEXT;
+ALTER TABLE note_tidy ADD COLUMN tries INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE note_rules ADD COLUMN explain TEXT;
+`,
 }];
+
+/** How many times a run is told to fix the lines of an explained page that have no source before its page waits for
+ * the user instead. */
+const EXPLAIN_TRIES = 2;
 
 /** The tidy task's profile (module-kit jobProfiles): `<module>-<job>`. */
 export const TIDY_PROFILE = "note-tidy";
@@ -104,20 +117,56 @@ export const TIDY_SAMPLE: Record<Locale, string> = {
 - Write in the language of the material.`,
 };
 
+/** The sample of how to explain a file (notes-study.md 4.4): explain it like I am five. The user's to change. */
+export const EXPLAIN_SAMPLE: Record<Locale, string> = {
+  zh: `先一句话说这是什么。
+重点列五到八条，用平常话，每条指回原文。
+讲解像讲给五岁小孩听：先打个比方，再一步一步讲；术语第一次出现时说它是什么意思。
+最后列出值得记住的词，一个一行，说清是什么。
+用中文写，原文里的专有名词可以留着原文。`,
+  en: `First, one line on what it is.
+Five to eight key points in plain words, each pointing back to the source.
+Explain it like I'm five: an analogy first, then step by step; say what a term means the first time it comes up.
+Last, the terms worth remembering, one a line, each saying what it is.
+Write in English.`,
+};
+
 export interface TidyRules { text: string; sample: string; custom: boolean }
 
+/** How the user wants a file explained: their words, or the sample. */
+export function explainRules(world: World, locale: Locale): TidyRules {
+  const said = world.db.prepare("SELECT explain FROM note_rules WHERE one = 1").get()?.explain as string | null | undefined;
+  const sample = EXPLAIN_SAMPLE[locale];
+  return said ? { text: said, sample, custom: true } : { text: sample, sample, custom: false };
+}
+
+/** The user's words on explaining, or null to go back to the sample. */
+export function setExplainRules(world: World, text: string | null, locale: Locale): void {
+  world.tx((db) => {
+    const said = text?.trim() ? text.trim().slice(0, RULES_MAX) : null;
+    // The row holds both texts; one of them back to its sample leaves the other as it is.
+    if (db.prepare("SELECT 1 FROM note_rules WHERE one = 1").get()) db.prepare("UPDATE note_rules SET explain = ?, at = ? WHERE one = 1").run(said, now());
+    else if (said) db.prepare("INSERT INTO note_rules (one, tidy, explain, at) VALUES (1, ?, ?, ?)").run(TIDY_SAMPLE[locale], said, now());
+  });
+}
+
 export function tidyRules(world: World, locale: Locale): TidyRules {
-  const row = world.db.prepare("SELECT tidy FROM note_rules WHERE one = 1").get();
+  const said = world.db.prepare("SELECT tidy FROM note_rules WHERE one = 1").get()?.tidy as string | undefined;
   const sample = TIDY_SAMPLE[locale];
-  return row ? { text: row.tidy as string, sample, custom: true } : { text: sample, sample, custom: false };
+  return said ? { text: said, sample, custom: true } : { text: sample, sample, custom: false };
 }
 
 /** The user's rules, or null to go back to the sample. */
 export function setTidyRules(world: World, text: string | null): void {
   world.tx((db) => {
     const said = text?.trim() ?? "";
-    if (!said) db.prepare("DELETE FROM note_rules WHERE one = 1").run();
-    else db.prepare("INSERT INTO note_rules (one, tidy, at) VALUES (1, ?, ?) ON CONFLICT(one) DO UPDATE SET tidy = excluded.tidy, at = excluded.at").run(said.slice(0, RULES_MAX), now());
+    const explain = db.prepare("SELECT explain FROM note_rules WHERE one = 1").get()?.explain as string | null | undefined;
+    // Back to the sample: the row goes, unless it still holds words on explaining (then it keeps the sample's text,
+    // marked as not the user's by being the sample word for word).
+    if (!said) {
+      if (explain) db.prepare("UPDATE note_rules SET tidy = '', at = ? WHERE one = 1").run(now());
+      else db.prepare("DELETE FROM note_rules WHERE one = 1").run();
+    } else db.prepare("INSERT INTO note_rules (one, tidy, at) VALUES (1, ?, ?) ON CONFLICT(one) DO UPDATE SET tidy = excluded.tidy, at = excluded.at").run(said.slice(0, RULES_MAX), now());
   });
 }
 
@@ -186,6 +235,9 @@ interface Permit {
   material: string | null; pasted: string | null;
   /** How many lines of the user's the page had when they pressed; how many of them the result changed or lost. */
   own: number; altered: number;
+  /** `explain`: a file explained on a page of its own (notes-study.md 4.4); `tries`: times the run was told to fix
+   * lines without a source. */
+  mode: "explain" | null; tries: number;
 }
 
 const toPermit = (row: Record<string, unknown>): Permit => ({
@@ -193,6 +245,7 @@ const toPermit = (row: Record<string, unknown>): Permit => ({
   run: (row.run as string | null) ?? null, state: row.state as Permit["state"], body: (row.body as string | null) ?? null, title: (row.title as string | null) ?? null,
   entry: (row.entry as string | null) ?? null, renamed: (row.renamed as string | null) ?? null, changed: row.changed === 1, at: row.at as string,
   material: (row.material as string | null) ?? null, pasted: (row.pasted as string | null) ?? null, own: Number(row.own ?? 0), altered: Number(row.altered ?? 0),
+  mode: row.mode === "explain" ? "explain" : null, tries: Number(row.tries ?? 0),
 });
 
 const permitById = (world: World, id: string): Permit | null => {
@@ -223,16 +276,18 @@ export function askTidy(world: World, library: Library, input: { page: string; f
   const url = merging ? null : onlyAddress(read.text);
   const named = !isUntitled(titleOf(input.page));
   const own = merging ? ownLines(read.text, pasted).length : 0;
+  // A page that holds only the file: it is explained (notes-study.md 4.4), not merged.
+  const explaining = !!input.material && own === 0 && pasted === null;
   const id = newId();
   world.tx((db) => {
     db.prepare("UPDATE note_tidy SET state = 'closed' WHERE page = ? AND state != 'closed'").run(input.page);
-    db.prepare("INSERT INTO note_tidy (id, page, fp, url, named, state, at, material, pasted, own) VALUES (?, ?, ?, ?, ?, 'running', ?, ?, ?, ?)")
-      .run(id, input.page, read.fp, url, named ? 1 : 0, now(), input.material?.path ?? null, pasted, own);
+    db.prepare("INSERT INTO note_tidy (id, page, fp, url, named, state, at, material, pasted, own, mode) VALUES (?, ?, ?, ?, ?, 'running', ?, ?, ?, ?, ?)")
+      .run(id, input.page, read.fp, url, named ? 1 : 0, now(), input.material?.path ?? null, pasted, own, explaining ? "explain" : null);
     recordDomainEvent(world, { kind: "note.tidy_asked", subject: `note:${input.page}`, actor: "user", payload: { page: input.page } });
   });
   if (merging) {
     const goal = [
-      mergeGoal({ page: input.page, file: input.material ?? null, pasted, locale, own }),
+      explaining ? explainGoal({ page: input.page, file: input.material!, locale, rules: explainRules(world, locale).text }) : mergeGoal({ page: input.page, file: input.material ?? null, pasted, locale }),
       named ? "The user named this page themself: give no title." : "The page has no name yet: give it a short one with `title`.",
     ].join("\n\n");
     return { ok: true, id, goal, title: titleOf(input.page), url: null };
@@ -322,8 +377,24 @@ export function tidyWrite(world: World, library: Library, run: string | null, in
     return "The user changed the page while you worked, so your version was not put in: it waits there for their yes. You are done; do not write it again.";
   };
   if (read.fp !== permit.fp) return hold();
+  // An explained page: every line outside the explained block points back to the file (notes-study.md 4.4). The run
+  // is told which lines do not, and may fix them; after that, its page waits for the user.
+  if (permit.mode === "explain" && permit.material) {
+    const loose = unsourcedLines(body, permit.material);
+    if (loose.length && permit.tries < EXPLAIN_TRIES) {
+      world.tx((db) => db.prepare("UPDATE note_tidy SET tries = tries + 1 WHERE id = ?").run(permit.id));
+      return `Not written yet: ${loose.length} line${loose.length === 1 ? "" : "s"} outside the explained block do${loose.length === 1 ? "es" : ""} not end with a source to ${permit.material}: ${loose.slice(0, 5).map((line) => `"${line.slice(0, 80)}"`).join(", ")}. Move what is your own explaining into the \`> [!explain]\` block, end each line from the file with its source, and write the whole page again with note_tidy.`;
+    }
+    if (loose.length) {
+      world.tx((db) => {
+        db.prepare("UPDATE note_tidy SET state = 'held', body = ?, title = ?, altered = ?, at = ? WHERE id = ?").run(body, title, loose.length, now(), permit.id);
+        recordDomainEvent(world, { kind: "note.tidy_held", subject: `note:${permit.page}`, actor: "alfred", payload: { page: permit.page } });
+      });
+      return `Not written: ${loose.length} lines still have no source. It waits for the user to look at it. You are done; do not write it again.`;
+    }
+  }
   // Merged into the user's own notes: every line of theirs must still be there, word for word (notes-study.md 3.3).
-  if (permit.material || permit.pasted !== null) {
+  else if (permit.material || permit.pasted !== null) {
     const missing = missingOwn(read.text, body, permit.pasted);
     if (missing.length) {
       world.tx((db) => {
@@ -401,6 +472,7 @@ export function tidyStates(world: World): TidyState[] {
       id: permit.id, page: permit.page, run: permit.run,
       ...(permit.material ? { material: permit.material } : {}), ...(permit.pasted !== null ? { pasted: true } : {}),
       ...(permit.material || permit.pasted !== null ? { own: permit.own } : {}),
+      ...(permit.mode ? { mode: permit.mode } : {}),
     };
     if (permit.state === "held") out.push({ ...base, state: "held", ...(permit.altered ? { altered: permit.altered } : {}) });
     else if (permit.state === "done") {

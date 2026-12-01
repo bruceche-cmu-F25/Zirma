@@ -90,6 +90,7 @@ export function NotesFolder({ state, local }: { state: StateResponse; local: boo
         {compile.enabled && <p className="set-note">{t("notes.about.note")}</p>}
         {/* How a pasted page is tidied into a note: the user's own text (docs/design/notes-zirma.md 2.3). */}
         <div className="set-row set-notes-rules"><TidyRules plain="set-button ghost" primary="set-button" /></div>
+        <div className="set-row set-notes-rules"><TidyRules id="notes-explain-rules" kind="explain" plain="set-button ghost" primary="set-button" /></div>
       </div>
     </section>
   );

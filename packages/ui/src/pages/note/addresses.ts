@@ -9,7 +9,7 @@ export type BatchStart = { ok: true; id: string } | { ok: false; reason: "librar
 
 /** A PDF or text file in the notes, as the home node read it (modules/notes material.ts `NoteFile`); `unread` while
  * it is there and not read yet. */
-export interface FileInfo { path: string; kind: "pdf" | "text"; state: "read" | "scan" | "big" | "failed" | "unread"; pages: number; chars?: number }
+export interface FileInfo { path: string; kind: "pdf" | "text" | "table"; state: "read" | "scan" | "big" | "failed" | "unread"; pages: number; cols?: number; chars?: number }
 import type { Client } from "../../api.ts";
 import { useClient } from "../../client.tsx";
 
@@ -29,6 +29,9 @@ export interface NotesAddresses {
   /** Starts a batch of files put on a page, one page each (notes-study.md 4); null when the home node could not be
    * asked. */
   batch(body: { library: string; parent: string; items: Array<{ path: string; title: string; into?: string | null }> }): Promise<BatchStart | null>;
+  /** A web page kept in the notes as a text file, to explain (notes-study.md 4.5); `web_off` when the web is switched
+   * off, `unreadable` when the page could not be read; null when the home node could not be asked. */
+  keepWeb(body: { url: string; page: string | null }): Promise<{ ok: true; name: string; path: string; title: string; file: FileInfo } | { ok: false; reason: "web_off" | "unreadable" | "empty" } | null>;
   /** Shows the notes folder, or one page's file, in the Finder (only on the Mac the home node runs on). */
   reveal(page?: string): Promise<void>;
 }
@@ -49,6 +52,9 @@ export function notesAddresses(api: Pick<Client, "moduleRoute">): NotesAddresses
     },
     async batch(body) {
       try { return (await api.moduleRoute<BatchStart>("/api/notes/batch", body, [409])).body; } catch { return null; }
+    },
+    async keepWeb(body) {
+      try { return (await api.moduleRoute<{ ok: true; name: string; path: string; title: string; file: FileInfo } | { ok: false; reason: "web_off" | "unreadable" | "empty" }>("/api/notes/web", body, [409])).body; } catch { return null; }
     },
     async reveal(page) {
       await api.moduleRoute("/api/notes/reveal", page ? { id: page } : {});

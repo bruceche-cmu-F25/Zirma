@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { CORE_MIGRATIONS, openWorld, submitRun, withCoreContext, type World } from "@zirma/core";
 import { invokeOp, jobProfiles, moduleGuidance, runQuery, runTools } from "@zirma/module-kit";
 import {
-  askTidy, createNotesModule, indexLibrary, isUntitled, listHistory, onlyAddress, openSuggestions, TIDY_PROFILE, TIDY_SAMPLE, tidyStarted, tidyStates,
+  askTidy, createNotesModule, EXPLAIN_SAMPLE, indexLibrary, isUntitled, listHistory, onlyAddress, openSuggestions, TIDY_PROFILE, TIDY_SAMPLE, tidyStarted, tidyStates,
   type AskTidy, type NotesSnapshot,
 } from "../src/index.ts";
 
@@ -249,7 +249,8 @@ test("the tidy task has its own few tools, and no other run is offered note_tidy
 
 test("how to tidy is the user's text: a sample to start with, theirs once changed, the sample again on request", () => {
   const { op, world, module } = setup();
-  const rules = () => runQuery([module], world, "note.rules", {}) as { text: string; sample: string; custom: boolean };
+  // The tidy rules (the answer also carries the words on explaining a file, notes-study.md 4.4).
+  const rules = () => { const { text, sample, custom } = runQuery([module], world, "note.rules", {}) as { text: string; sample: string; custom: boolean }; return { text, sample, custom }; };
   assert.deepEqual(rules(), { text: TIDY_SAMPLE.zh, sample: TIDY_SAMPLE.zh, custom: false });
   const instructions = () => jobProfiles(world, [module])[TIDY_PROFILE].instructions;
   assert.ok(instructions().includes(TIDY_SAMPLE.zh));
@@ -263,6 +264,16 @@ test("how to tidy is the user's text: a sample to start with, theirs once change
   assert.ok(moduleGuidance(world, [module]).includes("会议记录只留结论和待办。"));
   op("note.rules", { tidy: null });
   assert.deepEqual(rules(), { text: TIDY_SAMPLE.zh, sample: TIDY_SAMPLE.zh, custom: false });
+  // How to explain is a second text, the user's too, with its own sample; going back to one sample leaves the other.
+  const explain = () => (runQuery([module], world, "note.rules", {}) as { explain: { text: string; custom: boolean } }).explain;
+  assert.deepEqual([explain().text, explain().custom], [EXPLAIN_SAMPLE.zh, false]);
+  op("note.rules", { explain: "讲给高中生听，不要打比方。" });
+  op("note.rules", { tidy: "只加小标题。" });
+  assert.deepEqual([explain().text, explain().custom, rules().text], ["讲给高中生听，不要打比方。", true, "只加小标题。"]);
+  op("note.rules", { tidy: null });
+  assert.deepEqual([explain().text, rules().custom], ["讲给高中生听，不要打比方。", false]);
+  op("note.rules", { explain: null });
+  assert.equal(explain().custom, false);
   assert.equal((runQuery([setup("en").module], setup("en").world, "note.rules", {}) as { custom: boolean }).custom, false);
 });
 

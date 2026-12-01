@@ -39,19 +39,17 @@ test("which lines came from a file, which says the file disagrees, and how many 
   // The page's Markdown, counted before it is open (the bar over it): the same answer.
   assert.deepEqual(countText(PAGE), { mine: 4, from: 4 });
   assert.deepEqual(countText("- 只有我的一行\n"), { mine: 1, from: 0 });
+  assert.deepEqual(countText("- 点 [[a.pdf#page=2|p.2]]\n\n> [!explain] 讲解\n> 像一屋子人。\n> 第二句。\n\n- 我的\n"), { mine: 1, from: 1 }, "the explained block is Zirma's");
 });
 
-test("a lecture's number is read from a file's name however it is written, and the page's name follows from it", () => {
-  const names = ["第01讲 绪论.pdf", "L02-线代与概率回顾.pdf", "lecture04_logistic.pdf", "第5讲 过拟合.pdf", "06 决策树.pdf", "Week 7 - Neural nets.pdf", "期中复习.pptx", "Lecture12.PCA.pdf", "第 3 课 线性回归.pdf"];
-  assert.deepEqual(names.map(lectureNumber), [1, 2, 4, 5, 6, 7, null, 12, 3]);
-  assert.equal(guessTitle("第01讲 绪论.pdf", "zh"), "第 1 讲 绪论");
-  assert.equal(guessTitle("L02-线代与概率回顾.pdf", "zh"), "第 2 讲 线代与概率回顾");
-  assert.equal(guessTitle("lecture04_logistic.pdf", "en"), "Lecture 4 logistic");
-  assert.equal(guessTitle("06 决策树.pdf", "zh"), "第 6 讲 决策树");
-  assert.equal(guessTitle("期中复习.pptx", "zh"), "期中复习");
-  assert.equal(guessTitle("Lecture12.PCA.pdf", "en"), "Lecture 12 PCA");
-  // "Linear" is not lecture "inear".
-  assert.equal(lectureNumber("Linear models.pdf"), null);
+test("a name's number is its first number, for order and matching; a new page is named after its file", () => {
+  const names = ["第01讲 绪论.pdf", "L02-线代与概率回顾.pdf", "lecture04_logistic.pdf", "Chapter 5.pdf", "06 决策树.pdf", "期中复习.pptx", "Attention Is All You Need.pdf"];
+  assert.deepEqual(names.map(lectureNumber), [1, 2, 4, 5, 6, null, null]);
+  assert.equal(guessTitle("第01讲 绪论.pdf"), "第01讲 绪论");
+  assert.equal(guessTitle("L02-线代与概率回顾.pdf"), "L02 线代与概率回顾");
+  assert.equal(guessTitle("lecture04_logistic.pdf"), "lecture04 logistic");
+  assert.equal(guessTitle("Attention Is All You Need.pdf"), "Attention Is All You Need");
+  assert.deepEqual(fileTarget("成绩.csv#row=42"), { name: "成绩.csv", page: null, row: 42 });
 });
 
 test("a file is matched to the one page with its lecture's number, and files are put in lecture order", () => {

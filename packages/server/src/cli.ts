@@ -31,6 +31,7 @@ import { watchReminders } from "./reminders.ts";
 import { moveRenamedFolders } from "./rename.ts";
 import { hostModules } from "./module-host.ts";
 import { readPdfPages } from "./pdf.ts";
+import { readPage } from "./web/read.ts";
 
 // The notes module needs the data directory for its default library, so the list is made once that is known.
 const baseModules = [todoModule, calendarModule, mailModule, linksModule];
@@ -59,7 +60,9 @@ function defaultNotesRoot(dataDir: string, env: NodeJS.ProcessEnv = process.env)
 }
 
 // The notes read the PDFs put in pages with the app's own PDF reader (pdf.ts), so nothing needs installing.
-const notesModule = createNotesModule({ defaultRoot: defaultNotesRoot(dataDir), onMoved: (world, from, to) => { moveNoteSources(world, from, to); }, readPdf: (bytes, options) => readPdfPages(bytes, options) });
+const notesModule = createNotesModule({ defaultRoot: defaultNotesRoot(dataDir), onMoved: (world, from, to) => { moveNoteSources(world, from, to); }, readPdf: (bytes, options) => readPdfPages(bytes, options),
+  // Web pages to explain are read with the same careful reader as web_fetch (public addresses only, limits on time and size).
+  readWeb: (url) => readPage(url) });
 // A goal is a folder of the notes (docs/design/goals.md 4.1): the goals module reads and writes through the notes' library.
 const MODULES = [...baseModules, notesModule, createGoalsModule({ notes: notesModule, onMoved: (world, from, to) => { moveNoteSources(world, from, to); } })];
 // What joins them: calendar events become todos by themselves (which ones is the user's choice, on the Todos page),

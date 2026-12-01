@@ -270,17 +270,17 @@ for (const locale of ["en", "zh"]) {
     // The same text is in Settings, under the notes: restored to the sample there.
     await page.locator(".attach-chip button").click();
     await page.keyboard.press("Meta+,");
-    const setting = page.locator(".set-notes-rules textarea");
+    const setting = page.locator(".set-notes-rules").first().locator("textarea");
     await setting.waitFor();
     await setting.scrollIntoViewIfNeeded();
     assert.equal(await setting.inputValue(), words.rule);
     await shot(page, "settings");
     await page.setViewportSize({ width: 720, height: 700 });
     await setting.scrollIntoViewIfNeeded();
-    const foot = await page.locator(".set-notes-rules .nt-rules-foot > *").evaluateAll((all) => all.map((one) => { const box = one.getBoundingClientRect(); return { x: box.x, y: box.y, width: box.width, height: box.height }; }));
+    const foot = await page.locator(".set-notes-rules").first().locator(".nt-rules-foot > *").evaluateAll((all) => all.map((one) => { const box = one.getBoundingClientRect(); return { x: box.x, y: box.y, width: box.width, height: box.height }; }));
     for (let i = 0; i < foot.length; i++) for (let j = i + 1; j < foot.length; j++) assert.ok(apart(foot[i], foot[j]), `the rules' note and buttons ${i}, ${j} in Settings`);
     await shot(page, "settings-w720");
-    await page.locator(".set-notes-rules .set-button.ghost").click();
+    await page.locator(".set-notes-rules").first().locator(".set-button.ghost").click();
     await until(async () => (await setting.inputValue()).length > 100, "the sample is back");
     await page.setViewportSize({ width: 1180, height: 790 });
 
