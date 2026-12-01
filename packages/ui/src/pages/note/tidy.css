@@ -96,6 +96,15 @@
 .nt-connect-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 2px 6px 8px; padding: 8px 10px; border-radius: 10px; background: var(--wash); }
 .nt-connect-bar > span { display: inline-flex; align-items: center; gap: 6px; flex: 1 1 100%; min-width: 0; color: var(--ink); font-size: .8125rem; overflow-wrap: anywhere; }
 .nt-connect-bar > span svg { flex: none; width: 14px; height: 14px; color: var(--alf); }
+/* The 规整 name: two lines at most, a click shows its pages; then what to do next. */
+.nt-connect-name { display: flex; align-items: flex-start; gap: 6px; flex: 1 1 100%; min-width: 0; padding: 0; border: 0; background: none; color: var(--ink); font: inherit; font-size: .8125rem; text-align: left; cursor: pointer; }
+.nt-connect-name svg { flex: none; width: 14px; height: 14px; margin-top: 2px; color: var(--alf); }
+.nt-connect-name > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.nt-connect-name[aria-expanded="true"] > span { -webkit-line-clamp: unset; }
+.nt-connect-pages { flex: 1 1 100%; display: grid; gap: 1px; margin: 0; padding: 0 0 0 20px; list-style: none; }
+.nt-connect-pages button { width: 100%; padding: 2px 0; border: 0; background: none; color: var(--copy, var(--ink)); font: inherit; font-size: .8125rem; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.nt-connect-pages button:hover { color: var(--alf); }
+.nt-connect-next { flex: 1 1 100%; margin: 0; color: var(--muted); font-size: .75rem; line-height: 1.45; }
 .nt-connect-name { width: 100%; height: 34px; padding: 0 10px; border: 0; border-radius: 9px; background: var(--paper); box-shadow: inset 0 0 0 1px var(--line-soft); color: var(--ink); font: inherit; font-size: .875rem; outline: none; }
 .nt-connect-name:focus { box-shadow: inset 0 0 0 1.5px var(--alf); }
 .nt-connect-ask { font-family: inherit; }
@@ -120,3 +129,9 @@ button.nt-queue-name { cursor: pointer; text-decoration: underline; text-decorat
 /* A menu item with a hint under it (Notes.tsx: 规整 and ⌘-click). */
 .nt-menu .nt-menu-two { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
 .nt-menu .nt-menu-two small { color: var(--muted); font-size: .75rem; font-weight: 400; }
+
+/* Choosing pages to 规整 (Notes.tsx Tree `choosing`): a box before each page to tick; a click picks the page. */
+.nt-node[data-choosing] .nt-node-main::before { content: ""; flex: none; width: 14px; height: 14px; margin-right: 2px; border-radius: 4px; box-shadow: inset 0 0 0 1.5px var(--line); }
+.nt-node[data-choosing][data-chosen] .nt-node-main::before { background: var(--alf) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M3.5 7.2l2.3 2.3 4.7-4.9' fill='none' stroke='white' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 14px no-repeat; box-shadow: none; }
+.nt-connect-bar .nt-connect-name, .nt-connect-bar .nt-connect-name:hover { height: auto; background: none; box-shadow: none; }
+.nt-connect-bar .nt-connect-name:focus-visible { outline: 2px solid var(--alf); outline-offset: 2px; border-radius: 6px; }
