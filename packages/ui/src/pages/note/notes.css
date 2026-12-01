@@ -373,3 +373,26 @@ button.nt-ref:hover { background: var(--alf); color: var(--on-alf); }
 .nt-answer .nt-ghost { box-shadow: none; background: none; color: var(--copy); }
 .nt-answer .nt-ghost:hover { background: var(--wash); color: var(--ink); }
 .nt-answer .nt-btn:disabled { opacity: .45; cursor: default; }
+
+/* Printing a note (print.ts): only the copy of the open page, in print colours, the app hidden. */
+#nt-print { display: none; }
+@media print {
+  html[data-print="note"] body > :not(#nt-print) { display: none !important; }
+  html[data-print="note"], html[data-print="note"] body { height: auto !important; overflow: visible !important; background: #fff !important; }
+  #nt-print {
+    display: block;
+    --ink: #111; --copy: #222; --muted: #666; --wash: #f2f2f0; --paper: #fff; --line: #ccc; --line-soft: #ddd; --alf: #2f5bd3;
+    color: var(--ink); background: #fff; font-size: 11pt; line-height: 1.6;
+    /* The bullets, the bar beside a file's lines and the explained block are drawn as backgrounds, which printing
+     * leaves out unless told to keep them. */
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
+  #nt-print .nt-print-title { margin: 0 0 14pt; font-size: 20pt; font-weight: 700; line-height: 1.25; }
+  #nt-print .nt-doc { min-height: 0; padding: 0; }
+  #nt-print h2, #nt-print h3, #nt-print h4 { break-after: avoid; }
+  #nt-print .nt-callout, #nt-print blockquote, #nt-print pre, #nt-print table, #nt-print img { break-inside: avoid; }
+  /* What only means something on screen: the buttons beside things, the dots of the drag handles. */
+  #nt-print button:not(.nt-pn), #nt-print .nt-add, #nt-print .ProseMirror-separator, #nt-print .ProseMirror-trailingBreak { display: none !important; }
+  #nt-print a { color: var(--alf); }
+  @page { margin: 18mm 16mm; }
+}

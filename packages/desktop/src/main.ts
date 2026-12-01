@@ -635,6 +635,13 @@ async function restartZirma(): Promise<void> {
 function appMenu(): void {
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     { role: "appMenu" },
+    {
+      // ⌘P: the page prints what it shows (a note prints the note alone, notes/print.ts), through the system's dialog,
+      // which also saves a PDF.
+      label: say("mac.file"), submenu: [
+        { label: say("mac.print"), accelerator: "CmdOrCtrl+P", click: () => { if (main && !main.isDestroyed()) main.webContents.send("print"); } },
+      ],
+    },
     { role: "editMenu" },
     {
       label: say("mac.view"), submenu: [

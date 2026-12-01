@@ -24,6 +24,7 @@ import { BatchCard, BatchLine, useBatch } from "./Batch.tsx";
 import { guessTitle } from "./study.ts";
 import { ImportCard } from "./Import.tsx";
 import { useConnect } from "./Connect.tsx";
+import { usePrintNote } from "./print.ts";
 import { pastedWords } from "../../shell/pasted.ts";
 import type { PageLine } from "../../shell/about.ts";
 import { useAnswer } from "./answer.tsx";
@@ -439,6 +440,8 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
   const connect = useConnect({ pages: yours, line, library: snapshot?.library.id, notes, connects: snapshot?.connects ?? [], at, onOpen: (id) => void openPage(id) });
   /** "Import" (notes-study.md 4.2): files and addresses to explain, and where their pages go. */
   const [importing, setImporting] = useState(false);
+  // ⌘P, the menu's 打印, the Mac app's File → Print: the open page alone (print.ts).
+  usePrintNote(detail && detail.id === at ? detail.title : null);
   const study = useStudy({
     detail, offer, setNote: tidying.setNote, failed: (error) => tell.failed(error),
     tidyWith: (pasted) => { if (!detail) return; offer(detail.id, pasted); void tidyNow(pasted); },
@@ -754,6 +757,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
             <button type="button" className="nt-ib" onClick={() => setMenu(menu === "more" ? null : "more")} aria-label={t("notes.more")} aria-expanded={menu === "more"}><Icon name="more" /></button>
             {menu === "more" && <div className="nt-menu" role="menu">
               <button type="button" role="menuitem" onClick={() => void showMarkdown()}>{t("notes.markdown")}</button>
+              {page?.file && <button type="button" role="menuitem" onClick={() => { setMenu(null); requestAnimationFrame(() => window.print()); }}>{t("notes.print")}</button>}
               {page && !page.zirma && <button type="button" role="menuitem" className="nt-help-item" onClick={() => { setMenu(null); setHelp(true); }}>{t("notes.help.open")}</button>}
               {page && !page.zirma && <button type="button" role="menuitem" onClick={() => { setMenu(null); void newPage(page.id); }}>{t("notes.newSub")}</button>}
               {page && !page.zirma && page.file && <button type="button" role="menuitem" onClick={() => setMenu("icon")}>{detail?.icon ? t("notes.icon.change") : t("notes.icon.add")}</button>}
