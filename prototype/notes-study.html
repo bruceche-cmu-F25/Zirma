@@ -1,0 +1,942 @@
+<!doctype html>
+<!--
+  Zirma: Notes and files (2026-11-30, v0.4). A prototype for docs/design/notes-study.md (v0.4: sections 4 and 5 not
+  approved yet).
+  No build step; the pages and the slides are made up, and scripts stand in for the model.
+    Slides   a lecture page with your own notes; "Drop the slides" puts a PDF in it and the row at the top offers to
+             tidy the page with it. Your lines stay word for word; lines from the slides carry p.N at the end (a link
+             to that page of the PDF) and read a shade lighter. "Only mine" folds them away. Undo, the original, and
+             a result held back when you typed meanwhile, as in Z2.
+    Import   (v0.5) "Import": files and web addresses, where to put them, a list first, then a queue that writes
+             one page per item, explained: one line, key points pointing back to the source, an "explained" block in
+             Zirma's own words (ELI5, the user's editable "how to explain"), terms. A paper, a handout, a CSV, a page.
+    Connect  (v0.5) ⌘-click pages in the tree (or a page's "..."): a conversation that answers only from them, every
+             line with its source; "Save as a page" turns the pages and the talk into a page of the user's.
+  The interface switches between Chinese and English; the notes and slides are Chinese only.
+-->
+<html lang="zh-CN" data-theme="paper">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Zirma：笔记和文件</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="tokens.css">
+<style>
+:root {
+  --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Segoe UI", sans-serif;
+  --mono: "SF Mono", ui-monospace, Menlo, monospace;
+  --ease: cubic-bezier(.23, 1, .32, 1);
+  --side: color-mix(in oklch, var(--wash) 55%, var(--bg));
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; }
+body { height: 100dvh; display: flex; flex-direction: column; background: var(--paper); color: var(--ink); font: 15px/1.6 var(--sans); overflow: hidden; -webkit-font-smoothing: antialiased; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; border: 0; background: none; padding: 0; text-align: inherit; }
+button:disabled { cursor: default; opacity: .45; }
+h1, h2, h3, p, ul { margin: 0; padding: 0; }
+svg.i { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+:focus-visible { outline: 2px solid var(--alf); outline-offset: 2px; }
+.zm { color: var(--alf); }
+
+/* ── The prototype's own strip ── */
+.proto { flex: none; display: flex; align-items: center; gap: 4px; padding: 6px 10px; background: var(--ink); color: var(--bg); font-size: 12px; overflow-x: auto; white-space: nowrap; scrollbar-width: none; }
+.proto b { flex: none; padding: 0 6px; }
+.proto .lab { flex: none; padding: 0 4px 0 10px; opacity: .6; }
+.proto button { flex: none; height: 26px; display: inline-flex; align-items: center; padding: 0 10px; border-radius: 8px; color: var(--bg); opacity: .72; }
+.proto button:hover { opacity: 1; }
+.proto button[aria-pressed="true"] { background: var(--bg); color: var(--ink); opacity: 1; }
+
+/* ── Frame ── */
+.stage { flex: 1; min-height: 0; display: flex; justify-content: center; }
+.app { position: relative; flex: 1; min-width: 0; display: flex; background: var(--bg); container: app / inline-size; }
+.stage[data-narrow] .app { flex: none; width: 390px; box-shadow: 0 0 0 1px var(--line); }
+.ib { flex: none; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 8px; color: var(--muted); }
+.ib:hover { background: var(--wash); color: var(--ink); }
+.ib svg { width: 17px; height: 17px; }
+.btn { flex: none; height: 28px; display: inline-flex; align-items: center; gap: 6px; padding: 0 11px; border-radius: 8px; font-size: .8125rem; background: var(--raise); box-shadow: 0 0 0 1px var(--line); white-space: nowrap; }
+.btn:hover:not(:disabled) { background: var(--wash); }
+.btn.pri { background: var(--alf-solid); color: var(--on-alf); box-shadow: none; }
+.btn.pri:hover:not(:disabled) { background: var(--alf-solid); filter: brightness(1.06); }
+.btn.ghost { box-shadow: none; background: none; color: var(--copy); }
+.btn.ghost:hover { background: var(--wash); }
+
+/* ── Side ── */
+.side { flex: none; width: 248px; display: flex; flex-direction: column; background: var(--side); border-right: 1px solid var(--line-soft); }
+.side-head { flex: none; display: flex; align-items: center; height: 48px; padding: 0 8px 0 16px; }
+.side-head b { flex: 1; font-size: .875rem; font-weight: 600; }
+.side-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 0 8px 16px; }
+.lab { display: flex; align-items: center; gap: 6px; height: 34px; padding: 14px 8px 0; color: var(--muted); font-size: .75rem; }
+.lab svg { width: 13px; height: 13px; }
+.node { position: relative; display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 6px 0 calc(6px + var(--d, 0) * 16px); border-radius: 8px; color: var(--copy); font-size: .875rem; cursor: pointer; user-select: none; }
+.node:hover { background: var(--wash); color: var(--ink); }
+.node[aria-current="true"] { background: var(--wash); color: var(--ink); font-weight: 600; }
+.node .ic { flex: none; width: 18px; height: 18px; display: grid; place-items: center; color: var(--muted); }
+.node .ic svg { width: 15px; height: 15px; }
+.node .nm { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.node .dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--alf); }
+.node .dot.live { animation: pulse 1s ease-in-out infinite; }
+.node.fresh { animation: flash 1.6s var(--ease); }
+.scrim { display: none; }
+
+/* ── Main ── */
+.main { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.top { flex: none; display: flex; align-items: center; gap: 2px; height: 48px; padding: 0 10px; }
+.crumbs { flex: 1; min-width: 0; display: flex; align-items: center; overflow: hidden; color: var(--muted); font-size: .875rem; white-space: nowrap; }
+.crumbs button { min-width: 0; display: inline-flex; align-items: center; height: 28px; padding: 0 6px; border-radius: 6px; overflow: hidden; text-overflow: ellipsis; }
+.crumbs button:hover { background: var(--wash); color: var(--ink); }
+.crumbs button:last-child { color: var(--ink); }
+.crumbs .sl { flex: none; padding: 0 1px; color: var(--line); }
+.only-narrow { display: none !important; }
+.scroll { flex: 1; min-height: 0; overflow-y: auto; }
+.doc { max-width: 740px; margin: 0 auto; padding: 32px 56px 160px; }
+.picon { width: 44px; height: 44px; display: grid; place-items: center; margin: 0 0 6px -4px; color: var(--ink); }
+.picon svg { width: 34px; height: 34px; stroke-width: 1.3; }
+.ttl { font-size: 2rem; font-weight: 700; line-height: 1.25; letter-spacing: -.01em; word-break: break-word; }
+.meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 8px 0 16px; color: var(--muted); font-size: .8125rem; }
+.meta .zm { width: 15px; height: 15px; }
+.meta .lk { color: var(--alf); }
+.meta .lk:hover { text-decoration: underline; }
+.sw { display: inline-flex; align-items: center; gap: 7px; height: 26px; padding: 0 8px 0 6px; border-radius: 7px; color: var(--copy); }
+.sw:hover { background: var(--wash); }
+.sw i { position: relative; width: 26px; height: 16px; border-radius: 8px; background: var(--line); transition: background 160ms var(--ease); }
+.sw i::after { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: var(--raise); transition: transform 160ms var(--ease); }
+.sw[aria-checked="true"] i { background: var(--alf-solid); }
+.sw[aria-checked="true"] i::after { transform: translateX(10px); }
+
+/* blocks */
+.blk { position: relative; display: flex; align-items: flex-start; gap: 6px; padding: 1px 0 1px calc(var(--d, 0) * 22px); }
+.blk.h { margin-top: 18px; font-size: 1.1875rem; font-weight: 650; line-height: 1.45; }
+.blk.h:first-child, .file + .blk.h { margin-top: 4px; }
+.bul { flex: none; width: 18px; height: 1.6em; display: grid; place-items: center; color: var(--ink); }
+.bul::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+.ed { flex: 1; min-width: 0; outline: none; white-space: pre-wrap; word-break: break-word; }
+.blk.m .ed { color: var(--copy); }
+.blk.m .bul { color: var(--muted); }
+.blk.m::before { content: ""; position: absolute; left: calc(var(--d, 0) * 22px - 8px); top: 4px; bottom: 4px; width: 2px; border-radius: 1px; background: color-mix(in oklch, var(--alf) 38%, transparent); }
+.blk.w::before { background: var(--warm); }
+.blk.w .ed .wl { color: var(--warm); font-weight: 600; margin-right: 4px; }
+.pn { display: inline-block; height: 18px; margin-left: 6px; padding: 0 5px; border-radius: 5px; background: var(--wash); color: var(--copy); font-size: .6875rem; font-weight: 600; line-height: 18px; vertical-align: 1px; white-space: nowrap; cursor: pointer; user-select: none; }
+.pn:hover { background: var(--alf-soft); color: var(--alf); }
+.s { display: inline-block; min-width: 17px; height: 17px; margin-left: 4px; padding: 0 4px; border-radius: 5px; background: var(--alf-soft); color: var(--alf); font-size: .6875rem; font-weight: 650; line-height: 17px; text-align: center; vertical-align: 1px; cursor: pointer; }
+.s:hover { background: var(--alf-solid); color: var(--on-alf); }
+.s + .pn { margin-left: 3px; }
+.sub-hide .blk.m { display: none; }
+
+/* a file in a page */
+.file { display: flex; align-items: center; gap: 10px; margin: 4px 0 10px; padding: 8px 10px; border-radius: 10px; background: var(--raise); box-shadow: 0 0 0 1px var(--line-soft); cursor: pointer; user-select: none; }
+.file:hover { box-shadow: 0 0 0 1px var(--line); }
+.file > svg { width: 22px; height: 22px; color: var(--muted); }
+.file .ft { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.4; }
+.file .ft b { font-size: .875rem; font-weight: 600; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.file .ft span { color: var(--muted); font-size: .75rem; }
+.file.new { animation: flash 1.6s var(--ease); }
+
+/* the row at the top of the page (Z2's .tidy) */
+.tidy { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0 0 14px; padding: 8px 8px 8px 12px; border-radius: 12px; background: var(--alf-soft); font-size: .875rem; line-height: 1.5; }
+.tidy > svg.zm { width: 16px; height: 16px; }
+.tidy .go { flex: 1 1 13em; min-width: 0; }
+.tidy .go b { font-weight: 600; }
+.tidy .acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-left: auto; }
+.tidy .sub { flex-basis: 100%; color: var(--muted); font-size: .75rem; }
+.tidy .bar { flex-basis: 100%; height: 3px; border-radius: 2px; background: color-mix(in oklch, var(--alf) 14%, transparent); overflow: hidden; }
+.tidy .bar i { display: block; height: 100%; background: var(--alf); transition: width 300ms var(--ease); }
+.tidy.busy > svg.zm { animation: pulse 1.1s ease-in-out infinite; }
+.tidy.warn { background: color-mix(in oklch, var(--warm) 14%, var(--bg)); }
+
+/* sub-pages and sources at the end of a page */
+.sec { margin-top: 32px; }
+.sec h3 { margin-bottom: 4px; color: var(--muted); font-size: .75rem; font-weight: 500; }
+.pr { width: calc(100% + 16px); margin-left: -8px; min-width: 0; display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 4px 8px; border-radius: 8px; color: var(--copy); font-size: .875rem; }
+.pr:hover { background: var(--wash); color: var(--ink); }
+.pr .ic { flex: none; width: 18px; display: grid; place-items: center; color: var(--muted); }
+.pr .ic svg { width: 15px; height: 15px; }
+.pr .nm { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.pr .num { flex: none; width: 18px; color: var(--alf); font-size: .75rem; font-weight: 650; text-align: center; }
+.pr .dim { flex: none; color: var(--muted); font-size: .75rem; }
+
+/* v0.5: an explained block, the tree's selection, the conversation panel */
+.ex { margin: 10px 0 12px; padding: 10px 12px 10px 14px; border-radius: 10px; background: color-mix(in oklch, var(--alf) 7%, var(--bg)); border-left: 3px solid color-mix(in oklch, var(--alf) 45%, transparent); }
+.ex-h { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; color: var(--alf); font-size: .75rem; font-weight: 600; }
+.ex-h svg { width: 13px; height: 13px; }
+.ex p { margin: 0 0 6px; }
+.ex p:last-child { margin-bottom: 0; }
+.sub-hide .ex { display: none; }
+.wk { display: inline-block; height: 18px; margin-left: 5px; padding: 0 5px; border-radius: 5px; background: var(--alf-soft); color: var(--alf); font-size: .6875rem; font-weight: 600; line-height: 18px; vertical-align: 1px; white-space: nowrap; cursor: pointer; }
+.node[data-sel] { background: var(--alf-soft); color: var(--ink); }
+.selbar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 6px 0 2px; padding: 6px 8px; border-radius: 9px; background: var(--alf-soft); font-size: .75rem; }
+.selbar span { flex: 1; min-width: 0; }
+.selbar button { height: 24px; padding: 0 8px; border-radius: 6px; font-size: .75rem; }
+.selbar .go2 { background: var(--alf-solid); color: var(--on-alf); }
+.panel { position: absolute; z-index: 25; top: 0; right: 0; bottom: 0; width: min(400px, 100%); display: flex; flex-direction: column; background: var(--raise); border-left: 1px solid var(--line); box-shadow: var(--shadow); }
+.ph { flex: none; display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 6px 8px 6px 14px; border-bottom: 1px solid var(--line-soft); }
+.ph .scopechip { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 9px; border-radius: 8px; background: var(--alf-soft); color: var(--alf); font-size: .8125rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ph .scopechip svg { flex: none; width: 13px; height: 13px; }
+.msgs { flex: 1; min-height: 0; overflow-y: auto; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+.msg { max-width: 92%; padding: 8px 11px; border-radius: 12px; font-size: .875rem; line-height: 1.6; overflow-wrap: anywhere; }
+.msg.me { align-self: flex-end; background: var(--wash); }
+.msg.z { align-self: flex-start; background: var(--paper); }
+.msg.z ul { margin: 4px 0 0; padding-left: 18px; }
+.msg .out { color: var(--warm); font-weight: 600; }
+.pf { flex: none; padding: 8px 10px 10px; border-top: 1px solid var(--line-soft); }
+.quick { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.quick button { height: 26px; padding: 0 10px; border-radius: 13px; background: var(--paper); box-shadow: 0 0 0 1px var(--line); color: var(--copy); font-size: .75rem; }
+.pin { display: flex; gap: 6px; }
+.pin input { flex: 1; min-width: 0; height: 36px; padding: 0 10px; border: 0; border-radius: 10px; background: var(--paper); box-shadow: inset 0 0 0 1px var(--line-soft); outline: none; }
+.imp-files { display: flex; flex-direction: column; gap: 4px; }
+.imp-files div { display: flex; align-items: center; gap: 8px; font-size: .8125rem; }
+.imp-files svg { width: 16px; height: 16px; color: var(--muted); }
+
+/* Cards: a picker (the app's own Select, not a native one), fields */
+.fl-lab { display: block; margin: 14px 0 5px; color: var(--muted); font-size: .75rem; }
+.sel { position: relative; }
+.sel-btn { width: 100%; height: 34px; display: flex; align-items: center; gap: 8px; padding: 0 10px; border-radius: 9px; background: var(--paper); box-shadow: inset 0 0 0 1px var(--line-soft); font-size: .875rem; text-align: left; }
+.sel-btn span { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.sel-btn svg { width: 13px; height: 13px; color: var(--muted); transform: rotate(90deg); }
+.sel-list { position: absolute; z-index: 5; left: 0; right: 0; top: 38px; padding: 4px; border-radius: 10px; background: var(--raise); box-shadow: var(--shadow), 0 0 0 1px var(--line); }
+.sel-list .opt { width: 100%; display: block; height: 32px; padding: 0 10px; border-radius: 7px; font-size: .875rem; text-align: left; }
+.sel-list .opt:hover, .sel-list .opt[aria-selected="true"] { background: var(--wash); }
+.way-text { width: 100%; margin-top: 8px; padding: 9px 10px; border: 0; border-radius: 9px; background: var(--paper); box-shadow: inset 0 0 0 1px var(--line-soft); color: var(--ink); font: inherit; font-size: .8125rem; line-height: 1.6; resize: vertical; outline: none; }
+.way-title { width: 100%; height: 34px; padding: 0 10px; border: 0; border-radius: 9px; background: var(--paper); box-shadow: inset 0 0 0 1px var(--line-soft); font-size: .875rem; outline: none; }
+.way-text:focus, .way-title:focus, .way-save input:focus { box-shadow: inset 0 0 0 1.5px var(--alf); }
+.way-save { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: 6px; color: var(--muted); font-size: .75rem; }
+.way-save span { flex: 1; min-width: 0; }
+.way-save input { flex: 1 1 10em; min-width: 0; height: 30px; padding: 0 9px; border: 0; border-radius: 8px; background: var(--paper); box-shadow: inset 0 0 0 1px var(--line-soft); font-size: .8125rem; outline: none; }
+/* (pages of Zirma's layer) */
+.rv h2 { margin: 26px 0 6px; font-size: 1.1875rem; font-weight: 650; }
+.rv h4 { margin: 12px 0 2px; color: var(--muted); font-size: .8125rem; font-weight: 600; }
+.zl { position: relative; display: flex; align-items: flex-start; gap: 6px; padding: 1px 30px 1px 0; border-radius: 6px; }
+.zl .tx { flex: 1; min-width: 0; word-break: break-word; }
+.zl .x { position: absolute; top: 2px; right: 2px; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 6px; color: var(--muted); opacity: 0; }
+.zl:hover .x, .zl .x:focus-visible { opacity: 1; }
+@media (hover: none) { .zl .x { opacity: .55; } }
+.zl .x:hover { background: var(--wash); color: var(--ink); }
+.zl .x svg { width: 14px; height: 14px; }
+.zl .q { color: var(--copy); }
+.zl .wl { color: var(--warm); font-weight: 600; margin-right: 4px; }
+.lec { margin: 2px 0; border-radius: 8px; }
+.lec > button { width: 100%; display: flex; align-items: baseline; gap: 8px; padding: 5px 4px; border-radius: 8px; text-align: left; }
+.lec > button:hover { background: var(--wash); }
+.lec > button svg { flex: none; width: 12px; height: 12px; color: var(--muted); align-self: center; transition: transform 160ms var(--ease); }
+.lec[data-open] > button svg { transform: rotate(90deg); }
+.lec > button b { flex: none; font-weight: 600; }
+.lec > button span { flex: 1; min-width: 0; color: var(--muted); font-size: .875rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.lec[data-open] > button span { display: none; }
+.lec .in { padding: 0 0 6px 20px; }
+.qa summary { cursor: pointer; color: var(--copy); }
+.qa summary::marker { color: var(--muted); }
+.qa .ans { margin: 2px 0 6px 16px; color: var(--copy); font-size: .875rem; }
+.tag { display: inline-block; padding: 0 6px; border-radius: 5px; background: var(--wash); color: var(--muted); font-size: .6875rem; font-weight: 600; line-height: 18px; vertical-align: 1px; }
+
+/* ── The line at the bottom ── */
+.ask { position: absolute; left: 0; right: 0; bottom: 0; z-index: 10; display: flex; justify-content: center; padding: 26px 16px 14px; pointer-events: none; background: linear-gradient(to bottom, transparent, var(--bg) 24px); }
+.askbox { pointer-events: auto; width: min(640px, 100%); display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 8px 0 14px; border-radius: 14px; background: var(--raise); box-shadow: var(--shadow), 0 0 0 1px var(--line); }
+.askbox svg { color: var(--muted); }
+.askbox input { flex: 1; min-width: 0; border: 0; outline: none; background: none; }
+.askbox input::placeholder { color: var(--muted); }
+
+/* ── Menus, pop-up cards, toast ── */
+.pop { position: fixed; z-index: 50; min-width: 190px; padding: 6px; border-radius: 12px; background: var(--raise); box-shadow: var(--shadow), 0 0 0 1px var(--line); }
+.mi { width: 100%; display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 10px; border-radius: 8px; font-size: .875rem; white-space: nowrap; }
+.mi:hover:not(:disabled) { background: var(--wash); }
+.mi svg { width: 16px; height: 16px; color: var(--muted); }
+.modal { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 16px; background: oklch(0 0 0 / .16); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.card { width: min(600px, 100%); max-height: 84vh; display: flex; flex-direction: column; border-radius: 16px; background: var(--raise); box-shadow: var(--shadow), 0 0 0 1px var(--line-soft); }
+.card .hh { flex: none; display: flex; align-items: center; gap: 8px; min-height: 52px; padding: 8px 8px 8px 18px; border-bottom: 1px solid var(--line-soft); }
+.card .hh b { flex: 1; min-width: 0; font-size: .9375rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.card .bd { flex: 1; min-height: 0; overflow-y: auto; padding: 12px 18px; }
+.card .ft { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px 12px 18px; border-top: 1px solid var(--line-soft); }
+.card .ft { justify-content: flex-end; }
+.card .ft .say { flex: 1 1 100%; min-width: 0; color: var(--muted); font-size: .8125rem; line-height: 1.45; }
+.card .ft .say:empty { display: none; }
+.card pre { margin: 0; font: .8125rem/1.65 var(--mono); white-space: pre-wrap; word-break: break-word; }
+.card .slide { padding: 14px 16px; border-radius: 10px; background: var(--paper); font-size: .9375rem; line-height: 1.7; white-space: pre-wrap; }
+.card .note { margin-bottom: 8px; color: var(--muted); font-size: .8125rem; }
+.scope { display: flex; flex-direction: column; gap: 2px; }
+.scope div { display: flex; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line-soft); font-size: .875rem; }
+.scope div:last-child { border-bottom: 0; }
+.scope span { flex: 1; color: var(--copy); }
+.scope b { font-weight: 600; }
+/* the batch list */
+.fl { display: flex; flex-direction: column; }
+.fr { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; align-items: start; gap: 2px 10px; padding: 8px 0; border-bottom: 1px solid var(--line-soft); }
+.fr:last-child { border-bottom: 0; }
+.fr input[type=checkbox] { margin: 4px 0 0; width: 16px; height: 16px; accent-color: var(--alf-solid); }
+.fr .fn { min-width: 0; display: flex; flex-direction: column; }
+.fr .fn small { color: var(--muted); font-size: .75rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.fr .fn input { width: 100%; height: 28px; margin-top: 2px; padding: 0 8px; border: 0; border-radius: 7px; background: var(--field, var(--paper)); box-shadow: inset 0 0 0 1px var(--line-soft); font-size: .875rem; outline: none; }
+.fr .fn input:focus { box-shadow: inset 0 0 0 1.5px var(--alf); }
+.fr .fn .to { display: flex; align-items: center; gap: 6px; height: 28px; margin-top: 2px; font-size: .875rem; }
+.fr .fn .to svg { width: 14px; height: 14px; color: var(--muted); }
+.fr .pg { color: var(--muted); font-size: .75rem; white-space: nowrap; padding-top: 3px; }
+.fr .why { grid-column: 2 / 4; color: var(--muted); font-size: .75rem; }
+.fr .why.warn { color: var(--warm); }
+.fr.off .fn, .fr.off .pg { opacity: .55; }
+.toast { position: absolute; left: 50%; bottom: 74px; z-index: 40; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; width: max-content; max-width: calc(100% - 32px); padding: 7px 8px 7px 14px; border-radius: 12px; background: var(--ink); color: var(--bg); font-size: .8125rem; box-shadow: var(--shadow); }
+.toast span { min-width: 0; }
+.toast button { flex: none; padding: 3px 8px; border-radius: 7px; color: var(--bg); font-weight: 600; }
+.toast button:hover { background: color-mix(in oklch, var(--bg) 14%, transparent); }
+
+@keyframes pulse { 50% { opacity: .3; } }
+@keyframes flash { from { background: var(--alf-soft); } to { background: transparent; } }
+
+/* ── Narrow: the side becomes a drawer ── */
+@container app (max-width: 720px) {
+  .side { position: absolute; z-index: 30; inset: 0 auto 0 0; width: min(290px, 86%); box-shadow: var(--shadow); display: none; }
+  .app[data-drawer] .side { display: flex; }
+  .app[data-drawer] .scrim { display: block; position: absolute; inset: 0; z-index: 29; background: oklch(0 0 0 / .25); }
+  .only-narrow { display: grid !important; }
+  .doc { padding: 18px 18px 160px; }
+  .ttl { font-size: 1.5rem; }
+  .blk { padding-left: calc(var(--d, 0) * 16px); }
+  .blk.m::before { left: calc(var(--d, 0) * 16px - 7px); }
+}
+@media (prefers-reduced-motion: reduce) { .tidy.busy > svg.zm, .node .dot.live, .node.fresh, .file.new { animation: none; } }
+</style>
+</head>
+<body>
+<div class="proto" id="proto"></div>
+<div class="stage" id="stage">
+  <div class="app" id="app">
+    <aside class="side">
+      <div class="side-head"><b id="sideName"></b></div>
+      <nav class="side-scroll" id="tree"></nav>
+    </aside>
+    <div class="scrim" data-a="drawer"></div>
+    <main class="main">
+      <div class="top">
+        <button type="button" class="ib only-narrow" data-a="drawer" id="drawerBtn"></button>
+        <div class="crumbs" id="crumbs"></div>
+        <button type="button" class="ib" data-a="more" id="moreBtn"></button>
+      </div>
+      <div class="scroll" id="scroll"><div class="doc" id="doc"></div></div>
+      <div class="ask"><label class="askbox"><span id="askIcon"></span><input id="ask" autocomplete="off" spellcheck="false"></label></div>
+      <div class="toast" id="toast" hidden></div>
+      <aside class="panel" id="panel" hidden></aside>
+    </main>
+  </div>
+</div>
+<div class="pop" id="pop" hidden></div>
+<div class="modal" id="modal" hidden></div>
+<script>
+const $ = (s) => document.querySelector(s);
+const params = new URLSearchParams(location.search);
+const t = (zh, en) => (S.lang === "zh" ? zh : en);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const clone = (o) => JSON.parse(JSON.stringify(o));
+
+/* ── Icons: line drawings ── */
+const svg = (d) => `<svg class="i" viewBox="0 0 20 20">${d}</svg>`;
+const ICON = {
+  doc: svg(`<path d="M5.5 3.5h6l3 3v10h-9z"/><path d="M11.5 3.5v3h3M8 10.5h4M8 13.5h4"/>`),
+  book: svg(`<path d="M4 4.5h4.5A1.5 1.5 0 0110 6v10a1.5 1.5 0 00-1.5-1.5H4zM16 4.5h-4.5A1.5 1.5 0 0010 6v10a1.5 1.5 0 011.5-1.5H16z"/>`),
+  pdf: svg(`<path d="M5.5 3.5h6l3 3v10h-9z"/><path d="M11.5 3.5v3h3"/><path d="M7.5 13.5v-3h1.2a1 1 0 010 2H7.5M11 10.5v3M11 10.5h1.6M11 12h1.2"/>`),
+  more: svg(`<circle cx="5" cy="10" r=".9" fill="currentColor"/><circle cx="10" cy="10" r=".9" fill="currentColor"/><circle cx="15" cy="10" r=".9" fill="currentColor"/>`),
+  tw: svg(`<path d="M8 5l5 5-5 5"/>`),
+  side: svg(`<rect x="3" y="4" width="14" height="12" rx="2.5"/><path d="M8 4v12"/>`),
+  x: svg(`<path d="M5.5 5.5l9 9M14.5 5.5l-9 9"/>`),
+  arrow: svg(`<path d="M4 10h11M11 5l5 5-5 5"/>`),
+  search: svg(`<circle cx="9" cy="9" r="5"/><path d="M13 13l3.5 3.5"/>`),
+  open: svg(`<path d="M11 4.5h4.5V9M15.5 4.5l-7 7M13.5 12v3.5h-9v-9H8"/>`),
+  review: svg(`<path d="M4 4.5h12v11H4z"/><path d="M7 8h6M7 11h4"/><path d="M12.5 13l1.2 1.2 2.3-2.4"/>`),
+  zirma: `<svg class="i zm" viewBox="0 0 20 20"><path d="M10 3.5c.5 3.4 3.1 6 6.5 6.5-3.4.5-6 3.1-6.5 6.5-.5-3.4-3.1-6-6.5-6.5 3.4-.5 6-3.1 6.5-6.5z" fill="currentColor" stroke="none"/></svg>`,
+};
+
+/* ── Made-up material: the slides' pages a source can point at ── */
+const F20 = "第20讲 课件.pdf";
+const SLIDES = {
+  "考试成绩.csv": { pages: 2, text: { 0: "1,204 行 · 8 列（逗号分隔，有表头）\n\n学号：文字，没有空的\n班级：1–6，常见 3 班 212 个\n数学：12–100，平均 72，中位数 75\n物理：20–100，平均 70；3 班平均 79\n英语：空了 37 个\n……\n\n（本机算的概况，模型读到的就是这个和几十行样本）" } },
+  "什么是 RAG.txt": { pages: 1, text: { 0: "https://example.com/what-is-rag\n读于 2026-11-30 15:20\n\n什么是 RAG\n\nRAG 是 retrieval-augmented generation……（网页存下来的样子）" } },
+  [F20]: { pages: 32, text: {
+    3: "线性可分\n\n两类点能被一个超平面分开：\nw·x + b = 0\n\nw 是法向量，b 是偏置。",
+    5: "间隔（margin）\n\n点 x 到超平面的距离：|w·x + b| / ‖w‖\n缩放 w、b，使支持向量上 |w·x + b| = 1\n于是两侧的间隔加起来：2 / ‖w‖",
+    8: "原问题\n\nmin  ½‖w‖²\ns.t. yᵢ(w·xᵢ + b) ≥ 1,  i = 1…n\n\n间隔最大 ⇔ ‖w‖ 最小",
+    12: "对偶问题\n\n每个约束一个拉格朗日乘子 αᵢ ≥ 0\nmax Σαᵢ − ½ ΣΣ αᵢαⱼ yᵢyⱼ (xᵢ·xⱼ)\ns.t. Σαᵢyᵢ = 0\n\n数据只以内积 xᵢ·xⱼ 出现。",
+    14: "支持向量\n\nKKT 条件：αᵢ > 0 只在 yᵢ(w·xᵢ + b) = 1 的点上\n这些点就是支持向量；其它点的 αᵢ = 0，不影响边界。",
+    18: "软间隔\n\n引入松弛变量 ξᵢ ≥ 0：yᵢ(w·xᵢ + b) ≥ 1 − ξᵢ\nmin ½‖w‖² + C Σξᵢ\n\nC 大：错分代价高 → 间隔窄、训练误差小，容易过拟合",
+    22: "核技巧（kernel trick）\n\n对偶里只出现内积 xᵢ·xⱼ\n把它换成 K(xᵢ, xⱼ) = φ(xᵢ)·φ(xⱼ)\n就不用显式算高维映射 φ。",
+    24: "常用核\n\n线性：x·z\n多项式：(x·z + c)^d\nRBF（高斯）：exp(−γ‖x − z‖²)",
+    25: "RBF 的 γ\n\nγ 大：每个点只影响很近的地方 → 边界弯曲，容易过拟合\nγ 小：边界平滑，可能欠拟合",
+  } },
+};
+
+/* ── A lecture page you wrote, and what tidying it with the slides gives ── */
+const Y = (x, d = 0) => ({ t: "li", x, d });
+const M = (x, f, p, d = 0, w = false, lab) => ({ t: "li", x, f, p, d, w, ...(lab ? { lab } : {}) });
+const H = (x) => ({ t: "h", x });
+const FILE = (f, pages, scan = false) => ({ t: "file", f, pages, scan });
+
+const P20_MINE = [
+  Y("找一条线把两类分开，要离两边最远"),
+  Y("margin = 2/||w||  ??为什么是这个"),
+  Y("支持向量：离线最近的那几个点"),
+  Y("软间隔 C 越大越不容忍错分"),
+  Y("核函数：把数据映射到高维？ 没听懂 kernel trick"),
+  Y("RBF 核的 γ 越大越平滑"),
+  Y("老师说期末必考对偶问题"),
+  Y("作业 6 下周三交"),
+];
+const P20_TIDIED = [
+  FILE(F20, 32),
+  H("间隔"),
+  Y("找一条线把两类分开，要离两边最远"),
+  M("超平面写成 w·x + b = 0", F20, 3),
+  Y("margin = 2/||w||  ??为什么是这个"),
+  M("点到超平面的距离是 |w·x+b| / ‖w‖；支持向量上 |w·x+b| = 1，两边加起来就是 2/‖w‖", F20, 5, 1),
+  Y("支持向量：离线最近的那几个点"),
+  H("原问题和对偶"),
+  M("原问题：min ½‖w‖²，约束 yᵢ(w·xᵢ + b) ≥ 1", F20, 8),
+  Y("老师说期末必考对偶问题"),
+  M("对偶：每个约束一个拉格朗日乘子 αᵢ，式子里只剩内积 xᵢ·xⱼ", F20, 12),
+  M("解出来只有支持向量的 αᵢ > 0，别的点不影响边界", F20, 14),
+  H("软间隔"),
+  Y("软间隔 C 越大越不容忍错分"),
+  M("松弛变量 ξᵢ 允许点越过间隔；C 大 → 间隔窄、错分少，容易过拟合", F20, 18),
+  H("核函数"),
+  Y("核函数：把数据映射到高维？ 没听懂 kernel trick"),
+  M("对偶里数据只以内积出现，把内积换成 K(xᵢ, xⱼ)，就不用真的算高维的映射", F20, 22, 1),
+  M("常用的核：线性、多项式、RBF（高斯）", F20, 24),
+  Y("RBF 核的 γ 越大越平滑"),
+  M("课件写 γ 越大，边界越弯，越容易过拟合", F20, 25, 1, true),
+  H("其它"),
+  Y("作业 6 下周三交"),
+];
+
+/* ── Pages ── */
+function fresh() {
+  return {
+    pages: {
+      ml: { id: "ml", title: "机器学习", icon: "book", parent: null, blocks: [{ t: "p", x: "周二、周四 10:00 · 期末 1 月 12 日" }] },
+      p3: { id: "p3", title: "第 3 讲 线性回归", parent: "ml", n: 3, blocks: [Y("最小二乘：误差平方和最小"), Y("正规方程？矩阵求逆那里没跟上"), Y("特征很多的时候用梯度下降")] },
+      p8: { id: "p8", title: "第 8 讲 正则化", parent: "ml", n: 8, blocks: [Y("L2 正则：损失里加 λ‖w‖²，w 变小"), Y("L1 会让一些 w 变成 0"), Y("λ 怎么选：交叉验证")] },
+      p15: { id: "p15", title: "第 15 讲 EM 算法", parent: "ml", n: 15, blocks: [Y("EM：E 步算隐变量的期望，M 步最大化"), Y("为什么一定收敛？没懂"), Y("高斯混合模型是例子")] },
+      p20: { id: "p20", title: "第 20 讲 支持向量机", parent: "ml", n: 20, blocks: clone(P20_MINE) },
+      home: { id: "home", title: "这学期", icon: "doc", parent: null, blocks: [Y("周三下午实验室"), Y("1 月 12 日期末")] },
+      papers: { id: "papers", title: "读论文", icon: "book", parent: null, blocks: [{ t: "p", x: "想读懂的论文、文章放这里。" }] },
+    },
+    order: ["ml", "papers", "home"],
+    at: "p20",
+    banner: {},          // page → the row at the top
+    snap: {},            // page → its blocks before Zirma tidied it
+    held: {},            // page → a result waiting because the page changed
+    edited: {},          // page → typed in while Zirma was tidying it
+    onlyMine: false,
+    told: false,         // the one-time line about sending to the model
+    batch: null, removed: new Set(),
+    sel: new Set(), conv: null, explainRules: null, importTo: "papers",
+  };
+}
+let S = { lang: params.get("lang") === "en" ? "en" : "zh", narrow: params.has("narrow"), drawer: false, ...fresh() };
+const page = (id = S.at) => S.pages[id];
+const kids = (id) => Object.values(S.pages).filter((p) => p.parent === id && !p.zirma).sort((a, b) => (a.n ?? 99) - (b.n ?? 99) || a.title.localeCompare(b.title));
+const isMat = (b) => b.t === "li" && b.f;
+const mine = (blocks) => blocks.filter((b) => b.t === "li" && !b.f);
+const filesIn = (p) => p.blocks.filter((b) => b.t === "file");
+const timers = new Set();
+const later = (fn, ms) => { const id = setTimeout(() => { timers.delete(id); fn(); }, ms); timers.add(id); return id; };
+const stopAll = () => { for (const id of timers) clearTimeout(id); timers.clear(); };
+
+/* ── The strip ── */
+function renderProto() {
+  const b = (a, label, on) => `<button type="button" data-a="${a}"${on === undefined ? "" : ` aria-pressed="${on}"`}>${label}</button>`;
+  $("#proto").innerHTML = `<b>${t("笔记和文件", "Notes and files")}</b>`
+    + b("lang:zh", "中文", S.lang === "zh") + b("lang:en", "English", S.lang === "en")
+    + `<span class="lab">${t("宽窄", "Width")}</span>` + b("w:wide", t("宽", "Wide"), !S.narrow) + b("w:narrow", t("窄", "Narrow"), S.narrow)
+    + `<span class="lab">${t("试试", "Try")}</span>` + b("try:slides", t("1 拖进课件", "1 Drop the slides")) + b("try:import", t("2 导入", "2 Import")) + b("try:connect", t("3 规整", "3 Connect"))
+    + `<span class="lab"></span>` + b("rules", t("讲解的写法", "How to explain"))
+    + `<span class="lab"></span>` + b("reset", t("重来", "Start over"));
+}
+
+/* ── Side ── */
+function renderTree() {
+  const row = (p, d) => {
+    const busy = S.batch?.making === p.id || (S.banner[p.id]?.kind === "busy");
+    const dot = busy ? `<span class="dot live"></span>` : "";
+    return `<div class="node${p.fresh ? " fresh" : ""}" style="--d:${d}" data-go="${p.id}" aria-current="${p.id === S.at}"${S.sel.has(p.id) ? " data-sel" : ""}><span class="ic">${ICON[p.icon] ?? ICON.doc}</span><span class="nm">${esc(p.title)}</span>${dot}</div>`
+      + kids(p.id).map((k) => row(k, d + 1)).join("");
+  };
+  const yours = S.order.map((id) => S.pages[id]).filter(Boolean).map((p) => row(p, 0)).join("");
+  const kept = Object.values(S.pages).filter((p) => p.zirma).map((p) => `<div class="node" data-go="${p.id}" aria-current="${p.id === S.at}"><span class="ic">${ICON.review}</span><span class="nm">${esc(p.title)}</span></div>`).join("");
+  const bar = S.sel.size ? `<div class="selbar"><span>${t(`已选 ${S.sel.size} 页`, `${S.sel.size} selected`)}</span><button type="button" data-a="sel:clear">${t("取消", "Clear")}</button><button type="button" class="go2" data-a="connect:sel">${t("规整", "Connect")}</button></div>` : "";
+  $("#tree").innerHTML = `${bar}<div class="lab">${t("你的", "Yours")}</div>${yours}<div class="lab">${ICON.zirma}${t("Zirma 整理的", "Kept by Zirma")}</div>${kept || `<div class="lab" style="padding-top:2px;height:auto">${t("还没有", "None yet")}</div>`}`;
+  for (const p of Object.values(S.pages)) delete p.fresh;
+}
+
+/* ── The page ── */
+function chip(b) { return `<span class="pn" data-slide="${esc(b.f)}|${b.p ?? 0}" title="${esc(b.f)}">${esc(b.lab ?? `p.${b.p}`)}</span>`; }
+/** Where a line of a saved page came from: a page of the user's (it opens), or this conversation. */
+function srcChips(b) {
+  return (b.src ?? []).map((one) => (one === "conv"
+    ? `<span class="wk" data-a="conv:open">${t("对话", "talk")}</span>`
+    : `<span class="wk" data-go="${one}">${esc(S.pages[one]?.title ?? one)}</span>`)).join("");
+}
+function blockHtml(b, i) {
+  if (b.t === "file") {
+    const sub = b.scan ? t("扫描件，读不出字", "A scan: no text to read") : t(`${b.pages} 页 · 读出了字`, `${b.pages} pages · text read`);
+    return `<div class="file${b.new ? " new" : ""}" data-file="${i}">${ICON.pdf}<span class="ft"><b>${esc(b.f)}</b><span>${sub}</span></span></div>`;
+  }
+  if (b.t === "ex") return `<div class="ex" data-i="${i}"><div class="ex-h">${ICON.zirma}${t("Zirma 的讲解", "Explained by Zirma")}</div>${b.x.map((x) => `<p>${esc(x)}</p>`).join("")}</div>`;
+  if (b.t === "h") return `<div class="blk h" data-i="${i}"><div class="ed" contenteditable="true">${esc(b.x)}</div></div>`;
+  if (b.t === "p") return `<div class="blk" data-i="${i}"><div class="ed" contenteditable="true">${esc(b.x)}</div></div>`;
+  const cls = `blk${b.f ? " m" : ""}${b.w ? " w" : ""}`;
+  const warn = b.w ? `<span class="wl" contenteditable="false">${t("对不上：", "Disagrees: ")}</span>` : "";
+  return `<div class="${cls}" style="--d:${b.d || 0}" data-i="${i}"><span class="bul"></span><div class="ed" contenteditable="true">${warn}${esc(b.x)}${b.f ? `<span contenteditable="false">${chip(b)}</span>` : ""}${b.src ? `<span contenteditable="false">${srcChips(b)}</span>` : ""}</div></div>`;
+}
+
+function bannerHtml(p) {
+  const bn = S.banner[p.id];
+  if (!bn) return "";
+  const z = ICON.zirma;
+  const btn = (a, label, pri) => `<button type="button" class="btn${pri ? " pri" : " ghost"}" data-a="${a}">${label}</button>`;
+  const close = `<button type="button" class="ib" data-a="bn:close" aria-label="${t("关掉", "Close")}">${ICON.x}</button>`;
+  const told = S.told ? "" : `<span class="sub">${t("会把这一页和这份材料的字发给你选的模型", "This sends the page and the file's text to the model you chose")}</span>`;
+  switch (bn.kind) {
+    case "offer": return `<div class="tidy">${z}<span class="go">${t(`加了《${esc(bn.f)}》· ${bn.pages} 页`, `Added “${esc(bn.f)}” · ${bn.pages} pages`)}</span><span class="acts">${btn("bn:close", t("不用", "No"))}${btn("tidy", t("用它重新整理这一页", "Tidy this page with it"), true)}</span>${told}</div>`;
+    case "busy": return `<div class="tidy busy">${z}<span class="go">${t("Zirma 在读课件，整理这一页…", "Zirma is reading the slides and tidying this page…")}</span><span class="acts">${btn("tidy:stop", t("停", "Stop"))}</span></div>`;
+    case "done": return `<div class="tidy">${z}<span class="go">${t(`Zirma 用《${esc(bn.f)}》整理了这一页 · <b>你的 ${bn.n} 行都在</b>`, `Zirma tidied this page with “${esc(bn.f)}” · <b>all ${bn.n} of your lines are here</b>`)}</span><span class="acts">${btn("orig", t("看原文", "The original"))}${btn("undo", t("撤回", "Undo"))}${close}</span></div>`;
+    case "held": return `<div class="tidy warn">${z}<span class="go">${t("整理好了。你刚改过这一页，所以没有换上", "Tidied. You changed the page meanwhile, so it was not put in")}</span><span class="acts">${btn("held:look", t("看看", "Look"))}${btn("bn:close", t("不要", "Drop it"))}${btn("held:take", t("换上", "Put it in"), true)}</span></div>`;
+    case "kept": return `<div class="tidy">${z}<span class="go">${t(`Zirma 从《${esc(bn.f)}》记成了这一页`, `Zirma made this page from “${esc(bn.f)}”`)}</span><span class="acts">${close}</span></div>`;
+    case "scan": return `<div class="tidy">${z}<span class="go">${t(`《${esc(bn.f)}》是扫描件，Zirma 读不出字`, `“${esc(bn.f)}” is a scan; Zirma can't read it`)}</span><span class="acts">${close}</span></div>`;
+    case "batch": {
+      const pct = Math.round((bn.i / bn.n) * 100);
+      return `<div class="tidy busy">${z}<span class="go">${t(`Zirma 在讲第 ${bn.i + 1} / ${bn.n} 份 · 《${esc(bn.name)}》`, `Zirma is explaining ${bn.i + 1} of ${bn.n} · “${esc(bn.name)}”`)}</span><span class="acts">${btn("batch:stop", t("停", "Stop"))}</span><span class="bar"><i style="width:${pct}%"></i></span></div>`;
+    }
+    case "batchDone": {
+      const parts = [t(`讲解了 ${bn.made} 页`, `${bn.made} pages explained`)];
+      if (bn.skipped) parts.push(t(`${bn.skipped} 份没读`, `${bn.skipped} not read`));
+      const head = bn.stopped ? t("停了 · ", "Stopped · ") : "";
+      return `<div class="tidy">${z}<span class="go">${head}${parts.join(" · ")}</span><span class="acts">${bn.stopped ? btn("batch:go", t("接着做", "Go on")) : ""}${btn("batch:undo", t("撤回这一批", "Undo the batch"))}${close}</span></div>`;
+    }
+    case "explained": return `<div class="tidy">${z}<span class="go">${t(`Zirma 讲解了《${esc(bn.f)}》`, `Zirma explained “${esc(bn.f)}” on this page`)}</span><span class="acts">${close}</span></div>`;
+    case "saved": return `<div class="tidy">${z}<span class="go">${t(`Zirma 从《${esc(bn.from)}》存成了这一页`, `Zirma saved this page from “${esc(bn.from)}”`)}</span><span class="acts">${btn("saved:undo", t("撤回", "Undo"))}${close}</span></div>`;
+  }
+  return "";
+}
+
+function renderPage() {
+  const p = page();
+  const hasMat = p.blocks.some(isMat) || p.blocks.some((b) => b.t === "ex");
+  const sub = kids(p.id);
+  const meta = [];
+  if (hasMat) meta.push(`<button type="button" class="sw" role="switch" data-a="only" aria-checked="${S.onlyMine}"><i></i>${t("只看我写的", "Only mine")}</button>`);
+  if (hasMat) meta.push(`<span>${t(`你的 ${mine(p.blocks).length} 行 · 材料的 ${p.blocks.filter(isMat).length} 行`, `${mine(p.blocks).length} lines yours · ${p.blocks.filter(isMat).length} from the slides`)}</span>`);
+  let html = `${p.icon ? `<div class="picon">${ICON[p.icon]}</div>` : ""}<h1 class="ttl">${esc(p.title)}</h1>`
+    + (meta.length ? `<div class="meta">${meta.join("")}</div>` : `<div class="meta"></div>`)
+    + bannerHtml(p)
+    + `<div class="body${S.onlyMine && hasMat ? " sub-hide" : ""}" id="body">${p.blocks.map(blockHtml).join("")}</div>`;
+  if (sub.length) {
+    html += `<div class="sec"><h3>${t(`子页面 · ${sub.length}`, `Sub-pages · ${sub.length}`)}</h3>${sub.map((k) => `<button type="button" class="pr" data-go="${k.id}"><span class="ic">${ICON.doc}</span><span class="nm">${esc(k.title)}</span>${filesIn(k).length ? `<span class="dim">${ICON.pdf.replace('class="i"', 'class="i" style="width:14px;height:14px;vertical-align:-2px"')}</span>` : ""}</button>`).join("")}</div>`;
+  }
+  $("#doc").innerHTML = html;
+}
+
+/* ── Crumbs ── */
+function renderTop() {
+  const p = page();
+  const chain = [];
+  for (let at = p; at; at = at.parent ? S.pages[at.parent] : null) chain.unshift(at);
+  if (p.zirma) chain.unshift({ id: null, title: t("Zirma 整理的", "Kept by Zirma") });
+  $("#crumbs").innerHTML = chain.map((c, i) => `${i ? `<span class="sl">/</span>` : ""}<button type="button"${c.id ? ` data-go="${c.id}"` : ""}>${esc(c.title)}</button>`).join("");
+  $("#moreBtn").innerHTML = ICON.more;
+  $("#drawerBtn").innerHTML = ICON.side;
+}
+
+function render() {
+  document.documentElement.lang = S.lang === "zh" ? "zh-CN" : "en";
+  $("#stage").toggleAttribute("data-narrow", S.narrow);
+  $("#app").toggleAttribute("data-drawer", S.drawer);
+  $("#sideName").textContent = t("笔记", "Notes");
+  $("#askIcon").innerHTML = ICON.search;
+  $("#ask").placeholder = t("问 Zirma，或找一页", "Ask Zirma, or find a page");
+  renderProto(); renderTree(); renderTop(); renderPage(); renderPanel();
+}
+
+/* ── Toast ── */
+let toastTimer = 0;
+function toast(msg, action) {
+  const el = $("#toast");
+  el.innerHTML = `<span>${esc(msg)}</span>${action ? `<button type="button" data-a="${action.a}">${esc(action.label)}</button>` : ""}`;
+  el.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.hidden = true; }, 3600);
+}
+
+/* ── Pop-up cards (page blurred behind) ── */
+function openCard(head, body, foot) {
+  const m = $("#modal");
+  m.innerHTML = `<div class="card" role="dialog" aria-modal="true"><div class="hh"><b>${head}</b><button type="button" class="ib" data-a="card:close" aria-label="${t("关掉", "Close")}">${ICON.x}</button></div><div class="bd">${body}</div>${foot ? `<div class="ft">${foot}</div>` : ""}</div>`;
+  m.hidden = false;
+}
+const closeCard = () => { $("#modal").hidden = true; $("#modal").innerHTML = ""; };
+
+function showSlide(f, p) {
+  const text = SLIDES[f]?.text[p] ?? t("（原型里这一页没有写内容）", "(This page has no words in the prototype)");
+  // A PDF opens at a page; a CSV at its overview; a saved web page whole.
+  openCard(p ? `${esc(f)} · ${t(`第 ${p} 页`, `page ${p}`)}` : esc(f), `<div class="note">${t("从文件里读出来的字", "The words read from the file")}</div><div class="slide">${esc(text)}</div>`,
+    `<span class="say"></span><button type="button" class="btn" data-a="pdfopen">${p ? t("打开文件到这一页", "Open the file at this page") : t("打开文件", "Open the file")}</button>`);
+}
+
+/* Markdown of a page, as the file has it. */
+function md(p, blocks = p.blocks) {
+  return blocks.map((b) => {
+    if (b.t === "file") return `![[${b.f}]]\n`;
+    if (b.t === "h") return `\n## ${b.x}`;
+    if (b.t === "p") return b.x;
+    const pad = "  ".repeat(b.d || 0);
+    return `${pad}- ${b.w ? t("对不上：", "Disagrees: ") : ""}${b.x}${b.f ? ` [[${b.f}#page=${b.p}|p.${b.p}]]` : ""}`;
+  }).join("\n").trim();
+}
+
+/* ── Flow 1: the slides into a page with your notes ── */
+function dropSlides() {
+  stopAll();
+  S.at = "p20"; S.drawer = false;
+  const p = page();
+  if (!filesIn(p).some((b) => b.f === F20)) p.blocks.push({ ...FILE(F20, 32), new: true });
+  S.banner.p20 = { kind: "offer", f: F20, pages: 32 };
+  render();
+  for (const b of p.blocks) delete b.new;
+  $("#scroll").scrollTop = 0;
+}
+function startTidy(pid = S.at) {
+  const p = page(pid);
+  const f = filesIn(p)[0];
+  if (!f || f.scan) return;
+  S.told = true;
+  S.edited[pid] = false;
+  S.banner[pid] = { kind: "busy", f: f.f };
+  render();
+  later(() => {
+    const result = pid === "p20" ? clone(P20_TIDIED) : p.blocks;
+    if (S.edited[pid]) { S.held[pid] = result; S.banner[pid] = { kind: "held", f: f.f }; }
+    else applyTidy(pid, result, f.f);
+    render();
+  }, 2200);
+}
+function applyTidy(pid, result, f) {
+  const p = page(pid);
+  S.snap[pid] = clone(p.blocks);
+  p.blocks = result;
+  S.banner[pid] = { kind: "done", f, n: mine(result).length };
+  delete S.held[pid];
+}
+
+/* ── Flow 2 (v0.5): import, a list, then a queue that explains one item at a time ── */
+const RAG = "https://example.com/what-is-rag";
+/** What "Import" picked here (made up): what each becomes is written by hand, as the model would write it. */
+const IMPORTS = [
+  { key: "paper", src: "Attention Is All You Need.pdf", kind: "pdf", pages: 15, title: "Attention Is All You Need", page: [
+    H("一句话"), M("这篇论文提出 Transformer：只用注意力、不用循环网络来翻译句子", "Attention Is All You Need.pdf", 1),
+    H("重点"), M("自注意力让每个词直接看到句子里所有别的词", "Attention Is All You Need.pdf", 3), M("多头注意力：同时用几组注意力，各看一种关系", "Attention Is All You Need.pdf", 4), M("能并行，训练比循环网络快得多", "Attention Is All You Need.pdf", 8),
+    { t: "ex", x: ["想象一屋子人在传话。循环网络像排成一队，一个传一个，传到最后早忘了开头；注意力像大家围成一圈，谁都能直接问任何人。", "「多头」就像同时开几个小组讨论：一组管语法，一组管意思，最后把结论合起来。"] },
+    H("词"), M("注意力（attention）：给每个词打分，决定该多看谁", "Attention Is All You Need.pdf", 3), M("位置编码：告诉模型每个词排在第几", "Attention Is All You Need.pdf", 6)] },
+  { key: "csv", src: "考试成绩.csv", kind: "csv", rows: 1204, cols: 8, title: "考试成绩", page: [
+    H("一句话"), M("1,204 个学生、8 列：学号、班级和六门课的分数", "考试成绩.csv", 0, 0, false, "概况"),
+    H("重点"), M("数学平均 72 分，中位数 75，最低 12", "考试成绩.csv", 0, 0, false, "概况"), M("3 班的物理比别的班高 9 分左右", "考试成绩.csv", 0, 0, false, "概况"), M("有 37 行英语是空的", "考试成绩.csv", 0, 0, false, "概况"),
+    { t: "ex", x: ["这张表像一本点名册，每一行是一个人，每一列是一门课。", "「中位数」就是把分数从低到高排好，站在正中间那个人的分数；它比平均数更不怕几个特别低的分把结果拉下来。"] },
+    H("词"), M("中位数：排好序后正中间的那个数", "考试成绩.csv", 0, 0, false, "概况")] },
+  { key: "web", src: RAG, kind: "url", title: "什么是 RAG", page: [
+    H("一句话"), M("RAG：先从资料里找到相关的几段，再让模型照着它们回答", "什么是 RAG.txt", 0, 0, false, "原文"),
+    H("重点"), M("两步：检索（找）和生成（答）", "什么是 RAG.txt", 0, 0, false, "原文"), M("能回答模型训练时没见过的资料", "什么是 RAG.txt", 0, 0, false, "原文"), M("找错了段落，答案也会错", "什么是 RAG.txt", 0, 0, false, "原文"),
+    { t: "ex", x: ["像开卷考试：不是背下所有书，而是先翻到对的那页，再照着写答案。翻错了页，写得再好也是错的。"] },
+    H("词"), M("检索：在一堆资料里找出相关的几段", "什么是 RAG.txt", 0, 0, false, "原文")] },
+  { key: "scan", src: "扫描的讲义.pdf", kind: "pdf", pages: 12, scan: true, title: "扫描的讲义" },
+  { key: "pptx", src: "期中复习.pptx", kind: "pptx", title: "期中复习" },
+];
+const PLACES = () => [["papers", S.pages.papers?.title ?? "读论文"], ["ml", S.pages.ml.title], ["", t("最上层", "Top level")]];
+function showImport() {
+  stopAll();
+  S.drawer = false; render();
+  const place = PLACES().find(([id]) => id === S.importTo) ?? PLACES()[0];
+  openCard(t("导入", "Import"),
+    `<label class="fl-lab">${t("文件", "Files")}</label>
+     <div class="imp-files">${IMPORTS.filter((one) => one.kind !== "url").map((one) => `<div>${ICON.pdf}<span>${esc(one.src)}</span></div>`).join("")}</div>
+     <button type="button" class="btn ghost" style="margin-top:6px">${t("选文件…", "Choose files…")}</button>
+     <label class="fl-lab">${t("网址，一行一个", "Web addresses, one per line")}</label>
+     <textarea class="way-text" rows="2">${esc(RAG)}</textarea>
+     <label class="fl-lab">${t("放在哪一页下面", "Put them under")}</label>
+     <div class="sel"><button type="button" class="sel-btn" data-a="imp:sel" aria-expanded="${!!S.impOpen}"><span>${esc(place[1])}</span>${ICON.tw}</button>${S.impOpen ? `<div class="sel-list" role="listbox">${PLACES().map(([id, name]) => `<button type="button" class="opt" data-place="${id}" aria-selected="${id === S.importTo}">${esc(name)}</button>`).join("")}</div>` : ""}</div>`,
+    `<span class="say">${t("下一步先看清单，点开始才发给模型。", "Next comes the list; nothing goes to the model before start.")}</span><button type="button" class="btn ghost" data-a="card:close">${t("取消", "Cancel")}</button><button type="button" class="btn pri" data-a="imp:next">${t("下一步", "Next")}</button>`);
+}
+function showBatchList() {
+  const L = S.batchList;
+  const rows = L.map((l, i) => {
+    let why = "", whyCls = "why";
+    if (l.kind === "pptx") { why = t("PPT 还读不了，先导出成 PDF", "Can't read PowerPoint yet: export it as a PDF"); whyCls += " warn"; }
+    else if (l.scan) { why = t("扫描件，读不出字", "A scan: no text to read"); whyCls += " warn"; }
+    const size = l.kind === "csv" ? t(`${l.rows.toLocaleString()} 行 · ${l.cols} 列`, `${l.rows.toLocaleString()} rows · ${l.cols} columns`) : l.pages ? t(`${l.pages} 页`, `${l.pages} pp.`) : l.kind === "url" ? t("网页", "web page") : "";
+    return `<div class="fr${l.on ? "" : " off"}"><input type="checkbox" data-pick="${i}"${l.on ? " checked" : ""}${l.kind === "pptx" || l.scan ? " disabled" : ""} aria-label="${esc(l.src)}"><span class="fn"><small>${esc(l.src)}</small><input data-name="${i}" value="${esc(l.name)}" aria-label="${t("记成", "Page name")}"></span><span class="pg">${size}</span>${why ? `<span class="${whyCls}">${why}</span>` : ""}</div>`;
+  }).join("");
+  const picked = L.filter((l) => l.on);
+  const where = PLACES().find(([id]) => id === S.importTo)?.[1];
+  openCard(t(`讲解，放进《${esc(where)}》下面`, `Explain, into “${esc(where)}”`),
+    `<div class="note">${t("一份一页，页名就是文件名或网页标题，能改。按名字里的编号排。", "One page each, named after the file or the web page; names can be changed. Ordered by the number in the name.")}</div><div class="fl">${rows}</div>`,
+    `<span class="say">${t(`会把 ${picked.length} 份的字（约 4 万字）发给你选的模型`, `Sends the text of ${picked.length} items (about 40k characters) to the model you chose`)}</span><button type="button" class="btn ghost" data-a="card:close">${t("取消", "Cancel")}</button><button type="button" class="btn pri" data-a="batch:start"${picked.length ? "" : " disabled"}>${t(`开始（${picked.length} 份）`, `Start (${picked.length})`)}</button>`);
+}
+function startBatch() {
+  const todo = S.batchList.filter((l) => l.on);
+  closeCard();
+  const parent = S.importTo || "papers";
+  S.at = parent;
+  S.batch = { parent, todo, i: 0, made: [], skipped: S.batchList.filter((l) => !l.on).length };
+  stepBatch();
+}
+function stepBatch() {
+  const B = S.batch;
+  if (!B) return;
+  if (B.i >= B.todo.length) { B.making = null; S.banner[B.parent] = { kind: "batchDone", made: B.made.length, skipped: B.skipped }; render(); return; }
+  const l = B.todo[B.i];
+  const id = `x-${l.key}`;
+  B.making = id;
+  S.banner[B.parent] = { kind: "batch", i: B.i, n: B.todo.length, name: l.name };
+  render();
+  later(() => {
+    const file = l.kind === "url" ? `${l.title}.txt` : l.src;
+    S.pages[id] = { id, title: l.name, parent: B.parent, blocks: [FILE(file, l.pages ?? 1), ...clone(l.page)], fresh: true, ...(l.kind === "url" ? { source: l.src } : {}) };
+    S.banner[id] = { kind: "explained", f: l.kind === "url" ? l.src : l.src };
+    B.made.push(id);
+    B.i++;
+    stepBatch();
+  }, 850);
+}
+function stopBatch() {
+  stopAll();
+  const B = S.batch;
+  B.making = null;
+  S.banner[B.parent] = { kind: "batchDone", made: B.made.length, skipped: B.skipped + (B.todo.length - B.i), stopped: true };
+  render();
+}
+function undoBatch() {
+  stopAll();
+  const B = S.batch;
+  if (!B) return;
+  for (const id of B.made) { delete S.pages[id]; delete S.banner[id]; }
+  delete S.banner[B.parent];
+  const n = B.made.length;
+  S.batch = null;
+  render();
+  toast(t(`${n} 页进了废纸篓，能找回；文件还在 Attachments/`, `${n} pages went to the trash and can come back; the files stay in Attachments/`));
+}
+/** The user's own words for how to explain (the sample is ELI5). */
+const EXPLAIN_SAMPLE = () => t(
+  "先一句话说这是什么。\n重点列五到八条，用平常话，每条指回原文。\n讲解像讲给五岁小孩听：先打个比方，再一步一步讲；术语第一次出现时说它是什么意思。\n最后列出值得记住的词。",
+  "First, one line on what it is.\nFive to eight key points in plain words, each pointing back to the source.\nExplain it like I'm five: an analogy first, then step by step; say what a term means the first time it comes up.\nLast, the terms worth remembering.");
+function showRules() {
+  closeMenu();
+  openCard(t("讲解的写法", "How to explain"),
+    `<div class="note">${t("讲解每一份材料时照这段写。是你的，能改；块外的行要指回原文、讲解放进讲解块，这两条是产品的，不在这里。", "Every item is explained this way. It is yours to change. That lines outside the explained block point back to the source, and the explaining goes in that block, are the product's rules, not here.")}</div>
+     <textarea class="way-text" data-rules rows="7">${esc(S.explainRules ?? EXPLAIN_SAMPLE())}</textarea>`,
+    `<span class="say"></span><button type="button" class="btn ghost" data-a="rules:restore">${t("恢复示例", "Restore the sample")}</button><button type="button" class="btn pri" data-a="rules:save">${t("存", "Save")}</button>`);
+}
+
+/* ── Flow 3 (v0.5): connect a few pages, talk about them, save it as a page ── */
+const SCOPE_TOPICS = [
+  { words: /间隔|margin/i, page: "p20", text: "间隔是 2/‖w‖：支持向量上 |w·x+b| = 1，两边各 1/‖w‖。", f: F20, p: 5 },
+  { words: /对偶|dual/i, page: "p20", text: "对偶问题里每个约束一个拉格朗日乘子 αᵢ，式子里只剩内积，所以能换成核函数。", f: F20, p: 12 },
+  { words: /正则|L1|L2|λ/i, page: "p8", text: "L2 在损失里加 λ‖w‖²，让 w 变小；L1 会让一些 w 正好是 0；λ 用交叉验证选。" },
+  { words: /回归|最小二乘|正规方程/i, page: "p3", text: "最小二乘让误差平方和最小；特征多时用梯度下降。" },
+];
+function startConnect(ids, title) {
+  stopAll(); closeCard();
+  S.conv = { ids: [...ids], title, msgs: [], expect: null, saved: null };
+  // The tree's drawer (a narrow window) goes: the talk takes the page.
+  S.sel = new Set(); S.drawer = false;
+  render();
+}
+function scopeOfConv() { return S.conv.ids.filter((id) => S.pages[id]); }
+const srcHtml = (id, f, p) => `<span class="s" data-go="${id}" title="${esc(S.pages[id]?.title)}">${esc(S.pages[id]?.title ?? id)}</span>${f && p ? `<span class="pn" data-slide="${esc(f)}|${p}">p.${p}</span>` : ""}`;
+function reply(text) {
+  const C = S.conv, here = scopeOfConv();
+  C.msgs.push({ who: "me", html: esc(text) });
+  let html;
+  const quick = /讲一遍|explain it to you|teach|大概|overview|考我|quiz/i.test(text);
+  if (C.expect === "teach" && !quick) {
+    C.expect = null;
+    html = `${t("照这几页看：", "By these pages:")}<ul>`
+      + (here.includes("p20") ? `<li>${t("对的：间隔要最大", "Right: the margin is made as large as possible")} ${srcHtml("p20")}</li><li>${t("漏了：为什么是 2/‖w‖，课件推了一遍", "Missing: why it is 2/‖w‖; the slides work it out")} ${srcHtml("p20", F20, 5)}</li>` : "")
+      + (here.includes("p20") ? `<li><span class="out">${t("说错了", "Wrong")}</span>${t("：γ 越大边界越弯，不是越平滑", ": a larger γ bends the boundary, not smoother")} ${srcHtml("p20", F20, 25)}</li>` : "")
+      + `</ul>`;
+  } else if (/讲一遍|explain it to you|teach/i.test(text)) {
+    C.expect = "teach";
+    html = t("好，你讲，我照这几页听。讲完我说哪里对、哪里漏了、哪里说错了。", "Go on, I'll listen against these pages, then say what's right, missing or wrong.");
+  } else if (/大概|overview/i.test(text)) {
+    html = `${t("这几页讲的是：", "These pages cover:")}<ul>${here.map((id) => `<li>${esc(mine(S.pages[id].blocks)[0]?.x ?? S.pages[id].title)} ${srcHtml(id)}</li>`).join("")}</ul>`;
+  } else if (/考我|quiz/i.test(text)) {
+    const qs = SCOPE_TOPICS.filter((one) => here.includes(one.page)).slice(0, 3);
+    html = `${t("三道，题和答案都来自这几页，不记分：", "Three, from these pages, no score:")}<ul>${qs.map((one, i) => `<li>${t(["为什么间隔是 2/‖w‖？", "对偶问题为什么能用核函数？", "L1 和 L2 正则有什么不同？", "什么时候用梯度下降而不是正规方程？"][SCOPE_TOPICS.indexOf(one)], ["Why is the margin 2/‖w‖?", "Why can the dual use kernels?", "How do L1 and L2 differ?", "When gradient descent rather than the normal equation?"][SCOPE_TOPICS.indexOf(one)])} ${srcHtml(one.page, one.f, one.p)}</li>`).join("")}</ul>`;
+  } else {
+    const hit = SCOPE_TOPICS.find((one) => one.words.test(text) && here.includes(one.page));
+    html = hit ? `${esc(hit.text)} ${srcHtml(hit.page, hit.f, hit.p)}` : t("这几页里没讲。要我到范围外找吗？", "These pages don't say. Shall I look outside them?");
+  }
+  C.msgs.push({ who: "z", html });
+  renderPanel();
+}
+function renderPanel() {
+  const panel = $("#panel");
+  if (!S.conv) { panel.hidden = true; panel.innerHTML = ""; return; }
+  const C = S.conv;
+  panel.hidden = false;
+  panel.innerHTML = `<div class="ph"><span class="scopechip">${ICON.zirma}${t(`规整：${esc(C.title)} · ${scopeOfConv().length} 页`, `Connect: ${esc(C.title)} · ${scopeOfConv().length} pages`)}</span><button type="button" class="btn" data-a="conv:save"${C.msgs.length ? "" : " disabled"}>${t("存成一页", "Save as a page")}</button><button type="button" class="ib" data-a="conv:close" aria-label="${t("关掉", "Close")}">${ICON.x}</button></div>
+    <div class="msgs" id="msgs">${C.msgs.length ? C.msgs.map((m) => `<div class="msg ${m.who}">${m.html}</div>`).join("") : `<div class="note" style="color:var(--muted);font-size:.8125rem">${t("只依据这几页（和页里的文件）回答，每句有出处。怎么复习你说了算。", "Answers come only from these pages (and their files), each with its source. How you review is up to you.")}</div>`}</div>
+    <div class="pf"><div class="quick">${[t("先讲个大概", "Give me an overview"), t("我讲一遍你听", "Let me explain it to you"), t("考我几道", "Quiz me a little")].map((q) => `<button type="button" data-q="${esc(q)}">${esc(q)}</button>`).join("")}</div>
+    <div class="pin"><input id="cin" placeholder="${t("问这几页…", "Ask about these pages…")}"><button type="button" class="btn pri" data-a="conv:send">${t("发", "Send")}</button></div></div>`;
+  const box = $("#msgs"); box.scrollTop = box.scrollHeight;
+}
+function showSave() {
+  const C = S.conv;
+  const parent = commonParent(scopeOfConv());
+  S.saveTo = parent;
+  openCard(t("存成一页", "Save as a page"),
+    `<label class="fl-lab">${t("页名", "Page name")}</label><input class="way-title" data-stitle value="${esc(`${S.pages[parent]?.title ?? C.title} · ${t("体系", "Map")}`)}">
+     <label class="fl-lab">${t("放在哪一页下面", "Put it under")}</label><input class="way-title" value="${esc(S.pages[parent]?.title ?? t("最上层", "Top level"))}" disabled>
+     <label class="fl-lab">${t("要什么（可以不写）", "What you want (optional)")}</label><input class="way-title" placeholder="${t("比如：只要公式；按讲排", "e.g. formulas only; by lecture")}">`,
+    `<span class="say">${t("会把这几页和这段对话发给你选的模型。存在你那一层，能撤回。", "Sends these pages and this talk to the model you chose. It goes among your pages and can be undone.")}</span><button type="button" class="btn ghost" data-a="card:close">${t("取消", "Cancel")}</button><button type="button" class="btn pri" data-a="save:go">${t("存", "Save")}</button>`);
+}
+function commonParent(ids) {
+  const parents = ids.map((id) => S.pages[id]?.parent ?? null);
+  return parents.every((one) => one === parents[0]) && parents[0] ? parents[0] : "ml";
+}
+function saveConnected() {
+  const C = S.conv, here = scopeOfConv();
+  const title = (document.querySelector("[data-stitle]")?.value ?? "").trim() || t("体系", "Map");
+  closeCard();
+  const id = `sys-${Date.now()}`;
+  const has = (p) => here.includes(p);
+  const blocks = [
+    H(t("一句话", "In one line")), { t: "li", x: t("这几讲讲的是怎么找一条好的分界：先拟合，再管住复杂度，最后用核函数处理弯的边界", "How to find a good boundary: fit, keep it simple, then bend it with kernels"), src: here.slice(0, 3) },
+    H(t("骨架", "Skeleton")),
+    ...(has("p3") ? [{ t: "li", x: t("拟合：最小二乘", "Fitting: least squares"), src: ["p3"] }] : []),
+    ...(has("p8") ? [{ t: "li", x: t("管住复杂度：L2 / L1 正则，λ 用交叉验证选", "Keeping it simple: L2 / L1, λ by cross-validation"), d: 1, src: ["p8"] }] : []),
+    ...(has("p20") ? [{ t: "li", x: t("最大间隔：SVM；C 和 λ 是同一种取舍", "Largest margin: SVMs; C and λ make the same trade"), d: 1, src: ["p8", "p20"] }, { t: "li", x: t("核函数：对偶里只有内积", "Kernels: the dual only has inner products"), d: 2, src: ["p20"] }] : []),
+    H(t("你问过的", "What you asked")),
+    // What was asked in words (the stand-in leaves out the one-click prompts; the model sums up the talk).
+    ...C.msgs.filter((m) => m.who === "me" && !/讲一遍|explain it to you|大概|overview|考我|quiz/i.test(m.html)).slice(0, 4).map((m) => ({ t: "li", x: m.html.replace(/&[a-z]+;/g, ""), src: ["conv"] })),
+    H(t("当时没懂的", "What was unclear")),
+    ...(has("p20") ? [{ t: "li", x: t("「margin 为什么是 2/||w||」：已经弄懂（课件 p.5）", "“why is the margin 2/||w||”: understood now (slides p.5)"), src: ["p20", "conv"] }] : []),
+    ...(has("p15") ? [{ t: "li", x: t("「EM 为什么一定收敛」：这几页里没讲，还没解开", "“why does EM always converge”: not in these pages, still open"), src: ["p15"] }] : []),
+  ];
+  S.pages[id] = { id, title, parent: commonParent(here), blocks, fresh: true };
+  S.banner[id] = { kind: "saved", from: t(`规整：${C.title}`, `Connect: ${C.title}`) };
+  C.saved = id;
+  S.at = id;
+  render();
+}
+
+/* ── Menus ── */
+function menu(anchor, items) {
+  const pop = $("#pop");
+  pop.innerHTML = items.map((it) => `<button type="button" class="mi" data-a="${it.a}"${it.off ? " disabled" : ""}>${it.icon ?? ""}<span>${it.label}</span></button>`).join("");
+  pop.hidden = false;
+  const r = anchor.getBoundingClientRect();
+  const w = pop.offsetWidth;
+  pop.style.top = `${r.bottom + 4}px`;
+  pop.style.left = `${Math.max(8, Math.min(r.left, innerWidth - w - 8))}px`;
+}
+const closeMenu = () => { $("#pop").hidden = true; };
+
+/* ── Events ── */
+document.addEventListener("click", (e) => {
+  const place = e.target.closest("[data-place]");
+  if (place) { S.importTo = place.dataset.place; S.impOpen = false; showImport(); return; }
+  const quick = e.target.closest("[data-q]");
+  if (quick && S.conv) { reply(quick.dataset.q); return; }
+  // ⌘-click (or ctrl-click) on a page in the tree picks it for "Connect" instead of opening it.
+  const node = e.target.closest(".node[data-go]");
+  if (node && (e.metaKey || e.ctrlKey) && !S.pages[node.dataset.go]?.zirma) {
+    const id = node.dataset.go;
+    if (S.sel.has(id)) S.sel.delete(id); else S.sel.add(id);
+    renderTree(); return;
+  }
+  const el = e.target.closest("[data-a],[data-go],[data-slide],[data-file],[data-pick]");
+  if (!e.target.closest("#pop") && !e.target.closest("[data-a=more]") && !e.target.closest("[data-file]")) closeMenu();
+  if (e.target === $("#modal")) { closeCard(); return; }
+  if (!el) return;
+  if (el.dataset.slide) { const [f, p] = el.dataset.slide.split("|"); showSlide(f, Number(p)); return; }
+  if (el.dataset.go) { S.at = el.dataset.go; S.drawer = false; closeMenu(); render(); $("#scroll").scrollTop = 0; return; }
+  if (el.dataset.file != null) {
+    const b = page().blocks[Number(el.dataset.file)];
+    const others = mine(page().blocks).length > 0;
+    menu(el, [
+      { a: "pdfopen", label: t("打开", "Open"), icon: ICON.open },
+      { a: "tidy", label: t("用它重新整理这一页", "Tidy this page with it"), icon: ICON.zirma.replace('class="i zm"', 'class="i"'), off: b.scan || !others },
+    ]);
+    return;
+  }
+  if (el.dataset.pick != null) { const l = S.batchList[Number(el.dataset.pick)]; l.on = el.checked; showBatchList(); return; }
+  const a = el.dataset.a;
+  const [k, v] = a.split(":");
+  if (k === "lang") { S.lang = v; window.protoLang = v; render(); return; }
+  if (k === "w") { S.narrow = v === "narrow"; S.drawer = false; render(); return; }
+  if (a === "reset") { stopAll(); closeCard(); S = { ...S, ...fresh() }; render(); return; }
+  if (a === "try:slides") { closeCard(); dropSlides(); return; }
+  if (a === "try:import") { if (S.batch) { toast(t("这一批已经导入了，先撤回或重来", "This batch is in already; undo it or start over")); return; } closeCard(); showImport(); return; }
+  if (a === "try:connect") { closeCard(); startConnect([...kids("ml").map((k) => k.id)], S.pages.ml.title); return; }
+  if (a === "rules") { showRules(); return; }
+  if (a === "drawer") { S.drawer = !S.drawer; render(); return; }
+  if (a === "more") {
+    const p = page();
+    menu(el, [{ a: "connect:here", label: t("规整（连同下面的页）", "Connect (with the pages under it)"), icon: ICON.review }]);
+    return;
+  }
+  closeMenu();
+  if (a === "card:close") { closeCard(); return; }
+  if (a === "pdfopen") { toast(t("原型里没有真的 PDF", "No real PDF in the prototype")); return; }
+  if (a === "tidy") { startTidy(); return; }
+  if (a === "tidy:stop") { stopAll(); S.banner[S.at] = filesIn(page()).length ? { kind: "offer", f: filesIn(page())[0].f, pages: filesIn(page())[0].pages } : null; render(); return; }
+  if (a === "bn:close") { delete S.banner[S.at]; delete S.held[S.at]; render(); return; }
+  if (a === "only") { S.onlyMine = !S.onlyMine; render(); return; }
+  if (a === "undo") {
+    const snap = S.snap[S.at];
+    if (snap) { page().blocks = snap; delete S.snap[S.at]; }
+    const f = filesIn(page())[0];
+    S.banner[S.at] = f ? { kind: "offer", f: f.f, pages: f.pages } : null;
+    render(); toast(t("撤回了，回到整理前的样子", "Undone: back to how it was")); return;
+  }
+  if (a === "orig") { openCard(t("整理前", "Before tidying"), `<pre>${esc(md(page(), S.snap[S.at] ?? page().blocks))}</pre>`); return; }
+  if (a === "held:look") { openCard(t("整理好的样子", "The tidied page"), `<pre>${esc(md(page(), S.held[S.at]))}</pre>`, `<span class="say"></span><button type="button" class="btn ghost" data-a="card:close">${t("关掉", "Close")}</button><button type="button" class="btn pri" data-a="held:take">${t("换上", "Put it in")}</button>`); return; }
+  if (a === "held:take") { closeCard(); const f = filesIn(page())[0]; applyTidy(S.at, S.held[S.at], f.f); render(); return; }
+  if (a === "batch:start") { startBatch(); return; }
+  if (a === "batch:stop") { stopBatch(); return; }
+  if (a === "batch:go") { const B = S.batch; B.skipped = S.batchList.filter((l) => !l.on).length; stepBatch(); return; }
+  if (a === "batch:undo") { undoBatch(); return; }
+  if (a === "imp:sel") { S.impOpen = !S.impOpen; showImport(); return; }
+  if (a === "imp:next") {
+    S.batchList = IMPORTS.map((one) => ({ ...one, name: one.kind === "url" ? one.title : one.src.replace(/\.[A-Za-z0-9]+$/, "").replace(/[_-]+/g, " "), on: one.kind !== "pptx" && !one.scan }));
+    showBatchList(); return;
+  }
+  if (a === "rules:save") { S.explainRules = document.querySelector("[data-rules]")?.value ?? null; closeCard(); toast(t("存好了，下一份就照这样写", "Saved; the next item is written this way")); return; }
+  if (a === "rules:restore") { S.explainRules = null; showRules(); return; }
+  if (a === "sel:clear") { S.sel = new Set(); renderTree(); return; }
+  if (a === "connect:sel") { const ids = [...S.sel]; startConnect(ids, ids.length === 1 ? S.pages[ids[0]].title : S.pages[commonParent(ids)]?.title ?? t("几页", "a few pages")); return; }
+  if (a === "connect:here") { const p = page(); const all = [p.id, ...kids(p.id).map((k) => k.id)].filter((id) => mine(S.pages[id].blocks).length || filesIn(S.pages[id]).length || kids(id).length === 0); startConnect(all, p.title); return; }
+  if (a === "conv:send") { const box = $("#cin"); const said = box.value.trim(); if (said) { box.value = ""; reply(said); } return; }
+  if (a === "conv:close") { S.conv = null; renderPanel(); return; }
+  if (a === "conv:save") { showSave(); return; }
+  if (a === "conv:open") { if (S.conv) renderPanel(); else toast(t("那段对话在「对话」里", "That talk is under Chats")); return; }
+  if (a === "save:go") { saveConnected(); return; }
+  if (a === "saved:undo") { const id = S.at; delete S.pages[id]; delete S.banner[id]; S.at = "ml"; render(); toast(t("这一页进了废纸篓，能找回", "The page went to the trash and can come back")); return; }
+  if (a === "lec") { const box = el.closest(".lec"); const open = !box.hasAttribute("data-open"); box.toggleAttribute("data-open", open); box.querySelector(".in").hidden = !open; return; }
+  if (a === "zx") { const k = el.closest(".zl").dataset.k; S.removed.add(k); const opened = [...document.querySelectorAll(".lec[data-open]")].map((x) => x.dataset.lec); render(); for (const id of opened) { const box = document.querySelector(`.lec[data-lec="${id}"]`); box?.setAttribute("data-open", ""); if (box) box.querySelector(".in").hidden = false; } toast(t("去掉了，再做一次时不加回来", "Removed; it won't come back next time")); return; }
+});
+
+// Typing in the page: the words change; while Zirma is tidying, its result waits.
+document.addEventListener("input", (e) => {
+  const blk = e.target.closest?.(".blk");
+  if (blk) {
+    const b = page().blocks[Number(blk.dataset.i)];
+    if (b) { const ed = blk.querySelector(".ed"); b.x = [...ed.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join("").trim(); }
+    if (S.banner[S.at]?.kind === "busy") S.edited[S.at] = true;
+    return;
+  }
+  const name = e.target.dataset?.name;
+  if (name != null) { const l = S.batchList[Number(name)]; l.title = e.target.value; l.edited = true; }
+});
+$("#ask").addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.value.trim()) { toast(t("原型里这一行不接模型", "This line isn't wired to a model in the prototype")); e.target.value = ""; } });
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && e.target.id === "cin" && !e.isComposing) { const said = e.target.value.trim(); if (said) { e.target.value = ""; reply(said); } return; } if (e.key === "Escape") { closeMenu(); closeCard(); } });
+
+render();
+</script>
+</body>
+</html>
