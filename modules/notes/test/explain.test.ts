@@ -158,3 +158,22 @@ test("a page Zirma explained is explained again with the rules as they are now; 
   indexLibrary(world, library);
   assert.deepEqual(askTidy(world, library, { page: "读论文/Attention", fp: library.read("读论文/Attention")!.fp, material: file, again: true }, "zh"), { ok: false, reason: "own" });
 });
+
+test("a run is given the rules that apply to it, never both: explaining gets the way of explaining, tidying the way of shaping a page", async () => {
+  const { world, library, libraryId, root } = setup();
+  const file = (await readMaterialNow(world, library, libraryId, "Attachments/attention.pdf", (async (bytes: Uint8Array) => { const pages = Buffer.from(bytes).toString("utf8").replace(/^%PDF\n?/, "").split("\f"); return { pages, total: pages.length }; }) as never))!;
+  // The job's own instructions name neither: they are the same for every run of it.
+  const instructions = jobProfiles(world, [createNotesModule({ defaultRoot: root })])[TIDY_PROFILE].instructions;
+  assert.doesNotMatch(instructions, /语言跟着材料|<explain_rules>/);
+  writeFileSync(join(root, "读论文", "Attention.md"), "![[attention.pdf]]\n");
+  writeFileSync(join(root, "读论文", "Mine.md"), "- 我上课记的一行\n\n![[attention.pdf]]\n");
+  indexLibrary(world, library);
+  const explain = askTidy(world, library, { page: "读论文/Attention", fp: library.read("读论文/Attention")!.fp, material: file }, "zh");
+  assert.ok(explain.ok);
+  assert.match(explain.goal, /<explain_rules>[\s\S]*用中文写/);
+  assert.doesNotMatch(explain.goal, /语言跟着材料/, "not the tidy rules, which would say otherwise about the language");
+  const merge = askTidy(world, library, { page: "读论文/Mine", fp: library.read("读论文/Mine")!.fp, material: file }, "zh");
+  assert.ok(merge.ok);
+  assert.match(merge.goal, /语言跟着材料/);
+  assert.doesNotMatch(merge.goal, /<explain_rules>/);
+});

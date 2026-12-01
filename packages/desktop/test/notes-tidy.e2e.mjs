@@ -134,7 +134,7 @@ for (const locale of ["en", "zh"]) {
     // The press: the line says it is being tidied, and the page can still be read.
     await line.locator(".nt-pri").click();
     await until(() => tidyings.length === 1, "the press started a tidying");
-    assert.ok(tidyings[0].instructions.includes(words.rule), "the model is told the user's own rules");
+    assert.ok(tidyings[0].goal.includes(words.rule), "the model is told the user's own rules, with the request");
     await until(async () => (await line.getAttribute("data-kind")) === "running", "the line says it is working");
     assert.match(await line.locator(".nt-tidy-said").innerText(), words.running);
     await doc.getByText(words.pasted[0], { exact: true }).waitFor();
