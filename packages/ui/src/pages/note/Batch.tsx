@@ -137,7 +137,8 @@ export function BatchCard({ batch, parentTitle, pageTitle }: { batch: BatchHandl
   const list = batch.list!;
   const chosen = list.rows.filter((row) => row.on);
   const chars = chosen.reduce((sum, row) => sum + (row.info?.chars ?? 0), 0);
-  const amount = getLocale() === "zh" ? t("notes.batch.amount", { n: count(Math.max(1, Math.round(chars / 10_000))) }) : t("notes.batch.amount", { n: count(Math.max(1, Math.round(chars / 1000))) });
+  // In Chinese, ten thousand characters is one 万; less than that is said in 千, so two short files are not "1 万字".
+  const amount = getLocale() === "zh" && chars >= 10_000 ? t("notes.batch.amount", { n: count(Math.round(chars / 10_000)) }) : t("notes.batch.amountSmall", { n: count(Math.max(1, Math.round(chars / 1000))) });
   return (
     <Pop onClose={batch.cancel}>
       <div className="ev-edit nt-batch" role="dialog" aria-label={t("notes.batch.title", { page: parentTitle })}>

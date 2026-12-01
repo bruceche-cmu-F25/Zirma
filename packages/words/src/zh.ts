@@ -2008,6 +2008,7 @@ export const zh = {
   "notes.batch.pages": "{n} 页",
   "notes.batch.sends": "会把 {n} 份的字（约 {amount}）发给你选的模型",
   "notes.batch.amount": "{n} 万字",
+  "notes.batch.amountSmall": "{n} 千字",
   "notes.batch.start": "开始（{n} 份）",
   "notes.batch.running": "{assistant} 在讲第 {i} / {n} 份 · 《{title}》",
   "notes.batch.stopped": "停了",

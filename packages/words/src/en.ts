@@ -2009,6 +2009,7 @@ export const en: Record<keyof typeof zh, string> = {
   "notes.batch.pages": "{n} pp.",
   "notes.batch.sends": "Sends the text of {n} files (about {amount}) to the model you chose",
   "notes.batch.amount": "{n}k characters",
+  "notes.batch.amountSmall": "{n}k characters",
   "notes.batch.start": "Start ({n})",
   "notes.batch.running": "{assistant} is explaining {i} of {n} · “{title}”",
   "notes.batch.stopped": "Stopped",
