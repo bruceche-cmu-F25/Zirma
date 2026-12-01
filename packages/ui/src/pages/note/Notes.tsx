@@ -12,7 +12,7 @@ import { useNotesAddresses } from "./addresses.ts";
 import { useMadeFromNotes, useTidying } from "./tidying.ts";
 import { intlLocale, t } from "../../i18n/index.ts";
 import { Icon } from "../../shell/icons.tsx";
-import { when } from "../../shell/Nav.tsx";
+import { MOD, when } from "../../shell/Nav.tsx";
 import { NoteEditor, type EditorHandle, type SaveState } from "./NoteEditor.tsx";
 import { PageGlyph } from "./pageIcons.tsx";
 import { CheatSheet } from "./CheatSheet.tsx";
@@ -751,7 +751,9 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
               {page && !page.zirma && <button type="button" role="menuitem" onClick={() => { setMenu(null); void newPage(page.id); }}>{t("notes.newSub")}</button>}
               {page && !page.zirma && page.file && <button type="button" role="menuitem" onClick={() => setMenu("icon")}>{detail?.icon ? t("notes.icon.change") : t("notes.icon.add")}</button>}
               {page && !page.zirma && <button type="button" role="menuitem" onClick={() => { setMoveFilter(""); setMenu("move"); }}>{t("notes.moveTo")}</button>}
-              {page && !page.zirma && page.file && line && <button type="button" role="menuitem" onClick={() => { setMenu(null); connect.startWith(page.id); }}>{t("notes.connect.withKids")}</button>}
+              {page && !page.zirma && page.file && line && <button type="button" role="menuitem" className="nt-menu-two" onClick={() => { setMenu(null); connect.startWith(page.id); }}>
+                <span>{t("notes.connect.withKids")}</span><small>{t("notes.connect.hint", { key: MOD })}</small>
+              </button>}
               {onThisMac && <button type="button" role="menuitem" onClick={() => { setMenu(null); const reveal = () => notes.reveal(at ?? undefined).catch((error: unknown) => tell.failed(error, { retry: reveal })); void reveal(); }}>{t("notes.reveal")}</button>}
               {page?.zirma && page.file && <button type="button" role="menuitem" onClick={() => void adopt()}>{t("notes.kept.adopt")}</button>}
               {page?.file !== false && page && <button type="button" role="menuitem" className="nt-bad" onClick={() => void remove()}>{t("notes.delete")}</button>}

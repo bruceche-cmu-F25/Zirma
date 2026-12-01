@@ -2061,6 +2061,7 @@ export const en: Record<keyof typeof zh, string> = {
   "notes.import.note": "Next comes the list; nothing goes to the model before start.",
   "notes.connect.chosen": "{n} pages chosen",
   "notes.connect.go": "Connect",
+  "notes.connect.hint": "Or hold {key} and click pages on the left",
   "notes.connect.withKids": "Connect (with the pages under it)",
   "notes.connect.title": "Connect: {title}",
   "notes.connect.label": "Connect: {title} · {n} pages",

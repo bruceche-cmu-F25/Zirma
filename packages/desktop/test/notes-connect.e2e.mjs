@@ -16,9 +16,9 @@ import { createHttpServer, openHome } from "@zirma/server";
 import { hostModules } from "../../server/src/module-host.ts";
 
 const WORDS = {
-  en: { chosen: /^2 pages chosen$/, go: "Connect", withKids: "Connect (with the pages under it)", label: /^Connect: ML · 4 pages$/, labelTwo: /^Connect: ML · 2 pages$/, short: /^Connect · 4 pages$/, shortTwo: /^Connect · 2 pages$/, retry: "Try again", overview: "Give me the overview",
+  en: { chosen: /^2 pages chosen$/, go: "Connect", withKids: "Connect (with the pages under it)", hint: /Or hold ⌘ and click pages on the left/, label: /^Connect: ML · 4 pages$/, labelTwo: /^Connect: ML · 2 pages$/, short: /^Connect · 4 pages$/, shortTwo: /^Connect · 2 pages$/, retry: "Try again", overview: "Give me the overview",
     save: "Save as a page", name: "ML · outline", saveBtn: "Save", saved: /^Saved: ML · outline$/, open: "Open", end: "End", chatTitle: "Connect: ML" },
-  zh: { chosen: /^已选 2 页$/, go: "规整", withKids: "规整（连同下面的页）", label: /^规整：ML · 4 页$/, labelTwo: /^规整：ML · 2 页$/, short: /^规整 · 4 页$/, shortTwo: /^规整 · 2 页$/, retry: "再试一次", overview: "先讲个大概",
+  zh: { chosen: /^已选 2 页$/, go: "规整", withKids: "规整（连同下面的页）", hint: /也可以按住 ⌘ 在左边点几页/, label: /^规整：ML · 4 页$/, labelTwo: /^规整：ML · 2 页$/, short: /^规整 · 4 页$/, shortTwo: /^规整 · 2 页$/, retry: "再试一次", overview: "先讲个大概",
     save: "存成一页", name: "ML · 体系", saveBtn: "存", saved: /^存好了：ML · 体系$/, open: "打开", end: "结束", chatTitle: "规整：ML" },
 };
 
@@ -104,6 +104,8 @@ for (const locale of ["en", "zh"]) {
     await ask.locator(".ask-about").waitFor({ state: "detached" });
     assert.equal(await tree.locator(".nt-node[data-chosen]").count(), 0);
     await page.locator(".nt-menu-wrap > .nt-ib").click();
+    // The menu says ⌘-click chooses pages too.
+    assert.match(await page.getByRole("menuitem", { name: words.withKids }).innerText(), words.hint);
     await page.getByRole("menuitem", { name: words.withKids }).click();
     assert.match(await ask.locator(".ask-about > span").innerText(), words.short);
     assert.match(await tree.locator(".nt-connect-bar span").innerText(), words.label, "named after the page they are all under");

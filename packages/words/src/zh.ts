@@ -2060,6 +2060,7 @@ export const zh = {
   "notes.import.note": "下一步先看清单，点开始才发给模型。",
   "notes.connect.chosen": "已选 {n} 页",
   "notes.connect.go": "规整",
+  "notes.connect.hint": "也可以按住 {key} 在左边点几页",
   "notes.connect.withKids": "规整（连同下面的页）",
   "notes.connect.title": "规整：{title}",
   "notes.connect.label": "规整：{title} · {n} 页",
