@@ -2055,6 +2055,8 @@ export const zh = {
   "notes.import.chosen": "选了 {n} 份",
   "notes.import.urls": "网址，一行一个",
   "notes.import.under": "放在哪一页下面",
+  "notes.import.find": "搜索页名",
+  "notes.import.findNone": "没有这样的页",
   "notes.import.top": "最上层",
   "notes.import.next": "下一步",
   "notes.import.note": "下一步先看清单，点开始才发给模型。",

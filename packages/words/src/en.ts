@@ -2056,6 +2056,8 @@ export const en: Record<keyof typeof zh, string> = {
   "notes.import.chosen": "{n} chosen",
   "notes.import.urls": "Web addresses, one per line",
   "notes.import.under": "Put them under",
+  "notes.import.find": "Search page names",
+  "notes.import.findNone": "No page with these words",
   "notes.import.top": "Top level",
   "notes.import.next": "Next",
   "notes.import.note": "Next comes the list; nothing goes to the model before start.",

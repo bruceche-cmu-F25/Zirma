@@ -1,6 +1,7 @@
 import { useId, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "./icons.tsx";
+import { matching } from "./matching.ts";
 
 export interface Choice {
   value: string;
@@ -21,7 +22,13 @@ interface SelectProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, "val
   children?: ReactNode;
   /** The trigger lies unseen over its parent (a pill, a phone title), which draws what is chosen. */
   cover?: boolean;
+  /** A long list (pages of the notes): a field at the top of the open menu finds options by words in their names.
+   * `placeholder` is the field's hint; `none` what the menu says when no name has the words. */
+  search?: { placeholder: string; none: string };
 }
+
+/** The highlight of an open menu in which nothing is left to highlight (a search that found nothing). */
+const NOTHING = "\u0000";
 
 /**
  * Our own select, in place of the browser's: a native <select> opens the system's menu (on a Mac, an NSMenu with
@@ -29,20 +36,31 @@ interface SelectProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, "val
  * A select-only combobox: focus stays on the trigger, so Tab follows the page's normal order; the menu is portalled
  * to the body and placed above or below the trigger, wherever there is more room.
  */
-export function Select({ label, value, options, onChange, icon, children, cover, className, title, disabled, ...rest }: SelectProps) {
+export function Select({ label, value, options, onChange, icon, children, cover, search, className, title, disabled, ...rest }: SelectProps) {
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
+  const field = useRef<HTMLInputElement>(null);
   const typed = useRef({ text: "", time: 0 });
   const followKeyboard = useRef(true);
   const [highlight, setHighlight] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
   const open = highlight !== null;
-  const enabled = options.filter((option) => !option.disabled);
+  // What the menu lists: every option, or those a search found.
+  const visible = search && query ? matching(options, query) : options;
+  const enabled = visible.filter((option) => !option.disabled);
   const selected = options.find((option) => option.value === value);
-  const initial = selected && !selected.disabled ? selected : enabled[0];
+  const initial = highlight === NOTHING ? undefined : selected && !selected.disabled && visible.includes(selected) ? selected : enabled[0];
   const active = enabled.find((option) => option.value === highlight) ?? initial;
-  const activeIndex = active ? options.indexOf(active) : -1;
+  const activeIndex = active ? visible.indexOf(active) : -1;
   const shown = selected?.label ?? value;
+  const close = () => { setHighlight(null); setQuery(""); };
+  /** The search's words changed: the first option that has them is the one Enter takes. */
+  const find = (words: string) => {
+    setQuery(words);
+    followKeyboard.current = true;
+    setHighlight(matching(options, words).find((option) => !option.disabled)?.value ?? NOTHING);
+  };
 
   useLayoutEffect(() => {
     if (!open) return;
@@ -50,7 +68,7 @@ export function Select({ label, value, options, onChange, icon, children, cover,
     const popup = menu.current!;
     const position = () => {
       const anchor = button.getBoundingClientRect();
-      if (anchor.bottom <= 0 || anchor.top >= window.innerHeight) { setHighlight(null); return; }
+      if (anchor.bottom <= 0 || anchor.top >= window.innerHeight) { close(); return; }
       const inset = 8, gap = 5;
       const above = anchor.top - inset - gap, below = window.innerHeight - anchor.bottom - inset - gap;
       popup.style.minWidth = `${Math.min(window.innerWidth - inset * 2, Math.max(156, anchor.width))}px`;
@@ -62,7 +80,7 @@ export function Select({ label, value, options, onChange, icon, children, cover,
     };
     const outside = (event: PointerEvent) => {
       const target = event.target as Node;
-      if (!button.contains(target) && !popup.contains(target)) setHighlight(null);
+      if (!button.contains(target) && !popup.contains(target)) close();
     };
     const scrolled = (event: Event) => { if (!popup.contains(event.target as Node)) position(); };
     position();
@@ -82,6 +100,14 @@ export function Select({ label, value, options, onChange, icon, children, cover,
     };
   }, [open]);
 
+  // With a search, the cursor goes to its field when the menu opens (after a letter typed on the trigger, past it).
+  useLayoutEffect(() => {
+    if (!open || !search) return;
+    const input = field.current;
+    input?.focus();
+    input?.setSelectionRange(input.value.length, input.value.length);
+  }, [open, search]);
+
   useLayoutEffect(() => {
     if (open && followKeyboard.current && activeIndex >= 0) {
       document.getElementById(`${id}-${activeIndex}`)?.scrollIntoView({ block: "nearest" });
@@ -89,15 +115,36 @@ export function Select({ label, value, options, onChange, icon, children, cover,
   }, [open, activeIndex, id]);
 
   const choose = (option: Choice) => {
-    setHighlight(null);
+    close();
+    // The search field goes with the menu: the cursor comes back to the trigger.
+    if (search) trigger.current?.focus();
     if (option.value !== value) onChange(option.value);
+  };
+  /** Keys in the search field: arrows move through what it found, Enter takes it, Escape and Tab close the menu. */
+  const fieldKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.nativeEvent.isComposing) return;
+    const key = event.key;
+    followKeyboard.current = true;
+    if (key === "ArrowDown" || key === "ArrowUp") {
+      if (!enabled.length) return;
+      const at = active ? enabled.indexOf(active) : -1;
+      const next = at + (key === "ArrowDown" ? 1 : -1);
+      setHighlight(enabled[Math.max(0, Math.min(next, enabled.length - 1))].value);
+    } else if (key === "Enter") {
+      if (active) choose(active);
+    } else if (key === "Escape" || key === "Tab") {
+      close();
+      trigger.current?.focus();
+    } else return;
+    event.preventDefault();
+    event.stopPropagation();
   };
   const keyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
     if (event.nativeEvent.isComposing || event.metaKey || event.ctrlKey || event.altKey || !active) return;
     followKeyboard.current = true;
     const key = event.key;
-    if (key === "Tab") { setHighlight(null); return; }
-    if (key === "Escape") { if (!open) return; setHighlight(null); }
+    if (key === "Tab") { close(); return; }
+    if (key === "Escape") { if (!open) return; close(); }
     else if (key === "Enter" || key === " ") {
       if (open) choose(active);
       else setHighlight(active.value);
@@ -107,6 +154,8 @@ export function Select({ label, value, options, onChange, icon, children, cover,
     } else if (key === "Home" || key === "End") {
       if (!open) return;
       setHighlight(enabled[key === "Home" ? 0 : enabled.length - 1].value);
+    } else if (key.length === 1 && search && key !== " ") {
+      find(key);
     } else if (key.length === 1) {
       const now = Date.now(), letter = key.toLocaleLowerCase();
       const prefix = now - typed.current.time < 600 && typed.current.text !== letter ? typed.current.text + letter : letter;
@@ -121,11 +170,11 @@ export function Select({ label, value, options, onChange, icon, children, cover,
 
   return <>
     <button type="button" {...rest} ref={trigger} className={`choice-trigger${cover ? " choice-cover" : ""}${className ? ` ${className}` : ""}`} role="combobox"
-      aria-label={`${label}: ${shown}`} title={title ?? (cover ? undefined : `${label}: ${shown}`)} disabled={disabled || !enabled.length}
+      aria-label={`${label}: ${shown}`} title={title ?? (cover ? undefined : `${label}: ${shown}`)} disabled={disabled || !options.some((option) => !option.disabled)}
       aria-expanded={open} aria-haspopup="listbox" aria-controls={open ? id : undefined}
       aria-activedescendant={open && activeIndex >= 0 ? `${id}-${activeIndex}` : undefined}
-      onClick={(event) => { event.currentTarget.focus(); setHighlight(open ? null : initial?.value ?? null); }}
-      onBlur={() => setHighlight(null)} onKeyDown={keyDown}>
+      onClick={(event) => { event.currentTarget.focus(); if (open) close(); else setHighlight(initial?.value ?? NOTHING); }}
+      onBlur={(event) => { if (!menu.current?.contains(event.relatedTarget as Node)) close(); }} onKeyDown={keyDown}>
       {!cover && <>
         {icon}
         {children ?? <span className="choice-value">{selected?.short ? <><span className="choice-long">{selected.label}</span><span className="choice-short">{selected.short}</span></> : shown}</span>}
@@ -134,9 +183,16 @@ export function Select({ label, value, options, onChange, icon, children, cover,
     </button>
     {open && createPortal(
       <div ref={menu} id={id} className="choice-menu" role="listbox" aria-label={label}
-        onMouseDown={(event) => event.preventDefault()}>
+        onMouseDown={(event) => { if (event.target !== field.current) event.preventDefault(); }}>
         <div className="choice-heading" aria-hidden="true">{label}</div>
-        {options.map((option, index) => (
+        {search && (
+          <input ref={field} className="choice-search" type="search" value={query} placeholder={search.placeholder} aria-label={search.placeholder}
+            aria-controls={id} aria-activedescendant={activeIndex >= 0 ? `${id}-${activeIndex}` : undefined} autoComplete="off" spellCheck={false}
+            onChange={(event) => find(event.target.value)} onKeyDown={fieldKeyDown}
+            onBlur={(event) => { if (event.relatedTarget !== trigger.current && !menu.current?.contains(event.relatedTarget as Node)) close(); }} />
+        )}
+        {search && visible.length === 0 && <div className="choice-none">{search.none}</div>}
+        {visible.map((option, index) => (
           <button type="button" role="option" key={option.value} id={`${id}-${index}`} tabIndex={-1}
             className="choice-option" aria-selected={option.value === value} disabled={option.disabled}
             aria-disabled={option.disabled || undefined} data-active={index === activeIndex || undefined}

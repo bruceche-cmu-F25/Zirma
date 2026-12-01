@@ -210,7 +210,8 @@ function SaveCard({ pages, active, onClose, onSave }: {
         <label className="nt-import-lab" htmlFor="nt-connect-name">{t("notes.connect.name")}</label>
         <input id="nt-connect-name" className="nt-connect-name" value={title} maxLength={200} onChange={(event) => setTitle(event.target.value)} />
         <label className="nt-import-lab">{t("notes.import.under")}</label>
-        <Select label={t("notes.import.under")} value={parent} options={options} onChange={setParent} className="nt-import-where" />
+        <Select label={t("notes.import.under")} value={parent} options={options} onChange={setParent} className="nt-import-where"
+          search={{ placeholder: t("notes.import.find"), none: t("notes.import.findNone") }} />
         <label className="nt-import-lab" htmlFor="nt-connect-ask">{t("notes.connect.ask")}</label>
         <textarea id="nt-connect-ask" className="nt-import-urls nt-connect-ask" rows={2} value={ask} maxLength={2000} placeholder={t("notes.connect.askHint")} onChange={(event) => setAsk(event.target.value)} />
         <div className="nt-batch-foot">

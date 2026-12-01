@@ -480,6 +480,11 @@ button.ghost { background: none; color: var(--copy); box-shadow: inset 0 0 0 1px
 .choice-option:focus-visible { outline-offset: -2px; }
 .choice-option[aria-disabled="true"] { color: var(--muted); cursor: default; }
 @media (hover: none) { .choice-option { min-height: 42px; } }
+/* A long list's search, at the top of its open menu (Select `search`). */
+.choice-search { display: block; width: calc(100% - 8px); height: 30px; margin: 0 4px 4px; padding: 0 9px; border: 0; border-radius: 7px; background: var(--paper); box-shadow: inset 0 0 0 1px var(--line-soft); color: var(--ink); font: inherit; font-size: .8125rem; outline: none; }
+.choice-search:focus { box-shadow: inset 0 0 0 1.5px var(--alf); }
+.choice-search::-webkit-search-cancel-button { display: none; }
+.choice-none { padding: 6px 10px 8px; color: var(--muted); font-size: .8125rem; }
 .composer-error { text-align: center; margin: -8px 0 12px; }
 
 /* Todos: day by day with today beside the list, a board, or what repeats as a week; coloured by area. */
