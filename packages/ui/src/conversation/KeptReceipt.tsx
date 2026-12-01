@@ -6,12 +6,12 @@
  *   ✓ Forgotten: …   Put back
  *
  * The fact itself opens the notes' page about the user. What the line shows is how things stand now, not how they
- * stood when the reply was written (notes/memory.ts). */
+ * stood when the reply was written (memory.ts). */
 import { useState } from "react";
 import { useClient } from "../client.tsx";
 import { t, type Key } from "../i18n/index.ts";
 import type { MemoryReceipt } from "./receipts.ts";
-import { refreshMemory, useAskState, useEntryState } from "../pages/note/memory.ts";
+import { refreshMemory, useAskState, useEntryState } from "./memory.ts";
 
 type Shape = { s: "kept" | "undone" | "asked" | "declined" | "forgotten" | "back"; lead: Key; acts: Array<{ label: Key; quiet?: boolean; run(): Promise<unknown> }> };
 

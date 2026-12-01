@@ -16,7 +16,7 @@ import { platformName, WHY, STATES, GLYPH, cardTitle } from "./model.tsx";
 import { TopicPick } from "./TopicPick.tsx";
 
 export function Card({ clip, topics, areas, open, fresh, onOpen, onError }: {
-  clip: Clip; topics: Topic[]; areas: Area[]; open: boolean; fresh: boolean; onOpen(): void; onError(message: string | null): void;
+  clip: Clip; topics: Topic[]; areas: Area[]; open: boolean; fresh: boolean; onOpen(): void; onError(problem: unknown): void;
 }) {
   const { busy, run } = useOp(onError);
   const [confirming, setConfirming] = useState(false);

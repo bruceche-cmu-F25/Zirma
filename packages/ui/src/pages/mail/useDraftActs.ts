@@ -3,7 +3,7 @@
  * anything else is the user's own `mail.send`. */
 import type { MailMessage } from "@zirma/module-mail/types";
 import { useClient } from "../../client.tsx";
-import { outcomeText } from "../../views/inbox/Inbox.tsx";
+import { outcomeText } from "../../shell/inbox.ts";
 import type { PageLine, Picked } from "../../shell/about.ts";
 import { t } from "../../i18n/index.ts";
 import { COMPOSE, messageKey, pickedOf, short, type Acts, type Draft, type OwnDraft } from "./model.ts";
@@ -12,6 +12,7 @@ import type { MailView } from "./useMailView.ts";
 import type { Notice } from "./useNotice.ts";
 import type { OwnDrafts } from "./useOwnDrafts.ts";
 import type { WritingRuns } from "./useWritingRuns.ts";
+import { Explained, refusal } from "../../failure.ts";
 
 export interface DraftActs {
   acts: Acts;
@@ -38,8 +39,8 @@ export function useDraftActs({ messages, drafts, own, line, view, runs, notice }
 
   const sendOwn = async (draft: OwnDraft) => {
     const { result } = await api.op("mail.send", draft.input, draft.requestId);
-    const refused = (result as { error?: unknown } | null)?.error;
-    if (typeof refused === "string") throw new Error(refused);
+    const answer = result as { error?: unknown; code?: string } | null;
+    if (typeof answer?.error === "string") throw refusal({ error: answer.error, code: answer.code });
     drop(draft.key);
     if (!draft.input.replyTo) notice.say(t("mail.sent.queued"));
   };
@@ -50,7 +51,7 @@ export function useDraftActs({ messages, drafts, own, line, view, runs, notice }
       if (draft.kind === "own") return sendOwn({ key: draft.key, at: draft.at, input: { ...draft.input, body } });
       if (body === draft.input.body.trim()) {
         const { proposal } = await api.accept(draft.proposal.id);
-        if (proposal.state !== "executed") throw new Error(outcomeText(proposal));
+        if (proposal.state !== "executed") throw new Explained(outcomeText(proposal));
         if (!draft.input.replyTo) notice.say(t("mail.sent.queued"));
         return;
       }

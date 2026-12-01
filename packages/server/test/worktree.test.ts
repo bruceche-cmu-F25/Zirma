@@ -2,7 +2,7 @@
  * request, and background processes. */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -11,7 +11,7 @@ import { test } from "node:test";
 import type { EnginePort } from "@zirma/core";
 import { todoModule } from "@zirma/module-todo";
 import { command } from "../src/commands.ts";
-import type { Conversation, ConversationDetail, ProjectBranches, SessionBranch, SessionChanges, SessionProcess, SessionProcesses, SubmitRunResponse } from "@zirma/protocol";
+import type { Conversation, ConversationDetail, Project, ProjectBranches, SessionBranch, SessionChanges, SessionProcess, SessionProcesses, SubmitRunResponse } from "@zirma/protocol";
 import { ASSISTANT_PROFILE, createHttpServer, DEVELOPER_PROFILE, openHome, profiles, type Home } from "../src/index.ts";
 
 async function start(home: Home): Promise<{ server: Server; base: string }> {
@@ -345,4 +345,36 @@ test("checkout failures release only Zirma's allocations and simultaneous retrie
     assert.equal(count(), 3);
     assert.equal(readFileSync(join(folder, "a.txt"), "utf8"), "one\n");
   } finally { home.close(); }
+});
+
+test("a new project is made from the picker: a folder with a git repository, where a worktree session can start", async () => {
+  Object.assign(process.env, { GIT_AUTHOR_NAME: "Test", GIT_AUTHOR_EMAIL: "test@example.com", GIT_COMMITTER_NAME: "Test", GIT_COMMITTER_EMAIL: "test@example.com" });
+  const parent = realpathSync(mkdtempSync(join(tmpdir(), "alfred-parent-")));
+  const home = openHome({ dataDir: mkdtempSync(join(tmpdir(), "alfred-")), modules: [], engine: { submit: async () => ({ reply: "ok" }) } });
+  const { server, base } = await start(home);
+  try {
+    assert.equal(typeof (await get<{ parent: string }>(base, "/api/projects/new")).parent, "string");
+    const created = await post(base, "/api/projects/new", { requestId: "np-1", parent, name: "shop" });
+    assert.equal(created.status, 200);
+    const project = await created.json() as Project;
+    assert.equal(project.path, join(parent, "shop"));
+    assert.equal(project.trustedAt, null, "untrusted, like an added folder");
+    const again = await post(base, "/api/projects/new", { requestId: "np-1", parent, name: "shop" });
+    assert.equal(((await again.json()) as Project).id, project.id, "a retry is the same project, not a refusal");
+    assert.equal((await get<{ parent: string }>(base, "/api/projects/new")).parent, parent, "the next one goes beside it");
+
+    const taken = await post(base, "/api/projects/new", { requestId: "np-2", parent, name: "shop" });
+    assert.equal(taken.status, 409);
+    assert.equal(((await taken.json()) as { code?: string }).code, "exists");
+    assert.equal((await post(base, "/api/projects/new", { requestId: "np-3", parent, name: "a/b" })).status, 400);
+    assert.equal((await post(base, "/api/projects/new", { requestId: "np-4", parent }).then((r) => r.status)), 400, "a name is needed");
+
+    await post(base, `/api/projects/${project.id}/trust`, {});
+    const session = await post(base, "/api/conversations", { requestId: "np-s", projectId: project.id, title: "First page", worktree: true });
+    assert.equal(session.status, 201, await session.clone().text());
+    assert.equal(((await session.json()) as Conversation).branch, "zirma/first-page");
+  } finally {
+    server.close();
+    home.close();
+  }
 });

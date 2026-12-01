@@ -3,13 +3,14 @@ import { createPortal } from "react-dom";
 import type { Automation, Run, StateResponse } from "@zirma/protocol";
 import { type AutomationOptions } from "../../api.ts";
 import { useClient } from "../../client.tsx";
-import { automationTitle, hhmm, scheduleText, whenText } from "./automationText.ts";
+import { automationTitle, hhmm, scheduleText, whenText } from "../../shell/automationText.ts";
 import { AutomationHistory } from "./AutomationHistory.tsx";
 import { errorText } from "../../conversation/receipts.ts";
 import { Icon } from "../../shell/icons.tsx";
 import { MicButton } from "../../voice/MicButton.tsx";
 import { appendDictation } from "../../voice/wav.ts";
 import { t } from "../../i18n/index.ts";
+import { useProblem } from "../../shell/Problem.tsx";
 
 const EVERY_DAY = [1, 2, 3, 4, 5, 6, 7];
 function lastText(automation: Automation): string {
@@ -58,7 +59,7 @@ function AutomationForm({ automation, onDone }: { automation?: Automation; onDon
   const [at, setAt] = useState(automation?.schedule.at ?? "08:00");
   const [days, setDays] = useState<number[]>(automation?.schedule.days ?? EVERY_DAY);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useProblem();
   const names = t("auto.dayNames").split(",");
   const ready = /^\d\d:\d\d$/.test(at) && days.length > 0 && !!name.trim() && !!goal.trim();
 
@@ -76,7 +77,7 @@ function AutomationForm({ automation, onDone }: { automation?: Automation; onDon
     const request = automation
       ? api.updateAutomation(automation.id, { ...words, schedule, ...options })
       : api.createAutomation({ name: name.trim(), goal: goal.trim(), schedule, ...options });
-    request.then((saved) => onDone(saved)).catch((reason: Error) => { setError(reason.message); setBusy(false); });
+    request.then((saved) => onDone(saved)).catch((reason: Error) => { setError(reason); setBusy(false); });
   };
   const toggleDay = (day: number) => setDays((current) => current.includes(day) ? current.filter((value) => value !== day) : [...current, day].sort());
 
@@ -143,7 +144,7 @@ function AutomationPage({ automation, recent, onOpenConversation, onPick }: {
   const [editing, setEditing] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useProblem();
   useEffect(() => {
     if (!confirming) return;
     const timer = window.setTimeout(() => setConfirming(false), 3000);
@@ -153,7 +154,7 @@ function AutomationPage({ automation, recent, onOpenConversation, onPick }: {
   const act = <T,>(action: () => Promise<T>, then?: (result: T) => void) => {
     setBusy(true);
     setError(null);
-    action().then((result) => then?.(result)).catch((reason: Error) => setError(reason.message)).finally(() => setBusy(false));
+    action().then((result) => then?.(result)).catch((reason: Error) => setError(reason)).finally(() => setBusy(false));
   };
   const title = automationTitle(automation);
   // Why the last run failed, when the run knows (no model yet, the model's side, a timeout).

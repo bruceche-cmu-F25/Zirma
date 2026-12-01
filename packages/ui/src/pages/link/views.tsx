@@ -35,7 +35,7 @@ export function NodeView({ board, node, drill, autoFile, onError, onSaid }: {
   /** A narrow page with the tree folded into it: the categories under this one are cards to tap into. */
   drill: boolean;
   autoFile: AutoFileState | undefined;
-  onError(message: string | null): void; onSaid(text: string): void;
+  onError(problem: unknown): void; onSaid(text: string): void;
 }) {
   const { tree, items, filter, names } = board;
   if (node === "recent" || node === "none") {

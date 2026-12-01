@@ -505,7 +505,7 @@ docs/
 pages/<模块 id>/  一个模块的界面
 views/<名字>/     不属于模块的页：today、inbox、chats、automations、dev、settings
 conversation/    对话：消息、回复、回执、附件、输入框草稿（对话页、开发页、底部问答条共用）
-markdown/        把 Markdown 画出来、代码高亮、链接卡片（读 Markdown 在 packages/words）
+markdown/        把 Markdown 画出来、代码高亮、链接卡片、分段的运行结果（读 Markdown 在 packages/words）
 notices/         出口上报、手机推送的订阅（通知文案和欢迎语在 packages/words）
 access/          配对和网页锁
 shell/           外框和各页共用的小部件（侧栏、顶栏、问答条、Select、AddBar……）
@@ -515,7 +515,7 @@ i18n/            useLocale 钩子；字典本身在 packages/words
 根目录           只放入口和全局的东西：App、main、api、client、useZirma、modules、样式和主题
 ```
 
-新文件放进它所属的文件夹；根目录不再加页面或组件。
+新文件放进它所属的文件夹；根目录不再加页面或组件。页面（`pages/`、`views/`）可以用共用的东西，共用的东西不伸进某一页：两处都要的就从那一页里搬出来。例外只有拼页面的地方（根目录、`shell/pages.tsx`、`shell/page.ts`）和测试里列出的几处复用（`packages/ui/test/folders.test.ts`）。
 
 依赖只朝一个方向（2026-11-29）：`server` 不引用 `ui`。界面、Mac App 和主节点都要说的话（字典、通知文案、Markdown 转纯文本）放在 `packages/words`，它只依赖 `protocol`。
 

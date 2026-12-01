@@ -1,10 +1,11 @@
-import { useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import type { Project } from "@zirma/protocol";
 import { ApiError } from "../../api.ts";
 import { useClient } from "../../client.tsx";
 import { desktop } from "../../desktop.ts";
 import { t } from "../../i18n/index.ts";
 import { Icon } from "../../shell/icons.tsx";
+import { useProblem } from "../../shell/Problem.tsx";
 
 interface ProjectPickerProps {
   projects: Project[];
@@ -13,16 +14,28 @@ interface ProjectPickerProps {
   onClose(): void;
 }
 
+/** The list, adding a folder that is already there, or making a new one (a folder with `git init`). */
+type Mode = "list" | "add" | "new";
+
+/** What the home node's refusal of a folder means, in the user's words. */
+function folderProblem(reason: unknown, invalid: "dev.invalidFolder" | "dev.invalidNew"): unknown {
+  if (!(reason instanceof ApiError)) return reason;
+  return reason.code === "local_only" ? t("dev.addLocal") : reason.code === "invalid" ? t(invalid)
+    : reason.code === "exists" ? t("dev.folderTaken") : reason.code === "git" ? t("dev.gitFailed") : reason;
+}
+
 export function ProjectPicker({ projects, chosen, onChoose, onClose }: ProjectPickerProps) {
   const api = useClient();
   const dialog = useRef<HTMLDialogElement>(null);
   const field = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
-  const [adding, setAdding] = useState(projects.length === 0);
+  const [mode, setMode] = useState<Mode>(projects.length === 0 ? "add" : "list");
   const [query, setQuery] = useState("");
   const [path, setPath] = useState("");
+  const [parent, setParent] = useState<string | null>(null);
+  const [name, setName] = useState("");
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useProblem();
   const search = query.trim().toLowerCase();
   const matches = projects.filter((project) => project.name.toLowerCase().includes(search) || project.path.toLowerCase().includes(search));
 
@@ -31,7 +44,16 @@ export function ProjectPicker({ projects, chosen, onChoose, onClose }: ProjectPi
     element.showModal();
     return () => element.close();
   }, []);
-  useLayoutEffect(() => { field.current?.focus(); }, [adding]);
+  useLayoutEffect(() => { field.current?.focus(); }, [mode]);
+  // Where a new project goes unless the user says otherwise: the home node knows (beside the latest one, else ~/code).
+  const wantsParent = mode === "new" && parent === null;
+  useEffect(() => {
+    if (!wantsParent) return;
+    let live = true;
+    api.newProjectDefaults().then((defaults) => { if (live) setParent((now) => now ?? defaults.parent); },
+      (reason) => { if (live) { setParent(""); setError(folderProblem(reason, "dev.invalidNew")); } });
+    return () => { live = false; };
+  }, [wantsParent, api, setError]);
 
   const add = async (event: FormEvent) => {
     event.preventDefault();
@@ -42,26 +64,39 @@ export function ProjectPicker({ projects, chosen, onChoose, onClose }: ProjectPi
       const project = await api.addProject(path.trim());
       if (dialog.current?.open) onChoose(project.id);
     } catch (reason) {
-      setError(reason instanceof ApiError && reason.code === "local_only" ? t("dev.addLocal")
-        : reason instanceof ApiError && reason.code === "invalid" ? t("dev.invalidFolder")
-        : reason instanceof Error ? reason.message : String(reason));
+      setError(folderProblem(reason, "dev.invalidFolder"));
     } finally {
       setPending(false);
     }
   };
-  const browse = async () => {
+  const create = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!name.trim() || pending) return;
+    setPending(true);
+    setError("");
     try {
-      const folder = await desktop?.pickFolder?.();
-      if (folder) { setPath(folder); setError(""); }
-      field.current?.focus();
+      const project = await api.createProject(parent?.trim() ?? "", name.trim());
+      if (dialog.current?.open) onChoose(project.id);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason));
+      setError(folderProblem(reason, "dev.invalidNew"));
+    } finally {
+      setPending(false);
     }
   };
+  const browse = async (into: (folder: string) => void) => {
+    try {
+      const folder = await desktop?.pickFolder?.();
+      if (folder) { into(folder); setError(""); }
+      field.current?.focus();
+    } catch (reason) {
+      setError(reason);
+    }
+  };
+  const open = (next: Mode) => { setError(""); setMode(next); };
 
   const navigate = (event: KeyboardEvent) => {
     event.stopPropagation();
-    if (adding || event.nativeEvent.isComposing) return;
+    if (mode !== "list" || event.nativeEvent.isComposing) return;
     const options = Array.from(list.current?.querySelectorAll("button") ?? []);
     const inSearch = event.target === field.current;
     const index = options.indexOf(event.target as HTMLButtonElement);
@@ -78,29 +113,52 @@ export function ProjectPicker({ projects, chosen, onChoose, onClose }: ProjectPi
     }
   };
 
-  const title = t(adding ? "dev.add" : "dev.projects");
+  const title = t(mode === "add" ? "dev.add" : mode === "new" ? "dev.project.new" : "dev.projects");
+  const typed = name.trim();
   return (
     <dialog className="project-picker" aria-label={title} ref={dialog} onKeyDown={navigate}
       onCancel={(event) => { event.preventDefault(); onClose(); }}
       onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <div className="project-picker-card">
         <header className="project-picker-head">
-          {adding && projects.length > 0 && (
+          {mode !== "list" && projects.length > 0 && (
             <button type="button" className="icon-btn" disabled={pending} aria-label={t("dev.backToProjects")}
-              onClick={() => { setError(""); setAdding(false); }}><Icon name="back" /></button>
+              onClick={() => open("list")}><Icon name="back" /></button>
           )}
-          <h3>{title}</h3>
+          {mode === "list" ? <h3>{title}</h3> : (
+            <span className="project-modes" role="radiogroup" aria-label={t("dev.projects")}>
+              {(["add", "new"] as const).map((one) => (
+                <button type="button" key={one} role="radio" aria-checked={mode === one} disabled={pending}
+                  onClick={() => open(one)}>{t(one === "add" ? "dev.add" : "dev.project.new")}</button>
+              ))}
+            </span>
+          )}
           <button type="button" className="icon-btn" onClick={onClose} aria-label={t("common.close")}><Icon name="close" /></button>
         </header>
-        {adding ? (
+        {mode === "add" ? (
           <form className="project-path" onSubmit={add}>
             <label htmlFor="project-path">{t("dev.addPath")}</label>
             <input id="project-path" ref={field} value={path} onChange={(event) => { setPath(event.target.value); setError(""); }}
               placeholder="/Users/you/code/app" autoComplete="off" spellCheck={false} disabled={pending} />
             {error && <p className="problem" role="alert">{error}</p>}
             <div className="project-path-actions">
-              {desktop?.pickFolder && <button type="button" className="ghost" disabled={pending} onClick={browse}>{t("dev.browse")}</button>}
+              {desktop?.pickFolder && <button type="button" className="ghost" disabled={pending} onClick={() => browse(setPath)}>{t("dev.browse")}</button>}
               <button type="submit" disabled={!path.trim() || pending}>{t("dev.addButton")}</button>
+            </div>
+          </form>
+        ) : mode === "new" ? (
+          <form className="project-path" onSubmit={create}>
+            <label htmlFor="project-name">{t("dev.project.newName")}</label>
+            <input id="project-name" ref={field} value={name} onChange={(event) => { setName(event.target.value); setError(""); }}
+              placeholder="my-app" autoComplete="off" spellCheck={false} disabled={pending} />
+            <label htmlFor="project-parent">{t("dev.project.newParent")}</label>
+            <input id="project-parent" value={parent ?? ""} onChange={(event) => { setParent(event.target.value); setError(""); }}
+              placeholder="~/code" autoComplete="off" spellCheck={false} disabled={pending} />
+            {error ? <p className="problem" role="alert">{error}</p>
+              : typed && <p className="project-path-hint">{t("dev.project.newHint", { path: `${(parent?.trim() || "~/code").replace(/\/+$/, "")}/${typed}` })}</p>}
+            <div className="project-path-actions">
+              {desktop?.pickFolder && <button type="button" className="ghost" disabled={pending} onClick={() => browse(setParent)}>{t("dev.browse")}</button>}
+              <button type="submit" disabled={!typed || pending}>{t("dev.project.create")}</button>
             </div>
           </form>
         ) : (
@@ -124,8 +182,11 @@ export function ProjectPicker({ projects, chosen, onChoose, onClose }: ProjectPi
             </div>
             <footer className="project-picker-foot">
               <button type="button" className="project-add"
-                onClick={() => { if (query.trim().startsWith("/")) setPath(query.trim()); setAdding(true); }}>
-                <Icon name="plus" />{t("dev.add")}
+                onClick={() => { if (query.trim().startsWith("/")) setPath(query.trim()); open("add"); }}>
+                <Icon name="folder" />{t("dev.add")}
+              </button>
+              <button type="button" className="project-add" onClick={() => open("new")}>
+                <Icon name="plus" />{t("dev.project.new")}
               </button>
             </footer>
           </>

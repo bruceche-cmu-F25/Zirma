@@ -4,6 +4,7 @@ import { ApiError } from "../api.ts";
 import { useClient } from "../client.tsx";
 import { t } from "../i18n/index.ts";
 import { Pop } from "./Pop.tsx";
+import { useProblem } from "./Problem.tsx";
 
 export type ArchiveConversation = (conversation: Conversation, worktree?: "keep" | "discard", archiveRuns?: "finish" | "stop") => Promise<void>;
 
@@ -11,14 +12,14 @@ export type ArchiveConversation = (conversation: Conversation, worktree?: "keep"
  * the folder or drop it), or a turn is still running (let it finish, or stop it). Shared by the sidebar's list and the
  * Chats page (docs/design/chat.md), so both ask the same way. Render `dialogs` once wherever it is used. */
 export function useArchive(onArchive: ArchiveConversation): {
-  archive: ArchiveConversation; archiving: boolean; archiveError: string; asking: boolean; dialogs: ReactNode;
+  archive: ArchiveConversation; archiving: boolean; archiveError: ReactNode; asking: boolean; dialogs: ReactNode;
 } {
   const api = useClient();
   // A session whose worktree holds work not committed: archiving it asks whether to keep that folder or drop it.
   const [dirty, setDirty] = useState<{ conversation: Conversation; count: number } | null>(null);
   const [unfinished, setUnfinished] = useState<{ conversation: Conversation; count: number } | null>(null);
   const [archiving, setArchiving] = useState(false);
-  const [archiveError, setArchiveError] = useState("");
+  const [archiveError, setArchiveError] = useProblem();
   async function archive(conversation: Conversation, worktree?: "keep" | "discard", archiveRuns?: "finish" | "stop") {
     if (archiving) return;
     setArchiving(true);
@@ -35,7 +36,7 @@ export function useArchive(onArchive: ArchiveConversation): {
         setDirty(null);
         setUnfinished({ conversation, count: reason.count ?? Math.max(1, conversation.busy + conversation.attention) });
       } else {
-        setArchiveError(reason instanceof Error ? reason.message : String(reason));
+        setArchiveError(reason);
       }
     } finally {
       setArchiving(false);
@@ -53,7 +54,7 @@ export function useArchive(onArchive: ArchiveConversation): {
                 {unfinished.conversation.archivePlan === "finish" && <button type="button" disabled={archiving} onClick={async () => {
                   setArchiving(true);
                   try { await api.updateConversation(unfinished.conversation.id, { archived: false }); setUnfinished(null); }
-                  catch (reason) { setArchiveError(reason instanceof Error ? reason.message : String(reason)); }
+                  catch (reason) { setArchiveError(reason); }
                   finally { setArchiving(false); }
                 }}>{t("archive.withdraw")}</button>}
                 <span />

@@ -28,7 +28,7 @@ import { Request } from "../conversation/Conversation.tsx";
 import type { FigureState } from "../entity/tesseract.js";
 import { useLiveText } from "../live.ts";
 import { t } from "../i18n/index.ts";
-import { outcomeText } from "../views/inbox/Inbox.tsx";
+import { outcomeText } from "./inbox.ts";
 import { ConversationReply } from "../conversation/ConversationReply.tsx";
 import { Markdown } from "../markdown/Markdown.tsx";
 import { describeReceipt, listedReceipts, memoryReceipt } from "../conversation/receipts.ts";
@@ -52,6 +52,7 @@ import { snapshotOf } from "../modules.ts";
 import { pastedWords } from "./pasted.ts";
 import { useTell } from "./Tell.tsx";
 import { failureText } from "../failure.ts";
+import { useProblem } from "./Problem.tsx";
 
 /** Pasted words that do not belong in a one-line field: more than one line of them, or a great many. They go with
  * the message as a chip above the bar instead (notes-zirma.md 2.2). One line (an address, a sentence) is typed in. */
@@ -73,7 +74,7 @@ const editable = (target: EventTarget | null) => target instanceof HTMLElement &
 function Decide({ proposal, onLook, onDecided }: { proposal: Proposal; onLook(): void; onDecided(said: string): void }) {
   const api = useClient();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useProblem();
   const act = (action: () => Promise<unknown>) => {
     setBusy(true);
     setError(null);
@@ -197,7 +198,7 @@ export function AskBar({ state, selected, figure, suggestions, dock, find, page,
   /** The found thing picked with the arrow keys; null while Enter does its default. */
   const [picked, setPicked] = useState<number | null>(null);
   const [sending, setSending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useProblem();
   const [focused, setFocused] = useState(false);
   const [card, setCard] = useState(false);
   const [doing, setDoing] = useState<{ runId: string; label: string } | null>(null);
@@ -361,7 +362,7 @@ export function AskBar({ state, selected, figure, suggestions, dock, find, page,
       setDraft((current) => current === draft ? "" : current);
       setPicked(null);
     } catch (reason) {
-      setError((reason as Error).message);
+      setError(reason);
     } finally {
       setSending(false);
     }
@@ -380,7 +381,7 @@ export function AskBar({ state, selected, figure, suggestions, dock, find, page,
     void Promise.allSettled(puts.map((one) => one.undo())).then((results) => {
       const failed = results.find((result) => result.status === "rejected");
       if (failed) {
-        setError(String(failed.reason instanceof Error ? failed.reason.message : failed.reason));
+        setError(failed.reason);
         setLanded({ text: t("take.did.n", { n: results.filter((result) => result.status === "rejected").length }),
           puts: puts.filter((_, index) => results[index].status === "rejected") });
       } else setLanded({ text: t("take.undone"), puts: [] });
@@ -410,13 +411,13 @@ export function AskBar({ state, selected, figure, suggestions, dock, find, page,
           if (about.stays) return;
           onAbout?.(null); field.current?.blur(); setFocused(false);
         })
-        .catch((reason: Error) => setError(reason.message))
+        .catch((reason: Error) => setError(reason))
         .finally(() => setSending(false));
       return;
     }
     onAsk(goal, files)
       .then(() => { if (text === draft) setDraft(""); attachments.clear(); pastedWords.sent(words ?? null); setCard(true); })
-      .catch((reason: Error) => setError(reason.message))
+      .catch((reason: Error) => setError(reason))
       .finally(() => setSending(false));
   };
   // What the words name, listed above the bar with "ask Zirma" last, next to the field. Enter takes the row that is

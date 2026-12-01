@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { Proposal, StateResponse } from "@zirma/protocol";
+import type { StateResponse } from "@zirma/protocol";
 import type { MailSnapshot } from "@zirma/module-mail/types";
 import { useChanged } from "../../changed.ts";
 import { useClient } from "../../client.tsx";
@@ -8,15 +8,16 @@ import { Linked, OutLink } from "../../markdown/Linked.tsx";
 import { RunResult } from "../../conversation/RunResult.tsx";
 import { Request } from "../../conversation/Conversation.tsx";
 import type { PageLine } from "../../shell/about.ts";
-import { inboxItems, kindColour, kindName, KINDS, type InboxItem, type InboxKind } from "../../shell/inbox.ts";
+import { inboxItems, kindColour, kindName, KINDS, outcomeText, type InboxItem, type InboxKind } from "../../shell/inbox.ts";
 import { when } from "../../shell/Nav.tsx";
 import { Figure } from "../../shell/Figure.tsx";
 import { dragHandle, PHONE, useMedia } from "../../shell/layout.ts";
-import { editionDate, hhmm } from "../automations/automationText.ts";
+import { editionDate, hhmm } from "../../shell/automationText.ts";
 import "./inbox-reader.css";
 import { intlLocale, t, useLocale } from "../../i18n/index.ts";
 import { snapshotOf } from "../../modules.ts";
 import { quietly } from "../../failure.ts";
+import { useProblem } from "../../shell/Problem.tsx";
 
 export interface InboxProps {
   state: StateResponse;
@@ -26,18 +27,6 @@ export interface InboxProps {
   onOpenConversation(conversationId: string, runId?: string): void;
   /** The bar under the page: what to change about a proposal is written there, as everywhere. */
   line: PageLine;
-}
-
-/** What one decision did, said back briefly. */
-export function outcomeText({ state, outcome }: Proposal): string {
-  if (state === "executed") {
-    if (outcome?.deliveryQueued === undefined) return t("inbox.approved");
-    return t(outcome.deliveryQueued ? "inbox.out.queued" : "inbox.done");
-  }
-  if (state === "stale") return t("inbox.out.stale");
-  if (state === "expired") return t("inbox.out.expired");
-  if (state === "failed") return t("inbox.out.failed", { error: outcome?.error ?? t("inbox.out.error") });
-  return "";
 }
 
 /** Older mail notices can still be matched to their sending account by the outbound record's id. */
@@ -59,7 +48,7 @@ export function Detail({ item, onDone, onOpenConversation, conversationTitle, li
 }) {
   const api = useClient();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useProblem();
   if (useChanged(item.id)) setError(null);
   // Another item, or none: the words in the bar were about the one before.
   const lineNow = useRef(line);
@@ -69,7 +58,7 @@ export function Detail({ item, onDone, onOpenConversation, conversationTitle, li
   const act = (action: () => Promise<string | undefined | void>) => {
     setBusy(true);
     setError(null);
-    action().then((message) => onDone(message ?? undefined)).catch((reason: Error) => setError(reason.message)).finally(() => setBusy(false));
+    action().then((message) => onDone(message ?? undefined)).catch((reason: Error) => setError(reason)).finally(() => setBusy(false));
   };
   const { proposal, run, notice, edition } = item;
   const acknowledge = async () => {

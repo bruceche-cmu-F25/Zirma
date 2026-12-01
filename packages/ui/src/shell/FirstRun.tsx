@@ -13,9 +13,10 @@ import { useClient } from "../client.tsx";
 import { t, type Key } from "../i18n/index.ts";
 import { Figure } from "./Figure.tsx";
 import { owedSteps, withoutSamples, type FirstRunStep } from "./first-run.ts";
-import { automationTitle } from "../views/automations/automationText.ts";
+import { automationTitle } from "./automationText.ts";
 import { quietly } from "../failure.ts";
 import "./first-run.css";
+import { useProblem } from "./Problem.tsx";
 
 /** How long "nice to meet you" is up before the next step. */
 const MET_MS = 1500;
@@ -116,7 +117,7 @@ export function FirstRun({ state, name, saveName, place, onDone }: {
   const [met, setMet] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useProblem();
   const [connected, setConnected] = useState(false);
   // The automations Zirma ships with, still off when this opened: each can be switched on here, at a time of its own.
   const [samples] = useState(() => (state.automations ?? []).filter((automation) => automation.template && !automation.enabled));
@@ -168,7 +169,7 @@ export function FirstRun({ state, name, saveName, place, onDone }: {
       await saveName(said);
       setMet(said);
     } catch (reason) {
-      setError((reason as Error).message);
+      setError(reason);
     } finally {
       setBusy(false);
     }
@@ -185,7 +186,7 @@ export function FirstRun({ state, name, saveName, place, onDone }: {
       }
       forward();
     } catch (reason) {
-      setError((reason as Error).message);
+      setError(reason);
     } finally {
       setBusy(false);
     }

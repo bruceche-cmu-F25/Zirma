@@ -18,7 +18,7 @@ const DRAG_TOPIC = "application/x-zirma-topic";
 
 export function TreeNav({ tree, areas, counts, node, open, searching, inApp, onPick, onToggle, onDropLink, onError, onSaid }: {
   tree: Tree; areas: Area[]; counts: Map<string, number>; node: string; open: ReadonlySet<string>; searching: boolean; inApp?: boolean;
-  onPick(node: string): void; onToggle(node: string): void; onDropLink(id: string, node: string): void; onError(message: string | null): void; onSaid(message: string): void;
+  onPick(node: string): void; onToggle(node: string): void; onDropLink(id: string, node: string): void; onError(problem: unknown): void; onSaid(message: string): void;
 }) {
   const { busy, run } = useOp(onError);
   const [menu, setMenu] = useState<string | null>(null);

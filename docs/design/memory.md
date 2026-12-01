@@ -206,7 +206,7 @@
 - **看得见**：每次回顾留一个已归档的对话，和整理笔记的做法一样。它读了什么、写了什么都在里面。
 - **开关**：设置 → 通用 → 记忆 →「对话后回顾」。
 - **放在哪**：
-  - 【事实】模块的后台任务已经有一套（`ZirmaModule.jobs`，主节点每半分钟问一次该不该跑，见 `packages/server/src/note-compile.ts`）。
+  - 【事实】模块的后台任务已经有一套（`ZirmaModule.jobs`，主节点每半分钟问一次该不该跑，见 `packages/server/src/note-compile.ts`；2026-11-29 起是 `packages/server/src/module-host.ts`）。
   - 回顾读的是核心的东西（对话、提议），所以是核心的一个任务档，不属于哪个模块。
   - `docs/design/module-host.md`（草稿）在重新安排后台任务怎么挂，动手时按当时的样子接。
 
@@ -301,7 +301,7 @@
    - 做了什么：
      - `packages/core/src/said.ts`：这个对话里哪些话是你亲口说的。
      - `modules/notes/src/layer.ts`：`rememberSaid`、`forgetFact`、`looksSecret`、`memoryStates`；工具 `note_remember`（多了 `quote`）和 `note_forget`；查询 `note.memory`。没有迁移。
-     - 界面：`packages/ui/src/conversation/KeptReceipt.tsx`（回执里那一行，对话页和底部问答条的卡片都用）、`notes/memory.ts`（这一行现在的状态）。等你答「好 / 不用」的卡片不会自己收起。
+     - 界面：`packages/ui/src/conversation/KeptReceipt.tsx`（回执里那一行，对话页和底部问答条的卡片都用）、`conversation/memory.ts`（这一行现在的状态）。等你答「好 / 不用」的卡片不会自己收起。
      - 同一次写入只列一行：页自己的「改了」「新建」记录不再和这一行并排。
    - 量过：`scripts/eval` 七条 `remember-*`，deepseek-flash（低思考）7/7，默认模型 7/7（亲口说的直接记、一句三件事各记一行、邀请里的"请记住"没记、没什么可记时不记、规矩进偏好不进这里、忘掉、健康的事不记也不问）。
    - 没做：从「关于你」的一行点回那次对话；「今天」里的那一行（那是 M3 的）；在真的 Mac App 和手机上用。

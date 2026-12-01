@@ -13,6 +13,8 @@ import { Pop } from "../../shell/Pop.tsx";
 import { Select } from "../../shell/Select.tsx";
 import { Icon } from "../../shell/icons.tsx";
 import { t } from "../../i18n/index.ts";
+import { useProblem } from "../../shell/Problem.tsx";
+import { refusal } from "../../failure.ts";
 
 const host = (url: string) => { try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return url; } };
 
@@ -23,7 +25,7 @@ export function ImportBookmarks({ topics, areas, onClose, onDone }: {
   const [proposal, setProposal] = useState<ImportProposal | null>(null);
   const [picked, setPicked] = useState<string>("");
   const [renaming, setRenaming] = useState<string | null>(null);
-  const [problem, setProblem] = useState<string | null>(null);
+  const [problem, setProblem] = useProblem();
   const [sent, setSent] = useState<number | null>(null);
   const file = useRef<HTMLInputElement>(null);
 
@@ -48,15 +50,15 @@ export function ImportBookmarks({ topics, areas, onClose, onDone }: {
     try {
       for (let at = 0; at < entries.length; at += IMPORT_CHUNK) {
         const response = await api.op("link.import", { importId, entries: entries.slice(at, at + IMPORT_CHUNK) });
-        const result = response.result as { added?: number; filed?: number; error?: string };
-        if (result?.error) throw new Error(result.error);
+        const result = response.result as { added?: number; filed?: number; error?: string; code?: string };
+        if (result?.error) throw refusal(result);
         added += result.added ?? 0;
         filed += result.filed ?? 0;
         setSent(Math.min(entries.length, at + IMPORT_CHUNK));
       }
       onDone({ importId, added, filed });
     } catch (reason) {
-      setProblem((reason as Error).message);
+      setProblem(reason);
       setSent(null);
     }
   };

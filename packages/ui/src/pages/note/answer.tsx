@@ -173,7 +173,7 @@ export function useAnswer({ line, detail, editor, runs, proposals }: {
       onCopy={() => { navigator.clipboard?.writeText(reply).then(() => tell.say({ text: t("notes.answer.copied") }), () => {}); }}
       onSwitch={() => {
         const to: Language = answer.to === "zh" ? "en" : "zh";
-        send(answer, t("notes.goal.translate", { lang: languageName(to) }), { kind: "translate", to }).catch((reason: Error) => tell.say({ text: reason.message }));
+        send(answer, t("notes.goal.translate", { lang: languageName(to) }), { kind: "translate", to }).catch((reason: unknown) => tell.failed(reason));
       }} />, host) : null;
 
   return {

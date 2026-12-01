@@ -9,12 +9,12 @@
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { RunSources, Run } from "@zirma/protocol";
-import { useClient } from "../../client.tsx";
+import { useClient } from "../client.tsx";
 import { readSections, type RefKind, type Row, type Section } from "@zirma/words/sections";
-import { Markdown } from "../../markdown/Markdown.tsx";
-import { Linked } from "../../markdown/Linked.tsx";
-import { Icon, type IconName } from "../../shell/icons.tsx";
-import { intlLocale, t } from "../../i18n/index.ts";
+import { Markdown } from "./Markdown.tsx";
+import { Linked } from "./Linked.tsx";
+import { Icon, type IconName } from "../shell/icons.tsx";
+import { intlLocale, t } from "../i18n/index.ts";
 import "./morning-brief.css";
 
 type Sources = RunSources;

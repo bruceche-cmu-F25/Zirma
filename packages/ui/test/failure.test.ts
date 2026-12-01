@@ -6,7 +6,7 @@ import { test } from "node:test";
 // api.ts names this window when it is first read; a test has none (as in client.test.ts).
 (globalThis as { window?: unknown }).window ??= {};
 const { ApiError } = await import("../src/api.ts");
-const { failureText } = await import("../src/failure.ts");
+const { Explained, failureText, failureWhy } = await import("../src/failure.ts");
 const { setLocale } = await import("@zirma/words/dict");
 
 test("not reached: said as not connected, in the interface's language, with nothing to try", () => {
@@ -36,4 +36,18 @@ test("Retry only where trying again could help: something broke, or the home nod
   assert.equal(failureText(new ApiError(404, "Gone", "missing")).retryable, false);
   assert.equal(failureText(new ApiError(400, "Bad", "invalid")).retryable, false);
   assert.equal(failureText(new ApiError(0, "unreachable")).retryable, false);
+});
+
+test("our own words are said as they are, and never offer Retry", () => {
+  assert.deepEqual(failureText(new Explained("那个日程已经不在了")), { kind: "refused", text: "那个日程已经不在了", retryable: false });
+});
+
+test("only the why, for a sentence that already says what did not work", () => {
+  setLocale("zh");
+  assert.equal(failureWhy(new ApiError(0, "连不上 Zirma 主节点")), "没连上");
+  assert.equal(failureWhy(new ApiError(404, "Conversation not found", "missing")), "它已经不在了");
+  assert.equal(failureWhy(new ApiError(400, "The folder needs a full path", "bad_name")), "出了点问题");
+  assert.equal(failureWhy(new Explained("那个日程已经不在了")), "那个日程已经不在了");
+  setLocale("en");
+  assert.equal(failureWhy(new TypeError("x is undefined")), "Something went wrong");
 });

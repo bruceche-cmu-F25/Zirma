@@ -13,7 +13,7 @@
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import {
-  acceptProposal, addProject, listRunReceipts, listRuns, commandReplay, CONVERSATION_MODEL, coreContext, createAutomation, declineProposal, deleteAutomation, getConversation, getProject,
+  acceptProposal, addProject, createProject, defaultProjectParent, discardProjectFolder, newProjectFolder, listRunReceipts, listRuns, commandReplay, CONVERSATION_MODEL, coreContext, createAutomation, declineProposal, deleteAutomation, getConversation, getProject,
   ProjectError, recordCommit, recordPublished, removeProject, requestCancel, resumeRun, useVersion, revokeCommand, runAutomationNow, sessionRoot, startSession, submitRun, getProposal, markRevising, ProposalStateError, trustProject,
   addArea, addPreference, removePreference, updatePreference, moveArea, updateArea, updateAutomation, updateConversation, updateSettings, userLocale, withCoreContext, type Locale, type SessionMode, type Speed, type ThinkingLevel, type World,
 } from "@zirma/core";
@@ -276,6 +276,15 @@ const OPS: readonly HarnessOp[] = [
   define({
     name: "project.add", unnumbered: true, input: Type.Object({ path: Type.String(), name: Type.Optional(Type.String()) }),
     run: (home, input) => addProject(home.world, { path: input.path, name: input.name }),
+  }),
+  // A brand-new one: the folder and its git repository are made before the command is recorded, and removed again
+  // if recording fails. A replay finds the recorded project and makes nothing.
+  define({
+    name: "project.create", unnumbered: true,
+    input: Type.Object({ parent: Type.Optional(Type.String()), name: Type.String() }),
+    prepare: (home, input) => newProjectFolder({ parent: input.parent?.trim() || defaultProjectParent(home.world), name: input.name }),
+    rollback: (folder) => discardProjectFolder(folder),
+    run: (home, input, { prepared }) => createProject(home.world, { path: prepared.path, name: input.name }),
   }),
   define({
     name: "project.trust", unnumbered: true, input: Type.Object({ id: Id }),

@@ -5,7 +5,7 @@
  */
 import type { StateResponse, ViewContext } from "@zirma/protocol";
 import { Automations } from "../views/automations/Automations.tsx";
-import { automationTitle, whenText } from "../views/automations/automationText.ts";
+import { automationTitle, whenText } from "./automationText.ts";
 import { Chats, dailyConversations } from "../views/chats/Chats.tsx";
 import { Inbox } from "../views/inbox/Inbox.tsx";
 import { intlLocale, t } from "../i18n/index.ts";

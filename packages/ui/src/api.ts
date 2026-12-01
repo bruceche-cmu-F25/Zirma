@@ -4,7 +4,7 @@
 import type { Area, Preference,
   ArchivedConversation, Automation, AutomationHistory, RunSources, Schedule,
   Conversation, ConversationDetail, CoreEvent, DeviceInfo, FileInfo, DeviceKind, DeviceScopeRequest, LiveUpdate, ModelsResponse, Notice, OpResponse, PairingCode, ProposalResponse,
-  Project, ProjectBranches, StartSessionRequest, SessionBranch, SessionChanges, SessionMode, SessionProcess, SessionProcesses, SessionPublished, SessionPullRequest, PushInfo, PushResult, RemoteResponse, Run, StateResponse, SubmitRunRequest, SubmitRunResponse, ThinkingLevel, UserSettings, SettingsRequest, ViewContext, VoiceStatus, WebLockStatus,
+  NewProjectDefaults, Project, ProjectBranches, StartSessionRequest, SessionBranch, SessionChanges, SessionMode, SessionProcess, SessionProcesses, SessionPublished, SessionPullRequest, PushInfo, PushResult, RemoteResponse, Run, StateResponse, SubmitRunRequest, SubmitRunResponse, ThinkingLevel, UserSettings, SettingsRequest, ViewContext, VoiceStatus, WebLockStatus,
 } from "@zirma/protocol";
 import "./desktop.ts";
 import type { OpName } from "./modules.ts";
@@ -176,6 +176,9 @@ export function createClient(transport: Transport = browser) {
     models: () => call<ModelsResponse>("/api/models"),
     /** Only on the home node's machine. */
     addProject: (path: string) => post<Project>("/api/projects", { requestId: newRequestId(), path }),
+    newProjectDefaults: () => call<NewProjectDefaults>("/api/projects/new"),
+    /** Makes `<parent>/<name>` with an empty git repository, and adds it. */
+    createProject: (parent: string, name: string) => post<Project>("/api/projects/new", { requestId: newRequestId(), parent, name }),
     trustProject: (id: string) => post<Project>(`/api/projects/${id}/trust`, { requestId: newRequestId() }),
     projectBranches: (id: string) => call<ProjectBranches>(`/api/projects/${id}/branches`),
     startSession: (input: Omit<StartSessionRequest, "requestId">) =>

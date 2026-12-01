@@ -51,6 +51,8 @@
  *   POST /api/outlets                       OutletReport -> {} (a window or the Mac's figure says what it sees; not recorded)
  *   GET  /api/outlets                       OutletsResponse (which outlets have reported lately, and from which device)
  *   POST /api/projects                      AddProjectRequest -> Project (only on the home node's machine)
+ *   GET  /api/projects/new                  NewProjectDefaults (only on the home node's machine)
+ *   POST /api/projects/new                  CreateProjectRequest -> Project (makes <parent>/<name>, runs git init; only on the home node's machine)
  *   POST /api/projects/:id/(trust|remove)   -> Project / {} (only on the home node's machine)
  *   (devices and pairing: see RemoteResponse below)
  */
@@ -247,6 +249,11 @@ export interface Project {
   trustedAt: string | null;
 }
 export interface AddProjectRequest { requestId?: string; path: string; name?: string }
+/** A brand-new project: the folder `<parent>/<name>` is made (or an empty one used) and `git init` run in it.
+ * No parent: `NewProjectDefaults.parent`. */
+export interface CreateProjectRequest { requestId?: string; parent?: string; name: string }
+/** Where a new project goes unless the user names another place. */
+export interface NewProjectDefaults { parent: string }
 /** Local branch names for a trusted repository. Paths to other worktrees stay on the home node. */
 export interface ProjectBranches { current: string | null; branches: Array<{ name: string; checkedOut: boolean }> }
 export interface StartSessionRequest {

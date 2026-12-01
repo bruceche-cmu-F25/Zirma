@@ -8,10 +8,22 @@
 import type { AwayDigest, Notice, Proposal, Run, StateResponse } from "@zirma/protocol";
 import { getLocale, t, type Key } from "@zirma/words/dict";
 import { plainText } from "@zirma/words/markdown";
-import { automationTitle, editionTitle } from "../views/automations/automationText.ts";
+import { automationTitle, editionTitle } from "./automationText.ts";
 import { awayUpdate } from "@zirma/words/welcome";
 import { outboundWhat } from "@zirma/words/notice";
 import { errorText } from "../conversation/receipts.ts";
+
+/** What one decision did, said back briefly. */
+export function outcomeText({ state, outcome }: Proposal): string {
+  if (state === "executed") {
+    if (outcome?.deliveryQueued === undefined) return t("inbox.approved");
+    return t(outcome.deliveryQueued ? "inbox.out.queued" : "inbox.done");
+  }
+  if (state === "stale") return t("inbox.out.stale");
+  if (state === "expired") return t("inbox.out.expired");
+  if (state === "failed") return t("inbox.out.failed", { error: outcome?.error ?? t("inbox.out.error") });
+  return "";
+}
 
 export type InboxKind = "decide" | "result" | "away" | "remind";
 export const KINDS: Array<[InboxKind, Key, string]> = [["decide", "inbox.k.decide", "warm"], ["result", "inbox.k.result", "zirma"], ["away", "inbox.k.away", "gray"], ["remind", "inbox.k.remind", "teal"]];

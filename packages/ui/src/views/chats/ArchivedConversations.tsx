@@ -5,6 +5,7 @@ import { intlLocale, t } from "../../i18n/index.ts";
 import { Icon } from "../../shell/icons.tsx";
 import type { Zirma } from "../../useZirma.ts";
 import "./archived-conversations.css";
+import { useProblem } from "../../shell/Problem.tsx";
 
 interface ArchivedConversationsProps {
   projects: Project[];
@@ -19,8 +20,8 @@ export function ArchivedConversations({ projects, onClose, onRestore, onEvent }:
   const closeButton = useRef<HTMLButtonElement>(null);
   const [rows, setRows] = useState<ArchivedConversation[] | null>(null);
   const [revision, setRevision] = useState(0);
-  const [loadError, setLoadError] = useState("");
-  const [restoreError, setRestoreError] = useState("");
+  const [loadError, setLoadError] = useProblem();
+  const [restoreError, setRestoreError] = useProblem();
   const [pending, setPending] = useState<string | null>(null);
   const [restored, setRestored] = useState<string | null>(null);
   const dateFormat = new Intl.DateTimeFormat(intlLocale(), { dateStyle: "medium", timeStyle: "short" });
@@ -44,7 +45,7 @@ export function ArchivedConversations({ projects, onClose, onRestore, onEvent }:
     api.archivedConversations().then(({ conversations }) => {
       if (current) setRows(conversations);
     }).catch((reason: Error) => {
-      if (current) setLoadError(reason.message);
+      if (current) setLoadError(reason);
     });
     return () => { current = false; };
   }, [revision]);
@@ -65,7 +66,7 @@ export function ArchivedConversations({ projects, onClose, onRestore, onEvent }:
       setRows((current) => current?.filter((item) => item.id !== conversation.id) ?? null);
       setRestored(conversation.title);
     } catch (reason) {
-      setRestoreError(reason instanceof Error ? reason.message : String(reason));
+      setRestoreError(reason);
     } finally {
       setPending(null);
     }

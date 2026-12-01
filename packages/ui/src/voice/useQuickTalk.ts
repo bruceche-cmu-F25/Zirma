@@ -9,9 +9,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Run, ViewContext } from "@zirma/protocol";
 import { useClient } from "../client.tsx";
-import { t } from "@zirma/words/dict";
 import { unlockAudio } from "../speech/voice.ts";
 import { useDictation, type Dictation } from "./useDictation.ts";
+import { failureText } from "../failure.ts";
 
 export type QuickTalkState = "idle" | "starting" | "recording" | "transcribing" | "sending" | "waiting";
 
@@ -65,7 +65,7 @@ export function useQuickTalk(options: QuickTalkOptions): QuickTalk {
       setPhase("waiting");
     } catch (error) {
       setPhase("idle");
-      opts.current.onError?.((error as Error).message || t("voice.failed"));
+      opts.current.onError?.(failureText(error).text);
     }
   }, []);
 

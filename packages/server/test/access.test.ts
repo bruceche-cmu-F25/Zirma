@@ -32,6 +32,8 @@ const EXPECTED: Array<[string, string, Access]> = [
   ["POST", "/api/skills/add", "local"],
   ["POST", "/api/projects", "local"],
   ["POST", "/api/projects/p1/trust", "local"],
+  ["GET", "/api/projects/new", "local"],
+  ["POST", "/api/projects/new", "local"],
   ["GET", "/api/projects/p1/branches", "dev"],
   ["GET", "/api/desktop", "device"],
   ["GET", "/api/desktop/requests", "local"],
@@ -72,6 +74,7 @@ test("devices get 403 above their level; this machine is never refused a listed 
   assert.equal(code(devPhone, "POST", "/api/conversations"), "ok");
   assert.equal(code(devPhone, "POST", "/api/conversations/c1/terminal"), "local_only");
   assert.equal(code(devPhone, "POST", "/api/skills/add"), "local_only");
+  assert.equal(code(devPhone, "POST", "/api/projects/new"), "local_only", "a new project's folder is on this machine");
   // Every route of the table: this machine may use it, at the level the route says.
   const SAMPLES = ["x1", "todo.add", "icon.png", "elevenlabs", "me@example.com"];
   const filled = (path: string) => path.replace(/:[a-zA-Z]+(?:\(((?:[^()]|\([^()]*\))*)\))?/g, (_, pattern?: string) =>

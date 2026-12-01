@@ -96,7 +96,7 @@ export function Tile({ item, sub, k, fresh, platformName, onOpen }: {
 
 /** A site opened: where it is filed, whether it is pinned on top, and the way out to it. */
 export function PlaceCard({ place, tree, areas, pathText, onClose, onError }: {
-  place: Place; tree: Tree; areas: Area[]; pathText(topicId: string | undefined): string; onClose(): void; onError(message: string | null): void;
+  place: Place; tree: Tree; areas: Area[]; pathText(topicId: string | undefined): string; onClose(): void; onError(problem: unknown): void;
 }) {
   const { busy, run } = useOp(onError);
   const [filing, setFiling] = useState(false);

@@ -30,6 +30,7 @@ import { useTalkField } from "../workspace/talkFields.ts";
 import { sends } from "../prefs.ts";
 import { dropSent, handSent, handedSent, landed, type SentTurn } from "./sentTurn.ts";
 import { quietly } from "../failure.ts";
+import { useProblem } from "../shell/Problem.tsx";
 
 const BUSY = new Set<Run["state"]>(["queued", "running", "cancelling"]);
 /** The same empty list each time, so a turn with nothing recorded is not redrawn for a new one. */
@@ -144,12 +145,12 @@ export function Request({ run, request, showQuestion = true, onAnswered }: {
   const api = useClient();
   const [busy, setBusy] = useState(false);
   const [text, setText] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useProblem();
   const answer = (value: string) => {
     if (!value.trim() || busy) return;
     setBusy(true);
     setError(null);
-    api.respond(run.id, request.id, value.trim()).then(() => onAnswered?.()).catch((reason: Error) => { setError(reason.message); setBusy(false); });
+    api.respond(run.id, request.id, value.trim()).then(() => onAnswered?.()).catch((reason: Error) => { setError(reason); setBusy(false); });
   };
   const permission = request.kind === "permission";
   const command = request.detailKind === "command";
@@ -201,11 +202,11 @@ const Turn = memo(function Turn({ run, receipts, activity, files, highlighted, a
   const live = useLiveText(run.id, BUSY.has(run.state));
   useLayoutEffect(() => { if (live !== undefined) onGrow(); }, [live, onGrow]);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useProblem();
   const act = (action: () => Promise<unknown>) => {
     setBusy(true);
     setError(null);
-    action().catch((reason: Error) => setError(reason.message)).finally(() => setBusy(false));
+    action().catch((reason: Error) => setError(reason)).finally(() => setBusy(false));
   };
   // The message being edited, before it is sent as another version; null when not editing.
   const [editing, setEditing] = useState<string | null>(null);
@@ -531,7 +532,7 @@ export function Conversation({ id, preferredModel, highlighted, context, suggest
   const [sent, setSent] = useState<SentTurn | null>(() => handedSent(id));
   const { store, text: draft, sending, attachments } = useComposer(sessionToolbar && id ? id : undefined);
   const setDraft = store.setText;
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useProblem();
   const list = useRef<HTMLOListElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   useTalkField("composer", field);
@@ -566,7 +567,7 @@ export function Conversation({ id, preferredModel, highlighted, context, suggest
         setDetail((current) => current ? mergeHistory(current, next, false) : next);
         fetched = true;
       } catch (reason) {
-        if (alive) setError(reason instanceof ApiError && reason.code === "needs_dev" ? t("dev.needsScope") : (reason as Error).message);
+        if (alive) setError(reason instanceof ApiError && reason.code === "needs_dev" ? t("dev.needsScope") : reason);
         // A subsequent event or reconnection retries any missing updates.
         for (const key of ids) changed.add(key);
         return;
@@ -663,7 +664,7 @@ export function Conversation({ id, preferredModel, highlighted, context, suggest
       atEnd.current = false;
       setDetail((current) => current && mergeHistory(current, page, true));
     } catch (reason) {
-      if (list.current === listElement) setError((reason as Error).message);
+      if (list.current === listElement) setError(reason);
     } finally {
       readingEarlier.current = false;
       setLoadingEarlier(false);
@@ -687,7 +688,7 @@ export function Conversation({ id, preferredModel, highlighted, context, suggest
     atEnd.current = true;
     setAway(false);
     // An explanation is its own turn. The draft, its files and any pending answer belong to the composer.
-    void api.submit(goal, id).catch((reason: Error) => setError(reason.message));
+    void api.submit(goal, id).catch((reason: Error) => setError(reason));
   };
 
   const steerTarget = attachments.ids.length ? undefined : working;
@@ -733,7 +734,7 @@ export function Conversation({ id, preferredModel, highlighted, context, suggest
     attempt
       .then(() => store.sent(text, files))
       .catch((reason: Error) => {
-        setError(reason.message);
+        setError(reason);
         // Not sent: the words go back in the box, unless something new was typed there meanwhile.
         if (newTurn) {
           setSent(null);
@@ -827,7 +828,7 @@ export function Conversation({ id, preferredModel, highlighted, context, suggest
       </form>
       {(!slim || tuning) && (id ? detail && <SessionSettings conversation={detail.conversation} preferredModel={preferredModel} onChange={(patch) => {
         setError(null);
-        api.updateConversation(id, patch).catch((reason: Error) => setError(reason.message));
+        api.updateConversation(id, patch).catch((reason: Error) => setError(reason));
       }} /> : <SessionSettings conversation={pending} preferredModel={preferredModel} onChange={(patch) => setPending((now) => ({ ...now, ...patch }))} />)}
       {error && <p className="problem small composer-error" role="alert">{error}</p>}
     </section>

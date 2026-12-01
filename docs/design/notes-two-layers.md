@@ -1,6 +1,6 @@
 # Notes 的两层：你的，和 Zirma 整理的
 
-> 状态：v0.2（2026-11-26），**Bruce 批准了（"批准，开始 N1+N2"）**。N1+N2 的第一版做好了（`modules/notes`、`packages/server/src/notes.ts`、`packages/ui/src/notes/`），还缺的见第 6 节第 1 条后面的说明。原来写的：草稿。**方向 Bruce 定了**：2026-11-25 定了两层，2026-11-26 定了 v5 的简化（"大道至简，只留核心和泛化能力"）。见第 2 节。细节是【建议】，待批准。还没有代码。
+> 状态：v0.2（2026-11-26），**Bruce 批准了（"批准，开始 N1+N2"）**。N1+N2 的第一版做好了（`modules/notes`、`packages/server/src/notes.ts`（2026-11-29 并进了笔记模块：`modules/notes/src/{watch,routes}.ts`）、`packages/ui/src/pages/note/`），还缺的见第 6 节第 1 条后面的说明。原来写的：草稿。**方向 Bruce 定了**：2026-11-25 定了两层，2026-11-26 定了 v5 的简化（"大道至简，只留核心和泛化能力"）。见第 2 节。细节是【建议】，待批准。还没有代码。
 > 原型：`prototype/notes.html` v5（2026-11-26）。v4（有系统页、随手记）留作 `prototype/notes-v4.html`，v2（文件夹）留作 `prototype/notes-folders.html`。
 > 依据：
 > - `docs/design/notes.md`：库、读写的规矩、页面；

@@ -12,7 +12,8 @@ import { intlLocale, t, type Key } from "../../i18n/index.ts";
 import { plainText } from "@zirma/words/markdown";
 import "./today.css";
 import { snapshotOf } from "../../modules.ts";
-import { openSettings } from "../settings/settingsTab.ts";
+import { openSettings } from "../../shell/settingsTab.ts";
+import { failureText } from "../../failure.ts";
 
 export interface TodayProps {
   state: StateResponse;
@@ -286,7 +287,7 @@ export function Today({ state, name, go, onOpenConversation, line: bar }: TodayP
       if (!error) return setSaid(null);
       undo();
       setSaid({ text: t(`cal.err.${error}` as Key), problem: true });
-    }).catch((reason: Error) => { undo(); setSaid({ text: reason.message, problem: true }); });
+    }).catch((reason: Error) => { undo(); setSaid({ text: failureText(reason).text, problem: true }); });
   };
   const inPlace: Doing = {
     go, ticked, onTick: tick, open, onOpen: (id) => { setOpen(id); setSaid(null); }, placed, onPlace: target ? place : undefined,

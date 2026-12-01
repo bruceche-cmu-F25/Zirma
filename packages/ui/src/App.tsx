@@ -3,7 +3,7 @@ import type { Notice, StateResponse } from "@zirma/protocol";
 import { useClient } from "./client.tsx";
 import { desktop } from "./desktop.ts";
 import { resumePush } from "./notices/push.ts";
-import { refreshMemory } from "./pages/note/memory.ts";
+import { refreshMemory } from "./conversation/memory.ts";
 import { ZirmaPanel } from "./shell/ZirmaPanel.tsx";
 import { Welcome } from "./shell/Welcome.tsx";
 import { FirstRun } from "./shell/FirstRun.tsx";
@@ -23,11 +23,12 @@ import { Topbar } from "./shell/Topbar.tsx";
 import { dockOrder, moduleOf, pageView } from "./shell/pages.tsx";
 import { pageBeside, useEdgeSwipe } from "./swipe.ts";
 import { useDockShortcut } from "./prefs.ts";
-import { automationTitle } from "./views/automations/automationText.ts";
+import { automationTitle } from "./shell/automationText.ts";
 import { Palette } from "./shell/Palette.tsx";
 import { Pair } from "./access/Pair.tsx";
 import { assistantNameFor, detectLocale, getLocale, nextLocale, setAssistant, setLocale, t, useLocale, type Locale } from "./i18n/index.ts";
 import { getScheme, setAppearance } from "./scheme.ts";
+import { failureWhy } from "./failure.ts";
 import { useZirma, type Zirma } from "./useZirma.ts";
 import { WindowAttention } from "./conversation/ConversationReply.tsx";
 import { CrashGuard } from "./shell/Crash.tsx";
@@ -66,7 +67,7 @@ export function App() {
   const connected = !!state;
   useEffect(() => { if (connected && !desktop) quietly(resumePush(api), "housekeeping"); }, [connected]);
 
-  // What the assistant is called (Ana, Kata, or the user's own name for it): every sentence it says uses it.
+  // What the assistant is called (Zirma, or the user's own name for it): every sentence it says uses it.
   setAssistant(assistantNameFor(state?.settings));
   // The language is the user's, on the home node: follow it; if no device has set it yet, set it from this one's.
   const savedLocale = state?.settings?.locale;
@@ -82,7 +83,7 @@ export function App() {
     return (
       <main className="boot">
         <Wordmark />
-        <p className="quiet">{error ? t("boot.error", { error }) : t("boot.connecting")}</p>
+        <p className="quiet">{error ? t("boot.error", { error: failureWhy(error) }) : t("boot.connecting")}</p>
       </main>
     );
   }

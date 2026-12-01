@@ -1120,12 +1120,18 @@ html.desktop .dev-drag { display: block; position: absolute; inset: 0 0 auto; he
 .project-details small { overflow-wrap: anywhere; color: var(--muted); font: .6875rem/1.45 var(--mono); }
 .project-trust { color: var(--warm); font-size: .6875rem; }
 .project-empty { padding: 18px 10px; color: var(--muted); font-size: .8125rem; text-align: center; }
-.project-picker-foot { margin-top: 9px; padding-top: 7px; border-top: 1px solid var(--line-soft); }
+.project-picker-foot { display: flex; flex-wrap: wrap; gap: 2px; margin-top: 9px; padding-top: 7px; border-top: 1px solid var(--line-soft); }
+.project-picker-foot .project-add { flex: 1 1 140px; width: auto; }
+.project-modes { flex: 1; min-width: 0; display: flex; gap: 2px; padding: 2px; border-radius: 9px; background: var(--wash); }
+.project-modes button { flex: 1; min-width: 0; min-height: 28px; padding: 3px 8px; border-radius: 7px; color: var(--muted); font-size: .8125rem; font-weight: 550; line-height: 1.25; }
+.project-modes button:hover { color: var(--ink); }
+.project-modes button[aria-checked="true"] { background: var(--raise); color: var(--ink); box-shadow: 0 0 0 1px var(--line-soft), 0 1px 2px #0000000f; }
 .project-add { color: var(--accent); font-weight: 550; }
 .project-path { display: grid; gap: 8px; font-size: .8125rem; }
 .project-path label { color: var(--copy); }
 .project-path input { font: .8125rem var(--mono); }
 .project-path .problem { overflow-wrap: anywhere; }
+.project-path-hint { color: var(--muted); font-size: .75rem; overflow-wrap: anywhere; }
 .project-path-actions { flex-wrap: wrap; margin-top: 5px; }
 .project-path-actions button { min-height: 34px; padding: 0 14px; border-radius: 999px; }
 .project-path-actions button[type="submit"] { margin-left: auto; background: var(--accent-solid); color: var(--accent-ink); }

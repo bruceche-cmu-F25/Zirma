@@ -37,6 +37,7 @@ import { useTell } from "../../shell/Tell.tsx";
 import { NodeView, Overview, Results } from "./views.tsx";
 import "./links-page.css";
 import "./links-tree.css";
+import { useProblem } from "../../shell/Problem.tsx";
 
 const TREE_HIDDEN_KEY = "zirma.links.treeHidden";
 
@@ -45,7 +46,7 @@ const TREE_HIDDEN_KEY = "zirma.links.treeHidden";
 export function Links({ snapshot, fresh, areas, focus, onFocused, side }: { snapshot: LinksSnapshot | undefined; fresh: ReadonlySet<string>; areas: Area[]; focus?: string | null; onFocused?(): void; side?: HTMLElement | null }) {
   const { places = [], folders = [], clips: rawClips = [], topics = [] } = snapshot ?? {};
   const clips = useMemo(() => snapshot?.sharedTitles ? rawClips : rawClips.map(legacyShareClip), [rawClips, snapshot?.sharedTitles]);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useProblem();
   const op = useOp(setError);
   const { say } = useTell();
   const sayText = (text: string) => say({ text });

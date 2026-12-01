@@ -7,6 +7,7 @@ import { t } from "../../i18n/index.ts";
 import { messageKey } from "./model.ts";
 import type { ArchiveProps, FavoriteProps, WatchProps } from "./parts.tsx";
 import type { Notice } from "./useNotice.ts";
+import { failureText, failureWhy } from "../../failure.ts";
 
 export interface MessageActions {
   canModify(message: MailMessage): boolean;
@@ -42,7 +43,7 @@ export function useMessageActions({ sources, watched, refresh, notice }: {
         ? t(saved.starred ? "mail.favorite.gmailOn" : "mail.favorite.gmailOff")
         : t(saved.starred ? "mail.favorite.localOn" : "mail.favorite.localOff"));
     } catch (reason) {
-      notice.fail(t("mail.favorite.failed", { subject: message.subject, error: (reason as Error).message }));
+      notice.fail(t("mail.favorite.failed", { subject: message.subject, error: failureWhy(reason) }));
     } finally {
       setSavingFavorites((keys) => keys.filter((saving) => saving !== key));
     }
@@ -59,7 +60,7 @@ export function useMessageActions({ sources, watched, refresh, notice }: {
       notice.say(t(queued ? "mail.archive.queued" : "mail.archive.already", { subject: message.subject }));
       return true;
     } catch (reason) {
-      notice.fail(t("mail.archive.failed", { subject: message.subject, error: (reason as Error).message }));
+      notice.fail(t("mail.archive.failed", { subject: message.subject, error: failureWhy(reason) }));
       return false;
     } finally {
       refresh();
@@ -80,7 +81,7 @@ export function useMessageActions({ sources, watched, refresh, notice }: {
           setWatchPending(true);
           notice.fail(null);
           api.settings({ reminders: { mail: { senders: on ? [...watched, address] : watched.filter((known) => known !== address) } } })
-            .catch((reason: Error) => notice.fail(reason.message))
+            .catch((reason: unknown) => notice.fail(failureText(reason).text))
             .finally(() => setWatchPending(false));
         },
       };

@@ -4,8 +4,8 @@
  * them all, again whenever something about the notes was recorded (App.tsx). */
 import { useEffect, useSyncExternalStore } from "react";
 import type { MemoryStates } from "@zirma/module-notes/types";
-import type { Client } from "../../api.ts";
-import { useClient } from "../../client.tsx";
+import type { Client } from "../api.ts";
+import { useClient } from "../client.tsx";
 
 /** What of the home node's client the lines are read with. */
 type Reader = Pick<Client, "query">;
