@@ -225,6 +225,27 @@ for (const locale of ["en", "zh"]) {
     await imp.locator("input[type=file]").setInputFiles({ name: "grades.csv", mimeType: "text/csv", buffer: Buffer.from(["id,class,maths", ...Array.from({ length: 40 }, (_, i) => `${i + 1},${(i % 3) + 1},${50 + i}`)].join("\n")) });
     await imp.locator("textarea").fill("https://example.com/what-is-rag");
     assert.equal(await imp.locator(".nt-import-where").innerText(), words.top);
+    // Where they go has a search: words of a page's name (or the pages above it) find it, Enter takes it.
+    const where = imp.locator(".nt-import-where");
+    await where.click();
+    const search = page.locator(".choice-menu .choice-search");
+    await search.waitFor();
+    assert.ok(await search.evaluate((input) => document.activeElement === input), "the cursor is in the search");
+    await page.keyboard.type("linear ml");
+    assert.deepEqual(await page.locator(".choice-menu .choice-option").allInnerTexts(), ["ML / L3 Linear regression"]);
+    await shot(page, "import-search");
+    await page.keyboard.press("Enter");
+    assert.equal(await where.innerText(), "ML / L3 Linear regression");
+    assert.ok(await where.evaluate((button) => document.activeElement === button), "the cursor is back on the picker");
+    // Nothing found says so; letters typed on the closed picker start a search; back to the top level.
+    await page.keyboard.type("zz");
+    await page.locator(".choice-menu .choice-none").waitFor();
+    assert.equal(await page.locator(".choice-menu .choice-option").count(), 0);
+    await page.keyboard.press("Escape");
+    await where.click();
+    await page.keyboard.type(words.top.slice(0, 3));
+    await page.keyboard.press("Enter");
+    assert.equal(await where.innerText(), words.top);
     await shot(page, "import");
     await imp.locator(".nt-pri").click();
     await card.waitFor();

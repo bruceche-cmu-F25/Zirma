@@ -40,7 +40,8 @@ export function ImportCard({ pages, at, onNext, onClose }: {
         <label className="nt-import-lab" htmlFor="nt-import-urls">{t("notes.import.urls")}</label>
         <textarea id="nt-import-urls" className="nt-import-urls" rows={3} value={urls} placeholder="https://" spellCheck={false} onChange={(event) => setUrls(event.target.value)} />
         <label className="nt-import-lab">{t("notes.import.under")}</label>
-        <Select label={t("notes.import.under")} value={parent} options={options} onChange={setParent} className="nt-import-where" />
+        <Select label={t("notes.import.under")} value={parent} options={options} onChange={setParent} className="nt-import-where"
+          search={{ placeholder: t("notes.import.find"), none: t("notes.import.findNone") }} />
         <div className="nt-batch-foot">
           <span>{t("notes.import.note")}</span>
           <button type="button" className="nt-btn" onClick={onClose}>{t("common.cancel")}</button>
