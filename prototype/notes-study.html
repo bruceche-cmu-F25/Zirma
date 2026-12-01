@@ -443,8 +443,8 @@ function renderProto() {
   $("#proto").innerHTML = `<b>${t("笔记和文件", "Notes and files")}</b>`
     + b("lang:zh", "中文", S.lang === "zh") + b("lang:en", "English", S.lang === "en")
     + `<span class="lab">${t("宽窄", "Width")}</span>` + b("w:wide", t("宽", "Wide"), !S.narrow) + b("w:narrow", t("窄", "Narrow"), S.narrow)
-    + `<span class="lab">${t("试试", "Try")}</span>` + b("try:slides", t("1 拖进课件", "1 Drop the slides")) + b("try:import", t("2 导入", "2 Import")) + b("try:connect", t("3 串起来", "3 Connect"))
-    + `<span class="lab"></span>` + b("rules", t("讲明白的写法", "How to explain"))
+    + `<span class="lab">${t("试试", "Try")}</span>` + b("try:slides", t("1 拖进课件", "1 Drop the slides")) + b("try:import", t("2 导入", "2 Import")) + b("try:connect", t("3 规整", "3 Connect"))
+    + `<span class="lab"></span>` + b("rules", t("讲解的写法", "How to explain"))
     + `<span class="lab"></span>` + b("reset", t("重来", "Start over"));
 }
 
@@ -458,7 +458,7 @@ function renderTree() {
   };
   const yours = S.order.map((id) => S.pages[id]).filter(Boolean).map((p) => row(p, 0)).join("");
   const kept = Object.values(S.pages).filter((p) => p.zirma).map((p) => `<div class="node" data-go="${p.id}" aria-current="${p.id === S.at}"><span class="ic">${ICON.review}</span><span class="nm">${esc(p.title)}</span></div>`).join("");
-  const bar = S.sel.size ? `<div class="selbar"><span>${t(`已选 ${S.sel.size} 页`, `${S.sel.size} selected`)}</span><button type="button" data-a="sel:clear">${t("取消", "Clear")}</button><button type="button" class="go2" data-a="connect:sel">${t("串起来", "Connect")}</button></div>` : "";
+  const bar = S.sel.size ? `<div class="selbar"><span>${t(`已选 ${S.sel.size} 页`, `${S.sel.size} selected`)}</span><button type="button" data-a="sel:clear">${t("取消", "Clear")}</button><button type="button" class="go2" data-a="connect:sel">${t("规整", "Connect")}</button></div>` : "";
   $("#tree").innerHTML = `${bar}<div class="lab">${t("你的", "Yours")}</div>${yours}<div class="lab">${ICON.zirma}${t("Zirma 整理的", "Kept by Zirma")}</div>${kept || `<div class="lab" style="padding-top:2px;height:auto">${t("还没有", "None yet")}</div>`}`;
   for (const p of Object.values(S.pages)) delete p.fresh;
 }
@@ -503,12 +503,12 @@ function bannerHtml(p) {
       return `<div class="tidy busy">${z}<span class="go">${t(`Zirma 在讲第 ${bn.i + 1} / ${bn.n} 份 · 《${esc(bn.name)}》`, `Zirma is explaining ${bn.i + 1} of ${bn.n} · “${esc(bn.name)}”`)}</span><span class="acts">${btn("batch:stop", t("停", "Stop"))}</span><span class="bar"><i style="width:${pct}%"></i></span></div>`;
     }
     case "batchDone": {
-      const parts = [t(`讲明白了 ${bn.made} 页`, `${bn.made} pages explained`)];
+      const parts = [t(`讲解了 ${bn.made} 页`, `${bn.made} pages explained`)];
       if (bn.skipped) parts.push(t(`${bn.skipped} 份没读`, `${bn.skipped} not read`));
       const head = bn.stopped ? t("停了 · ", "Stopped · ") : "";
       return `<div class="tidy">${z}<span class="go">${head}${parts.join(" · ")}</span><span class="acts">${bn.stopped ? btn("batch:go", t("接着做", "Go on")) : ""}${btn("batch:undo", t("撤回这一批", "Undo the batch"))}${close}</span></div>`;
     }
-    case "explained": return `<div class="tidy">${z}<span class="go">${t(`Zirma 从《${esc(bn.f)}》讲明白了这一页`, `Zirma explained “${esc(bn.f)}” on this page`)}</span><span class="acts">${close}</span></div>`;
+    case "explained": return `<div class="tidy">${z}<span class="go">${t(`Zirma 讲解了《${esc(bn.f)}》`, `Zirma explained “${esc(bn.f)}” on this page`)}</span><span class="acts">${close}</span></div>`;
     case "saved": return `<div class="tidy">${z}<span class="go">${t(`Zirma 从《${esc(bn.from)}》存成了这一页`, `Zirma saved this page from “${esc(bn.from)}”`)}</span><span class="acts">${btn("saved:undo", t("撤回", "Undo"))}${close}</span></div>`;
   }
   return "";
@@ -670,7 +670,7 @@ function showBatchList() {
   }).join("");
   const picked = L.filter((l) => l.on);
   const where = PLACES().find(([id]) => id === S.importTo)?.[1];
-  openCard(t(`讲明白，放进《${esc(where)}》下面`, `Explain, into “${esc(where)}”`),
+  openCard(t(`讲解，放进《${esc(where)}》下面`, `Explain, into “${esc(where)}”`),
     `<div class="note">${t("一份一页，页名就是文件名或网页标题，能改。按名字里的编号排。", "One page each, named after the file or the web page; names can be changed. Ordered by the number in the name.")}</div><div class="fl">${rows}</div>`,
     `<span class="say">${t(`会把 ${picked.length} 份的字（约 4 万字）发给你选的模型`, `Sends the text of ${picked.length} items (about 40k characters) to the model you chose`)}</span><button type="button" class="btn ghost" data-a="card:close">${t("取消", "Cancel")}</button><button type="button" class="btn pri" data-a="batch:start"${picked.length ? "" : " disabled"}>${t(`开始（${picked.length} 份）`, `Start (${picked.length})`)}</button>`);
 }
@@ -724,8 +724,8 @@ const EXPLAIN_SAMPLE = () => t(
   "First, one line on what it is.\nFive to eight key points in plain words, each pointing back to the source.\nExplain it like I'm five: an analogy first, then step by step; say what a term means the first time it comes up.\nLast, the terms worth remembering.");
 function showRules() {
   closeMenu();
-  openCard(t("讲明白的写法", "How to explain"),
-    `<div class="note">${t("讲明白每一份材料时照这段写。是你的，能改；块外的行要指回原文、讲解放进讲解块，这两条是产品的，不在这里。", "Every item is explained this way. It is yours to change. That lines outside the explained block point back to the source, and the explaining goes in that block, are the product's rules, not here.")}</div>
+  openCard(t("讲解的写法", "How to explain"),
+    `<div class="note">${t("讲解每一份材料时照这段写。是你的，能改；块外的行要指回原文、讲解放进讲解块，这两条是产品的，不在这里。", "Every item is explained this way. It is yours to change. That lines outside the explained block point back to the source, and the explaining goes in that block, are the product's rules, not here.")}</div>
      <textarea class="way-text" data-rules rows="7">${esc(S.explainRules ?? EXPLAIN_SAMPLE())}</textarea>`,
     `<span class="say"></span><button type="button" class="btn ghost" data-a="rules:restore">${t("恢复示例", "Restore the sample")}</button><button type="button" class="btn pri" data-a="rules:save">${t("存", "Save")}</button>`);
 }
@@ -777,7 +777,7 @@ function renderPanel() {
   if (!S.conv) { panel.hidden = true; panel.innerHTML = ""; return; }
   const C = S.conv;
   panel.hidden = false;
-  panel.innerHTML = `<div class="ph"><span class="scopechip">${ICON.zirma}${t(`串起来：${esc(C.title)} · ${scopeOfConv().length} 页`, `Connect: ${esc(C.title)} · ${scopeOfConv().length} pages`)}</span><button type="button" class="btn" data-a="conv:save"${C.msgs.length ? "" : " disabled"}>${t("存成一页", "Save as a page")}</button><button type="button" class="ib" data-a="conv:close" aria-label="${t("关掉", "Close")}">${ICON.x}</button></div>
+  panel.innerHTML = `<div class="ph"><span class="scopechip">${ICON.zirma}${t(`规整：${esc(C.title)} · ${scopeOfConv().length} 页`, `Connect: ${esc(C.title)} · ${scopeOfConv().length} pages`)}</span><button type="button" class="btn" data-a="conv:save"${C.msgs.length ? "" : " disabled"}>${t("存成一页", "Save as a page")}</button><button type="button" class="ib" data-a="conv:close" aria-label="${t("关掉", "Close")}">${ICON.x}</button></div>
     <div class="msgs" id="msgs">${C.msgs.length ? C.msgs.map((m) => `<div class="msg ${m.who}">${m.html}</div>`).join("") : `<div class="note" style="color:var(--muted);font-size:.8125rem">${t("只依据这几页（和页里的文件）回答，每句有出处。怎么复习你说了算。", "Answers come only from these pages (and their files), each with its source. How you review is up to you.")}</div>`}</div>
     <div class="pf"><div class="quick">${[t("先讲个大概", "Give me an overview"), t("我讲一遍你听", "Let me explain it to you"), t("考我几道", "Quiz me a little")].map((q) => `<button type="button" data-q="${esc(q)}">${esc(q)}</button>`).join("")}</div>
     <div class="pin"><input id="cin" placeholder="${t("问这几页…", "Ask about these pages…")}"><button type="button" class="btn pri" data-a="conv:send">${t("发", "Send")}</button></div></div>`;
@@ -817,7 +817,7 @@ function saveConnected() {
     ...(has("p15") ? [{ t: "li", x: t("「EM 为什么一定收敛」：这几页里没讲，还没解开", "“why does EM always converge”: not in these pages, still open"), src: ["p15"] }] : []),
   ];
   S.pages[id] = { id, title, parent: commonParent(here), blocks, fresh: true };
-  S.banner[id] = { kind: "saved", from: t(`串起来：${C.title}`, `Connect: ${C.title}`) };
+  S.banner[id] = { kind: "saved", from: t(`规整：${C.title}`, `Connect: ${C.title}`) };
   C.saved = id;
   S.at = id;
   render();
@@ -876,7 +876,7 @@ document.addEventListener("click", (e) => {
   if (a === "drawer") { S.drawer = !S.drawer; render(); return; }
   if (a === "more") {
     const p = page();
-    menu(el, [{ a: "connect:here", label: t("串起来（连同下面的页）", "Connect (with the pages under it)"), icon: ICON.review }]);
+    menu(el, [{ a: "connect:here", label: t("规整（连同下面的页）", "Connect (with the pages under it)"), icon: ICON.review }]);
     return;
   }
   closeMenu();
