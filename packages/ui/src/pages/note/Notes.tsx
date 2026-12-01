@@ -18,7 +18,7 @@ import { PageGlyph } from "./pageIcons.tsx";
 import { CheatSheet } from "./CheatSheet.tsx";
 import { KeptView } from "./KeptView.tsx";
 import { NORMAL_TEXT_WIDTH, TextWidthBar, useTextWidth } from "./TextWidth.tsx";
-import { TidyLine, TidyRules, worthTidying, type Pasted } from "./Tidy.tsx";
+import { fileName, TidyLine, TidyRules, worthTidying, type Pasted } from "./Tidy.tsx";
 import { SlideCard, StudyBar, useStudy } from "./Study.tsx";
 import { BatchCard, BatchLine, useBatch } from "./Batch.tsx";
 import { ImportCard } from "./Import.tsx";
@@ -218,7 +218,8 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
   const made = useRef(new Set<string>());
   const touched = useRef(new Set<string>());
   const [choose, setChoose] = useState<{ name: string; pages: NotePage[] } | null>(null);
-  const [rulesOpen, setRulesOpen] = useState(false);
+  /** The rules shown in a sheet over the page: for tidying, or for explaining a file. */
+  const [rulesOpen, setRulesOpen] = useState<"tidy" | "explain" | null>(null);
   /** Words pasted onto Recent, for the page made for them. */
   const pending = useRef<{ page: string; text: string } | null>(null);
 
@@ -650,14 +651,15 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
   // The one line about tidying at the top of the open page. What the home node knows comes first; then what this
   // window knows (a page the assistant just made, something just pasted).
   const tidyLine = !detail || detail.id !== at ? null
-    : tidy?.state === "running" || (starting?.page === at && !renamed) ? <TidyLine kind="running" merging={!!(tidy?.material || tidy?.pasted || offers[at]?.file || offers[at]?.added !== undefined)} onStop={() => { if (tidy) void stopTidy(tidy); else if (starting?.id) void op("note.tidy_close", { id: starting.id }).then(() => setStarting(null)); }} />
+    : tidy?.state === "running" || (starting?.page === at && !renamed) ? <TidyLine kind="running" merging={!!(tidy?.material || tidy?.pasted || offers[at]?.file || offers[at]?.added !== undefined)}
+        explaining={tidy?.mode === "explain" && tidy.material ? fileName(tidy.material) : !tidy && offers[at]?.explain ? offers[at]?.file?.name : undefined} onStop={() => { if (tidy) void stopTidy(tidy); else if (starting?.id) void op("note.tidy_close", { id: starting.id }).then(() => setStarting(null)); }} />
     : tidy?.state === "done" ? <TidyLine kind="done" state={tidy} onOriginal={() => { if (tidy.entry) void showOriginal(tidy.entry); }} onUndo={() => void settleTidy("note.tidy_undo", tidy)} onClose={() => void op("note.tidy_close", { id: tidy.id })} />
     : tidy?.state === "held" ? <TidyLine kind="held" altered={tidy.altered} explain={tidy.mode === "explain"} onDecline={() => void op("note.tidy_close", { id: tidy.id })} onApply={() => void settleTidy("note.tidy_apply", tidy)}
         onLook={() => { const look = () => void api.query<{ text?: string }>("note.held", { id: tidy.id }).then((found) => { if (found.text !== undefined) setSheet({ path: t("notes.tidy.heldTitle"), text: found.text }); }).catch((error: unknown) => tell.failed(error, { retry: look })); look(); }} />
     : tidy?.state === "failed" ? <TidyLine kind="failed" onAgain={() => void tidyNow()} onClose={() => void op("note.tidy_close", { id: tidy.id })} />
     : tidying.note?.page === at ? <TidyLine kind="note" text={tidying.note.text} onClose={() => tidying.setNote(null)} />
     : madeFor?.page === at ? <TidyLine kind="made" pasted={madeFor.pasted} onUndo={() => void unmake()} onClose={() => setMadeFor(null)} />
-    : offers[at] ? <TidyLine kind="offer" pasted={offers[at]} first={!snapshot?.tidied} busy={!!starting} onTidy={() => void tidyNow()} onSkip={() => offer(at, null)} onRules={() => setRulesOpen(true)} />
+    : offers[at] ? <TidyLine kind="offer" pasted={offers[at]} first={!snapshot?.tidied} busy={!!starting} onTidy={() => void tidyNow()} onSkip={() => offer(at, null)} onRules={(kind) => setRulesOpen(kind)} />
     : null;
   // A batch of files put on this page (notes-study.md 4): its line, above the tidying's.
   const batchHere = at ? (snapshot?.batches ?? []).findLast((one) => one.page === at) : undefined;
@@ -931,10 +933,10 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
         {help && page && !page.zirma && <CheatSheet onClose={() => setHelp(false)} />}
       </div>
       {rulesOpen && (
-        <div className="nt-sheet-back" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setRulesOpen(false); }}>
-          <div className="nt-sheet" role="dialog" aria-label={t("notes.rules.title")}>
-            <div className="nt-history-head"><b>{t("notes.rules.title")}</b><button type="button" className="nt-ib" onClick={() => setRulesOpen(false)} aria-label={t("common.close")}><Icon name="close" /></button></div>
-            <TidyRules id="notes-rules-here" />
+        <div className="nt-sheet-back" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setRulesOpen(null); }}>
+          <div className="nt-sheet" role="dialog" aria-label={t(rulesOpen === "explain" ? "notes.study.explainRules" : "notes.rules.title")}>
+            <div className="nt-history-head"><b>{t(rulesOpen === "explain" ? "notes.study.explainRules" : "notes.rules.title")}</b><button type="button" className="nt-ib" onClick={() => setRulesOpen(null)} aria-label={t("common.close")}><Icon name="close" /></button></div>
+            <TidyRules id={rulesOpen === "explain" ? "notes-explain-here" : "notes-rules-here"} kind={rulesOpen} />
           </div>
         </div>
       )}

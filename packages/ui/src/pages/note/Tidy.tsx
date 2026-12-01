@@ -14,7 +14,7 @@ import "./tidy.css";
 import { useProblem } from "../../shell/Problem.tsx";
 import type { FileInfo } from "./addresses.ts";
 
-const fileName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
+export const fileName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 
 /** What the line offers to tidy the page with: words pasted into an empty page (Z2), as it counts them; or, on a page
  * with words of the user's own (docs/design/notes-study.md 3.1), words `added` to it or a `file` put in it. */
@@ -43,8 +43,9 @@ export const count = (n: number) => n.toLocaleString(intlLocale());
 
 /** What the line says, and what can be done from it. */
 export type TidyLineProps =
-  | { kind: "offer"; pasted: Pasted; first: boolean; busy: boolean; onTidy(): void; onSkip(): void; onRules(): void }
-  | { kind: "running"; merging?: boolean; onStop(): void }
+  | { kind: "offer"; pasted: Pasted; first: boolean; busy: boolean; onTidy(): void; onSkip(): void; onRules(kind: "tidy" | "explain"): void }
+  /** `explaining`: the file a page holding only it is being explained from (its name). */
+  | { kind: "running"; merging?: boolean; explaining?: string; onStop(): void }
   | { kind: "done"; state: TidyState; onOriginal(): void; onUndo(): void; onClose(): void }
   | { kind: "held"; altered?: number; explain?: boolean; onLook(): void; onDecline(): void; onApply(): void }
   | { kind: "failed"; onAgain(): void; onClose(): void }
@@ -65,11 +66,11 @@ export function TidyLine(props: TidyLineProps) {
         <button type="button" className="nt-btn nt-pri" disabled={props.busy} onClick={props.onTidy}>{t(props.pasted.explain ? "notes.study.doExplain" : merging ? "notes.study.do" : "notes.tidy.do")}</button>
       </>;
       // Said once, before the first page ever goes to a model; the rules are always a click away.
-      under = <p className="nt-tidy-under">{props.first && <span>{t(merging ? "notes.study.sends" : "notes.tidy.sends")}</span>}<button type="button" onClick={props.onRules}>{t("notes.rules.title")}</button></p>;
+      under = <p className="nt-tidy-under">{props.first && <span>{t(merging ? "notes.study.sends" : "notes.tidy.sends")}</span>}<button type="button" onClick={() => props.onRules(props.pasted.explain ? "explain" : "tidy")}>{t(props.pasted.explain ? "notes.study.explainRules" : "notes.rules.title")}</button></p>;
       break;
     }
     case "running":
-      said = <span className="nt-tidy-busy" role="status">{t(props.merging ? "notes.study.running" : "notes.tidy.running")}</span>;
+      said = <span className="nt-tidy-busy" role="status">{props.explaining ? t("notes.study.explaining", { name: props.explaining }) : t(props.merging ? "notes.study.running" : "notes.tidy.running")}</span>;
       acts = <button type="button" className="nt-btn" onClick={props.onStop}>{t("notes.tidy.stop")}</button>;
       break;
     case "done":

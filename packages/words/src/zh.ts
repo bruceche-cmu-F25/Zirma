@@ -2038,6 +2038,7 @@ export const zh = {
   "notes.callout.explain": "Zirma 的讲解",
   "notes.study.explained": "{assistant} 讲解了《{name}》",
   "notes.study.unsourced": "讲好了，但有 {n} 行没指回原文，所以没换上",
+  "notes.study.explaining": "{assistant} 在讲解《{name}》…",
   "notes.study.doExplain": "讲解它",
   "notes.study.explainRules": "讲解的写法",
   "notes.study.explainNote": "讲解每一份材料时照这段写。块外的行要指回原文、讲解放进讲解块，这两条是产品的，不在这里。",

@@ -2039,6 +2039,7 @@ export const en: Record<keyof typeof zh, string> = {
   "notes.callout.explain": "Explained by Zirma",
   "notes.study.explained": "{assistant} explained “{name}” on this page",
   "notes.study.unsourced": "Explained, but {n} lines don't point back to the source, so it was not put in",
+  "notes.study.explaining": "{assistant} is explaining “{name}”…",
   "notes.study.doExplain": "Explain it",
   "notes.study.explainRules": "How to explain",
   "notes.study.explainNote": "Every file is explained this way. That lines outside the explained block point back to the source, and that the explaining goes in that block, are the product's rules, not here.",
