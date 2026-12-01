@@ -23,19 +23,16 @@ const MOST = 200;
 
 interface Active { scope: Scope; name: string; parent: string | null; conversation: string | null }
 
-/** The name a set of pages goes by: the page they are all under, else the one page, else the first and how many more. */
+/** The name a set of pages goes by, and where a page saved from them goes by default: the deepest page all of them are
+ * or are under (one of them, or the page above them); for one page, that page and the page above it; with nothing in
+ * common, the first and how many more, at the top. */
 function nameOf(pages: readonly NotePage[], ids: readonly string[]): { name: string; parent: string | null } {
-  const parents = ids.map((id) => (id.includes("/") ? id.slice(0, id.lastIndexOf("/")) : ""));
-  // The deepest page every chosen page is in or under, if any.
-  let common: string | null = parents[0] ?? "";
-  for (const id of ids) while (common && !(id === common || id.startsWith(`${common}/`))) common = common.includes("/") ? common.slice(0, common.lastIndexOf("/")) : "";
-  if (ids.length === 1 || (common && ids.includes(common))) {
-    const top = common && ids.includes(common) ? common : ids[0];
-    return { name: pages.find((page) => page.id === top)?.title ?? top.split("/").pop()!, parent: common && ids.includes(common) ? common : top.includes("/") ? top.slice(0, top.lastIndexOf("/")) : null };
-  }
-  if (common) return { name: pages.find((page) => page.id === common)?.title ?? common.split("/").pop()!, parent: common };
-  const first = pages.find((page) => page.id === ids[0])?.title ?? ids[0].split("/").pop()!;
-  return { name: t("notes.connect.andMore", { title: first, n: count(ids.length - 1) }), parent: null };
+  const titleOf = (id: string) => pages.find((page) => page.id === id)?.title ?? id.split("/").pop()!;
+  const above = (id: string) => (id.includes("/") ? id.slice(0, id.lastIndexOf("/")) : "");
+  let common = ids[0] ?? "";
+  for (const id of ids) while (common && !(id === common || id.startsWith(`${common}/`))) common = above(common);
+  if (!common) return { name: t("notes.connect.andMore", { title: titleOf(ids[0]), n: count(ids.length - 1) }), parent: null };
+  return { name: titleOf(common), parent: ids.length === 1 ? above(common) || null : common };
 }
 
 export function useConnect({ pages, line, library, notes, connects, onOpen }: {

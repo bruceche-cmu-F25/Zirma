@@ -16,9 +16,9 @@ import { createHttpServer, openHome } from "@zirma/server";
 import { hostModules } from "../../server/src/module-host.ts";
 
 const WORDS = {
-  en: { chosen: /^2 pages chosen$/, go: "Connect", withKids: "Connect (with the pages under it)", label: /^Connect: ML · 3 pages$/, labelTwo: /^Connect: ML · 2 pages$/, overview: "Give me the overview",
+  en: { chosen: /^2 pages chosen$/, go: "Connect", withKids: "Connect (with the pages under it)", label: /^Connect: ML · 4 pages$/, labelTwo: /^Connect: ML · 2 pages$/, overview: "Give me the overview",
     save: "Save as a page", name: "ML · outline", saveBtn: "Save", saved: /^Saved: ML · outline$/, open: "Open", end: "End", chatTitle: "Connect: ML" },
-  zh: { chosen: /^已选 2 页$/, go: "串起来", withKids: "串起来（连同下面的页）", label: /^串起来：ML · 3 页$/, labelTwo: /^串起来：ML · 2 页$/, overview: "先讲个大概",
+  zh: { chosen: /^已选 2 页$/, go: "串起来", withKids: "串起来（连同下面的页）", label: /^串起来：ML · 4 页$/, labelTwo: /^串起来：ML · 2 页$/, overview: "先讲个大概",
     save: "存成一页", name: "ML · 体系", saveBtn: "存", saved: /^存好了：ML · 体系$/, open: "打开", end: "结束", chatTitle: "串起来：ML" },
 };
 
@@ -101,8 +101,8 @@ for (const locale of ["en", "zh"]) {
     assert.equal(await tree.locator(".nt-node[data-chosen]").count(), 0);
     await page.locator(".nt-menu-wrap > .nt-ib").click();
     await page.getByRole("menuitem", { name: words.withKids }).click();
-    assert.match(await ask.locator(".ask-about > span").innerText(), words.label.source.includes("3") ? /./ : words.label);
-    assert.match(await tree.locator(".nt-connect-bar span").innerText(), /4|3/);
+    assert.match(await ask.locator(".ask-about > span").innerText(), words.label, "named after the page they are all under");
+    assert.match(await tree.locator(".nt-connect-bar span").innerText(), words.label);
 
     // A sample question, one tap: a new conversation, about those pages, named after them.
     await ask.locator(".ask-form [role=combobox]").focus();
