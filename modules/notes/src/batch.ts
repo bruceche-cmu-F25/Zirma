@@ -159,7 +159,7 @@ function beginItem(world: World, library: Library, libraryId: string, batch: Bat
   return {
     // Per permit: a file taken up again after a stop is a new run, not the one that was let go.
     requestId: `note-batch:${batch.id}:${index}:${asked.id}`, goal: asked.goal,
-    title: locale === "zh" ? `讲明白：${item.title}` : `Explaining: ${item.title}`,
+    title: locale === "zh" ? `讲解：${item.title}` : `Explaining: ${item.title}`,
     started: (run) => tidyStarted(world, asked.id, run),
     failed: () => { closeTidy(world, asked.id); },
   };
