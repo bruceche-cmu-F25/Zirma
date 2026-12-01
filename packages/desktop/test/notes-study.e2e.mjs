@@ -29,11 +29,11 @@ const merged = (path, change = (text) => text) => change([
 
 const WORDS = {
   en: {
-    offer: /^Added “Lecture 20 slides\.pdf” · 3 pages$/, button: "Tidy this page with it", sends: /sends the page and the file's text/, running: /reading the file/,
+    offer: /^Added “Lecture 20 slides\.pdf” · 3 pages$/, button: "Tidy this page with it", sends: /sends the page and the file's text/, running: /reading the file/, explain: "Explain it", explainRules: "How to explain", explaining: /explaining “Lecture 20 slides( \d)?\.pdf”/,
     done: /tidied this page with “Lecture 20 slides\.pdf” · all 4 of your lines are here$/, altered: /changed 1 of your lines/, slide: /Lecture 20 slides\.pdf · page 2/, counts: /4 lines yours · 2 from files/,
   },
   zh: {
-    offer: /^加了《Lecture 20 slides\.pdf》· 3 页$/, button: "用它重新整理这一页", sends: /发给你选的模型/, running: /在读材料/,
+    offer: /^加了《Lecture 20 slides\.pdf》· 3 页$/, button: "用它重新整理这一页", sends: /发给你选的模型/, running: /在读材料/, explain: "讲解它", explainRules: "讲解的写法", explaining: /在讲解《Lecture 20 slides( \d)?\.pdf》/,
     done: /用《Lecture 20 slides\.pdf》整理了这一页 · 你的 4 行都在$/, altered: /改了你的 1 行/, slide: /Lecture 20 slides\.pdf · 第 2 页/, counts: /你的 4 行 · 材料的 2 行/,
   },
 };
@@ -219,5 +219,23 @@ for (const locale of ["en", "zh"]) {
     assert.ok(apart(await phoneCard.locator(".nt-slide-head b").boundingBox(), await phoneCard.locator(".nt-slide-head button").boundingBox()), "the card's name and its close button");
     await phone.waitForTimeout(400);
     await shot(phone, "phone-slide");
+
+    // A page with nothing of the user's but the file: it is explained, not merged. The line says so, its link opens the
+    // way of explaining (not the tidying rules), and while it runs it says it is explaining.
+    await op("note.create", { parent: "ML", title: "L21" });
+    await page.goto(base + "/#p=note.list&item=ML%2FL21");
+    await page.locator(".nt-title").waitFor();
+    await pasteFile(page, FILE, pdfOf(SLIDES));
+    await until(async () => (await line.getAttribute("data-kind").catch(() => null)) === "offer", "offered");
+    assert.equal(await line.locator(".nt-pri").innerText(), words.explain);
+    await line.locator(".nt-tidy-under button").click();
+    const sheet = page.locator(".nt-sheet");
+    assert.equal(await sheet.locator(".nt-history-head b").innerText(), words.explainRules);
+    await sheet.locator(".nt-history-head button").click();
+    await line.locator(".nt-pri").click();
+    await until(async () => (await line.getAttribute("data-kind")) === "running", "explaining");
+    assert.match(await line.innerText(), words.explaining);
+    await shot(page, "explaining");
+    release();
   });
 }
