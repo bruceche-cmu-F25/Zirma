@@ -19,6 +19,7 @@ contextBridge.exposeInMainWorld("alfredDesktop", {
   role: arg("role"),
   onFocusRun: (listener) => listen("focus-run", (_event, runId) => listener(String(runId))),
   onFocusComposer: (listener) => listen("focus-composer", () => listener()),
+  onPrint: (listener) => listen("print", () => listener()),
   onAttention: (listener) => listen("attention", (_event, attending) => listener(Boolean(attending))),
   onFullScreen: (listener) => listen("full-screen", (_event, full) => listener(Boolean(full))),
   onSay: (listener) => listen("say", (_event, notices, visiting) => listener(Array.isArray(notices) ? notices : [], Boolean(visiting))),

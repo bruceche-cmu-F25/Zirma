@@ -12,6 +12,8 @@ export interface DesktopBridge {
   role: "main" | "presence";
   onFocusRun(listener: (runId: string) => void): () => void;
   onFocusComposer(listener: () => void): () => void;
+  /** Main window: the app's File → Print (⌘P). Absent in older app builds. */
+  onPrint?(listener: () => void): () => void;
   /** Main window: whether it is shown and focused, as the app sees it. */
   onAttention(listener: (attending: boolean) => void): () => void;
   /** Main window: whether it is full screen (no window buttons then). Absent in older app builds. */

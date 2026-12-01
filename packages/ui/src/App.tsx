@@ -49,6 +49,8 @@ import { quietly } from "./failure.ts";
 
 if (desktop) document.documentElement.classList.add("desktop");
 desktop?.onFullScreen?.((full) => document.documentElement.classList.toggle("full-screen", full));
+// The Mac app's File → Print (⌘P): the page prints what it shows; a note, the note alone (pages/note/print.ts).
+desktop?.onPrint?.(() => window.print());
 // An iPhone or iPad zooms the page in when a field whose text is under 16px takes focus, and leaves it zoomed: the
 // page is then wider than the screen. A top scale of 1 stops that there, and pinching still zooms. (Only there:
 // on Android the same line would take pinching away.)
