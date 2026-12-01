@@ -1,7 +1,7 @@
-/** 串起来 (docs/design/notes-study.md 5): choose some pages (⌘-click in the tree, or a page with the pages under it),
+/** 规整 (docs/design/notes-study.md 5): choose some pages (⌘-click in the tree, or a page with the pages under it),
  * talk about them in Zirma's panel, and save the conversation as a page of your own.
  *
- * - The pages chosen in the tree are this window's alone until the user presses 串起来: then the scope goes into the
+ * - The pages chosen in the tree are this window's alone until the user presses 规整: then the scope goes into the
  *   bar under the page (shell/about.ts), with three sample questions, and every question asked there goes to one
  *   conversation that keeps that scope (core keeps it on the conversation).
  * - The bar at the top of the tree says what is going on and holds 存成一页: a card over the blurred page asks the
@@ -21,7 +21,7 @@ import { count } from "./Tidy.tsx";
 /** The most pages one conversation is about (core SCOPE_PAGES). */
 const MOST = 200;
 
-/** What 串起来 is about on this page: pages chosen and started on, before their first question (`conversation` null),
+/** What 规整 is about on this page: pages chosen and started on, before their first question (`conversation` null),
  * or the open conversation's own scope. */
 interface Active { scope: Scope; name: string; parent: string | null; conversation: string | null }
 

@@ -291,10 +291,10 @@ test("a run remembers the page it was asked from and hands it to the engine; a m
 
 test("a conversation about some pages keeps them for every turn, named after them; a malformed scope is refused", async () => {
   const w = world();
-  const scope = { title: "串起来：机器学习", pages: ["机器学习/第 1 讲", "机器学习/第 2 讲"] };
+  const scope = { title: "规整：机器学习", pages: ["机器学习/第 1 讲", "机器学习/第 2 讲"] };
   const first = submitRun(w, { requestId: "s1", goal: "先讲个大概", profile: "tasks", context: { view: "note.list", scope } }).run;
   assert.deepEqual(first.context?.scope, scope);
-  assert.equal(getConversation(w, first.conversationId).title, "串起来：机器学习", "named after the scope, not the first words");
+  assert.equal(getConversation(w, first.conversationId).title, "规整：机器学习", "named after the scope, not the first words");
   assert.deepEqual(runScope(w, first.id), scope);
   // A later message from anywhere (the Chats page, the phone) is about the same pages; another scope sent with it is not taken.
   const later = submitRun(w, { requestId: "s2", goal: "再说一遍", profile: "tasks", conversationId: first.conversationId }).run;

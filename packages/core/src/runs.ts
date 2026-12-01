@@ -96,7 +96,7 @@ export interface ViewContext {
    * will be read aloud. `view` is then the page the user was on, or `core.voice` when there was none (the Mac's
    * figure, the hotkey). */
   spoken?: true;
-  /** The pages a conversation is about (串起来, docs/design/notes-study.md 5): it answers from them alone, and the notes'
+  /** The pages a conversation is about (规整, docs/design/notes-study.md 5): it answers from them alone, and the notes'
    * tools read nothing else unless the user says so. Given with the conversation's first message and kept for the
    * rest of it (`submitRun`): a scope does not change within a conversation. `title` names the conversation. */
   scope?: Scope;

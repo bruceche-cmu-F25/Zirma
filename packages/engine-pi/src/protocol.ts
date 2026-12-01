@@ -138,7 +138,7 @@ export function composePrompt(request: RunJob["prompt"]): string {
       if (how) lines.push(how);
     }
   }
-  // A conversation about some pages the user chose (串起来, notes-study.md 5.2): the list goes in by name only (a long
+  // A conversation about some pages the user chose (规整, notes-study.md 5.2): the list goes in by name only (a long
   // scope is read as needed, not handed over), fenced, since page names are the user's words.
   if (context?.scope) {
     const pages = context.scope.pages.map((page) => `- [[${page.replace(/<\/?scope_pages\s*>/gi, "")}]]`).join("\n");

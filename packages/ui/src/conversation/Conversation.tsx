@@ -763,7 +763,7 @@ export function Conversation({ id, preferredModel, highlighted, context, suggest
     return previous ? t("conv.askedHere") : undefined;
   };
   const offer = !draft.trim() && !working && !sending && suggestions.length > 0 && (!slim || runs.length === 0);
-  // A conversation about some pages of the notes (串起来): it answers only from them, every turn, so it says so above
+  // A conversation about some pages of the notes (规整): it answers only from them, every turn, so it says so above
   // its turns; saving it as a page is done on the notes page.
   const scope = runs.find((run) => run.context?.scope)?.context?.scope;
 

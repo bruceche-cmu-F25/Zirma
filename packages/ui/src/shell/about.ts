@@ -16,7 +16,7 @@ export interface About {
   /** It stays in the bar after the words go: a conversation about it goes on (a note's selected words while their
    * answer is open under them, notes-zirma.md 2.6). The page takes it out. */
   stays?: boolean;
-  /** Only its × takes it out of the bar, not Esc or Backspace in an empty field: a conversation's scope (串起来), which a
+  /** Only its × takes it out of the bar, not Esc or Backspace in an empty field: a conversation's scope (规整), which a
    * stray key should not end. */
   sticky?: boolean;
 }
@@ -43,7 +43,7 @@ export interface PageLine {
   /** The turns whose answers this page shows itself (under a note's selected words): the card over the bar stays down
    * for them, unless one asks the user something or fails. */
   show(runIds: readonly string[]): void;
-  /** Talks about some pages the user chose (串起来, notes-study.md 5.2): a new conversation when `conversation` is null,
+  /** Talks about some pages the user chose (规整, notes-study.md 5.2): a new conversation when `conversation` is null,
    * else that one; it opens in Zirma's panel. The scope goes with the first message and stays with the conversation.
    * Resolves with the conversation's id. */
   talk(goal: string, how: { conversation: string | null; scope: Scope }): Promise<string>;

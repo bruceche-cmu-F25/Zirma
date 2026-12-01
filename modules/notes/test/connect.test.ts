@@ -1,4 +1,4 @@
-/** 串起来 (docs/design/notes-study.md 5, 6.5.2): a conversation about some pages reads only those pages and the files in
+/** 规整 (docs/design/notes-study.md 5, 6.5.2): a conversation about some pages reads only those pages and the files in
  * them unless the model says the user allowed more; saving it as a page is one permit, one run, one new page of the
  * user's, every line of it pointing back to a page, a file's page or the conversation, checked here. The model is a
  * stand-in; every library is a temporary folder of made-up pages. */
@@ -11,7 +11,7 @@ import { CORE_MIGRATIONS, openWorld, submitRun, withCoreContext, type World } fr
 import { jobProfiles, runTools, type ModuleServices } from "@zirma/module-kit";
 import { askConnect, connectStarted, connectStates, createNotesModule, scopeFor, unsourcedConnect } from "../src/index.ts";
 
-const SCOPE = { title: "串起来：机器学习", pages: ["机器学习/第 1 讲", "机器学习/第 2 讲"] };
+const SCOPE = { title: "规整：机器学习", pages: ["机器学习/第 1 讲", "机器学习/第 2 讲"] };
 
 async function setup() {
   const root = mkdtempSync(join(tmpdir(), "zirma-connect-test-"));
@@ -102,7 +102,7 @@ test("saving a conversation: a line without a source is sent back, the page is w
   assert.deepEqual(connectStates(world).map((one) => [one.state, one.page, one.dropped]), [["done", "机器学习/机器学习 · 体系", 0]]);
   const history = world.db.prepare("SELECT actor, extra FROM note_history WHERE page = ?").get("机器学习/机器学习 · 体系")!;
   assert.equal(history.actor, "alfred");
-  assert.match(history.extra as string, /Zirma 从《串起来：机器学习》存成了这一页/);
+  assert.match(history.extra as string, /Zirma 从《规整：机器学习》存成了这一页/);
 });
 
 test("lines that still name no source after being sent back twice are left out, and the count is told", async () => {

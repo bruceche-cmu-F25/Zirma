@@ -56,7 +56,7 @@ export function useTalk({ state, route, view, pageKey, arrangement, frame }: {
   const contextKey = view ? JSON.stringify(view.context) : "";
   const context = useMemo(() => (contextKey ? JSON.parse(contextKey) as PageView["context"] : undefined), [contextKey]);
 
-  // A conversation about some pages (串起来) is gone on with only on purpose: in the panel, or from the scope in the bar.
+  // A conversation about some pages (规整) is gone on with only on purpose: in the panel, or from the scope in the bar.
   // A question asked anywhere else starts a new one, so it is not held to those pages without the user seeing it.
   const scopeOf = useCallback((id: string | null | undefined) => (id ? runs.find((run) => run.conversationId === id && run.context?.scope)?.context?.scope ?? null : null), [runs]);
   const free = useCallback((id: string | null | undefined) => (id && !scopeOf(id) ? id : null), [scopeOf]);

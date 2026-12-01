@@ -172,7 +172,7 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & {
       })
       : Type.Object({ query: Type.String({ description: "Words to look for" }) }),
     execute: (world, params: { query: string; outside?: boolean }) => {
-      // In a conversation about some pages (串起来), only those pages and their files (connect.ts).
+      // In a conversation about some pages (规整), only those pages and their files (connect.ts).
       const scope = files && !params.outside ? scopeFor(world, open(world).id, actingRun()) : null;
       const hits = searchPages(world, params.query, scope ? 200 : 10).filter((hit) => !scope || scope.pages.has(hit.id)).slice(0, 10);
       const lines = hits.map((hit) => `- [[${hit.id}]]${hit.line ? `: ${hit.line}` : ""}`);

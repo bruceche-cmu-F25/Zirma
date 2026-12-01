@@ -1,4 +1,4 @@
-/** 串起来 (docs/design/notes-study.md 5, 6.5.2): a conversation about some pages the user chose, and what it is saved
+/** 规整 (docs/design/notes-study.md 5, 6.5.2): a conversation about some pages the user chose, and what it is saved
  * as. Two things are here.
  *
  * - The scope a run reads within: the pages of the conversation it answers in (core keeps them on the conversation,

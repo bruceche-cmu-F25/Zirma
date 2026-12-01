@@ -32,7 +32,7 @@ export interface NotesSnapshot {
   tidy?: TidyState[];
   /** Batches of files put on a page (notes-study.md 4). */
   batches?: BatchState[];
-  /** Conversations being saved as a page, or just saved (串起来, notes-study.md 5.3). */
+  /** Conversations being saved as a page, or just saved (规整, notes-study.md 5.3). */
   connects?: ConnectState[];
   /** Whether a page was ever tidied: before the first time, the button says what it sends to the model. */
   tidied?: boolean;

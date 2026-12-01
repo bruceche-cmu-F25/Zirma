@@ -82,7 +82,7 @@ function Tree({ pages, under, depth, at, open, marked, chosen, onOpen, onChoose,
   pages: NotePage[]; under: string | null; depth: number; at: string | null; open: ReadonlySet<string>;
   /** Pages with the assistant's suggestions waiting: a small dot. */
   marked?: ReadonlySet<string>;
-  /** Pages chosen to talk about together (串起来, Connect.tsx): ⌘-click (Ctrl elsewhere) chooses one. */
+  /** Pages chosen to talk about together (规整, Connect.tsx): ⌘-click (Ctrl elsewhere) chooses one. */
   chosen?: ReadonlySet<string>;
   onOpen(id: string): void; onChoose?(id: string): void; onToggle(id: string): void; onAdd?(parent: string): void;
   drag?: TreeDrag;

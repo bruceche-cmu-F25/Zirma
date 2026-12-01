@@ -1,6 +1,6 @@
 /** node scripts/eval/note-connect.ts [--repeat n] [--model provider/model] [--thinking low] [--out dir]
  *
- * 串起来 with a real model (docs/design/notes-study.md 5, S4): a throwaway home node with a made-up course (three
+ * 规整 with a real model (docs/design/notes-study.md 5, S4): a throwaway home node with a made-up course (three
  * lectures' pages, slides put in one of them) and a page outside it; one conversation about the course's pages, as the
  * notes page starts it (the scope with the first message, then kept by core), four turns, then saved as a page as the
  * save card does. What must hold whatever the model writes:
@@ -100,7 +100,7 @@ async function once(root: string, options: { model?: string; thinking?: string }
     for (const [i, turn] of TURNS.entries()) {
       const started = Date.now();
       // The first message carries the scope, as the notes page sends it; later ones only go on in the conversation.
-      const context = i === 0 ? { view: "note.list", scope: { title: "串起来：机器学习", pages: SCOPE } } : { view: "core.chat" };
+      const context = i === 0 ? { view: "note.list", scope: { title: "规整：机器学习", pages: SCOPE } } : { view: "core.chat" };
       const { run } = withCoreContext({ actor: "user" }, () => submitRun(world, { requestId: `turn-${turn.id}`, goal: turn.say, profile: "assistant", ...(conversationId ? { conversationId } : {}), context }));
       conversationId = run.conversationId;
       const done = await settle(world, home.kick, run.id);

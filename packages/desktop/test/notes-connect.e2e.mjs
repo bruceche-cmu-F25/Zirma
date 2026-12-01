@@ -1,5 +1,5 @@
 /** Run after npm run build:ui with Chrome installed: node packages/desktop/test/notes-connect.e2e.mjs
- * (ZIRMA_UI_DIR=<dir> to use another build; SHOTS=<dir> to keep screenshots). docs/design/notes-study.md 5 (串起来):
+ * (ZIRMA_UI_DIR=<dir> to use another build; SHOTS=<dir> to keep screenshots). docs/design/notes-study.md 5 (规整):
  * pages chosen in the tree (⌘-click, or a page with the pages under it) go to the bar under the page as one scope; every
  * question asked there, and every later one in that conversation, carries it; the conversation is saved as a new page
  * of the user's through a card, written in the background, opened from its line. The model is a stand-in. */
@@ -18,8 +18,8 @@ import { hostModules } from "../../server/src/module-host.ts";
 const WORDS = {
   en: { chosen: /^2 pages chosen$/, go: "Connect", withKids: "Connect (with the pages under it)", label: /^Connect: ML · 4 pages$/, labelTwo: /^Connect: ML · 2 pages$/, overview: "Give me the overview",
     save: "Save as a page", name: "ML · outline", saveBtn: "Save", saved: /^Saved: ML · outline$/, open: "Open", end: "End", chatTitle: "Connect: ML" },
-  zh: { chosen: /^已选 2 页$/, go: "串起来", withKids: "串起来（连同下面的页）", label: /^串起来：ML · 4 页$/, labelTwo: /^串起来：ML · 2 页$/, overview: "先讲个大概",
-    save: "存成一页", name: "ML · 体系", saveBtn: "存", saved: /^存好了：ML · 体系$/, open: "打开", end: "结束", chatTitle: "串起来：ML" },
+  zh: { chosen: /^已选 2 页$/, go: "规整", withKids: "规整（连同下面的页）", label: /^规整：ML · 4 页$/, labelTwo: /^规整：ML · 2 页$/, overview: "先讲个大概",
+    save: "存成一页", name: "ML · 体系", saveBtn: "存", saved: /^存好了：ML · 体系$/, open: "打开", end: "结束", chatTitle: "规整：ML" },
 };
 
 const apart = (a, b) => !a || !b || a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y;
