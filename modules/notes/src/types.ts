@@ -76,6 +76,9 @@ export interface BatchState {
   failed: number;
   held: number;
   pages: string[];
+  /** Each file in the queue, in order: what it is called, its page once there is one, whether it is merged into a page
+   * of the user's, and where it stands (with why, when it failed). */
+  items: Array<{ title: string; file: string; page: string | null; merge: boolean; status: "waiting" | "working" | "done" | "held" | "failed" | "kept"; why?: "gone" | "page" | "run" }>;
 }
 
 /** What POST /api/notes/tidy answers. `web_off`: the page is only a web address and the web is switched off. */
@@ -159,6 +162,6 @@ export const NOTE_OPS = [
   "note.create", "note.move", "note.order", "note.delete", "note.discard", "note.icon", "note.undo", "note.library", "note.edit",
   "note.reject", "note.adopt", "note.return", "note.suggestion", "note.compile",
   "note.tidy_close", "note.tidy_apply", "note.tidy_undo", "note.rules",
-  "note.batch_stop", "note.batch_go", "note.batch_undo", "note.batch_close", "note.files_trash",
+  "note.batch_stop", "note.batch_go", "note.batch_undo", "note.batch_close", "note.batch_retry", "note.files_trash",
 ] as const;
 export type NoteOp = (typeof NOTE_OPS)[number];

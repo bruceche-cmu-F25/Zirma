@@ -18,8 +18,8 @@ import { hostModules } from "../../server/src/module-host.ts";
 import { readPdfPages } from "../../server/src/pdf.ts";
 
 const WORDS = {
-  en: { title: /^Explain, into “ML”$/, matched: /Matches a page you have/, merge: "Tidy that page with it", into: /Tidy “L3 Linear regression” with it/, unsupported: /export it as a PDF/, scan: /A scan/, sends: /Sends the text of 3 files/, start: "Start (3)", running: /explaining 1 of 3 · “Intro”/, done: /^2 pages explained · 1 tidied$/, made: /explained “L01-Intro\.pdf” on this page/, undone: /2 pages went to the trash/, top: "Top level", web: "Web page", rows: /40 rows · 3 columns/ },
-  zh: { title: /^讲明白，放进《ML》下面$/, matched: /对上了你已有的一页/, merge: "用它整理那一页", into: /用它整理《L3 Linear regression》/, unsupported: /先导出成 PDF/, scan: /扫描件/, sends: /会把 3 份的字/, start: "开始（3 份）", running: /在讲第 1 \/ 3 份 · 《Intro》/, done: /^讲明白了 2 页 · 整理了 1 页$/, made: /从《L01-Intro\.pdf》讲明白了这一页/, undone: /2 页进了废纸篓/, top: "最上层", web: "网页", rows: /40 行 · 3 列/ },
+  en: { title: /^Explain, into “ML”$/, matched: /Matches a page you have/, merge: "Tidy that page with it", into: /Tidy “L3 Linear regression” with it/, unsupported: /export it as a PDF/, scan: /A scan/, sends: /Sends the text of 3 files/, start: "Start (3)", running: /explaining 1 of 3 · “Intro”/, done: /^2 pages explained · 1 tidied$/, made: /explained “L01-Intro\.pdf” on this page/, undone: /2 pages went to the trash/, top: "Top level", web: "Web page", rows: /40 rows · 3 columns/, each: "Each file", states: ["Working", "Waiting", "Waiting"] },
+  zh: { title: /^讲明白，放进《ML》下面$/, matched: /对上了你已有的一页/, merge: "用它整理那一页", into: /用它整理《L3 Linear regression》/, unsupported: /先导出成 PDF/, scan: /扫描件/, sends: /会把 3 份的字/, start: "开始（3 份）", running: /在讲第 1 \/ 3 份 · 《Intro》/, done: /^讲明白了 2 页 · 整理了 1 页$/, made: /从《L01-Intro\.pdf》讲明白了这一页/, undone: /2 页进了废纸篓/, top: "最上层", web: "网页", rows: /40 行 · 3 列/, each: "每一份", states: ["在讲", "排着", "排着"] },
 };
 
 /** A real PDF, one page per entry, each line under the one before (Helvetica, ASCII). An entry with no lines: a blank
@@ -158,6 +158,11 @@ for (const locale of ["en", "zh"]) {
     await line.waitFor();
     await until(() => runs.length === 1, "the first file started");
     assert.match(await line.innerText(), words.running);
+    // The queue, file by file: what each is called and where it stands.
+    await line.getByRole("button", { name: words.each }).click();
+    const queued = line.locator(".nt-queue-items li");
+    await until(async () => (await queued.count()) === 3, "three files in the queue");
+    assert.deepEqual(await queued.locator(".nt-queue-state").allInnerTexts(), words.states);
     await shot(page, "running");
     await until(() => !attachments().includes("L07-Scan.pdf") && !attachments().includes("Midterm review.pptx"), "the files left out went to the trash");
     for (let n = 1; n <= 3; n++) {

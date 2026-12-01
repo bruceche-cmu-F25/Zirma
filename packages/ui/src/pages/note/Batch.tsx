@@ -123,7 +123,7 @@ export function useBatch({ library, pages, say }: {
         items: chosen.map((row) => ({ path: row.path, title: row.title.trim() || row.name, ...(row.match && row.merge ? { into: row.match } : {}) })),
       });
       setBusy(false);
-      if (!answer?.ok) { say(t(answer?.reason === "busy" ? "notes.batch.busy" : answer ? "notes.failed" : "notes.offline")); return; }
+      if (!answer?.ok) { say(answer?.reason === "too_many" ? t("notes.batch.tooMany", { n: MAX }) : t(answer ? "notes.failed" : "notes.offline")); return; }
       trash(list.rows.filter((row) => !row.on).map((row) => row.path).filter(Boolean));
       setList(null);
     },
@@ -180,7 +180,15 @@ export function BatchCard({ batch, parentTitle, pageTitle }: { batch: BatchHandl
 }
 
 /** The course page's line for its batch: how far it is, and stop, go on, take it all back. */
-export function BatchLine({ state, onStop, onGo, onUndo, onClose }: { state: BatchState; onStop(): void; onGo(): void; onUndo(): void; onClose(): void }) {
+export function BatchLine({ state, onStop, onGo, onUndo, onClose, onRetry, onOpen }: {
+  state: BatchState; onStop(): void; onGo(): void; onUndo(): void; onClose(): void;
+  /** One failed file, tried again (its place in the queue). */
+  onRetry(index: number): void;
+  onOpen(page: string): void;
+}) {
+  // The queue file by file: shut by default, open by itself while something failed or waits for a look.
+  const [opened, setOpen] = useState<boolean | null>(null);
+  const open = opened ?? (state.failed > 0 || state.held > 0);
   const parts = [t("notes.batch.made", { n: count(state.made) })];
   if (state.tidied) parts.push(t("notes.batch.tidied", { n: count(state.tidied) }));
   if (state.held) parts.push(t("notes.batch.held", { n: count(state.held) }));
@@ -190,17 +198,34 @@ export function BatchLine({ state, onStop, onGo, onUndo, onClose }: { state: Bat
   const said = running
     ? <span className="nt-tidy-busy" role="status">{t("notes.batch.running", { i: count(Math.min(state.finished + 1, state.total)), n: count(state.total), title: state.current?.title ?? "" })}</span>
     : `${state.state === "stopped" ? `${t("notes.batch.stopped")} · ` : ""}${parts.join(" · ")}`;
+  const items = state.items ?? [];
   return (
-    <div className="nt-tidy" role="group" aria-label={t("notes.batch.label")} data-kind={`batch-${state.state}`}>
+    <div className="nt-tidy nt-queue" role="group" aria-label={t("notes.batch.label")} data-kind={`batch-${state.state}`}>
       <Icon name="zirma" />
       <p className="nt-tidy-said">{said}</p>
       <div className="nt-tidy-acts">
+        {items.length > 0 && <button type="button" className="nt-btn" aria-expanded={open} onClick={() => setOpen(!open)}>{t(open ? "notes.batch.hideEach" : "notes.batch.each")}</button>}
         {running && <button type="button" className="nt-btn" onClick={onStop}>{t("notes.tidy.stop")}</button>}
         {state.state === "stopped" && <button type="button" className="nt-btn nt-pri" onClick={onGo}>{t("notes.batch.go")}</button>}
         {!running && <button type="button" className="nt-btn" onClick={onUndo}>{t("notes.batch.undo")}</button>}
         {!running && <button type="button" className="nt-ib" onClick={onClose} aria-label={t("common.close")}><Icon name="close" /></button>}
       </div>
       {running && <span className="nt-batch-bar" aria-hidden="true"><i style={{ width: `${Math.round((state.finished / Math.max(1, state.total)) * 100)}%` }} /></span>}
+      {open && (
+        <ol className="nt-queue-items">
+          {items.map((item, index) => (
+            <li key={index} data-status={item.status}>
+              <span className="nt-queue-state">{t(`notes.batch.item.${item.status}`)}</span>
+              {item.page && item.status !== "waiting"
+                ? <button type="button" className="nt-queue-name" onClick={() => onOpen(item.page!)}>{item.title}</button>
+                : <span className="nt-queue-name">{item.title}</span>}
+              {item.status === "failed" && item.why && <small>{t(`notes.batch.why.${item.why}`)}</small>}
+              {item.status === "kept" && <small>{t("notes.batch.why.kept")}</small>}
+              {item.status === "failed" && item.why !== "gone" && <button type="button" className="nt-btn" onClick={() => onRetry(index)}>{t("notes.batch.retry")}</button>}
+            </li>
+          ))}
+        </ol>
+      )}
     </div>
   );
 }

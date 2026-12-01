@@ -90,3 +90,14 @@
 .nt-import-urls { width: 100%; padding: 8px 10px; border: 0; border-radius: 9px; background: var(--paper); box-shadow: inset 0 0 0 1px var(--line-soft); color: var(--ink); font: .8125rem/1.6 var(--mono, ui-monospace, Menlo, monospace); resize: vertical; outline: none; }
 .nt-import-urls:focus { box-shadow: inset 0 0 0 1.5px var(--alf); }
 .nt-import-where { width: 100%; }
+
+/* The queue file by file, under its line (Batch.tsx). */
+.nt-queue { flex-wrap: wrap; }
+.nt-queue-items { flex: 1 1 100%; display: grid; gap: 2px; margin: 6px 0 0; padding: 6px 0 0; border-top: 1px solid var(--line-soft); list-style: none; }
+.nt-queue-items li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-height: 28px; font-size: .8125rem; }
+.nt-queue-state { flex: none; min-width: 4.5em; color: var(--muted); font-size: .75rem; }
+.nt-queue-items li[data-status="failed"] .nt-queue-state { color: var(--bad, #c0392b); }
+.nt-queue-items li[data-status="held"] .nt-queue-state, .nt-queue-items li[data-status="working"] .nt-queue-state { color: var(--alf); }
+.nt-queue-name { flex: 1 1 8em; min-width: 0; padding: 0; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; overflow-wrap: anywhere; }
+button.nt-queue-name { cursor: pointer; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
+.nt-queue-items small { color: var(--muted); }

@@ -5,7 +5,7 @@ import { useMemo } from "react";
 import type { TidyStart } from "@zirma/module-notes/types";
 
 /** What POST /api/notes/batch answers (modules/notes batch.ts `startBatch`). */
-export type BatchStart = { ok: true; id: string } | { ok: false; reason: "library" | "gone" | "zirma" | "empty" | "too_many" | "busy" };
+export type BatchStart = { ok: true; id: string } | { ok: false; reason: "library" | "gone" | "zirma" | "empty" | "too_many" };
 
 /** A PDF or text file in the notes, as the home node read it (modules/notes material.ts `NoteFile`); `unread` while
  * it is there and not read yet. */

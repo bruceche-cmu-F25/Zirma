@@ -25,7 +25,7 @@ import { askCompile, compileInstructions, compilePassRun, compileState, quietMs,
 import { applyHeld, closeTidy, everTidied, explainRules, permitMaterial, setExplainRules, pruneTidy, RULES_MAX, rulesForRun, setTidyRules, TIDY_MIGRATIONS, tidyHeld, tidyInstructions, tidyOriginal, tidyRules, tidyStates, tidyWrite, undoTidy } from "./tidy.ts";
 import { setProperty } from "./markdown/index.ts";
 import { FILE_KINDS, findMaterial, keepWebPage, MATERIAL_MIGRATIONS, materialPage, tableRow, type ReadWeb, pagesUsing, readMaterial, readMaterialNow, readMaterials, searchMaterials, type ReadPdf } from "./material.ts";
-import { BATCH_MIGRATIONS, batchStates, closeBatch, nextBatchRun, resumeBatch, stopBatch, undoBatch } from "./batch.ts";
+import { BATCH_MIGRATIONS, batchStates, closeBatch, nextBatchRun, resumeBatch, retryItem, stopBatch, undoBatch } from "./batch.ts";
 import { notesRoutes } from "./routes.ts";
 import { watchLibrary } from "./watch.ts";
 import type { Locale } from "./kept-format.ts";
@@ -40,7 +40,7 @@ export {
 export { compileDue, compileStarted, compileState, setCompile, askCompile, compileInstructions, quietMs, type DuePass, type CompileState } from "./compile.ts";
 export { readKept, composeKept, splitSources } from "./kept-format.ts";
 export { startTidy } from "./routes.ts";
-export { startBatch, nextBatchRun, stopBatch, resumeBatch, undoBatch, closeBatch, batchStates, BATCH_MAX, type StartBatch } from "./batch.ts";
+export { startBatch, nextBatchRun, stopBatch, resumeBatch, retryItem, undoBatch, closeBatch, batchStates, BATCH_MAX, type StartBatch } from "./batch.ts";
 export { readMaterials, readMaterialNow, materialPage, keepWebPage, tableRow, type ReadWeb, searchMaterials, findMaterial, readMaterial, pagesUsing, pagesWanted, FILE_MAX_BYTES, FILE_MAX_PAGES, type ReadPdf, type NoteFile, type FileState } from "./material.ts";
 export { lineWords, ownLines, missingOwn, isFileLine, mergeGoal, explainGoal, unsourcedLines, explainedLines } from "./merge.ts";
 export { parseCsv, profile as csvProfile, sampleRows, rowsText } from "./csv.ts";
@@ -495,6 +495,12 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & {
         run: (world, input) => resumeBatch(world, input.id),
       }),
       defineOp({
+        // One file of a batch that failed, tried again (notes-study.md 4.3).
+        name: "note.batch_retry",
+        input: Type.Object({ id: Type.String({ minLength: 1, maxLength: 64 }), index: Type.Integer({ minimum: 0, maximum: 1000 }) }),
+        run: (world, input) => retryItem(world, input.id, input.index),
+      }),
+      defineOp({
         name: "note.batch_undo",
         input: Type.Object({ id: Type.String({ minLength: 1, maxLength: 64 }) }),
         run: (world, input) => undoBatch(world, ready(world).library, input.id, (from, to) => options.onMoved?.(world, from, to)),
@@ -602,9 +608,9 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & {
           const { library, id } = ready(world);
           let found: string | null = null;
           try { found = library.findFile(input.name.replace(/[#|].*$/, ""), input.from ?? null); } catch { found = null; }
-          if (!found || !/\.(pdf|txt)$/i.test(found)) return { error: "No such file in the notes", code: "not_found" };
+          if (!found || !/\.(pdf|txt|csv)$/i.test(found)) return { error: "No such file in the notes", code: "not_found" };
           const path = relative(realpathSync(library.root), realpathSync(found)).split(sep).join("/");
-          return findMaterial(world, id, path) ?? { path, kind: /\.pdf$/i.test(path) ? "pdf" : "text", state: "unread", pages: 0 };
+          return findMaterial(world, id, path) ?? { path, kind: /\.pdf$/i.test(path) ? "pdf" : /\.csv$/i.test(path) ? "table" : "text", state: "unread", pages: 0 };
         },
       }),
       defineQuery({

@@ -668,7 +668,9 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
       onStop={() => void op("note.batch_stop", { id: state.id }).then((answer) => { const run = (answer as { run?: string | null }).run; if (run) void api.cancel(run).catch((error: unknown) => tell.failed(error)); })}
       onGo={() => void op("note.batch_go", { id: state.id })}
       onUndo={() => void op("note.batch_undo", { id: state.id }).then((answer) => { if ((answer as { ok?: boolean }).ok) tell.say({ text: t("notes.batch.undone", { n: (answer as { pages?: number }).pages ?? 0 }) }); })}
-      onClose={() => void op("note.batch_close", { id: state.id })} />
+      onClose={() => void op("note.batch_close", { id: state.id })}
+      onRetry={(index) => void op("note.batch_retry", { id: state.id, index })}
+      onOpen={(id) => void openPage(id)} />
   );
   // Up top, only the pages above this one: the page's own name is its title just below.
   const crumbs = at ? at.split("/").slice(0, -1) : [];

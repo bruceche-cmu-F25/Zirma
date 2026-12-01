@@ -41,6 +41,8 @@ interface Item {
   page: string | null;
   permit: string | null;
   status: "waiting" | "working" | "done" | "held" | "failed" | "kept";
+  /** Why it failed: the file is gone, its page could not be made, or the run ended without writing. */
+  why?: "gone" | "page" | "run";
 }
 
 interface Batch { id: string; parent: string; state: "running" | "stopped" | "done" | "closed" | "undone"; items: Item[]; at: string }
@@ -57,21 +59,34 @@ function write(world: World, batch: Batch): void {
   world.db.prepare("UPDATE note_batch SET state = ?, items = ?, at = ? WHERE id = ?").run(batch.state, JSON.stringify(batch.items), now(), batch.id);
 }
 
-export type StartBatch = { ok: true; id: string } | { ok: false; reason: "gone" | "zirma" | "empty" | "too_many" | "busy" };
+export type StartBatch = { ok: true; id: string } | { ok: false; reason: "gone" | "zirma" | "empty" | "too_many" };
 
 /** The user pressed start on the list: the batch, every file waiting. `into` is a page of the user's to merge that
  * file into; otherwise a page named `title` is made under `parent`. Files the library has not read are kept unread
- * (`kept`). One batch at a time on a page. */
+ * (`kept`). One batch at a time on a page: files put on a page whose batch is still going join its queue. */
 export function startBatch(world: World, library: Library, input: { parent: string; items: ReadonlyArray<{ path: string; title: string; into?: string | null }> }): StartBatch {
   if (input.parent.startsWith("zirma_notes")) return { ok: false, reason: "zirma" };
   // "": the top level (the line about it is on Recent); else a page of the user's that is there.
   if (input.parent && !library.read(input.parent) && !library.list().some((page) => page.id === input.parent)) return { ok: false, reason: "gone" };
   if (!input.items.length) return { ok: false, reason: "empty" };
   if (input.items.length > BATCH_MAX) return { ok: false, reason: "too_many" };
-  if (world.db.prepare("SELECT 1 FROM note_batch WHERE parent = ? AND state = 'running'").get(input.parent)) return { ok: false, reason: "busy" };
   const items: Item[] = input.items.map((item) => ({
     path: item.path, title: item.title.trim() || nameOf(item.path).replace(/\.[^.]+$/, ""), into: item.into ?? null, page: null, permit: null, status: "waiting",
   }));
+  // Files put on a page whose batch is still going join the end of its queue, rather than being turned away.
+  const going = world.db.prepare("SELECT id FROM note_batch WHERE parent = ? AND state IN ('running', 'stopped') ORDER BY at DESC LIMIT 1").get(input.parent);
+  if (going) {
+    const batch = read(world, going.id as string)!;
+    const left = batch.items.filter((item) => item.status === "waiting" || item.status === "working").length;
+    if (left + items.length > BATCH_MAX) return { ok: false, reason: "too_many" };
+    batch.items.push(...items);
+    batch.state = "running";
+    world.tx(() => {
+      write(world, batch);
+      recordDomainEvent(world, { kind: "note.batch_started", subject: `note:${input.parent}`, actor: "user", payload: { page: input.parent, files: items.length } });
+    });
+    return { ok: true, id: batch.id };
+  }
   const id = newId();
   world.tx((db) => {
     db.prepare("INSERT INTO note_batch (id, parent, state, items, at) VALUES (?, ?, 'running', ?, ?)").run(id, input.parent, JSON.stringify(items), now());
@@ -84,11 +99,11 @@ export function startBatch(world: World, library: Library, input: { parent: stri
 function settle(world: World, item: Item): void {
   if (item.status !== "working" || !item.permit) return;
   const row = world.db.prepare("SELECT t.state, t.run, r.state AS run_state FROM note_tidy t LEFT JOIN core_runs r ON r.id = t.run WHERE t.id = ?").get(item.permit);
-  if (!row) { item.status = "failed"; return; }
+  if (!row) { item.status = "failed"; item.why = "run"; return; }
   if (row.state === "done") item.status = "done";
   else if (row.state === "held") item.status = "held";
-  else if (row.state === "closed") item.status = "failed";
-  else if (row.run && row.run_state && !["queued", "running", "waiting_permission", "waiting_input", "cancelling"].includes(row.run_state as string)) item.status = "failed";
+  else if (row.state === "closed") { item.status = "failed"; item.why = "run"; }
+  else if (row.run && row.run_state && !["queued", "running", "waiting_permission", "waiting_input", "cancelling"].includes(row.run_state as string)) { item.status = "failed"; item.why = "run"; }
 }
 
 /** The next step of every running batch: books what the step before it came to, then starts the next file's
@@ -125,16 +140,18 @@ export function nextBatchRun(world: World, library: Library, libraryId: string, 
  * for it (a scan, a file gone): it is booked as such and the batch goes on. */
 function beginItem(world: World, library: Library, libraryId: string, batch: Batch, item: Item, locale: Locale): JobRun | null {
   const file = findMaterial(world, libraryId, item.path);
-  if (!item.into) {
+  if (item.into) item.page = item.into;
+  // A file tried again keeps the page made for it the first time, while that page is there.
+  else if (!item.page || !library.read(item.page)) {
     try {
       item.page = createPage(world, library, { parent: batch.parent || null, title: item.title, text: `![[${nameOf(item.path)}]]\n`, actor: "alfred" }).id;
       if (batch.parent) placeInOrder(world, batch);
-    } catch { item.status = "failed"; write(world, batch); return null; }
-  } else item.page = item.into;
-  if (!file || file.state !== "read") { item.status = file ? "kept" : "failed"; write(world, batch); return null; }
+    } catch { item.status = "failed"; item.why = "page"; write(world, batch); return null; }
+  }
+  if (!file || file.state !== "read") { item.status = file ? "kept" : "failed"; if (!file) item.why = "gone"; write(world, batch); return null; }
   const fp = library.read(item.page)?.fp;
   const asked = fp ? askTidy(world, library, { page: item.page, fp, material: file }, locale) : null;
-  if (!asked?.ok) { item.status = "failed"; write(world, batch); return null; }
+  if (!asked?.ok) { item.status = "failed"; item.why = "page"; write(world, batch); return null; }
   item.permit = asked.id;
   item.status = "working";
   write(world, batch);
@@ -229,6 +246,22 @@ export function undoBatch(world: World, library: Library, id: string, onMoved?: 
 }
 
 /** The batches a device shows a line for, on their course's page: running, stopped, or done in the last hour. */
+/** One file that failed, tried again: back in the queue, and the batch going again if it had ended. */
+export function retryItem(world: World, id: string, index: number): { ok: boolean } {
+  const batch = read(world, id);
+  const item = batch?.items[index];
+  if (!batch || !item || item.status !== "failed" || batch.state === "closed" || batch.state === "undone") return { ok: false };
+  item.status = "waiting";
+  item.permit = null;
+  delete item.why;
+  batch.state = "running";
+  world.tx(() => {
+    write(world, batch);
+    recordDomainEvent(world, { kind: "note.batch_started", subject: `note:${batch.parent}`, actor: "user", payload: { page: batch.parent, files: 1 } });
+  });
+  return { ok: true };
+}
+
 export function batchStates(world: World): BatchState[] {
   const since = new Date(Date.now() - 3600_000).toISOString();
   const rows = world.db.prepare("SELECT id FROM note_batch WHERE state IN ('running', 'stopped') OR (state = 'done' AND at > ?) ORDER BY at").all(since);
@@ -244,6 +277,7 @@ export function batchStates(world: World): BatchState[] {
       ...counts(batch),
       held: batch.items.filter((item) => item.status === "held").length,
       pages: batch.items.map((item) => item.page).filter((page): page is string => !!page),
+      items: batch.items.map((item) => ({ title: item.title, file: nameOf(item.path), page: item.page, merge: !!item.into, status: item.status, ...(item.why ? { why: item.why } : {}) })),
     };
   });
 }

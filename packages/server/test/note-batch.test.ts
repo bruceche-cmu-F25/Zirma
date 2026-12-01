@@ -9,7 +9,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFil
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { EnginePort } from "@zirma/core";
-import { batchStates, createNotesModule, indexLibrary, listPages, nextBatchRun, readMaterialNow, startBatch, stopBatch, resumeBatch, undoBatch, type ReadPdf } from "@zirma/module-notes";
+import { batchStates, createNotesModule, indexLibrary, listPages, nextBatchRun, readMaterialNow, retryItem, startBatch, stopBatch, resumeBatch, undoBatch, type ReadPdf } from "@zirma/module-notes";
 import { openHome } from "../src/index.ts";
 import { hostModules, startJob } from "../src/module-host.ts";
 
@@ -152,5 +152,33 @@ test("files dropped and not used go to the trash, never pages", async () => {
     assert.ok(!existsSync(join(root, "Attachments", "第01讲 绪论.pdf")));
     assert.ok(existsSync(join(root, "机器学习.md")));
     assert.ok(readdirSync(join(root, ".trash"), { recursive: true }).some((name) => String(name).endsWith("第01讲 绪论.pdf")));
+  } finally { close(); }
+});
+
+test("the queue says how each file stands; a failed one is tried again on its own page; files put on a page whose batch is going join its queue", async () => {
+  let failOnce = true;
+  const model = standIn({ hold: async () => { if (failOnce) { failOnce = false; throw new Error("the model went away"); } } });
+  const { root, home, library, libraryId, press, settle, close } = setup(model.engine);
+  try {
+    const id = await press();
+    // Files put on the same page while it runs: the same batch, one more in its queue.
+    writeFileSync(join(root, "Attachments", "L15-聚类.pdf"), deck("聚类"));
+    await readMaterialNow(home.world, library, libraryId, "Attachments/L15-聚类.pdf", fakePdf);
+    const more = startBatch(home.world, library, { parent: "机器学习", items: [{ path: "Attachments/L15-聚类.pdf", title: "第 15 讲 聚类" }] });
+    assert.deepEqual(more, { ok: true, id });
+    await settle(() => batchStates(home.world)[0]?.state === "done");
+    const [state] = batchStates(home.world);
+    assert.equal(state.total, 5);
+    assert.deepEqual(state.items.map((item) => [item.title, item.status, item.why ?? null]), [
+      ["第 1 讲 绪论", "failed", "run"], ["第 3 讲 线性回归", "done", null], ["第 7 讲 神经网络", "kept", null], ["第 12 讲 主成分分析", "done", null], ["第 15 讲 聚类", "done", null],
+    ]);
+    // Tried again: on the page made for it the first time, not a second one.
+    const page = state.items[0].page!;
+    assert.ok(retryItem(home.world, id, 0).ok);
+    assert.equal(retryItem(home.world, id, 1).ok, false, "only a failed file");
+    await settle(() => batchStates(home.world)[0]?.items[0].status === "done");
+    assert.equal(batchStates(home.world)[0].items[0].page, page);
+    assert.equal(listPages(home.world).filter((one) => one.title.startsWith("第 1 讲 绪论")).length, 1);
+    assert.match(readFileSync(join(root, "机器学习", "第 1 讲 绪论.md"), "utf8"), /第一个要点/);
   } finally { close(); }
 });
