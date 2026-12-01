@@ -115,3 +115,5 @@ button.nt-queue-name { cursor: pointer; text-decoration: underline; text-decorat
 .nt-explained { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
 .nt-explained > span { flex: 1 1 14em; min-width: 0; color: var(--muted); overflow-wrap: anywhere; }
 .nt-explained .nt-link { padding: 0; border: 0; background: none; font: inherit; font-size: .8125rem; cursor: pointer; }
+/* On the page itself where the tree is in a drawer (Notes.tsx connectHere). */
+.nt-connect-here .nt-connect-bar { margin: 0 0 12px; }

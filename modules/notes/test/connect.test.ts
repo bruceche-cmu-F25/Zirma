@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CORE_MIGRATIONS, openWorld, submitRun, withCoreContext, type World } from "@zirma/core";
 import { jobProfiles, runTools, type ModuleServices } from "@zirma/module-kit";
-import { askConnect, connectStarted, connectStates, createNotesModule, scopeFor, unsourcedConnect } from "../src/index.ts";
+import { askConnect, connectFailed, connectStarted, connectStates, createNotesModule, movePage, retryConnect, scopeFor, unsourcedConnect } from "../src/index.ts";
 
 const SCOPE = { title: "规整：机器学习", pages: ["机器学习/第 1 讲", "机器学习/第 2 讲"] };
 
@@ -119,4 +119,33 @@ test("lines that still name no source after being sent back twice are left out, 
   await job(run, "note_connect_write", { text });
   assert.match(await job(run, "note_connect_write", { text }), /^Wrote \[\[体系\]\]; left out 1 line\(s\) with no source\.$/);
   assert.deepEqual(connectStates(world).map((one) => [one.state, one.dropped]), [["done", 1]]);
+});
+
+test("a page renamed or moved since the conversation began is still in its scope, read by its old name or its new one", async () => {
+  const { world, library, libraryId, running, chat } = await setup();
+  const run = running("talk-r", "assistant", { view: "note.list", scope: SCOPE }).id;
+  movePage(world, library, { id: "机器学习/第 2 讲", title: "第 2 讲 支持向量机" });
+  const scope = scopeFor(world, libraryId, run)!;
+  assert.ok(scope.pages.has("机器学习/第 2 讲 支持向量机"));
+  assert.match(await chat(run, "note_read", { page: "机器学习/第 2 讲" }), /支持向量机：间隔最大/, "by the name the conversation knows");
+  assert.match(await chat(run, "note_read", { page: "机器学习/第 2 讲 支持向量机" }), /支持向量机：间隔最大/);
+  assert.match(await chat(run, "note_search", { query: "间隔" }), /\[\[机器学习\/第 2 讲 支持向量机\]\]/);
+  // The course itself moved under another page: the lectures in it follow.
+  movePage(world, library, { id: "机器学习", parent: null, title: "ML 2026" });
+  assert.match(await chat(run, "note_read", { page: "机器学习/第 1 讲" }), /线性回归/);
+});
+
+test("a save that ended without a page is asked again as it was; the old one is put away", async () => {
+  const { world } = await setup();
+  const talk = submitRun(world, { requestId: "talk", goal: "讲个大概", profile: "assistant", context: { view: "note.list", scope: SCOPE } }).run;
+  world.db.prepare("INSERT INTO core_run_replies (run_id, reply) VALUES (?, ?)").run(talk.id, "两讲。");
+  const first = askConnect(world, { conversation: talk.conversationId, pages: SCOPE.pages, title: "体系", parent: "机器学习", ask: "只要公式" }, "zh");
+  assert.ok(first.ok);
+  assert.deepEqual(retryConnect(world, first.id, "zh"), { ok: false, reason: "not_failed" }, "only one that failed");
+  connectFailed(world, first.id);
+  const again = retryConnect(world, first.id, "zh");
+  assert.ok(again.ok);
+  assert.notEqual(again.id, first.id);
+  assert.match(again.goal, /<wanted>\n只要公式\n<\/wanted>/, "with the same wish");
+  assert.deepEqual(connectStates(world).map((one) => [one.id === again.id, one.state]), [[true, "running"]], "the failed one is put away");
 });

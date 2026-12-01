@@ -113,7 +113,8 @@ export function useConnect({ pages, line, library, notes, connects, at, onOpen }
     attached.current = true;
     line.attach({
       key: "connect",
-      label: t("notes.connect.label", { title: now.name, n: count(scope.pages.length) }),
+      // Short: the bar under the page has little room (on a phone, a few characters); the full name is in the bar above.
+      label: t("notes.connect.short", { n: count(scope.pages.length) }),
       placeholder: t("notes.connect.placeholder"),
       chips: [t("notes.connect.chip.overview"), t("notes.connect.chip.teach"), t("notes.connect.chip.quiz")],
       stays: true,
@@ -143,6 +144,15 @@ export function useConnect({ pages, line, library, notes, connects, at, onOpen }
   }, [active, library, notes, tell]);
 
   const state = connects.find((one) => one.id === mine) ?? null;
+  /** The save that failed, asked again as it was; its line follows the new one. */
+  const retry = useCallback(async (id: string) => {
+    const go = async () => {
+      const answer = await notes.connectRetry(id);
+      if (!answer.ok) { tell.say({ text: t(`notes.connect.refused.${answer.reason}`) }); return; }
+      setMine(answer.id);
+    };
+    await go().catch((error: unknown) => tell.failed(error, { retry: () => void go() }));
+  }, [notes, tell]);
 
   /** The bar at the top of the tree. */
   const bar: ReactNode = active ? (
@@ -169,6 +179,7 @@ export function useConnect({ pages, line, library, notes, connects, at, onOpen }
         : t("notes.connect.failed")}</p>
       <div className="nt-tidy-acts">
         {state.state === "done" && state.page && state.page !== at && <button type="button" className="nt-btn nt-pri" onClick={() => onOpen(state.page!)}>{t("notes.connect.open")}</button>}
+        {state.state === "failed" && <button type="button" className="nt-btn nt-pri" onClick={() => void retry(state.id)}>{t("notes.batch.retry")}</button>}
         {state.state !== "running" && <button type="button" className="nt-ib" onClick={() => setMine(null)} aria-label={t("common.close")}><Icon name="close" /></button>}
       </div>
     </div>

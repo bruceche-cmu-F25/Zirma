@@ -19,7 +19,7 @@ export type SaveAnswer =
   | { ok: false; reason: "changed"; current: { text: string; fp: string } | null };
 
 /** What POST /api/notes/connect/save answers (modules/notes connect.ts `askConnect`). */
-export type ConnectStart = { ok: true; id: string } | { ok: false; reason: "library" | "conversation" | "pages" | "parent" | "title" };
+export type ConnectStart = { ok: true; id: string } | { ok: false; reason: "library" | "conversation" | "pages" | "parent" | "title" | "not_failed" };
 
 export interface NotesAddresses {
   /** A page's text, made from the version `base`; "offline" when the home node could not be asked or failed. */
@@ -38,6 +38,8 @@ export interface NotesAddresses {
   /** Saves a conversation about some pages as a new page of the user's (notes-study.md 5.3): the run that writes it is
    * started. A refusal says why; a failure to reach the home node throws. */
   connectSave(body: { library: string; conversation: string; pages: string[]; title: string; parent: string | null; ask?: string }): Promise<ConnectStart>;
+  /** A save that ended without a page, asked again as it was. */
+  connectRetry(id: string): Promise<ConnectStart>;
   /** Shows the notes folder, or one page's file, in the Finder (only on the Mac the home node runs on). */
   reveal(page?: string): Promise<void>;
 }
@@ -64,6 +66,9 @@ export function notesAddresses(api: Pick<Client, "moduleRoute">): NotesAddresses
     },
     async connectSave(body) {
       return (await api.moduleRoute<ConnectStart>("/api/notes/connect/save", body, [409])).body;
+    },
+    async connectRetry(id) {
+      return (await api.moduleRoute<ConnectStart>("/api/notes/connect/retry", { id }, [409])).body;
     },
     async reveal(page) {
       await api.moduleRoute("/api/notes/reveal", page ? { id: page } : {});

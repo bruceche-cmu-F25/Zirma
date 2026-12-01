@@ -16,9 +16,9 @@ import { createHttpServer, openHome } from "@zirma/server";
 import { hostModules } from "../../server/src/module-host.ts";
 
 const WORDS = {
-  en: { chosen: /^2 pages chosen$/, go: "Connect", withKids: "Connect (with the pages under it)", label: /^Connect: ML · 4 pages$/, labelTwo: /^Connect: ML · 2 pages$/, overview: "Give me the overview",
+  en: { chosen: /^2 pages chosen$/, go: "Connect", withKids: "Connect (with the pages under it)", label: /^Connect: ML · 4 pages$/, labelTwo: /^Connect: ML · 2 pages$/, short: /^Connect · 4 pages$/, shortTwo: /^Connect · 2 pages$/, retry: "Try again", overview: "Give me the overview",
     save: "Save as a page", name: "ML · outline", saveBtn: "Save", saved: /^Saved: ML · outline$/, open: "Open", end: "End", chatTitle: "Connect: ML" },
-  zh: { chosen: /^已选 2 页$/, go: "规整", withKids: "规整（连同下面的页）", label: /^规整：ML · 4 页$/, labelTwo: /^规整：ML · 2 页$/, overview: "先讲个大概",
+  zh: { chosen: /^已选 2 页$/, go: "规整", withKids: "规整（连同下面的页）", label: /^规整：ML · 4 页$/, labelTwo: /^规整：ML · 2 页$/, short: /^规整 · 4 页$/, shortTwo: /^规整 · 2 页$/, retry: "再试一次", overview: "先讲个大概",
     save: "存成一页", name: "ML · 体系", saveBtn: "存", saved: /^存好了：ML · 体系$/, open: "打开", end: "结束", chatTitle: "规整：ML" },
 };
 
@@ -34,10 +34,13 @@ for (const locale of ["en", "zh"]) {
     const notes = createNotesModule({ defaultRoot: root });
     /** What each chat turn was asked with, and what the save's run read. */
     const asked = [];
+    let saveFailed = false;
     const home = openHome({ dataDir, modules: [notes], engine: { submit: async (request) => {
       const write = request.tools.find((tool) => tool.name === "note_connect_write");
       const call = (name, params) => request.tools.find((tool) => tool.name === name).execute(params, new AbortController().signal);
       if (write) {
+        // The first save fails, as a model that went away would: it is tried again from its line.
+        if (!saveFailed) { saveFailed = true; throw new Error("the model went away"); }
         const talk = String(await call("note_conversation_read", {}));
         assert.match(talk, /Overview: L1 is about least squares/);
         const text = ["## Outline", "", "- Least squares first [[ML/L1 Linear]]", "  - then the margin [[ML/L2 SVM]]", "", "## Asked", "", "- The overview, lecture by lecture (chat)"].join("\n");
@@ -94,19 +97,20 @@ for (const locale of ["en", "zh"]) {
     await bar.getByRole("button", { name: words.go }).click();
     const ask = page.locator("main.page > .ask");
     await ask.locator(".ask-about > span").waitFor();
-    assert.match(await ask.locator(".ask-about > span").innerText(), words.labelTwo);
+    assert.match(await ask.locator(".ask-about > span").innerText(), words.shortTwo);
+    assert.match(await bar.locator("span").innerText(), words.labelTwo, "the full name above the tree");
     // Ended: nothing chosen, nothing in the bar. Then the page's menu: the course and every page under it.
     await bar.getByRole("button", { name: words.end }).click();
     await ask.locator(".ask-about").waitFor({ state: "detached" });
     assert.equal(await tree.locator(".nt-node[data-chosen]").count(), 0);
     await page.locator(".nt-menu-wrap > .nt-ib").click();
     await page.getByRole("menuitem", { name: words.withKids }).click();
-    assert.match(await ask.locator(".ask-about > span").innerText(), words.label, "named after the page they are all under");
-    assert.match(await tree.locator(".nt-connect-bar span").innerText(), words.label);
+    assert.match(await ask.locator(".ask-about > span").innerText(), words.short);
+    assert.match(await tree.locator(".nt-connect-bar span").innerText(), words.label, "named after the page they are all under");
     // Esc in an empty bar does not end it: only its × or 结束 does.
     await ask.locator(".ask-form [role=combobox]").focus();
     await page.keyboard.press("Escape");
-    assert.match(await ask.locator(".ask-about > span").innerText(), words.label, "Esc keeps the scope");
+    assert.match(await ask.locator(".ask-about > span").innerText(), words.short, "Esc keeps the scope");
 
     // A sample question, one tap: a new conversation, about those pages, named after them.
     await ask.locator(".ask-form [role=combobox]").focus();
@@ -145,6 +149,8 @@ for (const locale of ["en", "zh"]) {
     await card.getByRole("button", { name: words.saveBtn, exact: true }).click();
     await card.waitFor({ state: "detached" });
     const line = page.locator(".nt-tidy[data-kind^=connect]");
+    await until(async () => /failed/.test(await line.getAttribute("data-kind") ?? ""), "the first save failed");
+    await line.getByRole("button", { name: words.retry }).click();
     await until(async () => /done/.test(await line.getAttribute("data-kind") ?? ""), "the page was written");
     assert.match(await line.locator(".nt-tidy-said").innerText(), words.saved);
     const file = readFileSync(join(root, "ML", `${words.name}.md`), "utf8");
@@ -158,6 +164,10 @@ for (const locale of ["en", "zh"]) {
     await page.setViewportSize({ width: 720, height: 700 });
     const parts = await tree.locator(".nt-connect-bar > *").evaluateAll((all) => all.map((one) => { const box = one.getBoundingClientRect(); return { x: box.x, y: box.y, width: box.width, height: box.height }; }));
     for (let i = 0; i < parts.length; i++) for (let j = i + 1; j < parts.length; j++) assert.ok(apart(parts[i], parts[j]), `the connect bar's parts ${i}, ${j}`);
+    // On a phone the tree is a drawer: the bar with 存成一页 is on the page as well.
+    await page.setViewportSize({ width: 390, height: 800 });
+    await page.locator(".nt-connect-here .nt-connect-bar").getByRole("button", { name: words.save }).waitFor();
+    await shot(page, "phone");
     await page.setViewportSize({ width: 1180, height: 790 });
 
     // 结束: the conversation leaves the panel and the scope this page; the next question is a new conversation, about

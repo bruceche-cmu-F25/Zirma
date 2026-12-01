@@ -696,6 +696,9 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
       onRetry={(index) => void op("note.batch_retry", { id: state.id, index })}
       onOpen={(id) => void openPage(id)} />
   );
+  // 规整's bar lives above the tree; where the tree is folded into a drawer (a phone, a narrow window), it is on the page
+  // too, so 存成一页 and 结束 are where the conversation is going on.
+  const connectHere = !side && connect.bar ? <div className="nt-connect-here nt-only-narrow">{connect.bar}</div> : null;
   // Up top, only the pages above this one: the page's own name is its title just below.
   const crumbs = at ? at.split("/").slice(0, -1) : [];
   // The page above this one (the assistant's own folder is not a page).
@@ -784,6 +787,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
                 {pages.length > 0 && !side && <button type="button" className="nt-btn nt-only-narrow" onClick={() => void newPage(null)}><Icon name="plus" />{t("notes.new")}</button>}
                 {!side && <button type="button" className="nt-btn nt-only-narrow" onClick={() => setImporting(true)}><Icon name="import" />{t("notes.import.button")}</button>}
               </div>
+              {connectHere}
               {batchRecent && batchLine(batchRecent)}
               {connect.status}
               <div className="nt-text">
@@ -870,6 +874,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
                 </div>
               )}
               {save.kind === "offline" && <p className="nt-banner">{t("notes.offline")}</p>}
+              {connectHere}
               {!detail.zirma && batchHere && batchLine(batchHere)}
               {connect.status}
               {!detail.zirma && tidyLine}

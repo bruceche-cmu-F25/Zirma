@@ -12,7 +12,7 @@ import { askTidy, closeTidy, onlyAddress, tidyStarted } from "./tidy.ts";
 import type { TidyStart } from "./types.ts";
 import type { NoteFile } from "./material.ts";
 import { BATCH_MAX, nextBatchRun, startBatch } from "./batch.ts";
-import { askConnect, connectFailed, connectStarted } from "./connect.ts";
+import { askConnect, connectFailed, connectStarted, retryConnect, type ConnectAsk } from "./connect.ts";
 
 /** Pages larger than this are not saved through the editor. */
 const MAX_PAGE_BYTES = 5 * 1024 * 1024;
@@ -97,6 +97,17 @@ export function startTidy(world: World, notes: { library: Library; id: string },
   return { ok: true, id: asked.id };
 }
 
+/** A save asked for: its run started now, as the notes' `connect` job. */
+function startConnect(world: World, asked: ConnectAsk | { ok: false; reason: string }, locale: "zh" | "en", startJob: (job: string, run: JobRun) => string) {
+  if (!asked.ok) return { status: 409, json: asked };
+  startJob("connect", {
+    requestId: `note-connect:${asked.id}`, goal: asked.goal, title: locale === "zh" ? `存成一页：${asked.title}` : `Saving as a page: ${asked.title}`,
+    started: (run) => connectStarted(world, asked.id, run),
+    failed: () => connectFailed(world, asked.id),
+  });
+  return { status: 200, json: { ok: true, id: asked.id } };
+}
+
 const BatchBody = Type.Object({
   library: Type.String(), parent: Type.String({ maxLength: 1000 }),
   items: Type.Array(Type.Object({
@@ -170,14 +181,16 @@ export function notesRoutes(notes: NotesRoutesOptions): ModuleRoute[] {
         const { id } = notes.library(world);
         if (body.library !== id) return { status: 409, json: { ok: false, reason: "library" } };
         const locale = userLocale(world) === "zh" ? "zh" : "en";
-        const asked = askConnect(world, { ...body, parent: body.parent || null }, locale);
-        if (!asked.ok) return { status: 409, json: asked };
-        startJob("connect", {
-          requestId: `note-connect:${asked.id}`, goal: asked.goal, title: locale === "zh" ? `存成一页：${asked.title}` : `Saving as a page: ${asked.title}`,
-          started: (run) => connectStarted(world, asked.id, run),
-          failed: () => connectFailed(world, asked.id),
-        });
-        return { status: 200, json: { ok: true, id: asked.id } };
+        return startConnect(world, askConnect(world, { ...body, parent: body.parent || null }, locale), locale, startJob);
+      },
+    }),
+    /** POST /api/notes/connect/retry {id}: a save that ended without a page, asked again as it was. 200 with the new
+     * save's id, or 409 with why not. */
+    defineRoute<{ id: string }>({
+      method: "POST", path: "/api/notes/connect/retry", access: "device", body: { json: Type.Object({ id: Type.String({ minLength: 1, maxLength: 64 }) }) },
+      handle({ world, body, startJob }) {
+        const locale = userLocale(world) === "zh" ? "zh" : "en";
+        return startConnect(world, retryConnect(world, body.id, locale), locale, startJob);
       },
     }),
     /** POST /api/notes/batch {library, parent, items}: the user pressed start on the list of files put on a page

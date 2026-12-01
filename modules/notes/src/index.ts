@@ -26,7 +26,7 @@ import { applyHeld, closeTidy, everTidied, explainRules, permitMaterial, setExpl
 import { setProperty } from "./markdown/index.ts";
 import { FILE_KINDS, findMaterial, keepWebPage, MATERIAL_MIGRATIONS, materialPage, tableRow, type ReadWeb, pagesUsing, readMaterial, readMaterialNow, readMaterials, searchMaterials, type ReadPdf } from "./material.ts";
 import { BATCH_MIGRATIONS, batchStates, closeBatch, nextBatchRun, resumeBatch, retryItem, stopBatch, undoBatch } from "./batch.ts";
-import { closeConnect, connectInstructions, connectStates, connectWrite, CONNECT_MIGRATIONS, conversationRead, inScope, scopeFor, settleConnects } from "./connect.ts";
+import { closeConnect, currentPage, connectInstructions, connectStates, connectWrite, CONNECT_MIGRATIONS, conversationRead, inScope, scopeFor, settleConnects } from "./connect.ts";
 import { notesRoutes } from "./routes.ts";
 import { watchLibrary } from "./watch.ts";
 import type { Locale } from "./kept-format.ts";
@@ -44,7 +44,7 @@ export { startTidy } from "./routes.ts";
 export { startBatch, nextBatchRun, stopBatch, resumeBatch, retryItem, undoBatch, closeBatch, batchStates, BATCH_MAX, type StartBatch } from "./batch.ts";
 export { readMaterials, readMaterialNow, materialPage, keepWebPage, tableRow, type ReadWeb, searchMaterials, findMaterial, readMaterial, pagesUsing, pagesWanted, FILE_MAX_BYTES, FILE_MAX_PAGES, type ReadPdf, type NoteFile, type FileState } from "./material.ts";
 export { lineWords, ownLines, missingOwn, isFileLine, mergeGoal, explainGoal, unsourcedLines, explainedLines } from "./merge.ts";
-export { askConnect, connectGoal, connectStarted, connectFailed, connectWrite, connectStates, closeConnect, scopeFor, inScope, unsourcedConnect, conversationRead, CONNECT_TRIES, type ReadScope } from "./connect.ts";
+export { askConnect, retryConnect, connectGoal, connectStarted, connectFailed, connectWrite, connectStates, closeConnect, scopeFor, inScope, unsourcedConnect, conversationRead, CONNECT_TRIES, type ReadScope } from "./connect.ts";
 export { parseCsv, profile as csvProfile, sampleRows, rowsText } from "./csv.ts";
 export { TIDY_PROFILE, TIDY_SAMPLE, EXPLAIN_SAMPLE, explainRules, setExplainRules, TIDY_SUMMARY, askTidy, tidyStarted, tidyWrite, tidyStates, tidyRules, setTidyRules, onlyAddress, isUntitled, applyHeld, undoTidy, closeTidy, type AskTidy } from "./tidy.ts";
 
@@ -207,7 +207,9 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & {
       : Type.Object({ page: Type.String({ description: "The page path, e.g. \"Travel/Kyoto\"" }) }),
     execute: (world, params: { page: string; pages?: string; rows?: string; outside?: boolean }) => {
       const { library, id } = ready(world);
-      const asked = params.page.replace(/^!?\[\[|\]\]$/g, "");
+      const named = params.page.replace(/^!?\[\[|\]\]$/g, "");
+      // A page renamed or moved since it was named (in a conversation's scope, an earlier answer) is read where it is now.
+      const asked = /\.(pdf|txt|csv)$/i.test(named.replace(/[#|].*$/, "")) ? named : currentPage(world, named) ?? named;
       const scope = files && !params.outside ? scopeFor(world, id, actingRun()) : null;
       if (scope && !inScope(scope, asked)) return `${params.page} is not among the pages this conversation is about, or the files in them. Answer from those; read outside them (outside: true) only if the user says yes.`;
       const read = /\.(pdf|txt|csv)$/i.test(asked.replace(/[#|].*$/, "")) ? null : library.read(asked);
