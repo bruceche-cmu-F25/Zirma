@@ -4,7 +4,7 @@
  */
 import { useId, useState, type FormEvent, type KeyboardEvent, type MouseEvent } from "react";
 import { useClient } from "../../client.tsx";
-import { CHARACTER_NAMES, LOCALE_INFO, LOCALES, setAssistant, setLocale, t, useLocale, type Locale } from "../../i18n/index.ts";
+import { LOCALE_INFO, LOCALES, setLocale, t, useLocale, type Locale } from "../../i18n/index.ts";
 import { SEND_KEYS, setDockShortcut, setSendKey, setTextSize, TEXT_SIZES, useDockShortcut, useSendKey, useTextSize } from "../../prefs.ts";
 import { origin, setAppearance, useAppearance, type Appearance } from "../../scheme.ts";
 import { PHONE, useMedia } from "../../shell/layout.ts";
@@ -15,8 +15,6 @@ import { useProblem } from "../../shell/Problem.tsx";
 export interface NamePreference { name: string | null; saveName(name: string): Promise<void> }
 export interface GeneralProps extends NamePreference {
   dockOptions: ReadonlyArray<{ key: string; title: string }>;
-  /** Who the assistant is and what it is called (shared by every device). */
-  assistant?: { character: "ana" | "kata"; name: string | null };
 }
 export { SHOW_FIRST_RUN };
 
@@ -43,7 +41,7 @@ function moveChoice(event: KeyboardEvent<HTMLSpanElement>) {
 function ChoiceRow<T extends string>({ label, note, options, value, onChoose, className }: {
   label: string;
   note?: string;
-  options: ReadonlyArray<{ id: T; label: string; lang?: string; character?: string }>;
+  options: ReadonlyArray<{ id: T; label: string; lang?: string }>;
   value: T;
   onChoose: (value: T, event: MouseEvent<HTMLButtonElement>) => void;
   className?: string;
@@ -58,7 +56,7 @@ function ChoiceRow<T extends string>({ label, note, options, value, onChoose, cl
           aria-describedby={note ? `${id}-note` : undefined} onKeyDown={moveChoice}>
           {options.map((option) => (
             <button type="button" key={option.id} className="chip" role="radio" aria-checked={value === option.id}
-              tabIndex={value === option.id ? 0 : -1} lang={option.lang} data-character={option.character}
+              tabIndex={value === option.id ? 0 : -1} lang={option.lang}
               onClick={(event) => onChoose(option.id, event)}>{option.label}</button>
           ))}
         </span>
@@ -67,7 +65,7 @@ function ChoiceRow<T extends string>({ label, note, options, value, onChoose, cl
   );
 }
 
-export function General({ name: savedName, saveName, dockOptions, assistant = { character: "ana", name: null } }: GeneralProps) {
+export function General({ name: savedName, saveName, dockOptions }: GeneralProps) {
   const api = useClient();
   const phone = useMedia(PHONE);
   const dockShortcut = useDockShortcut();
@@ -96,25 +94,6 @@ export function General({ name: savedName, saveName, dockOptions, assistant = { 
     }
   };
 
-  // The assistant: Ana or Kata, and the name it goes by (empty: the character's own).
-  const [draftAssistant, setDraftAssistant] = useState<string | null>(null);
-  const assistantDefault = CHARACTER_NAMES[assistant.character];
-  const assistantName = draftAssistant ?? assistant.name ?? "";
-  const canSaveAssistant = (assistantName.trim() || null) !== assistant.name;
-  const chooseCharacter = (character: "ana" | "kata") => {
-    if (character === assistant.character) return;
-    // The voice goes with the character: a voice picked for the other one is let go, so the new one speaks in its own.
-    if (!assistant.name) setAssistant(CHARACTER_NAMES[character]);
-    api.settings({ character, voice: { voice: null } }).catch((reason: Error) => setError(reason));
-  };
-  const submitAssistant = (event: FormEvent) => {
-    event.preventDefault();
-    if (!canSaveAssistant) return;
-    const next = assistantName.trim() || null;
-    setAssistant(next ?? assistantDefault);
-    api.settings({ assistantName: next }).then(() => setDraftAssistant(null), (reason: Error) => setError(reason));
-  };
-
   const chooseLanguage = (next: Locale) => {
     // The UI switches at once; the home node keeps it, and every device follows.
     setLocale(next);
@@ -139,17 +118,6 @@ export function General({ name: savedName, saveName, dockOptions, assistant = { 
                   setDraftName(event.target.value === savedName ? null : event.target.value);
                 }} />
               <button type="submit" className="set-button" disabled={!canSaveName}>{t("settings.save")}</button>
-            </div>
-          </form>
-          <ChoiceRow label={t("settings.character")} value={assistant.character} onChoose={chooseCharacter}
-            options={(["ana", "kata"] as const).map((id) => ({ id, label: t(`settings.character.${id}`), character: id }))} />
-          <form className="set-row set-preferred-name" onSubmit={submitAssistant}>
-            <label className="set-name" htmlFor="assistant-name">{t("settings.assistantName")}</label>
-            <span className="set-note" id="assistant-name-note">{t("settings.assistantName.note", { name: assistantDefault })}</span>
-            <div className="set-end">
-              <input id="assistant-name" className="model-input" maxLength={40} placeholder={assistantDefault}
-                aria-describedby="assistant-name-note" value={assistantName} onChange={(event) => setDraftAssistant(event.target.value)} />
-              <button type="submit" className="set-button" disabled={!canSaveAssistant}>{t("settings.save")}</button>
             </div>
           </form>
           <ChoiceRow className="set-language" label={t("settings.language")} options={LANGUAGES} value={locale} onChoose={chooseLanguage} />

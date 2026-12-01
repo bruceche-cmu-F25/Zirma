@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { adoptLegacyEnv, carryingOver, legacyKeychainServices, type SecretStore } from "../src/index.ts";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { assistantNameOf, getSettings, SettingsError, updateSettings } from "../src/index.ts";
 import { openWorld, CORE_MIGRATIONS } from "../src/index.ts";
 
@@ -54,12 +57,34 @@ test("secrets come over from the newest old keychain service that has them; each
   assert.deepEqual(legacyKeychainServices("development"), ["Isocline Dev"]);
 });
 
-test("the assistant is Ana until the user picks Kata or gives it a name of their own", () => {
+test("the assistant is Zirma until the user gives it a name of their own", () => {
   const world = openWorld(":memory:", CORE_MIGRATIONS);
-  assert.equal(assistantNameOf(getSettings(world)), "Ana");
-  assert.equal(assistantNameOf(updateSettings(world, { character: "kata" })), "Kata");
+  assert.equal(assistantNameOf(getSettings(world)), "Zirma");
   assert.equal(assistantNameOf(updateSettings(world, { assistantName: " Alfred " })), "Alfred");
-  assert.equal(assistantNameOf(updateSettings(world, { assistantName: "" })), "Kata", "an empty name is the character's own");
-  assert.throws(() => updateSettings(world, { character: "robin" }), SettingsError);
+  assert.equal(assistantNameOf(updateSettings(world, { assistantName: "" })), "Zirma", "an empty name is Zirma");
+  assert.throws(() => updateSettings(world, { character: "kata" }), SettingsError, "there are no characters any more");
   assert.throws(() => updateSettings(world, { assistantName: "x".repeat(41) }), SettingsError);
+});
+
+test("the Ana / Kata setting goes on upgrade: Kata with no voice picked keeps Kata's voice, any picked voice and name stay", () => {
+  const BEFORE = CORE_MIGRATIONS.filter((migration) => migration.id !== "core:36");
+  const upgrade = (rows: Record<string, unknown>) => {
+    const file = join(mkdtempSync(join(tmpdir(), "zirma-character-")), "world.db");
+    const old = openWorld(file, BEFORE);
+    for (const [key, value] of Object.entries(rows))
+      old.db.prepare("INSERT INTO core_settings (key, value, updated_at) VALUES (?, ?, '2026-11-28T00:00:00.000Z')").run(key, JSON.stringify(value));
+    old.close();
+    const world = openWorld(file, CORE_MIGRATIONS);
+    const left = world.db.prepare("SELECT key FROM core_settings WHERE key = 'character'").get();
+    const settings = getSettings(world);
+    world.close();
+    assert.equal(left, undefined, "the old key is gone");
+    return settings;
+  };
+  assert.equal(upgrade({ character: "kata", locale: "zh" }).voice.voice, "system:Eddy (Chinese (China mainland))");
+  assert.equal(upgrade({ character: "kata" }).voice.voice, "system:Daniel");
+  const picked = upgrade({ character: "kata", assistantName: "Alfred", voice: { speakFigure: false, muted: false, voice: "system:Flo (English (US))", rate: 1.2, words: ["Zirma"] } });
+  assert.deepEqual([picked.assistantName, picked.voice.voice, picked.voice.rate, picked.voice.speakFigure], ["Alfred", "system:Flo (English (US))", 1.2, false]);
+  const ana = upgrade({ character: "ana" });
+  assert.deepEqual([assistantNameOf(ana), ana.voice.voice], ["Zirma", null], "Ana's voice was the default, so nothing is pinned");
 });

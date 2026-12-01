@@ -38,9 +38,7 @@ export interface UserSettings {
   pages: PageLayout | null;
   /** Speaking and listening (docs/design/voice.md §3). */
   voice: VoiceSettings;
-  /** Who the assistant is: one of the two characters, each with its own name and voice (docs/design/rename-isocline.md §4). */
-  character: Character;
-  /** What the assistant is called; null: the character's own name. The user's to change (Bruce calls his Alfred). */
+  /** What the assistant is called; null: Zirma. The user's to change; its voice is `voice.voice`. */
   assistantName: string | null;
   /** What Zirma reminds the user of on its own, and how early (docs/design/reminders.md §5). */
   reminders: ReminderSettings;
@@ -67,13 +65,11 @@ const REMINDER_DEFAULTS: ReminderSettings = {
 };
 /** Mail reminders are on while there is something to remind of. */
 export const mailRemindersOn = (mail: ReminderSettings["mail"]): boolean => mail.important || mail.senders.length > 0;
-/** The two directions of the fourth dimension: Ana (a woman's voice) and Kata (a man's). */
-export const CHARACTERS = ["ana", "kata"] as const;
-export type Character = (typeof CHARACTERS)[number];
-export const CHARACTER_NAMES: Record<Character, string> = { ana: "Ana", kata: "Kata" };
-/** The name the assistant goes by: the user's choice, else the character's. */
-export const assistantNameOf = (settings: Pick<UserSettings, "character" | "assistantName">): string =>
-  settings.assistantName ?? CHARACTER_NAMES[settings.character] ?? CHARACTER_NAMES.ana;
+/** What the assistant is called until the user names it: the product's own name. */
+export const DEFAULT_ASSISTANT_NAME = "Zirma";
+/** The name the assistant goes by: the user's choice, else Zirma. */
+export const assistantNameOf = (settings: Pick<UserSettings, "assistantName">): string =>
+  settings.assistantName ?? DEFAULT_ASSISTANT_NAME;
 export interface PageLayout { order: string[]; hidden: string[] }
 export interface VoiceSettings {
   /** The Mac's figure reads out what it says (the welcome, a result, a question). Replies to quick talk are always
@@ -95,7 +91,7 @@ export class SettingsError extends Error {
   override name = "SettingsError";
 }
 
-const DEFAULTS: UserSettings = { locale: null, preferredName: null, model: null, thinking: null, firstRunAt: null, pages: null, voice: VOICE_DEFAULTS, character: "ana", assistantName: null, reminders: REMINDER_DEFAULTS };
+const DEFAULTS: UserSettings = { locale: null, preferredName: null, model: null, thinking: null, firstRunAt: null, pages: null, voice: VOICE_DEFAULTS, assistantName: null, reminders: REMINDER_DEFAULTS };
 /** The Mac's voice, the local model's, or a speech service's (its own voice id). */
 const VOICE_ID = /^(system|model|elevenlabs|inworld|boson):[^\n\r]{1,120}$/;
 const PAGE_KEY = /^[a-z][a-z0-9_-]{0,31}\.[a-z][a-z0-9_-]{0,31}$/;
@@ -134,10 +130,6 @@ function pick(value: Record<string, unknown>): Partial<UserSettings> {
       if (!trimmed || trimmed.length > 80) throw new SettingsError("preferredName must be between 1 and 80 characters");
       out.preferredName = trimmed;
     }
-  }
-  if ("character" in value) {
-    if (!CHARACTERS.includes(value.character as Character)) throw new SettingsError(`character must be one of: ${CHARACTERS.join(", ")}`);
-    out.character = value.character as Character;
   }
   if ("assistantName" in value) {
     const name = value.assistantName;
@@ -285,4 +277,24 @@ export function updateSettings(world: World, patch: Record<string, unknown>, now
     if (Object.keys(changed).length) recordDomainEvent(world, { kind: "settings.changed", subject: "settings", payload: { changes: changed }, now });
     return getSettings(world);
   });
+}
+
+/** Until 2026-11-29 the assistant was one of two characters, Ana (a woman's voice, the default) or Kata (a man's),
+ * and the character chose the voice when the user had not (docs/design/rename-zirma.md §7). The setting is gone; a
+ * Kata user who never picked a voice keeps the one Kata spoke in, so nothing they hear changes. Their name stays
+ * whatever they set; unnamed, the assistant is now Zirma. */
+export function dropCharacter(db: DatabaseSync): void {
+  const read = (key: string): unknown => {
+    const row = db.prepare("SELECT value FROM core_settings WHERE key = ?").get(key);
+    return row ? JSON.parse(row.value as string) as unknown : undefined;
+  };
+  if (read("character") === "kata") {
+    const voice = { ...VOICE_DEFAULTS, ...(read("voice") as Partial<VoiceSettings> | undefined) };
+    if (voice.voice === null) {
+      voice.voice = localeOf(db) === "zh" ? "system:Eddy (Chinese (China mainland))" : "system:Daniel";
+      db.prepare("INSERT INTO core_settings (key, value, updated_at) VALUES ('voice', ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at")
+        .run(JSON.stringify(voice), iso(Date.now()));
+    }
+  }
+  db.prepare("DELETE FROM core_settings WHERE key = 'character'").run();
 }

@@ -6,7 +6,7 @@ v0.3，2026-11-24。已完成：代码已合进 `zirma`，生产已迁移（§6�
 
 - **产品名**：Zirma，读作 ZEER-ma（/ˈzɪər.mə/），中文读音"兹尔玛"，不另起中文名。
 - **字标**：Geist Serif 小写 `zirma`，i 上的点是一个转 25° 的蓝色小方块（`prototype/zirma.html`）。正文里写 Zirma，句首大写。
-- **不变的**：形象（超立方体）、两个声音 Ana 和 Kata；助手的名字仍是用户数据，Bruce 自己的仍可以叫 Alfred。
+- **不变的**：形象（超立方体）；助手的名字仍是用户数据，Bruce 自己的仍可以叫 Alfred。（原来还有"两个声音 Ana 和 Kata"，2026-11-29 撤掉，见 §7。）
 - **域名**：zirma.dev 已注册（Bruce，Cloudflare）。主站建议放 zirma.app（还没买）；没买之前 zirma.dev 先当主站。
 - **商标**：上线前请律师查一次 IceWhale 的 ZIMA（rename-isocline.md §6）。
 
@@ -81,3 +81,12 @@ v0.3，2026-11-24。已完成：代码已合进 `zirma`，生产已迁移（§6�
   - 钥匙串：Google 和模型的登录在第一次读取时已复制到 `Zirma` 名下（模型登录是分片存的，复制时整份重写成新的一组分片）。`push:vapid` 和 `voice:elevenlabs` 还在 `Isocline` 名下，第一次发推送、第一次用 ElevenLabs 读的时候才会复制。旧条目都保留。
 - 还没验证：手机 cookie 的换发（下次用手机打开时发生）；开发版的交接。开发版的 `isocline.home-node.dev` 还在跑，`Isocline Dev` 还没搬：要等开发版 App 下次从 `~/Alfred` 打开，或者开发版主节点重启，才会搬到 `Zirma Dev` 并换成 `zirma.home-node.dev`。
 
+## 7. 只有一个助手：Zirma（2026-11-29）
+
+Bruce：Ana 和 Kata 没必要，全部改成 Zirma；助手的设置放进「语音」，只是可以换的声音，不写死。
+
+- 【事实】改之前，Ana / Kata 只做三件事：助手没起名时的默认名；用户没选声音时默认用女声还是男声；设置里的一个色点。按模式切换、形象分颜色都没做。
+- **现在**：设置里没有 `character` 了。助手没起名时叫 **Zirma**（core `DEFAULT_ASSISTANT_NAME`）；名字仍是用户数据，可以改。没选声音时用当前语言的第一个系统声音（婷婷 / Samantha），别的声音在声音列表里随便换。
+- **设置**：「通用」里的「助手」和「助手的名字」两行去掉；「语音」页最上面是「名字」和「声音」（试听、本机模型、语音服务紧跟着），下面是形象念不念、静音、语速、常用词。
+- **迁移**（core:36，`dropCharacter`）：删掉存着的 `character`。选的是 Kata、又没自己挑过声音的，把 Kata 原来的默认声音（中文 Eddy，英文 Daniel）写进 `voice.voice`，听起来不变。自己挑过声音或起过名字的不动。
+- 历史文档（rename-isocline.md §4、prototype/isocline.html、prototype/zirma.html）留作记录，不改。

@@ -67,7 +67,7 @@ export function App() {
   const connected = !!state;
   useEffect(() => { if (connected && !desktop) quietly(resumePush(api), "housekeeping"); }, [connected]);
 
-  // What the assistant is called (Ana, Kata, or the user's own name for it): every sentence it says uses it.
+  // What the assistant is called (Zirma, or the user's own name for it): every sentence it says uses it.
   setAssistant(assistantNameFor(state?.settings));
   // The language is the user's, on the home node: follow it; if no device has set it yet, set it from this one's.
   const savedLocale = state?.settings?.locale;

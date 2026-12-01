@@ -48,7 +48,7 @@ export {
   openProposal, getProposal, listOpenProposals, acceptProposal, declineProposal, supersedeProposal, markRevising, amendProposal, expireProposals, ProposalStateError, PROPOSAL_TTL_MS,
   type Proposal, type ProposalState, type ProposalStep,
 } from "./proposals.ts";
-export { getSettings, updateSettings, userLocale, localeOf, LOCALES, LOCALE_TAGS, localeTag, acceptLanguage, SettingsError, MAX_VOICE_WORDS, CHARACTERS, CHARACTER_NAMES, assistantNameOf, mailRemindersOn, EVENT_REMINDER_MINUTES, TODO_REMINDER_MINUTES, MAX_REMINDER_SENDERS, type ReminderSettings, type Character, type Locale, type PageLayout, type UserSettings, type VoiceSettings } from "./settings.ts";
+export { getSettings, updateSettings, userLocale, localeOf, LOCALES, LOCALE_TAGS, localeTag, acceptLanguage, SettingsError, MAX_VOICE_WORDS, DEFAULT_ASSISTANT_NAME, assistantNameOf, dropCharacter, mailRemindersOn, EVENT_REMINDER_MINUTES, TODO_REMINDER_MINUTES, MAX_REMINDER_SENDERS, type ReminderSettings, type Locale, type PageLayout, type UserSettings, type VoiceSettings } from "./settings.ts";
 export {
   createAutomation, updateAutomation, deleteAutomation, getAutomation, listAutomations, fireDueAutomations, runAutomationNow, ensureTemplates, firingContext,
   latestSlot, nextSlot, automationName, automationGoal, AutomationError, AUTOMATION_TEMPLATES, CATCH_UP_MS,

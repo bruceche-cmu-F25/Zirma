@@ -13,9 +13,9 @@ test("the run is told the assistant's name, and what the node writes itself uses
   const home = openHome({ dataDir: mkdtempSync(join(tmpdir(), "zirma-name-")), engine: { submit: async () => ({ reply: "ok" }) }, modules: [] });
   try {
     const told = () => profiles(home.world, [])[ASSISTANT_PROFILE]!.instructions;
-    assert.match(told(), /^You are Ana, the user's personal assistant in Zirma/);
-    assert.equal(getAssistant(), "Ana", "set when the node opened");
-    updateSettings(home.world, { character: "kata", assistantName: "Alfred" });
+    assert.match(told(), /^You are Zirma, the user's personal assistant in Zirma/);
+    assert.equal(getAssistant(), "Zirma", "set when the node opened");
+    updateSettings(home.world, { assistantName: "Alfred" });
     syncAssistantName(home.world);
     assert.match(told(), /^You are Alfred, /);
     assert.match(profiles(home.world, [])[DEVELOPER_PROFILE]!.instructions, /^You are Alfred, /);

@@ -1,11 +1,12 @@
-/** Settings → Voice (docs/design/voice.md §3): whether Zirma speaks, in which voice, how fast, and the words the
+/** Settings → Voice (docs/design/voice.md §3): what the assistant is called (Zirma unless the user names it), whether
+ * it speaks, in which voice, how fast, and the words the
  * speech model should know; and the speech services (ElevenLabs, Inworld, Boson AI) whose voices it can use with the
  * user's own key. All of it lives on the home node, so every device speaks and hears alike; keys are given only on
  * that machine. */
 import { useEffect, useState, type FormEvent } from "react";
 import type { SpeechServiceStatus, VoiceSettings as Voice, VoiceStatus } from "@zirma/protocol";
 import { useClient } from "../../client.tsx";
-import { t, useLocale } from "../../i18n/index.ts";
+import { DEFAULT_ASSISTANT_NAME, setAssistant, t, useLocale } from "../../i18n/index.ts";
 import { hasMark, Logo } from "../../brand/Logo.tsx";
 import { Select } from "../../shell/Select.tsx";
 import { say, stopSpeaking, useSpeaking, useVoiceSettings } from "../../speech/voice.ts";
@@ -16,7 +17,7 @@ const RATES: Array<[number, "slow" | "normal" | "fast"]> = [[0.85, "slow"], [1, 
 const MAX_WORDS = 40;
 const TRY = "voice-try";
 
-export function VoiceSettings({ local }: { local: boolean }) {
+export function VoiceSettings({ local, assistantName }: { local: boolean; assistantName: string | null }) {
   const api = useClient();
   const locale = useLocale();
   const voice = useVoiceSettings();
@@ -24,6 +25,17 @@ export function VoiceSettings({ local }: { local: boolean }) {
   const [status, setStatus] = useState<VoiceStatus | null>(null);
   const [error, setError] = useProblem();
   const [word, setWord] = useState("");
+  // Its name: empty is Zirma's own.
+  const [draftName, setDraftName] = useState<string | null>(null);
+  const shownName = draftName ?? assistantName ?? "";
+  const canSaveName = (shownName.trim() || null) !== assistantName;
+  const submitName = (event: FormEvent) => {
+    event.preventDefault();
+    if (!canSaveName) return;
+    const next = shownName.trim() || null;
+    setAssistant(next ?? DEFAULT_ASSISTANT_NAME);
+    api.settings({ assistantName: next }).then(() => { setDraftName(null); setError(null); }, (reason: Error) => setError(reason));
+  };
 
   // What voices there are; while the model is being got ready, asked again now and then.
   const loading = status?.speak.model === "loading";
@@ -64,20 +76,15 @@ export function VoiceSettings({ local }: { local: boolean }) {
       {error && <p className="problem small" role="alert">{error}</p>}
       {speak && !speak.available && <p className="quiet small">{speak.reason}</p>}
       <div className="set-rows">
-        <div className="set-row">
-          <span className="set-name">{t("voice.settings.figure")}</span>
-          <span className="set-note">{t("voice.settings.figure.note")}</span>
-          <span className="set-end">
-            <Chips value={voice.speakFigure} onChange={(speakFigure) => void save({ speakFigure })} label={t("voice.settings.figure")} />
+        <form className="set-row voice-name" onSubmit={submitName}>
+          <label className="set-name" htmlFor="assistant-name">{t("voice.settings.name")}</label>
+          <span className="set-note" id="assistant-name-note">{t("voice.settings.name.note", { name: DEFAULT_ASSISTANT_NAME })}</span>
+          <span className="set-end voice-name-form">
+            <input id="assistant-name" className="model-input" maxLength={40} placeholder={DEFAULT_ASSISTANT_NAME}
+              aria-describedby="assistant-name-note" value={shownName} onChange={(event) => setDraftName(event.target.value)} />
+            <button type="submit" className="set-button" disabled={!canSaveName}>{t("settings.save")}</button>
           </span>
-        </div>
-        <div className="set-row">
-          <span className="set-name">{t("voice.settings.mute")}</span>
-          <span className="set-note">{t("voice.settings.mute.note")}</span>
-          <span className="set-end">
-            <Chips value={voice.muted} onChange={(muted) => void save({ muted })} label={t("voice.settings.mute")} />
-          </span>
-        </div>
+        </form>
         <div className="set-row">
           <span className="set-name">{t("voice.settings.voice")}</span>
           <span className="set-note">{t("voice.settings.voice.note")}</span>
@@ -114,6 +121,20 @@ export function VoiceSettings({ local }: { local: boolean }) {
           <ServiceRow key={service.id} service={service} local={local}
             onChange={(next) => setStatus((last) => (last ? { ...last, speak: { ...next, current: last.speak.current } } : last))} onError={setError} />
         ))}
+        <div className="set-row">
+          <span className="set-name">{t("voice.settings.figure")}</span>
+          <span className="set-note">{t("voice.settings.figure.note")}</span>
+          <span className="set-end">
+            <Chips value={voice.speakFigure} onChange={(speakFigure) => void save({ speakFigure })} label={t("voice.settings.figure")} />
+          </span>
+        </div>
+        <div className="set-row">
+          <span className="set-name">{t("voice.settings.mute")}</span>
+          <span className="set-note">{t("voice.settings.mute.note")}</span>
+          <span className="set-end">
+            <Chips value={voice.muted} onChange={(muted) => void save({ muted })} label={t("voice.settings.mute")} />
+          </span>
+        </div>
         <div className="set-row">
           <span className="set-name">{t("voice.settings.rate")}</span>
           <span className="set-end">

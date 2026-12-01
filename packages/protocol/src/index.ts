@@ -389,9 +389,7 @@ export interface UserSettings {
   pages?: { order: string[]; hidden: string[] } | null;
   /** Speaking and listening; a patch may name only the fields it changes. */
   voice: VoiceSettings;
-  /** Who the assistant is: Ana (a woman's voice) or Kata (a man's). */
-  character: "ana" | "kata";
-  /** What the assistant is called; null: the character's own name. */
+  /** What the assistant is called; null: Zirma. */
   assistantName: string | null;
   /** What Zirma reminds the user of, and how early (docs/design/reminders.md §5). Absent from an older home node. */
   reminders?: ReminderSettings;

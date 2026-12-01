@@ -25,15 +25,14 @@ export function detectLocale(language: string | undefined = typeof navigator ===
   return language && /^zh\b/i.test(language) ? "zh" : "en";
 }
 
-/* The assistant's name, as the user set it (UserSettings.assistant, docs/design/rename-isocline.md §3.2): every
+/* The assistant's name, as the user set it (UserSettings.assistantName, docs/design/rename-isocline.md §3.2): every
  * sentence in which the assistant speaks or acts says `{assistant}`, and this fills it. A device sets it from the home
- * node's settings; until then it is the default character's. */
-let assistant = "Ana";
+ * node's settings; until then, and while the user has not named it, it is Zirma (core DEFAULT_ASSISTANT_NAME). */
+export const DEFAULT_ASSISTANT_NAME = "Zirma";
+let assistant = DEFAULT_ASSISTANT_NAME;
 export const getAssistant = (): string => assistant;
-/** The two characters' own names (core settings CHARACTER_NAMES); used when the user has not renamed the assistant. */
-export const CHARACTER_NAMES = { ana: "Ana", kata: "Kata" } as const;
-export const assistantNameFor = (settings: { character?: "ana" | "kata"; assistantName?: string | null } | null | undefined): string =>
-  settings?.assistantName || CHARACTER_NAMES[settings?.character ?? "ana"] || CHARACTER_NAMES.ana;
+export const assistantNameFor = (settings: { assistantName?: string | null } | null | undefined): string =>
+  settings?.assistantName || DEFAULT_ASSISTANT_NAME;
 /** Pages re-render with the state the name came in, so nobody needs telling. */
 export function setAssistant(name: string): void {
   if (name) assistant = name;

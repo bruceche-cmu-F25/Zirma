@@ -47,7 +47,9 @@ function fakeGoogle(events: Record<string, unknown[]>, options: { fail?: Service
   };
 }
 
-test("a sync mirrors the shown calendars of each account that may read them, and says so only when something changed", async () => {
+test("a sync mirrors the shown calendars of each account that may read them, and says so only when something changed", async (t) => {
+  // The page shows the mirror around today: today is NOW, the day the events are on, whatever the clock says.
+  t.mock.timers.enable({ apis: ["Date"], now: NOW });
   const w = world();
   const google = fakeGoogle({
     "me@example.com": [{ id: "a", summary: "Dentist", start: { dateTime: at(19, 15) }, end: { dateTime: at(19, 16) }, recurringEventId: "checkups" }],
@@ -70,7 +72,9 @@ test("a sync mirrors the shown calendars of each account that may read them, and
   assert.match(text, /Fri 2026-11-20\n {2}all day Offsite \(Team\)/);
 });
 
-test("in a calendar of the user's own each series has its own colour, and keeps it; a calendar they only read is one colour", async () => {
+test("in a calendar of the user's own each series has its own colour, and keeps it; a calendar they only read is one colour", async (t) => {
+  // The page shows the mirror around today: today is NOW, the day the events are on, whatever the clock says.
+  t.mock.timers.enable({ apis: ["Date"], now: NOW });
   const w = world();
   const event = (id: string, summary: string, day: number) => ({ id, summary, start: { dateTime: at(day, 9) }, end: { dateTime: at(day, 10) } });
   const google = (mine: unknown[]): GoogleService => ({
@@ -95,7 +99,9 @@ test("in a calendar of the user's own each series has its own colour, and keeps 
   assert.deepEqual([colours().Run, colours().Lab], ["orange", "blue"], "Run keeps its colour; the new series takes the one that now carries the fewest events");
 });
 
-test("an account that cannot be read keeps its last events and says why; one disconnected leaves the mirror", async () => {
+test("an account that cannot be read keeps its last events and says why; one disconnected leaves the mirror", async (t) => {
+  // The page shows the mirror around today: today is NOW, the day the events are on, whatever the clock says.
+  t.mock.timers.enable({ apis: ["Date"], now: NOW });
   const w = world();
   await syncCalendar(w, { google: fakeGoogle({ "me@example.com": [{ id: "a", summary: "Dentist", start: { dateTime: at(19, 15) } }] }) }, undefined, NOW);
   assert.deepEqual(await syncCalendar(w, { google: fakeGoogle({}, { fail: new ServiceError("unavailable", "Google could not be reached: fetch failed") }) }, undefined, NOW), { retrySoon: true }, "out of reach: try again soon");
