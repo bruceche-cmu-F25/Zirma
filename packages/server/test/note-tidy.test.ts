@@ -64,7 +64,9 @@ test("the press starts one run under the tidy profile, out of the user's chats, 
     // What the run is told names the page, never its words (they are read with note_read).
     assert.match(seen[0].goal, /\[\[无标题\]\]/);
     assert.doesNotMatch(seen[0].goal, /林晓/);
-    assert.match(seen[0].instructions, /<note_rules>/);
+    // The user's rules go with the request (an explaining gets its own rules instead), not the job's instructions.
+    assert.match(seen[0].goal, /<note_rules>/);
+    assert.doesNotMatch(seen[0].instructions, /<note_rules>/);
   } finally {
     home.close();
   }
