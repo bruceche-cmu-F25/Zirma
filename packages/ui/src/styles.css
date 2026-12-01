@@ -421,6 +421,10 @@ button.ghost { background: none; color: var(--copy); box-shadow: inset 0 0 0 1px
 .suggestion { flex: none; max-width: 100%; height: 28px; padding: 0 11px; border-radius: 999px; color: var(--copy); font-size: .8125rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; box-shadow: inset 0 0 0 1px var(--line); }
 .suggestion:hover { color: var(--ink); background: var(--wash); }
 .asked-on { align-self: center; color: var(--muted); font-size: .75rem; }
+/* A conversation about some pages of the notes (规整): one line above its turns. */
+.conv-scope { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 8px 16px 0; padding: 8px 12px; border-radius: 10px; background: var(--wash); color: var(--ink); font-size: .8125rem; }
+.conv-scope > span { flex: 1 1 12em; min-width: 0; overflow-wrap: anywhere; }
+.conv-scope svg { flex: none; width: 14px; height: 14px; color: var(--alf); }
 .composer { display: flex; flex-direction: column; gap: 2px; max-width: var(--read-w); width: calc(100% - 32px); margin: 8px auto calc(16px + env(safe-area-inset-bottom, 0px)); padding: 8px 8px 8px 14px; border: 1px solid var(--line); border-radius: 18px; background: var(--field); box-shadow: 0 1px 2px oklch(0 0 0 / .04), 0 6px 20px oklch(0 0 0 / .05); transition: border-color .15s, box-shadow .15s; }
 /* Zirma's colour is on the composer only while you are in it, and on send once there is something to send. */
 .composer:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--alf-soft); }

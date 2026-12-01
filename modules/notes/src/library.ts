@@ -116,6 +116,44 @@ export class Library {
     return path;
   }
 
+  /** The files in the library that are not pages and whose names end in one of `extensions` (`["pdf", "txt"]`): the
+   * PDFs and text files the user put in pages, wherever they are. Hidden files and folders (the trash) and Zirma's
+   * own folder are skipped. Paths are inside the library, `/` between parts. */
+  files(extensions: readonly string[]): Array<{ path: string; mtime: number; size: number }> {
+    const ending = new RegExp(`\\.(${extensions.map((one) => one.replace(/[^a-z0-9]/gi, "")).join("|")})$`, "i");
+    const out: Array<{ path: string; mtime: number; size: number }> = [];
+    const walk = (dir: string, prefix: string) => {
+      let entries;
+      try { entries = readdirSync(dir, { withFileTypes: true }); } catch { return; }
+      for (const entry of entries) {
+        if (isHidden(entry.name)) continue;
+        const path = prefix + entry.name;
+        if (entry.isDirectory()) { if (path !== ZIRMA_DIR) walk(join(dir, entry.name), `${path}/`); continue; }
+        if (!entry.isFile() || !ending.test(entry.name)) continue;
+        try { const stats = statSync(join(dir, entry.name)); out.push({ path, mtime: stats.mtimeMs, size: stats.size }); } catch { /* gone meanwhile */ }
+      }
+    };
+    walk(this.root, "");
+    return out;
+  }
+
+  /** Moves a file that is not a page (a PDF dropped and then not used) into `.trash/<when>/`, where it can be taken
+   * back by hand. Returns where. */
+  trashFile(path: string): string {
+    if (/\.md$/i.test(path)) throw new LibraryError("bad_name", "A page goes to the trash as a page");
+    const from = this.inside(join(this.root, ...segments(path)));
+    if (!existsSync(from) || !statSync(from).isFile()) throw new LibraryError("not_found", `No file ${path}`);
+    const place = join(TRASH_DIR, `${new Date().toISOString().replace(/[:.]/g, "-")} ${randomBytes(3).toString("hex")}`);
+    mkdirSync(join(this.root, place), { recursive: true });
+    renameSync(from, join(this.root, place, titleOf(path)));
+    return place;
+  }
+
+  /** The bytes of a file in the library that is not a page, by its path inside the library. */
+  fileBytes(path: string): Buffer {
+    return readFileSync(this.inside(join(this.root, ...segments(path))));
+  }
+
   /** Every page, folders included, in no particular order. Hidden files and folders are skipped. */
   list(): PageFile[] {
     const out: PageFile[] = [];

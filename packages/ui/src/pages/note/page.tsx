@@ -10,6 +10,11 @@ const Notes = lazyPage(() => import("./Notes.tsx").then((module) => module.Notes
 export const notePages = [
   modulePage("note", {
     key: "note.list", get title() { return t("page.notes"); }, icon: "write", k: "warm", group: "modules", bare: true, ask: true, side: true,
+    // Files still in a queue to be explained, and files whose result waits for a look: seen from any page.
+    badge: (snapshot) => {
+      const left = (snapshot?.batches ?? []).flatMap((batch) => batch.items ?? []).filter((item) => item.status === "waiting" || item.status === "working" || item.status === "held").length;
+      return left || undefined;
+    },
     summary: (snapshot) => {
       const pages = snapshot?.pages.filter((page) => page.file) ?? [];
       return pages.length ? t("notes.sum", { n: pages.length }) : t("notes.sum.none");

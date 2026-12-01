@@ -12,9 +12,22 @@ import { Icon } from "../../shell/icons.tsx";
 import { ReadFailed } from "../../shell/ReadFailed.tsx";
 import "./tidy.css";
 import { useProblem } from "../../shell/Problem.tsx";
+import type { FileInfo } from "./addresses.ts";
 
-/** What was pasted into an empty page, as the line counts it. */
-export interface Pasted { chars: number; link: boolean }
+export const fileName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
+
+/** What the line offers to tidy the page with: words pasted into an empty page (Z2), as it counts them; or, on a page
+ * with words of the user's own (docs/design/notes-study.md 3.1), words `added` to it or a `file` put in it. */
+export interface Pasted {
+  chars: number;
+  link: boolean;
+  added?: string;
+  file?: FileInfo & { name: string };
+  /** The page has no words of the user's: the file is explained on it, not merged (notes-study.md 4.4). */
+  explain?: boolean;
+  /** Explain it again, with the rules as they are now: a page Zirma explained before. */
+  again?: boolean;
+}
 
 const ADDRESS = /^https?:\/\/\S+$/i;
 
@@ -32,10 +45,12 @@ export const count = (n: number) => n.toLocaleString(intlLocale());
 
 /** What the line says, and what can be done from it. */
 export type TidyLineProps =
-  | { kind: "offer"; pasted: Pasted; first: boolean; busy: boolean; onTidy(): void; onSkip(): void; onRules(): void }
-  | { kind: "running"; onStop(): void }
+  /** `onExplainNew`: a file put in a page with words of the user's can be explained on a page of its own instead. */
+  | { kind: "offer"; pasted: Pasted; first: boolean; busy: boolean; onTidy(): void; onSkip(): void; onRules(kind: "tidy" | "explain"): void; onExplainNew?(): void }
+  /** `explaining`: the file a page holding only it is being explained from (its name). */
+  | { kind: "running"; merging?: boolean; explaining?: string; onStop(): void }
   | { kind: "done"; state: TidyState; onOriginal(): void; onUndo(): void; onClose(): void }
-  | { kind: "held"; onLook(): void; onDecline(): void; onApply(): void }
+  | { kind: "held"; altered?: number; explain?: boolean; onLook(): void; onDecline(): void; onApply(): void }
   | { kind: "failed"; onAgain(): void; onClose(): void }
   | { kind: "made"; pasted: boolean; onUndo(): void; onClose(): void }
   | { kind: "note"; text: string; onClose(): void };
@@ -44,21 +59,31 @@ export function TidyLine(props: TidyLineProps) {
   const close = (onClose: () => void) => <button type="button" className="nt-ib" onClick={onClose} aria-label={t("common.close")}><Icon name="close" /></button>;
   let said: ReactNode, acts: ReactNode, under: ReactNode = null;
   switch (props.kind) {
-    case "offer":
-      said = props.pasted.link ? t("notes.tidy.offerLink") : t("notes.tidy.offer", { n: count(props.pasted.chars) });
+    case "offer": {
+      const { file, added } = props.pasted;
+      const merging = !!file || added !== undefined;
+      said = file ? (file.kind === "pdf" ? t("notes.study.offerFile", { name: file.name, pages: count(file.pages) }) : t("notes.study.offerText", { name: file.name }))
+        : props.pasted.link ? t("notes.tidy.offerLink") : t("notes.tidy.offer", { n: count(props.pasted.chars) });
       acts = <>
         <button type="button" className="nt-btn" onClick={props.onSkip}>{t("notes.tidy.skip")}</button>
-        <button type="button" className="nt-btn nt-pri" disabled={props.busy} onClick={props.onTidy}>{t("notes.tidy.do")}</button>
+        {file && !props.pasted.explain && props.onExplainNew && <button type="button" className="nt-btn" disabled={props.busy} onClick={props.onExplainNew}>{t("notes.study.explainNew")}</button>}
+        <button type="button" className="nt-btn nt-pri" disabled={props.busy} onClick={props.onTidy}>{t(props.pasted.explain ? "notes.study.doExplain" : merging ? "notes.study.do" : "notes.tidy.do")}</button>
       </>;
       // Said once, before the first page ever goes to a model; the rules are always a click away.
-      under = <p className="nt-tidy-under">{props.first && <span>{t("notes.tidy.sends")}</span>}<button type="button" onClick={props.onRules}>{t("notes.rules.title")}</button></p>;
+      under = <p className="nt-tidy-under">{props.first && <span>{t(merging ? "notes.study.sends" : "notes.tidy.sends")}</span>}<button type="button" onClick={() => props.onRules(props.pasted.explain ? "explain" : "tidy")}>{t(props.pasted.explain ? "notes.study.explainRules" : "notes.rules.title")}</button></p>;
       break;
+    }
     case "running":
-      said = <span className="nt-tidy-busy" role="status">{t("notes.tidy.running")}</span>;
+      said = <span className="nt-tidy-busy" role="status">{props.explaining ? t("notes.study.explaining", { name: props.explaining }) : t(props.merging ? "notes.study.running" : "notes.tidy.running")}</span>;
       acts = <button type="button" className="nt-btn" onClick={props.onStop}>{t("notes.tidy.stop")}</button>;
       break;
     case "done":
-      said = t(props.state.changed ? "notes.tidy.done" : "notes.tidy.same");
+      said = !props.state.changed ? t("notes.tidy.same")
+        : props.state.mode === "explain" && props.state.material ? t("notes.study.explained", { name: fileName(props.state.material) })
+        : props.state.material && !props.state.own ? t("notes.study.made", { name: fileName(props.state.material) })
+        : props.state.material ? t("notes.study.done", { name: fileName(props.state.material), n: count(props.state.own ?? 0) })
+        : props.state.pasted ? t("notes.study.donePasted", { n: count(props.state.own ?? 0) })
+        : t("notes.tidy.done");
       acts = <>
         {props.state.changed && props.state.entry && <button type="button" className="nt-btn" onClick={props.onOriginal}>{t("notes.tidy.original")}</button>}
         {props.state.changed && <button type="button" className="nt-btn" onClick={props.onUndo}>{t("notes.undo")}</button>}
@@ -66,7 +91,7 @@ export function TidyLine(props: TidyLineProps) {
       </>;
       break;
     case "held":
-      said = t("notes.tidy.held");
+      said = props.altered ? t(props.explain ? "notes.study.unsourced" : "notes.study.altered", { n: count(props.altered) }) : t("notes.tidy.held");
       acts = <>
         <button type="button" className="nt-btn" onClick={props.onLook}>{t("notes.kept.look")}</button>
         <button type="button" className="nt-btn" onClick={props.onDecline}>{t("notes.sug.no")}</button>
@@ -98,10 +123,12 @@ export function TidyLine(props: TidyLineProps) {
 
 interface Rules { text: string; sample: string; custom: boolean }
 
-/** How the assistant shapes a page when it tidies one: the user's own words, with a sample to go back to. Shown in
- * the notes' settings and, from the line on a page, in a pop-up. */
-export function TidyRules({ id = "notes-rules", plain = "nt-btn", primary = "nt-btn nt-pri" }: {
+/** How the assistant shapes a page when it tidies one, or (`explain`) how it explains a file (notes-study.md 4.4):
+ * the user's own words, with a sample to go back to. Shown in the notes' settings and, from the line on a page, in a
+ * pop-up. */
+export function TidyRules({ id = "notes-rules", plain = "nt-btn", primary = "nt-btn nt-pri", kind = "tidy" }: {
   id?: string;
+  kind?: "tidy" | "explain";
   /** The buttons' classes, for where it is shown (the notes page's own, or the settings'). */
   plain?: string; primary?: string;
 }) {
@@ -113,13 +140,18 @@ export function TidyRules({ id = "notes-rules", plain = "nt-btn", primary = "nt-
   const [tries, setTries] = useState(0);
   useEffect(() => {
     let live = true;
-    api.query<Rules>("note.rules", {}).then((found) => { if (live) { setRules(found); setDraft(found.text); setReadFailed(null); } }, (error: unknown) => { if (live) setReadFailed(error); });
+    api.query<Rules & { explain: Rules }>("note.rules", {}).then((found) => {
+      if (!live) return;
+      const mine = kind === "explain" ? found.explain : found;
+      setRules(mine); setDraft(mine.text); setReadFailed(null);
+    }, (error: unknown) => { if (live) setReadFailed(error); });
     return () => { live = false; };
-  }, [api, tries]);
+  }, [api, tries, kind]);
   const save = async (tidy: string | null) => {
     setSaid(null);
     try {
-      const next = (await api.op("note.rules", { tidy })).result as Rules;
+      const answer = (await api.op("note.rules", kind === "explain" ? { explain: tidy } : { tidy })).result as Rules & { explain: Rules };
+      const next = kind === "explain" ? answer.explain : answer;
       setRules(next);
       setDraft(next.text);
       setSaid(t(tidy === null ? "notes.rules.restored" : "notes.rules.saved"));
@@ -129,10 +161,10 @@ export function TidyRules({ id = "notes-rules", plain = "nt-btn", primary = "nt-
   const changed = draft.trim() !== rules.text.trim();
   return (
     <div className="nt-rules">
-      <label htmlFor={id}>{t("notes.rules.title")}</label>
+      <label htmlFor={id}>{t(kind === "explain" ? "notes.study.explainRules" : "notes.rules.title")}</label>
       <textarea id={id} value={draft} rows={10} maxLength={4000} spellCheck={false} onChange={(event) => { setDraft(event.target.value); setSaid(null); }} />
       <div className="nt-rules-foot">
-        <p aria-live="polite">{said ?? t("notes.rules.note")}</p>
+        <p aria-live="polite">{said ?? t(kind === "explain" ? "notes.study.explainNote" : "notes.rules.note")}</p>
         {(rules.custom || changed) && <button type="button" className={plain} onClick={() => void save(null)}>{t("notes.rules.restore")}</button>}
         <button type="button" className={primary} disabled={!changed || !draft.trim()} onClick={() => void save(draft)}>{t("settings.save")}</button>
       </div>

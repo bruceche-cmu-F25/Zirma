@@ -45,3 +45,7 @@
 .md th, .md td { padding: 6px 10px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line-soft); }
 .md th { font-weight: 650; color: var(--copy); white-space: nowrap; }
 .md tbody tr:last-child td { border-bottom: 0; }
+
+/* The notes' own links in a reply (Wiki.tsx): a page, and a file's page as a small chip. */
+.md .md-wiki { color: var(--alf); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--alf) 40%, transparent); text-underline-offset: 3px; }
+.md .md-wiki-file { display: inline-block; padding: 0 5px; border-radius: 5px; background: var(--wash); font-size: .75em; text-decoration: none; vertical-align: 1px; }

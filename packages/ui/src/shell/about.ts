@@ -16,7 +16,13 @@ export interface About {
   /** It stays in the bar after the words go: a conversation about it goes on (a note's selected words while their
    * answer is open under them, notes-zirma.md 2.6). The page takes it out. */
   stays?: boolean;
+  /** Only its × takes it out of the bar, not Esc or Backspace in an empty field: a conversation's scope (规整), which a
+   * stray key should not end. */
+  sticky?: boolean;
 }
+
+/** The pages a conversation is about, as a run hears about them (ViewContext.scope). */
+export type Scope = NonNullable<ViewContext["scope"]>;
 
 /** What was picked on the page, as a run hears about it (ViewContext.selection). */
 export type Picked = NonNullable<ViewContext["selection"]>;
@@ -25,8 +31,9 @@ export type Picked = NonNullable<ViewContext["selection"]>;
 export interface PageLine {
   /** The key of what is in the bar now, if anything. */
   about: string | null;
-  /** Puts a thing in the bar and the cursor after it; null takes it out. */
-  attach(about: About | null): void;
+  /** Puts a thing in the bar and the cursor after it; null takes it out. The bar comes up for it (taking the panel's
+   * place) unless `show` is false: a thing put back in the bar for a conversation already open in the panel. */
+  attach(about: About | null, how?: { show?: boolean }): void;
   /** The cursor into the bar with nothing in it: a question about the page as a whole (Notes' `/ask`). */
   focus(): void;
   /** Asks Zirma about something picked on this page. What it makes of it shows on the page, where the thing is.
@@ -36,6 +43,15 @@ export interface PageLine {
   /** The turns whose answers this page shows itself (under a note's selected words): the card over the bar stays down
    * for them, unless one asks the user something or fails. */
   show(runIds: readonly string[]): void;
+  /** Talks about some pages the user chose (规整, notes-study.md 5.2): a new conversation when `conversation` is null,
+   * else that one; it opens in Zirma's panel. The scope goes with the first message and stays with the conversation.
+   * Resolves with the conversation's id. */
+  talk(goal: string, how: { conversation: string | null; scope: Scope }): Promise<string>;
+  /** The open conversation, when it is about some pages (its scope, kept by core for every turn of it): the notes page
+   * shows it and offers to save it. */
+  scoped: { conversation: string; scope: Scope } | null;
+  /** Leaves the open conversation: the next question starts a new one. */
+  leave(): void;
   /** Opens a conversation in Zirma's panel (to go on with it at length). */
   open(conversationId: string): void;
   /** Asks for a change to a proposal that is shown on this page, with the thing it is about. Resolves with the id

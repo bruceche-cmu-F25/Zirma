@@ -21,3 +21,102 @@
 .nt-rules-foot p { flex: 1 1 14em; min-width: 0; margin: 0; color: var(--muted); font-size: .75rem; }
 .set-notes-rules { display: block; }
 .set-notes-rules .nt-rules label { color: var(--ink); }
+
+/* Lines that came from a file (docs/design/notes-study.md 3.2): a shade lighter, a bar on the left (amber for one that
+   says the file disagrees), and the source as a small `p.12`. "Only mine" folds them away. */
+.nt-from { position: relative; color: var(--copy); }
+.nt-from::before { content: ""; position: absolute; top: 4px; bottom: 4px; left: calc(var(--depth, 0) * 24px - 10px); width: 2px; border-radius: 1px; background: color-mix(in oklch, var(--alf) 38%, transparent); }
+.nt-from-warn::before { background: var(--warm); }
+.nt-pn { display: inline-block; height: 18px; margin-left: 6px; padding: 0 5px; border-radius: 5px; background: var(--wash); color: var(--copy); font-size: .6875rem; font-weight: 600; line-height: 18px; vertical-align: 1px; white-space: nowrap; text-decoration: none; cursor: pointer; }
+.nt-pn:hover { background: var(--alf-soft); color: var(--alf); }
+.nt-study-wrap[data-only-mine] .nt-from { display: none; }
+.nt-study { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: -4px 0 10px; color: var(--muted); font-size: .8125rem; }
+.nt-switch { display: inline-flex; align-items: center; gap: 7px; height: 26px; padding: 0 8px 0 6px; border-radius: 7px; color: var(--copy); font-size: inherit; }
+.nt-switch:hover { background: var(--wash); }
+.nt-switch i { position: relative; flex: none; width: 26px; height: 16px; border-radius: 8px; background: var(--line); transition: background 160ms var(--ease, ease); }
+.nt-switch i::after { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: var(--raise); transition: transform 160ms var(--ease, ease); }
+.nt-switch[aria-checked="true"] i { background: var(--alf-solid, var(--alf)); }
+.nt-switch[aria-checked="true"] i::after { transform: translateX(10px); }
+@media (prefers-reduced-motion: reduce) { .nt-switch i, .nt-switch i::after { transition: none; } }
+/* A PDF or text file in the page, with its own "tidy the page with it". */
+.nt-file-wrap { display: inline-flex; align-items: center; gap: 2px; max-width: 100%; vertical-align: 1px; }
+.nt-file-wrap .nt-file { vertical-align: 0; }
+.nt-file-tidy { flex: none; width: 24px; height: 22px; display: grid; place-items: center; border-radius: 6px; color: var(--alf); }
+.nt-file-tidy:hover { background: var(--alf-soft); }
+.nt-file-tidy svg { width: 13px; height: 13px; fill: currentColor; }
+/* The card a `p.12` opens: that page's words, in the middle of the window over the blurred page. */
+.nt-slide-head { display: flex; align-items: center; gap: 8px; }
+.nt-slide-head b { flex: 1; min-width: 0; color: var(--ink); font-size: .9375rem; font-weight: 600; overflow-wrap: anywhere; }
+.nt-slide-note { margin: 0; color: var(--muted); font-size: .75rem; }
+.nt-slide-text { max-height: min(52vh, 420px); overflow-y: auto; padding: 12px 14px; border-radius: 10px; background: var(--paper); color: var(--ink); font-size: .875rem; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
+.nt-slide-foot { display: flex; justify-content: flex-end; }
+.nt-slide-foot a { text-decoration: none; }
+/* A batch of files put on a page (notes-study.md 4): the list over the blurred page, then one line on the page. */
+.ev-edit.nt-batch { width: min(600px, 100%); }
+.nt-batch-rows { max-height: min(54vh, 460px); overflow-y: auto; margin: 0 -4px; padding: 0 4px; }
+.nt-batch-row { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; align-items: start; gap: 2px 10px; padding: 8px 0; border-bottom: 1px solid var(--line-soft); }
+.nt-batch-row:last-child { border-bottom: 0; }
+.nt-batch-row > input[type="checkbox"] { width: 16px; height: 16px; margin: 3px 0 0; accent-color: var(--alf-solid, var(--alf)); }
+.nt-batch-what { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.nt-batch-what small { color: var(--muted); font-size: .75rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.nt-batch-name { width: 100%; min-width: 0; height: 30px; padding: 0 9px; border: 0; border-radius: 8px; background: var(--paper); box-shadow: inset 0 0 0 1px var(--line-soft); color: var(--ink); font: inherit; font-size: .875rem; outline: none; }
+.nt-batch-name:focus { box-shadow: inset 0 0 0 1.5px var(--alf); }
+.nt-batch-name:disabled { opacity: .55; }
+.nt-batch-into { display: flex; align-items: center; gap: 6px; min-height: 30px; color: var(--ink); font-size: .875rem; overflow-wrap: anywhere; }
+.nt-batch-into svg { flex: none; width: 14px; height: 14px; color: var(--muted); }
+.nt-batch-pages { padding-top: 2px; color: var(--muted); font-size: .75rem; white-space: nowrap; }
+.nt-batch-why { grid-column: 2 / 4; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; color: var(--muted); font-size: .75rem; }
+.nt-batch-why[data-warn] { color: var(--warm); }
+.nt-batch-why button { padding: 0; color: var(--alf); font-size: inherit; }
+.nt-batch-why button:hover { text-decoration: underline; }
+.nt-batch-row[data-off] .nt-batch-what, .nt-batch-row[data-off] .nt-batch-pages { opacity: .6; }
+.nt-batch-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; }
+.nt-batch-foot > span { flex: 1 1 100%; color: var(--muted); font-size: .75rem; }
+.nt-batch-foot > span:empty { display: none; }
+.nt-batch-bar { flex: 1 1 100%; height: 3px; border-radius: 2px; background: color-mix(in oklch, var(--alf) 14%, transparent); overflow: hidden; }
+.nt-batch-bar i { display: block; height: 100%; background: var(--alf); transition: width 300ms var(--ease, ease); }
+@media (prefers-reduced-motion: reduce) { .nt-batch-bar i { transition: none; } }
+/* Zirma's explaining (notes-study.md 4.4): an Obsidian callout of its own kind, in Zirma's colour; "only mine" folds it. */
+.nt-callout[data-type="explain"] { --k-callout: var(--alf); }
+.nt-callout[data-type="explain"] .nt-callout-kind { display: inline-flex; align-items: center; gap: 4px; }
+.nt-callout[data-type="explain"] .nt-callout-kind::before { content: ""; width: 11px; height: 11px; background: currentColor; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 20 20%27%3E%3Cpath d=%27M10 3.5c.5 3.4 3.1 6 6.5 6.5-3.4.5-6 3.1-6.5 6.5-.5-3.4-3.1-6-6.5-6.5 3.4-.5 6-3.1 6.5-6.5z%27/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 20 20%27%3E%3Cpath d=%27M10 3.5c.5 3.4 3.1 6 6.5 6.5-3.4.5-6 3.1-6.5 6.5-.5-3.4-3.1-6-6.5-6.5 3.4-.5 6-3.1 6.5-6.5z%27/%3E%3C/svg%3E") center / contain no-repeat; }
+.nt-study-wrap[data-only-mine] .nt-callout[data-type="explain"] { display: none; }
+/* "Import" (notes-study.md 4.2): files, web addresses, where the pages go. */
+.ev-edit.nt-import { width: min(520px, 100%); }
+.nt-import-lab { display: block; margin-top: 4px; color: var(--muted); font-size: .75rem; }
+.nt-import-files { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.nt-import-files > span { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; height: 26px; padding: 0 8px; border-radius: 7px; background: var(--wash); color: var(--ink); font-size: .8125rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.nt-import-files > span svg { flex: none; width: 13px; height: 13px; color: var(--muted); }
+.nt-import-urls { width: 100%; padding: 8px 10px; border: 0; border-radius: 9px; background: var(--paper); box-shadow: inset 0 0 0 1px var(--line-soft); color: var(--ink); font: .8125rem/1.6 var(--mono, ui-monospace, Menlo, monospace); resize: vertical; outline: none; }
+.nt-import-urls:focus { box-shadow: inset 0 0 0 1.5px var(--alf); }
+.nt-import-where { width: 100%; }
+
+/* 规整 (Connect.tsx): pages chosen in the tree, the bar above it, the save card. */
+.nt-node[data-chosen] { background: color-mix(in srgb, var(--alf) 12%, transparent); box-shadow: inset 2px 0 0 var(--alf); }
+.nt-connect-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 2px 6px 8px; padding: 8px 10px; border-radius: 10px; background: var(--wash); }
+.nt-connect-bar > span { display: inline-flex; align-items: center; gap: 6px; flex: 1 1 100%; min-width: 0; color: var(--ink); font-size: .8125rem; overflow-wrap: anywhere; }
+.nt-connect-bar > span svg { flex: none; width: 14px; height: 14px; color: var(--alf); }
+.nt-connect-name { width: 100%; height: 34px; padding: 0 10px; border: 0; border-radius: 9px; background: var(--paper); box-shadow: inset 0 0 0 1px var(--line-soft); color: var(--ink); font: inherit; font-size: .875rem; outline: none; }
+.nt-connect-name:focus { box-shadow: inset 0 0 0 1.5px var(--alf); }
+.nt-connect-ask { font-family: inherit; }
+
+/* The queue file by file, under its line (Batch.tsx). */
+.nt-queue { flex-wrap: wrap; }
+.nt-queue-items { flex: 1 1 100%; display: grid; gap: 2px; margin: 6px 0 0; padding: 6px 0 0; border-top: 1px solid var(--line-soft); list-style: none; }
+.nt-queue-items li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-height: 28px; font-size: .8125rem; }
+.nt-queue-state { flex: none; min-width: 4.5em; color: var(--muted); font-size: .75rem; }
+.nt-queue-items li[data-status="failed"] .nt-queue-state { color: var(--bad, #c0392b); }
+.nt-queue-items li[data-status="held"] .nt-queue-state, .nt-queue-items li[data-status="working"] .nt-queue-state { color: var(--alf); }
+.nt-queue-name { flex: 1 1 8em; min-width: 0; padding: 0; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; overflow-wrap: anywhere; }
+button.nt-queue-name { cursor: pointer; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
+.nt-queue-items small { color: var(--muted); }
+/* On the page itself where the tree is in a drawer (Notes.tsx connectHere). */
+.nt-connect-here .nt-connect-bar { margin: 0 0 12px; }
+
+/* A page Zirma explained: where it came from, and explaining it again (Study.tsx StudyBar). */
+.nt-explained { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.nt-explained > span { flex: 1 1 14em; min-width: 0; color: var(--muted); overflow-wrap: anywhere; }
+.nt-explained .nt-link { padding: 0; border: 0; background: none; font: inherit; font-size: .8125rem; cursor: pointer; }
+/* A menu item with a hint under it (Notes.tsx: 规整 and ⌘-click). */
+.nt-menu .nt-menu-two { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.nt-menu .nt-menu-two small { color: var(--muted); font-size: .75rem; font-weight: 400; }

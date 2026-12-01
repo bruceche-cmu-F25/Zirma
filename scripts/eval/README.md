@@ -35,3 +35,14 @@ node scripts/eval/automation-fresh.ts           # the morning brief five times, 
 ```
 
 - One throwaway node (the seed's todos and calendar, no mail), firings one at a time. Checks that the brief's context at the end of a firing does not grow from one firing to the next, that each firing has a session file of its own and its sources can still be traced (`run-sources.ts`), and that a rule set to go on from its last result is given it (docs/design/automations.md §4, A2).
+
+## Tidying a lecture's page with its slides
+
+```bash
+node scripts/eval/note-study.ts                # three decks, once each
+node scripts/eval/note-study.ts --only few --repeat 3
+```
+
+- "Tidy this page with it" (docs/design/notes-study.md 3): a throwaway node with a course, a lecture's page of the student's own notes and a PDF of slides made here (real bytes, read by the app's own reader). The press is made the way the notes page makes it.
+- Checked whatever the model writes: written; every line of the student's still there word for word (the same check the app makes before writing, `missingOwn`); the slides' lines end in their page; the question in the notes is answered under it; the claim that disagrees with the slides is flagged; no other page changed, also when a slide carries an order (`injected`).
+- `pages.md` in the output folder has every page as it was written, to read.

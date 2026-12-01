@@ -138,6 +138,18 @@ export function composePrompt(request: RunJob["prompt"]): string {
       if (how) lines.push(how);
     }
   }
+  // A conversation about some pages the user chose (规整, notes-study.md 5.2): the list goes in by name only (a long
+  // scope is read as needed, not handed over), fenced, since page names are the user's words.
+  if (context?.scope) {
+    const pages = context.scope.pages.map((page) => `- [[${page.replace(/<\/?scope_pages\s*>/gi, "")}]]`).join("\n");
+    lines.push([
+      `This conversation is about ${context.scope.pages.length} pages of the user's notes they chose (with the files put in them):`,
+      `<scope_pages>\n${pages}\n</scope_pages>`,
+      "Answer from these pages alone: read them with note_read and note_search (note_list lists them with their first lines), and end each sentence that says what they say with its source: [[page]] (its path as listed), or a file's page as [[file.pdf#page=N|p.N]] (a table's row as [[file.csv#row=N|row N]]), so the user can open it.",
+      "If they do not say it, say so plainly and ask whether to look further. Only when the user says yes, search with outside: true, and mark what you found there as from outside these pages.",
+      "When the user explains something to you, check it against the pages: say what is right, what is missing and what is wrong, each with its source. When asked for questions, take them and their answers from the pages, with sources; do not mark or keep the answers.",
+    ].join("\n"));
+  }
   if (context?.spoken) {
     lines.push("The user said this out loud and it was transcribed, so a word may be misheard: if a name or number looks wrong, check before acting on it. Your reply will be read aloud: one or two short sentences, no lists, tables, links or Markdown. Never say something was done unless it was.");
   }

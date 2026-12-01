@@ -121,7 +121,7 @@ for (const locale of ["en", "zh"]) {
     if (shots) await page.screenshot({ path: join(shots, `notes-page-${locale}-moved.png`) });
 
     // Recent: the tree has the New page row, so the page has no second one; no path above.
-    assert.equal(await page.locator(".nt-recent-head .nt-btn").isVisible(), false, "one New page button");
+    assert.equal(await page.locator(".nt-recent-head .nt-btn").first().isVisible(), false, "one New page button");
     assert.equal(await page.locator(".nt-crumb").count(), 0);
     // A top-level page: no path above (its name is its title), the pages under it right under the title.
     await row("Cherry").locator(".nt-node-main").click();
@@ -157,7 +157,7 @@ for (const locale of ["en", "zh"]) {
     await side.locator(".nt-node").first().waitFor({ state: "detached" });
     await page.locator(".notes > .nt-side .nt-node-main").first().click();
     await page.locator(".nt-recent-head").waitFor();
-    assert.equal(await page.locator(".nt-recent-head .nt-btn").isVisible(), false, "the in-page tree has its own +");
+    assert.equal(await page.locator(".nt-recent-head .nt-btn").first().isVisible(), false, "the in-page tree has its own +");
     await page.keyboard.press("Meta+Backslash");
 
     // A new page opens straight away: Recent never shows in between, nor the "gone" banner, while the page list catches up.
@@ -172,7 +172,7 @@ for (const locale of ["en", "zh"]) {
       watch.observe(document.body, { childList: true, subtree: true });
       window.__watch = watch;
     });
-    await side.locator(".nt-new-row .nt-node-main").click();
+    await side.locator(".nt-new-row .nt-node-main").first().click();
     await page.waitForFunction((untitled) => document.querySelector(".nt-title")?.value === untitled, locale === "en" ? "Untitled" : "无标题");
     await page.waitForTimeout(400);
     assert.deepEqual(await page.evaluate(() => { window.__watch.disconnect(); return [...new Set(window.__flash)]; }), [], "no flash of Recent or a banner");
@@ -180,8 +180,8 @@ for (const locale of ["en", "zh"]) {
     // A narrow window: the same tree in the page's drawer.
     await page.setViewportSize({ width: 420, height: 790 });
     await page.goto(base + "/#p=note.list");
-    await page.locator(".nt-recent-head .nt-btn").waitFor();
-    const button = await page.locator(".nt-recent-head .nt-btn").boundingBox();
+    await page.locator(".nt-recent-head .nt-btn").first().waitFor();
+    const button = await page.locator(".nt-recent-head .nt-btn").first().boundingBox();
     assert.ok(button && button.height <= 30, `folded into the drawer, Recent has its own New page, one row high: ${button?.height}`);
     if (shots) await page.screenshot({ path: join(shots, `notes-page-${locale}-narrow.png`) });
     await page.close();

@@ -168,3 +168,24 @@ export function readChat(world: World, input: { turn: string; profiles: readonly
     later: shown.length > 0 && order.indexOf(shown[shown.length - 1]) < order.length - 1,
   };
 }
+
+/** One conversation's words, oldest first, as a run that sums it up reads it (notes-study.md 5.3): what the user said
+ * and what came back, no tools. The latest turns are kept when it is longer than `chars`; `cut` says how many earlier
+ * ones were left out. Null for no such conversation. */
+export function conversationWords(world: World, conversationId: string, chars = 60_000): { title: string; turns: Array<{ said: string; reply: string }>; cut: number } | null {
+  const title = world.db.prepare("SELECT title FROM core_conversations WHERE id = ?").get(conversationId)?.title as string | undefined;
+  if (title === undefined) return null;
+  const rows = world.db.prepare(`SELECT r.goal AS said, coalesce(body.reply, json_extract(r.outcome, '$.reply'), '') AS reply
+    FROM core_runs r LEFT JOIN core_run_replies body ON body.run_id = r.id
+    WHERE r.conversation_id = ? AND r.automation_id IS NULL ORDER BY r.created_at, r.rowid`).all(conversationId);
+  const turns: Array<{ said: string; reply: string }> = [];
+  let left = chars;
+  for (const row of [...rows].reverse()) {
+    const turn = { said: row.said as string, reply: row.reply as string };
+    const size = turn.said.length + turn.reply.length;
+    if (turns.length && size > left) break;
+    left -= size;
+    turns.unshift(turn);
+  }
+  return { title, turns, cut: rows.length - turns.length };
+}

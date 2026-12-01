@@ -448,7 +448,7 @@ export function AskBar({ state, selected, figure, suggestions, dock, find, page,
     // Enter takes the lit row or sends; Shift+Enter starts a new line.
     if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); go(lit); return; }
     // Backing out of an empty field lets go of the thing it was about.
-    if (about && !draft && (event.key === "Escape" || event.key === "Backspace")) { event.preventDefault(); onAbout?.(null); return; }
+    if (about && !about.sticky && !draft && (event.key === "Escape" || event.key === "Backspace")) { event.preventDefault(); onAbout?.(null); return; }
     if (event.key !== "Escape") return;
     if (card && where === "over") setCard(false);
     else { setFocused(false); field.current?.blur(); if (dock && !draft) onBack?.(); }

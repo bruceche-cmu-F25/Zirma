@@ -316,25 +316,34 @@ export function pageDetail(world: World, library: Library, libraryId: string, id
   };
 }
 
+/** The words of a query as a condition on an FTS5 table made with the trigram tokenizer: a term of three characters
+ * or more uses the index; a shorter one ("会议") is a plain match on the given columns (research 3.4: trigrams cannot
+ * find it). Null for a query with no words. Up to eight terms, all of which must be found. */
+export function wordsMatch(table: string, columns: readonly string[], query: string): { where: string; params: string[]; terms: string[] } | null {
+  const terms = query.trim().split(/\s+/).filter(Boolean).slice(0, 8);
+  if (!terms.length) return null;
+  const where: string[] = [];
+  const params: string[] = [];
+  for (const term of terms) {
+    if ([...term].length >= 3) {
+      where.push(`${table} MATCH ?`);
+      params.push(`"${term.replace(/"/g, '""')}"`);
+    } else {
+      const like = `%${term.replace(/[\\%_]/g, "\\$&")}%`;
+      where.push(`(${columns.map((column) => `${column} LIKE ? ESCAPE '\\'`).join(" OR ")})`);
+      for (const _column of columns) params.push(like);
+    }
+  }
+  return { where: where.join(" AND "), params, terms };
+}
+
 /** Words searched for in titles and in the words of pages. A term of three characters or more uses the trigram
  * index; a shorter one ("会议") is a plain match on the same words (research 3.4: trigrams cannot find it). */
 export function searchPages(world: World, query: string, limit = 20): SearchHit[] {
-  const terms = query.trim().split(/\s+/).filter(Boolean).slice(0, 8);
-  if (!terms.length) return [];
-  const where: string[] = [];
-  const params: (string | number)[] = [];
-  for (const term of terms) {
-    if ([...term].length >= 3) {
-      where.push("note_text MATCH ?");
-      params.push(`"${term.replace(/"/g, '""')}"`);
-    } else {
-      where.push("(title LIKE ? ESCAPE '\\' OR body LIKE ? ESCAPE '\\')");
-      const like = `%${term.replace(/[\\%_]/g, "\\$&")}%`;
-      params.push(like, like);
-    }
-  }
-  const rows = world.db.prepare(`SELECT id, title, body FROM note_text WHERE ${where.join(" AND ")} LIMIT ?`).all(...params, limit * 3);
-  const lower = terms.map((term) => term.toLowerCase());
+  const match = wordsMatch("note_text", ["title", "body"], query);
+  if (!match) return [];
+  const rows = world.db.prepare(`SELECT id, title, body FROM note_text WHERE ${match.where} LIMIT ?`).all(...match.params, limit * 3);
+  const lower = match.terms.map((term) => term.toLowerCase());
   return rows
     .map((row) => {
       const title = row.title as string, body = row.body as string;
@@ -404,14 +413,14 @@ export function recordStep(world: World, page: string, kind: "create" | "rename"
 }
 
 /** A new page: at the top of the user's layer unless a parent is named, with a name no page there has yet. */
-export function createPage(world: World, library: Library, input: { parent?: string | null; title: string; text?: string; actor?: "user" | "alfred" }): { id: string } {
+export function createPage(world: World, library: Library, input: { parent?: string | null; title: string; text?: string; actor?: "user" | "alfred"; why?: string }): { id: string } {
   if (input.parent && inZirma(input.parent)) throw new LibraryError("bad_name", "Zirma's pages are Zirma's");
   const id = library.freeName(input.parent ?? null, input.title);
   const text = input.text ?? `---\ncreated: ${new Date().toISOString().slice(0, 10)}\n---\n`;
   library.create(id, text);
   world.tx(() => {
     indexOne(world, library, id);
-    recordStep(world, id, "create", { id }, { after: text }, input.actor ?? "user");
+    recordStep(world, id, "create", { id, ...(input.why ? { why: input.why } : {}) }, { after: text }, input.actor ?? "user");
   });
   return { id };
 }

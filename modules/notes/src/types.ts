@@ -30,9 +30,18 @@ export interface NotesSnapshot {
   compile?: { enabled: boolean; daily: string; running: boolean };
   /** Pages being tidied, or just tidied (docs/design/notes-zirma.md 2.2): the line at the top of each. */
   tidy?: TidyState[];
+  /** Batches of files put on a page (notes-study.md 4). */
+  batches?: BatchState[];
+  /** Conversations being saved as a page, or just saved (规整, notes-study.md 5.3). */
+  connects?: ConnectState[];
   /** Whether a page was ever tidied: before the first time, the button says what it sends to the model. */
   tidied?: boolean;
 }
+
+/** A conversation about some pages being saved as a page of the user's (notes-study.md 5.3): `running` while its run
+ * works, `done` with the page it made (`dropped`: lines left out for naming no source), `failed` when the run ended
+ * without writing. */
+export interface ConnectState { id: string; conversation: string; title: string; state: "running" | "done" | "failed" | "closed"; page: string | null; dropped: number }
 
 /** One tidying of a page the user asked for, as a device shows it. `running`: the model has the page (`run` can be
  * stopped). `done`: written (`changed` false: it needed no change); `entry` is the change in the page's history.
@@ -45,12 +54,44 @@ export interface TidyState {
   state: "running" | "done" | "held" | "failed";
   entry?: string | null;
   changed?: boolean;
+  /** Merged into the user's own notes (notes-study.md 3): the file's path in the library, or `pasted` for words just
+   * pasted in; `own`, how many lines of the user's the page had; `altered` (held only), how many of them the result
+   * changed or lost, which is why it waits. */
+  material?: string;
+  pasted?: boolean;
+  own?: number;
+  altered?: number;
+  /** `explain`: a file explained on a page of its own (notes-study.md 4.4); then `altered` (held) counts the lines
+   * that still had no source. */
+  mode?: "explain";
+}
+
+/** A batch of files put on a page, one page each (notes-study.md 4), as a device shows it on that page. `finished`:
+ * how many files are done with, whatever came of them; `current`: the one being worked on (its run can be stopped).
+ * `made`: pages made; `tidied`: pages of the user's merged into; `unread`: scans and the like, given a page unread;
+ * `held`: merges waiting for the user's look; `pages`: every page it made or merged into. */
+export interface BatchState {
+  id: string;
+  page: string;
+  state: "running" | "stopped" | "done";
+  total: number;
+  finished: number;
+  current: { title: string; page: string | null; run: string | null } | null;
+  made: number;
+  tidied: number;
+  unread: number;
+  failed: number;
+  held: number;
+  pages: string[];
+  /** Each file in the queue, in order: what it is called, its page once there is one, whether it is merged into a page
+   * of the user's, and where it stands (with why, when it failed). */
+  items: Array<{ title: string; file: string; page: string | null; merge: boolean; status: "waiting" | "working" | "done" | "held" | "failed" | "kept"; why?: "gone" | "page" | "run" }>;
 }
 
 /** What POST /api/notes/tidy answers. `web_off`: the page is only a web address and the web is switched off. */
 export type TidyStart =
   | { ok: true; id: string }
-  | { ok: false; reason: "library" | "gone" | "changed" | "zirma" | "empty" | "web_off" };
+  | { ok: false; reason: "library" | "gone" | "changed" | "zirma" | "empty" | "web_off" | "unreadable" | "unread" | "own" };
 
 /** What a device shows of a page of Zirma's: its lines with numbered sources, the source pages in order, when it was
  * brought up to date, and whether it was changed outside Zirma (then Zirma leaves it alone until the user decides). */
@@ -128,5 +169,7 @@ export const NOTE_OPS = [
   "note.create", "note.move", "note.order", "note.delete", "note.discard", "note.icon", "note.undo", "note.library", "note.edit",
   "note.reject", "note.adopt", "note.return", "note.suggestion", "note.compile",
   "note.tidy_close", "note.tidy_apply", "note.tidy_undo", "note.rules",
+  "note.batch_stop", "note.batch_go", "note.batch_undo", "note.batch_close", "note.batch_retry", "note.files_trash",
+  "note.connect_close",
 ] as const;
 export type NoteOp = (typeof NOTE_OPS)[number];

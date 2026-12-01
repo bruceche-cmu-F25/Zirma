@@ -3,8 +3,8 @@
  * A file arrives whole in one upload. What it is, is made out from its bytes, never from the name or type the device
  * gave: an image (PNG, JPEG, GIF, WebP), a PDF, or text (valid UTF-8 without control bytes). Anything else is refused.
  * It is written under its id in `<data>/files/`, readable by this user only. A PDF's text is read out once, here,
- * with `pdftotext` when this machine has it, into `<id>.txt`; without it, or for a scan, the file is kept and the
- * model is told there was nothing to read.
+ * with `pdftotext` when this machine has it, else with PDF.js (pdf.ts), into `<id>.txt`; for a scan the file is kept
+ * and the model is told there was nothing to read.
  *
  * Files never sent with a message are removed after a day.
  */
@@ -13,6 +13,7 @@ import { createHash } from "node:crypto";
 import { chmodSync, createReadStream, existsSync, mkdirSync, readFileSync, rmSync, statSync, type ReadStream } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { readPdfPages } from "./pdf.ts";
 import { addFile, dropUnattachedFiles, fileName, newId, type Attachment, type FileInfo, type FileKind, type World } from "@zirma/core";
 
 export const MAX_FILE_BYTES = 20 * 1024 * 1024;
@@ -45,9 +46,10 @@ export function sniff(bytes: Uint8Array): { kind: FileKind; type: string } | nul
 const TEXT_TYPES: Record<string, string> = { md: "text/markdown", json: "application/json", csv: "text/csv", tsv: "text/tab-separated-values", html: "text/html", xml: "application/xml", yaml: "application/yaml", yml: "application/yaml" };
 const textType = (name: string) => TEXT_TYPES[name.split(".").at(-1)?.toLowerCase() ?? ""] ?? "text/plain";
 
-function run(command: string, args: string[]): Promise<{ ok: boolean; out: string }> {
+function run(command: string, args: string[]): Promise<{ ok: boolean; out: string; missing: boolean }> {
   return new Promise((resolve) => {
-    execFile(command, args, { timeout: PDF_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024 }, (error, stdout) => resolve({ ok: !error, out: String(stdout) }));
+    execFile(command, args, { timeout: PDF_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024 }, (error, stdout) =>
+      resolve({ ok: !error, out: String(stdout), missing: (error as NodeJS.ErrnoException | null)?.code === "ENOENT" }));
   });
 }
 
@@ -138,13 +140,23 @@ export class FileStore {
   close(): void { clearInterval(this.#sweeper); }
 }
 
-/** `pdftotext` (Poppler), when this machine has it. A PDF that yields next to no text counts as not readable. */
+/** `pdftotext` (Poppler) when this machine has it, else PDF.js, which ships with the app (pdf.ts): most Macs have no
+ * Poppler (docs/design/notes-study.md 6.3). A PDF that yields next to no text counts as not readable. */
 async function pdfText(pdf: string, out: string): Promise<{ pages?: number; readable: boolean }> {
   const info = await run("pdfinfo", [pdf]);
+  if (info.missing) return pdfJsText(pdf, out);
   const pages = Number(/^Pages:\s+(\d+)/m.exec(info.out)?.[1]) || undefined;
   const text = await run("pdftotext", ["-enc", "UTF-8", "-nopgbrk", pdf, out]);
   const readable = text.ok && existsSync(out) && readFileSync(out, "utf8").replace(/\s+/g, "").length >= 40;
   if (!readable) rmSync(out, { force: true });
   else chmodSync(out, 0o600);
   return { ...(pages ? { pages } : {}), readable };
+}
+
+async function pdfJsText(pdf: string, out: string): Promise<{ pages?: number; readable: boolean }> {
+  const read = await readPdfPages(readFileSync(pdf));
+  const text = read.pages.join("\n\n");
+  if (text.replace(/\s+/g, "").length < 40) return { pages: read.total, readable: false };
+  await writeFile(out, text, { mode: 0o600 });
+  return { pages: read.total, readable: true };
 }

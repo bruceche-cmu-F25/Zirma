@@ -3,7 +3,7 @@ import type { StateResponse } from "@zirma/protocol";
 import { ApiError } from "../api.ts";
 import { useClient } from "../client.tsx";
 import { desktop } from "../desktop.ts";
-import type { About, PageLine, Picked } from "../shell/about.ts";
+import type { About, PageLine, Picked, Scope } from "../shell/about.ts";
 import { continues } from "../shell/ask.ts";
 import type { PageView } from "../shell/pages.tsx";
 import { firstSentences, forSpeech, say, voiceSettings } from "../speech/voice.ts";
@@ -56,8 +56,12 @@ export function useTalk({ state, route, view, pageKey, arrangement, frame }: {
   const contextKey = view ? JSON.stringify(view.context) : "";
   const context = useMemo(() => (contextKey ? JSON.parse(contextKey) as PageView["context"] : undefined), [contextKey]);
 
+  // A conversation about some pages (规整) is gone on with only on purpose: in the panel, or from the scope in the bar.
+  // A question asked anywhere else starts a new one, so it is not held to those pages without the user seeing it.
+  const scopeOf = useCallback((id: string | null | undefined) => (id ? runs.find((run) => run.conversationId === id && run.context?.scope)?.context?.scope ?? null : null), [runs]);
+  const free = useCallback((id: string | null | undefined) => (id && !scopeOf(id) ? id : null), [scopeOf]);
   const ask = useCallback(async (text: string, attachments?: string[]) => {
-    const target = continues(conversations.find((conversation) => conversation.id === selected), Date.now());
+    const target = free(continues(conversations.find((conversation) => conversation.id === selected), Date.now()));
     const submit = () => api.submit(text, target ?? undefined, context, attachments).then(({ run }) => { if (run.conversationId !== selected) go({ selected: run.conversationId }); });
     const working = target ? runs.find((run) => run.conversationId === target && run.state === "running") : undefined;
     // A turn that asked a question takes these words as its answer: as a new message they would queue behind it.
@@ -71,7 +75,7 @@ export function useTalk({ state, route, view, pageKey, arrangement, frame }: {
     };
     if (asking) await api.respond(asking.id, asking.request!.id, text).then(() => undefined, orSubmit);
     else await api.steer(working!.id, text).then(() => undefined, orSubmit);
-  }, [conversations, runs, selected, go, context]);
+  }, [conversations, runs, selected, go, context, free]);
 
   const askAnywhere = useCallback((text: string) => {
     if (phone && !solo) setAsking(true);
@@ -84,24 +88,31 @@ export function useTalk({ state, route, view, pageKey, arrangement, frame }: {
   useEffect(() => { setAbout(null); setShown(new Set()); }, [pageKey]);
   const show = useCallback((ids: readonly string[]) => setShown((was) => (ids.length === was.size && ids.every((id) => was.has(id)) ? was : new Set(ids))), []);
   const openConversation = useCallback((id: string) => { go({ selected: id }); showZirma(); }, [go, showZirma]);
-  const attach = useCallback((next: About | null) => {
+  const attach = useCallback((next: About | null, how?: { show?: boolean }) => {
     setAbout(next);
     // The bar is where the words are written.
-    if (next) showBar();
+    if (next && how?.show !== false) showBar();
   }, [showBar]);
   /** A question about one thing on the page. It joins the open conversation only while that is recent and at rest. */
   const askPicked = useCallback(async (goal: string, picked: Picked, how?: { conversation?: string | null }) => {
     const open = conversations.find((conversation) => conversation.id === selected);
-    const target = how?.conversation !== undefined ? how.conversation : open && !open.busy && !open.attention ? continues(open, Date.now()) : null;
+    const target = how?.conversation !== undefined ? how.conversation : open && !open.busy && !open.attention ? free(continues(open, Date.now())) : null;
     const { run } = await api.submit(goal, target ?? undefined, context ? { ...context, selection: picked } : undefined);
     if (run.conversationId !== selected) go({ selected: run.conversationId });
     return run.id;
-  }, [conversations, selected, go, context]);
+  }, [conversations, selected, go, context, free]);
   const revisePicked = useCallback(async (proposalId: string, text: string, picked: Picked) => {
     const { run } = await api.revise(proposalId, text, context ? { ...context, selection: picked } : undefined);
     if (run && run.conversationId !== selected) go({ selected: run.conversationId });
     return run?.id ?? null;
   }, [selected, go, context]);
+  /** A question about some pages the user chose: its own conversation, shown in the panel. */
+  const talkAbout = useCallback(async (goal: string, how: { conversation: string | null; scope: Scope }) => {
+    const { run } = await api.submit(goal, how.conversation ?? undefined, { ...(context ?? { view: "note.list" }), scope: how.scope });
+    go({ selected: run.conversationId });
+    showZirma();
+    return run.conversationId;
+  }, [go, context, showZirma]);
   const fields = useRef<TalkFields>({ bar: null, composer: null });
   const focus = useCallback((toggle = false) => {
     const bar = fields.current.bar;
@@ -120,12 +131,15 @@ export function useTalk({ state, route, view, pageKey, arrangement, frame }: {
     if (!fields.current.bar) showBar();
     requestAnimationFrame(() => focus());
   }, [focus, showBar]);
-  const line = useMemo<PageLine>(() => ({ about: about?.key ?? null, attach, focus: focusLine, ask: askPicked, revise: revisePicked, show, open: openConversation }),
-    [about?.key, attach, focusLine, askPicked, revisePicked, show, openConversation]);
+  const selectedScope = scopeOf(selected);
+  const scoped = useMemo(() => (selected && selectedScope ? { conversation: selected, scope: selectedScope } : null), [selected, selectedScope]);
+  const leave = useCallback(() => { setAbout(null); go({ selected: null }); }, [go]);
+  const line = useMemo<PageLine>(() => ({ about: about?.key ?? null, attach, focus: focusLine, ask: askPicked, talk: talkAbout, revise: revisePicked, show, open: openConversation, scoped, leave }),
+    [about?.key, attach, focusLine, askPicked, talkAbout, revisePicked, show, openConversation, scoped, leave]);
   useEffect(() => desktop?.onFocusComposer(() => focus()), [focus]);
 
   const quick = useQuickTalk({
-    conversation: () => continues(conversations.find((conversation) => conversation.id === selected), Date.now()) ?? undefined,
+    conversation: () => free(continues(conversations.find((conversation) => conversation.id === selected), Date.now())) ?? undefined,
     remember: (id) => { if (id !== selected) go({ selected: id }); },
     context: () => context ?? { view: "core.voice" },
     runs,

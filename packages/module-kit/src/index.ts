@@ -33,7 +33,7 @@ export {
   enqueueOutbound, listOutbound,
   getProposal, amendProposal, ProposalStateError,
   saidHere, userSaid, plainSaid, type SaidHere,
-  actingRun,
+  actingRun, runScope, conversationWords, SCOPE_PAGES, type Scope, assistantNameOf,
   type Area, type ReminderEvent, type ReminderTodo, type ReminderMail, getSettings, mailRemindersOn,
 } from "@zirma/core";
 export { getPublic, readBody, decodeText, isPublicAddress, publicLookup, PageFetchError, type Lookup } from "@zirma/core/net";
@@ -92,10 +92,13 @@ export interface ModuleHost {
   /** The module's own work wrote something its snapshot says, and recorded no event for it (a file read in from
    * the folder): the snapshot the home node keeps is worked out again when next asked for. */
   changed(): void;
+  /** Starts a run of one of the module's jobs now, as the clock would when `due` answers it (the next step of work
+   * the module is driving, which should not wait for the clock). Answers the run's id. */
+  startJob(job: string, run: JobRun): string;
 }
 
-/** What a bridge is handed: a module's host without a mirror of its own to read. */
-export type BridgeHost = Omit<ModuleHost, "sync" | "changed">;
+/** What a bridge is handed: a module's host without a mirror of its own to read, or jobs of its own to start. */
+export type BridgeHost = Omit<ModuleHost, "sync" | "changed" | "startJob">;
 
 /** A small piece that joins modules (a to-do ticked in a note is finished on the todo list). It uses only what
  * those modules offer in the open and never reads their tables; the code that puts the home node together hands it

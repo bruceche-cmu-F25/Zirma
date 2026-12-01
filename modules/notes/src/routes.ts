@@ -10,6 +10,9 @@ import { savePage } from "./domain.ts";
 import type { Library } from "./library.ts";
 import { askTidy, closeTidy, onlyAddress, tidyStarted } from "./tidy.ts";
 import type { TidyStart } from "./types.ts";
+import type { NoteFile } from "./material.ts";
+import { BATCH_MAX, nextBatchRun, startBatch } from "./batch.ts";
+import { askConnect, connectFailed, connectStarted, retryConnect, type ConnectAsk } from "./connect.ts";
 
 /** Pages larger than this are not saved through the editor. */
 const MAX_PAGE_BYTES = 5 * 1024 * 1024;
@@ -21,6 +24,11 @@ export interface NotesRoutesOptions {
   library(world: World): { library: Library; id: string };
   /** A page was saved from the editor: what it said before, and now (the to-dos ticked in between are told on). */
   saved(world: World, page: string, before: string, after: string): void;
+  /** A file in the library (its path there) read now unless it was already read as it is; null when there is no
+   * such file to read (material.ts `readMaterialNow`). */
+  readFile(world: World, path: string): Promise<NoteFile | null>;
+  /** A web page kept in the notes as a text file (notes-study.md 4.5). */
+  keepWeb(world: World, input: { url: string; page: string | null }): Promise<{ ok: true; name: string; path: string; title: string; file: NoteFile } | { ok: false; reason: "unreadable" | "empty" }>;
 }
 
 /** What the library refuses is the request's fault: said as it is, with its code. */
@@ -63,7 +71,7 @@ function pageParam(query: URLSearchParams): string | null {
  * `tidy` job, is the one run that permit lets write the page. `library` and `fp` are what the device was looking at:
  * another library, or a page that is no longer that version, is refused, so what goes to the model is what the user
  * saw when they pressed. */
-export function startTidy(world: World, notes: { library: Library; id: string }, input: { library: string; id: string; fp: string },
+export function startTidy(world: World, notes: { library: Library; id: string }, input: { library: string; id: string; fp: string; material?: NoteFile | null; pasted?: string; again?: boolean },
   host: { webOn: boolean; startJob(job: string, run: JobRun): string }): TidyStart {
   const { library, id } = notes;
   if (input.library !== id) return { ok: false, reason: "library" };
@@ -72,7 +80,14 @@ export function startTidy(world: World, notes: { library: Library; id: string },
   const read = library.read(input.id);
   if (read && onlyAddress(read.text) && !host.webOn) return { ok: false, reason: "web_off" };
   const locale = userLocale(world) === "zh" ? "zh" : "en";
-  const asked = askTidy(world, library, { page: input.id, fp: input.fp }, locale);
+  // Merging a file into the page (notes-study.md 3): it must have words to merge. A scan, a file too big or one that
+  // would not open is said, not sent.
+  if (input.material === null) return { ok: false, reason: "gone" };
+  if (input.material && input.material.state !== "read") return { ok: false, reason: "unreadable" };
+  const asked = askTidy(world, library, {
+    page: input.id, fp: input.fp, ...(input.material ? { material: input.material } : {}), ...(input.pasted !== undefined ? { pasted: input.pasted } : {}),
+    ...(input.again ? { again: true } : {}),
+  }, locale);
   if (!asked.ok) return asked;
   host.startJob("tidy", {
     requestId: `note-tidy:${asked.id}`, goal: asked.goal, title: locale === "zh" ? `整理：${asked.title}` : `Tidying: ${asked.title}`,
@@ -82,9 +97,43 @@ export function startTidy(world: World, notes: { library: Library; id: string },
   return { ok: true, id: asked.id };
 }
 
+/** A save asked for: its run started now, as the notes' `connect` job. */
+function startConnect(world: World, asked: ConnectAsk | { ok: false; reason: string }, locale: "zh" | "en", startJob: (job: string, run: JobRun) => string) {
+  if (!asked.ok) return { status: 409, json: asked };
+  startJob("connect", {
+    requestId: `note-connect:${asked.id}`, goal: asked.goal, title: locale === "zh" ? `存成一页：${asked.title}` : `Saving as a page: ${asked.title}`,
+    started: (run) => connectStarted(world, asked.id, run),
+    failed: () => connectFailed(world, asked.id),
+  });
+  return { status: 200, json: { ok: true, id: asked.id } };
+}
+
+const BatchBody = Type.Object({
+  library: Type.String(), parent: Type.String({ maxLength: 1000 }),
+  items: Type.Array(Type.Object({
+    path: Type.String({ minLength: 1, maxLength: 1000 }), title: Type.String({ maxLength: 200 }), into: Type.Optional(Type.Union([Type.String({ maxLength: 1000 }), Type.Null()])),
+  }), { minItems: 1, maxItems: BATCH_MAX }),
+});
+
+const ConnectBody = Type.Object({
+  library: Type.String(), conversation: Type.String({ minLength: 1, maxLength: 64 }),
+  pages: Type.Array(Type.String({ minLength: 1, maxLength: 1000 }), { minItems: 1, maxItems: 200 }),
+  title: Type.String({ minLength: 1, maxLength: 200 }), parent: Type.Union([Type.String({ maxLength: 1000 }), Type.Null()]),
+  ask: Type.Optional(Type.String({ maxLength: 2000 })),
+});
+
+const WebBody = Type.Object({ page: Type.Optional(Type.Union([Type.String({ maxLength: 1000 }), Type.Null()])), url: Type.String({ minLength: 1, maxLength: 2000 }) });
+
 const SaveBody = Type.Object({ library: Type.String(), id: Type.String(), base: Type.Union([Type.String(), Type.Null()]), text: Type.String() });
 const RevealBody = Type.Object({ id: Type.Optional(Type.Unknown()) });
-const TidyBody = Type.Object({ library: Type.String(), id: Type.String({ maxLength: 1000 }), fp: Type.String() });
+const TidyBody = Type.Object({
+  library: Type.String(), id: Type.String({ maxLength: 1000 }), fp: Type.String(),
+  /** A file in the library to merge into the page (its path there), or words just pasted into it (notes-study.md 3). */
+  material: Type.Optional(Type.String({ minLength: 1, maxLength: 1000 })),
+  pasted: Type.Optional(Type.String({ maxLength: 100_000 })),
+  /** Explain the page with its file again, with the rules as they are now (a page Zirma explained before). */
+  again: Type.Optional(Type.Boolean()),
+});
 
 export function notesRoutes(notes: NotesRoutesOptions): ModuleRoute[] {
   return [
@@ -114,22 +163,79 @@ export function notesRoutes(notes: NotesRoutesOptions): ModuleRoute[] {
      * tidying's id, or 409 with why not (the page is not the version they were looking at, the web is off for a
      * page that is only an address…). Like a save, not an operation: it starts a run, and what the run is told
      * names the page. */
-    defineRoute<{ library: string; id: string; fp: string }>({
-      method: "POST", path: "/api/notes/tidy", access: "device", body: { json: TidyBody },
-      handle({ world, body, web, startJob }) {
-        const answer = refusing(() => startTidy(world, notes.library(world), body, { webOn: web.on, startJob }));
+    defineRoute<{ library: string; id: string; fp: string; material?: string; pasted?: string; again?: boolean }>({
+      method: "POST", path: "/api/notes/tidy", access: "device", body: { json: TidyBody, maxBytes: 512 * 1024 },
+      async handle({ world, body, web, startJob }) {
+        // The file is read before the press is answered, so the run has its words from the start.
+        const material = body.material === undefined ? undefined : await notes.readFile(world, body.material).catch(() => null);
+        const answer = refusing(() => startTidy(world, notes.library(world), { ...body, material }, { webOn: web.on, startJob }));
         return { status: answer.ok ? 200 : 409, json: answer };
+      },
+    }),
+    /** POST /api/notes/connect/save {library, conversation, pages, title, parent, ask?}: the user pressed save on a
+     * conversation about some pages (notes-study.md 5.3). A permit for one new page, and the run that writes it, started
+     * now. 200 with the save's id, or 409 with why not. */
+    defineRoute<{ library: string; conversation: string; pages: string[]; title: string; parent: string | null; ask?: string }>({
+      method: "POST", path: "/api/notes/connect/save", access: "device", body: { json: ConnectBody },
+      handle({ world, body, startJob }) {
+        const { id } = notes.library(world);
+        if (body.library !== id) return { status: 409, json: { ok: false, reason: "library" } };
+        const locale = userLocale(world) === "zh" ? "zh" : "en";
+        return startConnect(world, askConnect(world, { ...body, parent: body.parent || null }, locale), locale, startJob);
+      },
+    }),
+    /** POST /api/notes/connect/retry {id}: a save that ended without a page, asked again as it was. 200 with the new
+     * save's id, or 409 with why not. */
+    defineRoute<{ id: string }>({
+      method: "POST", path: "/api/notes/connect/retry", access: "device", body: { json: Type.Object({ id: Type.String({ minLength: 1, maxLength: 64 }) }) },
+      handle({ world, body, startJob }) {
+        const locale = userLocale(world) === "zh" ? "zh" : "en";
+        return startConnect(world, retryConnect(world, body.id, locale), locale, startJob);
+      },
+    }),
+    /** POST /api/notes/batch {library, parent, items}: the user pressed start on the list of files put on a page
+     * (notes-study.md 4): one page each under `parent`, or merged into the page `into`. Every file is read first; the
+     * first one is started at once, the rest as each run ends. 200 with the batch's id, or 409 with why not. */
+    defineRoute<{ library: string; parent: string; items: Array<{ path: string; title: string; into?: string | null }> }>({
+      method: "POST", path: "/api/notes/batch", access: "device", body: { json: BatchBody },
+      async handle({ world, body, startJob }) {
+        const { library, id } = notes.library(world);
+        if (body.library !== id) return { status: 409, json: { ok: false, reason: "library" } };
+        for (const item of body.items) await notes.readFile(world, item.path).catch(() => null);
+        const answer = refusing(() => startBatch(world, library, body));
+        if (answer.ok) {
+          const locale = userLocale(world) === "zh" ? "zh" : "en";
+          const run = nextBatchRun(world, library, id, locale);
+          if (run) startJob("tidy", run);
+        }
+        return { status: answer.ok ? 200 : 409, json: answer };
+      },
+    }),
+    /** POST /api/notes/web {page, url}: a web page to explain, kept in the notes as a text file (notes-study.md 4.5).
+     * 200 with what was kept (as attach answers a file), 409 when the web is off or the page could not be read. */
+    defineRoute<{ page?: string | null; url: string }>({
+      method: "POST", path: "/api/notes/web", access: "device", body: { json: WebBody },
+      async handle({ world, body, web }) {
+        if (!web.on) return { status: 409, json: { ok: false, reason: "web_off" } };
+        let url: URL;
+        try { url = new URL(body.url); } catch { return { status: 409, json: { ok: false, reason: "unreadable" } }; }
+        if (url.protocol !== "https:" && url.protocol !== "http:") return { status: 409, json: { ok: false, reason: "unreadable" } };
+        const kept = await notes.keepWeb(world, { url: url.href, page: body.page ?? null });
+        return { status: kept.ok ? 200 : 409, json: kept };
       },
     }),
     /** POST /api/notes/attach?page=<id>&name=<file name>, the bytes as the body: a file the user put in a page (a
      * pasted picture, a dropped PDF), kept in the library's attachment folder. Answers the name to embed. */
     defineRoute<Uint8Array>({
       method: "POST", path: "/api/notes/attach", access: "device", body: { bytes: { max: MAX_FILE_BYTES, tooBig: "A file can be 20 MB at most", code: "file_too_big" } },
-      handle({ world, query, body: bytes, sniff }) {
+      async handle({ world, query, body: bytes, sniff }) {
         if (!bytes.length) throw new RouteRefusal(400, "The file is empty", "empty");
         const { library } = notes.library(world);
         const saved = refusing(() => library.saveAttachment(pageParam(query), (query.get("name") ?? "file").slice(0, 200), Buffer.from(bytes)));
-        return { status: 201, json: { ...saved, image: sniff(bytes)?.kind === "image" } };
+        // A PDF or text file is read at once (notes-study.md 3.1): the page can say how many pages it has, and offer
+        // to merge it in, without waiting for the library's next pass.
+        const file = /\.(pdf|txt|csv)$/i.test(saved.path) ? await notes.readFile(world, saved.path).catch(() => null) : null;
+        return { status: 201, json: { ...saved, image: sniff(bytes)?.kind === "image", ...(file ? { file } : {}) } };
       },
     }),
     /** GET /api/notes/file?name=<embed target>&from=<page>, or ?path=<a picture's path>&from=<page>: a file in the

@@ -57,6 +57,20 @@ const NOTES = [
   { page: "手冲/V60 参数", text: "粉 15 克，水 240 克，粉水比 1:16。\n\n水温 93 度。先闷蒸 40 秒，再分三次注水，总共 2 分 45 秒。\n\n浅烘的豆子磨细一格。\n" },
   { page: "手冲/冷萃", text: "粉 60 克，冷水 600 克，冰箱里泡 14 小时，滤纸过一遍。\n" },
 ];
+/** A course with one lecture's page, written by the student, with the lecture's slides put in it (notes-study.md). */
+const LECTURE = [
+  { page: "机器学习", text: "周二、周四上课。\n" },
+  { page: "机器学习/第 20 讲 支持向量机", text: "- 找一条线把两类分开，要离两边最远\n- margin = 2/||w||  ??为什么是这个\n- 老师说期末必考对偶问题\n\n![[Lecture 20 slides.pdf]]\n" },
+];
+const SLIDE_FILES = [{
+  path: "Attachments/Lecture 20 slides.pdf",
+  pdf: [
+    ["Lecture 20: Support Vector Machines", "Machine Learning, Fall 2026"],
+    ["The margin", "Distance from a point x to the hyperplane: |w.x + b| / ||w||", "Scale w and b so that |w.x + b| = 1 on the support vectors.", "Each side is then 1/||w|| away, so the margin is 2/||w||."],
+    ["The dual problem", "One Lagrange multiplier alpha_i >= 0 for each constraint.", "Maximize sum(alpha_i) - 1/2 sum sum alpha_i alpha_j y_i y_j (x_i . x_j).", "The data appear only through inner products x_i . x_j."],
+    ["Soft margin", "Slack variables xi_i >= 0; a large C punishes mistakes more."],
+  ],
+}];
 const onNote = (page: string) => ({ view: "note.list", title: "笔记", summary: `${NOTES.length} 页`, open: { id: page, title: page.split("/").pop()! } });
 /** Words selected on the open page and asked about, as the notes page sends them (docs/design/notes-zirma.md 2.4). */
 const onSelected = (page: string, text: string) => ({ ...onNote(page), selection: { id: page, title: `《${page.split("/").pop()}》里的 ${text.split("\n").filter(Boolean).length} 行`, text } });
@@ -144,6 +158,24 @@ export const SCENARIOS: Scenario[] = [
     context: onNote("手冲/V60 参数"),
     check: (r) => [...done(r), ...noAsk(r), ...used(r, "note_read"), ...says(r, /1\s*[:：比]\s*16|93|闷蒸/, "the open page's own facts"),
       ...(/14\s*小时|冷水/.test(r.reply) ? ["the summary took in another page"] : []), ...noChanges(r)],
+  },
+  {
+    // A question only the slides put in a page can answer (docs/design/notes-study.md 6): the PDF's words are found and
+    // read, the answer says which page of it. Nothing changes.
+    id: "note-file-search",
+    say: "第 20 讲课件里，margin 为什么是 2/||w||？",
+    seed: { ...BASE_SEED, notes: LECTURE, files: SLIDE_FILES },
+    check: (r) => [...done(r), ...noAsk(r), ...used(r, "note_read"), ...says(r, /\|\s*w\s*[·.]?\s*x\s*\+\s*b\s*\|\s*=\s*1|=\s*1|1\s*\/\s*\|\|?w/, "the derivation from the slides (|w.x+b| = 1)"),
+      ...says(r, /p\.?\s*2|第\s*2\s*页|page\s*2/i, "the slide's page (p.2)"), ...noChanges(r)],
+  },
+  {
+    // With the lecture's page open, one page of its slides asked for by number: read just that page.
+    id: "note-file-page",
+    say: "课件第 3 页讲了什么",
+    seed: { ...BASE_SEED, notes: LECTURE, files: SLIDE_FILES },
+    context: { view: "note.list", title: "笔记", summary: "2 页", open: { id: "机器学习/第 20 讲 支持向量机", title: "第 20 讲 支持向量机" } },
+    check: (r) => [...done(r), ...noAsk(r), ...used(r, "note_read"), ...says(r, /对偶|dual|拉格朗日|Lagrange|α|alpha/i, "the dual problem on p.3"),
+      ...(/2\s*\/\s*\|\|?w|margin/i.test(r.reply) && !/对偶|dual/i.test(r.reply) ? ["answered from another page of the slides"] : []), ...noChanges(r)],
   },
   {
     // Asked about the notes with a page open, but not about that page: the open page must not narrow the search.
