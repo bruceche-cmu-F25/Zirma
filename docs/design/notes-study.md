@@ -416,6 +416,43 @@ source: https://example.com/paper   （网页才有）
 6. **S3 改成讲明白**（`feat/notes-study-batch` 改名 `feat/notes-explain`）：队列改名、项里能放网址；CSV（`csv.ts`）；网页存成 `.txt`；许可的 `mode`、`explainGoal`、`checkExplained`；「讲明白的写法」；「导入」卡片；讲解块的样子；页名就是文件名。真模型：论文 PDF、讲义 PDF、CSV、网页各一份，查重点都有出处、讲解在块里、块外没有不带出处的行；一批四份排队。
 7. **S4 换成串起来**（`feat/notes-study-review` 改名 `feat/notes-connect`）：`review.ts` 拿掉；core 的 `ViewContext.scope`；engine-pi 那一段；`scope.ts` 挡范围；`connect.ts` 和 `note_connect`；树的多选、范围标签、「存成一页」。真模型：一门三讲的假课，问一个范围里有的（答对、有出处）、一个范围里没有的（直说没有）、「我讲一遍你听」（指出说错的那句）、「考我几道」（题有出处）；存成一页，查每行有出处、你的页没动。
 
+【事实】2026-11-30 照 v0.6 做到的（在 `~/Zirma-notes-pdf`，分支一条叠一条：`feat/notes-pdf-text` ← `feat/notes-study-retidy` ← `feat/notes-explain` ← `feat/notes-connect`；都只在本机提交，没推送，没开 PR；`feat/notes-study-review` 是作废的 S4，还在本机没删）：
+
+- **讲明白**（`feat/notes-explain`，b2ee2e5 加一条测试修正）：
+  - 和 6.5 写的不一样的地方：
+    - 队列没有改名，还是 `batch.ts` 和 `note_batch`。
+    - 没有新的 `/api/notes/import`：网页先 `POST /api/notes/web` 存成 `.txt`，再和文件一起走 `/api/notes/batch`。
+    - 迁移是 `note:9`（`note_tidy` 加 `mode`、`tries`，`note_rules` 加 `explain`）和 `note:10`（`note_files` 重建，`kind` 多了 `table`，加了 `cols`）。
+    - 底下那一行的「讲明白这个」卡片还没做。
+  - 块外没出处的行退回两次，第三次放着等你看（和 S2 一样）。
+  - 真模型（`scripts/eval/note-study.ts` 的 `explain-pdf`、`explain-csv`、`explain-web`、`few`）：4/4。
+    - 第一次跑，论文那份重点在各节下面又写了一遍（49 行）。
+    - 给模型的话里加了「每一点只说一次」以后好了。
+    - 行数超过 30 现在只记一笔，不算错。
+- **串起来**（`feat/notes-connect`，a82769c）：
+  - 范围由 core 记在对话上：第一问带着，以后这段对话里的每一问都用它（从「对话」页、手机上接着问也一样），另带的范围不认。对话标题就是「串起来：<名字>」。
+  - 读范围外：`note_search`、`note_read` 都可以加 `outside: true`；搜出来的开头写明「范围外」。
+  - 存成一页：
+    - 迁移 `note:11`（`note_connect`）。
+    - 没出处的行退回两次，第三次**去掉**这些行，写进页、在那一行里说去掉了几行。没有像讲明白那样放着等你看：新的一页没有「换上之前」可比。
+    - 「（对话）」写成 `[对话](#p=core.chat&c=<对话>)`。
+    - 历史一条「Zirma 从《…》存成了这一页」，能撤回。
+  - 界面和 5.1–5.3 不一样的地方：
+    - 「存成一页」在树上面那一条里（「串起来：机器学习 · 4 页 · 存成一页 · 结束」），不在面板的对话上面。面板是各页共用的，问完第一句它就占了底下那一行的位置。
+    - 范围标签点开看是哪几页没做：树上把选中的页标出来。
+    - 「再存一次」换掉上次那一页没做，每次存都是新的一页。
+    - 手机上从页的「⋯」进。
+  - 顺带：没拖过顺序的页按名字排时，数字按数字比。
+  - 测试：`packages/core/test/threads.test.ts`、`packages/engine-pi/test/prompt.test.ts`、`modules/notes/test/connect.test.ts`、`packages/desktop/test/notes-connect.e2e.mjs`（中英文）。
+  - 真模型（`scripts/eval/note-connect.ts`，一门三讲的假课加一页范围外的菜谱）：5/5。
+    - 范围里有的：答了，带 p.N 和 `[[页]]`。
+    - 范围里没有的：直说没讲，问要不要到别的笔记里找。
+    - 讲反了 C：说反了，带出处。
+    - 考我：五道题，答案带出处。
+    - 存成的页：每行有出处，没有去掉的行，你的页没动。
+- 全部测试 815/815，类型检查没错；笔记的浏览器测试 9 份都过（中英文）。
+- **都没查的**：Mac App 里、真手机上都没试；暗色没单独看；真课件、真论文没试。
+
 ## 10. 这一轮不做
 
 - 扫描件的文字识别（第 8 节第 8 条）。
