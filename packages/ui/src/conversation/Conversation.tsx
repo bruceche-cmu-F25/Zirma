@@ -763,10 +763,20 @@ export function Conversation({ id, preferredModel, highlighted, context, suggest
     return previous ? t("conv.askedHere") : undefined;
   };
   const offer = !draft.trim() && !working && !sending && suggestions.length > 0 && (!slim || runs.length === 0);
+  // A conversation about some pages of the notes (串起来): it answers only from them, every turn, so it says so above
+  // its turns; saving it as a page is done on the notes page.
+  const scope = runs.find((run) => run.context?.scope)?.context?.scope;
 
   return (
     <section className="conversation" data-slim={slim || undefined} aria-label={detail?.conversation.title ?? t("conv.new")}>
       {!slim && <ConversationHead title={id ? detail?.conversation.title ?? "…" : t("conv.new")} detail={detail} sessionToolbar={sessionToolbar} />}
+      {scope && (
+        <div className="conv-scope" role="note">
+          <Icon name="link" />
+          <span>{t("conv.scope", { title: scope.title, n: scope.pages.length })}</span>
+          <button type="button" className="link" onClick={() => onView("note", "list")}>{t("conv.scope.open")}</button>
+        </div>
+      )}
       {(!id || runs.length === 0) && !sent ? (
         <div className="empty">
           <p className="empty-title">{t("conv.emptyTitle")}</p>

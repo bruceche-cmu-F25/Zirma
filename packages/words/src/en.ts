@@ -901,6 +901,8 @@ export const en: Record<keyof typeof zh, string> = {
 
   // W4: what the user is looking at
   "panel.looking": "Looking at {page}",
+  "conv.scope": "{title} · {n} pages · answers from these pages only",
+  "conv.scope.open": "Open in Notes to save",
   "conv.askedFrom": "Asked on {page}",
   "conv.askedByVoice": "Said to the figure",
   "conv.askedHere": "Asked in the conversation",

@@ -145,7 +145,7 @@ export function composePrompt(request: RunJob["prompt"]): string {
     lines.push([
       `This conversation is about ${context.scope.pages.length} pages of the user's notes they chose (with the files put in them):`,
       `<scope_pages>\n${pages}\n</scope_pages>`,
-      "Answer from these pages alone: read them with note_read and note_search (note_list lists them with their first lines), and end each sentence that says what they say with its source, [[page]], or the file's page as p.N.",
+      "Answer from these pages alone: read them with note_read and note_search (note_list lists them with their first lines), and end each sentence that says what they say with its source: [[page]] (its path as listed), or a file's page as [[file.pdf#page=N|p.N]] (a table's row as [[file.csv#row=N|row N]]), so the user can open it.",
       "If they do not say it, say so plainly and ask whether to look further. Only when the user says yes, search with outside: true, and mark what you found there as from outside these pages.",
       "When the user explains something to you, check it against the pages: say what is right, what is missing and what is wrong, each with its source. When asked for questions, take them and their answers from the pages, with sources; do not mark or keep the answers.",
     ].join("\n"));

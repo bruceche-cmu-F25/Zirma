@@ -103,6 +103,10 @@ for (const locale of ["en", "zh"]) {
     await page.getByRole("menuitem", { name: words.withKids }).click();
     assert.match(await ask.locator(".ask-about > span").innerText(), words.label, "named after the page they are all under");
     assert.match(await tree.locator(".nt-connect-bar span").innerText(), words.label);
+    // Esc in an empty bar does not end it: only its × or 结束 does.
+    await ask.locator(".ask-form [role=combobox]").focus();
+    await page.keyboard.press("Escape");
+    assert.match(await ask.locator(".ask-about > span").innerText(), words.label, "Esc keeps the scope");
 
     // A sample question, one tap: a new conversation, about those pages, named after them.
     await ask.locator(".ask-form [role=combobox]").focus();
@@ -115,7 +119,13 @@ for (const locale of ["en", "zh"]) {
     // The answer is in Zirma's panel, which takes the bar's place.
     await page.getByText(/Overview: L1 is about least squares/).first().waitFor();
     assert.match(await page.getByText(/Overview: L1 is about least squares/).first().innerText(), /Cooking is outside/, "the run could not read a page outside the scope");
+    // The panel says what the conversation is about; a page named in the answer opens, the conversation still beside it.
+    assert.match(await page.locator(".conv-scope").innerText(), new RegExp(words.chatTitle));
     await shot(page, "talk");
+    await page.locator(".md-wiki", { hasText: "L1 Linear" }).first().click();
+    await page.locator(".nt-doc").getByText("least squares: smallest sum").waitFor();
+    assert.ok(await page.locator(".conv-scope").isVisible(), "the conversation stays open");
+    assert.match(await tree.locator(".nt-connect-bar span").innerText(), words.label, "the scope stays with its conversation, on any page");
     // The next question, typed in the panel, goes on in the same conversation, with the same pages (core keeps them).
     const composer = page.locator(".composer textarea, .composer [role=combobox]").first();
     await composer.fill("And L2?");
@@ -148,5 +158,18 @@ for (const locale of ["en", "zh"]) {
     await page.setViewportSize({ width: 720, height: 700 });
     const parts = await tree.locator(".nt-connect-bar > *").evaluateAll((all) => all.map((one) => { const box = one.getBoundingClientRect(); return { x: box.x, y: box.y, width: box.width, height: box.height }; }));
     for (let i = 0; i < parts.length; i++) for (let j = i + 1; j < parts.length; j++) assert.ok(apart(parts[i], parts[j]), `the connect bar's parts ${i}, ${j}`);
+    await page.setViewportSize({ width: 1180, height: 790 });
+
+    // 结束: the conversation leaves the panel and the scope this page; the next question is a new conversation, about
+    // all of the notes.
+    await tree.locator(".nt-connect-bar").getByRole("button", { name: words.end }).click();
+    await tree.locator(".nt-connect-bar").waitFor({ state: "detached" });
+    const fresh = page.locator(".composer textarea, .composer [role=combobox]").first();
+    await fresh.fill("What is on my mind?");
+    await fresh.press("Enter");
+    await until(() => asked.length === 3, "the next question was asked");
+    assert.equal(asked[2]?.scope, undefined, "not about those pages");
+    assert.equal(home.world.db.prepare("SELECT count(DISTINCT conversation_id) AS n FROM core_runs WHERE profile = 'assistant'").get().n, 2, "a new conversation");
+
   });
 }

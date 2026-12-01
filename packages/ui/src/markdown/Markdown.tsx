@@ -1,5 +1,6 @@
 import { useMemo, type CSSProperties, type ReactNode, type Ref } from "react";
 import { OutLink } from "./Linked.tsx";
+import { withWikiLinks } from "./Wiki.tsx";
 import { highlight } from "./highlight.ts";
 import { t } from "../i18n/index.ts";
 import { CopyButton } from "../shell/CopyButton.tsx";
@@ -8,7 +9,7 @@ import "./markdown.css";
 
 function inline(nodes: Inline[]): ReactNode[] {
   return nodes.map((node, key) => {
-    if (typeof node === "string") return node;
+    if (typeof node === "string") return node.includes("[[") ? <span key={key}>{withWikiLinks(node)}</span> : node;
     switch (node.kind) {
       case "strong": return <strong key={key}>{inline(node.children)}</strong>;
       case "em": return <em key={key}>{inline(node.children)}</em>;

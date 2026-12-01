@@ -900,6 +900,8 @@ export const zh = {
 
   // W4: what the user is looking at
   "panel.looking": "在看 · {page}",
+  "conv.scope": "{title} · {n} 页 · 只依据这几页回答",
+  "conv.scope.open": "在笔记里看、存成一页",
   "conv.askedFrom": "在「{page}」页问的",
   "conv.askedByVoice": "对形象说的",
   "conv.askedHere": "在对话里问的",

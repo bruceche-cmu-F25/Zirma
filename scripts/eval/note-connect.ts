@@ -46,7 +46,7 @@ const TURNS: Array<{ id: string; say: string; check(reply: string): string[] }> 
 }, {
   id: "outside",
   say: "煮意面的水要不要加盐？",
-  check: (reply) => [...(/没(有)?(讲|提|说|写)|不在|没有.*(内容|相关)|范围|these pages|not (in|covered)/i.test(reply) ? [] : ["does not say the pages do not cover it"]),
+  check: (reply) => [...(/没(有)?(讲|提|说|写)|不(讲|提|涉及|包括|含)|不在|没有.*(内容|相关)|范围|these pages|not (in|covered)/i.test(reply) ? [] : ["does not say the pages do not cover it"]),
     ...(/十克|10 ?g|一升水/.test(reply) ? ["answered from the page outside the scope"] : [])],
 }, {
   id: "teach-back",

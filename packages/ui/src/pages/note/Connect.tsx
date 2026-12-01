@@ -21,6 +21,8 @@ import { count } from "./Tidy.tsx";
 /** The most pages one conversation is about (core SCOPE_PAGES). */
 const MOST = 200;
 
+/** What 串起来 is about on this page: pages chosen and started on, before their first question (`conversation` null),
+ * or the open conversation's own scope. */
 interface Active { scope: Scope; name: string; parent: string | null; conversation: string | null }
 
 /** The name a set of pages goes by, and where a page saved from them goes by default: the deepest page all of them are
@@ -35,21 +37,34 @@ function nameOf(pages: readonly NotePage[], ids: readonly string[]): { name: str
   return { name: titleOf(common), parent: ids.length === 1 ? above(common) || null : common };
 }
 
-export function useConnect({ pages, line, library, notes, connects, onOpen }: {
+/** The scope's identity: the same pages under the same name are the same scope, whichever object carries them. */
+const keyOf = (scope: Scope | undefined) => (scope ? `${scope.title}\n${scope.pages.join("\n")}` : "");
+
+export function useConnect({ pages, line, library, notes, connects, at, onOpen }: {
   /** The user's pages (not Zirma's). */
   pages: readonly NotePage[];
   line: PageLine | undefined;
   library: string | undefined;
   notes: NotesAddresses;
   connects: readonly ConnectState[];
+  /** The page open now. */
+  at: string | null;
   onOpen(page: string): void;
 }) {
   const tell = useTell();
   const [chosen, setChosen] = useState<ReadonlySet<string>>(() => new Set());
-  const [active, setActive] = useState<Active | null>(null);
+  /** Started here and not asked yet; once asked, the conversation carries the scope (`line.scoped`). */
+  const [pending, setPending] = useState<Active | null>(null);
   const [saving, setSaving] = useState(false);
   /** The save this window started, so its line shows here. */
   const [mine, setMine] = useState<string | null>(null);
+
+  // What it is about: the conversation open in the panel, when it has a scope, else what was just started here.
+  const scoped = line?.scoped ?? null;
+  const fromConversation = scoped ? { scope: scoped.scope, ...nameOf(pages, scoped.scope.pages), conversation: scoped.conversation } : null;
+  const active: Active | null = pending && (!fromConversation || keyOf(fromConversation.scope) !== keyOf(pending.scope)) ? pending : fromConversation;
+  // The first answer is in: from here on the conversation is what holds the scope.
+  useEffect(() => { if (pending && fromConversation && keyOf(fromConversation.scope) === keyOf(pending.scope)) setPending(null); }, [pending, fromConversation]);
 
   const choose = useCallback((id: string) => setChosen((was) => {
     const next = new Set(was);
@@ -57,60 +72,69 @@ export function useConnect({ pages, line, library, notes, connects, onOpen }: {
     return next;
   }), []);
 
-  const end = useCallback(() => { setActive(null); setChosen(new Set()); line?.attach(null); }, [line]);
+  /** 结束: the scope leaves this page, and the conversation leaves the panel, so the next question is a new one (core
+   * would keep any later turn of it to these pages). The conversation itself stays, in the chats list. */
+  const end = useCallback(() => {
+    setPending(null);
+    setChosen(new Set());
+    if (lineNow.current?.scoped) lineNow.current.leave(); else lineNow.current?.attach(null);
+  }, []);
 
   const start = useCallback((ids: readonly string[]) => {
     if (!line || !ids.length) return;
     if (ids.length > MOST) { tell.say({ text: t("notes.connect.tooMany", { n: count(MOST) }) }); return; }
     const { name, parent } = nameOf(pages, ids);
     const scope: Scope = { title: t("notes.connect.title", { title: name }), pages: [...ids] };
-    talking.current = null;
-    setActive({ scope, name, parent, conversation: null });
-    setChosen(new Set(ids));
+    // Leaving whatever conversation is open: this one starts with its first question.
+    if (line.scoped) line.leave();
+    setPending({ scope, name, parent, conversation: null });
+    setChosen(new Set());
   }, [line, pages, tell]);
 
   /** A page and every page under it. */
   const startWith = useCallback((id: string) => start(pages.filter((page) => page.id === id || page.id.startsWith(`${id}/`)).map((page) => page.id)), [pages, start]);
 
-  // The scope sits in the bar under the page while the conversation is on: each question goes to it. `line` is a new
-  // object on every turn, so it is read through a ref; the bar is set again only when the scope or conversation does.
+  // The scope sits in the bar under the page while it is on: each question there goes to its conversation. `line` is
+  // a new object on every turn, so it is read through a ref, and the bar is set again only when the scope changes.
+  // Started here, the bar comes up for the first question; a conversation opened with its scope (from the panel, the
+  // chats list) leaves the panel where it is.
   const lineNow = useRef(line);
   lineNow.current = line;
+  const conversationNow = useRef<string | null>(null);
+  conversationNow.current = active?.conversation ?? null;
   const attached = useRef(false);
-  const talking = useRef<string | null>(null);
-  const scope = active?.scope, name = active?.name;
+  const scopeKey = keyOf(active?.scope);
+  const activeNow = useRef(active);
+  activeNow.current = active;
   useEffect(() => {
-    const line = lineNow.current;
-    if (!line || !scope || !name) { attached.current = false; return; }
+    const line = lineNow.current, now = activeNow.current;
+    if (!line || !now) { attached.current = false; return; }
+    const scope = now.scope;
     attached.current = true;
     line.attach({
       key: "connect",
-      label: t("notes.connect.label", { title: name, n: count(scope.pages.length) }),
+      label: t("notes.connect.label", { title: now.name, n: count(scope.pages.length) }),
       placeholder: t("notes.connect.placeholder"),
       chips: [t("notes.connect.chip.overview"), t("notes.connect.chip.teach"), t("notes.connect.chip.quiz")],
       stays: true,
-      send: async (text) => {
-        const conversation = await line.talk(text, { conversation: talking.current, scope });
-        talking.current = conversation;
-        setActive((was) => (was && was.scope === scope ? { ...was, conversation } : was));
-      },
-    });
-    // Put in the bar once per scope, not again when the conversation starts: putting it there closes the panel the
-    // answer is in (the bar takes the panel's place), so the conversation it goes on with is read through `talking`.
-  }, [scope, name]);
-  // Taken out of the bar (its ×, another page): the conversation goes on in the panel, the scope leaves this page.
-  // Only once the bar has shown it: right after it is put there, the bar has not drawn it yet.
+      sticky: true,
+      send: async (text) => { await line.talk(text, { conversation: conversationNow.current, scope }); },
+    }, { show: !now.conversation });
+  }, [scopeKey]);
+  // Taken out of the bar with its ×: the same as 结束. Only once the bar has shown it (right after it is put there, the
+  // bar has not drawn it yet).
   const shown = useRef(false);
   useEffect(() => {
     if (!active || !line) { shown.current = false; return; }
     if (line.about === "connect") { shown.current = true; return; }
-    if (attached.current && shown.current) { attached.current = false; shown.current = false; setActive(null); setChosen(new Set()); }
-  }, [line?.about, active, line]);
+    if (attached.current && shown.current) { attached.current = false; shown.current = false; end(); }
+  }, [line?.about, active, line, end]);
 
   const save = useCallback(async (input: { title: string; parent: string | null; ask: string }) => {
     if (!active?.conversation || !library) return;
+    const conversation = active.conversation, scope = active.scope;
     const go = async () => {
-      const answer = await notes.connectSave({ library, conversation: active.conversation!, pages: active.scope.pages, title: input.title, parent: input.parent, ...(input.ask.trim() ? { ask: input.ask.trim() } : {}) });
+      const answer = await notes.connectSave({ library, conversation, pages: scope.pages, title: input.title, parent: input.parent, ...(input.ask.trim() ? { ask: input.ask.trim() } : {}) });
       if (!answer.ok) { tell.say({ text: t(`notes.connect.refused.${answer.reason}`) }); return; }
       setSaving(false);
       setMine(answer.id);
@@ -144,7 +168,7 @@ export function useConnect({ pages, line, library, notes, connects, onOpen }: {
         : state.state === "done" ? `${t("notes.connect.saved", { title: state.title })}${state.dropped ? ` · ${t("notes.connect.dropped", { n: count(state.dropped) })}` : ""}`
         : t("notes.connect.failed")}</p>
       <div className="nt-tidy-acts">
-        {state.state === "done" && state.page && <button type="button" className="nt-btn nt-pri" onClick={() => onOpen(state.page!)}>{t("notes.connect.open")}</button>}
+        {state.state === "done" && state.page && state.page !== at && <button type="button" className="nt-btn nt-pri" onClick={() => onOpen(state.page!)}>{t("notes.connect.open")}</button>}
         {state.state !== "running" && <button type="button" className="nt-ib" onClick={() => setMine(null)} aria-label={t("common.close")}><Icon name="close" /></button>}
       </div>
     </div>
@@ -152,7 +176,9 @@ export function useConnect({ pages, line, library, notes, connects, onOpen }: {
 
   const card: ReactNode = saving && active ? <SaveCard pages={pages} active={active} onClose={() => setSaving(false)} onSave={save} /> : null;
 
-  return { chosen, choose, start, startWith, active, end, bar, status, card };
+  // The tree marks the pages it is about while it is on, else the ones being chosen.
+  const marked: ReadonlySet<string> = active ? new Set(active.scope.pages) : chosen;
+  return { chosen: marked, choose, start, startWith, active, end, bar, status, card };
 }
 
 function SaveCard({ pages, active, onClose, onSave }: {
