@@ -25,6 +25,8 @@ export interface Pasted {
   file?: FileInfo & { name: string };
   /** The page has no words of the user's: the file is explained on it, not merged (notes-study.md 4.4). */
   explain?: boolean;
+  /** Explain it again, with the rules as they are now: a page Zirma explained before. */
+  again?: boolean;
 }
 
 const ADDRESS = /^https?:\/\/\S+$/i;
@@ -43,7 +45,8 @@ export const count = (n: number) => n.toLocaleString(intlLocale());
 
 /** What the line says, and what can be done from it. */
 export type TidyLineProps =
-  | { kind: "offer"; pasted: Pasted; first: boolean; busy: boolean; onTidy(): void; onSkip(): void; onRules(kind: "tidy" | "explain"): void }
+  /** `onExplainNew`: a file put in a page with words of the user's can be explained on a page of its own instead. */
+  | { kind: "offer"; pasted: Pasted; first: boolean; busy: boolean; onTidy(): void; onSkip(): void; onRules(kind: "tidy" | "explain"): void; onExplainNew?(): void }
   /** `explaining`: the file a page holding only it is being explained from (its name). */
   | { kind: "running"; merging?: boolean; explaining?: string; onStop(): void }
   | { kind: "done"; state: TidyState; onOriginal(): void; onUndo(): void; onClose(): void }
@@ -63,6 +66,7 @@ export function TidyLine(props: TidyLineProps) {
         : props.pasted.link ? t("notes.tidy.offerLink") : t("notes.tidy.offer", { n: count(props.pasted.chars) });
       acts = <>
         <button type="button" className="nt-btn" onClick={props.onSkip}>{t("notes.tidy.skip")}</button>
+        {file && !props.pasted.explain && props.onExplainNew && <button type="button" className="nt-btn" disabled={props.busy} onClick={props.onExplainNew}>{t("notes.study.explainNew")}</button>}
         <button type="button" className="nt-btn nt-pri" disabled={props.busy} onClick={props.onTidy}>{t(props.pasted.explain ? "notes.study.doExplain" : merging ? "notes.study.do" : "notes.tidy.do")}</button>
       </>;
       // Said once, before the first page ever goes to a model; the rules are always a click away.

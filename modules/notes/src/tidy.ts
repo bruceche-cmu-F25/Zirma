@@ -16,7 +16,7 @@ import { parsePage, setProperty } from "./markdown/index.ts";
 import type { Locale } from "./kept-format.ts";
 import type { TidyState } from "./types.ts";
 import type { NoteFile } from "./material.ts";
-import { explainGoal, mergeGoal, missingOwn, ownLines, unsourcedLines } from "./merge.ts";
+import { explainGoal, mergeGoal, missingOwn, ownLines, unsourcedLines, withoutHeadings } from "./merge.ts";
 
 export const TIDY_MIGRATIONS: Migration[] = [{
   id: "note:5",
@@ -121,12 +121,18 @@ export const TIDY_SAMPLE: Record<Locale, string> = {
 export const EXPLAIN_SAMPLE: Record<Locale, string> = {
   zh: `先一句话说这是什么。
 重点列五到八条，用平常话，每条指回原文。
-讲解像讲给五岁小孩听：先打个比方，再一步一步讲；术语第一次出现时说它是什么意思。
+讲解由浅入深，一段讲一件事：先一句直觉（可以打个比方），再说准确的意思（定义、公式、成立的条件），最后说容易误解或容易混的地方。
+术语第一次出现时说它是什么意思。
+深度：本科生能看懂。想更浅就把这一行改成「入门」，更深就改成「研究」。
+数据表不打比方：说它有哪些列、数字大概怎么分布、哪里不寻常、值得比较什么。
 最后列出值得记住的词，一个一行，说清是什么。
 用中文写，原文里的专有名词可以留着原文。`,
   en: `First, one line on what it is.
 Five to eight key points in plain words, each pointing back to the source.
-Explain it like I'm five: an analogy first, then step by step; say what a term means the first time it comes up.
+Explain from shallow to deep, one thing a paragraph: first the intuition in a sentence (an analogy is fine), then the precise meaning (definition, formula, when it holds), last what is easy to misread or mix up.
+Say what a term means the first time it comes up.
+Depth: an undergraduate can follow it. Change this line to "beginner" for simpler, or "research" for deeper.
+For a table, no analogies: say what its columns are, how the numbers are spread, what is unusual, what is worth comparing.
 Last, the terms worth remembering, one a line, each saying what it is.
 Write in English.`,
 };
@@ -257,7 +263,7 @@ export type AskTidy =
   | { ok: true; id: string; goal: string; title: string; url: string | null }
   /** `changed`: the page is not the version the user was looking at; `zirma`: not one of the user's pages;
    * `empty`: nothing in it to tidy. */
-  | { ok: false; reason: "gone" | "changed" | "zirma" | "empty" };
+  | { ok: false; reason: "gone" | "changed" | "zirma" | "empty" | "own" };
 
 /** The user pressed "tidy" on a page: the permit, and what the run is told. An earlier permit for the page that is
  * still open is closed (its run, if one is still going, then finds none and writes nothing).
@@ -265,7 +271,7 @@ export type AskTidy =
  * With `material` (a file the caller has read, notes-study.md 3) or `pasted` (words just pasted into a page that has
  * the user's own notes), the page is merged: the run may read that one file, and what it writes goes in only if every
  * line of the user's is still there word for word (`tidyWrite`). */
-export function askTidy(world: World, library: Library, input: { page: string; fp: string; material?: NoteFile; pasted?: string }, locale: Locale): AskTidy {
+export function askTidy(world: World, library: Library, input: { page: string; fp: string; material?: NoteFile; pasted?: string; again?: boolean }, locale: Locale): AskTidy {
   if (inZirma(input.page)) return { ok: false, reason: "zirma" };
   const read = library.read(input.page);
   if (!read) return { ok: false, reason: "gone" };
@@ -276,8 +282,12 @@ export function askTidy(world: World, library: Library, input: { page: string; f
   const url = merging ? null : onlyAddress(read.text);
   const named = !isUntitled(titleOf(input.page));
   const own = merging ? ownLines(read.text, pasted).length : 0;
-  // A page that holds only the file: it is explained (notes-study.md 4.4), not merged.
-  const explaining = !!input.material && own === 0 && pasted === null;
+  // A page that holds only the file: it is explained (notes-study.md 4.4), not merged. Explained again (with the rules as
+  // they are now), a page Zirma explained before: the headings it wrote are not the user's, so only the user's other
+  // lines would be lost, and a page with any of those is not explained again.
+  const again = !!input.again && !!input.material && pasted === null;
+  if (again && ownLines(withoutHeadings(read.text)).length > 0) return { ok: false, reason: "own" };
+  const explaining = !!input.material && pasted === null && (own === 0 || again);
   const id = newId();
   world.tx((db) => {
     db.prepare("UPDATE note_tidy SET state = 'closed' WHERE page = ? AND state != 'closed'").run(input.page);

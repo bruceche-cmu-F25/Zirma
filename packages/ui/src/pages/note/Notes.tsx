@@ -21,6 +21,7 @@ import { NORMAL_TEXT_WIDTH, TextWidthBar, useTextWidth } from "./TextWidth.tsx";
 import { fileName, TidyLine, TidyRules, worthTidying, type Pasted } from "./Tidy.tsx";
 import { SlideCard, StudyBar, useStudy } from "./Study.tsx";
 import { BatchCard, BatchLine, useBatch } from "./Batch.tsx";
+import { guessTitle } from "./study.ts";
 import { ImportCard } from "./Import.tsx";
 import { pastedWords } from "../../shell/pasted.ts";
 import type { PageLine } from "../../shell/about.ts";
@@ -397,6 +398,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
     const answer = await notes.tidy({
       library: detail.library, id, fp,
       ...(offered?.file ? { material: offered.file.path } : {}), ...(offered?.added !== undefined ? { pasted: offered.added } : {}),
+      ...(offered?.again ? { again: true } : {}),
     });
     if (answer?.ok) {
       // Known by its id from here on: finished quickly, it may come back already under the page's new name.
@@ -407,7 +409,21 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
     setStarting(null);
     if (answer?.reason === "web_off") { offer(id, null); tidying.setNote({ page: id, text: t("notes.tidy.webOff") }); }
     else if (answer?.reason === "unreadable" && offered?.file) { offer(id, null); tidying.setNote({ page: id, text: t("notes.study.unreadable", { name: offered.file.name }) }); }
+    else if (answer?.reason === "own") { offer(id, null); tell.say({ text: t("notes.study.againOwn") }); }
     else tell.say({ text: t(answer?.reason === "changed" ? "notes.tidy.changed" : answer ? "notes.failed" : "notes.offline") });
+  };
+
+  /** A file put in a page of the user's words, explained on a page of its own under it instead of merged in: a batch
+   * of one, so its line is the queue's (Batch.tsx). */
+  const explainNew = async () => {
+    const file = at ? offers[at]?.file : undefined;
+    if (!detail || !file || starting) return;
+    const go = async () => {
+      const answer = await notes.batch({ library: detail.library, parent: detail.id, items: [{ path: file.path, title: guessTitle(file.name) }] });
+      if (answer?.ok) { offer(detail.id, null); return; }
+      tell.say({ text: answer?.reason === "too_many" ? t("notes.batch.tooMany", { n: 40 }) : t(answer ? "notes.failed" : "notes.offline") });
+    };
+    await go();
   };
 
   const batch = useBatch({ library: snapshot?.library.id ?? null, pages, say: (text) => tell.say({ text }) });
@@ -659,7 +675,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
     : tidy?.state === "failed" ? <TidyLine kind="failed" onAgain={() => void tidyNow()} onClose={() => void op("note.tidy_close", { id: tidy.id })} />
     : tidying.note?.page === at ? <TidyLine kind="note" text={tidying.note.text} onClose={() => tidying.setNote(null)} />
     : madeFor?.page === at ? <TidyLine kind="made" pasted={madeFor.pasted} onUndo={() => void unmake()} onClose={() => setMadeFor(null)} />
-    : offers[at] ? <TidyLine kind="offer" pasted={offers[at]} first={!snapshot?.tidied} busy={!!starting} onTidy={() => void tidyNow()} onSkip={() => offer(at, null)} onRules={(kind) => setRulesOpen(kind)} />
+    : offers[at] ? <TidyLine kind="offer" pasted={offers[at]} first={!snapshot?.tidied} busy={!!starting} onTidy={() => void tidyNow()} onSkip={() => offer(at, null)} onRules={(kind) => setRulesOpen(kind)} onExplainNew={() => void explainNew()} />
     : null;
   // A batch of files put on this page (notes-study.md 4): its line, above the tidying's.
   const batchHere = at ? (snapshot?.batches ?? []).findLast((one) => one.page === at) : undefined;
@@ -862,7 +878,8 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
                 <KeptView detail={detail} onSource={(id, words) => void openPage(id, words)} onReject={(index, words) => void rejectLine(index, words)}
                   onAdopt={() => void adopt()} onReturn={() => void giveBack()} onDecide={(one, accept) => void decide(one, accept)} />
               ) : <>
-              {!detail.zirma && <StudyBar text={detail.text} onlyMine={study.onlyMine} onToggle={() => study.setOnlyMine(!study.onlyMine)} />}
+              {!detail.zirma && <StudyBar text={detail.text} onlyMine={study.onlyMine} onToggle={() => study.setOnlyMine(!study.onlyMine)}
+                busy={!!starting || tidy?.state === "running"} onAgain={() => void study.again()} onRules={() => setRulesOpen("explain")} />}
               <div className="nt-study-wrap" data-only-mine={study.onlyMine || undefined}>
               <NoteEditor key={`${detail.library}:${detail.id}`} detail={detail} readOnly={detail.zirma} handle={editor} onState={setSave}
                 flash={flash?.page === detail.id ? flash.words : null}

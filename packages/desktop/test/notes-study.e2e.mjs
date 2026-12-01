@@ -29,11 +29,11 @@ const merged = (path, change = (text) => text) => change([
 
 const WORDS = {
   en: {
-    offer: /^Added “Lecture 20 slides\.pdf” · 3 pages$/, button: "Tidy this page with it", sends: /sends the page and the file's text/, running: /reading the file/, explain: "Explain it", explainRules: "How to explain", explaining: /explaining “Lecture 20 slides( \d)?\.pdf”/,
+    offer: /^Added “Lecture 20 slides\.pdf” · 3 pages$/, button: "Tidy this page with it", sends: /sends the page and the file's text/, running: /reading the file/, explain: "Explain it", explainNew: "Explain it on a page of its own", explainRules: "How to explain", explaining: /explaining “Lecture 20 slides( \d)?\.pdf”/,
     done: /tidied this page with “Lecture 20 slides\.pdf” · all 4 of your lines are here$/, altered: /changed 1 of your lines/, slide: /Lecture 20 slides\.pdf · page 2/, counts: /4 lines yours · 2 from files/,
   },
   zh: {
-    offer: /^加了《Lecture 20 slides\.pdf》· 3 页$/, button: "用它重新整理这一页", sends: /发给你选的模型/, running: /在读材料/, explain: "讲解它", explainRules: "讲解的写法", explaining: /在讲解《Lecture 20 slides( \d)?\.pdf》/,
+    offer: /^加了《Lecture 20 slides\.pdf》· 3 页$/, button: "用它重新整理这一页", sends: /发给你选的模型/, running: /在读材料/, explain: "讲解它", explainNew: "讲解它（另起一页）", explainRules: "讲解的写法", explaining: /在讲解《Lecture 20 slides( \d)?\.pdf》/,
     done: /用《Lecture 20 slides\.pdf》整理了这一页 · 你的 4 行都在$/, altered: /改了你的 1 行/, slide: /Lecture 20 slides\.pdf · 第 2 页/, counts: /你的 4 行 · 材料的 2 行/,
   },
 };
@@ -137,6 +137,8 @@ for (const locale of ["en", "zh"]) {
     assert.equal(await line.getAttribute("data-kind"), "offer");
     assert.match(await line.locator(".nt-tidy-said").innerText(), words.offer);
     assert.equal(await line.locator(".nt-pri").innerText(), words.button);
+    // A page with the user's words: the file can be merged in, or explained on a page of its own instead.
+    assert.ok(await line.getByRole("button", { name: words.explainNew }).isVisible());
     assert.match(await line.locator(".nt-tidy-under").innerText(), words.sends);
     await until(() => file().includes(`![[${FILE}]]`), "the file is in the page");
     assert.equal(tidyings.length, 0);

@@ -70,7 +70,7 @@ function pageParam(query: URLSearchParams): string | null {
  * `tidy` job, is the one run that permit lets write the page. `library` and `fp` are what the device was looking at:
  * another library, or a page that is no longer that version, is refused, so what goes to the model is what the user
  * saw when they pressed. */
-export function startTidy(world: World, notes: { library: Library; id: string }, input: { library: string; id: string; fp: string; material?: NoteFile | null; pasted?: string },
+export function startTidy(world: World, notes: { library: Library; id: string }, input: { library: string; id: string; fp: string; material?: NoteFile | null; pasted?: string; again?: boolean },
   host: { webOn: boolean; startJob(job: string, run: JobRun): string }): TidyStart {
   const { library, id } = notes;
   if (input.library !== id) return { ok: false, reason: "library" };
@@ -85,6 +85,7 @@ export function startTidy(world: World, notes: { library: Library; id: string },
   if (input.material && input.material.state !== "read") return { ok: false, reason: "unreadable" };
   const asked = askTidy(world, library, {
     page: input.id, fp: input.fp, ...(input.material ? { material: input.material } : {}), ...(input.pasted !== undefined ? { pasted: input.pasted } : {}),
+    ...(input.again ? { again: true } : {}),
   }, locale);
   if (!asked.ok) return asked;
   host.startJob("tidy", {
@@ -111,6 +112,8 @@ const TidyBody = Type.Object({
   /** A file in the library to merge into the page (its path there), or words just pasted into it (notes-study.md 3). */
   material: Type.Optional(Type.String({ minLength: 1, maxLength: 1000 })),
   pasted: Type.Optional(Type.String({ maxLength: 100_000 })),
+  /** Explain the page with its file again, with the rules as they are now (a page Zirma explained before). */
+  again: Type.Optional(Type.Boolean()),
 });
 
 export function notesRoutes(notes: NotesRoutesOptions): ModuleRoute[] {
@@ -141,7 +144,7 @@ export function notesRoutes(notes: NotesRoutesOptions): ModuleRoute[] {
      * tidying's id, or 409 with why not (the page is not the version they were looking at, the web is off for a
      * page that is only an address…). Like a save, not an operation: it starts a run, and what the run is told
      * names the page. */
-    defineRoute<{ library: string; id: string; fp: string; material?: string; pasted?: string }>({
+    defineRoute<{ library: string; id: string; fp: string; material?: string; pasted?: string; again?: boolean }>({
       method: "POST", path: "/api/notes/tidy", access: "device", body: { json: TidyBody, maxBytes: 512 * 1024 },
       async handle({ world, body, web, startJob }) {
         // The file is read before the press is answered, so the run has its words from the start.

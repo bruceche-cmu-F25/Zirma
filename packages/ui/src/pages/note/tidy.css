@@ -101,3 +101,8 @@
 .nt-queue-name { flex: 1 1 8em; min-width: 0; padding: 0; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; overflow-wrap: anywhere; }
 button.nt-queue-name { cursor: pointer; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
 .nt-queue-items small { color: var(--muted); }
+
+/* A page Zirma explained: where it came from, and explaining it again (Study.tsx StudyBar). */
+.nt-explained { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.nt-explained > span { flex: 1 1 14em; min-width: 0; color: var(--muted); overflow-wrap: anywhere; }
+.nt-explained .nt-link { padding: 0; border: 0; background: none; font: inherit; font-size: .8125rem; cursor: pointer; }

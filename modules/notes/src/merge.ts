@@ -62,6 +62,10 @@ export function ownLines(text: string, pasted?: string | null): string[] {
   return out;
 }
 
+/** The page without its headings: what is left of the user's when the headings are a page's furniture (an explained
+ * page's, which Zirma wrote). */
+export const withoutHeadings = (text: string): string => text.split(/\r?\n/).filter((line) => !/^\s*#{1,6}\s/.test(line)).join("\n");
+
 /** The user's lines from `before` that `after` no longer has word for word (each line counted as often as it is
  * there). Empty: nothing of theirs was changed or lost. */
 export function missingOwn(before: string, after: string, pasted?: string | null): string[] {
