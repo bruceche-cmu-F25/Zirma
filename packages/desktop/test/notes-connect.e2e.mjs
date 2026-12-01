@@ -17,9 +17,9 @@ import { hostModules } from "../../server/src/module-host.ts";
 
 const WORDS = {
   en: { chosen: /^2 pages chosen$/, cancel: "Cancel", go: "Connect", withKids: "Connect (with the pages under it)", hint: /Or press Connect on the left and pick pages/, label: /^Connect: ML · 4 pages$/, labelTwo: /^Connect: ML · 2 pages$/, short: /^Connect · 4 pages$/, shortTwo: /^Connect · 2 pages$/, retry: "Try again", overview: "Give me the overview",
-    save: "Save as a page", name: "ML · outline", saveBtn: "Save", saved: /^Saved: ML · outline$/, open: "Open", end: "End", chatTitle: "Connect: ML" },
+    save: "Save as a page", name: "ML · outline", saveBtn: "Save", saved: /^Saved: ML · outline$/, open: "Open", end: "Leave", nextAsk: /Ask below/, nextSave: /Keep asking below/, chatTitle: "Connect: ML" },
   zh: { chosen: /^已选 2 页$/, cancel: "取消", go: "规整", withKids: "规整（连同下面的页）", hint: /也可以点左边的「规整」，挑几页/, label: /^规整：ML · 4 页$/, labelTwo: /^规整：ML · 2 页$/, short: /^规整 · 4 页$/, shortTwo: /^规整 · 2 页$/, retry: "再试一次", overview: "先讲个大概",
-    save: "存成一页", name: "ML · 体系", saveBtn: "存", saved: /^存好了：ML · 体系$/, open: "打开", end: "结束", chatTitle: "规整：ML" },
+    save: "存成一页", name: "ML · 体系", saveBtn: "存", saved: /^存好了：ML · 体系$/, open: "打开", end: "退出规整", nextAsk: /在下面问一句/, nextSave: /接着在下面问/, chatTitle: "规整：ML" },
 };
 
 const apart = (a, b) => !a || !b || a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y;
@@ -120,6 +120,11 @@ for (const locale of ["en", "zh"]) {
     await page.getByRole("menuitem", { name: words.withKids }).click();
     assert.match(await ask.locator(".ask-about > span").innerText(), words.short);
     assert.match(await tree.locator(".nt-connect-bar span").innerText(), words.label, "named after the page they are all under");
+    // It says what to do next, and its name shows which pages it is about.
+    assert.match(await tree.locator(".nt-connect-next").innerText(), words.nextAsk);
+    await tree.locator(".nt-connect-name").click();
+    assert.deepEqual(await tree.locator(".nt-connect-pages button").allInnerTexts(), ["ML", "L1 Linear", "L2 SVM", "L3 Trees"]);
+    await tree.locator(".nt-connect-name").click();
     // Esc in an empty bar does not end it: only its × or 结束 does.
     await ask.locator(".ask-form [role=combobox]").focus();
     await page.keyboard.press("Escape");
@@ -136,6 +141,7 @@ for (const locale of ["en", "zh"]) {
     // The answer is in Zirma's panel, which takes the bar's place.
     await page.getByText(/Overview: L1 is about least squares/).first().waitFor();
     assert.match(await page.getByText(/Overview: L1 is about least squares/).first().innerText(), /Cooking is outside/, "the run could not read a page outside the scope");
+    await until(async () => words.nextSave.test(await tree.locator(".nt-connect-next").innerText()), "once asked, it can be saved");
     // The panel says what the conversation is about; a page named in the answer opens, the conversation still beside it.
     assert.match(await page.locator(".conv-scope").innerText(), new RegExp(words.chatTitle));
     await shot(page, "talk");

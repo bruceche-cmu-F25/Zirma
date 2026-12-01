@@ -68,6 +68,8 @@ export function useConnect({ pages, line, library, notes, connects, at, onOpen }
 
   /** Choosing pages to 规整: started from the 规整 row (a click on a page then picks it), or by ⌘/Ctrl-clicking one. */
   const [choosing, setChoosing] = useState(false);
+  /** The 规整 bar lists the pages it is about. */
+  const [showPages, setShowPages] = useState(false);
   const choose = useCallback((id: string) => {
     setChoosing(true);
     setChosen((was) => {
@@ -169,8 +171,18 @@ export function useConnect({ pages, line, library, notes, connects, at, onOpen }
   /** The bar at the top of the tree. */
   const bar: ReactNode = active ? (
     <div className="nt-connect-bar" role="group" aria-label={active.scope.title}>
-      <span><Icon name="link" />{t("notes.connect.label", { title: active.name, n: count(active.scope.pages.length) })}</span>
-      <button type="button" className="nt-btn nt-pri" disabled={!active.conversation} title={active.conversation ? undefined : t("notes.connect.first")} onClick={() => setSaving(true)}>{t("notes.connect.save")}</button>
+      {/* The name, kept to two lines; a click on it shows which pages it is about, each one to open. */}
+      <button type="button" className="nt-connect-name" aria-expanded={showPages} title={active.scope.title} onClick={() => setShowPages((was) => !was)}>
+        <Icon name="link" /><span>{t("notes.connect.label", { title: active.name, n: count(active.scope.pages.length) })}</span>
+      </button>
+      {showPages && (
+        <ul className="nt-connect-pages">
+          {[...active.scope.pages].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).map((id) => <li key={id}><button type="button" onClick={() => onOpen(id)}>{pages.find((page) => page.id === id)?.title ?? id.split("/").pop()}</button></li>)}
+        </ul>
+      )}
+      {/* What to do next: before the first question there is nothing to save yet. */}
+      <p className="nt-connect-next">{t(active.conversation ? "notes.connect.nextSave" : "notes.connect.nextAsk")}</p>
+      <button type="button" className="nt-btn nt-pri" disabled={!active.conversation} onClick={() => setSaving(true)}>{t("notes.connect.save")}</button>
       <button type="button" className="nt-btn" onClick={end}>{t("notes.connect.end")}</button>
     </div>
   ) : choosing ? (
