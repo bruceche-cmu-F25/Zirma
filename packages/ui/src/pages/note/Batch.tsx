@@ -188,7 +188,9 @@ export function BatchLine({ state, onStop, onGo, onUndo, onClose, onRetry, onOpe
 }) {
   // The queue file by file: shut by default, open by itself while something failed or waits for a look.
   const [opened, setOpen] = useState<boolean | null>(null);
-  const open = opened ?? (state.failed > 0 || state.held > 0);
+  const items = state.items ?? [];
+  const conflicts = items.filter((item) => item.undo === "conflict");
+  const open = opened ?? (state.failed > 0 || state.held > 0 || conflicts.length > 0);
   const parts = [t("notes.batch.made", { n: count(state.made) })];
   if (state.tidied) parts.push(t("notes.batch.tidied", { n: count(state.tidied) }));
   if (state.held) parts.push(t("notes.batch.held", { n: count(state.held) }));
@@ -197,8 +199,8 @@ export function BatchLine({ state, onStop, onGo, onUndo, onClose, onRetry, onOpe
   const running = state.state === "running";
   const said = running
     ? <span className="nt-tidy-busy" role="status">{t("notes.batch.running", { i: count(Math.min(state.finished + 1, state.total)), n: count(state.total), title: state.current?.title ?? "" })}</span>
-    : `${state.state === "stopped" ? `${t("notes.batch.stopped")} · ` : ""}${parts.join(" · ")}`;
-  const items = state.items ?? [];
+    : conflicts.length ? t("notes.batch.undoPartial", { n: count(conflicts.length) })
+      : `${state.state === "stopped" ? `${t("notes.batch.stopped")} · ` : ""}${parts.join(" · ")}`;
   return (
     <div className="nt-tidy nt-queue" role="group" aria-label={t("notes.batch.label")} data-kind={`batch-${state.state}`}>
       <Icon name="zirma" />
@@ -215,13 +217,14 @@ export function BatchLine({ state, onStop, onGo, onUndo, onClose, onRetry, onOpe
         <ol className="nt-queue-items">
           {items.map((item, index) => (
             <li key={index} data-status={item.status}>
-              <span className="nt-queue-state">{t(`notes.batch.item.${item.status}`)}</span>
-              {item.page && item.status !== "waiting"
+              <span className="nt-queue-state">{item.undo === "conflict" ? t("notes.batch.undoConflict")
+                : item.undo === "done" ? t("notes.batch.item.undone") : t(`notes.batch.item.${item.status}`)}</span>
+              {item.page && item.status !== "waiting" && item.undo !== "done"
                 ? <button type="button" className="nt-queue-name" onClick={() => onOpen(item.page!)}>{item.title}</button>
                 : <span className="nt-queue-name">{item.title}</span>}
-              {item.status === "failed" && item.why && <small>{t(`notes.batch.why.${item.why}`)}</small>}
-              {item.status === "kept" && <small>{t("notes.batch.why.kept")}</small>}
-              {item.status === "failed" && item.why !== "gone" && <button type="button" className="nt-btn" onClick={() => onRetry(index)}>{t("notes.batch.retry")}</button>}
+              {!item.undo && item.status === "failed" && item.why && <small>{t(`notes.batch.why.${item.why}`)}</small>}
+              {!item.undo && item.status === "kept" && <small>{t("notes.batch.why.kept")}</small>}
+              {!item.undo && item.status === "failed" && item.why !== "gone" && <button type="button" className="nt-btn" onClick={() => onRetry(index)}>{t("notes.batch.retry")}</button>}
             </li>
           ))}
         </ol>

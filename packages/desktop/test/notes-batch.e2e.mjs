@@ -18,8 +18,8 @@ import { hostModules } from "../../server/src/module-host.ts";
 import { readPdfPages } from "../../server/src/pdf.ts";
 
 const WORDS = {
-  en: { title: /^Explain, into “ML”$/, matched: /Matches a page you have/, merge: "Tidy that page with it", into: /Tidy “L3 Linear regression” with it/, unsupported: /export it as a PDF/, scan: /A scan/, sends: /Sends the text of 3 files/, start: "Start (3)", running: /explaining 1 of 3 · “Intro”/, done: /^2 pages explained · 1 tidied$/, made: /explained “L01-Intro\.pdf” on this page/, undone: /2 pages went to the trash/, top: "Top level", web: "Web page", rows: /40 rows · 3 columns/, each: "Each file", states: ["Working", "Waiting", "Waiting"], explainedFrom: /from “L01-Intro\.pdf”/, again: "Explain again, today's way" },
-  zh: { title: /^讲解，放进《ML》下面$/, matched: /对上了你已有的一页/, merge: "用它整理那一页", into: /用它整理《L3 Linear regression》/, unsupported: /先导出成 PDF/, scan: /扫描件/, sends: /会把 3 份的字/, start: "开始（3 份）", running: /在讲第 1 \/ 3 份 · 《Intro》/, done: /^讲解了 2 页 · 整理了 1 页$/, made: /讲解了《L01-Intro\.pdf》/, undone: /2 页进了废纸篓/, top: "最上层", web: "网页", rows: /40 行 · 3 列/, each: "每一份", states: ["在讲", "排着", "排着"], explainedFrom: /讲解自《L01-Intro\.pdf》/, again: "按现在的写法重讲" },
+  en: { title: /^Explain, into “ML”$/, matched: /Matches a page you have/, merge: "Tidy that page with it", into: /Tidy “L3 Linear regression” with it/, unsupported: /export it as a PDF/, scan: /A scan/, sends: /Sends the text of 3 files/, start: "Start (3)", running: /explaining 1 of 3 · “Intro”/, done: /^2 pages explained · 1 tidied$/, made: /explained “L01-Intro\.pdf” on this page/, top: "Top level", web: "Web page", rows: /40 rows · 3 columns/, each: "Each file", states: ["Working", "Waiting", "Waiting"], explainedFrom: /from “L01-Intro\.pdf”/, again: "Explain again, today's way" },
+  zh: { title: /^讲解，放进《ML》下面$/, matched: /对上了你已有的一页/, merge: "用它整理那一页", into: /用它整理《L3 Linear regression》/, unsupported: /先导出成 PDF/, scan: /扫描件/, sends: /会把 3 份的字/, start: "开始（3 份）", running: /在讲第 1 \/ 3 份 · 《Intro》/, done: /^讲解了 2 页 · 整理了 1 页$/, made: /讲解了《L01-Intro\.pdf》/, top: "最上层", web: "网页", rows: /40 行 · 3 列/, each: "每一份", states: ["在讲", "排着", "排着"], explainedFrom: /讲解自《L01-Intro\.pdf》/, again: "按现在的写法重讲" },
 };
 
 /** A real PDF, one page per entry, each line under the one before (Helvetica, ASCII). An entry with no lines: a blank
@@ -75,11 +75,14 @@ for (const locale of ["en", "zh"]) {
       const tidy = request.tools.find((tool) => tool.name === "note_tidy");
       if (!tidy) return { reply: "" };
       runs.push(request.goal);
+      const reexplaining = runs.length === 4;
       await new Promise((resolve) => gates.push(resolve));
       const path = /the file (.+?)(?: \(a | on the page)/.exec(request.goal)[1];
       const page = /\[\[(.+?)\]\]/.exec(request.goal)[1];
-      const mine = String(await request.tools.find((tool) => tool.name === "note_read").execute({ page }, new AbortController().signal)).split("\n").filter((line) => line.startsWith("- "));
-      const text = [`![[${path.split("/").pop()}]]`, "", "## Covered", "", ...mine, `- The first key idea [[${path}${/\.pdf$/.test(path) ? "#page=2|p.2" : ""}]]`, "", "> [!explain] Explained", "> Like an open-book exam.", ""].join("\n");
+      const explaining = request.goal.startsWith("Explain");
+      const mine = explaining ? [] : String(await request.tools.find((tool) => tool.name === "note_read").execute({ page }, new AbortController().signal)).split("\n").filter((line) => line.startsWith("- "));
+      const explanation = explaining ? ["> [!explain] Explained", reexplaining ? "> Like an open-book exam with an index." : "> Like an open-book exam.", ""] : [];
+      const text = [`![[${path.split("/").pop()}]]`, "", "## Covered", "", ...mine, `- The first key idea [[${path}${/\.pdf$/.test(path) ? "#page=2|p.2" : ""}]]`, "", ...explanation].join("\n");
       return { reply: String(await tidy.execute({ text }, new AbortController().signal)) };
     } } });
     const stopModules = hostModules(home);
@@ -207,14 +210,18 @@ for (const locale of ["en", "zh"]) {
     assert.ok(apart(await phoneLine.locator(".nt-tidy-said").boundingBox(), await phoneLine.locator(".nt-tidy-acts").boundingBox()), "the line's words and buttons on a phone");
     assert.ok(await phone.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "nothing is wider than the phone");
     await shot(phone, "phone-done");
-    await phone.close();
-
-    // Taken back: the pages it made go to the trash, the merged page is as it was, the files stay.
+    // Undo the unchanged generation and the merge. The separately re-explained page is kept.
     await line.locator(".nt-btn", { hasText: locale === "zh" ? "撤回这一批" : "Undo the batch" }).click();
-    await until(() => readdirSync(join(root, "ML")).length === 1, "the made pages went");
+    const conflict = locale === "zh" ? /有 1 项无法撤回/ : /Undo incomplete\. Kept 1\./;
+    await until(async () => conflict.test(await line.locator(".nt-tidy-said").innerText()), "partial undo is explained");
+    assert.deepEqual(readdirSync(join(root, "ML")).sort(), ["Intro.md", "L3 Linear regression.md"]);
+    assert.match(readFileSync(join(root, "ML", "Intro.md"), "utf8"), /with an index/);
     assert.equal(readFileSync(join(root, "ML", "L3 Linear regression.md"), "utf8"), "- least squares: smallest sum of squared errors\n");
     assert.deepEqual(attachments(), ["L01-Intro.pdf", "L03-Linear.pdf", "L04-Logistic.pdf"]);
-    await page.locator(".tell, [role=status]").filter({ hasText: words.undone }).first().waitFor();
+    await phoneLine.locator(".nt-tidy-said").filter({ hasText: conflict }).waitFor();
+    assert.ok(apart(await phoneLine.locator(".nt-tidy-said").boundingBox(), await phoneLine.locator(".nt-tidy-acts").boundingBox()), "the undo result and buttons fit on a phone");
+    await shot(phone, "phone-undo");
+    await phone.close();
 
     // "Import": a CSV and a web page, to the top level. The page is kept as a text file; the CSV is read here.
     await page.goto(base + "/#p=note.list");
@@ -231,6 +238,17 @@ for (const locale of ["en", "zh"]) {
     const search = page.locator(".choice-menu .choice-search");
     await search.waitFor();
     assert.ok(await search.evaluate((input) => document.activeElement === input), "the cursor is in the search");
+    assert.equal(await search.getAttribute("role"), "combobox");
+    assert.equal(await search.evaluate((input) => input.closest('[role="listbox"]')), null);
+    await page.keyboard.press("Tab");
+    assert.ok(await imp.locator(".nt-batch-foot button").first().evaluate((button) => button === document.activeElement), "Tab advances to the next control");
+    assert.equal(await search.count(), 0);
+    await where.click();
+    await search.waitFor();
+    await page.keyboard.press("Shift+Tab");
+    assert.ok(await imp.locator("textarea").evaluate((input) => input === document.activeElement), "Shift+Tab goes to the previous control");
+    await where.click();
+    await search.waitFor();
     await page.keyboard.type("linear ml");
     assert.deepEqual(await page.locator(".choice-menu .choice-option").allInnerTexts(), ["ML / L3 Linear regression"]);
     await shot(page, "import-search");
@@ -242,6 +260,17 @@ for (const locale of ["en", "zh"]) {
     await page.locator(".choice-menu .choice-none").waitFor();
     assert.equal(await page.locator(".choice-menu .choice-option").count(), 0);
     await page.keyboard.press("Escape");
+    assert.ok(await where.evaluate((button) => document.activeElement === button), "Escape restores focus to the picker");
+    await page.setViewportSize({ width: 390, height: 800 });
+    await where.click();
+    await search.waitFor();
+    const popup = await page.locator(".choice-menu").boundingBox();
+    assert.ok(popup && popup.x >= 0 && popup.x + popup.width <= 390, "the search stays inside the narrow window");
+    const firstOption = await page.locator(".choice-option").first().boundingBox();
+    assert.ok(apart(await search.boundingBox(), firstOption), "the search and the options do not overlap");
+    await shot(page, "phone-import-search");
+    await page.keyboard.press("Escape");
+    await page.setViewportSize({ width: 1180, height: 790 });
     await where.click();
     await page.keyboard.type(words.top.slice(0, 3));
     await page.keyboard.press("Enter");

@@ -5,7 +5,7 @@
 import { Fragment, useEffect, useEffectEvent, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { CoreEvent, Proposal, Run } from "@zirma/protocol";
-import type { BatchState, HistoryEntry, NotePage, NotesSnapshot, PageDetail, Suggestion, TidyState } from "@zirma/module-notes/types";
+import type { BatchState, HistoryEntry, NotePage, NotesSnapshot, PageDetail, Suggestion, TidyState, UndoBatchAnswer } from "@zirma/module-notes/types";
 import { PAGE_ICONS } from "@zirma/module-notes/types";
 import { useClient } from "../../client.tsx";
 import { useNotesAddresses } from "./addresses.ts";
@@ -684,7 +684,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
     : tidy?.state === "running" || (starting?.page === at && !renamed) ? <TidyLine kind="running" merging={!!(tidy?.material || tidy?.pasted || offers[at]?.file || offers[at]?.added !== undefined)}
         explaining={tidy?.mode === "explain" && tidy.material ? fileName(tidy.material) : !tidy && offers[at]?.explain ? offers[at]?.file?.name : undefined} onStop={() => { if (tidy) void stopTidy(tidy); else if (starting?.id) void op("note.tidy_close", { id: starting.id }).then(() => setStarting(null)); }} />
     : tidy?.state === "done" ? <TidyLine kind="done" state={tidy} onOriginal={() => { if (tidy.entry) void showOriginal(tidy.entry); }} onUndo={() => void settleTidy("note.tidy_undo", tidy)} onClose={() => void op("note.tidy_close", { id: tidy.id })} />
-    : tidy?.state === "held" ? <TidyLine kind="held" altered={tidy.altered} explain={tidy.mode === "explain"} onDecline={() => void op("note.tidy_close", { id: tidy.id })} onApply={() => void settleTidy("note.tidy_apply", tidy)}
+    : tidy?.state === "held" ? <TidyLine kind="held" altered={tidy.altered} sourceProblem={tidy.sourceProblem || tidy.mode === "explain"} onDecline={() => void op("note.tidy_close", { id: tidy.id })} onApply={() => void settleTidy("note.tidy_apply", tidy)}
         onLook={() => { const look = () => void api.query<{ text?: string }>("note.held", { id: tidy.id }).then((found) => { if (found.text !== undefined) setSheet({ path: t("notes.tidy.heldTitle"), text: found.text }); }).catch((error: unknown) => tell.failed(error, { retry: look })); look(); }} />
     : tidy?.state === "failed" ? <TidyLine kind="failed" onAgain={() => void tidyNow()} onClose={() => void op("note.tidy_close", { id: tidy.id })} />
     : tidying.note?.page === at ? <TidyLine kind="note" text={tidying.note.text} onClose={() => tidying.setNote(null)} />
@@ -699,7 +699,11 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
     <BatchLine state={state}
       onStop={() => void op("note.batch_stop", { id: state.id }).then((answer) => { const run = (answer as { run?: string | null }).run; if (run) void api.cancel(run).catch((error: unknown) => tell.failed(error)); })}
       onGo={() => void op("note.batch_go", { id: state.id })}
-      onUndo={() => void op("note.batch_undo", { id: state.id }).then((answer) => { if ((answer as { ok?: boolean }).ok) tell.say({ text: t("notes.batch.undone", { n: (answer as { pages?: number }).pages ?? 0 }) }); })}
+      onUndo={() => void op("note.batch_undo", { id: state.id }).then((reply) => {
+        const answer = reply as UndoBatchAnswer;
+        if (answer.ok) tell.say({ text: t("notes.batch.undone", { n: answer.pages }) });
+        else if ("conflicts" in answer) tell.say({ text: t("notes.batch.undoPartial", { n: answer.conflicts.length }) });
+      })}
       onClose={() => void op("note.batch_close", { id: state.id })}
       onRetry={(index) => void op("note.batch_retry", { id: state.id, index })}
       onOpen={(id) => void openPage(id)} />

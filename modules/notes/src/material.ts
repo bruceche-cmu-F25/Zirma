@@ -223,16 +223,27 @@ function forget(world: World, libraryId: string, path: string): void {
 
 /** A file kept in the notes by its path in the library, or by its name alone when only one file has that name. */
 export function findMaterial(world: World, libraryId: string, ref: string): NoteFile | null {
-  const said = ref.trim().replace(/^!?\[\[|\]\]$/g, "").replace(/[#|].*$/, "").replace(/^\/+/, "");
+  const said = ref.trim().replace(/^!?\[\[|\]\]$/g, "").replace(/[#|].*$/, "").replace(/^\/+/, "").trim();
   if (!said) return null;
   const rows = world.db.prepare("SELECT path, kind, state, pages, cols FROM note_files WHERE library = ?").all(libraryId);
   const lower = said.toLowerCase();
-  const exact = rows.find((row) => (row.path as string).toLowerCase() === lower);
+  const exact = rows.find((row) => row.path === said);
+  const byPath = rows.filter((row) => (row.path as string).toLowerCase() === lower);
   const named = rows.filter((row) => nameOf(row.path as string).toLowerCase() === lower);
-  const row = exact ?? (named.length === 1 ? named[0] : null);
+  const matches = byPath.length ? byPath : named;
+  const row = exact ?? (matches.length === 1 ? matches[0] : null);
   if (!row) return null;
   const chars = Number(world.db.prepare("SELECT COALESCE(SUM(length(text)), 0) AS n FROM note_file_pages WHERE library = ? AND path = ?").get(libraryId, row.path)?.n ?? 0);
   return { path: row.path as string, kind: row.kind as NoteFile["kind"], state: row.state as FileState, pages: row.pages as number, ...(row.cols !== null && row.cols !== undefined ? { cols: Number(row.cols) } : {}), chars };
+}
+
+/** A reference to an already resolved file must name a location it actually has. A CSV can also cite its overview. */
+export function validMaterialCitation(file: NoteFile, ref: string): boolean {
+  if (file.state !== "read") return false;
+  const fragment = ref.split("|", 1)[0].trim().split("#").slice(1).join("#");
+  if (!fragment) return file.kind !== "pdf";
+  const match = (file.kind === "pdf" ? /^page=([1-9]\d*)$/ : /^row=([1-9]\d*)$/).exec(fragment);
+  return file.kind !== "text" && !!match && Number(match[1]) <= file.pages;
 }
 
 /** The pages that link or embed a file (`![[第20讲 课件.pdf]]`, `[[Attachments/第20讲 课件.pdf#page=3]]`): a link
@@ -252,10 +263,12 @@ export interface MaterialHit { path: string; kind: NoteFile["kind"]; page: numbe
 
 /** Words searched for in the files' text, as pages are searched (domain.ts `wordsMatch`). At most three pages of one
  * file come back, the best first. */
-export function searchMaterials(world: World, libraryId: string, query: string, limit = 10): MaterialHit[] {
+export function searchMaterials(world: World, libraryId: string, query: string, limit = 10, files?: ReadonlySet<string>): MaterialHit[] {
   const match = wordsMatch("note_file_text", ["body"], query);
   if (!match) return [];
-  const rows = world.db.prepare(`SELECT path, page, body FROM note_file_text WHERE library = ? AND ${match.where} LIMIT ?`).all(libraryId, ...match.params, limit * 6);
+  const scope = files ? " AND path IN (SELECT value FROM json_each(?))" : "";
+  const rows = world.db.prepare(`SELECT path, page, body FROM note_file_text WHERE library = ? AND (${match.where})${scope} LIMIT ?`)
+    .all(libraryId, ...match.params, ...(files ? [JSON.stringify([...files])] : []), limit * 6);
   const lower = match.terms.map((term) => term.toLowerCase());
   const perFile = new Map<string, number>();
   const hits: MaterialHit[] = [];

@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { CORE_MIGRATIONS, openWorld, submitRun, withCoreContext, type World } from "@zirma/core";
 import { jobProfiles } from "@zirma/module-kit";
 import {
-  applyHeld, askTidy, createNotesModule, indexLibrary, lineWords, missingOwn, ownLines, readMaterialNow, startTidy, TIDY_PROFILE, tidyStarted, tidyStates, undoTidy,
+  applyHeld, askTidy, createNotesModule, indexLibrary, lineWords, missingOwn, ownLines, readMaterialNow, setTidyRules, startTidy, TIDY_PROFILE, tidyStarted, tidyStates, undoTidy,
   type ReadPdf,
 } from "../src/index.ts";
 
@@ -23,10 +23,10 @@ const MERGED = [
   "- 找一条线把两类分开，要离两边最远",
   `- 超平面写成 w·x + b = 0 ${src(3)}`,
   "- margin = 2/||w||  ??为什么是这个",
-  `  - 支持向量上 |w·x+b| = 1，两边各 1/‖w‖ ${src(5)}`,
+  `  - 支持向量上 |w·x+b| = 1，两边各 1/‖w‖ ${src(2)}`,
   "", "## 核函数", "",
   "- RBF 核的 γ 越大越平滑",
-  `  - 对不上：课件写 γ 越大，边界越弯 ${src(25)}`,
+  `  - 对不上：课件写 γ 越大，边界越弯 ${src(3)}`,
   "", "## 其它", "", "- 作业 6 下周三交", "",
 ].join("\n");
 
@@ -53,8 +53,8 @@ function setup() {
   const tools = jobProfiles(world, [module])[TIDY_PROFILE].tools;
   const tool = (name: string) => tools.find((one) => one.name === name)!;
   let n = 0;
-  const newRun = () => {
-    const run = submitRun(world, { requestId: `run-${++n}`, goal: "tidy", profile: TIDY_PROFILE }).run.id;
+  const newRun = (goal = "tidy") => {
+    const run = submitRun(world, { requestId: `run-${++n}`, goal, profile: TIDY_PROFILE }).run.id;
     world.db.prepare("UPDATE core_runs SET state = 'running', lease_owner = 'test', lease_until = ? WHERE id = ?").run(new Date(Date.now() + 60_000).toISOString(), run);
     return run;
   };
@@ -95,7 +95,7 @@ test("merging with a file: the run is told the file and may read it, and only it
   assert.ok(asked.ok);
   assert.match(asked.goal, /with the file Attachments\/第20讲 课件\.pdf \(a PDF of 3 pages\)/);
   assert.match(asked.goal, /note_material_read/);
-  assert.match(asked.goal, /\[\[Attachments\/第20讲 课件\.pdf#page=N\|p\.N\]\]/);
+  assert.match(asked.goal, /\[\[path\/to\/file\.pdf#page=N\|p\.N\]\]/);
   assert.match(asked.goal, /对不上：/);
   const run = newRun();
   tidyStarted(world, asked.id, run);
@@ -106,6 +106,9 @@ test("merging with a file: the run is told the file and may read it, and only it
   // Another run, or one without a file on its permit, reads nothing.
   assert.match(as(newRun(), "note_material_read", {}), /not asked to merge a file/);
 
+  const badSources = MERGED.replace(src(2), src(999)).replace(src(3), "");
+  assert.match(as(run, "note_tidy", { text: badSources }), /^Not written yet: 2 lines/);
+  assert.equal(file(), MINE);
   assert.match(as(run, "note_tidy", { text: MERGED }), /^Written/);
   assert.equal(file(), MERGED.replace(/\n+$/, "\n"));
   const state = tidyStates(world).find((one) => one.id === asked.id)!;
@@ -133,15 +136,20 @@ test("a merge that changed a line of the user's is not written: it waits, saying
 
 test("words pasted into a page with notes are merged the same way: the pasted lines may change, the user's may not", () => {
   const { world, library, page, file, newRun, as } = setup();
-  const pasted = "老师补充：软间隔\n松弛变量 ξ 允许越过间隔";
+  const pasted = "老师补充：软间隔\n松弛变量 ξ 允许越过间隔\n" + "一段很长的补充材料。\n".repeat(2200) + "最后一行";
   writeFileSync(join(library.root, "机器学习", "第 20 讲.md"), `${MINE}${pasted}\n`);
   indexLibrary(world, library);
+  setTidyRules(world, "整理时保留专业术语。\n".repeat(420));
   const asked = askTidy(world, library, { page, fp: library.read(page)!.fp, pasted }, "zh");
   assert.ok(asked.ok);
-  assert.match(asked.goal, /<pasted>\n老师补充：软间隔/);
-  assert.doesNotMatch(asked.goal, /note_material_read/);
-  const run = newRun();
+  assert.doesNotMatch(asked.goal, /<pasted>/);
+  assert.match(asked.goal, /note_material_read/);
+  const run = newRun(asked.goal);
   tidyStarted(world, asked.id, run);
+  assert.match(as(run, "note_material_read", {}), /<pasted>\n老师补充：软间隔/);
+  assert.match(as(run, "note_material_read", {}), /Read more with offset: 20000/);
+  assert.match(as(run, "note_material_read", { offset: 20_000 }), /最后一行\n<\/pasted>$/);
+  assert.match(as(newRun(), "note_material_read", {}), /not asked to merge a file/);
   assert.match(as(run, "note_tidy", { text: `${MERGED}\n## 软间隔\n\n- 松弛变量 ξ 允许越过间隔（老师补充）\n` }), /^Written/);
   assert.match(file(), /## 软间隔/);
   assert.equal(tidyStates(world).find((one) => one.id === asked.id)?.own, 4);

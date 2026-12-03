@@ -15,6 +15,8 @@ import { updateSettings } from "@zirma/core";
 import { createNotesModule } from "@zirma/module-notes";
 import { createHttpServer, openHome } from "@zirma/server";
 
+import { readPdfPages } from "../../server/src/pdf.ts";
+
 // Each page has a line in the app's language and one in the other, so a translation goes both ways.
 const WORDS = {
   en: {
@@ -169,6 +171,9 @@ for (const locale of ["en", "zh"]) {
     await shot(page, "explain-working");
     release();
     await card.locator(".nt-answer-text", { hasText: words.explanation }).waitFor();
+    const printed = (await readPdfPages(await page.pdf({ format: "A4" }))).pages.join(" ").replace(/\s+/g, " ");
+    assert.ok(printed.includes(plain(words.lines[0])), "printing keeps the note's words");
+    assert.ok(!printed.includes(words.explanation), "printing leaves out the answer until it is added");
     await page.waitForTimeout(400);
     assert.equal(await bar.locator(".ask-card").count(), 0, "the answer is under the words, not in the card over the bar");
     assert.ok(await marked.count() > 0, "still marked while the answer is open");

@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CORE_MIGRATIONS, openWorld, submitRun, withCoreContext, type World } from "@zirma/core";
 import { jobProfiles, runTools, type ModuleServices } from "@zirma/module-kit";
-import { askConnect, connectFailed, connectStarted, connectStates, createNotesModule, movePage, retryConnect, scopeFor, unsourcedConnect } from "../src/index.ts";
+import { askConnect, connectFailed, connectStarted, connectStates, createNotesModule, movePage, retryConnect, scopeFor } from "../src/index.ts";
 
 const SCOPE = { title: "规整：机器学习", pages: ["机器学习/第 1 讲", "机器学习/第 2 讲"] };
 
@@ -23,6 +23,7 @@ async function setup() {
   put("机器学习.md", "一门课。\n");
   put("机器学习/第 1 讲.md", "线性回归：最小二乘。\n\n![[L1 slides.pdf]]\n");
   put("机器学习/第 2 讲.md", "支持向量机：间隔最大。?? 为什么只看支持向量\n");
+  put("第 2 讲.md", "这是另一个课程的同名笔记。\n");
   put("机器学习/第 3 讲.md", "决策树：信息增益。\n");
   put("Attachments/L1 slides.pdf", "%PDF\n线性回归的损失是平方误差：把每个点到直线的竖直距离平方以后加起来，越小越好。\f梯度下降一步一步走：每一步朝着损失下降最快的方向挪一点，步子大小由学习率决定。");
   put("Attachments/L3 slides.pdf", "%PDF\n决策树按信息增益分裂：每次挑一个让两边最纯的问题，一直问到叶子里只剩一类为止。");
@@ -56,6 +57,7 @@ test("in a conversation about some pages, search, read and list stay within them
   assert.match(await chat(run, "note_read", { page: "机器学习/第 3 讲" }), /is not among the pages this conversation is about/);
   assert.match(await chat(run, "note_read", { page: "L3 slides.pdf" }), /is not among the pages/);
   assert.match(await chat(run, "note_read", { page: "[[机器学习/第 2 讲]]" }), /支持向量机/);
+  assert.match(await chat(run, "note_read", { page: "第 2 讲" }), /is not among the pages/);
   assert.match(await chat(run, "note_read", { page: "L1 slides.pdf", pages: "2" }), /梯度下降/);
   assert.match(await chat(run, "note_read", { page: "机器学习/第 3 讲", outside: true }), /决策树/);
   const listed = await chat(run, "note_list", {});
@@ -88,16 +90,17 @@ test("saving a conversation: a line without a source is sent back, the page is w
 
   const page = [
     "## 一句话", "", "- 前两讲：线性回归和支持向量机 [[机器学习/第 1 讲]]", "",
-    "## 骨架", "", "- 线性回归的损失是平方误差 [[L1 slides.pdf#page=1|p.1]]", "  - 间隔最大 [[第 2 讲]]", "",
+    "## 骨架", "", "- 线性回归的损失是平方误差 [[L1 slides.pdf#page=1|p.1]]", "  - 间隔最大 [[机器学习/第 2 讲]]", "",
     "## 你问过的", "", "- 为什么只看支持向量：别的点乘子是零（对话）",
   ].join("\n");
   const loose = `${page}\n- 很重要的一行\n- 决策树也要看 [[机器学习/第 3 讲]]`;
-  assert.deepEqual(unsourcedConnect(loose, { title: "", pages: new Set(SCOPE.pages), files: new Set(["Attachments/L1 slides.pdf"]) }), ["- 很重要的一行", "- 决策树也要看 [[机器学习/第 3 讲]]"]);
   assert.match(await job(run, "note_connect_write", { text: loose }), /^Not written yet: 2 line\(s\) end with no source[\s\S]*"- 很重要的一行"/);
+  const badLinks = "- 同名页 [[第 2 讲]]\n- 不存在的页码 [[L1 slides.pdf#page=999|p.999]]";
+  assert.match(await job(run, "note_connect_write", { text: badLinks }), /^Not written yet: 2 line\(s\)/);
   assert.match(await job(run, "note_connect_write", { text: page }), /^Wrote \[\[机器学习\/机器学习 · 体系\]\]\.$/);
   const written = readFileSync(join(root, "机器学习", "机器学习 · 体系.md"), "utf8");
   assert.match(written, new RegExp(`别的点乘子是零 \\[对话\\]\\(#p=core\\.chat&c=${talk.conversationId}\\)`));
-  assert.match(written, /间隔最大 \[\[第 2 讲\]\]/);
+  assert.match(written, /间隔最大 \[\[机器学习\/第 2 讲\]\]/);
   assert.match(await job(run, "note_connect_write", { text: page }), /^You were not asked/, "once");
   assert.deepEqual(connectStates(world).map((one) => [one.state, one.page, one.dropped]), [["done", "机器学习/机器学习 · 体系", 0]]);
   const history = world.db.prepare("SELECT actor, extra FROM note_history WHERE page = ?").get("机器学习/机器学习 · 体系")!;

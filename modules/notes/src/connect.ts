@@ -11,7 +11,7 @@
 import { conversationWords, newId, recordDomainEvent, runScope, SCOPE_PAGES, type Migration, type World } from "@zirma/module-kit";
 import { createPage, getPage } from "./domain.ts";
 import { ZIRMA_DIR, type Library } from "./library.ts";
-import { findMaterial } from "./material.ts";
+import { findMaterial, validMaterialCitation } from "./material.ts";
 import type { ConnectState } from "./types.ts";
 
 export const CONNECT_MIGRATIONS: Migration[] = [{
@@ -49,8 +49,6 @@ export interface ReadScope {
   pages: ReadonlySet<string>;
   /** The files put in those pages, by their path in the library. */
   files: ReadonlySet<string>;
-  /** The names the pages had when the conversation began, for a page renamed since: still in it by its old name. */
-  before?: ReadonlySet<string>;
 }
 
 /** The files a page puts in it (`![[x.pdf]]`, `[[x.csv]]`), by their path in the library: those that were read. */
@@ -90,21 +88,18 @@ export function scopeFor(world: World, libraryId: string, run: string | null): R
   if (!asked) return null;
   // A page renamed or moved since the conversation began is still in it, under its new name.
   const pages = [...new Set(asked.pages.map((page) => currentPage(world, page) ?? page))].filter((page) => !page.startsWith(`${ZIRMA_DIR}/`));
-  return { title: asked.title, pages: new Set(pages), files: filesIn(world, libraryId, pages), before: new Set(asked.pages) };
+  return { title: asked.title, pages: new Set(pages), files: filesIn(world, libraryId, pages) };
 }
 
-/** Whether a page or file named the way a model names it (`[[x]]`, `x|alias`, `x#Heading`) is in the scope. */
-export function inScope(scope: ReadScope, ref: string): boolean {
+/** Resolve the reference to the page that will actually be read, before checking its scope. */
+export function scopedPage(world: World, scope: ReadScope, ref: string): string | null {
   const name = ref.replace(/^!?\[\[|\]\]$/g, "").replace(/[#|].*$/, "").replace(/^\/+/, "").trim();
-  if (scope.pages.has(name) || scope.before?.has(name)) return true;
-  const lower = name.toLowerCase();
-  for (const file of scope.files) {
-    const path = file.toLowerCase();
-    if (path === lower || path.endsWith(`/${lower}`)) return true;
-  }
-  // A page named by its title alone, as links often are.
-  for (const page of scope.pages) if (page.split("/").pop()!.toLowerCase() === lower) return true;
-  return false;
+  const exact = currentPage(world, name);
+  if (exact) return scope.pages.has(exact) ? exact : null;
+  if (!name || name.includes("/")) return null;
+  const matches = world.db.prepare("SELECT id FROM note_pages WHERE file = 1 AND lower(title) = lower(?) LIMIT 2").all(name);
+  const id = matches.length === 1 ? matches[0].id as string : null;
+  return id && scope.pages.has(id) ? id : null;
 }
 
 /* ── Saving as a page ── */
@@ -230,7 +225,7 @@ export function settleConnects(world: World): void {
 }
 
 /** The lines of a page that end with no source within the scope: the lines code sends back. */
-export function unsourcedConnect(text: string, scope: ReadScope): string[] {
+function unsourcedConnect(text: string, valid: (ref: string) => boolean): string[] {
   const out: string[] = [];
   let fenced = false;
   for (const line of text.split("\n")) {
@@ -239,7 +234,7 @@ export function unsourcedConnect(text: string, scope: ReadScope): string[] {
     if (fenced || !trimmed || /^#{1,6}\s/.test(trimmed) || /^[-*_]{3,}$/.test(trimmed) || /^>?\s*$/.test(trimmed)) continue;
     if (FROM_CHAT.test(trimmed)) continue;
     const last = /\[\[([^\]]+)\]\][\s.。]*$/.exec(trimmed);
-    if (last && inScope(scope, last[1])) continue;
+    if (last && valid(last[1])) continue;
     out.push(trimmed);
   }
   return out;
@@ -253,7 +248,11 @@ export function connectWrite(world: World, library: Library, libraryId: string, 
   if (!permit) return "You were not asked to save a conversation here; nothing was written.";
   if (permit.page) return `The page was written already: [[${permit.page}]].`;
   const scope = scopeFor(world, libraryId, run)!;
-  const loose = unsourcedConnect(input.text, scope);
+  const loose = unsourcedConnect(input.text, (ref) => {
+    if (!/\.(pdf|txt|csv)$/i.test(ref.split(/[#|]/, 1)[0].trim())) return scopedPage(world, scope, ref) !== null;
+    const file = findMaterial(world, libraryId, ref);
+    return !!file && scope.files.has(file.path) && validMaterialCitation(file, ref);
+  });
   if (loose.length && permit.tries < CONNECT_TRIES) {
     world.tx((db) => db.prepare("UPDATE note_connect SET tries = tries + 1 WHERE id = ?").run(permit.id));
     return [
