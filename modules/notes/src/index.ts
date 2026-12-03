@@ -15,7 +15,8 @@ import {
   setIcon, setLibrary, setLibraryError, setTaskChecked, syncLibrary, taskChanges, trashPage, tryIndexFiles,
 } from "./domain.ts";
 import { Library, LibraryError } from "./library.ts";
-import { PAGE_ICONS, type NotePage, type NotesSnapshot, type NotesSnapshotPatch } from "./types.ts";
+import { PAGE_ICONS, type NotesSnapshot } from "./types.ts";
+import { diffNotes } from "./snapshot-patch.ts";
 import { LAYER_MIGRATIONS } from "./layer-store.ts";
 import {
   aboutId, adoptPage, ensureAbout, decideSuggestion, forgetFact, keepPage, keptDetail, memoryStates, openSuggestions, rejectLine, rememberFromNotes,
@@ -112,27 +113,6 @@ export function aboutForRun(text: string, max = ABOUT_MAX): string {
     size += line.length + 1;
   }
   return [NOTE, ...kept].join("\n").trim();
-}
-
-/** Most updates change one page's first line or time. A library switch or large change sends a new directory. */
-function snapshotPatch(before: NotesSnapshot, after: NotesSnapshot): NotesSnapshotPatch | null {
-  if (before.library.id !== after.library.id) return null;
-  const { pages, ...snapshot } = after;
-  const previous = new Map(before.pages.map((page) => [page.id, page]));
-  const upsert: NotesSnapshotPatch["upsert"] = [];
-  for (const [at, page] of pages.entries()) {
-    const old = previous.get(page.id);
-    previous.delete(page.id);
-    if (!old || !samePage(old, page)) upsert.push({ at, page });
-    if (upsert.length > 128) return null;
-  }
-  if (upsert.length + previous.size > 128) return null;
-  return { snapshot, upsert, remove: [...previous.keys()] };
-}
-
-function samePage(a: NotePage, b: NotePage): boolean {
-  return a.title === b.title && a.parent === b.parent && a.file === b.file && a.zirma === b.zirma && a.icon === b.icon
-    && a.first === b.first && a.mtime === b.mtime && a.rank === b.rank;
 }
 
 export function createNotesModule(options: NotesOptions): ZirmaModule & {
@@ -895,7 +875,7 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & {
       },
     }),
     snapshot,
-    snapshotPatch: (before, after) => snapshotPatch(before as NotesSnapshot, after as NotesSnapshot),
+    snapshotPatch: (before, after) => diffNotes(before as NotesSnapshot, after as NotesSnapshot),
     // Whether its passes are running is the runs' to say.
     snapshotAfter: ["run."],
     sync: {
