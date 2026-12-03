@@ -154,7 +154,7 @@ export function createClient(transport: Transport = browser) {
      * home node leaves those snapshots out when they still say the same. `have: null`: no snapshots at all. */
     state: (have?: Readonly<Record<string, string>> | null) => {
       const held = have ? Object.entries(have).map(([id, revision]) => `${encodeURIComponent(id)}.${encodeURIComponent(revision)}`).join(",") : "";
-      return call<StateResponse>(`/api/state${have === null ? "?modules=0" : held ? `?have=${held}` : ""}`);
+      return call<StateResponse>(`/api/state${have === null ? "?modules=0" : held ? `?have=${held}&patch=note` : ""}`);
     },
     /** Without a conversation id, the run starts a new conversation, made with `tuning` when one was picked.
      * `context`: the page it was asked from. */

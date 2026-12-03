@@ -1869,6 +1869,7 @@ export const zh = {
   "page.notes": "笔记",
   "notes.sum": "{n} 页",
   "notes.sum.none": "还没有页面",
+  "notes.moreRecent": "更多最近笔记",
   "notes.recent": "最近",
   "notes.back": "回到《{to}》",
   "notes.backRecent": "回到最近",

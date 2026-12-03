@@ -498,6 +498,8 @@ export interface ProposalResponse { proposal: Proposal; replayed: boolean; run?:
 export interface Area { id: string; name: string; k: string; sample: boolean }
 /** Something the user said about how they like things; Zirma reads all of them each run (core preferences.ts). */
 export interface Preference { id: string; text: string; by: "user" | "alfred"; createdAt: string; updatedAt: string }
+export interface ModuleSnapshotPatch { from: string; changes: unknown }
+
 export interface StateResponse {
   protocol: typeof PROTOCOL_VERSION;
   /** Development-session access for the caller. Older home nodes omit this. */
@@ -520,6 +522,8 @@ export interface StateResponse {
    * again with `?have=<id>.<revision>,…` is not sent the snapshots it names; `?modules=0` leaves them all out (and
    * the revisions with them). Older home nodes omit this and always send every snapshot. */
   revisions?: Record<string, string>;
+  /** Changes to snapshots explicitly requested with `?patch=<id>,…` and based on the named revision. */
+  modulePatches?: Record<string, ModuleSnapshotPatch>;
   /** The views devices can open, by module id. */
   views: Record<string, Array<{ id: string; title: string }>>;
   /** The user's areas, in their order. */

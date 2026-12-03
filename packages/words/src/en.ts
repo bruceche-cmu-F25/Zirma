@@ -1870,6 +1870,7 @@ export const en: Record<keyof typeof zh, string> = {
   "page.notes": "Notes",
   "notes.sum": "{n} {n|page|pages}",
   "notes.sum.none": "No pages yet",
+  "notes.moreRecent": "More recent notes",
   "notes.recent": "Recent",
   "notes.back": "Back to “{to}”",
   "notes.backRecent": "Back to Recent",
