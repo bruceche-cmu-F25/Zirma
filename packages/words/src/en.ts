@@ -1866,6 +1866,7 @@ export const en: Record<keyof typeof zh, string> = {
   "notes.uploading": "Adding to the note",
   "notes.uploadFailed": "Not added: {why}",
   "notes.openFile": "Open the file",
+  "notes.image.resize": "Image width",
   "nav.back": "Back to the pages",
   "page.notes": "Notes",
   "notes.sum": "{n} {n|page|pages}",

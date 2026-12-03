@@ -12,12 +12,12 @@ import { keymap } from "prosemirror-keymap";
 import type { Node as PmNode } from "prosemirror-model";
 import { EditorState, Plugin, TextSelection, type Command } from "prosemirror-state";
 import { EditorView, type NodeView } from "prosemirror-view";
-import { assignSources, blanksBefore, compose, parsePage, writeBlocks, type ParsedPage } from "@zirma/module-notes/markdown";
+import { assignSources, blanksBefore, compose, isImageName, parsePage, writeBlocks, type ParsedPage } from "@zirma/module-notes/markdown";
 import type { PageDetail, Suggestion } from "@zirma/module-notes/types";
 import { blocksToDoc, docToBlocks, flattenLists, schema } from "./schema.ts";
 import { Fragment, Slice } from "prosemirror-model";
 import { likeliestBlock, placeEdits, suggestionCard, suggestKey, suggestPlugin } from "./suggest.ts";
-import { AtomView, fileUrl, isFileName, linkName, putFiles, showTask, tasksKey, tasksPlugin, WikiView, type PageContext } from "./embeds.ts";
+import { embedView, fileUrl, isFileName, linkName, putFiles, showTask, tasksKey, tasksPlugin, type PageContext } from "./embeds.ts";
 import { CalloutView, cellAt, Overlays, runSlash, slashItems, slashQuery, tableCommands } from "./blocks.tsx";
 import { t } from "../../i18n/index.ts";
 import { useNotesAddresses } from "./addresses.ts";
@@ -25,6 +25,26 @@ import { askedKey, askedPlugin, insertAfterAsked, replaceAsked, selectedSource, 
 import { fileTarget, studyPlugin } from "./study.ts";
 import type { Attached } from "./embeds.ts";
 import { filesOf } from "./Batch.tsx";
+import { REVEAL_CARET, revealInScroll } from "../../viewport.ts";
+
+function revealCaret(view: EditorView): boolean {
+  if (!document.documentElement.hasAttribute("data-keyboard")) return false;
+  const scroll = view.dom.closest<HTMLElement>(".workspace[data-phone] .nt-scroll");
+  if (!scroll) return false;
+  const { selection } = view.state;
+  if (selection instanceof TextSelection) {
+    const caret = view.coordsAtPos(selection.head);
+    revealInScroll(scroll, caret);
+    const { node } = view.domAtPos(selection.head);
+    const table = (node instanceof Element ? node : node.parentElement)?.closest(".nt-table");
+    if (table) {
+      const bounds = table.getBoundingClientRect();
+      if (caret.left < bounds.left) table.scrollLeft += caret.left - bounds.left;
+      else if (caret.right > bounds.right) table.scrollLeft += caret.right - bounds.right;
+    }
+  }
+  return true;
+}
 
 export type SaveState =
   | { kind: "saved" }
@@ -407,8 +427,8 @@ export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, 
       nodeViews: {
         item: (node, v, getPos) => new ItemView(node, v, getPos, editable),
         callout: (node, v, getPos) => new CalloutView(node, v, getPos, editable),
-        wiki: (node) => new WikiView(node, context()),
-        atom: (node) => new AtomView(node, context()),
+        wiki: (node, v, getPos) => embedView(node, context(), v, getPos),
+        atom: (node, v, getPos) => embedView(node, context(), v, getPos),
       },
       handleClickOn(_view, _pos, node) {
         if (node.type !== schema.nodes.wiki) return false;
@@ -417,8 +437,9 @@ export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, 
         // A line's `p.12` opens that page of the file itself (WikiView), not the whole file.
         if (!node.attrs.embed && fileTarget(node.attrs.target as string)) return true;
         if (isFileName(name)) {
-          if (!node.attrs.embed || !/\.(png|jpe?g|gif|webp|avif|bmp)$/i.test(name)) window.open(fileUrl(name, detail.id), "_blank", "noopener,noreferrer");
-          return !node.attrs.embed || !/\.(png|jpe?g|gif|webp|avif|bmp)$/i.test(name);
+          if (node.attrs.embed && isImageName(name)) return false;
+          window.open(fileUrl(name, detail.id), "_blank", "noopener,noreferrer");
+          return true;
         }
         linkTo.current(node.attrs.target as string);
         return true;
@@ -427,6 +448,11 @@ export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, 
         // The cursor left the words (for the bar under the page, say): they are saved now, so a question asked
         // next is about the page as it stands.
         blur() { void flush(); return false; },
+        [REVEAL_CARET](view, event) {
+          if (!revealCaret(view)) return false;
+          event.preventDefault();
+          return true;
+        },
         // A link in the words opens, in a new tab, as it does on a page you read.
         click(_view, event) {
           const link = (event.target as Element).closest?.("a.nt-link, a.nt-file") as HTMLAnchorElement | null;
@@ -436,6 +462,7 @@ export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, 
           return true;
         },
       },
+      handleScrollToSelection: revealCaret,
       handlePaste(view, event) {
         if (!editable) return false;
         const files = [...(event.clipboardData?.files ?? [])];
