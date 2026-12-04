@@ -12,6 +12,7 @@
  */
 import { createRequire } from "node:module";
 import { existsSync, statSync } from "node:fs";
+import { userShell } from "./user-shell.ts";
 
 /** The part of node-pty this uses. */
 interface Pty {
@@ -94,10 +95,7 @@ export class Terminals {
     if (existing) this.#open.delete(id);
     if (this.#open.size >= MAX_TERMINALS) throw new TerminalError("too_many", "Too many terminals are open; close one first");
     if (!existsSync(cwd) || !statSync(cwd).isDirectory()) throw new TerminalError("invalid", "The session's folder is not there");
-    const shell = process.env.SHELL && existsSync(process.env.SHELL) ? process.env.SHELL : "/bin/zsh";
-    const env: Record<string, string> = {};
-    // The user's own environment, without what is only Zirma's.
-    for (const [key, value] of Object.entries(process.env)) if (value !== undefined && !/^(ZIRMA_|ISOCLINE_|ALFRED_|ELECTRON_)/.test(key)) env[key] = value;
+    const { shell, env } = userShell();
     Object.assign(env, { TERM: "xterm-256color", COLORTERM: "truecolor", ...(env.LANG || env.LC_ALL ? {} : { LANG: "en_US.UTF-8" }) });
     // A login shell: the home node may have been started by the system with a bare PATH; the user's profile sets theirs.
     const pty = this.#module().spawn(shell, ["-l"], { name: "xterm-256color", cols: size(dimensions.cols, 100, 500), rows: size(dimensions.rows, 28, 300), cwd, env });

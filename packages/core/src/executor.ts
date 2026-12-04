@@ -9,7 +9,7 @@
 import { existsSync } from "node:fs";
 import { withCoreContext } from "./context.ts";
 import { getConversation, type ThinkingLevel } from "./conversations.ts";
-import { getProject, listProjects, type SessionMode } from "./projects.ts";
+import { findProject, listProjects, type SessionMode } from "./projects.ts";
 import { commandAllowed, simpleCommand, normalizeCommand, sessionPermissions } from "./shell.ts";
 import { appendEvent, onEvents, recordDomainEvent } from "./events.ts";
 import { listRunFiles, type FileInfo } from "./files.ts";
@@ -220,7 +220,7 @@ async function drive(world: World, run: Run, engine: EnginePort, options: Execut
   if (!!profile.workspace !== !!conversation.projectId) return finishRun(world, run.id, options.owner, { status: "failed", error: "wrong_profile" });
   let workspace: Workspace | undefined;
   if (conversation.projectId) {
-    const project = (() => { try { return getProject(world, conversation.projectId!); } catch { return null; } })();
+    const project = findProject(world, conversation.projectId!);
     if (!project?.trustedAt) return finishRun(world, run.id, options.owner, { status: "failed", error: "project_unavailable" });
     // A session started in a worktree works there; once that worktree is gone (archived), it works nowhere.
     if (conversation.worktree && !existsSync(conversation.worktree)) return finishRun(world, run.id, options.owner, { status: "failed", error: "worktree_missing" });

@@ -71,11 +71,11 @@ export class WebAccess {
   readonly #readers: readonly ReaderProvider[];
   /** Services that said their limit was reached, and on which day: they go last for the rest of that day. */
   readonly #limited = new Map<string, string>();
-  /** The connectors' search tools, once the home node has its connectors (cli.ts sets this). */
-  connectors: ConnectorSearch | null = null;
-  /** The API keys of model providers the user added under Models, for the services that search with one (cli.ts
-   * sets this). Only a plain API key comes back, never a subscription sign-in (docs/design/web.md §4.6). */
-  modelKeys: ModelKeys | null = null;
+  /** The connectors' search tools. */
+  readonly connectors: ConnectorSearch | null;
+  /** The API keys of model providers the user added under Models, for the services that search with one. Only a plain
+   * API key comes back, never a subscription sign-in (docs/design/web.md §4.6). */
+  readonly modelKeys: ModelKeys | null;
 
   constructor(options: { dataDir: string; secrets: Pick<SecretStore, "get" | "set" | "delete">; providers?: readonly SearchProvider[]; readers?: readonly ReaderProvider[]; connectors?: ConnectorSearch; modelKeys?: ModelKeys }) {
     this.#dir = options.dataDir;

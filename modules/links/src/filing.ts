@@ -267,7 +267,7 @@ export function filePassRun(world: World, clock: JobClock): JobRun | null {
   }
   const due = filePassDue(world, now);
   if (!due) return null;
-  const locale: Locale = userLocale(world) === "zh" ? "zh" : "en";
+  const locale: Locale = userLocale(world);
   const passId = beginFilePass(world, due, now);
   const giveUp = () => { finishFilePass(world, passId, now, { failed: true }); };
   let goal: string;

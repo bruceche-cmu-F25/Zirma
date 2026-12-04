@@ -79,7 +79,7 @@ export function startTidy(world: World, notes: { library: Library; id: string },
   // the page stays the link it is.
   const read = library.read(input.id);
   if (read && onlyAddress(read.text) && !host.webOn) return { ok: false, reason: "web_off" };
-  const locale = userLocale(world) === "zh" ? "zh" : "en";
+  const locale = userLocale(world);
   // Merging a file into the page (notes-study.md 3): it must have words to merge. A scan, a file too big or one that
   // would not open is said, not sent.
   if (input.material === null) return { ok: false, reason: "gone" };
@@ -180,7 +180,7 @@ export function notesRoutes(notes: NotesRoutesOptions): ModuleRoute[] {
       handle({ world, body, startJob }) {
         const { id } = notes.library(world);
         if (body.library !== id) return { status: 409, json: { ok: false, reason: "library" } };
-        const locale = userLocale(world) === "zh" ? "zh" : "en";
+        const locale = userLocale(world);
         return startConnect(world, askConnect(world, { ...body, parent: body.parent || null }, locale), locale, startJob);
       },
     }),
@@ -189,7 +189,7 @@ export function notesRoutes(notes: NotesRoutesOptions): ModuleRoute[] {
     defineRoute<{ id: string }>({
       method: "POST", path: "/api/notes/connect/retry", access: "device", body: { json: Type.Object({ id: Type.String({ minLength: 1, maxLength: 64 }) }) },
       handle({ world, body, startJob }) {
-        const locale = userLocale(world) === "zh" ? "zh" : "en";
+        const locale = userLocale(world);
         return startConnect(world, retryConnect(world, body.id, locale), locale, startJob);
       },
     }),
@@ -204,7 +204,7 @@ export function notesRoutes(notes: NotesRoutesOptions): ModuleRoute[] {
         for (const item of body.items) await notes.readFile(world, item.path).catch(() => null);
         const answer = refusing(() => startBatch(world, library, body));
         if (answer.ok) {
-          const locale = userLocale(world) === "zh" ? "zh" : "en";
+          const locale = userLocale(world);
           const run = nextBatchRun(world, library, id, locale);
           if (run) startJob("tidy", run);
         }

@@ -23,7 +23,8 @@ import { Processes } from "./processes.ts";
 import { Desk } from "./desk.ts";
 import { modulePasses } from "./passes.ts";
 import { AUTOMATION_PROFILE, profiles } from "./profiles.ts";
-import { WebAccess } from "./web/access.ts";
+import { WebAccess, type ModelKeys } from "./web/access.ts";
+import type { ConnectorSearch } from "./web/connectors.ts";
 
 /** How often the home node's clock looks for automations that are due and proposals past their time. */
 const CLOCK_MS = 30_000;
@@ -51,6 +52,8 @@ export interface HomeOptions {
   terminals?: Terminals;
   /** Where Settings → Web keeps its keys; the data directory's usual store unless a test brings its own. */
   secrets?: SecretStore;
+  /** What else can search for web_search: the connectors' search tools, and the API keys added under Models. */
+  web?: { connectors?: ConnectorSearch; modelKeys?: ModelKeys };
 }
 
 export interface Home {
@@ -88,10 +91,10 @@ export interface Home {
   models(): Promise<EngineModel[]>;
   /** Refreshes a module's mirror of an outside service now (a device asked); resolves when done. */
   syncModule(id: string): Promise<void>;
-  /** A module's snapshot as devices are sent it, with its revision; null for a module with none. Kept between the
-   * things that could change it (snapshots.ts), so asking again costs nothing. */
   /** Every address a device can use: the home node's own and the modules' (routes/table.ts). */
   routes: RouteTable;
+  /** A module's snapshot as devices are sent it, with its revision; null for a module with none. Kept between the
+   * things that could change it (snapshots.ts), so asking again costs nothing. */
   snapshot(id: string): Snapshot | null;
   /** Something a module's snapshot says was written with no event recorded and outside its passes: the kept
    * snapshot is worked out again when next asked for. */
@@ -166,7 +169,7 @@ export function openHome(options: HomeOptions): Home {
   const terminals = options.terminals ?? new Terminals({ log: options.log });
   const desk = new Desk();
   const processes = new Processes();
-  const web = new WebAccess({ dataDir: options.dataDir, secrets: options.secrets ?? defaultSecretStore(options.dataDir) });
+  const web = new WebAccess({ dataDir: options.dataDir, secrets: options.secrets ?? defaultSecretStore(options.dataDir), ...options.web });
   const archives = new SessionArchives(world, processes, terminals, options.log);
   const drain = createRunDrain(world, options.engine, {
     owner,
