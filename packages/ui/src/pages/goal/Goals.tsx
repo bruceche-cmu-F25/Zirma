@@ -22,6 +22,7 @@ import { ReadFailed } from "../../shell/ReadFailed.tsx";
 import "../../shell/side-tree.css";
 import "../note/notes.css";
 import "./goals.css";
+import { stored, store } from "../../stored.ts";
 
 type View = "desk" | "picture" | "route";
 const VIEWS: readonly View[] = ["desk", "picture", "route"];
@@ -42,8 +43,6 @@ function place(item: string | null): { goal: string | null; view: View } {
   const [goal, view] = item.split("/");
   return { goal: goal || null, view: VIEWS.includes(view as View) ? view as View : "desk" };
 }
-function kept(): string | null { try { return localStorage.getItem(KEPT); } catch { return null; } }
-function keep(item: string): void { try { localStorage.setItem(KEPT, item); } catch { /* not remembered; fine */ } }
 
 const iso = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 /** The last day of the month `months` from now: a deadline is a rough day, not an exact one. */
@@ -76,7 +75,7 @@ export function Goals({ snapshot, notes, item, go, side }: {
   const goals = snapshot?.goals ?? [];
   // With nothing named in the address: back where this device last was, else the first goal, else a new one.
   const asked = item ?? (() => {
-    const last = kept();
+    const last = stored(KEPT);
     return last && goals.some((goal) => goal.id === place(last).goal) ? last : goals[0] ? `${goals[0].id}/desk` : "new";
   })();
   const { goal: goalId, view } = place(asked);
@@ -111,7 +110,7 @@ export function Goals({ snapshot, notes, item, go, side }: {
     }, (error: unknown) => { if (alive) setReadFailed(error); });
     return () => { alive = false; };
   }, [goalId, view, stamp, tick]);
-  useEffect(() => { if (goalId) keep(`${goalId}/${view}`); }, [goalId, view]);
+  useEffect(() => { if (goalId) store(KEPT, `${goalId}/${view}`); }, [goalId, view]);
   // The address moved from under the editor (the browser's Back): the editor goes, and saves as it closes.
   if (editing && editing.at !== at) setEditing(null);
   // What was open in one goal means nothing in another (two routes may both have a step `s1`).

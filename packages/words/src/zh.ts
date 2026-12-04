@@ -136,6 +136,8 @@ export const zh = {
   "conv.nextVersion": "下一版",
   "conv.toLatest": "回到最新",
   "md.copyCode": "复制",
+  "md.task.done": "已完成",
+  "md.task.open": "未完成",
   "conv.copyManually": "请选中文字手动复制",
   "conv.selectionActions": "选中文字的操作",
   "conv.copySelection": "复制",

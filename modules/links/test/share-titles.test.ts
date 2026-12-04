@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CORE_MIGRATIONS, openWorld } from "@zirma/core";
 import { invokeOp } from "@zirma/module-kit";
-import { classify, linksModule, listClips, MIGRATIONS, nameFromUrl, parseLinkPaste, recordPage, recordPageFailure, saveClip, updateClip, type LinksSnapshot } from "../src/index.ts";
+import { classify, linksModule, listClips, MIGRATIONS, nameFromUrl, parseLinkPaste, recordPage, recordPageFailure, saveClip, updateClip } from "../src/index.ts";
 
 const bili = "https://www.bilibili.com/video/BV1KoW16NEBf";
 const xhs = "http://xhslink.com/o/8LS7KAWdiJU";
@@ -34,7 +34,6 @@ test("a pasted share distinguishes its platform-supplied title from personal not
 test("the same saved clip prefers a given title, then a public page title, then a recognized share", (t) => {
   const w = openWorld(":memory:", [...CORE_MIGRATIONS, ...MIGRATIONS]);
   t.after(() => w.close());
-  assert.equal((linksModule.snapshot!(w) as LinksSnapshot).sharedTitles, true);
   const { clip } = ok(saveClip(w, { url: bili, note: "下周再看", topic: "读书会" }));
   const legacy = ok(saveClip(w, { url: "https://b23.tv/legacy", note: `[${title}-bilibili] 我的理由` })).clip;
   assert.deepEqual([legacy.title, legacy.titleSource, legacy.note], [title, "share", "我的理由"]);

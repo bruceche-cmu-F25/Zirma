@@ -15,6 +15,8 @@ import { Select } from "../../shell/Select.tsx";
 import "./todos-phone.css";
 import { refusal } from "../../failure.ts";
 import { useProblem } from "../../shell/Problem.tsx";
+import { useNow } from "../../shell/useNow.ts";
+import { stored, store } from "../../stored.ts";
 
 type Item = TodoSnapshot["todos"][number];
 type View = "list" | "board" | "week";
@@ -64,13 +66,6 @@ function span(minutes: number): string {
   if (d >= 1) return h ? t("todo.span.dh", { d, h }) : t("todo.span.d", { d });
   if (h >= 1) return m ? t("todo.span.hm", { h, m }) : t("todo.span.h", { h });
   return t("todo.span.m", { m });
-}
-
-/** The clock, a minute at a time, for the countdowns. */
-function useNow(): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => { const timer = window.setInterval(() => setNow(Date.now()), 60_000); return () => window.clearInterval(timer); }, []);
-  return now;
 }
 
 /* ── What a todo says about itself ── */
@@ -734,7 +729,7 @@ function Sources({ mode, words, picking, onError }: { mode: CalendarMode; words:
 
 const VIEWS: Array<[View, Key]> = [["list", "todo.view.list"], ["board", "todo.view.board"], ["week", "todo.view.week"]];
 const VIEW_KEY = "zirma.todo.view";
-const savedView = (): View => { try { const view = localStorage.getItem(VIEW_KEY); return VIEWS.some(([id]) => id === view) ? view as View : "list"; } catch { return "list"; } };
+const savedView = (): View => { const view = stored(VIEW_KEY); return VIEWS.some(([id]) => id === view) ? view as View : "list"; };
 
 /** The todo page: what is open, day by day with today beside it, or as a board, or what repeats as a week (the
  * user picks; the device keeps it). */
@@ -750,7 +745,7 @@ export function Todos({ snapshot, fresh, areas, automations, calendar, line, go 
   const [view, setView] = useState<View>(savedView);
   const [opened, setOpened] = useState<string | null>(null);
   const { busy: adding, run } = useRun(setError);
-  const now = useNow();
+  const now = useNow(60_000);
   const phone = useMedia(PHONE);
   const { today, todos } = snapshot;
   /** Puts a todo in the line under the page: a day, an hour or "done" changes it at once (shell/say.ts); words that
@@ -802,7 +797,7 @@ export function Todos({ snapshot, fresh, areas, automations, calendar, line, go 
   // New todos go into the area being looked at: chosen again when the filter or the list of areas changes, not each
   // time the areas come in anew with nothing changed (that took back an area picked for the next todo).
   if (useChanged(`${filter}|${areas.map((area) => area.id).join(",")}`)) setNewArea(areas.some((area) => area.id === filter) ? filter : "");
-  const pickView = (next: View) => { setView(next); try { localStorage.setItem(VIEW_KEY, next); } catch { /* kept for this visit only */ } };
+  const pickView = (next: View) => { setView(next); store(VIEW_KEY, next); };
 
   const add = () => run("todo.add", { title: title.trim(), ...(due ? { due } : {}), ...(due && at ? { at } : {}), ...(newArea ? { area: newArea } : {}) },
     () => { setTitle(""); setDue(""); setAt(""); });

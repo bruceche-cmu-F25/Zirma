@@ -88,7 +88,7 @@ input.lk-pick.lk-new { width: 150px; color: var(--ink); outline: none; box-shado
 .lk-btn.quiet { box-shadow: none; color: var(--muted); }
 .lk-btn.danger { background: var(--bad); color: #fff; box-shadow: none; }
 .lk-delete-dialog { margin: auto; width: min(340px, 90vw); padding: 20px; color: var(--ink); background: var(--raise); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); }
-.lk-delete-dialog::backdrop { background: rgb(0 0 0 / 40%); }
+.lk-delete-dialog::backdrop { background: var(--scrim); backdrop-filter: blur(6px); }
 .lk-delete-dialog h3 { font-size: 1rem; overflow-wrap: anywhere; }
 .lk-delete-dialog p { margin-top: 8px; color: var(--muted); font-size: .875rem; }
 .lk-delete-dialog > div { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
@@ -98,32 +98,15 @@ input.lk-pick.lk-new { width: 150px; color: var(--ink); outline: none; box-shado
   .lk-card:not([data-open]) .lk-foot { padding-inline-end: 40px; }
   .lk-title-form :is(input, button), .lk-acts .lk-btn, .lk-hint .lk-btn { min-height: 44px; }
 }
-/* A single video sits alongside its title. On the watch shelf the same card opens beneath its cover. */
+/* A single video sits alongside its title. */
 .lk-card[data-video] .lk-cover { position: relative; width: clamp(76px, 30%, 150px); height: auto; aspect-ratio: 16 / 9; align-self: flex-start; overflow: hidden; border-radius: 8px; }
 .lk-runtime { position: absolute; right: 5px; bottom: 5px; padding: 1px 4px; border-radius: 4px; color: #fff; background: rgb(0 0 0 / 75%); font-size: .6875rem; font-variant-numeric: tabular-nums; }
 .lk-card[data-video] .lk-cover img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; }
 .lk-card[data-video]:not([data-open]) .lk-title { -webkit-line-clamp: 2; }
 .lk-card[data-video] .lk-more { padding-left: 12px; }
-/* A Xiaohongshu note's cover stands upright: 3:4 beside its title, as the app's own feed draws it. On the watch shelf
-   it keeps the shelf's 16:9 frame, whole, over a blurred copy of itself. */
+/* A Xiaohongshu note's cover stands upright: 3:4 beside its title, as the app's own feed draws it. */
 .lk-card[data-cover="tall"] .lk-cover { position: relative; width: clamp(60px, 20%, 104px); height: auto; aspect-ratio: 3 / 4; align-self: flex-start; overflow: hidden; border-radius: 8px; }
 .lk-card[data-cover="tall"] .lk-cover img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; }
-.lk-card[data-cover="tall"] .lk-cover .lk-cover-blur { display: none; }
-.lk-shelf .lk-card[data-cover="tall"] .lk-cover { aspect-ratio: 16 / 9; }
-.lk-shelf .lk-card[data-cover="tall"] .lk-cover img { object-fit: contain; }
-.lk-shelf .lk-card[data-cover="tall"] .lk-cover .lk-cover-blur { display: block; inset: -12px; width: calc(100% + 24px); height: calc(100% + 24px); object-fit: cover; filter: blur(14px); opacity: .75; }
-.lk-shelf { grid-template-columns: repeat(auto-fill, minmax(min(185px, 100%), 1fr)); }
-.lk-shelf .lk-main { flex-direction: column; gap: 9px; padding: 8px 8px 12px; }
-.lk-shelf .lk-card[data-video] .lk-cover { width: 100%; }
-.lk-shelf .lk-text { width: 100%; padding-inline: 3px; }
-.lk-shelf .lk-card:not([data-open]) .lk-main { flex: 1; }
-.lk-shelf .lk-card:not([data-open]) .lk-title { min-height: 2lh; line-height: 1.4; font-weight: 550; }
-.lk-shelf .lk-card:not([data-open]) .lk-platform,
-.lk-shelf .lk-card:not([data-open]) .lk-saved-at,
-.lk-shelf .lk-card:not([data-open]) .lk-note { display: none; }
-.lk-shelf .lk-card:not([data-open]) .lk-foot { margin-top: auto; padding-top: 5px; }
-.lk-shelf .lk-card[data-open] .lk-main { flex-direction: row; }
-.lk-shelf .lk-card[data-open] .lk-cover { width: min(34%, 240px); }
 
 @container page (max-width: 600px) {
   .links { padding: 0 16px; }
@@ -133,11 +116,4 @@ input.lk-pick.lk-new { width: 150px; color: var(--ink); outline: none; box-shado
   .lk-add { grid-template-columns: minmax(0, 1fr) auto; }
   .lk-add input:not(.short) { grid-column: 1 / -1; }
   .lk-add input.short { width: auto; }
-  .lk-cards.lk-shelf { grid-template-columns: repeat(auto-fill, minmax(min(145px, 100%), 1fr)); gap: 8px; }
-  .lk-shelf .lk-card:not([data-open]) .lk-title { -webkit-line-clamp: 3; }
-  .lk-shelf .lk-card:not([data-open]) .lk-text { gap: 4px; }
-  .lk-shelf .lk-card[data-open] .lk-title { font-size: 1rem; }
-}
-@container page (max-width: 420px) {
-  .lk-shelf .lk-card[data-open] .lk-cover { width: 27%; }
 }

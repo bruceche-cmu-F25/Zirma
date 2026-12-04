@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type MouseEvent } from "react";
 import { Linked } from "../markdown/Linked.tsx";
 import { t } from "../i18n/index.ts";
-import { useCopyFeedback } from "../shell/CopyButton.tsx";
+import { copyText, useCopyFeedback } from "../shell/CopyButton.tsx";
 import { Icon } from "../shell/icons.tsx";
 
 /** `onEdit`: the last turn's message can be edited and sent again (docs/design/chat-regenerate.md). */
@@ -21,12 +21,7 @@ export function MessageBubble({ text, added = false, onEdit }: { text: string; a
 
   const copy = async (event: MouseEvent<HTMLButtonElement>) => {
     event.stopPropagation();
-    try {
-      await navigator.clipboard.writeText(text);
-      setFeedback("copied");
-    } catch {
-      setFeedback("manual");
-    }
+    setFeedback(await copyText(text));
   };
 
   return (

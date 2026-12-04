@@ -14,6 +14,8 @@ import "./today.css";
 import { snapshotOf } from "../../modules.ts";
 import { openSettings } from "../../shell/settingsTab.ts";
 import { failureText } from "../../failure.ts";
+import { useNow } from "../../shell/useNow.ts";
+import { siteOf } from "../../site.ts";
 
 export interface TodayProps {
   state: StateResponse;
@@ -23,18 +25,6 @@ export interface TodayProps {
   onOpenConversation(conversationId: string, runId?: string): void;
   /** The bar under the page: changing a proposal is said there. */
   line: PageLine;
-}
-
-/** The time, so that "in 1h 50m" and the mark of now move by themselves. */
-function useNow(everyMs = 30_000): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), everyMs);
-    const seen = () => { if (!document.hidden) setNow(Date.now()); };
-    document.addEventListener("visibilitychange", seen);
-    return () => { window.clearInterval(timer); document.removeEventListener("visibilitychange", seen); };
-  }, [everyMs]);
-  return now;
 }
 
 /** A link out of Zirma drawn as a button: an event's call, or the event in its calendar. */
@@ -47,7 +37,8 @@ function Out({ href, children, solid }: { href: string; children: ReactNode; sol
 function placeLink(location?: string): { href: string; site: string } | null {
   const text = location?.trim() ?? "";
   if (!/^https?:\/\/\S+$/i.test(text)) return null;
-  try { return { href: text, site: new URL(text).hostname.replace(/^www\./, "") }; } catch { return null; }
+  const site = siteOf(text);
+  return site === null ? null : { href: text, site };
 }
 
 /** Whether no model can be used yet (none signed in, no key): asked when the page opens and when the window comes
@@ -250,7 +241,7 @@ type Rest = "mail" | "doing" | "done";
  * next; the day on one line, every row the same shape; the rest as counts that open in place. Nothing empty is shown. */
 export function Today({ state, name, go, onOpenConversation, line: bar }: TodayProps) {
   const api = useClient();
-  const now = useNow();
+  const now = useNow(30_000);
   const noModel = useNoModel();
   const model = useMemo(() => todayModel(state, now), [state, now]);
   const line = useMemo(() => todayLine(model), [model]);
