@@ -14,7 +14,7 @@ import { EditorState, Plugin, TextSelection, type Command } from "prosemirror-st
 import { EditorView, type NodeView } from "prosemirror-view";
 import { assignSources, blanksBefore, compose, isImageName, parsePage, writeBlocks, type ParsedPage } from "@zirma/module-notes/markdown";
 import type { PageDetail, Suggestion } from "@zirma/module-notes/types";
-import { blocksToDoc, docToBlocks, flattenLists, schema } from "./schema.ts";
+import { blocksToDoc, docToBlocks, looksLikeMarkdown, markdownSlice, pastedHTML, schema } from "./schema.ts";
 import { Fragment, Slice } from "prosemirror-model";
 import { likeliestBlock, placeEdits, suggestionCard, suggestKey, suggestPlugin } from "./suggest.ts";
 import { embedView, fileUrl, isFileName, linkName, putFiles, showTask, tasksKey, tasksPlugin, type PageContext } from "./embeds.ts";
@@ -124,12 +124,21 @@ function indent(by: 1 | -1): Command {
   };
 }
 
+/** Tab where it is neither a table cell nor a list item. In code, a tab. In words, a tab between words only: one at
+ * the start of a line would make the line code once saved as Markdown. Either way the keys stay in the page, never
+ * jumping to the next button. */
+const tab: Command = (state, dispatch) => {
+  const { $from } = state.selection;
+  if (isTextish($from.parent) || $from.parent.inlineContent && $from.parentOffset > 0) dispatch?.(state.tr.insertText("\t"));
+  return true;
+};
+
 const keys = keymap({
   Enter: enter,
   "Shift-Enter": chainCommands(exitCode, (state, dispatch) => { dispatch?.(state.tr.insertText("\n")); return true; }),
   Backspace: backspace,
-  Tab: (state, dispatch) => tableCommands.move(1)(state, dispatch) || indent(1)(state, dispatch),
-  "Shift-Tab": (state, dispatch) => tableCommands.move(-1)(state, dispatch) || indent(-1)(state, dispatch),
+  Tab: chainCommands(tableCommands.move(1), indent(1), tab),
+  "Shift-Tab": chainCommands(tableCommands.move(-1), indent(-1), () => true),
   "Mod-b": toggleMark(schema.marks.strong),
   "Mod-i": toggleMark(schema.marks.em),
   "Mod-e": toggleMark(schema.marks.code),
@@ -237,6 +246,8 @@ class ItemView implements NodeView {
 /** A page with nothing written in it yet: one empty line. */
 const isBlank = (doc: PmNode) => doc.childCount <= 1 && !doc.firstChild?.content.size;
 const ADDRESS = /^https?:\/\/\S+$/i;
+/** HTML that carries its own formatting (a web page, a chat's rendered reply), pasted as it is. */
+const SEMANTIC_HTML = /<(?:strong|b|em|i|s|del|h[1-6]|ul|ol|li|table|a|code|blockquote|img)[\s>]/i;
 
 export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, tasks, focus, flash, suggestions, onDecide, onError, onEdit, onSubpage, onPasted, onAdded, onFiled, onSource, tidyWith, onBatch, paste, onAsk, onAskPage, asked, answer, onLetGo }: {
   detail: PageDetail;
@@ -481,6 +492,13 @@ export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, 
         const text = event.clipboardData?.getData("text/plain")?.trim() ?? "";
         if (text && isBlank(view.state.doc)) latest.current.onPasted?.(text);
         else if (text) latest.current.onAdded?.(text);
+        // Markdown copied from a code editor comes with HTML that is only its source, coloured: read the Markdown.
+        const html = event.clipboardData?.getData("text/html") ?? "";
+        const { $from } = view.state.selection;
+        if (html && !SEMANTIC_HTML.test(html) && looksLikeMarkdown(text) && !isTextish($from.parent) && $from.parent.type !== schema.nodes.table_cell) {
+          view.dispatch(view.state.tr.replaceSelection(markdownSlice(text)).scrollIntoView());
+          return true;
+        }
         // An address pasted: a link on the words picked, or the address itself, which opens when clicked.
         if (!ADDRESS.test(text)) return false;
         const { from, to, empty } = view.state.selection;
@@ -492,10 +510,12 @@ export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, 
         view.dispatch(view.state.tr.replaceSelectionWith(schema.nodes.atom.create({ raw: text }), false));
         return true;
       },
-      // Lists from a web page stay lists (one block per item, with its depth).
-      transformPastedHTML: (html) => flattenLists(html),
-      // Plain text: one block per line, as words only; the formatting at the cursor is not put on it.
-      clipboardTextParser(text) {
+      // Lists from a web page stay lists (one block per item, with its depth); a table's cells keep their words.
+      transformPastedHTML: (html) => pastedHTML(html),
+      // Plain text: Markdown is read as Markdown; other text is one block per line, as words only, and the formatting
+      // at the cursor is not put on it.
+      clipboardTextParser(text, $context) {
+        if ($context.parent.type !== schema.nodes.table_cell && looksLikeMarkdown(text)) return markdownSlice(text);
         const lines = text.replace(/\r\n?/g, "\n").split("\n");
         const blocks = lines.filter((line) => line.trim()).map((line) => schema.nodes.paragraph.create(null, schema.text(line)));
         return new Slice(Fragment.from(blocks.length ? blocks : [schema.nodes.paragraph.create()]), 1, 1);

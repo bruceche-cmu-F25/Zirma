@@ -7,7 +7,7 @@ import {
   listPreferences, listProjects, listRunReceipts, listRuns, reportPresence, sessionEvent, sessionIds, type LiveUpdate,
 } from "@zirma/core";
 import { Type } from "@zirma/module-kit";
-import type { CoreEvent, LiveUpdate as WireLiveUpdate, ModelsResponse, OutletsResponse, OutletReport, StateResponse } from "@zirma/protocol";
+import type { CoreEvent, LiveUpdate as WireLiveUpdate, ModelsResponse, ModuleSnapshotPatch, OutletsResponse, OutletReport, StateResponse } from "@zirma/protocol";
 import { PROTOCOL_VERSION } from "@zirma/protocol";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { cookieToken } from "../cookies.ts";
@@ -21,26 +21,31 @@ export const mayDev = (peer: Peer) => peer.local || !!peer.device?.scopes.includ
 
 /** What a device says it already holds of the modules' snapshots: `have=todo.<revision>,mail.<revision>` (the
  * revisions are the ones the last state came with), or `modules=0` from a caller that reads none of them. */
-function held(query: URLSearchParams): { none: boolean; revisions: Map<string, string> } {
+function held(query: URLSearchParams) {
   const revisions = new Map<string, string>();
   for (const part of (query.get("have") ?? "").split(",").slice(0, 64)) {
     const dot = part.indexOf(".");
     if (dot > 0) revisions.set(part.slice(0, dot), part.slice(dot + 1));
   }
-  return { none: query.get("modules") === "0", revisions };
+  const patches = new Set((query.get("patch") ?? "").split(",").slice(0, 64));
+  return { none: query.get("modules") === "0", revisions, patches };
 }
 
-export function state(home: Home, peer: Peer, has: ReturnType<typeof held> = { none: false, revisions: new Map() }): StateResponse {
+export function state(home: Home, peer: Peer, has = held(new URLSearchParams())): StateResponse {
   // One synchronous read: no commit can land between these statements.
   // The snapshots are most of the state (a calendar, an inbox) and seldom what changed. Each goes out with a
   // revision, a digest of what it says; a device that names the one it holds is not sent the same thing again.
   const modules: Record<string, unknown> = {};
   const revisions: Record<string, string> = {};
+  const modulePatches: Record<string, ModuleSnapshotPatch> = {};
   if (!has.none) for (const module of home.modules) {
     const kept = home.snapshot(module.id);
     if (!kept) continue;
     revisions[module.id] = kept.revision;
-    if (has.revisions.get(module.id) !== kept.revision) modules[module.id] = kept.snapshot;
+    const from = has.revisions.get(module.id);
+    if (from === kept.revision) continue;
+    if (kept.patch && kept.patch.from === from && has.patches.has(module.id)) modulePatches[module.id] = kept.patch;
+    else modules[module.id] = kept.snapshot;
   }
   // A device without `dev` gets a development session's title and whether it is busy, and nothing it said or did.
   const devAccess = mayDev(peer) ? "allowed" : !peer.local && peer.device?.devAccessRequested ? "pending" : "off";
@@ -62,6 +67,7 @@ export function state(home: Home, peer: Peer, has: ReturnType<typeof held> = { n
     notices: listNotices(home.world, { states: ["pending", "claimed", "presented"], includeNeedsYou: true, hiddenConversations }),
     modules,
     revisions,
+    ...(Object.keys(modulePatches).length ? { modulePatches } : {}),
     views,
     areas: listAreas(home.world),
     preferences: listPreferences(home.world),

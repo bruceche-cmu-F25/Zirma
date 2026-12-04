@@ -1,11 +1,10 @@
 /** Run after npm run build:ui with Chrome installed: node packages/desktop/test/automations-side.e2e.mjs
- * (UI_DIST=<folder> tests a build made elsewhere; SHOTS=<folder> keeps screenshots). The Automations page's list of
+ * (ZIRMA_UI_DIR=<folder> tests a build made elsewhere; SHOTS=<folder> keeps screenshots). The Automations page's list of
  * rules lives in the app sidebar while it has room, and the page is the one picked (workspace-architecture.md §6, a
  * page's own sidebar; docs/design/automations.md §6). Without a sidebar the list is in the page. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import { chromium } from "playwright-core";
+import { chrome, withoutNode } from "./browser.mjs";
 
 const now = Date.now();
 const iso = (minutes) => new Date(now + minutes * 60_000).toISOString();
@@ -13,8 +12,7 @@ const iso = (minutes) => new Date(now + minutes * 60_000).toISOString();
 for (const locale of ["en", "zh"]) {
   test(`Automations: the rules sit in the sidebar, the page is the one picked (${locale})`, async (t) => {
     const zh = locale === "zh";
-    const browser = await chromium.launch({ channel: "chrome" });
-    t.after(() => browser.close());
+    const browser = await chrome(t);
     const reply = zh ? "今天三件事：十点组会，下午交报告，晚上回一封信。" : "Three things today: stand-up at ten, the report this afternoon, one reply tonight.";
     const automation = (id, name, goal, k, extra = {}) => ({
       id, name, template: null, layout: "text", keep: "all", notify: "always", k, goal, instruction: goal,
@@ -42,22 +40,17 @@ for (const locale of ["en", "zh"]) {
         todo: { today: "2026-11-27", todos: [] },
       },
     };
-    const dist = process.env.UI_DIST ? pathToFileURL(`${process.env.UI_DIST.replace(/\/$/, "")}/`) : new URL("../../ui/dist/", import.meta.url);
     const open = async (options) => {
       const page = await browser.newPage(options);
       page.setDefaultTimeout(5000);
-      await page.route("**/*", async (route) => {
+      await withoutNode(page, state);
+      await page.route("**/api/**", async (route) => {
         const { pathname } = new URL(route.request().url());
-        if (pathname === "/api/state") return route.fulfill({ json: state });
-        if (pathname === "/api/remote") return route.fulfill({ json: { local: true } });
-        if (pathname === "/api/device/web-lock") return route.fulfill({ json: { enabled: false, locked: false, expiresAt: null } });
-        if (pathname === "/api/events") return route.fulfill({ status: 204 });
         const history = /^\/api\/automations\/(\w+)\/runs$/.exec(pathname);
         if (history) return route.fulfill({ json: { runs: runs.filter((one) => one.automationId === history[1]), nextCursor: null } });
         const one = /^\/api\/runs\/([\w-]+)$/.exec(pathname);
         if (one) return route.fulfill({ json: { run: runs.find((candidate) => candidate.id === one[1]) ?? null, events: [] } });
-        if (pathname.startsWith("/api/")) return route.fulfill({ json: {} });
-        return route.fulfill({ path: fileURLToPath(new URL(pathname.slice(1) || "index.html", dist)) });
+        return route.fallback();
       });
       await page.goto("https://zirma.test/#p=core.automations");
       return page;

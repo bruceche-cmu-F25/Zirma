@@ -55,7 +55,11 @@ export function useZirma(): Zirma {
   const refresh = useCallback(() => {
     if (reading.current) { readAgain.current = true; return; }
     reading.current = true;
-    api.state(heldRevisions(latest.current)).then(take, failed).finally(() => {
+    api.state(heldRevisions(latest.current)).then((next) => {
+      const patch = next.modulePatches?.note;
+      if (patch && heldRevisions(latest.current)?.note !== patch.from) return api.state();
+      return next;
+    }).then(take, failed).finally(() => {
       reading.current = false;
       if (readAgain.current) { readAgain.current = false; refresh(); }
     });

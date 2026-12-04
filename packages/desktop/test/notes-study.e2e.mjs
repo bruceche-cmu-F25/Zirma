@@ -5,16 +5,13 @@
  * folds them away; it can be taken back; a merge that changed a line of theirs waits for their look. The PDF is real
  * (made here) and read by the app's own reader; the model is a stand-in that hands in a fixed page. */
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
-import { chromium } from "playwright-core";
 import { updateSettings } from "@zirma/core";
 import { createNotesModule, indexLibrary, tidyStates } from "@zirma/module-notes";
-import { createHttpServer, openHome } from "@zirma/server";
 import { readPdfPages } from "../../server/src/pdf.ts";
+import { chrome, throwawayWorld } from "./browser.mjs";
 
 const FILE = "Lecture 20 slides.pdf";
 const MINE = ["找一条线把两类分开，要离两边最远", "margin = 2/||w||  ??为什么是这个", "RBF 核的 γ 越大越平滑", "作业 6 下周三交"];
@@ -75,16 +72,15 @@ const pasteFile = async (page, name, bytes) => {
 for (const locale of ["en", "zh"]) {
   test(`Notes (${locale}): slides put in a lecture's page are merged in on a press, the user's lines kept word for word`, async (t) => {
     const words = WORDS[locale];
-    const browser = await chromium.launch({ channel: "chrome" });
-    t.after(() => browser.close());
-    const dataDir = mkdtempSync(join(tmpdir(), "zirma-notes-study-test-"));
+    const browser = await chrome(t);
+    const { dataDir, serve, onEnd } = throwawayWorld(t, "notes-study");
     const root = join(dataDir, "Notes");
     const notes = createNotesModule({ defaultRoot: root, readPdf: readPdfPages });
     /** The stand-in model: it reads the file it was given, then hands in the merged page; a tidying waits until the
      * test lets it go on. The second time it changes a line of the user's. */
     const tidyings = [];
     let release = () => {};
-    const home = openHome({ dataDir, modules: [notes], engine: { submit: async (request) => {
+    const { home, base, op } = await serve({ modules: [notes], engine: { submit: async (request) => {
       const tidy = request.tools.find((tool) => tool.name === "note_tidy");
       if (!tidy) return { reply: "" };
       tidyings.push(request);
@@ -95,19 +91,7 @@ for (const locale of ["en", "zh"]) {
       const text = merged(path, tidyings.length === 2 ? (all) => all.replace(MINE[2], "RBF 核的 γ 越大越弯") : undefined);
       return { reply: await tidy.execute({ text }, new AbortController().signal) };
     } } });
-    const uiDir = process.env.ZIRMA_UI_DIR ?? fileURLToPath(new URL("../../ui/dist", import.meta.url));
-    const server = createHttpServer(home, { port: 0, uiDir });
-    t.after(async () => {
-      release();
-      server.closeAllConnections();
-      if (server.listening) await new Promise(resolve => server.close(resolve));
-      home.close();
-      rmSync(dataDir, { recursive: true, force: true });
-    });
-    await new Promise((resolve, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolve));
-    const base = `http://127.0.0.1:${server.address().port}`;
-    let n = 0;
-    const op = async (name, input) => (await (await fetch(`${base}/api/ops/${name}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ requestId: `seed-${++n}`, input }) })).json()).result;
+    onEnd(() => release());
     await op("note.create", { title: "ML" });
     await op("note.create", { parent: "ML", title: "L20" });
     // The lecture's page, as the student wrote it in class.

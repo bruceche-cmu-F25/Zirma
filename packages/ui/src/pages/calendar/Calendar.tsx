@@ -26,6 +26,7 @@ import { useStretch } from "./useStretch.ts";
 import { WeekGrid } from "./WeekGrid.tsx";
 import { useClient } from "../../client.tsx";
 import { useNow } from "../../shell/useNow.ts";
+import "./calendar.css";
 
 export function Calendar({ snapshot, line, proposals }: { snapshot: CalendarSnapshot | undefined; line?: PageLine; proposals?: readonly Proposal[] }) {
   const api = useClient();

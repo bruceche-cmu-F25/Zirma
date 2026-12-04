@@ -4,16 +4,13 @@
  * question asked there, and every later one in that conversation, carries it; the conversation is saved as a new page
  * of the user's through a card, written in the background, opened from its line. The model is a stand-in. */
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
-import { chromium } from "playwright-core";
 import { updateSettings } from "@zirma/core";
 import { connectStates, createNotesModule, indexLibrary } from "@zirma/module-notes";
-import { createHttpServer, openHome } from "@zirma/server";
 import { hostModules } from "../../server/src/module-host.ts";
+import { chrome, throwawayWorld } from "./browser.mjs";
 
 const WORDS = {
   en: { chosen: /^2 pages chosen$/, cancel: "Cancel", go: "Connect", withKids: "Connect (with the pages under it)", hint: /Or press Connect on the left and pick pages/, label: /^Connect: ML · 4 pages$/, labelTwo: /^Connect: ML · 2 pages$/, short: /^Connect · 4 pages$/, shortTwo: /^Connect · 2 pages$/, retry: "Try again", overview: "Give me the overview",
@@ -27,15 +24,14 @@ const apart = (a, b) => !a || !b || a.x + a.width <= b.x || b.x + b.width <= a.x
 for (const locale of ["en", "zh"]) {
   test(`Notes (${locale}): pages chosen together are talked about in one conversation that keeps them, and saved as a page`, async (t) => {
     const words = WORDS[locale];
-    const browser = await chromium.launch({ channel: "chrome" });
-    t.after(() => browser.close());
-    const dataDir = mkdtempSync(join(tmpdir(), "zirma-notes-connect-test-"));
+    const browser = await chrome(t);
+    const { dataDir, serve, onEnd } = throwawayWorld(t, "notes-connect");
     const root = join(dataDir, "Notes");
     const notes = createNotesModule({ defaultRoot: root });
     /** What each chat turn was asked with, and what the save's run read. */
     const asked = [];
     let saveFailed = false;
-    const home = openHome({ dataDir, modules: [notes], engine: { submit: async (request) => {
+    const { home, base } = await serve({ modules: [notes], engine: { submit: async (request) => {
       const write = request.tools.find((tool) => tool.name === "note_connect_write");
       const call = (name, params) => request.tools.find((tool) => tool.name === name).execute(params, new AbortController().signal);
       if (write) {
@@ -52,17 +48,7 @@ for (const locale of ["en", "zh"]) {
       return { reply: `Overview: L1 is about least squares [[ML/L1 Linear]]. ${/not among the pages/.test(outside) ? "(Cooking is outside.)" : "(Cooking was read!)"}` };
     } } });
     const stopModules = hostModules(home);
-    const uiDir = process.env.ZIRMA_UI_DIR ?? fileURLToPath(new URL("../../ui/dist", import.meta.url));
-    const server = createHttpServer(home, { port: 0, uiDir });
-    t.after(async () => {
-      server.closeAllConnections();
-      if (server.listening) await new Promise(resolve => server.close(resolve));
-      stopModules();
-      home.close();
-      rmSync(dataDir, { recursive: true, force: true });
-    });
-    await new Promise((resolve, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolve));
-    const base = `http://127.0.0.1:${server.address().port}`;
+    onEnd(() => stopModules());
     mkdirSync(join(root, "ML"), { recursive: true });
     writeFileSync(join(root, "ML.md"), "Tuesdays and Thursdays.\n");
     writeFileSync(join(root, "ML", "L1 Linear.md"), "- least squares: smallest sum of squared errors\n");

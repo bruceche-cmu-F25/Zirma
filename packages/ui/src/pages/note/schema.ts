@@ -2,8 +2,8 @@
  * blocks the home node reads (@zirma/module-notes/markdown). A list item is a block with its kind and depth, not a
  * nested list, so each item is written back on its own. What the editor cannot draw is a `raw` block, edited as its
  * source; links to pages and pieces kept as written are single inline nodes. Nothing here knows about saving. */
-import { Schema, type Mark as PmMark, type Node as PmNode } from "prosemirror-model";
-import { normalizeInline, type Block, type EditBlock, type Inline, type Mark } from "@zirma/module-notes/markdown";
+import { Schema, Slice, type Mark as PmMark, type Node as PmNode } from "prosemirror-model";
+import { normalizeInline, readBlocks, type Block, type EditBlock, type Inline, type Mark } from "@zirma/module-notes/markdown";
 
 export const schema = new Schema({
   nodes: {
@@ -168,6 +168,52 @@ export function docToBlocks(doc: PmNode): EditBlock[] {
     empty = 0;
   });
   return blocks;
+}
+
+/** Pasted HTML made into what the editor holds: table cells hold words only, and lists are flattened. */
+export function pastedHTML(html: string): string {
+  return flattenLists(flattenCells(html));
+}
+
+const CELL_BLOCKS = "p, div, h1, h2, h3, h4, h5, h6, ul, ol, li, blockquote, pre, section, article, header, footer";
+
+/** A cell of a GFM table holds one line of words. A web page's cell often wraps its words in paragraphs (or lists, or
+ * headings); left as they are, each would break the table apart, one small table per cell. Their words stay, side
+ * by side. */
+export function flattenCells(html: string): string {
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  for (const cell of doc.body.querySelectorAll("td, th")) {
+    for (let block = cell.querySelector(CELL_BLOCKS); block; block = cell.querySelector(CELL_BLOCKS)) {
+      const parts: Node[] = [...block.childNodes];
+      if (block.previousSibling) parts.unshift(doc.createTextNode(" "));
+      block.replaceWith(...parts);
+    }
+    for (const br of cell.querySelectorAll("br")) br.replaceWith(" ");
+  }
+  return doc.body.innerHTML;
+}
+
+const MARKDOWN = [
+  /^#{1,6}\s+\S/m, // a heading
+  /^\s*(?:[-*+]|\d+[.)])\s+\S/m, // a list item
+  /^\s*>\s?\S/m, // a quote
+  /^\s*(?:```|~~~)/m, // a code fence
+  /^\s*\|.*\|\s*$/m, // a table row
+  /\*\*[^*\n]+\*\*|__[^_\n]+__|~~[^~\n]+~~/, // bold or struck words
+  /`[^`\n]+`/, // code in a line
+  /\[[^\]\n]+\]\([^)\s]+\)/, // a link
+  /!?\[\[[^\]\n]+\]\]/, // a link to a page
+];
+
+/** Plain text that was written as Markdown (copied from a chat, a README, an editor): pasted, it is read as Markdown,
+ * so `**words**` come in bold instead of as stars. */
+export const looksLikeMarkdown = (text: string) => MARKDOWN.some((pattern) => pattern.test(text));
+
+/** Markdown read into the editor's blocks, ready to paste. A first or last block of words joins the line it lands on. */
+export function markdownSlice(text: string): Slice {
+  const doc = blocksToDoc(readBlocks(text.replace(/\r\n?/g, "\n")));
+  const open = (node: PmNode | null) => (node?.isTextblock ? 1 : 0);
+  return new Slice(doc.content, open(doc.firstChild), open(doc.lastChild));
 }
 
 /** Pasted HTML with its lists flattened into what the editor holds: one block per item, with its kind (bullet,

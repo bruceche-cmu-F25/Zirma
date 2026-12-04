@@ -12,6 +12,7 @@ import type { PageLine } from "../../shell/about.ts";
 import { todoChange } from "../../shell/say.ts";
 import { PHONE, useMedia } from "../../shell/layout.ts";
 import { Select } from "../../shell/Select.tsx";
+import "./todos.css";
 import "./todos-phone.css";
 import { refusal } from "../../failure.ts";
 import { useProblem } from "../../shell/Problem.tsx";

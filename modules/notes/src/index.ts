@@ -11,11 +11,12 @@ import { homedir } from "node:os";
 import { join, relative, sep } from "node:path";
 import { actingRun, assistantNameOf, getSettings, defineModule, defineOp, defineQuery, defineTool, isRunUnfinished, saidHere, savedLocale, Type, userLocale, type World, type ZirmaModule } from "@zirma/module-kit";
 import {
-  applyEdit, createPage, CREATED_MIGRATIONS, discardPage, flipHistory, indexFiles, getPage, indexLibrary, libraryRow, listHistory, listPages, MIGRATIONS, movePage, ORDER_MIGRATIONS, orderPages, pageDetail, pruneHistory, searchPages,
-  setIcon, setLibrary, setLibraryError, setTaskChecked, taskChanges, trashPage,
+  applyEdit, createPage, CREATED_MIGRATIONS, discardPage, flipHistory, getPage, INDEX_MIGRATIONS, libraryRow, listHistory, listPages, MIGRATIONS, movePage, ORDER_MIGRATIONS, orderPages, pageDetail, pruneHistory, searchPages,
+  setIcon, setLibrary, setLibraryError, setTaskChecked, syncLibrary, taskChanges, trashPage, tryIndexFiles,
 } from "./domain.ts";
 import { Library, LibraryError } from "./library.ts";
 import { PAGE_ICONS, type NotesSnapshot } from "./types.ts";
+import { diffNotes } from "./snapshot-patch.ts";
 import { LAYER_MIGRATIONS } from "./layer-store.ts";
 import {
   aboutId, adoptPage, ensureAbout, decideSuggestion, forgetFact, keepPage, keptDetail, memoryStates, openSuggestions, rejectLine, rememberFromNotes,
@@ -384,7 +385,7 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & {
   const module = defineModule({
     id: "note",
     title: "Notes",
-    migrations: [...MIGRATIONS, ...LAYER_MIGRATIONS, ...ORDER_MIGRATIONS, ...TIDY_MIGRATIONS, ...MATERIAL_MIGRATIONS, ...BATCH_MIGRATIONS, ...CONNECT_MIGRATIONS, ...CREATED_MIGRATIONS],
+    migrations: [...MIGRATIONS, ...LAYER_MIGRATIONS, ...ORDER_MIGRATIONS, ...TIDY_MIGRATIONS, ...MATERIAL_MIGRATIONS, ...BATCH_MIGRATIONS, ...CONNECT_MIGRATIONS, ...INDEX_MIGRATIONS, ...CREATED_MIGRATIONS],
     views: [{ id: "list", title: "Notes" }],
     ops: [
       defineOp({
@@ -470,7 +471,6 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & {
             const row = setLibrary(world, root);
             const library = new Library(row.root);
             library.ensure();
-            indexLibrary(world, library);
             aboutWhenLocale(world, library);
             return { id: row.library, root: row.root };
           } catch (error) { return refused(error); }
@@ -848,7 +848,7 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & {
     start: (host) => {
       const stopWatching = watchLibrary({
         root: () => ready(host.world).library.root,
-        indexChanged: (ids) => { try { indexFiles(host.world, ready(host.world).library, ids); host.changed(); return true; } catch { return false; } },
+        indexChanged: (ids) => { try { return tryIndexFiles(host.world, ready(host.world).library, ids) !== null; } catch { return false; } },
         sync: host.sync,
         log: host.log,
       });
@@ -882,24 +882,28 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & {
       },
     }),
     snapshot,
+    snapshotPatch: (before, after) => diffNotes(before as NotesSnapshot, after as NotesSnapshot),
     // Whether its passes are running is the runs' to say.
     snapshotAfter: ["run."],
     sync: {
       // The watcher on the home node asks for a pass as soon as a file changes; this is the safety net for folders
       // a sync service writes into without the watcher noticing.
       everyMs: 5 * 60_000,
-      run: async (world) => {
-        const { library } = ready(world);
+      onEvents: ["note.library_set"],
+      run: async (world, _services, signal) => {
+        const { library, id } = ready(world);
+        const active = () => !signal.aborted && world.db.isOpen && open(world).id === id;
         try {
-          indexLibrary(world, library, true);
+          if (!await syncLibrary(world, library, id, signal)) return;
           // The words of the files put in pages: a while each pass, the newest first (material.ts).
-          await readMaterials(world, library, open(world).id, options.readPdf).catch(() => 0);
+          await readMaterials(world, library, id, options.readPdf, { active }).catch(() => 0);
+          if (!active()) return;
           library.pruneVersions();
           pruneHistory(world);
           pruneTidy(world);
           setLibraryError(world, null);
         } catch (error) {
-          setLibraryError(world, error instanceof LibraryError ? error.code : "unreadable");
+          if (active()) setLibraryError(world, error instanceof LibraryError ? error.code : "unreadable");
         }
       },
     },

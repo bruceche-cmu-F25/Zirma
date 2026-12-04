@@ -40,6 +40,13 @@ export interface NotesSnapshot {
   tidied?: boolean;
 }
 
+/** Changed pages carry their position in the new list, so the device can keep its exact sort order. */
+export interface NotesSnapshotPatch {
+  snapshot: Omit<NotesSnapshot, "pages">;
+  upsert: Array<{ at: number; page: NotePage }>;
+  remove: string[];
+}
+
 /** A conversation about some pages being saved as a page of the user's (notes-study.md 5.3): `running` while its run
  * works, `done` with the page it made (`dropped`: lines left out for naming no source), `failed` when the run ended
  * without writing. */
