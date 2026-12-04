@@ -1,4 +1,4 @@
-# Typecheck and tests for every pull request into zirma and every push to it (docs/WORKFLOW.md §6).
+# Typecheck, tests and browser tests for every pull request into zirma and every push to it (docs/WORKFLOW.md §6).
 # A pull request that only touches docs/, prototype/ or a Markdown file at the root skips them: `check` is then
 # reported as skipped, which branch protection counts as passed, so it can be merged at once.
 # A pull request that changes migrations.lock.json (a new migration) fails `check` until it has the `reviewed` label,
@@ -66,3 +66,9 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm run typecheck
       - run: npm test
+      # The interface in headless Chrome (packages/desktop/test/*.e2e.mjs), each file against a throwaway home node or
+      # answers of its own: no model key, no Electron. They launch Google Chrome by channel, which the runner image
+      # ships. Screenshots stay off (SHOTS unset).
+      - run: npm run build:ui
+      - run: npm run test:e2e
+        timeout-minutes: 12
