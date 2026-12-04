@@ -43,6 +43,7 @@ import { useFigure } from "./workspace/useFigure.ts";
 import { noticeSaid, noticeStayMs, useNotices } from "./workspace/useNotices.ts";
 import { useOpening } from "./workspace/useOpening.ts";
 import { usePages } from "./workspace/usePages.ts";
+import { usePanelMotion } from "./workspace/usePanelMotion.ts";
 import { useShortcuts } from "./workspace/useShortcuts.ts";
 import { useTalk } from "./workspace/useTalk.ts";
 import { quietly } from "./failure.ts";
@@ -106,6 +107,7 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
   const selected = route.selected;
   const frame = useFrame(arrangement, current);
   const { bare, solo, panelMode, navMode, navVisible, pageSide, toggleNav } = frame;
+  const panelMotion = usePanelMotion(panelMode, current?.key);
   const chats = useConversations({ state, pages, arrangement, refresh, onEvent });
   const { openRun, highlight } = chats;
   // The page a question is asked from, unless Zirma spans the window and the page is out of sight.
@@ -211,7 +213,7 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
 
   return (
     <TalkFieldsContext.Provider value={talk.fields}>
-      <div className="workspace" inert={firstRun || greet || undefined} data-nav={phone ? undefined : navMode} data-zirma={panelMode} data-phone={phone || undefined}
+      <div className="workspace" inert={firstRun || greet || undefined} data-nav={phone ? undefined : navMode} data-zirma={panelMode} data-moving={panelMotion.moving ?? undefined} data-phone={phone || undefined}
         data-sheet={sheet ?? undefined} style={{ "--nav-px": `${frame.size.nav}px`, "--alf-px": `${frame.size.alf}px` } as CSSProperties}>
         {greet && <Welcome name={name!} onDone={opening.endGreeting} />}
         {firstRun && <FirstRun state={state} name={name} saveName={opening.saveName} place={{ phone, show: opening.showStop }} onDone={opening.endFirstRun} />}
@@ -277,8 +279,8 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
           )}
         </main>
 
-        {panelMode !== "closed" && (
-          <ZirmaPanel selected={selected} figure={figure} phone={phone}
+        {panelMotion.drawn && (
+          <ZirmaPanel selected={selected} figure={figure} phone={phone} leaving={panelMode === "closed"}
             highlighted={chats.highlighted} view={view} pageTitle={pageTitle} automationTitle={automationOf} onEvent={onEvent} onView={onView} onStarted={chats.openHere}
             onOpenChats={() => chats.openInChats(selected)} onClose={arrangement.closeZirma} />
         )}
