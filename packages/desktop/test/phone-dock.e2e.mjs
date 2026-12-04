@@ -1,30 +1,20 @@
 /** Run after npm run build:ui with Chrome installed: node packages/desktop/test/phone-dock.e2e.mjs
- * (UI_DIST=<folder> tests a build made elsewhere, leaving the running app's own dist alone). */
+ * (ZIRMA_UI_DIR=<folder> tests a build made elsewhere, leaving the running app's own dist alone). */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import { chromium } from "playwright-core";
+import { chrome, withoutNode } from "./browser.mjs";
 
 async function serveBuild(page) {
   const state = {
     protocol: 1, cursor: 0, modules: {}, views: {}, areas: [], receipts: {}, conversations: [],
     projects: [], proposals: [], settings: { locale: "en" }, automations: [], runs: [], notices: [],
   };
-  const dist = process.env.UI_DIST ? pathToFileURL(`${process.env.UI_DIST.replace(/\/$/, "")}/`) : new URL("../../ui/dist/", import.meta.url);
-  await page.route("**/*", (route) => {
-    const { pathname } = new URL(route.request().url());
-    if (pathname === "/api/state") return route.fulfill({ json: state });
-    if (pathname === "/api/device/web-lock") return route.fulfill({ json: { enabled: false, locked: false, expiresAt: null } });
-    if (pathname === "/api/events") return route.fulfill({ status: 204 });
-    if (pathname.startsWith("/api/")) return route.fulfill({ json: {} });
-    return route.fulfill({ path: fileURLToPath(new URL(pathname.slice(1) || "index.html", dist)) });
-  });
+  await withoutNode(page, state);
   return state;
 }
 
 test("a paired phone can open Models and refresh its subscription usage", async (t) => {
-  const browser = await chromium.launch({ channel: "chrome" });
-  t.after(() => browser.close());
+  const browser = await chrome(t);
   const page = await browser.newPage({ viewport: { width: 360, height: 780 }, isMobile: true, hasTouch: true });
   await serveBuild(page);
   let identifyPhone = Promise.resolve();
@@ -90,8 +80,7 @@ test("a paired phone can open Models and refresh its subscription usage", async 
 });
 
 test("the phone's fourth Dock shortcut can be changed or removed in General settings", async (t) => {
-  const browser = await chromium.launch({ channel: "chrome" });
-  t.after(() => browser.close());
+  const browser = await chrome(t);
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const state = await serveBuild(page);
   state.views = {
@@ -160,8 +149,7 @@ test("the phone's fourth Dock shortcut can be changed or removed in General sett
 });
 
 test("the wireframe animates around the centre of the phone's Zirma button", async (t) => {
-  const browser = await chromium.launch({ channel: "chrome" });
-  t.after(() => browser.close());
+  const browser = await chrome(t);
   const page = await browser.newPage({
     viewport: { width: 402, height: 874 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3,
     reducedMotion: "no-preference",
@@ -206,8 +194,7 @@ async function sampleMotion(page, selectors, seconds) {
 }
 
 test("Coding, dock and desktop figures vary at rest and yield to a real status or reduced motion", async (t) => {
-  const browser = await chromium.launch({ channel: "chrome" });
-  t.after(() => browser.close());
+  const browser = await chrome(t);
   const page = await browser.newPage({ viewport: { width: 402, height: 874 }, isMobile: true });
   const snapshot = await serveBuild(page);
   await page.clock.install();
@@ -264,8 +251,7 @@ test("Coding, dock and desktop figures vary at rest and yield to a real status o
 });
 
 test("quick capture retries uncertain writes once and reports a refused undo", async (t) => {
-  const browser = await chromium.launch({ channel: "chrome" });
-  t.after(() => browser.close());
+  const browser = await chrome(t);
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const state = await serveBuild(page);
   state.modules.calendar = { events: [], sources: [{ account: "fixture", canWrite: true, calendars: [{ id: "one", writable: true }] }] };
@@ -306,8 +292,7 @@ test("quick capture retries uncertain writes once and reports a refused undo", a
 });
 
 test("a file stays with a dated question in the phone ask bar", async (t) => {
-  const browser = await chromium.launch({ channel: "chrome" });
-  t.after(() => browser.close());
+  const browser = await chrome(t);
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   await serveBuild(page);
   const uploading = Promise.withResolvers();

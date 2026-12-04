@@ -3,15 +3,11 @@
  * did not go through leaves its links waiting, and the line on top of the page says when it tries again; closing the
  * line puts it away. In both languages, wide and narrow, with no text on top of other text. */
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
-import { chromium } from "playwright-core";
 import { updateSettings } from "@zirma/core";
 import { beginFilePass, createLinksModule, finishFilePass, recordPage, saveClip, setAutoFile } from "@zirma/module-links";
-import { createHttpServer, openHome } from "@zirma/server";
+import { chrome, throwawayWorld } from "./browser.mjs";
 
 const overlaps = (page, selector) => page.evaluate((selector) => {
   const boxes = [...document.querySelectorAll(selector)].map((el) => [el, el.getBoundingClientRect()]).filter(([, box]) => box.width && box.height);
@@ -25,19 +21,10 @@ const overlaps = (page, selector) => page.evaluate((selector) => {
 }, selector);
 
 test("Links: a pass that did not go through says when it tries again, in zh and en, wide and narrow", async (t) => {
-  const browser = await chromium.launch({ channel: "chrome" });
-  t.after(() => browser.close());
+  const browser = await chrome(t);
   const links = createLinksModule({ fetcher: async (url) => ({ url }), icons: async () => null, covers: async () => null });
-  const dataDir = mkdtempSync(join(tmpdir(), "zirma-links-failed-test-"));
-  const home = openHome({ dataDir, modules: [links], engine: { submit: async () => assert.fail("Unexpected engine call") } });
-  const uiDir = process.env.ZIRMA_UI_DIR ?? fileURLToPath(new URL("../../ui/dist", import.meta.url));
-  const server = createHttpServer(home, { port: 0, uiDir });
-  t.after(async () => {
-    server.closeAllConnections();
-    if (server.listening) await new Promise((resolve) => server.close(resolve));
-    home.close();
-    rmSync(dataDir, { recursive: true, force: true });
-  });
+  const { serve } = throwawayWorld(t, "links-failed");
+  const { home, base } = await serve({ modules: [links] });
   const w = home.world;
   const made = saveClip(w, { url: "https://example.com/waits" });
   assert.ok(!("error" in made));
@@ -46,8 +33,6 @@ test("Links: a pass that did not go through says when it tries again, in zh and 
   const pass = beginFilePass(w, { kind: "auto", sweep: null, itemIds: [made.clip.id] });
   finishFilePass(w, pass, Date.now(), { failed: true });
 
-  await new Promise((resolve, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolve));
-  const base = `http://127.0.0.1:${server.address().port}`;
   // Half an hour on is tomorrow when this runs late in the evening.
   const said = { en: /Filing did not go through; trying again (tomorrow )?at \d\d:\d\d/, zh: /归类没成功，(明天 )?\d\d:\d\d 再试/ };
   for (const locale of ["en", "zh"]) {

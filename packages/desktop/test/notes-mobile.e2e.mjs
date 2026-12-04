@@ -1,37 +1,21 @@
 /** Run with Chrome installed and ZIRMA_UI_DIR pointing at a Vite build. */
 import assert from "node:assert/strict";
-import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout } from "node:timers/promises";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
-import { chromium } from "playwright-core";
 import sharp from "sharp";
 import { updateSettings } from "@zirma/core";
 import { createNotesModule } from "@zirma/module-notes";
-import { createHttpServer, openHome } from "@zirma/server";
+import { chrome, throwawayWorld } from "./browser.mjs";
 
 for (const [locale, width] of [["en", 320], ["zh", 390]]) {
   test(`Notes (${locale}, ${width}px): the keyboard leaves the caret and commands in reach, and picture sizes persist`, async (t) => {
-    const browser = await chromium.launch({ channel: "chrome" });
-    t.after(() => browser.close());
-    const dataDir = mkdtempSync(join(tmpdir(), "zirma-notes-mobile-test-"));
+    const browser = await chrome(t);
+    const { dataDir, serve } = throwawayWorld(t, "notes-mobile");
     const root = join(dataDir, "Notes");
-    const home = openHome({
-      dataDir, modules: [createNotesModule({ defaultRoot: root })],
-      engine: { submit: async () => assert.fail("Unexpected engine call") },
+    const { home, base } = await serve({ modules: [createNotesModule({ defaultRoot: root })],
     });
-    const uiDir = process.env.ZIRMA_UI_DIR ?? fileURLToPath(new URL("../../ui/dist", import.meta.url));
-    const server = createHttpServer(home, { port: 0, uiDir });
-    t.after(async () => {
-      server.closeAllConnections();
-      if (server.listening) await new Promise(resolve => server.close(resolve));
-      home.close();
-      rmSync(dataDir, { recursive: true, force: true });
-    });
-    await new Promise((resolve, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolve));
-    const base = `http://127.0.0.1:${server.address().port}`;
     const made = await fetch(`${base}/api/ops/note.create`, {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ requestId: "seed", input: { title: "Mobile" } }),

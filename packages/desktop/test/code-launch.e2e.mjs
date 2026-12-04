@@ -1,10 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import { chromium } from "playwright-core";
+import { chrome, withoutNode } from "./browser.mjs";
 
 // The screenshot regression depends on the space left by the desktop sidebar, not just viewport width.
-const dist = process.env.UI_DIST ? pathToFileURL(process.env.UI_DIST.replace(/\/$/, "") + "/") : new URL("../../ui/dist/", import.meta.url);
 const now = "2026-01-01T12:00:00Z";
 const project = { id: "project", name: "Zirma", path: "/Users/sample/projects/" + "long-project-name/".repeat(8), gitRoot: true, trustedAt: now, createdAt: now };
 const branches = { current: "main", branches: [{ name: "main", checkedOut: true }, { name: "topic/existing", checkedOut: false }] };
@@ -17,15 +15,11 @@ async function fixture(page) {
   const earlier = { ...chat, id: "older", title: "An earlier session", base: "abc123", mode: "edits", archivedAt: null };
   const state = { protocol: 1, cursor: 0, modules: {}, views: {}, areas: [], receipts: {}, conversations: [earlier], projects: [project],
     settings: { locale: "en", firstRunAt: now }, devAccess: "allowed", proposals: [], automations: [], runs: [], notices: [] };
-  await page.route("**/*", (route) => {
+  await withoutNode(page, state);
+  await page.route("**/api/**", (route) => {
     const { pathname } = new URL(route.request().url());
-    if (!pathname.startsWith("/api/")) return route.fulfill({ path: fileURLToPath(new URL(pathname.slice(1) || "index.html", dist)) });
     const reply = (json) => route.fulfill({ json });
     switch (pathname) {
-      case "/api/state": return reply(state);
-      case "/api/events": return route.fulfill({ status: 204 });
-      case "/api/device/web-lock": return reply({ enabled: false, locked: false, expiresAt: null });
-      case "/api/remote": return reply({ local: true });
       case "/api/models": return reply({ models });
       case "/api/projects/project/branches": return reply(branches);
       case "/api/conversations": {
@@ -37,7 +31,7 @@ async function fixture(page) {
       }
       case "/api/runs": writes.push(route.request().postDataJSON()); return reply({ run: { id: "run", conversationId: chat.id } });
       case "/api/conversations/session": return reply({ conversation: chat, runs: [], receipts: {}, activity: {} });
-      default: return reply({});
+      default: return route.fallback();
     }
   });
   return writes;
@@ -45,8 +39,7 @@ async function fixture(page) {
 
 for (const width of [1113, 760, 360]) {
   test(`Code launcher keeps first-turn controls visible and starts with the chosen settings at ${width}px`, async (t) => {
-    const browser = await chromium.launch({ channel: "chrome" });
-    t.after(() => browser.close());
+    const browser = await chrome(t);
     const page = await browser.newPage({ viewport: { width, height: 820 }, locale: "en-US", serviceWorkers: "block" });
     page.setDefaultTimeout(5000);
     const writes = await fixture(page);

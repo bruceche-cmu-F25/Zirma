@@ -4,16 +4,13 @@
  * block, p.N), all of it however long, none of the app around it. Chrome prints it to a PDF here; its words are read
  * back with the app's own PDF reader. */
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
-import { chromium } from "playwright-core";
 import { updateSettings } from "@zirma/core";
 import { createNotesModule, indexLibrary } from "@zirma/module-notes";
-import { createHttpServer, openHome } from "@zirma/server";
 import { readPdfPages } from "../../server/src/pdf.ts";
+import { chrome, throwawayWorld } from "./browser.mjs";
 
 const WORDS = {
   en: { print: "Print / save as PDF", app: ["Recent", "New page", "Ask Zirma"] },
@@ -27,22 +24,11 @@ const PAGE = ["![[L20.pdf]]", "", "## Key points", "", ...LINES, "", "> [!explai
 for (const locale of ["en", "zh"]) {
   test(`Notes (${locale}): printing prints the open note alone, all of it`, async (t) => {
     const words = WORDS[locale];
-    const browser = await chromium.launch({ channel: "chrome" });
-    t.after(() => browser.close());
-    const dataDir = mkdtempSync(join(tmpdir(), "zirma-notes-print-test-"));
+    const browser = await chrome(t);
+    const { dataDir, serve } = throwawayWorld(t, "notes-print");
     const root = join(dataDir, "Notes");
     const notes = createNotesModule({ defaultRoot: root });
-    const home = openHome({ dataDir, modules: [notes], engine: { submit: async () => ({ reply: "" }) } });
-    const uiDir = process.env.ZIRMA_UI_DIR ?? fileURLToPath(new URL("../../ui/dist", import.meta.url));
-    const server = createHttpServer(home, { port: 0, uiDir });
-    t.after(async () => {
-      server.closeAllConnections();
-      if (server.listening) await new Promise(resolve => server.close(resolve));
-      home.close();
-      rmSync(dataDir, { recursive: true, force: true });
-    });
-    await new Promise((resolve, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolve));
-    const base = `http://127.0.0.1:${server.address().port}`;
+    const { home, base } = await serve({ modules: [notes], engine: { submit: async () => ({ reply: "" }) } });
     mkdirSync(join(root, "ML"), { recursive: true });
     writeFileSync(join(root, "ML.md"), "A course.\n");
     writeFileSync(join(root, "ML", "Lecture 20 SVM.md"), PAGE);

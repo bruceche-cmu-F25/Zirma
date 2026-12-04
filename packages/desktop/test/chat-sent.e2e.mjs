@@ -1,12 +1,11 @@
 /** Run after npm run build:ui with Chrome installed: node packages/desktop/test/chat-sent.e2e.mjs
- * (UI_DIST=<folder> tests a build made elsewhere; SHOTS=<folder> keeps screenshots). On a slow network a new chat's
+ * (ZIRMA_UI_DIR=<folder> tests a build made elsewhere; SHOTS=<folder> keeps screenshots). On a slow network a new chat's
  * first message shows the moment it is sent, with the box emptied and a working line: "Sending" until the home node
  * answers, "Thinking" until the turn has loaded, then the turn itself, once. A message the node refuses goes back in
  * the box. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import { chromium } from "playwright-core";
+import { chrome, withoutNode } from "./browser.mjs";
 
 const at = new Date().toISOString();
 const conversation = { id: "c1", title: "Black Friday", createdAt: at, updatedAt: at, archivedAt: null, model: null, thinking: null, busy: 1, attention: 0, lastGoal: "", projectId: null, mode: null, base: null };
@@ -21,8 +20,7 @@ for (const locale of ["zh", "en"]) {
   test(`Chats: a new chat's first message shows at once on a slow network (${locale})`, async (t) => {
     const zh = locale === "zh";
     const words = zh ? "帮我看看黑五有什么值得一定要买的" : "What Black Friday deals are worth it?";
-    const browser = await chromium.launch({ channel: "chrome" });
-    t.after(() => browser.close());
+    const browser = await chrome(t);
     const page = await browser.newPage({ viewport: { width: 390, height: 800 } });
     page.setDefaultTimeout(5000);
     const state = {
@@ -31,14 +29,10 @@ for (const locale of ["zh", "en"]) {
     };
     let refuse = false;
     const sent = gate(), loaded = gate();
-    const dist = process.env.UI_DIST ? pathToFileURL(`${process.env.UI_DIST.replace(/\/$/, "")}/`) : new URL("../../ui/dist/", import.meta.url);
-    await page.route("**/*", async (route) => {
+    await withoutNode(page, state);
+    await page.route("**/api/**", async (route) => {
       const request = route.request();
       const { pathname } = new URL(request.url());
-      if (pathname === "/api/state") return route.fulfill({ json: state });
-      if (pathname === "/api/remote") return route.fulfill({ json: { local: true } });
-      if (pathname === "/api/device/web-lock") return route.fulfill({ json: { enabled: false, locked: false, expiresAt: null } });
-      if (pathname === "/api/events") return route.fulfill({ status: 204 });
       if (pathname === "/api/runs" && request.method() === "POST") {
         if (refuse) return route.fulfill({ status: 503, json: { error: zh ? "家里的节点没回应" : "The home node did not answer" } });
         await sent.shut;
@@ -48,8 +42,7 @@ for (const locale of ["zh", "en"]) {
         await loaded.shut;
         return route.fulfill({ json: { conversation, runs: [run(words)], receipts: {}, activity: {}, nextCursor: null } });
       }
-      if (pathname.startsWith("/api/")) return route.fulfill({ json: {} });
-      return route.fulfill({ path: fileURLToPath(new URL(pathname.slice(1) || "index.html", dist)) });
+      return route.fallback();
     });
     const shot = async (name) => { if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/chat-sent-${name}-${locale}.png` }); };
 

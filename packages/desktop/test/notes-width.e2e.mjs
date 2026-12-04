@@ -3,36 +3,22 @@
  * the page; its words keep a reading width, dragged by the bar on their right edge, kept on this device, reset by a
  * double-click. Narrow, the words take the page and the bar is gone. */
 import assert from "node:assert/strict";
-import { appendFileSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { appendFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
-import { chromium } from "playwright-core";
 import { updateSettings } from "@zirma/core";
 import { createNotesModule } from "@zirma/module-notes";
-import { createHttpServer, openHome } from "@zirma/server";
+import { chrome, throwawayWorld } from "./browser.mjs";
 
 const WORDS = "A line of words long enough to reach the right edge of the column it is in, and then some more words after that so it wraps. ".repeat(4);
 
 for (const locale of ["en", "zh"]) {
   test(`Notes (${locale}): the head spans the page, the words keep the width the bar beside them sets`, async (t) => {
-    const browser = await chromium.launch({ channel: "chrome" });
-    t.after(() => browser.close());
-    const dataDir = mkdtempSync(join(tmpdir(), "zirma-notes-width-test-"));
+    const browser = await chrome(t);
+    const { dataDir, serve } = throwawayWorld(t, "notes-width");
     const root = join(dataDir, "Notes");
     const notes = createNotesModule({ defaultRoot: root });
-    const home = openHome({ dataDir, modules: [notes], engine: { submit: async () => assert.fail("Unexpected engine call") } });
-    const uiDir = process.env.ZIRMA_UI_DIR ?? fileURLToPath(new URL("../../ui/dist", import.meta.url));
-    const server = createHttpServer(home, { port: 0, uiDir });
-    t.after(async () => {
-      server.closeAllConnections();
-      if (server.listening) await new Promise(resolve => server.close(resolve));
-      home.close();
-      rmSync(dataDir, { recursive: true, force: true });
-    });
-    await new Promise((resolve, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolve));
-    const base = `http://127.0.0.1:${server.address().port}`;
+    const { home, base } = await serve({ modules: [notes] });
     const made = await fetch(`${base}/api/ops/note.create`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ requestId: "seed-1", input: { title: "Wide" } }) }).then((response) => response.json());
     assert.ok(made.result?.id, JSON.stringify(made));
     // A page is a Markdown file: its words are written there, as an editor elsewhere would.

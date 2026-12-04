@@ -3,15 +3,12 @@
  * Notes page has the ask bar under it and Zirma's panel beside it, as the other pages do. Typing finds note pages
  * first, Enter asks, and a question carries the page that is open, with its words as they stand. */
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
-import { chromium } from "playwright-core";
 import { updateSettings } from "@zirma/core";
 import { createNotesModule } from "@zirma/module-notes";
-import { createHttpServer, openHome } from "@zirma/server";
+import { chrome, throwawayWorld } from "./browser.mjs";
 
 const WORDS = {
   en: { top: "Pour-over", under: "V60 recipe", long: "Pour-over notes from the long weekend at the roastery with far too many details", placeholder: /^Find a page, or ask /, typed: "Bloom for 40 seconds.", ask: "Summarise this page", other: "what did I write about grinders", reply: "Three lines about the bloom." },
@@ -24,36 +21,18 @@ const apart = (a, b) => !a || !b || a.x + a.width <= b.x || b.x + b.width <= a.x
 for (const locale of ["en", "zh"]) {
   test(`Notes (${locale}): the ask bar is under the page, finds its pages, and asks about the one that is open`, async (t) => {
     const words = WORDS[locale];
-    const browser = await chromium.launch({ channel: "chrome" });
-    t.after(() => browser.close());
-    const dataDir = mkdtempSync(join(tmpdir(), "zirma-notes-ask-test-"));
+    const browser = await chrome(t);
+    const { dataDir, serve } = throwawayWorld(t, "notes-ask");
     const root = join(dataDir, "Notes");
     const notes = createNotesModule({ defaultRoot: root });
     /** What the engine was handed with each question, and the open page's file as it was then. */
     const asked = [];
-    const home = openHome({ dataDir, modules: [notes], engine: { submit: async (request) => {
+    const { home, base, op } = await serve({ modules: [notes], engine: { submit: async (request) => {
       const open = request.context?.open;
       const file = open ? join(root, `${open.id}.md`) : null;
       asked.push({ goal: request.goal, context: request.context, text: file && existsSync(file) ? readFileSync(file, "utf8") : null });
       return { reply: words.reply };
     } } });
-    const uiDir = process.env.ZIRMA_UI_DIR ?? fileURLToPath(new URL("../../ui/dist", import.meta.url));
-    const server = createHttpServer(home, { port: 0, uiDir });
-    t.after(async () => {
-      server.closeAllConnections();
-      if (server.listening) await new Promise(resolve => server.close(resolve));
-      home.close();
-      rmSync(dataDir, { recursive: true, force: true });
-    });
-    await new Promise((resolve, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolve));
-    const base = `http://127.0.0.1:${server.address().port}`;
-    let n = 0;
-    const op = async (name, input) => {
-      const response = await fetch(`${base}/api/ops/${name}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ requestId: `seed-${++n}`, input }) });
-      const answer = (await response.json()).result;
-      assert.ok(answer?.id, `${name}: ${JSON.stringify(answer)}`);
-      return answer;
-    };
     await op("note.create", { title: words.top });
     await op("note.create", { parent: words.top, title: words.under });
     await op("note.create", { title: words.long });

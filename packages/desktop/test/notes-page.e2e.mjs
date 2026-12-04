@@ -4,43 +4,22 @@
  * page says each thing once: the path above names only the pages above, the pages under it sit under its title, one
  * New page button. */
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
-import { chromium } from "playwright-core";
 import { updateSettings } from "@zirma/core";
 import { createNotesModule } from "@zirma/module-notes";
-import { createHttpServer, openHome } from "@zirma/server";
+import { chrome, throwawayWorld } from "./browser.mjs";
 
 const PAGES = ["Apple", "Banana", "Cherry"];
 
 for (const locale of ["en", "zh"]) {
   test(`Notes (${locale}): pages are dragged into another order and into another page; the page says each thing once`, async (t) => {
-    const browser = await chromium.launch({ channel: "chrome" });
-    t.after(() => browser.close());
-    const dataDir = mkdtempSync(join(tmpdir(), "zirma-notes-page-test-"));
+    const browser = await chrome(t);
+    const { dataDir, serve } = throwawayWorld(t, "notes-page");
     const root = join(dataDir, "Notes");
     const notes = createNotesModule({ defaultRoot: root });
-    const home = openHome({ dataDir, modules: [notes], engine: { submit: async () => assert.fail("Unexpected engine call") } });
-    const uiDir = process.env.ZIRMA_UI_DIR ?? fileURLToPath(new URL("../../ui/dist", import.meta.url));
-    const server = createHttpServer(home, { port: 0, uiDir });
-    t.after(async () => {
-      server.closeAllConnections();
-      if (server.listening) await new Promise(resolve => server.close(resolve));
-      home.close();
-      rmSync(dataDir, { recursive: true, force: true });
-    });
-    await new Promise((resolve, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolve));
-    const base = `http://127.0.0.1:${server.address().port}`;
-    let n = 0;
-    const op = async (name, input) => {
-      const response = await fetch(`${base}/api/ops/${name}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ requestId: `seed-${++n}`, input }) });
-      const answer = (await response.json()).result;
-      assert.ok(answer?.id, `${name}: ${JSON.stringify(answer)}`);
-      return answer;
-    };
+    const { home, base, op } = await serve({ modules: [notes] });
     for (const title of PAGES) await op("note.create", { title });
     await op("note.create", { parent: "Apple", title: "Seed" });
     updateSettings(home.world, { locale, firstRunAt: new Date().toISOString() });

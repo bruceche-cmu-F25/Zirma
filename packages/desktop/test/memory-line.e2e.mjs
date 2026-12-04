@@ -1,13 +1,12 @@
 /** Run after npm run build:ui with Chrome installed: node packages/desktop/test/memory-line.e2e.mjs
- * (UI_DIST=<folder> tests a build made elsewhere; SHOTS=<folder> keeps screenshots; SCHEME=dark for the dark scheme). The lines about facts among a
+ * (ZIRMA_UI_DIR=<folder> tests a build made elsewhere; SHOTS=<folder> keeps screenshots; SCHEME=dark for the dark scheme). The lines about facts among a
  * reply's receipts (docs/design/memory.md 4.3): a fact the user said is "Noted … Undo", and Undo leaves the line with
  * Restore; a fact read in a mail asks "Yes / No" on the line; a forgotten fact can be put back. The page's own
  * records of the same write are not listed. The same lines in the ask bar's card. In Chinese and English, wide and
  * at a phone's width, with no text over other text. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import { chromium } from "playwright-core";
+import { chrome, withoutNode } from "./browser.mjs";
 
 const now = Date.now();
 const iso = (minutes) => new Date(now - minutes * 60_000).toISOString();
@@ -42,8 +41,7 @@ const overlaps = (page, root) => page.evaluate((selector) => {
 
 for (const locale of ["zh", "en"]) for (const width of [1280, 375]) {
   test(`facts among a reply's receipts (${locale}, ${width}px)`, async (t) => {
-    const browser = await chromium.launch({ channel: "chrome" });
-    t.after(() => browser.close());
+    const browser = await chrome(t);
     // SCHEME=dark looks at the dark scheme (the app follows the system's).
     const page = await browser.newPage({ viewport: { width, height: 800 }, colorScheme: process.env.SCHEME === "dark" ? "dark" : "light" });
     page.setDefaultTimeout(5000);
@@ -78,13 +76,10 @@ for (const locale of ["zh", "en"]) for (const width of [1280, 375]) {
       runs: ask ? [{ ...run("r9", say("我 12 月 3 日飞大阪", "I fly to Osaka on December 3"), say("记下了。", "Noted."), ask === "over" ? "completed" : "running") }] : [],
       views: { todo: [{ id: "list", title: "Todos" }] }, modules: { todo: { today: "2026-11-28", todos: [] } },
     });
-    const dist = process.env.UI_DIST ? pathToFileURL(`${process.env.UI_DIST.replace(/\/$/, "")}/`) : new URL("../../ui/dist/", import.meta.url);
-    await page.route("**/*", async (route) => {
+    await withoutNode(page, () => state());
+    await page.route("**/api/**", async (route) => {
       const request = route.request();
       const { pathname } = new URL(request.url());
-      if (pathname === "/api/state") return route.fulfill({ json: state() });
-      if (pathname === "/api/remote") return route.fulfill({ json: { local: true } });
-      if (pathname === "/api/device/web-lock") return route.fulfill({ json: { enabled: false, locked: false, expiresAt: null } });
       // A stream that ends at once and is opened again soon: each opening has the app read the state again.
       if (pathname === "/api/events") return ask ? route.fulfill({ status: 200, contentType: "text/event-stream", body: "retry: 300\n\n" }) : route.fulfill({ status: 204 });
       if (pathname === "/api/conversations/c1") return route.fulfill({ json: { conversation, runs, receipts, activity: {}, nextCursor: null } });
@@ -106,8 +101,7 @@ for (const locale of ["zh", "en"]) for (const width of [1280, 375]) {
         if (input.accept) { entries.h5 = { undone: false, can: true }; suggestions[input.id] = { state: "accepted", entry: "h5", undone: false, can: true }; } else suggestions[input.id] = { state: "declined", entry: null, undone: false, can: false };
         return route.fulfill({ json: { result: { ok: true, id: about, entry: input.accept ? "h5" : null }, replayed: false } });
       }
-      if (pathname.startsWith("/api/")) return route.fulfill({ json: {} });
-      return route.fulfill({ path: fileURLToPath(new URL(pathname.slice(1) || "index.html", dist)) });
+      return route.fallback();
     });
     const shot = async (name) => { if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/memory-${name}-${locale}-${width}.png` }); };
     const clean = async (root, when) => {

@@ -5,11 +5,8 @@
  * Screenshots go to SHOTS when set. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import { chromium } from "playwright-core";
+import { chrome, withoutNode } from "./browser.mjs";
 
-const root = process.env.ZIRMA_UI_DIR ?? process.env.UI_DIST;
-const dist = root ? pathToFileURL(`${root.replace(/\/$/, "")}/`) : new URL("../../ui/dist/", import.meta.url);
 const shots = process.env.SHOTS?.replace(/\/$/, "");
 const date = "2026-01-01T10:00:00Z";
 const NODE_WORDS = "Could not start the server: spawn sample-mcp ENOENT";
@@ -21,26 +18,21 @@ const words = {
 
 for (const locale of ["zh", "en"]) {
   test(`a settings tab's own line says a refusal by its code, the home node's words only as the tooltip (${locale})`, async (t) => {
-    const browser = await chromium.launch({ channel: "chrome" });
-    t.after(() => browser.close());
+    const browser = await chrome(t);
     const page = await browser.newPage({ locale: locale === "zh" ? "zh-CN" : "en-US", serviceWorkers: "block", viewport: { width: 400, height: 860 } });
     page.setDefaultTimeout(6000);
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
     const state = { protocol: 1, cursor: 0, modules: {}, views: {}, areas: [], receipts: {}, conversations: [], projects: [],
       settings: { locale, firstRunAt: date }, devAccess: "allowed", proposals: [], automations: [], runs: [], notices: [] };
-    await page.route("**/*", async (route) => {
+    await withoutNode(page, state);
+    await page.route("**/api/**", async (route) => {
       const { pathname } = new URL(route.request().url());
-      if (!pathname.startsWith("/api/")) return route.fulfill({ path: fileURLToPath(new URL(pathname.slice(1) || "index.html", dist)) });
       const json = (body, status = 200) => route.fulfill({ status, json: body });
       switch (pathname) {
-        case "/api/state": return json(state);
-        case "/api/events": return route.fulfill({ status: 204 });
-        case "/api/device/web-lock": return json({ enabled: false, locked: false, expiresAt: null });
-        case "/api/remote": return json({ local: true });
         case "/api/connections/mcp": return json({ error: NODE_WORDS, code: "mcp_spawn" }, 400);
         case "/api/skills": return json({ error: "Another skills job is running", code: "busy" }, 409);
-        default: return json({});
+        default: return route.fallback();
       }
     });
 
