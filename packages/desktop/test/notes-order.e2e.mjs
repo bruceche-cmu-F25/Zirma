@@ -1,5 +1,5 @@
 /** The pages beside each other on Notes have an order to choose (yours, by name, by date added, last edited first),
- * which the tree and a page's sub-pages follow, and a previous and next page at each page's foot.
+ * which the tree and a page's sub-pages follow, and the next page up top on the right.
  * Run with Chrome installed and ZIRMA_UI_DIR pointing at a Vite build. */
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, utimesSync } from "node:fs";
@@ -16,7 +16,7 @@ import { createHttpServer, openHome } from "@zirma/server";
 const shots = process.env.SHOTS;
 
 for (const locale of ["en", "zh"]) {
-  test(`Notes (${locale}): page order and previous/next`, async (t) => {
+  test(`Notes (${locale}): page order and the next page`, async (t) => {
     const browser = await chromium.launch({ channel: "chrome" });
     t.after(() => browser.close());
     const dataDir = mkdtempSync(join(tmpdir(), "zirma-notes-order-test-"));
@@ -75,29 +75,34 @@ for (const locale of ["en", "zh"]) {
     assert.deepEqual(await kids(), ["C lecture", "a lecture", "B lecture"]);
     if (shots) await page.screenshot({ path: join(shots, `notes-order-${locale}.png`) });
 
-    // Previous and next: the pages beside this one, in that order.
+    // Next: the page after this one among the pages beside it, in that order, up top on the right.
     await page.locator(".nt-kid", { hasText: "a lecture" }).click();
     await page.waitForFunction(() => document.querySelector(".nt-title")?.value === "a lecture");
     await page.locator(".nt-side [role=group] .nt-node-main").first().waitFor();
     const tree = await page.locator(".nt-side [role=group] .nt-node-main").allTextContents();
     assert.deepEqual(tree.map((one) => one.trim()), ["C lecture", "a lecture", "B lecture"], "the tree shows the same order");
-    const pager = page.locator(".nt-pager");
-    assert.match(await pager.locator(".nt-pager-prev").innerText(), /C lecture/);
-    assert.match(await pager.locator(".nt-pager-next").innerText(), /B lecture/);
-    if (shots) await page.screenshot({ path: join(shots, `notes-pager-${locale}.png`) });
-    await pager.locator(".nt-pager-next").click();
+    const next = page.locator(".nt-top .nt-next");
+    assert.equal(await next.innerText(), "B lecture");
+    const sitsUpTop = async () => {
+      const [box, crumbs, history] = await Promise.all([next.boundingBox(), page.locator(".nt-crumbs").boundingBox(), page.locator(".nt-top .nt-ib", { has: page.locator("svg") }).last().boundingBox()]);
+      assert.ok(box.height <= 32, "small");
+      assert.ok(box.x >= crumbs.x + crumbs.width - 1 && box.x + box.width <= history.x + 1, "between the path and the buttons, overlapping neither");
+      assert.ok(Math.abs(box.y + box.height / 2 - (history.y + history.height / 2)) < 2, "on the top line");
+    };
+    await sitsUpTop();
+    if (shots) await page.screenshot({ path: join(shots, `notes-next-${locale}.png`) });
+    await next.click();
     await page.waitForFunction(() => document.querySelector(".nt-title")?.value === "B lecture");
-    assert.equal(await page.locator(".nt-pager-next").count(), 0, "the last page has no next");
-    await page.locator(".nt-pager-prev").click();
-    await page.waitForFunction(() => document.querySelector(".nt-title")?.value === "a lecture");
+    assert.equal(await page.locator(".nt-next").count(), 0, "the last page has no next");
 
-    // Narrow: the previous and next page stay one small line, side by side, without overlapping.
+    // Narrow: still on the top line, overlapping nothing.
+    await page.locator(".nt-side .nt-node-main", { hasText: "C lecture" }).click();
+    await page.waitForFunction(() => document.querySelector(".nt-title")?.value === "C lecture");
     await page.setViewportSize({ width: 390, height: 800 });
-    await page.locator(".nt-pager").scrollIntoViewIfNeeded();
-    const [prev, next] = await Promise.all([".nt-pager-prev", ".nt-pager-next"].map((one) => page.locator(one).boundingBox()));
-    assert.ok(prev.height <= 32 && next.height <= 32, "small");
-    assert.ok(Math.abs(prev.y - next.y) < 1 && prev.x + prev.width <= next.x, "one line, not overlapping");
-    if (shots) await page.screenshot({ path: join(shots, `notes-pager-${locale}-narrow.png`) });
+    await next.waitFor();
+    assert.equal(await next.innerText(), "a lecture");
+    await sitsUpTop();
+    if (shots) await page.screenshot({ path: join(shots, `notes-next-${locale}-narrow.png`) });
   });
 }
 

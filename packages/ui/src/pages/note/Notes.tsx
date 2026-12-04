@@ -727,10 +727,11 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
   const above = at && at.includes("/") && at.slice(0, at.lastIndexOf("/")) !== "zirma_notes" ? at.slice(0, at.lastIndexOf("/")) : null;
   const backLabel = above ? t("notes.back", { to: above.split("/").pop()! }) : t("notes.backRecent");
   const kids = page ? pagesUnder(pages, page.id, order) : [];
-  // The pages beside this one, of the same layer (the user's, or Zirma's), for the previous and next page at its foot.
+  // The next page among the pages beside this one, of the same layer (the user's, or Zirma's), in the order chosen: up
+  // top on the right, so a series reads one page after another (one step back is the back button on the left).
   const beside = page ? pagesUnder(pages, page.parent, order).filter((one) => one.zirma === page.zirma) : [];
   const here = page ? beside.findIndex((one) => one.id === page.id) : -1;
-  const previous = here > 0 ? beside[here - 1] : null, next = here >= 0 ? beside[here + 1] ?? null : null;
+  const next = here >= 0 ? beside[here + 1] ?? null : null;
 
   return (
     <section className="notes" aria-label={t("page.notes")} data-drawer={drawer || undefined} data-side={side ? "app" : undefined}>
@@ -770,6 +771,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
             })}
           </div>
           {at && <span className="nt-status" aria-live="polite">{save.kind === "saving" ? t("notes.saving") : ""}</span>}
+          {next && <button type="button" className="nt-next" onClick={() => void openPage(next.id)} aria-label={t("notes.nextTo", { to: next.title })} title={t("notes.nextTo", { to: next.title })}><span>{next.title}</span><Icon name="forward" /></button>}
           {at && <button type="button" className="nt-ib" onClick={() => setHistoryOpen((was) => !was)} aria-label={t("notes.history")} title={t("notes.history")} aria-pressed={historyOpen}><Icon name="history" /></button>}
           {at && <div className="nt-menu-wrap">
             <button type="button" className="nt-ib" onClick={() => setMenu(menu === "more" ? null : "more")} aria-label={t("notes.more")} aria-expanded={menu === "more"}><Icon name="more" /></button>
@@ -974,12 +976,6 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
                 }} />
               </div>
               </>}
-              {(previous || next) && (
-                <nav className="nt-pager" aria-label={t("notes.pager")}>
-                  {previous && <button type="button" className="nt-pager-prev" title={t("notes.previous")} onClick={() => void openPage(previous.id)}><Icon name="back" /><span className="sr-only">{t("notes.previous")}</span><span>{previous.title}</span></button>}
-                  {next && <button type="button" className="nt-pager-next" title={t("notes.next")} onClick={() => void openPage(next.id)}><span className="sr-only">{t("notes.next")}</span><span>{next.title}</span><Icon name="forward" /></button>}
-                </nav>
-              )}
               {detail.mentions.length > 0 && <div className="nt-sec"><h3>{t("notes.mentions")}</h3>{detail.mentions.map((one) => (
                 <button type="button" key={one.id} className="nt-link-row" onClick={() => void openPage(one.id)}><PageGlyph name={one.icon} /><span>{one.title}</span>{one.zirma && <span className="nt-tag">{t("notes.tag")}</span>}</button>
               ))}</div>}
