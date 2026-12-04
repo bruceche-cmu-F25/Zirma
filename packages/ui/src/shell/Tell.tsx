@@ -4,7 +4,7 @@
  * a failure), not while the pointer is on it.
  *
  * `useTell()` is how a page or a hook says one; `<TellLine />` is where it shows, just above the bar under the page. */
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { failureText } from "../failure.ts";
 import { t } from "../i18n/index.ts";
 import "./tell.css";
@@ -54,6 +54,15 @@ export function useTell(): Tell {
   const context = useContext(TellContext);
   if (!context) throw new Error("No bottom line here: render inside <TellProvider>.");
   return context.tell;
+}
+
+/** Wraps something the user does (a click, a key) so that a failure its own code does not answer, the home node not
+ * reached or a request that broke, is said on the bottom line instead of lost (errors.md §4.1). Refusals an op
+ * answers with (`{ error, code }`) are still the action's to say. What the wrapped action returns never fails. */
+export function useAct(): <A extends unknown[]>(work: (...args: A) => Promise<unknown>) => (...args: A) => Promise<void> {
+  const tell = useTell();
+  return useCallback(<A extends unknown[]>(work: (...args: A) => Promise<unknown>) =>
+    (...args: A) => work(...args).then(() => undefined, (error: unknown) => tell.failed(error)), [tell]);
 }
 
 /** Where the line shows: a place with no height of its own, just above the bar under the page, so the line sits on the

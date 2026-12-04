@@ -2184,5 +2184,4 @@ export const zh = {
   "goals.card.removeAsk": "文件夹会移到笔记的废纸篓，可以撤销。",
   "goals.card.removeYes": "删除",
   "goals.removed": "已删除「{name}」",
-  "goals.failed": "没做成，再试一次",
 } as const;

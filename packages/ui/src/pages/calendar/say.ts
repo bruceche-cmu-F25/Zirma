@@ -2,11 +2,11 @@
  * saving it in the editor would; words that say more go to Zirma with the event. */
 import type { CalendarPending } from "@zirma/module-calendar/types";
 import type { Client } from "../../api.ts";
-import { t, type Key } from "../../i18n/index.ts";
+import { t } from "../../i18n/index.ts";
 import type { PageLine } from "../../shell/about.ts";
 import { eventChange } from "../../shell/say.ts";
 import { addDays, mondayOf, parse, whenText, type Shown } from "./model.ts";
-import { Explained } from "../../failure.ts";
+import { calendarRefusal } from "../../shell/calendarRefusal.ts";
 
 export function sayAbout(api: Pick<Client, "op">, line: PageLine, event: Shown, today: string, sent: (change: CalendarPending) => void): void {
   const nextMonday = addDays(mondayOf(today), 7);
@@ -17,7 +17,7 @@ export function sayAbout(api: Pick<Client, "op">, line: PageLine, event: Shown, 
       const when = eventChange(words, today, event);
       if (!when) { await line.ask(t("say.goal.event", { title: event.title, when: whenText(event), text: words }), { id: `calendar:${event.id}`, title: event.title.slice(0, 200) }); return; }
       const result = (await api.op("calendar.edit", { account: event.account, id: event.id, when })).result as { error?: string };
-      if (result.error && result.error !== "nothing") throw new Explained(t(`cal.err.${result.error}` as Key));
+      if (result.error && result.error !== "nothing") throw calendarRefusal(result);
       if (!result.error) sent({ id: event.id, account: event.account, calendarId: event.calendarId, added: false, when });
     },
   });

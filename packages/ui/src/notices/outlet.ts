@@ -4,6 +4,7 @@
  */
 import { useCallback, useEffect, useRef } from "react";
 import { useClient } from "../client.tsx";
+import { quietly } from "../failure.ts";
 
 /** While someone is looking, said again this often; an outlet that goes quiet is forgotten after three of these. */
 const REPORT_MS = 30_000;
@@ -23,7 +24,8 @@ export function useOutlet(attending: boolean): void {
   const report = useCallback(() => {
     const idleMs = Date.now() - lastInput.current;
     said.current = { attending: looking.current, idleMs };
-    api.outlet(looking.current, idleMs).catch(() => { /* the node is away; the next one catches up */ });
+    // Said again every REPORT_MS: one that did not arrive is caught up by the next.
+    void quietly(api.outlet(looking.current, idleMs), "housekeeping");
   }, []);
 
   useEffect(() => {

@@ -8,12 +8,13 @@ import type { PageLine } from "../../shell/about.ts";
 import { Icon, type IconName } from "../../shell/icons.tsx";
 import { when as ago } from "../../shell/Nav.tsx";
 import { todayFocus, todayLine, todayModel, untilText, type LineRow, type TodayFocus, type TodayModel } from "../../shell/today.ts";
-import { intlLocale, t, type Key } from "../../i18n/index.ts";
+import { intlLocale, t } from "../../i18n/index.ts";
 import { plainText } from "@zirma/words/markdown";
 import "./today.css";
 import { snapshotOf } from "../../modules.ts";
 import { openSettings } from "../../shell/settingsTab.ts";
-import { failureText } from "../../failure.ts";
+import { failureText, refusal } from "../../failure.ts";
+import { calendarRefusal } from "../../shell/calendarRefusal.ts";
 
 export interface TodayProps {
   state: StateResponse;
@@ -260,12 +261,20 @@ export function Today({ state, name, go, onOpenConversation, line: bar }: TodayP
   const [rest, setRest] = useState<Rest | null>(null);
   // A todo ticked here is struck through at once; the home node's next state takes it off the line.
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
-  const tick = (id: string) => {
-    setTicked((current) => new Set(current).add(id));
-    api.op("todo.complete", { id }).catch(() => setTicked((current) => { const next = new Set(current); next.delete(id); return next; }));
-  };
   // What a thing done here answered with ("Sent", or why it could not be), until the next one.
   const [said, setSaid] = useState<{ text: string; problem?: boolean } | null>(null);
+  const tick = (id: string) => {
+    setTicked((current) => new Set(current).add(id));
+    // Not done after all: the strike comes off, and the line says why.
+    const untick = (why: unknown) => {
+      setTicked((current) => { const next = new Set(current); next.delete(id); return next; });
+      setSaid({ text: failureText(why).text, problem: true });
+    };
+    api.op("todo.complete", { id }).then(({ result }) => {
+      const answer = result as { error?: string; code?: string } | null;
+      if (answer?.error) untick(refusal(answer));
+    }, untick);
+  };
   const [open, setOpen] = useState<string | null>(null);
   // A suggested hour is taken by putting half an hour on the calendar. The event reaches this page with the next
   // sync, so until then the page remembers that it was taken.
@@ -286,7 +295,7 @@ export function Today({ state, name, go, onOpenConversation, line: bar }: TodayP
       const error = (response.result as { error?: string } | null)?.error;
       if (!error) return setSaid(null);
       undo();
-      setSaid({ text: t(`cal.err.${error}` as Key), problem: true });
+      setSaid({ text: failureText(calendarRefusal({ error })).text, problem: true });
     }).catch((reason: Error) => { undo(); setSaid({ text: failureText(reason).text, problem: true }); });
   };
   const inPlace: Doing = {
