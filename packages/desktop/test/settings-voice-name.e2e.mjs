@@ -1,12 +1,11 @@
 /** Run after npm run build:ui with Chrome installed: node packages/desktop/test/settings-voice-name.e2e.mjs
- * (UI_DIST=<folder> tests a build made elsewhere; SHOTS=<folder> keeps screenshots). There is one assistant, Zirma
+ * (ZIRMA_UI_DIR=<folder> tests a build made elsewhere; SHOTS=<folder> keeps screenshots). There is one assistant, Zirma
  * unless the user names it (docs/design/rename-zirma.md §7): General has no Ana / Kata choice any more, and Settings →
  * Voice opens with its name and its voice. Checked in both languages, wide, at a narrow window and on a phone, for
  * text on top of other text. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import { chromium } from "playwright-core";
+import { chrome, withoutNode } from "./browser.mjs";
 
 const VOICES = [
   { id: "system:Tingting", name: "Tingting", engine: "system", lang: "zh" },
@@ -17,8 +16,7 @@ const VOICES = [
 for (const locale of ["en", "zh"]) {
   test(`Settings → Voice: the assistant's name, then its voice; no characters in General (${locale})`, async (t) => {
     const zh = locale === "zh";
-    const browser = await chromium.launch({ channel: "chrome" });
-    t.after(() => browser.close());
+    const browser = await chrome(t);
     const settings = { locale, firstRunAt: "2026-11-01T00:00:00.000Z", pages: { order: [] }, assistantName: null,
       voice: { speakFigure: true, muted: false, voice: null, rate: 1, words: [] } };
     const state = { protocol: 1, cursor: 0, areas: [], receipts: {}, conversations: [], projects: [], proposals: [], settings, runs: [], notices: [], automations: [], views: {}, modules: {} };
@@ -28,25 +26,20 @@ for (const locale of ["en", "zh"]) {
         providers: [{ id: "elevenlabs", name: "ElevenLabs", keyUrl: "https://elevenlabs.io/app/settings/api-keys", key: null, error: null }] },
     };
     const saved = [];
-    const dist = process.env.UI_DIST ? pathToFileURL(`${process.env.UI_DIST.replace(/\/$/, "")}/`) : new URL("../../ui/dist/", import.meta.url);
     const open = async (options) => {
       const page = await browser.newPage(options);
       page.setDefaultTimeout(5000);
-      await page.route("**/*", async (route) => {
+      await withoutNode(page, state);
+      await page.route("**/api/**", async (route) => {
         const request = route.request();
         const { pathname } = new URL(request.url());
-        if (pathname === "/api/state") return route.fulfill({ json: state });
-        if (pathname === "/api/remote") return route.fulfill({ json: { local: true } });
-        if (pathname === "/api/device/web-lock") return route.fulfill({ json: { enabled: false, locked: false, expiresAt: null } });
-        if (pathname === "/api/events") return route.fulfill({ status: 204 });
         if (pathname === "/api/voice") return route.fulfill({ json: voice });
         if (pathname === "/api/settings" && request.method() === "POST") {
           const { patch } = request.postDataJSON();
           saved.push(patch);
           return route.fulfill({ json: { ...settings, ...patch } });
         }
-        if (pathname.startsWith("/api/")) return route.fulfill({ json: {} });
-        return route.fulfill({ path: fileURLToPath(new URL(pathname.slice(1) || "index.html", dist)) });
+        return route.fallback();
       });
       await page.goto("https://zirma.test/#p=core.settings");
       return page;

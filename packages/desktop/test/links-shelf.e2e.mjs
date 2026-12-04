@@ -1,15 +1,10 @@
 /** Run after npm run build:ui with Chrome installed: node packages/desktop/test/links-shelf.e2e.mjs
  * (ZIRMA_UI_DIR=<dir> to use another build). */
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
-import { chromium } from "playwright-core";
 import { updateSettings } from "@zirma/core";
 import { createLinksModule, saveClip } from "@zirma/module-links";
-import { createHttpServer, openHome } from "@zirma/server";
+import { chrome, throwawayWorld } from "./browser.mjs";
 
 for (const locale of ["en", "zh"]) {
   test(`video covers fill their 16:9 frame and filters can be cleared after their last match changes (${locale})`, async (t) => {
@@ -17,8 +12,7 @@ for (const locale of ["en", "zh"]) {
     const w = zh
       ? { unfiled: "没分类", cards: "卡片", article: /文章/, del: "删除", cancel: "取消", empty: "这里没有。", todo: "想做", later: "待看" }
       : { unfiled: "Not filed", cards: "Cards", article: /Article/, del: "Delete", cancel: "Cancel", empty: "Nothing here.", todo: "To do", later: "Watch later" };
-    const browser = await chromium.launch({ channel: "chrome" });
-    t.after(() => browser.close());
+    const browser = await chrome(t);
     const page = await browser.newPage({ viewport: { width: 1180, height: 790 }, locale: zh ? "zh-CN" : "en-US" });
     page.setDefaultTimeout(5000);
     const png = await page.evaluate(() => {
@@ -32,16 +26,8 @@ for (const locale of ["en", "zh"]) {
       icons: async () => null,
       covers: async () => ({ type: "image/png", bytes: Buffer.from(png, "base64") }),
     });
-    const dataDir = mkdtempSync(join(tmpdir(), "alfred-links-test-"));
-    const home = openHome({ dataDir, modules: [links], engine: { submit: async () => assert.fail("Unexpected engine call") } });
-    const uiDir = process.env.ZIRMA_UI_DIR ?? fileURLToPath(new URL("../../ui/dist", import.meta.url));
-    const server = createHttpServer(home, { port: 0, uiDir });
-    t.after(async () => {
-      server.closeAllConnections();
-      if (server.listening) await new Promise((resolve) => server.close(resolve));
-      home.close();
-      rmSync(dataDir, { recursive: true, force: true });
-    });
+    const { serve } = throwawayWorld(t, "links");
+    const { home, base } = await serve({ modules: [links] });
     updateSettings(home.world, { locale, firstRunAt: new Date().toISOString() });
     saveClip(home.world, { url: "https://example.org/article", title: "Sample article" });
     saveClip(home.world, { url: "https://www.youtube.com/watch?v=aaaaaaaaaaa", title: "First video" });
@@ -49,8 +35,7 @@ for (const locale of ["en", "zh"]) {
     // The chips over a list come with six links or more.
     for (const id of ["c", "d", "e", "f"]) saveClip(home.world, { url: `https://www.youtube.com/watch?v=${id.repeat(11)}`, title: `Video ${id}` });
     await links.sync.run(home.world, {}, new AbortController().signal);
-    await new Promise((resolve, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolve));
-    await page.goto(`http://127.0.0.1:${server.address().port}/#p=link.list`);
+    await page.goto(`${base}/#p=link.list`);
 
     // What is not filed, as cards.
     await page.locator(".lc-card").filter({ hasText: w.unfiled }).click();

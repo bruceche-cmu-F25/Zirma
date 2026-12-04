@@ -2,30 +2,17 @@
  * (ZIRMA_UI_DIR=<dir> to use another build; SHOTS=<dir> to keep screenshots). links.md §4.10.8: the category tree
  * lives in the app sidebar while it has room, and comes back into the page when it has none. */
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
-import { chromium } from "playwright-core";
 import { listAreas, updateSettings } from "@zirma/core";
 import { createLinksModule, ensureTopic, saveClip } from "@zirma/module-links";
-import { createHttpServer, openHome } from "@zirma/server";
+import { chrome, throwawayWorld } from "./browser.mjs";
 
 test("Links: the category tree moves into the sidebar, and back into the page without one", async (t) => {
-  const browser = await chromium.launch({ channel: "chrome" });
-  t.after(() => browser.close());
+  const browser = await chrome(t);
   const links = createLinksModule({ fetcher: async url => ({ url }), icons: async () => null, covers: async () => null });
-  const dataDir = mkdtempSync(join(tmpdir(), "zirma-links-side-test-"));
-  const home = openHome({ dataDir, modules: [links], engine: { submit: async () => assert.fail("Unexpected engine call") } });
-  const uiDir = process.env.ZIRMA_UI_DIR ?? fileURLToPath(new URL("../../ui/dist", import.meta.url));
-  const server = createHttpServer(home, { port: 0, uiDir });
-  t.after(async () => {
-    server.closeAllConnections();
-    if (server.listening) await new Promise(resolve => server.close(resolve));
-    home.close();
-    rmSync(dataDir, { recursive: true, force: true });
-  });
+  const { serve } = throwawayWorld(t, "links-side");
+  const { home, base } = await serve({ modules: [links] });
   const [first, second] = listAreas(home.world);
   const topic = (input) => { const made = ensureTopic(home.world, input); assert.ok(!("error" in made), made.error); return made; };
   const study = topic({ name: "Study", area: first.id });
@@ -34,8 +21,6 @@ test("Links: the category tree moves into the sidebar, and back into the page wi
   for (const [id, title, topicId] of [["a", "System design roadmap", roadmaps.id], ["b", "AI engineer roadmap", roadmaps.id], ["c", "Interview notes", jobs.id], ["d", "A loose one", undefined]]) {
     saveClip(home.world, { url: `https://example.com/${id}`, title, ...(topicId ? { topicId } : {}) });
   }
-  await new Promise((resolve, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolve));
-  const base = `http://127.0.0.1:${server.address().port}`;
   const shots = process.env.SHOTS;
 
   for (const locale of ["en", "zh"]) {

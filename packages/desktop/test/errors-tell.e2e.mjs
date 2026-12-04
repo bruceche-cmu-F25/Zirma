@@ -4,15 +4,11 @@
  * phone), by its code and never in the home node's own words, with Retry only where trying again could help; not
  * reaching the home node is "Not connected", with nothing to press. The request here is saving the language. */
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
-import { chromium } from "playwright-core";
 import { updateSettings } from "@zirma/core";
 import { todoModule } from "@zirma/module-todo";
-import { createHttpServer, openHome } from "@zirma/server";
+import { chrome, throwawayWorld } from "./browser.mjs";
 
 /** The interface switches language as you press, so the line can be in either. */
 const SAID = {
@@ -26,20 +22,9 @@ const apart = (a, b) => !a || !b || a.x + a.width <= b.x || b.x + b.width <= a.x
 
 for (const locale of ["en", "zh"]) {
   test(`A request that did not work (${locale}): said above the bar, by its code, with Retry where it helps`, async (t) => {
-    const browser = await chromium.launch({ channel: "chrome" });
-    t.after(() => browser.close());
-    const dataDir = mkdtempSync(join(tmpdir(), "zirma-tell-test-"));
-    const home = openHome({ dataDir, modules: [todoModule], engine: { submit: async () => assert.fail("Unexpected engine call") } });
-    const uiDir = process.env.ZIRMA_UI_DIR ?? fileURLToPath(new URL("../../ui/dist", import.meta.url));
-    const server = createHttpServer(home, { port: 0, uiDir });
-    t.after(async () => {
-      server.closeAllConnections();
-      if (server.listening) await new Promise((resolve) => server.close(resolve));
-      home.close();
-      rmSync(dataDir, { recursive: true, force: true });
-    });
-    await new Promise((resolve, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolve));
-    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await chrome(t);
+    const { serve } = throwawayWorld(t, "tell");
+    const { home, base, server } = await serve({ modules: [todoModule] });
     updateSettings(home.world, { locale, firstRunAt: new Date().toISOString() });
     const shots = process.env.SHOTS;
 

@@ -1,10 +1,9 @@
 /** Run after npm run build:ui with Chrome installed: node packages/desktop/test/run-failure.e2e.mjs
- * (UI_DIST=<folder> tests a build made elsewhere; SHOTS=<folder> keeps screenshots). A turn whose model request the
+ * (ZIRMA_UI_DIR=<folder> tests a build made elsewhere; SHOTS=<folder> keeps screenshots). A turn whose model request the
  * provider turned away (429, quota) shows as failed, saying why in a line, not as an empty reply; wide and on a phone. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import { chromium } from "playwright-core";
+import { chrome, withoutNode } from "./browser.mjs";
 
 const at = new Date().toISOString();
 const conversation = { id: "c1", title: "Fares", createdAt: at, updatedAt: at, archivedAt: null, model: null, thinking: null, busy: 0, attention: 0, lastGoal: "", projectId: null, mode: null, base: null };
@@ -17,25 +16,19 @@ for (const locale of ["en", "zh"]) {
   test(`Chats: a turn the model's provider turned away says so (${locale})`, async (t) => {
     const zh = locale === "zh";
     const words = zh ? "帮我查一下下周去上海最便宜的机票" : "Find the cheapest flight to Shanghai next week";
-    const browser = await chromium.launch({ channel: "chrome" });
-    t.after(() => browser.close());
+    const browser = await chrome(t);
     const state = {
       protocol: 1, cursor: 0, areas: [], receipts: {}, conversations: [conversation], projects: [], proposals: [],
       settings: { locale, pages: { order: [] } }, automations: [], runs: [], notices: [], views: {}, modules: {},
     };
-    const dist = process.env.UI_DIST ? pathToFileURL(`${process.env.UI_DIST.replace(/\/$/, "")}/`) : new URL("../../ui/dist/", import.meta.url);
     const open = async (options) => {
       const page = await browser.newPage(options);
       page.setDefaultTimeout(5000);
-      await page.route("**/*", async (route) => {
+      await withoutNode(page, state);
+      await page.route("**/api/**", async (route) => {
         const { pathname } = new URL(route.request().url());
-        if (pathname === "/api/state") return route.fulfill({ json: state });
-        if (pathname === "/api/remote") return route.fulfill({ json: { local: true } });
-        if (pathname === "/api/device/web-lock") return route.fulfill({ json: { enabled: false, locked: false, expiresAt: null } });
-        if (pathname === "/api/events") return route.fulfill({ status: 204 });
         if (pathname === "/api/conversations/c1") return route.fulfill({ json: { conversation, runs: [run(words)], receipts: {}, activity: {}, nextCursor: null } });
-        if (pathname.startsWith("/api/")) return route.fulfill({ json: {} });
-        return route.fulfill({ path: fileURLToPath(new URL(pathname.slice(1) || "index.html", dist)) });
+        return route.fallback();
       });
       return page;
     };

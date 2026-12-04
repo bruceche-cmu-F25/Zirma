@@ -1,10 +1,9 @@
 /** Run after npm run build:ui with Chrome installed: node packages/desktop/test/phone-swipe.e2e.mjs
- * (UI_DIST=<folder> tests a build made elsewhere, leaving the running app's own dist alone; SHOTS=<folder> keeps
+ * (ZIRMA_UI_DIR=<folder> tests a build made elsewhere, leaving the running app's own dist alone; SHOTS=<folder> keeps
  * screenshots of each swipe half done). */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import { chromium } from "playwright-core";
+import { chrome, withoutNode } from "./browser.mjs";
 
 const at = (minutes) => new Date(Date.UTC(2026, 10, 24, 10, 0) - minutes * 60_000).toISOString();
 const message = (id, from, subject, minutes) => ({
@@ -13,8 +12,7 @@ const message = (id, from, subject, minutes) => ({
 });
 
 async function open(t, { width = 390, locale = "en" } = {}) {
-  const browser = await chromium.launch({ channel: "chrome" });
-  t.after(() => browser.close());
+  const browser = await chrome(t);
   const page = await browser.newPage({ viewport: { width, height: 844 }, isMobile: true, hasTouch: true });
   const state = {
     protocol: 1, cursor: 0, areas: [], receipts: {}, conversations: [], projects: [], proposals: [],
@@ -32,14 +30,11 @@ async function open(t, { width = 390, locale = "en" } = {}) {
     },
   };
   const archived = [];
-  const dist = process.env.UI_DIST ? pathToFileURL(`${process.env.UI_DIST.replace(/\/$/, "")}/`) : new URL("../../ui/dist/", import.meta.url);
-  await page.route("**/*", async (route) => {
+  await withoutNode(page, state);
+  await page.route("**/api/**", async (route) => {
     const request = route.request();
     const { pathname } = new URL(request.url());
-    if (pathname === "/api/state") return route.fulfill({ json: state });
     if (pathname === "/api/remote") return route.fulfill({ json: { local: false, device: { id: "phone-1", name: "Phone", kind: "phone" } } });
-    if (pathname === "/api/device/web-lock") return route.fulfill({ json: { enabled: false, locked: false, expiresAt: null } });
-    if (pathname === "/api/events") return route.fulfill({ status: 204 });
     if (pathname === "/api/ops/mail.archive") {
       const { input } = request.postDataJSON();
       archived.push(input.id);
@@ -47,8 +42,7 @@ async function open(t, { width = 390, locale = "en" } = {}) {
       state.cursor++;
       return route.fulfill({ json: { result: { queued: "job-1" } } });
     }
-    if (pathname.startsWith("/api/")) return route.fulfill({ json: {} });
-    return route.fulfill({ path: fileURLToPath(new URL(pathname.slice(1) || "index.html", dist)) });
+    return route.fallback();
   });
   const cdp = await page.context().newCDPSession(page);
   /** A finger put down at `from`, moved in steps to `to`, and lifted unless `hold`. */

@@ -1,15 +1,12 @@
 /** Run after npm run build:ui, with Chrome installed: node packages/desktop/test/code-skills.e2e.mjs */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import { chromium } from "playwright-core";
+import { chrome, withoutNode } from "./browser.mjs";
 
 test("Code offers local skills, imports only the selected one, and uses it in new and existing sessions", async (t) => {
-  const browser = await chromium.launch({ channel: "chrome" });
-  t.after(() => browser.close());
+  const browser = await chrome(t);
   const page = await browser.newPage({ locale: "en-US", serviceWorkers: "block" });
   page.setDefaultTimeout(6000);
-  const dist = process.env.UI_DIST ? pathToFileURL(`${process.env.UI_DIST.replace(/\/$/, "")}/`) : new URL("../../ui/dist/", import.meta.url);
   const date = "2026-01-01T10:00:00Z";
   const project = { id: "project-1", name: "Test project", path: "/sample", trustedAt: date, createdAt: date };
   const conversation = { id: "session-1", title: "Skill test", projectId: project.id, mode: "ask", model: null, thinking: null,
@@ -20,17 +17,13 @@ test("Code offers local skills, imports only the selected one, and uses it in ne
   const installed = { name: local.name, description: local.description, id: local.name, enabled: true };
   const catalog = { skills: [{ id: "disabled", name: "disabled", enabled: false, description: "Not available" }], found: [local], problems: [] };
   const writes = [];
-  await page.route("**/*", async (route) => {
+  await withoutNode(page, state);
+  await page.route("**/api/**", async (route) => {
     const request = route.request();
     const { pathname } = new URL(request.url());
-    if (!pathname.startsWith("/api/")) return route.fulfill({ path: fileURLToPath(new URL(pathname.slice(1) || "index.html", dist)) });
     if (request.method() === "POST" && pathname !== "/api/outlets") writes.push({ pathname, body: request.postDataJSON() });
     const json = (body) => route.fulfill({ json: body });
     switch (pathname) {
-      case "/api/state": return json(state);
-      case "/api/events": return route.fulfill({ status: 204 });
-      case "/api/device/web-lock": return json({ enabled: false, locked: false, expiresAt: null });
-      case "/api/remote": return json({ local: true });
       case "/api/skills": return json(catalog);
       case "/api/skills/add": {
         assert.equal(request.postDataJSON().path, local.path);
@@ -44,7 +37,7 @@ test("Code offers local skills, imports only the selected one, and uses it in ne
       case "/api/conversations/session-1/changes": return json({ files: [], base: null, branch: null });
       case "/api/conversations/session-1/processes": return json({ processes: [] });
       case "/api/models": return json({ models: [] });
-      default: return json({});
+      default: return route.fallback();
     }
   });
 
