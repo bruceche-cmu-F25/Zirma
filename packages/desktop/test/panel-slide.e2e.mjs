@@ -36,10 +36,14 @@ async function open(browser, options) {
   return { page, errors };
 }
 
-/** Every frame for `ms`: where the panel is, how wide what is in it is, and whether it can be used. Started before
- * the action it watches, so the first frames are from before it. */
-const frames = (page, ms) => page.evaluate((ms) => new Promise((resolve) => {
+/** Every frame: where the panel is, how wide what is in it is, and whether it can be used. Started before the action
+ * it watches, so the first frames are from before it. It records for at least `ms`; with `settle`, on until the
+ * panel has changed and then stayed still for a few frames (at most 5 s), so a slow machine, where the click lands
+ * late or the frames come slowly, still sees the whole movement. */
+const frames = (page, ms, settle = false) => page.evaluate(({ ms, settle }) => new Promise((resolve) => {
   const rows = [], start = performance.now();
+  const key = (row) => `${row.closed}|${row.moving}|${row.left}|${row.x}`;
+  let changed = false, quiet = 0;
   const tick = () => {
     const workspace = document.querySelector(".workspace"), panel = workspace.querySelector(":scope > .zirma");
     const box = panel?.getBoundingClientRect(), head = panel?.querySelector(".alf-head")?.getBoundingClientRect();
@@ -48,10 +52,15 @@ const frames = (page, ms) => page.evaluate((ms) => new Promise((resolve) => {
       left: box ? box.left : null, headLeft: head ? head.left : null, headWidth: head ? head.width : null,
       x: panel ? new DOMMatrix(getComputedStyle(panel).transform).m41 : null,
     });
-    if (performance.now() - start < ms) requestAnimationFrame(tick); else resolve(rows);
+    const row = rows.at(-1);
+    if (rows.length > 1 && key(row) !== key(rows[0])) changed = true;
+    quiet = changed && !row.moving && rows.length > 1 && key(row) === key(rows.at(-2)) ? quiet + 1 : 0;
+    const elapsed = performance.now() - start;
+    const done = elapsed >= ms && (!settle || quiet >= 5);
+    if (!done && elapsed < 5000) requestAnimationFrame(tick); else resolve(rows);
   };
   requestAnimationFrame(tick);
-}), ms);
+}), { ms, settle });
 
 const steady = (values, direction) => values.every((value, i) => i === 0 || (direction < 0 ? value <= values[i - 1] + 0.5 : value >= values[i - 1] - 0.5));
 const still = (page) => page.waitForFunction(() => !document.querySelector(".workspace").dataset.moving, null, { timeout: 1000 });
@@ -64,7 +73,7 @@ test("Zirma's panel slides out from the side and back, and a page without it mov
   const { page, errors } = await open(browser, { viewport: { width: 1280, height: 760 }, reducedMotion: "no-preference" });
   if (await page.locator(".workspace > .zirma").count()) { await closeButton(page).click(); await gone(page); }
 
-  const opening = frames(page, 600);
+  const opening = frames(page, 600, true);
   await page.keyboard.press("Meta+.");
   const shown = (await opening).filter((row) => row.left !== null);
   await still(page);
@@ -75,7 +84,7 @@ test("Zirma's panel slides out from the side and back, and a page without it mov
   assert.ok(shown.every((row) => Math.abs(row.headWidth - end.headWidth) <= 1), `what is in it keeps its width (${[...new Set(shown.map((row) => Math.round(row.headWidth)))]})`);
   assert.ok(shown.every((row) => Math.abs(row.headLeft - row.left) <= 1.5), "what is in it travels with its edge");
 
-  const closing = frames(page, 600);
+  const closing = frames(page, 600, true);
   await closeButton(page).click();
   const leaving = (await closing).filter((row) => row.closed && row.left !== null);
   await gone(page);
@@ -104,7 +113,7 @@ test("on a phone Zirma's sheet slides in from the right and back", async (t) => 
   const { page, errors } = await open(browser, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: "no-preference" });
   await page.locator(".dock-zirma").click();
   await page.locator(".ask-form").waitFor();
-  const opening = frames(page, 700);
+  const opening = frames(page, 700, true);
   await page.locator(".dock-zirma").click();
   const shown = (await opening).filter((row) => row.x !== null);
   await still(page);
@@ -112,7 +121,7 @@ test("on a phone Zirma's sheet slides in from the right and back", async (t) => 
   assert.ok(Math.abs(shown.at(-1).x) <= 0.5, "and ends in place");
   assert.ok(steady(shown.map((row) => row.x), -1), "it moves one way only");
 
-  const closing = frames(page, 600);
+  const closing = frames(page, 600, true);
   await closeButton(page).click();
   const leaving = (await closing).filter((row) => row.closed && row.x !== null);
   await gone(page);
@@ -129,12 +138,12 @@ test("with reduced motion Zirma's panel and sheet are simply there or not", asyn
     const phone = options.isMobile;
     if (!phone && await page.locator(".workspace > .zirma").count()) { await closeButton(page).click(); await gone(page); }
     if (phone) { await page.locator(".dock-zirma").click(); await page.locator(".ask-form").waitFor(); }
-    const opening = frames(page, 300);
+    const opening = frames(page, 300, true);
     if (phone) await page.locator(".dock-zirma").click(); else await page.keyboard.press("Meta+.");
     const shown = (await opening).filter((row) => row.left !== null);
     assert.ok(shown.length > 0, "it opens");
     assert.ok(shown.every((row) => !row.moving && row.left === shown[0].left && Math.abs(row.x) <= 0.5), `it is in place at once (${phone ? "phone" : "desktop"})`);
-    const closing = frames(page, 300);
+    const closing = frames(page, 300, true);
     await closeButton(page).click();
     assert.equal((await closing).filter((row) => row.closed && row.left !== null).length, 0, "it is gone at once");
     assert.deepEqual(errors, []);

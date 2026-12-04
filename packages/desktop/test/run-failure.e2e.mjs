@@ -54,9 +54,12 @@ for (const locale of ["en", "zh"]) {
       const page = await open(options);
       await page.goto("https://zirma.test/#p=core.chat&c=c1");
       const failure = page.locator(".turn#run-r1 .run-failure .failure-title");
-      // On a phone the page opens on the list: the chat's row opens it.
-      await page.locator(".turn#run-r1, .chats .ch-list").first().waitFor();
-      if (!(await failure.isVisible())) await page.locator(".chats .ch-list").getByText(conversation.title).tap();
+      // On a phone the page opens on the list: the chat's row opens it. Wider, the chat is open beside the list, which
+      // can be drawn a moment before the turn: wait for the turn itself.
+      if (options.hasTouch) {
+        await page.locator(".turn#run-r1, .chats .ch-list").first().waitFor();
+        if (!(await failure.isVisible())) await page.locator(".chats .ch-list").getByText(conversation.title).tap();
+      }
       await failure.waitFor();
       assert.match(await failure.innerText(), zh ? /模型忙不过来/ : /busy or out of quota/);
       assert.equal(await page.locator(".turn#run-r1 .run-failure .failure-act").count(), 0, "nothing to connect: the model is there, just busy");
