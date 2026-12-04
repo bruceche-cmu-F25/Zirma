@@ -7,7 +7,7 @@
  * Another app writing in that moment is the one race left, and the displaced file is kept for it (rule 5). */
 import { createHash, randomBytes } from "node:crypto";
 import {
-  existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync,
+  existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, unlinkSync, writeFileSync,
 } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 
@@ -31,8 +31,14 @@ export interface PageFile {
   /** In Zirma's layer. */
   zirma: boolean;
   mtime: number;
+  /** When the file (or folder) was made, as the disk says. A save by Zirma writes a new file, so this is only a first
+   * guess: the index keeps the first one it saw (domain.ts). */
+  born: number;
   size: number;
 }
+
+/** When a file was made. Some file systems do not keep it (0): then when it was last changed. */
+export const bornOf = (stats: { birthtimeMs: number; mtimeMs: number }): number => (stats.birthtimeMs > 0 ? Math.min(stats.birthtimeMs, stats.mtimeMs) : stats.mtimeMs);
 
 export type LibraryErrorCode = "not_found" | "exists" | "bad_name" | "outside" | "not_empty";
 export class LibraryError extends Error {
@@ -169,7 +175,7 @@ export class Library {
         if (entry.isFile() && /\.md$/i.test(entry.name)) {
           const id = prefix + entry.name.replace(/\.md$/i, "");
           const stats = statSync(full);
-          out.push({ id, title: titleOf(id), parent: parentOf(id), file: true, zirma: id === ZIRMA_DIR || id.startsWith(`${ZIRMA_DIR}/`), mtime: stats.mtimeMs, size: stats.size });
+          out.push({ id, title: titleOf(id), parent: parentOf(id), file: true, zirma: id === ZIRMA_DIR || id.startsWith(`${ZIRMA_DIR}/`), mtime: stats.mtimeMs, born: bornOf(stats), size: stats.size });
         } else if (entry.isDirectory()) {
           const id = prefix + entry.name;
           const before = out.length;
@@ -178,7 +184,7 @@ export class Library {
           // (the attachments) is not a page; nor is Zirma's own folder.
           if (!files.has(entry.name) && id !== ZIRMA_DIR && out.length > before) {
             const stats = statSync(full);
-            out.push({ id, title: titleOf(id), parent: parentOf(id), file: false, zirma: id.startsWith(`${ZIRMA_DIR}/`), mtime: stats.mtimeMs, size: 0 });
+            out.push({ id, title: titleOf(id), parent: parentOf(id), file: false, zirma: id.startsWith(`${ZIRMA_DIR}/`), mtime: stats.mtimeMs, born: bornOf(stats), size: 0 });
           }
         }
       }
@@ -293,17 +299,19 @@ export class Library {
   }
 
   /** Moves a page and its sub-pages into `.trash/<when>/`. Returns where, for putting it back. */
-  trash(id: string): string {
+  trash(id: string, options: { pageOnly?: boolean } = {}): string {
     const stamp = new Date().toISOString().replace(/[:.]/g, "-");
     const place = join(TRASH_DIR, `${stamp} ${randomBytes(3).toString("hex")}`);
     const into = join(this.root, place);
     const file = this.file(id), folder = this.folder(id);
     const hasFile = existsSync(file), hasFolder = existsSync(folder);
-    if (!hasFile && !hasFolder) throw new LibraryError("not_found", `No page ${id}`);
+    if (!hasFile && (!hasFolder || options.pageOnly)) throw new LibraryError("not_found", `No page ${id}`);
+    // Page-only undo leaves descendants in place. Removing an empty folder also keeps the normal restore path usable.
+    if (options.pageOnly && hasFolder) rmdirSync(folder);
     mkdirSync(into, { recursive: true });
     const name = titleOf(id);
     if (hasFile) renameSync(file, join(into, `${name}.md`));
-    if (hasFolder) renameSync(folder, join(into, name));
+    if (hasFolder && !options.pageOnly) renameSync(folder, join(into, name));
     return place;
   }
 

@@ -5,7 +5,7 @@
 import { Fragment, useEffect, useEffectEvent, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { CoreEvent, Proposal, Run } from "@zirma/protocol";
-import type { BatchState, HistoryEntry, NoteOp, NotePage, NotesSnapshot, PageDetail, Suggestion, TidyStart, TidyState } from "@zirma/module-notes/types";
+import type { BatchState, HistoryEntry, NoteOp, NotePage, NotesSnapshot, PageDetail, Suggestion, TidyStart, TidyState, UndoBatchAnswer } from "@zirma/module-notes/types";
 import { PAGE_ICONS } from "@zirma/module-notes/types";
 import { useClient } from "../../client.tsx";
 import { jumpToTalks, TALKS_ID } from "../../shell/pageTalks.ts";
@@ -27,6 +27,8 @@ import { guessTitle } from "./study.ts";
 import { ImportCard } from "./Import.tsx";
 import { useConnect } from "./Connect.tsx";
 import { usePrintNote } from "./print.ts";
+import { byPlace, PAGE_ORDERS, pagesUnder, setPageOrder, usePageOrder, type PageOrder } from "./order.ts";
+import { Select } from "../../shell/Select.tsx";
 import { pastedWords } from "../../shell/pasted.ts";
 import type { PageLine } from "../../shell/about.ts";
 import { useAnswer } from "./answer.tsx";
@@ -66,10 +68,8 @@ function dayOf(mtime: number, now = new Date()): { day: Day; at: string } {
 const DAYS: Day[] = ["today", "yesterday", "earlier"];
 /** On the Mac the home node runs on, things can be shown in its Finder. */
 const onThisMac = typeof location !== "undefined" && ["127.0.0.1", "localhost", "[::1]"].includes(location.hostname);
-/** Where the user dragged it among the pages beside it, then by name, numbers as numbers (第 8 讲 before 第 15 讲): pages
- * never placed come after (notes.md 4.5). */
-export const byPlace = (a: NotePage, b: NotePage) => (a.rank ?? Infinity) - (b.rank ?? Infinity) || a.title.localeCompare(b.title, undefined, { numeric: true });
 
+const RECENT_BATCH = 80;
 const DRAG_NOTE = "application/x-zirma-note";
 export type Where = "before" | "after" | "inside";
 /** The tree's drag: which page is held and where it would land. Only the user's pages can be dragged. */
@@ -93,7 +93,7 @@ function Tree({ pages, under, depth, at, open, marked, chosen, choosing, onOpen,
   onOpen(id: string): void; onChoose?(id: string): void; onToggle(id: string): void; onAdd?(parent: string): void;
   drag?: TreeDrag;
 }): ReactNode {
-  const here = pages.filter((page) => page.parent === under).sort(byPlace);
+  const here = pagesUnder(pages, under, usePageOrder());
   return here.map((page) => {
     const kids = pages.some((other) => other.parent === page.id);
     const expanded = open.has(page.id);
@@ -183,7 +183,10 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
   const tell = useTell();
   const op = useOp();
   const act = useAct();
-  const pages = useMemo(() => snapshot?.pages ?? [], [snapshot]);
+  const pages = useMemo(() => snapshot?.pages ?? [], [snapshot?.pages]);
+  const [recent, setRecent] = useState<{ library: string | undefined; count: number }>({ library: undefined, count: RECENT_BATCH });
+  const libraryId = snapshot?.library.id;
+  const recentLimit = recent.library === libraryId ? recent.count : RECENT_BATCH;
   // The item is a page, and after `#`, one to-do on it to bring into view (from the todo list).
   const hash = asked ? asked.indexOf("#") : -1;
   const item = asked && hash !== -1 ? asked.slice(0, hash) : asked;
@@ -201,6 +204,8 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
   const tidyAll = useMemo(() => snapshot?.tidy ?? [], [snapshot]);
   const tidying = useTidying({ at, tidyAll, close: act((id: string) => op("note.tidy_close", { id })), onRenamed: (to) => openNew(to) });
   const { tidy, renamed, starting, setStarting, offers, offer, madeFor, setMadeFor } = tidying;
+  const recentPages = useMemo(() => at ? [] : pages.filter((page) => page.file).sort(byTime), [at, pages]);
+  const recentRows = recentPages.slice(0, recentLimit).map((one) => ({ one, ...dayOf(one.mtime) }));
   const gone = !!(at && detail && detail.fp !== null && snapshot && !pages.some((page) => page.id === at) && !isKnown(at) && !renamed);
   const listed = useMemo(() => new Set((todos ?? []).filter((todo) => todo.source?.kind === "note").map((todo) => todo.source!.ref)), [todos]);
   const exists = (target: string) => {
@@ -224,6 +229,8 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
   const [title, setTitle] = useState("");
   const [help, setHelp] = useState(false);
   const [textWidth, setTextWidth] = useTextWidth();
+  const order = usePageOrder();
+  const orders = PAGE_ORDERS.map((value) => ({ value, label: t(`notes.order.${value}`) }));
   const textColumn = useRef<HTMLDivElement>(null);
   const editor = useRef<EditorHandle>(null);
   const loadedAt = useRef<number>(0);
@@ -665,6 +672,8 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
     }
     if (target.where === "inside") { setOpen((was) => new Set(was).add(onto.id)); return; }
     siblings.splice(siblings.indexOf(onto.id) + (target.where === "after" ? 1 : 0), 0, now);
+    // Put before or after another: the user's own order, so the tree shows it in that order.
+    setPageOrder("place");
     setPlaced({ parent, ids: siblings });
     const answer = await op("note.order", { parent, ids: siblings });
     if (answer.error) { setPlaced(null); tell.failed(refusal(answer)); }
@@ -697,7 +706,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
     : tidy?.state === "running" || (starting?.page === at && !renamed) ? <TidyLine kind="running" merging={!!(tidy?.material || tidy?.pasted || offers[at]?.file || offers[at]?.added !== undefined)}
         explaining={tidy?.mode === "explain" && tidy.material ? fileName(tidy.material) : !tidy && offers[at]?.explain ? offers[at]?.file?.name : undefined} onStop={() => { if (tidy) void stopTidy(tidy); else if (starting?.id) void act(async (id: string) => { await op("note.tidy_close", { id }); setStarting(null); })(starting.id); }} />
     : tidy?.state === "done" ? <TidyLine kind="done" state={tidy} onOriginal={() => { if (tidy.entry) void showOriginal(tidy.entry); }} onUndo={() => void settleTidy("note.tidy_undo", tidy)} onClose={() => void act(op)("note.tidy_close", { id: tidy.id })} />
-    : tidy?.state === "held" ? <TidyLine kind="held" altered={tidy.altered} explain={tidy.mode === "explain"} onDecline={() => void act(op)("note.tidy_close", { id: tidy.id })} onApply={() => void settleTidy("note.tidy_apply", tidy)}
+    : tidy?.state === "held" ? <TidyLine kind="held" altered={tidy.altered} sourceProblem={tidy.sourceProblem || tidy.mode === "explain"} onDecline={() => void act(op)("note.tidy_close", { id: tidy.id })} onApply={() => void settleTidy("note.tidy_apply", tidy)}
         onLook={() => { const look = () => void api.query<{ text?: string }>("note.held", { id: tidy.id }).then((found) => { if (found.text !== undefined) setSheet({ path: t("notes.tidy.heldTitle"), text: found.text }); }).catch((error: unknown) => tell.failed(error, { retry: look })); look(); }} />
     : tidy?.state === "failed" ? <TidyLine kind="failed" onAgain={() => void tidyNow()} onClose={() => void act(op)("note.tidy_close", { id: tidy.id })} />
     : tidying.note?.page === at ? <TidyLine kind="note" text={tidying.note.text} onClose={() => tidying.setNote(null)} />
@@ -712,7 +721,11 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
     <BatchLine state={state}
       onStop={() => void act(async () => { const { run } = await op("note.batch_stop", { id: state.id }) as { run?: string | null }; if (run) await api.cancel(run); })()}
       onGo={() => void act(op)("note.batch_go", { id: state.id })}
-      onUndo={() => void act(async () => { const answer = await op("note.batch_undo", { id: state.id }) as { ok?: boolean; pages?: number }; if (answer.ok) tell.say({ text: t("notes.batch.undone", { n: answer.pages ?? 0 }) }); })()}
+      onUndo={() => void act(async () => {
+        const answer = await op("note.batch_undo", { id: state.id }) as UndoBatchAnswer;
+        if (answer.ok) tell.say({ text: t("notes.batch.undone", { n: answer.pages }) });
+        else if ("conflicts" in answer) tell.say({ text: t("notes.batch.undoPartial", { n: answer.conflicts.length }) });
+      })()}
       onClose={() => void act(op)("note.batch_close", { id: state.id })}
       onRetry={(index) => void act(op)("note.batch_retry", { id: state.id, index })}
       onOpen={(id) => void openPage(id)} />
@@ -725,7 +738,13 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
   // The page above this one (the assistant's own folder is not a page).
   const above = at && at.includes("/") && at.slice(0, at.lastIndexOf("/")) !== "zirma_notes" ? at.slice(0, at.lastIndexOf("/")) : null;
   const backLabel = above ? t("notes.back", { to: above.split("/").pop()! }) : t("notes.backRecent");
-  const kids = page ? pages.filter((one) => one.parent === page.id).sort(byPlace) : [];
+  const kids = page ? pagesUnder(pages, page.id, order) : [];
+  // The previous and next page among the pages beside this one, of the same layer (the user's, or Zirma's), in the
+  // order chosen: up top on the right, so a series reads one page after another. One level up is on the left.
+  const beside = page ? pagesUnder(pages, page.parent, order).filter((one) => one.zirma === page.zirma) : [];
+  const here = page ? beside.findIndex((one) => one.id === page.id) : -1;
+  const previous = here > 0 ? beside[here - 1] : null, next = here >= 0 ? beside[here + 1] ?? null : null;
+  const stepLabel = (to: NotePage | null, key: "previous" | "next") => to ? t(`notes.${key}To`, { to: to.title }) : t(`notes.${key}`);
   // The conversations about this page (notes-agent.md §3.1): at its foot, and a way down to them from the top.
   const talks = at && line?.talks.list.length ? line.talks : null;
 
@@ -757,8 +776,8 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
       <div className="nt-main" style={{ "--nt-text": `${textWidth ?? NORMAL_TEXT_WIDTH}px` } as CSSProperties}>
         <div className="nt-top"><div className="nt-top-in">
           {!side && <button type="button" className="nt-ib nt-only-narrow" onClick={() => setDrawer(true)} aria-label={t("notes.pages")}><Icon name="rail" /></button>}
-          {/* One step up: the page this one is in, or Recent from a page at the top. */}
-          {at && <button type="button" className="nt-ib nt-back" onClick={() => void openPage(above)} aria-label={backLabel} title={backLabel}><Icon name="back" /></button>}
+          {/* One level up: the page this one is in, or Recent from a page at the top. */}
+          {at && <button type="button" className="nt-ib nt-back" onClick={() => void openPage(above)} aria-label={backLabel} title={backLabel}><Icon name="up" /></button>}
           <div className="nt-crumbs">
             {crumbs.map((part, i) => {
               const id = crumbs.slice(0, i + 1).join("/");
@@ -768,6 +787,10 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
           </div>
           {at && <span className="nt-status" aria-live="polite">{save.kind === "saving" ? t("notes.saving") : ""}</span>}
           {talks && <button type="button" className="nt-jump" onClick={jumpToTalks}>{t("notes.talks.jump", { n: talks.list.length })}<Icon name="down" /></button>}
+          {beside.length > 1 && <div className="nt-steps" role="group" aria-label={t("notes.steps")}>
+            <button type="button" className="nt-ib nt-prev" disabled={!previous} onClick={() => previous && void openPage(previous.id)} aria-label={stepLabel(previous, "previous")} title={stepLabel(previous, "previous")}><Icon name="back" /></button>
+            <button type="button" className="nt-ib nt-next" disabled={!next} onClick={() => next && void openPage(next.id)} aria-label={stepLabel(next, "next")} title={stepLabel(next, "next")}><Icon name="forward" /></button>
+          </div>}
           {at && <button type="button" className="nt-ib" onClick={() => setHistoryOpen((was) => !was)} aria-label={t("notes.history")} title={t("notes.history")} aria-pressed={historyOpen}><Icon name="history" /></button>}
           {at && <div className="nt-menu-wrap">
             <button type="button" className="nt-ib" onClick={() => setMenu(menu === "more" ? null : "more")} aria-label={t("notes.more")} aria-expanded={menu === "more"}><Icon name="more" /></button>
@@ -827,8 +850,8 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
               )}
               {snapshot?.compile?.running && <p className="nt-hint nt-running"><Icon name="zirma" />{t("notes.kept.running")}</p>}
               {/* One line a page, grouped by day: the page it is in before its name (the tree keeps the shape). */}
-              {pages.length ? <div className="nt-recent">{DAYS.map((day) => {
-                const rows = [...pages].filter((one) => one.file).sort(byTime).map((one) => ({ one, ...dayOf(one.mtime) })).filter((row) => row.day === day);
+              {recentPages.length ? <div className="nt-recent">{DAYS.map((day) => {
+                const rows = recentRows.filter((row) => row.day === day);
                 return rows.length > 0 && <section key={day} className="nt-day" aria-label={t(`notes.day.${day}`)}>
                   <h3>{t(`notes.day.${day}`)}</h3>
                   {rows.map(({ one, at: time }) => {
@@ -844,7 +867,10 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
                     );
                   })}
                 </section>;
-              })}</div> : <div className="nt-empty"><p>{t("notes.empty")}</p><button type="button" className="nt-btn nt-pri" onClick={() => void newPage(null)}><Icon name="plus" />{t("notes.new")}</button></div>}
+              })}
+                {recentPages.length > recentLimit && <button type="button" className="nt-btn"
+                  onClick={() => setRecent({ library: libraryId, count: recentLimit + RECENT_BATCH })}>{t("notes.moreRecent")}</button>}
+              </div> : <div className="nt-empty"><p>{t("notes.empty")}</p><button type="button" className="nt-btn nt-pri" onClick={() => void newPage(null)}><Icon name="plus" />{t("notes.new")}</button></div>}
               </div>
             </div>
           )}
@@ -871,7 +897,8 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
                 {detail.zirma && !detail.kept && <p className="nt-meta"><Icon name="zirma" />{t("notes.readonly")}</p>}
                 {kids.length > 0 && <div className="nt-kids" role="group" aria-label={t("notes.subpages")}>{kids.map((one) => (
                   <button type="button" key={one.id} className="nt-kid" onClick={() => void openPage(one.id)}><PageGlyph name={one.icon} size={15} /><span>{one.title}</span></button>
-                ))}</div>}
+                ))}{kids.length > 1 && <Select label={t("notes.order.label")} value={order} options={orders} onChange={(value) => setPageOrder(value as PageOrder)}
+                  className="nt-order" icon={<Icon name="list" />} title={t("notes.order.label")} />}</div>}
               </div>
               <div ref={textColumn} className="nt-text">
               <TextWidthBar column={textColumn} width={textWidth} onWidth={setTextWidth} />

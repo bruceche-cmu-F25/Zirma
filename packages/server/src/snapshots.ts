@@ -16,11 +16,12 @@
 import { createHash } from "node:crypto";
 import { localDate, onCommands, onEvents, type World } from "@zirma/core";
 import type { ZirmaModule } from "@zirma/module-kit";
+import type { ModuleSnapshotPatch } from "@zirma/protocol";
 
 /** How long a snapshot is kept at most. */
 const MAX_AGE_MS = 30_000;
 
-export interface Snapshot { snapshot: unknown; revision: string }
+export interface Snapshot { snapshot: unknown; revision: string; patch?: ModuleSnapshotPatch }
 export interface Snapshots {
   /** A module's snapshot and its revision; null for a module that has none. */
   read(id: string): Snapshot | null;
@@ -76,6 +77,13 @@ export function keepSnapshots({ world, modules, verify = false, log = () => {}, 
         log(`snapshot of ${id}: changed while it was kept. Recorded since: ${[...entry.since].join(", ") || "nothing"}. Name what changes it in the module's snapshotAfter.`);
       }
       const next: Kept = { snapshot, revision, at, day, stale: false, since: new Set() };
+      if (entry) {
+        if (entry.revision === revision) next.patch = entry.patch;
+        else {
+          const changes = module.snapshotPatch?.(entry.snapshot, snapshot);
+          if (changes != null) next.patch = { from: entry.revision, changes };
+        }
+      }
       kept.set(id, next);
       return next;
     },

@@ -50,7 +50,7 @@ export type TidyLineProps =
   /** `explaining`: the file a page holding only it is being explained from (its name). */
   | { kind: "running"; merging?: boolean; explaining?: string; onStop(): void }
   | { kind: "done"; state: TidyState; onOriginal(): void; onUndo(): void; onClose(): void }
-  | { kind: "held"; altered?: number; explain?: boolean; onLook(): void; onDecline(): void; onApply(): void }
+  | { kind: "held"; altered?: number; sourceProblem?: boolean; onLook(): void; onDecline(): void; onApply(): void }
   | { kind: "failed"; onAgain(): void; onClose(): void }
   | { kind: "made"; pasted: boolean; onUndo(): void; onClose(): void }
   | { kind: "note"; text: string; onClose(): void };
@@ -91,7 +91,7 @@ export function TidyLine(props: TidyLineProps) {
       </>;
       break;
     case "held":
-      said = props.altered ? t(props.explain ? "notes.study.unsourced" : "notes.study.altered", { n: count(props.altered) }) : t("notes.tidy.held");
+      said = props.altered ? t(props.sourceProblem ? "notes.study.unsourced" : "notes.study.altered", { n: count(props.altered) }) : t("notes.tidy.held");
       acts = <>
         <button type="button" className="nt-btn" onClick={props.onLook}>{t("notes.kept.look")}</button>
         <button type="button" className="nt-btn" onClick={props.onDecline}>{t("notes.sug.no")}</button>

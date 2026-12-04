@@ -180,10 +180,12 @@ export interface ZirmaModule {
    * proposals. A module may act on them at once (a proposed meeting goes on the todo list) and say what it did in
    * a line the run reads. */
   proposed?(world: World, proposal: { id: string; steps: readonly ProposalStep[]; replaced: readonly ProposalStep[] }): string | void;
-  /** What a device needs to draw this module right now. JSON. */
   /** Addresses the module answers itself (see `ModuleRoute`). */
   routes?: readonly ModuleRoute[];
+  /** What a device needs to draw this module right now. JSON. */
   snapshot?(world: World): unknown;
+  /** Optional changes from the previous revision. Null asks the host to send the whole snapshot. */
+  snapshotPatch?(before: unknown, after: unknown): unknown | null;
   /** What changes the snapshot besides this module's own events (`<id>.…`), as event kinds or their beginnings
    * (`"outbound."`, `"connection."`). The home node keeps a snapshot until one of them is recorded, or one of this
    * module's operations was carried out, or it has run a pass of this module, or the day has changed; so a snapshot

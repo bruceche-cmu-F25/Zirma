@@ -15,6 +15,8 @@ export interface NotePage {
   /** The page's first words. */
   first: string;
   mtime: number;
+  /** When it was added to the library (ms), for the order "newest first". */
+  created: number;
   /** Where the user put it among the pages beside it (dragged in the tree); null when never placed: after those, by name. */
   rank?: number | null;
 }
@@ -36,6 +38,13 @@ export interface NotesSnapshot {
   connects?: ConnectState[];
   /** Whether a page was ever tidied: before the first time, the button says what it sends to the model. */
   tidied?: boolean;
+}
+
+/** Changed pages carry their position in the new list, so the device can keep its exact sort order. */
+export interface NotesSnapshotPatch {
+  snapshot: Omit<NotesSnapshot, "pages">;
+  upsert: Array<{ at: number; page: NotePage }>;
+  remove: string[];
 }
 
 /** A conversation about some pages being saved as a page of the user's (notes-study.md 5.3): `running` while its run
@@ -61,6 +70,8 @@ export interface TidyState {
   pasted?: boolean;
   own?: number;
   altered?: number;
+  /** The held result has citations that could not be resolved. */
+  sourceProblem?: boolean;
   /** `explain`: a file explained on a page of its own (notes-study.md 4.4); then `altered` (held) counts the lines
    * that still had no source. */
   mode?: "explain";
@@ -85,8 +96,10 @@ export interface BatchState {
   pages: string[];
   /** Each file in the queue, in order: what it is called, its page once there is one, whether it is merged into a page
    * of the user's, and where it stands (with why, when it failed). */
-  items: Array<{ title: string; file: string; page: string | null; merge: boolean; status: "waiting" | "working" | "done" | "held" | "failed" | "kept"; why?: "gone" | "page" | "run" }>;
+  items: Array<{ title: string; file: string; page: string | null; merge: boolean; status: "waiting" | "working" | "done" | "held" | "failed" | "kept"; why?: "gone" | "page" | "run"; undo?: "done" | "conflict" }>;
 }
+
+export type UndoBatchAnswer = { ok: true; pages: number } | { ok: false; pages: number; conflicts: string[] } | { ok: false };
 
 /** What POST /api/notes/tidy answers. `web_off`: the page is only a web address and the web is switched off. */
 export type TidyStart =

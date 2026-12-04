@@ -50,6 +50,7 @@ const PATHS = {
   narrow: "M4 7h3V4M16 7h-3V4M4 13h3v3M16 13h-3v3",
   panel: "M3.5 4.5h13v11h-13zM12 4.5v11",
   down: "M5 8l5 5 5-5",
+  up: "M5 12l5-5 5 5",
   archive: "M4 6h12M5 6v9h10V6M8 9h4",
   close: "M6 6l8 8M14 6l-8 8",
   menu: "M4 6h12M4 10h12M4 14h12",

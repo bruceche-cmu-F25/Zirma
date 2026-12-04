@@ -62,12 +62,23 @@ const order: Follow = (world, move) => {
   columns("note_order", "id")(world, move);
 };
 
+/** When a page was added stays with it wherever it goes; one left at the new path by a page that was there before is
+ * dropped first. Nothing at the old path, nothing to do, as for the order above. */
+const added: Follow = (world, move) => {
+  const { from, to, under } = move;
+  const kept = world.db.prepare(`SELECT 1 FROM note_added WHERE id = ?${under ? " OR id LIKE ? ESCAPE '\\'" : ""} LIMIT 1`).get(from, ...(under ? [`${escaped(from)}/%`] : []));
+  if (!kept) return;
+  world.db.prepare(`DELETE FROM note_added WHERE id = ?${under ? " OR id LIKE ? ESCAPE '\\'" : ""}`).run(to, ...(under ? [`${escaped(to)}/%`] : []));
+  columns("note_added", "id")(world, move);
+};
+
 /** Every table of the notes module: how it follows a page that moved, or why it does not need to. */
 export const NOTE_TABLES: Readonly<Record<string, Follow | string>> = {
   // The rename entries' `extra` keeps the old and new names: that is the record of the move (connect.ts
   // `currentPage` reads it), so only the page each entry is about moves.
   note_history: columns("note_history", "page"),
   note_order: order,
+  note_added: added,
   note_tidy: columns("note_tidy", "page"),
   // A reject's `sources` are the link names written in its words, not paths.
   note_rejects: columns("note_rejects", "page"),
