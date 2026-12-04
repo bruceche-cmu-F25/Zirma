@@ -1,12 +1,11 @@
 /** Run after npm run build:ui with Chrome installed: node packages/desktop/test/automation-carry.e2e.mjs
- * (UI_DIST=<folder> tests a build made elsewhere; SHOTS=<folder> keeps screenshots). An automation's form has, under
+ * (ZIRMA_UI_DIR=<folder> tests a build made elsewhere; SHOTS=<folder> keeps screenshots). An automation's form has, under
  * 「更多」, whether each firing starts fresh or goes on from the last result (docs/design/automations.md §4); it is
  * off unless chosen, opens the section when a rule has it on, and saves as `continueLast`. Checked in both
  * languages, wide, at a narrow window and on a phone, for text on top of other text. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import { chromium } from "playwright-core";
+import { chrome, withoutNode } from "./browser.mjs";
 
 const now = Date.now();
 const iso = (minutes) => new Date(now + minutes * 60_000).toISOString();
@@ -14,8 +13,7 @@ const iso = (minutes) => new Date(now + minutes * 60_000).toISOString();
 for (const locale of ["en", "zh"]) {
   test(`Automations: each run starts fresh or goes on from the last result (${locale})`, async (t) => {
     const zh = locale === "zh";
-    const browser = await chromium.launch({ channel: "chrome" });
-    t.after(() => browser.close());
+    const browser = await chrome(t);
     const automation = (id, name, goal, extra = {}) => ({
       id, name, template: null, layout: "text", keep: "all", notify: "always", k: "green", goal, instruction: goal, continueLast: false,
       schedule: { at: "07:30", days: [1, 2, 3, 4, 5, 6, 7] }, enabled: true, conversationId: `c-${id}`, lastSlot: iso(-600), lastRunId: null,
@@ -31,17 +29,13 @@ for (const locale of ["en", "zh"]) {
       modules: { calendar: { today: "2026-11-29", from: "2026-11-01", to: "2026-12-31", events: [], pending: [], sources: [] }, todo: { today: "2026-11-29", todos: [] } },
     };
     const saved = [];
-    const dist = process.env.UI_DIST ? pathToFileURL(`${process.env.UI_DIST.replace(/\/$/, "")}/`) : new URL("../../ui/dist/", import.meta.url);
     const open = async (options) => {
       const page = await browser.newPage(options);
       page.setDefaultTimeout(5000);
-      await page.route("**/*", async (route) => {
+      await withoutNode(page, state);
+      await page.route("**/api/**", async (route) => {
         const request = route.request();
         const { pathname } = new URL(request.url());
-        if (pathname === "/api/state") return route.fulfill({ json: state });
-        if (pathname === "/api/remote") return route.fulfill({ json: { local: true } });
-        if (pathname === "/api/device/web-lock") return route.fulfill({ json: { enabled: false, locked: false, expiresAt: null } });
-        if (pathname === "/api/events") return route.fulfill({ status: 204 });
         if (/^\/api\/automations\/\w+\/runs$/.test(pathname)) return route.fulfill({ json: { runs: [], nextCursor: null } });
         const one = /^\/api\/automations\/(\w+)$/.exec(pathname);
         if (one && request.method() === "POST") {
@@ -49,8 +43,7 @@ for (const locale of ["en", "zh"]) {
           saved.push(patch);
           return route.fulfill({ json: { ...state.automations.find((rule) => rule.id === one[1]), ...patch } });
         }
-        if (pathname.startsWith("/api/")) return route.fulfill({ json: {} });
-        return route.fulfill({ path: fileURLToPath(new URL(pathname.slice(1) || "index.html", dist)) });
+        return route.fallback();
       });
       await page.goto("https://zirma.test/#p=core.automations");
       return page;

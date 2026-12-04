@@ -21,17 +21,18 @@ import { useCarry } from "./useCarry.ts";
 import { useEventCards } from "./useEventCards.ts";
 import { useEvents } from "./useEvents.ts";
 import { useHiddenCalendars } from "./useHiddenCalendars.ts";
-import { useNow } from "./useNow.ts";
 import { usePeriod } from "./usePeriod.ts";
 import { useStretch } from "./useStretch.ts";
 import { WeekGrid } from "./WeekGrid.tsx";
 import { useClient } from "../../client.tsx";
+import { useNow } from "../../shell/useNow.ts";
+import "./calendar.css";
 
 export function Calendar({ snapshot, line, proposals }: { snapshot: CalendarSnapshot | undefined; line?: PageLine; proposals?: readonly Proposal[] }) {
   const api = useClient();
   const today = snapshot?.today ?? ymd(new Date());
   const phone = useMedia(PHONE);
-  const now = useNow();
+  const now = useNow(60_000);
   const sources = snapshot?.sources ?? [];
   const calendarCount = sources.reduce((sum, source) => sum + source.calendars.length, 0);
   const targets = targetsOf(sources);

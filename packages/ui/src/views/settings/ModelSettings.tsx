@@ -12,6 +12,8 @@ import { t } from "../../i18n/index.ts";
 import { UsageMeter, useSubscriptionUsage } from "./SubscriptionUsage.tsx";
 import { Select } from "../../shell/Select.tsx";
 import { useProblem } from "../../shell/Problem.tsx";
+import { stored, store } from "../../stored.ts";
+import { copyText, type Copied } from "../../shell/CopyButton.tsx";
 
 /** API-key providers shown before "show all": the ones most people have. Configured ones always show. */
 const COMMON = ["anthropic", "openai", "google", "openrouter", "deepseek", "xai", "mistral", "groq", "moonshotai", "kimi-coding"];
@@ -22,7 +24,7 @@ const THINKING: Array<ThinkingLevel | null> = [null, "off", "low", "medium", "hi
 const PI_DISMISSED = "zirma.models.piDismissed";
 
 const host = (url: string) => { try { return new URL(url).host; } catch { return url; } };
-const dismissedPi = () => { try { return localStorage.getItem(PI_DISMISSED) === "1"; } catch { return false; } };
+const dismissedPi = () => stored(PI_DISMISSED) === "1";
 
 type Said = { kind: "done" | "signedOut"; name: string } | { kind: "imported"; n: number };
 
@@ -38,7 +40,7 @@ export function ModelSettings({ setup, onConfigured }: { setup?: boolean; onConf
   const [said, setSaid] = useState<Said | null>(null);
   const [showAll, setShowAll] = useState(false);
   const [piHidden, setPiHidden] = useState(dismissedPi);
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<Copied | null>(null);
   const { usage, checking, loadUsage } = useSubscriptionUsage();
   const opened = useRef(new Set<string>());
 
@@ -85,7 +87,7 @@ export function ModelSettings({ setup, onConfigured }: { setup?: boolean; onConf
     setError(null);
     setSaid(null);
     setAnswer("");
-    setCopied(false);
+    setCopied(null);
     api.request<ModelSignIn>(`/api/connections/models/${provider.id}/login`, { method }).then(setFlow, (reason: Error) => setError(reason));
   };
   const cancel = () => {
@@ -114,7 +116,7 @@ export function ModelSettings({ setup, onConfigured }: { setup?: boolean; onConf
   };
   const skipPi = () => {
     setPiHidden(true);
-    try { localStorage.setItem(PI_DISMISSED, "1"); } catch { /* this view only */ }
+    store(PI_DISMISSED, "1");
   };
   const choose = (patch: { model?: string | null; thinking?: ThinkingLevel | null }) => {
     setPreferred((current) => ({ ...current, ...patch }));
@@ -152,8 +154,8 @@ export function ModelSettings({ setup, onConfigured }: { setup?: boolean; onConf
                 <span className="model-code">{step.code}</span>
                 <div className="set-actions">
                   <a className="set-button" href={step.url} target="_blank" rel="noopener noreferrer">{t("models.flow.openDevice", { host: host(step.url) })}</a>
-                  <button type="button" className="set-button ghost" onClick={() => { void navigator.clipboard?.writeText(step.code).then(() => setCopied(true), () => {}); }}>
-                    {copied ? t("models.flow.copied") : t("models.flow.copy")}
+                  <button type="button" className="set-button ghost" onClick={() => { void copyText(step.code).then(setCopied); }}>
+                    {copied === "copied" ? t("models.flow.copied") : copied === "manual" ? t("devices.manualCopy") : t("models.flow.copy")}
                   </button>
                 </div>
               </div>

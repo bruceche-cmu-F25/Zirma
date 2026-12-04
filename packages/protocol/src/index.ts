@@ -307,8 +307,12 @@ export type ThinkingLevel = "off" | "minimal" | "low" | "medium" | "high" | "xhi
 
 export interface UpdateConversationRequest {
   requestId?: string; title?: string; archived?: boolean; archiveRuns?: "finish" | "stop"; model?: string | null; thinking?: ThinkingLevel | null; mode?: SessionMode;
+  speed?: "fast" | null;
   /** Takes back a command allowed for the rest of the session: it asks again. */
   forgetCommand?: string;
+  /** Archiving a session whose worktree has uncommitted changes: `keep` leaves the folder as it is, `discard` removes
+   * it with them. Without one, that archive is refused (`git_dirty`) for the user to choose. */
+  worktree?: "keep" | "discard";
 }
 
 export interface SteerRequest { text: string }
@@ -753,8 +757,15 @@ export interface Automation {
   lastRun: { id: string; state: RunState; at: string; reply: string | null; error?: string; tries?: number; retryAt?: string } | null;
 }
 export interface AutomationHistory { runs: Run[]; nextCursor: string | null }
-export interface NewAutomationRequest { requestId: string; name: string; goal: string; schedule: Schedule; enabled?: boolean }
-export interface UpdateAutomationRequest { requestId: string; patch: { name?: string; goal?: string; schedule?: Schedule; enabled?: boolean } }
+/** `name` and `goal` may be left out only with a `template`, which has its own in the user's language. */
+export interface NewAutomationRequest {
+  requestId: string; name?: string; goal?: string; template?: Automation["template"]; schedule: Schedule; enabled?: boolean;
+  layout?: Automation["layout"]; keep?: Automation["keep"]; notify?: Automation["notify"]; k?: string; continueLast?: boolean;
+}
+export interface UpdateAutomationRequest {
+  requestId: string;
+  patch: Partial<Pick<NewAutomationRequest, "name" | "goal" | "schedule" | "enabled" | "layout" | "keep" | "notify" | "k" | "continueLast">>;
+}
 
 /** Models: who Zirma can think with, and signing in to them (docs/design/settings-and-connections.md §3.2).
  * Sign-in runs on the home node through Pi. Paired devices can read subscription usage.

@@ -36,10 +36,13 @@ export const SAMPLE_AREAS: ReadonlyArray<{ id: string; name: Record<Locale, stri
   { id: "people", name: { zh: "家人朋友", en: "People" }, k: "pink" },
 ];
 
+/** The longest name an area may have. */
+const MAX_NAME = 40;
+
 export const AREA_MIGRATION_SQL = `
 CREATE TABLE core_areas (
   id TEXT PRIMARY KEY NOT NULL CHECK (length(id) BETWEEN 1 AND 64),
-  name TEXT CHECK (name IS NULL OR length(name) BETWEEN 1 AND ${40}),
+  name TEXT CHECK (name IS NULL OR length(name) BETWEEN 1 AND ${MAX_NAME}),
   k TEXT NOT NULL CHECK (k IN (${AREA_COLOURS.map((k) => `'${k}'`).join(", ")})),
   position INTEGER NOT NULL,
   created_at TEXT NOT NULL
@@ -56,7 +59,6 @@ export class AreaError extends Error {
   }
 }
 
-const MAX_NAME = 40;
 const sampleName = (id: string, locale: Locale) => SAMPLE_AREAS.find((area) => area.id === id)?.name[locale];
 
 function toArea(row: Record<string, unknown>, locale: Locale): Area {

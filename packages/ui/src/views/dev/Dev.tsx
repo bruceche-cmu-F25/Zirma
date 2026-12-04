@@ -36,6 +36,7 @@ import { useTell } from "../../shell/Tell.tsx";
 import { ReadFailed } from "../../shell/ReadFailed.tsx";
 import { useProblem } from "../../shell/Problem.tsx";
 import type { SessionProcess } from "@zirma/protocol";
+import { stored, store } from "../../stored.ts";
 
 const CODING_FIGURE_SIZE = 48;
 
@@ -97,7 +98,7 @@ function Session({ id, conversation, state, onSession, highlighted, onEvent, pag
   const tell = useTell();
   const project = state.projects?.find((candidate) => candidate.id === conversation?.projectId);
   // Open by default where there is room beside the session; on a narrow screen it opens over it, when asked.
-  const [panel, setPanel] = useState(() => { try { return matchMedia("(min-width: 1001px)").matches && localStorage.getItem(PANEL_KEY) !== "closed"; } catch { return false; } });
+  const [panel, setPanel] = useState(() => matchMedia("(min-width: 1001px)").matches && stored(PANEL_KEY) !== "closed");
   const [changes, setChanges] = useState<SessionChanges | null>(null);
   /** Why the changed files could not be read, while none have been (errors.md §4.4). */
   const [changesFailed, setChangesFailed] = useState<unknown>(null);
@@ -110,7 +111,7 @@ function Session({ id, conversation, state, onSession, highlighted, onEvent, pag
   // The Mac app's browser pane takes the place of the details panel while it is open.
   const [browser, setBrowser] = useState(false);
   const canBrowse = !!desktop?.browser;
-  const togglePanel = () => setPanel((value) => { try { localStorage.setItem(PANEL_KEY, value ? "closed" : "open"); } catch { /* not remembered */ } return !value; });
+  const togglePanel = () => setPanel((value) => { store(PANEL_KEY, value ? "closed" : "open"); return !value; });
 
   // The changed files, read again whenever this session's runs change something or finish.
   const timer = useRef<number | null>(null);

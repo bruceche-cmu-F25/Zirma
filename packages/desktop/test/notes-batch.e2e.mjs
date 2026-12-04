@@ -5,17 +5,14 @@
  * per file, one at a time, the line on the course's page saying how far; files left out go to the trash; the whole
  * batch can be taken back. The PDFs are real (made here) and read by the app's own reader; the model is a stand-in. */
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
-import { chromium } from "playwright-core";
 import { updateSettings } from "@zirma/core";
 import { batchStates, createNotesModule, indexLibrary, listPages } from "@zirma/module-notes";
-import { createHttpServer, openHome } from "@zirma/server";
 import { hostModules } from "../../server/src/module-host.ts";
 import { readPdfPages } from "../../server/src/pdf.ts";
+import { chrome, throwawayWorld } from "./browser.mjs";
 
 const WORDS = {
   en: { title: /^Explain, into “ML”$/, matched: /Matches a page you have/, merge: "Tidy that page with it", into: /Tidy “L3 Linear regression” with it/, unsupported: /export it as a PDF/, scan: /A scan/, sends: /Sends the text of 3 files/, start: "Start (3)", running: /explaining 1 of 3 · “Intro”/, done: /^2 pages explained · 1 tidied$/, made: /explained “L01-Intro\.pdf” on this page/, undone: /2 pages went to the trash/, top: "Top level", web: "Web page", rows: /40 rows · 3 columns/, each: "Each file", states: ["Working", "Waiting", "Waiting"], explainedFrom: /from “L01-Intro\.pdf”/, again: "Explain again, today's way" },
@@ -63,15 +60,14 @@ const pasteFiles = (page, files) => page.evaluate((list) => {
 for (const locale of ["en", "zh"]) {
   test(`Notes (${locale}): several lectures' files put on a course become one page each, after a list, and can all be taken back`, async (t) => {
     const words = WORDS[locale];
-    const browser = await chromium.launch({ channel: "chrome" });
-    t.after(() => browser.close());
-    const dataDir = mkdtempSync(join(tmpdir(), "zirma-notes-batch-test-"));
+    const browser = await chrome(t);
+    const { dataDir, serve, onEnd } = throwawayWorld(t, "notes-batch");
     const root = join(dataDir, "Notes");
     const notes = createNotesModule({ defaultRoot: root, readPdf: readPdfPages, readWeb: async (url) => ({ url, title: "What is RAG", text: "RAG retrieves a few passages first, then answers from them. If it retrieves the wrong ones, the answer is wrong too." }) });
     /** The stand-in: each run waits for the test; it writes the page from the file it was given, keeping the user's lines. */
     const runs = [];
     const gates = [];
-    const home = openHome({ dataDir, modules: [notes], engine: { submit: async (request) => {
+    const { home, base } = await serve({ modules: [notes], engine: { submit: async (request) => {
       const tidy = request.tools.find((tool) => tool.name === "note_tidy");
       if (!tidy) return { reply: "" };
       runs.push(request.goal);
@@ -83,18 +79,7 @@ for (const locale of ["en", "zh"]) {
       return { reply: String(await tidy.execute({ text }, new AbortController().signal)) };
     } } });
     const stopModules = hostModules(home);
-    const uiDir = process.env.ZIRMA_UI_DIR ?? fileURLToPath(new URL("../../ui/dist", import.meta.url));
-    const server = createHttpServer(home, { port: 0, uiDir });
-    t.after(async () => {
-      for (const go of gates) go();
-      server.closeAllConnections();
-      if (server.listening) await new Promise(resolve => server.close(resolve));
-      stopModules();
-      home.close();
-      rmSync(dataDir, { recursive: true, force: true });
-    });
-    await new Promise((resolve, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolve));
-    const base = `http://127.0.0.1:${server.address().port}`;
+    onEnd(() => { for (const go of gates) go(); stopModules(); });
     // A course with one lecture's page already written.
     mkdirSync(join(root, "ML"), { recursive: true });
     writeFileSync(join(root, "ML.md"), "Tuesdays and Thursdays.\n");

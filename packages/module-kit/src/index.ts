@@ -21,19 +21,20 @@ export { Type, type Static, type TSchema };
 
 /** What of the core a module may use: the world and its migrations, recording its own events, the shared areas of
  * life, the user's language, the outbound queue for changes outside Zirma, amending its own proposed steps,
- * what the user said themself in the conversation a run is working in, which run is calling a tool, and reading a
- * page on the public web without reaching this machine or a private network (core net.ts).
- * Modules import these from here, never from @zirma/core (packages/server/test/module-types.test.ts holds them to
- * it), so the core can change everything else, run internals included, without touching a module. */
+ * what the user said themself in the conversation a run is working in, which run is calling a tool, where a run it
+ * started stands, and reading a page on the public web without reaching this machine or a private network (core
+ * net.ts). Modules import these from here, never from @zirma/core, and never query the core's tables
+ * (packages/server/test/module-types.test.ts holds them to both), so the core can change everything else, its
+ * tables and run internals included, without touching a module. */
 export {
   type World, type Migration, type Locale, type Outbound, type Proposal,
   recordDomainEvent, changedFields, lastChangesOf, withDefaultActor, newId, localDate,
   isArea, unknownArea, areaName, describeAreas,
-  userLocale, localeOf, localeTag, acceptLanguage,
+  userLocale, savedLocale, localeOf, localeTag, acceptLanguage,
   enqueueOutbound, listOutbound,
   getProposal, amendProposal, ProposalStateError,
   saidHere, userSaid, plainSaid, type SaidHere,
-  actingRun, runScope, conversationWords, SCOPE_PAGES, type Scope, assistantNameOf,
+  actingRun, runScope, runState, isRunUnfinished, type RunState, conversationWords, SCOPE_PAGES, type Scope, assistantNameOf,
   type Area, type ReminderEvent, type ReminderTodo, type ReminderMail, getSettings, mailRemindersOn,
 } from "@zirma/core";
 export { getPublic, readBody, decodeText, isPublicAddress, publicLookup, PageFetchError, type Lookup } from "@zirma/core/net";

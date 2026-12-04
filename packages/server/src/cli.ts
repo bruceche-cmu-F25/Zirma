@@ -50,7 +50,6 @@ const { values, positionals } = parseArgs({
 // An install from before a rename keeps its world: the old folders move to the new names (once; not for --data-dir).
 if (!values["data-dir"]) moveRenamedFolders(undefined, log);
 const dataDir = values["data-dir"] ?? defaultDataDir();
-// A note page that moves takes its todos along (the todo list knows them by page): the one place that knows both.
 /** Where the notes are kept unless the user says otherwise. The installed app keeps them in `~/Documents/notes`; a
  * development or trial node keeps its own next to its world, so it never writes into the user's real notes
  * (AGENTS.md "Never touch"). ZIRMA_NOTES_DIR overrides both. */
@@ -60,6 +59,7 @@ function defaultNotesRoot(dataDir: string, env: NodeJS.ProcessEnv = process.env)
 }
 
 // The notes read the PDFs put in pages with the app's own PDF reader (pdf.ts), so nothing needs installing.
+// A note page that moves takes its todos along (the todo list knows them by page): the one place that knows both.
 const notesModule = createNotesModule({ defaultRoot: defaultNotesRoot(dataDir), onMoved: (world, from, to) => { moveNoteSources(world, from, to); }, readPdf: (bytes, options) => readPdfPages(bytes, options),
   // Web pages to explain are read with the same careful reader as web_fetch (public addresses only, limits on time and size).
   readWeb: (url) => readPage(url) });
@@ -86,9 +86,24 @@ if (command === "serve") {
   const presence = Number.isFinite(awayMinutes) && awayMinutes > 0 ? { awayReturnMs: awayMinutes * 60_000 } : {};
   let home: ReturnType<typeof openHome>;
   let services: ModuleServices = {};
+  // Every secret (account tokens, model credentials, connector sign-ins, keys) in the one store: the keychain.
+  const secrets = defaultSecretStore(dataDir);
+  // Model sign-in: credentials in the keychain too, shared with the engine workers (which use the same store).
+  const models = new ModelAccounts({
+    store: createCredentialStore({ secrets, lockDir: dataDir }), dataDir, log,
+    onChange: (kind, provider, detail) => home.world.tx(() => recordDomainEvent(home.world, { kind: `model.${kind}`, subject: `model:${provider}`, actor: "user", payload: { provider, ...detail } })),
+  });
+  // Connectors: the MCP servers in <data>/mcp.json, their secrets and sign-ins in the keychain, like the rest.
+  const mcp = new McpConnectors({
+    dataDir, secrets, log,
+    onChange: (kind, name) => home.world.tx(() => recordDomainEvent(home.world, { kind: `connector.${kind}`, subject: `connector:${name}`, actor: "user", payload: { name } })),
+  });
   try {
     home = openHome({
-      dataDir, engine, modules: MODULES, presence, log, services: () => services,
+      dataDir, engine, modules: MODULES, presence, log, services: () => services, secrets,
+      // A connector's search tool can be a search service in Settings → Web, and so can a model's API key from Models
+      // (Claude, OpenAI, Gemini, DeepSeek).
+      web: { connectors: mcp, modelKeys: models },
       // The installed app trusts the snapshots it kept; from source each is checked as it is read.
       verifySnapshots: currentStage() !== "production",
     });
@@ -98,21 +113,7 @@ if (command === "serve") {
     process.exit(1);
   }
   // Google accounts: tokens in the keychain, Zirma's own OAuth client from the data directory (or the default one).
-  const google = new GoogleConnections({ dataDir, secrets: defaultSecretStore(dataDir), world: home.world, clientDirs: [...new Set([dataDir, defaultDataDir()])], log });
-  // Model sign-in: credentials in the keychain too, shared with the engine workers (which use the same store).
-  const models = new ModelAccounts({
-    store: createCredentialStore({ secrets: defaultSecretStore(dataDir), lockDir: dataDir }), dataDir, log,
-    onChange: (kind, provider, detail) => home.world.tx(() => recordDomainEvent(home.world, { kind: `model.${kind}`, subject: `model:${provider}`, actor: "user", payload: { provider, ...detail } })),
-  });
-  // Connectors: the MCP servers in <data>/mcp.json, their secrets and sign-ins in the keychain, like the rest.
-  const mcp = new McpConnectors({
-    dataDir, secrets: defaultSecretStore(dataDir), log,
-    onChange: (kind, name) => home.world.tx(() => recordDomainEvent(home.world, { kind: `connector.${kind}`, subject: `connector:${name}`, actor: "user", payload: { name } })),
-  });
-  // A connector's search tool can be one of the search services in Settings → Web.
-  home.web.connectors = mcp;
-  // A model's API key from Models can search too (Claude, OpenAI, Gemini, DeepSeek).
-  home.web.modelKeys = models;
+  const google = new GoogleConnections({ dataDir, secrets, world: home.world, clientDirs: [...new Set([dataDir, defaultDataDir()])], log });
   // Skills: the folders in <data>/skills/, listed, switched, and added from this Mac or from skills.sh.
   const skills = new Skills({
     dataDir, log,
@@ -125,7 +126,7 @@ if (command === "serve") {
   const tailscaleBinary = findTailscale();
   const remote = new RemoteAccess({ dataDir, world: home.world, tailscale: new Tailscale(tailscaleBinary ? cliRunner(tailscaleBinary) : null), ingressPort, log });
   // Notices nobody took within seconds go to the devices that turned notifications on.
-  const push = new PushService({ dataDir, world: home.world, secrets: defaultSecretStore(dataDir), hidePreviews: () => remote.webLock.enabled, log });
+  const push = new PushService({ dataDir, world: home.world, secrets, hidePreviews: () => remote.webLock.enabled, log });
   remote.events.on("revoked", (id) => { push.unsubscribe(id); home.outlets.forget(id); });
   // The phones' notifications: one more outlet the home node's attention can hand a notice to.
   home.reach(() => push.reaches());
@@ -136,7 +137,7 @@ if (command === "serve") {
   const stopModules = hostModules(home, BRIDGES);
   // Speech to text for every device; the model loads when someone starts talking.
   const voice = new Transcriber({ log });
-  const speaker = new Speaker({ log, secrets: defaultSecretStore(dataDir) });
+  const speaker = new Speaker({ log, secrets });
   const server = createHttpServer(home, { port, uiDir: defaultUiDir(), log, google, models, mcp, skills, remote, push, voice, speaker });
   const ingress = createIngressServer(home, { port: ingressPort, uiDir: defaultUiDir(), log, google, models, mcp, skills, remote, push, voice, speaker });
   server.on("error", (error: NodeJS.ErrnoException) => {

@@ -44,9 +44,9 @@
   .lane-tabs { flex: none; display: flex; gap: 6px; overflow-x: auto; padding: 0 10px 10px; scrollbar-width: none; }
   .lane-tabs::-webkit-scrollbar { display: none; }
   .lane-tabs button { flex: none; height: 30px; display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; border-radius: 999px; color: var(--copy); font-size: .8125rem; box-shadow: inset 0 0 0 1px var(--line); }
-  .lane-tabs button[data-today] { color: var(--accent); }
+  .lane-tabs button[data-today] { color: var(--alf); }
   .lane-tabs button[aria-pressed="true"] { background: var(--wash); color: var(--ink); font-weight: 500; }
-  .lane-tabs button[aria-pressed="true"][data-today] { color: var(--accent); }
+  .lane-tabs button[aria-pressed="true"][data-today] { color: var(--alf); }
   .lane-tabs .count { color: inherit; opacity: .6; }
   .todos .todo-board { grid-auto-columns: calc(100% - 28px); gap: 8px; padding: 0 10px 12px; scroll-snap-type: x mandatory; scroll-padding-inline: 10px; overscroll-behavior-x: contain; scrollbar-width: none; }
   .todos .todo-board::-webkit-scrollbar { display: none; }

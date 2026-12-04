@@ -1,5 +1,8 @@
 import "./keyboard.css";
 
+export const REVEAL_CARET = "zirma-reveal-caret";
+const PHONE_NOTES = ".workspace[data-phone] .notes";
+
 /** The on-screen keyboard. iOS Safari (and Chrome on Android by default) does not shrink the layout for it: only the
  *  visual viewport gets shorter, and the browser slides the whole page up to show the field instead. So a composer
  *  in the middle of a full-height page ends up above the screen, and anything fixed to the foot of the screen (the
@@ -9,9 +12,10 @@ import "./keyboard.css";
  *  - `--vvh`: the height of the visible part. The workspace is that tall, and the page's own scroller brings a field
  *    into view.
  *  - `--kb`: how much of the screen's foot the keyboard covers. What is fixed to the foot sits that much higher.
+ *  - `--vv-top`: the offset of the visible part from the layout viewport's top while the keyboard is up.
  *  - `data-keyboard`: set while the keyboard is up.
- *  The page itself is kept from sliding (scrolled back to the top), and the field with focus is scrolled into view
- *  in its own scroller once the keyboard has settled. */
+ *  The field with focus is scrolled into view once the keyboard has settled. In Notes, follow the browser's pan
+ *  and reveal the caret inside the note's scroller. */
 export function followVisualViewport() {
   const viewport = window.visualViewport;
   if (!viewport) return;
@@ -32,8 +36,9 @@ export function followVisualViewport() {
     const keyboard = !zoomed && tallest.height - viewport.height > 120 && editing();
     root.style.setProperty("--vvh", `${height}px`);
     root.style.setProperty("--kb", `${keyboard ? covered : 0}px`);
+    root.style.setProperty("--vv-top", `${keyboard ? viewport.offsetTop : 0}px`);
     if (keyboard) root.dataset.keyboard = ""; else delete root.dataset.keyboard;
-    if (!zoomed && (window.scrollY !== 0 || viewport.offsetTop !== 0)) window.scrollTo(0, 0);
+    if (!zoomed && (window.scrollY !== 0 || viewport.offsetTop !== 0) && !(keyboard && root.querySelector(PHONE_NOTES))) window.scrollTo(0, 0);
     if (keyboard) reveal();
   };
   // The keyboard slides in over a few hundred milliseconds; the field is brought into view when it has stopped.
@@ -42,8 +47,11 @@ export function followVisualViewport() {
     window.clearTimeout(settle);
     settle = window.setTimeout(() => {
       const field = document.activeElement;
-      if (!(field instanceof HTMLElement) || !isField(field)) return;
+      if (root.dataset.keyboard === undefined || !(field instanceof HTMLElement) || !isField(field)) return;
+      if (field.closest(PHONE_NOTES) && !field.dispatchEvent(new Event(REVEAL_CARET, { cancelable: true }))) return;
       const box = field.getBoundingClientRect();
+      const noteScroll = field.closest<HTMLElement>(".workspace[data-phone] .nt-scroll");
+      if (noteScroll) { revealInScroll(noteScroll, box); return; }
       const bottom = viewport.height - 8;
       if (box.top < 8 || box.bottom > bottom) field.scrollIntoView({ block: box.height > bottom / 2 ? "start" : "nearest" });
     }, 60);
@@ -55,6 +63,14 @@ export function followVisualViewport() {
   document.addEventListener("focusin", () => { if (root.dataset.keyboard !== undefined) reveal(); else window.setTimeout(sync, 350); });
   document.addEventListener("focusout", () => window.setTimeout(sync, 50));
   sync();
+}
+
+export function revealInScroll(scroll: HTMLElement, target: Pick<DOMRect, "top" | "bottom">) {
+  const box = scroll.getBoundingClientRect();
+  const top = box.top + 12, bottom = box.bottom - 12;
+  if (bottom <= top) return;
+  if (target.top < top) scroll.scrollTop += target.top - top;
+  else if (target.bottom > bottom) scroll.scrollTop += target.bottom - bottom;
 }
 
 const isField = (element: Element) => element.matches("textarea, input:not([type=checkbox], [type=radio], [type=button], [type=submit], [type=range], [type=color], [type=file]), select, [contenteditable]:not([contenteditable=false])");

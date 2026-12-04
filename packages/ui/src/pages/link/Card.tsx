@@ -4,7 +4,7 @@ import type { Area } from "@zirma/protocol";
 import type { Clip, ClipState, Topic } from "@zirma/module-links/types";
 import { classify } from "@zirma/module-links/url";
 import { topicChain, topicTree } from "@zirma/module-links/tree";
-import { playbackTime } from "./clipSections.ts";
+import { playbackTime } from "./playback.ts";
 import { t, type Key } from "../../i18n/index.ts";
 import { FiledByZirma } from "./LinkAutoFile.tsx";
 import { SiteIcon, linkFileUrl, useOp } from "./linkControls.tsx";
@@ -49,7 +49,6 @@ export function Card({ clip, topics, areas, open, fresh, onOpen, onError }: {
       <button type="button" className="lk-main" ref={mainButton} onClick={() => { setTitleDraft(null); onOpen(); }} aria-expanded={open} aria-keyshortcuts="Delete Backspace"
         onKeyDown={(event) => onDeleteKey(event, () => !busy && setConfirming(true))}>
         <span className="lk-cover">
-          {tall && <img className="lk-cover-blur" src={coverUrl} alt="" aria-hidden="true" loading="lazy" decoding="async" />}
           {clip.cover && clip.cover !== failedCover
             ? <img src={coverUrl} alt="" loading="lazy" decoding="async" onError={() => setFailedCover(clip.cover)} />
             : <svg viewBox="0 0 20 20" aria-hidden="true">{GLYPH[clip.type]}</svg>}

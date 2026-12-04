@@ -4,11 +4,10 @@
 import { useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import type { CalendarPending } from "@zirma/module-calendar/types";
 import { useClient } from "../../client.tsx";
-import { t, type Key } from "../../i18n/index.ts";
 import { HOUR, clock, instant, minutesOf, movable, snap, type Shown } from "./model.ts";
 import type { Events } from "./useEvents.ts";
 import { useProblem } from "../../shell/Problem.tsx";
-import { Explained } from "../../failure.ts";
+import { calendarRefusal } from "../../shell/calendarRefusal.ts";
 
 export interface Carry {
   /** While an event is being carried: where it would be put down. */
@@ -28,7 +27,7 @@ export interface Carry {
 
 function refused(response: { result: unknown }) {
   const result = response.result as { error?: string };
-  if (result.error && result.error !== "nothing") throw new Explained(t(`cal.err.${result.error}` as Key));
+  if (result.error && result.error !== "nothing") throw calendarRefusal(result);
 }
 
 export function useCarry({ visible, inRange, events }: {

@@ -3,6 +3,7 @@
  */
 import { resumeStep } from "./push-resume.ts";
 import type { Client } from "../api.ts";
+import { stored, store } from "../stored.ts";
 
 /** What of the home node's client this needs. */
 type PushClient = Pick<Client, "pushInfo" | "pushSubscribe" | "pushUnsubscribe">;
@@ -35,8 +36,8 @@ async function registration(): Promise<ServiceWorkerRegistration> {
 
 /** Set while the user wants notifications on this device, so a subscription lost on the way is made again. */
 const WANTED = "zirma.push";
-const wanted = (on: boolean) => { try { if (on) localStorage.setItem(WANTED, "on"); else localStorage.removeItem(WANTED); } catch { /* private mode */ } };
-const isWanted = () => { try { return localStorage.getItem(WANTED) === "on"; } catch { return false; } };
+const wanted = (on: boolean) => store(WANTED, on ? "on" : null);
+const isWanted = () => stored(WANTED) === "on";
 
 const keyText = (key: ArrayBuffer) => btoa(String.fromCharCode(...new Uint8Array(key))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 

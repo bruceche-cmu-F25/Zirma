@@ -22,7 +22,7 @@
 .set-pane > .set-section:first-child > h2:first-child { display: none; }
 .set-section { max-width: 680px; display: flex; flex-direction: column; gap: 12px; margin-bottom: 36px; }
 .set-section h2 { font-size: 1.125rem; font-weight: 600; color: var(--ink); }
-.set-message { padding: 10px 14px; border-radius: 12px; background: var(--accent-soft); color: var(--ink); font-size: .875rem; }
+.set-message { padding: 10px 14px; border-radius: 12px; background: var(--alf-soft); color: var(--ink); font-size: .875rem; }
 .set-rows { border-top: 1px solid var(--line-soft); }
 .set-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 14px; align-items: center; padding: 13px 2px; border-bottom: 1px solid var(--line-soft); }
 .set-row .set-name { grid-column: 1; grid-row: 1; color: var(--ink); font-weight: 500; overflow-wrap: anywhere; }
@@ -43,12 +43,12 @@
 .set-status.on::before { background: var(--ok); }
 .set-status.need { color: var(--warm); }
 .set-status.need::before { background: var(--warm); }
-.set-button { min-height: 32px; display: inline-flex; align-items: center; padding: 0 14px; border-radius: 999px; background: var(--accent-solid); color: var(--accent-ink); font-size: .8125rem; text-decoration: none; }
+.set-button { min-height: 32px; display: inline-flex; align-items: center; padding: 0 14px; border-radius: 999px; background: var(--alf-solid); color: var(--on-alf); font-size: .8125rem; text-decoration: none; }
 .set-button.ghost { background: none; color: var(--copy); box-shadow: inset 0 0 0 1px var(--line); }
 .set-button.ghost:hover { color: var(--ink); }
 .set-button:disabled { opacity: .45; cursor: default; }
 .set-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.set-flow { display: flex; flex-direction: column; gap: 10px; margin: 10px 0; padding: 14px 16px; border-radius: 14px; background: var(--accent-soft); color: var(--copy); font-size: .875rem; }
+.set-flow { display: flex; flex-direction: column; gap: 10px; margin: 10px 0; padding: 14px 16px; border-radius: 14px; background: var(--alf-soft); color: var(--copy); font-size: .875rem; }
 .set-flow-head { display: flex; align-items: center; gap: 10px; }
 .set-check { margin: 8px 0 4px; padding: 10px 14px; border-radius: 12px; background: var(--wash); color: var(--copy); }
 .set-hero { display: flex; flex-direction: column; gap: 14px; margin-top: 8px; padding: 20px 22px; border-radius: 16px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line-soft); }
@@ -87,7 +87,7 @@
 .set-switch:disabled { opacity: .45; cursor: default; }
 /* Devices (Devices.tsx) and pairing (Pair.tsx). */
 .set-sub { margin-top: 10px; font-size: .875rem; font-weight: 600; color: var(--copy); }
-.dev-link { color: var(--accent); text-decoration: none; white-space: nowrap; }
+.dev-link { color: var(--alf); text-decoration: none; white-space: nowrap; }
 .dev-link:hover { text-decoration: underline; }
 .dev-url { font-family: var(--mono, ui-monospace, monospace); overflow-wrap: anywhere; }
 .dev-none { padding: 12px 2px; border-bottom: 1px solid var(--line-soft); }
@@ -213,7 +213,7 @@ html[data-web-covered] dialog[open] { display: none !important; }
 .skill-words span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: .8125rem; }
 button.skill-words:hover b, a.skill-words:hover b { text-decoration: underline; text-underline-offset: 3px; }
 .skill-item .set-switch { transform: scale(.85); transform-origin: right center; }
-.skill-add { flex: none; padding: 4px 0; color: var(--accent); font-size: .8125rem; white-space: nowrap; }
+.skill-add { flex: none; padding: 4px 0; color: var(--alf); font-size: .8125rem; white-space: nowrap; }
 .skill-add:hover:not(:disabled) { text-decoration: underline; text-underline-offset: 3px; }
 .skill-done { flex: none; color: var(--muted); font-size: .8125rem; white-space: nowrap; }
 .skill-more { align-self: flex-start; }
@@ -253,7 +253,7 @@ button.area-dot:hover, button.area-dot:focus-visible, button.area-dot[aria-check
 .area-tool { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; color: var(--muted); }
 .area-tool svg { width: 16px; height: 16px; }
 .area-tool:hover:not(:disabled), .area-tool:focus-visible { color: var(--ink); background: var(--wash); }
-.area-tool:last-child:hover:not(:disabled) { color: var(--bad); }
+.area-tool:last-child:hover:not(:disabled) { color: var(--now); }
 .area-tool:disabled { opacity: .3; cursor: default; }
 .area-tool .flip { display: grid; transform: rotate(180deg); }
 .area-swatches { display: flex; flex-wrap: wrap; gap: 12px; padding: 8px 0 8px 24px; }
@@ -297,7 +297,7 @@ button.area-dot:hover, button.area-dot:focus-visible, button.area-dot[aria-check
 .gclient-steps li::marker { color: var(--muted); }
 .gclient-steps li > span:first-child { display: block; }
 .gclient-links { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 2px; }
-.gclient-links a { color: var(--accent); font-size: .8125rem; }
+.gclient-links a { color: var(--alf); font-size: .8125rem; }
 
 /* Settings → Voice: the user's words as small removable chips, and a field to add one. */
 .set-row.set-words .set-end { flex-direction: column; align-items: flex-end; }
@@ -319,7 +319,7 @@ button.area-dot:hover, button.area-dot:focus-visible, button.area-dot[aria-check
 }
 /* Settings → Voice: the speech services, one row each under a heading row. */
 .set-row.voice-services-head { border-bottom: 0; padding-bottom: 0; }
-.voice-service .set-note[data-problem] { color: var(--bad); }
+.voice-service .set-note[data-problem] { color: var(--now); }
 .voice-service .set-note a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 .voice-service .model-input { width: 220px; }
 /* Narrow: the key field and its button go on a line of their own under the name. */

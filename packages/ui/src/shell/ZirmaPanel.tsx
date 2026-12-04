@@ -37,12 +37,14 @@ export interface ZirmaPanelProps {
   /** The open conversation on the Chats page, across the whole page (docs/design/chat.md §4.3). */
   onOpenChats(): void;
   onClose(): void;
+  /** Closed, and still drawn while it goes back to the side (workspace/usePanelMotion.ts): nothing in it can be used. */
+  leaving?: boolean;
 }
 
 /** Zirma beside the page: one row with the figure and the page it is looking at, then the open conversation. */
-export function ZirmaPanel({ selected, figure, phone, highlighted, view, pageTitle, automationTitle, onEvent, onView, onStarted, onOpenChats, onClose }: ZirmaPanelProps) {
+export function ZirmaPanel({ selected, figure, phone, highlighted, view, pageTitle, automationTitle, onEvent, onView, onStarted, onOpenChats, onClose, leaving }: ZirmaPanelProps) {
   return (
-    <aside className="zirma" aria-label={getAssistant()}>
+    <aside className="zirma" aria-label={getAssistant()} inert={leaving || undefined}>
       <header className="alf-head">
         <Figure state={figure} size={28} anchor />
         <p className="alf-name">Zirma{view && <span className="alf-looking">{t("panel.looking", { page: view.title })}</span>}</p>

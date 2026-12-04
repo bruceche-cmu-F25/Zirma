@@ -173,7 +173,15 @@ function callout(node: RootContent, body: string): Block | null {
 function table(node: Table, body: string): Block {
   const align: Align[] = (node.align ?? []).map((one) => (one === "left" || one === "right" || one === "center" ? one : null));
   const width = Math.max(align.length, ...node.children.map((row) => row.children.length));
-  const rows = node.children.map((row) => Array.from({ length: width }, (_, i) => (row.children[i] ? inlineOf(row.children[i].children, body) : [])));
+  const rows = node.children.map((row) => Array.from({ length: width }, (_, i) => inlineOf(row.children[i]?.children ?? [], body).map((run): Inline => {
+    // Strip table delimiter escaping from links and images. The table writer adds it back around the cell content.
+    if (run.t === "wiki") {
+      const raw = run.raw.replace(/\\\|/g, "|");
+      return { ...run, ...splitWikiLink(raw.slice(run.embed ? 3 : 2, -2)), raw };
+    }
+    if (run.t === "atom" && run.raw.startsWith("![")) return { ...run, raw: run.raw.replace(/\\\|/g, "|") };
+    return run;
+  })));
   return { kind: "table", align: Array.from({ length: width }, (_, i) => align[i] ?? null), rows };
 }
 

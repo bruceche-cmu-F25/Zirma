@@ -6,7 +6,7 @@ import { test } from "node:test";
 import {
   acknowledgeNotice, answerRequest, claimNextRun, claimNotice, CommandConflictError, conversationRuns, CORE_MIGRATIONS, createNotice, createRunDrain, executeNextRun, finishRun, getRun,
   interruptOrphanedRuns, listEvents, listNotices, listRuns, NoticeStateError, onEvents, openRequest, openWorld, presentNotice, recordDomainEvent,
-  isRunUnfinished, requestCancel, resumeRun, runCommand, RunError, RunLeaseLostError, submitRun, withCoreContext,
+  isRunUnfinished, requestCancel, resumeRun, runCommand, RunError, RunLeaseLostError, runState, savedLocale, submitRun, updateSettings, userLocale, withCoreContext,
   undeliveredNotices, type EnginePort, type RunProfile, type World,
 } from "../src/index.ts";
 
@@ -358,7 +358,17 @@ test("a run is unfinished while queued or cancelling, finished once cancelled, a
   const w = world();
   const { run } = submitRun(w, { requestId: "u1", goal: "add a toy", profile: "tasks" });
   assert.equal(isRunUnfinished(w, run.id), true);
+  assert.equal(runState(w, run.id), "queued");
   assert.equal(requestCancel(w, run.id).state, "cancelled");
   assert.equal(isRunUnfinished(w, run.id), false);
+  assert.equal(runState(w, run.id), "cancelled");
   assert.equal(isRunUnfinished(w, "nope"), false);
+  assert.equal(runState(w, "nope"), null);
+});
+
+test("the user's language is null until a device saves one; the node writes in English till then", () => {
+  const w = world();
+  assert.deepEqual([savedLocale(w), userLocale(w)], [null, "en"]);
+  updateSettings(w, { locale: "zh" });
+  assert.deepEqual([savedLocale(w), userLocale(w)], ["zh", "zh"]);
 });

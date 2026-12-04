@@ -31,6 +31,8 @@ import { sends } from "../prefs.ts";
 import { dropSent, handSent, handedSent, landed, type SentTurn } from "./sentTurn.ts";
 import { quietly } from "../failure.ts";
 import { useProblem } from "../shell/Problem.tsx";
+import { useNow } from "../shell/useNow.ts";
+import { siteOf } from "../site.ts";
 
 const BUSY = new Set<Run["state"]>(["queued", "running", "cancelling"]);
 /** The same empty list each time, so a turn with nothing recorded is not redrawn for a new one. */
@@ -58,18 +60,6 @@ const spentLines = (total: Spent) => [
   ...(total.cacheWrite > 0 ? [`${t("stats.cacheWrite")} ${total.cacheWrite.toLocaleString()}`] : []),
   ...(total.cost > 0 ? [`${t("stats.cost")} $${total.cost.toFixed(4)}`] : []),
 ];
-
-/** The current time, ticking each second while `on`. */
-function useNow(on: boolean): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!on) return;
-    setNow(Date.now());
-    const timer = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(timer);
-  }, [on]);
-  return now;
-}
 
 /** Where a reply stands, shown by the dot beside it, and the one line on what it is doing while it works. */
 type Phase = "idle" | "busy" | "waiting" | "failed";
@@ -155,7 +145,7 @@ export function Request({ run, request, showQuestion = true, onAnswered }: {
   const permission = request.kind === "permission";
   const command = request.detailKind === "command";
   const site = request.detailKind === "site";
-  const siteName = site && request.detail ? (() => { try { return new URL(request.detail).hostname.replace(/^www\./, ""); } catch { return ""; } })() : "";
+  const siteName = site && request.detail ? siteOf(request.detail) ?? "" : "";
   return (
     <div className="request" data-notice-item={`r:${run.id}`} data-kind={request.kind} role="group" aria-label={t(permission ? "req.permission" : "req.input")}>
       {showQuestion && <p className="request-question"><Linked text={request.question} /></p>}
@@ -224,7 +214,7 @@ const Turn = memo(function Turn({ run, receipts, activity, files, highlighted, a
   const switchTo = (member: Run | undefined) => { if (member) act(() => api.useVersion(member.id)); };
   const usage = activity.filter((event) => event.kind === "run.usage").at(-1);
   const working = BUSY.has(run.state);
-  const now = useNow(working);
+  const now = useNow(1000, working);
   const { dot, label } = phase(run, live, runSteps, held);
   const elapsed = working ? Math.max(0, now - Date.parse(run.createdAt)) : num(usage?.payload.durationMs) || Math.max(0, Date.parse(run.updatedAt) - Date.parse(run.createdAt));
 

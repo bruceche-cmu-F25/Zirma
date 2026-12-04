@@ -7,9 +7,10 @@ import { isAbsolute, resolve } from "node:path";
 import { setImmediate as yieldToRequests } from "node:timers/promises";
 import { newId, recordDomainEvent, type Migration, type World } from "@zirma/module-kit";
 import { findTask, linkPage, parsePage, readableBlock, setProperty, taskRef, type ParsedPage } from "./markdown/index.ts";
-import { fingerprint, idOf, Library, LibraryError, parentOf, safeName, ZIRMA_DIR, type PageFile, type SaveResult } from "./library.ts";
+import { fingerprint, idOf, inZirma, Library, LibraryError, parentOf, safeName, ZIRMA_DIR, type PageFile, type SaveResult } from "./library.ts";
 import type { HistoryEntry, NotePage, PageDetail, SearchHit } from "./types.ts";
-import { addReject, addSkip, keptRow, moveRejects, noteKept, removeReject, removeSkip } from "./layer-store.ts";
+import { followPage } from "./follow.ts";
+import { addReject, addSkip, keptRow, noteKept, removeReject, removeSkip } from "./layer-store.ts";
 import { addedLines } from "./kept-format.ts";
 
 export const MIGRATIONS: Migration[] = [{
@@ -240,7 +241,8 @@ export function indexLibrary(world: World, library: Library, announce = false): 
       if (!was && text !== null) {
         const movedFrom = goneByFp.get(fingerprint(text));
         if (movedFrom) {
-          world.db.prepare("UPDATE note_history SET page = ? WHERE page = ?").run(file.id, movedFrom);
+          // Only this file is known to have moved: pages under it are matched one by one, as they are seen.
+          followPage(world, { from: movedFrom, to: file.id, under: false });
           goneByFp.delete(fingerprint(text));
         }
       }
@@ -410,15 +412,6 @@ export function orderPages(world: World, input: { parent: string | null; ids: st
   return { ok: true, ids };
 }
 
-/** A page that moved keeps its place among the pages beside it only when it stays under the same parent (a rename);
- * moved under another, it goes after the pages there. The pages under it keep their places. */
-function followOrder(world: World, from: string, to: string): void {
-  const under = (id: string) => `${id.replace(/[\\%_]/g, "\\$&")}/%`;
-  world.db.prepare("DELETE FROM note_order WHERE id = ? OR id LIKE ? ESCAPE '\\'").run(to, under(to));
-  if (parentOf(from) !== parentOf(to)) world.db.prepare("DELETE FROM note_order WHERE id = ?").run(from);
-  world.db.prepare("UPDATE note_order SET id = ? || substr(id, ?) WHERE id = ? OR id LIKE ? ESCAPE '\\'").run(to, from.length + 1, from, under(from));
-}
-
 export function getPage(world: World, id: string): NotePage | null {
   const row = world.db.prepare("SELECT * FROM note_pages WHERE id = ?").get(id);
   return row ? toPage(row) : null;
@@ -489,7 +482,6 @@ export type SaveAnswer =
 
 /** Zirma's layer is written by Zirma's own task, never by a save from the editor (notes-two-layers.md 4.4: the
  * boundary is the library service's, by path). */
-const inZirma = (id: string) => id === ZIRMA_DIR || id.startsWith(`${ZIRMA_DIR}/`);
 
 /**
  * A save from the editor (research 3.4): refused when it was made in another library, refused when the file is not
@@ -599,15 +591,6 @@ function relink(world: World, library: Library, from: string, to: string, pages:
   return { changed, skipped };
 }
 
-/** What is kept by a page's path goes with the page, and with every page under it, when it gets a new one: its
- * history, and a tidying of it that is still open (tidy.ts). */
-function followPage(world: World, from: string, to: string): void {
-  const under = `${from.replace(/[\\%_]/g, "\\$&")}/%`;
-  for (const table of ["note_history", "note_tidy"]) {
-    world.db.prepare(`UPDATE ${table} SET page = ? || substr(page, ?) WHERE page = ? OR page LIKE ? ESCAPE '\\'`).run(to, from.length + 1, from, under);
-  }
-}
-
 /** Renames and/or moves a page with its sub-pages; links that would lose it follow (notes.md 4.4 #5). */
 export function movePage(world: World, library: Library, input: { id: string; title?: string; parent?: string | null; actor?: "user" | "alfred" }): { id: string; changed: string[]; skipped: string[] } {
   if (inZirma(input.id)) throw new LibraryError("bad_name", "Zirma's pages are Zirma's; make one yours first");
@@ -622,9 +605,8 @@ export function movePage(world: World, library: Library, input: { id: string; ti
   library.move(input.id, to);
   let result = { changed: [] as string[], skipped: [] as string[] };
   world.tx(() => {
-    // The page, and every page under it, keep their history under the new names.
-    followPage(world, input.id, to);
-    followOrder(world, input.id, to);
+    // The page, and every page under it, keep what is kept by their paths under the new ones.
+    followPage(world, { from: input.id, to, under: true });
     indexLibrary(world, library);
     recordStep(world, to, "rename", { from: input.id, to }, {}, input.actor ?? "user");
     result = relink(world, library, input.id, to, linking);
@@ -803,8 +785,7 @@ export function flipHistory(world: World, library: Library, entryId: string, red
         const [now, back] = redo ? [extra.from, extra.to] : [extra.to, extra.from];
         library.move(now, back);
         world.tx(() => {
-          followPage(world, now, back);
-          followOrder(world, now, back);
+          followPage(world, { from: now, to: back, under: true });
           indexLibrary(world, library);
         });
         mark();
@@ -822,8 +803,7 @@ export function flipHistory(world: World, library: Library, entryId: string, red
         library.create(there, back);
         library.removeUntouched(here);
         world.tx(() => {
-          world.db.prepare("UPDATE note_history SET page = ? WHERE page = ?").run(there, here);
-          moveRejects(world, here, there);
+          followPage(world, { from: here, to: there, under: false });
           if (redo) addSkip(world, extra.from.split("/").pop()!, "adopted");
           else { noteKept(world, there, back, library.read(there)!.fp); removeSkip(world, extra.from.split("/").pop()!); }
           indexLibrary(world, library);

@@ -53,6 +53,7 @@ import { pastedWords } from "./pasted.ts";
 import { useTell } from "./Tell.tsx";
 import { failureText } from "../failure.ts";
 import { useProblem } from "./Problem.tsx";
+import { isEditable } from "../editable.ts";
 
 /** Pasted words that do not belong in a one-line field: more than one line of them, or a great many. They go with
  * the message as a chip above the bar instead (notes-zirma.md 2.2). One line (an address, a sentence) is typed in. */
@@ -67,8 +68,6 @@ const FOUND = 6;
 const FOLD_MS = 8000;
 /** How long "added" and its undo stay above the bar. */
 const LANDED_MS = 9000;
-
-const editable = (target: EventTarget | null) => target instanceof HTMLElement && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
 
 /** A proposal the run left, decided right here; its details and "change it" are in the inbox. */
 function Decide({ proposal, onLook, onDecided }: { proposal: Proposal; onLook(): void; onDecided(said: string): void }) {
@@ -294,7 +293,7 @@ export function AskBar({ state, selected, figure, suggestions, dock, find, page,
   // "/" puts the cursor in the bar, from anywhere that is not a field.
   useEffect(() => {
     const onKey = (event: globalThis.KeyboardEvent) => {
-      if (event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey || editable(event.target)) return;
+      if (event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey || isEditable(event.target)) return;
       event.preventDefault();
       field.current?.focus();
     };

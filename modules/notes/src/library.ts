@@ -13,6 +13,8 @@ import { dirname, join, relative, sep } from "node:path";
 
 /** Zirma's layer of the library (notes-two-layers.md 4.1): fixed, whatever the language. */
 export const ZIRMA_DIR = "zirma_notes";
+/** Zirma's own folder, or anything in it. */
+export const inZirma = (id: string): boolean => id === ZIRMA_DIR || id.startsWith(`${ZIRMA_DIR}/`);
 /** Where deleted pages and displaced versions go, inside the library (Obsidian's own convention for `.trash`). */
 export const TRASH_DIR = ".trash";
 export const VERSIONS_DIR = join(TRASH_DIR, ".versions");

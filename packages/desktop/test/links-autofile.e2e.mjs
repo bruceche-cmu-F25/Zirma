@@ -4,15 +4,11 @@
  * made is marked, an opened link it filed can be put back, and Not filed offers to go through the rest. In both
  * languages, wide and at a phone's width, with no text on top of other text. */
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
-import { chromium } from "playwright-core";
 import { listAreas, updateSettings } from "@zirma/core";
 import { beginFilePass, createLinksModule, ensureTopic, fileOne, finishFilePass, recordPage, saveClip, setAutoFile } from "@zirma/module-links";
-import { createHttpServer, openHome } from "@zirma/server";
+import { chrome, throwawayWorld } from "./browser.mjs";
 
 /** Pairs of visible boxes that overlap, among the elements the selector finds. */
 const overlaps = (page, selector) => page.evaluate((selector) => {
@@ -31,19 +27,10 @@ const clipped = (page, selector) => page.evaluate((selector) => [...document.que
   .map((el) => `${el.className}: ${el.textContent}`), selector);
 
 test("Links: Auto-file, its line, its marks and Not filed's offer, in zh and en, wide and narrow", async (t) => {
-  const browser = await chromium.launch({ channel: "chrome" });
-  t.after(() => browser.close());
+  const browser = await chrome(t);
   const links = createLinksModule({ fetcher: async url => ({ url }), icons: async () => null, covers: async () => null });
-  const dataDir = mkdtempSync(join(tmpdir(), "zirma-links-autofile-test-"));
-  const home = openHome({ dataDir, modules: [links], engine: { submit: async () => assert.fail("Unexpected engine call") } });
-  const uiDir = process.env.ZIRMA_UI_DIR ?? fileURLToPath(new URL("../../ui/dist", import.meta.url));
-  const server = createHttpServer(home, { port: 0, uiDir });
-  t.after(async () => {
-    server.closeAllConnections();
-    if (server.listening) await new Promise(resolve => server.close(resolve));
-    home.close();
-    rmSync(dataDir, { recursive: true, force: true });
-  });
+  const { serve } = throwawayWorld(t, "links-autofile");
+  const { home, base } = await serve({ modules: [links] });
   const w = home.world;
   const [first, second] = listAreas(w);
   const reading = ensureTopic(w, { name: "Reading", area: first.id });
@@ -59,8 +46,6 @@ test("Links: Auto-file, its line, its marks and Not filed's offer, in zh and en,
   setAutoFile(w, false);
   save("loose1", "Not filed yet, one"); save("loose2", "Not filed yet, two");
 
-  await new Promise((resolve, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolve));
-  const base = `http://127.0.0.1:${server.address().port}`;
   const shots = process.env.SHOTS;
   const words = {
     en: { button: "Auto-file", on: "Turn on", filed: "filed 2, new categories: 1", filedTo: "filed it under Reading", putBack: "Wrong, put it back", offer: "nobody has filed yet", go: "file them", cancel: "Cancel", notFiled: "Not filed" },

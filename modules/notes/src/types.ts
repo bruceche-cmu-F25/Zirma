@@ -27,7 +27,7 @@ export interface NotesSnapshot {
   /** Zirma's latest change to one of its pages, for "Zirma updated …" with Undo. */
   kept?: { page: string; entry: string; at: string } | null;
   /** Whether Zirma keeps its layer, when its daily pass is, and whether a pass is running now. */
-  compile?: { enabled: boolean; daily: string; running: boolean };
+  compile: { enabled: boolean; daily: string; running: boolean };
   /** Pages being tidied, or just tidied (docs/design/notes-zirma.md 2.2): the line at the top of each. */
   tidy?: TidyState[];
   /** Batches of files put on a page (notes-study.md 4). */

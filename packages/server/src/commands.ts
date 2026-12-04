@@ -13,7 +13,7 @@
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import {
-  acceptProposal, addProject, createProject, defaultProjectParent, discardProjectFolder, newProjectFolder, listRunReceipts, listRuns, commandReplay, CONVERSATION_MODEL, coreContext, createAutomation, declineProposal, deleteAutomation, getConversation, getProject,
+  acceptProposal, addProject, createProject, defaultProjectParent, discardProjectFolder, newProjectFolder, listRunReceipts, listRuns, commandReplay, CONVERSATION_MODEL, coreContext, createAutomation, declineProposal, deleteAutomation, getConversation, getProject, findProject,
   ProjectError, recordCommit, recordPublished, removeProject, requestCancel, resumeRun, useVersion, revokeCommand, runAutomationNow, sessionRoot, startSession, submitRun, getProposal, markRevising, ProposalStateError, trustProject,
   addArea, addPreference, removePreference, updatePreference, moveArea, updateArea, updateAutomation, updateConversation, updateSettings, userLocale, withCoreContext, type Locale, type SessionMode, type Speed, type ThinkingLevel, type World,
 } from "@zirma/core";
@@ -229,7 +229,7 @@ const OPS: readonly HarnessOp[] = [
         conversation = getConversation(home.world, input.id);
       }
       if (conversation.archivedAt && conversation.worktree && conversation.branch && !existsSync(conversation.worktree)) {
-        const project = (() => { try { return getProject(home.world, conversation.projectId!); } catch { return null; } })();
+        const project = findProject(home.world, conversation.projectId!);
         if (project) await restoreWorktree(project.path, conversation.worktree, conversation.branch);
       }
     },

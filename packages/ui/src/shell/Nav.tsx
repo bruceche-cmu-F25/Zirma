@@ -8,6 +8,7 @@ import { Icon } from "./icons.tsx";
 import { useArchive } from "./useArchive.tsx";
 import { moduleOf, type PageDef } from "./pages.tsx";
 import type { Mode } from "./Topbar.tsx";
+import { storedNames, storeJson } from "../stored.ts";
 
 const CONNECTION = { connecting: "nav.connecting", live: "nav.live", reconnecting: "nav.reconnecting" } as const;
 const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
@@ -48,13 +49,10 @@ const UNFOLDED_KEY = "zirma.unfoldedProjects";
 
 /** The projects unfolded on this device; every other one starts folded. */
 function readUnfolded(): Set<string> {
-  try {
-    const saved: unknown = JSON.parse(localStorage.getItem(UNFOLDED_KEY) ?? "[]");
-    return new Set(Array.isArray(saved) ? saved.filter((id): id is string => typeof id === "string") : []);
-  } catch { return new Set(); }
+  return new Set(storedNames(UNFOLDED_KEY));
 }
 function writeUnfolded(ids: Set<string>): void {
-  try { localStorage.setItem(UNFOLDED_KEY, JSON.stringify([...ids])); } catch { /* private mode: lasts until the page closes */ }
+  storeJson(UNFOLDED_KEY, [...ids]);
 }
 
 /** A folded project still shows the most pressing state among its sessions: a reply unread, a question, or work running. */
