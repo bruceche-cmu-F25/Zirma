@@ -4,8 +4,9 @@ import { t } from "../i18n/index.ts";
 import { copyText, useCopyFeedback } from "../shell/CopyButton.tsx";
 import { Icon } from "../shell/icons.tsx";
 
-/** `onEdit`: the last turn's message can be edited and sent again (docs/design/chat-regenerate.md). */
-export function MessageBubble({ text, added = false, onEdit }: { text: string; added?: boolean; onEdit?: () => void }) {
+/** `onEdit`: the last turn's message can be edited and sent again (docs/design/chat-regenerate.md). `time`: when it was
+ * said, shown beside it while it is pointed at or tapped (notes-agent.md §3.1b). */
+export function MessageBubble({ text, added = false, time, onEdit }: { text: string; added?: boolean; time?: string; onEdit?: () => void }) {
   const messageId = useId();
   const bubble = useRef<HTMLParagraphElement>(null);
   const [open, setOpen] = useState(false);
@@ -25,7 +26,7 @@ export function MessageBubble({ text, added = false, onEdit }: { text: string; a
   };
 
   return (
-    <p ref={bubble} className={added ? "said added" : "said"} data-actions-open={open || undefined}
+    <p ref={bubble} className={added ? "said added" : "said"} data-actions-open={open || undefined} data-time={time}
       onClick={() => { if (window.getSelection()?.isCollapsed) setOpen((shown) => !shown); }}
       onPointerLeave={(event) => { if (event.pointerType === "mouse") setOpen(false); }}>
       <span className="said-text" id={messageId}><Linked text={text} /></span>

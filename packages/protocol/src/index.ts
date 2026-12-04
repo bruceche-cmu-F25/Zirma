@@ -148,6 +148,11 @@ export interface ViewContext {
   scope?: { title: string; pages: string[] };
 }
 
+/** GET /api/refs?module=&id=: the conversations about one of a module's things (a note page), the most recent first.
+ * `how`: the closest way it is about it, wrote, then asked with it open, then cited (brought it in). */
+export interface ThingConversation { id: string; title: string; how: "asked" | "cited" | "wrote"; updatedAt: string }
+export interface RefsResponse { conversations: ThingConversation[] }
+
 export interface Conversation {
   id: string;
   title: string;

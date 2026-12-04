@@ -438,4 +438,28 @@ CREATE INDEX core_runs_version ON core_runs(version_of) WHERE version_of IS NOT 
   id: "core:36",
   sql: "",
   apply: dropCharacter,
+}, {
+  // Which of a module's things a conversation is about (refs.ts, docs/design/notes-agent.md §3.10 #1): asked with it
+  // open, brought into the conversation, or written by it. `ref` is `<module>:<its id>`. Filled from the runs so far.
+  // core:37 is held by the goal-talk branch; the runner goes by which ids have run, so the gap is harmless.
+  id: "core:38",
+  sql: `
+CREATE TABLE core_conversation_refs (
+  conversation_id TEXT NOT NULL REFERENCES core_conversations(id) ON DELETE CASCADE,
+  ref TEXT NOT NULL CHECK (length(ref) BETWEEN 3 AND 1100 AND instr(ref, ':') > 1),
+  how TEXT NOT NULL CHECK (how IN ('asked', 'cited', 'wrote')),
+  at TEXT NOT NULL,
+  PRIMARY KEY (conversation_id, ref, how)
+) STRICT, WITHOUT ROWID;
+CREATE INDEX core_conversation_refs_ref ON core_conversation_refs(ref);
+INSERT OR IGNORE INTO core_conversation_refs (conversation_id, ref, how, at)
+  SELECT conversation_id, substr(json_extract(context, '$.view'), 1, instr(json_extract(context, '$.view'), '.') - 1) || ':' || json_extract(context, '$.open.id'), 'asked', max(created_at)
+  FROM core_runs WHERE json_type(context, '$.open.id') = 'text' AND instr(json_extract(context, '$.view'), '.') > 1
+  GROUP BY 1, 2;
+INSERT OR IGNORE INTO core_conversation_refs (conversation_id, ref, how, at)
+  SELECT r.conversation_id, substr(json_extract(r.context, '$.view'), 1, instr(json_extract(r.context, '$.view'), '.') - 1) || ':' || p.value, 'cited', max(r.created_at)
+  FROM core_runs r, json_each(r.context, '$.scope.pages') p
+  WHERE json_type(r.context, '$.scope.pages') = 'array' AND p.type = 'text' AND instr(json_extract(r.context, '$.view'), '.') > 1
+  GROUP BY 1, 2;
+`,
 }];

@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, renameSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { CORE_MIGRATIONS, openWorld, type World } from "@zirma/core";
+import { conversationsAbout, CORE_MIGRATIONS, openWorld, submitRun, type World } from "@zirma/core";
 import { createNotesModule, indexLibrary, movePage } from "../src/index.ts";
 import { followPage, movedPath, NOTE_TABLES } from "../src/follow.ts";
 
@@ -127,4 +127,17 @@ test("renaming a page in Zirma carries Zirma's open suggestion for it too", () =
   const moved = movePage(world, library, { id: "草稿", title: "定稿" });
   assert.equal(moved.id, "定稿");
   assert.equal(world.db.prepare("SELECT page FROM note_suggestions WHERE id = 's'").get()?.page, "定稿");
+});
+
+test("the conversations about a page go with it, renamed in Zirma or moved in another app", () => {
+  const { root, world, library, write } = setup();
+  write("草稿", "# 草稿\n\n第一段。\n");
+  const ask = (id: string, page: string) => submitRun(world, { requestId: id, goal: "这一段是什么意思？", profile: "assistant", context: { view: "note.list", open: { id: page } } }).run.conversationId;
+  const talk = ask("r1", "草稿");
+  movePage(world, library, { id: "草稿", title: "定稿" });
+  assert.deepEqual(conversationsAbout(world, "note", "定稿").map((one) => one.id), [talk]);
+  assert.deepEqual(conversationsAbout(world, "note", "草稿"), []);
+  renameSync(join(root, "定稿.md"), join(root, "终稿.md"));
+  indexLibrary(world, library);
+  assert.deepEqual(conversationsAbout(world, "note", "终稿").map((one) => one.id), [talk]);
 });

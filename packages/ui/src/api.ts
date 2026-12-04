@@ -3,7 +3,7 @@
  */
 import type { Area, Preference,
   ArchivedConversation, Automation, AutomationHistory, RunSources, Schedule,
-  Conversation, ConversationDetail, CoreEvent, DeviceInfo, FileInfo, DeviceKind, DeviceScopeRequest, LiveUpdate, ModelsResponse, Notice, OpResponse, PairingCode, ProposalResponse,
+  Conversation, ConversationDetail, CoreEvent, RefsResponse, DeviceInfo, FileInfo, DeviceKind, DeviceScopeRequest, LiveUpdate, ModelsResponse, Notice, OpResponse, PairingCode, ProposalResponse,
   NewProjectDefaults, Project, ProjectBranches, StartSessionRequest, SessionBranch, SessionChanges, SessionMode, SessionProcess, SessionProcesses, SessionPublished, SessionPullRequest, PushInfo, PushResult, RemoteResponse, Run, StateResponse, SubmitRunRequest, SubmitRunResponse, ThinkingLevel, UserSettings, SettingsRequest, ViewContext, VoiceStatus, WebLockStatus,
 } from "@zirma/protocol";
 import { desktop } from "./desktop.ts";
@@ -155,6 +155,8 @@ export function createClient(transport: Transport = browser) {
       const suffix = !query ? "" : "before" in query ? `?before=${encodeURIComponent(query.before)}` : `?runs=${query.runs.map(encodeURIComponent).join(",")}`;
       return call<ConversationDetail>(`/api/conversations/${id}${suffix}`);
     },
+    /** The conversations about one of a module's things (a notes page), the most recent first (notes-agent.md §3.1). */
+    refs: (module: string, id: string) => call<RefsResponse>(`/api/refs?${new URLSearchParams({ module, id })}`),
     readConversationReply: (id: string, runId: string) => post<Record<string, never>>(`/api/conversations/${id}/read`, { runId }),
     /** `worktree`: what to do with a session's worktree that has uncommitted changes, when archiving it. */
     updateConversation: (id: string, change: { title?: string; archived?: boolean; model?: string | null; thinking?: ThinkingLevel | null; speed?: "fast" | null; mode?: SessionMode; forgetCommand?: string; worktree?: "keep" | "discard"; archiveRuns?: "finish" | "stop" }) =>

@@ -1,10 +1,10 @@
 /** Conversations (development sessions among them), project folders, and the Mac app's own channel. */
 import {
-  againable, conversationRuns, defaultProjectParent, getConversation, getProject, isSession, listArchivedConversations, listRunActivity, listRunFiles, listRunReceipts,
+  againable, conversationRuns, conversationsAbout, defaultProjectParent, getConversation, getProject, isSession, listArchivedConversations, listRunActivity, listRunFiles, listRunReceipts,
   markConversationReplyRead, versionsOf,
 } from "@zirma/core";
 import { Type } from "@zirma/module-kit";
-import type { ConversationDetail } from "@zirma/protocol";
+import type { ConversationDetail, RefsResponse } from "@zirma/protocol";
 import { command } from "../commands.ts";
 import type { Home } from "../home.ts";
 import { projectBranches } from "../workspace.ts";
@@ -35,6 +35,16 @@ export const CONVERSATION_ROUTES = [
   route<Record<string, unknown>>({
     method: "POST", path: "/api/conversations", access: "dev", body: { json: ANY_OBJECT },
     handle: async (context) => json(201, await ask(context, "conversation.start")),
+  }),
+  // The conversations about one of a module's things, a note page say (core refs.ts, docs/design/notes-agent.md §3.1).
+  route({
+    method: "GET", path: "/api/refs", access: "device",
+    handle({ home, query }) {
+      const module = query.get("module") ?? "", id = query.get("id") ?? "";
+      if (!/^[a-z][a-z0-9_-]{0,63}$/.test(module) || !id || id.length > 1000) throw new HttpError(400, "Invalid ref");
+      const answer: RefsResponse = { conversations: conversationsAbout(home.world, module, id) };
+      return json(200, answer);
+    },
   }),
   route({
     method: "GET", path: "/api/conversations/archived", access: "device",

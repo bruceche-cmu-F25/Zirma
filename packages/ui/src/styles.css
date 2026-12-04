@@ -241,6 +241,12 @@ body.resizing { cursor: col-resize; user-select: none; }
 .alf-head .figure { flex: none; }
 .alf-name { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 8px; font-weight: 600; color: var(--ink); white-space: nowrap; }
 .alf-looking { min-width: 0; color: var(--muted); font-size: .8125rem; font-weight: 400; overflow: hidden; text-overflow: ellipsis; }
+/* How many conversations the open page has: faint, after what Zirma is looking at; it goes to them at the page's foot. */
+.alf-talks { flex: none; margin-left: -4px; padding: 0 4px; border-radius: 5px; color: var(--muted); font-size: .75rem; font-weight: 400; line-height: 1.5; }
+.alf-talks:hover { color: var(--ink); background: var(--wash); }
+/* Back to the page's last conversation, while the panel holds a new one (notes-agent.md §3.1). */
+.alf-last { flex: none; align-self: flex-start; max-width: calc(100% - 28px); margin: 0 14px 2px; padding: 2px 6px; border-radius: 6px; color: var(--muted); font-size: .75rem; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.alf-last:hover { color: var(--ink); background: var(--wash); }
 .alf-tools { display: flex; gap: 2px; }
 .zirma .turns { gap: 18px; padding: 14px 16px 12px; }
 /* Turns fade out under the head instead of being cut at its edge. */
@@ -290,6 +296,10 @@ body.resizing { cursor: col-resize; user-select: none; }
 .conv-stats .ctx[data-level="full"] { color: var(--now); }
 .conv-stats .ctx[data-level="full"] circle:last-child { stroke: var(--now); }
 .said.added { opacity: .85; font-size: .875rem; }
+/* When: over a turn only where the talk paused; the exact time of a message while it is pointed at or tapped. */
+.turn-when { align-self: center; margin: 0 0 -2px; color: var(--muted); font-size: .6875rem; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.said[data-time]::after { content: attr(data-time); position: absolute; inset-inline-end: calc(100% + 8px); inset-block-start: 8px; opacity: 0; pointer-events: none; white-space: nowrap; color: var(--muted); font-size: .6875rem; line-height: 14px; font-variant-numeric: tabular-nums; transition: opacity .12s; }
+.said[data-time]:hover::after, .said[data-time][data-actions-open]::after { opacity: 1; transition-delay: .3s; }
 .run-meta { display: flex; flex-wrap: wrap; gap: 0 6px; padding-left: 4px; font: .6875rem var(--mono); font-variant-numeric: tabular-nums; color: var(--muted); cursor: default; }
 .run-meta > span + span::before { content: "·"; margin-right: 6px; opacity: .6; }
 .run-meta .reply-tools { display: inline-flex; align-items: center; gap: 2px; margin-left: -4px; }

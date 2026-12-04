@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Run } from "@zirma/protocol";
-import { CONTINUE_MS, continues, newestRun, standing } from "../src/shell/ask.ts";
+import { CONTINUE_MS, continues, newestRun, PAGE_CONTINUE_MS, standing } from "../src/shell/ask.ts";
 
 const now = Date.parse("2026-11-19T15:00:00Z");
 const ago = (ms: number) => new Date(now - ms).toISOString();
@@ -11,6 +11,13 @@ test("the bar adds to the open conversation while it is recent, and starts a new
   assert.equal(continues({ ...quiet, updatedAt: ago(60_000) }, now), "c1");
   assert.equal(continues({ ...quiet, updatedAt: ago(CONTINUE_MS + 1) }, now), null, "this morning's conversation is not this afternoon's question");
   assert.equal(continues(undefined, now), null, "no conversation is open");
+});
+
+test("a page's own conversation is gone on with for two hours (notes-agent.md §3.1)", () => {
+  const quiet = { id: "c1", busy: 0, attention: 0 };
+  assert.equal(continues({ ...quiet, updatedAt: ago(90 * 60_000) }, now), null);
+  assert.equal(continues({ ...quiet, updatedAt: ago(90 * 60_000) }, now, PAGE_CONTINUE_MS), "c1");
+  assert.equal(continues({ ...quiet, updatedAt: ago(PAGE_CONTINUE_MS + 1) }, now, PAGE_CONTINUE_MS), null);
 });
 
 test("a conversation that still runs or waits for the user is continued however old it is", () => {

@@ -2,6 +2,7 @@
  * mail to answer, a draft to change. The words then go to that thing, not to Zirma as a new question, so every
  * page has one place to write (shell/AskBar.tsx) and nothing on a page needs a field of its own. */
 import type { ViewContext } from "@zirma/protocol";
+import type { PageTalks } from "./pageTalks.ts";
 
 export interface About {
   /** Which thing it is. The button that attached it stays pressed while this is the one in the bar. */
@@ -54,6 +55,8 @@ export interface PageLine {
   leave(): void;
   /** Opens a conversation in Zirma's panel (to go on with it at length). */
   open(conversationId: string): void;
+  /** The conversations about the thing open on this page, listed at its foot (notes-agent.md §3.1). */
+  talks: PageTalks;
   /** Asks for a change to a proposal that is shown on this page, with the thing it is about. Resolves with the id
    * of the run that writes the new version. */
   revise(proposalId: string, text: string, picked: Picked): Promise<string | null>;
