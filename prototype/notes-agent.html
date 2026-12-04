@@ -2,16 +2,22 @@
 <!--
   Zirma: conversations that grow on notes (2026-12-03). A prototype for docs/design/notes-agent.md.
   No build step; the pages are made up and a script stands in for the model.
-    Panel     shares the page's ground: no line between them, the page's dots fade under it, the grid only in its
-              head; opening it makes room (the page column narrows) instead of covering. "Panel: now" shows the app as
-              it is today, to compare.
-    Threads   the panel's head says which page it is on; "This page's conversations" folds open into the list
-              (started here, linked this page, wrote here). Asking on the page continues the last one if it is under two
-              hours old; "New" starts another.
+    Panel     the page's own ground, the thin line on its left and the grid all over, as decided (PR #160); opening it
+              makes room (the page column narrows) instead of covering. "Panel: now" is the old raised ground, to compare.
+    Threads   chosen 2026-12-03: layout C. The page's conversations are listed at its foot ("Talked about here"), and
+              "4 chats ↓" in the page's top bar (and "4 chats" in the panel head) jumps straight there. A (a small menu
+              in the panel head) and B (one stream in the panel) stay on the strip to compare. Asking on the page
+              continues the last one if it is under two hours old; past that the panel starts empty with one faint line
+              "Last here: … · yesterday".
+    Times     a faint centred time only where two turns are an hour or a day apart (and above the first); point at a
+              turn to see its time.
     Marks     every paragraph Zirma wrote has a mark on its right: click it to open the conversation at the answer
               that wrote it. Pointing at an answer lights the paragraphs it wrote. Edit a paragraph and it is yours.
-    Input     words, plus attachments (the paperclip, or drop files on the page), plus pages: the page button opens a
-              picker (search, tick several) and each page ticked goes along as a chip.
+    Input     words, plus attachments (the paperclip, or drop files on the page), plus pages: the page button opens the
+              input itself upward (search, suggested pages first, tick several); each page ticked goes along as a chip.
+    Guidance  an empty page offers four ways to say it; after material is dropped the same four sit above the input
+              (send without one = "Make it a note"); the placeholder changes each time the panel opens; a one-off tip
+              points at the page button.
     Try       ask anything; "put it on this page"; bring in Lecture 16 with the page button and ask for the difference, then save it as a
               page; "reorganize this page"; "shorten what I wrote"; make a new page and drop a PDF on it; drop a picture
               on a page that has words (it goes at the end; "merge it in" moves it).
@@ -71,6 +77,12 @@ svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor;
 .talk { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 14px; color: var(--copy); font-size: .8125rem; }
 .talk:hover { background: var(--wash); }
 .talk .dia { width: 7px; height: 7px; background: var(--alf); transform: rotate(45deg); border-radius: 1px; }
+/* Layout C: straight to the conversations at the foot of the page */
+.jump { flex: none; display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 8px; border-radius: 14px; color: var(--muted); font-size: .8125rem; white-space: nowrap; }
+.jump:hover { background: var(--wash); color: var(--ink); }
+.jump svg.i { width: 13px; height: 13px; }
+.pagefoot[data-flash] { animation: footflash 1.2s ease-out; border-radius: 10px; }
+@keyframes footflash { from { background: var(--alf-soft); box-shadow: 0 0 0 8px var(--alf-soft); } }
 .scroll { flex: 1; min-height: 0; overflow-y: auto; }
 .text { position: relative; max-width: 680px; margin: 0 auto; padding: 18px 40px 120px; }
 @container page (max-width: 560px) { .text { padding: 12px 22px 120px; } }
@@ -126,21 +138,16 @@ h1 { margin: 0 0 14px; font-size: 1.75rem; line-height: 1.25; font-weight: 650; 
 .ws[data-panel="closed"] .panel { width: 0; }
 .pin { position: relative; z-index: 1; width: var(--pw); height: 100%; display: flex; flex-direction: column; min-height: 0; opacity: 1; transition: opacity .16s .1s; }
 .ws[data-panel="closed"] .pin { opacity: 0; transition: opacity .08s; pointer-events: none; }
-/* New: the page's ground goes on under it, its dots fade, a slightly lighter tint takes over. No line. */
-.ws[data-look="new"] .panel { background: linear-gradient(to right, transparent 0, var(--panel) 36px); }
-.ws[data-look="new"] .panel::before { content: ""; position: absolute; inset: 0; pointer-events: none; background-image: radial-gradient(circle at 1px 1px, var(--dot) 1px, transparent 1.4px); background-size: 24px 24px; background-position: 11px 11px;
-  -webkit-mask: linear-gradient(to right, #000 0, transparent 72px); mask: linear-gradient(to right, #000 0, transparent 72px); }
-/* The grid stays only in the head, fading down */
-.phead { position: relative; flex: none; display: flex; align-items: center; gap: 10px; padding: 10px 10px 6px 18px; isolation: isolate; }
-.grid::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: color-mix(in oklab, var(--line-soft) 45%, transparent);
+/* New (decided 2026-12-03, PR #160): the page's own ground; the thin line on its left and the grid all over stay */
+.phead { position: relative; flex: none; display: flex; align-items: center; gap: 10px; padding: 10px 10px 6px 18px; }
+.grid::before { content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none; background: color-mix(in oklab, var(--line-soft) 45%, transparent);
   --iso: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='41.569' height='24'%3E%3Cpath d='M0 0V24M20.785 0V24M41.569 0V24M0 0L41.569 24M0 24L41.569 0' fill='none' stroke='%23000'/%3E%3C/svg%3E");
   -webkit-mask: var(--iso) 0 0 / 41.569px 24px repeat; mask: var(--iso) 0 0 / 41.569px 24px repeat; }
-.ws[data-look="new"] .phead.grid::before { -webkit-mask: var(--iso) 0 0 / 41.569px 24px repeat, linear-gradient(#000, transparent); -webkit-mask-composite: source-in; mask: var(--iso) 0 0 / 41.569px 24px repeat, linear-gradient(#000, transparent); mask-composite: intersect; }
-/* Now (to compare): its own ground, a line, the grid all over, no making room */
+.ws[data-look="new"] .panel { background: var(--bg); border-left: 1px solid var(--line-soft); }
+/* Now (to compare): its own raised ground, no making room */
 .ws[data-look="now"] .panel { background: var(--raise); border-left: 1px solid var(--line-soft); transition: none; }
 .ws[data-look="now"] .pin { transition: none; }
-.ws[data-look="now"] .panel.grid::before { z-index: 0; }
-.ws[data-look="now"][data-panel="closed"] .panel { border-left: 0; }
+.ws[data-panel="closed"] .panel { border-left: 0; }
 .fig { display: block; width: 30px; height: 30px; flex: none; }
 .who { flex: 1; min-width: 0; line-height: 1.3; }
 .who b { display: block; font-weight: 600; }
@@ -149,29 +156,60 @@ h1 { margin: 0 0 14px; font-size: 1.75rem; line-height: 1.25; font-weight: 650; 
 .iconbtn { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; color: var(--muted); }
 .iconbtn:hover { background: var(--wash); color: var(--ink); }
 
-/* This page's conversations: one line, folds open */
-.threads { flex: none; margin: 2px 12px 4px; border-radius: 10px; }
-.threads[data-open] { background: color-mix(in oklch, var(--raise) 70%, transparent); box-shadow: inset 0 0 0 1px var(--line-soft); }
-.tt { display: flex; align-items: center; gap: 6px; width: 100%; height: 32px; padding: 0 8px; border-radius: 10px; color: var(--copy); font-size: .8125rem; }
-.tt:hover { background: var(--wash); }
-.tt .n { padding: 0 6px; border-radius: 8px; background: var(--wash); font-size: .6875rem; color: var(--muted); }
-.tt svg { margin-left: auto; transition: transform .15s; }
-.threads[data-open] .tt svg { transform: rotate(180deg); }
-.tl { list-style: none; margin: 0; padding: 0 4px 6px; max-height: 220px; overflow-y: auto; }
-.tl button { display: grid; grid-template-columns: 1fr auto; gap: 0 8px; width: 100%; padding: 6px 8px; border-radius: 8px; text-align: left; }
-.tl button:hover { background: var(--wash); }
-.tl button[aria-current="true"] { background: var(--alf-soft); }
-.tl .t1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .875rem; color: var(--ink); }
-.tl .t2 { grid-column: 1 / -1; color: var(--muted); font-size: .75rem; }
-.tl .ago { color: var(--muted); font-size: .75rem; }
-.thread { flex: none; display: flex; align-items: center; gap: 6px; margin: 0 18px 4px; min-height: 24px; color: var(--muted); font-size: .75rem; }
+/* This page's conversations: a faint "3 chats" at the end of the head line, a small menu under it */
+.who .on .sep { flex: none; }
+.who .on .segs { flex: none; padding: 0 4px; margin-left: -2px; border-radius: 5px; color: var(--muted); font-size: .75rem; line-height: 1.5; }
+.who .on .segs:hover, .who .on .segs[aria-expanded="true"] { color: var(--ink); background: var(--wash); }
+.segmenu { position: absolute; top: 48px; left: 52px; right: 12px; z-index: 6; max-height: 320px; overflow-y: auto; padding: 4px; border-radius: 12px; background: var(--raise); box-shadow: 0 8px 28px #0000001f, inset 0 0 0 1px var(--line-soft); }
+.segmenu button { display: flex; align-items: center; gap: 8px; width: 100%; height: 32px; padding: 0 8px; border-radius: 8px; text-align: left; font-size: .8125rem; color: var(--ink); }
+.segmenu button:hover { background: var(--wash); }
+.segmenu button[aria-current="true"] { background: var(--alf-soft); }
+.segmenu .t1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.segmenu .how { flex: none; display: grid; color: var(--muted); }
+.segmenu .how svg.i { width: 13px; height: 13px; }
+.segmenu .ago { flex: none; margin-left: auto; padding-left: 8px; color: var(--muted); font-size: .75rem; }
+.segmenu hr { margin: 4px 6px; border: 0; border-top: 1px solid var(--line-soft); }
+.segmenu .more, .segmenu .new { color: var(--muted); }
+.segmenu .new:hover { color: var(--ink); }
+/* Back to the last conversation on this page, when it is over two hours old */
+.thread { position: relative; z-index: 1; flex: none; display: flex; margin: 2px 14px 0; }
+.thread button { display: flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; padding: 2px 6px; border-radius: 6px; color: var(--muted); font-size: .75rem; text-align: left; }
+.thread button:hover { color: var(--ink); background: var(--wash); }
 .thread span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.thread button { flex: none; color: var(--alf); }
+/* Layout B, one stream: every conversation on the page in one scroll, the older ones one faint line each */
+.conv-h { flex: none; display: flex; align-items: center; gap: 6px; width: 100%; padding: 2px 0; color: var(--muted); font-size: .75rem; text-align: left; }
+.conv-h .t1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--copy); }
+.conv-h svg.i { width: 12px; height: 12px; }
+.conv-h .ago { flex: none; margin-left: auto; padding-left: 8px; }
+.conv-h:hover .t1, .conv-h[aria-expanded="true"] .t1 { color: var(--ink); }
+.conv-h[aria-expanded="true"] .t1 { font-weight: 600; }
+.conv-h + .conv-h { margin-top: -10px; }
+.conv-new { align-self: center; display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 10px; color: var(--muted); font-size: .75rem; }
+.conv-new:hover { background: var(--wash); color: var(--ink); }
+.conv-new svg.i { width: 12px; height: 12px; }
+/* Layout C, page foot: the conversations listed under the page, like the pages that mention it */
+.pagefoot { margin-top: 40px; padding-top: 10px; border-top: 1px solid var(--line-soft); }
+.pagefoot h3 { margin: 0 0 4px; color: var(--muted); font-size: .75rem; font-weight: 500; }
+.pagefoot button { display: flex; align-items: center; gap: 8px; width: calc(100% + 16px); height: 30px; margin: 0 -8px; padding: 0 8px; border-radius: 8px; color: var(--copy); font-size: .875rem; text-align: left; }
+.pagefoot button:hover { background: var(--wash); }
+.pagefoot button[aria-current="true"] .t1 { color: var(--alf); }
+.pagefoot .dia { flex: none; width: 6px; height: 6px; background: var(--alf); transform: rotate(45deg); opacity: .6; }
+.pagefoot .t1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pagefoot .how { flex: none; display: grid; color: var(--muted); }
+.pagefoot .how svg.i { width: 13px; height: 13px; }
+.pagefoot .ago { flex: none; margin-left: auto; padding-left: 8px; color: var(--muted); font-size: .75rem; }
+.pagefoot .new { color: var(--muted); }
 
 /* The conversation: Zirma's words in the page's own type, like notes in the margin */
 .turns { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; padding: 10px 18px 12px;
   -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 14px); mask-image: linear-gradient(to bottom, transparent 0, #000 14px); }
-.turn { border-radius: 8px; transition: background-color .2s, box-shadow .2s; }
+.turn { position: relative; border-radius: 8px; transition: background-color .2s, box-shadow .2s; }
+/* Time: a faint line only where turns are an hour or a day apart; the exact time when you point at one */
+.when { align-self: center; margin: 2px 0 -8px; color: var(--muted); font-size: .6875rem; line-height: 1.2; }
+.turn[data-time]::after { content: attr(data-time); position: absolute; opacity: 0; pointer-events: none; white-space: nowrap; color: var(--muted); font-size: .6875rem; line-height: 14px; transition: opacity .12s; }
+.turn.me[data-time]::after { right: calc(100% + 8px); top: 8px; }
+.turn.z[data-time]::after { right: 0; top: -15px; }
+.turn[data-time]:hover::after { opacity: 1; transition-delay: .3s; }
 .turn.me { align-self: flex-end; max-width: 88%; padding: 6px 12px; border-radius: 14px; background: var(--wash); color: var(--copy); }
 .turn.me .chips { margin: 2px 0 4px; }
 .turn.z { color: var(--ink); }
@@ -200,22 +238,36 @@ h1 { margin: 0 0 14px; font-size: 1.75rem; line-height: 1.25; font-weight: 650; 
 .turn.me .chip { padding-right: 8px; }
 textarea { display: block; width: 100%; min-height: 24px; max-height: 140px; resize: none; border: 0; outline: none; background: none; padding: 2px 2px; line-height: 1.5; }
 textarea::placeholder { color: var(--muted); }
+textarea:focus-visible { outline: none; }
+.composer:focus-within { box-shadow: 0 1px 2px #0000000a, inset 0 0 0 1px color-mix(in oklab, var(--alf) 45%, var(--line)); }
 .crow { display: flex; align-items: center; gap: 4px; margin-top: 4px; }
 .crow .sp { flex: 1; }
 .send { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 14px; background: var(--alf-solid); color: var(--on-alf); }
 .send:disabled { opacity: .35; cursor: default; }
 .menu { position: absolute; left: 8px; right: 8px; bottom: calc(100% + 6px); z-index: 5; padding: 4px; border-radius: 12px; background: var(--raise); box-shadow: 0 8px 28px #0000001f, inset 0 0 0 1px var(--line-soft); }
 .menu .mh { padding: 4px 8px; color: var(--muted); font-size: .6875rem; }
-.menu button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 8px; border-radius: 8px; text-align: left; font-size: .875rem; }
-.menu button span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.menu .mh, .pick .mh { padding: 4px 8px; color: var(--muted); font-size: .6875rem; }
+.menu button, .mlist button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 8px; border-radius: 8px; text-align: left; font-size: .875rem; }
+.menu button span, .mlist button span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .menu button small { margin-left: auto; color: var(--muted); font-size: .75rem; }
-.menu button:hover, .menu button[data-active] { background: var(--wash); }
-.msearch { display: block; width: calc(100% - 8px); margin: 2px 4px 4px; height: 30px; padding: 0 10px; border: 0; border-radius: 8px; outline: none; background: var(--wash); }
-.mlist { max-height: 220px; overflow-y: auto; }
+.menu button:hover, .mlist button:hover { background: var(--wash); }
+.msearch { display: block; width: 100%; height: 30px; padding: 0 10px; border: 0; border-radius: 8px; outline: none; background: var(--wash); }
+/* Picking pages happens in the input itself: it opens upward, above the chips and the words */
+.pick { margin: 0 -4px 8px; padding-bottom: 6px; border-bottom: 1px solid var(--line-soft); }
+.mlist { max-height: min(232px, 34dvh); overflow-y: auto; margin-top: 4px; }
 .mlist .tick { flex: none; display: grid; place-items: center; width: 16px; height: 16px; border-radius: 5px; box-shadow: inset 0 0 0 1.5px var(--line); }
 .mlist [aria-checked="true"] .tick { background: var(--alf-solid); box-shadow: none; }
 .mlist [aria-checked="true"] .tick::after { content: ""; width: 7px; height: 4px; margin-top: -2px; border: solid var(--on-alf); border-width: 0 0 1.6px 1.6px; transform: rotate(-45deg); }
-.mfoot { display: flex; justify-content: flex-end; padding: 4px 4px 2px; border-top: 1px solid var(--line-soft); margin-top: 4px; }
+.pfoot { display: flex; justify-content: flex-end; margin-top: 4px; }
+#link[aria-expanded="true"] { background: var(--alf-soft); color: var(--alf); }
+/* Ways to say it: on an empty page, and above the input once material or pages are in */
+.suggs { flex: none; display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 14px 0; }
+.sugg { height: 26px; padding: 0 10px; border-radius: 13px; box-shadow: inset 0 0 0 1px var(--line); color: var(--copy); font-size: .8125rem; white-space: nowrap; }
+.sugg:hover { background: var(--wash); color: var(--ink); }
+.empty .suggs { margin: 12px 0 0; }
+/* Once: what the page button is for */
+.tip { position: relative; min-width: 0; margin-left: 6px; padding: 1px 8px; border-radius: 9px; background: var(--alf-soft); color: var(--alf); font-size: .75rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tip::before { content: ""; position: absolute; left: -3px; top: 50%; width: 6px; height: 6px; margin-top: -3px; background: inherit; transform: rotate(45deg); }
 
 /* A sheet: what a reorganized page would look like */
 .sheet { position: absolute; inset: 0; z-index: 20; display: grid; place-items: center; padding: 20px; background: color-mix(in oklch, var(--bg) 40%, transparent); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
@@ -230,12 +282,10 @@ textarea::placeholder { color: var(--muted); }
 .bubble { position: absolute; right: 14px; bottom: 18px; z-index: 6; display: none; place-items: center; width: 48px; height: 48px; border-radius: 24px; background: var(--raise); box-shadow: 0 6px 20px #0000002a, inset 0 0 0 1px var(--line-soft); }
 .bubble svg { width: 30px; height: 30px; }
 
-/* A narrow window: the panel lies over the page, which dims a little; still no line on its edge */
+/* A narrow window: the panel lies over the page, which dims a little */
 @container ws (max-width: 900px) {
   .side { width: 188px; }
   .panel { position: absolute; top: 0; right: 0; bottom: 0; z-index: 8; --pw: 360px; }
-  .ws[data-look="new"] .panel { background: linear-gradient(to right, transparent 0, var(--panel) 30px); }
-  .ws[data-look="new"] .panel::before { -webkit-mask: linear-gradient(to right, #000 0, transparent 30px); mask: linear-gradient(to right, #000 0, transparent 30px); }
   .ws[data-panel="open"] .main::after { content: ""; position: absolute; inset: 0; z-index: 7; background: color-mix(in oklch, var(--ink) 6%, transparent); pointer-events: none; }
   .ws[data-panel="open"] .main { cursor: pointer; }
 }
@@ -243,8 +293,7 @@ textarea::placeholder { color: var(--muted); }
 @container ws (max-width: 560px) {
   .side { display: none; }
   .panel { --pw: 100cqw; }
-  .ws[data-look] .panel { background: var(--panel); }
-  .ws[data-look] .panel::before { display: none; }
+  .ws[data-look] .panel { border-left: 0; }
   .ws[data-panel="closed"] .bubble { display: grid; }
   .ptop .talk { display: none; }
   .mk { right: -18px; }
@@ -259,27 +308,30 @@ textarea::placeholder { color: var(--muted); }
     <nav class="side" id="side"></nav>
     <div class="main" id="main">
       <div class="page" id="page">
-        <div class="ptop"><div class="crumb" id="crumb"></div><button class="talk" id="talk"></button></div>
+        <div class="ptop"><div class="crumb" id="crumb"></div><button class="jump" id="jump" hidden></button><button class="talk" id="talk"></button></div>
         <div class="scroll" id="scroll"><div class="text"><h1 id="title" contenteditable="true" spellcheck="false"></h1><div id="line"></div><div class="doc" id="doc"></div></div></div>
         <button class="bubble" id="bubble"><svg viewBox="0 0 120 120" class="figb" aria-hidden="true"></svg></button>
       </div>
     </div>
     <section class="panel grid" id="panel">
       <div class="pin">
-        <div class="phead grid" id="phead">
+        <div class="phead" id="phead">
           <svg viewBox="0 0 120 120" class="fig" id="fig" aria-hidden="true"></svg>
           <div class="who"><b>Zirma</b><div class="on" id="on"></div></div>
           <button class="iconbtn" id="close"><svg class="i" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
         </div>
-        <div class="threads" id="threads"></div>
+        <div class="segmenu" id="segmenu" role="menu" hidden></div>
         <div class="thread" id="thread"></div>
         <div class="turns" id="turns"></div>
+        <div class="suggs" id="suggs" hidden></div>
         <div class="composer" id="composer">
+          <div class="pick" id="pick" hidden></div>
           <div class="chips" id="chips"></div>
           <textarea id="input" rows="1"></textarea>
           <div class="crow">
             <button class="iconbtn" id="attach"><svg class="i" viewBox="0 0 16 16"><path d="M10.5 4.5L5.6 9.4a1.4 1.4 0 002 2l5-5a2.8 2.8 0 00-4-4l-5 5a4.2 4.2 0 006 6l4.4-4.4"/></svg></button>
             <button class="iconbtn" id="link"><svg class="i" viewBox="0 0 16 16"><path d="M3 2.5h5l3 3V8"/><path d="M8 2.5v3h3"/><path d="M3 2.5v11h5"/><path d="M12 10.5v4M10 12.5h4"/></svg></button>
+            <button class="tip" id="tip" hidden></button>
             <span class="sp"></span>
             <button class="send" id="send"><svg class="i" viewBox="0 0 16 16"><path d="M8 13V3M3.5 7.5L8 3l4.5 4.5"/></svg></button>
           </div>
@@ -299,38 +351,64 @@ const W = {
   zh: {
     lang: "语言", look: "外观", light: "浅", dark: "深", width: "宽度", wide: "宽", narrow: "窄", phone: "手机", panel: "面板", pnew: "新", pnow: "现在", pmargin: "页边", reset: "重来",
     notes: "笔记", yours: "你的", newPage: "新页面", untitled: "未命名",
-    talk: "对话", on: "在《{t}》上", threads: "这一页的对话", started: "在这页开始", linked: "引用了这页", wrote: "写过这页",
-    cont: "接着《{t}》", fresh: "新对话", newOne: "新开", hello: "问点什么，或者丢进链接、图片、PDF。左下角的页面按钮能带上别的页一起聊。",
-    ph: "问点什么，或丢进链接、图片、PDF…", here: "这一页", attachH: "示例材料（也可以把文件拖到页上）", linkH: "带上几页一起聊", find: "找一页", done: "好了",
-    min: "{n} 分钟前", hr: "{n} 小时前", yday: "昨天",
+    talk: "对话", on: "在《{t}》上", started: "在这页开始", linked: "引用了这页", wrote: "写过这页",
+    segs: "{n} 段", allSegs: "全部 {n} 段", newSeg: "新开一段", last: "上次在这页聊：{t} · {w}", hello: "问点什么，或者丢进链接、图片、PDF。",
+    phs: ["问这一页：Combiner 一定会执行吗？", "带上两页：讲讲区别", "把我写的改短一点", "丢进一个 PDF，记成笔记"],
+    here: "这一页", attachH: "示例材料（也可以把文件拖到页上）", find: "找一页", done: "好了", sugH: "建议", allH: "全部", tip: "带上别的页一起聊",
+    d1: "记成笔记", d2: "讲给我听", d3: "只要要点", d4: "做成对照表", k1: "讲讲区别", k3: "考我几道",
+    now: "刚刚", min: "{n} 分钟前", hr: "{n} 小时前", yday: "昨天",
+    vlab: "对话", jump: "{n} 段对话", vmenu: "菜单", vstream: "一条流", vfoot: "页底", vrail: "边上的点",
+    stream: "这一页上的对话", foot: "在这页上聊过", onPage: "这一页上的 {n} 段对话",
     thinking: "在想…", put: "放进这一页", wroteN: "写进了这一页 · {n} 段", wroteOther: "写进了《{t}》", saveNew: "存成新的一页", mergeHere: "整理进这一页",
     mark: "Zirma 写的 · 来自《{t}》（点开那段对话）", yoursNow: "你改过：成了你的",
     lPut: "放进了「{h}」下面", lDraft: "Zirma 起草了这一页", lAppend: "加到了后面", lMerged: "并进了「{h}」那一节", lSaved: "存成了《{t}》", lSug: "改你写的字：在原处给你看，你点了才换",
     lRetidy: "Zirma 重新整理了这一页：{d}", look2: "看看", apply: "换上", no: "不要", undo: "撤回", open: "打开", mergeIn: "改成并进去", ok: "好",
     lUndone: "撤回了", lApplied: "换上了。你写的字一个没动", sheetT: "重新整理后的样子", keep: "你写的 3 段一字没动",
-    empty: "写点什么。或者把链接、图片、PDF 拖到这里，Zirma 起草成一页。", tryPdf: "试：丢进一个 PDF", tryImg: "试：丢进一张图", tryUrl: "试：丢进一个链接", dropHere: "拖到这里",
+    empty: "写点什么，或者丢进链接、PDF、图片", tryPdf: "试：丢进一个 PDF", tryImg: "试：丢进一张图", tryUrl: "试：丢进一个链接", dropHere: "拖到这里",
     pages: "页",
   },
   en: {
     lang: "Language", look: "Look", light: "Light", dark: "Dark", width: "Width", wide: "Wide", narrow: "Narrow", phone: "Phone", panel: "Panel", pnew: "New", pnow: "Now", pmargin: "Margin", reset: "Reset",
     notes: "Notes", yours: "Yours", newPage: "New page", untitled: "Untitled",
-    talk: "Talk", on: "On “{t}”", threads: "This page's conversations", started: "Started here", linked: "Linked this page", wrote: "Wrote here",
-    cont: "Continuing “{t}”", fresh: "New conversation", newOne: "New", hello: "Ask anything, or drop in a link, a picture or a PDF. The page button at the bottom brings other pages into the conversation.",
-    ph: "Ask, or drop in a link, picture or PDF…", here: "This page", attachH: "Sample material (or drop files on the page)", linkH: "Bring pages into the conversation", find: "Find a page", done: "Done",
-    min: "{n} min ago", hr: "{n} h ago", yday: "Yesterday",
+    talk: "Talk", on: "On “{t}”", started: "Started here", linked: "Linked this page", wrote: "Wrote here",
+    segs: "{n} chats", allSegs: "All {n} chats", newSeg: "New chat", last: "Last here: {t} · {w}", hello: "Ask anything, or drop in a link, a picture or a PDF.",
+    phs: ["Ask this page: does a combiner always run?", "With two pages: what's the difference", "Make what I wrote shorter", "Drop in a PDF, make it a note"],
+    here: "This page", attachH: "Sample material (or drop files on the page)", find: "Find a page", done: "Done", sugH: "Suggested", allH: "All", tip: "Bring other pages in",
+    d1: "Make it a note", d2: "Explain it to me", d3: "Just the key points", d4: "Make a comparison table", k1: "What's the difference", k3: "Quiz me",
+    now: "Just now", min: "{n} min ago", hr: "{n} h ago", yday: "Yesterday",
+    vlab: "Chats", jump: "{n} chats", vmenu: "Menu", vstream: "One stream", vfoot: "Page foot", vrail: "Edge dots",
+    stream: "Chats on this page", foot: "Talked about here", onPage: "{n} chats on this page",
     thinking: "Thinking…", put: "Put it on this page", wroteN: "Wrote {n} on this page", wroteOther: "Wrote “{t}”", saveNew: "Save as a new page", mergeHere: "Work it into this page",
     mark: "Written by Zirma · from “{t}” (opens that conversation)", yoursNow: "You edited it: it's yours now",
     lPut: "Put under “{h}”", lDraft: "Zirma drafted this page", lAppend: "Added at the end", lMerged: "Merged into “{h}”", lSaved: "Saved as “{t}”", lSug: "Changing your words: shown in place, changed only when you say so",
     lRetidy: "Zirma reorganized this page: {d}", look2: "Look", apply: "Use it", no: "No", undo: "Undo", open: "Open", mergeIn: "Merge it in", ok: "OK",
     lUndone: "Undone", lApplied: "Done. Not a word of yours changed", sheetT: "The page, reorganized", keep: "Your 3 paragraphs are word for word",
-    empty: "Write something. Or drop a link, a picture or a PDF here and Zirma drafts the page.", tryPdf: "Try: drop a PDF", tryImg: "Try: drop a picture", tryUrl: "Try: drop a link", dropHere: "Drop here",
+    empty: "Write something, or drop in a link, a PDF or a picture", tryPdf: "Try: drop a PDF", tryImg: "Try: drop a picture", tryUrl: "Try: drop a link", dropHere: "Drop here",
     pages: "pages",
   },
 };
 let L = "zh";
 const t = (k, v = {}) => (W[L][k] ?? k).replace(/\{(\w+)\}/g, (_, n) => v[n] ?? "");
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
-const ago = (m) => (m < 60 ? t("min", { n: m }) : m < 24 * 60 ? t("hr", { n: Math.round(m / 60) }) : t("yday"));
+/* Time: the prototype's "now" is fixed, and every turn says how many minutes before it it was said. */
+const NOW = new Date(2026, 11, 3, 15, 20);
+const atDate = (m) => new Date(NOW - m * 60000);
+const hm = (d) => `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+const daysBack = (d) => Math.round((new Date(NOW.getFullYear(), NOW.getMonth(), NOW.getDate()) - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 864e5);
+const md = (d) => (L === "zh" ? `${d.getMonth() + 1}月${d.getDate()}日` : d.toLocaleDateString("en", { month: "short", day: "numeric" }));
+/** When a turn was said: "21:40", "Yesterday 21:40", "Dec 1 12:00". */
+function clock(m) { const d = atDate(m), n = daysBack(d); return n === 0 ? hm(d) : n === 1 ? `${t("yday")} ${hm(d)}` : `${md(d)} ${hm(d)}`; }
+/** How long ago, for lists: "Just now", "25 min ago", "4 h ago", "Yesterday", "Dec 1". */
+function ago(m) {
+  if (m < 1) return t("now");
+  if (m < 60) return t("min", { n: m });
+  const n = daysBack(atDate(m));
+  return n === 0 ? t("hr", { n: Math.round(m / 60) }) : n === 1 ? t("yday") : md(atDate(m));
+}
+/** A conversation's time is its last turn's. */
+const lastAt = (c) => (c.turns.length ? Math.min(...c.turns.map((x) => x.at ?? 0)) : 0);
+/** A faint time above a turn only when it comes an hour or a day after the one before (and above the first). */
+const gap = (prev, x) => !prev || prev.at - x.at >= 60 || daysBack(atDate(prev.at)) !== daysBack(atDate(x.at));
 const cite = (p) => `<span class="cite">p.${p}</span>`;
 const plink = (id) => `<a class="plink" data-page="${id}">${esc(S.pages[id]?.title ?? id)}</a>`;
 
@@ -355,45 +433,54 @@ function seed() {
       { id: "b8", k: "p", by: "me", html: zh ? "求平均值为什么不能直接用 Combiner？" : "Why can't an average use a combiner directly?" }] },
     kafka: { title: "Kafka", parent: null, blocks: [{ id: "k1", k: "p", by: "me", html: "Topic, Partition, Offset." }] },
   };
-  const me = (id, text, chips = []) => ({ id, who: "me", text, chips });
-  const z = (id, html, wrote = null) => ({ id, who: "z", html, wrote });
+  const me = (id, at, text, chips = []) => ({ id, at, who: "me", text, chips });
+  const z = (id, at, html, wrote = null) => ({ id, at, who: "z", html, wrote });
+  // `at`: minutes before the prototype's now (Dec 3, 15:20).
   const convs = {
-    c1: { title: zh ? "Combiner 是什么" : "What a combiner is", ago: 1500, pages: { l17: "started" }, turns: [
-      me("c1a", zh ? "Combiner 到底是什么？" : "What is a combiner, really?"),
-      z("c1b", zh ? `<p>可以把它想成每个 Mapper 自己先做的小结……它不保证一定执行。${cite(23)}</p>` : `<p>Think of it as each mapper's own subtotal… It may not run at all.${cite(23)}</p>`, { page: "l17", blocks: ["b3"] })] },
-    c2: { title: zh ? "Partitioner 怎么分" : "How the partitioner splits", ago: 200, pages: { l17: "started" }, turns: [
-      me("c2a", zh ? "Partitioner 按什么分？" : "How does the partitioner split keys?"),
-      z("c2b", zh ? `<p>默认按 hash(key) mod R；同一个 key 一定去同一个 Reducer。${cite(25)}</p>` : `<p>By default hash(key) mod R; the same key always goes to the same reducer.${cite(25)}</p>`, { page: "l17", blocks: ["b6"] })] },
-    c3: { title: zh ? "考我 MapReduce" : "Quiz me on MapReduce", ago: 25, pages: { l17: "started" }, turns: [
-      me("c3a", zh ? "考我两道" : "Give me two questions"),
-      z("c3b", zh ? "<p>1. 10 个 Split、3 个 Reducer，各有几个 Task？<br>2. Combiner 一定会执行吗？</p>" : "<p>1. With 10 splits and 3 reducers, how many tasks of each?<br>2. Does a combiner always run?</p>"),
-      me("c3c", zh ? "10 个 Map、3 个 Reduce；不一定。" : "10 map, 3 reduce; not always."),
-      z("c3d", zh ? `<p>两道都对。第二道：框架可能执行零次、一次或多次。${cite(23)}</p>` : `<p>Both right. The second: the framework may run it zero, one or more times.${cite(23)}</p>`)] },
-    c4: { title: zh ? "期末总复习" : "Final review", ago: 140, pages: { course: "started", l16: "linked", l17: "linked" }, turns: [
-      me("c4a", zh ? "这两讲考什么？" : "What will these two lectures test?", [{ k: "page", id: "l16" }, { k: "page", id: "l17" }]),
-      z("c4b", zh ? "<p>两讲围绕一条线：数据怎么从 Map 走到 Reduce。L16 讲流程，L17 讲路上的三个可调的地方：Combiner、Partitioner、排序。</p>" : "<p>Both follow one line: how data goes from map to reduce. L16 is the flow; L17 is the three places along it you can tune: combiner, partitioner, sorting.</p>")] },
-    c5: { title: zh ? "Shuffle 做什么" : "What the shuffle does", ago: 2000, pages: { l16: "started" }, turns: [
-      me("c5a", zh ? "Shuffle 做什么？" : "What does the shuffle do?"),
-      z("c5b", zh ? `<p>把同一个 key 的值送到同一个 Reducer。${cite(15)}</p>` : `<p>It sends the values of one key to one reducer.${cite(15)}</p>`, { page: "l16", blocks: ["a3"] })] },
+    c1: { title: zh ? "Combiner 是什么" : "What a combiner is", pages: { l17: "started" }, turns: [
+      me("c1a", 3082, zh ? "Combiner 到底是什么？" : "What is a combiner, really?"),
+      z("c1b", 3080, zh ? `<p>可以把它想成每个 Mapper 自己先做的小结……它不保证一定执行。${cite(23)}</p>` : `<p>Think of it as each mapper's own subtotal… It may not run at all.${cite(23)}</p>`, { page: "l17", blocks: ["b3"] })] },
+    c2: { title: zh ? "Partitioner 怎么分" : "How the partitioner splits", pages: { l17: "started" }, turns: [
+      me("c2a", 1502, zh ? "Partitioner 按什么分？" : "How does the partitioner split keys?"),
+      z("c2b", 1500, zh ? `<p>默认按 hash(key) mod R；同一个 key 一定去同一个 Reducer。${cite(25)}</p>` : `<p>By default hash(key) mod R; the same key always goes to the same reducer.${cite(25)}</p>`, { page: "l17", blocks: ["b6"] })] },
+    c3: { title: zh ? "考我 MapReduce" : "Quiz me on MapReduce", pages: { l17: "started" }, turns: [
+      me("c3a", 1060, zh ? "考我两道" : "Give me two questions"),
+      z("c3b", 1059, zh ? "<p>1. 10 个 Split、3 个 Reducer，各有几个 Task？<br>2. Combiner 一定会执行吗？</p>" : "<p>1. With 10 splits and 3 reducers, how many tasks of each?<br>2. Does a combiner always run?</p>"),
+      me("c3c", 27, zh ? "10 个 Map、3 个 Reduce；不一定。" : "10 map, 3 reduce; not always."),
+      z("c3d", 25, zh ? `<p>两道都对。第二道：框架可能执行零次、一次或多次。${cite(23)}</p>` : `<p>Both right. The second: the framework may run it zero, one or more times.${cite(23)}</p>`)] },
+    c4: { title: zh ? "期末总复习" : "Final review", pages: { course: "started", l16: "linked", l17: "linked" }, turns: [
+      me("c4a", 262, zh ? "这两讲考什么？" : "What will these two lectures test?", [{ k: "page", id: "l16" }, { k: "page", id: "l17" }]),
+      z("c4b", 260, zh ? "<p>两讲围绕一条线：数据怎么从 Map 走到 Reduce。L16 讲流程，L17 讲路上的三个可调的地方：Combiner、Partitioner、排序。</p>" : "<p>Both follow one line: how data goes from map to reduce. L16 is the flow; L17 is the three places along it you can tune: combiner, partitioner, sorting.</p>")] },
+    c5: { title: zh ? "Shuffle 做什么" : "What the shuffle does", pages: { l16: "started" }, turns: [
+      me("c5a", 2002, zh ? "Shuffle 做什么？" : "What does the shuffle do?"),
+      z("c5b", 2000, zh ? `<p>把同一个 key 的值送到同一个 Reducer。${cite(15)}</p>` : `<p>It sends the values of one key to one reducer.${cite(15)}</p>`, { page: "l16", blocks: ["a3"] })] },
   };
+  pages.l17.links = ["l16"];
   return { pages, convs };
 }
 
 /* ── State ── */
-const S = { pages: {}, convs: {}, at: "l17", active: null, threadsOpen: false, chips: [], line: null, undo: [], busy: false, menu: null, nextId: 100, sheet: null };
+const S = { pages: {}, convs: {}, at: "l17", active: null, segOpen: false, segAll: false, chips: [], line: null, undo: [], busy: false, menu: null, nextId: 100, sheet: null,
+  recent: [], phi: 0, tip: true, open: {} };
 const uid = (p) => `${p}${S.nextId++}`;
-function reset() {
-  Object.assign(S, seed(), { at: "l17", threadsOpen: false, chips: [], line: null, undo: [], busy: false, menu: null, sheet: null });
+const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} } };
+/** Back to the made-up library. `fresh`: also show the one-off tip again. */
+function reset(fresh = false) {
+  if (fresh) store.set("notes-agent.tip", null);
+  Object.assign(S, seed(), { at: "l17", segOpen: false, segAll: false, chips: [], line: null, undo: [], busy: false, menu: null, sheet: null,
+    recent: ["l17", "l16", "kafka", "course"], phi: 0, tip: !store.get("notes-agent.tip"), open: {} });
   S.active = defaultThread("l17");
   render();
 }
 /** The page's conversations: started here, linked it, wrote on it; the newest first. */
-const threadsOf = (page) => Object.entries(S.convs).filter(([, c]) => c.pages[page]).sort((a, b) => a[1].ago - b[1].ago);
+const threadsOf = (page) => Object.entries(S.convs).filter(([, c]) => c.pages[page] && c.turns.length).sort((a, b) => lastAt(a[1]) - lastAt(b[1]));
 /** Asking on a page continues its last conversation when that one is under two hours old. */
 function defaultThread(page) {
   const mine = threadsOf(page).filter(([, c]) => c.pages[page] !== "linked");
-  return mine[0] && mine[0][1].ago < 120 ? mine[0][0] : null;
+  return mine[0] && lastAt(mine[0][1]) < 120 ? mine[0][0] : null;
 }
+/** Past two hours: the conversation "Last here" points back to. */
+const lastHere = (page) => threadsOf(page).find(([, c]) => c.pages[page] !== "linked");
 const page = () => S.pages[S.at];
 
 /* ── Rendering ── */
@@ -405,6 +492,9 @@ const ICON = {
   pdf: '<svg class="i" viewBox="0 0 16 16"><path d="M4 2h5l3 3v9H4z"/><path d="M6 9h4M6 11h3"/></svg>',
   img: '<svg class="i" viewBox="0 0 16 16"><rect x="2.5" y="3" width="11" height="10" rx="2"/><path d="M3 11l3-3 3 3 2-2 2 2"/></svg>',
   url: '<svg class="i" viewBox="0 0 16 16"><path d="M7 9a3 3 0 004.2 0l2-2a3 3 0 00-4.2-4.2l-.6.6M9 7a3 3 0 00-4.2 0l-2 2a3 3 0 004.2 4.2l.6-.6"/></svg>',
+  pen: '<svg class="i" viewBox="0 0 16 16"><path d="M10.5 3l2.5 2.5L6 12.5H3.5V10z"/></svg>',
+  plus: '<svg class="i" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg>',
+  back: '<svg class="i" viewBox="0 0 16 16"><path d="M6.5 4L3 7.5 6.5 11"/><path d="M3.5 7.5H10a3 3 0 010 6H9"/></svg>',
 };
 
 function renderProto() {
@@ -415,6 +505,7 @@ function renderProto() {
     <span class="lab">${t("look")}</span>${b(t("light"), scheme === "light", "scheme:light")}${b(t("dark"), scheme === "dark", "scheme:dark")}
     <span class="lab">${t("width")}</span>${b(t("wide"), sizes === "wide", "size:wide")}${b(t("narrow"), sizes === "narrow", "size:narrow")}${b(t("phone"), sizes === "phone", "size:phone")}
     <span class="lab">${t("panel")}</span>${b(t("pnew"), look === "new", "look:new")}${b(t("pnow"), look === "now", "look:now")}${b(t("pmargin"), false, "margin")}
+    <span class="lab">${t("vlab")}</span>${["foot", "menu", "stream"].map((v) => b(`${{ menu: "A", stream: "B", foot: "C" }[v]} ${t(`v${v}`)}${v === "foot" ? (L === "zh" ? "（选了）" : " (chosen)") : ""}`, view() === v, `view:${v}`)).join("")}
     <span class="lab"></span>${b(t("reset"), false, "reset")}`;
 }
 
@@ -458,69 +549,127 @@ function renderPage() {
   $("title").textContent = p.title;
   $("title").dataset.placeholder = t("untitled");
   const n = threadsOf(S.at).length;
-  $("talk").innerHTML = `<span class="dia"></span>${t("talk")}${n ? ` ${n}` : ""}`;
+  const foot = view() === "foot";
+  $("talk").innerHTML = `<span class="dia"></span>${t("talk")}${n && !foot ? ` ${n}` : ""}`;
+  $("jump").hidden = !foot || !n || !p.blocks.length;
+  $("jump").innerHTML = `${t("jump", { n })}${ICON.down}`;
   $("talk").hidden = $("ws").dataset.panel === "open";
   // The line at the top: what Zirma just did on this page.
   const l = S.line && S.line.page === S.at ? S.line : null;
   $("line").innerHTML = l ? `<div class="line" role="status"><span class="said"><span class="dia"></span><span>${l.text}</span></span><span class="acts">${(l.acts ?? []).map(([label, act, go]) => `<button class="btn${go ? " go" : ""}" data-act="${act}">${label}</button>`).join("")}</span></div>` : "";
-  $("doc").innerHTML = p.blocks.length ? p.blocks.map((b, i) => blockHtml(b, true, p.blocks[i - 1])).join("")
-    : `<div class="empty"><div>${t("empty")}</div><div class="tries"><button class="btn" data-act="try:pdf">${t("tryPdf")}</button><button class="btn" data-act="try:img">${t("tryImg")}</button><button class="btn" data-act="try:url">${t("tryUrl")}</button></div><div class="drop">${t("dropHere")}</div></div>`;
+  // An empty page says what it can take and offers ways to say it; the "Try" buttons stand in for dropping a file.
+  $("doc").innerHTML = p.blocks.length ? p.blocks.map((b, i) => blockHtml(b, true, p.blocks[i - 1])).join("") + footHtml()
+    : `<div class="empty"><div>${t("empty")}</div><div class="suggs">${["d1", "d2", "d3", "d4"].map((k) => `<button class="sugg" data-say="${k}">${t(k)}</button>`).join("")}</div>
+      <div class="drop">${t("dropHere")}<div class="tries"><button class="btn" data-act="try:pdf">${t("tryPdf")}</button><button class="btn" data-act="try:img">${t("tryImg")}</button><button class="btn" data-act="try:url">${t("tryUrl")}</button></div></div></div>`;
+}
+/** Layout C: the page's conversations at the foot of the page, like the pages that mention it. */
+function footHtml() {
+  const list = threadsOf(S.at);
+  if (view() !== "foot" || !list.length) return "";
+  return `<section class="pagefoot"><h3>${t("foot")}</h3>${list.map(([id, c]) => `<button data-thread="${id}" aria-current="${id === S.active}"><span class="dia"></span><span class="t1">${esc(c.title)}</span><span class="how">${howIcon(c)}</span><span class="ago">${ago(lastAt(c))}</span></button>`).join("")}
+    <button class="new" data-act="fresh">${ICON.plus}<span class="t1">${t("newSeg")}</span></button></section>`;
 }
 
+const view = () => $("ws").dataset.view;
+/** How a conversation hangs on this page, as a small icon after its title (started here: none). */
+const howIcon = (c) => ({ linked: ICON.url, wrote: ICON.pen })[c.pages[S.at]] ?? "";
+/** A conversation's turns, with a faint time where turns are far apart. `head`: the first one's time is said elsewhere. */
+function turnsHtml(c, head = false) {
+  let prev = null;
+  return c.turns.map((x) => { const s = gap(prev, x) && !(head && !prev) ? `<div class="when">${clock(x.at)}</div>` : ""; prev = x; return s + turnHtml(x); }).join("");
+}
 function renderPanel() {
-  const p = page(), list = threadsOf(S.at), active = S.active && S.convs[S.active];
-  $("on").innerHTML = `${ICON.doc}<span>${esc(t("on", { t: p.title || t("untitled") }))}</span>`;
+  const p = page(), list = threadsOf(S.at), active = S.active && S.convs[S.active], v = view();
+  $("on").innerHTML = `${ICON.doc}<span>${esc(t("on", { t: p.title || t("untitled") }))}</span>${v === "menu" && list.length
+    ? `<span class="sep">·</span><button class="segs" data-act="segs" aria-haspopup="menu" aria-expanded="${S.segOpen}">${t("segs", { n: list.length })}</button>`
+    : v === "foot" && list.length && p.blocks.length ? `<span class="sep">·</span><button class="segs" data-act="jump">${t("segs", { n: list.length })}</button>` : ""}`;
   $("close").setAttribute("aria-label", "close");
-  $("threads").toggleAttribute("data-open", S.threadsOpen);
-  $("threads").hidden = !list.length;
-  $("threads").innerHTML = `<button class="tt" data-act="threads" aria-expanded="${S.threadsOpen}">${t("threads")} <span class="n">${list.length}</span>${ICON.down}</button>
-    ${S.threadsOpen ? `<ul class="tl">${list.map(([id, c]) => `<li><button data-thread="${id}" aria-current="${id === S.active}"><span class="t1">${esc(c.title)}</span><span class="ago">${ago(c.ago)}</span><span class="t2">${t(c.pages[S.at])}</span></button></li>`).join("")}</ul>` : ""}`;
-  $("thread").innerHTML = active ? `<span>${esc(t("cont", { t: active.title }))}</span> · <button data-act="fresh">${t("newOne")}</button>` : `<span>${t("fresh")}</span>`;
-  const turns = active?.turns ?? [];
-  $("turns").innerHTML = (turns.length ? turns.map(turnHtml).join("") : `<div class="hello">${t("hello")}</div>`) + (S.busy ? `<div class="thinking">${t("thinking")}</div>` : "");
+  renderSegMenu();
+  // Past two hours the panel starts empty; one faint line leads back.
+  const back = !active && v !== "stream" && lastHere(S.at);
+  $("thread").hidden = !back;
+  $("thread").innerHTML = back ? `<button data-thread="${back[0]}">${ICON.back}<span>${esc(t("last", { t: back[1].title, w: ago(lastAt(back[1])) }))}</span></button>` : "";
+  let html;
+  if (v === "stream") {
+    // One stream: every conversation on this page, oldest first; the one going on is open, the others one line each.
+    html = [...list].reverse().map(([id, c]) => {
+      const open = id === S.active || S.open[id];
+      return `<button class="conv-h" data-fold="${id}" aria-expanded="${!!open}"${id === S.active ? ' aria-current="true"' : ""}><span class="t1">${esc(c.title)}</span>${howIcon(c)}<span class="ago">${open ? clock(c.turns[0].at) : ago(lastAt(c))}</span></button>${open ? turnsHtml(c, true) : ""}`;
+    }).join("");
+    if (active && !list.some(([id]) => id === S.active)) html += turnsHtml(active);
+    html += active ? `<button class="conv-new" data-act="fresh">${ICON.plus}<span>${t("newSeg")}</span></button>` : list.length ? `<div class="when">${t("newSeg")}</div>` : `<div class="hello">${t("hello")}</div>`;
+  } else {
+    html = active?.turns.length ? turnsHtml(active) : `<div class="hello">${t("hello")}</div>`;
+  }
+  $("turns").innerHTML = html + (S.busy ? `<div class="thinking">${t("thinking")}</div>` : "");
   $("turns").scrollTop = $("turns").scrollHeight;
   // The input: this page goes along unless taken off; then the pages and files added.
+  renderChips();
+  $("input").placeholder = W[L].phs[S.phi % W[L].phs.length];
+  $("send").disabled = S.busy;
+  $("tip").hidden = !S.tip;
+  $("tip").textContent = t("tip");
+  renderMenu();
+}
+function renderChips() {
   const here = S.chips.some((c) => c.k === "here-off") ? "" : chipHtml({ k: "page", id: S.at, here: true });
   $("chips").innerHTML = here + S.chips.filter((c) => c.k !== "here-off").map(chipHtml).join("");
-  $("input").placeholder = t("ph");
-  $("send").disabled = S.busy;
-  renderMenu();
+  // Ways to say it, once material or pages are in.
+  const files = S.chips.some((c) => ["pdf", "img", "url"].includes(c.k)), pages = S.chips.some((c) => c.k === "page");
+  const ways = files ? ["d1", "d2", "d3", "d4"] : pages ? ["k1", "d4", "k3"] : [];
+  $("suggs").hidden = !ways.length || S.busy;
+  $("suggs").innerHTML = ways.map((k) => `<button class="sugg" data-say="${k}">${t(k)}</button>`).join("");
+}
+/** "3 chats": each one with when, at most five, then all of them, then a new one. */
+function renderSegMenu() {
+  const m = $("segmenu"), list = threadsOf(S.at);
+  m.hidden = !S.segOpen || view() !== "menu";
+  if (m.hidden) return;
+  const shown = S.segAll ? list : list.slice(0, 5);
+  m.innerHTML = shown.map(([id, c]) => `<button role="menuitem" data-thread="${id}" aria-current="${id === S.active}" title="${esc(t(c.pages[S.at]))}"><span class="t1">${esc(c.title)}</span><span class="how">${howIcon(c)}</span><span class="ago">${ago(lastAt(c))}</span></button>`).join("")
+    + (list.length > shown.length ? `<button role="menuitem" class="more" data-act="segall">${t("allSegs", { n: list.length })}</button>` : "")
+    + `<hr><button role="menuitem" class="new" data-act="fresh">${ICON.plus}<span class="t1">${t("newSeg")}</span></button>`;
 }
 const chipHtml = (c) => c.k === "page"
   ? `<span class="chip" data-k="page"${c.here ? " data-here" : ""}>${ICON.doc}<span>${esc(c.here ? t("here") : S.pages[c.id]?.title ?? c.id)}</span><button data-unchip="${c.here ? "here" : c.id}" aria-label="remove">${ICON.x}</button></span>`
   : `<span class="chip" data-k="${c.k}">${ICON[c.k]}<span>${esc(c.name)}</span><button data-unchip="${esc(c.name)}" aria-label="remove">${ICON.x}</button></span>`;
 function turnHtml(x) {
-  if (x.who === "me") return `<div class="turn me">${x.chips?.length ? `<div class="chips">${x.chips.map(chipHtml).join("")}</div>` : ""}${esc(x.text)}</div>`;
+  if (x.who === "me") return `<div class="turn me" data-time="${clock(x.at ?? 0)}">${x.chips?.length ? `<div class="chips">${x.chips.map(chipHtml).join("")}</div>` : ""}${esc(x.text)}</div>`;
   const acts = [];
   if (x.wrote) acts.push(x.wrote.page === S.at ? `<span class="wrote" data-turn="${x.id}"><span class="dia"></span>${t("wroteN", { n: x.wrote.blocks.length })}</span>`
     : `<span class="wrote"><span class="dia"></span>${t("wroteOther", { t: S.pages[x.wrote.page]?.title ?? "" })}</span>`);
   else if (x.offer === "put") acts.push(`<button class="btn" data-act="put:${x.id}">${t("put")}</button>`);
   else if (x.offer === "save") acts.push(`<button class="btn" data-act="save:${x.id}">${t("saveNew")}</button><button class="btn" data-act="mergehere:${x.id}">${t("mergeHere")}</button>`);
-  return `<div class="turn z" data-turn="${x.id}">${x.html}${acts.length ? `<div class="tacts">${acts.join("")}</div>` : ""}</div>`;
+  return `<div class="turn z" data-turn="${x.id}" data-time="${clock(x.at ?? 0)}">${x.html}${acts.length ? `<div class="tacts">${acts.join("")}</div>` : ""}</div>`;
 }
 function renderMenu() {
   const m = S.menu;
-  if (!m) { $("menu").hidden = true; return; }
-  $("menu").hidden = false;
-  if (m.kind === "attach") {
-    $("menu").innerHTML = `<div class="mh">${t("attachH")}</div>${SAMPLES().map((s, i) => `<button data-sample="${i}">${ICON[s.k]}<span>${esc(s.name)}</span><small>${s.meta}</small></button>`).join("")}`;
-  } else {
-    $("menu").innerHTML = `<div class="mh">${t("linkH")}</div><input class="msearch" id="msearch" type="search" autocomplete="off" placeholder="${esc(t("find"))}" aria-label="${esc(t("find"))}"><div class="mlist" id="mlist"></div>
-      <div class="mfoot"><button class="btn go" data-act="linkdone">${t("done")}</button></div>`;
-    renderLinkList();
-  }
+  $("menu").hidden = m?.kind !== "attach";
+  $("link").setAttribute("aria-expanded", String(m?.kind === "link"));
+  if (m?.kind === "attach") $("menu").innerHTML = `<div class="mh">${t("attachH")}</div>${SAMPLES().map((s, i) => `<button data-sample="${i}">${ICON[s.k]}<span>${esc(s.name)}</span><small>${s.meta}</small></button>`).join("")}`;
+  // Pages are picked in the input itself; built once when it opens, so the search keeps what is typed.
+  const pick = $("pick");
+  if (m?.kind !== "link") { pick.hidden = true; pick.innerHTML = ""; return; }
+  if (!pick.innerHTML) pick.innerHTML = `<input class="msearch" id="msearch" type="search" autocomplete="off" placeholder="${esc(t("find"))}" aria-label="${esc(t("find"))}"><div class="mlist" id="mlist"></div>
+    <div class="pfoot"><button class="btn go" data-act="linkdone">${t("done")}</button></div>`;
+  pick.hidden = false;
+  renderLinkList();
 }
-/** The pages to bring in, as the tree has them; ticked ones are going along. */
+/** The pages to bring in: suggested first (what this page links to, what was open lately), then the tree. Searching
+ * lists only what matches. Ticked ones are going along. */
 function renderLinkList() {
   const q = ($("msearch")?.value ?? "").trim().toLowerCase();
   const on = new Set(S.chips.filter((c) => c.k === "page").map((c) => c.id));
   const row = (id, depth) => {
     const p = S.pages[id];
-    if (id === S.at || q && !(p.title || "").toLowerCase().includes(q)) return "";
+    if (!p || id === S.at || q && !(p.title || "").toLowerCase().includes(q)) return "";
     return `<button data-pick="${id}" role="checkbox" aria-checked="${on.has(id)}" style="padding-left:${8 + depth * 16}px"><span class="tick"></span>${ICON.doc}<span>${esc(p.title || t("untitled"))}</span></button>`;
   };
   const tops = Object.keys(S.pages).filter((id) => !S.pages[id].parent);
-  $("mlist").innerHTML = tops.map((id) => row(id, 0) + Object.keys(S.pages).filter((k) => S.pages[k].parent === id).map((k) => row(k, q ? 0 : 1)).join("")).join("") || `<div class="mh">—</div>`;
+  const tree = tops.map((id) => row(id, 0) + Object.keys(S.pages).filter((k) => S.pages[k].parent === id).map((k) => row(k, q ? 0 : 1)).join("")).join("");
+  const sugg = [...new Set([...(page().links ?? []), ...S.recent])].filter((id) => S.pages[id] && id !== S.at).slice(0, 3);
+  $("mlist").innerHTML = q ? tree || `<div class="mh">—</div>`
+    : `${sugg.length ? `<div class="mh">${t("sugH")}</div>${sugg.map((id) => row(id, 0)).join("")}` : ""}<div class="mh">${t("allH")}</div>${tree}`;
 }
 const SAMPLES = () => [
   { k: "pdf", name: "Lecture_18_Design_Patterns.pdf", meta: L === "zh" ? "15 页" : "15 pages" },
@@ -549,23 +698,24 @@ function writeBlocks(pageId, blocks, conv, turn, where = "end", after = null) {
   return made;
 }
 function startConv(text) {
-  if (S.active) { S.convs[S.active].ago = 0; return S.active; }
+  if (S.active) return S.active;
   const id = uid("c");
-  S.convs[id] = { title: text.slice(0, 18).trim() || (L === "zh" ? "新对话" : "New conversation"), ago: 0, pages: { [S.at]: "started" }, turns: [] };
+  S.convs[id] = { title: text.slice(0, 18).trim() || (L === "zh" ? "新对话" : "New conversation"), pages: { [S.at]: "started" }, turns: [] };
   S.active = id;
   return id;
 }
 
 function send(textIn) {
-  const text = (textIn ?? $("input").value).trim();
   const files = S.chips.filter((c) => ["pdf", "img", "url"].includes(c.k));
   const linked = S.chips.filter((c) => c.k === "page").map((c) => c.id);
-  if (!text && !files.length || S.busy) return;
-  const conv = startConv(text || files.map((f) => f.name.replace(/^https?:\/\//, "").replace(/\.[a-z]+$/i, "").replace(/_/g, " ")).join(", "));
+  // Material sent without a word is made into a note.
+  const text = (textIn ?? $("input").value).trim() || (files.length ? t("d1") : "");
+  if (!text || S.busy) return;
+  const conv = startConv(files.length ? files.map((f) => f.name.replace(/^https?:\/\//, "").replace(/\.[a-z]+$/i, "").replace(/_/g, " ")).join(", ") : text);
   const c = S.convs[conv];
   for (const id of linked) c.pages[id] = c.pages[id] ?? "linked";
-  c.turns.push({ id: uid("t"), who: "me", text, chips: [...linked.map((id) => ({ k: "page", id })), ...files] });
-  $("input").value = ""; S.chips = []; S.menu = null; S.busy = true; S.threadsOpen = false;
+  c.turns.push({ id: uid("t"), at: 0, who: "me", text, chips: [...linked.map((id) => ({ k: "page", id })), ...files] });
+  $("input").value = ""; S.chips = []; S.menu = null; S.busy = true; S.segOpen = false;
   fig?.setState("think");
   render();
   setTimeout(() => { S.busy = false; answer(conv, text, files, linked); fig?.setState("rest"); render(); }, 650);
@@ -573,21 +723,23 @@ function send(textIn) {
 
 function answer(conv, text, files, linked) {
   const zh = L === "zh", c = S.convs[conv], p = page(), id = uid("t");
-  const say = (html, extra = {}) => c.turns.push({ id, who: "z", html, ...extra });
+  const say = (html, extra = {}) => c.turns.push({ id, at: 0, who: "z", html, ...extra });
   // Material dropped in: a new page is drafted; on a page with words it goes at the end.
   if (files.length) {
     const f = files[0];
     if (!p.blocks.length) {
       if (!p.title) p.title = f.k === "url" ? (zh ? "Spark 的 Shuffle" : "The shuffle in Spark") : f.name.replace(/\.[a-z]+$/i, "").replace(/_/g, " ");
       say(zh ? "<p>起草了这一页：一句话、重点、讲解，每条标了出处。</p>" : "<p>Drafted the page: one line, the key points and an explanation, each point with its source.</p>");
-      const body = f.k === "pdf" ? [
-        { k: "file", kind: "PDF", name: f.name, meta: f.meta },
-        { k: "h2", html: zh ? "一句话" : "In one line" },
-        { k: "p", html: zh ? `这一讲讲 MapReduce 的几种常用写法。${cite(2)}` : `This lecture is about the common ways to write MapReduce jobs.${cite(2)}` },
-        { k: "h2", html: zh ? "重点" : "Key points" },
-        { k: "ul", html: zh ? `<li>Filtering：只留下要的记录，Top-N 也算${cite(4)}</li><li>Summarization：按 key 汇总，计数、平均都算${cite(8)}</li><li>倒排索引属于 Summarization：词 → 出现在哪些文档${cite(10)}</li>` : `<li>Filtering: keep only the records you want; top-N is one${cite(4)}</li><li>Summarization: totals by key, counts and averages${cite(8)}</li><li>An inverted index is a summarization: word → the documents it is in${cite(10)}</li>` },
-        { k: "quote", html: zh ? "可以把这些模式想成菜谱：做法一样，换的是食材。先认出题目属于哪一种，代码的样子就出来了。" : "Think of the patterns as recipes: the method stays, the ingredients change. Tell which one a task is, and the code's shape follows." },
-      ] : f.k === "img" ? [
+      // The way it was asked for shapes the draft: a note, explained, key points only, or a table.
+      const file = { k: "file", kind: "PDF", name: f.name, meta: f.meta };
+      const line = [{ k: "h2", html: zh ? "一句话" : "In one line" }, { k: "p", html: zh ? `这一讲讲 MapReduce 的几种常用写法。${cite(2)}` : `This lecture is about the common ways to write MapReduce jobs.${cite(2)}` }];
+      const points = [{ k: "h2", html: zh ? "重点" : "Key points" },
+        { k: "ul", html: zh ? `<li>Filtering：只留下要的记录，Top-N 也算${cite(4)}</li><li>Summarization：按 key 汇总，计数、平均都算${cite(8)}</li><li>倒排索引属于 Summarization：词 → 出现在哪些文档${cite(10)}</li>` : `<li>Filtering: keep only the records you want; top-N is one${cite(4)}</li><li>Summarization: totals by key, counts and averages${cite(8)}</li><li>An inverted index is a summarization: word → the documents it is in${cite(10)}</li>` }];
+      const explained = { k: "quote", html: zh ? "可以把这些模式想成菜谱：做法一样，换的是食材。先认出题目属于哪一种，代码的样子就出来了。" : "Think of the patterns as recipes: the method stays, the ingredients change. Tell which one a task is, and the code's shape follows." };
+      const table = { k: "table", html: zh ? `<tr><th>模式</th><th>做什么</th><th>例子</th></tr><tr><td>Filtering</td><td>只留下要的记录</td><td>Top-N ${cite(4)}</td></tr><tr><td>Summarization</td><td>按 key 汇总</td><td>计数、平均、倒排索引 ${cite(8)}</td></tr>`
+        : `<tr><th>Pattern</th><th>Does</th><th>Example</th></tr><tr><td>Filtering</td><td>Keeps the records you want</td><td>Top-N ${cite(4)}</td></tr><tr><td>Summarization</td><td>Totals by key</td><td>Counts, averages, inverted index ${cite(8)}</td></tr>` };
+      const body = f.k === "pdf" ? (text === t("d3") ? [file, ...points] : text === t("d4") ? [file, ...line, table] : text === t("d2") ? [file, ...line, ...points, explained] : [file, ...line, ...points])
+      : f.k === "img" ? [
         { k: "img", name: f.name },
         { k: "p", html: zh ? "图里三个 Mapper 各自先合并，再交给 Shuffle：要传的数据从三份变成一份。（图）" : "Each of the three mappers merges first, then hands over to the shuffle: three loads become one. (picture)" },
       ] : [
@@ -623,6 +775,11 @@ function answer(conv, text, files, linked) {
     return;
   }
   // Pages linked in: answer from them, with where each part comes from.
+  if (linked.length && text === t("k3")) {
+    say(zh ? `<p>两道，从带上的几页里出：<br>1. Combiner 和 Partitioner，哪个可能一次都不执行？（${plink("l17")}）<br>2. Shuffle 之前数据在哪里排序？（${plink("l16")}）</p>`
+      : `<p>Two, from the pages you brought in:<br>1. Combiner or partitioner: which may not run at all? (${plink("l17")})<br>2. Where is the data sorted before the shuffle? (${plink("l16")})</p>`);
+    return;
+  }
   if (linked.length) {
     say(zh ? `<p><b>Combiner</b> 在 Map 端先合并、少传数据，可能不执行（${plink("l17")}）；<b>Partitioner</b> 决定 key 去哪个 Reducer，一定执行（${plink("l17")}）；两者都在 <b>Shuffle</b> 之前，Shuffle 才真正把数据送过去（${plink("l16")}）。</p>`
       : `<p>A <b>combiner</b> merges on the map side and may not run (${plink("l17")}); the <b>partitioner</b> decides which reducer a key goes to and always runs (${plink("l17")}); both come before the <b>shuffle</b>, which actually moves the data (${plink("l16")}).</p>`, { offer: "save" });
@@ -638,11 +795,24 @@ const COMPARE = () => L === "zh"
   : "<tr><th></th><th>Does</th><th>Always runs</th><th>Where</th></tr><tr><td>Combiner</td><td>Merges on the map side</td><td>No</td><td>L17 p.23</td></tr><tr><td>Partitioner</td><td>Picks a key's reducer</td><td>Yes</td><td>L17 p.25</td></tr><tr><td>Shuffle</td><td>Brings a key's values together</td><td>Yes</td><td>L16 p.15</td></tr>";
 
 /* ── Events ── */
-function openPanel(open) { $("ws").dataset.panel = open ? "open" : "closed"; renderPage(); }
+function openPanel(open) {
+  // Each time the panel opens, the empty input shows another example.
+  if (open && $("ws").dataset.panel !== "open") { S.phi++; $("input").placeholder = W[L].phs[S.phi % W[L].phs.length]; }
+  $("ws").dataset.panel = open ? "open" : "closed"; renderPage();
+}
 function go(id) {
   if (!S.pages[id]) return;
-  S.at = id; S.active = defaultThread(id); S.threadsOpen = false; S.chips = []; S.menu = null;
+  S.at = id; S.active = defaultThread(id); S.segOpen = false; S.segAll = false; S.open = {}; S.chips = []; S.menu = null;
+  S.recent = [id, ...S.recent.filter((x) => x !== id)].slice(0, 5);
   render(); $("scroll").scrollTop = 0;
+}
+function seenTip() { if (!S.tip) return; S.tip = false; store.set("notes-agent.tip", "1"); $("tip").hidden = true; }
+function openPick() { seenTip(); S.menu = S.menu?.kind === "link" ? null : { kind: "link" }; renderMenu(); $("msearch")?.focus(); }
+/** Material in (dropped, or a "Try" button): it waits in the input with ways to say it, unless words are already there. */
+function bring(item) {
+  S.chips.push(item); openPanel(true);
+  if ($("input").value.trim()) return send();
+  renderPanel(); $("input").focus();
 }
 function lightTurn(turnId, on) {
   document.querySelectorAll(`.doc .blk[data-turn="${turnId}"]`).forEach((b) => b.toggleAttribute("data-lit", on));
@@ -658,11 +828,19 @@ function undo() {
 }
 
 document.addEventListener("click", (e) => {
-  const el = e.target.closest("[data-act],[data-go],[data-thread],[data-mk],[data-unchip],[data-sample],[data-pick],.plink");
-  if (!el) { if (!e.target.closest(".composer")) { S.menu = null; renderMenu(); } return; }
+  const el = e.target.closest("[data-act],[data-go],[data-thread],[data-mk],[data-unchip],[data-sample],[data-pick],[data-say],[data-fold],.plink");
+  if (S.segOpen && !e.target.closest("#segmenu,.segs")) { S.segOpen = false; S.segAll = false; renderSegMenu(); $("on").querySelector(".segs")?.setAttribute("aria-expanded", "false"); }
+  if (!el) { if (!e.target.closest(".composer") && S.menu) { S.menu = null; renderMenu(); } return; }
   if (el.dataset.go) return go(el.dataset.go);
   if (el.classList.contains("plink")) return go(el.dataset.page);
-  if (el.dataset.thread) { S.active = el.dataset.thread; S.threadsOpen = false; return renderPanel(); }
+  if (el.dataset.thread) { S.active = el.dataset.thread; S.segOpen = false; S.segAll = false; openPanel(true); renderPage(); return renderPanel(); }
+  if (el.dataset.fold) { const id = el.dataset.fold; if (id !== S.active) S.open[id] = !S.open[id]; return renderPanel(); }
+  if (el.dataset.say) {
+    // A way to say it: with material or pages in, it is sent; on an empty page it waits in the input for the material.
+    const words = t(el.dataset.say);
+    if (S.chips.some((c) => c.k !== "here-off")) { openPanel(true); return send(words); }
+    openPanel(true); $("input").value = words; return $("input").focus();
+  }
   if (el.dataset.mk) {
     const b = page().blocks.find((x) => x.id === el.dataset.mk);
     if (!b?.conv) return;
@@ -676,7 +854,7 @@ document.addEventListener("click", (e) => {
     else S.chips = S.chips.filter((c) => (c.id ?? c.name) !== el.dataset.unchip);
     return renderPanel();
   }
-  if (el.dataset.sample) { S.chips.push(SAMPLES()[+el.dataset.sample]); S.menu = null; renderPanel(); return $("input").focus(); }
+  if (el.dataset.sample) { S.menu = null; return bring(SAMPLES()[+el.dataset.sample]); }
   if (el.dataset.pick) return pick(el.dataset.pick);
   const [act, a, b, c] = el.dataset.act.split(":");
   const zh = L === "zh";
@@ -684,13 +862,16 @@ document.addEventListener("click", (e) => {
   else if (act === "scheme") { document.documentElement.dataset.scheme = a; fig?.setDark(a === "dark"); bubbleFig?.setDark(a === "dark"); renderProto(); }
   else if (act === "size") { $("stage").dataset.size = a; openPanel(a !== "phone"); renderProto(); }
   else if (act === "look") { $("ws").dataset.look = a; renderProto(); }
+  else if (act === "view") { $("ws").dataset.view = a; S.segOpen = false; render(); }
+  else if (act === "segs") { S.segOpen = !S.segOpen; S.segAll = false; renderPanel(); }
+  else if (act === "segall") { S.segAll = true; renderSegMenu(); }
+  else if (act === "jump") jumpToFoot();
   else if (act === "margin") location.href = `notes-margin.html?${new URLSearchParams({ lang: L, scheme: document.documentElement.dataset.scheme, size: $("stage").dataset.size })}`;
-  else if (act === "reset") reset();
+  else if (act === "reset") reset(true);
   else if (act === "linkdone") { S.menu = null; renderMenu(); $("input").focus(); }
-  else if (act === "threads") { S.threadsOpen = !S.threadsOpen; renderPanel(); }
-  else if (act === "fresh") { S.active = null; renderPanel(); $("input").focus(); }
+  else if (act === "fresh") { S.active = null; S.segOpen = false; openPanel(true); renderPage(); renderPanel(); $("input").focus(); }
   else if (act === "newpage") { const id = uid("p"); S.pages[id] = { title: "", parent: null, blocks: [] }; go(id); $("title").focus(); }
-  else if (act === "try") { S.chips.push(SAMPLES()[{ pdf: 0, img: 1, url: 2 }[a]]); openPanel(true); send(""); }
+  else if (act === "try") bring(SAMPLES()[{ pdf: 0, img: 1, url: 2 }[a]]);
   else if (act === "undo") undo();
   else if (act === "put") {
     const conv = S.active, p = page(), q = p.blocks.find((x) => x.k === "h2" && /疑问|question/i.test(x.html));
@@ -770,30 +951,44 @@ function retidied(conv, turn) {
 function pick(id) {
   const had = S.chips.some((c) => c.k === "page" && c.id === id);
   S.chips = had ? S.chips.filter((c) => !(c.k === "page" && c.id === id)) : [...S.chips, { k: "page", id }];
-  const here = S.chips.some((c) => c.k === "here-off") ? "" : chipHtml({ k: "page", id: S.at, here: true });
-  $("chips").innerHTML = here + S.chips.filter((c) => c.k !== "here-off").map(chipHtml).join("");
+  renderChips();
   renderLinkList();
 }
-$("menu").addEventListener("input", (e) => { if (e.target.id === "msearch") renderLinkList(); });
-$("menu").addEventListener("keydown", (e) => {
+$("pick").addEventListener("input", (e) => { if (e.target.id === "msearch") renderLinkList(); });
+$("pick").addEventListener("keydown", (e) => {
   if (e.key === "Escape") { S.menu = null; renderMenu(); $("link").focus(); }
   if (e.key === "Enter" && e.target.id === "msearch") { e.preventDefault(); const first = document.querySelector("#mlist [data-pick]"); if (first) pick(first.dataset.pick); }
 });
-$("input").addEventListener("input", () => { $("input").style.height = "auto"; $("input").style.height = `${$("input").scrollHeight}px`; });
+$("input").addEventListener("input", () => {
+  // Starting to type folds the page picker away; the chips stay.
+  if (S.menu?.kind === "link") { S.menu = null; renderMenu(); }
+  $("input").style.height = "auto"; $("input").style.height = `${$("input").scrollHeight}px`;
+});
 $("input").addEventListener("keydown", (e) => {
   if (e.key === "Escape") { S.menu = null; return renderMenu(); }
   if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); }
 });
 $("send").addEventListener("click", () => send());
 $("attach").addEventListener("click", (e) => { e.stopPropagation(); S.menu = S.menu?.kind === "attach" ? null : { kind: "attach" }; renderMenu(); });
-$("link").addEventListener("click", (e) => { e.stopPropagation(); S.menu = S.menu?.kind === "link" ? null : { kind: "link" }; renderMenu(); $("msearch")?.focus(); });
+$("link").addEventListener("click", (e) => { e.stopPropagation(); openPick(); });
+$("tip").addEventListener("click", (e) => { e.stopPropagation(); openPick(); });
 $("close").addEventListener("click", () => openPanel(false));
 $("talk").addEventListener("click", () => openPanel(true));
+$("jump").addEventListener("click", () => jumpToFoot());
+/** Straight to the page's conversations at its foot; where the panel lies over the page, it steps aside first. */
+function jumpToFoot() {
+  if ($("ws").clientWidth <= 900) openPanel(false);
+  const f = document.querySelector(".pagefoot");
+  if (!f) return;
+  f.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  f.removeAttribute("data-flash"); void f.offsetWidth; f.setAttribute("data-flash", "");
+  setTimeout(() => f.removeAttribute("data-flash"), 1300);
+}
 $("bubble").addEventListener("click", () => openPanel(true));
 document.addEventListener("keydown", (e) => { if ((e.metaKey || e.ctrlKey) && e.key === ".") { e.preventDefault(); openPanel($("ws").dataset.panel !== "open"); } });
 $("title").addEventListener("input", () => { page().title = $("title").textContent; renderSide(); $("on").innerHTML = `${ICON.doc}<span>${esc(t("on", { t: page().title || t("untitled") }))}</span>`; });
 $("main").addEventListener("click", (e) => {
-  if ($("ws").dataset.panel === "open" && $("ws").clientWidth <= 900) { e.stopPropagation(); e.preventDefault(); openPanel(false); }
+  if ($("ws").dataset.panel === "open" && $("ws").clientWidth <= 900 && !e.target.closest("#jump")) { e.stopPropagation(); e.preventDefault(); openPanel(false); }
 }, true);
 // Pointing at an answer lights what it wrote; editing Zirma's paragraph makes it yours.
 $("turns").addEventListener("mouseover", (e) => { const tr = e.target.closest(".turn.z"); document.querySelectorAll(".doc .blk[data-lit]").forEach((b) => b.removeAttribute("data-lit")); if (tr) lightTurn(tr.dataset.turn, true); });
@@ -813,8 +1008,7 @@ pg.addEventListener("drop", (e) => {
   pg.removeAttribute("data-dragging");
   const f = e.dataTransfer.files[0]; if (!f) return;
   e.preventDefault();
-  S.chips.push({ k: /\.pdf$/i.test(f.name) ? "pdf" : /^image\//.test(f.type) ? "img" : "pdf", name: f.name, meta: `${Math.max(1, Math.round(f.size / 1024))} KB` });
-  openPanel(true); send("");
+  bring({ k: /\.pdf$/i.test(f.name) ? "pdf" : /^image\//.test(f.type) ? "img" : "pdf", name: f.name, meta: `${Math.max(1, Math.round(f.size / 1024))} KB` });
 });
 
 function figures() {
@@ -827,6 +1021,7 @@ if (params.get("lang") === "en") L = "en";
 if (params.get("scheme") === "dark") document.documentElement.dataset.scheme = "dark";
 if (params.get("size")) $("stage").dataset.size = params.get("size");
 if (params.get("look")) $("ws").dataset.look = params.get("look");
+$("ws").dataset.view = ["menu", "stream", "foot"].includes(params.get("view")) ? params.get("view") : "foot";
 reset();
 if ($("stage").dataset.size === "phone") openPanel(false);
 figures();
