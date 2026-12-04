@@ -22,46 +22,106 @@ function repos() {
   return { checkout, commit, first, head: () => sh(checkout, "rev-parse", "HEAD").trim(), sh };
 }
 
-function deps(repo: string, behave: { healthy?: (n: number) => boolean; npmFails?: string } = {}) {
+/** A stand-in node: `npm install` links node_modules, the interface builds only once they are linked, and a restart
+ * brings the node up only on linked node_modules (and when `healthy` says so). */
+function deps(repo: string, behave: { healthy?: (n: number) => boolean; npmFails?: string; stale?: boolean; down?: boolean } = {}) {
   let state: FollowState = {};
   const calls: string[] = [];
   let restarts = 0;
+  let linked = !behave.stale;
+  let up = !behave.down;
   const d: FollowDeps = {
     repo,
     git: (args) => { const done = spawnSync("git", args, { cwd: repo, encoding: "utf8" }); return { ok: done.status === 0, out: `${done.stdout}${done.stderr}` }; },
-    npm: (args) => { calls.push(`npm ${args.join(" ")}`); return { ok: behave.npmFails ? !args.join(" ").includes(behave.npmFails) : true, out: "" }; },
-    restart: () => { restarts++; calls.push("restart"); },
-    healthy: async () => behave.healthy?.(restarts) ?? true,
+    npm: (args) => {
+      const command = args.join(" ");
+      calls.push(`npm ${command}`);
+      if (behave.npmFails && command.includes(behave.npmFails)) return { ok: false, out: "" };
+      if (args[0] === "install") linked = true;
+      return { ok: command !== "run build:ui" || linked, out: "" };
+    },
+    restart: () => { restarts++; calls.push("restart"); up = linked && (behave.healthy?.(restarts) ?? true); },
+    answers: async () => up,
+    healthy: async () => up,
     load: () => state,
     save: (next) => { state = next; },
     log: () => {},
   };
-  return { d, calls, state: () => state };
+  /** Someone brings the node up (or it goes down) outside a look. */
+  const setUp = (answers: boolean) => { up = answers; };
+  return { d, calls, state: () => state, setUp };
 }
 
-test("nothing new: nothing is done", async () => {
+const INSTALL = "npm install --no-audit --no-fund";
+
+test("nothing new and the node answers: nothing is done", async () => {
   const { checkout, first } = repos();
-  const { d, calls } = deps(checkout);
+  const { d, calls, state } = deps(checkout);
   assert.deepEqual(await followOnce(d), { state: "current", at: first });
   assert.deepEqual(calls, []);
+  assert.equal(state().running, first);
 });
 
-test("a new commit on zirma: fast-forwarded, the interface built, the node restarted", async () => {
+test("a new commit on zirma: fast-forwarded, packages installed (npm install, never npm ci), the interface built, the node restarted", async () => {
   const { checkout, commit, first, head } = repos();
   const next = commit("b.txt", "two\n");
   const { d, calls, state } = deps(checkout);
   assert.deepEqual(await followOnce(d), { state: "updated", from: first, to: next });
   assert.equal(head(), next);
-  assert.deepEqual(calls, ["npm run build:ui", "restart"], "no install when no package file changed");
+  assert.deepEqual(calls, [INSTALL, "npm run build:ui", "restart"]);
   assert.equal(state().running, next);
 });
 
-test("a package file changed: packages are installed first (npm install, never npm ci)", async () => {
-  const { checkout, commit } = repos();
-  commit("package-lock.json", "{}\n");
-  const { d, calls } = deps(checkout);
-  assert.equal((await followOnce(d)).state, "updated");
-  assert.deepEqual(calls, ["npm install --no-audit --no-fund", "npm run build:ui", "restart"]);
+test("node_modules behind the checkout, and the new commit changes no package file: installed anyway", async () => {
+  const { checkout, commit, first } = repos();
+  const next = commit("b.txt", "two\n");
+  const { d, calls } = deps(checkout, { stale: true });
+  assert.deepEqual(await followOnce(d), { state: "updated", from: first, to: next });
+  assert.deepEqual(calls, [INSTALL, "npm run build:ui", "restart"]);
+});
+
+test("on the newest commit but the node does not answer (node_modules behind): installed, built and restarted there once", async () => {
+  const { checkout, first } = repos();
+  const { d, calls, state } = deps(checkout, { stale: true, down: true });
+  assert.deepEqual(await followOnce(d), { state: "updated", from: first, to: first });
+  assert.deepEqual(calls, [INSTALL, "npm run build:ui", "restart"]);
+  assert.equal(state().running, first);
+  assert.equal(state().failed, undefined);
+  assert.deepEqual(await followOnce(d), { state: "current", at: first }, "the next look finds it answering");
+  assert.equal(calls.length, 3);
+});
+
+test("on the newest commit, the node does not answer and does not come up: down, and not tried again on that commit", async () => {
+  const { checkout, commit, first } = repos();
+  const { d, calls, state } = deps(checkout, { down: true, healthy: (restarts) => restarts !== 1 });
+  assert.deepEqual(await followOnce(d), { state: "down", at: first, why: "the node did not answer after the restart" });
+  assert.equal(state().failed, first);
+  assert.equal(state().running, undefined, "the state does not claim the node runs it");
+  assert.deepEqual(await followOnce(d), { state: "down", at: first, why: `${first.slice(0, 8)} did not start last time; waiting for a newer commit` });
+  assert.deepEqual(calls, [INSTALL, "npm run build:ui", "restart"], "one try per commit, not one every look");
+  const fixed = commit("b.txt", "fixed\n");
+  assert.deepEqual(await followOnce(d), { state: "updated", from: first, to: fixed }, "a newer commit is tried");
+  assert.equal(state().running, fixed);
+});
+
+test("a commit that did not start answers after all (fixed by hand): current, and no longer marked failed", async () => {
+  const { checkout, first } = repos();
+  const { d, state, setUp } = deps(checkout, { down: true, healthy: () => false });
+  assert.equal((await followOnce(d)).state, "down");
+  assert.equal(state().failed, first);
+  setUp(true);
+  assert.deepEqual(await followOnce(d), { state: "current", at: first });
+  assert.equal(state().running, first);
+  assert.equal(state().failed, undefined);
+});
+
+test("on the newest commit, the node does not answer, and someone has changes in the checkout: left alone, said so", async () => {
+  const { checkout, first } = repos();
+  writeFileSync(join(checkout, "a.txt"), "someone is editing\n");
+  const { d, calls, state } = deps(checkout, { down: true });
+  assert.deepEqual(await followOnce(d), { state: "down", at: first, why: "the checkout has uncommitted changes" });
+  assert.deepEqual(calls, []);
+  assert.equal(state().failed, undefined, "someone's edits do not mark the commit as failed");
 });
 
 test("the new commit does not start: back to the one that ran, and not tried again until a newer one", async () => {
@@ -70,7 +130,7 @@ test("the new commit does not start: back to the one that ran, and not tried aga
   const { d, calls, state } = deps(checkout, { healthy: (restarts) => restarts !== 1 });
   assert.deepEqual(await followOnce(d), { state: "held", at: first, failed: bad, why: "the node did not answer after the restart" });
   assert.equal(head(), first, "the checkout is back where it ran");
-  assert.deepEqual(calls, ["npm run build:ui", "restart", "npm run build:ui", "restart"]);
+  assert.deepEqual(calls, [INSTALL, "npm run build:ui", "restart", INSTALL, "npm run build:ui", "restart"], "packages are installed on the way back too");
   assert.equal(state().failed, bad);
   assert.equal((await followOnce(d)).state, "skipped", "the same broken commit is not tried again");
   const fixed = commit("c.txt", "fixed\n");

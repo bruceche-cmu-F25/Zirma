@@ -52,10 +52,10 @@ v0.5，2026-11-28（v0.4 是 2026-11-25）。v0.5：加了 §2 第 8 步，合�
    - **开新的工作目录之前也跑一次最后那条命令**，把以前落下的先清掉。
 9. **开发版自己跟上。** 在主文件夹里装一次：`cd ~/Alfred && npm run dev:follow -- --install`。之后每两分钟看一次 `origin/zirma`，有新提交就：
    - 快进 `~/Alfred`；
-   - 包文件变了就 `npm install`；
+   - `npm install`（每次都装：`node_modules` 落后了就会一直落后；包没变时很快）；
    - 构建界面，重启开发版主节点，等它答应。
 
-   起不来就退回原来那个提交、重新起来，坏的那个提交等更新的来了才再试。主文件夹里有人改了没提交的文件、有本地提交、或者不在 `zirma` 上时，什么都不动。正式版（7480、`Zirma.app`）它不碰。看它做了什么：`npm run dev:follow -- --status`，日志在 `~/Library/Logs/Zirma/follow-zirma.log`；不要了：`npm run dev:follow -- --uninstall`。
+   起不来就退回原来那个提交、重新装包、构建、起来，坏的那个提交等更新的来了才再试。已经在最新提交上时，它问开发版一声；不答应就在这个提交上装包、构建、重启一次，还起不来，状态里写 `down`，这个提交不再试。主文件夹里有人改了没提交的文件、有本地提交、或者不在 `zirma` 上时，什么都不动。正式版（7480、`Zirma.app`）它不碰。看它做了什么：`npm run dev:follow -- --status`，日志在 `~/Library/Logs/Zirma/follow-zirma.log`；不要了：`npm run dev:follow -- --uninstall`。
 
 ## 3. 提交信息
 

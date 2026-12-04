@@ -8,10 +8,12 @@
  *   npm run dev:follow -- --status     what it last did
  *
  * One look: fetch `origin/zirma`; if this checkout is on `zirma`, has no changes of anyone's to tracked files and
- * can fast-forward, it does; installs packages if a package file changed; builds the interface; restarts the
- * development node (`zirma.home-node.dev`) and waits for it to answer. If it does not come back, the checkout goes
- * back to the commit it ran before, that is built and started again, and the commit that failed is not tried again
- * until a newer one comes. It never touches production (the installed app, port 7480, its world or its agent).
+ * can fast-forward, it does; installs packages; builds the interface; restarts the development node
+ * (`zirma.home-node.dev`) and waits for it to answer. If it does not come back, the checkout goes back to the commit
+ * it ran before, that is installed, built and started again, and the commit that failed is not tried again until a
+ * newer one comes. Already on the newest commit, it asks the node once; if the node does not answer, it is
+ * installed, built and restarted there once, and if it still does not answer the state says `down`. It never
+ * touches production (the installed app, port 7480, its world or its agent).
  */
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -30,9 +32,13 @@ export interface FollowState {
 
 export type FollowResult =
   | { state: "current"; at: string }
+  /** Started on `to`. `from` equals `to` when the checkout was already there but the node did not answer. */
   | { state: "updated"; from: string; to: string }
   /** It moved, did not start, and was put back. */
   | { state: "held"; at: string; failed: string; why: string }
+  /** On the newest commit, and the node does not answer: starting it there again did not help, or is not tried
+   * (it failed there before, or someone has changes in the checkout). */
+  | { state: "down"; at: string; why: string }
   /** Nothing was changed, on purpose: someone's changes in the checkout, local commits, another branch, a fetch
    * that failed, or the commit that failed last time. */
   | { state: "skipped"; why: string };
@@ -44,6 +50,8 @@ export interface FollowDeps {
   /** npm in the checkout; never throws. */
   npm(args: string[]): { ok: boolean; out: string };
   restart(): void;
+  /** Whether the node answers now: one request, no waiting. */
+  answers(): Promise<boolean>;
   /** Whether the node answers, within a minute of a restart. */
   healthy(): Promise<boolean>;
   load(): FollowState;
@@ -63,6 +71,19 @@ export async function followOnce(d: FollowDeps): Promise<FollowResult> {
     if (result.state !== "current") d.log(JSON.stringify(result));
     return result;
   };
+  // Changes to tracked files are someone's work (AGENTS.md: never revert, stash or tidy them): left alone.
+  const touched = () => git("status", "--porcelain", "--untracked-files=no").out.trim() !== "";
+  // `npm install`, not `npm ci`: ci removes node_modules, and the node runs on Electron from there. Every time, not
+  // only when a package file changed: once node_modules is behind the checkout (it got to a commit some other way,
+  // and a new workspace package was never linked) it would stay behind. It is quick when nothing changed.
+  const install = () => d.npm(["install", "--no-audit", "--no-fund"]).ok;
+  /** Packages, the interface, a restart: null once the node answers, else why it does not. */
+  const start = async (): Promise<string | null> => {
+    if (!install()) return "npm install failed";
+    if (!d.npm(["run", "build:ui"]).ok) return "building the interface failed";
+    d.restart();
+    return (await d.healthy()) ? null : "the node did not answer after the restart";
+  };
 
   if (!git("fetch", "--quiet", "origin", BRANCH).ok) return done({ state: "skipped", why: "could not fetch origin/zirma" });
   const branch = git("branch", "--show-current").out.trim();
@@ -70,28 +91,29 @@ export async function followOnce(d: FollowDeps): Promise<FollowResult> {
   const head = git("rev-parse", "HEAD").out.trim();
   const target = git("rev-parse", `origin/${BRANCH}`).out.trim();
   if (!head || !target) return done({ state: "skipped", why: "could not read the commits" });
-  if (head === target) return done({ state: "current", at: head }, { running: head });
-  if (!git("merge-base", "--is-ancestor", "HEAD", `origin/${BRANCH}`).ok) return done({ state: "skipped", why: "the checkout has commits that are not on origin/zirma" });
-  // Changes to tracked files are someone's work (AGENTS.md: never revert, stash or tidy them): left alone.
-  if (git("status", "--porcelain", "--untracked-files=no").out.trim()) return done({ state: "skipped", why: "the checkout has uncommitted changes" });
-  if (state.failed === target) return done({ state: "skipped", why: `${short(target)} did not start last time; waiting for a newer commit` });
 
-  const changed = git("diff", "--name-only", head, target).out.split("\n").filter(Boolean);
-  const packages = changed.some((path) => path === "package-lock.json" || /(^|\/)package\.json$/.test(path));
+  if (head === target) {
+    // Being on the newest commit is not the same as running it. One quick question; a node that does not answer is
+    // started here once more, and the state says what came of it rather than `current`.
+    if (await d.answers()) return done({ state: "current", at: head }, { running: head, failed: state.failed === head ? undefined : state.failed });
+    if (state.failed === head) return done({ state: "down", at: head, why: `${short(head)} did not start last time; waiting for a newer commit` }, { running: undefined });
+    if (touched()) return done({ state: "down", at: head, why: "the checkout has uncommitted changes" }, { running: undefined });
+    const why = await start();
+    if (!why) return done({ state: "updated", from: head, to: head }, { running: head });
+    return done({ state: "down", at: head, why }, { running: undefined, failed: head });
+  }
+
+  if (!git("merge-base", "--is-ancestor", "HEAD", `origin/${BRANCH}`).ok) return done({ state: "skipped", why: "the checkout has commits that are not on origin/zirma" });
+  if (touched()) return done({ state: "skipped", why: "the checkout has uncommitted changes" });
+  if (state.failed === target) return done({ state: "skipped", why: `${short(target)} did not start last time; waiting for a newer commit` });
   if (!git("merge", "--ff-only", "--quiet", target).ok) return done({ state: "skipped", why: "could not fast-forward (a file in the way?)" });
 
-  const prepare = (): string | null => {
-    // `npm install`, not `npm ci`: ci removes node_modules, and the node runs on Electron from there.
-    if (packages && !d.npm(["install", "--no-audit", "--no-fund"]).ok) return "npm install failed";
-    if (!d.npm(["run", "build:ui"]).ok) return "building the interface failed";
-    return null;
-  };
-  const why = prepare() ?? (d.restart(), (await d.healthy()) ? null : "the node did not answer after the restart");
+  const why = await start();
   if (!why) return done({ state: "updated", from: head, to: target }, { running: target, failed: undefined });
 
-  // Back to the commit that ran, built and started as it was.
+  // Back to the commit that ran, installed, built and started as it was.
   git("reset", "--keep", head);
-  if (packages) d.npm(["install", "--no-audit", "--no-fund"]);
+  install();
   d.npm(["run", "build:ui"]);
   d.restart();
   await d.healthy();
@@ -119,19 +141,25 @@ function launchctl(...args: string[]): { ok: boolean; out: string } {
   return run("/bin/launchctl", args, repoRoot, 30_000);
 }
 
+async function nodeAnswers(): Promise<boolean> {
+  try {
+    return (await fetch(`http://127.0.0.1:${PORT}/api/state`, { signal: AbortSignal.timeout(3000) })).ok;
+  } catch {
+    return false;
+  }
+}
+
 function macDeps(): FollowDeps {
   return {
     repo: repoRoot,
     git: (args) => run("git", args, repoRoot, 120_000),
     npm: (args) => run("npm", args, repoRoot),
     restart: () => { launchctl("kickstart", "-k", `${domain()}/${NODE_LABEL}`); },
+    answers: nodeAnswers,
     healthy: async () => {
       for (let waited = 0; waited < 60_000; waited += 2000) {
         await new Promise((done) => setTimeout(done, 2000));
-        try {
-          const response = await fetch(`http://127.0.0.1:${PORT}/api/state`, { signal: AbortSignal.timeout(3000) });
-          if (response.ok) return true;
-        } catch { /* not up yet */ }
+        if (await nodeAnswers()) return true;
       }
       return false;
     },
