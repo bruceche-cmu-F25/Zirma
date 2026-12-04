@@ -35,7 +35,9 @@ export type SaveState =
   | { kind: "changed"; current: { text: string; fp: string } | null }
   /** The notes moved to another folder while this page was open. */
   | { kind: "library" }
-  | { kind: "offline" };
+  /** The save failed on the way (the home node not reached, or it broke): not written; the words are still here, and
+   * the next change (or Retry) tries again. */
+  | { kind: "failed"; error: unknown };
 
 export interface EditorHandle {
   /** Saves now (before leaving the page, changing its icon). Resolves when nothing is waiting. */
@@ -329,9 +331,14 @@ export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, 
     if (composed.text === current.text) { report.current({ kind: "saved" }); return; }
     current.busy = true;
     report.current({ kind: "saving" });
-    const answer = await notes.save({ library: detail.library, id: detail.id, base: current.fp, text: composed.text });
+    let answer: Awaited<ReturnType<typeof notes.save>> | { failed: unknown };
+    try {
+      answer = await notes.save({ library: detail.library, id: detail.id, base: current.fp, text: composed.text });
+    } catch (error) {
+      answer = { failed: error };
+    }
     current.busy = false;
-    if (answer === "offline") report.current({ kind: "offline" });
+    if ("failed" in answer) report.current({ kind: "failed", error: answer.failed });
     else if (answer.ok) {
       current.fp = answer.fp;
       current.text = composed.text;
