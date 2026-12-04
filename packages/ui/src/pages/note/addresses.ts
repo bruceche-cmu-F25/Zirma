@@ -24,17 +24,17 @@ export type ConnectStart = { ok: true; id: string } | { ok: false; reason: "libr
 export interface NotesAddresses {
   /** A page's text, made from the version `base`; "offline" when the home node could not be asked or failed. */
   save(body: { library: string; id: string; base: string | null; text: string }): Promise<SaveAnswer | "offline">;
-  /** Tidies a page as it was when the user pressed (its `fp`); null when the home node could not be asked. */
-  tidy(body: { library: string; id: string; fp: string; material?: string; pasted?: string; again?: boolean }): Promise<TidyStart | null>;
+  /** Tidies a page as it was when the user pressed (its `fp`). A refusal says why; a failed request throws. */
+  tidy(body: { library: string; id: string; fp: string; material?: string; pasted?: string; again?: boolean }): Promise<TidyStart>;
   /** A file put in a page: the name to embed it by, whether it is a picture, and for a PDF or text file what was
    * read of it. */
   attach(file: File, page: string): Promise<{ name: string; path: string; image: boolean; file?: FileInfo }>;
-  /** Starts a batch of files put on a page, one page each (notes-study.md 4); null when the home node could not be
-   * asked. */
-  batch(body: { library: string; parent: string; items: Array<{ path: string; title: string; into?: string | null }> }): Promise<BatchStart | null>;
+  /** Starts a batch of files put on a page, one page each (notes-study.md 4). A refusal says why; a failed request
+   * throws. */
+  batch(body: { library: string; parent: string; items: Array<{ path: string; title: string; into?: string | null }> }): Promise<BatchStart>;
   /** A web page kept in the notes as a text file, to explain (notes-study.md 4.5); `web_off` when the web is switched
-   * off, `unreadable` when the page could not be read; null when the home node could not be asked. */
-  keepWeb(body: { url: string; page: string | null }): Promise<{ ok: true; name: string; path: string; title: string; file: FileInfo } | { ok: false; reason: "web_off" | "unreadable" | "empty" } | null>;
+   * off, `unreadable` when the page could not be read; a failed request throws. */
+  keepWeb(body: { url: string; page: string | null }): Promise<{ ok: true; name: string; path: string; title: string; file: FileInfo } | { ok: false; reason: "web_off" | "unreadable" | "empty" }>;
   /** Saves a conversation about some pages as a new page of the user's (notes-study.md 5.3): the run that writes it is
    * started. A refusal says why; a failure to reach the home node throws. */
   connectSave(body: { library: string; conversation: string; pages: string[]; title: string; parent: string | null; ask?: string }): Promise<ConnectStart>;
@@ -50,7 +50,7 @@ export function notesAddresses(api: Pick<Client, "moduleRoute">): NotesAddresses
       try { return (await api.moduleRoute<SaveAnswer>("/api/notes/save", body, [409])).body; } catch { return "offline"; }
     },
     async tidy(body) {
-      try { return (await api.moduleRoute<TidyStart>("/api/notes/tidy", body, [409])).body; } catch { return null; }
+      return (await api.moduleRoute<TidyStart>("/api/notes/tidy", body, [409])).body;
     },
     async attach(file, page) {
       const path = `/api/notes/attach?page=${encodeURIComponent(page)}&name=${encodeURIComponent(file.name || "file")}`;
@@ -59,10 +59,10 @@ export function notesAddresses(api: Pick<Client, "moduleRoute">): NotesAddresses
       return { name: body.name, path: body.path ?? body.name, image: !!body.image, ...(body.file ? { file: body.file } : {}) };
     },
     async batch(body) {
-      try { return (await api.moduleRoute<BatchStart>("/api/notes/batch", body, [409])).body; } catch { return null; }
+      return (await api.moduleRoute<BatchStart>("/api/notes/batch", body, [409])).body;
     },
     async keepWeb(body) {
-      try { return (await api.moduleRoute<{ ok: true; name: string; path: string; title: string; file: FileInfo } | { ok: false; reason: "web_off" | "unreadable" | "empty" }>("/api/notes/web", body, [409])).body; } catch { return null; }
+      return (await api.moduleRoute<{ ok: true; name: string; path: string; title: string; file: FileInfo } | { ok: false; reason: "web_off" | "unreadable" | "empty" }>("/api/notes/web", body, [409])).body;
     },
     async connectSave(body) {
       return (await api.moduleRoute<ConnectStart>("/api/notes/connect/save", body, [409])).body;

@@ -4,7 +4,8 @@
 import type { CalendarSnapshot } from "@zirma/module-calendar/types";
 import { ApiError, newRequestId, type Client } from "../api.ts";
 import { Explained, failureWhy, refusal } from "../failure.ts";
-import { intlLocale, t, type Key } from "../i18n/index.ts";
+import { intlLocale, t } from "../i18n/index.ts";
+import { calendarRefusal } from "./calendarRefusal.ts";
 import { weekday, type Reading } from "./read.ts";
 
 /** How long an event lasts when the line gave no end. */
@@ -74,7 +75,8 @@ function remove(api: Pick<Client, "op">, op: "calendar.delete" | "todo.delete", 
     const { error } = result as { error?: string };
     if (error) {
       requestId = newRequestId();
-      throw new PutRefused(op === "calendar.delete" ? t(`cal.err.${error}` as Key) : failureWhy(refusal(result as { error?: string; code?: string })));
+      const answer = result as { error?: string; code?: string };
+      throw new PutRefused(failureWhy(op === "calendar.delete" ? calendarRefusal(answer) : refusal(answer)));
     }
   };
 }
@@ -85,7 +87,7 @@ export async function put(api: Pick<Client, "op">, item: Reading, kind: Reading[
       ? (({ start, end }) => ({ start: start.toISOString(), end: end.toISOString() }))(span(item, today))
       : { date: item.day ?? today, endDate: item.day ?? today };
     const result = (await api.op("calendar.create", { ...target, title: item.title, when }, requestId)).result as { id?: string; error?: string };
-    if (result.error) throw new PutRefused(t(`cal.err.${result.error}` as Key));
+    if (result.error) throw new PutRefused(failureWhy(calendarRefusal(result)));
     if (!result.id) throw new ApiError(0, t("api.unreachable"));
     const id = result.id;
     return { kind: "event", page: "calendar.week", undo: remove(api, "calendar.delete", { account: target.account, id }) };

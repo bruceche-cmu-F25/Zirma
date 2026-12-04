@@ -10,8 +10,9 @@ const { ApiError } = await import("../src/api.ts");
 const { failureKind, quietly } = await import("../src/failure.ts");
 
 const SRC = fileURLToPath(new URL("../src/", import.meta.url));
-/** A failed request let go without a word (docs/design/errors.md §4.6). */
-const SILENT = /\.catch\(\s*\(\)\s*=>\s*(\{\s*\}|null|undefined)\s*\)/g;
+/** A failed request let go without a word (docs/design/errors.md §4.6), a comment in the empty body included: a
+ * reason belongs in quietly(work, why), where it is one of a few that are allowed. */
+const SILENT = /\.catch\(\s*\(\)\s*=>\s*(\{\s*(?:\/\*[\s\S]*?\*\/\s*|\/\/[^\n]*\n\s*)*\}|null|undefined)\s*\)/g;
 /** A caught failure's own words read out for showing (§4.3, §5): they are the home node's English, and may name a
  * path. Comparing them (`=== "denied"`) is fine. */
 const RAW_MESSAGE = /\b(?:reason|error)(?: as Error\))?\.message\b(?!\s*[!=]==)/g;

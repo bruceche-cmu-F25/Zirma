@@ -2185,5 +2185,4 @@ export const en: Record<keyof typeof zh, string> = {
   "goals.card.removeAsk": "Its folder goes to the notes' trash; you can undo it.",
   "goals.card.removeYes": "Delete",
   "goals.removed": "Deleted “{name}”",
-  "goals.failed": "That did not work; try again",
 };
