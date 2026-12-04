@@ -143,6 +143,36 @@ test("stop keeps what is done and lets the rest wait; go on takes them up; takin
   } finally { (gate as (() => void) | null)?.(); close(); }
 });
 
+test("batch undo keeps edited and independently created pages, reports conflicts, and can retry", async () => {
+  const model = standIn();
+  const { root, home, library, press, settle, close } = setup(model.engine);
+  try {
+    const id = await press();
+    await settle(() => batchStates(home.world)[0]?.state === "done");
+    const full = (page: string) => join(root, "机器学习", page);
+    const merge = full("第 3 讲 线性回归.md");
+    const merged = readFileSync(merge, "utf8");
+    writeFileSync(merge, merged.replace("第一个要点", "我补充过的要点"));
+    const edited = full("第 1 讲 绪论.md");
+    const original = readFileSync(edited, "utf8");
+    writeFileSync(edited, original + "- 我的补充\n");
+    const nested = full("第 7 讲 神经网络");
+    mkdirSync(nested);
+    writeFileSync(join(nested, "我的笔记.md"), "后来写的。\n");
+    const partial = undoBatch(home.world, library, id);
+    assert.deepEqual(partial, { ok: false, pages: 1, conflicts: ["第 1 讲 绪论", "第 3 讲 线性回归", "第 7 讲 神经网络"] });
+    assert.match(readFileSync(merge, "utf8"), /我补充过的要点/);
+    assert.match(readFileSync(edited, "utf8"), /我的补充/);
+    assert.ok(existsSync(join(nested, "我的笔记.md")));
+    assert.equal(batchStates(home.world)[0]?.state, "done", "the batch still offers undo");
+    writeFileSync(merge, merged);
+    writeFileSync(edited, original);
+    assert.deepEqual(undoBatch(home.world, library, id), { ok: false, pages: 1, conflicts: ["第 7 讲 神经网络"] });
+    assert.match(readFileSync(merge, "utf8"), /^- 最小二乘：误差平方和最小\n$/);
+    assert.ok(existsSync(join(nested, "我的笔记.md")));
+  } finally { close(); }
+});
+
 test("files dropped and not used go to the trash, never pages", async () => {
   const { root, notes, home, close } = setup(standIn().engine);
   try {

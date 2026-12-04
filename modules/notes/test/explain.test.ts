@@ -106,6 +106,7 @@ test("a page holding only a file is explained: told the rules and the user's wor
   // A line of its own outside the block: sent back, twice at most.
   const loose = EXPLAINED(file.path).replace("## 重点", "## 重点\n\n- 这篇很重要");
   assert.match(as(run, "note_tidy", { text: loose }), /^Not written yet: 1 line outside the explained block does not end with a source[\s\S]*"- 这篇很重要"/);
+  assert.match(as(run, "note_tidy", { text: EXPLAINED(file.path).replace("#page=2|p.2", "#page=999|p.999") }), /^Not written yet: 1 line/);
   assert.match(as(run, "note_tidy", { text: EXPLAINED(file.path) }), /^Written/);
   assert.equal(readFileSync(join(root, "读论文", "Attention.md"), "utf8"), EXPLAINED(file.path).replace(/\n+$/, "\n"));
   assert.equal(tidyStates(world).find((one) => one.id === asked.id)?.mode, "explain");
