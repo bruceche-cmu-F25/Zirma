@@ -42,6 +42,9 @@
 .nt-top-in { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 2px; padding: 0 50px; }
 .nt-ib { flex: none; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 8px; color: var(--muted); }
 .nt-ib:hover, .nt-ib[aria-pressed="true"] { background: var(--wash); color: var(--ink); }
+/* The previous and next page beside this one, up top on the right: a pair, apart from the buttons after it. */
+.nt-steps { flex: none; display: flex; margin-right: 6px; }
+.nt-steps .nt-ib:disabled { opacity: .35; background: none; }
 .nt-only-narrow { display: none; }
 .nt-crumbs { flex: 1; min-width: 0; display: flex; align-items: center; overflow: hidden; white-space: nowrap; color: var(--muted); font-size: .875rem; }
 .nt-crumb { min-width: 0; display: inline-flex; align-items: center; }
@@ -75,6 +78,9 @@ button.nt-head-icon:hover { background: var(--wash); }
 .nt-kid { max-width: 100%; min-width: 0; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px 0 8px; border-radius: 8px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line-soft); color: var(--copy); font-size: .8125rem; }
 .nt-kid .nt-glyph { width: 15px; height: 15px; }
 .nt-kid span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.nt-order { height: 28px; padding: 0 6px 0 8px; border-radius: 8px; color: var(--muted); font-size: .75rem; }
+.nt-order svg:not(.caret) { width: 14px; height: 14px; flex: none; }
+.nt-order:hover { background: var(--wash); color: var(--ink); }
 .nt-kid:hover { background: var(--wash); color: var(--ink); }
 .nt-title, .nt-title-static { width: 100%; margin: 0; padding: 0; border: 0; outline: none; background: none; color: var(--ink); font: 700 2rem/1.25 var(--sans, inherit); letter-spacing: -.01em; }
 .nt-title::placeholder { color: var(--line); }

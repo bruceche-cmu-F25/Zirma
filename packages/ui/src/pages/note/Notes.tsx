@@ -25,6 +25,8 @@ import { guessTitle } from "./study.ts";
 import { ImportCard } from "./Import.tsx";
 import { useConnect } from "./Connect.tsx";
 import { usePrintNote } from "./print.ts";
+import { byPlace, PAGE_ORDERS, pagesUnder, setPageOrder, usePageOrder, type PageOrder } from "./order.ts";
+import { Select } from "../../shell/Select.tsx";
 import { pastedWords } from "../../shell/pasted.ts";
 import type { PageLine } from "../../shell/about.ts";
 import { useAnswer } from "./answer.tsx";
@@ -64,9 +66,6 @@ function dayOf(mtime: number, now = new Date()): { day: Day; at: string } {
 const DAYS: Day[] = ["today", "yesterday", "earlier"];
 /** On the Mac the home node runs on, things can be shown in its Finder. */
 const onThisMac = typeof location !== "undefined" && ["127.0.0.1", "localhost", "[::1]"].includes(location.hostname);
-/** Where the user dragged it among the pages beside it, then by name, numbers as numbers (第 8 讲 before 第 15 讲): pages
- * never placed come after (notes.md 4.5). */
-export const byPlace = (a: NotePage, b: NotePage) => (a.rank ?? Infinity) - (b.rank ?? Infinity) || a.title.localeCompare(b.title, undefined, { numeric: true });
 
 const RECENT_BATCH = 80;
 const DRAG_NOTE = "application/x-zirma-note";
@@ -92,7 +91,7 @@ function Tree({ pages, under, depth, at, open, marked, chosen, choosing, onOpen,
   onOpen(id: string): void; onChoose?(id: string): void; onToggle(id: string): void; onAdd?(parent: string): void;
   drag?: TreeDrag;
 }): ReactNode {
-  const here = pages.filter((page) => page.parent === under).sort(byPlace);
+  const here = pagesUnder(pages, under, usePageOrder());
   return here.map((page) => {
     const kids = pages.some((other) => other.parent === page.id);
     const expanded = open.has(page.id);
@@ -228,6 +227,8 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
   const [title, setTitle] = useState("");
   const [help, setHelp] = useState(false);
   const [textWidth, setTextWidth] = useTextWidth();
+  const order = usePageOrder();
+  const orders = PAGE_ORDERS.map((value) => ({ value, label: t(`notes.order.${value}`) }));
   const textColumn = useRef<HTMLDivElement>(null);
   const editor = useRef<EditorHandle>(null);
   const loadedAt = useRef<number>(0);
@@ -669,6 +670,8 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
     }
     if (target.where === "inside") { setOpen((was) => new Set(was).add(onto.id)); return; }
     siblings.splice(siblings.indexOf(onto.id) + (target.where === "after" ? 1 : 0), 0, now);
+    // Put before or after another: the user's own order, so the tree shows it in that order.
+    setPageOrder("place");
     setPlaced({ parent, ids: siblings });
     const answer = await op("note.order", { parent, ids: siblings });
     if (answer.error) { setPlaced(null); tell.failed(refusal(answer)); }
@@ -733,7 +736,13 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
   // The page above this one (the assistant's own folder is not a page).
   const above = at && at.includes("/") && at.slice(0, at.lastIndexOf("/")) !== "zirma_notes" ? at.slice(0, at.lastIndexOf("/")) : null;
   const backLabel = above ? t("notes.back", { to: above.split("/").pop()! }) : t("notes.backRecent");
-  const kids = page ? pages.filter((one) => one.parent === page.id).sort(byPlace) : [];
+  const kids = page ? pagesUnder(pages, page.id, order) : [];
+  // The previous and next page among the pages beside this one, of the same layer (the user's, or Zirma's), in the
+  // order chosen: up top on the right, so a series reads one page after another. One level up is on the left.
+  const beside = page ? pagesUnder(pages, page.parent, order).filter((one) => one.zirma === page.zirma) : [];
+  const here = page ? beside.findIndex((one) => one.id === page.id) : -1;
+  const previous = here > 0 ? beside[here - 1] : null, next = here >= 0 ? beside[here + 1] ?? null : null;
+  const stepLabel = (to: NotePage | null, key: "previous" | "next") => to ? t(`notes.${key}To`, { to: to.title }) : t(`notes.${key}`);
 
   return (
     <section className="notes" aria-label={t("page.notes")} data-drawer={drawer || undefined} data-side={side ? "app" : undefined}>
@@ -763,8 +772,8 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
       <div className="nt-main" style={{ "--nt-text": `${textWidth ?? NORMAL_TEXT_WIDTH}px` } as CSSProperties}>
         <div className="nt-top"><div className="nt-top-in">
           {!side && <button type="button" className="nt-ib nt-only-narrow" onClick={() => setDrawer(true)} aria-label={t("notes.pages")}><Icon name="rail" /></button>}
-          {/* One step up: the page this one is in, or Recent from a page at the top. */}
-          {at && <button type="button" className="nt-ib nt-back" onClick={() => void openPage(above)} aria-label={backLabel} title={backLabel}><Icon name="back" /></button>}
+          {/* One level up: the page this one is in, or Recent from a page at the top. */}
+          {at && <button type="button" className="nt-ib nt-back" onClick={() => void openPage(above)} aria-label={backLabel} title={backLabel}><Icon name="up" /></button>}
           <div className="nt-crumbs">
             {crumbs.map((part, i) => {
               const id = crumbs.slice(0, i + 1).join("/");
@@ -773,6 +782,10 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
             })}
           </div>
           {at && <span className="nt-status" aria-live="polite">{save.kind === "saving" ? t("notes.saving") : ""}</span>}
+          {beside.length > 1 && <div className="nt-steps" role="group" aria-label={t("notes.steps")}>
+            <button type="button" className="nt-ib nt-prev" disabled={!previous} onClick={() => previous && void openPage(previous.id)} aria-label={stepLabel(previous, "previous")} title={stepLabel(previous, "previous")}><Icon name="back" /></button>
+            <button type="button" className="nt-ib nt-next" disabled={!next} onClick={() => next && void openPage(next.id)} aria-label={stepLabel(next, "next")} title={stepLabel(next, "next")}><Icon name="forward" /></button>
+          </div>}
           {at && <button type="button" className="nt-ib" onClick={() => setHistoryOpen((was) => !was)} aria-label={t("notes.history")} title={t("notes.history")} aria-pressed={historyOpen}><Icon name="history" /></button>}
           {at && <div className="nt-menu-wrap">
             <button type="button" className="nt-ib" onClick={() => setMenu(menu === "more" ? null : "more")} aria-label={t("notes.more")} aria-expanded={menu === "more"}><Icon name="more" /></button>
@@ -879,7 +892,8 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
                 {detail.zirma && !detail.kept && <p className="nt-meta"><Icon name="zirma" />{t("notes.readonly")}</p>}
                 {kids.length > 0 && <div className="nt-kids" role="group" aria-label={t("notes.subpages")}>{kids.map((one) => (
                   <button type="button" key={one.id} className="nt-kid" onClick={() => void openPage(one.id)}><PageGlyph name={one.icon} size={15} /><span>{one.title}</span></button>
-                ))}</div>}
+                ))}{kids.length > 1 && <Select label={t("notes.order.label")} value={order} options={orders} onChange={(value) => setPageOrder(value as PageOrder)}
+                  className="nt-order" icon={<Icon name="list" />} title={t("notes.order.label")} />}</div>}
               </div>
               <div ref={textColumn} className="nt-text">
               <TextWidthBar column={textColumn} width={textWidth} onWidth={setTextWidth} />

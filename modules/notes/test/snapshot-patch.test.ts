@@ -10,7 +10,7 @@ const byListOrder = (a: NotePage, b: NotePage) => a.title.toLowerCase().localeCo
 const compile = { enabled: true, daily: "03:00", running: false };
 const directory = (pages: NotePage[], extra: Partial<NotesSnapshot> = {}): NotesSnapshot => ({ library, compile, ...extra, pages: [...pages].sort(byListOrder) });
 const page = (id: string, more: Partial<NotePage> = {}): NotePage =>
-  ({ id, title: id, parent: null, file: true, zirma: false, icon: null, first: `About ${id}.`, mtime: 1, rank: null, ...more });
+  ({ id, title: id, parent: null, file: true, zirma: false, icon: null, first: `About ${id}.`, mtime: 1, created: 1, rank: null, ...more });
 /** What crosses the wire: both sides only ever see JSON. */
 const wire = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 

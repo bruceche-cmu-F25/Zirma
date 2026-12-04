@@ -7,7 +7,7 @@ import { isAbsolute, resolve } from "node:path";
 import { setImmediate as yieldToRequests } from "node:timers/promises";
 import { newId, recordDomainEvent, type Migration, type World } from "@zirma/module-kit";
 import { findTask, linkPage, parsePage, readableBlock, setProperty, taskRef, type ParsedPage } from "./markdown/index.ts";
-import { fingerprint, idOf, inZirma, Library, LibraryError, parentOf, safeName, ZIRMA_DIR, type PageFile, type SaveResult } from "./library.ts";
+import { bornOf, fingerprint, idOf, inZirma, Library, LibraryError, parentOf, safeName, ZIRMA_DIR, type PageFile, type SaveResult } from "./library.ts";
 import type { HistoryEntry, NotePage, PageDetail, SearchHit } from "./types.ts";
 import { followPage } from "./follow.ts";
 import { addReject, addSkip, keptRow, noteKept, removeReject, removeSkip } from "./layer-store.ts";
@@ -77,6 +77,16 @@ ALTER TABLE note_library ADD COLUMN links_pending INTEGER NOT NULL DEFAULT 0;
 `,
 }];
 
+/** When each page was first added (ms), for the order "by date added". The disk's own birth time is not enough: a
+ * save by Zirma writes a new file, and some file systems keep none. So the first time the index sees a page is kept
+ * here, by the page's path, and follows the page when it moves (follow.ts); it is not part of the index, which is read
+ * again from the files. Pages indexed before this table take the earlier of their file's birth time and their first
+ * change in the history (fillCreated). */
+export const CREATED_MIGRATIONS: Migration[] = [{
+  id: "note:13",
+  sql: "CREATE TABLE note_added (id TEXT PRIMARY KEY NOT NULL, at REAL NOT NULL) STRICT;",
+}];
+
 /** Saves of one page close together by the same hand are one change in its history (autosave writes every second). */
 const EDIT_WINDOW_MS = 10 * 60_000;
 
@@ -136,7 +146,16 @@ function readIndexed(text: string): Indexed {
   return { icon: page.front?.props.icon || null, first: (words[0] ?? "").replace(/\s+/g, " ").slice(0, 200), body: words.join("\n"), links };
 }
 
-/** Keeps the full-text row addressable by rowid. FTS cannot seek to its unindexed id column. */
+/** When a page was added: the earlier of its file's birth time and its first change in the history, which moves
+ * with the page when it is renamed or moved. */
+function addedAt(world: World, file: PageFile): number {
+  const first = world.db.prepare("SELECT min(at) AS at FROM note_history WHERE page = ?").get(file.id)?.at as string | null | undefined;
+  const at = first ? Date.parse(first) : NaN;
+  return Number.isFinite(at) && at < file.born ? at : file.born;
+}
+
+/** Keeps the full-text row addressable by rowid. FTS cannot seek to its unindexed id column. A page seen for the first
+ * time is given its time added; once given, it stays (a later save writes a new file with a new birth time). */
 function writeIndexed(world: World, file: PageFile, text: string | null): boolean {
   const { db } = world;
   const found = text === null ? null : readIndexed(text);
@@ -144,6 +163,7 @@ function writeIndexed(world: World, file: PageFile, text: string | null): boolea
     ON CONFLICT(id) DO UPDATE SET title = excluded.title, parent = excluded.parent, file = excluded.file, zirma = excluded.zirma, icon = excluded.icon,
       first = excluded.first, fp = excluded.fp, mtime = excluded.mtime, size = excluded.size RETURNING text_rowid`)
     .get(file.id, file.title, file.parent, file.file ? 1 : 0, file.zirma ? 1 : 0, found?.icon ?? null, found?.first ?? "", text === null ? null : fingerprint(text), file.mtime, file.size)!;
+  if (!db.prepare("SELECT 1 FROM note_added WHERE id = ?").get(file.id)) db.prepare("INSERT INTO note_added (id, at) VALUES (?, ?)").run(file.id, addedAt(world, file));
   const textRow = row.text_rowid as number | null;
   if (found && textRow === null) {
     const inserted = db.prepare("INSERT INTO note_text (id, title, body) VALUES (?, ?, ?)").run(file.id, file.title, found.body);
@@ -168,6 +188,7 @@ function dropIndexed(world: World, id: string): void {
   const row = world.db.prepare("DELETE FROM note_pages WHERE id = ? RETURNING text_rowid").get(id);
   // Its place among the pages beside it goes too: a new page by the same name later starts after them, by name.
   world.db.prepare("DELETE FROM note_order WHERE id = ?").run(id);
+  world.db.prepare("DELETE FROM note_added WHERE id = ?").run(id);
   world.db.prepare("DELETE FROM note_links WHERE page = ?").run(id);
   if (row?.text_rowid != null) world.db.prepare("DELETE FROM note_text WHERE rowid = ?").run(row.text_rowid);
 }
@@ -230,6 +251,7 @@ export function indexLibrary(world: World, library: Library, announce = false): 
       const fp = known.get(id)!.fp;
       if (fp) goneByFp.set(fp, id);
     }
+    fillCreated(world, files);
     for (const file of files) {
       const was = known.get(file.id);
       if (sameTimes(file, was)) continue;
@@ -272,7 +294,7 @@ function currentFile(library: Library, id: string): PageFile | null {
     if (!stats.isFile()) return null;
     const zirma = id.startsWith(`${ZIRMA_DIR}/`);
     const parent = parentOf(id);
-    return { id, title: id.split("/").pop()!, parent: zirma && parent === ZIRMA_DIR ? null : parent, file: true, zirma, mtime: stats.mtimeMs, size: stats.size };
+    return { id, title: id.split("/").pop()!, parent: zirma && parent === ZIRMA_DIR ? null : parent, file: true, zirma, mtime: stats.mtimeMs, born: bornOf(stats), size: stats.size };
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
     throw error;
@@ -294,6 +316,14 @@ function sameTimes(file: PageFile, indexed?: IndexedFile): boolean {
   return !!indexed && indexed.mtime === file.mtime && indexed.size === file.size && indexed.file === Number(file.file);
 }
 
+/** Pages indexed before they had a time added are given one, once (addedAt), whether or not their file changed. */
+function fillCreated(world: World, files: readonly PageFile[]): void {
+  const missing = new Set(world.db.prepare("SELECT id FROM note_pages p WHERE NOT EXISTS (SELECT 1 FROM note_added a WHERE a.id = p.id)").all().map((row) => row.id as string));
+  if (!missing.size) return;
+  const set = world.db.prepare("INSERT INTO note_added (id, at) VALUES (?, ?)");
+  for (const file of files) if (missing.has(file.id)) set.run(file.id, addedAt(world, file));
+}
+
 /** Background imports do short transactions. The dirty flag lets a later pass repair links after an interruption.
  * Moves and removals still use one pass so a lost path and its replacement can be matched before applying either. */
 export async function syncLibrary(world: World, library: Library, libraryId: string, signal: AbortSignal): Promise<boolean> {
@@ -307,6 +337,7 @@ export async function syncLibrary(world: World, library: Library, libraryId: str
     indexLibrary(world, library, true);
     return true;
   }
+  world.tx(() => fillCreated(world, files));
   const todo = files.filter((file) => !sameTimes(file, known.get(file.id)));
   let changed = 0;
   let next = 0;
@@ -392,10 +423,11 @@ export function indexOne(world: World, library: Library, id: string): void {
 const toPage = (row: Record<string, unknown>): NotePage => ({
   id: row.id as string, title: row.title as string, parent: (row.parent as string | null) ?? null, file: row.file === 1, zirma: row.zirma === 1,
   icon: (row.icon as string | null) ?? null, first: row.first as string, mtime: Math.round(row.mtime as number),
+  created: Math.round((row.created as number | null) ?? (row.mtime as number)),
 });
 
 export function listPages(world: World): NotePage[] {
-  return world.db.prepare("SELECT p.*, o.rank AS rank FROM note_pages p LEFT JOIN note_order o ON o.id = p.id ORDER BY lower(p.title), p.id").all()
+  return world.db.prepare("SELECT p.*, o.rank AS rank, a.at AS created FROM note_pages p LEFT JOIN note_order o ON o.id = p.id LEFT JOIN note_added a ON a.id = p.id ORDER BY lower(p.title), p.id").all()
     .map((row) => ({ ...toPage(row), rank: (row.rank as number | null) ?? null }));
 }
 
@@ -413,7 +445,7 @@ export function orderPages(world: World, input: { parent: string | null; ids: st
 }
 
 export function getPage(world: World, id: string): NotePage | null {
-  const row = world.db.prepare("SELECT * FROM note_pages WHERE id = ?").get(id);
+  const row = world.db.prepare("SELECT p.*, a.at AS created FROM note_pages p LEFT JOIN note_added a ON a.id = p.id WHERE p.id = ?").get(id);
   return row ? toPage(row) : null;
 }
 
@@ -424,7 +456,7 @@ export function pageDetail(world: World, library: Library, libraryId: string, id
   const mentions = world.db.prepare(`SELECT DISTINCT p.* FROM note_links l JOIN note_pages p ON p.id = l.page WHERE l.resolved = ? AND l.page != ? ORDER BY p.zirma, lower(p.title)`)
     .all(id, id).map(toPage);
   return {
-    ...(page ?? { id, title: id.split("/").pop()!, parent: parentOf(id), file: !!read, zirma: id.startsWith(`${ZIRMA_DIR}/`), icon: null, first: "", mtime: read?.mtime ?? 0 }),
+    ...(page ?? { id, title: id.split("/").pop()!, parent: parentOf(id), file: !!read, zirma: id.startsWith(`${ZIRMA_DIR}/`), icon: null, first: "", mtime: read?.mtime ?? 0, created: read?.mtime ?? 0 }),
     library: libraryId,
     text: read?.text ?? "",
     fp: read?.fp ?? null,
