@@ -190,6 +190,7 @@ export function createWorkerEngine(options: WorkerEngineOptions): WorkerEngine {
         ...(request.thinking ? { thinking: request.thinking } : {}),
         ...(request.speed ? { speed: request.speed } : {}),
         ...(request.locale ? { locale: request.locale } : {}),
+        ...(request.assistant ? { assistant: request.assistant } : {}),
         ...(request.workspace ? { workspace: request.workspace } : {}),
         ...(request.attachments?.length ? { attachments: request.attachments } : {}),
         ...(request.turn ? { turn: request.turn } : {}),

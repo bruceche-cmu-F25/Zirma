@@ -5,7 +5,7 @@
 import { Fragment, useEffect, useEffectEvent, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { CoreEvent, Proposal, Run } from "@zirma/protocol";
-import type { BatchState, HistoryEntry, NoteOp, NotePage, NotesSnapshot, PageDetail, Suggestion, TidyState } from "@zirma/module-notes/types";
+import type { BatchState, HistoryEntry, NoteOp, NotePage, NotesSnapshot, PageDetail, Suggestion, TidyStart, TidyState } from "@zirma/module-notes/types";
 import { PAGE_ICONS } from "@zirma/module-notes/types";
 import { useClient } from "../../client.tsx";
 import { useNotesAddresses } from "./addresses.ts";
@@ -28,8 +28,8 @@ import { usePrintNote } from "./print.ts";
 import { pastedWords } from "../../shell/pasted.ts";
 import type { PageLine } from "../../shell/about.ts";
 import { useAnswer } from "./answer.tsx";
-import { useTell } from "../../shell/Tell.tsx";
-import { quietly, refusal } from "../../failure.ts";
+import { useAct, useTell } from "../../shell/Tell.tsx";
+import { failureKind, quietly, refusal } from "../../failure.ts";
 import { ReadFailed } from "../../shell/ReadFailed.tsx";
 import { isEditable } from "../../editable.ts";
 import "../../shell/side-tree.css";
@@ -180,6 +180,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
   const notes = useNotesAddresses();
   const tell = useTell();
   const op = useOp();
+  const act = useAct();
   const pages = useMemo(() => snapshot?.pages ?? [], [snapshot]);
   // The item is a page, and after `#`, one to-do on it to bring into view (from the todo list).
   const hash = asked ? asked.indexOf("#") : -1;
@@ -196,7 +197,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
   // Tidying (docs/design/notes-zirma.md 2.2): the one being done or just done on the open page, and one that was on
   // this page a moment ago and now names another: the page was given its name, and the window follows it there.
   const tidyAll = useMemo(() => snapshot?.tidy ?? [], [snapshot]);
-  const tidying = useTidying({ at, tidyAll, close: (id) => void op("note.tidy_close", { id }), onRenamed: (to) => openNew(to) });
+  const tidying = useTidying({ at, tidyAll, close: act((id: string) => op("note.tidy_close", { id })), onRenamed: (to) => openNew(to) });
   const { tidy, renamed, starting, setStarting, offers, offer, madeFor, setMadeFor } = tidying;
   const gone = !!(at && detail && detail.fp !== null && snapshot && !pages.some((page) => page.id === at) && !isKnown(at) && !renamed);
   const listed = useMemo(() => new Set((todos ?? []).filter((todo) => todo.source?.kind === "note").map((todo) => todo.source!.ref)), [todos]);
@@ -249,11 +250,11 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
     tell.say({
       text: t("notes.kept.updated", { title: kept.page.split("/").pop()! }),
       look: () => void openPage(kept.page),
-      undo: async () => {
+      undo: act(async () => {
         const answer = await op("note.undo", { entry: kept.entry });
         if (answer.ok === false) tell.say({ text: t(UNDO_WHY[answer.reason ?? "changed"] ?? "notes.undo.changed") });
         else if (at === kept.page) await quietly(reload(kept.page), "refresh");
-      },
+      }),
     });
   });
   useEffect(() => {
@@ -289,7 +290,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
     if (at) setOpen((was) => new Set([...was, ...pagesAbove(at)]));
   }, [at]);
   // Leaving a page made here and never touched: it is not kept (the home node checks it is as it was made).
-  const discard = useEffectEvent((id: string) => void op("note.discard", { id }));
+  const discard = useEffectEvent((id: string) => void quietly(op("note.discard", { id }), "housekeeping"));
   useEffect(() => () => {
     if (at && made.current.delete(at) && !touched.current.has(at)) discard(at);
   }, [at]);
@@ -370,7 +371,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
   };
 
   const madeHere = made;
-  const newPage = async (parent: string | null, text?: string, name?: string) => {
+  const newPage = act(async (parent: string | null, text?: string, name?: string) => {
     await editor.current?.flush();
     const made = await op("note.create", { parent, title: name ?? t("notes.untitled") });
     if (!made.id) { tell.failed(refusal(made)); return; }
@@ -381,21 +382,21 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
     }
     if (parent) setOpen((was) => new Set(was).add(parent));
     openNew(made.id);
-  };
+  });
 
   /** Words pasted onto Recent: a new page for them, which pastes them in as it opens (NoteEditor `paste`). */
-  const pasteNew = async (text: string) => {
+  const pasteNew = act(async (text: string) => {
     const made = await op("note.create", { parent: null, title: t("notes.untitled") });
     if (!made.id) { tell.failed(refusal(made)); return; }
     touched.current.add(made.id);
     pending.current = { page: made.id, text };
     openNew(made.id);
-  };
+  });
 
   /** "Tidy into a note": the page as it is saved now goes to the model (the home node starts it, with a permit for
    * exactly this version). With a file or words added to a page of the user's own notes (what the line offered, or
    * `with`), the page is tidied with them (docs/design/notes-study.md 3). */
-  const tidyNow = async (with_?: Pasted) => {
+  const tidyNow = act(async (with_?: Pasted) => {
     if (!detail || starting) return;
     const id = detail.id;
     const offered = with_ ?? offers[id];
@@ -404,38 +405,45 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
     if (!fp) return;
     setStarting({ page: id, id: null });
     tidying.setNote(null);
-    const answer = await notes.tidy({
-      library: detail.library, id, fp,
-      ...(offered?.file ? { material: offered.file.path } : {}), ...(offered?.added !== undefined ? { pasted: offered.added } : {}),
-      ...(offered?.again ? { again: true } : {}),
-    });
-    if (answer?.ok) {
+    let answer: TidyStart;
+    try {
+      answer = await notes.tidy({
+        library: detail.library, id, fp,
+        ...(offered?.file ? { material: offered.file.path } : {}), ...(offered?.added !== undefined ? { pasted: offered.added } : {}),
+        ...(offered?.again ? { again: true } : {}),
+      });
+    } catch (error) {
+      setStarting(null);
+      tell.failed(error);
+      return;
+    }
+    if (answer.ok) {
       // Known by its id from here on: finished quickly, it may come back already under the page's new name.
       tidying.follow({ id: answer.id, page: id });
       setStarting({ page: id, id: answer.id });
       return;
     }
     setStarting(null);
-    if (answer?.reason === "web_off") { offer(id, null); tidying.setNote({ page: id, text: t("notes.tidy.webOff") }); }
-    else if (answer?.reason === "unreadable" && offered?.file) { offer(id, null); tidying.setNote({ page: id, text: t("notes.study.unreadable", { name: offered.file.name }) }); }
-    else if (answer?.reason === "own") { offer(id, null); tell.say({ text: t("notes.study.againOwn") }); }
-    else tell.say({ text: t(answer?.reason === "changed" ? "notes.tidy.changed" : answer ? "notes.failed" : "notes.offline") });
-  };
+    if (answer.reason === "web_off") { offer(id, null); tidying.setNote({ page: id, text: t("notes.tidy.webOff") }); }
+    else if (answer.reason === "unreadable" && offered?.file) { offer(id, null); tidying.setNote({ page: id, text: t("notes.study.unreadable", { name: offered.file.name }) }); }
+    else if (answer.reason === "own") { offer(id, null); tell.say({ text: t("notes.study.againOwn") }); }
+    else tell.say({ text: t(answer.reason === "changed" ? "notes.tidy.changed" : "notes.failed") });
+  });
 
   /** A file put in a page of the user's words, explained on a page of its own under it instead of merged in: a batch
    * of one, so its line is the queue's (Batch.tsx). */
-  const explainNew = async () => {
+  const explainNew = act(async () => {
     const file = at ? offers[at]?.file : undefined;
     if (!detail || !file || starting) return;
     const go = async () => {
       const answer = await notes.batch({ library: detail.library, parent: detail.id, items: [{ path: file.path, title: guessTitle(file.name) }] });
-      if (answer?.ok) { offer(detail.id, null); return; }
-      tell.say({ text: answer?.reason === "too_many" ? t("notes.batch.tooMany", { n: 40 }) : t(answer ? "notes.failed" : "notes.offline") });
+      if (answer.ok) { offer(detail.id, null); return; }
+      tell.say({ text: answer.reason === "too_many" ? t("notes.batch.tooMany", { n: 40 }) : t("notes.failed") });
     };
     await go();
-  };
+  });
 
-  const batch = useBatch({ library: snapshot?.library.id ?? null, pages, say: (text) => tell.say({ text }) });
+  const batch = useBatch({ library: snapshot?.library.id ?? null, pages, say: (text) => tell.say({ text }), failed: (error) => tell.failed(error) });
   const connect = useConnect({ pages: yours, line, library: snapshot?.library.id, notes, connects: snapshot?.connects ?? [], at, onOpen: (id) => void openPage(id) });
   /** "Import" (notes-study.md 4.2): files and addresses to explain, and where their pages go. */
   const [importing, setImporting] = useState(false);
@@ -447,10 +455,10 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
   });
 
   /** Stop: the permit goes first, so nothing can be written from this moment; then the run is told to end. */
-  const stopTidy = async (state: TidyState) => {
+  const stopTidy = act(async (state: TidyState) => {
     await op("note.tidy_close", { id: state.id });
     if (state.run) await api.cancel(state.run).catch((error: unknown) => tell.failed(error, { retry: () => void stopTidy(state) }));
-  };
+  });
 
   const showOriginal = async (entry: string) => {
     let found: { text?: string; error?: string };
@@ -460,7 +468,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
   };
 
   /** Takes a tidying back, or puts in one that was held: the page may have another name afterwards. */
-  const settleTidy = async (name: "note.tidy_undo" | "note.tidy_apply", state: TidyState) => {
+  const settleTidy = act(async (name: "note.tidy_undo" | "note.tidy_apply", state: TidyState) => {
     if (!detail) return;
     await editor.current?.flush();
     const answer = await op(name, { id: state.id });
@@ -471,10 +479,10 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
     if (answer.id !== detail.id) openNew(answer.id);
     else await quietly(reload(detail.id), "refresh");
     refreshHistory();
-  };
+  });
 
   /** Takes back the page the assistant made from what was said in the bar; pasted words go back to the bar. */
-  const unmake = async () => {
+  const unmake = act(async () => {
     if (!detail) return;
     const id = detail.id;
     const entries = await api.query<HistoryEntry[]>("note.history", { id });
@@ -484,30 +492,31 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
     setMadeFor(null);
     go("note.list");
     tell.say({ text: t(pastedWords.giveBack() ? "notes.tidy.unmadeBack" : "notes.tidy.unmade") });
-  };
+  });
 
-  const rename = async () => {
+  const rename = act(async () => {
     if (!detail || !page || page.zirma) return;
     const next = title.trim();
     if (!next || next === detail.title) { setTitle(detail.title); return; }
     await editor.current?.flush();
-    const moved = await op("note.move", { id: detail.id, title: next });
+    // A rename that did not get through leaves the title as it is.
+    const moved = await op("note.move", { id: detail.id, title: next }).catch((error: unknown) => { setTitle(detail.title); throw error; });
     if (!moved.id) { setTitle(detail.title); (moved.code === "exists" ? tell.say({ text: t("notes.renameExists") }) : tell.failed(refusal(moved))); return; }
     // A file name cannot hold some characters: say so when the title had any, instead of changing it quietly.
     const became = moved.id.split("/").pop()!;
     if (became !== next) { setTitle(became); tell.say({ text: t("notes.titleCleaned", { title: became }) }); }
     openNew(moved.id);
-  };
+  });
 
-  const setIcon = async (icon: string | null) => {
+  const setIcon = act(async (icon: string | null) => {
     if (!detail) return;
     setMenu(null);
     await editor.current?.flush();
     await op("note.icon", { id: detail.id, icon });
-    await reload(detail.id);
-  };
+    await quietly(reload(detail.id), "refresh");
+  });
 
-  const remove = async () => {
+  const remove = act(async () => {
     if (!detail) return;
     setMenu(null);
     await editor.current?.flush();
@@ -517,16 +526,16 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
     go("note.list");
     tell.say({
       text: t("notes.deleted", { title: name }),
-      undo: async () => {
+      undo: act(async () => {
         const entries = await api.query<HistoryEntry[]>("note.history", { id });
         const entry = entries.find((one) => one.kind === "delete" && !one.undone);
         if (entry) await op("note.undo", { entry: entry.id });
         openNew(id);
-      },
+      }),
     });
-  };
+  });
 
-  const flip = async (entry: HistoryEntry) => {
+  const flip = act(async (entry: HistoryEntry) => {
     if (!detail) return;
     await editor.current?.flush();
     const answer = await op("note.undo", { entry: entry.id, redo: entry.undone });
@@ -535,10 +544,10 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
     if (entry.kind === "create" && answer.ok && !entry.undone) { go("note.list"); return; }
     await quietly(reload(detail.id), "refresh");
     refreshHistory();
-  };
+  });
 
   /** Moves the page (with the pages under it) under another page, or to the top. Links that would lose it follow. */
-  const move = async (parent: string | null) => {
+  const move = act(async (parent: string | null) => {
     if (!detail) return;
     setMenu(null);
     await editor.current?.flush();
@@ -547,15 +556,15 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
     tell.say({ text: parent ? t("notes.moved", { to: parent.split("/").pop()! }) : t("notes.movedTop") });
     if (parent) setOpen((was) => new Set(was).add(parent));
     openNew(moved.id);
-  };
+  });
 
-  const showMarkdown = async () => {
+  const showMarkdown = act(async () => {
     if (!detail) return;
     setMenu(null);
     await editor.current?.flush();
     const found = await api.query<PageDetail>("note.page", { id: detail.id });
     setSheet({ path: `${snapshot?.library.root ?? ""}/${detail.id}.md`, text: found.text });
-  };
+  });
 
   // Asking about selected words (notes-zirma.md 2.4, 2.6): explain, translate or ask; the answer shows under the words,
   // and a change Zirma proposes shows where they are. The words stay marked while the answer is open or a change to
@@ -580,48 +589,51 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
   const edits = useMemo(() => [...(detail?.suggestions ?? []).filter((one) => one.kind === "edit"), ...proposed], [detail, proposed]);
 
   /** The user's yes or no to one of the assistant's suggestions. A yes can be taken back from the line at the foot. */
-  const decide = async (suggestion: Suggestion, accept: boolean) => {
+  const decide = act(async (suggestion: Suggestion, accept: boolean) => {
     await editor.current?.flush();
     if (suggestion.id.startsWith(PROPOSAL)) {
       const id = suggestion.id.slice(PROPOSAL.length).split("#")[0];
       try {
         const { proposal } = await (accept ? api.accept(id) : api.decline(id));
         if (accept) tell.say({ text: t(proposal.outcome?.error ? "notes.sug.stale" : "notes.sug.done") });
-      } catch { tell.say({ text: t("notes.sug.stale") }); }
+      } catch (error) {
+        if (failureKind(error) === "refused") tell.say({ text: t("notes.sug.stale") });
+        else tell.failed(error);
+      }
       if (detail) await quietly(reload(detail.id), "refresh");
       return;
     }
     const answer = await op("note.suggestion", { id: suggestion.id, accept });
     if (answer.ok === false) tell.say({ text: t("notes.sug.stale") });
-    else if (accept) tell.say({ text: t("notes.sug.done"), ...(answer.entry ? { undo: async () => { await op("note.undo", { entry: answer.entry }); if (detail) await quietly(reload(answer.id ?? detail.id), "refresh"); } } : {}) });
+    else if (accept) tell.say({ text: t("notes.sug.done"), ...(answer.entry ? { undo: act(async () => { await op("note.undo", { entry: answer.entry }); if (detail) await quietly(reload(answer.id ?? detail.id), "refresh"); }) } : {}) });
     if (answer.ok && accept && suggestion.kind === "move" && answer.id && answer.id !== detail?.id) { openNew(answer.id); return; }
     if (detail) await quietly(reload(detail.id), "refresh");
-  };
+  });
 
-  const rejectLine = async (index: number, words: string) => {
+  const rejectLine = act(async (index: number, words: string) => {
     if (!detail) return;
     const answer = await op("note.reject", { id: detail.id, index, words });
     if (answer.ok === false) tell.say({ text: t("notes.undo.changed") });
-    else tell.say({ text: t("notes.kept.removed"), ...(answer.entry ? { undo: async () => { await op("note.undo", { entry: answer.entry }); await quietly(reload(detail.id), "refresh"); } } : {}) });
+    else tell.say({ text: t("notes.kept.removed"), ...(answer.entry ? { undo: act(async () => { await op("note.undo", { entry: answer.entry }); await quietly(reload(detail.id), "refresh"); }) } : {}) });
     await quietly(reload(detail.id), "refresh");
-  };
+  });
 
-  const adopt = async () => {
+  const adopt = act(async () => {
     if (!detail) return;
     setMenu(null);
     const answer = await op("note.adopt", { id: detail.id });
     if (!answer.id) { tell.failed(refusal(answer)); return; }
-    tell.say({ text: t("notes.kept.adopted", { title: detail.title }), ...(answer.entry ? { undo: async () => { await op("note.undo", { entry: answer.entry }); openNew(detail.id); } } : {}) });
+    tell.say({ text: t("notes.kept.adopted", { title: detail.title }), ...(answer.entry ? { undo: act(async () => { await op("note.undo", { entry: answer.entry }); openNew(detail.id); }) } : {}) });
     openNew(answer.id);
-  };
+  });
 
-  const giveBack = async () => {
+  const giveBack = act(async () => {
     if (!detail) return;
     const answer = await op("note.return", { id: detail.id });
     if (answer.ok === false) { tell.failed(refusal(answer)); return; }
     tell.say({ text: t("notes.kept.returned") });
     if (answer.id) await quietly(reload(detail.id), "refresh"); else go("note.list");
-  };
+  });
 
   const toggle = (id: string) => setOpen((was) => { const next = new Set(was); if (!next.delete(id)) next.add(id); return next; });
 
@@ -630,7 +642,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
   // its place there.
   const [held, setHeld] = useState<string | null>(null);
   const [over, setOver] = useState<TreeDrag["over"]>(null);
-  const dropPage = async () => {
+  const dropPage = act(async () => {
     const id = held, target = over;
     setHeld(null);
     setOver(null);
@@ -654,7 +666,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
     setPlaced({ parent, ids: siblings });
     const answer = await op("note.order", { parent, ids: siblings });
     if (answer.error) { setPlaced(null); tell.failed(refusal(answer)); }
-  };
+  });
   const drag: TreeDrag = {
     held, over,
     start: setHeld,
@@ -681,11 +693,11 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
   // window knows (a page the assistant just made, something just pasted).
   const tidyLine = !detail || detail.id !== at ? null
     : tidy?.state === "running" || (starting?.page === at && !renamed) ? <TidyLine kind="running" merging={!!(tidy?.material || tidy?.pasted || offers[at]?.file || offers[at]?.added !== undefined)}
-        explaining={tidy?.mode === "explain" && tidy.material ? fileName(tidy.material) : !tidy && offers[at]?.explain ? offers[at]?.file?.name : undefined} onStop={() => { if (tidy) void stopTidy(tidy); else if (starting?.id) void op("note.tidy_close", { id: starting.id }).then(() => setStarting(null)); }} />
-    : tidy?.state === "done" ? <TidyLine kind="done" state={tidy} onOriginal={() => { if (tidy.entry) void showOriginal(tidy.entry); }} onUndo={() => void settleTidy("note.tidy_undo", tidy)} onClose={() => void op("note.tidy_close", { id: tidy.id })} />
-    : tidy?.state === "held" ? <TidyLine kind="held" altered={tidy.altered} explain={tidy.mode === "explain"} onDecline={() => void op("note.tidy_close", { id: tidy.id })} onApply={() => void settleTidy("note.tidy_apply", tidy)}
+        explaining={tidy?.mode === "explain" && tidy.material ? fileName(tidy.material) : !tidy && offers[at]?.explain ? offers[at]?.file?.name : undefined} onStop={() => { if (tidy) void stopTidy(tidy); else if (starting?.id) void act(async (id: string) => { await op("note.tidy_close", { id }); setStarting(null); })(starting.id); }} />
+    : tidy?.state === "done" ? <TidyLine kind="done" state={tidy} onOriginal={() => { if (tidy.entry) void showOriginal(tidy.entry); }} onUndo={() => void settleTidy("note.tidy_undo", tidy)} onClose={() => void act(op)("note.tidy_close", { id: tidy.id })} />
+    : tidy?.state === "held" ? <TidyLine kind="held" altered={tidy.altered} explain={tidy.mode === "explain"} onDecline={() => void act(op)("note.tidy_close", { id: tidy.id })} onApply={() => void settleTidy("note.tidy_apply", tidy)}
         onLook={() => { const look = () => void api.query<{ text?: string }>("note.held", { id: tidy.id }).then((found) => { if (found.text !== undefined) setSheet({ path: t("notes.tidy.heldTitle"), text: found.text }); }).catch((error: unknown) => tell.failed(error, { retry: look })); look(); }} />
-    : tidy?.state === "failed" ? <TidyLine kind="failed" onAgain={() => void tidyNow()} onClose={() => void op("note.tidy_close", { id: tidy.id })} />
+    : tidy?.state === "failed" ? <TidyLine kind="failed" onAgain={() => void tidyNow()} onClose={() => void act(op)("note.tidy_close", { id: tidy.id })} />
     : tidying.note?.page === at ? <TidyLine kind="note" text={tidying.note.text} onClose={() => tidying.setNote(null)} />
     : madeFor?.page === at ? <TidyLine kind="made" pasted={madeFor.pasted} onUndo={() => void unmake()} onClose={() => setMadeFor(null)} />
     : offers[at] ? <TidyLine kind="offer" pasted={offers[at]} first={!snapshot?.tidied} busy={!!starting} onTidy={() => void tidyNow()} onSkip={() => offer(at, null)} onRules={(kind) => setRulesOpen(kind)} onExplainNew={() => void explainNew()} />
@@ -696,11 +708,11 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
   const batchRecent = !at ? (snapshot?.batches ?? []).findLast((one) => one.page === "") : undefined;
   const batchLine = (state: BatchState) => (
     <BatchLine state={state}
-      onStop={() => void op("note.batch_stop", { id: state.id }).then((answer) => { const run = (answer as { run?: string | null }).run; if (run) void api.cancel(run).catch((error: unknown) => tell.failed(error)); })}
-      onGo={() => void op("note.batch_go", { id: state.id })}
-      onUndo={() => void op("note.batch_undo", { id: state.id }).then((answer) => { if ((answer as { ok?: boolean }).ok) tell.say({ text: t("notes.batch.undone", { n: (answer as { pages?: number }).pages ?? 0 }) }); })}
-      onClose={() => void op("note.batch_close", { id: state.id })}
-      onRetry={(index) => void op("note.batch_retry", { id: state.id, index })}
+      onStop={() => void act(async () => { const { run } = await op("note.batch_stop", { id: state.id }) as { run?: string | null }; if (run) await api.cancel(run); })()}
+      onGo={() => void act(op)("note.batch_go", { id: state.id })}
+      onUndo={() => void act(async () => { const answer = await op("note.batch_undo", { id: state.id }) as { ok?: boolean; pages?: number }; if (answer.ok) tell.say({ text: t("notes.batch.undone", { n: answer.pages ?? 0 }) }); })()}
+      onClose={() => void act(op)("note.batch_close", { id: state.id })}
+      onRetry={(index) => void act(op)("note.batch_retry", { id: state.id, index })}
       onOpen={(id) => void openPage(id)} />
   );
   // 规整's bar lives above the tree; where the tree is folded into a drawer (a phone, a narrow window), it is on the page
@@ -919,7 +931,8 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
                 onBatch={detail.zirma ? undefined : (files) => void files.then((all) => batch.open({ parent: detail.id, files: all }))}
                 onAsk={line ? answer.ask : undefined} onAskPage={line ? () => line.focus() : undefined} asked={askingHere} answer={answer.host} onLetGo={answer.close}
                 onSubpage={async () => {
-                  const made = await op("note.create", { parent: detail.id, title: t("notes.untitled") });
+                  const made = await op("note.create", { parent: detail.id, title: t("notes.untitled") }).catch((error: unknown) => { tell.failed(error); return null; });
+                  if (!made) return null;
                   if (!made.id) { tell.failed(refusal(made)); return null; }
                   setOpen((was) => new Set(was).add(detail.id));
                   return made.id;
@@ -929,7 +942,10 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
                   listed,
                   put: (ref, words) => {
                     void api.op("todo.add", { title: words.slice(0, 500), source: { kind: "note", ref, label: detail.title } })
-                      .then(() => tell.say({ text: t("notes.putInTodo") }), (error: unknown) => tell.failed(error));
+                      .then(({ result }) => {
+                        const refused = result as { error?: string; code?: string } | null;
+                        if (refused?.error) tell.failed(refusal(refused)); else tell.say({ text: t("notes.putInTodo") });
+                      }, (error: unknown) => tell.failed(error));
                   },
                 }}
                 onLink={(target) => {

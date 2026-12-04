@@ -10,6 +10,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, statSync } from "node:fs";
 import { newId } from "@zirma/core";
 import { plainLines } from "./terminals.ts";
+import { userShell } from "./user-shell.ts";
 
 export interface ProcessInfo {
   id: string;
@@ -73,9 +74,7 @@ export class Processes {
     const ended = mine.filter((entry) => entry.exit !== null);
     for (const old of ended.slice(0, Math.max(0, ended.length - KEEP_ENDED + 1))) this.#all.delete(old.id);
 
-    const shell = process.env.SHELL && existsSync(process.env.SHELL) ? process.env.SHELL : "/bin/zsh";
-    const env: Record<string, string> = {};
-    for (const [key, value] of Object.entries(process.env)) if (value !== undefined && !/^(ZIRMA_|ISOCLINE_|ALFRED_|ELECTRON_)/.test(key)) env[key] = value;
+    const { shell, env } = userShell();
     // No terminal to answer a prompt; colours are left to the tool (most turn them off without a terminal).
     Object.assign(env, { CI: env.CI ?? "", FORCE_COLOR: "0", BROWSER: "none" });
     // A login shell for the user's PATH (the home node may have a bare one), detached into its own process group.
