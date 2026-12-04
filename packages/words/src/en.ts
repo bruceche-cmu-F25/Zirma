@@ -131,6 +131,8 @@ export const en: Record<keyof typeof zh, string> = {
   "conv.nextVersion": "Next version",
   "conv.toLatest": "Jump to latest",
   "md.copyCode": "Copy",
+  "md.task.done": "Done",
+  "md.task.open": "Not done",
   "conv.copyManually": "Select the text to copy it manually",
   "conv.selectionActions": "Selected text actions",
   "conv.copySelection": "Copy",

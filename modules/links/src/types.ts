@@ -103,8 +103,6 @@ export interface AutoFileState {
 }
 
 export interface LinksSnapshot {
-  /** This home node accepts a separate sharedTitle on link.save; older nodes accept the original share caption in note. */
-  sharedTitles?: true;
   places: Place[];
   folders?: PlaceFolder[];
   /** Newest first. */

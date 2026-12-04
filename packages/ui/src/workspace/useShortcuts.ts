@@ -1,7 +1,6 @@
 import { useEffect } from "react";
 import type { PageDef } from "../shell/pages.tsx";
-
-const editable = (target: EventTarget | null) => target instanceof HTMLElement && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
+import { isEditable } from "../editable.ts";
 
 /** The workspace's keys: ⌘K search (Spotlight-like), anywhere; ⌘J talk to Zirma; ⌘. Zirma's panel; ⌘\ the sidebar;
  * ⌘, Settings; ⌥1–9 the pages (not while typing). None while `off` (the first run is in front). */
@@ -28,7 +27,7 @@ export function useShortcuts({ off, pages, togglePalette, talk, toggleZirma, tog
       if (mod && key === ".") return run(toggleZirma);
       if (mod && key === "\\") return run(toggleNav);
       if (mod && key === ",") return run(() => goPage("core.settings"));
-      if (event.altKey && !mod && /^Digit[1-9]$/.test(event.code) && !editable(event.target)) {
+      if (event.altKey && !mod && /^Digit[1-9]$/.test(event.code) && !isEditable(event.target)) {
         const page = pages[Number(event.code.slice(5)) - 1];
         if (page) run(() => goPage(page.key));
       }

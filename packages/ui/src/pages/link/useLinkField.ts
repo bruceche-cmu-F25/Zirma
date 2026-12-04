@@ -3,7 +3,6 @@
 import { useMemo, useState } from "react";
 import { classify, parseLinkPaste } from "@zirma/module-links/url";
 import { searchItems, searchWords, type Item, type Tree } from "./linkTree.ts";
-import { linkSaveFields } from "./linkShareCompat.ts";
 import type { useOp } from "./linkControls.tsx";
 
 /** The category a new link goes under: one of the user's (or none, ""), or a new one by name. */
@@ -31,10 +30,14 @@ export interface LinkField {
   here(): void;
 }
 
-export function useLinkField({ tree, node, items, pathOf, sharedTitles, op }: {
+/** What link.save is sent for a paste: the address, the title a platform's share carried (the home node keeps it as
+ * the clip's title until a better one is given), and the user's own words around it. */
+export function linkSaveFields(paste: NonNullable<ReturnType<typeof parseLinkPaste>>) {
+  return { url: paste.url, ...(paste.title ? { sharedTitle: paste.title } : {}), ...(paste.note ? { note: paste.note } : {}) };
+}
+
+export function useLinkField({ tree, node, items, pathOf, op }: {
   tree: Tree; node: string; items: Item[]; pathOf(item: Item): string;
-  /** The home node keeps a shared page's own title (linkShareCompat.ts). */
-  sharedTitles: true | undefined;
   op: ReturnType<typeof useOp>;
 }): LinkField {
   const [draft, setDraft] = useState("");
@@ -57,7 +60,7 @@ export function useLinkField({ tree, node, items, pathOf, sharedTitles, op }: {
     save() {
       if (!found || op.busy) return;
       const where = "topic" in pick ? { topic: pick.topic } : pick.topicId ? { topicId: pick.topicId } : tree.byId.has(node) ? { topicId: node } : {};
-      void op.run("link.save", { ...linkSaveFields(draft, found, sharedTitles), ...where }, () => { setDraft(""); setPick({ topicId: "" }); });
+      void op.run("link.save", { ...linkSaveFields(found), ...where }, () => { setDraft(""); setPick({ topicId: "" }); });
     },
     scoped: searching && !scopeAll && node !== "all" && node !== "recent",
     everywhere: () => setScopeAll(true),

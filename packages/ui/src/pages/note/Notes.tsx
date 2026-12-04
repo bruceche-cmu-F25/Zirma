@@ -5,7 +5,7 @@
 import { Fragment, useEffect, useEffectEvent, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { CoreEvent, Proposal, Run } from "@zirma/protocol";
-import type { BatchState, HistoryEntry, NotePage, NotesSnapshot, PageDetail, Suggestion, TidyStart, TidyState } from "@zirma/module-notes/types";
+import type { BatchState, HistoryEntry, NoteOp, NotePage, NotesSnapshot, PageDetail, Suggestion, TidyStart, TidyState } from "@zirma/module-notes/types";
 import { PAGE_ICONS } from "@zirma/module-notes/types";
 import { useClient } from "../../client.tsx";
 import { useNotesAddresses } from "./addresses.ts";
@@ -31,6 +31,7 @@ import { useAnswer } from "./answer.tsx";
 import { useAct, useTell } from "../../shell/Tell.tsx";
 import { failureKind, quietly, refusal } from "../../failure.ts";
 import { ReadFailed } from "../../shell/ReadFailed.tsx";
+import { isEditable } from "../../editable.ts";
 import "../../shell/side-tree.css";
 import "./notes.css";
 
@@ -42,9 +43,9 @@ const GOING = new Set<Run["state"]>(["queued", "running", "cancelling"]);
 type OpAnswer = { error?: string; code?: string; id?: string; ok?: boolean; reason?: string; entry?: string | null };
 
 /** A notes op, answered with its result alone. */
-function useOp(): (name: string, input: unknown) => Promise<OpAnswer> {
+function useOp(): (name: NoteOp, input: unknown) => Promise<OpAnswer> {
   const api = useClient();
-  return async (name, input) => ((await api.op(name as never, input)).result ?? {}) as OpAnswer;
+  return async (name, input) => ((await api.op(name, input)).result ?? {}) as OpAnswer;
 }
 
 const byTime = (a: NotePage, b: NotePage) => b.mtime - a.mtime;
@@ -162,8 +163,6 @@ function historyLine(entry: HistoryEntry): string {
 }
 
 const UNDO_WHY: Record<string, Parameters<typeof t>[0]> = { changed: "notes.undo.changed", gone: "notes.undo.gone", exists: "notes.undo.exists", not_undoable: "notes.undo.changed" };
-
-const isField = (target: EventTarget | null) => target instanceof HTMLElement && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
 
 export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, proposals, line }: {
   snapshot: NotesSnapshot | undefined; item: string | null; go(page: string, item?: string): void; side?: HTMLElement | null;
@@ -301,7 +300,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
   useEffect(() => {
     if (at) return;
     const onPaste = (event: ClipboardEvent) => {
-      if (isField(event.target) || event.clipboardData?.files.length) return;
+      if (isEditable(event.target) || event.clipboardData?.files.length) return;
       const text = event.clipboardData?.getData("text/plain")?.trim();
       if (!text) return;
       event.preventDefault();

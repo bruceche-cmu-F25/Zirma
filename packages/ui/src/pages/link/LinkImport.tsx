@@ -12,11 +12,12 @@ import { useClient } from "../../client.tsx";
 import { Pop } from "../../shell/Pop.tsx";
 import { Select } from "../../shell/Select.tsx";
 import { Icon } from "../../shell/icons.tsx";
+import { siteOf } from "../../site.ts";
 import { t } from "../../i18n/index.ts";
 import { useProblem } from "../../shell/Problem.tsx";
 import { refusal } from "../../failure.ts";
 
-const host = (url: string) => { try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return url; } };
+const host = (url: string) => siteOf(url) ?? url;
 
 export function ImportBookmarks({ topics, areas, onClose, onDone }: {
   topics: Topic[]; areas: Area[]; onClose(): void; onDone(result: { importId: string; added: number; filed: number }): void;

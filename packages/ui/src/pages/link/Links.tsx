@@ -17,7 +17,6 @@ import { TreeNav } from "./LinksTree.tsx";
 import { PlaceCard } from "./LinkRows.tsx";
 import { ImportBookmarks } from "./LinkImport.tsx";
 import { Pop } from "../../shell/Pop.tsx";
-import { legacyShareClip } from "./linkShareCompat.ts";
 import { useOp } from "./linkControls.tsx";
 import { Places } from "./Places.tsx";
 import { AutoFileLine, useAutoFile } from "./LinkAutoFile.tsx";
@@ -29,7 +28,6 @@ import { linkItems } from "./model.tsx";
 import { linkNames } from "./names.ts";
 import { useFindKey, useNarrowPage } from "./pageHooks.ts";
 import { SaveField } from "./SaveField.tsx";
-import { store, stored } from "./storage.ts";
 import { useLinkField } from "./useLinkField.ts";
 import { useLinkFilter } from "./useLinkFilter.ts";
 import { useLinkPlace } from "./useLinkPlace.ts";
@@ -38,14 +36,14 @@ import { NodeView, Overview, Results } from "./views.tsx";
 import "./links-page.css";
 import "./links-tree.css";
 import { useProblem } from "../../shell/Problem.tsx";
+import { storedJson, storeJson } from "../../stored.ts";
 
 const TREE_HIDDEN_KEY = "zirma.links.treeHidden";
 
 /** `side`: the app sidebar's slot while it has room (PageDef.side). The category tree goes there, as Notes' page tree
  * does (links.md §4.10.8); without it the tree stays inside the page. */
 export function Links({ snapshot, fresh, areas, focus, onFocused, side }: { snapshot: LinksSnapshot | undefined; fresh: ReadonlySet<string>; areas: Area[]; focus?: string | null; onFocused?(): void; side?: HTMLElement | null }) {
-  const { places = [], folders = [], clips: rawClips = [], topics = [] } = snapshot ?? {};
-  const clips = useMemo(() => snapshot?.sharedTitles ? rawClips : rawClips.map(legacyShareClip), [rawClips, snapshot?.sharedTitles]);
+  const { places = [], folders = [], clips = [], topics = [] } = snapshot ?? {};
   const [error, setError] = useProblem();
   const op = useOp(setError);
   const { say } = useTell();
@@ -57,14 +55,14 @@ export function Links({ snapshot, fresh, areas, focus, onFocused, side }: { snap
   const place = useLinkPlace(tree, names);
   const { node, view } = place;
   const filter = useLinkFilter();
-  const field = useLinkField({ tree, node, items, pathOf: (item: Item) => names.pathText(item.topicId), sharedTitles: snapshot?.sharedTitles, op });
+  const field = useLinkField({ tree, node, items, pathOf: (item: Item) => names.pathText(item.topicId), op });
   const { searching, matches } = field;
   const autoFile = useAutoFile(snapshot?.autoFile, setError, sayText);
 
   const [opened, setOpened] = useState<string | null>(null);
   const [expandedShelf, setExpandedShelf] = useState(false);
   const [importing, setImporting] = useState(false);
-  const [treeHidden, setTreeHidden] = useState(() => stored(TREE_HIDDEN_KEY, false));
+  const [treeHidden, setTreeHidden] = useState(() => storedJson(TREE_HIDDEN_KEY) === true);
   const page = useRef<HTMLElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const narrow = useNarrowPage(page);
@@ -113,7 +111,7 @@ export function Links({ snapshot, fresh, areas, focus, onFocused, side }: { snap
             <LinksHead place={place} go={go} drill={drill} searching={searching}
               count={node === "all" ? items.length : node === "recent" ? treeCounts.get("recent") : inNode(tree, node, items).length}
               autoFile={{ state: snapshot?.autoFile, busy: autoFile.busy, press: autoFile.press }} onImport={() => setImporting(true)}
-              treeToggle={!narrow && !side ? { shown: showTree, toggle: () => { setTreeHidden(showTree); store(TREE_HIDDEN_KEY, showTree); } } : undefined} />
+              treeToggle={!narrow && !side ? { shown: showTree, toggle: () => { setTreeHidden(showTree); storeJson(TREE_HIDDEN_KEY, showTree); } } : undefined} />
             {!searching && <AutoFileLine state={snapshot?.autoFile} onError={setError} onSaid={sayText} />}
             {searching ? <Results board={board} node={node} words={field.words} matches={matches} scoped={field.scoped} onEverywhere={field.everywhere} />
               : node === "all" ? <Overview board={board} shelf={{ expanded: expandedShelf, toggle: () => setExpandedShelf(!expandedShelf) }} />

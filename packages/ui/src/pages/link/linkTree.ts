@@ -3,6 +3,7 @@
 import type { Clip, LinkType, Place, Topic } from "@zirma/module-links/types";
 import { topicChain, topicTree, under, type TopicTree } from "@zirma/module-links/tree";
 import type { ImportProposal, ProposedNode } from "@zirma/module-links/bookmarks";
+import { storedJson, storeJson } from "../../stored.ts";
 
 /** A place or a clip, as one row. Places count as a type of their own: a site. */
 export type Item = { kind: "place"; id: string; title: string; url: string; topicId?: string; type: "site"; place: Place }
@@ -55,6 +56,12 @@ export function inNode(tree: Tree, node: Node, items: readonly Item[]): Item[] {
 
 /** Newly saved and not looked at: the clips the page puts first. */
 export const isRecent = (clip: Clip, now = Date.now()) => clip.fetch === "pending" || (clip.state === "unread" && now - Date.parse(clip.savedAt) < 7 * 86_400_000);
+
+/** The videos not yet watched, which the overview shows together once there are two or more. */
+export function watchShelf(clips: Clip[]): Clip[] {
+  const unwatched = clips.filter((clip) => clip.type === "video" && clip.state === "unread");
+  return unwatched.length >= 2 ? unwatched : [];
+}
 
 /** How many items sit at or below each node. */
 export function counts(tree: Tree, items: readonly Item[]): Map<string, number> {
@@ -112,10 +119,11 @@ export type View = "list" | "grid";
 const VIEW_KEY = "zirma.links.view";
 /** Each node remembers its own view on this device; list unless the user changed it. */
 export function readViews(): Record<string, View> {
-  try { const value = JSON.parse(localStorage.getItem(VIEW_KEY) ?? "{}"); return value && typeof value === "object" ? value : {}; } catch { return {}; }
+  const value = storedJson(VIEW_KEY);
+  return value && typeof value === "object" ? value as Record<string, View> : {};
 }
 export function writeViews(views: Record<string, View>): void {
-  try { localStorage.setItem(VIEW_KEY, JSON.stringify(views)); } catch { /* the choice just is not remembered */ }
+  storeJson(VIEW_KEY, views);
 }
 
 /** One proposed category joins another: its bookmarks go there; a category under it moves along, or, when the target

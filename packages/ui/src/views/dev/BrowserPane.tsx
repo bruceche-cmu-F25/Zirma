@@ -6,6 +6,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { desktop, type BrowserPaneState } from "../../desktop.ts";
 import { t } from "../../i18n/index.ts";
+import { stored, store } from "../../stored.ts";
 
 const LAST = "zirma.browser.last";
 
@@ -13,7 +14,7 @@ export function BrowserPane({ onClose }: { onClose(): void }) {
   const bridge = desktop?.browser;
   const place = useRef<HTMLDivElement>(null);
   const [state, setState] = useState<BrowserPaneState | null>(null);
-  const [draft, setDraft] = useState(() => { try { return localStorage.getItem(LAST) ?? ""; } catch { return ""; } });
+  const [draft, setDraft] = useState(() => stored(LAST) ?? "");
   const editing = useRef(false);
 
   // The app follows this rectangle: wherever it is laid out, that is where the browser is drawn.
@@ -50,7 +51,7 @@ export function BrowserPane({ onClose }: { onClose(): void }) {
   useEffect(() => bridge?.onState((next) => {
     setState(next);
     if (next.url && !editing.current) setDraft(next.url);
-    if (next.url) { try { localStorage.setItem(LAST, next.url); } catch { /* not remembered */ } }
+    if (next.url) store(LAST, next.url);
   }), [bridge]);
 
   if (!bridge) return null;
