@@ -781,7 +781,6 @@ html.desktop .dev-bar :is(button, .session-usage, .dev-where, h1) { -webkit-app-
 .dev-where small { font: .65rem var(--sans); color: var(--muted); }
 @container session-bar (max-width: 550px) { .dev-where small { display: none; } }
 .dev-where > span { overflow: hidden; text-overflow: ellipsis; }
-.dev-mode { margin-left: auto; padding: 1px 8px; border-radius: 999px; background: var(--wash); color: var(--muted); font-size: .6875rem; cursor: default; }
 .session-usage { flex: none; color: var(--muted); font: .75rem/1.4 var(--sans); }
 .session-usage summary, .session-usage.pending { display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 3px 6px; border-radius: 7px; }
 .session-usage.pending svg { width: 14px; height: 14px; }
