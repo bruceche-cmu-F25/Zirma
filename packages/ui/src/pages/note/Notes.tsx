@@ -727,11 +727,12 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
   const above = at && at.includes("/") && at.slice(0, at.lastIndexOf("/")) !== "zirma_notes" ? at.slice(0, at.lastIndexOf("/")) : null;
   const backLabel = above ? t("notes.back", { to: above.split("/").pop()! }) : t("notes.backRecent");
   const kids = page ? pagesUnder(pages, page.id, order) : [];
-  // The next page among the pages beside this one, of the same layer (the user's, or Zirma's), in the order chosen: up
-  // top on the right, so a series reads one page after another (one step back is the back button on the left).
+  // The previous and next page among the pages beside this one, of the same layer (the user's, or Zirma's), in the
+  // order chosen: up top on the right, so a series reads one page after another. One level up is on the left.
   const beside = page ? pagesUnder(pages, page.parent, order).filter((one) => one.zirma === page.zirma) : [];
   const here = page ? beside.findIndex((one) => one.id === page.id) : -1;
-  const next = here >= 0 ? beside[here + 1] ?? null : null;
+  const previous = here > 0 ? beside[here - 1] : null, next = here >= 0 ? beside[here + 1] ?? null : null;
+  const stepLabel = (to: NotePage | null, key: "previous" | "next") => to ? t(`notes.${key}To`, { to: to.title }) : t(`notes.${key}`);
 
   return (
     <section className="notes" aria-label={t("page.notes")} data-drawer={drawer || undefined} data-side={side ? "app" : undefined}>
@@ -761,8 +762,8 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
       <div className="nt-main" style={{ "--nt-text": `${textWidth ?? NORMAL_TEXT_WIDTH}px` } as CSSProperties}>
         <div className="nt-top"><div className="nt-top-in">
           {!side && <button type="button" className="nt-ib nt-only-narrow" onClick={() => setDrawer(true)} aria-label={t("notes.pages")}><Icon name="rail" /></button>}
-          {/* One step up: the page this one is in, or Recent from a page at the top. */}
-          {at && <button type="button" className="nt-ib nt-back" onClick={() => void openPage(above)} aria-label={backLabel} title={backLabel}><Icon name="back" /></button>}
+          {/* One level up: the page this one is in, or Recent from a page at the top. */}
+          {at && <button type="button" className="nt-ib nt-back" onClick={() => void openPage(above)} aria-label={backLabel} title={backLabel}><Icon name="up" /></button>}
           <div className="nt-crumbs">
             {crumbs.map((part, i) => {
               const id = crumbs.slice(0, i + 1).join("/");
@@ -771,7 +772,10 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
             })}
           </div>
           {at && <span className="nt-status" aria-live="polite">{save.kind === "saving" ? t("notes.saving") : ""}</span>}
-          {next && <button type="button" className="nt-next" onClick={() => void openPage(next.id)} aria-label={t("notes.nextTo", { to: next.title })} title={t("notes.nextTo", { to: next.title })}><span>{next.title}</span><Icon name="forward" /></button>}
+          {beside.length > 1 && <div className="nt-steps" role="group" aria-label={t("notes.steps")}>
+            <button type="button" className="nt-ib nt-prev" disabled={!previous} onClick={() => previous && void openPage(previous.id)} aria-label={stepLabel(previous, "previous")} title={stepLabel(previous, "previous")}><Icon name="back" /></button>
+            <button type="button" className="nt-ib nt-next" disabled={!next} onClick={() => next && void openPage(next.id)} aria-label={stepLabel(next, "next")} title={stepLabel(next, "next")}><Icon name="forward" /></button>
+          </div>}
           {at && <button type="button" className="nt-ib" onClick={() => setHistoryOpen((was) => !was)} aria-label={t("notes.history")} title={t("notes.history")} aria-pressed={historyOpen}><Icon name="history" /></button>}
           {at && <div className="nt-menu-wrap">
             <button type="button" className="nt-ib" onClick={() => setMenu(menu === "more" ? null : "more")} aria-label={t("notes.more")} aria-expanded={menu === "more"}><Icon name="more" /></button>

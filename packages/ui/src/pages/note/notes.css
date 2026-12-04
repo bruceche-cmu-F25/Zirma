@@ -42,11 +42,9 @@
 .nt-top-in { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 2px; padding: 0 50px; }
 .nt-ib { flex: none; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 8px; color: var(--muted); }
 .nt-ib:hover, .nt-ib[aria-pressed="true"] { background: var(--wash); color: var(--ink); }
-/* The next page beside this one, up top on the right: its title and an arrow, quiet like the icons beside it. */
-.nt-next { flex: 0 1 auto; min-width: 0; max-width: 220px; display: inline-flex; align-items: center; gap: 2px; height: 30px; padding: 0 4px 0 8px; border-radius: 8px; color: var(--muted); font-size: .8125rem; }
-.nt-next span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.nt-next svg { width: 14px; height: 14px; flex: none; }
-.nt-next:hover { background: var(--wash); color: var(--ink); }
+/* The previous and next page beside this one, up top on the right: a pair, apart from the buttons after it. */
+.nt-steps { flex: none; display: flex; margin-right: 6px; }
+.nt-steps .nt-ib:disabled { opacity: .35; background: none; }
 .nt-only-narrow { display: none; }
 .nt-crumbs { flex: 1; min-width: 0; display: flex; align-items: center; overflow: hidden; white-space: nowrap; color: var(--muted); font-size: .875rem; }
 .nt-crumb { min-width: 0; display: inline-flex; align-items: center; }
