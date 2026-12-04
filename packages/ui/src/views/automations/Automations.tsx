@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import type { Automation, Run, StateResponse } from "@zirma/protocol";
 import { type AutomationOptions } from "../../api.ts";
@@ -220,9 +220,11 @@ export function Automations({ state, side, onOpenConversation }: { state: StateR
   const open = adding ? null : automations.find((automation) => automation.id === picked) ?? automations[0]!;
   const pick = (id: string | null) => { lastPicked = id; setPicked(id); setListing(false); };
 
-  useEffect(() => {
+  // Measured before the first paint: a phone never shows the list and the open rule side by side for a frame.
+  useLayoutEffect(() => {
     const element = page.current;
     if (!element) return;
+    setNarrow(element.clientWidth < NARROW);
     const observer = new ResizeObserver(([entry]) => setNarrow(entry!.contentRect.width < NARROW));
     observer.observe(element);
     return () => observer.disconnect();
