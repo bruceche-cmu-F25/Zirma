@@ -10,6 +10,7 @@ import { createHash } from "node:crypto";
 import { EventEmitter } from "node:events";
 import type { DatabaseSync } from "node:sqlite";
 import { withCoreContext } from "./context.ts";
+import { recordAskedRefs } from "./refs.ts";
 import { CONVERSATION_ID, ConversationError, checkTuning, createConversation, requireOpenSession, recordUnreadReply, titleFrom, touchConversation, updateConversation, type Speed, type ThinkingLevel } from "./conversations.ts";
 import { appendEvent, isRunWork, readRunEvents, type CoreEvent } from "./events.ts";
 import { attachFiles } from "./files.ts";
@@ -353,6 +354,8 @@ export function submitRun(world: World, input: SubmitRunInput): { run: Run; repl
     const id = newId();
     db.prepare(`INSERT INTO core_runs (id, request_id, request_hash, conversation_id, goal, profile, state, created_at, updated_at, context, automation_id)
       VALUES (?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?)`).run(id, input.requestId, hash, conversationId, goal, input.profile, iso(now), iso(now), context ? JSON.stringify(context) : null, input.automationId ?? null);
+    // From what this message came with: a scope carried on from the first message was recorded then, under its own page.
+    recordAskedRefs(db, conversationId, asked, now);
     const run = load(db, id);
     const files = attachments.length ? attachFiles(db, attachments, run) : [];
     runEvent(db, run, "queued", now, { conversationId, ...(files.length ? { files: files.map((file) => ({ name: file.name, kind: file.kind })) } : {}) });

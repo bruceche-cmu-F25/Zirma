@@ -5,6 +5,7 @@ import { desktop } from "./desktop.ts";
 import { resumePush } from "./notices/push.ts";
 import { refreshMemory } from "./conversation/memory.ts";
 import { ZirmaPanel } from "./shell/ZirmaPanel.tsx";
+import { jumpToTalks } from "./shell/pageTalks.ts";
 import { Welcome } from "./shell/Welcome.tsx";
 import { FirstRun } from "./shell/FirstRun.tsx";
 import { TellLine, useTell } from "./shell/Tell.tsx";
@@ -282,7 +283,8 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
         {panelMotion.drawn && (
           <ZirmaPanel selected={selected} figure={figure} phone={phone} leaving={panelMode === "closed"}
             highlighted={chats.highlighted} view={view} pageTitle={pageTitle} automationTitle={automationOf} onEvent={onEvent} onView={onView} onStarted={chats.openHere}
-            onOpenChats={() => chats.openInChats(selected)} onClose={arrangement.closeZirma} />
+            onOpenChats={() => chats.openInChats(selected)} onClose={arrangement.closeZirma}
+            talks={talk.talks} onJumpToTalks={() => { if (phone) arrangement.closeZirma(); requestAnimationFrame(jumpToTalks); }} />
         )}
         {accessRequest && (
           <aside className="dev-access-notice" aria-label={t("devices.dev")} aria-live="polite">

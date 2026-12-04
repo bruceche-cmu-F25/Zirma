@@ -22,7 +22,7 @@ export { Type, type Static, type TSchema };
 /** What of the core a module may use: the world and its migrations, recording its own events, the shared areas of
  * life, the user's language, the outbound queue for changes outside Zirma, amending its own proposed steps,
  * what the user said themself in the conversation a run is working in, which run is calling a tool, where a run it
- * started stands, and reading a page on the public web without reaching this machine or a private network (core
+ * started stands, the conversations its things are in (refs.ts: recording what it wrote, following a rename), and reading a page on the public web without reaching this machine or a private network (core
  * net.ts). Modules import these from here, never from @zirma/core, and never query the core's tables
  * (packages/server/test/module-types.test.ts holds them to both), so the core can change everything else, its
  * tables and run internals included, without touching a module. */
@@ -35,6 +35,7 @@ export {
   getProposal, amendProposal, ProposalStateError,
   saidHere, userSaid, plainSaid, type SaidHere,
   actingRun, runScope, runState, isRunUnfinished, type RunState, conversationWords, SCOPE_PAGES, type Scope, assistantNameOf,
+  followRefs, recordRef, type RefHow,
   type Area, type ReminderEvent, type ReminderTodo, type ReminderMail, getSettings, mailRemindersOn,
 } from "@zirma/core";
 export { getPublic, readBody, decodeText, isPublicAddress, publicLookup, PageFetchError, type Lookup } from "@zirma/core/net";

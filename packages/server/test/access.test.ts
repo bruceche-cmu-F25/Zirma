@@ -40,6 +40,7 @@ const EXPECTED: Array<[string, string, Access]> = [
   ["POST", "/api/desktop/requests/q1", "local"],
   ["POST", "/api/conversations", "dev"],
   ["GET", "/api/conversations/archived", "device"],
+  ["GET", "/api/refs", "device"],
   ["GET", "/api/conversations/c1", "device"],
   ["POST", "/api/conversations/c1/terminal", "local"],
   ["GET", "/api/conversations/c1/terminal/stream", "local"],

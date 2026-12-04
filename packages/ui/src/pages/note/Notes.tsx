@@ -8,6 +8,8 @@ import type { CoreEvent, Proposal, Run } from "@zirma/protocol";
 import type { BatchState, HistoryEntry, NoteOp, NotePage, NotesSnapshot, PageDetail, Suggestion, TidyStart, TidyState, UndoBatchAnswer } from "@zirma/module-notes/types";
 import { PAGE_ICONS } from "@zirma/module-notes/types";
 import { useClient } from "../../client.tsx";
+import { jumpToTalks, TALKS_ID } from "../../shell/pageTalks.ts";
+import { ago } from "../../shell/talkTime.ts";
 import { useNotesAddresses } from "./addresses.ts";
 import { useMadeFromNotes, useTidying } from "./tidying.ts";
 import { intlLocale, t } from "../../i18n/index.ts";
@@ -743,6 +745,8 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
   const here = page ? beside.findIndex((one) => one.id === page.id) : -1;
   const previous = here > 0 ? beside[here - 1] : null, next = here >= 0 ? beside[here + 1] ?? null : null;
   const stepLabel = (to: NotePage | null, key: "previous" | "next") => to ? t(`notes.${key}To`, { to: to.title }) : t(`notes.${key}`);
+  // The conversations about this page (notes-agent.md §3.1): at its foot, and a way down to them from the top.
+  const talks = at && line?.talks.list.length ? line.talks : null;
 
   return (
     <section className="notes" aria-label={t("page.notes")} data-drawer={drawer || undefined} data-side={side ? "app" : undefined}>
@@ -782,6 +786,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
             })}
           </div>
           {at && <span className="nt-status" aria-live="polite">{save.kind === "saving" ? t("notes.saving") : ""}</span>}
+          {talks && <button type="button" className="nt-jump" onClick={jumpToTalks}>{t("notes.talks.jump", { n: talks.list.length })}<Icon name="down" /></button>}
           {beside.length > 1 && <div className="nt-steps" role="group" aria-label={t("notes.steps")}>
             <button type="button" className="nt-ib nt-prev" disabled={!previous} onClick={() => previous && void openPage(previous.id)} aria-label={stepLabel(previous, "previous")} title={stepLabel(previous, "previous")}><Icon name="back" /></button>
             <button type="button" className="nt-ib nt-next" disabled={!next} onClick={() => next && void openPage(next.id)} aria-label={stepLabel(next, "next")} title={stepLabel(next, "next")}><Icon name="forward" /></button>
@@ -993,6 +998,16 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
                 }} />
               </div>
               </>}
+              {talks && <div className="nt-sec nt-talks" id={TALKS_ID}><h3>{t("notes.talks")}</h3>
+                {talks.list.map((one) => (
+                  <button type="button" key={one.id} className="nt-link-row nt-talk" aria-current={one.id === talks.current ? "true" : undefined} onClick={() => talks.open(one.id)}>
+                    <span className="nt-dia" aria-hidden="true" /><span className="nt-talk-title">{one.title}</span>
+                    {one.how !== "asked" && <span className="nt-how" title={t(one.how === "cited" ? "notes.talks.cited" : "notes.talks.wrote")} aria-label={t(one.how === "cited" ? "notes.talks.cited" : "notes.talks.wrote")}><Icon name={one.how === "cited" ? "link" : "write"} /></span>}
+                    <span className="nt-ago">{ago(one.updatedAt)}</span>
+                  </button>
+                ))}
+                <button type="button" className="nt-link-row nt-talk nt-talk-new" onClick={talks.fresh}><Icon name="plus" /><span>{t("notes.talks.new")}</span></button>
+              </div>}
               {detail.mentions.length > 0 && <div className="nt-sec"><h3>{t("notes.mentions")}</h3>{detail.mentions.map((one) => (
                 <button type="button" key={one.id} className="nt-link-row" onClick={() => void openPage(one.id)}><PageGlyph name={one.icon} /><span>{one.title}</span>{one.zirma && <span className="nt-tag">{t("notes.tag")}</span>}</button>
               ))}</div>}

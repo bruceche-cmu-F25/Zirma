@@ -12,6 +12,7 @@ import { Icon } from "../../shell/icons.tsx";
 import { useArchive, type ArchiveConversation } from "../../shell/useArchive.tsx";
 import { t, type Key } from "../../i18n/index.ts";
 import { useTell } from "../../shell/Tell.tsx";
+import { ago } from "../../shell/talkTime.ts";
 import "../../shell/side-tree.css";
 import "./chats.css";
 
@@ -95,7 +96,8 @@ export function Chats({ state, side, selected, onSelect, onShowArchive, onArchiv
               if (event.key === "Escape") setRenaming(null);
             }} />
         : <span className="st-name">{conversation.title}</span>}
-      {conversation.attention > 0 && <span className="st-count ch-waiting" aria-label={t("nav.attention", { n: conversation.attention })}>{conversation.attention}</span>}
+      {conversation.attention > 0 ? <span className="st-count ch-waiting" aria-label={t("nav.attention", { n: conversation.attention })}>{conversation.attention}</span>
+        : renaming !== conversation.id && <span className="ch-ago">{ago(conversation.updatedAt)}</span>}
       <button type="button" className="ch-more" aria-label={t("chat.more", { title: conversation.title })} aria-expanded={menu === conversation.id}
         onClick={(event) => { event.stopPropagation(); setMenu(menu === conversation.id ? null : conversation.id); }}><Icon name="more" /></button>
       {menu === conversation.id && (

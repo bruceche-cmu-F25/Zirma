@@ -122,6 +122,21 @@ button.nt-head-icon:hover { background: var(--wash); }
 .nt-link-row { width: calc(100% + 16px); min-width: 0; display: flex; align-items: center; gap: 8px; min-height: 34px; margin-left: -8px; padding: 4px 8px; border-radius: 8px; color: var(--copy); font-size: .875rem; text-align: left; }
 .nt-link-row span:not(.nt-tag) { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .nt-link-row:hover { background: var(--wash); color: var(--ink); }
+/* The page's conversations, at its foot like the pages that mention it (notes-agent.md §3.1): a Zirma diamond, the
+   title, how it is about the page, when it last moved. */
+.nt-talks { padding-top: 10px; border-top: 1px solid var(--line-soft); border-radius: 0; }
+.nt-talks[data-flash] { animation: nt-talks-flash 1.2s ease-out; }
+@keyframes nt-talks-flash { from { background: var(--alf-soft); box-shadow: 0 0 0 8px var(--alf-soft); border-radius: 10px; } }
+.nt-link-row.nt-talk .nt-dia { flex: none; width: 6px; height: 6px; margin: 0 2px; background: var(--alf); transform: rotate(45deg); opacity: .6; }
+.nt-link-row.nt-talk .nt-how { flex: none; display: grid; color: var(--muted); }
+.nt-talk .nt-how svg { width: 13px; height: 13px; }
+.nt-link-row.nt-talk .nt-ago { flex: none; padding-left: 8px; color: var(--muted); font-size: .75rem; }
+.nt-talk[aria-current="true"] .nt-talk-title { color: var(--alf); }
+.nt-talk-new { color: var(--muted); }
+/* At the top: how many, and down to them. */
+.nt-jump { flex: none; display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 8px; border-radius: 14px; color: var(--muted); font-size: .8125rem; white-space: nowrap; }
+.nt-jump:hover { background: var(--wash); color: var(--ink); }
+.nt-jump svg { width: 13px; height: 13px; }
 .nt-tag { flex: none; padding: 0 6px; border-radius: 5px; background: var(--alf-soft); color: var(--alf); font-size: .6875rem; font-weight: 600; line-height: 18px; }
 
 .nt-recent { margin-top: 4px; }

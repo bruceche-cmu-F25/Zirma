@@ -1,9 +1,9 @@
 /** A page's id is its path (library.ts `idOf`), so whatever is kept by that path has to move when the page does: its
  * history, its place in the tree, an open tidying, Zirma's suggestions for it, a batch that writes under it. Every
  * table of this module says here whether it is kept by a page's path and, if so, how it follows; one function moves
- * them all, and every way a page moves calls it (docs/design/notes-agent.md 3.10 #2). The test reads the tables a
+ * them all, and the conversations about the page with them (the core's refs); every way a page moves calls it (docs/design/notes-agent.md 3.10 #2). The test reads the tables a
  * world really has and fails on one that is not listed, so a new table cannot be forgotten. */
-import type { World } from "@zirma/module-kit";
+import { followRefs, type World } from "@zirma/module-kit";
 import { parentOf } from "./library.ts";
 
 /** A page that moved from one path to another. `under`: the pages under it moved with it, as they do when it is
@@ -131,4 +131,9 @@ export const NOTE_TABLES: Readonly<Record<string, Follow | string>> = {
 export function followPage(world: World, move: Move): void {
   if (move.from === move.to) return;
   for (const follow of Object.values(NOTE_TABLES)) if (typeof follow === "function") follow(world, move);
+  // The conversations about the page are the core's to keep; module-kit moves them (notes-agent.md 3.10 #1).
+  followRefs(world, NOTE_MODULE, move);
 }
+
+/** How the core names this module's pages in a conversation's refs: `note:<path>`. */
+export const NOTE_MODULE = "note";

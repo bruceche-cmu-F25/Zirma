@@ -14,6 +14,7 @@ import { StopRun, stoppableRun } from "./StopRun.tsx";
 import { Diff } from "./Diff.tsx";
 import { Linked } from "../markdown/Linked.tsx";
 import { MessageBubble, MessageEditor } from "./MessageBubble.tsx";
+import { exactTime, pausedBefore, turnTime } from "../shell/talkTime.ts";
 import { ReadAloud } from "../speech/ReadAloud.tsx";
 import { SelectionActions } from "./SelectionActions.tsx";
 import { ConversationReply } from "./ConversationReply.tsx";
@@ -185,7 +186,8 @@ export function Request({ run, request, showQuestion = true, onAnswered }: {
  * versions oldest first when there is more than one, with whether switching is open (nothing is running). */
 interface TurnVersions { again: boolean; group: Run[]; canSwitch: boolean }
 
-const Turn = memo(function Turn({ run, receipts, activity, files, highlighted, askedOn, startedBy, latest, unread, held, versions, onGrow }: { run: Run; unread: boolean; receipts: CoreEvent[]; activity: CoreEvent[]; files?: FileInfo[]; highlighted: boolean; askedOn?: string; startedBy?: string; latest: boolean; held: boolean; versions?: TurnVersions; onGrow(): void }) {
+/** `pause`: the time over the turn, when the talk paused before it (notes-agent.md §3.1b). */
+const Turn = memo(function Turn({ run, receipts, activity, files, highlighted, askedOn, startedBy, latest, unread, held, versions, pause, onGrow }: { run: Run; unread: boolean; receipts: CoreEvent[]; activity: CoreEvent[]; files?: FileInfo[]; highlighted: boolean; askedOn?: string; startedBy?: string; latest: boolean; held: boolean; versions?: TurnVersions; pause?: string; onGrow(): void }) {
   const api = useClient();
   // The stream ends a moment before the finished reply loads. The words stay up for that moment, so the reply does
   // not empty and fill again.
@@ -231,11 +233,12 @@ const Turn = memo(function Turn({ run, receipts, activity, files, highlighted, a
 
   return (
     <li className="turn" data-highlighted={highlighted || undefined} id={`run-${run.id}`}>
+      {pause && <p className="turn-when"><time dateTime={run.createdAt}>{pause}</time></p>}
       {askedOn && <p className="asked-on">{askedOn}</p>}
       {/* An automation's run: nobody said anything; say which automation started it, and when. */}
       {startedBy ? <p className="asked-on auto-from" title={run.goal}>{startedBy}</p>
         : editing !== null ? <MessageEditor initial={editing} busy={busy} onCancel={() => setEditing(null)} onSend={(text) => act(async () => { await api.again(run.id, text); setEditing(null); })} />
-        : <MessageBubble text={run.goal} onEdit={versions?.again ? () => setEditing(run.goal) : undefined} />}
+        : <MessageBubble text={run.goal} time={exactTime(run.createdAt)} onEdit={versions?.again ? () => setEditing(run.goal) : undefined} />}
       <SentFiles files={files} />
       {editing === null && added.map((event) => <MessageBubble key={event.id} text={String(event.payload.text)} added />)}
       <div className="reply-row">
@@ -780,7 +783,8 @@ export function Conversation({ id, preferredModel, highlighted, context, suggest
           {runs.map((run, index) => (
             <Turn key={run.id} run={run} unread={detail?.conversation.unreadReplyId === run.id} receipts={detail?.receipts[run.id] ?? NO_EVENTS} activity={detail?.activity[run.id] ?? NO_EVENTS}
               files={detail?.files?.[run.id]} onGrow={follow} highlighted={highlighted.has(run.id)} askedOn={askedOn(run, runs[index - 1])} startedBy={startedBy(run)} latest={index === runs.length - 1 && !sent} held={!!waitingOn && waitingOn.id !== run.id}
-              versions={index === runs.length - 1 ? lastVersions : undefined} />
+              versions={index === runs.length - 1 ? lastVersions : undefined}
+              pause={pausedBefore(runs[index - 1]?.createdAt, run.createdAt) ? turnTime(run.createdAt) : undefined} />
           ))}
           {sent && <SentTurnView sent={sent} />}
         </ol>
