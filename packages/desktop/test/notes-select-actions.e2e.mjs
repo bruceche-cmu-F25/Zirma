@@ -120,10 +120,18 @@ for (const locale of ["en", "zh"]) {
       const words = await block(text).boundingBox(), box = await card.boundingBox(), after = next ? await block(next).boundingBox() : null;
       return box.y >= words.y + words.height - 1 && (!after || after.y >= box.y + box.height - 1);
     };
-    /** Nothing in the card overlaps. */
+    /** Nothing in the card overlaps. Measured all at once, on a still card: box by box, one round trip each, a card
+     * still settling (its answer just put in) is measured half before and half after. */
     const tidy = async (where) => {
-      const boxes = [];
-      for (const one of await card.locator(".nt-answer-head > *, .nt-answer-acts > *").all()) if (await one.isVisible()) boxes.push({ text: await one.textContent(), box: await one.boundingBox() });
+      await card.evaluate((element) => new Promise((done) => {
+        const at = () => JSON.stringify([...element.querySelectorAll("*")].map((one) => one.getBoundingClientRect().toJSON()));
+        let before = at();
+        const step = () => requestAnimationFrame(() => requestAnimationFrame(() => { const now = at(); if (now === before) done(); else { before = now; step(); } }));
+        step();
+      }));
+      const boxes = await card.evaluate((element) => [...element.querySelectorAll(".nt-answer-head > *, .nt-answer-acts > *")]
+        .filter((one) => one.getClientRects().length && getComputedStyle(one).visibility !== "hidden")
+        .map((one) => { const { x, y, width, height } = one.getBoundingClientRect(); return { text: one.textContent, box: { x, y, width, height } }; }));
       for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) assert.ok(apart(boxes[i].box, boxes[j].box), `${where}: "${boxes[i].text}" and "${boxes[j].text}" overlap`);
       assert.ok(inside(await card.boundingBox(), await page.locator(".nt-editor-wrap").boundingBox()), `${where}: the card stays in the page's column`);
     };

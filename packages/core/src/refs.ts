@@ -50,15 +50,19 @@ export function recordRef(world: World, input: { conversationId: string; module:
   world.tx((db) => put(db, input.conversationId, ref, input.how, input.now ?? Date.now()));
 }
 
-/** The turn acting now, while one of its tools is called: its run, its conversation, and whether that conversation is
- * one of the user's or a job's own, archived from the start (module-host.ts `startJob`). Null outside a run. A module
- * reads it to say which conversation wrote something (notes-agent.md §3.10 #4). */
-export function actingTurn(world: World): { runId: string; conversationId: string; archived: boolean } | null {
+/** The turn acting now, while one of its tools is called: its run, its conversation, whether that conversation is
+ * one of the user's or a job's own, archived from the start (module-host.ts `startJob`), and the view it was asked
+ * from with the thing open there (`ViewContext.view`, `open.id`). Null outside a run. A module reads it to say which
+ * conversation wrote something (notes-agent.md §3.10 #4), and which page "this page" is (§3.6 #3). */
+export function actingTurn(world: World): { runId: string; conversationId: string; archived: boolean; view: string | null; open: string | null } | null {
   const runId = actingRun();
   if (!runId) return null;
-  const row = world.db.prepare(`SELECT r.conversation_id, c.archived_at FROM core_runs r JOIN core_conversations c ON c.id = r.conversation_id
-    WHERE r.id = ?`).get(runId);
-  return row ? { runId, conversationId: row.conversation_id as string, archived: row.archived_at !== null } : null;
+  const row = world.db.prepare(`SELECT r.conversation_id, c.archived_at, json_extract(r.context, '$.view') AS view, json_extract(r.context, '$.open.id') AS open
+    FROM core_runs r JOIN core_conversations c ON c.id = r.conversation_id WHERE r.id = ?`).get(runId);
+  return row ? {
+    runId, conversationId: row.conversation_id as string, archived: row.archived_at !== null,
+    view: (row.view as string | null) ?? null, open: (row.open as string | null) ?? null,
+  } : null;
 }
 
 /** A module's thing was renamed or moved: its refs follow, and with `under`, those of the things below it (ids

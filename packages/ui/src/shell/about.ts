@@ -3,6 +3,7 @@
  * page has one place to write (shell/AskBar.tsx) and nothing on a page needs a field of its own. */
 import type { ViewContext } from "@zirma/protocol";
 import type { PageTalks } from "./pageTalks.ts";
+import type { PutIn } from "./putIn.ts";
 
 export interface About {
   /** Which thing it is. The button that attached it stays pressed while this is the one in the bar. */
@@ -61,4 +62,7 @@ export interface PageLine {
   /** Asks for a change to a proposal that is shown on this page, with the thing it is about. Resolves with the id
    * of the run that writes the new version. */
   revise(proposalId: string, text: string, picked: Picked): Promise<string | null>;
+  /** The page takes answers from the panel (「放进这一页」, shell/putIn.ts) while it shows one it can write. Returns
+   * how to take that back: only this offer, so a page drawn again does not lose a newer one's. */
+  offerPut(offer: PutIn): () => void;
 }

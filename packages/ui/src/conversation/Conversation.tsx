@@ -24,6 +24,8 @@ import { Markdown } from "../markdown/Markdown.tsx";
 import { ModelPicker } from "../shell/ModelPicker.tsx";
 import { ChoicePicker } from "../shell/ChoicePicker.tsx";
 import { CopyButton } from "../shell/CopyButton.tsx";
+import { usePutIn } from "../shell/putIn.ts";
+import { useTransient } from "../transient.ts";
 import { Icon } from "../shell/icons.tsx";
 import { MicButton } from "../voice/MicButton.tsx";
 import { appendDictation } from "../voice/wav.ts";
@@ -296,6 +298,7 @@ const Turn = memo(function Turn({ run, receipts, activity, files, highlighted, a
                 <span className="reply-tools">
                   {outcome?.reply && <CopyButton className="reply-copy" text={() => outcome.reply!} label={t("conv.copyReply")} />}
                   {outcome?.reply && <ReadAloud id={`reply:${run.id}`} text={outcome.reply} />}
+                  {outcome?.reply && <PutInButton reply={outcome.reply} run={run} />}
                   {versions?.again && editing === null && (
                     <button type="button" className="copy-btn reply-copy reply-again" disabled={busy} onClick={regenerate} aria-label={t("conv.regenerate")} title={t("conv.regenerate")}>
                       <Icon name="again" />
@@ -312,6 +315,27 @@ const Turn = memo(function Turn({ run, receipts, activity, files, highlighted, a
     </li>
   );
 });
+
+/** 「放进这一页」 under a reply, while the page beside the panel takes answers (shell/putIn.ts). The page says what
+ * went in, with undo; here the button only shows it is at work, and a tick for a moment after. */
+function PutInButton({ reply, run }: { reply: string; run: Run }) {
+  const putIn = usePutIn();
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useTransient<true>(() => 1600);
+  if (!putIn) return null;
+  const label = t("conv.putIn");
+  return (
+    <button type="button" className="copy-btn reply-copy reply-put" disabled={busy} data-done={done ? "" : undefined}
+      title={t("conv.putInto", { title: putIn.title })} aria-label={t("conv.putInto", { title: putIn.title })}
+      onClick={() => {
+        setBusy(true);
+        void putIn.put({ text: reply, conversation: run.conversationId, run: run.id, question: run.goal })
+          .then((went) => { if (went) setDone(true); }).finally(() => setBusy(false));
+      }}>
+      <Icon name={done ? "check" : "putin"} /><span>{label}</span>
+    </button>
+  );
+}
 
 /** A message on its way, or sent with its turn not loaded yet: the words, and a working line that says which. */
 function SentTurnView({ sent }: { sent: SentTurn }) {

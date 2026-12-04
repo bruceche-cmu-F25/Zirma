@@ -32,6 +32,7 @@ import { byPlace, PAGE_ORDERS, pagesUnder, setPageOrder, usePageOrder, type Page
 import { Select } from "../../shell/Select.tsx";
 import { pastedWords } from "../../shell/pasted.ts";
 import type { PageLine } from "../../shell/about.ts";
+import type { PutReply } from "../../shell/putIn.ts";
 import { useAnswer } from "./answer.tsx";
 import { useAct, useTell } from "../../shell/Tell.tsx";
 import { failureKind, failureWhy, quietly, refusal } from "../../failure.ts";
@@ -45,7 +46,7 @@ const PROPOSAL = "proposal:";
 /** A run that is still going. */
 const GOING = new Set<Run["state"]>(["queued", "running", "cancelling"]);
 
-type OpAnswer = { error?: string; code?: string; id?: string; ok?: boolean; reason?: string; entry?: string | null };
+type OpAnswer = { error?: string; code?: string; id?: string; ok?: boolean; reason?: string; entry?: string | null; added?: number };
 
 /** A notes op, answered with its result alone. */
 function useOp(): (name: NoteOp, input: unknown) => Promise<OpAnswer> {
@@ -347,6 +348,44 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
     if (!at || shown === null || shown === waiting) return;
     void quietly(api.query<PageDetail>("note.page", { id: at }).then((found) => setDetail((was) => (was && was.id === found.id ? { ...was, suggestions: found.suggestions } : was))), "refresh");
   }, [api, at, shown, waiting]);
+
+  // 「放进这一页」 (notes-agent.md §3.4): an answer in Zirma's panel goes into the user's page open here, where the
+  // cursor was, else under the part the question named, else at the end; it is Zirma's, marked, and can be taken back.
+  const PUT_WHY: Record<string, Parameters<typeof t>[0]> = { own_words: "notes.put.own", repeated: "notes.put.repeated", changed: "notes.put.changed", not_found: "notes.put.gone", empty: "notes.put.empty" };
+  const putNow = useRef<(reply: PutReply) => Promise<boolean>>(async () => false);
+  putNow.current = async (reply) => {
+    if (!detail || detail.zirma) return false;
+    const id = detail.id;
+    try {
+      await editor.current?.flush();
+      const after = editor.current?.cursorBlock() ?? null;
+      const answer = await op("note.put", { id, text: reply.text, after, near: reply.question, from: { conversation: reply.conversation, run: reply.run } });
+      if (answer.ok === false) { tell.say({ text: t(PUT_WHY[answer.reason ?? "changed"] ?? "notes.put.changed") }); return false; }
+      if (!answer.entry) { tell.say({ text: t("notes.put.same") }); return false; }
+      await quietly(reload(id), "refresh");
+      refreshHistory();
+      tell.say({
+        text: t("notes.put.done", { n: answer.added ?? 0 }),
+        undo: act(async () => {
+          await editor.current?.flush();
+          const back = await op("note.undo", { entry: answer.entry });
+          if (back.ok === false) tell.say({ text: t(UNDO_WHY[back.reason ?? "changed"] ?? "notes.undo.changed") });
+          await quietly(reload(id), "refresh");
+          refreshHistory();
+        }),
+      });
+      return true;
+    } catch (error) {
+      tell.failed(error);
+      return false;
+    }
+  };
+  const putTitle = detail && !detail.zirma && detail.id === at ? detail.title : null;
+  const offerPut = line?.offerPut;
+  useEffect(() => {
+    if (!offerPut || !putTitle) return;
+    return offerPut({ title: putTitle, put: (reply) => putNow.current(reply) });
+  }, [offerPut, putTitle]);
 
   const refreshHistory = () => { if (at) void quietly(api.query<HistoryEntry[]>("note.history", { id: at }).then(setHistory), "refresh"); };
   const [historyFailed, setHistoryFailed] = useState<unknown>(null);
