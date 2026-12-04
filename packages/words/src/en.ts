@@ -1852,6 +1852,7 @@ export const en: Record<keyof typeof zh, string> = {
   "notes.inTodo": "On your todos",
   "notes.uploadFailed": "Not added: {why}",
   "notes.openFile": "Open the file",
+  "notes.image.resize": "Image width",
   "nav.back": "Back to the pages",
   "page.notes": "Notes",
   "notes.sum": "{n} {n|page|pages}",

@@ -1851,6 +1851,7 @@ export const zh = {
   "notes.inTodo": "在待办里",
   "notes.uploadFailed": "没放进去：{why}",
   "notes.openFile": "打开文件",
+  "notes.image.resize": "图片宽度",
   "nav.back": "回到页面列表",
   "page.notes": "笔记",
   "notes.sum": "{n} 页",
