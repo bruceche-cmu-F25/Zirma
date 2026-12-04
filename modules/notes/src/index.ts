@@ -9,7 +9,7 @@ import { AsyncResource } from "node:async_hooks";
 import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, relative, sep } from "node:path";
-import { actingRun, assistantNameOf, getSettings, defineModule, defineOp, defineQuery, defineTool, saidHere, Type, userLocale, type World, type ZirmaModule } from "@zirma/module-kit";
+import { actingRun, assistantNameOf, getSettings, defineModule, defineOp, defineQuery, defineTool, isRunUnfinished, saidHere, savedLocale, Type, userLocale, type World, type ZirmaModule } from "@zirma/module-kit";
 import {
   applyEdit, createPage, discardPage, flipHistory, indexFiles, getPage, indexLibrary, libraryRow, listHistory, listPages, MIGRATIONS, movePage, ORDER_MIGRATIONS, orderPages, pageDetail, pruneHistory, searchPages,
   setIcon, setLibrary, setLibraryError, setTaskChecked, taskChanges, trashPage,
@@ -81,7 +81,7 @@ const localeOf = (world: World): Locale => (userLocale(world) === "zh" ? "zh" : 
 /** The empty page about the user, named in the user's language: not before one is saved (a node starts before the
  * app first opens and saves the language it finds), so a Chinese user does not get "About you". */
 const aboutWhenLocale = (world: World, library: Library) => {
-  if (world.db.prepare("SELECT 1 FROM core_settings WHERE key = 'locale' AND value != 'null'").get()) ensureAbout(world, library, localeOf(world));
+  if (savedLocale(world)) ensureAbout(world, library, localeOf(world));
 };
 /** The compile task's profile (module-kit jobProfiles): `<module>-<job>`. */
 export const COMPILE_PROFILE = "note-compile";
@@ -140,7 +140,7 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & {
   const snapshot = (world: World): NotesSnapshot => {
     const { row, library } = open(world);
     const state = compileState(world);
-    const running = !!state.run && !!world.db.prepare("SELECT 1 FROM core_runs WHERE id = ? AND state IN ('queued', 'running', 'cancelling')").get(state.run);
+    const running = !!state.run && isRunUnfinished(world, state.run);
     const last = world.db.prepare("SELECT id, page, at FROM note_history WHERE actor = 'alfred' AND page LIKE 'zirma\\_notes/%' ESCAPE '\\' AND undone = 0 ORDER BY at DESC, rowid DESC LIMIT 1").get();
     let suggestions: NotesSnapshot["suggestions"] = [];
     try { suggestions = openSuggestions(world, library).map((one) => ({ id: one.id, page: one.page })); } catch { suggestions = []; }

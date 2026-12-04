@@ -220,14 +220,14 @@ export const calendarOps = [
       const locale = userLocale(world);
       // A mirror refresh can find an add whose POST is still waiting for a retry. In either case the undo
       // must be delivered after the last attempt at creating this particular event.
-      const creation = world.db.prepare(`SELECT id, payload FROM core_outbound
-        WHERE module = 'calendar' AND action = 'add' AND state IN ('queued', 'sending', 'done')
-        AND json_extract(payload, '$.account') = ? AND json_extract(payload, '$.calendarId') || ':' || json_extract(payload, '$.eventId') = ?
-        ORDER BY rowid DESC LIMIT 1`).get(input.account, input.id);
-      const afterId = creation?.id as string | undefined;
+      const creation = listOutbound(world, { module: "calendar", action: "add", states: ["queued", "sending", "done"] }).findLast((outbound) => {
+        const made = outbound.payload as AddInput & { eventId: string };
+        return made.account === input.account && `${made.calendarId}:${made.eventId}` === input.id;
+      });
+      const afterId = creation?.id;
       if (!row) {
         if (!creation) return { error: "gone" };
-        const made = JSON.parse(creation.payload as string) as AddInput & { eventId: string };
+        const made = creation.payload as AddInput & { eventId: string };
         const payload: DeleteInput = { account: made.account, calendarId: made.calendarId, eventId: made.eventId, title: made.title, at: format(made.when, locale), notify: false, attendees: 0 };
         return { queued: enqueueOutbound(world, { module: "calendar", action: "delete", payload, preview: SAY[locale].delete(payload), idempotent: true, quiet: true, afterId }).id };
       }

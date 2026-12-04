@@ -1,7 +1,7 @@
 /** Gmail's recent inbox and previously seen saved or important messages, mirrored for reading on the home node. */
 import { getSettings, listOutbound, mailRemindersOn, recordDomainEvent, withDefaultActor, type World, defineModule, defineOp, defineQuery, defineTool, ServiceError, Type, type ModuleServices } from "@zirma/module-kit";
 import { mailReads } from "./sources.ts";
-import { archiveOp, deliverArchive, VISIBLE_MAIL } from "./archive.ts";
+import { archiveOp, deliverArchive, visibleMail } from "./archive.ts";
 import { deliverStar, favoriteOp, starsOnTheirWay } from "./favorites.ts";
 import { INBOX_MAX, readInbox, unescapeHtml } from "./google.ts";
 import { deliverMail, mailOps, mailWriteTools } from "./write.ts";
@@ -212,11 +212,13 @@ export function listMail(world: World, filter: MailFilter = {}): MailMessage[] {
   if (filter.from) { where.push("(from_name LIKE ? OR from_email LIKE ?)"); values.push(`%${filter.from}%`, `%${filter.from}%`); }
   if (filter.search) { where.push("(subject LIKE ? OR snippet LIKE ? OR body LIKE ?)"); values.push(...Array(3).fill(`%${filter.search}%`)); }
   values.push(Math.max(1, Math.min(filter.limit ?? 200, INBOX_MAX)));
-  return world.db.prepare(`SELECT ${MESSAGE_SUMMARY} FROM ${VISIBLE_MAIL} WHERE ${where.join(" AND ")} ORDER BY received_at DESC LIMIT ?`).all(...values).map(toMessage);
+  const mail = visibleMail(world);
+  return world.db.prepare(`SELECT ${MESSAGE_SUMMARY} FROM ${mail.sql} WHERE ${where.join(" AND ")} ORDER BY received_at DESC LIMIT ?`).all(mail.pending, ...values).map(toMessage);
 }
 
 export function getMail(world: World, id: string, account?: string): MailDetail | null {
-  const row = world.db.prepare(`SELECT * FROM ${VISIBLE_MAIL} WHERE id = ?${account ? " AND account = ?" : ""} LIMIT 1`).get(...(account ? [id, account] : [id]));
+  const mail = visibleMail(world);
+  const row = world.db.prepare(`SELECT * FROM ${mail.sql} WHERE id = ?${account ? " AND account = ?" : ""} LIMIT 1`).get(mail.pending, ...(account ? [id, account] : [id]));
   if (!row) return null;
   return {
     ...toMessage(row), to: row.to_line as string, body: row.body as string,
@@ -228,7 +230,7 @@ const SENT_DAYS = 14, SENT_MAX = 30;
 /** What the user sent from Zirma lately, oldest first: the mail page shows a reply under the message it answers. */
 export function listSent(world: World, now: number = Date.now()): MailSent[] {
   const since = new Date(now - SENT_DAYS * 86_400_000).toISOString();
-  return listOutbound(world, { module: "mail" }).filter((outbound) => outbound.action === "send" && outbound.createdAt >= since).slice(-SENT_MAX).map((outbound) => {
+  return listOutbound(world, { module: "mail", action: "send" }).filter((outbound) => outbound.createdAt >= since).slice(-SENT_MAX).map((outbound) => {
     const input = outbound.payload as SendInput;
     return {
       id: outbound.id, account: input.account, replyTo: input.replyTo?.id ?? null, to: input.to, subject: input.subject, body: input.body.slice(0, 1500),
@@ -259,8 +261,11 @@ export function citedToday(read: ReadonlyArray<{ id: string }> | null | undefine
 export const MAIL_REMINDERS_EVERY_MS = 5 * 60_000;
 
 /** The messages the Mail page shows: what is in the inbox, and what was starred, marked important or kept. */
-const shownMessages = (world: World) => world.db.prepare(`SELECT ${MESSAGE_SUMMARY} FROM ${VISIBLE_MAIL}
-  WHERE visible_inbox = 1 OR starred = 1 OR important = 1 OR local_saved = 1 ORDER BY received_at DESC`).all().map(toMessage);
+const shownMessages = (world: World) => {
+  const mail = visibleMail(world);
+  return world.db.prepare(`SELECT ${MESSAGE_SUMMARY} FROM ${mail.sql}
+    WHERE visible_inbox = 1 OR starred = 1 OR important = 1 OR local_saved = 1 ORDER BY received_at DESC`).all(mail.pending).map(toMessage);
+};
 
 export const mailModule = defineModule({
   id: "mail",

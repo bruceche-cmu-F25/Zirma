@@ -586,6 +586,11 @@ function detailRun(db: DatabaseSync, id: string): Run {
   return run;
 }
 
+/** A run's state, or null when there is no such run: for a module that keeps the ids of the runs it started. */
+export function runState(world: World, id: string): RunState | null {
+  return (world.db.prepare("SELECT state FROM core_runs WHERE id = ?").get(id)?.state as RunState | undefined) ?? null;
+}
+
 /** Whether a run is there and not yet ended (UNFINISHED_RUN_STATES). */
 export function isRunUnfinished(world: World, id: string): boolean {
   const row = world.db.prepare("SELECT state FROM core_runs WHERE id = ?").get(id);

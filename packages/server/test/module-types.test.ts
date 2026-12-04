@@ -40,6 +40,34 @@ test("modules import nothing from @zirma/core directly", () => {
   assert.deepEqual(offenders, []);
 });
 
+/** Migrations that changed a core table once, before the rule below; a migration that has shipped is never edited
+ * (docs/design/module-host.md §9). */
+const SHIPPED_MIGRATIONS: Record<string, string> = { "calendar/src/index.ts": "calendar:6" };
+
+/** The core's tables are the core's: a module asks module-kit (`runState`, `savedLocale`, `listOutbound`…) instead of
+ * querying them, so the core can change its tables without a module silently reading them wrong (module-host §9). */
+test("modules never query the core's tables", () => {
+  const modules = fileURLToPath(new URL("../../../modules/", import.meta.url));
+  const offenders: string[] = [];
+  for (const module of readdirSync(modules)) {
+    const src = join(modules, module, "src");
+    for (const file of readdirSync(src, { recursive: true, encoding: "utf8" })) {
+      if (!/\.tsx?$/.test(file)) continue;
+      const path = `${module}/src/${file}`;
+      let text = readFileSync(join(src, file), "utf8");
+      const shipped = SHIPPED_MIGRATIONS[path];
+      if (shipped) {
+        const start = text.indexOf(`id: "${shipped}"`);
+        assert.ok(start >= 0, `${shipped} is still in ${path}`);
+        const sql = text.indexOf("`", start);
+        text = text.slice(0, start) + text.slice(text.indexOf("`", sql + 1) + 1);
+      }
+      if (/\bcore_[a-z_]+/.test(text)) offenders.push(path);
+    }
+  }
+  assert.deepEqual(offenders, []);
+});
+
 /** Which module may build on which (ARCHITECTURE §5.8): goals are folders of notes pages. Every other link between
  * two modules is a bridge the home node wires up (docs/design/module-host.md §3), not an import. */
 const BUILT_ON: Record<string, string[]> = { "module-goals": ["module-notes"] };

@@ -14,6 +14,9 @@ test("a change accepted in a proposal is recorded with it, then claimed, deliver
   acceptProposal(w, proposal.id, () => { enqueueOutbound(w, { module: "calendar", action: "add", payload: { title: "Focus" }, preview: "Add “Focus” to Me", idempotent: true }); });
   const [queued] = listOutbound(w);
   assert.deepEqual([queued.state, queued.proposalId, queued.attempts], ["queued", proposal.id, 0]);
+  assert.deepEqual(listOutbound(w, { module: "calendar", action: "add" }).map((one) => one.id), [queued.id]);
+  assert.deepEqual(listOutbound(w, { module: "calendar", action: "delete" }), [], "one kind of change");
+  assert.deepEqual(listOutbound(w, { module: "mail", action: "add" }), [], "one module's");
 
   assert.equal(claimOutbound(w, "mail"), null, "each module claims its own");
   const claimed = claimOutbound(w, "calendar")!;

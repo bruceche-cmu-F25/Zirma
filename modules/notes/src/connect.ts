@@ -8,7 +8,7 @@
  *   the run started for it, which reads that one conversation and those pages and writes one new page in the user's
  *   layer. Every line of the page names where it comes from; code checks that before it writes.
  */
-import { conversationWords, newId, recordDomainEvent, runScope, SCOPE_PAGES, type Migration, type World } from "@zirma/module-kit";
+import { conversationWords, isRunUnfinished, newId, recordDomainEvent, runScope, runState, SCOPE_PAGES, type Migration, type World } from "@zirma/module-kit";
 import { createPage, getPage } from "./domain.ts";
 import { ZIRMA_DIR, type Library } from "./library.ts";
 import { findMaterial } from "./material.ts";
@@ -224,9 +224,11 @@ export function closeConnect(world: World, id: string): { ok: true } {
 
 /** Runs that ended without writing leave their save failed: asked on the module's events. */
 export function settleConnects(world: World): void {
-  const stale = world.db.prepare(`SELECT c.id FROM note_connect c JOIN core_runs r ON r.id = c.run
-    WHERE c.state = 'running' AND r.state IN ('completed', 'failed', 'cancelled', 'interrupted')`).all();
-  for (const row of stale) connectFailed(world, row.id as string);
+  const running = world.db.prepare("SELECT id, run FROM note_connect WHERE state = 'running' AND run IS NOT NULL").all();
+  for (const row of running) {
+    const run = row.run as string;
+    if (runState(world, run) !== null && !isRunUnfinished(world, run)) connectFailed(world, row.id as string);
+  }
 }
 
 /** The lines of a page that end with no source within the scope: the lines code sends back. */
