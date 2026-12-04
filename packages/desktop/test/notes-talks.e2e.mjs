@@ -11,10 +11,20 @@ import { createNotesModule } from "@zirma/module-notes";
 import { chrome, throwawayWorld } from "./browser.mjs";
 
 const WORDS = {
-  en: { l16: "Lecture 16", l17: "Lecture 17", jump: "2 conversations", foot: "Talked about on this page", fresh: "Start a new one", heads: "· 2", last: /^Last time on this page: Shuffles · Yesterday$/, yesterday: /^Yesterday \d\d:\d\d$/, ago: "30 min ago" },
-  zh: { l16: "第 16 讲", l17: "第 17 讲", jump: "2 段对话", foot: "在这页上聊过", fresh: "新开一段", heads: "· 2 段", last: /^上次在这页聊：Shuffles · 昨天$/, yesterday: /^昨天 \d\d:\d\d$/, ago: "30 分钟前" },
+  en: { l16: "Lecture 16", l17: "Lecture 17", jump: "2 conversations", foot: "Talked about on this page", fresh: "Start a new one", heads: "· 2", last: /^Last time on this page: Shuffles · Yesterday$/, yesterday: /^Yesterday \d\d:\d\d$/, ago: /^(30 min ago|Yesterday)$/ },
+  zh: { l16: "第 16 讲", l17: "第 17 讲", jump: "2 段对话", foot: "在这页上聊过", fresh: "新开一段", heads: "· 2 段", last: /^上次在这页聊：Shuffles · 昨天$/, yesterday: /^昨天 \d\d:\d\d$/, ago: /^(30 分钟前|昨天)$/ },
 };
 const HOUR = 60 * 60_000;
+/** Zirma's panel has stopped moving (it slides out from the side): no `data-moving`, and where it is holds for two frames.
+ * Overlaps are only checked on a still layout, not mid-slide, which a slow machine catches. */
+const still = async (page) => {
+  await page.locator(".workspace:not([data-moving])").waitFor();
+  await page.waitForFunction(() => new Promise((done) => {
+    const at = () => JSON.stringify(document.querySelector(".zirma")?.getBoundingClientRect() ?? null);
+    const before = at();
+    requestAnimationFrame(() => requestAnimationFrame(() => done(at() === before)));
+  }));
+};
 
 /** Visible text boxes on the page that share room with another: none should. Inline links that wrap are left out. */
 const overlaps = (page, selector) => page.evaluate((selector) => {
@@ -61,7 +71,9 @@ for (const locale of ["en", "zh"]) {
     };
     const combiner = await ask("Combiners", { view: "note.list", open: { id: words.l17 } }, HOUR / 2);
     const review = await ask("Two lectures", { view: "note.list", scope: { title: "Two", pages: [words.l16, words.l17] } }, 3 * HOUR);
-    const shuffles = await ask("Shuffles", { view: "note.list", open: { id: words.l16 } }, 24 * HOUR + HOUR);
+    // Yesterday at noon, whatever the time now: "25 hours ago" is the day before yesterday just after midnight.
+    const noon = new Date(); noon.setDate(noon.getDate() - 1); noon.setHours(12, 0, 0, 0);
+    const shuffles = await ask("Shuffles", { view: "note.list", open: { id: words.l16 } }, Date.now() - noon.getTime());
     const shots = process.env.SHOTS;
     const shot = async (page, name) => { if (shots) await page.screenshot({ path: join(shots, `notes-talks-${locale}-${name}.png`) }); };
     const selected = (page) => new URL(page.url()).hash.match(/[#&]c=([^&]+)/)?.[1] ?? null;
@@ -80,7 +92,8 @@ for (const locale of ["en", "zh"]) {
     assert.deepEqual(await rows.locator(".nt-talk-title").allTextContents(), ["Combiners", "Two lectures"]);
     assert.equal(await rows.nth(0).locator(".nt-how").count(), 0, "begun on the page: no mark");
     assert.equal(await rows.nth(1).locator(".nt-how").count(), 1, "brought the page in: a link mark");
-    assert.equal((await rows.nth(0).locator(".nt-ago").textContent()).trim(), words.ago);
+    // Half an hour ago is yesterday just after midnight.
+    assert.match((await rows.nth(0).locator(".nt-ago").textContent()).trim(), words.ago);
     assert.equal((await foot.locator(".nt-talk-new").textContent()).trim(), words.fresh);
     // The latest, half an hour old, is the one a question here goes on with.
     await page.waitForFunction((id) => location.hash.includes(`c=${id}`), combiner);
@@ -90,6 +103,7 @@ for (const locale of ["en", "zh"]) {
     await jump.click();
     await page.waitForFunction(() => document.getElementById("page-talks")?.hasAttribute("data-flash"));
     await page.waitForFunction(() => { const box = document.getElementById("page-talks").getBoundingClientRect(); return box.top >= 0 && box.bottom <= innerHeight; });
+    await still(page);
     assert.deepEqual(await overlaps(page, PARTS), []);
     await shot(page, "foot");
 
@@ -110,6 +124,7 @@ for (const locale of ["en", "zh"]) {
     await last.waitFor();
     assert.equal(selected(page), null, "half an hour in another page's conversation is not this page's");
     assert.match((await last.textContent()).trim(), words.last);
+    await still(page);
     assert.deepEqual(await overlaps(page, PARTS), []);
     await shot(page, "last");
     await last.click();
@@ -130,13 +145,16 @@ for (const locale of ["en", "zh"]) {
       if (width < 700) await page.locator(".workspace > .zirma").waitFor({ state: "detached" });
       else await page.waitForFunction(() => !document.querySelector(".workspace[data-moving]"));
       await page.locator("#page-talks").scrollIntoViewIfNeeded();
+      await still(page);
       assert.deepEqual(await overlaps(page, PARTS), [], `${width}px`);
       await shot(page, `w${width}`);
     }
     // On a phone the panel covers the page: going down to the conversations puts it away first.
     await page.locator("#page-talks .nt-talk").first().click();
     await page.locator('.workspace[data-sheet="zirma"]').waitFor();
-    assert.deepEqual(await overlaps(page, PARTS), [], "the panel's head on a phone");
+    await still(page);
+    // The sheet covers the page, so only its own parts are compared.
+    assert.deepEqual(await overlaps(page, ".alf-name > *, .alf-tools, .alf-last, .turn-when"), [], "the panel's head on a phone");
     await page.locator(".alf-talks").click();
     await page.waitForFunction(() => !document.querySelector('.workspace[data-sheet="zirma"]'));
     await page.waitForFunction(() => document.getElementById("page-talks")?.hasAttribute("data-flash"));
@@ -146,7 +164,12 @@ for (const locale of ["en", "zh"]) {
     await page.goto(`${base}/#p=core.chat`);
     const times = page.locator(".ch-row .ch-ago");
     await times.first().waitFor();
-    assert.deepEqual(await times.allTextContents(), [words.ago, locale === "en" ? "3 h ago" : "3 小时前", locale === "en" ? "Yesterday" : "昨天"]);
+    // Before 3 a.m. the three-hour-old one says yesterday too.
+    const said = await times.allTextContents();
+    assert.equal(said.length, 3);
+    assert.match(said[0], words.ago);
+    assert.match(said[1], locale === "en" ? /^(3 h ago|Yesterday)$/ : /^(3 小时前|昨天)$/);
+    assert.equal(said[2], locale === "en" ? "Yesterday" : "昨天");
     assert.deepEqual(await overlaps(page, ".ch-row > *"), []);
     await shot(page, "chats-phone");
     await page.setViewportSize({ width: 1180, height: 790 });
