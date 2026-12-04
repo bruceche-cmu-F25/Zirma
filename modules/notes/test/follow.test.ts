@@ -1,0 +1,130 @@
+/** A page's id is its path, so what is kept by that path follows the page when it moves (docs/design/notes-agent.md
+ * 3.10 #2): one function for every way a page moves, and every table of the module listed with how it follows or why
+ * it does not. Every library is a temporary folder of made-up pages. */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, renameSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { CORE_MIGRATIONS, openWorld, type World } from "@zirma/core";
+import { createNotesModule, indexLibrary, movePage } from "../src/index.ts";
+import { followPage, movedPath, NOTE_TABLES } from "../src/follow.ts";
+
+function setup() {
+  const root = mkdtempSync(join(tmpdir(), "zirma-follow-test-"));
+  const module = createNotesModule({ defaultRoot: root });
+  const world: World = openWorld(":memory:", [...CORE_MIGRATIONS, ...module.migrations]);
+  const { library } = module.library(world);
+  const write = (id: string, text: string) => { writeFileSync(join(root, `${id}.md`), text); indexLibrary(world, library); };
+  return { root, world, library, write };
+}
+
+const AT = "2026-12-03T10:00:00Z";
+const PAGE = "课程/第 17 讲", UNDER = "课程/第 17 讲/附录", NEIGHBOUR = "课程/第 17 讲义", OTHER = "其他";
+
+/** One row kept by each of these paths, in every table that keeps pages by path. */
+function keep(world: World, pages: readonly string[]) {
+  pages.forEach((page, i) => {
+    world.db.prepare("INSERT INTO note_history (id, page, at, actor, kind) VALUES (?, ?, ?, 'user', 'edit')").run(`h${i}`, page, AT);
+    world.db.prepare("INSERT INTO note_order (id, rank) VALUES (?, ?)").run(page, i);
+    world.db.prepare("INSERT INTO note_tidy (id, page, fp, named, state, at) VALUES (?, ?, 'fp', 0, 'held', ?)").run(`t${i}`, page, AT);
+    world.db.prepare("INSERT INTO note_rejects (page, words, at) VALUES (?, 'words', ?)").run(page, AT);
+    world.db.prepare("INSERT INTO note_suggestions (id, page, kind, under, reason, sources, key, at) VALUES (?, ?, 'move', ?, 'why', ?, ?, ?)")
+      .run(`s${i}`, page, page, JSON.stringify([{ page, label: "it" }, { page: null, label: "a reply" }]), `k${i}`, AT);
+    world.db.prepare("INSERT INTO note_batch (id, parent, state, items, at) VALUES (?, ?, 'done', ?, ?)")
+      .run(`b${i}`, page, JSON.stringify([{ path: "a.pdf", title: "a", into: page, page: `${page}/a`, permit: null, status: "done" }]), AT);
+    world.db.prepare("INSERT INTO note_connect (id, conversation, pages, title, parent, locale, state, page, at) VALUES (?, 'c1', ?, 'saved', ?, 'zh', 'done', ?, ?)")
+      .run(`c${i}`, JSON.stringify([page, OTHER]), page, `${page}/saved`, AT);
+  });
+}
+
+/** Where each table keeps row `i` now. */
+function where(world: World, i: number) {
+  const one = (sql: string, ...args: unknown[]) => world.db.prepare(sql).get(...(args as string[]));
+  const suggestion = one("SELECT page, under, sources FROM note_suggestions WHERE id = ?", `s${i}`)!;
+  const batch = one("SELECT parent, items FROM note_batch WHERE id = ?", `b${i}`)!;
+  const items = JSON.parse(batch.items as string) as Array<{ page: string; into: string }>;
+  const connect = one("SELECT parent, page, pages FROM note_connect WHERE id = ?", `c${i}`)!;
+  return {
+    history: one("SELECT page FROM note_history WHERE id = ?", `h${i}`)!.page,
+    order: (one("SELECT id FROM note_order WHERE rank = ?", i)?.id ?? null),
+    tidy: one("SELECT page FROM note_tidy WHERE id = ?", `t${i}`)!.page,
+    reject: one("SELECT page FROM note_rejects WHERE rowid = ?", i + 1)!.page,
+    suggestion: [suggestion.page, suggestion.under, (JSON.parse(suggestion.sources as string) as Array<{ page: string | null }>).map((source) => source.page)],
+    batch: [batch.parent, items[0].into, items[0].page],
+    connect: [connect.parent, connect.page, JSON.parse(connect.pages as string)],
+  };
+}
+
+/** Every row about `page` at `page`; `below`: where the pages under it are (they stay when only the page moved). */
+const everywhere = (page: string, order: string | null = page, below = page) => ({
+  history: page, order, tidy: page, reject: page,
+  suggestion: [page, page, [page, null]],
+  batch: [page, page, `${below}/a`],
+  connect: [page, `${below}/saved`, [page, OTHER]],
+});
+
+test("every table of the notes module says how it follows a page that moved, or why it does not", () => {
+  const { world } = setup();
+  const rows = world.db.prepare("SELECT name, sql FROM sqlite_master WHERE type = 'table' AND name LIKE 'note\\_%' ESCAPE '\\'").all();
+  // A full-text table keeps its words in tables of its own (note_text_data …), which go with it.
+  const virtual = rows.filter((row) => /^CREATE VIRTUAL TABLE/i.test(row.sql as string)).map((row) => row.name as string);
+  const own = (name: string) => virtual.some((table) => name !== table && name.startsWith(`${table}_`) && /_(data|idx|content|docsize|config)$/.test(name));
+  const tables = rows.map((row) => row.name as string).filter((name) => !own(name)).sort();
+  assert.deepEqual(tables, Object.keys(NOTE_TABLES).sort(), "a table missing here needs a line in NOTE_TABLES (follow.ts)");
+  for (const [table, follow] of Object.entries(NOTE_TABLES)) {
+    if (typeof follow === "string") assert.ok(follow.length > 10, `${table} says why it does not follow`);
+  }
+});
+
+test("a page renamed in Zirma takes what is kept by its path, and the pages under it theirs; a page whose name only starts the same stays", () => {
+  const { world } = setup();
+  keep(world, [PAGE, UNDER, NEIGHBOUR, OTHER]);
+  world.tx(() => followPage(world, { from: PAGE, to: "课程/Combiner", under: true }));
+  // Seen again when the folder is read right after: nothing more moves, nothing is lost.
+  world.tx(() => followPage(world, { from: PAGE, to: "课程/Combiner", under: false }));
+  world.tx(() => followPage(world, { from: UNDER, to: "课程/Combiner/附录", under: false }));
+  assert.deepEqual(where(world, 0), everywhere("课程/Combiner"));
+  assert.deepEqual(where(world, 1), everywhere("课程/Combiner/附录"));
+  assert.deepEqual(where(world, 2), everywhere(NEIGHBOUR));
+  assert.deepEqual(where(world, 3), { ...everywhere(OTHER), connect: [OTHER, `${OTHER}/saved`, [OTHER, OTHER]] });
+});
+
+test("moved under another page, it goes after the pages there, while the pages under it keep their places", () => {
+  const { world } = setup();
+  keep(world, [PAGE, UNDER]);
+  world.tx(() => followPage(world, { from: PAGE, to: "归档/第 17 讲", under: true }));
+  assert.deepEqual(where(world, 0), everywhere("归档/第 17 讲", null));
+  assert.deepEqual(where(world, 1), everywhere("归档/第 17 讲/附录"));
+});
+
+test("a page seen moved in the folder takes only what is its own: the pages under it are matched as they are seen", () => {
+  const { world } = setup();
+  keep(world, [PAGE, UNDER]);
+  world.tx(() => followPage(world, { from: PAGE, to: "课程/Combiner", under: false }));
+  assert.deepEqual(where(world, 0), everywhere("课程/Combiner", "课程/Combiner", PAGE));
+  assert.deepEqual(where(world, 1), everywhere(UNDER));
+  assert.equal(movedPath(UNDER, { from: PAGE, to: "x", under: false }), null);
+  assert.equal(movedPath(UNDER, { from: PAGE, to: "x", under: true }), "x/附录");
+});
+
+test("a file moved in another app keeps its place and Zirma's open suggestion for it, not only its history", () => {
+  const { root, world, library, write } = setup();
+  write("草稿", "# 草稿\n\n第一段。\n");
+  write("另一页", "# 另一页\n");
+  world.db.prepare("INSERT INTO note_order (id, rank) VALUES ('另一页', 0), ('草稿', 1)").run();
+  world.db.prepare("INSERT INTO note_suggestions (id, page, kind, find, replace, reason, key, at) VALUES ('s', '草稿', 'edit', '第一段', '第一段。', 'why', 'k', ?)").run(AT);
+  renameSync(join(root, "草稿.md"), join(root, "定稿.md"));
+  indexLibrary(world, library);
+  assert.equal(world.db.prepare("SELECT id FROM note_order WHERE rank = 1").get()?.id, "定稿");
+  assert.equal(world.db.prepare("SELECT page FROM note_suggestions WHERE id = 's'").get()?.page, "定稿");
+});
+
+test("renaming a page in Zirma carries Zirma's open suggestion for it too", () => {
+  const { world, library, write } = setup();
+  write("草稿", "# 草稿\n\n第一段。\n");
+  world.db.prepare("INSERT INTO note_suggestions (id, page, kind, find, replace, reason, key, at) VALUES ('s', '草稿', 'edit', '第一段', '第一段。', 'why', 'k', ?)").run(AT);
+  const moved = movePage(world, library, { id: "草稿", title: "定稿" });
+  assert.equal(moved.id, "定稿");
+  assert.equal(world.db.prepare("SELECT page FROM note_suggestions WHERE id = 's'").get()?.page, "定稿");
+});
