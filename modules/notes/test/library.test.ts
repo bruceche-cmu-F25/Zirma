@@ -229,13 +229,13 @@ test("a page's time added is kept through saves and a rename, and pages indexed 
   // Indexed before the column was there: filled in on the next pass, from the history when that is earlier.
   write("外面写的", "别的应用写的\n");
   index();
-  world.db.prepare("UPDATE note_pages SET created = NULL").run();
+  world.db.prepare("DELETE FROM note_added").run();
   world.db.prepare("UPDATE note_history SET at = '2020-01-01T00:00:00.000Z' WHERE page = '第一讲'").run();
   index();
   assert.equal(created("第一讲"), Date.parse("2020-01-01T00:00:00.000Z"));
   assert.ok(created("外面写的")! > Date.parse("2025-01-01"), "a page with no history: its file's birth time");
   // The background pass at start fills it in too, though no file changed.
-  world.db.prepare("UPDATE note_pages SET created = NULL").run();
+  world.db.prepare("DELETE FROM note_added").run();
   assert.equal(await syncLibrary(world, library, libraryId, new AbortController().signal), true);
   assert.equal(created("第一讲"), Date.parse("2020-01-01T00:00:00.000Z"), "filled in by the background pass");
 });

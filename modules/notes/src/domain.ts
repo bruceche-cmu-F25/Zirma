@@ -77,12 +77,14 @@ ALTER TABLE note_library ADD COLUMN links_pending INTEGER NOT NULL DEFAULT 0;
 `,
 }];
 
-/** When each page was first added, for the order "newest first". The disk's own birth time is not enough: a save by
- * Zirma writes a new file, so it moves to the last save. The index keeps the first time it saw; pages indexed before
- * this column take the earlier of their file's birth time and their first change in the history (fillCreated). */
+/** When each page was first added (ms), for the order "by date added". The disk's own birth time is not enough: a
+ * save by Zirma writes a new file, and some file systems keep none. So the first time the index sees a page is kept
+ * here, by the page's path, and follows the page when it moves (follow.ts); it is not part of the index, which is read
+ * again from the files. Pages indexed before this table take the earlier of their file's birth time and their first
+ * change in the history (fillCreated). */
 export const CREATED_MIGRATIONS: Migration[] = [{
   id: "note:13",
-  sql: "ALTER TABLE note_pages ADD COLUMN created REAL;",
+  sql: "CREATE TABLE note_added (id TEXT PRIMARY KEY NOT NULL, at REAL NOT NULL) STRICT;",
 }];
 
 /** Saves of one page close together by the same hand are one change in its history (autosave writes every second). */
@@ -152,16 +154,16 @@ function addedAt(world: World, file: PageFile): number {
   return Number.isFinite(at) && at < file.born ? at : file.born;
 }
 
-/** Keeps the full-text row addressable by rowid. FTS cannot seek to its unindexed id column. `created` is kept once
- * known: a later save writes a new file with a new birth time. */
+/** Keeps the full-text row addressable by rowid. FTS cannot seek to its unindexed id column. A page seen for the first
+ * time is given its time added; once given, it stays (a later save writes a new file with a new birth time). */
 function writeIndexed(world: World, file: PageFile, text: string | null): boolean {
   const { db } = world;
   const found = text === null ? null : readIndexed(text);
-  const row = db.prepare(`INSERT INTO note_pages (id, title, parent, file, zirma, icon, first, fp, mtime, size, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  const row = db.prepare(`INSERT INTO note_pages (id, title, parent, file, zirma, icon, first, fp, mtime, size) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(id) DO UPDATE SET title = excluded.title, parent = excluded.parent, file = excluded.file, zirma = excluded.zirma, icon = excluded.icon,
-      first = excluded.first, fp = excluded.fp, mtime = excluded.mtime, size = excluded.size, created = coalesce(note_pages.created, excluded.created)
-    RETURNING text_rowid`)
-    .get(file.id, file.title, file.parent, file.file ? 1 : 0, file.zirma ? 1 : 0, found?.icon ?? null, found?.first ?? "", text === null ? null : fingerprint(text), file.mtime, file.size, addedAt(world, file))!;
+      first = excluded.first, fp = excluded.fp, mtime = excluded.mtime, size = excluded.size RETURNING text_rowid`)
+    .get(file.id, file.title, file.parent, file.file ? 1 : 0, file.zirma ? 1 : 0, found?.icon ?? null, found?.first ?? "", text === null ? null : fingerprint(text), file.mtime, file.size)!;
+  if (!db.prepare("SELECT 1 FROM note_added WHERE id = ?").get(file.id)) db.prepare("INSERT INTO note_added (id, at) VALUES (?, ?)").run(file.id, addedAt(world, file));
   const textRow = row.text_rowid as number | null;
   if (found && textRow === null) {
     const inserted = db.prepare("INSERT INTO note_text (id, title, body) VALUES (?, ?, ?)").run(file.id, file.title, found.body);
@@ -186,6 +188,7 @@ function dropIndexed(world: World, id: string): void {
   const row = world.db.prepare("DELETE FROM note_pages WHERE id = ? RETURNING text_rowid").get(id);
   // Its place among the pages beside it goes too: a new page by the same name later starts after them, by name.
   world.db.prepare("DELETE FROM note_order WHERE id = ?").run(id);
+  world.db.prepare("DELETE FROM note_added WHERE id = ?").run(id);
   world.db.prepare("DELETE FROM note_links WHERE page = ?").run(id);
   if (row?.text_rowid != null) world.db.prepare("DELETE FROM note_text WHERE rowid = ?").run(row.text_rowid);
 }
@@ -315,10 +318,10 @@ function sameTimes(file: PageFile, indexed?: IndexedFile): boolean {
 
 /** Pages indexed before they had a time added are given one, once (addedAt), whether or not their file changed. */
 function fillCreated(world: World, files: readonly PageFile[]): void {
-  const missing = new Set(world.db.prepare("SELECT id FROM note_pages WHERE created IS NULL").all().map((row) => row.id as string));
+  const missing = new Set(world.db.prepare("SELECT id FROM note_pages p WHERE NOT EXISTS (SELECT 1 FROM note_added a WHERE a.id = p.id)").all().map((row) => row.id as string));
   if (!missing.size) return;
-  const set = world.db.prepare("UPDATE note_pages SET created = ? WHERE id = ?");
-  for (const file of files) if (missing.has(file.id)) set.run(addedAt(world, file), file.id);
+  const set = world.db.prepare("INSERT INTO note_added (id, at) VALUES (?, ?)");
+  for (const file of files) if (missing.has(file.id)) set.run(file.id, addedAt(world, file));
 }
 
 /** Background imports do short transactions. The dirty flag lets a later pass repair links after an interruption.
@@ -424,7 +427,7 @@ const toPage = (row: Record<string, unknown>): NotePage => ({
 });
 
 export function listPages(world: World): NotePage[] {
-  return world.db.prepare("SELECT p.*, o.rank AS rank FROM note_pages p LEFT JOIN note_order o ON o.id = p.id ORDER BY lower(p.title), p.id").all()
+  return world.db.prepare("SELECT p.*, o.rank AS rank, a.at AS created FROM note_pages p LEFT JOIN note_order o ON o.id = p.id LEFT JOIN note_added a ON a.id = p.id ORDER BY lower(p.title), p.id").all()
     .map((row) => ({ ...toPage(row), rank: (row.rank as number | null) ?? null }));
 }
 
@@ -442,7 +445,7 @@ export function orderPages(world: World, input: { parent: string | null; ids: st
 }
 
 export function getPage(world: World, id: string): NotePage | null {
-  const row = world.db.prepare("SELECT * FROM note_pages WHERE id = ?").get(id);
+  const row = world.db.prepare("SELECT p.*, a.at AS created FROM note_pages p LEFT JOIN note_added a ON a.id = p.id WHERE p.id = ?").get(id);
   return row ? toPage(row) : null;
 }
 
