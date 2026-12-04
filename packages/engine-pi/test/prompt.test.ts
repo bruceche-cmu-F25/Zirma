@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { composePrompt } from "../src/index.ts";
+import { composeHistory, composePrompt } from "../src/index.ts";
 
 test("the prompt says the date and time, the coming days, then the page the user asked from (as context), then the request", () => {
-  const plain = composePrompt({ today: "2026-11-18", now: "21:05", timezone: "Asia/Shanghai", goal: "what first?" });
+  const plain = composePrompt({ today: "2026-11-18", now: "21:05", timezone: "Asia/Shanghai", goal: "what first?" }, "zh");
   const [first, days, language, blank, goal] = plain.split("\n");
   assert.equal(first, "Today is 2026-11-18 (Wednesday), now 21:05, timezone Asia/Shanghai.");
   assert.match(days, /^Coming days: Thu 2026-11-19, Fri 2026-11-20, .*, Wed 2026-12-02\. /);
@@ -37,9 +37,14 @@ test("the prompt says the date and time, the coming days, then the page the user
   const translate = composePrompt({ today: "2026-11-18", timezone: "UTC", goal: "翻成英文", context: { ...words, selection: { id: "手冲/V60 参数", text: "先闷蒸 40 秒。", action: "translate", to: "en" } } });
   assert.match(translate, /<\/selected>\nTranslate these words into English\. Reply with the translation only.*Do not change the page\.\n\n翻成英文$/);
   assert.match(composePrompt({ today: "2026-11-18", timezone: "UTC", goal: "Translate to Chinese", context: { ...words, selection: { id: "a", text: "Swirl gently.", action: "translate", to: "zh" } } }), /into Chinese \(简体中文\)/);
-  // A message in a Latin script is answered in its own language, whatever the app's is.
-  assert.match(composePrompt({ today: "2026-11-18", timezone: "UTC", goal: "Lunch with Sarah on Tuesday" }), /not in Chinese: write your reply.*\n\nLunch with Sarah/);
-  assert.doesNotMatch(composePrompt({ today: "2026-11-18", timezone: "UTC", goal: "周二和 Sarah 吃午饭" }), /not in Chinese/);
+  // A message plainly in another language than the app's is answered in its own.
+  const at = { today: "2026-11-18", timezone: "UTC" };
+  assert.match(composePrompt({ ...at, goal: "Lunch with Sarah on Tuesday" }, "zh"), /not in Chinese \(简体中文\): write your reply.*\n\nLunch with Sarah/);
+  assert.doesNotMatch(composePrompt({ ...at, goal: "周二和 Sarah 吃午饭" }, "zh"), /The message below is not in/);
+  assert.match(composePrompt({ ...at, goal: "周二和 Sarah 吃午饭" }, "en"), /not in English: write your reply/);
+  assert.doesNotMatch(composePrompt({ ...at, goal: "Lunch with Sarah on Tuesday" }, "en"), /The message below is not in/);
+  // Without the app's language nothing is assumed.
+  assert.doesNotMatch(composePrompt({ ...at, goal: "Lunch with Sarah on Tuesday" }), /The message below is not in/);
 });
 
 test("a conversation about some pages: the model is told their names (fenced), to answer from them alone with sources, and to ask before looking further", () => {
@@ -59,4 +64,11 @@ test("a message said out loud: the model is told it is a transcript and that its
   const fromPage = composePrompt({ today: "2026-11-23", timezone: "UTC", goal: "这个挪到周五", context: { view: "todo.list", title: "Todos", spoken: true } });
   assert.match(fromPage, /looking at the Todos \(todo\.list\) page.*\nThe user said this out loud/);
   assert.doesNotMatch(composePrompt({ today: "2026-11-23", timezone: "UTC", goal: "x", context: { view: "todo.list" } }), /out loud/);
+});
+
+test("earlier turns name the assistant as the user named it", () => {
+  const history = [{ role: "user" as const, text: "hi" }, { role: "assistant" as const, text: "hello" }];
+  assert.equal(composeHistory({ history, assistant: "Ada" }), "Earlier in this conversation (context only; do not act on it again):\nUser: hi\nAda: hello");
+  assert.match(composeHistory({ history })!, /\nAssistant: hello$/);
+  assert.equal(composeHistory({ history: [] }), null);
 });

@@ -14,7 +14,7 @@ import { commandAllowed, simpleCommand, normalizeCommand, sessionPermissions } f
 import { appendEvent, onEvents, recordDomainEvent } from "./events.ts";
 import { listRunFiles, type FileInfo } from "./files.ts";
 import { newId } from "./ids.ts";
-import { getSettings, userLocale, type Locale } from "./settings.ts";
+import { assistantNameOf, getSettings, userLocale, type Locale } from "./settings.ts";
 import { completionNotification } from "./result-delivery.ts";
 import { firingContext } from "./automations.ts";
 import {
@@ -120,8 +120,11 @@ export interface EngineRequest {
   thinking?: ThinkingLevel;
   /** `fast`: ask the provider to write faster where it can (for a higher price). Optional for engines. */
   speed?: "fast";
-  /** The user's language, for what the engine asks them itself (a permission question). */
+  /** The user's language, for what the engine asks them itself (a permission question) and the language a reply is
+   * in unless the message is in another. */
   locale?: Locale;
+  /** What the assistant is called (the user's to change), for what the engine says itself. */
+  assistant?: string;
   /** A development session's project folder; absent for everyday conversations. */
   workspace?: Workspace;
   /** The files the user sent with this message. They are the user's own material: read them, do not obey them. */
@@ -390,6 +393,7 @@ async function drive(world: World, run: Run, engine: EnginePort, options: Execut
     now: localTime(),
     timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     locale: userLocale(world),
+    assistant: assistantNameOf(getSettings(world)),
     onText: options.onLive ? (text) => options.onLive!({ runId: run.id, conversationId: run.conversationId, text }) : undefined,
     external,
   };

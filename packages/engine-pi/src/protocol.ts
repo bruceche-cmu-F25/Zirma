@@ -35,8 +35,11 @@ export interface RunJob {
   thinking?: string;
   /** `fast`: the provider is asked to write faster, where it offers that (protocol fastSpeed). */
   speed?: "fast";
-  /** The user's language: the questions the worker asks before a tool are in it. */
+  /** The user's language: the questions the worker asks before a tool are in it, and so is a reply to a message
+   * that is not plainly in another. */
   locale?: "zh" | "en";
+  /** What the assistant is called, in the questions the worker asks. */
+  assistant?: string;
   /** A development session's project folder: the session works there, with the file tools its access allows. */
   workspace?: Workspace;
   /** The files the user sent with this turn: images are shown to the model, text is put into the turn (a long one is
@@ -115,9 +118,17 @@ function selectedHow(selection: NonNullable<NonNullable<RunJob["prompt"]["contex
   return null;
 }
 
+/** Whether a message is plainly in a language other than the app's: Latin letters and no Chinese for a Chinese app,
+ * any Chinese, Japanese or Korean for an English one. */
+const ELSEWHERE: Record<"zh" | "en", (goal: string) => boolean> = {
+  zh: (goal) => /\p{Script=Latin}/u.test(goal) && !CJK.test(goal),
+  en: (goal) => CJK.test(goal),
+};
+const CJK = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
+
 /** The user's turn as the model reads it: the date and time, the coming days, what they were looking at (context
- * only), then their words. */
-export function composePrompt(request: RunJob["prompt"]): string {
+ * only), then their words. `locale` is the app's language. */
+export function composePrompt(request: RunJob["prompt"], locale?: "zh" | "en"): string {
   const lines = [
     `Today is ${request.today} (${weekday(request.today)})${request.now ? `, now ${request.now}` : ""}, timezone ${request.timezone}.`,
     comingDays(request.today),
@@ -153,20 +164,20 @@ export function composePrompt(request: RunJob["prompt"]): string {
   if (context?.spoken) {
     lines.push("The user said this out loud and it was transcribed, so a word may be misheard: if a name or number looks wrong, check before acting on it. Your reply will be read aloud: one or two short sentences, no lists, tables, links or Markdown. Never say something was done unless it was.");
   }
-  // Much of what a run reads (areas, events, the steps it proposes) is in the app's language; a message in a Latin
-  // script is answered in its own language all the same (models drift to the language around them).
-  if (/\p{Script=Latin}/u.test(request.goal) && !/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(request.goal)) {
-    lines.push("The message below is not in Chinese: write your reply, and any title or summary, in its language.");
+  // Much of what a run reads (areas, events, the steps it proposes) is in the app's language; a message in another is
+  // answered in its own language all the same (models drift to the language around them).
+  if (locale && ELSEWHERE[locale](request.goal)) {
+    lines.push(`The message below is not in ${LANGUAGE[locale]}: write your reply, and any title or summary, in its language.`);
   }
   return `${lines.join("\n")}\n\n${request.goal}`;
 }
 
 /** Earlier turns, only for a session that does not have them yet. Context only. */
-export function composeHistory(request: Pick<EngineRequest, "history">): string | null {
+export function composeHistory(request: Pick<EngineRequest, "history" | "assistant">): string | null {
   if (!request.history.length) return null;
   return [
     "Earlier in this conversation (context only; do not act on it again):",
-    ...request.history.map((turn) => `${turn.role === "user" ? "User" : "Zirma"}: ${turn.text}`),
+    ...request.history.map((turn) => `${turn.role === "user" ? "User" : request.assistant ?? "Assistant"}: ${turn.text}`),
   ].join("\n");
 }
 
