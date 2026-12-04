@@ -89,9 +89,14 @@ for (const [locale, width, archiveWord] of [["en", 390, "Archive"], ["zh", 320, 
     assert.ok(await under.evaluate((el) => el.scrollWidth <= el.clientWidth), "the word fits");
     await shot("row-pulled");
     await lift();
-    await page.waitForTimeout(300);
+    // It slides back (a .2s transition): waited for, not timed, since a busy machine draws fewer frames.
+    await first.locator(".mail-list-face").evaluate((face) => new Promise((resolve, reject) => {
+      const until = Date.now() + 5000;
+      const check = () => new DOMMatrix(getComputedStyle(face).transform).m41 === 0 ? resolve()
+        : Date.now() > until ? reject(new Error(`still at ${new DOMMatrix(getComputedStyle(face).transform).m41}px`)) : requestAnimationFrame(check);
+      check();
+    }));
     assert.deepEqual(archived, [], "not far enough: it comes back");
-    assert.equal(await first.locator(".mail-list-face").evaluate((face) => new DOMMatrix(getComputedStyle(face).transform).m41), 0);
     assert.equal(await page.locator(".mail-split[data-reading]").count(), 0, "a swipe is not a tap that opens it");
 
     // Up and down is the list scrolling.
