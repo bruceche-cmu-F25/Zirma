@@ -238,7 +238,7 @@ export function Goals({ snapshot, notes, item, go, side }: {
             {save.current && <button type="button" className="nt-btn" onClick={() => { editor.current?.load(save.current!.text, save.current!.fp); setSave({ kind: "saved" }); }}>{t("goals.edit.theirs")}</button>}
           </div>
         )}
-        {(save.kind === "offline" || save.kind === "library" || save.kind === "unsaved") && <p className="nt-banner" role="alert">{t("goals.edit.notSaved")}</p>}
+        {(save.kind === "failed" || save.kind === "library" || save.kind === "unsaved") && <p className="nt-banner" role="alert">{t("goals.edit.notSaved")}</p>}
         <NoteEditor key={`${editing.page.library}:${editing.page.id}`} detail={editing.page} readOnly={false} handle={editor} onState={setSave}
           onLink={(target) => { const page = linked(target); if (page) void closeEditor().then(() => go("note.list", page.id)); }}
           exists={exists} onError={(message) => tell.say({ text: message })} />

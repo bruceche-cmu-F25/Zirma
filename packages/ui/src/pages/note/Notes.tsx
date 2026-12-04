@@ -29,7 +29,7 @@ import { pastedWords } from "../../shell/pasted.ts";
 import type { PageLine } from "../../shell/about.ts";
 import { useAnswer } from "./answer.tsx";
 import { useAct, useTell } from "../../shell/Tell.tsx";
-import { failureKind, quietly, refusal } from "../../failure.ts";
+import { failureKind, failureWhy, quietly, refusal } from "../../failure.ts";
 import { ReadFailed } from "../../shell/ReadFailed.tsx";
 import { isEditable } from "../../editable.ts";
 import "../../shell/side-tree.css";
@@ -897,7 +897,12 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
                   <button type="button" className="nt-btn nt-pri" onClick={() => void newPage(null, editor.current?.markdown(), t("notes.copy", { title: detail.title }))}>{t("notes.saveAs")}</button>
                 </div>
               )}
-              {save.kind === "offline" && <p className="nt-banner">{t("notes.offline")}</p>}
+              {save.kind === "failed" && (
+                <div className="nt-banner" role="alert">
+                  <span>{failureKind(save.error) === "offline" ? t("notes.offline") : t("notes.saveFailed", { why: failureWhy(save.error) })}</span>
+                  <button type="button" className="nt-btn" onClick={() => void editor.current?.flush()}>{t("fail.retry")}</button>
+                </div>
+              )}
               {connectHere}
               {!detail.zirma && batchHere && batchLine(batchHere)}
               {connect.status}
