@@ -212,6 +212,30 @@ test("pages in pages: a new sub-page makes the folder, a move takes the sub-page
   assert.ok(readdirSync(join(root, ".trash")).length >= 1);
 });
 
+test("a page's time added is kept through saves and a rename, and pages indexed before it get one", async () => {
+  const { op, world, module, library, libraryId, write, index } = setup();
+  const created = (id: string) => (module.snapshot!(world) as NotesSnapshot).pages.find((page) => page.id === id)?.created;
+  const first = op("note.create", { title: "第 1 讲" }).id as string;
+  const added = created(first)!;
+  assert.ok(added > 0 && Math.abs(added - Date.now()) < 60_000);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  // A save writes a new file (a new birth time on disk); the page keeps when it was added.
+  const opened = pageDetail(world, library, libraryId, first);
+  assert.equal(savePage(world, library, libraryId, { library: libraryId, id: first, base: opened.fp, text: "改过\n" }).ok, true);
+  index();
+  assert.equal(created(first), added);
+  op("note.move", { id: first, title: "第一讲" });
+  assert.equal(created("第一讲"), added, "a rename keeps it");
+  // Indexed before the column was there: filled in on the next pass, from the history when that is earlier.
+  write("外面写的", "别的应用写的\n");
+  index();
+  world.db.prepare("UPDATE note_pages SET created = NULL").run();
+  world.db.prepare("UPDATE note_history SET at = '2020-01-01T00:00:00.000Z' WHERE page = '第一讲'").run();
+  index();
+  assert.equal(created("第一讲"), Date.parse("2020-01-01T00:00:00.000Z"));
+  assert.ok(created("外面写的")! > Date.parse("2025-01-01"), "a page with no history: its file's birth time");
+});
+
 test("the order pages are dragged into is kept, follows a rename, and resets when a page moves under another", () => {
   const { op, world, module } = setup();
   for (const title of ["甲", "乙", "丙"]) op("note.create", { title });

@@ -31,8 +31,14 @@ export interface PageFile {
   /** In Zirma's layer. */
   zirma: boolean;
   mtime: number;
+  /** When the file (or folder) was made, as the disk says. A save by Zirma writes a new file, so this is only a first
+   * guess: the index keeps the first one it saw (domain.ts). */
+  born: number;
   size: number;
 }
+
+/** When a file was made. Some file systems do not keep it (0): then when it was last changed. */
+export const bornOf = (stats: { birthtimeMs: number; mtimeMs: number }): number => (stats.birthtimeMs > 0 ? Math.min(stats.birthtimeMs, stats.mtimeMs) : stats.mtimeMs);
 
 export type LibraryErrorCode = "not_found" | "exists" | "bad_name" | "outside" | "not_empty";
 export class LibraryError extends Error {
@@ -169,7 +175,7 @@ export class Library {
         if (entry.isFile() && /\.md$/i.test(entry.name)) {
           const id = prefix + entry.name.replace(/\.md$/i, "");
           const stats = statSync(full);
-          out.push({ id, title: titleOf(id), parent: parentOf(id), file: true, zirma: id === ZIRMA_DIR || id.startsWith(`${ZIRMA_DIR}/`), mtime: stats.mtimeMs, size: stats.size });
+          out.push({ id, title: titleOf(id), parent: parentOf(id), file: true, zirma: id === ZIRMA_DIR || id.startsWith(`${ZIRMA_DIR}/`), mtime: stats.mtimeMs, born: bornOf(stats), size: stats.size });
         } else if (entry.isDirectory()) {
           const id = prefix + entry.name;
           const before = out.length;
@@ -178,7 +184,7 @@ export class Library {
           // (the attachments) is not a page; nor is Zirma's own folder.
           if (!files.has(entry.name) && id !== ZIRMA_DIR && out.length > before) {
             const stats = statSync(full);
-            out.push({ id, title: titleOf(id), parent: parentOf(id), file: false, zirma: id.startsWith(`${ZIRMA_DIR}/`), mtime: stats.mtimeMs, size: 0 });
+            out.push({ id, title: titleOf(id), parent: parentOf(id), file: false, zirma: id.startsWith(`${ZIRMA_DIR}/`), mtime: stats.mtimeMs, born: bornOf(stats), size: 0 });
           }
         }
       }

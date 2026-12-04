@@ -11,7 +11,7 @@ import { homedir } from "node:os";
 import { join, relative, sep } from "node:path";
 import { actingRun, assistantNameOf, getSettings, defineModule, defineOp, defineQuery, defineTool, isRunUnfinished, saidHere, savedLocale, Type, userLocale, type World, type ZirmaModule } from "@zirma/module-kit";
 import {
-  applyEdit, createPage, discardPage, flipHistory, indexFiles, getPage, indexLibrary, libraryRow, listHistory, listPages, MIGRATIONS, movePage, ORDER_MIGRATIONS, orderPages, pageDetail, pruneHistory, searchPages,
+  applyEdit, createPage, CREATED_MIGRATIONS, discardPage, flipHistory, indexFiles, getPage, indexLibrary, libraryRow, listHistory, listPages, MIGRATIONS, movePage, ORDER_MIGRATIONS, orderPages, pageDetail, pruneHistory, searchPages,
   setIcon, setLibrary, setLibraryError, setTaskChecked, taskChanges, trashPage,
 } from "./domain.ts";
 import { Library, LibraryError } from "./library.ts";
@@ -384,7 +384,7 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & {
   const module = defineModule({
     id: "note",
     title: "Notes",
-    migrations: [...MIGRATIONS, ...LAYER_MIGRATIONS, ...ORDER_MIGRATIONS, ...TIDY_MIGRATIONS, ...MATERIAL_MIGRATIONS, ...BATCH_MIGRATIONS, ...CONNECT_MIGRATIONS],
+    migrations: [...MIGRATIONS, ...LAYER_MIGRATIONS, ...ORDER_MIGRATIONS, ...TIDY_MIGRATIONS, ...MATERIAL_MIGRATIONS, ...BATCH_MIGRATIONS, ...CONNECT_MIGRATIONS, ...CREATED_MIGRATIONS],
     views: [{ id: "list", title: "Notes" }],
     ops: [
       defineOp({

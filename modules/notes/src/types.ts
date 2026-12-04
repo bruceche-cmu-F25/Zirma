@@ -15,6 +15,8 @@ export interface NotePage {
   /** The page's first words. */
   first: string;
   mtime: number;
+  /** When it was added to the library (ms), for the order "newest first". */
+  created: number;
   /** Where the user put it among the pages beside it (dragged in the tree); null when never placed: after those, by name. */
   rank?: number | null;
 }

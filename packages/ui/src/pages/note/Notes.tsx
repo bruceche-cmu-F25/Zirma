@@ -25,6 +25,8 @@ import { guessTitle } from "./study.ts";
 import { ImportCard } from "./Import.tsx";
 import { useConnect } from "./Connect.tsx";
 import { usePrintNote } from "./print.ts";
+import { byPlace, PAGE_ORDERS, pagesUnder, setPageOrder, usePageOrder, type PageOrder } from "./order.ts";
+import { Select } from "../../shell/Select.tsx";
 import { pastedWords } from "../../shell/pasted.ts";
 import type { PageLine } from "../../shell/about.ts";
 import { useAnswer } from "./answer.tsx";
@@ -64,9 +66,6 @@ function dayOf(mtime: number, now = new Date()): { day: Day; at: string } {
 const DAYS: Day[] = ["today", "yesterday", "earlier"];
 /** On the Mac the home node runs on, things can be shown in its Finder. */
 const onThisMac = typeof location !== "undefined" && ["127.0.0.1", "localhost", "[::1]"].includes(location.hostname);
-/** Where the user dragged it among the pages beside it, then by name, numbers as numbers (第 8 讲 before 第 15 讲): pages
- * never placed come after (notes.md 4.5). */
-export const byPlace = (a: NotePage, b: NotePage) => (a.rank ?? Infinity) - (b.rank ?? Infinity) || a.title.localeCompare(b.title, undefined, { numeric: true });
 
 const DRAG_NOTE = "application/x-zirma-note";
 export type Where = "before" | "after" | "inside";
@@ -91,7 +90,7 @@ function Tree({ pages, under, depth, at, open, marked, chosen, choosing, onOpen,
   onOpen(id: string): void; onChoose?(id: string): void; onToggle(id: string): void; onAdd?(parent: string): void;
   drag?: TreeDrag;
 }): ReactNode {
-  const here = pages.filter((page) => page.parent === under).sort(byPlace);
+  const here = pagesUnder(pages, under, usePageOrder());
   return here.map((page) => {
     const kids = pages.some((other) => other.parent === page.id);
     const expanded = open.has(page.id);
@@ -222,6 +221,8 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
   const [title, setTitle] = useState("");
   const [help, setHelp] = useState(false);
   const [textWidth, setTextWidth] = useTextWidth();
+  const order = usePageOrder();
+  const orders = PAGE_ORDERS.map((value) => ({ value, label: t(`notes.order.${value}`) }));
   const textColumn = useRef<HTMLDivElement>(null);
   const editor = useRef<EditorHandle>(null);
   const loadedAt = useRef<number>(0);
@@ -663,6 +664,8 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
     }
     if (target.where === "inside") { setOpen((was) => new Set(was).add(onto.id)); return; }
     siblings.splice(siblings.indexOf(onto.id) + (target.where === "after" ? 1 : 0), 0, now);
+    // Put before or after another: the user's own order, so the tree shows it in that order.
+    setPageOrder("place");
     setPlaced({ parent, ids: siblings });
     const answer = await op("note.order", { parent, ids: siblings });
     if (answer.error) { setPlaced(null); tell.failed(refusal(answer)); }
@@ -723,7 +726,11 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
   // The page above this one (the assistant's own folder is not a page).
   const above = at && at.includes("/") && at.slice(0, at.lastIndexOf("/")) !== "zirma_notes" ? at.slice(0, at.lastIndexOf("/")) : null;
   const backLabel = above ? t("notes.back", { to: above.split("/").pop()! }) : t("notes.backRecent");
-  const kids = page ? pages.filter((one) => one.parent === page.id).sort(byPlace) : [];
+  const kids = page ? pagesUnder(pages, page.id, order) : [];
+  // The pages beside this one, of the same layer (the user's, or Zirma's), for the previous and next page at its foot.
+  const beside = page ? pagesUnder(pages, page.parent, order).filter((one) => one.zirma === page.zirma) : [];
+  const here = page ? beside.findIndex((one) => one.id === page.id) : -1;
+  const previous = here > 0 ? beside[here - 1] : null, next = here >= 0 ? beside[here + 1] ?? null : null;
 
   return (
     <section className="notes" aria-label={t("page.notes")} data-drawer={drawer || undefined} data-side={side ? "app" : undefined}>
@@ -866,7 +873,8 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
                 {detail.zirma && !detail.kept && <p className="nt-meta"><Icon name="zirma" />{t("notes.readonly")}</p>}
                 {kids.length > 0 && <div className="nt-kids" role="group" aria-label={t("notes.subpages")}>{kids.map((one) => (
                   <button type="button" key={one.id} className="nt-kid" onClick={() => void openPage(one.id)}><PageGlyph name={one.icon} size={15} /><span>{one.title}</span></button>
-                ))}</div>}
+                ))}{kids.length > 1 && <Select label={t("notes.order.label")} value={order} options={orders} onChange={(value) => setPageOrder(value as PageOrder)}
+                  className="nt-order" icon={<Icon name="list" />} title={t("notes.order.label")} />}</div>}
               </div>
               <div ref={textColumn} className="nt-text">
               <TextWidthBar column={textColumn} width={textWidth} onWidth={setTextWidth} />
@@ -966,6 +974,12 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
                 }} />
               </div>
               </>}
+              {(previous || next) && (
+                <nav className="nt-pager" aria-label={t("notes.pager")}>
+                  {previous && <button type="button" className="nt-pager-prev" onClick={() => void openPage(previous.id)}><Icon name="back" /><span><small>{t("notes.previous")}</small><b>{previous.title}</b></span></button>}
+                  {next && <button type="button" className="nt-pager-next" onClick={() => void openPage(next.id)}><span><small>{t("notes.next")}</small><b>{next.title}</b></span><Icon name="forward" /></button>}
+                </nav>
+              )}
               {detail.mentions.length > 0 && <div className="nt-sec"><h3>{t("notes.mentions")}</h3>{detail.mentions.map((one) => (
                 <button type="button" key={one.id} className="nt-link-row" onClick={() => void openPage(one.id)}><PageGlyph name={one.icon} /><span>{one.title}</span>{one.zirma && <span className="nt-tag">{t("notes.tag")}</span>}</button>
               ))}</div>}
