@@ -65,6 +65,25 @@ a:hover { text-decoration-color: var(--alf); }
 }
 .workspace[data-nav="hidden"] { --nav-col: 0px; }
 .workspace[data-zirma="closed"] { --alf-col: 0px; }
+/* Zirma's panel comes out from the side when it opens on the page in view, and goes back the same way, a little
+   quicker (workspace/usePanelMotion.ts, which holds the same times). On a desktop its column grows and the page gives
+   way at the same pace, while what is in the panel keeps its full width: it slides in from the window's edge instead
+   of being squeezed. On a phone the sheet slides in from the right. The two columns are registered as lengths, so
+   they can be transitioned; a drag of the divider is never one. */
+@property --alf-col { syntax: "<length>"; inherits: true; initial-value: 0px; }
+@property --nav-col { syntax: "<length>"; inherits: true; initial-value: 0px; }
+.workspace[data-moving="in"] { transition: --alf-col 400ms var(--ease), --nav-col 400ms var(--ease); }
+.workspace[data-moving="out"] { transition: --alf-col 300ms var(--ease), --nav-col 300ms var(--ease); }
+.workspace:not([data-phone])[data-moving] > .zirma { overflow: clip; }
+.workspace:not([data-phone])[data-moving] > .zirma > * { min-width: calc(var(--alf-px) - 1px); }
+.workspace[data-phone][data-moving="in"] > .zirma { animation: zirma-in 400ms var(--ease) both; }
+.workspace[data-phone][data-moving="out"] > .zirma { animation: zirma-out 300ms var(--ease) both; }
+@keyframes zirma-in { from { transform: translateX(100%); } }
+@keyframes zirma-out { to { transform: translateX(100%); } }
+@media (prefers-reduced-motion: reduce) {
+  .workspace[data-moving] { transition: none; }
+  .workspace[data-moving] > .zirma { animation: none; }
+}
 body.resizing { cursor: col-resize; user-select: none; }
 
 .resizer { position: absolute; top: var(--top-h); bottom: 0; z-index: 8; width: 9px; cursor: col-resize; touch-action: none; }
@@ -201,12 +220,14 @@ body.resizing { cursor: col-resize; user-select: none; }
 /* Under the top bar, which has the page's name: the contents start straight away. */
 .page:not([data-bare]) > .page-body:first-child { padding-top: 16px; }
 
-/* Zirma: the figure, a line on what it is doing, and the conversation. */
-.zirma { grid-area: alf; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--raise); border-left: 1px solid var(--line-soft); }
-/* A faint grid under Zirma's panel and conversation, the paper its wireframe figure is drawn on: it marks Zirma's
-   place apart from the pages, whose ground is flat. An isometric grid (triangles of 24px, one side upright), the
-   same view the figure is drawn in. One even sheet, no fades: the lines sit so close to the ground that words read
-   over them. The tile is a mask over a layer painted in the grid colour, so the colour still follows the theme. */
+/* Zirma: the figure, a line on what it is doing, and the conversation. The panel is the page's own colour, beside
+   every page and on the Chats page alike: it belongs to the page it is beside, not to a card laid over it. A thin
+   line on its left and the grid below are what mark Zirma's place. */
+.zirma { grid-area: alf; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--bg); border-left: 1px solid var(--line-soft); }
+/* A faint grid under Zirma's panel and conversation, the paper its wireframe figure is drawn on. An isometric grid
+   (triangles of 24px, one side upright), the same view the figure is drawn in. One even sheet, no fades: the lines
+   sit so close to the ground that words read over them. The tile is a mask over a layer painted in the grid colour,
+   so the colour still follows the theme. */
 .zirma { position: relative; isolation: isolate; --grid: color-mix(in oklab, var(--line-soft) 30%, transparent); }
 .zirma::before {
   content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: var(--grid);
@@ -307,7 +328,6 @@ body.resizing { cursor: col-resize; user-select: none; }
    whatever the window: the turns, the chips and the composer share it, so their edges line up. In rem, so it follows
    the text size. */
 .conversation { --read-w: 35rem; --bubble: var(--raise); flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.zirma .conversation { --bubble: var(--bg); }
 .steps { display: flex; flex-direction: column; gap: 2px; font-size: .8125rem; color: var(--muted); overflow-wrap: anywhere; }
 .steps li[data-status="started"] { color: var(--copy); }
 .steps li[data-status="failed"], .steps li[data-status="declined"] { color: var(--warm); }
