@@ -7,7 +7,8 @@ import type { NotePage, NotesSnapshot } from "../src/types.ts";
 
 const library = { id: "library", root: "/notes", error: null };
 const byListOrder = (a: NotePage, b: NotePage) => a.title.toLowerCase().localeCompare(b.title.toLowerCase()) || a.id.localeCompare(b.id);
-const directory = (pages: NotePage[], extra: Partial<NotesSnapshot> = {}): NotesSnapshot => ({ library, ...extra, pages: [...pages].sort(byListOrder) });
+const compile = { enabled: true, daily: "03:00", running: false };
+const directory = (pages: NotePage[], extra: Partial<NotesSnapshot> = {}): NotesSnapshot => ({ library, compile, ...extra, pages: [...pages].sort(byListOrder) });
 const page = (id: string, more: Partial<NotePage> = {}): NotePage =>
   ({ id, title: id, parent: null, file: true, zirma: false, icon: null, first: `About ${id}.`, mtime: 1, rank: null, ...more });
 /** What crosses the wire: both sides only ever see JSON. */
