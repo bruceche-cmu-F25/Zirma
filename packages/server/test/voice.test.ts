@@ -86,8 +86,8 @@ test("every recording is given the user's words and name, so the model spells th
   const { home, server, base } = await start(voice);
   try {
     assert.equal(await text(await send(base, wav(2))), "context: ");
-    updateSettings(home.world, { preferredName: "Bruce", voice: { words: ["useSpeech", "Bruce", "Stripe"] } });
-    assert.equal(await text(await send(base, wav(2))), "context: Bruce, useSpeech, Stripe");
+    updateSettings(home.world, { preferredName: "Sam", voice: { words: ["useSpeech", "Sam", "Stripe"] } });
+    assert.equal(await text(await send(base, wav(2))), "context: Sam, useSpeech, Stripe");
   } finally {
     voice.close();
     server.close();

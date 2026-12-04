@@ -7,9 +7,9 @@
  */
 import { EventEmitter } from "node:events";
 import { randomBytes, randomInt, timingSafeEqual } from "node:crypto";
-import { readFileSync, renameSync, writeFileSync } from "node:fs";
+import { renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { listDevices, pairDevice, revokeDevice, setDeviceScope, type Device, type DeviceKind, type DeviceScope, type World } from "@zirma/core";
+import { listDevices, pairDevice, readJsonFile, revokeDevice, setDeviceScope, type Device, type DeviceKind, type DeviceScope, type World } from "@zirma/core";
 import type { PairingCode, RemoteResponse, TailscaleStatus } from "@zirma/protocol";
 import { WebLock } from "./web-lock.ts";
 import type { Tailscale } from "./tailscale.ts";
@@ -66,14 +66,11 @@ export class RemoteAccess {
     this.#options = options;
     this.webLock = new WebLock(options.world, (id) => this.events.emit("lockChanged", id));
     this.#file = join(options.dataDir, "remote.json");
-    this.#config = { enabled: false, port: DEFAULT_SERVE_PORT };
-    try {
-      const stored = JSON.parse(readFileSync(this.#file, "utf8")) as Partial<Config>;
-      this.#config = {
-        enabled: stored.enabled === true,
-        port: Number.isInteger(stored.port) && stored.port! > 0 && stored.port! < 65536 ? stored.port! : DEFAULT_SERVE_PORT,
-      };
-    } catch { /* first start */ }
+    const stored = (readJsonFile(this.#file) ?? {}) as Partial<Config>;
+    this.#config = {
+      enabled: stored.enabled === true,
+      port: Number.isInteger(stored.port) && stored.port! > 0 && stored.port! < 65536 ? stored.port! : DEFAULT_SERVE_PORT,
+    };
   }
 
   get target(): string { return `http://127.0.0.1:${this.#options.ingressPort}`; }

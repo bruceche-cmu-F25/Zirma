@@ -1254,7 +1254,7 @@ export const zh = {
   "links.folder.pick": "点另一个网站建组，或点文件夹将网站移入。",
   "links.folder.drag": "拖到图标之间排序，叠在一起建组。点选图标可以改名或移动。",
   "links.place.add": "添加",
-  "links.place.url": "网址，例如 canvas.cmu.edu",
+  "links.place.url": "网址，例如 github.com",
   "links.place.nameNew": "名字（可选）",
   "links.place.name": "「{title}」的名字",
   "links.place.left": "把「{title}」往前移",

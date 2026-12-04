@@ -416,7 +416,7 @@ function eventTodo(input: unknown): { title: string; due: string; at?: string; s
   return Number.isNaN(start.getTime()) || !at ? null : { title, due: localDate(start), at, allDay: false };
 }
 
-/** The user wants a meeting they mention in the calendar and on the todo list both (Bruce, 2026-11-23). When a run
+/** The user wants a meeting they mention in the calendar and on the todo list both (decided 2026-11-23). When a run
  * proposes adding an event, its todo is made at once, whatever the user then says to the proposal; except what the
  * calendar would turn into a todo by itself once accepted (the `fromCalendar` setting), which would be there twice.
  * A proposal that corrects an earlier one moves that one's todo, while the user has not changed it. Returns what was

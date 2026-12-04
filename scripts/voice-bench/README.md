@@ -1,6 +1,6 @@
 # 语音识别比较
 
-拿 Bruce 自己的录音比几家识别引擎，给 Zirma 的语音输入选默认引擎。背景见 [docs/research/voice-input.md](../../docs/research/voice-input.md) 第 6 节。
+拿自己的录音比几家识别引擎，给 Zirma 的语音输入选默认引擎。背景见 [docs/research/voice-input.md](../../docs/research/voice-input.md) 第 6 节。
 
 不进 App。录音、结果和 key 都只在这台 Mac 上（`clips/`、`results/`、`.env` 都在 `.gitignore` 里）。
 

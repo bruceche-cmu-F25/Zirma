@@ -22,7 +22,7 @@ export function NotesFolder({ state, local }: { state: StateResponse; local: boo
   const [error, setError] = useProblem();
   const [said, setSaid] = useState<string | null>(null);
   if (!notes) return null;
-  const compile = notes.compile ?? { enabled: true, daily: "07:30", running: false };
+  const compile = notes.compile;
   const setCompile = async (input: { enabled?: boolean; daily?: string; now?: boolean }) => {
     setSaid(null);
     const answer = await api.op("note.compile", input).catch((reason: unknown) => { setError(reason); return null; });
