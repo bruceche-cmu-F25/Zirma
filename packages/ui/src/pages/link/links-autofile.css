@@ -5,7 +5,7 @@
   box-shadow: inset 0 0 0 1px var(--line-soft); color: var(--muted); font-size: .8125rem; white-space: nowrap; }
 .la-button:hover { color: var(--ink); }
 .la-button[aria-pressed="true"] { background: var(--wash); box-shadow: none; color: var(--ink); }
-.la-on { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+.la-on { width: 6px; height: 6px; border-radius: 50%; background: var(--alf); }
 .la-button:disabled { opacity: .6; }
 
 .la-card { width: min(420px, 100%); display: flex; flex-direction: column; gap: 10px; font-size: .875rem; line-height: 1.5; }
