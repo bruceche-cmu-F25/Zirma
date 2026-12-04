@@ -116,7 +116,7 @@ v0.5，2026-11-28（v0.4 是 2026-11-25）。v0.5：加了 §2 第 8 步，合�
 
 ## 6. 自动检查（CI）
 
-`.github/workflows/ci.yml`：每个目标是 `zirma` 的 PR、每次推到 `zirma`，都会在 macOS 上跑 `npm ci`、`npm run typecheck`、`npm test`（这一项叫 `check`）。
+`.github/workflows/ci.yml`：每个目标是 `zirma` 的 PR、每次推到 `zirma`，都会在 macOS 上跑 `npm ci`、`npm run typecheck`、`npm test`，再 `npm run build:ui`，用无头 Chrome 跑 `packages/desktop/test/*.e2e.mjs`（这一项叫 `check`）。浏览器测试每个都起自己的临时 home node 或假的 `/api` 回答，不要模型 key，不开 Electron；runner 自带 Google Chrome。本地照样跑：`npm run build:ui` 后 `npm run test:e2e`。
 
 只改了 `docs/`、`prototype/` 或根目录 Markdown 文件的 PR 不跑这些：前面一步 `changes` 先看改了哪些文件，只有文档就让 `check` 跳过。GitHub 把跳过的必需检查算作通过，所以这种 PR 不用等。推到 `zirma` 的每一次都照样全跑。
 
