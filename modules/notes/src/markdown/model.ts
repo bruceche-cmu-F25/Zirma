@@ -163,6 +163,14 @@ export function wordsKey(words: string): string {
   return a.toString(16).padStart(8, "0") + b.toString(16).padStart(8, "0");
 }
 
+/** A block's fingerprint (notes-agent.md §3.10 #3): its kind and its words, white space not counted, so the same block
+ * has the same one anywhere on the page, on the home node and in the browser. None for a block without words (a
+ * rule): it says nothing anyone wrote. */
+export function blockPrint(block: Block): string | null {
+  if (block.kind === "rule" || !plainBlock(block).trim()) return null;
+  return wordsKey(signature(block));
+}
+
 /** The todo source `ref` of the `index`-th block of a page, a to-do: its page, its words' key, and which of the
  * to-dos with the same words on the page it is (the second "call the client" is not the first). */
 export function taskRef(library: string, page: string, blocks: readonly Block[], index: number): string | null {

@@ -144,6 +144,19 @@ export interface PageDetail extends NotePage {
   kept?: KeptDetail | null;
   /** Zirma's suggestions waiting on this page. */
   suggestions?: Suggestion[];
+  /** The blocks of the user's page that Zirma wrote and nobody changed since, by fingerprint (notes-agent.md §3.7). */
+  marks?: PageMark[];
+}
+
+/** One block Zirma wrote on a page (marks.ts): which history entry wrote it, and the turn it came from. */
+export interface PageMark {
+  /** The block's fingerprint (`blockPrint`). */
+  fp: string;
+  entry: string;
+  run: string | null;
+  /** The conversation the user can open; null for a write of a job's (tidying, an import). */
+  conversation: string | null;
+  at: string;
 }
 
 export interface SearchHit { id: string; title: string; line: string }
@@ -159,6 +172,9 @@ export interface HistoryEntry {
   extra: Record<string, string>;
   undone: boolean;
   undoable: boolean;
+  /** For a change of Zirma's: the turn it came from, and the conversation the user can open (null for a job's). */
+  run?: string | null;
+  conversation?: string | null;
 }
 
 /** How the lines about facts under a reply stand now (query `note.memory`; docs/design/memory.md 4.3). */

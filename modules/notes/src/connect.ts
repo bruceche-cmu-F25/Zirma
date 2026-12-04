@@ -271,7 +271,8 @@ export function connectWrite(world: World, library: Library, libraryId: string, 
     .join("\n").replace(/^\s+|\s+$/g, "");
   const words = conversationWords(world, permit.conversation, 1);
   const why = permit.locale === "zh" ? `Zirma 从《${words?.title ?? ""}》存成了这一页` : `Zirma saved this page from "${words?.title ?? ""}"`;
-  const { id } = createPage(world, library, { parent: permit.parent, title: permit.title, text: `${body}\n`, actor: "alfred", why });
+  // The page is the conversation's: its marks and history name that one, not this save's own run.
+  const { id } = createPage(world, library, { parent: permit.parent, title: permit.title, text: `${body}\n`, actor: "alfred", why, from: { conversation: permit.conversation } });
   world.tx((db) => {
     db.prepare("UPDATE note_connect SET state = 'done', page = ?, dropped = ? WHERE id = ?").run(id, dropped.size, permit.id);
     recordDomainEvent(world, { kind: "note.connect_done", subject: `note:${id}`, payload: { id: permit.id, page: id } });

@@ -53,8 +53,9 @@ export interface PageLine {
   scoped: { conversation: string; scope: Scope } | null;
   /** Leaves the open conversation: the next question starts a new one. */
   leave(): void;
-  /** Opens a conversation in Zirma's panel (to go on with it at length). */
-  open(conversationId: string): void;
+  /** Opens a conversation in Zirma's panel (to go on with it at length); at one of its replies when `runId` is given
+   * (a source mark, notes-agent.md §3.7). */
+  open(conversationId: string, runId?: string): void;
   /** The conversations about the thing open on this page, listed at its foot (notes-agent.md §3.1). */
   talks: PageTalks;
   /** Asks for a change to a proposal that is shown on this page, with the thing it is about. Resolves with the id

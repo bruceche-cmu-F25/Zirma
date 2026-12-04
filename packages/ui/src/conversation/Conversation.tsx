@@ -5,6 +5,7 @@ import { mergeHistory } from "./conversationHistory.ts";
 import { useLiveText } from "../live.ts";
 import { ApiError } from "../api.ts";
 import { useClient } from "../client.tsx";
+import { pointTurn } from "../shell/turnHover.ts";
 import { Logo, modelMark } from "../brand/Logo.tsx";
 import { intlLocale, t, type Key } from "../i18n/index.ts";
 import { describeReceipt, listedReceipts, memoryReceipt } from "./receipts.ts";
@@ -232,7 +233,8 @@ const Turn = memo(function Turn({ run, receipts, activity, files, highlighted, a
   const metaTitle = usage ? [model, `${t("stats.time")} ${took(elapsed)}`, ...(total && (total.input || total.output) ? spentLines(total) : [])].filter(Boolean).join("\n") : undefined;
 
   return (
-    <li className="turn" data-highlighted={highlighted || undefined} id={`run-${run.id}`}>
+    <li className="turn" data-highlighted={highlighted || undefined} id={`run-${run.id}`}
+      onPointerEnter={(event) => { if (event.pointerType === "mouse") pointTurn(run.id); }} onPointerLeave={() => pointTurn(null)}>
       {pause && <p className="turn-when"><time dateTime={run.createdAt}>{pause}</time></p>}
       {askedOn && <p className="asked-on">{askedOn}</p>}
       {/* An automation's run: nobody said anything; say which automation started it, and when. */}

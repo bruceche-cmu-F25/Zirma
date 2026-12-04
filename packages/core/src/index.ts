@@ -28,7 +28,7 @@ export {
   sessionRoot, recordCommit, recordPublished, SPEEDS,
   type Conversation, type ThinkingLevel, type SessionWorktree, type Speed,
 } from "./conversations.ts";
-export { conversationsAbout, followRefs, recordRef, refOf, REF_HOWS, type RefHow, type ThingConversation } from "./refs.ts";
+export { actingTurn, conversationsAbout, followRefs, recordRef, refOf, REF_HOWS, type RefHow, type ThingConversation } from "./refs.ts";
 export { searchChats, readChat, conversationWords, recallTerms, RECALL_LIMIT, type ChatHit, type ChatLine, type ChatPart, type ChatTurn } from "./recall.ts";
 export { saidHere, userSaid, plainSaid, QUOTE_MIN, type SaidHere } from "./said.ts";
 export {

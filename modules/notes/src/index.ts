@@ -30,6 +30,7 @@ import { BATCH_MIGRATIONS, batchStates, closeBatch, nextBatchRun, resumeBatch, r
 import { closeConnect, currentPage, connectInstructions, connectStates, connectWrite, CONNECT_MIGRATIONS, conversationRead, scopedPage, scopeFor, settleConnects } from "./connect.ts";
 import { notesRoutes } from "./routes.ts";
 import { watchLibrary } from "./watch.ts";
+import { MARK_MIGRATIONS } from "./marks.ts";
 
 export * from "./types.ts";
 export * from "./domain.ts";
@@ -396,7 +397,7 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & {
   const module = defineModule({
     id: "note",
     title: "Notes",
-    migrations: [...MIGRATIONS, ...LAYER_MIGRATIONS, ...ORDER_MIGRATIONS, ...TIDY_MIGRATIONS, ...MATERIAL_MIGRATIONS, ...BATCH_MIGRATIONS, ...CONNECT_MIGRATIONS, ...INDEX_MIGRATIONS, ...CREATED_MIGRATIONS],
+    migrations: [...MIGRATIONS, ...LAYER_MIGRATIONS, ...ORDER_MIGRATIONS, ...TIDY_MIGRATIONS, ...MATERIAL_MIGRATIONS, ...BATCH_MIGRATIONS, ...CONNECT_MIGRATIONS, ...INDEX_MIGRATIONS, ...CREATED_MIGRATIONS, ...MARK_MIGRATIONS],
     views: [{ id: "list", title: "Notes" }],
     ops: [
       defineOp({

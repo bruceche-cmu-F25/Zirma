@@ -113,7 +113,7 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
   const { openRun, highlight } = chats;
   // The page a question is asked from, unless Zirma spans the window and the page is out of sight.
   const view = pageView(current, state, route.item);
-  const talk = useTalk({ state, route, view, pageKey: current?.key, arrangement, frame });
+  const talk = useTalk({ state, route, view, pageKey: current?.key, arrangement, frame, openTurn: chats.openConversation });
   const opening = useOpening({ state, go: route.go, arrangement });
   const { name, firstRun, greet } = opening;
   const { figure, setSpeaking } = useFigure(state, selected, talk.quick.state);

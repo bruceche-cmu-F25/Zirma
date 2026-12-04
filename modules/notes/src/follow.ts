@@ -72,6 +72,16 @@ const added: Follow = (world, move) => {
   columns("note_added", "id")(world, move);
 };
 
+/** The marks of the blocks Zirma wrote (marks.ts) go with the page, keyed by its path and a block's fingerprint; marks
+ * left at the new path by a page that was there before are dropped first, as for the order above. */
+const marks: Follow = (world, move) => {
+  const { from, to, under } = move;
+  const kept = world.db.prepare(`SELECT 1 FROM note_marks WHERE page = ?${under ? " OR page LIKE ? ESCAPE '\\'" : ""} LIMIT 1`).get(from, ...(under ? [`${escaped(from)}/%`] : []));
+  if (!kept) return;
+  world.db.prepare(`DELETE FROM note_marks WHERE page = ?${under ? " OR page LIKE ? ESCAPE '\\'" : ""}`).run(to, ...(under ? [`${escaped(to)}/%`] : []));
+  columns("note_marks", "page")(world, move);
+};
+
 /** Every table of the notes module: how it follows a page that moved, or why it does not need to. */
 export const NOTE_TABLES: Readonly<Record<string, Follow | string>> = {
   // The rename entries' `extra` keeps the old and new names: that is the record of the move (connect.ts
@@ -79,6 +89,7 @@ export const NOTE_TABLES: Readonly<Record<string, Follow | string>> = {
   note_history: columns("note_history", "page"),
   note_order: order,
   note_added: added,
+  note_marks: marks,
   note_tidy: columns("note_tidy", "page"),
   // A reject's `sources` are the link names written in its words, not paths.
   note_rejects: columns("note_rejects", "page"),
