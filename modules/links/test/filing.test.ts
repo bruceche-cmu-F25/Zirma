@@ -162,6 +162,9 @@ test("undo removes the categories the pass made once they are empty; seeing the 
   assert.equal(snapshot(w).last?.id, next);
   op(w, "link.autofile_seen", { id: next });
   assert.equal(snapshot(w).last, undefined);
+  // Recorded once, so every open window (the one that closed it too) reads the page again and the line goes there.
+  op(w, "link.autofile_seen", { id: next });
+  assert.deepEqual(listEvents(w).events.filter((event) => event.kind === "link.auto_file_seen").map((event) => event.subject), [`link-pass:${next}`]);
 });
 
 test("the Unfiled button goes through every link nobody filed, in passes, switch or no switch, outside the allowance", () => {

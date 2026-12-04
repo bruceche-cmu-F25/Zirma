@@ -93,7 +93,7 @@
 - 新表 `link_fixes`：`item_id`、`title`、`site`、`from_path`、`to_path`、`at`。存的是分类的路径文字，不是 id：格子后来删了、改名了，例子照样读得懂。只留最近 30 条。只有你挪 Zirma 归的条目才记；Zirma 自己改主意不算。
 - 新表 `link_autofile`（一行）：`enabled`、`day`、`count`（今天自动归了几条）、`run`（正在跑的那次）。
 - 【A2】迁移 `link:10`：新表 `link_file_passes`，每一次一行：`run_id`、`kind`（auto / sweep）、`sweep`、开始和结束时间、这一批的 `item_ids`、归了哪些 `filed`（条目和归到的格）、新建了哪些 `made`、`undone`、`seen`。撤销和顶上那一行都读它。`link_autofile` 加 `sweep`（「让 Zirma 归一下」正在进行）。
-- 事件：`link.auto_filed`（带这一批）、`link.auto_file_undone`、`link.autofile_set`（开关）、`link.autofile_sweep` / `link.autofile_swept`（「让 Zirma 归一下」开始 / 结束）。
+- 事件：`link.auto_filed`（带这一批）、`link.auto_file_undone`、`link.auto_file_seen`（关掉那一行，各窗口都收起）、`link.autofile_set`（开关）、`link.autofile_sweep` / `link.autofile_swept`（「让 Zirma 归一下」开始 / 结束）。
 - 操作：`link.autofile`（开关）、`link.autofile_undo`、`link.autofile_seen`、`link.autofile_sweep`。
 
 ## 6. 什么离开这台机器
