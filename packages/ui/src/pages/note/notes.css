@@ -14,8 +14,8 @@
    up as a Links category does. */
 .nt-node { position: relative; }
 .nt-node[data-held] { opacity: .45; }
-.nt-node[data-drop="inside"] { background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent); }
-.nt-node:is([data-drop="before"], [data-drop="after"])::before { content: ""; position: absolute; left: calc(var(--d, 0) * 14px + 22px); right: 4px; height: 2px; border-radius: 1px; background: var(--accent); pointer-events: none; }
+.nt-node[data-drop="inside"] { background: var(--alf-soft); box-shadow: inset 0 0 0 1.5px var(--alf); }
+.nt-node:is([data-drop="before"], [data-drop="after"])::before { content: ""; position: absolute; left: calc(var(--d, 0) * 14px + 22px); right: 4px; height: 2px; border-radius: 1px; background: var(--alf); pointer-events: none; }
 .nt-node[data-drop="before"]::before { top: -1px; }
 .nt-node[data-drop="after"]::before { bottom: -1px; }
 .nt-hint { margin: 0; padding: 2px 8px 0 28px; color: var(--muted); font-size: .8125rem; line-height: 1.5; }
@@ -61,7 +61,7 @@
    divider look on the bar itself. */
 .nt-width { top: 0; right: -28px; outline-offset: -3px; }
 .nt-text:hover > .nt-width::after { background: var(--line-soft); }
-.nt-text > .nt-width:hover::after, .nt-text > .nt-width.active::after, .nt-width:focus-visible::after { left: 3px; width: 3px; background: var(--accent); }
+.nt-text > .nt-width:hover::after, .nt-text > .nt-width.active::after, .nt-width:focus-visible::after { left: 3px; width: 3px; background: var(--alf); }
 
 /* A page's head */
 .nt-head { margin-bottom: 16px; }
