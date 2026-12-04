@@ -58,7 +58,7 @@ import { Skills } from "./skills.ts";
 import { titleThinkingLevel } from "./title-thinking.ts";
 import { failureName, turnFailure } from "./turn-failure.ts";
 import { placeFor, readRecord, recordEnd } from "./turns.ts";
-import { defaultSecretStore, normalizeCommand, type Attachment } from "@zirma/core";
+import { DEFAULT_ASSISTANT_NAME, defaultSecretStore, normalizeCommand, type Attachment } from "@zirma/core";
 import { createCredentialStore } from "./credentials.ts";
 
 const { values } = parseArgs({ options: { cwd: { type: "string" }, sessions: { type: "string" }, config: { type: "string" }, "agent-dir": { type: "string" } } });
@@ -108,8 +108,9 @@ interface Warm {
   files: Set<string>;
   /** This turn's speed: `fast` asks the provider for it in every request the turn makes. */
   speed: "fast" | null;
-  /** This turn's language, for the questions asked before a tool. */
+  /** This turn's language and the assistant's name, for the questions asked before a tool. */
   locale: Language;
+  assistant: string;
 }
 const warm = new Map<string, Warm>();
 let busy = false;
@@ -156,23 +157,22 @@ function exitOf(event: { isError?: boolean; details?: unknown; content?: unknown
   return event.isError ? null : 0;
 }
 
-/** The gate: every call to a tool Zirma did not define passes here first. `root` is a development session's project folder. */
 type Language = "zh" | "en";
-/** What the user is asked before a tool goes further, in their language. */
-const ASK: Record<Language, {
-  command: string; create: string; rewrite: string; edit: string; read: string; look: string; call(tool: string, server?: string): string;
-}> = {
-  zh: {
-    command: "允许 Zirma 运行这条命令吗？", create: "允许 Zirma 新建这个文件吗？", rewrite: "允许 Zirma 重写这个文件吗？", edit: "允许 Zirma 改这个文件吗？",
-    read: "允许 Zirma 读取这个文件吗？", look: "允许 Zirma 查看这个位置吗？", call: (tool, server) => `允许 Zirma 调用${server ? ` ${server} 的` : ""}「${tool}」吗？`,
-  },
-  en: {
-    command: "Let Zirma run this command?", create: "Let Zirma create this file?", rewrite: "Let Zirma rewrite this file?", edit: "Let Zirma change this file?",
-    read: "Let Zirma read this file?", look: "Let Zirma look in this place?", call: (tool, server) => `Let Zirma use ${server ? `${server}'s ` : ""}“${tool}”?`,
-  },
+/** What the user is asked before a tool goes further, in their language, naming the assistant as the user named it. */
+type Questions = { command: string; create: string; rewrite: string; edit: string; read: string; look: string; call(tool: string, server?: string): string };
+const ASK: Record<Language, (name: string) => Questions> = {
+  zh: (name) => ({
+    command: `允许 ${name} 运行这条命令吗？`, create: `允许 ${name} 新建这个文件吗？`, rewrite: `允许 ${name} 重写这个文件吗？`, edit: `允许 ${name} 改这个文件吗？`,
+    read: `允许 ${name} 读取这个文件吗？`, look: `允许 ${name} 查看这个位置吗？`, call: (tool, server) => `允许 ${name} 调用${server ? ` ${server} 的` : ""}「${tool}」吗？`,
+  }),
+  en: (name) => ({
+    command: `Let ${name} run this command?`, create: `Let ${name} create this file?`, rewrite: `Let ${name} rewrite this file?`, edit: `Let ${name} change this file?`,
+    read: `Let ${name} read this file?`, look: `Let ${name} look in this place?`, call: (tool, server) => `Let ${name} use ${server ? `${server}'s ` : ""}“${tool}”?`,
+  }),
 };
 
-function gate(state: Pick<Warm, "run" | "files" | "locale">, ours: ReadonlySet<string>, root: string | null, others: readonly string[] = []): ExtensionFactory {
+/** The gate: every call to a tool Zirma did not define passes here first. `root` is a development session's project folder. */
+function gate(state: Pick<Warm, "run" | "files" | "locale" | "assistant">, ours: ReadonlySet<string>, root: string | null, others: readonly string[] = []): ExtensionFactory {
   return (pi) => {
     const open = new Map<string, { step: ExternalStep; changes: boolean; run: string; file?: Change; command?: { started: number } }>();
     pi.on("tool_call", async (event) => {
@@ -192,14 +192,14 @@ function gate(state: Pick<Warm, "run" | "files" | "locale">, ours: ReadonlySet<s
         command = String(input.command ?? "");
         step.label = "Run command";
         step.about = normalizeCommand(command).slice(0, 200);
-        question = ASK[state.locale].command;
+        question = ASK[state.locale](state.assistant).command;
         changes = false;
       } else if (Object.hasOwn(CHANGERS, name)) {
         if (!root) return { block: true, reason: "This session cannot change files." };
         file = change(name, input, { root, cwd });
         step.label = CHANGERS[name];
         step.about = file.shown;
-        question = `${file.created ? ASK[state.locale].create : name === "write" ? ASK[state.locale].rewrite : ASK[state.locale].edit}\n${file.path}`;
+        question = `${file.created ? ASK[state.locale](state.assistant).create : name === "write" ? ASK[state.locale](state.assistant).rewrite : ASK[state.locale](state.assistant).edit}\n${file.path}`;
         detail = file.patch ? (file.patch.length > MAX_DIFF ? `${file.patch.slice(0, MAX_DIFF)}\n… (diff truncated)` : file.patch) : undefined;
         changes = false;
       } else if (Object.hasOwn(LOOKERS, name)) {
@@ -209,13 +209,13 @@ function gate(state: Pick<Warm, "run" | "files" | "locale">, ours: ReadonlySet<s
         step.label = seen.label;
         step.about = seen.about;
         // A file the user sent with this very turn is theirs to have read.
-        question = seen.free || (name === "read" && state.files.has(seen.path)) ? null : `${name === "read" ? ASK[state.locale].read : ASK[state.locale].look}\n${seen.path}`;
+        question = seen.free || (name === "read" && state.files.has(seen.path)) ? null : `${name === "read" ? ASK[state.locale](state.assistant).read : ASK[state.locale](state.assistant).look}\n${seen.path}`;
         changes = false;
       } else {
         const hints = pi.getAllTools().find((tool) => tool.name === name)?.annotations;
         const readOnly = hints?.readOnlyHint === true && hints?.destructiveHint !== true;
         const { server, tool } = describeTool(name);
-        question = readOnly ? null : `${ASK[state.locale].call(tool, server)}${step.about ? `\n${step.about}` : ""}`;
+        question = readOnly ? null : `${ASK[state.locale](state.assistant).call(tool, server)}${step.about ? `\n${step.about}` : ""}`;
         changes = !readOnly;
       }
       if (question !== null) {
@@ -297,7 +297,7 @@ async function open(job: RunJob, options: { fresh?: boolean } = {}): Promise<War
 
   const dir = join(sessions, job.thread);
   mkdirSync(dir, { recursive: true });
-  const state: Warm = { session: null as unknown as AgentSession, shape, development: Boolean(job.workspace), run: null, idle: null, files: new Set(), speed: null, locale: "en" };
+  const state: Warm = { session: null as unknown as AgentSession, shape, development: Boolean(job.workspace), run: null, idle: null, files: new Set(), speed: null, locale: "en", assistant: DEFAULT_ASSISTANT_NAME };
   const definitions = zirmaTools(state, job);
   const root = job.workspace ? real(job.workspace.root) : null;
   // The user's other trusted projects: free to look in, and named so "my other repo" needs no question.
@@ -483,6 +483,7 @@ async function runTurn(run: string, job: RunJob): Promise<string> {
   entry.run = run;
   entry.speed = job.speed ?? null;
   entry.locale = job.locale ?? "en";
+  entry.assistant = job.assistant ?? DEFAULT_ASSISTANT_NAME;
   const sent = await attached(job.attachments ?? [], Array.isArray(session.model?.input) && session.model.input.includes("image"));
   entry.files = sent.files;
   let aborted = false;
@@ -508,7 +509,7 @@ async function runTurn(run: string, job: RunJob): Promise<string> {
     const before = session.messages.length;
     const started = Date.now();
     const goal = entry.development ? skills.expandCommand(job.prompt.goal) : job.prompt.goal;
-    const prompt = composePrompt({ ...job.prompt, goal });
+    const prompt = composePrompt({ ...job.prompt, goal }, job.locale);
     const history = fresh && job.history ? `${job.history}\n\n---\n\n` : "";
     await session.prompt(history + prompt + sent.text, sent.images.length ? { images: sent.images } : undefined);
     if (aborted) throw Object.assign(new Error("aborted"), { name: "AbortError" });

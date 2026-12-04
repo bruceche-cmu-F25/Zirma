@@ -1,6 +1,6 @@
 # 语音：快说，和 Alfred 开口
 
-> 状态：v0.1（2026-11-23），草案，**按建议直接动手**（Bruce：「现在要做」）。V1–V5 当天都做了，没提交，见第 5 节末尾「做到哪了」。第 7 节的默认值都是猜的，可以改。
+> 状态：v0.1（2026-11-23），草案，**按建议直接动手**（Bruce：「现在要做」）。V1–V5 当天都做了，已合进 `zirma`（e9c466e；2026-12-03 核对），见第 5 节末尾「做到哪了」。第 7 节的默认值都是猜的，可以改。
 > 承接：[../research/voice-input.md](../research/voice-input.md)（听写 v1 已做；本文补上第 1 节表里的「快说」和第 7 节的待定）、[attention.md](attention.md) 第 4.7 节和 A6（语音出口）、`docs/ARCHITECTURE.md` 第 5.4 节（语音层）。
 > 不在本文：全双工的实时通话（Higgs Realtime 那一类），见 [../research/full-duplex-voice.md](../research/full-duplex-voice.md)。本文做的是「说一句 → Alfred 办 → Alfred 说一句」，一来一回，不是通话。
 > 标记：**【事实】** 读代码或实测核实过；**【建议】** 本文的提案。

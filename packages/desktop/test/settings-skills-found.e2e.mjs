@@ -3,17 +3,14 @@
  * and adding a skill from skills.sh empties the box so the Mac's group is whole again. Screenshots go to SHOTS when set. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import { chromium } from "playwright-core";
+import { chrome, withoutNode } from "./browser.mjs";
 
-const dist = process.env.UI_DIST ? pathToFileURL(`${process.env.UI_DIST.replace(/\/$/, "")}/`) : new URL("../../ui/dist/", import.meta.url);
 const shots = process.env.SHOTS?.replace(/\/$/, "");
 const date = "2026-01-01T10:00:00Z";
 
 for (const locale of ["en", "zh"]) {
   test(`Skills keeps the Mac's skills in sight around a skills.sh search (${locale})`, async (t) => {
-    const browser = await chromium.launch({ channel: "chrome" });
-    t.after(() => browser.close());
+    const browser = await chrome(t);
     const page = await browser.newPage({ locale: locale === "zh" ? "zh-CN" : "en-US", serviceWorkers: "block", viewport: { width: 420, height: 900 } });
     page.setDefaultTimeout(6000);
     const state = { protocol: 1, cursor: 0, modules: {}, views: {}, areas: [], receipts: {}, conversations: [], projects: [],
@@ -21,16 +18,12 @@ for (const locale of ["en", "zh"]) {
     const found = ["grill-me", "tdd", "diagnose"].map((name) => ({ name, description: `The ${name} sample`, place: "~/.claude/skills", path: `/sample/skills/${name}` }));
     const catalog = { skills: [], found, problems: [] };
     const result = { package: "sample/agent-skills/sample-search", name: "sample-search", source: "sample/agent-skills", installs: 5800, url: "https://skills.sh/sample/agent-skills/sample-search", added: false };
-    await page.route("**/*", async (route) => {
+    await withoutNode(page, state);
+    await page.route("**/api/**", async (route) => {
       const request = route.request();
       const { pathname } = new URL(request.url());
-      if (!pathname.startsWith("/api/")) return route.fulfill({ path: fileURLToPath(new URL(pathname.slice(1) || "index.html", dist)) });
       const json = (body) => route.fulfill({ json: body });
       switch (pathname) {
-        case "/api/state": return json(state);
-        case "/api/events": return route.fulfill({ status: 204 });
-        case "/api/device/web-lock": return json({ enabled: false, locked: false, expiresAt: null });
-        case "/api/remote": return json({ local: true });
         case "/api/skills": return json(catalog);
         case "/api/skills/search": return json({ results: [result] });
         case "/api/skills/add": {
@@ -38,7 +31,7 @@ for (const locale of ["en", "zh"]) {
           catalog.skills.push(info);
           return json(info);
         }
-        default: return json({});
+        default: return route.fallback();
       }
     });
 

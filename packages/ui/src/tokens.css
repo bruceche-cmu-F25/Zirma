@@ -48,6 +48,9 @@
   --pick: var(--ink);
   --on-pick: var(--bg);
   --shadow: 0 1px 2px oklch(0 0 0 / .04), 0 12px 40px oklch(0 0 0 / .1);
+  /* Behind a pop-up card or a dialog: the page, faded toward its own ground (and blurred, backdrop-filter: blur(6px)),
+     in light and dark alike. */
+  --scrim: color-mix(in oklch, var(--bg) 40%, transparent);
 }
 
 /* ── Dark ── */

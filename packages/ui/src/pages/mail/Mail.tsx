@@ -16,6 +16,7 @@ import type { StateResponse } from "@zirma/protocol";
 import type { MailSnapshot } from "@zirma/module-mail/types";
 import { NewMail } from "./NewMail.tsx";
 import "../../shell/side-tree.css";
+import "./mail.css";
 import { PHONE, useMedia } from "../../shell/layout.ts";
 import type { PageLine } from "../../shell/about.ts";
 import { t } from "../../i18n/index.ts";

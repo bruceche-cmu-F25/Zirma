@@ -19,13 +19,13 @@ const named = (world: World, text: string): string => text.replaceAll("{assistan
 export const DEVELOPER_PROFILE = "developer";
 /** What an automation's runs get: nobody is there, so only reading and reversible changes; the rest is proposed. */
 export const AUTOMATION_PROFILE = "automation";
-/** Not for an automation's own runs: asking (nobody answers), making or changing automations and preferences (only
- * the user does), and forgetting a fact about the user (only on their asking; docs/design/memory.md 4.3). */
 /** What the user is asked before a tool of a session goes further, in their language. */
 const ASK: Record<Locale, { readPage: string; background: string }> = {
   zh: { readPage: "允许 {assistant} 读浏览器里这个页面吗？", background: "允许 {assistant} 在后台运行这条命令吗？" },
   en: { readPage: "Let {assistant} read this page in the browser?", background: "Let {assistant} run this command in the background?" },
 };
+/** Not for an automation's own runs: asking (nobody answers), making or changing automations and preferences (only
+ * the user does), and forgetting a fact about the user (only on their asking; docs/design/memory.md 4.3). */
 const UNATTENDED_EXCLUDED = new Set(["ask_user", "automation_add", "automation_update", "area_add", "preference_add", "preference_remove", "note_forget"]);
 
 const PERSONA = `You are {assistant}, the user's personal assistant in Zirma, carrying out one request in a conversation.

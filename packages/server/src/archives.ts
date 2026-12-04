@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { ConversationError, getConversation, getProject, requestCancel, requireOpenSession, setArchivePlan, updateConversation, withCoreContext, type World } from "@zirma/core";
+import { ConversationError, findProject, getConversation, requestCancel, requireOpenSession, setArchivePlan, updateConversation, withCoreContext, type World } from "@zirma/core";
 import type { Processes } from "./processes.ts";
 import type { Terminals } from "./terminals.ts";
 import { removeWorktree, uncommitted, WorkspaceError } from "./workspace.ts";
@@ -110,7 +110,7 @@ export class SessionArchives {
     const conversation = getConversation(this.world, id);
     const worktree = conversation.worktree;
     const project = worktree && folder !== "keep"
-      ? (() => { try { return getProject(this.world, conversation.projectId!); } catch { return null; } })() : null;
+      ? findProject(this.world, conversation.projectId!) : null;
     if (worktree && project && !folder && existsSync(worktree)) {
       // Before stopping a terminal or watcher, let the user choose what to do with their edits.
       const count = await uncommitted(worktree);

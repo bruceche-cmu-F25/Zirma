@@ -9,14 +9,15 @@ import type { Item, Tree } from "./linkTree.ts";
 import { DRAG_LINK, TopicList } from "./LinksTree.tsx";
 import { SiteIcon, linkFileUrl, useOp } from "./linkControls.tsx";
 import { LinkDeleteDialog, onDeleteKey } from "./LinkDeleteDialog.tsx";
-import { playbackTime } from "./clipSections.ts";
+import { playbackTime } from "./playback.ts";
 import { OutLink } from "../../markdown/Linked.tsx";
 import { FiledByZirma } from "./LinkAutoFile.tsx";
 import { Pop } from "../../shell/Pop.tsx";
 import { Icon } from "../../shell/icons.tsx";
+import { siteOf } from "../../site.ts";
 import { t, type Key } from "../../i18n/index.ts";
 
-const host = (url: string) => { try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return url; } };
+const host = (url: string) => siteOf(url) ?? url;
 
 /** A site's letter, in a colour of its own, until (or unless) its icon is kept. */
 export function Mark({ url, title }: { url: string; title: string }) {

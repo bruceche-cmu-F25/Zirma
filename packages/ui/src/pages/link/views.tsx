@@ -1,9 +1,8 @@
 /** What the Links page shows under its head: everything at a glance, one node of the tree, or what a search found. */
 import type { AutoFileState } from "@zirma/module-links/types";
-import { clipSections } from "./clipSections.ts";
 import { t } from "../../i18n/index.ts";
 import { SweepOffer } from "./LinkAutoFile.tsx";
-import { byNewest, inNode, isRecent, nodeTopics, searchTopics, type Item } from "./linkTree.ts";
+import { byNewest, inNode, isRecent, nodeTopics, searchTopics, watchShelf, type Item } from "./linkTree.ts";
 import { AreaCards, CategoryCard, Filters, ItemRun, areaTops, type Board } from "./board.tsx";
 import { linkItems } from "./model.tsx";
 
@@ -12,11 +11,11 @@ export function Overview({ board, shelf: shelfOpen }: { board: Board; shelf: { e
   const { tree, clips } = board;
   if (!board.items.length) return <p className="quiet empty-list">{t("links.empty")}</p>;
   const newest = linkItems([], clips.filter((clip) => isRecent(clip)).slice(0, 5));
-  const { shelf } = clipSections(clips, "all", "all", Date.now());
+  const shelf = watchShelf(clips);
   const loose = board.countsAll.get("none") ?? 0;
   return <>
     {newest.length > 0 && <section className="lk-group"><h3 className="lk-label">{t("links.recent")}<span className="count">{newest.length}</span></h3><ItemRun board={board} list={newest} path /></section>}
-    {board.view === "grid" && shelf.length > 1 && (
+    {board.view === "grid" && shelf.length > 0 && (
       <section className="lk-group">
         <h3 className="lk-label">{t("links.watchLater")}<span className="count">{shelf.length}</span>
           {shelf.length > 4 && <button type="button" className="lk-see" aria-expanded={shelfOpen.expanded} onClick={shelfOpen.toggle}>{t(shelfOpen.expanded ? "links.shelf.less" : "links.shelf.all")}</button>}

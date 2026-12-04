@@ -1,15 +1,10 @@
 /** Run after npm run build:ui with Chrome installed: node packages/desktop/test/links-sample.e2e.mjs
  * (ZIRMA_UI_DIR=<dir> to use another build). */
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
-import { chromium } from "playwright-core";
 import { updateSettings } from "@zirma/core";
 import { createLinksModule, saveClip } from "@zirma/module-links";
-import { createHttpServer, openHome } from "@zirma/server";
+import { chrome, throwawayWorld } from "./browser.mjs";
 
 async function drag(page, source, target) {
   const from = await source.boundingBox();
@@ -27,27 +22,16 @@ for (const locale of ["en", "zh"]) {
     const w = zh
       ? { cards: "卡片", later: "待看", all: "查看全部", del: "删除", edit: "编辑" }
       : { cards: "Cards", later: "Watch later", all: "See all", del: "Delete", edit: "Edit" };
-    const browser = await chromium.launch({ channel: "chrome" });
-    t.after(() => browser.close());
+    const browser = await chrome(t);
     const page = await browser.newPage({ viewport: { width: 1180, height: 790 }, locale: zh ? "zh-CN" : "en-US" });
     page.setDefaultTimeout(5000);
     const links = createLinksModule({ fetcher: async url => ({ url }), icons: async () => null, covers: async () => null });
-    const dataDir = mkdtempSync(join(tmpdir(), "alfred-links-sample-test-"));
-    const home = openHome({ dataDir, modules: [links], engine: { submit: async () => assert.fail("Unexpected engine call") } });
-    const uiDir = process.env.ZIRMA_UI_DIR ?? fileURLToPath(new URL("../../ui/dist", import.meta.url));
-    const server = createHttpServer(home, { port: 0, uiDir });
-    t.after(async () => {
-      server.closeAllConnections();
-      if (server.listening) await new Promise(resolve => server.close(resolve));
-      home.close();
-      rmSync(dataDir, { recursive: true, force: true });
-    });
+    const { serve } = throwawayWorld(t, "links-sample");
+    const { home, base } = await serve({ modules: [links] });
     updateSettings(home.world, { locale, firstRunAt: new Date().toISOString() });
     for (const id of ["a", "b", "c", "d", "e"]) {
       saveClip(home.world, { url: `https://www.youtube.com/watch?v=${id.repeat(11)}`, title: `Personal video ${id}` });
     }
-    await new Promise((resolve, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolve));
-    const base = `http://127.0.0.1:${server.address().port}`;
     await page.goto(base + "/#p=core.today");
     await page.locator('nav [data-page="link.list"]').click();
     await page.locator(".links .lr-row").first().waitFor();

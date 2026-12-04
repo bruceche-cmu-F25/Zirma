@@ -10,7 +10,8 @@ import type { GoalDetail, GoalsSnapshot, GoalStep, GoalSummary } from "@zirma/mo
 import type { NotesSnapshot, PageDetail } from "@zirma/module-notes/types";
 import { PickerPill } from "../../shell/AddBar.tsx";
 import { useChanged } from "../../changed.ts";
-import { useTell } from "../../shell/Tell.tsx";
+import { useAct, useTell } from "../../shell/Tell.tsx";
+import { refusal } from "../../failure.ts";
 import { useClient } from "../../client.tsx";
 import { intlLocale, t } from "../../i18n/index.ts";
 import { Markdown } from "../../markdown/Markdown.tsx";
@@ -22,6 +23,7 @@ import { ReadFailed } from "../../shell/ReadFailed.tsx";
 import "../../shell/side-tree.css";
 import "../note/notes.css";
 import "./goals.css";
+import { stored, store } from "../../stored.ts";
 
 type View = "desk" | "picture" | "route";
 const VIEWS: readonly View[] = ["desk", "picture", "route"];
@@ -42,8 +44,6 @@ function place(item: string | null): { goal: string | null; view: View } {
   const [goal, view] = item.split("/");
   return { goal: goal || null, view: VIEWS.includes(view as View) ? view as View : "desk" };
 }
-function kept(): string | null { try { return localStorage.getItem(KEPT); } catch { return null; } }
-function keep(item: string): void { try { localStorage.setItem(KEPT, item); } catch { /* not remembered; fine */ } }
 
 const iso = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 /** The last day of the month `months` from now: a deadline is a rough day, not an exact one. */
@@ -76,7 +76,7 @@ export function Goals({ snapshot, notes, item, go, side }: {
   const goals = snapshot?.goals ?? [];
   // With nothing named in the address: back where this device last was, else the first goal, else a new one.
   const asked = item ?? (() => {
-    const last = kept();
+    const last = stored(KEPT);
     return last && goals.some((goal) => goal.id === place(last).goal) ? last : goals[0] ? `${goals[0].id}/desk` : "new";
   })();
   const { goal: goalId, view } = place(asked);
@@ -96,6 +96,7 @@ export function Goals({ snapshot, notes, item, go, side }: {
   const at = `${goalId}/${view}`;
   const [save, setSave] = useState<SaveState>({ kind: "saved" });
   const tell = useTell();
+  const act = useAct();
   const editor = useRef<EditorHandle>(null);
   const reload = useCallback(() => setTick((n) => n + 1), []);
 
@@ -111,7 +112,7 @@ export function Goals({ snapshot, notes, item, go, side }: {
     }, (error: unknown) => { if (alive) setReadFailed(error); });
     return () => { alive = false; };
   }, [goalId, view, stamp, tick]);
-  useEffect(() => { if (goalId) keep(`${goalId}/${view}`); }, [goalId, view]);
+  useEffect(() => { if (goalId) store(KEPT, `${goalId}/${view}`); }, [goalId, view]);
   // The address moved from under the editor (the browser's Back): the editor goes, and saves as it closes.
   if (editing && editing.at !== at) setEditing(null);
   // What was open in one goal means nothing in another (two routes may both have a step `s1`).
@@ -136,25 +137,25 @@ export function Goals({ snapshot, notes, item, go, side }: {
     reload();
   };
   const open = async (to: string) => { await closeEditor(); setMenu(false); go(PAGE, to); };
-  const fail = (answer: Answer) => { if (answer.error) tell.say({ text: t("goals.failed") }); return !!answer.error; };
+  const fail = (answer: Answer) => { if (answer.error) tell.failed(refusal(answer)); return !!answer.error; };
 
-  const edit = async (which: "picture" | "route") => {
+  const edit = act(async (which: "picture" | "route") => {
     if (!goal) return;
     const made = await op("goal.page", { id: goal.id, which });
     if (fail(made) || !made.page) return;
     const page = await api.query<PageDetail & { error?: string }>("note.page", { id: made.page });
-    if (page.error) { tell.say({ text: t("goals.failed") }); return; }
+    if (page.error) { tell.failed(refusal(page)); return; }
     setSave({ kind: "saved" });
     setEditing({ which, page, at });
-  };
-  const setDone = async (step: GoalStep, done: boolean) => {
+  });
+  const setDone = act(async (step: GoalStep, done: boolean) => {
     if (!goal) return;
     const answer = await op("goal.step", { id: goal.id, step: step.key, done });
     if (fail(answer)) return;
     // A step that just got its id is still the open one.
     if (openStep === step.key && answer.key) setOpenStep(answer.key);
     reload();
-  };
+  });
   /** The page of the notes a link names, if there is one. */
   const linked = (target: string) => {
     const name = target.toLowerCase().replace(/\.md$/, "");
@@ -218,7 +219,7 @@ export function Goals({ snapshot, notes, item, go, side }: {
   /* ── The page ── */
   let body: ReactNode = null;
   if (fresh) {
-    body = <NewGoal onMade={(id) => void open(`${id}/picture`)} onFailed={() => tell.say({ text: t("goals.failed") })} />;
+    body = <NewGoal onMade={(id) => void open(`${id}/picture`)} onFailed={(error) => tell.failed(error)} />;
   } else if (!goal && readFailed) {
     body = <div className="gl-col"><ReadFailed error={readFailed} retry={reload} /></div>;
   } else if (goal && editing && editing.at === at) {
@@ -237,7 +238,7 @@ export function Goals({ snapshot, notes, item, go, side }: {
             {save.current && <button type="button" className="nt-btn" onClick={() => { editor.current?.load(save.current!.text, save.current!.fp); setSave({ kind: "saved" }); }}>{t("goals.edit.theirs")}</button>}
           </div>
         )}
-        {(save.kind === "offline" || save.kind === "library" || save.kind === "unsaved") && <p className="nt-banner" role="alert">{t("goals.edit.notSaved")}</p>}
+        {(save.kind === "failed" || save.kind === "library" || save.kind === "unsaved") && <p className="nt-banner" role="alert">{t("goals.edit.notSaved")}</p>}
         <NoteEditor key={`${editing.page.library}:${editing.page.id}`} detail={editing.page} readOnly={false} handle={editor} onState={setSave}
           onLink={(target) => { const page = linked(target); if (page) void closeEditor().then(() => go("note.list", page.id)); }}
           exists={exists} onError={(message) => tell.say({ text: message })} />
@@ -382,13 +383,13 @@ export function Goals({ snapshot, notes, item, go, side }: {
         <div className="gl-scroll">{body}</div>
       </div>
       {card && goal && (
-        <GoalCard goal={goal} onClose={() => setCard(false)} onSaved={reload} onFailed={() => tell.say({ text: t("goals.failed") })}
+        <GoalCard goal={goal} onClose={() => setCard(false)} onSaved={reload} onFailed={(error) => tell.failed(error)}
           onRemoved={(entry) => {
             setCard(false);
             const name = goal.name, id = goal.id;
             const rest = goals.find((one) => one.id !== id);
             void open(rest ? `${rest.id}/desk` : "new");
-            tell.say({ text: t("goals.removed", { name }), undo: entry ? () => { void op("goal.restore", { entry }).then((answer) => { if (!fail(answer)) go(PAGE, `${id}/desk`); }); } : undefined });
+            tell.say({ text: t("goals.removed", { name }), undo: entry ? () => void act(async () => { if (!fail(await op("goal.restore", { entry }))) go(PAGE, `${id}/desk`); })() : undefined });
           }} />
       )}
     </section>
@@ -396,7 +397,7 @@ export function Goals({ snapshot, notes, item, go, side }: {
 }
 
 /** The page for a goal that does not exist yet: one question, and the user's own sentence as the answer. */
-function NewGoal({ onMade, onFailed }: { onMade(id: string): void; onFailed(): void }) {
+function NewGoal({ onMade, onFailed }: { onMade(id: string): void; onFailed(error: unknown): void }) {
   const op = useOp();
   const [sentence, setSentence] = useState("");
   const [busy, setBusy] = useState(false);
@@ -407,8 +408,8 @@ function NewGoal({ onMade, onFailed }: { onMade(id: string): void; onFailed(): v
     setBusy(true);
     try {
       const made = await op("goal.create", { sentence: words });
-      if (made.id) onMade(made.id); else onFailed();
-    } catch { onFailed(); } finally { setBusy(false); }
+      if (made.id) onMade(made.id); else onFailed(refusal(made));
+    } catch (error) { onFailed(error); } finally { setBusy(false); }
   };
   return (
     <div className="gl-col gl-new">
@@ -429,7 +430,7 @@ const AHEAD = [3, 6, 12] as const;
 
 /** The goal's card: what the user wants to reach and why, in their words; a deadline and a pace if they want them;
  * the folder's name. Every field is theirs: Zirma writes none of them. */
-function GoalCard({ goal, onClose, onSaved, onRemoved, onFailed }: { goal: GoalDetail; onClose(): void; onSaved(): void; onRemoved(entry: string | null): void; onFailed(): void }) {
+function GoalCard({ goal, onClose, onSaved, onRemoved, onFailed }: { goal: GoalDetail; onClose(): void; onSaved(): void; onRemoved(entry: string | null): void; onFailed(error: unknown): void }) {
   const op = useOp();
   const [sentence, setSentence] = useState(goal.sentence);
   const [why, setWhy] = useState(goal.why);
@@ -452,15 +453,15 @@ function GoalCard({ goal, onClose, onSaved, onRemoved, onFailed }: { goal: GoalD
     setBusy(true);
     try {
       const answer = await op("goal.update", { id: goal.id, ...patch });
-      if (answer.error) onFailed(); else { onSaved(); onClose(); }
-    } catch { onFailed(); } finally { setBusy(false); }
+      if (answer.error) onFailed(refusal(answer)); else { onSaved(); onClose(); }
+    } catch (error) { onFailed(error); } finally { setBusy(false); }
   };
   const remove = async () => {
     setBusy(true);
     try {
       const answer = await op("goal.remove", { id: goal.id });
-      if (answer.error) onFailed(); else onRemoved(answer.entry ?? null);
-    } catch { onFailed(); } finally { setBusy(false); }
+      if (answer.error) onFailed(refusal(answer)); else onRemoved(answer.entry ?? null);
+    } catch (error) { onFailed(error); } finally { setBusy(false); }
   };
   return (
     <Pop onClose={onClose}>

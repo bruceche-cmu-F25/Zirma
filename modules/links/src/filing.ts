@@ -166,9 +166,14 @@ export function undoFilePass(world: World, passId: string): { putBack: number; r
   });
 }
 
-/** The user saw the line about a pass (or closed it): it goes. */
+/** The user saw the line about a pass (or closed it): it goes. Recorded, so every open window reads the page again;
+ * without an event none does, and the line stays up where it was closed. */
 export function markPassSeen(world: World, passId: string): { seen: true } {
-  world.tx((db) => db.prepare("UPDATE link_file_passes SET seen = 1 WHERE id = ?").run(passId));
+  world.tx((db) => {
+    if (db.prepare("UPDATE link_file_passes SET seen = 1 WHERE id = ? AND seen = 0").run(passId).changes) {
+      recordDomainEvent(world, said("auto_file_seen", passId, {}));
+    }
+  });
   return { seen: true };
 }
 
@@ -267,7 +272,7 @@ export function filePassRun(world: World, clock: JobClock): JobRun | null {
   }
   const due = filePassDue(world, now);
   if (!due) return null;
-  const locale: Locale = userLocale(world) === "zh" ? "zh" : "en";
+  const locale: Locale = userLocale(world);
   const passId = beginFilePass(world, due, now);
   const giveUp = () => { finishFilePass(world, passId, now, { failed: true }); };
   let goal: string;

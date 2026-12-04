@@ -3,43 +3,22 @@
  * what a page shows could not be read, the page says so where it would be ("Couldn't load", or "Not connected"),
  * with Retry, instead of staying blank or saying something untrue ("no history yet"). Retry reads it again. */
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
-import { chromium } from "playwright-core";
 import { updateSettings } from "@zirma/core";
 import { createGoalsModule } from "@zirma/module-goals";
 import { createNotesModule } from "@zirma/module-notes";
-import { createHttpServer, openHome } from "@zirma/server";
+import { chrome, throwawayWorld } from "./browser.mjs";
 
 const SAID = { read: /^(没读到|Couldn’t load)$/, offline: /^(没连上|Not connected)$/, retry: /^(重试|Retry)$/ };
 const HISTORY = { en: "History", zh: "历史" };
 
 for (const locale of ["en", "zh"]) {
   test(`What a page could not read (${locale}): said where it would be, with Retry`, async (t) => {
-    const browser = await chromium.launch({ channel: "chrome" });
-    t.after(() => browser.close());
-    const dataDir = mkdtempSync(join(tmpdir(), "zirma-read-test-"));
+    const browser = await chrome(t);
+    const { dataDir, serve } = throwawayWorld(t, "read");
     const notes = createNotesModule({ defaultRoot: join(dataDir, "Notes") });
-    const home = openHome({ dataDir, modules: [notes, createGoalsModule({ notes })], engine: { submit: async () => assert.fail("Unexpected engine call") } });
-    const uiDir = process.env.ZIRMA_UI_DIR ?? fileURLToPath(new URL("../../ui/dist", import.meta.url));
-    const server = createHttpServer(home, { port: 0, uiDir });
-    t.after(async () => {
-      server.closeAllConnections();
-      if (server.listening) await new Promise((resolve) => server.close(resolve));
-      home.close();
-      rmSync(dataDir, { recursive: true, force: true });
-    });
-    await new Promise((resolve, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolve));
-    const base = `http://127.0.0.1:${server.address().port}`;
-    let n = 0;
-    const op = async (name, input) => {
-      const answer = (await (await fetch(`${base}/api/ops/${name}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ requestId: `seed-${++n}`, input }) })).json()).result;
-      assert.ok(answer && !answer.error, `${name}: ${JSON.stringify(answer)}`);
-      return answer;
-    };
+    const { home, base, op } = await serve({ modules: [notes, createGoalsModule({ notes })] });
     await op("note.create", { title: "Trip" });
     await op("note.create", { title: "Recipes" });
     await op("goal.create", { sentence: "Learn to sail", name: "Learn to sail" });

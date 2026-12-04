@@ -1,7 +1,7 @@
 /** Writing blocks as you would in Notion (notes.md 4.5, research 3.2): a `/` menu to make a block, a handle beside
  * each block to drag it or add one under it, a small bar over selected words, and tables and callouts edited in place.
  * The file stays plain Markdown: these only change the blocks the editor holds. */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { setBlockType, toggleMark } from "prosemirror-commands";
 import type { Node as PmNode, NodeType } from "prosemirror-model";
 import { NodeSelection, TextSelection, type Command, type EditorState } from "prosemirror-state";
@@ -283,6 +283,45 @@ export function Overlays({ view, host, tick, slash, context }: {
   /** The words a link is being written for (the editor may lose its selection while the field has the keys). */
   const linkRange = useRef<{ from: number; to: number } | null>(null);
   const bar = useRef<HTMLDivElement>(null);
+  const slashMenu = useRef<HTMLDivElement>(null);
+  const slashPos = slash?.at.from;
+  const slashIndex = slash?.index;
+
+  useLayoutEffect(() => {
+    const menu = slashMenu.current;
+    const scroll = host?.closest(".nt-scroll");
+    if (!menu || !view || !host || !scroll || slashPos === undefined) return;
+    const place = () => {
+      const caret = view.coordsAtPos(slashPos);
+      const bounds = scroll.getBoundingClientRect();
+      const below = Math.max(0, bounds.bottom - caret.bottom - 12);
+      const above = Math.max(0, caret.top - bounds.top - 12);
+      const up = below < Math.min(menu.scrollHeight, 300) && above > below;
+      menu.style.top = `${(up ? caret.top - 6 : caret.bottom + 6) - host.getBoundingClientRect().top}px`;
+      menu.style.maxHeight = `${Math.min(300, up ? above : below)}px`;
+      menu.toggleAttribute("data-above", up);
+      const option = slashIndex === undefined ? null : menu.children[slashIndex];
+      if (option) {
+        const item = option.getBoundingClientRect(), list = menu.getBoundingClientRect();
+        if (item.bottom > list.bottom) menu.scrollTop += item.bottom - list.bottom;
+        else if (item.top < list.top) menu.scrollTop += item.top - list.top;
+      }
+    };
+    let frame = 0;
+    const update = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(place); };
+    place();
+    scroll.addEventListener("scroll", update, { passive: true });
+    window.addEventListener("resize", update);
+    window.visualViewport?.addEventListener("resize", update);
+    window.visualViewport?.addEventListener("scroll", update);
+    return () => {
+      cancelAnimationFrame(frame);
+      scroll.removeEventListener("scroll", update);
+      window.removeEventListener("resize", update);
+      window.visualViewport?.removeEventListener("resize", update);
+      window.visualViewport?.removeEventListener("scroll", update);
+    };
+  }, [host, view, slashPos, slashIndex, tick]);
 
   // The handle follows the pointer from block to block (not on a phone: there, / and the selection bar are enough).
   useEffect(() => {
@@ -335,11 +374,11 @@ export function Overlays({ view, host, tick, slash, context }: {
       {slash && items.length > 0 && (() => {
         const at = place(slash.at.from);
         return (
-          <div className="nt-slash" role="listbox" aria-label={t("notes.slash.title")} style={{ left: Math.max(0, at.left - 8), top: at.top + 6 }}>
+          <div ref={slashMenu} className="nt-slash" role="listbox" aria-label={t("notes.slash.title")} style={{ left: `clamp(0px, ${at.left - 8}px, 100% - min(220px, 100%))`, top: at.top + 6 }}>
             {items.map((item, i) => (
               <button type="button" key={item.id} role="option" aria-selected={i === slash.index} onMouseEnter={() => slash.setIndex(i)}
-                onMouseDown={(event) => { event.preventDefault(); runSlash(view, slash.at, item, context); slash.close(); }}>
-                <span className="nt-slash-mark">{item.mark}</span><span>{t(item.label)}</span>
+                onMouseDown={(event) => event.preventDefault()} onClick={() => { runSlash(view, slash.at, item, context); slash.close(); }}>
+                <span className="nt-slash-mark" aria-hidden="true">{item.mark}</span><span>{t(item.label)}</span>
               </button>
             ))}
           </div>
@@ -377,13 +416,13 @@ export function Overlays({ view, host, tick, slash, context }: {
         const dom = view.nodeDOM(inTable.table) as HTMLElement | null;
         if (!dom) return null;
         const box = dom.getBoundingClientRect();
-        const run = (command: Command) => (event: React.MouseEvent) => { event.preventDefault(); command(view.state, view.dispatch); view.focus(); };
+        const run = (command: Command) => () => { command(view.state, view.dispatch); view.focus(); };
         return (
-          <div className="nt-table-bar" role="toolbar" aria-label={t("notes.slash.table")} style={{ left: box.left - origin.left, top: box.top - origin.top - 30 }}>
-            <button type="button" onMouseDown={run(tableCommands.addRow)}>{t("notes.table.addRow")}</button>
-            <button type="button" onMouseDown={run(tableCommands.addColumn)}>{t("notes.table.addColumn")}</button>
-            <button type="button" onMouseDown={run(tableCommands.deleteRow)}>{t("notes.table.deleteRow")}</button>
-            <button type="button" onMouseDown={run(tableCommands.deleteColumn)}>{t("notes.table.deleteColumn")}</button>
+          <div className="nt-table-bar" role="toolbar" aria-label={t("notes.slash.table")} style={{ left: box.left - origin.left, top: box.top - origin.top - 6 }} onMouseDown={(event) => event.preventDefault()}>
+            <button type="button" onClick={run(tableCommands.addRow)}>{t("notes.table.addRow")}</button>
+            <button type="button" onClick={run(tableCommands.addColumn)}>{t("notes.table.addColumn")}</button>
+            <button type="button" onClick={run(tableCommands.deleteRow)}>{t("notes.table.deleteRow")}</button>
+            <button type="button" onClick={run(tableCommands.deleteColumn)}>{t("notes.table.deleteColumn")}</button>
           </div>
         );
       })()}

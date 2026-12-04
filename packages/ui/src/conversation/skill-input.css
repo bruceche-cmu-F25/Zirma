@@ -7,5 +7,5 @@
 .code-skill-menu [role="option"]:hover, .code-skill-menu [aria-selected="true"] { background: var(--wash); }
 .code-skill-menu b, .code-skill-menu span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .code-skill-menu b { font-weight: 550; font-size: .875rem; }
-.code-skill-menu small { color: var(--accent); font-size: .75rem; }
+.code-skill-menu small { color: var(--alf); font-size: .75rem; }
 .code-skill-menu span { grid-column: 1 / -1; color: var(--muted); font-size: .75rem; }

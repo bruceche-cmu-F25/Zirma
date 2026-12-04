@@ -3,37 +3,22 @@
  * top sits in an area. Imported ones start in none, and an area with no category has no row to drag onto, so the
  * category's own menu moves it. */
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
-import { chromium } from "playwright-core";
 import { listAreas, updateSettings } from "@zirma/core";
 import { createLinksModule, ensureTopic, listTopics, saveClip, updateTopic } from "@zirma/module-links";
-import { createHttpServer, openHome } from "@zirma/server";
+import { chrome, throwawayWorld } from "./browser.mjs";
 
 test("Links: a top category's menu moves it to an area", async (t) => {
-  const browser = await chromium.launch({ channel: "chrome" });
-  t.after(() => browser.close());
+  const browser = await chrome(t);
   const links = createLinksModule({ fetcher: async url => ({ url }), icons: async () => null, covers: async () => null });
-  const dataDir = mkdtempSync(join(tmpdir(), "zirma-links-area-test-"));
-  const home = openHome({ dataDir, modules: [links], engine: { submit: async () => assert.fail("Unexpected engine call") } });
-  const uiDir = process.env.ZIRMA_UI_DIR ?? fileURLToPath(new URL("../../ui/dist", import.meta.url));
-  const server = createHttpServer(home, { port: 0, uiDir });
-  t.after(async () => {
-    server.closeAllConnections();
-    if (server.listening) await new Promise(resolve => server.close(resolve));
-    home.close();
-    rmSync(dataDir, { recursive: true, force: true });
-  });
+  const { serve } = throwawayWorld(t, "links-area");
+  const { home, base } = await serve({ modules: [links] });
   const topic = (input) => { const made = ensureTopic(home.world, input); assert.ok(!("error" in made), made.error); return made; };
   // As an import leaves them: at the top, in no area.
   const study = topic({ name: "Study" });
   const roadmaps = topic({ name: "Roadmaps", parentId: study.id });
   saveClip(home.world, { url: "https://example.com/a", title: "System design roadmap", topicId: roadmaps.id });
-  await new Promise((resolve, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolve));
-  const base = `http://127.0.0.1:${server.address().port}`;
   const shots = process.env.SHOTS;
   const areaOf = (id) => listTopics(home.world).find((one) => one.id === id)?.area;
   const overlapsIn = (page, selector) => page.evaluate((query) => {

@@ -15,7 +15,8 @@ import {
 import { Library, LibraryError, safeName, ZIRMA_DIR } from "./library.ts";
 import { PAGE_ICONS, type KeptDetail, type MemoryStates, type Suggestion } from "./types.ts";
 
-const inZirma = (id: string) => id.startsWith(`${ZIRMA_DIR}/`);
+/** A page of Zirma's: one under its folder, never the folder itself. */
+const zirmaPage = (id: string) => id.startsWith(`${ZIRMA_DIR}/`);
 const titleOf = (id: string) => id.slice(id.lastIndexOf("/") + 1);
 
 /** The page about the user (notes-two-layers.md 4.8), in the user's language. */
@@ -209,7 +210,7 @@ export type LayerAnswer = { ok: true; id?: string; entry?: string | null } | { o
 
 /** "Not this; remove this line": the line goes, and Zirma does not write it again from the same place. */
 export function rejectLine(world: World, library: Library, id: string, index: number, words: string): LayerAnswer {
-  if (!inZirma(id)) return { ok: false, reason: "not_zirma" };
+  if (!zirmaPage(id)) return { ok: false, reason: "not_zirma" };
   const read = library.read(id);
   if (!read) return { ok: false, reason: "gone" };
   if (keptRow(world, id)?.fp !== read.fp) return { ok: false, reason: "edited" };
@@ -234,7 +235,7 @@ export function rejectLine(world: World, library: Library, id: string, index: nu
 /** "Make it mine": the page moves to the top of the user's pages, without Zirma's properties; its sources stay at the
  * end of each line. Zirma does not keep that subject again. */
 export function adoptPage(world: World, library: Library, id: string): LayerAnswer {
-  if (!inZirma(id)) return { ok: false, reason: "not_zirma" };
+  if (!zirmaPage(id)) return { ok: false, reason: "not_zirma" };
   const read = library.read(id);
   if (!read) return { ok: false, reason: "gone" };
   let text = read.text;
@@ -258,7 +259,7 @@ export function adoptPage(world: World, library: Library, id: string): LayerAnsw
 /** A page of Zirma's changed outside Zirma, given back: the changed file is kept aside (`.trash/.versions/`) and the
  * page is again what Zirma last wrote. */
 export function returnPage(world: World, library: Library, id: string): LayerAnswer {
-  if (!inZirma(id)) return { ok: false, reason: "not_zirma" };
+  if (!zirmaPage(id)) return { ok: false, reason: "not_zirma" };
   const read = library.read(id);
   if (!read) return { ok: false, reason: "gone" };
   const kept = keptRow(world, id);
@@ -356,7 +357,7 @@ function insertSuggestion(world: World, input: Omit<Suggestion, "id" | "at"> & {
 export function suggestEdit(world: World, library: Library, input: { page: string; find: string; replace: string; reason: string; sources: readonly string[] }): string {
   const pages = userPages(world);
   const id = findUserPage(pages, input.page);
-  if (!id) return inZirma(input.page) ? "Suggestions are for the user's pages; rewrite your own with note_keep." : `The user has no page “${input.page}”.`;
+  if (!id) return zirmaPage(input.page) ? "Suggestions are for the user's pages; rewrite your own with note_keep." : `The user has no page “${input.page}”.`;
   const read = library.read(id);
   if (!read) return `The user has no page “${input.page}”.`;
   const at = input.find ? read.text.indexOf(input.find) : -1;

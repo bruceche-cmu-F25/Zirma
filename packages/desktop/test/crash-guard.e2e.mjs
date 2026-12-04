@@ -1,25 +1,15 @@
 /** Run after npm run build:ui with Chrome installed: node packages/desktop/test/crash-guard.e2e.mjs
- * (UI_DIST=<folder> tests a build made elsewhere; SHOTS=<folder> keeps screenshots). A page that fails to draw says
+ * (ZIRMA_UI_DIR=<folder> tests a build made elsewhere; SHOTS=<folder> keeps screenshots). A page that fails to draw says
  * so in the page, with its error and a way to load again, while the sidebar still works and another page opens;
  * a window that fails to draw says so instead of going blank (shell/Crash.tsx). */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import { chromium } from "playwright-core";
+import { chrome, withoutNode } from "./browser.mjs";
 
-const dist = process.env.UI_DIST ? pathToFileURL(`${process.env.UI_DIST.replace(/\/$/, "")}/`) : new URL("../../ui/dist/", import.meta.url);
 
 /** A home node that answers with `state`; everything else under /api/ is empty. */
 async function serve(page, state) {
-  await page.route("**/*", async (route) => {
-    const { pathname } = new URL(route.request().url());
-    if (pathname === "/api/state") return route.fulfill({ json: state });
-    if (pathname === "/api/remote") return route.fulfill({ json: { local: true } });
-    if (pathname === "/api/device/web-lock") return route.fulfill({ json: { enabled: false, locked: false, expiresAt: null } });
-    if (pathname === "/api/events") return route.fulfill({ status: 204 });
-    if (pathname.startsWith("/api/")) return route.fulfill({ json: {} });
-    return route.fulfill({ path: fileURLToPath(new URL(pathname.slice(1) || "index.html", dist)) });
-  });
+  await withoutNode(page, state);
 }
 
 const stateFor = (locale, todo) => ({
@@ -42,8 +32,7 @@ const overlaps = (page, selector) => page.evaluate((selector) => {
 
 for (const locale of ["en", "zh"]) {
   test(`a page that fails to draw stays inside the page (${locale})`, async (t) => {
-    const browser = await chromium.launch({ channel: "chrome" });
-    t.after(() => browser.close());
+    const browser = await chrome(t);
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
     page.setDefaultTimeout(5000);
     const zh = locale === "zh";
@@ -80,8 +69,7 @@ for (const locale of ["en", "zh"]) {
   });
 
   test(`a window that fails to draw says so instead of going blank (${locale})`, async (t) => {
-    const browser = await chromium.launch({ channel: "chrome" });
-    t.after(() => browser.close());
+    const browser = await chrome(t);
     const page = await browser.newPage({ viewport: { width: 390, height: 800 }, locale: locale === "zh" ? "zh-CN" : "en-US" });
     page.setDefaultTimeout(5000);
     const zh = locale === "zh";

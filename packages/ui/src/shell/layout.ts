@@ -4,6 +4,7 @@
  * is open is not remembered: the workspace always opens with it closed.
  */
 import { useCallback, useEffect, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { stored, storeJson } from "../stored.ts";
 
 export type NavMode = "full" | "hidden";
 export type ZirmaMode = "open" | "closed";
@@ -41,9 +42,7 @@ export function startLayout(saved: string | null, windowWidth: number): Layout {
 }
 
 function load(): Layout {
-  let saved: string | null = null;
-  try { saved = localStorage.getItem(KEY); } catch { /* not remembered; fine */ }
-  return startLayout(saved, window.innerWidth);
+  return startLayout(stored(KEY), window.innerWidth);
 }
 
 export function useMedia(query: string): boolean {
@@ -61,7 +60,7 @@ export function useLayout(): [Layout, (patch: Partial<Layout>) => void] {
   const [layout, setLayout] = useState(load);
   useEffect(() => {
     const { nav, navW, alfW } = layout;
-    try { localStorage.setItem(KEY, JSON.stringify({ nav, navW, alfW } satisfies Saved)); } catch { /* not remembered; fine */ }
+    storeJson(KEY, { nav, navW, alfW } satisfies Saved);
   }, [layout]);
   const update = useCallback((patch: Partial<Layout>) => setLayout((current) => ({ ...current, ...patch })), []);
   return [layout, update];

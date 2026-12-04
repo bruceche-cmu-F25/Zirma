@@ -5,15 +5,12 @@
  * compared with the original and taken back; a page changed meanwhile is not written over. The model here is a
  * stand-in that hands in a fixed page: how well a real one tidies is scripts/eval's to say. */
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
-import { chromium } from "playwright-core";
 import { updateSettings } from "@zirma/core";
 import { createNotesModule, tidyStates } from "@zirma/module-notes";
-import { createHttpServer, openHome } from "@zirma/server";
+import { chrome, throwawayWorld } from "./browser.mjs";
 
 const WORDS = {
   en: {
@@ -49,15 +46,14 @@ for (const locale of ["en", "zh"]) {
   test(`Notes (${locale}): pasted words land as they are, are tidied on a press, and it can all be taken back`, async (t) => {
     const words = WORDS[locale];
     const pasted = words.pasted.join("\n");
-    const browser = await chromium.launch({ channel: "chrome" });
-    t.after(() => browser.close());
-    const dataDir = mkdtempSync(join(tmpdir(), "zirma-notes-tidy-test-"));
+    const browser = await chrome(t);
+    const { dataDir, serve, onEnd } = throwawayWorld(t, "notes-tidy");
     const root = join(dataDir, "Notes");
     const notes = createNotesModule({ defaultRoot: root });
     /** The stand-in model: a tidying waits until the test lets it go on, so the line can be seen while it works. */
     const tidyings = [], asked = [];
     let release = () => {};
-    const home = openHome({ dataDir, modules: [notes], engine: { submit: async (request) => {
+    const { home, base, op } = await serve({ modules: [notes], engine: { submit: async (request) => {
       const tidy = request.tools.find((tool) => tool.name === "note_tidy");
       if (tidy) {
         tidyings.push(request);
@@ -72,19 +68,7 @@ for (const locale of ["en", "zh"]) {
       const add = request.tools.find((tool) => tool.name === "note_add");
       return { reply: await add.execute({ title: words.name, text: words.tidied }, new AbortController().signal) };
     } } });
-    const uiDir = process.env.ZIRMA_UI_DIR ?? fileURLToPath(new URL("../../ui/dist", import.meta.url));
-    const server = createHttpServer(home, { port: 0, uiDir });
-    t.after(async () => {
-      release();
-      server.closeAllConnections();
-      if (server.listening) await new Promise(resolve => server.close(resolve));
-      home.close();
-      rmSync(dataDir, { recursive: true, force: true });
-    });
-    await new Promise((resolve, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolve));
-    const base = `http://127.0.0.1:${server.address().port}`;
-    let n = 0;
-    const op = async (name, input) => (await (await fetch(`${base}/api/ops/${name}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ requestId: `seed-${++n}`, input }) })).json()).result;
+    onEnd(() => release());
     await op("note.create", { title: words.top });
     await op("note.create", { parent: words.top, title: words.under });
     updateSettings(home.world, { locale, firstRunAt: new Date().toISOString() });

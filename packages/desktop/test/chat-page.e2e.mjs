@@ -1,12 +1,11 @@
 /** Run after npm run build:ui with Chrome installed: node packages/desktop/test/chat-page.e2e.mjs
- * (UI_DIST=<folder> tests a build made elsewhere; SHOTS=<folder> keeps screenshots). The Chats page
+ * (ZIRMA_UI_DIR=<folder> tests a build made elsewhere; SHOTS=<folder> keeps screenshots). The Chats page
  * (docs/design/chat.md, C1 and C2): its own sidebar with a new-chat row, the conversations by Today / Previous 7 days / Older,
  * and Archived; the open conversation fills the page; without the sidebar the list sits in the page. The main sidebar
  * lists pages only, and the panel's button and ⌘K go to the Chats page. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import { chromium } from "playwright-core";
+import { chrome, withoutNode } from "./browser.mjs";
 
 const now = Date.now();
 const iso = (days, hours = 0) => new Date(now - days * 86_400_000 - hours * 3_600_000).toISOString();
@@ -21,8 +20,7 @@ const run = (id, conversationId, goal, reply, days) => ({
 
 for (const locale of ["en", "zh"]) {
   test(`Chats: its own sidebar, the conversation in the page (${locale})`, async (t) => {
-    const browser = await chromium.launch({ channel: "chrome" });
-    t.after(() => browser.close());
+    const browser = await chrome(t);
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
     page.setDefaultTimeout(5000);
     const zh = locale === "zh";
@@ -44,19 +42,14 @@ for (const locale of ["en", "zh"]) {
       modules: { calendar: { today: "2026-11-27", from: "2026-11-01", to: "2026-12-31", events: [], pending: [], sources: [] }, todo: { today: "2026-11-27", todos: [] } },
     };
     const renamed = [];
-    const dist = process.env.UI_DIST ? pathToFileURL(`${process.env.UI_DIST.replace(/\/$/, "")}/`) : new URL("../../ui/dist/", import.meta.url);
-    await page.route("**/*", async (route) => {
+    await withoutNode(page, state);
+    await page.route("**/api/**", async (route) => {
       const request = route.request();
       const { pathname } = new URL(request.url());
-      if (pathname === "/api/state") return route.fulfill({ json: state });
-      if (pathname === "/api/remote") return route.fulfill({ json: { local: true } });
-      if (pathname === "/api/device/web-lock") return route.fulfill({ json: { enabled: false, locked: false, expiresAt: null } });
-      if (pathname === "/api/events") return route.fulfill({ status: 204 });
       const one = pathname.match(/^\/api\/conversations\/([^/]+)$/);
       if (one && request.method() === "GET") return route.fulfill({ json: details[one[1]] ?? { conversation: conversations[0], runs: [], receipts: {}, activity: {}, nextCursor: null } });
       if (one && request.method() !== "GET") { renamed.push(request.postDataJSON()); return route.fulfill({ json: { conversation: conversations[0] } }); }
-      if (pathname.startsWith("/api/")) return route.fulfill({ json: {} });
-      return route.fulfill({ path: fileURLToPath(new URL(pathname.slice(1) || "index.html", dist)) });
+      return route.fallback();
     });
     const shot = async (name) => { if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/chat-${name}-${locale}.png` }); };
 

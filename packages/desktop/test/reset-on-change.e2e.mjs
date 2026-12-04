@@ -4,17 +4,13 @@
  * change, a todo card's title when the todo is renamed elsewhere, the area a new todo goes into when the filter
  * changes (and not when the todo list merely comes in again). The goals and notices pages draw without an error. */
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
-import { chromium } from "playwright-core";
 import { updateSettings } from "@zirma/core";
 import { createGoalsModule } from "@zirma/module-goals";
 import { createNotesModule } from "@zirma/module-notes";
 import { todoModule } from "@zirma/module-todo";
-import { createHttpServer, openHome } from "@zirma/server";
+import { chrome, throwawayWorld } from "./browser.mjs";
 
 const WORDS = {
   en: { todo: "Pump the bike tyres", renamed: "Pump the bike tyres and oil the chain", other: "Return the library book", area: "Errands" },
@@ -24,28 +20,12 @@ const WORDS = {
 for (const locale of ["en", "zh"]) {
   test(`Reset on change (${locale}): palette row, todo card title, new todo's area; goals and notices draw`, async (t) => {
     const words = WORDS[locale];
-    const browser = await chromium.launch({ channel: "chrome" });
-    t.after(() => browser.close());
-    const dataDir = mkdtempSync(join(tmpdir(), "zirma-reset-test-"));
+    const browser = await chrome(t);
+    const { dataDir, serve } = throwawayWorld(t, "reset");
     const notes = createNotesModule({ defaultRoot: join(dataDir, "Notes") });
-    const home = openHome({ dataDir, modules: [todoModule, notes, createGoalsModule({ notes })], engine: { submit: async () => assert.fail("Unexpected engine call") } });
-    const uiDir = process.env.ZIRMA_UI_DIR ?? fileURLToPath(new URL("../../ui/dist", import.meta.url));
-    const server = createHttpServer(home, { port: 0, uiDir });
-    t.after(async () => {
-      server.closeAllConnections();
-      if (server.listening) await new Promise((resolve) => server.close(resolve));
-      home.close();
-      rmSync(dataDir, { recursive: true, force: true });
-    });
-    await new Promise((resolve, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolve));
-    const base = `http://127.0.0.1:${server.address().port}`;
+    const { home, base, op } = await serve({ modules: [todoModule, notes, createGoalsModule({ notes })] });
     let n = 0;
-    const post = async (path, body) => (await fetch(`${base}${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ requestId: `seed-${++n}`, ...body }) })).json();
-    const op = async (name, input) => {
-      const answer = (await post(`/api/ops/${name}`, { input })).result;
-      assert.ok(answer && !answer.error, `${name}: ${JSON.stringify(answer)}`);
-      return answer;
-    };
+    const post = async (path, body) => (await fetch(`${base}${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ requestId: `post-${++n}`, ...body }) })).json();
     updateSettings(home.world, { locale, firstRunAt: new Date().toISOString() });
     const area = (await post("/api/areas", { name: words.area, k: "green" }));
     const areaId = area.id ?? area.area?.id ?? area.areas?.find((one) => one.name === words.area)?.id;

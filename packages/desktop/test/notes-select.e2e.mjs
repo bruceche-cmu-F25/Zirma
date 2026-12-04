@@ -5,15 +5,12 @@
  * words are, and the answer card stays down for it. Since 2.6 (Z4) an answer in words shows under the words too
  * (notes-select-actions.e2e.mjs has the rest of that). */
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
-import { chromium } from "playwright-core";
 import { updateSettings } from "@zirma/core";
 import { createNotesModule } from "@zirma/module-notes";
-import { createHttpServer, openHome } from "@zirma/server";
+import { chrome, throwawayWorld } from "./browser.mjs";
 
 const WORDS = {
   en: {
@@ -38,9 +35,8 @@ const apart = (a, b) => !a || !b || a.x + a.width <= b.x || b.x + b.width <= a.x
 for (const locale of ["en", "zh"]) {
   test(`Notes (${locale}): selected words are asked about, and what comes of it shows where they are`, async (t) => {
     const words = WORDS[locale];
-    const browser = await chromium.launch({ channel: "chrome" });
-    t.after(() => browser.close());
-    const dataDir = mkdtempSync(join(tmpdir(), "zirma-notes-select-test-"));
+    const browser = await chrome(t);
+    const { dataDir, serve, onEnd } = throwawayWorld(t, "notes-select");
     const root = join(dataDir, "Notes");
     const notes = createNotesModule({ defaultRoot: root });
     const id = `${words.top}/${words.under}`;
@@ -49,7 +45,7 @@ for (const locale of ["en", "zh"]) {
      * words waits until the test lets it go on, so the page can be seen while it works. */
     const asked = [];
     let release = () => {};
-    const home = openHome({ dataDir, modules: [notes], engine: { submit: async (request) => {
+    const { home, base, op } = await serve({ modules: [notes], engine: { submit: async (request) => {
       asked.push({ goal: request.goal, context: request.context, text: file() });
       const selected = request.context?.selection?.text;
       if (selected && request.goal === words.change) {
@@ -61,24 +57,7 @@ for (const locale of ["en", "zh"]) {
       }
       return { reply: words.reply };
     } } });
-    const uiDir = process.env.ZIRMA_UI_DIR ?? fileURLToPath(new URL("../../ui/dist", import.meta.url));
-    const server = createHttpServer(home, { port: 0, uiDir });
-    t.after(async () => {
-      release();
-      server.closeAllConnections();
-      if (server.listening) await new Promise(resolve => server.close(resolve));
-      home.close();
-      rmSync(dataDir, { recursive: true, force: true });
-    });
-    await new Promise((resolve, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolve));
-    const base = `http://127.0.0.1:${server.address().port}`;
-    let n = 0;
-    const op = async (name, input) => {
-      const response = await fetch(`${base}/api/ops/${name}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ requestId: `seed-${++n}`, input }) });
-      const answer = (await response.json()).result;
-      assert.ok(answer?.id, `${name}: ${JSON.stringify(answer)}`);
-      return answer;
-    };
+    onEnd(() => release());
     await op("note.create", { title: words.top });
     await op("note.create", { parent: words.top, title: words.under });
     writeFileSync(join(root, `${id}.md`), `${words.lines.join("\n\n")}\n`);

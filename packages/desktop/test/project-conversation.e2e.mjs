@@ -1,11 +1,9 @@
 /** After building the UI, run `node packages/desktop/test/project-conversation.e2e.mjs` with Chrome installed. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import { chromium } from "playwright-core";
+import { chrome, withoutNode } from "./browser.mjs";
 
 async function workspace(page) {
-  const dist = process.env.UI_DIST ? pathToFileURL(`${process.env.UI_DIST.replace(/\/$/, "")}/`) : new URL("../../ui/dist/", import.meta.url);
   const date = "2026-01-01T10:00:00Z";
   const projects = ["First", "Empty"].map((name) => ({ id: name.toLowerCase(), name, createdAt: date, trustedAt: date, path: `/sample/${name}` }));
   const original = { id: "old", title: "Previous work", projectId: projects[0].id, mode: "ask", model: null, thinking: null,
@@ -13,14 +11,11 @@ async function workspace(page) {
   const state = { protocol: 1, cursor: 0, modules: {}, views: {}, areas: [], receipts: {}, conversations: [original], projects,
     settings: { locale: "en", firstRunAt: date }, devAccess: "allowed", proposals: [], automations: [], runs: [], notices: [] };
   const created = [], runs = [];
-  await page.route("**/*", async (route) => {
+  await withoutNode(page, state);
+  await page.route("**/api/**", async (route) => {
     const request = route.request();
     const { pathname } = new URL(request.url());
-    if (!pathname.startsWith("/api/")) return route.fulfill({ path: fileURLToPath(new URL(pathname.slice(1) || "index.html", dist)) });
     const json = (value) => route.fulfill({ json: value });
-    if (pathname === "/api/state") return json(state);
-    if (pathname === "/api/events") return route.fulfill({ status: 204 });
-    if (pathname === "/api/device/web-lock") return json({ enabled: false, locked: false, expiresAt: null });
     if (pathname === "/api/models") return json({ models: [] });
     if (pathname === "/api/conversations") {
       const body = request.postDataJSON();
@@ -37,15 +32,14 @@ async function workspace(page) {
     if (conversation) return json({ conversation, runs: [], activity: {}, receipts: {} });
     if (pathname.endsWith("/changes")) return json({ files: [], base: null, branch: null });
     if (pathname.endsWith("/processes")) return json({ processes: [] });
-    return json({});
+    return route.fallback();
   });
   return { created, runs };
 }
 
 for (const phone of [false, true]) {
   test(`project + on ${phone ? "phone" : "desktop"} selects the project and waits for the first message`, async (t) => {
-    const browser = await chromium.launch({ channel: "chrome" });
-    t.after(() => browser.close());
+    const browser = await chrome(t);
     const page = await browser.newPage({ locale: "en-US", serviceWorkers: "block", ...(phone ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } : {}) });
     page.setDefaultTimeout(6000);
     const { created, runs } = await workspace(page);

@@ -11,6 +11,7 @@ import { messageKey, short, type Acts, type Draft } from "./model.ts";
 import { ArchiveButton, FavoriteButton, MailBack, WatchButton, type ArchiveProps, type FavoriteProps, type WatchProps } from "./parts.tsx";
 import { useTell } from "../../shell/Tell.tsx";
 import { useProblem } from "../../shell/Problem.tsx";
+import { ReadFailed } from "../../shell/ReadFailed.tsx";
 interface ReaderProps {
   message: MailMessage;
   draft: Draft | undefined;
@@ -37,18 +38,21 @@ interface ReaderProps {
 export function Reader({ message, draft, writing, sent, canSend, favorite, archive, watch, line, acts, written, onWritten, onDraft, onOwn, onBack }: ReaderProps) {
   const api = useClient();
   const tell = useTell();
-  const [detail, setDetail] = useState<MailDetail | "loading" | "gone">("loading");
+  // `gone`: the home node read the account and the message is not in it. A read that failed on the way is not that:
+  // it is said as a failure, with Retry (errors.md §4.4).
+  const [detail, setDetail] = useState<MailDetail | "loading" | "gone" | { failed: unknown }>("loading");
+  const [tries, setTries] = useState(0);
   const [error, setError] = useProblem();
   useEffect(() => {
     let alive = true;
     setDetail("loading");
     api.query<MailDetail | { error: string }>("mail.message", { id: message.id, account: message.account })
       .then((result) => { if (alive) setDetail("error" in result ? "gone" : result); })
-      .catch(() => { if (alive) setDetail("gone"); });
+      .catch((failed: unknown) => { if (alive) setDetail({ failed }); });
     return () => { alive = false; };
-  }, [message.id, message.account]);
+  }, [message.id, message.account, tries]);
   useEffect(() => {
-    if (typeof detail !== "object" || !detail.unread) return;
+    if (typeof detail !== "object" || "failed" in detail || !detail.unread) return;
     const markRead = () => {
       if (document.hidden) return;
       document.removeEventListener("visibilitychange", markRead);
@@ -72,7 +76,7 @@ export function Reader({ message, draft, writing, sent, canSend, favorite, archi
       <p className="mail-from"><b>{message.from}</b>{message.from !== message.fromEmail && <span className="quiet"> &lt;{message.fromEmail}&gt;</span>}</p>
       <p className="quiet small">
         {new Date(message.receivedAt).toLocaleString(intlLocale(), { dateStyle: "medium", timeStyle: "short" })}
-        {typeof detail === "object" && detail.to && ` · ${t("mail.to")} ${detail.to}`}
+        {typeof detail === "object" && !("failed" in detail) && detail.to && ` · ${t("mail.to")} ${detail.to}`}
       </p>
       <div className="mail-message-actions">
         <FavoriteButton {...favorite} />
@@ -84,7 +88,8 @@ export function Reader({ message, draft, writing, sent, canSend, favorite, archi
       </div>
       {detail === "loading" && <p className="quiet">{t("mail.loading")}</p>}
       {detail === "gone" && <p className="quiet">{t("mail.gone")}</p>}
-      {typeof detail === "object" && (
+      {typeof detail === "object" && "failed" in detail && <ReadFailed error={detail.failed} retry={() => setTries((n) => n + 1)} />}
+      {typeof detail === "object" && !("failed" in detail) && (
         <>
           <div className="mail-body"><Linked text={detail.body || detail.snippet} /></div>
           {detail.attachments.length > 0 && <p className="quiet small">{t("mail.attachments", { names: detail.attachments.join(", ") })}</p>}

@@ -12,12 +12,12 @@ import { keymap } from "prosemirror-keymap";
 import type { Node as PmNode } from "prosemirror-model";
 import { EditorState, Plugin, TextSelection, type Command } from "prosemirror-state";
 import { EditorView, type NodeView } from "prosemirror-view";
-import { assignSources, blanksBefore, compose, parsePage, writeBlocks, type ParsedPage } from "@zirma/module-notes/markdown";
+import { assignSources, blanksBefore, compose, isImageName, parsePage, writeBlocks, type ParsedPage } from "@zirma/module-notes/markdown";
 import type { PageDetail, Suggestion } from "@zirma/module-notes/types";
-import { blocksToDoc, docToBlocks, flattenLists, schema } from "./schema.ts";
+import { blocksToDoc, docToBlocks, looksLikeMarkdown, markdownSlice, pastedHTML, schema } from "./schema.ts";
 import { Fragment, Slice } from "prosemirror-model";
 import { likeliestBlock, placeEdits, suggestionCard, suggestKey, suggestPlugin } from "./suggest.ts";
-import { AtomView, fileUrl, isFileName, linkName, putFiles, showTask, tasksKey, tasksPlugin, WikiView, type PageContext } from "./embeds.ts";
+import { embedView, fileUrl, isFileName, linkName, putFiles, showTask, tasksKey, tasksPlugin, type PageContext } from "./embeds.ts";
 import { CalloutView, cellAt, Overlays, runSlash, slashItems, slashQuery, tableCommands } from "./blocks.tsx";
 import { t } from "../../i18n/index.ts";
 import { useNotesAddresses } from "./addresses.ts";
@@ -25,6 +25,26 @@ import { askedKey, askedPlugin, insertAfterAsked, replaceAsked, selectedSource, 
 import { fileTarget, studyPlugin } from "./study.ts";
 import type { Attached } from "./embeds.ts";
 import { filesOf } from "./Batch.tsx";
+import { REVEAL_CARET, revealInScroll } from "../../viewport.ts";
+
+function revealCaret(view: EditorView): boolean {
+  if (!document.documentElement.hasAttribute("data-keyboard")) return false;
+  const scroll = view.dom.closest<HTMLElement>(".workspace[data-phone] .nt-scroll");
+  if (!scroll) return false;
+  const { selection } = view.state;
+  if (selection instanceof TextSelection) {
+    const caret = view.coordsAtPos(selection.head);
+    revealInScroll(scroll, caret);
+    const { node } = view.domAtPos(selection.head);
+    const table = (node instanceof Element ? node : node.parentElement)?.closest(".nt-table");
+    if (table) {
+      const bounds = table.getBoundingClientRect();
+      if (caret.left < bounds.left) table.scrollLeft += caret.left - bounds.left;
+      else if (caret.right > bounds.right) table.scrollLeft += caret.right - bounds.right;
+    }
+  }
+  return true;
+}
 
 export type SaveState =
   | { kind: "saved" }
@@ -35,7 +55,9 @@ export type SaveState =
   | { kind: "changed"; current: { text: string; fp: string } | null }
   /** The notes moved to another folder while this page was open. */
   | { kind: "library" }
-  | { kind: "offline" };
+  /** The save failed on the way (the home node not reached, or it broke): not written; the words are still here, and
+   * the next change (or Retry) tries again. */
+  | { kind: "failed"; error: unknown };
 
 export interface EditorHandle {
   /** Saves now (before leaving the page, changing its icon). Resolves when nothing is waiting. */
@@ -102,12 +124,21 @@ function indent(by: 1 | -1): Command {
   };
 }
 
+/** Tab where it is neither a table cell nor a list item. In code, a tab. In words, a tab between words only: one at
+ * the start of a line would make the line code once saved as Markdown. Either way the keys stay in the page, never
+ * jumping to the next button. */
+const tab: Command = (state, dispatch) => {
+  const { $from } = state.selection;
+  if (isTextish($from.parent) || $from.parent.inlineContent && $from.parentOffset > 0) dispatch?.(state.tr.insertText("\t"));
+  return true;
+};
+
 const keys = keymap({
   Enter: enter,
   "Shift-Enter": chainCommands(exitCode, (state, dispatch) => { dispatch?.(state.tr.insertText("\n")); return true; }),
   Backspace: backspace,
-  Tab: (state, dispatch) => tableCommands.move(1)(state, dispatch) || indent(1)(state, dispatch),
-  "Shift-Tab": (state, dispatch) => tableCommands.move(-1)(state, dispatch) || indent(-1)(state, dispatch),
+  Tab: chainCommands(tableCommands.move(1), indent(1), tab),
+  "Shift-Tab": chainCommands(tableCommands.move(-1), indent(-1), () => true),
   "Mod-b": toggleMark(schema.marks.strong),
   "Mod-i": toggleMark(schema.marks.em),
   "Mod-e": toggleMark(schema.marks.code),
@@ -215,6 +246,8 @@ class ItemView implements NodeView {
 /** A page with nothing written in it yet: one empty line. */
 const isBlank = (doc: PmNode) => doc.childCount <= 1 && !doc.firstChild?.content.size;
 const ADDRESS = /^https?:\/\/\S+$/i;
+/** HTML that carries its own formatting (a web page, a chat's rendered reply), pasted as it is. */
+const SEMANTIC_HTML = /<(?:strong|b|em|i|s|del|h[1-6]|ul|ol|li|table|a|code|blockquote|img)[\s>]/i;
 
 export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, tasks, focus, flash, suggestions, onDecide, onError, onEdit, onSubpage, onPasted, onAdded, onFiled, onSource, tidyWith, onBatch, paste, onAsk, onAskPage, asked, answer, onLetGo }: {
   detail: PageDetail;
@@ -329,9 +362,14 @@ export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, 
     if (composed.text === current.text) { report.current({ kind: "saved" }); return; }
     current.busy = true;
     report.current({ kind: "saving" });
-    const answer = await notes.save({ library: detail.library, id: detail.id, base: current.fp, text: composed.text });
+    let answer: Awaited<ReturnType<typeof notes.save>> | { failed: unknown };
+    try {
+      answer = await notes.save({ library: detail.library, id: detail.id, base: current.fp, text: composed.text });
+    } catch (error) {
+      answer = { failed: error };
+    }
     current.busy = false;
-    if (answer === "offline") report.current({ kind: "offline" });
+    if ("failed" in answer) report.current({ kind: "failed", error: answer.failed });
     else if (answer.ok) {
       current.fp = answer.fp;
       current.text = composed.text;
@@ -407,8 +445,8 @@ export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, 
       nodeViews: {
         item: (node, v, getPos) => new ItemView(node, v, getPos, editable),
         callout: (node, v, getPos) => new CalloutView(node, v, getPos, editable),
-        wiki: (node) => new WikiView(node, context()),
-        atom: (node) => new AtomView(node, context()),
+        wiki: (node, v, getPos) => embedView(node, context(), v, getPos),
+        atom: (node, v, getPos) => embedView(node, context(), v, getPos),
       },
       handleClickOn(_view, _pos, node) {
         if (node.type !== schema.nodes.wiki) return false;
@@ -417,8 +455,9 @@ export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, 
         // A line's `p.12` opens that page of the file itself (WikiView), not the whole file.
         if (!node.attrs.embed && fileTarget(node.attrs.target as string)) return true;
         if (isFileName(name)) {
-          if (!node.attrs.embed || !/\.(png|jpe?g|gif|webp|avif|bmp)$/i.test(name)) window.open(fileUrl(name, detail.id), "_blank", "noopener,noreferrer");
-          return !node.attrs.embed || !/\.(png|jpe?g|gif|webp|avif|bmp)$/i.test(name);
+          if (node.attrs.embed && isImageName(name)) return false;
+          window.open(fileUrl(name, detail.id), "_blank", "noopener,noreferrer");
+          return true;
         }
         linkTo.current(node.attrs.target as string);
         return true;
@@ -427,6 +466,11 @@ export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, 
         // The cursor left the words (for the bar under the page, say): they are saved now, so a question asked
         // next is about the page as it stands.
         blur() { void flush(); return false; },
+        [REVEAL_CARET](view, event) {
+          if (!revealCaret(view)) return false;
+          event.preventDefault();
+          return true;
+        },
         // A link in the words opens, in a new tab, as it does on a page you read.
         click(_view, event) {
           const link = (event.target as Element).closest?.("a.nt-link, a.nt-file") as HTMLAnchorElement | null;
@@ -436,6 +480,7 @@ export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, 
           return true;
         },
       },
+      handleScrollToSelection: revealCaret,
       handlePaste(view, event) {
         if (!editable) return false;
         const files = [...(event.clipboardData?.files ?? [])];
@@ -447,6 +492,13 @@ export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, 
         const text = event.clipboardData?.getData("text/plain")?.trim() ?? "";
         if (text && isBlank(view.state.doc)) latest.current.onPasted?.(text);
         else if (text) latest.current.onAdded?.(text);
+        // Markdown copied from a code editor comes with HTML that is only its source, coloured: read the Markdown.
+        const html = event.clipboardData?.getData("text/html") ?? "";
+        const { $from } = view.state.selection;
+        if (html && !SEMANTIC_HTML.test(html) && looksLikeMarkdown(text) && !isTextish($from.parent) && $from.parent.type !== schema.nodes.table_cell) {
+          view.dispatch(view.state.tr.replaceSelection(markdownSlice(text)).scrollIntoView());
+          return true;
+        }
         // An address pasted: a link on the words picked, or the address itself, which opens when clicked.
         if (!ADDRESS.test(text)) return false;
         const { from, to, empty } = view.state.selection;
@@ -458,10 +510,12 @@ export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, 
         view.dispatch(view.state.tr.replaceSelectionWith(schema.nodes.atom.create({ raw: text }), false));
         return true;
       },
-      // Lists from a web page stay lists (one block per item, with its depth).
-      transformPastedHTML: (html) => flattenLists(html),
-      // Plain text: one block per line, as words only; the formatting at the cursor is not put on it.
-      clipboardTextParser(text) {
+      // Lists from a web page stay lists (one block per item, with its depth); a table's cells keep their words.
+      transformPastedHTML: (html) => pastedHTML(html),
+      // Plain text: Markdown is read as Markdown; other text is one block per line, as words only, and the formatting
+      // at the cursor is not put on it.
+      clipboardTextParser(text, $context) {
+        if ($context.parent.type !== schema.nodes.table_cell && looksLikeMarkdown(text)) return markdownSlice(text);
         const lines = text.replace(/\r\n?/g, "\n").split("\n");
         const blocks = lines.filter((line) => line.trim()).map((line) => schema.nodes.paragraph.create(null, schema.text(line)));
         return new Slice(Fragment.from(blocks.length ? blocks : [schema.nodes.paragraph.create()]), 1, 1);

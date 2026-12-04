@@ -20,7 +20,7 @@ const oneAdd = (r: Result, check: (c: Result["calendar"][number]) => string[]) =
   if (list.length !== 1) return [`expected 1 calendar add, got ${list.length}${list.length ? `: ${list.map((c) => `${c.title} ${c.start ?? c.date}`).join("; ")}` : ""}`];
   return check(list[0]);
 };
-/** A timed event goes on the todo list too: one todo, due its day, `at` its start (Bruce, 2026-11-23). `at` is an
+/** A timed event goes on the todo list too: one todo, due its day, `at` its start (decided 2026-11-23). `at` is an
  * exact HH:MM, or a test of it. */
 const PREP = /准备|slide|值机|收拾|材料/i;
 const todoFor = (r: Result, word: RegExp, due: string, at?: string | ((at?: string) => boolean), others = false) => {
