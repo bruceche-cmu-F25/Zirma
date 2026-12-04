@@ -5,6 +5,7 @@
  * arrives, from its ViewContext; a module records `wrote`, and moves its things' refs when they are renamed, through
  * module-kit. A thing's conversations are read here, never by querying a run's JSON. */
 import type { DatabaseSync } from "node:sqlite";
+import { actingRun } from "./context.ts";
 import { iso } from "./ids.ts";
 import type { ViewContext } from "./runs.ts";
 import type { World } from "./world.ts";
@@ -47,6 +48,17 @@ export function recordRef(world: World, input: { conversationId: string; module:
   if (!REF_HOWS.includes(input.how)) throw new Error("Invalid ref");
   const ref = refOf(input.module, input.id);
   world.tx((db) => put(db, input.conversationId, ref, input.how, input.now ?? Date.now()));
+}
+
+/** The turn acting now, while one of its tools is called: its run, its conversation, and whether that conversation is
+ * one of the user's or a job's own, archived from the start (module-host.ts `startJob`). Null outside a run. A module
+ * reads it to say which conversation wrote something (notes-agent.md §3.10 #4). */
+export function actingTurn(world: World): { runId: string; conversationId: string; archived: boolean } | null {
+  const runId = actingRun();
+  if (!runId) return null;
+  const row = world.db.prepare(`SELECT r.conversation_id, c.archived_at FROM core_runs r JOIN core_conversations c ON c.id = r.conversation_id
+    WHERE r.id = ?`).get(runId);
+  return row ? { runId, conversationId: row.conversation_id as string, archived: row.archived_at !== null } : null;
 }
 
 /** A module's thing was renamed or moved: its refs follow, and with `under`, those of the things below it (ids

@@ -41,7 +41,7 @@ export interface Talk {
 }
 
 /** Talking to Zirma from the workspace: in words (the ask bar, the palette), about a thing on the page, or aloud. */
-export function useTalk({ state, route, view, pageKey, arrangement, frame }: {
+export function useTalk({ state, route, view, pageKey, arrangement, frame, openTurn }: {
   state: StateResponse;
   route: Pick<Route, "selected" | "go">;
   /** The page a question is asked from. */
@@ -49,6 +49,8 @@ export function useTalk({ state, route, view, pageKey, arrangement, frame }: {
   pageKey: string | undefined;
   arrangement: Pick<Arrangement, "phone" | "showZirma" | "showBar" | "setAsking">;
   frame: Pick<Frame, "solo" | "barHere">;
+  /** Opens a conversation in the panel, at one of its replies when a run is named (useConversations). */
+  openTurn(conversationId: string, runId?: string): void;
 }): Talk {
   const api = useClient();
   const tell = useTell();
@@ -65,7 +67,7 @@ export function useTalk({ state, route, view, pageKey, arrangement, frame }: {
   const scopeOf = useCallback((id: string | null | undefined) => (id ? runs.find((run) => run.conversationId === id && run.context?.scope)?.context?.scope ?? null : null), [runs]);
   const free = useCallback((id: string | null | undefined) => (id && !scopeOf(id) ? id : null), [scopeOf]);
   const isScoped = useCallback((id: string) => !!scopeOf(id), [scopeOf]);
-  const openConversation = useCallback((id: string) => { go({ selected: id }); showZirma(); }, [go, showZirma]);
+  const openConversation = useCallback((id: string, runId?: string) => openTurn(id, runId), [openTurn]);
   const select = useCallback((id: string | null) => { go({ selected: id }); }, [go]);
   const onPage = usePageTalks({ context, conversations, selected, select, open: openConversation, isScoped });
   /** The open conversation a question goes on with, if any: the page's own for longer (PAGE_CONTINUE_MS). */

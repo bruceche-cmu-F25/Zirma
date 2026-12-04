@@ -5,11 +5,12 @@
 import { Fragment, useEffect, useEffectEvent, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { CoreEvent, Proposal, Run } from "@zirma/protocol";
-import type { BatchState, HistoryEntry, NoteOp, NotePage, NotesSnapshot, PageDetail, Suggestion, TidyStart, TidyState, UndoBatchAnswer } from "@zirma/module-notes/types";
+import type { BatchState, HistoryEntry, NoteOp, NotePage, NotesSnapshot, PageDetail, PageMark, Suggestion, TidyStart, TidyState, UndoBatchAnswer } from "@zirma/module-notes/types";
 import { PAGE_ICONS } from "@zirma/module-notes/types";
 import { useClient } from "../../client.tsx";
 import { jumpToTalks, TALKS_ID } from "../../shell/pageTalks.ts";
 import { ago } from "../../shell/talkTime.ts";
+import { useTurnPointed } from "../../shell/turnHover.ts";
 import { useNotesAddresses } from "./addresses.ts";
 import { useMadeFromNotes, useTidying } from "./tidying.ts";
 import { intlLocale, t } from "../../i18n/index.ts";
@@ -358,6 +359,22 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
     return () => { live = false; };
   }, [api, historyOpen, at, mtime, historyTries]);
 
+  // A source mark (notes-agent.md §3.7) opens the conversation the block came from at the reply that wrote it; a
+  // write with no conversation the user can open (a job's) opens the history at its entry.
+  const pointed = useTurnPointed();
+  const [sought, setSought] = useState<string | null>(null);
+  const onMark = (mark: PageMark) => {
+    if (mark.conversation && line) { line.open(mark.conversation, mark.run ?? undefined); return; }
+    setHistoryOpen(true);
+    setSought(mark.entry);
+  };
+  useEffect(() => {
+    if (!sought || !history.some((entry) => entry.id === sought)) return;
+    document.getElementById(`h-${sought}`)?.scrollIntoView({ block: "center", behavior: "smooth" });
+    const done = window.setTimeout(() => setSought(null), 2400);
+    return () => window.clearTimeout(done);
+  }, [sought, history]);
+
   /** Opens a page this window has just made or moved, which the page list may not have yet. */
   const openNew = (id: string) => {
     known.current.set(id, Date.now());
@@ -369,6 +386,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
     setFlash(id && words ? { page: id, words } : null);
     setDrawer(false);
     setHistoryOpen(false);
+    setSought(null);
     if (id) go("note.list", id); else go("note.list");
   };
 
@@ -966,6 +984,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
                 onAdded={study.onAdded} onFiled={study.onFiled} onSource={(target) => void study.onSource(target)}
                 tidyWith={detail.zirma ? undefined : (name) => void study.tidyWith(name)}
                 onBatch={detail.zirma ? undefined : (files) => void files.then((all) => batch.open({ parent: detail.id, files: all }))}
+                marks={detail.zirma ? undefined : detail.marks} lit={pointed} onMark={onMark}
                 onAsk={line ? answer.ask : undefined} onAskPage={line ? () => line.focus() : undefined} asked={askingHere} answer={answer.host} onLetGo={answer.close}
                 onSubpage={async () => {
                   const made = await op("note.create", { parent: detail.id, title: t("notes.untitled") }).catch((error: unknown) => { tell.failed(error); return null; });
@@ -1020,11 +1039,12 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
             <div className="nt-history-head"><b>{t("notes.history")}</b><button type="button" className="nt-ib" onClick={() => setHistoryOpen(false)} aria-label={t("common.close")}><Icon name="close" /></button></div>
             <div className="nt-history-list">
               {history.length ? history.map((entry) => (
-                <div key={entry.id} className="nt-entry" data-undone={entry.undone || undefined}>
+                <div key={entry.id} id={`h-${entry.id}`} className="nt-entry" data-undone={entry.undone || undefined} data-sought={entry.id === sought || undefined}>
                   <div className="nt-entry-who"><b>{entry.actor === "alfred" ? t("notes.by.assistant") : t("notes.by.you")}</b><span>{when(entry.at)}{entry.undone ? ` · ${t("notes.undone")}` : ""}</span></div>
                   <p>{historyLine(entry)}</p>
                   {entry.lines.length > 0 && <div className="nt-lines">{entry.lines.map((line, i) => <div key={i} className={`nt-ln nt-ln-${line.k}`}>{line.text}</div>)}</div>}
                   <div className="nt-entry-acts">
+                    {entry.conversation && line && <button type="button" className="nt-btn" onClick={() => line.open(entry.conversation!, entry.run ?? undefined)}>{t("notes.history.fromTalk")}</button>}
                     {entry.summary === "tidy" && entry.undoable && <button type="button" className="nt-btn" onClick={() => void showOriginal(entry.id)}>{t("notes.tidy.original")}</button>}
                     {entry.undoable && <button type="button" className="nt-btn" onClick={() => void flip(entry)}>{entry.undone ? t("notes.redo") : t("notes.undo")}</button>}
                   </div>
