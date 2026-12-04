@@ -6,6 +6,8 @@ import { useLiveText } from "../live.ts";
 import { ApiError } from "../api.ts";
 import { useClient } from "../client.tsx";
 import { pointTurn } from "../shell/turnHover.ts";
+import { PageChips, PagePicker, PagesButton } from "../shell/PagePicker.tsx";
+import { usePagePick } from "../shell/pagePick.ts";
 import { Logo, modelMark } from "../brand/Logo.tsx";
 import { intlLocale, t, type Key } from "../i18n/index.ts";
 import { describeReceipt, listedReceipts, memoryReceipt } from "./receipts.ts";
@@ -550,6 +552,9 @@ export function Conversation({ id, preferredModel, highlighted, context, suggest
   // The message just sent, shown until its turn loads; a new conversation's comes from the page it was typed on.
   const [sent, setSent] = useState<SentTurn | null>(() => handedSent(id));
   const { store, text: draft, sending, attachments } = useComposer(sessionToolbar && id ? id : undefined);
+  // Pages brought into the next message (notes-agent.md §3.5): not in a development session, which has its own files.
+  const pagePick = usePagePick();
+  const pick = sessionToolbar ? null : pagePick;
   const setDraft = store.setText;
   const [error, setError] = useProblem();
   const list = useRef<HTMLOListElement>(null);
@@ -734,7 +739,9 @@ export function Conversation({ id, preferredModel, highlighted, context, suggest
       setSent({ goal, files: shown, runId: null });
       if (store.snapshot().text === text) setDraft("");
     }
-    const submit = () => api.submit(goal, id ?? undefined, context, files, picked).then(({ run }) => {
+    const scope = pick?.scope;
+    const asked = scope ? { ...(context ?? { view: "note.list" }), scope } : context;
+    const submit = () => api.submit(goal, id ?? undefined, asked, files, picked).then(({ run }) => {
       const turn = { goal, files: shown, runId: run.id };
       if (newTurn) setSent(turn);
       if (!id) {
@@ -829,12 +836,14 @@ export function Conversation({ id, preferredModel, highlighted, context, suggest
         </div>
       )}
       <form className="composer" onSubmit={(event) => { event.preventDefault(); send(); }} onPaste={attachments.onPaste} onDrop={attachments.onDrop} onDragOver={attachments.onDragOver}>
+        {pick && <PagePicker where="panel" onDone={() => field.current?.focus()} />}
+        {pick && <PageChips />}
         <AttachChips attachments={attachments} />
         <SkillInput
           field={field}
           skills={!!sessionToolbar && !asking}
           value={draft}
-          onValueChange={setDraft}
+          onValueChange={(value) => { setDraft(value); if (pick?.editing === "panel") pick.edit(null); }}
           onKeyDown={onKey}
           rows={Math.min(6, Math.max(1, draft.split("\n").length))}
           placeholder={t(answerTarget ? "composer.answer" : steerTarget ? "composer.working" : id ? "composer.continue" : "composer.new")}
@@ -844,6 +853,7 @@ export function Conversation({ id, preferredModel, highlighted, context, suggest
         <div className="composer-bar">
           <span className="grow" />
           <AttachButton attachments={attachments} />
+          {pick && <PagesButton where="panel" />}
           <MicButton onText={(words) => { setDraft((now) => appendDictation(now, words)); field.current?.focus(); }} />
           <span className="composer-send-actions">
             {steerTarget && hasMessage && <button type="button" className="send-after" disabled={sendDisabled} onClick={() => send(draft, "afterTurn")}>

@@ -13,9 +13,9 @@ import { hostModules } from "../../server/src/module-host.ts";
 import { chrome, throwawayWorld } from "./browser.mjs";
 
 const WORDS = {
-  en: { chosen: /^2 pages chosen$/, cancel: "Cancel", go: "Connect", withKids: "Connect (with the pages under it)", hint: /Or press Connect on the left and pick pages/, label: /^Connect: ML · 4 pages$/, labelTwo: /^Connect: ML · 2 pages$/, short: /^Connect · 4 pages$/, shortTwo: /^Connect · 2 pages$/, retry: "Try again", overview: "Give me the overview",
+  en: { chosen: /^2 pages chosen$/, cancel: "Cancel", go: "Connect", withKids: "Connect (with the pages under it)", hint: /Or press Connect on the left and pick pages/, label: /^Connect: ML · 4 pages$/, labelTwo: /^Connect: ML · 2 pages$/, retry: "Try again", overview: "Give me the overview",
     save: "Save as a page", name: "ML · outline", saveBtn: "Save", saved: /^Saved: ML · outline$/, open: "Open", end: "Leave", nextAsk: /Ask below/, nextSave: /Keep asking below/, chatTitle: "Connect: ML" },
-  zh: { chosen: /^已选 2 页$/, cancel: "取消", go: "规整", withKids: "规整（连同下面的页）", hint: /也可以点左边的「规整」，挑几页/, label: /^规整：ML · 4 页$/, labelTwo: /^规整：ML · 2 页$/, short: /^规整 · 4 页$/, shortTwo: /^规整 · 2 页$/, retry: "再试一次", overview: "先讲个大概",
+  zh: { chosen: /^已选 2 页$/, cancel: "取消", go: "规整", withKids: "规整（连同下面的页）", hint: /也可以点左边的「规整」，挑几页/, label: /^规整：ML · 4 页$/, labelTwo: /^规整：ML · 2 页$/, retry: "再试一次", overview: "先讲个大概",
     save: "存成一页", name: "ML · 体系", saveBtn: "存", saved: /^存好了：ML · 体系$/, open: "打开", end: "退出规整", nextAsk: /在下面问一句/, nextSave: /接着在下面问/, chatTitle: "规整：ML" },
 };
 
@@ -93,18 +93,21 @@ for (const locale of ["en", "zh"]) {
     await shot(page, "chosen");
     await bar.getByRole("button", { name: words.go }).click();
     const ask = page.locator("main.page > .ask");
-    await ask.locator(".ask-about > span").waitFor();
-    assert.match(await ask.locator(".ask-about > span").innerText(), words.shortTwo);
+    // The pages go into the bar under the page as chips, the pages the next question is about (notes-agent.md §3.5).
+    const chips = ask.locator(".pick-chip");
+    await chips.first().waitFor();
+    assert.equal(await chips.count(), 2);
     assert.match(await bar.locator("span").innerText(), words.labelTwo, "the full name above the tree");
     // Ended: nothing chosen, nothing in the bar. Then the page's menu: the course and every page under it.
     await bar.getByRole("button", { name: words.end }).click();
-    await ask.locator(".ask-about").waitFor({ state: "detached" });
+    await chips.first().waitFor({ state: "detached" });
     assert.equal(await tree.locator(".nt-node[data-chosen]").count(), 0);
     await page.locator(".nt-menu-wrap > .nt-ib").click();
     // The menu says ⌘-click chooses pages too.
     assert.match(await page.getByRole("menuitem", { name: words.withKids }).innerText(), words.hint);
     await page.getByRole("menuitem", { name: words.withKids }).click();
-    assert.match(await ask.locator(".ask-about > span").innerText(), words.short);
+    await chips.nth(3).waitFor();
+    assert.equal(await chips.count(), 4);
     assert.match(await tree.locator(".nt-connect-bar span").innerText(), words.label, "named after the page they are all under");
     // It says what to do next, and its name shows which pages it is about.
     assert.match(await tree.locator(".nt-connect-next").innerText(), words.nextAsk);
@@ -114,7 +117,7 @@ for (const locale of ["en", "zh"]) {
     // Esc in an empty bar does not end it: only its × or 结束 does.
     await ask.locator(".ask-form [role=combobox]").focus();
     await page.keyboard.press("Escape");
-    assert.match(await ask.locator(".ask-about > span").innerText(), words.short, "Esc keeps the scope");
+    assert.equal(await chips.count(), 4, "Esc keeps the pages");
 
     // A sample question, one tap: a new conversation, about those pages, named after them.
     await ask.locator(".ask-form [role=combobox]").focus();
@@ -201,7 +204,7 @@ for (const locale of ["en", "zh"]) {
     assert.equal(await drawer.locator(".nt-node[data-chosen]").count(), 3, "the open page and the two tapped");
     await shot(phone, "phone-choosing");
     await drawer.locator(".nt-connect-bar").getByRole("button", { name: words.go }).tap();
-    await phone.locator(".ask-about").waitFor();
+    await phone.locator(".ask .pick-chip").first().waitFor();
     await phone.close();
 
   });

@@ -15,6 +15,7 @@ import type { Arrangement, Frame } from "./useArrangement.ts";
 import type { Route } from "./usePages.ts";
 import { useTell } from "../shell/Tell.tsx";
 import { usePageTalks } from "./usePageTalks.ts";
+import { usePagePicking, type PagePicking } from "./usePagePicking.ts";
 
 export interface Talk {
   /** Says something to Zirma from outside its panel (the ask bar, the palette). It joins the open conversation
@@ -29,6 +30,8 @@ export interface Talk {
   line: PageLine;
   /** The conversations about the thing open on the page (notes-agent.md §3.1). */
   talks: PageTalks;
+  /** The pages the next message is about, picked in the bar or the panel (notes-agent.md §3.5; PagePickContext). */
+  pick: PagePicking;
   /** The turns whose answers the page in view shows itself (PageLine.show). */
   shown: ReadonlySet<string>;
   /** The page that takes answers from the panel now, if any (PageLine.offerPut). */
@@ -67,11 +70,22 @@ export function useTalk({ state, route, view, pageKey, arrangement, frame, openT
 
   // A conversation about some pages (规整) is gone on with only on purpose: in the panel, or from the scope in the bar.
   // A question asked anywhere else starts a new one, so it is not held to those pages without the user seeing it.
-  const scopeOf = useCallback((id: string | null | undefined) => (id ? runs.find((run) => run.conversationId === id && run.context?.scope)?.context?.scope ?? null : null), [runs]);
+  // Its latest turn that had some: a message can bring other pages (core runs.ts).
+  const scopeOf = useCallback((id: string | null | undefined) => {
+    if (!id) return null;
+    let latest: (typeof runs)[number] | undefined;
+    for (const run of runs) if (run.conversationId === id && run.context?.scope && (!latest || run.createdAt > latest.createdAt)) latest = run;
+    return latest?.context?.scope ?? null;
+  }, [runs]);
   const free = useCallback((id: string | null | undefined) => (id && !scopeOf(id) ? id : null), [scopeOf]);
   const isScoped = useCallback((id: string) => !!scopeOf(id), [scopeOf]);
   const openConversation = useCallback((id: string, runId?: string) => openTurn(id, runId), [openTurn]);
   const select = useCallback((id: string | null) => { go({ selected: id }); }, [go]);
+  const selectedScope = scopeOf(selected);
+  const startOver = useCallback(() => go({ selected: null }), [go]);
+  const pick = usePagePicking({ selected: selected ?? null, scope: selectedScope, pageKey, onCleared: startOver });
+  // What a message carries: the pages picked, when there are some to name.
+  const asked = useMemo(() => (pick.scope ? { ...(context ?? { view: "note.list" }), scope: pick.scope } : context), [context, pick.scope]);
   const onPage = usePageTalks({ context, conversations, selected, select, open: openConversation, isScoped });
   /** The open conversation a question goes on with, if any: the page's own for longer (PAGE_CONTINUE_MS). */
   const goesOn = useCallback((conversation: Conversation | undefined) => {
@@ -79,8 +93,14 @@ export function useTalk({ state, route, view, pageKey, arrangement, frame, openT
     return free(continues(conversation, Date.now(), ours ? PAGE_CONTINUE_MS : undefined));
   }, [onPage.list, free]);
   const ask = useCallback(async (text: string, attachments?: string[]) => {
-    const target = goesOn(conversations.find((conversation) => conversation.id === selected));
-    const submit = () => api.submit(text, target ?? undefined, context, attachments).then(({ run }) => { if (run.conversationId !== selected) go({ selected: run.conversationId }); });
+    // With pages picked it goes on with the conversation about pages that is open (changing them, when the chips
+    // were changed); otherwise with the one it would go on with anyway.
+    const target = pick.picked.length && pick.started ? selected : goesOn(conversations.find((conversation) => conversation.id === selected));
+    // A question about some pages is a conversation to go on with at length: it shows in the panel, as 规整 did.
+    const submit = () => api.submit(text, target ?? undefined, asked, attachments).then(({ run }) => {
+      if (run.conversationId !== selected) go({ selected: run.conversationId });
+      if (asked?.scope) showZirma();
+    });
     const working = target ? runs.find((run) => run.conversationId === target && run.state === "running") : undefined;
     // A turn that asked a question takes these words as its answer: as a new message they would queue behind it.
     const asking = target ? runs.find((run) => run.conversationId === target && run.request?.kind === "input") : undefined;
@@ -93,7 +113,7 @@ export function useTalk({ state, route, view, pageKey, arrangement, frame, openT
     };
     if (asking) await api.respond(asking.id, asking.request!.id, text).then(() => undefined, orSubmit);
     else await api.steer(working!.id, text).then(() => undefined, orSubmit);
-  }, [conversations, runs, selected, go, context, goesOn]);
+  }, [conversations, runs, selected, go, asked, goesOn, pick.picked.length, pick.started, showZirma]);
 
   const askAnywhere = useCallback((text: string) => {
     if (phone && !solo) setAsking(true);
@@ -151,7 +171,6 @@ export function useTalk({ state, route, view, pageKey, arrangement, frame, openT
     if (!fields.current.bar) showBar();
     requestAnimationFrame(() => focus());
   }, [focus, showBar]);
-  const selectedScope = scopeOf(selected);
   const scoped = useMemo(() => (selected && selectedScope ? { conversation: selected, scope: selectedScope } : null), [selected, selectedScope]);
   const leave = useCallback(() => { setAbout(null); go({ selected: null }); }, [go]);
   const [putIn, setPutIn] = useState<PutIn | null>(null);
@@ -159,8 +178,11 @@ export function useTalk({ state, route, view, pageKey, arrangement, frame, openT
     setPutIn(offer);
     return () => setPutIn((now) => (now === offer ? null : now));
   }, []);
-  const line = useMemo<PageLine>(() => ({ about: about?.key ?? null, attach, focus: focusLine, ask: askPicked, talk: talkAbout, revise: revisePicked, show, open: openConversation, scoped, leave, talks: pageTalks, offerPut }),
-    [about?.key, attach, focusLine, askPicked, talkAbout, revisePicked, show, openConversation, scoped, leave, pageTalks, offerPut]);
+  const { offerPages, set: setPicked, picked } = pick;
+  const line = useMemo<PageLine>(() => ({
+    about: about?.key ?? null, attach, focus: focusLine, ask: askPicked, talk: talkAbout, revise: revisePicked, show, open: openConversation, scoped, leave, talks: pageTalks,
+    offerPages, picked, pick: setPicked, offerPut,
+  }), [about?.key, attach, focusLine, askPicked, talkAbout, revisePicked, show, openConversation, scoped, leave, pageTalks, offerPages, picked, setPicked, offerPut]);
   useEffect(() => desktop?.onFocusComposer(() => focus()), [focus]);
 
   const quick = useQuickTalk({
@@ -176,5 +198,5 @@ export function useTalk({ state, route, view, pageKey, arrangement, frame, openT
     },
   });
 
-  return { ask, askAnywhere, about, setAbout, line, talks: pageTalks, shown, putIn, focus, fields, quick };
+  return { ask, askAnywhere, about, setAbout, line, talks: pageTalks, pick, shown, putIn, focus, fields, quick };
 }
