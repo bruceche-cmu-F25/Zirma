@@ -6,6 +6,7 @@ import { desktop } from "../desktop.ts";
 import type { About, PageLine, Picked, Scope } from "../shell/about.ts";
 import { continues, PAGE_CONTINUE_MS } from "../shell/ask.ts";
 import type { PageTalks } from "../shell/pageTalks.ts";
+import type { PutIn } from "../shell/putIn.ts";
 import type { PageView } from "../shell/pages.tsx";
 import { firstSentences, forSpeech, say, voiceSettings } from "../speech/voice.ts";
 import { useQuickTalk, type QuickTalk } from "../voice/useQuickTalk.ts";
@@ -30,6 +31,8 @@ export interface Talk {
   talks: PageTalks;
   /** The turns whose answers the page in view shows itself (PageLine.show). */
   shown: ReadonlySet<string>;
+  /** The page that takes answers from the panel now, if any (PageLine.offerPut). */
+  putIn: PutIn | null;
   /** Where you talk to Zirma, with the cursor in it: the ask bar when it is there (talking does not need the panel),
    * else the panel's composer. ⌘J, and the Mac app's hotkey. */
   focus(toggle?: boolean): void;
@@ -151,8 +154,13 @@ export function useTalk({ state, route, view, pageKey, arrangement, frame, openT
   const selectedScope = scopeOf(selected);
   const scoped = useMemo(() => (selected && selectedScope ? { conversation: selected, scope: selectedScope } : null), [selected, selectedScope]);
   const leave = useCallback(() => { setAbout(null); go({ selected: null }); }, [go]);
-  const line = useMemo<PageLine>(() => ({ about: about?.key ?? null, attach, focus: focusLine, ask: askPicked, talk: talkAbout, revise: revisePicked, show, open: openConversation, scoped, leave, talks: pageTalks }),
-    [about?.key, attach, focusLine, askPicked, talkAbout, revisePicked, show, openConversation, scoped, leave, pageTalks]);
+  const [putIn, setPutIn] = useState<PutIn | null>(null);
+  const offerPut = useCallback((offer: PutIn) => {
+    setPutIn(offer);
+    return () => setPutIn((now) => (now === offer ? null : now));
+  }, []);
+  const line = useMemo<PageLine>(() => ({ about: about?.key ?? null, attach, focus: focusLine, ask: askPicked, talk: talkAbout, revise: revisePicked, show, open: openConversation, scoped, leave, talks: pageTalks, offerPut }),
+    [about?.key, attach, focusLine, askPicked, talkAbout, revisePicked, show, openConversation, scoped, leave, pageTalks, offerPut]);
   useEffect(() => desktop?.onFocusComposer(() => focus()), [focus]);
 
   const quick = useQuickTalk({
@@ -168,5 +176,5 @@ export function useTalk({ state, route, view, pageKey, arrangement, frame, openT
     },
   });
 
-  return { ask, askAnywhere, about, setAbout, line, talks: pageTalks, shown, focus, fields, quick };
+  return { ask, askAnywhere, about, setAbout, line, talks: pageTalks, shown, putIn, focus, fields, quick };
 }

@@ -199,6 +199,6 @@ export const NOTE_OPS = [
   "note.reject", "note.adopt", "note.return", "note.suggestion", "note.compile",
   "note.tidy_close", "note.tidy_apply", "note.tidy_undo", "note.rules",
   "note.batch_stop", "note.batch_go", "note.batch_undo", "note.batch_close", "note.batch_retry", "note.files_trash",
-  "note.connect_close",
+  "note.connect_close", "note.put",
 ] as const;
 export type NoteOp = (typeof NOTE_OPS)[number];

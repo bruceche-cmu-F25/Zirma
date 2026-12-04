@@ -23,7 +23,7 @@ import { t } from "../../i18n/index.ts";
 import { useNotesAddresses } from "./addresses.ts";
 import { askedKey, askedPlugin, insertAfterAsked, replaceAsked, selectedSource, type AskKind, type Selected } from "./ask.ts";
 import { fileTarget, studyPlugin } from "./study.ts";
-import { marksByPrint, marksKey, marksPlugin } from "./marks.ts";
+import { marksByPrint, marksKey, marksPlugin, nodePrint } from "./marks.ts";
 import type { Attached } from "./embeds.ts";
 import { filesOf } from "./Batch.tsx";
 import { REVEAL_CARET, revealInScroll } from "../../viewport.ts";
@@ -81,6 +81,9 @@ export interface EditorHandle {
   /** The asked words replaced by `markdown`, or `markdown` put after their block (`quote`: as quote lines). Written
    * like typing: ⌘Z takes it back, and the page saves. False when the words are no longer marked. */
   putAsked(markdown: string, where: "replace" | "after", quote?: boolean): boolean;
+  /** The fingerprint of the block the cursor is in, when the user has put it somewhere on this page since it was
+   * loaded; null otherwise (「放进这一页」 then goes under the part the question named, or at the end). */
+  cursorBlock(): string | null;
 }
 
 /* ── Keys ── */
@@ -314,6 +317,8 @@ export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, 
   const wrap = useRef<HTMLDivElement>(null);
   const files = useRef<HTMLInputElement>(null);
   const view = useRef<EditorView | null>(null);
+  /** The user put the cursor in the words (since the page was loaded): it marks where 「放进这一页」 goes. */
+  const placed = useRef(false);
   /** Changes with every change to the editor, for what floats over it. */
   const [tick, setTick2] = useState(0);
   const [slashIndex, setSlashIndex] = useState(0);
@@ -397,6 +402,7 @@ export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, 
   useImperativeHandle(handle, () => ({
     flush,
     load(text, fp) {
+      placed.current = false;
       const parsed = parsePage(text);
       page.current = { parsed, text, fp, busy: false, again: false, stuck: false };
       const editor = view.current;
@@ -427,6 +433,12 @@ export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, 
       const editor = view.current;
       const range = editor ? askedKey.getState(editor.state) : null;
       return editor && range ? editor.state.doc.textBetween(range.from, range.to, "\n", " ") : null;
+    },
+    cursorBlock() {
+      const editor = view.current;
+      if (!editor || !placed.current) return null;
+      const { $from } = editor.state.selection;
+      return $from.depth >= 1 ? nodePrint($from.node(1)) : null;
     },
     putAsked(markdown, where, quote) {
       const editor = view.current;
@@ -476,6 +488,7 @@ export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, 
         // The cursor left the words (for the bar under the page, say): they are saved now, so a question asked
         // next is about the page as it stands.
         blur() { void flush(); return false; },
+        focus() { placed.current = true; return false; },
         [REVEAL_CARET](view, event) {
           if (!revealCaret(view)) return false;
           event.preventDefault();
