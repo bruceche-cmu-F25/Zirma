@@ -7,7 +7,7 @@
  * The batch keeps its own books: which file is where. `nextBatchRun` takes the next step when the step before it is
  * over (the module asks the moment a run ends; the clock asks every half minute too). Stopping keeps what is done;
  * taking the batch back puts the pages it made in the trash and takes back what it merged. */
-import { newId, recordDomainEvent, type JobRun, type Migration, type World } from "@zirma/module-kit";
+import { isRunUnfinished, newId, recordDomainEvent, runState, type JobRun, type Migration, type World } from "@zirma/module-kit";
 import { createPage, orderPages, trashPage } from "./domain.ts";
 import { inZirma, LibraryError, type Library } from "./library.ts";
 import type { Locale } from "./kept-format.ts";
@@ -98,12 +98,13 @@ export function startBatch(world: World, library: Library, input: { parent: stri
 /** Where the file being worked on stands, from its tidying (tidy.ts `note_tidy`): still going, or how it ended. */
 function settle(world: World, item: Item): void {
   if (item.status !== "working" || !item.permit) return;
-  const row = world.db.prepare("SELECT t.state, t.run, r.state AS run_state FROM note_tidy t LEFT JOIN core_runs r ON r.id = t.run WHERE t.id = ?").get(item.permit);
+  const row = world.db.prepare("SELECT state, run FROM note_tidy WHERE id = ?").get(item.permit);
   if (!row) { item.status = "failed"; item.why = "run"; return; }
   if (row.state === "done") item.status = "done";
   else if (row.state === "held") item.status = "held";
   else if (row.state === "closed") { item.status = "failed"; item.why = "run"; }
-  else if (row.run && row.run_state && !["queued", "running", "waiting_permission", "waiting_input", "cancelling"].includes(row.run_state as string)) { item.status = "failed"; item.why = "run"; }
+  // Its run ended without writing.
+  else if (row.run && runState(world, row.run as string) !== null && !isRunUnfinished(world, row.run as string)) { item.status = "failed"; item.why = "run"; }
 }
 
 /** The next step of every running batch: books what the step before it came to, then starts the next file's

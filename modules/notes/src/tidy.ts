@@ -9,7 +9,7 @@
  * writes nothing. The model cannot make a permit: the home node does, when the user asks.
  *
  * How to shape a page is the user's own text (the notes' settings), with a sample they can restore. */
-import { newId, recordDomainEvent, type Migration, type World } from "@zirma/module-kit";
+import { isRunUnfinished, newId, recordDomainEvent, runState, type Migration, type World } from "@zirma/module-kit";
 import { flipHistory, indexOne, movePage, recordEdit } from "./domain.ts";
 import { inZirma, parentOf, safeName, type Library } from "./library.ts";
 import { parsePage, setProperty } from "./markdown/index.ts";
@@ -478,7 +478,7 @@ export function closeTidy(world: World, id: string): { ok: true } {
 /** The permits a device shows a line for: one being worked on, one that ended without writing, a result held back,
  * and one just written (until closed, or an hour). A run the user stopped leaves nothing to show. */
 export function tidyStates(world: World): TidyState[] {
-  const rows = world.db.prepare(`SELECT t.*, r.state AS run_state FROM note_tidy t LEFT JOIN core_runs r ON r.id = t.run WHERE t.state != 'closed' ORDER BY t.at`).all();
+  const rows = world.db.prepare("SELECT * FROM note_tidy WHERE state != 'closed' ORDER BY at").all();
   const out: TidyState[] = [];
   for (const row of rows) {
     const permit = toPermit(row);
@@ -492,10 +492,9 @@ export function tidyStates(world: World): TidyState[] {
     else if (permit.state === "done") {
       if (Date.now() - Date.parse(permit.at) < SHOWN_MS) out.push({ ...base, state: "done", entry: permit.entry, changed: permit.changed });
     } else {
-      const run = (row.run_state as string | null) ?? null;
       // No run yet: the home node is about to start it.
-      if (!permit.run || (run && ["queued", "running", "waiting_permission", "waiting_input", "cancelling"].includes(run))) out.push({ ...base, state: "running" });
-      else if (run !== "cancelled") out.push({ ...base, state: "failed" });
+      if (!permit.run || isRunUnfinished(world, permit.run)) out.push({ ...base, state: "running" });
+      else if (runState(world, permit.run) !== "cancelled") out.push({ ...base, state: "failed" });
     }
   }
   return out;

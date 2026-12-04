@@ -108,11 +108,20 @@ export function userLocale(world: World): Locale {
   return localeOf(world.db);
 }
 
-/** The same, inside a transaction that has only the database. */
+/** The language the user's devices saved, or null before one has (a node starts before the app first opens). */
+export function savedLocale(world: World): Locale | null {
+  return savedIn(world.db);
+}
+
+/** The same as userLocale, inside a transaction that has only the database. */
 export function localeOf(db: DatabaseSync): Locale {
+  return savedIn(db) ?? "en";
+}
+
+function savedIn(db: DatabaseSync): Locale | null {
   const row = db.prepare("SELECT value FROM core_settings WHERE key = 'locale'").get();
   const locale = row ? JSON.parse(row.value as string) as unknown : null;
-  return LOCALES.includes(locale as Locale) ? locale as Locale : "en";
+  return LOCALES.includes(locale as Locale) ? locale as Locale : null;
 }
 
 function pick(value: Record<string, unknown>): Partial<UserSettings> {
