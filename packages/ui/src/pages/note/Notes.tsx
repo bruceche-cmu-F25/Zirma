@@ -27,6 +27,7 @@ import { BatchCard, BatchLine, useBatch } from "./Batch.tsx";
 import { guessTitle } from "./study.ts";
 import { ImportCard } from "./Import.tsx";
 import { useConnect } from "./Connect.tsx";
+import { usePickOffer } from "./pickOffer.ts";
 import { usePrintNote } from "./print.ts";
 import { byPlace, PAGE_ORDERS, pagesUnder, setPageOrder, usePageOrder, type PageOrder } from "./order.ts";
 import { Select } from "../../shell/Select.tsx";
@@ -510,6 +511,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
   });
 
   const batch = useBatch({ library: snapshot?.library.id ?? null, pages, say: (text) => tell.say({ text }), failed: (error) => tell.failed(error) });
+  usePickOffer({ line, pages: yours, at, detail });
   const connect = useConnect({ pages: yours, line, library: snapshot?.library.id, notes, connects: snapshot?.connects ?? [], at, onOpen: (id) => void openPage(id) });
   /** "Import" (notes-study.md 4.2): files and addresses to explain, and where their pages go. */
   const [importing, setImporting] = useState(false);

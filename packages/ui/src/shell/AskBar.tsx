@@ -37,6 +37,8 @@ import { RunFailure } from "../conversation/RunFailure.tsx";
 import { StopRun, stoppableRun } from "../conversation/StopRun.tsx";
 import { MicButton } from "../voice/MicButton.tsx";
 import { AttachButton, AttachChips, useAttachments } from "../conversation/attach.tsx";
+import { PageChips, PagePicker, PagesButton } from "./PagePicker.tsx";
+import { usePagePick } from "./pagePick.ts";
 import { appendDictation } from "../voice/wav.ts";
 import type { About } from "./about.ts";
 import { newestRun, standing } from "./ask.ts";
@@ -306,6 +308,10 @@ export function AskBar({ state, selected, figure, suggestions, dock, find, page,
   // What the line says to put down, and what each will be: a reading can be turned from a todo into an event and
   // back, and with no calendar to write to everything is a todo.
   const attachments = useAttachments();
+  // Pages brought into the next question (notes-agent.md §3.5): picked over the bar, shown there as chips.
+  const pick = usePagePick();
+  const picking = pick?.editing === "bar";
+  const pages = !about && (!!pick?.picked.length || picking);
   const textOnly = !about && attachments.items.length === 0;
   const today = localToday();
   const target = useMemo(() => calendarTarget(snapshotOf(state, "calendar")), [state.modules.calendar]);
@@ -467,12 +473,14 @@ export function AskBar({ state, selected, figure, suggestions, dock, find, page,
 
   const hasMessage = !!draft.trim() || (!about && attachments.items.length > 0);
   const showCard = card && !!run;
-  const chips = about ? about.chips ?? [] : suggestions;
+  // Pages just picked and nothing asked about them yet: ways to start.
+  const chips = about ? about.chips ?? [] : pick?.offer && pick.picked.length && !pick.started ? [...pick.offer.starters] : suggestions;
   const offer = focused && !draft.trim() && !sending && !landed && (about ? true : !showCard && where !== "busy") && chips.length > 0;
   return (
     <div className="ask" ref={root} data-dock={dock || undefined}>
-      {((showCard && !about) || offer || error || asking > 0 || landed || (attachments.items.length > 0 && !about)) && (
+      {((showCard && !about) || offer || error || asking > 0 || landed || pages || (attachments.items.length > 0 && !about)) && (
         <div className="ask-over">
+          {pages && <div className="ask-pick"><PagePicker where="bar" onDone={() => field.current?.focus()} /><PageChips /></div>}
           {!about && attachments.items.length > 0 && <div className="ask-files"><AttachChips attachments={attachments} /></div>}
           {showCard && !about && (
             <AskCard key={run.id} run={run} unread={state.conversations.find((chat) => chat.id === run.conversationId)?.unreadReplyId === run.id} live={words} doing={doing?.runId === run.id ? doing.label : undefined} receipts={receipts} proposal={proposal}
@@ -551,12 +559,13 @@ export function AskBar({ state, selected, figure, suggestions, dock, find, page,
           </span>
         )}
         <textarea
-          ref={field} rows={1} value={draft} onChange={(event) => { setDraft(event.target.value); setPicked(null); setError(null); }} onKeyDown={onKey} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
+          ref={field} rows={1} value={draft} onChange={(event) => { setDraft(event.target.value); setPicked(null); setError(null); if (picking) pick?.edit(null); }} onKeyDown={onKey} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
           placeholder={about ? about.placeholder : t(where === "busy" ? "composer.working" : find.notes && !dock ? "ask.placeholder.notes" : "ask.placeholder")} aria-label={about ? about.label : t("ask.label")} maxLength={8000} autoComplete="off" enterKeyHint="send"
           role="combobox" aria-expanded={asking > 0} aria-controls="ask-found" aria-activedescendant={asking > 0 ? `ask-found-${lit}` : undefined}
         />
         {!dock && !draft && !focused && !about && <kbd aria-hidden="true">{MOD}J</kbd>}
         {!about && <AttachButton attachments={attachments} />}
+        {!about && <PagesButton where="bar" />}
         <MicButton onText={(text) => { setDraft((now) => appendDictation(now, text)); field.current?.focus(); }} />
         {stopTarget && <StopRun key={stopTarget.id} run={stopTarget} onError={setError} />}
         {(!stopTarget || hasMessage) && <button type="submit" className="send" disabled={(!draft.trim() && !(attachments.ids.length && !about)) || sending || attachments.busy} aria-label={t("composer.send")}

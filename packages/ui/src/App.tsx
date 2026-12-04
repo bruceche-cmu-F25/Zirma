@@ -38,6 +38,7 @@ import { snapshotOf } from "./modules.ts";
 import { useKeepVoiceSettings } from "./speech/voice.ts";
 import { Wordmark } from "./brand/Wordmark.tsx";
 import { TalkFieldsContext } from "./workspace/talkFields.ts";
+import { PagePickContext } from "./shell/pagePick.ts";
 import { useArrangement, useFrame } from "./workspace/useArrangement.ts";
 import { useAttention } from "./workspace/useAttention.ts";
 import { useConversations } from "./workspace/useConversations.ts";
@@ -215,6 +216,7 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
 
   return (
     <TalkFieldsContext.Provider value={talk.fields}>
+    <PagePickContext.Provider value={talk.pick}>
       <div className="workspace" inert={firstRun || greet || undefined} data-nav={phone ? undefined : navMode} data-zirma={panelMode} data-moving={panelMotion.moving ?? undefined} data-phone={phone || undefined}
         data-sheet={sheet ?? undefined} style={{ "--nav-px": `${frame.size.nav}px`, "--alf-px": `${frame.size.alf}px` } as CSSProperties}>
         {greet && <Welcome name={name!} onDone={opening.endGreeting} />}
@@ -326,6 +328,7 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
         {!firstRun && <Says<Notice> items={shown} id={(notice) => notice.id} lines={(notice) => noticeSaid(notice, name, inInbox)} stayMs={noticeStayMs}
           remove={unshow} onMood={setSpeaking} done={onSaid} />}
       </div>
+    </PagePickContext.Provider>
     </TalkFieldsContext.Provider>
   );
 }

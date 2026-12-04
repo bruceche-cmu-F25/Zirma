@@ -1,0 +1,37 @@
+/* Pages brought into a question (PagePicker.tsx): the chips, and the list that opens inside the input. */
+.pick-button[aria-expanded="true"] { background: var(--alf-soft); color: var(--alf); }
+
+.pick-chips { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; margin: 0; padding: 0; list-style: none; }
+.pick-chip { max-width: min(220px, 100%); min-width: 0; display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 2px 0 7px; border-radius: 8px; background: var(--alf-soft); color: var(--ink); font-size: .75rem; }
+.pick-chip > svg { flex: none; width: 13px; height: 13px; color: var(--alf); }
+.pick-chip > span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.pick-chip > button { flex: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; color: var(--muted); }
+.pick-chip > button:hover { color: var(--ink); background: color-mix(in oklab, var(--alf-soft), var(--ink) 8%); }
+.pick-chip > button svg { width: 12px; height: 12px; }
+
+.pages-pick { display: flex; flex-direction: column; min-width: 0; padding: 4px 0 6px; border-bottom: 1px solid var(--line-soft); }
+.pick-search { display: block; width: 100%; height: 30px; padding: 0 10px; border: 0; border-radius: 8px; outline: none; background: var(--wash); color: var(--ink); font: inherit; font-size: .875rem; }
+.pick-search:focus-visible { box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--alf) 45%, var(--line)); }
+.pick-list { max-height: min(232px, 34dvh); overflow-y: auto; overscroll-behavior: contain; margin-top: 4px; }
+.pick-head { margin: 0; padding: 6px 8px 2px; color: var(--muted); font-size: .6875rem; }
+.pick-row { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px; padding: 0 8px; border-radius: 8px; color: var(--ink); text-align: left; font-size: .875rem; }
+.pick-row:hover { background: var(--wash); }
+.pick-row > svg { flex: none; width: 15px; height: 15px; color: var(--muted); }
+.pick-row > span:last-child { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.pick-tick { flex: none; display: grid; place-items: center; width: 16px; height: 16px; border-radius: 5px; box-shadow: inset 0 0 0 1.5px var(--line); }
+.pick-row[aria-checked="true"] .pick-tick { background: var(--alf-solid); box-shadow: none; }
+.pick-row[aria-checked="true"] .pick-tick::after { content: ""; width: 7px; height: 4px; margin-top: -2px; border: solid var(--on-alf); border-width: 0 0 1.6px 1.6px; transform: rotate(-45deg); }
+.pick-foot { display: flex; align-items: center; gap: 8px; margin-top: 4px; padding: 0 4px; }
+.pick-foot > span { flex: 1; min-width: 0; color: var(--muted); font-size: .75rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.pick-done { flex: none; height: 28px; padding: 0 12px; border-radius: 8px; background: var(--alf-solid); color: var(--on-alf); font-size: .8125rem; font-weight: 550; }
+
+/* In Zirma's panel: inside the composer, above the words. */
+.composer .pages-pick, .composer .pick-chips { width: 100%; }
+.composer .pick-chips { padding: 2px 0 6px; }
+/* Under the page: over the bar, where the files waiting to go are too. */
+.ask-pick { padding: 6px 8px; border-radius: 14px; background: var(--raise); box-shadow: var(--shadow), 0 0 0 1px var(--line); }
+.ask-pick .pages-pick:last-child { border-bottom: 0; padding-bottom: 0; }
+.ask-pick .pages-pick + .pick-chips { margin-top: 6px; }
+@media (prefers-reduced-motion: no-preference) { .pick-row, .pick-chip > button { transition: background-color 120ms; } }
+/* The panel's composer is one row (the words, then the buttons) until something sits above the words. */
+.composer:has(.pages-pick, .pick-chips) { flex-wrap: wrap; }
