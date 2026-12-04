@@ -183,9 +183,9 @@ interface ModuleBridge {
 | H2 | 第 5.5 节：界面每个模块一个文件夹（`pages/<模块>/`，各有 `page.tsx`）；`sourcesToday` 钩子 | 已做，已合（#98） |
 | H3 | 第 4 节：快照留到可能变了为止（`snapshots.ts`、`snapshotAfter`、`host.changed()`） | 已做，已合（#99） |
 | H4 | 第 5 节：模块声明自己的地址（`routes`、`module-routes.ts`），笔记的五个地址搬进笔记模块 | 已做，已合（#100） |
-| H4b | 第 5 节后半：主节点自己的地址也挪进同一张表（`routes/`），权限只从表里读 | 已做（2026-11-29），没合（#102） |
-| H5 | 一次运行的来源和提醒也由模块自己交出（`sourcesRead`、`reminders`），server 不再按名字认模块 | 已做（2026-11-29），没合 |
-| H6 | 第 9 节：模块不直接查核心的表（`runState`、`savedLocale`、`listOutbound` 加 `action`，测试锁住） | 已批准（2026-12-03），已做，没合（#156） |
+| H4b | 第 5 节后半：主节点自己的地址也挪进同一张表（`routes/`），权限只从表里读 | 已做（2026-11-29），已合（#102） |
+| H5 | 一次运行的来源和提醒也由模块自己交出（`sourcesRead`、`reminders`），server 不再按名字认模块 | 已做（2026-11-29），已合（#106） |
+| H6 | 第 9 节：模块不直接查核心的表（`runState`、`savedLocale`、`listOutbound` 加 `action`，测试锁住） | 已批准（2026-12-03），已做，已合（#156） |
 
 现在 server 里还按名字认模块的，只有两处组装用的清单：`cli.ts`（把模块和桥装起来）和 `migration-lock.ts`（列出随 Zirma 发的所有模块的迁移）。提醒也不认了（H5）：模块的 `reminders` 交出自己要提醒的东西、什么算休息日（待办，按用户的词）、提醒开着时多久读一次外面的服务（邮件，五分钟），`reminders.ts` 只负责收拢、排时间、发出去。
 
