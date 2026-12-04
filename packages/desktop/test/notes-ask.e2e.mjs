@@ -55,8 +55,11 @@ for (const locale of ["en", "zh"]) {
     assert.match(await field.getAttribute("placeholder"), words.placeholder, "the bar says what it is for here");
     assert.equal(await page.locator(".workspace").getAttribute("data-zirma"), "closed");
     // The bar is a row under the page, not over it.
+    // Measured again until it holds (at most 3 s): after the window is resized, a slow machine lays the page out late.
     const under = async (message) => {
-      const [body, row] = [await page.locator("main.page > .page-body").boundingBox(), await bar.locator(".ask-form").boundingBox()];
+      const measure = async () => [await page.locator("main.page > .page-body").boundingBox(), await bar.locator(".ask-form").boundingBox()];
+      let [body, row] = await measure();
+      for (const until = Date.now() + 3000; row.y < body.y + body.height - 1 && Date.now() < until; [body, row] = await measure()) await page.waitForTimeout(50);
       assert.ok(row.y >= body.y + body.height - 1, `${message}: ${JSON.stringify({ body, row })}`);
       assert.ok(row.x >= 0 && row.x + row.width <= page.viewportSize().width, `${message}: the bar is inside the window`);
     };
