@@ -133,3 +133,24 @@ test("an operation of a module has its snapshot worked out again though it recor
     world.close();
   }
 });
+
+test("a snapshot's patch stays available until the revision actually changes again", () => {
+  const world = open();
+  const note = counting("note");
+  note.module.snapshotPatch = (before, after) => ({ before, after });
+  const snapshots = keepSnapshots({ world, modules: [note.module], verify: true });
+  try {
+    const first = snapshots.read("note")!;
+    note.state.says = "new";
+    snapshots.touch("note");
+    const second = snapshots.read("note")!;
+    assert.deepEqual(second.patch, { from: first.revision, changes: { before: { says: "a" }, after: { says: "new" } } });
+    assert.deepEqual(snapshots.read("note")?.patch, second.patch, "a new read of identical data keeps the patch");
+    note.state.says = "newer";
+    snapshots.touch("note");
+    assert.equal(snapshots.read("note")?.patch?.from, second.revision);
+  } finally {
+    snapshots.close();
+    world.close();
+  }
+});

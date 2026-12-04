@@ -72,3 +72,19 @@ test("a reply being written: the whole once, then what was written since; what d
   live.apply({ runId: "r2", conversationId: "c1", at: 4, add: "late" });
   assert.equal(live.text("r2"), undefined, "an addition to a reply this window never had the start of");
 });
+
+test("a notes patch inserts and removes pages in the server's order and keeps the other page objects", () => {
+  const page = (id: string) => ({ id, title: id, parent: null, file: true, zirma: false, icon: null, first: "", mtime: 0 });
+  const [a, b, c, d] = ["a", "b", "c", "d"].map(page);
+  const library = { id: "library", root: "/notes", error: null };
+  const first = state({ revisions: { note: "old" }, modules: { note: { library, pages: [a, b, d] } } });
+  const updated = { ...d, first: "New words." };
+  const next = mergeState(first, state({ revisions: { note: "new" }, modulePatches: {
+    note: { from: "old", changes: { snapshot: { library }, remove: ["a"], upsert: [{ at: 1, page: c }, { at: 2, page: updated }] } },
+  } }));
+  const notes = next.modules.note as { pages: unknown[] };
+  assert.deepEqual(notes.pages, [b, c, updated]);
+  assert.equal(notes.pages[0], b);
+  assert.deepEqual(heldRevisions(next), { note: "new" });
+  assert.equal(next.modulePatches, undefined);
+});
