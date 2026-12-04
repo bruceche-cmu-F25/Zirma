@@ -976,8 +976,8 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
               </>}
               {(previous || next) && (
                 <nav className="nt-pager" aria-label={t("notes.pager")}>
-                  {previous && <button type="button" className="nt-pager-prev" onClick={() => void openPage(previous.id)}><Icon name="back" /><span><small>{t("notes.previous")}</small><b>{previous.title}</b></span></button>}
-                  {next && <button type="button" className="nt-pager-next" onClick={() => void openPage(next.id)}><span><small>{t("notes.next")}</small><b>{next.title}</b></span><Icon name="forward" /></button>}
+                  {previous && <button type="button" className="nt-pager-prev" title={t("notes.previous")} onClick={() => void openPage(previous.id)}><Icon name="back" /><span className="sr-only">{t("notes.previous")}</span><span>{previous.title}</span></button>}
+                  {next && <button type="button" className="nt-pager-next" title={t("notes.next")} onClick={() => void openPage(next.id)}><span className="sr-only">{t("notes.next")}</span><span>{next.title}</span><Icon name="forward" /></button>}
                 </nav>
               )}
               {detail.mentions.length > 0 && <div className="nt-sec"><h3>{t("notes.mentions")}</h3>{detail.mentions.map((one) => (

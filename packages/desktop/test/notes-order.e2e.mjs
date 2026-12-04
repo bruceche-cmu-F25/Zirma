@@ -91,11 +91,12 @@ for (const locale of ["en", "zh"]) {
     await page.locator(".nt-pager-prev").click();
     await page.waitForFunction(() => document.querySelector(".nt-title")?.value === "a lecture");
 
-    // Narrow: the previous and next page stack, the order sits with the sub-pages, nothing overlaps.
+    // Narrow: the previous and next page stay one small line, side by side, without overlapping.
     await page.setViewportSize({ width: 390, height: 800 });
     await page.locator(".nt-pager").scrollIntoViewIfNeeded();
     const [prev, next] = await Promise.all([".nt-pager-prev", ".nt-pager-next"].map((one) => page.locator(one).boundingBox()));
-    assert.ok(prev.y + prev.height <= next.y, "stacked, not side by side");
+    assert.ok(prev.height <= 32 && next.height <= 32, "small");
+    assert.ok(Math.abs(prev.y - next.y) < 1 && prev.x + prev.width <= next.x, "one line, not overlapping");
     if (shots) await page.screenshot({ path: join(shots, `notes-pager-${locale}-narrow.png`) });
   });
 }
