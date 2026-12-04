@@ -110,7 +110,7 @@ const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 /** Reads the library's files that are new or changed since they were last read, newest first, until `budgetMs` has
  * gone by; forgets files that are gone and everything kept for another library. PDFs are left unread without a
  * reader. Answers how many files it read. */
-export async function readMaterials(world: World, library: Library, libraryId: string, readPdf: ReadPdf | undefined, options: { budgetMs?: number } = {}): Promise<number> {
+export async function readMaterials(world: World, library: Library, libraryId: string, readPdf: ReadPdf | undefined, options: { budgetMs?: number; active?: () => boolean } = {}): Promise<number> {
   const started = Date.now();
   const files = library.files(FILE_KINDS);
   const known = new Map(world.db.prepare("SELECT path, mtime, size FROM note_files WHERE library = ?").all(libraryId).map((row) => [row.path as string, row]));
@@ -125,8 +125,10 @@ export async function readMaterials(world: World, library: Library, libraryId: s
     .sort((a, b) => b.mtime - a.mtime);
   let read = 0;
   for (const file of todo) {
-    if (Date.now() - started > (options.budgetMs ?? BUDGET_MS)) break;
-    store(world, libraryId, file, await readOne(library, file, readPdf));
+    if (options.active?.() === false || Date.now() - started > (options.budgetMs ?? BUDGET_MS)) break;
+    const found = await readOne(library, file, readPdf);
+    if (options.active?.() === false) break;
+    store(world, libraryId, file, found);
     read++;
   }
   return read;

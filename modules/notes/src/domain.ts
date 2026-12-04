@@ -4,6 +4,7 @@
 import { randomBytes } from "node:crypto";
 import { statSync } from "node:fs";
 import { isAbsolute, resolve } from "node:path";
+import { setImmediate as yieldToRequests } from "node:timers/promises";
 import { newId, recordDomainEvent, type Migration, type World } from "@zirma/module-kit";
 import { findTask, linkPage, parsePage, readableBlock, setProperty, taskRef, type ParsedPage } from "./markdown/index.ts";
 import { fingerprint, idOf, inZirma, Library, LibraryError, parentOf, safeName, ZIRMA_DIR, type PageFile, type SaveResult } from "./library.ts";
@@ -67,6 +68,15 @@ export const ORDER_MIGRATIONS: Migration[] = [{
   sql: "CREATE TABLE note_order (id TEXT PRIMARY KEY NOT NULL, rank INTEGER NOT NULL) STRICT;",
 }];
 
+export const INDEX_MIGRATIONS: Migration[] = [{
+  id: "note:12",
+  sql: `
+ALTER TABLE note_pages ADD COLUMN text_rowid INTEGER;
+UPDATE note_pages SET text_rowid = words.rowid FROM note_text AS words WHERE note_pages.id = words.id;
+ALTER TABLE note_library ADD COLUMN links_pending INTEGER NOT NULL DEFAULT 0;
+`,
+}];
+
 /** Saves of one page close together by the same hand are one change in its history (autosave writes every second). */
 const EDIT_WINDOW_MS = 10 * 60_000;
 
@@ -92,7 +102,7 @@ export function setLibrary(world: World, root: string): LibraryRow {
   if (!isAbsolute(root) && !root.startsWith("~")) throw new LibraryError("bad_name", "The folder needs a full path");
   const library = randomBytes(8).toString("hex");
   world.tx((db) => {
-    db.prepare("INSERT INTO note_library (one, root, library) VALUES (1, ?, ?) ON CONFLICT(one) DO UPDATE SET root = excluded.root, library = excluded.library, error = NULL, scanned_at = NULL").run(path, library);
+    db.prepare("INSERT INTO note_library (one, root, library) VALUES (1, ?, ?) ON CONFLICT(one) DO UPDATE SET root = excluded.root, library = excluded.library, error = NULL, scanned_at = NULL, links_pending = 0").run(path, library);
     db.prepare("DELETE FROM note_pages").run();
     db.prepare("DELETE FROM note_links").run();
     db.prepare("DELETE FROM note_text").run();
@@ -126,27 +136,40 @@ function readIndexed(text: string): Indexed {
   return { icon: page.front?.props.icon || null, first: (words[0] ?? "").replace(/\s+/g, " ").slice(0, 200), body: words.join("\n"), links };
 }
 
-function writeIndexed(world: World, file: PageFile, text: string | null): void {
+/** Keeps the full-text row addressable by rowid. FTS cannot seek to its unindexed id column. */
+function writeIndexed(world: World, file: PageFile, text: string | null): boolean {
   const { db } = world;
   const found = text === null ? null : readIndexed(text);
-  db.prepare(`INSERT INTO note_pages (id, title, parent, file, zirma, icon, first, fp, mtime, size) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  const row = db.prepare(`INSERT INTO note_pages (id, title, parent, file, zirma, icon, first, fp, mtime, size) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(id) DO UPDATE SET title = excluded.title, parent = excluded.parent, file = excluded.file, zirma = excluded.zirma, icon = excluded.icon,
-      first = excluded.first, fp = excluded.fp, mtime = excluded.mtime, size = excluded.size`)
-    .run(file.id, file.title, file.parent, file.file ? 1 : 0, file.zirma ? 1 : 0, found?.icon ?? null, found?.first ?? "", text === null ? null : fingerprint(text), file.mtime, file.size);
+      first = excluded.first, fp = excluded.fp, mtime = excluded.mtime, size = excluded.size RETURNING text_rowid`)
+    .get(file.id, file.title, file.parent, file.file ? 1 : 0, file.zirma ? 1 : 0, found?.icon ?? null, found?.first ?? "", text === null ? null : fingerprint(text), file.mtime, file.size)!;
+  const textRow = row.text_rowid as number | null;
+  if (found && textRow === null) {
+    const inserted = db.prepare("INSERT INTO note_text (id, title, body) VALUES (?, ?, ?)").run(file.id, file.title, found.body);
+    db.prepare("UPDATE note_pages SET text_rowid = ? WHERE id = ?").run(inserted.lastInsertRowid, file.id);
+  } else if (found) {
+    db.prepare("UPDATE note_text SET title = ?, body = ? WHERE rowid = ?").run(file.title, found.body, textRow);
+  } else if (textRow !== null) {
+    db.prepare("DELETE FROM note_text WHERE rowid = ?").run(textRow);
+    db.prepare("UPDATE note_pages SET text_rowid = NULL WHERE id = ?").run(file.id);
+  }
+
+  const old = db.prepare("SELECT target, embed FROM note_links WHERE page = ? ORDER BY rowid").all(file.id);
+  const links = found?.links ?? [];
+  if (old.length === links.length && links.every((link, i) => link.target === old[i].target && Number(link.embed) === old[i].embed)) return false;
   db.prepare("DELETE FROM note_links WHERE page = ?").run(file.id);
-  db.prepare("DELETE FROM note_text WHERE id = ?").run(file.id);
-  if (!found) return;
   const insert = db.prepare("INSERT INTO note_links (page, target, embed) VALUES (?, ?, ?)");
-  for (const link of found.links) insert.run(file.id, link.target, link.embed ? 1 : 0);
-  db.prepare("INSERT INTO note_text (id, title, body) VALUES (?, ?, ?)").run(file.id, file.title, found.body);
+  for (const link of links) insert.run(file.id, link.target, Number(link.embed));
+  return true;
 }
 
 function dropIndexed(world: World, id: string): void {
-  world.db.prepare("DELETE FROM note_pages WHERE id = ?").run(id);
+  const row = world.db.prepare("DELETE FROM note_pages WHERE id = ? RETURNING text_rowid").get(id);
   // Its place among the pages beside it goes too: a new page by the same name later starts after them, by name.
   world.db.prepare("DELETE FROM note_order WHERE id = ?").run(id);
   world.db.prepare("DELETE FROM note_links WHERE page = ?").run(id);
-  world.db.prepare("DELETE FROM note_text WHERE id = ?").run(id);
+  if (row?.text_rowid != null) world.db.prepare("DELETE FROM note_text WHERE rowid = ?").run(row.text_rowid);
 }
 
 /** Which page a link's target names (Obsidian's rules, without guessing): a path names that page; a bare name names
@@ -169,8 +192,8 @@ export function resolveTarget(target: string, pages: ReadonlyMap<string, string[
   return here.length === 1 ? here[0] : null;
 }
 
-function resolveAll(world: World): void {
-  const rows = world.db.prepare("SELECT id, title FROM note_pages WHERE file = 1 OR file = 0").all();
+function resolveLinks(world: World, pages?: readonly string[]): void {
+  const rows = world.db.prepare("SELECT id, title FROM note_pages").all();
   const byLower = new Map<string, string>();
   const byName = new Map<string, string[]>();
   for (const row of rows) {
@@ -181,7 +204,10 @@ function resolveAll(world: World): void {
   }
   const ids = new Set(byLower.keys());
   const update = world.db.prepare("UPDATE note_links SET resolved = ? WHERE rowid = ?");
-  for (const link of world.db.prepare("SELECT rowid, page, target, resolved FROM note_links").all()) {
+  const links = pages
+    ? pages.flatMap((id) => world.db.prepare("SELECT rowid, page, target, resolved FROM note_links WHERE page = ?").all(id))
+    : world.db.prepare("SELECT rowid, page, target, resolved FROM note_links").all();
+  for (const link of links) {
     const found = resolveTarget(link.target as string, byName, ids, link.page as string);
     const id = found ? byLower.get(found) ?? null : null;
     if (id !== link.resolved) update.run(id, link.rowid as number);
@@ -194,19 +220,19 @@ function resolveAll(world: World): void {
 export function indexLibrary(world: World, library: Library, announce = false): number {
   if (!library.exists()) throw new LibraryError("not_found", "The notes folder is not there");
   const files = library.list();
-  const known = new Map(world.db.prepare("SELECT id, fp, mtime, size, file FROM note_pages").all().map((row) => [row.id as string, row]));
+  const known = indexedFiles(world);
   const seen = new Set(files.map((file) => file.id));
   const gone = [...known.keys()].filter((id) => !seen.has(id));
   let changed = 0;
   world.tx(() => {
     const goneByFp = new Map<string, string>();
     for (const id of gone) {
-      const fp = known.get(id)!.fp as string | null;
+      const fp = known.get(id)!.fp;
       if (fp) goneByFp.set(fp, id);
     }
     for (const file of files) {
       const was = known.get(file.id);
-      if (was && was.mtime === file.mtime && was.size === file.size && (was.file === 1) === file.file) continue;
+      if (sameTimes(file, was)) continue;
       const text = file.file ? library.read(file.id)?.text ?? null : null;
       if (was && text !== null && was.fp === fingerprint(text) && (was.file === 1) === file.file) {
         world.db.prepare("UPDATE note_pages SET mtime = ?, size = ? WHERE id = ?").run(file.mtime, file.size, file.id);
@@ -224,44 +250,141 @@ export function indexLibrary(world: World, library: Library, announce = false): 
       changed++;
     }
     for (const id of gone) { dropIndexed(world, id); changed++; }
-    if (changed) resolveAll(world);
+    if (changed || linksPending(world)) finishLinks(world);
     // Read from the folder (another app, a sync service): devices learn of it through the event, and read again.
     if (changed && announce) recordDomainEvent(world, { kind: "note.indexed", subject: "note:library", payload: { changed } });
   });
   return changed;
 }
 
-/** Reads just these pages into the index, for the folder watcher: a file written or added is read again; anything
- * else (a file gone, a folder, a name it cannot tell) takes the whole pass, which also sees moves. Returns how many
- * pages changed, or null when it did the whole pass. */
-export function indexFiles(world: World, library: Library, ids: readonly string[]): number | null {
-  if (!ids.length || ids.length > 50) return indexLibrary(world, library, true);
-  const files: PageFile[] = [];
+const INDEX_SLICE_MS = 20;
+const INDEX_SLICE_PAGES = 32;
+const linksPending = (world: World) => world.db.prepare("SELECT links_pending FROM note_library WHERE one = 1").get()?.links_pending === 1;
+
+function finishLinks(world: World): void {
+  resolveLinks(world);
+  world.db.prepare("UPDATE note_library SET links_pending = 0 WHERE links_pending = 1").run();
+}
+
+function currentFile(library: Library, id: string): PageFile | null {
+  try {
+    const stats = statSync(library.file(id));
+    if (!stats.isFile()) return null;
+    const zirma = id.startsWith(`${ZIRMA_DIR}/`);
+    const parent = parentOf(id);
+    return { id, title: id.split("/").pop()!, parent: zirma && parent === ZIRMA_DIR ? null : parent, file: true, zirma, mtime: stats.mtimeMs, size: stats.size };
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw error;
+  }
+}
+
+interface IndexedFile { file: number; fp: string | null; mtime: number; size: number }
+
+function indexedFiles(world: World): Map<string, IndexedFile> {
+  const rows = world.db.prepare("SELECT id, file, fp, mtime, size FROM note_pages").all() as unknown as Array<IndexedFile & { id: string }>;
+  return new Map(rows.map((row) => [row.id, row]));
+}
+
+function indexStamp(world: World, id: string): IndexedFile | undefined {
+  return world.db.prepare("SELECT file, fp, mtime, size FROM note_pages WHERE id = ?").get(id) as IndexedFile | undefined;
+}
+
+function sameTimes(file: PageFile, indexed?: IndexedFile): boolean {
+  return !!indexed && indexed.mtime === file.mtime && indexed.size === file.size && indexed.file === Number(file.file);
+}
+
+/** Background imports do short transactions. The dirty flag lets a later pass repair links after an interruption.
+ * Moves and removals still use one pass so a lost path and its replacement can be matched before applying either. */
+export async function syncLibrary(world: World, library: Library, libraryId: string, signal: AbortSignal): Promise<boolean> {
+  const active = () => !signal.aborted && world.db.isOpen && world.db.prepare("SELECT library FROM note_library WHERE one = 1").get()?.library === libraryId;
+  if (!active()) return false;
+  if (!library.exists()) throw new LibraryError("not_found", "The notes folder is not there");
+  const files = library.list();
+  const known = indexedFiles(world);
+  const seen = new Set(files.map((file) => file.id));
+  if ([...known.keys()].some((id) => !seen.has(id))) {
+    indexLibrary(world, library, true);
+    return true;
+  }
+  const todo = files.filter((file) => !sameTimes(file, known.get(file.id)));
+  let changed = 0;
+  let next = 0;
+  while (next < todo.length) {
+    if (!active()) return false;
+    const end = performance.now() + INDEX_SLICE_MS;
+    const stopAt = Math.min(next + INDEX_SLICE_PAGES, todo.length);
+    world.tx(() => {
+      let needsLinks = false;
+      do {
+        const listed = todo[next++];
+        // A foreground operation can run between slices. Only index what is still on disk, and compare again to
+        // what is indexed now, so a save in that window cannot be overwritten by the old scan.
+        const disk = currentFile(library, listed.id);
+        if (!disk && (listed.file || !statSync(library.folder(listed.id), { throwIfNoEntry: false })?.isDirectory())) continue;
+        const file = disk ?? listed;
+        const before = indexStamp(world, file.id);
+        if (sameTimes(file, before)) continue;
+        const text = file.file ? library.read(file.id)?.text ?? null : null;
+        if (file.file && text === null) continue;
+        if (before && text !== null && before.fp === fingerprint(text) && before.file === 1) {
+          world.db.prepare("UPDATE note_pages SET mtime = ?, size = ? WHERE id = ?").run(file.mtime, file.size, file.id);
+          continue;
+        }
+        if (writeIndexed(world, file, text) || !before) needsLinks = true;
+        changed++;
+      } while (next < stopAt && performance.now() < end);
+      if (needsLinks) world.db.prepare("UPDATE note_library SET links_pending = 1 WHERE links_pending = 0").run();
+    });
+    if (next < todo.length) await yieldToRequests();
+  }
+  if (!active()) return false;
+  if (changed || linksPending(world)) world.tx(() => {
+    if (linksPending(world)) finishLinks(world);
+    recordDomainEvent(world, { kind: "note.indexed", subject: "note:library", payload: { changed } });
+  });
+  return true;
+}
+
+/** Indexes named files from the watcher. Other changes need a scan to find moves and folders made or removed. */
+export function tryIndexFiles(world: World, library: Library, ids: readonly string[]): number | null {
+  if (!ids.length || ids.length > 50) return null;
+  const files: Array<{ file: PageFile; before: IndexedFile | undefined }> = [];
   for (const id of ids) {
-    let stats;
-    try { stats = statSync(library.file(id)); } catch { return indexLibrary(world, library, true); }
-    if (!stats.isFile()) return indexLibrary(world, library, true);
-    const known = world.db.prepare("SELECT mtime, size FROM note_pages WHERE id = ?").get(id);
-    // A new page under a folder that was not a page yet is easier for the whole pass.
-    if (!known && id.includes("/") && !world.db.prepare("SELECT 1 FROM note_pages WHERE id = ?").get(parentOf(id))) return indexLibrary(world, library, true);
-    if (known && known.mtime === stats.mtimeMs && known.size === stats.size) continue;
-    files.push({ id, title: id.split("/").pop()!, parent: id.startsWith(`${ZIRMA_DIR}/`) && !id.slice(ZIRMA_DIR.length + 1).includes("/") ? null : parentOf(id), file: true, zirma: id.startsWith(`${ZIRMA_DIR}/`), mtime: stats.mtimeMs, size: stats.size });
+    const file = currentFile(library, id);
+    if (!file) return null;
+    const before = indexStamp(world, id);
+    if (!before && file.parent && !indexStamp(world, file.parent)) return null;
+    if (!sameTimes(file, before)) files.push({ file, before });
   }
   if (!files.length) return 0;
   world.tx(() => {
-    for (const file of files) writeIndexed(world, file, library.read(file.id)?.text ?? null);
-    resolveAll(world);
+    const outgoing: string[] = [];
+    for (const { file } of files) {
+      if (writeIndexed(world, file, library.read(file.id)?.text ?? null)) outgoing.push(file.id);
+    }
+    if (files.some(({ before }) => !before)) resolveLinks(world);
+    else if (outgoing.length) resolveLinks(world, outgoing);
     recordDomainEvent(world, { kind: "note.indexed", subject: "note:library", payload: { changed: files.length } });
   });
   return files.length;
 }
 
-/** Reads one page into the index right after Zirma wrote it (the watcher would, a moment later). */
+export function indexFiles(world: World, library: Library, ids: readonly string[]): number {
+  return tryIndexFiles(world, library, ids) ?? indexLibrary(world, library, true);
+}
+
+/** Replaces the index of one page. An existing file keeps its name, so only its own outbound links may change. */
 export function indexOne(world: World, library: Library, id: string): void {
+  const current = currentFile(library, id);
+  if (current && indexStamp(world, id)?.file === 1) {
+    if (writeIndexed(world, current, library.read(id)?.text ?? null)) resolveLinks(world, [id]);
+    return;
+  }
   const file = library.list().find((page) => page.id === id);
   if (!file) dropIndexed(world, id);
   else writeIndexed(world, file, file.file ? library.read(id)?.text ?? null : null);
-  resolveAll(world);
+  resolveLinks(world);
 }
 
 /* ── Reading ── */

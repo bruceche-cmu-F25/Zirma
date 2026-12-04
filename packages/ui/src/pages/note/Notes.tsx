@@ -68,6 +68,7 @@ const onThisMac = typeof location !== "undefined" && ["127.0.0.1", "localhost", 
  * never placed come after (notes.md 4.5). */
 export const byPlace = (a: NotePage, b: NotePage) => (a.rank ?? Infinity) - (b.rank ?? Infinity) || a.title.localeCompare(b.title, undefined, { numeric: true });
 
+const RECENT_BATCH = 80;
 const DRAG_NOTE = "application/x-zirma-note";
 export type Where = "before" | "after" | "inside";
 /** The tree's drag: which page is held and where it would land. Only the user's pages can be dragged. */
@@ -181,7 +182,10 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
   const tell = useTell();
   const op = useOp();
   const act = useAct();
-  const pages = useMemo(() => snapshot?.pages ?? [], [snapshot]);
+  const pages = useMemo(() => snapshot?.pages ?? [], [snapshot?.pages]);
+  const [recent, setRecent] = useState<{ library: string | undefined; count: number }>({ library: undefined, count: RECENT_BATCH });
+  const libraryId = snapshot?.library.id;
+  const recentLimit = recent.library === libraryId ? recent.count : RECENT_BATCH;
   // The item is a page, and after `#`, one to-do on it to bring into view (from the todo list).
   const hash = asked ? asked.indexOf("#") : -1;
   const item = asked && hash !== -1 ? asked.slice(0, hash) : asked;
@@ -199,6 +203,8 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
   const tidyAll = useMemo(() => snapshot?.tidy ?? [], [snapshot]);
   const tidying = useTidying({ at, tidyAll, close: act((id: string) => op("note.tidy_close", { id })), onRenamed: (to) => openNew(to) });
   const { tidy, renamed, starting, setStarting, offers, offer, madeFor, setMadeFor } = tidying;
+  const recentPages = useMemo(() => at ? [] : pages.filter((page) => page.file).sort(byTime), [at, pages]);
+  const recentRows = recentPages.slice(0, recentLimit).map((one) => ({ one, ...dayOf(one.mtime) }));
   const gone = !!(at && detail && detail.fp !== null && snapshot && !pages.some((page) => page.id === at) && !isKnown(at) && !renamed);
   const listed = useMemo(() => new Set((todos ?? []).filter((todo) => todo.source?.kind === "note").map((todo) => todo.source!.ref)), [todos]);
   const exists = (target: string) => {
@@ -826,8 +832,8 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
               )}
               {snapshot?.compile?.running && <p className="nt-hint nt-running"><Icon name="zirma" />{t("notes.kept.running")}</p>}
               {/* One line a page, grouped by day: the page it is in before its name (the tree keeps the shape). */}
-              {pages.length ? <div className="nt-recent">{DAYS.map((day) => {
-                const rows = [...pages].filter((one) => one.file).sort(byTime).map((one) => ({ one, ...dayOf(one.mtime) })).filter((row) => row.day === day);
+              {recentPages.length ? <div className="nt-recent">{DAYS.map((day) => {
+                const rows = recentRows.filter((row) => row.day === day);
                 return rows.length > 0 && <section key={day} className="nt-day" aria-label={t(`notes.day.${day}`)}>
                   <h3>{t(`notes.day.${day}`)}</h3>
                   {rows.map(({ one, at: time }) => {
@@ -843,7 +849,10 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
                     );
                   })}
                 </section>;
-              })}</div> : <div className="nt-empty"><p>{t("notes.empty")}</p><button type="button" className="nt-btn nt-pri" onClick={() => void newPage(null)}><Icon name="plus" />{t("notes.new")}</button></div>}
+              })}
+                {recentPages.length > recentLimit && <button type="button" className="nt-btn"
+                  onClick={() => setRecent({ library: libraryId, count: recentLimit + RECENT_BATCH })}>{t("notes.moreRecent")}</button>}
+              </div> : <div className="nt-empty"><p>{t("notes.empty")}</p><button type="button" className="nt-btn nt-pri" onClick={() => void newPage(null)}><Icon name="plus" />{t("notes.new")}</button></div>}
               </div>
             </div>
           )}
