@@ -1,6 +1,6 @@
 # 链接：收下就自动归类
 
-> 状态：v0.3（2026-11-27），**已批准**：开关改到页面上（Bruce 改），第 9 节其余按建议；v0.3 按 Bruce 的话改成宽着分：只建大分类，不建子分类（第 3 节）。还没有代码。
+> 状态：v0.3（2026-11-27），**已批准**：开关改到页面上（Bruce 改），第 9 节其余按建议；v0.3 按 Bruce 的话改成宽着分：只建大分类，不建子分类（第 3 节）。A1–A4 已做，合进 `zirma`（#42；2026-12-03 核对），实现时的改动记在文内各条的【实现】里。
 > 起因：Bruce 问「links 里的 category 是怎么分的？agent 不会自己帮我加吗？」「怎么样能自动分？」
 > 依据：`docs/design/links.md` §4.4（分类）、§4.10（分类树）、§6 L2；`docs/design/notes-two-layers.md`（笔记的后台整理）；`docs/design/module-host.md` v0.1 草稿（模块自己的后台任务）；`modules/links/src/{index,domain}.ts`；`packages/module-kit/src/index.ts`（`ZirmaModule.jobs`）；`packages/server/src/note-compile.ts`（2026-11-29 起由 `packages/server/src/module-host.ts` 统一运行，这个文件没有了）。
 >
