@@ -46,6 +46,7 @@
 
 | 文档 | 讲什么 | 状态 |
 | --- | --- | --- |
+| [notes-agent.md](notes-agent.md) | 对话长在笔记上：一页挂着它的对话，一个输入框带附件和带上的几页，Zirma 写进页里但不乱改；讲解和规整并进来 | v0.3 草案；原型 [面板](../../prototype/notes-agent.html)（选了这个）和 [页边](../../prototype/notes-margin.html)；N0 已合并（#159），N1 是 #160，其余代码没开始 |
 | [align.md](align.md) | 推敲：动手前一次问一个问题，问完得到一份方案 | v0.3 草案；代码没开始 |
 | [in-control.md](in-control.md) | 人始终在控制：产品、地图、决策 | v0.3 草案；代码没开始 |
 | [calendar-todos.md](calendar-todos.md) | 日历上的待办 | v0.1 草案，有[原型](../../prototype/calendar-todos.html)；代码没开始 |
