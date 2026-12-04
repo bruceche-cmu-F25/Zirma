@@ -13,8 +13,9 @@
  */
 import { execFile, spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { chmodSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { chmodSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { readJsonFile } from "./json-file.ts";
 import { carryingOver, legacyKeychainServices } from "./legacy.ts";
 import { currentStage, keychainServiceFor } from "./stage.ts";
 
@@ -184,10 +185,7 @@ export function keychainStore(service = keychainServiceFor(), items: KeychainIte
 }
 
 export function fileStore(path: string): SecretStore {
-  const load = (): Record<string, string> => {
-    if (!existsSync(path)) return {};
-    try { return JSON.parse(readFileSync(path, "utf8")) as Record<string, string>; } catch { return {}; }
-  };
+  const load = (): Record<string, string> => (readJsonFile(path) as Record<string, string> | undefined) ?? {};
   const save = (data: Record<string, string>) => {
     const temp = `${path}.tmp`;
     writeFileSync(temp, JSON.stringify(data), { mode: 0o600 });

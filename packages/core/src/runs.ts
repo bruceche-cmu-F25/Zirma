@@ -160,6 +160,9 @@ function conversationScope(db: DatabaseSync, conversationId: string): Scope | nu
   return row ? JSON.parse(row.scope as string) as Scope : null;
 }
 
+/** The longest message a run takes, as the table holds it (schema.ts core_runs.goal). */
+const MAX_GOAL = 8000;
+
 export class RunError extends Error {
   override name = "RunError";
   readonly code: "missing" | "conflict" | "state" | "lease" | "invalid" | "not_last" | "did_something" | "busy" | "session";
@@ -319,7 +322,7 @@ export function submitRun(world: World, input: SubmitRunInput): { run: Run; repl
   if (!PROFILE.test(input.profile)) throw new Error("Invalid run profile");
   if (input.conversationId !== undefined && !CONVERSATION_ID.test(input.conversationId)) throw new ConversationError("invalid");
   const goal = input.goal.trim();
-  if (!goal || goal.length > 8000) throw new Error("Goal must be 1–8000 characters");
+  if (!goal || goal.length > MAX_GOAL) throw new RunError("invalid", `Goal must be 1–${MAX_GOAL} characters`);
   const asked = viewContext(input.context);
   const attachments = [...new Set(input.attachments ?? [])];
   const tuning = { model: input.model ?? null, thinking: input.thinking ?? null, speed: input.speed ?? null };
@@ -680,7 +683,7 @@ function didSomething(db: DatabaseSync, runId: string): boolean {
 export function againRun(world: World, id: string, input: { requestId: string; goal?: string; now?: number }): { run: Run; replayed: boolean } {
   if (!REQUEST_ID.test(input.requestId)) throw new RunError("invalid", "Invalid request id");
   const edited = input.goal?.trim();
-  if (input.goal !== undefined && (!edited || edited.length > 8000)) throw new RunError("invalid", "Goal must be 1–8000 characters");
+  if (input.goal !== undefined && (!edited || edited.length > MAX_GOAL)) throw new RunError("invalid", `Goal must be 1–${MAX_GOAL} characters`);
   const hash = createHash("sha256").update(JSON.stringify({ again: id, ...(edited ? { goal: edited } : {}) })).digest("hex");
   const now = input.now ?? Date.now();
   return world.tx((db) => {

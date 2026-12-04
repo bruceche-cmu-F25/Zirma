@@ -44,12 +44,12 @@ const accept = (w: World) => acceptProposal(w, listOpenProposals(w)[0].id, (step
 test("an email is written so nothing in it can add a header or a recipient", () => {
   assert.equal(checkAddress(" Leo@Studio.example "), "leo@studio.example");
   for (const bad of ["leo@studio.example\r\nBcc: spy@x.com", "Leo <leo@studio.example>", "leo@studio.example, spy@x.com", "not-an-address"]) assert.equal(checkAddress(bad), null, bad);
-  const message = decode(buildRaw({ account: "me@example.com", to: ["leo@studio.example"], cc: [], subject: "Re: 合同\r\nBcc: spy@x.com", body: "好的，周五前签。\n\nBruce" }, { messageId: "<leo-1@studio.example>", references: "<leo-0@studio.example>" }));
+  const message = decode(buildRaw({ account: "me@example.com", to: ["leo@studio.example"], cc: [], subject: "Re: 合同\r\nBcc: spy@x.com", body: "好的，周五前签。\n\nSam" }, { messageId: "<leo-1@studio.example>", references: "<leo-0@studio.example>" }));
   const headers = message.split("\r\n\r\n")[0].split("\r\n");
   assert.deepEqual(headers.filter((line) => /^(bcc|to|cc):/i.test(line)), ["To: leo@studio.example"]);
   assert.ok(headers.includes(`Subject: =?UTF-8?B?${Buffer.from("Re: 合同 Bcc: spy@x.com").toString("base64")}?=`), "the subject is one encoded line");
   assert.ok(headers.includes("In-Reply-To: <leo-1@studio.example>") && headers.includes("References: <leo-0@studio.example> <leo-1@studio.example>"));
-  assert.equal(bodyOf(message), "好的，周五前签。\r\n\r\nBruce");
+  assert.equal(bodyOf(message), "好的，周五前签。\r\n\r\nSam");
 });
 
 test("nothing is sent without the user's yes: no run can call mail_send, it can only propose it", async () => {

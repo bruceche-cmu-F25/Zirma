@@ -11,7 +11,7 @@
  * How to shape a page is the user's own text (the notes' settings), with a sample they can restore. */
 import { isRunUnfinished, newId, recordDomainEvent, runState, type Migration, type World } from "@zirma/module-kit";
 import { flipHistory, indexOne, movePage, recordEdit } from "./domain.ts";
-import { parentOf, safeName, ZIRMA_DIR, type Library } from "./library.ts";
+import { inZirma, parentOf, safeName, type Library } from "./library.ts";
 import { parsePage, setProperty } from "./markdown/index.ts";
 import type { Locale } from "./kept-format.ts";
 import type { TidyState } from "./types.ts";
@@ -206,7 +206,6 @@ Never claim a change you did not make with a tool.`;
 
 /* ── The permit ── */
 
-const inZirma = (id: string) => id === ZIRMA_DIR || id.startsWith(`${ZIRMA_DIR}/`);
 const titleOf = (id: string) => id.slice(id.lastIndexOf("/") + 1);
 
 /** A page's properties (with the line break after them) and its words. */

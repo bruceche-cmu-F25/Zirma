@@ -8,10 +8,11 @@ import { Pop } from "../../shell/Pop.tsx";
 import { Icon } from "../../shell/icons.tsx";
 import { intlLocale, t } from "../../i18n/index.ts";
 import "./links-autofile.css";
+import { stored, store } from "../../stored.ts";
 
 const ASKED_KEY = "zirma.links.autofileAsked";
-const asked = () => { try { return localStorage.getItem(ASKED_KEY) === "1"; } catch { return false; } };
-const remember = () => { try { localStorage.setItem(ASKED_KEY, "1"); } catch { /* asked again next time */ } };
+const asked = () => stored(ASKED_KEY) === "1";
+const remember = () => store(ASKED_KEY, "1");
 
 /** Turning filing on its own on or off. Off, the first press says what it does and what it sends before turning it
  * on; later presses turn it on at once. On, a press shows today's count and the way to turn it off. The head's

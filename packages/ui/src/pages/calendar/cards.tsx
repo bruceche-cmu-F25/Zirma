@@ -4,7 +4,8 @@ import { createPortal } from "react-dom";
 import type { CalendarEvent, CalendarOp, CalendarPending } from "@zirma/module-calendar/types";
 import { useClient } from "../../client.tsx";
 import { Linked, OutLink } from "../../markdown/Linked.tsx";
-import { t, type Key } from "../../i18n/index.ts";
+import { t } from "../../i18n/index.ts";
+import { calendarRefusal } from "../../shell/calendarRefusal.ts";
 import { Select } from "../../shell/Select.tsx";
 import { addDays, key, clock, minutesIn, dayDiff, draftWhen, eventWhen, sameWhen, whenText, type Shown, type Draft, type Target } from "./model.ts";
 import { useProblem } from "../../shell/Problem.tsx";
@@ -84,7 +85,7 @@ export function DeleteAsk({ event, onClose, onDeleted }: { event: CalendarEvent;
     setError(null);
     api.op("calendar.delete", { account: event.account, id: event.id }).then((response) => {
       const result = response.result as { error?: string };
-      if (result.error && result.error !== "gone") return setError(t(`cal.err.${result.error}` as Key));
+      if (result.error && result.error !== "gone") return setError(calendarRefusal(result));
       onDeleted({ id: event.id, account: event.account, calendarId: event.calendarId, added: false, removed: true });
       onClose();
     }).catch((reason: Error) => setError(reason)).finally(() => setBusy(false));
@@ -147,7 +148,7 @@ export function EventEditor({ draft, targets, k, range, onChange, onClose, onSav
     setError(null);
     api.op(op, input).then((response) => {
       const result = response.result as { id?: string; k?: string; error?: string };
-      if (result.error && result.error !== "nothing") return setError(t(`cal.err.${result.error}` as Key));
+      if (result.error && result.error !== "nothing") return setError(calendarRefusal(result));
       if (!result.error) onSaved({ ...change, id: result.id ?? change.id, ...(result.k ? { k: result.k } : {}) });
       onClose();
     }).catch((reason: Error) => setError(reason)).finally(() => setSaving(false));

@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { t } from "../i18n/index.ts";
-import { useCopyFeedback } from "../shell/CopyButton.tsx";
+import { copyText, useCopyFeedback } from "../shell/CopyButton.tsx";
 import "./selection-actions.css";
 
 interface SelectionActionsProps {
@@ -135,12 +135,8 @@ export function SelectionActions({ list, onFollowUp, onExplain }: SelectionActio
   const copy = async () => {
     // A late permission result belongs to the excerpt on which Copy was pressed.
     const element = bar.current;
-    try {
-      await navigator.clipboard.writeText(excerpt.text);
-      if (element === bar.current) setFeedback("copied");
-    } catch {
-      if (element === bar.current) setFeedback("manual");
-    }
+    const done = await copyText(excerpt.text);
+    if (element === bar.current) setFeedback(done);
   };
   return createPortal(
     <div ref={bar} key={excerpt.text} className="selection-actions" role="group" aria-label={t("conv.selectionActions")}

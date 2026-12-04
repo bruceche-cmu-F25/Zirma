@@ -9,7 +9,7 @@
  * taking the batch back puts the pages it made in the trash and takes back what it merged. */
 import { isRunUnfinished, newId, recordDomainEvent, runState, type JobRun, type Migration, type World } from "@zirma/module-kit";
 import { createPage, orderPages, trashPage } from "./domain.ts";
-import type { Library } from "./library.ts";
+import { inZirma, LibraryError, type Library } from "./library.ts";
 import type { Locale } from "./kept-format.ts";
 import { findMaterial } from "./material.ts";
 import { askTidy, closeTidy, tidyStarted, undoTidy } from "./tidy.ts";
@@ -65,7 +65,7 @@ export type StartBatch = { ok: true; id: string } | { ok: false; reason: "gone" 
  * file into; otherwise a page named `title` is made under `parent`. Files the library has not read are kept unread
  * (`kept`). One batch at a time on a page: files put on a page whose batch is still going join its queue. */
 export function startBatch(world: World, library: Library, input: { parent: string; items: ReadonlyArray<{ path: string; title: string; into?: string | null }> }): StartBatch {
-  if (input.parent.startsWith("zirma_notes")) return { ok: false, reason: "zirma" };
+  if (inZirma(input.parent)) return { ok: false, reason: "zirma" };
   // "": the top level (the line about it is on Recent); else a page of the user's that is there.
   if (input.parent && !library.read(input.parent) && !library.list().some((page) => page.id === input.parent)) return { ok: false, reason: "gone" };
   if (!input.items.length) return { ok: false, reason: "empty" };
@@ -236,7 +236,13 @@ export function undoBatch(world: World, library: Library, id: string, onMoved?: 
   for (const item of batch.items) {
     if (item.into) { if (item.permit && item.status === "done") undoTidy(world, library, item.permit, onMoved); continue; }
     if (!item.page) continue;
-    try { trashPage(world, library, item.page); pages++; } catch { /* already gone */ }
+    try {
+      trashPage(world, library, item.page);
+      pages++;
+    } catch (error) {
+      // Already gone is what undo wanted; anything else (a disk that refused) is not undone, and says so.
+      if (!(error instanceof LibraryError && error.code === "not_found")) throw error;
+    }
   }
   batch.state = "undone";
   world.tx(() => {

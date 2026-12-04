@@ -189,7 +189,7 @@ async function serveDesk(): Promise<void> {
       } catch (error) {
         outcome = { ok: false, error: error instanceof Error ? error.message : String(error) };
       }
-      await fetch(`${client.base}/api/desktop/requests/${request.id}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(outcome), signal: AbortSignal.timeout(10_000) }).catch(() => {});
+      await logged(fetch(`${client.base}/api/desktop/requests/${request.id}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(outcome), signal: AbortSignal.timeout(10_000) }), "answering a request");
     } catch {
       // The home node is away or older than this: try again in a while.
       await new Promise((resolve) => setTimeout(resolve, 5000));
@@ -339,7 +339,13 @@ async function present(notice: Notice): Promise<boolean> {
 }
 
 function acknowledge(id: string): void {
-  client.post(`/api/notices/${id}/acknowledge`, {}).catch(() => {});
+  void logged(client.post(`/api/notices/${id}/acknowledge`, {}), "acknowledging a notice");
+}
+
+/** Lets `work` fail with a line in the log, for a request whose failure the user has nothing to do about here (a
+ * receipt, an answer the home node will ask for again). */
+function logged(work: Promise<unknown>, what: string): Promise<void> {
+  return work.then(() => undefined, (error: unknown) => console.warn(`[zirma] ${what} failed:`, error instanceof Error ? error.message : error));
 }
 
 async function greet(notice: Notice, preferredName: string | null): Promise<void> {
@@ -460,7 +466,12 @@ function followLocale(state: StateResponse): void {
 let refreshAgain = false;
 function refresh(): Promise<void> {
   if (refreshing) { refreshAgain = true; return refreshing; }
-  refreshing = client.state().then((state) => { followLocale(state); followVoice(state); dockBadge(state); return handleNotices(state); }).catch(() => {}).finally(() => {
+  // The home node not answering is expected (it restarts, the Mac sleeps): the next change reads again. A failure in
+  // what is done with the state is a bug, and is logged.
+  refreshing = client.state().then(
+    (state) => { followLocale(state); followVoice(state); dockBadge(state); return handleNotices(state); },
+    () => undefined,
+  ).catch((error: unknown) => console.error("[zirma] handling the state failed:", error)).finally(() => {
     refreshing = null;
     if (refreshAgain) { refreshAgain = false; void refresh(); }
   });

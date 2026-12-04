@@ -2,14 +2,13 @@
 import { useMemo, useState } from "react";
 import { PHONE } from "../../shell/layout.ts";
 import { addDays, addMonths, dayDiff, firstOf, mondayOf } from "./model.ts";
+import { stored, store } from "../../stored.ts";
 
 export type View = "today" | "week" | "month";
 const VIEW_KEY = "zirma.calendar.view";
 function savedView(): View {
-  try {
-    const saved = localStorage.getItem(VIEW_KEY);
-    if (saved === "today" || saved === "week" || saved === "month") return saved;
-  } catch { /* use the device default */ }
+  const saved = stored(VIEW_KEY);
+  if (saved === "today" || saved === "week" || saved === "month") return saved;
   return window.matchMedia(PHONE).matches ? "today" : "week";
 }
 
@@ -57,7 +56,7 @@ export function usePeriod(today: string): Period {
       if (next === "month") setMonth(firstOf(day ?? (here ? today : addDays(week, 3))));
       if (next === "week") setWeek(mondayOf(day ?? (here ? today : month)));
       setView(next);
-      try { localStorage.setItem(VIEW_KEY, next); } catch { /* this view only */ }
+      store(VIEW_KEY, next);
     },
     step: (n) => (view === "month" ? setMonth(addMonths(month, n)) : setWeek(addDays(week, 7 * n))),
     atNow: view === "month" ? month === firstOf(today) : week === mondayOf(today),

@@ -52,7 +52,7 @@ function blocks(list: Block[], tight = false): ReactNode[] {
       case "list": {
         const items = block.items.map((item, index) => (
           <li key={index} data-task={item.checked === undefined ? undefined : item.checked ? "done" : "open"}>
-            {item.checked !== undefined && <span className="md-box" role="img" aria-label={item.checked ? "✓" : "☐"} />}
+            {item.checked !== undefined && <span className="md-box" role="img" aria-label={t(item.checked ? "md.task.done" : "md.task.open")} />}
             {blocks(item.blocks, !block.loose)}
           </li>
         ));

@@ -14,6 +14,7 @@ import { disablePush, enablePush, pushSupport } from "../../notices/push.ts";
 import { quietly } from "../../failure.ts";
 import { useProblem } from "../../shell/Problem.tsx";
 import { failureWhy } from "../../failure.ts";
+import { copyText, type Copied } from "../../shell/CopyButton.tsx";
 
 type Local = Extract<RemoteResponse, { local: true }>;
 
@@ -77,7 +78,7 @@ function DeviceRow({ device, onRevoke, onDev }: { device: DeviceInfo; onRevoke?:
 }
 
 function CopyAddress({ url, label, primary = false }: { url: string; label: string; primary?: boolean }) {
-  const [status, setStatus] = useState<"ready" | "copied" | "manual">("ready");
+  const [status, setStatus] = useState<"ready" | Copied>("ready");
   useEffect(() => {
     if (status !== "copied") return;
     const timer = setTimeout(() => setStatus("ready"), 1500);
@@ -85,12 +86,7 @@ function CopyAddress({ url, label, primary = false }: { url: string; label: stri
   }, [status]);
 
   const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(url);
-      setStatus("copied");
-    } catch {
-      setStatus("manual");
-    }
+    setStatus(await copyText(url));
   };
 
   if (status === "manual") {

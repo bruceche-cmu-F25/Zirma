@@ -12,6 +12,7 @@ import { TidyRules } from "./Tidy.tsx";
 import { useTell } from "../../shell/Tell.tsx";
 import { refusal } from "../../failure.ts";
 import { useProblem } from "../../shell/Problem.tsx";
+import { desktop } from "../../desktop.ts";
 
 export function NotesFolder({ state, local }: { state: StateResponse; local: boolean }) {
   const api = useClient();
@@ -22,7 +23,7 @@ export function NotesFolder({ state, local }: { state: StateResponse; local: boo
   const [error, setError] = useProblem();
   const [said, setSaid] = useState<string | null>(null);
   if (!notes) return null;
-  const compile = notes.compile ?? { enabled: true, daily: "07:30", running: false };
+  const compile = notes.compile;
   const setCompile = async (input: { enabled?: boolean; daily?: string; now?: boolean }) => {
     setSaid(null);
     const answer = await api.op("note.compile", input).catch((reason: unknown) => { setError(reason); return null; });
@@ -41,9 +42,9 @@ export function NotesFolder({ state, local }: { state: StateResponse; local: boo
     else setTyping(null);
   };
   const choose = async () => {
-    const picked = await window.alfredDesktop?.pickFolder?.();
+    const picked = await desktop?.pickFolder?.();
     if (picked) await change(picked);
-    else if (!window.alfredDesktop?.pickFolder) setTyping(root);
+    else if (!desktop?.pickFolder) setTyping(root);
   };
   const reveal = (): void => void addresses.reveal().catch((error: unknown) => tell.failed(error, { retry: reveal }));
   const submit = (event: FormEvent) => { event.preventDefault(); if (typing?.trim()) void change(typing.trim()); };
