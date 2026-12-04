@@ -19,7 +19,7 @@ import { extname, join, normalize, sep } from "node:path";
 import { deviceForToken } from "@zirma/core";
 import type { McpConnectors, ModelAccounts, Skills } from "@zirma/engine-pi";
 import { checkAccess, NEEDS_DEV } from "./access.ts";
-import { COOKIE_MAX_AGE, cookieToken, cookieValue, legacyCookie } from "./cookies.ts";
+import { COOKIE_MAX_AGE, cookieToken, cookieValue, legacyCookie, setCookie } from "./cookies.ts";
 import type { GoogleConnections } from "./google.ts";
 import type { Home } from "./home.ts";
 import type { PushService } from "./push.ts";
@@ -195,8 +195,8 @@ export function createIngressServer(home: Home, options: ServeOptions & { remote
     if (device && !cookieValue(req, DEVICE_COOKIE)) {
       const token = legacyCookie(req, DEVICE_COOKIE)?.value ?? "";
       res.appendHeader("Set-Cookie", [
-        `${DEVICE_COOKIE}=${token}; Path=/; Max-Age=${COOKIE_MAX_AGE}; HttpOnly; Secure; SameSite=Strict`,
-        ...LEGACY_DEVICE_COOKIES.map((name) => `${name}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Strict`),
+        setCookie(DEVICE_COOKIE, token, COOKIE_MAX_AGE),
+        ...LEGACY_DEVICE_COOKIES.map((name) => setCookie(name, "", 0)),
       ]);
     }
     dispatch(home, options, { local: false, device, login }, req, res, url);

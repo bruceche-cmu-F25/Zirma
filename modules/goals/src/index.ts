@@ -28,7 +28,7 @@ function refused(error: unknown): { error: string; code: string } {
 }
 
 export function createGoalsModule(options: GoalsOptions): ZirmaModule {
-  const lang = (world: World): Lang => (userLocale(world) === "zh" ? "zh" : "en");
+  const lang = (world: World): Lang => userLocale(world);
   const notes = (world: World) => options.notes.library(world);
   const snapshot = (world: World): GoalsSnapshot => ({ goals: listGoals(world) });
 

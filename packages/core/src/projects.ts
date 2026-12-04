@@ -55,9 +55,15 @@ export function listProjects(world: World): Project[] {
 }
 
 export function getProject(world: World, id: string): Project {
+  const project = findProject(world, id);
+  if (!project) throw new ProjectError("missing");
+  return project;
+}
+
+/** The project, or null when there is none by that id (removed, or never added). */
+export function findProject(world: World, id: string): Project | null {
   const row = PROJECT_ID.test(id) ? world.db.prepare("SELECT * FROM core_projects WHERE id = ? AND removed_at IS NULL").get(id) : undefined;
-  if (!row) throw new ProjectError("missing");
-  return toProject(row);
+  return row ? toProject(row) : null;
 }
 
 /** Adds a folder (or returns the one already added there). It starts untrusted. */

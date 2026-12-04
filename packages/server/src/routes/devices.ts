@@ -3,7 +3,7 @@
 import { DEVICE_KINDS, DEVICE_SCOPES, requestDevAccess, userLocale, type Device, type DeviceKind, type DeviceScope, type Locale } from "@zirma/core";
 import { Type } from "@zirma/module-kit";
 import type { PairRequest, PushInfo, PushResult, RemoteResponse } from "@zirma/protocol";
-import { COOKIE_MAX_AGE, cookieToken } from "../cookies.ts";
+import { COOKIE_MAX_AGE, cookieToken, setCookie } from "../cookies.ts";
 import type { PushService } from "../push.ts";
 import { DEVICE_COOKIE } from "../remote.ts";
 import { WEB_SESSION_COOKIE } from "../web-lock.ts";
@@ -46,7 +46,7 @@ export const DEVICE_ROUTES = [
       const remote = need(options.remote);
       if (peer.local) throw new HttpError(400, "This machine needs no pairing");
       const { device, token } = remote.pair({ code: body.code, name: body.name, kind: guessKind(body.kind), via: peer.login });
-      res.setHeader("Set-Cookie", `${DEVICE_COOKIE}=${token}; Path=/; Max-Age=${COOKIE_MAX_AGE}; HttpOnly; Secure; SameSite=Strict`);
+      res.setHeader("Set-Cookie", setCookie(DEVICE_COOKIE, token, COOKIE_MAX_AGE));
       return json(200, { device });
     },
   }),
@@ -75,7 +75,7 @@ export const DEVICE_ROUTES = [
     handle(context) {
       const remote = need(context.options.remote);
       remote.revoke(deviceOf(context).id);
-      context.res.setHeader("Set-Cookie", `${DEVICE_COOKIE}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Strict`);
+      context.res.setHeader("Set-Cookie", setCookie(DEVICE_COOKIE, "", 0));
       return json(200, {});
     },
   }),
@@ -94,7 +94,7 @@ export const DEVICE_ROUTES = [
       const lock = need(context.options.remote).webLock;
       const id = deviceOf(context).id;
       const fresh = await lock.unlock(id, context.body.password);
-      if (fresh) context.res.setHeader("Set-Cookie", `${WEB_SESSION_COOKIE}=${fresh}; Path=/; HttpOnly; Secure; SameSite=Strict`);
+      if (fresh) context.res.setHeader("Set-Cookie", setCookie(WEB_SESSION_COOKIE, fresh));
       return json(200, lock.status(id, fresh ?? ""));
     },
   }),
