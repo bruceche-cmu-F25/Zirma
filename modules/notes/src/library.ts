@@ -7,7 +7,7 @@
  * Another app writing in that moment is the one race left, and the displaced file is kept for it (rule 5). */
 import { createHash, randomBytes } from "node:crypto";
 import {
-  existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync,
+  existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, unlinkSync, writeFileSync,
 } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 
@@ -299,17 +299,19 @@ export class Library {
   }
 
   /** Moves a page and its sub-pages into `.trash/<when>/`. Returns where, for putting it back. */
-  trash(id: string): string {
+  trash(id: string, options: { pageOnly?: boolean } = {}): string {
     const stamp = new Date().toISOString().replace(/[:.]/g, "-");
     const place = join(TRASH_DIR, `${stamp} ${randomBytes(3).toString("hex")}`);
     const into = join(this.root, place);
     const file = this.file(id), folder = this.folder(id);
     const hasFile = existsSync(file), hasFolder = existsSync(folder);
-    if (!hasFile && !hasFolder) throw new LibraryError("not_found", `No page ${id}`);
+    if (!hasFile && (!hasFolder || options.pageOnly)) throw new LibraryError("not_found", `No page ${id}`);
+    // Page-only undo leaves descendants in place. Removing an empty folder also keeps the normal restore path usable.
+    if (options.pageOnly && hasFolder) rmdirSync(folder);
     mkdirSync(into, { recursive: true });
     const name = titleOf(id);
     if (hasFile) renameSync(file, join(into, `${name}.md`));
-    if (hasFolder) renameSync(folder, join(into, name));
+    if (hasFolder && !options.pageOnly) renameSync(folder, join(into, name));
     return place;
   }
 

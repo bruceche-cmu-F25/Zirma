@@ -70,6 +70,8 @@ export interface TidyState {
   pasted?: boolean;
   own?: number;
   altered?: number;
+  /** The held result has citations that could not be resolved. */
+  sourceProblem?: boolean;
   /** `explain`: a file explained on a page of its own (notes-study.md 4.4); then `altered` (held) counts the lines
    * that still had no source. */
   mode?: "explain";
@@ -94,8 +96,10 @@ export interface BatchState {
   pages: string[];
   /** Each file in the queue, in order: what it is called, its page once there is one, whether it is merged into a page
    * of the user's, and where it stands (with why, when it failed). */
-  items: Array<{ title: string; file: string; page: string | null; merge: boolean; status: "waiting" | "working" | "done" | "held" | "failed" | "kept"; why?: "gone" | "page" | "run" }>;
+  items: Array<{ title: string; file: string; page: string | null; merge: boolean; status: "waiting" | "working" | "done" | "held" | "failed" | "kept"; why?: "gone" | "page" | "run"; undo?: "done" | "conflict" }>;
 }
+
+export type UndoBatchAnswer = { ok: true; pages: number } | { ok: false; pages: number; conflicts: string[] } | { ok: false };
 
 /** What POST /api/notes/tidy answers. `web_off`: the page is only a web address and the web is switched off. */
 export type TidyStart =

@@ -484,10 +484,12 @@ export function wordsMatch(table: string, columns: readonly string[], query: str
 
 /** Words searched for in titles and in the words of pages. A term of three characters or more uses the trigram
  * index; a shorter one ("会议") is a plain match on the same words (research 3.4: trigrams cannot find it). */
-export function searchPages(world: World, query: string, limit = 20): SearchHit[] {
+export function searchPages(world: World, query: string, limit = 20, pages?: ReadonlySet<string>): SearchHit[] {
   const match = wordsMatch("note_text", ["title", "body"], query);
   if (!match) return [];
-  const rows = world.db.prepare(`SELECT id, title, body FROM note_text WHERE ${match.where} LIMIT ?`).all(...match.params, limit * 3);
+  const scope = pages ? " AND id IN (SELECT value FROM json_each(?))" : "";
+  const rows = world.db.prepare(`SELECT id, title, body FROM note_text WHERE (${match.where})${scope} LIMIT ?`)
+    .all(...match.params, ...(pages ? [JSON.stringify([...pages])] : []), limit * 3);
   const lower = match.terms.map((term) => term.toLowerCase());
   return rows
     .map((row) => {
@@ -644,8 +646,8 @@ export function movePage(world: World, library: Library, input: { id: string; ti
 }
 
 /** Moves a page and its sub-pages to the library's trash. */
-export function trashPage(world: World, library: Library, id: string): { place: string } {
-  const place = library.trash(id);
+export function trashPage(world: World, library: Library, id: string, options?: { pageOnly?: boolean }): { place: string } {
+  const place = library.trash(id, options);
   world.tx(() => {
     indexLibrary(world, library);
     // A page of Zirma's the user deleted: Zirma does not keep that subject again (notes-two-layers.md 4.4).
