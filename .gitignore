@@ -8,3 +8,5 @@ dist/
 .claude/
 # A throwaway home node with a scripted engine, for looking at the UI without model calls.
 packages/server/.ui-demo.ts
+# What a script writes to a path built from an unset variable; never kept.
+/undefined/

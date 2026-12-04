@@ -13,7 +13,7 @@ import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import webpush from "web-push";
-import { isSession, listDevices, userLocale, type DeviceScope, type Outlet, type World } from "@zirma/core";
+import { isSession, listDevices, readJsonFile, userLocale, type DeviceScope, type Outlet, type World } from "@zirma/core";
 import { getAssistant, translate, type Key } from "@zirma/words/dict";
 import { inboxTarget, inboxUrl, outboundWhat, pageUrl, reminderPage, reminderText } from "@zirma/words/notice";
 import { plainText } from "@zirma/words/markdown";
@@ -154,10 +154,8 @@ export class PushService {
     this.#options = options;
     this.#file = join(options.dataDir, "push.json");
     this.#send = options.send ?? defaultSender;
-    try {
-      const stored = JSON.parse(readFileSync(this.#file, "utf8")) as { subscriptions?: Subscriptions };
-      this.#subscriptions = stored.subscriptions ?? {};
-    } catch { /* first start */ }
+    const stored = readJsonFile(this.#file) as { subscriptions?: Subscriptions } | undefined;
+    this.#subscriptions = stored?.subscriptions ?? {};
   }
 
   /** Made once and kept; the private half never leaves the secret store and this process. */

@@ -43,6 +43,15 @@ test("the credential store keeps every provider in one secret and serialises cha
   assert.equal(await other.read("counter"), undefined);
 });
 
+test("an unreadable credential entry is kept aside, so signing in again cannot write over it", async () => {
+  const t = setup();
+  await t.secrets.set("models", "{cut off");
+  assert.equal(await t.store.read("anthropic"), undefined);
+  await t.store.modify("openai", async () => ({ type: "api_key", key: "k" }));
+  assert.equal(await t.secrets.get("models.unreadable"), "{cut off");
+  assert.deepEqual(await t.store.list(), [{ providerId: "openai", type: "api_key" }]);
+});
+
 function readSecrets(dataDir: string): string {
   return readFileSync(join(dataDir, "secrets.json"), "utf8");
 }

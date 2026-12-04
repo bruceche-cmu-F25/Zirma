@@ -17,6 +17,8 @@ export type CredentialStore = NonNullable<NonNullable<Parameters<typeof ModelRun
 export type Credential = NonNullable<Awaited<ReturnType<CredentialStore["read"]>>>;
 
 const ENTRY = "models";
+/** Where an entry that could not be read is kept. */
+const UNREADABLE = "models.unreadable";
 const LOCK_STALE_MS = 30_000;
 const LOCK_WAIT_MS = 15_000;
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -33,6 +35,7 @@ export function createCredentialStore(options: CredentialStoreOptions): Credenti
   const lockPath = join(options.lockDir, "models.lock");
   const cacheMs = options.cacheMs ?? 2000;
   let cache: { at: number; data: Record<string, Credential> } | null = null;
+  let keptAside: string | null = null;
   // Calls in this process take turns, then the lock directory serialises processes.
   let queue: Promise<unknown> = Promise.resolve();
 
@@ -41,7 +44,13 @@ export function createCredentialStore(options: CredentialStoreOptions): Credenti
     const raw = await options.secrets.get(ENTRY);
     let data: Record<string, Credential> = {};
     if (raw) {
-      try { data = JSON.parse(raw) as Record<string, Credential>; } catch { /* unreadable: treated as empty */ }
+      try {
+        data = JSON.parse(raw) as Record<string, Credential>;
+      } catch {
+        // Kept under its own name before the entry is read as empty, so the next save cannot write over it.
+        if (raw !== keptAside) await options.secrets.set(UNREADABLE, raw);
+        keptAside = raw;
+      }
     }
     cache = { at: Date.now(), data };
     return data;

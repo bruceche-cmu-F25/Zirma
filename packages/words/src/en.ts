@@ -1255,7 +1255,7 @@ export const en: Record<keyof typeof zh, string> = {
   "links.folder.pick": "Select another place to group them, or select a folder to move into.",
   "links.folder.drag": "Drag between places to reorder, or onto another place to group. Select a tile for more actions.",
   "links.place.add": "Add",
-  "links.place.url": "Address, e.g. canvas.cmu.edu",
+  "links.place.url": "Address, e.g. github.com",
   "links.place.nameNew": "Name (optional)",
   "links.place.name": "Name of “{title}”",
   "links.place.left": "Move “{title}” earlier",
