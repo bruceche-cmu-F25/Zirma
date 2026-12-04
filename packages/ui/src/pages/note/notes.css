@@ -83,7 +83,7 @@ button.nt-head-icon:hover { background: var(--wash); }
 
 /* The editor */
 .nt-editor { min-height: 160px; }
-.nt-doc { outline: none; font-size: 1rem; line-height: 1.65; color: var(--ink); white-space: pre-wrap; word-break: break-word; padding-bottom: 80px; min-height: 14em; }
+.nt-doc { outline: none; font-size: 1rem; line-height: 1.65; color: var(--ink); white-space: pre-wrap; tab-size: 4; word-break: break-word; padding-bottom: 80px; min-height: 14em; }
 .nt-doc > * { margin: 0; }
 .nt-doc p { min-height: 1.65em; padding: 2px 0; }
 .nt-doc h2, .nt-doc h3, .nt-doc h4 { margin: 18px 0 2px; font-weight: 650; line-height: 1.35; }
@@ -318,13 +318,16 @@ button.nt-head-icon:hover { background: var(--wash); }
 .nt-table-bar { position: absolute; z-index: 20; display: flex; flex-wrap: wrap; max-width: 100%; gap: 4px; transform: translateY(-100%); }
 .nt-table-bar button { height: 24px; padding: 0 8px; border-radius: 6px; background: var(--raise); box-shadow: 0 0 0 1px var(--line); color: var(--copy); font-size: .75rem; }
 .nt-table-bar button:hover { color: var(--ink); background: var(--wash); }
+/* The gutter the handle sits in still counts as the editor, so the pointer can cross the gap to the handle without
+ * the handle going away (mouseleave on .nt-editor-wrap hides it). */
+.nt-editor-wrap::before { content: ""; position: absolute; top: 0; bottom: 0; left: -56px; width: 56px; }
 .nt-handle { position: absolute; left: -52px; z-index: 10; display: flex; align-items: center; gap: 1px; height: 26px; }
 .nt-handle button, .nt-grip { width: 22px; height: 24px; display: grid; place-items: center; border-radius: 6px; color: var(--muted); font-size: 1rem; line-height: 1; }
 .nt-grip { cursor: grab; }
 .nt-grip svg { width: 16px; height: 16px; fill: currentColor; stroke: none; }
 .nt-handle button:hover, .nt-grip:hover { background: var(--wash); color: var(--ink); }
-@container page (max-width: 720px) { .nt-handle { display: none; } }
-@media (hover: none) { .nt-handle { display: none; } }
+@container page (max-width: 720px) { .nt-handle, .nt-editor-wrap::before { display: none; } }
+@media (hover: none) { .nt-handle, .nt-editor-wrap::before { display: none; } }
 
 /* Tables and callouts in a page */
 .nt-doc .nt-table { margin: 8px 0; overflow-x: auto; }
