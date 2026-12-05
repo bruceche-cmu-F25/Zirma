@@ -1,5 +1,5 @@
 /*
-  Zirma colour tokens: the app (packages/ui) and the prototypes (prototype/tokens.css links here) use this one file.
+  Zirma tokens (colour and motion): the app (packages/ui) and the prototypes (prototype/tokens.css links here) use this one file.
   Background and choices: docs/research/visual-style.md.
 
   After Linear's theme generator: a theme is a few inputs, and every token is derived from them in OKLCH.
@@ -13,6 +13,14 @@
 
   Use: put data-theme="paper|graphite|mist|night" and data-scheme="light|dark" on any element.
 */
+
+/* ── Motion ── docs/design/style.md §9. One curve for the UI; the other two are the figure's, a body with weight.
+   Here rather than in styles.css because the Mac app's figure window (presence.css) loads only this file. */
+:root {
+  --ease: cubic-bezier(.23, 1, .32, 1);           /* fast out, slow stop: everything that enters, leaves or changes */
+  --ease-fall: cubic-bezier(.55, 0, .75, .2);     /* the figure sinking away, as if by weight; never on UI */
+  --ease-spring: cubic-bezier(.34, 1.56, .64, 1); /* the figure's bounce: a hop, a grow; never on UI */
+}
 
 /* ── Inputs ── */
 :root, [data-theme] { --h: 75; --c: .009; --ah: 268; --ac: .15; }            /* 纸 paper (default) */
@@ -112,7 +120,7 @@
    neighbours in this order stay apart for colour-blind readers (ΔE ≥ 13) and everyone else (ΔE ≥ 19), in both modes.
    Any two together (a week view) can get close, e.g. blue↔violet, so every category also shows its name.
    Red is not a category: it means now / danger. Amber is not either: it means "needs you". */
-[data-k="blue"]   { --k: 250; --k-sl: .60; --k-sd: .62; }
+[data-k="blue"]   { --k: 228; --k-sl: .60; --k-sd: .62; }   /* a sky blue, kept apart from Zirma's indigo (268) */
 [data-k="green"]  { --k: 142; --k-sl: .62; --k-sd: .63; }
 [data-k="violet"] { --k: 300; --k-sl: .58; --k-sd: .62; }
 [data-k="orange"] { --k: 45;  --k-sl: .63; --k-sd: .63; }
@@ -124,16 +132,16 @@
 [data-k="now"]    { --k: 25;  --k-sl: .60; --k-sd: .66; --k-c: .19; }   /* now / danger */
 
 [data-k] {
-  --k-solid: oklch(var(--k-sl, .6) var(--k-c, .15) var(--k, 250));
-  --k-fill: oklch(.955 .035 var(--k, 250));
-  --k-text: oklch(.45 .13 var(--k, 250));
-  --k-line: oklch(.84 .07 var(--k, 250));
+  --k-solid: oklch(var(--k-sl, .6) var(--k-c, .15) var(--k, 228));
+  --k-fill: oklch(.955 .035 var(--k, 228));
+  --k-text: oklch(.45 .13 var(--k, 228));
+  --k-line: oklch(.84 .07 var(--k, 228));
 }
 [data-scheme="dark"] [data-k], [data-scheme="dark"][data-k] {
-  --k-solid: oklch(var(--k-sd, .62) var(--k-c, .13) var(--k, 250));
-  --k-fill: oklch(.31 .055 var(--k, 250));
-  --k-text: oklch(.87 .085 var(--k, 250));
-  --k-line: oklch(.47 .09 var(--k, 250));
+  --k-solid: oklch(var(--k-sd, .62) var(--k-c, .13) var(--k, 228));
+  --k-fill: oklch(.31 .055 var(--k, 228));
+  --k-text: oklch(.87 .085 var(--k, 228));
+  --k-line: oklch(.47 .09 var(--k, 228));
 }
 /* Zirma and neutral reuse the roles with their own colours. */
 [data-k="zirma"], [data-scheme="dark"] [data-k="zirma"] { --k-solid: var(--alf); --k-fill: var(--alf-soft); --k-text: var(--alf); --k-line: color-mix(in oklch, var(--alf) 50%, transparent); }

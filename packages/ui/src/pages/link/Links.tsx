@@ -11,13 +11,12 @@
 import { useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Area } from "@zirma/protocol";
-import type { LinksSnapshot } from "@zirma/module-links/types";
+import type { LinkOp, LinksSnapshot } from "@zirma/module-links/types";
 import { counts, inNode, isRecent, linkTree, type Item } from "./linkTree.ts";
 import { TreeNav } from "./LinksTree.tsx";
 import { PlaceCard } from "./LinkRows.tsx";
 import { ImportBookmarks } from "./LinkImport.tsx";
 import { Pop } from "../../shell/Pop.tsx";
-import { useOp } from "./linkControls.tsx";
 import { Places } from "./Places.tsx";
 import { AutoFileLine, useAutoFile } from "./LinkAutoFile.tsx";
 import { t } from "../../i18n/index.ts";
@@ -37,6 +36,7 @@ import "./links-page.css";
 import "./links-tree.css";
 import { useProblem } from "../../shell/Problem.tsx";
 import { storedJson, storeJson } from "../../stored.ts";
+import { useRun } from "../../shell/useRun.ts";
 
 const TREE_HIDDEN_KEY = "zirma.links.treeHidden";
 
@@ -45,7 +45,7 @@ const TREE_HIDDEN_KEY = "zirma.links.treeHidden";
 export function Links({ snapshot, fresh, areas, focus, onFocused, side }: { snapshot: LinksSnapshot | undefined; fresh: ReadonlySet<string>; areas: Area[]; focus?: string | null; onFocused?(): void; side?: HTMLElement | null }) {
   const { places = [], folders = [], clips = [], topics = [] } = snapshot ?? {};
   const [error, setError] = useProblem();
-  const op = useOp(setError);
+  const op = useRun<LinkOp>(setError);
   const { say } = useTell();
   const sayText = (text: string) => say({ text });
 

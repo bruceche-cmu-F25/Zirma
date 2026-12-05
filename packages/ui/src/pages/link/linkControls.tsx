@@ -1,7 +1,4 @@
 import { useState, type ReactNode } from "react";
-import type { LinkOp } from "@zirma/module-links/types";
-import { useClient } from "../../client.tsx";
-import { refusal } from "../../failure.ts";
 
 export function linkFileUrl(key?: string) {
   return key ? "/api/modules/link/files/" + encodeURIComponent(key) : undefined;
@@ -14,20 +11,4 @@ export function SiteIcon({ icon, fallback }: { icon: string | undefined; fallbac
   const src = linkFileUrl(icon);
   if (!icon || broken) return <>{fallback}</>;
   return <img className="lk-icon" src={src} alt="" loading="lazy" decoding="async" onError={() => setBroken(true)} />;
-}
-
-/** Runs a module operation; an `{ error }` answer is shown like a failure. */
-export function useOp(onError: (problem: unknown) => void) {
-  const api = useClient();
-  const [busy, setBusy] = useState(false);
-  const run = (op: LinkOp, input: unknown, then?: (result: unknown) => void) => {
-    setBusy(true);
-    onError(null);
-    return api.op(op, input).then((response) => {
-      const result = response.result as { error?: string; code?: string } | null;
-      if (result && typeof result.error === "string") onError(refusal(result));
-      else then?.(result);
-    }).catch((reason: unknown) => onError(reason)).finally(() => setBusy(false));
-  };
-  return { busy, run };
 }

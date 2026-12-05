@@ -63,6 +63,8 @@ export interface PageDef<S = unknown> {
   side?: boolean;
   /** A number for the sidebar, or nothing. */
   badge?(snapshot: S, state: StateResponse): number | undefined;
+  /** The badge counts things waiting on you (amber on the phone's dock); without it, it is only how many there are. */
+  badgeWaits?: boolean;
   /** A small mark beside the name: something new waits to be read there (Chats: a reply not yet read). */
   dot?(snapshot: S, state: StateResponse): boolean;
   /** One plain line under the page title: the facts. It also tells Zirma what you were looking at when you ask. */

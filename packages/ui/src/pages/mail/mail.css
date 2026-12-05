@@ -61,9 +61,10 @@
 .mail-list-face { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; }
 /* On a phone a row is swiped leftwards to archive it (swipe.ts): it slides off the green underneath, then folds away. */
 .mail-list-entry[data-swipe] { position: relative; display: grid; grid-template-rows: 1fr; overflow: hidden; border-radius: 10px; touch-action: pan-y; transition: grid-template-rows .22s ease .12s; }
-.mail-list-entry[data-swipe] > .mail-list-face { position: relative; z-index: 1; min-height: 0; background: var(--bg); transition: transform .2s ease; }
+.mail-list-entry[data-swipe] > .mail-list-face { position: relative; z-index: 1; min-height: 0; background: var(--bg); transition: transform 200ms var(--ease); }
 .mail-list-entry[data-swipe] > .mail-list-face[data-dragging] { transition: none; }
 .mail-list-entry[data-gone] { grid-template-rows: 0fr; }
+@media (prefers-reduced-motion: reduce) { .mail-list-entry[data-swipe], .mail-list-entry[data-swipe] > .mail-list-face { transition: none; } }
 .mail-swipe-under { position: absolute; inset: 0; display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding-right: 18px; background: var(--k-fill); color: var(--k-text); font-size: .8125rem; font-weight: 600; transition: background .15s, color .15s; }
 .mail-list-entry[data-armed] .mail-swipe-under, .mail-list-entry[data-gone] .mail-swipe-under { background: var(--k-solid); color: oklch(.985 0 0); }
 .mail-message-action { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 32px; padding: 2px 8px; border-radius: 7px; color: var(--copy); font-size: .8125rem; }

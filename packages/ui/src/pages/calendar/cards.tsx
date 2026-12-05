@@ -1,6 +1,5 @@
 /** What opens over the calendar, one at a time: an event's details, the event being typed, the question before a delete. */
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { createPortal } from "react-dom";
+import { useState, type FormEvent } from "react";
 import type { CalendarEvent, CalendarOp, CalendarPending } from "@zirma/module-calendar/types";
 import { useClient } from "../../client.tsx";
 import { Linked, OutLink } from "../../markdown/Linked.tsx";
@@ -9,21 +8,6 @@ import { calendarRefusal } from "../../shell/calendarRefusal.ts";
 import { Select } from "../../shell/Select.tsx";
 import { addDays, key, clock, minutesIn, dayDiff, draftWhen, eventWhen, sameWhen, whenText, type Shown, type Draft, type Target } from "./model.ts";
 import { useProblem } from "../../shell/Problem.tsx";
-
-/** What opens over the calendar: a card in the middle of the window, the page blurred behind it. One event's details,
- * the event being typed, and the question before a delete are all shown this way, one at a time in the same place.
- * Escape, or a click beside the card, puts it away. */
-export function Pop({ onClose, children }: { onClose(): void; children: ReactNode }) {
-  useEffect(() => {
-    const escape = (press: KeyboardEvent) => { if (press.key === "Escape" && !press.isComposing) onClose(); };
-    document.addEventListener("keydown", escape);
-    return () => document.removeEventListener("keydown", escape);
-  });
-  return createPortal(
-    <div className="ev-pop" role="presentation" onMouseDown={(down) => { if (down.target === down.currentTarget) onClose(); }}>{children}</div>,
-    document.body,
-  );
-}
 
 export function EventCard({ event, onClose, onEdit, onDelete, onSay }: { event: Shown; onClose(): void; onEdit?: () => void; onDelete?: () => void; onSay?: () => void }) {
   const api = useClient();
