@@ -1,6 +1,6 @@
 # 014 — 蓝色和 Zirma 的靛蓝分开（先出原型，由维护者选）
 
-- **Status**: 原型已做（`prototype/page-colours.html`），等维护者选定
+- **Status**: DONE（2026-12-05 选定：蓝 228，笔记图标黄色）
 - **Commit**: d807af3
 - **Severity**: LOW
 - **Category**: 视觉语义

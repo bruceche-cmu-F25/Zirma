@@ -1045,7 +1045,7 @@ html.desktop .dev-drag { display: block; position: absolute; inset: 0 0 auto; he
 .source-bar > span { min-width: 0; }
 
 /* A calendar of the user's own has a colour per series: its mark shows three of them. */
-.mark[data-varied] { background: conic-gradient(oklch(.6 .15 250) 0 33.3%, oklch(.63 .15 45) 0 66.6%, oklch(.62 .15 142) 0); }
+.mark[data-varied] { background: conic-gradient(oklch(.6 .15 228) 0 33.3%, oklch(.63 .15 45) 0 66.6%, oklch(.62 .15 142) 0); }
 .ev-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
 .ev-card-links { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 16px; }
 .ev-card-links a, .ev-card-links button.link { color: var(--alf); text-decoration-color: color-mix(in oklch, currentColor 35%, transparent); }

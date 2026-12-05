@@ -2,7 +2,7 @@
 
 2026-12-05 对 Zirma 界面（`packages/ui`）做了一次视觉和动效评审，这里是评审找出的问题对应的修复方案，每个问题一份。每份都是独立的：交给任何一个代理（包括便宜的模型）都能照着做，不需要看评审的对话。
 
-方案写于提交 `d807af3`。2026-12-05 在分支 `fix/motion-review` 上全部做完，014 只做了原型 `prototype/page-colours.html`，颜色还没改。做完后变基到 `9a7d3bc`：#187 把 `Todos.tsx` 拆成了几个文件，所以 009 和 016 的改动现在在 `pages/todo/parts.tsx`（勾选）、`ByDay.tsx`、`Board.tsx`、`Todos.tsx` 和 `shell/useRun.ts`（失败回调）里，方案里引用的 `Todos.tsx` 行号是拆分前的。动手前先对照方案里贴的代码，代码已经变了的话，按方案里的要求 STOP。
+方案写于提交 `d807af3`。2026-12-05 在分支 `fix/motion-review` 上全部做完，014 先做了原型 `prototype/page-colours.html`，选定蓝 228、笔记图标黄色后改进了 `tokens.css` 和笔记页。做完后变基到 `9a7d3bc`：#187 把 `Todos.tsx` 拆成了几个文件，所以 009 和 016 的改动现在在 `pages/todo/parts.tsx`（勾选）、`ByDay.tsx`、`Board.tsx`、`Todos.tsx` 和 `shell/useRun.ts`（失败回调）里，方案里引用的 `Todos.tsx` 行号是拆分前的。动手前先对照方案里贴的代码，代码已经变了的话，按方案里的要求 STOP。
 
 ## 一览
 
@@ -21,7 +21,7 @@
 | [011](011-chip-row-edge-fade.md) | 横向建议条右边缘渐隐 | 低 | 视觉提示 | DONE |
 | [012](012-palette-paper-scrim.md) | ⌘K 背后用纸色加模糊 | 低 | 视觉一致性 | DONE |
 | [013](013-dock-badge-amber-only-when-waiting.md) | 手机底栏只有"等你"的数字用琥珀色 | 低 | 视觉语义 | DONE |
-| [014](014-page-colours-blue-vs-zirma.md) | 蓝色和 Zirma 靛蓝分开（先出原型） | 低 | 视觉语义 | 原型已做，等维护者选 |
+| [014](014-page-colours-blue-vs-zirma.md) | 蓝色和 Zirma 靛蓝分开（先出原型） | 低 | 视觉语义 | DONE（蓝 228，笔记黄） |
 | [015](015-now-line-clear-of-hour-labels.md) | 时间轴红线不压整点数字 | 低 | 叠字 | DONE |
 | [016](016-todo-add-clears-at-once.md) | 待办添加行回车即清空，不丢字 | 中 | 交互 bug | DONE |
 | [017](017-notes-new-page-focus-title.md) | 笔记新建页光标直接在标题里 | 低 | 交互 bug | DONE |

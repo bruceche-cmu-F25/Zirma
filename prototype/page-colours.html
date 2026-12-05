@@ -1,6 +1,8 @@
 <!doctype html>
 <!--
   Zirma: page colours. A prototype: no build step, sample data, nothing is sent anywhere (docs/plans/014).
+  Chosen 2026-12-05: blue 228 and a yellow Notes icon, now in tokens.css and the notes page; the strip still shows
+  what they replaced.
   The area blue (hue 250) sits next to Zirma's indigo (268; 252 in the mist theme), so Today and Chats (Zirma's
   colour) and Todos (blue) look alike in the sidebar and the phone's dock, and a "work" todo's ring reads as
   something Zirma did. The Notes icon is amber, which otherwise only means "waits on you".
@@ -118,11 +120,11 @@ const PAGES = [
 ];
 const DOCK = [["menu", null], ["home", "zirma"], ["inbox", "warm"], ["cal", "now"], ["todo", "@todo"], ["chat", "zirma"]];
 
-const state = { blue: 250, todo: "blue", note: "warm", theme: "paper", scheme: "light" };
+const state = { blue: 228, todo: "blue", note: "yellow", theme: "paper", scheme: "light" };
 const CHOICES = [
-  ["蓝的色相", "blue", [[250, "250 现在"], [238, "238"], [228, "228"]]],
+  ["蓝的色相", "blue", [[228, "228 现在"], [238, "238"], [250, "250 原来"]]],
   ["待办图标", "todo", [["blue", "蓝 现在"], ["orange", "橙"], ["teal", "青"], ["pink", "粉"]]],
-  ["笔记图标", "note", [["warm", "琥珀 现在"], ["orange", "橙"], ["yellow", "黄"], ["pink", "粉"]]],
+  ["笔记图标", "note", [["yellow", "黄 现在"], ["warm", "琥珀 原来"], ["orange", "橙"], ["pink", "粉"]]],
   ["主题", "theme", [["paper", "纸"], ["graphite", "石"], ["mist", "雾"], ["night", "夜"]]],
   ["明暗", "scheme", [["light", "浅"], ["dark", "深"]]],
 ];
