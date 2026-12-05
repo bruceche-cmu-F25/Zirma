@@ -8,7 +8,7 @@ import { useClient } from "../../client.tsx";
 import { notesAddresses } from "./addresses.ts";
 import { t } from "../../i18n/index.ts";
 import { snapshotOf } from "../../modules.ts";
-import { TidyRules } from "./Tidy.tsx";
+import { OldRules, Starters } from "./StartSettings.tsx";
 import { useTell } from "../../shell/Tell.tsx";
 import { refusal } from "../../failure.ts";
 import { useProblem } from "../../shell/Problem.tsx";
@@ -75,15 +75,14 @@ export function NotesFolder({ state, local }: { state: StateResponse; local: boo
         <p className="set-note" role={error ? "alert" : undefined}>{error ?? t("notes.folder.note")}</p>
       </div>
     </section>
-    {/* How Zirma writes in the pages: the ways to start one, how it explains, how it tidies (notes-interaction.md §5). */}
+    {/* Starting a page (writing-style.md v0.4): the ways to start one are all there is to set; a page is changed by
+        talking on it. Words on writing saved before v0.4 still count, and can be read and removed here. */}
     <section className="set-group" aria-labelledby="settings-notes-writing">
       <header className="set-group-head"><h3 id="settings-notes-writing">{t("notes.set.writing")}</h3></header>
       <div className="set-rows">
         {/* The ways to start a page, offered on an empty page and above the input (notes-agent.md §3.3b). */}
-        <div className="set-row set-notes-rules"><TidyRules id="notes-starters" kind="starters" plain="set-button ghost" primary="set-button" /></div>
-        <div className="set-row set-notes-rules"><TidyRules id="notes-explain-rules" kind="explain" plain="set-button ghost" primary="set-button" /></div>
-        {/* How a pasted page is tidied into a note: the user's own text (docs/design/notes-zirma.md 2.3). */}
-        <div className="set-row set-notes-rules"><TidyRules plain="set-button ghost" primary="set-button" /></div>
+        <Starters />
+        <OldRules />
       </div>
     </section>
     {/* Zirma's own pages, kept from yours (notes-two-layers.md). */}

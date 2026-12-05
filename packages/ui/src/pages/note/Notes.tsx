@@ -21,7 +21,7 @@ import { PageGlyph } from "./pageIcons.tsx";
 import { CheatSheet } from "./CheatSheet.tsx";
 import { KeptView } from "./KeptView.tsx";
 import { NORMAL_TEXT_WIDTH, TextWidthBar, useTextWidth } from "./TextWidth.tsx";
-import { fileName, TidyLine, TidyRules, worthTidying, type Pasted } from "./Tidy.tsx";
+import { fileName, TidyLine, worthTidying, type Pasted } from "./Tidy.tsx";
 import { SlideCard, StudyBar, useStudy } from "./Study.tsx";
 import { BatchCard, BatchLine, useBatch } from "./Batch.tsx";
 import { guessTitle } from "./study.ts";
@@ -255,7 +255,6 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
   const touched = useRef(new Set<string>());
   const [choose, setChoose] = useState<{ name: string; pages: NotePage[] } | null>(null);
   /** The rules shown in a sheet over the page: for tidying, or for explaining a file. */
-  const [rulesOpen, setRulesOpen] = useState<"tidy" | "explain" | null>(null);
   /** Words pasted onto Recent, for the page made for them. */
   const pending = useRef<{ page: string; text: string } | null>(null);
 
@@ -500,7 +499,6 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
       answer = await notes.tidy({
         library: detail.library, id, fp,
         ...(offered?.file ? { material: offered.file.path } : {}), ...(offered?.added !== undefined ? { pasted: offered.added } : {}),
-        ...(offered?.again ? { again: true } : {}),
       });
     } catch (error) {
       setStarting(null);
@@ -516,7 +514,6 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
     setStarting(null);
     if (answer.reason === "web_off") { offer(id, null); tidying.setNote({ page: id, text: t("notes.tidy.webOff") }); }
     else if (answer.reason === "unreadable" && offered?.file) { offer(id, null); tidying.setNote({ page: id, text: t("notes.study.unreadable", { name: offered.file.name }) }); }
-    else if (answer.reason === "own") { offer(id, null); tell.say({ text: t("notes.study.againOwn") }); }
     else tell.say({ text: t(answer.reason === "changed" ? "notes.tidy.changed" : "notes.failed") });
   });
 
@@ -836,7 +833,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
         onRetidy={() => { setPutFor(null); void tidyNow({ chars: 0, link: false }); }}
         onUndo={() => void undoPut(putFor)} onClose={() => setPutFor(null)} />
     : madeFor?.page === at ? <TidyLine kind="made" pasted={madeFor.pasted} onUndo={() => void unmake()} onClose={() => setMadeFor(null)} />
-    : offers[at] ? <TidyLine kind="offer" pasted={offers[at]} first={!snapshot?.tidied} busy={!!starting} onTidy={() => void tidyNow()} onSkip={() => offer(at, null)} onRules={(kind) => setRulesOpen(kind)} onExplainNew={() => void explainNew()} />
+    : offers[at] ? <TidyLine kind="offer" pasted={offers[at]} first={!snapshot?.tidied} busy={!!starting} onTidy={() => void tidyNow()} onSkip={() => offer(at, null)} onExplainNew={() => void explainNew()} />
     : null;
   // A batch of files put on this page (notes-study.md 4): its line, above the tidying's.
   const batchHere = at ? (snapshot?.batches ?? []).findLast((one) => one.page === at) : undefined;
@@ -1065,8 +1062,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
                 <KeptView detail={detail} onSource={(id, words) => void openPage(id, words)} onReject={(index, words) => void rejectLine(index, words)}
                   onAdopt={() => void adopt()} onReturn={() => void giveBack()} onDecide={(one, accept) => void decide(one, accept)} />
               ) : <>
-              {!detail.zirma && <StudyBar text={detail.text} onlyMine={study.onlyMine} onToggle={() => study.setOnlyMine(!study.onlyMine)}
-                busy={!!starting || tidy?.state === "running"} onAgain={() => void study.again()} onRules={() => setRulesOpen("explain")} />}
+              {!detail.zirma && <StudyBar text={detail.text} onlyMine={study.onlyMine} onToggle={() => study.setOnlyMine(!study.onlyMine)} />}
               <div className="nt-study-wrap" data-only-mine={study.onlyMine || undefined} data-blank={startsHere || undefined}>
               <NoteEditor key={`${detail.library}:${detail.id}`} detail={detail} readOnly={detail.zirma} handle={editor} onState={setSave} onBlank={(empty) => setBlank(empty ? detail.id : null)}
                 flash={flash?.page === detail.id ? flash.words : null}
@@ -1169,14 +1165,6 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
         )}
         {help && page && !page.zirma && <CheatSheet onClose={() => setHelp(false)} />}
       </div>
-      {rulesOpen && (
-        <div className="nt-sheet-back" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setRulesOpen(null); }}>
-          <div className="nt-sheet" role="dialog" aria-label={t(rulesOpen === "explain" ? "notes.study.explainRules" : "notes.rules.title")}>
-            <div className="nt-history-head"><b>{t(rulesOpen === "explain" ? "notes.study.explainRules" : "notes.rules.title")}</b><button type="button" className="nt-ib" onClick={() => setRulesOpen(null)} aria-label={t("common.close")}><Icon name="close" /></button></div>
-            <TidyRules id={rulesOpen === "explain" ? "notes-explain-here" : "notes-rules-here"} kind={rulesOpen} />
-          </div>
-        </div>
-      )}
       {connect.card}
       {importing && <ImportCard pages={pages} at={at} onClose={() => setImporting(false)} onNext={(input) => { setImporting(false); void batch.open(input); }} />}
       {batch.list && <BatchCard batch={batch} parentTitle={batch.list.parent ? pages.find((one) => one.id === batch.list!.parent)?.title ?? batch.list.parent : t("notes.import.top")}

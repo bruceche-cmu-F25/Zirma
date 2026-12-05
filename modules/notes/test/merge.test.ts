@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { CORE_MIGRATIONS, openWorld, submitRun, withCoreContext, type World } from "@zirma/core";
 import { jobProfiles } from "@zirma/module-kit";
 import {
-  applyHeld, askTidy, createNotesModule, indexLibrary, lineWords, missingOwn, ownLines, readMaterialNow, setTidyRules, startTidy, TIDY_PROFILE, tidyStarted, tidyStates, undoTidy,
+  applyHeld, askTidy, createNotesModule, indexLibrary, lineWords, missingOwn, ownLines, readMaterialNow, startTidy, TIDY_PROFILE, tidyStarted, tidyStates, undoTidy,
   type ReadPdf,
 } from "../src/index.ts";
 
@@ -139,7 +139,8 @@ test("words pasted into a page with notes are merged the same way: the pasted li
   const pasted = "老师补充：软间隔\n松弛变量 ξ 允许越过间隔\n" + "一段很长的补充材料。\n".repeat(2200) + "最后一行";
   writeFileSync(join(library.root, "机器学习", "第 20 讲.md"), `${MINE}${pasted}\n`);
   indexLibrary(world, library);
-  setTidyRules(world, "整理时保留专业术语。\n".repeat(420));
+  // Long words on tidying a user saved before v0.4 (writing-style.md) still go along.
+  world.db.prepare("INSERT INTO note_rules (one, tidy, at) VALUES (1, ?, ?)").run("整理时保留专业术语。\n".repeat(420), "2026-01-01T00:00:00Z");
   const asked = askTidy(world, library, { page, fp: library.read(page)!.fp, pasted }, "zh");
   assert.ok(asked.ok);
   assert.doesNotMatch(asked.goal, /<pasted>/);
