@@ -165,7 +165,8 @@ export interface PageMark {
   at: string;
 }
 
-export interface SearchHit { id: string; title: string; line: string }
+/** A page found by words, and its line with the most of them. `some`: no page had every word, and this one has some. */
+export interface SearchHit { id: string; title: string; line: string; some?: true }
 
 export interface HistoryEntry {
   id: string;
