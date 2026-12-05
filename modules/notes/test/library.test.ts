@@ -12,7 +12,7 @@ import { parsePage } from "../src/markdown/index.ts";
 import { invokeOp, runQuery } from "@zirma/module-kit";
 import {
   createNotesModule, fingerprint, flipHistory, indexLibrary, Library, listHistory, pageDetail, savePage, searchPages, swapBack, syncLibrary, ZIRMA_DIR,
-  type NotesSnapshot, type PageDetail,
+  type DeletedPage, type NotesSnapshot, type PageDetail,
 } from "../src/index.ts";
 
 function setup() {
@@ -73,6 +73,47 @@ test("10. two-character Chinese words are found; longer ones use the index", () 
   assert.deepEqual(searchPages(world, "周会").map((hit) => hit.id), ["周会"], "titles are searched");
   assert.equal(searchPages(world, "100%_").length, 0, "LIKE wildcards are words");
   assert.equal(searchPages(world, "\"quote").length, 0);
+});
+
+test("10b. pages are ranked before the limit: named by the words first, then more of them in the name, then the words' weight in the page", () => {
+  const { write, index, world } = setup();
+  // Forty pages that only mention the word, read in before the pages named by it.
+  for (let i = 0; i < 40; i++) write(`Area/Note ${i}`, `A line about coffee, number ${i}.\n`);
+  write("Shop/Grinder", "Coffee coffee coffee: the grinder, the coffee and more coffee.\n");
+  write("Zzz/Coffee brewing", "My main page.\n");
+  write("Zzz/Coffee", "The page.\n");
+  index();
+  assert.deepEqual(searchPages(world, "coffee", { limit: 3 }).map((hit) => hit.id), ["Zzz/Coffee", "Zzz/Coffee brewing", "Shop/Grinder"],
+    "the name, then a name with the word, then the page that says it most");
+  assert.deepEqual(searchPages(world, "COFFEE", { limit: 1 }).map((hit) => hit.id), ["Zzz/Coffee"], "case does not matter");
+
+  write("Brewing notes", "Coffee and tea.\n");
+  index();
+  assert.deepEqual(searchPages(world, "brewing coffee").map((hit) => hit.id), ["Zzz/Coffee brewing", "Brewing notes"], "both words in the name before one");
+
+  // Words too short for the index ("会议") are ranked by how often they occur; then by name.
+  write("周会", "会议。\n");
+  write("记录/长的", "会议、会议、会议，还是会议。\n");
+  write("记录/短的", "一次会议。\n");
+  index();
+  assert.deepEqual(searchPages(world, "会议").map((hit) => hit.id), ["记录/长的", "周会", "记录/短的"]);
+});
+
+test("10c. a query with a word the notes do not have finds the pages with some of its words only when asked, and says so", () => {
+  const { write, index, world } = setup();
+  write("Kyoto trip", "Temples and tea.\n");
+  write("V60", "Coffee: 15 g, 250 ml, 93 °C.\n");
+  write("Beans", "Roasted light.\nCoffee from Kyoto; coffee again.\n");
+  index();
+  assert.equal(searchPages(world, "coffee kyoto weekend").length, 0, "every word, as before, for the search box");
+  const some = searchPages(world, "coffee kyoto weekend", { some: true });
+  assert.deepEqual(some.map((hit) => hit.id), ["Beans", "Kyoto trip", "V60"], "more of the words first, then the words in the name");
+  assert.ok(some.every((hit) => hit.some));
+  assert.equal(some[0].line, "Coffee from Kyoto; coffee again.", "the line with the most of the words");
+  // Every word found: nothing is marked.
+  assert.equal(searchPages(world, "coffee kyoto", { some: true })[0].some, undefined);
+  // Within the pages of a conversation, the same.
+  assert.deepEqual(searchPages(world, "coffee kyoto weekend", { some: true, pages: new Set(["V60", "Kyoto trip"]) }).map((hit) => hit.id), ["Kyoto trip", "V60"]);
 });
 
 test("5a. a save from a file that changed since is refused, and the file on disk is not replaced", () => {
@@ -306,6 +347,34 @@ test("undoing a rename, a delete and a new page", () => {
   const created = listHistory(world, "页").find((entry) => entry.kind === "create")!;
   assert.deepEqual(op("note.undo", { entry: created.id }), { ok: true });
   assert.ok(!existsSync(join(root, "页.md")));
+});
+
+test("the pages in the trash can be listed and put back: deleted ones, and ones whose making was taken back", () => {
+  const { op, root, query, module, world } = setup();
+  const kept = op("note.create", { title: "Kafka" }).id as string;
+  op("note.create", { title: "Sub", parent: kept });
+  op("note.delete", { id: kept });
+  const made = op("note.create", { title: "Draft" }).id as string;
+  const created = listHistory(world, made).find((entry) => entry.kind === "create")!;
+  op("note.undo", { entry: created.id });
+
+  const listed = query<DeletedPage[]>("note.deleted", {});
+  assert.deepEqual(listed.map((one) => [one.page, one.redo]), [["Draft", true], ["Kafka", false]], "the last to go first");
+  assert.ok(listed.every((one) => Date.now() - Date.parse(one.when) < 60_000), "when it went, from the trash's folder name");
+  assert.equal((module.snapshot!(world) as NotesSnapshot).deleted, 2);
+
+  // Put back: the delete taken back (with the page under it), the making done again.
+  assert.deepEqual(op("note.undo", { entry: listed[1].entry }), { ok: true });
+  assert.ok(existsSync(join(root, "Kafka.md")) && existsSync(join(root, "Kafka", "Sub.md")));
+  assert.deepEqual(op("note.undo", { entry: listed[0].entry, redo: true }), { ok: true });
+  assert.ok(existsSync(join(root, "Draft.md")));
+  assert.deepEqual(query<DeletedPage[]>("note.deleted", {}), []);
+
+  // Emptied by hand, the trash has nothing to put back.
+  op("note.delete", { id: "Draft" });
+  assert.equal(query<DeletedPage[]>("note.deleted", {}).length, 1);
+  rmSync(join(root, ".trash"), { recursive: true });
+  assert.deepEqual(query<DeletedPage[]>("note.deleted", {}), []);
 });
 
 test("swapping a change back finds its lines anywhere in the page, once", () => {

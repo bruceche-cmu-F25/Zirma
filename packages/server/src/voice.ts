@@ -5,13 +5,11 @@
  * when someone starts talking (`warm`), so loading overlaps with the speaking, and stopped after a while unused:
  * it holds about 1.5 GB while loaded and nothing otherwise.
  */
-import { execFile } from "node:child_process";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { promisify } from "node:util";
-import { ModelProcess, VoiceError } from "./model-process.ts";
+import { localModelUnavailable, ModelProcess, VoiceError } from "./model-process.ts";
 
 export { VoiceError };
 
@@ -31,6 +29,8 @@ export interface TranscriberOptions {
   idleMs?: number;
   /** Give up on one recording after this long (loading included). Default 2 minutes. */
   timeoutMs?: number;
+  /** Stop a model that has not loaded after this long. Default 20 minutes (the first load downloads it). */
+  loadTimeoutMs?: number;
   log?: (message: string) => void;
 }
 
@@ -39,24 +39,18 @@ export class Transcriber {
   private readonly model: ModelProcess;
   private dir: Promise<string> | null = null;
   private seq = 0;
-  private reason: Promise<string | null> | null = null;
 
   constructor(options: TranscriberOptions = {}) {
     this.command = options.command ?? DEFAULT_VOICE_COMMAND;
     this.model = new ModelProcess({
-      command: this.command, label: "speech model", idleMs: options.idleMs ?? 10 * 60_000, timeoutMs: options.timeoutMs ?? 120_000, log: options.log,
+      command: this.command, label: "speech model", idleMs: options.idleMs ?? 10 * 60_000, timeoutMs: options.timeoutMs ?? 120_000,
+      loadTimeoutMs: options.loadTimeoutMs, log: options.log,
     });
   }
 
   /** Why voice cannot work on this machine, or null when it can. */
-  unavailable(): Promise<string | null> {
-    this.reason ??= (async () => {
-      if (this.command !== DEFAULT_VOICE_COMMAND) return null;
-      if (process.platform !== "darwin" || process.arch !== "arm64") return "Voice input needs a Mac with Apple silicon";
-      const found = await promisify(execFile)("which", ["uv"]).then(() => true, () => false);
-      return found ? null : "Voice input needs uv (brew install uv)";
-    })();
-    return this.reason;
+  async unavailable(): Promise<string | null> {
+    return this.command === DEFAULT_VOICE_COMMAND ? localModelUnavailable("Voice input") : null;
   }
 
   /** Whether the model is loaded, or loading, now. */
