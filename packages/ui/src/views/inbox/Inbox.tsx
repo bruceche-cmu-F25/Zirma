@@ -6,7 +6,7 @@ import { useClient } from "../../client.tsx";
 import { useTell } from "../../shell/Tell.tsx";
 import { Linked, OutLink } from "../../markdown/Linked.tsx";
 import { RunResult } from "../../conversation/RunResult.tsx";
-import { Request } from "../../conversation/Conversation.tsx";
+import { Request } from "../../conversation/Request.tsx";
 import type { PageLine } from "../../shell/about.ts";
 import { inboxItems, kindColour, kindName, KINDS, outcomeText, type InboxItem, type InboxKind } from "../../shell/inbox.ts";
 import { when } from "../../shell/Nav.tsx";

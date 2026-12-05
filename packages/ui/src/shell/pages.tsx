@@ -22,7 +22,7 @@ import { lazyPage } from "./lazyPage.tsx";
 import type { PageDef } from "./page.ts";
 import { todayModel, todaySummary } from "./today.ts";
 
-export type { PageDef, PageProps } from "./page.ts";
+export type { PageDef, PageProps, SettingsPartProps } from "./page.ts";
 
 // Loaded when first opened (lazyPage.tsx): the two pages with the most code of their own that a window may never show.
 const Dev = lazyPage(() => import("../views/dev/Dev.tsx").then((module) => module.Dev));
@@ -107,7 +107,7 @@ const PAGES: PageDef[] = [
   {
     key: "core.settings", get title() { return t("page.settings"); }, icon: "gear", k: "gray", group: "system",
     summary: () => t("page.settings.summary"),
-    render: ({ name, saveName, dev, state }) => <Settings name={name} saveName={saveName} onEvent={dev.onEvent} state={state} dockOptions={dockPages(listedPages(state)).options} />,
+    render: ({ name, saveName, dev, state }) => <Settings name={name} saveName={saveName} onEvent={dev.onEvent} state={state} dockOptions={dockPages(listedPages(state)).options} parts={settingsParts(state)} />,
   },
 ];
 
@@ -119,6 +119,12 @@ export function availablePages(state: StateResponse): PageDef[] {
   const rank = (page: PageDef) => { const index = order.indexOf(page.key); return index < 0 ? order.length + PAGES.indexOf(page) : index; };
   return PAGES.filter((page) => page.key.startsWith("core.") || offered.has(page.key)).sort((a, b) => rank(a) - rank(b));
 }
+
+/** The modules' own parts of Settings, by module, from the pages this home node has. */
+export function settingsParts(state: StateResponse): SettingsParts {
+  return Object.fromEntries(availablePages(state).flatMap((page) => page.settings ? [[moduleOf(page), page.settings]] : []));
+}
+export type SettingsParts = Partial<Record<string, NonNullable<PageDef["settings"]>>>;
 
 /** Which pages the user may take out of the sidebar: everything in the daily workspace but the Inbox (where Zirma's
  * questions wait). The Today page, coding and Settings stay. */

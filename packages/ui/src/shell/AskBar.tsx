@@ -24,7 +24,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEv
 import type { CoreEvent, Proposal, Run, StateResponse } from "@zirma/protocol";
 import { newRequestId } from "../api.ts";
 import { useClient } from "../client.tsx";
-import { Request } from "../conversation/Conversation.tsx";
+import { Request } from "../conversation/Request.tsx";
 import type { FigureState } from "../entity/tesseract.js";
 import { useLiveText } from "../live.ts";
 import { t } from "../i18n/index.ts";

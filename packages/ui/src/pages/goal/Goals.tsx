@@ -6,7 +6,7 @@
  * a model for anything yet, and nothing judges the user: a step is done when they say so. */
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import type { GoalDetail, GoalsSnapshot, GoalStep, GoalSummary } from "@zirma/module-goals/types";
+import type { GoalDetail, GoalOp, GoalsSnapshot, GoalStep, GoalSummary } from "@zirma/module-goals/types";
 import type { NotesSnapshot, PageDetail } from "@zirma/module-notes/types";
 import { PickerPill } from "../../shell/AddBar.tsx";
 import { useChanged } from "../../changed.ts";
@@ -15,7 +15,7 @@ import { refusal } from "../../failure.ts";
 import { useClient } from "../../client.tsx";
 import { intlLocale, t } from "../../i18n/index.ts";
 import { Markdown } from "../../markdown/Markdown.tsx";
-import type { OpName } from "../../modules.ts";
+import { useOpAnswer } from "../../shell/useOpAnswer.ts";
 import { NoteEditor, type EditorHandle, type SaveState } from "../note/NoteEditor.tsx";
 import { Icon, type IconName } from "../../shell/icons.tsx";
 import { Pop } from "../../shell/Pop.tsx";
@@ -33,10 +33,7 @@ const KEPT = "zirma.goal";
 
 type Answer = { error?: string; code?: string; id?: string; page?: string; key?: string; entry?: string | null; ok?: boolean };
 /** A goal op, answered with its result alone. */
-function useOp(): (name: OpName, input: unknown) => Promise<Answer> {
-  const api = useClient();
-  return async (name, input) => ((await api.op(name, input)).result ?? {}) as Answer;
-}
+const useOp = () => useOpAnswer<GoalOp, Answer>();
 
 /** Where the address points: a goal and one of its pages (`<id>/route`), or the page for a new goal. */
 function place(item: string | null): { goal: string | null; view: View } {
