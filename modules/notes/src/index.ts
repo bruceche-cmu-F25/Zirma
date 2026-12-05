@@ -199,13 +199,17 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & {
     execute: (world, params: { query: string; outside?: boolean }) => {
       // In a conversation about some pages (规整), only those pages and their files (connect.ts).
       const scope = files && !params.outside ? scopeFor(world, open(world).id, actingRun()) : null;
-      const hits = searchPages(world, params.query, 10, scope?.pages);
+      // A model's query often has a word the notes do not: then the pages with some of the words, said as such.
+      const hits = searchPages(world, params.query, { limit: 10, pages: scope?.pages, some: true });
       const lines = hits.map((hit) => `- [[${hit.id}]]${hit.line ? `: ${hit.line}` : ""}`);
+      if (hits[0]?.some) lines.unshift("No page has all of these words; these have some of them, the most first:");
       if (files) {
         const { id } = open(world);
-        const found = searchMaterials(world, id, params.query, 8, scope?.files);
+        const found = searchMaterials(world, id, params.query, { limit: 8, files: scope?.files, some: true });
         if (found.length) {
-          lines.push("", "In files put in pages (read them with note_read and the file's path):");
+          lines.push("", found[0].some
+            ? "In files put in pages, with some of the words (none has all; read them with note_read and the file's path):"
+            : "In files put in pages (read them with note_read and the file's path):");
           for (const hit of found) {
             const used = pagesUsing(world, hit.path).filter((page) => !scope || scope.pages.has(page));
             lines.push(`- ${hit.path}${hit.kind === "pdf" ? `, p.${hit.page}` : ""}${used.length ? ` (in ${used.slice(0, 3).map((page) => `[[${page}]]`).join(", ")})` : ""}${hit.line ? `: ${hit.line}` : ""}`);
@@ -696,7 +700,7 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & {
       defineQuery({
         name: "note.search",
         input: Type.Object({ q: Type.String({ maxLength: 200 }), limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 50 })) }),
-        run: (world, input) => searchPages(world, input.q, input.limit ?? 20),
+        run: (world, input) => searchPages(world, input.q, { limit: input.limit ?? 20 }),
       }),
       defineQuery({
         name: "note.history",
