@@ -497,3 +497,14 @@ button.nt-ref:hover { background: var(--alf); color: var(--on-alf); }
 .nt-start-choose { margin-left: auto; height: 28px; padding: 0 10px; border-radius: 8px; color: var(--copy); box-shadow: inset 0 0 0 1px var(--line); }
 .nt-start-choose:hover { color: var(--ink); background: var(--wash); }
 .nt-start-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* Math (math.ts): a formula block shows its formula until the cursor is in it, then its source; a formula too wide
+   for the column scrolls in itself. An inline formula is drawn in the line. */
+.nt-rawblock:not([data-math]) > .nt-math { display: none; }
+.nt-rawblock[data-math]:not(.nt-editing) > .nt-raw { display: none; }
+.nt-rawblock[data-math].nt-editing > .nt-math { display: none; }
+.nt-math { margin: 6px 0; padding: 4px 2px; overflow-x: auto; overflow-y: hidden; cursor: text; border-radius: 8px; }
+.nt-math:hover { background: var(--wash); }
+.nt-math .katex-display { margin: 0; }
+.nt-math-inline { cursor: default; }
+.nt-math-inline .katex { font-size: 1.05em; }
