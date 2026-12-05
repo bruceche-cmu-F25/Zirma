@@ -54,3 +54,16 @@ export function wordedLinkParts(text: string): TextPart[] {
   parts.push(...linkParts(text.slice(last)));
   return parts.filter((part) => part !== "");
 }
+
+const host = (url: string) => { try { return new URL(url).hostname.replace(/^www\./i, "").toLowerCase(); } catch { return ""; } };
+/** Words that read as a web address: "paypal.com", "www.shop.example/sale", "https://bank.example". */
+const ADDRESS_WORDS = /^(?:https?:\/\/)?(?:www\.)?((?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,})(?:[/?#:]\S*)?$/i;
+
+/** The site a link really goes to, when its words show another one ("paypal.com" leading to elsewhere.example), so
+ * that it can be said next to the words; null when the words are not an address or name the same site. */
+export function otherSite(words: string, url: string): string | null {
+  const shown = ADDRESS_WORDS.exec(words.trim())?.[1]?.replace(/^www\./i, "").toLowerCase();
+  const real = host(url);
+  if (!shown || !real || shown === real || real.endsWith(`.${shown}`)) return null;
+  return real;
+}

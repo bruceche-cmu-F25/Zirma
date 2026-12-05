@@ -11,15 +11,18 @@ const message = (id, from, subject, minutes) => ({
   id, account: "me@example.com", threadId: id, from, fromEmail: `${id}@example.com`, subject, snippet: `About ${subject.toLowerCase()}`,
   receivedAt: at(minutes), unread: false, important: false, starred: false, inInbox: true, category: "primary", link: "https://mail.example.com/",
 });
-const messages = [message("news", "Weekly Example", "This week’s picks", 30), message("reply", "Leo Example", "Re: Contract, second version", 90)];
+const messages = [message("news", "Weekly Example", "This week’s picks", 30), message("reply", "Leo Example", "Re: Contract, second version", 90),
+  message("forward", "Leo Example", "Fwd: Fee", 120)];
 const bodies = {
   news: htmlText(`<div style="display:none">Preview line &zwnj;&nbsp;&#847;</div>
     <table><tr><td><a href="https://click.example.com/ls/click?upn=abcdefghijklmnopqrstuvwxyz0123456789abcdefghijklmnopqrstuvwxyz">View in browser</a></td></tr>
     <tr><td><h1>This week&#8217;s picks &mdash; three things</h1></td></tr><tr><td>Price</td><td>$12</td><td>Qty</td><td>3</td></tr></table>
     <ul><li>A lamp that follows the sun</li><li>Notebooks with dot grids</li></ul>
-    <p>Read <a href="https://click.example.com/ls/click?upn=zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz">the full story</a> today.</p>`),
+    <p>Read <a href="https://click.example.com/ls/click?upn=zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz">the full story</a> today.</p>
+    <p>Sign in at <a href="https://shop.example.login.example/x">shop.example</a></p>`),
   reply: "Thanks for the update. Clause 4 needs another pass before we sign this week.\n\nBest,\nLeo\n--\nLeo Example | Studio Example\n\n"
     + "On Tue, Dec 2, 2026 at 10:14 AM Me <me@example.com> wrote:\n> Here is the second version.\n> Let me know.",
+  forward: "FYI, see below.\n\n---------- Forwarded message ---------\nFrom: Sam Example <sam@example.com>\nDate: Tue, Dec 2, 2026\nSubject: Fee\n\nThe fee is 400.",
 };
 
 for (const locale of ["en", "zh"]) {
@@ -68,8 +71,10 @@ for (const locale of ["en", "zh"]) {
       const text = await body.innerText();
       assert.match(text, /^View in browser\n\nThis week’s picks — three things\n\nPrice · \$12 · Qty · 3/);
       assert.doesNotMatch(text, /https?:|Preview line|&#|\[/, "no addresses, hidden lines or character references in the words");
-      assert.deepEqual(await body.locator("a").allInnerTexts(), ["View in browser", "the full story"]);
+      assert.deepEqual(await body.locator("a").allInnerTexts(), ["View in browser", "the full story", "shop.example"]);
       assert.match(await body.locator("a").nth(1).getAttribute("href"), /^https:\/\/click\.example\.com\//);
+      assert.match(await body.locator("a").nth(1).getAttribute("title"), /^https:\/\/click\.example\.com\/ls\/click\?upn=z+$/, "where it goes, on hover");
+      assert.deepEqual(await body.locator(".link-site").allInnerTexts(), [" (shop.example.login.example)"], "a link naming another site says the real one");
       assert.equal(await page.locator(".mail-trimmed").count(), 0, "nothing to fold in a newsletter");
       assert.equal(await overlaps(), 0);
       await shot("news");
@@ -87,6 +92,10 @@ for (const locale of ["en", "zh"]) {
       assert.match(await page.locator(".mail-read .mail-body-rest").innerText(), /^--\nLeo Example[\s\S]*> Let me know\.$/);
       assert.equal(await overlaps(), 0);
       await shot("reply-open");
+
+      await open(2);
+      assert.equal(await page.locator(".mail-read .mail-trimmed").count(), 0, "a forward is not folded");
+      assert.match(await body.first().innerText(), /Forwarded message[\s\S]*The fee is 400\.$/);
     });
   }
 }

@@ -7,8 +7,12 @@ export interface Trimmed { shown: string; rest: string; kind: "quote" | "signatu
 /** "On Tue, Dec 2, 2026 at 10:14 AM Leo <leo@…> wrote:", "在 2026年12月2日周二 10:14，Leo <leo@…> 写道：". A line that
  * says someone wrote is only taken for one when it carries a date or time (a digit). */
 const WROTE = /(?:\bwrote|写道|寫道|schrieb|a écrit|escribió|が書きました)\s*[:：]\s*$/i;
-/** Outlook's line over a forwarded or answered mail. */
-const ORIGINAL = /^\s*-{2,}\s*(?:original message|forwarded message|原始邮件|原始郵件|转发的邮件|轉寄的郵件)\s*-{2,}\s*$/i;
+/** Outlook's line over an answered mail. */
+const ORIGINAL = /^\s*-{2,}\s*(?:original message|原始邮件|原始郵件)\s*-{2,}\s*$/i;
+/** The line over a forwarded mail. What is forwarded is what the mail is for, so nothing in it is folded. */
+const FORWARDED = /^\s*-{2,}\s*(?:forwarded message|begin forwarded message|转发的邮件|轉寄的郵件|已转发邮件)\s*-{2,}\s*$|^\s*begin forwarded message\s*:\s*$/i;
+/** "Fwd: …", "FW: …", "转发：…": a forwarded mail, whatever its text looks like. */
+const FORWARD_SUBJECT = /^\s*(?:fwd?|转发|轉寄|轉發)\s*[:：]/i;
 const FROM = /^\s*\*?(?:from|发件人|寄件者|寄件人)\s*\*?\s*[:：]/i;
 const SENT = /^\s*\*?(?:sent|date|发送时间|时间|日期|寄件日期)\s*\*?\s*[:：]/i;
 const QUOTED = /^\s*>/;
@@ -33,9 +37,11 @@ function quoteStart(lines: string[]): number {
 /** Where the signature starts: the `-- ` line mail programs put above it. */
 const signatureStart = (lines: string[]) => lines.findIndex((line) => line.trimEnd() === "--");
 
-/** The text with its quoted mail and signature folded, or null when nothing would be left to fold or to show. */
-export function trimMail(text: string): Trimmed | null {
+/** The text with its quoted mail and signature folded, or null when nothing would be left to fold or to show. A
+ * forwarded mail is never folded: its forwarded part, and any signature above it, would be hidden with the rest. */
+export function trimMail(text: string, subject = ""): Trimmed | null {
   const lines = text.split("\n");
+  if (FORWARD_SUBJECT.test(subject) || lines.some((line) => FORWARDED.test(line))) return null;
   const quote = quoteStart(lines), signature = signatureStart(lines);
   const cuts = [quote, signature].filter((cut) => cut > 0);
   if (!cuts.length) return null;

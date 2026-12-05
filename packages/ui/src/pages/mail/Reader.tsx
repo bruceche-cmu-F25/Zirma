@@ -36,8 +36,8 @@ interface ReaderProps {
 }
 
 /** The mail's words, links by their words, with the earlier mail it quotes and the signature folded until asked for. */
-function MailText({ text }: { text: string }) {
-  const trimmed = useMemo(() => trimMail(text), [text]);
+function MailText({ text, subject }: { text: string; subject: string }) {
+  const trimmed = useMemo(() => trimMail(text, subject), [text, subject]);
   const [open, setOpen] = useState(false);
   if (!trimmed) return <div className="mail-body"><Linked text={text} worded /></div>;
   return (
@@ -107,7 +107,7 @@ export function Reader({ message, draft, writing, sent, canSend, favorite, archi
       {typeof detail === "object" && "failed" in detail && <ReadFailed error={detail.failed} retry={() => setTries((n) => n + 1)} />}
       {typeof detail === "object" && !("failed" in detail) && (
         <>
-          <MailText key={messageKey(message)} text={detail.body || detail.snippet} />
+          <MailText key={messageKey(message)} text={detail.body || detail.snippet} subject={message.subject} />
           {detail.attachments.length > 0 && <p className="quiet small">{t("mail.attachments", { names: detail.attachments.join(", ") })}</p>}
           {detail.bodyIncomplete && <p className="quiet small">{t("mail.incomplete")}</p>}
         </>
