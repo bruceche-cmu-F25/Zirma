@@ -26,7 +26,7 @@ export interface NotesAddresses {
    * that failed on the way (not reached, or broken) throws, as `tidy` does. */
   save(body: { library: string; id: string; base: string | null; text: string }): Promise<SaveAnswer>;
   /** Tidies a page as it was when the user pressed (its `fp`). A refusal says why; a failed request throws. */
-  tidy(body: { library: string; id: string; fp: string; material?: string; pasted?: string; again?: boolean }): Promise<TidyStart>;
+  tidy(body: { library: string; id: string; fp: string; material?: string; pasted?: string }): Promise<TidyStart>;
   /** A file put in a page: the name to embed it by, whether it is a picture, and for a PDF or text file what was
    * read of it. */
   attach(file: File, page: string): Promise<{ name: string; path: string; image: boolean; file?: FileInfo }>;

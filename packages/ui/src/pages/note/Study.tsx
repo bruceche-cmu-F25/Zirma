@@ -43,15 +43,6 @@ export function useStudy({ detail, offer, tidyWith, setNote, failed }: {
 
   return {
     slide, closeSlide: () => setSlide(null), onlyMine, setOnlyMine,
-    /** A page Zirma explained, explained again from its file with the rules as they are now. */
-    async again() {
-      const name = detail ? explainedFrom(detail.text) : null;
-      if (!detail || !name) return;
-      const file = await fileInfo(name, detail.id);
-      if (!file) return;
-      if (file.state !== "read") { sayWhy(detail.id, file); return; }
-      tidyWith({ chars: 0, link: false, file: { ...file, name: nameOf(file.path) }, explain: true, again: true });
-    },
     /** Long words pasted into a page with words of its own: they may be merged in. */
     onAdded(text: string) {
       if (!detail) return;
@@ -98,15 +89,13 @@ export function explainedFrom(text: string): string | null {
 
 /** The bar over a page with lines from a file. On a page the user wrote, a switch that folds those lines away and how
  * many are whose. On a page Zirma explained (nothing of the user's on it), neither means anything: it says where the
- * page came from instead, and offers to explain it again the way the user explains things now. */
-export function StudyBar({ text, onlyMine, onToggle, busy, onAgain, onRules }: { text: string; onlyMine: boolean; onToggle(): void; busy: boolean; onAgain(): void; onRules(): void }) {
+ * page came from instead (changing it is done by talking on the page, writing-style.md v0.4). */
+export function StudyBar({ text, onlyMine, onToggle }: { text: string; onlyMine: boolean; onToggle(): void }) {
   const { mine, from } = countText(text);
   const explained = explainedFrom(text);
   if (explained) return (
     <div className="nt-study nt-explained">
       <span>{t("notes.study.explainedFrom", { name: explained.split("/").pop()! })}</span>
-      <button type="button" className="nt-btn" disabled={busy} onClick={onAgain}>{t("notes.study.again")}</button>
-      <button type="button" className="nt-link" onClick={onRules}>{t("notes.study.explainRules")}</button>
     </div>
   );
   if (!from) return null;

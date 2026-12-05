@@ -71,7 +71,7 @@ function pageParam(query: URLSearchParams): string | null {
  * `tidy` job, is the one run that permit lets write the page. `library` and `fp` are what the device was looking at:
  * another library, or a page that is no longer that version, is refused, so what goes to the model is what the user
  * saw when they pressed. */
-export function startTidy(world: World, notes: { library: Library; id: string }, input: { library: string; id: string; fp: string; material?: NoteFile | null; pasted?: string; again?: boolean },
+export function startTidy(world: World, notes: { library: Library; id: string }, input: { library: string; id: string; fp: string; material?: NoteFile | null; pasted?: string },
   host: { webOn: boolean; startJob(job: string, run: JobRun): string }): TidyStart {
   const { library, id } = notes;
   if (input.library !== id) return { ok: false, reason: "library" };
@@ -86,7 +86,6 @@ export function startTidy(world: World, notes: { library: Library; id: string },
   if (input.material && input.material.state !== "read") return { ok: false, reason: "unreadable" };
   const asked = askTidy(world, library, {
     page: input.id, fp: input.fp, ...(input.material ? { material: input.material } : {}), ...(input.pasted !== undefined ? { pasted: input.pasted } : {}),
-    ...(input.again ? { again: true } : {}),
   }, locale);
   if (!asked.ok) return asked;
   host.startJob("tidy", {
@@ -132,8 +131,6 @@ const TidyBody = Type.Object({
   /** A file in the library to merge into the page (its path there), or words just pasted into it (notes-study.md 3). */
   material: Type.Optional(Type.String({ minLength: 1, maxLength: 1000 })),
   pasted: Type.Optional(Type.String({ maxLength: 100_000 })),
-  /** Explain the page with its file again, with the rules as they are now (a page Zirma explained before). */
-  again: Type.Optional(Type.Boolean()),
 });
 
 export function notesRoutes(notes: NotesRoutesOptions): ModuleRoute[] {

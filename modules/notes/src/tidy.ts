@@ -8,15 +8,16 @@
  * user changed meanwhile is not written over: the result waits on the permit for their yes. A run without a permit
  * writes nothing. The model cannot make a permit: the home node does, when the user asks.
  *
- * How to shape a page is the user's own text (the notes' settings), with a sample they can restore. */
+ * How to shape a page is the notes' writing guide (guide.ts). */
 import { isRunUnfinished, newId, recordDomainEvent, runState, type Migration, type World } from "@zirma/module-kit";
 import { flipHistory, indexOne, movePage, recordEdit } from "./domain.ts";
 import { inZirma, parentOf, safeName, type Library } from "./library.ts";
 import { parsePage, setProperty } from "./markdown/index.ts";
 import type { Locale } from "./kept-format.ts";
+import { fencedGuide } from "./guide.ts";
 import type { TidyState } from "./types.ts";
 import { findMaterial, validMaterialCitation, type NoteFile } from "./material.ts";
-import { explainGoal, mergeGoal, missingOwn, ownLines, unsourcedAdditions, unsourcedLines, withoutHeadings } from "./merge.ts";
+import { explainGoal, mergeGoal, missingOwn, ownLines, unsourcedAdditions, unsourcedLines } from "./merge.ts";
 
 export const TIDY_MIGRATIONS: Migration[] = [{
   id: "note:5",
@@ -80,109 +81,8 @@ export const TIDY_SUMMARY = "tidy";
 const SHOWN_MS = 60 * 60_000;
 /** How much of the words just pasted in a permit keeps (the merge is told them as they are). */
 const PASTED_MAX = 100_000;
-/** How long the rules can be. */
-export const RULES_MAX = 4000;
 
 const now = () => new Date().toISOString();
-
-/* ── How to tidy: the user's own text ── */
-
-/** The sample a new install starts with (notes-zirma.md 2.3). The user can change every word, and restore it. */
-export const TIDY_SAMPLE: Record<Locale, string> = {
-  zh: `整理是加结构，不是写摘要。
-
-- 不丢内容：事实、数字、名字、要紧的原话都留着。只加标题、小标题、列表、表格、代码块和待办。
-- 不加自己的话：不评论，不补我没写的事实。拿不准怎么排的地方保持原样。
-- 先认出是什么，再排：
-  - 会议或聊天记录：结论在前，然后各人说了什么，要做的事写成待办。
-  - 长文章：最上面两三行要点，下面照正文的结构分小标题。
-  - 代码或命令：放进代码块，上面一句它是做什么的。
-  - 像表格的：排成表格。
-  - 一两句想法：不动，只起个名字。
-  - 一个网址：写要点和几句摘录，不搬全文。
-- 标题要短，照我最上层那些页起名的样子。
-- 提到我已有的页，写成 [[双链]]；不链到还不存在的页。
-- 语言跟着材料。`,
-  en: `Tidying adds structure. It is not a summary.
-
-- Lose nothing: facts, numbers, names and the sentences that matter all stay. Add only headings, lists, tables, code blocks and to-dos.
-- Add nothing of your own: no comments, no facts I did not write. Where you are unsure how to arrange something, leave it as it is.
-- See what it is first, then arrange it:
-  - Meeting or chat notes: what was decided first, then who said what, and things to do as to-dos.
-  - A long article: two or three lines of key points at the top, then headings that follow the text.
-  - Code or commands: in a code block, with one line above saying what it does.
-  - Something like a table: make it a table.
-  - A thought of a sentence or two: leave it, only give it a name.
-  - A web address: the key points and a few quotes, not the whole text.
-- Short titles, like the names of my top pages.
-- When it mentions a page I already have, link it as [[Name]]; never link to a page that does not exist.
-- Write in the language of the material.`,
-};
-
-/** The sample of how to explain a file (notes-study.md 4.4): explain it like I am five. The user's to change. */
-export const EXPLAIN_SAMPLE: Record<Locale, string> = {
-  zh: `先一句话说这是什么。
-重点列五到八条，用平常话，每条指回原文。
-讲解由浅入深，一段讲一件事：先一句直觉（可以打个比方），再说准确的意思（定义、公式、成立的条件），最后说容易误解或容易混的地方。
-术语第一次出现时说它是什么意思。
-深度：本科生能看懂。想更浅就把这一行改成「入门」，更深就改成「研究」。
-数据表不打比方：说它有哪些列、数字大概怎么分布、哪里不寻常、值得比较什么。
-最后列出值得记住的词，一个一行，说清是什么。
-用中文写，原文里的专有名词可以留着原文。`,
-  en: `First, one line on what it is.
-Five to eight key points in plain words, each pointing back to the source.
-Explain from shallow to deep, one thing a paragraph: first the intuition in a sentence (an analogy is fine), then the precise meaning (definition, formula, when it holds), last what is easy to misread or mix up.
-Say what a term means the first time it comes up.
-Depth: an undergraduate can follow it. Change this line to "beginner" for simpler, or "research" for deeper.
-For a table, no analogies: say what its columns are, how the numbers are spread, what is unusual, what is worth comparing.
-Last, the terms worth remembering, one a line, each saying what it is.
-Write in English.`,
-};
-
-export interface TidyRules { text: string; sample: string; custom: boolean }
-
-/** How the user wants a file explained: their words, or the sample. */
-export function explainRules(world: World, locale: Locale): TidyRules {
-  const said = world.db.prepare("SELECT explain FROM note_rules WHERE one = 1").get()?.explain as string | null | undefined;
-  const sample = EXPLAIN_SAMPLE[locale];
-  return said ? { text: said, sample, custom: true } : { text: sample, sample, custom: false };
-}
-
-/** The user's words on explaining, or null to go back to the sample. */
-export function setExplainRules(world: World, text: string | null, locale: Locale): void {
-  world.tx((db) => {
-    const said = text?.trim() ? text.trim().slice(0, RULES_MAX) : null;
-    // The row holds both texts; one of them back to its sample leaves the other as it is.
-    if (db.prepare("SELECT 1 FROM note_rules WHERE one = 1").get()) db.prepare("UPDATE note_rules SET explain = ?, at = ? WHERE one = 1").run(said, now());
-    else if (said) db.prepare("INSERT INTO note_rules (one, tidy, explain, at) VALUES (1, ?, ?, ?)").run(TIDY_SAMPLE[locale], said, now());
-  });
-}
-
-export function tidyRules(world: World, locale: Locale): TidyRules {
-  const said = world.db.prepare("SELECT tidy FROM note_rules WHERE one = 1").get()?.tidy as string | undefined;
-  const sample = TIDY_SAMPLE[locale];
-  return said ? { text: said, sample, custom: true } : { text: sample, sample, custom: false };
-}
-
-/** The user's rules, or null to go back to the sample. */
-export function setTidyRules(world: World, text: string | null): void {
-  world.tx((db) => {
-    const said = text?.trim() ?? "";
-    const row = db.prepare("SELECT explain, starters FROM note_rules WHERE one = 1").get();
-    // Back to the sample: the row goes, unless it still holds words on explaining or the user's ways to start a page
-    // (starters.ts); then its rules are left empty, which reads as the sample.
-    if (!said) {
-      if (row?.explain || row?.starters) db.prepare("UPDATE note_rules SET tidy = '', at = ? WHERE one = 1").run(now());
-      else db.prepare("DELETE FROM note_rules WHERE one = 1").run();
-    } else db.prepare("INSERT INTO note_rules (one, tidy, at) VALUES (1, ?, ?) ON CONFLICT(one) DO UPDATE SET tidy = excluded.tidy, at = excluded.at").run(said.slice(0, RULES_MAX), now());
-  });
-}
-
-/** The rules as a run reads them: fenced, so a line in them cannot pass for anything but a rule about pages. */
-export function rulesForRun(world: World, locale: Locale): string {
-  const fenced = tidyRules(world, locale).text.replace(/<\/?note_rules\s*>/gi, "");
-  return `<note_rules>\n${fenced}\n</note_rules>`;
-}
 
 /** What the tidy run is told it is (the profile's instructions). `{assistant}` becomes the assistant's name. */
 export function tidyInstructions(_world: World, _locale: Locale): string {
@@ -265,7 +165,7 @@ export type AskTidy =
   | { ok: true; id: string; goal: string; title: string; url: string | null }
   /** `changed`: the page is not the version the user was looking at; `zirma`: not one of the user's pages;
    * `empty`: nothing in it to tidy. */
-  | { ok: false; reason: "gone" | "changed" | "zirma" | "empty" | "own" };
+  | { ok: false; reason: "gone" | "changed" | "zirma" | "empty" };
 
 /** The user pressed "tidy" on a page: the permit, and what the run is told. An earlier permit for the page that is
  * still open is closed (its run, if one is still going, then finds none and writes nothing).
@@ -273,7 +173,7 @@ export type AskTidy =
  * With `material` (a file the caller has read, notes-study.md 3) or `pasted` (words just pasted into a page that has
  * the user's own notes), the page is merged: the run may read that one file, and what it writes goes in only if every
  * line of the user's is still there word for word (`tidyWrite`). */
-export function askTidy(world: World, library: Library, input: { page: string; fp: string; material?: NoteFile; pasted?: string; again?: boolean }, locale: Locale): AskTidy {
+export function askTidy(world: World, library: Library, input: { page: string; fp: string; material?: NoteFile; pasted?: string }, locale: Locale): AskTidy {
   if (inZirma(input.page)) return { ok: false, reason: "zirma" };
   const read = library.read(input.page);
   if (!read) return { ok: false, reason: "gone" };
@@ -284,12 +184,9 @@ export function askTidy(world: World, library: Library, input: { page: string; f
   const url = merging ? null : onlyAddress(read.text);
   const named = !isUntitled(titleOf(input.page));
   const own = merging ? ownLines(read.text, pasted).length : 0;
-  // A page that holds only the file: it is explained (notes-study.md 4.4), not merged. Explained again (with the rules as
-  // they are now), a page Zirma explained before: the headings it wrote are not the user's, so only the user's other
-  // lines would be lost, and a page with any of those is not explained again.
-  const again = !!input.again && !!input.material && pasted === null;
-  if (again && ownLines(withoutHeadings(read.text)).length > 0) return { ok: false, reason: "own" };
-  const explaining = !!input.material && pasted === null && (own === 0 || again);
+  // A page that holds only the file: it is explained (notes-study.md 4.4), not merged. A page Zirma explained is not
+  // explained again from here: it is changed by talking on it (writing-style.md v0.4).
+  const explaining = !!input.material && pasted === null && own === 0;
   const id = newId();
   world.tx((db) => {
     db.prepare("UPDATE note_tidy SET state = 'closed' WHERE page = ? AND state != 'closed'").run(input.page);
@@ -297,12 +194,12 @@ export function askTidy(world: World, library: Library, input: { page: string; f
       .run(id, input.page, read.fp, url, named ? 1 : 0, now(), input.material?.path ?? null, pasted, own, explaining ? "explain" : null);
     recordDomainEvent(world, { kind: "note.tidy_asked", subject: `note:${input.page}`, actor: "user", payload: { page: input.page } });
   });
-  // The rules that apply to this run, and only those: shaping a page when it is tidied or merged into, the way of
-  // explaining when a file is explained (the two can disagree, on the language for one).
-  const shaping = `How the user wants a page shaped, between the tags. These are their own rules about shaping pages and nothing else:\n${rulesForRun(world, locale)}`;
+  // The part of the writing guide that applies to this run, and only that: shaping a page when it is tidied or merged
+  // into, explaining when a file is explained (the two can disagree, on the language for one).
+  const shaping = `How to shape a page, between the tags (the notes' writing guide, about shaping pages and nothing else; what the user has said they prefer comes first):\n${fencedGuide(world, locale, "keep")}`;
   if (merging) {
     const goal = [
-      explaining ? explainGoal({ page: input.page, file: input.material!, locale, rules: explainRules(world, locale).text }) : mergeGoal({ page: input.page, file: input.material ?? null, pasted: pasted !== null, locale }),
+      explaining ? explainGoal({ page: input.page, file: input.material!, locale, guide: fencedGuide(world, locale, "explain") }) : mergeGoal({ page: input.page, file: input.material ?? null, pasted: pasted !== null, locale }),
       ...(explaining ? [] : [shaping]),
       named ? "The user named this page themself: give no title." : "The page has no name yet: give it a short one with `title`.",
     ].join("\n\n");
