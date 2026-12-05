@@ -1765,6 +1765,8 @@ export const en: Record<keyof typeof zh, string> = {
   "notes.callout.danger": "Danger",
   "notes.callout.question": "Question",
   "notes.slash.title": "Turn into",
+  "notes.link.title": "Link to a page",
+  "notes.link.fresh": "New page “{title}”",
   "notes.slash.text": "Text",
   "notes.slash.callout": "Callout",
   "notes.slash.code": "Code block",

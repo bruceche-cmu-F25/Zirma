@@ -1764,6 +1764,8 @@ export const zh = {
   "notes.callout.danger": "危险",
   "notes.callout.question": "问题",
   "notes.slash.title": "做成",
+  "notes.link.title": "链接到页面",
+  "notes.link.fresh": "新页面《{title}》",
   "notes.slash.text": "正文",
   "notes.slash.callout": "提示框",
   "notes.slash.code": "代码块",
