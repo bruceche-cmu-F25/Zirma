@@ -122,9 +122,10 @@ class WikiView implements NodeView {
       }
     } else {
       const link = document.createElement("a");
-      link.className = `nt-wiki${embed ? " nt-embed-page" : ""}${context.exists(name) ? "" : " nt-missing"}`;
+      // `[[#小标题]]`: a heading of this page, never a page that is missing; it reads as the heading's words.
+      link.className = `nt-wiki${embed ? " nt-embed-page" : ""}${!name || context.exists(name) ? "" : " nt-missing"}`;
       link.dataset.target = target;
-      link.textContent = alias ?? target;
+      link.textContent = alias ?? (name ? target : target.replace(/^#/, ""));
       this.dom = link;
     }
   }

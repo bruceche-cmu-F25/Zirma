@@ -6,6 +6,8 @@
  *   shown there as chips; the question goes to a conversation that keeps them (core keeps them on the conversation).
  * - The bar at the top of the tree says what is going on and holds 存成一页: a card over the blurred page asks the
  *   name, where, and what the page should be; the home node makes it in the background (modules/notes connect.ts).
+ *   With a page of the user's open, 整理进这一页 too (notes-agent.md §3.5): the same card asks only what is wanted,
+ *   and what the conversation adds goes at that page's end through the one guarded write (modules/notes put.ts).
  * - A save in progress or just done has its line there too, with the page to open. */
 import { useCallback, useRef, useState, type ReactNode } from "react";
 import type { ConnectState, NotePage } from "@zirma/module-notes/types";
@@ -54,7 +56,8 @@ export function useConnect({ pages, line, library, notes, connects, at, onOpen }
 }) {
   const tell = useTell();
   const [chosen, setChosen] = useState<ReadonlySet<string>>(() => new Set());
-  const [saving, setSaving] = useState(false);
+  /** The save card is open: for a new page, or into the open page. */
+  const [saving, setSaving] = useState<false | "page" | "into">(false);
   /** The save this window started, so its line shows here. */
   const [mine, setMine] = useState<string | null>(null);
 
@@ -113,11 +116,14 @@ export function useConnect({ pages, line, library, notes, connects, at, onOpen }
   /** A page and every page under it. */
   const startWith = useCallback((id: string) => start(pages.filter((page) => page.id === id || page.id.startsWith(`${id}/`)).map((page) => page.id)), [pages, start]);
 
-  const save = useCallback(async (input: { title: string; parent: string | null; ask: string }) => {
+  /** The open page, when it is one of the user's: what 整理进这一页 puts the conversation into. */
+  const into = at && pages.some((page) => page.id === at && page.file !== false) ? pages.find((page) => page.id === at)! : null;
+
+  const save = useCallback(async (input: { title: string; parent: string | null; ask: string; into?: string }) => {
     if (!active?.conversation || !library) return;
     const conversation = active.conversation, scope = active.scope;
     const go = async () => {
-      const answer = await notes.connectSave({ library, conversation, pages: scope.pages, title: input.title, parent: input.parent, ...(input.ask.trim() ? { ask: input.ask.trim() } : {}) });
+      const answer = await notes.connectSave({ library, conversation, pages: scope.pages, title: input.title, parent: input.parent, ...(input.ask.trim() ? { ask: input.ask.trim() } : {}), ...(input.into ? { into: input.into } : {}) });
       if (!answer.ok) { tell.say({ text: t(`notes.connect.refused.${answer.reason}`) }); return; }
       setSaving(false);
       setMine(answer.id);
@@ -150,7 +156,8 @@ export function useConnect({ pages, line, library, notes, connects, at, onOpen }
       )}
       {/* What to do next: before the first question there is nothing to save yet. */}
       <p className="nt-connect-next">{t(active.conversation ? "notes.connect.nextSave" : "notes.connect.nextAsk")}</p>
-      <button type="button" className="nt-btn nt-pri" disabled={!active.conversation} onClick={() => setSaving(true)}>{t("notes.connect.save")}</button>
+      <button type="button" className="nt-btn nt-pri" disabled={!active.conversation} onClick={() => setSaving("page")}>{t("notes.connect.save")}</button>
+      {into && <button type="button" className="nt-btn" disabled={!active.conversation} onClick={() => setSaving("into")}>{t("notes.connect.into")}</button>}
       <button type="button" className="nt-btn" onClick={end}>{t("notes.connect.end")}</button>
     </div>
   ) : choosing ? (
@@ -166,9 +173,9 @@ export function useConnect({ pages, line, library, notes, connects, at, onOpen }
     <div className="nt-tidy" role="group" aria-label={t("notes.connect.save")} data-kind={`connect-${state.state}`}>
       <Icon name="zirma" />
       <p className="nt-tidy-said">{state.state === "running"
-        ? <span className="nt-tidy-busy" role="status">{t("notes.connect.saving", { title: state.title })}</span>
-        : state.state === "done" ? `${t("notes.connect.saved", { title: state.title })}${state.dropped ? ` · ${t("notes.connect.dropped", { n: count(state.dropped) })}` : ""}`
-        : t("notes.connect.failed")}</p>
+        ? <span className="nt-tidy-busy" role="status">{t(state.into ? "notes.connect.putting" : "notes.connect.saving", { title: state.title })}</span>
+        : state.state === "done" ? `${t(state.into ? "notes.connect.put" : "notes.connect.saved", { title: state.title })}${state.dropped ? ` · ${t("notes.connect.dropped", { n: count(state.dropped) })}` : ""}`
+        : t(state.into ? "notes.connect.putFailed" : "notes.connect.failed")}</p>
       <div className="nt-tidy-acts">
         {state.state === "done" && state.page && state.page !== at && <button type="button" className="nt-btn nt-pri" onClick={() => onOpen(state.page!)}>{t("notes.connect.open")}</button>}
         {state.state === "failed" && <button type="button" className="nt-btn nt-pri" onClick={() => void retry(state.id)}>{t("notes.batch.retry")}</button>}
@@ -177,7 +184,7 @@ export function useConnect({ pages, line, library, notes, connects, at, onOpen }
     </div>
   ) : null;
 
-  const card: ReactNode = saving && active ? <SaveCard pages={pages} active={active} onClose={() => setSaving(false)} onSave={save} /> : null;
+  const card: ReactNode = saving && active ? <SaveCard pages={pages} active={active} into={saving === "into" ? into : null} onClose={() => setSaving(false)} onSave={save} /> : null;
 
   // The tree marks the pages it is about while it is on, else the ones being chosen.
   const marked: ReadonlySet<string> = active ? new Set(active.scope.pages) : chosen;
@@ -185,8 +192,10 @@ export function useConnect({ pages, line, library, notes, connects, at, onOpen }
   return { chosen: marked, choosing: choosing && !active, choose, pick, start, startWith, active, end, bar, status, card };
 }
 
-function SaveCard({ pages, active, onClose, onSave }: {
-  pages: readonly NotePage[]; active: Active; onClose(): void; onSave(input: { title: string; parent: string | null; ask: string }): Promise<void>;
+/** The card that saves the conversation: as a new page (name, where, what it should be), or into the open page (only
+ * what it should be). */
+function SaveCard({ pages, active, into, onClose, onSave }: {
+  pages: readonly NotePage[]; active: Active; into: NotePage | null; onClose(): void; onSave(input: { title: string; parent: string | null; ask: string; into?: string }): Promise<void>;
 }) {
   const [title, setTitle] = useState(t("notes.connect.pageName", { title: active.name }));
   const [parent, setParent] = useState(active.parent ?? "");
@@ -195,23 +204,25 @@ function SaveCard({ pages, active, onClose, onSave }: {
   const options = [{ value: "", label: t("notes.import.top") }, ...pages.filter((page) => page.file !== false).map((page) => ({ value: page.id, label: page.id.split("/").join(" / ") }))];
   return (
     <Pop onClose={onClose}>
-      <div className="ev-edit nt-import nt-connect-save" role="dialog" aria-label={t("notes.connect.save")}>
+      <div className="ev-edit nt-import nt-connect-save" role="dialog" aria-label={t(into ? "notes.connect.into" : "notes.connect.save")}>
         <div className="nt-slide-head">
-          <b>{t("notes.connect.save")}</b>
+          <b>{into ? t("notes.connect.intoTitle", { title: into.title }) : t("notes.connect.save")}</b>
           <button type="button" className="nt-ib" onClick={onClose} aria-label={t("common.cancel")}><Icon name="close" /></button>
         </div>
-        <label className="nt-import-lab" htmlFor="nt-connect-name">{t("notes.connect.name")}</label>
-        <input id="nt-connect-name" className="nt-connect-name" value={title} maxLength={200} onChange={(event) => setTitle(event.target.value)} />
-        <label className="nt-import-lab">{t("notes.import.under")}</label>
-        <Select label={t("notes.import.under")} value={parent} options={options} onChange={setParent} className="nt-import-where"
-          search={{ placeholder: t("notes.import.find"), none: t("notes.import.findNone") }} />
+        {into ? <p className="nt-connect-intro">{t("notes.connect.intoSaid")}</p> : <>
+          <label className="nt-import-lab" htmlFor="nt-connect-name">{t("notes.connect.name")}</label>
+          <input id="nt-connect-name" className="nt-connect-name" value={title} maxLength={200} onChange={(event) => setTitle(event.target.value)} />
+          <label className="nt-import-lab">{t("notes.import.under")}</label>
+          <Select label={t("notes.import.under")} value={parent} options={options} onChange={setParent} className="nt-import-where"
+            search={{ placeholder: t("notes.import.find"), none: t("notes.import.findNone") }} />
+        </>}
         <label className="nt-import-lab" htmlFor="nt-connect-ask">{t("notes.connect.ask")}</label>
-        <textarea id="nt-connect-ask" className="nt-import-urls nt-connect-ask" rows={2} value={ask} maxLength={2000} placeholder={t("notes.connect.askHint")} onChange={(event) => setAsk(event.target.value)} />
+        <textarea id="nt-connect-ask" className="nt-import-urls nt-connect-ask" rows={2} value={ask} maxLength={2000} placeholder={t(into ? "notes.connect.intoHint" : "notes.connect.askHint")} onChange={(event) => setAsk(event.target.value)} />
         <div className="nt-batch-foot">
           <span>{t("notes.connect.note")}</span>
           <button type="button" className="nt-btn" onClick={onClose}>{t("common.cancel")}</button>
-          <button type="button" className="nt-btn nt-pri" disabled={!title.trim() || busy}
-            onClick={() => { setBusy(true); void onSave({ title: title.trim(), parent: parent || null, ask }).finally(() => setBusy(false)); }}>{t("notes.connect.saveBtn")}</button>
+          <button type="button" className="nt-btn nt-pri" disabled={(!into && !title.trim()) || busy}
+            onClick={() => { setBusy(true); void onSave({ title: into ? into.title : title.trim(), parent: into ? null : parent || null, ask, ...(into ? { into: into.id } : {}) }).finally(() => setBusy(false)); }}>{t(into ? "notes.connect.intoBtn" : "notes.connect.saveBtn")}</button>
         </div>
       </div>
     </Pop>

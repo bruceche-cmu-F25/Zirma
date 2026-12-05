@@ -120,6 +120,7 @@ const ConnectBody = Type.Object({
   pages: Type.Array(Type.String({ minLength: 1, maxLength: 1000 }), { minItems: 1, maxItems: 200 }),
   title: Type.String({ minLength: 1, maxLength: 200 }), parent: Type.Union([Type.String({ maxLength: 1000 }), Type.Null()]),
   ask: Type.Optional(Type.String({ maxLength: 2000 })),
+  into: Type.Optional(Type.Union([Type.String({ minLength: 1, maxLength: 1000 }), Type.Null()])),
 });
 
 const WebBody = Type.Object({ page: Type.Optional(Type.Union([Type.String({ maxLength: 1000 }), Type.Null()])), url: Type.String({ minLength: 1, maxLength: 2000 }) });
@@ -172,10 +173,11 @@ export function notesRoutes(notes: NotesRoutesOptions): ModuleRoute[] {
         return { status: answer.ok ? 200 : 409, json: answer };
       },
     }),
-    /** POST /api/notes/connect/save {library, conversation, pages, title, parent, ask?}: the user pressed save on a
-     * conversation about some pages (notes-study.md 5.3). A permit for one new page, and the run that writes it, started
-     * now. 200 with the save's id, or 409 with why not. */
-    defineRoute<{ library: string; conversation: string; pages: string[]; title: string; parent: string | null; ask?: string }>({
+    /** POST /api/notes/connect/save {library, conversation, pages, title, parent, ask?, into?}: the user pressed save on
+     * a conversation about some pages (notes-study.md 5.3): a permit for one new page, or with `into` for what it adds
+     * to that page (notes-agent.md §3.5), and the run that writes it, started now. 200 with the save's id, or 409 with
+     * why not. */
+    defineRoute<{ library: string; conversation: string; pages: string[]; title: string; parent: string | null; ask?: string; into?: string | null }>({
       method: "POST", path: "/api/notes/connect/save", access: "device", body: { json: ConnectBody },
       handle({ world, body, startJob }) {
         const { id } = notes.library(world);

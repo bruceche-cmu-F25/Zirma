@@ -40,6 +40,32 @@ export function madeFromNotes(runs: readonly Run[] | undefined, receipts: Readon
     .flatMap((run) => (receipts?.[run.id] ?? []).filter((event) => event.kind === "note.created" && event.actor === "alfred"));
 }
 
+/** What the assistant wrote into a page the user has (note_put) in a turn asked on the notes page, as the turns'
+ * receipts tell: the page, the change in its history, and whether the page had no words before (it drafted it). */
+export interface Written { id: string; page: string; entry: string; drafted: boolean }
+
+export function writtenFromNotes(runs: readonly Run[] | undefined, receipts: Readonly<Record<string, readonly CoreEvent[]>> | undefined): Array<Written & { at: string }> {
+  return (runs ?? []).filter((run) => run.context?.view === "note.list")
+    .flatMap((run) => (receipts?.[run.id] ?? []).filter((event) => event.kind === "note.edited" && event.actor === "alfred" && (event.payload.summary === "put" || event.payload.summary === "merged") && typeof event.payload.entry === "string"))
+    .map((event) => ({ id: event.id, at: event.at, page: String(event.payload.page), entry: String(event.payload.entry), drafted: event.payload.drafted === true }));
+}
+
+/** Calls `onWritten` with what the assistant has just written into a page from the bar or the panel (notes-agent.md
+ * §3.3: 「Zirma 起草了这一页 · 撤回」). As for pages made: only the last minute counts, not what was there at first. */
+export function useWrittenFromNotes(runs: readonly Run[] | undefined, receipts: Readonly<Record<string, readonly CoreEvent[]>> | undefined, onWritten: (written: Written) => void): void {
+  const seen = useRef<Set<string> | null>(null);
+  const written = useEffectEvent(onWritten);
+  useEffect(() => {
+    const events = writtenFromNotes(runs, receipts);
+    if (!seen.current) { seen.current = new Set(events.map((event) => event.id)); return; }
+    const was = seen.current;
+    const fresh = events.filter((event) => !was.has(event.id) && Date.now() - Date.parse(event.at) < 60_000);
+    for (const event of events) was.add(event.id);
+    const last = fresh.at(-1);
+    if (last) written(last);
+  }, [runs, receipts]);
+}
+
 /** Calls `onMade` with the page the assistant has just made from the bar. What was there when the notes page first
  * looked is not new, nor is an older turn read in later (a conversation scrolled back): only the last minute counts. */
 export function useMadeFromNotes(runs: readonly Run[] | undefined, receipts: Readonly<Record<string, readonly CoreEvent[]>> | undefined, onMade: (page: string) => void): void {

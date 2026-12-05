@@ -38,7 +38,7 @@ import { StopRun, stoppableRun } from "../conversation/StopRun.tsx";
 import { MicButton } from "../voice/MicButton.tsx";
 import { AttachButton, AttachChips, useAttachments } from "../conversation/attach.tsx";
 import { PageChips, PagePicker, PagesButton } from "./PagePicker.tsx";
-import { usePagePick } from "./pagePick.ts";
+import { usePagePick, withPageDrop } from "./pagePick.ts";
 import { appendDictation } from "../voice/wav.ts";
 import type { About } from "./about.ts";
 import { newestRun, standing } from "./ask.ts";
@@ -206,7 +206,6 @@ export function AskBar({ state, selected, figure, suggestions, dock, find, page,
   const [decided, setDecided] = useState<{ runId: string; text: string } | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
-  useTalkField("bar", field);
   // The field grows with what is typed, a line at a time up to a few (then it scrolls); past one line the bar's
   // round ends straighten and its buttons stay on the last line. On a phone the field then takes a row of its own,
   // above the buttons; being wider there, it may fit on one line again, so it keeps that row until the words are
@@ -310,6 +309,14 @@ export function AskBar({ state, selected, figure, suggestions, dock, find, page,
   const attachments = useAttachments();
   // Pages brought into the next question (notes-agent.md §3.5): picked over the bar, shown there as chips.
   const pick = usePagePick();
+  // What the page puts in the bar (the ways to start an empty page, files dropped there): words, files, or both.
+  useTalkField("bar", field, (input) => {
+    if (input.files?.length) attachments.add(input.files);
+    if (input.text !== undefined) setDraft(input.text);
+    setFocused(true);
+  });
+  // Files dropped on the bar are attached; a page dragged from the notes tree is brought into the question.
+  const dropping = withPageDrop(pick, attachments);
   const picking = pick?.editing === "bar";
   const pages = !about && (!!pick?.picked.length || picking);
   const textOnly = !about && attachments.items.length === 0;
@@ -401,7 +408,9 @@ export function AskBar({ state, selected, figure, suggestions, dock, find, page,
     // so, with whatever was typed beside it ("only the conclusions").
     const words = about ? undefined : attachments.items.find((item) => item.words && item.state === "ready")?.words;
     const keep = !!words && !!find.notes;
-    const goal = keep ? `${t("ask.paste.keep")}${text.trim() ? `${t("ask.paste.with")}${text.trim()}` : ""}` : text.trim() || (files.length ? t("attach.look") : "");
+    // Files with no words: on a page that offers ways to start one, the first of them (notes-agent.md §3.3b #2).
+    const alone = pick?.offer?.begin[0] ?? t("attach.look");
+    const goal = keep ? `${t("ask.paste.keep")}${text.trim() ? `${t("ask.paste.with")}${text.trim()}` : ""}` : text.trim() || (files.length ? alone : "");
     if (!goal || sending || attachments.busy) return;
     setSending(true);
     setError(null);
@@ -474,7 +483,9 @@ export function AskBar({ state, selected, figure, suggestions, dock, find, page,
   const hasMessage = !!draft.trim() || (!about && attachments.items.length > 0);
   const showCard = card && !!run;
   // Pages just picked and nothing asked about them yet: ways to start.
-  const chips = about ? about.chips ?? [] : pick?.offer && pick.picked.length && !pick.started ? [...pick.offer.starters] : suggestions;
+  // Something put in the bar on a page that offers ways to start one: those (notes-agent.md §3.3b #2).
+  const chips = about ? about.chips ?? [] : pick?.offer && pick.picked.length && !pick.started ? [...pick.offer.starters]
+    : pick?.offer && attachments.items.length > 0 ? [...pick.offer.begin] : suggestions;
   const offer = focused && !draft.trim() && !sending && !landed && (about ? true : !showCard && where !== "busy") && chips.length > 0;
   return (
     <div className="ask" ref={root} data-dock={dock || undefined}>
@@ -548,7 +559,7 @@ export function AskBar({ state, selected, figure, suggestions, dock, find, page,
           {error && <p className="problem small ask-error" role="alert">{error}</p>}
         </div>
       )}
-      <form className="ask-form" data-tall={tall || undefined} onSubmit={(event) => { event.preventDefault(); go(lit); }} onPaste={about ? undefined : onPaste} onDrop={about ? undefined : attachments.onDrop} onDragOver={about ? undefined : attachments.onDragOver}>
+      <form className="ask-form" data-tall={tall || undefined} onSubmit={(event) => { event.preventDefault(); go(lit); }} onPaste={about ? undefined : onPaste} onDrop={about ? undefined : dropping.onDrop} onDragOver={about ? undefined : dropping.onDragOver}>
         {dock
           ? <button type="button" className="icon-btn" onClick={onBack} aria-label={t("ask.back")} title={t("ask.back")}><Icon name="down" /></button>
           : <button type="button" className="ask-figure" onClick={onOpen} aria-label={t("fab.open", { key: `${MOD}.` })} title={t("fab.open", { key: `${MOD}.` })}><Figure state={figure} size={28} anchor /></button>}

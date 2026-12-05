@@ -117,7 +117,7 @@ export const NOTE_TABLES: Readonly<Record<string, Follow | string>> = {
   ),
   // A save of a conversation: the pages it read, where the new page goes, and the page it made.
   note_connect: all(
-    columns("note_connect", "parent", "page"),
+    columns("note_connect", "parent", "page", "into_page"),
     json<string[]>("note_connect", "pages", "id", (pages, move) => {
       let changed = false;
       pages.forEach((page, i) => { const to = move(page); if (to) { pages[i] = to; changed = true; } });

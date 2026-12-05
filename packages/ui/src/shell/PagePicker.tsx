@@ -5,7 +5,7 @@
 import { useMemo, useState, type KeyboardEvent } from "react";
 import { t } from "../i18n/index.ts";
 import { Icon } from "./icons.tsx";
-import { usePagePick, type PickPage } from "./pagePick.ts";
+import { dismissPagesTip, usePagePick, usePagesTip, type PickPage } from "./pagePick.ts";
 import "./page-pick.css";
 
 /** The most rows a search shows: past this the words should be narrower. */
@@ -14,13 +14,23 @@ const FOUND_MAX = 60;
 /** The 「页」 button; only where some page offers pages to bring in. */
 export function PagesButton({ where }: { where: "bar" | "panel" }) {
   const pick = usePagePick();
+  const tip = usePagesTip();
   if (!pick?.offer) return null;
   const open = pick.editing === where;
   return (
-    <button type="button" className="attach-button pick-button" aria-expanded={open} aria-label={t("pick.add")} title={t("pick.add")}
-      onMouseDown={(event) => event.preventDefault()} onClick={() => pick.edit(open ? null : where)}>
-      <Icon name="pages" />
-    </button>
+    <span className="pick-button-wrap">
+      <button type="button" className="attach-button pick-button" aria-expanded={open} aria-label={t("pick.add")} title={t("pick.add")}
+        onMouseDown={(event) => event.preventDefault()} onClick={() => { dismissPagesTip(); pick.edit(open ? null : where); }}>
+        <Icon name="pages" />
+      </button>
+      {/* Once, the first time: what the button is for (notes-agent.md §3.3b #5). */}
+      {tip && (
+        <span className="pick-tip" role="note">
+          <span>{t("pick.tip")}</span>
+          <button type="button" onMouseDown={(event) => event.preventDefault()} onClick={dismissPagesTip} aria-label={t("common.close")}><Icon name="close" /></button>
+        </span>
+      )}
+    </span>
   );
 }
 
