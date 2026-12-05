@@ -497,3 +497,17 @@ button.nt-ref:hover { background: var(--alf); color: var(--on-alf); }
 .nt-start-choose { margin-left: auto; height: 28px; padding: 0 10px; border-radius: 8px; color: var(--copy); box-shadow: inset 0 0 0 1px var(--line); }
 .nt-start-choose:hover { color: var(--ink); background: var(--wash); }
 .nt-start-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* 「最近删除」: a quiet row under the tree while the trash has pages, and the card listing them. */
+.nt-deleted-row { margin-top: 10px; }
+.nt-deleted-row .nt-node-main { color: var(--muted); }
+.nt-count { margin-left: auto; padding-left: 8px; color: var(--muted); font-size: .75rem; font-variant-numeric: tabular-nums; }
+.nt-deleted-list { list-style: none; margin: 0; padding: 0; max-height: min(60vh, 420px); overflow-y: auto; overscroll-behavior: contain; }
+.nt-deleted-list li { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 4px 2px; border-top: 1px solid var(--line-soft); }
+.nt-deleted-list li:first-child { border-top: 0; }
+.nt-deleted-list li > svg { flex: none; color: var(--muted); }
+.nt-deleted-words { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
+.nt-deleted-words > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nt-deleted-name { color: var(--ink); font-size: .875rem; }
+.nt-deleted-words small { color: var(--muted); font-size: .75rem; }
+.nt-deleted-list .nt-btn { flex: none; }

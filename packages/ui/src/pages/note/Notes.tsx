@@ -26,6 +26,7 @@ import { SlideCard, StudyBar, useStudy } from "./Study.tsx";
 import { BatchCard, BatchLine, useBatch } from "./Batch.tsx";
 import { guessTitle } from "./study.ts";
 import { ImportCard } from "./Import.tsx";
+import { DeletedCard } from "./Deleted.tsx";
 import { useConnect } from "./Connect.tsx";
 import { usePickOffer } from "./pickOffer.ts";
 import { StartPage } from "./StartPage.tsx";
@@ -535,6 +536,8 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
   const connect = useConnect({ pages: yours, line, library: snapshot?.library.id, notes, connects: snapshot?.connects ?? [], at, onOpen: (id) => void openPage(id) });
   /** "Import" (notes-study.md 4.2): files and addresses to explain, and where their pages go. */
   const [importing, setImporting] = useState(false);
+  /** 「最近删除」 is open: the pages in the trash, to put back. */
+  const [deletedOpen, setDeletedOpen] = useState(false);
   // ⌘P, the menu's 打印, the Mac app's File → Print: the open page alone (print.ts).
   usePrintNote(detail && detail.id === at ? detail.title : null);
   const study = useStudy({
@@ -810,6 +813,11 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
             <div className="nt-label"><Icon name="zirma" />{t("notes.zirma")}</div>
             <Tree pages={kept} under={null} depth={0} at={at} open={open} marked={marked} fresh={keptNews?.page ?? null} onOpen={(id) => void openPage(id)} onToggle={toggle} />
           </>}
+          {/* Only while the trash has something to put back, like Zirma's layer only once it has a page. */}
+          {(snapshot?.deleted ?? 0) > 0 && <div className="nt-node nt-deleted-row">
+            <span className="nt-tw-space" />
+            <button type="button" className="nt-node-main" onClick={() => setDeletedOpen(true)}><Icon name="trash" /><span className="nt-name">{t("notes.deleted.title")}</span><span className="nt-count">{snapshot!.deleted}</span></button>
+          </div>}
           </>}
         </div>
   );
@@ -1166,6 +1174,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
         {help && page && !page.zirma && <CheatSheet onClose={() => setHelp(false)} />}
       </div>
       {connect.card}
+      {deletedOpen && <DeletedCard onClose={() => setDeletedOpen(false)} onOpen={(id) => openNew(id)} />}
       {importing && <ImportCard pages={pages} at={at} onClose={() => setImporting(false)} onNext={(input) => { setImporting(false); void batch.open(input); }} />}
       {batch.list && <BatchCard batch={batch} parentTitle={batch.list.parent ? pages.find((one) => one.id === batch.list!.parent)?.title ?? batch.list.parent : t("notes.import.top")}
         pageTitle={(id) => pages.find((one) => one.id === id)?.title ?? id.split("/").pop()!} />}
