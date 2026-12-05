@@ -490,6 +490,9 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
     const id = detail.id;
     const offered = with_ ?? offers[id];
     await editor.current?.flush();
+    // Words pasted into the empty page go with the page as the paste left it: what the user wrote beside them since is
+    // theirs, kept word for word (the home node decides, tidy.ts askTidy).
+    const pastedAs = !offered?.file && offered?.added === undefined ? editor.current?.pastedAs() ?? null : null;
     const fp = editor.current?.fp() ?? detail.fp;
     if (!fp) return;
     setStarting({ page: id, id: null });
@@ -498,7 +501,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
     try {
       answer = await notes.tidy({
         library: detail.library, id, fp,
-        ...(offered?.file ? { material: offered.file.path } : {}), ...(offered?.added !== undefined ? { pasted: offered.added } : {}),
+        ...(offered?.file ? { material: offered.file.path } : {}), ...(offered?.added !== undefined ? { pasted: offered.added } : pastedAs !== null ? { pasted: pastedAs } : {}),
       });
     } catch (error) {
       setStarting(null);
