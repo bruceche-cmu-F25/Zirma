@@ -81,6 +81,22 @@ test("a text file is read whole and has no page numbers", async () => {
   assert.match(read, /最小二乘/);
 });
 
+test("files are ranked before the limit, and Zirma's search says when only some of the words were found", async () => {
+  const { put, pass, call, root, world, libraryId } = setup();
+  // Seventy files that mention the word once; the one about it is read last (the oldest is read last).
+  for (let i = 0; i < 70; i++) put(`讲义/第 ${i} 讲.txt`, `This lecture mentions the margin once (${i}).`);
+  put("讲义/Margins.txt", "The margin, the margin and the margin: a margin is the distance to the hyperplane.");
+  utimesSync(join(root, "讲义", "Margins.txt"), new Date(2020, 0, 1), new Date(2020, 0, 1));
+  await pass();
+  assert.equal(searchMaterials(world, libraryId, "margin", { limit: 3 })[0]?.path, "讲义/Margins.txt");
+
+  const said = await call("note_search", { query: "margin hyperplane weekend" });
+  assert.match(said, /In files put in pages, with some of the words \(none has all/);
+  assert.match(said, /- 讲义\/Margins\.txt: The margin/, "the file with more of the words first");
+  assert.ok(said.indexOf("讲义/Margins.txt") < said.indexOf("讲义/第 "));
+  assert.equal(searchMaterials(world, libraryId, "margin hyperplane weekend").length, 0, "every word unless asked");
+});
+
 test("a changed file is read again, a removed one is forgotten; one not yet read says so", async () => {
   const calls: string[] = [];
   const { put, pass, call, root, world, libraryId } = setup(fakePdf(calls));

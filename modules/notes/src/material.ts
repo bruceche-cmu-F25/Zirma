@@ -9,7 +9,7 @@
  * The library's pass (index.ts `sync`) reads what is new or changed, newest first, for a while each time; a file put in
  * a page is noticed by the folder's watcher a moment later. */
 import type { Migration, World } from "@zirma/module-kit";
-import { wordsMatch } from "./domain.ts";
+import { bestLine, searchText, type TextTable } from "./domain.ts";
 import type { Library } from "./library.ts";
 import { parseCsv, profile, rowsText, rowsWanted, sampleRows } from "./csv.ts";
 
@@ -261,25 +261,28 @@ export function pagesUsing(world: World, path: string): string[] {
   return [...pages].sort();
 }
 
-export interface MaterialHit { path: string; kind: NoteFile["kind"]; page: number; line: string }
+/** A page of a file found by words, and its line with the most of them. `some`: no file had every word. */
+export interface MaterialHit { path: string; kind: NoteFile["kind"]; page: number; line: string; some?: true }
 
-/** Words searched for in the files' text, as pages are searched (domain.ts `wordsMatch`). At most three pages of one
- * file come back, the best first. */
-export function searchMaterials(world: World, libraryId: string, query: string, limit = 10, files?: ReadonlySet<string>): MaterialHit[] {
-  const match = wordsMatch("note_file_text", ["body"], query);
-  if (!match) return [];
-  const scope = files ? " AND path IN (SELECT value FROM json_each(?))" : "";
-  const rows = world.db.prepare(`SELECT path, page, body FROM note_file_text WHERE library = ? AND (${match.where})${scope} LIMIT ?`)
-    .all(libraryId, ...match.params, ...(files ? [JSON.stringify([...files])] : []), limit * 6);
-  const lower = match.terms.map((term) => term.toLowerCase());
+/** The words read out of the files, page by page (note_file_text). */
+const FILE_TEXT: TextTable = { name: "note_file_text", columns: ["body"], weights: [0, 0, 0, 1], body: "body" };
+
+/** Words searched for in the files' text, as pages are searched (domain.ts `searchText`): the best first, at most
+ * three pages of one file; within `files` when given. */
+export function searchMaterials(world: World, libraryId: string, query: string, options: { limit?: number; files?: ReadonlySet<string>; some?: boolean } = {}): MaterialHit[] {
+  const limit = options.limit ?? 10;
+  const found = searchText(world, FILE_TEXT, query, {
+    select: "path, page, body", limit: limit * 6, some: options.some,
+    where: { sql: `library = ?${options.files ? " AND path IN (SELECT value FROM json_each(?))" : ""}`, params: [libraryId, ...(options.files ? [JSON.stringify([...options.files])] : [])] },
+  });
+  if (!found) return [];
   const perFile = new Map<string, number>();
   const hits: MaterialHit[] = [];
-  for (const row of rows) {
+  for (const row of found.rows) {
     const path = row.path as string;
     if ((perFile.get(path) ?? 0) >= 3) continue;
-    const line = (row.body as string).split("\n").find((text) => lower.some((term) => text.toLowerCase().includes(term))) ?? "";
     perFile.set(path, (perFile.get(path) ?? 0) + 1);
-    hits.push({ path, kind: kindOf(path) ?? "text", page: Number(row.page), line: line.trim().slice(0, 240) });
+    hits.push({ path, kind: kindOf(path) ?? "text", page: Number(row.page), line: bestLine(row.body as string, found.words).slice(0, 240), ...(found.all ? {} : { some: true as const }) });
     if (hits.length >= limit) break;
   }
   return hits;
