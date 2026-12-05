@@ -38,6 +38,8 @@ export interface NotesSnapshot {
   connects?: ConnectState[];
   /** Whether a page was ever tidied: before the first time, the button says what it sends to the model. */
   tidied?: boolean;
+  /** How many deleted pages can be put back (query `note.deleted`). */
+  deleted?: number;
   /** The ways to start a page the user keeps (starters.ts): offered on an empty page and above the input. */
   starters?: string[];
 }
@@ -165,7 +167,13 @@ export interface PageMark {
   at: string;
 }
 
-export interface SearchHit { id: string; title: string; line: string }
+/** A page in the library's trash that can be put back: deleted (its `delete` step in the history), or taken back
+ * after it was made (an undone `create`: a batch's undo too). Putting it back is that step undone, or (`redo`) done
+ * again. `when`: when it went to the trash. */
+export interface DeletedPage { entry: string; page: string; title: string; when: string; redo: boolean; zirma: boolean }
+
+/** A page found by words, and its line with the most of them. `some`: no page had every word, and this one has some. */
+export interface SearchHit { id: string; title: string; line: string; some?: true }
 
 export interface HistoryEntry {
   id: string;

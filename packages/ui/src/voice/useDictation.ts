@@ -58,6 +58,8 @@ function describe(error: unknown): string {
   if (error instanceof DOMException && (error.name === "NotAllowedError" || error.name === "SecurityError")) return t("voice.denied");
   if (error instanceof DOMException && error.name === "NotFoundError") return t("voice.noMic");
   if (error instanceof ApiError && error.code === "voice_unavailable") return t("voice.unavailable", { reason: t("voice.setUp") });
+  // The first time, the model is downloaded: it goes on loading, and the next recording is heard.
+  if (error instanceof ApiError && error.code === "voice_loading") return t("voice.loading");
   if (error instanceof ApiError && error.status === 404) return t("voice.unavailable", { reason: t("voice.noServer") });
   return t("voice.failed");
 }
