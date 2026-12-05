@@ -98,6 +98,16 @@ test("HTML mail reads as text: every character reference, no hidden preview line
   assert.equal(plain.body, "Sale now\n\nends soon", "padding characters go, line ends and empty lines are tidied");
 });
 
+test("plain mail that says it is format=flowed has its wrapped lines joined back; other plain mail keeps its lines", () => {
+  const wrapped = "Thanks for the draft. Clause 4 needs another pass \r\nbefore we sign this week.\r\n\r\n From the top: \r\nfine.\r\n"
+    + "-- \r\nLeo\r\n> Here is the second \r\n> version.\r\n>> Older \r\n>> words.";
+  const flowed = (type: string) => extractBody({ mimeType: "text/plain", headers: [{ name: "Content-Type", value: type }], body: { data: b64(wrapped) } }).body;
+  assert.equal(flowed("text/plain; charset=utf-8; format=flowed"),
+    "Thanks for the draft. Clause 4 needs another pass before we sign this week.\n\nFrom the top: fine.\n--\nLeo\n> Here is the second version.\n>> Older words.");
+  assert.equal(flowed("text/plain; format=flowed; delsp=yes").split("\n")[0], "Thanks for the draft. Clause 4 needs another passbefore we sign this week.", "delsp drops the space at the break");
+  assert.equal(flowed("text/plain; charset=utf-8").split("\n")[0], "Thanks for the draft. Clause 4 needs another pass");
+});
+
 test("mail kept from before is read again in place, without being told as new; a read that fails waits for the next pass", async () => {
   const w = world();
   const messages: Record<string, unknown> = { m1: message("m1", { at: 2 }), m2: message("m2", { at: 1 }), m3: message("m3", { at: 0 }) };

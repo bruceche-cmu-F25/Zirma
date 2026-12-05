@@ -93,6 +93,27 @@ export function tidyText(text: string): string {
     .replace(/\n{3,}/g, "\n\n").trim();
 }
 
+/** A `format=flowed` plain body (RFC 3676) with its lines joined back into paragraphs: a line ending in a space goes
+ * on in the next one at the same quote depth; `delsp` drops that space. Quoted lines keep their `>`; the `-- ` over
+ * a signature never flows. Mail programs that wrap at 72 characters say so, and a phone would otherwise show the
+ * text broken twice. */
+export function flowedText(text: string, delsp = false): string {
+  const out: string[] = [];
+  let open = false, depth = -1;
+  for (const raw of text.replace(/\r\n?/g, "\n").split("\n")) {
+    const quote = /^>+/.exec(raw)?.[0].length ?? 0;
+    let line = raw.slice(quote);
+    if (line.startsWith(" ")) line = line.slice(1); // space-stuffing
+    const flows = line !== "-- " && line.endsWith(" ");
+    if (open && quote === depth && out.length) out[out.length - 1] += line;
+    else out.push((quote ? `${">".repeat(quote)} ` : "") + line);
+    if (flows && delsp) out[out.length - 1] = out[out.length - 1].slice(0, -1);
+    open = flows;
+    depth = quote;
+  }
+  return out.join("\n");
+}
+
 /** The readable text of an HTML body. */
 export function htmlText(html: string): string {
   const { document } = parseHTML(`<!doctype html><html><body>${html}</body></html>`);

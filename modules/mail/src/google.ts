@@ -3,7 +3,7 @@
  * attachment). Adapted from Robin's extension/robin/gmail.ts.
  */
 import { ServiceError, type GoogleSession } from "@zirma/module-kit";
-import { htmlText, tidyText } from "./text.ts";
+import { flowedText, htmlText, tidyText } from "./text.ts";
 import type { MailCategory } from "./types.ts";
 
 const API = "https://gmail.googleapis.com/gmail/v1/users/me";
@@ -84,7 +84,9 @@ export function extractBody(root: Part | undefined): { body: string; attachments
     if (mime === "text/plain" || mime === "text/html") {
       if (!part.body?.data && (part.body?.attachmentId || (part.body?.size ?? 0) > 0)) incomplete = true;
       const text = part.body?.data ? decode(part.body.data) : "";
-      return { text: mime === "text/html" ? htmlText(text) : tidyText(text), plain: mime === "text/plain" };
+      const type = header(part, "content-type");
+      const flowed = /;\s*format\s*=\s*"?flowed/i.test(type) ? flowedText(text, /;\s*delsp\s*=\s*"?yes/i.test(type)) : text;
+      return { text: mime === "text/html" ? htmlText(text) : tidyText(flowed), plain: mime === "text/plain" };
     }
     return { text: "", plain: false };
   };
