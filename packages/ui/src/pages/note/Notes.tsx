@@ -1122,7 +1122,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
               {talks && <div className="nt-sec nt-talks" id={TALKS_ID}><h3>{t("notes.talks")}</h3>
                 {talks.list.map((one) => (
                   <button type="button" key={one.id} className="nt-link-row nt-talk" aria-current={one.id === talks.current ? "true" : undefined} onClick={() => talks.open(one.id)}>
-                    <span className="nt-dia" aria-hidden="true" /><span className="nt-talk-title">{one.title}</span>
+                    <span className="nt-square" aria-hidden="true" /><span className="nt-talk-title">{one.title}</span>
                     {one.how !== "asked" && <span className="nt-how" title={t(one.how === "cited" ? "notes.talks.cited" : "notes.talks.wrote")} aria-label={t(one.how === "cited" ? "notes.talks.cited" : "notes.talks.wrote")}><Icon name={one.how === "cited" ? "link" : "write"} /></span>}
                     <span className="nt-ago">{ago(one.updatedAt)}</span>
                   </button>
@@ -1158,7 +1158,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
         )}
         {keptNews?.shown && (
           <div className="nt-whisper" role="status">
-            <span className="nt-dia" aria-hidden="true" /><span className="nt-whisper-text">{t("notes.kept.updated", { title: keptNews.page.split("/").pop()! })}</span>
+            <span className="nt-square" aria-hidden="true" /><span className="nt-whisper-text">{t("notes.kept.updated", { title: keptNews.page.split("/").pop()! })}</span>
             <button type="button" onClick={() => void openPage(keptNews.page)}>{t("notes.kept.look")}</button>
             <button type="button" onClick={() => void undoKept(keptNews)}>{t("notes.undo")}</button>
           </div>
