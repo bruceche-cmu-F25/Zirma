@@ -315,6 +315,12 @@ export class Library {
     return place;
   }
 
+  /** Whether a place in the trash (as `trash` answered it) still holds what was put there: the user may have emptied
+   * the trash by hand. */
+  inTrash(place: string): boolean {
+    return place.startsWith(TRASH_DIR) && !place.includes("..") && existsSync(join(this.root, place));
+  }
+
   /** Puts a trashed page back where it was. Refuses if a page took its name since. */
   restore(id: string, place: string): void {
     const from = join(this.root, place);

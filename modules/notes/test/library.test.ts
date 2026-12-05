@@ -12,7 +12,7 @@ import { parsePage } from "../src/markdown/index.ts";
 import { invokeOp, runQuery } from "@zirma/module-kit";
 import {
   createNotesModule, fingerprint, flipHistory, indexLibrary, Library, listHistory, pageDetail, savePage, searchPages, swapBack, syncLibrary, ZIRMA_DIR,
-  type NotesSnapshot, type PageDetail,
+  type DeletedPage, type NotesSnapshot, type PageDetail,
 } from "../src/index.ts";
 
 function setup() {
@@ -306,6 +306,34 @@ test("undoing a rename, a delete and a new page", () => {
   const created = listHistory(world, "页").find((entry) => entry.kind === "create")!;
   assert.deepEqual(op("note.undo", { entry: created.id }), { ok: true });
   assert.ok(!existsSync(join(root, "页.md")));
+});
+
+test("the pages in the trash can be listed and put back: deleted ones, and ones whose making was taken back", () => {
+  const { op, root, query, module, world } = setup();
+  const kept = op("note.create", { title: "Kafka" }).id as string;
+  op("note.create", { title: "Sub", parent: kept });
+  op("note.delete", { id: kept });
+  const made = op("note.create", { title: "Draft" }).id as string;
+  const created = listHistory(world, made).find((entry) => entry.kind === "create")!;
+  op("note.undo", { entry: created.id });
+
+  const listed = query<DeletedPage[]>("note.deleted", {});
+  assert.deepEqual(listed.map((one) => [one.page, one.redo]), [["Draft", true], ["Kafka", false]], "the last to go first");
+  assert.ok(listed.every((one) => Date.now() - Date.parse(one.when) < 60_000), "when it went, from the trash's folder name");
+  assert.equal((module.snapshot!(world) as NotesSnapshot).deleted, 2);
+
+  // Put back: the delete taken back (with the page under it), the making done again.
+  assert.deepEqual(op("note.undo", { entry: listed[1].entry }), { ok: true });
+  assert.ok(existsSync(join(root, "Kafka.md")) && existsSync(join(root, "Kafka", "Sub.md")));
+  assert.deepEqual(op("note.undo", { entry: listed[0].entry, redo: true }), { ok: true });
+  assert.ok(existsSync(join(root, "Draft.md")));
+  assert.deepEqual(query<DeletedPage[]>("note.deleted", {}), []);
+
+  // Emptied by hand, the trash has nothing to put back.
+  op("note.delete", { id: "Draft" });
+  assert.equal(query<DeletedPage[]>("note.deleted", {}).length, 1);
+  rmSync(join(root, ".trash"), { recursive: true });
+  assert.deepEqual(query<DeletedPage[]>("note.deleted", {}), []);
 });
 
 test("swapping a change back finds its lines anywhere in the page, once", () => {

@@ -8,7 +8,7 @@ import { setImmediate as yieldToRequests } from "node:timers/promises";
 import { newId, recordDomainEvent, type Migration, type World } from "@zirma/module-kit";
 import { findTask, linkPage, parsePage, readableBlock, setProperty, taskRef, type ParsedPage } from "./markdown/index.ts";
 import { bornOf, fingerprint, idOf, inZirma, Library, LibraryError, parentOf, safeName, ZIRMA_DIR, type PageFile, type SaveResult } from "./library.ts";
-import type { HistoryEntry, NotePage, PageDetail, SearchHit } from "./types.ts";
+import type { DeletedPage, HistoryEntry, NotePage, PageDetail, SearchHit } from "./types.ts";
 import { followPage } from "./follow.ts";
 import { addReject, addSkip, keptRow, noteKept, removeReject, removeSkip } from "./layer-store.ts";
 import { addedLines } from "./kept-format.ts";
@@ -867,6 +867,26 @@ export function flipHistory(world: World, library: Library, entryId: string, red
     throw error;
   }
   return { ok: false, reason: "not_undoable" };
+}
+
+/** When something went to the trash, from the name `trash` gave its folder there (`.trash/2026-12-05T10-11-12-123Z …`). */
+function trashedAt(place: string): string | null {
+  const found = /(\d{4}-\d\d-\d\dT\d\d)-(\d\d)-(\d\d)-(\d{3})Z/.exec(place);
+  return found ? `${found[1]}:${found[2]}:${found[3]}.${found[4]}Z` : null;
+}
+
+/** The pages in the trash that can be put back, the last to go there first: those still in it. */
+export function deletedPages(world: World, library: Library, most = 50): DeletedPage[] {
+  const rows = world.db.prepare(`SELECT id, page, at, kind, extra FROM note_history
+    WHERE ((kind = 'delete' AND undone = 0) OR (kind = 'create' AND undone = 1)) AND json_extract(extra, '$.place') IS NOT NULL`).all();
+  const out: DeletedPage[] = [];
+  for (const row of rows) {
+    const place = JSON.parse(row.extra as string).place as string;
+    if (!library.inTrash(place)) continue;
+    const page = row.page as string;
+    out.push({ entry: row.id as string, page, title: page.split("/").pop()!, when: trashedAt(place) ?? (row.at as string), redo: row.kind === "create", zirma: inZirma(page) });
+  }
+  return out.sort((a, b) => b.when.localeCompare(a.when)).slice(0, most);
 }
 
 /** Undo texts older than `days` are let go: the entry stays as a record (notes-two-layers.md §9 #3). */
