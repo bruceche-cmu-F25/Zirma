@@ -11,7 +11,7 @@ import { homedir } from "node:os";
 import { join, relative, sep } from "node:path";
 import { actingRun, actingTurn, assistantNameOf, getSettings, defineModule, defineOp, defineQuery, defineTool, isRunUnfinished, saidHere, savedLocale, Type, userLocale, type World, type ZirmaModule } from "@zirma/module-kit";
 import {
-  applyEdit, createPage, CREATED_MIGRATIONS, discardPage, flipHistory, getPage, INDEX_MIGRATIONS, libraryRow, listHistory, listPages, MIGRATIONS, movePage, ORDER_MIGRATIONS, orderPages, pageDetail, pruneHistory, searchPages,
+  applyEdit, createPage, CREATED_MIGRATIONS, deletedPages, discardPage, flipHistory, getPage, INDEX_MIGRATIONS, libraryRow, listHistory, listPages, MIGRATIONS, movePage, ORDER_MIGRATIONS, orderPages, pageDetail, pruneHistory, searchPages,
   setIcon, setLibrary, setLibraryError, setTaskChecked, syncLibrary, taskChanges, trashPage, tryIndexFiles,
 } from "./domain.ts";
 import { Library, LibraryError } from "./library.ts";
@@ -185,6 +185,7 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & {
       batches: batchStates(world),
       connects: connectStates(world),
       tidied: everTidied(world),
+      deleted: deletedPages(world, library).length,
       starters: starters(world, userLocale(world)).list,
     };
   };
@@ -711,6 +712,12 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & {
         name: "note.search",
         input: Type.Object({ q: Type.String({ maxLength: 200 }), limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 50 })) }),
         run: (world, input) => searchPages(world, input.q, { limit: input.limit ?? 20 }),
+      }),
+      defineQuery({
+        // The pages that can be put back from the trash (DeletedPage).
+        name: "note.deleted",
+        input: Type.Object({}),
+        run: (world) => deletedPages(world, ready(world).library),
       }),
       defineQuery({
         name: "note.history",
