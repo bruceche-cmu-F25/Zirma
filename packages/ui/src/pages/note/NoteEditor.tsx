@@ -18,7 +18,8 @@ import { blocksToDoc, docToBlocks, looksLikeMarkdown, markdownSlice, pastedHTML,
 import { Fragment, Slice } from "prosemirror-model";
 import { headingBlock, likeliestBlock, placeEdits, suggestionCard, suggestKey, suggestPlugin } from "./suggest.ts";
 import { embedView, fileUrl, isFileName, linkName, putFiles, showTask, tasksKey, tasksPlugin, type PageContext } from "./embeds.ts";
-import { CalloutView, cellAt, Overlays, runSlash, slashItems, slashQuery, tableCommands } from "./blocks.tsx";
+import { CalloutView, cellAt, menuAt, menuItems, Overlays, tableCommands, type MenuAt } from "./blocks.tsx";
+import type { LinkPage } from "./linkMenu.ts";
 import { t } from "../../i18n/index.ts";
 import { useNotesAddresses } from "./addresses.ts";
 import { askedKey, askedPlugin, insertAfterAsked, replaceAsked, selectedSource, type AskKind, type Selected } from "./ask.ts";
@@ -269,7 +270,7 @@ const ADDRESS = /^https?:\/\/\S+$/i;
 /** HTML that carries its own formatting (a web page, a chat's rendered reply), pasted as it is. */
 const SEMANTIC_HTML = /<(?:strong|b|em|i|s|del|h[1-6]|ul|ol|li|table|a|code|blockquote|img)[\s>]/i;
 
-export function NoteEditor({ detail, readOnly, onLink, onState, onBlank, handle, exists, tasks, focus, flash, suggestions, onDecide, onError, onEdit, onSubpage, onPasted, onAdded, onFiled, onSource, tidyWith, onBatch, paste, onAsk, onAskPage, asked, answer, onLetGo, marks, lit, onMark }: {
+export function NoteEditor({ detail, readOnly, onLink, onState, onBlank, handle, exists, tasks, focus, flash, suggestions, onDecide, onError, onEdit, onSubpage, onPasted, onAdded, onFiled, onSource, tidyWith, onBatch, paste, onAsk, onAskPage, asked, answer, onLetGo, marks, lit, onMark, pages }: {
   detail: PageDetail;
   readOnly: boolean;
   /** A link to a page was clicked. */
@@ -325,6 +326,8 @@ export function NoteEditor({ detail, readOnly, onLink, onState, onBlank, handle,
   /** The run whose reply is pointed at in Zirma's panel: the blocks it wrote light up. */
   lit?: string | null;
   onMark?(mark: PageMark): void;
+  /** The pages `[[` offers to link to. */
+  pages?: readonly LinkPage[];
 }) {
   const notes = useNotesAddresses();
   const host = useRef<HTMLDivElement>(null);
@@ -338,7 +341,8 @@ export function NoteEditor({ detail, readOnly, onLink, onState, onBlank, handle,
   const [slashIndex, setSlashIndex] = useState(0);
   /** The `/` that was closed with Escape: its menu stays closed until the cursor leaves it. */
   const dismissed = useRef<number | null>(null);
-  const slashRef = useRef<{ at: { from: number; to: number; query: string } | null; index: number }>({ at: null, index: 0 });
+  /** The menu typed into the words (`/` or `[[`), if one is open, and its chosen line. */
+  const slashRef = useRef<{ at: MenuAt | null; index: number }>({ at: null, index: 0 });
   /** The selected words go to the bar under the page, and stay marked here while they are asked about. */
   const askSelected = (kind: AskKind = "ask"): boolean => {
     const editor = view.current;
@@ -355,6 +359,7 @@ export function NoteEditor({ detail, readOnly, onLink, onState, onBlank, handle,
     pickFiles: () => files.current?.click(),
     ask: askSelected,
     askPage: () => latest.current.onAskPage?.(),
+    links: () => ({ pages: latest.current.pages ?? [], here: latest.current.here }),
   };
   const page = useRef<{ parsed: ParsedPage; text: string; fp: string | null; busy: boolean; again: boolean; stuck: boolean }>({
     parsed: parsePage(detail.text), text: detail.text, fp: detail.fp, busy: false, again: false, stuck: false,
@@ -373,8 +378,8 @@ export function NoteEditor({ detail, readOnly, onLink, onState, onBlank, handle,
   };
   const linkTo = useRef(onLink);
   linkTo.current = onLink;
-  const latest = useRef({ exists, tasks, onError, onEdit, onSubpage, suggestions, onDecide, onPasted, onAdded, onFiled, onSource, tidyWith, onBatch, onAsk, onAskPage, answer, onLetGo, marks, lit, onMark, onBlank });
-  latest.current = { exists, tasks, onError, onEdit, onSubpage, suggestions, onDecide, onPasted, onAdded, onFiled, onSource, tidyWith, onBatch, onAsk, onAskPage, answer, onLetGo, marks, lit, onMark, onBlank };
+  const latest = useRef({ exists, tasks, onError, onEdit, onSubpage, suggestions, onDecide, onPasted, onAdded, onFiled, onSource, tidyWith, onBatch, onAsk, onAskPage, answer, onLetGo, marks, lit, onMark, onBlank, pages, here: detail.id });
+  latest.current = { exists, tasks, onError, onEdit, onSubpage, suggestions, onDecide, onPasted, onAdded, onFiled, onSource, tidyWith, onBatch, onAsk, onAskPage, answer, onLetGo, marks, lit, onMark, onBlank, pages, here: detail.id };
   const hooks = { list: () => latest.current.suggestions ?? [], decide: (one: Suggestion, accept: boolean) => latest.current.onDecide?.(one, accept) };
   const context = (): PageContext => ({
     page: detail.id, library: detail.library, exists: (target) => latest.current.exists(target),
@@ -587,7 +592,7 @@ export function NoteEditor({ detail, readOnly, onLink, onState, onBlank, handle,
         // Escape lets an answer under asked words go (when no / menu is open to close first).
         if (event.key === "Escape" && !open.at && latest.current.answer && latest.current.onLetGo) { latest.current.onLetGo(); return true; }
         if (!open.at) return false;
-        const items = slashItems(open.at.query);
+        const items = menuItems(open.at, slashContext);
         if (!items.length) return false;
         if (event.key === "ArrowDown" || event.key === "ArrowUp") {
           event.preventDefault();
@@ -597,7 +602,8 @@ export function NoteEditor({ detail, readOnly, onLink, onState, onBlank, handle,
         }
         if (event.key === "Enter" || event.key === "Tab") {
           event.preventDefault();
-          runSlash(editor, open.at, items[Math.min(open.index, items.length - 1)], slashContext);
+          items[Math.min(open.index, items.length - 1)].choose(editor);
+          slashRef.current.at = null;
           return true;
         }
         if (event.key === "Escape") { dismissed.current = open.at.from; slashRef.current.at = null; setTick2((n) => n + 1); return true; }
@@ -606,7 +612,7 @@ export function NoteEditor({ detail, readOnly, onLink, onState, onBlank, handle,
       dispatchTransaction(transaction) {
         editor.updateState(editor.state.apply(transaction));
         if (transaction.docChanged) tellBlank(editor.state.doc);
-        const at = editable ? slashQuery(editor.state) : null;
+        const at = editable ? menuAt(editor.state) : null;
         if (at && dismissed.current !== at.from) {
           if (slashRef.current.at?.from !== at.from || slashRef.current.at.query !== at.query) { slashRef.current.index = 0; setSlashIndex(0); }
           slashRef.current.at = at;
