@@ -61,7 +61,7 @@ export const unescapeHtml = (text: string): string =>
     return point > 0 && point <= 0x10ffff ? String.fromCodePoint(point) : match;
   }).replace(/&nbsp;/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, "\"").replace(/&#39;/g, "'").replace(/&amp;/g, "&");
 
-/** The readable text of a message: text/plain when there is one, else HTML without markup. Attachments are named,
+/** The readable text of a message: the HTML version read as text when there is one, else the plain one. Attachments are named,
  * never decoded. */
 export function extractBody(root: Part | undefined): { body: string; attachments: string[]; incomplete: boolean } {
   const attachments: string[] = [];
@@ -78,7 +78,9 @@ export function extractBody(root: Part | undefined): { body: string; attachments
     if (mime === "multipart/encrypted") incomplete = true;
     if (part.parts?.length) {
       const children = part.parts.map((child) => walk(child, depth + 1));
-      if (mime === "multipart/alternative") return children.find((child) => child.plain && child.text) ?? children.find((child) => child.text) ?? { text: "", plain: false };
+      // The HTML version when there is one, as mail programs show it: a plain version beside it is often a stub, or
+      // links as long tracking addresses (text.ts reads the HTML as text).
+      if (mime === "multipart/alternative") return children.find((child) => !child.plain && child.text) ?? children.find((child) => child.text) ?? { text: "", plain: false };
       return { text: children.map((child) => child.text).filter(Boolean).join("\n\n"), plain: children.some((child) => child.plain) };
     }
     if (mime === "text/plain" || mime === "text/html") {

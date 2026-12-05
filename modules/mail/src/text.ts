@@ -80,6 +80,16 @@ function walk(node: MailNode, out: Out, pre: boolean) {
     out.text = out.text.slice(0, start) + out.text.slice(start).replace(words, () => linked);
     return;
   }
+  if (tag === "blockquote") {
+    // Quoted mail keeps its `>` marks, as in a plain mail, so its words are not taken for the sender's own.
+    endLine(out, true);
+    const inner: Out = { text: "" };
+    for (const child of Array.from(node.childNodes)) walk(child, inner, pre);
+    const quoted = tidyText(inner.text);
+    if (quoted) out.text += quoted.split("\n").map((each) => (each ? (each.startsWith(">") ? `>${each}` : `> ${each}`) : ">")).join("\n");
+    endLine(out, true);
+    return;
+  }
   const paragraph = PARAGRAPH.has(tag), line = LINE.has(tag);
   if (paragraph || line) endLine(out, paragraph);
   children();

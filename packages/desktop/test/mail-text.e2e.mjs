@@ -20,8 +20,11 @@ const bodies = {
     <ul><li>A lamp that follows the sun</li><li>Notebooks with dot grids</li></ul>
     <p>Read <a href="https://click.example.com/ls/click?upn=zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz">the full story</a> today.</p>
     <p>Sign in at <a href="https://shop.example.login.example/x">shop.example</a></p>`),
-  reply: "Thanks for the update. Clause 4 needs another pass before we sign this week.\n\nBest,\nLeo\n--\nLeo Example | Studio Example\n\n"
-    + "On Tue, Dec 2, 2026 at 10:14 AM Me <me@example.com> wrote:\n> Here is the second version.\n> Let me know.",
+  // A Gmail answer as its HTML version, which is the one read.
+  reply: htmlText(`<div dir="ltr">Thanks for the update. Clause 4 needs another pass before we sign this week.<br><br>Best,<br>Leo<br>
+    <span class="gmail_signature_prefix">-- </span><br><div class="gmail_signature">Leo Example | Studio Example</div></div><br>
+    <div class="gmail_quote"><div class="gmail_attr">On Tue, Dec 2, 2026 at 10:14 AM Me &lt;<a href="mailto:me@example.com">me@example.com</a>&gt; wrote:<br></div>
+    <blockquote class="gmail_quote"><div dir="ltr">Here is the second version.<div>Let me know.</div></div></blockquote></div>`),
   forward: "FYI, see below.\n\n---------- Forwarded message ---------\nFrom: Sam Example <sam@example.com>\nDate: Tue, Dec 2, 2026\nSubject: Fee\n\nThe fee is 400.",
 };
 

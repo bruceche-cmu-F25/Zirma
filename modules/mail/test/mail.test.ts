@@ -8,7 +8,9 @@ const world = (): World => openWorld(":memory:", [...CORE_MIGRATIONS, ...mailMod
 const b64 = (text: string) => Buffer.from(text).toString("base64url");
 const tool = (name: string) => mailModule.tools.find((candidate) => candidate.name === name)!;
 
-function message(id: string, options: { from?: string; subject?: string; labels?: string[]; text?: string; at?: number } = {}) {
+const escaped = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+/** A message as Gmail gives it: plain and HTML versions of the same text (HTML is what is read), and a PDF. */
+function message(id: string, options: { from?: string; subject?: string; labels?: string[]; text?: string; html?: string; at?: number } = {}) {
   return {
     id, threadId: `t-${id}`, labelIds: ["INBOX", ...(options.labels ?? [])], snippet: `about ${id}`, internalDate: String(options.at ?? Date.UTC(2026, 10, 19, 1)),
     payload: {
@@ -17,7 +19,7 @@ function message(id: string, options: { from?: string; subject?: string; labels?
       parts: [
         { mimeType: "multipart/alternative", parts: [
           { mimeType: "text/plain", body: { data: b64(options.text ?? `Plain text of ${id}`) } },
-          { mimeType: "text/html", body: { data: b64("<p>HTML version</p>") } },
+          { mimeType: "text/html", body: { data: b64(options.html ?? `<pre>${escaped(options.text ?? `Plain text of ${id}`)}</pre>`) } },
         ] },
         { mimeType: "application/pdf", filename: "invoice.pdf", body: { attachmentId: "att1", size: 1200 } },
       ],
@@ -25,12 +27,13 @@ function message(id: string, options: { from?: string; subject?: string; labels?
   };
 }
 
-test("Gmail's messages become ours: sender, labels, the plain text, attachments only named", () => {
+test("Gmail's messages become ours: sender, labels, the HTML version read as text, attachments only named", () => {
   assert.deepEqual(parseAddress(`"Ana Lima" <Ana@Example.com>`), { name: "Ana Lima", email: "ana@example.com" });
   assert.deepEqual(parseAddress("noreply@shop.com"), { name: "noreply@shop.com", email: "noreply@shop.com" });
-  const row = mapMessage(message("m1", { labels: ["UNREAD", "IMPORTANT", "CATEGORY_PERSONAL"] }))!;
+  const row = mapMessage(message("m1", { labels: ["UNREAD", "IMPORTANT", "CATEGORY_PERSONAL"], html: `<p>Read <a href="https://x.test/c?u=1">the story</a></p>` }))!;
   assert.deepEqual([row.from, row.fromEmail, row.subject, row.unread, row.important, row.category, row.body, row.attachments],
-    ["Ana Lima", "ana@example.com", "Hello m1", true, true, "primary", "Plain text of m1", ["invoice.pdf"]]);
+    ["Ana Lima", "ana@example.com", "Hello m1", true, true, "primary", "Read [the story](https://x.test/c?u=1)", ["invoice.pdf"]]);
+  assert.equal(mapMessage(message("m3", { html: "<div style=\"display:none\">only hidden</div>" }))!.body, "Plain text of m3", "the plain version when the HTML has no words");
   assert.equal(mapMessage(message("m2", { labels: ["CATEGORY_PROMOTIONS"] }))!.category, "promotions");
   const html = extractBody({ mimeType: "text/html", body: { data: b64("<html><style>x{}</style><p>Hi&nbsp;there</p><a href=\"https://x.test/a\">link</a></html>") } });
   assert.equal(html.body, "Hi there\n\n[link](https://x.test/a)");
@@ -88,11 +91,14 @@ test("HTML mail reads as text: every character reference, no hidden preview line
     <ul><li>First</li><li>Second <b>bold</b></li></ul><ol><li>One</li><li>Two</li></ol>
     <p>Read <a href="https://track.example/c?u=2">the [full] story</a> or <a href="https://shop.example/">shop.example</a>.<br>Next line</p>
     <a href="https://track.example/img"><img src="https://x/a.png" alt="logo"></a><a href="mailto:a@b.example">write to us</a>
+    <div class="gmail_quote"><div class="gmail_attr">On Tue, Dec 2, 2026 at 10:14 AM Sam &lt;<a href="mailto:s@b.example">s@b.example</a>&gt; wrote:<br></div>
+    <blockquote class="gmail_quote"><div>Here it is.</div><div><br></div><blockquote>Older words.</blockquote></blockquote></div>
   </body></html>`;
   assert.equal(htmlText(html), [
     "[View in browser](https://track.example/c?u=1)", "", "This week’s picks — été", "", "Price · $12", "",
     "• First", "• Second bold", "", "1. One", "2. Two", "",
     "Read [the (full) story](https://track.example/c?u=2) or shop.example.", "Next line", "", "write to us",
+    "On Tue, Dec 2, 2026 at 10:14 AM Sam <s@b.example> wrote:", "", "> Here it is.", ">", ">> Older words.",
   ].join("\n"));
   const plain = extractBody({ mimeType: "text/plain", body: { data: b64("Sale\u200c\u034f now  \r\n\r\n\r\n\r\nends\u00a0soon") } });
   assert.equal(plain.body, "Sale now\n\nends soon", "padding characters go, line ends and empty lines are tidied");
