@@ -3,6 +3,8 @@
  * page has one place to write (shell/AskBar.tsx) and nothing on a page needs a field of its own. */
 import type { ViewContext } from "@zirma/protocol";
 import type { PageTalks } from "./pageTalks.ts";
+import type { PageOffer } from "./pagePick.ts";
+import type { PutIn } from "./putIn.ts";
 
 export interface About {
   /** Which thing it is. The button that attached it stays pressed while this is the one in the bar. */
@@ -53,11 +55,22 @@ export interface PageLine {
   scoped: { conversation: string; scope: Scope } | null;
   /** Leaves the open conversation: the next question starts a new one. */
   leave(): void;
-  /** Opens a conversation in Zirma's panel (to go on with it at length). */
-  open(conversationId: string): void;
+  /** Opens a conversation in Zirma's panel (to go on with it at length); at one of its replies when `runId` is given
+   * (a source mark, notes-agent.md §3.7). */
+  open(conversationId: string, runId?: string): void;
   /** The conversations about the thing open on this page, listed at its foot (notes-agent.md §3.1). */
   talks: PageTalks;
+  /** The pages this page offers to bring into a question (the 「页」 button in the inputs, notes-agent.md §3.5).
+   * Answers with what takes this offer back (when the page goes, or offers another). */
+  offerPages(offer: PageOffer): () => void;
+  /** The pages the next message is about (shell/pagePick.ts). */
+  picked: readonly string[];
+  /** Puts these pages in as the next message's (the 规整 row in the notes tree); null takes them out. */
+  pick(ids: readonly string[] | null): void;
   /** Asks for a change to a proposal that is shown on this page, with the thing it is about. Resolves with the id
    * of the run that writes the new version. */
   revise(proposalId: string, text: string, picked: Picked): Promise<string | null>;
+  /** The page takes answers from the panel (「放进这一页」, shell/putIn.ts) while it shows one it can write. Returns
+   * how to take that back: only this offer, so a page drawn again does not lose a newer one's. */
+  offerPut(offer: PutIn): () => void;
 }

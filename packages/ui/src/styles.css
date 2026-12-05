@@ -311,6 +311,11 @@ body.resizing { cursor: col-resize; user-select: none; }
 .reply-copy { width: 20px; height: 16px; opacity: .7; }
 .reply-copy:hover, .reply-copy:focus-visible, .reply-copy[data-done] { opacity: 1; background: none; }
 .reply-again:disabled { opacity: .35; }
+/* 「放进这一页」: words beside the icons, since what it does is not a known mark. */
+.reply-put { width: auto; padding: 0 5px 0 3px; font: .6875rem/16px var(--sans); white-space: nowrap; }
+.reply-put:hover, .reply-put:focus-visible { color: var(--alf); }
+.reply-put[data-done] { color: var(--ok); }
+.reply-put:disabled { opacity: .5; }
 /* ‹ 2/3 ›: the last turn's versions. */
 .run-meta .versions { display: inline-flex; align-items: center; gap: 1px; margin-left: -4px; color: var(--copy); }
 .version-step { width: 18px; height: 16px; display: inline-grid; place-items: center; border-radius: 5px; color: var(--muted); }

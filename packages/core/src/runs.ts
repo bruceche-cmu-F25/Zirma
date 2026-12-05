@@ -97,9 +97,10 @@ export interface ViewContext {
    * will be read aloud. `view` is then the page the user was on, or `core.voice` when there was none (the Mac's
    * figure, the hotkey). */
   spoken?: true;
-  /** The pages a conversation is about (规整, docs/design/notes-study.md 5): it answers from them alone, and the notes'
-   * tools read nothing else unless the user says so. Given with the conversation's first message and kept for the
-   * rest of it (`submitRun`): a scope does not change within a conversation. `title` names the conversation. */
+  /** The pages a conversation is about (规整, docs/design/notes-study.md 5; the pages picked in the input,
+   * notes-agent.md §3.5): it answers from them alone, and the notes' tools read nothing else unless the user says so.
+   * A message given with pages is about those; one given without is about the pages the conversation was last about
+   * (`submitRun`), so a turn never falls out of them by being asked from another page. `title` names the conversation. */
   scope?: Scope;
 }
 export interface Scope { title: string; pages: string[] }
@@ -155,9 +156,9 @@ export function runScope(world: World, runId: string): Scope | null {
   return row?.scope ? JSON.parse(row.scope as string) as Scope : null;
 }
 
-/** The scope a conversation was started with, if it was (its first run that had one). */
+/** The pages a conversation is about now, if any: those of its latest run that had some. */
 function conversationScope(db: DatabaseSync, conversationId: string): Scope | null {
-  const row = db.prepare("SELECT json_extract(context, '$.scope') AS scope FROM core_runs WHERE conversation_id = ? AND json_extract(context, '$.scope') IS NOT NULL ORDER BY created_at, rowid LIMIT 1").get(conversationId);
+  const row = db.prepare("SELECT json_extract(context, '$.scope') AS scope FROM core_runs WHERE conversation_id = ? AND json_extract(context, '$.scope') IS NOT NULL ORDER BY created_at DESC, rowid DESC LIMIT 1").get(conversationId);
   return row ? JSON.parse(row.scope as string) as Scope : null;
 }
 
@@ -346,9 +347,9 @@ export function submitRun(world: World, input: SubmitRunInput): { run: Run; repl
     let context = asked;
     if (conversationId) {
       requireOpenSession(db, conversationId); touchConversation(db, conversationId, now);
-      // A conversation keeps the scope it was started with, whatever page the next message comes from: every turn of it
-      // is about the same pages (notes-study.md 5.2).
-      const scope = conversationScope(db, conversationId);
+      // A message without pages of its own is about the pages the conversation is about, whatever page it comes from
+      // (notes-study.md 5.2); one with pages changes them from here on (pages picked in the input, notes-agent.md §3.5).
+      const scope = context?.scope ? null : conversationScope(db, conversationId);
       if (scope) context = { ...(context ?? { view: "note.list" }), scope };
     } else conversationId = createConversation(db, { title: titleFrom(context?.scope?.title ?? goal), now, ...tuning });
     const id = newId();

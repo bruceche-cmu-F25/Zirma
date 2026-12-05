@@ -1,13 +1,13 @@
 /** 规整 (docs/design/notes-study.md 5): choose some pages (⌘-click in the tree, or a page with the pages under it),
  * talk about them in Zirma's panel, and save the conversation as a page of your own.
  *
- * - The pages chosen in the tree are this window's alone until the user presses 规整: then the scope goes into the
- *   bar under the page (shell/about.ts), with three sample questions, and every question asked there goes to one
- *   conversation that keeps that scope (core keeps it on the conversation).
+ * - The pages chosen in the tree are this window's alone until the user presses 规整: then they are the pages the
+ *   next question is about, as if picked with the 「页」 button in the input (notes-agent.md §3.5, shell/pagePick.ts),
+ *   shown there as chips; the question goes to a conversation that keeps them (core keeps them on the conversation).
  * - The bar at the top of the tree says what is going on and holds 存成一页: a card over the blurred page asks the
  *   name, where, and what the page should be; the home node makes it in the background (modules/notes connect.ts).
  * - A save in progress or just done has its line there too, with the page to open. */
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useRef, useState, type ReactNode } from "react";
 import type { ConnectState, NotePage } from "@zirma/module-notes/types";
 import { t } from "../../i18n/index.ts";
 import type { PageLine, Scope } from "../../shell/about.ts";
@@ -21,14 +21,14 @@ import { count } from "./Tidy.tsx";
 /** The most pages one conversation is about (core SCOPE_PAGES). */
 const MOST = 200;
 
-/** What 规整 is about on this page: pages chosen and started on, before their first question (`conversation` null),
- * or the open conversation's own scope. */
+/** What 规整 is about on this page: pages picked for the next question, before their first question
+ * (`conversation` null), or the open conversation's own scope. */
 interface Active { scope: Scope; name: string; parent: string | null; conversation: string | null }
 
 /** The name a set of pages goes by, and where a page saved from them goes by default: the deepest page all of them are
  * or are under (one of them, or the page above them); for one page, that page and the page above it; with nothing in
  * common, the first and how many more, at the top. */
-function nameOf(pages: readonly NotePage[], ids: readonly string[]): { name: string; parent: string | null } {
+export function nameOf(pages: readonly NotePage[], ids: readonly string[]): { name: string; parent: string | null } {
   const titleOf = (id: string) => pages.find((page) => page.id === id)?.title ?? id.split("/").pop()!;
   const above = (id: string) => (id.includes("/") ? id.slice(0, id.lastIndexOf("/")) : "");
   let common = ids[0] ?? "";
@@ -38,7 +38,8 @@ function nameOf(pages: readonly NotePage[], ids: readonly string[]): { name: str
 }
 
 /** The scope's identity: the same pages under the same name are the same scope, whichever object carries them. */
-const keyOf = (scope: Scope | undefined) => (scope ? `${scope.title}\n${scope.pages.join("\n")}` : "");
+/** What a conversation about these pages is called. */
+export const scopeTitle = (pages: readonly NotePage[], ids: readonly string[]) => t("notes.connect.title", { title: nameOf(pages, ids).name });
 
 export function useConnect({ pages, line, library, notes, connects, at, onOpen }: {
   /** The user's pages (not Zirma's). */
@@ -53,18 +54,19 @@ export function useConnect({ pages, line, library, notes, connects, at, onOpen }
 }) {
   const tell = useTell();
   const [chosen, setChosen] = useState<ReadonlySet<string>>(() => new Set());
-  /** Started here and not asked yet; once asked, the conversation carries the scope (`line.scoped`). */
-  const [pending, setPending] = useState<Active | null>(null);
   const [saving, setSaving] = useState(false);
   /** The save this window started, so its line shows here. */
   const [mine, setMine] = useState<string | null>(null);
 
-  // What it is about: the conversation open in the panel, when it has a scope, else what was just started here.
+  // What it is about: the conversation open in the panel, when it has a scope, else the pages picked for the next
+  // question once 规整 was started here (pages brought into one question with the 「页」 button show only in the input,
+  // until it is asked).
   const scoped = line?.scoped ?? null;
-  const fromConversation = scoped ? { scope: scoped.scope, ...nameOf(pages, scoped.scope.pages), conversation: scoped.conversation } : null;
-  const active: Active | null = pending && (!fromConversation || keyOf(fromConversation.scope) !== keyOf(pending.scope)) ? pending : fromConversation;
-  // The first answer is in: from here on the conversation is what holds the scope.
-  useEffect(() => { if (pending && fromConversation && keyOf(fromConversation.scope) === keyOf(pending.scope)) setPending(null); }, [pending, fromConversation]);
+  const picked = line?.picked ?? [];
+  const [startedHere, setStartedHere] = useState(false);
+  if (startedHere && !picked.length) setStartedHere(false);
+  const active: Active | null = scoped ? { scope: scoped.scope, ...nameOf(pages, scoped.scope.pages), conversation: scoped.conversation }
+    : startedHere && picked.length ? { scope: { title: scopeTitle(pages, picked), pages: [...picked] }, ...nameOf(pages, picked), conversation: null } : null;
 
   /** Choosing pages to 规整: started from the 规整 row (a click on a page then picks it), or by ⌘/Ctrl-clicking one. */
   const [choosing, setChoosing] = useState(false);
@@ -85,65 +87,31 @@ export function useConnect({ pages, line, library, notes, connects, at, onOpen }
   }, [pages]);
   const stopChoosing = useCallback(() => { setChoosing(false); setChosen(new Set()); }, []);
 
-  /** 结束: the scope leaves this page, and the conversation leaves the panel, so the next question is a new one (core
+  /** 结束: the pages leave the input, and the conversation leaves the panel, so the next question is a new one (core
    * would keep any later turn of it to these pages). The conversation itself stays, in the chats list. */
+  const lineNow = useRef(line);
+  lineNow.current = line;
   const end = useCallback(() => {
-    setPending(null);
     setChosen(new Set());
-    if (lineNow.current?.scoped) lineNow.current.leave(); else lineNow.current?.attach(null);
+    setStartedHere(false);
+    lineNow.current?.pick(null);
+    if (lineNow.current?.scoped) lineNow.current.leave();
   }, []);
 
   const start = useCallback((ids: readonly string[]) => {
     if (!line || !ids.length) return;
     if (ids.length > MOST) { tell.say({ text: t("notes.connect.tooMany", { n: count(MOST) }) }); return; }
-    const { name, parent } = nameOf(pages, ids);
-    const scope: Scope = { title: t("notes.connect.title", { title: name }), pages: [...ids] };
-    // Leaving whatever conversation is open: this one starts with its first question.
+    // Leaving whatever conversation is open: this one starts with its first question, asked in the input.
     if (line.scoped) line.leave();
-    setPending({ scope, name, parent, conversation: null });
+    line.pick(ids);
+    setStartedHere(true);
+    line.focus();
     setChosen(new Set());
     setChoosing(false);
-  }, [line, pages, tell]);
+  }, [line, tell]);
 
   /** A page and every page under it. */
   const startWith = useCallback((id: string) => start(pages.filter((page) => page.id === id || page.id.startsWith(`${id}/`)).map((page) => page.id)), [pages, start]);
-
-  // The scope sits in the bar under the page while it is on: each question there goes to its conversation. `line` is
-  // a new object on every turn, so it is read through a ref, and the bar is set again only when the scope changes.
-  // Started here, the bar comes up for the first question; a conversation opened with its scope (from the panel, the
-  // chats list) leaves the panel where it is.
-  const lineNow = useRef(line);
-  lineNow.current = line;
-  const conversationNow = useRef<string | null>(null);
-  conversationNow.current = active?.conversation ?? null;
-  const attached = useRef(false);
-  const scopeKey = keyOf(active?.scope);
-  const activeNow = useRef(active);
-  activeNow.current = active;
-  useEffect(() => {
-    const line = lineNow.current, now = activeNow.current;
-    if (!line || !now) { attached.current = false; return; }
-    const scope = now.scope;
-    attached.current = true;
-    line.attach({
-      key: "connect",
-      // Short: the bar under the page has little room (on a phone, a few characters); the full name is in the bar above.
-      label: t("notes.connect.short", { n: count(scope.pages.length) }),
-      placeholder: t("notes.connect.placeholder"),
-      chips: [t("notes.connect.chip.overview"), t("notes.connect.chip.teach"), t("notes.connect.chip.quiz")],
-      stays: true,
-      sticky: true,
-      send: async (text) => { await line.talk(text, { conversation: conversationNow.current, scope }); },
-    }, { show: !now.conversation });
-  }, [scopeKey]);
-  // Taken out of the bar with its ×: the same as 结束. Only once the bar has shown it (right after it is put there, the
-  // bar has not drawn it yet).
-  const shown = useRef(false);
-  useEffect(() => {
-    if (!active || !line) { shown.current = false; return; }
-    if (line.about === "connect") { shown.current = true; return; }
-    if (attached.current && shown.current) { attached.current = false; shown.current = false; end(); }
-  }, [line?.about, active, line, end]);
 
   const save = useCallback(async (input: { title: string; parent: string | null; ask: string }) => {
     if (!active?.conversation || !library) return;

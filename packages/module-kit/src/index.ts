@@ -35,7 +35,7 @@ export {
   getProposal, amendProposal, ProposalStateError,
   saidHere, userSaid, plainSaid, type SaidHere,
   actingRun, runScope, runState, isRunUnfinished, type RunState, conversationWords, SCOPE_PAGES, type Scope, assistantNameOf,
-  followRefs, recordRef, type RefHow,
+  actingTurn, followRefs, recordRef, type RefHow,
   type Area, type ReminderEvent, type ReminderTodo, type ReminderMail, getSettings, mailRemindersOn,
 } from "@zirma/core";
 export { getPublic, readBody, decodeText, isPublicAddress, publicLookup, PageFetchError, type Lookup } from "@zirma/core/net";

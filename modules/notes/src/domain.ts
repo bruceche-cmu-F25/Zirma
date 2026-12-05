@@ -12,6 +12,7 @@ import type { HistoryEntry, NotePage, PageDetail, SearchHit } from "./types.ts";
 import { followPage } from "./follow.ts";
 import { addReject, addSkip, keptRow, noteKept, removeReject, removeSkip } from "./layer-store.ts";
 import { addedLines } from "./kept-format.ts";
+import { markAgain, marksOf, pruneMarks, zirmaWrote, type WrittenFrom } from "./marks.ts";
 
 export const MIGRATIONS: Migration[] = [{
   id: "note:1",
@@ -164,6 +165,7 @@ function writeIndexed(world: World, file: PageFile, text: string | null): boolea
       first = excluded.first, fp = excluded.fp, mtime = excluded.mtime, size = excluded.size RETURNING text_rowid`)
     .get(file.id, file.title, file.parent, file.file ? 1 : 0, file.zirma ? 1 : 0, found?.icon ?? null, found?.first ?? "", text === null ? null : fingerprint(text), file.mtime, file.size)!;
   if (!db.prepare("SELECT 1 FROM note_added WHERE id = ?").get(file.id)) db.prepare("INSERT INTO note_added (id, at) VALUES (?, ?)").run(file.id, addedAt(world, file));
+  if (text !== null) pruneMarks(world, file.id, text);
   const textRow = row.text_rowid as number | null;
   if (found && textRow === null) {
     const inserted = db.prepare("INSERT INTO note_text (id, title, body) VALUES (?, ?, ?)").run(file.id, file.title, found.body);
@@ -190,6 +192,7 @@ function dropIndexed(world: World, id: string): void {
   world.db.prepare("DELETE FROM note_order WHERE id = ?").run(id);
   world.db.prepare("DELETE FROM note_added WHERE id = ?").run(id);
   world.db.prepare("DELETE FROM note_links WHERE page = ?").run(id);
+  pruneMarks(world, id, null);
   if (row?.text_rowid != null) world.db.prepare("DELETE FROM note_text WHERE rowid = ?").run(row.text_rowid);
 }
 
@@ -461,6 +464,7 @@ export function pageDetail(world: World, library: Library, libraryId: string, id
     text: read?.text ?? "",
     fp: read?.fp ?? null,
     mentions,
+    marks: marksOf(world, id),
   };
 }
 
@@ -537,8 +541,9 @@ export function savePage(world: World, library: Library, libraryId: string, inpu
 }
 
 /** One change to a page's words in its history. The user's saves close together are one change; Zirma's each stand
- * alone, so each can be taken back by itself. Returns the entry's id. */
-export function recordEdit(world: World, page: string, before: string, after: string, actor: "user" | "alfred", summary = "", extra?: Record<string, unknown>): string | null {
+ * alone, so each can be taken back by itself, and each is recorded with where it came from (marks.ts; `from` when that
+ * is not the turn acting now). Returns the entry's id. */
+export function recordEdit(world: World, page: string, before: string, after: string, actor: "user" | "alfred", summary = "", extra?: Record<string, unknown>, from?: WrittenFrom): string | null {
   if (before === after) return null;
   const now = new Date();
   const last = world.db.prepare("SELECT * FROM note_history WHERE page = ? ORDER BY at DESC, rowid DESC LIMIT 1").get(page);
@@ -549,27 +554,30 @@ export function recordEdit(world: World, page: string, before: string, after: st
   const id = newId();
   world.db.prepare("INSERT INTO note_history (id, page, at, actor, kind, summary, before, after, extra) VALUES (?, ?, ?, ?, 'edit', ?, ?, ?, ?)")
     .run(id, page, now.toISOString(), actor, summary, before, after, extra ? JSON.stringify(extra) : null);
+  if (actor === "alfred") zirmaWrote(world, { page, entry: id, before, after, from });
   recordDomainEvent(world, { kind: "note.edited", subject: `note:${page}`, actor, payload: { page } });
   return id;
 }
 
-export function recordStep(world: World, page: string, kind: "create" | "rename" | "delete" | "links" | "adopt", extra: Record<string, unknown>, texts: { before?: string; after?: string } = {}, actor: "user" | "alfred" = "user"): string {
+export function recordStep(world: World, page: string, kind: "create" | "rename" | "delete" | "links" | "adopt", extra: Record<string, unknown>, texts: { before?: string; after?: string } = {}, actor: "user" | "alfred" = "user", from?: WrittenFrom): string {
   const id = newId();
   world.db.prepare("INSERT INTO note_history (id, page, at, actor, kind, before, after, extra) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
     .run(id, page, new Date().toISOString(), actor, kind, texts.before ?? null, texts.after ?? null, JSON.stringify(extra));
+  // Zirma's words in a new page are its writing; its other steps (a rename) only say which turn took them.
+  if (actor === "alfred") zirmaWrote(world, { page, entry: id, before: texts.before ?? null, after: kind === "create" ? texts.after ?? null : null, from });
   recordDomainEvent(world, { kind: `note.${kind === "links" ? "links_updated" : kind === "create" ? "created" : kind === "rename" ? "renamed" : kind === "adopt" ? "adopted" : "deleted"}`, subject: `note:${page}`, actor, payload: { page, ...extra } });
   return id;
 }
 
 /** A new page: at the top of the user's layer unless a parent is named, with a name no page there has yet. */
-export function createPage(world: World, library: Library, input: { parent?: string | null; title: string; text?: string; actor?: "user" | "alfred"; why?: string }): { id: string } {
+export function createPage(world: World, library: Library, input: { parent?: string | null; title: string; text?: string; actor?: "user" | "alfred"; why?: string; from?: WrittenFrom }): { id: string } {
   if (input.parent && inZirma(input.parent)) throw new LibraryError("bad_name", "Zirma's pages are Zirma's");
   const id = library.freeName(input.parent ?? null, input.title);
   const text = input.text ?? `---\ncreated: ${new Date().toISOString().slice(0, 10)}\n---\n`;
   library.create(id, text);
   world.tx(() => {
     indexOne(world, library, id);
-    recordStep(world, id, "create", { id, ...(input.why ? { why: input.why } : {}) }, { after: text }, input.actor ?? "user");
+    recordStep(world, id, "create", { id, ...(input.why ? { why: input.why } : {}) }, { after: text }, input.actor ?? "user", input.from);
   });
   return { id };
 }
@@ -709,6 +717,7 @@ export function listHistory(world: World, page: string, most = 50): HistoryEntry
     extra: row.extra ? JSON.parse(row.extra as string) : {},
     // Undo needs the texts; past the time they are kept, an entry is only a record.
     undoable: row.kind === "edit" || row.kind === "links" || row.kind === "create" || row.kind === "adopt" ? row.before !== null || row.after !== null : true,
+    ...(row.actor === "alfred" ? { run: (row.run_id as string | null) ?? null, conversation: (row.conversation_id as string | null) ?? null } : {}),
   }));
 }
 
@@ -761,6 +770,7 @@ export function flipHistory(world: World, library: Library, entryId: string, red
         if (!saved.ok) return { ok: false, reason: "changed" };
         world.tx(() => {
           indexOne(world, library, page);
+          if (redo) markAgain(world, row);
           if (inZirma(page)) {
             noteKept(world, page, next, saved.fp);
             const store = { ...extra } as Record<string, unknown>;

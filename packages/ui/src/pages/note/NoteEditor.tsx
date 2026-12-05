@@ -13,7 +13,7 @@ import type { Node as PmNode } from "prosemirror-model";
 import { EditorState, Plugin, TextSelection, type Command } from "prosemirror-state";
 import { EditorView, type NodeView } from "prosemirror-view";
 import { assignSources, blanksBefore, compose, isImageName, parsePage, writeBlocks, type ParsedPage } from "@zirma/module-notes/markdown";
-import type { PageDetail, Suggestion } from "@zirma/module-notes/types";
+import type { PageDetail, PageMark, Suggestion } from "@zirma/module-notes/types";
 import { blocksToDoc, docToBlocks, looksLikeMarkdown, markdownSlice, pastedHTML, schema } from "./schema.ts";
 import { Fragment, Slice } from "prosemirror-model";
 import { likeliestBlock, placeEdits, suggestionCard, suggestKey, suggestPlugin } from "./suggest.ts";
@@ -23,6 +23,7 @@ import { t } from "../../i18n/index.ts";
 import { useNotesAddresses } from "./addresses.ts";
 import { askedKey, askedPlugin, insertAfterAsked, replaceAsked, selectedSource, type AskKind, type Selected } from "./ask.ts";
 import { fileTarget, studyPlugin } from "./study.ts";
+import { marksByPrint, marksKey, marksPlugin, nodePrint } from "./marks.ts";
 import type { Attached } from "./embeds.ts";
 import { filesOf } from "./Batch.tsx";
 import { REVEAL_CARET, revealInScroll } from "../../viewport.ts";
@@ -80,6 +81,9 @@ export interface EditorHandle {
   /** The asked words replaced by `markdown`, or `markdown` put after their block (`quote`: as quote lines). Written
    * like typing: ⌘Z takes it back, and the page saves. False when the words are no longer marked. */
   putAsked(markdown: string, where: "replace" | "after", quote?: boolean): boolean;
+  /** The fingerprint of the block the cursor is in, when the user has put it somewhere on this page since it was
+   * loaded; null otherwise (「放进这一页」 then goes under the part the question named, or at the end). */
+  cursorBlock(): string | null;
 }
 
 /* ── Keys ── */
@@ -224,9 +228,13 @@ class ItemView implements NodeView {
     this.dom.append(marker, this.contentDOM);
     this.paint();
   }
+  /** The classes paint() put on, the item's own: others on it are decorations' (a line from a file), kept. */
+  private painted: string[] = [];
   private paint() {
     const { list, depth, checked, number } = this.node.attrs as { list: string; depth: number; checked: boolean; number: number };
-    this.dom.className = `nt-item nt-${list}${checked ? " nt-checked" : ""}`;
+    this.dom.classList.remove(...this.painted);
+    this.painted = ["nt-item", `nt-${list}`, ...(checked ? ["nt-checked"] : [])];
+    this.dom.classList.add(...this.painted);
     this.dom.style.setProperty("--depth", String(depth));
     const marker = this.dom.firstElementChild as HTMLElement;
     if (list === "task") marker.setAttribute("aria-checked", String(!!checked));
@@ -249,7 +257,7 @@ const ADDRESS = /^https?:\/\/\S+$/i;
 /** HTML that carries its own formatting (a web page, a chat's rendered reply), pasted as it is. */
 const SEMANTIC_HTML = /<(?:strong|b|em|i|s|del|h[1-6]|ul|ol|li|table|a|code|blockquote|img)[\s>]/i;
 
-export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, tasks, focus, flash, suggestions, onDecide, onError, onEdit, onSubpage, onPasted, onAdded, onFiled, onSource, tidyWith, onBatch, paste, onAsk, onAskPage, asked, answer, onLetGo }: {
+export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, tasks, focus, flash, suggestions, onDecide, onError, onEdit, onSubpage, onPasted, onAdded, onFiled, onSource, tidyWith, onBatch, paste, onAsk, onAskPage, asked, answer, onLetGo, marks, lit, onMark }: {
   detail: PageDetail;
   readOnly: boolean;
   /** A link to a page was clicked. */
@@ -298,12 +306,19 @@ export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, 
   answer?: HTMLElement | null;
   /** Escape in the page while the answer is open: it goes. */
   onLetGo?(): void;
+  /** The blocks Zirma wrote (notes-agent.md §3.7): a mark beside the first of each write, and where a click goes. */
+  marks?: readonly PageMark[];
+  /** The run whose reply is pointed at in Zirma's panel: the blocks it wrote light up. */
+  lit?: string | null;
+  onMark?(mark: PageMark): void;
 }) {
   const notes = useNotesAddresses();
   const host = useRef<HTMLDivElement>(null);
   const wrap = useRef<HTMLDivElement>(null);
   const files = useRef<HTMLInputElement>(null);
   const view = useRef<EditorView | null>(null);
+  /** The user put the cursor in the words (since the page was loaded): it marks where 「放进这一页」 goes. */
+  const placed = useRef(false);
   /** Changes with every change to the editor, for what floats over it. */
   const [tick, setTick2] = useState(0);
   const [slashIndex, setSlashIndex] = useState(0);
@@ -337,8 +352,8 @@ export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, 
   report.current = onState;
   const linkTo = useRef(onLink);
   linkTo.current = onLink;
-  const latest = useRef({ exists, tasks, onError, onEdit, onSubpage, suggestions, onDecide, onPasted, onAdded, onFiled, onSource, tidyWith, onBatch, onAsk, onAskPage, answer, onLetGo });
-  latest.current = { exists, tasks, onError, onEdit, onSubpage, suggestions, onDecide, onPasted, onAdded, onFiled, onSource, tidyWith, onBatch, onAsk, onAskPage, answer, onLetGo };
+  const latest = useRef({ exists, tasks, onError, onEdit, onSubpage, suggestions, onDecide, onPasted, onAdded, onFiled, onSource, tidyWith, onBatch, onAsk, onAskPage, answer, onLetGo, marks, lit, onMark });
+  latest.current = { exists, tasks, onError, onEdit, onSubpage, suggestions, onDecide, onPasted, onAdded, onFiled, onSource, tidyWith, onBatch, onAsk, onAskPage, answer, onLetGo, marks, lit, onMark };
   const hooks = { list: () => latest.current.suggestions ?? [], decide: (one: Suggestion, accept: boolean) => latest.current.onDecide?.(one, accept) };
   const context = (): PageContext => ({
     page: detail.id, library: detail.library, exists: (target) => latest.current.exists(target),
@@ -387,6 +402,7 @@ export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, 
   useImperativeHandle(handle, () => ({
     flush,
     load(text, fp) {
+      placed.current = false;
       const parsed = parsePage(text);
       page.current = { parsed, text, fp, busy: false, again: false, stuck: false };
       const editor = view.current;
@@ -418,6 +434,12 @@ export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, 
       const range = editor ? askedKey.getState(editor.state) : null;
       return editor && range ? editor.state.doc.textBetween(range.from, range.to, "\n", " ") : null;
     },
+    cursorBlock() {
+      const editor = view.current;
+      if (!editor || !placed.current) return null;
+      const { $from } = editor.state.selection;
+      return $from.depth >= 1 ? nodePrint($from.node(1)) : null;
+    },
     putAsked(markdown, where, quote) {
       const editor = view.current;
       const range = editor && !readOnly ? askedKey.getState(editor.state) : null;
@@ -432,7 +454,7 @@ export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, 
   const stateFor = (parsed: ParsedPage) => EditorState.create({
     doc: blocksToDoc(parsed.blocks.map((source) => source.block), blanksBefore(parsed)),
     // ⌘J with words selected asks about them; with none, the workspace's ⌘J puts the cursor in the bar (the page).
-    plugins: readOnly ? [studyPlugin()] : [studyPlugin(), rules, keymap({ "Mod-j": () => askSelected("ask") }), keys, keymap(baseKeymap), history(), dropCursor({ color: "var(--alf)" }), trailing,
+    plugins: readOnly ? [studyPlugin(), marksPlugin(() => latest.current.onMark)] : [studyPlugin(), marksPlugin(() => latest.current.onMark), rules, keymap({ "Mod-j": () => askSelected("ask") }), keys, keymap(baseKeymap), history(), dropCursor({ color: "var(--alf)" }), trailing,
       tasksPlugin(() => ({ ...context(), put: (ref, words) => latest.current.tasks?.put(ref, words) })), suggestPlugin(hooks), askedPlugin(() => latest.current.answer ?? null)],
   });
 
@@ -466,6 +488,7 @@ export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, 
         // The cursor left the words (for the bar under the page, say): they are saved now, so a question asked
         // next is about the page as it stands.
         blur() { void flush(); return false; },
+        focus() { placed.current = true; return false; },
         [REVEAL_CARET](view, event) {
           if (!revealCaret(view)) return false;
           event.preventDefault();
@@ -574,6 +597,7 @@ export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, 
       },
     });
     view.current = editor;
+    editor.dispatch(editor.state.tr.setMeta(marksKey, { marks: marksByPrint(latest.current.marks), lit: latest.current.lit ?? null }).setMeta("addToHistory", false));
     if (editable) editor.dispatch(editor.state.tr.setMeta(tasksKey, latest.current.tasks?.listed ?? new Set()).setMeta("addToHistory", false));
     if (focus) {
       const [key, nth] = focus.split(":");
@@ -629,6 +653,12 @@ export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, 
     const editor = view.current;
     if (editor && !asked && askedKey.getState(editor.state)) editor.dispatch(editor.state.tr.setMeta(askedKey, null).setMeta("addToHistory", false));
   }, [asked]);
+
+  // What Zirma wrote here was read again (the page changed), or a reply is pointed at in the panel.
+  useEffect(() => {
+    const editor = view.current;
+    if (editor) editor.dispatch(editor.state.tr.setMeta(marksKey, { marks: marksByPrint(marks), lit: lit ?? null }).setMeta("addToHistory", false));
+  }, [marks, lit]);
 
   // The todo list changed (a to-do was put there): the marks at the to-dos follow.
   useEffect(() => {

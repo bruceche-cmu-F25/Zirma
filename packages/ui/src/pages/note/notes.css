@@ -464,3 +464,15 @@ button.nt-ref:hover { background: var(--alf); color: var(--on-alf); }
   #nt-print a { color: var(--alf); }
   @page { margin: 18mm 16mm; }
 }
+
+/* Source marks (notes-agent.md §3.7, after prototype/notes-agent.html): a small diamond in Zirma's colour at the right
+ * of the first block of each thing Zirma wrote. With no `top` it stays where it was put (the start of the block's first
+ * line), and only moves to the right. A reply pointed at in the panel lights the blocks it wrote. */
+.nt-mark { position: absolute; right: -26px; display: grid; place-items: center; width: 18px; height: 18px; margin-top: calc((1lh - 18px) / 2); padding: 0; border-radius: 5px; font: inherit; line-height: inherit; cursor: pointer; }
+.nt-mark::before { content: ""; width: 7px; height: 7px; background: var(--alf); transform: rotate(45deg); border-radius: 1px; opacity: .55; transition: opacity .15s; }
+.nt-mark:hover::before, .nt-mark:focus-visible::before { opacity: 1; }
+.nt-mark:hover { background: var(--alf-soft); }
+@container page (max-width: 560px) { .nt-mark { right: -20px; } }
+.nt-doc [data-lit] { background: var(--alf-soft); box-shadow: -6px 0 0 var(--alf-soft), 6px 0 0 var(--alf-soft); border-radius: 2px; transition: background-color .2s, box-shadow .2s; }
+.nt-entry[data-sought] { background: var(--alf-soft); transition: background-color .3s; }
+@media (prefers-reduced-motion: reduce) { .nt-mark::before, .nt-doc [data-lit], .nt-entry[data-sought] { transition: none; } }

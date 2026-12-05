@@ -5,11 +5,12 @@
 import { Fragment, useEffect, useEffectEvent, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { CoreEvent, Proposal, Run } from "@zirma/protocol";
-import type { BatchState, HistoryEntry, NoteOp, NotePage, NotesSnapshot, PageDetail, Suggestion, TidyStart, TidyState, UndoBatchAnswer } from "@zirma/module-notes/types";
+import type { BatchState, HistoryEntry, NoteOp, NotePage, NotesSnapshot, PageDetail, PageMark, Suggestion, TidyStart, TidyState, UndoBatchAnswer } from "@zirma/module-notes/types";
 import { PAGE_ICONS } from "@zirma/module-notes/types";
 import { useClient } from "../../client.tsx";
 import { jumpToTalks, TALKS_ID } from "../../shell/pageTalks.ts";
 import { ago } from "../../shell/talkTime.ts";
+import { useTurnPointed } from "../../shell/turnHover.ts";
 import { useNotesAddresses } from "./addresses.ts";
 import { useMadeFromNotes, useTidying } from "./tidying.ts";
 import { intlLocale, t } from "../../i18n/index.ts";
@@ -26,11 +27,13 @@ import { BatchCard, BatchLine, useBatch } from "./Batch.tsx";
 import { guessTitle } from "./study.ts";
 import { ImportCard } from "./Import.tsx";
 import { useConnect } from "./Connect.tsx";
+import { usePickOffer } from "./pickOffer.ts";
 import { usePrintNote } from "./print.ts";
 import { byPlace, PAGE_ORDERS, pagesUnder, setPageOrder, usePageOrder, type PageOrder } from "./order.ts";
 import { Select } from "../../shell/Select.tsx";
 import { pastedWords } from "../../shell/pasted.ts";
 import type { PageLine } from "../../shell/about.ts";
+import type { PutReply } from "../../shell/putIn.ts";
 import { useAnswer } from "./answer.tsx";
 import { useAct, useTell } from "../../shell/Tell.tsx";
 import { failureKind, failureWhy, quietly, refusal } from "../../failure.ts";
@@ -44,7 +47,7 @@ const PROPOSAL = "proposal:";
 /** A run that is still going. */
 const GOING = new Set<Run["state"]>(["queued", "running", "cancelling"]);
 
-type OpAnswer = { error?: string; code?: string; id?: string; ok?: boolean; reason?: string; entry?: string | null };
+type OpAnswer = { error?: string; code?: string; id?: string; ok?: boolean; reason?: string; entry?: string | null; added?: number };
 
 /** A notes op, answered with its result alone. */
 function useOp(): (name: NoteOp, input: unknown) => Promise<OpAnswer> {
@@ -347,6 +350,44 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
     void quietly(api.query<PageDetail>("note.page", { id: at }).then((found) => setDetail((was) => (was && was.id === found.id ? { ...was, suggestions: found.suggestions } : was))), "refresh");
   }, [api, at, shown, waiting]);
 
+  // 「放进这一页」 (notes-agent.md §3.4): an answer in Zirma's panel goes into the user's page open here, where the
+  // cursor was, else under the part the question named, else at the end; it is Zirma's, marked, and can be taken back.
+  const PUT_WHY: Record<string, Parameters<typeof t>[0]> = { own_words: "notes.put.own", repeated: "notes.put.repeated", changed: "notes.put.changed", not_found: "notes.put.gone", empty: "notes.put.empty" };
+  const putNow = useRef<(reply: PutReply) => Promise<boolean>>(async () => false);
+  putNow.current = async (reply) => {
+    if (!detail || detail.zirma) return false;
+    const id = detail.id;
+    try {
+      await editor.current?.flush();
+      const after = editor.current?.cursorBlock() ?? null;
+      const answer = await op("note.put", { id, text: reply.text, after, near: reply.question, from: { conversation: reply.conversation, run: reply.run } });
+      if (answer.ok === false) { tell.say({ text: t(PUT_WHY[answer.reason ?? "changed"] ?? "notes.put.changed") }); return false; }
+      if (!answer.entry) { tell.say({ text: t("notes.put.same") }); return false; }
+      await quietly(reload(id), "refresh");
+      refreshHistory();
+      tell.say({
+        text: t("notes.put.done", { n: answer.added ?? 0 }),
+        undo: act(async () => {
+          await editor.current?.flush();
+          const back = await op("note.undo", { entry: answer.entry });
+          if (back.ok === false) tell.say({ text: t(UNDO_WHY[back.reason ?? "changed"] ?? "notes.undo.changed") });
+          await quietly(reload(id), "refresh");
+          refreshHistory();
+        }),
+      });
+      return true;
+    } catch (error) {
+      tell.failed(error);
+      return false;
+    }
+  };
+  const putTitle = detail && !detail.zirma && detail.id === at ? detail.title : null;
+  const offerPut = line?.offerPut;
+  useEffect(() => {
+    if (!offerPut || !putTitle) return;
+    return offerPut({ title: putTitle, put: (reply) => putNow.current(reply) });
+  }, [offerPut, putTitle]);
+
   const refreshHistory = () => { if (at) void quietly(api.query<HistoryEntry[]>("note.history", { id: at }).then(setHistory), "refresh"); };
   const [historyFailed, setHistoryFailed] = useState<unknown>(null);
   const [historyTries, setHistoryTries] = useState(0);
@@ -357,6 +398,22 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
     api.query<HistoryEntry[]>("note.history", { id: at }).then((found) => { if (live) { setHistory(found); setHistoryFailed(null); } }, (error: unknown) => { if (live) setHistoryFailed(error); });
     return () => { live = false; };
   }, [api, historyOpen, at, mtime, historyTries]);
+
+  // A source mark (notes-agent.md §3.7) opens the conversation the block came from at the reply that wrote it; a
+  // write with no conversation the user can open (a job's) opens the history at its entry.
+  const pointed = useTurnPointed();
+  const [sought, setSought] = useState<string | null>(null);
+  const onMark = (mark: PageMark) => {
+    if (mark.conversation && line) { line.open(mark.conversation, mark.run ?? undefined); return; }
+    setHistoryOpen(true);
+    setSought(mark.entry);
+  };
+  useEffect(() => {
+    if (!sought || !history.some((entry) => entry.id === sought)) return;
+    document.getElementById(`h-${sought}`)?.scrollIntoView({ block: "center", behavior: "smooth" });
+    const done = window.setTimeout(() => setSought(null), 2400);
+    return () => window.clearTimeout(done);
+  }, [sought, history]);
 
   /** Opens a page this window has just made or moved, which the page list may not have yet. */
   const openNew = (id: string) => {
@@ -369,6 +426,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
     setFlash(id && words ? { page: id, words } : null);
     setDrawer(false);
     setHistoryOpen(false);
+    setSought(null);
     if (id) go("note.list", id); else go("note.list");
   };
 
@@ -453,6 +511,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
   });
 
   const batch = useBatch({ library: snapshot?.library.id ?? null, pages, say: (text) => tell.say({ text }), failed: (error) => tell.failed(error) });
+  usePickOffer({ line, pages: yours, at, detail });
   const connect = useConnect({ pages: yours, line, library: snapshot?.library.id, notes, connects: snapshot?.connects ?? [], at, onOpen: (id) => void openPage(id) });
   /** "Import" (notes-study.md 4.2): files and addresses to explain, and where their pages go. */
   const [importing, setImporting] = useState(false);
@@ -966,6 +1025,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
                 onAdded={study.onAdded} onFiled={study.onFiled} onSource={(target) => void study.onSource(target)}
                 tidyWith={detail.zirma ? undefined : (name) => void study.tidyWith(name)}
                 onBatch={detail.zirma ? undefined : (files) => void files.then((all) => batch.open({ parent: detail.id, files: all }))}
+                marks={detail.zirma ? undefined : detail.marks} lit={pointed} onMark={onMark}
                 onAsk={line ? answer.ask : undefined} onAskPage={line ? () => line.focus() : undefined} asked={askingHere} answer={answer.host} onLetGo={answer.close}
                 onSubpage={async () => {
                   const made = await op("note.create", { parent: detail.id, title: t("notes.untitled") }).catch((error: unknown) => { tell.failed(error); return null; });
@@ -1020,11 +1080,12 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
             <div className="nt-history-head"><b>{t("notes.history")}</b><button type="button" className="nt-ib" onClick={() => setHistoryOpen(false)} aria-label={t("common.close")}><Icon name="close" /></button></div>
             <div className="nt-history-list">
               {history.length ? history.map((entry) => (
-                <div key={entry.id} className="nt-entry" data-undone={entry.undone || undefined}>
+                <div key={entry.id} id={`h-${entry.id}`} className="nt-entry" data-undone={entry.undone || undefined} data-sought={entry.id === sought || undefined}>
                   <div className="nt-entry-who"><b>{entry.actor === "alfred" ? t("notes.by.assistant") : t("notes.by.you")}</b><span>{when(entry.at)}{entry.undone ? ` · ${t("notes.undone")}` : ""}</span></div>
                   <p>{historyLine(entry)}</p>
                   {entry.lines.length > 0 && <div className="nt-lines">{entry.lines.map((line, i) => <div key={i} className={`nt-ln nt-ln-${line.k}`}>{line.text}</div>)}</div>}
                   <div className="nt-entry-acts">
+                    {entry.conversation && line && <button type="button" className="nt-btn" onClick={() => line.open(entry.conversation!, entry.run ?? undefined)}>{t("notes.history.fromTalk")}</button>}
                     {entry.summary === "tidy" && entry.undoable && <button type="button" className="nt-btn" onClick={() => void showOriginal(entry.id)}>{t("notes.tidy.original")}</button>}
                     {entry.undoable && <button type="button" className="nt-btn" onClick={() => void flip(entry)}>{entry.undone ? t("notes.redo") : t("notes.undo")}</button>}
                   </div>

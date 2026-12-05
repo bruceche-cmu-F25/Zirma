@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { CORE_MIGRATIONS, openWorld, submitRun, withCoreContext, type World } from "@zirma/core";
+import { conversationsAbout, CORE_MIGRATIONS, openWorld, submitRun, withCoreContext, type World } from "@zirma/core";
 import { jobProfiles, runTools, type ModuleServices } from "@zirma/module-kit";
 import { askConnect, connectFailed, connectStarted, connectStates, createNotesModule, movePage, retryConnect, scopeFor } from "../src/index.ts";
 
@@ -103,9 +103,15 @@ test("saving a conversation: a line without a source is sent back, the page is w
   assert.match(written, /间隔最大 \[\[机器学习\/第 2 讲\]\]/);
   assert.match(await job(run, "note_connect_write", { text: page }), /^You were not asked/, "once");
   assert.deepEqual(connectStates(world).map((one) => [one.state, one.page, one.dropped]), [["done", "机器学习/机器学习 · 体系", 0]]);
-  const history = world.db.prepare("SELECT actor, extra FROM note_history WHERE page = ?").get("机器学习/机器学习 · 体系")!;
+  const history = world.db.prepare("SELECT actor, extra, run_id, conversation_id FROM note_history WHERE page = ?").get("机器学习/机器学习 · 体系")!;
   assert.equal(history.actor, "alfred");
   assert.match(history.extra as string, /Zirma 从《规整：机器学习》存成了这一页/);
+  // The page is the conversation's (notes-agent.md 3.10 #4): its history, its marks and the conversation's refs say so.
+  assert.equal(history.conversation_id, talk.conversationId);
+  assert.equal(history.run_id, run);
+  const marks = world.db.prepare("SELECT DISTINCT conversation_id FROM note_marks WHERE page = ?").all("机器学习/机器学习 · 体系");
+  assert.deepEqual(marks.map((row) => row.conversation_id), [talk.conversationId]);
+  assert.deepEqual(conversationsAbout(world, "note", "机器学习/机器学习 · 体系").map((one) => [one.id, one.how]), [[talk.conversationId, "wrote"]]);
 });
 
 test("lines that still name no source after being sent back twice are left out, and the count is told", async () => {

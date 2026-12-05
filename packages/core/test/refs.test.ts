@@ -47,6 +47,19 @@ test("a scope carried on from the first message is not filed again under the pag
   assert.deepEqual(conversationsAbout(world, "core", "Course/L16"), []);
 });
 
+test("a conversation is about the pages its last message brought; a message with none is about those", (t) => {
+  const world = open(t);
+  const now = Date.UTC(2026, 11, 3, 9, 0, 0);
+  const pagesOf = (conversation: string) => world.db.prepare("SELECT json_extract(context, '$.scope.pages') AS pages FROM core_runs WHERE conversation_id = ? ORDER BY created_at")
+    .all(conversation).map((row) => JSON.parse(row.pages as string) as string[]);
+  const review = ask(world, { pages: ["Course/L16"], now });
+  ask(world, { open: "Course/L17", in: review, now: now + MINUTE });
+  ask(world, { pages: ["Course/L16", "Course/L17"], in: review, now: now + 2 * MINUTE });
+  ask(world, { view: "core.today", in: review, now: now + 3 * MINUTE });
+  assert.deepEqual(pagesOf(review), [["Course/L16"], ["Course/L16"], ["Course/L16", "Course/L17"], ["Course/L16", "Course/L17"]]);
+  assert.deepEqual(ids(conversationsAbout(world, "note", "Course/L17")), [review], "asked with it open, then brought in: once");
+});
+
 test("what a conversation wrote counts first; archived conversations are left out", (t) => {
   const world = open(t);
   const now = Date.UTC(2026, 11, 3, 9, 0, 0);

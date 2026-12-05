@@ -211,7 +211,7 @@ Never claim a change you did not make with a tool.`;
 const titleOf = (id: string) => id.slice(id.lastIndexOf("/") + 1);
 
 /** A page's properties (with the line break after them) and its words. */
-function bodyOf(text: string): { front: string; body: string } {
+export function bodyOf(text: string): { front: string; body: string } {
   const page = parsePage(text);
   const mark = page.bom ? "\uFEFF" : "";
   if (!page.front) return { front: mark, body: page.body };
