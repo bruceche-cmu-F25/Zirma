@@ -82,9 +82,10 @@ const SAY = {
 const say = (world: World) => SAY[userLocale(world)];
 /** The empty page about the user, named in the user's language: not before one is saved (a node starts before the
  * app first opens and saves the language it finds), so a Chinese user does not get "About you". */
-const aboutWhenLocale = (world: World, library: Library) => {
+const aboutWhenLocale = (world: World, library: Library): boolean => {
   const locale = savedLocale(world);
   if (locale) ensureAbout(world, library, locale);
+  return !!locale;
 };
 /** The compile task's profile (module-kit jobProfiles): `<module>-<job>`. */
 export const COMPILE_PROFILE = "note-compile";
@@ -92,7 +93,6 @@ export const COMPILE_PROFILE = "note-compile";
 const IconName = Type.Union([...PAGE_ICONS.map((name) => Type.Literal(name)), Type.Null()]);
 const PageId = Type.String({ minLength: 1, maxLength: 1000 });
 
-/** What a device or a tool learns when a library rule refuses something. */
 /** The page the user has open in the question being answered, if any. */
 function currentOpen(world: World): string | null {
   return actingTurn(world)?.open ?? null;
@@ -116,6 +116,7 @@ function putSaid(answer: PutAnswer, page: string, under?: string): string {
   }
 }
 
+/** What a device or a tool learns when a library rule refuses something. */
 function refused(error: unknown): { error: string; code: string } {
   if (error instanceof LibraryError) return { error: error.message, code: error.code };
   throw error;
@@ -153,12 +154,14 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & {
     const library = new Library(row.root);
     return { library, id: row.library, row };
   };
+  /** The default library of each world once it was made, with its page about the user: not on every call again. */
+  const made = new WeakMap<World, string>();
   /** The library, made if it is the default one and not there yet (the first time the notes are opened). */
   const ready = (world: World) => {
     const found = open(world);
-    if (found.row.root === options.defaultRoot) {
+    if (found.row.root === options.defaultRoot && made.get(world) !== found.row.root) {
       found.library.ensure();
-      aboutWhenLocale(world, found.library);
+      if (aboutWhenLocale(world, found.library)) made.set(world, found.row.root);
     }
     return found;
   };
@@ -201,13 +204,17 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & {
     execute: (world, params: { query: string; outside?: boolean }) => {
       // In a conversation about some pages (规整), only those pages and their files (connect.ts).
       const scope = files && !params.outside ? scopeFor(world, open(world).id, actingRun()) : null;
-      const hits = searchPages(world, params.query, 10, scope?.pages);
+      // A model's query often has a word the notes do not: then the pages with some of the words, said as such.
+      const hits = searchPages(world, params.query, { limit: 10, pages: scope?.pages, some: true });
       const lines = hits.map((hit) => `- [[${hit.id}]]${hit.line ? `: ${hit.line}` : ""}`);
+      if (hits[0]?.some) lines.unshift("No page has all of these words; these have some of them, the most first:");
       if (files) {
         const { id } = open(world);
-        const found = searchMaterials(world, id, params.query, 8, scope?.files);
+        const found = searchMaterials(world, id, params.query, { limit: 8, files: scope?.files, some: true });
         if (found.length) {
-          lines.push("", "In files put in pages (read them with note_read and the file's path):");
+          lines.push("", found[0].some
+            ? "In files put in pages, with some of the words (none has all; read them with note_read and the file's path):"
+            : "In files put in pages (read them with note_read and the file's path):");
           for (const hit of found) {
             const used = pagesUsing(world, hit.path).filter((page) => !scope || scope.pages.has(page));
             lines.push(`- ${hit.path}${hit.kind === "pdf" ? `, p.${hit.page}` : ""}${used.length ? ` (in ${used.slice(0, 3).map((page) => `[[${page}]]`).join(", ")})` : ""}${hit.line ? `: ${hit.line}` : ""}`);
@@ -701,7 +708,7 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & {
       defineQuery({
         name: "note.search",
         input: Type.Object({ q: Type.String({ maxLength: 200 }), limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 50 })) }),
-        run: (world, input) => searchPages(world, input.q, input.limit ?? 20),
+        run: (world, input) => searchPages(world, input.q, { limit: input.limit ?? 20 }),
       }),
       defineQuery({
         name: "note.history",
@@ -963,6 +970,8 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & {
     snapshotPatch: (before, after) => diffNotes(before as NotesSnapshot, after as NotesSnapshot),
     // Whether its passes are running is the runs' to say.
     snapshotAfter: ["run."],
+    // A finished tidying's line and a batch's go after an hour (tidy.ts, batch.ts).
+    snapshotReadsClock: true,
     sync: {
       // The watcher on the home node asks for a pass as soon as a file changes; this is the safety net for folders
       // a sync service writes into without the watcher noticing.
