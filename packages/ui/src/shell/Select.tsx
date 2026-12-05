@@ -74,9 +74,12 @@ export function Select({ label, value, options, onChange, icon, children, cover,
       const above = anchor.top - inset - gap, below = window.innerHeight - anchor.bottom - inset - gap;
       popup.style.minWidth = `${Math.min(window.innerWidth - inset * 2, Math.max(156, anchor.width))}px`;
       popup.style.maxHeight = `${Math.max(0, Math.min(324, Math.max(above, below)))}px`;
-      const box = popup.getBoundingClientRect();
+      // Its laid-out size: getBoundingClientRect would measure it shrunk while it scales in (styles.css choice-in).
+      const box = { width: popup.offsetWidth, height: popup.offsetHeight };
       const roomBelow = below >= Math.min(box.height, 200);
-      popup.style.top = `${roomBelow || below >= above ? anchor.bottom + gap : anchor.top - gap - box.height}px`;
+      const under = roomBelow || below >= above;
+      popup.dataset.side = under ? "below" : "above";
+      popup.style.top = `${under ? anchor.bottom + gap : anchor.top - gap - box.height}px`;
       popup.style.left = `${Math.max(inset, Math.min(anchor.left, window.innerWidth - box.width - inset))}px`;
     };
     const outside = (event: PointerEvent) => {

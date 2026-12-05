@@ -45,7 +45,7 @@ export function WebLockSetting({ enabled, onChange }: { enabled: boolean; onChan
       <span className="set-note">{t("webLock.note")}</span>
       <span className="set-end">
         {enabled && !editing && <button type="button" className="set-button ghost" onClick={() => setEditing(true)}>{t("webLock.change")}</button>}
-        <button type="button" className="set-switch" role="switch" aria-label={t("webLock.setting")} aria-checked={enabled}
+        <button type="button" className="switch" role="switch" aria-label={t("webLock.setting")} aria-checked={enabled}
           disabled={busy} onClick={() => enabled ? void save(false) : editing ? close() : setEditing(true)} />
       </span>
     </div>

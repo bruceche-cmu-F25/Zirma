@@ -73,7 +73,10 @@
 .lr-rows { display: flex; flex-direction: column; }
 .lr-row { position: relative; display: flex; align-items: center; border-radius: 9px; }
 .lr-row:hover { background: var(--wash); }
-.lr-row[data-fresh] { background: var(--alf-soft); }
+/* What Zirma just filed comes in, as a new todo does (todos.css). */
+.lr-row[data-fresh] { background: var(--alf-soft); transition: opacity 200ms var(--ease), translate 200ms var(--ease), background-color 600ms var(--ease); }
+@starting-style { .lr-row[data-fresh] { opacity: 0; } }
+@media (prefers-reduced-motion: no-preference) { @starting-style { .lr-row[data-fresh] { translate: 0 -4px; } } }
 .lr-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 42px; padding: 5px 4px 5px 8px; border-radius: 9px; text-align: left; }
 .lr-open .lk-icon, .lr-mark { flex: none; width: 22px; height: 22px; border-radius: 6px; object-fit: contain; }
 .lr-mark { display: grid; place-items: center; color: oklch(.99 0 0); font: 650 .6875rem/1 var(--sans); }
@@ -195,7 +198,9 @@
 .lg-tiles + .lg-tiles { margin-top: 8px; }
 .lg-tile { position: relative; min-width: 0; display: flex; border-radius: 12px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line-soft); overflow: hidden; }
 .lg-tile:hover { box-shadow: inset 0 0 0 1px var(--line); }
-.lg-tile[data-fresh] { background: var(--alf-soft); }
+.lg-tile[data-fresh] { background: var(--alf-soft); transition: opacity 200ms var(--ease), translate 200ms var(--ease), background-color 600ms var(--ease); }
+@starting-style { .lg-tile[data-fresh] { opacity: 0; } }
+@media (prefers-reduced-motion: no-preference) { @starting-style { .lg-tile[data-fresh] { translate: 0 -4px; } } }
 .lg-open { flex: 1; min-width: 0; display: flex; flex-direction: column; text-align: left; }
 .lg-cover { position: relative; display: block; aspect-ratio: 16 / 9; background: var(--wash); overflow: hidden; }
 .lg-cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }

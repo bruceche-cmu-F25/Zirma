@@ -13,6 +13,18 @@ export const SLOP = 10;
 export const TURN = 72;
 /** How much of a row's width a swipe has to cover before letting go archives it. */
 export const ROW_SHARE = 0.4;
+/** A quicker way to archive: a flick at least FLICK_MIN pixels long, moving leftwards at FLICK_SPEED pixels a
+ * millisecond or more over its last FLICK_WINDOW milliseconds, archives short of ROW_SHARE. The speed is the one as it
+ * was let go, not the swipe's average: a slow drag that stops and is let go is not a flick. */
+export const FLICK_MIN = 48;
+export const FLICK_SPEED = 0.5;
+export const FLICK_WINDOW = 100;
+
+/** Whether letting go of a row swiped `distance` pixels leftwards, on a row `width` wide, moving leftwards at
+ * `speed` pixels a millisecond as it was let go, acts on it. */
+export function releases(distance: number, width: number, speed: number): boolean {
+  return distance >= width * ROW_SHARE || (distance >= FLICK_MIN && speed >= FLICK_SPEED);
+}
 
 export type Side = "left" | "right";
 
@@ -142,12 +154,12 @@ export interface RowSwipe {
   reset(): void;
 }
 
-/** A row swiped leftwards with a finger, to act on it once it has gone ROW_SHARE of its width. Only touch: a mouse
+/** A row swiped leftwards with a finger, to act on it once it has gone ROW_SHARE of its width, or flicked (releases). Only touch: a mouse
  * has the row's own buttons. A swipe that starts at the screen's edge is the page's (useEdgeSwipe). */
 export function useRowSwipe(enabled: boolean, act: () => void): RowSwipe {
   const [offset, setOffset] = useState(0);
   const [gone, setGone] = useState(false);
-  const drag = useRef<{ id: number; x: number; y: number; width: number; axis: "x" | "y" | null } | null>(null);
+  const drag = useRef<{ id: number; x: number; y: number; width: number; axis: "x" | "y" | null; trail: Array<{ x: number; t: number }> } | null>(null);
   const swiped = useRef(false);
   const width = useRef(1);
   const reset = () => { drag.current = null; setOffset(0); setGone(false); };
@@ -158,7 +170,7 @@ export function useRowSwipe(enabled: boolean, act: () => void): RowSwipe {
         swiped.current = false;
         if (!enabled || gone || event.pointerType !== "touch" || edgeOf(event.clientX, window.innerWidth)) return;
         width.current = event.currentTarget.getBoundingClientRect().width || 1;
-        drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY, width: width.current, axis: null };
+        drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY, width: width.current, axis: null, trail: [{ x: event.clientX, t: event.timeStamp }] };
       },
       onPointerMove(event) {
         const now = drag.current;
@@ -169,6 +181,9 @@ export function useRowSwipe(enabled: boolean, act: () => void): RowSwipe {
         if (now.axis !== "x") return;
         if (!event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.setPointerCapture(event.pointerId);
         swiped.current = true;
+        // Where the finger was over the last FLICK_WINDOW ms, for how fast it is going when it lets go.
+        now.trail.push({ x: event.clientX, t: event.timeStamp });
+        while (now.trail.length > 2 && event.timeStamp - now.trail[0].t > FLICK_WINDOW) now.trail.shift();
         // Rightwards it only gives a little, to show it does not go that way.
         setOffset(dx < 0 ? dx : dx / 6);
       },
@@ -176,7 +191,9 @@ export function useRowSwipe(enabled: boolean, act: () => void): RowSwipe {
         const now = drag.current;
         drag.current = null;
         if (!now || now.id !== event.pointerId || now.axis !== "x") { setOffset(0); return; }
-        if (now.x - event.clientX >= now.width * ROW_SHARE) {
+        const first = now.trail[0];
+        const speed = first ? (first.x - event.clientX) / Math.max(1, event.timeStamp - first.t) : 0;
+        if (releases(now.x - event.clientX, now.width, speed)) {
           setGone(true);
           setOffset(-now.width);
           act();
