@@ -13,9 +13,9 @@ import { hostModules } from "../../server/src/module-host.ts";
 import { chrome, throwawayWorld } from "./browser.mjs";
 
 const WORDS = {
-  en: { chosen: /^2 pages chosen$/, cancel: "Cancel", go: "Connect", withKids: "Connect (with the pages under it)", hint: /Or press Connect on the left and pick pages/, label: /^Connect: ML · 4 pages$/, labelTwo: /^Connect: ML · 2 pages$/, retry: "Try again", overview: "Give me the overview",
+  en: { chosen: /^2 pages chosen$/, cancel: "Cancel", go: "Connect", withKids: "Look at these pages with Zirma", label: /^Connect: ML · 4 pages$/, labelTwo: /^Connect: ML · 2 pages$/, retry: "Try again", overview: "Give me the overview",
     save: "Save as a page", name: "ML · outline", saveBtn: "Save", saved: /^Saved: ML · outline$/, open: "Open", end: "Leave", nextAsk: /Ask below/, nextSave: /Keep asking below/, chatTitle: "Connect: ML" },
-  zh: { chosen: /^已选 2 页$/, cancel: "取消", go: "规整", withKids: "规整（连同下面的页）", hint: /也可以点左边的「规整」，挑几页/, label: /^规整：ML · 4 页$/, labelTwo: /^规整：ML · 2 页$/, retry: "再试一次", overview: "先讲个大概",
+  zh: { chosen: /^已选 2 页$/, cancel: "取消", go: "规整", withKids: "和 Zirma 一起看这几页", label: /^规整：ML · 4 页$/, labelTwo: /^规整：ML · 2 页$/, retry: "再试一次", overview: "先讲个大概",
     save: "存成一页", name: "ML · 体系", saveBtn: "存", saved: /^存好了：ML · 体系$/, open: "打开", end: "退出规整", nextAsk: /在下面问一句/, nextSave: /接着在下面问/, chatTitle: "规整：ML" },
 };
 
@@ -77,15 +77,9 @@ for (const locale of ["en", "zh"]) {
     await node("L1 Linear").locator(".nt-node-main").click({ modifiers: ["Meta"] });
     assert.equal(await tree.locator(".nt-node[data-chosen]").count(), 1);
     assert.equal(await page.locator(".nt-title").inputValue().catch(() => page.locator(".nt-title").innerText()), "ML", "⌘-click chooses; it does not open");
-    await bar.getByRole("button", { name: words.cancel }).click();
-    assert.equal(await tree.locator(".nt-node[data-chosen]").count(), 0);
-    // The 规整 row on the left: choosing begins with the page that is open; a plain click picks or drops a page, each
-    // page with a box to tick. No key to hold, so it works the same everywhere.
-    await tree.locator(".nt-node-main", { hasText: new RegExp(`^${words.go}$`) }).click();
-    assert.equal(await tree.locator(".nt-node[data-chosen]").count(), 1, "the open page is chosen to start with");
+    // While choosing, a plain click picks or drops a page, each page with a box to tick. (The 规整 row that started it
+    // without a key is gone, notes-interaction.md §4.2: the + in the input brings pages anywhere.)
     assert.ok(await tree.locator(".nt-node[data-choosing]").count() >= 4, "every page has a box to tick");
-    await node("ML").first().locator(".nt-node-main").click();
-    await node("L1 Linear").locator(".nt-node-main").click();
     await node("L2 SVM").locator(".nt-node-main").click();
     assert.match(await bar.locator("span").innerText(), words.chosen);
     assert.equal(await tree.locator(".nt-node[data-chosen]").count(), 2);
@@ -103,8 +97,6 @@ for (const locale of ["en", "zh"]) {
     await chips.first().waitFor({ state: "detached" });
     assert.equal(await tree.locator(".nt-node[data-chosen]").count(), 0);
     await page.locator(".nt-menu-wrap > .nt-ib").click();
-    // The menu says ⌘-click chooses pages too.
-    assert.match(await page.getByRole("menuitem", { name: words.withKids }).innerText(), words.hint);
     await page.getByRole("menuitem", { name: words.withKids }).click();
     await chips.nth(3).waitFor();
     assert.equal(await chips.count(), 4);
@@ -189,22 +181,15 @@ for (const locale of ["en", "zh"]) {
     assert.equal(asked[2]?.scope, undefined, "not about those pages");
     assert.equal(home.world.db.prepare("SELECT count(DISTINCT conversation_id) AS n FROM core_runs WHERE profile = 'assistant'").get().n, 2, "a new conversation");
 
-    // A phone: no keys to hold. The drawer's 规整 starts choosing; taps pick pages; the bar is on the page as well.
+    // A phone: no keys to hold. The page's ··· takes the course and the pages under it; they go into the input.
     const phone = await browser.newPage({ viewport: { width: 390, height: 800 }, locale: locale === "en" ? "en-US" : "zh-CN", hasTouch: true });
     phone.setDefaultTimeout(8000);
     await phone.goto(base + "/#p=note.list&item=ML");
     await phone.locator(".nt-doc").getByText("Tuesdays and Thursdays.").waitFor();
-    await phone.locator(".nt-top .nt-only-narrow, .nt-top-in .nt-only-narrow").first().tap();
-    const drawer = phone.locator(".nt-side");
-    await drawer.locator(".nt-side-head").getByRole("button", { name: words.go }).tap();
-    const phoneNode = (name) => drawer.locator(".nt-node", { hasText: name });
-    if (!(await phoneNode("L1 Linear").count())) await phoneNode("ML").first().locator(".nt-tw").tap();
-    await phoneNode("L1 Linear").locator(".nt-node-main").tap();
-    await phoneNode("L3 Trees").locator(".nt-node-main").tap();
-    assert.equal(await drawer.locator(".nt-node[data-chosen]").count(), 3, "the open page and the two tapped");
-    await shot(phone, "phone-choosing");
-    await drawer.locator(".nt-connect-bar").getByRole("button", { name: words.go }).tap();
-    await phone.locator(".ask .pick-chip").first().waitFor();
+    await phone.locator(".nt-menu-wrap > .nt-ib").tap();
+    await phone.getByRole("menuitem", { name: words.withKids }).tap();
+    await phone.locator(".ask .pick-chip, .composer .pick-chip").first().waitFor();
+    await shot(phone, "phone-chosen");
     await phone.close();
 
   });

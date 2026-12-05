@@ -10,6 +10,7 @@ import { NotesFolder } from "../../pages/note/NotesFolder.tsx";
 import type { RemoteResponse, StateResponse } from "@zirma/protocol";
 import { ApiError } from "../../api.ts";
 import { useClient } from "../../client.tsx";
+import { snapshotOf } from "../../modules.ts";
 import type { Zirma } from "../../useZirma.ts";
 import { Accounts } from "./Accounts.tsx";
 import { Connectors } from "./Connectors.tsx";
@@ -35,6 +36,8 @@ type Tab = SettingsTab;
  * once and seldom touched again (muting is in the figure's menu and the menu bar). */
 const TABS: Array<{ id: Tab; icon: IconName; home?: true }> = [
   { id: "general", icon: "gear" },
+  // Everything about the notes in one place (notes-interaction.md §5), where the notes module is on.
+  { id: "notes", icon: "page" },
   { id: "models", icon: "model" },
   { id: "skills", icon: "layers", home: true },
   { id: "connectors", icon: "plug", home: true },
@@ -67,7 +70,8 @@ export function Settings({ name, saveName, dockOptions, onEvent, state }: Genera
 
   const device = typeof remote === "object" ? remote : null;
   const local = remote === "old" || device?.local === true;
-  const tabs = TABS.filter((item) => (local || !item.home) && (item.id !== "devices" || remote !== "old"));
+  const hasNotes = !!snapshotOf(state, "note");
+  const tabs = TABS.filter((item) => (local || !item.home) && (item.id !== "devices" || remote !== "old") && (item.id !== "notes" || hasNotes));
   // A tab that is the Mac's (asked for from a link) is not this device's to show.
   const shown = tabs.some((item) => item.id === tab) ? tab : "general";
   // In a narrow column the row of tabs scrolls sideways: the one that is open is brought into sight.
@@ -104,7 +108,8 @@ export function Settings({ name, saveName, dockOptions, onEvent, state }: Genera
           </button>
         ))}
       </div>
-      {pane("general", <><General name={name} saveName={saveName} dockOptions={dockOptions} /><Preferences state={state} /><Reminders state={state} /><Areas state={state} /><PagesSetting state={state} /><NotesFolder state={state} local={local} /></>)}
+      {pane("general", <><General name={name} saveName={saveName} dockOptions={dockOptions} /><Preferences state={state} /><Reminders state={state} /><Areas state={state} /><PagesSetting state={state} /></>)}
+      {pane("notes", <NotesFolder state={state} local={local} />)}
       {pane("voice", <VoiceSettings local={local} assistantName={state.settings.assistantName ?? null} />)}
       {pane("models", local ? <ModelSettings /> : remote === null
         ? <p className="quiet" role="status">{t("models.usage.checking")}</p>

@@ -6,7 +6,7 @@ import { useLiveText } from "../live.ts";
 import { ApiError } from "../api.ts";
 import { useClient } from "../client.tsx";
 import { pointTurn } from "../shell/turnHover.ts";
-import { PageChips, PagePicker, PagesButton } from "../shell/PagePicker.tsx";
+import { AddButton, PageChips, PagePicker } from "../shell/PagePicker.tsx";
 import { useHint, usePagePick, withPageDrop } from "../shell/pagePick.ts";
 import { Logo, modelMark } from "../brand/Logo.tsx";
 import { intlLocale, t, type Key } from "../i18n/index.ts";
@@ -31,7 +31,7 @@ import { useTransient } from "../transient.ts";
 import { Icon } from "../shell/icons.tsx";
 import { MicButton } from "../voice/MicButton.tsx";
 import { appendDictation } from "../voice/wav.ts";
-import { AttachButton, AttachChips, SentFiles, useComposer } from "./attach.tsx";
+import { AttachChips, SentFiles, useComposer } from "./attach.tsx";
 import { useTalkField } from "../workspace/talkFields.ts";
 import { sends } from "../prefs.ts";
 import { dropSent, handSent, handedSent, landed, type SentTurn } from "./sentTurn.ts";
@@ -863,8 +863,7 @@ export function Conversation({ id, preferredModel, highlighted, context, suggest
         />
         <div className="composer-bar">
           <span className="grow" />
-          <AttachButton attachments={attachments} />
-          {pick && <PagesButton where="panel" />}
+          <AddButton attachments={attachments} where="panel" />
           <MicButton onText={(words) => { setDraft((now) => appendDictation(now, words)); field.current?.focus(); }} />
           <span className="composer-send-actions">
             {steerTarget && hasMessage && <button type="button" className="send-after" disabled={sendDisabled} onClick={() => send(draft, "afterTurn")}>
