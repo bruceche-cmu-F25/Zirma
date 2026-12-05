@@ -1,16 +1,13 @@
 /** Settings → General → Reminders (docs/design/reminders.md §5): which events, todos and mail Zirma mentions on its
  * own, and how early. All of it lives on the home node, so every device reminds alike. */
 import { useState, type FormEvent } from "react";
-import type { ReminderSettings, StateResponse } from "@zirma/protocol";
+import { EVENT_REMINDER_MINUTES, REMINDER_DEFAULTS, TODO_REMINDER_MINUTES, type StateResponse } from "@zirma/protocol";
 import { useClient } from "../../client.tsx";
 import { t, useLocale } from "../../i18n/index.ts";
 import { Select } from "../../shell/Select.tsx";
 import { Chips } from "./VoiceSettings.tsx";
 import { useProblem } from "../../shell/Problem.tsx";
 
-const EVENT_MINUTES = [5, 10, 15, 30, 60];
-const TODO_MINUTES = [15, 30, 60, 120, 180];
-const DEFAULTS: ReminderSettings = { events: { on: true, beforeMin: 10 }, todos: { on: true, beforeMin: 60 }, mail: { senders: [], important: false, since: null } };
 const EMAIL = /^[^\s@<>]{1,64}@[^\s@<>]{1,255}$/;
 
 /** "10 min", "1 hr", "2 hr". */
@@ -19,13 +16,13 @@ const howEarly = (minutes: number) => minutes >= 60 ? t("rem.hours", { n: minute
 export function Reminders({ state }: { state: StateResponse }) {
   const api = useClient();
   useLocale();
-  const settings = state.settings.reminders ?? DEFAULTS;
+  const settings = state.settings.reminders ?? REMINDER_DEFAULTS;
   const [error, setError] = useProblem();
   const [address, setAddress] = useState("");
   const save = (patch: NonNullable<Parameters<typeof api.settings>[0]["reminders"]>) =>
     api.settings({ reminders: patch }).then(() => setError(null), (reason: Error) => setError(reason));
 
-  const timed = (key: "events" | "todos", minutes: number[]) => (
+  const timed = (key: "events" | "todos", minutes: readonly number[]) => (
     <div className="set-row">
       <span className="set-name">{t(`rem.settings.${key}`)}</span>
       <span className="set-note">{t(`rem.settings.${key}.note`)}</span>
@@ -51,8 +48,8 @@ export function Reminders({ state }: { state: StateResponse }) {
       <h2>{t("rem.settings")}</h2>
       {error && <p className="problem small" role="alert">{error}</p>}
       <div className="set-rows">
-        {timed("events", EVENT_MINUTES)}
-        {timed("todos", TODO_MINUTES)}
+        {timed("events", EVENT_REMINDER_MINUTES)}
+        {timed("todos", TODO_REMINDER_MINUTES)}
         <div className="set-row set-words">
           <span className="set-name">{t("rem.settings.mail")}</span>
           <span className="set-note">{t("rem.settings.mail.note")}</span>

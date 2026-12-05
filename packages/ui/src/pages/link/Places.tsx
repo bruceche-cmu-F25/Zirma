@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent, type PointerEvent } from "react";
-import type { Place, PlaceFolder } from "@zirma/module-links/types";
+import type { LinkOp, Place, PlaceFolder } from "@zirma/module-links/types";
 import { t } from "../../i18n/index.ts";
+import { useRun } from "../../shell/useRun.ts";
 import { LinkDeleteDialog, onDeleteKey } from "./LinkDeleteDialog.tsx";
-import { SiteIcon, useOp } from "./linkControls.tsx";
+import { SiteIcon } from "./linkControls.tsx";
 import "./places.css";
 
 type Entry = Place | PlaceFolder;
@@ -21,7 +22,7 @@ function mark(place: Place) {
 export function Places({ places, folders, focus, onFocused, onError }: {
   places: Place[]; folders: PlaceFolder[]; focus?: string | null; onFocused?(): void; onError(problem: unknown): void;
 }) {
-  const { busy, run } = useOp(onError);
+  const { busy, run } = useRun<LinkOp>(onError);
   const [editing, setEditing] = useState(false);
   const [open, setOpen] = useState<string>();
   const [selected, select] = useState<string>();

@@ -54,10 +54,11 @@ export interface ReminderSettings {
    * after it is told, so turning it on never sets off a row of old mail. */
   mail: { senders: string[]; important: boolean; since: string | null };
 }
-/** The choices the settings offer for how early. */
+/** The choices the settings offer for how early: the same as @zirma/protocol's, which the devices draw them from. */
 export const EVENT_REMINDER_MINUTES = [5, 10, 15, 30, 60] as const;
 export const TODO_REMINDER_MINUTES = [15, 30, 60, 120, 180] as const;
 export const MAX_REMINDER_SENDERS = 100;
+/** What a home node starts with; @zirma/protocol keeps the same, for a device talking to an older node. */
 const REMINDER_DEFAULTS: ReminderSettings = {
   events: { on: true, beforeMin: 10 },
   todos: { on: true, beforeMin: 60 },
