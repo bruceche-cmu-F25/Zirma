@@ -8,11 +8,42 @@
  *   out  {"id": "...", ...answer}  or  {"id": "...", "error": "..."}
  */
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { accessSync, constants } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
 import { createInterface } from "node:readline";
 
+/** `loading`: the model is still being loaded (the first time, downloaded) and the job could not wait longer. */
 export class VoiceError extends Error {
-  readonly code: "unavailable" | "failed" | "busy";
+  readonly code: "unavailable" | "failed" | "busy" | "loading";
   constructor(code: VoiceError["code"], message: string) { super(message); this.name = "VoiceError"; this.code = code; }
+}
+
+/** Where the workers' tools are looked for: PATH, then where uv's own installer, cargo and Homebrew put them. A Mac
+ * app opened from the Finder gets a short PATH that leaves out the user's own folders. */
+function toolDirs(env: NodeJS.ProcessEnv): string[] {
+  const home = env.HOME || homedir();
+  const dirs = [...(env.PATH ?? "").split(":"), join(home, ".local", "bin"), join(home, ".cargo", "bin"), "/opt/homebrew/bin", "/usr/local/bin"];
+  return [...new Set(dirs.filter(Boolean))];
+}
+
+/** Where uv is, or null when it is not on this machine. */
+export function findUv(env: NodeJS.ProcessEnv = process.env): string | null {
+  for (const dir of toolDirs(env)) {
+    const path = join(dir, "uv");
+    try {
+      accessSync(path, constants.X_OK);
+      return path;
+    } catch { /* not here: the next folder */ }
+  }
+  return null;
+}
+
+/** Why a local model cannot run on this machine, or null. `what` names it in the answer ("Voice input"). Asked
+ * afresh each time, so installing uv is enough: no restart. */
+export function localModelUnavailable(what: string): string | null {
+  if (process.platform !== "darwin" || process.arch !== "arm64") return `${what} needs a Mac with Apple silicon`;
+  return findUv() ? null : `${what} needs uv (brew install uv)`;
 }
 
 export interface ModelProcessOptions {
@@ -21,8 +52,11 @@ export interface ModelProcessOptions {
   label: string;
   /** Stop after this long without use. */
   idleMs: number;
-  /** Give up on one job after this long, loading included. */
+  /** Give up on one job after this long, loading included. The loading goes on for the next job. */
   timeoutMs: number;
+  /** Stop a model that has not loaded after this long (a download that stalled), so the next job starts it again.
+   * Default 20 minutes: the first load downloads it. */
+  loadTimeoutMs?: number;
   /** At most this many jobs waiting at once; more are refused as busy. */
   maxPending?: number;
   log?: (message: string) => void;
@@ -42,7 +76,7 @@ export class ModelProcess {
   private seq = 0;
 
   constructor(options: ModelProcessOptions) {
-    this.options = { ...options, maxPending: options.maxPending ?? 4, log: options.log ?? (() => {}) };
+    this.options = { ...options, maxPending: options.maxPending ?? 4, loadTimeoutMs: options.loadTimeoutMs ?? 20 * 60_000, log: options.log ?? (() => {}) };
   }
 
   /** Whether the model is loaded and answering now. */
@@ -50,11 +84,9 @@ export class ModelProcess {
   /** Whether it is starting or loaded. */
   get running(): boolean { return !!this.ready; }
 
-  /** Start loading if it is not loaded; returns at once. A failure shows on the next job. Loading counts as work,
-   * so a slow first download is not stopped as idle. */
+  /** Start loading if it is not loaded; returns at once. A failure shows on the next job. */
   warm(): void {
-    this.working++;
-    void this.start().catch(() => {}).finally(() => { this.working--; this.touch(); });
+    void this.start().catch(() => { /* said to the next job, which starts it again */ });
     this.touch();
   }
 
@@ -62,15 +94,16 @@ export class ModelProcess {
   async call(job: Record<string, unknown>, before?: () => Promise<void>): Promise<Record<string, unknown>> {
     if (this.pending.size >= this.options.maxPending) throw new VoiceError("busy", "Still working on earlier requests");
     this.working++;
+    const deadline = Date.now() + this.options.timeoutMs;
     try {
       await before?.();
-      await this.start();
+      await this.loadedBy(deadline);
       const id = String(++this.seq);
       return await new Promise((resolve, reject) => {
         const timer = setTimeout(() => {
           this.pending.delete(id);
           reject(new VoiceError("failed", `The ${this.options.label} took too long`));
-        }, this.options.timeoutMs);
+        }, Math.max(0, deadline - Date.now()));
         this.pending.set(id, { resolve, reject, timer });
         this.child!.stdin.write(JSON.stringify({ ...job, id }) + "\n");
       });
@@ -86,16 +119,34 @@ export class ModelProcess {
     this.stop("closed");
   }
 
+  /** The model, loaded by `deadline`; past it the job gives up, and the loading goes on for the next one. */
+  private async loadedBy(deadline: number): Promise<void> {
+    let timer: NodeJS.Timeout | undefined;
+    const late = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new VoiceError("loading", `The ${this.options.label} is still loading`)), Math.max(0, deadline - Date.now()));
+    });
+    try {
+      await Promise.race([this.start(), late]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   private start(): Promise<void> {
     if (this.ready) return this.ready;
     const [command, ...args] = this.options.command;
-    const child = spawn(command, args, { stdio: ["pipe", "pipe", "pipe"] });
+    const child = spawn(command, args, { stdio: ["pipe", "pipe", "pipe"], env: { ...process.env, PATH: toolDirs(process.env).join(":") } });
     this.child = child;
     let stderr = "";
     child.stderr.on("data", (chunk) => { stderr = (stderr + chunk).slice(-2000); });
     const began = Date.now();
     this.options.log(`voice: loading the ${this.options.label}`);
+    // Loading is work, so a slow first download is not stopped as idle; one that never ends is stopped by `limit`.
+    this.working++;
     this.ready = new Promise<void>((resolve, reject) => {
+      const limit = setTimeout(() => reject(new VoiceError("failed", `The ${this.options.label} took too long to load`)), this.options.loadTimeoutMs);
+      limit.unref();
+      const settle = (error?: Error) => { clearTimeout(limit); if (error) reject(error); else resolve(); };
       const lines = createInterface({ input: child.stdout });
       lines.on("line", (line) => {
         let message: Record<string, unknown>;
@@ -103,7 +154,7 @@ export class ModelProcess {
         if (message.ready) {
           this.options.log(`voice: ${this.options.label} ready in ${Date.now() - began} ms`);
           if (this.child === child) this.started = true;
-          resolve();
+          settle();
           return;
         }
         const id = typeof message.id === "string" ? message.id : null;
@@ -114,15 +165,16 @@ export class ModelProcess {
         if (typeof message.error === "string") waiting.reject(new VoiceError("failed", message.error));
         else waiting.resolve(message);
       });
-      child.on("error", (error) => reject(new VoiceError("unavailable", `Could not start the ${this.options.label}: ${error.message}`)));
+      child.on("error", (error) => settle(new VoiceError("unavailable", `Could not start the ${this.options.label}: ${error.message}`)));
       child.on("exit", (code) => {
         const why = new VoiceError("failed", `The ${this.options.label} stopped (${code ?? "signal"}): ${stderr.trim().split("\n").slice(-2).join(" ")}`);
-        reject(why);
+        settle(why);
         if (this.child === child) this.stop(why);
       });
     });
+    const loaded = () => { this.working--; this.touch(); };
     // A failed start must not stick: the next job tries again.
-    this.ready.catch(() => { if (this.child === child) this.stop("start failed"); });
+    this.ready.then(loaded, (error: Error) => { loaded(); if (this.child === child) this.stop(error); });
     return this.ready;
   }
 

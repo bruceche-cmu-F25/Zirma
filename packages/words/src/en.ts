@@ -212,6 +212,7 @@ export const en: Record<keyof typeof zh, string> = {
   "voice.noServer": "the home node has no voice",
   "voice.setUp": "see Settings → Voice",
   "voice.failed": "Couldn't make that into text. Say it again?",
+  "voice.loading": "Speech model still getting ready. Try again soon.",
   "voice.nothing": "Didn't hear anything",
   "voice.quick.listening": "Listening… let go to send",
   "voice.quick.listeningKey": "Listening… ⌥⇧Space again to send",

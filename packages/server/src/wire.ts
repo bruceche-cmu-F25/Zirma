@@ -145,7 +145,7 @@ const REFUSALS: Record<string, Refusal> = {
   WorkspaceError: { by: { not_git: 400, no_commit: 400, nothing: 400 }, otherwise: 409, code: "git_" },
   ProcessError: { by: { missing: 404, too_many: 409 }, otherwise: 400, code: "process_" },
   TerminalError: { by: { missing: 404, unavailable: 503, too_many: 409 }, otherwise: 400, code: "terminal_" },
-  VoiceError: { by: { unavailable: 503, busy: 429 }, otherwise: 502, code: "voice_" },
+  VoiceError: { by: { unavailable: 503, loading: 503, busy: 429 }, otherwise: 502, code: "voice_" },
   MailLabelError: { by: { missing: 404, permission: 403, reconnect: 409 }, otherwise: 502, code: "mail_" },
   ServiceError: { by: { reconnect: 409 }, otherwise: 502, code: "google_" },
   GoogleError: { by: { unknown_account: 404, no_client: 409, busy: 429 }, otherwise: 502, code: "" },

@@ -211,6 +211,7 @@ export const zh = {
   "voice.noServer": "主节点没开语音",
   "voice.setUp": "到 设置 → 语音 看看",
   "voice.failed": "没转成文字，再说一次？",
+  "voice.loading": "语音模型还在准备，过一会儿再说",
   "voice.nothing": "没听到说话",
   "voice.quick.listening": "在听…松手就发",
   "voice.quick.listeningKey": "在听…再按 ⌥⇧Space 发出",
