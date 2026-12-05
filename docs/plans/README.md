@@ -2,7 +2,7 @@
 
 2026-12-05 对 Zirma 界面（`packages/ui`）做了一次视觉和动效评审，这里是评审找出的问题对应的修复方案，每个问题一份。每份都是独立的：交给任何一个代理（包括便宜的模型）都能照着做，不需要看评审的对话。
 
-方案写于提交 `d807af3`。2026-12-05 在分支 `fix/motion-review`（基于 `65ba5f0`）上全部做完，014 只做了原型 `prototype/page-colours.html`，颜色还没改。动手前先对照方案里贴的代码，代码已经变了的话，按方案里的要求 STOP。
+方案写于提交 `d807af3`。2026-12-05 在分支 `fix/motion-review` 上全部做完，014 只做了原型 `prototype/page-colours.html`，颜色还没改。做完后变基到 `9a7d3bc`：#187 把 `Todos.tsx` 拆成了几个文件，所以 009 和 016 的改动现在在 `pages/todo/parts.tsx`（勾选）、`ByDay.tsx`、`Board.tsx`、`Todos.tsx` 和 `shell/useRun.ts`（失败回调）里，方案里引用的 `Todos.tsx` 行号是拆分前的。动手前先对照方案里贴的代码，代码已经变了的话，按方案里的要求 STOP。
 
 ## 一览
 
