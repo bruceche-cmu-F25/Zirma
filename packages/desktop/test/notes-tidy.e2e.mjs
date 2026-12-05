@@ -154,7 +154,8 @@ for (const locale of ["en", "zh"]) {
     await shot(page, "original");
     await page.locator(".nt-sheet .nt-ib").click();
     // It is in the page's history too, said as what it was.
-    await page.locator(".nt-top-in .nt-ib[aria-pressed]").click();
+    await page.locator(".nt-menu-wrap > .nt-ib").click();
+    await page.locator(".nt-menu [role=menuitem][aria-pressed]").click();
     await page.locator(".nt-entry .nt-entry-acts .nt-btn").first().waitFor();
     assert.ok((await page.locator(".nt-entry").count()) >= 2);
     await shot(page, "history");
@@ -254,17 +255,20 @@ for (const locale of ["en", "zh"]) {
     // The same text is in Settings, under the notes: restored to the sample there.
     await page.locator(".attach-chip button").click();
     await page.keyboard.press("Meta+,");
-    const setting = page.locator(".set-notes-rules").first().locator("textarea");
+    // On the Notes tab (notes-interaction.md §5).
+    await page.locator("#set-tab-notes").click();
+    const inSettings = page.locator(".set-notes-rules:has(#notes-rules)");
+    const setting = inSettings.locator("textarea");
     await setting.waitFor();
     await setting.scrollIntoViewIfNeeded();
     assert.equal(await setting.inputValue(), words.rule);
     await shot(page, "settings");
     await page.setViewportSize({ width: 720, height: 700 });
     await setting.scrollIntoViewIfNeeded();
-    const foot = await page.locator(".set-notes-rules").first().locator(".nt-rules-foot > *").evaluateAll((all) => all.map((one) => { const box = one.getBoundingClientRect(); return { x: box.x, y: box.y, width: box.width, height: box.height }; }));
+    const foot = await inSettings.locator(".nt-rules-foot > *").evaluateAll((all) => all.map((one) => { const box = one.getBoundingClientRect(); return { x: box.x, y: box.y, width: box.width, height: box.height }; }));
     for (let i = 0; i < foot.length; i++) for (let j = i + 1; j < foot.length; j++) assert.ok(apart(foot[i], foot[j]), `the rules' note and buttons ${i}, ${j} in Settings`);
     await shot(page, "settings-w720");
-    await page.locator(".set-notes-rules").first().locator(".set-button.ghost").click();
+    await inSettings.locator(".set-button.ghost").click();
     await until(async () => (await setting.inputValue()).length > 100, "the sample is back");
     await page.setViewportSize({ width: 1180, height: 790 });
 

@@ -142,7 +142,7 @@ for (const locale of ["en", "zh"]) {
       await field.waitFor();
       await under(`${width} wide`);
       const row = await bar.locator(".ask-form").boundingBox();
-      for (const selector of [".nt-help-btn", ".nt-top-in", ".nt-title"]) {
+      for (const selector of [".nt-top-in", ".nt-title"]) {
         const one = page.locator(selector).first();
         if (await one.isVisible()) assert.ok(apart(row, await one.boundingBox()), `${selector} and the bar at ${width}`);
       }

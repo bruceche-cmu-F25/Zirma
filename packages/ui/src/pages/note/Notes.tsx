@@ -75,6 +75,8 @@ const DAYS: Day[] = ["today", "yesterday", "earlier"];
 const onThisMac = typeof location !== "undefined" && ["127.0.0.1", "localhost", "[::1]"].includes(location.hostname);
 
 const RECENT_BATCH = 80;
+/** How long the word that Zirma changed one of its pages stays in the corner; the dot in the tree stays longer. */
+const KEPT_NEWS_MS = 6000;
 export type Where = "before" | "after" | "inside";
 /** The tree's drag: which page is held and where it would land. Only the user's pages can be dragged. */
 export interface TreeDrag {
@@ -86,10 +88,12 @@ export interface TreeDrag {
   end(): void;
 }
 
-function Tree({ pages, under, depth, at, open, marked, chosen, choosing, onOpen, onChoose, onToggle, onAdd, drag }: {
+function Tree({ pages, under, depth, at, open, marked, fresh, chosen, choosing, onOpen, onChoose, onToggle, onAdd, drag }: {
   pages: NotePage[]; under: string | null; depth: number; at: string | null; open: ReadonlySet<string>;
   /** Pages with the assistant's suggestions waiting: a small dot. */
   marked?: ReadonlySet<string>;
+  /** A page of Zirma's it changed just now, not yet looked at: the same dot (notes-interaction.md §3.4). */
+  fresh?: string | null;
   /** Pages chosen to talk about together (规整, Connect.tsx): ⌘-click (Ctrl elsewhere) chooses one. */
   chosen?: ReadonlySet<string>;
   /** Choosing pages to 规整 (its row on the left): a click on a page picks it, and each page has a box to tick. */
@@ -141,11 +145,12 @@ function Tree({ pages, under, depth, at, open, marked, chosen, choosing, onOpen,
             onClick={(event) => { if (onChoose && (choosing || event.metaKey || event.ctrlKey)) { event.preventDefault(); onChoose(page.id); } else onOpen(page.id); }}>
             <PageGlyph name={page.icon} />
             <span className="nt-name">{page.title}</span>
-            {marked?.has(page.id) && <span className="nt-dot" aria-label={t("notes.sug.label")} />}
+            {marked?.has(page.id) ? <span className="nt-dot" aria-label={t("notes.sug.label")} />
+              : fresh === page.id && <span className="nt-dot" aria-label={t("notes.kept.changed")} />}
           </button>
           {onAdd && <button type="button" className="nt-add" onClick={() => onAdd(page.id)} aria-label={t("notes.newSub")} title={t("notes.newSub")}><Icon name="plus" /></button>}
         </div>
-        {kids && expanded && <div role="group"><Tree pages={pages} under={page.id} depth={depth + 1} at={at} open={open} marked={marked} chosen={chosen} choosing={choosing} onOpen={onOpen} onChoose={onChoose} onToggle={onToggle} onAdd={onAdd} drag={drag} /></div>}
+        {kids && expanded && <div role="group"><Tree pages={pages} under={page.id} depth={depth + 1} at={at} open={open} marked={marked} fresh={fresh} chosen={chosen} choosing={choosing} onOpen={onOpen} onChoose={onChoose} onToggle={onToggle} onAdd={onAdd} drag={drag} /></div>}
       </div>
     );
   });
@@ -237,6 +242,8 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
   const seenKept = useRef<string | null | undefined>(undefined);
   const [title, setTitle] = useState("");
   const [help, setHelp] = useState(false);
+  /** Words typed in the sidebar's 「搜索或新建」: the pages whose names have them, instead of the tree. */
+  const [find, setFind] = useState("");
   const [textWidth, setTextWidth] = useTextWidth();
   const order = usePageOrder();
   const orders = PAGE_ORDERS.map((value) => ({ value, label: t(`notes.order.${value}`) }));
@@ -264,16 +271,21 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
 
   // The assistant changed one of its pages: told once, with Look and Undo. What it had done before this page first
   // looked is not new, and a change older than a few minutes is only in the page's history.
-  const keptChanged = useEffectEvent((kept: { page: string; entry: string }) => {
-    tell.say({
-      text: t("notes.kept.updated", { title: kept.page.split("/").pop()! }),
-      look: () => void openPage(kept.page),
-      undo: act(async () => {
-        const answer = await op("note.undo", { entry: kept.entry });
-        if (answer.ok === false) tell.say({ text: t(UNDO_WHY[answer.reason ?? "changed"] ?? "notes.undo.changed") });
-        else if (at === kept.page) await quietly(reload(kept.page), "refresh");
-      }),
-    });
+  // Said in a quiet corner, not over the page's words (notes-interaction.md §3.4): it is about another page. The dot in
+  // the tree stays until that page is opened; Undo stays in the page's history.
+  const [keptNews, setKeptNews] = useState<{ page: string; entry: string; shown: boolean } | null>(null);
+  const keptChanged = useEffectEvent((kept: { page: string; entry: string }) => setKeptNews({ page: kept.page, entry: kept.entry, shown: true }));
+  useEffect(() => {
+    if (!keptNews?.shown) return;
+    const quiet = setTimeout(() => setKeptNews((was) => was && { ...was, shown: false }), KEPT_NEWS_MS);
+    return () => clearTimeout(quiet);
+  }, [keptNews]);
+  if (keptNews && at === keptNews.page && !keptNews.shown) setKeptNews(null);
+  const undoKept = act(async (kept: { page: string; entry: string }) => {
+    setKeptNews(null);
+    const answer = await op("note.undo", { entry: kept.entry });
+    if (answer.ok === false) tell.say({ text: t(UNDO_WHY[answer.reason ?? "changed"] ?? "notes.undo.changed") });
+    else if (at === kept.page) await quietly(reload(kept.page), "refresh");
   });
   useEffect(() => {
     if (!snapshot) return;
@@ -755,9 +767,40 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
     drop: () => void dropPage(),
     end: () => { setHeld(null); setOver(null); },
   };
+  // 「搜索或新建」 (notes-interaction.md §4.2): typed words list the pages whose names have them; Enter opens the first,
+  // or, when none has them, makes a page of that name.
+  const findWords = find.trim().toLowerCase();
+  const found = findWords ? pages.filter((one) => one.title.toLowerCase().includes(findWords) || one.id.toLowerCase().includes(findWords)).slice(0, 30) : [];
+  const findRow = (
+    <div className="nt-find">
+      <label className="nt-find-field"><Icon name="search" />
+        <input value={find} placeholder={t("notes.find")} aria-label={t("notes.find")} onChange={(event) => setFind(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Escape") { setFind(""); return; }
+            if (event.key !== "Enter" || event.nativeEvent.isComposing || !findWords) return;
+            event.preventDefault();
+            const name = find.trim();
+            setFind("");
+            if (found.length) void openPage(found[0].id); else void newPage(null, undefined, name);
+          }} />
+      </label>
+      <button type="button" className="nt-ib" onClick={() => void newPage(null)} aria-label={t("notes.new")} title={t("notes.new")}><Icon name="plus" /></button>
+    </div>
+  );
   const tree = (
     <div className="nt-side-scroll" role="tree">
           {connect.bar}
+          {findWords ? <div className="nt-found" role="group" aria-label={t("notes.find")}>
+            {found.map((one) => {
+              const above = one.id.split("/").slice(0, -1).filter((part, i) => !(i === 0 && part === "zirma_notes"));
+              return <div key={one.id} className="nt-node" data-current={one.id === at || undefined}><span className="nt-tw-space" />
+                <button type="button" className="nt-node-main" onClick={() => { setFind(""); void openPage(one.id); }}><PageGlyph name={one.icon} />
+                  <span className="nt-name">{one.title}</span>{above.length > 0 && <span className="nt-found-path">{above.join(" / ")}</span>}</button></div>;
+            })}
+            {!found.length && <div className="nt-node"><span className="nt-tw-space" />
+              <button type="button" className="nt-node-main" onClick={() => { const name = find.trim(); setFind(""); void newPage(null, undefined, name); }}><Icon name="plus" />
+                <span className="nt-name">{t("notes.findNew", { title: find.trim() })}</span></button></div>}
+          </div> : <>
           <div className="nt-node" data-current={!at || undefined}>
             <span className="nt-tw-space" />
             <button type="button" className="nt-node-main" onClick={() => void openPage(null)}><Icon name="clock" /><span className="nt-name">{t("notes.recent")}</span></button>
@@ -765,9 +808,12 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
           <div className="nt-label">{t("notes.yours")}</div>
           {yours.length ? <Tree pages={yours} under={null} depth={0} at={at} open={open} marked={marked} chosen={connect.chosen} choosing={connect.choosing} onOpen={(id) => void openPage(id)} onChoose={line ? connect.choose : undefined} onToggle={toggle} onAdd={(parent) => void newPage(parent)} drag={drag} />
             : <p className="nt-hint">{t("notes.empty")}</p>}
-          <div className="nt-label"><Icon name="zirma" />{t("notes.zirma")}</div>
-          {kept.length ? <Tree pages={kept} under={null} depth={0} at={at} open={open} marked={marked} onOpen={(id) => void openPage(id)} onToggle={toggle} />
-            : <p className="nt-hint">{t("notes.zirma.empty")}</p>}
+          {/* Zirma's layer only once it has a page: an empty heading with a line explaining it is not something to read. */}
+          {kept.length > 0 && <>
+            <div className="nt-label"><Icon name="zirma" />{t("notes.zirma")}</div>
+            <Tree pages={kept} under={null} depth={0} at={at} open={open} marked={marked} fresh={keptNews?.page ?? null} onOpen={(id) => void openPage(id)} onToggle={toggle} />
+          </>}
+          </>}
         </div>
   );
   // An empty page of the user's: ways to start it (notes-agent.md §3.3b), until the first word, or while nothing else is
@@ -831,21 +877,15 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
     <section className="notes" aria-label={t("page.notes")} data-drawer={drawer || undefined} data-side={side ? "app" : undefined}>
       {!side && (
         <nav className="nt-side" aria-label={t("notes.pages")}>
-          <div className="nt-side-head">
-            <b>{t("page.notes")}</b>
-            <button type="button" className="nt-ib" onClick={() => setImporting(true)} aria-label={t("notes.import.button")} title={t("notes.import.button")}><Icon name="import" /></button>
-            {line && <button type="button" className="nt-ib" onClick={() => connect.pick(at)} aria-label={t("notes.connect.go")} title={t("notes.connect.pickHint")}><Icon name="link" /></button>}
-            <button type="button" className="nt-ib" onClick={() => void newPage(null)} aria-label={t("notes.new")} title={t("notes.new")}><Icon name="plus" /></button>
-          </div>
+          <div className="nt-side-head"><b>{t("page.notes")}</b></div>
+          {findRow}
           {tree}
         </nav>
       )}
       {answer.card}
       {side && createPortal(
         <nav className="nt-side nt-in-app" aria-label={t("notes.pages")}>
-          <div className="nt-node nt-new-row"><span className="nt-tw-space" /><button type="button" className="nt-node-main" onClick={() => void newPage(null)}><Icon name="plus" /><span className="nt-name">{t("notes.new")}</span></button></div>
-          <div className="nt-node nt-new-row"><span className="nt-tw-space" /><button type="button" className="nt-node-main" onClick={() => setImporting(true)}><Icon name="import" /><span className="nt-name">{t("notes.import.button")}</span></button></div>
-          {line && <div className="nt-node nt-new-row"><span className="nt-tw-space" /><button type="button" className="nt-node-main" title={t("notes.connect.pickHint")} onClick={() => connect.pick(at)}><Icon name="link" /><span className="nt-name">{t("notes.connect.go")}</span></button></div>}
+          {findRow}
           {tree}
         </nav>,
         side,
@@ -866,25 +906,18 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
           </div>
           {at && <span className="nt-status" aria-live="polite">{save.kind === "saving" ? t("notes.saving") : ""}</span>}
           {talks && <button type="button" className="nt-jump" onClick={jumpToTalks}>{t("notes.talks.jump", { n: talks.list.length })}<Icon name="down" /></button>}
-          {beside.length > 1 && <div className="nt-steps" role="group" aria-label={t("notes.steps")}>
-            <button type="button" className="nt-ib nt-prev" disabled={!previous} onClick={() => previous && void openPage(previous.id)} aria-label={stepLabel(previous, "previous")} title={stepLabel(previous, "previous")}><Icon name="back" /></button>
-            <button type="button" className="nt-ib nt-next" disabled={!next} onClick={() => next && void openPage(next.id)} aria-label={stepLabel(next, "next")} title={stepLabel(next, "next")}><Icon name="forward" /></button>
-          </div>}
-          {at && <button type="button" className="nt-ib" onClick={() => setHistoryOpen((was) => !was)} aria-label={t("notes.history")} title={t("notes.history")} aria-pressed={historyOpen}><Icon name="history" /></button>}
           {at && <div className="nt-menu-wrap">
             <button type="button" className="nt-ib" onClick={() => setMenu(menu === "more" ? null : "more")} aria-label={t("notes.more")} aria-expanded={menu === "more"}><Icon name="more" /></button>
             {menu === "more" && <div className="nt-menu" role="menu">
-              <button type="button" role="menuitem" onClick={() => void showMarkdown()}>{t("notes.markdown")}</button>
-              {page?.file && <button type="button" role="menuitem" onClick={() => { setMenu(null); requestAnimationFrame(() => window.print()); }}>{t("notes.print")}</button>}
-              {page && !page.zirma && <button type="button" role="menuitem" className="nt-help-item" onClick={() => { setMenu(null); setHelp(true); }}>{t("notes.help.open")}</button>}
               {page && !page.zirma && <button type="button" role="menuitem" onClick={() => { setMenu(null); void newPage(page.id); }}>{t("notes.newSub")}</button>}
-              {page && !page.zirma && page.file && <button type="button" role="menuitem" onClick={() => setMenu("icon")}>{detail?.icon ? t("notes.icon.change") : t("notes.icon.add")}</button>}
               {page && !page.zirma && <button type="button" role="menuitem" onClick={() => { setMoveFilter(""); setMenu("move"); }}>{t("notes.moveTo")}</button>}
-              {page && !page.zirma && page.file && line && <button type="button" role="menuitem" className="nt-menu-two" onClick={() => { setMenu(null); connect.startWith(page.id); }}>
-                <span>{t("notes.connect.withKids")}</span><small>{t("notes.connect.hint")}</small>
-              </button>}
+              {page && !page.zirma && page.file && <button type="button" role="menuitem" onClick={() => setMenu("icon")}>{detail?.icon ? t("notes.icon.change") : t("notes.icon.add")}</button>}
+              <button type="button" role="menuitem" aria-pressed={historyOpen} onClick={() => { setMenu(null); setHistoryOpen((was) => !was); }}>{t("notes.history")}</button>
+              {page && !page.zirma && page.file && line && <button type="button" role="menuitem" onClick={() => { setMenu(null); connect.startWith(page.id); }}>{t("notes.connect.withKids")}</button>}
+              {page?.file && <button type="button" role="menuitem" onClick={() => { setMenu(null); requestAnimationFrame(() => window.print()); }}>{t("notes.print")}</button>}
               {onThisMac && <button type="button" role="menuitem" onClick={() => { setMenu(null); const reveal = () => notes.reveal(at ?? undefined).catch((error: unknown) => tell.failed(error, { retry: reveal })); void reveal(); }}>{t("notes.reveal")}</button>}
               {page?.zirma && page.file && <button type="button" role="menuitem" onClick={() => void adopt()}>{t("notes.kept.adopt")}</button>}
+              {page && !page.zirma && <button type="button" role="menuitem" onClick={() => { setMenu(null); setHelp(true); }}>{t("notes.help.open")}</button>}
               {page?.file !== false && page && <button type="button" role="menuitem" className="nt-bad" onClick={() => void remove()}>{t("notes.delete")}</button>}
             </div>}
             {menu === "icon" && detail && (
@@ -916,7 +949,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
                 <h1 className="nt-title-static">{t("notes.recent")}</h1>
                 {/* The tree beside it has a New page row; folded into the drawer, the page needs its own. */}
                 {pages.length > 0 && !side && <button type="button" className="nt-btn nt-only-narrow" onClick={() => void newPage(null)}><Icon name="plus" />{t("notes.new")}</button>}
-                {!side && <button type="button" className="nt-btn nt-only-narrow" onClick={() => setImporting(true)}><Icon name="import" />{t("notes.import.button")}</button>}
+                <button type="button" className="nt-btn" onClick={() => setImporting(true)}><Icon name="import" />{t("notes.import.button")}</button>
               </div>
               {connectHere}
               {batchRecent && batchLine(batchRecent)}
@@ -1086,6 +1119,10 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
               </div>
               {startsHere && <StartPage starters={starters} bring={line!.bring} />}
               </>}
+              {(previous || next) && <nav className="nt-steps" aria-label={t("notes.steps")}>
+                {previous ? <button type="button" className="nt-step nt-prev" onClick={() => void openPage(previous.id)} aria-label={stepLabel(previous, "previous")} title={stepLabel(previous, "previous")}><Icon name="back" /><span>{previous.title}</span></button> : <span />}
+                {next && <button type="button" className="nt-step nt-next" onClick={() => void openPage(next.id)} aria-label={stepLabel(next, "next")} title={stepLabel(next, "next")}><span>{next.title}</span><Icon name="forward" /></button>}
+              </nav>}
               {talks && <div className="nt-sec nt-talks" id={TALKS_ID}><h3>{t("notes.talks")}</h3>
                 {talks.list.map((one) => (
                   <button type="button" key={one.id} className="nt-link-row nt-talk" aria-current={one.id === talks.current ? "true" : undefined} onClick={() => talks.open(one.id)}>
@@ -1105,7 +1142,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
         </div>
         {historyOpen && at && (
           <aside className="nt-history" aria-label={t("notes.history")}>
-            <div className="nt-history-head"><b>{t("notes.history")}</b><button type="button" className="nt-ib" onClick={() => setHistoryOpen(false)} aria-label={t("common.close")}><Icon name="close" /></button></div>
+            <div className="nt-history-head"><b>{t("notes.history")}</b><button type="button" className="nt-btn nt-history-md" onClick={() => void showMarkdown()}>{t("notes.markdown")}</button><button type="button" className="nt-ib" onClick={() => setHistoryOpen(false)} aria-label={t("common.close")}><Icon name="close" /></button></div>
             <div className="nt-history-list">
               {history.length ? history.map((entry) => (
                 <div key={entry.id} id={`h-${entry.id}`} className="nt-entry" data-undone={entry.undone || undefined} data-sought={entry.id === sought || undefined}>
@@ -1123,8 +1160,13 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
             </div>
           </aside>
         )}
-        {/* How to write, from a quiet corner of a page you can write in. */}
-        {page && !page.zirma && <button type="button" className="nt-help-btn" onClick={() => setHelp((was) => !was)} aria-expanded={help} aria-label={t("notes.help.open")} title={t("notes.help.open")}>?</button>}
+        {keptNews?.shown && (
+          <div className="nt-whisper" role="status">
+            <span className="nt-dia" aria-hidden="true" /><span className="nt-whisper-text">{t("notes.kept.updated", { title: keptNews.page.split("/").pop()! })}</span>
+            <button type="button" onClick={() => void openPage(keptNews.page)}>{t("notes.kept.look")}</button>
+            <button type="button" onClick={() => void undoKept(keptNews)}>{t("notes.undo")}</button>
+          </div>
+        )}
         {help && page && !page.zirma && <CheatSheet onClose={() => setHelp(false)} />}
       </div>
       {rulesOpen && (

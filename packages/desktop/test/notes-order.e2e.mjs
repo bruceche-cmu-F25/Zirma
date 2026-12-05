@@ -75,36 +75,39 @@ for (const locale of ["en", "zh"]) {
     assert.deepEqual(await kids(), ["C lecture", "a lecture", "B lecture"]);
     if (shots) await page.screenshot({ path: join(shots, `notes-order-${locale}.png`) });
 
-    // Previous and next: the pages beside this one, in that order, a pair up top on the right; one level up on the left.
+    // Previous and next: the pages beside this one, in that order, at the page's foot after its words
+    // (notes-interaction.md §4.3); the top keeps only the path, the conversations and ···.
     await page.locator(".nt-kid", { hasText: "a lecture" }).click();
     await page.waitForFunction(() => document.querySelector(".nt-title")?.value === "a lecture");
     await page.locator(".nt-side [role=group] .nt-node-main").first().waitFor();
     const tree = await page.locator(".nt-side [role=group] .nt-node-main").allTextContents();
     assert.deepEqual(tree.map((one) => one.trim()), ["C lecture", "a lecture", "B lecture"], "the tree shows the same order");
-    const prev = page.locator(".nt-top .nt-prev"), next = page.locator(".nt-top .nt-next");
-    assert.match(await prev.getAttribute("title"), /C lecture/);
-    assert.match(await next.getAttribute("title"), /B lecture/);
-    const sitsUpTop = async () => {
-      const [left, right, crumbs, more] = await Promise.all([prev.boundingBox(), next.boundingBox(), page.locator(".nt-crumbs").boundingBox(), page.locator(".nt-menu-wrap").boundingBox()]);
+    const prev = page.locator(".nt-steps .nt-prev"), next = page.locator(".nt-steps .nt-next");
+    assert.equal(await page.locator(".nt-top .nt-prev, .nt-top .nt-next").count(), 0, "not up top");
+    assert.equal(await prev.innerText(), "C lecture");
+    assert.equal(await next.innerText(), "B lecture");
+    const sitsAtFoot = async () => {
+      const [left, right, words] = await Promise.all([prev.boundingBox(), next.boundingBox(), page.locator(".nt-doc").boundingBox()]);
       assert.ok(left.x + left.width <= right.x, "previous, then next");
-      assert.ok(left.x >= crumbs.x + crumbs.width - 1 && right.x + right.width <= more.x + 1, "between the path and the buttons, overlapping neither");
-      assert.ok(Math.abs(left.y - more.y) < 2 && Math.abs(right.y - more.y) < 2, "on the top line");
+      assert.ok(left.y >= words.y + words.height && Math.abs(left.y - right.y) < 2, "on one line under the words");
     };
-    await sitsUpTop();
-    if (shots) await page.screenshot({ path: join(shots, `notes-steps-${locale}.png`) });
+    await sitsAtFoot();
+    if (shots) await page.screenshot({ path: join(shots, `notes-steps-${locale}.png`), fullPage: true });
     await next.click();
     await page.waitForFunction(() => document.querySelector(".nt-title")?.value === "B lecture");
-    assert.equal(await next.isDisabled(), true, "the last page has no next");
+    assert.equal(await next.count(), 0, "the last page has no next");
     await prev.click();
     await page.waitForFunction(() => document.querySelector(".nt-title")?.value === "a lecture");
     await prev.click();
     await page.waitForFunction(() => document.querySelector(".nt-title")?.value === "C lecture");
-    assert.equal(await prev.isDisabled(), true, "the first page has no previous");
+    assert.equal(await prev.count(), 0, "the first page has no previous");
 
-    // Narrow: still on the top line, overlapping nothing.
+    // Narrow: still one line at the foot, overlapping nothing.
+    await next.click();
+    await page.waitForFunction(() => document.querySelector(".nt-title")?.value === "a lecture");
     await page.setViewportSize({ width: 390, height: 800 });
     await next.waitFor();
-    await sitsUpTop();
+    await sitsAtFoot();
     if (shots) await page.screenshot({ path: join(shots, `notes-steps-${locale}-narrow.png`) });
   });
 }

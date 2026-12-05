@@ -13,8 +13,8 @@ import { createNotesModule, indexLibrary } from "@zirma/module-notes";
 import { chrome, throwawayWorld } from "./browser.mjs";
 
 const WORDS = {
-  en: { here: "This page", suggested: "Suggested", done: "Done", add: "Bring in pages" },
-  zh: { here: "这一页", suggested: "建议", done: "好了", add: "带上几页" },
+  en: { here: "This page", suggested: "Suggested", done: "Done", add: "Bring in pages", plus: "Add files or pages" },
+  zh: { here: "这一页", suggested: "建议", done: "好了", add: "带上几页", plus: "加文件或页" },
 };
 
 /** Visible boxes among `selector` that share room: none should. */
@@ -73,7 +73,9 @@ for (const locale of ["en", "zh"]) {
     const ask = page.locator("main.page > .ask");
 
     // The button beside the paperclip opens the list in the input: the page open now is in, the linked one suggested.
-    await ask.getByRole("button", { name: words.add }).click();
+    // The one + (notes-interaction.md §4.4): a file, or pages.
+    await ask.getByRole("button", { name: words.plus }).click();
+    await ask.getByRole("menuitem", { name: words.add }).click();
     const picker = ask.locator(".pages-pick");
     await picker.waitFor();
     assert.deepEqual(await ask.locator(".pick-chip > span").allInnerTexts(), [words.here]);
@@ -104,7 +106,8 @@ for (const locale of ["en", "zh"]) {
     const composer = page.locator(".zirma .composer");
     await composer.locator(".pick-chip").nth(1).waitFor();
     assert.equal(await composer.locator(".pick-chip").count(), 2);
-    await composer.getByRole("button", { name: words.add }).click();
+    await composer.getByRole("button", { name: words.plus }).click();
+    await composer.getByRole("menuitem", { name: words.add }).click();
     await composer.locator(".pages-pick .pick-row", { hasText: /^L17$/ }).first().click();
     assert.equal(await composer.locator(".pick-chip").count(), 3);
     assert.deepEqual(await overlaps(page, PARTS), [], "the panel's composer with the list open");
@@ -134,7 +137,8 @@ for (const locale of ["en", "zh"]) {
         await page.locator(".dock-zirma").click();
         input = page.locator(".ask[data-dock]");
       }
-      await input.getByRole("button", { name: words.add }).click();
+      await input.getByRole("button", { name: words.plus }).click();
+      await input.getByRole("menuitem", { name: words.add }).click();
       await input.locator(".pages-pick").waitFor();
       // Overlaps only on a still layout: the panel may still be sliding away.
       await page.locator(".workspace:not([data-moving])").waitFor();
