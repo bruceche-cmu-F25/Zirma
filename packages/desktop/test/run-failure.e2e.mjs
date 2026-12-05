@@ -1,6 +1,7 @@
 /** Run after npm run build:ui with Chrome installed: node packages/desktop/test/run-failure.e2e.mjs
  * (ZIRMA_UI_DIR=<folder> tests a build made elsewhere; SHOTS=<folder> keeps screenshots). A turn whose model request the
- * provider turned away (429, quota) shows as failed, saying why in a line, not as an empty reply; wide and on a phone. */
+ * provider turned away (429, quota) shows as failed, saying why in a line, not as an empty reply; wide and on a phone.
+ * A phone opens on the list and never draws the conversation beside it first (that flash raced the tap here). */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { chrome, withoutNode } from "./browser.mjs";
@@ -24,6 +25,14 @@ for (const locale of ["en", "zh"]) {
     const open = async (options) => {
       const page = await browser.newPage(options);
       page.setDefaultTimeout(5000);
+      // Every way the page was drawn on the way: the open conversation, the list, or both.
+      await page.addInitScript(() => {
+        const seen = window.__chatsDrawn = [];
+        new MutationObserver(() => {
+          const drawn = [document.querySelector(".chats .ch-open") && "open", document.querySelector(".chats .ch-list") && "list"].filter(Boolean).join("+");
+          if (drawn && seen.at(-1) !== drawn) seen.push(drawn);
+        }).observe(document, { subtree: true, childList: true });
+      });
       await withoutNode(page, state);
       await page.route("**/api/**", async (route) => {
         const { pathname } = new URL(route.request().url());
@@ -57,8 +66,8 @@ for (const locale of ["en", "zh"]) {
       // On a phone the page opens on the list: the chat's row opens it. Wider, the chat is open beside the list, which
       // can be drawn a moment before the turn: wait for the turn itself.
       if (options.hasTouch) {
-        await page.locator(".turn#run-r1, .chats .ch-list").first().waitFor();
-        if (!(await failure.isVisible())) await page.locator(".chats .ch-list").getByText(conversation.title).tap();
+        await page.locator(".chats .ch-list").getByText(conversation.title).tap();
+        assert.equal((await page.evaluate(() => window.__chatsDrawn))[0], "list", "a phone draws the list first, never the conversation beside it");
       }
       await failure.waitFor();
       assert.match(await failure.innerText(), zh ? /模型忙不过来/ : /busy or out of quota/);

@@ -30,7 +30,8 @@ html.desktop .ask { -webkit-app-region: no-drag; }
 /* Over the page, above the bar: the card, then the suggestions or what was found, next to the field. */
 .ask-over { position: absolute; left: 0; right: 0; bottom: calc(100% + 10px); display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
 .ask-over > * { pointer-events: auto; }
-.ask-chips { display: flex; gap: 6px; padding: 2px; overflow-x: auto; scrollbar-width: none; }
+/* As the panel's suggestions: a row that does not fit fades out at its right edge (styles.css). */
+.ask-chips { display: flex; gap: 6px; padding: 2px 28px 2px 2px; overflow-x: auto; scrollbar-width: none; -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }
 .ask-chips .suggestion { background: var(--raise); box-shadow: inset 0 0 0 1px var(--line), 0 2px 8px oklch(0 0 0 / .06); }
 /* What the words name: pages, commands, conversations, and asking Zirma last, as in ⌘K's palette. */
 .ask-found { margin: 0; padding: 6px; list-style: none; border: 1px solid var(--line); border-radius: 14px; background: var(--raise); box-shadow: var(--shadow); }
@@ -65,11 +66,11 @@ html.desktop .ask { -webkit-app-region: no-drag; }
 .ask-error { align-self: center; padding: 4px 12px; border-radius: 999px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line-soft); }
 
 /* The answer comes out of the bar, its tail pointing back at the figure. */
-.ask-card { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 11px 14px 8px 16px; border: 1px solid var(--line); border-radius: 16px; background: var(--raise); color: var(--copy); box-shadow: var(--shadow); transform-origin: 26px calc(100% + 24px); animation: ask-unfurl 380ms var(--ease) both; }
+.ask-card { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 11px 14px 8px 16px; border: 1px solid var(--line); border-radius: 16px; background: var(--raise); color: var(--copy); box-shadow: var(--shadow); transform-origin: 26px calc(100% + 24px); animation: ask-unfurl 220ms var(--ease) both; }
 .ask-card::after { content: ""; position: absolute; bottom: -7px; left: 19px; width: 12px; height: 12px; border: 1px solid var(--line); border-left: 0; border-top: 0; border-radius: 0 0 3px 0; background: inherit; transform: rotate(45deg); }
 .ask-card[data-state="waiting"] { border-color: var(--warm); }
 .ask-card[data-state="waiting"]::after { border-color: var(--warm); }
-@keyframes ask-unfurl { from { opacity: 0; transform: scale(.6); } }
+@keyframes ask-unfurl { from { opacity: 0; transform: scale(.95); } }
 .ask-asked { padding-right: 28px; color: var(--muted); font-size: .8125rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .ask-body { display: flex; flex-direction: column; gap: 8px; max-height: min(44vh, 360px); overflow-y: auto; overflow-wrap: anywhere; }
 .ask-body .reply-text { color: var(--ink); }

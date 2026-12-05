@@ -3,7 +3,8 @@
 import { useMemo, useState } from "react";
 import { classify, parseLinkPaste } from "@zirma/module-links/url";
 import { searchItems, searchWords, type Item, type Tree } from "./linkTree.ts";
-import type { useOp } from "./linkControls.tsx";
+import type { LinkOp } from "@zirma/module-links/types";
+import type { Runner } from "../../shell/useRun.ts";
 
 /** The category a new link goes under: one of the user's (or none, ""), or a new one by name. */
 export type TopicChoice = { topicId: string } | { topic: string };
@@ -38,7 +39,7 @@ export function linkSaveFields(paste: NonNullable<ReturnType<typeof parseLinkPas
 
 export function useLinkField({ tree, node, items, pathOf, op }: {
   tree: Tree; node: string; items: Item[]; pathOf(item: Item): string;
-  op: ReturnType<typeof useOp>;
+  op: Runner<LinkOp>;
 }): LinkField {
   const [draft, setDraft] = useState("");
   const [pick, setPick] = useState<TopicChoice>({ topicId: "" });

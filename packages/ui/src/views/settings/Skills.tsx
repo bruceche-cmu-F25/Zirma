@@ -7,29 +7,16 @@
  * the box empties once a skill from skills.sh is added, so the words searched for stop narrowing the Mac's. Only on the
  * Mac Zirma runs on.
  */
-import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { createPortal } from "react-dom";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import type { FoundSkill, SkillContent, SkillInfo, SkillSearchResponse, SkillSearchResult, SkillsResponse, SkillUpdatesResponse } from "@zirma/protocol";
 import { useClient } from "../../client.tsx";
 import { intlLocale, t } from "../../i18n/index.ts";
 import { Markdown } from "../../markdown/Markdown.tsx";
+import { Pop } from "../../shell/Pop.tsx";
 import { useProblem } from "../../shell/Problem.tsx";
 
 /** How many skills a list shows before "show all": Zirma's own, and the ones found on this Mac. */
 const FEW = 10;
-
-/** A card in the middle of the window, the page blurred behind it; Escape or a click beside it puts it away. */
-function Pop({ onClose, children }: { onClose(): void; children: ReactNode }) {
-  useEffect(() => {
-    const escape = (press: KeyboardEvent) => { if (press.key === "Escape" && !press.isComposing) onClose(); };
-    document.addEventListener("keydown", escape);
-    return () => document.removeEventListener("keydown", escape);
-  });
-  return createPortal(
-    <div className="ev-pop" role="presentation" onMouseDown={(down) => { if (down.target === down.currentTarget) onClose(); }}>{children}</div>,
-    document.body,
-  );
-}
 
 function SkillCard({ skill, onClose, onRemove }: { skill: SkillInfo; onClose(): void; onRemove(): void }) {
   const api = useClient();
@@ -146,7 +133,7 @@ export function Skills() {
                 <b>{skill.name}</b><span>{skill.description}</span>
               </button>
               {updates?.updates.includes(skill.id) && <button type="button" className="skill-add" disabled={!!busy} onClick={() => void update(skill)}>{t("skills.update")}</button>}
-              <button type="button" className="set-switch" role="switch" aria-checked={skill.enabled} aria-label={t("mcp.use", { name: skill.name })} disabled={!!busy} onClick={() => void toggle(skill)} />
+              <button type="button" className="switch" role="switch" aria-checked={skill.enabled} aria-label={t("mcp.use", { name: skill.name })} disabled={!!busy} onClick={() => void toggle(skill)} />
             </li>
           ))}
         </ul>

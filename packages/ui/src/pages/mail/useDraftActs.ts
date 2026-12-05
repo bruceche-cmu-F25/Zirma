@@ -12,7 +12,7 @@ import type { MailView } from "./useMailView.ts";
 import type { Notice } from "./useNotice.ts";
 import type { OwnDrafts } from "./useOwnDrafts.ts";
 import type { WritingRuns } from "./useWritingRuns.ts";
-import { Explained, refusal } from "../../failure.ts";
+import { Explained, opResult } from "../../failure.ts";
 
 export interface DraftActs {
   acts: Acts;
@@ -38,9 +38,7 @@ export function useDraftActs({ messages, drafts, own, line, view, runs, notice }
   };
 
   const sendOwn = async (draft: OwnDraft) => {
-    const { result } = await api.op("mail.send", draft.input, draft.requestId);
-    const answer = result as { error?: unknown; code?: string } | null;
-    if (typeof answer?.error === "string") throw refusal({ error: answer.error, code: answer.code });
+    opResult(await api.op("mail.send", draft.input, draft.requestId));
     drop(draft.key);
     if (!draft.input.replyTo) notice.say(t("mail.sent.queued"));
   };

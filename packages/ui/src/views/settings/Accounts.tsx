@@ -163,7 +163,7 @@ export function Accounts({ setup, onConfigured }: { setup?: boolean; onConfigure
                 <span className="set-name">{capName(cap)}</span>
                 <span className="set-note">{capNote(cap)}</span>
                 <span className="set-end">
-                  <button type="button" className="set-switch" role="switch" aria-checked={on} aria-label={capName(cap)}
+                  <button type="button" className="switch" role="switch" aria-checked={on} aria-label={capName(cap)}
                     disabled={!!pending || item.broken} onClick={() => toggle(item, cap)} />
                 </span>
               </div>

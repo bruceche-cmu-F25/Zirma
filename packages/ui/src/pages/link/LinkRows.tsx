@@ -3,11 +3,11 @@
  * Opening either shows it as a card over the blurred page. */
 import { useState, type DragEvent } from "react";
 import type { Area } from "@zirma/protocol";
-import type { Clip, Place } from "@zirma/module-links/types";
+import type { Clip, LinkOp, Place } from "@zirma/module-links/types";
 import { classify } from "@zirma/module-links/url";
 import type { Item, Tree } from "./linkTree.ts";
 import { DRAG_LINK, TopicList } from "./LinksTree.tsx";
-import { SiteIcon, linkFileUrl, useOp } from "./linkControls.tsx";
+import { SiteIcon, linkFileUrl } from "./linkControls.tsx";
 import { LinkDeleteDialog, onDeleteKey } from "./LinkDeleteDialog.tsx";
 import { playbackTime } from "./playback.ts";
 import { OutLink } from "../../markdown/Linked.tsx";
@@ -16,6 +16,7 @@ import { Pop } from "../../shell/Pop.tsx";
 import { Icon } from "../../shell/icons.tsx";
 import { siteOf } from "../../site.ts";
 import { t, type Key } from "../../i18n/index.ts";
+import { useRun } from "../../shell/useRun.ts";
 
 const host = (url: string) => siteOf(url) ?? url;
 
@@ -99,7 +100,7 @@ export function Tile({ item, sub, k, fresh, platformName, onOpen }: {
 export function PlaceCard({ place, tree, areas, pathText, onClose, onError }: {
   place: Place; tree: Tree; areas: Area[]; pathText(topicId: string | undefined): string; onClose(): void; onError(problem: unknown): void;
 }) {
-  const { busy, run } = useOp(onError);
+  const { busy, run } = useRun<LinkOp>(onError);
   const [filing, setFiling] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [name, setName] = useState(place.title);
