@@ -82,9 +82,10 @@ const SAY = {
 const say = (world: World) => SAY[userLocale(world)];
 /** The empty page about the user, named in the user's language: not before one is saved (a node starts before the
  * app first opens and saves the language it finds), so a Chinese user does not get "About you". */
-const aboutWhenLocale = (world: World, library: Library) => {
+const aboutWhenLocale = (world: World, library: Library): boolean => {
   const locale = savedLocale(world);
   if (locale) ensureAbout(world, library, locale);
+  return !!locale;
 };
 /** The compile task's profile (module-kit jobProfiles): `<module>-<job>`. */
 export const COMPILE_PROFILE = "note-compile";
@@ -92,7 +93,6 @@ export const COMPILE_PROFILE = "note-compile";
 const IconName = Type.Union([...PAGE_ICONS.map((name) => Type.Literal(name)), Type.Null()]);
 const PageId = Type.String({ minLength: 1, maxLength: 1000 });
 
-/** What a device or a tool learns when a library rule refuses something. */
 /** The page the user has open in the question being answered, if any. */
 function currentOpen(world: World): string | null {
   return actingTurn(world)?.open ?? null;
@@ -116,6 +116,7 @@ function putSaid(answer: PutAnswer, page: string, under?: string): string {
   }
 }
 
+/** What a device or a tool learns when a library rule refuses something. */
 function refused(error: unknown): { error: string; code: string } {
   if (error instanceof LibraryError) return { error: error.message, code: error.code };
   throw error;
@@ -153,12 +154,14 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & {
     const library = new Library(row.root);
     return { library, id: row.library, row };
   };
+  /** The default library of each world once it was made, with its page about the user: not on every call again. */
+  const made = new WeakMap<World, string>();
   /** The library, made if it is the default one and not there yet (the first time the notes are opened). */
   const ready = (world: World) => {
     const found = open(world);
-    if (found.row.root === options.defaultRoot) {
+    if (found.row.root === options.defaultRoot && made.get(world) !== found.row.root) {
       found.library.ensure();
-      aboutWhenLocale(world, found.library);
+      if (aboutWhenLocale(world, found.library)) made.set(world, found.row.root);
     }
     return found;
   };
@@ -967,6 +970,8 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & {
     snapshotPatch: (before, after) => diffNotes(before as NotesSnapshot, after as NotesSnapshot),
     // Whether its passes are running is the runs' to say.
     snapshotAfter: ["run."],
+    // A finished tidying's line and a batch's go after an hour (tidy.ts, batch.ts).
+    snapshotReadsClock: true,
     sync: {
       // The watcher on the home node asks for a pass as soon as a file changes; this is the safety net for folders
       // a sync service writes into without the watcher noticing.
