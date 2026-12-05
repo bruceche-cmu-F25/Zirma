@@ -1,11 +1,18 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { axisOf, edgeOf, pageBeside } from "../src/swipe.ts";
+import { axisOf, edgeOf, pageBeside, releases } from "../src/swipe.ts";
 
 test("a touch is a page swipe only when it lands at the very edge of the screen", () => {
   assert.equal(edgeOf(4, 390), "left");
   assert.equal(edgeOf(386, 390), "right");
   assert.equal(edgeOf(120, 390), null, "on a mail row: that row's swipe");
+});
+
+test("a row is archived when swiped far enough, or flicked: short of that, a quick flick counts and a slow drag does not", () => {
+  assert.equal(releases(140, 350, 0), true, "40% of the row");
+  assert.equal(releases(80, 350, 0.9), true, "a flick");
+  assert.equal(releases(80, 350, 0.2), false, "dragged slowly and let go");
+  assert.equal(releases(30, 350, 2), false, "too short to be meant");
 });
 
 test("a swipe is decided once the finger has gone a little way, and only mostly sideways is sideways", () => {

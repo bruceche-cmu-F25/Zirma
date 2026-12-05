@@ -133,7 +133,7 @@ export function Skills() {
                 <b>{skill.name}</b><span>{skill.description}</span>
               </button>
               {updates?.updates.includes(skill.id) && <button type="button" className="skill-add" disabled={!!busy} onClick={() => void update(skill)}>{t("skills.update")}</button>}
-              <button type="button" className="set-switch" role="switch" aria-checked={skill.enabled} aria-label={t("mcp.use", { name: skill.name })} disabled={!!busy} onClick={() => void toggle(skill)} />
+              <button type="button" className="switch" role="switch" aria-checked={skill.enabled} aria-label={t("mcp.use", { name: skill.name })} disabled={!!busy} onClick={() => void toggle(skill)} />
             </li>
           ))}
         </ul>

@@ -7,7 +7,7 @@ import { addDays, dayWord, hhmm, md, weekdayName } from "./days.ts";
 import { byDue, byHour, dayGroups, offOn, runsOn, timedOn, type Item } from "./model.ts";
 import { Countdown, Icon, KeepDrop, Lead, Meta, type TodayHeading, type ViewProps } from "./parts.tsx";
 
-export function ByDay({ open, suggested, all, today, now, areas, fresh, daysOff, events, onOpen, onError, phone, todayHeading }: ViewProps & { todayHeading?: TodayHeading }) {
+export function ByDay({ open, suggested, all, today, now, areas, fresh, leaving, onLeave, daysOff, events, onOpen, onError, phone, todayHeading }: ViewProps & { todayHeading?: TodayHeading }) {
   const days = Array.from({ length: 14 }, (_, index) => addDays(today, index));
   const groups = dayGroups([...open, ...suggested], today);
   const dated = days.filter((date) => groups.has(date) || offOn(daysOff, date).length || date === today);
@@ -19,11 +19,11 @@ export function ByDay({ open, suggested, all, today, now, areas, fresh, daysOff,
     const sub = todo.startDate && todo.startDate !== todo.due ? t("todo.range") : late ? md(todo.due!) : todo.due && !at ? t("todo.allDay") : "";
     const area = areas.find((candidate) => candidate.id === todo.area);
     return (
-      <li key={todo.id} className="todo" data-k={area?.k} data-suggested={todo.suggested || undefined} data-fresh={fresh.has(`todo:${todo.id}`) || undefined}
+      <li key={todo.id} className="todo" data-k={area?.k} data-suggested={todo.suggested || undefined} data-fresh={fresh.has(`todo:${todo.id}`) || undefined} data-leaving={leaving.has(todo.id) || undefined}
         onClick={() => onOpen(todo.id)}>
         {/* A phone has no room for a column of hours: the hour leads the facts under the title, with how long is left. */}
         {!phone && <span className="todo-at">{at}{sub && <small>{sub}</small>}</span>}
-        <Lead todo={todo} today={today} onError={onError} />
+        <Lead todo={todo} today={today} onError={onError} onLeave={onLeave} />
         <span className="todo-body">
           <span className="todo-title"><Linked text={todo.title} /></span>
           <Meta todo={todo} today={today} all={all} areas={areas} hour={phone ? at : null}>{phone && <Countdown todo={todo} now={now} />}</Meta>

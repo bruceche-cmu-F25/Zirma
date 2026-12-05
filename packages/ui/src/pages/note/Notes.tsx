@@ -253,6 +253,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
   /** Pages made here, and those of them touched (anything typed). Made and left untouched, a page is not kept. */
   const made = useRef(new Set<string>());
   const touched = useRef(new Set<string>());
+  const titleField = useRef<HTMLInputElement>(null);
   const [choose, setChoose] = useState<{ name: string; pages: NotePage[] } | null>(null);
   /** The rules shown in a sheet over the page: for tidying, or for explaining a file. */
   /** Words pasted onto Recent, for the page made for them. */
@@ -318,6 +319,14 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
   useEffect(() => {
     if (at) setOpen((was) => new Set([...was, ...pagesAbove(at)]));
   }, [at]);
+  // A blank page just made here opens with its name selected, so typing names it (the name is the file's: it cannot
+  // be empty, and "Untitled" is only until then).
+  useEffect(() => {
+    const id = detail?.id;
+    if (!id || !made.current.has(id) || touched.current.has(id)) return;
+    const field = titleField.current;
+    if (field) { field.focus(); field.select(); }
+  }, [detail?.id]);
   // Leaving a page made here and never touched: it is not kept (the home node checks it is as it was made).
   const discard = useEffectEvent((id: string) => void quietly(op("note.discard", { id }), "housekeeping"));
   useEffect(() => () => {
@@ -999,7 +1008,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
                     : <button type="button" className="nt-head-icon" onClick={() => setMenu("icon")} aria-label={t("notes.icon.change")} title={t("notes.icon.change")}><PageGlyph name={detail.icon} size={26} /></button>)}
                   {detail.zirma
                     ? <h1 className="nt-title-static">{detail.title}</h1>
-                    : <input className="nt-title" value={title} aria-label={t("notes.title")} placeholder={t("notes.untitled")} maxLength={120}
+                    : <input ref={titleField} className="nt-title" value={title} aria-label={t("notes.title")} placeholder={t("notes.untitled")} maxLength={120}
                       onChange={(event) => { touched.current.add(detail.id); setTitle(event.target.value); }} onBlur={() => void rename()}
                       onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing) { event.preventDefault(); (event.target as HTMLInputElement).blur(); } }} />}
                 </div>

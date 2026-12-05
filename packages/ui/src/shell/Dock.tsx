@@ -46,7 +46,7 @@ export function Dock({ state, pages, page, figure, onPage, onZirma, onMenu, ask,
     const count = item.badge?.(state.modules[moduleOf(item)], state);
     return (
       <button type="button" key={item.key} data-k={item.k} data-page={item.key} aria-label={count ? `${item.title} (${count})` : item.title} title={item.title} aria-current={page === item.key ? "page" : undefined} onClick={() => onPage(item.key)}>
-        <Icon name={item.icon} />{count ? <span className="count">{count}</span> : null}
+        <Icon name={item.icon} />{count ? <span className="count" data-waits={item.badgeWaits || undefined}>{count}</span> : null}
       </button>
     );
   };
@@ -55,7 +55,7 @@ export function Dock({ state, pages, page, figure, onPage, onZirma, onMenu, ask,
       {ask ?? (
         <div className="dock-tabs">
           <button type="button" onClick={onMenu} aria-label={t("nav.menu")} title={t("nav.menu")}>
-            <Icon name="menu" />{waiting ? <span className="count">{waiting}</span> : null}
+            <Icon name="menu" />{waiting ? <span className="count" data-waits>{waiting}</span> : null}
           </button>
           {tabs.map(button)}
         </div>

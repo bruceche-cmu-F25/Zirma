@@ -293,7 +293,7 @@ button.nt-head-icon:hover { background: var(--wash); }
 .nt-to-todo:hover { color: var(--ink); background: var(--wash); }
 .nt-in-todo { color: var(--alf); background: var(--alf-soft); }
 @keyframes nt-flash { from { background: var(--alf-soft); } to { background: transparent; } }
-.nt-flash { animation: nt-flash 1.8s cubic-bezier(.23, 1, .32, 1); border-radius: 6px; }
+.nt-flash { animation: nt-flash 1.8s var(--ease); border-radius: 6px; }
 @media (prefers-reduced-motion: reduce) { .nt-flash { animation: none; background: var(--alf-soft); } .nt-to-todo { transition: none; } }
 
 /* How to write: the card ··· opens, under it */

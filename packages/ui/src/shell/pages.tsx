@@ -49,6 +49,7 @@ const PAGES: PageDef[] = [
   {
     key: "core.inbox", get title() { return t("page.inbox"); }, icon: "inbox", k: "warm", group: "work",
     badge: (_, state) => waitingCount(state),
+    badgeWaits: true,
     summary: (_, state) => {
       const waiting = waitingCount(state), rest = inboxItems(state).length - waiting;
       if (!waiting && !rest) return t("page.inbox.clear");
@@ -90,6 +91,7 @@ const PAGES: PageDef[] = [
   {
     key: "core.chat", get title() { return t("page.chat"); }, icon: "chat", k: "zirma", group: "modules", bare: true, side: true,
     badge: (_, state) => dailyConversations(state).reduce((sum, conversation) => sum + conversation.attention, 0) || undefined,
+    badgeWaits: true,
     dot: (_, state) => dailyConversations(state).some((conversation) => !!conversation.unreadReplyId),
     summary: (_, state) => t("chat.sum", { n: dailyConversations(state).length }),
     render: ({ state, chat, side }) => <Chats state={state} side={side} {...chat} />,
@@ -97,6 +99,7 @@ const PAGES: PageDef[] = [
   {
     key: "core.dev", get title() { return t("page.dev"); }, icon: "code", k: "violet", group: "dev", bare: true,
     badge: (_, state) => sessionsOf(state).reduce((sum, conversation) => sum + conversation.attention, 0) || undefined,
+    badgeWaits: true,
     summary: (_, state) => state.projects?.length ? t("page.dev.summary", { n: state.projects.length }) : t("page.dev.none"),
     render: ({ state, dev }) => <Dev state={state} {...dev} />,
   },
