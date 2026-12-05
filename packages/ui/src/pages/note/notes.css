@@ -30,7 +30,6 @@
 /* In the app's side column (PageDef.side): the column is the sidebar's, so no width, colour or border of its own. */
 .nt-side.nt-in-app { flex: 1; width: auto; min-height: 0; background: none; border-right: 0; }
 .nt-in-app .nt-side-scroll { padding: 2px 8px 12px; }
-.nt-in-app .nt-new-row { margin: 0 8px; color: var(--copy); }
 
 /* The main column */
 /* The page is dotted paper: one faint dot every 24px across the whole column, the bar at its top included; the words
@@ -42,9 +41,28 @@
 .nt-top-in { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 2px; padding: 0 50px; }
 .nt-ib { flex: none; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 8px; color: var(--muted); }
 .nt-ib:hover, .nt-ib[aria-pressed="true"] { background: var(--wash); color: var(--ink); }
-/* The previous and next page beside this one, up top on the right: a pair, apart from the buttons after it. */
-.nt-steps { flex: none; display: flex; margin-right: 6px; }
-.nt-steps .nt-ib:disabled { opacity: .35; background: none; }
+/* The previous and next page beside this one, at the page's foot after its words (notes-interaction.md §4.3): the top
+   keeps only the path, the conversations and ···. */
+.nt-steps { display: flex; justify-content: space-between; gap: 16px; margin-top: 40px; padding-top: 14px; border-top: 1px solid var(--line-soft); }
+.nt-step { min-width: 0; display: inline-flex; align-items: center; gap: 4px; height: 32px; padding: 0 8px; margin: 0 -8px; border-radius: 8px; color: var(--copy); font-size: .875rem; }
+.nt-step:hover { background: var(--wash); color: var(--ink); }
+.nt-step span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nt-step svg { flex: none; width: 15px; height: 15px; }
+.nt-next { margin-left: auto; }
+/* 「搜索或新建」 at the top of the sidebar, with + beside it (§4.2) */
+.nt-find { flex: none; display: flex; align-items: center; gap: 4px; padding: 0 8px 6px 8px; }
+.nt-in-app .nt-find { padding: 2px 8px 6px; }
+.nt-find-field { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 8px; border-radius: 8px; background: var(--wash); color: var(--muted); }
+.nt-find-field svg { flex: none; width: 14px; height: 14px; }
+.nt-find-field input { flex: 1; min-width: 0; border: 0; background: none; outline: none; color: var(--ink); font-size: .8125rem; }
+.nt-find-field:focus-within { box-shadow: 0 0 0 1px var(--line); background: var(--raise); }
+.nt-found-path { flex: none; max-width: 45%; margin-left: auto; padding-left: 8px; color: var(--muted); font-size: .75rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Zirma changed one of its pages: a quiet word in the corner, not a line over the page's words (§3.4) */
+.nt-whisper { position: absolute; top: 52px; right: 16px; z-index: 16; max-width: calc(100% - 32px); display: flex; align-items: center; gap: 10px; padding: 6px 8px 6px 12px; border-radius: 10px; background: var(--raise); box-shadow: 0 0 0 1px var(--line-soft), 0 6px 18px oklch(0 0 0 / .08); color: var(--copy); font-size: .8125rem; }
+.nt-whisper-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nt-whisper button { flex: none; padding: 2px 6px; border-radius: 6px; color: var(--alf); font-weight: 500; }
+.nt-whisper button:hover { background: var(--alf-soft); }
+.nt-history-md { margin-left: auto; }
 .nt-only-narrow { display: none; }
 .nt-crumbs { flex: 1; min-width: 0; display: flex; align-items: center; overflow: hidden; white-space: nowrap; color: var(--muted); font-size: .875rem; }
 .nt-crumb { min-width: 0; display: inline-flex; align-items: center; }
@@ -278,10 +296,8 @@ button.nt-head-icon:hover { background: var(--wash); }
 .nt-flash { animation: nt-flash 1.8s cubic-bezier(.23, 1, .32, 1); border-radius: 6px; }
 @media (prefers-reduced-motion: reduce) { .nt-flash { animation: none; background: var(--alf-soft); } .nt-to-todo { transition: none; } }
 
-/* How to write: a quiet "?" in the page's corner, and the card it opens */
-.nt-help-btn { position: absolute; right: 16px; bottom: 16px; z-index: 15; width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; box-shadow: inset 0 0 0 1px var(--line); color: var(--muted); font-size: .8125rem; font-weight: 600; opacity: .55; transition: opacity 120ms; }
-.nt-help-btn:hover, .nt-help-btn[aria-expanded="true"], .nt-help-btn:focus-visible { opacity: 1; background: var(--raise); color: var(--ink); }
-.nt-help { position: absolute; right: 16px; bottom: 52px; z-index: 35; width: min(340px, calc(100% - 32px)); max-height: min(70vh, 560px); display: flex; flex-direction: column; border-radius: 14px; background: var(--raise); box-shadow: var(--shadow), 0 0 0 1px var(--line); }
+/* How to write: the card ··· opens, under it */
+.nt-help { position: absolute; right: 16px; top: 52px; z-index: 35; width: min(340px, calc(100% - 32px)); max-height: min(70vh, 560px); display: flex; flex-direction: column; border-radius: 14px; background: var(--raise); box-shadow: var(--shadow), 0 0 0 1px var(--line); }
 .nt-help-head { flex: none; display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 6px 0 14px; border-bottom: 1px solid var(--line-soft); }
 .nt-help-head b { flex: 1; font-size: .875rem; }
 .nt-help-body { overflow-y: auto; padding: 4px 14px 12px; }
@@ -292,14 +308,7 @@ button.nt-head-icon:hover { background: var(--wash); }
 .nt-help dt code { display: inline-block; max-width: 100%; padding: 0 5px; border-radius: 4px; background: var(--wash); color: var(--ink); font: .75rem/1.6 var(--mono, ui-monospace, Menlo, monospace); white-space: pre; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
 .nt-help dd { flex: 1; min-width: 0; margin: 0; color: var(--copy); }
 .nt-help-foot { margin: 12px 0 0; color: var(--muted); font-size: .75rem; }
-/* On a phone the corner is the dock's: the card opens from ⋯ instead. */
-.nt-help-item { display: none !important; }
-@container page (max-width: 720px) {
-  .nt-help-btn { display: none; }
-  .nt-help-item { display: flex !important; }
-  .nt-help { right: 12px; bottom: auto; top: 52px; }
-}
-@media (prefers-reduced-motion: reduce) { .nt-help-btn { transition: none; } }
+@container page (max-width: 720px) { .nt-help { right: 12px; } }
 
 /* Move to… : a page picker under ⋯ */
 .nt-move { width: min(320px, calc(100vw - 32px)); padding: 8px; gap: 4px; }

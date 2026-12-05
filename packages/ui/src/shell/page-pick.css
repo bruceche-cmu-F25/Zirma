@@ -1,6 +1,13 @@
 /* Pages brought into a question (PagePicker.tsx): the chips, and the list that opens inside the input. */
 .pick-button[aria-expanded="true"] { background: var(--alf-soft); color: var(--alf); }
 
+/* The + menu, opening upward from the button: a file, or pages. */
+.add-menu { position: absolute; bottom: calc(100% + 8px); right: 0; z-index: 6; min-width: 168px; display: flex; flex-direction: column; padding: 4px; border-radius: 10px; background: var(--raise); box-shadow: var(--shadow), 0 0 0 1px var(--line-soft); }
+.add-menu button { display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 10px; border-radius: 7px; color: var(--copy); font-size: .875rem; white-space: nowrap; text-align: left; }
+.add-menu button:hover:not(:disabled), .add-menu button:focus-visible { background: var(--wash); color: var(--ink); }
+.add-menu button:disabled { opacity: .45; }
+.add-menu svg { flex: none; width: 16px; height: 16px; }
+
 /* The first time only: a small tip above the button, pointing at it. */
 .pick-button-wrap { position: relative; display: inline-flex; flex: none; }
 .pick-tip { position: absolute; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%); z-index: 5; display: inline-flex; align-items: center; gap: 2px;

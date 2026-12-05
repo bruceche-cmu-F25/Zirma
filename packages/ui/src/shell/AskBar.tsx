@@ -36,8 +36,8 @@ import { KeptReceipt } from "../conversation/KeptReceipt.tsx";
 import { RunFailure } from "../conversation/RunFailure.tsx";
 import { StopRun, stoppableRun } from "../conversation/StopRun.tsx";
 import { MicButton } from "../voice/MicButton.tsx";
-import { AttachButton, AttachChips, useAttachments } from "../conversation/attach.tsx";
-import { PageChips, PagePicker, PagesButton } from "./PagePicker.tsx";
+import { AttachChips, useAttachments } from "../conversation/attach.tsx";
+import { AddButton, PageChips, PagePicker } from "./PagePicker.tsx";
 import { usePagePick, withPageDrop } from "./pagePick.ts";
 import { appendDictation } from "../voice/wav.ts";
 import type { About } from "./about.ts";
@@ -574,9 +574,10 @@ export function AskBar({ state, selected, figure, suggestions, dock, find, page,
           placeholder={about ? about.placeholder : t(where === "busy" ? "composer.working" : find.notes && !dock ? "ask.placeholder.notes" : "ask.placeholder")} aria-label={about ? about.label : t("ask.label")} maxLength={8000} autoComplete="off" enterKeyHint="send"
           role="combobox" aria-expanded={asking > 0} aria-controls="ask-found" aria-activedescendant={asking > 0 ? `ask-found-${lit}` : undefined}
         />
-        {!dock && !draft && !focused && !about && <kbd aria-hidden="true">{MOD}J</kbd>}
-        {!about && <AttachButton attachments={attachments} />}
-        {!about && <PagesButton where="bar" />}
+        {/* Where pages can be brought (the notes), the bar keeps to three buttons: + for files and pages, the mic, send;
+            ⌘J is in its label. Elsewhere the shortcut is shown. */}
+        {!dock && !draft && !focused && !about && !pick?.offer && <kbd aria-hidden="true">{MOD}J</kbd>}
+        {!about && <AddButton attachments={attachments} where="bar" />}
         <MicButton onText={(text) => { setDraft((now) => appendDictation(now, text)); field.current?.focus(); }} />
         {stopTarget && <StopRun key={stopTarget.id} run={stopTarget} onError={setError} />}
         {(!stopTarget || hasMessage) && <button type="submit" className="send" disabled={(!draft.trim() && !(attachments.ids.length && !about)) || sending || attachments.busy} aria-label={t("composer.send")}
