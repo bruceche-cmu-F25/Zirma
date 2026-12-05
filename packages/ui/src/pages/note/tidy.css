@@ -84,6 +84,7 @@
 /* "Import" (notes-study.md 4.2): files, web addresses, where the pages go. */
 .ev-edit.nt-import { width: min(520px, 100%); }
 .nt-import-lab { display: block; margin-top: 4px; color: var(--muted); font-size: .75rem; }
+.nt-connect-intro { margin: 0; color: var(--copy); font-size: .8125rem; line-height: 1.5; }
 .nt-import-files { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .nt-import-files > span { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; height: 26px; padding: 0 8px; border-radius: 7px; background: var(--wash); color: var(--ink); font-size: .8125rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .nt-import-files > span svg { flex: none; width: 13px; height: 13px; color: var(--muted); }

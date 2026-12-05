@@ -12,7 +12,7 @@ import { jumpToTalks, TALKS_ID } from "../../shell/pageTalks.ts";
 import { ago } from "../../shell/talkTime.ts";
 import { useTurnPointed } from "../../shell/turnHover.ts";
 import { useNotesAddresses } from "./addresses.ts";
-import { useMadeFromNotes, useTidying } from "./tidying.ts";
+import { useMadeFromNotes, useTidying, useWrittenFromNotes } from "./tidying.ts";
 import { intlLocale, t } from "../../i18n/index.ts";
 import { Icon } from "../../shell/icons.tsx";
 import { when } from "../../shell/Nav.tsx";
@@ -28,12 +28,14 @@ import { guessTitle } from "./study.ts";
 import { ImportCard } from "./Import.tsx";
 import { useConnect } from "./Connect.tsx";
 import { usePickOffer } from "./pickOffer.ts";
+import { StartPage } from "./StartPage.tsx";
 import { usePrintNote } from "./print.ts";
 import { byPlace, PAGE_ORDERS, pagesUnder, setPageOrder, usePageOrder, type PageOrder } from "./order.ts";
 import { Select } from "../../shell/Select.tsx";
 import { pastedWords } from "../../shell/pasted.ts";
 import type { PageLine } from "../../shell/about.ts";
 import type { PutReply } from "../../shell/putIn.ts";
+import { DRAG_PAGE } from "../../shell/pagePick.ts";
 import { useAnswer } from "./answer.tsx";
 import { useAct, useTell } from "../../shell/Tell.tsx";
 import { failureKind, failureWhy, quietly, refusal } from "../../failure.ts";
@@ -73,7 +75,6 @@ const DAYS: Day[] = ["today", "yesterday", "earlier"];
 const onThisMac = typeof location !== "undefined" && ["127.0.0.1", "localhost", "[::1]"].includes(location.hostname);
 
 const RECENT_BATCH = 80;
-const DRAG_NOTE = "application/x-zirma-note";
 export type Where = "before" | "after" | "inside";
 /** The tree's drag: which page is held and where it would land. Only the user's pages can be dragged. */
 export interface TreeDrag {
@@ -114,12 +115,13 @@ function Tree({ pages, under, depth, at, open, marked, chosen, choosing, onOpen,
         <div className="nt-node" style={{ "--d": depth } as React.CSSProperties} data-current={at === page.id || undefined} data-chosen={chosen?.has(page.id) || undefined}
           data-drop={dropping} data-held={drag?.held === page.id || undefined} data-choosing={choosing || undefined} draggable={!!drag && !choosing}
           onDragStart={drag && ((event) => {
-            event.dataTransfer.setData(DRAG_NOTE, page.id);
-            event.dataTransfer.effectAllowed = "move";
+            event.dataTransfer.setData(DRAG_PAGE, page.id);
+            // Moved within the tree, or brought into a question when dropped on an input.
+            event.dataTransfer.effectAllowed = "copyMove";
             drag.start(page.id);
           })}
           onDragOver={drag && ((event) => {
-            if (blocked || !event.dataTransfer.types.includes(DRAG_NOTE)) return;
+            if (blocked || !event.dataTransfer.types.includes(DRAG_PAGE)) return;
             event.preventDefault();
             event.dataTransfer.dropEffect = "move";
             const next = where(event);
@@ -224,8 +226,12 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
   const [moveFilter, setMoveFilter] = useState("");
   const [sheet, setSheet] = useState<{ path: string; text: string } | null>(null);
   /** The words to flash in the page being opened (from a source number on one of the assistant's pages). */
-  const [flash, setFlash] = useState<{ page: string; words: string } | null>(null);
+  const [flash, setFlash] = useState<{ page: string; words: string | { heading: string } } | null>(null);
   const suggestions = useMemo(() => snapshot?.suggestions ?? [], [snapshot]);
+  /** The user's ways to start a page (notes-agent.md §3.3b): on an empty page, and above the input once files are in. */
+  const starters = useMemo(() => snapshot?.starters ?? [], [snapshot]);
+  /** The open page when it has no words at all (the editor says). */
+  const [blank, setBlank] = useState<string | null>(null);
   const marked = useMemo(() => new Set(suggestions.map((one) => one.page)), [suggestions]);
   /** The assistant's last change seen here: a newer one is told once, with Look and Undo. */
   const seenKept = useRef<string | null | undefined>(undefined);
@@ -354,6 +360,19 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
   // cursor was, else under the part the question named, else at the end; it is Zirma's, marked, and can be taken back.
   const PUT_WHY: Record<string, Parameters<typeof t>[0]> = { own_words: "notes.put.own", repeated: "notes.put.repeated", changed: "notes.put.changed", not_found: "notes.put.gone", empty: "notes.put.empty" };
   const putNow = useRef<(reply: PutReply) => Promise<boolean>>(async () => false);
+  /** The answer last put into a page from here: its line at the top of that page (notes-agent.md §3.4). */
+  const [putFor, setPutFor] = useState<{ page: string; entry: string; added?: number; text?: string; drafted?: boolean } | null>(null);
+  // What Zirma wrote into a page asked in words from the bar or the panel: the same line, at the top of that page;
+  // 「起草了这一页」 when it had no words before.
+  useWrittenFromNotes(runs, receipts, (written) => setPutFor({ page: written.page, entry: written.entry, drafted: written.drafted }));
+  const undoPut = act(async (put: { page: string; entry: string }) => {
+    await editor.current?.flush();
+    const back = await op("note.undo", { entry: put.entry });
+    if (back.ok === false) tell.say({ text: t(UNDO_WHY[back.reason ?? "changed"] ?? "notes.undo.changed") });
+    setPutFor(null);
+    await quietly(reload(put.page), "refresh");
+    refreshHistory();
+  });
   putNow.current = async (reply) => {
     if (!detail || detail.zirma) return false;
     const id = detail.id;
@@ -365,16 +384,8 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
       if (!answer.entry) { tell.say({ text: t("notes.put.same") }); return false; }
       await quietly(reload(id), "refresh");
       refreshHistory();
-      tell.say({
-        text: t("notes.put.done", { n: answer.added ?? 0 }),
-        undo: act(async () => {
-          await editor.current?.flush();
-          const back = await op("note.undo", { entry: answer.entry });
-          if (back.ok === false) tell.say({ text: t(UNDO_WHY[back.reason ?? "changed"] ?? "notes.undo.changed") });
-          await quietly(reload(id), "refresh");
-          refreshHistory();
-        }),
-      });
+      // Said at the top of the page, with what else can be done with it there (§3.4).
+      setPutFor({ page: id, entry: answer.entry, added: answer.added ?? 0, text: reply.text });
       return true;
     } catch (error) {
       tell.failed(error);
@@ -421,7 +432,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
     go("note.list", id);
   };
 
-  const openPage = async (id: string | null, words?: string) => {
+  const openPage = async (id: string | null, words?: string | { heading: string }) => {
     await editor.current?.flush();
     setFlash(id && words ? { page: id, words } : null);
     setDrawer(false);
@@ -511,7 +522,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
   });
 
   const batch = useBatch({ library: snapshot?.library.id ?? null, pages, say: (text) => tell.say({ text }), failed: (error) => tell.failed(error) });
-  usePickOffer({ line, pages: yours, at, detail });
+  usePickOffer({ line, pages: yours, at, detail, begin: starters });
   const connect = useConnect({ pages: yours, line, library: snapshot?.library.id, notes, connects: snapshot?.connects ?? [], at, onOpen: (id) => void openPage(id) });
   /** "Import" (notes-study.md 4.2): files and addresses to explain, and where their pages go. */
   const [importing, setImporting] = useState(false);
@@ -759,6 +770,10 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
             : <p className="nt-hint">{t("notes.zirma.empty")}</p>}
         </div>
   );
+  // An empty page of the user's: ways to start it (notes-agent.md §3.3b), until the first word, or while nothing else is
+  // said at its top (a paste offered for tidying, a tidying under way).
+  const startsHere = !!detail && blank === detail.id && detail.id === at && !detail.zirma && !!line && !offers[detail.id] && !starting && tidy?.state !== "running";
+
   // The one line about tidying at the top of the open page. What the home node knows comes first; then what this
   // window knows (a page the assistant just made, something just pasted).
   const tidyLine = !detail || detail.id !== at ? null
@@ -769,6 +784,11 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
         onLook={() => { const look = () => void api.query<{ text?: string }>("note.held", { id: tidy.id }).then((found) => { if (found.text !== undefined) setSheet({ path: t("notes.tidy.heldTitle"), text: found.text }); }).catch((error: unknown) => tell.failed(error, { retry: look })); look(); }} />
     : tidy?.state === "failed" ? <TidyLine kind="failed" onAgain={() => void tidyNow()} onClose={() => void act(op)("note.tidy_close", { id: tidy.id })} />
     : tidying.note?.page === at ? <TidyLine kind="note" text={tidying.note.text} onClose={() => tidying.setNote(null)} />
+    : putFor?.page === at && putFor.drafted ? <TidyLine kind="drafted" onUndo={() => void undoPut(putFor)} onClose={() => setPutFor(null)} />
+    : putFor?.page === at ? <TidyLine kind="put" added={putFor.added} busy={!!starting}
+        onMerge={putFor.text === undefined ? undefined : () => { const words = putFor.text!; setPutFor(null); void tidyNow({ chars: [...words].length, link: false, added: words }); }}
+        onRetidy={() => { setPutFor(null); void tidyNow({ chars: 0, link: false }); }}
+        onUndo={() => void undoPut(putFor)} onClose={() => setPutFor(null)} />
     : madeFor?.page === at ? <TidyLine kind="made" pasted={madeFor.pasted} onUndo={() => void unmake()} onClose={() => setMadeFor(null)} />
     : offers[at] ? <TidyLine kind="offer" pasted={offers[at]} first={!snapshot?.tidied} busy={!!starting} onTidy={() => void tidyNow()} onSkip={() => offer(at, null)} onRules={(kind) => setRulesOpen(kind)} onExplainNew={() => void explainNew()} />
     : null;
@@ -1014,8 +1034,8 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
               ) : <>
               {!detail.zirma && <StudyBar text={detail.text} onlyMine={study.onlyMine} onToggle={() => study.setOnlyMine(!study.onlyMine)}
                 busy={!!starting || tidy?.state === "running"} onAgain={() => void study.again()} onRules={() => setRulesOpen("explain")} />}
-              <div className="nt-study-wrap" data-only-mine={study.onlyMine || undefined}>
-              <NoteEditor key={`${detail.library}:${detail.id}`} detail={detail} readOnly={detail.zirma} handle={editor} onState={setSave}
+              <div className="nt-study-wrap" data-only-mine={study.onlyMine || undefined} data-blank={startsHere || undefined}>
+              <NoteEditor key={`${detail.library}:${detail.id}`} detail={detail} readOnly={detail.zirma} handle={editor} onState={setSave} onBlank={(empty) => setBlank(empty ? detail.id : null)}
                 flash={flash?.page === detail.id ? flash.words : null}
                 suggestions={detail.zirma ? undefined : edits}
                 onDecide={(one, accept) => void decide(one, accept)}
@@ -1047,16 +1067,24 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
                 }}
                 onLink={(target) => {
                   const said = target.split(/[#^]/)[0].trim(), name = said.toLowerCase();
+                  // A heading after the `#`: `[[#小标题]]` is this page's own, scrolled to; `[[页#小标题]]` opens there.
+                  const part = /^[^#]*#([^#^|]+)/.exec(target)?.[1]?.trim();
+                  const there = part ? { heading: part } : undefined;
+                  if (!said) {
+                    if (part && !editor.current?.reveal(part)) tell.say({ text: t("notes.noHeading", { heading: part }) });
+                    return;
+                  }
                   const exact = pages.find((one) => one.id.toLowerCase() === name);
-                  if (exact) { void openPage(exact.id); return; }
+                  if (exact) { void (exact.id === detail.id && part ? editor.current?.reveal(part) : openPage(exact.id, there)); return; }
                   const named = pages.filter((one) => one.title.toLowerCase() === name);
                   // Two pages of that name: the one in this page's folder, as the index takes it; else the user picks.
                   const here = named.filter((one) => one.parent === (detail.parent ?? null));
-                  if (named.length === 1 || here.length === 1) void openPage((named.length === 1 ? named[0] : here[0]).id);
+                  if (named.length === 1 || here.length === 1) void openPage((named.length === 1 ? named[0] : here[0]).id, there);
                   else if (named.length > 1) setChoose({ name: said, pages: named });
                   else void newPage(null, undefined, said);
                 }} />
               </div>
+              {startsHere && <StartPage starters={starters} bring={line!.bring} />}
               </>}
               {talks && <div className="nt-sec nt-talks" id={TALKS_ID}><h3>{t("notes.talks")}</h3>
                 {talks.list.map((one) => (

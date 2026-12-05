@@ -38,7 +38,7 @@ export interface NotesAddresses {
   keepWeb(body: { url: string; page: string | null }): Promise<{ ok: true; name: string; path: string; title: string; file: FileInfo } | { ok: false; reason: "web_off" | "unreadable" | "empty" }>;
   /** Saves a conversation about some pages as a new page of the user's (notes-study.md 5.3): the run that writes it is
    * started. A refusal says why; a failure to reach the home node throws. */
-  connectSave(body: { library: string; conversation: string; pages: string[]; title: string; parent: string | null; ask?: string }): Promise<ConnectStart>;
+  connectSave(body: { library: string; conversation: string; pages: string[]; title: string; parent: string | null; ask?: string; into?: string }): Promise<ConnectStart>;
   /** A save that ended without a page, asked again as it was. */
   connectRetry(id: string): Promise<ConnectStart>;
   /** Shows the notes folder, or one page's file, in the Finder (only on the Mac the home node runs on). */

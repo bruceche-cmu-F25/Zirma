@@ -7,7 +7,7 @@ import { ApiError } from "../api.ts";
 import { useClient } from "../client.tsx";
 import { pointTurn } from "../shell/turnHover.ts";
 import { PageChips, PagePicker, PagesButton } from "../shell/PagePicker.tsx";
-import { usePagePick } from "../shell/pagePick.ts";
+import { useHint, usePagePick, withPageDrop } from "../shell/pagePick.ts";
 import { Logo, modelMark } from "../brand/Logo.tsx";
 import { intlLocale, t, type Key } from "../i18n/index.ts";
 import { describeReceipt, listedReceipts, memoryReceipt } from "./receipts.ts";
@@ -555,11 +555,17 @@ export function Conversation({ id, preferredModel, highlighted, context, suggest
   // Pages brought into the next message (notes-agent.md §3.5): not in a development session, which has its own files.
   const pagePick = usePagePick();
   const pick = sessionToolbar ? null : pagePick;
+  // A page dragged from the notes tree onto the input is brought into the next message; files are attached.
+  const dropping = withPageDrop(pick, attachments);
   const setDraft = store.setText;
   const [error, setError] = useProblem();
   const list = useRef<HTMLOListElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
-  useTalkField("composer", field);
+  // What the page puts in the input (the ways to start an empty page, files dropped there).
+  useTalkField("composer", field, (input) => {
+    if (input.files?.length) attachments.add(input.files);
+    if (input.text !== undefined) setDraft(input.text);
+  });
   const [loadingEarlier, setLoadingEarlier] = useState(false);
   const readingEarlier = useRef(false);
   const anchor = useRef<{ element: HTMLElement; top: number } | null>(null);
@@ -723,7 +729,8 @@ export function Conversation({ id, preferredModel, highlighted, context, suggest
   const send = (text = draft, timing: "default" | "afterTurn" = "default") => {
     // Files alone are a message too: they go with a few words of their own.
     const files = attachments.ids;
-    const goal = text.trim() || (files.length ? t("attach.look") : "");
+    // Files alone on a page that offers ways to start one: the first of them (notes-agent.md §3.3b #2).
+    const goal = text.trim() || (files.length ? pick?.offer?.begin[0] ?? t("attach.look") : "");
     if (!goal || attachments.busy || !store.beginSend()) return;
     atEnd.current = true;
     setAway(false);
@@ -788,7 +795,11 @@ export function Conversation({ id, preferredModel, highlighted, context, suggest
     if (run.context) return t("conv.askedFrom", { page: pageTitle(run.context.view) ?? run.context.title ?? run.context.view });
     return previous ? t("conv.askedHere") : undefined;
   };
-  const offer = !draft.trim() && !working && !sending && suggestions.length > 0 && (!slim || runs.length === 0);
+  // Something put in the input on a page that offers ways to start one: those, whatever was said before (§3.3b #2).
+  const begin = pick?.offer && attachments.items.length > 0 ? pick.offer.begin : null;
+  const chips = begin ?? suggestions;
+  const offer = !draft.trim() && !working && !sending && chips.length > 0 && (!!begin || !slim || runs.length === 0);
+  const hint = useHint(pick?.offer);
   // A conversation about some pages of the notes (规整): it answers only from them, every turn, so it says so above
   // its turns; saving it as a page is done on the notes page.
   const scope = runs.find((run) => run.context?.scope)?.context?.scope;
@@ -832,10 +843,10 @@ export function Conversation({ id, preferredModel, highlighted, context, suggest
       )}
       {offer && (
         <div className="suggestions" role="group" aria-label={t("chips.label")}>
-          {suggestions.map((text) => <button type="button" key={text} className="suggestion" onClick={() => send(text)}>{text}</button>)}
+          {chips.map((text) => <button type="button" key={text} className="suggestion" onClick={() => send(text)}>{text}</button>)}
         </div>
       )}
-      <form className="composer" onSubmit={(event) => { event.preventDefault(); send(); }} onPaste={attachments.onPaste} onDrop={attachments.onDrop} onDragOver={attachments.onDragOver}>
+      <form className="composer" onSubmit={(event) => { event.preventDefault(); send(); }} onPaste={attachments.onPaste} onDrop={dropping.onDrop} onDragOver={dropping.onDragOver}>
         {pick && <PagePicker where="panel" onDone={() => field.current?.focus()} />}
         {pick && <PageChips />}
         <AttachChips attachments={attachments} />
@@ -846,7 +857,7 @@ export function Conversation({ id, preferredModel, highlighted, context, suggest
           onValueChange={(value) => { setDraft(value); if (pick?.editing === "panel") pick.edit(null); }}
           onKeyDown={onKey}
           rows={Math.min(6, Math.max(1, draft.split("\n").length))}
-          placeholder={t(answerTarget ? "composer.answer" : steerTarget ? "composer.working" : id ? "composer.continue" : "composer.new")}
+          placeholder={answerTarget ? t("composer.answer") : steerTarget ? t("composer.working") : id ? t("composer.continue") : hint ?? t("composer.new")}
           aria-label={t("composer.label")}
           maxLength={MESSAGE_LIMIT}
         />

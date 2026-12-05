@@ -53,6 +53,12 @@ export type TidyLineProps =
   | { kind: "held"; altered?: number; sourceProblem?: boolean; onLook(): void; onDecline(): void; onApply(): void }
   | { kind: "failed"; onAgain(): void; onClose(): void }
   | { kind: "made"; pasted: boolean; onUndo(): void; onClose(): void }
+  /** An answer just put into the page (notes-agent.md §3.4): at the end or the cursor; merged in, or the whole page
+   * tidied again, are a press away (both a tidying, which shows what it would change first where it touches the
+   * user's words). */
+  | { kind: "put"; added?: number; busy: boolean; onMerge?(): void; onRetidy(): void; onUndo(): void; onClose(): void }
+  /** Zirma wrote the page from an empty one, asked in words (notes-agent.md §3.3): taking it back leaves it empty. */
+  | { kind: "drafted"; onUndo(): void; onClose(): void }
   | { kind: "note"; text: string; onClose(): void };
 
 export function TidyLine(props: TidyLineProps) {
@@ -106,6 +112,19 @@ export function TidyLine(props: TidyLineProps) {
       said = t(props.pasted ? "notes.tidy.made" : "notes.tidy.madeNew");
       acts = <><button type="button" className="nt-btn" onClick={props.onUndo}>{t("notes.undo")}</button>{close(props.onClose)}</>;
       break;
+    case "drafted":
+      said = t("notes.drafted");
+      acts = <><button type="button" className="nt-btn" onClick={props.onUndo}>{t("notes.undo")}</button>{close(props.onClose)}</>;
+      break;
+    case "put":
+      said = props.added === undefined ? t("notes.wrote") : t("notes.put.done", { n: count(props.added) });
+      acts = <>
+        {props.onMerge && <button type="button" className="nt-btn" disabled={props.busy} onClick={props.onMerge}>{t("notes.put.merge")}</button>}
+        <button type="button" className="nt-btn" disabled={props.busy} onClick={props.onRetidy}>{t("notes.put.retidy")}</button>
+        <button type="button" className="nt-btn" onClick={props.onUndo}>{t("notes.undo")}</button>
+        {close(props.onClose)}
+      </>;
+      break;
     case "note":
       said = props.text;
       acts = close(props.onClose);
@@ -126,9 +145,19 @@ interface Rules { text: string; sample: string; custom: boolean }
 /** How the assistant shapes a page when it tidies one, or (`explain`) how it explains a file (notes-study.md 4.4):
  * the user's own words, with a sample to go back to. Shown in the notes' settings and, from the line on a page, in a
  * pop-up. */
+/** The rules as the home node answers them: tidying's at the top, explaining's, and the ways to start a page. */
+interface AllRules extends Rules { explain: Rules; starters: { list: string[]; sample: string[]; custom: boolean } }
+
+/** One kind of the user's words, as the text the sheet edits: the ways to start a page are one a line. */
+function rulesOf(found: AllRules, kind: "tidy" | "explain" | "starters"): Rules {
+  if (kind === "starters") return { text: found.starters.list.join("\n"), sample: found.starters.sample.join("\n"), custom: found.starters.custom };
+  return kind === "explain" ? found.explain : found;
+}
+
 export function TidyRules({ id = "notes-rules", plain = "nt-btn", primary = "nt-btn nt-pri", kind = "tidy" }: {
   id?: string;
-  kind?: "tidy" | "explain";
+  /** `starters`: the ways to start a page offered on an empty page and above the input (notes-agent.md §3.3b). */
+  kind?: "tidy" | "explain" | "starters";
   /** The buttons' classes, for where it is shown (the notes page's own, or the settings'). */
   plain?: string; primary?: string;
 }) {
@@ -140,9 +169,9 @@ export function TidyRules({ id = "notes-rules", plain = "nt-btn", primary = "nt-
   const [tries, setTries] = useState(0);
   useEffect(() => {
     let live = true;
-    api.query<Rules & { explain: Rules }>("note.rules", {}).then((found) => {
+    api.query<AllRules>("note.rules", {}).then((found) => {
       if (!live) return;
-      const mine = kind === "explain" ? found.explain : found;
+      const mine = rulesOf(found, kind);
       setRules(mine); setDraft(mine.text); setReadFailed(null);
     }, (error: unknown) => { if (live) setReadFailed(error); });
     return () => { live = false; };
@@ -150,8 +179,9 @@ export function TidyRules({ id = "notes-rules", plain = "nt-btn", primary = "nt-
   const save = async (tidy: string | null) => {
     setSaid(null);
     try {
-      const answer = (await api.op("note.rules", kind === "explain" ? { explain: tidy } : { tidy })).result as Rules & { explain: Rules };
-      const next = kind === "explain" ? answer.explain : answer;
+      const said = kind === "starters" ? { starters: tidy === null ? null : tidy.split("\n") } : kind === "explain" ? { explain: tidy } : { tidy };
+      const answer = (await api.op("note.rules", said)).result as AllRules;
+      const next = rulesOf(answer, kind);
       setRules(next);
       setDraft(next.text);
       setSaid(t(tidy === null ? "notes.rules.restored" : "notes.rules.saved"));
@@ -161,12 +191,13 @@ export function TidyRules({ id = "notes-rules", plain = "nt-btn", primary = "nt-
   const changed = draft.trim() !== rules.text.trim();
   return (
     <div className="nt-rules">
-      <label htmlFor={id}>{t(kind === "explain" ? "notes.study.explainRules" : "notes.rules.title")}</label>
-      <textarea id={id} value={draft} rows={10} maxLength={4000} spellCheck={false} onChange={(event) => { setDraft(event.target.value); setSaid(null); }} />
+      <label htmlFor={id}>{t(kind === "starters" ? "notes.starters.title" : kind === "explain" ? "notes.study.explainRules" : "notes.rules.title")}</label>
+      <textarea id={id} value={draft} rows={kind === "starters" ? 5 : 10} maxLength={4000} spellCheck={false} onChange={(event) => { setDraft(event.target.value); setSaid(null); }} />
       <div className="nt-rules-foot">
-        <p aria-live="polite">{said ?? t(kind === "explain" ? "notes.study.explainNote" : "notes.rules.note")}</p>
+        <p aria-live="polite">{said ?? t(kind === "starters" ? "notes.starters.note" : kind === "explain" ? "notes.study.explainNote" : "notes.rules.note")}</p>
         {(rules.custom || changed) && <button type="button" className={plain} onClick={() => void save(null)}>{t("notes.rules.restore")}</button>}
-        <button type="button" className={primary} disabled={!changed || !draft.trim()} onClick={() => void save(draft)}>{t("settings.save")}</button>
+        {/* No phrases at all is a choice too; rules need words. */}
+        <button type="button" className={primary} disabled={!changed || (kind !== "starters" && !draft.trim())} onClick={() => void save(draft)}>{t("settings.save")}</button>
       </div>
     </div>
   );

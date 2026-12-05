@@ -2,7 +2,7 @@
  * (ZIRMA_UI_DIR=<dir> to use another build; SHOTS=<dir> to keep screenshots). docs/design/notes-agent.md §3.4 (N5):
  * every answer in Zirma's panel, beside one of the user's pages, offers 「放进这一页」; it goes where the cursor was,
  * else under the part the question named, else at the end; the user's words stay as they were; it is marked as
- * Zirma's, said on the bottom line with undo, and undo leaves the page as it was. Nothing overlaps, at a desk's
+ * Zirma's, said in a line at the top of the page with 并进去 / 重新整理 / undo, and undo leaves the page as it was. Nothing overlaps, at a desk's
  * width, beside a narrow page and on a phone. */
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -13,8 +13,8 @@ import { createNotesModule, indexLibrary } from "@zirma/module-notes";
 import { chrome, throwawayWorld } from "./browser.mjs";
 
 const WORDS = {
-  en: { put: "Put on this page", done: "Put on this page · +1", undo: "Undo" },
-  zh: { put: "放进这一页", done: "放进了这一页 · 1 段", undo: "撤销" },
+  en: { put: "Put on this page", done: "Put on this page · +1", undo: "Undo", merge: "Merge in", retidy: "Tidy again" },
+  zh: { put: "放进这一页", done: "放进了这一页 · 1 段", undo: "撤回", merge: "并进去", retidy: "重新整理" },
 };
 const PAGE = "# Kafka\n\nMy own line about partitions.\n\n## Consumers\n\n- one group per app\n\n## Brokers\n\nThree of them.\n";
 const REPLY = "Followers copy the leader.";
@@ -82,20 +82,25 @@ for (const locale of ["en", "zh"]) {
 
     // The cursor was never in the page: it goes under the part the question named (Brokers, at the end of it).
     await put.click();
-    await page.locator(".tell").getByText(words.done).waitFor();
+    const line = page.locator('.nt-tidy[data-kind="put"]');
+    await line.getByText(words.done).waitFor();
+    // Merged in, or the whole page tidied again: a press away, on the same line (§3.4).
+    for (const name of [words.merge, words.retidy, words.undo]) await line.getByRole("button", { name }).waitFor();
+    assert.deepEqual(await overlaps(page, '.nt-tidy[data-kind="put"] > *, .nt-tidy[data-kind="put"] .nt-tidy-acts > *'), []);
     assert.equal(text(), `${PAGE}\n${REPLY}\n`);
     await page.locator(".nt-doc p", { hasText: REPLY }).waitFor();
     await page.locator(".nt-doc .nt-mark").first().waitFor();
     await shot(page, "put");
     // Undo: the page as it was.
-    await page.locator(".tell").getByRole("button", { name: words.undo }).click();
+    await line.getByRole("button", { name: words.undo }).click();
+    await line.waitFor({ state: "detached" });
     await page.locator(".nt-doc p", { hasText: REPLY }).waitFor({ state: "detached" });
     assert.equal(text(), PAGE);
 
     // With the cursor in the user's own line, it goes right after it; their words stay as they were.
     await page.locator(".nt-doc p", { hasText: "My own line" }).click();
     await put.click();
-    await page.locator(".tell").getByText(words.done).waitFor();
+    await line.getByText(words.done).waitFor();
     assert.equal(text(), PAGE.replace("partitions.\n\n", `partitions.\n\n${REPLY}\n\n`));
     await page.locator(".nt-doc p", { hasText: REPLY }).waitFor();
 
