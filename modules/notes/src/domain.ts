@@ -922,9 +922,7 @@ export function setTaskChecked(world: World, library: Library, libraryId: string
   if (!saved.ok) return false;
   world.tx(() => {
     indexOne(world, library, page);
-    const id = newId();
-    world.db.prepare("INSERT INTO note_history (id, page, at, actor, kind, summary, before, after) VALUES (?, ?, ?, 'user', 'edit', ?, ?, ?)")
-      .run(id, page, new Date().toISOString(), checked ? "todo.done" : "todo.reopened", read.text, text);
+    recordEdit(world, page, read.text, text, "user", checked ? "todo.done" : "todo.reopened");
     recordDomainEvent(world, { kind: "note.saved", subject: `note:${page}`, actor: "user", payload: { page } });
   });
   return true;
