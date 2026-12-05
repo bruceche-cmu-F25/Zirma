@@ -308,7 +308,8 @@ export function ensureAbout(world: World, library: Library, locale: Locale): boo
   if (Object.values(ABOUT).some((name) => library.read(`${ZIRMA_DIR}/${name}`) || isSkipped(world, name))) return false;
   const text = composeKept({ icon: "person", sections: [] }, locale);
   const why = locale === "zh" ? "放了一张空页，记下关于你的事" : "An empty page for what Zirma learns about you";
-  return writeKept(world, library, aboutId(locale), null, text, { actor: "alfred", why }, { lines: 0, unsourced: 0, removed: 0 }).ok;
+  // Marked as setting up, not as something Zirma wrote: it is in the page's history, but never told as news.
+  return writeKept(world, library, aboutId(locale), null, text, { actor: "alfred", why, extra: { setup: true } }, { lines: 0, unsourced: 0, removed: 0 }).ok;
 }
 
 /** A fact about the user found in their notes goes on the page about them, with the page it came from. */

@@ -166,7 +166,10 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & {
     const { row, library } = open(world);
     const state = compileState(world);
     const running = !!state.run && isRunUnfinished(world, state.run);
-    const last = world.db.prepare("SELECT id, page, at FROM note_history WHERE actor = 'alfred' AND page LIKE 'zirma\\_notes/%' ESCAPE '\\' AND undone = 0 ORDER BY at DESC, rowid DESC LIMIT 1").get();
+    // Zirma's last change to one of its pages, which the page tells once. Not the empty page about the user it puts
+    // there when the notes are first opened: that is setting up, done as the page is looked at.
+    const last = world.db.prepare(`SELECT id, page, at FROM note_history WHERE actor = 'alfred' AND page LIKE 'zirma\\_notes/%' ESCAPE '\\' AND undone = 0
+      AND NOT (kind = 'create' AND coalesce(json_extract(extra, '$.setup'), 0)) ORDER BY at DESC, rowid DESC LIMIT 1`).get();
     let suggestions: NotesSnapshot["suggestions"] = [];
     try { suggestions = openSuggestions(world, library).map((one) => ({ id: one.id, page: one.page })); } catch { suggestions = []; }
     return {
