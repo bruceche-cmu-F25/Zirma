@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { linkParts } from "@zirma/words/links";
+import { linkParts, wordedLinkParts } from "@zirma/words/links";
 import "./links.css";
 
 /** A link that leads outside Zirma, drawn so it reads as one. It opens in a new tab; in the Mac app, in the
@@ -12,7 +12,8 @@ export function OutLink({ href, children, className, label }: { href: string; ch
   );
 }
 
-/** Text as it was written, with the web addresses in it as links. */
-export function Linked({ text }: { text: string }) {
-  return <>{linkParts(text).map((part, index) => (typeof part === "string" ? part : <OutLink key={index} href={part.url}>{part.text}</OutLink>))}</>;
+/** Text as it was written, with the web addresses in it as links. `worded`: a link written `[words](address)` shows
+ * its words (mail text keeps links that way). */
+export function Linked({ text, worded = false }: { text: string; worded?: boolean }) {
+  return <>{(worded ? wordedLinkParts(text) : linkParts(text)).map((part, index) => (typeof part === "string" ? part : <OutLink key={index} href={part.url}>{part.text}</OutLink>))}</>;
 }

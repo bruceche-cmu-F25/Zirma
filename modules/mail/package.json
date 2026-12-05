@@ -10,7 +10,8 @@
     "./types": "./src/types.ts"
   },
   "dependencies": {
-    "@zirma/module-kit": "*"
+    "@zirma/module-kit": "*",
+    "linkedom": "0.18.15"
   },
   "devDependencies": {
     "@zirma/core": "*"

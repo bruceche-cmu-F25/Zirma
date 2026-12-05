@@ -36,3 +36,21 @@ export function linkParts(text: string): TextPart[] {
   if (last < text.length) parts.push(text.slice(last));
   return parts;
 }
+
+/** `[words](https://…)`: how kept mail text writes a link (modules/mail/src/text.ts). The address may hold one pair of
+ * brackets, as Wikipedia's do. */
+const WORDED = /\[([^\]\n]{1,400})\]\((https?:\/\/[^\s()]+(?:\([^\s()]*\)[^\s()]*)*)\)/g;
+
+/** As `linkParts`, and a link written `[words](address)` is its words, leading to the address. */
+export function wordedLinkParts(text: string): TextPart[] {
+  const parts: TextPart[] = [];
+  let last = 0;
+  for (const match of text.matchAll(WORDED)) {
+    const url = webUrl(match[2]);
+    if (!url) continue;
+    parts.push(...linkParts(text.slice(last, match.index)), { url, text: match[1] });
+    last = match.index + match[0].length;
+  }
+  parts.push(...linkParts(text.slice(last)));
+  return parts.filter((part) => part !== "");
+}

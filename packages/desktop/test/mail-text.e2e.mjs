@@ -1,0 +1,92 @@
+/** Run after npm run build:ui with Chrome installed: node packages/desktop/test/mail-text.e2e.mjs
+ * (ZIRMA_UI_DIR=<folder> tests a build made elsewhere; SHOTS=<folder> keeps screenshots). An open mail reads as text:
+ * links by their words, and the earlier mail it quotes folded under one button, at a desk and on a phone. */
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { htmlText } from "@zirma/module-mail";
+import { chrome, withoutNode } from "./browser.mjs";
+
+const at = (minutes) => new Date(Date.UTC(2026, 11, 4, 10, 0) - minutes * 60_000).toISOString();
+const message = (id, from, subject, minutes) => ({
+  id, account: "me@example.com", threadId: id, from, fromEmail: `${id}@example.com`, subject, snippet: `About ${subject.toLowerCase()}`,
+  receivedAt: at(minutes), unread: false, important: false, starred: false, inInbox: true, category: "primary", link: "https://mail.example.com/",
+});
+const messages = [message("news", "Weekly Example", "This week’s picks", 30), message("reply", "Leo Example", "Re: Contract, second version", 90)];
+const bodies = {
+  news: htmlText(`<div style="display:none">Preview line &zwnj;&nbsp;&#847;</div>
+    <table><tr><td><a href="https://click.example.com/ls/click?upn=abcdefghijklmnopqrstuvwxyz0123456789abcdefghijklmnopqrstuvwxyz">View in browser</a></td></tr>
+    <tr><td><h1>This week&#8217;s picks &mdash; three things</h1></td></tr><tr><td>Price</td><td>$12</td><td>Qty</td><td>3</td></tr></table>
+    <ul><li>A lamp that follows the sun</li><li>Notebooks with dot grids</li></ul>
+    <p>Read <a href="https://click.example.com/ls/click?upn=zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz">the full story</a> today.</p>`),
+  reply: "Thanks for the update. Clause 4 needs another pass before we sign this week.\n\nBest,\nLeo\n--\nLeo Example | Studio Example\n\n"
+    + "On Tue, Dec 2, 2026 at 10:14 AM Me <me@example.com> wrote:\n> Here is the second version.\n> Let me know.",
+};
+
+for (const locale of ["en", "zh"]) {
+  for (const width of [1280, 390]) {
+    test(`Mail text: links by their words, earlier mail folded (${locale}, ${width}px)`, async (t) => {
+      const browser = await chrome(t);
+      const page = await browser.newPage({ viewport: { width, height: 820 } });
+      page.setDefaultTimeout(5000);
+      await withoutNode(page, {
+        protocol: 1, cursor: 0, areas: [], receipts: {}, conversations: [], projects: [], proposals: [],
+        settings: { locale, pages: { order: [] } }, automations: [], runs: [], notices: [],
+        views: { mail: [{ id: "inbox", title: "Mail" }] },
+        modules: {
+          mail: {
+            messages, sent: [],
+            sources: [{ account: "me@example.com", syncedAt: at(1), error: null, reconnect: false, canRead: true, canSend: true, canModify: true }],
+          },
+        },
+      });
+      await page.route("**/api/queries/mail.message", (route) => {
+        const { input } = route.request().postDataJSON();
+        const one = messages.find((each) => each.id === input.id);
+        return route.fulfill({ json: { result: { ...one, to: "me@example.com", body: bodies[input.id], attachments: [], bodyIncomplete: false } } });
+      });
+      const shot = async (name) => { if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/mail-text-${name}-${locale}-${width}.png` }); };
+      const open = async (index) => {
+        // From a fresh load: on a phone the open mail would stay open over the list.
+        await page.goto("about:blank");
+        await page.goto("https://zirma.test/#p=mail.inbox");
+        await page.locator(".mail-list .mail-row").nth(index).click();
+        await page.locator(".mail-read .mail-body").first().waitFor();
+      };
+      const overlaps = () => page.evaluate(() => {
+        const boxes = [...document.querySelectorAll(".mail-read h2, .mail-read .mail-from, .mail-read .mail-body, .mail-read .mail-trimmed, .mail-read .mail-message-actions, .mail-read .mail-reply")]
+          .map((el) => el.getBoundingClientRect()).filter((box) => box.width && box.height);
+        let hits = 0;
+        for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
+          const a = boxes[i], b = boxes[j];
+          if (a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1) hits++;
+        }
+        return hits + (document.documentElement.scrollWidth > window.innerWidth ? 100 : 0);
+      });
+
+      await open(0);
+      const body = page.locator(".mail-read .mail-body");
+      const text = await body.innerText();
+      assert.match(text, /^View in browser\n\nThis week’s picks — three things\n\nPrice · \$12 · Qty · 3/);
+      assert.doesNotMatch(text, /https?:|Preview line|&#|\[/, "no addresses, hidden lines or character references in the words");
+      assert.deepEqual(await body.locator("a").allInnerTexts(), ["View in browser", "the full story"]);
+      assert.match(await body.locator("a").nth(1).getAttribute("href"), /^https:\/\/click\.example\.com\//);
+      assert.equal(await page.locator(".mail-trimmed").count(), 0, "nothing to fold in a newsletter");
+      assert.equal(await overlaps(), 0);
+      await shot("news");
+
+      await open(1);
+      const button = page.locator(".mail-read .mail-trimmed");
+      assert.equal((await body.first().innerText()).trim(), "Thanks for the update. Clause 4 needs another pass before we sign this week.\n\nBest,\nLeo");
+      assert.equal(await button.innerText(), locale === "zh" ? "显示之前的邮件" : "Show earlier mail");
+      assert.equal(await button.getAttribute("aria-expanded"), "false");
+      assert.equal(await overlaps(), 0);
+      await shot("reply");
+      await button.click();
+      assert.equal(await button.getAttribute("aria-expanded"), "true");
+      assert.equal(await button.innerText(), locale === "zh" ? "收起" : "Hide");
+      assert.match(await page.locator(".mail-read .mail-body-rest").innerText(), /^--\nLeo Example[\s\S]*> Let me know\.$/);
+      assert.equal(await overlaps(), 0);
+      await shot("reply-open");
+    });
+  }
+}

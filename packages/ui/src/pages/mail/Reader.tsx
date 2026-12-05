@@ -1,5 +1,5 @@
 /** One message, open: its text, what was answered, and the reply being made under it. */
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { MailDetail, MailMessage, MailSent } from "@zirma/module-mail/types";
 import { useClient } from "../../client.tsx";
 import { Linked, OutLink } from "../../markdown/Linked.tsx";
@@ -8,6 +8,7 @@ import { intlLocale, t } from "../../i18n/index.ts";
 import { openSettings } from "../../shell/settingsTab.ts";
 import { DraftCard, SentCard, Writing } from "./DraftCard.tsx";
 import { messageKey, short, type Acts, type Draft } from "./model.ts";
+import { trimMail } from "./trim.ts";
 import { ArchiveButton, FavoriteButton, MailBack, WatchButton, type ArchiveProps, type FavoriteProps, type WatchProps } from "./parts.tsx";
 import { useTell } from "../../shell/Tell.tsx";
 import { useProblem } from "../../shell/Problem.tsx";
@@ -34,6 +35,21 @@ interface ReaderProps {
   onBack(): void;
 }
 
+/** The mail's words, links by their words, with the earlier mail it quotes and the signature folded until asked for. */
+function MailText({ text }: { text: string }) {
+  const trimmed = useMemo(() => trimMail(text), [text]);
+  const [open, setOpen] = useState(false);
+  if (!trimmed) return <div className="mail-body"><Linked text={text} worded /></div>;
+  return (
+    <>
+      <div className="mail-body"><Linked text={trimmed.shown} worded /></div>
+      <button type="button" className="mail-trimmed" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {open ? t("mail.trimmed.hide") : trimmed.kind === "quote" ? t("mail.trimmed.quote") : t("mail.trimmed.signature")}
+      </button>
+      {open && <div className="mail-body mail-body-rest"><Linked text={trimmed.rest} worded /></div>}
+    </>
+  );
+}
 
 export function Reader({ message, draft, writing, sent, canSend, favorite, archive, watch, line, acts, written, onWritten, onDraft, onOwn, onBack }: ReaderProps) {
   const api = useClient();
@@ -91,7 +107,7 @@ export function Reader({ message, draft, writing, sent, canSend, favorite, archi
       {typeof detail === "object" && "failed" in detail && <ReadFailed error={detail.failed} retry={() => setTries((n) => n + 1)} />}
       {typeof detail === "object" && !("failed" in detail) && (
         <>
-          <div className="mail-body"><Linked text={detail.body || detail.snippet} /></div>
+          <MailText key={messageKey(message)} text={detail.body || detail.snippet} />
           {detail.attachments.length > 0 && <p className="quiet small">{t("mail.attachments", { names: detail.attachments.join(", ") })}</p>}
           {detail.bodyIncomplete && <p className="quiet small">{t("mail.incomplete")}</p>}
         </>
