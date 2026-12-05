@@ -3,7 +3,7 @@
  * input; sent with nothing else said, the first one is meant.
  *
  * They are the user's: a sample to start from, theirs to change, delete or add to, and to set back (ARCHITECTURE §9.1).
- * Kept beside the rules for tidying and explaining, in the one row of `note_rules`. */
+ * Kept in the one row of `note_rules`, beside the old words on tidying and explaining (guide.ts). */
 import { recordDomainEvent, type Migration, type World } from "@zirma/module-kit";
 import type { Locale } from "./kept-format.ts";
 

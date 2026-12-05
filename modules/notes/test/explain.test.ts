@@ -140,24 +140,14 @@ test("what Zirma explained is not the user's: a later merge may rewrite it; line
   assert.deepEqual(unsourcedLines(`- 一行 [[attention.pdf#page=2|p.2]]\n- 另一个文件的 [[别的.pdf#page=1|p.1]]\n`, "Attachments/attention.pdf"), ["- 另一个文件的 [[别的.pdf#page=1|p.1]]"]);
 });
 
-test("a page Zirma explained is explained again with the rules as they are now; one with lines of the user's is not", async () => {
+test("a page Zirma explained, given its file again, is tidied with it, not explained over (no explaining again, writing-style.md v0.4)", async () => {
   const { world, library, libraryId, root } = setup();
   const file = (await readMaterialNow(world, library, libraryId, "Attachments/attention.pdf", (async (bytes: Uint8Array) => { const pages = Buffer.from(bytes).toString("utf8").replace(/^%PDF\n?/, "").split("\f"); return { pages, total: pages.length }; }) as never))!;
   writeFileSync(join(root, "读论文", "Attention.md"), EXPLAINED(file.path));
   indexLibrary(world, library);
-  // Headings and the explained block are Zirma's: without `again` it would be merged; with it, explained.
   const merged = askTidy(world, library, { page: "读论文/Attention", fp: library.read("读论文/Attention")!.fp, material: file }, "zh");
   assert.ok(merged.ok);
   assert.match(merged.goal, /^Tidy the page/);
-  const again = askTidy(world, library, { page: "读论文/Attention", fp: library.read("读论文/Attention")!.fp, material: file, again: true }, "zh");
-  assert.ok(again.ok);
-  assert.match(again.goal, /^Explain the file Attachments\/attention\.pdf/);
-  assert.match(again.goal, /由浅入深/, "the sample's way: shallow to deep");
-  assert.equal(tidyStates(world).find((one) => one.id === again.id)?.mode, "explain");
-  // A line the user wrote on it would be lost: not explained again.
-  writeFileSync(join(root, "读论文", "Attention.md"), `${EXPLAINED(file.path)}\n- 我自己的一行\n`);
-  indexLibrary(world, library);
-  assert.deepEqual(askTidy(world, library, { page: "读论文/Attention", fp: library.read("读论文/Attention")!.fp, material: file, again: true }, "zh"), { ok: false, reason: "own" });
 });
 
 test("a run is given the rules that apply to it, never both: explaining gets the way of explaining, tidying the way of shaping a page", async () => {

@@ -15,8 +15,8 @@ import { readPdfPages } from "../../server/src/pdf.ts";
 import { chrome, throwawayWorld } from "./browser.mjs";
 
 const WORDS = {
-  en: { title: /^Explain, into “ML”$/, matched: /Matches a page you have/, merge: "Tidy that page with it", into: /Tidy “L3 Linear regression” with it/, unsupported: /export it as a PDF/, scan: /A scan/, sends: /Sends the text of 3 files/, start: "Start (3)", running: /explaining 1 of 3 · “Intro”/, done: /^2 pages explained · 1 tidied$/, made: /explained “L01-Intro\.pdf” on this page/, top: "Top level", web: "Web page", rows: /40 rows · 3 columns/, each: "Each file", states: ["Working", "Waiting", "Waiting"], explainedFrom: /from “L01-Intro\.pdf”/, again: "Explain again, today's way" },
-  zh: { title: /^讲解，放进《ML》下面$/, matched: /对上了你已有的一页/, merge: "用它整理那一页", into: /用它整理《L3 Linear regression》/, unsupported: /先导出成 PDF/, scan: /扫描件/, sends: /会把 3 份的字/, start: "开始（3 份）", running: /在讲第 1 \/ 3 份 · 《Intro》/, done: /^讲解了 2 页 · 整理了 1 页$/, made: /讲解了《L01-Intro\.pdf》/, top: "最上层", web: "网页", rows: /40 行 · 3 列/, each: "每一份", states: ["在讲", "排着", "排着"], explainedFrom: /讲解自《L01-Intro\.pdf》/, again: "按现在的写法重讲" },
+  en: { title: /^Explain, into “ML”$/, matched: /Matches a page you have/, merge: "Tidy that page with it", into: /Tidy “L3 Linear regression” with it/, unsupported: /export it as a PDF/, scan: /A scan/, sends: /Sends the text of 3 files/, start: "Start (3)", running: /explaining 1 of 3 · “Intro”/, done: /^2 pages explained · 1 tidied$/, made: /explained “L01-Intro\.pdf” on this page/, top: "Top level", web: "Web page", rows: /40 rows · 3 columns/, each: "Each file", states: ["Working", "Waiting", "Waiting"], explainedFrom: /from “L01-Intro\.pdf”/ },
+  zh: { title: /^讲解，放进《ML》下面$/, matched: /对上了你已有的一页/, merge: "用它整理那一页", into: /用它整理《L3 Linear regression》/, unsupported: /先导出成 PDF/, scan: /扫描件/, sends: /会把 3 份的字/, start: "开始（3 份）", running: /在讲第 1 \/ 3 份 · 《Intro》/, done: /^讲解了 2 页 · 整理了 1 页$/, made: /讲解了《L01-Intro\.pdf》/, top: "最上层", web: "网页", rows: /40 行 · 3 列/, each: "每一份", states: ["在讲", "排着", "排着"], explainedFrom: /讲解自《L01-Intro\.pdf》/ },
 };
 
 /** A real PDF, one page per entry, each line under the one before (Helvetica, ASCII). An entry with no lines: a blank
@@ -71,13 +71,12 @@ for (const locale of ["en", "zh"]) {
       const tidy = request.tools.find((tool) => tool.name === "note_tidy");
       if (!tidy) return { reply: "" };
       runs.push(request.goal);
-      const reexplaining = runs.length === 4;
       await new Promise((resolve) => gates.push(resolve));
       const path = /the file (.+?)(?: \(a | on the page)/.exec(request.goal)[1];
       const page = /\[\[(.+?)\]\]/.exec(request.goal)[1];
       const explaining = request.goal.startsWith("Explain");
       const mine = explaining ? [] : String(await request.tools.find((tool) => tool.name === "note_read").execute({ page }, new AbortController().signal)).split("\n").filter((line) => line.startsWith("- "));
-      const explanation = explaining ? ["> [!explain] Explained", reexplaining ? "> Like an open-book exam with an index." : "> Like an open-book exam.", ""] : [];
+      const explanation = explaining ? ["> [!explain] Explained", "> Like an open-book exam.", ""] : [];
       const text = [`![[${path.split("/").pop()}]]`, "", "## Covered", "", ...mine, `- The first key idea [[${path}${/\.pdf$/.test(path) ? "#page=2|p.2" : ""}]]`, "", ...explanation].join("\n");
       return { reply: String(await tidy.execute({ text }, new AbortController().signal)) };
     } } });
@@ -173,16 +172,15 @@ for (const locale of ["en", "zh"]) {
     const made = page.locator(".nt-tidy");
     await until(async () => words.made.test(await made.innerText().catch(() => "")), "the made page says where it came from");
     await shot(page, "made");
-    // Nothing of the user's on it: no "only mine" switch or line counts, but where it came from, and explaining it
-    // again the way the user explains things now.
+    // Nothing of the user's on it: no "only mine" switch or line counts, only where it came from (and nothing to
+    // explain it again with: a page is changed by talking on it, writing-style.md v0.4).
     const explained = page.locator(".nt-explained");
     assert.match(await explained.innerText(), words.explainedFrom);
     assert.equal(await page.locator(".nt-study .nt-switch").count(), 0);
-    await explained.getByRole("button", { name: words.again }).click();
-    await until(() => runs.length === 4 && gates.length === 4, "explained again");
-    assert.match(runs[3], /^Explain the file Attachments\/L01-Intro\.pdf/);
-    gates[3]();
-    await until(async () => words.made.test(await made.innerText().catch(() => "")), "explained again, and says so");
+    assert.equal(await explained.locator("button").count(), 0);
+    // The page is changed after the batch wrote it (as a change asked for on the page would): undoing the batch keeps it.
+    writeFileSync(join(root, "ML", "Intro.md"), `${readFileSync(join(root, "ML", "Intro.md"), "utf8")}> Like an open-book exam with an index.\n`);
+    indexLibrary(home.world, notes.library(home.world).library);
     await page.goto(base + "/#p=note.list&item=ML");
     await line.waitFor();
 
@@ -195,7 +193,7 @@ for (const locale of ["en", "zh"]) {
     assert.ok(apart(await phoneLine.locator(".nt-tidy-said").boundingBox(), await phoneLine.locator(".nt-tidy-acts").boundingBox()), "the line's words and buttons on a phone");
     assert.ok(await phone.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "nothing is wider than the phone");
     await shot(phone, "phone-done");
-    // Undo the unchanged generation and the merge. The separately re-explained page is kept.
+    // Undo the unchanged generation and the merge. The page changed since is kept.
     await line.locator(".nt-btn", { hasText: locale === "zh" ? "撤回这一批" : "Undo the batch" }).click();
     const conflict = locale === "zh" ? /有 1 项无法撤回/ : /Undo incomplete\. Kept 1\./;
     await until(async () => conflict.test(await line.locator(".nt-tidy-said").innerText()), "partial undo is explained");
@@ -269,11 +267,11 @@ for (const locale of ["en", "zh"]) {
     assert.equal(await card.locator(".nt-batch-row").nth(1).locator(".nt-batch-name").inputValue(), "What is RAG");
     assert.ok(attachments().includes("What is RAG.txt"), "the page is kept as a text file");
     await card.locator(".nt-batch-foot .nt-pri").click();
-    // Three runs for the lectures, one explaining Intro again: these are the fifth and sixth.
-    await until(() => runs.length === 5 && gates.length === 5, "the first of the two started");
-    gates[4](); await until(() => gates.length === 6, "the second started"); gates[5]();
+    // Three runs for the lectures: these are the fourth and fifth.
+    await until(() => runs.length === 4 && gates.length === 4, "the first of the two started");
+    gates[3](); await until(() => gates.length === 5, "the second started"); gates[4]();
     await until(() => listPages(home.world).some((one) => one.title === "What is RAG" && one.parent === null), "the web page's page is at the top");
-    assert.match(runs[4], /a table of 40 rows and 3 columns/);
+    assert.match(runs[3], /a table of 40 rows and 3 columns/);
     await shot(page, "imported");
   });
 }
