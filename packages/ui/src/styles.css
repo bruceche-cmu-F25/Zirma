@@ -1315,3 +1315,28 @@ html.desktop .dev-browser-bar { -webkit-app-region: no-drag; }
    the others at the same size. */
 svg[data-box="24"] { stroke-width: 1.92; }
 .topbar-title svg[data-box="24"], .page-head h1 svg[data-box="24"] { stroke-width: 2.16; }
+
+/* The sidebar's sheet on a phone (the dock's three lines): sized for a finger and read at arm's length, not as the
+   desktop's column. Rows 48px (a tap target of 44pt or more), words at 17px as a phone's lists have them, icons to
+   match, the section names and the foot one step up too. Wider, so a longer name still fits beside its icon. */
+@media (max-width: 700px) {
+  .sidebar[data-visible] { width: min(340px, 88vw); }
+  .sidebar .nav { padding: 6px 12px 12px; gap: 2px; }
+  .sidebar .nav-top { padding: 2px 0 6px; }
+  .sidebar .nav-top .icon-btn { width: 44px; height: 44px; margin-right: -6px; }
+  .sidebar .nav-top .icon-btn svg { width: 22px; height: 22px; }
+  .sidebar .nav-group { gap: 2px; }
+  .sidebar .nav-label { padding: 14px 12px 4px; font-size: .8125rem; }
+  .sidebar .nav-item { height: 48px; gap: 14px; padding: 0 12px; border-radius: 12px; font-size: 1.0625rem; }
+  .sidebar .nav-item svg { flex: none; width: 22px; height: 22px; }
+  .sidebar .nav-item .count { font-size: .875rem; }
+  .sidebar .conv { height: 44px; gap: 12px; padding: 0 12px; border-radius: 10px; font-size: .9375rem; }
+  .sidebar .conv .time { font-size: .75rem; }
+  .sidebar .nav-project-name { font-size: .8125rem; }
+  .sidebar .nav-project .conv { height: 44px; padding-left: 28px; }
+  .sidebar .nav-foot { padding: 10px 0 4px; }
+  .sidebar .connection { padding: 0 12px; font-size: .875rem; gap: 8px; }
+  .sidebar .nav-foot .scheme { width: 44px; height: 44px; border-radius: 10px; }
+  .sidebar .nav-foot .scheme svg { width: 20px; height: 20px; }
+  .sidebar .nav-foot .lang { height: 44px; padding: 0 12px; border-radius: 10px; font-size: .9375rem; }
+}
