@@ -75,6 +75,47 @@ test("10. two-character Chinese words are found; longer ones use the index", () 
   assert.equal(searchPages(world, "\"quote").length, 0);
 });
 
+test("10b. pages are ranked before the limit: named by the words first, then more of them in the name, then the words' weight in the page", () => {
+  const { write, index, world } = setup();
+  // Forty pages that only mention the word, read in before the pages named by it.
+  for (let i = 0; i < 40; i++) write(`Area/Note ${i}`, `A line about coffee, number ${i}.\n`);
+  write("Shop/Grinder", "Coffee coffee coffee: the grinder, the coffee and more coffee.\n");
+  write("Zzz/Coffee brewing", "My main page.\n");
+  write("Zzz/Coffee", "The page.\n");
+  index();
+  assert.deepEqual(searchPages(world, "coffee", { limit: 3 }).map((hit) => hit.id), ["Zzz/Coffee", "Zzz/Coffee brewing", "Shop/Grinder"],
+    "the name, then a name with the word, then the page that says it most");
+  assert.deepEqual(searchPages(world, "COFFEE", { limit: 1 }).map((hit) => hit.id), ["Zzz/Coffee"], "case does not matter");
+
+  write("Brewing notes", "Coffee and tea.\n");
+  index();
+  assert.deepEqual(searchPages(world, "brewing coffee").map((hit) => hit.id), ["Zzz/Coffee brewing", "Brewing notes"], "both words in the name before one");
+
+  // Words too short for the index ("会议") are ranked by how often they occur; then by name.
+  write("周会", "会议。\n");
+  write("记录/长的", "会议、会议、会议，还是会议。\n");
+  write("记录/短的", "一次会议。\n");
+  index();
+  assert.deepEqual(searchPages(world, "会议").map((hit) => hit.id), ["记录/长的", "周会", "记录/短的"]);
+});
+
+test("10c. a query with a word the notes do not have finds the pages with some of its words only when asked, and says so", () => {
+  const { write, index, world } = setup();
+  write("Kyoto trip", "Temples and tea.\n");
+  write("V60", "Coffee: 15 g, 250 ml, 93 °C.\n");
+  write("Beans", "Roasted light.\nCoffee from Kyoto; coffee again.\n");
+  index();
+  assert.equal(searchPages(world, "coffee kyoto weekend").length, 0, "every word, as before, for the search box");
+  const some = searchPages(world, "coffee kyoto weekend", { some: true });
+  assert.deepEqual(some.map((hit) => hit.id), ["Beans", "Kyoto trip", "V60"], "more of the words first, then the words in the name");
+  assert.ok(some.every((hit) => hit.some));
+  assert.equal(some[0].line, "Coffee from Kyoto; coffee again.", "the line with the most of the words");
+  // Every word found: nothing is marked.
+  assert.equal(searchPages(world, "coffee kyoto", { some: true })[0].some, undefined);
+  // Within the pages of a conversation, the same.
+  assert.deepEqual(searchPages(world, "coffee kyoto weekend", { some: true, pages: new Set(["V60", "Kyoto trip"]) }).map((hit) => hit.id), ["Kyoto trip", "V60"]);
+});
+
 test("5a. a save from a file that changed since is refused, and the file on disk is not replaced", () => {
   const { write, index, world, library, libraryId } = setup();
   write("页", "原来的\n");

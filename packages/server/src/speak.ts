@@ -21,7 +21,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import type { SecretStore } from "@zirma/core";
-import { ModelProcess, VoiceError } from "./model-process.ts";
+import { localModelUnavailable, ModelProcess, VoiceError } from "./model-process.ts";
 import { CLOUD_ADAPTERS, CLOUD_PROVIDERS, isCloudProvider, type CloudAdapter, type CloudProvider, type CloudVoice } from "./speak-cloud.ts";
 
 const WORKER = join(dirname(fileURLToPath(import.meta.url)), "..", "voice", "speak.py");
@@ -149,7 +149,6 @@ export class Speaker {
   private seq = 0;
   private systemVoices: Promise<VoiceInfo[]> | null = null;
   private reason: Promise<string | null> | null = null;
-  private modelReason: Promise<string | null> | null = null;
   private readonly log: (message: string) => void;
   private readonly secrets: SecretStore | undefined;
   private readonly fetcher: typeof fetch;
@@ -177,14 +176,8 @@ export class Speaker {
     return this.reason;
   }
 
-  private modelUnavailable(): Promise<string | null> {
-    this.modelReason ??= (async () => {
-      if (this.modelCommand !== DEFAULT_SPEAK_MODEL_COMMAND) return null;
-      if (process.platform !== "darwin" || process.arch !== "arm64") return "The voice model needs a Mac with Apple silicon";
-      const found = await promisify(execFile)("which", ["uv"]).then(() => true, () => false);
-      return found ? null : "The voice model needs uv (brew install uv)";
-    })();
-    return this.modelReason;
+  private async modelUnavailable(): Promise<string | null> {
+    return this.modelCommand === DEFAULT_SPEAK_MODEL_COMMAND ? localModelUnavailable("The voice model") : null;
   }
 
   async status(): Promise<SpeakStatus> {
