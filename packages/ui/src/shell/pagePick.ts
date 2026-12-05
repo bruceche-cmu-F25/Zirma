@@ -5,7 +5,7 @@
  *
  * The page that offers pages (the notes page) says which there are, which to suggest and what a set is called
  * (`PageOffer`); without an offer there is no 「页」 button, but a conversation about some pages still shows them. */
-import { createContext, useContext } from "react";
+import { createContext, useContext, useMemo, useSyncExternalStore, type DragEvent } from "react";
 import type { Scope } from "./about.ts";
 
 export interface PickPage {
@@ -26,6 +26,36 @@ export interface PageOffer {
   titleOf(ids: readonly string[]): string;
   /** Questions to start with, once pages are picked and nothing has been asked about them yet. */
   starters: readonly string[];
+  /** Ways to start a page (the user's own, notes-agent.md §3.3b): offered above the input once something is put in
+   * it and nothing is typed; files sent with no words go as the first. */
+  begin: readonly string[];
+  /** Examples of what can be asked, one shown in the panel's empty input at a time (§3.3b #3); the bar under the page
+   * keeps saying what it is for (finding a page, or asking). */
+  hints: readonly string[];
+}
+
+/** The example the panel's empty input shows: another each time a page is opened, never while it stays open (no
+ * flicker). */
+let hinted = 0;
+export function useHint(offer: PageOffer | null | undefined): string | null {
+  const hints = offer?.hints;
+  const at = offer?.at;
+  return useMemo(() => (hints?.length ? hints[hinted++ % hints.length] : null), [hints, at]);
+}
+
+/* The first time the 「页」 button is shown, a small tip beside it (§3.3b #5); gone once it is closed or the button
+ * used, on this computer for good. */
+const TIP_KEY = "zirma.tip.pages";
+const tipListeners = new Set<() => void>();
+let tipGone = (() => { try { return localStorage.getItem(TIP_KEY) === "1"; } catch { return true; } })();
+export function dismissPagesTip(): void {
+  if (tipGone) return;
+  tipGone = true;
+  try { localStorage.setItem(TIP_KEY, "1"); } catch { /* not kept: shown again next time */ }
+  for (const listener of tipListeners) listener();
+}
+export function usePagesTip(): boolean {
+  return !useSyncExternalStore((listener) => { tipListeners.add(listener); return () => { tipListeners.delete(listener); }; }, () => tipGone);
 }
 
 export interface PagePick {
@@ -50,3 +80,25 @@ export const usePagePick = (): PagePick | null => useContext(PagePickContext);
 
 /** The same pages in the same order are the same set. */
 export const samePages = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((id, i) => id === b[i]);
+
+/** What a page dragged from the notes tree carries: its id. The tree reorders by it, and an input takes it as a chip. */
+export const DRAG_PAGE = "application/x-zirma-note";
+
+/** An input's drop handlers with pages taken too (notes-agent.md §3.5): a page dragged from the tree onto it becomes one
+ * of the picked pages; anything else (files) goes to `files`. */
+export function withPageDrop(pick: PagePick | null, files: { onDrop(event: DragEvent): void; onDragOver(event: DragEvent): void }) {
+  const takes = (event: DragEvent) => !!pick?.offer && event.dataTransfer.types.includes(DRAG_PAGE);
+  return {
+    onDragOver(event: DragEvent) {
+      if (!takes(event)) { files.onDragOver(event); return; }
+      event.preventDefault();
+      event.dataTransfer.dropEffect = "copy";
+    },
+    onDrop(event: DragEvent) {
+      if (!takes(event)) { files.onDrop(event); return; }
+      event.preventDefault();
+      const id = event.dataTransfer.getData(DRAG_PAGE);
+      if (id && pick!.offer!.pages.some((page) => page.id === id) && !pick!.picked.includes(id)) pick!.toggle(id);
+    },
+  };
+}

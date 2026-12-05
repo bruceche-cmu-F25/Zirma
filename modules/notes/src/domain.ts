@@ -540,6 +540,9 @@ export function savePage(world: World, library: Library, libraryId: string, inpu
   return { ok: false, reason: "changed", current: saved.current ? { text: saved.current.text, fp: saved.current.fp } : null, ...(saved.kept ? { kept: saved.kept } : {}) };
 }
 
+/** Whether a page's words are none at all: nothing but its properties and white space. */
+const bodyIsEmpty = (text: string) => !text.replace(/^\uFEFF?---\r?\n[\s\S]*?\r?\n---(\r?\n|$)/, "").trim();
+
 /** One change to a page's words in its history. The user's saves close together are one change; Zirma's each stand
  * alone, so each can be taken back by itself, and each is recorded with where it came from (marks.ts; `from` when that
  * is not the turn acting now). Returns the entry's id. */
@@ -555,7 +558,10 @@ export function recordEdit(world: World, page: string, before: string, after: st
   world.db.prepare("INSERT INTO note_history (id, page, at, actor, kind, summary, before, after, extra) VALUES (?, ?, ?, ?, 'edit', ?, ?, ?, ?)")
     .run(id, page, now.toISOString(), actor, summary, before, after, extra ? JSON.stringify(extra) : null);
   if (actor === "alfred") zirmaWrote(world, { page, entry: id, before, after, from });
-  recordDomainEvent(world, { kind: "note.edited", subject: `note:${page}`, actor, payload: { page } });
+  // Zirma's change says which entry it is and what it was, so the page it was made from can say so and offer to take
+  // it back (notes-agent.md §3.3: 「Zirma 起草了这一页 · 撤回」 when the page had no words before).
+  const said = actor === "alfred" ? { entry: id, summary, ...(bodyIsEmpty(before) ? { drafted: true } : {}) } : {};
+  recordDomainEvent(world, { kind: "note.edited", subject: `note:${page}`, actor, payload: { page, ...said } });
   return id;
 }
 

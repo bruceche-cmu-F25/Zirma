@@ -476,3 +476,15 @@ button.nt-ref:hover { background: var(--alf); color: var(--on-alf); }
 .nt-doc [data-lit] { background: var(--alf-soft); box-shadow: -6px 0 0 var(--alf-soft), 6px 0 0 var(--alf-soft); border-radius: 2px; transition: background-color .2s, box-shadow .2s; }
 .nt-entry[data-sought] { background: var(--alf-soft); transition: background-color .3s; }
 @media (prefers-reduced-motion: reduce) { .nt-mark::before, .nt-doc [data-lit], .nt-entry[data-sought] { transition: none; } }
+
+/* An empty page of the user's (StartPage.tsx, notes-agent.md §3.3b): a faint line, a place to drop, ways to start,
+   right under the first line, not below the room an empty page keeps for writing. */
+.nt-study-wrap[data-blank] .nt-editor, .nt-study-wrap[data-blank] .nt-doc { min-height: 0; padding-bottom: 4px; }
+.nt-start { display: flex; flex-direction: column; gap: 10px; margin-top: 4px; max-width: 520px; }
+.nt-start-hint { margin: 0; color: var(--muted); font-size: .875rem; }
+.nt-start-drop { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 64px; padding: 10px 14px; border: 1.5px dashed var(--line); border-radius: 10px; color: var(--muted); font-size: .8125rem; }
+.nt-start-drop > svg { flex: none; width: 16px; height: 16px; }
+.nt-start-drop[data-over] { border-color: color-mix(in oklab, var(--alf) 60%, var(--line)); background: var(--alf-soft); color: var(--ink); }
+.nt-start-choose { margin-left: auto; height: 28px; padding: 0 10px; border-radius: 8px; color: var(--copy); box-shadow: inset 0 0 0 1px var(--line); }
+.nt-start-choose:hover { color: var(--ink); background: var(--wash); }
+.nt-start-chips { display: flex; flex-wrap: wrap; gap: 6px; }

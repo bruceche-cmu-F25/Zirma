@@ -38,6 +38,8 @@ export interface NotesSnapshot {
   connects?: ConnectState[];
   /** Whether a page was ever tidied: before the first time, the button says what it sends to the model. */
   tidied?: boolean;
+  /** The ways to start a page the user keeps (starters.ts): offered on an empty page and above the input. */
+  starters?: string[];
 }
 
 /** Changed pages carry their position in the new list, so the device can keep its exact sort order. */
@@ -50,7 +52,11 @@ export interface NotesSnapshotPatch {
 /** A conversation about some pages being saved as a page of the user's (notes-study.md 5.3): `running` while its run
  * works, `done` with the page it made (`dropped`: lines left out for naming no source), `failed` when the run ended
  * without writing. */
-export interface ConnectState { id: string; conversation: string; title: string; state: "running" | "done" | "failed" | "closed"; page: string | null; dropped: number }
+export interface ConnectState {
+  id: string; conversation: string; title: string; state: "running" | "done" | "failed" | "closed"; page: string | null; dropped: number;
+  /** Put into a page that exists (「整理进这一页」), not made a page of its own. */
+  into?: boolean;
+}
 
 /** One tidying of a page the user asked for, as a device shows it. `running`: the model has the page (`run` can be
  * stopped). `done`: written (`changed` false: it needed no change); `entry` is the change in the page's history.

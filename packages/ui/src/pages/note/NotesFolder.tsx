@@ -92,6 +92,8 @@ export function NotesFolder({ state, local }: { state: StateResponse; local: boo
         {/* How a pasted page is tidied into a note: the user's own text (docs/design/notes-zirma.md 2.3). */}
         <div className="set-row set-notes-rules"><TidyRules plain="set-button ghost" primary="set-button" /></div>
         <div className="set-row set-notes-rules"><TidyRules id="notes-explain-rules" kind="explain" plain="set-button ghost" primary="set-button" /></div>
+        {/* The ways to start a page, offered on an empty page and above the input (notes-agent.md §3.3b). */}
+        <div className="set-row set-notes-rules"><TidyRules id="notes-starters" kind="starters" plain="set-button ghost" primary="set-button" /></div>
       </div>
     </section>
   );

@@ -13,8 +13,10 @@ import { orderBy, usePageOrder } from "./order.ts";
 const SUGGEST = 5;
 const LINK = /\[\[([^\]|#\n]+)/g;
 
-export function usePickOffer({ line, pages, at, detail }: {
+export function usePickOffer({ line, pages, at, detail, begin }: {
   line: PageLine | undefined;
+  /** The user's ways to start a page (the notes' snapshot, modules/notes starters.ts). */
+  begin: readonly string[];
   /** The user's pages (not Zirma's). */
   pages: readonly NotePage[];
   at: string | null;
@@ -27,6 +29,9 @@ export function usePickOffer({ line, pages, at, detail }: {
   const pagesKey = pages.map((page) => `${page.id}\t${page.title}\t${page.parent}\t${page.mtime}\t${page.rank ?? ""}\t${page.file}`).join("\n");
   const pagesNow = useRef(pages);
   pagesNow.current = pages;
+  const beginKey = begin.join("\n");
+  const beginNow = useRef(begin);
+  beginNow.current = begin;
   const offer = useMemo<PageOffer>(() => {
     const pages = pagesNow.current;
     const under = new Map<string | null, NotePage[]>();
@@ -43,9 +48,12 @@ export function usePickOffer({ line, pages, at, detail }: {
     return {
       pages: walk(null, 0), suggested, at,
       titleOf: (ids) => scopeTitle(pages, ids),
-      starters: [t("notes.connect.chip.overview"), t("notes.connect.chip.teach"), t("notes.connect.chip.quiz")],
+      // With pages brought in: what 规整 does, said as a start (notes-agent.md §3.3b #4).
+      starters: [t("notes.connect.chip.overview"), t("notes.connect.chip.compare"), t("notes.connect.chip.table"), t("notes.connect.chip.teach"), t("notes.connect.chip.quiz")],
+      begin: beginNow.current,
+      hints: [t("notes.hint.ask"), t("notes.hint.pages"), t("notes.hint.shorter"), t("notes.hint.drop")],
     };
-  }, [pagesKey, order, text, mentions, at]);
+  }, [pagesKey, order, text, mentions, at, beginKey]);
   // Taken back when the notes page goes, or offers another.
   const offerPages = line?.offerPages;
   useEffect(() => offerPages?.(offer), [offerPages, offer]);

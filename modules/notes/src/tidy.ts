@@ -168,11 +168,11 @@ export function tidyRules(world: World, locale: Locale): TidyRules {
 export function setTidyRules(world: World, text: string | null): void {
   world.tx((db) => {
     const said = text?.trim() ?? "";
-    const explain = db.prepare("SELECT explain FROM note_rules WHERE one = 1").get()?.explain as string | null | undefined;
-    // Back to the sample: the row goes, unless it still holds words on explaining (then it keeps the sample's text,
-    // marked as not the user's by being the sample word for word).
+    const row = db.prepare("SELECT explain, starters FROM note_rules WHERE one = 1").get();
+    // Back to the sample: the row goes, unless it still holds words on explaining or the user's ways to start a page
+    // (starters.ts); then its rules are left empty, which reads as the sample.
     if (!said) {
-      if (explain) db.prepare("UPDATE note_rules SET tidy = '', at = ? WHERE one = 1").run(now());
+      if (row?.explain || row?.starters) db.prepare("UPDATE note_rules SET tidy = '', at = ? WHERE one = 1").run(now());
       else db.prepare("DELETE FROM note_rules WHERE one = 1").run();
     } else db.prepare("INSERT INTO note_rules (one, tidy, at) VALUES (1, ?, ?) ON CONFLICT(one) DO UPDATE SET tidy = excluded.tidy, at = excluded.at").run(said.slice(0, RULES_MAX), now());
   });
@@ -195,7 +195,8 @@ thing you can change is this one page.
 Read the page with note_read. Then write it with note_tidy, once and whole: every word the finished page should have,
 as Markdown. The notes show headings (#, ##, ###), lists (-, 1.), to-dos (- [ ]), quotes (>), tables, code fences and
 links to other pages ([[Name]]). Before you link to a page, look for it with note_search or note_list: link only to
-pages that are there, by their exact names. Do not repeat the page's name as a heading at its top.
+pages that are there, by their exact names; to a part of this same page by its heading, as [[#Heading]]. Do not
+repeat the page's name as a heading at its top.
 
 If the page plainly belongs under one of the user's pages, say so with note_suggest_move after writing it (the user
 decides); otherwise leave it where it is. If the page needs no change, change nothing.
