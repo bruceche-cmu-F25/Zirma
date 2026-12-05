@@ -115,6 +115,9 @@ export const tableCommands = {
 export const CALLOUT_TYPES = ["note", "tip", "info", "warning", "danger", "question"] as const;
 
 /** A callout: a header with its kind (click to change) and its title, then its words. */
+/** The titles Zirma gives its explaining blocks (modules/notes/src/merge.ts), and none. */
+const STOCK_EXPLAIN = new Set(["", "讲解", "explained"]);
+
 export class CalloutView implements NodeView {
   dom: HTMLElement;
   contentDOM: HTMLElement;
@@ -171,6 +174,9 @@ export class CalloutView implements NodeView {
     this.dom.dataset.type = type;
     this.kind.textContent = (CALLOUT_TYPES as readonly string[]).includes(type) || type === "explain" ? t(`notes.callout.${type}` as Key) : type;
     if (document.activeElement !== this.title) this.title.value = this.node.attrs.title as string;
+    // Zirma's explaining says so once (notes-interaction.md §3.4): its stock title (「讲解」, written by the model in
+    // either language) is the label's own word, so it is not shown a second time beside it.
+    this.title.hidden = type === "explain" && STOCK_EXPLAIN.has(String(this.node.attrs.title).trim().toLowerCase());
   }
   update(node: PmNode) {
     if (node.type !== this.node.type) return false;

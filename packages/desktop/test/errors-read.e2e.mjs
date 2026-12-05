@@ -55,7 +55,9 @@ for (const locale of ["en", "zh"]) {
 
     // History that could not be read is not "no history yet".
     await failing("note.history", 500);
-    await page.locator(`button[aria-label="${HISTORY[locale]}"]`).first().click();
+    // History is in the page's ··· (notes-interaction.md §4.3).
+    await page.locator(".nt-menu-wrap > .nt-ib").click();
+    await page.getByRole("menuitem", { name: HISTORY[locale] }).click();
     const panel = page.locator(".nt-history");
     await panel.locator(".read-failed").waitFor();
     assert.match(await said(panel), SAID.read);
@@ -63,7 +65,7 @@ for (const locale of ["en", "zh"]) {
     await letGo("note.history");
     await panel.locator(".read-failed button").click();
     await panel.locator(".read-failed").waitFor({ state: "detached" });
-    await panel.locator(".nt-history-head button").click();
+    await panel.locator(".nt-history-head .nt-ib").click();
 
     // Not reached at all: "Not connected", and Retry all the same (reading again does no harm).
     await failing("note.page", "abort");
