@@ -140,12 +140,16 @@ button.nt-head-icon:hover { background: var(--wash); }
 .nt-link-row { width: calc(100% + 16px); min-width: 0; display: flex; align-items: center; gap: 8px; min-height: 34px; margin-left: -8px; padding: 4px 8px; border-radius: 8px; color: var(--copy); font-size: .875rem; text-align: left; }
 .nt-link-row span:not(.nt-tag) { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .nt-link-row:hover { background: var(--wash); color: var(--ink); }
-/* The page's conversations, at its foot like the pages that mention it (notes-agent.md §3.1): a Zirma diamond, the
+/* Zirma's square marks what is Zirma's on a page: a conversation held on it, its news, what it wrote (.nt-mark). It is
+   the wordmark's i-dot (styles.css .wm-dot): a square in Zirma's colour, turned 25°. */
+.nt-square, .nt-mark::before { background: var(--alf); transform: rotate(25deg); }
+.nt-square { flex: none; width: 6px; height: 6px; opacity: .6; }
+/* The page's conversations, at its foot like the pages that mention it (notes-agent.md §3.1): Zirma's square, the
    title, how it is about the page, when it last moved. */
 .nt-talks { padding-top: 10px; border-top: 1px solid var(--line-soft); border-radius: 0; }
 .nt-talks[data-flash] { animation: nt-talks-flash 1.2s ease-out; }
 @keyframes nt-talks-flash { from { background: var(--alf-soft); box-shadow: 0 0 0 8px var(--alf-soft); border-radius: 10px; } }
-.nt-link-row.nt-talk .nt-dia { flex: none; width: 6px; height: 6px; margin: 0 2px; background: var(--alf); transform: rotate(45deg); opacity: .6; }
+.nt-link-row.nt-talk .nt-square { flex: none; margin: 0 2px; }
 .nt-link-row.nt-talk .nt-how { flex: none; display: grid; color: var(--muted); }
 .nt-talk .nt-how svg { width: 13px; height: 13px; }
 .nt-link-row.nt-talk .nt-ago { flex: none; padding-left: 8px; color: var(--muted); font-size: .75rem; }
@@ -480,11 +484,11 @@ button.nt-ref:hover { background: var(--alf); color: var(--on-alf); }
   @page { margin: 18mm 16mm; }
 }
 
-/* Source marks (notes-agent.md §3.7, after prototype/notes-agent.html): a small diamond in Zirma's colour at the right
+/* Source marks (notes-agent.md §3.7, after prototype/notes-agent.html): Zirma's square at the right
  * of the first block of each thing Zirma wrote. With no `top` it stays where it was put (the start of the block's first
  * line), and only moves to the right. A reply pointed at in the panel lights the blocks it wrote. */
 .nt-mark { position: absolute; right: -26px; display: grid; place-items: center; width: 18px; height: 18px; margin-top: calc((1lh - 18px) / 2); padding: 0; border-radius: 5px; font: inherit; line-height: inherit; cursor: pointer; }
-.nt-mark::before { content: ""; width: 7px; height: 7px; background: var(--alf); transform: rotate(45deg); border-radius: 1px; opacity: .55; transition: opacity .15s; }
+.nt-mark::before { content: ""; width: 7px; height: 7px; opacity: .55; transition: opacity .15s; }
 .nt-mark:hover::before, .nt-mark:focus-visible::before { opacity: 1; }
 .nt-mark:hover { background: var(--alf-soft); }
 @container page (max-width: 560px) { .nt-mark { right: -20px; } }

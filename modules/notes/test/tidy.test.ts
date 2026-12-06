@@ -80,6 +80,36 @@ test("the run the user's press started writes the page, keeps its properties, na
   assert.equal((runQuery([setup().module], world, "note.original", { entry: edit.id }) as { text: string }).text, `${PASTED}\n`);
 });
 
+test("words pasted into an empty page are tidied as pasted; lines the user wrote beside them since are kept word for word", () => {
+  const { write, tidy, file, world, library, fp, newRun, states } = setup();
+  const start = (page: string, pasted: string) => {
+    const asked = askTidy(world, library, { page, fp: fp(page), pasted }, "zh");
+    assert.ok(asked.ok);
+    const run = newRun();
+    tidyStarted(world, asked.id, run);
+    return { asked, run };
+  };
+  // Nothing on the page but the paste (the page as the paste left it comes along): a plain tidying, as before.
+  write("无标题", `${FRONT}${PASTED}\n`);
+  const only = start("无标题", `${PASTED}\n`);
+  assert.match(only.asked.goal, /they pasted it in and asked you to shape it into a note/);
+  assert.equal(states().find((one) => one.page === "无标题")?.pasted, undefined);
+
+  // A line the user typed under the paste since: a merge, and a version that drops it is held for their look.
+  write("会议", `${FRONT}${PASTED}\n\n我觉得周二太赶了\n`);
+  const typed = start("会议", `${PASTED}\n`);
+  assert.match(typed.asked.goal, /with the words they just pasted into it\. The rest of the page is their own notes/);
+  assert.deepEqual(states().filter((one) => one.page === "会议").map((one) => [one.pasted, one.own]), [[true, 1]]);
+  assert.match(tidy(typed.run, { text: TIDIED }), /Not written: 1 of the user's lines are changed or missing/);
+  assert.equal(file("会议"), `${FRONT}${PASTED}\n\n我觉得周二太赶了\n`, "nothing written over");
+  assert.deepEqual(states().filter((one) => one.page === "会议").map((one) => one.state), ["held"]);
+
+  // Kept word for word: written.
+  const again = start("会议", `${PASTED}\n`);
+  assert.match(tidy(again.run, { text: `${TIDIED}\n我觉得周二太赶了\n` }), /^Written/);
+  assert.match(file("会议"), /我觉得周二太赶了/);
+});
+
 test("a run without a permit writes nothing, and a permit is good for one write", () => {
   const { write, press, tidy, newRun, file } = setup();
   write("无标题", `${PASTED}\n`);

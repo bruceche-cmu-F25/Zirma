@@ -3,13 +3,15 @@ import { getSettings, listOutbound, mailRemindersOn, recordDomainEvent, withDefa
 import { mailReads } from "./sources.ts";
 import { archiveOp, deliverArchive, visibleMail } from "./archive.ts";
 import { deliverStar, favoriteOp, starsOnTheirWay } from "./favorites.ts";
-import { INBOX_MAX, readInbox, unescapeHtml } from "./google.ts";
+import { BODY_VERSION, INBOX_MAX, readInbox, unescapeHtml } from "./google.ts";
+import { tidyText } from "./text.ts";
 import { deliverMail, mailOps, mailWriteTools } from "./write.ts";
 import type { MailCategory, MailDetail, MailMessage, MailSent, MailSnapshot, MailSource, SendInput } from "./types.ts";
 
 export type { MailCategory, MailDetail, MailMessage, MailSent, MailSnapshot, MailSource } from "./types.ts";
 export { deliverStar, type StarInput } from "./favorites.ts";
-export { extractBody, mapMessage, parseAddress, stripHtml, type GmailMessage } from "./google.ts";
+export { extractBody, mapMessage, parseAddress, type GmailMessage } from "./google.ts";
+export { htmlText, tidyText } from "./text.ts";
 export { buildRaw, checkAddress, deliverMail, type SendInput } from "./write.ts";
 
 const MIGRATIONS = [{
@@ -63,6 +65,10 @@ ALTER TABLE mail_messages ADD COLUMN labels_checked_at INTEGER NOT NULL DEFAULT 
 ALTER TABLE mail_sources ADD COLUMN can_modify INTEGER NOT NULL DEFAULT 0 CHECK (can_modify IN (0, 1));
 CREATE INDEX mail_messages_verification ON mail_messages(account, labels_checked_at, id);
 `,
+}, {
+  // Which way the body was read (google.ts BODY_VERSION); 0 = before HTML was parsed, read again on the next passes.
+  id: "mail:6",
+  sql: "ALTER TABLE mail_messages ADD COLUMN body_version INTEGER NOT NULL DEFAULT 0;",
 }];
 
 /** Each account gets a bounded refresh so one slow Gmail account cannot hold up the others. */
@@ -106,7 +112,9 @@ export async function syncMail(world: World, services: ModuleServices, signal?: 
       try {
         const deadline = AbortSignal.timeout(SYNC_TIMEOUT_MS);
         const readSignal = signal ? AbortSignal.any([signal, deadline]) : deadline;
-        result = await readInbox(await google.session(account), known, due, readSignal);
+        const stale = world.db.prepare("SELECT id FROM mail_messages WHERE account = ? AND body_version < ? ORDER BY received_at DESC")
+          .all(account, BODY_VERSION).map((row) => row.id as string);
+        result = await readInbox(await google.session(account), known, due, readSignal, stale);
       } catch (error) {
         if (signal?.aborted) return;
         const reason = (error as Error).message.slice(0, 300);
@@ -123,15 +131,21 @@ export async function syncMail(world: World, services: ModuleServices, signal?: 
       }
       if (signal?.aborted) return;
       withDefaultActor("system", () => world.tx((db) => {
-        const { inbox, unread, starred, important, added, checked } = result;
+        const { inbox, unread, starred, important, added, reread, checked } = result;
         const before = db.prepare("SELECT can_read, can_send, can_modify, error FROM mail_sources WHERE account = ?").get(account);
         const insert = db.prepare(`INSERT INTO mail_messages (account, id, thread_id, from_name, from_email, to_line, subject, snippet, body, attachments,
-          body_incomplete, received_at, unread, important, starred, category) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          body_incomplete, received_at, unread, important, starred, category, body_version) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
           ON CONFLICT(account, id) DO NOTHING`);
         for (const message of added) {
           insert.run(account, message.id, message.threadId, message.from, message.fromEmail, message.to, message.subject, message.snippet, message.body,
             JSON.stringify(message.attachments), Number(message.bodyIncomplete), message.receivedAt, Number(message.unread), Number(message.important),
-            Number(message.starred), message.category);
+            Number(message.starred), message.category, BODY_VERSION);
+        }
+        // A body read again is the same message: only its text changes, so nothing is told as new.
+        const rewrite = db.prepare(`UPDATE mail_messages SET body = COALESCE(?, body), attachments = COALESCE(?, attachments),
+          body_incomplete = COALESCE(?, body_incomplete), body_version = ? WHERE account = ? AND id = ?`);
+        for (const { id, text } of reread) {
+          rewrite.run(text?.body ?? null, text ? JSON.stringify(text.attachments) : null, text ? Number(text.incomplete) : null, BODY_VERSION, account, id);
         }
         const markedOutside = db.prepare(`UPDATE mail_messages SET in_inbox = 0, labels_checked_at = 0 WHERE account = ? AND in_inbox = 1
           AND id NOT IN (SELECT value FROM json_each(?))`).run(account, JSON.stringify([...inbox])).changes;
@@ -182,7 +196,7 @@ function toMessage(row: Record<string, unknown>): MailMessage {
     id: row.id as string, account: row.account as string, threadId: row.thread_id as string,
     from: row.from_name as string, fromEmail: row.from_email as string, subject: row.subject as string,
     // Gmail's snippet comes HTML-escaped ("didn&#39;t") and is kept as it came.
-    snippet: unescapeHtml(row.snippet as string),
+    snippet: tidyText(unescapeHtml(row.snippet as string)).replace(/\s+/g, " "),
     receivedAt: new Date(row.received_at as number).toISOString(), unread: row.unread === 1 && row.read_in_alfred === 0, important: row.important === 1, starred: row.starred === 1,
     inInbox: row.visible_inbox === 1, localSaved: row.local_saved === 1,
     category: row.category as MailCategory, link: gmailLink(row.account as string, row.thread_id as string),

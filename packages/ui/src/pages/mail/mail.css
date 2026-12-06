@@ -124,6 +124,11 @@
 .mail-read a { color: var(--alf); }
 .mail-pick { display: grid; place-items: center; }
 .mail-body { margin: 18px 0; max-width: 72ch; color: var(--copy); line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* The earlier mail a message quotes, and its signature, folded under one quiet button (trim.ts). */
+.mail-trimmed { display: inline-flex; align-items: center; min-height: 28px; margin-top: -6px; padding: 0 10px; border-radius: 999px; background: var(--wash); color: var(--muted); font-size: .75rem; }
+.mail-trimmed:hover { color: var(--ink); }
+.mail-body-rest { margin-top: 12px; color: var(--muted); }
+@media (pointer: coarse) { .mail-trimmed { min-height: 44px; } }
 .mail-back { display: none; }
 /* Drafts and replies. A draft sits under the mail it answers: dashed and in Zirma's colour while Zirma's and only
    a draft, plain when the user's own; what was sent is solid and quiet. */

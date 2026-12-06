@@ -810,7 +810,7 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & {
           "Put words into one of the user's existing pages, when they ask you to (放进这一页 / 加到这页 / 并进去). It is written at once, as one step the user can take back in the page's history, and marked as yours.",
           "`append` (the default) adds your words at the end, or at the end of the part under `under` (a heading of the page, its words). `merge` is only when they ask to fold it into the page's own parts: give the whole page as it should read, every line of theirs kept word for word (you may move them), yours placed under their headings.",
           "Their words are never changed: a write that would drop or change one of their lines is refused, and so is one that says the same thing twice in a row. With a page open, only that page can be written.",
-          "Say exactly what the result says: that it went in, or that it did not and why. Rewriting a whole page is not this: it is the page's own 整理 (Tidy), which shows a draft first.",
+          "Say exactly what the result says: that it went in, or that it did not and why. Rewriting a whole page is not this: it is the page's own 整理 (Tidy), which the user starts on the page: it writes the page, and they can take it back.",
         ].join(" "),
         parameters: Type.Object({
           page: Type.Optional(Type.String({ description: "The page path; leave out for the page the user has open" })),
