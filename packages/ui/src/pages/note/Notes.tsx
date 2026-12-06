@@ -812,7 +812,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
           onTalk={line ? (conversation, run) => line.open(conversation, run) : undefined} />}
         {keptNews?.shown && (
           <div className="nt-whisper" role="status">
-            <span className="nt-dia" aria-hidden="true" /><span className="nt-whisper-text">{t("notes.kept.updated", { title: keptNews.page.split("/").pop()! })}</span>
+            <span className="nt-square" aria-hidden="true" /><span className="nt-whisper-text">{t("notes.kept.updated", { title: keptNews.page.split("/").pop()! })}</span>
             <button type="button" onClick={() => void openPage(keptNews.page)}>{t("notes.kept.look")}</button>
             <button type="button" onClick={() => void undoKept(keptNews)}>{t("notes.undo")}</button>
           </div>

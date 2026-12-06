@@ -24,7 +24,7 @@ export function PageFoot({ previous, next, talks, mentions, onOpen }: {
     {talks && <div className="nt-sec nt-talks" id={TALKS_ID}><h3>{t("notes.talks")}</h3>
       {talks.list.map((one) => (
         <button type="button" key={one.id} className="nt-link-row nt-talk" aria-current={one.id === talks.current ? "true" : undefined} onClick={() => talks.open(one.id)}>
-          <span className="nt-dia" aria-hidden="true" /><span className="nt-talk-title">{one.title}</span>
+          <span className="nt-square" aria-hidden="true" /><span className="nt-talk-title">{one.title}</span>
           {one.how !== "asked" && <span className="nt-how" title={t(one.how === "cited" ? "notes.talks.cited" : "notes.talks.wrote")} aria-label={t(one.how === "cited" ? "notes.talks.cited" : "notes.talks.wrote")}><Icon name={one.how === "cited" ? "link" : "write"} /></span>}
           <span className="nt-ago">{ago(one.updatedAt)}</span>
         </button>
