@@ -1,15 +1,22 @@
-import { defineOp, enqueueOutbound, localeOf, recordDomainEvent, Type, userLocale, type Delivered, type ModuleServices, type Outbound, type World } from "@zirma/module-kit";
+import { defineOp, enqueueOutbound, listOutbound, localeOf, recordDomainEvent, Type, userLocale, type Delivered, type ModuleServices, type Outbound, type World } from "@zirma/module-kit";
 import { changeGmailLabel, MailLabelError } from "./labels.ts";
 
 interface ArchiveInput { account: string; id: string }
 
-const PENDING = `SELECT id AS outbound_id, json_extract(payload, '$.account') AS account, json_extract(payload, '$.id') AS message_id
-  FROM core_outbound WHERE module = 'mail' AND action = 'archive' AND state IN ('queued', 'sending')`;
+/** The archives still on their way to Gmail. */
+const pendingArchives = (world: World): Outbound[] => listOutbound(world, { module: "mail", action: "archive", states: ["queued", "sending"] });
 
-/** Hide pending archives from inbox reads immediately, while retaining Gmail's last known membership.
- * A failed delivery restores that membership even if the subsequent inbox refresh is offline. */
-export const VISIBLE_MAIL = `(SELECT m.*, (m.in_inbox = 1 AND (m.account, m.id) NOT IN
-  (SELECT account, message_id FROM (${PENDING}))) AS visible_inbox FROM mail_messages AS m)`;
+/** The messages as the inbox shows them: one whose archive is still on its way to Gmail is out of the inbox at once
+ * (`visible_inbox`), while Gmail's last known membership is kept, so a failed delivery puts it back even if the next
+ * inbox refresh is offline. `sql` goes where a table would; `pending` is its one parameter, first in the statement. */
+export function visibleMail(world: World): { sql: string; pending: string } {
+  const keys = pendingArchives(world).map((outbound) => { const { account, id } = outbound.payload as ArchiveInput; return [account, id]; });
+  return {
+    sql: `(SELECT m.*, (m.in_inbox = 1 AND NOT EXISTS (SELECT 1 FROM json_each(?) AS p
+      WHERE json_extract(p.value, '$[0]') = m.account AND json_extract(p.value, '$[1]') = m.id)) AS visible_inbox FROM mail_messages AS m)`,
+    pending: JSON.stringify(keys),
+  };
+}
 
 export const archiveOp = defineOp({
   name: "mail.archive",
@@ -23,8 +30,8 @@ export const archiveOp = defineOp({
         LEFT JOIN mail_sources AS s ON s.account = m.account WHERE m.account = ? AND m.id = ?`).get(account, id);
       if (!row) throw new MailLabelError("missing", "This message is no longer in Zirma Mail");
       if (!row.can_read || !row.can_modify) throw new MailLabelError("permission", "Enable Gmail star and archive sync for this account in Settings");
-      const pending = db.prepare(`SELECT outbound_id FROM (${PENDING}) WHERE account = ? AND message_id = ?`).get(account, id);
-      if (pending) return { queued: pending.outbound_id };
+      const pending = pendingArchives(world).find((outbound) => { const given = outbound.payload as ArchiveInput; return given.account === account && given.id === id; });
+      if (pending) return { queued: pending.id };
       if (!row.in_inbox) return { queued: null };
       const subject = (row.subject as string) || id;
       const preview = userLocale(world) === "zh" ? `在 Gmail 中归档「${subject}」` : `Archive “${subject}” in Gmail`;

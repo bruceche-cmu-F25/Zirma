@@ -7,13 +7,13 @@
  * The batch keeps its own books: which file is where. `nextBatchRun` takes the next step when the step before it is
  * over (the module asks the moment a run ends; the clock asks every half minute too). Stopping keeps what is done;
  * taking the batch back puts the pages it made in the trash and takes back what it merged. */
-import { newId, recordDomainEvent, type JobRun, type Migration, type World } from "@zirma/module-kit";
+import { isRunUnfinished, newId, recordDomainEvent, runState, type JobRun, type Migration, type World } from "@zirma/module-kit";
 import { createPage, orderPages, trashPage } from "./domain.ts";
-import type { Library } from "./library.ts";
+import { fingerprint, inZirma, LibraryError, type Library } from "./library.ts";
 import type { Locale } from "./kept-format.ts";
 import { findMaterial } from "./material.ts";
 import { askTidy, closeTidy, tidyStarted, undoTidy } from "./tidy.ts";
-import type { BatchState } from "./types.ts";
+import type { BatchState, UndoBatchAnswer } from "./types.ts";
 
 export const BATCH_MIGRATIONS: Migration[] = [{
   id: "note:8",
@@ -40,6 +40,8 @@ interface Item {
   into: string | null;
   page: string | null;
   permit: string | null;
+  creation?: string;
+  undo?: "done" | "conflict";
   status: "waiting" | "working" | "done" | "held" | "failed" | "kept";
   /** Why it failed: the file is gone, its page could not be made, or the run ended without writing. */
   why?: "gone" | "page" | "run";
@@ -49,6 +51,9 @@ interface Batch { id: string; parent: string; state: "running" | "stopped" | "do
 
 const now = () => new Date().toISOString();
 const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
+const latestCreation = (world: World, page: string) => world.db.prepare(
+  "SELECT id, actor, after, at, undone FROM note_history WHERE page = ? AND kind = 'create' ORDER BY at DESC, rowid DESC LIMIT 1",
+).get(page);
 
 function read(world: World, id: string): Batch | null {
   const row = world.db.prepare("SELECT * FROM note_batch WHERE id = ?").get(id);
@@ -65,7 +70,7 @@ export type StartBatch = { ok: true; id: string } | { ok: false; reason: "gone" 
  * file into; otherwise a page named `title` is made under `parent`. Files the library has not read are kept unread
  * (`kept`). One batch at a time on a page: files put on a page whose batch is still going join its queue. */
 export function startBatch(world: World, library: Library, input: { parent: string; items: ReadonlyArray<{ path: string; title: string; into?: string | null }> }): StartBatch {
-  if (input.parent.startsWith("zirma_notes")) return { ok: false, reason: "zirma" };
+  if (inZirma(input.parent)) return { ok: false, reason: "zirma" };
   // "": the top level (the line about it is on Recent); else a page of the user's that is there.
   if (input.parent && !library.read(input.parent) && !library.list().some((page) => page.id === input.parent)) return { ok: false, reason: "gone" };
   if (!input.items.length) return { ok: false, reason: "empty" };
@@ -98,12 +103,13 @@ export function startBatch(world: World, library: Library, input: { parent: stri
 /** Where the file being worked on stands, from its tidying (tidy.ts `note_tidy`): still going, or how it ended. */
 function settle(world: World, item: Item): void {
   if (item.status !== "working" || !item.permit) return;
-  const row = world.db.prepare("SELECT t.state, t.run, r.state AS run_state FROM note_tidy t LEFT JOIN core_runs r ON r.id = t.run WHERE t.id = ?").get(item.permit);
+  const row = world.db.prepare("SELECT state, run FROM note_tidy WHERE id = ?").get(item.permit);
   if (!row) { item.status = "failed"; item.why = "run"; return; }
   if (row.state === "done") item.status = "done";
   else if (row.state === "held") item.status = "held";
   else if (row.state === "closed") { item.status = "failed"; item.why = "run"; }
-  else if (row.run && row.run_state && !["queued", "running", "waiting_permission", "waiting_input", "cancelling"].includes(row.run_state as string)) { item.status = "failed"; item.why = "run"; }
+  // Its run ended without writing.
+  else if (row.run && runState(world, row.run as string) !== null && !isRunUnfinished(world, row.run as string)) { item.status = "failed"; item.why = "run"; }
 }
 
 /** The next step of every running batch: books what the step before it came to, then starts the next file's
@@ -145,6 +151,7 @@ function beginItem(world: World, library: Library, libraryId: string, batch: Bat
   else if (!item.page || !library.read(item.page)) {
     try {
       item.page = createPage(world, library, { parent: batch.parent || null, title: item.title, text: `![[${nameOf(item.path)}]]\n`, actor: "alfred" }).id;
+      item.creation = latestCreation(world, item.page)?.id as string | undefined;
       if (batch.parent) placeInOrder(world, batch);
     } catch { item.status = "failed"; item.why = "page"; write(world, batch); return null; }
   }
@@ -200,7 +207,8 @@ export function stopBatch(world: World, id: string): { ok: true; run: string | n
   if (!batch || batch.state !== "running") return { ok: false };
   const working = batch.items.find((item) => item.status === "working");
   let run: string | null = null;
-  if (working?.permit) {
+  if (working) settle(world, working);
+  if (working?.permit && working.status === "working") {
     run = (world.db.prepare("SELECT run FROM note_tidy WHERE id = ?").get(working.permit)?.run as string | null | undefined) ?? null;
     closeTidy(world, working.permit);
     working.status = "waiting";
@@ -226,23 +234,59 @@ export function resumeBatch(world: World, id: string): { ok: boolean } {
   return { ok: true };
 }
 
-/** Takes the batch back: the pages it made go to the trash (they can be put back from there), what it merged into
- * pages of the user's is taken back; the files stay where they are. Answers how many pages went. */
-export function undoBatch(world: World, library: Library, id: string, onMoved?: (from: string, to: string) => void): { ok: true; pages: number } | { ok: false } {
+/** Undo one item. Only trash a page that is still the batch's, at the version it left. */
+function undoItem(world: World, library: Library, item: Item, onMoved?: (from: string, to: string) => void): "done" | "trashed" | "conflict" {
+  const permit = item.permit ? world.db.prepare("SELECT state, entry, renamed, fp, at FROM note_tidy WHERE id = ?").get(item.permit) : undefined;
+  if (permit?.state === "held" && item.permit) closeTidy(world, item.permit);
+  if (item.into) {
+    if (item.permit && (permit?.state === "done" || permit?.entry || permit?.renamed)) {
+      return undoTidy(world, library, item.permit, onMoved, { includeClosed: true }).ok ? "done" : "conflict";
+    }
+    return !permit && (item.status === "done" || item.status === "held") ? "conflict" : "done";
+  }
+  if (!item.page) return "done";
+  const original = item.creation ? world.db.prepare("SELECT page FROM note_history WHERE id = ?").get(item.creation) : undefined;
+  if (original && original.page !== item.page) return "conflict"; // The user moved this page.
+  const read = library.read(item.page);
+  if (!read) return "done";
+  const creation = latestCreation(world, item.page);
+  if (!creation || creation.actor !== "alfred" || creation.undone || typeof creation.after !== "string") return "conflict";
+  // An older batch has no creation id. Its permit's original fingerprint can still identify the batch's initial page.
+  if (item.creation ? item.creation !== creation.id : !permit || fingerprint(creation.after) !== permit.fp || String(creation.at) > String(permit.at)) return "conflict";
+  const edit = permit?.entry ? world.db.prepare("SELECT after, undone FROM note_history WHERE id = ? AND page = ?").get(permit.entry, item.page) : undefined;
+  if (permit?.entry && !edit) return "conflict";
+  if (read.text !== (edit && !edit.undone ? edit.after : creation.after)) return "conflict";
+  trashPage(world, library, item.page, { pageOnly: true });
+  return "trashed";
+}
+
+/** Retry only the items that could not be undone; earlier successes are kept even after a restart. */
+export function undoBatch(world: World, library: Library, id: string, onMoved?: (from: string, to: string) => void): UndoBatchAnswer {
   const batch = read(world, id);
   if (!batch || batch.state === "undone" || batch.state === "closed" || batch.state === "running") return { ok: false };
+  // A stopped queue cannot resume once undo has begun, even if the node stops between items.
+  batch.state = "done";
+  write(world, batch);
   let pages = 0;
-  for (const item of batch.items) {
-    if (item.into) { if (item.permit && item.status === "done") undoTidy(world, library, item.permit, onMoved); continue; }
-    if (!item.page) continue;
-    try { trashPage(world, library, item.page); pages++; } catch { /* already gone */ }
+  for (const item of [...batch.items].reverse()) {
+    if (item.undo === "done") continue;
+    try {
+      const answer = undoItem(world, library, item, onMoved);
+      if (answer === "trashed") pages++;
+      item.undo = answer === "conflict" ? "conflict" : "done";
+    } catch (error) {
+      // Already gone is what undo wanted; anything else (a disk that refused) is not undone, and says so.
+      item.undo = error instanceof LibraryError && error.code === "not_found" ? "done" : "conflict";
+    }
+    write(world, batch);
   }
-  batch.state = "undone";
+  const conflicts = batch.items.filter((item) => item.undo === "conflict").map((item) => item.title);
+  batch.state = conflicts.length ? "done" : "undone";
   world.tx(() => {
     write(world, batch);
-    recordDomainEvent(world, { kind: "note.batch_undone", subject: `note:${batch.parent}`, actor: "user", payload: { page: batch.parent, pages } });
+    recordDomainEvent(world, { kind: conflicts.length ? "note.batch_undo_partial" : "note.batch_undone", subject: `note:${batch.parent}`, actor: "user", payload: { page: batch.parent, pages, conflicts: conflicts.length } });
   });
-  return { ok: true, pages };
+  return conflicts.length ? { ok: false, pages, conflicts } : { ok: true, pages };
 }
 
 /** The batches a device shows a line for, on their course's page: running, stopped, or done in the last hour. */
@@ -250,7 +294,7 @@ export function undoBatch(world: World, library: Library, id: string, onMoved?: 
 export function retryItem(world: World, id: string, index: number): { ok: boolean } {
   const batch = read(world, id);
   const item = batch?.items[index];
-  if (!batch || !item || item.status !== "failed" || batch.state === "closed" || batch.state === "undone") return { ok: false };
+  if (!batch || !item || item.status !== "failed" || item.undo || batch.state === "closed" || batch.state === "undone") return { ok: false };
   item.status = "waiting";
   item.permit = null;
   delete item.why;
@@ -264,7 +308,9 @@ export function retryItem(world: World, id: string, index: number): { ok: boolea
 
 export function batchStates(world: World): BatchState[] {
   const since = new Date(Date.now() - 3600_000).toISOString();
-  const rows = world.db.prepare("SELECT id FROM note_batch WHERE state IN ('running', 'stopped') OR (state = 'done' AND at > ?) ORDER BY at").all(since);
+  const rows = world.db.prepare(`SELECT id FROM note_batch WHERE state IN ('running', 'stopped') OR (state = 'done' AND (
+    at > ? OR EXISTS (SELECT 1 FROM json_each(items) WHERE json_extract(value, '$.undo') = 'conflict')
+  )) ORDER BY at`).all(since);
   return rows.map((row) => {
     const batch = read(world, row.id as string)!;
     const index = batch.items.findIndex((item) => item.status === "working");
@@ -277,7 +323,7 @@ export function batchStates(world: World): BatchState[] {
       ...counts(batch),
       held: batch.items.filter((item) => item.status === "held").length,
       pages: batch.items.map((item) => item.page).filter((page): page is string => !!page),
-      items: batch.items.map((item) => ({ title: item.title, file: nameOf(item.path), page: item.page, merge: !!item.into, status: item.status, ...(item.why ? { why: item.why } : {}) })),
+      items: batch.items.map((item) => ({ title: item.title, file: nameOf(item.path), page: item.page, merge: !!item.into, status: item.status, ...(item.why ? { why: item.why } : {}), ...(item.undo ? { undo: item.undo } : {}) })),
     };
   });
 }

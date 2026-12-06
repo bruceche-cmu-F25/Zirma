@@ -4,17 +4,18 @@
 import type { Node as PmNode } from "prosemirror-model";
 import { Plugin, PluginKey } from "prosemirror-state";
 import { Decoration, DecorationSet, type EditorView, type NodeView } from "prosemirror-view";
-import { readableBlock, wordsKey } from "@zirma/module-notes/markdown";
+import { isImageName, readableBlock, splitImageLabel, wordsKey } from "@zirma/module-notes/markdown";
 import { nodeToBlock, schema } from "./schema.ts";
 import { t } from "../../i18n/index.ts";
 import type { NotesAddresses } from "./addresses.ts";
 import { failureWhy } from "../../failure.ts";
 import { fileTarget } from "./study.ts";
+import { ImageView, type ImageSource } from "./ImageView.ts";
+import { drawMath, inlineMath } from "./math.ts";
 
-const IMAGE = /\.(png|jpe?g|gif|webp|avif|bmp)$/i;
 /** A file, not a page: a name with an extension other than `.md`. */
 const FILE = /\.(?!md$)[A-Za-z0-9]{1,8}$/;
-const IMAGE_MD = /^!\[([^\]]*)\]\(\s*<?([^)\s>]+)>?(?:\s+["'(][^)]*)?\)$/;
+const IMAGE_MD = /^!\[((?:\\.|[^\\\]])*)\](\(\s*(?:<([^<>\n]+)>|([^)\s>]+))(?:\s+["'(].*)?\s*\))$/;
 const URL_RAW = /^<?(https?:\/\/[^\s<>]+)>?$/i;
 const BREAK = /^(?: {2,}|\\)\r?\n$/;
 const CLIP = "M14.5 9.5 9.6 14.4a3 3 0 0 1-4.2-4.2l5.6-5.6a2 2 0 0 1 2.8 2.8L8.3 12.9a1 1 0 0 1-1.4-1.4l4.6-4.6";
@@ -37,17 +38,36 @@ const pathUrl = (path: string, page: string) => `/api/notes/file?path=${encodeUR
 export const linkName = (target: string) => target.split(/[#^]/)[0].trim();
 export const isFileName = (name: string) => FILE.test(name);
 
-function picture(src: string, alt: string): HTMLElement {
-  const wrap = document.createElement("span");
-  wrap.className = "nt-embed";
-  const img = document.createElement("img");
-  img.src = src;
-  img.alt = alt;
-  img.loading = "lazy";
-  img.draggable = false;
-  img.addEventListener("error", () => { wrap.classList.add("nt-broken"); wrap.textContent = alt; });
-  wrap.append(img);
-  return wrap;
+const sizedLabel = (alt: string, width: number | null) => width === null ? alt : alt ? `${alt}|${width}` : String(width);
+
+function imageSource(node: PmNode, page: string): ImageSource | null {
+  if (node.type === schema.nodes.wiki && node.attrs.embed) {
+    const target = node.attrs.target as string;
+    const name = linkName(target);
+    if (!isImageName(name)) return null;
+    const { alt, width } = splitImageLabel(node.attrs.alias ?? "");
+    return {
+      src: fileUrl(name, page), alt: alt || name, width,
+      resize: (next) => ({ ...node.attrs, raw: "", alias: sizedLabel(alt, next) || null }),
+    };
+  }
+  if (node.type !== schema.nodes.atom) return null;
+  const match = IMAGE_MD.exec(node.attrs.raw);
+  if (!match) return null;
+  const [, label, destination, enclosed, bare] = match;
+  const url = enclosed ?? bare;
+  const { alt, width } = splitImageLabel(label);
+  return {
+    src: /^https?:\/\//i.test(url) ? url : pathUrl(url, page), alt: alt || url, width,
+    resize: (next) => ({ raw: `![${sizedLabel(alt, next)}]${destination}` }),
+  };
+}
+
+export function embedView(node: PmNode, context: PageContext, view: EditorView, getPos: () => number | undefined): NodeView {
+  const read = (current: PmNode) => imageSource(current, context.page);
+  const image = read(node);
+  if (image) return new ImageView(image, read, view, getPos);
+  return node.type === schema.nodes.wiki ? new WikiView(node, context) : new AtomView(node);
 }
 
 /** Zirma's mark (the small four-point star), drawn. */
@@ -69,14 +89,13 @@ function fileChip(href: string, name: string): HTMLElement {
 
 /** `[[page]]`, `[[page|alias]]`, `![[picture.png]]`, `![[file.pdf]]`, and `[[file.pdf#page=12|p.12]]`: where a line
  * from a file came from (notes-study.md 3.2), a small `p.12` that opens that page's words. */
-export class WikiView implements NodeView {
+class WikiView implements NodeView {
   dom: HTMLElement;
   constructor(node: PmNode, context: PageContext) {
     const { target, alias, embed } = node.attrs as { target: string; alias: string | null; embed: boolean };
     const name = linkName(target);
     const file = fileTarget(target);
-    if (embed && IMAGE.test(name)) this.dom = picture(fileUrl(name, context.page), alias ?? name);
-    else if (file && !embed) {
+    if (file && !embed) {
       const chip = document.createElement("a");
       chip.className = "nt-pn";
       chip.dataset.target = target;
@@ -104,9 +123,10 @@ export class WikiView implements NodeView {
       }
     } else {
       const link = document.createElement("a");
-      link.className = `nt-wiki${embed ? " nt-embed-page" : ""}${context.exists(name) ? "" : " nt-missing"}`;
+      // `[[#小标题]]`: a heading of this page, never a page that is missing; it reads as the heading's words.
+      link.className = `nt-wiki${embed ? " nt-embed-page" : ""}${!name || context.exists(name) ? "" : " nt-missing"}`;
       link.dataset.target = target;
-      link.textContent = alias ?? target;
+      link.textContent = alias ?? (name ? target : target.replace(/^#/, ""));
       this.dom = link;
     }
   }
@@ -115,14 +135,12 @@ export class WikiView implements NodeView {
 }
 
 /** Something kept as written: a picture (`![](…)`), a bare address (a link), a line break, or the source itself. */
-export class AtomView implements NodeView {
+class AtomView implements NodeView {
   dom: HTMLElement;
-  constructor(node: PmNode, context: PageContext) {
+  constructor(node: PmNode) {
     const raw = node.attrs.raw as string;
-    const image = IMAGE_MD.exec(raw);
     const address = URL_RAW.exec(raw);
-    if (image) this.dom = picture(/^https?:\/\//i.test(image[2]) ? image[2] : pathUrl(image[2], context.page), image[1] || image[2]);
-    else if (address) {
+    if (address) {
       const link = document.createElement("a");
       link.className = "nt-link";
       link.href = address[1];
@@ -130,7 +148,15 @@ export class AtomView implements NodeView {
       link.textContent = address[1];
       this.dom = link;
     } else if (BREAK.test(raw)) this.dom = document.createElement("br");
-    else {
+    else if (inlineMath(raw)) {
+      // A formula in a line, drawn; its source in the tooltip and in the file.
+      const { tex, display } = inlineMath(raw)!;
+      const span = document.createElement("span");
+      span.className = "nt-math-inline";
+      span.title = raw;
+      drawMath(span, tex, display);
+      this.dom = span;
+    } else {
       const span = document.createElement("span");
       span.className = "nt-atom";
       span.title = raw;

@@ -4,14 +4,15 @@
  * another to put it under (holding ⌥, to merge them). A category's ⋯ adds one under it, renames, merges or removes it. */
 import { useEffect, useRef, useState, type CSSProperties, type DragEvent, type ReactNode } from "react";
 import type { Area } from "@zirma/protocol";
+import type { LinkOp } from "@zirma/module-links/types";
 import { MAX_TOPIC_DEPTH, topicDepth } from "@zirma/module-links/tree";
 import type { Tree } from "./linkTree.ts";
-import { useOp } from "./linkControls.tsx";
 import { Pop } from "../../shell/Pop.tsx";
 import { Icon, type IconName } from "../../shell/icons.tsx";
 import { Select } from "../../shell/Select.tsx";
 import { t } from "../../i18n/index.ts";
 import "../../shell/side-tree.css";
+import { useRun } from "../../shell/useRun.ts";
 
 export const DRAG_LINK = "application/x-zirma-link";
 const DRAG_TOPIC = "application/x-zirma-topic";
@@ -20,7 +21,7 @@ export function TreeNav({ tree, areas, counts, node, open, searching, inApp, onP
   tree: Tree; areas: Area[]; counts: Map<string, number>; node: string; open: ReadonlySet<string>; searching: boolean; inApp?: boolean;
   onPick(node: string): void; onToggle(node: string): void; onDropLink(id: string, node: string): void; onError(problem: unknown): void; onSaid(message: string): void;
 }) {
-  const { busy, run } = useOp(onError);
+  const { busy, run } = useRun<LinkOp>(onError);
   const [menu, setMenu] = useState<string | null>(null);
   const [naming, setNaming] = useState<{ node: string; mode: "rename" | "child" } | null>(null);
   const [merging, setMerging] = useState<string | null>(null);

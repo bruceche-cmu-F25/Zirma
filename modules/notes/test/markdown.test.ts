@@ -3,7 +3,28 @@
  * shows it; what the editor cannot draw is never rewritten. Every sample is a made-up note. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { assignSources, blanksBefore, findTask, taskRef, wordsKey, comparable, compose, fitDepths, parsePage, readBlocks, setProperty, writeBlocks, type Block, type EditBlock, type Inline } from "../src/markdown/index.ts";
+import { assignSources, blanksBefore, findTask, taskRef, wordsKey, comparable, compose, fitDepths, parsePage, readBlocks, readableBlock, setProperty, writeBlocks, type Block, type EditBlock, type Inline } from "../src/markdown/index.ts";
+
+test("picture sizes stay in Markdown and out of the displayed words", () => {
+  const text = "![[photo.png|240]] ![[chart.png|Chart|180x120]] [[2026|2026]]";
+  const [block] = readBlocks(text);
+  assert.equal(readableBlock(block), "photo.png Chart 2026");
+  assert.equal(writeBlocks([block]).trim(), text);
+});
+
+test("resized images in a table round trip with their pipe escaped in the file", () => {
+  const original = parsePage("| Picture | Image |\n| --- | --- |\n| ![[photo.png]] | ![Chart](chart.png) |\n");
+  const table = original.blocks[0].block;
+  assert.equal(table.kind, "table");
+  table.rows[1] = [
+    [{ t: "wiki", target: "photo.png", alias: "240", embed: true, raw: "![[photo.png|240]]" }],
+    [{ t: "atom", raw: "![Chart|180](chart.png)" }],
+  ];
+  const saved = compose(original, [table]);
+  assert.ok(saved.ok);
+  assert.match(saved.text, /!\[\[photo\.png\\\|240\]\] \| !\[Chart\\\|180\]\(chart\.png\)/);
+  assert.deepEqual(readBlocks(saved.text), [table]);
+});
 
 const OBSIDIAN = `---
 icon: book

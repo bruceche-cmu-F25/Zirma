@@ -12,15 +12,6 @@
 @keyframes nt-tidy-pulse { 0%, 100% { opacity: .25; } 50% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .nt-tidy-busy::after { animation: none; } }
 /* How it tidies: the user's own text, in the notes' settings and in a pop-up from the line above. */
-.nt-rules { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-.nt-sheet > .nt-rules { padding: 14px 16px 16px; overflow: auto; }
-.nt-sheet > .nt-rules > label { display: none; }
-.nt-rules label { font-size: .875rem; }
-.nt-rules textarea { width: 100%; min-height: 12em; resize: vertical; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--ink); font: inherit; font-size: .8125rem; line-height: 1.6; }
-.nt-rules-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
-.nt-rules-foot p { flex: 1 1 14em; min-width: 0; margin: 0; color: var(--muted); font-size: .75rem; }
-.set-notes-rules { display: block; }
-.set-notes-rules .nt-rules label { color: var(--ink); }
 
 /* Lines that came from a file (docs/design/notes-study.md 3.2): a shade lighter, a bar on the left (amber for one that
    says the file disagrees), and the source as a small `p.12`. "Only mine" folds them away. */
@@ -84,6 +75,7 @@
 /* "Import" (notes-study.md 4.2): files, web addresses, where the pages go. */
 .ev-edit.nt-import { width: min(520px, 100%); }
 .nt-import-lab { display: block; margin-top: 4px; color: var(--muted); font-size: .75rem; }
+.nt-connect-intro { margin: 0; color: var(--copy); font-size: .8125rem; line-height: 1.5; }
 .nt-import-files { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .nt-import-files > span { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; height: 26px; padding: 0 8px; border-radius: 7px; background: var(--wash); color: var(--ink); font-size: .8125rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .nt-import-files > span svg { flex: none; width: 13px; height: 13px; color: var(--muted); }
@@ -114,7 +106,7 @@
 .nt-queue-items { flex: 1 1 100%; display: grid; gap: 2px; margin: 6px 0 0; padding: 6px 0 0; border-top: 1px solid var(--line-soft); list-style: none; }
 .nt-queue-items li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-height: 28px; font-size: .8125rem; }
 .nt-queue-state { flex: none; min-width: 4.5em; color: var(--muted); font-size: .75rem; }
-.nt-queue-items li[data-status="failed"] .nt-queue-state { color: var(--bad, #c0392b); }
+.nt-queue-items li[data-status="failed"] .nt-queue-state { color: var(--now, #c0392b); }
 .nt-queue-items li[data-status="held"] .nt-queue-state, .nt-queue-items li[data-status="working"] .nt-queue-state { color: var(--alf); }
 .nt-queue-name { flex: 1 1 8em; min-width: 0; padding: 0; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; overflow-wrap: anywhere; }
 button.nt-queue-name { cursor: pointer; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
@@ -135,3 +127,18 @@ button.nt-queue-name { cursor: pointer; text-decoration: underline; text-decorat
 .nt-node[data-choosing][data-chosen] .nt-node-main::before { background: var(--alf) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M3.5 7.2l2.3 2.3 4.7-4.9' fill='none' stroke='white' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 14px no-repeat; box-shadow: none; }
 .nt-connect-bar .nt-connect-name, .nt-connect-bar .nt-connect-name:hover { height: auto; background: none; box-shadow: none; }
 .nt-connect-bar .nt-connect-name:focus-visible { outline: 2px solid var(--alf); outline-offset: 2px; border-radius: 6px; }
+/* Words on tidying or explaining written before v0.4 (writing-style.md §0.6): a row each, read and removed in place. */
+.set-notes-old .nt-old-text { grid-column: 1 / -1; grid-row: 3; margin: 10px 0 0; padding: 10px 12px; max-height: 18em; overflow: auto; border-radius: 10px; background: var(--wash); color: var(--copy); font: inherit; font-size: .8125rem; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.set-button.danger { background: var(--now); color: #fff; box-shadow: none; }
+.nt-old-said { padding: 8px 2px; }
+/* Narrow: the buttons under the name, the words under the buttons. */
+@container page (max-width: 600px) {
+  .set-row.set-notes-old { grid-template-columns: minmax(0, 1fr); }
+  .set-notes-old .set-end { grid-column: 1; grid-row: 3; justify-content: flex-start; margin-top: 8px; }
+  .set-notes-old .nt-old-text { grid-row: 4; }
+}
+
+/* The ways to start a page (StartSettings.tsx): one line each, its delete beside it, the add row at the foot. */
+.set-starters-head { border-bottom: 0; padding-bottom: 2px; }
+.set-starters .starter-line { grid-template-columns: minmax(0, 1fr) auto; }
+.set-starters .area-name { font-weight: 400; }

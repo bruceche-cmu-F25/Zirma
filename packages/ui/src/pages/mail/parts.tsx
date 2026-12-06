@@ -84,7 +84,8 @@ export interface WatchProps { watching: boolean; pending: boolean; onChange(on: 
 
 /** "Remind me when they write": the sender joins the reminders' list (docs/design/reminders.md §5). */
 export function WatchButton({ watching, pending, onChange }: WatchProps) {
-  return watching
-    ? <button type="button" className="ghost small mail-watch" aria-pressed="true" disabled={pending} title={t("rem.mail.unwatch")} onClick={() => onChange(false)}><Icon name="check" />{t("rem.mail.watching")}</button>
-    : <button type="button" className="ghost small mail-watch" aria-pressed="false" disabled={pending} onClick={() => onChange(true)}>{t("rem.mail.watch")}</button>;
+  return <button type="button" className="mail-message-action mail-watch" aria-pressed={watching} disabled={pending}
+    title={watching ? t("rem.mail.unwatch") : undefined} onClick={() => onChange(!watching)}>
+    <Icon name="bell" />{t(watching ? "rem.mail.watching" : "rem.mail.watch")}
+  </button>;
 }

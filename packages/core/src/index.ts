@@ -20,7 +20,7 @@ export {
 } from "./events.ts";
 export {
   submitRun, claimNextRun, heartbeatRun, finishRun, requestCancel, resumeRun, sweepRuns, interruptOrphanedRuns,
-  getRun, isRunUnfinished, listRuns, conversationRuns, listAutomationRuns, conversationBefore, againRun, useVersion, runAfter, runBranches, againable, versionsOf, RunError, RUN_LEASE_MS, openRequest, answerRequest, runAnswers, PERMISSION_ANSWERS,
+  getRun, isRunUnfinished, runState, listRuns, conversationRuns, listAutomationRuns, conversationBefore, againRun, useVersion, runAfter, runBranches, againable, versionsOf, RunError, RUN_LEASE_MS, openRequest, answerRequest, runAnswers, PERMISSION_ANSWERS,
   type Run, type RunOutcome, type RunRequest, type RunState, type SubmitRunInput, type ViewContext, type Scope, SCOPE_PAGES, runScope, viewContext,
 } from "./runs.ts";
 export {
@@ -28,6 +28,7 @@ export {
   sessionRoot, recordCommit, recordPublished, SPEEDS,
   type Conversation, type ThinkingLevel, type SessionWorktree, type Speed,
 } from "./conversations.ts";
+export { actingTurn, conversationsAbout, followRefs, recordRef, refOf, REF_HOWS, type RefHow, type ThingConversation } from "./refs.ts";
 export { searchChats, readChat, conversationWords, recallTerms, RECALL_LIMIT, type ChatHit, type ChatLine, type ChatPart, type ChatTurn } from "./recall.ts";
 export { saidHere, userSaid, plainSaid, QUOTE_MIN, type SaidHere } from "./said.ts";
 export {
@@ -48,20 +49,21 @@ export {
   openProposal, getProposal, listOpenProposals, acceptProposal, declineProposal, supersedeProposal, markRevising, amendProposal, expireProposals, ProposalStateError, PROPOSAL_TTL_MS,
   type Proposal, type ProposalState, type ProposalStep,
 } from "./proposals.ts";
-export { getSettings, updateSettings, userLocale, localeOf, LOCALES, LOCALE_TAGS, localeTag, acceptLanguage, SettingsError, MAX_VOICE_WORDS, DEFAULT_ASSISTANT_NAME, assistantNameOf, dropCharacter, mailRemindersOn, EVENT_REMINDER_MINUTES, TODO_REMINDER_MINUTES, MAX_REMINDER_SENDERS, type ReminderSettings, type Locale, type PageLayout, type UserSettings, type VoiceSettings } from "./settings.ts";
+export { getSettings, updateSettings, userLocale, savedLocale, localeOf, LOCALES, LOCALE_TAGS, localeTag, acceptLanguage, SettingsError, MAX_VOICE_WORDS, DEFAULT_ASSISTANT_NAME, assistantNameOf, dropCharacter, mailRemindersOn, EVENT_REMINDER_MINUTES, TODO_REMINDER_MINUTES, MAX_REMINDER_SENDERS, type ReminderSettings, type Locale, type PageLayout, type UserSettings, type VoiceSettings } from "./settings.ts";
 export {
   createAutomation, updateAutomation, deleteAutomation, getAutomation, listAutomations, fireDueAutomations, runAutomationNow, ensureTemplates, firingContext,
   latestSlot, nextSlot, automationName, automationGoal, AutomationError, AUTOMATION_TEMPLATES, CATCH_UP_MS,
   type Automation, type AutomationView, type AutomationTemplate, type AutomationPatch, type NewAutomation, type Schedule,
 } from "./automations.ts";
 export { RETRY_AFTER_MS, FAILED_STREAK, scheduledAttempt } from "./automation-retries.ts";
-export { listProjects, getProject, addProject, createProject, defaultProjectParent, newProjectFolder, discardProjectFolder, trustProject, removeProject, ProjectError, type ProjectErrorCode, PROJECT_ID, SESSION_MODES, type Project, type SessionMode } from "./projects.ts";
+export { listProjects, getProject, findProject, addProject, createProject, defaultProjectParent, newProjectFolder, discardProjectFolder, trustProject, removeProject, ProjectError, type ProjectErrorCode, PROJECT_ID, SESSION_MODES, type Project, type SessionMode } from "./projects.ts";
 export { listDevices, pairDevice, deviceForToken, revokeDevice, requestDevAccess, setDeviceScope, hashToken, DeviceError, DEVICE_KINDS, DEVICE_SCOPES, type Device, type DeviceKind, type DeviceScope } from "./devices.ts";
 export {
   addFile, getFile, listRunFiles, dropUnattachedFiles, fileName, FileError, FILE_KINDS, FILE_ID, MAX_FILES_PER_RUN, type FileInfo, type FileKind,
 } from "./files.ts";
 export { simpleCommand, commandAllowed, normalizeCommand, listCommandGrants, grantCommand, revokeCommand, type CommandGrant } from "./shell.ts";
 export { defaultSecretStore, fileStore, keychainStore, type SecretStore } from "./secrets.ts";
+export { readJsonFile } from "./json-file.ts";
 export { adoptLegacyEnv, carryingOver, LEGACY_NAMES, legacyKeychainServices } from "./legacy.ts";
 export { currentStage, stageDataDir, dataDirFor, portFor, keychainServiceFor, agentLabelFor, checkStage, type Stage } from "./stage.ts";
 export { tidyWorld, OUTPUT_DAYS, COMMAND_DAYS, type Upkeep } from "./upkeep.ts";

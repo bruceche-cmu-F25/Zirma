@@ -6,7 +6,7 @@
   background: var(--raise);
   border: 1px solid var(--line);
   border-radius: 10px;
-  box-shadow: 0 3px 14px #0002;
+  box-shadow: var(--shadow);
   user-select: none;
 }
 .selection-buttons { display: flex; flex-wrap: wrap; }

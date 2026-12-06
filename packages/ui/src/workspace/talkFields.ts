@@ -4,7 +4,12 @@ import { createContext, useContext, useLayoutEffect, type RefObject } from "reac
 export interface TalkFields {
   bar: HTMLTextAreaElement | null;
   composer: HTMLTextAreaElement | null;
+  /** How words and files are put in each field by something else (a page's ways to start it, files dropped on it). */
+  bring?: Partial<Record<"bar" | "composer", (input: Brought) => void>>;
 }
+
+/** Words to put in a field (in place of what is there), files to attach, or both. */
+export interface Brought { text?: string; files?: readonly File[] }
 
 /** The workspace keeps them, so that whatever puts the cursor where Zirma is talked to (⌘J, the Mac app's hotkey)
  * asks the workspace rather than searching the document for a class name. Null outside a workspace (the figure's
@@ -13,12 +18,16 @@ export const TalkFieldsContext = createContext<RefObject<TalkFields> | null>(nul
 
 /** Puts a component's field among the workspace's while it is mounted. In a layout effect, so the field is there
  * by the frame after the one that drew it; after every commit, because the element is the component's to swap. */
-export function useTalkField<K extends keyof TalkFields>(kind: K, field: RefObject<TalkFields[K]>): void {
+export function useTalkField<K extends "bar" | "composer">(kind: K, field: RefObject<TalkFields[K]>, bring?: (input: Brought) => void): void {
   const fields = useContext(TalkFieldsContext);
   useLayoutEffect(() => {
     const element = field.current;
     if (!fields || !element) return;
     fields.current[kind] = element;
-    return () => { if (fields.current[kind] === element) fields.current[kind] = null; };
+    if (bring) fields.current.bring = { ...fields.current.bring, [kind]: bring };
+    return () => {
+      if (fields.current[kind] === element) fields.current[kind] = null;
+      if (bring && fields.current.bring?.[kind] === bring) fields.current.bring = { ...fields.current.bring, [kind]: undefined };
+    };
   });
 }

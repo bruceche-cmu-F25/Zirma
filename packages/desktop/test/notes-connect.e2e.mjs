@@ -4,21 +4,18 @@
  * question asked there, and every later one in that conversation, carries it; the conversation is saved as a new page
  * of the user's through a card, written in the background, opened from its line. The model is a stand-in. */
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
-import { chromium } from "playwright-core";
 import { updateSettings } from "@zirma/core";
 import { connectStates, createNotesModule, indexLibrary } from "@zirma/module-notes";
-import { createHttpServer, openHome } from "@zirma/server";
 import { hostModules } from "../../server/src/module-host.ts";
+import { chrome, throwawayWorld } from "./browser.mjs";
 
 const WORDS = {
-  en: { chosen: /^2 pages chosen$/, cancel: "Cancel", go: "Connect", withKids: "Connect (with the pages under it)", hint: /Or press Connect on the left and pick pages/, label: /^Connect: ML · 4 pages$/, labelTwo: /^Connect: ML · 2 pages$/, short: /^Connect · 4 pages$/, shortTwo: /^Connect · 2 pages$/, retry: "Try again", overview: "Give me the overview",
+  en: { chosen: /^2 pages chosen$/, cancel: "Cancel", go: "Connect", withKids: "Look at these pages with Zirma", label: /^Connect: ML · 4 pages$/, labelTwo: /^Connect: ML · 2 pages$/, retry: "Try again", overview: "Give me the overview",
     save: "Save as a page", name: "ML · outline", saveBtn: "Save", saved: /^Saved: ML · outline$/, open: "Open", end: "Leave", nextAsk: /Ask below/, nextSave: /Keep asking below/, chatTitle: "Connect: ML" },
-  zh: { chosen: /^已选 2 页$/, cancel: "取消", go: "规整", withKids: "规整（连同下面的页）", hint: /也可以点左边的「规整」，挑几页/, label: /^规整：ML · 4 页$/, labelTwo: /^规整：ML · 2 页$/, short: /^规整 · 4 页$/, shortTwo: /^规整 · 2 页$/, retry: "再试一次", overview: "先讲个大概",
+  zh: { chosen: /^已选 2 页$/, cancel: "取消", go: "规整", withKids: "和 Zirma 一起看这几页", label: /^规整：ML · 4 页$/, labelTwo: /^规整：ML · 2 页$/, retry: "再试一次", overview: "先讲个大概",
     save: "存成一页", name: "ML · 体系", saveBtn: "存", saved: /^存好了：ML · 体系$/, open: "打开", end: "退出规整", nextAsk: /在下面问一句/, nextSave: /接着在下面问/, chatTitle: "规整：ML" },
 };
 
@@ -27,15 +24,14 @@ const apart = (a, b) => !a || !b || a.x + a.width <= b.x || b.x + b.width <= a.x
 for (const locale of ["en", "zh"]) {
   test(`Notes (${locale}): pages chosen together are talked about in one conversation that keeps them, and saved as a page`, async (t) => {
     const words = WORDS[locale];
-    const browser = await chromium.launch({ channel: "chrome" });
-    t.after(() => browser.close());
-    const dataDir = mkdtempSync(join(tmpdir(), "zirma-notes-connect-test-"));
+    const browser = await chrome(t);
+    const { dataDir, serve, onEnd } = throwawayWorld(t, "notes-connect");
     const root = join(dataDir, "Notes");
     const notes = createNotesModule({ defaultRoot: root });
     /** What each chat turn was asked with, and what the save's run read. */
     const asked = [];
     let saveFailed = false;
-    const home = openHome({ dataDir, modules: [notes], engine: { submit: async (request) => {
+    const { home, base } = await serve({ modules: [notes], engine: { submit: async (request) => {
       const write = request.tools.find((tool) => tool.name === "note_connect_write");
       const call = (name, params) => request.tools.find((tool) => tool.name === name).execute(params, new AbortController().signal);
       if (write) {
@@ -52,17 +48,7 @@ for (const locale of ["en", "zh"]) {
       return { reply: `Overview: L1 is about least squares [[ML/L1 Linear]]. ${/not among the pages/.test(outside) ? "(Cooking is outside.)" : "(Cooking was read!)"}` };
     } } });
     const stopModules = hostModules(home);
-    const uiDir = process.env.ZIRMA_UI_DIR ?? fileURLToPath(new URL("../../ui/dist", import.meta.url));
-    const server = createHttpServer(home, { port: 0, uiDir });
-    t.after(async () => {
-      server.closeAllConnections();
-      if (server.listening) await new Promise(resolve => server.close(resolve));
-      stopModules();
-      home.close();
-      rmSync(dataDir, { recursive: true, force: true });
-    });
-    await new Promise((resolve, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolve));
-    const base = `http://127.0.0.1:${server.address().port}`;
+    onEnd(() => stopModules());
     mkdirSync(join(root, "ML"), { recursive: true });
     writeFileSync(join(root, "ML.md"), "Tuesdays and Thursdays.\n");
     writeFileSync(join(root, "ML", "L1 Linear.md"), "- least squares: smallest sum of squared errors\n");
@@ -91,15 +77,9 @@ for (const locale of ["en", "zh"]) {
     await node("L1 Linear").locator(".nt-node-main").click({ modifiers: ["Meta"] });
     assert.equal(await tree.locator(".nt-node[data-chosen]").count(), 1);
     assert.equal(await page.locator(".nt-title").inputValue().catch(() => page.locator(".nt-title").innerText()), "ML", "⌘-click chooses; it does not open");
-    await bar.getByRole("button", { name: words.cancel }).click();
-    assert.equal(await tree.locator(".nt-node[data-chosen]").count(), 0);
-    // The 规整 row on the left: choosing begins with the page that is open; a plain click picks or drops a page, each
-    // page with a box to tick. No key to hold, so it works the same everywhere.
-    await tree.locator(".nt-node-main", { hasText: new RegExp(`^${words.go}$`) }).click();
-    assert.equal(await tree.locator(".nt-node[data-chosen]").count(), 1, "the open page is chosen to start with");
+    // While choosing, a plain click picks or drops a page, each page with a box to tick. (The 规整 row that started it
+    // without a key is gone, notes-interaction.md §4.2: the + in the input brings pages anywhere.)
     assert.ok(await tree.locator(".nt-node[data-choosing]").count() >= 4, "every page has a box to tick");
-    await node("ML").first().locator(".nt-node-main").click();
-    await node("L1 Linear").locator(".nt-node-main").click();
     await node("L2 SVM").locator(".nt-node-main").click();
     assert.match(await bar.locator("span").innerText(), words.chosen);
     assert.equal(await tree.locator(".nt-node[data-chosen]").count(), 2);
@@ -107,18 +87,19 @@ for (const locale of ["en", "zh"]) {
     await shot(page, "chosen");
     await bar.getByRole("button", { name: words.go }).click();
     const ask = page.locator("main.page > .ask");
-    await ask.locator(".ask-about > span").waitFor();
-    assert.match(await ask.locator(".ask-about > span").innerText(), words.shortTwo);
+    // The pages go into the bar under the page as chips, the pages the next question is about (notes-agent.md §3.5).
+    const chips = ask.locator(".pick-chip");
+    await chips.first().waitFor();
+    assert.equal(await chips.count(), 2);
     assert.match(await bar.locator("span").innerText(), words.labelTwo, "the full name above the tree");
     // Ended: nothing chosen, nothing in the bar. Then the page's menu: the course and every page under it.
     await bar.getByRole("button", { name: words.end }).click();
-    await ask.locator(".ask-about").waitFor({ state: "detached" });
+    await chips.first().waitFor({ state: "detached" });
     assert.equal(await tree.locator(".nt-node[data-chosen]").count(), 0);
     await page.locator(".nt-menu-wrap > .nt-ib").click();
-    // The menu says ⌘-click chooses pages too.
-    assert.match(await page.getByRole("menuitem", { name: words.withKids }).innerText(), words.hint);
     await page.getByRole("menuitem", { name: words.withKids }).click();
-    assert.match(await ask.locator(".ask-about > span").innerText(), words.short);
+    await chips.nth(3).waitFor();
+    assert.equal(await chips.count(), 4);
     assert.match(await tree.locator(".nt-connect-bar span").innerText(), words.label, "named after the page they are all under");
     // It says what to do next, and its name shows which pages it is about.
     assert.match(await tree.locator(".nt-connect-next").innerText(), words.nextAsk);
@@ -128,7 +109,7 @@ for (const locale of ["en", "zh"]) {
     // Esc in an empty bar does not end it: only its × or 结束 does.
     await ask.locator(".ask-form [role=combobox]").focus();
     await page.keyboard.press("Escape");
-    assert.match(await ask.locator(".ask-about > span").innerText(), words.short, "Esc keeps the scope");
+    assert.equal(await chips.count(), 4, "Esc keeps the pages");
 
     // A sample question, one tap: a new conversation, about those pages, named after them.
     await ask.locator(".ask-form [role=combobox]").focus();
@@ -200,22 +181,15 @@ for (const locale of ["en", "zh"]) {
     assert.equal(asked[2]?.scope, undefined, "not about those pages");
     assert.equal(home.world.db.prepare("SELECT count(DISTINCT conversation_id) AS n FROM core_runs WHERE profile = 'assistant'").get().n, 2, "a new conversation");
 
-    // A phone: no keys to hold. The drawer's 规整 starts choosing; taps pick pages; the bar is on the page as well.
+    // A phone: no keys to hold. The page's ··· takes the course and the pages under it; they go into the input.
     const phone = await browser.newPage({ viewport: { width: 390, height: 800 }, locale: locale === "en" ? "en-US" : "zh-CN", hasTouch: true });
     phone.setDefaultTimeout(8000);
     await phone.goto(base + "/#p=note.list&item=ML");
     await phone.locator(".nt-doc").getByText("Tuesdays and Thursdays.").waitFor();
-    await phone.locator(".nt-top .nt-only-narrow, .nt-top-in .nt-only-narrow").first().tap();
-    const drawer = phone.locator(".nt-side");
-    await drawer.locator(".nt-side-head").getByRole("button", { name: words.go }).tap();
-    const phoneNode = (name) => drawer.locator(".nt-node", { hasText: name });
-    if (!(await phoneNode("L1 Linear").count())) await phoneNode("ML").first().locator(".nt-tw").tap();
-    await phoneNode("L1 Linear").locator(".nt-node-main").tap();
-    await phoneNode("L3 Trees").locator(".nt-node-main").tap();
-    assert.equal(await drawer.locator(".nt-node[data-chosen]").count(), 3, "the open page and the two tapped");
-    await shot(phone, "phone-choosing");
-    await drawer.locator(".nt-connect-bar").getByRole("button", { name: words.go }).tap();
-    await phone.locator(".ask-about").waitFor();
+    await phone.locator(".nt-menu-wrap > .nt-ib").tap();
+    await phone.getByRole("menuitem", { name: words.withKids }).tap();
+    await phone.locator(".ask .pick-chip, .composer .pick-chip").first().waitFor();
+    await shot(phone, "phone-chosen");
     await phone.close();
 
   });

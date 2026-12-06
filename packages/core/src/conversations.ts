@@ -7,7 +7,7 @@ import { isAbsolute } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { appendEvent, type CoreEvent } from "./events.ts";
 import { iso, newId } from "./ids.ts";
-import { getProject, ProjectError, SESSION_MODES, type SessionMode } from "./projects.ts";
+import { findProject, getProject, ProjectError, SESSION_MODES, type SessionMode } from "./projects.ts";
 import type { World } from "./world.ts";
 
 export interface Conversation {
@@ -180,7 +180,7 @@ export function startSession(world: World, input: { projectId: string; title: st
 export function sessionRoot(world: World, conversation: Pick<Conversation, "projectId" | "worktree">): string | null {
   if (!conversation.projectId) return null;
   if (conversation.worktree) return conversation.worktree;
-  try { return getProject(world, conversation.projectId).path; } catch { return null; }
+  return findProject(world, conversation.projectId)?.path ?? null;
 }
 
 /** The user committed a development session's changes (from its changes panel): from now on its changes are

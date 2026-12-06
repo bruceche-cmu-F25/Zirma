@@ -52,10 +52,10 @@ v0.5，2026-11-28（v0.4 是 2026-11-25）。v0.5：加了 §2 第 8 步，合�
    - **开新的工作目录之前也跑一次最后那条命令**，把以前落下的先清掉。
 9. **开发版自己跟上。** 在主文件夹里装一次：`cd ~/Alfred && npm run dev:follow -- --install`。之后每两分钟看一次 `origin/zirma`，有新提交就：
    - 快进 `~/Alfred`；
-   - 包文件变了就 `npm install`；
+   - `npm install`（每次都装：`node_modules` 落后了就会一直落后；包没变时很快）；
    - 构建界面，重启开发版主节点，等它答应。
 
-   起不来就退回原来那个提交、重新起来，坏的那个提交等更新的来了才再试。主文件夹里有人改了没提交的文件、有本地提交、或者不在 `zirma` 上时，什么都不动。正式版（7480、`Zirma.app`）它不碰。看它做了什么：`npm run dev:follow -- --status`，日志在 `~/Library/Logs/Zirma/follow-zirma.log`；不要了：`npm run dev:follow -- --uninstall`。
+   起不来就退回原来那个提交、重新装包、构建、起来，坏的那个提交等更新的来了才再试。已经在最新提交上时，它问开发版一声；不答应就在这个提交上装包、构建、重启一次，还起不来，状态里写 `down`，这个提交不再试。主文件夹里有人改了没提交的文件、有本地提交、或者不在 `zirma` 上时，什么都不动。正式版（7480、`Zirma.app`）它不碰。看它做了什么：`npm run dev:follow -- --status`，日志在 `~/Library/Logs/Zirma/follow-zirma.log`；不要了：`npm run dev:follow -- --uninstall`。
 
 ## 3. 提交信息
 
@@ -116,7 +116,7 @@ v0.5，2026-11-28（v0.4 是 2026-11-25）。v0.5：加了 §2 第 8 步，合�
 
 ## 6. 自动检查（CI）
 
-`.github/workflows/ci.yml`：每个目标是 `zirma` 的 PR、每次推到 `zirma`，都会在 macOS 上跑 `npm ci`、`npm run typecheck`、`npm test`（这一项叫 `check`）。
+`.github/workflows/ci.yml`：每个目标是 `zirma` 的 PR、每次推到 `zirma`，都会在 macOS 上跑 `npm ci`、`npm run typecheck`、`npm test`，再 `npm run build:ui`，用无头 Chrome 一个文件一个文件地跑 `packages/desktop/test/*.e2e.mjs`（这一项叫 `check`；runner 只有三核，同时开几个 Chrome，看动画、等排版的测试会随机失败）。浏览器测试每个都起自己的临时 home node 或假的 `/api` 回答，不要模型 key，不开 Electron；runner 自带 Google Chrome。本地照样跑：`npm run build:ui` 后 `npm run test:e2e`。
 
 只改了 `docs/`、`prototype/` 或根目录 Markdown 文件的 PR 不跑这些：前面一步 `changes` 先看改了哪些文件，只有文档就让 `check` 跳过。GitHub 把跳过的必需检查算作通过，所以这种 PR 不用等。推到 `zirma` 的每一次都照样全跑。
 

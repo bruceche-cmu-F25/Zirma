@@ -2,13 +2,11 @@
  * Settings → Connectors: a server from the MCP Registry that runs on this Mac is not added with one click. Its card
  * says it runs a program here and shows the command, and the yes sends that very command along; a server at an
  * address is added at once. In both languages, at a phone's width, with no text on top of other text.
- * (UI_DIST=<dir> for another build; SHOTS=<dir> to keep screenshots.) */
+ * (ZIRMA_UI_DIR=<dir> for another build; SHOTS=<dir> to keep screenshots.) */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import { chromium } from "playwright-core";
+import { chrome, withoutNode } from "./browser.mjs";
 
-const dist = process.env.UI_DIST ? pathToFileURL(`${process.env.UI_DIST.replace(/\/$/, "")}/`) : new URL("../../ui/dist/", import.meta.url);
 const shots = process.env.SHOTS?.replace(/\/$/, "");
 const date = "2026-01-01T10:00:00Z";
 const overlaps = (page, selector) => page.evaluate((selector) => {
@@ -24,8 +22,7 @@ const overlaps = (page, selector) => page.evaluate((selector) => {
 
 for (const locale of ["en", "zh"]) {
   test(`Connectors: a registry server that runs here asks first, with its command (${locale})`, async (t) => {
-    const browser = await chromium.launch({ channel: "chrome" });
-    t.after(() => browser.close());
+    const browser = await chrome(t);
     const page = await browser.newPage({ locale: locale === "zh" ? "zh-CN" : "en-US", serviceWorkers: "block", viewport: { width: 390, height: 900 } });
     page.setDefaultTimeout(6000);
     const state = { protocol: 1, cursor: 0, modules: {}, views: {}, areas: [], receipts: {}, conversations: [], projects: [],
@@ -35,21 +32,17 @@ for (const locale of ["en", "zh"]) {
       { id: "io.github.someone/stuff", title: "stuff", description: "At an address", kind: "http", where: "stuff.example.com", inputs: [], added: false },
     ];
     const sent = [];
-    await page.route("**/*", async (route) => {
+    await withoutNode(page, state);
+    await page.route("**/api/**", async (route) => {
       const request = route.request();
       const { pathname } = new URL(request.url());
-      if (!pathname.startsWith("/api/")) return route.fulfill({ path: fileURLToPath(new URL(pathname.slice(1) || "index.html", dist)) });
       const json = (body) => route.fulfill({ json: body });
       switch (pathname) {
-        case "/api/state": return json(state);
-        case "/api/events": return route.fulfill({ status: 204 });
-        case "/api/device/web-lock": return json({ enabled: false, locked: false, expiresAt: null });
-        case "/api/remote": return json({ local: true });
         case "/api/connections/mcp/search": return json({ results });
         case "/api/connections/mcp":
           if (request.method() === "POST") { sent.push(request.postDataJSON()); return json({ name: "x", title: "x", kind: "stdio", state: "connected", tools: 1, auth: "none" }); }
           return json({ servers: [], catalog: [], found: [] });
-        default: return json({});
+        default: return route.fallback();
       }
     });
 

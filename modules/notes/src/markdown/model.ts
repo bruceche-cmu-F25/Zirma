@@ -1,6 +1,7 @@
 /** What a page is to the editor and the index: a list of top-level blocks, each with its words as inline runs
  * (docs/research/notes-editor.md 3.1). Pure data, the same on the home node and in the browser. Block ids never go
  * into the file: a block is known by where it was read from. */
+import { linkPage } from "./wikilink.ts";
 
 export const MARKS = ["strong", "em", "strike", "code"] as const;
 export type Mark = (typeof MARKS)[number];
@@ -52,14 +53,27 @@ export function plainBlock(block: Block): string {
   }
 }
 
+export const isImageName = (name: string) => /\.(png|jpe?g|gif|webp|avif|bmp)$/i.test(name);
+
+/** Obsidian accepts an image width or width×height after a pipe. */
+export function splitImageLabel(label: string): { alt: string; width: number | null } {
+  const size = /(?:^|\|)([1-9]\d{0,5})(?:x[1-9]\d{0,5})?$/.exec(label);
+  return { alt: size ? label.slice(0, size.index) : label, width: size ? Number(size[1]) : null };
+}
+
 /** The words a reader sees in a block: links by their shown text, pieces kept as written left out. */
 export function readableBlock(block: Block): string {
   if (block.kind === "code" || block.kind === "raw") return block.text;
   if (block.kind === "rule") return "";
-  const words = (content: readonly Inline[]) => content.map((run) => (run.t === "text" ? run.text : run.t === "wiki" ? run.alias ?? run.target : "")).join("");
+  const words = (content: readonly Inline[]) => content.map((run) => {
+    if (run.t === "text") return run.text;
+    if (run.t !== "wiki") return "";
+    if (run.embed && run.alias && isImageName(linkPage(run.target))) return splitImageLabel(run.alias).alt || run.target;
+    return run.alias ?? run.target;
+  }).join("");
   if (block.kind === "table") return block.rows.map((row) => row.map(words).join(" ")).join("\n");
   if (block.kind === "callout") return [block.title, words(block.content)].filter(Boolean).join("\n");
-  return block.content.map((run) => (run.t === "text" ? run.text : run.t === "wiki" ? run.alias ?? run.target : "")).join("");
+  return words(block.content);
 }
 
 /** Equal marks, in any order. */
@@ -147,6 +161,14 @@ export function wordsKey(words: string): string {
     b = Math.imul(b ^ c, 0x01000197) >>> 0;
   }
   return a.toString(16).padStart(8, "0") + b.toString(16).padStart(8, "0");
+}
+
+/** A block's fingerprint (notes-agent.md §3.10 #3): its kind and its words, white space not counted, so the same block
+ * has the same one anywhere on the page, on the home node and in the browser. None for a block without words (a
+ * rule): it says nothing anyone wrote. */
+export function blockPrint(block: Block): string | null {
+  if (block.kind === "rule" || !plainBlock(block).trim()) return null;
+  return wordsKey(signature(block));
 }
 
 /** The todo source `ref` of the `index`-th block of a page, a to-do: its page, its words' key, and which of the

@@ -148,6 +148,11 @@ export interface ViewContext {
   scope?: { title: string; pages: string[] };
 }
 
+/** GET /api/refs?module=&id=: the conversations about one of a module's things (a note page), the most recent first.
+ * `how`: the closest way it is about it, wrote, then asked with it open, then cited (brought it in). */
+export interface ThingConversation { id: string; title: string; how: "asked" | "cited" | "wrote"; updatedAt: string }
+export interface RefsResponse { conversations: ThingConversation[] }
+
 export interface Conversation {
   id: string;
   title: string;
@@ -307,8 +312,12 @@ export type ThinkingLevel = "off" | "minimal" | "low" | "medium" | "high" | "xhi
 
 export interface UpdateConversationRequest {
   requestId?: string; title?: string; archived?: boolean; archiveRuns?: "finish" | "stop"; model?: string | null; thinking?: ThinkingLevel | null; mode?: SessionMode;
+  speed?: "fast" | null;
   /** Takes back a command allowed for the rest of the session: it asks again. */
   forgetCommand?: string;
+  /** Archiving a session whose worktree has uncommitted changes: `keep` leaves the folder as it is, `discard` removes
+   * it with them. Without one, that archive is refused (`git_dirty`) for the user to choose. */
+  worktree?: "keep" | "discard";
 }
 
 export interface SteerRequest { text: string }
@@ -397,13 +406,19 @@ export interface UserSettings {
   reminders?: ReminderSettings;
 }
 export interface ReminderSettings {
-  /** Events with a time: minutes before they start (5, 10, 15, 30, 60). */
+  /** Events with a time: minutes before they start, one of EVENT_REMINDER_MINUTES. */
   events: { on: boolean; beforeMin: number };
-  /** Todos with an hour: minutes before it (15, 30, 60, 120, 180). */
+  /** Todos with an hour: minutes before it, one of TODO_REMINDER_MINUTES. */
   todos: { on: boolean; beforeMin: number };
   /** New mail from these addresses, and what Gmail marks important when `important` is on; `since` is the node's. */
   mail: { senders: string[]; important: boolean; since: string | null };
 }
+/** How early a reminder may come, in minutes: the choices the settings offer, and the only ones the home node takes
+ * (core settings.ts keeps the same lists; a test on the home node holds them together). */
+export const EVENT_REMINDER_MINUTES = [5, 10, 15, 30, 60] as const;
+export const TODO_REMINDER_MINUTES = [15, 30, 60, 120, 180] as const;
+/** The reminders a home node starts with, shown while an older one sends none (the same test holds them to core's). */
+export const REMINDER_DEFAULTS: ReminderSettings = { events: { on: true, beforeMin: 10 }, todos: { on: true, beforeMin: 60 }, mail: { senders: [], important: false, since: null } };
 /** A reminder as a notice carries it (kind `reminder`): one or more things about to happen, told together. */
 export interface ReminderItem {
   source: "event" | "todo" | "mail";
@@ -498,6 +513,8 @@ export interface ProposalResponse { proposal: Proposal; replayed: boolean; run?:
 export interface Area { id: string; name: string; k: string; sample: boolean }
 /** Something the user said about how they like things; Zirma reads all of them each run (core preferences.ts). */
 export interface Preference { id: string; text: string; by: "user" | "alfred"; createdAt: string; updatedAt: string }
+export interface ModuleSnapshotPatch { from: string; changes: unknown }
+
 export interface StateResponse {
   protocol: typeof PROTOCOL_VERSION;
   /** Development-session access for the caller. Older home nodes omit this. */
@@ -520,6 +537,8 @@ export interface StateResponse {
    * again with `?have=<id>.<revision>,…` is not sent the snapshots it names; `?modules=0` leaves them all out (and
    * the revisions with them). Older home nodes omit this and always send every snapshot. */
   revisions?: Record<string, string>;
+  /** Changes to snapshots explicitly requested with `?patch=<id>,…` and based on the named revision. */
+  modulePatches?: Record<string, ModuleSnapshotPatch>;
   /** The views devices can open, by module id. */
   views: Record<string, Array<{ id: string; title: string }>>;
   /** The user's areas, in their order. */
@@ -749,8 +768,15 @@ export interface Automation {
   lastRun: { id: string; state: RunState; at: string; reply: string | null; error?: string; tries?: number; retryAt?: string } | null;
 }
 export interface AutomationHistory { runs: Run[]; nextCursor: string | null }
-export interface NewAutomationRequest { requestId: string; name: string; goal: string; schedule: Schedule; enabled?: boolean }
-export interface UpdateAutomationRequest { requestId: string; patch: { name?: string; goal?: string; schedule?: Schedule; enabled?: boolean } }
+/** `name` and `goal` may be left out only with a `template`, which has its own in the user's language. */
+export interface NewAutomationRequest {
+  requestId: string; name?: string; goal?: string; template?: Automation["template"]; schedule: Schedule; enabled?: boolean;
+  layout?: Automation["layout"]; keep?: Automation["keep"]; notify?: Automation["notify"]; k?: string; continueLast?: boolean;
+}
+export interface UpdateAutomationRequest {
+  requestId: string;
+  patch: Partial<Pick<NewAutomationRequest, "name" | "goal" | "schedule" | "enabled" | "layout" | "keep" | "notify" | "k" | "continueLast">>;
+}
 
 /** Models: who Zirma can think with, and signing in to them (docs/design/settings-and-connections.md §3.2).
  * Sign-in runs on the home node through Pi. Paired devices can read subscription usage.

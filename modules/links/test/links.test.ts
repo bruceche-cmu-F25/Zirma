@@ -35,9 +35,9 @@ test("an address is kept in one form: no share tracking, no fragment, one way to
 test("a world starts with a few places; they are the user's to rename, reorder, remove and add to", () => {
   const w = world();
   assert.deepEqual(listPlaces(w).map((place) => place.title), ["Google", "Gmail", "YouTube"]);
-  const canvas = ok(pinPlace(w, { url: "canvas.cmu.edu", title: "Canvas" }));
+  const canvas = ok(pinPlace(w, { url: "canvas.example.edu", title: "Canvas" }));
   assert.equal(canvas.existing, false);
-  assert.equal(ok(pinPlace(w, { url: "https://canvas.cmu.edu/" })).existing, true, "the same address is the same place");
+  assert.equal(ok(pinPlace(w, { url: "https://canvas.example.edu/" })).existing, true, "the same address is the same place");
   assert.equal(ok(pinPlace(w, { url: "https://github.com" })).place.title, "Github", "a name from the address when none is given");
   const [google, gmail] = listPlaces(w);
   invokeOp(w, [linksModule], { op: "link.rename", requestId: "r1", input: { id: gmail.id, title: "Mail" } });
@@ -127,7 +127,7 @@ test("Zirma saves, files, pins and lists through its tools; deleting asks first;
   assert.deepEqual(tools.map((tool) => tool.name).sort(), ["link_list", "link_pin", "link_remove", "link_save", "link_update"]);
   assert.match(call("link_save", { url: "arxiv.org/abs/2401.00001", note: "for the RAG notes", topic: "RAG", area: "learn" }), /^Saved: \S+ {2}arxiv\.org · 2401\.00001 \| doc on arxiv \| topic: RAG \| unread \| note: for the RAG notes \| https:\/\/arxiv\.org\/abs\/2401\.00001$/);
   assert.match(call("link_save", { url: "https://arxiv.org/abs/2401.00001" }), /^Already saved/);
-  assert.match(call("link_pin", { url: "canvas.cmu.edu", title: "Canvas" }), /^Pinned: Canvas/);
+  assert.match(call("link_pin", { url: "canvas.example.edu", title: "Canvas" }), /^Pinned: Canvas/);
   ok(saveClip(w, { url: "https://example.com/coffee", note: "water temperature" }));
 
   const listed = call("link_list", {});

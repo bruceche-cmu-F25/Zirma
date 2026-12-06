@@ -1,13 +1,11 @@
 /** A new project from dev mode's project picker: a name and the folder it goes in, nothing overlapping in either
  * language at any width. After building the UI, run `node packages/desktop/test/project-new.e2e.mjs` with Chrome
- * installed (`UI_DIST=<folder>` for a build elsewhere, `SHOTS=<folder>` to keep screenshots). */
+ * installed (`ZIRMA_UI_DIR=<folder>` for a build elsewhere, `SHOTS=<folder>` to keep screenshots). */
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import { chromium } from "playwright-core";
+import { chrome, withoutNode } from "./browser.mjs";
 
-const dist = process.env.UI_DIST ? pathToFileURL(`${process.env.UI_DIST.replace(/\/$/, "")}/`) : new URL("../../ui/dist/", import.meta.url);
 const date = "2026-01-01T10:00:00Z";
 
 async function workspace(page, locale) {
@@ -15,14 +13,11 @@ async function workspace(page, locale) {
   const state = { protocol: 1, cursor: 0, modules: {}, views: {}, areas: [], receipts: {}, conversations: [], projects,
     settings: { locale, firstRunAt: date }, devAccess: "allowed", proposals: [], automations: [], runs: [], notices: [] };
   const created = [];
-  await page.route("**/*", async (route) => {
+  await withoutNode(page, state);
+  await page.route("**/api/**", async (route) => {
     const request = route.request();
     const { pathname } = new URL(request.url());
-    if (!pathname.startsWith("/api/")) return route.fulfill({ path: fileURLToPath(new URL(pathname.slice(1) || "index.html", dist)) });
     const json = (value, status = 200) => route.fulfill({ status, json: value });
-    if (pathname === "/api/state") return json(state);
-    if (pathname === "/api/events") return route.fulfill({ status: 204 });
-    if (pathname === "/api/device/web-lock") return json({ enabled: false, locked: false, expiresAt: null });
     if (pathname === "/api/models") return json({ models: [] });
     if (pathname === "/api/projects/new" && request.method() === "GET") return json({ parent: "/Users/sample/code" });
     if (pathname === "/api/projects/new") {
@@ -33,7 +28,7 @@ async function workspace(page, locale) {
       state.projects.unshift(project);
       return json(project);
     }
-    return json({});
+    return route.fallback();
   });
   return created;
 }
@@ -61,8 +56,7 @@ const WORDS = {
 for (const locale of ["en", "zh"]) for (const width of [1113, 360]) {
   test(`a new project from the picker, in ${locale} at ${width}px`, async (t) => {
     const words = WORDS[locale];
-    const browser = await chromium.launch({ channel: "chrome" });
-    t.after(() => browser.close());
+    const browser = await chrome(t);
     const page = await browser.newPage({ viewport: { width, height: 760 }, locale: locale === "zh" ? "zh-CN" : "en-US", serviceWorkers: "block" });
     page.setDefaultTimeout(5000);
     const created = await workspace(page, locale);

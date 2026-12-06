@@ -9,7 +9,7 @@
  * The library's pass (index.ts `sync`) reads what is new or changed, newest first, for a while each time; a file put in
  * a page is noticed by the folder's watcher a moment later. */
 import type { Migration, World } from "@zirma/module-kit";
-import { wordsMatch } from "./domain.ts";
+import { bestLine, searchText, type TextTable } from "./domain.ts";
 import type { Library } from "./library.ts";
 import { parseCsv, profile, rowsText, rowsWanted, sampleRows } from "./csv.ts";
 
@@ -110,7 +110,7 @@ const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 /** Reads the library's files that are new or changed since they were last read, newest first, until `budgetMs` has
  * gone by; forgets files that are gone and everything kept for another library. PDFs are left unread without a
  * reader. Answers how many files it read. */
-export async function readMaterials(world: World, library: Library, libraryId: string, readPdf: ReadPdf | undefined, options: { budgetMs?: number } = {}): Promise<number> {
+export async function readMaterials(world: World, library: Library, libraryId: string, readPdf: ReadPdf | undefined, options: { budgetMs?: number; active?: () => boolean } = {}): Promise<number> {
   const started = Date.now();
   const files = library.files(FILE_KINDS);
   const known = new Map(world.db.prepare("SELECT path, mtime, size FROM note_files WHERE library = ?").all(libraryId).map((row) => [row.path as string, row]));
@@ -125,8 +125,10 @@ export async function readMaterials(world: World, library: Library, libraryId: s
     .sort((a, b) => b.mtime - a.mtime);
   let read = 0;
   for (const file of todo) {
-    if (Date.now() - started > (options.budgetMs ?? BUDGET_MS)) break;
-    store(world, libraryId, file, await readOne(library, file, readPdf));
+    if (options.active?.() === false || Date.now() - started > (options.budgetMs ?? BUDGET_MS)) break;
+    const found = await readOne(library, file, readPdf);
+    if (options.active?.() === false) break;
+    store(world, libraryId, file, found);
     read++;
   }
   return read;
@@ -223,16 +225,27 @@ function forget(world: World, libraryId: string, path: string): void {
 
 /** A file kept in the notes by its path in the library, or by its name alone when only one file has that name. */
 export function findMaterial(world: World, libraryId: string, ref: string): NoteFile | null {
-  const said = ref.trim().replace(/^!?\[\[|\]\]$/g, "").replace(/[#|].*$/, "").replace(/^\/+/, "");
+  const said = ref.trim().replace(/^!?\[\[|\]\]$/g, "").replace(/[#|].*$/, "").replace(/^\/+/, "").trim();
   if (!said) return null;
   const rows = world.db.prepare("SELECT path, kind, state, pages, cols FROM note_files WHERE library = ?").all(libraryId);
   const lower = said.toLowerCase();
-  const exact = rows.find((row) => (row.path as string).toLowerCase() === lower);
+  const exact = rows.find((row) => row.path === said);
+  const byPath = rows.filter((row) => (row.path as string).toLowerCase() === lower);
   const named = rows.filter((row) => nameOf(row.path as string).toLowerCase() === lower);
-  const row = exact ?? (named.length === 1 ? named[0] : null);
+  const matches = byPath.length ? byPath : named;
+  const row = exact ?? (matches.length === 1 ? matches[0] : null);
   if (!row) return null;
   const chars = Number(world.db.prepare("SELECT COALESCE(SUM(length(text)), 0) AS n FROM note_file_pages WHERE library = ? AND path = ?").get(libraryId, row.path)?.n ?? 0);
   return { path: row.path as string, kind: row.kind as NoteFile["kind"], state: row.state as FileState, pages: row.pages as number, ...(row.cols !== null && row.cols !== undefined ? { cols: Number(row.cols) } : {}), chars };
+}
+
+/** A reference to an already resolved file must name a location it actually has. A CSV can also cite its overview. */
+export function validMaterialCitation(file: NoteFile, ref: string): boolean {
+  if (file.state !== "read") return false;
+  const fragment = ref.split("|", 1)[0].trim().split("#").slice(1).join("#");
+  if (!fragment) return file.kind !== "pdf";
+  const match = (file.kind === "pdf" ? /^page=([1-9]\d*)$/ : /^row=([1-9]\d*)$/).exec(fragment);
+  return file.kind !== "text" && !!match && Number(match[1]) <= file.pages;
 }
 
 /** The pages that link or embed a file (`![[第20讲 课件.pdf]]`, `[[Attachments/第20讲 课件.pdf#page=3]]`): a link
@@ -248,23 +261,28 @@ export function pagesUsing(world: World, path: string): string[] {
   return [...pages].sort();
 }
 
-export interface MaterialHit { path: string; kind: NoteFile["kind"]; page: number; line: string }
+/** A page of a file found by words, and its line with the most of them. `some`: no file had every word. */
+export interface MaterialHit { path: string; kind: NoteFile["kind"]; page: number; line: string; some?: true }
 
-/** Words searched for in the files' text, as pages are searched (domain.ts `wordsMatch`). At most three pages of one
- * file come back, the best first. */
-export function searchMaterials(world: World, libraryId: string, query: string, limit = 10): MaterialHit[] {
-  const match = wordsMatch("note_file_text", ["body"], query);
-  if (!match) return [];
-  const rows = world.db.prepare(`SELECT path, page, body FROM note_file_text WHERE library = ? AND ${match.where} LIMIT ?`).all(libraryId, ...match.params, limit * 6);
-  const lower = match.terms.map((term) => term.toLowerCase());
+/** The words read out of the files, page by page (note_file_text). */
+const FILE_TEXT: TextTable = { name: "note_file_text", columns: ["body"], weights: [0, 0, 0, 1], body: "body" };
+
+/** Words searched for in the files' text, as pages are searched (domain.ts `searchText`): the best first, at most
+ * three pages of one file; within `files` when given. */
+export function searchMaterials(world: World, libraryId: string, query: string, options: { limit?: number; files?: ReadonlySet<string>; some?: boolean } = {}): MaterialHit[] {
+  const limit = options.limit ?? 10;
+  const found = searchText(world, FILE_TEXT, query, {
+    select: "path, page, body", limit: limit * 6, some: options.some,
+    where: { sql: `library = ?${options.files ? " AND path IN (SELECT value FROM json_each(?))" : ""}`, params: [libraryId, ...(options.files ? [JSON.stringify([...options.files])] : [])] },
+  });
+  if (!found) return [];
   const perFile = new Map<string, number>();
   const hits: MaterialHit[] = [];
-  for (const row of rows) {
+  for (const row of found.rows) {
     const path = row.path as string;
     if ((perFile.get(path) ?? 0) >= 3) continue;
-    const line = (row.body as string).split("\n").find((text) => lower.some((term) => text.toLowerCase().includes(term))) ?? "";
     perFile.set(path, (perFile.get(path) ?? 0) + 1);
-    hits.push({ path, kind: kindOf(path) ?? "text", page: Number(row.page), line: line.trim().slice(0, 240) });
+    hits.push({ path, kind: kindOf(path) ?? "text", page: Number(row.page), line: bestLine(row.body as string, found.words).slice(0, 240), ...(found.all ? {} : { some: true as const }) });
     if (hits.length >= limit) break;
   }
   return hits;

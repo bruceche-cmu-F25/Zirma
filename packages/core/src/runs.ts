@@ -10,6 +10,7 @@ import { createHash } from "node:crypto";
 import { EventEmitter } from "node:events";
 import type { DatabaseSync } from "node:sqlite";
 import { withCoreContext } from "./context.ts";
+import { recordAskedRefs } from "./refs.ts";
 import { CONVERSATION_ID, ConversationError, checkTuning, createConversation, requireOpenSession, recordUnreadReply, titleFrom, touchConversation, updateConversation, type Speed, type ThinkingLevel } from "./conversations.ts";
 import { appendEvent, isRunWork, readRunEvents, type CoreEvent } from "./events.ts";
 import { attachFiles } from "./files.ts";
@@ -96,9 +97,10 @@ export interface ViewContext {
    * will be read aloud. `view` is then the page the user was on, or `core.voice` when there was none (the Mac's
    * figure, the hotkey). */
   spoken?: true;
-  /** The pages a conversation is about (规整, docs/design/notes-study.md 5): it answers from them alone, and the notes'
-   * tools read nothing else unless the user says so. Given with the conversation's first message and kept for the
-   * rest of it (`submitRun`): a scope does not change within a conversation. `title` names the conversation. */
+  /** The pages a conversation is about (规整, docs/design/notes-study.md 5; the pages picked in the input,
+   * notes-agent.md §3.5): it answers from them alone, and the notes' tools read nothing else unless the user says so.
+   * A message given with pages is about those; one given without is about the pages the conversation was last about
+   * (`submitRun`), so a turn never falls out of them by being asked from another page. `title` names the conversation. */
   scope?: Scope;
 }
 export interface Scope { title: string; pages: string[] }
@@ -154,11 +156,14 @@ export function runScope(world: World, runId: string): Scope | null {
   return row?.scope ? JSON.parse(row.scope as string) as Scope : null;
 }
 
-/** The scope a conversation was started with, if it was (its first run that had one). */
+/** The pages a conversation is about now, if any: those of its latest run that had some. */
 function conversationScope(db: DatabaseSync, conversationId: string): Scope | null {
-  const row = db.prepare("SELECT json_extract(context, '$.scope') AS scope FROM core_runs WHERE conversation_id = ? AND json_extract(context, '$.scope') IS NOT NULL ORDER BY created_at, rowid LIMIT 1").get(conversationId);
+  const row = db.prepare("SELECT json_extract(context, '$.scope') AS scope FROM core_runs WHERE conversation_id = ? AND json_extract(context, '$.scope') IS NOT NULL ORDER BY created_at DESC, rowid DESC LIMIT 1").get(conversationId);
   return row ? JSON.parse(row.scope as string) as Scope : null;
 }
+
+/** The longest message a run takes, as the table holds it (schema.ts core_runs.goal). */
+const MAX_GOAL = 8000;
 
 export class RunError extends Error {
   override name = "RunError";
@@ -319,7 +324,7 @@ export function submitRun(world: World, input: SubmitRunInput): { run: Run; repl
   if (!PROFILE.test(input.profile)) throw new Error("Invalid run profile");
   if (input.conversationId !== undefined && !CONVERSATION_ID.test(input.conversationId)) throw new ConversationError("invalid");
   const goal = input.goal.trim();
-  if (!goal || goal.length > 8000) throw new Error("Goal must be 1–8000 characters");
+  if (!goal || goal.length > MAX_GOAL) throw new RunError("invalid", `Goal must be 1–${MAX_GOAL} characters`);
   const asked = viewContext(input.context);
   const attachments = [...new Set(input.attachments ?? [])];
   const tuning = { model: input.model ?? null, thinking: input.thinking ?? null, speed: input.speed ?? null };
@@ -342,14 +347,16 @@ export function submitRun(world: World, input: SubmitRunInput): { run: Run; repl
     let context = asked;
     if (conversationId) {
       requireOpenSession(db, conversationId); touchConversation(db, conversationId, now);
-      // A conversation keeps the scope it was started with, whatever page the next message comes from: every turn of it
-      // is about the same pages (notes-study.md 5.2).
-      const scope = conversationScope(db, conversationId);
+      // A message without pages of its own is about the pages the conversation is about, whatever page it comes from
+      // (notes-study.md 5.2); one with pages changes them from here on (pages picked in the input, notes-agent.md §3.5).
+      const scope = context?.scope ? null : conversationScope(db, conversationId);
       if (scope) context = { ...(context ?? { view: "note.list" }), scope };
     } else conversationId = createConversation(db, { title: titleFrom(context?.scope?.title ?? goal), now, ...tuning });
     const id = newId();
     db.prepare(`INSERT INTO core_runs (id, request_id, request_hash, conversation_id, goal, profile, state, created_at, updated_at, context, automation_id)
       VALUES (?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?)`).run(id, input.requestId, hash, conversationId, goal, input.profile, iso(now), iso(now), context ? JSON.stringify(context) : null, input.automationId ?? null);
+    // From what this message came with: a scope carried on from the first message was recorded then, under its own page.
+    recordAskedRefs(db, conversationId, asked, now);
     const run = load(db, id);
     const files = attachments.length ? attachFiles(db, attachments, run) : [];
     runEvent(db, run, "queued", now, { conversationId, ...(files.length ? { files: files.map((file) => ({ name: file.name, kind: file.kind })) } : {}) });
@@ -586,6 +593,11 @@ function detailRun(db: DatabaseSync, id: string): Run {
   return run;
 }
 
+/** A run's state, or null when there is no such run: for a module that keeps the ids of the runs it started. */
+export function runState(world: World, id: string): RunState | null {
+  return (world.db.prepare("SELECT state FROM core_runs WHERE id = ?").get(id)?.state as RunState | undefined) ?? null;
+}
+
 /** Whether a run is there and not yet ended (UNFINISHED_RUN_STATES). */
 export function isRunUnfinished(world: World, id: string): boolean {
   const row = world.db.prepare("SELECT state FROM core_runs WHERE id = ?").get(id);
@@ -675,7 +687,7 @@ function didSomething(db: DatabaseSync, runId: string): boolean {
 export function againRun(world: World, id: string, input: { requestId: string; goal?: string; now?: number }): { run: Run; replayed: boolean } {
   if (!REQUEST_ID.test(input.requestId)) throw new RunError("invalid", "Invalid request id");
   const edited = input.goal?.trim();
-  if (input.goal !== undefined && (!edited || edited.length > 8000)) throw new RunError("invalid", "Goal must be 1–8000 characters");
+  if (input.goal !== undefined && (!edited || edited.length > MAX_GOAL)) throw new RunError("invalid", `Goal must be 1–${MAX_GOAL} characters`);
   const hash = createHash("sha256").update(JSON.stringify({ again: id, ...(edited ? { goal: edited } : {}) })).digest("hex");
   const now = input.now ?? Date.now();
   return world.tx((db) => {

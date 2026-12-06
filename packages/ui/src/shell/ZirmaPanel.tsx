@@ -7,6 +7,8 @@ import { waitingCount } from "./inbox.ts";
 import { t, getAssistant } from "../i18n/index.ts";
 import { MOD } from "./Nav.tsx";
 import type { PageView } from "./pages.tsx";
+import type { PageTalks } from "./pageTalks.ts";
+import { ago } from "./talkTime.ts";
 
 /** What the figure shows, from the world as this device sees it: greeting on open, amber when anything waits for
  * you (a question, a proposal), the rolling tesseract while a reply streams in the open conversation, the slow double turn while any
@@ -37,15 +39,23 @@ export interface ZirmaPanelProps {
   /** The open conversation on the Chats page, across the whole page (docs/design/chat.md §4.3). */
   onOpenChats(): void;
   onClose(): void;
+  /** The conversations about the thing open on the page: how many, at the head, and the last one while this is new. */
+  talks?: PageTalks;
+  /** Goes to the page's list of them, at its foot. */
+  onJumpToTalks?(): void;
+  /** Closed, and still drawn while it goes back to the side (workspace/usePanelMotion.ts): nothing in it can be used. */
+  leaving?: boolean;
 }
 
 /** Zirma beside the page: one row with the figure and the page it is looking at, then the open conversation. */
-export function ZirmaPanel({ selected, figure, phone, highlighted, view, pageTitle, automationTitle, onEvent, onView, onStarted, onOpenChats, onClose }: ZirmaPanelProps) {
+export function ZirmaPanel({ selected, figure, phone, highlighted, view, pageTitle, automationTitle, onEvent, onView, onStarted, onOpenChats, onClose, leaving, talks, onJumpToTalks }: ZirmaPanelProps) {
+  const count = talks?.list.length ?? 0;
   return (
-    <aside className="zirma" aria-label={getAssistant()}>
+    <aside className="zirma" aria-label={getAssistant()} inert={leaving || undefined}>
       <header className="alf-head">
         <Figure state={figure} size={28} anchor />
-        <p className="alf-name">Zirma{view && <span className="alf-looking">{t("panel.looking", { page: view.title })}</span>}</p>
+        <p className="alf-name">Zirma{view && <span className="alf-looking">{t("panel.looking", { page: view.title })}</span>}
+          {count > 0 && onJumpToTalks && <button type="button" className="alf-talks" onClick={onJumpToTalks} title={t("panel.talksJump", { n: count })} aria-label={t("panel.talksJump", { n: count })}>{t("panel.talks", { n: count })}</button>}</p>
         <div className="alf-tools">
           {!phone && (
             <button type="button" className="icon-btn" onClick={onOpenChats} aria-label={t("panel.openChats")} title={t("panel.openChats")}>
@@ -57,6 +67,11 @@ export function ZirmaPanel({ selected, figure, phone, highlighted, view, pageTit
           </button>
         </div>
       </header>
+      {!selected && talks?.last && (
+        <button type="button" className="alf-last" onClick={() => talks.open(talks.last!.id)}>
+          {t("panel.lastHere", { title: talks.last.title, when: ago(talks.last.updatedAt) })}
+        </button>
+      )}
       <Conversation key={selected ?? "new"} id={selected} highlighted={highlighted} slim
         context={view?.context} suggestions={view?.suggestions ?? []} pageTitle={pageTitle} automationTitle={automationTitle}
         onEvent={onEvent} onView={onView} onStarted={onStarted} />

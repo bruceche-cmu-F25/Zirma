@@ -3,6 +3,7 @@
  * attachment). Adapted from Robin's extension/robin/gmail.ts.
  */
 import { ServiceError, type GoogleSession } from "@zirma/module-kit";
+import { flowedText, htmlText, tidyText } from "./text.ts";
 import type { MailCategory } from "./types.ts";
 
 const API = "https://gmail.googleapis.com/gmail/v1/users/me";
@@ -15,6 +16,8 @@ const NEW_PER_PASS = 60;
 const OUTSIDE_PER_PASS = 30;
 const CONCURRENCY = 5;
 const BODY_MAX = 20_000;
+/** How bodies are read now (text.ts). A message kept from an older way is read again, a few each pass. */
+export const BODY_VERSION = 1;
 
 interface Header { name?: string; value?: string }
 interface Part { mimeType?: string; filename?: string; headers?: Header[]; body?: { data?: string; attachmentId?: string; size?: number }; parts?: Part[] }
@@ -51,21 +54,14 @@ export function parseAddress(value: string): { name: string; email: string } {
 
 const decode = (data: string) => Buffer.from(data.replace(/-/g, "+").replace(/_/g, "/"), "base64").toString("utf8");
 
-/** The few character references Gmail writes into text: in a body's HTML, and in every snippet. */
+/** The character references Gmail writes into every snippet: the five it escapes, and any by number. */
 export const unescapeHtml = (text: string): string =>
-  text.replace(/&nbsp;/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, "\"").replace(/&#39;/g, "'").replace(/&amp;/g, "&");
+  text.replace(/&#(x[0-9a-f]{1,6}|[0-9]{1,7});/gi, (match, code: string) => {
+    const point = code[0].toLowerCase() === "x" ? Number.parseInt(code.slice(1), 16) : Number(code);
+    return point > 0 && point <= 0x10ffff ? String.fromCodePoint(point) : match;
+  }).replace(/&nbsp;/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, "\"").replace(/&#39;/g, "'").replace(/&amp;/g, "&");
 
-export function stripHtml(html: string): string {
-  const text = html
-    .replace(/<(style|script|head)[\s\S]*?<\/\1>/gi, " ")
-    .replace(/<br\s*\/?>|<\/(p|div|li|tr|h[1-6])>/gi, "\n")
-    .replace(/<a\b[^>]*href\s*=\s*["'](https?:[^"']*)["'][^>]*>([\s\S]*?)<\/a>/gi, (_match, href: string, label: string) => `${label} (${href})`)
-    .replace(/<[^>]+>/g, " ");
-  return unescapeHtml(text)
-    .replace(/[ \t]+/g, " ").replace(/\n\s*\n\s*\n+/g, "\n\n").trim();
-}
-
-/** The readable text of a message: text/plain when there is one, else HTML without markup. Attachments are named,
+/** The readable text of a message: the HTML version read as text when there is one, else the plain one. Attachments are named,
  * never decoded. */
 export function extractBody(root: Part | undefined): { body: string; attachments: string[]; incomplete: boolean } {
   const attachments: string[] = [];
@@ -82,13 +78,17 @@ export function extractBody(root: Part | undefined): { body: string; attachments
     if (mime === "multipart/encrypted") incomplete = true;
     if (part.parts?.length) {
       const children = part.parts.map((child) => walk(child, depth + 1));
-      if (mime === "multipart/alternative") return children.find((child) => child.plain && child.text) ?? children.find((child) => child.text) ?? { text: "", plain: false };
+      // The HTML version when there is one, as mail programs show it: a plain version beside it is often a stub, or
+      // links as long tracking addresses (text.ts reads the HTML as text).
+      if (mime === "multipart/alternative") return children.find((child) => !child.plain && child.text) ?? children.find((child) => child.text) ?? { text: "", plain: false };
       return { text: children.map((child) => child.text).filter(Boolean).join("\n\n"), plain: children.some((child) => child.plain) };
     }
     if (mime === "text/plain" || mime === "text/html") {
       if (!part.body?.data && (part.body?.attachmentId || (part.body?.size ?? 0) > 0)) incomplete = true;
       const text = part.body?.data ? decode(part.body.data) : "";
-      return { text: mime === "text/html" ? stripHtml(text) : text.trim(), plain: mime === "text/plain" };
+      const type = header(part, "content-type");
+      const flowed = /;\s*format\s*=\s*"?flowed/i.test(type) ? flowedText(text, /;\s*delsp\s*=\s*"?yes/i.test(type)) : text;
+      return { text: mime === "text/html" ? htmlText(text) : tidyText(flowed), plain: mime === "text/plain" };
     }
     return { text: "", plain: false };
   };
@@ -156,9 +156,11 @@ async function getMessage(session: Pick<GoogleSession, "get">, id: string, forma
   }
 }
 
-/** Known IDs are ordered by their oldest out-of-window verification, so even a large retained collection is revisited. */
+/** Known IDs are ordered by their oldest out-of-window verification, so even a large retained collection is revisited.
+ * `staleBodies` are kept messages whose text was read an older way, newest first: they are read again with whatever
+ * room the new ones leave in a pass. */
 export async function readInbox(
-  session: Pick<GoogleSession, "get">, known: ReadonlySet<string>, dueForVerification: string[], signal?: AbortSignal,
+  session: Pick<GoogleSession, "get">, known: ReadonlySet<string>, dueForVerification: string[], signal?: AbortSignal, staleBodies: string[] = [],
 ) {
   const [recent, unreadIds, starredIds, importantIds] = await Promise.all([
     ids(session, INBOX_QUERY, signal),
@@ -175,10 +177,21 @@ export async function readInbox(
       if (row) added.push(row);
     }
   }
+  // Reading a body again only tidies its text, so it never stops a pass: one that fails is tried on a later pass. One
+  // Gmail no longer gives (deleted, in the bin) keeps its old text and is not asked for again; checking says if it went.
+  const again = staleBodies.slice(0, Math.max(0, NEW_PER_PASS - fresh.length));
+  const reread = (await inParallel(again, CONCURRENCY, async (id) => {
+    try {
+      const raw = await getMessage(session, id, "full", signal);
+      return { id, text: raw ? extractBody(raw.payload) : null };
+    } catch {
+      return null;
+    }
+  })).filter((entry) => entry !== null);
   const outside = dueForVerification.filter((id) => !inbox.has(id)).slice(0, OUTSIDE_PER_PASS);
   const checked = await inParallel(outside, CONCURRENCY, async (id) => {
     const raw = await getMessage(session, id, "minimal", signal);
     return { id, labels: raw ? new Set(raw.labelIds ?? []) : null };
   });
-  return { inbox, unread: new Set(unreadIds), starred: new Set(starredIds), important: new Set(importantIds), added, checked };
+  return { inbox, unread: new Set(unreadIds), starred: new Set(starredIds), important: new Set(importantIds), added, reread, checked };
 }

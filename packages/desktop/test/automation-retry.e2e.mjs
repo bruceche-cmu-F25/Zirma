@@ -1,13 +1,14 @@
 /** Run after npm run build:ui with Chrome installed: node packages/desktop/test/automation-retry.e2e.mjs
- * (UI_DIST=<folder> tests a build made elsewhere; SHOTS=<folder> keeps screenshots). An automation's firing that
+ * (ZIRMA_UI_DIR=<folder> tests a build made elsewhere; SHOTS=<folder> keeps screenshots). An automation's firing that
  * failed before doing anything is tried again (docs/design/automations.md §3): its row says when, a failure says why,
  * and three failed firings in a row are one notice in the Inbox. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import { chromium } from "playwright-core";
+import { chrome, withoutNode } from "./browser.mjs";
 
-const now = Date.now();
+// A fixed morning on the day the modules say it is, with the page's clock set to it: "today" and "tomorrow" do not
+// depend on when the test runs (a retry a minute after 23:59 is tomorrow's).
+const now = new Date(2026, 10, 27, 10, 0).getTime();
 const iso = (minutes) => new Date(now + minutes * 60_000).toISOString();
 const automation = (id, name, lastRun, extra = {}) => ({
   id, name, template: null, layout: "text", keep: "all", notify: "always", k: "green", goal: `What ${name} does each time`, instruction: `What ${name} does each time`,
@@ -17,8 +18,7 @@ const automation = (id, name, lastRun, extra = {}) => ({
 
 for (const locale of ["en", "zh"]) {
   test(`Automations: a retry says when, a failure says why, a streak is one notice (${locale})`, async (t) => {
-    const browser = await chromium.launch({ channel: "chrome" });
-    t.after(() => browser.close());
+    const browser = await chrome(t);
     const state = {
       protocol: 1, cursor: 0, areas: [], receipts: {}, conversations: [], projects: [], proposals: [],
       settings: { locale, pages: { order: [] } }, runs: [],
@@ -46,20 +46,11 @@ for (const locale of ["en", "zh"]) {
     const open = async (options) => {
       const page = await browser.newPage(options);
       page.setDefaultTimeout(5000);
-      await page.route("**/*", serve);
-      return page;
-    };
-    const dist = process.env.UI_DIST ? pathToFileURL(`${process.env.UI_DIST.replace(/\/$/, "")}/`) : new URL("../../ui/dist/", import.meta.url);
-    const serve = async (route) => {
-      const { pathname } = new URL(route.request().url());
-      if (pathname === "/api/state") return route.fulfill({ json: state });
-      if (pathname === "/api/remote") return route.fulfill({ json: { local: true } });
-      if (pathname === "/api/device/web-lock") return route.fulfill({ json: { enabled: false, locked: false, expiresAt: null } });
-      if (pathname === "/api/events") return route.fulfill({ status: 204 });
+      await page.clock.setFixedTime(new Date(now));
+      await withoutNode(page, state);
       // The open automation lists its runs.
-      if (/^\/api\/automations\/\w+\/runs$/.test(pathname)) return route.fulfill({ json: { runs: [], nextCursor: null } });
-      if (pathname.startsWith("/api/")) return route.fulfill({ json: {} });
-      return route.fulfill({ path: fileURLToPath(new URL(pathname.slice(1) || "index.html", dist)) });
+      await page.route(/\/api\/automations\/\w+\/runs$/, (route) => route.fulfill({ json: { runs: [], nextCursor: null } }));
+      return page;
     };
     let page = await open({ viewport: { width: 1280, height: 800 } });
     const shot = async (name) => { if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/automation-retry-${name}-${locale}.png` }); };

@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Clip } from "@zirma/module-links/types";
 import { parseLinkPaste } from "@zirma/module-links/url";
-import { legacyShareClip, linkSaveFields } from "../src/pages/link/linkShareCompat.ts";
-import { clipSections } from "../src/pages/link/clipSections.ts";
+import { linkSaveFields } from "../src/pages/link/useLinkField.ts";
+import { watchShelf } from "../src/pages/link/linkTree.ts";
 import { linkParts } from "@zirma/words/links";
 import { startLayout } from "../src/shell/layout.ts";
 
@@ -40,34 +40,20 @@ test("the workspace always opens with Zirma's panel closed, and keeps the sideba
   assert.equal(startLayout("not json", 1000).nav, "full");
 });
 
-test("a first video stays in just saved, a watch shelf never duplicates clips, and filters apply to every section", () => {
-  const now = Date.now();
+test("the watch shelf holds the videos not yet watched, once there are two", () => {
   const clip = (id: string, type: Clip["type"], state: Clip["state"] = "unread"): Clip => ({
     id, url: "https://example.com/" + id, title: id, titleSource: "page", platform: "web", type, site: "Example",
-    state, savedAt: new Date(now).toISOString(), fetch: "done",
+    state, savedAt: new Date().toISOString(), fetch: "done",
   });
   const a = clip("a", "video"), b = clip("b", "video"), post = clip("post", "post"), done = clip("done", "video", "seen");
-  assert.deepEqual(clipSections([a], "all", "all", now), { recent: [a], filed: [], shelf: [] });
-  assert.deepEqual(clipSections([a, b, post, done], "all", "all", now), { recent: [post], filed: [done], shelf: [a, b] });
-  assert.deepEqual(clipSections([a, b, post, done], "post", "all", now), { recent: [post], filed: [], shelf: [] });
-  assert.deepEqual(clipSections([a, b, post, done], "video", "seen", now), { recent: [], filed: [done], shelf: [] });
+  assert.deepEqual(watchShelf([a, post, done]), []);
+  assert.deepEqual(watchShelf([a, b, post, done]), [a, b]);
 });
 
-test("a new window can save and read platform shares on an older home without overriding editorial titles or losing notes", () => {
+test("a pasted platform share is saved as its address, its title and the user's own words", () => {
   const url = "https://www.bilibili.com/video/BV1KoW16NEBf/";
   const note = "下周讨论";
-  const draft = `【[Agent 记忆] 工作流-bilibili】 ${url} ${note}`;
-  const found = parseLinkPaste(draft)!;
-  assert.deepEqual(linkSaveFields(draft, found, true), { url, sharedTitle: "[Agent 记忆] 工作流", note });
-  const legacy = linkSaveFields(draft, found);
-  assert.deepEqual(legacy, { url, note: `【[Agent 记忆] 工作流-bilibili】 ${note}` });
-  const clip: Clip = { id: "a", url, type: "video", platform: "bilibili", site: "bilibili.com", title: "BV1KoW16NEBf",
-    note: legacy.note, titleSource: "url", state: "unread", savedAt: "", fetch: "failed" };
-  assert.deepEqual(legacyShareClip(clip), { ...clip, titleSource: "share", title: found.title, note });
-  for (const titleSource of ["given", "page"] as const) {
-    const renamed = { ...clip, title: "有意义的标题", titleSource };
-    assert.deepEqual(legacyShareClip(renamed), { ...renamed, note });
-  }
-  assert.equal(legacyShareClip({ ...clip, note: "下周讨论" }).note, note);
-  assert.equal(legacyShareClip({ ...clip, note: "【[Agent 记忆] 工作流-bilibili】" }).note, undefined);
+  const found = parseLinkPaste(`【[Agent 记忆] 工作流-bilibili】 ${url} ${note}`)!;
+  assert.deepEqual(linkSaveFields(found), { url, sharedTitle: "[Agent 记忆] 工作流", note });
+  assert.deepEqual(linkSaveFields(parseLinkPaste(url)!), { url });
 });

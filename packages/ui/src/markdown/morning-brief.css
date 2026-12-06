@@ -113,7 +113,7 @@
 .brief-tag { justify-self: start; display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 7px; border-radius: 6px; background: var(--k-fill, var(--wash)); color: var(--k-text, var(--copy)); font-size: .75rem; font-weight: 500; line-height: 1; white-space: nowrap; }
 .brief-tag svg { flex: none; width: 12px; height: 12px; stroke-width: 1.8; }
 .brief-mail-rows { display: grid; grid-template-columns: minmax(0, 1fr); padding: 0; list-style: none; }
-.brief-mail-rows > li { display: grid; gap: 4px; padding: 9px 0; border-radius: 6px; color: var(--copy); transition: background .6s cubic-bezier(.23, 1, .32, 1); }
+.brief-mail-rows > li { display: grid; gap: 4px; padding: 9px 0; border-radius: 6px; color: var(--copy); transition: background .6s var(--ease); }
 .brief-mail-rows > li + li { border-top: 1px solid var(--line-soft); }
 .brief-mail-rows > li > span:empty { display: none; }
 .brief-mail-rows .md { font-size: .9375rem; line-height: 1.5; }

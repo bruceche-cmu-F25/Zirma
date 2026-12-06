@@ -9,9 +9,9 @@ import { useClient } from "../../client.tsx";
 import { getLocale, t } from "../../i18n/index.ts";
 import { Icon } from "../../shell/icons.tsx";
 import { Pop } from "../../shell/Pop.tsx";
-import { useNotesAddresses, type FileInfo } from "./addresses.ts";
+import { useNotesAddresses, type BatchStart, type FileInfo } from "./addresses.ts";
 import { count } from "./Tidy.tsx";
-import { quietly } from "../../failure.ts";
+import { failureWhy, quietly } from "../../failure.ts";
 import { byLecture, guessTitle, matchPage } from "./study.ts";
 
 /** Files dropped on the page, folders opened up (a folder's own files, then its folders'), hidden files left out. */
@@ -57,11 +57,13 @@ interface List { parent: string; rows: Row[]; putting: { n: number; total: numbe
 
 const readable = (path: string) => /\.(pdf|txt|csv)$/i.test(path);
 
-export function useBatch({ library, pages, say }: {
+export function useBatch({ library, pages, say, failed }: {
   /** The open library's id (a batch is started in it, and refused in another). */
   library: string | null;
   pages: readonly NotePage[];
   say(text: string): void;
+  /** A request that failed on the way (not reached, or broken), said on the bottom line. */
+  failed(error: unknown): void;
 }) {
   const api = useClient();
   const notes = useNotesAddresses();
@@ -94,13 +96,21 @@ export function useBatch({ library, pages, say }: {
             : kept.file && kept.file.state !== "read" ? t("notes.batch.big") : null;
           // A page with the same number is offered, not chosen: a new page is the default (notes-study.md 4.3).
           rows.push({ name: file.name, path: kept.path, info: kept.file, title: guessTitle(file.name), match: readable(file.name) ? matchPage(file.name, children) : null, merge: false, on: readable(file.name) && kept.file?.state === "read", why });
-        } catch { /* not kept: the attach said why already, or it is simply not in the list */ }
+        } catch (error) {
+          // Not kept: in the list all the same, switched off, with why.
+          rows.push({ name: file.name, path: "", title: file.name, match: null, merge: false, on: false, why: failureWhy(error) });
+        }
         setList({ parent, rows: [...rows], putting: { n: ++done, total } });
       }
       for (const url of urls) {
-        const kept = await notes.keepWeb({ url, page: parent || null });
-        if (kept?.ok) rows.push({ name: url, path: kept.path, info: kept.file, title: kept.title, match: null, merge: false, on: true, why: null, web: true });
-        else rows.push({ name: url, path: "", title: url, match: null, merge: false, on: false, why: t(kept?.ok === false && kept.reason === "web_off" ? "notes.batch.webOff" : "notes.batch.webFailed"), web: true });
+        const failedRow = (why: string) => rows.push({ name: url, path: "", title: url, match: null, merge: false, on: false, why, web: true });
+        try {
+          const kept = await notes.keepWeb({ url, page: parent || null });
+          if (kept.ok) rows.push({ name: url, path: kept.path, info: kept.file, title: kept.title, match: null, merge: false, on: true, why: null, web: true });
+          else failedRow(t(kept.reason === "web_off" ? "notes.batch.webOff" : "notes.batch.webFailed"));
+        } catch (error) {
+          failedRow(failureWhy(error));
+        }
         setList({ parent, rows: [...rows], putting: { n: ++done, total } });
       }
       setList({ parent, rows, putting: null });
@@ -118,12 +128,19 @@ export function useBatch({ library, pages, say }: {
       if (!list || !library || busy) return;
       const chosen = list.rows.filter((row) => row.on);
       setBusy(true);
-      const answer = await notes.batch({
-        library, parent: list.parent,
-        items: chosen.map((row) => ({ path: row.path, title: row.title.trim() || row.name, ...(row.match && row.merge ? { into: row.match } : {}) })),
-      });
-      setBusy(false);
-      if (!answer?.ok) { say(answer?.reason === "too_many" ? t("notes.batch.tooMany", { n: MAX }) : t(answer ? "notes.failed" : "notes.offline")); return; }
+      let answer: BatchStart;
+      try {
+        answer = await notes.batch({
+          library, parent: list.parent,
+          items: chosen.map((row) => ({ path: row.path, title: row.title.trim() || row.name, ...(row.match && row.merge ? { into: row.match } : {}) })),
+        });
+      } catch (error) {
+        failed(error);
+        return;
+      } finally {
+        setBusy(false);
+      }
+      if (!answer.ok) { say(answer.reason === "too_many" ? t("notes.batch.tooMany", { n: MAX }) : t("notes.failed")); return; }
       trash(list.rows.filter((row) => !row.on).map((row) => row.path).filter(Boolean));
       setList(null);
     },
@@ -188,7 +205,9 @@ export function BatchLine({ state, onStop, onGo, onUndo, onClose, onRetry, onOpe
 }) {
   // The queue file by file: shut by default, open by itself while something failed or waits for a look.
   const [opened, setOpen] = useState<boolean | null>(null);
-  const open = opened ?? (state.failed > 0 || state.held > 0);
+  const items = state.items ?? [];
+  const conflicts = items.filter((item) => item.undo === "conflict");
+  const open = opened ?? (state.failed > 0 || state.held > 0 || conflicts.length > 0);
   const parts = [t("notes.batch.made", { n: count(state.made) })];
   if (state.tidied) parts.push(t("notes.batch.tidied", { n: count(state.tidied) }));
   if (state.held) parts.push(t("notes.batch.held", { n: count(state.held) }));
@@ -197,8 +216,8 @@ export function BatchLine({ state, onStop, onGo, onUndo, onClose, onRetry, onOpe
   const running = state.state === "running";
   const said = running
     ? <span className="nt-tidy-busy" role="status">{t("notes.batch.running", { i: count(Math.min(state.finished + 1, state.total)), n: count(state.total), title: state.current?.title ?? "" })}</span>
-    : `${state.state === "stopped" ? `${t("notes.batch.stopped")} · ` : ""}${parts.join(" · ")}`;
-  const items = state.items ?? [];
+    : conflicts.length ? t("notes.batch.undoPartial", { n: count(conflicts.length) })
+      : `${state.state === "stopped" ? `${t("notes.batch.stopped")} · ` : ""}${parts.join(" · ")}`;
   return (
     <div className="nt-tidy nt-queue" role="group" aria-label={t("notes.batch.label")} data-kind={`batch-${state.state}`}>
       <Icon name="zirma" />
@@ -215,13 +234,14 @@ export function BatchLine({ state, onStop, onGo, onUndo, onClose, onRetry, onOpe
         <ol className="nt-queue-items">
           {items.map((item, index) => (
             <li key={index} data-status={item.status}>
-              <span className="nt-queue-state">{t(`notes.batch.item.${item.status}`)}</span>
-              {item.page && item.status !== "waiting"
+              <span className="nt-queue-state">{item.undo === "conflict" ? t("notes.batch.undoConflict")
+                : item.undo === "done" ? t("notes.batch.item.undone") : t(`notes.batch.item.${item.status}`)}</span>
+              {item.page && item.status !== "waiting" && item.undo !== "done"
                 ? <button type="button" className="nt-queue-name" onClick={() => onOpen(item.page!)}>{item.title}</button>
                 : <span className="nt-queue-name">{item.title}</span>}
-              {item.status === "failed" && item.why && <small>{t(`notes.batch.why.${item.why}`)}</small>}
-              {item.status === "kept" && <small>{t("notes.batch.why.kept")}</small>}
-              {item.status === "failed" && item.why !== "gone" && <button type="button" className="nt-btn" onClick={() => onRetry(index)}>{t("notes.batch.retry")}</button>}
+              {!item.undo && item.status === "failed" && item.why && <small>{t(`notes.batch.why.${item.why}`)}</small>}
+              {!item.undo && item.status === "kept" && <small>{t("notes.batch.why.kept")}</small>}
+              {!item.undo && item.status === "failed" && item.why !== "gone" && <button type="button" className="nt-btn" onClick={() => onRetry(index)}>{t("notes.batch.retry")}</button>}
             </li>
           ))}
         </ol>

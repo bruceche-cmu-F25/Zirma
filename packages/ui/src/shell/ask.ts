@@ -5,13 +5,16 @@ import type { Conversation, Run } from "@zirma/protocol";
 /** How long after a conversation last moved the bar still adds to it. After that a question starts a new one: what
  * was said this morning is not what this afternoon's question is about. */
 export const CONTINUE_MS = 30 * 60_000;
+/** On a page with conversations of its own, a question goes on with the page's while its last word is this recent
+ * (notes-agent.md §3.1): a page is studied in sittings, and a sitting has pauses. */
+export const PAGE_CONTINUE_MS = 2 * 60 * 60_000;
 
 /** The conversation a question from the bar continues: the open one, while something in it still runs or waits for
  * the user, or it moved a short while ago. Otherwise none, and the question starts a new conversation. */
-export function continues(conversation: Pick<Conversation, "id" | "updatedAt" | "busy" | "attention"> | undefined, now: number): string | null {
+export function continues(conversation: Pick<Conversation, "id" | "updatedAt" | "busy" | "attention"> | undefined, now: number, within = CONTINUE_MS): string | null {
   if (!conversation) return null;
   if (conversation.busy > 0 || conversation.attention > 0) return conversation.id;
-  return now - Date.parse(conversation.updatedAt) < CONTINUE_MS ? conversation.id : null;
+  return now - Date.parse(conversation.updatedAt) < within ? conversation.id : null;
 }
 
 /** The newest run of a conversation. `runs` is newest first, as the home node lists them. */

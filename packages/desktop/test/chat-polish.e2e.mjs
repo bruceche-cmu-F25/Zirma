@@ -1,11 +1,10 @@
 /** Run after npm run build:ui with Chrome installed: node packages/desktop/test/chat-polish.e2e.mjs
- * (UI_DIST=<folder> tests a build made elsewhere; SHOTS=<folder> keeps screenshots). On the Chats page: a reply can be
+ * (ZIRMA_UI_DIR=<folder> tests a build made elsewhere; SHOTS=<folder> keeps screenshots). On the Chats page: a reply can be
  * copied; a code block says its language, is coloured and has its own copy button; scrolled up, a button brings the
  * reader back to the latest. Zirma's panel beside a page keeps the reply's copy button too. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import { chromium } from "playwright-core";
+import { chrome, withoutNode } from "./browser.mjs";
 
 const now = new Date().toISOString();
 const CODE = 'const total = items.reduce((sum, item) => sum + item.price, 0); // in cents\nreturn "done";';
@@ -20,8 +19,7 @@ const run = (id, goal, reply) => ({
 
 for (const locale of ["en", "zh"]) for (const [width, height] of [[1280, 800], [390, 780]]) {
   test(`Chats: copy, code blocks, back to the latest (${locale}, ${width}px)`, async (t) => {
-    const browser = await chromium.launch({ channel: "chrome" });
-    t.after(() => browser.close());
+    const browser = await chrome(t);
     const context = await browser.newContext({ viewport: { width, height } });
     await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: "https://zirma.test" });
     const page = await context.newPage();
@@ -38,18 +36,13 @@ for (const locale of ["en", "zh"]) for (const [width, height] of [[1280, 800], [
       settings: { locale, pages: { order: [] } }, automations: [], runs: [], notices: [],
       views: { todo: [{ id: "list", title: "Todos" }] }, modules: { todo: { today: "2026-11-27", todos: [] } },
     };
-    const dist = process.env.UI_DIST ? pathToFileURL(`${process.env.UI_DIST.replace(/\/$/, "")}/`) : new URL("../../ui/dist/", import.meta.url);
-    await page.route("**/*", async (route) => {
+    await withoutNode(page, state);
+    await page.route("**/api/**", async (route) => {
       const request = route.request();
       const { pathname } = new URL(request.url());
-      if (pathname === "/api/state") return route.fulfill({ json: state });
-      if (pathname === "/api/remote") return route.fulfill({ json: { local: true } });
-      if (pathname === "/api/device/web-lock") return route.fulfill({ json: { enabled: false, locked: false, expiresAt: null } });
-      if (pathname === "/api/events") return route.fulfill({ status: 204 });
       if (pathname === "/api/models") return route.fulfill({ json: { models: [] } });
       if (/^\/api\/conversations\/c1$/.test(pathname) && request.method() === "GET") return route.fulfill({ json: { conversation: open, runs, receipts: {}, activity: {}, nextCursor: null } });
-      if (pathname.startsWith("/api/")) return route.fulfill({ json: {} });
-      return route.fulfill({ path: fileURLToPath(new URL(pathname.slice(1) || "index.html", dist)) });
+      return route.fallback();
     });
     const shot = async (name) => { if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/chat-polish-${name}-${locale}-${width}.png` }); };
     const clipboard = () => page.evaluate(() => navigator.clipboard.readText());

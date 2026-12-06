@@ -6,7 +6,7 @@ import { test } from "node:test";
 // api.ts names this window when it is first read; a test has none (as in client.test.ts).
 (globalThis as { window?: unknown }).window ??= {};
 const { ApiError } = await import("../src/api.ts");
-const { Explained, failureText, failureWhy } = await import("../src/failure.ts");
+const { Explained, failureText, failureWhy, opResult } = await import("../src/failure.ts");
 const { setLocale } = await import("@zirma/words/dict");
 
 test("not reached: said as not connected, in the interface's language, with nothing to try", () => {
@@ -50,4 +50,11 @@ test("only the why, for a sentence that already says what did not work", () => {
   assert.equal(failureWhy(new Explained("那个日程已经不在了")), "那个日程已经不在了");
   setLocale("en");
   assert.equal(failureWhy(new TypeError("x is undefined")), "Something went wrong");
+});
+
+test("an op's answer: its result when it worked, the refusal it answered with thrown", () => {
+  assert.deepEqual(opResult({ result: { id: "t1" } }), { id: "t1" });
+  assert.equal(opResult({ result: null }), null);
+  assert.throws(() => opResult({ result: { error: "Changed elsewhere", code: "conflict" } }), (error: unknown) =>
+    error instanceof ApiError && error.status === 400 && error.code === "conflict" && failureText(error).retryable);
 });

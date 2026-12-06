@@ -6,10 +6,12 @@ import { modulePage } from "../../shell/page.ts";
 
 // The notes page brings its editor (ProseMirror); it loads when notes are first opened.
 const Notes = lazyPage(() => import("./Notes.tsx").then((module) => module.Notes));
+// Its part of Settings (the 笔记 tab), loaded when that tab is first opened.
+const NotesFolder = lazyPage(() => import("./NotesFolder.tsx").then((module) => module.NotesFolder));
 
 export const notePages = [
   modulePage("note", {
-    key: "note.list", get title() { return t("page.notes"); }, icon: "write", k: "warm", group: "modules", bare: true, ask: true, side: true,
+    key: "note.list", get title() { return t("page.notes"); }, icon: "write", k: "yellow", group: "modules", bare: true, ask: true, side: true,
     // Files still in a queue to be explained, and files whose result waits for a look: seen from any page.
     badge: (snapshot) => {
       const left = (snapshot?.batches ?? []).flatMap((batch) => batch.items ?? []).filter((item) => item.status === "waiting" || item.status === "working" || item.status === "held").length;
@@ -26,5 +28,6 @@ export const notePages = [
       return page && { id: page.id, title: page.title };
     },
     render: ({ snapshot, item, go, side, state, line }) => <Notes snapshot={snapshot} item={item} go={go} side={side} todos={snapshotOf(state, "todo")?.todos} runs={state.runs} receipts={state.receipts} proposals={state.proposals} line={line} />,
+    settings: ({ state, local }) => <NotesFolder state={state} local={local} />,
   }),
 ];

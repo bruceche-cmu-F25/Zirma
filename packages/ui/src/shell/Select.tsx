@@ -46,6 +46,7 @@ export function Select({ label, value, options, onChange, icon, children, cover,
   const [highlight, setHighlight] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const open = highlight !== null;
+  const searchable = !!search;
   // What the menu lists: every option, or those a search found.
   const visible = search && query ? matching(options, query) : options;
   const enabled = visible.filter((option) => !option.disabled);
@@ -73,9 +74,12 @@ export function Select({ label, value, options, onChange, icon, children, cover,
       const above = anchor.top - inset - gap, below = window.innerHeight - anchor.bottom - inset - gap;
       popup.style.minWidth = `${Math.min(window.innerWidth - inset * 2, Math.max(156, anchor.width))}px`;
       popup.style.maxHeight = `${Math.max(0, Math.min(324, Math.max(above, below)))}px`;
-      const box = popup.getBoundingClientRect();
+      // Its laid-out size: getBoundingClientRect would measure it shrunk while it scales in (styles.css choice-in).
+      const box = { width: popup.offsetWidth, height: popup.offsetHeight };
       const roomBelow = below >= Math.min(box.height, 200);
-      popup.style.top = `${roomBelow || below >= above ? anchor.bottom + gap : anchor.top - gap - box.height}px`;
+      const under = roomBelow || below >= above;
+      popup.dataset.side = under ? "below" : "above";
+      popup.style.top = `${under ? anchor.bottom + gap : anchor.top - gap - box.height}px`;
       popup.style.left = `${Math.max(inset, Math.min(anchor.left, window.innerWidth - box.width - inset))}px`;
     };
     const outside = (event: PointerEvent) => {
@@ -102,11 +106,11 @@ export function Select({ label, value, options, onChange, icon, children, cover,
 
   // With a search, the cursor goes to its field when the menu opens (after a letter typed on the trigger, past it).
   useLayoutEffect(() => {
-    if (!open || !search) return;
+    if (!open || !searchable) return;
     const input = field.current;
     input?.focus();
     input?.setSelectionRange(input.value.length, input.value.length);
-  }, [open, search]);
+  }, [open, searchable]);
 
   useLayoutEffect(() => {
     if (open && followKeyboard.current && activeIndex >= 0) {
@@ -135,6 +139,8 @@ export function Select({ label, value, options, onChange, icon, children, cover,
     } else if (key === "Escape" || key === "Tab") {
       close();
       trigger.current?.focus();
+      // The search is portalled to the body. Continue the normal tab order from its trigger.
+      if (key === "Tab") return;
     } else return;
     event.preventDefault();
     event.stopPropagation();
@@ -169,10 +175,10 @@ export function Select({ label, value, options, onChange, icon, children, cover,
   };
 
   return <>
-    <button type="button" {...rest} ref={trigger} className={`choice-trigger${cover ? " choice-cover" : ""}${className ? ` ${className}` : ""}`} role="combobox"
+    <button type="button" {...rest} ref={trigger} className={`choice-trigger${cover ? " choice-cover" : ""}${className ? ` ${className}` : ""}`} role={searchable && open ? undefined : "combobox"}
       aria-label={`${label}: ${shown}`} title={title ?? (cover ? undefined : `${label}: ${shown}`)} disabled={disabled || !options.some((option) => !option.disabled)}
       aria-expanded={open} aria-haspopup="listbox" aria-controls={open ? id : undefined}
-      aria-activedescendant={open && activeIndex >= 0 ? `${id}-${activeIndex}` : undefined}
+      aria-activedescendant={!searchable && open && activeIndex >= 0 ? `${id}-${activeIndex}` : undefined}
       onClick={(event) => { event.currentTarget.focus(); if (open) close(); else setHighlight(initial?.value ?? NOTHING); }}
       onBlur={(event) => { if (!menu.current?.contains(event.relatedTarget as Node)) close(); }} onKeyDown={keyDown}>
       {!cover && <>
@@ -182,30 +188,32 @@ export function Select({ label, value, options, onChange, icon, children, cover,
       </>}
     </button>
     {open && createPortal(
-      <div ref={menu} id={id} className="choice-menu" role="listbox" aria-label={label}
+      <div ref={menu} className="choice-menu"
         onMouseDown={(event) => { if (event.target !== field.current) event.preventDefault(); }}>
         <div className="choice-heading" aria-hidden="true">{label}</div>
         {search && (
-          <input ref={field} className="choice-search" type="search" value={query} placeholder={search.placeholder} aria-label={search.placeholder}
-            aria-controls={id} aria-activedescendant={activeIndex >= 0 ? `${id}-${activeIndex}` : undefined} autoComplete="off" spellCheck={false}
+          <input ref={field} className="choice-search" type="search" role="combobox" value={query} placeholder={search.placeholder} aria-label={search.placeholder}
+            aria-autocomplete="list" aria-expanded="true" aria-controls={id} aria-activedescendant={activeIndex >= 0 ? `${id}-${activeIndex}` : undefined} autoComplete="off" spellCheck={false}
             onChange={(event) => find(event.target.value)} onKeyDown={fieldKeyDown}
             onBlur={(event) => { if (event.relatedTarget !== trigger.current && !menu.current?.contains(event.relatedTarget as Node)) close(); }} />
         )}
-        {search && visible.length === 0 && <div className="choice-none">{search.none}</div>}
-        {visible.map((option, index) => (
-          <button type="button" role="option" key={option.value} id={`${id}-${index}`} tabIndex={-1}
-            className="choice-option" aria-selected={option.value === value} disabled={option.disabled}
-            aria-disabled={option.disabled || undefined} data-active={index === activeIndex || undefined}
-            onPointerMove={(event) => {
-              if (event.pointerType === "mouse" && !option.disabled && index !== activeIndex) {
-                followKeyboard.current = false;
-                setHighlight(option.value);
-              }
-            }}
-            onClick={() => choose(option)}>
-            <span>{option.label}</span>{option.value === value && <Icon name="check" />}
-          </button>
-        ))}
+        {search && visible.length === 0 && <div className="choice-none" role="status">{search.none}</div>}
+        <div id={id} role="listbox" aria-label={label}>
+          {visible.map((option, index) => (
+            <button type="button" role="option" key={option.value} id={`${id}-${index}`} tabIndex={-1}
+              className="choice-option" aria-selected={option.value === value} disabled={option.disabled}
+              aria-disabled={option.disabled || undefined} data-active={index === activeIndex || undefined}
+              onPointerMove={(event) => {
+                if (event.pointerType === "mouse" && !option.disabled && index !== activeIndex) {
+                  followKeyboard.current = false;
+                  setHighlight(option.value);
+                }
+              }}
+              onClick={() => choose(option)}>
+              <span>{option.label}</span>{option.value === value && <Icon name="check" />}
+            </button>
+          ))}
+        </div>
       </div>, document.body,
     )}
   </>;

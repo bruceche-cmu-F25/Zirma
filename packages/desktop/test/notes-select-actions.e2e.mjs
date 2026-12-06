@@ -5,15 +5,14 @@
  * conversation about the same words. A translation takes the words' place or goes under them only on a click, and
  * not once the words changed. The engine is a fake: what it is handed is what is checked. */
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
-import { chromium } from "playwright-core";
 import { updateSettings } from "@zirma/core";
 import { createNotesModule } from "@zirma/module-notes";
-import { createHttpServer, openHome } from "@zirma/server";
+import { chrome, throwawayWorld } from "./browser.mjs";
+
+import { readPdfPages } from "../../server/src/pdf.ts";
 
 // Each page has a line in the app's language and one in the other, so a translation goes both ways.
 const WORDS = {
@@ -44,9 +43,8 @@ for (const locale of ["en", "zh"]) {
     const words = WORDS[locale];
     // The second line (the other language) and the third (a few words of it in the app's language).
     const line2Part = locale === "en" ? "Stir it gently" : "轻轻搅拌";
-    const browser = await chromium.launch({ channel: "chrome" });
-    t.after(() => browser.close());
-    const dataDir = mkdtempSync(join(tmpdir(), "zirma-notes-actions-test-"));
+    const browser = await chrome(t);
+    const { dataDir, serve, onEnd } = throwawayWorld(t, "notes-actions");
     const root = join(dataDir, "Notes");
     const notes = createNotesModule({ defaultRoot: root });
     const id = `${words.top}/${words.under}`;
@@ -54,7 +52,7 @@ for (const locale of ["en", "zh"]) {
     /** What the engine was handed with each turn. The first explanation waits until the test lets it go on. */
     const asked = [];
     let hold = true, release = () => {};
-    const home = openHome({ dataDir, modules: [notes], engine: { submit: async (request) => {
+    const { home, base, op } = await serve({ modules: [notes], engine: { submit: async (request) => {
       asked.push({ goal: request.goal, context: request.context, thread: request.thread, history: request.history.length });
       const selection = request.context?.selection;
       if (selection?.action === "explain") {
@@ -64,23 +62,7 @@ for (const locale of ["en", "zh"]) {
       if (selection?.action === "translate") return { reply: words.tr[selection.text] ?? `(${selection.to}) ${selection.text}` };
       return { reply: words.answer };
     } } });
-    const uiDir = process.env.ZIRMA_UI_DIR ?? fileURLToPath(new URL("../../ui/dist", import.meta.url));
-    const server = createHttpServer(home, { port: 0, uiDir });
-    t.after(async () => {
-      release();
-      server.closeAllConnections();
-      if (server.listening) await new Promise((resolve) => server.close(resolve));
-      home.close();
-      rmSync(dataDir, { recursive: true, force: true });
-    });
-    await new Promise((resolve, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolve));
-    const base = `http://127.0.0.1:${server.address().port}`;
-    let n = 0;
-    const op = async (name, input) => {
-      const response = await fetch(`${base}/api/ops/${name}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ requestId: `seed-${++n}`, input }) });
-      const answer = (await response.json()).result;
-      assert.ok(answer?.id, `${name}: ${JSON.stringify(answer)}`);
-    };
+    onEnd(() => release());
     await op("note.create", { title: words.top });
     await op("note.create", { parent: words.top, title: words.under });
     writeFileSync(join(root, `${id}.md`), `${words.lines.join("\n\n")}\n`);
@@ -138,10 +120,18 @@ for (const locale of ["en", "zh"]) {
       const words = await block(text).boundingBox(), box = await card.boundingBox(), after = next ? await block(next).boundingBox() : null;
       return box.y >= words.y + words.height - 1 && (!after || after.y >= box.y + box.height - 1);
     };
-    /** Nothing in the card overlaps. */
+    /** Nothing in the card overlaps. Measured all at once, on a still card: box by box, one round trip each, a card
+     * still settling (its answer just put in) is measured half before and half after. */
     const tidy = async (where) => {
-      const boxes = [];
-      for (const one of await card.locator(".nt-answer-head > *, .nt-answer-acts > *").all()) if (await one.isVisible()) boxes.push({ text: await one.textContent(), box: await one.boundingBox() });
+      await card.evaluate((element) => new Promise((done) => {
+        const at = () => JSON.stringify([...element.querySelectorAll("*")].map((one) => one.getBoundingClientRect().toJSON()));
+        let before = at();
+        const step = () => requestAnimationFrame(() => requestAnimationFrame(() => { const now = at(); if (now === before) done(); else { before = now; step(); } }));
+        step();
+      }));
+      const boxes = await card.evaluate((element) => [...element.querySelectorAll(".nt-answer-head > *, .nt-answer-acts > *")]
+        .filter((one) => one.getClientRects().length && getComputedStyle(one).visibility !== "hidden")
+        .map((one) => { const { x, y, width, height } = one.getBoundingClientRect(); return { text: one.textContent, box: { x, y, width, height } }; }));
       for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) assert.ok(apart(boxes[i].box, boxes[j].box), `${where}: "${boxes[i].text}" and "${boxes[j].text}" overlap`);
       assert.ok(inside(await card.boundingBox(), await page.locator(".nt-editor-wrap").boundingBox()), `${where}: the card stays in the page's column`);
     };
@@ -169,6 +159,9 @@ for (const locale of ["en", "zh"]) {
     await shot(page, "explain-working");
     release();
     await card.locator(".nt-answer-text", { hasText: words.explanation }).waitFor();
+    const printed = (await readPdfPages(await page.pdf({ format: "A4" }))).pages.join(" ").replace(/\s+/g, " ");
+    assert.ok(printed.includes(plain(words.lines[0])), "printing keeps the note's words");
+    assert.ok(!printed.includes(words.explanation), "printing leaves out the answer until it is added");
     await page.waitForTimeout(400);
     assert.equal(await bar.locator(".ask-card").count(), 0, "the answer is under the words, not in the card over the bar");
     assert.ok(await marked.count() > 0, "still marked while the answer is open");

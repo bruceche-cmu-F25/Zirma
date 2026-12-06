@@ -17,7 +17,7 @@ import { useProblem } from "../../shell/Problem.tsx";
 function theme() {
   const style = getComputedStyle(document.documentElement);
   const read = (name: string, fallback: string) => style.getPropertyValue(name).trim() || fallback;
-  return { background: read("--paper", "#f5f3ee"), foreground: read("--ink", "#2a2a2a"), cursor: read("--accent", "#4a55c8"), selectionBackground: read("--line", "#d8d5cf") };
+  return { background: read("--paper", "#f5f3ee"), foreground: read("--ink", "#2a2a2a"), cursor: read("--alf", "#4a55c8"), selectionBackground: read("--line", "#d8d5cf") };
 }
 
 export function Terminal({ session, onClose }: { session: string; onClose(): void }) {

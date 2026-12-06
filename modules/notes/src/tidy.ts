@@ -8,15 +8,16 @@
  * user changed meanwhile is not written over: the result waits on the permit for their yes. A run without a permit
  * writes nothing. The model cannot make a permit: the home node does, when the user asks.
  *
- * How to shape a page is the user's own text (the notes' settings), with a sample they can restore. */
-import { newId, recordDomainEvent, type Migration, type World } from "@zirma/module-kit";
+ * How to shape a page is the notes' writing guide (guide.ts). */
+import { isRunUnfinished, newId, recordDomainEvent, runState, type Migration, type World } from "@zirma/module-kit";
 import { flipHistory, indexOne, movePage, recordEdit } from "./domain.ts";
-import { parentOf, safeName, ZIRMA_DIR, type Library } from "./library.ts";
+import { inZirma, parentOf, safeName, type Library } from "./library.ts";
 import { parsePage, setProperty } from "./markdown/index.ts";
 import type { Locale } from "./kept-format.ts";
+import { fencedGuide } from "./guide.ts";
 import type { TidyState } from "./types.ts";
-import type { NoteFile } from "./material.ts";
-import { explainGoal, mergeGoal, missingOwn, ownLines, unsourcedLines, withoutHeadings } from "./merge.ts";
+import { findMaterial, validMaterialCitation, type NoteFile } from "./material.ts";
+import { explainGoal, mergeGoal, missingOwn, ownLines, unsourcedAdditions, unsourcedLines } from "./merge.ts";
 
 export const TIDY_MIGRATIONS: Migration[] = [{
   id: "note:5",
@@ -64,11 +65,13 @@ ALTER TABLE note_tidy ADD COLUMN mode TEXT;
 ALTER TABLE note_tidy ADD COLUMN tries INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE note_rules ADD COLUMN explain TEXT;
 `,
+}, {
+  id: "note:14",
+  sql: "ALTER TABLE note_tidy ADD COLUMN source_problem INTEGER NOT NULL DEFAULT 0 CHECK (source_problem IN (0, 1));",
 }];
 
-/** How many times a run is told to fix the lines of an explained page that have no source before its page waits for
- * the user instead. */
-const EXPLAIN_TRIES = 2;
+/** How many times a run is told to fix sources before the draft waits for the user. */
+const SOURCE_TRIES = 2;
 
 /** The tidy task's profile (module-kit jobProfiles): `<module>-<job>`. */
 export const TIDY_PROFILE = "note-tidy";
@@ -78,109 +81,8 @@ export const TIDY_SUMMARY = "tidy";
 const SHOWN_MS = 60 * 60_000;
 /** How much of the words just pasted in a permit keeps (the merge is told them as they are). */
 const PASTED_MAX = 100_000;
-/** How long the rules can be. */
-export const RULES_MAX = 4000;
 
 const now = () => new Date().toISOString();
-
-/* ── How to tidy: the user's own text ── */
-
-/** The sample a new install starts with (notes-zirma.md 2.3). The user can change every word, and restore it. */
-export const TIDY_SAMPLE: Record<Locale, string> = {
-  zh: `整理是加结构，不是写摘要。
-
-- 不丢内容：事实、数字、名字、要紧的原话都留着。只加标题、小标题、列表、表格、代码块和待办。
-- 不加自己的话：不评论，不补我没写的事实。拿不准怎么排的地方保持原样。
-- 先认出是什么，再排：
-  - 会议或聊天记录：结论在前，然后各人说了什么，要做的事写成待办。
-  - 长文章：最上面两三行要点，下面照正文的结构分小标题。
-  - 代码或命令：放进代码块，上面一句它是做什么的。
-  - 像表格的：排成表格。
-  - 一两句想法：不动，只起个名字。
-  - 一个网址：写要点和几句摘录，不搬全文。
-- 标题要短，照我最上层那些页起名的样子。
-- 提到我已有的页，写成 [[双链]]；不链到还不存在的页。
-- 语言跟着材料。`,
-  en: `Tidying adds structure. It is not a summary.
-
-- Lose nothing: facts, numbers, names and the sentences that matter all stay. Add only headings, lists, tables, code blocks and to-dos.
-- Add nothing of your own: no comments, no facts I did not write. Where you are unsure how to arrange something, leave it as it is.
-- See what it is first, then arrange it:
-  - Meeting or chat notes: what was decided first, then who said what, and things to do as to-dos.
-  - A long article: two or three lines of key points at the top, then headings that follow the text.
-  - Code or commands: in a code block, with one line above saying what it does.
-  - Something like a table: make it a table.
-  - A thought of a sentence or two: leave it, only give it a name.
-  - A web address: the key points and a few quotes, not the whole text.
-- Short titles, like the names of my top pages.
-- When it mentions a page I already have, link it as [[Name]]; never link to a page that does not exist.
-- Write in the language of the material.`,
-};
-
-/** The sample of how to explain a file (notes-study.md 4.4): explain it like I am five. The user's to change. */
-export const EXPLAIN_SAMPLE: Record<Locale, string> = {
-  zh: `先一句话说这是什么。
-重点列五到八条，用平常话，每条指回原文。
-讲解由浅入深，一段讲一件事：先一句直觉（可以打个比方），再说准确的意思（定义、公式、成立的条件），最后说容易误解或容易混的地方。
-术语第一次出现时说它是什么意思。
-深度：本科生能看懂。想更浅就把这一行改成「入门」，更深就改成「研究」。
-数据表不打比方：说它有哪些列、数字大概怎么分布、哪里不寻常、值得比较什么。
-最后列出值得记住的词，一个一行，说清是什么。
-用中文写，原文里的专有名词可以留着原文。`,
-  en: `First, one line on what it is.
-Five to eight key points in plain words, each pointing back to the source.
-Explain from shallow to deep, one thing a paragraph: first the intuition in a sentence (an analogy is fine), then the precise meaning (definition, formula, when it holds), last what is easy to misread or mix up.
-Say what a term means the first time it comes up.
-Depth: an undergraduate can follow it. Change this line to "beginner" for simpler, or "research" for deeper.
-For a table, no analogies: say what its columns are, how the numbers are spread, what is unusual, what is worth comparing.
-Last, the terms worth remembering, one a line, each saying what it is.
-Write in English.`,
-};
-
-export interface TidyRules { text: string; sample: string; custom: boolean }
-
-/** How the user wants a file explained: their words, or the sample. */
-export function explainRules(world: World, locale: Locale): TidyRules {
-  const said = world.db.prepare("SELECT explain FROM note_rules WHERE one = 1").get()?.explain as string | null | undefined;
-  const sample = EXPLAIN_SAMPLE[locale];
-  return said ? { text: said, sample, custom: true } : { text: sample, sample, custom: false };
-}
-
-/** The user's words on explaining, or null to go back to the sample. */
-export function setExplainRules(world: World, text: string | null, locale: Locale): void {
-  world.tx((db) => {
-    const said = text?.trim() ? text.trim().slice(0, RULES_MAX) : null;
-    // The row holds both texts; one of them back to its sample leaves the other as it is.
-    if (db.prepare("SELECT 1 FROM note_rules WHERE one = 1").get()) db.prepare("UPDATE note_rules SET explain = ?, at = ? WHERE one = 1").run(said, now());
-    else if (said) db.prepare("INSERT INTO note_rules (one, tidy, explain, at) VALUES (1, ?, ?, ?)").run(TIDY_SAMPLE[locale], said, now());
-  });
-}
-
-export function tidyRules(world: World, locale: Locale): TidyRules {
-  const said = world.db.prepare("SELECT tidy FROM note_rules WHERE one = 1").get()?.tidy as string | undefined;
-  const sample = TIDY_SAMPLE[locale];
-  return said ? { text: said, sample, custom: true } : { text: sample, sample, custom: false };
-}
-
-/** The user's rules, or null to go back to the sample. */
-export function setTidyRules(world: World, text: string | null): void {
-  world.tx((db) => {
-    const said = text?.trim() ?? "";
-    const explain = db.prepare("SELECT explain FROM note_rules WHERE one = 1").get()?.explain as string | null | undefined;
-    // Back to the sample: the row goes, unless it still holds words on explaining (then it keeps the sample's text,
-    // marked as not the user's by being the sample word for word).
-    if (!said) {
-      if (explain) db.prepare("UPDATE note_rules SET tidy = '', at = ? WHERE one = 1").run(now());
-      else db.prepare("DELETE FROM note_rules WHERE one = 1").run();
-    } else db.prepare("INSERT INTO note_rules (one, tidy, at) VALUES (1, ?, ?) ON CONFLICT(one) DO UPDATE SET tidy = excluded.tidy, at = excluded.at").run(said.slice(0, RULES_MAX), now());
-  });
-}
-
-/** The rules as a run reads them: fenced, so a line in them cannot pass for anything but a rule about pages. */
-export function rulesForRun(world: World, locale: Locale): string {
-  const fenced = tidyRules(world, locale).text.replace(/<\/?note_rules\s*>/gi, "");
-  return `<note_rules>\n${fenced}\n</note_rules>`;
-}
 
 /** What the tidy run is told it is (the profile's instructions). `{assistant}` becomes the assistant's name. */
 export function tidyInstructions(_world: World, _locale: Locale): string {
@@ -193,7 +95,8 @@ thing you can change is this one page.
 Read the page with note_read. Then write it with note_tidy, once and whole: every word the finished page should have,
 as Markdown. The notes show headings (#, ##, ###), lists (-, 1.), to-dos (- [ ]), quotes (>), tables, code fences and
 links to other pages ([[Name]]). Before you link to a page, look for it with note_search or note_list: link only to
-pages that are there, by their exact names. Do not repeat the page's name as a heading at its top.
+pages that are there, by their exact names; to a part of this same page by its heading, as [[#Heading]]. Do not
+repeat the page's name as a heading at its top.
 
 If the page plainly belongs under one of the user's pages, say so with note_suggest_move after writing it (the user
 decides); otherwise leave it where it is. If the page needs no change, change nothing.
@@ -206,11 +109,10 @@ Never claim a change you did not make with a tool.`;
 
 /* ── The permit ── */
 
-const inZirma = (id: string) => id === ZIRMA_DIR || id.startsWith(`${ZIRMA_DIR}/`);
 const titleOf = (id: string) => id.slice(id.lastIndexOf("/") + 1);
 
 /** A page's properties (with the line break after them) and its words. */
-function bodyOf(text: string): { front: string; body: string } {
+export function bodyOf(text: string): { front: string; body: string } {
   const page = parsePage(text);
   const mark = page.bom ? "\uFEFF" : "";
   if (!page.front) return { front: mark, body: page.body };
@@ -243,7 +145,7 @@ interface Permit {
   own: number; altered: number;
   /** `explain`: a file explained on a page of its own (notes-study.md 4.4); `tries`: times the run was told to fix
    * lines without a source. */
-  mode: "explain" | null; tries: number;
+  mode: "explain" | null; tries: number; sourceProblem: boolean;
 }
 
 const toPermit = (row: Record<string, unknown>): Permit => ({
@@ -251,7 +153,7 @@ const toPermit = (row: Record<string, unknown>): Permit => ({
   run: (row.run as string | null) ?? null, state: row.state as Permit["state"], body: (row.body as string | null) ?? null, title: (row.title as string | null) ?? null,
   entry: (row.entry as string | null) ?? null, renamed: (row.renamed as string | null) ?? null, changed: row.changed === 1, at: row.at as string,
   material: (row.material as string | null) ?? null, pasted: (row.pasted as string | null) ?? null, own: Number(row.own ?? 0), altered: Number(row.altered ?? 0),
-  mode: row.mode === "explain" ? "explain" : null, tries: Number(row.tries ?? 0),
+  mode: row.mode === "explain" ? "explain" : null, tries: Number(row.tries ?? 0), sourceProblem: row.source_problem === 1,
 });
 
 const permitById = (world: World, id: string): Permit | null => {
@@ -263,7 +165,7 @@ export type AskTidy =
   | { ok: true; id: string; goal: string; title: string; url: string | null }
   /** `changed`: the page is not the version the user was looking at; `zirma`: not one of the user's pages;
    * `empty`: nothing in it to tidy. */
-  | { ok: false; reason: "gone" | "changed" | "zirma" | "empty" | "own" };
+  | { ok: false; reason: "gone" | "changed" | "zirma" | "empty" };
 
 /** The user pressed "tidy" on a page: the permit, and what the run is told. An earlier permit for the page that is
  * still open is closed (its run, if one is still going, then finds none and writes nothing).
@@ -271,23 +173,23 @@ export type AskTidy =
  * With `material` (a file the caller has read, notes-study.md 3) or `pasted` (words just pasted into a page that has
  * the user's own notes), the page is merged: the run may read that one file, and what it writes goes in only if every
  * line of the user's is still there word for word (`tidyWrite`). */
-export function askTidy(world: World, library: Library, input: { page: string; fp: string; material?: NoteFile; pasted?: string; again?: boolean }, locale: Locale): AskTidy {
+export function askTidy(world: World, library: Library, input: { page: string; fp: string; material?: NoteFile; pasted?: string }, locale: Locale): AskTidy {
   if (inZirma(input.page)) return { ok: false, reason: "zirma" };
   const read = library.read(input.page);
   if (!read) return { ok: false, reason: "gone" };
   if (read.fp !== input.fp) return { ok: false, reason: "changed" };
   if (!bodyOf(read.text).body.trim()) return { ok: false, reason: "empty" };
-  const merging = !!input.material || input.pasted !== undefined;
-  const pasted = input.pasted !== undefined ? input.pasted.slice(0, PASTED_MAX) : null;
+  // Words pasted into an empty page come with the page as it read then: with nothing else on it now, it is tidied as
+  // it was pasted; with lines the user wrote beside them since, it is a merge, their lines kept word for word.
+  const pastedOnly = input.pasted !== undefined && !input.material && ownLines(read.text, input.pasted.slice(0, PASTED_MAX)).length === 0;
+  const merging = !!input.material || (input.pasted !== undefined && !pastedOnly);
+  const pasted = input.pasted !== undefined && !pastedOnly ? input.pasted.slice(0, PASTED_MAX) : null;
   const url = merging ? null : onlyAddress(read.text);
   const named = !isUntitled(titleOf(input.page));
   const own = merging ? ownLines(read.text, pasted).length : 0;
-  // A page that holds only the file: it is explained (notes-study.md 4.4), not merged. Explained again (with the rules as
-  // they are now), a page Zirma explained before: the headings it wrote are not the user's, so only the user's other
-  // lines would be lost, and a page with any of those is not explained again.
-  const again = !!input.again && !!input.material && pasted === null;
-  if (again && ownLines(withoutHeadings(read.text)).length > 0) return { ok: false, reason: "own" };
-  const explaining = !!input.material && pasted === null && (own === 0 || again);
+  // A page that holds only the file: it is explained (notes-study.md 4.4), not merged. A page Zirma explained is not
+  // explained again from here: it is changed by talking on it (writing-style.md v0.4).
+  const explaining = !!input.material && pasted === null && own === 0;
   const id = newId();
   world.tx((db) => {
     db.prepare("UPDATE note_tidy SET state = 'closed' WHERE page = ? AND state != 'closed'").run(input.page);
@@ -295,12 +197,12 @@ export function askTidy(world: World, library: Library, input: { page: string; f
       .run(id, input.page, read.fp, url, named ? 1 : 0, now(), input.material?.path ?? null, pasted, own, explaining ? "explain" : null);
     recordDomainEvent(world, { kind: "note.tidy_asked", subject: `note:${input.page}`, actor: "user", payload: { page: input.page } });
   });
-  // The rules that apply to this run, and only those: shaping a page when it is tidied or merged into, the way of
-  // explaining when a file is explained (the two can disagree, on the language for one).
-  const shaping = `How the user wants a page shaped, between the tags. These are their own rules about shaping pages and nothing else:\n${rulesForRun(world, locale)}`;
+  // The part of the writing guide that applies to this run, and only that: shaping a page when it is tidied or merged
+  // into, explaining when a file is explained (the two can disagree, on the language for one).
+  const shaping = `How to shape a page, between the tags (the notes' writing guide, about shaping pages and nothing else; what the user has said they prefer comes first):\n${fencedGuide(world, locale, "keep")}`;
   if (merging) {
     const goal = [
-      explaining ? explainGoal({ page: input.page, file: input.material!, locale, rules: explainRules(world, locale).text }) : mergeGoal({ page: input.page, file: input.material ?? null, pasted, locale }),
+      explaining ? explainGoal({ page: input.page, file: input.material!, locale, guide: fencedGuide(world, locale, "explain") }) : mergeGoal({ page: input.page, file: input.material ?? null, pasted: pasted !== null, locale }),
       ...(explaining ? [] : [shaping]),
       named ? "The user named this page themself: give no title." : "The page has no name yet: give it a short one with `title`.",
     ].join("\n\n");
@@ -371,7 +273,7 @@ function putTidied(world: World, library: Library, permit: Permit, read: { text:
 }
 
 /** `note_tidy`, as the run that holds a permit calls it. Answers what the model reads. */
-export function tidyWrite(world: World, library: Library, run: string | null, input: { text: string; title?: string }, onMoved?: (from: string, to: string) => void): string {
+export function tidyWrite(world: World, library: Library, libraryId: string, run: string | null, input: { text: string; title?: string }, onMoved?: (from: string, to: string) => void): string {
   const row = run ? world.db.prepare("SELECT * FROM note_tidy WHERE run = ? AND state = 'running'").get(run) : undefined;
   if (!row) return "You have no permit to write a page here: the user stopped this, or the page was already written. Nothing was written; do not try another way.";
   const permit = toPermit(row);
@@ -384,43 +286,51 @@ export function tidyWrite(world: World, library: Library, run: string | null, in
   const title = permit.named || !isUntitled(titleOf(permit.page)) ? null : (input.title ?? "").trim() || null;
   const body = cleanBody(input.text, title ?? titleOf(permit.page));
   if (!body) return "Give the page's words in `text`: the whole page, as Markdown.";
-  const hold = () => {
+  const hold = (altered = 0, sourceProblem = false) => {
     world.tx((db) => {
-      db.prepare("UPDATE note_tidy SET state = 'held', body = ?, title = ?, at = ? WHERE id = ?").run(body, title, now(), permit.id);
+      db.prepare("UPDATE note_tidy SET state = 'held', body = ?, title = ?, altered = ?, source_problem = ?, at = ? WHERE id = ?")
+        .run(body, title, altered, sourceProblem ? 1 : 0, now(), permit.id);
       recordDomainEvent(world, { kind: "note.tidy_held", subject: `note:${permit.page}`, actor: "alfred", payload: { page: permit.page } });
     });
+  };
+  const changed = () => {
+    hold();
     return "The user changed the page while you worked, so your version was not put in: it waits there for their yes. You are done; do not write it again.";
   };
-  if (read.fp !== permit.fp) return hold();
-  // An explained page: every line outside the explained block points back to the file (notes-study.md 4.4). The run
-  // is told which lines do not, and may fix them; after that, its page waits for the user.
-  if (permit.mode === "explain" && permit.material) {
-    const loose = unsourcedLines(body, permit.material);
-    if (loose.length && permit.tries < EXPLAIN_TRIES) {
-      world.tx((db) => db.prepare("UPDATE note_tidy SET tries = tries + 1 WHERE id = ?").run(permit.id));
-      return `Not written yet: ${loose.length} line${loose.length === 1 ? "" : "s"} outside the explained block do${loose.length === 1 ? "es" : ""} not end with a source to ${permit.material}: ${loose.slice(0, 5).map((line) => `"${line.slice(0, 80)}"`).join(", ")}. Move what is your own explaining into the \`> [!explain]\` block, end each line from the file with its source, and write the whole page again with note_tidy.`;
-    }
-    if (loose.length) {
-      world.tx((db) => {
-        db.prepare("UPDATE note_tidy SET state = 'held', body = ?, title = ?, altered = ?, at = ? WHERE id = ?").run(body, title, loose.length, now(), permit.id);
-        recordDomainEvent(world, { kind: "note.tidy_held", subject: `note:${permit.page}`, actor: "alfred", payload: { page: permit.page } });
-      });
-      return `Not written: ${loose.length} lines still have no source. It waits for the user to look at it. You are done; do not write it again.`;
-    }
-  }
+  if (read.fp !== permit.fp) return changed();
   // Merged into the user's own notes: every line of theirs must still be there, word for word (notes-study.md 3.3).
-  else if (permit.material || permit.pasted !== null) {
+  if (permit.mode !== "explain" && (permit.material || permit.pasted !== null)) {
     const missing = missingOwn(read.text, body, permit.pasted);
     if (missing.length) {
-      world.tx((db) => {
-        db.prepare("UPDATE note_tidy SET state = 'held', body = ?, title = ?, altered = ?, at = ? WHERE id = ?").run(body, title, missing.length, now(), permit.id);
-        recordDomainEvent(world, { kind: "note.tidy_held", subject: `note:${permit.page}`, actor: "alfred", payload: { page: permit.page } });
-      });
+      hold(missing.length);
       return `Not written: ${missing.length} of the user's lines are changed or missing in your version (${missing.slice(0, 3).map((line) => `"${line.slice(0, 80)}"`).join(", ")}). It waits for the user to look at it. You are done; do not write it again.`;
     }
   }
+  if (permit.material) {
+    const file = findMaterial(world, libraryId, permit.material);
+    const citations = new Map<string, boolean>();
+    const valid = (ref: string) => {
+      if (!file) return false;
+      const name = ref.split(/[#|]/, 1)[0].trim();
+      const sameFile = citations.get(name) ?? (name === file.path || findMaterial(world, libraryId, name)?.path === file.path);
+      citations.set(name, sameFile);
+      return sameFile && validMaterialCitation(file, ref);
+    };
+    const explaining = permit.mode === "explain";
+    const loose = explaining ? unsourcedLines(body, permit.material, valid) : unsourcedAdditions(bodyOf(read.text).body, body, valid);
+    if (loose.length && permit.tries < SOURCE_TRIES) {
+      world.tx((db) => db.prepare("UPDATE note_tidy SET tries = tries + 1 WHERE id = ?").run(permit.id));
+      const where = explaining ? "outside the explained block" : "added to the user's notes";
+      const fix = explaining ? "Move your own explaining into the `> [!explain]` block. " : "";
+      return `Not written yet: ${loose.length} line${loose.length === 1 ? "" : "s"} ${where} do${loose.length === 1 ? "es" : ""} not end with a source to ${permit.material}: ${loose.slice(0, 5).map((line) => JSON.stringify(line.slice(0, 80))).join(", ")}. ${fix}Cite a real page or row of the file and write the whole page again with note_tidy.`;
+    }
+    if (loose.length) {
+      hold(loose.length, true);
+      return `Not written: ${loose.length} lines still have no source. It waits for the user to look at it. You are done; do not write it again.`;
+    }
+  }
   const put = putTidied(world, library, permit, read, body, title, onMoved);
-  if (!put.ok) return hold();
+  if (!put.ok) return changed();
   if (!put.changed) return `The page already reads like that; nothing changed. It is [[${put.page}]].`;
   return `Written. The page is [[${put.page}]]${put.page !== permit.page ? " (its new name)" : ""}.`;
 }
@@ -439,9 +349,9 @@ export function applyHeld(world: World, library: Library, id: string, onMoved?: 
 }
 
 /** Takes a tidying back: the words first, then the name it was given. The permit is then closed. */
-export function undoTidy(world: World, library: Library, id: string, onMoved?: (from: string, to: string) => void): TidyAnswer {
+export function undoTidy(world: World, library: Library, id: string, onMoved?: (from: string, to: string) => void, options: { includeClosed?: boolean } = {}): TidyAnswer {
   const permit = permitById(world, id);
-  if (!permit || permit.state !== "done") return { ok: false, reason: "gone" };
+  if (!permit || (permit.state !== "done" && !(options.includeClosed && permit.state === "closed" && (permit.entry || permit.renamed)))) return { ok: false, reason: "gone" };
   if (permit.entry) {
     const words = flipHistory(world, library, permit.entry);
     if (!words.ok) return words;
@@ -479,7 +389,7 @@ export function closeTidy(world: World, id: string): { ok: true } {
 /** The permits a device shows a line for: one being worked on, one that ended without writing, a result held back,
  * and one just written (until closed, or an hour). A run the user stopped leaves nothing to show. */
 export function tidyStates(world: World): TidyState[] {
-  const rows = world.db.prepare(`SELECT t.*, r.state AS run_state FROM note_tidy t LEFT JOIN core_runs r ON r.id = t.run WHERE t.state != 'closed' ORDER BY t.at`).all();
+  const rows = world.db.prepare("SELECT * FROM note_tidy WHERE state != 'closed' ORDER BY at").all();
   const out: TidyState[] = [];
   for (const row of rows) {
     const permit = toPermit(row);
@@ -489,14 +399,13 @@ export function tidyStates(world: World): TidyState[] {
       ...(permit.material || permit.pasted !== null ? { own: permit.own } : {}),
       ...(permit.mode ? { mode: permit.mode } : {}),
     };
-    if (permit.state === "held") out.push({ ...base, state: "held", ...(permit.altered ? { altered: permit.altered } : {}) });
+    if (permit.state === "held") out.push({ ...base, state: "held", ...(permit.altered ? { altered: permit.altered } : {}), ...(permit.sourceProblem ? { sourceProblem: true } : {}) });
     else if (permit.state === "done") {
       if (Date.now() - Date.parse(permit.at) < SHOWN_MS) out.push({ ...base, state: "done", entry: permit.entry, changed: permit.changed });
     } else {
-      const run = (row.run_state as string | null) ?? null;
       // No run yet: the home node is about to start it.
-      if (!permit.run || (run && ["queued", "running", "waiting_permission", "waiting_input", "cancelling"].includes(run))) out.push({ ...base, state: "running" });
-      else if (run !== "cancelled") out.push({ ...base, state: "failed" });
+      if (!permit.run || isRunUnfinished(world, permit.run)) out.push({ ...base, state: "running" });
+      else if (runState(world, permit.run) !== "cancelled") out.push({ ...base, state: "failed" });
     }
   }
   return out;
@@ -513,10 +422,11 @@ export function tidyOriginal(world: World, entry: string): { text: string } | nu
   return row && row.before !== null ? { text: bodyOf(row.before as string).body } : null;
 }
 
-/** The file a tidying run may read (its permit's), by the run; null when it has none. */
-export function permitMaterial(world: World, run: string | null): string | null {
+/** The file and pasted text the active run may read, as recorded when the user approved the job. */
+export function permitMaterial(world: World, run: string | null): { file: string | null; pasted: string | null } | null {
   if (!run) return null;
-  return (world.db.prepare("SELECT material FROM note_tidy WHERE run = ? AND state = 'running'").get(run)?.material as string | null | undefined) ?? null;
+  const row = world.db.prepare("SELECT material, pasted FROM note_tidy WHERE run = ? AND state = 'running'").get(run);
+  return row ? { file: row.material as string | null, pasted: row.pasted as string | null } : null;
 }
 
 /** A result that waits for the user's yes: its words. */

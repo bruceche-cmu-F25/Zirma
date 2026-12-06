@@ -1,10 +1,9 @@
 /** Run after npm run build:ui with Chrome installed: node packages/desktop/test/mail-unread.e2e.mjs
- * (UI_DIST=<folder> tests a build made elsewhere; SHOTS=<folder> keeps screenshots). Opening a letter in Unread marks it
+ * (ZIRMA_UI_DIR=<folder> tests a build made elsewhere; SHOTS=<folder> keeps screenshots). Opening a letter in Unread marks it
  * read, and its row stays in the list until the view changes or the page is left. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import { chromium } from "playwright-core";
+import { chrome, withoutNode } from "./browser.mjs";
 
 const at = (minutes) => new Date(Date.UTC(2026, 10, 24, 10, 0) - minutes * 60_000).toISOString();
 const message = (id, from, subject, minutes, extra = {}) => ({
@@ -14,8 +13,7 @@ const message = (id, from, subject, minutes, extra = {}) => ({
 
 for (const [locale, width] of [["en", 1280], ["zh", 760]]) {
   test(`Mail: a letter opened in Unread keeps its row until the view is left (${locale}, ${width}px)`, async (t) => {
-    const browser = await chromium.launch({ channel: "chrome" });
-    t.after(() => browser.close());
+    const browser = await chrome(t);
     const page = await browser.newPage({ viewport: { width, height: 800 } });
     page.setDefaultTimeout(5000);
     const messages = [
@@ -38,13 +36,10 @@ for (const [locale, width] of [["en", 1280], ["zh", 760]]) {
       },
     });
     const marked = [];
-    const dist = process.env.UI_DIST ? pathToFileURL(`${process.env.UI_DIST.replace(/\/$/, "")}/`) : new URL("../../ui/dist/", import.meta.url);
-    await page.route("**/*", async (route) => {
+    await withoutNode(page, () => state());
+    await page.route("**/api/**", async (route) => {
       const request = route.request();
       const { pathname } = new URL(request.url());
-      if (pathname === "/api/state") return route.fulfill({ json: state() });
-      if (pathname === "/api/remote") return route.fulfill({ json: { local: true } });
-      if (pathname === "/api/device/web-lock") return route.fulfill({ json: { enabled: false, locked: false, expiresAt: null } });
       // A stream that ends at once and is opened again soon: each opening has the app read the state again.
       if (pathname === "/api/events") return route.fulfill({ status: 200, contentType: "text/event-stream", body: "retry: 300\n\n" });
       if (pathname === "/api/queries/mail.message") {
@@ -58,8 +53,7 @@ for (const [locale, width] of [["en", 1280], ["zh", 760]]) {
         messages.find((each) => each.id === input.id).unread = false;
         return route.fulfill({ json: { result: {} } });
       }
-      if (pathname.startsWith("/api/")) return route.fulfill({ json: {} });
-      return route.fulfill({ path: fileURLToPath(new URL(pathname.slice(1) || "index.html", dist)) });
+      return route.fallback();
     });
     const shot = async (name) => { if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/mail-unread-${name}-${locale}.png` }); };
     const rows = page.locator(".mail-list .mail-row");

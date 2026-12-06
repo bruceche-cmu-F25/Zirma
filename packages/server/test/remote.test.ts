@@ -13,7 +13,7 @@ import type { ArchivedConversation, ModelUsageResponse, OutletsResponse, Pairing
 import { createHttpServer, createIngressServer, openHome, PushService, RemoteAccess, Tailscale, type Home, type Runner } from "../src/index.ts";
 
 const DNS = "mini.tail1234.ts.net";
-const OWNER = "bruce@example.com";
+const OWNER = "owner@example.com";
 const engine: EnginePort = { submit: () => Promise.reject(new Error("no engine")) };
 
 /** A machine's Tailscale: logged in, with something else already served on :443. */
@@ -88,7 +88,7 @@ const viaServe = (extra: Record<string, string> = {}) => ({ Host: `${DNS}:4443`,
 test("devices: tokens are kept only as hashes, and a revoked device is refused at once", () => {
   const world = openWorld(":memory:", CORE_MIGRATIONS);
   const token = "t".repeat(43);
-  const device = pairDevice(world, { token, name: "Bruce's iPhone", kind: "phone", via: OWNER });
+  const device = pairDevice(world, { token, name: "Sam's iPhone", kind: "phone", via: OWNER });
   const row = world.db.prepare("SELECT * FROM core_devices").get()!;
   assert.notEqual(row.token_hash, token);
   assert.equal(deviceForToken(world, token)?.id, device.id);
@@ -150,7 +150,7 @@ test("a device pairs with a one-time code, then reaches everything but credentia
     assert.equal((await ask(ingress, "/api/remote/pairing", { headers: viaServe(), body: {} })).status, 401);
 
     assert.equal((await ask(ingress, "/api/pair", { headers: viaServe(), body: { code: "WRONGCOD", name: "Phone", kind: "phone" } })).body.code, "invalid");
-    const paired = await ask(ingress, "/api/pair", { headers: viaServe(), body: { code: pairing.code.toLowerCase(), name: "Bruce's iPhone", kind: "phone" } });
+    const paired = await ask(ingress, "/api/pair", { headers: viaServe(), body: { code: pairing.code.toLowerCase(), name: "Sam's iPhone", kind: "phone" } });
     assert.equal(paired.status, 200);
     const cookie = String(paired.headers["set-cookie"]?.[0]);
     assert.match(cookie, /^zirma_device=[\w-]{43}; Path=\/; Max-Age=\d+; HttpOnly; Secure; SameSite=Strict$/);
@@ -163,7 +163,7 @@ test("a device pairs with a one-time code, then reaches everything but credentia
     assert.equal((await ask(ingress, "/api/ops/todo.add", { headers: as, body: { requestId: "p-1", input: { title: "From the phone" } } })).status, 200);
     const self = (await ask(ingress, "/api/remote", { headers: as })).body as Extract<RemoteResponse, { local: false }>;
     assert.equal(self.local, false);
-    assert.equal(self.device.name, "Bruce's iPhone");
+    assert.equal(self.device.name, "Sam's iPhone");
     assert.equal(self.device.via, OWNER);
     for (const [path, body] of [["/api/connections", undefined], ["/api/remote", { enabled: false }], ["/api/remote/pairing", {}], [`/api/devices/${self.device.id}/revoke`, {}],
       ["/api/projects", { path: "/tmp" }], ["/api/projects/abc/trust", {}]] as const) {
@@ -183,7 +183,7 @@ test("a device pairs with a one-time code, then reaches everything but credentia
 
     // The Mac sees the device; revoking it ends its open stream and refuses its next request.
     const listed = (await ask(local, "/api/remote")).body as Extract<RemoteResponse, { local: true }>;
-    assert.deepEqual(listed.devices.map((device) => device.name), ["Bruce's iPhone"]);
+    assert.deepEqual(listed.devices.map((device) => device.name), ["Sam's iPhone"]);
     const stream = new Promise<string>((resolve, reject) => {
       const req = httpRequest({ host: "127.0.0.1", port: ingress, path: "/api/events", headers: as }, (res) => {
         assert.equal(res.statusCode, 200);

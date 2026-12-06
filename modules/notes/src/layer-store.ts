@@ -130,10 +130,6 @@ export function rejectsOf(world: World, page: string): Reject[] {
   }));
 }
 
-export function moveRejects(world: World, from: string, to: string): void {
-  world.db.prepare("UPDATE note_rejects SET page = ? WHERE page = ?").run(to, from);
-}
-
 /** Words as compared: no spaces, no punctuation, lower case. */
 export function plainWords(text: string): string {
   return text.toLowerCase().replace(/\[\[([^\]|]*)(?:\|[^\]]*)?\]\]/g, "$1").replace(/[\s\p{P}\p{S}]+/gu, "");

@@ -15,6 +15,8 @@ export interface NotePage {
   /** The page's first words. */
   first: string;
   mtime: number;
+  /** When it was added to the library (ms), for the order "newest first". */
+  created: number;
   /** Where the user put it among the pages beside it (dragged in the tree); null when never placed: after those, by name. */
   rank?: number | null;
 }
@@ -27,7 +29,7 @@ export interface NotesSnapshot {
   /** Zirma's latest change to one of its pages, for "Zirma updated …" with Undo. */
   kept?: { page: string; entry: string; at: string } | null;
   /** Whether Zirma keeps its layer, when its daily pass is, and whether a pass is running now. */
-  compile?: { enabled: boolean; daily: string; running: boolean };
+  compile: { enabled: boolean; daily: string; running: boolean };
   /** Pages being tidied, or just tidied (docs/design/notes-zirma.md 2.2): the line at the top of each. */
   tidy?: TidyState[];
   /** Batches of files put on a page (notes-study.md 4). */
@@ -36,12 +38,27 @@ export interface NotesSnapshot {
   connects?: ConnectState[];
   /** Whether a page was ever tidied: before the first time, the button says what it sends to the model. */
   tidied?: boolean;
+  /** How many deleted pages can be put back (query `note.deleted`). */
+  deleted?: number;
+  /** The ways to start a page the user keeps (starters.ts): offered on an empty page and above the input. */
+  starters?: string[];
+}
+
+/** Changed pages carry their position in the new list, so the device can keep its exact sort order. */
+export interface NotesSnapshotPatch {
+  snapshot: Omit<NotesSnapshot, "pages">;
+  upsert: Array<{ at: number; page: NotePage }>;
+  remove: string[];
 }
 
 /** A conversation about some pages being saved as a page of the user's (notes-study.md 5.3): `running` while its run
  * works, `done` with the page it made (`dropped`: lines left out for naming no source), `failed` when the run ended
  * without writing. */
-export interface ConnectState { id: string; conversation: string; title: string; state: "running" | "done" | "failed" | "closed"; page: string | null; dropped: number }
+export interface ConnectState {
+  id: string; conversation: string; title: string; state: "running" | "done" | "failed" | "closed"; page: string | null; dropped: number;
+  /** Put into a page that exists (「整理进这一页」), not made a page of its own. */
+  into?: boolean;
+}
 
 /** One tidying of a page the user asked for, as a device shows it. `running`: the model has the page (`run` can be
  * stopped). `done`: written (`changed` false: it needed no change); `entry` is the change in the page's history.
@@ -61,6 +78,8 @@ export interface TidyState {
   pasted?: boolean;
   own?: number;
   altered?: number;
+  /** The held result has citations that could not be resolved. */
+  sourceProblem?: boolean;
   /** `explain`: a file explained on a page of its own (notes-study.md 4.4); then `altered` (held) counts the lines
    * that still had no source. */
   mode?: "explain";
@@ -85,13 +104,15 @@ export interface BatchState {
   pages: string[];
   /** Each file in the queue, in order: what it is called, its page once there is one, whether it is merged into a page
    * of the user's, and where it stands (with why, when it failed). */
-  items: Array<{ title: string; file: string; page: string | null; merge: boolean; status: "waiting" | "working" | "done" | "held" | "failed" | "kept"; why?: "gone" | "page" | "run" }>;
+  items: Array<{ title: string; file: string; page: string | null; merge: boolean; status: "waiting" | "working" | "done" | "held" | "failed" | "kept"; why?: "gone" | "page" | "run"; undo?: "done" | "conflict" }>;
 }
+
+export type UndoBatchAnswer = { ok: true; pages: number } | { ok: false; pages: number; conflicts: string[] } | { ok: false };
 
 /** What POST /api/notes/tidy answers. `web_off`: the page is only a web address and the web is switched off. */
 export type TidyStart =
   | { ok: true; id: string }
-  | { ok: false; reason: "library" | "gone" | "changed" | "zirma" | "empty" | "web_off" | "unreadable" | "unread" | "own" };
+  | { ok: false; reason: "library" | "gone" | "changed" | "zirma" | "empty" | "web_off" | "unreadable" | "unread" };
 
 /** What a device shows of a page of Zirma's: its lines with numbered sources, the source pages in order, when it was
  * brought up to date, and whether it was changed outside Zirma (then Zirma leaves it alone until the user decides). */
@@ -131,9 +152,28 @@ export interface PageDetail extends NotePage {
   kept?: KeptDetail | null;
   /** Zirma's suggestions waiting on this page. */
   suggestions?: Suggestion[];
+  /** The blocks of the user's page that Zirma wrote and nobody changed since, by fingerprint (notes-agent.md §3.7). */
+  marks?: PageMark[];
 }
 
-export interface SearchHit { id: string; title: string; line: string }
+/** One block Zirma wrote on a page (marks.ts): which history entry wrote it, and the turn it came from. */
+export interface PageMark {
+  /** The block's fingerprint (`blockPrint`). */
+  fp: string;
+  entry: string;
+  run: string | null;
+  /** The conversation the user can open; null for a write of a job's (tidying, an import). */
+  conversation: string | null;
+  at: string;
+}
+
+/** A page in the library's trash that can be put back: deleted (its `delete` step in the history), or taken back
+ * after it was made (an undone `create`: a batch's undo too). Putting it back is that step undone, or (`redo`) done
+ * again. `when`: when it went to the trash. */
+export interface DeletedPage { entry: string; page: string; title: string; when: string; redo: boolean; zirma: boolean }
+
+/** A page found by words, and its line with the most of them. `some`: no page had every word, and this one has some. */
+export interface SearchHit { id: string; title: string; line: string; some?: true }
 
 export interface HistoryEntry {
   id: string;
@@ -146,6 +186,9 @@ export interface HistoryEntry {
   extra: Record<string, string>;
   undone: boolean;
   undoable: boolean;
+  /** For a change of Zirma's: the turn it came from, and the conversation the user can open (null for a job's). */
+  run?: string | null;
+  conversation?: string | null;
 }
 
 /** How the lines about facts under a reply stand now (query `note.memory`; docs/design/memory.md 4.3). */
@@ -170,6 +213,6 @@ export const NOTE_OPS = [
   "note.reject", "note.adopt", "note.return", "note.suggestion", "note.compile",
   "note.tidy_close", "note.tidy_apply", "note.tidy_undo", "note.rules",
   "note.batch_stop", "note.batch_go", "note.batch_undo", "note.batch_close", "note.batch_retry", "note.files_trash",
-  "note.connect_close",
+  "note.connect_close", "note.put",
 ] as const;
 export type NoteOp = (typeof NOTE_OPS)[number];

@@ -6,7 +6,7 @@ import { useClient } from "../../client.tsx";
 import { useTell } from "../../shell/Tell.tsx";
 import { Linked, OutLink } from "../../markdown/Linked.tsx";
 import { RunResult } from "../../conversation/RunResult.tsx";
-import { Request } from "../../conversation/Conversation.tsx";
+import { Request } from "../../conversation/Request.tsx";
 import type { PageLine } from "../../shell/about.ts";
 import { inboxItems, kindColour, kindName, KINDS, outcomeText, type InboxItem, type InboxKind } from "../../shell/inbox.ts";
 import { when } from "../../shell/Nav.tsx";
@@ -18,6 +18,7 @@ import { intlLocale, t, useLocale } from "../../i18n/index.ts";
 import { snapshotOf } from "../../modules.ts";
 import { quietly } from "../../failure.ts";
 import { useProblem } from "../../shell/Problem.tsx";
+import { stored, store } from "../../stored.ts";
 
 export interface InboxProps {
   state: StateResponse;
@@ -183,10 +184,8 @@ const MIN_LIST_WIDTH = 160;
 const MIN_DETAIL_WIDTH = 320;
 
 function savedListWidth(): number | null {
-  try {
-    const width = Number(localStorage.getItem(LIST_WIDTH_KEY));
-    return Number.isFinite(width) && width >= MIN_LIST_WIDTH ? width : null;
-  } catch { return null; }
+  const width = Number(stored(LIST_WIDTH_KEY));
+  return Number.isFinite(width) && width >= MIN_LIST_WIDTH ? width : null;
 }
 
 /** 通知: what needs you, and what Zirma wants you to know. A list on the left, the chosen item on the right. */
@@ -207,12 +206,7 @@ export function Inbox({ state, focus, onFocused, onOpenConversation, line }: Inb
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
-  useEffect(() => {
-    try {
-      if (preferredListWidth === null) localStorage.removeItem(LIST_WIDTH_KEY);
-      else localStorage.setItem(LIST_WIDTH_KEY, String(preferredListWidth));
-    } catch { /* keep the width for this visit */ }
-  }, [preferredListWidth]);
+  useEffect(() => store(LIST_WIDTH_KEY, preferredListWidth === null ? null : String(preferredListWidth)), [preferredListWidth]);
   // The items carry words (a failure's reason, "done"), so they are made again when the language changes.
   const locale = useLocale();
   const items = useMemo(() => inboxItems(state), [state, locale]);

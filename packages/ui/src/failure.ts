@@ -17,6 +17,13 @@ export function failureKind(error: unknown): FailureKind {
  * by its code, never in the home node's words. */
 export const refusal = (answer: { error?: string; code?: string }): ApiError => new ApiError(400, answer.error ?? "", answer.code);
 
+/** An op's result when it worked; the refusal it answered with instead (`{ error, code }`) is thrown, as above. */
+export function opResult(response: { result: unknown }): unknown {
+  const answer = response.result as { error?: unknown; code?: unknown } | null;
+  if (answer && typeof answer.error === "string") throw refusal({ error: answer.error, code: typeof answer.code === "string" ? answer.code : undefined });
+  return response.result;
+}
+
 /** A failure already put in our own words (a calendar's "that event is gone", how a proposal turned out): it is said
  * as it is. Anything else thrown is said by its kind and code, below. */
 export class Explained extends Error {}

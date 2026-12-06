@@ -12,19 +12,42 @@ import { keymap } from "prosemirror-keymap";
 import type { Node as PmNode } from "prosemirror-model";
 import { EditorState, Plugin, TextSelection, type Command } from "prosemirror-state";
 import { EditorView, type NodeView } from "prosemirror-view";
-import { assignSources, blanksBefore, compose, parsePage, writeBlocks, type ParsedPage } from "@zirma/module-notes/markdown";
-import type { PageDetail, Suggestion } from "@zirma/module-notes/types";
-import { blocksToDoc, docToBlocks, flattenLists, schema } from "./schema.ts";
+import { assignSources, blanksBefore, compose, isImageName, parsePage, writeBlocks, type ParsedPage } from "@zirma/module-notes/markdown";
+import type { PageDetail, PageMark, Suggestion } from "@zirma/module-notes/types";
+import { blocksToDoc, docToBlocks, looksLikeMarkdown, markdownSlice, pastedHTML, schema } from "./schema.ts";
 import { Fragment, Slice } from "prosemirror-model";
-import { likeliestBlock, placeEdits, suggestionCard, suggestKey, suggestPlugin } from "./suggest.ts";
-import { AtomView, fileUrl, isFileName, linkName, putFiles, showTask, tasksKey, tasksPlugin, WikiView, type PageContext } from "./embeds.ts";
-import { CalloutView, cellAt, Overlays, runSlash, slashItems, slashQuery, tableCommands } from "./blocks.tsx";
+import { headingBlock, likeliestBlock, placeEdits, suggestionCard, suggestKey, suggestPlugin } from "./suggest.ts";
+import { embedView, fileUrl, isFileName, linkName, putFiles, showTask, tasksKey, tasksPlugin, type PageContext } from "./embeds.ts";
+import { CalloutView, cellAt, menuAt, menuItems, Overlays, tableCommands, type MenuAt } from "./blocks.tsx";
+import type { LinkPage } from "./linkMenu.ts";
 import { t } from "../../i18n/index.ts";
 import { useNotesAddresses } from "./addresses.ts";
 import { askedKey, askedPlugin, insertAfterAsked, replaceAsked, selectedSource, type AskKind, type Selected } from "./ask.ts";
 import { fileTarget, studyPlugin } from "./study.ts";
+import { marksByPrint, marksKey, marksPlugin, nodePrint } from "./marks.ts";
 import type { Attached } from "./embeds.ts";
 import { filesOf } from "./Batch.tsx";
+import { REVEAL_CARET, revealInScroll } from "../../viewport.ts";
+import { editingRaw, RawView } from "./math.ts";
+
+function revealCaret(view: EditorView): boolean {
+  if (!document.documentElement.hasAttribute("data-keyboard")) return false;
+  const scroll = view.dom.closest<HTMLElement>(".workspace[data-phone] .nt-scroll");
+  if (!scroll) return false;
+  const { selection } = view.state;
+  if (selection instanceof TextSelection) {
+    const caret = view.coordsAtPos(selection.head);
+    revealInScroll(scroll, caret);
+    const { node } = view.domAtPos(selection.head);
+    const table = (node instanceof Element ? node : node.parentElement)?.closest(".nt-table");
+    if (table) {
+      const bounds = table.getBoundingClientRect();
+      if (caret.left < bounds.left) table.scrollLeft += caret.left - bounds.left;
+      else if (caret.right > bounds.right) table.scrollLeft += caret.right - bounds.right;
+    }
+  }
+  return true;
+}
 
 export type SaveState =
   | { kind: "saved" }
@@ -35,7 +58,9 @@ export type SaveState =
   | { kind: "changed"; current: { text: string; fp: string } | null }
   /** The notes moved to another folder while this page was open. */
   | { kind: "library" }
-  | { kind: "offline" };
+  /** The save failed on the way (the home node not reached, or it broke): not written; the words are still here, and
+   * the next change (or Retry) tries again. */
+  | { kind: "failed"; error: unknown };
 
 export interface EditorHandle {
   /** Saves now (before leaving the page, changing its icon). Resolves when nothing is waiting. */
@@ -44,6 +69,9 @@ export interface EditorHandle {
   load(text: string, fp: string | null): void;
   /** The page as Markdown, for "save as a new page" when this one cannot be saved. */
   markdown(): string;
+  /** The page as it read right after words were pasted into it while it was empty (Markdown), or null: what tidying
+   * them may reshape. A line not in it is one the user wrote since. */
+  pastedAs(): string | null;
   /** The version of the file this page last read or saved. */
   fp(): string | null;
   /** Whether there are words not saved yet. */
@@ -58,6 +86,21 @@ export interface EditorHandle {
   /** The asked words replaced by `markdown`, or `markdown` put after their block (`quote`: as quote lines). Written
    * like typing: ⌘Z takes it back, and the page saves. False when the words are no longer marked. */
   putAsked(markdown: string, where: "replace" | "after", quote?: boolean): boolean;
+  /** The fingerprint of the block the cursor is in, when the user has put it somewhere on this page since it was
+   * loaded; null otherwise (「放进这一页」 then goes under the part the question named, or at the end). */
+  cursorBlock(): string | null;
+  /** Scrolls to the heading a link names (`[[#小标题]]`) and flashes it; false when the page has no such heading. */
+  reveal(heading: string): boolean;
+}
+
+/** Scrolls the block at `at` into the middle and flashes it for a moment. */
+function flashAt(editor: EditorView, at: number): boolean {
+  const dom = at === -1 ? null : editor.nodeDOM(at) as HTMLElement | null;
+  if (!dom?.classList) return false;
+  dom.scrollIntoView({ block: "center" });
+  dom.classList.add("nt-flash");
+  window.setTimeout(() => dom.classList.remove("nt-flash"), 2200);
+  return true;
 }
 
 /* ── Keys ── */
@@ -102,12 +145,21 @@ function indent(by: 1 | -1): Command {
   };
 }
 
+/** Tab where it is neither a table cell nor a list item. In code, a tab. In words, a tab between words only: one at
+ * the start of a line would make the line code once saved as Markdown. Either way the keys stay in the page, never
+ * jumping to the next button. */
+const tab: Command = (state, dispatch) => {
+  const { $from } = state.selection;
+  if (isTextish($from.parent) || $from.parent.inlineContent && $from.parentOffset > 0) dispatch?.(state.tr.insertText("\t"));
+  return true;
+};
+
 const keys = keymap({
   Enter: enter,
   "Shift-Enter": chainCommands(exitCode, (state, dispatch) => { dispatch?.(state.tr.insertText("\n")); return true; }),
   Backspace: backspace,
-  Tab: (state, dispatch) => tableCommands.move(1)(state, dispatch) || indent(1)(state, dispatch),
-  "Shift-Tab": (state, dispatch) => tableCommands.move(-1)(state, dispatch) || indent(-1)(state, dispatch),
+  Tab: chainCommands(tableCommands.move(1), indent(1), tab),
+  "Shift-Tab": chainCommands(tableCommands.move(-1), indent(-1), () => true),
   "Mod-b": toggleMark(schema.marks.strong),
   "Mod-i": toggleMark(schema.marks.em),
   "Mod-e": toggleMark(schema.marks.code),
@@ -193,9 +245,13 @@ class ItemView implements NodeView {
     this.dom.append(marker, this.contentDOM);
     this.paint();
   }
+  /** The classes paint() put on, the item's own: others on it are decorations' (a line from a file), kept. */
+  private painted: string[] = [];
   private paint() {
     const { list, depth, checked, number } = this.node.attrs as { list: string; depth: number; checked: boolean; number: number };
-    this.dom.className = `nt-item nt-${list}${checked ? " nt-checked" : ""}`;
+    this.dom.classList.remove(...this.painted);
+    this.painted = ["nt-item", `nt-${list}`, ...(checked ? ["nt-checked"] : [])];
+    this.dom.classList.add(...this.painted);
     this.dom.style.setProperty("--depth", String(depth));
     const marker = this.dom.firstElementChild as HTMLElement;
     if (list === "task") marker.setAttribute("aria-checked", String(!!checked));
@@ -215,13 +271,17 @@ class ItemView implements NodeView {
 /** A page with nothing written in it yet: one empty line. */
 const isBlank = (doc: PmNode) => doc.childCount <= 1 && !doc.firstChild?.content.size;
 const ADDRESS = /^https?:\/\/\S+$/i;
+/** HTML that carries its own formatting (a web page, a chat's rendered reply), pasted as it is. */
+const SEMANTIC_HTML = /<(?:strong|b|em|i|s|del|h[1-6]|ul|ol|li|table|a|code|blockquote|img)[\s>]/i;
 
-export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, tasks, focus, flash, suggestions, onDecide, onError, onEdit, onSubpage, onPasted, onAdded, onFiled, onSource, tidyWith, onBatch, paste, onAsk, onAskPage, asked, answer, onLetGo }: {
+export function NoteEditor({ detail, readOnly, onLink, onState, onBlank, handle, exists, tasks, focus, flash, suggestions, onDecide, onError, onEdit, onSubpage, onPasted, onAdded, onFiled, onSource, tidyWith, onBatch, paste, onAsk, onAskPage, asked, answer, onLetGo, marks, lit, onMark, pages }: {
   detail: PageDetail;
   readOnly: boolean;
   /** A link to a page was clicked. */
   onLink(target: string): void;
   onState(state: SaveState): void;
+  /** Whether the page has no words at all, said when it changes (an empty page offers ways to start it). */
+  onBlank?(blank: boolean): void;
   handle?: Ref<EditorHandle>;
   /** Whether a page by this name is in the library (a link to one that is not is dashed). */
   exists(target: string): boolean;
@@ -229,8 +289,8 @@ export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, 
   tasks?: { listed: ReadonlySet<string>; put(ref: string, words: string): void };
   /** One to-do to bring into view when the page opens: `<words key>:<which>`. */
   focus?: string | null;
-  /** Words to find and flash when the page opens (a line the assistant gathered from here). */
-  flash?: string | null;
+  /** Words to find and flash when the page opens (a line the assistant gathered from here), or a heading a link named. */
+  flash?: string | { heading: string } | null;
   /** The assistant's suggestions to change words here, shown in place. */
   suggestions?: readonly Suggestion[];
   onDecide?(suggestion: Suggestion, accept: boolean): void;
@@ -265,18 +325,30 @@ export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, 
   answer?: HTMLElement | null;
   /** Escape in the page while the answer is open: it goes. */
   onLetGo?(): void;
+  /** The blocks Zirma wrote (notes-agent.md §3.7): a mark beside the first of each write, and where a click goes. */
+  marks?: readonly PageMark[];
+  /** The run whose reply is pointed at in Zirma's panel: the blocks it wrote light up. */
+  lit?: string | null;
+  onMark?(mark: PageMark): void;
+  /** The pages `[[` offers to link to. */
+  pages?: readonly LinkPage[];
 }) {
   const notes = useNotesAddresses();
   const host = useRef<HTMLDivElement>(null);
   const wrap = useRef<HTMLDivElement>(null);
   const files = useRef<HTMLInputElement>(null);
   const view = useRef<EditorView | null>(null);
+  /** The user put the cursor in the words (since the page was loaded): it marks where 「放进这一页」 goes. */
+  const placed = useRef(false);
+  /** The page as a paste into it while empty left it (EditorHandle.pastedAs). */
+  const pastedAs = useRef<string | null>(null);
   /** Changes with every change to the editor, for what floats over it. */
   const [tick, setTick2] = useState(0);
   const [slashIndex, setSlashIndex] = useState(0);
   /** The `/` that was closed with Escape: its menu stays closed until the cursor leaves it. */
   const dismissed = useRef<number | null>(null);
-  const slashRef = useRef<{ at: { from: number; to: number; query: string } | null; index: number }>({ at: null, index: 0 });
+  /** The menu typed into the words (`/` or `[[`), if one is open, and its chosen line. */
+  const slashRef = useRef<{ at: MenuAt | null; index: number }>({ at: null, index: 0 });
   /** The selected words go to the bar under the page, and stay marked here while they are asked about. */
   const askSelected = (kind: AskKind = "ask"): boolean => {
     const editor = view.current;
@@ -293,6 +365,7 @@ export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, 
     pickFiles: () => files.current?.click(),
     ask: askSelected,
     askPage: () => latest.current.onAskPage?.(),
+    links: () => ({ pages: latest.current.pages ?? [], here: latest.current.here }),
   };
   const page = useRef<{ parsed: ParsedPage; text: string; fp: string | null; busy: boolean; again: boolean; stuck: boolean }>({
     parsed: parsePage(detail.text), text: detail.text, fp: detail.fp, busy: false, again: false, stuck: false,
@@ -302,10 +375,17 @@ export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, 
   const [, setTick] = useState(0);
   const report = useRef(onState);
   report.current = onState;
+  const blankNow = useRef<boolean | null>(null);
+  const tellBlank = (doc: PmNode) => {
+    const blank = isBlank(doc);
+    if (blank === blankNow.current) return;
+    blankNow.current = blank;
+    latest.current.onBlank?.(blank);
+  };
   const linkTo = useRef(onLink);
   linkTo.current = onLink;
-  const latest = useRef({ exists, tasks, onError, onEdit, onSubpage, suggestions, onDecide, onPasted, onAdded, onFiled, onSource, tidyWith, onBatch, onAsk, onAskPage, answer, onLetGo });
-  latest.current = { exists, tasks, onError, onEdit, onSubpage, suggestions, onDecide, onPasted, onAdded, onFiled, onSource, tidyWith, onBatch, onAsk, onAskPage, answer, onLetGo };
+  const latest = useRef({ exists, tasks, onError, onEdit, onSubpage, suggestions, onDecide, onPasted, onAdded, onFiled, onSource, tidyWith, onBatch, onAsk, onAskPage, answer, onLetGo, marks, lit, onMark, onBlank, pages, here: detail.id });
+  latest.current = { exists, tasks, onError, onEdit, onSubpage, suggestions, onDecide, onPasted, onAdded, onFiled, onSource, tidyWith, onBatch, onAsk, onAskPage, answer, onLetGo, marks, lit, onMark, onBlank, pages, here: detail.id };
   const hooks = { list: () => latest.current.suggestions ?? [], decide: (one: Suggestion, accept: boolean) => latest.current.onDecide?.(one, accept) };
   const context = (): PageContext => ({
     page: detail.id, library: detail.library, exists: (target) => latest.current.exists(target),
@@ -329,9 +409,14 @@ export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, 
     if (composed.text === current.text) { report.current({ kind: "saved" }); return; }
     current.busy = true;
     report.current({ kind: "saving" });
-    const answer = await notes.save({ library: detail.library, id: detail.id, base: current.fp, text: composed.text });
+    let answer: Awaited<ReturnType<typeof notes.save>> | { failed: unknown };
+    try {
+      answer = await notes.save({ library: detail.library, id: detail.id, base: current.fp, text: composed.text });
+    } catch (error) {
+      answer = { failed: error };
+    }
     current.busy = false;
-    if (answer === "offline") report.current({ kind: "offline" });
+    if ("failed" in answer) report.current({ kind: "failed", error: answer.failed });
     else if (answer.ok) {
       current.fp = answer.fp;
       current.text = composed.text;
@@ -349,16 +434,18 @@ export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, 
   useImperativeHandle(handle, () => ({
     flush,
     load(text, fp) {
+      placed.current = false;
       const parsed = parsePage(text);
       page.current = { parsed, text, fp, busy: false, again: false, stuck: false };
       const editor = view.current;
-      if (editor) editor.updateState(stateFor(parsed));
+      if (editor) { editor.updateState(stateFor(parsed)); tellBlank(editor.state.doc); }
       report.current({ kind: "saved" });
       setTick((n) => n + 1);
     },
     markdown() {
       return view.current ? writeBlocks(docToBlocks(view.current.state.doc)) : page.current.text;
     },
+    pastedAs: () => pastedAs.current,
     fp: () => page.current.fp,
     dirty() {
       const editor = view.current;
@@ -380,6 +467,16 @@ export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, 
       const range = editor ? askedKey.getState(editor.state) : null;
       return editor && range ? editor.state.doc.textBetween(range.from, range.to, "\n", " ") : null;
     },
+    reveal(heading) {
+      const editor = view.current;
+      return !!editor && flashAt(editor, headingBlock(editor.state.doc, heading));
+    },
+    cursorBlock() {
+      const editor = view.current;
+      if (!editor || !placed.current) return null;
+      const { $from } = editor.state.selection;
+      return $from.depth >= 1 ? nodePrint($from.node(1)) : null;
+    },
     putAsked(markdown, where, quote) {
       const editor = view.current;
       const range = editor && !readOnly ? askedKey.getState(editor.state) : null;
@@ -394,7 +491,7 @@ export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, 
   const stateFor = (parsed: ParsedPage) => EditorState.create({
     doc: blocksToDoc(parsed.blocks.map((source) => source.block), blanksBefore(parsed)),
     // ⌘J with words selected asks about them; with none, the workspace's ⌘J puts the cursor in the bar (the page).
-    plugins: readOnly ? [studyPlugin()] : [studyPlugin(), rules, keymap({ "Mod-j": () => askSelected("ask") }), keys, keymap(baseKeymap), history(), dropCursor({ color: "var(--alf)" }), trailing,
+    plugins: readOnly ? [studyPlugin(), marksPlugin(() => latest.current.onMark), editingRaw] : [studyPlugin(), marksPlugin(() => latest.current.onMark), editingRaw, rules, keymap({ "Mod-j": () => askSelected("ask") }), keys, keymap(baseKeymap), history(), dropCursor({ color: "var(--alf)" }), trailing,
       tasksPlugin(() => ({ ...context(), put: (ref, words) => latest.current.tasks?.put(ref, words) })), suggestPlugin(hooks), askedPlugin(() => latest.current.answer ?? null)],
   });
 
@@ -407,8 +504,9 @@ export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, 
       nodeViews: {
         item: (node, v, getPos) => new ItemView(node, v, getPos, editable),
         callout: (node, v, getPos) => new CalloutView(node, v, getPos, editable),
-        wiki: (node) => new WikiView(node, context()),
-        atom: (node) => new AtomView(node, context()),
+        wiki: (node, v, getPos) => embedView(node, context(), v, getPos),
+        atom: (node, v, getPos) => embedView(node, context(), v, getPos),
+        raw: (node, v, getPos) => new RawView(node, v, getPos),
       },
       handleClickOn(_view, _pos, node) {
         if (node.type !== schema.nodes.wiki) return false;
@@ -417,8 +515,9 @@ export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, 
         // A line's `p.12` opens that page of the file itself (WikiView), not the whole file.
         if (!node.attrs.embed && fileTarget(node.attrs.target as string)) return true;
         if (isFileName(name)) {
-          if (!node.attrs.embed || !/\.(png|jpe?g|gif|webp|avif|bmp)$/i.test(name)) window.open(fileUrl(name, detail.id), "_blank", "noopener,noreferrer");
-          return !node.attrs.embed || !/\.(png|jpe?g|gif|webp|avif|bmp)$/i.test(name);
+          if (node.attrs.embed && isImageName(name)) return false;
+          window.open(fileUrl(name, detail.id), "_blank", "noopener,noreferrer");
+          return true;
         }
         linkTo.current(node.attrs.target as string);
         return true;
@@ -427,6 +526,12 @@ export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, 
         // The cursor left the words (for the bar under the page, say): they are saved now, so a question asked
         // next is about the page as it stands.
         blur() { void flush(); return false; },
+        focus() { placed.current = true; return false; },
+        [REVEAL_CARET](view, event) {
+          if (!revealCaret(view)) return false;
+          event.preventDefault();
+          return true;
+        },
         // A link in the words opens, in a new tab, as it does on a page you read.
         click(_view, event) {
           const link = (event.target as Element).closest?.("a.nt-link, a.nt-file") as HTMLAnchorElement | null;
@@ -436,6 +541,7 @@ export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, 
           return true;
         },
       },
+      handleScrollToSelection: revealCaret,
       handlePaste(view, event) {
         if (!editable) return false;
         const files = [...(event.clipboardData?.files ?? [])];
@@ -445,8 +551,19 @@ export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, 
           return true;
         }
         const text = event.clipboardData?.getData("text/plain")?.trim() ?? "";
-        if (text && isBlank(view.state.doc)) latest.current.onPasted?.(text);
-        else if (text) latest.current.onAdded?.(text);
+        if (text && isBlank(view.state.doc)) {
+          latest.current.onPasted?.(text);
+          // The page as the paste leaves it, read once it is in (it goes in after this).
+          const editor = view;
+          window.setTimeout(() => { pastedAs.current = writeBlocks(docToBlocks(editor.state.doc)); }, 0);
+        } else if (text) latest.current.onAdded?.(text);
+        // Markdown copied from a code editor comes with HTML that is only its source, coloured: read the Markdown.
+        const html = event.clipboardData?.getData("text/html") ?? "";
+        const { $from } = view.state.selection;
+        if (html && !SEMANTIC_HTML.test(html) && looksLikeMarkdown(text) && !isTextish($from.parent) && $from.parent.type !== schema.nodes.table_cell) {
+          view.dispatch(view.state.tr.replaceSelection(markdownSlice(text)).scrollIntoView());
+          return true;
+        }
         // An address pasted: a link on the words picked, or the address itself, which opens when clicked.
         if (!ADDRESS.test(text)) return false;
         const { from, to, empty } = view.state.selection;
@@ -458,10 +575,12 @@ export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, 
         view.dispatch(view.state.tr.replaceSelectionWith(schema.nodes.atom.create({ raw: text }), false));
         return true;
       },
-      // Lists from a web page stay lists (one block per item, with its depth).
-      transformPastedHTML: (html) => flattenLists(html),
-      // Plain text: one block per line, as words only; the formatting at the cursor is not put on it.
-      clipboardTextParser(text) {
+      // Lists from a web page stay lists (one block per item, with its depth); a table's cells keep their words.
+      transformPastedHTML: (html) => pastedHTML(html),
+      // Plain text: Markdown is read as Markdown; other text is one block per line, as words only, and the formatting
+      // at the cursor is not put on it.
+      clipboardTextParser(text, $context) {
+        if ($context.parent.type !== schema.nodes.table_cell && looksLikeMarkdown(text)) return markdownSlice(text);
         const lines = text.replace(/\r\n?/g, "\n").split("\n");
         const blocks = lines.filter((line) => line.trim()).map((line) => schema.nodes.paragraph.create(null, schema.text(line)));
         return new Slice(Fragment.from(blocks.length ? blocks : [schema.nodes.paragraph.create()]), 1, 1);
@@ -485,7 +604,7 @@ export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, 
         // Escape lets an answer under asked words go (when no / menu is open to close first).
         if (event.key === "Escape" && !open.at && latest.current.answer && latest.current.onLetGo) { latest.current.onLetGo(); return true; }
         if (!open.at) return false;
-        const items = slashItems(open.at.query);
+        const items = menuItems(open.at, slashContext);
         if (!items.length) return false;
         if (event.key === "ArrowDown" || event.key === "ArrowUp") {
           event.preventDefault();
@@ -495,7 +614,8 @@ export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, 
         }
         if (event.key === "Enter" || event.key === "Tab") {
           event.preventDefault();
-          runSlash(editor, open.at, items[Math.min(open.index, items.length - 1)], slashContext);
+          items[Math.min(open.index, items.length - 1)].choose(editor);
+          slashRef.current.at = null;
           return true;
         }
         if (event.key === "Escape") { dismissed.current = open.at.from; slashRef.current.at = null; setTick2((n) => n + 1); return true; }
@@ -503,7 +623,8 @@ export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, 
       },
       dispatchTransaction(transaction) {
         editor.updateState(editor.state.apply(transaction));
-        const at = editable ? slashQuery(editor.state) : null;
+        if (transaction.docChanged) tellBlank(editor.state.doc);
+        const at = editable ? menuAt(editor.state) : null;
         if (at && dismissed.current !== at.from) {
           if (slashRef.current.at?.from !== at.from || slashRef.current.at.query !== at.query) { slashRef.current.index = 0; setSlashIndex(0); }
           slashRef.current.at = at;
@@ -520,6 +641,8 @@ export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, 
       },
     });
     view.current = editor;
+    tellBlank(editor.state.doc);
+    editor.dispatch(editor.state.tr.setMeta(marksKey, { marks: marksByPrint(latest.current.marks), lit: latest.current.lit ?? null }).setMeta("addToHistory", false));
     if (editable) editor.dispatch(editor.state.tr.setMeta(tasksKey, latest.current.tasks?.listed ?? new Set()).setMeta("addToHistory", false));
     if (focus) {
       const [key, nth] = focus.split(":");
@@ -527,14 +650,8 @@ export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, 
     }
     // Opened from a source number on one of the assistant's pages: the line it came from flashes.
     if (flash) {
-      requestAnimationFrame(() => {
-        const at = likeliestBlock(editor.state.doc, flash);
-        const dom = at === -1 ? null : editor.nodeDOM(at) as HTMLElement | null;
-        if (!dom?.classList) return;
-        dom.scrollIntoView({ block: "center" });
-        dom.classList.add("nt-flash");
-        window.setTimeout(() => dom.classList.remove("nt-flash"), 2200);
-      });
+      // Or, opened from a link to one of its headings (`[[页#小标题]]`), that heading.
+      requestAnimationFrame(() => void flashAt(editor, typeof flash === "string" ? likeliestBlock(editor.state.doc, flash) : headingBlock(editor.state.doc, flash.heading)));
     }
     // A new page opens with the cursor in its first line.
     if (editable && !detail.text.trim()) editor.dispatch(editor.state.tr.setSelection(TextSelection.atStart(editor.state.doc)));
@@ -544,6 +661,7 @@ export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, 
       latest.current.onPasted?.(pasted);
       if (ADDRESS.test(pasted)) editor.dispatch(editor.state.tr.replaceSelectionWith(schema.nodes.atom.create({ raw: pasted }), false));
       else editor.pasteText(pasted);
+      pastedAs.current = writeBlocks(docToBlocks(editor.state.doc));
       void flush();
     }
     const leave = () => void flush();
@@ -575,6 +693,12 @@ export function NoteEditor({ detail, readOnly, onLink, onState, handle, exists, 
     const editor = view.current;
     if (editor && !asked && askedKey.getState(editor.state)) editor.dispatch(editor.state.tr.setMeta(askedKey, null).setMeta("addToHistory", false));
   }, [asked]);
+
+  // What Zirma wrote here was read again (the page changed), or a reply is pointed at in the panel.
+  useEffect(() => {
+    const editor = view.current;
+    if (editor) editor.dispatch(editor.state.tr.setMeta(marksKey, { marks: marksByPrint(marks), lit: lit ?? null }).setMeta("addToHistory", false));
+  }, [marks, lit]);
 
   // The todo list changed (a to-do was put there): the marks at the to-dos follow.
   useEffect(() => {

@@ -1,10 +1,10 @@
 /** Run after npm run build:ui with Chrome installed: node packages/desktop/test/run-failure.e2e.mjs
- * (UI_DIST=<folder> tests a build made elsewhere; SHOTS=<folder> keeps screenshots). A turn whose model request the
- * provider turned away (429, quota) shows as failed, saying why in a line, not as an empty reply; wide and on a phone. */
+ * (ZIRMA_UI_DIR=<folder> tests a build made elsewhere; SHOTS=<folder> keeps screenshots). A turn whose model request the
+ * provider turned away (429, quota) shows as failed, saying why in a line, not as an empty reply; wide and on a phone.
+ * A phone opens on the list and never draws the conversation beside it first (that flash raced the tap here). */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import { chromium } from "playwright-core";
+import { chrome, withoutNode } from "./browser.mjs";
 
 const at = new Date().toISOString();
 const conversation = { id: "c1", title: "Fares", createdAt: at, updatedAt: at, archivedAt: null, model: null, thinking: null, busy: 0, attention: 0, lastGoal: "", projectId: null, mode: null, base: null };
@@ -17,25 +17,27 @@ for (const locale of ["en", "zh"]) {
   test(`Chats: a turn the model's provider turned away says so (${locale})`, async (t) => {
     const zh = locale === "zh";
     const words = zh ? "帮我查一下下周去上海最便宜的机票" : "Find the cheapest flight to Shanghai next week";
-    const browser = await chromium.launch({ channel: "chrome" });
-    t.after(() => browser.close());
+    const browser = await chrome(t);
     const state = {
       protocol: 1, cursor: 0, areas: [], receipts: {}, conversations: [conversation], projects: [], proposals: [],
       settings: { locale, pages: { order: [] } }, automations: [], runs: [], notices: [], views: {}, modules: {},
     };
-    const dist = process.env.UI_DIST ? pathToFileURL(`${process.env.UI_DIST.replace(/\/$/, "")}/`) : new URL("../../ui/dist/", import.meta.url);
     const open = async (options) => {
       const page = await browser.newPage(options);
       page.setDefaultTimeout(5000);
-      await page.route("**/*", async (route) => {
+      // Every way the page was drawn on the way: the open conversation, the list, or both.
+      await page.addInitScript(() => {
+        const seen = window.__chatsDrawn = [];
+        new MutationObserver(() => {
+          const drawn = [document.querySelector(".chats .ch-open") && "open", document.querySelector(".chats .ch-list") && "list"].filter(Boolean).join("+");
+          if (drawn && seen.at(-1) !== drawn) seen.push(drawn);
+        }).observe(document, { subtree: true, childList: true });
+      });
+      await withoutNode(page, state);
+      await page.route("**/api/**", async (route) => {
         const { pathname } = new URL(route.request().url());
-        if (pathname === "/api/state") return route.fulfill({ json: state });
-        if (pathname === "/api/remote") return route.fulfill({ json: { local: true } });
-        if (pathname === "/api/device/web-lock") return route.fulfill({ json: { enabled: false, locked: false, expiresAt: null } });
-        if (pathname === "/api/events") return route.fulfill({ status: 204 });
         if (pathname === "/api/conversations/c1") return route.fulfill({ json: { conversation, runs: [run(words)], receipts: {}, activity: {}, nextCursor: null } });
-        if (pathname.startsWith("/api/")) return route.fulfill({ json: {} });
-        return route.fulfill({ path: fileURLToPath(new URL(pathname.slice(1) || "index.html", dist)) });
+        return route.fallback();
       });
       return page;
     };
@@ -61,9 +63,12 @@ for (const locale of ["en", "zh"]) {
       const page = await open(options);
       await page.goto("https://zirma.test/#p=core.chat&c=c1");
       const failure = page.locator(".turn#run-r1 .run-failure .failure-title");
-      // On a phone the page opens on the list: the chat's row opens it.
-      await page.locator(".turn#run-r1, .chats .ch-list").first().waitFor();
-      if (!(await failure.isVisible())) await page.locator(".chats .ch-list").getByText(conversation.title).tap();
+      // On a phone the page opens on the list: the chat's row opens it. Wider, the chat is open beside the list, which
+      // can be drawn a moment before the turn: wait for the turn itself.
+      if (options.hasTouch) {
+        await page.locator(".chats .ch-list").getByText(conversation.title).tap();
+        assert.equal((await page.evaluate(() => window.__chatsDrawn))[0], "list", "a phone draws the list first, never the conversation beside it");
+      }
       await failure.waitFor();
       assert.match(await failure.innerText(), zh ? /模型忙不过来/ : /busy or out of quota/);
       assert.equal(await page.locator(".turn#run-r1 .run-failure .failure-act").count(), 0, "nothing to connect: the model is there, just busy");

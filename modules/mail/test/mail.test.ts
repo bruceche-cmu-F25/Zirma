@@ -2,13 +2,15 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { CORE_MIGRATIONS, listEvents, listNotices, listOutbound, openWorld, type World } from "@zirma/core";
 import { deliverQueued, invokeOp, runQuery, ServiceError, type GoogleService, type GoogleSession } from "@zirma/module-kit";
-import { citedToday, extractBody, listMail, mailModule, mapMessage, parseAddress, syncMail, type MailDetail, type MailSnapshot } from "../src/index.ts";
+import { citedToday, extractBody, htmlText, listMail, mailModule, mapMessage, parseAddress, syncMail, type MailDetail, type MailSnapshot } from "../src/index.ts";
 
 const world = (): World => openWorld(":memory:", [...CORE_MIGRATIONS, ...mailModule.migrations]);
 const b64 = (text: string) => Buffer.from(text).toString("base64url");
 const tool = (name: string) => mailModule.tools.find((candidate) => candidate.name === name)!;
 
-function message(id: string, options: { from?: string; subject?: string; labels?: string[]; text?: string; at?: number } = {}) {
+const escaped = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+/** A message as Gmail gives it: plain and HTML versions of the same text (HTML is what is read), and a PDF. */
+function message(id: string, options: { from?: string; subject?: string; labels?: string[]; text?: string; html?: string; at?: number } = {}) {
   return {
     id, threadId: `t-${id}`, labelIds: ["INBOX", ...(options.labels ?? [])], snippet: `about ${id}`, internalDate: String(options.at ?? Date.UTC(2026, 10, 19, 1)),
     payload: {
@@ -17,7 +19,7 @@ function message(id: string, options: { from?: string; subject?: string; labels?
       parts: [
         { mimeType: "multipart/alternative", parts: [
           { mimeType: "text/plain", body: { data: b64(options.text ?? `Plain text of ${id}`) } },
-          { mimeType: "text/html", body: { data: b64("<p>HTML version</p>") } },
+          { mimeType: "text/html", body: { data: b64(options.html ?? `<pre>${escaped(options.text ?? `Plain text of ${id}`)}</pre>`) } },
         ] },
         { mimeType: "application/pdf", filename: "invoice.pdf", body: { attachmentId: "att1", size: 1200 } },
       ],
@@ -25,15 +27,16 @@ function message(id: string, options: { from?: string; subject?: string; labels?
   };
 }
 
-test("Gmail's messages become ours: sender, labels, the plain text, attachments only named", () => {
+test("Gmail's messages become ours: sender, labels, the HTML version read as text, attachments only named", () => {
   assert.deepEqual(parseAddress(`"Ana Lima" <Ana@Example.com>`), { name: "Ana Lima", email: "ana@example.com" });
   assert.deepEqual(parseAddress("noreply@shop.com"), { name: "noreply@shop.com", email: "noreply@shop.com" });
-  const row = mapMessage(message("m1", { labels: ["UNREAD", "IMPORTANT", "CATEGORY_PERSONAL"] }))!;
+  const row = mapMessage(message("m1", { labels: ["UNREAD", "IMPORTANT", "CATEGORY_PERSONAL"], html: `<p>Read <a href="https://x.test/c?u=1">the story</a></p>` }))!;
   assert.deepEqual([row.from, row.fromEmail, row.subject, row.unread, row.important, row.category, row.body, row.attachments],
-    ["Ana Lima", "ana@example.com", "Hello m1", true, true, "primary", "Plain text of m1", ["invoice.pdf"]]);
+    ["Ana Lima", "ana@example.com", "Hello m1", true, true, "primary", "Read [the story](https://x.test/c?u=1)", ["invoice.pdf"]]);
+  assert.equal(mapMessage(message("m3", { html: "<div style=\"display:none\">only hidden</div>" }))!.body, "Plain text of m3", "the plain version when the HTML has no words");
   assert.equal(mapMessage(message("m2", { labels: ["CATEGORY_PROMOTIONS"] }))!.category, "promotions");
   const html = extractBody({ mimeType: "text/html", body: { data: b64("<html><style>x{}</style><p>Hi&nbsp;there</p><a href=\"https://x.test/a\">link</a></html>") } });
-  assert.equal(html.body, "Hi there\nlink (https://x.test/a)");
+  assert.equal(html.body, "Hi there\n\n[link](https://x.test/a)");
   assert.equal(extractBody({ mimeType: "multipart/encrypted", parts: [] }).incomplete, true);
 });
 
@@ -77,6 +80,60 @@ function fakeGmail(state: { inbox: string[]; unread: string[]; messages: Record<
     },
   };
 }
+
+test("HTML mail reads as text: every character reference, no hidden preview line, rows across, lists marked, links by their words", () => {
+  const html = `<html><head><title>x</title></head><body>
+    <div style="display:none;max-height:0;overflow:hidden">Preview line &zwnj;&nbsp;&#847;&zwnj;</div>
+    <span style="mso-hide: all; display: none !important">phone only</span>
+    <table><tr><td><a href="https://track.example/c?u=1">View in browser</a></td></tr>
+      <tr><td><h1>This week&#8217;s picks &mdash; &eacute;t&eacute;</h1></td></tr>
+      <tr><td>Price</td><td>&nbsp;</td><td>$12</td></tr></table>
+    <ul><li>First</li><li>Second <b>bold</b></li></ul><ol><li>One</li><li>Two</li></ol>
+    <p>Read <a href="https://track.example/c?u=2">the [full] story</a> or <a href="https://shop.example/">shop.example</a>.<br>Next line</p>
+    <a href="https://track.example/img"><img src="https://x/a.png" alt="logo"></a><a href="mailto:a@b.example">write to us</a>
+    <div class="gmail_quote"><div class="gmail_attr">On Tue, Dec 2, 2026 at 10:14 AM Sam &lt;<a href="mailto:s@b.example">s@b.example</a>&gt; wrote:<br></div>
+    <blockquote class="gmail_quote"><div>Here it is.</div><div><br></div><blockquote>Older words.</blockquote></blockquote></div>
+  </body></html>`;
+  assert.equal(htmlText(html), [
+    "[View in browser](https://track.example/c?u=1)", "", "This week’s picks — été", "", "Price · $12", "",
+    "• First", "• Second bold", "", "1. One", "2. Two", "",
+    "Read [the (full) story](https://track.example/c?u=2) or shop.example.", "Next line", "", "write to us",
+    "On Tue, Dec 2, 2026 at 10:14 AM Sam <s@b.example> wrote:", "", "> Here it is.", ">", ">> Older words.",
+  ].join("\n"));
+  const plain = extractBody({ mimeType: "text/plain", body: { data: b64("Sale\u200c\u034f now  \r\n\r\n\r\n\r\nends\u00a0soon") } });
+  assert.equal(plain.body, "Sale now\n\nends soon", "padding characters go, line ends and empty lines are tidied");
+});
+
+test("plain mail that says it is format=flowed has its wrapped lines joined back; other plain mail keeps its lines", () => {
+  const wrapped = "Thanks for the draft. Clause 4 needs another pass \r\nbefore we sign this week.\r\n\r\n From the top: \r\nfine.\r\n"
+    + "-- \r\nLeo\r\n> Here is the second \r\n> version.\r\n>> Older \r\n>> words.";
+  const flowed = (type: string) => extractBody({ mimeType: "text/plain", headers: [{ name: "Content-Type", value: type }], body: { data: b64(wrapped) } }).body;
+  assert.equal(flowed("text/plain; charset=utf-8; format=flowed"),
+    "Thanks for the draft. Clause 4 needs another pass before we sign this week.\n\nFrom the top: fine.\n--\nLeo\n> Here is the second version.\n>> Older words.");
+  assert.equal(flowed("text/plain; format=flowed; delsp=yes").split("\n")[0], "Thanks for the draft. Clause 4 needs another passbefore we sign this week.", "delsp drops the space at the break");
+  assert.equal(flowed("text/plain; charset=utf-8").split("\n")[0], "Thanks for the draft. Clause 4 needs another pass");
+});
+
+test("mail kept from before is read again in place, without being told as new; a read that fails waits for the next pass", async () => {
+  const w = world();
+  const messages: Record<string, unknown> = { m1: message("m1", { at: 2 }), m2: message("m2", { at: 1 }), m3: message("m3", { at: 0 }) };
+  await syncMail(w, { google: fakeGmail({ inbox: ["m1", "m2", "m3"], unread: [], messages }) });
+  messages.m3 = { ...message("m3"), id: "not-m3" };
+  w.db.prepare("UPDATE mail_messages SET body = 'old (https://x)', body_version = 0").run();
+  w.db.prepare("UPDATE mail_messages SET in_inbox = 0, local_saved = 1, labels_checked_at = ? WHERE id = 'm2'").run(Date.now());
+  delete messages.m2;
+  const events = listEvents(w).events.length;
+  const google = fakeGmail({ inbox: ["m1", "m3"], unread: [], messages });
+  await syncMail(w, { google });
+  assert.deepEqual(google.fetched.sort(), ["m1", "m2", "m3"]);
+  assert.equal((mailModule.snapshot!(w) as MailSnapshot).sources[0].error, null, "a body that could not be read again does not fail the pass");
+  const body = (id: string) => (runQuery([mailModule], w, "mail.message", { id }) as { body: string }).body;
+  assert.deepEqual([body("m1"), body("m2")], ["Plain text of m1", "old (https://x)"], "one Gmail no longer has keeps its text");
+  assert.equal(listEvents(w).events.length, events, "a body read again is not news");
+  const again = fakeGmail({ inbox: ["m1", "m3"], unread: [], messages });
+  await syncMail(w, { google: again });
+  assert.deepEqual(again.fetched, ["m3"], "each is read again once, the failed one again");
+});
 
 test("a snippet is read out as text: Gmail sends it HTML-escaped", async () => {
   const w = world();

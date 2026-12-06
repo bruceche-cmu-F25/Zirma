@@ -3,12 +3,13 @@
  */
 import type { Area, Preference,
   ArchivedConversation, Automation, AutomationHistory, RunSources, Schedule,
-  Conversation, ConversationDetail, CoreEvent, DeviceInfo, FileInfo, DeviceKind, DeviceScopeRequest, LiveUpdate, ModelsResponse, Notice, OpResponse, PairingCode, ProposalResponse,
+  Conversation, ConversationDetail, CoreEvent, RefsResponse, DeviceInfo, FileInfo, DeviceKind, DeviceScopeRequest, LiveUpdate, ModelsResponse, Notice, OpResponse, PairingCode, ProposalResponse,
   NewProjectDefaults, Project, ProjectBranches, StartSessionRequest, SessionBranch, SessionChanges, SessionMode, SessionProcess, SessionProcesses, SessionPublished, SessionPullRequest, PushInfo, PushResult, RemoteResponse, Run, StateResponse, SubmitRunRequest, SubmitRunResponse, ThinkingLevel, UserSettings, SettingsRequest, ViewContext, VoiceStatus, WebLockStatus,
 } from "@zirma/protocol";
-import "./desktop.ts";
+import { desktop } from "./desktop.ts";
 import type { OpName } from "./modules.ts";
 import { t } from "@zirma/words/dict";
+import { stored, store } from "./stored.ts";
 
 /** The options every automation has (core automations.ts). */
 export type AutomationOptions = Pick<Automation, "layout" | "keep" | "notify" | "k" | "continueLast">;
@@ -23,16 +24,12 @@ function random(): string {
  * otherwise this browser's, kept in localStorage when it can be (so its tabs share it).
  */
 export const deviceId: string = (() => {
-  if (window.alfredDesktop?.deviceId) return window.alfredDesktop.deviceId;
-  try {
-    const stored = localStorage.getItem(DEVICE_KEY);
-    if (stored && /^[A-Za-z0-9._:-]{1,40}$/.test(stored)) return stored;
-    const id = `web-${random()}`;
-    localStorage.setItem(DEVICE_KEY, id);
-    return id;
-  } catch {
-    return `web-${random()}`;
-  }
+  if (desktop?.deviceId) return desktop.deviceId;
+  const kept = stored(DEVICE_KEY);
+  if (kept && /^[A-Za-z0-9._:-]{1,40}$/.test(kept)) return kept;
+  const id = `web-${random()}`;
+  store(DEVICE_KEY, id);
+  return id;
 })();
 
 export const newRequestId = () => `${deviceId}.${random()}`;
@@ -71,13 +68,20 @@ export const browser: Transport = { fetch: (input, init) => fetch(input, init), 
 
 export type Connection = "connecting" | "live" | "reconnecting";
 
-
 /** A client of one home node. Made once where the page starts (main.tsx) and handed down from there (client.tsx):
  * nothing else in the interface makes one. (The notes page still posts to its own addresses with `fetch`, for a
  * page's text and its files: those were never commands of this client.) */
 export function createClient(transport: Transport = browser) {
   const http = transport.fetch;
 
+  /** Sends one request; one that does not reach the home node (no network, timed out) fails as unreachable. */
+  async function reach(path: string, init?: RequestInit): Promise<Response> {
+    try {
+      return await http(path, init);
+    } catch {
+      throw new ApiError(0, t("api.unreachable"));
+    }
+  }
 
   async function call<T>(path: string, init?: RequestInit): Promise<T> {
     // Network failures are retried with the same body (and so the same request id).
@@ -99,12 +103,7 @@ export function createClient(transport: Transport = browser) {
   /** Translate the home's expiry to this browser's clock; the device clock may be hours off. */
   async function webLockRequest(path: string, body?: unknown): Promise<WebLockStatus> {
     const start = performance.now();
-    let response: Response;
-    try {
-      response = await http(path, { ...(body === undefined ? {} : json(body)), cache: "no-store", signal: AbortSignal.timeout(12_000) });
-    } catch {
-      throw new ApiError(0, t("api.unreachable"));
-    }
+    const response = await reach(path, { ...(body === undefined ? {} : json(body)), cache: "no-store", signal: AbortSignal.timeout(12_000) });
     const status = await answer<WebLockStatus>(response);
     if (typeof status?.enabled !== "boolean" || typeof status.locked !== "boolean") {
       throw new ApiError(0, t("webLock.unavailable"));
@@ -126,25 +125,14 @@ export function createClient(transport: Transport = browser) {
    * when there is a body. Sent once, never again by itself: these carry no request id, so a second sending could be a
    * second doing. Fails with an ApiError, as the commands do. */
   async function request<T>(path: string, body?: unknown): Promise<T> {
-    let response: Response;
-    try {
-      response = await http(path, body === undefined ? undefined : json(body));
-    } catch {
-      throw new ApiError(0, t("api.unreachable"));
-    }
-    return answer<T>(response);
+    return answer<T>(await reach(path, body === undefined ? undefined : json(body)));
   }
 
   /** One request to an address a module answers itself (module-kit `ModuleRoute`): sent once, like `request`, as JSON or
    * as a file's bytes. `answers`: the statuses whose body is the address's answer rather than a refusal (a save that
    * found the page changed answers 409 with the page as it is now). Fails with an ApiError otherwise. */
   async function moduleRoute<T>(path: string, body: unknown, answers: readonly number[] = []): Promise<{ status: number; body: T }> {
-    let response: Response;
-    try {
-      response = await http(path, body instanceof Blob ? { method: "POST", body } : json(body));
-    } catch {
-      throw new ApiError(0, t("api.unreachable"));
-    }
+    const response = await reach(path, body instanceof Blob ? { method: "POST", body } : json(body));
     if (answers.includes(response.status)) return { status: response.status, body: await response.json() as T };
     return { status: response.status, body: await answer<T>(response) };
   }
@@ -154,7 +142,7 @@ export function createClient(transport: Transport = browser) {
      * home node leaves those snapshots out when they still say the same. `have: null`: no snapshots at all. */
     state: (have?: Readonly<Record<string, string>> | null) => {
       const held = have ? Object.entries(have).map(([id, revision]) => `${encodeURIComponent(id)}.${encodeURIComponent(revision)}`).join(",") : "";
-      return call<StateResponse>(`/api/state${have === null ? "?modules=0" : held ? `?have=${held}` : ""}`);
+      return call<StateResponse>(`/api/state${have === null ? "?modules=0" : held ? `?have=${held}&patch=note` : ""}`);
     },
     /** Without a conversation id, the run starts a new conversation, made with `tuning` when one was picked.
      * `context`: the page it was asked from. */
@@ -167,6 +155,8 @@ export function createClient(transport: Transport = browser) {
       const suffix = !query ? "" : "before" in query ? `?before=${encodeURIComponent(query.before)}` : `?runs=${query.runs.map(encodeURIComponent).join(",")}`;
       return call<ConversationDetail>(`/api/conversations/${id}${suffix}`);
     },
+    /** The conversations about one of a module's things (a notes page), the most recent first (notes-agent.md §3.1). */
+    refs: (module: string, id: string) => call<RefsResponse>(`/api/refs?${new URLSearchParams({ module, id })}`),
     readConversationReply: (id: string, runId: string) => post<Record<string, never>>(`/api/conversations/${id}/read`, { runId }),
     /** `worktree`: what to do with a session's worktree that has uncommitted changes, when archiving it. */
     updateConversation: (id: string, change: { title?: string; archived?: boolean; model?: string | null; thinking?: ThinkingLevel | null; speed?: "fast" | null; mode?: SessionMode; forgetCommand?: string; worktree?: "keep" | "discard"; archiveRuns?: "finish" | "stop" }) =>

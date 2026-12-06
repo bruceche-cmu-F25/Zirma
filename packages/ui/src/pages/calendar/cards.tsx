@@ -1,28 +1,13 @@
 /** What opens over the calendar, one at a time: an event's details, the event being typed, the question before a delete. */
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { createPortal } from "react-dom";
+import { useState, type FormEvent } from "react";
 import type { CalendarEvent, CalendarOp, CalendarPending } from "@zirma/module-calendar/types";
 import { useClient } from "../../client.tsx";
 import { Linked, OutLink } from "../../markdown/Linked.tsx";
-import { t, type Key } from "../../i18n/index.ts";
+import { t } from "../../i18n/index.ts";
+import { calendarRefusal } from "../../shell/calendarRefusal.ts";
 import { Select } from "../../shell/Select.tsx";
 import { addDays, key, clock, minutesIn, dayDiff, draftWhen, eventWhen, sameWhen, whenText, type Shown, type Draft, type Target } from "./model.ts";
 import { useProblem } from "../../shell/Problem.tsx";
-
-/** What opens over the calendar: a card in the middle of the window, the page blurred behind it. One event's details,
- * the event being typed, and the question before a delete are all shown this way, one at a time in the same place.
- * Escape, or a click beside the card, puts it away. */
-export function Pop({ onClose, children }: { onClose(): void; children: ReactNode }) {
-  useEffect(() => {
-    const escape = (press: KeyboardEvent) => { if (press.key === "Escape" && !press.isComposing) onClose(); };
-    document.addEventListener("keydown", escape);
-    return () => document.removeEventListener("keydown", escape);
-  });
-  return createPortal(
-    <div className="ev-pop" role="presentation" onMouseDown={(down) => { if (down.target === down.currentTarget) onClose(); }}>{children}</div>,
-    document.body,
-  );
-}
 
 export function EventCard({ event, onClose, onEdit, onDelete, onSay }: { event: Shown; onClose(): void; onEdit?: () => void; onDelete?: () => void; onSay?: () => void }) {
   const api = useClient();
@@ -84,7 +69,7 @@ export function DeleteAsk({ event, onClose, onDeleted }: { event: CalendarEvent;
     setError(null);
     api.op("calendar.delete", { account: event.account, id: event.id }).then((response) => {
       const result = response.result as { error?: string };
-      if (result.error && result.error !== "gone") return setError(t(`cal.err.${result.error}` as Key));
+      if (result.error && result.error !== "gone") return setError(calendarRefusal(result));
       onDeleted({ id: event.id, account: event.account, calendarId: event.calendarId, added: false, removed: true });
       onClose();
     }).catch((reason: Error) => setError(reason)).finally(() => setBusy(false));
@@ -147,7 +132,7 @@ export function EventEditor({ draft, targets, k, range, onChange, onClose, onSav
     setError(null);
     api.op(op, input).then((response) => {
       const result = response.result as { id?: string; k?: string; error?: string };
-      if (result.error && result.error !== "nothing") return setError(t(`cal.err.${result.error}` as Key));
+      if (result.error && result.error !== "nothing") return setError(calendarRefusal(result));
       if (!result.error) onSaved({ ...change, id: result.id ?? change.id, ...(result.k ? { k: result.k } : {}) });
       onClose();
     }).catch((reason: Error) => setError(reason)).finally(() => setSaving(false));

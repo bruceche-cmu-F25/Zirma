@@ -6,6 +6,7 @@
  */
 import { useSyncExternalStore, type MouseEvent } from "react";
 import "./wave.css";
+import { stored, store } from "./stored.ts";
 
 export type Scheme = "light" | "dark";
 export type Appearance = Scheme | "system";
@@ -17,10 +18,8 @@ const system = matchMedia("(prefers-color-scheme: dark)");
 const still = matchMedia("(prefers-reduced-motion: reduce)");
 
 export function getAppearance(): Appearance {
-  try {
-    const value = localStorage.getItem(KEY);
-    return value === "light" || value === "dark" ? value : "system";
-  } catch { return "system"; }
+  const value = stored(KEY);
+  return value === "light" || value === "dark" ? value : "system";
 }
 export const getScheme = (): Scheme => (root.dataset.scheme === "dark" ? "dark" : "light");
 
@@ -54,10 +53,7 @@ export function origin(event: MouseEvent<HTMLElement>): Point {
 
 /** Choose light, dark or the system's; `from` is where the wave starts (the middle of the window if not given). */
 export function setAppearance(next: Appearance, from?: Point): void {
-  try {
-    if (next === "system") localStorage.removeItem(KEY);
-    else localStorage.setItem(KEY, next);
-  } catch { /* private mode: the choice lasts until the page closes */ }
+  store(KEY, next === "system" ? null : next);
   const scheme: Scheme = next === "system" ? (system.matches ? "dark" : "light") : next;
   if (scheme === getScheme()) { emit(); return; }
   wave(scheme, from, () => { root.dataset.scheme = scheme; emit(); });

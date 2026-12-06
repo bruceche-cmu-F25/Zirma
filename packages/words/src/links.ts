@@ -36,3 +36,34 @@ export function linkParts(text: string): TextPart[] {
   if (last < text.length) parts.push(text.slice(last));
   return parts;
 }
+
+/** `[words](https://…)`: how kept mail text writes a link (modules/mail/src/text.ts). The address may hold one pair of
+ * brackets, as Wikipedia's do. */
+const WORDED = /\[([^\]\n]{1,400})\]\((https?:\/\/[^\s()]+(?:\([^\s()]*\)[^\s()]*)*)\)/g;
+
+/** As `linkParts`, and a link written `[words](address)` is its words, leading to the address. */
+export function wordedLinkParts(text: string): TextPart[] {
+  const parts: TextPart[] = [];
+  let last = 0;
+  for (const match of text.matchAll(WORDED)) {
+    const url = webUrl(match[2]);
+    if (!url) continue;
+    parts.push(...linkParts(text.slice(last, match.index)), { url, text: match[1] });
+    last = match.index + match[0].length;
+  }
+  parts.push(...linkParts(text.slice(last)));
+  return parts.filter((part) => part !== "");
+}
+
+const host = (url: string) => { try { return new URL(url).hostname.replace(/^www\./i, "").toLowerCase(); } catch { return ""; } };
+/** Words that read as a web address: "paypal.com", "www.shop.example/sale", "https://bank.example". */
+const ADDRESS_WORDS = /^(?:https?:\/\/)?(?:www\.)?((?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,})(?:[/?#:]\S*)?$/i;
+
+/** The site a link really goes to, when its words show another one ("paypal.com" leading to elsewhere.example), so
+ * that it can be said next to the words; null when the words are not an address or name the same site. */
+export function otherSite(words: string, url: string): string | null {
+  const shown = ADDRESS_WORDS.exec(words.trim())?.[1]?.replace(/^www\./i, "").toLowerCase();
+  const real = host(url);
+  if (!shown || !real || shown === real || real.endsWith(`.${shown}`)) return null;
+  return real;
+}

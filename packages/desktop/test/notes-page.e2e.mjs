@@ -4,43 +4,22 @@
  * page says each thing once: the path above names only the pages above, the pages under it sit under its title, one
  * New page button. */
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
-import { chromium } from "playwright-core";
 import { updateSettings } from "@zirma/core";
 import { createNotesModule } from "@zirma/module-notes";
-import { createHttpServer, openHome } from "@zirma/server";
+import { chrome, throwawayWorld } from "./browser.mjs";
 
 const PAGES = ["Apple", "Banana", "Cherry"];
 
 for (const locale of ["en", "zh"]) {
   test(`Notes (${locale}): pages are dragged into another order and into another page; the page says each thing once`, async (t) => {
-    const browser = await chromium.launch({ channel: "chrome" });
-    t.after(() => browser.close());
-    const dataDir = mkdtempSync(join(tmpdir(), "zirma-notes-page-test-"));
+    const browser = await chrome(t);
+    const { dataDir, serve } = throwawayWorld(t, "notes-page");
     const root = join(dataDir, "Notes");
     const notes = createNotesModule({ defaultRoot: root });
-    const home = openHome({ dataDir, modules: [notes], engine: { submit: async () => assert.fail("Unexpected engine call") } });
-    const uiDir = process.env.ZIRMA_UI_DIR ?? fileURLToPath(new URL("../../ui/dist", import.meta.url));
-    const server = createHttpServer(home, { port: 0, uiDir });
-    t.after(async () => {
-      server.closeAllConnections();
-      if (server.listening) await new Promise(resolve => server.close(resolve));
-      home.close();
-      rmSync(dataDir, { recursive: true, force: true });
-    });
-    await new Promise((resolve, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolve));
-    const base = `http://127.0.0.1:${server.address().port}`;
-    let n = 0;
-    const op = async (name, input) => {
-      const response = await fetch(`${base}/api/ops/${name}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ requestId: `seed-${++n}`, input }) });
-      const answer = (await response.json()).result;
-      assert.ok(answer?.id, `${name}: ${JSON.stringify(answer)}`);
-      return answer;
-    };
+    const { home, base, op } = await serve({ modules: [notes] });
     for (const title of PAGES) await op("note.create", { title });
     await op("note.create", { parent: "Apple", title: "Seed" });
     updateSettings(home.world, { locale, firstRunAt: new Date().toISOString() });
@@ -120,8 +99,9 @@ for (const locale of ["en", "zh"]) {
     assert.ok(existsSync(join(root, "Cherry", "Banana.md")), "the file moved into Cherry's folder");
     if (shots) await page.screenshot({ path: join(shots, `notes-page-${locale}-moved.png`) });
 
-    // Recent: the tree has the New page row, so the page has no second one; no path above.
-    assert.equal(await page.locator(".nt-recent-head .nt-btn").first().isVisible(), false, "one New page button");
+    // Recent: the sidebar has New page (the + beside 「搜索或新建」), so the page has no second one; Import is at its head
+    // at every width (notes-interaction.md §7.1). No path above.
+    assert.deepEqual(await page.locator(".nt-recent-head .nt-btn:visible").allInnerTexts(), [locale === "zh" ? "导入" : "Import"], "one New page button");
     assert.equal(await page.locator(".nt-crumb").count(), 0);
     // A top-level page: no path above (its name is its title), the pages under it right under the title.
     await row("Cherry").locator(".nt-node-main").click();
@@ -157,7 +137,7 @@ for (const locale of ["en", "zh"]) {
     await side.locator(".nt-node").first().waitFor({ state: "detached" });
     await page.locator(".notes > .nt-side .nt-node-main").first().click();
     await page.locator(".nt-recent-head").waitFor();
-    assert.equal(await page.locator(".nt-recent-head .nt-btn").first().isVisible(), false, "the in-page tree has its own +");
+    assert.deepEqual(await page.locator(".nt-recent-head .nt-btn:visible").allInnerTexts(), [locale === "zh" ? "导入" : "Import"], "the in-page tree has its own +");
     await page.keyboard.press("Meta+Backslash");
 
     // A new page opens straight away: Recent never shows in between, nor the "gone" banner, while the page list catches up.
@@ -172,7 +152,7 @@ for (const locale of ["en", "zh"]) {
       watch.observe(document.body, { childList: true, subtree: true });
       window.__watch = watch;
     });
-    await side.locator(".nt-new-row .nt-node-main").first().click();
+    await side.locator(".nt-find .nt-ib").first().click();
     await page.waitForFunction((untitled) => document.querySelector(".nt-title")?.value === untitled, locale === "en" ? "Untitled" : "无标题");
     await page.waitForTimeout(400);
     assert.deepEqual(await page.evaluate(() => { window.__watch.disconnect(); return [...new Set(window.__flash)]; }), [], "no flash of Recent or a banner");

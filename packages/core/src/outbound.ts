@@ -66,10 +66,11 @@ export function getOutbound(world: World, id: string): Outbound {
   return load(world.db, id);
 }
 
-export function listOutbound(world: World, options: { module?: string; states?: OutboundState[] } = {}): Outbound[] {
+/** Oldest first. `module` and `action` narrow it to one kind of change (`calendar`, `add`). */
+export function listOutbound(world: World, options: { module?: string; action?: string; states?: OutboundState[] } = {}): Outbound[] {
   const states = options.states ?? [...OUTBOUND_STATES];
-  return world.db.prepare(`SELECT * FROM core_outbound WHERE (? IS NULL OR module = ?) AND state IN (SELECT value FROM json_each(?)) ORDER BY created_at, rowid`)
-    .all(options.module ?? null, options.module ?? null, JSON.stringify(states)).map(toOutbound);
+  return world.db.prepare(`SELECT * FROM core_outbound WHERE (?1 IS NULL OR module = ?1) AND (?2 IS NULL OR action = ?2) AND state IN (SELECT value FROM json_each(?3)) ORDER BY created_at, rowid`)
+    .all(options.module ?? null, options.action ?? null, JSON.stringify(states)).map(toOutbound);
 }
 
 /** Records a change to deliver. Inside the caller's transaction (an op, a proposal's step), so it commits with the

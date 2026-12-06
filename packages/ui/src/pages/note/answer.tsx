@@ -16,6 +16,7 @@ import { Markdown } from "../../markdown/Markdown.tsx";
 import { useLiveText } from "../../live.ts";
 import { translateTo, type AskKind, type Selected } from "./ask.ts";
 import type { EditorHandle } from "./NoteEditor.tsx";
+import { copyText } from "../../shell/CopyButton.tsx";
 
 /** What a question about words on this page puts in the bar starts with (Notes' `askingHere` looks for it). */
 export const ASKED = "note:ask:";
@@ -170,7 +171,7 @@ export function useAnswer({ line, detail, editor, runs, proposals }: {
       onKeep={() => put("after", true)}
       onReplace={() => put("replace")}
       onBelow={() => put("after")}
-      onCopy={() => { navigator.clipboard?.writeText(reply).then(() => tell.say({ text: t("notes.answer.copied") }), () => {}); }}
+      onCopy={() => { void copyText(reply).then((done) => tell.say({ text: t(done === "copied" ? "notes.answer.copied" : "conv.copyManually") })); }}
       onSwitch={() => {
         const to: Language = answer.to === "zh" ? "en" : "zh";
         send(answer, t("notes.goal.translate", { lang: languageName(to) }), { kind: "translate", to }).catch((reason: unknown) => tell.failed(reason));

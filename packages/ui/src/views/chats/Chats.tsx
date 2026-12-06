@@ -3,7 +3,7 @@
  * open conversation, laid out as Zirma's panel is. Without the app sidebar (folded, or a phone) the list sits in the
  * page; on a narrow page it is a list you tap into. */
 import type { Conversation as ConversationRow, CoreEvent, StateResponse } from "@zirma/protocol";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useClient } from "../../client.tsx";
 import { Conversation } from "../../conversation/Conversation.tsx";
@@ -12,6 +12,7 @@ import { Icon } from "../../shell/icons.tsx";
 import { useArchive, type ArchiveConversation } from "../../shell/useArchive.tsx";
 import { t, type Key } from "../../i18n/index.ts";
 import { useTell } from "../../shell/Tell.tsx";
+import { ago } from "../../shell/talkTime.ts";
 import "../../shell/side-tree.css";
 import "./chats.css";
 
@@ -47,7 +48,9 @@ export function Chats({ state, side, selected, onSelect, onShowArchive, onArchiv
   const api = useClient();
   const tell = useTell();
   const page = useRef<HTMLElement>(null);
-  const [narrow, setNarrow] = useState(false);
+  // Narrow or not is known before the first paint: a phone never draws the conversation beside the list for a frame
+  // and then takes it away. A narrow window means a narrow page; the page's own width settles it before the paint.
+  const [narrow, setNarrow] = useState(() => typeof window !== "undefined" && window.innerWidth < NARROW);
   // On a narrow page, whether the list is showing (else the open conversation).
   const [listing, setListing] = useState(true);
   const [menu, setMenu] = useState<string | null>(null);
@@ -56,9 +59,10 @@ export function Chats({ state, side, selected, onSelect, onShowArchive, onArchiv
   const conversations = dailyConversations(state).toSorted((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   const open = conversations.find((conversation) => conversation.id === selected);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const element = page.current;
     if (!element) return;
+    setNarrow(element.getBoundingClientRect().width < NARROW);
     const observer = new ResizeObserver(([entry]) => setNarrow(entry.contentRect.width < NARROW));
     observer.observe(element);
     return () => observer.disconnect();
@@ -95,7 +99,8 @@ export function Chats({ state, side, selected, onSelect, onShowArchive, onArchiv
               if (event.key === "Escape") setRenaming(null);
             }} />
         : <span className="st-name">{conversation.title}</span>}
-      {conversation.attention > 0 && <span className="st-count ch-waiting" aria-label={t("nav.attention", { n: conversation.attention })}>{conversation.attention}</span>}
+      {conversation.attention > 0 ? <span className="st-count ch-waiting" aria-label={t("nav.attention", { n: conversation.attention })}>{conversation.attention}</span>
+        : renaming !== conversation.id && <span className="ch-ago">{ago(conversation.updatedAt)}</span>}
       <button type="button" className="ch-more" aria-label={t("chat.more", { title: conversation.title })} aria-expanded={menu === conversation.id}
         onClick={(event) => { event.stopPropagation(); setMenu(menu === conversation.id ? null : conversation.id); }}><Icon name="more" /></button>
       {menu === conversation.id && (

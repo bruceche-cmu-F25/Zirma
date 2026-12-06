@@ -5,6 +5,8 @@ import { desktop } from "./desktop.ts";
 import { resumePush } from "./notices/push.ts";
 import { refreshMemory } from "./conversation/memory.ts";
 import { ZirmaPanel } from "./shell/ZirmaPanel.tsx";
+import { PutInContext } from "./shell/putIn.ts";
+import { jumpToTalks } from "./shell/pageTalks.ts";
 import { Welcome } from "./shell/Welcome.tsx";
 import { FirstRun } from "./shell/FirstRun.tsx";
 import { TellLine, useTell } from "./shell/Tell.tsx";
@@ -36,6 +38,7 @@ import { snapshotOf } from "./modules.ts";
 import { useKeepVoiceSettings } from "./speech/voice.ts";
 import { Wordmark } from "./brand/Wordmark.tsx";
 import { TalkFieldsContext } from "./workspace/talkFields.ts";
+import { PagePickContext } from "./shell/pagePick.ts";
 import { useArrangement, useFrame } from "./workspace/useArrangement.ts";
 import { useAttention } from "./workspace/useAttention.ts";
 import { useConversations } from "./workspace/useConversations.ts";
@@ -43,6 +46,7 @@ import { useFigure } from "./workspace/useFigure.ts";
 import { noticeSaid, noticeStayMs, useNotices } from "./workspace/useNotices.ts";
 import { useOpening } from "./workspace/useOpening.ts";
 import { usePages } from "./workspace/usePages.ts";
+import { usePanelMotion } from "./workspace/usePanelMotion.ts";
 import { useShortcuts } from "./workspace/useShortcuts.ts";
 import { useTalk } from "./workspace/useTalk.ts";
 import { quietly } from "./failure.ts";
@@ -106,11 +110,12 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
   const selected = route.selected;
   const frame = useFrame(arrangement, current);
   const { bare, solo, panelMode, navMode, navVisible, pageSide, toggleNav } = frame;
+  const panelMotion = usePanelMotion(panelMode, current?.key);
   const chats = useConversations({ state, pages, arrangement, refresh, onEvent });
   const { openRun, highlight } = chats;
   // The page a question is asked from, unless Zirma spans the window and the page is out of sight.
   const view = pageView(current, state, route.item);
-  const talk = useTalk({ state, route, view, pageKey: current?.key, arrangement, frame });
+  const talk = useTalk({ state, route, view, pageKey: current?.key, arrangement, frame, openTurn: chats.openConversation });
   const opening = useOpening({ state, go: route.go, arrangement });
   const { name, firstRun, greet } = opening;
   const { figure, setSpeaking } = useFigure(state, selected, talk.quick.state);
@@ -211,8 +216,10 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
 
   return (
     <TalkFieldsContext.Provider value={talk.fields}>
-      <div className="workspace" inert={firstRun || greet || undefined} data-nav={phone ? undefined : navMode} data-zirma={panelMode} data-phone={phone || undefined}
-        data-sheet={sheet ?? undefined} style={{ "--nav-px": `${frame.size.nav}px`, "--alf-px": `${frame.size.alf}px` } as CSSProperties}>
+    <PagePickContext.Provider value={talk.pick}>
+      <div className="workspace" inert={firstRun || greet || undefined} data-nav={phone ? undefined : navMode} data-zirma={panelMode} data-moving={panelMotion.moving ?? undefined} data-phone={phone || undefined}
+        data-sheet={sheet ?? undefined} style={{ "--nav-px": `${frame.size.nav}px`, "--alf-px": `${frame.size.alf}px` } as CSSProperties}
+        onTransitionEnd={panelMotion.onTransitionEnd}>
         {greet && <Welcome name={name!} onDone={opening.endGreeting} />}
         {firstRun && <FirstRun state={state} name={name} saveName={opening.saveName} place={{ phone, show: opening.showStop }} onDone={opening.endFirstRun} />}
         {!phone && <Topbar pageHistory={pageHistory} navOpen={navMode === "full"} onNav={toggleNav} mode={pages.mode} modes={pages.modes} onMode={pages.modes.length > 1 ? pages.switchMode : undefined} onLanguage={switchLanguage}
@@ -277,10 +284,13 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
           )}
         </main>
 
-        {panelMode !== "closed" && (
-          <ZirmaPanel selected={selected} figure={figure} phone={phone}
-            highlighted={chats.highlighted} view={view} pageTitle={pageTitle} automationTitle={automationOf} onEvent={onEvent} onView={onView} onStarted={chats.openHere}
-            onOpenChats={() => chats.openInChats(selected)} onClose={arrangement.closeZirma} />
+        {panelMotion.drawn && (
+          <PutInContext.Provider value={talk.putIn}>
+            <ZirmaPanel selected={selected} figure={figure} phone={phone} leaving={panelMode === "closed"}
+              highlighted={chats.highlighted} view={view} pageTitle={pageTitle} automationTitle={automationOf} onEvent={onEvent} onView={onView} onStarted={chats.openHere}
+              onOpenChats={() => chats.openInChats(selected)} onClose={arrangement.closeZirma}
+              talks={talk.talks} onJumpToTalks={() => { if (phone) arrangement.closeZirma(); requestAnimationFrame(jumpToTalks); }} />
+          </PutInContext.Provider>
         )}
         {accessRequest && (
           <aside className="dev-access-notice" aria-label={t("devices.dev")} aria-live="polite">
@@ -319,6 +329,7 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
         {!firstRun && <Says<Notice> items={shown} id={(notice) => notice.id} lines={(notice) => noticeSaid(notice, name, inInbox)} stayMs={noticeStayMs}
           remove={unshow} onMood={setSpeaking} done={onSaid} />}
       </div>
+    </PagePickContext.Provider>
     </TalkFieldsContext.Provider>
   );
 }

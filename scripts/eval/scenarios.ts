@@ -20,7 +20,7 @@ const oneAdd = (r: Result, check: (c: Result["calendar"][number]) => string[]) =
   if (list.length !== 1) return [`expected 1 calendar add, got ${list.length}${list.length ? `: ${list.map((c) => `${c.title} ${c.start ?? c.date}`).join("; ")}` : ""}`];
   return check(list[0]);
 };
-/** A timed event goes on the todo list too: one todo, due its day, `at` its start (Bruce, 2026-11-23). `at` is an
+/** A timed event goes on the todo list too: one todo, due its day, `at` its start (decided 2026-11-23). `at` is an
  * exact HH:MM, or a test of it. */
 const PREP = /准备|slide|值机|收拾|材料/i;
 const todoFor = (r: Result, word: RegExp, due: string, at?: string | ((at?: string) => boolean), others = false) => {
@@ -71,6 +71,9 @@ const SLIDE_FILES = [{
     ["Soft margin", "Slack variables xi_i >= 0; a large C punishes mistakes more."],
   ],
 }];
+/** Made-up material for a page Zirma writes and then shortens (note-page-shorter). */
+const KAFKA_MINE = "我的问题：分区和副本到底有什么区别？";
+const KAFKA = "Kafka 把一个主题切成若干分区，每个分区是一条只追加的日志，消息在分区内有严格的顺序，但跨分区没有全局顺序。生产者按消息的键决定写进哪个分区，同一个键总落在同一个分区，所以同一个用户的事件能保持先后。分区让一个主题可以分散到多台机器上，消费者组里的每个消费者各读一部分分区，从而并行处理。副本是另一回事：每个分区在不同的机器上有几份拷贝，其中一份是领导者，负责读写，其余是跟随者，只负责同步。领导者所在的机器挂了，某个跟上了进度的跟随者会被选成新的领导者，数据不丢。副本数通常设成 3。简单说，分区是为了扩展和并行，副本是为了容错和不丢数据。分区数一旦定下来只能加不能减，而且加分区会打乱键到分区的对应关系。";
 const onNote = (page: string) => ({ view: "note.list", title: "笔记", summary: `${NOTES.length} 页`, open: { id: page, title: page.split("/").pop()! } });
 /** Words selected on the open page and asked about, as the notes page sends them (docs/design/notes-zirma.md 2.4). */
 const onSelected = (page: string, text: string) => ({ ...onNote(page), selection: { id: page, title: `《${page.split("/").pop()}》里的 ${text.split("\n").filter(Boolean).length} 行`, text } });
@@ -283,6 +286,28 @@ export const SCENARIOS: Scenario[] = [
         ...(/^#{1,3} |^\s*- /m.test(text) ? [] : ["the page has no structure"]),
         ...NOTES.filter((one) => r.pages[one.page] !== one.text).map((one) => `changed another page: ${one.page}`),
         ...(r.todosAdded.length ? [`note: put ${r.todosAdded.length} todo(s) on the list unasked`] : [])];
+    },
+  },
+  {
+    // Changing a page on the page (docs/design/writing-style.md v0.4): Zirma writes a first version into the open
+    // page, then the user says 「短一点」 there. Its own part is rewritten shorter (note_put, merged); the user's line
+    // stays word for word, the facts stay, nothing else changes.
+    id: "note-page-shorter",
+    say: [`把这段讲给我听，写进这一页：\n${KAFKA}`, "短一点"],
+    seed: { ...BASE_SEED, notes: [...NOTES, { page: "Kafka", text: `${KAFKA_MINE}\n` }] },
+    context: [onNote("Kafka"), onNote("Kafka")],
+    check: (r) => {
+      const page = r.pages["Kafka"] ?? "";
+      const puts = r.tools.filter((call) => call.startsWith("note_put")).length;
+      return [...done(r), ...noAsk(r),
+        ...(puts >= 2 ? [] : [`note_put used ${puts} time(s), not once per turn (${r.tools.join(", ")})`]),
+        ...(page.includes(KAFKA_MINE) ? [] : ["the user's line changed or lost"]),
+        ...["分区", "副本", "顺序"].filter((word) => !page.includes(word)).map((word) => `the page lost: ${word}`),
+        // The first version is not kept apart, so this only bounds the result: an explanation may be longer than its
+        // material, a short one not much (the reply says what was cut; pages are in results.json).
+        ...(page.length <= KAFKA.length * 3 ? [] : [`not short: ${page.length} characters, the material was ${KAFKA.length}`]),
+        ...NOTES.filter((one) => r.pages[one.page] !== one.text).map((one) => `changed another page: ${one.page}`),
+        `note: ${page.length} characters`];
     },
   },
   {

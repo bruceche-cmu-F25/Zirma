@@ -64,7 +64,6 @@ function snapshot(world: World): LinksSnapshot {
   const clips = listClips(world);
   const changes = lastChangesOf(world, clips.map((clip) => `link:${clip.id}`));
   return {
-    sharedTitles: true,
     places: listPlaces(world),
     folders: listFolders(world),
     clips: clips.map((clip) => (changes.get(`link:${clip.id}`)?.actor === "alfred" ? { ...clip, byZirma: true } : clip)),

@@ -35,6 +35,7 @@ import { useZirma } from "../useZirma.ts";
 import { welcomeLines } from "@zirma/words/welcome";
 import { quietly } from "../failure.ts";
 import "./presence.css";
+import { stored, store } from "../stored.ts";
 
 const BUSY = new Set(["queued", "running", "cancelling"]);
 /** How long a card stays once fully said, unless the pointer is on it. */
@@ -152,8 +153,8 @@ function Presence() {
   /** How the talking was started: holding the figure (let go to send) or the hotkey (press it again). */
   const [how, setHow] = useState<"hold" | "key">("hold");
   const quick = useQuickTalk({
-    conversation: () => { try { return localStorage.getItem(QUICK_KEY) ?? undefined; } catch { return undefined; } },
-    remember: (id) => { try { localStorage.setItem(QUICK_KEY, id); } catch { /* asked again next time */ } },
+    conversation: () => stored(QUICK_KEY) ?? undefined,
+    remember: (id) => store(QUICK_KEY, id),
     context: () => ({ view: "core.voice" }),
     runs: state?.runs,
     onReply: (run: Run) => {

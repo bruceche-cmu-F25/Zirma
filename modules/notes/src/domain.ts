@@ -4,12 +4,15 @@
 import { randomBytes } from "node:crypto";
 import { statSync } from "node:fs";
 import { isAbsolute, resolve } from "node:path";
+import { setImmediate as yieldToRequests } from "node:timers/promises";
 import { newId, recordDomainEvent, type Migration, type World } from "@zirma/module-kit";
 import { findTask, linkPage, parsePage, readableBlock, setProperty, taskRef, type ParsedPage } from "./markdown/index.ts";
-import { fingerprint, idOf, Library, LibraryError, parentOf, safeName, ZIRMA_DIR, type PageFile, type SaveResult } from "./library.ts";
-import type { HistoryEntry, NotePage, PageDetail, SearchHit } from "./types.ts";
-import { addReject, addSkip, keptRow, moveRejects, noteKept, removeReject, removeSkip } from "./layer-store.ts";
+import { bornOf, fingerprint, idOf, inZirma, Library, LibraryError, parentOf, safeName, ZIRMA_DIR, type PageFile, type SaveResult } from "./library.ts";
+import type { DeletedPage, HistoryEntry, NotePage, PageDetail, SearchHit } from "./types.ts";
+import { followPage } from "./follow.ts";
+import { addReject, addSkip, keptRow, noteKept, removeReject, removeSkip } from "./layer-store.ts";
 import { addedLines } from "./kept-format.ts";
+import { markAgain, marksOf, pruneMarks, zirmaWrote, type WrittenFrom } from "./marks.ts";
 
 export const MIGRATIONS: Migration[] = [{
   id: "note:1",
@@ -66,6 +69,25 @@ export const ORDER_MIGRATIONS: Migration[] = [{
   sql: "CREATE TABLE note_order (id TEXT PRIMARY KEY NOT NULL, rank INTEGER NOT NULL) STRICT;",
 }];
 
+export const INDEX_MIGRATIONS: Migration[] = [{
+  id: "note:12",
+  sql: `
+ALTER TABLE note_pages ADD COLUMN text_rowid INTEGER;
+UPDATE note_pages SET text_rowid = words.rowid FROM note_text AS words WHERE note_pages.id = words.id;
+ALTER TABLE note_library ADD COLUMN links_pending INTEGER NOT NULL DEFAULT 0;
+`,
+}];
+
+/** When each page was first added (ms), for the order "by date added". The disk's own birth time is not enough: a
+ * save by Zirma writes a new file, and some file systems keep none. So the first time the index sees a page is kept
+ * here, by the page's path, and follows the page when it moves (follow.ts); it is not part of the index, which is read
+ * again from the files. Pages indexed before this table take the earlier of their file's birth time and their first
+ * change in the history (fillCreated). */
+export const CREATED_MIGRATIONS: Migration[] = [{
+  id: "note:13",
+  sql: "CREATE TABLE note_added (id TEXT PRIMARY KEY NOT NULL, at REAL NOT NULL) STRICT;",
+}];
+
 /** Saves of one page close together by the same hand are one change in its history (autosave writes every second). */
 const EDIT_WINDOW_MS = 10 * 60_000;
 
@@ -91,7 +113,7 @@ export function setLibrary(world: World, root: string): LibraryRow {
   if (!isAbsolute(root) && !root.startsWith("~")) throw new LibraryError("bad_name", "The folder needs a full path");
   const library = randomBytes(8).toString("hex");
   world.tx((db) => {
-    db.prepare("INSERT INTO note_library (one, root, library) VALUES (1, ?, ?) ON CONFLICT(one) DO UPDATE SET root = excluded.root, library = excluded.library, error = NULL, scanned_at = NULL").run(path, library);
+    db.prepare("INSERT INTO note_library (one, root, library) VALUES (1, ?, ?) ON CONFLICT(one) DO UPDATE SET root = excluded.root, library = excluded.library, error = NULL, scanned_at = NULL, links_pending = 0").run(path, library);
     db.prepare("DELETE FROM note_pages").run();
     db.prepare("DELETE FROM note_links").run();
     db.prepare("DELETE FROM note_text").run();
@@ -125,27 +147,53 @@ function readIndexed(text: string): Indexed {
   return { icon: page.front?.props.icon || null, first: (words[0] ?? "").replace(/\s+/g, " ").slice(0, 200), body: words.join("\n"), links };
 }
 
-function writeIndexed(world: World, file: PageFile, text: string | null): void {
+/** When a page was added: the earlier of its file's birth time and its first change in the history, which moves
+ * with the page when it is renamed or moved. */
+function addedAt(world: World, file: PageFile): number {
+  const first = world.db.prepare("SELECT min(at) AS at FROM note_history WHERE page = ?").get(file.id)?.at as string | null | undefined;
+  const at = first ? Date.parse(first) : NaN;
+  return Number.isFinite(at) && at < file.born ? at : file.born;
+}
+
+/** Keeps the full-text row addressable by rowid. FTS cannot seek to its unindexed id column. A page seen for the first
+ * time is given its time added; once given, it stays (a later save writes a new file with a new birth time). */
+function writeIndexed(world: World, file: PageFile, text: string | null): boolean {
   const { db } = world;
   const found = text === null ? null : readIndexed(text);
-  db.prepare(`INSERT INTO note_pages (id, title, parent, file, zirma, icon, first, fp, mtime, size) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  const row = db.prepare(`INSERT INTO note_pages (id, title, parent, file, zirma, icon, first, fp, mtime, size) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(id) DO UPDATE SET title = excluded.title, parent = excluded.parent, file = excluded.file, zirma = excluded.zirma, icon = excluded.icon,
-      first = excluded.first, fp = excluded.fp, mtime = excluded.mtime, size = excluded.size`)
-    .run(file.id, file.title, file.parent, file.file ? 1 : 0, file.zirma ? 1 : 0, found?.icon ?? null, found?.first ?? "", text === null ? null : fingerprint(text), file.mtime, file.size);
+      first = excluded.first, fp = excluded.fp, mtime = excluded.mtime, size = excluded.size RETURNING text_rowid`)
+    .get(file.id, file.title, file.parent, file.file ? 1 : 0, file.zirma ? 1 : 0, found?.icon ?? null, found?.first ?? "", text === null ? null : fingerprint(text), file.mtime, file.size)!;
+  if (!db.prepare("SELECT 1 FROM note_added WHERE id = ?").get(file.id)) db.prepare("INSERT INTO note_added (id, at) VALUES (?, ?)").run(file.id, addedAt(world, file));
+  if (text !== null) pruneMarks(world, file.id, text);
+  const textRow = row.text_rowid as number | null;
+  if (found && textRow === null) {
+    const inserted = db.prepare("INSERT INTO note_text (id, title, body) VALUES (?, ?, ?)").run(file.id, file.title, found.body);
+    db.prepare("UPDATE note_pages SET text_rowid = ? WHERE id = ?").run(inserted.lastInsertRowid, file.id);
+  } else if (found) {
+    db.prepare("UPDATE note_text SET title = ?, body = ? WHERE rowid = ?").run(file.title, found.body, textRow);
+  } else if (textRow !== null) {
+    db.prepare("DELETE FROM note_text WHERE rowid = ?").run(textRow);
+    db.prepare("UPDATE note_pages SET text_rowid = NULL WHERE id = ?").run(file.id);
+  }
+
+  const old = db.prepare("SELECT target, embed FROM note_links WHERE page = ? ORDER BY rowid").all(file.id);
+  const links = found?.links ?? [];
+  if (old.length === links.length && links.every((link, i) => link.target === old[i].target && Number(link.embed) === old[i].embed)) return false;
   db.prepare("DELETE FROM note_links WHERE page = ?").run(file.id);
-  db.prepare("DELETE FROM note_text WHERE id = ?").run(file.id);
-  if (!found) return;
   const insert = db.prepare("INSERT INTO note_links (page, target, embed) VALUES (?, ?, ?)");
-  for (const link of found.links) insert.run(file.id, link.target, link.embed ? 1 : 0);
-  db.prepare("INSERT INTO note_text (id, title, body) VALUES (?, ?, ?)").run(file.id, file.title, found.body);
+  for (const link of links) insert.run(file.id, link.target, Number(link.embed));
+  return true;
 }
 
 function dropIndexed(world: World, id: string): void {
-  world.db.prepare("DELETE FROM note_pages WHERE id = ?").run(id);
+  const row = world.db.prepare("DELETE FROM note_pages WHERE id = ? RETURNING text_rowid").get(id);
   // Its place among the pages beside it goes too: a new page by the same name later starts after them, by name.
   world.db.prepare("DELETE FROM note_order WHERE id = ?").run(id);
+  world.db.prepare("DELETE FROM note_added WHERE id = ?").run(id);
   world.db.prepare("DELETE FROM note_links WHERE page = ?").run(id);
-  world.db.prepare("DELETE FROM note_text WHERE id = ?").run(id);
+  pruneMarks(world, id, null);
+  if (row?.text_rowid != null) world.db.prepare("DELETE FROM note_text WHERE rowid = ?").run(row.text_rowid);
 }
 
 /** Which page a link's target names (Obsidian's rules, without guessing): a path names that page; a bare name names
@@ -168,8 +216,8 @@ export function resolveTarget(target: string, pages: ReadonlyMap<string, string[
   return here.length === 1 ? here[0] : null;
 }
 
-function resolveAll(world: World): void {
-  const rows = world.db.prepare("SELECT id, title FROM note_pages WHERE file = 1 OR file = 0").all();
+function resolveLinks(world: World, pages?: readonly string[]): void {
+  const rows = world.db.prepare("SELECT id, title FROM note_pages").all();
   const byLower = new Map<string, string>();
   const byName = new Map<string, string[]>();
   for (const row of rows) {
@@ -180,7 +228,10 @@ function resolveAll(world: World): void {
   }
   const ids = new Set(byLower.keys());
   const update = world.db.prepare("UPDATE note_links SET resolved = ? WHERE rowid = ?");
-  for (const link of world.db.prepare("SELECT rowid, page, target, resolved FROM note_links").all()) {
+  const links = pages
+    ? pages.flatMap((id) => world.db.prepare("SELECT rowid, page, target, resolved FROM note_links WHERE page = ?").all(id))
+    : world.db.prepare("SELECT rowid, page, target, resolved FROM note_links").all();
+  for (const link of links) {
     const found = resolveTarget(link.target as string, byName, ids, link.page as string);
     const id = found ? byLower.get(found) ?? null : null;
     if (id !== link.resolved) update.run(id, link.rowid as number);
@@ -193,19 +244,20 @@ function resolveAll(world: World): void {
 export function indexLibrary(world: World, library: Library, announce = false): number {
   if (!library.exists()) throw new LibraryError("not_found", "The notes folder is not there");
   const files = library.list();
-  const known = new Map(world.db.prepare("SELECT id, fp, mtime, size, file FROM note_pages").all().map((row) => [row.id as string, row]));
+  const known = indexedFiles(world);
   const seen = new Set(files.map((file) => file.id));
   const gone = [...known.keys()].filter((id) => !seen.has(id));
   let changed = 0;
   world.tx(() => {
     const goneByFp = new Map<string, string>();
     for (const id of gone) {
-      const fp = known.get(id)!.fp as string | null;
+      const fp = known.get(id)!.fp;
       if (fp) goneByFp.set(fp, id);
     }
+    fillCreated(world, files);
     for (const file of files) {
       const was = known.get(file.id);
-      if (was && was.mtime === file.mtime && was.size === file.size && (was.file === 1) === file.file) continue;
+      if (sameTimes(file, was)) continue;
       const text = file.file ? library.read(file.id)?.text ?? null : null;
       if (was && text !== null && was.fp === fingerprint(text) && (was.file === 1) === file.file) {
         world.db.prepare("UPDATE note_pages SET mtime = ?, size = ? WHERE id = ?").run(file.mtime, file.size, file.id);
@@ -214,7 +266,8 @@ export function indexLibrary(world: World, library: Library, announce = false): 
       if (!was && text !== null) {
         const movedFrom = goneByFp.get(fingerprint(text));
         if (movedFrom) {
-          world.db.prepare("UPDATE note_history SET page = ? WHERE page = ?").run(file.id, movedFrom);
+          // Only this file is known to have moved: pages under it are matched one by one, as they are seen.
+          followPage(world, { from: movedFrom, to: file.id, under: false });
           goneByFp.delete(fingerprint(text));
         }
       }
@@ -222,44 +275,150 @@ export function indexLibrary(world: World, library: Library, announce = false): 
       changed++;
     }
     for (const id of gone) { dropIndexed(world, id); changed++; }
-    if (changed) resolveAll(world);
+    if (changed || linksPending(world)) finishLinks(world);
     // Read from the folder (another app, a sync service): devices learn of it through the event, and read again.
     if (changed && announce) recordDomainEvent(world, { kind: "note.indexed", subject: "note:library", payload: { changed } });
   });
   return changed;
 }
 
-/** Reads just these pages into the index, for the folder watcher: a file written or added is read again; anything
- * else (a file gone, a folder, a name it cannot tell) takes the whole pass, which also sees moves. Returns how many
- * pages changed, or null when it did the whole pass. */
-export function indexFiles(world: World, library: Library, ids: readonly string[]): number | null {
-  if (!ids.length || ids.length > 50) return indexLibrary(world, library, true);
-  const files: PageFile[] = [];
+const INDEX_SLICE_MS = 20;
+const INDEX_SLICE_PAGES = 32;
+const linksPending = (world: World) => world.db.prepare("SELECT links_pending FROM note_library WHERE one = 1").get()?.links_pending === 1;
+
+function finishLinks(world: World): void {
+  resolveLinks(world);
+  world.db.prepare("UPDATE note_library SET links_pending = 0 WHERE links_pending = 1").run();
+}
+
+function currentFile(library: Library, id: string): PageFile | null {
+  try {
+    const stats = statSync(library.file(id));
+    if (!stats.isFile()) return null;
+    const zirma = id.startsWith(`${ZIRMA_DIR}/`);
+    const parent = parentOf(id);
+    return { id, title: id.split("/").pop()!, parent: zirma && parent === ZIRMA_DIR ? null : parent, file: true, zirma, mtime: stats.mtimeMs, born: bornOf(stats), size: stats.size };
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw error;
+  }
+}
+
+interface IndexedFile { file: number; fp: string | null; mtime: number; size: number }
+
+function indexedFiles(world: World): Map<string, IndexedFile> {
+  const rows = world.db.prepare("SELECT id, file, fp, mtime, size FROM note_pages").all() as unknown as Array<IndexedFile & { id: string }>;
+  return new Map(rows.map((row) => [row.id, row]));
+}
+
+function indexStamp(world: World, id: string): IndexedFile | undefined {
+  return world.db.prepare("SELECT file, fp, mtime, size FROM note_pages WHERE id = ?").get(id) as IndexedFile | undefined;
+}
+
+function sameTimes(file: PageFile, indexed?: IndexedFile): boolean {
+  return !!indexed && indexed.mtime === file.mtime && indexed.size === file.size && indexed.file === Number(file.file);
+}
+
+/** Pages indexed before they had a time added are given one, once (addedAt), whether or not their file changed. */
+function fillCreated(world: World, files: readonly PageFile[]): void {
+  const missing = new Set(world.db.prepare("SELECT id FROM note_pages p WHERE NOT EXISTS (SELECT 1 FROM note_added a WHERE a.id = p.id)").all().map((row) => row.id as string));
+  if (!missing.size) return;
+  const set = world.db.prepare("INSERT INTO note_added (id, at) VALUES (?, ?)");
+  for (const file of files) if (missing.has(file.id)) set.run(file.id, addedAt(world, file));
+}
+
+/** Background imports do short transactions. The dirty flag lets a later pass repair links after an interruption.
+ * Moves and removals still use one pass so a lost path and its replacement can be matched before applying either. */
+export async function syncLibrary(world: World, library: Library, libraryId: string, signal: AbortSignal): Promise<boolean> {
+  const active = () => !signal.aborted && world.db.isOpen && world.db.prepare("SELECT library FROM note_library WHERE one = 1").get()?.library === libraryId;
+  if (!active()) return false;
+  if (!library.exists()) throw new LibraryError("not_found", "The notes folder is not there");
+  const files = library.list();
+  const known = indexedFiles(world);
+  const seen = new Set(files.map((file) => file.id));
+  if ([...known.keys()].some((id) => !seen.has(id))) {
+    indexLibrary(world, library, true);
+    return true;
+  }
+  world.tx(() => fillCreated(world, files));
+  const todo = files.filter((file) => !sameTimes(file, known.get(file.id)));
+  let changed = 0;
+  let next = 0;
+  while (next < todo.length) {
+    if (!active()) return false;
+    const end = performance.now() + INDEX_SLICE_MS;
+    const stopAt = Math.min(next + INDEX_SLICE_PAGES, todo.length);
+    world.tx(() => {
+      let needsLinks = false;
+      do {
+        const listed = todo[next++];
+        // A foreground operation can run between slices. Only index what is still on disk, and compare again to
+        // what is indexed now, so a save in that window cannot be overwritten by the old scan.
+        const disk = currentFile(library, listed.id);
+        if (!disk && (listed.file || !statSync(library.folder(listed.id), { throwIfNoEntry: false })?.isDirectory())) continue;
+        const file = disk ?? listed;
+        const before = indexStamp(world, file.id);
+        if (sameTimes(file, before)) continue;
+        const text = file.file ? library.read(file.id)?.text ?? null : null;
+        if (file.file && text === null) continue;
+        if (before && text !== null && before.fp === fingerprint(text) && before.file === 1) {
+          world.db.prepare("UPDATE note_pages SET mtime = ?, size = ? WHERE id = ?").run(file.mtime, file.size, file.id);
+          continue;
+        }
+        if (writeIndexed(world, file, text) || !before) needsLinks = true;
+        changed++;
+      } while (next < stopAt && performance.now() < end);
+      if (needsLinks) world.db.prepare("UPDATE note_library SET links_pending = 1 WHERE links_pending = 0").run();
+    });
+    if (next < todo.length) await yieldToRequests();
+  }
+  if (!active()) return false;
+  if (changed || linksPending(world)) world.tx(() => {
+    if (linksPending(world)) finishLinks(world);
+    recordDomainEvent(world, { kind: "note.indexed", subject: "note:library", payload: { changed } });
+  });
+  return true;
+}
+
+/** Indexes named files from the watcher. Other changes need a scan to find moves and folders made or removed. */
+export function tryIndexFiles(world: World, library: Library, ids: readonly string[]): number | null {
+  if (!ids.length || ids.length > 50) return null;
+  const files: Array<{ file: PageFile; before: IndexedFile | undefined }> = [];
   for (const id of ids) {
-    let stats;
-    try { stats = statSync(library.file(id)); } catch { return indexLibrary(world, library, true); }
-    if (!stats.isFile()) return indexLibrary(world, library, true);
-    const known = world.db.prepare("SELECT mtime, size FROM note_pages WHERE id = ?").get(id);
-    // A new page under a folder that was not a page yet is easier for the whole pass.
-    if (!known && id.includes("/") && !world.db.prepare("SELECT 1 FROM note_pages WHERE id = ?").get(parentOf(id))) return indexLibrary(world, library, true);
-    if (known && known.mtime === stats.mtimeMs && known.size === stats.size) continue;
-    files.push({ id, title: id.split("/").pop()!, parent: id.startsWith(`${ZIRMA_DIR}/`) && !id.slice(ZIRMA_DIR.length + 1).includes("/") ? null : parentOf(id), file: true, zirma: id.startsWith(`${ZIRMA_DIR}/`), mtime: stats.mtimeMs, size: stats.size });
+    const file = currentFile(library, id);
+    if (!file) return null;
+    const before = indexStamp(world, id);
+    if (!before && file.parent && !indexStamp(world, file.parent)) return null;
+    if (!sameTimes(file, before)) files.push({ file, before });
   }
   if (!files.length) return 0;
   world.tx(() => {
-    for (const file of files) writeIndexed(world, file, library.read(file.id)?.text ?? null);
-    resolveAll(world);
+    const outgoing: string[] = [];
+    for (const { file } of files) {
+      if (writeIndexed(world, file, library.read(file.id)?.text ?? null)) outgoing.push(file.id);
+    }
+    if (files.some(({ before }) => !before)) resolveLinks(world);
+    else if (outgoing.length) resolveLinks(world, outgoing);
     recordDomainEvent(world, { kind: "note.indexed", subject: "note:library", payload: { changed: files.length } });
   });
   return files.length;
 }
 
-/** Reads one page into the index right after Zirma wrote it (the watcher would, a moment later). */
+export function indexFiles(world: World, library: Library, ids: readonly string[]): number {
+  return tryIndexFiles(world, library, ids) ?? indexLibrary(world, library, true);
+}
+
+/** Replaces the index of one page. An existing file keeps its name, so only its own outbound links may change. */
 export function indexOne(world: World, library: Library, id: string): void {
+  const current = currentFile(library, id);
+  if (current && indexStamp(world, id)?.file === 1) {
+    if (writeIndexed(world, current, library.read(id)?.text ?? null)) resolveLinks(world, [id]);
+    return;
+  }
   const file = library.list().find((page) => page.id === id);
   if (!file) dropIndexed(world, id);
   else writeIndexed(world, file, file.file ? library.read(id)?.text ?? null : null);
-  resolveAll(world);
+  resolveLinks(world);
 }
 
 /* ── Reading ── */
@@ -267,10 +426,11 @@ export function indexOne(world: World, library: Library, id: string): void {
 const toPage = (row: Record<string, unknown>): NotePage => ({
   id: row.id as string, title: row.title as string, parent: (row.parent as string | null) ?? null, file: row.file === 1, zirma: row.zirma === 1,
   icon: (row.icon as string | null) ?? null, first: row.first as string, mtime: Math.round(row.mtime as number),
+  created: Math.round((row.created as number | null) ?? (row.mtime as number)),
 });
 
 export function listPages(world: World): NotePage[] {
-  return world.db.prepare("SELECT p.*, o.rank AS rank FROM note_pages p LEFT JOIN note_order o ON o.id = p.id ORDER BY lower(p.title), p.id").all()
+  return world.db.prepare("SELECT p.*, o.rank AS rank, a.at AS created FROM note_pages p LEFT JOIN note_order o ON o.id = p.id LEFT JOIN note_added a ON a.id = p.id ORDER BY lower(p.title), p.id").all()
     .map((row) => ({ ...toPage(row), rank: (row.rank as number | null) ?? null }));
 }
 
@@ -287,17 +447,8 @@ export function orderPages(world: World, input: { parent: string | null; ids: st
   return { ok: true, ids };
 }
 
-/** A page that moved keeps its place among the pages beside it only when it stays under the same parent (a rename);
- * moved under another, it goes after the pages there. The pages under it keep their places. */
-function followOrder(world: World, from: string, to: string): void {
-  const under = (id: string) => `${id.replace(/[\\%_]/g, "\\$&")}/%`;
-  world.db.prepare("DELETE FROM note_order WHERE id = ? OR id LIKE ? ESCAPE '\\'").run(to, under(to));
-  if (parentOf(from) !== parentOf(to)) world.db.prepare("DELETE FROM note_order WHERE id = ?").run(from);
-  world.db.prepare("UPDATE note_order SET id = ? || substr(id, ?) WHERE id = ? OR id LIKE ? ESCAPE '\\'").run(to, from.length + 1, from, under(from));
-}
-
 export function getPage(world: World, id: string): NotePage | null {
-  const row = world.db.prepare("SELECT * FROM note_pages WHERE id = ?").get(id);
+  const row = world.db.prepare("SELECT p.*, a.at AS created FROM note_pages p LEFT JOIN note_added a ON a.id = p.id WHERE p.id = ?").get(id);
   return row ? toPage(row) : null;
 }
 
@@ -308,52 +459,110 @@ export function pageDetail(world: World, library: Library, libraryId: string, id
   const mentions = world.db.prepare(`SELECT DISTINCT p.* FROM note_links l JOIN note_pages p ON p.id = l.page WHERE l.resolved = ? AND l.page != ? ORDER BY p.zirma, lower(p.title)`)
     .all(id, id).map(toPage);
   return {
-    ...(page ?? { id, title: id.split("/").pop()!, parent: parentOf(id), file: !!read, zirma: id.startsWith(`${ZIRMA_DIR}/`), icon: null, first: "", mtime: read?.mtime ?? 0 }),
+    ...(page ?? { id, title: id.split("/").pop()!, parent: parentOf(id), file: !!read, zirma: id.startsWith(`${ZIRMA_DIR}/`), icon: null, first: "", mtime: read?.mtime ?? 0, created: read?.mtime ?? 0 }),
     library: libraryId,
     text: read?.text ?? "",
     fp: read?.fp ?? null,
     mentions,
+    marks: marksOf(world, id),
   };
 }
 
-/** The words of a query as a condition on an FTS5 table made with the trigram tokenizer: a term of three characters
- * or more uses the index; a shorter one ("会议") is a plain match on the given columns (research 3.4: trigrams cannot
- * find it). Null for a query with no words. Up to eight terms, all of which must be found. */
-export function wordsMatch(table: string, columns: readonly string[], query: string): { where: string; params: string[]; terms: string[] } | null {
-  const terms = query.trim().split(/\s+/).filter(Boolean).slice(0, 8);
-  if (!terms.length) return null;
-  const where: string[] = [];
-  const params: string[] = [];
-  for (const term of terms) {
-    if ([...term].length >= 3) {
-      where.push(`${table} MATCH ?`);
-      params.push(`"${term.replace(/"/g, '""')}"`);
-    } else {
-      const like = `%${term.replace(/[\\%_]/g, "\\$&")}%`;
-      where.push(`(${columns.map((column) => `${column} LIKE ? ESCAPE '\\'`).join(" OR ")})`);
-      for (const _column of columns) params.push(like);
-    }
-  }
-  return { where: where.join(" AND "), params, terms };
+/* ── Searching ── */
+
+/** A full-text table made with the trigram tokenizer, as `searchText` searches it: the columns its words are in,
+ * bm25's weight for every column in order (unindexed ones too), the column whose words are counted when bm25 cannot
+ * rank, and `title`, the column that names a row, when it has one. */
+export interface TextTable { name: string; columns: readonly string[]; weights: readonly number[]; body: string; title?: string }
+
+/** Pages' titles and words (note_text). */
+const PAGE_TEXT: TextTable = { name: "note_text", columns: ["title", "body"], weights: [0, 4, 1], body: "body", title: "title" };
+
+/** Up to eight words, as typed; the same word twice is one. */
+function queryWords(query: string): string[] {
+  const words = new Map<string, string>();
+  for (const word of query.trim().split(/\s+/)) if (word && !words.has(asciiLower(word))) words.set(asciiLower(word), word);
+  return [...words.values()].slice(0, 8);
 }
 
-/** Words searched for in titles and in the words of pages. A term of three characters or more uses the trigram
- * index; a shorter one ("会议") is a plain match on the same words (research 3.4: trigrams cannot find it). */
-export function searchPages(world: World, query: string, limit = 20): SearchHit[] {
-  const match = wordsMatch("note_text", ["title", "body"], query);
-  if (!match) return [];
-  const rows = world.db.prepare(`SELECT id, title, body FROM note_text WHERE ${match.where} LIMIT ?`).all(...match.params, limit * 3);
-  const lower = match.terms.map((term) => term.toLowerCase());
-  return rows
-    .map((row) => {
-      const title = row.title as string, body = row.body as string;
-      const inTitle = lower.every((term) => title.toLowerCase().includes(term));
-      const line = body.split("\n").find((text) => lower.some((term) => text.toLowerCase().includes(term))) ?? "";
-      return { id: row.id as string, title, line: line.slice(0, 240), score: (inTitle ? 2 : 0) + (line ? 1 : 0) };
-    })
-    .sort((a, b) => b.score - a.score || a.title.localeCompare(b.title))
-    .slice(0, limit)
-    .map(({ score: _score, ...hit }) => hit);
+/** Lower case as SQLite's lower() has it (ASCII only), so words compared in SQL agree with what is asked. */
+const asciiLower = (text: string) => text.replace(/[A-Z]+/g, (letters) => letters.toLowerCase());
+/** Long enough for the trigram index; shorter words ("会议") are a plain match (research 3.4: trigrams cannot find them). */
+const indexed = (word: string) => [...word].length >= 3;
+const phrase = (word: string) => `"${word.replace(/"/g, '""')}"`;
+const likeOf = (word: string) => `%${word.replace(/[\\%_]/g, "\\$&")}%`;
+
+type Param = string | number;
+interface Part { sql: string; params: Param[] }
+
+/**
+ * The rows of a full-text table that have the query's words, best first, at most `limit`. They are put in order
+ * before the limit, so the best are never left out: rows named by the whole query first, then rows with more of the
+ * words in their name, then by bm25 (by how often the words occur when every word is too short for the index).
+ * Every word must be found; with `some`, when no row has them all, rows with any of them are given instead, those
+ * with more of the words first, and `all` says so. Null for a query with no words.
+ */
+export function searchText(world: World, table: TextTable, query: string, options: { select: string; where?: Part; limit: number; some?: boolean }): { rows: Array<Record<string, unknown>>; words: string[]; all: boolean } | null {
+  const words = queryWords(query);
+  if (!words.length) return null;
+  const lower = words.map(asciiLower);
+  const { name, columns, title, body } = table;
+  const like = (word: string): Part => ({ sql: `(${columns.map((column) => `${column} LIKE ? ESCAPE '\\'`).join(" OR ")})`, params: columns.map(() => likeOf(word)) });
+  // Named by the whole query, then more of the words in the name.
+  const named: Part = title
+    ? { sql: `lower(${title}) = ? DESC, ${lower.map(() => `(instr(lower(${title}), ?) > 0)`).join(" + ")} DESC, `, params: [lower.join(" "), ...lower] }
+    : { sql: "", params: [] };
+  const often: Part = { sql: `${lower.map((word) => `(length(lower(${body})) - length(replace(lower(${body}), ?, ''))) / ${[...word].length}.0`).join(" + ")} DESC`, params: lower };
+  const tail = `${title ? `lower(${title}), ` : ""}${name}.rowid LIMIT ?`;
+  const run = (sql: string, params: Param[]) => world.db.prepare(sql).all(...params, options.limit) as Array<Record<string, unknown>>;
+
+  // Every word: the long ones as one query of the index, so bm25 can rank by them; the short ones matched plainly.
+  const long = words.filter(indexed);
+  const where: Part[] = [
+    ...(long.length ? [{ sql: `${name} MATCH ?`, params: [long.map(phrase).join(" AND ")] }] : []),
+    ...words.filter((word) => !indexed(word)).map(like),
+    ...(options.where ? [options.where] : []),
+  ];
+  const rank: Part = long.length ? { sql: `bm25(${name}, ${table.weights.join(", ")})`, params: [] } : often;
+  const rows = run(`SELECT ${options.select} FROM ${name} WHERE ${where.map((one) => one.sql).join(" AND ")} ORDER BY ${named.sql}${rank.sql}, ${tail}`,
+    [...where.flatMap((one) => one.params), ...named.params, ...rank.params]);
+  if (rows.length || !options.some || words.length < 2) return { rows, words, all: true };
+
+  // Any word: each found on its own, rows counted by how many of the words they have.
+  const each: Part[] = words.map((word) => {
+    const found = indexed(word) ? { sql: `${name} MATCH ?`, params: [phrase(word)] } : like(word);
+    return { sql: `SELECT rowid AS r FROM ${name} WHERE ${found.sql}`, params: found.params };
+  });
+  const some = run(`WITH hit AS (${each.map((one) => one.sql).join(" UNION ALL ")}), seen AS (SELECT r, count(*) AS n FROM hit GROUP BY r)
+    SELECT ${options.select} FROM seen JOIN ${name} ON ${name}.rowid = seen.r${options.where ? ` WHERE ${options.where.sql}` : ""}
+    ORDER BY seen.n DESC, ${named.sql}${often.sql}, ${tail}`,
+  [...each.flatMap((one) => one.params), ...(options.where?.params ?? []), ...named.params, ...often.params]);
+  return { rows: some, words, all: false };
+}
+
+/** The line of a text with the most of the words, for showing where they were found; "" when none has any. */
+export function bestLine(text: string, words: readonly string[]): string {
+  const lower = words.map((word) => word.toLowerCase());
+  let best = "", most = 0;
+  for (const line of text.split("\n")) {
+    const said = line.toLowerCase();
+    const n = lower.filter((word) => said.includes(word)).length;
+    if (n > most) { best = line; most = n; }
+    if (most === lower.length) break;
+  }
+  return best.trim();
+}
+
+/** Words searched for in the titles and words of pages, the best first (`searchText`); within `pages` when given. */
+export function searchPages(world: World, query: string, options: { limit?: number; pages?: ReadonlySet<string>; some?: boolean } = {}): SearchHit[] {
+  const found = searchText(world, PAGE_TEXT, query, {
+    select: "id, title, body", limit: options.limit ?? 20, some: options.some,
+    where: options.pages ? { sql: "id IN (SELECT value FROM json_each(?))", params: [JSON.stringify([...options.pages])] } : undefined,
+  });
+  if (!found) return [];
+  return found.rows.map((row) => ({
+    id: row.id as string, title: row.title as string, line: bestLine(row.body as string, found.words).slice(0, 240), ...(found.all ? {} : { some: true as const }),
+  }));
 }
 
 /* ── Writing ── */
@@ -366,7 +575,6 @@ export type SaveAnswer =
 
 /** Zirma's layer is written by Zirma's own task, never by a save from the editor (notes-two-layers.md 4.4: the
  * boundary is the library service's, by path). */
-const inZirma = (id: string) => id === ZIRMA_DIR || id.startsWith(`${ZIRMA_DIR}/`);
 
 /**
  * A save from the editor (research 3.4): refused when it was made in another library, refused when the file is not
@@ -387,9 +595,13 @@ export function savePage(world: World, library: Library, libraryId: string, inpu
   return { ok: false, reason: "changed", current: saved.current ? { text: saved.current.text, fp: saved.current.fp } : null, ...(saved.kept ? { kept: saved.kept } : {}) };
 }
 
+/** Whether a page's words are none at all: nothing but its properties and white space. */
+const bodyIsEmpty = (text: string) => !text.replace(/^\uFEFF?---\r?\n[\s\S]*?\r?\n---(\r?\n|$)/, "").trim();
+
 /** One change to a page's words in its history. The user's saves close together are one change; Zirma's each stand
- * alone, so each can be taken back by itself. Returns the entry's id. */
-export function recordEdit(world: World, page: string, before: string, after: string, actor: "user" | "alfred", summary = "", extra?: Record<string, unknown>): string | null {
+ * alone, so each can be taken back by itself, and each is recorded with where it came from (marks.ts; `from` when that
+ * is not the turn acting now). Returns the entry's id. */
+export function recordEdit(world: World, page: string, before: string, after: string, actor: "user" | "alfred", summary = "", extra?: Record<string, unknown>, from?: WrittenFrom): string | null {
   if (before === after) return null;
   const now = new Date();
   const last = world.db.prepare("SELECT * FROM note_history WHERE page = ? ORDER BY at DESC, rowid DESC LIMIT 1").get(page);
@@ -400,27 +612,33 @@ export function recordEdit(world: World, page: string, before: string, after: st
   const id = newId();
   world.db.prepare("INSERT INTO note_history (id, page, at, actor, kind, summary, before, after, extra) VALUES (?, ?, ?, ?, 'edit', ?, ?, ?, ?)")
     .run(id, page, now.toISOString(), actor, summary, before, after, extra ? JSON.stringify(extra) : null);
-  recordDomainEvent(world, { kind: "note.edited", subject: `note:${page}`, actor, payload: { page } });
+  if (actor === "alfred") zirmaWrote(world, { page, entry: id, before, after, from });
+  // Zirma's change says which entry it is and what it was, so the page it was made from can say so and offer to take
+  // it back (notes-agent.md §3.3: 「Zirma 起草了这一页 · 撤回」 when the page had no words before).
+  const said = actor === "alfred" ? { entry: id, summary, ...(bodyIsEmpty(before) ? { drafted: true } : {}) } : {};
+  recordDomainEvent(world, { kind: "note.edited", subject: `note:${page}`, actor, payload: { page, ...said } });
   return id;
 }
 
-export function recordStep(world: World, page: string, kind: "create" | "rename" | "delete" | "links" | "adopt", extra: Record<string, unknown>, texts: { before?: string; after?: string } = {}, actor: "user" | "alfred" = "user"): string {
+export function recordStep(world: World, page: string, kind: "create" | "rename" | "delete" | "links" | "adopt", extra: Record<string, unknown>, texts: { before?: string; after?: string } = {}, actor: "user" | "alfred" = "user", from?: WrittenFrom): string {
   const id = newId();
   world.db.prepare("INSERT INTO note_history (id, page, at, actor, kind, before, after, extra) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
     .run(id, page, new Date().toISOString(), actor, kind, texts.before ?? null, texts.after ?? null, JSON.stringify(extra));
+  // Zirma's words in a new page are its writing; its other steps (a rename) only say which turn took them.
+  if (actor === "alfred") zirmaWrote(world, { page, entry: id, before: texts.before ?? null, after: kind === "create" ? texts.after ?? null : null, from });
   recordDomainEvent(world, { kind: `note.${kind === "links" ? "links_updated" : kind === "create" ? "created" : kind === "rename" ? "renamed" : kind === "adopt" ? "adopted" : "deleted"}`, subject: `note:${page}`, actor, payload: { page, ...extra } });
   return id;
 }
 
 /** A new page: at the top of the user's layer unless a parent is named, with a name no page there has yet. */
-export function createPage(world: World, library: Library, input: { parent?: string | null; title: string; text?: string; actor?: "user" | "alfred"; why?: string }): { id: string } {
+export function createPage(world: World, library: Library, input: { parent?: string | null; title: string; text?: string; actor?: "user" | "alfred"; why?: string; from?: WrittenFrom }): { id: string } {
   if (input.parent && inZirma(input.parent)) throw new LibraryError("bad_name", "Zirma's pages are Zirma's");
   const id = library.freeName(input.parent ?? null, input.title);
   const text = input.text ?? `---\ncreated: ${new Date().toISOString().slice(0, 10)}\n---\n`;
   library.create(id, text);
   world.tx(() => {
     indexOne(world, library, id);
-    recordStep(world, id, "create", { id, ...(input.why ? { why: input.why } : {}) }, { after: text }, input.actor ?? "user");
+    recordStep(world, id, "create", { id, ...(input.why ? { why: input.why } : {}) }, { after: text }, input.actor ?? "user", input.from);
   });
   return { id };
 }
@@ -476,15 +694,6 @@ function relink(world: World, library: Library, from: string, to: string, pages:
   return { changed, skipped };
 }
 
-/** What is kept by a page's path goes with the page, and with every page under it, when it gets a new one: its
- * history, and a tidying of it that is still open (tidy.ts). */
-function followPage(world: World, from: string, to: string): void {
-  const under = `${from.replace(/[\\%_]/g, "\\$&")}/%`;
-  for (const table of ["note_history", "note_tidy"]) {
-    world.db.prepare(`UPDATE ${table} SET page = ? || substr(page, ?) WHERE page = ? OR page LIKE ? ESCAPE '\\'`).run(to, from.length + 1, from, under);
-  }
-}
-
 /** Renames and/or moves a page with its sub-pages; links that would lose it follow (notes.md 4.4 #5). */
 export function movePage(world: World, library: Library, input: { id: string; title?: string; parent?: string | null; actor?: "user" | "alfred" }): { id: string; changed: string[]; skipped: string[] } {
   if (inZirma(input.id)) throw new LibraryError("bad_name", "Zirma's pages are Zirma's; make one yours first");
@@ -499,9 +708,8 @@ export function movePage(world: World, library: Library, input: { id: string; ti
   library.move(input.id, to);
   let result = { changed: [] as string[], skipped: [] as string[] };
   world.tx(() => {
-    // The page, and every page under it, keep their history under the new names.
-    followPage(world, input.id, to);
-    followOrder(world, input.id, to);
+    // The page, and every page under it, keep what is kept by their paths under the new ones.
+    followPage(world, { from: input.id, to, under: true });
     indexLibrary(world, library);
     recordStep(world, to, "rename", { from: input.id, to }, {}, input.actor ?? "user");
     result = relink(world, library, input.id, to, linking);
@@ -510,8 +718,8 @@ export function movePage(world: World, library: Library, input: { id: string; ti
 }
 
 /** Moves a page and its sub-pages to the library's trash. */
-export function trashPage(world: World, library: Library, id: string): { place: string } {
-  const place = library.trash(id);
+export function trashPage(world: World, library: Library, id: string, options?: { pageOnly?: boolean }): { place: string } {
+  const place = library.trash(id, options);
   world.tx(() => {
     indexLibrary(world, library);
     // A page of Zirma's the user deleted: Zirma does not keep that subject again (notes-two-layers.md 4.4).
@@ -570,6 +778,7 @@ export function listHistory(world: World, page: string, most = 50): HistoryEntry
     extra: row.extra ? JSON.parse(row.extra as string) : {},
     // Undo needs the texts; past the time they are kept, an entry is only a record.
     undoable: row.kind === "edit" || row.kind === "links" || row.kind === "create" || row.kind === "adopt" ? row.before !== null || row.after !== null : true,
+    ...(row.actor === "alfred" ? { run: (row.run_id as string | null) ?? null, conversation: (row.conversation_id as string | null) ?? null } : {}),
   }));
 }
 
@@ -622,6 +831,7 @@ export function flipHistory(world: World, library: Library, entryId: string, red
         if (!saved.ok) return { ok: false, reason: "changed" };
         world.tx(() => {
           indexOne(world, library, page);
+          if (redo) markAgain(world, row);
           if (inZirma(page)) {
             noteKept(world, page, next, saved.fp);
             const store = { ...extra } as Record<string, unknown>;
@@ -680,8 +890,7 @@ export function flipHistory(world: World, library: Library, entryId: string, red
         const [now, back] = redo ? [extra.from, extra.to] : [extra.to, extra.from];
         library.move(now, back);
         world.tx(() => {
-          followPage(world, now, back);
-          followOrder(world, now, back);
+          followPage(world, { from: now, to: back, under: true });
           indexLibrary(world, library);
         });
         mark();
@@ -699,8 +908,7 @@ export function flipHistory(world: World, library: Library, entryId: string, red
         library.create(there, back);
         library.removeUntouched(here);
         world.tx(() => {
-          world.db.prepare("UPDATE note_history SET page = ? WHERE page = ?").run(there, here);
-          moveRejects(world, here, there);
+          followPage(world, { from: here, to: there, under: false });
           if (redo) addSkip(world, extra.from.split("/").pop()!, "adopted");
           else { noteKept(world, there, back, library.read(there)!.fp); removeSkip(world, extra.from.split("/").pop()!); }
           indexLibrary(world, library);
@@ -714,6 +922,26 @@ export function flipHistory(world: World, library: Library, entryId: string, red
     throw error;
   }
   return { ok: false, reason: "not_undoable" };
+}
+
+/** When something went to the trash, from the name `trash` gave its folder there (`.trash/2026-12-05T10-11-12-123Z …`). */
+function trashedAt(place: string): string | null {
+  const found = /(\d{4}-\d\d-\d\dT\d\d)-(\d\d)-(\d\d)-(\d{3})Z/.exec(place);
+  return found ? `${found[1]}:${found[2]}:${found[3]}.${found[4]}Z` : null;
+}
+
+/** The pages in the trash that can be put back, the last to go there first: those still in it. */
+export function deletedPages(world: World, library: Library, most = 50): DeletedPage[] {
+  const rows = world.db.prepare(`SELECT id, page, at, kind, extra FROM note_history
+    WHERE ((kind = 'delete' AND undone = 0) OR (kind = 'create' AND undone = 1)) AND json_extract(extra, '$.place') IS NOT NULL`).all();
+  const out: DeletedPage[] = [];
+  for (const row of rows) {
+    const place = JSON.parse(row.extra as string).place as string;
+    if (!library.inTrash(place)) continue;
+    const page = row.page as string;
+    out.push({ entry: row.id as string, page, title: page.split("/").pop()!, when: trashedAt(place) ?? (row.at as string), redo: row.kind === "create", zirma: inZirma(page) });
+  }
+  return out.sort((a, b) => b.when.localeCompare(a.when)).slice(0, most);
 }
 
 /** Undo texts older than `days` are let go: the entry stays as a record (notes-two-layers.md §9 #3). */
@@ -775,9 +1003,7 @@ export function setTaskChecked(world: World, library: Library, libraryId: string
   if (!saved.ok) return false;
   world.tx(() => {
     indexOne(world, library, page);
-    const id = newId();
-    world.db.prepare("INSERT INTO note_history (id, page, at, actor, kind, summary, before, after) VALUES (?, ?, ?, 'user', 'edit', ?, ?, ?)")
-      .run(id, page, new Date().toISOString(), checked ? "todo.done" : "todo.reopened", read.text, text);
+    recordEdit(world, page, read.text, text, "user", checked ? "todo.done" : "todo.reopened");
     recordDomainEvent(world, { kind: "note.saved", subject: `note:${page}`, actor: "user", payload: { page } });
   });
   return true;

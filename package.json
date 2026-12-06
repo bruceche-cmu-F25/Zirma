@@ -21,6 +21,7 @@
     "prototype": "python3 -m http.server 4173 --bind 127.0.0.1 --directory prototype",
     "build:ui": "npm run build --workspace @zirma/ui",
     "test": "node --test \"packages/*/test/*.test.ts\" \"modules/*/test/*.test.ts\"",
+    "test:e2e": "ZIRMA_SECRETS=file node --test \"packages/desktop/test/*.e2e.mjs\"",
     "typecheck": "tsc -p tsconfig.json && npm run typecheck --workspace @zirma/ui",
     "desktop": "npm run build:ui && electron packages/desktop",
     "package:mac": "node scripts/package-mac.ts",

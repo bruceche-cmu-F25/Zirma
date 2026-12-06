@@ -19,13 +19,13 @@ const named = (world: World, text: string): string => text.replaceAll("{assistan
 export const DEVELOPER_PROFILE = "developer";
 /** What an automation's runs get: nobody is there, so only reading and reversible changes; the rest is proposed. */
 export const AUTOMATION_PROFILE = "automation";
-/** Not for an automation's own runs: asking (nobody answers), making or changing automations and preferences (only
- * the user does), and forgetting a fact about the user (only on their asking; docs/design/memory.md 4.3). */
 /** What the user is asked before a tool of a session goes further, in their language. */
 const ASK: Record<Locale, { readPage: string; background: string }> = {
   zh: { readPage: "允许 {assistant} 读浏览器里这个页面吗？", background: "允许 {assistant} 在后台运行这条命令吗？" },
   en: { readPage: "Let {assistant} read this page in the browser?", background: "Let {assistant} run this command in the background?" },
 };
+/** Not for an automation's own runs: asking (nobody answers), making or changing automations and preferences (only
+ * the user does), and forgetting a fact about the user (only on their asking; docs/design/memory.md 4.3). */
 const UNATTENDED_EXCLUDED = new Set(["ask_user", "automation_add", "automation_update", "area_add", "preference_add", "preference_remove", "note_forget"]);
 
 const PERSONA = `You are {assistant}, the user's personal assistant in Zirma, carrying out one request in a conversation.
@@ -270,8 +270,10 @@ export function profiles(world: World, modules: readonly ZirmaModule[], devices:
     },
     // The modules' own background work (the notes' compile task): only the tools the module gives it. A job that
     // says so may also read the addresses its own request names, while the web is on, and nothing else of the web.
+    // What the user said they prefer goes along, as it does for an automation (writing-style.md v0.4: a page Zirma
+    // tidies or explains in the background follows it too).
     ...Object.fromEntries(Object.entries(jobProfiles(world, modules)).map(([name, job]) => [name, {
-      get instructions() { return named(world, job.instructions); },
+      get instructions() { return named(world, [job.instructions, user()].filter(Boolean).join("\n\n")); },
       get tools() {
         if (job.web !== "given") return job.tools;
         return [...job.tools, ...online().filter((tool) => tool.name === "web_fetch").map((tool) => givenAddressOnly(world, tool))];

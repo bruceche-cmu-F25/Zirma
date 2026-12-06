@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import { todoModule } from "@zirma/module-todo";
 import { updateSettings } from "@zirma/core";
 import { createHttpServer, openHome, Transcriber, type Home } from "../src/index.ts";
+import { findUv } from "../src/model-process.ts";
 
 const FAKE = fileURLToPath(new URL("./fixtures/fake-transcriber.ts", import.meta.url));
 const fake = (env: Record<string, string> = {}) =>
@@ -81,13 +82,54 @@ test("bad input is refused, a failed recording is an error, and a crashed model 
   }
 });
 
+test("a recording that cannot wait for the model to load says so, and the loading goes on for the next one", async () => {
+  const voice = new Transcriber({ command: fake({ FAKE_READY_AFTER_MS: "500" }), timeoutMs: 150, idleMs: 60_000 });
+  const { home, server, base } = await start(voice);
+  try {
+    const early = await send(base, wav(10));
+    assert.equal(early.status, 503);
+    assert.equal(((await early.json()) as { code: string }).code, "voice_loading");
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    assert.equal(await text(await send(base, wav(5))), "heard 54 bytes", "the same load, finished meanwhile");
+  } finally {
+    voice.close();
+    server.close();
+    home.close();
+  }
+});
+
+test("a model that never finishes loading is stopped, and the next recording starts it again", async () => {
+  const marker = join(mkdtempSync(join(tmpdir(), "zirma-voice-")), "hung");
+  const voice = new Transcriber({ command: fake({ FAKE_HANG_ONCE: marker }), loadTimeoutMs: 300, timeoutMs: 5000, idleMs: 60_000 });
+  const { home, server, base } = await start(voice);
+  try {
+    const stuck = await send(base, wav(10));
+    assert.equal(stuck.status, 502);
+    assert.match(((await stuck.json()) as { error: string }).error, /took too long to load/);
+    assert.equal(await text(await send(base, wav(5))), "heard 54 bytes");
+  } finally {
+    voice.close();
+    server.close();
+    home.close();
+  }
+});
+
+test("uv is found where its own installer puts it, which a Mac app's short PATH leaves out", () => {
+  const home = mkdtempSync(join(tmpdir(), "zirma-home-"));
+  mkdirSync(join(home, ".local", "bin"), { recursive: true });
+  const uv = join(home, ".local", "bin", "uv");
+  writeFileSync(uv, "#!/bin/sh\n");
+  chmodSync(uv, 0o755);
+  assert.equal(findUv({ HOME: home, PATH: "/usr/bin:/bin" }), uv);
+});
+
 test("every recording is given the user's words and name, so the model spells them right", async () => {
   const voice = new Transcriber({ command: fake(), idleMs: 60_000 });
   const { home, server, base } = await start(voice);
   try {
     assert.equal(await text(await send(base, wav(2))), "context: ");
-    updateSettings(home.world, { preferredName: "Bruce", voice: { words: ["useSpeech", "Bruce", "Stripe"] } });
-    assert.equal(await text(await send(base, wav(2))), "context: Bruce, useSpeech, Stripe");
+    updateSettings(home.world, { preferredName: "Sam", voice: { words: ["useSpeech", "Sam", "Stripe"] } });
+    assert.equal(await text(await send(base, wav(2))), "context: Sam, useSpeech, Stripe");
   } finally {
     voice.close();
     server.close();

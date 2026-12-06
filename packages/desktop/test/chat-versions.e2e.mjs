@@ -1,11 +1,10 @@
 /** Run after npm run build:ui with Chrome installed: node packages/desktop/test/chat-versions.e2e.mjs
- * (UI_DIST=<folder> tests a build made elsewhere; SHOTS=<folder> keeps screenshots). docs/design/chat-regenerate.md R3:
+ * (ZIRMA_UI_DIR=<folder> tests a build made elsewhere; SHOTS=<folder> keeps screenshots). docs/design/chat-regenerate.md R3:
  * the last turn of a chat can be regenerated, its message edited and sent again, and its versions switched; a turn
  * with words added while it worked opens the edit box with them; nothing is offered where the home node says no. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import { chromium } from "playwright-core";
+import { chrome, withoutNode } from "./browser.mjs";
 
 const at = (minutes) => new Date(Date.UTC(2026, 10, 28, 9, minutes)).toISOString();
 const conversation = (id, title) => ({
@@ -20,8 +19,7 @@ const run = (id, goal, reply, minutes, extra = {}) => ({
 
 for (const locale of ["en", "zh"]) for (const [width, height] of [[1280, 800], [390, 780]]) {
   test(`Chats: regenerate, edit, versions (${locale}, ${width}px)`, async (t) => {
-    const browser = await chromium.launch({ channel: "chrome" });
-    t.after(() => browser.close());
+    const browser = await chrome(t);
     const page = await browser.newPage({ viewport: { width, height }, hasTouch: width < 768 });
     page.setDefaultTimeout(5000);
     const zh = locale === "zh";
@@ -36,14 +34,10 @@ for (const locale of ["en", "zh"]) for (const [width, height] of [[1280, 800], [
       settings: { locale, pages: { order: [] } }, automations: [], runs: [], notices: [],
       views: { todo: [{ id: "list", title: "Todos" }] }, modules: { todo: { today: "2026-11-28", todos: [] } },
     };
-    const dist = process.env.UI_DIST ? pathToFileURL(`${process.env.UI_DIST.replace(/\/$/, "")}/`) : new URL("../../ui/dist/", import.meta.url);
-    await page.route("**/*", async (route) => {
+    await withoutNode(page, state);
+    await page.route("**/api/**", async (route) => {
       const request = route.request();
       const { pathname } = new URL(request.url());
-      if (pathname === "/api/state") return route.fulfill({ json: state });
-      if (pathname === "/api/remote") return route.fulfill({ json: { local: true } });
-      if (pathname === "/api/device/web-lock") return route.fulfill({ json: { enabled: false, locked: false, expiresAt: null } });
-      if (pathname === "/api/events") return route.fulfill({ status: 204 });
       if (pathname === "/api/models") return route.fulfill({ json: { models: [] } });
       if (pathname === "/api/conversations/c1" && request.method() === "GET") return route.fulfill({ json: detail });
       const action = pathname.match(/^\/api\/runs\/([^/]+)\/(again|use)$/);
@@ -53,8 +47,7 @@ for (const locale of ["en", "zh"]) for (const [width, height] of [[1280, 800], [
           ? route.fulfill({ status: 202, json: { replayed: false, run: run("r9", "x", "", 9, { state: "queued", outcome: null, versionOf: "r2" }) } })
           : route.fulfill({ json: run(action[1], "x", "", 9) });
       }
-      if (pathname.startsWith("/api/")) return route.fulfill({ json: {} });
-      return route.fulfill({ path: fileURLToPath(new URL(pathname.slice(1) || "index.html", dist)) });
+      return route.fallback();
     });
     const shot = async (name) => { if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/chat-versions-${name}-${locale}-${width}.png` }); };
     const show = async () => {

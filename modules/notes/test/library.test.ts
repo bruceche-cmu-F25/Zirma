@@ -4,15 +4,15 @@
  * temporary folder of made-up pages. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, readdirSync, writeFileSync, existsSync, mkdirSync, unlinkSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, writeFileSync, rmSync, existsSync, mkdirSync, unlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CORE_MIGRATIONS, openWorld, type World } from "@zirma/core";
 import { parsePage } from "../src/markdown/index.ts";
 import { invokeOp, runQuery } from "@zirma/module-kit";
 import {
-  createNotesModule, fingerprint, flipHistory, indexLibrary, Library, listHistory, pageDetail, savePage, searchPages, swapBack, ZIRMA_DIR,
-  type NotesSnapshot, type PageDetail,
+  createNotesModule, fingerprint, flipHistory, indexLibrary, Library, listHistory, pageDetail, savePage, searchPages, swapBack, syncLibrary, ZIRMA_DIR,
+  type DeletedPage, type NotesSnapshot, type PageDetail,
 } from "../src/index.ts";
 
 function setup() {
@@ -73,6 +73,47 @@ test("10. two-character Chinese words are found; longer ones use the index", () 
   assert.deepEqual(searchPages(world, "周会").map((hit) => hit.id), ["周会"], "titles are searched");
   assert.equal(searchPages(world, "100%_").length, 0, "LIKE wildcards are words");
   assert.equal(searchPages(world, "\"quote").length, 0);
+});
+
+test("10b. pages are ranked before the limit: named by the words first, then more of them in the name, then the words' weight in the page", () => {
+  const { write, index, world } = setup();
+  // Forty pages that only mention the word, read in before the pages named by it.
+  for (let i = 0; i < 40; i++) write(`Area/Note ${i}`, `A line about coffee, number ${i}.\n`);
+  write("Shop/Grinder", "Coffee coffee coffee: the grinder, the coffee and more coffee.\n");
+  write("Zzz/Coffee brewing", "My main page.\n");
+  write("Zzz/Coffee", "The page.\n");
+  index();
+  assert.deepEqual(searchPages(world, "coffee", { limit: 3 }).map((hit) => hit.id), ["Zzz/Coffee", "Zzz/Coffee brewing", "Shop/Grinder"],
+    "the name, then a name with the word, then the page that says it most");
+  assert.deepEqual(searchPages(world, "COFFEE", { limit: 1 }).map((hit) => hit.id), ["Zzz/Coffee"], "case does not matter");
+
+  write("Brewing notes", "Coffee and tea.\n");
+  index();
+  assert.deepEqual(searchPages(world, "brewing coffee").map((hit) => hit.id), ["Zzz/Coffee brewing", "Brewing notes"], "both words in the name before one");
+
+  // Words too short for the index ("会议") are ranked by how often they occur; then by name.
+  write("周会", "会议。\n");
+  write("记录/长的", "会议、会议、会议，还是会议。\n");
+  write("记录/短的", "一次会议。\n");
+  index();
+  assert.deepEqual(searchPages(world, "会议").map((hit) => hit.id), ["记录/长的", "周会", "记录/短的"]);
+});
+
+test("10c. a query with a word the notes do not have finds the pages with some of its words only when asked, and says so", () => {
+  const { write, index, world } = setup();
+  write("Kyoto trip", "Temples and tea.\n");
+  write("V60", "Coffee: 15 g, 250 ml, 93 °C.\n");
+  write("Beans", "Roasted light.\nCoffee from Kyoto; coffee again.\n");
+  index();
+  assert.equal(searchPages(world, "coffee kyoto weekend").length, 0, "every word, as before, for the search box");
+  const some = searchPages(world, "coffee kyoto weekend", { some: true });
+  assert.deepEqual(some.map((hit) => hit.id), ["Beans", "Kyoto trip", "V60"], "more of the words first, then the words in the name");
+  assert.ok(some.every((hit) => hit.some));
+  assert.equal(some[0].line, "Coffee from Kyoto; coffee again.", "the line with the most of the words");
+  // Every word found: nothing is marked.
+  assert.equal(searchPages(world, "coffee kyoto", { some: true })[0].some, undefined);
+  // Within the pages of a conversation, the same.
+  assert.deepEqual(searchPages(world, "coffee kyoto weekend", { some: true, pages: new Set(["V60", "Kyoto trip"]) }).map((hit) => hit.id), ["Kyoto trip", "V60"]);
 });
 
 test("5a. a save from a file that changed since is refused, and the file on disk is not replaced", () => {
@@ -212,6 +253,34 @@ test("pages in pages: a new sub-page makes the folder, a move takes the sub-page
   assert.ok(readdirSync(join(root, ".trash")).length >= 1);
 });
 
+test("a page's time added is kept through saves and a rename, and pages indexed before it get one", async () => {
+  const { op, world, module, library, libraryId, write, index } = setup();
+  const created = (id: string) => (module.snapshot!(world) as NotesSnapshot).pages.find((page) => page.id === id)?.created;
+  const first = op("note.create", { title: "第 1 讲" }).id as string;
+  const added = created(first)!;
+  assert.ok(added > 0 && Math.abs(added - Date.now()) < 60_000);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  // A save writes a new file (a new birth time on disk); the page keeps when it was added.
+  const opened = pageDetail(world, library, libraryId, first);
+  assert.equal(savePage(world, library, libraryId, { library: libraryId, id: first, base: opened.fp, text: "改过\n" }).ok, true);
+  index();
+  assert.equal(created(first), added);
+  op("note.move", { id: first, title: "第一讲" });
+  assert.equal(created("第一讲"), added, "a rename keeps it");
+  // Indexed before the column was there: filled in on the next pass, from the history when that is earlier.
+  write("外面写的", "别的应用写的\n");
+  index();
+  world.db.prepare("DELETE FROM note_added").run();
+  world.db.prepare("UPDATE note_history SET at = '2020-01-01T00:00:00.000Z' WHERE page = '第一讲'").run();
+  index();
+  assert.equal(created("第一讲"), Date.parse("2020-01-01T00:00:00.000Z"));
+  assert.ok(created("外面写的")! > Date.parse("2025-01-01"), "a page with no history: its file's birth time");
+  // The background pass at start fills it in too, though no file changed.
+  world.db.prepare("DELETE FROM note_added").run();
+  assert.equal(await syncLibrary(world, library, libraryId, new AbortController().signal), true);
+  assert.equal(created("第一讲"), Date.parse("2020-01-01T00:00:00.000Z"), "filled in by the background pass");
+});
+
 test("the order pages are dragged into is kept, follows a rename, and resets when a page moves under another", () => {
   const { op, world, module } = setup();
   for (const title of ["甲", "乙", "丙"]) op("note.create", { title });
@@ -278,6 +347,34 @@ test("undoing a rename, a delete and a new page", () => {
   const created = listHistory(world, "页").find((entry) => entry.kind === "create")!;
   assert.deepEqual(op("note.undo", { entry: created.id }), { ok: true });
   assert.ok(!existsSync(join(root, "页.md")));
+});
+
+test("the pages in the trash can be listed and put back: deleted ones, and ones whose making was taken back", () => {
+  const { op, root, query, module, world } = setup();
+  const kept = op("note.create", { title: "Kafka" }).id as string;
+  op("note.create", { title: "Sub", parent: kept });
+  op("note.delete", { id: kept });
+  const made = op("note.create", { title: "Draft" }).id as string;
+  const created = listHistory(world, made).find((entry) => entry.kind === "create")!;
+  op("note.undo", { entry: created.id });
+
+  const listed = query<DeletedPage[]>("note.deleted", {});
+  assert.deepEqual(listed.map((one) => [one.page, one.redo]), [["Draft", true], ["Kafka", false]], "the last to go first");
+  assert.ok(listed.every((one) => Date.now() - Date.parse(one.when) < 60_000), "when it went, from the trash's folder name");
+  assert.equal((module.snapshot!(world) as NotesSnapshot).deleted, 2);
+
+  // Put back: the delete taken back (with the page under it), the making done again.
+  assert.deepEqual(op("note.undo", { entry: listed[1].entry }), { ok: true });
+  assert.ok(existsSync(join(root, "Kafka.md")) && existsSync(join(root, "Kafka", "Sub.md")));
+  assert.deepEqual(op("note.undo", { entry: listed[0].entry, redo: true }), { ok: true });
+  assert.ok(existsSync(join(root, "Draft.md")));
+  assert.deepEqual(query<DeletedPage[]>("note.deleted", {}), []);
+
+  // Emptied by hand, the trash has nothing to put back.
+  op("note.delete", { id: "Draft" });
+  assert.equal(query<DeletedPage[]>("note.deleted", {}).length, 1);
+  rmSync(join(root, ".trash"), { recursive: true });
+  assert.deepEqual(query<DeletedPage[]>("note.deleted", {}), []);
 });
 
 test("swapping a change back finds its lines anywhere in the page, once", () => {
@@ -423,6 +520,102 @@ test("the watcher's quick read: just the pages it saw change; anything else take
   assert.ok((indexFiles(world, library, ["乙"]) ?? 0) >= 1, "a page gone: the whole pass");
   assert.equal(world.db.prepare("SELECT count(*) AS n FROM note_pages WHERE id = '乙'").get()!.n, 0);
 });
+test("a save reuses its full-text row and only touches its own changed links", (t) => {
+  const { write, index, world, library, libraryId, root } = setup();
+  t.after(() => { world.close(); rmSync(root, { recursive: true }); });
+  write("A", "Before: [[B]].");
+  write("B", "Linked from [[A]].");
+  write("C", "Unlinked.");
+  index();
+  const fromA = () => world.db.prepare("SELECT rowid, resolved FROM note_links WHERE page = 'A'").get();
+  const fromB = () => world.db.prepare("SELECT rowid, resolved FROM note_links WHERE page = 'B'").get();
+  const words = () => world.db.prepare("SELECT rowid FROM note_text WHERE id = 'A'").get()!.rowid;
+  const [original, unrelated, rowid] = [fromA(), fromB(), words()];
+  library.list = () => assert.fail("an ordinary save does not walk the directory");
+  let base = library.read("A")!.fp;
+  for (const text of ["First edit: [[B]].", "Second edit: [[C]]."]) {
+    const saved = savePage(world, library, libraryId, { library: libraryId, id: "A", base, text });
+    assert.ok(saved.ok);
+    base = saved.fp;
+    assert.deepEqual(fromB(), unrelated);
+    assert.equal(words(), rowid);
+    if (text.startsWith("First")) assert.deepEqual(fromA(), original);
+  }
+  assert.equal(fromA()?.resolved, "C");
+  assert.equal(pageDetail(world, library, libraryId, "B").mentions.length, 0);
+  assert.deepEqual(pageDetail(world, library, libraryId, "C").mentions.map((page) => page.id), ["A"]);
+  assert.deepEqual(searchPages(world, "Second edit").map((hit) => hit.id), ["A"]);
+  assert.equal(searchPages(world, "First edit").length, 0);
+});
+
+test("existing full-text rows keep working after the index migration", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "zirma-notes-migration-"));
+  const notes = createNotesModule({ defaultRoot: join(root, "notes") });
+  const filename = join(root, "world.sqlite");
+  const migrations = [...CORE_MIGRATIONS, ...notes.migrations];
+  const legacy = openWorld(filename, migrations.filter((migration) => migration.id !== "note:12"));
+  t.after(() => rmSync(root, { recursive: true }));
+  try {
+    const folder = join(root, "notes");
+    mkdirSync(folder);
+    writeFileSync(join(folder, "A.md"), "Original words.");
+    legacy.db.prepare("INSERT INTO note_pages (id,title,parent,file,zirma,mtime,size) VALUES ('A','A',NULL,1,0,1,15)").run();
+    legacy.db.prepare("INSERT INTO note_text (rowid,id,title,body) VALUES (451,'A','A','Original words.')").run();
+  } finally {
+    legacy.close();
+  }
+  const world = openWorld(filename, migrations);
+  try {
+    const { library, id } = notes.library(world);
+    assert.deepEqual(searchPages(world, "Original words").map((hit) => hit.id), ["A"]);
+    const saved = savePage(world, library, id, { library: id, id: "A", base: library.read("A")!.fp, text: "Updated words." });
+    assert.ok(saved.ok);
+    assert.equal(searchPages(world, "Original").length, 0);
+    assert.equal(world.db.prepare("SELECT rowid FROM note_text WHERE id = 'A'").get()!.rowid, 451);
+    unlinkSync(join(library.root, "A.md"));
+    indexLibrary(world, library);
+    assert.equal(searchPages(world, "Updated").length, 0);
+    assert.equal(world.db.prepare("SELECT rowid FROM note_text WHERE id = 'A'").get(), undefined);
+  } finally {
+    world.close();
+  }
+});
+
+test("a stopped background build can resume, including links and a save between slices", async (t) => {
+  const { write, world, library, libraryId, root } = setup();
+  t.after(() => { world.close(); rmSync(root, { recursive: true }); });
+  for (let i = 0; i < 70; i++) write(`Page ${i}`, "Read [[Target]].");
+  write("Target", "Original target.");
+  const controller = new AbortController();
+  const first = syncLibrary(world, library, libraryId, controller.signal);
+  const count = () => world.db.prepare("SELECT count(*) AS n FROM note_pages WHERE id LIKE 'Page %'").get()!.n as number;
+  assert.ok(count() > 0 && count() < 70, "the request thread gets a turn before all files are done");
+  const saved = savePage(world, library, libraryId, { library: libraryId, id: "Target", base: library.read("Target")!.fp, text: "Saved between slices." });
+  assert.ok(saved.ok);
+  controller.abort();
+  assert.equal(await first, false);
+  assert.equal(await syncLibrary(world, library, libraryId, new AbortController().signal), true);
+  assert.equal(count(), 70);
+  assert.equal(searchPages(world, "Saved between slices")[0]?.id, "Target");
+  assert.equal(pageDetail(world, library, libraryId, "Target").mentions.length, 70);
+  assert.equal(world.db.prepare("SELECT links_pending FROM note_library").get()!.links_pending, 0);
+});
+
+test("switching libraries while an index is building cannot repopulate the old one", async (t) => {
+  const { write, world, library, libraryId, root, module, op } = setup();
+  const other = mkdtempSync(join(tmpdir(), "zirma-notes-new-library-"));
+  t.after(() => { world.close(); rmSync(root, { recursive: true }); rmSync(other, { recursive: true }); });
+  for (let i = 0; i < 70; i++) write(`Old ${i}`, "Old library words.");
+  writeFileSync(join(other, "New page.md"), "Current library words.");
+  const first = syncLibrary(world, library, libraryId, new AbortController().signal);
+  assert.notEqual(op("note.library", { root: other }).id, libraryId);
+  assert.equal(await first, false);
+  const current = module.library(world);
+  assert.equal(await syncLibrary(world, current.library, current.id, new AbortController().signal), true);
+  assert.equal(searchPages(world, "Old library words").length, 0);
+  assert.equal(searchPages(world, "Current library words")[0]?.id, "New page");
+});
+
 test("to-dos both ways: which boxes a save changed, and ticking one box from the todo list", async () => {
   const { write, index, world, library, libraryId } = setup();
   const { taskChanges, setTaskChecked } = await import("../src/domain.ts");

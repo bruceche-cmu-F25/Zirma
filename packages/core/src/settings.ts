@@ -54,10 +54,11 @@ export interface ReminderSettings {
    * after it is told, so turning it on never sets off a row of old mail. */
   mail: { senders: string[]; important: boolean; since: string | null };
 }
-/** The choices the settings offer for how early. */
+/** The choices the settings offer for how early: the same as @zirma/protocol's, which the devices draw them from. */
 export const EVENT_REMINDER_MINUTES = [5, 10, 15, 30, 60] as const;
 export const TODO_REMINDER_MINUTES = [15, 30, 60, 120, 180] as const;
 export const MAX_REMINDER_SENDERS = 100;
+/** What a home node starts with; @zirma/protocol keeps the same, for a device talking to an older node. */
 const REMINDER_DEFAULTS: ReminderSettings = {
   events: { on: true, beforeMin: 10 },
   todos: { on: true, beforeMin: 60 },
@@ -108,11 +109,20 @@ export function userLocale(world: World): Locale {
   return localeOf(world.db);
 }
 
-/** The same, inside a transaction that has only the database. */
+/** The language the user's devices saved, or null before one has (a node starts before the app first opens). */
+export function savedLocale(world: World): Locale | null {
+  return savedIn(world.db);
+}
+
+/** The same as userLocale, inside a transaction that has only the database. */
 export function localeOf(db: DatabaseSync): Locale {
+  return savedIn(db) ?? "en";
+}
+
+function savedIn(db: DatabaseSync): Locale | null {
   const row = db.prepare("SELECT value FROM core_settings WHERE key = 'locale'").get();
   const locale = row ? JSON.parse(row.value as string) as unknown : null;
-  return LOCALES.includes(locale as Locale) ? locale as Locale : "en";
+  return LOCALES.includes(locale as Locale) ? locale as Locale : null;
 }
 
 function pick(value: Record<string, unknown>): Partial<UserSettings> {
