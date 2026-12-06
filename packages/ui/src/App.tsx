@@ -218,7 +218,8 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
     <TalkFieldsContext.Provider value={talk.fields}>
     <PagePickContext.Provider value={talk.pick}>
       <div className="workspace" inert={firstRun || greet || undefined} data-nav={phone ? undefined : navMode} data-zirma={panelMode} data-moving={panelMotion.moving ?? undefined} data-phone={phone || undefined}
-        data-sheet={sheet ?? undefined} style={{ "--nav-px": `${frame.size.nav}px`, "--alf-px": `${frame.size.alf}px` } as CSSProperties}>
+        data-sheet={sheet ?? undefined} style={{ "--nav-px": `${frame.size.nav}px`, "--alf-px": `${frame.size.alf}px` } as CSSProperties}
+        onTransitionEnd={panelMotion.onTransitionEnd}>
         {greet && <Welcome name={name!} onDone={opening.endGreeting} />}
         {firstRun && <FirstRun state={state} name={name} saveName={opening.saveName} place={{ phone, show: opening.showStop }} onDone={opening.endFirstRun} />}
         {!phone && <Topbar pageHistory={pageHistory} navOpen={navMode === "full"} onNav={toggleNav} mode={pages.mode} modes={pages.modes} onMode={pages.modes.length > 1 ? pages.switchMode : undefined} onLanguage={switchLanguage}
