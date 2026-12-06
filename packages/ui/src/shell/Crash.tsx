@@ -1,22 +1,37 @@
 /** What is drawn when drawing fails. React takes down everything under a component that throws while it draws,
- * so without a guard one bad value leaves an empty window. Two guards catch it instead:
+ * so without a guard one bad value leaves an empty window. Guards catch it instead, each around one part:
  *
- * - around the whole app (main.tsx): the window says it broke, shows the error, and offers to load the app again;
- * - around the open page (App.tsx): only that page says so; the sidebar and Zirma still work, and going to another
- *   page (or another item on it) tries again.
+ * - the open page, the sidebar and the conversation in Zirma's panel (App.tsx, ZirmaPanel.tsx): only that part says
+ *   it broke; the rest of the window still works, and going somewhere else (another page, another conversation)
+ *   tries again;
+ * - the whole app (main.tsx), for what is left (the top bar, the dock, search): the window says it broke and offers
+ *   to load the app again.
  *
- * The error's message is shown as selectable text, so it can be copied into a bug report; React has already logged
- * the full error and stack to the console.
+ * The error's message is shown as selectable text, so it can be copied into a bug report. The full stack and the
+ * components it went through are logged as one line starting `[zirma]`, which the Mac app copies into its log
+ * (packages/desktop/src/main.ts), so a crash can still be read after the window was loaded again.
  */
 import { Component, type ErrorInfo, type ReactNode } from "react";
-import { t } from "../i18n/index.ts";
+import { t, type Key } from "../i18n/index.ts";
 import { Wordmark } from "../brand/Wordmark.tsx";
+import { crashLine } from "./crashLine.ts";
+
+/** Which part a guard is around, for what it says when that part breaks. */
+export type CrashPart = "page" | "side" | "panel";
+
+const SAYS: Record<CrashPart, { title: Key; hint: Key }> = {
+  page: { title: "crash.page", hint: "crash.pageHint" },
+  side: { title: "crash.side", hint: "crash.sideHint" },
+  panel: { title: "crash.panel", hint: "crash.panelHint" },
+};
 
 interface Props {
   children: ReactNode;
-  /** The whole window rather than one page. */
+  /** The whole window rather than one part. */
   whole?: boolean;
-  /** A page guard tries again when this changes (the user went somewhere else). */
+  /** The part this guard is around; a page when not said. */
+  part?: CrashPart;
+  /** A part's guard tries again when this changes (the user went somewhere else). */
   resetKey?: string;
 }
 
@@ -34,7 +49,7 @@ export class CrashGuard extends Component<Props, State> {
   }
 
   componentDidCatch(error: unknown, info: ErrorInfo): void {
-    console.error(`[zirma] ${this.props.whole ? "the window" : "a page"} failed to draw`, error, info.componentStack);
+    console.error(crashLine(this.props.whole ? "the window" : `the ${this.props.part ?? "page"}`, error, info.componentStack));
   }
 
   render(): ReactNode {
@@ -52,10 +67,11 @@ export class CrashGuard extends Component<Props, State> {
         </main>
       );
     }
+    const says = SAYS[this.props.part ?? "page"];
     return (
-      <div className="empty crash" role="alert">
-        <p className="empty-title">{t("crash.page")}</p>
-        <p className="quiet">{t("crash.pageHint")}</p>
+      <div className="empty crash" role="alert" data-part={this.props.part ?? "page"}>
+        <p className="empty-title">{t(says.title)}</p>
+        <p className="quiet">{t(says.hint)}</p>
         <pre className="crash-detail">{detail}</pre>
         {reload}
       </div>

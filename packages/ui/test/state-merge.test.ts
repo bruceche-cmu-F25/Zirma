@@ -88,3 +88,12 @@ test("a notes patch inserts and removes pages in the server's order and keeps th
   assert.deepEqual(heldRevisions(next), { note: "new" });
   assert.equal(next.modulePatches, undefined);
 });
+
+test("a state that comes without its module snapshots is merged instead of throwing", () => {
+  const before = state({ modules: { todo: { items: [] } }, revisions: { todo: "r1" } });
+  const bare = { ...state({ revisions: { todo: "r1" } }), modules: undefined } as unknown as StateResponse;
+  const merged = mergeState(before, bare);
+  assert.deepEqual(merged.modules, { todo: { items: [] } }, "the snapshot this device holds is kept");
+  assert.doesNotThrow(() => mergeState({ ...before, modules: undefined } as unknown as StateResponse, state({ revisions: { todo: "r2" } })));
+  assert.deepEqual(heldRevisions({ ...before, modules: undefined } as unknown as StateResponse), {});
+});

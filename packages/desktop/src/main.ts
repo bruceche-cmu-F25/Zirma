@@ -164,6 +164,11 @@ function createMain(path = "/"): BrowserWindow {
   window.webContents.on("did-finish-load", fullScreen);
   window.webContents.setWindowOpenHandler(({ url }) => { openExternal(url); return { action: "deny" }; });
   window.webContents.on("will-navigate", (event, url) => { if (!sameOrigin(url)) { event.preventDefault(); openExternal(url); } });
+  // A part of the window that fails to draw says so in one `[zirma]` error line (ui shell/Crash.tsx). It goes into
+  // this app's log as well, so the stack can still be read once the window was loaded again.
+  window.webContents.on("console-message", (event) => {
+    if (event.level === "error" && event.message.startsWith("[zirma]")) console.error(`[zirma] window: ${event.message.slice("[zirma]".length).trim().slice(0, 8000)}`);
+  });
   pane = new BrowserPane(window, { own: client.base, onState: (state) => { if (!window.isDestroyed()) window.webContents.send("browser-state", state); } });
   // A page that reloads (or leaves the session) no longer holds a place for the pane.
   window.webContents.on("did-start-navigation", (_event, _url, inPage, mainFrame) => { if (mainFrame && !inPage) pane?.hide(); });
