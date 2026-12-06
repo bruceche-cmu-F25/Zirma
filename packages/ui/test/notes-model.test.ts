@@ -35,12 +35,14 @@ test("「搜索或新建」 finds pages by name or path; nothing typed finds not
   assert.deepEqual(pagesNamed(pages, "  "), []);
 });
 
-test("Recent's day: today and yesterday by the hour, before that by the date", () => {
+test("Recent's day: today by the hour, the six days before by the day of the week, before that by the date", () => {
   setLocale("en");
   const now = new Date(2026, 11, 5, 15, 0);
   assert.deepEqual(dayOf(new Date(2026, 11, 5, 9, 7).getTime(), now), { day: "today", at: "09:07" });
-  assert.deepEqual(dayOf(new Date(2026, 11, 4, 23, 30).getTime(), now), { day: "yesterday", at: "23:30" });
-  assert.equal(dayOf(new Date(2026, 10, 20).getTime(), now).day, "earlier");
+  assert.deepEqual(dayOf(new Date(2026, 11, 4, 23, 30).getTime(), now), { day: "week", at: "Fri" });
+  assert.deepEqual(dayOf(new Date(2026, 10, 29, 8, 0).getTime(), now), { day: "week", at: "Sun" });
+  assert.deepEqual(dayOf(new Date(2026, 10, 28, 23, 59).getTime(), now), { day: "earlier", at: "Nov 28" });
+  assert.equal(dayOf(new Date(2025, 10, 20).getTime(), now).at, "Nov 20, 2025");
 });
 
 test("a link goes to a heading here, a page (and a heading there), a choice of pages, or a new page", () => {

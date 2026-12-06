@@ -9,9 +9,9 @@ import { AsyncResource } from "node:async_hooks";
 import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, relative, sep } from "node:path";
-import { actingRun, actingTurn, assistantNameOf, getSettings, defineModule, defineOp, defineQuery, defineTool, isRunUnfinished, saidHere, savedLocale, Type, userLocale, type World, type ZirmaModule } from "@zirma/module-kit";
+import { acceptLanguage, actingRun, actingTurn, assistantNameOf, getSettings, defineModule, defineOp, defineQuery, defineTool, isRunUnfinished, saidHere, savedLocale, Type, userLocale, type World, type ZirmaModule } from "@zirma/module-kit";
 import {
-  applyEdit, createPage, CREATED_MIGRATIONS, deletedPages, discardPage, flipHistory, getPage, INDEX_MIGRATIONS, libraryRow, listHistory, listPages, MIGRATIONS, movePage, ORDER_MIGRATIONS, orderPages, pageDetail, pruneHistory, searchPages,
+  applyEdit, createPage, CREATED_MIGRATIONS, deletedPages, discardPage, flipHistory, getPage, INDEX_MIGRATIONS, libraryRow, listHistory, listPages, MATERIALS_MIGRATIONS, MIGRATIONS, movePage, ORDER_MIGRATIONS, orderPages, pageDetail, pruneHistory, searchPages,
   setIcon, setLibrary, setLibraryError, setTaskChecked, syncLibrary, taskChanges, trashPage, tryIndexFiles,
 } from "./domain.ts";
 import { Library, LibraryError } from "./library.ts";
@@ -33,6 +33,8 @@ import { closeConnect, currentPage, connectInstructions, connectStates, connectW
 import { notesRoutes } from "./routes.ts";
 import { watchLibrary } from "./watch.ts";
 import { MARK_MIGRATIONS } from "./marks.ts";
+import { CARD_MIGRATIONS, cardFile, lookUpCard, type ReadCard } from "./cards.ts";
+import { PLAYER_HOSTS, videoOf } from "./media.ts";
 import { putIntoPage, type PutAnswer } from "./put.ts";
 
 export * from "./types.ts";
@@ -52,6 +54,8 @@ export { askConnect, retryConnect, connectGoal, connectStarted, connectFailed, c
 export { parseCsv, profile as csvProfile, sampleRows, rowsText } from "./csv.ts";
 export { TIDY_PROFILE, TIDY_SUMMARY, askTidy, tidyStarted, tidyWrite, tidyStates, onlyAddress, isUntitled, applyHeld, undoTidy, closeTidy, type AskTidy } from "./tidy.ts";
 export { WRITING_GUIDE, guideFor, fencedGuide, oldRules, forgetOldRules, type GuidePart } from "./guide.ts";
+export { cardOf, cardFile, lookUpCard, cardAddress, CARD_RETRY_MS, type CardRead, type CardImage, type ReadCard } from "./cards.ts";
+export { videoOf, playerAddress, mediaKind, mediaType, stamps, stampOf, PLAYER_HOSTS, type Video, type VideoSite } from "./media.ts";
 
 export interface NotesOptions {
   /** Where a new install keeps its notes: `~/Documents/notes` for the installed app; a development or trial node
@@ -68,6 +72,9 @@ export interface NotesOptions {
   /** Reads a web page (the home node's careful reader): pages to explain are kept as text files (notes-study.md 4.5).
    * Without one, web pages cannot be imported. */
   readWeb?: ReadWeb;
+  /** Looks a web address up for its card (the home node's careful reader): its title, its site's icon, a video's
+   * cover (notes-interaction.md §3.2). Without one, an address in a page is shown as the address. */
+  readCard?: ReadCard;
 }
 
 /** The to-dos in the notes' pages, as the notes offer them to whoever keeps a list of them (the todo list's bridge):
@@ -436,7 +443,7 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & {
   const module = defineModule({
     id: "note",
     title: "Notes",
-    migrations: [...MIGRATIONS, ...LAYER_MIGRATIONS, ...ORDER_MIGRATIONS, ...TIDY_MIGRATIONS, ...MATERIAL_MIGRATIONS, ...BATCH_MIGRATIONS, ...CONNECT_MIGRATIONS, ...INDEX_MIGRATIONS, ...CREATED_MIGRATIONS, ...MARK_MIGRATIONS, ...CONNECT_INTO_MIGRATIONS, ...STARTERS_MIGRATIONS],
+    migrations: [...MIGRATIONS, ...LAYER_MIGRATIONS, ...ORDER_MIGRATIONS, ...TIDY_MIGRATIONS, ...MATERIAL_MIGRATIONS, ...BATCH_MIGRATIONS, ...CONNECT_MIGRATIONS, ...INDEX_MIGRATIONS, ...CREATED_MIGRATIONS, ...MARK_MIGRATIONS, ...CONNECT_INTO_MIGRATIONS, ...STARTERS_MIGRATIONS, ...CARD_MIGRATIONS, ...MATERIALS_MIGRATIONS],
     views: [{ id: "list", title: "Notes" }],
     ops: [
       defineOp({
@@ -980,7 +987,13 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & {
         const { library, id } = ready(world);
         return keepWebPage(world, library, id, { ...input, locale: userLocale(world) }, options.readWeb);
       },
+      // A video's cover is its card's picture; another page's card is its site's icon and its title.
+      card: (world, url, webOn) => lookUpCard(world, url, options.readCard, { webOn, cover: videoOf(url) !== null, language: acceptLanguage(userLocale(world)) }),
     }),
+    // A card's icon and cover, kept when its address was looked up.
+    file: cardFile,
+    // A video in a page plays in its site's own player, loaded when the user presses play.
+    frames: PLAYER_HOSTS,
     snapshot,
     snapshotPatch: (before, after) => diffNotes(before as NotesSnapshot, after as NotesSnapshot),
     // Whether its passes are running is the runs' to say.

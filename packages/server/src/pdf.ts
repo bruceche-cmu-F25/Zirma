@@ -27,11 +27,17 @@ export class PdfError extends Error {
 const RADICAL = /[\u2F00-\u2FD5]/g;
 export const foldRadicals = (text: string): string => text.replace(RADICAL, (char) => char.normalize("NFKC"));
 
+/** unpdf looks for a `pdfjs-dist` installed beside it and, finding one, reads PDF.js's character maps and fonts from
+ * it. One is there in a development checkout (the interface is built with it, to draw pages) and none in the
+ * installed app, so the same PDF would read differently in the two. Said here not to: a PDF is read as the app
+ * reads it, wherever this runs. */
+const AS_SHIPPED = { cMapUrl: undefined, cMapPacked: undefined, standardFontDataUrl: undefined };
+
 export async function readPdfPages(bytes: Uint8Array, options: { maxPages?: number } = {}): Promise<PdfPages> {
   const { getDocumentProxy } = await import("unpdf");
   let pdf: Awaited<ReturnType<typeof getDocumentProxy>>;
   // PDF.js takes the buffer over; a copy keeps the caller's bytes usable.
-  try { pdf = await getDocumentProxy(new Uint8Array(bytes)); } catch (error) { throw new PdfError(`The PDF could not be opened: ${(error as Error).message}`); }
+  try { pdf = await getDocumentProxy(new Uint8Array(bytes), AS_SHIPPED); } catch (error) { throw new PdfError(`The PDF could not be opened: ${(error as Error).message}`); }
   try {
     const info = ((await pdf.getMetadata().catch(() => null))?.info ?? {}) as Record<string, unknown>;
     const said = (key: string) => (typeof info[key] === "string" && (info[key] as string).trim() ? (info[key] as string).trim() : undefined);

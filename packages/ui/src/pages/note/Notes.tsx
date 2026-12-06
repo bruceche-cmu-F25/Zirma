@@ -57,6 +57,8 @@ const GOING = new Set<Run["state"]>(["queued", "running", "cancelling"]);
 type OpAnswer = { error?: string; code?: string; id?: string; ok?: boolean; reason?: string; entry?: string | null; added?: number };
 
 const RECENT_BATCH = 80;
+/** At most this many files dropped on Recent become pages at once (a folder of hundreds is not meant to be). */
+const DROP_MAX = 40;
 
 export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, proposals, line }: {
   snapshot: NotesSnapshot | undefined; item: string | null; go(page: string, item?: string): void; side?: HTMLElement | null;
@@ -317,6 +319,24 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
     if (parent) setOpen((was) => new Set(was).add(parent));
     openNew(made.id);
   });
+
+  /** Files dropped on Recent: a page each, made one after another, at most DROP_MAX at once. One is opened; of
+   * several, how many came in is said, with a look at the first. A file that could not come in is said, the rest
+   * still come. */
+  const dropNew = async (dropped: Promise<File[]>) => {
+    let files: File[];
+    try { files = await dropped; } catch (error) { tell.failed(error); return; }
+    if (!files.length) return;
+    const made: string[] = [];
+    let failure: unknown = null;
+    for (const file of files.slice(0, DROP_MAX)) {
+      try { made.push(await notes.drop(file)); } catch (error) { failure ??= error; }
+    }
+    if (!made.length) { tell.failed(failure); return; }
+    if (made.length < files.length) tell.say({ text: t("notes.home.droppedSome", { n: made.length, m: files.length - made.length }), look: () => void openPage(made[0]!) });
+    else if (made.length > 1) tell.say({ text: t("notes.home.dropped", { n: made.length }), look: () => void openPage(made[0]!) });
+    else void openPage(made[0]!);
+  };
 
   /** Words pasted onto Recent: a new page for them, which pastes them in as it opens (NoteEditor `paste`). */
   const pasteNew = act(async (text: string) => {
@@ -704,7 +724,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
         <div className="nt-scroll">
           {!at && <Recent pages={recentPages} limit={recentLimit} any={pages.length > 0} side={!!side} waiting={suggestions.length} firstWaiting={suggestions[0]?.page}
             compiling={!!snapshot?.compile?.running} above={<>{connectHere}{batchRecent && batchLine(batchRecent)}{connect.status}</>}
-            onOpen={(id) => void openPage(id)} onNew={() => void newPage(null)} onImport={() => setImporting(true)}
+            onOpen={(id) => void openPage(id)} onNew={() => void newPage(null)} onImport={() => setImporting(true)} onDrop={(files) => void dropNew(files)}
             onMore={() => setRecent({ library: libraryId, count: recentLimit + RECENT_BATCH })} />}
           {/* Only the open page's own words: for the moment between choosing another page and its words being read, the
               page before is not shown under the new page's path. */}
