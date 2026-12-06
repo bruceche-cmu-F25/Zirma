@@ -57,6 +57,8 @@ const GOING = new Set<Run["state"]>(["queued", "running", "cancelling"]);
 type OpAnswer = { error?: string; code?: string; id?: string; ok?: boolean; reason?: string; entry?: string | null; added?: number };
 
 const RECENT_BATCH = 80;
+/** At most this many files dropped on Recent become pages at once (a folder of hundreds is not meant to be). */
+const DROP_MAX = 40;
 
 export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, proposals, line }: {
   snapshot: NotesSnapshot | undefined; item: string | null; go(page: string, item?: string): void; side?: HTMLElement | null;
@@ -318,16 +320,20 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
     openNew(made.id);
   });
 
-  /** Files dropped on Recent: a page each, made one after another. One is opened; of several, how many came in is
-   * said, with a look at the first. A file that could not come in is said, the rest still come. */
-  const dropNew = async (files: File[]) => {
+  /** Files dropped on Recent: a page each, made one after another, at most DROP_MAX at once. One is opened; of
+   * several, how many came in is said, with a look at the first. A file that could not come in is said, the rest
+   * still come. */
+  const dropNew = async (dropped: Promise<File[]>) => {
+    let files: File[];
+    try { files = await dropped; } catch (error) { tell.failed(error); return; }
+    if (!files.length) return;
     const made: string[] = [];
     let failure: unknown = null;
-    for (const file of files) {
+    for (const file of files.slice(0, DROP_MAX)) {
       try { made.push(await notes.drop(file)); } catch (error) { failure ??= error; }
     }
     if (!made.length) { tell.failed(failure); return; }
-    if (failure) tell.say({ text: t("notes.home.droppedSome", { n: made.length, m: files.length - made.length }), look: () => void openPage(made[0]!) });
+    if (made.length < files.length) tell.say({ text: t("notes.home.droppedSome", { n: made.length, m: files.length - made.length }), look: () => void openPage(made[0]!) });
     else if (made.length > 1) tell.say({ text: t("notes.home.dropped", { n: made.length }), look: () => void openPage(made[0]!) });
     else void openPage(made[0]!);
   };

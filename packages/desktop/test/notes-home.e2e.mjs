@@ -1,7 +1,7 @@
 /** The notes' home page, Recent (docs/design/notes-interaction.md §4.1): pages grouped by today, this week and
  * earlier, each with a small mark for what is put in it (a PDF, a video, a recording, a picture). Files dropped
- * anywhere on it become pages, one each, with the file in it, and no model is asked: one dropped is opened, several
- * are counted on the bottom line. A file that is neither a picture, a PDF nor something to play is one row in its
+ * anywhere on it become pages, one each, with the file in it (a Markdown file is the page itself), and no model is
+ * asked: one dropped is opened, several are counted on the bottom line. A file that is neither a picture, a PDF nor something to play is one row in its
  * page: its kind, its name, its size.
  * Run with Chrome installed and ZIRMA_UI_DIR pointing at a Vite build. */
 import assert from "node:assert/strict";
@@ -19,7 +19,7 @@ const WORDS = {
 const DAY = 86_400_000;
 
 for (const locale of ["en", "zh"]) {
-  for (const width of [1180, 520]) {
+  for (const width of [1180, 320]) {
     test(`Notes (${locale}, ${width}px): Recent by today, this week and earlier, with marks; files dropped become pages`, async (t) => {
       const browser = await chrome(t);
       const { dataDir, serve } = throwawayWorld(t, "notes-home");
@@ -69,7 +69,7 @@ for (const locale of ["en", "zh"]) {
       const drop = async (files, at = ".nt-home") => {
         await page.evaluate(({ files, at }) => {
           const data = new DataTransfer();
-          for (const file of files) data.items.add(new File([new Uint8Array(file.size).fill(65)], file.name, { type: file.type }));
+          for (const file of files) data.items.add(new File([file.text ?? new Uint8Array(file.size).fill(65)], file.name, { type: file.type }));
           window.testDrag = { data, target: document.querySelector(at) };
           window.testDrag.target.dispatchEvent(new DragEvent("dragenter", { bubbles: true, cancelable: true, dataTransfer: data }));
           window.testDrag.target.dispatchEvent(new DragEvent("dragover", { bubbles: true, cancelable: true, dataTransfer: data }));
@@ -81,13 +81,15 @@ for (const locale of ["en", "zh"]) {
       };
 
       // Several: a page each, counted on the bottom line; Recent stays.
-      const said = await drop([{ name: "Budget 2027.xlsx", size: 5000, type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }, { name: "notes.txt", size: 40, type: "text/plain" }], ".nt-row");
+      const said = await drop([{ name: "Budget 2027.xlsx", size: 5000, type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }, { name: "Reading list.md", text: "# To read\n\n- MapReduce\n", type: "text/markdown" }], ".nt-row");
       assert.equal(said, w.drop, "while files are over it, it says what a drop does");
       await page.locator(".tell", { hasText: w.two }).waitFor();
       assert.equal(await page.locator(".nt-home-drop").count(), 0);
       const pageText = (name) => readFileSync(join(root, `${name}.md`), "utf8");
       assert.match(pageText("Budget 2027"), /\n!\[\[Budget 2027\.xlsx\]\]\n$/);
-      assert.match(pageText("notes"), /\n!\[\[notes\.txt\]\]\n$/);
+      // A Markdown file is a page already: its words are the new page's.
+      assert.equal(pageText("Reading list"), "# To read\n\n- MapReduce\n");
+      assert.ok(!existsSync(join(root, "Attachments", "Reading list.md")));
       assert.ok(existsSync(join(root, "Attachments", "Budget 2027.xlsx")));
       await row("Budget 2027").waitFor();
 

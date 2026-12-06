@@ -9,6 +9,7 @@ import { Fragment, useState, type DragEvent, type ReactNode } from "react";
 import type { Material, NotePage } from "@zirma/module-notes/types";
 import { t } from "../../i18n/index.ts";
 import { Icon, type IconName } from "../../shell/icons.tsx";
+import { filesOf } from "./Batch.tsx";
 import { DAYS, dayOf, pathOf } from "./notesModel.ts";
 import { PageGlyph } from "./pageIcons.tsx";
 
@@ -34,8 +35,8 @@ export function Recent({ pages, limit, any, side, waiting, firstWaiting, compili
   /** What is said above the pages: 规整 here, a batch's line, 规整's status. */
   above: ReactNode;
   onOpen(id: string): void; onNew(): void; onImport(): void; onMore(): void;
-  /** Files dropped on it, each to be a page. */
-  onDrop(files: File[]): void;
+  /** Files dropped on it (a folder's opened up), each to be a page. */
+  onDrop(files: Promise<File[]>): void;
 }) {
   const rows = pages.slice(0, limit).map((one) => ({ one, ...dayOf(one.mtime) }));
   const [over, setOver] = useState(false);
@@ -47,8 +48,8 @@ export function Recent({ pages, limit, any, side, waiting, firstWaiting, compili
       if (!carriesFiles(event)) return;
       event.preventDefault();
       setOver(false);
-      const files = [...event.dataTransfer.files];
-      if (files.length) onDrop(files);
+      // Read now: what was dropped is gone once the drop is over. Folders are opened up.
+      onDrop(filesOf(event.dataTransfer));
     },
   };
   return (

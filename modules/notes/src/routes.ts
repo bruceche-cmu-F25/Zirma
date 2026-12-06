@@ -262,13 +262,21 @@ export function notesRoutes(notes: NotesRoutesOptions): ModuleRoute[] {
     }),
     /** POST /api/notes/drop?name=<file name>, the bytes as the body: a file dropped on the notes' home page
      * (notes-interaction.md §4.1). It becomes a page of its own at the top, named as the file is, with the file in it;
-     * nothing is asked of a model. Answers the new page's id and the name embedded. */
+     * nothing is asked of a model. A Markdown file is a page already: its words are the new page's. Answers the new
+     * page's id and the name embedded (null for a page). */
     defineRoute<Uint8Array>({
       method: "POST", path: "/api/notes/drop", access: "device", body: { bytes: { max: MAX_FILE_BYTES, tooBig: "A file can be 20 MB at most", code: "file_too_big" } },
       async handle({ world, query, body: bytes }) {
         if (!bytes.length) throw new RouteRefusal(400, "The file is empty", "empty");
         const { library } = notes.library(world);
         const given = (query.get("name") ?? "file").slice(0, 200);
+        // A page dropped is that page, not a file in a new one.
+        if (/\.(md|markdown)$/i.test(given)) {
+          const title = given.replace(/\.(md|markdown)$/i, "").trim() || given;
+          const { id } = refusing(() => createPage(world, library, { parent: null, title, text: Buffer.from(bytes).toString("utf8") }));
+          announce(world, id);
+          return { status: 201, json: { id, name: null } };
+        }
         const saved = refusing(() => library.saveAttachment(null, given, Buffer.from(bytes)));
         const dot = saved.name.lastIndexOf(".");
         const title = (dot > 0 ? saved.name.slice(0, dot) : saved.name).trim() || saved.name;
