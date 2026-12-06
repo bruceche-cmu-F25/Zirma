@@ -179,8 +179,11 @@ export function askTidy(world: World, library: Library, input: { page: string; f
   if (!read) return { ok: false, reason: "gone" };
   if (read.fp !== input.fp) return { ok: false, reason: "changed" };
   if (!bodyOf(read.text).body.trim()) return { ok: false, reason: "empty" };
-  const merging = !!input.material || input.pasted !== undefined;
-  const pasted = input.pasted !== undefined ? input.pasted.slice(0, PASTED_MAX) : null;
+  // Words pasted into an empty page come with the page as it read then: with nothing else on it now, it is tidied as
+  // it was pasted; with lines the user wrote beside them since, it is a merge, their lines kept word for word.
+  const pastedOnly = input.pasted !== undefined && !input.material && ownLines(read.text, input.pasted.slice(0, PASTED_MAX)).length === 0;
+  const merging = !!input.material || (input.pasted !== undefined && !pastedOnly);
+  const pasted = input.pasted !== undefined && !pastedOnly ? input.pasted.slice(0, PASTED_MAX) : null;
   const url = merging ? null : onlyAddress(read.text);
   const named = !isUntitled(titleOf(input.page));
   const own = merging ? ownLines(read.text, pasted).length : 0;

@@ -60,7 +60,7 @@ function DeviceRow({ device, onRevoke, onDev }: { device: DeviceInfo; onRevoke?:
           <span className="set-name">{t("devices.dev")}</span>
           <span className="set-note">{t("devices.dev.note")}</span>
           <span className="set-end">
-            <button type="button" className="set-switch" role="switch" aria-checked={dev} aria-label={t("devices.dev.label", { name: device.name })} onClick={() => onDev(!dev)} />
+            <button type="button" className="switch" role="switch" aria-checked={dev} aria-label={t("devices.dev.label", { name: device.name })} onClick={() => onDev(!dev)} />
           </span>
         </div>
       )}
@@ -140,7 +140,7 @@ function Manage({ remote, onChange, onError }: { remote: Local; onChange(next: R
           <span className="set-note">{t("devices.remote.note")} <DownloadLink /></span>
           <span className="set-end">
             {remote.serving && <span className="set-status on">{t("settings.status.connected")}</span>}
-            <button type="button" className="set-switch" role="switch" aria-checked={remote.enabled} aria-label={t("devices.remote")}
+            <button type="button" className="switch" role="switch" aria-checked={remote.enabled} aria-label={t("devices.remote")}
               disabled={busy || (!remote.enabled && !ts.running)} onClick={toggle} />
           </span>
         </div>
@@ -246,7 +246,7 @@ function Notifications({ device }: { device: DeviceInfo }) {
         <span className="set-note">{support === "homeScreen" ? t("push.homeScreen") : support === "unsupported" ? t("push.unsupported") : support === "denied" && !on ? t("push.denied") : t("push.note")}</span>
         <span className="set-end">
           {on && support === "ok" && <button type="button" className="set-button ghost" onClick={test}>{t("push.test")}</button>}
-          <button type="button" className="set-switch" role="switch" aria-checked={on} aria-label={t("push.title")}
+          <button type="button" className="switch" role="switch" aria-checked={on} aria-label={t("push.title")}
             disabled={busy || (!on && support !== "ok")} onClick={toggle} />
         </span>
       </div>

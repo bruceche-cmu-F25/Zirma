@@ -174,7 +174,7 @@ export function Connectors() {
                   )}
                   {server.state === "error" && <button type="button" className="set-button ghost" disabled={!!busy} onClick={() => void run(server.name, () => api.request(at(server.name, "check"), {}))}>{t("mcp.retry")}</button>}
                   <button type="button" className="set-button ghost" onClick={() => setRemoving(removing === server.name ? null : server.name)}>{t("mcp.remove")}</button>
-                  <button type="button" className="set-switch" role="switch" aria-checked={server.enabled} aria-label={t("mcp.use", { name: server.title })} disabled={!!busy}
+                  <button type="button" className="switch" role="switch" aria-checked={server.enabled} aria-label={t("mcp.use", { name: server.title })} disabled={!!busy}
                     onClick={() => void run(server.name, () => api.request(at(server.name, server.enabled ? "disable" : "enable"), {}))} />
                 </span>
               </div>

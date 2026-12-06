@@ -10,7 +10,7 @@ import { md } from "./days.ts";
 import { dueLabel, fillLanes, laneDaysOff, lanesFor, type Lane } from "./model.ts";
 import { Countdown, Icon, KeepDrop, Lead, Meta, type TodayHeading, type ViewProps } from "./parts.tsx";
 
-export function Board({ open, suggested, all, today, now, areas, fresh, daysOff, onOpen, onError, phone, todayHeading }: ViewProps & { todayHeading?: TodayHeading }) {
+export function Board({ open, suggested, all, today, now, areas, fresh, leaving, onLeave, daysOff, onOpen, onError, phone, todayHeading }: ViewProps & { todayHeading?: TodayHeading }) {
   const { run } = useRun<TodoOp>(onError);
   const [over, setOver] = useState<string | null>(null);
   const strip = useRef<HTMLDivElement>(null);
@@ -62,10 +62,10 @@ export function Board({ open, suggested, all, today, now, areas, fresh, daysOff,
                 const area = areas.find((candidate) => candidate.id === todo.area);
                 const movable = !todo.suggested && !todo.source?.repeat;
                 return (
-                  <li key={todo.id} className="todo-tile" data-k={area?.k} data-suggested={todo.suggested || undefined} data-fresh={fresh.has(`todo:${todo.id}`) || undefined}
+                  <li key={todo.id} className="todo-tile" data-k={area?.k} data-suggested={todo.suggested || undefined} data-fresh={fresh.has(`todo:${todo.id}`) || undefined} data-leaving={leaving.has(todo.id) || undefined}
                     draggable={movable} onDragStart={(event) => { event.dataTransfer.setData("text/todo", todo.id); event.dataTransfer.effectAllowed = "move"; }}
                     onClick={() => onOpen(todo.id)}>
-                    <div className="todo-tile-top"><Lead todo={todo} today={today} onError={onError} /><span className="todo-title"><Linked text={todo.title} /></span></div>
+                    <div className="todo-tile-top"><Lead todo={todo} today={today} onError={onError} onLeave={onLeave} /><span className="todo-title"><Linked text={todo.title} /></span></div>
                     {todo.due && !phone && <div className="todo-tile-when"><span className="due">{todo.due < today && !todo.startDate ? md(todo.due) : dueLabel(todo, today)}</span><Countdown todo={todo} now={now} /></div>}
                     {/* A phone: the day joins the other facts on one line, and only says what the lane does not. The tile
                         says a range's days itself, on either. */}

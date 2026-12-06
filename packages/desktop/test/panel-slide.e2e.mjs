@@ -2,7 +2,8 @@
  * (UI_DIST=<folder> tests a build made elsewhere). Zirma's panel comes out from the side and goes back the same way
  * (docs/design/style.md §9): on a desktop its column grows while what is in it keeps its full width, so it slides in
  * from the window's edge, and while it goes back nothing in it can be used; a page without the panel simply has none,
- * nothing moves; on a phone the sheet slides in from the right; with reduced motion it is there or not. */
+ * nothing moves; on a phone the sheet slides in from the right; with reduced motion it is there or not. A first frame
+ * that is slow to come (a busy machine) starts the movement late, and it still runs to its end (workspace/usePanelMotion.ts). */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -39,11 +40,12 @@ async function open(browser, options) {
 /** Every frame: where the panel is, how wide what is in it is, and whether it can be used. Started before the action
  * it watches, so the first frames are from before it. It records for at least `ms`; with `settle`, on until the
  * panel has changed and then stayed still for a few frames (at most 5 s), so a slow machine, where the click lands
- * late or the frames come slowly, still sees the whole movement. */
-const frames = (page, ms, settle = false) => page.evaluate(({ ms, settle }) => new Promise((resolve) => {
+ * late or the frames come slowly, still sees the whole movement. With `hold`, the first frame of the movement is held
+ * up for that many ms, as on a busy machine, so the movement starts that much later than the press. */
+const frames = (page, ms, settle = false, hold = 0) => page.evaluate(({ ms, settle, hold }) => new Promise((resolve) => {
   const rows = [], start = performance.now();
   const key = (row) => `${row.closed}|${row.moving}|${row.left}|${row.x}`;
-  let changed = false, quiet = 0;
+  let changed = false, quiet = 0, held = !hold;
   const tick = () => {
     const workspace = document.querySelector(".workspace"), panel = workspace.querySelector(":scope > .zirma");
     const box = panel?.getBoundingClientRect(), head = panel?.querySelector(".alf-head")?.getBoundingClientRect();
@@ -53,6 +55,7 @@ const frames = (page, ms, settle = false) => page.evaluate(({ ms, settle }) => n
       x: panel ? new DOMMatrix(getComputedStyle(panel).transform).m41 : null,
     });
     const row = rows.at(-1);
+    if (!held && row.moving) { held = true; const until = performance.now() + hold; while (performance.now() < until); }
     if (rows.length > 1 && key(row) !== key(rows[0])) changed = true;
     quiet = changed && !row.moving && rows.length > 1 && key(row) === key(rows.at(-2)) ? quiet + 1 : 0;
     const elapsed = performance.now() - start;
@@ -60,7 +63,7 @@ const frames = (page, ms, settle = false) => page.evaluate(({ ms, settle }) => n
     if (!done && elapsed < 5000) requestAnimationFrame(tick); else resolve(rows);
   };
   requestAnimationFrame(tick);
-}), { ms, settle });
+}), { ms, settle, hold });
 
 const steady = (values, direction) => values.every((value, i) => i === 0 || (direction < 0 ? value <= values[i - 1] + 0.5 : value >= values[i - 1] - 0.5));
 const still = (page) => page.waitForFunction(() => !document.querySelector(".workspace").dataset.moving, null, { timeout: 1000 });
@@ -104,6 +107,30 @@ test("Zirma's panel slides out from the side and back, and a page without it mov
   const backRows = await back;
   assert.ok(backRows.every((row) => !row.moving), "nothing moves on the way back");
   assert.ok(backRows.at(-1).left !== null, "the panel is there again");
+  assert.deepEqual(errors, []);
+});
+
+test("a slow first frame still lets Zirma's panel come all the way out and go all the way back", async (t) => {
+  const browser = await chromium.launch({ channel: "chrome" });
+  t.after(() => browser.close());
+  const { page, errors } = await open(browser, { viewport: { width: 1280, height: 760 }, reducedMotion: "no-preference" });
+  if (await page.locator(".workspace > .zirma").count()) { await closeButton(page).click(); await gone(page); }
+
+  const opening = frames(page, 600, true, 150);
+  await page.keyboard.press("Meta+.");
+  const shown = (await opening).filter((row) => row.left !== null);
+  await still(page);
+  const end = shown.at(-1);
+  assert.ok(shown.some((row) => row.moving === "in") && shown[0].left > end.left + 40, `the panel comes in from the side (${shown[0]?.left} → ${end.left})`);
+  assert.ok(shown.every((row) => row.moving || Math.abs(row.left - end.left) <= 0.5), `it is still coming in until it is out (${shown.filter((row) => !row.moving).map((row) => row.left)})`);
+  assert.ok(shown.every((row) => Math.abs(row.headWidth - end.headWidth) <= 1), `what is in it keeps its width to the end (${[...new Set(shown.map((row) => Math.round(row.headWidth)))]})`);
+
+  const closing = frames(page, 600, true, 150);
+  await closeButton(page).click();
+  const leaving = (await closing).filter((row) => row.closed && row.left !== null);
+  await gone(page);
+  assert.ok(leaving.length >= 3 && leaving.every((row) => row.inert && row.moving === "out"), `it is seen going back and can't be used (${leaving.length} frames)`);
+  assert.ok(leaving.at(-1).left >= 1280 - 2, `it is taken away only once it is back at the side (${leaving.at(-1).left})`);
   assert.deepEqual(errors, []);
 });
 

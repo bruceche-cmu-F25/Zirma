@@ -1,6 +1,6 @@
 /** The small parts every view of the todo page draws a todo with: its check, the facts under its title, how long is
  * left, and the keep-or-drop of a suggestion. */
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import type { Area } from "@zirma/protocol";
 import type { CalendarEvent } from "@zirma/module-calendar/types";
 import type { TodoOp } from "@zirma/module-todo/types";
@@ -18,6 +18,9 @@ export interface ViewProps {
   now: number;
   areas: Area[];
   fresh: ReadonlySet<string>;
+  /** Todos just ticked off, kept in the list while they fold away (Todos.tsx LEAVE_MS). */
+  leaving: ReadonlySet<string>;
+  onLeave(id: string): void;
   daysOff: DayOff[];
   events: CalendarEvent[];
   onOpen(id: string): void;
@@ -83,16 +86,25 @@ export function Meta({ todo, today, all, areas, hour, ownRange, children }: { to
   );
 }
 
-export function Check({ todo, today, onError }: { todo: Item; today: string; onError: OnError }) {
-  const { busy, run } = useRun<TodoOp>(onError);
+export function Check({ todo, today, onError, onLeave }: { todo: Item; today: string; onError: OnError; onLeave?(id: string): void }) {
+  // Ticked here before the home node answers, so the check draws at once; put back if it did not go through.
+  const [ticked, setTicked] = useState(false);
+  const { busy, run } = useRun<TodoOp>((problem) => { if (problem) setTicked(false); onError(problem); });
   const later = notYet(todo, today);
-  const toggle = () => todo.done
-    ? run("todo.update", { id: todo.id, revision: todo.revision, patch: { done: false } })
-    : run("todo.complete", { id: todo.id, revision: todo.revision });
+  const toggle = (row: HTMLElement | null) => {
+    if (todo.done) {
+      setTicked(false);
+      return run("todo.update", { id: todo.id, revision: todo.revision, patch: { done: false } });
+    }
+    setTicked(true);
+    if (onLeave) { row?.style.setProperty("--h", `${row.offsetHeight}px`); onLeave(todo.id); }
+    return run("todo.complete", { id: todo.id, revision: todo.revision });
+  };
+  const checked = todo.done || ticked;
   return (
-    <button type="button" className="check" role="checkbox" aria-checked={todo.done} disabled={busy || later} data-later={later || undefined}
-      onClick={(event) => { event.stopPropagation(); void toggle(); }}
-      aria-label={t(todo.done ? "todo.uncheck" : "todo.check", { title: todo.title })} title={later ? t("todo.notYet", { date: dueLabel(todo, today) ?? "" }) : undefined}>
+    <button type="button" className="check" role="checkbox" aria-checked={checked} disabled={busy || later} data-later={later || undefined}
+      onClick={(event) => { event.stopPropagation(); void toggle(event.currentTarget.closest("li")); }}
+      aria-label={t(checked ? "todo.uncheck" : "todo.check", { title: todo.title })} title={later ? t("todo.notYet", { date: dueLabel(todo, today) ?? "" }) : undefined}>
       <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 10.5l3 3 6-7" /></svg>
     </button>
   );
@@ -110,5 +122,5 @@ export function KeepDrop({ todo, onError }: { todo: Item; onError: OnError }) {
 }
 
 /** A check, or the empty ring of what is only suggested. */
-export const Lead = ({ todo, today, onError }: { todo: Item; today: string; onError: OnError }) =>
-  todo.suggested ? <span className="check" data-suggested aria-hidden="true" /> : <Check todo={todo} today={today} onError={onError} />;
+export const Lead = ({ todo, today, onError, onLeave }: { todo: Item; today: string; onError: OnError; onLeave?(id: string): void }) =>
+  todo.suggested ? <span className="check" data-suggested aria-hidden="true" /> : <Check todo={todo} today={today} onError={onError} onLeave={onLeave} />;

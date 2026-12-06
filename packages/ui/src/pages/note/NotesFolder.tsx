@@ -92,7 +92,7 @@ export function NotesFolder({ state, local }: { state: StateResponse; local: boo
         <div className="set-row">
           <span className="set-name">{t("notes.compile")}</span>
           <span className="set-end">
-            <button type="button" className="set-switch" role="switch" aria-checked={compile.enabled} aria-label={t("notes.compile")} onClick={() => void setCompile({ enabled: !compile.enabled })} />
+            <button type="button" className="switch" role="switch" aria-checked={compile.enabled} aria-label={t("notes.compile")} onClick={() => void setCompile({ enabled: !compile.enabled })} />
           </span>
         </div>
         {compile.enabled && (

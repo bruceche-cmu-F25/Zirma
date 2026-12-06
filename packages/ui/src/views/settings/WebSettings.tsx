@@ -315,7 +315,7 @@ export function WebSettings() {
       <div className="set-row web-on">
         <span className="set-name">{t("web.on")}</span>
         <span className="set-end">
-          <button type="button" className="set-switch" role="switch" aria-checked={data.on} aria-label={t("web.on")} disabled={!!busy} onClick={() => void save({ on: !data.on })} />
+          <button type="button" className="switch" role="switch" aria-checked={data.on} aria-label={t("web.on")} disabled={!!busy} onClick={() => void save({ on: !data.on })} />
         </span>
       </div>
       {error && <p className="problem small" role="alert">{error}</p>}

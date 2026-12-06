@@ -297,7 +297,7 @@ button.nt-head-icon:hover { background: var(--wash); }
 .nt-to-todo:hover { color: var(--ink); background: var(--wash); }
 .nt-in-todo { color: var(--alf); background: var(--alf-soft); }
 @keyframes nt-flash { from { background: var(--alf-soft); } to { background: transparent; } }
-.nt-flash { animation: nt-flash 1.8s cubic-bezier(.23, 1, .32, 1); border-radius: 6px; }
+.nt-flash { animation: nt-flash 1.8s var(--ease); border-radius: 6px; }
 @media (prefers-reduced-motion: reduce) { .nt-flash { animation: none; background: var(--alf-soft); } .nt-to-todo { transition: none; } }
 
 /* How to write: the card ··· opens, under it */
@@ -332,11 +332,17 @@ button.nt-head-icon:hover { background: var(--wash); }
 
 /* Writing blocks: what floats over the editor (blocks.tsx) */
 .nt-editor-wrap { position: relative; }
-.nt-slash { position: absolute; z-index: 30; width: min(220px, 100%); max-height: 300px; overflow-y: auto; overscroll-behavior: contain; padding: 6px; border-radius: 12px; background: var(--raise); box-shadow: var(--shadow), 0 0 0 1px var(--line); display: flex; flex-direction: column; }
+.nt-slash { --menu-w: 220px; position: absolute; z-index: 30; width: min(var(--menu-w), 100%); max-height: 300px; overflow-y: auto; overscroll-behavior: contain; padding: 6px; border-radius: 12px; background: var(--raise); box-shadow: var(--shadow), 0 0 0 1px var(--line); display: flex; flex-direction: column; }
 .nt-slash[data-above] { transform: translateY(-100%); }
 .nt-slash button { flex: none; display: flex; align-items: center; gap: 10px; min-height: 32px; padding: 0 8px; border-radius: 8px; font-size: .875rem; text-align: left; }
 .nt-slash button[aria-selected="true"] { background: var(--wash); }
 .nt-slash-mark { flex: none; width: 28px; height: 22px; display: grid; place-items: center; border-radius: 6px; box-shadow: inset 0 0 0 1px var(--line); color: var(--muted); font: 600 .6875rem var(--mono, ui-monospace, Menlo, monospace); }
+/* The `[[` menu: page names, with the page above (or Zirma's) under each, cut to the width. */
+.nt-slash[data-kind="link"] { --menu-w: 300px; }
+.nt-slash-words { min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+.nt-slash-words > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nt-slash-words small { color: var(--muted); font-size: .75rem; }
+.nt-slash[data-kind="link"] button { padding-block: 4px; }
 .nt-bar { position: absolute; z-index: 30; display: flex; align-items: center; gap: 2px; padding: 4px; border-radius: 10px; background: var(--ink); color: var(--bg); box-shadow: var(--shadow); white-space: nowrap; }
 .nt-bar button { min-width: 30px; height: 28px; padding: 0 8px; border-radius: 7px; font-size: .8125rem; color: var(--bg); opacity: .82; }
 .nt-bar button:hover, .nt-bar button[aria-pressed="true"] { opacity: 1; background: color-mix(in oklch, var(--bg) 16%, transparent); }
@@ -501,3 +507,28 @@ button.nt-ref:hover { background: var(--alf); color: var(--on-alf); }
 .nt-start-choose { margin-left: auto; height: 28px; padding: 0 10px; border-radius: 8px; color: var(--copy); box-shadow: inset 0 0 0 1px var(--line); }
 .nt-start-choose:hover { color: var(--ink); background: var(--wash); }
 .nt-start-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* 「最近删除」: a quiet row under the tree while the trash has pages, and the card listing them. */
+.nt-deleted-row { margin-top: 10px; }
+.nt-deleted-row .nt-node-main { color: var(--muted); }
+.nt-count { margin-left: auto; padding-left: 8px; color: var(--muted); font-size: .75rem; font-variant-numeric: tabular-nums; }
+.nt-deleted-list { list-style: none; margin: 0; padding: 0; max-height: min(60vh, 420px); overflow-y: auto; overscroll-behavior: contain; }
+.nt-deleted-list li { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 4px 2px; border-top: 1px solid var(--line-soft); }
+.nt-deleted-list li:first-child { border-top: 0; }
+.nt-deleted-list li > svg { flex: none; color: var(--muted); }
+.nt-deleted-words { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
+.nt-deleted-words > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nt-deleted-name { color: var(--ink); font-size: .875rem; }
+.nt-deleted-words small { color: var(--muted); font-size: .75rem; }
+.nt-deleted-list .nt-btn { flex: none; }
+
+/* Math (math.ts): a formula block shows its formula until the cursor is in it, then its source; a formula too wide
+   for the column scrolls in itself. An inline formula is drawn in the line. */
+.nt-rawblock:not([data-math]) > .nt-math { display: none; }
+.nt-rawblock[data-math]:not(.nt-editing) > .nt-raw { display: none; }
+.nt-rawblock[data-math].nt-editing > .nt-math { display: none; }
+.nt-math { margin: 6px 0; padding: 4px 2px; overflow-x: auto; overflow-y: hidden; cursor: text; border-radius: 8px; }
+.nt-math:hover { background: var(--wash); }
+.nt-math .katex-display { margin: 0; }
+.nt-math-inline { cursor: default; }
+.nt-math-inline .katex { font-size: 1.05em; }

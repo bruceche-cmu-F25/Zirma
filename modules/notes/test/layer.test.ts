@@ -14,7 +14,7 @@ import {
   ABOUT_MAX, aboutForRun,
   aboutId, askCompile, compileDue, compileStarted, createNotesModule, decideSuggestion, flipHistory, indexLibrary, keepPage, listHistory, openSuggestions,
   pruneSources, readKept, rejectLine, adoptPage, returnPage, setCompile, compileState, suggestEdit, suggestMove, suggestRemember, trashPage, ZIRMA_DIR,
-  type PageDetail,
+  type NotesSnapshot, type PageDetail,
 } from "../src/index.ts";
 
 function setup() {
@@ -323,6 +323,8 @@ test("the page about the user waits for a saved language, so it is named in it",
   world.db.prepare("INSERT INTO core_settings (key, value, updated_at) VALUES ('locale', '\"zh\"', '2026-01-01T00:00:00Z')").run();
   module.library(world);
   assert.deepEqual(readdirSync(join(root, ZIRMA_DIR)), ["关于你.md"]);
+  // Putting it there is setting up, done as the notes are opened: it is not told as a change of Zirma's.
+  assert.equal((module.snapshot!(world) as NotesSnapshot).kept, null);
 });
 
 test("a new library has the page about the user, empty; deleted, it is not put back, nor made again in the other language", () => {

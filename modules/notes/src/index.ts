@@ -11,7 +11,7 @@ import { homedir } from "node:os";
 import { join, relative, sep } from "node:path";
 import { actingRun, actingTurn, assistantNameOf, getSettings, defineModule, defineOp, defineQuery, defineTool, isRunUnfinished, saidHere, savedLocale, Type, userLocale, type World, type ZirmaModule } from "@zirma/module-kit";
 import {
-  applyEdit, createPage, CREATED_MIGRATIONS, discardPage, flipHistory, getPage, INDEX_MIGRATIONS, libraryRow, listHistory, listPages, MIGRATIONS, movePage, ORDER_MIGRATIONS, orderPages, pageDetail, pruneHistory, searchPages,
+  applyEdit, createPage, CREATED_MIGRATIONS, deletedPages, discardPage, flipHistory, getPage, INDEX_MIGRATIONS, libraryRow, listHistory, listPages, MIGRATIONS, movePage, ORDER_MIGRATIONS, orderPages, pageDetail, pruneHistory, searchPages,
   setIcon, setLibrary, setLibraryError, setTaskChecked, syncLibrary, taskChanges, trashPage, tryIndexFiles,
 } from "./domain.ts";
 import { Library, LibraryError } from "./library.ts";
@@ -172,7 +172,10 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & {
     const { row, library } = open(world);
     const state = compileState(world);
     const running = !!state.run && isRunUnfinished(world, state.run);
-    const last = world.db.prepare("SELECT id, page, at FROM note_history WHERE actor = 'alfred' AND page LIKE 'zirma\\_notes/%' ESCAPE '\\' AND undone = 0 ORDER BY at DESC, rowid DESC LIMIT 1").get();
+    // Zirma's last change to one of its pages, which the page tells once. Not the empty page about the user it puts
+    // there when the notes are first opened: that is setting up, done as the page is looked at.
+    const last = world.db.prepare(`SELECT id, page, at FROM note_history WHERE actor = 'alfred' AND page LIKE 'zirma\\_notes/%' ESCAPE '\\' AND undone = 0
+      AND NOT (kind = 'create' AND coalesce(json_extract(extra, '$.setup'), 0)) ORDER BY at DESC, rowid DESC LIMIT 1`).get();
     let suggestions: NotesSnapshot["suggestions"] = [];
     try { suggestions = openSuggestions(world, library).map((one) => ({ id: one.id, page: one.page })); } catch { suggestions = []; }
     return {
@@ -185,6 +188,7 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & {
       batches: batchStates(world),
       connects: connectStates(world),
       tidied: everTidied(world),
+      deleted: deletedPages(world, library).length,
       starters: starters(world, userLocale(world)).list,
     };
   };
@@ -713,6 +717,12 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & {
         run: (world, input) => searchPages(world, input.q, { limit: input.limit ?? 20 }),
       }),
       defineQuery({
+        // The pages that can be put back from the trash (DeletedPage).
+        name: "note.deleted",
+        input: Type.Object({}),
+        run: (world) => deletedPages(world, ready(world).library),
+      }),
+      defineQuery({
         name: "note.history",
         input: Type.Object({ id: PageId }),
         run: (world, input) => listHistory(world, input.id),
@@ -800,7 +810,7 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & {
           "Put words into one of the user's existing pages, when they ask you to (放进这一页 / 加到这页 / 并进去). It is written at once, as one step the user can take back in the page's history, and marked as yours.",
           "`append` (the default) adds your words at the end, or at the end of the part under `under` (a heading of the page, its words). `merge` is only when they ask to fold it into the page's own parts: give the whole page as it should read, every line of theirs kept word for word (you may move them), yours placed under their headings.",
           "Their words are never changed: a write that would drop or change one of their lines is refused, and so is one that says the same thing twice in a row. With a page open, only that page can be written.",
-          "Say exactly what the result says: that it went in, or that it did not and why. Rewriting a whole page is not this: it is the page's own 整理 (Tidy), which shows a draft first.",
+          "Say exactly what the result says: that it went in, or that it did not and why. Rewriting a whole page is not this: it is the page's own 整理 (Tidy), which the user starts on the page: it writes the page, and they can take it back.",
         ].join(" "),
         parameters: Type.Object({
           page: Type.Optional(Type.String({ description: "The page path; leave out for the page the user has open" })),

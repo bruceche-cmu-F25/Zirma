@@ -3,7 +3,7 @@
  * open conversation, laid out as Zirma's panel is. Without the app sidebar (folded, or a phone) the list sits in the
  * page; on a narrow page it is a list you tap into. */
 import type { Conversation as ConversationRow, CoreEvent, StateResponse } from "@zirma/protocol";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useClient } from "../../client.tsx";
 import { Conversation } from "../../conversation/Conversation.tsx";
@@ -48,7 +48,9 @@ export function Chats({ state, side, selected, onSelect, onShowArchive, onArchiv
   const api = useClient();
   const tell = useTell();
   const page = useRef<HTMLElement>(null);
-  const [narrow, setNarrow] = useState(false);
+  // Narrow or not is known before the first paint: a phone never draws the conversation beside the list for a frame
+  // and then takes it away. A narrow window means a narrow page; the page's own width settles it before the paint.
+  const [narrow, setNarrow] = useState(() => typeof window !== "undefined" && window.innerWidth < NARROW);
   // On a narrow page, whether the list is showing (else the open conversation).
   const [listing, setListing] = useState(true);
   const [menu, setMenu] = useState<string | null>(null);
@@ -57,9 +59,10 @@ export function Chats({ state, side, selected, onSelect, onShowArchive, onArchiv
   const conversations = dailyConversations(state).toSorted((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   const open = conversations.find((conversation) => conversation.id === selected);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const element = page.current;
     if (!element) return;
+    setNarrow(element.getBoundingClientRect().width < NARROW);
     const observer = new ResizeObserver(([entry]) => setNarrow(entry.contentRect.width < NARROW));
     observer.observe(element);
     return () => observer.disconnect();

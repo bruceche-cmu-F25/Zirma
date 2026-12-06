@@ -6,7 +6,6 @@
  * looking at another tab. The tab last looked at is where the page opens next time, on this device.
  */
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { NotesFolder } from "../../pages/note/NotesFolder.tsx";
 import type { RemoteResponse, StateResponse } from "@zirma/protocol";
 import { ApiError } from "../../api.ts";
 import { useClient } from "../../client.tsx";
@@ -28,6 +27,7 @@ import { WebSettings } from "./WebSettings.tsx";
 import { t, useLocale, type Key } from "../../i18n/index.ts";
 import { Icon, type IconName } from "../../shell/icons.tsx";
 import { SETTINGS_TAB_EVENT, takeSettingsTab, type SettingsTab } from "../../shell/settingsTab.ts";
+import type { SettingsParts } from "../../shell/pages.tsx";
 import "./settings.css";
 
 type Tab = SettingsTab;
@@ -47,7 +47,8 @@ const TABS: Array<{ id: Tab; icon: IconName; home?: true }> = [
   { id: "devices", icon: "phone" },
 ];
 
-export function Settings({ name, saveName, dockOptions, onEvent, state }: GeneralProps & Pick<Zirma, "onEvent"> & { state: StateResponse }) {
+/** `parts`: the modules' own parts of Settings (shell/pages.tsx), each drawn in its tab: the notes module's in 笔记. */
+export function Settings({ name, saveName, dockOptions, onEvent, state, parts }: GeneralProps & Pick<Zirma, "onEvent"> & { state: StateResponse; parts: SettingsParts }) {
   const api = useClient();
   useLocale();
   /** Null until known; an older home node without remote access answers 404, which is treated as the Mac. */
@@ -70,8 +71,8 @@ export function Settings({ name, saveName, dockOptions, onEvent, state }: Genera
 
   const device = typeof remote === "object" ? remote : null;
   const local = remote === "old" || device?.local === true;
-  const hasNotes = !!snapshotOf(state, "note");
-  const tabs = TABS.filter((item) => (local || !item.home) && (item.id !== "devices" || remote !== "old") && (item.id !== "notes" || hasNotes));
+  const notes = snapshotOf(state, "note") ? parts.note : undefined;
+  const tabs = TABS.filter((item) => (local || !item.home) && (item.id !== "devices" || remote !== "old") && (item.id !== "notes" || !!notes));
   // A tab that is the Mac's (asked for from a link) is not this device's to show.
   const shown = tabs.some((item) => item.id === tab) ? tab : "general";
   // In a narrow column the row of tabs scrolls sideways: the one that is open is brought into sight.
@@ -109,7 +110,7 @@ export function Settings({ name, saveName, dockOptions, onEvent, state }: Genera
         ))}
       </div>
       {pane("general", <><General name={name} saveName={saveName} dockOptions={dockOptions} /><Preferences state={state} /><Reminders state={state} /><Areas state={state} /><PagesSetting state={state} /></>)}
-      {pane("notes", <NotesFolder state={state} local={local} />)}
+      {pane("notes", notes?.({ state, local }))}
       {pane("voice", <VoiceSettings local={local} assistantName={state.settings.assistantName ?? null} />)}
       {pane("models", local ? <ModelSettings /> : remote === null
         ? <p className="quiet" role="status">{t("models.usage.checking")}</p>
