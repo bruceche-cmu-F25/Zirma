@@ -9,6 +9,7 @@
     ".": "./src/index.ts",
     "./markdown": "./src/markdown/index.ts",
     "./types": "./src/types.ts",
+    "./media": "./src/media.ts",
     "./snapshot-patch": "./src/snapshot-patch.ts"
   },
   "dependencies": {

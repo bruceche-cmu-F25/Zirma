@@ -10,7 +10,7 @@ import { createPiEngine } from "@zirma/engine-pi";
 import { calendarTodoBridge, moveNoteSources, noteTodoBridge, todoModule } from "@zirma/module-todo";
 import { calendarModule, calendarSnapshot } from "@zirma/module-calendar";
 import { mailModule } from "@zirma/module-mail";
-import { linksModule } from "@zirma/module-links";
+import { fetchCard, linksModule } from "@zirma/module-links";
 import { createNotesModule } from "@zirma/module-notes";
 import { createGoalsModule } from "@zirma/module-goals";
 import type { ModuleServices } from "@zirma/module-kit";
@@ -62,7 +62,13 @@ function defaultNotesRoot(dataDir: string, env: NodeJS.ProcessEnv = process.env)
 // A note page that moves takes its todos along (the todo list knows them by page): the one place that knows both.
 const notesModule = createNotesModule({ defaultRoot: defaultNotesRoot(dataDir), onMoved: (world, from, to) => { moveNoteSources(world, from, to); }, readPdf: (bytes, options) => readPdfPages(bytes, options),
   // Web pages to explain are read with the same careful reader as web_fetch (public addresses only, limits on time and size).
-  readWeb: (url) => readPage(url) });
+  readWeb: (url) => readPage(url),
+  // A web address in a page is drawn as a card: its title, icon and cover are looked up with the careful reader Links
+  // uses for a saved page (public addresses only, limits on time and size, nothing of the user sent).
+  readCard: async (url, { cover, language }) => {
+    const { title, site, description, icon, image } = await fetchCard(url, { cover, language });
+    return { title, site, description, icon, cover: image };
+  } });
 // A goal is a folder of the notes (docs/design/goals.md 4.1): the goals module reads and writes through the notes' library.
 const MODULES = [...baseModules, notesModule, createGoalsModule({ notes: notesModule, onMoved: (world, from, to) => { moveNoteSources(world, from, to); } })];
 // What joins them: calendar events become todos by themselves (which ones is the user's choice, on the Todos page),

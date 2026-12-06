@@ -40,6 +40,7 @@
     "@zirma/module-todo": "*",
     "@zirma/protocol": "*",
     "@zirma/words": "*",
+    "pdfjs-dist": "6.4.299",
     "vite": "8.3.8"
   },
   "exports": {

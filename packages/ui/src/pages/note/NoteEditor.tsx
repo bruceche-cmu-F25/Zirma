@@ -4,6 +4,7 @@
  * is on its way at a time, each from the version the last one left (3.4); a file changed elsewhere is never
  * written over: you choose. */
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
+import { createPortal } from "react-dom";
 import { baseKeymap, setBlockType, splitBlock, splitBlockAs, toggleMark, chainCommands, exitCode } from "prosemirror-commands";
 import { dropCursor } from "prosemirror-dropcursor";
 import { history, redo, undo } from "prosemirror-history";
@@ -18,7 +19,7 @@ import { blocksToDoc, docToBlocks, looksLikeMarkdown, markdownSlice, pastedHTML,
 import { Fragment, Slice } from "prosemirror-model";
 import { headingBlock, likeliestBlock, placeEdits, suggestionCard, suggestKey, suggestPlugin } from "./suggest.ts";
 import { embedView, fileUrl, isFileName, linkName, putFiles, showTask, tasksKey, tasksPlugin, type PageContext } from "./embeds.ts";
-import { CalloutView, cellAt, menuAt, menuItems, Overlays, tableCommands, type MenuAt } from "./blocks.tsx";
+import { CalloutView, cellAt, menuAt, menuItems, Overlays, tableCommands, type AddressAsk, type MenuAt } from "./blocks.tsx";
 import type { LinkPage } from "./linkMenu.ts";
 import { t } from "../../i18n/index.ts";
 import { useNotesAddresses } from "./addresses.ts";
@@ -29,6 +30,8 @@ import type { Attached } from "./embeds.ts";
 import { filesOf } from "./Batch.tsx";
 import { REVEAL_CARET, revealInScroll } from "../../viewport.ts";
 import { editingRaw, RawView } from "./math.ts";
+import { cardsPlugin, stampsPlugin } from "./materials.ts";
+import { KeyboardBar } from "./keyboardBar.tsx";
 
 function revealCaret(view: EditorView): boolean {
   if (!document.documentElement.hasAttribute("data-keyboard")) return false;
@@ -337,6 +340,12 @@ export function NoteEditor({ detail, readOnly, onLink, onState, onBlank, handle,
   const host = useRef<HTMLDivElement>(null);
   const wrap = useRef<HTMLDivElement>(null);
   const files = useRef<HTMLInputElement>(null);
+  const photos = useRef<HTMLInputElement>(null);
+  const camera = useRef<HTMLInputElement>(null);
+  /** A web address is being asked for (the list's Link or Video), to go where the cursor is. */
+  const [addressAsk, setAddressAsk] = useState<AddressAsk | null>(null);
+  /** The cursor is in the page's words: the bar over a phone's keyboard is theirs (keyboardBar.tsx). */
+  const [focused, setFocused] = useState(false);
   const view = useRef<EditorView | null>(null);
   /** The user put the cursor in the words (since the page was loaded): it marks where 「放进这一页」 goes. */
   const placed = useRef(false);
@@ -362,7 +371,8 @@ export function NoteEditor({ detail, readOnly, onLink, onState, onBlank, handle,
   };
   const slashContext = {
     newSubpage: () => latest.current.onSubpage?.() ?? Promise.resolve(null),
-    pickFiles: () => files.current?.click(),
+    pickFiles: (from?: "photos" | "camera") => (from === "photos" ? photos : from === "camera" ? camera : files).current?.click(),
+    askAddress: (kind: AddressAsk) => setAddressAsk(kind),
     ask: askSelected,
     askPage: () => latest.current.onAskPage?.(),
     links: () => ({ pages: latest.current.pages ?? [], here: latest.current.here }),
@@ -391,6 +401,7 @@ export function NoteEditor({ detail, readOnly, onLink, onState, onBlank, handle,
     page: detail.id, library: detail.library, exists: (target) => latest.current.exists(target),
     ...(latest.current.tidyWith ? { tidyWith: (name: string) => latest.current.tidyWith?.(name) } : {}),
     source: (target: string) => latest.current.onSource?.(target),
+    card: notes.card,
   });
   /** Files into the page where they landed; then the page hears what was kept. */
   const putHere = (editor: EditorView, chosen: File[], at: number) => {
@@ -491,7 +502,7 @@ export function NoteEditor({ detail, readOnly, onLink, onState, onBlank, handle,
   const stateFor = (parsed: ParsedPage) => EditorState.create({
     doc: blocksToDoc(parsed.blocks.map((source) => source.block), blanksBefore(parsed)),
     // ⌘J with words selected asks about them; with none, the workspace's ⌘J puts the cursor in the bar (the page).
-    plugins: readOnly ? [studyPlugin(), marksPlugin(() => latest.current.onMark), editingRaw] : [studyPlugin(), marksPlugin(() => latest.current.onMark), editingRaw, rules, keymap({ "Mod-j": () => askSelected("ask") }), keys, keymap(baseKeymap), history(), dropCursor({ color: "var(--alf)" }), trailing,
+    plugins: readOnly ? [studyPlugin(), marksPlugin(() => latest.current.onMark), editingRaw, cardsPlugin({ forms: false }), stampsPlugin()] : [studyPlugin(), marksPlugin(() => latest.current.onMark), editingRaw, cardsPlugin({ forms: true }), stampsPlugin(), rules, keymap({ "Mod-j": () => askSelected("ask") }), keys, keymap(baseKeymap), history(), dropCursor({ color: "var(--alf)" }), trailing,
       tasksPlugin(() => ({ ...context(), put: (ref, words) => latest.current.tasks?.put(ref, words) })), suggestPlugin(hooks), askedPlugin(() => latest.current.answer ?? null)],
   });
 
@@ -505,7 +516,7 @@ export function NoteEditor({ detail, readOnly, onLink, onState, onBlank, handle,
         item: (node, v, getPos) => new ItemView(node, v, getPos, editable),
         callout: (node, v, getPos) => new CalloutView(node, v, getPos, editable),
         wiki: (node, v, getPos) => embedView(node, context(), v, getPos),
-        atom: (node, v, getPos) => embedView(node, context(), v, getPos),
+        atom: (node, v, getPos, decorations) => embedView(node, context(), v, getPos, decorations),
         raw: (node, v, getPos) => new RawView(node, v, getPos),
       },
       handleClickOn(_view, _pos, node) {
@@ -525,8 +536,8 @@ export function NoteEditor({ detail, readOnly, onLink, onState, onBlank, handle,
       handleDOMEvents: {
         // The cursor left the words (for the bar under the page, say): they are saved now, so a question asked
         // next is about the page as it stands.
-        blur() { void flush(); return false; },
-        focus() { placed.current = true; return false; },
+        blur() { setFocused(false); void flush(); return false; },
+        focus() { placed.current = true; setFocused(true); return false; },
         [REVEAL_CARET](view, event) {
           if (!revealCaret(view)) return false;
           event.preventDefault();
@@ -534,7 +545,7 @@ export function NoteEditor({ detail, readOnly, onLink, onState, onBlank, handle,
         },
         // A link in the words opens, in a new tab, as it does on a page you read.
         click(_view, event) {
-          const link = (event.target as Element).closest?.("a.nt-link, a.nt-file") as HTMLAnchorElement | null;
+          const link = (event.target as Element).closest?.("a.nt-link, a.nt-file, a.nt-card") as HTMLAnchorElement | null;
           if (!link) return false;
           event.preventDefault();
           window.open(link.href, "_blank", "noopener,noreferrer");
@@ -717,12 +728,19 @@ export function NoteEditor({ detail, readOnly, onLink, onState, onBlank, handle,
       <div className="nt-editor" ref={host} data-readonly={readOnly || undefined} />
       {!readOnly && <Overlays view={view.current} host={wrap.current} tick={tick}
         slash={slashRef.current.at ? { at: slashRef.current.at, index: slashIndex, setIndex: (n) => { slashRef.current.index = n; setSlashIndex(n); }, close: () => { slashRef.current.at = null; setTick2((n) => n + 1); } } : null}
-        context={slashContext} />}
-      <input ref={files} type="file" multiple hidden onChange={(event) => {
-        const chosen = [...(event.target.files ?? [])];
-        event.target.value = "";
-        if (view.current && chosen.length) putHere(view.current, chosen, view.current.state.selection.from);
-      }} />
+        context={slashContext} address={addressAsk ? { kind: addressAsk, close: () => setAddressAsk(null) } : null} />}
+      {/* The bar over a phone's keyboard is the page's last row, under the words that scroll (notes.css shows it only
+          on a phone with its keyboard up). */}
+      {!readOnly && focused && view.current && wrap.current?.closest(".nt-main") && createPortal(
+        <KeyboardBar view={view.current} context={slashContext} tick={tick} />, wrap.current.closest(".nt-main")!)}
+      {/* Any files; pictures alone (a phone then offers its photo library); one picture straight from the camera. */}
+      {([[files, {}], [photos, { accept: "image/*" }], [camera, { accept: "image/*", capture: "environment", multiple: false }]] as const).map(([ref, more], i) => (
+        <input key={i} ref={ref} type="file" multiple hidden tabIndex={-1} {...more} onChange={(event) => {
+          const chosen = [...(event.target.files ?? [])];
+          event.target.value = "";
+          if (view.current && chosen.length) putHere(view.current, chosen, view.current.state.selection.from);
+        }} />
+      ))}
     </div>
   );
 }

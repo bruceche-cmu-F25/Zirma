@@ -6,13 +6,14 @@ import { statSync } from "node:fs";
 import { isAbsolute, resolve } from "node:path";
 import { setImmediate as yieldToRequests } from "node:timers/promises";
 import { newId, recordDomainEvent, type Migration, type World } from "@zirma/module-kit";
-import { findTask, linkPage, parsePage, readableBlock, setProperty, taskRef, type ParsedPage } from "./markdown/index.ts";
+import { findTask, isImageName, linkPage, parsePage, readableBlock, setProperty, taskRef, type ParsedPage } from "./markdown/index.ts";
 import { bornOf, fingerprint, idOf, inZirma, Library, LibraryError, parentOf, safeName, ZIRMA_DIR, type PageFile, type SaveResult } from "./library.ts";
-import type { DeletedPage, HistoryEntry, NotePage, PageDetail, SearchHit } from "./types.ts";
+import type { DeletedPage, HistoryEntry, Material, NotePage, PageDetail, SearchHit } from "./types.ts";
 import { followPage } from "./follow.ts";
 import { addReject, addSkip, keptRow, noteKept, removeReject, removeSkip } from "./layer-store.ts";
 import { addedLines } from "./kept-format.ts";
 import { markAgain, marksOf, pruneMarks, zirmaWrote, type WrittenFrom } from "./marks.ts";
+import { mediaKind, videoOf } from "./media.ts";
 
 export const MIGRATIONS: Migration[] = [{
   id: "note:1",
@@ -78,6 +79,18 @@ ALTER TABLE note_library ADD COLUMN links_pending INTEGER NOT NULL DEFAULT 0;
 `,
 }];
 
+/** What is put in each page besides words (a PDF, a video, a recording, a picture), for the small marks beside a page
+ * in a list (notes-interaction.md §4.1). Part of the index, told from the page's own text when it is read; every
+ * page is read once more to tell it: with no fingerprint and a size no file has, the next pass takes each page for
+ * changed and reads it again. */
+export const MATERIALS_MIGRATIONS: Migration[] = [{
+  id: "note:19",
+  sql: `
+ALTER TABLE note_pages ADD COLUMN materials TEXT;
+UPDATE note_pages SET fp = NULL, size = -1 WHERE file = 1;
+`,
+}];
+
 /** When each page was first added (ms), for the order "by date added". The disk's own birth time is not enough: a
  * save by Zirma writes a new file, and some file systems keep none. So the first time the index sees a page is kept
  * here, by the page's path, and follows the page when it moves (follow.ts); it is not part of the index, which is read
@@ -134,17 +147,43 @@ export function setLibraryError(world: World, error: string | null): void {
 
 /* ── The index ── */
 
-interface Indexed { icon: string | null; first: string; body: string; links: Array<{ target: string; embed: boolean }> }
+interface Indexed { icon: string | null; first: string; body: string; links: Array<{ target: string; embed: boolean }>; materials: Material[] }
+
+/** The kinds, in the order they are said. */
+const MATERIALS: readonly Material[] = ["pdf", "video", "audio", "image"];
+/** A picture or a video put in by its address: `![](https://…)`, kept as written. */
+const PICTURED = /^!\[(?:\\.|[^\\\]])*\]\(\s*(?:<([^<>\n]+)>|([^)\s>]+))/;
+
+/** What one embedded thing is: a file of the notes by its name, or an address. Null for a page embedded in a page. */
+function materialOf(name: string): Material | null {
+  if (/\.pdf$/i.test(name)) return "pdf";
+  if (isImageName(name)) return "image";
+  return mediaKind(name);
+}
 
 function readIndexed(text: string): Indexed {
   const page = parsePage(text);
   const words = page.blocks.map((source) => readableBlock(source.block)).filter((line) => line.trim());
   const links: Indexed["links"] = [];
+  const found = new Set<Material>();
   for (const { block } of page.blocks) {
     if (!("content" in block)) continue;
-    for (const run of block.content) if (run.t === "wiki") links.push({ target: run.target, embed: !!run.embed });
+    for (const run of block.content) {
+      if (run.t === "wiki") {
+        links.push({ target: run.target, embed: !!run.embed });
+        const kind = run.embed ? materialOf(linkPage(run.target)) : null;
+        if (kind) found.add(kind);
+      } else if (run.t === "atom") {
+        const pictured = PICTURED.exec(run.raw);
+        const address = pictured?.[1] ?? pictured?.[2];
+        if (address) found.add(videoOf(address) ? "video" : materialOf(address.split(/[?#]/)[0]) ?? "image");
+      }
+    }
   }
-  return { icon: page.front?.props.icon || null, first: (words[0] ?? "").replace(/\s+/g, " ").slice(0, 200), body: words.join("\n"), links };
+  return {
+    icon: page.front?.props.icon || null, first: (words[0] ?? "").replace(/\s+/g, " ").slice(0, 200), body: words.join("\n"), links,
+    materials: MATERIALS.filter((kind) => found.has(kind)),
+  };
 }
 
 /** When a page was added: the earlier of its file's birth time and its first change in the history, which moves
@@ -160,10 +199,11 @@ function addedAt(world: World, file: PageFile): number {
 function writeIndexed(world: World, file: PageFile, text: string | null): boolean {
   const { db } = world;
   const found = text === null ? null : readIndexed(text);
-  const row = db.prepare(`INSERT INTO note_pages (id, title, parent, file, zirma, icon, first, fp, mtime, size) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  const row = db.prepare(`INSERT INTO note_pages (id, title, parent, file, zirma, icon, first, fp, mtime, size, materials) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(id) DO UPDATE SET title = excluded.title, parent = excluded.parent, file = excluded.file, zirma = excluded.zirma, icon = excluded.icon,
-      first = excluded.first, fp = excluded.fp, mtime = excluded.mtime, size = excluded.size RETURNING text_rowid`)
-    .get(file.id, file.title, file.parent, file.file ? 1 : 0, file.zirma ? 1 : 0, found?.icon ?? null, found?.first ?? "", text === null ? null : fingerprint(text), file.mtime, file.size)!;
+      first = excluded.first, fp = excluded.fp, mtime = excluded.mtime, size = excluded.size, materials = excluded.materials RETURNING text_rowid`)
+    .get(file.id, file.title, file.parent, file.file ? 1 : 0, file.zirma ? 1 : 0, found?.icon ?? null, found?.first ?? "", text === null ? null : fingerprint(text), file.mtime, file.size,
+      found?.materials.length ? found.materials.join(",") : null)!;
   if (!db.prepare("SELECT 1 FROM note_added WHERE id = ?").get(file.id)) db.prepare("INSERT INTO note_added (id, at) VALUES (?, ?)").run(file.id, addedAt(world, file));
   if (text !== null) pruneMarks(world, file.id, text);
   const textRow = row.text_rowid as number | null;
@@ -427,6 +467,7 @@ const toPage = (row: Record<string, unknown>): NotePage => ({
   id: row.id as string, title: row.title as string, parent: (row.parent as string | null) ?? null, file: row.file === 1, zirma: row.zirma === 1,
   icon: (row.icon as string | null) ?? null, first: row.first as string, mtime: Math.round(row.mtime as number),
   created: Math.round((row.created as number | null) ?? (row.mtime as number)),
+  ...(row.materials ? { materials: (row.materials as string).split(",") as Material[] } : {}),
 });
 
 export function listPages(world: World): NotePage[] {

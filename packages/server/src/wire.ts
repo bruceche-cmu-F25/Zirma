@@ -5,6 +5,7 @@
  * A route throws; it does not answer its own errors. The listener (http.ts `dispatch`) catches, asks `statusOf`,
  * and logs what was the home node's own fault.
  */
+import { createReadStream, statSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { brotliCompress, constants as zlib, gzip } from "node:zlib";
 import type { ErrorResponse } from "@zirma/protocol";
@@ -183,4 +184,34 @@ export function statusOf(error: unknown): { status: number; body: ErrorResponse 
   // What core and the modules throw without a name is about what they were given.
   if (name === "Error") return { status: 400, body: { error: message } };
   return { status: 500, body: { error: "Internal error" } };
+}
+
+/** Sends a file from the disk as it is read. When the device asks for a part (`Range: bytes=a-b`, `a-` or `-n`, one
+ * range), that part alone goes, as 206: a browser seeks in a video this way, and Safari plays none without it. A
+ * part that starts past the end is 416; a Range it cannot read is answered with the whole file. */
+export function sendFile(req: IncomingMessage, res: ServerResponse, file: string, headers: Record<string, string | number>): void {
+  const size = statSync(file).size;
+  const asked = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range ?? "").trim());
+  let start = 0, end = size - 1, part = false;
+  if (asked && (asked[1] || asked[2])) {
+    if (asked[1]) {
+      start = Number(asked[1]);
+      if (asked[2]) end = Math.min(end, Number(asked[2]));
+    } else start = Math.max(0, size - Number(asked[2]));
+    if (!Number.isSafeInteger(start) || start >= size || start > end) {
+      res.writeHead(416, { "Content-Range": `bytes */${size}`, "Content-Length": 0 });
+      res.end();
+      return;
+    }
+    part = true;
+  }
+  res.writeHead(part ? 206 : 200, {
+    ...headers, "Accept-Ranges": "bytes", "Content-Length": size ? end - start + 1 : 0,
+    ...(part ? { "Content-Range": `bytes ${start}-${end}/${size}` } : {}),
+  });
+  if (req.method === "HEAD" || !size) { res.end(); return; }
+  const stream = createReadStream(file, { start, end });
+  stream.on("error", () => res.destroy());
+  res.on("close", () => stream.destroy());
+  stream.pipe(res);
 }

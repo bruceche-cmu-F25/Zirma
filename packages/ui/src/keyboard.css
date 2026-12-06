@@ -11,8 +11,11 @@
      keyboard then, so no room is kept for it. */
   .dock { bottom: var(--kb, 0px); }
   html[data-keyboard] .dock { padding-bottom: 8px; }
-  /* Only while typing in it: the ask bar left open would otherwise ride up over the field on the page being typed in. */
-  html[data-keyboard] .dock:not(:focus-within) { display: none; }
+  /* Only while typing in it: the ask bar left open would otherwise ride up over the field on the page being typed in.
+     Unseen and untouchable then, but still there: the cursor can be sent into it from the page being typed in (a
+     note's "ask Zirma"), and it shows as the cursor arrives. A field in something not drawn cannot take the cursor,
+     and one that takes it later than the press does not bring a phone's keyboard back up. */
+  html[data-keyboard] .dock:not(:focus-within) { opacity: 0; pointer-events: none; }
   /* A field brought into view stops a little short of the keyboard's edge. */
   input, textarea, [contenteditable] { scroll-margin-block: 12px; }
   html[data-keyboard] .ask[data-dock] .ask-over { bottom: calc(var(--kb, 0px) + 52px + 16px); }

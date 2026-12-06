@@ -174,8 +174,18 @@ button.nt-head-icon:hover { background: var(--wash); }
 .nt-row-path i { padding: 0 5px; color: var(--line); font-style: normal; }
 .nt-row-first { flex: 1 1 0; min-width: 0; padding-left: 6px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--muted); font-size: .8125rem; }
 .nt-row-when { flex: none; margin-left: auto; color: var(--muted); font-size: .75rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* What is put in the page besides words: one small mark a kind, quieter than the words beside it. */
+.nt-row-kinds { flex: none; display: inline-flex; gap: 4px; color: var(--muted); }
+.nt-row-kinds svg { width: 13px; height: 13px; }
 .nt-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; margin-top: 20px; color: var(--muted); }
 .nt-empty p { margin: 0; }
+/* The home page takes files dropped anywhere on it: while some are over it, one dashed line round it says what a
+   drop does. The line takes no pointer, so moving over the rows under it is not a leave. */
+.nt-home { position: relative; min-height: 100%; box-sizing: border-box; }
+.nt-home-drop { position: absolute; inset: 12px; z-index: 2; display: flex; align-items: center; justify-content: center; gap: 8px; border: 1.5px dashed var(--alf); border-radius: 14px; background: color-mix(in srgb, var(--bg) 90%, transparent); color: var(--alf); font-size: .875rem; font-weight: 500; pointer-events: none; }
+.nt-home-drop svg { width: 18px; height: 18px; }
+/* A phone drops nothing. */
+@media (pointer: coarse) { .nt-drop-hint { display: none; } }
 
 /* Buttons, menus, banners, toast */
 .nt-btn { flex: none; height: 28px; display: inline-flex; align-items: center; gap: 6px; padding: 0 11px; border-radius: 8px; background: var(--raise); box-shadow: 0 0 0 1px var(--line); color: var(--ink); font-size: .8125rem; white-space: nowrap; }
@@ -261,6 +271,8 @@ button.nt-head-icon:hover { background: var(--wash); }
   .nt-side-scroll, .nt-history-list { padding-bottom: calc(var(--dock-clear, 0px) + 12px); }
   .nt-item { padding-left: min(calc(var(--depth, 0) * 14px), 28%); }
 }
+/* The list typed with `/` on a phone: lines a finger hits. */
+@media (pointer: coarse) { .nt-slash button { min-height: 40px; } .nt-slash-head { padding-top: 8px; } }
 /* A finger, not a mouse: bigger targets, and 16px fields so iOS does not zoom in on focus. A narrow desktop window
  * keeps the compact sizes. */
 @media (max-width: 700px) and (pointer: coarse) {
@@ -289,6 +301,95 @@ button.nt-head-icon:hover { background: var(--wash); }
 .nt-file span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .nt-file:hover { background: var(--line-soft); }
 .nt-doc .nt-link { color: var(--alf); text-decoration: underline; text-decoration-color: color-mix(in oklch, var(--alf) 35%, transparent); text-underline-offset: 3px; cursor: pointer; word-break: break-all; }
+/* What is put in a page (notes-interaction.md §3.2). A web address with its line to itself is a card; a video is its
+   cover until play is pressed; a recording or a video among the files is the browser's player. */
+.nt-card { display: inline-flex; vertical-align: top; align-items: center; gap: 12px; width: 100%; min-width: 0; margin: 8px 0; padding: 10px 12px; border-radius: 12px; background: var(--raise); box-shadow: 0 0 0 1px var(--line-soft); color: var(--ink); text-decoration: none; cursor: pointer; }
+.nt-card:hover { box-shadow: 0 0 0 1px var(--line); }
+.ProseMirror-selectednode.nt-card, .ProseMirror-selectednode.nt-video, .ProseMirror-selectednode.nt-media { outline: 0; box-shadow: 0 0 0 2px var(--alf); }
+.nt-card-icon { flex: none; width: 36px; height: 36px; display: grid; place-items: center; overflow: hidden; border-radius: 9px; background: var(--wash); color: var(--copy); font-weight: 700; font-size: .9375rem; line-height: 1; }
+.nt-card-icon img { width: 20px; height: 20px; object-fit: contain; }
+.nt-card-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; line-height: 1.35; }
+.nt-card-title, .nt-card-sub { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.nt-card-title { font-weight: 600; font-size: .9375rem; }
+.nt-card-sub { color: var(--muted); font-size: .8125rem; }
+.nt-video { position: relative; display: inline-block; vertical-align: top; width: 100%; max-width: 640px; aspect-ratio: 16 / 9; margin: 8px 0; overflow: hidden; border-radius: 12px; background: oklch(.24 .03 265); line-height: 1.35; }
+.nt-video-poster { position: absolute; inset: 0; width: 100%; display: flex; align-items: flex-end; color: #fff; text-align: left; cursor: pointer; }
+.nt-video-cover { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.nt-video-play { position: absolute; inset: 0; margin: auto; width: 56px; height: 56px; display: grid; place-items: center; border-radius: 50%; background: oklch(1 0 0 / .92); color: oklch(.25 0 0); transition: transform 160ms var(--ease); }
+.nt-video-play svg { width: 26px; height: 26px; fill: currentColor; stroke: none; }
+.nt-video-poster:hover .nt-video-play { transform: scale(1.06); }
+.nt-video-poster:active .nt-video-play { transform: scale(.97); }
+.nt-video-cap { position: relative; width: 100%; min-width: 0; display: flex; flex-direction: column; padding: 28px 14px 12px; background: linear-gradient(transparent, oklch(0 0 0 / .62)); font-size: .8125rem; }
+.nt-video-cap > * { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.nt-video-cap b { font-size: .9375rem; font-weight: 600; }
+.nt-video-frame { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.nt-media { display: inline-block; vertical-align: top; width: 100%; max-width: 100%; margin: 8px 0; line-height: 1.35; }
+.nt-media video { display: block; width: 100%; max-width: 640px; max-height: 70svh; border-radius: 12px; background: oklch(.24 .03 265); }
+.nt-media[data-kind="audio"] { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 8px 12px; border-radius: 12px; background: var(--raise); box-shadow: 0 0 0 1px var(--line-soft); }
+.nt-media-name { flex: 1 1 140px; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: .875rem; font-weight: 600; }
+.nt-media audio { flex: 2 1 240px; min-width: 0; max-width: 100%; height: 36px; }
+/* On a phone, while a page is written in: the dock's two bubbles, over the keyboard, with a note's few tools in the
+   pill (keyboardBar.tsx). The pill and Zirma's circle are drawn by the dock's own styles (styles.css `.dock-tabs`,
+   `.dock-zirma`); only where they sit and the pressed look are said here. The last row of the notes' column: with
+   the keyboard up the workspace is as tall as what the keyboard leaves (above), so they are just over the keys and
+   the words scroll in what is left above them. No band behind them: the page shows through, as under the dock. */
+.nt-kbar { display: none; }
+@media (max-width: 700px) {
+  html[data-keyboard] .workspace[data-phone] .nt-kbar { position: relative; z-index: 31; flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px max(14px, env(safe-area-inset-right)) 8px max(14px, env(safe-area-inset-left)); }
+  .nt-kbar .dock-tabs button { color: var(--copy); }
+  .nt-kbar .dock-tabs button[aria-pressed="true"] { background: var(--wash); color: var(--ink); }
+  .nt-kbar .dock-tabs button:disabled { opacity: .35; }
+}
+@media (max-width: 355px) { html[data-keyboard] .workspace[data-phone] .nt-kbar { padding-inline: 8px; } }
+/* A PDF put in a page (pdfPages.ts): a card with its first page small, or one page of it as a picture; pressed, it
+   opens under itself to read, in a window of its own height. From there, over the whole window (a dialog). */
+.nt-pdf { display: inline-block; vertical-align: top; width: 100%; margin: 8px 0; line-height: 1.35; }
+.nt-pdf-row { display: flex; align-items: center; border-radius: 12px; background: var(--raise); box-shadow: 0 0 0 1px var(--line-soft); }
+.nt-pdf-row:hover, .nt-pdf[data-open] > .nt-pdf-row { box-shadow: 0 0 0 1px var(--line); }
+.nt-pdf-row > .nt-file-tidy { margin-right: 10px; width: 30px; height: 30px; }
+.nt-pdf-card { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 12px; color: var(--ink); text-align: left; cursor: pointer; }
+/* Any other file (materials.ts FileView): the same row, with its kind in a square where a PDF has its first page. */
+a.nt-pdf-card { text-decoration: none; }
+.nt-file-kind { flex: none; width: 36px; height: 36px; display: grid; place-items: center; border-radius: 9px; background: var(--wash); color: var(--copy); font-size: .625rem; font-weight: 700; letter-spacing: .02em; line-height: 1; }
+.nt-pdf-thumb { flex: none; display: block; width: 42px; aspect-ratio: 3 / 4; overflow: hidden; border-radius: 3px; background: #fff; box-shadow: 0 0 0 1px var(--line); }
+.nt-pdf-thumb canvas { display: block; width: 100%; height: 100%; }
+.nt-pdf-row:has(> .nt-pdf-sheet) { background: none; box-shadow: none; }
+.nt-pdf-sheet { position: relative; display: block; width: 100%; max-width: min(640px, 70svh * var(--nt-pdf-ratio, 1.34)); overflow: hidden; border-radius: 8px; box-shadow: 0 0 0 1px var(--line-soft); cursor: pointer; }
+.nt-pdf-sheet:hover { box-shadow: 0 0 0 1px var(--line); }
+.nt-pdf-sheet .nt-pdf-thumb { width: 100%; aspect-ratio: 4 / 3; border-radius: 0; box-shadow: none; }
+.nt-pdf-tag { position: absolute; left: 8px; bottom: 8px; max-width: calc(100% - 16px); padding: 2px 8px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; border-radius: 6px; background: oklch(0 0 0 / .58); color: #fff; font-size: .75rem; }
+.nt-pdf-reader { display: block; margin-top: 4px; line-height: 1.35; }
+/* The frame its pages are placed in (the reader reads each page's offsetTop from it). */
+.nt-pdf-pages { position: relative; display: flex; flex-direction: column; align-items: center; gap: 12px; height: min(64svh, 600px); overflow-y: auto; padding: 12px; border-radius: 12px; background: var(--wash); }
+.nt-pdf-pages:focus-visible { outline: 2px solid var(--alf); outline-offset: 2px; }
+.nt-pdf-page { flex: none; display: block; width: min(100%, 760px); aspect-ratio: var(--nt-pdf-shape, 3 / 4); border-radius: 3px; background: #fff; box-shadow: 0 1px 3px oklch(0 0 0 / .12); }
+.nt-pdf-page canvas { display: block; width: 100%; height: 100%; border-radius: 3px; }
+.nt-pdf-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 4px; padding-left: 4px; color: var(--muted); font-size: .75rem; font-variant-numeric: tabular-nums; }
+.nt-pdf-acts { display: flex; gap: 2px; }
+.nt-pdf-bar button { height: 24px; padding: 0 8px; border-radius: 6px; color: var(--copy); font-size: .75rem; white-space: nowrap; }
+.nt-pdf-bar button:hover { background: var(--wash); color: var(--ink); }
+@media (pointer: coarse) { .nt-pdf-bar button { height: 32px; padding: 0 12px; font-size: .8125rem; } }
+dialog.nt-pdf-full { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: var(--wash); color: var(--ink); }
+dialog.nt-pdf-full::backdrop { background: var(--wash); }
+.nt-pdf-reader[data-full] { display: flex; flex-direction: column; height: 100%; margin: 0; }
+.nt-pdf-reader[data-full] .nt-pdf-pages { flex: 1; min-height: 0; height: auto; border-radius: 0; padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+.nt-pdf-reader[data-full] .nt-pdf-page { width: min(100%, 980px); }
+.nt-pdf-reader[data-full] .nt-pdf-bar { margin: 0; padding: 8px 12px; padding-top: max(8px, env(safe-area-inset-top)); background: var(--raise); box-shadow: 0 1px 0 var(--line-soft); font-size: .8125rem; }
+.nt-pdf-reader[data-full] .nt-pdf-bar button { height: 30px; font-size: .8125rem; }
+.nt-pdf-reader[data-full] .nt-pdf-whole { display: none; }
+/* A time in the words of a page that has something to play: a click plays from there. */
+.nt-stamp { color: var(--alf); border-bottom: 1px dashed color-mix(in oklch, var(--alf) 55%, transparent); font-variant-numeric: tabular-nums; cursor: pointer; }
+/* The ways to show an address that has its line to itself (link, card, a video's player), while the cursor is on the
+   line: part of the piece itself (beside a link, at a card's end, in the corner of a video's cover), so nothing else
+   in the page moves when they come and go. Not before the page is written in. */
+.nt-forms { flex: none; display: inline-flex; gap: 2px; vertical-align: 1px; font-weight: 400; line-height: 1; user-select: none; }
+.nt-doc:not(.ProseMirror-focused) .nt-forms, .nt-video[data-playing] .nt-forms { display: none; }
+.nt-forms button { height: 24px; padding: 0 8px; border-radius: 6px; color: var(--muted); font-size: .75rem; white-space: nowrap; }
+.nt-forms button:hover { color: var(--ink); background: var(--wash); }
+.nt-forms button[aria-pressed="true"] { background: var(--wash); color: var(--ink); font-weight: 600; }
+.nt-address > .nt-forms { margin-left: 10px; }
+.nt-video > .nt-forms { position: absolute; top: 8px; right: 8px; padding: 2px; border-radius: 8px; background: var(--raise); box-shadow: 0 0 0 1px var(--line-soft), 0 4px 12px oklch(0 0 0 / .12); }
+@media (pointer: coarse) { .nt-forms button { height: 30px; padding: 0 9px; font-size: .8125rem; } }
 .nt-wiki.nt-missing { color: var(--copy); border-bottom: 1px dashed var(--line); }
 .nt-to-todo, .nt-in-todo { margin-left: 8px; padding: 0 6px; border-radius: 5px; font-size: .75rem; line-height: 18px; vertical-align: 1px; white-space: nowrap; user-select: none; }
 .nt-to-todo { color: var(--muted); box-shadow: inset 0 0 0 1px var(--line); opacity: 0; transition: opacity 120ms; cursor: pointer; }
@@ -338,6 +439,16 @@ button.nt-head-icon:hover { background: var(--wash); }
 .nt-slash button[aria-selected="true"] { background: var(--wash); }
 .nt-slash-mark { flex: none; width: 28px; height: 22px; display: grid; place-items: center; border-radius: 6px; box-shadow: inset 0 0 0 1px var(--line); color: var(--muted); font: 600 .6875rem var(--mono, ui-monospace, Menlo, monospace); }
 /* The `[[` menu: page names, with the page above (or Zirma's) under each, cut to the width. */
+.nt-slash-mark svg { width: 15px; height: 15px; }
+/* The list's two groups, each named above its first line. */
+.nt-slash-head { flex: none; padding: 6px 8px 2px; color: var(--muted); font-size: .6875rem; }
+.nt-slash-head:not(:first-child) { margin-top: 4px; border-top: 1px solid var(--line-soft); padding-top: 8px; }
+/* A web address asked for at the cursor (the list's Link and Video). */
+.nt-address-ask { position: absolute; z-index: 30; width: min(320px, 100%); display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; padding: 0 10px; border-radius: 12px; background: var(--raise); box-shadow: var(--shadow), 0 0 0 1px var(--line-soft); }
+.nt-address-ask svg { flex: none; width: 16px; height: 16px; color: var(--muted); }
+.nt-address-ask input { flex: 1; min-width: 0; height: 38px; border: 0; background: none; outline: none; color: var(--ink); font: inherit; font-size: .875rem; }
+.nt-address-ask small { flex: 1 0 100%; padding: 0 0 8px 24px; color: var(--now); font-size: .75rem; }
+@media (pointer: coarse) { .nt-address-ask input { height: 44px; font-size: max(16px, 1rem); } }
 .nt-slash[data-kind="link"] { --menu-w: 300px; }
 .nt-slash-words { min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
 .nt-slash-words > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -478,6 +589,7 @@ button.nt-ref:hover { background: var(--alf); color: var(--on-alf); }
   #nt-print .nt-doc { min-height: 0; padding: 0; }
   #nt-print h2, #nt-print h3, #nt-print h4 { break-after: avoid; }
   #nt-print .nt-callout, #nt-print blockquote, #nt-print pre, #nt-print table, #nt-print img { break-inside: avoid; }
+  #nt-print .nt-print-sheet { display: block; max-width: 100%; margin: 6pt 0; border: .5pt solid #ccc; }
   /* What only means something on screen: the buttons beside things, the dots of the drag handles. */
   #nt-print button:not(.nt-pn), #nt-print .nt-add, #nt-print .nt-image-resize, #nt-print .ProseMirror-separator, #nt-print .ProseMirror-trailingBreak { display: none !important; }
   #nt-print a { color: var(--alf); }

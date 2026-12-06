@@ -14,7 +14,7 @@ import { checkedAgainst, Type, type ModuleRoute, type RouteAnswer, type TSchema 
 import type { Access } from "../access.ts";
 import type { Home } from "../home.ts";
 import type { ServeOptions } from "../http.ts";
-import { HttpError, readBytes, readJson, send } from "../wire.ts";
+import { HttpError, readBytes, readJson, send, sendFile } from "../wire.ts";
 
 /** Who is asking: this machine, or another device (paired or not) that came through Tailscale Serve. */
 export type Peer = { local: true } | { local: false; device: Device | null; login: string | null };
@@ -164,6 +164,7 @@ export async function serveRoute(match: Match, context: Omit<RouteContext, "para
   if ("streaming" in answer) return;
   const { res, req } = context;
   if ("json" in answer) { send(res, answer.status, answer.json); return; }
+  if ("file" in answer) { sendFile(req, res, answer.file, answer.headers); return; }
   res.writeHead(answer.status, answer.headers);
   res.end(req.method === "HEAD" ? undefined : answer.bytes);
 }

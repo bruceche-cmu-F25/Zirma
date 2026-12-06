@@ -35,14 +35,16 @@ export function pagesNamed(pages: readonly NotePage[], typed: string): NotePage[
 
 /* ── Recent ── */
 
-/** Recent's groups (prototype/notes-home.html B): which day a page was last changed, and the time or date beside it. */
-export type Day = "today" | "yesterday" | "earlier";
-export const DAYS: Day[] = ["today", "yesterday", "earlier"];
+/** Recent's groups (notes-interaction.md §4.1): pages changed today, in the six days before, and earlier; and what
+ * is said beside each: the time, the day of the week, the date. */
+export type Day = "today" | "week" | "earlier";
+export const DAYS: Day[] = ["today", "week", "earlier"];
 export function dayOf(mtime: number, now = new Date()): { day: Day; at: string } {
   const at = new Date(mtime);
   const start = (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
   const days = Math.round((start(now) - start(at)) / 86_400_000);
-  if (days <= 1) return { day: days <= 0 ? "today" : "yesterday", at: `${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}` };
+  if (days <= 0) return { day: "today", at: `${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}` };
+  if (days <= 6) return { day: "week", at: at.toLocaleDateString(intlLocale(), { weekday: "short" }) };
   return { day: "earlier", at: at.toLocaleDateString(intlLocale(), { month: "short", day: "numeric", ...(at.getFullYear() !== now.getFullYear() ? { year: "numeric" } : {}) }) };
 }
 
