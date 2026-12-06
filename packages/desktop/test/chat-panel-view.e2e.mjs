@@ -50,7 +50,11 @@ for (const locale of ["zh", "en"]) {
     await composer.locator("textarea").waitFor();
     const picture = await sharp({ create: { width: 900, height: 600, channels: 3, background: "#7f97b8" } }).png().toBuffer();
     await composer.locator('input[type="file"]').setInputFiles({ name: "kafka.png", mimeType: "image/png", buffer: picture });
-    await composer.locator(".attach-chip[data-state=ready]").waitFor();
+    // The upload goes to the home node and is read there; the first one on a new node can take more than a click does.
+    await composer.locator(".attach-chip[data-state=ready]").waitFor({ timeout: 20_000 }).catch(async (error) => {
+      const chips = await composer.locator(".attach-chip").evaluateAll((all) => all.map((chip) => `${chip.getAttribute("data-state")}: ${chip.textContent?.trim()}`));
+      throw new Error(`the picture did not get ready; its chip: ${JSON.stringify(chips)}`, { cause: error });
+    });
     await composer.locator("textarea").fill(zh ? "帮我整理考点" : "List the exam points");
     await composer.locator("textarea").press("Enter");
     await panel.locator(".reply-text .md-table").waitFor();
