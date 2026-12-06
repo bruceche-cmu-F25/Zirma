@@ -69,6 +69,9 @@ export interface EditorHandle {
   load(text: string, fp: string | null): void;
   /** The page as Markdown, for "save as a new page" when this one cannot be saved. */
   markdown(): string;
+  /** The page as it read right after words were pasted into it while it was empty (Markdown), or null: what tidying
+   * them may reshape. A line not in it is one the user wrote since. */
+  pastedAs(): string | null;
   /** The version of the file this page last read or saved. */
   fp(): string | null;
   /** Whether there are words not saved yet. */
@@ -337,6 +340,8 @@ export function NoteEditor({ detail, readOnly, onLink, onState, onBlank, handle,
   const view = useRef<EditorView | null>(null);
   /** The user put the cursor in the words (since the page was loaded): it marks where 「放进这一页」 goes. */
   const placed = useRef(false);
+  /** The page as a paste into it while empty left it (EditorHandle.pastedAs). */
+  const pastedAs = useRef<string | null>(null);
   /** Changes with every change to the editor, for what floats over it. */
   const [tick, setTick2] = useState(0);
   const [slashIndex, setSlashIndex] = useState(0);
@@ -440,6 +445,7 @@ export function NoteEditor({ detail, readOnly, onLink, onState, onBlank, handle,
     markdown() {
       return view.current ? writeBlocks(docToBlocks(view.current.state.doc)) : page.current.text;
     },
+    pastedAs: () => pastedAs.current,
     fp: () => page.current.fp,
     dirty() {
       const editor = view.current;
@@ -545,8 +551,12 @@ export function NoteEditor({ detail, readOnly, onLink, onState, onBlank, handle,
           return true;
         }
         const text = event.clipboardData?.getData("text/plain")?.trim() ?? "";
-        if (text && isBlank(view.state.doc)) latest.current.onPasted?.(text);
-        else if (text) latest.current.onAdded?.(text);
+        if (text && isBlank(view.state.doc)) {
+          latest.current.onPasted?.(text);
+          // The page as the paste leaves it, read once it is in (it goes in after this).
+          const editor = view;
+          window.setTimeout(() => { pastedAs.current = writeBlocks(docToBlocks(editor.state.doc)); }, 0);
+        } else if (text) latest.current.onAdded?.(text);
         // Markdown copied from a code editor comes with HTML that is only its source, coloured: read the Markdown.
         const html = event.clipboardData?.getData("text/html") ?? "";
         const { $from } = view.state.selection;
@@ -651,6 +661,7 @@ export function NoteEditor({ detail, readOnly, onLink, onState, onBlank, handle,
       latest.current.onPasted?.(pasted);
       if (ADDRESS.test(pasted)) editor.dispatch(editor.state.tr.replaceSelectionWith(schema.nodes.atom.create({ raw: pasted }), false));
       else editor.pasteText(pasted);
+      pastedAs.current = writeBlocks(docToBlocks(editor.state.doc));
       void flush();
     }
     const leave = () => void flush();
