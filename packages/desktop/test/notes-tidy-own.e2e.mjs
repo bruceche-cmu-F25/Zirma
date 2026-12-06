@@ -48,10 +48,13 @@ for (const locale of ["en", "zh"]) {
     await line.waitFor();
     assert.equal(await line.getAttribute("data-kind"), "offer");
 
-    // A line of the user's own under the pasted words, then the press.
-    await page.keyboard.press("Meta+ArrowDown");
+    // A line of the user's own under the pasted words, then the press. The cursor goes to the end of the last pasted
+    // line by a click, not a shortcut; and the line must be in the page before the press, else this tests nothing.
+    await doc.locator("p", { hasText: words.pasted.at(-1) }).click();
+    await page.keyboard.press("End");
     await page.keyboard.press("Enter");
     await page.keyboard.type(words.mine);
+    await doc.getByText(words.mine).waitFor();
     await line.locator(".nt-pri").click();
 
     // Told it is a merge into the user's notes; the version that loses their line waits, and the page keeps it.
