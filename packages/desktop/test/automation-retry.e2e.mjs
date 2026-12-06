@@ -6,7 +6,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { chrome, withoutNode } from "./browser.mjs";
 
-const now = Date.now();
+// A fixed morning on the day the modules say it is, with the page's clock set to it: "today" and "tomorrow" do not
+// depend on when the test runs (a retry a minute after 23:59 is tomorrow's).
+const now = new Date(2026, 10, 27, 10, 0).getTime();
 const iso = (minutes) => new Date(now + minutes * 60_000).toISOString();
 const automation = (id, name, lastRun, extra = {}) => ({
   id, name, template: null, layout: "text", keep: "all", notify: "always", k: "green", goal: `What ${name} does each time`, instruction: `What ${name} does each time`,
@@ -44,6 +46,7 @@ for (const locale of ["en", "zh"]) {
     const open = async (options) => {
       const page = await browser.newPage(options);
       page.setDefaultTimeout(5000);
+      await page.clock.setFixedTime(new Date(now));
       await withoutNode(page, state);
       // The open automation lists its runs.
       await page.route(/\/api\/automations\/\w+\/runs$/, (route) => route.fulfill({ json: { runs: [], nextCursor: null } }));
