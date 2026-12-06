@@ -1,20 +1,23 @@
 /** The goals module (docs/design/goals.md): a long-term goal the user defines, in one place. G1: a goal is a folder
  * in the notes with three pages (the goal, its big picture, its route); the pages are read by their headings, and
  * written by hand in the notes' own editor. A goal's work is things the user already has (todos, automations) put
- * on it by their refs, and read back by whose hands each is in (hands.ts, docs/design/one-place.md §2). Nothing
- * here asks a model for anything yet.
+ * on it by their refs, and read back by whose hands each is in (hands.ts, docs/design/one-place.md §2). One thing
+ * here asks a model: the short note kept in each goal's folder, written again after the goal has been left alone
+ * (tidy.ts, docs/design/one-place.md §4.1).
  *
  * The module holds no goal of its own: every goal, its words, its deadline and its steps are the user's. */
 import { defineModule, defineOp, defineQuery, defineTool, PartError, Type, userLocale, type World, type ZirmaModule } from "@zirma/module-kit";
 import type { Library } from "@zirma/module-notes";
 import { createGoal, ensurePage, goalDetail, GoalError, indexGoals, LibraryError, listGoals, MIGRATIONS, removeGoal, restoreGoal, setStep, updateGoal, type Lang } from "./domain.ts";
 import { attachPart, detachPart, findGoal, formatHands, handsOf, type GoalTodos } from "./hands.ts";
+import { askTidy, tidyDue, tidyInstructions, tidyTools, type TidyDeps } from "./tidy.ts";
 import type { GoalsSnapshot } from "./types.ts";
 
 export * from "./types.ts";
 export * from "./format.ts";
 export { createGoal, goalDetail, indexGoals, listGoals, nameFrom, removeGoal, restoreGoal, setStep, updateGoal, GoalError } from "./domain.ts";
 export { attachPart, detachPart, findGoal, handsOf, type GoalTodos, type TodoLike } from "./hands.ts";
+export { askTidy, composeNote, noteProblems, pickNext, tidyBooks, tidyDue, tidyInstructions, TIDY_QUIET_MS, TIDIES_A_DAY, type NoteInput, type TidyBooks, type TidyDeps } from "./tidy.ts";
 
 export interface GoalsOptions {
   /** The notes, where the goals' folders are: the library as it is now. */
@@ -24,6 +27,9 @@ export interface GoalsOptions {
   /** The todo list as it stands, finished todos included, to say whose hands a goal's work is in (hands.ts).
    * Without it a goal has no todos on it. */
   todos?: GoalTodos;
+  /** How long a goal is left alone after something was recorded about it before its desk is tidied (tidy.ts);
+   * five minutes unless said. */
+  tidyQuietMs?: number;
 }
 
 const GoalId = Type.String({ minLength: 1, maxLength: 64 });
@@ -44,6 +50,7 @@ export function createGoalsModule(options: GoalsOptions): ZirmaModule {
   const lang = (world: World): Lang => userLocale(world);
   const notes = (world: World) => options.notes.library(world);
   const snapshot = (world: World): GoalsSnapshot => ({ goals: listGoals(world) });
+  const tidy = (world: World): TidyDeps => ({ library: notes(world).library, todos: options.todos, lang: lang(world), quietMs: options.tidyQuietMs });
 
   return defineModule({
     id: "goal",
@@ -115,6 +122,14 @@ export function createGoalsModule(options: GoalsOptions): ZirmaModule {
         },
       }),
       defineOp({
+        // "Tidy this goal's desk now": the note is written again within the minute (tidy.ts).
+        name: "goal.tidy",
+        input: Type.Object({ id: GoalId }),
+        run: (world, input) => {
+          try { return askTidy(world, input.id); } catch (error) { return refused(error); }
+        },
+      }),
+      defineOp({
         name: "goal.detach",
         input: Type.Object({ part: PartRef }),
         run: (world, input) => {
@@ -143,6 +158,7 @@ export function createGoalsModule(options: GoalsOptions): ZirmaModule {
       "Goals are the user's long-term things (learning something, finding a job). Each has its own todos and automations: the pieces of its work.",
       "When the user says a todo or an automation is for one of their goals, make it as usual, then put it on the goal with goal_attach, so it is found under that goal.",
       "goal_hands says whose hands a goal's work is in now: the user's, someone they wait on, or yours (automations).",
+      "Each goal's folder has a short note you keep (近况 / Now): where they left off, what happened since, what is next. It is written again by itself after the goal has been left alone for a few minutes; goal_tidy asks for it now, when the user wants it brought up to date.",
     ].join(" "),
     tools: [
       defineTool({
@@ -172,12 +188,27 @@ export function createGoalsModule(options: GoalsOptions): ZirmaModule {
         }),
       }),
       defineTool({
+        name: "goal_tidy", label: "Tidy a goal's desk", level: "local",
+        description: "Have the goal's note (where the user left off, what happened since, what is next) written again now. It is done in the background within a minute; do not write the note yourself.",
+        parameters: Type.Object({ goal: Type.String({ description: "The goal's id, or a distinctive part of its name" }) }),
+        describe: (world, params) => said(() => findGoal(world, params.goal).name),
+        execute: (world, params) => said(() => { const asked = askTidy(world, params.goal); return `Asked: the note of ${findGoal(world, asked.goal).name} is being written again.`; }),
+      }),
+      defineTool({
         name: "goal_detach", label: "Take off a goal", level: "local",
         description: "Take a todo or an automation off the goal it is on, when the user says it is not for that goal after all. The thing itself stays.",
         parameters: Type.Object({ part: Type.String({ description: "The thing, as `todo:<id>` or `automation:<id>`" }) }),
         execute: (world, params) => said(() => (detachPart(world, params.part) ? `Took ${params.part} off its goal.` : `${params.part} is on no goal.`)),
       }),
     ],
+    jobs: {
+      // Keeping each goal's desk ready (docs/design/one-place.md §4.1): the home node asks `due` every half minute.
+      tidy: {
+        instructions: (world) => tidyInstructions(lang(world)),
+        tools: tidyTools(tidy),
+        due: (world, clock) => tidyDue(world, clock, tidy(world)),
+      },
+    },
     snapshot,
     // A goal's pages are notes.
     snapshotAfter: ["note."],

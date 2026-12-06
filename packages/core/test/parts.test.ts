@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
-import { CORE_MIGRATIONS, dropParts, listEvents, openWorld, PartError, partsOf, setWhole, wholeOf, wholesOf, type World } from "../src/index.ts";
+import { CORE_MIGRATIONS, dropParts, eventsAbout, listEvents, openWorld, PartError, partsOf, setWhole, wholeOf, wholesOf, type World } from "../src/index.ts";
 
 function open(t: TestContext): World {
   const world = openWorld(":memory:", CORE_MIGRATIONS);
@@ -62,4 +62,20 @@ test("only refs go in, and nothing is part of itself", (t) => {
   assert.throws(() => setWhole(world, "goal:ml", "goal:ml"), PartError);
   assert.throws(() => wholeOf(world, ""), PartError);
   assert.deepEqual(partsOf(world, "goal:ml"), []);
+});
+
+test("what happened to some things since a point in the log: by ref, or by how a ref begins", (t) => {
+  const world = open(t);
+  setWhole(world, "todo:a", "goal:ml", START);
+  const mark = listEvents(world).cursor;
+  setWhole(world, "todo:b", "goal:ml", START + 1000);
+  setWhole(world, "note:Goals/ML/Chapter 3", "goal:ml", START + 2000);
+  setWhole(world, "note:Goals/Other/Page", "goal:job", START + 3000);
+  setWhole(world, "todo:a", null, START + 4000);
+
+  const about = (query: Parameters<typeof eventsAbout>[1]) => eventsAbout(world, query).map((event) => `${event.kind} ${event.subject}`);
+  assert.deepEqual(about({ after: mark, subjects: ["todo:a", "todo:b"] }), ["part.put todo:b", "part.taken todo:a"], "only what came after the mark, oldest first");
+  assert.deepEqual(about({ after: 0, prefixes: ["note:Goals/ML/"] }), ["part.put note:Goals/ML/Chapter 3"]);
+  assert.deepEqual(about({ after: mark, subjects: ["todo:b"], prefixes: ["note:Goals/"] }), ["part.put todo:b", "part.put note:Goals/ML/Chapter 3", "part.put note:Goals/Other/Page"]);
+  assert.deepEqual(about({ after: 0 }), [], "asked about nothing");
 });
