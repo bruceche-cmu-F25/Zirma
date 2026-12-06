@@ -229,9 +229,9 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
           {navVisible && (
             <div className="side-views" data-swap={pageSide || undefined}>
               <div className="side-view side-nav" inert={pageSide || undefined}>
-                <Nav state={state} pages={pages.listed} page={current?.key ?? ""} mode={phone ? "all" : pages.mode} session={bare ? route.session : null}
+                <CrashGuard part="side" resetKey={current?.key ?? ""}><Nav state={state} pages={pages.listed} page={current?.key ?? ""} mode={phone ? "all" : pages.mode} session={bare ? route.session : null}
                   onSession={chats.openSession} onNewProjectSession={(projectId) => chats.openSession(null, projectId)} connection={connection} onArchive={chats.archive} onShowArchive={() => setShowArchive(true)}
-                  onPage={(key) => { if (key === current?.key) frame.setNavPeek(false); goPage(key); }} onClose={phone ? () => setSheet(null) : undefined} onLanguage={switchLanguage} />
+                  onPage={(key) => { if (key === current?.key) frame.setNavPeek(false); goPage(key); }} onClose={phone ? () => setSheet(null) : undefined} onLanguage={switchLanguage} /></CrashGuard>
               </div>
               {!phone && (
                 <div className="side-view side-page" inert={!pageSide || undefined} data-k={current?.k}>

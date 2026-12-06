@@ -20,7 +20,7 @@ const RAW_MESSAGE = /\b(?:reason|error)(?: as Error\))?\.message\b(?!\s*[!=]==)/
 const RAW_ANSWER = /\b(?:set[A-Z]\w*|onError)\(\s*\w+\??\.error\s*\)/g;
 /** Where a failure's own words are read on purpose: failure.ts keeps them as the tooltip, and the crash page shows
  * what broke in the interface itself (PR #103). */
-const READS_WORDS = new Set(["failure.ts", "shell/Crash.tsx"]);
+const READS_WORDS = new Set(["failure.ts", "shell/Crash.tsx", "shell/crashLine.ts"]);
 
 
 const sources = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {

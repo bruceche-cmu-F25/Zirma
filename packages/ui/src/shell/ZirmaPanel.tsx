@@ -1,6 +1,7 @@
 import type { CoreEvent, StateResponse } from "@zirma/protocol";
 import type { FigureState } from "../entity/tesseract.js";
 import { Conversation } from "../conversation/Conversation.tsx";
+import { CrashGuard } from "./Crash.tsx";
 import { Figure } from "./Figure.tsx";
 import { Icon } from "./icons.tsx";
 import { waitingCount } from "./inbox.ts";
@@ -72,9 +73,13 @@ export function ZirmaPanel({ selected, figure, phone, highlighted, view, pageTit
           {t("panel.lastHere", { title: talks.last.title, when: ago(talks.last.updatedAt) })}
         </button>
       )}
-      <Conversation key={selected ?? "new"} id={selected} highlighted={highlighted} slim
-        context={view?.context} suggestions={view?.suggestions ?? []} pageTitle={pageTitle} automationTitle={automationTitle}
-        onEvent={onEvent} onView={onView} onStarted={onStarted} />
+      {/* A conversation that fails to draw takes only itself down: the header above still closes the panel, and
+          another conversation (or a new one) tries again. */}
+      <CrashGuard part="panel" resetKey={selected ?? "new"}>
+        <Conversation key={selected ?? "new"} id={selected} highlighted={highlighted} slim
+          context={view?.context} suggestions={view?.suggestions ?? []} pageTitle={pageTitle} automationTitle={automationTitle}
+          onEvent={onEvent} onView={onView} onStarted={onStarted} />
+      </CrashGuard>
     </aside>
   );
 }

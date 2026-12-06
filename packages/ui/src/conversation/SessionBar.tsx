@@ -15,7 +15,7 @@ export type SessionToolbar = (title: string, usage: ReactNode) => ReactNode;
 
 /** The session toolbar and the everyday header share the conversation's existing usage subscription. */
 export function ConversationHead({ title, detail, sessionToolbar }: { title: string; detail: ConversationDetail | null; sessionToolbar?: SessionToolbar }) {
-  const usages = detail ? Object.values(detail.activity).flat().filter((event) => event.kind === "run.usage").sort((a, b) => a.seq - b.seq) : [];
+  const usages = detail ? Object.values(detail.activity ?? {}).flat().filter((event) => event.kind === "run.usage").sort((a, b) => a.seq - b.seq) : [];
   const usage = usages.at(-1);
   if (sessionToolbar) return sessionToolbar(title, <SessionUsage sample={usage?.payload} />);
   const percent = typeof usage?.payload.percent === "number" ? Math.round(usage.payload.percent) : null;

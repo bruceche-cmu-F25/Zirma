@@ -114,7 +114,7 @@ const PAGES: PageDef[] = [
 /** The pages this home node actually has: the core's, then each module view it offers, in the order the user put
  * them in (Settings → General → Pages), else in registry order. A page keeps its group; the order is within it. */
 export function availablePages(state: StateResponse): PageDef[] {
-  const offered = new Set(Object.entries(state.views).flatMap(([module, views]) => views.map((view) => `${module}.${view.id}`)));
+  const offered = new Set(Object.entries(state.views ?? {}).flatMap(([module, views]) => views.map((view) => `${module}.${view.id}`)));
   const order = state.settings?.pages?.order ?? [];
   const rank = (page: PageDef) => { const index = order.indexOf(page.key); return index < 0 ? order.length + PAGES.indexOf(page) : index; };
   return PAGES.filter((page) => page.key.startsWith("core.") || offered.has(page.key)).sort((a, b) => rank(a) - rank(b));
