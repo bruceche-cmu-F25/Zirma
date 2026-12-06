@@ -1,0 +1,837 @@
+<!doctype html>
+<!--
+  Zirma: the desk of a long-term thing. A prototype for docs/design/one-place.md §5 (v0.3, approved 2026-12-05),
+  grown from bench-sketch.html: Chinese and English, light and dark, three widths, three desks and the overview.
+
+    Open     a desk opens on the piece to go on with: its page is in the middle, at the stop mark. No Start button.
+    Above    the line Zirma wrote when it tidied (last time, since then, next). You can change it; "basis" shows
+             where each sentence comes from.
+    Left     is yours: the goal, the pieces in your hands (tick one when done; one with Zirma's square was handed
+             back to you), the pieces in someone else's hands, and the material.
+    Middle   is the work: your own page (you do, it helps) or the page Zirma handed back (it does, you decide).
+    Right    is Zirma's: what waits on you is pinned on top (the only colour that calls), then what it has in hand,
+             then the conversation. One sentence hands it a piece, or says who you are waiting on.
+    Overview one row per desk with its line, and everything that waits on you pinned on the right.
+
+  The strip on top is the prototype's, not the product's. "Demo" does what needs time in real life: Zirma finishing
+  a piece, and you leaving for five minutes (it tidies, you come back to the overview). "Type one for me" fills the
+  composer with an example sentence. The model's answers are canned.
+-->
+<html lang="zh-CN" data-theme="paper" data-scheme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zirma：桌面</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="tokens.css">
+<style>
+:root { --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Segoe UI", sans-serif; --mono: "SF Mono", ui-monospace, Menlo, monospace; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { height: 100dvh; display: flex; flex-direction: column; background: var(--paper); color: var(--ink); font: 15px/1.6 var(--sans); overflow: hidden; -webkit-font-smoothing: antialiased; }
+button, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; border: 0; background: none; padding: 0; text-align: inherit; }
+svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+:focus-visible { outline: 2px solid var(--alf); outline-offset: 2px; }
+.muted { color: var(--muted); }
+.grow { flex: 1; }
+/* Zirma's square: the wordmark's i-dot, on everything that is Zirma's. */
+.sq { display: inline-block; flex: none; width: 7px; height: 7px; background: var(--alf); transform: rotate(25deg); }
+.dot { flex: none; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--k-solid); }
+.count { display: inline-grid; place-items: center; flex: none; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--warm); color: var(--raise); font: 600 .6875rem/1 var(--mono); }
+
+.proto { flex: none; display: flex; align-items: center; gap: 4px; padding: 6px 10px; background: var(--ink); color: var(--bg); font-size: 12px; white-space: nowrap; overflow-x: auto; scrollbar-width: none; }
+.proto b { padding: 0 6px; }
+.proto .lab { padding: 0 4px 0 10px; opacity: .6; }
+.proto button, .proto a { padding: 2px 8px; border-radius: 6px; color: var(--bg); opacity: .75; text-decoration: none; }
+.proto button:hover, .proto a:hover { opacity: 1; }
+.proto button[aria-pressed="true"] { opacity: 1; background: color-mix(in oklch, var(--bg) 18%, transparent); }
+.proto button.do { opacity: 1; box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--bg) 40%, transparent); }
+
+.stage { flex: 1; min-height: 0; display: flex; justify-content: center; background: var(--paper); }
+.ws { container: ws / inline-size; position: relative; flex: 1; min-width: 0; display: flex; overflow: hidden; background: var(--bg); --dotc: color-mix(in oklch, var(--muted) 28%, transparent); --pw: 348px; }
+.stage[data-size="narrow"] .ws { flex: none; width: 820px; max-width: 100%; box-shadow: 0 0 0 1px var(--line); }
+.stage[data-size="phone"] .ws { flex: none; width: 390px; max-width: 100%; box-shadow: 0 0 0 1px var(--line); }
+
+/* Left: yours */
+.side { flex: none; width: 236px; display: flex; flex-direction: column; gap: 2px; padding: 10px 8px 16px; background: var(--paper); border-right: 1px solid var(--line-soft); overflow-y: auto; }
+.side h3 { margin: 14px 8px 4px; color: var(--muted); font-size: .75rem; font-weight: 500; }
+.side .none { margin: 0 8px; color: var(--muted); font-size: .8125rem; }
+.node { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 28px; padding: 3px 8px; border-radius: 7px; color: var(--copy); font-size: .875rem; }
+button.node:hover { background: var(--wash); }
+.node[aria-current="true"] { background: var(--wash); color: var(--ink); font-weight: 600; }
+.node > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.node svg.i { width: 14px; height: 14px; color: var(--muted); }
+.node .n { flex: none; margin-left: auto; color: var(--muted); font-size: .75rem; font-weight: 400; font-style: normal; white-space: nowrap; }
+.node .n.count { color: var(--raise); font: 600 .6875rem/1 var(--mono); }
+.node .new { flex: none; margin-left: auto; font-style: normal; padding: 0 6px; border-radius: 8px; background: var(--alf-soft); color: var(--alf); font-size: .6875rem; font-weight: 500; }
+.node.back { color: var(--muted); }
+.node.add { color: var(--muted); }
+.node .gotit { flex: none; height: 22px; padding: 0 7px; border-radius: 11px; color: var(--muted); font-size: .75rem; white-space: nowrap; }
+.node .gotit:hover { background: var(--wash); color: var(--ink); }
+.ghd { display: block; width: 100%; margin: 2px 0 0; padding: 8px; border-radius: 9px; }
+.ghd:hover, .ghd[aria-current="true"] { background: var(--wash); }
+.ghd .gn { display: flex; align-items: center; gap: 8px; color: var(--ink); font-size: .9375rem; font-weight: 650; overflow-wrap: anywhere; }
+.ghd .gs { display: block; margin: 2px 0 8px; color: var(--copy); font-size: .8125rem; line-height: 1.45; overflow-wrap: anywhere; }
+.segs { display: flex; gap: 3px; margin-bottom: 6px; }
+.segs i { flex: 1; height: 4px; border-radius: 2px; background: var(--line); }
+.segs i[data-s="done"] { background: var(--muted); }
+.segs i[data-s="here"] { background: var(--alf-solid); }
+.ghd .gp { display: block; color: var(--muted); font-size: .6875rem; overflow-wrap: anywhere; }
+.trow { display: flex; align-items: center; border-radius: 7px; }
+.trow:hover, .trow[aria-current="true"] { background: var(--wash); }
+.tk { flex: none; display: grid; place-items: center; width: 30px; height: 28px; }
+button.tk::before { content: ""; width: 14px; height: 14px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--line); transition: box-shadow .15s, background-color .15s; }
+button.tk:hover::before { box-shadow: inset 0 0 0 1.5px var(--alf); background: var(--alf-soft); }
+.tt { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; min-height: 28px; padding: 3px 8px 3px 0; color: var(--copy); font-size: .875rem; }
+.tt > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tt svg.i { width: 12px; height: 12px; color: var(--muted); }
+.tt em { flex: none; margin-left: auto; font-style: normal; font-size: .6875rem; font-weight: 500; white-space: nowrap; }
+.tt .due { color: var(--muted); }
+.tt .nx { padding: 0 6px; border-radius: 8px; background: var(--alf-soft); color: var(--alf); }
+.tt .due + .nx { margin-left: 0; }
+.trow[aria-current="true"] .tt { color: var(--ink); font-weight: 600; }
+.fold { margin-top: 10px; }
+.fold summary { padding: 3px 8px; color: var(--muted); font-size: .75rem; cursor: pointer; }
+
+/* Middle: the work */
+.main { container: page / inline-size; position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.main::before { content: ""; position: absolute; inset: 0; pointer-events: none; background-image: radial-gradient(circle at 1px 1px, var(--dotc) 1px, transparent 1.4px); background-size: 24px 24px; background-position: 11px 11px; }
+.ptop { position: relative; flex: none; display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 12px 0 20px; }
+.menu { display: none; place-items: center; flex: none; width: 30px; height: 30px; border-radius: 8px; color: var(--copy); }
+.menu:hover { background: var(--wash); }
+.crumb { flex: 1; min-width: 0; color: var(--muted); font-size: .8125rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.talk { flex: none; display: inline-flex; align-items: center; gap: 7px; height: 28px; padding: 0 10px; border-radius: 14px; color: var(--copy); font-size: .8125rem; }
+.talk:hover, .talk[aria-pressed="true"] { background: var(--wash); }
+.scroll { position: relative; flex: 1; min-height: 0; overflow-y: auto; }
+.text { max-width: 720px; margin: 0 auto; padding: 6px 40px 120px; }
+@container page (max-width: 560px) { .text { padding: 6px 18px 120px; } }
+
+/* The line above the page */
+.note { position: relative; margin: 0 0 22px; padding: 9px 10px 8px 32px; border-radius: 12px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line-soft); color: var(--copy); font-size: .875rem; }
+.note > .sq { position: absolute; left: 13px; top: 17px; }
+.nl { margin: 0; overflow-wrap: anywhere; }
+.nl .lb { color: var(--muted); }
+.nrow { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
+.nrow .nl { flex: 1 1 240px; min-width: 0; }
+.nl.next { color: var(--ink); font-weight: 600; }
+.nl.next .lb { font-weight: 400; }
+.nl.next button { display: inline; font-weight: 600; text-decoration: underline; text-decoration-color: color-mix(in oklch, var(--ink) 25%, transparent); text-underline-offset: 3px; }
+.nl.next button:hover { color: var(--alf); text-decoration-color: currentColor; }
+.nl.next[data-done] { color: var(--muted); font-weight: 400; }
+.nacts { display: flex; align-items: center; gap: 2px; margin-left: auto; }
+.tagme { flex: none; padding: 0 6px; border-radius: 8px; background: var(--wash); color: var(--muted); font-size: .6875rem; white-space: nowrap; }
+.nsrc { display: flex; flex-wrap: wrap; gap: 0 14px; margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line-soft); color: var(--muted); font-size: .75rem; }
+.nsrc span { min-width: 0; overflow-wrap: anywhere; }
+.nsrc button { color: var(--copy); text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
+.nsrc button:hover { color: var(--alf); }
+.note textarea { display: block; width: 100%; min-height: 76px; padding: 0; border: 0; outline: none; resize: vertical; background: none; line-height: 1.6; }
+.lite { flex: none; display: inline-flex; align-items: center; height: 24px; padding: 0 8px; border-radius: 12px; color: var(--muted); font-size: .75rem; white-space: nowrap; }
+.lite:hover, .lite[aria-pressed="true"] { background: var(--wash); color: var(--ink); }
+
+.doc h1 { margin: 0 0 14px; font-size: 1.75rem; line-height: 1.25; font-weight: 650; letter-spacing: -.01em; overflow-wrap: anywhere; }
+.doc h2 { margin: 22px 0 6px; font-size: 1.0625rem; font-weight: 650; }
+.doc p { margin: 0 0 10px; overflow-wrap: anywhere; }
+.doc ul { margin: 0 0 10px; padding-left: 22px; }
+.doc li { overflow-wrap: anywhere; }
+.doc .lead { color: var(--copy); font-size: 1.0625rem; }
+.doc .from { display: flex; align-items: baseline; gap: 8px; margin: -6px 0 14px; color: var(--muted); font-size: .8125rem; }
+.doc .from .sq { transform: translateY(-1px) rotate(25deg); }
+.doc .from span { min-width: 0; overflow-wrap: anywhere; }
+.doc .hint { color: var(--muted); font-size: .875rem; }
+.zw { margin: 6px 0 12px; padding: 8px 12px; border-left: 3px solid color-mix(in oklch, var(--alf) 45%, transparent); border-radius: 0 8px 8px 0; background: var(--alf-soft); color: var(--copy); overflow-wrap: anywhere; }
+.zw .tag { display: flex; align-items: center; gap: 7px; color: var(--alf); font-size: .75rem; }
+.zw .tag .sq { width: 6px; height: 6px; }
+.zw ul { margin: 2px 0 0; }
+.stopmark { display: flex; align-items: center; gap: 10px; margin: 14px 0; color: var(--alf); font-size: .75rem; }
+.stopmark::before, .stopmark::after { content: ""; flex: 1; height: 1px; background: color-mix(in oklch, var(--alf) 35%, transparent); }
+.media { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 0 0 14px; padding: 12px 14px; border-radius: 12px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line-soft); }
+.media .ml { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; }
+.media .bar { display: block; height: 4px; margin: 6px 0 4px; border-radius: 2px; background: var(--line-soft); overflow: hidden; }
+.media .bar i { display: block; height: 100%; border-radius: 2px; background: var(--alf); }
+.media small { color: var(--muted); font-size: .75rem; }
+.btn { display: inline-flex; align-items: center; gap: 4px; min-height: 26px; padding: 2px 10px; border-radius: 13px; background: var(--wash); color: var(--ink); font-size: .8125rem; white-space: nowrap; }
+.btn:hover { background: color-mix(in oklch, var(--ink) 10%, var(--wash)); }
+.btn.pri { background: var(--alf-soft); color: var(--alf); }
+.btn.pri:hover { background: color-mix(in oklch, var(--alf) 18%, var(--alf-soft)); }
+.btn svg.i { width: 13px; height: 13px; }
+.state { display: inline-flex; align-items: center; gap: 7px; min-height: 26px; color: var(--copy); font-size: .8125rem; white-space: nowrap; }
+.board { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.col { min-width: 0; padding: 8px; border-radius: 12px; box-shadow: inset 0 0 0 1px var(--line-soft); }
+.col h6 { margin: 0 0 6px; display: flex; justify-content: space-between; gap: 8px; color: var(--muted); font-size: .75rem; font-weight: 500; }
+.col div { margin-bottom: 4px; padding: 5px 8px; border-radius: 8px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line-soft); font-size: .8125rem; overflow-wrap: anywhere; }
+@container page (max-width: 520px) { .board { grid-template-columns: minmax(0, 1fr); } }
+.rline { display: flex; align-items: baseline; gap: 10px; padding: 3px 0; color: var(--copy); font-size: .875rem; }
+.rline .pt { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--line); transform: translateY(-2px); }
+.rline .sq { width: 6px; height: 6px; transform: translateY(-2px) rotate(25deg); }
+.rline span:last-child { min-width: 0; overflow-wrap: anywhere; }
+.rh3 { margin: 14px 0 4px; color: var(--muted); font-size: .75rem; font-weight: 500; }
+/* The page Zirma handed back: one row a role, decided where it is */
+.job { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 16px; align-items: center; padding: 12px 2px; border-top: 1px solid var(--line-soft); }
+.job:last-of-type { border-bottom: 1px solid var(--line-soft); }
+.job h3 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; margin: 0; font-size: .9375rem; font-weight: 650; overflow-wrap: anywhere; }
+.job .score { flex: none; padding: 1px 7px; border-radius: 9px; background: var(--wash); font: 600 .75rem/1.5 var(--mono); }
+.job .meta { color: var(--muted); font-size: .8125rem; overflow-wrap: anywhere; }
+.job .dl { color: var(--now); font-style: normal; }
+.job p { margin: 2px 0 0; color: var(--copy); font-size: .875rem; }
+.job[data-s="skip"] .jm { opacity: .5; }
+.jacts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+@container page (max-width: 520px) { .job { grid-template-columns: minmax(0, 1fr); } }
+.after { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 16px; color: var(--copy); font-size: .875rem; }
+/* The whole picture, as a page */
+.route { list-style: none; margin: 6px 0 16px; padding: 0; }
+.rs { display: flex; align-items: baseline; gap: 12px; padding: 4px 0 4px 3px; color: var(--muted); }
+.rs i { flex: none; width: 10px; height: 10px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--line); }
+.rs[data-s="done"] i { background: var(--muted); box-shadow: none; }
+.rs[data-s="here"] { color: var(--ink); font-weight: 600; }
+.rs[data-s="here"] i { background: var(--alf-solid); box-shadow: 0 0 0 3px var(--alf-soft); }
+.rs[data-s="goal"] { color: var(--ink); }
+.rs[data-s="goal"] i { box-shadow: inset 0 0 0 1.5px var(--ink), inset 0 0 0 3px var(--bg), inset 0 0 0 6px var(--ink); }
+.rs span { min-width: 0; overflow-wrap: anywhere; }
+.rs em { margin-left: 6px; font-style: normal; color: var(--alf); font-size: .75rem; font-weight: 500; white-space: nowrap; }
+.week { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.wds { display: flex; gap: 4px; }
+.wd { display: grid; justify-items: center; align-content: start; gap: 3px; width: 22px; color: var(--muted); font-size: .6875rem; line-height: 1.3; }
+.wd i { width: 10px; height: 10px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--line); }
+.wd[data-s=""] i { width: 4px; height: 4px; margin: 3px; background: var(--line); box-shadow: none; }
+.wd[data-s="done"] i { background: var(--ok); box-shadow: none; }
+.wd[data-s="plan"] i { box-shadow: inset 0 0 0 1.5px var(--copy); }
+.wd[data-today] span { color: var(--now); font-weight: 700; }
+.week b { font: 600 .8125rem var(--mono); }
+.week .muted { min-width: 0; font-size: .8125rem; overflow-wrap: anywhere; }
+/* Overview */
+.ovrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 14px; width: 100%; padding: 12px 4px; border-top: 1px solid var(--line-soft); }
+.ovrow:hover .nm { color: var(--alf); }
+.ovrow .nm { min-width: 0; display: flex; align-items: center; gap: 8px; font-weight: 650; overflow-wrap: anywhere; }
+.ovrow .nr { grid-column: 1 / -1; min-width: 0; color: var(--copy); font-size: .875rem; overflow-wrap: anywhere; }
+.ovrow .nr b { display: block; color: var(--ink); font-weight: 600; }
+.ovfold { margin-top: 8px; padding-top: 10px; border-top: 1px solid var(--line-soft); color: var(--muted); font-size: .875rem; }
+.ovfold summary { cursor: pointer; }
+.ovfold div { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 8px 0 0; }
+
+/* Right: Zirma's */
+.panel { position: relative; flex: none; width: var(--pw); display: flex; flex-direction: column; min-height: 0; background: var(--bg); border-left: 1px solid var(--line-soft); }
+.ws[data-panel="closed"] .panel { display: none; }
+.panel::before { content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none; background: color-mix(in oklab, var(--line-soft) 45%, transparent);
+  --iso: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='41.569' height='24'%3E%3Cpath d='M0 0V24M20.785 0V24M41.569 0V24M0 0L41.569 24M0 24L41.569 0' fill='none' stroke='%23000'/%3E%3C/svg%3E");
+  -webkit-mask: var(--iso) 0 0 / 41.569px 24px repeat; mask: var(--iso) 0 0 / 41.569px 24px repeat; }
+.panel > * { position: relative; z-index: 1; }
+.phead { flex: none; display: flex; align-items: center; gap: 10px; padding: 10px 12px 6px 18px; }
+.fig { display: block; width: 30px; height: 30px; flex: none; }
+.who { flex: 1; min-width: 0; line-height: 1.3; }
+.who b { display: block; font-weight: 600; }
+.who .on { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: .75rem; }
+.who .on span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.who .on .dot { width: 6px; height: 6px; }
+.pclose { display: none; place-items: center; flex: none; width: 30px; height: 30px; border-radius: 8px; color: var(--muted); }
+.pclose:hover { background: var(--wash); color: var(--ink); }
+.pins { flex: none; max-height: 56%; overflow-y: auto; padding: 2px 14px 0; }
+.pins h4 { display: flex; align-items: center; gap: 6px; margin: 8px 4px 6px; color: var(--ink); font-size: .8125rem; font-weight: 600; }
+.pc { margin-bottom: 8px; padding: 10px 12px; border-radius: 12px; background: color-mix(in oklch, var(--warm) 9%, var(--raise)); box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--warm) 34%, transparent); font-size: .875rem; overflow-wrap: anywhere; }
+.pc .from { display: flex; align-items: center; gap: 6px; margin-bottom: 2px; color: var(--muted); font-size: .75rem; }
+.pc .acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
+.opt { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 8px; padding-top: 8px; border-top: 1px solid color-mix(in oklch, var(--warm) 22%, transparent); }
+.opt span { flex: 1 1 150px; min-width: 0; }
+.opt small { display: block; color: var(--muted); font-size: .75rem; }
+.doing { flex: none; padding: 0 14px 2px; }
+.doing h4 { margin: 8px 4px 2px; color: var(--muted); font-size: .75rem; font-weight: 500; }
+.zrow { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; padding: 3px 4px; color: var(--copy); font-size: .8125rem; }
+.zrow svg.i { width: 13px; height: 13px; color: var(--muted); transform: translateY(2px); }
+.zrow .run { flex: none; width: 7px; height: 7px; margin: 0 3px; border-radius: 50%; background: var(--alf-solid); animation: pulse 1.8s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .zrow .run { animation: none; } }
+.zrow span { flex: 1 1 120px; min-width: 0; overflow-wrap: anywhere; }
+.zrow small { margin-left: auto; color: var(--muted); font-size: .75rem; }
+.turns { flex: 1; min-height: 60px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; margin-top: 6px; padding: 10px 18px 12px; border-top: 1px solid var(--line-soft); }
+.turns > :first-child { margin-top: auto; }
+.turn { min-width: 0; overflow-wrap: anywhere; }
+.turn.me { align-self: flex-end; max-width: 88%; padding: 6px 12px; border-radius: 14px; background: var(--wash); color: var(--copy); }
+.turn.z.aside { color: var(--muted); font-size: .875rem; }
+.turn.r { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; color: var(--copy); font-size: .875rem; }
+.turn.r .sq { transform: translateY(-1px) rotate(25deg); }
+.turn.r span { flex: 1 1 180px; min-width: 0; }
+.composer { flex: none; display: flex; align-items: flex-end; gap: 6px; margin: 8px 12px 14px; padding: 8px 8px 8px 12px; border-radius: 16px; background: var(--raise); box-shadow: 0 1px 2px #0000000a, inset 0 0 0 1px var(--line); }
+.composer textarea { flex: 1; min-width: 0; min-height: 24px; max-height: 120px; resize: none; border: 0; outline: none; background: none; padding: 2px 0; line-height: 1.5; }
+textarea::placeholder { color: var(--muted); }
+.send { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 14px; background: var(--alf-solid); color: var(--on-alf); }
+.toast { position: absolute; left: 50%; bottom: 22px; z-index: 50; transform: translateX(-50%); width: max-content; max-width: calc(100% - 32px); padding: 8px 14px; border-radius: 12px; background: var(--ink); color: var(--bg); font-size: .8125rem; box-shadow: var(--shadow); }
+.scrim { display: none; position: absolute; inset: 0; z-index: 29; background: color-mix(in oklch, var(--ink) 16%, transparent); cursor: default; }
+.bubble { position: absolute; right: 14px; bottom: 18px; z-index: 6; display: none; place-items: center; width: 48px; height: 48px; border-radius: 24px; background: var(--raise); box-shadow: 0 6px 20px #0000002a, inset 0 0 0 1px var(--line-soft); }
+.bubble svg { width: 30px; height: 30px; }
+.bubble .count { position: absolute; top: -3px; right: -3px; }
+
+/* A narrow window: the left side is a drawer, Zirma slides over the page */
+@container ws (max-width: 900px) {
+  .ws > .side { display: none; }
+  .ws[data-drawer="open"] > .side { display: flex; position: absolute; top: 0; bottom: 0; left: 0; z-index: 36; width: min(284px, 84%); box-shadow: 0 10px 40px #00000030; }
+  .ws[data-drawer="open"] > .scrim { display: block; z-index: 35; }
+  .menu { display: grid; }
+  .ptop { padding-left: 8px; }
+  .panel { position: absolute; top: 0; right: 0; bottom: 0; z-index: 30; width: min(var(--pw), 100%); box-shadow: -10px 0 40px #00000022; }
+  .ws[data-panel="open"] > .scrim { display: block; }
+  .pclose { display: grid; }
+}
+/* A phone: Zirma takes the screen, and its figure opens it */
+@container ws (max-width: 560px) {
+  .panel { width: 100%; border-left: 0; box-shadow: none; }
+  .ptop .talk { display: none; }
+  .ws[data-panel="closed"] .bubble { display: grid; }
+}
+</style>
+</head>
+<body>
+<div class="proto" id="proto"></div>
+<div class="stage" id="stage" data-size="wide">
+  <div class="ws" id="ws" data-panel="open" data-drawer="closed">
+    <nav class="side" id="side"></nav>
+    <div class="main">
+      <div class="ptop" id="ptop"></div>
+      <div class="scroll" id="scroll"><div class="text" id="view"></div></div>
+    </div>
+    <button class="scrim" data-act="shut" tabindex="-1" aria-hidden="true"></button>
+    <section class="panel" id="panel">
+      <div class="phead"><svg viewBox="0 0 120 120" class="fig" id="fig" aria-hidden="true"></svg><div class="who"><b>Zirma</b><div class="on" id="on"></div></div><button class="pclose" data-act="panel" id="pclose"><svg class="i" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></svg></button></div>
+      <div class="pins" id="pins"></div>
+      <div class="doing" id="doing"></div>
+      <div class="turns" id="turns"></div>
+      <form class="composer" id="composer"><textarea id="input" rows="1"></textarea><button class="send" type="submit" id="send"><svg class="i" viewBox="0 0 16 16"><path d="M8 13V3M3.5 7.5L8 3l4.5 4.5"/></svg></button></form>
+    </section>
+    <button class="bubble" data-act="panel" id="bubble"><svg viewBox="0 0 120 120" id="fig2" aria-hidden="true"></svg><span id="bubblen"></span></button>
+    <div id="toast"></div>
+  </div>
+</div>
+
+<script type="module">
+import { createFigure } from "./figure.js";
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const I = {
+  back: '<svg class="i" viewBox="0 0 16 16"><path d="M10 3.5L5.5 8 10 12.5"/></svg>',
+  page: '<svg class="i" viewBox="0 0 16 16"><path d="M4 2.5h5l3 3v8H4z"/><path d="M9 2.5v3h3"/></svg>',
+  grid: '<svg class="i" viewBox="0 0 16 16"><rect x="2.5" y="3" width="11" height="10" rx="1.5"/><path d="M2.5 6.5h11M6.5 6.5V13"/></svg>',
+  clock: '<svg class="i" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="M8 5v3.2l2 1.3"/></svg>',
+  ext: '<svg class="i" viewBox="0 0 16 16"><path d="M6.5 3.5h-3v9h9v-3"/><path d="M9 2.5h4.5V7M13.5 2.5L7.5 8.5"/></svg>',
+  wait: '<svg class="i" viewBox="0 0 16 16"><path d="M4.5 2.5h7M4.5 13.5h7M5.5 2.5V5L8 8l2.5-3V2.5M5.5 13.5V11L8 8l2.5 3v2.5"/></svg>',
+  menu: '<svg class="i" viewBox="0 0 16 16"><path d="M3 4.5h10M3 8h10M3 11.5h10"/></svg>',
+  plus: '<svg class="i" viewBox="0 0 16 16"><path d="M8 3.5v9M3.5 8h9"/></svg>',
+};
+let L = "zh", scheme = "light", size = "wide";
+/* A text is [Chinese, English], or a plain string the user typed. */
+const tx = (v) => (Array.isArray(v) ? v[L === "zh" ? 0 : 1] : v ?? "");
+const pair = (v) => (Array.isArray(v) ? v : [v, v]);
+const q2 = (v) => { const [a, b] = pair(v); return [`「${a}」`, `"${b}"`]; };
+
+const UI = {
+  zh: {
+    proto: "桌面", lang: "语言", look: "外观", light: "浅", dark: "深", width: "宽度", wide: "宽", narrow: "窄", phone: "手机",
+    demo: "演示", finish: "它干完一件", leave: "离开再回来", say: "替我打一句", reset: "重来", sketch: "草图",
+    goals: "目标", newGoal: "新目标", paused: "停下的 1", pausedRow: "学吉他 · 10 月停下", resume: "接着做",
+    todo: "要做的", others: "等别人", mat: "资料", next: "接着", tick: "做完了", got: "回了", noMine: "你手上没有活。",
+    days: (n) => (n ? `${n} 天` : "今天起"), fresh: "新",
+    wait: "等你", doing: "在办", onDesk: "在桌上", putOn: "摆到桌上", see: "去看看", ok: "知道了", show: "看看", none: "都不要", pick: "要这一门",
+    last: "上次", since: "这期间，", nextL: "接着：", ask: "问你一句：", stopS: "。", basis: "依据", edit: "改", save: "保存", cancel: "取消", edited: "你改过", doneTag: "（做完了）",
+    noteBy: "Zirma 收拾时写的，你能改", stop: "你上次停在这里",
+    ph: "说一句，或者交给 Zirma 一件事", send: "发送", close: "关上", menu: "这张桌子上的东西", zirma: "打开 Zirma",
+    apply: "投", skip: "不投", applying: "Zirma 在投", skipped: "不投", change: "改", allDone: "都定了。", nextPiece: "下一件：",
+    undo: "撤回", brief: "全貌", why: "为什么", route: "路线", here: "你在这", week: "这一周", thisWeek: "这周", earlier: "上周",
+    all: "所有目标", empty: "这一页还是空的。写点什么，或者在右边问 Zirma。", stopAt: (a, n) => `停在 ${a}，共 ${n}`, resumeMedia: "接着看",
+    wd: ["一", "二", "三", "四", "五", "六", "日"], sep: "；", srcPage: "页", srcTodo: "待办", srcRec: "记录",
+    notHere: "原型里没做这一步", ovTalk: "原型里只做了桌子里面的对话", noRun: "它手上没有在办的活。先交给它一件：说一句「帮我……」",
+    tidied: (n) => `你离开了五分钟。Zirma 收拾了 ${n} 张桌子。`, noTidy: "这期间什么都没发生，Zirma 没有收拾。",
+    canned: "（原型里它不会真的回答。真的 Zirma 会在这里答你；说定的事当场落到页上，带一条能撤回的回执。）",
+    tonight: "今晚 9 点前", youAsked: "你刚交的",
+  },
+  en: {
+    proto: "The desk", lang: "Language", look: "Look", light: "Light", dark: "Dark", width: "Width", wide: "Wide", narrow: "Narrow", phone: "Phone",
+    demo: "Demo", finish: "It finishes one", leave: "Leave and come back", say: "Type one for me", reset: "Reset", sketch: "Sketch",
+    goals: "Goals", newGoal: "New goal", paused: "Paused 1", pausedRow: "Learn guitar · paused in October", resume: "Pick up",
+    todo: "To do", others: "With others", mat: "Material", next: "Next", tick: "Done", got: "Back", noMine: "Nothing in your hands.",
+    days: (n) => (n ? `${n}d` : "today"), fresh: "New",
+    wait: "Waiting on you", doing: "In hand", onDesk: "On the desk", putOn: "Put it on the desk", see: "Take a look", ok: "Got it", show: "Show me", none: "Neither", pick: "This one",
+    last: "Last time", since: "Since then, ", nextL: "Next: ", ask: "A question: ", stopS: ". ", basis: "Basis", edit: "Edit", save: "Save", cancel: "Cancel", edited: "Edited by you", doneTag: " (done)",
+    noteBy: "Written by Zirma when it tidied. You can change it", stop: "You stopped here",
+    ph: "Say something, or hand Zirma a piece", send: "Send", close: "Close", menu: "What is on this desk", zirma: "Open Zirma",
+    apply: "Apply", skip: "Skip", applying: "Zirma is applying", skipped: "Skipped", change: "Change", allDone: "All decided.", nextPiece: "Next piece:",
+    undo: "Undo", brief: "The whole picture", why: "Why", route: "Route", here: "you are here", week: "This week", thisWeek: "This week", earlier: "Last week",
+    all: "All goals", empty: "This page is still empty. Write something, or ask Zirma on the right.", stopAt: (a, n) => `Stopped at ${a} of ${n}`, resumeMedia: "Keep watching",
+    wd: ["M", "T", "W", "T", "F", "S", "S"], sep: "; ", srcPage: "Page", srcTodo: "To-do", srcRec: "Record",
+    notHere: "Not built in the prototype", ovTalk: "The prototype only talks inside a desk", noRun: "It has nothing in hand. Hand it a piece first: say \"Help me …\"",
+    tidied: (n) => `You were away five minutes. Zirma tidied ${n} ${n === 1 ? "desk" : "desks"}.`, noTidy: "Nothing happened meanwhile, so Zirma did not tidy.",
+    canned: "(The prototype does not really answer. The real Zirma answers here; what you settle lands on the page at once, with a receipt you can undo.)",
+    tonight: "by 9 tonight", youAsked: "you just asked",
+  },
+};
+const t = () => UI[L];
+
+/* Sentences typed for you by the strip: hand over a piece, say who you wait on, ask or add. */
+const SAY = {
+  ml: [["帮我找两道链式法则的练习题", "Help me find two practice problems on the chain rule"], ["在等助教回邮件", "Waiting on the TA to answer my email"], ["梯度消失是怎么回事？", "What is a vanishing gradient?"]],
+  job: [["帮我查查 E 公司的团队在做什么", "Help me look up what the team at Company E is building"], ["在等 F 公司的 HR 回电话", "Waiting on Company F's HR to call back"], ["更新领英的简介", "Update my LinkedIn summary"]],
+  zr: [["帮我把发布说明起个草稿", "Help me draft the release notes"], ["在等设计师给图标", "Waiting on the designer for the icon"], ["把安装说明读一遍", "Read through the install guide"]],
+};
+
+const seed = () => ({
+  view: "goal", goal: "ml", on: "p34", panel: size === "wide" ? "open" : "closed", drawer: false, n: 0, said: 0,
+  src: false, edit: false, undo: null,
+  goals: {
+    ml: {
+      k: "violet", name: ["学机器学习", "Learn machine learning"], line: ["半年后能自己训一个小模型", "Train a small model on my own in six months"],
+      segs: ["done", "here", "", "", ""], cap: ["在第 3 章 · 第 6 周，共 26 周", "Chapter 3 · week 6 of 26"],
+      why: ["工作里越来越多地用到模型。我想知道它们到底怎么工作，不再只会调接口。", "Models show up in more and more of my work. I want to know how they really work, not only call an API."],
+      route: [["done", ["第 1–2 章：打基础", "Chapters 1–2: the basics"]], ["here", ["第 3 章：反向传播", "Chapter 3: backpropagation"]], ["", ["第 4 章：优化器", "Chapter 4: optimizers"]], ["", ["自己训一个字符级的小模型", "Train a small character-level model"]], ["goal", ["能自己训一个小模型", "Able to train a small model on my own"]]],
+      week: ["", "done", "done", "done", "", "plan", "plan"], weekCount: "3/4", weekNote: ["周二、三、四、六晚 8 点 · 周日回顾", "Tue, Wed, Thu and Sat at 20:00 · review on Sunday"],
+      note: {
+        when: ["周四晚", "Thursday evening"], nextId: "p34",
+        last: ["你在「§3.4 反向传播」读到第二段，链式法则为什么从后往前乘还没想通", "you stopped at the second paragraph of \"§3.4 Backpropagation\", still unsure why the chain rule multiplies from the back"],
+        since: ["Zirma 写了一段讲解，放在你停下的地方下面", "Zirma wrote an explainer and put it right below where you stopped"],
+        next: ["读完这一节，做后面两道习题", "Finish this section, then the two exercises after it"],
+        src: [["last", "page", "p34"], ["since", "page", "p34"], ["next", "todo", "p34"]],
+      },
+      mine: [{ id: "p34", title: ["§3.4 反向传播", "§3.4 Backpropagation"] }, { id: "ex", title: ["第 3 章习题", "Chapter 3 exercises"] }, { id: "v2", title: ["回看第 2 讲", "Rewatch lecture 2"], ext: true }],
+      others: [],
+      zirma: [{ id: "weekly", kind: "sched", title: ["每周一找新材料", "Looks for new material every Monday"], when: ["下次 12 月 7 日", "next on Dec 7"] }],
+      wait: [{ id: "courses", text: ["找到 2 门讲反向传播的课，要哪一门？", "Found 2 courses on backpropagation. Which one?"], opts: [
+        [["一门 2 小时的视频课", "A 2-hour video course"], ["从零写一个小的自动求导，边写边讲", "Builds a tiny autograd from scratch, explaining as it goes"]],
+        [["一本书的第 6 章", "Chapter 6 of a book"], ["偏数学，一步步推导", "More math, derived step by step"]]] }],
+      mat: [{ id: "chain", title: ["讲解：链式法则", "Explainer: the chain rule"], fresh: true }, { id: "gd", title: ["讲解：梯度下降", "Explainer: gradient descent"] }, { id: "q", title: ["卡住的问题", "Where I got stuck"], n: 3 }, { id: "tbl", title: ["材料", "Sources"], n: 10, icon: "grid" }, { id: "rec", title: ["记录", "Record"], icon: "clock" }],
+      stages: [[["在看", "Reading"], [["课程第 3 讲", "Course lecture 3"], ["书的第 3 章", "Book chapter 3"]]], [["想看", "To read"], [["课程第 4 讲", "Course lecture 4"], ["课程第 5 讲", "Course lecture 5"], ["一篇讲 Adam 的文章", "An article on Adam"], ["一个讲反向传播的动画视频", "An animated video on backpropagation"], ["书的第 6 章", "Book chapter 6"]]], [["看完", "Finished"], [["课程第 1 讲", "Course lecture 1"], ["课程第 2 讲", "Course lecture 2"], ["给我讲讲这个领域", "Tell me about this field"]]]],
+      rec: [[1, ["写了「链式法则」的讲解", "Wrote the explainer on the chain rule"]], [0, ["看完第 2 章", "Finished chapter 2"]], [1, ["周一找到 2 门课", "Found 2 courses on Monday"]], [0, ["问了 4 个问题", "Asked 4 questions"]]],
+      recOld: [[0, ["第 1 章做完", "Finished chapter 1"]]],
+      turns: [{ who: "me", text: ["链式法则那里我还是不太懂", "I still do not get the chain rule part"] }, { who: "z", text: ["我写了一段讲它，放在你停下的地方下面了。", "I wrote a short explainer and put it right below where you stopped."] }],
+      log: [], sat: "p34",
+      pages: {
+        p34: { title: ["§3.4 反向传播", "§3.4 Backpropagation"], stop: 1, body: [
+          { p: ["前向传播把输入一层一层算到输出，得到损失。反向传播回答的是另一个问题：每个参数动一点，损失会变多少。", "The forward pass carries the input layer by layer to the output and gives a loss. Backpropagation answers a different question: if each parameter moves a little, how much does the loss change?"] },
+          { p: ["关键是链式法则：如果 y 依赖 u，u 依赖 x，那么 dy/dx = dy/du · du/dx。网络里每一层都是这样一环套一环。", "The key is the chain rule: if y depends on u and u depends on x, then dy/dx = dy/du · du/dx. Every layer of a network is one more link in that chain."] },
+          { z: ["把它想成往回传话：最后一层先算出「损失对我有多敏感」，乘上自己那一环，交给前一层。每一层只做一次乘法，所以从后往前算最省。", "Think of it as passing a message backwards: the last layer works out how sensitive the loss is to it, multiplies by its own link, and hands that to the layer before. Each layer multiplies once, which is why starting from the back is cheapest."], tag: ["Zirma 写的讲解 · 你周四问的", "Zirma's explainer · you asked on Thursday"] },
+          { p: ["这样，每个参数的梯度都能用后面那一层已经算好的结果，再乘一步得到。", "So every parameter's gradient comes from what the next layer has already worked out, times one more step."] },
+          { h: ["习题", "Exercises"] },
+          { li: [["3.4.1 对一个两层的网络，手写出每个参数的梯度。", "3.4.1 For a two-layer network, write out the gradient of every parameter by hand."], ["3.4.2 把激活函数换成 ReLU，再写一遍。", "3.4.2 Swap the activation for ReLU and write it again."]] },
+        ] },
+        ex: { title: ["第 3 章习题", "Chapter 3 exercises"], body: [{ p: ["3.1 到 3.3 的六道题。3.4 的两道在那一节的页里。", "Six problems from 3.1 to 3.3. The two for 3.4 are on that section's page."] }, { li: [["3.1.1 手算一次前向传播", "3.1.1 Work one forward pass by hand"], ["3.2.1 画出两层网络的计算图", "3.2.1 Draw the computation graph of a two-layer network"], ["3.3.2 交叉熵对输出的导数", "3.3.2 The derivative of cross-entropy with respect to the output"]] }] },
+        v2: { title: ["回看第 2 讲", "Rewatch lecture 2"], body: [{ media: { label: ["第 2 讲：梯度下降", "Lecture 2: gradient descent"], at: "18:40", len: "52:10", pct: 36 } }, { h: ["看的时候记的", "Notes while watching"] }, { p: ["学习率太大会来回跳，太小走得慢。", "Too large a learning rate bounces around; too small is slow."] }] },
+        chain: { title: ["讲解：链式法则", "Explainer: the chain rule"], from: ["Zirma 写的 · 周四", "Written by Zirma · Thursday"], body: [{ p: ["一句话：一层套一层的函数，总的变化率等于每一环变化率的乘积。", "In one line: for functions nested in each other, the overall rate of change is the product of each link's rate."] }, { p: ["为什么会有它：网络是很多层函数套在一起的。想知道最里面的一个参数怎么影响最外面的损失，只能一环一环乘过去。", "Why it exists: a network is many functions nested together. To know how an innermost parameter moves the outermost loss, you multiply link by link."] }, { p: ["现在在哪用：所有深度学习框架的自动求导，做的就是这件事。", "Where it is used now: automatic differentiation in every deep learning framework does exactly this."] }] },
+        gd: { title: ["讲解：梯度下降", "Explainer: gradient descent"], from: ["Zirma 写的 · 上周", "Written by Zirma · last week"], body: [{ p: ["一句话：顺着损失下降最快的方向，每次走一小步。", "In one line: take a small step each time in the direction the loss falls fastest."] }] },
+        q: { title: ["卡住的问题", "Where I got stuck"], body: [{ li: [["为什么要从后往前算？（已答，在 §3.4 里）", "Why compute from the back? (answered, in §3.4)"], ["梯度消失是怎么回事？", "What is a vanishing gradient?"], ["批量大小怎么选？", "How do I choose a batch size?"]] }] },
+        tbl: { title: ["材料", "Sources"], body: [{ board: true }] },
+        rec: { title: ["记录", "Record"], body: [{ rec: true }] },
+      },
+    },
+    job: {
+      k: "blue", name: ["求职", "Job search"], line: ["三月前拿到一个做 agent 产品的 offer", "An offer on an agent product team by March"],
+      cap: ["投了 8 家 · 面试中 2", "8 applied · 2 interviewing"],
+      why: ["想做离用户近的 agent 产品，不只是调模型。", "I want to build agent products close to their users, not only call models."],
+      route: [["done", ["简历和作品集改好", "Résumé and portfolio in shape"]], ["here", ["每天看新职位，每周投 3 到 5 家", "Look at new roles daily, apply to 3–5 a week"]], ["", ["进 2 个以上终面", "Reach two or more final rounds"]], ["goal", ["拿到 offer", "Get the offer"]]],
+      note: {
+        when: ["昨天早上", "yesterday morning"], nextId: "scan",
+        last: ["你定了昨天扫到的职位，投了 2 家", "you decided yesterday's scan and applied to 2"],
+        since: ["Zirma 今早扫到 3 个过 80 分的职位，有一个 12 月 7 日截止", "Zirma found 3 roles scoring over 80 this morning, and one closes on Dec 7"],
+        next: ["定今天扫到的 3 个职位", "Decide today's 3 scanned roles"],
+        src: [["last", "rec", "rec"], ["since", "page", "scan"], ["next", "page", "scan"]],
+      },
+      jobs: [
+        { id: "e", co: ["E 公司", "Company E"], role: ["Agent 产品工程师", "Agent product engineer"], where: ["远程", "Remote"], score: 92, due: ["12 月 7 日截止", "closes Dec 7"], why: ["要做过 agent 工具调用的人；你的开源项目正好对得上。", "Wants someone who has built agent tool use; your open-source project fits."] },
+        { id: "f", co: ["F 公司", "Company F"], role: ["应用 AI 工程师", "Applied AI engineer"], where: ["上海", "Shanghai"], score: 88, why: ["技术栈一样（TypeScript、SQLite）；要求 3 年经验，你是 2 年。", "Same stack (TypeScript, SQLite); asks for 3 years, you have 2."] },
+        { id: "g", co: ["G 公司", "Company G"], role: ["开发者体验工程师", "Developer experience engineer"], where: ["远程", "Remote"], score: 83, why: ["偏文档和示例，写代码少一些。", "Leans toward docs and samples, with less coding."] },
+      ],
+      mine: [{ id: "prep", title: ["准备 B 公司二面", "Prep: Company B, round two"], due: ["12/10", "Dec 10"] }, { id: "cv", title: ["更新简历里的项目经历", "Update the projects on my résumé"] }],
+      others: [{ id: "d", title: ["D 公司回信", "Reply from Company D"], days: 6 }, { id: "ref", title: ["内推人回话", "Word from the referrer"], days: 2 }],
+      zirma: [{ id: "daily", kind: "sched", title: ["每天早上 8 点扫新职位", "Scans new roles daily at 8:00"], when: ["下次明早", "next tomorrow"] }, { id: "prepB", kind: "run", title: ["备 B 公司二面的材料", "Preparing material for Company B, round two"], when: ["你昨天交的 · 今晚好", "you asked yesterday · ready tonight"] }],
+      wait: [],
+      mat: [{ id: "tbl", title: ["投递表", "Applications"], n: 8, icon: "grid" }, { id: "cvp", title: ["简历（12 月版）", "Résumé (December)"] }, { id: "rec", title: ["记录", "Record"], icon: "clock" }],
+      stages: [[["投了", "Applied"], [["A 公司", "Company A"], ["C 公司", "Company C"], ["H 公司", "Company H"], ["I 公司", "Company I"], ["J 公司", "Company J"]]], [["面试中", "Interviewing"], [["B 公司 · 二面 12 月 10 日", "Company B · round two on Dec 10"], ["K 公司 · 一面过了", "Company K · passed round one"]]], [["等回信", "Waiting"], [["D 公司 · 6 天", "Company D · 6 days"]]]],
+      rec: [[1, ["今早扫了 41 个新职位，3 个过 80 分", "Scanned 41 new roles this morning; 3 scored over 80"]], [0, ["昨天投了 2 家", "Applied to 2 yesterday"]], [1, ["周三把 B 公司的一面记进了投递表", "Logged the Company B first round in Applications on Wednesday"]]],
+      recOld: [[0, ["简历改到 12 月版", "Brought the résumé up to its December version"]]],
+      turns: [{ who: "z", text: ["今早扫了 41 个新职位，3 个过 80 分，放到桌上了。E 公司那个 12 月 7 日截止。", "I scanned 41 new roles this morning; 3 scored over 80 and are on your desk. The one at Company E closes on Dec 7."] }],
+      log: [], sat: null,
+      pages: {
+        scan: { title: ["今天扫到的 3 个职位", "3 roles from today's scan"], from: ["Zirma 交回来的 · 今早 8:02 扫了 41 个新职位，3 个过 80 分", "Handed back by Zirma · 41 new roles scanned at 8:02 this morning, 3 scored over 80"], body: [{ hint: ["投的话，发出去的是：简历（12 月版）和一段自荐。", "If you apply, what goes out is the résumé (December) and a short intro."] }, { jobs: true }] },
+        prep: { title: ["准备 B 公司二面", "Prep: Company B, round two"], body: [
+          { p: ["12 月 10 日 14:00，视频，两位面试官。", "Dec 10 at 14:00, on video, two interviewers."] },
+          { h: ["上次没答好的", "What went badly last time"] },
+          { li: [["讲一个你砍掉功能的例子", "Tell us about a feature you cut"], ["怎么衡量 agent 做得好不好", "How do you measure whether an agent did well"]] },
+          { h: ["我想问他们的", "What I want to ask them"] },
+          { li: [["团队怎么决定做什么、不做什么", "How the team decides what to build and what to leave out"]] },
+        ] },
+        cv: { title: ["更新简历里的项目经历", "Update the projects on my résumé"], body: [{ p: ["简历（12 月版）里，项目经历还是 10 月写的。", "In the December résumé, the projects section was still written in October."] }] },
+        cvp: { title: ["简历（12 月版）", "Résumé (December)"], body: [{ p: ["两页。上一次改动：12 月 1 日。", "Two pages. Last changed on Dec 1."] }] },
+        tbl: { title: ["投递表", "Applications"], body: [{ board: true }] },
+        rec: { title: ["记录", "Record"], body: [{ rec: true }] },
+      },
+    },
+    zr: {
+      k: "teal", name: ["做 Zirma", "Build Zirma"], line: ["一月发出第一个公开版本", "Ship the first public release in January"],
+      cap: ["这周合了 6 个 PR", "6 PRs merged this week"],
+      why: ["想要一个真的替我扛事、又让我说了算的助手，也给别人用。", "I want an assistant that really carries things for me while I stay in charge, and that others can use too."],
+      route: [["done", ["日常的页面", "The everyday pages"]], ["here", ["长期的事：一张桌子", "Long-term things: a desk"]], ["", ["安装和第一次打开", "Install and first run"]], ["goal", ["第一个公开版本", "The first public release"]]],
+      note: {
+        when: ["昨晚", "last night"], nextId: "proto",
+        last: ["你写完了「一个地方」的设计，定了先做回路", "you finished the \"One place\" design and decided to build the loop first"],
+        since: ["收拾的回路做完了，测试都过，等你定", "the tidy loop got built, its tests pass, and it waits on you"],
+        next: ["看桌面的原型", "Review the desk prototype"],
+        src: [["last", "page", "design"], ["since", "rec", "rec"], ["next", "todo", "proto"]],
+      },
+      mine: [{ id: "proto", title: ["看桌面的原型", "Review the desk prototype"] }, { id: "notes", title: ["写发布说明", "Write the release notes"] }],
+      others: [], zirma: [],
+      wait: [{ id: "pr", text: ["收拾的回路做完了，测试都过。合并吗？", "The tidy loop is built and its tests pass. Merge it?"], yn: [["合并", "Merge"], ["先不", "Not yet"]], said: [["合并了「收拾的回路」", "Merged the tidy loop"], ["「收拾的回路」先不合并", "The tidy loop stays unmerged for now"]] }],
+      mat: [{ id: "design", title: ["设计：一个地方", "Design: One place"] }, { id: "rec", title: ["记录", "Record"], icon: "clock" }],
+      rec: [[1, ["做完了收拾的回路，测试都过", "Built the tidy loop; its tests pass"]], [0, ["写完「一个地方」的设计", "Finished the \"One place\" design"]]],
+      recOld: [[0, ["合了 6 个 PR", "Merged 6 PRs"]]],
+      turns: [{ who: "z", text: ["收拾的回路做完了。要你定的在上面。", "The tidy loop is built. What needs your call is pinned above."] }],
+      log: [], sat: null,
+      pages: {
+        proto: { title: ["看桌面的原型", "Review the desk prototype"], body: [{ p: ["打开一张桌子，看三样：", "Open a desk and check three things:"] }, { li: [["坐下就知道从哪开始吗", "Do I know where to start the moment I sit down"], ["等我的那几条看得见吗", "Can I see what waits on me"], ["离开再回来，近况写得对吗", "After I leave and come back, is the line right"]] }] },
+        design: { title: ["设计：一个地方", "Design: One place"], body: [{ p: ["每件长期的事一张桌子，Zirma 替你收拾。最小的单位是一次交接。", "A desk for every long-term thing, kept ready by Zirma. The smallest unit is a handoff."] }] },
+        rec: { title: ["记录", "Record"], body: [{ rec: true }] },
+      },
+    },
+  },
+});
+let S = seed();
+const G = () => S.goals[S.goal];
+
+/* The hands, read from what is on the desk. */
+const left = (g) => (g.jobs ? g.jobs.filter((j) => !j.s).length : 0);
+function waitsOf(g) {
+  const n = left(g);
+  return [...(n ? [{ id: "scan", page: "scan", text: [`${n} 个新职位过了 80 分，等你定。有一个 12 月 7 日截止。`, `${n} new ${n === 1 ? "role" : "roles"} scored over 80 and ${n === 1 ? "waits" : "wait"} on you. One closes on Dec 7.`] }] : []), ...g.wait];
+}
+const mineOf = (g) => [...(left(g) ? [{ id: "scan", title: g.pages.scan.title, z: true }] : []), ...g.mine];
+const matOf = (g) => [...(g.jobs && !left(g) ? [{ id: "scan", title: g.pages.scan.title }] : []), ...g.mat];
+const zirmaOf = (g) => [...g.zirma, ...(g.jobs ?? []).filter((j) => j.s === "apply").map((j) => ({ id: "ap" + j.id, kind: "run", title: [`投 ${j.co[0]}`, `Applying to ${j.co[1]}`], when: ["在投", "sending"] }))];
+const landing = (g) => { const m = mineOf(g); return (m.find((x) => x.id === g.note.nextId) ?? m[0])?.id ?? "brief"; };
+const titleOf = (g, id) => g.pages[id]?.title ?? [...mineOf(g), ...g.mat].find((x) => x.id === id)?.title ?? "";
+
+function toast(text) { $("toast").innerHTML = `<div class="toast" role="status">${esc(text)}</div>`; clearTimeout(toast.t); toast.t = setTimeout(() => { $("toast").innerHTML = ""; }, 2600); }
+
+function render() {
+  const T = t(), root = document.documentElement;
+  root.dataset.scheme = scheme; root.lang = L === "zh" ? "zh-CN" : "en";
+  document.title = L === "zh" ? "Zirma：桌面" : "Zirma: the desk";
+  $("stage").dataset.size = size;
+  $("ws").dataset.panel = S.panel; $("ws").dataset.drawer = S.drawer ? "open" : "closed";
+  $("proto").innerHTML = protoHTML();
+  $("side").innerHTML = S.view === "ov" ? sideOv() : sideGoal();
+  const g = G(), all = Object.values(S.goals).reduce((n, x) => n + waitsOf(x).length, 0), mineN = S.view === "ov" ? all : waitsOf(g).length;
+  const crumb = S.view === "ov" ? T.goals : `${tx(g.name)} › ${S.on === "brief" ? T.brief : tx(titleOf(g, S.on))}`;
+  $("ptop").innerHTML = `<button class="menu" data-act="drawer" aria-label="${T.menu}" title="${T.menu}">${I.menu}</button><div class="crumb">${esc(crumb)}</div>`
+    + `<button class="talk" data-act="panel" aria-pressed="${S.panel === "open"}"><i class="sq"></i>Zirma${S.panel === "closed" && mineN ? `<span class="count">${mineN}</span>` : ""}</button>`;
+  const sc = $("scroll"), key = S.view + S.goal + S.on, top = sc.scrollTop;
+  $("view").innerHTML = S.view === "ov" ? vOv() : vDesk();
+  sc.scrollTop = render.key === key ? top : 0; render.key = key;
+  $("on").innerHTML = S.view === "ov" ? `<span>${T.all}</span>` : `<i class="dot" data-k="${g.k}"></i><span>${esc(tx(g.name))}</span>`;
+  $("pins").innerHTML = pinsHTML();
+  $("doing").innerHTML = S.view === "ov" ? "" : doingHTML(g);
+  const tu = $("turns");
+  tu.innerHTML = S.view === "ov" ? `<div class="turn z">${esc(ovLine(all))}</div>` : g.turns.map((x, i) => turnHTML(g, x, i)).join("");
+  tu.scrollTop = tu.scrollHeight;
+  $("input").placeholder = T.ph; $("send").setAttribute("aria-label", T.send); $("pclose").setAttribute("aria-label", T.close); $("bubble").setAttribute("aria-label", T.zirma);
+  $("bubblen").outerHTML = `<span id="bubblen"${mineN ? ' class="count"' : ""}>${mineN || ""}</span>`;
+}
+
+function protoHTML() {
+  const T = t(), b = (label, on, act, arg) => `<button aria-pressed="${on}" data-act="${act}" data-arg="${arg}">${label}</button>`;
+  return `<b>Zirma · ${T.proto}</b>`
+    + `<span class="lab">${T.lang}</span>${b("中文", L === "zh", "lang", "zh")}${b("EN", L === "en", "lang", "en")}`
+    + `<span class="lab">${T.look}</span>${b(T.light, scheme === "light", "scheme", "light")}${b(T.dark, scheme === "dark", "scheme", "dark")}`
+    + `<span class="lab">${T.width}</span>${b(T.wide, size === "wide", "size", "wide")}${b(T.narrow, size === "narrow", "size", "narrow")}${b(T.phone, size === "phone", "size", "phone")}`
+    + `<span class="lab">${T.demo}</span><button class="do" data-act="finish">${T.finish}</button><button class="do" data-act="leave">${T.leave}</button><button class="do" data-act="say">${T.say}</button>`
+    + `<span class="lab"></span><button data-act="reset">${T.reset}</button><a href="bench-sketch.html">${T.sketch}</a>`;
+}
+
+/* Left */
+function sideGoal() {
+  const T = t(), g = G(), cur = (id) => (S.on === id ? ' aria-current="true"' : "");
+  let h = `<button class="node back" data-act="ov">${I.back}<span>${T.goals}</span></button>`;
+  h += `<button class="ghd" data-act="on" data-arg="brief"${cur("brief")}><span class="gn"><i class="dot" data-k="${g.k}"></i>${esc(tx(g.name))}</span><span class="gs">${esc(tx(g.line))}</span>`
+    + (g.segs ? `<span class="segs">${g.segs.map((s) => `<i data-s="${s}"></i>`).join("")}</span>` : "") + `<span class="gp">${esc(tx(g.cap))}</span></button>`;
+  const mine = mineOf(g);
+  h += `<h3>${T.todo}</h3>` + (mine.length ? mine.map((x) => `<div class="trow"${cur(x.id)}>`
+    + (x.z ? `<span class="tk"><i class="sq"></i></span>` : `<button class="tk" data-act="tick" data-arg="${x.id}" aria-label="${T.tick}" title="${T.tick}"></button>`)
+    + `<button class="tt" data-act="on" data-arg="${x.id}"><span>${esc(tx(x.title))}</span>${x.ext ? I.ext : ""}${x.due ? `<em class="due">${esc(tx(x.due))}</em>` : ""}${x.id === g.note.nextId ? `<em class="nx">${T.next}</em>` : ""}</button></div>`).join("") : `<p class="none">${T.noMine}</p>`);
+  if (g.others.length) h += `<h3>${T.others}</h3>` + g.others.map((x) => `<div class="node">${I.wait}<span>${esc(tx(x.title))}</span><em class="n">${T.days(x.days)}</em><button class="gotit" data-act="got" data-arg="${x.id}">${T.got}</button></div>`).join("");
+  h += `<h3>${T.mat}</h3>` + matOf(g).map((x) => `<button class="node" data-act="on" data-arg="${x.id}"${cur(x.id)}>${I[x.icon ?? "page"]}<span>${esc(tx(x.title))}</span>${x.fresh ? `<em class="new">${T.fresh}</em>` : x.n ? `<em class="n">${x.n}</em>` : ""}</button>`).join("");
+  return h;
+}
+function sideOv() {
+  const T = t();
+  return `<h3>${T.goals}</h3>` + Object.entries(S.goals).map(([id, g]) => { const n = waitsOf(g).length; return `<button class="node" data-act="goal" data-arg="${id}"><i class="dot" data-k="${g.k}"></i><span>${esc(tx(g.name))}</span>${n ? `<em class="n count">${n}</em>` : ""}</button>`; }).join("")
+    + `<button class="node add" data-act="only">${I.plus}<span>${T.newGoal}</span></button>`;
+}
+
+/* Middle */
+function noteParts(g) {
+  const T = t(), n = g.note;
+  return { last: `${T.last}${L === "zh" ? `（${tx(n.when)}）` : ` (${tx(n.when)}), `}${tx(n.last)}`, since: n.since ? `${T.since}${tx(n.since)}` : "", next: tx(n.next), ask: n.ask ? tx(n.ask) : "" };
+}
+function noteText(g) {
+  const T = t(), p = noteParts(g), end = L === "zh" ? "。" : ".";
+  if (g.note.text != null) return g.note.text;
+  return [p.last + end, p.since && p.since + end, p.next && T.nextL + p.next + end, p.ask && T.ask + p.ask].filter(Boolean).join("\n");
+}
+function noteHTML(g) {
+  const T = t(), n = g.note, sq = `<i class="sq" title="${T.noteBy}"></i>`;
+  if (S.edit) return `<form class="note" id="noteform">${sq}<textarea id="notetext" rows="3" aria-label="${T.edit}">${esc(noteText(g))}</textarea><div class="nrow"><span class="grow"></span><button type="button" class="lite" data-act="noteCancel">${T.cancel}</button><button type="submit" class="btn pri">${T.save}</button></div></form>`;
+  const acts = `<span class="nacts">${n.text != null ? `<span class="tagme">${T.edited}</span>` : `<button class="lite" data-act="src" aria-pressed="${S.src}">${T.basis}</button>`}<button class="lite" data-act="noteEdit">${T.edit}</button></span>`;
+  if (n.text != null) {
+    const lines = n.text.split("\n").filter((x) => x.trim());
+    return `<div class="note">${sq}${lines.slice(0, -1).map((x) => `<p class="nl">${esc(x)}</p>`).join("")}<div class="nrow"><p class="nl next">${esc(lines.at(-1) ?? "")}</p>${acts}</div></div>`;
+  }
+  const p = noteParts(g), has = mineOf(g).some((x) => x.id === n.nextId);
+  const first = `<p class="nl">${esc(p.last)}${T.stopS}${p.since ? esc(p.since) + T.stopS : ""}</p>`;
+  const next = p.next
+    ? `<p class="nl next"${has ? "" : " data-done"}><span class="lb">${T.nextL}</span>${has ? `<button data-act="on" data-arg="${n.nextId}">${esc(p.next)}</button>` : esc(p.next) + T.doneTag}</p>`
+    : `<p class="nl next"><span class="lb">${T.ask}</span>${esc(p.ask)}</p>`;
+  const kind = { page: T.srcPage, todo: T.srcTodo, rec: T.srcRec }, lab = { last: T.last, since: T.since.replace(/[，, ]+$/, ""), next: T.nextL.replace(/[：: ]+$/, "") };
+  const src = S.src ? `<div class="nsrc">${(n.src ?? []).map(([line, k, id]) => `<span>${lab[line]} · ${kind[k]} <button data-act="on" data-arg="${id}">${esc(tx(q2(titleOf(g, id))))}</button></span>`).join("")}</div>` : "";
+  return `<div class="note">${sq}${first}<div class="nrow">${next}${acts}</div>${src}</div>`;
+}
+function bodyHTML(g, id, pg) {
+  const T = t(), mark = `<div class="stopmark">${T.stop}</div>`;
+  let h = "";
+  pg.body.forEach((b, i) => {
+    if (i === pg.stop) h += mark;
+    if (b.h) h += `<h2>${esc(tx(b.h))}</h2>`;
+    else if (b.z || b.zl) h += `<blockquote class="zw"><span class="tag"><i class="sq"></i>${esc(tx(b.tag))}</span>${b.z ? esc(tx(b.z)) : `<ul>${b.zl.map((x) => `<li>${esc(tx(x))}</li>`).join("")}</ul>`}</blockquote>`;
+    else if (b.li) h += `<ul>${b.li.map((x) => `<li>${esc(tx(x))}</li>`).join("")}</ul>`;
+    else if (b.hint) h += `<p class="hint">${esc(tx(b.hint))}</p>`;
+    else if (b.media) h += `<div class="media"><span class="ml"><b>${esc(tx(b.media.label))}</b><span class="bar"><i style="width:${b.media.pct}%"></i></span><small>${T.stopAt(b.media.at, b.media.len)}</small></span><button class="btn pri" data-act="only">${T.resumeMedia} ${I.ext}</button></div>`;
+    else if (b.jobs) h += jobsHTML(g);
+    else if (b.board) h += `<div class="board">${g.stages.map(([n, xs]) => `<div class="col"><h6><span>${esc(tx(n))}</span><span>${xs.length}</span></h6>${xs.map((x) => `<div>${esc(tx(x))}</div>`).join("")}</div>`).join("")}</div>`;
+    else if (b.rec) h += `<h3 class="rh3">${T.thisWeek}</h3>${g.rec.map(recLine).join("")}<h3 class="rh3">${T.earlier}</h3>${g.recOld.map(recLine).join("")}`;
+    else h += `<p>${esc(tx(b.p))}</p>`;
+  });
+  if (pg.stop === pg.body.length) h += mark;
+  return h;
+}
+const recLine = ([z, x]) => `<div class="rline"><span class="${z ? "sq" : "pt"}"></span><span>${esc(tx(x))}</span></div>`;
+function jobsHTML(g) {
+  const T = t();
+  let h = g.jobs.map((j) => `<div class="job" data-s="${j.s ?? ""}"><div class="jm"><h3>${esc(tx(j.co))} · ${esc(tx(j.role))}<span class="score">${j.score}</span></h3>`
+    + `<div class="meta">${esc(tx(j.where))}${j.due ? ` · <em class="dl">${esc(tx(j.due))}</em>` : ""}</div><p>${esc(tx(j.why))}</p></div>`
+    + `<div class="jacts">${j.s ? `<span class="state">${j.s === "apply" ? `<i class="sq"></i>${T.applying}` : T.skipped}</span><button class="lite" data-act="job" data-arg="${j.id}:">${T.change}</button>`
+      : `<button class="btn pri" data-act="job" data-arg="${j.id}:apply">${T.apply}</button><button class="btn" data-act="job" data-arg="${j.id}:skip">${T.skip}</button>`}</div></div>`).join("");
+  if (!left(g)) { const nx = g.mine[0]; h += `<div class="after"><span>${T.allDone}</span>${nx ? `<span>${T.nextPiece}</span><button class="btn pri" data-act="on" data-arg="${nx.id}">${esc(tx(nx.title))}</button>` : ""}</div>`; }
+  return h;
+}
+function vDesk() {
+  const T = t(), g = G();
+  if (S.on === "brief") return noteHTML(g) + briefHTML(g);
+  const pg = g.pages[S.on] ?? { title: titleOf(g, S.on), body: [{ hint: [UI.zh.empty, UI.en.empty] }] };
+  return noteHTML(g) + `<article class="doc"><h1>${esc(tx(pg.title))}</h1>${pg.from ? `<p class="from"><i class="sq"></i><span>${esc(tx(pg.from))}</span></p>` : ""}${bodyHTML(g, S.on, pg)}</article>`;
+}
+function briefHTML(g) {
+  const T = t();
+  return `<article class="doc"><h1>${esc(tx(g.name))}</h1><p class="lead">${esc(tx(g.line))}</p><h2>${T.why}</h2><p>${esc(tx(g.why))}</p>`
+    + `<h2>${T.route}</h2><ol class="route">${g.route.map(([s, x]) => `<li class="rs" data-s="${s}"><i></i><span>${esc(tx(x))}${s === "here" ? `<em>${T.here}</em>` : ""}</span></li>`).join("")}</ol>`
+    + (g.week ? `<h2>${T.week}</h2><div class="week"><span class="wds">${g.week.map((d, i) => `<span class="wd" data-s="${d}"${i === 5 ? ' data-today="1"' : ""}><span>${T.wd[i]}</span><i></i></span>`).join("")}</span><b>${g.weekCount}</b><span class="muted">${esc(tx(g.weekNote))}</span></div>` : "") + `</article>`;
+}
+function vOv() {
+  const T = t();
+  return `<article class="doc"><h1>${T.goals}</h1>${Object.entries(S.goals).map(([id, g]) => {
+    const n = waitsOf(g).length, lines = noteText(g).split("\n");
+    return `<button class="ovrow" data-act="goal" data-arg="${id}"><span class="nm"><i class="dot" data-k="${g.k}"></i>${esc(tx(g.name))}</span>${n ? `<span class="count">${n}</span>` : "<span></span>"}<span class="nr">${esc(lines.slice(0, -1).join(L === "zh" ? "" : " "))}<b>${esc(lines.at(-1) ?? "")}</b></span></button>`;
+  }).join("")}<details class="ovfold"><summary>${T.paused}</summary><div><span>${T.pausedRow}</span><button class="btn" data-act="only">${T.resume}</button></div></details></article>`;
+}
+
+/* Right */
+function cardHTML(g, w) {
+  const T = t();
+  let acts = "", opts = "";
+  if (w.page) acts = (S.on === w.page ? `<span class="state"><i class="sq"></i>${T.onDesk}</span>` : `<button class="btn pri" data-act="on" data-arg="${w.page}">${w.ack ? T.see : T.putOn}</button>`) + (w.ack ? `<button class="btn" data-act="ack" data-arg="${w.id}">${T.ok}</button>` : "");
+  else if (w.opts) {
+    if (w.open) opts = w.opts.map(([a, b], i) => `<div class="opt"><span>${esc(tx(a))}<small>${esc(tx(b))}</small></span><button class="btn pri" data-act="pick" data-arg="${w.id}:${i}">${T.pick}</button></div>`).join("");
+    acts = (w.open ? "" : `<button class="btn pri" data-act="look" data-arg="${w.id}">${T.show}</button>`) + `<button class="btn" data-act="none" data-arg="${w.id}">${T.none}</button>`;
+  } else if (w.yn) acts = `<button class="btn pri" data-act="yn" data-arg="${w.id}:0">${esc(tx(w.yn[0]))}</button><button class="btn" data-act="yn" data-arg="${w.id}:1">${esc(tx(w.yn[1]))}</button>`;
+  return `${esc(tx(w.text))}${opts}<div class="acts">${acts}</div>`;
+}
+function pinsHTML() {
+  const T = t();
+  if (S.view === "ov") {
+    const all = Object.entries(S.goals).flatMap(([id, g]) => waitsOf(g).map((w) => [id, g, w]));
+    return all.length ? `<h4>${T.wait}<span class="count">${all.length}</span></h4>` + all.map(([id, g, w]) => `<div class="pc"><div class="from"><i class="dot" data-k="${g.k}"></i>${esc(tx(g.name))}</div>${esc(tx(w.text))}<div class="acts"><button class="btn pri" data-act="goto" data-arg="${id}:${w.page ?? ""}">${T.see}</button></div></div>`).join("") : "";
+  }
+  const g = G(), ws = waitsOf(g);
+  return ws.length ? `<h4>${T.wait}<span class="count">${ws.length}</span></h4>` + ws.map((w) => `<div class="pc">${cardHTML(g, w)}</div>`).join("") : "";
+}
+function doingHTML(g) {
+  const zs = zirmaOf(g);
+  return zs.length ? `<h4>${t().doing}</h4>` + zs.map((z) => `<div class="zrow">${z.kind === "run" ? '<i class="run"></i>' : I.clock}<span>${esc(tx(z.title))}</span><small>${esc(tx(z.when))}</small></div>`).join("") : "";
+}
+function turnHTML(g, x, i) {
+  if (x.who === "me") return `<div class="turn me">${esc(tx(x.text))}</div>`;
+  if (x.who === "r") return `<div class="turn r"><i class="sq"></i><span>${esc(tx(x.text))}</span>${S.undo && S.undo.g === g && S.undo.i === i ? `<button class="lite" data-act="undo">${t().undo}</button>` : ""}</div>`;
+  return `<div class="turn z${x.aside ? " aside" : ""}">${esc(tx(x.text))}</div>`;
+}
+function ovLine(n) {
+  const jl = left(S.goals.job);
+  if (jl) return L === "zh" ? `有 ${n} 件等你。最急的是求职那 ${jl} 个新职位：有一个 12 月 7 日截止。` : `${n} ${n === 1 ? "thing waits" : "things wait"} on you. Most urgent: the ${jl} new ${jl === 1 ? "role" : "roles"} in Job search, one closes on Dec 7.`;
+  return n ? (L === "zh" ? `有 ${n} 件等你。` : `${n} ${n === 1 ? "thing waits" : "things wait"} on you.`) : (L === "zh" ? "没有等你的事，桌子都收拾好了。" : "Nothing waits on you. Every desk is tidy.");
+}
+/* A receipt in the desk's conversation; only the latest can be undone. */
+function receipt(g, text, undo) { g.turns.push({ who: "r", text }); S.undo = undo ? { g, i: g.turns.length - 1, fn: undo } : null; }
+const logged = (g, k, title) => g.log.push({ k, title });
+
+/* Tidying: what Zirma does when you have left. It writes the line above the page and moves the stop mark. */
+const PH = {
+  tick: (x) => { const [a, b] = q2(x); return [`${a}勾掉了`, `${b} is ticked off`]; },
+  hand: (x) => { const [a, b] = q2(x); return [`你交给了 Zirma：${a}`, `you handed Zirma ${b}`]; },
+  back: (x) => { const [a, b] = q2(x); return [`Zirma 交回了${a}`, `Zirma handed back ${b}`]; },
+  wait: (x) => { const [a, b] = q2(x); return [`开始等${a}`, `you started waiting on ${b}`]; },
+  got: (x) => { const [a, b] = q2(x); return [`${a}有回音了`, `${b} came back`]; },
+  add: (x) => { const [a, b] = q2(x); return [`新放进要做的：${a}`, `${b} was added to your list`]; },
+  said: (x) => { const [a, b] = pair(x); return [`你定了：${a}`, `you decided: ${b}`]; },
+};
+function tidy(g) {
+  const ev = [...g.log];
+  if (g.jobs && g.decided) { const a = g.jobs.filter((j) => j.s === "apply").length, s = g.jobs.filter((j) => j.s === "skip").length; ev.unshift({ ph: [`今天的职位定了：投 ${a} 个，不投 ${s} 个`, `today's roles got decided: ${a} to apply, ${s} skipped`] }); }
+  if (!ev.length && !g.sat) return false;
+  const before = { note: g.note, log: g.log, sat: g.sat, decided: g.decided, stop: g.pages.p34?.stop };
+  /* A desk you did not sit at keeps its "last time": only what happened since, and what comes next, change. */
+  const at = g.sat, tl = q2(titleOf(g, at));
+  let when = ["刚才", "just now"], last = at === "brief" ? ["你看了全貌", "you looked at the whole picture"] : [`你停在${tl[0]}这一页`, `you stopped on ${tl[1]}`];
+  let lastSrc = ["last", g.pages[at] ? "page" : "rec", g.pages[at] ? at : "rec"];
+  if (!at) { when = before.note.when; last = before.note.last; lastSrc = (before.note.src ?? []).find((x) => x[0] === "last") ?? ["last", "rec", "rec"]; }
+  if (at === "p34" && g.pages.p34) { g.pages.p34.stop = 4; last = ["你读完了「§3.4 反向传播」的正文，停在习题前面", "you finished the text of \"§3.4 Backpropagation\" and stopped before the exercises"]; }
+  const phs = ev.slice(0, 2).map((e) => e.ph ?? PH[e.k](e.title));
+  const since = phs.length ? [phs.map((p) => p[0]).join("；"), phs.map((p) => p[1]).join("; ")] : null;
+  const w = waitsOf(g).find((x) => x.page && !x.ack), mine = mineOf(g), keep = mine.find((x) => x.id === at && !x.z) ?? mine.find((x) => x.id === before.note.nextId && !x.z) ?? mine.find((x) => !x.z);
+  const note = { when, last, since, src: [lastSrc, ...(since ? [["since", "rec", "rec"]] : [])] };
+  if (w) { const x = q2(titleOf(g, w.page)); Object.assign(note, { nextId: w.page, next: [`定${x[0]}`, `Decide ${x[1]}`] }); note.src.push(["next", "page", w.page]); }
+  else if (keep) { const x = q2(keep.title); Object.assign(note, { nextId: keep.id, next: keep.id === "p34" ? ["做「§3.4 反向传播」后面的两道习题", "Do the two exercises at the end of \"§3.4 Backpropagation\""] : [x[0], x[1]] }); note.src.push(["next", "todo", keep.id]); }
+  else { const nx = g.route.find(([s]) => s === "") ?? g.route.at(-1); const x = q2(nx[1]); Object.assign(note, { nextId: null, next: null, ask: [`你手上没有活了。照路线，下一步是${x[0]}，要开始吗？`, `Nothing is left in your hands. By the route, the next step is ${x[1]}. Start on it?`] }); }
+  g.note = note; g.log = []; g.sat = null; g.decided = false;
+  receipt(g, ["收拾好了：记下你停在哪，上面那几句改了", "Tidied: noted where you stopped and rewrote the line above"], () => { Object.assign(g, { note: before.note, log: before.log, sat: before.sat, decided: before.decided }); if (g.pages.p34) g.pages.p34.stop = before.stop; });
+  return true;
+}
+
+/* What you say on a desk: who you wait on, a piece for Zirma, a question, or a piece of your own. */
+function say(text) {
+  const T = t(), g = G(), id = "u" + ++S.n;
+  g.turns.push({ who: "me", text });
+  if (/^(在等|我在等)|^waiting (on|for) /i.test(text)) {
+    const title = text.replace(/^(我)?在等\s*/, "").replace(/^waiting (on|for) /i, "").replace(/[。.]$/, "");
+    g.others.push({ id, title, days: 0 }); logged(g, "wait", title);
+    receipt(g, [`记下了：在等「${title}」，从今天起`, `Noted: waiting on "${title}", from today`], () => { g.others = g.others.filter((x) => x.id !== id); g.log.pop(); });
+  } else if (/^(帮我|替我|你去|你来|麻烦|请你)|^(help me|can you|could you|please) /i.test(text)) {
+    let title = text.replace(/^(帮我|替我|你去|你来|麻烦你?|请你)\s*/, "").replace(/^(help me|can you|could you|please) (to )?/i, "").replace(/[。.?？]$/, "");
+    title = title.charAt(0).toUpperCase() + title.slice(1);
+    g.zirma.push({ id, kind: "run", title, when: [`${UI.zh.youAsked} · ${UI.zh.tonight}`, `${UI.en.youAsked} · ${UI.en.tonight}`], mine: true }); logged(g, "hand", title);
+    receipt(g, [`接过去了：「${title}」，${UI.zh.tonight}放到桌上`, `Taken: "${title}". On your desk ${UI.en.tonight}`], () => { g.zirma = g.zirma.filter((x) => x.id !== id); g.log.pop(); });
+  } else if (/[?？]$|为什么|怎么|什么是|^(why|how|what) /i.test(text)) {
+    if (/梯度消失|vanishing/i.test(text)) g.turns.push({ who: "z", text: ["一层层往回乘的时候，如果每一环都小于 1，乘到前面几层就几乎是 0，那几层就学不动了。ReLU 和残差连接都是为了缓解它。要我写成一页讲解放进资料吗？", "As the gradient is multiplied back layer by layer, links smaller than 1 shrink it to almost nothing by the early layers, so those layers stop learning. ReLU and residual connections both ease this. Want it written up as an explainer page in your material?"] });
+    else g.turns.push({ who: "z", aside: true, text: [UI.zh.canned, UI.en.canned] });
+  } else {
+    g.mine.push({ id, title: text }); logged(g, "add", text);
+    receipt(g, [`放进要做的：「${text}」`, `Added to your list: "${text}"`], () => { g.mine = g.mine.filter((x) => x.id !== id); g.log.pop(); if (S.on === id) S.on = landing(g); });
+  }
+}
+/* Zirma finishes the first piece it is working on: the result goes on the desk, and a line waits on you. */
+function finish() {
+  const order = [S.goal, ...Object.keys(S.goals).filter((k) => k !== S.goal)];
+  for (const gid of order) {
+    const g = S.goals[gid], i = g.zirma.findIndex((z) => z.kind === "run");
+    if (i < 0) continue;
+    const [z] = g.zirma.splice(i, 1), id = "r" + ++S.n;
+    if (z.id === "prepB") {
+      g.pages.prep.body.splice(1, 0, { tag: ["Zirma 备的 · 刚才", "Prepared by Zirma · just now"], zl: [["B 公司上个月发了新的 agent 平台，面向企业客服。", "Company B launched a new agent platform last month, aimed at enterprise support."], ["两位面试官：一位管平台，一位管评测。", "The two interviewers: one runs the platform, the other evaluation."], ["上次没答好的两道题，各备了一个你自己项目里的例子。", "For the two questions that went badly, one example each from your own project."]] });
+      g.wait.push({ id, page: "prep", ack: true, text: ["二面的材料备好了，放在「准备 B 公司二面」里。", "The material for round two is ready, in \"Prep: Company B, round two\"."] });
+      logged(g, "back", ["二面的材料", "the material for round two"]);
+    } else {
+      const tl = pair(z.title), practice = /练习题|practice/i.test(tl[0]);
+      g.pages[id] = { title: z.title, from: ["Zirma 交回来的 · 刚才", "Handed back by Zirma · just now"], body: practice
+        ? [{ li: [["对 f(x) = (3x + 1)²，用链式法则求导，写出每一环。", "Differentiate f(x) = (3x + 1)² with the chain rule, writing out each link."], ["一个两层的网络，输出对第一层权重的导数是哪几项的乘积？", "In a two-layer network, the derivative of the output with respect to a first-layer weight is the product of which terms?"]] }, { hint: ["出处：课程第 3 讲的课后题，改了数字。", "From the problem set of course lecture 3, with the numbers changed."] }]
+        : [{ hint: ["（原型：这里是它交回来的结果，带着出处。）", "(Prototype: its result goes here, with its sources.)"] }] };
+      g.mat.unshift({ id, title: z.title, fresh: true });
+      g.wait.push({ id, page: id, ack: true, text: [`「${tl[0]}」做好了，放在资料里了。`, `"${tl[1]}" is done and in your material.`] });
+      logged(g, "back", z.title);
+    }
+    if (gid !== S.goal || S.view === "ov") toast(L === "zh" ? `Zirma 干完了一件：${tx(g.name)}` : `Zirma finished a piece: ${tx(g.name)}`);
+    return;
+  }
+  toast(t().noRun);
+}
+
+function open(id) { const g = G(); S.on = id; S.drawer = false; S.edit = false; g.sat = id; const m = g.mat.find((x) => x.id === id); if (m) m.fresh = false; }
+function act(a, arg, el) {
+  const T = t(), g = G();
+  switch (a) {
+    case "lang": L = arg; break;
+    case "scheme": scheme = arg; figs.forEach((f) => f.setDark(scheme === "dark")); break;
+    case "size": size = arg; S.panel = size === "wide" ? "open" : "closed"; S.drawer = false; break;
+    case "reset": S = seed(); $("input").value = ""; break;
+    case "panel": S.panel = S.panel === "open" ? "closed" : "open"; S.drawer = false; break;
+    case "drawer": S.drawer = !S.drawer; break;
+    case "shut": if (S.drawer) S.drawer = false; else S.panel = "closed"; break;
+    case "ov": S.view = "ov"; S.drawer = false; S.edit = false; break;
+    case "goal": S.view = "goal"; S.goal = arg; S.src = false; open(landing(G())); break;
+    case "goto": { const [gid, page] = arg.split(":"); S.view = "goal"; S.goal = gid; S.src = false; open(page || landing(G())); if (size !== "wide" && page) S.panel = "closed"; break; }
+    case "on": open(arg); if (size !== "wide" && el.closest(".panel")) S.panel = "closed"; break;
+    case "only": return toast(T.notHere);
+    case "src": S.src = !S.src; break;
+    case "noteEdit": S.edit = true; break;
+    case "noteCancel": S.edit = false; break;
+    case "tick": {
+      const i = g.mine.findIndex((x) => x.id === arg), [x] = g.mine.splice(i, 1), was = S.on;
+      if (S.on === arg) open(landing(g));
+      logged(g, "tick", x.title); g.rec.unshift([0, [`做完了「${pair(x.title)[0]}」`, `Finished "${pair(x.title)[1]}"`]]);
+      receipt(g, [`做完了「${pair(x.title)[0]}」，进了记录`, `Finished "${pair(x.title)[1]}". It is in the record`], () => { g.mine.splice(i, 0, x); g.log.pop(); g.rec.shift(); S.on = was; });
+      break;
+    }
+    case "got": {
+      const i = g.others.findIndex((x) => x.id === arg), [x] = g.others.splice(i, 1);
+      g.mine.unshift({ id: x.id, title: x.title }); logged(g, "got", x.title);
+      receipt(g, [`「${pair(x.title)[0]}」有回音了，回到你手上`, `"${pair(x.title)[1]}" came back and is in your hands`], () => { g.mine = g.mine.filter((y) => y.id !== x.id); g.others.splice(i, 0, x); g.log.pop(); });
+      break;
+    }
+    case "look": g.wait.find((w) => w.id === arg).open = true; break;
+    case "none": { const i = g.wait.findIndex((w) => w.id === arg), [w] = g.wait.splice(i, 1); logged(g, "said", ["两门课都不要", "neither course"]); receipt(g, ["两门课都不要", "Neither course"], () => { g.wait.splice(i, 0, w); g.log.pop(); }); break; }
+    case "pick": {
+      const [wid, n] = arg.split(":"), i = g.wait.findIndex((w) => w.id === wid), [w] = g.wait.splice(i, 1), c = w.opts[+n][0], tbl = g.mat.find((x) => x.id === "tbl");
+      g.stages[1][1].push(c); tbl.n++; logged(g, "said", [`要${c[0]}`, `take ${c[1].charAt(0).toLowerCase() + c[1].slice(1)}`]);
+      receipt(g, [`放进材料 · 想看：${c[0]}`, `Added to Sources · To read: ${c[1]}`], () => { g.wait.splice(i, 0, w); g.stages[1][1].pop(); tbl.n--; g.log.pop(); });
+      break;
+    }
+    case "yn": { const [wid, n] = arg.split(":"), i = g.wait.findIndex((w) => w.id === wid), [w] = g.wait.splice(i, 1); logged(g, "said", w.yn[+n]); receipt(g, w.said[+n], () => { g.wait.splice(i, 0, w); g.log.pop(); }); break; }
+    case "ack": g.wait = g.wait.filter((w) => w.id !== arg); break;
+    case "job": { const [jid, s] = arg.split(":"); g.jobs.find((j) => j.id === jid).s = s || undefined; g.decided = g.jobs.some((j) => j.s); break; }
+    case "undo": S.undo.fn(); S.undo.g.turns.splice(S.undo.i, 1); S.undo = null; break;
+    case "finish": finish(); break;
+    case "leave": {
+      const n = Object.values(S.goals).filter((x) => tidy(x)).length;
+      if (!n) return toast(T.noTidy);
+      S.view = "ov"; S.edit = false; S.drawer = false; render(); return toast(T.tidied(n));
+    }
+    case "say": {
+      if (S.view === "ov") return toast(T.ovTalk);
+      const ex = SAY[S.goal]; $("input").value = tx(ex[S.said++ % ex.length]);
+      if (S.panel === "closed") S.panel = "open";
+      render(); return $("input").focus();
+    }
+  }
+  render();
+}
+document.addEventListener("click", (e) => { const el = e.target.closest("[data-act]"); if (el) act(el.dataset.act, el.dataset.arg, el); });
+document.addEventListener("submit", (e) => {
+  e.preventDefault();
+  if (e.target.id === "noteform") { const v = $("notetext").value.trim(); const g = G(); if (v && v !== noteText(g)) g.note = { ...g.note, text: v }; S.edit = false; return render(); }
+  const input = $("input"), text = input.value.trim(); input.value = "";
+  if (!text) return;
+  if (S.view === "ov") return toast(t().ovTalk);
+  say(text); render();
+});
+$("input").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("composer").requestSubmit(); } });
+
+const at = new URLSearchParams(location.search);
+if (at.get("lang") === "en") L = "en";
+if (at.get("look") === "dark") scheme = "dark";
+if (["narrow", "phone"].includes(at.get("width"))) size = at.get("width");
+S = seed();
+if (at.get("at") === "ov") S.view = "ov";
+else if (S.goals[at.get("at")]) { S.goal = at.get("at"); S.on = landing(G()); G().sat = S.on; }
+let figs = [];
+render();
+figs = [createFigure($("fig"), { width: 5.6, small: true, dark: scheme === "dark" }), createFigure($("fig2"), { width: 5.6, small: true, dark: scheme === "dark" })];
+</script>
+</body>
+</html>
