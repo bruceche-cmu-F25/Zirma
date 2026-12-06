@@ -236,6 +236,11 @@ body.resizing { cursor: col-resize; user-select: none; }
 .conversation[data-slim] .said { padding: 6px 12px; border-radius: 14px; background: var(--wash); box-shadow: none; color: var(--copy); }
 .conversation[data-slim] :is(.turn-dot, .run-meta > .meta-part, .steps) { display: none; }
 .conversation[data-slim] .reply { padding: 0; border-radius: 0; background: none; box-shadow: none; }
+/* What Zirma says beside a page is lighter than the page itself: its words in the softer ink, its headings and bold
+   words still in the full one, so the emphasis stands out and the page stays the main thing. */
+.zirma .reply-text { color: var(--copy); }
+.zirma .reply-text :is(strong, .md-h) { color: var(--ink); }
+.zirma .reply-text strong { font-weight: 600; }
 .conversation[data-slim] .receipts { padding: 0; border: 0; border-radius: 0; background: none; color: var(--accent); }
 .conversation[data-slim] .suggestions { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
 .zirma .composer { margin-bottom: calc(18px + env(safe-area-inset-bottom, 0px)); }
@@ -294,7 +299,9 @@ body.resizing { cursor: col-resize; user-select: none; }
 .version-count { min-width: 2.4em; text-align: center; }
 .run-meta .versions + .reply-tools { margin-left: 0; }
 .run-meta .versions + .reply-tools::before { content: none; }
-.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* Read out, not seen. Pinned to the top of what holds it: left where it would sit, deep in a long reply inside a
+ * scroller with nothing positioned around it, it stretched the whole window and gave it a scrollbar onto nothing. */
+.sr-only { position: absolute; top: 0; left: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 /* Scrolled up away from the latest: a round button just above the composer brings it back. */
 .to-latest-wrap { position: relative; height: 0; z-index: 2; }
 .to-latest { position: absolute; bottom: 10px; left: 50%; translate: -50% 0; width: 32px; height: 32px; display: grid; place-items: center; border-radius: 50%; background: var(--raise); color: var(--copy); box-shadow: 0 0 0 1px var(--line-soft), 0 2px 8px oklch(0 0 0 / .12); }
@@ -1672,8 +1679,15 @@ textarea.ev-field:disabled { opacity: .5; }
 .composer:not(:has(.pick)):has(.attach-chips) { flex-wrap: wrap; }
 .sent-files { margin: 6px 0 2px; justify-content: flex-end; }
 .attach-chip { max-width: 240px; min-width: 0; display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 6px 0 4px; border-radius: 10px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line); color: var(--copy); font-size: .75rem; text-decoration: none; }
-a.attach-chip { padding-right: 10px; }
-a.attach-chip:hover { box-shadow: inset 0 0 0 1px var(--muted); }
+a.attach-chip, button.attach-open { padding-right: 10px; }
+a.attach-chip:hover, button.attach-open:hover { box-shadow: inset 0 0 0 1px var(--muted); }
+button.attach-open { font: inherit; font-size: .75rem; text-align: left; cursor: zoom-in; }
+/* A picture from a message, opened over the page (attach.tsx ImageView). */
+.img-view { position: relative; margin: auto; display: flex; flex-direction: column; align-items: center; gap: 8px; max-width: 100%; }
+.img-view img { display: block; max-width: min(100%, 1400px); max-height: calc(var(--vvh, 100dvh) - 32px - 40px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); object-fit: contain; border-radius: 10px; background: var(--raise); box-shadow: var(--shadow), 0 0 0 1px var(--line-soft); }
+.img-view figcaption { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--muted); font-size: .8125rem; }
+.img-view-close { position: fixed; top: max(12px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%; background: var(--raise); box-shadow: var(--shadow), 0 0 0 1px var(--line); color: var(--ink); }
+.img-view-close svg { width: 18px; height: 18px; }
 .attach-chip img, .attach-kind { flex: none; width: 28px; height: 28px; border-radius: 7px; object-fit: cover; }
 .attach-kind { display: grid; place-items: center; background: var(--wash); color: var(--muted); font: 600 .5625rem/1 var(--mono); letter-spacing: .02em; }
 .attach-name { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--ink); }

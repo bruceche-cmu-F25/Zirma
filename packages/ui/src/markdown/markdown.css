@@ -40,10 +40,14 @@
 .md blockquote { display: flex; flex-direction: column; gap: .5em; padding-left: 12px; border-left: 2px solid var(--line); color: var(--copy); }
 .md hr { width: 100%; height: 1px; border: 0; background: var(--line); }
 
-.md .md-table { max-width: 100%; overflow-x: auto; border-radius: 8px; box-shadow: inset 0 0 0 1px var(--line-soft); }
-.md table { border-collapse: collapse; font-size: .875rem; overflow-wrap: normal; }
-.md th, .md td { padding: 6px 10px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line-soft); }
-.md th { font-weight: 650; color: var(--copy); white-space: nowrap; }
+/* A table reads by its rows and columns: a tinted head, a line between columns, every other row faintly shaded.
+   A cell keeps room for a few words, so a short question does not break after two characters; the box scrolls. */
+.md .md-table { max-width: 100%; overflow-x: auto; border-radius: 8px; box-shadow: inset 0 0 0 1px var(--line); }
+.md table { border-collapse: collapse; font-size: .875rem; line-height: 1.5; overflow-wrap: normal; }
+.md th, .md td { min-width: 6em; padding: 7px 12px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line-soft); }
+.md :is(th, td) + :is(th, td) { border-left: 1px solid var(--line-soft); }
+.md th { background: var(--wash); border-bottom-color: var(--line); font-weight: 600; color: var(--ink); white-space: nowrap; }
+.md tbody tr:nth-child(even) td { background: color-mix(in oklab, var(--wash) 45%, transparent); }
 .md tbody tr:last-child td { border-bottom: 0; }
 
 /* The notes' own links in a reply (Wiki.tsx): a page, and a file's page as a small chip. */
