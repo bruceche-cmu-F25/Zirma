@@ -56,7 +56,13 @@ for (const locale of ["en", "zh"]) {
 
     // Told it is a merge into the user's notes; the version that loses their line waits, and the page keeps it.
     // The tidying is a model run through the home node's queue, not a click: on a busy machine (CI) it takes longer.
-    await line.and(page.locator('[data-kind="held"]')).waitFor({ timeout: 15_000 });
+    await line.and(page.locator('[data-kind="held"]')).waitFor({ timeout: 15_000 }).catch(async (error) => {
+      // Say what there was instead, so a failure on another machine can be read from its log.
+      const kind = await line.getAttribute("data-kind").catch(() => null);
+      const said = (await line.innerText().catch(() => "")).replace(/\s+/g, " ");
+      const told = (await page.locator(".tell").allInnerTexts().catch(() => [])).join(" | ");
+      throw new Error(`no held version: the tidy line is ${kind ?? "gone"} ("${said}"); said below: "${told}"; the model was asked ${goals.length} time(s); the file ${file().includes(words.mine) ? "has" : "lost"} the typed line`, { cause: error });
+    });
     assert.equal(goals.length, 1);
     assert.match(goals[0], /The rest of the page is their own notes/);
     assert.ok(file().includes(words.mine), "the typed line is still in the page");
