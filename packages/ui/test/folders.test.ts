@@ -40,3 +40,30 @@ test("shared folders import nothing from a page, except the wiring and the liste
   }
   assert.deepEqual(found, [], "Shared code reaches into a page. Move what both need out of the page (ARCHITECTURE §10).");
 });
+
+/** The modules, by the id their pages are kept under (pages/<id>/): the package and the modules it depends on. */
+const MODULES = fileURLToPath(new URL("../../../modules/", import.meta.url));
+const moduleById = new Map(readdirSync(MODULES, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => {
+  const pkg = JSON.parse(readFileSync(join(MODULES, entry.name, "package.json"), "utf8")) as { name: string; dependencies?: Record<string, string> };
+  const id = /\bid: "([a-z]+)"/.exec(readFileSync(join(MODULES, entry.name, "src", "index.ts"), "utf8"))![1];
+  return [id, { name: pkg.name, uses: new Set(Object.keys(pkg.dependencies ?? {})) }] as const;
+}));
+
+/** One module's page uses another's parts only where the module itself depends on that module (its package.json), as
+ * the goals module is built on the notes (a goal's pages are notes pages, written in the notes' editor). Anything
+ * else two pages need moves out of the page that had it. */
+test("a module's page reaches into another module's page only where its module depends on that module", () => {
+  const pageOf = (path: string) => /^pages\/([^/]+)\//.exec(path)?.[1];
+  const found: string[] = [];
+  for (const path of sources(SRC)) {
+    const from = name(path), mine = pageOf(from);
+    if (!mine) continue;
+    for (const match of readFileSync(path, "utf8").matchAll(IMPORT)) {
+      const to = name(resolve(dirname(path), match[1]!)), theirs = pageOf(to);
+      if (!theirs || theirs === mine) continue;
+      const module = moduleById.get(mine), other = moduleById.get(theirs);
+      if (!module || !other || !module.uses.has(other.name)) found.push(`${from} -> ${to}`);
+    }
+  }
+  assert.deepEqual(found, [], "A page reaches into another module's page its module does not depend on.");
+});

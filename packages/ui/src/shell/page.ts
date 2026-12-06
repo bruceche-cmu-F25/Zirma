@@ -42,6 +42,9 @@ export interface PageProps<S = unknown> extends NamePreference {
   side: HTMLElement | null;
 }
 
+/** What a module's part of Settings is handed. `local`: this device is the Mac the home node runs on. */
+export interface SettingsPartProps { state: StateResponse; local: boolean }
+
 export interface PageDef<S = unknown> {
   /** `<module>.<view>`, as the home node names the view. */
   key: string;
@@ -81,6 +84,9 @@ export interface PageDef<S = unknown> {
   /** Questions worth asking from this page, most useful first; the chips above the composer. */
   suggestions?(snapshot: S, state: StateResponse): Key[];
   render(props: PageProps<S>): ReactNode;
+  /** The module's own part of Settings, drawn in the tab of its name (Notes: the folder its pages are in, the ways to
+   * start a page), so Settings holds no module's code. */
+  settings?(props: SettingsPartProps): ReactNode;
 }
 
 /** What each of a page's lines gives when it throws: nothing to show. */
