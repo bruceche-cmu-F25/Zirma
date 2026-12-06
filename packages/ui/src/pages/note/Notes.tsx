@@ -2,172 +2,61 @@
  * the user's pages as a tree, and the pages the assistant keeps. On the right, one page: its icon, its title (the
  * file name), its words written as they look, the pages under it and the pages that mention it. Every page has a
  * history, and a change in it can be taken back. A file changed elsewhere is never written over: the page asks. */
-import { Fragment, useEffect, useEffectEvent, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import type { CoreEvent, Proposal, Run } from "@zirma/protocol";
 import type { BatchState, HistoryEntry, NoteOp, NotePage, NotesSnapshot, PageDetail, PageMark, Suggestion, TidyStart, TidyState, UndoBatchAnswer } from "@zirma/module-notes/types";
-import { PAGE_ICONS } from "@zirma/module-notes/types";
 import { useClient } from "../../client.tsx";
-import { jumpToTalks, TALKS_ID } from "../../shell/pageTalks.ts";
-import { ago } from "../../shell/talkTime.ts";
+import { jumpToTalks } from "../../shell/pageTalks.ts";
 import { useTurnPointed } from "../../shell/turnHover.ts";
 import { useNotesAddresses } from "./addresses.ts";
-import { useMadeFromNotes, useTidying } from "./tidying.ts";
-import { intlLocale, t } from "../../i18n/index.ts";
+import { useMadeFromNotes, useTidying, useWrittenFromNotes } from "./tidying.ts";
+import { t } from "../../i18n/index.ts";
 import { Icon } from "../../shell/icons.tsx";
-import { when } from "../../shell/Nav.tsx";
 import { NoteEditor, type EditorHandle, type SaveState } from "./NoteEditor.tsx";
 import { PageGlyph } from "./pageIcons.tsx";
 import { CheatSheet } from "./CheatSheet.tsx";
 import { KeptView } from "./KeptView.tsx";
 import { NORMAL_TEXT_WIDTH, TextWidthBar, useTextWidth } from "./TextWidth.tsx";
-import { fileName, TidyLine, TidyRules, worthTidying, type Pasted } from "./Tidy.tsx";
+import { fileName, TidyLine, worthTidying, type Pasted } from "./Tidy.tsx";
 import { SlideCard, StudyBar, useStudy } from "./Study.tsx";
 import { BatchCard, BatchLine, useBatch } from "./Batch.tsx";
 import { guessTitle } from "./study.ts";
 import { ImportCard } from "./Import.tsx";
+import { DeletedCard } from "./Deleted.tsx";
 import { useConnect } from "./Connect.tsx";
 import { usePickOffer } from "./pickOffer.ts";
+import { StartPage } from "./StartPage.tsx";
 import { usePrintNote } from "./print.ts";
-import { byPlace, PAGE_ORDERS, pagesUnder, setPageOrder, usePageOrder, type PageOrder } from "./order.ts";
+import { PAGE_ORDERS, pagesUnder, setPageOrder, usePageOrder, type PageOrder } from "./order.ts";
 import { Select } from "../../shell/Select.tsx";
 import { pastedWords } from "../../shell/pasted.ts";
 import type { PageLine } from "../../shell/about.ts";
 import type { PutReply } from "../../shell/putIn.ts";
 import { useAnswer } from "./answer.tsx";
 import { useAct, useTell } from "../../shell/Tell.tsx";
-import { failureKind, failureWhy, quietly, refusal } from "../../failure.ts";
+import { failureKind, opResult, quietly, refusal } from "../../failure.ts";
 import { ReadFailed } from "../../shell/ReadFailed.tsx";
 import { isEditable } from "../../editable.ts";
+import { useOpAnswer } from "../../shell/useOpAnswer.ts";
+import { HistoryPanel, usePageHistory } from "./History.tsx";
+import { NotesSide, type TreeDrag } from "./NoteTree.tsx";
+import { besideOf, byTime, dropPlan, linkTarget, pageAbove, pagesAbove, proposalOf, proposedEdits, putWhy, undoWhy } from "./notesModel.ts";
+import { PageFoot } from "./PageFoot.tsx";
+import { PageMenu, type PageMenuOpen } from "./PageMenu.tsx";
+import { Recent } from "./Recent.tsx";
+import { useKeptNews } from "./keptNews.ts";
+import { SaveBanner } from "./SaveBanner.tsx";
 import "../../shell/side-tree.css";
 import "./notes.css";
 
-/** A proposal drawn as a suggestion: its id after this. */
-const PROPOSAL = "proposal:";
 /** A run that is still going. */
 const GOING = new Set<Run["state"]>(["queued", "running", "cancelling"]);
 
+/** What a notes op answers with, when it answers: what was made or moved, whether a step back worked and why not. */
 type OpAnswer = { error?: string; code?: string; id?: string; ok?: boolean; reason?: string; entry?: string | null; added?: number };
 
-/** A notes op, answered with its result alone. */
-function useOp(): (name: NoteOp, input: unknown) => Promise<OpAnswer> {
-  const api = useClient();
-  return async (name, input) => ((await api.op(name, input)).result ?? {}) as OpAnswer;
-}
-
-const byTime = (a: NotePage, b: NotePage) => b.mtime - a.mtime;
-/** The pages a page is under: `a/b/c` is under `a` and `a/b`. */
-const pagesAbove = (id: string) => id.split("/").slice(0, -1).map((_, i, parts) => parts.slice(0, i + 1).join("/"));
-
-/** Recent's groups (prototype/notes-home.html B): which day a page was last changed, and the time or date beside it. */
-type Day = "today" | "yesterday" | "earlier";
-function dayOf(mtime: number, now = new Date()): { day: Day; at: string } {
-  const at = new Date(mtime);
-  const start = (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
-  const days = Math.round((start(now) - start(at)) / 86_400_000);
-  if (days <= 1) return { day: days <= 0 ? "today" : "yesterday", at: `${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}` };
-  return { day: "earlier", at: at.toLocaleDateString(intlLocale(), { month: "short", day: "numeric", ...(at.getFullYear() !== now.getFullYear() ? { year: "numeric" } : {}) }) };
-}
-const DAYS: Day[] = ["today", "yesterday", "earlier"];
-/** On the Mac the home node runs on, things can be shown in its Finder. */
-const onThisMac = typeof location !== "undefined" && ["127.0.0.1", "localhost", "[::1]"].includes(location.hostname);
-
 const RECENT_BATCH = 80;
-const DRAG_NOTE = "application/x-zirma-note";
-export type Where = "before" | "after" | "inside";
-/** The tree's drag: which page is held and where it would land. Only the user's pages can be dragged. */
-export interface TreeDrag {
-  held: string | null;
-  over: { id: string; where: Where } | null;
-  start(id: string): void;
-  hover(target: { id: string; where: Where } | null): void;
-  drop(): void;
-  end(): void;
-}
-
-function Tree({ pages, under, depth, at, open, marked, chosen, choosing, onOpen, onChoose, onToggle, onAdd, drag }: {
-  pages: NotePage[]; under: string | null; depth: number; at: string | null; open: ReadonlySet<string>;
-  /** Pages with the assistant's suggestions waiting: a small dot. */
-  marked?: ReadonlySet<string>;
-  /** Pages chosen to talk about together (规整, Connect.tsx): ⌘-click (Ctrl elsewhere) chooses one. */
-  chosen?: ReadonlySet<string>;
-  /** Choosing pages to 规整 (its row on the left): a click on a page picks it, and each page has a box to tick. */
-  choosing?: boolean;
-  onOpen(id: string): void; onChoose?(id: string): void; onToggle(id: string): void; onAdd?(parent: string): void;
-  drag?: TreeDrag;
-}): ReactNode {
-  const here = pagesUnder(pages, under, usePageOrder());
-  return here.map((page) => {
-    const kids = pages.some((other) => other.parent === page.id);
-    const expanded = open.has(page.id);
-    // A page cannot go into itself or a page under it.
-    const blocked = !drag?.held || drag.held === page.id || page.id.startsWith(`${drag.held}/`);
-    const where = (event: React.DragEvent<HTMLElement>): Where => {
-      const box = event.currentTarget.getBoundingClientRect();
-      const y = (event.clientY - box.top) / box.height;
-      // Below an open page with pages under it is its first place inside, so the bottom edge means inside there.
-      return y < 0.28 ? "before" : y > 0.72 && !(kids && expanded) ? "after" : "inside";
-    };
-    const dropping = drag?.over?.id === page.id ? drag.over.where : undefined;
-    return (
-      <div key={page.id} role="treeitem" aria-expanded={kids ? expanded : undefined} aria-selected={at === page.id}>
-        <div className="nt-node" style={{ "--d": depth } as React.CSSProperties} data-current={at === page.id || undefined} data-chosen={chosen?.has(page.id) || undefined}
-          data-drop={dropping} data-held={drag?.held === page.id || undefined} data-choosing={choosing || undefined} draggable={!!drag && !choosing}
-          onDragStart={drag && ((event) => {
-            event.dataTransfer.setData(DRAG_NOTE, page.id);
-            event.dataTransfer.effectAllowed = "move";
-            drag.start(page.id);
-          })}
-          onDragOver={drag && ((event) => {
-            if (blocked || !event.dataTransfer.types.includes(DRAG_NOTE)) return;
-            event.preventDefault();
-            event.dataTransfer.dropEffect = "move";
-            const next = where(event);
-            if (dropping !== next) drag.hover({ id: page.id, where: next });
-          })}
-          onDragLeave={drag && ((event) => {
-            if (dropping && !event.currentTarget.contains(event.relatedTarget as Node | null)) drag.hover(null);
-          })}
-          onDrop={drag && ((event) => { if (blocked) return; event.preventDefault(); drag.drop(); })}
-          onDragEnd={drag?.end}>
-          {kids
-            ? <button type="button" className="nt-tw" data-open={expanded || undefined} onClick={() => onToggle(page.id)} aria-label={t("notes.expand")}><Icon name="forward" /></button>
-            : <span className="nt-tw-space" />}
-          <button type="button" className="nt-node-main" aria-pressed={choosing ? !!chosen?.has(page.id) : undefined}
-            // ⌘ or Ctrl held, a click chooses without opening; held on a row that can be dragged, the press starts no drag.
-            onMouseDown={(event) => { if (onChoose && (event.metaKey || event.ctrlKey)) event.preventDefault(); }}
-            onClick={(event) => { if (onChoose && (choosing || event.metaKey || event.ctrlKey)) { event.preventDefault(); onChoose(page.id); } else onOpen(page.id); }}>
-            <PageGlyph name={page.icon} />
-            <span className="nt-name">{page.title}</span>
-            {marked?.has(page.id) && <span className="nt-dot" aria-label={t("notes.sug.label")} />}
-          </button>
-          {onAdd && <button type="button" className="nt-add" onClick={() => onAdd(page.id)} aria-label={t("notes.newSub")} title={t("notes.newSub")}><Icon name="plus" /></button>}
-        </div>
-        {kids && expanded && <div role="group"><Tree pages={pages} under={page.id} depth={depth + 1} at={at} open={open} marked={marked} chosen={chosen} choosing={choosing} onOpen={onOpen} onChoose={onChoose} onToggle={onToggle} onAdd={onAdd} drag={drag} /></div>}
-      </div>
-    );
-  });
-}
-
-const SUMMARY: Record<string, Parameters<typeof t>[0]> = {
-  "todo.done": "notes.kind.todoDone", "todo.reopened": "notes.kind.todoReopened", "line.removed": "notes.kind.lineRemoved",
-  "suggestion.accepted": "notes.kind.accepted", returned: "notes.kind.returned", tidy: "notes.kind.tidied",
-};
-
-function historyLine(entry: HistoryEntry): string {
-  // The assistant says in its own words why it changed one of its pages.
-  const said = entry.summary && SUMMARY[entry.summary] ? t(SUMMARY[entry.summary]) : entry.actor === "alfred" ? entry.summary || entry.extra.why || "" : "";
-  switch (entry.kind) {
-    case "edit": return said || t("notes.kind.edit");
-    case "adopt": return t("notes.kind.adopt");
-    case "create": return said || t("notes.kind.create");
-    case "delete": return t("notes.kind.delete");
-    case "rename": return t("notes.kind.rename", { from: (entry.extra.from ?? "").split("/").pop() ?? "", to: (entry.extra.to ?? "").split("/").pop() ?? "" });
-    case "links": return t("notes.kind.links", { to: (entry.extra.to ?? "").split("/").pop() ?? "" });
-  }
-}
-
-const UNDO_WHY: Record<string, Parameters<typeof t>[0]> = { changed: "notes.undo.changed", gone: "notes.undo.gone", exists: "notes.undo.exists", not_undoable: "notes.undo.changed" };
 
 export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, proposals, line }: {
   snapshot: NotesSnapshot | undefined; item: string | null; go(page: string, item?: string): void; side?: HTMLElement | null;
@@ -184,7 +73,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
   const api = useClient();
   const notes = useNotesAddresses();
   const tell = useTell();
-  const op = useOp();
+  const op = useOpAnswer<NoteOp, OpAnswer>();
   const act = useAct();
   const pages = useMemo(() => snapshot?.pages ?? [], [snapshot?.pages]);
   const [recent, setRecent] = useState<{ library: string | undefined; count: number }>({ library: undefined, count: RECENT_BATCH });
@@ -208,7 +97,6 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
   const tidying = useTidying({ at, tidyAll, close: act((id: string) => op("note.tidy_close", { id })), onRenamed: (to) => openNew(to) });
   const { tidy, renamed, starting, setStarting, offers, offer, madeFor, setMadeFor } = tidying;
   const recentPages = useMemo(() => at ? [] : pages.filter((page) => page.file).sort(byTime), [at, pages]);
-  const recentRows = recentPages.slice(0, recentLimit).map((one) => ({ one, ...dayOf(one.mtime) }));
   const gone = !!(at && detail && detail.fp !== null && snapshot && !pages.some((page) => page.id === at) && !isKnown(at) && !renamed);
   const listed = useMemo(() => new Set((todos ?? []).filter((todo) => todo.source?.kind === "note").map((todo) => todo.source!.ref)), [todos]);
   const exists = (target: string) => {
@@ -218,17 +106,16 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
   const [save, setSave] = useState<SaveState>({ kind: "saved" });
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [drawer, setDrawer] = useState(false);
-  const [historyOpen, setHistoryOpen] = useState(false);
-  const [history, setHistory] = useState<HistoryEntry[]>([]);
-  const [menu, setMenu] = useState<"more" | "icon" | "move" | null>(null);
-  const [moveFilter, setMoveFilter] = useState("");
+  const [menu, setMenu] = useState<PageMenuOpen>(null);
   const [sheet, setSheet] = useState<{ path: string; text: string } | null>(null);
   /** The words to flash in the page being opened (from a source number on one of the assistant's pages). */
-  const [flash, setFlash] = useState<{ page: string; words: string } | null>(null);
+  const [flash, setFlash] = useState<{ page: string; words: string | { heading: string } } | null>(null);
   const suggestions = useMemo(() => snapshot?.suggestions ?? [], [snapshot]);
+  /** The user's ways to start a page (notes-agent.md §3.3b): on an empty page, and above the input once files are in. */
+  const starters = useMemo(() => snapshot?.starters ?? [], [snapshot]);
+  /** The open page when it has no words at all (the editor says). */
+  const [blank, setBlank] = useState<string | null>(null);
   const marked = useMemo(() => new Set(suggestions.map((one) => one.page)), [suggestions]);
-  /** The assistant's last change seen here: a newer one is told once, with Look and Undo. */
-  const seenKept = useRef<string | null | undefined>(undefined);
   const [title, setTitle] = useState("");
   const [help, setHelp] = useState(false);
   const [textWidth, setTextWidth] = useTextWidth();
@@ -240,14 +127,15 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
   /** Pages made here, and those of them touched (anything typed). Made and left untouched, a page is not kept. */
   const made = useRef(new Set<string>());
   const touched = useRef(new Set<string>());
+  const titleField = useRef<HTMLInputElement>(null);
   const [choose, setChoose] = useState<{ name: string; pages: NotePage[] } | null>(null);
   /** The rules shown in a sheet over the page: for tidying, or for explaining a file. */
-  const [rulesOpen, setRulesOpen] = useState<"tidy" | "explain" | null>(null);
   /** Words pasted onto Recent, for the page made for them. */
   const pending = useRef<{ page: string; text: string } | null>(null);
 
   const page = at ? pages.find((one) => one.id === at) ?? null : null;
   const mtime = page?.mtime;
+  const history = usePageHistory(at, mtime);
   // A drop shows its order at once; the page list from the home node takes over once it has it (put down while
   // rendering, so the order never flickers back).
   const [placed, setPlaced] = useState<{ parent: string | null; ids: string[] } | null>(null);
@@ -256,27 +144,14 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
     .map((one) => (placed && one.parent === placed.parent && placed.ids.includes(one.id) ? { ...one, rank: placed.ids.indexOf(one.id) } : one));
   const kept = pages.filter((one) => one.zirma);
 
-  // The assistant changed one of its pages: told once, with Look and Undo. What it had done before this page first
-  // looked is not new, and a change older than a few minutes is only in the page's history.
-  const keptChanged = useEffectEvent((kept: { page: string; entry: string }) => {
-    tell.say({
-      text: t("notes.kept.updated", { title: kept.page.split("/").pop()! }),
-      look: () => void openPage(kept.page),
-      undo: act(async () => {
-        const answer = await op("note.undo", { entry: kept.entry });
-        if (answer.ok === false) tell.say({ text: t(UNDO_WHY[answer.reason ?? "changed"] ?? "notes.undo.changed") });
-        else if (at === kept.page) await quietly(reload(kept.page), "refresh");
-      }),
-    });
+  // Zirma changed one of its pages: told once in a corner (keptNews.ts), with Look and Undo.
+  const { news: keptNews, dismiss: dismissKept } = useKeptNews(snapshot, at);
+  const undoKept = act(async (kept: { page: string; entry: string }) => {
+    dismissKept();
+    const answer = await op("note.undo", { entry: kept.entry });
+    if (answer.ok === false) tell.say({ text: t(undoWhy(answer.reason)) });
+    else if (at === kept.page) await quietly(reload(kept.page), "refresh");
   });
-  useEffect(() => {
-    if (!snapshot) return;
-    const kept = snapshot.kept;
-    if (seenKept.current === undefined) { seenKept.current = kept?.entry ?? null; return; }
-    if (!kept || kept.entry === seenKept.current) return;
-    seenKept.current = kept.entry;
-    if (Date.now() - Date.parse(kept.at) <= 5 * 60_000) keptChanged(kept);
-  }, [snapshot]);
 
   // The page's words, read when it opens. Not read, the page says so where its words would be (errors.md §4.4).
   const [openFailed, setOpenFailed] = useState<{ page: string; error: unknown } | null>(null);
@@ -301,6 +176,14 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
   useEffect(() => {
     if (at) setOpen((was) => new Set([...was, ...pagesAbove(at)]));
   }, [at]);
+  // A blank page just made here opens with its name selected, so typing names it (the name is the file's: it cannot
+  // be empty, and "Untitled" is only until then).
+  useEffect(() => {
+    const id = detail?.id;
+    if (!id || !made.current.has(id) || touched.current.has(id)) return;
+    const field = titleField.current;
+    if (field) { field.focus(); field.select(); }
+  }, [detail?.id]);
   // Leaving a page made here and never touched: it is not kept (the home node checks it is as it was made).
   const discard = useEffectEvent((id: string) => void quietly(op("note.discard", { id }), "housekeeping"));
   useEffect(() => () => {
@@ -352,8 +235,20 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
 
   // 「放进这一页」 (notes-agent.md §3.4): an answer in Zirma's panel goes into the user's page open here, where the
   // cursor was, else under the part the question named, else at the end; it is Zirma's, marked, and can be taken back.
-  const PUT_WHY: Record<string, Parameters<typeof t>[0]> = { own_words: "notes.put.own", repeated: "notes.put.repeated", changed: "notes.put.changed", not_found: "notes.put.gone", empty: "notes.put.empty" };
   const putNow = useRef<(reply: PutReply) => Promise<boolean>>(async () => false);
+  /** The answer last put into a page from here: its line at the top of that page (notes-agent.md §3.4). */
+  const [putFor, setPutFor] = useState<{ page: string; entry: string; added?: number; text?: string; drafted?: boolean } | null>(null);
+  // What Zirma wrote into a page asked in words from the bar or the panel: the same line, at the top of that page;
+  // 「起草了这一页」 when it had no words before.
+  useWrittenFromNotes(runs, receipts, (written) => setPutFor({ page: written.page, entry: written.entry, drafted: written.drafted }));
+  const undoPut = act(async (put: { page: string; entry: string }) => {
+    await editor.current?.flush();
+    const back = await op("note.undo", { entry: put.entry });
+    if (back.ok === false) tell.say({ text: t(undoWhy(back.reason)) });
+    setPutFor(null);
+    await quietly(reload(put.page), "refresh");
+    history.refresh();
+  });
   putNow.current = async (reply) => {
     if (!detail || detail.zirma) return false;
     const id = detail.id;
@@ -361,20 +256,12 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
       await editor.current?.flush();
       const after = editor.current?.cursorBlock() ?? null;
       const answer = await op("note.put", { id, text: reply.text, after, near: reply.question, from: { conversation: reply.conversation, run: reply.run } });
-      if (answer.ok === false) { tell.say({ text: t(PUT_WHY[answer.reason ?? "changed"] ?? "notes.put.changed") }); return false; }
+      if (answer.ok === false) { tell.say({ text: t(putWhy(answer.reason)) }); return false; }
       if (!answer.entry) { tell.say({ text: t("notes.put.same") }); return false; }
       await quietly(reload(id), "refresh");
-      refreshHistory();
-      tell.say({
-        text: t("notes.put.done", { n: answer.added ?? 0 }),
-        undo: act(async () => {
-          await editor.current?.flush();
-          const back = await op("note.undo", { entry: answer.entry });
-          if (back.ok === false) tell.say({ text: t(UNDO_WHY[back.reason ?? "changed"] ?? "notes.undo.changed") });
-          await quietly(reload(id), "refresh");
-          refreshHistory();
-        }),
-      });
+      history.refresh();
+      // Said at the top of the page, with what else can be done with it there (§3.4).
+      setPutFor({ page: id, entry: answer.entry, added: answer.added ?? 0, text: reply.text });
       return true;
     } catch (error) {
       tell.failed(error);
@@ -388,32 +275,13 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
     return offerPut({ title: putTitle, put: (reply) => putNow.current(reply) });
   }, [offerPut, putTitle]);
 
-  const refreshHistory = () => { if (at) void quietly(api.query<HistoryEntry[]>("note.history", { id: at }).then(setHistory), "refresh"); };
-  const [historyFailed, setHistoryFailed] = useState<unknown>(null);
-  const [historyTries, setHistoryTries] = useState(0);
-  // Read again while it is open and the page changes; an answer for a page already left is not shown.
-  useEffect(() => {
-    if (!historyOpen || !at) return;
-    let live = true;
-    api.query<HistoryEntry[]>("note.history", { id: at }).then((found) => { if (live) { setHistory(found); setHistoryFailed(null); } }, (error: unknown) => { if (live) setHistoryFailed(error); });
-    return () => { live = false; };
-  }, [api, historyOpen, at, mtime, historyTries]);
-
   // A source mark (notes-agent.md §3.7) opens the conversation the block came from at the reply that wrote it; a
   // write with no conversation the user can open (a job's) opens the history at its entry.
   const pointed = useTurnPointed();
-  const [sought, setSought] = useState<string | null>(null);
   const onMark = (mark: PageMark) => {
     if (mark.conversation && line) { line.open(mark.conversation, mark.run ?? undefined); return; }
-    setHistoryOpen(true);
-    setSought(mark.entry);
+    history.seek(mark.entry);
   };
-  useEffect(() => {
-    if (!sought || !history.some((entry) => entry.id === sought)) return;
-    document.getElementById(`h-${sought}`)?.scrollIntoView({ block: "center", behavior: "smooth" });
-    const done = window.setTimeout(() => setSought(null), 2400);
-    return () => window.clearTimeout(done);
-  }, [sought, history]);
 
   /** Opens a page this window has just made or moved, which the page list may not have yet. */
   const openNew = (id: string) => {
@@ -421,12 +289,11 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
     go("note.list", id);
   };
 
-  const openPage = async (id: string | null, words?: string) => {
+  const openPage = async (id: string | null, words?: string | { heading: string }) => {
     await editor.current?.flush();
     setFlash(id && words ? { page: id, words } : null);
     setDrawer(false);
-    setHistoryOpen(false);
-    setSought(null);
+    history.close();
     if (id) go("note.list", id); else go("note.list");
   };
 
@@ -468,6 +335,9 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
     const id = detail.id;
     const offered = with_ ?? offers[id];
     await editor.current?.flush();
+    // Words pasted into the empty page go with the page as the paste left it: what the user wrote beside them since is
+    // theirs, kept word for word (the home node decides, tidy.ts askTidy).
+    const pastedAs = !offered?.file && offered?.added === undefined ? editor.current?.pastedAs() ?? null : null;
     const fp = editor.current?.fp() ?? detail.fp;
     if (!fp) return;
     setStarting({ page: id, id: null });
@@ -476,8 +346,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
     try {
       answer = await notes.tidy({
         library: detail.library, id, fp,
-        ...(offered?.file ? { material: offered.file.path } : {}), ...(offered?.added !== undefined ? { pasted: offered.added } : {}),
-        ...(offered?.again ? { again: true } : {}),
+        ...(offered?.file ? { material: offered.file.path } : {}), ...(offered?.added !== undefined ? { pasted: offered.added } : pastedAs !== null ? { pasted: pastedAs } : {}),
       });
     } catch (error) {
       setStarting(null);
@@ -493,7 +362,6 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
     setStarting(null);
     if (answer.reason === "web_off") { offer(id, null); tidying.setNote({ page: id, text: t("notes.tidy.webOff") }); }
     else if (answer.reason === "unreadable" && offered?.file) { offer(id, null); tidying.setNote({ page: id, text: t("notes.study.unreadable", { name: offered.file.name }) }); }
-    else if (answer.reason === "own") { offer(id, null); tell.say({ text: t("notes.study.againOwn") }); }
     else tell.say({ text: t(answer.reason === "changed" ? "notes.tidy.changed" : "notes.failed") });
   });
 
@@ -511,10 +379,12 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
   });
 
   const batch = useBatch({ library: snapshot?.library.id ?? null, pages, say: (text) => tell.say({ text }), failed: (error) => tell.failed(error) });
-  usePickOffer({ line, pages: yours, at, detail });
+  usePickOffer({ line, pages: yours, at, detail, begin: starters });
   const connect = useConnect({ pages: yours, line, library: snapshot?.library.id, notes, connects: snapshot?.connects ?? [], at, onOpen: (id) => void openPage(id) });
   /** "Import" (notes-study.md 4.2): files and addresses to explain, and where their pages go. */
   const [importing, setImporting] = useState(false);
+  /** 「最近删除」 is open: the pages in the trash, to put back. */
+  const [deletedOpen, setDeletedOpen] = useState(false);
   // ⌘P, the menu's 打印, the Mac app's File → Print: the open page alone (print.ts).
   usePrintNote(detail && detail.id === at ? detail.title : null);
   const study = useStudy({
@@ -540,13 +410,13 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
     if (!detail) return;
     await editor.current?.flush();
     const answer = await op(name, { id: state.id });
-    if (answer.ok === false || !answer.id) { tell.say({ text: t(UNDO_WHY[answer.reason ?? "changed"] ?? "notes.undo.changed") }); return; }
+    if (answer.ok === false || !answer.id) { tell.say({ text: t(undoWhy(answer.reason)) }); return; }
     // Taken back, the page is what was pasted again, and can be tidied again.
     const was = tidying.pasted(detail.id);
     if (name === "note.tidy_undo" && was) offer(answer.id, was);
     if (answer.id !== detail.id) openNew(answer.id);
     else await quietly(reload(detail.id), "refresh");
-    refreshHistory();
+    history.refresh();
   });
 
   /** Takes back the page the assistant made from what was said in the bar; pasted words go back to the bar. */
@@ -556,7 +426,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
     const entries = await api.query<HistoryEntry[]>("note.history", { id });
     const entry = entries.find((one) => one.kind === "create" && one.actor === "alfred" && !one.undone);
     const answer = entry ? await op("note.undo", { entry: entry.id }) : { ok: false, reason: "changed" };
-    if (answer.ok === false) { tell.say({ text: t(UNDO_WHY[answer.reason ?? "changed"] ?? "notes.undo.changed") }); return; }
+    if (answer.ok === false) { tell.say({ text: t(undoWhy(answer.reason)) }); return; }
     setMadeFor(null);
     go("note.list");
     tell.say({ text: t(pastedWords.giveBack() ? "notes.tidy.unmadeBack" : "notes.tidy.unmade") });
@@ -607,11 +477,11 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
     if (!detail) return;
     await editor.current?.flush();
     const answer = await op("note.undo", { entry: entry.id, redo: entry.undone });
-    if (answer.ok === false) tell.say({ text: t(UNDO_WHY[answer.reason ?? "changed"] ?? "notes.undo.changed") });
+    if (answer.ok === false) tell.say({ text: t(undoWhy(answer.reason)) });
     if (entry.kind === "rename" && answer.ok) { openNew((entry.undone ? entry.extra.to : entry.extra.from) ?? detail.id); return; }
     if (entry.kind === "create" && answer.ok && !entry.undone) { go("note.list"); return; }
     await quietly(reload(detail.id), "refresh");
-    refreshHistory();
+    history.refresh();
   });
 
   /** Moves the page (with the pages under it) under another page, or to the top. Links that would lose it follow. */
@@ -641,26 +511,16 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
   const askingHere = !!detail && (answer.open
     || (runs ?? []).some((run) => GOING.has(run.state) && run.context?.view === "note.list" && run.context.selection?.id === detail.id));
 
-  // A change to this page proposed in a conversation (asked about selected words, most often) is drawn where its words
-  // are, as the suggestions are; a yes or no here is the proposal's own.
-  // One proposal may change a few places in the page: each is drawn, and a yes or no to one is to all of them.
-  const proposed = useMemo(() => !detail || detail.zirma ? [] : (proposals ?? []).flatMap((proposal): Suggestion[] => {
-    if (proposal.state !== "open" || proposal.stale || proposal.revising) return [];
-    const inputs = proposal.steps.map((step) => step.op === "note.edit" ? step.input as { id?: string; find?: string; replace?: string } : null);
-    if (!inputs.every((input) => input?.id === detail.id && !!input.find && typeof input.replace === "string")) return [];
-    const reason = proposal.summary || proposal.title;
-    return inputs.map((input, i) => ({
-      id: `${PROPOSAL}${proposal.id}${i ? `#${i}` : ""}`, page: detail.id, kind: "edit", find: input!.find!, replace: input!.replace!, under: null,
-      reason: inputs.length > 1 ? `${reason} ${t("notes.sug.together", { n: inputs.length })}` : reason, sources: [], at: proposal.createdAt,
-    }));
-  }), [proposals, detail]);
+  // A change to this page proposed in a conversation is drawn where its words are, as the suggestions are; a yes or no
+  // here is the proposal's own.
+  const proposed = useMemo(() => detail ? proposedEdits(proposals ?? [], detail) : [], [proposals, detail]);
   const edits = useMemo(() => [...(detail?.suggestions ?? []).filter((one) => one.kind === "edit"), ...proposed], [detail, proposed]);
 
   /** The user's yes or no to one of the assistant's suggestions. A yes can be taken back from the line at the foot. */
   const decide = act(async (suggestion: Suggestion, accept: boolean) => {
     await editor.current?.flush();
-    if (suggestion.id.startsWith(PROPOSAL)) {
-      const id = suggestion.id.slice(PROPOSAL.length).split("#")[0];
+    const id = proposalOf(suggestion.id);
+    if (id) {
       try {
         const { proposal } = await (accept ? api.accept(id) : api.decline(id));
         if (accept) tell.say({ text: t(proposal.outcome?.error ? "notes.sug.stale" : "notes.sug.done") });
@@ -714,27 +574,24 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
     const id = held, target = over;
     setHeld(null);
     setOver(null);
-    const page = pages.find((one) => one.id === id), onto = pages.find((one) => one.id === target?.id);
-    if (!id || !target || !page || !onto) return;
-    const parent = target.where === "inside" ? onto.id : onto.parent;
-    if (target.where === "inside" && parent === page.parent) return;
-    const siblings = yours.filter((one) => one.parent === parent && one.id !== id).sort(byPlace).map((one) => one.id);
+    const plan = id && target ? dropPlan(pages, yours, id, target) : null;
+    if (!id || !plan) return;
     let now = id;
-    if (parent !== page.parent) {
+    if (plan.move) {
       const opened = !!at && (at === id || at.startsWith(`${id}/`));
       if (opened) await editor.current?.flush();
-      const moved = await op("note.move", { id, parent });
+      const moved = await op("note.move", { id, parent: plan.parent });
       if (!moved.id) { (moved.code === "exists" ? tell.say({ text: t("notes.renameExists") }) : tell.failed(refusal(moved))); return; }
       now = moved.id;
-      tell.say({ text: parent ? t("notes.moved", { to: parent.split("/").pop()! }) : t("notes.movedTop") });
+      tell.say({ text: plan.parent ? t("notes.moved", { to: plan.parent.split("/").pop()! }) : t("notes.movedTop") });
       if (opened) openNew(now + at!.slice(id.length));
     }
-    if (target.where === "inside") { setOpen((was) => new Set(was).add(onto.id)); return; }
-    siblings.splice(siblings.indexOf(onto.id) + (target.where === "after" ? 1 : 0), 0, now);
+    if (plan.into) { const into = plan.into; setOpen((was) => new Set(was).add(into)); return; }
+    const ids = plan.order(now);
     // Put before or after another: the user's own order, so the tree shows it in that order.
     setPageOrder("place");
-    setPlaced({ parent, ids: siblings });
-    const answer = await op("note.order", { parent, ids: siblings });
+    setPlaced({ parent: plan.parent, ids });
+    const answer = await op("note.order", { parent: plan.parent, ids });
     if (answer.error) { setPlaced(null); tell.failed(refusal(answer)); }
   });
   const drag: TreeDrag = {
@@ -744,21 +601,15 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
     drop: () => void dropPage(),
     end: () => { setHeld(null); setOver(null); },
   };
-  const tree = (
-    <div className="nt-side-scroll" role="tree">
-          {connect.bar}
-          <div className="nt-node" data-current={!at || undefined}>
-            <span className="nt-tw-space" />
-            <button type="button" className="nt-node-main" onClick={() => void openPage(null)}><Icon name="clock" /><span className="nt-name">{t("notes.recent")}</span></button>
-          </div>
-          <div className="nt-label">{t("notes.yours")}</div>
-          {yours.length ? <Tree pages={yours} under={null} depth={0} at={at} open={open} marked={marked} chosen={connect.chosen} choosing={connect.choosing} onOpen={(id) => void openPage(id)} onChoose={line ? connect.choose : undefined} onToggle={toggle} onAdd={(parent) => void newPage(parent)} drag={drag} />
-            : <p className="nt-hint">{t("notes.empty")}</p>}
-          <div className="nt-label"><Icon name="zirma" />{t("notes.zirma")}</div>
-          {kept.length ? <Tree pages={kept} under={null} depth={0} at={at} open={open} marked={marked} onOpen={(id) => void openPage(id)} onToggle={toggle} />
-            : <p className="nt-hint">{t("notes.zirma.empty")}</p>}
-        </div>
+  const sideParts = (
+    <NotesSide pages={pages} yours={yours} kept={kept} at={at} open={open} marked={marked} fresh={keptNews?.page ?? null} deleted={snapshot?.deleted ?? 0}
+      connect={{ bar: connect.bar, chosen: connect.chosen, choosing: connect.choosing, choose: line ? connect.choose : undefined }} drag={drag}
+      onOpen={(id) => void openPage(id)} onNew={(parent, name) => void newPage(parent, undefined, name)} onToggle={toggle} onDeleted={() => setDeletedOpen(true)} />
   );
+  // An empty page of the user's: ways to start it (notes-agent.md §3.3b), until the first word, or while nothing else is
+  // said at its top (a paste offered for tidying, a tidying under way).
+  const startsHere = !!detail && blank === detail.id && detail.id === at && !detail.zirma && !!line && !offers[detail.id] && !starting && tidy?.state !== "running";
+
   // The one line about tidying at the top of the open page. What the home node knows comes first; then what this
   // window knows (a page the assistant just made, something just pasted).
   const tidyLine = !detail || detail.id !== at ? null
@@ -769,8 +620,13 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
         onLook={() => { const look = () => void api.query<{ text?: string }>("note.held", { id: tidy.id }).then((found) => { if (found.text !== undefined) setSheet({ path: t("notes.tidy.heldTitle"), text: found.text }); }).catch((error: unknown) => tell.failed(error, { retry: look })); look(); }} />
     : tidy?.state === "failed" ? <TidyLine kind="failed" onAgain={() => void tidyNow()} onClose={() => void act(op)("note.tidy_close", { id: tidy.id })} />
     : tidying.note?.page === at ? <TidyLine kind="note" text={tidying.note.text} onClose={() => tidying.setNote(null)} />
+    : putFor?.page === at && putFor.drafted ? <TidyLine kind="drafted" onUndo={() => void undoPut(putFor)} onClose={() => setPutFor(null)} />
+    : putFor?.page === at ? <TidyLine kind="put" added={putFor.added} busy={!!starting}
+        onMerge={putFor.text === undefined ? undefined : () => { const words = putFor.text!; setPutFor(null); void tidyNow({ chars: [...words].length, link: false, added: words }); }}
+        onRetidy={() => { setPutFor(null); void tidyNow({ chars: 0, link: false }); }}
+        onUndo={() => void undoPut(putFor)} onClose={() => setPutFor(null)} />
     : madeFor?.page === at ? <TidyLine kind="made" pasted={madeFor.pasted} onUndo={() => void unmake()} onClose={() => setMadeFor(null)} />
-    : offers[at] ? <TidyLine kind="offer" pasted={offers[at]} first={!snapshot?.tidied} busy={!!starting} onTidy={() => void tidyNow()} onSkip={() => offer(at, null)} onRules={(kind) => setRulesOpen(kind)} onExplainNew={() => void explainNew()} />
+    : offers[at] ? <TidyLine kind="offer" pasted={offers[at]} first={!snapshot?.tidied} busy={!!starting} onTidy={() => void tidyNow()} onSkip={() => offer(at, null)} onExplainNew={() => void explainNew()} />
     : null;
   // A batch of files put on this page (notes-study.md 4): its line, above the tidying's.
   const batchHere = at ? (snapshot?.batches ?? []).findLast((one) => one.page === at) : undefined;
@@ -794,16 +650,12 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
   const connectHere = !side && connect.bar ? <div className="nt-connect-here nt-only-narrow">{connect.bar}</div> : null;
   // Up top, only the pages above this one: the page's own name is its title just below.
   const crumbs = at ? at.split("/").slice(0, -1) : [];
-  // The page above this one (the assistant's own folder is not a page).
-  const above = at && at.includes("/") && at.slice(0, at.lastIndexOf("/")) !== "zirma_notes" ? at.slice(0, at.lastIndexOf("/")) : null;
+  // One level up: the page this one is in, or Recent from a page at the top.
+  const above = at ? pageAbove(at) : null;
   const backLabel = above ? t("notes.back", { to: above.split("/").pop()! }) : t("notes.backRecent");
   const kids = page ? pagesUnder(pages, page.id, order) : [];
-  // The previous and next page among the pages beside this one, of the same layer (the user's, or Zirma's), in the
-  // order chosen: up top on the right, so a series reads one page after another. One level up is on the left.
-  const beside = page ? pagesUnder(pages, page.parent, order).filter((one) => one.zirma === page.zirma) : [];
-  const here = page ? beside.findIndex((one) => one.id === page.id) : -1;
-  const previous = here > 0 ? beside[here - 1] : null, next = here >= 0 ? beside[here + 1] ?? null : null;
-  const stepLabel = (to: NotePage | null, key: "previous" | "next") => to ? t(`notes.${key}To`, { to: to.title }) : t(`notes.${key}`);
+  // The previous and next page beside this one, at its foot, so a series reads one page after another.
+  const { previous, next } = page ? besideOf(pages, page, order) : { previous: null, next: null };
   // The conversations about this page (notes-agent.md §3.1): at its foot, and a way down to them from the top.
   const talks = at && line?.talks.list.length ? line.talks : null;
 
@@ -811,22 +663,14 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
     <section className="notes" aria-label={t("page.notes")} data-drawer={drawer || undefined} data-side={side ? "app" : undefined}>
       {!side && (
         <nav className="nt-side" aria-label={t("notes.pages")}>
-          <div className="nt-side-head">
-            <b>{t("page.notes")}</b>
-            <button type="button" className="nt-ib" onClick={() => setImporting(true)} aria-label={t("notes.import.button")} title={t("notes.import.button")}><Icon name="import" /></button>
-            {line && <button type="button" className="nt-ib" onClick={() => connect.pick(at)} aria-label={t("notes.connect.go")} title={t("notes.connect.pickHint")}><Icon name="link" /></button>}
-            <button type="button" className="nt-ib" onClick={() => void newPage(null)} aria-label={t("notes.new")} title={t("notes.new")}><Icon name="plus" /></button>
-          </div>
-          {tree}
+          <div className="nt-side-head"><b>{t("page.notes")}</b></div>
+          {sideParts}
         </nav>
       )}
       {answer.card}
       {side && createPortal(
         <nav className="nt-side nt-in-app" aria-label={t("notes.pages")}>
-          <div className="nt-node nt-new-row"><span className="nt-tw-space" /><button type="button" className="nt-node-main" onClick={() => void newPage(null)}><Icon name="plus" /><span className="nt-name">{t("notes.new")}</span></button></div>
-          <div className="nt-node nt-new-row"><span className="nt-tw-space" /><button type="button" className="nt-node-main" onClick={() => setImporting(true)}><Icon name="import" /><span className="nt-name">{t("notes.import.button")}</span></button></div>
-          {line && <div className="nt-node nt-new-row"><span className="nt-tw-space" /><button type="button" className="nt-node-main" title={t("notes.connect.pickHint")} onClick={() => connect.pick(at)}><Icon name="link" /><span className="nt-name">{t("notes.connect.go")}</span></button></div>}
-          {tree}
+          {sideParts}
         </nav>,
         side,
       )}
@@ -846,93 +690,22 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
           </div>
           {at && <span className="nt-status" aria-live="polite">{save.kind === "saving" ? t("notes.saving") : ""}</span>}
           {talks && <button type="button" className="nt-jump" onClick={jumpToTalks}>{t("notes.talks.jump", { n: talks.list.length })}<Icon name="down" /></button>}
-          {beside.length > 1 && <div className="nt-steps" role="group" aria-label={t("notes.steps")}>
-            <button type="button" className="nt-ib nt-prev" disabled={!previous} onClick={() => previous && void openPage(previous.id)} aria-label={stepLabel(previous, "previous")} title={stepLabel(previous, "previous")}><Icon name="back" /></button>
-            <button type="button" className="nt-ib nt-next" disabled={!next} onClick={() => next && void openPage(next.id)} aria-label={stepLabel(next, "next")} title={stepLabel(next, "next")}><Icon name="forward" /></button>
-          </div>}
-          {at && <button type="button" className="nt-ib" onClick={() => setHistoryOpen((was) => !was)} aria-label={t("notes.history")} title={t("notes.history")} aria-pressed={historyOpen}><Icon name="history" /></button>}
-          {at && <div className="nt-menu-wrap">
-            <button type="button" className="nt-ib" onClick={() => setMenu(menu === "more" ? null : "more")} aria-label={t("notes.more")} aria-expanded={menu === "more"}><Icon name="more" /></button>
-            {menu === "more" && <div className="nt-menu" role="menu">
-              <button type="button" role="menuitem" onClick={() => void showMarkdown()}>{t("notes.markdown")}</button>
-              {page?.file && <button type="button" role="menuitem" onClick={() => { setMenu(null); requestAnimationFrame(() => window.print()); }}>{t("notes.print")}</button>}
-              {page && !page.zirma && <button type="button" role="menuitem" className="nt-help-item" onClick={() => { setMenu(null); setHelp(true); }}>{t("notes.help.open")}</button>}
-              {page && !page.zirma && <button type="button" role="menuitem" onClick={() => { setMenu(null); void newPage(page.id); }}>{t("notes.newSub")}</button>}
-              {page && !page.zirma && page.file && <button type="button" role="menuitem" onClick={() => setMenu("icon")}>{detail?.icon ? t("notes.icon.change") : t("notes.icon.add")}</button>}
-              {page && !page.zirma && <button type="button" role="menuitem" onClick={() => { setMoveFilter(""); setMenu("move"); }}>{t("notes.moveTo")}</button>}
-              {page && !page.zirma && page.file && line && <button type="button" role="menuitem" className="nt-menu-two" onClick={() => { setMenu(null); connect.startWith(page.id); }}>
-                <span>{t("notes.connect.withKids")}</span><small>{t("notes.connect.hint")}</small>
-              </button>}
-              {onThisMac && <button type="button" role="menuitem" onClick={() => { setMenu(null); const reveal = () => notes.reveal(at ?? undefined).catch((error: unknown) => tell.failed(error, { retry: reveal })); void reveal(); }}>{t("notes.reveal")}</button>}
-              {page?.zirma && page.file && <button type="button" role="menuitem" onClick={() => void adopt()}>{t("notes.kept.adopt")}</button>}
-              {page?.file !== false && page && <button type="button" role="menuitem" className="nt-bad" onClick={() => void remove()}>{t("notes.delete")}</button>}
-            </div>}
-            {menu === "icon" && detail && (
-              <div className="nt-menu nt-icons" role="menu" aria-label={t("notes.icon.change")}>
-                {PAGE_ICONS.map((name) => <button type="button" key={name} role="menuitemradio" aria-checked={detail.icon === name} aria-label={name} title={name} onClick={() => void setIcon(name)}><PageGlyph name={name} size={18} /></button>)}
-                {detail.icon && <button type="button" className="nt-icons-off" onClick={() => void setIcon(null)}>{t("notes.icon.remove")}</button>}
-              </div>
-            )}
-            {menu === "move" && page && (
-              <div className="nt-menu nt-move" role="dialog" aria-label={t("notes.moveTo")}>
-                <input autoFocus value={moveFilter} placeholder={t("notes.moveFilter")} aria-label={t("notes.moveFilter")} onChange={(event) => setMoveFilter(event.target.value)}
-                  onKeyDown={(event) => { if (event.key === "Escape") setMenu(null); }} />
-                <div className="nt-move-list">
-                  {page.parent !== null && !moveFilter && <button type="button" onClick={() => void move(null)}><Icon name="home" /><span>{t("notes.moveTop")}</span></button>}
-                  {yours.filter((one) => one.id !== page.id && !one.id.startsWith(`${page.id}/`) && one.id !== page.parent && one.id.toLowerCase().includes(moveFilter.trim().toLowerCase()))
-                    .sort((a, b) => a.id.localeCompare(b.id)).slice(0, 50).map((one) => (
-                      <button type="button" key={one.id} onClick={() => void move(one.id)}><PageGlyph name={one.icon} /><span>{one.id}</span></button>
-                    ))}
-                </div>
-              </div>
-            )}
-          </div>}
+          {at && <PageMenu menu={menu} setMenu={setMenu} page={page} detail={detail} yours={yours} historyOpen={history.open} acts={{
+            newSub: () => { if (page) void newPage(page.id); },
+            history: history.toggle,
+            connect: line && page ? () => connect.startWith(page.id) : undefined,
+            print: () => requestAnimationFrame(() => window.print()),
+            reveal: () => { const reveal = () => notes.reveal(at ?? undefined).catch((error: unknown) => tell.failed(error, { retry: reveal })); void reveal(); },
+            adopt: () => void adopt(), help: () => setHelp(true), remove: () => void remove(),
+            icon: (name) => void setIcon(name), move: (parent) => void move(parent),
+          }} />}
         </div></div>
         {snapshot?.library.error && <p className="nt-banner">{t("notes.libraryMissing", { root: snapshot.library.root })}</p>}
         <div className="nt-scroll">
-          {!at && (
-            <div className="nt-doc-wrap">
-              <div className="nt-recent-head">
-                <h1 className="nt-title-static">{t("notes.recent")}</h1>
-                {/* The tree beside it has a New page row; folded into the drawer, the page needs its own. */}
-                {pages.length > 0 && !side && <button type="button" className="nt-btn nt-only-narrow" onClick={() => void newPage(null)}><Icon name="plus" />{t("notes.new")}</button>}
-                {!side && <button type="button" className="nt-btn nt-only-narrow" onClick={() => setImporting(true)}><Icon name="import" />{t("notes.import.button")}</button>}
-              </div>
-              {connectHere}
-              {batchRecent && batchLine(batchRecent)}
-              {connect.status}
-              <div className="nt-text">
-              {suggestions.length > 0 && (
-                <button type="button" className="nt-sug-count" onClick={() => void openPage(suggestions[0].page)}>
-                  <span className="nt-dot" />{t("notes.sug.count", { n: suggestions.length })}
-                </button>
-              )}
-              {snapshot?.compile?.running && <p className="nt-hint nt-running"><Icon name="zirma" />{t("notes.kept.running")}</p>}
-              {/* One line a page, grouped by day: the page it is in before its name (the tree keeps the shape). */}
-              {recentPages.length ? <div className="nt-recent">{DAYS.map((day) => {
-                const rows = recentRows.filter((row) => row.day === day);
-                return rows.length > 0 && <section key={day} className="nt-day" aria-label={t(`notes.day.${day}`)}>
-                  <h3>{t(`notes.day.${day}`)}</h3>
-                  {rows.map(({ one, at: time }) => {
-                    const above = one.id.split("/").slice(0, -1).filter((part, i) => !(i === 0 && part === "zirma_notes"));
-                    return (
-                      <button type="button" key={one.id} className="nt-row" onClick={() => void openPage(one.id)}>
-                        <PageGlyph name={one.icon} />
-                        <span className="nt-row-name">{above.length > 0 && <span className="nt-row-path">{above.map((part) => <Fragment key={part}>{part}<i>/</i></Fragment>)}</span>}{one.title}</span>
-                        {one.zirma && <span className="nt-tag">{t("notes.tag")}</span>}
-                        <span className="nt-row-first">{one.first}</span>
-                        <span className="nt-row-when">{time}</span>
-                      </button>
-                    );
-                  })}
-                </section>;
-              })}
-                {recentPages.length > recentLimit && <button type="button" className="nt-btn"
-                  onClick={() => setRecent({ library: libraryId, count: recentLimit + RECENT_BATCH })}>{t("notes.moreRecent")}</button>}
-              </div> : <div className="nt-empty"><p>{t("notes.empty")}</p><button type="button" className="nt-btn nt-pri" onClick={() => void newPage(null)}><Icon name="plus" />{t("notes.new")}</button></div>}
-              </div>
-            </div>
-          )}
+          {!at && <Recent pages={recentPages} limit={recentLimit} any={pages.length > 0} side={!!side} waiting={suggestions.length} firstWaiting={suggestions[0]?.page}
+            compiling={!!snapshot?.compile?.running} above={<>{connectHere}{batchRecent && batchLine(batchRecent)}{connect.status}</>}
+            onOpen={(id) => void openPage(id)} onNew={() => void newPage(null)} onImport={() => setImporting(true)}
+            onMore={() => setRecent({ library: libraryId, count: recentLimit + RECENT_BATCH })} />}
           {/* Only the open page's own words: for the moment between choosing another page and its words being read, the
               page before is not shown under the new page's path. */}
           {at && detail?.id !== at && openFailed?.page === at && (
@@ -949,7 +722,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
                     : <button type="button" className="nt-head-icon" onClick={() => setMenu("icon")} aria-label={t("notes.icon.change")} title={t("notes.icon.change")}><PageGlyph name={detail.icon} size={26} /></button>)}
                   {detail.zirma
                     ? <h1 className="nt-title-static">{detail.title}</h1>
-                    : <input className="nt-title" value={title} aria-label={t("notes.title")} placeholder={t("notes.untitled")} maxLength={120}
+                    : <input ref={titleField} className="nt-title" value={title} aria-label={t("notes.title")} placeholder={t("notes.untitled")} maxLength={120}
                       onChange={(event) => { touched.current.add(detail.id); setTitle(event.target.value); }} onBlur={() => void rename()}
                       onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing) { event.preventDefault(); (event.target as HTMLInputElement).blur(); } }} />}
                 </div>
@@ -961,37 +734,14 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
               </div>
               <div ref={textColumn} className="nt-text">
               <TextWidthBar column={textColumn} width={textWidth} onWidth={setTextWidth} />
-              {gone && save.kind !== "changed" && (
-                <div className="nt-banner" role="alert">
-                  <span>{t("notes.goneElsewhere")}</span>
-                  <button type="button" className="nt-btn nt-pri" onClick={() => void newPage(null, editor.current?.markdown(), detail.title)}>{t("notes.keepMine")}</button>
-                  <button type="button" className="nt-btn" onClick={() => void openPage(null)}>{t("notes.recent")}</button>
-                </div>
-              )}
+              <SaveBanner save={save} gone={gone} title={detail.title} parent={page?.parent ?? null}
+                onTheirs={(current) => editor.current?.load(current.text, current.fp)} onCopy={(parent, name) => void newPage(parent, editor.current?.markdown(), name)}
+                onRecent={() => void openPage(null)} onRetry={() => void editor.current?.flush()} />
               {choose && (
                 <div className="nt-banner nt-choose" role="dialog" aria-label={t("notes.choose", { name: choose.name, n: choose.pages.length })}>
                   <span>{t("notes.choose", { name: choose.name, n: choose.pages.length })}</span>
                   {choose.pages.map((one) => <button type="button" key={one.id} className="nt-btn" onClick={() => { setChoose(null); void openPage(one.id); }}>{one.id}</button>)}
                   <button type="button" className="nt-ib" onClick={() => setChoose(null)} aria-label={t("common.close")}><Icon name="close" /></button>
-                </div>
-              )}
-              {save.kind === "changed" && (
-                <div className="nt-banner" role="alert">
-                  <span>{save.current ? t("notes.changed") : t("notes.gone")}</span>
-                  {save.current && <button type="button" className="nt-btn" onClick={() => { editor.current?.load(save.current!.text, save.current!.fp); }}>{t("notes.useTheirs")}</button>}
-                  <button type="button" className="nt-btn nt-pri" onClick={() => void newPage(page?.parent ?? null, editor.current?.markdown(), t("notes.copy", { title: detail.title }))}>{t("notes.keepMine")}</button>
-                </div>
-              )}
-              {(save.kind === "unsaved" || save.kind === "library") && (
-                <div className="nt-banner" role="alert">
-                  <span>{save.kind === "library" ? t("notes.libraryChanged") : t("notes.unsaved")}</span>
-                  <button type="button" className="nt-btn nt-pri" onClick={() => void newPage(null, editor.current?.markdown(), t("notes.copy", { title: detail.title }))}>{t("notes.saveAs")}</button>
-                </div>
-              )}
-              {save.kind === "failed" && (
-                <div className="nt-banner" role="alert">
-                  <span>{failureKind(save.error) === "offline" ? t("notes.offline") : t("notes.saveFailed", { why: failureWhy(save.error) })}</span>
-                  <button type="button" className="nt-btn" onClick={() => void editor.current?.flush()}>{t("fail.retry")}</button>
                 </div>
               )}
               {connectHere}
@@ -1012,11 +762,11 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
                 <KeptView detail={detail} onSource={(id, words) => void openPage(id, words)} onReject={(index, words) => void rejectLine(index, words)}
                   onAdopt={() => void adopt()} onReturn={() => void giveBack()} onDecide={(one, accept) => void decide(one, accept)} />
               ) : <>
-              {!detail.zirma && <StudyBar text={detail.text} onlyMine={study.onlyMine} onToggle={() => study.setOnlyMine(!study.onlyMine)}
-                busy={!!starting || tidy?.state === "running"} onAgain={() => void study.again()} onRules={() => setRulesOpen("explain")} />}
-              <div className="nt-study-wrap" data-only-mine={study.onlyMine || undefined}>
-              <NoteEditor key={`${detail.library}:${detail.id}`} detail={detail} readOnly={detail.zirma} handle={editor} onState={setSave}
+              {!detail.zirma && <StudyBar text={detail.text} onlyMine={study.onlyMine} onToggle={() => study.setOnlyMine(!study.onlyMine)} />}
+              <div className="nt-study-wrap" data-only-mine={study.onlyMine || undefined} data-blank={startsHere || undefined}>
+              <NoteEditor key={`${detail.library}:${detail.id}`} detail={detail} readOnly={detail.zirma} handle={editor} onState={setSave} onBlank={(empty) => setBlank(empty ? detail.id : null)}
                 flash={flash?.page === detail.id ? flash.words : null}
+                pages={pages}
                 suggestions={detail.zirma ? undefined : edits}
                 onDecide={(one, accept) => void decide(one, accept)}
                 onEdit={() => { touched.current.add(detail.id); answer.edited(); }}
@@ -1039,75 +789,38 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
                   listed,
                   put: (ref, words) => {
                     void api.op("todo.add", { title: words.slice(0, 500), source: { kind: "note", ref, label: detail.title } })
-                      .then(({ result }) => {
-                        const refused = result as { error?: string; code?: string } | null;
-                        if (refused?.error) tell.failed(refusal(refused)); else tell.say({ text: t("notes.putInTodo") });
-                      }, (error: unknown) => tell.failed(error));
+                      .then(opResult).then(() => tell.say({ text: t("notes.putInTodo") }), (error: unknown) => tell.failed(error));
                   },
                 }}
                 onLink={(target) => {
-                  const said = target.split(/[#^]/)[0].trim(), name = said.toLowerCase();
-                  const exact = pages.find((one) => one.id.toLowerCase() === name);
-                  if (exact) { void openPage(exact.id); return; }
-                  const named = pages.filter((one) => one.title.toLowerCase() === name);
-                  // Two pages of that name: the one in this page's folder, as the index takes it; else the user picks.
-                  const here = named.filter((one) => one.parent === (detail.parent ?? null));
-                  if (named.length === 1 || here.length === 1) void openPage((named.length === 1 ? named[0] : here[0]).id);
-                  else if (named.length > 1) setChoose({ name: said, pages: named });
-                  else void newPage(null, undefined, said);
+                  const to = linkTarget(target, pages, detail);
+                  // A heading after the `#`: `[[#小标题]]` is this page's own, scrolled to; `[[页#小标题]]` opens there.
+                  if (to.kind === "here") { if (!editor.current?.reveal(to.heading)) tell.say({ text: t("notes.noHeading", { heading: to.heading }) }); }
+                  else if (to.kind === "open") void openPage(to.id, to.heading ? { heading: to.heading } : undefined);
+                  else if (to.kind === "choose") setChoose({ name: to.name, pages: to.pages });
+                  else if (to.kind === "make") void newPage(null, undefined, to.name);
                 }} />
               </div>
+              {startsHere && <StartPage starters={starters} bring={line!.bring} />}
               </>}
-              {talks && <div className="nt-sec nt-talks" id={TALKS_ID}><h3>{t("notes.talks")}</h3>
-                {talks.list.map((one) => (
-                  <button type="button" key={one.id} className="nt-link-row nt-talk" aria-current={one.id === talks.current ? "true" : undefined} onClick={() => talks.open(one.id)}>
-                    <span className="nt-dia" aria-hidden="true" /><span className="nt-talk-title">{one.title}</span>
-                    {one.how !== "asked" && <span className="nt-how" title={t(one.how === "cited" ? "notes.talks.cited" : "notes.talks.wrote")} aria-label={t(one.how === "cited" ? "notes.talks.cited" : "notes.talks.wrote")}><Icon name={one.how === "cited" ? "link" : "write"} /></span>}
-                    <span className="nt-ago">{ago(one.updatedAt)}</span>
-                  </button>
-                ))}
-                <button type="button" className="nt-link-row nt-talk nt-talk-new" onClick={talks.fresh}><Icon name="plus" /><span>{t("notes.talks.new")}</span></button>
-              </div>}
-              {detail.mentions.length > 0 && <div className="nt-sec"><h3>{t("notes.mentions")}</h3>{detail.mentions.map((one) => (
-                <button type="button" key={one.id} className="nt-link-row" onClick={() => void openPage(one.id)}><PageGlyph name={one.icon} /><span>{one.title}</span>{one.zirma && <span className="nt-tag">{t("notes.tag")}</span>}</button>
-              ))}</div>}
+              <PageFoot previous={previous} next={next} talks={talks} mentions={detail.mentions} onOpen={(id) => void openPage(id)} />
               </div>
             </div>
           )}
         </div>
-        {historyOpen && at && (
-          <aside className="nt-history" aria-label={t("notes.history")}>
-            <div className="nt-history-head"><b>{t("notes.history")}</b><button type="button" className="nt-ib" onClick={() => setHistoryOpen(false)} aria-label={t("common.close")}><Icon name="close" /></button></div>
-            <div className="nt-history-list">
-              {history.length ? history.map((entry) => (
-                <div key={entry.id} id={`h-${entry.id}`} className="nt-entry" data-undone={entry.undone || undefined} data-sought={entry.id === sought || undefined}>
-                  <div className="nt-entry-who"><b>{entry.actor === "alfred" ? t("notes.by.assistant") : t("notes.by.you")}</b><span>{when(entry.at)}{entry.undone ? ` · ${t("notes.undone")}` : ""}</span></div>
-                  <p>{historyLine(entry)}</p>
-                  {entry.lines.length > 0 && <div className="nt-lines">{entry.lines.map((line, i) => <div key={i} className={`nt-ln nt-ln-${line.k}`}>{line.text}</div>)}</div>}
-                  <div className="nt-entry-acts">
-                    {entry.conversation && line && <button type="button" className="nt-btn" onClick={() => line.open(entry.conversation!, entry.run ?? undefined)}>{t("notes.history.fromTalk")}</button>}
-                    {entry.summary === "tidy" && entry.undoable && <button type="button" className="nt-btn" onClick={() => void showOriginal(entry.id)}>{t("notes.tidy.original")}</button>}
-                    {entry.undoable && <button type="button" className="nt-btn" onClick={() => void flip(entry)}>{entry.undone ? t("notes.redo") : t("notes.undo")}</button>}
-                  </div>
-                </div>
-              )) : historyFailed ? <div className="nt-hint"><ReadFailed error={historyFailed} retry={() => setHistoryTries((n) => n + 1)} /></div>
-                : <p className="nt-hint">{t("notes.history.none")}</p>}
-            </div>
-          </aside>
+        {history.open && at && <HistoryPanel history={history} onMarkdown={() => void showMarkdown()} onOriginal={(entry) => void showOriginal(entry)} onFlip={(entry) => void flip(entry)}
+          onTalk={line ? (conversation, run) => line.open(conversation, run) : undefined} />}
+        {keptNews?.shown && (
+          <div className="nt-whisper" role="status">
+            <span className="nt-dia" aria-hidden="true" /><span className="nt-whisper-text">{t("notes.kept.updated", { title: keptNews.page.split("/").pop()! })}</span>
+            <button type="button" onClick={() => void openPage(keptNews.page)}>{t("notes.kept.look")}</button>
+            <button type="button" onClick={() => void undoKept(keptNews)}>{t("notes.undo")}</button>
+          </div>
         )}
-        {/* How to write, from a quiet corner of a page you can write in. */}
-        {page && !page.zirma && <button type="button" className="nt-help-btn" onClick={() => setHelp((was) => !was)} aria-expanded={help} aria-label={t("notes.help.open")} title={t("notes.help.open")}>?</button>}
         {help && page && !page.zirma && <CheatSheet onClose={() => setHelp(false)} />}
       </div>
-      {rulesOpen && (
-        <div className="nt-sheet-back" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setRulesOpen(null); }}>
-          <div className="nt-sheet" role="dialog" aria-label={t(rulesOpen === "explain" ? "notes.study.explainRules" : "notes.rules.title")}>
-            <div className="nt-history-head"><b>{t(rulesOpen === "explain" ? "notes.study.explainRules" : "notes.rules.title")}</b><button type="button" className="nt-ib" onClick={() => setRulesOpen(null)} aria-label={t("common.close")}><Icon name="close" /></button></div>
-            <TidyRules id={rulesOpen === "explain" ? "notes-explain-here" : "notes-rules-here"} kind={rulesOpen} />
-          </div>
-        </div>
-      )}
       {connect.card}
+      {deletedOpen && <DeletedCard onClose={() => setDeletedOpen(false)} onOpen={(id) => openNew(id)} />}
       {importing && <ImportCard pages={pages} at={at} onClose={() => setImporting(false)} onNext={(input) => { setImporting(false); void batch.open(input); }} />}
       {batch.list && <BatchCard batch={batch} parentTitle={batch.list.parent ? pages.find((one) => one.id === batch.list!.parent)?.title ?? batch.list.parent : t("notes.import.top")}
         pageTitle={(id) => pages.find((one) => one.id === id)?.title ?? id.split("/").pop()!} />}

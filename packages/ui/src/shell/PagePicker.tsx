@@ -2,25 +2,62 @@
  * button beside the paperclip opens a search and a list inside the input, above the words; a tick puts the page in as
  * a chip at once and the list stays; 好了, Esc or starting to type folds it away, the chips stay. With nothing
  * searched the list offers the likely pages first, then the whole tree. State: shell/pagePick.ts. */
-import { useMemo, useState, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { t } from "../i18n/index.ts";
 import { Icon } from "./icons.tsx";
-import { usePagePick, type PickPage } from "./pagePick.ts";
+import { ACCEPT, AttachButton, MAX_ATTACHMENTS, type Attachments } from "../conversation/attach.tsx";
+import { dismissPagesTip, usePagePick, usePagesTip, type PickPage } from "./pagePick.ts";
 import "./page-pick.css";
 
 /** The most rows a search shows: past this the words should be narrower. */
 const FOUND_MAX = 60;
 
-/** The 「页」 button; only where some page offers pages to bring in. */
-export function PagesButton({ where }: { where: "bar" | "panel" }) {
+/** The input's one + (notes-interaction.md §4.4): where some page offers pages to bring in, a small menu of a file or
+ * pages (the picker then opens inside the input); elsewhere it is the paperclip it always was. */
+export function AddButton({ attachments, where }: { attachments: Attachments; where: "bar" | "panel" }) {
   const pick = usePagePick();
-  if (!pick?.offer) return null;
-  const open = pick.editing === where;
+  const tip = usePagesTip();
+  const [open, setOpen] = useState(false);
+  const wrap = useRef<HTMLSpanElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  // A press anywhere else, or Esc, folds the menu away.
+  useEffect(() => {
+    if (!open) return;
+    const away = (event: Event) => { if (!wrap.current?.contains(event.target as Node)) setOpen(false); };
+    const key = (event: globalThis.KeyboardEvent) => { if (event.key === "Escape") setOpen(false); };
+    document.addEventListener("pointerdown", away);
+    document.addEventListener("keydown", key);
+    return () => { document.removeEventListener("pointerdown", away); document.removeEventListener("keydown", key); };
+  }, [open]);
+  if (!pick?.offer) return <AttachButton attachments={attachments} />;
+  const picking = pick.editing === where;
+  const full = attachments.items.length >= MAX_ATTACHMENTS;
   return (
-    <button type="button" className="attach-button pick-button" aria-expanded={open} aria-label={t("pick.add")} title={t("pick.add")}
-      onMouseDown={(event) => event.preventDefault()} onClick={() => pick.edit(open ? null : where)}>
-      <Icon name="pages" />
-    </button>
+    <span ref={wrap} className="pick-button-wrap">
+      <button type="button" className="attach-button pick-button" aria-haspopup="menu" aria-expanded={open || picking} aria-label={t("add.button")} title={t("add.button")}
+        onMouseDown={(event) => event.preventDefault()} onClick={() => { dismissPagesTip(); if (picking) pick.edit(null); else setOpen((was) => !was); }}>
+        <Icon name="plus" />
+      </button>
+      {open && (
+        <span className="add-menu" role="menu">
+          <button type="button" role="menuitem" disabled={full} onMouseDown={(event) => event.preventDefault()} onClick={() => { setOpen(false); input.current?.click(); }}>
+            <Icon name="clip" /><span>{t("add.file")}</span>
+          </button>
+          <button type="button" role="menuitem" onMouseDown={(event) => event.preventDefault()} onClick={() => { setOpen(false); pick.edit(where); }}>
+            <Icon name="pages" /><span>{t("pick.add")}</span>
+          </button>
+        </span>
+      )}
+      <input ref={input} type="file" multiple hidden accept={ACCEPT} tabIndex={-1}
+        onChange={(event) => { if (event.target.files) attachments.add(event.target.files); event.target.value = ""; }} />
+      {/* Once, the first time: what the + is for now that pages come in by it too (notes-agent.md §3.3b #5). */}
+      {tip && !open && (
+        <span className="pick-tip" role="note">
+          <span>{t("pick.tip")}</span>
+          <button type="button" onMouseDown={(event) => event.preventDefault()} onClick={dismissPagesTip} aria-label={t("common.close")}><Icon name="close" /></button>
+        </span>
+      )}
+    </span>
   );
 }
 

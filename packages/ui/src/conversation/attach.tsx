@@ -14,7 +14,7 @@ import { failureText } from "../failure.ts";
 export const MAX_ATTACHMENTS = 10;
 /** What the file picker offers. The home node decides by the bytes; this only keeps the picker useful, and on a
  * phone `image/*` is what brings up the camera and the photo library. */
-const ACCEPT = "image/*,application/pdf,text/*,.md,.markdown,.txt,.json,.jsonl,.csv,.tsv,.yaml,.yml,.xml,.html,.css,.js,.jsx,.ts,.tsx,.py,.rb,.go,.rs,.java,.kt,.swift,.c,.h,.cpp,.sh,.sql,.toml,.ini,.log,.tex";
+export const ACCEPT = "image/*,application/pdf,text/*,.md,.markdown,.txt,.json,.jsonl,.csv,.tsv,.yaml,.yml,.xml,.html,.css,.js,.jsx,.ts,.tsx,.py,.rb,.go,.rs,.java,.kt,.swift,.c,.h,.cpp,.sh,.sql,.toml,.ini,.log,.tex";
 
 const WHY: Record<string, Key> = { file_unsupported: "attach.unsupported", file_too_big: "attach.tooBig", file_empty: "attach.empty" };
 export const fileSize = (bytes: number) => (bytes < 1024 ? `${bytes} B` : bytes < 1024 * 1024 ? `${Math.round(bytes / 1024)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`);

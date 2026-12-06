@@ -71,7 +71,7 @@ function pageParam(query: URLSearchParams): string | null {
  * `tidy` job, is the one run that permit lets write the page. `library` and `fp` are what the device was looking at:
  * another library, or a page that is no longer that version, is refused, so what goes to the model is what the user
  * saw when they pressed. */
-export function startTidy(world: World, notes: { library: Library; id: string }, input: { library: string; id: string; fp: string; material?: NoteFile | null; pasted?: string; again?: boolean },
+export function startTidy(world: World, notes: { library: Library; id: string }, input: { library: string; id: string; fp: string; material?: NoteFile | null; pasted?: string },
   host: { webOn: boolean; startJob(job: string, run: JobRun): string }): TidyStart {
   const { library, id } = notes;
   if (input.library !== id) return { ok: false, reason: "library" };
@@ -86,7 +86,6 @@ export function startTidy(world: World, notes: { library: Library; id: string },
   if (input.material && input.material.state !== "read") return { ok: false, reason: "unreadable" };
   const asked = askTidy(world, library, {
     page: input.id, fp: input.fp, ...(input.material ? { material: input.material } : {}), ...(input.pasted !== undefined ? { pasted: input.pasted } : {}),
-    ...(input.again ? { again: true } : {}),
   }, locale);
   if (!asked.ok) return asked;
   host.startJob("tidy", {
@@ -120,6 +119,7 @@ const ConnectBody = Type.Object({
   pages: Type.Array(Type.String({ minLength: 1, maxLength: 1000 }), { minItems: 1, maxItems: 200 }),
   title: Type.String({ minLength: 1, maxLength: 200 }), parent: Type.Union([Type.String({ maxLength: 1000 }), Type.Null()]),
   ask: Type.Optional(Type.String({ maxLength: 2000 })),
+  into: Type.Optional(Type.Union([Type.String({ minLength: 1, maxLength: 1000 }), Type.Null()])),
 });
 
 const WebBody = Type.Object({ page: Type.Optional(Type.Union([Type.String({ maxLength: 1000 }), Type.Null()])), url: Type.String({ minLength: 1, maxLength: 2000 }) });
@@ -131,8 +131,6 @@ const TidyBody = Type.Object({
   /** A file in the library to merge into the page (its path there), or words just pasted into it (notes-study.md 3). */
   material: Type.Optional(Type.String({ minLength: 1, maxLength: 1000 })),
   pasted: Type.Optional(Type.String({ maxLength: 100_000 })),
-  /** Explain the page with its file again, with the rules as they are now (a page Zirma explained before). */
-  again: Type.Optional(Type.Boolean()),
 });
 
 export function notesRoutes(notes: NotesRoutesOptions): ModuleRoute[] {
@@ -172,10 +170,11 @@ export function notesRoutes(notes: NotesRoutesOptions): ModuleRoute[] {
         return { status: answer.ok ? 200 : 409, json: answer };
       },
     }),
-    /** POST /api/notes/connect/save {library, conversation, pages, title, parent, ask?}: the user pressed save on a
-     * conversation about some pages (notes-study.md 5.3). A permit for one new page, and the run that writes it, started
-     * now. 200 with the save's id, or 409 with why not. */
-    defineRoute<{ library: string; conversation: string; pages: string[]; title: string; parent: string | null; ask?: string }>({
+    /** POST /api/notes/connect/save {library, conversation, pages, title, parent, ask?, into?}: the user pressed save on
+     * a conversation about some pages (notes-study.md 5.3): a permit for one new page, or with `into` for what it adds
+     * to that page (notes-agent.md §3.5), and the run that writes it, started now. 200 with the save's id, or 409 with
+     * why not. */
+    defineRoute<{ library: string; conversation: string; pages: string[]; title: string; parent: string | null; ask?: string; into?: string | null }>({
       method: "POST", path: "/api/notes/connect/save", access: "device", body: { json: ConnectBody },
       handle({ world, body, startJob }) {
         const { id } = notes.library(world);

@@ -22,7 +22,7 @@ import { lazyPage } from "./lazyPage.tsx";
 import type { PageDef } from "./page.ts";
 import { todayModel, todaySummary } from "./today.ts";
 
-export type { PageDef, PageProps } from "./page.ts";
+export type { PageDef, PageProps, SettingsPartProps } from "./page.ts";
 
 // Loaded when first opened (lazyPage.tsx): the two pages with the most code of their own that a window may never show.
 const Dev = lazyPage(() => import("../views/dev/Dev.tsx").then((module) => module.Dev));
@@ -49,6 +49,7 @@ const PAGES: PageDef[] = [
   {
     key: "core.inbox", get title() { return t("page.inbox"); }, icon: "inbox", k: "warm", group: "work",
     badge: (_, state) => waitingCount(state),
+    badgeWaits: true,
     summary: (_, state) => {
       const waiting = waitingCount(state), rest = inboxItems(state).length - waiting;
       if (!waiting && !rest) return t("page.inbox.clear");
@@ -90,6 +91,7 @@ const PAGES: PageDef[] = [
   {
     key: "core.chat", get title() { return t("page.chat"); }, icon: "chat", k: "zirma", group: "modules", bare: true, side: true,
     badge: (_, state) => dailyConversations(state).reduce((sum, conversation) => sum + conversation.attention, 0) || undefined,
+    badgeWaits: true,
     dot: (_, state) => dailyConversations(state).some((conversation) => !!conversation.unreadReplyId),
     summary: (_, state) => t("chat.sum", { n: dailyConversations(state).length }),
     render: ({ state, chat, side }) => <Chats state={state} side={side} {...chat} />,
@@ -97,6 +99,7 @@ const PAGES: PageDef[] = [
   {
     key: "core.dev", get title() { return t("page.dev"); }, icon: "code", k: "violet", group: "dev", bare: true,
     badge: (_, state) => sessionsOf(state).reduce((sum, conversation) => sum + conversation.attention, 0) || undefined,
+    badgeWaits: true,
     summary: (_, state) => state.projects?.length ? t("page.dev.summary", { n: state.projects.length }) : t("page.dev.none"),
     render: ({ state, dev }) => <Dev state={state} {...dev} />,
   },
@@ -104,7 +107,7 @@ const PAGES: PageDef[] = [
   {
     key: "core.settings", get title() { return t("page.settings"); }, icon: "gear", k: "gray", group: "system",
     summary: () => t("page.settings.summary"),
-    render: ({ name, saveName, dev, state }) => <Settings name={name} saveName={saveName} onEvent={dev.onEvent} state={state} dockOptions={dockPages(listedPages(state)).options} />,
+    render: ({ name, saveName, dev, state }) => <Settings name={name} saveName={saveName} onEvent={dev.onEvent} state={state} dockOptions={dockPages(listedPages(state)).options} parts={settingsParts(state)} />,
   },
 ];
 
@@ -116,6 +119,12 @@ export function availablePages(state: StateResponse): PageDef[] {
   const rank = (page: PageDef) => { const index = order.indexOf(page.key); return index < 0 ? order.length + PAGES.indexOf(page) : index; };
   return PAGES.filter((page) => page.key.startsWith("core.") || offered.has(page.key)).sort((a, b) => rank(a) - rank(b));
 }
+
+/** The modules' own parts of Settings, by module, from the pages this home node has. */
+export function settingsParts(state: StateResponse): SettingsParts {
+  return Object.fromEntries(availablePages(state).flatMap((page) => page.settings ? [[moduleOf(page), page.settings]] : []));
+}
+export type SettingsParts = Partial<Record<string, NonNullable<PageDef["settings"]>>>;
 
 /** Which pages the user may take out of the sidebar: everything in the daily workspace but the Inbox (where Zirma's
  * questions wait). The Today page, coding and Settings stay. */

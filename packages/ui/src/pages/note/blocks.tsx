@@ -1,7 +1,7 @@
 /** Writing blocks as you would in Notion (notes.md 4.5, research 3.2): a `/` menu to make a block, a handle beside
  * each block to drag it or add one under it, a small bar over selected words, and tables and callouts edited in place.
  * The file stays plain Markdown: these only change the blocks the editor holds. */
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { setBlockType, toggleMark } from "prosemirror-commands";
 import type { Node as PmNode, NodeType } from "prosemirror-model";
 import { NodeSelection, TextSelection, type Command, type EditorState } from "prosemirror-state";
@@ -11,6 +11,8 @@ import { t, type Key } from "../../i18n/index.ts";
 import { MOD } from "../../shell/Nav.tsx";
 import { Icon } from "../../shell/icons.tsx";
 import type { AskKind } from "./ask.ts";
+import { linkChoices, linkQuery, linkTarget, type LinkPage } from "./linkMenu.ts";
+import { PageGlyph } from "./pageIcons.tsx";
 
 /* ── Tables ── */
 
@@ -115,6 +117,9 @@ export const tableCommands = {
 export const CALLOUT_TYPES = ["note", "tip", "info", "warning", "danger", "question"] as const;
 
 /** A callout: a header with its kind (click to change) and its title, then its words. */
+/** The titles Zirma gives its explaining blocks (modules/notes/src/merge.ts), and none. */
+const STOCK_EXPLAIN = new Set(["", "讲解", "explained"]);
+
 export class CalloutView implements NodeView {
   dom: HTMLElement;
   contentDOM: HTMLElement;
@@ -171,6 +176,9 @@ export class CalloutView implements NodeView {
     this.dom.dataset.type = type;
     this.kind.textContent = (CALLOUT_TYPES as readonly string[]).includes(type) || type === "explain" ? t(`notes.callout.${type}` as Key) : type;
     if (document.activeElement !== this.title) this.title.value = this.node.attrs.title as string;
+    // Zirma's explaining says so once (notes-interaction.md §3.4): its stock title (「讲解」, written by the model in
+    // either language) is the label's own word, so it is not shown a second time beside it.
+    this.title.hidden = type === "explain" && STOCK_EXPLAIN.has(String(this.node.attrs.title).trim().toLowerCase());
   }
   update(node: PmNode) {
     if (node.type !== this.node.type) return false;
@@ -196,6 +204,8 @@ export interface SlashContext {
   ask(kind?: AskKind): boolean;
   /** Asks Zirma about the whole page: the cursor goes to the bar under it (`/ask`). */
   askPage(): void;
+  /** The pages the `[[` menu can link to, and the page being written in. */
+  links(): { pages: readonly LinkPage[]; here: string | null };
 }
 
 interface SlashItem { id: string; label: Key; words: string; mark: string; run(view: EditorView, context: SlashContext): void }
@@ -259,6 +269,42 @@ export function slashItems(query: string): SlashItem[] {
   return SLASH_ITEMS.map((item) => ({ item, rank: rank(item) })).filter((one) => one.rank < 3).sort((a, b) => a.rank - b.rank).map((one) => one.item);
 }
 
+/* ── Menus typed into the words: `/` for blocks, `[[` for pages to link ── */
+
+/** Where a menu was typed, and what was typed after its `/` or `[[`. */
+export interface MenuAt { kind: "slash" | "link"; from: number; to: number; query: string }
+
+/** One line of such a menu: its mark, its words (and a quieter note), and what choosing it does. */
+export interface MenuItem { id: string; mark: ReactNode; label: string; note?: string; choose(view: EditorView): void }
+
+/** The menu the words before the cursor open, if any. */
+export function menuAt(state: EditorState): MenuAt | null {
+  const link = linkQuery(state);
+  if (link) return { kind: "link", ...link };
+  const slash = slashQuery(state);
+  return slash ? { kind: "slash", ...slash } : null;
+}
+
+/** The lines of a menu, best first. A page chosen from `[[` goes in as a link in place of what was typed; a name no
+ * page has goes in as a link to a page not made yet (dashed; clicking it makes the page). */
+export function menuItems(at: MenuAt, context: SlashContext): MenuItem[] {
+  if (at.kind === "slash") return slashItems(at.query).map((item) => ({ id: item.id, mark: item.mark, label: t(item.label), choose: (view) => runSlash(view, at, item, context) }));
+  const { pages, here } = context.links();
+  const found = linkChoices(at.query, pages, here);
+  const put = (view: EditorView, target: string, alias: string | null) => {
+    view.dispatch(view.state.tr.replaceWith(at.from, at.to, schema.nodes.wiki.create({ target, alias, raw: "" })).scrollIntoView());
+    view.focus();
+  };
+  const above = (page: LinkPage) => (page.zirma ? t("notes.zirma") : page.id.includes("/") ? page.id.slice(0, page.id.lastIndexOf("/")) : undefined);
+  return [
+    ...found.pages.map((page) => ({
+      id: `page:${page.id}`, mark: <PageGlyph name={page.icon} size={14} />, label: page.title, note: above(page),
+      choose: (view: EditorView) => { const link = linkTarget(page, pages); put(view, link.target, link.alias); },
+    })),
+    ...(found.fresh ? [{ id: "fresh", mark: "+", label: t("notes.link.fresh", { title: found.fresh }), choose: (view: EditorView) => put(view, found.fresh!, null) }] : []),
+  ];
+}
+
 /** The chosen item: the `/words` go, the block becomes what was chosen. Asking leaves the cursor in the bar. */
 export function runSlash(view: EditorView, at: { from: number; to: number }, item: SlashItem, context: SlashContext) {
   view.dispatch(view.state.tr.delete(at.from, at.to));
@@ -274,7 +320,7 @@ interface Place { left: number; top: number }
  * belong. `tick` changes with every change to the editor, so positions are worked out again. */
 export function Overlays({ view, host, tick, slash, context }: {
   view: EditorView | null; host: HTMLElement | null; tick: number;
-  slash: { at: { from: number; to: number; query: string }; index: number; setIndex(n: number): void; close(): void } | null;
+  slash: { at: MenuAt; index: number; setIndex(n: number): void; close(): void } | null;
   context: SlashContext;
 }) {
   const [link, setLink] = useState<string | null>(null);
@@ -354,7 +400,7 @@ export function Overlays({ view, host, tick, slash, context }: {
   const sel = state.selection;
   const words = link !== null || !sel.empty && sel instanceof TextSelection && sel.$from.parent.inlineContent && sel.$from.parent.type !== schema.nodes.code_block && sel.$from.parent.type !== schema.nodes.raw && view.editable;
   const inTable = cellAt(state);
-  const items = slash ? slashItems(slash.at.query) : [];
+  const items = slash ? menuItems(slash.at, context) : [];
   void tick;
 
   const mark = (name: "strong" | "em" | "strike" | "code") => { toggleMark(schema.marks[name])(view.state, view.dispatch); view.focus(); };
@@ -374,11 +420,13 @@ export function Overlays({ view, host, tick, slash, context }: {
       {slash && items.length > 0 && (() => {
         const at = place(slash.at.from);
         return (
-          <div ref={slashMenu} className="nt-slash" role="listbox" aria-label={t("notes.slash.title")} style={{ left: `clamp(0px, ${at.left - 8}px, 100% - min(220px, 100%))`, top: at.top + 6 }}>
+          <div ref={slashMenu} className="nt-slash" data-kind={slash.at.kind} role="listbox" aria-label={t(slash.at.kind === "link" ? "notes.link.title" : "notes.slash.title")}
+            style={{ left: `clamp(0px, ${at.left - 8}px, 100% - min(var(--menu-w), 100%))`, top: at.top + 6 }}>
             {items.map((item, i) => (
               <button type="button" key={item.id} role="option" aria-selected={i === slash.index} onMouseEnter={() => slash.setIndex(i)}
-                onMouseDown={(event) => event.preventDefault()} onClick={() => { runSlash(view, slash.at, item, context); slash.close(); }}>
-                <span className="nt-slash-mark" aria-hidden="true">{item.mark}</span><span>{t(item.label)}</span>
+                onMouseDown={(event) => event.preventDefault()} onClick={() => { item.choose(view); slash.close(); }}>
+                <span className="nt-slash-mark" aria-hidden="true">{item.mark}</span>
+                <span className="nt-slash-words"><span>{item.label}</span>{item.note && <small>{item.note}</small>}</span>
               </button>
             ))}
           </div>

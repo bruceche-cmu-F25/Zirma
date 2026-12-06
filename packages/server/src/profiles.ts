@@ -270,8 +270,10 @@ export function profiles(world: World, modules: readonly ZirmaModule[], devices:
     },
     // The modules' own background work (the notes' compile task): only the tools the module gives it. A job that
     // says so may also read the addresses its own request names, while the web is on, and nothing else of the web.
+    // What the user said they prefer goes along, as it does for an automation (writing-style.md v0.4: a page Zirma
+    // tidies or explains in the background follows it too).
     ...Object.fromEntries(Object.entries(jobProfiles(world, modules)).map(([name, job]) => [name, {
-      get instructions() { return named(world, job.instructions); },
+      get instructions() { return named(world, [job.instructions, user()].filter(Boolean).join("\n\n")); },
       get tools() {
         if (job.web !== "given") return job.tools;
         return [...job.tools, ...online().filter((tool) => tool.name === "web_fetch").map((tool) => givenAddressOnly(world, tool))];

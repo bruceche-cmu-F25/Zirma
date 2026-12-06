@@ -99,8 +99,9 @@ for (const locale of ["en", "zh"]) {
     assert.ok(existsSync(join(root, "Cherry", "Banana.md")), "the file moved into Cherry's folder");
     if (shots) await page.screenshot({ path: join(shots, `notes-page-${locale}-moved.png`) });
 
-    // Recent: the tree has the New page row, so the page has no second one; no path above.
-    assert.equal(await page.locator(".nt-recent-head .nt-btn").first().isVisible(), false, "one New page button");
+    // Recent: the sidebar has New page (the + beside 「搜索或新建」), so the page has no second one; Import is at its head
+    // at every width (notes-interaction.md §7.1). No path above.
+    assert.deepEqual(await page.locator(".nt-recent-head .nt-btn:visible").allInnerTexts(), [locale === "zh" ? "导入" : "Import"], "one New page button");
     assert.equal(await page.locator(".nt-crumb").count(), 0);
     // A top-level page: no path above (its name is its title), the pages under it right under the title.
     await row("Cherry").locator(".nt-node-main").click();
@@ -136,7 +137,7 @@ for (const locale of ["en", "zh"]) {
     await side.locator(".nt-node").first().waitFor({ state: "detached" });
     await page.locator(".notes > .nt-side .nt-node-main").first().click();
     await page.locator(".nt-recent-head").waitFor();
-    assert.equal(await page.locator(".nt-recent-head .nt-btn").first().isVisible(), false, "the in-page tree has its own +");
+    assert.deepEqual(await page.locator(".nt-recent-head .nt-btn:visible").allInnerTexts(), [locale === "zh" ? "导入" : "Import"], "the in-page tree has its own +");
     await page.keyboard.press("Meta+Backslash");
 
     // A new page opens straight away: Recent never shows in between, nor the "gone" banner, while the page list catches up.
@@ -151,7 +152,7 @@ for (const locale of ["en", "zh"]) {
       watch.observe(document.body, { childList: true, subtree: true });
       window.__watch = watch;
     });
-    await side.locator(".nt-new-row .nt-node-main").first().click();
+    await side.locator(".nt-find .nt-ib").first().click();
     await page.waitForFunction((untitled) => document.querySelector(".nt-title")?.value === untitled, locale === "en" ? "Untitled" : "无标题");
     await page.waitForTimeout(400);
     assert.deepEqual(await page.evaluate(() => { window.__watch.disconnect(); return [...new Set(window.__flash)]; }), [], "no flash of Recent or a banner");

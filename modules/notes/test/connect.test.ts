@@ -158,3 +158,30 @@ test("a save that ended without a page is asked again as it was; the old one is 
   assert.match(again.goal, /<wanted>\n只要公式\n<\/wanted>/, "with the same wish");
   assert.deepEqual(connectStates(world).map((one) => [one.id === again.id, one.state]), [[true, "running"]], "the failed one is put away");
 });
+
+test("整理进这一页: the conversation goes at the end of a page that exists, through the one guarded write, the page's words untouched", async () => {
+  const { world, root, running, job } = await setup();
+  const talk = submitRun(world, { requestId: "talk-into", goal: "为什么只看支持向量？", profile: "assistant", context: { view: "note.list", scope: SCOPE } }).run;
+  world.db.prepare("INSERT INTO core_run_replies (run_id, reply) VALUES (?, ?)").run(talk.id, "因为别的点的乘子是零。");
+
+  assert.deepEqual(askConnect(world, { conversation: talk.conversationId, pages: SCOPE.pages, title: "x", parent: null, into: "zirma_notes/关于你" }, "zh"), { ok: false, reason: "into" });
+  assert.deepEqual(askConnect(world, { conversation: talk.conversationId, pages: SCOPE.pages, title: "x", parent: null, into: "没有这页" }, "zh"), { ok: false, reason: "into" });
+  // Into a page that is not among the conversation's: it is read too, so what it says is not said again.
+  const asked = askConnect(world, { conversation: talk.conversationId, pages: SCOPE.pages, title: "ignored", parent: null, into: "机器学习" }, "zh");
+  assert.ok(asked.ok);
+  assert.equal(asked.title, "机器学习", "named by the page");
+  assert.match(asked.goal, /into their page \[\[机器学习\]\]/);
+  const run = running("connect-into", "note-connect").id;
+  connectStarted(world, asked.id, run);
+  assert.match(await job(run, "note_read", { page: "机器学习" }), /一门课/);
+
+  const twice = "## 支持向量\n\n- 别的点乘子是零（对话）\n- 别的点乘子是零（对话）";
+  assert.match(await job(run, "note_connect_write", { text: twice }), /^Not written: these would stand twice in a row/);
+  const added = "## 支持向量\n\n- 别的点乘子是零（对话）\n- 间隔最大 [[机器学习/第 2 讲]]";
+  assert.match(await job(run, "note_connect_write", { text: added }), /^Added 3 block\(s\) to \[\[机器学习\]\]\.$/);
+  const written = readFileSync(join(root, "机器学习.md"), "utf8");
+  assert.match(written, /^一门课。\n\n## 支持向量\n\n- 别的点乘子是零 \[对话\]\(#p=core\.chat&c=/, "the page's own words first, as they were");
+  assert.deepEqual(connectStates(world).map((one) => [one.state, one.page, one.into]), [["done", "机器学习", true]]);
+  const history = world.db.prepare("SELECT actor, summary, conversation_id FROM note_history WHERE page = ? ORDER BY rowid DESC LIMIT 1").get("机器学习")!;
+  assert.deepEqual([history.actor, history.summary, history.conversation_id], ["alfred", "put", talk.conversationId]);
+});

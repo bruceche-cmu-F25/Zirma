@@ -17,8 +17,17 @@
 .todo-group h3 .count, .disclosure .count { font-size: .75rem; color: inherit; opacity: .75; }
 
 .todo { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 8px 8px 8px 10px; border-radius: 10px; cursor: default; transition: background-color 600ms var(--ease); }
-.todo:hover { background: var(--wash); }
-.todo[data-fresh], .todo-tile[data-fresh] { background: var(--alf-soft); }
+/* Hover answers at once; it fades back with the row's own 600ms, as Zirma's tint (below) does. */
+.todo:hover { background: var(--wash); transition-duration: 150ms; }
+/* What Zirma just added comes in, a short fade and drop; then its tint fades with the row's own 600ms. Only a row that
+   is new comes in (@starting-style is a first style): one Zirma changed is only tinted. */
+.todo[data-fresh], .todo-tile[data-fresh] { background: var(--alf-soft); transition: opacity 200ms var(--ease), translate 200ms var(--ease), background-color 600ms var(--ease); }
+@starting-style { .todo[data-fresh], .todo-tile[data-fresh] { opacity: 0; } }
+@media (prefers-reduced-motion: no-preference) { @starting-style { .todo[data-fresh], .todo-tile[data-fresh] { translate: 0 -4px; } } }
+/* Ticked off: the check draws (styles.css .check), then the row folds away and goes (Todos.tsx LEAVE_MS). --h is
+   the row's height as it was ticked; nothing under it can be clicked by mistake as it moves up. */
+.todo[data-leaving], .todo-tile[data-leaving] { overflow: hidden; pointer-events: none; animation: todo-leave 220ms var(--ease) 260ms both; }
+@keyframes todo-leave { from { height: var(--h); } to { height: 0; min-height: 0; padding-top: 0; padding-bottom: 0; opacity: 0; } }
 
 .todo-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; overflow-wrap: anywhere; }
 .todo-title { color: var(--ink); min-width: 0; }
@@ -93,8 +102,10 @@
 .todo-tl .free { position: absolute; left: 4px; right: 0; padding: 1px 7px; border-radius: 6px; background: repeating-linear-gradient(-45deg, transparent 0 6px, var(--alf-soft) 6px 8px); color: var(--alf); font-size: .6875rem; overflow: hidden; white-space: nowrap; }
 .todo-tl .dl { position: absolute; left: -4px; right: 0; border-top: 2px solid var(--k-solid); }
 .todo-tl .dl span { position: absolute; right: 0; top: -17px; max-width: 92%; padding-left: 4px; background: var(--raise); color: var(--k-text); font-size: .6875rem; font-weight: 600; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.todo-tl .now-line { position: absolute; left: -42px; right: 0; border-top: 1.5px solid var(--now); }
-.todo-tl .now-line::before { content: ""; position: absolute; left: 34px; top: -4px; width: 7px; height: 7px; border-radius: 50%; background: var(--now); }
+/* Now: drawn in the timeline's own column, as a deadline is, never across the hours beside it (the first hour is
+   always at the top, a few pixels above now). */
+.todo-tl .now-line { position: absolute; left: -4px; right: 0; border-top: 1.5px solid var(--now); }
+.todo-tl .now-line::before { content: ""; position: absolute; left: 0; top: -4.25px; width: 7px; height: 7px; border-radius: 50%; background: var(--now); }
 
 /* By day: two weeks in a strip, then each day with its todos at their hour. */
 .todo-strip { display: grid; grid-template-columns: repeat(14, minmax(0, 1fr)); gap: 3px; padding: 4px 0 2px; }

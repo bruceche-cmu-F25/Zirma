@@ -11,6 +11,7 @@ import type { NotesAddresses } from "./addresses.ts";
 import { failureWhy } from "../../failure.ts";
 import { fileTarget } from "./study.ts";
 import { ImageView, type ImageSource } from "./ImageView.ts";
+import { drawMath, inlineMath } from "./math.ts";
 
 /** A file, not a page: a name with an extension other than `.md`. */
 const FILE = /\.(?!md$)[A-Za-z0-9]{1,8}$/;
@@ -122,9 +123,10 @@ class WikiView implements NodeView {
       }
     } else {
       const link = document.createElement("a");
-      link.className = `nt-wiki${embed ? " nt-embed-page" : ""}${context.exists(name) ? "" : " nt-missing"}`;
+      // `[[#小标题]]`: a heading of this page, never a page that is missing; it reads as the heading's words.
+      link.className = `nt-wiki${embed ? " nt-embed-page" : ""}${!name || context.exists(name) ? "" : " nt-missing"}`;
       link.dataset.target = target;
-      link.textContent = alias ?? target;
+      link.textContent = alias ?? (name ? target : target.replace(/^#/, ""));
       this.dom = link;
     }
   }
@@ -146,7 +148,15 @@ class AtomView implements NodeView {
       link.textContent = address[1];
       this.dom = link;
     } else if (BREAK.test(raw)) this.dom = document.createElement("br");
-    else {
+    else if (inlineMath(raw)) {
+      // A formula in a line, drawn; its source in the tooltip and in the file.
+      const { tex, display } = inlineMath(raw)!;
+      const span = document.createElement("span");
+      span.className = "nt-math-inline";
+      span.title = raw;
+      drawMath(span, tex, display);
+      this.dom = span;
+    } else {
       const span = document.createElement("span");
       span.className = "nt-atom";
       span.title = raw;

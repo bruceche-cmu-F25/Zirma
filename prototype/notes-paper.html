@@ -1,0 +1,599 @@
+<!doctype html>
+<!--
+  Zirma: notes as one sheet of paper (2026-12-04). A prototype for docs/design/notes-interaction.md.
+  No build step; the pages are made up and a script stands in for the model.
+    Home      one big line: type a title to make a page, or to filter; drop files anywhere = one page each.
+    Page      material lives in the page: a PDF card that opens into a reader, a video that loads when clicked, a web
+              card from a line that is only a URL, a photo. The top bar keeps only the path, the chats and "···";
+              previous / next sit at the page foot.
+    Plus      one list for everything that goes in: the + on an empty line, typing /, the ask bar's +, and on a phone
+              the + above the keyboard. Things to bring in come first (photo, camera, file, link).
+    Diamond   point at a piece of material: a small diamond at its corner offers your ways to start ("Keep as a note"…);
+              Zirma writes into the page and the page top says so, with Undo.
+    Settings  a Notes tab: folder, ways to start, how to explain, how to tidy, embeds.
+    Phone     back, title, "···"; while writing, a bar above the keyboard with + (photos and camera first).
+-->
+<html lang="zh-CN" data-theme="paper" data-scheme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Zirma：笔记是一张纸</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="tokens.css">
+<style>
+:root { --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Segoe UI", sans-serif; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; }
+body { height: 100dvh; display: flex; flex-direction: column; background: var(--paper); color: var(--ink); font: 15px/1.6 var(--sans); overflow: hidden; -webkit-font-smoothing: antialiased; }
+button, input, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; border: 0; background: none; padding: 0; }
+svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+:focus-visible { outline: 2px solid var(--alf); outline-offset: 2px; }
+.dia { display: inline-block; flex: none; width: 8px; height: 8px; background: var(--alf); transform: rotate(45deg); border-radius: 1.5px; }
+
+/* The prototype's own strip */
+.proto { flex: none; display: flex; align-items: center; gap: 4px; padding: 6px 10px; background: var(--ink); color: var(--bg); font-size: 12px; overflow-x: auto; white-space: nowrap; scrollbar-width: none; }
+.proto b { padding: 0 6px; }
+.proto .lab { padding: 0 4px 0 10px; opacity: .6; }
+.proto button { padding: 2px 8px; border-radius: 6px; color: var(--bg); opacity: .75; }
+.proto button[aria-pressed="true"] { opacity: 1; background: color-mix(in oklch, var(--bg) 18%, transparent); }
+
+.stage { flex: 1; min-height: 0; display: flex; justify-content: center; background: var(--paper); }
+.ws { container: ws / inline-size; position: relative; flex: 1; min-width: 0; display: flex; overflow: hidden; background: var(--bg); --dot: color-mix(in oklch, var(--muted) 26%, transparent); }
+.stage[data-size="narrow"] .ws { flex: none; width: 820px; box-shadow: 0 0 0 1px var(--line); }
+.stage[data-size="phone"] .ws { flex: none; width: 390px; box-shadow: 0 0 0 1px var(--line); }
+
+/* Sidebar */
+.side { flex: none; width: 232px; display: flex; flex-direction: column; gap: 1px; padding: 10px 8px; background: var(--paper); border-right: 1px solid var(--line-soft); overflow-y: auto; }
+.side-back { display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 8px; font-weight: 600; font-size: .9375rem; }
+.side-find { display: flex; align-items: center; gap: 6px; margin: 4px 0 8px; }
+.side-find label { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 8px; border-radius: 8px; background: var(--wash); color: var(--muted); font-size: .8125rem; }
+.side-find input { flex: 1; min-width: 0; border: 0; background: none; outline: none; color: var(--ink); }
+.side-find > button { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 8px; color: var(--copy); }
+.side-find > button:hover { background: var(--wash); }
+.side h3 { margin: 12px 8px 2px; font-size: .75rem; font-weight: 500; color: var(--muted); }
+.node { position: relative; display: flex; align-items: center; gap: 7px; width: 100%; height: 30px; padding: 0 8px; border-radius: 7px; text-align: left; color: var(--copy); font-size: .875rem; }
+.node:hover { background: var(--wash); }
+.node[aria-current="page"] { background: var(--wash); color: var(--ink); font-weight: 600; }
+.node span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.node[data-depth="1"] { padding-left: 26px; }
+.node .changed { margin-left: auto; width: 6px; height: 6px; border-radius: 50%; background: var(--alf); }
+
+/* Main */
+.main { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.main::before { content: ""; position: absolute; inset: 0; pointer-events: none; background-image: radial-gradient(circle at 1px 1px, var(--dot) 1px, transparent 1.4px); background-size: 24px 24px; background-position: 11px 11px; }
+.ptop { position: relative; flex: none; display: flex; align-items: center; gap: 6px; height: 44px; padding: 0 12px 0 16px; }
+.crumb { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; color: var(--muted); font-size: .8125rem; overflow: hidden; white-space: nowrap; }
+.crumb span { overflow: hidden; text-overflow: ellipsis; }
+.crumb b { font-weight: 500; color: var(--copy); overflow: hidden; text-overflow: ellipsis; }
+.ib { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 8px; color: var(--copy); flex: none; }
+.ib:hover, .ib[aria-expanded="true"] { background: var(--wash); }
+.chats { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 14px; color: var(--copy); font-size: .8125rem; white-space: nowrap; flex: none; }
+.chats:hover { background: var(--wash); }
+.scroll { position: relative; flex: 1; min-height: 0; overflow-y: auto; container: page / inline-size; }
+.sheet { max-width: 720px; margin: 0 auto; padding: 28px 40px 160px; }
+@container page (max-width: 520px) { .sheet { padding: 16px 20px 160px; } }
+h1.title { margin: 6px 0 14px; font-size: 2rem; line-height: 1.25; letter-spacing: -.01em; }
+@container page (max-width: 520px) { h1.title { font-size: 1.625rem; } }
+.doc h2 { margin: 26px 0 6px; font-size: 1.25rem; }
+.doc p { margin: 4px 0; }
+.doc ul { margin: 4px 0; padding-left: 22px; }
+.doc table { border-collapse: collapse; margin: 10px 0; font-size: .875rem; }
+.doc td, .doc th { border: 1px solid var(--line); padding: 6px 14px; text-align: left; }
+.doc th { background: var(--wash); font-weight: 600; }
+.ts { color: var(--alf); border-bottom: 1px dashed currentColor; cursor: pointer; font-variant-numeric: tabular-nums; }
+.blk { position: relative; }
+.blk.zw::after { content: ""; position: absolute; right: -22px; top: 10px; width: 7px; height: 7px; background: var(--alf); transform: rotate(45deg); border-radius: 1px; opacity: .7; }
+@container page (max-width: 520px) { .blk.zw::after { right: -12px; } }
+
+/* The one line at the top of the page that says what Zirma wrote */
+.wrote { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; margin: 0 0 14px; padding: 8px 12px; border-radius: 10px; background: var(--alf-soft); color: var(--copy); font-size: .8125rem; }
+.wrote .what { display: inline-flex; align-items: center; gap: 8px; margin-right: auto; }
+.wrote button { color: var(--alf); font-weight: 500; }
+
+/* Material */
+.mat { position: relative; margin: 12px 0; }
+.mat .corner { position: absolute; top: 8px; right: 8px; z-index: 2; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 9px; background: var(--raise); box-shadow: 0 0 0 1px var(--line-soft), 0 4px 12px oklch(0 0 0 / .08); opacity: 0; transition: opacity .15s; }
+.mat:hover .corner, .mat .corner[aria-expanded="true"], .mat:focus-within .corner { opacity: 1; }
+@media (hover: none) { .mat .corner { opacity: 1; } }
+.ws[data-phone] .mat .corner { opacity: 1; }
+.card { display: flex; gap: 14px; align-items: center; width: 100%; padding: 12px; border-radius: 12px; background: var(--raise); box-shadow: 0 0 0 1px var(--line-soft); text-align: left; }
+.card:hover { box-shadow: 0 0 0 1px var(--line); }
+.card .meta { min-width: 0; flex: 1; padding-right: 30px; }
+.card .t { font-weight: 600; font-size: .9375rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card .s { color: var(--muted); font-size: .8125rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.thumb { flex: none; width: 54px; height: 70px; border-radius: 4px; background: #fff; box-shadow: 0 0 0 1px var(--line); padding: 8px 7px; display: flex; flex-direction: column; gap: 4px; }
+.thumb i { display: block; height: 3px; border-radius: 2px; background: var(--line); }
+.thumb i:first-child { width: 70%; height: 5px; background: var(--muted); opacity: .5; }
+.fav { flex: none; width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; background: var(--wash); color: var(--copy); font-weight: 700; }
+.reader { margin-top: 8px; height: 300px; overflow-y: auto; border-radius: 12px; background: var(--wash); padding: 14px; display: flex; flex-direction: column; gap: 14px; align-items: center; }
+.reader .pg { width: min(100%, 360px); aspect-ratio: 1 / 1.3; flex: none; background: #fff; border-radius: 4px; box-shadow: 0 1px 3px oklch(0 0 0 / .12); padding: 22px; display: flex; flex-direction: column; gap: 8px; }
+.reader .pg i { display: block; height: 5px; border-radius: 3px; background: oklch(.9 0 0); }
+.reader .pg i:first-child { width: 60%; height: 10px; background: oklch(.75 0 0); margin-bottom: 6px; }
+.reader-bar { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; color: var(--muted); font-size: .75rem; }
+.reader-bar button { color: var(--copy); }
+.video { position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden; background: linear-gradient(135deg, oklch(.32 .05 250), oklch(.22 .04 290)); color: #fff; display: flex; align-items: flex-end; text-align: left; }
+.video .play { position: absolute; inset: 0; margin: auto; width: 60px; height: 60px; border-radius: 50%; background: oklch(1 0 0 / .92); display: grid; place-items: center; color: oklch(.25 0 0); }
+.video .cap { position: relative; width: 100%; padding: 12px 14px; background: linear-gradient(transparent, oklch(0 0 0 / .55)); font-size: .8125rem; }
+.video .cap b { display: block; font-size: .9375rem; }
+.video[data-playing] .play { display: none; }
+.video[data-playing]::after { content: attr(data-at); position: absolute; top: 12px; left: 14px; font-size: .75rem; padding: 2px 8px; border-radius: 6px; background: oklch(0 0 0 / .5); }
+.photo { width: min(100%, 420px); aspect-ratio: 4 / 3; border-radius: 10px; background: linear-gradient(160deg, oklch(.95 .01 90), oklch(.86 .02 80)); box-shadow: 0 0 0 1px var(--line-soft); position: relative; overflow: hidden; }
+.photo::before { content: "Map → Shuffle → Reduce"; position: absolute; left: 12%; top: 38%; font: 600 1.05rem/1 "Marker Felt", "Bradley Hand", cursive; color: oklch(.45 .1 250); transform: rotate(-3deg); }
+.photo::after { content: ""; position: absolute; left: 10%; right: 14%; top: 55%; height: 2px; background: oklch(.45 .1 250 / .5); transform: rotate(-3deg); }
+.callout { margin: 10px 0; padding: 10px 14px; border-radius: 10px; background: var(--alf-soft); }
+.callout .lab { display: inline-flex; align-items: center; gap: 7px; color: var(--alf); font-size: .8125rem; font-weight: 600; }
+.choice { display: flex; gap: 2px; align-items: center; margin-top: 6px; font-size: .75rem; color: var(--muted); }
+.choice button { padding: 1px 8px; border-radius: 6px; color: var(--copy); }
+.choice button[aria-pressed="true"] { background: var(--wash); color: var(--ink); font-weight: 600; }
+
+/* An empty line, with its + */
+.line { display: flex; align-items: center; gap: 6px; margin: 10px 0 0 -34px; min-height: 28px; color: var(--muted); }
+.line .plus { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 7px; color: var(--muted); }
+.line .plus:hover, .line .plus[aria-expanded="true"] { background: var(--wash); color: var(--ink); }
+@container page (max-width: 520px) { .line { margin-left: -6px; } }
+
+.foot { margin-top: 36px; padding-top: 14px; border-top: 1px solid var(--line-soft); }
+.steps { display: flex; justify-content: space-between; gap: 12px; }
+.steps button { display: inline-flex; align-items: center; gap: 4px; min-width: 0; color: var(--copy); font-size: .875rem; }
+.steps button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.foot h4 { margin: 22px 0 6px; font-size: .75rem; color: var(--muted); font-weight: 500; }
+.talkrow { display: flex; align-items: center; gap: 10px; height: 32px; font-size: .875rem; color: var(--copy); }
+.talkrow .tx { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.talkrow time { color: var(--muted); font-size: .75rem; }
+
+/* Menus and popovers */
+.pop { position: absolute; z-index: 20; min-width: 230px; max-width: calc(100% - 24px); padding: 6px; border-radius: 12px; background: var(--raise); box-shadow: var(--shadow), 0 0 0 1px var(--line-soft); }
+.pop h5 { margin: 6px 8px 2px; font-size: .6875rem; font-weight: 500; color: var(--muted); }
+.pop .row { display: flex; align-items: center; gap: 10px; width: 100%; height: 34px; padding: 0 10px; border-radius: 8px; text-align: left; font-size: .875rem; color: var(--copy); white-space: nowrap; }
+.pop .row:hover { background: var(--wash); color: var(--ink); }
+.pop .row.danger { color: var(--now); }
+.pop .row kbd { margin-left: auto; font: .75rem var(--sans); color: var(--muted); }
+.pop .sep { height: 1px; margin: 4px 6px; background: var(--line-soft); }
+.pop .say { display: flex; align-items: center; gap: 8px; margin: 4px 4px 2px; padding: 0 10px; height: 34px; border-radius: 8px; background: var(--wash); }
+.pop .say input { flex: 1; min-width: 0; border: 0; background: none; outline: none; font-size: .875rem; }
+.pop .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 4px; }
+.pop .tile { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 4px 10px; border-radius: 10px; background: var(--wash); font-size: .75rem; color: var(--copy); }
+.pop .tile svg.i { width: 22px; height: 22px; }
+
+/* Home */
+.home { max-width: 760px; margin: 0 auto; padding: 56px 40px 160px; }
+@container page (max-width: 520px) { .home { padding: 24px 20px 160px; } }
+.big { display: flex; align-items: center; gap: 12px; height: 56px; padding: 0 18px; border-radius: 16px; background: var(--raise); box-shadow: 0 0 0 1px var(--line-soft), 0 6px 24px oklch(0 0 0 / .05); }
+.big input { flex: 1; min-width: 0; border: 0; background: none; outline: none; font-size: 1.125rem; }
+.big kbd { font: .75rem var(--sans); color: var(--muted); white-space: nowrap; }
+.home .hint { margin: 10px 4px 0; color: var(--muted); font-size: .8125rem; }
+.home h4 { margin: 30px 4px 4px; font-size: .75rem; color: var(--muted); font-weight: 500; }
+.rec { display: flex; align-items: center; gap: 10px; width: 100%; height: 40px; padding: 0 8px; border-radius: 8px; text-align: left; font-size: .9375rem; }
+.rec:hover { background: var(--wash); }
+.rec .path { color: var(--muted); }
+.rec .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rec .kinds { display: inline-flex; gap: 4px; color: var(--muted); }
+.rec time { margin-left: auto; color: var(--muted); font-size: .8125rem; flex: none; }
+.rec .new { color: var(--alf); }
+.drop { position: absolute; inset: 12px; z-index: 30; border: 2px dashed var(--alf); border-radius: 18px; background: color-mix(in oklch, var(--bg) 85%, transparent); display: grid; place-items: center; color: var(--alf); font-weight: 600; }
+
+/* The ask bar */
+.ask { position: absolute; left: 0; right: 0; bottom: 18px; z-index: 10; display: flex; justify-content: center; padding: 0 16px; pointer-events: none; }
+.ask form { pointer-events: auto; position: relative; display: flex; align-items: center; gap: 4px; width: min(640px, 100%); height: 48px; padding: 0 6px 0 16px; border-radius: 24px; background: var(--raise); box-shadow: var(--shadow), 0 0 0 1px var(--line-soft); }
+.ask input { flex: 1; min-width: 0; border: 0; background: none; outline: none; margin-left: 6px; }
+.ask .send { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: var(--wash); color: var(--copy); }
+.ws[data-phone] .ask, .ws[data-phone] .big kbd { display: none; }
+
+/* A quiet word that another page changed, top right, gone after a moment */
+.whisper { position: absolute; top: 52px; right: 16px; z-index: 15; display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 10px; background: var(--raise); box-shadow: 0 0 0 1px var(--line-soft), 0 6px 18px oklch(0 0 0 / .08); color: var(--copy); font-size: .8125rem; max-width: calc(100% - 32px); animation: fade 2.6s forwards; }
+.whisper button { color: var(--alf); }
+@keyframes fade { 0%, 80% { opacity: 1; } 100% { opacity: 0; visibility: hidden; } }
+
+/* Settings */
+.set { display: flex; flex: 1; min-height: 0; }
+.set nav { flex: none; width: 180px; padding: 16px 8px; display: flex; flex-direction: column; gap: 1px; border-right: 1px solid var(--line-soft); }
+.set nav button { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px; border-radius: 8px; text-align: left; font-size: .875rem; color: var(--copy); }
+.set nav button[aria-current="page"] { background: var(--wash); color: var(--ink); font-weight: 600; }
+.set .pane { flex: 1; min-width: 0; overflow-y: auto; padding: 24px 36px 60px; }
+.set h2 { margin: 0 0 18px; font-size: 1.375rem; }
+.grp { margin-bottom: 26px; }
+.grp h3 { margin: 0 0 2px; font-size: .9375rem; }
+.grp p { margin: 0 0 10px; color: var(--muted); font-size: .8125rem; }
+.field { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; background: var(--raise); box-shadow: 0 0 0 1px var(--line-soft); font-size: .875rem; }
+.field code { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: .8125rem ui-monospace, Menlo, monospace; color: var(--copy); }
+.field button, .grp .btn { color: var(--alf); font-weight: 500; white-space: nowrap; }
+.starters { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: 15px; background: var(--raise); box-shadow: 0 0 0 1px var(--line); font-size: .8125rem; color: var(--copy); }
+.chip.add { color: var(--muted); box-shadow: 0 0 0 1px var(--line) inset; background: none; border: 1px dashed var(--line); }
+textarea.rules { width: 100%; min-height: 84px; padding: 10px 12px; border-radius: 10px; border: 0; background: var(--raise); box-shadow: 0 0 0 1px var(--line-soft); font-size: .875rem; color: var(--copy); resize: vertical; }
+.seg { display: inline-flex; padding: 3px; border-radius: 10px; background: var(--wash); }
+.seg button { padding: 4px 12px; border-radius: 7px; font-size: .8125rem; color: var(--copy); }
+.seg button[aria-pressed="true"] { background: var(--raise); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px oklch(0 0 0 / .08); }
+@container ws (max-width: 600px) {
+  .set { flex-direction: column; }
+  .set nav { width: auto; flex-direction: row; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--line-soft); padding: 8px; scrollbar-width: none; }
+  .set nav button { flex: none; }
+  .set .pane { padding: 18px 20px 60px; }
+}
+
+/* Phone */
+.ws[data-phone] .side { display: none; }
+.ws[data-phone] .ptop { height: 52px; padding: 0 8px; }
+.ws[data-phone] .ptop .title-p { flex: 1; min-width: 0; font-weight: 600; font-size: 1.0625rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; }
+.kbar { position: absolute; left: 0; right: 0; bottom: 0; z-index: 12; }
+.kbar .tools { display: flex; align-items: center; justify-content: space-around; height: 46px; padding: 0 6px; background: var(--raise); border-top: 1px solid var(--line-soft); }
+.kbar .tools button { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 10px; color: var(--copy); }
+.kbar .tools button svg.i { width: 20px; height: 20px; }
+.kbar .keys { height: 216px; background: oklch(.86 .005 250); display: grid; grid-template-rows: repeat(4, 1fr); gap: 8px; padding: 8px 4px; }
+.kbar .keys div { display: flex; gap: 5px; justify-content: center; }
+.kbar .keys i { flex: 1; max-width: 33px; border-radius: 5px; background: #fff; box-shadow: 0 1px 0 oklch(0 0 0 / .25); }
+.pop.sheetpop { max-width: none; min-width: 0; left: 8px; right: 8px; bottom: 270px; z-index: 22; padding: 8px; border-radius: 16px; background: var(--raise); box-shadow: var(--shadow), 0 0 0 1px var(--line-soft); }
+.dock { position: absolute; left: 0; right: 0; bottom: 14px; z-index: 11; display: flex; justify-content: space-between; padding: 0 14px; pointer-events: none; }
+.dock > * { pointer-events: auto; display: flex; align-items: center; gap: 4px; height: 52px; padding: 0 8px; border-radius: 26px; background: var(--raise); box-shadow: var(--shadow), 0 0 0 1px var(--line-soft); }
+.dock button { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%; color: var(--copy); }
+.dock button svg.i { width: 20px; height: 20px; }
+.ws[data-phone][data-kb] .dock { display: none; }
+.ws[data-phone][data-kb] .scroll { padding-bottom: 262px; }
+
+.note { position: absolute; left: 50%; bottom: 80px; transform: translateX(-50%); z-index: 25; padding: 6px 12px; border-radius: 8px; background: var(--ink); color: var(--bg); font-size: .8125rem; white-space: nowrap; }
+</style>
+</head>
+<body>
+<div class="proto" id="proto"></div>
+<div class="stage" id="stage"><div class="ws" id="ws"></div></div>
+<script>
+/* ── Words ── */
+const W = {
+  zh: {
+    strip: "原型：笔记是一张纸", scene: "看", home: "首页", page: "一页", empty: "空页", settings: "设置·笔记",
+    size: "宽", desk: "桌面", narrow: "窄", phone: "手机", lang: "语言", kb: "键盘", other: "别处改了",
+    notes: "笔记", find: "搜索或新建", recent: "最近", yours: "你的", zirmas: "Zirma 整理的", about: "关于你",
+    bigPh: "新页面的标题，或者搜索", bigKey: "回车新建", homeHint: "也可以把文件拖到这里，每个文件成一页。",
+    today: "今天", week: "这周", newPage: (q) => `新建「${q}」`, dropHere: "放下：每个文件新建一页",
+    askPh: "问 Zirma，或找一页", chats: (n) => `${n} 段对话`, chatsShort: (n) => `${n} 段`,
+    wrote: (n) => `Zirma 写了 ${n} 行`, drafted: "Zirma 起草了这一页", look: "看对话", undo: "撤回",
+    pdfPages: (n) => `PDF · ${n} 页`, open: "全屏看", close: "收起", pageOf: (a, b) => `第 ${a} / ${b} 页`,
+    video: "视频 · 点了才加载", link: "网页", choice: ["链接", "卡片", "嵌入"],
+    put: "放进来", write: "写", photo: "照片", camera: "拍照", file: "文件", url: "链接", vid: "视频",
+    h: "标题", list: "列表", todo: "待办", table: "表格", quote: "引用", callout: "提示框", sub: "子页面",
+    pages: "带上几页", say: "或者说……", starters: ["记成笔记", "讲给我听", "只要要点", "做成对照表"],
+    more: ["新子页面", "移到…", "换图标", "历史", "打印或存成 PDF", "在 Finder 里显示", "删除"],
+    explain: "讲解", talked: "在这页上聊过", typeHere: "写点什么，或按 + 放东西进来",
+    emptyHint: "写点什么，或者丢进链接、PDF、照片", whisper: "Zirma 更新了《关于你》", see: "看看",
+    setTabs: ["通用", "笔记", "模型", "技能", "连接", "联网", "语音", "账号", "设备"],
+    sFolder: "文件夹", sFolderP: "笔记是这个文件夹里的 Markdown 文件。", show: "在 Finder 里显示", change: "换一个",
+    sStart: "开始的说法", sStartP: "空页上、材料角上、丢进文件以后出现的几句话。", addOne: "加一句",
+    sExplain: "讲解的写法", sExplainP: "Zirma 讲给你听时照这个写。",
+    sExplainT: "先用一句话说清是什么，再举一个生活里的例子。不超过 200 字。有对比时用表。",
+    sTidy: "整理的写法", sTidyP: "Zirma 整理或起草一页时照这个写。",
+    sTidyT: "用小标题分段，每段先写结论。保留我写的原话，不改我的字。",
+    sEmbed: "视频和网页卡片", sEmbedP: "第三方的播放器和网站图标，什么时候加载。", onClick: "点了才加载", always: "直接加载",
+    added: "放进来了", notReal: "原型里不做这个",
+    p1: "第 1 讲 MapReduce", p2: "第 2 讲 RPC", course: "分布式系统", read: "读书", book: "思考快与慢", misc: "随手", shop: "购物", kafka: "Kafka",
+  },
+  en: {
+    strip: "Prototype: notes as a sheet of paper", scene: "See", home: "Home", page: "A page", empty: "Empty page", settings: "Settings · Notes",
+    size: "Width", desk: "Desk", narrow: "Narrow", phone: "Phone", lang: "Language", kb: "Keyboard", other: "Changed elsewhere",
+    notes: "Notes", find: "Search or create", recent: "Recent", yours: "Yours", zirmas: "Kept by Zirma", about: "About you",
+    bigPh: "Title of a new page, or search", bigKey: "Enter to create", homeHint: "Or drop files here, one page each.",
+    today: "Today", week: "This week", newPage: (q) => `New page "${q}"`, dropHere: "Drop: one new page per file",
+    askPh: "Ask Zirma, or find a page", chats: (n) => `${n} chats`, chatsShort: (n) => `${n}`,
+    wrote: (n) => `Zirma wrote ${n} lines`, drafted: "Zirma drafted this page", look: "See chat", undo: "Undo",
+    pdfPages: (n) => `PDF · ${n} pages`, open: "Full screen", close: "Close", pageOf: (a, b) => `Page ${a} of ${b}`,
+    video: "Video · loads when clicked", link: "Web page", choice: ["Link", "Card", "Embed"],
+    put: "Bring in", write: "Write", photo: "Photo", camera: "Camera", file: "File", url: "Link", vid: "Video",
+    h: "Heading", list: "List", todo: "To-do", table: "Table", quote: "Quote", callout: "Callout", sub: "Sub-page",
+    pages: "Bring pages", say: "Or say…", starters: ["Keep as a note", "Explain it to me", "Just the key points", "Make a comparison table"],
+    more: ["New sub-page", "Move to…", "Change icon", "History", "Print or save as PDF", "Show in Finder", "Delete"],
+    explain: "Explained", talked: "Talked about here", typeHere: "Write something, or press + to bring things in",
+    emptyHint: "Write something, or drop in a link, PDF or photo", whisper: "Zirma updated “About you”", see: "See",
+    setTabs: ["General", "Notes", "Models", "Skills", "Connectors", "Web", "Voice", "Accounts", "Devices"],
+    sFolder: "Folder", sFolderP: "Notes are Markdown files in this folder.", show: "Show in Finder", change: "Change",
+    sStart: "Ways to start", sStartP: "Shown on an empty page, on material, and after you drop files.", addOne: "Add one",
+    sExplain: "How to explain", sExplainP: "Zirma follows this when it explains something to you.",
+    sExplainT: "Say what it is in one sentence first, then give an everyday example. Under 150 words. Use a table to compare.",
+    sTidy: "How to tidy", sTidyP: "Zirma follows this when it tidies or drafts a page.",
+    sTidyT: "Split by short headings, conclusion first in each. Keep my own words as I wrote them.",
+    sEmbed: "Videos and web cards", sEmbedP: "When other sites' players and icons load.", onClick: "When clicked", always: "Right away",
+    added: "Brought in", notReal: "Not in the prototype",
+    p1: "Lecture 1 MapReduce", p2: "Lecture 2 RPC", course: "Distributed Systems", read: "Reading", book: "Thinking, Fast and Slow", misc: "Scratch", shop: "Shopping", kafka: "Kafka",
+  },
+};
+
+/* ── Icons ── */
+const P = {
+  plus: "M12 5v14M5 12h14", more: "M5 12h.01M12 12h.01M19 12h.01", left: "M15 6l-6 6 6 6", right: "M9 6l6 6-6 6",
+  search: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4", doc: "M7 3h7l4 4v14H7zM14 3v4h4",
+  image: "M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15 9h.01", camera: "M4 8h3l2-3h6l2 3h3v11H4zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z",
+  file: "M14.5 9.5 9.6 14.4a3 3 0 0 1-4.2-4.2l5.6-5.6a2 2 0 0 1 2.8 2.8L8.3 12.9a1 1 0 0 1-1.4-1.4l4.6-4.6",
+  link: "M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1",
+  video: "M4 6h12v12H4zM16 10l4-2v8l-4-2", mic: "M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3",
+  up: "M12 19V5M6 11l6-6 6 6", heading: "M6 5v14M18 5v14M6 12h12", list: "M9 6h11M9 12h11M9 18h11M5 6h.01M5 12h.01M5 18h.01",
+  todo: "M4 5h6v6H4zM14 8h6M4 15h6v6H4zM14 18h6", table: "M4 5h16v14H4zM4 10h16M10 5v14", quote: "M6 7h5v5H7l-1 4M14 7h5v5h-4l-1 4",
+  callout: "M12 8v5M12 16h.01M4 4h16v13H8l-4 4z", sub: "M7 3h7l4 4v14H7zM10 13h5M10 17h5",
+  kbdown: "M4 4h16v10H4zM8 8h.01M12 8h.01M16 8h.01M8 11h8M9 18l3 3 3-3", menu: "M4 7h16M4 12h16M4 17h16",
+  home: "M4 11l8-7 8 7v9H4z", chat: "M4 5h16v11H9l-5 4z", back: "M15 6l-6 6 6 6", play: "M8 5v14l11-7z", gear: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19 12l2-1-1-3-2 .5-1.5-1.5L17 5l-3-1-1 2h-2l-1-2-3 1 .5 2L6 8.5 4 8l-1 3 2 1v0l-2 1 1 3 2-.5L7.5 16 7 18l3 1 1-2h2l1 2 3-1-.5-2 1.5-1.5 2 .5 1-3z",
+};
+const ic = (name, extra = "") => `<svg class="i" viewBox="0 0 24 24" ${name === "more" ? 'style="stroke-width:3"' : ""} ${extra}><path d="${P[name]}"/></svg>`;
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+
+/* ── State ── */
+const S = {
+  lang: "zh", size: "desk", scene: "page", kb: false, pdfOpen: false, playing: false, linkMode: 1,
+  pop: null, popAt: null, wrote: null, extra: [], query: "", drag: false, whisper: false, settingTab: 1, embed: 0,
+  emptyDrafted: false,
+};
+const w = () => W[S.lang];
+
+/* ── Pieces ── */
+function strip() {
+  const b = (key, val, label) => `<button data-set="${key}" data-val="${val}" aria-pressed="${S[key] === val}">${label}</button>`;
+  return `<b>${w().strip}</b>
+    <span class="lab">${w().scene}</span>${b("scene", "home", w().home)}${b("scene", "page", w().page)}${b("scene", "empty", w().empty)}${b("scene", "settings", w().settings)}
+    <span class="lab">${w().size}</span>${b("size", "desk", w().desk)}${b("size", "narrow", w().narrow)}${b("size", "phone", w().phone)}
+    <span class="lab">${w().lang}</span>${b("lang", "zh", "中文")}${b("lang", "en", "EN")}
+    <span class="lab">·</span><button data-act="kb" aria-pressed="${S.kb}">${w().kb}</button><button data-act="whisper">${w().other}</button>`;
+}
+
+function side() {
+  const n = (id, label, depth = 0, icon = "doc", tail = "") => `<button class="node" data-depth="${depth}" data-go="${id}" ${current(id) ? 'aria-current="page"' : ""}>${ic(icon)}<span>${esc(label)}</span>${tail}</button>`;
+  return `<aside class="side">
+    <div class="side-back">${ic("left")}${w().notes}</div>
+    <div class="side-find"><label>${ic("search")}<input placeholder="${w().find}" data-home-find></label><button data-go="empty" title="${w().find}">${ic("plus")}</button></div>
+    ${n("home", w().recent, 0, "home")}
+    <h3>${w().yours}</h3>
+    ${n("read", w().read)}${n("course", w().course)}${n("page", w().p1, 1)}${n("p2", w().p2, 1)}${n("misc", w().misc)}${n("empty", w().kafka)}
+    <h3>${w().zirmas}</h3>
+    ${n("about", w().about, 0, "doc", S.whisper ? '<i class="changed"></i>' : "")}
+  </aside>`;
+}
+const current = (id) => (S.scene === id) || (id === "home" && S.scene === "home");
+
+function askBar() {
+  return `<div class="ask"><form onsubmit="return false"><span class="dia"></span><input placeholder="${w().askPh}">
+    <button type="button" class="ib" data-pop="askplus" aria-expanded="${S.pop === "askplus"}" title="+">${ic("plus")}</button>
+    <button type="button" class="ib">${ic("mic")}</button><button type="button" class="send">${ic("up")}</button></form></div>`;
+}
+
+function topBar(title, chats) {
+  if (S.size === "phone") return `<div class="ptop"><button class="ib" data-go="home">${ic("back")}</button><div class="title-p">${esc(title)}</div><button class="ib" data-pop="more" aria-expanded="${S.pop === "more"}">${ic("more")}</button></div>`;
+  return `<div class="ptop"><div class="crumb">${ic("doc")}<span>${esc(w().course)}</span><span>/</span><b>${esc(title)}</b></div>
+    ${chats ? `<button class="chats"><span class="dia"></span>${w().chats(chats)} ↓</button>` : ""}
+    <button class="ib" data-pop="more" aria-expanded="${S.pop === "more"}">${ic("more")}</button></div>`;
+}
+
+function corner(id) { return `<button class="corner" data-pop="dia:${id}" aria-expanded="${S.pop === "dia:" + id}" title="Zirma"><span class="dia"></span></button>`; }
+
+function pdf() {
+  return `<div class="mat" data-mat="pdf">${corner("pdf")}
+    <button class="card" data-act="pdf"><span class="thumb"><i></i><i></i><i></i><i></i><i></i><i></i></span>
+      <span class="meta"><div class="t">L01 mapreduce.pdf</div><div class="s">${w().pdfPages(23)}</div></span></button>
+    ${S.pdfOpen ? `<div class="reader"><div class="pg"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="pg"><i></i><i></i><i></i><i></i><i></i></div></div>
+      <div class="reader-bar"><span>${w().pageOf(1, 23)}</span><span><button data-act="pdf">${w().close}</button> · <button>${w().open}</button></span></div>` : ""}
+  </div>`;
+}
+function video() {
+  return `<div class="mat" data-mat="video">${corner("video")}
+    <button class="video" data-act="play" ${S.playing ? `data-playing data-at="${S.playing}"` : ""}><span class="play">${ic("play")}</span>
+      <span class="cap"><b>MIT 6.824 · Lecture 1: Introduction</b>youtube.com · ${w().video}</span></button></div>`;
+}
+function webCard() {
+  return `<div class="mat" data-mat="web">${corner("web")}
+    <button class="card"><span class="fav">G</span><span class="meta"><div class="t">MapReduce: Simplified Data Processing on Large Clusters</div><div class="s">research.google · ${w().link}</div></span></button></div>`;
+}
+function photo() { return `<div class="mat" data-mat="photo">${corner("photo")}<div class="photo" role="img" aria-label="whiteboard"></div></div>`; }
+
+function wroteLine() {
+  if (!S.wrote) return "";
+  const text = S.wrote === "drafted" ? w().drafted : w().wrote(S.wrote);
+  return `<div class="wrote"><span class="what"><span class="dia"></span>${text}</span><button>${w().look}</button><button data-act="undo">${w().undo}</button></div>`;
+}
+
+function written() {
+  if (!S.extra.length) return "";
+  const zh = S.lang === "zh";
+  return S.extra.map((kind) => kind === "note" ? `<div class="blk zw"><h2>${zh ? "要点" : "Key points"}</h2><ul>
+      <li>${zh ? "Map 把输入切成 key/value，各 worker 并行处理。" : "Map splits input into key/value pairs, run by workers in parallel."}</li>
+      <li>${zh ? "Shuffle 按 key 把结果送到同一个 reduce。" : "Shuffle sends each key's values to one reducer."}</li>
+      <li>${zh ? "Reduce 合并同一个 key 的值，写出结果。" : "Reduce merges the values of each key and writes the output."}</li></ul></div>`
+    : kind === "explain" ? `<div class="callout blk zw"><span class="lab"><span class="dia"></span>${w().explain}</span>
+      <p>${zh ? "像全班一起数一本书里每个字出现几次：每人数几页（Map），再把同一个字的数交给同一个人加起来（Reduce）。" : "Like a class counting every word in a book: each student counts a few pages (Map), then one person adds up each word's counts (Reduce)."}</p></div>`
+    : kind === "table" ? `<div class="blk zw"><table><tr><th>${zh ? "阶段" : "Step"}</th><th>${zh ? "做什么" : "Does"}</th><th>${zh ? "在哪" : "Where"}</th></tr>
+      <tr><td>Map</td><td>${zh ? "切成 key/value" : "split to key/value"}</td><td>worker</td></tr><tr><td>Reduce</td><td>${zh ? "按 key 合并" : "merge by key"}</td><td>worker</td></tr></table></div>`
+    : kind === "photo" ? photo() : kind === "web" ? webCard() + `<div class="choice">${w().choice.map((c, i) => `<button data-link="${i}" aria-pressed="${S.linkMode === i}">${c}</button>`).join("")}</div>`
+    : kind === "video" ? video() : kind === "pdf" ? pdf() : "").join("");
+}
+
+function pageScene() {
+  const zh = S.lang === "zh";
+  return `${topBar(w().p1, 2)}<div class="scroll"><div class="sheet">
+    ${wroteLine()}
+    <h1 class="title">${w().p1}</h1>
+    <div class="doc">
+      ${pdf()}
+      <h2>${zh ? "Map 阶段" : "The Map step"}</h2>
+      <p>${zh ? "读进来，切成 key/value。" : "Read the input, split it into key/value pairs."}</p>
+      <ul><li>${zh ? "每个 worker 处理一块输入" : "Each worker takes one piece of input"}</li><li>${zh ? "输出写到本地磁盘" : "Output goes to the local disk"}</li></ul>
+      ${video()}
+      <p>${zh ? "老师在 " : "The lecturer draws it at "}<span class="ts" data-act="ts">12:30</span>${zh ? " 画了整个流程，拍下来了：" : ", photographed:"}</p>
+      ${photo()}
+      <h2>Combiner</h2>
+      <p>${zh ? "?? Combiner 一定会执行吗" : "?? Does the combiner always run"}</p>
+      <div class="callout blk zw"><span class="lab"><span class="dia"></span>${w().explain}</span><p>${zh ? "Combiner 是 map 端的本地 reduce，不保证一定执行。" : "A combiner is a local reduce on the map side; it is not guaranteed to run."}</p></div>
+      <h2>${zh ? "Reduce 阶段" : "The Reduce step"}</h2>
+      <p>${zh ? "按 key 归并。原论文：" : "Merge by key. The original paper:"}</p>
+      ${webCard()}
+      ${written()}
+      <div class="line"><button class="plus" data-pop="plus" aria-expanded="${S.pop === "plus"}">${ic("plus")}</button><span>${w().typeHere}</span></div>
+    </div>
+    <div class="foot">
+      <div class="steps"><button data-go="course">${ic("left")}<span>${w().course}</span></button><button data-go="p2"><span>${w().p2}</span>${ic("right")}</button></div>
+      <h4>${w().talked}</h4>
+      <div class="talkrow"><span class="dia"></span><span class="tx">${zh ? "Combiner 一定会执行吗" : "Does the combiner always run"}</span><time>${zh ? "昨天" : "yesterday"}</time></div>
+      <div class="talkrow"><span class="dia"></span><span class="tx">${zh ? "和第 2 讲比一下" : "Compare with lecture 2"}</span><time>${zh ? "3 天前" : "3 days ago"}</time></div>
+    </div>
+  </div></div>`;
+}
+
+function emptyScene() {
+  return `${topBar(w().kafka, 0)}<div class="scroll"><div class="sheet">
+    ${S.emptyDrafted ? wroteLine() : ""}
+    <h1 class="title">${w().kafka}</h1>
+    <div class="doc">
+      ${S.emptyDrafted ? `${webCard()}${written()}` : `
+      <div class="line"><button class="plus" data-pop="plus" aria-expanded="${S.pop === "plus"}">${ic("plus")}</button><span>${w().emptyHint}</span></div>
+      <div class="starters" style="margin-top:14px">${w().starters.map((s) => `<button class="chip">${s}</button>`).join("")}</div>`}
+    </div></div></div>`;
+}
+
+function homeScene() {
+  const zh = S.lang === "zh";
+  const rows = [
+    [w().course, w().p1, ["doc", "video"], "19:32", "page"], [w().course, w().p2, [], "19:30", "p2"], [w().read, w().book, [], "18:05", "read"],
+    [w().misc, w().shop, ["image"], zh ? "周二" : "Tue", "misc"], ["", w().kafka, [], zh ? "周一" : "Mon", "empty"],
+  ];
+  const q = S.query.trim().toLowerCase();
+  const shown = rows.filter((r) => !q || (r[0] + r[1]).toLowerCase().includes(q));
+  const row = (r) => `<button class="rec" data-go="${r[4]}">${ic("doc")}<span class="name">${r[0] ? `<span class="path">${esc(r[0])} / </span>` : ""}${esc(r[1])}</span><span class="kinds">${r[2].map((k) => ic(k === "doc" ? "file" : k)).join("")}</span><time>${r[3]}</time></button>`;
+  return `${S.size === "phone" ? `<div class="ptop"><div class="title-p" style="text-align:left;padding-left:8px">${w().notes}</div><button class="ib">${ic("more")}</button></div>` : `<div class="ptop"></div>`}
+    <div class="scroll"><div class="home">
+      <label class="big">${ic("search")}<input data-home value="${esc(S.query)}" placeholder="${w().bigPh}"><kbd>${q ? w().bigKey : "⌘N"}</kbd></label>
+      <p class="hint">${w().homeHint}</p>
+      ${q ? `<h4>&nbsp;</h4><button class="rec new" data-go="empty">${ic("plus")}<span class="name">${esc(w().newPage(S.query.trim()))}</span></button>${shown.map(row).join("")}`
+        : `<h4>${w().today}</h4>${shown.slice(0, 3).map(row).join("")}<h4>${w().week}</h4>${shown.slice(3).map(row).join("")}`}
+    </div></div>
+    ${S.drag ? `<div class="drop">${w().dropHere}</div>` : ""}`;
+}
+
+function settingsScene() {
+  const tabs = w().setTabs.map((t, i) => `<button data-tab="${i}" ${S.settingTab === i ? 'aria-current="page"' : ""}>${t}</button>`).join("");
+  const pane = S.settingTab !== 1 ? `<h2>${w().setTabs[S.settingTab]}</h2><p style="color:var(--muted)">${w().notReal}</p>` : `
+    <h2>${w().setTabs[1]}</h2>
+    <div class="grp"><h3>${w().sFolder}</h3><p>${w().sFolderP}</p><div class="field"><code>~/Documents/Notes</code><button>${w().change}</button><button>${w().show}</button></div></div>
+    <div class="grp"><h3>${w().sStart}</h3><p>${w().sStartP}</p><div class="starters">${w().starters.map((s) => `<span class="chip">${s}</span>`).join("")}<button class="chip add">${ic("plus")}${w().addOne}</button></div></div>
+    <div class="grp"><h3>${w().sExplain}</h3><p>${w().sExplainP}</p><textarea class="rules">${w().sExplainT}</textarea></div>
+    <div class="grp"><h3>${w().sTidy}</h3><p>${w().sTidyP}</p><textarea class="rules">${w().sTidyT}</textarea></div>
+    <div class="grp"><h3>${w().sEmbed}</h3><p>${w().sEmbedP}</p><div class="seg"><button data-embed="0" aria-pressed="${S.embed === 0}">${w().onClick}</button><button data-embed="1" aria-pressed="${S.embed === 1}">${w().always}</button></div></div>`;
+  return `<div class="set"><nav>${tabs}</nav><div class="pane">${pane}</div></div>`;
+}
+
+/* Popovers: the + list (bring in first), the ··· menu, a material's diamond */
+function popover() {
+  if (!S.pop) return "";
+  const phone = S.size === "phone";
+  const rows = (items) => items.map(([icon, label, act]) => `<button class="row" data-add="${act || ""}">${ic(icon)}${label}</button>`).join("");
+  let body = "";
+  if (S.pop === "plus" || S.pop === "kplus" || S.pop === "askplus") {
+    const bring = [["image", w().photo, "photo"], ...(phone ? [["camera", w().camera, "photo"]] : []), ["file", w().file, "pdf"], ["link", w().url, "web"], ["video", w().vid, "video"]];
+    if (S.pop === "askplus") body = rows([["file", w().file, "x"], ["image", w().photo, "x"], ["doc", w().pages, "x"]]);
+    else if (phone) body = `<div class="grid">${bring.slice(0, 4).map(([icon, label, act]) => `<button class="tile" data-add="${act}">${ic(icon)}${label}</button>`).join("")}</div>
+      <h5>${w().write}</h5>${rows([["heading", w().h], ["todo", w().todo], ["table", w().table], ["sub", w().sub]])}`;
+    else body = `<h5>${w().put}</h5>${rows(bring)}<div class="sep"></div><h5>${w().write}</h5>${rows([["heading", w().h], ["list", w().list], ["todo", w().todo], ["table", w().table], ["quote", w().quote], ["callout", w().callout], ["sub", w().sub]])}`;
+  } else if (S.pop === "more") {
+    body = w().more.map((m, i) => (i === 6 ? '<div class="sep"></div>' : "") + `<button class="row ${i === 6 ? "danger" : ""}">${m}</button>`).join("");
+  } else if (S.pop.startsWith("dia:")) {
+    body = w().starters.map((s, i) => `<button class="row" data-start="${i}"><span class="dia"></span>${s}</button>`).join("") + `<label class="say"><input placeholder="${w().say}"></label>`;
+  }
+  const cls = S.pop === "kplus" ? "pop sheetpop" : "pop";
+  return `<div class="${cls}" id="pop" role="menu">${body}</div>`;
+}
+
+function phoneChrome() {
+  if (S.size !== "phone" || S.scene === "settings") return "";
+  const kb = S.kb ? `<div class="kbar"><div class="tools">
+      <button data-pop="kplus" aria-expanded="${S.pop === "kplus"}">${ic("plus")}</button><button>${ic("heading")}</button><button>${ic("list")}</button><button>${ic("todo")}</button>
+      <button data-pop="dia:cursor"><span class="dia" style="width:10px;height:10px"></span></button><button data-act="kb">${ic("kbdown")}</button></div>
+      <div class="keys">${[10, 9, 7, 5].map((n) => `<div>${"<i></i>".repeat(n)}</div>`).join("")}</div></div>` : "";
+  return `${kb}<div class="dock"><div><button>${ic("menu")}</button><button>${ic("home")}</button><button>${ic("chat")}</button></div><div><button><span class="dia" style="width:12px;height:12px"></span></button></div></div>`;
+}
+
+/* ── Render ── */
+let note = null;
+function render() {
+  document.documentElement.lang = S.lang === "zh" ? "zh-CN" : "en";
+  document.title = w().strip;
+  document.getElementById("proto").innerHTML = strip();
+  document.getElementById("stage").dataset.size = S.size;
+  const ws = document.getElementById("ws");
+  ws.toggleAttribute("data-phone", S.size === "phone");
+  ws.toggleAttribute("data-kb", S.kb && S.size === "phone");
+  const scene = S.scene === "home" ? homeScene() : S.scene === "empty" ? emptyScene() : S.scene === "settings" ? settingsScene() : pageScene();
+  const keep = ws.querySelector(".scroll")?.scrollTop ?? 0;
+  ws.innerHTML = `${S.scene === "settings" ? "" : side()}<div class="main">${scene}${S.scene === "settings" || S.size === "phone" ? "" : askBar()}
+    ${S.whisper ? `<div class="whisper"><span class="dia"></span>${w().whisper}<button data-go="about">${w().see}</button></div>` : ""}
+    ${popover()}${phoneChrome()}${note ? `<div class="note">${note}</div>` : ""}</div>`;
+  const sc = ws.querySelector(".scroll"); if (sc) sc.scrollTop = keep;
+  place();
+}
+
+/* Put the open popover beside what opened it, inside the main column */
+function place() {
+  const pop = document.getElementById("pop");
+  if (!pop || pop.classList.contains("sheetpop")) return;
+  const main = document.querySelector(".main");
+  const opener = document.querySelector(`[data-pop="${CSS.escape(S.pop)}"]`);
+  if (!opener) return;
+  const view = opener.getBoundingClientRect(), box = main.getBoundingClientRect();
+  if (view.bottom > box.bottom - 80 || view.top < box.top) opener.scrollIntoView({ block: "center" });
+  const m = main.getBoundingClientRect(), o = opener.getBoundingClientRect();
+  const width = pop.offsetWidth, height = pop.offsetHeight;
+  let left = S.pop === "more" || S.pop.startsWith("dia:") ? o.right - m.left - width : o.left - m.left;
+  left = Math.max(12, Math.min(left, m.width - width - 12));
+  let top = o.bottom - m.top + 6;
+  if (top + height > m.height - 12) top = Math.max(12, o.top - m.top - height - 6);
+  pop.style.left = left + "px"; pop.style.top = top + "px";
+}
+
+function flash(text) { note = text; render(); setTimeout(() => { note = null; render(); }, 1400); }
+
+document.addEventListener("click", (e) => {
+  const t = e.target.closest("button, [data-act]");
+  if (!t) { if (S.pop && !e.target.closest("#pop")) { S.pop = null; render(); } return; }
+  const d = t.dataset;
+  if (d.set) { S[d.set] = d.val; S.pop = null; if (d.set === "scene" && d.val === "empty") S.emptyDrafted = false; if (d.set === "scene") { S.wrote = null; S.extra = []; } render(); return; }
+  if (d.go) { const map = { home: "home", page: "page", empty: "empty", about: "page", course: "page", p2: "page", read: "page", misc: "page" }; S.scene = map[d.go] || "page"; S.pop = null; S.wrote = null; S.extra = []; S.emptyDrafted = false; S.whisper = false; render(); return; }
+  if (d.pop) { S.pop = S.pop === d.pop ? null : d.pop; render(); return; }
+  if (d.tab) { S.settingTab = +d.tab; render(); return; }
+  if (d.embed) { S.embed = +d.embed; render(); return; }
+  if (d.link) { S.linkMode = +d.link; render(); return; }
+  if (d.add !== undefined) {
+    S.pop = null;
+    if (["photo", "pdf", "web", "video"].includes(d.add)) {
+      if (S.scene === "empty" && !S.emptyDrafted) { S.scene = "page"; }
+      S.extra.push(d.add); render(); flash(w().added);
+    } else render();
+    return;
+  }
+  if (d.start !== undefined) {
+    const kind = ["note", "explain", "note", "table"][+d.start];
+    S.pop = null;
+    if (S.scene === "empty") { S.emptyDrafted = true; S.wrote = "drafted"; S.extra = ["note"]; }
+    else { S.extra.push(kind); S.wrote = kind === "table" ? 4 : kind === "explain" ? 3 : 5; }
+    render(); return;
+  }
+  switch (d.act) {
+    case "kb": S.kb = !S.kb; S.pop = null; if (S.kb) S.size = "phone"; render(); break;
+    case "whisper": S.whisper = false; render(); requestAnimationFrame(() => { S.whisper = true; render(); }); break;
+    case "pdf": S.pdfOpen = !S.pdfOpen; render(); break;
+    case "play": S.playing = S.playing ? false : "0:00"; render(); break;
+    case "ts": S.playing = "12:30"; render(); document.querySelector('[data-mat="video"]')?.scrollIntoView({ behavior: "smooth", block: "center" }); break;
+    case "undo": if (S.scene === "empty") { S.emptyDrafted = false; S.extra = []; } else S.extra.pop(); S.wrote = null; render(); break;
+  }
+});
+document.addEventListener("input", (e) => {
+  if (e.target.matches("[data-home]")) { S.query = e.target.value; const pos = e.target.selectionStart; render(); const el = document.querySelector("[data-home]"); el.focus(); el.setSelectionRange(pos, pos); }
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && S.pop) { S.pop = null; render(); }
+  if (e.key === "Enter" && e.target.matches("[data-home]") && S.query.trim()) { S.scene = "empty"; S.emptyDrafted = false; S.query = ""; render(); }
+});
+/* Dropping files on the home page: one page each (shown only) */
+document.addEventListener("dragover", (e) => { if (S.scene === "home") { e.preventDefault(); if (!S.drag) { S.drag = true; render(); } } });
+document.addEventListener("dragleave", (e) => { if (S.drag && !e.relatedTarget) { S.drag = false; render(); } });
+document.addEventListener("drop", (e) => { if (S.drag) { e.preventDefault(); S.drag = false; render(); } });
+window.addEventListener("resize", place);
+const q = new URLSearchParams(location.search);
+for (const k of ["lang", "size", "scene"]) if (q.get(k)) S[k] = q.get(k);
+if (q.get("kb")) S.kb = true;
+if (q.get("pop")) S.pop = q.get("pop");
+render();
+</script>
+</body>
+</html>

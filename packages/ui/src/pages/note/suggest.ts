@@ -103,6 +103,18 @@ export function suggestPlugin(hooks: SuggestHooks): Plugin {
   return new Plugin({ key: suggestKey, props: { decorations: (state) => decorations(state, hooks) } });
 }
 
+/** The heading a link names after its `#` (`[[#小标题]]`, `[[页#小标题]]`): the first whose words are the same, case and
+ * spaces aside; -1 when the page has none. */
+export function headingBlock(doc: PmNode, heading: string): number {
+  const want = heading.replace(/\s+/g, " ").trim().toLowerCase();
+  let found = -1;
+  if (!want) return found;
+  doc.forEach((node, offset) => {
+    if (found === -1 && node.type.name === "heading" && node.textContent.replace(/\s+/g, " ").trim().toLowerCase() === want) found = offset;
+  });
+  return found;
+}
+
 /** The block whose words are most like `words` (a line the assistant gathered from it), or -1. */
 export function likeliestBlock(doc: PmNode, words: string): number {
   const pairs = (text: string) => {

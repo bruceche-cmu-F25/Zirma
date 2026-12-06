@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { getConversation, getRun, listConversations, type EnginePort, type EngineRequest } from "@zirma/core";
+import { addPreference, getConversation, getRun, listConversations, type EnginePort, type EngineRequest } from "@zirma/core";
 import { createNotesModule, indexLibrary, startTidy, tidyStates } from "@zirma/module-notes";
 import { openHome } from "../src/index.ts";
 import { startJob } from "../src/module-host.ts";
@@ -44,6 +44,7 @@ test("the press starts one run under the tidy profile, out of the user's chats, 
     },
   });
   try {
+    addPreference(home.world, { text: "要点用短句" });
     write("无标题", "周三和林晓对了一下发布\n结论：下周二发\n");
     const answer = press("无标题");
     assert.ok(answer.ok);
@@ -64,9 +65,11 @@ test("the press starts one run under the tidy profile, out of the user's chats, 
     // What the run is told names the page, never its words (they are read with note_read).
     assert.match(seen[0].goal, /\[\[无标题\]\]/);
     assert.doesNotMatch(seen[0].goal, /林晓/);
-    // The user's rules go with the request (an explaining gets its own rules instead), not the job's instructions.
+    // The writing guide goes with the request (an explaining gets its other part), not the job's instructions.
     assert.match(seen[0].goal, /<note_rules>/);
     assert.doesNotMatch(seen[0].instructions, /<note_rules>/);
+    // What the user said they prefer goes along too (writing-style.md v0.4).
+    assert.match(seen[0].instructions, /要点用短句/);
   } finally {
     home.close();
   }

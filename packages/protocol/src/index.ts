@@ -406,13 +406,19 @@ export interface UserSettings {
   reminders?: ReminderSettings;
 }
 export interface ReminderSettings {
-  /** Events with a time: minutes before they start (5, 10, 15, 30, 60). */
+  /** Events with a time: minutes before they start, one of EVENT_REMINDER_MINUTES. */
   events: { on: boolean; beforeMin: number };
-  /** Todos with an hour: minutes before it (15, 30, 60, 120, 180). */
+  /** Todos with an hour: minutes before it, one of TODO_REMINDER_MINUTES. */
   todos: { on: boolean; beforeMin: number };
   /** New mail from these addresses, and what Gmail marks important when `important` is on; `since` is the node's. */
   mail: { senders: string[]; important: boolean; since: string | null };
 }
+/** How early a reminder may come, in minutes: the choices the settings offer, and the only ones the home node takes
+ * (core settings.ts keeps the same lists; a test on the home node holds them together). */
+export const EVENT_REMINDER_MINUTES = [5, 10, 15, 30, 60] as const;
+export const TODO_REMINDER_MINUTES = [15, 30, 60, 120, 180] as const;
+/** The reminders a home node starts with, shown while an older one sends none (the same test holds them to core's). */
+export const REMINDER_DEFAULTS: ReminderSettings = { events: { on: true, beforeMin: 10 }, todos: { on: true, beforeMin: 60 }, mail: { senders: [], important: false, since: null } };
 /** A reminder as a notice carries it (kind `reminder`): one or more things about to happen, told together. */
 export interface ReminderItem {
   source: "event" | "todo" | "mail";

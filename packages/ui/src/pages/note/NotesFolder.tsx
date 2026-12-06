@@ -8,7 +8,7 @@ import { useClient } from "../../client.tsx";
 import { notesAddresses } from "./addresses.ts";
 import { t } from "../../i18n/index.ts";
 import { snapshotOf } from "../../modules.ts";
-import { TidyRules } from "./Tidy.tsx";
+import { OldRules, Starters } from "./StartSettings.tsx";
 import { useTell } from "../../shell/Tell.tsx";
 import { refusal } from "../../failure.ts";
 import { useProblem } from "../../shell/Problem.tsx";
@@ -49,8 +49,9 @@ export function NotesFolder({ state, local }: { state: StateResponse; local: boo
   const reveal = (): void => void addresses.reveal().catch((error: unknown) => tell.failed(error, { retry: reveal }));
   const submit = (event: FormEvent) => { event.preventDefault(); if (typing?.trim()) void change(typing.trim()); };
   return (
+    <div className="set-section set-general">
     <section className="set-group" aria-labelledby="settings-notes">
-      <header className="set-group-head"><h3 id="settings-notes">{t("page.notes")}</h3></header>
+      <header className="set-group-head"><h3 id="settings-notes">{t("notes.set.folder")}</h3></header>
       <div className="set-rows">
         <div className="set-row set-notes-folder">
           <span className="set-name">{t("notes.folder")}</span>
@@ -72,10 +73,26 @@ export function NotesFolder({ state, local }: { state: StateResponse; local: boo
           </form>
         )}
         <p className="set-note" role={error ? "alert" : undefined}>{error ?? t("notes.folder.note")}</p>
+      </div>
+    </section>
+    {/* Starting a page (writing-style.md v0.4): the ways to start one are all there is to set; a page is changed by
+        talking on it. Words on writing saved before v0.4 still count, and can be read and removed here. */}
+    <section className="set-group" aria-labelledby="settings-notes-writing">
+      <header className="set-group-head"><h3 id="settings-notes-writing">{t("notes.set.writing")}</h3></header>
+      <div className="set-rows">
+        {/* The ways to start a page, offered on an empty page and above the input (notes-agent.md §3.3b). */}
+        <Starters />
+        <OldRules />
+      </div>
+    </section>
+    {/* Zirma's own pages, kept from yours (notes-two-layers.md). */}
+    <section className="set-group" aria-labelledby="settings-notes-kept">
+      <header className="set-group-head"><h3 id="settings-notes-kept">{t("notes.zirma")}</h3></header>
+      <div className="set-rows">
         <div className="set-row">
           <span className="set-name">{t("notes.compile")}</span>
           <span className="set-end">
-            <button type="button" className="set-switch" role="switch" aria-checked={compile.enabled} aria-label={t("notes.compile")} onClick={() => void setCompile({ enabled: !compile.enabled })} />
+            <button type="button" className="switch" role="switch" aria-checked={compile.enabled} aria-label={t("notes.compile")} onClick={() => void setCompile({ enabled: !compile.enabled })} />
           </span>
         </div>
         {compile.enabled && (
@@ -89,10 +106,8 @@ export function NotesFolder({ state, local }: { state: StateResponse; local: boo
         )}
         <p className="set-note" aria-live="polite">{said ?? t("notes.compile.note")}</p>
         {compile.enabled && <p className="set-note">{t("notes.about.note")}</p>}
-        {/* How a pasted page is tidied into a note: the user's own text (docs/design/notes-zirma.md 2.3). */}
-        <div className="set-row set-notes-rules"><TidyRules plain="set-button ghost" primary="set-button" /></div>
-        <div className="set-row set-notes-rules"><TidyRules id="notes-explain-rules" kind="explain" plain="set-button ghost" primary="set-button" /></div>
       </div>
     </section>
+    </div>
   );
 }

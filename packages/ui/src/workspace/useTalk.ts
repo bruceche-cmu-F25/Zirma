@@ -10,7 +10,7 @@ import type { PutIn } from "../shell/putIn.ts";
 import type { PageView } from "../shell/pages.tsx";
 import { firstSentences, forSpeech, say, voiceSettings } from "../speech/voice.ts";
 import { useQuickTalk, type QuickTalk } from "../voice/useQuickTalk.ts";
-import type { TalkFields } from "./talkFields.ts";
+import type { Brought, TalkFields } from "./talkFields.ts";
 import type { Arrangement, Frame } from "./useArrangement.ts";
 import type { Route } from "./usePages.ts";
 import { useTell } from "../shell/Tell.tsx";
@@ -179,10 +179,16 @@ export function useTalk({ state, route, view, pageKey, arrangement, frame, openT
     return () => setPutIn((now) => (now === offer ? null : now));
   }, []);
   const { offerPages, set: setPicked, picked } = pick;
+  /** Words and files put where the user writes to Zirma (the bar, else the panel's input), the cursor there. */
+  const bring = useCallback((input: Brought) => {
+    focusLine();
+    // The field is drawn, or drawn again for the bar, a frame from now.
+    requestAnimationFrame(() => { const into = fields.current.bring; (into?.bar ?? into?.composer)?.(input); });
+  }, [focusLine]);
   const line = useMemo<PageLine>(() => ({
     about: about?.key ?? null, attach, focus: focusLine, ask: askPicked, talk: talkAbout, revise: revisePicked, show, open: openConversation, scoped, leave, talks: pageTalks,
-    offerPages, picked, pick: setPicked, offerPut,
-  }), [about?.key, attach, focusLine, askPicked, talkAbout, revisePicked, show, openConversation, scoped, leave, pageTalks, offerPages, picked, setPicked, offerPut]);
+    offerPages, picked, pick: setPicked, offerPut, bring,
+  }), [about?.key, attach, focusLine, askPicked, talkAbout, revisePicked, show, openConversation, scoped, leave, pageTalks, offerPages, picked, setPicked, offerPut, bring]);
   useEffect(() => desktop?.onFocusComposer(() => focus()), [focus]);
 
   const quick = useQuickTalk({

@@ -73,4 +73,7 @@ export interface PageLine {
   /** The page takes answers from the panel (「放进这一页」, shell/putIn.ts) while it shows one it can write. Returns
    * how to take that back: only this offer, so a page drawn again does not lose a newer one's. */
   offerPut(offer: PutIn): () => void;
+  /** Puts words (in place of what is there) and files in the input, the cursor after them: a way to start an empty
+   * page, or files dropped on it (notes-agent.md §3.3b). */
+  bring(input: { text?: string; files?: readonly File[] }): void;
 }

@@ -42,6 +42,9 @@ export interface PageProps<S = unknown> extends NamePreference {
   side: HTMLElement | null;
 }
 
+/** What a module's part of Settings is handed. `local`: this device is the Mac the home node runs on. */
+export interface SettingsPartProps { state: StateResponse; local: boolean }
+
 export interface PageDef<S = unknown> {
   /** `<module>.<view>`, as the home node names the view. */
   key: string;
@@ -63,6 +66,8 @@ export interface PageDef<S = unknown> {
   side?: boolean;
   /** A number for the sidebar, or nothing. */
   badge?(snapshot: S, state: StateResponse): number | undefined;
+  /** The badge counts things waiting on you (amber on the phone's dock); without it, it is only how many there are. */
+  badgeWaits?: boolean;
   /** A small mark beside the name: something new waits to be read there (Chats: a reply not yet read). */
   dot?(snapshot: S, state: StateResponse): boolean;
   /** One plain line under the page title: the facts. It also tells Zirma what you were looking at when you ask. */
@@ -79,6 +84,9 @@ export interface PageDef<S = unknown> {
   /** Questions worth asking from this page, most useful first; the chips above the composer. */
   suggestions?(snapshot: S, state: StateResponse): Key[];
   render(props: PageProps<S>): ReactNode;
+  /** The module's own part of Settings, drawn in the tab of its name (Notes: the folder its pages are in, the ways to
+   * start a page), so Settings holds no module's code. */
+  settings?(props: SettingsPartProps): ReactNode;
 }
 
 /** What each of a page's lines gives when it throws: nothing to show. */

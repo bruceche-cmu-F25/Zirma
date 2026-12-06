@@ -9,7 +9,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { updateSettings } from "@zirma/core";
-import { createNotesModule, tidyStates } from "@zirma/module-notes";
+import { createNotesModule, oldRules, tidyStates } from "@zirma/module-notes";
 import { chrome, throwawayWorld } from "./browser.mjs";
 
 const WORDS = {
@@ -20,6 +20,7 @@ const WORDS = {
     name: "Release sync", heading: "Decision", offer: /^Pasted: \d+ characters$/, sends: /sends this page to the model/, running: /is tidying/, done: /tidied this page$/,
     held: /You changed this page meanwhile/, made: /kept what you pasted as this page$/, thought: "Try the lighter roast next week.", extra: "One more line of mine.",
     keep: "Keep what I pasted as a page in my notes", chip: /characters$/, webOff: /web is switched off/, rule: "Meetings: decisions first.", back: /^Back to /,
+    starters: ["Keep as a note", "Explain it to me", "Just the key points", "Make a comparison table"], starter: "Make a timeline",
   },
   zh: {
     untitled: "无标题", top: "手冲", under: "V60 参数",
@@ -28,6 +29,7 @@ const WORDS = {
     name: "发布对齐", heading: "结论", offer: /^贴进来 \d+ 字$/, sends: /发给你选的模型/, running: /在整理/, done: /整理了这一页$/,
     held: /你刚改过这一页/, made: /把你贴的记成了这一页$/, thought: "下周试试浅一点的豆子。", extra: "我自己又加的一行。",
     keep: "把贴进来的这段记成一页笔记", chip: /字$/, webOff: /联网关着/, rule: "会议记录：结论在前。", back: /^回到/,
+    starters: ["记成笔记", "讲给我听", "只要要点", "做成对照表"], starter: "列成时间线",
   },
 };
 
@@ -72,6 +74,8 @@ for (const locale of ["en", "zh"]) {
     await op("note.create", { title: words.top });
     await op("note.create", { parent: words.top, title: words.under });
     updateSettings(home.world, { locale, firstRunAt: new Date().toISOString() });
+    // Words on tidying this user wrote before writing-style.md v0.4: still followed, and shown in Settings to remove.
+    home.world.db.prepare("INSERT INTO note_rules (one, tidy, at) VALUES (1, ?, ?)").run(words.rule, new Date().toISOString());
     const file = (id) => (existsSync(join(root, `${id}.md`)) ? readFileSync(join(root, `${id}.md`), "utf8") : null);
     const shots = process.env.SHOTS;
     const shot = async (page, name) => { if (shots) await page.screenshot({ path: join(shots, `notes-tidy-${locale}-${name}.png`) }); };
@@ -104,21 +108,13 @@ for (const locale of ["en", "zh"]) {
     assert.equal(tidyings.length, 0, "nothing goes to the model before the press");
     await shot(page, "offer");
 
-    // How it tidies is the user's own text, a click away: changed here, it is what the model is told.
-    await line.locator(".nt-tidy-under button").click();
-    const rules = page.locator(".nt-sheet .nt-rules textarea");
-    await rules.waitFor();
-    assert.ok((await rules.inputValue()).length > 100, "it starts as a sample");
-    await rules.fill(words.rule);
-    await page.locator(".nt-sheet .nt-rules-foot .nt-pri").click();
-    await until(async () => (await page.locator(".nt-sheet .nt-rules-foot .nt-btn").count()) === 2, "the changed rules can go back to the sample");
-    await shot(page, "rules");
-    await page.locator(".nt-sheet .nt-ib").click();
+    // Nothing about how to write is set from the line (writing-style.md v0.4): a page is changed on the page.
+    assert.equal(await line.locator(".nt-tidy-under button").count(), 0, "no rules to open from the line");
 
     // The press: the line says it is being tidied, and the page can still be read.
     await line.locator(".nt-pri").click();
     await until(() => tidyings.length === 1, "the press started a tidying");
-    assert.ok(tidyings[0].goal.includes(words.rule), "the model is told the user's own rules, with the request");
+    assert.ok(tidyings[0].goal.includes(words.rule), "the model is told the user's old words, with the request");
     await until(async () => (await line.getAttribute("data-kind")) === "running", "the line says it is working");
     assert.match(await line.locator(".nt-tidy-said").innerText(), words.running);
     await doc.getByText(words.pasted[0], { exact: true }).waitFor();
@@ -154,7 +150,8 @@ for (const locale of ["en", "zh"]) {
     await shot(page, "original");
     await page.locator(".nt-sheet .nt-ib").click();
     // It is in the page's history too, said as what it was.
-    await page.locator(".nt-top-in .nt-ib[aria-pressed]").click();
+    await page.locator(".nt-menu-wrap > .nt-ib").click();
+    await page.locator(".nt-menu [role=menuitem][aria-pressed]").click();
     await page.locator(".nt-entry .nt-entry-acts .nt-btn").first().waitFor();
     assert.ok((await page.locator(".nt-entry").count()) >= 2);
     await shot(page, "history");
@@ -251,21 +248,47 @@ for (const locale of ["en", "zh"]) {
     await chip.waitFor();
     await shot(page, "given-back");
 
-    // The same text is in Settings, under the notes: restored to the sample there.
+    // In Settings, under the notes: nothing to write but the ways to start a page, one line each; the old words are a
+    // row, read and removed there (writing-style.md v0.4).
     await page.locator(".attach-chip button").click();
     await page.keyboard.press("Meta+,");
-    const setting = page.locator(".set-notes-rules").first().locator("textarea");
-    await setting.waitFor();
-    await setting.scrollIntoViewIfNeeded();
-    assert.equal(await setting.inputValue(), words.rule);
+    await page.locator("#set-tab-notes").click();
+    const old = page.locator(".set-notes-old");
+    await old.waitFor();
+    assert.equal(await page.locator("#set-pane-notes textarea").count(), 0, "no text to write in Settings");
+    const ways = page.locator(".set-starters");
+    const saidWays = () => JSON.parse(home.world.db.prepare("SELECT starters FROM note_rules WHERE one = 1").get().starters ?? "null");
+    const shown = () => ways.locator("li:has(.area-tool) input").evaluateAll((all) => all.map((one) => one.value));
+    assert.deepEqual(await shown(), words.starters);
+    // One changed in place (saved on Enter), one removed, one added at the foot; then back to the sample.
+    const first = ways.locator("li:has(.area-tool) input").first();
+    await first.fill(`${words.starters[0]}2`);
+    await first.press("Enter");
+    await until(() => saidWays()?.[0] === `${words.starters[0]}2`, "a way changed in place is saved");
+    await ways.locator("li:has(.area-tool) .area-tool").last().click();
+    await until(() => saidWays()?.length === 3, "a way removed");
+    await ways.locator("form input").fill(words.starter);
+    await ways.locator("form .set-button").click();
+    await until(async () => (await shown()).at(-1) === words.starter, "a way added at the foot");
+    assert.deepEqual(saidWays(), [`${words.starters[0]}2`, ...words.starters.slice(1, 3), words.starter]);
+    await shot(page, "settings-starters");
+    await page.locator(".set-starters-head .set-button").click();
+    await until(async () => JSON.stringify(await shown()) === JSON.stringify(words.starters), "back to the sample");
+    assert.equal(saidWays(), null);
+    await old.scrollIntoViewIfNeeded();
+    await old.locator(".set-button.ghost").first().click();
+    assert.equal(await old.locator(".nt-old-text").innerText(), words.rule);
     await shot(page, "settings");
     await page.setViewportSize({ width: 720, height: 700 });
-    await setting.scrollIntoViewIfNeeded();
-    const foot = await page.locator(".set-notes-rules").first().locator(".nt-rules-foot > *").evaluateAll((all) => all.map((one) => { const box = one.getBoundingClientRect(); return { x: box.x, y: box.y, width: box.width, height: box.height }; }));
-    for (let i = 0; i < foot.length; i++) for (let j = i + 1; j < foot.length; j++) assert.ok(apart(foot[i], foot[j]), `the rules' note and buttons ${i}, ${j} in Settings`);
+    await old.scrollIntoViewIfNeeded();
+    const parts = await page.locator(".set-starters-head > *, .set-starters .area-line > *, .set-notes-old > *").evaluateAll((all) => all.map((one) => { const box = one.getBoundingClientRect(); return { x: box.x, y: box.y, width: box.width, height: box.height }; }));
+    for (let i = 0; i < parts.length; i++) for (let j = i + 1; j < parts.length; j++) assert.ok(apart(parts[i], parts[j]), `the writing rows' parts ${i}, ${j} in Settings`);
     await shot(page, "settings-w720");
-    await page.locator(".set-notes-rules").first().locator(".set-button.ghost").click();
-    await until(async () => (await setting.inputValue()).length > 100, "the sample is back");
+    // Removing asks once more, then the row goes and the guide is followed again.
+    await old.locator(".set-button").nth(1).click();
+    await old.locator(".set-button.danger").click();
+    await until(async () => (await page.locator(".set-notes-old").count()) === 0, "the old words are removed");
+    assert.equal(oldRules(home.world).keep, null);
     await page.setViewportSize({ width: 1180, height: 790 });
 
     // A phone: the same line, its words and buttons each with their own room.

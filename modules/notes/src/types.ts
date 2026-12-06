@@ -38,6 +38,10 @@ export interface NotesSnapshot {
   connects?: ConnectState[];
   /** Whether a page was ever tidied: before the first time, the button says what it sends to the model. */
   tidied?: boolean;
+  /** How many deleted pages can be put back (query `note.deleted`). */
+  deleted?: number;
+  /** The ways to start a page the user keeps (starters.ts): offered on an empty page and above the input. */
+  starters?: string[];
 }
 
 /** Changed pages carry their position in the new list, so the device can keep its exact sort order. */
@@ -50,7 +54,11 @@ export interface NotesSnapshotPatch {
 /** A conversation about some pages being saved as a page of the user's (notes-study.md 5.3): `running` while its run
  * works, `done` with the page it made (`dropped`: lines left out for naming no source), `failed` when the run ended
  * without writing. */
-export interface ConnectState { id: string; conversation: string; title: string; state: "running" | "done" | "failed" | "closed"; page: string | null; dropped: number }
+export interface ConnectState {
+  id: string; conversation: string; title: string; state: "running" | "done" | "failed" | "closed"; page: string | null; dropped: number;
+  /** Put into a page that exists (「整理进这一页」), not made a page of its own. */
+  into?: boolean;
+}
 
 /** One tidying of a page the user asked for, as a device shows it. `running`: the model has the page (`run` can be
  * stopped). `done`: written (`changed` false: it needed no change); `entry` is the change in the page's history.
@@ -104,7 +112,7 @@ export type UndoBatchAnswer = { ok: true; pages: number } | { ok: false; pages: 
 /** What POST /api/notes/tidy answers. `web_off`: the page is only a web address and the web is switched off. */
 export type TidyStart =
   | { ok: true; id: string }
-  | { ok: false; reason: "library" | "gone" | "changed" | "zirma" | "empty" | "web_off" | "unreadable" | "unread" | "own" };
+  | { ok: false; reason: "library" | "gone" | "changed" | "zirma" | "empty" | "web_off" | "unreadable" | "unread" };
 
 /** What a device shows of a page of Zirma's: its lines with numbered sources, the source pages in order, when it was
  * brought up to date, and whether it was changed outside Zirma (then Zirma leaves it alone until the user decides). */
@@ -159,7 +167,13 @@ export interface PageMark {
   at: string;
 }
 
-export interface SearchHit { id: string; title: string; line: string }
+/** A page in the library's trash that can be put back: deleted (its `delete` step in the history), or taken back
+ * after it was made (an undone `create`: a batch's undo too). Putting it back is that step undone, or (`redo`) done
+ * again. `when`: when it went to the trash. */
+export interface DeletedPage { entry: string; page: string; title: string; when: string; redo: boolean; zirma: boolean }
+
+/** A page found by words, and its line with the most of them. `some`: no page had every word, and this one has some. */
+export interface SearchHit { id: string; title: string; line: string; some?: true }
 
 export interface HistoryEntry {
   id: string;

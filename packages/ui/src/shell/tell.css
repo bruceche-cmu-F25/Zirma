@@ -19,3 +19,6 @@
 .read-failed { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; margin: 12px 0; color: var(--muted); font-size: .875rem; }
 .read-failed button { padding: 3px 10px; border: 1px solid var(--line); border-radius: 8px; color: var(--ink); font-size: .8125rem; }
 .read-failed button:hover { background: var(--wash); }
+/* A phone with the sidebar's sheet open: the line would lie across the sheet's rows. It shows again when the sheet
+   closes, if it is still due. */
+.workspace[data-phone][data-sheet="nav"] .tell-anchor { visibility: hidden; }
