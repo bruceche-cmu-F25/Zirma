@@ -842,7 +842,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
                   else if (to.kind === "make") void newPage(null, undefined, to.name);
                 }} />
               </div>
-              {startsHere && <StartPage starters={starters} bring={line!.bring} />}
+              {startsHere && <StartPage starters={starters} bring={line!.bring} onWrite={() => editor.current?.write()} />}
               </>}
               <PageFoot previous={previous} next={next} talks={talks} mentions={detail.mentions} onOpen={(id) => void openPage(id)} />
               </div>

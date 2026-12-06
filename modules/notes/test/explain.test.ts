@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { CORE_MIGRATIONS, openWorld, submitRun, withCoreContext, type World } from "@zirma/core";
 import { jobProfiles } from "@zirma/module-kit";
 import {
-  askTidy, createNotesModule, explainedLines, findMaterial, indexLibrary, keepWebPage, missingOwn, ownLines, parseCsv, csvProfile, readMaterial, readMaterialNow, rowsText, sampleRows,
+  askTidy, createNotesModule, explainedLines, findMaterial, indexLibrary, missingOwn, ownLines, parseCsv, csvProfile, readMaterial, readMaterialNow, rowsText, sampleRows,
   TIDY_PROFILE, tidyStarted, tidyStates, unsourcedLines,
 } from "../src/index.ts";
 
@@ -70,19 +70,6 @@ test("a table is read as its overview and sample; other rows by number; a model 
   assert.doesNotMatch(read, /row 60:/, "not every row");
   assert.match(readMaterial(world, libraryId, file, { rows: "60-61", library }), /row 60: 学号 = 1059[\s\S]*row 61:/);
   assert.equal(findMaterial(world, libraryId, "成绩.csv")?.kind, "table");
-});
-
-test("a web page is kept as a text file with its address and when it was read, then read like any file", async () => {
-  const { world, library, libraryId, root } = setup();
-  const kept = await keepWebPage(world, library, libraryId, { url: "https://example.com/rag", page: "读论文", locale: "zh" },
-    async (url) => ({ url, title: "什么是 RAG", text: "RAG 先检索相关的几段资料，再照着它们生成回答。检索错了，回答也会错。它能回答模型训练时没见过的资料，比如公司自己的文档和昨天的新闻。" }));
-  assert.ok(kept.ok);
-  assert.equal(kept.path, "Attachments/什么是 RAG.txt");
-  const text = readFileSync(join(root, "Attachments", "什么是 RAG.txt"), "utf8");
-  assert.match(text, /^https:\/\/example\.com\/rag\n读于 \d{4}-\d{2}-\d{2} \d{2}:\d{2}\n\n什么是 RAG\n\nRAG 先检索/);
-  assert.equal(kept.file.state, "read");
-  const failed = await keepWebPage(world, library, libraryId, { url: "https://example.com/x", page: null, locale: "zh" }, async () => { throw new Error("blocked"); });
-  assert.deepEqual(failed, { ok: false, reason: "unreadable" });
 });
 
 const EXPLAINED = (file: string) => [

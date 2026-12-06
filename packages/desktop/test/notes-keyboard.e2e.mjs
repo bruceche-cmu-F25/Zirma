@@ -33,6 +33,7 @@ for (const [locale, width] of [["en", 320], ["zh", 390]]) {
     const w = WORDS[locale];
     mkdirSync(root, { recursive: true });
     writeFileSync(join(root, "Mobile.md"), PAGE);
+    writeFileSync(join(root, "Empty.md"), "");
     indexLibrary(home.world, notes.library(home.world).library);
     updateSettings(home.world, { locale, firstRunAt: new Date().toISOString() });
     const file = () => readFileSync(join(root, "Mobile.md"), "utf8");
@@ -170,5 +171,14 @@ for (const [locale, width] of [["en", 320], ["zh", 390]]) {
     await keyboard(false);
     assert.equal(await bar.count(), 0);
     assert.equal(await page.locator(".dock").evaluate((node) => getComputedStyle(node).display !== "none" && getComputedStyle(node).opacity !== "0"), true, "the dock is back");
+
+    // An empty page: its hint reads as the place to write, so a tap on it puts the cursor in the words, and the
+    // bubbles come with the keyboard.
+    await page.goto(`${base}/#p=note.list&item=Empty`);
+    await page.locator(".nt-start-hint").tap();
+    await page.waitForFunction(() => !!document.activeElement?.closest(".nt-doc"));
+    await keyboard(true);
+    await bar.waitFor();
+    await keyboard(false);
   });
 }

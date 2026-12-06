@@ -30,7 +30,6 @@ export interface NotesRoutesOptions {
    * such file to read (material.ts `readMaterialNow`). */
   readFile(world: World, path: string): Promise<NoteFile | null>;
   /** A web page kept in the notes as a text file (notes-study.md 4.5). */
-  keepWeb(world: World, input: { url: string; page: string | null }): Promise<{ ok: true; name: string; path: string; title: string; file: NoteFile } | { ok: false; reason: "unreadable" | "empty" }>;
   /** What a web address in a page is shown with (cards.ts `lookUpCard`): kept, or read now when the web is on. Null
    * for what is not a web address. */
   card(world: World, url: string, webOn: boolean): Promise<NoteCard | null>;
@@ -134,7 +133,6 @@ const ConnectBody = Type.Object({
   into: Type.Optional(Type.Union([Type.String({ minLength: 1, maxLength: 1000 }), Type.Null()])),
 });
 
-const WebBody = Type.Object({ page: Type.Optional(Type.Union([Type.String({ maxLength: 1000 }), Type.Null()])), url: Type.String({ minLength: 1, maxLength: 2000 }) });
 
 const SaveBody = Type.Object({ library: Type.String(), id: Type.String(), base: Type.Union([Type.String(), Type.Null()]), text: Type.String() });
 const RevealBody = Type.Object({ id: Type.Optional(Type.Unknown()) });
@@ -220,19 +218,6 @@ export function notesRoutes(notes: NotesRoutesOptions): ModuleRoute[] {
           if (run) startJob("tidy", run);
         }
         return { status: answer.ok ? 200 : 409, json: answer };
-      },
-    }),
-    /** POST /api/notes/web {page, url}: a web page to explain, kept in the notes as a text file (notes-study.md 4.5).
-     * 200 with what was kept (as attach answers a file), 409 when the web is off or the page could not be read. */
-    defineRoute<{ page?: string | null; url: string }>({
-      method: "POST", path: "/api/notes/web", access: "device", body: { json: WebBody },
-      async handle({ world, body, web }) {
-        if (!web.on) return { status: 409, json: { ok: false, reason: "web_off" } };
-        let url: URL;
-        try { url = new URL(body.url); } catch { return { status: 409, json: { ok: false, reason: "unreadable" } }; }
-        if (url.protocol !== "https:" && url.protocol !== "http:") return { status: 409, json: { ok: false, reason: "unreadable" } };
-        const kept = await notes.keepWeb(world, { url: url.href, page: body.page ?? null });
-        return { status: kept.ok ? 200 : 409, json: kept };
       },
     }),
     /** POST /api/notes/card {url}: what a web address in a page is shown with (notes-interaction.md §3.2): its title,

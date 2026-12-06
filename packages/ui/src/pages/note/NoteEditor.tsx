@@ -95,6 +95,9 @@ export interface EditorHandle {
   cursorBlock(): string | null;
   /** Scrolls to the heading a link names (`[[#小标题]]`) and flashes it; false when the page has no such heading. */
   reveal(heading: string): boolean;
+  /** The cursor at the end of the words, to type there (an empty page's hint is pressed). Called inside the press,
+   * so a phone raises its keyboard. */
+  write(): void;
 }
 
 /** Scrolls the block at `at` into the middle and flashes it for a moment. */
@@ -482,6 +485,12 @@ export function NoteEditor({ detail, readOnly, onLink, onState, onBlank, handle,
     reveal(heading) {
       const editor = view.current;
       return !!editor && flashAt(editor, headingBlock(editor.state.doc, heading));
+    },
+    write() {
+      const editor = view.current;
+      if (!editor || readOnly) return;
+      editor.dispatch(editor.state.tr.setSelection(TextSelection.atEnd(editor.state.doc)));
+      editor.focus();
     },
     cursorBlock() {
       const editor = view.current;

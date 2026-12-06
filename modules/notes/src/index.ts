@@ -26,7 +26,7 @@ import { askCompile, compileInstructions, compilePassRun, compileState, quietMs,
 import { applyHeld, closeTidy, everTidied, permitMaterial, pruneTidy, TIDY_MIGRATIONS, tidyHeld, tidyInstructions, tidyOriginal, tidyStates, tidyWrite, undoTidy } from "./tidy.ts";
 import { fencedGuide, forgetOldRules, oldRules } from "./guide.ts";
 import { setProperty } from "./markdown/index.ts";
-import { FILE_KINDS, findMaterial, keepWebPage, MATERIAL_MIGRATIONS, materialPage, READ_MAX_CHARS, tableRow, type ReadWeb, pagesUsing, readMaterial, readMaterialNow, readMaterials, searchMaterials, type ReadPdf } from "./material.ts";
+import { FILE_KINDS, findMaterial, MATERIAL_MIGRATIONS, materialPage, READ_MAX_CHARS, tableRow, pagesUsing, readMaterial, readMaterialNow, readMaterials, searchMaterials, type ReadPdf } from "./material.ts";
 import { BATCH_MIGRATIONS, batchStates, closeBatch, nextBatchRun, resumeBatch, retryItem, stopBatch, undoBatch } from "./batch.ts";
 import { setStarters, starters, STARTERS_MAX, STARTER_CHARS, STARTERS_MIGRATIONS } from "./starters.ts";
 import { closeConnect, currentPage, connectInstructions, connectStates, connectWrite, CONNECT_INTO_MIGRATIONS, CONNECT_MIGRATIONS, conversationRead, scopedPage, scopeFor, settleConnects } from "./connect.ts";
@@ -48,7 +48,7 @@ export { compileDue, compileStarted, compileState, setCompile, askCompile, compi
 export { readKept, composeKept, splitSources } from "./kept-format.ts";
 export { startTidy } from "./routes.ts";
 export { startBatch, nextBatchRun, stopBatch, resumeBatch, retryItem, undoBatch, closeBatch, batchStates, BATCH_MAX, type StartBatch } from "./batch.ts";
-export { readMaterials, readMaterialNow, materialPage, keepWebPage, tableRow, type ReadWeb, searchMaterials, findMaterial, readMaterial, pagesUsing, pagesWanted, FILE_MAX_BYTES, FILE_MAX_PAGES, type ReadPdf, type NoteFile, type FileState } from "./material.ts";
+export { readMaterials, readMaterialNow, materialPage, tableRow, searchMaterials, findMaterial, readMaterial, pagesUsing, pagesWanted, FILE_MAX_BYTES, FILE_MAX_PAGES, type ReadPdf, type NoteFile, type FileState } from "./material.ts";
 export { lineWords, ownLines, missingOwn, isFileLine, mergeGoal, explainGoal, unsourcedLines, explainedLines } from "./merge.ts";
 export { askConnect, retryConnect, connectGoal, connectStarted, connectFailed, connectWrite, connectStates, closeConnect, scopeFor, conversationRead, CONNECT_TRIES, type ReadScope } from "./connect.ts";
 export { parseCsv, profile as csvProfile, sampleRows, rowsText } from "./csv.ts";
@@ -69,9 +69,6 @@ export interface NotesOptions {
   /** Opens a PDF and gives its text page by page: the PDFs put in pages are read with it, so Zirma can search and
    * read them (notes-study.md 6). Without one, only text files are read. */
   readPdf?: ReadPdf;
-  /** Reads a web page (the home node's careful reader): pages to explain are kept as text files (notes-study.md 4.5).
-   * Without one, web pages cannot be imported. */
-  readWeb?: ReadWeb;
   /** Looks a web address up for its card (the home node's careful reader): its title, its site's icon, a video's
    * cover (notes-interaction.md §3.2). Without one, an address in a page is shown as the address. */
   readCard?: ReadCard;
@@ -984,11 +981,6 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & {
     routes: notesRoutes({
       library: libraryOf, saved,
       readFile: (world, path) => { const { library, id } = ready(world); return readMaterialNow(world, library, id, path, options.readPdf); },
-      keepWeb: async (world, input) => {
-        if (!options.readWeb) return { ok: false, reason: "unreadable" };
-        const { library, id } = ready(world);
-        return keepWebPage(world, library, id, { ...input, locale: userLocale(world) }, options.readWeb);
-      },
       // A video's cover is its card's picture; another page's card is its site's icon and its title.
       card: (world, url, webOn) => lookUpCard(world, url, options.readCard, { webOn, cover: videoOf(url) !== null, language: acceptLanguage(userLocale(world)) }),
     }),
