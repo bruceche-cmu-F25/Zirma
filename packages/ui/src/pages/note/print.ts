@@ -22,6 +22,35 @@ function layOut(title: string): void {
   // ProseMirror widgets are UI such as draft edits, selection answers and to-do controls.
   for (const widget of copy.querySelectorAll(".ProseMirror-widget")) widget.remove();
   for (const marked of copy.querySelectorAll(".nt-asked, .nt-sug-del")) marked.classList.remove("nt-asked", "nt-sug-del");
+  // Paper plays nothing: a video is its name and where it is, a recording its file's name. (A copy of a player that
+  // is playing would also load the site's player a second time.)
+  for (const played of copy.querySelectorAll<HTMLElement>(".nt-video, .nt-media")) {
+    const line = document.createElement("span");
+    line.className = "nt-print-played";
+    line.textContent = [played.dataset.title, played.dataset.address ?? played.dataset.name].filter(Boolean).join(" · ");
+    played.replaceWith(line);
+  }
+  // A PDF: its name and how many pages it has; one page of it put in as a picture is printed as that picture (a copy
+  // of a canvas is blank, so the picture is taken from the one on screen). The open reader is not paper's.
+  const onScreen = [...words.querySelectorAll<HTMLElement>(".nt-pdf")];
+  [...copy.querySelectorAll<HTMLElement>(".nt-pdf")].forEach((pdf, i) => {
+    const said = pdf.querySelector(".nt-pdf-tag")?.textContent ?? [pdf.dataset.name, pdf.querySelector(".nt-card-sub")?.textContent].filter(Boolean).join(" · ");
+    const sheet = onScreen[i]?.querySelector<HTMLCanvasElement>(".nt-pdf-sheet canvas");
+    if (sheet) {
+      const image = document.createElement("img");
+      image.className = "nt-print-sheet";
+      image.alt = said;
+      image.src = sheet.toDataURL("image/png");
+      pdf.replaceWith(image);
+    } else {
+      const line = document.createElement("span");
+      line.className = "nt-print-played";
+      line.textContent = said;
+      pdf.replaceWith(line);
+    }
+  });
+  // The ways to show an address are for the cursor's line, not for paper.
+  for (const forms of copy.querySelectorAll(".nt-forms")) forms.remove();
   for (const one of [copy, ...copy.querySelectorAll<HTMLElement>("[contenteditable]")]) one.removeAttribute("contenteditable");
   copy.removeAttribute("role");
   root.append(heading, copy);

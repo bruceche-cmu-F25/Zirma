@@ -187,6 +187,9 @@ export interface ZirmaModule {
   proposed?(world: World, proposal: { id: string; steps: readonly ProposalStep[]; replaced: readonly ProposalStep[] }): string | void;
   /** Addresses the module answers itself (see `ModuleRoute`). */
   routes?: readonly ModuleRoute[];
+  /** The other sites this module's pages may frame, as `https://host` each (a video's player in a note). The home
+   * node names them in the interface's Content-Security-Policy; a site no module names cannot be framed. */
+  frames?: readonly string[];
   /** What a device needs to draw this module right now. JSON. */
   snapshot?(world: World): unknown;
   /** Optional changes from the previous revision. Null asks the host to send the whole snapshot. */
@@ -413,10 +416,14 @@ export interface RouteRequest<B = unknown> {
   log(message: string): void;
 }
 
-/** What a route answers: JSON, or bytes with their headers (a HEAD of a GET route gets the headers alone). */
+/** What a route answers: JSON, or bytes with their headers (a HEAD of a GET route gets the headers alone), or a file
+ * on the home node's disk. A file is sent as it is read, never held whole in memory, and when the device asks for a
+ * part of it (`Range`, as a browser does to seek in a video) that part is sent alone; `headers` says what it is, its
+ * length is the home node's to say. */
 export type RouteAnswer =
   | { status: number; json: unknown }
-  | { status: number; headers: Record<string, string | number>; bytes: Uint8Array };
+  | { status: number; headers: Record<string, string | number>; bytes: Uint8Array }
+  | { status: 200; headers: Record<string, string | number>; file: string };
 
 /** An address the module answers itself, for what is not an operation (operations keep their input in the log: a
  * page's text saved every second, a file's bytes). The home node decides who may reach it from `access`, reads the

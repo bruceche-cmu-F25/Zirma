@@ -275,3 +275,16 @@ export async function fetchCover(address: string, signal?: AbortSignal, lookup: 
   const cover = await image(address, signal ? AbortSignal.any([signal, timeout]) : timeout, lookup, 4 * 1024 * 1024).catch(() => null);
   return cover ? shrinkCover(cover) : null;
 }
+
+/** A page looked up whole, for a card of it elsewhere (a web address put in a note): what it says of itself, and its
+ * site's icon as an image; with `cover`, the picture it publishes for sharing too, at the size it is drawn. A missing
+ * icon or cover is null. A page that cannot be read throws, as `fetchPage` does. */
+export interface PageCard extends PageInfo { icon: SiteIcon | null; image: SiteIcon | null }
+export async function fetchCard(url: string, options: { cover?: boolean; signal?: AbortSignal; language?: string; lookup?: Lookup } = {}): Promise<PageCard> {
+  const page = await fetchPage(url, options.signal, options.lookup, options.language);
+  const [icon, image] = await Promise.all([
+    fetchIcon(page.url, page.icons ?? [], options.signal, options.lookup).catch(() => null),
+    options.cover && page.cover ? fetchCover(page.cover, options.signal, options.lookup).catch(() => null) : null,
+  ]);
+  return { ...page, icon, image };
+}

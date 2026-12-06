@@ -2,7 +2,8 @@
  * tidying a page, putting a file in a page, showing the folder on the Mac. They go through the home node's client
  * (`moduleRoute`), so they are handed it like everything else that talks to the home node. */
 import { useMemo } from "react";
-import type { TidyStart } from "@zirma/module-notes/types";
+import type { NoteCard, TidyStart } from "@zirma/module-notes/types";
+import { rememberingCards } from "./materials.ts";
 
 /** What POST /api/notes/batch answers (modules/notes batch.ts `startBatch`). */
 export type BatchStart = { ok: true; id: string } | { ok: false; reason: "library" | "gone" | "zirma" | "empty" | "too_many" };
@@ -43,6 +44,12 @@ export interface NotesAddresses {
   connectRetry(id: string): Promise<ConnectStart>;
   /** Shows the notes folder, or one page's file, in the Finder (only on the Mac the home node runs on). */
   reveal(page?: string): Promise<void>;
+  /** What the home node read of a web address, for the card a page draws of it (notes-interaction.md §3.2): read from
+   * the web the first time, then kept. Asked once per address while the notes are open. */
+  card(url: string): Promise<NoteCard>;
+  /** A file dropped on the notes' home page, made a page of its own with the file in it (notes-interaction.md §4.1).
+   * Answers the new page's id. */
+  drop(file: File): Promise<string>;
 }
 
 export function notesAddresses(api: Pick<Client, "moduleRoute">): NotesAddresses {
@@ -59,6 +66,11 @@ export function notesAddresses(api: Pick<Client, "moduleRoute">): NotesAddresses
       if (!body.name) throw new Error("The file was not kept");
       return { name: body.name, path: body.path ?? body.name, image: !!body.image, ...(body.file ? { file: body.file } : {}) };
     },
+    async drop(file) {
+      const { body } = await api.moduleRoute<{ id?: string }>(`/api/notes/drop?name=${encodeURIComponent(file.name || "file")}`, file);
+      if (!body.id) throw new Error("The file was not kept");
+      return body.id;
+    },
     async batch(body) {
       return (await api.moduleRoute<BatchStart>("/api/notes/batch", body, [409])).body;
     },
@@ -74,6 +86,7 @@ export function notesAddresses(api: Pick<Client, "moduleRoute">): NotesAddresses
     async reveal(page) {
       await api.moduleRoute("/api/notes/reveal", page ? { id: page } : {});
     },
+    card: rememberingCards(async (url) => (await api.moduleRoute<NoteCard>("/api/notes/card", { url })).body),
   };
 }
 

@@ -128,6 +128,7 @@ export const NOTE_TABLES: Readonly<Record<string, Follow | string>> = {
   note_links: "Part of the index: the links in each page, read again with it.",
   note_text: "Part of the index: each page's words for search, read again with it.",
   note_files: "Files put in pages, by their own path in the folder, read again on every pass.",
+  note_cards: "What was read of a web address (its title, icon, cover), kept by the address: no page in it.",
   note_file_pages: "Part of the files' index, read again with it.",
   note_file_text: "Part of the files' index, read again with it.",
   note_library: "Which folder is the library: no page in it.",

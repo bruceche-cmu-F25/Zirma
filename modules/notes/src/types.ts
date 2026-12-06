@@ -19,7 +19,12 @@ export interface NotePage {
   created: number;
   /** Where the user put it among the pages beside it (dragged in the tree); null when never placed: after those, by name. */
   rank?: number | null;
+  /** What is put in the page besides words, for the small marks beside it in a list; absent when nothing is. */
+  materials?: Material[];
 }
+
+/** A kind of thing put in a page: a PDF, a video (a file, or one on a site), a recording, a picture. */
+export type Material = "pdf" | "video" | "audio" | "image";
 
 export interface NotesSnapshot {
   library: { id: string; root: string; error: string | null };
@@ -216,3 +221,16 @@ export const NOTE_OPS = [
   "note.connect_close", "note.put",
 ] as const;
 export type NoteOp = (typeof NOTE_OPS)[number];
+
+/** What a web address put in a page is shown with (cards.ts): read from the web once by the home node and kept by
+ * address. `off`: not read and not to be, the user does not let Zirma read the web. `icon` and `cover` name the
+ * module's files (GET /api/modules/note/files/<name>). */
+export interface NoteCard {
+  url: string;
+  state: "read" | "failed" | "off";
+  title?: string;
+  site?: string;
+  description?: string;
+  icon?: string;
+  cover?: string;
+}

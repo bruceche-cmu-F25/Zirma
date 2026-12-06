@@ -1,7 +1,7 @@
 /** Writing blocks as you would in Notion (notes.md 4.5, research 3.2): a `/` menu to make a block, a handle beside
  * each block to drag it or add one under it, a small bar over selected words, and tables and callouts edited in place.
  * The file stays plain Markdown: these only change the blocks the editor holds. */
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { setBlockType, toggleMark } from "prosemirror-commands";
 import type { Node as PmNode, NodeType } from "prosemirror-model";
 import { NodeSelection, TextSelection, type Command, type EditorState } from "prosemirror-state";
@@ -9,10 +9,12 @@ import type { EditorView, NodeView } from "prosemirror-view";
 import { schema } from "./schema.ts";
 import { t, type Key } from "../../i18n/index.ts";
 import { MOD } from "../../shell/Nav.tsx";
-import { Icon } from "../../shell/icons.tsx";
+import { Icon, type IconName } from "../../shell/icons.tsx";
 import type { AskKind } from "./ask.ts";
 import { linkChoices, linkQuery, linkTarget, type LinkPage } from "./linkMenu.ts";
 import { PageGlyph } from "./pageIcons.tsx";
+import { addressAs } from "./materials.ts";
+import { videoOf } from "@zirma/module-notes/media";
 
 /* ── Tables ── */
 
@@ -197,8 +199,12 @@ export class CalloutView implements NodeView {
 export interface SlashContext {
   /** Makes a page under this one and answers its path, to link to. */
   newSubpage(): Promise<string | null>;
-  /** Asks for files and puts them where the cursor is. */
-  pickFiles(): void;
+  /** Asks for files and puts them where the cursor is: any files, pictures only (a phone offers its photo library),
+   * or one straight from the camera. */
+  pickFiles(from?: "photos" | "camera"): void;
+  /** Asks for a web address and puts it where the cursor is: as it is (a card, on a line of its own), or as a video's
+   * player. */
+  askAddress(kind: AddressAsk): void;
   /** Asks Zirma about the selected words (the bar over them: explain, translate, ask; ⌘J asks); false when there are
    * none to ask about. */
   ask(kind?: AskKind): boolean;
@@ -208,7 +214,15 @@ export interface SlashContext {
   links(): { pages: readonly LinkPage[]; here: string | null };
 }
 
-interface SlashItem { id: string; label: Key; words: string; mark: string; run(view: EditorView, context: SlashContext): void }
+export type AddressAsk = "link" | "video";
+
+/** One line of the one list things are added from (notes-interaction.md §3.1): what is brought into the page first
+ * (a photo, a file, a web address, a video), then what is written (a heading, a list, a table…). `icon` draws a line
+ * icon in place of the mark's letters; `when` leaves a line out where it has no use. */
+export interface SlashItem { id: string; group: "bring" | "write"; label: Key; words: string; mark: string; icon?: IconName; when?(): boolean; run(view: EditorView, context: SlashContext): void }
+
+/** A device with a camera to take a picture with for a page: one that is touched, not pointed at. */
+const hasCamera = () => typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
 
 const turnInto = (type: NodeType, attrs?: Record<string, unknown>) => (view: EditorView) => { setBlockType(type, attrs)(view.state, view.dispatch); };
 
@@ -225,24 +239,28 @@ function insertBlock(view: EditorView, node: PmNode) {
 }
 
 export const SLASH_ITEMS: SlashItem[] = [
-  { id: "text", label: "notes.slash.text", words: "text paragraph 正文 文字", mark: "T", run: turnInto(schema.nodes.paragraph) },
-  { id: "h1", label: "notes.help.h1", words: "h1 heading title 标题 大标题", mark: "H1", run: turnInto(schema.nodes.heading, { level: 1 }) },
-  { id: "h2", label: "notes.help.h2", words: "h2 heading 标题 中标题", mark: "H2", run: turnInto(schema.nodes.heading, { level: 2 }) },
-  { id: "h3", label: "notes.help.h3", words: "h3 heading 标题 小标题", mark: "H3", run: turnInto(schema.nodes.heading, { level: 3 }) },
-  { id: "bullet", label: "notes.help.bullet", words: "bullet list 列表 无序", mark: "•", run: turnInto(schema.nodes.item, { list: "bullet", depth: 0 }) },
-  { id: "ordered", label: "notes.help.ordered", words: "number ordered list 编号 有序", mark: "1.", run: turnInto(schema.nodes.item, { list: "ordered", depth: 0, number: 1 }) },
-  { id: "task", label: "notes.help.task", words: "todo task checkbox 待办 任务", mark: "[ ]", run: turnInto(schema.nodes.item, { list: "task", depth: 0, checked: false }) },
-  { id: "quote", label: "notes.help.quote", words: "quote 引用", mark: "“", run: turnInto(schema.nodes.quote) },
-  { id: "callout", label: "notes.slash.callout", words: "callout note tip 提示 提示框 标注", mark: "!", run: turnInto(schema.nodes.callout, { type: "note", fold: "", title: "" }) },
-  { id: "code", label: "notes.slash.code", words: "code 代码", mark: "</>", run: turnInto(schema.nodes.code_block) },
-  { id: "table", label: "notes.slash.table", words: "table 表格", mark: "#", run: (view) => insertBlock(view, schema.nodes.table.create({ align: [null, null, null] }, [emptyRow(3), emptyRow(3)])) },
-  { id: "rule", label: "notes.help.rule", words: "divider rule line 分割线 分隔", mark: "—", run: (view) => insertBlock(view, schema.nodes.rule.create()) },
-  { id: "page", label: "notes.slash.page", words: "page subpage 子页面 页面", mark: "[[ ]]", run: (view, context) => {
+  { id: "photo", group: "bring", label: "notes.slash.photo", words: "photo picture image 照片 图片 相册 相片", mark: "", icon: "image", run: (_view, context) => context.pickFiles("photos") },
+  { id: "camera", group: "bring", label: "notes.slash.camera", words: "camera take photo 拍照 相机 拍", mark: "", icon: "camera", when: hasCamera, run: (_view, context) => context.pickFiles("camera") },
+  { id: "file", group: "bring", label: "notes.slash.file", words: "file pdf word audio recording attachment 文件 附件 录音 音频", mark: "", icon: "clip", run: (_view, context) => context.pickFiles() },
+  { id: "link", group: "bring", label: "notes.slash.link", words: "link url web address page 链接 网址 网页", mark: "", icon: "link", run: (_view, context) => context.askAddress("link") },
+  { id: "video", group: "bring", label: "notes.slash.video", words: "video youtube bilibili vimeo embed 视频 嵌入", mark: "", icon: "video", run: (_view, context) => context.askAddress("video") },
+  { id: "text", group: "write", label: "notes.slash.text", words: "text paragraph 正文 文字", mark: "T", run: turnInto(schema.nodes.paragraph) },
+  { id: "h1", group: "write", label: "notes.help.h1", words: "h1 heading title 标题 大标题", mark: "H1", run: turnInto(schema.nodes.heading, { level: 1 }) },
+  { id: "h2", group: "write", label: "notes.help.h2", words: "h2 heading 标题 中标题", mark: "H2", run: turnInto(schema.nodes.heading, { level: 2 }) },
+  { id: "h3", group: "write", label: "notes.help.h3", words: "h3 heading 标题 小标题", mark: "H3", run: turnInto(schema.nodes.heading, { level: 3 }) },
+  { id: "bullet", group: "write", label: "notes.help.bullet", words: "bullet list 列表 无序", mark: "•", run: turnInto(schema.nodes.item, { list: "bullet", depth: 0 }) },
+  { id: "ordered", group: "write", label: "notes.help.ordered", words: "number ordered list 编号 有序", mark: "1.", run: turnInto(schema.nodes.item, { list: "ordered", depth: 0, number: 1 }) },
+  { id: "task", group: "write", label: "notes.help.task", words: "todo task checkbox 待办 任务", mark: "[ ]", run: turnInto(schema.nodes.item, { list: "task", depth: 0, checked: false }) },
+  { id: "quote", group: "write", label: "notes.help.quote", words: "quote 引用", mark: "“", run: turnInto(schema.nodes.quote) },
+  { id: "callout", group: "write", label: "notes.slash.callout", words: "callout note tip 提示 提示框 标注", mark: "!", run: turnInto(schema.nodes.callout, { type: "note", fold: "", title: "" }) },
+  { id: "code", group: "write", label: "notes.slash.code", words: "code 代码", mark: "</>", run: turnInto(schema.nodes.code_block) },
+  { id: "table", group: "write", label: "notes.slash.table", words: "table 表格", mark: "#", run: (view) => insertBlock(view, schema.nodes.table.create({ align: [null, null, null] }, [emptyRow(3), emptyRow(3)])) },
+  { id: "rule", group: "write", label: "notes.help.rule", words: "divider rule line 分割线 分隔", mark: "—", run: (view) => insertBlock(view, schema.nodes.rule.create()) },
+  { id: "page", group: "write", label: "notes.slash.page", words: "page subpage 子页面 页面", mark: "[[ ]]", run: (view, context) => {
     // Linked by its path (another page may have the same name), shown by its name.
     void context.newSubpage().then((id) => { if (id) view.dispatch(view.state.tr.replaceSelectionWith(schema.nodes.wiki.create({ target: id, alias: id.split("/").pop(), raw: "" }), false)); });
   } },
-  { id: "file", label: "notes.slash.file", words: "image picture file 图片 文件 附件", mark: "+", run: (_view, context) => context.pickFiles() },
-  { id: "ask", label: "notes.slash.ask", words: "ask zirma ai 问 提问 问问", mark: "?", run: (_view, context) => context.askPage() },
+  { id: "ask", group: "write", label: "notes.slash.ask", words: "ask zirma ai 问 提问 问问", mark: "?", run: (_view, context) => context.askPage() },
 ];
 
 /** The words typed after `/` in the cursor's line, with where they are; null when there is no menu to show. */
@@ -258,7 +276,8 @@ export function slashQuery(state: EditorState): { from: number; to: number; quer
 /** The items for what was typed after `/`, best first: a name that starts with it, a word that starts with it, then
  * anything that has it ("表" puts 表格 before 列表). */
 export function slashItems(query: string): SlashItem[] {
-  if (!query) return SLASH_ITEMS;
+  const offered = SLASH_ITEMS.filter((item) => item.when?.() ?? true);
+  if (!query) return offered;
   const rank = (item: SlashItem) => {
     const label = t(item.label).toLowerCase(), words = item.words.split(" ");
     if (label.startsWith(query)) return 0;
@@ -266,7 +285,7 @@ export function slashItems(query: string): SlashItem[] {
     if (label.includes(query) || item.words.includes(query)) return 2;
     return 3;
   };
-  return SLASH_ITEMS.map((item) => ({ item, rank: rank(item) })).filter((one) => one.rank < 3).sort((a, b) => a.rank - b.rank).map((one) => one.item);
+  return offered.map((item) => ({ item, rank: rank(item) })).filter((one) => one.rank < 3).sort((a, b) => a.rank - b.rank).map((one) => one.item);
 }
 
 /* ── Menus typed into the words: `/` for blocks, `[[` for pages to link ── */
@@ -275,7 +294,7 @@ export function slashItems(query: string): SlashItem[] {
 export interface MenuAt { kind: "slash" | "link"; from: number; to: number; query: string }
 
 /** One line of such a menu: its mark, its words (and a quieter note), and what choosing it does. */
-export interface MenuItem { id: string; mark: ReactNode; label: string; note?: string; choose(view: EditorView): void }
+export interface MenuItem { id: string; mark: ReactNode; label: string; note?: string; /** Said above this line: its group's name, on the group's first line. */ head?: string; choose(view: EditorView): void }
 
 /** The menu the words before the cursor open, if any. */
 export function menuAt(state: EditorState): MenuAt | null {
@@ -288,7 +307,14 @@ export function menuAt(state: EditorState): MenuAt | null {
 /** The lines of a menu, best first. A page chosen from `[[` goes in as a link in place of what was typed; a name no
  * page has goes in as a link to a page not made yet (dashed; clicking it makes the page). */
 export function menuItems(at: MenuAt, context: SlashContext): MenuItem[] {
-  if (at.kind === "slash") return slashItems(at.query).map((item) => ({ id: item.id, mark: item.mark, label: t(item.label), choose: (view) => runSlash(view, at, item, context) }));
+  if (at.kind === "slash") {
+    // The whole list is in its two groups, each named; what was typed for is one list, best first.
+    return slashItems(at.query).map((item, i, all) => ({
+      id: item.id, mark: item.icon ? <Icon name={item.icon} /> : item.mark, label: t(item.label),
+      ...(!at.query && item.group !== all[i - 1]?.group ? { head: t(`notes.slash.${item.group}`) } : {}),
+      choose: (view) => runSlash(view, at, item, context),
+    }));
+  }
   const { pages, here } = context.links();
   const found = linkChoices(at.query, pages, here);
   const put = (view: EditorView, target: string, alias: string | null) => {
@@ -305,11 +331,18 @@ export function menuItems(at: MenuAt, context: SlashContext): MenuItem[] {
   ];
 }
 
-/** The chosen item: the `/words` go, the block becomes what was chosen. Asking leaves the cursor in the bar. */
+/** A line of the list chosen, wherever the list was opened (typed `/`, the + of an empty line, the bar over a
+ * phone's keyboard): done at the cursor. Asking, and writing an address, take the cursor to a field of their own;
+ * everything else leaves it in the words. */
+export function runListItem(view: EditorView, item: SlashItem, context: SlashContext) {
+  if (item.id !== "ask" && item.id !== "link" && item.id !== "video") view.focus();
+  item.run(view, context);
+}
+
+/** The chosen item of a typed `/`: the `/words` go, then the item is done. */
 export function runSlash(view: EditorView, at: { from: number; to: number }, item: SlashItem, context: SlashContext) {
   view.dispatch(view.state.tr.delete(at.from, at.to));
-  if (item.id !== "ask") view.focus();
-  item.run(view, context);
+  runListItem(view, item, context);
 }
 
 /* ── What floats over the editor ── */
@@ -318,10 +351,12 @@ interface Place { left: number; top: number }
 
 /** The `/` menu, the bar over selected words, the table's bar and the block handle, drawn over the editor where they
  * belong. `tick` changes with every change to the editor, so positions are worked out again. */
-export function Overlays({ view, host, tick, slash, context }: {
+export function Overlays({ view, host, tick, slash, context, address }: {
   view: EditorView | null; host: HTMLElement | null; tick: number;
   slash: { at: MenuAt; index: number; setIndex(n: number): void; close(): void } | null;
   context: SlashContext;
+  /** A web address is being asked for, to put where the cursor is (the list's Link and Video). */
+  address: { kind: AddressAsk; close(): void } | null;
 }) {
   const [link, setLink] = useState<string | null>(null);
   const [handle, setHandle] = useState<{ pos: number; top: number } | null>(null);
@@ -346,7 +381,7 @@ export function Overlays({ view, host, tick, slash, context }: {
       menu.style.top = `${(up ? caret.top - 6 : caret.bottom + 6) - host.getBoundingClientRect().top}px`;
       menu.style.maxHeight = `${Math.min(300, up ? above : below)}px`;
       menu.toggleAttribute("data-above", up);
-      const option = slashIndex === undefined ? null : menu.children[slashIndex];
+      const option = slashIndex === undefined ? null : menu.querySelectorAll("[role=option]")[slashIndex];
       if (option) {
         const item = option.getBoundingClientRect(), list = menu.getBoundingClientRect();
         if (item.bottom > list.bottom) menu.scrollTop += item.bottom - list.bottom;
@@ -401,6 +436,23 @@ export function Overlays({ view, host, tick, slash, context }: {
   const words = link !== null || !sel.empty && sel instanceof TextSelection && sel.$from.parent.inlineContent && sel.$from.parent.type !== schema.nodes.code_block && sel.$from.parent.type !== schema.nodes.raw && view.editable;
   const inTable = cellAt(state);
   const items = slash ? menuItems(slash.at, context) : [];
+  /** The cursor is in an empty line of the page's own (not in a list, a table, a callout): the + is offered there. */
+  const emptyLine = view.editable && view.hasFocus() && sel.empty && sel.$from.depth === 1 && sel.$from.parent.type === schema.nodes.paragraph && !sel.$from.parent.content.size ? sel.$from.before(1) : null;
+  /** Opens the list on an empty line: a `/` typed there for you. */
+  const openList = (pos: number) => {
+    const tr = view.state.tr.insertText("/", pos + 1);
+    view.dispatch(tr.setSelection(TextSelection.create(tr.doc, pos + 2)));
+    view.focus();
+  };
+  /** Opens the list for a new line under the block at `pos`. */
+  const openListUnder = (pos: number) => {
+    const node = view.state.doc.nodeAt(pos);
+    if (!node) return;
+    const after = pos + node.nodeSize;
+    const tr = view.state.tr.insert(after, schema.nodes.paragraph.create(null, schema.text("/")));
+    view.dispatch(tr.setSelection(TextSelection.create(tr.doc, after + 2)).scrollIntoView());
+    view.focus();
+  };
   void tick;
 
   const mark = (name: "strong" | "em" | "strike" | "code") => { toggleMark(schema.marks[name])(view.state, view.dispatch); view.focus(); };
@@ -423,11 +475,14 @@ export function Overlays({ view, host, tick, slash, context }: {
           <div ref={slashMenu} className="nt-slash" data-kind={slash.at.kind} role="listbox" aria-label={t(slash.at.kind === "link" ? "notes.link.title" : "notes.slash.title")}
             style={{ left: `clamp(0px, ${at.left - 8}px, 100% - min(var(--menu-w), 100%))`, top: at.top + 6 }}>
             {items.map((item, i) => (
-              <button type="button" key={item.id} role="option" aria-selected={i === slash.index} onMouseEnter={() => slash.setIndex(i)}
-                onMouseDown={(event) => event.preventDefault()} onClick={() => { item.choose(view); slash.close(); }}>
-                <span className="nt-slash-mark" aria-hidden="true">{item.mark}</span>
-                <span className="nt-slash-words"><span>{item.label}</span>{item.note && <small>{item.note}</small>}</span>
-              </button>
+              <Fragment key={item.id}>
+                {item.head && <div className="nt-slash-head" role="presentation">{item.head}</div>}
+                <button type="button" role="option" aria-selected={i === slash.index} onMouseEnter={() => slash.setIndex(i)}
+                  onMouseDown={(event) => event.preventDefault()} onClick={() => { item.choose(view); slash.close(); }}>
+                  <span className="nt-slash-mark" aria-hidden="true">{item.mark}</span>
+                  <span className="nt-slash-words"><span>{item.label}</span>{item.note && <small>{item.note}</small>}</span>
+                </button>
+              </Fragment>
             ))}
           </div>
         );
@@ -474,16 +529,31 @@ export function Overlays({ view, host, tick, slash, context }: {
           </div>
         );
       })()}
+      {address && <AddressField key={address.kind} kind={address.kind} at={place(sel.from)} onClose={() => { address.close(); view.focus(); }} onPut={(url) => {
+        // A video's address goes in as its player; any other, as it is: a card when it has its line to itself.
+        const raw = address.kind === "video" && videoOf(url) ? addressAs(url, "embed") : url;
+        view.dispatch(view.state.tr.replaceSelectionWith(schema.nodes.atom.create({ raw }), false).scrollIntoView());
+        address.close();
+        view.focus();
+      }} />}
+      {emptyLine !== null && !slash && !address && handle?.pos !== emptyLine && (() => {
+        const dom = view.nodeDOM(emptyLine) as HTMLElement | null;
+        if (!dom?.getBoundingClientRect) return null;
+        return (
+          <div className="nt-handle nt-handle-line" style={{ top: dom.getBoundingClientRect().top - origin.top }}>
+            <button type="button" aria-label={t("notes.line.add")} title={t("notes.line.add")} onMouseDown={(event) => { event.preventDefault(); openList(emptyLine); }}>+</button>
+          </div>
+        );
+      })()}
       {handle && view.editable && (
         <div className="nt-handle" style={{ top: handle.top }}>
           <button type="button" aria-label={t("notes.handle.add")} title={t("notes.handle.add")} onMouseDown={(event) => {
             event.preventDefault();
             const node = view.state.doc.nodeAt(handle.pos);
             if (!node) return;
-            const after = handle.pos + node.nodeSize;
-            const tr = view.state.tr.insert(after, schema.nodes.paragraph.create(null, schema.text("/")));
-            view.dispatch(tr.setSelection(TextSelection.create(tr.doc, after + 2)));
-            view.focus();
+            // An empty line is where the new thing goes; under anything else, a new line for it.
+            if (node.type === schema.nodes.paragraph && !node.content.size) openList(handle.pos);
+            else openListUnder(handle.pos);
           }}>+</button>
           <span className="nt-grip" draggable aria-label={t("notes.handle.drag")} title={t("notes.handle.drag")}
             onDragStart={(event) => {
@@ -501,5 +571,28 @@ export function Overlays({ view, host, tick, slash, context }: {
         </div>
       )}
     </>
+  );
+}
+
+/** A small field at the cursor that takes a web address (the list's Link and Video): paste and Enter puts it in the
+ * page, Escape or leaving the field lets go. `example.com/page` is taken as https. */
+function AddressField({ kind, at, onPut, onClose }: { kind: AddressAsk; at: Place; onPut(url: string): void; onClose(): void }) {
+  const [value, setValue] = useState("");
+  const [wrong, setWrong] = useState(false);
+  const put = () => {
+    const said = value.trim();
+    const url = /^https?:\/\//i.test(said) ? said : /^[^\s/.]+(\.[^\s/.]+)+(\/\S*)?$/.test(said) ? `https://${said}` : "";
+    if (!/^https?:\/\/[^\s<>]+\.[^\s<>]+$/i.test(url) && !/^https?:\/\/localhost\b/i.test(url)) { setWrong(true); return; }
+    onPut(url);
+  };
+  return (
+    <form className="nt-address-ask" style={{ left: `clamp(0px, ${at.left - 8}px, 100% - min(320px, 100%))`, top: at.top + 6 }} onSubmit={(event) => { event.preventDefault(); put(); }}>
+      <Icon name={kind === "video" ? "video" : "link"} />
+      <input autoFocus value={value} placeholder={t(`notes.address.${kind}`)} aria-label={t(`notes.address.${kind}`)} aria-invalid={wrong || undefined} inputMode="url" autoCapitalize="off" autoCorrect="off" spellCheck={false}
+        onChange={(event) => { setValue(event.target.value); setWrong(false); }}
+        onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); onClose(); } }}
+        onBlur={() => { if (!value.trim()) onClose(); }} />
+      {wrong && <small role="alert">{t("notes.address.not")}</small>}
+    </form>
   );
 }
