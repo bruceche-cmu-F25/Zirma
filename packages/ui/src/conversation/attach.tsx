@@ -2,7 +2,7 @@
  * the home node at once, and shown as chips until the message goes. A file the home node does not take (not an
  * image, a PDF or text; past 20 MB) is said so on its chip and never sent.
  */
-import { useMemo, useRef, useSyncExternalStore, type ClipboardEvent, type DragEvent } from "react";
+import { useMemo, useRef, useState, useSyncExternalStore, type ClipboardEvent, type DragEvent } from "react";
 import type { FileInfo } from "@zirma/protocol";
 import { ApiError } from "../api.ts";
 import { useClient } from "../client.tsx";
@@ -10,6 +10,7 @@ import { intlLocale, t, type Key } from "../i18n/index.ts";
 import { Icon } from "../shell/icons.tsx";
 import { composerDraft, type Pending } from "./composerDraft.ts";
 import { failureText } from "../failure.ts";
+import { Pop } from "../shell/Pop.tsx";
 
 export const MAX_ATTACHMENTS = 10;
 /** What the file picker offers. The home node decides by the bytes; this only keeps the picker useful, and on a
@@ -118,23 +119,47 @@ export function AttachChips({ attachments }: { attachments: Attachments }) {
   );
 }
 
-/** The files that went with a message, under the user's words. */
+/** The files that went with a message, under the user's words. A picture opens over the page, not in place of it: on
+ * a phone's home-screen app a link to the home node opens inside the app, which has no back button. */
 export function SentFiles({ files }: { files: FileInfo[] | undefined }) {
+  const [viewing, setViewing] = useState<FileInfo | null>(null);
   if (!files?.length) return null;
+  const inside = (file: FileInfo) => (
+    <>
+      {file.kind === "image" ? <img src={`/api/files/${file.id}`} alt="" loading="lazy" /> : <span className="attach-kind">{file.kind === "pdf" ? "PDF" : file.name.split(".").at(-1)?.slice(0, 4).toUpperCase()}</span>}
+      <span className="attach-name">{file.name}</span>
+      <span className="attach-note">
+        {file.kind === "pdf" && file.pages ? t("attach.pages", { n: file.pages }) : fileSize(file.size)}
+        {file.kind === "pdf" && file.readable === false ? ` · ${t("attach.unread")}` : ""}
+      </span>
+    </>
+  );
   return (
-    <ul className="sent-files" aria-label={t("attach.label")}>
-      {files.map((file) => (
-        <li key={file.id}>
-          <a href={`/api/files/${file.id}`} target="_blank" rel="noreferrer noopener" className="attach-chip" data-kind={file.kind} title={file.name}>
-            {file.kind === "image" ? <img src={`/api/files/${file.id}`} alt="" loading="lazy" /> : <span className="attach-kind">{file.kind === "pdf" ? "PDF" : file.name.split(".").at(-1)?.slice(0, 4).toUpperCase()}</span>}
-            <span className="attach-name">{file.name}</span>
-            <span className="attach-note">
-              {file.kind === "pdf" && file.pages ? t("attach.pages", { n: file.pages }) : fileSize(file.size)}
-              {file.kind === "pdf" && file.readable === false ? ` · ${t("attach.unread")}` : ""}
-            </span>
-          </a>
-        </li>
-      ))}
-    </ul>
+    <>
+      <ul className="sent-files" aria-label={t("attach.label")}>
+        {files.map((file) => (
+          <li key={file.id}>
+            {file.kind === "image"
+              ? <button type="button" className="attach-chip attach-open" data-kind={file.kind} title={file.name} onClick={() => setViewing(file)}>{inside(file)}</button>
+              : <a href={`/api/files/${file.id}`} target="_blank" rel="noreferrer noopener" className="attach-chip" data-kind={file.kind} title={file.name}>{inside(file)}</a>}
+          </li>
+        ))}
+      </ul>
+      {viewing && <ImageView file={viewing} onClose={() => setViewing(null)} />}
+    </>
+  );
+}
+
+/** One picture, as large as the window lets it be, over the blurred page; a click beside it, Escape or the close
+ * button puts it away. */
+function ImageView({ file, onClose }: { file: FileInfo; onClose(): void }) {
+  return (
+    <Pop onClose={onClose}>
+      <figure className="img-view" role="dialog" aria-modal="true" aria-label={file.name}>
+        <img src={`/api/files/${file.id}`} alt={file.name} />
+        <figcaption>{file.name}</figcaption>
+        <button type="button" className="img-view-close" onClick={onClose} aria-label={t("common.close")} title={t("common.close")} autoFocus><Icon name="close" /></button>
+      </figure>
+    </Pop>
   );
 }
