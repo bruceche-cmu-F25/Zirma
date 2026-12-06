@@ -28,6 +28,7 @@ import { marksByPrint, marksKey, marksPlugin, nodePrint } from "./marks.ts";
 import type { Attached } from "./embeds.ts";
 import { filesOf } from "./Batch.tsx";
 import { REVEAL_CARET, revealInScroll } from "../../viewport.ts";
+import { editingRaw, RawView } from "./math.ts";
 
 function revealCaret(view: EditorView): boolean {
   if (!document.documentElement.hasAttribute("data-keyboard")) return false;
@@ -484,7 +485,7 @@ export function NoteEditor({ detail, readOnly, onLink, onState, onBlank, handle,
   const stateFor = (parsed: ParsedPage) => EditorState.create({
     doc: blocksToDoc(parsed.blocks.map((source) => source.block), blanksBefore(parsed)),
     // ⌘J with words selected asks about them; with none, the workspace's ⌘J puts the cursor in the bar (the page).
-    plugins: readOnly ? [studyPlugin(), marksPlugin(() => latest.current.onMark)] : [studyPlugin(), marksPlugin(() => latest.current.onMark), rules, keymap({ "Mod-j": () => askSelected("ask") }), keys, keymap(baseKeymap), history(), dropCursor({ color: "var(--alf)" }), trailing,
+    plugins: readOnly ? [studyPlugin(), marksPlugin(() => latest.current.onMark), editingRaw] : [studyPlugin(), marksPlugin(() => latest.current.onMark), editingRaw, rules, keymap({ "Mod-j": () => askSelected("ask") }), keys, keymap(baseKeymap), history(), dropCursor({ color: "var(--alf)" }), trailing,
       tasksPlugin(() => ({ ...context(), put: (ref, words) => latest.current.tasks?.put(ref, words) })), suggestPlugin(hooks), askedPlugin(() => latest.current.answer ?? null)],
   });
 
@@ -499,6 +500,7 @@ export function NoteEditor({ detail, readOnly, onLink, onState, onBlank, handle,
         callout: (node, v, getPos) => new CalloutView(node, v, getPos, editable),
         wiki: (node, v, getPos) => embedView(node, context(), v, getPos),
         atom: (node, v, getPos) => embedView(node, context(), v, getPos),
+        raw: (node, v, getPos) => new RawView(node, v, getPos),
       },
       handleClickOn(_view, _pos, node) {
         if (node.type !== schema.nodes.wiki) return false;

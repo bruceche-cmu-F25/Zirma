@@ -517,3 +517,14 @@ button.nt-ref:hover { background: var(--alf); color: var(--on-alf); }
 .nt-deleted-name { color: var(--ink); font-size: .875rem; }
 .nt-deleted-words small { color: var(--muted); font-size: .75rem; }
 .nt-deleted-list .nt-btn { flex: none; }
+
+/* Math (math.ts): a formula block shows its formula until the cursor is in it, then its source; a formula too wide
+   for the column scrolls in itself. An inline formula is drawn in the line. */
+.nt-rawblock:not([data-math]) > .nt-math { display: none; }
+.nt-rawblock[data-math]:not(.nt-editing) > .nt-raw { display: none; }
+.nt-rawblock[data-math].nt-editing > .nt-math { display: none; }
+.nt-math { margin: 6px 0; padding: 4px 2px; overflow-x: auto; overflow-y: hidden; cursor: text; border-radius: 8px; }
+.nt-math:hover { background: var(--wash); }
+.nt-math .katex-display { margin: 0; }
+.nt-math-inline { cursor: default; }
+.nt-math-inline .katex { font-size: 1.05em; }
