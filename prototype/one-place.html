@@ -1,0 +1,1431 @@
+<!doctype html>
+<!--
+  Zirma: one place for each goal (2026-12-05). The first two layouts for docs/design/one-place.md (List, then Brief).
+  Both read like reports and were set aside the same day; v0.3 of the draft follows bench-sketch.html. Kept to compare.
+  No build step; the goals are made up and a script stands in for the model.
+    Overview   the goals side's home page: one row per goal (where it stands, what waits on you, what Zirma is on,
+               what is next); a line on top sums up what waits; a last row for what belongs to no goal (that is
+               Today's); paused goals folded at the foot. Its conversation is Zirma not bound to any goal: say
+               "add to the job search: ..." and it lands there.
+    Goal page  one skeleton in a fixed order, empty blocks left out. Tabs: Now, Material, Record.
+    Brief      (v0.2, 2026-12-05, after "I still can't see at a glance what to do, where I stopped, what the goal
+               is") Now answers three questions from top to bottom, each a window onto a page in Notes:
+               the goal = the sentence and the route (stages done, "You are here", the goal at the end; Route.md);
+               where you stopped = "Last time", Zirma's line, and the page itself cut at the stop mark;
+               what to do = Next up, what is ready, Start. Under it the ledger: waiting on you, yours, with Zirma,
+               waiting on others, tracked things by stage, numbers, this week (the days you sat down), at hand.
+               "Layout: List" on the strip is the first version, kept to compare.
+    Same layer say something decided and it lands at once with a receipt and Undo (on the page and in the
+               conversation); Zirma's own ideas are under "Waiting on you"; its reports change the page and leave a
+               card in the conversation. Only the latest receipt on a goal can be undone.
+    Wrap-up    Start on Next up opens the page you work on, with Zirma beside; leave it (Done for today, the
+               crumb, the sidebar) and Zirma writes where you stopped and what is next. On the job search it is not
+               sure, so it asks once with two guesses.
+    Grows      on Build Zirma, Zirma proposes a table for design docs; say yes and the block appears.
+    Try        start Learn machine learning and come back; on the job search type "I applied to A", look at the
+               three roles, press "Scan now"; mark a to-do done; Done on Next up; on the overview, "Add to the job
+               search: ..."; switch to narrow and phone, and to English.
+-->
+<html lang="zh-CN" data-theme="paper" data-scheme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Zirma：一个地方</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="tokens.css">
+<style>
+:root {
+  --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Segoe UI", sans-serif;
+  --mono: "SF Mono", ui-monospace, Menlo, monospace;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; }
+body { height: 100dvh; display: flex; flex-direction: column; background: var(--paper); color: var(--ink); font: 15px/1.6 var(--sans); overflow: hidden; -webkit-font-smoothing: antialiased; }
+button, input, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; border: 0; background: none; padding: 0; text-align: inherit; }
+svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+:focus-visible { outline: 2px solid var(--alf); outline-offset: 2px; }
+.muted { color: var(--muted); }
+.dia { display: inline-block; flex: none; width: 7px; height: 7px; background: var(--alf); transform: rotate(45deg); border-radius: 1px; }
+
+/* The prototype's own strip */
+.proto { flex: none; display: flex; align-items: center; gap: 4px; padding: 6px 10px; background: var(--ink); color: var(--bg); font-size: 12px; overflow-x: auto; white-space: nowrap; scrollbar-width: none; }
+.proto b { padding: 0 6px; }
+.proto .lab { padding: 0 4px 0 10px; opacity: .6; }
+.proto button { padding: 2px 8px; border-radius: 6px; color: var(--bg); opacity: .75; }
+.proto button[aria-pressed="true"] { opacity: 1; background: color-mix(in oklch, var(--bg) 18%, transparent); }
+
+.stage { flex: 1; min-height: 0; display: flex; justify-content: center; background: var(--paper); }
+.ws { container: ws / inline-size; position: relative; flex: 1; min-width: 0; display: flex; overflow: hidden; background: var(--bg);
+  --dot: color-mix(in oklch, var(--muted) 28%, transparent); --pw: 380px; }
+.stage[data-size="narrow"] .ws { flex: none; width: 820px; box-shadow: 0 0 0 1px var(--line); }
+.stage[data-size="phone"] .ws { flex: none; width: 390px; box-shadow: 0 0 0 1px var(--line); }
+
+/* Sidebar */
+.side { flex: none; width: 216px; display: flex; flex-direction: column; gap: 2px; padding: 12px 8px; background: var(--paper); border-right: 1px solid var(--line-soft); overflow-y: auto; }
+.shead { display: flex; align-items: center; gap: 8px; padding: 4px 8px 8px; color: var(--ink); font-size: .9375rem; }
+.shead b { font-weight: 650; }
+.side h3 { margin: 10px 8px 4px; font-size: .75rem; font-weight: 500; color: var(--muted); }
+.node { display: flex; align-items: center; gap: 8px; width: 100%; padding: 4px 8px; border-radius: 7px; color: var(--copy); font-size: .875rem; }
+.node:hover { background: var(--wash); }
+.node[aria-current="page"] { background: var(--wash); color: var(--ink); font-weight: 600; }
+.node span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.node.new, .node.faint { color: var(--muted); }
+.n { margin-left: auto; flex: none; font-style: normal; }
+.dot { flex: none; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--k-solid); }
+.count { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; font: 600 .6875rem/1 var(--mono); }
+.count.solid { background: var(--warm); color: var(--raise); }
+.count.soft { background: var(--k-fill); color: var(--k-text); }
+
+/* The page */
+.main { position: relative; flex: 1; min-width: 0; display: flex; }
+.main::before { content: ""; position: absolute; inset: 0; pointer-events: none; background-image: radial-gradient(circle at 1px 1px, var(--dot) 1px, transparent 1.4px); background-size: 24px 24px; background-position: 11px 11px; }
+.page { container: page / inline-size; position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.ptop { position: relative; flex: none; display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 12px 0 20px; }
+.crumb { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: .8125rem; white-space: nowrap; overflow: hidden; }
+.crumb .cl { flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; border-radius: 6px; padding: 0 4px; margin: 0 -4px; }
+.crumb .cl:hover { color: var(--ink); background: var(--wash); }
+.crumb .cur { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--copy); }
+.talk { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 14px; color: var(--copy); font-size: .8125rem; }
+.talk:hover, .talk[aria-pressed="true"] { background: var(--wash); }
+.only-phone { display: none !important; }
+.scroll { position: relative; flex: 1; min-height: 0; overflow-y: auto; }
+.text { position: relative; max-width: 760px; margin: 0 auto; padding: 14px 40px 120px; }
+@container page (max-width: 560px) { .text { padding: 8px 18px 120px; } }
+
+.btn { display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 10px; border-radius: 13px; background: var(--wash); color: var(--ink); font-size: .8125rem; white-space: nowrap; }
+.btn:hover { background: color-mix(in oklch, var(--ink) 10%, var(--wash)); }
+.btn.pri { background: var(--alf-soft); color: var(--alf); }
+.btn.pri:hover { background: color-mix(in oklch, var(--alf) 16%, var(--alf-soft)); }
+.btn.go { background: var(--alf-solid); color: var(--on-alf); }
+.btn svg.i { width: 13px; height: 13px; }
+.lite { display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 10px; border-radius: 14px; color: var(--copy); font-size: .8125rem; white-space: nowrap; }
+.lite:hover { background: var(--wash); color: var(--ink); }
+.lite.sm { height: 24px; padding: 0 8px; font-size: .75rem; color: var(--muted); }
+.lite svg.i { width: 13px; height: 13px; }
+.iconbtn { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 8px; color: var(--muted); }
+.iconbtn:hover { background: var(--wash); color: var(--ink); }
+.iconbtn.sm { width: 22px; height: 22px; }
+.iconbtn.sm svg.i { width: 12px; height: 12px; }
+
+/* The line at the top of the page: what Zirma just did, and undo */
+.line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0 0 14px; padding: 8px 8px 8px 12px; border-radius: 10px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line-soft); font-size: .8125rem; color: var(--copy); }
+.line .said { flex: 1 1 240px; min-width: 0; display: flex; align-items: baseline; gap: 8px; }
+.line .said span:last-child { min-width: 0; overflow-wrap: anywhere; }
+.line .said .dia { transform: translateY(-1px) rotate(45deg); }
+.line .acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+
+/* Overview */
+.ovh { margin: 4px 0 6px; font-size: 1.75rem; line-height: 1.25; font-weight: 650; letter-spacing: -.01em; }
+.ovsum { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0 0 18px; color: var(--copy); font-size: .875rem; }
+.ovsum .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chipb { display: inline-flex; align-items: center; gap: 6px; height: 26px; max-width: 100%; padding: 0 10px; border-radius: 13px; box-shadow: inset 0 0 0 1px var(--line); color: var(--copy); font-size: .8125rem; }
+.chipb span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chipb b { font: 600 .75rem var(--mono); color: var(--k-text); }
+.chipb:hover { background: var(--wash); color: var(--ink); }
+.ovrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 14px; width: 100%; margin: 0 0 10px; padding: 14px 16px; border-radius: 14px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line-soft); transition: box-shadow .15s; }
+.ovrow:hover { box-shadow: inset 0 0 0 1px var(--line); }
+.ovrow .nm { min-width: 0; display: flex; align-items: center; gap: 8px; font-weight: 650; }
+.ovrow .nm span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ovrow .cts { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px; }
+.ovrow .nr { grid-column: 1 / -1; min-width: 0; color: var(--copy); font-size: .875rem; overflow-wrap: anywhere; }
+.ovrow .nx { grid-column: 1 / -1; min-width: 0; display: flex; align-items: baseline; gap: 8px; color: var(--muted); font-size: .8125rem; }
+.ovrow .nx .v { min-width: 0; color: var(--copy); overflow-wrap: anywhere; }
+.ovrow.loose { background: none; box-shadow: inset 0 0 0 1px var(--line-soft); }
+.ovrow.loose .nm { font-weight: 600; color: var(--copy); }
+.tag { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 11px; font-size: .75rem; font-weight: 500; white-space: nowrap; }
+.tag.warm { background: var(--k-fill); color: var(--k-text); }
+.tag.alf { background: var(--alf-soft); color: var(--alf); }
+@container page (max-width: 520px) { .ovrow { grid-template-columns: minmax(0, 1fr); } .ovrow .cts { justify-content: flex-start; } }
+.paused { margin-top: 18px; color: var(--muted); font-size: .8125rem; }
+.paused summary { cursor: pointer; padding: 4px 0; }
+.prow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 0 0 4px; color: var(--copy); }
+.prow span { min-width: 0; }
+
+/* Goal page head */
+.ghead { display: flex; align-items: flex-start; gap: 12px; margin: 4px 0 0; }
+.ghead .gt { flex: 1; min-width: 0; }
+.ghead h1 { margin: 0; display: flex; align-items: flex-start; gap: 10px; font-size: 1.75rem; line-height: 1.25; font-weight: 650; letter-spacing: -.01em; overflow-wrap: anywhere; }
+.ghead h1 .dot { width: 10px; height: 10px; margin-top: .55em; }
+.ghead h1 span { min-width: 0; }
+.ghead .sent { margin: 4px 0 0; color: var(--copy); font-size: 1.0625rem; overflow-wrap: anywhere; }
+.gtime { display: block; margin-top: 2px; color: var(--muted); font-size: .8125rem; }
+.pill { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 28px; margin-top: 4px; padding: 0 10px; border-radius: 14px; box-shadow: inset 0 0 0 1px var(--line); color: var(--copy); font-size: .8125rem; white-space: nowrap; }
+.pill:hover { background: var(--wash); color: var(--ink); }
+.pill svg.i { width: 14px; height: 14px; }
+.tabs { display: flex; gap: 2px; margin: 12px 0 16px; border-bottom: 1px solid var(--line-soft); overflow-x: auto; scrollbar-width: none; }
+.tabs button { position: relative; flex: none; height: 34px; padding: 0 10px; color: var(--muted); font-size: .875rem; }
+.tabs button:hover { color: var(--ink); }
+.tabs button[aria-selected="true"] { color: var(--ink); font-weight: 600; }
+.tabs button[aria-selected="true"]::after { content: ""; position: absolute; left: 10px; right: 10px; bottom: -1px; height: 2px; border-radius: 1px; background: var(--ink); }
+
+/* Where it stands */
+.near { display: flex; align-items: flex-start; gap: 10px; margin: 0 0 14px; color: var(--copy); }
+.near .dia { margin-top: 9px; }
+.near p { flex: 1; min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.near .nl { margin-right: 8px; color: var(--muted); font-size: .8125rem; }
+.near .lite { flex: none; opacity: 0; transition: opacity .15s; }
+.near:hover .lite, .near .lite:focus-visible { opacity: 1; }
+@media (hover: none) { .near .lite { opacity: 1; } }
+
+/* Next up */
+.next { margin: 0 0 18px; padding: 14px 16px; border-radius: 14px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line-soft); }
+.next .lab { color: var(--muted); font-size: .75rem; font-weight: 500; }
+.next h2 { margin: 2px 0 8px; font-size: 1.0625rem; line-height: 1.45; font-weight: 650; overflow-wrap: anywhere; }
+.next .rl { color: var(--muted); font-size: .75rem; }
+.ready { margin: 2px 0 12px; padding: 0; list-style: none; display: grid; gap: 2px; font-size: .875rem; color: var(--copy); }
+.ready li { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.ready li span:last-child { min-width: 0; overflow-wrap: anywhere; }
+.ready .ic { flex: none; width: 6px; height: 6px; background: var(--alf); transform: translateY(-2px) rotate(45deg); opacity: .7; }
+.ready .prep { color: var(--muted); }
+.nacts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.go-big { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 14px 0 12px; border-radius: 16px; background: var(--alf-solid); color: var(--on-alf); font-size: .875rem; font-weight: 600; white-space: nowrap; }
+.go-big svg.i { width: 14px; height: 14px; }
+.where { min-width: 0; color: var(--muted); font-size: .8125rem; }
+.nacts .sp { flex: 1 1 0; }
+.empty-next { margin: 0 0 18px; padding: 12px 16px; border-radius: 14px; box-shadow: inset 0 0 0 1px var(--line-soft); color: var(--muted); font-size: .875rem; }
+
+/* Blocks: label on the left, content on the right; stacked when the page column is narrow */
+.blk { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 2px 12px; padding: 9px 0; border-top: 1px solid var(--line-soft); }
+.blk > .bl { min-width: 0; display: flex; flex-wrap: wrap; align-items: center; align-content: flex-start; gap: 6px; padding-top: 3px; color: var(--muted); font-size: .8125rem; line-height: 1.5; }
+.blk > .bl .wl { color: var(--copy); font-weight: 600; }
+.blk > .bc { min-width: 0; }
+@container page (max-width: 520px) { .blk { grid-template-columns: minmax(0, 1fr); } .blk > .bl { padding-top: 0; } }
+.it { display: flex; align-items: flex-start; gap: 10px; min-width: 0; padding: 3px 0; }
+.it .tx { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.it .tx .sub { display: block; color: var(--muted); font-size: .8125rem; }
+.it .meta { flex: none; padding-top: 2px; color: var(--muted); font: .75rem var(--mono); white-space: nowrap; }
+.it .acts { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 4px; }
+.it .ia { flex: none; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 2px; max-width: 50%; }
+.it .tl { text-align: left; border-radius: 4px; }
+.it .tl:hover { color: var(--alf); }
+.it .tl svg.i { width: 12px; height: 12px; margin-left: 4px; vertical-align: -1px; color: var(--muted); }
+.mk { flex: none; display: grid; place-items: center; width: 16px; height: 24px; }
+.mk.amber::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--warm); }
+.mk.z::before { content: ""; width: 7px; height: 7px; background: var(--alf); transform: rotate(45deg); border-radius: 1px; }
+.mk.dash::before { content: ""; width: 8px; height: 1.6px; border-radius: 1px; background: var(--muted); }
+.mk.per { color: var(--muted); }
+.mk.per svg.i { width: 14px; height: 14px; }
+.mk.box::before { content: ""; width: 14px; height: 14px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--line); transition: box-shadow .15s, background-color .15s; }
+.mk.box:hover::before { box-shadow: inset 0 0 0 1.5px var(--alf); background: var(--alf-soft); }
+.busy { color: var(--alf); font-size: .75rem; }
+.busy::after { content: "…"; }
+.later summary { cursor: pointer; color: var(--copy); font-size: .875rem; padding: 2px 0; }
+.later summary:hover { color: var(--ink); }
+.stages { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+.st { display: inline-flex; align-items: baseline; gap: 5px; height: 26px; padding: 0 10px; border-radius: 13px; background: var(--wash); font-size: .8125rem; color: var(--copy); white-space: nowrap; }
+.st b { font: 600 .8125rem var(--mono); color: var(--ink); }
+.nums { display: grid; gap: 4px; }
+.num { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; min-width: 0; }
+.num .nn { color: var(--copy); font-size: .875rem; }
+.num .nv { font: 600 .875rem var(--mono); }
+.spark { width: 56px; height: 16px; flex: none; }
+.spark polyline { fill: none; stroke: var(--alf); stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+.num .src { color: var(--muted); font-size: .75rem; }
+.rh { display: inline-flex; align-items: baseline; gap: 8px; color: var(--copy); font-size: .875rem; }
+.rh svg.i { width: 14px; height: 14px; transform: translateY(2px); color: var(--muted); }
+.hand { display: flex; flex-wrap: wrap; gap: 6px; }
+.hchip { display: inline-flex; align-items: center; gap: 6px; height: 28px; max-width: 100%; padding: 0 10px; border-radius: 14px; box-shadow: inset 0 0 0 1px var(--line-soft); color: var(--copy); font-size: .8125rem; }
+.hchip span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hchip:hover { background: var(--wash); color: var(--ink); }
+.hchip svg.i { width: 13px; height: 13px; color: var(--muted); }
+
+/* The route: where it began, where you are, the goal */
+.pathwrap { margin: 2px 0 18px; }
+.path { list-style: none; margin: 0; padding: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+.pn { position: relative; min-width: 0; padding: 24px 6px 0; text-align: center; color: var(--muted); font-size: .75rem; line-height: 1.45; }
+.pn::before, .pn::after { content: ""; position: absolute; top: 7px; height: 2px; background: var(--line); }
+.pn::before { left: 0; right: 50%; }
+.pn::after { left: 50%; right: 0; }
+.pn:first-child::before, .pn:last-child::after { display: none; }
+.pn[data-s="done"]::before, .pn[data-s="done"]::after, .pn[data-s="here"]::before { background: var(--muted); }
+.pd { position: absolute; top: 1px; left: 50%; z-index: 1; width: 14px; height: 14px; margin-left: -7px; border-radius: 50%; background: var(--bg); box-shadow: inset 0 0 0 2px var(--line); }
+.pn[data-s="done"] .pd { background: var(--muted); box-shadow: none; }
+.pn[data-s="here"] .pd { background: var(--alf-solid); box-shadow: 0 0 0 4px var(--alf-soft); }
+.pn[data-s="goal"] .pd { box-shadow: inset 0 0 0 2px var(--ink); }
+.pn[data-s="goal"] .pd::after { content: ""; position: absolute; inset: 4.5px; border-radius: 50%; background: var(--ink); }
+.pt { display: block; overflow-wrap: anywhere; }
+.pn[data-s="here"] .pt, .pn[data-s="goal"] .pt { color: var(--ink); font-weight: 600; }
+.ph { color: var(--alf); font-size: .6875rem; font-weight: 500; }
+.pg { color: var(--muted); font-size: .6875rem; font-weight: 500; }
+.pn .ph, .pn .pg { display: block; margin-top: 2px; }
+.pathnote { display: none; gap: 2px; margin-top: 8px; color: var(--copy); font-size: .8125rem; }
+.pathnote > span { min-width: 0; overflow-wrap: anywhere; }
+.pathnote .ph, .pathnote .pg { margin-right: 6px; font-size: .75rem; }
+@container page (max-width: 560px) {
+  .pn { padding: 16px 0 0; }
+  .pn .pt, .pn .ph, .pn .pg { display: none; }
+  .pathnote { display: grid; }
+}
+
+/* The desk: where you stopped (the page itself), then what to do now */
+.hero { margin: 0 0 18px; border-radius: 14px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line-soft); }
+.hero .lab { color: var(--copy); font-size: .8125rem; font-weight: 600; }
+.hero .hl { display: flex; align-items: center; gap: 8px; min-height: 24px; padding: 12px 10px 0 16px; }
+.hero .hl .lite { margin-left: auto; opacity: 0; transition: opacity .15s; }
+.hero:hover .hl .lite, .hero .hl .lite:focus-visible { opacity: 1; }
+@media (hover: none) { .hero .hl .lite { opacity: 1; } }
+.hn { display: flex; align-items: flex-start; gap: 10px; margin: 2px 16px 12px; color: var(--copy); border-radius: 6px; }
+.hn .dia { margin-top: 9px; }
+.hn span:last-child { min-width: 0; overflow-wrap: anywhere; }
+.ex { display: block; width: calc(100% - 32px); margin: 0 16px 14px; padding: 10px 14px 12px; border-radius: 10px; background: var(--bg); box-shadow: inset 0 0 0 1px var(--line-soft); transition: box-shadow .15s; }
+.ex:hover { box-shadow: inset 0 0 0 1px var(--line); }
+.xh { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; color: var(--muted); font-size: .75rem; }
+.xh svg.i { width: 13px; height: 13px; }
+.xh .xt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--copy); font-weight: 600; }
+.xh .xo { flex: none; margin-left: auto; padding-left: 8px; }
+.xb { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; font-size: .875rem; line-height: 1.6; overflow-wrap: anywhere; }
+.xb.pre { -webkit-line-clamp: 2; line-clamp: 2; color: var(--muted); }
+.xb.post { -webkit-line-clamp: 3; line-clamp: 3; color: var(--ink); }
+.xb.post + .xb.post { margin-top: 2px; color: var(--copy); }
+.xb.h { font-weight: 650; }
+.xb .dia { width: 6px; height: 6px; margin-right: 2px; transform: translateY(-2px) rotate(45deg); }
+.xstop { display: flex; align-items: center; gap: 8px; margin: 6px 0; color: var(--alf); font-size: .6875rem; }
+.xstop::before, .xstop::after { content: ""; flex: 1; height: 1px; background: color-mix(in oklch, var(--alf) 35%, transparent); }
+.bar { display: block; height: 4px; margin: 2px 0 6px; border-radius: 2px; background: var(--line-soft); overflow: hidden; }
+.bar i { display: block; height: 100%; border-radius: 2px; background: var(--alf); }
+.hero .do { padding: 12px 16px 14px; border-top: 1px solid var(--line-soft); }
+.hero .do h2 { margin: 2px 0 8px; font-size: 1.0625rem; line-height: 1.45; font-weight: 650; overflow-wrap: anywhere; }
+.hero .nonext { margin: 4px 0 0; font-size: .875rem; }
+.rdy { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 12px; }
+.rdy .rl { color: var(--muted); font-size: .75rem; }
+.rchip { display: inline-flex; align-items: center; max-width: 100%; min-height: 24px; padding: 2px 10px; border-radius: 12px; background: var(--alf-soft); color: var(--alf); font-size: .8125rem; }
+.rchip span { min-width: 0; overflow-wrap: anywhere; }
+.rchip:hover { background: color-mix(in oklch, var(--alf) 16%, var(--alf-soft)); }
+
+/* This week: the days you sat down, and the days you mean to */
+.week { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.wds { display: flex; gap: 4px; }
+.wd { display: grid; justify-items: center; align-content: start; gap: 3px; width: 22px; color: var(--muted); font-size: .6875rem; line-height: 1.3; }
+.wd i { width: 10px; height: 10px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--line); }
+.wd[data-s=""] i { width: 4px; height: 4px; margin: 3px; background: var(--line); box-shadow: none; }
+.wd[data-s="done"] i { background: var(--ok); box-shadow: none; }
+.wd[data-s="plan"] i { box-shadow: inset 0 0 0 1.5px var(--copy); }
+.wd[data-today] .wn { color: var(--now); font-weight: 700; }
+.wc { font: 600 .8125rem var(--mono); }
+.wcap { min-width: 0; color: var(--muted); font-size: .8125rem; overflow-wrap: anywhere; }
+
+/* Material and record */
+.mrow { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; padding: 6px 8px; margin: 0 -8px; width: calc(100% + 16px); border-radius: 8px; font-size: .9375rem; color: var(--ink); }
+.mrow:hover { background: var(--wash); }
+.mrow .mi { flex: none; display: grid; color: var(--muted); }
+.mrow .mt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.zmark { flex: none; display: inline-flex; align-items: center; gap: 6px; color: var(--alf); font-size: .75rem; }
+.zmark .dia { width: 6px; height: 6px; }
+.mrow .kd { flex: none; color: var(--muted); font-size: .75rem; }
+@container page (max-width: 420px) { .zmark span:last-child { display: none; } }
+.rec h3 { margin: 6px 0 4px; color: var(--muted); font-size: .75rem; font-weight: 500; }
+.rec { margin-bottom: 14px; }
+.rline { display: flex; align-items: baseline; gap: 10px; padding: 3px 0; color: var(--copy); font-size: .875rem; }
+.rline span:last-child { min-width: 0; overflow-wrap: anywhere; }
+.rline .pt { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--line); transform: translateY(-2px); }
+.rline .dia { width: 6px; height: 6px; transform: translateY(-2px) rotate(45deg); }
+.note { margin: 16px 0 0; color: var(--muted); font-size: .8125rem; }
+
+/* The page you work on (a note page, Zirma beside) */
+.desk h1 { margin: 4px 0 14px; font-size: 1.75rem; line-height: 1.25; font-weight: 650; letter-spacing: -.01em; overflow-wrap: anywhere; }
+.desk h2 { margin: 20px 0 6px; font-size: 1.0625rem; font-weight: 650; }
+.desk p { margin: 0 0 10px; overflow-wrap: anywhere; }
+.desk ul { margin: 0 0 10px; padding-left: 22px; }
+.desk .muted { color: var(--muted); }
+.zw { margin: 6px 0 12px; padding: 8px 12px; border-left: 3px solid color-mix(in oklch, var(--alf) 45%, transparent); background: var(--alf-soft); border-radius: 0 8px 8px 0; color: var(--copy); }
+.zw .tag { display: flex; align-items: center; gap: 6px; height: auto; padding: 0; color: var(--alf); font-size: .75rem; }
+.zw .tag .dia { width: 6px; height: 6px; }
+.stopmark { display: flex; align-items: center; gap: 10px; margin: 14px 0; color: var(--alf); font-size: .75rem; }
+.stopmark::before, .stopmark::after { content: ""; flex: 1; height: 1px; background: color-mix(in oklch, var(--alf) 35%, transparent); }
+.deskfoot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 28px; padding-top: 12px; border-top: 1px solid var(--line-soft); font-size: .8125rem; }
+.deskfoot .muted { flex: 1 1 200px; min-width: 0; }
+
+/* Something just changed */
+[data-flash] { animation: flash 1.3s ease-out; }
+@keyframes flash { from { background-color: color-mix(in oklch, var(--alf) 18%, transparent); box-shadow: 0 0 0 6px color-mix(in oklch, var(--alf) 18%, transparent); } }
+
+/* ── The panel ── */
+.panel { position: relative; flex: none; width: var(--pw); display: flex; flex-direction: column; min-height: 0; background: var(--bg); border-left: 1px solid var(--line-soft); transition: width .2s cubic-bezier(.23, 1, .32, 1); }
+.ws[data-panel="closed"] .panel { width: 0; border-left: 0; }
+.pin { position: relative; z-index: 1; width: var(--pw); height: 100%; display: flex; flex-direction: column; min-height: 0; opacity: 1; transition: opacity .16s .1s; }
+.ws[data-panel="closed"] .pin { opacity: 0; transition: opacity .08s; pointer-events: none; }
+.grid::before { content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none; background: color-mix(in oklab, var(--line-soft) 45%, transparent);
+  --iso: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='41.569' height='24'%3E%3Cpath d='M0 0V24M20.785 0V24M41.569 0V24M0 0L41.569 24M0 24L41.569 0' fill='none' stroke='%23000'/%3E%3C/svg%3E");
+  -webkit-mask: var(--iso) 0 0 / 41.569px 24px repeat; mask: var(--iso) 0 0 / 41.569px 24px repeat; }
+.phead { position: relative; flex: none; display: flex; align-items: center; gap: 10px; padding: 10px 10px 6px 18px; }
+.fig { display: block; width: 30px; height: 30px; flex: none; }
+.who { flex: 1; min-width: 0; line-height: 1.3; }
+.who b { display: block; font-weight: 600; }
+.who .on { color: var(--muted); font-size: .75rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.turns { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; padding: 10px 18px 12px;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 14px); mask-image: linear-gradient(to bottom, transparent 0, #000 14px); }
+.turns > :first-child { margin-top: auto; }
+.turn { position: relative; min-width: 0; overflow-wrap: anywhere; }
+.turn.me { align-self: flex-end; max-width: 88%; padding: 6px 12px; border-radius: 14px; background: var(--wash); color: var(--copy); }
+.turn.z p { margin: 0; }
+.tacts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.zc { padding: 8px 10px; border-radius: 12px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line-soft); font-size: .875rem; color: var(--copy); }
+.zc .zt { display: flex; align-items: baseline; gap: 8px; }
+.zc .zt .dia { transform: translateY(-1px) rotate(45deg); }
+.zc .zt span:last-child { min-width: 0; }
+.zc.ask { box-shadow: inset 0 0 0 1px var(--line); }
+.zc .gone { color: var(--muted); font-size: .75rem; }
+.thinking { color: var(--muted); font-size: .8125rem; }
+.suggs { position: relative; z-index: 1; flex: none; display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 14px 0; }
+.sugg { max-width: 100%; height: 26px; padding: 0 10px; border-radius: 13px; box-shadow: inset 0 0 0 1px var(--line); background: var(--bg); color: var(--copy); font-size: .8125rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sugg:hover { background: var(--wash); color: var(--ink); }
+.composer { position: relative; z-index: 1; flex: none; display: flex; align-items: flex-end; gap: 6px; margin: 8px 12px 14px; padding: 8px 8px 8px 12px; border-radius: 16px; background: var(--raise); box-shadow: 0 1px 2px #0000000a, inset 0 0 0 1px var(--line); }
+.composer:focus-within { box-shadow: 0 1px 2px #0000000a, inset 0 0 0 1px color-mix(in oklab, var(--alf) 45%, var(--line)); }
+textarea { flex: 1; min-width: 0; display: block; min-height: 24px; max-height: 140px; resize: none; border: 0; outline: none; background: none; padding: 2px 0; line-height: 1.5; }
+textarea::placeholder { color: var(--muted); }
+.send { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 14px; background: var(--alf-solid); color: var(--on-alf); }
+
+/* Pop-up card over a blurred page */
+.sheet { position: absolute; inset: 0; z-index: 40; display: grid; place-items: center; padding: 20px; background: color-mix(in oklch, var(--bg) 40%, transparent); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+.card { width: min(560px, 100%); max-height: 100%; overflow-y: auto; padding: 18px 20px; border-radius: 18px; background: var(--raise); box-shadow: 0 20px 60px #00000030, inset 0 0 0 1px var(--line-soft); }
+.card h4 { margin: 0 0 4px; font-size: 1.0625rem; font-weight: 650; overflow-wrap: anywhere; }
+.card .sub { margin: 0 0 12px; color: var(--muted); font-size: .8125rem; }
+.card h5 { margin: 14px 0 2px; font-size: .875rem; font-weight: 650; }
+.card p { margin: 0 0 6px; color: var(--copy); font-size: .9375rem; overflow-wrap: anywhere; }
+.card .row { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; margin-top: 14px; }
+.opt { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 10px 12px; margin: 6px 0; border-radius: 12px; box-shadow: inset 0 0 0 1px var(--line-soft); }
+.opt .ot { flex: 1 1 220px; min-width: 0; }
+.opt .ot b { display: block; font-weight: 600; font-size: .9375rem; }
+.opt .ot span { color: var(--muted); font-size: .8125rem; }
+.opt label { display: flex; align-items: flex-start; gap: 10px; flex: 1 1 220px; min-width: 0; cursor: pointer; }
+.opt input { margin-top: 4px; accent-color: var(--alf); }
+.board { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+.col { min-width: 0; padding: 8px; border-radius: 12px; background: var(--bg); box-shadow: inset 0 0 0 1px var(--line-soft); }
+.col h6 { margin: 0 0 6px; display: flex; justify-content: space-between; gap: 6px; color: var(--muted); font-size: .75rem; font-weight: 500; }
+.col div { padding: 5px 8px; margin-bottom: 4px; border-radius: 8px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line-soft); font-size: .8125rem; overflow-wrap: anywhere; }
+.col .more { background: none; box-shadow: none; color: var(--muted); }
+.field { display: block; width: 100%; min-height: 72px; padding: 8px 10px; border-radius: 10px; border: 0; box-shadow: inset 0 0 0 1px var(--line); background: var(--bg); line-height: 1.5; }
+.pick { display: flex; flex-direction: column; gap: 4px; }
+.pick button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border-radius: 10px; font-size: .9375rem; text-align: left; }
+.pick button:hover { background: var(--wash); }
+.pick button span:last-child { min-width: 0; overflow-wrap: anywhere; }
+
+.toast { position: absolute; left: 50%; bottom: 22px; z-index: 50; transform: translateX(-50%); max-width: calc(100% - 32px); padding: 8px 14px; border-radius: 12px; background: var(--ink); color: var(--bg); font-size: .8125rem; box-shadow: var(--shadow); }
+
+/* The phone's drawer and bubble */
+.drawer { position: absolute; inset: 0; z-index: 35; display: flex; background: var(--scrim, color-mix(in oklch, var(--ink) 18%, transparent)); }
+.drawer .side { width: min(280px, 80%); box-shadow: 0 10px 40px #00000030; }
+.bubble { position: absolute; right: 14px; bottom: 18px; z-index: 6; display: none; place-items: center; width: 48px; height: 48px; border-radius: 24px; background: var(--raise); box-shadow: 0 6px 20px #0000002a, inset 0 0 0 1px var(--line-soft); }
+.bubble svg { width: 30px; height: 30px; }
+
+/* A narrow window: the panel lies over the page, which dims a little */
+@container ws (max-width: 900px) {
+  .side { width: 188px; }
+  .panel { position: absolute; top: 0; right: 0; bottom: 0; z-index: 8; --pw: 360px; }
+  .ws[data-panel="open"] .main::after { content: ""; position: absolute; inset: 0; z-index: 7; background: color-mix(in oklch, var(--ink) 6%, transparent); pointer-events: none; }
+}
+/* A phone: no sidebar (a drawer instead), the panel takes the screen, a bubble opens it */
+@container ws (max-width: 560px) {
+  .ws > .side { display: none; }
+  .panel { --pw: 100cqw; border-left: 0; }
+  .ws[data-panel="closed"] .bubble { display: grid; }
+  .ptop { padding-left: 8px; }
+  .ptop .talk { display: none; }
+  .only-phone { display: grid !important; }
+}
+@media (prefers-reduced-motion: reduce) { .panel, .pin, .ovrow, .near .lite, .ex, .hero .hl .lite { transition: none !important; } [data-flash] { animation: none; } }
+</style>
+</head>
+<body>
+<div class="proto" id="proto"></div>
+<div class="stage" id="stage" data-size="wide">
+  <div class="ws" id="ws" data-panel="open">
+    <nav class="side" id="side"></nav>
+    <div class="main" id="main">
+      <div class="page" id="page">
+        <div class="ptop" id="ptop"></div>
+        <div class="scroll" id="scroll"><div class="text" id="view"></div></div>
+        <button class="bubble" id="bubble" data-act="panel" aria-label="Zirma"><svg viewBox="0 0 120 120" class="figb" aria-hidden="true"></svg></button>
+      </div>
+    </div>
+    <section class="panel grid" id="panel">
+      <div class="pin">
+        <div class="phead">
+          <svg viewBox="0 0 120 120" class="fig" id="fig" aria-hidden="true"></svg>
+          <div class="who"><b>Zirma</b><div class="on" id="on"></div></div>
+          <button class="iconbtn" data-act="panelClose" id="pclose"></button>
+        </div>
+        <div class="turns" id="turns"></div>
+        <div class="suggs" id="suggs"></div>
+        <form class="composer" id="composer">
+          <textarea id="input" rows="1"></textarea>
+          <button class="send" id="send" type="submit"></button>
+        </form>
+      </div>
+    </section>
+    <div id="sheet"></div>
+    <div id="drawer"></div>
+    <div id="toast"></div>
+  </div>
+</div>
+
+<script type="module">
+import { createFigure } from "./figure.js";
+
+const $ = (id) => document.getElementById(id);
+const params = new URLSearchParams(location.search);
+let L = params.get("lang") === "en" ? "en" : "zh";
+let scheme = params.get("scheme") === "dark" ? "dark" : "light";
+let size = ["narrow", "phone"].includes(params.get("size")) ? params.get("size") : "wide";
+let layout = params.get("layout") === "list" ? "list" : "brief";
+const P = (zh, en) => [zh, en ?? zh];
+const both = (v) => (Array.isArray(v) ? v : [v, v]);
+const w = (v) => (Array.isArray(v) ? v[L === "zh" ? 0 : 1] : (v ?? ""));
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const clip = (s, n = 24) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
+
+const UI = {
+  zh: {
+    lang: "语言", look: "外观", light: "浅", dark: "深", width: "宽度", wide: "宽", narrow: "窄", phone: "手机", reset: "重来", proto: "一个地方",
+    goals: "目标", overview: "总览", newGoal: "新目标", paused: "停下的",
+    now: "现在", material: "资料", record: "记录", core: "核心",
+    near: "近况", zWrote: "Zirma 写的，你能改",
+    next: "接着做", ready: "已备好", start: "开始", done: "做完了", swap: "换一件", stopHere: "停在这", preparing: "在备",
+    doorPage: "打开这一页，Zirma 在旁边", doorUrl: "在浏览器里打开", noNext: "没有接着做的。说一句，或者从你手上挑一件。",
+    wait: "等你", mine: "你手上", z: "Zirma 手上", others: "等别人", later: "以后", laterN: "{n} 个里程碑", numbers: "数字", rhythm: "节奏", hand: "手边",
+    all: "全部", inApp: "在{a}里看", days: "{n} 天", moreN: "还有 {n} 件",
+    stop: "停", undo: "撤回", undone: "已撤回", change: "改", working: "在办",
+    ovSum: "{n} 件等你，{g} 个目标在做", zOn: "Zirma 在办 {n}", waitN: "等你 {n}", nextIs: "接着做",
+    loose: "不属于哪个目标的", toToday: "去「今天」", bringBack: "拿回来",
+    onOv: "在总览：没绑在哪个目标上", onG: "在「{g}」", ph: "说一句，或者交给 Zirma 一件事", phDesk: "问这一页",
+    talk: "Zirma", wrapUp: "今天到这", stoppedHere: "你上次停在这里", deskHint: "离开这一页时，Zirma 写好下一次从哪开始",
+    tToday: "在 App 里，这里会打开「今天」", tNew: "在 App 里：写一句话，进到「先聊清楚」", tExt: "在浏览器里打开：{x}", tPage: "在 App 里，这里会打开资料里的那一页", tProto: "原型里没做这一步", tCore: "在 App 里，这里会在笔记里打开 目标.md",
+    save: "存", cancel: "取消", close: "关上", pickNext: "接着做换成哪一件？", nextTitle: "下次从哪开始", editNear: "改近况",
+    applyN: "交给求职 App 投这 {n} 个", applyNone: "都不投", pick: "要这一门", neither: "都不要", which: "放进哪个目标？",
+    menu: "目标列表", recNote: "从发生过的事里自动来，你不用填。不做连胜、排行、积分。", zBy: "Zirma 写的",
+    coreSub: "目标.md：只有你的原话，Zirma 不改写", why: "为什么", doneLooks: "做到什么样算到了", limits: "限制", openNote: "在笔记里打开",
+  },
+  en: {
+    lang: "Language", look: "Look", light: "Light", dark: "Dark", width: "Width", wide: "Wide", narrow: "Narrow", phone: "Phone", reset: "Reset", proto: "One place",
+    goals: "Goals", overview: "Overview", newGoal: "New goal", paused: "Paused",
+    now: "Now", material: "Material", record: "Record", core: "Core",
+    near: "Where it stands", zWrote: "Zirma wrote this; you can change it",
+    next: "Next up", ready: "Ready", start: "Start", done: "Done", swap: "Pick another", stopHere: "Stopped here", preparing: "Preparing",
+    doorPage: "Opens the page, with Zirma beside", doorUrl: "Opens in the browser", noNext: "Nothing next. Say something, or pick one of yours.",
+    wait: "Waiting on you", mine: "Yours", z: "With Zirma", others: "Waiting on others", later: "Later", laterN: "{n} milestones", numbers: "Numbers", rhythm: "Rhythm", hand: "At hand",
+    all: "All", inApp: "Open in {a}", days: "{n} days", moreN: "{n} more",
+    stop: "Stop", undo: "Undo", undone: "Undone", change: "Change", working: "working",
+    ovSum: "{n} waiting on you, {g} goals going", zOn: "Zirma on {n}", waitN: "Waiting {n}", nextIs: "Next up",
+    loose: "Not in any goal", toToday: "Go to Today", bringBack: "Bring back",
+    onOv: "On the overview: not bound to a goal", onG: "On {g}", ph: "Say something, or hand Zirma a task", phDesk: "Ask about this page",
+    talk: "Zirma", wrapUp: "Done for today", stoppedHere: "You stopped here last time", deskHint: "When you leave this page, Zirma writes where to start next time",
+    tToday: "In the app this opens Today", tNew: "In the app: write one sentence, then talk it through", tExt: "Opens in the browser: {x}", tPage: "In the app this opens that page in Material", tProto: "Not in this prototype", tCore: "In the app this opens Goal.md in Notes",
+    save: "Save", cancel: "Cancel", close: "Close", pickNext: "Make which one Next up?", nextTitle: "Where to start next time", editNear: "Change where it stands",
+    applyN: "Hand these {n} to the jobs app", applyNone: "Skip all", pick: "This one", neither: "Neither", which: "Which goal does it go in?",
+    menu: "Goals", recNote: "Built from what happened; nothing to fill in. No streaks, rankings or points.", zBy: "By Zirma",
+    coreSub: "Goal.md: your own words only; Zirma never rewrites them", why: "Why", doneLooks: "What done looks like", limits: "Limits", openNote: "Open in Notes",
+  },
+};
+Object.assign(UI.zh, { layout: "版面", brief: "简报", list: "清单", lastTime: "上次", youAreHere: "你在这", theGoal: "目标", thisWeek: "这一周", openIt: "打开",
+  stoppedAt: "停在 {a}，共 {b}", notYet: "还没开始，这是开头", noMine: "你手上没有别的了", moreStages: "还有 {n} 段", tPath: "在 App 里，这里会打开笔记里的 路线.md" });
+Object.assign(UI.en, { layout: "Layout", brief: "Brief", list: "List", lastTime: "Last time", youAreHere: "You are here", theGoal: "The goal", thisWeek: "This week", openIt: "Open",
+  stoppedAt: "Stopped at {a} of {b}", notYet: "Not started; this is the beginning", noMine: "Nothing else of yours", moreStages: "{n} more stages", tPath: "In the app this opens Route.md in Notes" });
+const ONE = { laterN: "1 milestone", days: "1 day", moreN: "1 more" };
+const t = (k, vars = {}) => (L === "en" && vars.n === 1 && ONE[k] ? ONE[k] : (UI[L][k] ?? UI.zh[k] ?? k)).replace(/\{(\w+)\}/g, (_, v) => vars[v] ?? "");
+
+const I = {
+  grid: '<svg class="i" viewBox="0 0 16 16"><rect x="2.5" y="2.5" width="4.5" height="4.5" rx="1"/><rect x="9" y="2.5" width="4.5" height="4.5" rx="1"/><rect x="2.5" y="9" width="4.5" height="4.5" rx="1"/><rect x="9" y="9" width="4.5" height="4.5" rx="1"/></svg>',
+  target: '<svg class="i" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><circle cx="8" cy="8" r="2.2"/></svg>',
+  plus: '<svg class="i" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg>',
+  ext: '<svg class="i" viewBox="0 0 16 16"><path d="M6.5 3.5h-3v9h9v-3"/><path d="M9 2.5h4.5V7M13.5 2.5L7.5 8.5"/></svg>',
+  clock: '<svg class="i" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="M8 5v3.2l2 1.3"/></svg>',
+  page: '<svg class="i" viewBox="0 0 16 16"><path d="M4 2.5h5l3 3v8H4z"/><path d="M9 2.5v3h3"/></svg>',
+  link: '<svg class="i" viewBox="0 0 16 16"><path d="M7 9a2.5 2.5 0 003.5 0l2-2A2.5 2.5 0 009 3.5l-.7.7"/><path d="M9 7a2.5 2.5 0 00-3.5 0l-2 2A2.5 2.5 0 007 12.5l.7-.7"/></svg>',
+  person: '<svg class="i" viewBox="0 0 16 16"><circle cx="8" cy="5.5" r="2.5"/><path d="M3.5 13.5c.6-2.4 2.4-3.6 4.5-3.6s3.9 1.2 4.5 3.6"/></svg>',
+  menu: '<svg class="i" viewBox="0 0 16 16"><path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11"/></svg>',
+  x: '<svg class="i" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></svg>',
+  send: '<svg class="i" viewBox="0 0 16 16"><path d="M8 13V3M3.5 7.5L8 3l4.5 4.5"/></svg>',
+  play: '<svg class="i" viewBox="0 0 16 16"><path d="M5.5 3.5v9l7-4.5z"/></svg>',
+};
+
+/* ── Made-up goals ── */
+const LOOSE = P("一封邮件建议加一件待办：周五前交房租", "A mail suggests a to-do: pay the rent by Friday");
+const PAUSED = { name: P("健身", "Fitness"), note: P("停在 10 月", "paused in October") };
+const CORE = {
+  ml: { why: P("工作里越来越多地用到模型。我想知道它们到底怎么工作，不再只会调接口。", "I use models more and more at work. I want to know how they actually work, not just call an API."),
+    done: P("能从零写一个小的训练循环；看得懂一篇论文的方法部分。", "Write a small training loop from scratch; follow the method section of a paper."),
+    limits: P("每周三次，每次一小时。", "Three times a week, an hour each.") },
+  job: { why: P("想转到后端，做更底层的东西。", "I want to move to backend and work closer to the system."),
+    done: P("一个后端岗位的 offer，城市不限。", "A backend offer, any city."),
+    limits: P("每个工作日早上 30 分钟，周末多一点。", "30 minutes each weekday morning, more at weekends.") },
+  zirma: { why: P("想要一个真的每天在用、由我说了算的个人 agent，并且开源给别人用。", "I want a personal agent I really use every day and stay in charge of, open-sourced for others."),
+    done: P("我自己每天的事都在它里面推进；别人装上就能用。", "My own days run through it; anyone can install it and use it."),
+    limits: P("业余时间；一次只开一条分支。", "Spare time; one branch at a time.") },
+};
+const BOARDS = {
+  "t-mat": [[P("课程第 3 讲", "Course lecture 3"), P("书的第 3 章", "Book chapter 3")],
+    [P("课程第 4 讲", "Course lecture 4"), P("课程第 5 讲", "Course lecture 5"), P("一篇讲 Adam 的文章", "An article on Adam"), P("一个讲反向传播的动画视频", "An animated video on backprop"), P("书的第 6 章", "Book chapter 6")],
+    [P("课程第 1 讲", "Course lecture 1"), P("课程第 2 讲", "Course lecture 2"), P("给我讲讲这个领域", "Tell me about this field")]],
+  "t-docs": [["notes-agent.md", "align.md", "in-control.md", "calendar-todos.md", "mail-accounts.md", "one-place.md", P("还有 2 份", "2 more")],
+    ["automations.md", "goals.md", "goal-talk.md", "today-and-inbox.md"],
+    ["attention.md", "notes.md", "memory.md", "web.md", "errors.md", P("还有 15 份", "15 more")]],
+};
+const ROLES = [
+  { t: P("F 公司 · 后端工程师", "Company F · Backend engineer"), s: 91, d: P("周五截止", "closes Friday") },
+  { t: P("G 公司 · 平台后端", "Company G · Platform backend"), s: 86, d: P("还有两周", "two weeks left") },
+  { t: P("H 公司 · 支付系统", "Company H · Payments"), s: 82, d: P("长期招", "open-ended") },
+];
+const COURSES = [
+  { t: P("一门 2 小时的视频课", "A two-hour video course"), s: P("从零写一个小的自动求导，边写边讲", "Writes a tiny autograd from scratch, explaining as it goes") },
+  { t: P("一本书的第 6 章", "Chapter 6 of a textbook"), s: P("偏数学，一步步推导", "The math, step by step") },
+];
+
+const DESKS = {
+  "ml-34": { goal: "ml", title: P("§3.4 反向传播", "§3.4 Backpropagation"), body: [
+    { p: P("前向传播把输入一层一层算到输出，得到损失。反向传播回答的是另一个问题：每个参数动一点，损失会变多少。", "The forward pass goes layer by layer from input to output and gives the loss. Backprop answers a different question: if each parameter moves a little, how much does the loss change?") },
+    { p: P("关键是链式法则：如果 y 依赖 u，u 依赖 x，那么 dy/dx = dy/du · du/dx。网络里每一层都是这样一环套一环。", "The key is the chain rule: if y depends on u and u depends on x, then dy/dx = dy/du · du/dx. Every layer in a network is one more link in that chain.") },
+    { z: P("把它想成往回传话：最后一层先算出「损失对我有多敏感」，乘上自己那一环，交给前一层。每一层只做一次乘法，所以从后往前算最省。", "Think of it as passing a message back: the last layer works out how sensitive the loss is to it, multiplies by its own link, and hands that to the layer before. Each layer does one multiplication, so going backwards is cheapest."), tag: P("Zirma 写的讲解 · 你昨天问的", "Zirma's explainer · you asked yesterday") },
+    { p: P("习题 3.4.1：对一个两层的网络，手写出每个参数的梯度。", "Exercise 3.4.1: for a two-layer network, write out the gradient of every parameter by hand.") },
+  ] },
+  "job-b": { goal: "job", title: P("B 公司 · 二面准备", "Company B · second interview prep"), body: [
+    { h: P("职位描述的要点", "The job post, in short") },
+    { li: [P("高并发的订单系统，Go 或 Java", "A high-traffic order system, Go or Java"), P("看重排查线上问题的经验", "Values experience with production incidents")] },
+    { h: P("面经里常问的（3 篇）", "Asked often (3 write-ups)") },
+    { li: [P("缓存和数据库怎么保持一致", "Keeping cache and database consistent"), P("一次线上事故你是怎么定位的", "How you tracked down a production incident"), P("限流怎么做", "How to rate-limit")] },
+    { h: P("上次没答好的两道题", "The two you missed last time") },
+    { li: [P("消息重复消费怎么办", "Handling duplicate message delivery"), P("分布式锁的过期时间怎么定", "Choosing a distributed lock's expiry")] },
+    { h: P("我的回答草稿", "My draft answers") },
+    { muted: P("（你写的）", "(yours)") },
+  ] },
+  "z-draft": { goal: "zirma", title: P("一个地方：设计草稿", "One place: the design draft"), body: [
+    { p: P("一个目标一页。最上面是接着做，只有一件，要用的东西已经备好；每次收尾时，Zirma 把下一次的开头写好。", "One page per goal. Next up sits on top, one thing, with what you need already there; at each wrap-up Zirma writes the next start.") },
+    { p: P("骨架固定，内容是你的：头、近况、接着做、事、东西、数字、节奏、手边。", "A fixed skeleton with your contents: head, where it stands, next up, to-dos, tracked things, numbers, rhythm, at hand.") },
+    { h: P("第 7 节：边界", "§7: Where it stops") },
+    { p: P("学、写、想、准备在 Zirma 里做完；外面的事，给门、备材料、把结果拿回来。", "Learning, writing, thinking and preparing get done in Zirma; for work elsewhere it gives a door, prepares, and brings the result back.") },
+    { h: P("第 14 节：要你定的 10 条", "§14: Ten decisions for you") },
+  ] },
+};
+
+function seed() {
+  return {
+    view: "overview", goal: "ml", tab: "now", desk: null, visit: null, panel: size === "wide" ? "open" : "closed", drawer: false,
+    sheet: null, toast: null, line: {}, last: {}, undone: {}, answered: {}, flash: [], thinking: null, loose: 1, uid: 0,
+    stop: { "ml-34": 1, "job-b": 4, "z-draft": null },
+    goals: {
+      ml: {
+        id: "ml", k: "violet", name: P("学机器学习", "Learn machine learning"), sentence: P("半年后能自己训一个小模型", "Train a small model on my own within six months"),
+        near: P("第 3 章看了一半，卡在反向传播；这周坐下来 3 次", "Halfway through chapter 3, stuck on backprop; sat down 3 times this week"),
+        next: { id: "n1", title: P("第 3 章 §3.4，从上次停的那段接着读", "Chapter 3 §3.4, from where you stopped"),
+          ready: [P("一页讲链式法则的讲解", "A page explaining the chain rule"), P("你昨天那两个问题的答案", "Answers to your two questions from yesterday")], door: { kind: "page", desk: "ml-34" } },
+        wait: [{ id: "w-course", kind: "course", title: P("找到 2 门讲反向传播的课，要哪一门？", "Found 2 courses on backprop. Which one?") }],
+        mine: [{ id: "m1", title: P("第 3 章习题", "Chapter 3 exercises"), door: { kind: "page", desk: "ml-34" } },
+          { id: "m2", title: P("回看第 2 讲", "Rewatch lecture 2"), door: { kind: "url", at: "18:40", len: "52:10", pct: 36 } }],
+        z: [{ id: "z1", title: P("每周一找新材料", "Finds new material every Monday"), when: P("下次 12 月 8 日", "next Dec 8") }],
+        others: [],
+        later: [P("第 4 章：优化器", "Chapter 4: optimizers"), P("自己训一个字符级的小模型", "Train a tiny character-level model"), P("读一篇论文，复现它的方法", "Read one paper and reproduce its method")],
+        things: [{ id: "t-mat", name: P("材料", "Material"), stages: [{ n: P("在看", "Reading"), c: 2 }, { n: P("想看", "To read"), c: 5 }, { n: P("看完", "Done"), c: 3 }] }],
+        numbers: [{ name: P("这周坐下来", "Sittings this week"), value: "3/4", spark: [2, 4, 3, 3], src: P("从记录数的", "counted from the record"), inWeek: true }],
+        rhythm: P("周二、三、四、六晚 8 点 · 周日回顾", "Tue, Wed, Thu, Sat at 8 pm · review on Sunday"),
+        time: P("第 6 周，共 26 周", "week 6 of 26"), last: P("周四晚", "Thursday evening"), nextSit: P("今晚 8 点", "Tonight at 8"),
+        path: { done: [P("第 1–2 章：打基础", "Chapters 1–2: the basics")], here: { t: P("第 3 章：反向传播", "Chapter 3: backpropagation"), sub: P("第 4 节，共 6 节", "section 4 of 6") }, end: P("能自己训一个小模型", "Train a small model on my own") },
+        week: { days: ["", "done", "done", "done", "", "plan", "plan"], today: 5, count: "3/4" },
+        hand: [{ t: P("课程网站", "Course site"), ext: true }, { t: "Colab", ext: true }, { t: P("讲解 6 篇", "6 explainers") }, { t: P("卡住的问题 3 个", "3 open questions") }],
+        material: [{ t: P("第 3 章 §3.4 反向传播", "Chapter 3 §3.4 Backpropagation"), kind: P("笔记", "Notes"), desk: "ml-34" },
+          { t: P("讲解：链式法则", "Explainer: the chain rule"), kind: P("讲解", "Explainer"), z: true },
+          { t: P("讲解：梯度下降", "Explainer: gradient descent"), kind: P("讲解", "Explainer"), z: true },
+          { t: P("给我讲讲这个领域", "Tell me about this field"), kind: P("讲解", "Explainer"), z: true },
+          { t: P("卡住的问题（3）", "Open questions (3)"), kind: P("笔记", "Notes") },
+          { t: P("课程：第 1–12 讲", "Course: lectures 1–12"), kind: P("链接", "Link"), ext: true }],
+        record: [{ week: P("这周", "This week"), lines: [{ z: true, t: P("写了「链式法则」的讲解", "Wrote the explainer on the chain rule") }, { t: P("看完第 2 章", "Finished chapter 2") }, { z: true, t: P("周一找到 2 门课，放进等你", "Found 2 courses on Monday, put under Waiting on you") }, { t: P("问了 4 个问题", "Asked 4 questions") }] },
+          { week: P("上周", "Last week"), lines: [{ t: P("定下节奏：周二、四、六晚上", "Set the rhythm: Tue, Thu, Sat evenings") }, { t: P("第 1 章做完", "Finished chapter 1") }, { z: true, t: P("「给我讲讲这个领域」写好了", "Wrote \"Tell me about this field\"") }] }],
+      },
+      job: {
+        id: "job", k: "blue", applied: 6, name: P("求职", "Job search"), sentence: P("明年 3 月前拿到后端 offer", "A backend offer by March"),
+        near: P("本周投了 6 家，B 公司周四二面，简历 v3 改完了", "Applied to 6 this week; second interview at B on Thursday; résumé v3 done"),
+        next: { id: "n2", title: P("准备 B 公司二面（周四 14:00）", "Prepare for B's second interview (Thu 2 pm)"),
+          ready: [P("职位描述", "The job post"), P("3 篇面经", "3 interview write-ups"), P("上次没答好的两道题", "The two questions you missed last time")], door: { kind: "page", desk: "job-b" } },
+        wait: [{ id: "w-roles", kind: "roles", title: P("3 个新职位分数过 80，投吗？", "3 new roles scored over 80. Apply?") }],
+        mine: [{ id: "m3", title: P("回 C 公司 HR，约面试时间", "Reply to C's recruiter about a time") }],
+        z: [{ id: "z2", title: P("每天 9:00 扫职位", "Scans for roles daily at 9"), when: P("下次明早", "next tomorrow"), scan: true }],
+        others: [{ id: "o1", who: P("D 公司 HR", "D's recruiter"), note: P("周三还没回就提醒你", "reminds you Wednesday if still silent"), days: 5 }],
+        later: [P("拿到 offer 后比较、谈薪", "Compare offers and negotiate")],
+        things: [{ id: "t-apps", name: P("投递", "Applications"), app: P("求职 App", "the jobs app"), stages: [{ n: P("待投", "To apply"), c: 4 }, { n: P("已投", "Applied"), c: 18 }, { n: P("面试", "Interview"), c: 3 }, { n: "offer", c: 0 }] }],
+        numbers: [{ name: P("本周投递", "Applied this week"), value: "6/10", spark: [4, 7, 5, 6], src: P("从投递数的", "counted from Applications") },
+          { name: P("回复率", "Reply rate"), value: "17%", spark: [10, 12, 15, 17], src: P("求职 App", "jobs app") }],
+        rhythm: P("工作日早上 30 分钟 · 周日晚回顾", "30 min on weekday mornings · review Sunday evening"),
+        time: P("到 3 月还有 12 周", "12 weeks until March"), last: P("昨天早上", "yesterday morning"),
+        path: { done: [P("简历和材料", "Résumé and materials")], here: { t: P("投递和面试", "Applying and interviewing"), sub: P("3 场面试在走", "3 interviews in play") }, end: P("拿到后端 offer", "A backend offer") },
+        week: { days: ["done", "done", "done", "done", "done", "plan", "plan"], today: 5, count: "5/5" },
+        hand: [{ t: P("简历 v3", "Résumé v3") }, { t: P("求职信", "Cover letter") }, { t: "LinkedIn", ext: true }, { t: "LeetCode", ext: true }],
+        material: [{ t: P("B 公司 · 二面准备", "Company B · second interview prep"), kind: P("备面", "Prep"), desk: "job-b", z: true },
+          { t: P("简历 v3", "Résumé v3"), kind: P("文件", "File") }, { t: P("求职信模板", "Cover letter template"), kind: P("文件", "File") },
+          { t: P("面经：B 公司（3 篇）", "Write-ups: Company B (3)"), kind: P("材料", "Material"), z: true }, { t: P("我的项目怎么讲", "How I tell my projects"), kind: P("笔记", "Notes") }],
+        record: [{ week: P("这周", "This week"), lines: [{ t: P("投了 6 家", "Applied to 6") }, { z: true, t: P("扫到 11 个职位，3 个分数过 80", "Scanned 11 roles, 3 scored over 80") }, { t: P("B 公司：已投 → 面试", "Company B: Applied → Interview") }, { t: P("简历 v3", "Résumé v3") }] },
+          { week: P("上周", "Last week"), lines: [{ t: P("投了 7 家", "Applied to 7") }, { z: true, t: P("跟进了 C 公司（你点头的）", "Followed up with C (you said yes)") }] }],
+      },
+      zirma: {
+        id: "zirma", k: "blue", name: P("做 Zirma", "Build Zirma"), sentence: P("一个开源的个人 agent，我自己每天用", "An open-source personal agent I use every day"),
+        near: P("这周合了 4 个 PR；目标模式在重想；2 份设计文档等你批", "Merged 4 PRs this week; goal mode being rethought; 2 design docs wait for you"),
+        next: { id: "n3", title: P("看「一个地方」的设计草稿", "Read the \"one place\" design draft"),
+          ready: [P("草稿", "The draft"), P("原型", "The prototype"), P("要你定的 10 条", "The 10 decisions for you")], door: { kind: "page", desk: "z-draft" } },
+        wait: [{ id: "w-grow", kind: "grow", title: P("这周你说到 6 份设计文档的状态。建一张设计文档表？按草案、在做、做完排", "You mentioned six design docs' states this week. Make a table for them, by draft, in progress, done?") },
+          { id: "w-pr", kind: "pr", title: P("1 个 PR 等你看", "1 PR waits for your review") }],
+        mine: [{ id: "m4", title: P("在 App 里试笔记的新功能", "Try the new notes features in the app") }],
+        z: [{ id: "z3", title: P("每晚看一遍 CI 和没合的分支", "Checks CI and unmerged branches every night"), when: P("今晚 23:00", "tonight 11 pm") }],
+        others: [], later: [P("手机上的目标页", "Goal pages on the phone"), P("常见领域的起手式", "Starting shapes for common goals")],
+        things: [], numbers: [], rhythm: null, time: null, last: P("昨晚", "last night"), week: null,
+        path: { done: [P("v0.1：自己每天能用", "v0.1: usable every day")], here: { t: P("目标模式重做", "Rebuilding goal mode"), sub: P("草稿等你批", "the draft waits for you") }, end: P("别人装上就能用", "Anyone can install it and use it") },
+        hand: [{ t: "GitHub", ext: true }, { t: P("开发项目 Zirma", "Dev project Zirma") }, { t: P("原型", "Prototypes") }],
+        material: [{ t: P("一个地方：设计草稿", "One place: the design draft"), kind: P("设计文档", "Design doc"), desk: "z-draft", z: true },
+          { t: "goals.md", kind: P("设计文档", "Design doc") }, { t: "today-and-inbox.md", kind: P("设计文档", "Design doc") },
+          { t: P("原型：one-place.html", "Prototype: one-place.html"), kind: P("链接", "Link"), ext: true }],
+        record: [{ week: P("这周", "This week"), lines: [{ t: P("合了 4 个 PR", "Merged 4 PRs") }, { z: true, t: P("写了「一个地方」的草稿和原型", "Wrote the \"one place\" draft and prototype") }, { t: P("说目标模式要重想", "Said goal mode needs a rethink") }] },
+          { week: P("上周", "Last week"), lines: [{ t: P("合了 9 个 PR", "Merged 9 PRs") }, { t: P("发了 v0.1.12", "Released v0.1.12") }] }],
+      },
+    },
+    convs: {
+      overview: [{ who: "z", text: P("早上好。3 个目标里有 4 件等你，最急的是求职那 3 个新职位：一个周五截止。还有 1 件不属于哪个目标，在「今天」。", "Morning. 4 things wait on you across 3 goals; the most urgent are the 3 new roles in the job search: one closes on Friday. One more belongs to no goal; it's on Today."), acts: [{ label: P("去求职", "Go to the job search"), act: "go", arg: "goal:job" }] }],
+      ml: [{ who: "z", card: { kind: "report", text: P("周一找到 2 门讲反向传播的课，放在等你里了。", "Found 2 courses on backprop on Monday; they're waiting on you.") } },
+        { who: "me", text: P("链式法则那里我还是不太懂", "I still don't get the chain rule") },
+        { who: "z", text: P("我写了一页讲它，放进接着做的「已备好」了。", "I wrote a page on it and put it under Ready in Next up.") }],
+      job: [{ who: "z", card: { kind: "report", text: P("今早扫到 3 个新职位，分数都过 80，放在等你里了。", "Scanned 3 new roles this morning, all over 80; they're waiting on you.") } },
+        { who: "me", text: P("B 公司周四二面，帮我备一下", "B's second interview is Thursday, help me prepare") },
+        { who: "z", text: P("备面页建好了：职位描述、3 篇面经、你上次没答好的两道题。它就是现在的接着做。", "The prep page is ready: the job post, 3 write-ups and the two questions you missed last time. It's your Next up now.") }],
+      zirma: [{ who: "z", card: { kind: "report", text: P("这周合了 4 个 PR。「一个地方」的草稿和原型好了，放在接着做。", "Merged 4 PRs this week. The \"one place\" draft and prototype are ready: they're your Next up.") } }],
+      "desk:ml-34": [{ who: "me", text: P("为什么要从后往前算？", "Why compute it backwards?") },
+        { who: "z", text: P("因为每一层的梯度都要用到它后面那一层算好的结果。从最后一层往前走，每个结果只算一次。我把这段写进了页面里，在你停下的地方下面。", "Because each layer's gradient needs the result from the layer after it. Going from the last layer back, each result is computed once. I put this on the page, just below where you stopped.") }],
+      "desk:job-b": [{ who: "z", text: P("想练的话，说「开始」，我当面试官问你第一道。", "Say \"go\" to practise: I'll ask you the first question as the interviewer.") }],
+      "desk:z-draft": [{ who: "z", text: P("要你定的 10 条在第 14 节，每条都写了建议。", "The ten decisions are in §14, each with a suggestion.") }],
+    },
+  };
+}
+const SUGG = {
+  overview: [P("给求职加一件：周五前改好求职信", "Add to the job search: finish the cover letter by Friday"), P("今天先做哪件？", "What first today?")],
+  ml: [P("帮我找一个讲矩阵求导的视频", "Find me a video on matrix calculus"), P("梯度消失我不太懂", "I don't get vanishing gradients"), P("这周进度怎么样？", "How is this week going?")],
+  job: [P("我投了 A 公司", "I applied to A"), P("D 公司 HR 回了", "D's recruiter got back to me"), P("帮我找两篇 B 公司的面经", "Find two write-ups for B")],
+  zirma: [P("这周进度怎么样？", "How is this week going?"), P("把手机上的提醒放进以后", "Put phone reminders under Later")],
+  "desk:ml-34": [P("梯度消失和这个有关吗？", "Is vanishing gradient related?")],
+  "desk:job-b": [P("开始，问我第一道", "Go, ask me the first one")],
+  "desk:z-draft": [P("第 14 节先看哪条？", "Which decision first?")],
+};
+
+let S = seed();
+const UNDO = new Map();
+let fig = null, bubbleFig = null;
+
+/* ── Small helpers ── */
+const G = (id) => S.goals[id];
+const ctx = () => (S.view === "overview" ? "overview" : S.view === "goal" ? S.goal : "desk:" + S.desk);
+function snap(gid) {
+  const before = structuredClone(S.goals[gid]);
+  const id = "u" + ++S.uid;
+  const stop = { ...S.stop };
+  UNDO.set(id, () => { S.goals[gid] = before; S.stop = stop; });
+  return id;
+}
+function receipt(gid, text, u, acts = []) {
+  S.line[gid] = { text, undo: u, acts };
+  if (u) S.last[gid] = u;
+  turn(gid, { who: "z", card: { kind: "receipt", text, undo: u, acts, gid } });
+}
+function settle(gid) { delete S.last[gid]; }
+function turn(key, x) { (S.convs[key] ??= []).push(x); S.stick = true; }
+function flash(...ids) { S.flash.push(...ids); }
+function toast(text) { S.toast = text; render(); clearTimeout(toast.t); toast.t = setTimeout(() => { S.toast = null; render(); }, 2400); }
+function work(on) { fig?.setState(on ? "work" : "rest"); bubbleFig?.setState(on ? "work" : "rest"); }
+function later(ms, fn) { work(true); setTimeout(() => { fn(); work(false); render(); }, ms); }
+
+/* ── Rendering ── */
+function render() {
+  document.documentElement.lang = L === "zh" ? "zh-CN" : "en";
+  document.documentElement.dataset.scheme = scheme;
+  $("stage").dataset.size = size;
+  $("ws").dataset.panel = S.panel;
+  $("proto").innerHTML = protoHTML();
+  $("side").innerHTML = sideHTML();
+  $("ptop").innerHTML = topHTML();
+  const sc = $("scroll"), key = S.view + S.goal + S.tab + S.desk, top = sc.scrollTop;
+  $("view").innerHTML = S.view === "overview" ? vOverview() : S.view === "goal" ? vGoal(G(S.goal)) : vDesk(S.desk);
+  sc.scrollTop = render.key === key ? top : 0;
+  render.key = key;
+  renderPanel();
+  $("sheet").innerHTML = S.sheet ? sheetHTML() : "";
+  $("drawer").innerHTML = S.drawer ? `<div class="drawer" data-act="drawerClose"><nav class="side">${sideHTML()}</nav></div>` : "";
+  $("toast").innerHTML = S.toast ? `<div class="toast" role="status">${esc(S.toast)}</div>` : "";
+  if (S.flash.length) {
+    const ids = S.flash.splice(0);
+    requestAnimationFrame(() => {
+      for (const id of ids) document.querySelectorAll(`[data-id="${id}"]`).forEach((el) => { el.removeAttribute("data-flash"); void el.offsetWidth; el.setAttribute("data-flash", ""); setTimeout(() => el.removeAttribute("data-flash"), 1400); });
+    });
+  }
+}
+
+function protoHTML() {
+  const b = (label, on, act, arg) => `<button aria-pressed="${on}" data-act="${act}" data-arg="${arg}">${label}</button>`;
+  return `<b>Zirma · ${t("proto")}</b>`
+    + `<span class="lab">${t("lang")}</span>${b("中文", L === "zh", "lang", "zh")}${b("EN", L === "en", "lang", "en")}`
+    + `<span class="lab">${t("look")}</span>${b(t("light"), scheme === "light", "scheme", "light")}${b(t("dark"), scheme === "dark", "scheme", "dark")}`
+    + `<span class="lab">${t("width")}</span>${b(t("wide"), size === "wide", "size", "wide")}${b(t("narrow"), size === "narrow", "size", "narrow")}${b(t("phone"), size === "phone", "size", "phone")}`
+    + `<span class="lab">${t("layout")}</span>${b(t("brief"), layout === "brief", "layout", "brief")}${b(t("list"), layout === "list", "layout", "list")}`
+    + `<span class="lab"></span>${b(t("reset"), false, "reset", "")}`;
+}
+
+function waiting() { return Object.values(S.goals).reduce((n, g) => n + g.wait.length, 0) + S.loose; }
+function sideHTML() {
+  const cur = S.view === "desk" ? DESKS[S.desk].goal : S.view === "goal" ? S.goal : null;
+  let h = `<div class="shead">${I.target}<b>${t("goals")}</b></div>`;
+  h += `<button class="node" data-act="go" data-arg="overview"${S.view === "overview" ? ' aria-current="page"' : ""}>${I.grid}<span>${t("overview")}</span>${waiting() ? `<em class="n count solid">${waiting()}</em>` : ""}</button>`;
+  h += `<h3>${t("goals")}</h3>`;
+  for (const g of Object.values(S.goals)) {
+    h += `<button class="node" data-act="go" data-arg="goal:${g.id}"${cur === g.id ? ' aria-current="page"' : ""}><i class="dot" data-k="${g.k}"></i><span>${esc(w(g.name))}</span>${g.wait.length ? `<em class="n count soft" data-k="warm">${g.wait.length}</em>` : ""}</button>`;
+  }
+  h += `<button class="node new" data-act="toast" data-arg="tNew">${I.plus}<span>${t("newGoal")}</span></button>`;
+  h += `<h3>${t("paused")}</h3><button class="node faint" data-act="toast" data-arg="tProto"><i class="dot" data-k="teal"></i><span>${esc(w(PAUSED.name))}</span></button>`;
+  return h;
+}
+
+function topHTML() {
+  let crumb;
+  if (S.view === "overview") crumb = `<span class="cur">${t("overview")}</span>`;
+  else if (S.view === "goal") crumb = `<button class="cl" data-act="go" data-arg="overview">${t("goals")}</button><span>›</span><span class="cur">${esc(w(G(S.goal).name))}</span>`;
+  else { const d = DESKS[S.desk]; crumb = `<button class="cl" data-act="go" data-arg="goal:${d.goal}">${esc(w(G(d.goal).name))}</button><span>›</span><span class="cur">${esc(w(d.title))}</span>`; }
+  return `<button class="iconbtn only-phone" data-act="drawer" aria-label="${t("menu")}">${I.menu}</button><div class="crumb">${crumb}</div>`
+    + (S.view === "desk" ? `<button class="btn" data-act="wrap">${t("wrapUp")}</button>` : "")
+    + `<button class="talk" data-act="panel" aria-pressed="${S.panel === "open"}"><span class="dia"></span>${t("talk")}</button>`;
+}
+
+const btn = (a, cls = "") => `<button class="btn ${cls}" data-act="${a.act}" data-arg="${esc(a.arg ?? "")}">${esc(w(a.label))}</button>`;
+function lineHTML(gid) {
+  const l = S.line[gid];
+  if (!l) return "";
+  const gone = l.undo && S.undone[l.undo];
+  const answered = l.ask && S.answered[l.ask];
+  const acts = gone ? `<span class="muted">${t("undone")}</span>`
+    : (answered ? "" : (l.acts || []).map((a) => btn(a)).join(""))
+      + (l.undo && S.last[gid] === l.undo ? `<button class="btn" data-act="undo" data-arg="${l.undo}">${t("undo")}</button>` : "");
+  return `<div class="line" data-id="line"><span class="said"><span class="dia"></span><span>${esc(w(l.text))}</span></span><span class="acts">${acts}</span><button class="iconbtn sm" data-act="unline" data-arg="${gid}" aria-label="${t("close")}">${I.x}</button></div>`;
+}
+
+function vOverview() {
+  const gs = Object.values(S.goals);
+  let h = `<h1 class="ovh">${t("goals")}</h1>`;
+  h += `<div class="ovsum"><span>${t("ovSum", { n: waiting(), g: gs.length })}</span><span class="chips">`
+    + gs.filter((g) => g.wait.length).map((g) => `<button class="chipb" data-k="warm" data-act="go" data-arg="goal:${g.id}"><i class="dot" data-k="${g.k}"></i><span>${esc(w(g.name))}</span><b>${g.wait.length}</b></button>`).join("")
+    + (S.loose ? `<button class="chipb" data-k="warm" data-act="toast" data-arg="tToday"><span>${t("loose")}</span><b>${S.loose}</b></button>` : "")
+    + `</span></div>`;
+  for (const g of gs) {
+    h += `<button class="ovrow" data-act="go" data-arg="goal:${g.id}" data-id="ov-${g.id}">`
+      + `<span class="nm"><i class="dot" data-k="${g.k}"></i><span>${esc(w(g.name))}</span></span>`
+      + `<span class="cts">${g.wait.length ? `<span class="tag warm" data-k="warm">${t("waitN", { n: g.wait.length })}</span>` : ""}${g.z.length ? `<span class="tag alf">${t("zOn", { n: g.z.length })}</span>` : ""}</span>`
+      + `<span class="nr">${esc(w(g.near))}</span>`
+      + (g.next ? `<span class="nx"><span>${t("nextIs")}</span><span class="v">${esc(w(g.next.title))}</span></span>` : "")
+      + `</button>`;
+  }
+  h += `<button class="ovrow loose" data-act="toast" data-arg="tToday"><span class="nm"><span>${t("loose")}</span></span>`
+    + `<span class="cts">${S.loose ? `<span class="tag warm" data-k="warm">${t("waitN", { n: S.loose })}</span>` : ""}</span>`
+    + `<span class="nr">${esc(w(LOOSE))}</span><span class="nx"><span class="v">${t("toToday")} ›</span></span></button>`;
+  h += `<details class="paused"><summary>${t("paused")} · 1</summary><div class="prow"><i class="dot" data-k="teal"></i><span>${esc(w(PAUSED.name))} · ${esc(w(PAUSED.note))}</span><button class="btn" data-act="toast" data-arg="tProto">${t("bringBack")}</button></div></details>`;
+  return h;
+}
+
+function vGoal(g) {
+  let h = `<div class="ghead"><div class="gt"><h1><i class="dot" data-k="${g.k}"></i><span>${esc(w(g.name))}</span></h1><p class="sent">${esc(w(g.sentence))}${g.time && layout === "brief" ? `<span class="gtime">${esc(w(g.time))}</span>` : ""}</p></div>`
+    + `<button class="pill" data-act="core" data-arg="${g.id}">${I.page}${t("core")}</button></div>`;
+  h += `<div class="tabs" role="tablist">${["now", "material", "record"].map((k) => `<button role="tab" aria-selected="${S.tab === k}" data-act="tab" data-arg="${k}">${t(k)}</button>`).join("")}</div>`;
+  h += lineHTML(g.id);
+  return h + (S.tab === "now" ? vNow(g) : S.tab === "material" ? vMaterial(g) : vRecord(g));
+}
+
+function block(k, label, inner) {
+  return `<div class="blk" data-id="blk-${k}"><div class="bl">${label}</div><div class="bc">${inner}</div></div>`;
+}
+function vNow(g) { return layout === "list" ? vNowList(g) : vNowBrief(g); }
+/* The earlier layout, kept to compare: a line on where it stands, Next up, then every block as a row. */
+function vNowList(g) {
+  let h = `<div class="near" data-id="near"><span class="dia" title="${t("zWrote")}"></span><p><span class="nl">${t("near")}</span>${esc(w(g.near))}</p><button class="lite sm" data-act="editNear" data-arg="${g.id}">${t("change")}</button></div>`;
+  h += g.next ? nextHTML(g) : `<div class="empty-next">${t("noNext")}</div>`;
+  return h + ledgerHTML(g, false);
+}
+/* The brief: where it is going (the route, you are here), where you stopped (the page itself), what to do now. */
+function vNowBrief(g) { return pathHTML(g) + heroHTML(g) + ledgerHTML(g, true); }
+function ledgerHTML(g, brief) {
+  let h = "";
+  if (g.wait.length) h += block("wait", `<span class="wl">${t("wait")}</span><span class="count solid">${g.wait.length}</span>`, g.wait.map((x) => waitRow(g, x)).join(""));
+  if (g.mine.length) h += block("mine", t("mine"), g.mine.slice(0, 3).map((x) => mineRow(g, x)).join("") + (g.mine.length > 3 ? `<div class="it"><span class="mk"></span><span class="tx muted">${t("moreN", { n: g.mine.length - 3 })}</span></div>` : ""));
+  if (g.z.length) h += block("z", t("z"), g.z.map((x) => zRow(g, x)).join(""));
+  if (g.others.length) h += block("others", t("others"), g.others.map((x) => `<div class="it"><span class="mk per">${I.person}</span><div class="tx">${esc(w(x.who))}<span class="sub">${esc(w(x.note))}</span></div><span class="meta">${t("days", { n: x.days })}</span></div>`).join(""));
+  if (!brief && g.later.length) h += block("later", t("later"), `<details class="later"><summary>${t("laterN", { n: g.later.length })}</summary>${g.later.map((x) => `<div class="it"><span class="mk dash"></span><span class="tx">${esc(w(x))}</span></div>`).join("")}</details>`);
+  for (const th of g.things) {
+    const link = th.app ? `<button class="lite sm" data-act="ext" data-arg="${esc(w(th.app))}">${t("inApp", { a: w(th.app) })}${I.ext}</button>` : `<button class="lite sm" data-act="board" data-arg="${g.id}|${th.id}">${t("all")} ›</button>`;
+    h += block(th.id, esc(w(th.name)), `<div class="stages">${th.stages.map((s) => `<span class="st"><span>${esc(w(s.n))}</span><b>${s.c}</b></span>`).join("")}${link}</div>`);
+  }
+  const nums = g.numbers.filter((n) => !(brief && n.inWeek && g.week));
+  if (nums.length) h += block("numbers", t("numbers"), `<div class="nums">${nums.map(numHTML).join("")}</div>`);
+  if (brief && g.week) h += block("week", t("thisWeek"), weekHTML(g));
+  else if (g.rhythm) h += block("rhythm", t("rhythm"), `<span class="rh">${I.clock}<span>${esc(w(g.rhythm))}</span></span>`);
+  if (g.hand.length) h += block("hand", t("hand"), `<div class="hand">${g.hand.map((x) => `<button class="hchip" data-act="${x.ext ? "ext" : "toast"}" data-arg="${x.ext ? esc(w(x.t)) : "tPage"}">${x.ext ? I.ext : I.page}<span>${esc(w(x.t))}</span></button>`).join("")}</div>`);
+  return h;
+}
+/* The route: from where it began to the goal, with a mark where you are. It reads the goal's route page in Notes. */
+function pathHTML(g) {
+  if (!g.path) return "";
+  const todo = g.later.length > 3 ? [...g.later.slice(0, 2).map((x) => ({ t: x, s: "todo" })), { t: P(t("moreStages", { n: g.later.length - 2 })), s: "todo" }] : g.later.map((x) => ({ t: x, s: "todo" }));
+  const nodes = [...g.path.done.map((x) => ({ t: x, s: "done" })), { t: g.path.here.t, sub: g.path.here.sub, s: "here" }, ...todo, { t: g.path.end, s: "goal" }];
+  const sub = g.path.here.sub ? ` · ${esc(w(g.path.here.sub))}` : "";
+  return `<div class="pathwrap" data-id="path"><ol class="path">${nodes.map((n) => `<li class="pn" data-s="${n.s}"><i class="pd"></i><span class="pt">${esc(w(n.t))}</span>`
+    + (n.s === "here" ? `<span class="ph">${t("youAreHere")}${sub}</span>` : n.s === "goal" ? `<span class="pg">${t("theGoal")}</span>` : "") + `</li>`).join("")}</ol>`
+    + `<div class="pathnote"><span><span class="ph">${t("youAreHere")}</span> ${esc(w(g.path.here.t))}${sub}</span><span><span class="pg">${t("theGoal")}</span> ${esc(w(g.path.end))}</span></div></div>`;
+}
+/* One block of a page, cut short: before the stop mark it is faint, after it it is what you read next. */
+function blockLine(b, cls) {
+  if (b.h) return `<span class="xb h ${cls}">${esc(w(b.h))}</span>`;
+  if (b.li) return `<span class="xb ${cls}">${b.li.map((x) => "· " + esc(w(x))).join("<br>")}</span>`;
+  if (b.z) return `<span class="xb ${cls}"><span class="dia"></span> ${esc(w(b.z))}</span>`;
+  if (b.muted) return `<span class="xb ${cls} muted">${esc(w(b.muted))}</span>`;
+  return `<span class="xb ${cls}">${esc(w(b.p))}</span>`;
+}
+/* A window onto the page Next up opens, at the place you stopped: the open book on the desk. */
+function excerptHTML(g) {
+  const n = g.next, d = n.door ?? {};
+  if (d.kind === "url") {
+    if (!d.len) return "";
+    return `<button class="ex" data-act="start" data-arg="${g.id}"><span class="xh">${I.ext}<span class="xt">${esc(w(n.title))}</span></span><span class="bar"><i style="width:${d.pct}%"></i></span><span class="xb pre">${t("stoppedAt", { a: d.at, b: d.len })}</span></button>`;
+  }
+  const desk = DESKS[d.desk];
+  if (!desk) return "";
+  const at = S.stop[d.desk], body = desk.body;
+  const inner = at == null ? body.slice(0, 2).map((b) => blockLine(b, "post")).join("")
+    : (at > 0 ? blockLine(body[at - 1], "pre") : "") + `<span class="xstop">${t("stoppedHere")}</span>` + body.slice(at, at + 2).map((b) => blockLine(b, "post")).join("");
+  return `<button class="ex" data-act="start" data-arg="${g.id}"><span class="xh">${I.page}<span class="xt">${esc(w(desk.title))}</span><span class="xo">${at == null ? t("notYet") : t("openIt") + " ›"}</span></span>${inner}</button>`;
+}
+function heroHTML(g) {
+  const n = g.next;
+  let h = `<section class="hero" data-id="next"><div class="hl"><span class="lab">${t("lastTime")}${g.last ? " · " + esc(w(g.last)) : ""}</span><button class="lite sm" data-act="editNear" data-arg="${g.id}">${t("change")}</button></div>`
+    + `<p class="hn" data-id="near"><span class="dia" title="${t("zWrote")}"></span><span>${esc(w(g.near))}</span></p>`;
+  if (!n) return h + `<div class="do"><div class="lab">${t("next")}</div><p class="muted nonext">${t("noNext")}</p></div></section>`;
+  const d = n.door || {}, url = d.kind === "url";
+  const ready = n.preparing ? `<div class="rdy"><span class="rl">${t("ready")}</span><span class="busy">${t("preparing")}</span></div>`
+    : n.ready?.length ? `<div class="rdy"><span class="rl">${t("ready")}</span>${n.ready.map((r) => `<button class="rchip" data-act="toast" data-arg="tPage"><span>${esc(w(r))}</span></button>`).join("")}</div>` : "";
+  return h + excerptHTML(g) + `<div class="do"><div class="lab">${t("next")}</div><h2>${esc(w(n.title))}</h2>${ready}`
+    + `<div class="nacts"><button class="go-big" data-act="start" data-arg="${g.id}">${url ? I.ext : I.play}${t("start")}</button><span class="where">${g.nextSit ? esc(w(g.nextSit)) + " · " : ""}${url ? t("doorUrl") : t("doorPage")}</span><span class="sp"></span>`
+    + (url ? `<button class="lite" data-act="stopHere" data-arg="${g.id}">${t("stopHere")}</button>` : "")
+    + `<button class="lite" data-act="doneNext" data-arg="${g.id}">${t("done")}</button><button class="lite" data-act="swap" data-arg="${g.id}">${t("swap")}</button></div></div></section>`;
+}
+function weekHTML(g) {
+  const names = L === "zh" ? ["一", "二", "三", "四", "五", "六", "日"] : ["M", "T", "W", "T", "F", "S", "S"];
+  return `<div class="week"><span class="wds">${g.week.days.map((d, i) => `<span class="wd" data-s="${d}"${i === g.week.today ? ' data-today="1"' : ""}><span class="wn">${names[i]}</span><i></i></span>`).join("")}</span>`
+    + `<b class="wc">${esc(g.week.count)}</b><span class="wcap">${esc(w(g.rhythm))}</span></div>`;
+}
+function nextHTML(g) {
+  const n = g.next, d = n.door || {};
+  const url = d.kind === "url";
+  const ready = n.preparing ? `<div class="rl">${t("ready")}</div><ul class="ready"><li><span class="ic"></span><span class="prep busy">${t("preparing")}</span></li></ul>`
+    : n.ready?.length ? `<div class="rl">${t("ready")}</div><ul class="ready">${n.ready.map((r) => `<li><span class="ic"></span><span>${esc(w(r))}</span></li>`).join("")}</ul>` : "";
+  return `<section class="next" data-id="next"><div class="lab">${t("next")}</div><h2>${esc(w(n.title))}</h2>${ready}`
+    + `<div class="nacts"><button class="go-big" data-act="start" data-arg="${g.id}">${url ? I.ext : I.play}${t("start")}</button><span class="where">${url ? t("doorUrl") : t("doorPage")}</span><span class="sp"></span>`
+    + (url ? `<button class="lite" data-act="stopHere" data-arg="${g.id}">${t("stopHere")}</button>` : "")
+    + `<button class="lite" data-act="doneNext" data-arg="${g.id}">${t("done")}</button><button class="lite" data-act="swap" data-arg="${g.id}">${t("swap")}</button></div></section>`;
+}
+const WAIT = {
+  course: [{ k: "look", label: P("看看", "Look"), pri: true }, { k: "none", label: P("都不要", "Neither") }],
+  roles: [{ k: "look", label: P("看看", "Look"), pri: true }, { k: "all", label: P("都投", "Apply to all") }, { k: "none", label: P("不投", "Skip all") }],
+  grow: [{ k: "yes", label: P("建一张", "Make it"), pri: true }, { k: "no", label: P("不用", "Not now") }],
+  pr: [{ k: "open", label: P("打开 PR", "Open the PR") }],
+  found: [{ k: "keep", label: P("放进资料", "Keep in Material"), pri: true }, { k: "drop", label: P("不要", "No") }],
+  role1: [{ k: "apply1", label: P("投", "Apply"), pri: true }, { k: "drop", label: P("不投", "Skip") }],
+};
+function waitRow(g, x) {
+  const acts = (WAIT[x.kind] || []).map((a) => `<button class="btn${a.pri ? " pri" : ""}" data-act="wait" data-arg="${g.id}|${x.id}|${a.k}">${esc(w(a.label))}${a.k === "open" ? I.ext : ""}</button>`).join("");
+  return `<div class="it" data-id="w-${x.id}"><span class="mk amber"></span><div class="tx"><div>${esc(w(x.title))}</div><div class="acts">${acts}</div></div></div>`;
+}
+function mineRow(g, x) {
+  const title = x.door ? `<button class="tl" data-act="openItem" data-arg="${g.id}|${x.id}">${esc(w(x.title))}${x.door.kind === "url" ? I.ext : ""}</button>` : esc(w(x.title));
+  return `<div class="it" data-id="m-${x.id}"><button class="mk box" data-act="tick" data-arg="${g.id}|${x.id}" aria-label="${t("done")}"></button><div class="tx">${title}</div>${x.when ? `<span class="meta">${esc(w(x.when))}</span>` : ""}</div>`;
+}
+function zRow(g, x) {
+  const acts = x.busy ? "" : (x.scan ? `<button class="lite sm" data-act="scan" data-arg="${g.id}|${x.id}">${esc(w(P("现在扫一遍", "Scan now")))}</button>` : "")
+    + `<button class="lite sm" data-act="stopZ" data-arg="${g.id}|${x.id}">${t("stop")}</button>`;
+  return `<div class="it" data-id="z-${x.id}"><span class="mk z"></span><div class="tx">${esc(w(x.title))}${x.busy ? ` <span class="busy">${t("working")}</span>` : ""}`
+    + (x.when && !x.busy ? `<span class="sub">${esc(w(x.when))}</span>` : "") + `</div>${acts ? `<div class="ia">${acts}</div>` : ""}</div>`;
+}
+function numHTML(n) {
+  const max = Math.max(...n.spark), min = Math.min(...n.spark), W = 56, H = 16;
+  const pts = n.spark.map((v, i) => `${((i / (n.spark.length - 1)) * (W - 2) + 1).toFixed(1)},${(H - 2 - ((v - min) / (max - min || 1)) * (H - 4)).toFixed(1)}`).join(" ");
+  return `<div class="num"><span class="nn">${esc(w(n.name))}</span><b class="nv">${esc(n.value)}</b><svg class="spark" viewBox="0 0 ${W} ${H}" aria-hidden="true"><polyline points="${pts}"/></svg><span class="src">${esc(w(n.src))}</span></div>`;
+}
+function vMaterial(g) {
+  return g.material.map((m) => `<button class="mrow" data-act="${m.desk ? "go" : m.ext ? "ext" : "toast"}" data-arg="${m.desk ? "desk:" + m.desk : m.ext ? esc(w(m.t)) : "tPage"}">`
+    + `<span class="mi">${m.ext ? I.link : I.page}</span><span class="mt">${esc(w(m.t))}</span>`
+    + (m.z ? `<span class="zmark"><span class="dia"></span><span>${t("zBy")}</span></span>` : "") + `<span class="kd">${esc(w(m.kind))}</span></button>`).join("");
+}
+function vRecord(g) {
+  return g.record.map((r) => `<section class="rec"><h3>${esc(w(r.week))}</h3>${r.lines.map((l) => `<div class="rline"><span class="${l.z ? "dia" : "pt"}"></span><span>${esc(w(l.t))}</span></div>`).join("")}</section>`).join("")
+    + `<p class="note">${t("recNote")}</p>`;
+}
+function vDesk(id) {
+  const d = DESKS[id], at = S.stop[id];
+  let h = `<article class="desk"><h1>${esc(w(d.title))}</h1>`;
+  d.body.forEach((b, i) => {
+    if (i === at) h += `<div class="stopmark" data-id="stop">${t("stoppedHere")}</div>`;
+    if (b.h) h += `<h2>${esc(w(b.h))}</h2>`;
+    else if (b.z) h += `<blockquote class="zw"><span class="tag"><span class="dia"></span>${esc(w(b.tag))}</span>${esc(w(b.z))}</blockquote>`;
+    else if (b.li) h += `<ul>${b.li.map((x) => `<li>${esc(w(x))}</li>`).join("")}</ul>`;
+    else if (b.muted) h += `<p class="muted">${esc(w(b.muted))}</p>`;
+    else h += `<p>${esc(w(b.p))}</p>`;
+  });
+  return h + `<div class="deskfoot"><button class="btn" data-act="wrap">${t("wrapUp")}</button><span class="muted">${t("deskHint")}</span></div></article>`;
+}
+
+function renderPanel() {
+  const k = ctx();
+  $("on").textContent = S.view === "overview" ? t("onOv") : S.view === "goal" ? t("onG", { g: w(G(S.goal).name) }) : t("onG", { g: w(DESKS[S.desk].title) });
+  const tu = $("turns");
+  const items = (S.convs[k] ?? []).map(turnHTML).join("") + (S.thinking === k ? `<div class="thinking">…</div>` : "");
+  const atEnd = tu.scrollHeight - tu.scrollTop - tu.clientHeight < 40;
+  tu.innerHTML = items;
+  if (S.stick || atEnd || renderPanel.k !== k) tu.scrollTop = tu.scrollHeight;
+  S.stick = false;
+  renderPanel.k = k;
+  $("suggs").innerHTML = (SUGG[k] ?? []).map((s, i) => `<button class="sugg" data-act="sugg" data-arg="${i}">${esc(w(s))}</button>`).join("");
+  $("input").placeholder = S.view === "desk" ? t("phDesk") : t("ph");
+  $("pclose").innerHTML = I.x;
+  $("pclose").setAttribute("aria-label", t("close"));
+  $("send").innerHTML = I.send;
+}
+function turnHTML(x) {
+  if (x.who === "me") return `<div class="turn me">${esc(w(x.text))}</div>`;
+  if (x.card) {
+    const c = x.card;
+    const gone = c.undo && S.undone[c.undo];
+    const answered = c.ask && S.answered[c.ask];
+    let acts = "";
+    if (gone) acts = `<span class="gone">${t("undone")}</span>`;
+    else if (answered) acts = `<span class="gone">${esc(w(answered))}</span>`;
+    else acts = (c.acts || []).map((a) => btn(a)).join("") + (c.undo && S.last[c.gid] === c.undo ? `<button class="btn" data-act="undo" data-arg="${c.undo}">${t("undo")}</button>` : "");
+    return `<div class="turn z"><div class="zc${c.kind === "ask" ? " ask" : ""}"><div class="zt"><span class="dia"></span><span>${esc(w(c.text))}</span></div>${acts ? `<div class="tacts">${acts}</div>` : ""}</div></div>`;
+  }
+  return `<div class="turn z"><p>${esc(w(x.text))}</p>${x.acts?.length ? `<div class="tacts">${x.acts.map((a) => btn(a)).join("")}</div>` : ""}</div>`;
+}
+
+function sheetHTML() {
+  const s = S.sheet, g = s.g ? G(s.g) : null;
+  const close = `<button class="btn" data-act="sheetClose">${t("close")}</button>`;
+  let body = "";
+  if (s.kind === "core") {
+    const c = CORE[g.id];
+    body = `<h4>${esc(w(g.name))}</h4><p class="sub">${t("coreSub")}</p><p>${esc(w(g.sentence))}</p>`
+      + `<h5>${t("why")}</h5><p>${esc(w(c.why))}</p><h5>${t("doneLooks")}</h5><p>${esc(w(c.done))}</p><h5>${t("limits")}</h5><p>${esc(w(c.limits))}</p>`
+      + `<div class="row"><button class="btn" data-act="toast" data-arg="tCore">${t("openNote")}</button>${close}</div>`;
+  } else if (s.kind === "board") {
+    const th = g.things.find((x) => x.id === s.th), cols = BOARDS[s.th] ?? [];
+    body = `<h4>${esc(w(th.name))}</h4><p class="sub">${esc(w(g.name))}</p><div class="board">${th.stages.map((st, i) => `<div class="col"><h6><span>${esc(w(st.n))}</span><span>${st.c}</span></h6>${(cols[i] ?? []).map((x) => `<div${Array.isArray(x) && /还有|more/.test(x[1]) ? ' class="more"' : ""}>${esc(w(x))}</div>`).join("")}</div>`).join("")}</div><div class="row">${close}</div>`;
+  } else if (s.kind === "roles") {
+    const n = s.sel.length;
+    body = `<h4>${esc(w(P("3 个新职位", "3 new roles")))}</h4><p class="sub">${esc(w(P("投出去的撤不回，所以先问你", "Applications can't be taken back, so you decide first")))}</p>`
+      + ROLES.map((r, i) => `<div class="opt"><label><input type="checkbox" data-act="roleSel" data-arg="${i}"${s.sel.includes(i) ? " checked" : ""}><span class="ot"><b>${esc(w(r.t))}</b><span>${esc(w(P(`分数 ${r.s} · `, `Score ${r.s} · `)))}${esc(w(r.d))}</span></span></label></div>`).join("")
+      + `<div class="row"><button class="btn" data-act="wait" data-arg="job|${s.w}|none">${t("applyNone")}</button><button class="btn go" data-act="applySel"${n ? "" : " disabled"}>${t("applyN", { n })}</button></div>`;
+  } else if (s.kind === "course") {
+    body = `<h4>${esc(w(P("讲反向传播的两门课", "Two courses on backprop")))}</h4><p class="sub">${esc(w(P("要的那一门进材料 · 想看", "The one you pick goes under Material · To read")))}</p>`
+      + COURSES.map((c, i) => `<div class="opt"><span class="ot"><b>${esc(w(c.t))}</b><span>${esc(w(c.s))}</span></span><button class="btn pri" data-act="course" data-arg="${i}">${t("pick")}</button></div>`).join("")
+      + `<div class="row"><button class="btn" data-act="wait" data-arg="ml|${s.w}|none">${t("neither")}</button>${close}</div>`;
+  } else if (s.kind === "swap") {
+    const opts = g.mine.map((m) => ({ id: "m|" + m.id, t: m.title, k: t("mine") }));
+    body = `<h4>${t("pickNext")}</h4><p class="sub">${esc(w(g.name))}</p>${opts.length ? "" : `<p class="muted">${t("noMine")}</p>`}<div class="pick">${opts.map((o) => `<button data-act="swapTo" data-arg="${g.id}|${o.id}"><span class="tag alf">${esc(o.k)}</span><span>${esc(w(o.t))}</span></button>`).join("")}</div><div class="row">${close}</div>`;
+  } else if (s.kind === "near" || s.kind === "nextEdit") {
+    const v = s.kind === "near" ? w(g.near) : w(g.next?.title ?? "");
+    body = `<h4>${s.kind === "near" ? t("editNear") : t("nextTitle")}</h4><p class="sub">${esc(w(g.name))}</p><textarea class="field" id="sheetField">${esc(v)}</textarea>`
+      + `<div class="row"><button class="btn" data-act="sheetClose">${t("cancel")}</button><button class="btn go" data-act="saveSheet">${t("save")}</button></div>`;
+  }
+  return `<div class="sheet" data-act="sheetBack"><div class="card" role="dialog" aria-modal="true">${body}</div></div>`;
+}
+
+/* ── What happens ── */
+function go(target) {
+  if (S.view === "desk" && target !== "desk:" + S.desk) leaveDesk();
+  S.drawer = false;
+  if (target === "overview") { S.view = "overview"; }
+  else if (target.startsWith("goal:")) { const id = target.slice(5); if (!(S.view === "goal" && S.goal === id)) S.tab = "now"; S.view = "goal"; S.goal = id; }
+  else if (target.startsWith("desk:")) { S.view = "desk"; S.desk = target.slice(5); S.goal = DESKS[S.desk].goal; }
+  render();
+}
+function leaveDesk() {
+  const id = S.desk, d = DESKS[id];
+  S.view = "goal"; S.goal = d.goal; S.tab = "now"; S.desk = null;
+  if (S.visit !== id) return;
+  S.visit = null;
+  WRAP[id]?.(G(d.goal));
+}
+const WRAP = {
+  "ml-34"(g) {
+    const u = snap("ml");
+    g.next = { id: "n1b", title: P("§3.4 的两道习题", "The two exercises in §3.4"), ready: [P("你停在：§3.4 第二段", "Where you stopped: §3.4, second paragraph"), P("你标出来的那句话", "The sentence you marked")], door: { kind: "page", desk: "ml-34" } };
+    g.near = P("第 3 章看到 §3.4 第二段，链式法则那里通了；这周坐下来 4 次", "Up to §3.4's second paragraph; the chain rule makes sense now; sat down 4 times this week");
+    g.numbers[0].value = "4/4"; g.numbers[0].spark = [2, 4, 3, 4];
+    g.record[0].lines.unshift({ t: P("坐下来一次：§3.4 读到第二段", "Sat down once: §3.4 to the second paragraph") });
+    S.stop["ml-34"] = 2; g.last = P("刚才", "just now"); g.week.days[g.week.today] = "done"; g.week.count = "4/4";
+    receipt("ml", P("收尾：停在 §3.4 第二段 · 下次：§3.4 的两道习题", "Wrap-up: stopped at §3.4, second paragraph · next: the two exercises in §3.4"), u, [{ label: P("改", "Change"), act: "editNext", arg: "ml" }]);
+    flash("next", "near", "line", "blk-week");
+  },
+  "job-b"() {
+    const ask = "ask" + ++S.uid;
+    const text = P("收尾：备面做到哪了？点一下，不点也行，下次还是这一件", "Wrap-up: how far did the prep get? Tap one, or leave it and it stays Next up");
+    const acts = [{ label: P("都备好了", "All set"), act: "guess", arg: `${ask}|ready` }, { label: P("还差那两道题", "Still the two questions"), act: "guess", arg: `${ask}|two` }];
+    S.line.job = { text, acts, ask };
+    turn("job", { who: "z", card: { kind: "ask", text, acts, ask } });
+    flash("line");
+  },
+  "z-draft"(g) {
+    const u = snap("zirma");
+    g.next = { id: "n3b", title: P("回第 14 节那 10 条", "Answer the ten decisions in §14"), ready: [P("停在：第 7 节", "Stopped at: §7"), P("每条的建议", "A suggestion for each")], door: { kind: "page", desk: "z-draft" } };
+    g.near = P("这周合了 4 个 PR；草稿看到第 7 节；2 份设计文档等你批", "Merged 4 PRs this week; read the draft up to §7; 2 design docs wait for you");
+    S.stop["z-draft"] = 4; g.last = P("刚才", "just now");
+    receipt("zirma", P("收尾：草稿看到第 7 节 · 下次：回第 14 节那 10 条", "Wrap-up: read up to §7 · next: the ten decisions in §14"), u, [{ label: P("改", "Change"), act: "editNext", arg: "zirma" }]);
+    flash("next", "near", "line");
+  },
+};
+function guess(arg) {
+  const [ask, which] = arg.split("|");
+  const g = G("job"), u = snap("job");
+  g.last = P("刚才", "just now");
+  if (which === "ready") {
+    S.stop["job-b"] = 6;
+    g.next = { id: "n2b", title: P("周四 14:00 二面：出门前再看一眼备面页", "Thursday 2 pm interview: one last look at the prep page"), ready: [P("备面页", "The prep page"), P("地址和路上的时间", "Address and travel time")], door: { kind: "page", desk: "job-b" } };
+    g.near = P("本周投了 " + g.applied + " 家；B 公司二面备好了，周四 14:00；简历 v3 改完了", "Applied to " + g.applied + " this week; ready for B's interview on Thursday at 2 pm; résumé v3 done");
+  } else {
+    g.next = { id: "n2c", title: P("B 公司二面：还差那两道题", "Company B interview: the two questions left"), ready: [P("两道题和你的草稿", "The two questions and your drafts"), P("2 篇讲这两道题的文章", "2 articles on them")], door: { kind: "page", desk: "job-b" } };
+  }
+  S.answered[ask] = which === "ready" ? P("你选了：都备好了", "You chose: all set") : P("你选了：还差那两道题", "You chose: still the two questions");
+  receipt("job", which === "ready" ? P("下次：周四 14:00 二面，出门前再看一眼备面页", "Next: Thursday's 2 pm interview, one last look at the prep page first") : P("下次：还差那两道题，接着做换好了", "Next: the two questions left; Next up updated"), u, [{ label: P("改", "Change"), act: "editNext", arg: "job" }]);
+  flash("next", "near", "line");
+  render();
+}
+function start(gid) {
+  const g = G(gid), d = g.next?.door ?? {};
+  if (d.kind === "url") return toast(t("tExt", { x: w(g.next.title) }));
+  if (d.desk) { S.visit = d.desk; return go("desk:" + d.desk); }
+  toast(t("tPage"));
+}
+function doneNext(gid) {
+  const g = G(gid), u = snap(gid), old = both(g.next.title);
+  g.record[0].lines.unshift({ t: P("做完了：" + old[0], "Done: " + old[1]) });
+  const m = g.mine.shift();
+  const nt = m ? both(m.title) : null;
+  g.next = nt ? { id: "n" + S.uid, title: nt, ready: [], door: m?.door ?? { kind: "page" } } : null;
+  receipt(gid, nt ? P(`做完了「${old[0]}」· 接着做换成「${nt[0]}」`, `Done: "${old[1]}" · Next up is now "${nt[1]}"`) : P(`做完了「${old[0]}」`, `Done: "${old[1]}"`), u, nt ? [{ label: P("换一件", "Pick another"), act: "swap", arg: gid }] : []);
+  flash("next", "line");
+  if (g.next) prepare(g.next);
+  render();
+}
+function swapTo(arg) {
+  const [gid, kind, key] = arg.split("|");
+  const g = G(gid), u = snap(gid), old = g.next;
+  let nt;
+  if (kind === "m") { const i = g.mine.findIndex((x) => x.id === key); const [m] = g.mine.splice(i, 1); nt = { id: m.id, title: m.title, ready: [], door: m.door ?? { kind: "page" } }; }
+  else { const [x] = g.later.splice(+key, 1); nt = { id: "n" + S.uid, title: x, ready: [], door: { kind: "page" } }; }
+  if (old) g.mine.unshift({ id: old.id, title: old.title, door: old.door });
+  g.next = nt;
+  prepare(nt);
+  S.sheet = null;
+  const tt = both(nt.title);
+  receipt(gid, P(`接着做换成「${tt[0]}」`, `Next up is now "${tt[1]}"`), u);
+  flash("next", "line");
+  render();
+}
+function tick(gid, id) {
+  const g = G(gid), u = snap(gid), i = g.mine.findIndex((x) => x.id === id);
+  const tt = both(g.mine[i].title);
+  g.mine.splice(i, 1);
+  g.record[0].lines.unshift({ t: P("做完了：" + tt[0], "Done: " + tt[1]) });
+  receipt(gid, P(`做完了「${tt[0]}」，进了记录`, `Done: "${tt[1]}", now in the record`), u);
+  flash("line");
+  render();
+}
+function stopZ(gid, id) {
+  const g = G(gid), u = snap(gid), i = g.z.findIndex((x) => x.id === id);
+  const tt = both(g.z[i].title);
+  g.z.splice(i, 1);
+  receipt(gid, P(`停了：${tt[0]}`, `Stopped: ${tt[1]}`), u);
+  flash("line");
+  render();
+}
+function scan(gid, id) {
+  const g = G(gid), z = g.z.find((x) => x.id === id);
+  z.busy = true; render();
+  later(2000, () => {
+    const g2 = G(gid), z2 = g2.z.find((x) => x.id === id);
+    settle(gid);
+    if (z2) z2.busy = false;
+    g2.wait.push({ id: "w-r" + ++S.uid, kind: "role1", title: P("又扫到 1 个新职位：E 公司后端，分数 84。投吗？", "Found one more role: backend at E, score 84. Apply?") });
+    turn(gid, { who: "z", card: { kind: "report", text: P("扫完了：1 个新的过 80，放在等你里了。", "Scan done: one new role over 80, waiting on you.") } });
+    flash("blk-wait");
+  });
+}
+function applyRoles(n, wid) {
+  const g = G("job");
+  g.wait = g.wait.filter((x) => x.id !== wid);
+  S.sheet = null;
+  g.z.unshift({ id: "z-apply", title: P(`求职 App 在投 ${n} 个职位`, `The jobs app is applying to ${n} roles`), busy: true });
+  turn("job", { who: "z", text: P(`好，交给求职 App 投这 ${n} 个。投好了告诉你。`, `OK, handing ${n} to the jobs app. I'll tell you when they're in.`) });
+  flash("blk-z");
+  render();
+  later(2200, () => {
+    const g2 = G("job");
+    settle("job");
+    g2.z = g2.z.filter((x) => x.id !== "z-apply");
+    const th = g2.things.find((x) => x.id === "t-apps");
+    if (th) th.stages[1].c += n;
+    g2.applied += n;
+    g2.near = P(`本周投了 ${g2.applied} 家，B 公司周四二面，简历 v3 改完了`, `Applied to ${g2.applied} this week; second interview at B on Thursday; résumé v3 done`);
+    g2.numbers[0].value = `${g2.applied}/10`; g2.numbers[0].spark = [4, 7, 5, g2.applied];
+    g2.record[0].lines.unshift({ z: true, t: P(`求职 App 投了 ${n} 个职位（你点头的）`, `The jobs app applied to ${n} roles (you said yes)`) });
+    const text = P(`投好了 ${n} 个，放进投递 · 已投。投出去的撤不回`, `Applied to ${n}; under Applications · Applied. These can't be taken back`);
+    S.line.job = { text, acts: [] };
+    turn("job", { who: "z", card: { kind: "report", text } });
+    flash("blk-t-apps", "near", "line", "blk-numbers");
+  });
+}
+function waitAct(gid, wid, k) {
+  const g = G(gid), x = g.wait.find((y) => y.id === wid);
+  if (!x) { S.sheet = null; return render(); }
+  const drop = (text) => { const u = snap(gid); G(gid).wait = G(gid).wait.filter((y) => y.id !== wid); S.sheet = null; receipt(gid, text, u); flash("line"); render(); };
+  if (k === "look" && x.kind === "roles") { S.sheet = { kind: "roles", g: gid, w: wid, sel: [0, 1, 2] }; return render(); }
+  if (k === "look" && x.kind === "course") { S.sheet = { kind: "course", g: gid, w: wid }; return render(); }
+  if (k === "all") return applyRoles(3, wid);
+  if (k === "apply1") return applyRoles(1, wid);
+  if (k === "none" && x.kind === "roles") return drop(P("3 个职位都不投", "Skipped all 3 roles"));
+  if (k === "none") return drop(P("两门课都不要", "Neither course"));
+  if (k === "drop") return drop(P("不要了：" + w0(x.title), "Dropped: " + w1(x.title)));
+  if (k === "open") return toast(t("tExt", { x: "GitHub" }));
+  if (k === "no") return drop(P("不建设计文档表", "No table for design docs"));
+  if (k === "yes") {
+    const u = snap(gid), g2 = G(gid);
+    g2.wait = g2.wait.filter((y) => y.id !== wid);
+    g2.things.push({ id: "t-docs", name: P("设计文档", "Design docs"), stages: [{ n: P("草案", "Draft"), c: 8 }, { n: P("在做", "In progress"), c: 4 }, { n: P("做完", "Done"), c: 20 }] });
+    receipt(gid, P("建好了：设计文档表，按草案、在做、做完排", "Made it: a table for design docs, by draft, in progress, done"), u);
+    flash("blk-t-docs", "line");
+    return render();
+  }
+  if (k === "keep") {
+    const u = snap(gid), g2 = G(gid);
+    g2.wait = g2.wait.filter((y) => y.id !== wid);
+    g2.material.unshift({ t: x.found, kind: P("材料", "Material"), z: true });
+    const th = g2.things.find((y) => y.id === "t-mat");
+    if (th) th.stages[1].c += 2;
+    receipt(gid, P(`放进资料：${w0(x.found)}`, `Kept in Material: ${w1(x.found)}`), u);
+    flash("line", "blk-t-mat");
+    return render();
+  }
+}
+const w0 = (v) => both(v)[0], w1 = (v) => both(v)[1];
+function prepare(nx) {
+  nx.preparing = true; nx.ready = [];
+  later(1500, () => {
+    if (!nx.preparing) return;
+    nx.preparing = false;
+    nx.ready = [P("资料里相关的两页", "Two related pages from Material"), P("你上次在这件事上说过的话", "What you said about it last time")];
+    flash("next");
+  });
+}
+function chooseCourse(i) {
+  const g = G("ml"), u = snap("ml"), c = COURSES[+i];
+  g.wait = g.wait.filter((y) => y.kind !== "course");
+  g.things[0].stages[1].c += 1;
+  g.material.unshift({ t: c.t, kind: P("课程", "Course") });
+  S.sheet = null;
+  receipt("ml", P(`放进材料 · 想看：${c.t[0]}`, `Under Material · To read: ${c.t[1]}`), u);
+  flash("line", "blk-t-mat");
+  render();
+}
+function undo(id) {
+  const fn = UNDO.get(id);
+  if (!fn) return;
+  fn(); UNDO.delete(id); S.undone[id] = true;
+  render();
+}
+
+/* ── Talking ── */
+const RX = {
+  applied: /(?:投了|申请了)\s*(.+)$|applied (?:to )?(.+?)\.?$/i,
+  find: /找|搜|find|look for|search/i,
+  progress: /怎么样|进度|how is|how's|progress/i,
+  replied: /回了|回复了|got back|replied/i,
+  stuck: /不懂|不太懂|卡住|stuck|don't get|confus/i,
+  later: /以后|later/i,
+};
+function say(k, text) {
+  text = text.trim();
+  if (!text) return;
+  turn(k, { who: "me", text });
+  S.thinking = k;
+  fig?.setState("think");
+  render();
+  setTimeout(() => { S.thinking = null; fig?.setState("rest"); reply(k, text); render(); }, 650);
+}
+function reply(k, text) {
+  if (k === "overview") return replyOverview(text);
+  if (k.startsWith("desk:")) return replyDesk(k, text);
+  const g = G(k), short = clip(text);
+  let m;
+  if (k === "job" && (m = text.match(RX.applied))) {
+    const who = (m[1] ?? m[2] ?? "").trim() || "A";
+    const u = snap("job"), g2 = G("job");
+    g2.things[0].stages[1].c += 1; g2.applied += 1;
+    g2.near = P(`本周投了 ${g2.applied} 家，B 公司周四二面，简历 v3 改完了`, `Applied to ${g2.applied} this week; second interview at B on Thursday; résumé v3 done`);
+    g2.numbers[0].value = `${g2.applied}/10`;
+    receipt("job", P(`放进投递 · 已投：${who}`, `Under Applications · Applied: ${who}`), u);
+    return flash("line", "blk-t-apps", "near");
+  }
+  if (k === "job" && RX.replied.test(text) && g.others.length) {
+    const u = snap("job"), g2 = G("job");
+    const o = g2.others.shift();
+    g2.mine.unshift({ id: "m" + S.uid, title: P("回 " + o.who[0], "Reply to " + o.who[1]) });
+    receipt("job", P(`${o.who[0]} 回了：从等别人拿掉，你手上多一件「回 ${o.who[0]}」`, `${o.who[1]} got back: off Waiting on others; "Reply to ${o.who[1]}" is now yours`), u);
+    return flash("line", "blk-mine");
+  }
+  if (RX.progress.test(text)) {
+    return turn(k, { who: "z", text: P(`${w0(g.near)}。等你 ${g.wait.length} 件，我手上 ${g.z.length} 件。接着做：${g.next ? w0(g.next.title) : "还没有"}。`, `${w1(g.near)}. ${g.wait.length} waiting on you, ${g.z.length} with me. Next up: ${g.next ? w1(g.next.title) : "nothing yet"}.`) });
+  }
+  if (k === "ml" && RX.stuck.test(text)) {
+    const id = "zw" + ++S.uid;
+    g.z.unshift({ id, title: P(`写讲解：${short}`, `Writing an explainer: ${short}`), busy: true });
+    turn(k, { who: "z", text: P("我写一页讲它，好了放进接着做的「已备好」。", "I'll write a page on it and put it under Ready in Next up.") });
+    flash("blk-z");
+    later(2000, () => {
+      const g2 = G("ml");
+      settle("ml");
+      g2.z = g2.z.filter((x) => x.id !== id);
+      if (g2.next) { g2.next.ready = [...(g2.next.ready ?? []), P(`一页讲「${short}」的讲解`, `A page explaining "${short}"`)]; }
+      g2.material.unshift({ t: P(`讲解：${short}`, `Explainer: ${short}`), kind: P("讲解", "Explainer"), z: true });
+      turn("ml", { who: "z", card: { kind: "report", text: P(`写好了：「${short}」的讲解，在接着做的「已备好」里，也在资料里。`, `Done: an explainer on "${short}", under Ready in Next up and in Material.`) } });
+      flash("next");
+    });
+    return;
+  }
+  if (RX.find.test(text)) {
+    const id = "zf" + ++S.uid;
+    g.z.unshift({ id, title: P(`找：${short}`, `Looking for: ${short}`), busy: true });
+    turn(k, { who: "z", text: P("好，我去找，找到放在等你里。", "On it. What I find will wait on you.") });
+    flash("blk-z");
+    later(2200, () => {
+      const g2 = G(k);
+      settle(k);
+      g2.z = g2.z.filter((x) => x.id !== id);
+      g2.wait.push({ id: "wf" + S.uid, kind: "found", found: P(`${short}（2 个）`, `${short} (2)`), title: P(`找到 2 个，和「${short}」有关。放进资料？`, `Found 2 for "${short}". Keep them in Material?`) });
+      turn(k, { who: "z", card: { kind: "report", text: P(`找好了：2 个和「${short}」有关的，放在等你里了。`, `Done: 2 results for "${short}", waiting on you.`) } });
+      flash("blk-wait");
+    });
+    return;
+  }
+  if (RX.later.test(text)) {
+    const u = snap(k), item = text.replace(/^(把|put)\s*/i, "").replace(/\s*(放进以后|under later)\s*$/i, "") || text;
+    G(k).later.push([item, item]);
+    receipt(k, P(`放进以后：${item}`, `Under Later: ${item}`), u);
+    return flash("line", "blk-later", "path");
+  }
+  const u = snap(k);
+  G(k).mine.unshift({ id: "m" + S.uid, title: [text, text] });
+  receipt(k, P(`放进你手上：「${text}」`, `Put under Yours: "${text}"`), u);
+  flash("line", "blk-mine");
+}
+const GOAL_RX = { job: /求职|找工作|job/i, ml: /机器学习|学习|machine|\bML\b/i, zirma: /zirma/i };
+function replyOverview(text) {
+  if (/先做哪|what first|which first/i.test(text)) {
+    return turn("overview", { who: "z", text: P("先回求职那 3 个职位，有一个周五截止。然后照节奏，今晚 8 点学机器学习：接着做已经备好了。", "First the 3 roles in the job search: one closes Friday. Then, on rhythm, machine learning at 8 tonight: Next up is ready."), acts: [{ label: P("去求职", "Go to the job search"), act: "go", arg: "goal:job" }, { label: P("去学机器学习", "Go to machine learning"), act: "go", arg: "goal:ml" }] });
+  }
+  const gid = Object.keys(GOAL_RX).find((k) => GOAL_RX[k].test(text));
+  if (gid) return putInto(gid, text);
+  turn("overview", { who: "z", card: { kind: "ask", ask: "put" + ++S.uid, text: P("放进哪个目标？", "Which goal does it go in?"), acts: Object.values(S.goals).map((g) => ({ label: g.name, act: "put", arg: `${g.id}|${S.uid}|${encodeURIComponent(text)}` })) } });
+}
+function putInto(gid, text, ask) {
+  const item = text.replace(/^(给|在)?\s*(求职|学机器学习|机器学习|做 ?zirma)\s*(里)?\s*(加一件|加)?\s*[:：,，]?\s*/i, "").replace(/^add (this )?to (the )?(job search|machine learning|zirma)\s*[:：,]?\s*/i, "") || text;
+  const g = G(gid), u = snap(gid);
+  G(gid).mine.unshift({ id: "m" + ++S.uid, title: [item, item] });
+  S.last[gid] = u;
+  S.line[gid] = { text: P(`从总览放进来的：「${item}」`, `Put here from the overview: "${item}"`), undo: u, acts: [] };
+  if (ask) S.answered[ask] = g.name;
+  turn("overview", { who: "z", card: { kind: "receipt", gid, undo: u, text: P(`放进${g.name[0]} · 你手上：「${item}」`, `Under ${g.name[1]} · Yours: "${item}"`), acts: [{ label: P("去看看", "Take me there"), act: "go", arg: "goal:" + gid }] } });
+  flash("ov-" + gid);
+}
+function replyDesk(k, text) {
+  if (k === "desk:job-b" && /开始|go\b|ask/i.test(text)) return turn(k, { who: "z", text: P("第一道：说说你处理过的最难的一次线上问题，你是怎么一步步定位的？", "First one: tell me about the hardest production issue you handled. How did you narrow it down, step by step?") });
+  if (k === "desk:z-draft") return turn(k, { who: "z", text: P("先看第 1 条（名字）和第 7 条（通知页什么时候去掉）：它们决定第一刀做多大。", "Start with #1 (the name) and #7 (when the inbox goes): they decide how big the first slice is.") });
+  turn(k, { who: "z", text: P("（原型里这一页的对话不接模型。在 App 里，这里就是笔记页旁边的那个 Zirma：问、讲、放进这一页。）", "(This page's conversation isn't wired to a model in the prototype. In the app it is the Zirma beside a notes page: ask, explain, put it on the page.)") });
+}
+
+/* ── Wiring ── */
+document.addEventListener("click", (e) => {
+  const el = e.target.closest("[data-act]");
+  if (!el) {
+    if (S.panel === "open" && $("ws").clientWidth <= 900 && e.target.closest("#main")) { S.panel = "closed"; render(); }
+    return;
+  }
+  const a = el.dataset.act, arg = el.dataset.arg ?? "";
+  if ((a === "sheetBack" || a === "drawerClose") && e.target !== el) return;
+  if (a === "roleSel") return;
+  e.preventDefault();
+  const [x, y, z] = arg.split("|");
+  switch (a) {
+    case "go": return go(arg);
+    case "tab": S.tab = arg; return render();
+    case "panel": S.panel = S.panel === "open" ? "closed" : "open"; return render();
+    case "panelClose": S.panel = "closed"; return render();
+    case "drawer": S.drawer = true; return render();
+    case "drawerClose": S.drawer = false; return render();
+    case "toast": return toast(t(arg));
+    case "ext": return toast(t("tExt", { x: arg }));
+    case "core": S.sheet = { kind: "core", g: arg }; return render();
+    case "board": S.sheet = { kind: "board", g: x, th: y }; return render();
+    case "sheetClose": case "sheetBack": S.sheet = null; return render();
+    case "start": return start(arg);
+    case "doneNext": return doneNext(arg);
+    case "stopHere": { const g = G(arg); receipt(arg, P(`停在这：下次还是「${w0(g.next.title)}」`, `Stopped here: next time it's still "${w1(g.next.title)}"`), null); flash("line"); return render(); }
+    case "swap": S.sheet = { kind: "swap", g: arg }; return render();
+    case "swapTo": return swapTo(arg);
+    case "wait": return waitAct(x, y, z);
+    case "applySel": return applyRoles(S.sheet.sel.length, S.sheet.w);
+    case "course": return chooseCourse(arg);
+    case "tick": return tick(x, y);
+    case "stopZ": return stopZ(x, y);
+    case "scan": return scan(x, y);
+    case "openItem": { const it = G(x).mine.find((m) => m.id === y); if (it?.door?.desk) return go("desk:" + it.door.desk); return toast(t("tExt", { x: w(it?.title) })); }
+    case "undo": return undo(arg);
+    case "unline": delete S.line[arg]; return render();
+    case "wrap": { const gid = DESKS[S.desk].goal; return go("goal:" + gid); }
+    case "guess": return guess(arg);
+    case "editNear": S.sheet = { kind: "near", g: arg }; return render();
+    case "editNext": S.sheet = { kind: "nextEdit", g: arg }; return render();
+    case "saveSheet": {
+      const v = $("sheetField").value.trim(), s = S.sheet, g = G(s.g);
+      if (v) { if (s.kind === "near") g.near = [v, v]; else if (g.next) g.next.title = [v, v]; flash(s.kind === "near" ? "near" : "next"); }
+      S.sheet = null; return render();
+    }
+    case "put": { const c = S.convs.overview.findLast((t2) => t2.card?.kind === "ask"); putInto(x, decodeURIComponent(z), c?.card.ask); return render(); }
+    case "sugg": return say(ctx(), w(SUGG[ctx()][+arg]));
+    case "lang": L = arg; return render();
+    case "layout": layout = arg; return render();
+    case "scheme": scheme = arg; document.documentElement.dataset.scheme = scheme; fig?.setDark(scheme === "dark"); bubbleFig?.setDark(scheme === "dark"); return render();
+    case "size": size = arg; S.panel = size === "wide" ? "open" : "closed"; S.drawer = false; return render();
+    case "reset": { const keep = { view: S.view, goal: S.goal }; S = seed(); UNDO.clear(); Object.assign(S, keep.view === "desk" ? {} : keep); return render(); }
+  }
+});
+document.addEventListener("change", (e) => {
+  const el = e.target.closest('[data-act="roleSel"]');
+  if (!el || !S.sheet) return;
+  const i = +el.dataset.arg, sel = new Set(S.sheet.sel);
+  if (el.checked) sel.add(i); else sel.delete(i);
+  S.sheet.sel = [...sel].sort();
+  render();
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && (S.sheet || S.drawer)) { S.sheet = null; S.drawer = false; render(); }
+});
+const input = $("input");
+input.addEventListener("input", () => { input.style.height = "auto"; input.style.height = Math.min(input.scrollHeight, 140) + "px"; });
+input.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("composer").requestSubmit(); } });
+$("composer").addEventListener("submit", (e) => { e.preventDefault(); const v = input.value; input.value = ""; input.style.height = "auto"; say(ctx(), v); });
+
+const at = params.get("at");
+if (at && (at === "overview" || at.startsWith("goal:") || at.startsWith("desk:"))) {
+  if (at.startsWith("desk:")) S.visit = at.slice(5);
+  go(at);
+}
+if (["now", "material", "record"].includes(params.get("tab"))) S.tab = params.get("tab");
+if (params.get("panel") === "closed") S.panel = "closed";
+render();
+fig = createFigure($("fig"), { width: 5.6, small: true, dark: scheme === "dark" });
+bubbleFig = createFigure(document.querySelector(".figb"), { width: 5.6, small: true, dark: scheme === "dark" });
+</script>
+</body>
+</html>

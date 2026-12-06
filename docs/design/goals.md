@@ -12,6 +12,7 @@
 > 原型：`prototype/goals.html`（定目标、**聊清楚和核心**、世界观、选走法和路线、书桌、倒计时、收尾、记录和热力图；中英文；深浅色；只看电脑宽度，手机布局不再跟着改）。
 > 依据：`docs/ARCHITECTURE.md` 第 1 节「人始终在控制，agent 只是帮手」；`docs/design/in-control.md`；`docs/research/workspace-capabilities.md`；`docs/design/notes.md`、`attention.md`、`dev-terminal-browser.md`；`packages/ui/src/views/dev/BrowserPane.tsx`、`packages/desktop/src/browser.ts`；pi-web-robin 的 Learning Hub、研究台、练题文档；James Clear《原子习惯》的四步回路。
 > 标记：**【已定】** 你说过的；**【事实】** 读代码或文档核实过；**【没核实】** 凭已有了解写的，动手前要查。没有标记的都是本草案的【建议】。
+> **2026-12-05：要重想。** 你说目标模式得重新想。初心是旁边有一个 agent：帮你快速找到靠谱的学习材料，学习卡住时能问、能得到解答和辅助，降低学东西的成本；要做的事放在一个地方，不散在聊天里，你对自己、对目标、对 agent 的辅助都有掌控（`docs/ARCHITECTURE.md` 第 1 节，2026-12-05）。下面的方案照这一条重新审一遍再往下做，G4 以后先停。T1、T2（对话绑在目标上）是内核，不受影响。新方案 [one-place.md](one-place.md) 同日批准：页面结构由它取代，留下的见它的第 11 节。桌面（架子、文件夹、组件）见 [workbench.md](workbench.md)，2026-12-06 批准。
 
 ## 这个产品相信什么
 
@@ -579,7 +580,7 @@ Zirma 在这一页做五个动作：**查**（去搜）、**讲**（用大白话
 - 播客、周报这类订阅来的东西：它们不是目标。
 - 多人、排行、积分、连胜。
 - 分享一个目标的文件夹。
-- 可以随便拼的版面。
+- 可以随便拖、随便拉大小的自由画布。（2026-12-06 改口；原来写的是「可以随便拼的版面」。在三个固定的位置里放组件可以，见 [workbench.md](workbench.md) 第 4.2 节。）
 
 ## 8. 已定的和要你决定的
 

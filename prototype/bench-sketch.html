@@ -1,0 +1,381 @@
+<!doctype html>
+<!--
+  Zirma: a goal's workbench, a sketch (2026-12-05) for rethinking docs/design/one-place.md §4.
+  The first two layouts (List, Brief in one-place.html) read like reports you look at before going to work.
+  This one is the place of work itself: simple, one main thing, and it should feel like a bench.
+    Open    a goal opens where you stopped: the page you were on is in the middle, at the stop mark, with one
+            line from Zirma above it (last time, and what comes next). There is no Start button.
+    Left    is yours: the goal, the few things to do (click one to put it on the bench, tick it when done) and
+            the material. Clicking the goal's name shows the whole picture (route, this week) as a page.
+    Right   is Zirma's: what it waits on you for (pinned on top), what it is doing, and the conversation.
+    Leave   and Zirma notes where you stopped; come back and the line above the page says so.
+    Rest    the record, tables and the whole picture are pages opened from the left, not blocks on a dashboard.
+  A sketch: Chinese only, wide only, one goal. To be folded into one-place.html if the direction is right.
+-->
+<html lang="zh-CN" data-theme="paper" data-scheme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zirma：工作台（草图）</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="tokens.css">
+<style>
+:root { --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Segoe UI", sans-serif; --mono: "SF Mono", ui-monospace, Menlo, monospace; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { height: 100dvh; display: flex; flex-direction: column; background: var(--paper); color: var(--ink); font: 15px/1.6 var(--sans); overflow: hidden; -webkit-font-smoothing: antialiased; }
+button, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; border: 0; background: none; padding: 0; text-align: inherit; }
+svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+:focus-visible { outline: 2px solid var(--alf); outline-offset: 2px; }
+.muted { color: var(--muted); }
+.dia { display: inline-block; flex: none; width: 7px; height: 7px; background: var(--alf); transform: rotate(45deg); border-radius: 1px; }
+.dot { flex: none; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--k-solid); }
+.count { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--warm); color: var(--raise); font: 600 .6875rem/1 var(--mono); }
+
+.proto { flex: none; display: flex; align-items: center; gap: 4px; padding: 6px 10px; background: var(--ink); color: var(--bg); font-size: 12px; white-space: nowrap; overflow-x: auto; scrollbar-width: none; }
+.proto b { padding: 0 6px; }
+.proto .lab { padding: 0 4px 0 10px; opacity: .6; }
+.proto button, .proto a { padding: 2px 8px; border-radius: 6px; color: var(--bg); opacity: .75; text-decoration: none; }
+.proto button[aria-pressed="true"] { opacity: 1; background: color-mix(in oklch, var(--bg) 18%, transparent); }
+
+.ws { position: relative; flex: 1; min-height: 0; display: flex; overflow: hidden; background: var(--bg); --dot: color-mix(in oklch, var(--muted) 28%, transparent); --pw: 360px; }
+
+/* Left: yours */
+.side { flex: none; width: 232px; display: flex; flex-direction: column; gap: 2px; padding: 10px 8px; background: var(--paper); border-right: 1px solid var(--line-soft); overflow-y: auto; }
+.side h3 { margin: 12px 8px 4px; color: var(--muted); font-size: .75rem; font-weight: 500; }
+.node { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 28px; padding: 3px 8px; border-radius: 7px; color: var(--copy); font-size: .875rem; }
+.node:hover { background: var(--wash); }
+.node[aria-current="true"] { background: var(--wash); color: var(--ink); font-weight: 600; }
+.node > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.node svg.i { width: 14px; height: 14px; color: var(--muted); }
+.node .n { flex: none; margin-left: auto; color: var(--muted); font-size: .75rem; font-weight: 400; font-style: normal; }
+.node .n.count { color: var(--raise); font: 600 .6875rem/1 var(--mono); }
+.node .new { flex: none; margin-left: auto; font-style: normal; padding: 0 6px; border-radius: 8px; background: var(--alf-soft); color: var(--alf); font-size: .6875rem; font-weight: 500; }
+.node.back { color: var(--muted); }
+.ghd { display: block; width: 100%; margin: 2px 0 4px; padding: 8px; border-radius: 9px; }
+.ghd:hover, .ghd[aria-current="true"] { background: var(--wash); }
+.ghd .gn { display: flex; align-items: center; gap: 8px; color: var(--ink); font-size: .9375rem; font-weight: 650; }
+.ghd .gs { display: block; margin: 2px 0 8px; color: var(--copy); font-size: .8125rem; line-height: 1.45; }
+.segs { display: flex; gap: 3px; }
+.segs i { flex: 1; height: 4px; border-radius: 2px; background: var(--line); }
+.segs i[data-s="done"] { background: var(--muted); }
+.segs i[data-s="here"] { background: var(--alf-solid); }
+.ghd .gp { display: block; margin-top: 6px; color: var(--muted); font-size: .6875rem; }
+.trow { display: flex; align-items: center; border-radius: 7px; }
+.trow:hover, .trow[aria-current="true"] { background: var(--wash); }
+.tk { flex: none; display: grid; place-items: center; width: 30px; height: 28px; }
+.tk::before { content: ""; width: 14px; height: 14px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--line); transition: box-shadow .15s, background-color .15s; }
+.tk:hover::before { box-shadow: inset 0 0 0 1.5px var(--alf); background: var(--alf-soft); }
+.tt { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; min-height: 28px; padding: 3px 8px 3px 0; color: var(--copy); font-size: .875rem; }
+.tt span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tt svg.i { width: 12px; height: 12px; color: var(--muted); }
+.trow[aria-current="true"] .tt { color: var(--ink); font-weight: 600; }
+
+/* Middle: the work */
+.main { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.main::before { content: ""; position: absolute; inset: 0; pointer-events: none; background-image: radial-gradient(circle at 1px 1px, var(--dot) 1px, transparent 1.4px); background-size: 24px 24px; background-position: 11px 11px; }
+.ptop { position: relative; flex: none; display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 12px 0 20px; }
+.crumb { flex: 1; min-width: 0; color: var(--muted); font-size: .8125rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.talk { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 14px; color: var(--copy); font-size: .8125rem; }
+.talk:hover, .talk[aria-pressed="true"] { background: var(--wash); }
+.scroll { position: relative; flex: 1; min-height: 0; overflow-y: auto; }
+.text { max-width: 720px; margin: 0 auto; padding: 6px 40px 120px; }
+.note { display: flex; align-items: flex-start; gap: 10px; margin: 0 0 22px; padding: 9px 8px 9px 12px; border-radius: 10px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line-soft); color: var(--copy); font-size: .875rem; }
+.note .dia { margin-top: 8px; }
+.note p { flex: 1; min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.note b { color: var(--ink); font-weight: 600; }
+.lite { flex: none; display: inline-flex; align-items: center; height: 24px; padding: 0 8px; border-radius: 12px; color: var(--muted); font-size: .75rem; white-space: nowrap; }
+.lite:hover { background: var(--wash); color: var(--ink); }
+.doc h1 { margin: 0 0 14px; font-size: 1.75rem; line-height: 1.25; font-weight: 650; letter-spacing: -.01em; overflow-wrap: anywhere; }
+.doc h2 { margin: 22px 0 6px; font-size: 1.0625rem; font-weight: 650; }
+.doc p { margin: 0 0 10px; overflow-wrap: anywhere; }
+.doc ul { margin: 0 0 10px; padding-left: 22px; }
+.doc .lead { color: var(--copy); font-size: 1.0625rem; }
+.zw { margin: 6px 0 12px; padding: 8px 12px; border-left: 3px solid color-mix(in oklch, var(--alf) 45%, transparent); border-radius: 0 8px 8px 0; background: var(--alf-soft); color: var(--copy); }
+.zw .tag { display: flex; align-items: center; gap: 6px; color: var(--alf); font-size: .75rem; }
+.zw .tag .dia { width: 6px; height: 6px; }
+.stopmark { display: flex; align-items: center; gap: 10px; margin: 14px 0; color: var(--alf); font-size: .75rem; }
+.stopmark::before, .stopmark::after { content: ""; flex: 1; height: 1px; background: color-mix(in oklch, var(--alf) 35%, transparent); }
+.media { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 0 0 14px; padding: 12px 14px; border-radius: 12px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line-soft); }
+.media .ml { flex: 1 1 220px; min-width: 0; }
+.media .bar { display: block; height: 4px; margin: 6px 0 4px; border-radius: 2px; background: var(--line-soft); overflow: hidden; }
+.media .bar i { display: block; height: 100%; border-radius: 2px; background: var(--alf); }
+.media small { color: var(--muted); font-size: .75rem; }
+.btn { display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 10px; border-radius: 13px; background: var(--wash); color: var(--ink); font-size: .8125rem; white-space: nowrap; }
+.btn:hover { background: color-mix(in oklch, var(--ink) 10%, var(--wash)); }
+.btn.pri { background: var(--alf-soft); color: var(--alf); }
+.btn svg.i { width: 13px; height: 13px; }
+.board { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.col { min-width: 0; padding: 8px; border-radius: 12px; box-shadow: inset 0 0 0 1px var(--line-soft); }
+.col h6 { margin: 0 0 6px; display: flex; justify-content: space-between; color: var(--muted); font-size: .75rem; font-weight: 500; }
+.col div { margin-bottom: 4px; padding: 5px 8px; border-radius: 8px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line-soft); font-size: .8125rem; overflow-wrap: anywhere; }
+.rline { display: flex; align-items: baseline; gap: 10px; padding: 3px 0; color: var(--copy); font-size: .875rem; }
+.rline .pt { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--line); transform: translateY(-2px); }
+.rline .dia { width: 6px; height: 6px; transform: translateY(-2px) rotate(45deg); }
+.rh3 { margin: 14px 0 4px; color: var(--muted); font-size: .75rem; font-weight: 500; }
+/* The whole picture, as a page */
+.path { list-style: none; margin: 18px 0 22px; padding: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+.pn { position: relative; min-width: 0; padding: 24px 6px 0; text-align: center; color: var(--muted); font-size: .75rem; line-height: 1.45; }
+.pn::before, .pn::after { content: ""; position: absolute; top: 7px; height: 2px; background: var(--line); }
+.pn::before { left: 0; right: 50%; }
+.pn::after { left: 50%; right: 0; }
+.pn:first-child::before, .pn:last-child::after { display: none; }
+.pn[data-s="done"]::before, .pn[data-s="done"]::after, .pn[data-s="here"]::before { background: var(--muted); }
+.pd { position: absolute; top: 1px; left: 50%; z-index: 1; width: 14px; height: 14px; margin-left: -7px; border-radius: 50%; background: var(--bg); box-shadow: inset 0 0 0 2px var(--line); }
+.pn[data-s="done"] .pd { background: var(--muted); box-shadow: none; }
+.pn[data-s="here"] .pd { background: var(--alf-solid); box-shadow: 0 0 0 4px var(--alf-soft); }
+.pn[data-s="goal"] .pd { box-shadow: inset 0 0 0 2px var(--ink); }
+.pn[data-s="goal"] .pd::after { content: ""; position: absolute; inset: 4.5px; border-radius: 50%; background: var(--ink); }
+.pn span { display: block; overflow-wrap: anywhere; }
+.pn[data-s="here"] .pt, .pn[data-s="goal"] .pt { color: var(--ink); font-weight: 600; }
+.pn .ph { color: var(--alf); font-size: .6875rem; }
+.week { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.wds { display: flex; gap: 4px; }
+.wd { display: grid; justify-items: center; align-content: start; gap: 3px; width: 22px; color: var(--muted); font-size: .6875rem; line-height: 1.3; }
+.wd i { width: 10px; height: 10px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--line); }
+.wd[data-s=""] i { width: 4px; height: 4px; margin: 3px; background: var(--line); box-shadow: none; }
+.wd[data-s="done"] i { background: var(--ok); box-shadow: none; }
+.wd[data-s="plan"] i { box-shadow: inset 0 0 0 1.5px var(--copy); }
+.wd[data-today] span { color: var(--now); font-weight: 700; }
+.week b { font: 600 .8125rem var(--mono); }
+/* Overview */
+.ovrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 14px; width: 100%; padding: 12px 4px; border-top: 1px solid var(--line-soft); }
+.ovrow:hover .nm { color: var(--alf); }
+.ovrow .nm { min-width: 0; display: flex; align-items: center; gap: 8px; font-weight: 650; }
+.ovrow .nr { grid-column: 1 / -1; min-width: 0; color: var(--copy); font-size: .875rem; overflow-wrap: anywhere; }
+.ovrow .nr b { color: var(--ink); font-weight: 600; }
+
+/* Right: Zirma's */
+.panel { position: relative; flex: none; width: var(--pw); display: flex; flex-direction: column; min-height: 0; background: var(--bg); border-left: 1px solid var(--line-soft); }
+.ws[data-panel="closed"] .panel { display: none; }
+.panel::before { content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none; background: color-mix(in oklab, var(--line-soft) 45%, transparent);
+  --iso: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='41.569' height='24'%3E%3Cpath d='M0 0V24M20.785 0V24M41.569 0V24M0 0L41.569 24M0 24L41.569 0' fill='none' stroke='%23000'/%3E%3C/svg%3E");
+  -webkit-mask: var(--iso) 0 0 / 41.569px 24px repeat; mask: var(--iso) 0 0 / 41.569px 24px repeat; }
+.panel > * { position: relative; z-index: 1; }
+.phead { flex: none; display: flex; align-items: center; gap: 10px; padding: 10px 14px 6px 18px; }
+.fig { display: block; width: 30px; height: 30px; flex: none; }
+.who { flex: 1; min-width: 0; line-height: 1.3; }
+.who b { display: block; font-weight: 600; }
+.who .on { color: var(--muted); font-size: .75rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pins { flex: none; padding: 2px 14px 0; }
+.pins h4 { display: flex; align-items: center; gap: 6px; margin: 8px 4px 6px; color: var(--copy); font-size: .8125rem; font-weight: 600; }
+.pc { margin-bottom: 8px; padding: 10px 12px; border-radius: 12px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line-soft); font-size: .875rem; }
+.pc .from { display: flex; align-items: center; gap: 6px; margin-bottom: 2px; color: var(--muted); font-size: .75rem; }
+.pc .acts, .tacts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.opt { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line-soft); }
+.opt span { flex: 1 1 150px; min-width: 0; }
+.opt small { display: block; color: var(--muted); font-size: .75rem; }
+.turns { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding: 10px 18px 12px; }
+.turns > :first-child { margin-top: auto; }
+.turn { min-width: 0; overflow-wrap: anywhere; }
+.turn.me { align-self: flex-end; max-width: 88%; padding: 6px 12px; border-radius: 14px; background: var(--wash); color: var(--copy); }
+.turn.r { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; color: var(--copy); font-size: .875rem; }
+.turn.r .dia { transform: translateY(-1px) rotate(45deg); }
+.turn.r span { flex: 1 1 180px; min-width: 0; }
+.composer { flex: none; display: flex; align-items: flex-end; gap: 6px; margin: 8px 12px 14px; padding: 8px 8px 8px 12px; border-radius: 16px; background: var(--raise); box-shadow: 0 1px 2px #0000000a, inset 0 0 0 1px var(--line); }
+textarea { flex: 1; min-width: 0; min-height: 24px; max-height: 120px; resize: none; border: 0; outline: none; background: none; padding: 2px 0; line-height: 1.5; }
+textarea::placeholder { color: var(--muted); }
+.send { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 14px; background: var(--alf-solid); color: var(--on-alf); }
+.toast { position: absolute; left: 50%; bottom: 22px; z-index: 50; transform: translateX(-50%); padding: 8px 14px; border-radius: 12px; background: var(--ink); color: var(--bg); font-size: .8125rem; }
+</style>
+</head>
+<body>
+<div class="proto" id="proto"></div>
+<div class="ws" id="ws" data-panel="open">
+  <nav class="side" id="side"></nav>
+  <div class="main">
+    <div class="ptop" id="ptop"></div>
+    <div class="scroll" id="scroll"><div class="text" id="view"></div></div>
+  </div>
+  <section class="panel">
+    <div class="phead"><svg viewBox="0 0 120 120" class="fig" id="fig" aria-hidden="true"></svg><div class="who"><b>Zirma</b><div class="on" id="on"></div></div></div>
+    <div class="pins" id="pins"></div>
+    <div class="turns" id="turns"></div>
+    <form class="composer" id="composer"><textarea id="input" rows="1"></textarea><button class="send" type="submit" aria-label="发送"><svg class="i" viewBox="0 0 16 16"><path d="M8 13V3M3.5 7.5L8 3l4.5 4.5"/></svg></button></form>
+  </section>
+  <div id="toast"></div>
+</div>
+
+<script type="module">
+import { createFigure } from "./figure.js";
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const I = {
+  back: '<svg class="i" viewBox="0 0 16 16"><path d="M10 3.5L5.5 8 10 12.5"/></svg>',
+  page: '<svg class="i" viewBox="0 0 16 16"><path d="M4 2.5h5l3 3v8H4z"/><path d="M9 2.5v3h3"/></svg>',
+  grid: '<svg class="i" viewBox="0 0 16 16"><rect x="2.5" y="3" width="11" height="10" rx="1.5"/><path d="M2.5 6.5h11M6.5 6.5V13"/></svg>',
+  clock: '<svg class="i" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="M8 5v3.2l2 1.3"/></svg>',
+  ext: '<svg class="i" viewBox="0 0 16 16"><path d="M6.5 3.5h-3v9h9v-3"/><path d="M9 2.5h4.5V7M13.5 2.5L7.5 8.5"/></svg>',
+};
+let scheme = "light";
+
+const PAGES = {
+  p34: { title: "§3.4 反向传播", stop: 1, body: [
+    { p: "前向传播把输入一层一层算到输出，得到损失。反向传播回答的是另一个问题：每个参数动一点，损失会变多少。" },
+    { p: "关键是链式法则：如果 y 依赖 u，u 依赖 x，那么 dy/dx = dy/du · du/dx。网络里每一层都是这样一环套一环。" },
+    { z: "把它想成往回传话：最后一层先算出「损失对我有多敏感」，乘上自己那一环，交给前一层。每一层只做一次乘法，所以从后往前算最省。", tag: "Zirma 写的讲解 · 你昨天问的" },
+    { h: "习题" },
+    { li: ["3.4.1 对一个两层的网络，手写出每个参数的梯度。", "3.4.2 把激活函数换成 ReLU，再写一遍。"] },
+  ] },
+  ex: { title: "第 3 章习题", body: [{ p: "3.1 到 3.3 的六道题。3.4 的两道在那一节的页里。" }, { li: ["3.1.1 手算一次前向传播", "3.2.1 画出两层网络的计算图", "3.3.2 交叉熵对输出的导数"] }] },
+  v2: { title: "回看第 2 讲", body: [{ media: { label: "第 2 讲：梯度下降", at: "18:40", len: "52:10", pct: 36 } }, { h: "看的时候记的" }, { p: "学习率太大会来回跳，太小走得慢。" }] },
+  chain: { title: "讲解：链式法则", body: [{ p: "一句话：一层套一层的函数，总的变化率等于每一环变化率的乘积。" }, { p: "为什么会有它：网络是很多层函数套在一起的。想知道最里面的一个参数怎么影响最外面的损失，只能一环一环乘过去。" }, { p: "现在在哪用：所有深度学习框架的自动求导，做的就是这件事。" }] },
+  gd: { title: "讲解：梯度下降", body: [{ p: "一句话：顺着损失下降最快的方向，每次走一小步。" }] },
+  q: { title: "卡住的问题", body: [{ li: ["为什么要从后往前算？（已答，在 §3.4 里）", "梯度消失是怎么回事？", "批量大小怎么选？"] }] },
+};
+const seed = () => ({
+  view: "goal", on: "p34", panel: "open", sat: false, wrapped: false, looked: false, toast: null, n: 0,
+  note: { last: "周四晚", was: "读到第二段，链式法则还没通", next: "读完这一节，做后面两道习题" },
+  todo: [{ id: "p34", title: "§3.4 反向传播" }, { id: "ex", title: "第 3 章习题" }, { id: "v2", title: "回看第 2 讲", ext: true }],
+  mat: [{ id: "chain", title: "讲解：链式法则", fresh: true }, { id: "gd", title: "讲解：梯度下降" }, { id: "q", title: "卡住的问题", n: 3 }, { id: "tbl", title: "材料", n: 10, table: true }, { id: "rec", title: "记录", rec: true }],
+  stages: [["在看", ["课程第 3 讲", "书的第 3 章"]], ["想看", ["课程第 4 讲", "课程第 5 讲", "一篇讲 Adam 的文章", "一个讲反向传播的动画视频", "书的第 6 章"]], ["看完", ["课程第 1 讲", "课程第 2 讲", "给我讲讲这个领域"]]],
+  wait: true,
+  turns: [{ who: "me", text: "链式法则那里我还是不太懂" }, { who: "z", text: "我写了一段讲它，放在你停下的地方下面了。" }],
+  week: ["", "done", "done", "done", "", "plan", "plan"], weekCount: "3/4",
+  undo: null,
+});
+let S = seed();
+
+function render() {
+  document.documentElement.dataset.scheme = scheme;
+  $("ws").dataset.panel = S.panel;
+  $("proto").innerHTML = `<b>Zirma · 工作台（草图）</b><span class="lab">外观</span><button aria-pressed="${scheme === "light"}" data-act="scheme" data-arg="light">浅</button><button aria-pressed="${scheme === "dark"}" data-act="scheme" data-arg="dark">深</button><span class="lab"></span><button data-act="reset">重来</button><a href="one-place.html?at=goal:ml">上一版（简报）</a>`;
+  $("side").innerHTML = S.view === "ov" ? sideOv() : sideGoal();
+  const title = S.view === "ov" ? "目标" : `学机器学习 › ${esc(S.on === "brief" ? "全貌" : S.on === "tbl" ? "材料" : S.on === "rec" ? "记录" : PAGES[S.on]?.title ?? S.todo.find((x) => x.id === S.on)?.title ?? "")}`;
+  $("ptop").innerHTML = `<div class="crumb">${title}</div><button class="talk" data-act="panel" aria-pressed="${S.panel === "open"}"><span class="dia"></span>Zirma</button>`;
+  const sc = $("scroll"), key = S.view + S.on, top = sc.scrollTop;
+  $("view").innerHTML = S.view === "ov" ? vOv() : vBench();
+  sc.scrollTop = render.key === key ? top : 0; render.key = key;
+  $("on").textContent = S.view === "ov" ? "没绑在哪个目标上" : "每周一找新材料 · 下次 12 月 8 日";
+  $("pins").innerHTML = pinsHTML();
+  const tu = $("turns");
+  tu.innerHTML = (S.view === "ov" ? [{ who: "z", text: "早上好。最急的是求职那 3 个新职位：有一个周五截止。" }] : S.turns).map(turnHTML).join("");
+  tu.scrollTop = tu.scrollHeight;
+  $("input").placeholder = "说一句，或者交给 Zirma 一件事";
+  $("toast").innerHTML = S.toast ? `<div class="toast" role="status">${esc(S.toast)}</div>` : "";
+}
+function toast(text) { S.toast = text; render(); clearTimeout(toast.t); toast.t = setTimeout(() => { S.toast = null; render(); }, 2200); }
+
+/* Left */
+function sideGoal() {
+  const cur = (id) => (S.on === id ? ' aria-current="true"' : "");
+  let h = `<button class="node back" data-act="ov">${I.back}<span>目标</span></button>`;
+  h += `<button class="ghd" data-act="on" data-arg="brief"${cur("brief")}><span class="gn"><i class="dot" data-k="violet"></i>学机器学习</span><span class="gs">半年后能自己训一个小模型</span>`
+    + `<span class="segs"><i data-s="done"></i><i data-s="here"></i><i></i><i></i><i></i></span><span class="gp">在第 3 章 · 第 6 周，共 26 周</span></button>`;
+  h += `<h3>要做的</h3>` + S.todo.map((x) => `<div class="trow"${cur(x.id)}><button class="tk" data-act="tick" data-arg="${x.id}" aria-label="做完了"></button><button class="tt" data-act="on" data-arg="${x.id}"><span>${esc(x.title)}</span>${x.ext ? I.ext : ""}</button></div>`).join("");
+  h += `<h3>资料</h3>` + S.mat.map((x) => `<button class="node" data-act="on" data-arg="${x.id}"${cur(x.id)}>${x.table ? I.grid : x.rec ? I.clock : I.page}<span>${esc(x.title)}</span>${x.fresh ? '<em class="new">新</em>' : x.n ? `<em class="n">${x.n}</em>` : ""}</button>`).join("");
+  return h;
+}
+function sideOv() {
+  return `<h3>目标</h3><button class="node" data-act="goal"><i class="dot" data-k="violet"></i><span>学机器学习</span>${S.wait ? '<em class="n count">1</em>' : ""}</button>`
+    + `<button class="node" data-act="only"><i class="dot" data-k="blue"></i><span>求职</span><em class="n count">1</em></button><button class="node" data-act="only"><i class="dot" data-k="blue"></i><span>做 Zirma</span><em class="n count">1</em></button>`;
+}
+
+/* Middle */
+function noteHTML() {
+  return `<div class="note"><span class="dia" title="Zirma 写的，你能改"></span><p>上次（${esc(S.note.last)}）${esc(S.note.was)}。<b>接着：${esc(S.note.next)}。</b></p><button class="lite" data-act="only">改</button></div>`;
+}
+function bodyHTML(pg) {
+  let h = "";
+  pg.body.forEach((b, i) => {
+    if (i === pg.stop) h += `<div class="stopmark">你上次停在这里</div>`;
+    if (b.h) h += `<h2>${esc(b.h)}</h2>`;
+    else if (b.z) h += `<blockquote class="zw"><span class="tag"><span class="dia"></span>${esc(b.tag)}</span>${esc(b.z)}</blockquote>`;
+    else if (b.li) h += `<ul>${b.li.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`;
+    else if (b.media) h += `<div class="media"><span class="ml"><b>${esc(b.media.label)}</b><span class="bar"><i style="width:${b.media.pct}%"></i></span><small>停在 ${b.media.at}，共 ${b.media.len}</small></span><button class="btn pri" data-act="only">接着看 ${I.ext}</button></div>`;
+    else h += `<p>${esc(b.p)}</p>`;
+  });
+  return h;
+}
+function vBench() {
+  if (S.on === "brief") return briefHTML();
+  if (S.on === "tbl") return `<article class="doc"><h1>材料</h1><div class="board">${S.stages.map(([n, xs]) => `<div class="col"><h6><span>${n}</span><span>${xs.length}</span></h6>${xs.map((x) => `<div>${esc(x)}</div>`).join("")}</div>`).join("")}</div></article>`;
+  if (S.on === "rec") return `<article class="doc"><h1>记录</h1><h3 class="rh3">这周</h3>${[["z", "写了「链式法则」的讲解"], ["", "看完第 2 章"], ["z", "周一找到 2 门课"], ["", "问了 4 个问题"]].map(([z, x]) => `<div class="rline"><span class="${z ? "dia" : "pt"}"></span><span>${x}</span></div>`).join("")}<h3 class="rh3">上周</h3><div class="rline"><span class="pt"></span><span>第 1 章做完</span></div></article>`;
+  const pg = PAGES[S.on] ?? { title: S.todo.find((x) => x.id === S.on)?.title ?? "", body: [{ p: "这一页还是空的。写点什么，或者在右边问 Zirma。" }] };
+  const first = S.todo[0]?.id === S.on;
+  return (first ? noteHTML() : "") + `<article class="doc"><h1>${esc(pg.title)}</h1>${bodyHTML(pg)}</article>`;
+}
+function briefHTML() {
+  const nodes = [["done", "第 1–2 章：打基础"], ["here", "第 3 章：反向传播", "你在这 · 第 4 节，共 6 节"], ["", "第 4 章：优化器"], ["", "自己训一个字符级的小模型"], ["", "读一篇论文，复现它的方法"], ["goal", "能自己训一个小模型", "目标"]];
+  const names = ["一", "二", "三", "四", "五", "六", "日"];
+  return `<article class="doc"><h1>学机器学习</h1><p class="lead">半年后能自己训一个小模型</p>`
+    + `<ol class="path">${nodes.map(([s, t, sub]) => `<li class="pn" data-s="${s}"><i class="pd"></i><span class="pt">${t}</span>${sub ? `<span class="${s === "here" ? "ph" : ""}">${sub}</span>` : ""}</li>`).join("")}</ol>`
+    + `<h2>为什么</h2><p>工作里越来越多地用到模型。我想知道它们到底怎么工作，不再只会调接口。</p>`
+    + `<h2>这一周</h2><div class="week"><span class="wds">${S.week.map((d, i) => `<span class="wd" data-s="${d}"${i === 5 ? ' data-today="1"' : ""}><span>${names[i]}</span><i></i></span>`).join("")}</span><b>${S.weekCount}</b><span class="muted">周二、三、四、六晚 8 点 · 周日回顾</span></div></article>`;
+}
+function vOv() {
+  const rows = [["goal", "violet", "学机器学习", `上次（${S.note.last}）${S.note.was}。`, `接着：${S.note.next}。`, S.wait ? 1 : 0],
+    ["only", "blue", "求职", "上次（昨天早上）投了 2 家。", "接着：准备 B 公司二面（周四 14:00）。", 1],
+    ["only", "blue", "做 Zirma", "上次（昨晚）写完目标页的草稿。", "接着：看「一个地方」的设计草稿。", 1]];
+  return `<article class="doc"><h1>目标</h1>${rows.map(([act, k, name, was, next, n]) => `<button class="ovrow" data-act="${act}"><span class="nm"><i class="dot" data-k="${k}"></i>${name}</span>${n ? `<span class="count">${n}</span>` : "<span></span>"}<span class="nr">${esc(was)}<b>${esc(next)}</b></span></button>`).join("")}</article>`;
+}
+
+/* Right */
+function pinsHTML() {
+  if (S.view === "ov") {
+    const all = [...(S.wait ? [["goal", "violet", "学机器学习", "找到 2 门讲反向传播的课，要哪一门？"]] : []), ["only", "blue", "求职", "3 个新职位分数过 80，投吗？"], ["only", "blue", "做 Zirma", "1 个 PR 等你看"]];
+    return `<h4>等你<span class="count">${all.length}</span></h4>` + all.map(([act, k, g, text]) => `<div class="pc"><div class="from"><i class="dot" data-k="${k}"></i>${g}</div>${text}<div class="acts"><button class="btn" data-act="${act}">去看看</button></div></div>`).join("");
+  }
+  if (!S.wait) return "";
+  const opts = S.looked ? [["一门 2 小时的视频课", "从零写一个小的自动求导，边写边讲"], ["一本书的第 6 章", "偏数学，一步步推导"]].map(([t, s], i) => `<div class="opt"><span>${t}<small>${s}</small></span><button class="btn pri" data-act="pick" data-arg="${i}">要这一门</button></div>`).join("") : "";
+  return `<h4>等你<span class="count">1</span></h4><div class="pc">找到 2 门讲反向传播的课，要哪一门？${opts}<div class="acts">${S.looked ? "" : '<button class="btn pri" data-act="look">看看</button>'}<button class="btn" data-act="none">都不要</button></div></div>`;
+}
+function turnHTML(x, i) {
+  if (x.who === "me") return `<div class="turn me">${esc(x.text)}</div>`;
+  if (x.who === "r") return `<div class="turn r"><span class="dia"></span><span>${esc(x.text)}</span>${x.undo && S.undo?.i === i ? '<button class="lite" data-act="undo">撤回</button>' : ""}</div>`;
+  return `<div class="turn z">${esc(x.text)}</div>`;
+}
+/* A receipt in the conversation; only the latest can be undone. */
+function receipt(text, undo) { S.turns.push({ who: "r", text, undo: !!undo }); S.undo = undo ? { i: S.turns.length - 1, fn: undo } : null; }
+
+/* Leaving the bench: Zirma notes where you stopped. Nothing to press. */
+function leave() {
+  if (!S.sat || S.wrapped) return;
+  S.wrapped = true;
+  const before = { note: S.note, stop: PAGES.p34.stop, week: [...S.week], count: S.weekCount };
+  S.note = { last: "刚才", was: "读完了第二段，链式法则通了", next: "做 §3.4 后面的两道习题" };
+  PAGES.p34.stop = 3; S.week[5] = "done"; S.weekCount = "4/4";
+  receipt("记下了：停在讲解后面；下次做 §3.4 的两道习题", () => { S.note = before.note; PAGES.p34.stop = before.stop; S.week = before.week; S.weekCount = before.count; S.wrapped = false; });
+}
+
+document.addEventListener("click", (e) => {
+  const el = e.target.closest("[data-act]");
+  if (!el) return;
+  const a = el.dataset.act, arg = el.dataset.arg;
+  if (a === "scheme") { scheme = arg; fig?.setDark(scheme === "dark"); }
+  else if (a === "reset") { PAGES.p34.stop = 1; S = seed(); }
+  else if (a === "panel") S.panel = S.panel === "open" ? "closed" : "open";
+  else if (a === "ov") { leave(); S.view = "ov"; }
+  else if (a === "goal") { S.view = "goal"; S.on = S.todo[0]?.id ?? "brief"; }
+  else if (a === "on") { S.on = arg; if (arg === "p34") S.sat = true; }
+  else if (a === "only") return toast("草图里没做这一步");
+  else if (a === "look") S.looked = true;
+  else if (a === "none") { S.wait = false; receipt("两门课都不要", () => { S.wait = true; }); }
+  else if (a === "pick") { const t = ["一门 2 小时的视频课", "一本书的第 6 章"][+arg]; S.wait = false; S.stages[1][1].push(t); S.mat.find((x) => x.id === "tbl").n++; receipt(`放进材料 · 想看：${t}`, () => { S.wait = true; S.stages[1][1].pop(); S.mat.find((x) => x.id === "tbl").n--; }); }
+  else if (a === "tick") {
+    const i = S.todo.findIndex((x) => x.id === arg), [x] = S.todo.splice(i, 1), was = S.on;
+    if (S.on === arg) S.on = S.todo[0]?.id ?? "brief";
+    receipt(`做完了「${x.title}」，进了记录`, () => { S.todo.splice(i, 0, x); S.on = was; });
+  }
+  else if (a === "undo") { S.undo?.fn(); S.turns.splice(S.undo.i, 1); S.undo = null; }
+  render();
+});
+if (S.on === "p34") S.sat = true;
+const input = $("input");
+input.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("composer").requestSubmit(); } });
+$("composer").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const text = input.value.trim(); input.value = "";
+  if (!text || S.view === "ov") return text ? toast("草图里只做了目标里面的对话") : null;
+  S.turns.push({ who: "me", text });
+  const id = "t" + ++S.n;
+  S.todo.push({ id, title: text });
+  receipt(`放进要做的：「${text}」`, () => { S.todo = S.todo.filter((x) => x.id !== id); if (S.on === id) S.on = S.todo[0]?.id ?? "brief"; });
+  render();
+});
+render();
+const fig = createFigure($("fig"), { width: 5.6, small: true, dark: false });
+</script>
+</body>
+</html>
