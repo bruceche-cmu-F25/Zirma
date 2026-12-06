@@ -48,10 +48,12 @@ for (const locale of ["zh", "en"]) {
     const panel = page.locator(".zirma");
     const composer = panel.locator(".composer");
     await composer.locator("textarea").waitFor();
+    // The panel slides out first, and what is in it is put in place again while it does: a file given to the input
+    // before then goes to one that is thrown away. Wait for the panel to be out.
+    await page.waitForFunction(() => !document.querySelector(".workspace")?.dataset.moving);
     const picture = await sharp({ create: { width: 900, height: 600, channels: 3, background: "#7f97b8" } }).png().toBuffer();
     await composer.locator('input[type="file"]').setInputFiles({ name: "kafka.png", mimeType: "image/png", buffer: picture });
-    // The upload goes to the home node and is read there; the first one on a new node can take more than a click does.
-    await composer.locator(".attach-chip[data-state=ready]").waitFor({ timeout: 20_000 }).catch(async (error) => {
+    await composer.locator(".attach-chip[data-state=ready]").waitFor().catch(async (error) => {
       const chips = await composer.locator(".attach-chip").evaluateAll((all) => all.map((chip) => `${chip.getAttribute("data-state")}: ${chip.textContent?.trim()}`));
       throw new Error(`the picture did not get ready; its chip: ${JSON.stringify(chips)}`, { cause: error });
     });
