@@ -2,6 +2,8 @@
  * look-alike radicals some Chinese fonts map to folded back. The PDFs are made here, by hand. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { foldRadicals, PdfError, readPdfPages } from "../src/pdf.ts";
 
 /** A PDF with one page per entry; each page shows its lines one under the other (an empty list: a blank page). */
@@ -54,4 +56,13 @@ test("the look-alike radicals some fonts give come back as the characters they l
   assert.equal(foldRadicals("⽀持向量，超平⾯，每个约束⼀个拉格朗⽇乘⼦"), "支持向量，超平面，每个约束一个拉格朗日乘子");
   // Full-width punctuation, subscripts, fractions and math stay as the PDF has them (NFKC on all of it would not).
   assert.equal(foldRadicals("（margin）：αᵢ ≥ 0，½‖w‖²，ﬁ"), "（margin）：αᵢ ≥ 0，½‖w‖²，ﬁ");
+});
+
+test("the PDF.js that draws a page in the interface is the release that reads its text here", async () => {
+  // unpdf carries its own build of PDF.js, for a server: code only. The interface draws pages with the browser build
+  // (`pdfjs-dist`, a build-time dependency: worker, character maps, decoders for scans). One release of PDF.js in the
+  // product, in two builds: when unpdf moves to another, `pdfjs-dist` in packages/ui/package.json moves with it.
+  const reads = (await import("unpdf/pdfjs")).version;
+  const draws = (JSON.parse(readFileSync(fileURLToPath(import.meta.resolve("pdfjs-dist/package.json")), "utf8")) as { version: string }).version;
+  assert.equal(draws, reads);
 });

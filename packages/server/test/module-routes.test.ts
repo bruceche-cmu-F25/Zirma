@@ -1,13 +1,14 @@
 /** The addresses modules answer themselves, as the home node serves them (docs/design/module-host.md §5). */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { defineModule, defineRoute, RouteRefusal, Type, type ZirmaModule } from "@zirma/module-kit";
 import { checkAccess } from "../src/access.ts";
 import { createHttpServer, openHome } from "../src/index.ts";
+import { interfacePolicy } from "../src/http.ts";
 import { moduleRoutes } from "../src/module-routes.ts";
 import { NODE_TABLE, routeTable } from "../src/routes/index.ts";
 
@@ -124,4 +125,66 @@ test("a module that claims an address of the home node's, another module's, or n
   assert.throws(() => moduleRoutes([claims("/api/demo/x"), bare("other", [defineRoute({ method: "GET", path: "/api/demo/x", access: "local", handle })])], taken), /Module other: route GET \/api\/demo\/x is already module demo's/);
   assert.doesNotThrow(() => moduleRoutes([claims("/api/demo/x"), bare("other", [defineRoute({ method: "POST", path: "/api/demo/x", access: "local", handle })])], taken));
   assert.throws(() => openHome({ dataDir: mkdtempSync(join(tmpdir(), "zirma-routes-")), engine: { submit: async () => ({ reply: "" }) }, modules: [claims("/api/runs/abc/cancel", "POST")] }), /home node's own/);
+});
+
+test("a file a module answers with is sent in the parts a device asks for", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "zirma-route-file-"));
+  const file = join(dir, "lecture.mp4");
+  writeFileSync(file, "0123456789");
+  writeFileSync(join(dir, "empty.mp4"), "");
+  const demo = bare("demo", [
+    defineRoute({ method: "GET", path: "/api/demo/video", access: "device", handle: ({ query }) => ({ status: 200, file: query.get("empty") ? join(dir, "empty.mp4") : file, headers: { "Content-Type": "video/mp4", "X-Demo": "yes" } }) }),
+  ]);
+  const { base, close } = await serving([demo]);
+  try {
+    const get = (range?: string, method = "GET", path = "/api/demo/video") => fetch(base + path, { method, ...(range ? { headers: { Range: range } } : {}) });
+    const whole = await get();
+    assert.equal(whole.status, 200);
+    assert.equal(whole.headers.get("content-type"), "video/mp4");
+    assert.equal(whole.headers.get("accept-ranges"), "bytes");
+    assert.equal(whole.headers.get("content-length"), "10");
+    assert.equal(whole.headers.get("x-demo"), "yes");
+    assert.equal(await whole.text(), "0123456789");
+
+    const middle = await get("bytes=2-5");
+    assert.equal(middle.status, 206);
+    assert.equal(middle.headers.get("content-range"), "bytes 2-5/10");
+    assert.equal(middle.headers.get("content-length"), "4");
+    assert.equal(await middle.text(), "2345");
+    // From a place to the end (what a player asks first), the last few, and an end past the file's.
+    assert.equal(await (await get("bytes=7-")).text(), "789");
+    const tail = await get("bytes=-3");
+    assert.equal(tail.headers.get("content-range"), "bytes 7-9/10");
+    assert.equal(await tail.text(), "789");
+    const over = await get("bytes=8-99");
+    assert.equal(over.headers.get("content-range"), "bytes 8-9/10");
+    assert.equal(await over.text(), "89");
+
+    // Past the end: refused with the file's size. A Range that is not one range of bytes: the whole file.
+    const past = await get("bytes=10-");
+    assert.equal(past.status, 416);
+    assert.equal(past.headers.get("content-range"), "bytes */10");
+    assert.equal((await get("bytes=5-2")).status, 416);
+    assert.equal((await get("bytes=0-1,4-5")).status, 200);
+    assert.equal((await get("pages=1-2")).status, 200);
+
+    // HEAD says the same without the bytes; an empty file is answered, not hung on.
+    const head = await get("bytes=0-3", "HEAD");
+    assert.equal(head.status, 206);
+    assert.equal(head.headers.get("content-length"), "4");
+    assert.equal(await head.text(), "");
+    const empty = await get(undefined, "GET", "/api/demo/video?empty=1");
+    assert.equal(empty.status, 200);
+    assert.equal(await empty.text(), "");
+  } finally { await close(); }
+});
+
+test("the interface may frame only the sites its modules name, each a plain https host", () => {
+  assert.equal(interfacePolicy(), "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'");
+  assert.equal(
+    interfacePolicy(["https://www.youtube-nocookie.com", "https://player.vimeo.com", "https://www.youtube-nocookie.com"]),
+    "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-src 'self' https://www.youtube-nocookie.com https://player.vimeo.com; frame-ancestors 'none'",
+  );
+  // Nothing that could say more than a host: no other scheme, no path, no wildcard, no second directive.
+  assert.equal(interfacePolicy(["http://example.com", "https://example.com/path", "https://*.example.com", "https://a.com; script-src *", "*", "https://Example.com"]), interfacePolicy());
 });

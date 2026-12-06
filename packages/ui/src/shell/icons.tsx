@@ -85,6 +85,14 @@ const PATHS = {
   phone: "M6.5 3.5h7a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-11a1 1 0 0 1 1-1zM9 14.2h2",
   branch: "M6.5 5.5a1.5 1.5 0 1 0 0-.01zM6.5 16a1.5 1.5 0 1 0 0-.01zM13.5 7.5a1.5 1.5 0 1 0 0-.01zM6.5 6.5v8M13.5 9c0 3-7 2.5-7 5.5",
   play: "M7 5.2v9.6L14.5 10z",
+  image: "M3.5 4.5h13v11h-13zM3.5 13.2l3.6-3.6 3.2 3.2 2.3-2.3 3.9 3.9M13 7.8h.01",
+  camera: "M3 6.8h2.9l1.3-2h5.6l1.3 2H17v8.7H3zM10 13.6a2.6 2.6 0 1 0 0-5.2 2.6 2.6 0 0 0 0 5.2z",
+  video: "M3 5.5h10v9H3zM13 8.6l4-2.1v7l-4-2.1",
+  // A to-do: a rounded box with its tick leaving it, open like the clip beside it on a phone (no hard square).
+  checkbox: "M15 10v2.8a2.2 2.2 0 0 1-2.2 2.2H7.2A2.2 2.2 0 0 1 5 12.8V7.2A2.2 2.2 0 0 1 7.2 5h4.8M8 9.4l2 2 5.6-6",
+  // The keyboard put away: two rows of keys (dots, and a space bar) with no frame, and well below them an arrow down.
+  // A frame round the keys read as a face or a speech bubble at this size.
+  keyboardDown: "M4.8 4h.01M8.27 4h.01M11.73 4h.01M15.2 4h.01M4.8 7.2h.01M15.2 7.2h.01M8.2 7.2h3.6M7.6 14.2l2.4 2.2 2.4-2.2",
   gear: "M8.21 4.8L8.59 2.74A7.4 7.4 0 0 1 11.41 2.74L11.79 4.8A5.5 5.5 0 0 1 13.61 5.85L15.58 5.15A7.4 7.4 0 0 1 17 7.59L15.4 8.95A5.5 5.5 0 0 1 15.4 11.05L17 12.41A7.4 7.4 0 0 1 15.58 14.85L13.61 14.15A5.5 5.5 0 0 1 11.79 15.2L11.41 17.26A7.4 7.4 0 0 1 8.59 17.26L8.21 15.2A5.5 5.5 0 0 1 6.39 14.15L4.42 14.85A7.4 7.4 0 0 1 3 12.41L4.6 11.05A5.5 5.5 0 0 1 4.6 8.95L3 7.59A7.4 7.4 0 0 1 4.42 5.15L6.39 5.85A5.5 5.5 0 0 1 8.21 4.8zM10 12.4a2.4 2.4 0 1 0 0-4.8 2.4 2.4 0 0 0 0 4.8z",
 } as const;
 

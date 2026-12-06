@@ -5,6 +5,7 @@ import type { Node as PmNode } from "prosemirror-model";
 import { Plugin, PluginKey } from "prosemirror-state";
 import { Decoration, DecorationSet, type EditorView, type NodeView } from "prosemirror-view";
 import { isImageName, readableBlock, splitImageLabel, wordsKey } from "@zirma/module-notes/markdown";
+import { mediaKind, videoOf } from "@zirma/module-notes/media";
 import { nodeToBlock, schema } from "./schema.ts";
 import { t } from "../../i18n/index.ts";
 import type { NotesAddresses } from "./addresses.ts";
@@ -12,11 +13,12 @@ import { failureWhy } from "../../failure.ts";
 import { fileTarget } from "./study.ts";
 import { ImageView, type ImageSource } from "./ImageView.ts";
 import { drawMath, inlineMath } from "./math.ts";
+import { addressOf, CardView, FileView, isCard, LinkView, MediaView, VideoView, type CardReader } from "./materials.ts";
+import { PdfView } from "./pdfPages.ts";
 
 /** A file, not a page: a name with an extension other than `.md`. */
 const FILE = /\.(?!md$)[A-Za-z0-9]{1,8}$/;
 const IMAGE_MD = /^!\[((?:\\.|[^\\\]])*)\](\(\s*(?:<([^<>\n]+)>|([^)\s>]+))(?:\s+["'(].*)?\s*\))$/;
-const URL_RAW = /^<?(https?:\/\/[^\s<>]+)>?$/i;
 const BREAK = /^(?: {2,}|\\)\r?\n$/;
 const CLIP = "M14.5 9.5 9.6 14.4a3 3 0 0 1-4.2-4.2l5.6-5.6a2 2 0 0 1 2.8 2.8L8.3 12.9a1 1 0 0 1-1.4-1.4l4.6-4.6";
 
@@ -31,6 +33,8 @@ export interface PageContext {
   tidyWith?(name: string): void;
   /** A line's `p.12` was clicked or tapped: that page of the file (`Attachments/x.pdf#page=12`). */
   source?(target: string): void;
+  /** What the home node read of a web address, for its card or a video's cover (materials.ts). */
+  card?: CardReader;
 }
 
 export const fileUrl = (name: string, page: string) => `/api/notes/file?name=${encodeURIComponent(name)}&from=${encodeURIComponent(page)}`;
@@ -63,7 +67,28 @@ function imageSource(node: PmNode, page: string): ImageSource | null {
   };
 }
 
-export function embedView(node: PmNode, context: PageContext, view: EditorView, getPos: () => number | undefined): NodeView {
+/** How a piece that is not words is drawn. `decorations` are the marks on it (a bare address with its line to itself
+ * is marked as a card, materials.ts): they change, and the piece is drawn again. */
+export function embedView(node: PmNode, context: PageContext, view: EditorView, getPos: () => number | undefined, decorations: readonly Decoration[] = []): NodeView {
+  if (node.type === schema.nodes.atom) {
+    const raw = node.attrs.raw as string;
+    const address = addressOf(raw);
+    const drawn = { view, getPos, decorations };
+    const video = address?.form === "embed" ? videoOf(address.url) : null;
+    if (address && video) return new VideoView(raw, video, address.url, context.card, drawn);
+    if (address?.form === "card" && isCard(decorations)) return new CardView(address.url, context.card, drawn);
+    if (address) return new LinkView(raw, address.url, address.form, drawn);
+  } else if (node.attrs.embed) {
+    const target = node.attrs.target as string, name = linkName(target);
+    const kind = mediaKind(name);
+    const chip = () => fileChip(fileUrl(name, context.page), (node.attrs.alias as string | null) ?? name);
+    if (kind) return new MediaView(target, name, fileUrl(name, context.page), kind, chip);
+    // A PDF: its card, or one page of it (`#page=12`) as a picture; either opens it to read in the page.
+    const file = fileTarget(target);
+    if (file && /\.pdf$/i.test(file.name)) return new PdfView(target, name, fileUrl(name, context.page), file.page, context, chip);
+    // Any other file but a picture: one row, its kind, name and size.
+    if (FILE.test(name) && !isImageName(name)) return new FileView(target, name, fileUrl(name, context.page), file ? tidyButton(name, context) : null);
+  }
   const read = (current: PmNode) => imageSource(current, context.page);
   const image = read(node);
   if (image) return new ImageView(image, read, view, getPos);
@@ -87,6 +112,20 @@ function fileChip(href: string, name: string): HTMLElement {
   return chip;
 }
 
+/** Zirma's mark beside a PDF or text file: tidy the page with it. None where the page is not the user's to tidy. */
+function tidyButton(name: string, context: PageContext): HTMLElement | null {
+  if (!context.tidyWith) return null;
+  const tidy = document.createElement("button");
+  tidy.type = "button";
+  tidy.className = "nt-file-tidy";
+  tidy.title = t("notes.study.tidyWith");
+  tidy.setAttribute("aria-label", t("notes.study.tidyWith"));
+  tidy.innerHTML = `<svg viewBox="0 0 20 20" aria-hidden="true"><path d="${STAR}"/></svg>`;
+  tidy.addEventListener("mousedown", (event) => event.preventDefault());
+  tidy.addEventListener("click", (event) => { event.preventDefault(); context.tidyWith?.(name); });
+  return tidy;
+}
+
 /** `[[page]]`, `[[page|alias]]`, `![[picture.png]]`, `![[file.pdf]]`, and `[[file.pdf#page=12|p.12]]`: where a line
  * from a file came from (notes-study.md 3.2), a small `p.12` that opens that page's words. */
 class WikiView implements NodeView {
@@ -107,17 +146,10 @@ class WikiView implements NodeView {
       this.dom = chip;
     } else if (FILE.test(name)) {
       this.dom = fileChip(fileUrl(name, context.page), alias ?? name);
-      if (file && context.tidyWith) {
+      const tidy = file ? tidyButton(name, context) : null;
+      if (tidy) {
         const wrap = document.createElement("span");
         wrap.className = "nt-file-wrap";
-        const tidy = document.createElement("button");
-        tidy.type = "button";
-        tidy.className = "nt-file-tidy";
-        tidy.title = t("notes.study.tidyWith");
-        tidy.setAttribute("aria-label", t("notes.study.tidyWith"));
-        tidy.innerHTML = `<svg viewBox="0 0 20 20" aria-hidden="true"><path d="${STAR}"/></svg>`;
-        tidy.addEventListener("mousedown", (event) => event.preventDefault());
-        tidy.addEventListener("click", (event) => { event.preventDefault(); context.tidyWith?.(name); });
         wrap.append(this.dom, tidy);
         this.dom = wrap;
       }
@@ -134,20 +166,13 @@ class WikiView implements NodeView {
   stopEvent(event: Event) { return (event.target as Element | null)?.closest?.(".nt-file-tidy, .nt-pn") != null; }
 }
 
-/** Something kept as written: a picture (`![](…)`), a bare address (a link), a line break, or the source itself. */
+/** Something kept as written that is neither a picture nor an address (those have their own views): a line break, a
+ * formula in a line, or the source itself. */
 class AtomView implements NodeView {
   dom: HTMLElement;
   constructor(node: PmNode) {
     const raw = node.attrs.raw as string;
-    const address = URL_RAW.exec(raw);
-    if (address) {
-      const link = document.createElement("a");
-      link.className = "nt-link";
-      link.href = address[1];
-      link.rel = "noopener noreferrer";
-      link.textContent = address[1];
-      this.dom = link;
-    } else if (BREAK.test(raw)) this.dom = document.createElement("br");
+    if (BREAK.test(raw)) this.dom = document.createElement("br");
     else if (inlineMath(raw)) {
       // A formula in a line, drawn; its source in the tooltip and in the file.
       const { tex, display } = inlineMath(raw)!;

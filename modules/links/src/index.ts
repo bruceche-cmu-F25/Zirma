@@ -24,7 +24,7 @@ export * from "./autofile.ts";
 export * from "./filing.ts";
 export { classify, findUrl, isShortener, LinkUrlError, nameFromUrl, normalizeUrl, parseLinkPaste, tidyTitle } from "./url.ts";
 export {
-  decodeEntities, fetchIcon, fetchPage, imageType, isPublicAddress, looksLikeWall, PageFetchError, readHead,
+  decodeEntities, fetchCard, fetchIcon, fetchPage, imageType, isPublicAddress, looksLikeWall, PageFetchError, readHead,
   type IconFetcher, type PageFetcher, type PageInfo, type SiteIcon,
 } from "./fetch.ts";
 

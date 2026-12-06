@@ -135,9 +135,13 @@ for (const dir of workspaces) {
 
 step("Copying production dependencies");
 // npm's own answer to "what does this need to run" (dev dependencies, Electron itself among them, left out).
+// One exception: PDF.js's canvas for Node. It is installed for the interface's build-time `pdfjs-dist` (the pages of a
+// PDF are drawn in the browser), and because it also fits an optional peer of `unpdf`, npm counts it as production's.
+// Nothing in the app loads it (the home node reads a PDF's text and draws none), so its 28 MB stay out.
+const BUILD_ONLY = /^node_modules\/@napi-rs\/canvas(-|$)/;
 const needed = run("npm", ["ls", "--omit=dev", "--all", "--parseable"], { cwd: root }).split("\n")
   .map((line) => line.trim()).filter((line) => line.startsWith(join(root, "node_modules") + "/"))
-  .map((line) => relative(root, line));
+  .map((line) => relative(root, line)).filter((path) => !BUILD_ONLY.test(path));
 // Only the top of each package: a package's own nested node_modules come with it.
 const tops = new Set(needed.map((path) => {
   const parts = path.split("/");

@@ -4,15 +4,17 @@
  * reads the body (module-kit `ModuleRoute`).
  */
 import { execFile } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { closeSync, existsSync, openSync, readSync } from "node:fs";
 import { defineRoute, recordDomainEvent, RouteRefusal, Type, userLocale, type JobRun, type ModuleRoute, type World } from "@zirma/module-kit";
-import { savePage } from "./domain.ts";
+import { createPage, savePage } from "./domain.ts";
 import type { Library } from "./library.ts";
 import { askTidy, closeTidy, onlyAddress, tidyStarted } from "./tidy.ts";
 import type { TidyStart } from "./types.ts";
 import type { NoteFile } from "./material.ts";
 import { BATCH_MAX, nextBatchRun, startBatch } from "./batch.ts";
 import { askConnect, connectFailed, connectStarted, retryConnect, type ConnectAsk } from "./connect.ts";
+import type { NoteCard } from "./types.ts";
+import { mediaType } from "./media.ts";
 
 /** Pages larger than this are not saved through the editor. */
 const MAX_PAGE_BYTES = 5 * 1024 * 1024;
@@ -29,6 +31,9 @@ export interface NotesRoutesOptions {
   readFile(world: World, path: string): Promise<NoteFile | null>;
   /** A web page kept in the notes as a text file (notes-study.md 4.5). */
   keepWeb(world: World, input: { url: string; page: string | null }): Promise<{ ok: true; name: string; path: string; title: string; file: NoteFile } | { ok: false; reason: "unreadable" | "empty" }>;
+  /** What a web address in a page is shown with (cards.ts `lookUpCard`): kept, or read now when the web is on. Null
+   * for what is not a web address. */
+  card(world: World, url: string, webOn: boolean): Promise<NoteCard | null>;
 }
 
 /** What the library refuses is the request's fault: said as it is, with its code. */
@@ -58,6 +63,13 @@ function announce(world: World, page: string): void {
   if (last.timer) return;
   last.timer = setTimeout(tell, ANNOUNCE_MS - (Date.now() - last.at));
   last.timer.unref();
+}
+
+/** Enough of a file's start to tell what it is (a picture, a PDF) without reading the rest. */
+function firstBytes(file: string): Uint8Array {
+  const bytes = Buffer.alloc(4096);
+  const handle = openSync(file, "r");
+  try { return bytes.subarray(0, readSync(handle, bytes, 0, bytes.length, 0)); } finally { closeSync(handle); }
 }
 
 /** A page id from the address, or null for none. */
@@ -223,6 +235,17 @@ export function notesRoutes(notes: NotesRoutesOptions): ModuleRoute[] {
         return { status: kept.ok ? 200 : 409, json: kept };
       },
     }),
+    /** POST /api/notes/card {url}: what a web address in a page is shown with (notes-interaction.md §3.2): its title,
+     * its site, its icon, a video's cover. Read from the web the first time it is asked for, then kept; with the web
+     * off, only what is kept. In the body, not the address: which pages a user links stays out of every log. */
+    defineRoute<{ url: string }>({
+      method: "POST", path: "/api/notes/card", access: "device", body: { json: Type.Object({ url: Type.String({ minLength: 1, maxLength: 2000 }) }) },
+      async handle({ world, body, web }) {
+        const card = await notes.card(world, body.url, web.on);
+        if (!card) throw new RouteRefusal(400, "Not a web address", "not_web");
+        return { status: 200, json: card };
+      },
+    }),
     /** POST /api/notes/attach?page=<id>&name=<file name>, the bytes as the body: a file the user put in a page (a
      * pasted picture, a dropped PDF), kept in the library's attachment folder. Answers the name to embed. */
     defineRoute<Uint8Array>({
@@ -237,6 +260,26 @@ export function notesRoutes(notes: NotesRoutesOptions): ModuleRoute[] {
         return { status: 201, json: { ...saved, image: sniff(bytes)?.kind === "image", ...(file ? { file } : {}) } };
       },
     }),
+    /** POST /api/notes/drop?name=<file name>, the bytes as the body: a file dropped on the notes' home page
+     * (notes-interaction.md §4.1). It becomes a page of its own at the top, named as the file is, with the file in it;
+     * nothing is asked of a model. Answers the new page's id and the name embedded. */
+    defineRoute<Uint8Array>({
+      method: "POST", path: "/api/notes/drop", access: "device", body: { bytes: { max: MAX_FILE_BYTES, tooBig: "A file can be 20 MB at most", code: "file_too_big" } },
+      async handle({ world, query, body: bytes }) {
+        if (!bytes.length) throw new RouteRefusal(400, "The file is empty", "empty");
+        const { library } = notes.library(world);
+        const given = (query.get("name") ?? "file").slice(0, 200);
+        const saved = refusing(() => library.saveAttachment(null, given, Buffer.from(bytes)));
+        const dot = saved.name.lastIndexOf(".");
+        const title = (dot > 0 ? saved.name.slice(0, dot) : saved.name).trim() || saved.name;
+        const { id } = refusing(() => createPage(world, library, {
+          parent: null, title, text: `---\ncreated: ${new Date().toISOString().slice(0, 10)}\n---\n\n![[${saved.name}]]\n`,
+        }));
+        if (/\.(pdf|txt|csv)$/i.test(saved.path)) await notes.readFile(world, saved.path).catch(() => null);
+        announce(world, id);
+        return { status: 201, json: { id, name: saved.name } };
+      },
+    }),
     /** GET /api/notes/file?name=<embed target>&from=<page>, or ?path=<a picture's path>&from=<page>: a file in the
      * library, found as Obsidian finds it. Only bytes to a browser: a picture is shown as a picture, anything else
      * is handed over as a download; neither may run anything. */
@@ -248,16 +291,19 @@ export function notesRoutes(notes: NotesRoutesOptions): ModuleRoute[] {
         let found: string | null = null;
         try { found = target.length <= 1000 ? library.findFile(target, pageParam(query)) : null; } catch { found = null; }
         if (!found || /\.md$/i.test(found)) throw new RouteRefusal(404, "No such file in the notes");
-        const bytes = readFileSync(found);
-        const kind = sniff(bytes);
         const name = found.split(/[\\/]/).pop()!;
+        // What it is, from its first bytes; a video or a recording, which a player must be told, from its name.
+        // Sent as it is read, a part at a time when asked: a player seeks in a lecture, the page's PDF reader takes
+        // the pages it shows, and neither is held whole in memory.
+        const kind = sniff(firstBytes(found));
+        const media = mediaType(name);
         return {
-          status: 200, bytes,
+          status: 200, file: found,
           headers: {
-            "Content-Type": kind?.kind === "image" ? kind.type : kind?.kind === "pdf" ? "application/pdf" : "application/octet-stream",
-            "Content-Length": bytes.length, "Cache-Control": "private, max-age=60", "X-Content-Type-Options": "nosniff",
+            "Content-Type": kind?.kind === "image" ? kind.type : kind?.kind === "pdf" ? "application/pdf" : media ?? "application/octet-stream",
+            "Cache-Control": "private, max-age=60", "X-Content-Type-Options": "nosniff",
             "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox",
-            ...(kind?.kind === "image" ? {} : { "Content-Disposition": `${kind?.kind === "pdf" ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(name)}` }),
+            ...(kind?.kind === "image" || media ? {} : { "Content-Disposition": `${kind?.kind === "pdf" ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(name)}` }),
           },
         };
       },

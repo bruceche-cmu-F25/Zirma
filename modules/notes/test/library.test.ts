@@ -11,7 +11,7 @@ import { CORE_MIGRATIONS, openWorld, type World } from "@zirma/core";
 import { parsePage } from "../src/markdown/index.ts";
 import { invokeOp, runQuery } from "@zirma/module-kit";
 import {
-  createNotesModule, fingerprint, flipHistory, indexLibrary, Library, listHistory, pageDetail, savePage, searchPages, swapBack, syncLibrary, ZIRMA_DIR,
+  createNotesModule, fingerprint, flipHistory, indexLibrary, Library, listHistory, listPages, pageDetail, savePage, searchPages, swapBack, syncLibrary, ZIRMA_DIR,
   type DeletedPage, type NotesSnapshot, type PageDetail,
 } from "../src/index.ts";
 
@@ -639,3 +639,25 @@ test("to-dos both ways: which boxes a save changed, and ticking one box from the
 function readBlocksOf(text: string) {
   return parsePage(text).blocks.map((source) => source.block);
 }
+
+test("the index tells what is put in each page besides words, and reads every page once more to tell it", () => {
+  const { world, write, index } = setup();
+  write("Lecture", "讲义：\n\n![[L01 mapreduce.pdf]]\n\n![](https://www.youtube.com/watch?v=cQP8WApzIQQ)\n\n第 3 张：![[L01 mapreduce.pdf#page=3]]\n\n![[board.PNG|320]]\n");
+  write("Talk", "![[录音.m4a]]\n\n![[讲座.mp4]]\n\n![](https://example.com/a.png)\n");
+  // Not things put in the page: a link to a file, a page embedded in a page, an address as a link or a card, a page's name.
+  write("Words", "见 [[L01 mapreduce.pdf#page=3|p.3]] 和 ![[Lecture]]\n\nhttps://youtu.be/cQP8WApzIQQ\n\n<https://example.com/x.pdf>\n\n[[video.mp4]]\n");
+  index();
+  const said = () => Object.fromEntries(listPages(world).filter((page) => !page.zirma).map((page) => [page.id, page.materials]));
+  assert.deepEqual(said(), { Lecture: ["pdf", "video", "image"], Talk: ["video", "audio", "image"], Words: undefined });
+
+  // A page changed: what is in it now.
+  write("Talk", "只剩字了。\n");
+  index();
+  assert.equal(said().Talk, undefined);
+
+  // An index made before this was told (the migration's mark: a size no file has): the next pass reads each page again.
+  world.db.prepare("UPDATE note_pages SET materials = NULL, fp = NULL, size = -1 WHERE file = 1").run();
+  assert.equal(said().Lecture, undefined);
+  index();
+  assert.deepEqual(said().Lecture, ["pdf", "video", "image"]);
+});

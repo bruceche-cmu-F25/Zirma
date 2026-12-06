@@ -33,7 +33,7 @@ import { encodingFor, HttpError, overTheWire, pack, send, statusOf, type Encodin
 
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
 const TYPES: Record<string, string> = {
-  ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
+  ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
   ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon", ".json": "application/json", ".woff2": "font/woff2",
   ".webmanifest": "application/manifest+json",
 };
@@ -64,7 +64,7 @@ function originAllowed(req: IncomingMessage): boolean {
 }
 
 /** The interface's files as other devices get them: packed once, kept while the file stays as it is. */
-const PACKED_TYPES = new Set([".html", ".js", ".css", ".svg", ".json", ".webmanifest"]);
+const PACKED_TYPES = new Set([".html", ".js", ".mjs", ".css", ".svg", ".json", ".webmanifest"]);
 const packed = new Map<string, Promise<Buffer>>();
 function packedFile(file: string, stat: { mtimeMs: number; size: number }, encoding: Encoding): Promise<Buffer> {
   const key = `${encoding}:${file}:${stat.mtimeMs}:${stat.size}`;
@@ -79,7 +79,14 @@ function packedFile(file: string, stat: { mtimeMs: number; size: number }, encod
   return bytes;
 }
 
-function serveFile(res: ServerResponse, uiDir: string, pathname: string): void {
+/** The interface's Content-Security-Policy: everything from the home node itself, and frames from the sites the
+ * modules name (ZirmaModule.frames: a video's player in a note), each a plain `https://host`. */
+export function interfacePolicy(frames: readonly string[] = []): string {
+  const sites = [...new Set(frames.filter((site) => /^https:\/\/[a-z0-9.-]+$/.test(site)))];
+  return `default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self';${sites.length ? ` frame-src 'self' ${sites.join(" ")};` : ""} frame-ancestors 'none'`;
+}
+
+function serveFile(res: ServerResponse, uiDir: string, pathname: string, policy: string): void {
   if (!existsSync(join(uiDir, "index.html"))) {
     res.writeHead(503, { "Content-Type": "text/plain; charset=utf-8" });
     res.end("The interface is not built yet. Run: npm run build:ui\n");
@@ -95,7 +102,7 @@ function serveFile(res: ServerResponse, uiDir: string, pathname: string): void {
     "Cache-Control": hashed ? "public, max-age=31536000, immutable" : "no-cache",
     Vary: "Accept-Encoding",
     "X-Content-Type-Options": "nosniff",
-    "Content-Security-Policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'",
+    "Content-Security-Policy": policy,
   };
   const plain = () => { if (res.headersSent) return; res.writeHead(200, headers); createReadStream(file).pipe(res); };
   const stat = statSync(file);
@@ -160,9 +167,9 @@ function dispatch(home: Home, options: ServeOptions, peer: Peer, req: IncomingMe
   });
 }
 
-function serveUi(options: ServeOptions, req: IncomingMessage, res: ServerResponse, url: URL): boolean {
+function serveUi(home: Home, options: ServeOptions, req: IncomingMessage, res: ServerResponse, url: URL): boolean {
   if ((req.method !== "GET" && req.method !== "HEAD") || url.pathname.startsWith("/api/")) return false;
-  try { serveFile(res, options.uiDir, url.pathname); } catch { send(res, 400, { error: "Bad path" }); }
+  try { serveFile(res, options.uiDir, url.pathname, interfacePolicy(home.modules.flatMap((module) => module.frames ?? []))); } catch { send(res, 400, { error: "Bad path" }); }
   return true;
 }
 
@@ -172,7 +179,7 @@ export function createHttpServer(home: Home, options: ServeOptions): Server {
     const port = options.port || (server.address() as AddressInfo | null)?.port || 0;
     if (!hostAllowed(req, port) || !originAllowed(req)) return send(res, 403, { error: "Forbidden host or origin" });
     const url = new URL(req.url ?? "/", "http://localhost");
-    if (serveUi(options, req, res, url)) return;
+    if (serveUi(home, options, req, res, url)) return;
     dispatch(home, options, { local: true }, req, res, url);
   });
   return server;
@@ -189,7 +196,7 @@ export function createIngressServer(home: Home, options: ServeOptions & { remote
     const login = typeof header === "string" && header ? header : null;
     if (login && options.remote.owner && login !== options.remote.owner) return send(res, 403, { error: "This Zirma belongs to another Tailscale account", code: "other_account" });
     const url = new URL(req.url ?? "/", "http://localhost");
-    if (serveUi(options, req, res, url)) return;
+    if (serveUi(home, options, req, res, url)) return;
     const device = deviceForToken(home.world, cookieToken(req, DEVICE_COOKIE));
     // A device paired before the rename gets its token back under the new name, and the old cookie is cleared.
     if (device && !cookieValue(req, DEVICE_COOKIE)) {
