@@ -36,6 +36,14 @@ test("a start the home node now lists, and an offer for a page that was tidied, 
   assert.deepEqual(overtaken(list, null, {}), { started: false, tidied: [] });
 });
 
+test("an offer made after a page's tidying finished (a file put in once it was taken back) stays, until a later one", () => {
+  const done = [tidying("t1", "A", "done")];
+  assert.deepEqual(overtaken(done, null, { A: { ...pasted, after: "t1" } }).tidied, [], "made after t1: not overtaken by it");
+  assert.deepEqual(overtaken([...done, tidying("t5", "A", "held")], null, { A: { ...pasted, after: "t1" } }).tidied, ["A"], "a later one overtakes it");
+  // Only a page's last tidying counts: an older finished one does not take a newer offer away.
+  assert.deepEqual(overtaken([...done, tidying("t5", "A", "running")], null, { A: { ...pasted, after: "t5" } }).tidied, []);
+});
+
 test("only pages the assistant made from the notes page's own bar count", () => {
   const run = (id: string, view: string) => ({ id, context: { view } }) as unknown as Run;
   const event = (id: string, kind: string, actor: string, page: string) => ({ id, kind, actor, at: "2026-11-29T10:00:00Z", payload: { page } }) as unknown as CoreEvent;

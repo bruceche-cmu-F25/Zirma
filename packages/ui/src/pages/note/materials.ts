@@ -15,6 +15,7 @@ import { fileSize } from "../../conversation/attach.tsx";
 import { quietly } from "../../failure.ts";
 import { t } from "../../i18n/index.ts";
 import { schema } from "./schema.ts";
+import { squareButton, type AskOn } from "./square.ts";
 
 /* ── An address on a line of its own: a link, a card, or (a video) its player ── */
 
@@ -190,7 +191,7 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, te
 export class CardView implements NodeView {
   dom: HTMLAnchorElement;
   private readonly forms: Forms;
-  constructor(readonly url: string, read: CardReader | undefined, drawn: Drawn) {
+  constructor(readonly url: string, read: CardReader | undefined, drawn: Drawn, square?: AskOn) {
     const host = hostOf(url);
     this.dom = el("a", "nt-card");
     this.dom.href = url;
@@ -202,6 +203,8 @@ export class CardView implements NodeView {
     const meta = el("span", "nt-card-meta");
     meta.append(title, sub);
     this.dom.append(icon, meta);
+    // Zirma's square (square.ts): the page is read with the address as it is written.
+    if (square) this.dom.append(squareButton({ ref: url, name: host }, square));
     this.forms = new Forms(this.dom, drawn, url, "card");
     // Not read (the home node not reached): the card keeps the address, which is all the page itself holds.
     if (read) void quietly(read(url).then((card) => {
@@ -224,7 +227,7 @@ export class CardView implements NodeView {
     return true;
   }
   ignoreMutation() { return true; }
-  stopEvent(event: Event) { return inForms(event); }
+  stopEvent(event: Event) { return inForms(event) || (event.target as Element | null)?.closest?.(".nt-zq") != null; }
 }
 
 /** What a time in the words asks of the player above it. */
@@ -318,11 +321,11 @@ export class MediaView implements NodeView {
 
 /** Any other file among the notes' files, embedded in a page (`![[数据.xlsx]]`): one row, as a PDF's card is, with
  * its kind, its name, and its size; pressed, it opens as the browser opens it (a download, or the Mac's own app).
- * The size is asked of the home node for one byte of the file (its `Content-Range` says the whole). A text file the
- * page can be tidied with keeps Zirma's mark at the row's end (`tidy`). */
+ * The size is asked of the home node for one byte of the file (its `Content-Range` says the whole). A text or table
+ * file, which Zirma can read, has Zirma's square at the row's end (`square`, square.ts). */
 export class FileView implements NodeView {
   dom: HTMLElement;
-  constructor(private readonly target: string, name: string, href: string, tidy: HTMLElement | null) {
+  constructor(private readonly target: string, name: string, href: string, square: HTMLElement | null) {
     const shown = name.split("/").pop()!;
     const dot = shown.lastIndexOf(".");
     const kind = dot > 0 ? shown.slice(dot + 1).toUpperCase() : "";
@@ -339,7 +342,7 @@ export class FileView implements NodeView {
     open.append(el("span", "nt-file-kind", kind.slice(0, 4)), meta);
     const row = el("span", "nt-pdf-row");
     row.append(open);
-    if (tidy) row.append(tidy);
+    if (square) row.append(square);
     this.dom.append(row);
     void quietly(fetch(href, { headers: { Range: "bytes=0-0" } }).then(async (answer) => {
       await answer.body?.cancel();
@@ -349,7 +352,7 @@ export class FileView implements NodeView {
   }
   update(node: PmNode) { return node.type === schema.nodes.wiki && node.attrs.embed === true && node.attrs.target === this.target; }
   ignoreMutation() { return true; }
-  stopEvent(event: Event) { return (event.target as Element | null)?.closest?.(".nt-file-tidy") != null; }
+  stopEvent(event: Event) { return (event.target as Element | null)?.closest?.(".nt-zq") != null; }
 }
 
 /* ── A time in the words: `[12:30]` jumps there in the video above it ── */

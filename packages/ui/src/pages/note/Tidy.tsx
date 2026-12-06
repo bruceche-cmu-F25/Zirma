@@ -22,6 +22,8 @@ export interface Pasted {
   file?: FileInfo & { name: string };
   /** The page has no words of the user's: the file is explained on it, not merged (notes-study.md 4.4). */
   explain?: boolean;
+  /** The page's last tidying when this was offered (its id), if it had one: only a later one overtakes the offer. */
+  after?: string | null;
 }
 
 const ADDRESS = /^https?:\/\/\S+$/i;
@@ -54,7 +56,10 @@ export type TidyLineProps =
   | { kind: "put"; added?: number; busy: boolean; onMerge?(): void; onRetidy(): void; onUndo(): void; onClose(): void }
   /** Zirma wrote the page from an empty one, asked in words (notes-agent.md §3.3): taking it back leaves it empty. */
   | { kind: "drafted"; onUndo(): void; onClose(): void }
-  | { kind: "note"; text: string; onClose(): void };
+  | { kind: "note"; text: string; onClose(): void }
+  /** A page just made of a file dropped on the notes' home (notes-interaction.md §4.1): one press has Zirma make notes
+   * of it (`act`, the first of the user's ways to start a page); not pressed, the file just stays. */
+  | { kind: "keep"; act: string; onKeep(): void; onClose(): void };
 
 export function TidyLine(props: TidyLineProps) {
   const close = (onClose: () => void) => <button type="button" className="nt-ib" onClick={onClose} aria-label={t("common.close")}><Icon name="close" /></button>;
@@ -123,6 +128,10 @@ export function TidyLine(props: TidyLineProps) {
     case "note":
       said = props.text;
       acts = close(props.onClose);
+      break;
+    case "keep":
+      said = t("notes.drop.ask");
+      acts = <><button type="button" className="nt-btn nt-pri" onClick={props.onKeep}>{props.act}</button>{close(props.onClose)}</>;
       break;
   }
   return (

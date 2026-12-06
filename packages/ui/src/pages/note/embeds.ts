@@ -15,6 +15,7 @@ import { ImageView, type ImageSource } from "./ImageView.ts";
 import { drawMath, inlineMath } from "./math.ts";
 import { addressOf, CardView, FileView, isCard, LinkView, MediaView, VideoView, type CardReader } from "./materials.ts";
 import { PdfView } from "./pdfPages.ts";
+import { fileMaterial, squareButton, type AskOn } from "./square.ts";
 
 /** A file, not a page: a name with an extension other than `.md`. */
 const FILE = /\.(?!md$)[A-Za-z0-9]{1,8}$/;
@@ -28,9 +29,9 @@ export interface PageContext {
   library: string;
   /** Whether a page of this name or path is in the library. */
   exists(target: string): boolean;
-  /** A PDF or text file in the page: tidy the page with it (notes-study.md 3.1). Absent where the page is not the
-   * user's to tidy. */
-  tidyWith?(name: string): void;
+  /** Zirma's square on a material Zirma can read (square.ts): a PDF, a text or table file, a web page's card. Absent
+   * where Zirma is not asked from the page. */
+  square?: AskOn;
   /** A line's `p.12` was clicked or tapped: that page of the file (`Attachments/x.pdf#page=12`). */
   source?(target: string): void;
   /** What the home node read of a web address, for its card or a video's cover (materials.ts). */
@@ -76,7 +77,7 @@ export function embedView(node: PmNode, context: PageContext, view: EditorView, 
     const drawn = { view, getPos, decorations };
     const video = address?.form === "embed" ? videoOf(address.url) : null;
     if (address && video) return new VideoView(raw, video, address.url, context.card, drawn);
-    if (address?.form === "card" && isCard(decorations)) return new CardView(address.url, context.card, drawn);
+    if (address?.form === "card" && isCard(decorations)) return new CardView(address.url, context.card, drawn, context.square);
     if (address) return new LinkView(raw, address.url, address.form, drawn);
   } else if (node.attrs.embed) {
     const target = node.attrs.target as string, name = linkName(target);
@@ -87,16 +88,13 @@ export function embedView(node: PmNode, context: PageContext, view: EditorView, 
     const file = fileTarget(target);
     if (file && /\.pdf$/i.test(file.name)) return new PdfView(target, name, fileUrl(name, context.page), file.page, context, chip);
     // Any other file but a picture: one row, its kind, name and size.
-    if (FILE.test(name) && !isImageName(name)) return new FileView(target, name, fileUrl(name, context.page), file ? tidyButton(name, context) : null);
+    if (FILE.test(name) && !isImageName(name)) return new FileView(target, name, fileUrl(name, context.page), file && context.square ? squareButton(fileMaterial(name), context.square) : null);
   }
   const read = (current: PmNode) => imageSource(current, context.page);
   const image = read(node);
   if (image) return new ImageView(image, read, view, getPos);
   return node.type === schema.nodes.wiki ? new WikiView(node, context) : new AtomView(node);
 }
-
-/** Zirma's mark (the small four-point star), drawn. */
-const STAR = "M10 3.5c.5 3.4 3.1 6 6.5 6.5-3.4.5-6 3.1-6.5 6.5-.5-3.4-3.1-6-6.5-6.5 3.4-.5 6-3.1 6.5-6.5z";
 
 function fileChip(href: string, name: string): HTMLElement {
   const chip = document.createElement("a");
@@ -110,20 +108,6 @@ function fileChip(href: string, name: string): HTMLElement {
   label.textContent = name;
   chip.append(label);
   return chip;
-}
-
-/** Zirma's mark beside a PDF or text file: tidy the page with it. None where the page is not the user's to tidy. */
-function tidyButton(name: string, context: PageContext): HTMLElement | null {
-  if (!context.tidyWith) return null;
-  const tidy = document.createElement("button");
-  tidy.type = "button";
-  tidy.className = "nt-file-tidy";
-  tidy.title = t("notes.study.tidyWith");
-  tidy.setAttribute("aria-label", t("notes.study.tidyWith"));
-  tidy.innerHTML = `<svg viewBox="0 0 20 20" aria-hidden="true"><path d="${STAR}"/></svg>`;
-  tidy.addEventListener("mousedown", (event) => event.preventDefault());
-  tidy.addEventListener("click", (event) => { event.preventDefault(); context.tidyWith?.(name); });
-  return tidy;
 }
 
 /** `[[page]]`, `[[page|alias]]`, `![[picture.png]]`, `![[file.pdf]]`, and `[[file.pdf#page=12|p.12]]`: where a line
@@ -146,13 +130,6 @@ class WikiView implements NodeView {
       this.dom = chip;
     } else if (FILE.test(name)) {
       this.dom = fileChip(fileUrl(name, context.page), alias ?? name);
-      const tidy = file ? tidyButton(name, context) : null;
-      if (tidy) {
-        const wrap = document.createElement("span");
-        wrap.className = "nt-file-wrap";
-        wrap.append(this.dom, tidy);
-        this.dom = wrap;
-      }
     } else {
       const link = document.createElement("a");
       // `[[#小标题]]`: a heading of this page, never a page that is missing; it reads as the heading's words.
@@ -163,7 +140,7 @@ class WikiView implements NodeView {
     }
   }
   ignoreMutation() { return true; }
-  stopEvent(event: Event) { return (event.target as Element | null)?.closest?.(".nt-file-tidy, .nt-pn") != null; }
+  stopEvent(event: Event) { return (event.target as Element | null)?.closest?.(".nt-pn") != null; }
 }
 
 /** Something kept as written that is neither a picture nor an address (those have their own views): a line break, a

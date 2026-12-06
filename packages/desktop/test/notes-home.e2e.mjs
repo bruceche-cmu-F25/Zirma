@@ -1,8 +1,10 @@
 /** The notes' home page, Recent (docs/design/notes-interaction.md §4.1): pages grouped by today, this week and
  * earlier, each with a small mark for what is put in it (a PDF, a video, a recording, a picture). Files dropped
  * anywhere on it become pages, one each, with the file in it (a Markdown file is the page itself), and no model is
- * asked: one dropped is opened, several are counted on the bottom line. A file that is neither a picture, a PDF nor something to play is one row in its
- * page: its kind, its name, its size.
+ * asked: one dropped is opened, several are counted on the bottom line. A file that is neither a picture, a PDF nor
+ * something to play is one row in its page: its kind, its name, its size. A dropped file Zirma can read asks at its
+ * page's top whether Zirma should make notes of it, and has Zirma's square, which opens the user's ways to start
+ * (notes-interaction.md §3.3): either says the words to Zirma with the file named.
  * Run with Chrome installed and ZIRMA_UI_DIR pointing at a Vite build. */
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
@@ -13,8 +15,10 @@ import { createNotesModule, indexLibrary } from "@zirma/module-notes";
 import { chrome, throwawayWorld } from "./browser.mjs";
 
 const WORDS = {
-  en: { today: "Today", week: "This week", earlier: "Earlier", kinds: "PDF, Video, Picture", recording: "Recording", drop: "Drop: one new page per file", two: "2 pages brought in" },
-  zh: { today: "今天", week: "这周", earlier: "更早", kinds: "PDF, 视频, 图片", recording: "录音", drop: "放下：每个文件新建一页", two: "放进来了 2 页" },
+  en: { today: "Today", week: "This week", earlier: "Earlier", kinds: "PDF, Video, Picture", recording: "Recording", drop: "Drop: one new page per file", two: "2 pages brought in",
+    ask: "Have Zirma make notes of it?", keep: "Keep as a note", starters: ["Keep as a note", "Explain it to me", "Just the key points", "Make a comparison table"], own: "Or say…", colon: ": " },
+  zh: { today: "今天", week: "这周", earlier: "更早", kinds: "PDF, 视频, 图片", recording: "录音", drop: "放下：每个文件新建一页", two: "放进来了 2 页",
+    ask: "要 Zirma 记成笔记吗？", keep: "记成笔记", starters: ["记成笔记", "讲给我听", "只要要点", "做成对照表"], own: "或者说……", colon: "：" },
 };
 const DAY = 86_400_000;
 
@@ -105,6 +109,56 @@ for (const locale of ["en", "zh"]) {
       const fits = await file.evaluate((node) => node.getBoundingClientRect().right <= node.closest(".nt-doc").getBoundingClientRect().right + 0.5);
       assert.ok(fits, "the row fits the page");
       if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, `notes-home-${locale}-${width}-file.png`) });
+      // A spreadsheet Zirma cannot read: no square on it, and its page asks nothing.
+      assert.equal(await file.locator(".nt-zq").count(), 0);
+      assert.equal(await page.locator(".nt-tidy[data-kind=keep]").count(), 0);
+
+      // What is said to Zirma: the words, then the file as the page names it.
+      const goalSent = () => page.waitForRequest((request) => request.method() === "POST" && new URL(request.url()).pathname === "/api/runs").then((request) => request.postDataJSON().goal);
+      // A table Zirma reads: its page asks at the top, once; one press says the first way to start, about it.
+      await page.goto(`${base}/#p=note.list`);
+      await recent.waitFor();
+      await drop([{ name: "Grades.csv", text: "id,maths\n1,50\n2,60\n", type: "text/csv" }]);
+      await page.waitForFunction(() => decodeURIComponent(location.hash).includes("item=Grades"));
+      const keep = page.locator(".nt-tidy[data-kind=keep]");
+      assert.equal(await keep.locator(".nt-tidy-said").innerText(), w.ask);
+      const keepApart = await keep.evaluate((line) => {
+        const [words, acts] = [line.querySelector(".nt-tidy-said").getBoundingClientRect(), line.querySelector(".nt-tidy-acts").getBoundingClientRect()];
+        return (words.right <= acts.left + 0.5 || words.bottom <= acts.top + 0.5) && acts.right <= line.getBoundingClientRect().right + 0.5;
+      });
+      assert.ok(keepApart, "the question and its button are apart, inside the line");
+      if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, `notes-home-${locale}-${width}-keep.png`) });
+      const kept = goalSent();
+      await keep.getByRole("button", { name: w.keep, exact: true }).click();
+      assert.equal(await kept, `${w.keep}${w.colon}[[Grades.csv]]`);
+      await keep.waitFor({ state: "detached" });
+
+      // Its square: the user's ways to start and a line of their own, beside it and inside the window.
+      const block = page.locator(".nt-doc .nt-fileblock");
+      const square = block.locator(".nt-zq");
+      await block.hover();
+      await square.click();
+      const menu = page.locator(".nt-zq-menu");
+      await menu.waitFor();
+      assert.deepEqual(await menu.getByRole("menuitem").allInnerTexts(), w.starters);
+      assert.equal(await menu.locator(".nt-zq-about").innerText(), "Grades.csv");
+      const inside = await menu.evaluate((box) => { const r = box.getBoundingClientRect(); return r.left >= 0 && r.right <= window.innerWidth && r.top >= 0 && r.bottom <= window.innerHeight; });
+      assert.ok(inside, "the menu is inside the window");
+      const rows = await menu.evaluate((box) => [...box.children].map((one) => one.getBoundingClientRect()).every((r, i, all) => i === 0 || all[i - 1].bottom <= r.top + 0.5));
+      assert.ok(rows, "the menu's lines do not overlap");
+      if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, `notes-home-${locale}-${width}-square.png`) });
+      // Esc closes it, saying nothing.
+      await page.keyboard.press("Escape");
+      await menu.waitFor({ state: "detached" });
+      // Their own words: said with the file named.
+      await block.hover();
+      await square.click();
+      const own = menu.getByPlaceholder(w.own);
+      await own.fill("Compare the two columns");
+      const asked = goalSent();
+      await own.press("Enter");
+      assert.equal(await asked, `Compare the two columns${w.colon}[[Grades.csv]]`);
+      await menu.waitFor({ state: "detached" });
     });
   }
 }

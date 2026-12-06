@@ -15,8 +15,8 @@ import { readPdfPages } from "../../server/src/pdf.ts";
 import { chrome, throwawayWorld } from "./browser.mjs";
 
 const WORDS = {
-  en: { title: /^Explain, into “ML”$/, matched: /Matches a page you have/, merge: "Tidy that page with it", into: /Tidy “L3 Linear regression” with it/, unsupported: /export it as a PDF/, scan: /A scan/, sends: /Sends the text of 3 files/, start: "Start (3)", running: /explaining 1 of 3 · “Intro”/, done: /^2 pages explained · 1 tidied$/, made: /explained “L01-Intro\.pdf” on this page/, top: "Top level", web: "Web page", rows: /40 rows · 3 columns/, each: "Each file", states: ["Working", "Waiting", "Waiting"], explainedFrom: /from “L01-Intro\.pdf”/ },
-  zh: { title: /^讲解，放进《ML》下面$/, matched: /对上了你已有的一页/, merge: "用它整理那一页", into: /用它整理《L3 Linear regression》/, unsupported: /先导出成 PDF/, scan: /扫描件/, sends: /会把 3 份的字/, start: "开始（3 份）", running: /在讲第 1 \/ 3 份 · 《Intro》/, done: /^讲解了 2 页 · 整理了 1 页$/, made: /讲解了《L01-Intro\.pdf》/, top: "最上层", web: "网页", rows: /40 行 · 3 列/, each: "每一份", states: ["在讲", "排着", "排着"], explainedFrom: /讲解自《L01-Intro\.pdf》/ },
+  en: { title: /^Explain, into “ML”$/, matched: /Matches a page you have/, merge: "Tidy that page with it", into: /Tidy “L3 Linear regression” with it/, unsupported: /export it as a PDF/, scan: /A scan/, sends: /Sends the text of 3 files/, start: "Start (3)", running: /explaining 1 of 3 · “Intro”/, done: /^2 pages explained · 1 tidied$/, made: /explained “L01-Intro\.pdf” on this page/, each: "Each file", states: ["Working", "Waiting", "Waiting"], explainedFrom: /from “L01-Intro\.pdf”/ },
+  zh: { title: /^讲解，放进《ML》下面$/, matched: /对上了你已有的一页/, merge: "用它整理那一页", into: /用它整理《L3 Linear regression》/, unsupported: /先导出成 PDF/, scan: /扫描件/, sends: /会把 3 份的字/, start: "开始（3 份）", running: /在讲第 1 \/ 3 份 · 《Intro》/, done: /^讲解了 2 页 · 整理了 1 页$/, made: /讲解了《L01-Intro\.pdf》/, each: "每一份", states: ["在讲", "排着", "排着"], explainedFrom: /讲解自《L01-Intro\.pdf》/ },
 };
 
 /** A real PDF, one page per entry, each line under the one before (Helvetica, ASCII). An entry with no lines: a blank
@@ -63,7 +63,7 @@ for (const locale of ["en", "zh"]) {
     const browser = await chrome(t);
     const { dataDir, serve, onEnd } = throwawayWorld(t, "notes-batch");
     const root = join(dataDir, "Notes");
-    const notes = createNotesModule({ defaultRoot: root, readPdf: readPdfPages, readWeb: async (url) => ({ url, title: "What is RAG", text: "RAG retrieves a few passages first, then answers from them. If it retrieves the wrong ones, the answer is wrong too." }) });
+    const notes = createNotesModule({ defaultRoot: root, readPdf: readPdfPages });
     /** The stand-in: each run waits for the test; it writes the page from the file it was given, keeping the user's lines. */
     const runs = [];
     const gates = [];
@@ -205,73 +205,5 @@ for (const locale of ["en", "zh"]) {
     assert.ok(apart(await phoneLine.locator(".nt-tidy-said").boundingBox(), await phoneLine.locator(".nt-tidy-acts").boundingBox()), "the undo result and buttons fit on a phone");
     await shot(phone, "phone-undo");
     await phone.close();
-
-    // "Import": a CSV and a web page, to the top level. The page is kept as a text file; the CSV is read here.
-    await page.goto(base + "/#p=note.list");
-    await page.locator(".nt-recent-head, .nt-recent").first().waitFor();
-    await page.locator("button", { hasText: locale === "zh" ? "导入" : "Import" }).first().click();
-    const imp = page.locator(".nt-import");
-    await imp.waitFor();
-    await imp.locator("input[type=file]").setInputFiles({ name: "grades.csv", mimeType: "text/csv", buffer: Buffer.from(["id,class,maths", ...Array.from({ length: 40 }, (_, i) => `${i + 1},${(i % 3) + 1},${50 + i}`)].join("\n")) });
-    await imp.locator("textarea").fill("https://example.com/what-is-rag");
-    assert.equal(await imp.locator(".nt-import-where").innerText(), words.top);
-    // Where they go has a search: words of a page's name (or the pages above it) find it, Enter takes it.
-    const where = imp.locator(".nt-import-where");
-    await where.click();
-    const search = page.locator(".choice-menu .choice-search");
-    await search.waitFor();
-    assert.ok(await search.evaluate((input) => document.activeElement === input), "the cursor is in the search");
-    assert.equal(await search.getAttribute("role"), "combobox");
-    assert.equal(await search.evaluate((input) => input.closest('[role="listbox"]')), null);
-    await page.keyboard.press("Tab");
-    assert.ok(await imp.locator(".nt-batch-foot button").first().evaluate((button) => button === document.activeElement), "Tab advances to the next control");
-    assert.equal(await search.count(), 0);
-    await where.click();
-    await search.waitFor();
-    await page.keyboard.press("Shift+Tab");
-    assert.ok(await imp.locator("textarea").evaluate((input) => input === document.activeElement), "Shift+Tab goes to the previous control");
-    await where.click();
-    await search.waitFor();
-    await page.keyboard.type("linear ml");
-    assert.deepEqual(await page.locator(".choice-menu .choice-option").allInnerTexts(), ["ML / L3 Linear regression"]);
-    await shot(page, "import-search");
-    await page.keyboard.press("Enter");
-    assert.equal(await where.innerText(), "ML / L3 Linear regression");
-    assert.ok(await where.evaluate((button) => document.activeElement === button), "the cursor is back on the picker");
-    // Nothing found says so; letters typed on the closed picker start a search; back to the top level.
-    await page.keyboard.type("zz");
-    await page.locator(".choice-menu .choice-none").waitFor();
-    assert.equal(await page.locator(".choice-menu .choice-option").count(), 0);
-    await page.keyboard.press("Escape");
-    assert.ok(await where.evaluate((button) => document.activeElement === button), "Escape restores focus to the picker");
-    await page.setViewportSize({ width: 390, height: 800 });
-    await where.click();
-    await search.waitFor();
-    const popup = await page.locator(".choice-menu").boundingBox();
-    assert.ok(popup && popup.x >= 0 && popup.x + popup.width <= 390, "the search stays inside the narrow window");
-    const firstOption = await page.locator(".choice-option").first().boundingBox();
-    assert.ok(apart(await search.boundingBox(), firstOption), "the search and the options do not overlap");
-    await shot(page, "phone-import-search");
-    await page.keyboard.press("Escape");
-    await page.setViewportSize({ width: 1180, height: 790 });
-    await where.click();
-    await page.keyboard.type(words.top.slice(0, 3));
-    await page.keyboard.press("Enter");
-    assert.equal(await where.innerText(), words.top);
-    await shot(page, "import");
-    await imp.locator(".nt-pri").click();
-    await card.waitFor();
-    await until(async () => (await card.locator(".nt-batch-row").count()) === 2 && !(await card.locator(".nt-slide-note").innerText()).match(/\d+ \/ \d+|of \d/), "both are in");
-    assert.match(await card.locator(".nt-batch-row").nth(0).innerText(), words.rows);
-    assert.match(await card.locator(".nt-batch-row").nth(1).innerText(), new RegExp(words.web));
-    assert.equal(await card.locator(".nt-batch-row").nth(1).locator(".nt-batch-name").inputValue(), "What is RAG");
-    assert.ok(attachments().includes("What is RAG.txt"), "the page is kept as a text file");
-    await card.locator(".nt-batch-foot .nt-pri").click();
-    // Three runs for the lectures: these are the fourth and fifth.
-    await until(() => runs.length === 4 && gates.length === 4, "the first of the two started");
-    gates[3](); await until(() => gates.length === 5, "the second started"); gates[4]();
-    await until(() => listPages(home.world).some((one) => one.title === "What is RAG" && one.parent === null), "the web page's page is at the top");
-    assert.match(runs[3], /a table of 40 rows and 3 columns/);
-    await shot(page, "imported");
   });
 }

@@ -1,6 +1,7 @@
 /** The notes page's side: 「搜索或新建」, Recent, the user's pages as a tree, the pages Zirma keeps, and 「最近删除」
  * while the trash has something to put back. The user's pages can be dragged into place (notes.md 4.5). */
-import { useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import type { NotePage } from "@zirma/module-notes/types";
 import { t } from "../../i18n/index.ts";
 import { Icon } from "../../shell/icons.tsx";
@@ -19,7 +20,7 @@ export interface TreeDrag {
   end(): void;
 }
 
-function Tree({ pages, under, depth, at, open, marked, fresh, chosen, choosing, onOpen, onChoose, onToggle, onAdd, drag }: {
+function Tree({ pages, under, depth, at, open, marked, fresh, chosen, choosing, onOpen, onChoose, onToggle, onAdd, onMenu, drag }: {
   pages: NotePage[]; under: string | null; depth: number; at: string | null; open: ReadonlySet<string>;
   /** Pages with the assistant's suggestions waiting: a small dot. */
   marked?: ReadonlySet<string>;
@@ -30,6 +31,8 @@ function Tree({ pages, under, depth, at, open, marked, fresh, chosen, choosing, 
   /** Choosing pages to 规整 (its row on the left): a click on a page picks it, and each page has a box to tick. */
   choosing?: boolean;
   onOpen(id: string): void; onChoose?(id: string): void; onToggle(id: string): void; onAdd?(parent: string): void;
+  /** A right-click (a long press on a phone is the browser's) on a page: its menu, where the pointer is. */
+  onMenu?(id: string, x: number, y: number): void;
   drag?: TreeDrag;
 }): ReactNode {
   const here = pagesUnder(pages, under, usePageOrder());
@@ -73,7 +76,8 @@ function Tree({ pages, under, depth, at, open, marked, fresh, chosen, choosing, 
           <button type="button" className="nt-node-main" aria-pressed={choosing ? !!chosen?.has(page.id) : undefined}
             // ⌘ or Ctrl held, a click chooses without opening; held on a row that can be dragged, the press starts no drag.
             onMouseDown={(event) => { if (onChoose && (event.metaKey || event.ctrlKey)) event.preventDefault(); }}
-            onClick={(event) => { if (onChoose && (choosing || event.metaKey || event.ctrlKey)) { event.preventDefault(); onChoose(page.id); } else onOpen(page.id); }}>
+            onClick={(event) => { if (onChoose && (choosing || event.metaKey || event.ctrlKey)) { event.preventDefault(); onChoose(page.id); } else onOpen(page.id); }}
+            onContextMenu={onMenu && ((event) => { event.preventDefault(); onMenu(page.id, event.clientX, event.clientY); })}>
             <PageGlyph name={page.icon} />
             <span className="nt-name">{page.title}</span>
             {marked?.has(page.id) ? <span className="nt-dot" aria-label={t("notes.sug.label")} />
@@ -81,14 +85,46 @@ function Tree({ pages, under, depth, at, open, marked, fresh, chosen, choosing, 
           </button>
           {onAdd && <button type="button" className="nt-add" onClick={() => onAdd(page.id)} aria-label={t("notes.newSub")} title={t("notes.newSub")}><Icon name="plus" /></button>}
         </div>
-        {kids && expanded && <div role="group"><Tree pages={pages} under={page.id} depth={depth + 1} at={at} open={open} marked={marked} fresh={fresh} chosen={chosen} choosing={choosing} onOpen={onOpen} onChoose={onChoose} onToggle={onToggle} onAdd={onAdd} drag={drag} /></div>}
+        {kids && expanded && <div role="group"><Tree pages={pages} under={page.id} depth={depth + 1} at={at} open={open} marked={marked} fresh={fresh} chosen={chosen} choosing={choosing} onOpen={onOpen} onChoose={onChoose} onToggle={onToggle} onAdd={onAdd} onMenu={onMenu} drag={drag} /></div>}
       </div>
     );
   });
 }
 
-/** 规整's part of the side (Connect.tsx): its bar above the tree, and the pages chosen in it. */
-export interface SideConnect { bar: ReactNode; chosen: ReadonlySet<string>; choosing: boolean; choose?(id: string): void }
+/** 规整's part of the side (Connect.tsx): its bar above the tree, the pages chosen in it, and 「和 Zirma 一起看」 from a
+ * page's right-click (notes-interaction.md §4.2): the pages it would bring (the chosen ones with this one, or this one
+ * alone), and bringing them into the input. */
+export interface SideConnect {
+  bar: ReactNode; chosen: ReadonlySet<string>; choosing: boolean; choose?(id: string): void;
+  together?: { pages(id: string): readonly string[]; go(ids: readonly string[]): void };
+}
+
+/** A page's menu in the tree, where it was right-clicked: 「和 Zirma 一起看」. A press elsewhere, Esc or a scroll closes it. */
+function TreeMenu({ at, pages, go, onClose }: { at: { x: number; y: number }; pages: readonly string[]; go(ids: readonly string[]): void; onClose(): void }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [place, setPlace] = useState(at);
+  useEffect(() => {
+    // Inside the window, however near its edge the click was.
+    const width = box.current?.offsetWidth ?? 0, height = box.current?.offsetHeight ?? 0;
+    setPlace({ x: Math.max(8, Math.min(at.x, window.innerWidth - width - 8)), y: Math.max(8, Math.min(at.y, window.innerHeight - height - 8)) });
+    box.current?.querySelector("button")?.focus();
+    const away = (event: Event) => { if (!box.current?.contains(event.target as Node)) onClose(); };
+    const key = (event: KeyboardEvent) => { if (event.key === "Escape") { event.preventDefault(); onClose(); } };
+    document.addEventListener("pointerdown", away, true);
+    document.addEventListener("keydown", key, true);
+    document.addEventListener("scroll", onClose, true);
+    return () => { document.removeEventListener("pointerdown", away, true); document.removeEventListener("keydown", key, true); document.removeEventListener("scroll", onClose, true); };
+  }, [at, onClose]);
+  // Over the whole window, not inside the side it was opened from (whose edge has the sidebar's resizer over it).
+  return createPortal(
+    <div ref={box} className="nt-menu nt-tree-menu" role="menu" style={{ position: "fixed", left: place.x, top: place.y, right: "auto" }}>
+      <button type="button" role="menuitem" onClick={() => { onClose(); go(pages); }}>
+        <Icon name="zirma" />{pages.length > 1 ? t("notes.tree.togetherN", { n: pages.length }) : t("notes.tree.together")}
+      </button>
+    </div>,
+    document.body,
+  );
+}
 
 export function NotesSide({ pages, yours, kept, at, open, marked, fresh, deleted, connect, drag, onOpen, onNew, onToggle, onDeleted }: {
   pages: NotePage[]; yours: NotePage[]; kept: NotePage[]; at: string | null; open: ReadonlySet<string>; marked: ReadonlySet<string>;
@@ -104,6 +140,9 @@ export function NotesSide({ pages, yours, kept, at, open, marked, fresh, deleted
   const found = pagesNamed(pages, find);
   const typed = !!find.trim();
   const make = () => { const name = find.trim(); setFind(""); onNew(null, name); };
+  const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null);
+  const closeMenu = useCallback(() => setMenu(null), []);
+  const together = connect.together;
   return <>
     <div className="nt-find">
       <label className="nt-find-field"><Icon name="search" />
@@ -135,7 +174,8 @@ export function NotesSide({ pages, yours, kept, at, open, marked, fresh, deleted
           <button type="button" className="nt-node-main" onClick={() => onOpen(null)}><Icon name="clock" /><span className="nt-name">{t("notes.recent")}</span></button>
         </div>
         <div className="nt-label">{t("notes.yours")}</div>
-        {yours.length ? <Tree pages={yours} under={null} depth={0} at={at} open={open} marked={marked} chosen={connect.chosen} choosing={connect.choosing} onOpen={onOpen} onChoose={connect.choose} onToggle={onToggle} onAdd={(parent) => onNew(parent)} drag={drag} />
+        {yours.length ? <Tree pages={yours} under={null} depth={0} at={at} open={open} marked={marked} chosen={connect.chosen} choosing={connect.choosing} onOpen={onOpen} onChoose={connect.choose} onToggle={onToggle} onAdd={(parent) => onNew(parent)}
+          onMenu={together && ((id, x, y) => setMenu({ id, x, y }))} drag={drag} />
           : <p className="nt-hint">{t("notes.empty")}</p>}
         {/* Zirma's layer only once it has a page: an empty heading with a line explaining it is not something to read. */}
         {kept.length > 0 && <>
@@ -149,5 +189,6 @@ export function NotesSide({ pages, yours, kept, at, open, marked, fresh, deleted
         </div>}
       </>}
     </div>
+    {menu && together && <TreeMenu at={menu} pages={together.pages(menu.id)} go={together.go} onClose={closeMenu} />}
   </>;
 }

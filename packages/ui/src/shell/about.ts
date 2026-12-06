@@ -76,4 +76,7 @@ export interface PageLine {
   /** Puts words (in place of what is there) and files in the input, the cursor after them: a way to start an empty
    * page, or files dropped on it (notes-agent.md §3.3b). */
   bring(input: { text?: string; files?: readonly File[] }): void;
+  /** Says these words to Zirma as if typed in the input and sent, from this page: a short ask picked on the page
+   * (a material's square, notes-interaction.md §3.3). The answer comes where answers come; a failure is told. */
+  say(text: string): void;
 }
