@@ -462,4 +462,16 @@ INSERT OR IGNORE INTO core_conversation_refs (conversation_id, ref, how, at)
   WHERE json_type(r.context, '$.scope.pages') = 'array' AND p.type = 'text' AND instr(json_extract(r.context, '$.view'), '.') > 1
   GROUP BY 1, 2;
 `,
+}, {
+  // Which of the user's long-running things something belongs to (parts.ts, docs/design/one-place.md §6): a todo,
+  // an automation or a proposal is part of at most one whole (a goal). Both are refs, `<module>:<its id>`.
+  id: "core:39",
+  sql: `
+CREATE TABLE core_parts (
+  part TEXT PRIMARY KEY NOT NULL CHECK (length(part) BETWEEN 3 AND 1100 AND instr(part, ':') > 1),
+  whole TEXT NOT NULL CHECK (length(whole) BETWEEN 3 AND 1100 AND instr(whole, ':') > 1 AND whole <> part),
+  at TEXT NOT NULL
+) STRICT, WITHOUT ROWID;
+CREATE INDEX core_parts_whole ON core_parts(whole, at);
+`,
 }];

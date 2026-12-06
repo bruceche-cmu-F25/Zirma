@@ -3,7 +3,7 @@
  * not edit yet (colour, estimate, work plan…) survive an import untouched.
  */
 import { createHash } from "node:crypto";
-import { changedFields, isArea, localDate, unknownArea, newId, recordDomainEvent, withDefaultActor, type World } from "@zirma/module-kit";
+import { changedFields, dropParts, isArea, localDate, unknownArea, newId, recordDomainEvent, withDefaultActor, type World } from "@zirma/module-kit";
 import { CALENDAR_MODES, isDayOff, MAX_OFF_WORD, MAX_OFF_WORDS, SAMPLE_OFF_WORDS, TODO_STATUSES, type CalendarMode, type Todo, type TodoRepeat, type TodoSettings, type TodoSource, type TodoStatus } from "./types.ts";
 
 export { CALENDAR_MODES, TODO_STATUSES, type CalendarMode, type Todo, type TodoRepeat, type TodoSettings, type TodoSource, type TodoStatus };
@@ -25,6 +25,8 @@ export interface TodoPatch {
   url?: string;
   /** One of the user's area ids (core `listAreas`); empty string clears it. */
   area?: string;
+  /** Who the user is waiting on for it, in their words; empty string once they no longer wait. */
+  waitingOn?: string;
 }
 export type TodoResult<T> = T | { error: string };
 
@@ -171,7 +173,18 @@ function applyPatch(world: World, todo: Todo, patch: TodoPatch): void {
     if (area && area !== todo.area && !isArea(world, area)) throw new Error(unknownArea(world));
     if (area) todo.area = area; else delete todo.area;
   }
+  if (patch.waitingOn !== undefined) {
+    const who = patch.waitingOn.trim();
+    if (who.length > MAX_WAITING_ON) throw new Error("waitingOn is too long");
+    if (!who) { delete todo.waitingOn; delete todo.waitingSince; }
+    else if (who !== todo.waitingOn) { todo.waitingOn = who; todo.waitingSince = localDate(); }
+  }
+  // Nobody is waited on for something that is done.
+  if (todo.done) { delete todo.waitingOn; delete todo.waitingSince; }
 }
+
+/** The longest name of someone the user waits on. */
+export const MAX_WAITING_ON = 80;
 
 type TodoOp = "added" | "updated" | "completed" | "deleted" | "suggested";
 
@@ -286,6 +299,8 @@ function changeTodo<T>(world: World, ref: TodoRef, op: TodoOp, change: (todo: To
     if (op !== "deleted") delete found.suggested;
     if (op === "deleted") {
       db.prepare("DELETE FROM todo_items WHERE id = ?").run(found.id);
+      // Gone for good: it is part of no goal any more (core parts.ts).
+      dropParts(world, `todo:${found.id}`);
       // Removed by the user (or on their yes): its source does not make it again. (A finished time of what repeats
       // is no longer the todo its source keeps: removing that one says nothing.)
       if (found.source) db.prepare("UPDATE todo_sources SET state = 'dismissed', todo_id = NULL, updated_at = ? WHERE ref = ? AND todo_id = ?").run(new Date().toISOString(), found.source.ref, found.id);
@@ -689,10 +704,11 @@ export function formatTodo(todo: Todo, today: string = localDate()): string {
   const plan = todo.plannedOn ? ` (planned ${todo.plannedOn}, not a deadline)` : "";
   const link = todo.url ? ` -> ${todo.url}` : "";
   const area = todo.area ? ` [area: ${todo.area}]` : "";
+  const waiting = todo.waitingOn && !todo.done ? ` (waiting on ${todo.waitingOn}${todo.waitingSince ? ` since ${todo.waitingSince}` : ""})` : "";
   const repeat = todo.source?.repeat;
   const repeats = repeat ? `; repeats ${repeat.days.length === 7 ? "every day" : repeat.days.map((day) => WEEKDAYS[day]).join(", ")}${repeat.at ? ` at ${repeat.at}` : ""}, this is its next time` : "";
   const from = todo.suggested ? " (your suggestion; the user has not kept it yet)" : todo.source?.kind === "calendar" ? ` (from the calendar${repeats})` : todo.source?.kind === "mail" ? " (from mail)" : todo.source?.kind === "note" ? ` (from the note ${todo.source.label})` : "";
-  return `${box} ${todo.id}  ${todo.title}${area}${progress}${date}${by}${plan}${from}${link}`;
+  return `${box} ${todo.id}  ${todo.title}${area}${progress}${date}${by}${plan}${waiting}${from}${link}`;
 }
 
 /** The user removed an area: its todos move to `moveTo`, or to no area. */
