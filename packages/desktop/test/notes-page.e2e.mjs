@@ -99,9 +99,9 @@ for (const locale of ["en", "zh"]) {
     assert.ok(existsSync(join(root, "Cherry", "Banana.md")), "the file moved into Cherry's folder");
     if (shots) await page.screenshot({ path: join(shots, `notes-page-${locale}-moved.png`) });
 
-    // Recent: the sidebar has New page (the + beside 「搜索或新建」), so the page has no second one; Import is at its head
-    // at every width (notes-interaction.md §7.1). No path above.
-    assert.deepEqual(await page.locator(".nt-recent-head .nt-btn:visible").allInnerTexts(), [locale === "zh" ? "导入" : "Import"], "one New page button");
+    // Recent: the sidebar has New page (the + beside 「搜索或新建」), so the page has no second one; Import is gone, files
+    // are dropped on it instead (notes-interaction.md §4.1). No path above.
+    assert.deepEqual(await page.locator(".nt-recent-head .nt-btn:visible").allInnerTexts(), [], "no New page button, no Import");
     assert.equal(await page.locator(".nt-crumb").count(), 0);
     // A top-level page: no path above (its name is its title), the pages under it right under the title.
     await row("Cherry").locator(".nt-node-main").click();
@@ -137,7 +137,7 @@ for (const locale of ["en", "zh"]) {
     await side.locator(".nt-node").first().waitFor({ state: "detached" });
     await page.locator(".notes > .nt-side .nt-node-main").first().click();
     await page.locator(".nt-recent-head").waitFor();
-    assert.deepEqual(await page.locator(".nt-recent-head .nt-btn:visible").allInnerTexts(), [locale === "zh" ? "导入" : "Import"], "the in-page tree has its own +");
+    assert.deepEqual(await page.locator(".nt-recent-head .nt-btn:visible").allInnerTexts(), [], "the in-page tree has its own +");
     await page.keyboard.press("Meta+Backslash");
 
     // A new page opens straight away: Recent never shows in between, nor the "gone" banner, while the page list catches up.

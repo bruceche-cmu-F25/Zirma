@@ -12,6 +12,7 @@ import type { NodeView } from "prosemirror-view";
 import { quietly } from "../../failure.ts";
 import { t } from "../../i18n/index.ts";
 import { schema } from "./schema.ts";
+import { fileMaterial, squareButton, type AskOn } from "./square.ts";
 
 type Pdfjs = typeof import("pdfjs-dist");
 
@@ -257,12 +258,9 @@ const THUMB_WIDTH = 56;
 
 /** What the page tells a PDF in it. */
 export interface PdfContext {
-  /** Tidy the page with this file (the star beside a PDF until the materials get their own Zirma, notes-study.md 3.1). */
-  tidyWith?(name: string): void;
+  /** Zirma's square at the card's end (square.ts). Absent where Zirma is not asked from the page. */
+  square?: AskOn;
 }
-
-/** Zirma's mark (the small four-point star), drawn. */
-const STAR = "M10 3.5c.5 3.4 3.1 6 6.5 6.5-3.4.5-6 3.1-6.5 6.5-.5-3.4-3.1-6-6.5-6.5 3.4-.5 6-3.1 6.5-6.5z";
 
 /** A PDF among the notes' files, embedded in a page: its card (`page` null) or one of its pages as a picture; either
  * opens the reader under it. A file that will not open as a PDF turns back into the file's chip (`fallback`). */
@@ -297,16 +295,7 @@ export class PdfView implements NodeView {
     this.opener.addEventListener("click", (event) => { event.preventDefault(); this.toggle(); });
     const row = el("span", "nt-pdf-row");
     row.append(this.opener);
-    if (page === null && context.tidyWith) {
-      const tidy = el("button", "nt-file-tidy");
-      tidy.type = "button";
-      tidy.title = t("notes.study.tidyWith");
-      tidy.setAttribute("aria-label", tidy.title);
-      tidy.innerHTML = `<svg viewBox="0 0 20 20" aria-hidden="true"><path d="${STAR}"/></svg>`;
-      tidy.addEventListener("mousedown", (event) => event.preventDefault());
-      tidy.addEventListener("click", (event) => { event.preventDefault(); context.tidyWith?.(name); });
-      row.append(tidy);
-    }
+    if (page === null && context.square) row.append(squareButton(fileMaterial(name), context.square));
     this.dom.append(row);
     // Nothing of the file, or of PDF.js, is asked for until the piece is near the screen.
     this.stopWaiting = whenSeen(this.dom, () => this.show(thumb));

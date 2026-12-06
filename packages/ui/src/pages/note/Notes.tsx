@@ -2,7 +2,7 @@
  * the user's pages as a tree, and the pages the assistant keeps. On the right, one page: its icon, its title (the
  * file name), its words written as they look, the pages under it and the pages that mention it. Every page has a
  * history, and a change in it can be taken back. A file changed elsewhere is never written over: the page asks. */
-import { useEffect, useEffectEvent, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import type { CoreEvent, Proposal, Run } from "@zirma/protocol";
 import type { BatchState, HistoryEntry, NoteOp, NotePage, NotesSnapshot, PageDetail, PageMark, Suggestion, TidyStart, TidyState, UndoBatchAnswer } from "@zirma/module-notes/types";
@@ -21,12 +21,13 @@ import { NORMAL_TEXT_WIDTH, TextWidthBar, useTextWidth } from "./TextWidth.tsx";
 import { fileName, TidyLine, worthTidying, type Pasted } from "./Tidy.tsx";
 import { SlideCard, StudyBar, useStudy } from "./Study.tsx";
 import { BatchCard, BatchLine, useBatch } from "./Batch.tsx";
-import { guessTitle } from "./study.ts";
-import { ImportCard } from "./Import.tsx";
+import { fileTarget, guessTitle } from "./study.ts";
 import { DeletedCard } from "./Deleted.tsx";
 import { useConnect } from "./Connect.tsx";
 import { usePickOffer } from "./pickOffer.ts";
 import { StartPage } from "./StartPage.tsx";
+import { fileMaterial, type Material } from "./square.ts";
+import { SquareMenu } from "./SquareMenu.tsx";
 import { usePrintNote } from "./print.ts";
 import { PAGE_ORDERS, pagesUnder, setPageOrder, usePageOrder, type PageOrder } from "./order.ts";
 import { Select } from "../../shell/Select.tsx";
@@ -117,6 +118,9 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
   const starters = useMemo(() => snapshot?.starters ?? [], [snapshot]);
   /** The open page when it has no words at all (the editor says). */
   const [blank, setBlank] = useState<string | null>(null);
+  /** Pages just made of files dropped on Recent, by id, with the file in each: each asks at its top, once, whether
+   * Zirma should make notes of it (notes-interaction.md §4.1). Only this window's: a reload forgets them. */
+  const [toKeep, setToKeep] = useState<Readonly<Record<string, Material>>>({});
   const marked = useMemo(() => new Set(suggestions.map((one) => one.page)), [suggestions]);
   const [title, setTitle] = useState("");
   const [help, setHelp] = useState(false);
@@ -330,7 +334,13 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
     const made: string[] = [];
     let failure: unknown = null;
     for (const file of files.slice(0, DROP_MAX)) {
-      try { made.push(await notes.drop(file)); } catch (error) { failure ??= error; }
+      try {
+        const page = await notes.drop(file);
+        made.push(page.id);
+        // Its page asks, once it is open, whether Zirma should make notes of it: a file Zirma reads (a PDF, a text or a
+        // table; a Markdown file is a page already).
+        if (page.name && fileTarget(page.name)) { const name = page.name; setToKeep((was) => ({ ...was, [page.id]: fileMaterial(name) })); }
+      } catch (error) { failure ??= error; }
     }
     if (!made.length) { tell.failed(failure); return; }
     if (made.length < files.length) tell.say({ text: t("notes.home.droppedSome", { n: made.length, m: files.length - made.length }), look: () => void openPage(made[0]!) });
@@ -401,16 +411,21 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
   const batch = useBatch({ library: snapshot?.library.id ?? null, pages, say: (text) => tell.say({ text }), failed: (error) => tell.failed(error) });
   usePickOffer({ line, pages: yours, at, detail, begin: starters });
   const connect = useConnect({ pages: yours, line, library: snapshot?.library.id, notes, connects: snapshot?.connects ?? [], at, onOpen: (id) => void openPage(id) });
-  /** "Import" (notes-study.md 4.2): files and addresses to explain, and where their pages go. */
-  const [importing, setImporting] = useState(false);
   /** 「最近删除」 is open: the pages in the trash, to put back. */
   const [deletedOpen, setDeletedOpen] = useState(false);
   // ⌘P, the menu's 打印, the Mac app's File → Print: the open page alone (print.ts).
   usePrintNote(detail && detail.id === at ? detail.title : null);
-  const study = useStudy({
-    detail, offer, setNote: tidying.setNote, failed: (error) => tell.failed(error),
-    tidyWith: (pasted) => { if (!detail) return; offer(detail.id, pasted); void tidyNow(pasted); },
-  });
+  const study = useStudy({ detail, offer, setNote: tidying.setNote, failed: (error) => tell.failed(error) });
+  /** Zirma's square on a material was pressed (notes-interaction.md §3.3): the ways to ask open beside it. */
+  const [squareAt, setSquareAt] = useState<{ at: HTMLElement; material: Material } | null>(null);
+  const closeSquare = useCallback(() => setSquareAt(null), []);
+  /** Words said to Zirma about a material in the open page, the material named in them: Zirma writes what comes of
+   * it into this page (the notes module's drafting rule), and the page says so at its top. */
+  const sayAbout = (words: string, material: Material) => {
+    setSquareAt(null);
+    if (at) setToKeep(({ [at]: _done, ...rest }) => rest);
+    line?.say(t("notes.square.say", { words, what: material.ref }));
+  };
 
   /** Stop: the permit goes first, so nothing can be written from this moment; then the run is told to end. */
   const stopTidy = act(async (state: TidyState) => {
@@ -623,7 +638,11 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
   };
   const sideParts = (
     <NotesSide pages={pages} yours={yours} kept={kept} at={at} open={open} marked={marked} fresh={keptNews?.page ?? null} deleted={snapshot?.deleted ?? 0}
-      connect={{ bar: connect.bar, chosen: connect.chosen, choosing: connect.choosing, choose: line ? connect.choose : undefined }} drag={drag}
+      connect={{
+        bar: connect.bar, chosen: connect.chosen, choosing: connect.choosing, choose: line ? connect.choose : undefined,
+        // 「和 Zirma 一起看」 on a right-clicked page: the pages being chosen with it, or it alone.
+        together: line ? { pages: (id) => (connect.choosing ? [...new Set([...connect.chosen, id])] : [id]), go: connect.start } : undefined,
+      }} drag={drag}
       onOpen={(id) => void openPage(id)} onNew={(parent, name) => void newPage(parent, undefined, name)} onToggle={toggle} onDeleted={() => setDeletedOpen(true)} />
   );
   // An empty page of the user's: ways to start it (notes-agent.md §3.3b), until the first word, or while nothing else is
@@ -645,6 +664,8 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
         onMerge={putFor.text === undefined ? undefined : () => { const words = putFor.text!; setPutFor(null); void tidyNow({ chars: [...words].length, link: false, added: words }); }}
         onRetidy={() => { setPutFor(null); void tidyNow({ chars: 0, link: false }); }}
         onUndo={() => void undoPut(putFor)} onClose={() => setPutFor(null)} />
+    : toKeep[at] && line ? <TidyLine kind="keep" act={starters[0] ?? t("notes.drop.keep")} onKeep={() => sayAbout(starters[0] ?? t("notes.drop.keep"), toKeep[at]!)}
+        onClose={() => setToKeep(({ [at]: _done, ...rest }) => rest)} />
     : madeFor?.page === at ? <TidyLine kind="made" pasted={madeFor.pasted} onUndo={() => void unmake()} onClose={() => setMadeFor(null)} />
     : offers[at] ? <TidyLine kind="offer" pasted={offers[at]} first={!snapshot?.tidied} busy={!!starting} onTidy={() => void tidyNow()} onSkip={() => offer(at, null)} onExplainNew={() => void explainNew()} />
     : null;
@@ -724,7 +745,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
         <div className="nt-scroll">
           {!at && <Recent pages={recentPages} limit={recentLimit} any={pages.length > 0} side={!!side} waiting={suggestions.length} firstWaiting={suggestions[0]?.page}
             compiling={!!snapshot?.compile?.running} above={<>{connectHere}{batchRecent && batchLine(batchRecent)}{connect.status}</>}
-            onOpen={(id) => void openPage(id)} onNew={() => void newPage(null)} onImport={() => setImporting(true)} onDrop={(files) => void dropNew(files)}
+            onOpen={(id) => void openPage(id)} onNew={() => void newPage(null)} onDrop={(files) => void dropNew(files)}
             onMore={() => setRecent({ library: libraryId, count: recentLimit + RECENT_BATCH })} />}
           {/* Only the open page's own words: for the moment between choosing another page and its words being read, the
               page before is not shown under the new page's path. */}
@@ -793,7 +814,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
                 paste={pending.current?.page === detail.id ? pending.current.text : null}
                 onPasted={(text) => { pending.current = null; offer(detail.id, worthTidying(text)); }}
                 onAdded={study.onAdded} onFiled={study.onFiled} onSource={(target) => void study.onSource(target)}
-                tidyWith={detail.zirma ? undefined : (name) => void study.tidyWith(name)}
+                onSquare={detail.zirma || !line ? undefined : (square, material) => setSquareAt({ at: square, material })}
                 onBatch={detail.zirma ? undefined : (files) => void files.then((all) => batch.open({ parent: detail.id, files: all }))}
                 marks={detail.zirma ? undefined : detail.marks} lit={pointed} onMark={onMark}
                 onAsk={line ? answer.ask : undefined} onAskPage={line ? () => line.focus() : undefined} asked={askingHere} answer={answer.host} onLetGo={answer.close}
@@ -841,7 +862,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
       </div>
       {connect.card}
       {deletedOpen && <DeletedCard onClose={() => setDeletedOpen(false)} onOpen={(id) => openNew(id)} />}
-      {importing && <ImportCard pages={pages} at={at} onClose={() => setImporting(false)} onNext={(input) => { setImporting(false); void batch.open(input); }} />}
+      {squareAt && <SquareMenu at={squareAt.at} material={squareAt.material} starters={starters} onClose={closeSquare} onSay={(words) => sayAbout(words, squareAt.material)} />}
       {batch.list && <BatchCard batch={batch} parentTitle={batch.list.parent ? pages.find((one) => one.id === batch.list!.parent)?.title ?? batch.list.parent : t("notes.import.top")}
         pageTitle={(id) => pages.find((one) => one.id === id)?.title ?? id.split("/").pop()!} />}
       {study.slide && detail && <SlideCard slide={study.slide} page={detail.id} onClose={study.closeSlide} />}

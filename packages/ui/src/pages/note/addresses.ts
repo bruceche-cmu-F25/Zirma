@@ -34,9 +34,6 @@ export interface NotesAddresses {
   /** Starts a batch of files put on a page, one page each (notes-study.md 4). A refusal says why; a failed request
    * throws. */
   batch(body: { library: string; parent: string; items: Array<{ path: string; title: string; into?: string | null }> }): Promise<BatchStart>;
-  /** A web page kept in the notes as a text file, to explain (notes-study.md 4.5); `web_off` when the web is switched
-   * off, `unreadable` when the page could not be read; a failed request throws. */
-  keepWeb(body: { url: string; page: string | null }): Promise<{ ok: true; name: string; path: string; title: string; file: FileInfo } | { ok: false; reason: "web_off" | "unreadable" | "empty" }>;
   /** Saves a conversation about some pages as a new page of the user's (notes-study.md 5.3): the run that writes it is
    * started. A refusal says why; a failure to reach the home node throws. */
   connectSave(body: { library: string; conversation: string; pages: string[]; title: string; parent: string | null; ask?: string; into?: string }): Promise<ConnectStart>;
@@ -48,8 +45,8 @@ export interface NotesAddresses {
    * the web the first time, then kept. Asked once per address while the notes are open. */
   card(url: string): Promise<NoteCard>;
   /** A file dropped on the notes' home page, made a page of its own with the file in it (notes-interaction.md §4.1).
-   * Answers the new page's id. */
-  drop(file: File): Promise<string>;
+   * Answers the new page's id, and the name the file is kept by (none for a Markdown file, which is the page). */
+  drop(file: File): Promise<{ id: string; name: string | null }>;
 }
 
 export function notesAddresses(api: Pick<Client, "moduleRoute">): NotesAddresses {
@@ -67,15 +64,12 @@ export function notesAddresses(api: Pick<Client, "moduleRoute">): NotesAddresses
       return { name: body.name, path: body.path ?? body.name, image: !!body.image, ...(body.file ? { file: body.file } : {}) };
     },
     async drop(file) {
-      const { body } = await api.moduleRoute<{ id?: string }>(`/api/notes/drop?name=${encodeURIComponent(file.name || "file")}`, file);
+      const { body } = await api.moduleRoute<{ id?: string; name?: string | null }>(`/api/notes/drop?name=${encodeURIComponent(file.name || "file")}`, file);
       if (!body.id) throw new Error("The file was not kept");
-      return body.id;
+      return { id: body.id, name: body.name ?? null };
     },
     async batch(body) {
       return (await api.moduleRoute<BatchStart>("/api/notes/batch", body, [409])).body;
-    },
-    async keepWeb(body) {
-      return (await api.moduleRoute<{ ok: true; name: string; path: string; title: string; file: FileInfo } | { ok: false; reason: "web_off" | "unreadable" | "empty" }>("/api/notes/web", body, [409])).body;
     },
     async connectSave(body) {
       return (await api.moduleRoute<ConnectStart>("/api/notes/connect/save", body, [409])).body;

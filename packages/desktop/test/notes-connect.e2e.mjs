@@ -13,9 +13,9 @@ import { hostModules } from "../../server/src/module-host.ts";
 import { chrome, throwawayWorld } from "./browser.mjs";
 
 const WORDS = {
-  en: { chosen: /^2 pages chosen$/, cancel: "Cancel", go: "Connect", withKids: "Look at these pages with Zirma", label: /^Connect: ML · 4 pages$/, labelTwo: /^Connect: ML · 2 pages$/, retry: "Try again", overview: "Give me the overview",
+  en: { chosen: /^2 pages chosen$/, cancel: "Cancel", go: "Connect", withKids: "Look at these pages with Zirma", together: "Look at it with Zirma", togetherThree: "Look at these 3 pages with Zirma", label: /^Connect: ML · 4 pages$/, labelTwo: /^Connect: ML · 2 pages$/, retry: "Try again", overview: "Give me the overview",
     save: "Save as a page", name: "ML · outline", saveBtn: "Save", saved: /^Saved: ML · outline$/, open: "Open", end: "Leave", nextAsk: /Ask below/, nextSave: /Keep asking below/, chatTitle: "Connect: ML" },
-  zh: { chosen: /^已选 2 页$/, cancel: "取消", go: "规整", withKids: "和 Zirma 一起看这几页", label: /^规整：ML · 4 页$/, labelTwo: /^规整：ML · 2 页$/, retry: "再试一次", overview: "先讲个大概",
+  zh: { chosen: /^已选 2 页$/, cancel: "取消", go: "规整", withKids: "和 Zirma 一起看这几页", together: "和 Zirma 一起看", togetherThree: "和 Zirma 一起看这 3 页", label: /^规整：ML · 4 页$/, labelTwo: /^规整：ML · 2 页$/, retry: "再试一次", overview: "先讲个大概",
     save: "存成一页", name: "ML · 体系", saveBtn: "存", saved: /^存好了：ML · 体系$/, open: "打开", end: "退出规整", nextAsk: /在下面问一句/, nextSave: /接着在下面问/, chatTitle: "规整：ML" },
 };
 
@@ -85,6 +85,17 @@ for (const locale of ["en", "zh"]) {
     assert.equal(await tree.locator(".nt-node[data-chosen]").count(), 2);
     assert.equal(await page.locator(".nt-title").inputValue().catch(() => page.locator(".nt-title").innerText()), "ML", "a click while choosing picks; it does not open");
     await shot(page, "chosen");
+    // A right-click on another page offers to look at it with the chosen ones (notes-interaction.md §4.2); Esc leaves
+    // it, nothing changed.
+    await node("L3 Trees").locator(".nt-node-main").click({ button: "right" });
+    const treeMenu = page.locator(".nt-tree-menu");
+    assert.equal(await treeMenu.getByRole("menuitem").innerText(), words.togetherThree);
+    const menuBox = await treeMenu.boundingBox();
+    assert.ok(menuBox.x >= 0 && menuBox.x + menuBox.width <= 1180, "the menu is inside the window");
+    await shot(page, "tree-menu");
+    await page.keyboard.press("Escape");
+    await treeMenu.waitFor({ state: "detached" });
+    assert.equal(await tree.locator(".nt-node[data-chosen]").count(), 2, "Esc changes nothing");
     await bar.getByRole("button", { name: words.go }).click();
     const ask = page.locator("main.page > .ask");
     // The pages go into the bar under the page as chips, the pages the next question is about (notes-agent.md §3.5).
@@ -96,6 +107,17 @@ for (const locale of ["en", "zh"]) {
     await bar.getByRole("button", { name: words.end }).click();
     await chips.first().waitFor({ state: "detached" });
     assert.equal(await tree.locator(".nt-node[data-chosen]").count(), 0);
+    // With nothing chosen, a right-click on a page looks at that page alone.
+    await node("L2 SVM").locator(".nt-node-main").click({ button: "right" });
+    await treeMenu.waitFor();
+    await shot(page, "tree-menu-one");
+    assert.equal(await treeMenu.getByRole("menuitem").innerText(), words.together);
+    await treeMenu.getByRole("menuitem").click();
+    await chips.first().waitFor();
+    assert.equal(await chips.count(), 1);
+    assert.deepEqual(await ask.locator(".pick-chip").allInnerTexts().then((all) => all.map((one) => one.trim())), ["L2 SVM"]);
+    await bar.getByRole("button", { name: words.end }).click();
+    await chips.first().waitFor({ state: "detached" });
     await page.locator(".nt-menu-wrap > .nt-ib").click();
     await page.getByRole("menuitem", { name: words.withKids }).click();
     await chips.nth(3).waitFor();
@@ -146,6 +168,42 @@ for (const locale of ["en", "zh"]) {
     await card.waitFor();
     assert.equal(await card.locator("#nt-connect-name").inputValue(), words.name);
     await shot(page, "save-card");
+    // Where it goes has a search: words of a page's name (or the pages above it) find it; Tab and Shift+Tab leave it for
+    // the next and the previous control; Esc leaves it as it was, the cursor back on the picker.
+    const where = card.locator(".nt-import-where");
+    const placed = await where.innerText();
+    await where.click();
+    const search = page.locator(".choice-menu .choice-search");
+    await search.waitFor();
+    assert.ok(await search.evaluate((input) => document.activeElement === input), "the cursor is in the search");
+    assert.equal(await search.getAttribute("role"), "combobox");
+    assert.equal(await search.evaluate((input) => input.closest('[role="listbox"]')), null);
+    await page.keyboard.press("Tab");
+    assert.ok(await card.locator("#nt-connect-ask").evaluate((input) => input === document.activeElement), "Tab advances to the next control");
+    assert.equal(await search.count(), 0);
+    await where.click();
+    await search.waitFor();
+    await page.keyboard.type("svm ml");
+    assert.deepEqual(await page.locator(".choice-menu .choice-option").allInnerTexts(), ["ML / L2 SVM"]);
+    await page.keyboard.press("Escape");
+    assert.ok(await where.evaluate((button) => document.activeElement === button), "Escape restores focus to the picker");
+    assert.equal(await where.innerText(), placed);
+    // Nothing found says so; letters typed on the closed picker start a search.
+    await page.keyboard.type("zz");
+    await page.locator(".choice-menu .choice-none").waitFor();
+    assert.equal(await page.locator(".choice-menu .choice-option").count(), 0);
+    await page.keyboard.press("Escape");
+    // In a narrow window the search stays inside it, apart from the options.
+    await page.setViewportSize({ width: 390, height: 800 });
+    await where.click();
+    await search.waitFor();
+    const popup = await page.locator(".choice-menu").boundingBox();
+    assert.ok(popup && popup.x >= 0 && popup.x + popup.width <= 390, "the search stays inside the narrow window");
+    assert.ok(apart(await search.boundingBox(), await page.locator(".choice-option").first().boundingBox()), "the search and the options do not overlap");
+    await shot(page, "phone-save-search");
+    await page.keyboard.press("Escape");
+    await page.setViewportSize({ width: 1180, height: 790 });
+    assert.equal(await where.innerText(), placed);
     await card.getByRole("button", { name: words.saveBtn, exact: true }).click();
     await card.waitFor({ state: "detached" });
     const line = page.locator(".nt-tidy[data-kind^=connect]");

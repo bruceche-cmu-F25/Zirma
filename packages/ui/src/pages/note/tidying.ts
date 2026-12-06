@@ -30,7 +30,10 @@ export function renamedBy(tidyAll: readonly TidyState[], followed: Followed | nu
 export function overtaken(tidyAll: readonly TidyState[], starting: Starting | null, offers: Readonly<Record<string, Pasted>>): { started: boolean; tidied: string[] } {
   return {
     started: !!starting?.id && tidyAll.some((one) => one.id === starting.id),
-    tidied: tidyAll.filter((one) => (one.state === "done" || one.state === "held") && offers[one.page]).map((one) => one.page),
+    // A page's last tidying, finished or waiting, when it is not the one the page had already when the offer was made
+    // (a file put in after a tidying was taken back is offered all the same).
+    tidied: [...new Map(tidyAll.map((one) => [one.page, one])).values()]
+      .filter((one) => (one.state === "done" || one.state === "held") && offers[one.page] && offers[one.page].after !== one.id).map((one) => one.page),
   };
 }
 
@@ -151,7 +154,8 @@ export function useTidying({ at, tidyAll, close, onRenamed }: {
     tidy, renamed, starting, setStarting, follow: setFollowed, offers,
     offer: (page, pasted) => {
       if (pasted) pastedInto.current.set(page, pasted);
-      setOffers((was) => { const next = { ...was }; if (pasted) next[page] = pasted; else delete next[page]; return next; });
+      const after = tidyAll.findLast((one) => one.page === page)?.id ?? null;
+      setOffers((was) => { const next = { ...was }; if (pasted) next[page] = { ...pasted, after }; else delete next[page]; return next; });
     },
     pasted: (page) => pastedInto.current.get(page),
     note, setNote, madeFor, setMadeFor,
