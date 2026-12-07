@@ -10,10 +10,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CORE_MIGRATIONS, listOpenProposals, openWorld, submitRun, withCoreContext, type World } from "@zirma/core";
 import { invokeOp, jobProfiles, moduleGuidance, runQuery, runTools } from "@zirma/module-kit";
-import {
-  askTidy, createNotesModule, guideFor, indexLibrary, isUntitled, listHistory, onlyAddress, TIDY_PROFILE, tidyStarted, tidyStates, WRITING_GUIDE,
-  type AskTidy, type NotesSnapshot,
-} from "../src/index.ts";
+import { createNotesModule, indexLibrary, listHistory, tidyStates, type NotesSnapshot } from "../src/index.ts";
+import { askTidy, isUntitled, onlyAddress, TIDY_PROFILE, tidyStarted, type AskTidy } from "../src/tidy.ts";
+import { guideFor, WRITING_GUIDE } from "../src/guide.ts";
 import { SHOWN_BEFORE } from "../src/guide.ts";
 
 const PASTED = "周三和林晓对了一下发布\n林晓：文档周五前给\n我：周四把包打好\n结论：下周二发";

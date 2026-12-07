@@ -10,10 +10,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CORE_MIGRATIONS, openWorld, submitRun, withCoreContext, type World } from "@zirma/core";
 import { jobProfiles } from "@zirma/module-kit";
-import {
-  askTidy, createNotesModule, explainedLines, findMaterial, indexLibrary, keepWebPage, missingOwn, ownLines, parseCsv, csvProfile, readMaterial, readMaterialNow, rowsText, sampleRows,
-  TIDY_PROFILE, tidyStarted, tidyStates, unsourcedLines,
-} from "../src/index.ts";
+import { createNotesModule, indexLibrary, missingOwn, readMaterialNow, tidyStates, unsourcedLines } from "../src/index.ts";
+import { askTidy, TIDY_PROFILE, tidyStarted } from "../src/tidy.ts";
+import { explainedLines, ownLines } from "../src/merge.ts";
+import { findMaterial, keepWebPage, readMaterial } from "../src/material.ts";
+import { parseCsv, profile as csvProfile, rowsText, sampleRows } from "../src/csv.ts";
 
 const CSV = ["学号,班级,数学,入学日期,备注", ...Array.from({ length: 120 }, (_, i) => `${1000 + i},${(i % 3) + 1},${40 + (i % 61)},2024-09-${String((i % 28) + 1).padStart(2, "0")},${i === 7 ? '"转学, 补考"' : ""}`)].join("\n");
 

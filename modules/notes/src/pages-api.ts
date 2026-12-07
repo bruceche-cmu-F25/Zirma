@@ -1,0 +1,61 @@
+/** The notes' door for other modules (docs/design/notes-pages-api.md): making, saving, moving, deleting and restoring
+ * a page, its history, and the list of pages. Each method does one whole thing, the index and the history included,
+ * so a module built on the notes (goals keeps a goal as a folder of pages) never repeats the notes' own steps.
+ * `createNotesModule` answers it; the home node hands the notes module to whoever needs it (cli.ts). */
+import { ASSISTANT_ACTOR, type AssistantActor, type World } from "@zirma/module-kit";
+import { createPage, flipHistory, listHistory, listPages, movePage, savePage, trashPage, type SaveAnswer } from "./domain.ts";
+import type { Library } from "./library.ts";
+import type { HistoryEntry, NotePage } from "./types.ts";
+
+/** Who writes: the user, or Zirma (its writing is marked on the page and can be taken back by itself). */
+export type Writer = "user" | AssistantActor;
+
+export interface NotesPages {
+  /** The library as it is now, made the first time it is asked for; for reading pages. */
+  library(world: World): { library: Library; id: string };
+  /** Every page in the index. */
+  pages(world: World): NotePage[];
+  /** A page's history, the newest first. */
+  history(world: World, page: string, most?: number): HistoryEntry[];
+  /** A new page under `parent` (null: at the top), with a name no page there has yet. Answers its id and fingerprint. */
+  create(world: World, input: { parent: string | null; title: string; text?: string; by?: Writer; why?: string }): { id: string; fp: string };
+  /** Saves a page over the version `base` names: written, read into the index and kept in its history. Refused when
+   * the file is no longer that version. `why` is the history's line for Zirma's change. */
+  save(world: World, input: { id: string; base: string | null; text: string; by?: Writer; why?: string }): SaveAnswer;
+  /** Renames or moves a page and the pages under it; links follow. */
+  move(world: World, input: { id: string; title?: string; parent?: string | null }): { id: string };
+  /** Moves a page and the pages under it to the trash. Answers the history entry that puts it back. */
+  trash(world: World, id: string): { entry: string | null };
+  /** Puts back what a history entry took away. */
+  restore(world: World, entry: string): { ok: boolean };
+}
+
+/** The door over a way to find each world's library (the notes module's own). */
+export function notesPages(libraryOf: (world: World) => { library: Library; id: string }): NotesPages {
+  return {
+    library: libraryOf,
+    pages: (world) => listPages(world),
+    history: (world, page, most) => listHistory(world, page, most),
+    create(world, input) {
+      const { library } = libraryOf(world);
+      const { id } = createPage(world, library, { parent: input.parent, title: input.title, text: input.text, actor: input.by, why: input.why });
+      return { id, fp: library.read(id)?.fp ?? "" };
+    },
+    save(world, input) {
+      const { library, id: libraryId } = libraryOf(world);
+      const by = input.by ?? "user";
+      return savePage(world, library, libraryId, { library: libraryId, id: input.id, base: input.base, text: input.text }, undefined,
+        by === ASSISTANT_ACTOR ? { summary: input.why ?? "", actor: by } : undefined);
+    },
+    move(world, input) {
+      return { id: movePage(world, libraryOf(world).library, input).id };
+    },
+    trash(world, id) {
+      trashPage(world, libraryOf(world).library, id);
+      return { entry: listHistory(world, id).find((one) => one.kind === "delete" && !one.undone)?.id ?? null };
+    },
+    restore(world, entry) {
+      return { ok: flipHistory(world, libraryOf(world).library, entry).ok };
+    },
+  };
+}

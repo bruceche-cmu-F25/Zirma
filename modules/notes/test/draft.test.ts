@@ -8,7 +8,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CORE_MIGRATIONS, openWorld, submitRun, withCoreContext, type World } from "@zirma/core";
 import { runTools, type ModuleServices } from "@zirma/module-kit";
-import { createNotesModule, forgetOldRules, oldRules } from "../src/index.ts";
+import { createNotesModule, oldRules } from "../src/index.ts";
+import { forgetOldRules } from "../src/guide.ts";
 import { setStarters, starters, STARTERS_MAX } from "../src/starters.ts";
 
 async function setup(t: TestContext) {

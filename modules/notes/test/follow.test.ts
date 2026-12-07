@@ -7,7 +7,8 @@ import { mkdtempSync, renameSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { conversationsAbout, CORE_MIGRATIONS, openWorld, submitRun, type World } from "@zirma/core";
-import { createNotesModule, indexLibrary, movePage } from "../src/index.ts";
+import { createNotesModule, indexLibrary } from "../src/index.ts";
+import { movePage } from "../src/domain.ts";
 import { followPage, movedPath, NOTE_TABLES } from "../src/follow.ts";
 
 function setup() {

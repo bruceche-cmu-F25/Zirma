@@ -31,6 +31,7 @@ import { BATCH_MIGRATIONS, batchStates, closeBatch, nextBatchRun, resumeBatch, r
 import { setStarters, starters, STARTERS_MAX, STARTER_CHARS, STARTERS_MIGRATIONS } from "./starters.ts";
 import { closeConnect, currentPage, connectInstructions, connectStates, connectWrite, CONNECT_INTO_MIGRATIONS, CONNECT_MIGRATIONS, conversationRead, scopedPage, scopeFor, settleConnects } from "./connect.ts";
 import { notesRoutes } from "./routes.ts";
+import { notesPages, type NotesPages } from "./pages-api.ts";
 import { watchLibrary } from "./watch.ts";
 import { MARK_MIGRATIONS } from "./marks.ts";
 import { CARD_MIGRATIONS, cardFile, lookUpCard, type ReadCard } from "./cards.ts";
@@ -38,24 +39,20 @@ import { PLAYER_HOSTS, videoOf } from "./media.ts";
 import { putIntoPage, type PutAnswer } from "./put.ts";
 
 export * from "./types.ts";
-export * from "./domain.ts";
-export { Library, LibraryError, fingerprint, safeName, ZIRMA_DIR, TRASH_DIR, VERSIONS_DIR, type PageFile, type SaveResult } from "./library.ts";
-export {
-  ABOUT, aboutId, aboutOf, ensureAbout, mergeAbout, keepPage, pruneSources, rejectLine, adoptPage, returnPage, keptDetail, suggestEdit, suggestMove, suggestRemember, openSuggestions, decideSuggestion,
-  rememberFromNotes, rememberSaid, forgetFact, memoryStates, looksSecret, supports,
-} from "./layer.ts";
-export { compileDue, compileStarted, compileState, setCompile, askCompile, compileInstructions, quietMs, type DuePass, type CompileState } from "./compile.ts";
-export { readKept, composeKept, splitSources } from "./kept-format.ts";
+export { createPage, indexLibrary, indexOne, listHistory, listPages, recordEdit, savePage, taskChanges, type SaveAnswer, type UndoAnswer } from "./domain.ts";
+export type { NotesPages, Writer } from "./pages-api.ts";
+export { Library, LibraryError, safeName, ZIRMA_DIR } from "./library.ts";
+export { aboutId, openSuggestions, rememberSaid } from "./layer.ts";
+export { setCompile } from "./compile.ts";
+export { readKept } from "./kept-format.ts";
 export { startTidy } from "./routes.ts";
-export { startBatch, nextBatchRun, stopBatch, resumeBatch, retryItem, undoBatch, closeBatch, batchStates, BATCH_MAX, type StartBatch } from "./batch.ts";
-export { readMaterials, readMaterialNow, materialPage, keepWebPage, tableRow, type ReadWeb, searchMaterials, findMaterial, readMaterial, pagesUsing, pagesWanted, FILE_MAX_BYTES, FILE_MAX_PAGES, type ReadPdf, type NoteFile, type FileState } from "./material.ts";
-export { lineWords, ownLines, missingOwn, isFileLine, mergeGoal, explainGoal, unsourcedLines, explainedLines } from "./merge.ts";
-export { askConnect, retryConnect, connectGoal, connectStarted, connectFailed, connectWrite, connectStates, closeConnect, scopeFor, conversationRead, CONNECT_TRIES, type ReadScope } from "./connect.ts";
-export { parseCsv, profile as csvProfile, sampleRows, rowsText } from "./csv.ts";
-export { TIDY_PROFILE, TIDY_SUMMARY, askTidy, tidyStarted, tidyWrite, tidyStates, onlyAddress, isUntitled, applyHeld, undoTidy, closeTidy, type AskTidy } from "./tidy.ts";
-export { WRITING_GUIDE, guideFor, fencedGuide, oldRules, forgetOldRules, type GuidePart } from "./guide.ts";
-export { cardOf, cardFile, lookUpCard, cardAddress, CARD_RETRY_MS, type CardRead, type CardImage, type ReadCard } from "./cards.ts";
-export { videoOf, playerAddress, mediaKind, mediaType, stamps, stampOf, PLAYER_HOSTS, type Video, type VideoSite } from "./media.ts";
+export { startBatch, nextBatchRun, stopBatch, resumeBatch, retryItem, undoBatch, batchStates } from "./batch.ts";
+export { readMaterialNow, type ReadPdf } from "./material.ts";
+export { missingOwn, isFileLine, unsourcedLines } from "./merge.ts";
+export { askConnect, connectStarted, connectFailed, connectStates } from "./connect.ts";
+
+export { tidyStates } from "./tidy.ts";
+export { oldRules } from "./guide.ts";
 
 export interface NotesOptions {
   /** Where a new install keeps its notes: `~/Documents/notes` for the installed app; a development or trial node
@@ -150,8 +147,7 @@ export function aboutForRun(text: string, max = ABOUT_MAX): string {
   return [NOTE, ...kept].join("\n").trim();
 }
 
-export function createNotesModule(options: NotesOptions): ZirmaModule & {
-  library(world: World): { library: Library; id: string };
+export function createNotesModule(options: NotesOptions): ZirmaModule & NotesPages & {
   /** A page was saved from the editor (the save's own address tells the module, with the text before and after:
    * neither is recorded). What follows from a save inside the notes or beside them hangs on this. */
   saved(world: World, page: string, before: string, after: string): void;
@@ -1042,7 +1038,7 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & {
     },
   });
   return Object.assign(module, {
-    library: libraryOf,
+    ...notesPages(libraryOf),
     saved,
     tasks: {
       onTicked(listener) { ticked.add(listener); return () => { ticked.delete(listener); }; },

@@ -22,6 +22,7 @@ function setup(locale: "zh" | "en" = "en") {
   /** How many times the goals module has opened a file of the notes. */
   let reads = 0;
   const counted = {
+    ...notes,
     library(world: World) {
       const found = notes.library(world), read = found.library.read.bind(found.library);
       found.library.read = (id) => { reads += 1; return read(id); };

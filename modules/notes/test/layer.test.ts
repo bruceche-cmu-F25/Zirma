@@ -10,12 +10,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { acceptProposal, CORE_MIGRATIONS, declineProposal, listOpenProposals, openWorld, type World } from "@zirma/core";
 import { applyStep, invokeOp, jobProfiles, runQuery, runTools } from "@zirma/module-kit";
-import {
-  ABOUT_MAX, aboutForRun,
-  aboutId, askCompile, compileDue, compileStarted, createNotesModule, flipHistory, indexLibrary, keepPage, listHistory, openSuggestions,
-  pruneSources, readKept, rejectLine, adoptPage, returnPage, setCompile, compileState, suggestEdit, suggestMove, suggestRemember, trashPage, ZIRMA_DIR,
-  type NotesSnapshot, type PageDetail,
-} from "../src/index.ts";
+import { ABOUT_MAX, aboutForRun, aboutId, createNotesModule, indexLibrary, listHistory, openSuggestions, readKept, setCompile, ZIRMA_DIR, type NotesSnapshot, type PageDetail } from "../src/index.ts";
+import { askCompile, compileDue, compileStarted, compileState } from "../src/compile.ts";
+import { flipHistory, trashPage } from "../src/domain.ts";
+import { keepPage, pruneSources, rejectLine, adoptPage, returnPage, suggestEdit, suggestMove, suggestRemember } from "../src/layer.ts";
 
 function setup() {
   const root = mkdtempSync(join(tmpdir(), "zirma-layer-test-"));

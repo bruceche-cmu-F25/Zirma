@@ -10,7 +10,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CORE_MIGRATIONS, openWorld, type World } from "@zirma/core";
 import { jobProfiles, runTools, type ModuleServices } from "@zirma/module-kit";
-import { createNotesModule, findMaterial, pagesUsing, pagesWanted, readMaterials, searchMaterials, TIDY_PROFILE, type ReadPdf } from "../src/index.ts";
+import { createNotesModule, type ReadPdf } from "../src/index.ts";
+import { findMaterial, pagesUsing, pagesWanted, readMaterials, searchMaterials } from "../src/material.ts";
+import { TIDY_PROFILE } from "../src/tidy.ts";
 
 const SLIDES = ["第 20 讲 支持向量机", "间隔（margin）\n点到超平面的距离：|w·x + b| / ‖w‖\n两侧的间隔加起来：2 / ‖w‖", "对偶问题\n拉格朗日乘子 αᵢ\n数据只以内积出现"].join("\f");
 
