@@ -191,6 +191,7 @@ test("the tidying's changes are quiet proposals: they wait a month for a yes, do
   const days = (Date.parse(waiting.expiresAt) - Date.parse(waiting.createdAt)) / 86_400_000;
   assert.ok(days > 29 && days < 31, "it waits a month");
   assert.equal(world.db.prepare("SELECT count(*) AS n FROM core_notices WHERE json_extract(payload, '$.proposalId') = ?").get(waiting.id)?.n, 0, "no notice: it waits on the page");
+  assert.equal(waiting.quiet, true, "not among what waits for the user");
   assert.match(suggestEdit(world, library, { page: "V60 参数", find: "水温 92 度", replace: "水温 92–94 度", reason: "again", sources: [] }), /already waiting/);
   accept(waiting.id);
   assert.equal(file("手冲/V60 参数"), "粉水比 1:15，水温 92–94 度。\n");

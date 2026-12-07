@@ -8,7 +8,7 @@ import {
 import { PROTOCOL_VERSION, type AwayDigest, type StateResponse } from "@zirma/protocol";
 import { setLocale } from "@zirma/words/dict";
 import { editionTitle } from "../src/shell/automationText.ts";
-import { inboxItems } from "../src/shell/inbox.ts";
+import { inboxItems, waitingCount } from "../src/shell/inbox.ts";
 
 const start = Date.UTC(2026, 10, 20, 7);
 const minute = 60_000;
@@ -91,4 +91,18 @@ test("quiet returns still greet; ordinary project replies stay in the conversati
   assert.equal(recap.runs.completed, 0);
   assert.deepEqual([recap.runs.results, recap.runs.goals], [[], []]);
   w.close();
+});
+
+test("a quiet proposal waits only where its module shows it: not in the inbox, not in the count", () => {
+  setLocale("en");
+  const proposal = (id: string, quiet?: true) => ({
+    id, state: "open", title: id, summary: "", steps: [], subjects: [], openedSeq: 1, runId: null, conversationId: null,
+    createdAt: "2026-12-07T00:00:00Z", updatedAt: "2026-12-07T00:00:00Z", expiresAt: "2027-01-07T00:00:00Z", decidedAt: null, outcome: null, ...(quiet ? { quiet } : {}),
+  }) as StateResponse["proposals"][number];
+  const state = {
+    protocol: PROTOCOL_VERSION, cursor: 0, modules: {}, views: {}, areas: [], receipts: {}, conversations: [], projects: [],
+    proposals: [proposal("asked in a chat"), proposal("found by the notes' tidying", true)], automations: [], runs: [], notices: [],
+  } as unknown as StateResponse;
+  assert.deepEqual(inboxItems(state).map((item) => item.title), ["asked in a chat"]);
+  assert.equal(waitingCount(state), 1);
 });

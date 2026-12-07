@@ -92,6 +92,8 @@ function editionFor(result: AwayResult, state: StateResponse, notice?: Notice): 
 export function inboxItems(state: StateResponse): InboxItem[] {
   const items: InboxItem[] = [];
   for (const proposal of state.proposals ?? []) {
+    // A quiet one waits where its module shows it (a note's page), not here.
+    if (proposal.quiet) continue;
     // Being revised: it stays where it was, saying so, until the new version takes its place.
     const summary = proposal.revising ? t("inbox.revisingShort") : proposal.summary;
     items.push({ id: `p:${proposal.id}`, kind: "decide", title: proposal.title, summary, at: proposal.createdAt,
@@ -114,7 +116,7 @@ export function inboxItems(state: StateResponse): InboxItem[] {
         at: notice.createdAt, conversationId, runId, notice });
     } else if (notice.kind === "run_result") {
       // A run that left a proposal is said by the proposal itself.
-      if (runId && (state.proposals ?? []).some((proposal) => proposal.runId === runId)) continue;
+      if (runId && (state.proposals ?? []).some((proposal) => proposal.runId === runId && !proposal.quiet)) continue;
       const status = notice.payload.status;
       // The notice carries the start of the reply, cut short: shown as plain text, since Markdown cut in the middle draws wrong.
       const reply = typeof notice.payload.reply === "string" ? plainText(notice.payload.reply) : "";
@@ -178,4 +180,4 @@ function needsReview(notice: Notice): boolean {
 }
 
 export const waitingCount = (state: StateResponse) =>
-  (state.proposals ?? []).length + state.runs.filter((run) => run.request).length + state.notices.filter(needsReview).length;
+  (state.proposals ?? []).filter((proposal) => !proposal.quiet).length + state.runs.filter((run) => run.request).length + state.notices.filter(needsReview).length;

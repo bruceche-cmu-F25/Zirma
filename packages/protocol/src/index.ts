@@ -507,6 +507,8 @@ export interface Proposal {
   stale?: boolean;
   /** Open ones: the user asked for a change and this run is writing the new version, which will take its place. */
   revising?: { runId: string; request: string };
+  /** It waits only where its module shows it (a note's page), not among what waits for the user (core proposals.ts). */
+  quiet?: true;
 }
 export interface ProposalRequest { requestId: string }
 /** `context`: the page the change was asked from and what was picked there, as with a run. */

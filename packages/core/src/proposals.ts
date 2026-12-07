@@ -53,6 +53,8 @@ export interface Proposal {
   stale?: boolean;
   /** Derived, for open proposals: the user asked for a change and this run is writing the new version. */
   revising?: { runId: string; request: string };
+  /** It waits only where its module shows it (a note's page), not among what waits for the user; no notice was made. */
+  quiet?: true;
 }
 
 export class ProposalStateError extends Error {
@@ -73,6 +75,7 @@ function load(db: DatabaseSync, id: string): Proposal {
     runId: row.run_id as string | null, conversationId: row.conversation_id as string | null,
     createdAt: row.created_at as string, updatedAt: row.updated_at as string, expiresAt: row.expires_at as string,
     decidedAt: row.decided_at as string | null, outcome: row.outcome ? JSON.parse(row.outcome as string) : null,
+    ...(row.quiet === 1 ? { quiet: true as const } : {}),
   };
 }
 
@@ -151,7 +154,8 @@ export function openProposal(world: World, input: {
   key?: string;
   /** How long it waits for the user; a week when not said (PROPOSAL_TTL_MS), at least a day, at most 90. */
   ttlMs?: number;
-  /** False: no notice is made for it (attention.md), and it waits only where its module shows it (a note's page). */
+  /** False: quiet. No notice is made for it (attention.md), and it is not among what waits for the user: it waits only
+   * where its module shows it (a note's page). */
   notice?: boolean;
 }): Proposal & { replaced?: string[] } {
   const now = input.now ?? Date.now();
@@ -181,10 +185,10 @@ export function openProposal(world: World, input: {
       kind: "proposal.opened", subject: `proposal:${id}`, now,
       payload: { proposalId: id, title, steps: input.steps.map((step) => step.preview.slice(0, 200)) },
     });
-    db.prepare(`INSERT INTO core_proposals (id, state, title, summary, steps, subjects, opened_seq, run_id, conversation_id, created_at, updated_at, expires_at, key)
-      VALUES (?, 'open', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+    db.prepare(`INSERT INTO core_proposals (id, state, title, summary, steps, subjects, opened_seq, run_id, conversation_id, created_at, updated_at, expires_at, key, quiet)
+      VALUES (?, 'open', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
       id, title, summary, JSON.stringify(input.steps), JSON.stringify([...new Set(input.subjects ?? [])]), opened.seq,
-      runId, input.conversationId ?? null, iso(now), iso(now), iso(now + ttl), input.key ?? null,
+      runId, input.conversationId ?? null, iso(now), iso(now), iso(now + ttl), input.key ?? null, input.notice === false ? 1 : 0,
     );
     if (input.notice !== false) createNotice(db, { eventSeq: opened.seq, kind: "proposal", now, payload: { proposalId: id, title, conversationId: input.conversationId ?? null, runId } });
     return { ...load(db, id), ...(replaced.length ? { replaced } : {}) };

@@ -229,7 +229,8 @@ export function AskBar({ state, selected, figure, suggestions, dock, find, page,
   const run = newestRun(state.runs, selected);
   const stopTarget = selected && !about ? stoppableRun(state.runs.filter((item) => item.conversationId === selected).reverse()) : undefined;
   const where = run ? standing(run) : null;
-  const proposal = run ? state.proposals?.find((candidate) => candidate.runId === run.id) : undefined;
+  // A quiet proposal is shown where its module shows it (a fact to note, on the line under the reply), not as a card.
+  const proposal = run ? state.proposals?.find((candidate) => candidate.runId === run.id && !candidate.quiet) : undefined;
 
 
   // "It waits in your inbox" is said by the buttons while it waits, and is no longer so once decided here.
