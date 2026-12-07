@@ -1,0 +1,152 @@
+/** A component on a page (docs/design/workbench.md §4.1, §5.3): how a `zirma` block is read and written back, where
+ * a cover's components go, what a door's row says, and how quick notes are kept on a page. The pages are made up;
+ * the library is a temporary folder. */
+import { test, type TestContext } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { CORE_MIGRATIONS, openWorld, type World } from "@zirma/core";
+import { createNotesModule, listHistory, safeName } from "../src/index.ts";
+import { jotOnPage } from "../src/jot.ts";
+import {
+  appendJot, benchText, doorsOf, doorTo, isBenchName, jotWords, lastJot, layoutBench, newWidget, parsePage, propOf, readDoor, readWidget, rowsOf, SMALL_SHOWN, widgetOf,
+  withRows, writeDoor, writeWidget,
+} from "../src/markdown/index.ts";
+
+test("a zirma block that says `widget:` first is a component; its settings, rows and size are read", () => {
+  const widget = readWidget("widget: doors\nsize: main\n- LeetCode | https://leetcode.com/problemset/\n- 计划.md\n")!;
+  assert.equal(widget.kind, "doors");
+  assert.equal(widget.size, "main");
+  assert.deepEqual(rowsOf(widget), ["LeetCode | https://leetcode.com/problemset/", "计划.md"]);
+  assert.equal(readWidget("widget: timeline\nsource: 计划.md\nuntil: 2027-03-01")!.size, "small");
+  assert.equal(propOf(readWidget("widget: timeline\nSource:  计划.md ")!, "source"), "计划.md");
+  assert.equal(readWidget("Widget： note\npage： 速记")!.kind, "note", "a full-width colon is a colon");
+  assert.equal(readWidget("widget: note\nsize: strip")!.size, "strip");
+  assert.equal(readWidget("widget: note\nsize: huge")!.size, "small");
+  // Not a component: nothing said, something else said first, a name that is not one.
+  for (const text of ["", "size: main\nwidget: doors", "just words", "widget:", "widget: two words", "- a row\nwidget: doors"]) assert.equal(readWidget(text), null, JSON.stringify(text));
+});
+
+test("only a code block whose language is zirma is a component", () => {
+  const blocks = parsePage("words\n\n```zirma\nwidget: todos\n```\n\n```js\nwidget: todos\n```\n\n``` Zirma\nwidget: note\n```\n").blocks.map((source) => source.block);
+  assert.deepEqual(blocks.map((block) => widgetOf(block)?.kind ?? null), [null, "todos", null, "note"]);
+});
+
+test("a block is written back as it was; other rows change only the rows", () => {
+  const text = "widget: doors\n# the user's own line\nsize: main\n\n- A | https://a.example\n- B | https://b.example\n\n";
+  const widget = readWidget(text)!;
+  assert.equal(writeWidget(widget), text);
+  assert.equal(writeWidget(withRows(widget, ["A | https://a.example", "B | https://b.example", "C"])), "widget: doors\n# the user's own line\nsize: main\n\n- A | https://a.example\n- B | https://b.example\n- C\n\n");
+  assert.equal(writeWidget(withRows(widget, [])), "widget: doors\n# the user's own line\nsize: main\n\n\n");
+  // The first row of a component that had none goes after what it says, before its empty lines.
+  assert.equal(writeWidget(withRows(readWidget("widget: doors\n")!, ["计划.md"])), "widget: doors\n- 计划.md\n");
+  assert.equal(writeWidget(withRows(readWidget("widget: doors")!, ["a\nb", "  "])), "widget: doors\n- a b");
+  assert.equal(newWidget("note", { props: { page: "速记" } }), "widget: note\npage: 速记");
+  assert.equal(newWidget("todos", { size: "main" }), "widget: todos\nsize: main");
+});
+
+test("a cover's text is plain Markdown, and reads back as its components", () => {
+  const text = benchText([newWidget("todos", { size: "main" }), newWidget("doors"), newWidget("note", { props: { page: "速记" } })]);
+  assert.equal(text, "```zirma\nwidget: todos\nsize: main\n```\n\n```zirma\nwidget: doors\n```\n\n```zirma\nwidget: note\npage: 速记\n```\n");
+  assert.deepEqual(parsePage(text).blocks.map((source) => widgetOf(source.block)?.kind), ["todos", "doors", "note"]);
+  assert.ok(isBenchName("工作台") && isBenchName("Workbench") && isBenchName(" workbench "));
+  assert.ok(!isBenchName("工作台 2") && !isBenchName("Desk"));
+});
+
+test("three places: one strip, one main component, the rest small in the page's order", () => {
+  const w = (size: "strip" | "main" | "small") => ({ size });
+  const at = (widgets: Parameters<typeof layoutBench>[0]) => layoutBench(widgets).places.map((place) => place.at);
+  // The one that asks to be main is; the page's words are not components.
+  assert.deepEqual(at([null, w("strip"), w("small"), w("main"), null, w("small")]), ["words", "strip", "small", "main", "words", "small"]);
+  // None asks: the first that is not the strip.
+  assert.deepEqual(at([w("strip"), w("small"), w("small")]), ["strip", "main", "small"]);
+  // Two ask for the same place: the first has it, the other is small.
+  assert.deepEqual(at([w("main"), w("main"), w("strip"), w("strip")]), ["main", "small", "strip", "small"]);
+  // Only a strip, or nothing at all.
+  assert.deepEqual(layoutBench([w("strip")]), { places: [{ at: "strip" }], strip: 0, main: null, small: [] });
+  assert.deepEqual(layoutBench([null]), { places: [{ at: "words" }], strip: null, main: null, small: [] });
+  // The small ones past the first five are folded.
+  const many = layoutBench([w("main"), ...Array.from({ length: SMALL_SHOWN + 2 }, () => w("small"))]);
+  assert.deepEqual(many.places.slice(1).map((place) => (place.at === "small" ? place.folded : null)), [false, false, false, false, false, true, true]);
+  assert.deepEqual(many.small, [1, 2, 3, 4, 5, 6, 7]);
+});
+
+test("a door is a row: a name and where it leads, a web address or a page", () => {
+  assert.deepEqual(readDoor("LeetCode | https://leetcode.com/problemset/"), { name: "LeetCode", to: { kind: "web", url: "https://leetcode.com/problemset/" } });
+  assert.deepEqual(readDoor("https://example.com/a?b=1"), { name: "", to: { kind: "web", url: "https://example.com/a?b=1" } });
+  assert.deepEqual(readDoor("课程 | example.com/course"), { name: "课程", to: { kind: "web", url: "https://example.com/course" } });
+  assert.deepEqual(readDoor("<https://example.com>"), { name: "", to: { kind: "web", url: "https://example.com" } });
+  assert.deepEqual(readDoor("计划.md"), { name: "", to: { kind: "page", target: "计划" } });
+  assert.deepEqual(readDoor("我的计划 | [[计划]]"), { name: "我的计划", to: { kind: "page", target: "计划" } });
+  assert.deepEqual(readDoor("[[计划|怎么走]]"), { name: "", to: { kind: "page", target: "计划" } });
+  assert.deepEqual(readDoor("题目表"), { name: "", to: { kind: "page", target: "题目表" } });
+  // Leads nowhere: nothing after the bar, or an address that is not the web's.
+  assert.equal(readDoor("名字 | "), null);
+  assert.equal(readDoor("x | javascript:alert(1)"), null);
+  assert.equal(doorTo("file:///etc/passwd"), null);
+  assert.deepEqual(doorsOf(readWidget("widget: doors\n- A | https://a.example\n- 坏的 | \n- 计划.md")!).map((door) => door.name || door.to.kind), ["A", "page"]);
+  // Written as a row any reader of the file understands, and read back the same.
+  for (const door of [{ name: "A | B", to: { kind: "web", url: "https://a.example" } }, { name: "", to: { kind: "page", target: "目标/学习/计划" } }] as const) {
+    const back = readDoor(writeDoor(door))!;
+    assert.deepEqual(back.to, door.to);
+    assert.equal(back.name, door.name.replace(" | ", " "));
+  }
+});
+
+test("quick notes go under their day, at the end of the page; the user's own lines stay", () => {
+  assert.equal(appendJot("", " 链式法则从后往前乘 \n", "2026-12-06"), "## 2026-12-06\n\n链式法则从后往前乘\n");
+  assert.equal(appendJot("---\ncreated: 2026-12-01\n---\n", "一", "2026-12-06"), "---\ncreated: 2026-12-01\n---\n## 2026-12-06\n\n一\n");
+  const day = "---\nicon: bulb\n---\n我自己写的一行。\n\n## 2026-12-06\n\n一\n";
+  assert.equal(appendJot(day, "二\n\n\n\n三", "2026-12-06"), `${day}\n二\n\n三\n`);
+  assert.equal(appendJot(day, "明天的", "2026-12-07"), `${day}\n## 2026-12-07\n\n明天的\n`);
+  assert.equal(appendJot(day, "  \n ", "2026-12-06"), null);
+  assert.equal(jotWords("a  \r\n\r\n\r\n\r\nb\n"), "a\n\nb");
+  assert.deepEqual(lastJot(`${day}\n二\n三\n`), { day: "2026-12-06", words: "二\n三" });
+  assert.deepEqual(lastJot("没有日子的一页\n"), { day: null, words: "没有日子的一页" });
+  assert.equal(lastJot("---\ncreated: 2026-12-01\n---\n"), null);
+  assert.equal(lastJot("## 2026-12-06\n\n"), null);
+});
+
+function setup(t: TestContext) {
+  const root = mkdtempSync(join(tmpdir(), "zirma-jot-test-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const module = createNotesModule({ defaultRoot: root });
+  const world: World = openWorld(":memory:", [...CORE_MIGRATIONS, ...module.migrations]);
+  t.after(() => world.close());
+  const { library, id } = module.library(world);
+  return { world, library, id, module };
+}
+
+test("the first quick note makes its page; later ones are saves of the user's, never over a page changed elsewhere", (t) => {
+  const { world, library, id } = setup(t);
+  const jot = (page: string, text: string, today = "2026-12-06") => jotOnPage(world, library, id, { id: page, text, today });
+  assert.deepEqual(jot("目标/学习/速记", "第一笔"), { ok: true, id: "目标/学习/速记", made: true });
+  assert.equal(library.read("目标/学习/速记")!.text, "---\ncreated: 2026-12-06\n---\n## 2026-12-06\n\n第一笔\n");
+  assert.deepEqual(jot("目标/学习/速记", "第二笔"), { ok: true, id: "目标/学习/速记", made: false });
+  assert.deepEqual(jot("目标/学习/速记", "第三笔", "2026-12-07"), { ok: true, id: "目标/学习/速记", made: false });
+  assert.equal(library.read("目标/学习/速记")!.text, "---\ncreated: 2026-12-06\n---\n## 2026-12-06\n\n第一笔\n\n第二笔\n\n## 2026-12-07\n\n第三笔\n");
+  // They are the user's own writing: made, then edited, in the page's history.
+  assert.deepEqual(listHistory(world, "目标/学习/速记").map((entry) => [entry.kind, entry.actor]).reverse().slice(0, 2), [["create", "user"], ["edit", "user"]]);
+  // Nothing to note, one of Zirma's pages, a name no file can have: refused, nothing written.
+  assert.deepEqual(jot("目标/学习/速记", "  "), { ok: false, reason: "empty" });
+  assert.deepEqual(jot("zirma_notes/x", "words"), { ok: false, reason: "zirma" });
+  assert.deepEqual(jot("目标//速记", "words"), { ok: false, reason: "bad_name" });
+  // A name is kept as a file can have it, the same each time.
+  assert.deepEqual(jot("a/b: c", "one"), { ok: true, id: `a/${safeName("b: c")}`, made: true });
+  assert.deepEqual(jot("a/b: c", "two"), { ok: true, id: "a/b c", made: false });
+});
+
+test("POST /api/notes/jot keeps a quick note, and answers why not with 409", async (t) => {
+  const { world, library, module } = setup(t);
+  const route = module.routes!.find((one) => one.path === "/api/notes/jot")!;
+  let told = 0;
+  const call = (body: unknown) => route.handle({ world, body, query: new URLSearchParams(), changed: () => { told += 1; }, log: () => {}, web: { on: false }, startJob: () => "" } as never);
+  const kept = await call({ id: "速记", text: "一笔" }) as { status: number; json: { ok: boolean; id?: string } };
+  assert.equal(kept.status, 200);
+  assert.equal(kept.json.id, "速记");
+  assert.match(library.read("速记")!.text, /\n一笔\n$/);
+  assert.equal(told, 1);
+  assert.equal((await call({ id: "zirma_notes/x", text: "一笔" }) as { status: number }).status, 409);
+  assert.equal(told, 1);
+});

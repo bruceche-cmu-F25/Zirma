@@ -211,6 +211,13 @@ export const PAGE_ICONS = [
 ] as const;
 export type PageIcon = (typeof PAGE_ICONS)[number];
 
+/** What a folder's cover page is called (docs/design/workbench.md §4.1) when Zirma makes one, in the user's
+ * language; one made in the other language (or by hand) is read the same. */
+export const BENCH_NAMES = { zh: "工作台", en: "Workbench" } as const;
+const BENCH_TITLES: ReadonlySet<string> = new Set(Object.values(BENCH_NAMES).map((name) => name.toLowerCase()));
+/** Whether a page of this name is a folder's cover. */
+export const isBenchName = (title: string): boolean => BENCH_TITLES.has(title.trim().toLowerCase());
+
 /** The operations a device may ask of the notes module (POST /api/ops/<name>). Saving a page's text is not one of
  * them: it is POST /api/notes/save. */
 export const NOTE_OPS = [

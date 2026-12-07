@@ -7,6 +7,7 @@ import { execFile } from "node:child_process";
 import { closeSync, existsSync, openSync, readSync } from "node:fs";
 import { defineRoute, recordDomainEvent, RouteRefusal, Type, userLocale, type JobRun, type ModuleRoute, type World } from "@zirma/module-kit";
 import { createPage, savePage } from "./domain.ts";
+import { jotOnPage } from "./jot.ts";
 import type { Library } from "./library.ts";
 import { askTidy, closeTidy, onlyAddress, tidyStarted } from "./tidy.ts";
 import type { TidyStart } from "./types.ts";
@@ -137,6 +138,8 @@ const ConnectBody = Type.Object({
 const WebBody = Type.Object({ page: Type.Optional(Type.Union([Type.String({ maxLength: 1000 }), Type.Null()])), url: Type.String({ minLength: 1, maxLength: 2000 }) });
 
 const SaveBody = Type.Object({ library: Type.String(), id: Type.String(), base: Type.Union([Type.String(), Type.Null()]), text: Type.String() });
+/** A quick note is a few lines, not a page. */
+const JotBody = Type.Object({ id: Type.String({ minLength: 1, maxLength: 1000 }), text: Type.String({ minLength: 1, maxLength: 20_000 }) });
 const RevealBody = Type.Object({ id: Type.Optional(Type.Unknown()) });
 const TidyBody = Type.Object({
   library: Type.String(), id: Type.String({ maxLength: 1000 }), fp: Type.String(),
@@ -166,6 +169,18 @@ export function notesRoutes(notes: NotesRoutesOptions): ModuleRoute[] {
           announce(world, body.id);
           if (before !== null) notes.saved(world, body.id, before, body.text);
         }
+        return { status: answer.ok ? 200 : 409, json: answer };
+      },
+    }),
+    /** POST /api/notes/jot {id, text}: a quick note of the user's, put at the end of the page under today's heading
+     * (jot.ts); the page is made if it is not there. 200 with the page, or 409 with why not. Like a save, not an
+     * operation: the words are the user's notes, and stay out of the event log. */
+    defineRoute<{ id: string; text: string }>({
+      method: "POST", path: "/api/notes/jot", access: "device", body: { json: JotBody, maxBytes: 64 * 1024 },
+      handle({ world, body, changed }) {
+        const { library, id } = notes.library(world);
+        const answer = refusing(() => jotOnPage(world, library, id, body));
+        if (answer.ok) { changed(); announce(world, answer.id); }
         return { status: answer.ok ? 200 : 409, json: answer };
       },
     }),
