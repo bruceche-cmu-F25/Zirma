@@ -16,12 +16,10 @@ import { countText, fileTarget } from "./study.ts";
 const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 export interface SlidePage { name: string; path: string; page: number; row?: number; pages: number; text: string | null }
 
-export function useStudy({ detail, offer, tidyWith, setNote, failed }: {
+export function useStudy({ detail, offer, setNote, failed }: {
   detail: PageDetail | null;
   /** Offers to tidy a page with something (the line at its top), or takes the offer back. */
   offer(page: string, pasted: Pasted | null): void;
-  /** Tidies the open page with this file now (the user pressed the file's own button). */
-  tidyWith(pasted: Pasted): void;
   /** A line the page says once (a file that cannot be read). */
   setNote(note: { page: string; text: string } | null): void;
   /** A request that failed, told the way the page tells failures. */
@@ -57,14 +55,6 @@ export function useStudy({ detail, offer, tidyWith, setNote, failed }: {
       // A page with no words of the user's yet: the file is explained on it (notes-study.md 4.4).
       if (last.file.state === "read") offer(detail.id, { chars: 0, link: false, file: { ...last.file, name: nameOf(last.file.path) }, explain: countText(detail.text).mine === 0 });
       else if (last.file.state !== "unread") sayWhy(detail.id, last.file);
-    },
-    /** The file's own button: tidy the page with it now. */
-    async tidyWith(name: string) {
-      if (!detail) return;
-      const file = await fileInfo(name, detail.id);
-      if (!file) return;
-      if (file.state !== "read" && file.state !== "unread") { sayWhy(detail.id, file); return; }
-      tidyWith({ chars: 0, link: false, file: { ...file, name: nameOf(file.path) } });
     },
     /** A line's `p.12`: the words of that page of the file, in a card. */
     async onSource(target: string) {

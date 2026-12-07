@@ -18,6 +18,7 @@ import type { PageDetail, PageMark, Suggestion } from "@zirma/module-notes/types
 import { blocksToDoc, docToBlocks, looksLikeMarkdown, markdownSlice, pastedHTML, schema } from "./schema.ts";
 import { Fragment, Slice } from "prosemirror-model";
 import { headingBlock, likeliestBlock, placeEdits, suggestionCard, suggestKey, suggestPlugin } from "./suggest.ts";
+import type { AskOn, Material } from "./square.ts";
 import { embedView, fileUrl, isFileName, linkName, putFiles, showTask, tasksKey, tasksPlugin, type PageContext } from "./embeds.ts";
 import { CalloutView, cellAt, menuAt, menuItems, Overlays, tableCommands, type AddressAsk, type MenuAt } from "./blocks.tsx";
 import type { LinkPage } from "./linkMenu.ts";
@@ -277,7 +278,7 @@ const ADDRESS = /^https?:\/\/\S+$/i;
 /** HTML that carries its own formatting (a web page, a chat's rendered reply), pasted as it is. */
 const SEMANTIC_HTML = /<(?:strong|b|em|i|s|del|h[1-6]|ul|ol|li|table|a|code|blockquote|img)[\s>]/i;
 
-export function NoteEditor({ detail, readOnly, onLink, onState, onBlank, handle, exists, tasks, focus, flash, suggestions, onDecide, onError, onEdit, onSubpage, onPasted, onAdded, onFiled, onSource, tidyWith, onBatch, paste, onAsk, onAskPage, asked, answer, onLetGo, marks, lit, onMark, pages }: {
+export function NoteEditor({ detail, readOnly, onLink, onState, onBlank, handle, exists, tasks, focus, flash, suggestions, onDecide, onError, onEdit, onSubpage, onPasted, onAdded, onFiled, onSource, onSquare, onBatch, paste, onAsk, onAskPage, asked, answer, onLetGo, marks, lit, onMark, pages }: {
   detail: PageDetail;
   readOnly: boolean;
   /** A link to a page was clicked. */
@@ -311,8 +312,8 @@ export function NoteEditor({ detail, readOnly, onLink, onState, onBlank, handle,
   onFiled?(kept: Attached[]): void;
   /** A line's `p.12` was clicked: the link to that page of a file (`Attachments/x.pdf#page=12`). */
   onSource?(target: string): void;
-  /** A PDF or text file in the page offers to tidy the page with it. */
-  tidyWith?(name: string): void;
+  /** Zirma's square on a material in the page was pressed (square.ts): the page opens the ways to ask beside it. */
+  onSquare?: AskOn;
   /** Two files or more, or a folder, put on the page: a batch, one page each (notes-study.md 4), not embeds here. */
   onBatch?(files: Promise<File[]>): void;
   /** Words to paste in as the page opens (pasted onto Recent, which made this page for them). */
@@ -394,12 +395,12 @@ export function NoteEditor({ detail, readOnly, onLink, onState, onBlank, handle,
   };
   const linkTo = useRef(onLink);
   linkTo.current = onLink;
-  const latest = useRef({ exists, tasks, onError, onEdit, onSubpage, suggestions, onDecide, onPasted, onAdded, onFiled, onSource, tidyWith, onBatch, onAsk, onAskPage, answer, onLetGo, marks, lit, onMark, onBlank, pages, here: detail.id });
-  latest.current = { exists, tasks, onError, onEdit, onSubpage, suggestions, onDecide, onPasted, onAdded, onFiled, onSource, tidyWith, onBatch, onAsk, onAskPage, answer, onLetGo, marks, lit, onMark, onBlank, pages, here: detail.id };
+  const latest = useRef({ exists, tasks, onError, onEdit, onSubpage, suggestions, onDecide, onPasted, onAdded, onFiled, onSource, onSquare, onBatch, onAsk, onAskPage, answer, onLetGo, marks, lit, onMark, onBlank, pages, here: detail.id });
+  latest.current = { exists, tasks, onError, onEdit, onSubpage, suggestions, onDecide, onPasted, onAdded, onFiled, onSource, onSquare, onBatch, onAsk, onAskPage, answer, onLetGo, marks, lit, onMark, onBlank, pages, here: detail.id };
   const hooks = { list: () => latest.current.suggestions ?? [], decide: (one: Suggestion, accept: boolean) => latest.current.onDecide?.(one, accept) };
   const context = (): PageContext => ({
     page: detail.id, library: detail.library, exists: (target) => latest.current.exists(target),
-    ...(latest.current.tidyWith ? { tidyWith: (name: string) => latest.current.tidyWith?.(name) } : {}),
+    ...(latest.current.onSquare ? { square: (at: HTMLElement, material: Material) => latest.current.onSquare?.(at, material) } : {}),
     source: (target: string) => latest.current.onSource?.(target),
     card: notes.card,
   });

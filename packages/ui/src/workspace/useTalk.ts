@@ -187,8 +187,8 @@ export function useTalk({ state, route, view, pageKey, arrangement, frame, openT
   }, [focusLine]);
   const line = useMemo<PageLine>(() => ({
     about: about?.key ?? null, attach, focus: focusLine, ask: askPicked, talk: talkAbout, revise: revisePicked, show, open: openConversation, scoped, leave, talks: pageTalks,
-    offerPages, picked, pick: setPicked, offerPut, bring,
-  }), [about?.key, attach, focusLine, askPicked, talkAbout, revisePicked, show, openConversation, scoped, leave, pageTalks, offerPages, picked, setPicked, offerPut, bring]);
+    offerPages, picked, pick: setPicked, offerPut, bring, say: askAnywhere,
+  }), [about?.key, attach, focusLine, askPicked, talkAbout, revisePicked, show, openConversation, scoped, leave, pageTalks, offerPages, picked, setPicked, offerPut, bring, askAnywhere]);
   useEffect(() => desktop?.onFocusComposer(() => focus()), [focus]);
 
   const quick = useQuickTalk({

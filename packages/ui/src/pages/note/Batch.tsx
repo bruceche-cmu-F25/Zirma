@@ -49,8 +49,6 @@ interface Row {
   on: boolean;
   /** Why it is not read, when it is not. */
   why: string | null;
-  /** A web page (kept as a text file once it was read). */
-  web?: boolean;
 }
 
 interface List { parent: string; rows: Row[]; putting: { n: number; total: number } | null }
@@ -75,13 +73,12 @@ export function useBatch({ library, pages, say, failed }: {
 
   return {
     list, busy,
-    /** Files and web addresses to explain under `parent` ("": the top level), dropped on a page or chosen in
-     * "Import": put in the notes (a web page as a text file), then the list. Nothing goes to a model yet. */
-    async open(input: { parent: string; files: File[]; urls?: string[] }) {
+    /** Files to explain under `parent`, dropped on a page: put in the notes, then the list. Nothing goes to a model
+     * yet. */
+    async open(input: { parent: string; files: File[] }) {
       const { parent } = input;
       const picked = byLecture(input.files.filter((file) => !file.name.startsWith(".")));
-      const urls = (input.urls ?? []).map((one) => one.trim()).filter((one) => /^https?:\/\//i.test(one));
-      const total = picked.length + urls.length;
+      const total = picked.length;
       if (!total) return;
       if (total > MAX) { say(t("notes.batch.tooMany", { n: MAX })); return; }
       const children = pages.filter((page) => (page.parent ?? "") === parent && !page.zirma);
@@ -99,17 +96,6 @@ export function useBatch({ library, pages, say, failed }: {
         } catch (error) {
           // Not kept: in the list all the same, switched off, with why.
           rows.push({ name: file.name, path: "", title: file.name, match: null, merge: false, on: false, why: failureWhy(error) });
-        }
-        setList({ parent, rows: [...rows], putting: { n: ++done, total } });
-      }
-      for (const url of urls) {
-        const failedRow = (why: string) => rows.push({ name: url, path: "", title: url, match: null, merge: false, on: false, why, web: true });
-        try {
-          const kept = await notes.keepWeb({ url, page: parent || null });
-          if (kept.ok) rows.push({ name: url, path: kept.path, info: kept.file, title: kept.title, match: null, merge: false, on: true, why: null, web: true });
-          else failedRow(t(kept.reason === "web_off" ? "notes.batch.webOff" : "notes.batch.webFailed"));
-        } catch (error) {
-          failedRow(failureWhy(error));
         }
         setList({ parent, rows: [...rows], putting: { n: ++done, total } });
       }
@@ -167,7 +153,7 @@ export function BatchCard({ batch, parentTitle, pageTitle }: { batch: BatchHandl
         <div className="nt-batch-rows">
           {list.rows.map((row, index) => (
             <div key={row.path} className="nt-batch-row" data-off={!row.on || undefined}>
-              <input type="checkbox" checked={row.on} disabled={!row.path || (!row.web && !readable(row.name)) || (row.info?.state !== "read" && row.info?.state !== "scan")} aria-label={row.name}
+              <input type="checkbox" checked={row.on} disabled={!row.path || !readable(row.name) || (row.info?.state !== "read" && row.info?.state !== "scan")} aria-label={row.name}
                 onChange={(event) => batch.set(index, { on: event.target.checked })} />
               <span className="nt-batch-what">
                 <small>{row.name}</small>
@@ -175,7 +161,7 @@ export function BatchCard({ batch, parentTitle, pageTitle }: { batch: BatchHandl
                   ? <span className="nt-batch-into"><Icon name="forward" />{t("notes.batch.into", { page: pageTitle(row.match) })}</span>
                   : <input className="nt-batch-name" value={row.title} disabled={!row.on} aria-label={t("notes.batch.label")} onChange={(event) => batch.set(index, { title: event.target.value })} />}
               </span>
-              <span className="nt-batch-pages">{row.web ? t("notes.batch.web") : row.info?.kind === "pdf" && row.info.pages ? t("notes.batch.pages", { n: count(row.info.pages) })
+              <span className="nt-batch-pages">{row.info?.kind === "pdf" && row.info.pages ? t("notes.batch.pages", { n: count(row.info.pages) })
                 : row.info?.kind === "table" ? t("notes.batch.rows", { rows: count(row.info.pages), cols: count(row.info.cols ?? 0) }) : ""}</span>
               {(row.why || row.match) && (
                 <span className="nt-batch-why" data-warn={row.why ? true : undefined}>

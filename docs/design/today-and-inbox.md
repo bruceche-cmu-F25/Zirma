@@ -3,6 +3,7 @@
 > 状态：v0.1（2026-11-20）。方向已经和你逐条对齐（第 9 节）；这份文档本身你还没看过，第 10 节是我顺手定的默认。原型：[prototype/today.html](../../prototype/today.html)（2026-11-20 做好，你还没看过）。代码：T1（「今天」骨架）和 T5（首次引导）已做，已合进 `zirma`（56641d2、f91f542；2026-12-03 核对）；T2–T4 没开始。 **2026-11-20 晚：你看了 T1 说杂、不直观，页面重想了一遍，见 3.1b 和 [prototype/alfred.html](../../prototype/alfred.html)，等你看。** **同一晚你说照原型做进 App：做了，已合进 `zirma`（93b4684），见 3.1b 末尾。**
 > 依据：`packages/ui/src/views/inbox/Inbox.tsx`、`InboxEntry.tsx`、`shell/inbox.ts`、`shell/pages.tsx`、`App.tsx`；`packages/core/src/result-delivery.ts`、`notices.ts`、`attention.ts`；没提交的早报改动（`MorningBrief.tsx`、`packages/server/src/morning-brief.ts`，后来改名为 `run-sources.ts`）；[workspace-architecture.md](workspace-architecture.md) 第 5.3 节；[attention.md](attention.md)。
 > 标记：**【事实】** 读代码或实测核实过；**【已定】** 你在 2026-11-20 选的；**【默认】** 我的默认，等你点头。
+> **2026-12-05：第 4 节要重想。** 通知页按一条条消息排：单向、要点「知道了」、和「今天」重复，T2 一直没做。你要的是另一样东西：一个地方摆着交出去的每件事和它现在的状态，你和 Zirma 在同一层，它在那里汇报发生了什么、要你做什么，你在同一处布置下一件（`docs/ARCHITECTURE.md` 第 1 节，2026-12-05）。通知页准备由它取代；新方案定下之前，第 4 节和 T2、T4 不做。注意力那一层（[attention.md](attention.md)：在哪、什么时候告诉你）不变。新方案 [one-place.md](one-place.md) 同日批准：通知页由每张桌子和总览取代。
 
 ## 0. 结论
 

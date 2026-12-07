@@ -179,9 +179,13 @@ for (const locale of ["en", "zh"]) {
     await until(() => !file().includes("p.2"), "the merge was taken back");
     for (const mine of MINE) assert.ok(file().includes(`- ${mine}`));
 
-    // The file's own button tidies with it again. This time the stand-in changes a line of the user's: nothing is
-    // written, and the line says so and waits.
-    await page.locator(".nt-file-tidy").click();
+    // The file's own star is gone (Zirma is asked from its square now, notes-interaction.md §3.3): the line offers the
+    // slides again, and tidies with them. This time the stand-in changes a line of the user's: nothing is written, and
+    // the line says so and waits.
+    assert.equal(await page.locator(".nt-file-tidy").count(), 0);
+    assert.equal(await page.locator(".nt-pdf .nt-zq").count(), 1, "the PDF's card has Zirma's square");
+    await until(async () => (await line.getAttribute("data-kind").catch(() => null)) === "offer", "offered again");
+    await line.locator(".nt-pri").click();
     await until(() => tidyings.length === 2, "the second tidying started");
     release();
     await until(async () => (await line.getAttribute("data-kind").catch(() => null)) === "held", "held");

@@ -1,10 +1,10 @@
 /** Recent, where the notes open when no page is: the pages last written in, a line each, grouped by day (today, the
  * six days before, earlier), with the page each is in before its name (the tree keeps the shape) and a small mark for
- * each kind of thing put in it (a PDF, a video, a recording, a picture). Above them: Import, a batch of files put at
- * the top, 规整, and how many suggestions wait.
+ * each kind of thing put in it (a PDF, a video, a recording, a picture). Above them: a batch of files put at the top,
+ * 规整, and how many suggestions wait.
  *
  * Files dropped anywhere on it become pages, one each, with the file in it (notes-interaction.md §4.1); nothing is
- * asked of a model. */
+ * asked of a model until the user says so on the page (Notes' keep line). */
 import { Fragment, useState, type DragEvent, type ReactNode } from "react";
 import type { Material, NotePage } from "@zirma/module-notes/types";
 import { t } from "../../i18n/index.ts";
@@ -19,7 +19,7 @@ const MARK: Record<Material, IconName> = { pdf: "page", video: "video", audio: "
 /** Whether what is dragged over is files (not words or a link picked on the page). */
 const carriesFiles = (event: DragEvent) => [...event.dataTransfer.types].includes("Files");
 
-export function Recent({ pages, limit, any, side, waiting, firstWaiting, compiling, above, onOpen, onNew, onImport, onMore, onDrop }: {
+export function Recent({ pages, limit, any, side, waiting, firstWaiting, compiling, above, onOpen, onNew, onMore, onDrop }: {
   /** The pages with a file, last written first. */
   pages: NotePage[];
   /** How many are shown; more come a batch at a time. */
@@ -34,7 +34,7 @@ export function Recent({ pages, limit, any, side, waiting, firstWaiting, compili
   compiling: boolean;
   /** What is said above the pages: 规整 here, a batch's line, 规整's status. */
   above: ReactNode;
-  onOpen(id: string): void; onNew(): void; onImport(): void; onMore(): void;
+  onOpen(id: string): void; onNew(): void; onMore(): void;
   /** Files dropped on it (a folder's opened up), each to be a page. */
   onDrop(files: Promise<File[]>): void;
 }) {
@@ -59,7 +59,6 @@ export function Recent({ pages, limit, any, side, waiting, firstWaiting, compili
         <h1 className="nt-title-static">{t("notes.recent")}</h1>
         {/* The tree beside it has a New page row; folded into the drawer, the page needs its own. */}
         {any && !side && <button type="button" className="nt-btn nt-only-narrow" onClick={onNew}><Icon name="plus" />{t("notes.new")}</button>}
-        <button type="button" className="nt-btn" onClick={onImport}><Icon name="import" />{t("notes.import.button")}</button>
       </div>
       {above}
       <div className="nt-text">

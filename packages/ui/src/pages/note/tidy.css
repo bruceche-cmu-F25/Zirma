@@ -29,12 +29,6 @@
 .nt-switch[aria-checked="true"] i { background: var(--alf-solid, var(--alf)); }
 .nt-switch[aria-checked="true"] i::after { transform: translateX(10px); }
 @media (prefers-reduced-motion: reduce) { .nt-switch i, .nt-switch i::after { transition: none; } }
-/* A PDF or text file in the page, with its own "tidy the page with it". */
-.nt-file-wrap { display: inline-flex; align-items: center; gap: 2px; max-width: 100%; vertical-align: 1px; }
-.nt-file-wrap .nt-file { vertical-align: 0; }
-.nt-file-tidy { flex: none; width: 24px; height: 22px; display: grid; place-items: center; border-radius: 6px; color: var(--alf); }
-.nt-file-tidy:hover { background: var(--alf-soft); }
-.nt-file-tidy svg { width: 13px; height: 13px; fill: currentColor; }
 /* The card a `p.12` opens: that page's words, in the middle of the window over the blurred page. */
 .nt-slide-head { display: flex; align-items: center; gap: 8px; }
 .nt-slide-head b { flex: 1; min-width: 0; color: var(--ink); font-size: .9375rem; font-weight: 600; overflow-wrap: anywhere; }
