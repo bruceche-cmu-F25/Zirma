@@ -32,18 +32,48 @@ CREATE TABLE goal_steps (
   done_at TEXT NOT NULL,
   PRIMARY KEY (goal, step)
 ) STRICT;`,
+}, {
+  // The books of tidying a goal's desk (tidy.ts, docs/design/one-place.md §4.1). `seq`: how far in the log the last
+  // tidy that finished had read; `at`, `day`: when it began, and the user's day then; `runs`: how many began that
+  // day. `run`, `run_seq`, `run_at`: the one under way. `failed`: when the last one failed. `asked`: the user asked
+  // for one. `note_fp`: the note as Zirma last wrote it, to tell whether the user has changed it since. `offered`:
+  // what the run under way was given to cite. `noted`: what the last note named as next, and where the user stopped.
+  id: "goal:2",
+  sql: `
+CREATE TABLE goal_tidy (
+  goal TEXT PRIMARY KEY NOT NULL,
+  seq INTEGER NOT NULL DEFAULT 0,
+  at TEXT,
+  day TEXT,
+  runs INTEGER NOT NULL DEFAULT 0,
+  run TEXT,
+  run_seq INTEGER,
+  run_at TEXT,
+  failed TEXT,
+  asked TEXT,
+  note_fp TEXT,
+  offered TEXT,
+  noted TEXT
+) STRICT;`,
 }];
 
 /** What a goal's folder and files are called when Zirma makes them, in the user's language. A folder made in the
  * other language (or by hand) is read the same. `bench` is the folder's cover, its workbench (workbench.md §4.1);
  * `jots` is the page its quick notes go to. */
 const NAMES = {
-  zh: { root: "目标", goal: "目标", picture: "世界观", route: "路线", bench: BENCH_NAMES.zh, jots: "速记", why: "我为什么要它" },
-  en: { root: "Goals", goal: "Goal", picture: "Big picture", route: "Route", bench: BENCH_NAMES.en, jots: "Quick notes", why: "Why I want it" },
+  zh: { root: "目标", goal: "目标", picture: "世界观", route: "路线", now: "近况", bench: BENCH_NAMES.zh, jots: "速记", why: "我为什么要它" },
+  en: { root: "Goals", goal: "Goal", picture: "Big picture", route: "Route", now: "Now", bench: BENCH_NAMES.en, jots: "Quick notes", why: "Why I want it" },
 } as const;
 export type Lang = keyof typeof NAMES;
 const LANGS = Object.keys(NAMES) as Lang[];
-type Kind = "goal" | "picture" | "route" | "bench";
+/** `now` is the note Zirma keeps (tidy.ts). */
+type Kind = "goal" | "picture" | "route" | "now" | "bench";
+/** Other names a page of a kind is read by. The route is also "the plan", the user's own word for it
+ * (docs/design/workbench.md §14, row 12): `路线.md` and `计划.md` are one kind of page. */
+const ALSO: Record<Lang, Partial<Record<Kind, readonly string[]>>> = {
+  zh: { route: ["计划"] },
+  en: { route: ["Plan"] },
+};
 
 /** The cover a goal's folder starts with (workbench.md §11, W1): its to-dos as the main component, then its doors
  * and a quick note. A sample, not a rule: the page is the user's, to change or to empty. */
@@ -59,10 +89,18 @@ export class GoalError extends Error {
   constructor(code: GoalError["code"], message: string) { super(message); this.code = code; }
 }
 
-/** One of a goal's pages, whichever language it was named in. */
-function findPage(library: Library, folder: string, kind: Kind): { id: string; text: string; fp: string } | null {
-  for (const lang of LANGS) {
-    const id = `${folder}/${NAMES[lang][kind]}`;
+/** What a goal's page of a kind is called when Zirma makes it, in a language. */
+export const goalPageName = (lang: Lang, kind: Kind): string => NAMES[lang][kind];
+
+/** Every id a goal's page of a kind may have, whichever language and name it was made under; the name Zirma gives
+ * it comes first. Nothing is read. */
+export function pageIds(folder: string, kind: Kind): string[] {
+  return LANGS.flatMap((lang) => [NAMES[lang][kind], ...(ALSO[lang][kind] ?? [])]).map((name) => `${folder}/${name}`);
+}
+
+/** One of a goal's pages, whichever language and name it was made under. */
+export function findPage(library: Library, folder: string, kind: Kind): { id: string; text: string; fp: string } | null {
+  for (const id of pageIds(folder, kind)) {
     const read = library.read(id);
     if (read) return { id, text: read.text, fp: read.fp };
   }
@@ -184,10 +222,15 @@ function rowOf(world: World, id: string): Record<string, unknown> {
 }
 
 /** A goal's pages as the index has them. Its cover is not indexed: it is looked for when the goal is read. */
-type IndexedPages = Omit<GoalPages, "bench">;
+export type IndexedPages = Omit<GoalPages, "bench">;
 const pagesOf = (row: Record<string, unknown>): IndexedPages => ({
   folder: row.folder as string, goal: row.goal_page as string, picture: row.picture_page as string | null, route: row.route_page as string | null,
 });
+
+/** Where a goal's folder and pages are, as the index last read them: none of its files is opened. */
+export function goalPages(world: World, id: string): IndexedPages {
+  return pagesOf(rowOf(world, id));
+}
 
 /** One goal as its files say it now (not as the index last read them): a page that was just edited shows at once. */
 export function goalDetail(world: World, library: Library, id: string): GoalDetail {

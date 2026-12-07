@@ -85,5 +85,5 @@ export interface GoalHands {
   zirma: Array<{ ref: string; id: string; title: string; nextAt: string | null; lastAt: string | null; lastState: string | null }>;
 }
 
-export const GOAL_OPS = ["goal.create", "goal.update", "goal.step", "goal.page", "goal.remove", "goal.restore", "goal.attach", "goal.detach"] as const;
+export const GOAL_OPS = ["goal.create", "goal.update", "goal.step", "goal.page", "goal.remove", "goal.restore", "goal.attach", "goal.detach", "goal.tidy"] as const;
 export type GoalOp = (typeof GOAL_OPS)[number];

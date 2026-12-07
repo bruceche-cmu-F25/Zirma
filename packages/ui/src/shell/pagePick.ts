@@ -5,7 +5,7 @@
  *
  * The page that offers pages (the notes page) says which there are, which to suggest and what a set is called
  * (`PageOffer`); without an offer there is no 「页」 button, but a conversation about some pages still shows them. */
-import { createContext, useContext, useMemo, useSyncExternalStore, type DragEvent } from "react";
+import { createContext, useContext, useSyncExternalStore, type DragEvent } from "react";
 import type { Scope } from "./about.ts";
 
 export interface PickPage {
@@ -34,13 +34,26 @@ export interface PageOffer {
   hints: readonly string[];
 }
 
-/** The example the panel's empty input shows: another each time a page is opened, never while it stays open (no
- * flicker). */
-let hinted = 0;
+/** Chooses the example the panel's empty input shows: the next one each time another page is opened, the same one
+ * while it stays open (no flicker). The offer is made again whenever the open page's words or any page's save time
+ * change, so the choice goes by the page and the examples' words, never by the offer object (going by it changed the
+ * example on every keystroke and every save). */
+export function hintPicker(): (hints: readonly string[] | undefined, at: string | null | undefined) => string | null {
+  let turn = 0;
+  let shown: { at: string | null; words: string; hint: string } | null = null;
+  return (hints, at) => {
+    if (!hints?.length) return null;
+    const words = hints.join("\n");
+    const page = at ?? null;
+    if (shown?.at === page && shown.words === words) return shown.hint;
+    const hint = hints[turn++ % hints.length];
+    shown = { at: page, words, hint };
+    return hint;
+  };
+}
+const pickHint = hintPicker();
 export function useHint(offer: PageOffer | null | undefined): string | null {
-  const hints = offer?.hints;
-  const at = offer?.at;
-  return useMemo(() => (hints?.length ? hints[hinted++ % hints.length] : null), [hints, at]);
+  return pickHint(offer?.hints, offer?.at);
 }
 
 /* The first time the 「页」 button is shown, a small tip beside it (§3.3b #5); gone once it is closed or the button

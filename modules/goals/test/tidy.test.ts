@@ -1,0 +1,345 @@
+/** Tidying a goal's desk (docs/design/one-place.md §4.1): the rules that are code, not words to a model. When a tidy
+ * is due and when no model is called at all; what the request carries; which piece is next; that the note is the
+ * only page written, in its fixed shape, and that a line with a source it was not given writes nothing; that a look
+ * with nothing recorded opens no file, and that a fault is thrown to the home node and not kept quiet. The note's
+ * words are the model's: here a stand-in hands them in. Every library is a temporary folder of made-up goals. */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { CORE_MIGRATIONS, listEvents, openWorld, submitRun, withCoreContext, type World } from "@zirma/core";
+import { invokeOp, jobProfiles, runQuery, type JobClock, type JobRun } from "@zirma/module-kit";
+import { createNotesModule, createPage, listHistory, savePage } from "@zirma/module-notes";
+import { addTodo, completeTodo, listTodos, todoModule, updateTodo } from "@zirma/module-todo";
+import { createGoalsModule, indexGoals, tidyBooks, type GoalDetail } from "../src/index.ts";
+
+const MINUTE = 60_000, HOUR = 60 * MINUTE, DAY = 24 * HOUR;
+
+function setup(locale: "zh" | "en" = "en") {
+  const root = mkdtempSync(join(tmpdir(), "zirma-goal-tidy-test-"));
+  const notes = createNotesModule({ defaultRoot: root });
+  /** How many times the goals module has opened a file of the notes. */
+  let reads = 0;
+  const counted = {
+    library(world: World) {
+      const found = notes.library(world), read = found.library.read.bind(found.library);
+      found.library.read = (id) => { reads += 1; return read(id); };
+      return found;
+    },
+  };
+  const module = createGoalsModule({ notes: counted, todos: (world) => listTodos(world, { includeDone: true }) });
+  const world: World = openWorld(":memory:", [...CORE_MIGRATIONS, ...notes.migrations, ...todoModule.migrations, ...module.migrations]);
+  world.db.prepare("INSERT INTO core_settings (key, value, updated_at) VALUES ('locale', ?, '2026-01-01T00:00:00Z')").run(JSON.stringify(locale));
+  const { library, id: libraryId } = notes.library(world);
+  let n = 0;
+  const op = (name: string, input: unknown) => invokeOp(world, [notes, todoModule, module], { op: name, requestId: `r${++n}`, input }).result as Record<string, unknown>;
+  const goal = (sentence: string) => (op("goal.create", { sentence }) as { id: string }).id;
+  const detail = (id: string) => runQuery([module], world, "goal.detail", { id }) as GoalDetail;
+  const file = (page: string) => readFileSync(join(root, `${page}.md`), "utf8");
+  /** The user writes a page of theirs: made if it is not there, saved over what it says if it is. */
+  const write = (page: string, text: string) => {
+    const read = library.read(page);
+    if (!read) createPage(world, library, { parent: page.slice(0, page.lastIndexOf("/")), title: page.slice(page.lastIndexOf("/") + 1), text });
+    else assert.ok(savePage(world, library, libraryId, { library: libraryId, id: page, base: read.fp, text }).ok);
+  };
+  const states = new Map<string, "unfinished" | "completed" | "failed" | "gone">();
+  const clock = (now: number): JobClock => ({ now, runState: (run) => states.get(run) ?? "gone" });
+  const due = (now: number): JobRun | null => module.jobs!.tidy.due!(world, clock(now));
+  /** A run as the home node starts one for a due job, taken up by the executor (it holds the run's lease). */
+  const start = (job: JobRun): string => {
+    const id = submitRun(world, { requestId: job.requestId, goal: job.goal, profile: "goal-tidy" }).run.id;
+    world.db.prepare("UPDATE core_runs SET state = 'running', lease_owner = 'test', lease_until = ? WHERE id = ?").run(new Date(Date.now() + HOUR).toISOString(), id);
+    states.set(id, "unfinished");
+    job.started(id);
+    return id;
+  };
+  const tools = jobProfiles(world, [module])["goal-tidy"].tools;
+  const call = (run: string, name: string, params: Record<string, unknown>) =>
+    withCoreContext({ actor: "alfred", run: { id: run, owner: "test" } }, () => tools.find((one) => one.name === name)!.execute(params, new AbortController().signal)) as string;
+  const todo = (title: string, on: string, patch: Omit<Parameters<typeof addTodo>[1], "title"> = {}) => {
+    const id = addTodo(world, { title, ...patch }).todo.id;
+    op("goal.attach", { id: on, part: `todo:${id}` });
+    return id;
+  };
+  return { root, world, module, library, op, goal, detail, file, write, states, due, start, call, todo, tools, reads: () => reads };
+}
+
+test("with nothing recorded since the last tidy, no run is started", () => {
+  const { goal, due, start, states } = setup();
+  goal("Train a small model on my own");
+  const now = Date.now();
+  assert.equal(due(now), null, "the goal was only just made: it is left alone first");
+  const first = due(now + 6 * MINUTE);
+  assert.ok(first, "the first time, once it has been left alone");
+  assert.match(first.goal, /Why now: this is the first time for this goal\./);
+  assert.match(first.title, /^Tidying: /);
+
+  const run = start(first);
+  assert.equal(due(now + 7 * MINUTE), null, "one tidy of a goal at a time");
+  states.set(run, "completed");
+  assert.equal(due(now + 8 * MINUTE), null, "it read everything; nothing has been recorded since");
+  assert.equal(due(now + 3 * HOUR), null);
+});
+
+test("the request says what the user did, tagged, and names the next piece by rule", () => {
+  const { world, goal, detail, write, due, start, states, todo } = setup();
+  const ml = goal("Train a small model on my own");
+  const folder = detail(ml).pages.folder;
+  const base = Date.now();
+  const first = start(due(base + 6 * MINUTE)!);
+  states.set(first, "completed");
+
+  const done = todo("Finish chapter 2", ml);
+  const exercises = todo("Chapter 3 exercises", ml);
+  const video = todo("Rewatch lecture 2", ml, { due: "2026-12-20" });
+  todo("Hear back about the study group", ml, { waitingOn: "Sam" });
+  completeTodo(world, { id: done });
+  write(`${folder}/Chapter 3`, "---\ncreated: 2026-12-01\n---\nForward pass: done.\n");
+  write(`${folder}/Chapter 3`, "---\ncreated: 2026-12-01\n---\nForward pass: done.\nBackprop: the chain rule still does not click.\n");
+
+  assert.equal(due(Date.now()), null, "the user may still be at it");
+  const job = due(Date.now() + 6 * MINUTE);
+  assert.ok(job);
+  const said = job.goal;
+  assert.match(said, /Why now: things were recorded, and the user has left the goal alone for a while\./);
+  assert.match(said, /\[n\d+\] .* the user finished the todo “Finish chapter 2” \[todo:/);
+  assert.match(said, /\[n\d+\] .* the user wrote in the page “Chapter 3”(?: \d+ times)? \[page:.*\/Chapter 3\]/);
+  assert.match(said, /<their_words>\nBackprop: the chain rule still does not click\.\n<\/their_words>/, "the words they last wrote, as material");
+  assert.match(said, /In the user's hands \(2\):\n- \[todo:\S+\] Rewatch lecture 2 \(due 2026-12-20\)\n- \[todo:\S+\] Chapter 3 exercises/);
+  assert.match(said, /In someone else's hands \(1\):\n- \[todo:\S+\] Hear back about the study group \(waiting on Sam, 0 day\(s\) now\)/);
+  assert.match(said, new RegExp(`The piece to pick up next, by the rule .*: \\[todo:${video}\\] “Rewatch lecture 2”\\.`), "the first in their hands");
+
+  // What is in progress comes before what merely has a day.
+  updateTodo(world, { id: exercises }, { status: "doing" });
+  assert.match(due(Date.now() + 6 * MINUTE)!.goal, new RegExp(`\\[todo:${exercises}\\] “Chapter 3 exercises”\\.`));
+});
+
+test("the note is written in its shape, as Zirma's, and is not news to the next look", () => {
+  const { world, goal, detail, write, due, start, states, call, todo, file } = setup();
+  const ml = goal("Train a small model on my own");
+  const folder = detail(ml).pages.folder;
+  const exercises = todo("Chapter 3 exercises", ml);
+  write(`${folder}/Chapter 3`, "---\ncreated: 2026-12-01\n---\nBackprop: the chain rule still does not click.\n");
+  const run = start(due(Date.now() + 6 * MINUTE)!);
+
+  const answer = call(run, "goal_note", {
+    last: { text: "You stopped in Chapter 3, at backprop: the chain rule had not clicked yet.", sources: [`page:${folder}/Chapter 3`] },
+    next: { text: "Read the chain-rule part again, then do the chapter's exercises.", sources: [] },
+  });
+  assert.equal(answer, `Written: ${folder}/Now.`);
+  const note = file(`${folder}/Now`);
+  assert.match(note, /^---\nzirma-tidied: .+\nnext: "?todo:[^"\n]+"?\nstopped: .*Chapter 3"?\n---\n/);
+  assert.match(note, /\nLast time: You stopped in Chapter 3, at backprop: the chain rule had not clicked yet\. \(\[\[Chapter 3\]\]\)\n/);
+  assert.match(note, /\nNext: Read the chain-rule part again, then do the chapter's exercises\. \(the todo “Chapter 3 exercises”\)\n$/, "the piece named by rule is its source");
+  assert.equal(listHistory(world, `${folder}/Now`)[0].actor, "alfred");
+  assert.equal(tidyBooks(world, ml).noted?.next, `todo:${exercises}`);
+  assert.ok(listEvents(world, { subject: `goal:${ml}` }).events.some((event) => event.kind === "goal.tidied"));
+
+  states.set(run, "completed");
+  assert.equal(due(Date.now() + 20 * MINUTE), null, "its own note does not call for another tidy");
+});
+
+test("a line with a source it was not given, or that is not one short sentence, writes nothing", () => {
+  const { goal, detail, due, start, call, todo, library } = setup();
+  const ml = goal("Train a small model on my own");
+  const folder = detail(ml).pages.folder;
+  todo("Chapter 3 exercises", ml);
+  const run = start(due(Date.now() + 6 * MINUTE)!);
+
+  const made = call(run, "goal_note", { last: { text: "You finished chapter 3.", sources: ["page:Somewhere/Else"] }, next: { text: "Do the exercises.", sources: [] } });
+  assert.match(made, /^Not written:\n- last: "page:Somewhere\/Else" is not among the tags you were given/);
+  assert.match(call(run, "goal_note", { last: { text: "You finished chapter 3.", sources: [] }, next: { text: "Do the exercises.", sources: [] } }), /last: it names no source/);
+  assert.match(call(run, "goal_note", { next: { text: "x".repeat(260), sources: [] } }), /next: too long/);
+  assert.match(call(run, "goal_note", { last: { text: "The goal is theirs.", sources: ["goal"] } }), /next: say what picking up \[todo:/);
+  assert.equal(library.read(`${folder}/Now`), null, "nothing was written");
+});
+
+test("with nothing in the user's hands the note may only ask", () => {
+  const { goal, detail, due, start, call, write, file } = setup();
+  const ml = goal("Train a small model on my own");
+  const folder = detail(ml).pages.folder;
+  write(`${folder}/Route`, "## Basics\n### Chapter 1\n### Chapter 2\n");
+  const job = due(Date.now() + 6 * MINUTE)!;
+  assert.match(job.goal, /Nothing is in the user's hands\. The route's next step is “Chapter 1”: in `next`, ask whether to start on it\. Do not decide for them\./);
+  const run = start(job);
+  assert.match(call(run, "goal_note", { next: { text: "Start with chapter 1.", sources: [] } }), /may only ask them/);
+  assert.match(call(run, "goal_note", { next: { text: "The route begins with chapter 1: start there?", sources: [`page:${folder}/Route`] } }), /^Written: /);
+  assert.match(file(`${folder}/Now`), /\nNext: The route begins with chapter 1: start there\? \(\[\[Route\]\]\)\n$/);
+});
+
+test("the user's own change to the note is what the next tidy starts from", () => {
+  const { goal, detail, due, start, states, call, todo, write, file } = setup();
+  const ml = goal("Train a small model on my own");
+  const folder = detail(ml).pages.folder;
+  todo("Chapter 3 exercises", ml);
+  const run = start(due(Date.now() + 6 * MINUTE)!);
+  call(run, "goal_note", { next: { text: "Do the chapter's exercises.", sources: [] } });
+  states.set(run, "completed");
+
+  write(`${folder}/Now`, file(`${folder}/Now`).replace("Do the chapter's exercises.", "Only exercises 3.4.1 and 3.4.2 tonight."));
+  assert.equal(due(Date.now() + 20 * MINUTE), null, "their change of the note alone is not news about the goal");
+  todo("Rewatch lecture 2", ml);
+  const again = due(Date.now() + 6 * MINUTE)!;
+  assert.match(again.goal, /Your last note \[note\], written .*; the user has changed it since: start from their version:\n<note>\n[\s\S]*Only exercises 3\.4\.1 and 3\.4\.2 tonight\./);
+});
+
+test("asked for, a tidy is due at once; after one failed, the next waits", () => {
+  const { op, goal, due, start, states } = setup();
+  const ml = goal("Train a small model on my own");
+  const base = Date.now();
+  const first = start(due(base + 6 * MINUTE)!);
+  states.set(first, "completed");
+  assert.equal(due(base + 7 * MINUTE), null);
+
+  assert.deepEqual(op("goal.tidy", { id: ml }), { goal: ml });
+  const asked = due(base + 8 * MINUTE);
+  assert.ok(asked);
+  assert.match(asked.goal, /Why now: the user asked for it\./);
+  const run = start(asked);
+  states.set(run, "failed");
+  assert.equal(due(base + 9 * MINUTE), null, "asked once: it is not asked again by itself");
+
+  op("goal.update", { id: ml, sentence: "Train a small model on my own, by June" });
+  assert.equal(due(Date.now() + 10 * MINUTE), null, "something was recorded, but the last tidy failed a moment ago");
+  assert.ok(due(Date.now() + 2 * HOUR), "after a while it is tried again");
+  assert.equal(op("goal.tidy", { id: "nope" }).code, "not_found");
+});
+
+test("a new day calls for a tidy only when something of the goal has a date or waits on someone", () => {
+  const { world, goal, due, start, states, todo } = setup();
+  const quiet = goal("Read more poetry"), job = goal("A backend offer by March");
+  const base = Date.now();
+  for (let i = 0; i < 2; i++) { const run = start(due(base + 6 * MINUTE)!); states.set(run, "completed"); }
+  todo("Hear back from D", job, { waitingOn: "D's recruiter" });
+  const run = start(due(Date.now() + 6 * MINUTE)!);
+  states.set(run, "completed");
+  assert.equal(due(Date.now() + 30 * MINUTE), null);
+
+  // Noon of the day after the last tidy began, by the user's clock.
+  const then = new Date(tidyBooks(world, job).at!);
+  const nextNoon = new Date(then.getFullYear(), then.getMonth(), then.getDate() + 1, 12, 0, 0).getTime();
+  const daily = due(nextNoon);
+  assert.ok(daily);
+  assert.match(daily.goal, /^Tidy the desk of the goal “A backend offer by March”\./);
+  assert.match(daily.goal, /Why now: a new day/);
+  assert.match(daily.goal, /waiting on D's recruiter, 1 day\(s\) now/);
+  const again = start(daily);
+  states.set(again, "completed");
+  assert.equal(due(nextNoon + HOUR), null, "once a day, and never for the goal with nothing dated");
+  assert.equal(tidyBooks(world, quiet).runs, 0);
+  assert.ok(nextNoon - base < 2 * DAY);
+});
+
+test("the job's tools act only for the run that is tidying, and read only that goal's pages", () => {
+  const { world, goal, detail, due, start, call, write, tools } = setup();
+  const ml = goal("Train a small model on my own"), other = goal("A backend offer by March");
+  const folder = detail(ml).pages.folder, elsewhere = detail(other).pages.folder;
+  write(`${folder}/Chapter 3`, "Backprop.\n");
+  write(`${elsewhere}/Résumé`, "Private.\n");
+  assert.deepEqual(tools.map((one) => one.name).sort(), ["goal_note", "goal_page"]);
+
+  const stray = submitRun(world, { requestId: "stray", goal: "x", profile: "goal-tidy" }).run.id;
+  world.db.prepare("UPDATE core_runs SET state = 'running', lease_owner = 'test', lease_until = ? WHERE id = ?").run(new Date(Date.now() + HOUR).toISOString(), stray);
+  assert.equal(call(stray, "goal_note", { next: { text: "Anything?", sources: [] } }), "This run is not tidying a goal.");
+
+  const job = due(Date.now() + 6 * MINUTE)!;
+  const tidied = /“(.+?)”/.exec(job.goal)![1];
+  const run = start(job);
+  const [mine, theirs] = tidied.startsWith("Train") ? [`${folder}/Chapter 3`, `${elsewhere}/Résumé`] : [`${elsewhere}/Résumé`, `${folder}/Chapter 3`];
+  assert.match(call(run, "goal_page", { page: `page:${mine}` }), /^<page id=".*">\n/);
+  assert.equal(call(run, "goal_page", { page: theirs }), "That page is not one of this goal's.");
+});
+
+test("a goal whose own file says `tidy: off` is tidied only when asked", () => {
+  const { op, goal, detail, due, write, file } = setup();
+  const ml = goal("Train a small model on my own");
+  const page = detail(ml).pages.goal;
+  write(page, file(page).replace("---\nzirma-goal:", "---\ntidy: off\nzirma-goal:"));
+  assert.match(file(page), /^---\ntidy: off\n/);
+  assert.equal(due(Date.now() + 6 * MINUTE), null, "switched off by the user");
+  op("goal.tidy", { id: ml });
+  assert.ok(due(Date.now() + 6 * MINUTE), "their asking still does it");
+});
+
+test("a look with nothing recorded opens none of the goal's files", () => {
+  const { goal, due, start, states, reads } = setup();
+  goal("Train a small model on my own");
+  const now = Date.now();
+  const run = start(due(now + 6 * MINUTE)!);
+  states.set(run, "completed");
+  assert.equal(due(now + 7 * MINUTE), null);
+
+  const before = reads();
+  assert.ok(before > 0, "the tidy that ran did read the goal's files");
+  assert.equal(due(now + 8 * MINUTE), null);
+  assert.equal(due(now + 3 * HOUR), null);
+  assert.equal(reads(), before, "the log said nothing had happened: no file was opened to learn it");
+});
+
+test("a fault while one goal is looked at is thrown to the home node, and that goal waits before the next try", () => {
+  const { root, world, goal, detail, due, start } = setup();
+  const broken = goal("A backend offer by March");
+  goal("Read more poetry");
+  // A folder sits where the first goal's own file was: it cannot be read.
+  const page = join(root, `${detail(broken).pages.goal}.md`);
+  rmSync(page);
+  mkdirSync(page);
+
+  const now = Date.now() + 6 * MINUTE;
+  assert.throws(() => due(now), /^Error: Tidying “A backend offer by March”: EISDIR/, "said, with the goal's name, for the home node's log");
+  assert.ok(tidyBooks(world, broken).failed, "it waits as after a tidy that failed");
+
+  const next = due(now + MINUTE / 2);
+  assert.ok(next, "the goal after it waited one asking, no longer");
+  assert.match(next.goal, /^Tidy the desk of the goal “Read more poetry”\./);
+  start(next);
+  assert.equal(due(now + MINUTE), null, "and the log is not written to every half minute");
+  assert.throws(() => due(now + 31 * MINUTE), /Tidying “A backend offer by March”/, "after the wait it is tried, and said, again");
+});
+
+test("the route may be called the plan, and is shown by the title it has", () => {
+  const { root, world, library, op, goal, detail, write, due, start, call, file } = setup();
+  const ml = goal("Train a small model on my own");
+  const folder = detail(ml).pages.folder;
+  rmSync(join(root, `${folder}/Route.md`));
+  write(`${folder}/Plan`, "## Basics\n### Chapter 1\n### Chapter 2\n");
+  indexGoals(world, library);
+  assert.equal(detail(ml).pages.route, `${folder}/Plan`);
+  op("goal.step", { id: ml, step: "#1", done: true });
+
+  const job = due(Date.now() + 6 * MINUTE)!;
+  assert.match(job.goal, /The route \[page:.*\/Plan\], stage by stage:\n1\. Basics \(1 of 2 steps done\)/);
+  const tag = /\[(n\d+)\] .* a step of the route is done: “Chapter 1”/.exec(job.goal)![1];
+  const run = start(job);
+  assert.match(call(run, "goal_note", { since: { text: "Chapter 1 is done.", sources: [tag] }, next: { text: "Chapter 2 is next on your plan: start it?", sources: [] } }), /^Written: /);
+  assert.match(file(`${folder}/Now`), /\nSince then: Chapter 1 is done\. \(\[\[Plan\]\]\)\n/, "not [[Route]], which this folder does not have");
+
+  // The same in Chinese: 计划 beside 路线.
+  const zh = setup("zh");
+  const id = zh.goal("自己训练一个小模型");
+  const dir = zh.detail(id).pages.folder;
+  rmSync(join(zh.root, `${dir}/路线.md`));
+  zh.write(`${dir}/计划`, "## 基础\n### 第 1 章\n");
+  indexGoals(zh.world, zh.library);
+  assert.equal(zh.detail(id).pages.route, `${dir}/计划`);
+});
+
+test("arranging the workbench is not something happening to the goal", () => {
+  const { goal, detail, write, due, start, states } = setup();
+  const ml = goal("Train a small model on my own");
+  const folder = detail(ml).pages.folder;
+  const first = start(due(Date.now() + 6 * MINUTE)!);
+  states.set(first, "completed");
+
+  const doors = "```zirma\nwidget: doors\n- Course | https://example.com/course\n```\n";
+  write(`${folder}/Workbench`, doors);
+  assert.equal(due(Date.now() + 6 * MINUTE), null, "putting a door on the desk is not working at the goal");
+
+  write(`${folder}/Chapter 3`, "Forward pass: done.\n");
+  write(`${folder}/Chapter 3`, "Forward pass: done.\nBackprop: the chain rule still does not click.\n");
+  write(`${folder}/Workbench`, `${doors}\n\`\`\`zirma\nwidget: note\n\`\`\`\n`);
+  const job = due(Date.now() + 6 * MINUTE)!;
+  assert.match(job.goal, /in the page “Chapter 3” \[page:.*\/Chapter 3\] \(their words/, "where they stopped is the page they worked in, not the desk they arranged afterwards");
+  assert.doesNotMatch(job.goal, /Workbench/);
+});

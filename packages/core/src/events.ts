@@ -126,6 +126,20 @@ export function lastChangesOf(world: World, subjects: readonly string[]): Map<st
   return new Map(rows.map((row) => [row.subject as string, { actor: row.actor as Actor | null, kind: row.kind as string, at: row.at as string }]));
 }
 
+/** What was recorded about some things after a point in the log, oldest first: by a thing's ref (`todo:<id>`), or
+ * by how its ref begins (`note:Goals/Course/`, for all that is under a folder). For whoever keeps up with things it
+ * does not own through what happened to them (a goal's work is todos, pages and automations). At most 500. */
+export function eventsAbout(world: World, query: { after: number; subjects?: readonly string[]; prefixes?: readonly string[]; limit?: number }): CoreEvent[] {
+  const subjects = [...new Set(query.subjects ?? [])].slice(0, 500), prefixes = [...new Set(query.prefixes ?? [])].filter(Boolean).slice(0, 20);
+  if (!subjects.length && !prefixes.length) return [];
+  const limit = Math.min(Math.max(Math.trunc(query.limit ?? 200), 1), 500);
+  const under = prefixes.map(() => "(subject >= ? AND subject < ?)");
+  const where = [...(subjects.length ? ["subject IN (SELECT value FROM json_each(?))"] : []), ...under].join(" OR ");
+  const rows = world.db.prepare(`SELECT * FROM core_events WHERE seq > ? AND (${where}) ORDER BY seq LIMIT ?`)
+    .all(query.after, ...(subjects.length ? [JSON.stringify(subjects)] : []), ...prefixes.flatMap((prefix) => [prefix, `${prefix}\uffff`]), limit);
+  return rows.map(toEvent);
+}
+
 export function latestEventSeq(world: World): number {
   return (world.db.prepare("SELECT COALESCE(MAX(seq), 0) AS seq FROM core_events").get()!.seq as number);
 }
