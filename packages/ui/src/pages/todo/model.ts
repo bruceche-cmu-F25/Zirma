@@ -4,7 +4,8 @@ import type { Area } from "@zirma/protocol";
 import type { CalendarEvent } from "@zirma/module-calendar/types";
 import { isDayOff, type TodoSnapshot } from "@zirma/module-todo/types";
 import { getAssistant, t } from "../../i18n/index.ts";
-import { addDays, between, dayWord, iso, md, minuteOf, parse, toSunday, weekdayName } from "./days.ts";
+import { addDays, between, dayWord, md, minuteOf, parse, toSunday, weekdayName } from "./days.ts";
+import { localDate } from "../../time.ts";
 
 export type Item = TodoSnapshot["todos"][number];
 export type OnError = (problem: unknown) => void;
@@ -69,7 +70,7 @@ export function streakOf(todo: Item, all: Item[]): number {
 /** Who put it on the list: the calendar, mail (picked out by Zirma), a note, Zirma in a conversation, or the user. */
 export type Origin = "calendar" | "mail" | "note" | "zirma" | "you";
 export const originOf = (todo: Item): Origin => todo.source?.kind ?? (todo.changedBy?.kind === "todo.added" ? "zirma" : "you");
-export const addedDay = (todo: Item) => iso(new Date(todo.createdAt));
+export const addedDay = (todo: Item) => localDate(new Date(todo.createdAt));
 /** The notes page's item for a note's to-do: its page and, after `#`, which to-do there (`note:<library>:<page>#…`). */
 export const noteItem = (ref: string) => ref.replace(/^note:[^:]+:/, "");
 
@@ -190,7 +191,7 @@ export const laneDaysOff = (lane: Lane, daysOff: DayOff[]) => lane.days ? daysOf
 
 /** Today's own work, for how much of it is done: what is open and runs today or is late, and what was done today. */
 export const ofToday = (all: Item[], today: string) => all.filter((todo) => !todo.suggested && !todo.archivedAt
-  && (todo.done ? (todo.completedAt ? iso(new Date(todo.completedAt)) === today : todo.due === today) : runsOn(todo, today) || (!!todo.due && todo.due < today)));
+  && (todo.done ? (todo.completedAt ? localDate(new Date(todo.completedAt)) === today : todo.due === today) : runsOn(todo, today) || (!!todo.due && todo.due < today)));
 
 /** The rest of today from this hour, in minutes of the day: the next deadline, the timed events still ahead, the free
  * stretches between them up to that deadline when it is today's (else to midnight), and today's deadlines from this
@@ -199,8 +200,8 @@ export function restOfToday(open: Item[], events: CalendarEvent[], today: string
   const next = open.filter((todo) => todo.at && (dueTime(todo) ?? 0) > now).sort((a, b) => dueTime(a)! - dueTime(b)!)[0];
   const nowMin = new Date(now).getHours() * 60 + new Date(now).getMinutes();
   const from = Math.max(0, Math.floor(nowMin / 60) * 60), to = 24 * 60;
-  const busy = timedOn(events, today).filter((event) => event.end && minuteOf(event.end) > nowMin && iso(new Date(event.end)) === today || (event.end && iso(new Date(event.end)) > today))
-    .map((event) => ({ event, a: Math.max(minuteOf(event.start!), from), b: iso(new Date(event.end!)) > today ? to : minuteOf(event.end!) }))
+  const busy = timedOn(events, today).filter((event) => event.end && minuteOf(event.end) > nowMin && localDate(new Date(event.end)) === today || (event.end && localDate(new Date(event.end)) > today))
+    .map((event) => ({ event, a: Math.max(minuteOf(event.start!), from), b: localDate(new Date(event.end!)) > today ? to : minuteOf(event.end!) }))
     .sort((p, q) => p.a - q.a);
   const minuteDue = (todo: Item) => minuteOf(new Date(dueTime(todo)!).toISOString());
   const deadline = next && next.due === today ? minuteDue(next) : to;

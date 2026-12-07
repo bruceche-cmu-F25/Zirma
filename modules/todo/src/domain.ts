@@ -3,7 +3,7 @@
  * not edit yet (colour, estimate, work plan…) survive an import untouched.
  */
 import { createHash } from "node:crypto";
-import { changedFields, dropParts, isArea, localDate, unknownArea, newId, recordDomainEvent, withDefaultActor, type World } from "@zirma/module-kit";
+import { changedFields, dropParts, isArea, localDate, localTime, unknownArea, newId, recordDomainEvent, withDefaultActor, type World } from "@zirma/module-kit";
 import { CALENDAR_MODES, isDayOff, MAX_OFF_WORD, MAX_OFF_WORDS, SAMPLE_OFF_WORDS, TODO_STATUSES, type CalendarMode, type Todo, type TodoRepeat, type TodoSettings, type TodoSource, type TodoStatus } from "./types.ts";
 
 export { CALENDAR_MODES, TODO_STATUSES, type CalendarMode, type Todo, type TodoRepeat, type TodoSettings, type TodoSource, type TodoStatus };
@@ -507,7 +507,7 @@ function repeatOf(times: readonly SourceEvent[]): TodoRepeat {
     if (event.allDay || !event.start) continue;
     const at = new Date(event.start);
     if (Number.isNaN(at.getTime())) continue;
-    const clock = `${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`;
+    const clock = localTime(at);
     clocks.set(clock, (clocks.get(clock) ?? 0) + 1);
   }
   const at = [...clocks].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0];
@@ -518,7 +518,7 @@ function repeatOf(times: readonly SourceEvent[]): TodoRepeat {
 function clockOf(iso: string | undefined): string | null {
   if (!iso) return null;
   const at = new Date(iso);
-  return Number.isNaN(at.getTime()) ? null : `${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`;
+  return Number.isNaN(at.getTime()) ? null : localTime(at);
 }
 
 type Seen = { title: string; due: string | null; startDate: string | null; at?: string | null; account?: string; after?: string };

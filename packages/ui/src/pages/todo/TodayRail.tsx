@@ -1,7 +1,8 @@
 /** Today beside the list: how much of today's work is done, the next deadline, and the hours left between calendar
  * events. On a phone it folds under today's heading, which then carries the progress. */
 import { t } from "../../i18n/index.ts";
-import { hhmm, md, span, weekdayName } from "./days.ts";
+import { md, span, weekdayName } from "./days.ts";
+import { localTime, pad2 } from "../../time.ts";
 import { dueLabel, dueTime, ofToday, restOfToday, type Item } from "./model.ts";
 import type { ViewProps } from "./parts.tsx";
 
@@ -43,10 +44,10 @@ export function TodayRail({ open, all, today, now, areas, events, inHeading }: V
           <h4>{t("todo.restOfToday")}<span>{t("todo.calAndDeadlines")}</span></h4>
           <div className="todo-tl" style={{ height }}>
             {Array.from({ length: Math.floor((to - from) / 120) + 1 }, (_, index) => from + index * 120).map((minute) => (
-              <div className="hr" key={minute} style={{ top: y(minute) }}><span>{String(Math.floor(minute / 60) % 24).padStart(2, "0")}:00</span></div>
+              <div className="hr" key={minute} style={{ top: y(minute) }}><span>{pad2(Math.floor(minute / 60) % 24)}:00</span></div>
             ))}
             {frees.filter(([a, b]) => b - a >= 30).map(([a, b]) => <div className="free" key={a} style={{ top: y(a) + 1, height: y(b) - y(a) - 3 }}>{t("todo.free", { span: span(b - a) })}</div>)}
-            {busy.map(({ event, a, b }) => <div className="ev" key={event.id} data-k={event.k} style={{ top: y(a), height: Math.max(14, y(b) - y(a) - 2) }}>{hhmm(event.start!)} {event.title}</div>)}
+            {busy.map(({ event, a, b }) => <div className="ev" key={event.id} data-k={event.k} style={{ top: y(a), height: Math.max(14, y(b) - y(a) - 2) }}>{localTime(event.start!)} {event.title}</div>)}
             {deadlines.map(({ todo, minute }) => <div className="dl" key={todo.id} data-k={areas.find((area) => area.id === todo.area)?.k ?? "gray"} style={{ top: y(minute) }}><span>{todo.at} {todo.title}</span></div>)}
             <div className="now-line" style={{ top: y(nowMin) }} />
           </div>

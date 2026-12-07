@@ -21,6 +21,7 @@ import {
   answerRequest, claimNextRun, conversationBefore, finishRun, heartbeatRun, runAfter, runBranches, openRequest, RUN_LEASE_MS, runAnswers, sweepRuns,
   type Run, type RunRequest, type ViewContext,
 } from "./runs.ts";
+import { localDate, localTime } from "./time.ts";
 import type { World } from "./world.ts";
 
 /** What a tool may ask of the run it is part of. */
@@ -204,15 +205,6 @@ export interface ExecuteOptions {
 class Stop extends Error {
   readonly reason: "cancel" | "lease";
   constructor(reason: "cancel" | "lease") { super(reason); this.reason = reason; }
-}
-
-export function localDate(at: Date = new Date()): string {
-  return `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, "0")}-${String(at.getDate()).padStart(2, "0")}`;
-}
-
-/** HH:MM on the home node's clock. */
-export function localTime(at: Date = new Date()): string {
-  return `${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`;
 }
 
 const DENIED ="The user did not allow this. Nothing was changed; do not try it another way.";

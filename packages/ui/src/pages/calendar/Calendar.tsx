@@ -15,7 +15,8 @@ import { CalendarBar } from "./CalendarBar.tsx";
 import { CalendarPicker } from "./CalendarPicker.tsx";
 import { DeleteAsk, EventCard, EventEditor } from "./cards.tsx";
 import { Pop } from "../../shell/Pop.tsx";
-import { addDays, shownEvents, targetsOf, timelineOf, ymd } from "./model.ts";
+import { addDays, shownEvents, targetsOf, timelineOf } from "./model.ts";
+import { localDate } from "../../time.ts";
 import { MonthGrid } from "./MonthGrid.tsx";
 import { sayAbout } from "./say.ts";
 import { useCarry } from "./useCarry.ts";
@@ -31,7 +32,7 @@ import "./calendar.css";
 
 export function Calendar({ snapshot, line, proposals }: { snapshot: CalendarSnapshot | undefined; line?: PageLine; proposals?: readonly Proposal[] }) {
   const api = useClient();
-  const today = snapshot?.today ?? ymd(new Date());
+  const today = snapshot?.today ?? localDate(new Date());
   const phone = useMedia(PHONE);
   const now = useNow(60_000);
   const sources = snapshot?.sources ?? [];

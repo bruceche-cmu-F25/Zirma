@@ -5,7 +5,7 @@
  */
 import { execFile } from "node:child_process";
 import { closeSync, existsSync, openSync, readSync } from "node:fs";
-import { defineRoute, recordDomainEvent, RouteRefusal, Type, userLocale, type JobRun, type ModuleRoute, type World } from "@zirma/module-kit";
+import { defineRoute, localDate, recordDomainEvent, RouteRefusal, Type, userLocale, type JobRun, type ModuleRoute, type World } from "@zirma/module-kit";
 import { createPage, savePage } from "./domain.ts";
 import { jotOnPage } from "./jot.ts";
 import type { Library } from "./library.ts";
@@ -297,7 +297,7 @@ export function notesRoutes(notes: NotesRoutesOptions): ModuleRoute[] {
         const dot = saved.name.lastIndexOf(".");
         const title = (dot > 0 ? saved.name.slice(0, dot) : saved.name).trim() || saved.name;
         const { id } = refusing(() => createPage(world, library, {
-          parent: null, title, text: `---\ncreated: ${new Date().toISOString().slice(0, 10)}\n---\n\n![[${saved.name}]]\n`,
+          parent: null, title, text: `---\ncreated: ${localDate()}\n---\n\n![[${saved.name}]]\n`,
         }));
         if (/\.(pdf|txt|csv)$/i.test(saved.path)) await notes.readFile(world, saved.path).catch(() => null);
         announce(world, id);

@@ -29,6 +29,7 @@ import "../../shell/side-tree.css";
 import "../note/notes.css";
 import "./goals.css";
 import { stored, store } from "../../stored.ts";
+import { localDate } from "../../time.ts";
 
 type View = "desk" | "picture" | "route";
 const VIEWS: readonly View[] = ["desk", "picture", "route"];
@@ -47,9 +48,8 @@ function place(item: string | null): { goal: string | null; view: View } {
   return { goal: goal || null, view: VIEWS.includes(view as View) ? view as View : "desk" };
 }
 
-const iso = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 /** The last day of the month `months` from now: a deadline is a rough day, not an exact one. */
-const monthEnd = (months: number, now = new Date()) => iso(new Date(now.getFullYear(), now.getMonth() + months + 1, 0));
+const monthEnd = (months: number, now = new Date()) => localDate(new Date(now.getFullYear(), now.getMonth() + months + 1, 0));
 
 /** A deadline in words: "the end of May" when it is a month's last day, the date otherwise; the year when it is not this one. */
 function dateWord(day: string): string {

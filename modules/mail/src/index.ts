@@ -1,5 +1,5 @@
 /** Gmail's recent inbox and previously seen saved or important messages, mirrored for reading on the home node. */
-import { getSettings, listOutbound, mailRemindersOn, recordDomainEvent, withDefaultActor, type World, defineModule, defineOp, defineQuery, defineTool, ServiceError, Type, type ModuleServices } from "@zirma/module-kit";
+import { getSettings, listOutbound, localStamp, mailRemindersOn, recordDomainEvent, withDefaultActor, type World, defineModule, defineOp, defineQuery, defineTool, ServiceError, Type, type ModuleServices } from "@zirma/module-kit";
 import { mailReads } from "./sources.ts";
 import { archiveOp, deliverArchive, visibleMail } from "./archive.ts";
 import { deliverStar, favoriteOp, starsOnTheirWay } from "./favorites.ts";
@@ -253,7 +253,7 @@ export function listSent(world: World, now: number = Date.now()): MailSent[] {
   });
 }
 
-const stamp = (iso: string) => { const date = new Date(iso); const pad = (n: number) => String(n).padStart(2, "0"); return `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`; };
+const stamp = (iso: string) => localStamp(iso).slice(5);
 
 function notConnected(world: World): string | null {
   const sources = mailSources(world);

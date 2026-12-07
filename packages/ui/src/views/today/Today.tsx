@@ -17,6 +17,7 @@ import { failureText, refusal } from "../../failure.ts";
 import { calendarRefusal } from "../../shell/calendarRefusal.ts";
 import { useNow } from "../../shell/useNow.ts";
 import { siteOf } from "../../site.ts";
+import { localTime } from "../../time.ts";
 
 export interface TodayProps {
   state: StateResponse;
@@ -300,7 +301,7 @@ export function Today({ state, name, go, onOpenConversation, line: bar }: TodayP
   const rows = (list: LineRow[]) => <Rows rows={list} doing={inPlace} />;
 
   const date = new Date(now);
-  const clock = `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
+  const clock = localTime(date);
   const [y, m, d] = model.ahead.date.split("-").map(Number);
   const tomorrowDay = new Date(y, m - 1, d).toLocaleDateString(intlLocale(), { weekday: "short" });
   const atNow = line.past.length + waiting.length + line.moreWaiting + line.ahead.length > 0;

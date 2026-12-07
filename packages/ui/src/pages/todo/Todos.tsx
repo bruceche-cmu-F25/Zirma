@@ -20,7 +20,8 @@ import { useProblem } from "../../shell/Problem.tsx";
 import { useNow } from "../../shell/useNow.ts";
 import { useRun } from "../../shell/useRun.ts";
 import { stored, store } from "../../stored.ts";
-import { dayWord, hhmm, iso, md, weekdayName } from "./days.ts";
+import { dayWord, md, weekdayName } from "./days.ts";
+import { localDate, localTime } from "../../time.ts";
 import { areaChips, daysOffIn, quickDays, type Item } from "./model.ts";
 import { Check, type TodayHeading, type ViewProps } from "./parts.tsx";
 import { Board } from "./Board.tsx";
@@ -183,7 +184,7 @@ export function Todos({ snapshot, fresh, areas, automations, calendar, line, go 
                   <li key={todo.id} className="todo todo-line" data-done data-k={areas.find((area) => area.id === todo.area)?.k} onClick={() => setOpened(todo.id)}>
                     <Check todo={todo} today={today} onError={setError} />
                     <span className="todo-title">{todo.title}</span>
-                    <span className="todo-when">{todo.completedAt ? `${md(iso(new Date(todo.completedAt)))} ${hhmm(todo.completedAt)}` : ""}</span>
+                    <span className="todo-when">{todo.completedAt ? `${md(localDate(new Date(todo.completedAt)))} ${localTime(todo.completedAt)}` : ""}</span>
                   </li>
                 ))}
               </ul>

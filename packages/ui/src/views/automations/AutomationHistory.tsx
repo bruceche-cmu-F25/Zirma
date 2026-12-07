@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import type { Automation, Run } from "@zirma/protocol";
 import { useClient } from "../../client.tsx";
-import { automationTitle, editionDate, editionTitle, hhmm } from "../../shell/automationText.ts";
+import { automationTitle, editionDate, editionTitle } from "../../shell/automationText.ts";
+import { localTime } from "../../time.ts";
 import { t } from "../../i18n/index.ts";
 import { resultStatus, RunResult } from "../../conversation/RunResult.tsx";
 import { useProblem } from "../../shell/Problem.tsx";
@@ -44,7 +45,7 @@ export function AutomationHistory({ automation, recent, onOpenConversation }: {
       <h3>{t("auto.history")}</h3>
       <ul>{ordered.map((run) => <li key={run.id}>
         <button type="button" aria-current={current?.id === run.id ? "true" : undefined} onClick={() => setSelected(run.id)}>
-          <time dateTime={run.createdAt}>{editionDate(run.createdAt)} · {hhmm(new Date(run.createdAt))}</time>
+          <time dateTime={run.createdAt}>{editionDate(run.createdAt)} · {localTime(new Date(run.createdAt))}</time>
           {run.state !== "completed" && <span>{resultStatus(run.state)}</span>}
         </button>
       </li>)}</ul>

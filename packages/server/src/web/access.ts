@@ -8,7 +8,7 @@
  */
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { SecretStore } from "@zirma/core";
+import { localDate, type SecretStore } from "@zirma/core";
 import { CONNECTOR_ID, connectorProvider, type ConnectorSearch } from "./connectors.ts";
 import { PROVIDERS, READERS, type ReaderProvider, type ReadPage, type SearchProvider, type SearchResult } from "./providers/index.ts";
 import { searxngAddress } from "./providers/searxng.ts";
@@ -57,7 +57,6 @@ export function siteOf(input: string): string | null {
   return HOST.test(host) ? host : null;
 }
 
-const localDay = (at: Date) => `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, "0")}-${String(at.getDate()).padStart(2, "0")}`;
 
 /** Where a model provider's API key comes from (engine-pi's ModelAccounts). */
 export interface ModelKeys {
@@ -243,7 +242,7 @@ export class WebAccess {
     return [...out.filter(({ provider }) => !this.limitedToday(provider.id)), ...out.filter(({ provider }) => this.limitedToday(provider.id))];
   }
 
-  markLimited(id: string, now = new Date()): void { this.#limited.set(id, localDay(now)); }
+  markLimited(id: string, now = new Date()): void { this.#limited.set(id, localDate(now)); }
   /** A paid service that already answered `DAILY_LIMIT` searches today. */
   overDailyLimit(provider: Pick<SearchProvider, "id" | "needs">, now = new Date()): boolean {
     return (provider.needs === "key" || provider.needs === "model") && (this.today(now)[provider.id] ?? 0) >= DAILY_LIMIT;
@@ -255,7 +254,7 @@ export class WebAccess {
       return !!provider && this.overDailyLimit(provider, now);
     });
   }
-  limitedToday(id: string, now = new Date()): boolean { return this.#limited.get(id) === localDay(now); }
+  limitedToday(id: string, now = new Date()): boolean { return this.#limited.get(id) === localDate(now); }
 
   /** The reading services, in order, each with its key if the user added one. */
   async readerOrder(): Promise<Array<{ reader: ReaderProvider; secret: string | null }>> {
@@ -283,7 +282,7 @@ export class WebAccess {
     if (entry.kind === "search" && entry.provider) {
       const counts = this.today(now);
       counts[entry.provider] = (counts[entry.provider] ?? 0) + 1;
-      try { this.#write("web-count.json", { day: localDay(now), counts }); } catch { /* as below */ }
+      try { this.#write("web-count.json", { day: localDate(now), counts }); } catch { /* as below */ }
     }
     const list = this.records();
     list.unshift({ at: now.toISOString(), ...entry, what: entry.what.slice(0, 300) });
@@ -300,7 +299,7 @@ export class WebAccess {
   /** How many searches each service answered today (local time). */
   today(now = new Date()): Record<string, number> {
     const saved = this.#read<{ day?: unknown; counts?: unknown }>("web-count.json", {});
-    if (saved.day !== localDay(now) || !saved.counts || typeof saved.counts !== "object") return {};
+    if (saved.day !== localDate(now) || !saved.counts || typeof saved.counts !== "object") return {};
     return Object.fromEntries(Object.entries(saved.counts as Record<string, unknown>).filter((entry): entry is [string, number] => typeof entry[1] === "number"));
   }
 

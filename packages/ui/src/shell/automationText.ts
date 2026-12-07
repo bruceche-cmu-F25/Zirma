@@ -2,9 +2,8 @@
  * model and the pages share it. */
 import type { Automation, Schedule } from "@zirma/protocol";
 import { intlLocale, t, type Key } from "../i18n/index.ts";
+import { localTime, pad2 } from "../time.ts";
 
-export const pad = (n: number) => String(n).padStart(2, "0");
-export const hhmm = (date: Date) => `${pad(date.getHours())}:${pad(date.getMinutes())}`;
 
 /** An automation's name in the current language: the user's, or the template's. */
 export const automationTitle = (automation: Pick<Automation, "name" | "template">): string =>
@@ -26,11 +25,11 @@ export function whenText(iso: string, now: number = Date.now()): string {
   const date = new Date(iso);
   const midnight = (value: Date) => new Date(value.getFullYear(), value.getMonth(), value.getDate()).getTime();
   const days = Math.round((midnight(date) - midnight(new Date(now))) / 86_400_000);
-  const at = hhmm(date);
+  const at = localTime(date);
   if (days === 0) return t("auto.today", { at });
   if (days === 1) return t("auto.tomorrow", { at });
   if (Math.abs(days) < 7) return t("auto.dayAt", { day: t("todo.weekdays").split(",")[date.getDay()], at });
-  return t("auto.dayAt", { day: `${pad(date.getMonth() + 1)}-${pad(date.getDate())}`, at });
+  return t("auto.dayAt", { day: `${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`, at });
 }
 
 /** Keep an edition's calendar date visible even when the inbox is opened another day. */

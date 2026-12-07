@@ -5,6 +5,7 @@ import type { Proposal } from "@zirma/protocol";
 import type { HistoryEntry, NotePage, PageDetail, Suggestion } from "@zirma/module-notes/types";
 import { intlLocale, t } from "../../i18n/index.ts";
 import { byPlace, pagesUnder, type PageOrder } from "./order.ts";
+import { localTime } from "../../time.ts";
 
 type Words = Parameters<typeof t>[0];
 
@@ -43,7 +44,7 @@ export function dayOf(mtime: number, now = new Date()): { day: Day; at: string }
   const at = new Date(mtime);
   const start = (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
   const days = Math.round((start(now) - start(at)) / 86_400_000);
-  if (days <= 0) return { day: "today", at: `${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}` };
+  if (days <= 0) return { day: "today", at: localTime(at) };
   if (days <= 6) return { day: "week", at: at.toLocaleDateString(intlLocale(), { weekday: "short" }) };
   return { day: "earlier", at: at.toLocaleDateString(intlLocale(), { month: "short", day: "numeric", ...(at.getFullYear() !== now.getFullYear() ? { year: "numeric" } : {}) }) };
 }

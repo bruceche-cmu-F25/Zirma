@@ -21,7 +21,7 @@
  *
  * The note is Zirma's, in the user's folder: they can change it, and the next tidy starts from their version. */
 import {
-  actingRun, automationName, conversationsAbout, defineTool, eventsAbout, latestEventSeq, listAutomations, localDate, partsOf, recordDomainEvent, Type,
+  actingRun, automationName, conversationsAbout, defineTool, eventsAbout, latestEventSeq, listAutomations, localDate, localStamp, partsOf, recordDomainEvent, Type,
   type CoreEvent, type JobClock, type JobRun, type ModuleTool, type World,
 } from "@zirma/module-kit";
 import { createPage, fingerprint, indexOne, listHistory, listPages, recordEdit, type Library } from "@zirma/module-notes";
@@ -43,10 +43,10 @@ const MOST_NEWS = 40, MOST_WORDS = 900, MOST_PAGE = 6000;
 const LINE_MAX: Record<Lang, number> = { zh: 110, en: 220 };
 const TIDY_OFF = /^tidy:\s*["']?(off|false|no)["']?\s*$/mi;
 
-const iso = (ms: number) => new Date(ms).toISOString();
-const two = (n: number) => String(n).padStart(2, "0");
+/** An instant in UTC, as events and history store it (not a day: see localDate). */
+const utcIso = (ms: number) => new Date(ms).toISOString();
 /** A moment on the user's own clock. */
-const stamp = (at: string | number) => { const d = new Date(at); return `${localDate(d)} ${two(d.getHours())}:${two(d.getMinutes())}`; };
+const stamp = localStamp;
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const titleOf = (page: string) => page.slice(page.lastIndexOf("/") + 1);
 const clip = (text: string, most: number) => (text.length > most ? `${text.slice(0, most - 1)}…` : text);
@@ -86,7 +86,7 @@ function keep(world: World, books: TidyBooks): void {
 export function askTidy(world: World, goalId: string, now = Date.now()): { goal: string } {
   const goal = findGoal(world, goalId);
   world.tx(() => {
-    keep(world, { ...tidyBooks(world, goal.id), asked: iso(now) });
+    keep(world, { ...tidyBooks(world, goal.id), asked: utcIso(now) });
     recordDomainEvent(world, { kind: "goal.tidy_asked", subject: `goal:${goal.id}`, payload: { id: goal.id }, now });
   });
   return { goal: goal.id };
@@ -271,7 +271,7 @@ function settle(world: World, clock: JobClock, books: TidyBooks): TidyBooks {
   if (state === "unfinished") return books;
   const after: TidyBooks = state === "completed"
     ? { ...books, seq: books.runSeq ?? books.seq, at: books.runAt ?? books.at, failed: null, run: null, runSeq: null, runAt: null, offered: null }
-    : { ...books, failed: iso(clock.now), run: null, runSeq: null, runAt: null, offered: null };
+    : { ...books, failed: utcIso(clock.now), run: null, runSeq: null, runAt: null, offered: null };
   world.tx(() => keep(world, after));
   return after;
 }
@@ -313,7 +313,7 @@ function dueOf(world: World, clock: JobClock, deps: TidyDeps, goal: GoalSummary)
     title: deps.lang === "zh" ? `收拾：${goal.name}` : `Tidying: ${goal.name}`,
     started: (runId) => {
       world.tx(() => keep(world, {
-        ...tidyBooks(world, goal.id), run: runId, runSeq: given.seq, runAt: iso(clock.now), asked: null, offered: given.offered,
+        ...tidyBooks(world, goal.id), run: runId, runSeq: given.seq, runAt: utcIso(clock.now), asked: null, offered: given.offered,
         day: today, runs: books.day === today ? books.runs + 1 : 1,
       }));
     },
@@ -335,7 +335,7 @@ export function tidyDue(world: World, clock: JobClock, deps: TidyDeps): JobRun |
       if (run) return run;
     } catch (error) {
       if (error instanceof GoalError && error.code === "not_found") continue;
-      world.tx(() => keep(world, { ...tidyBooks(world, goal.id), failed: iso(clock.now), asked: null }));
+      world.tx(() => keep(world, { ...tidyBooks(world, goal.id), failed: utcIso(clock.now), asked: null }));
       throw new Error(`Tidying “${goal.name}”: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
     }
   }
@@ -393,7 +393,7 @@ function writeNote(world: World, library: Library, lang: Lang, goal: GoalSummary
   const offered = books.offered!;
   // The piece is named by rule; a line about it rests on it whether or not the model said so.
   const next = input.next && offered.next && !input.next.sources.includes(offered.next.ref) ? { ...input.next, sources: [offered.next.ref, ...input.next.sources] } : input.next;
-  const text = composeNote(lang, { ...input, next }, offered, iso(now));
+  const text = composeNote(lang, { ...input, next }, offered, utcIso(now));
   const found = findPage(library, folder, "now");
   let page: string, fp: string;
   if (!found) {
