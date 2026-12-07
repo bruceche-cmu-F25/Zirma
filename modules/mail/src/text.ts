@@ -5,6 +5,7 @@
 import { parseHTML } from "linkedom";
 
 /** Characters that take no room: mail programs pad a preview line with them, and they stop words from matching. */
+// biome-ignore lint/suspicious/noMisleadingCharacterClass: a list of single invisible characters, combining ones among them on purpose
 const INVISIBLE = /[­͏؜ᅟᅠ឴឵᠎​-‏‪-‮⁠-⁤⁪-⁯ㅤ﻿ﾠ]/g;
 const WIDE_SPACE = /[   ]/g;
 /** Styles that keep an element off the screen: the preview line written for the inbox list, or a phone-only copy. */

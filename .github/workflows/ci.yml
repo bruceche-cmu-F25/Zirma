@@ -75,6 +75,7 @@ jobs:
           cache: npm
       - run: npm ci --no-audit --no-fund
       - run: npm run typecheck
+      - run: npm run lint
       - run: npm test
 
   # The interface in headless Chrome (packages/desktop/test/*.e2e.mjs), each file against a throwaway home node or

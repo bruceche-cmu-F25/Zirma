@@ -85,7 +85,7 @@ test("usage asks only signed-in subscriptions that have it, once a minute unless
     store, dataDir, piAgentDir: join(dataDir, "pi"),
     fetch: async (_url, init) => {
       calls++;
-      assert.equal((init?.headers as Record<string, string>).Authorization, "Bearer a-token");
+      assert.equal((init?.headers as Record<string, string> | undefined)?.Authorization, "Bearer a-token");
       return new Response(JSON.stringify({ five_hour: { utilization: 20 } }));
     },
   });

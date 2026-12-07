@@ -81,6 +81,7 @@ export const Turn = memo(function Turn({ run, receipts, activity, files, highlig
     else act(() => api.again(run.id));
   };
   const index = versions ? versions.group.findIndex((member) => member.id === run.id) : -1;
+  // biome-ignore lint/correctness/useHookAtTopLevel: api.useVersion is a request (use this version), not a React hook
   const switchTo = (member: Run | undefined) => { if (member) act(() => api.useVersion(member.id)); };
   const usage = activity.filter((event) => event.kind === "run.usage").at(-1);
   const working = BUSY.has(run.state);
