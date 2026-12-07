@@ -1,9 +1,10 @@
 /** Run with Chrome installed and ZIRMA_UI_DIR pointing at a Vite build (SHOTS=<dir> to keep screenshots).
- * docs/design/links-notes.md LN1: links saved in Links, put in a note page from its list (「从链接里选」: a web page as
- * its card, a video as its cover, each on a line of its own), and a link kept as a note from its card in Links (a new
- * page holding it, opened, asking once at its top whether Zirma should write it up). No site is reached. */
+ * docs/design/links-notes.md LN1, as Bruce asked for it on 2026-12-07 (「在 notes 里加，从 links import」): links saved
+ * in Links brought into the notes from the notes. 「从链接导入」 on the notes' home and in their side makes each chosen
+ * link a page of its own (a web page's asks whether Zirma should make notes of it); 「从链接里选」 on an empty page and
+ * in the + list puts links in the page, a web page as its card and a video as its cover. No site is reached. */
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { updateSettings } from "@zirma/core";
@@ -13,12 +14,13 @@ import { chrome, throwawayWorld } from "./browser.mjs";
 
 const ARTICLE = "https://example.com/what-is-rag", VIDEO = "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
 const WORDS = {
-  en: { filter: "saved", title: "From Links", find: "lecture", chosen: "2 chosen", put: "Put in", keep: "Keep as a note", ask: "Have Zirma make notes of it?" },
-  zh: { filter: "从链接", title: "从链接里选", find: "lecture", chosen: "选了 2 条", put: "放进来", keep: "记成笔记", ask: "要 Zirma 记成笔记吗？" },
+  en: { import: "Import from Links", choose: "From Links", filter: "saved", find: "lecture", chosen: "2 chosen", put: "Put in", brought: "2 pages brought in", ask: "Have Zirma make notes of it?" },
+  zh: { import: "从链接导入", choose: "从链接里选", filter: "从链接", find: "lecture", chosen: "选了 2 条", put: "放进来", brought: "放进来了 2 页", ask: "要 Zirma 记成笔记吗？" },
 };
+const body = (text) => new RegExp(`^---\\ncreated: \\d{4}-\\d{2}-\\d{2}\\n---\\n${text.replace(/[.?()[\]]/g, "\\$&")}\\n$`);
 
 for (const [locale, width] of [["en", 1180], ["zh", 390]]) {
-  test(`Links into notes (${locale}, ${width}px): saved links put in a page; a link kept as a note`, async (t) => {
+  test(`Links into notes (${locale}, ${width}px): imported as pages from the notes, or put in a page`, async (t) => {
     const browser = await chrome(t);
     const { dataDir, serve } = throwawayWorld(t, "links-notes");
     const root = join(dataDir, "Notes");
@@ -26,14 +28,17 @@ for (const [locale, width] of [["en", 1180], ["zh", 390]]) {
     const links = createLinksModule({ fetcher: async (url) => ({ url }), icons: async () => null, covers: async () => null });
     const { home, base } = await serve({ modules: [notes, links] });
     const w = WORDS[locale];
-    const save = (url, title) => { const made = saveClip(home.world, { url }); assert.ok(!("error" in made), made.error); recordPage(home.world, made.clip.id, { title }); return made.clip.id; };
+    const save = (url, title) => { const made = saveClip(home.world, { url }); assert.ok(!("error" in made), made.error); recordPage(home.world, made.clip.id, { title }); };
     save(ARTICLE, "What is RAG");
     save(VIDEO, "Lecture 1: Introduction");
     mkdirSync(root, { recursive: true });
     writeFileSync(join(root, "Reading.md"), "Start.\n");
+    writeFileSync(join(root, "Empty.md"), "");
     indexLibrary(home.world, notes.library(home.world).library);
     updateSettings(home.world, { locale, firstRunAt: new Date().toISOString() });
     const file = (name) => readFileSync(join(root, `${name}.md`), "utf8");
+    // A page's file name is its title made safe for a file (a colon goes).
+    const fileStarting = (start) => readFileSync(join(root, readdirSync(root).find((one) => one.startsWith(start) && one.endsWith(".md"))), "utf8");
     const shots = process.env.SHOTS;
 
     const phone = width < 600;
@@ -43,8 +48,44 @@ for (const [locale, width] of [["en", 1180], ["zh", 390]]) {
     page.setDefaultTimeout(8000);
     const broke = [];
     page.on("pageerror", (error) => broke.push(error.message));
+    const shot = async (name) => { if (shots) { await page.waitForTimeout(300); await page.screenshot({ path: join(shots, `links-notes-${name}-${locale}-${width}.png`) }); } };
+    const pick = page.locator(".nt-linkpick");
+    const choose = async (...titles) => {
+      await pick.waitFor();
+      for (const title of titles) await pick.locator("[role=option]", { hasText: title }).locator("button").click();
+    };
 
-    // In a note: the list has 「从链接里选」; it lists the saved links, the latest first, and finds by title.
+    // On the notes' home, plainly: 「从链接导入」. Both chosen: a page each, said; the web page's asks to be written up.
+    await page.goto(`${base}/#p=note.list`);
+    const importButton = page.locator(".nt-recent-head").getByRole("button", { name: w.import });
+    await importButton.waitFor();
+    if (!phone) await page.locator(".nt-side").getByRole("button", { name: w.import }).waitFor();
+    await shot("home");
+    await importButton.click();
+    await choose("What is RAG", "Lecture 1");
+    assert.deepEqual(await pick.locator(".nt-linkpick-title").allInnerTexts(), ["Lecture 1: Introduction", "What is RAG"], "the latest first");
+    const box = await pick.boundingBox();
+    assert.ok(box.x >= 0 && box.x + box.width <= width + 1, "the card is inside the window");
+    await pick.getByText(w.chosen).waitFor();
+    await shot("import");
+    await pick.getByRole("button", { name: w.put }).click();
+    await page.locator(".tell span", { hasText: w.brought }).waitFor();
+    assert.match(file("What is RAG"), body(ARTICLE));
+    assert.match(fileStarting("Lecture 1"), body(`![](${VIDEO})`));
+    await page.goto(`${base}/#p=note.list&item=${encodeURIComponent("What is RAG")}`);
+    await page.locator(".nt-tidy[data-kind=keep] .nt-tidy-said", { hasText: w.ask }).waitFor();
+    await shot("imported");
+
+    // On an empty page, beside 「选文件」: 「从链接里选」 puts the link in this page, which asks the same.
+    await page.goto(`${base}/#p=note.list&item=Empty`);
+    await page.locator(".nt-start").getByRole("button", { name: w.choose }).click();
+    await choose("What is RAG");
+    await pick.getByRole("button", { name: w.put }).click();
+    await page.locator(".nt-tidy[data-kind=keep] .nt-tidy-said", { hasText: w.ask }).waitFor();
+    await page.waitForTimeout(1200);
+    assert.equal(file("Empty"), `${ARTICLE}\n`);
+
+    // In a page with words, the + list has it too: found by title, both put in, one to a line.
     await page.goto(`${base}/#p=note.list&item=Reading`);
     await page.locator(".nt-doc").getByText("Start.", { exact: true }).click();
     await page.keyboard.press("End");
@@ -54,39 +95,15 @@ for (const [locale, width] of [["en", 1180], ["zh", 390]]) {
     await page.keyboard.type(w.filter);
     await page.waitForFunction(() => document.querySelectorAll(".nt-slash [role=option]").length === 1);
     await page.keyboard.press("Enter");
-    const pick = page.locator(".nt-linkpick");
     await pick.waitFor();
-    const rows = pick.locator("[role=option]");
-    assert.deepEqual(await pick.locator(".nt-linkpick-title").allInnerTexts(), ["Lecture 1: Introduction", "What is RAG"]);
-    const box = await pick.boundingBox();
-    assert.ok(box.x >= 0 && box.x + box.width <= width + 1, "the card is inside the window");
     await pick.locator("input").fill(w.find);
     assert.deepEqual(await pick.locator(".nt-linkpick-title").allInnerTexts(), ["Lecture 1: Introduction"]);
     await pick.locator("input").fill("");
-    // Both chosen, the article first: they go in in that order, each on a line of its own.
-    await rows.filter({ hasText: "What is RAG" }).locator("button").click();
-    await rows.filter({ hasText: "Lecture 1" }).locator("button").click();
-    await pick.getByText(w.chosen).waitFor();
-    if (shots) await page.screenshot({ path: join(shots, `links-notes-pick-${locale}-${width}.png`) });
+    await choose("What is RAG", "Lecture 1");
     await pick.getByRole("button", { name: w.put }).click();
     await pick.waitFor({ state: "detached" });
-    await page.waitForFunction(() => document.querySelectorAll(".nt-doc .nt-card, .nt-doc .nt-video").length >= 2).catch(() => {});
     await page.waitForTimeout(1200);
     assert.equal(file("Reading"), `Start.\n\n${ARTICLE}\n\n![](${VIDEO})\n`);
-
-    // In Links: an open link's card keeps it as a note: a new page holding it, opened, asking whether Zirma should.
-    await page.goto(`${base}/#p=link.list`);
-    await page.locator("main").getByText("What is RAG", { exact: true }).first().click();
-    const keep = page.locator(".lk-popcard").getByRole("button", { name: w.keep, exact: true });
-    await keep.waitFor();
-    if (shots) { await page.waitForTimeout(500); await page.screenshot({ path: join(shots, `links-notes-card-${locale}-${width}.png`) }); }
-    await keep.click();
-    await page.waitForFunction(() => { const hash = new URLSearchParams(location.hash.slice(1)); return hash.get("p") === "note.list" && hash.get("item") === "What is RAG"; });
-    const asked = page.locator(".nt-tidy[data-kind=keep]");
-    await asked.waitFor();
-    assert.equal(await asked.locator(".nt-tidy-said").innerText(), w.ask);
-    assert.match(file("What is RAG"), new RegExp(`^---\\ncreated: \\d{4}-\\d{2}-\\d{2}\\n---\\n${ARTICLE.replaceAll(".", "\\.")}\\n$`));
-    if (shots) await page.screenshot({ path: join(shots, `links-notes-kept-${locale}-${width}.png`) });
     assert.deepEqual(broke, []);
   });
 }

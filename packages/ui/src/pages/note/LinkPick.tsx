@@ -17,8 +17,10 @@ export type { PickLink };
 /** How many rows show at once: the newest, or the best matches. */
 const SHOWN = 80;
 
-export function LinkPick({ links, onPut, onClose }: {
+export function LinkPick({ links, title, onPut, onClose }: {
   links: readonly PickLink[];
+  /** What the card is called: 「从链接里选」 into a page, 「从链接导入」 as pages of their own. */
+  title?: string;
   /** The chosen links, in the order they were chosen. */
   onPut(chosen: readonly PickLink[]): void;
   onClose(): void;
@@ -31,8 +33,8 @@ export function LinkPick({ links, onPut, onClose }: {
 
   return (
     <Pop onClose={onClose}>
-      <div className="ev-edit nt-linkpick" role="dialog" aria-modal="true" aria-label={t("notes.links.title")}>
-        <div className="ev-card-head"><b>{t("notes.links.title")}</b><button type="button" className="icon-btn" onClick={onClose} aria-label={t("common.close")}>×</button></div>
+      <div className="ev-edit nt-linkpick" role="dialog" aria-modal="true" aria-label={title ?? t("notes.links.title")}>
+        <div className="ev-card-head"><b>{title ?? t("notes.links.title")}</b><button type="button" className="icon-btn" onClick={onClose} aria-label={t("common.close")}>×</button></div>
         {links.length === 0 ? <p className="quiet">{t("notes.links.none")}</p> : <>
           <label className="nt-linkpick-find">
             <Icon name="search" />

@@ -106,6 +106,8 @@ export interface EditorHandle {
   cursorBlock(): string | null;
   /** Scrolls to the heading a link names (`[[#小标题]]`) and flashes it; false when the page has no such heading. */
   reveal(heading: string): boolean;
+  /** Saved links put in where the cursor is (or at the end), each on a line of its own (「从链接里选」 on an empty page). */
+  putLinks(links: readonly PickLink[]): void;
   /** The cursor at the end of the words, to type there (an empty page's hint is pressed). Called inside the press,
    * so a phone raises its keyboard. */
   write(): void;
@@ -550,6 +552,7 @@ export function NoteEditor({ detail, readOnly, onLink, onState, onBlank, handle,
       const editor = view.current;
       return !!editor && flashAt(editor, headingBlock(editor.state.doc, heading));
     },
+    putLinks(links) { putLinks(links); },
     write() {
       const editor = view.current;
       if (!editor || readOnly) return;

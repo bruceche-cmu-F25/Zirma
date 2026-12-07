@@ -49,7 +49,8 @@ import { Recent } from "./Recent.tsx";
 import { useKeptNews } from "./keptNews.ts";
 import { SaveBanner } from "./SaveBanner.tsx";
 import type { PickLink } from "./pickLinks.ts";
-import { takeAskToKeep } from "../../shell/keepAsk.ts";
+import { LinkPick } from "./LinkPick.tsx";
+import { videoOf } from "@zirma/module-notes/media";
 import "../../shell/side-tree.css";
 import "./notes.css";
 
@@ -125,11 +126,6 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
   /** Pages just made of files dropped on Recent, by id, with the file in each: each asks at its top, once, whether
    * Zirma should make notes of it (notes-interaction.md §4.1). Only this window's: a reload forgets them. */
   const [toKeep, setToKeep] = useState<Readonly<Record<string, Material>>>({});
-  // A page made elsewhere for Zirma to write up (a link kept as a note from Links, links-notes.md §3) asks the same.
-  useEffect(() => {
-    const asked = at ? takeAskToKeep(at) : null;
-    if (at && asked) setToKeep((was) => ({ ...was, [at]: asked }));
-  }, [at]);
   // A dot on each page with a change of Zirma's waiting: the tidying's suggestions, and changes proposed in a
   // conversation (docs/design/notes-suggestions.md S1).
   const marked = useMemo(() => new Set([...suggestions.map((one) => one.page), ...proposedPages(proposals ?? [])]), [suggestions, proposals]);
@@ -365,6 +361,39 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
   };
 
   /** Words pasted onto Recent: a new page for them, which pastes them in as it opens (NoteEditor `paste`). */
+  /** 「从链接里选」 or 「从链接导入」 is open (links-notes.md §2): into the open page, or each link a page of its own. */
+  const [linkPick, setLinkPick] = useState<"here" | "pages" | null>(null);
+  /** 「从链接导入」: each chosen link a page of its own at the top, named after it and holding it (a video as its cover),
+   * as a file dropped on the home becomes a page; a web page's asks, once open, whether Zirma should make notes of it
+   * (a video's does not yet: Zirma cannot read one). */
+  const importLinks = async (chosen: readonly PickLink[]) => {
+    setLinkPick(null);
+    const made: string[] = [];
+    let failure: unknown = null;
+    for (const link of chosen) {
+      try {
+        const video = link.video && !!videoOf(link.url);
+        const page = await op("note.create", { parent: null, title: link.title, body: `${video ? `![](${link.url})` : link.url}\n` });
+        if (!page.id) { failure ??= refusal(page); continue; }
+        made.push(page.id);
+        if (!video) { const id = page.id; setToKeep((was) => ({ ...was, [id]: { ref: link.url, name: link.site || link.title } })); }
+      } catch (error) { failure ??= error; }
+    }
+    if (!made.length) { tell.failed(failure); return; }
+    if (made.length < chosen.length) tell.say({ text: t("notes.home.droppedSome", { n: made.length, m: chosen.length - made.length }), look: () => void openPage(made[0]!) });
+    else if (made.length > 1) tell.say({ text: t("notes.home.dropped", { n: made.length }), look: () => void openPage(made[0]!) });
+    else void openPage(made[0]!);
+  };
+  /** 「从链接里选」 on an empty page: the links put in it; one web page asks whether Zirma should make notes of it. */
+  const linksHere = (chosen: readonly PickLink[]) => {
+    setLinkPick(null);
+    if (!at || !chosen.length) return;
+    touched.current.add(at);
+    editor.current?.putLinks(chosen);
+    const [only] = chosen;
+    if (chosen.length === 1 && !(only.video && videoOf(only.url))) setToKeep((was) => ({ ...was, [at]: { ref: only.url, name: only.site || only.title } }));
+  };
+
   const pasteNew = act(async (text: string) => {
     const made = await op("note.create", { parent: null, title: t("notes.untitled") });
     if (!made.id) { tell.failed(refusal(made)); return; }
@@ -679,7 +708,8 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
         // 「和 Zirma 一起看」 on a right-clicked page: the pages being chosen with it, or it alone.
         together: line ? { pages: (id) => (connect.choosing ? [...new Set([...connect.chosen, id])] : [id]), go: connect.start } : undefined,
       }} drag={drag}
-      onOpen={(id) => void openPage(id)} onNew={(parent, name) => void newPage(parent, undefined, name)} onToggle={toggle} onDeleted={() => setDeletedOpen(true)} />
+      onOpen={(id) => void openPage(id)} onNew={(parent, name) => void newPage(parent, undefined, name)} onToggle={toggle} onDeleted={() => setDeletedOpen(true)}
+      onLinks={savedLinks ? () => setLinkPick("pages") : undefined} />
   );
   // An empty page of the user's: ways to start it (notes-agent.md §3.3b), until the first word, or while nothing else is
   // said at its top (a paste offered for tidying, a tidying under way).
@@ -782,6 +812,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
           {!at && <Recent pages={recentPages} limit={recentLimit} any={pages.length > 0} side={!!side} waiting={suggestions.length} firstWaiting={suggestions[0]?.page}
             compiling={!!snapshot?.compile?.running} above={<>{connectHere}{batchRecent && batchLine(batchRecent)}{connect.status}</>}
             onOpen={(id) => void openPage(id)} onNew={() => void newPage(null)} onDrop={(files) => void dropNew(files)}
+            onLinks={savedLinks ? () => setLinkPick("pages") : undefined}
             onMore={() => setRecent({ library: libraryId, count: recentLimit + RECENT_BATCH })} />}
           {/* Only the open page's own words: for the moment between choosing another page and its words being read, the
               page before is not shown under the new page's path. */}
@@ -879,7 +910,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
                   else if (to.kind === "make") void newPage(null, undefined, to.name);
                 }} />
               </div>
-              {startsHere && <StartPage starters={starters} bring={(input) => { touched.current.add(detail.id); line!.bring(input); }} onWrite={() => editor.current?.write()} />}
+              {startsHere && <StartPage starters={starters} bring={(input) => { touched.current.add(detail.id); line!.bring(input); }} onLinks={savedLinks ? () => setLinkPick("here") : undefined} onWrite={() => editor.current?.write()} />}
               </>}
               <PageFoot previous={previous} next={next} talks={talks} mentions={detail.mentions} onOpen={(id) => void openPage(id)} />
               </div>
@@ -899,6 +930,8 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
       </div>
       {connect.card}
       {deletedOpen && <DeletedCard onClose={() => setDeletedOpen(false)} onOpen={(id) => openNew(id)} />}
+      {linkPick && savedLinks && <LinkPick links={savedLinks} title={t(linkPick === "pages" ? "notes.links.import" : "notes.links.title")}
+        onPut={(chosen) => void (linkPick === "pages" ? importLinks(chosen) : linksHere(chosen))} onClose={() => setLinkPick(null)} />}
       {squareAt && <SquareMenu at={squareAt.at} material={squareAt.material} starters={starters} onClose={closeSquare} onSay={(words) => sayAbout(words, squareAt.material)} />}
       {batch.list && <BatchCard batch={batch} parentTitle={batch.list.parent ? pages.find((one) => one.id === batch.list!.parent)?.title ?? batch.list.parent : t("notes.import.top")}
         pageTitle={(id) => pages.find((one) => one.id === id)?.title ?? id.split("/").pop()!} />}

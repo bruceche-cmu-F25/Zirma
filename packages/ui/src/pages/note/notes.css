@@ -650,6 +650,11 @@ button.nt-ref:hover { background: var(--alf); color: var(--on-alf); }
 .nt-linkpick-words small { color: var(--muted); font-size: .75rem; }
 .nt-linkpick-tick { flex: none; width: 18px; height: 18px; color: var(--alf); }
 .nt-linkpick-tick svg { width: 18px; height: 18px; }
+/* 「从链接导入」 beside Recent's name, and 「从链接里选」 beside 「选文件」 on an empty page (links-notes.md §2). */
+.nt-recent-acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-left: auto; }
+.nt-recent-acts .nt-btn { display: inline-flex; align-items: center; gap: 6px; }
+.nt-recent-acts .nt-btn svg, .nt-start-links svg { width: 15px; height: 15px; }
+.nt-start-choose + .nt-start-links { margin-left: 0; display: inline-flex; align-items: center; gap: 6px; }
 
 /* Math (math.ts): a formula block shows its formula until the cursor is in it, then its source; a formula too wide
    for the column scrolls in itself. An inline formula is drawn in the line. */
