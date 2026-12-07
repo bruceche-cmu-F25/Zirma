@@ -5,26 +5,12 @@ import { join } from "node:path";
 import { test } from "node:test";
 import {
   CORE_MIGRATIONS, acknowledgeNotice, claimNextRun, createNotice, createRunDrain, ensureTemplates, finishRun,
-  getConversation, getRun, listAutomations, listNotices, openWorld, presentNotice, recordDomainEvent, reportPresence,
+  getConversation, getRun, listEvents, listAutomations, listNotices, openWorld, presentNotice, recordDomainEvent, reportPresence,
   runAutomationNow, submitRun, undeliveredNotices, type AwayDigest,
 } from "../src/index.ts";
 import { oldAutomation } from "./old-world.ts";
-import { completionNotification } from "../src/result-delivery.ts";
 
-test("completion notification is an explicit request in the user's own words", () => {
-  const yes = ["做完告诉我", "整理完这份报告告诉我", "整理好后发我", "不用改邮件，做完记得提醒我", "做完跟我说一声", "把结果发给我", "结果放到收件箱。",
-    "When you’re done, let me know", "Notify me when it's ready.", "Send the result to my Inbox.", "Run the check and ping me."];
-  for (const words of yes) assert.equal(completionNotification(words), true, words);
-  const normal = ["告诉我这封邮件是什么意思", "Tell me what you found", "Tell me the result.", "告诉我哪些任务完成了", "Why did you notify me when done?",
-    "If a new email arrives, notify me", "Translate: notify me when done.", "Explain ‘notify me when done’.",
-    "Review the following email:\nNotify me when done.", "What did she mean by “做完告诉我”？", "Run the sample.\n> Notify me when done."];
-  for (const words of normal) assert.equal(completionNotification(words), undefined, words);
-  for (const words of ["做完不用通知我", "做完告诉我。不过不用提醒我了", "Don't ping me when done", "cancel the notification"])
-    assert.equal(completionNotification(words), false, words);
-  assert.equal(completionNotification("Don't ping me. Actually notify me when it's ready."), true);
-});
-
-test("a late accepted steer chooses delivery even when the engine has already returned its answer", async (t) => {
+test("words added while a run works never ask for delivery: a conversation's result is an unread reply (status-and-speech.md)", async (t) => {
   const w = openWorld(":memory:", CORE_MIGRATIONS);
   t.after(() => w.close());
   const reply = Promise.withResolvers<{ reply: string }>(), steer = Promise.withResolvers<boolean>();
@@ -37,11 +23,13 @@ test("a late accepted steer chooses delivery even when the engine has already re
   steer.resolve(true);
   assert.equal(await accepted, true);
   await working;
-  assert.deepEqual(listNotices(w).map((n) => [n.payload.runId, n.payload.delivery]), [[run.id, "inbox"]]);
-  assert.equal(getConversation(w, run.conversationId).unreadReplyId, null);
+  assert.deepEqual(listNotices(w), []);
+  assert.equal(getConversation(w, run.conversationId).unreadReplyId, run.id);
+  const steered = listEvents(w).events.find((event) => event.kind === "run.steered")!;
+  assert.equal("notifyOnCompletion" in steered.payload, false);
 });
 
-test("only the user's latest delivery request counts; quiet replies keep their conversation and no return recap", (t) => {
+test("a conversation's result is never a notice, and the welcome back counts it and what it changed while it is unread", (t) => {
   const w = openWorld(":memory:", CORE_MIGRATIONS);
   t.after(() => w.close());
   const now = Date.now();
@@ -58,8 +46,8 @@ test("only the user's latest delivery request counts; quiet replies keep their c
   assert.equal(getConversation(w, run.conversationId).unreadReplyId, run.id);
   assert.deepEqual(undeliveredNotices(w), []);
   const digest = reportPresence(w, { clientId: "mac", kind: "active", now: now + 3600_000 }).notice!.payload as unknown as AwayDigest;
-  assert.equal(digest.runs.completed, 0);
-  assert.deepEqual(digest.changes, {});
+  assert.equal(digest.runs.completed, 1);
+  assert.deepEqual(digest.changes, { todo: 1 });
 });
 
 test("mail suggestions announce actual findings, while a zero-result sweep stays in its activity history", (t) => {
@@ -79,7 +67,7 @@ test("mail suggestions announce actual findings, while a zero-result sweep stays
   assert.deepEqual(listNotices(w).map((n) => [n.payload.runId, n.payload.template]), [[one, "mail_todos"]]);
 });
 
-test("upgrade retires old ordinary notifications and rebuilds mixed return summaries using exact runs", (t) => {
+test("upgrade retires every old conversation's result notice and rebuilds the return summary from what is left", (t) => {
   const dir = mkdtempSync(join(tmpdir(), "alfred-delivery-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const path = join(dir, "world.sqlite"), now = Date.now();
@@ -98,16 +86,21 @@ test("upgrade retires old ordinary notifications and rebuilds mixed return summa
     old.db.prepare("UPDATE core_notices SET payload=json_remove(payload, '$.delivery') WHERE id=?").run(notice.id);
     notices.push(notice.id);
   }
-  const welcome = reportPresence(old, { clientId: "mac", kind: "active", now: now + 3600_000 }).notice!;
-  old.db.prepare("UPDATE core_notices SET payload=json_set(payload, '$.runs.completed', 2) WHERE id=?").run(welcome.id);
+  // The older app's welcome, as it left it (today's code cannot write one into a world from before core:20).
+  const welcome = old.tx((db) => createNotice(db, {
+    eventSeq: Number(db.prepare("SELECT max(seq) AS seq FROM core_events").get()!.seq), kind: "welcome", now: now + 3600_000,
+    payload: { since: new Date(now).toISOString(), awayMs: 3600_000, runs: { completed: 2, failed: 0, interrupted: 0, goals: [], results: [] }, changes: {}, waiting: 0 },
+  }));
   old.close();
   const w = openWorld(path, CORE_MIGRATIONS);
   t.after(() => w.close());
   const remaining = listNotices(w, { states: ["pending","claimed","presented"] });
-  assert.deepEqual(remaining.filter((n) => n.kind === "run_result").map((n) => [n.id, n.payload.delivery]), [[notices[1], "inbox"]]);
+  // A conversation's result is not a notice any more, whatever it said (status-and-speech.md): both are retired.
+  assert.deepEqual(remaining.filter((n) => n.kind === "run_result"), []);
+  assert.equal(notices.length, 2);
   const digest = remaining.find((n) => n.id === welcome.id)!.payload as unknown as AwayDigest;
-  assert.equal(digest.runs.completed, 1);
-  assert.deepEqual(digest.runs.goals, ["整理完这份报告告诉我"]);
+  assert.equal(digest.runs.completed, 0);
+  assert.deepEqual(digest.runs.goals, []);
   assert.equal(w.db.prepare("SELECT count(*) AS n FROM core_runs").get()!.n, 2);
 });
 
