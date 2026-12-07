@@ -56,6 +56,7 @@
 | [mail-accounts.md](mail-accounts.md) | 多个邮箱：先多个 Gmail，再接 IMAP 和 Outlook | v0.1 草案；代码没开始 |
 | [dev-sandbox.md](dev-sandbox.md) | 开发会话的命令放进 macOS 自带的沙箱 | v0.1 草案，你还在想；代码没开始 |
 | [settings-and-connections.md](settings-and-connections.md) | 设置与连接 | v0.1 草案，没批准；设置页后来按对话另做了，这份没跟上 |
+| [ui-folders.md](ui-folders.md) | 界面代码按「是什么」分文件夹（`shell/` 拆开，`views/` 并进 `pages/`）；Mac App 的 `main.ts` 拆成六个文件 | v0.1 草案；代码没开始 |
 
 ## 先放着，或被取代
 
