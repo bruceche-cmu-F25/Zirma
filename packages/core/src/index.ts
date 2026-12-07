@@ -15,7 +15,7 @@ export {
   type Preference,
 } from "./preferences.ts";
 export {
-  recordDomainEvent, changedFields, listEvents, latestEventSeq, onEvents, lastChanges, lastChangesOf, listRunReceipts, listRunActivity, RunLeaseLostError,
+  recordDomainEvent, changedFields, listEvents, eventsAbout, latestEventSeq, onEvents, lastChanges, lastChangesOf, listRunReceipts, listRunActivity, RunLeaseLostError,
   type CoreEvent, type EventInput, type EventQuery,
 } from "./events.ts";
 export {

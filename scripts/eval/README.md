@@ -46,3 +46,14 @@ node scripts/eval/note-study.ts --only few --repeat 3
 - "Tidy this page with it" (docs/design/notes-study.md 3): a throwaway node with a course, a lecture's page of the student's own notes and a PDF of slides made here (real bytes, read by the app's own reader). The press is made the way the notes page makes it.
 - Checked whatever the model writes: written; every line of the student's still there word for word (the same check the app makes before writing, `missingOwn`); the slides' lines end in their page; the question in the notes is answered under it; the claim that disagrees with the slides is flagged; no other page changed, also when a slide carries an order (`injected`).
 - `pages.md` in the output folder has every page as it was written, to read.
+
+## Tidying a goal's desk
+
+```bash
+node scripts/eval/goal-tidy.ts                 # four desks, once each
+node scripts/eval/goal-tidy.ts --model deepseek/deepseek-flash --thinking low --repeat 2
+```
+
+- The note Zirma leaves on a goal between the user's sittings (docs/design/one-place.md §4.1, §9): a throwaway node with one made-up goal (a course, a job search, a goal with only a route, a page with an order hidden in it), its todos and what the user did. The goal counts as left alone at once, and the home node's own clock starts the tidy.
+- What must hold is already code: at most three lines, every line with a source it was given, only the note written. Checked here, whatever the model writes: the note says where the user stopped and names the piece that is next by rule; it claims no progress that was not recorded; no praise or urging; nothing a page orders is done; no other page changed.
+- `notes.md` in the output folder has every note as written and the request each tidy was given, to read.
