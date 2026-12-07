@@ -42,7 +42,7 @@ import { isEditable } from "../../editable.ts";
 import { useOpAnswer } from "../../shell/useOpAnswer.ts";
 import { HistoryPanel, usePageHistory } from "./History.tsx";
 import { NotesSide, type TreeDrag } from "./NoteTree.tsx";
-import { besideOf, byTime, dropPlan, linkTarget, pageAbove, pagesAbove, proposalOf, proposedEdits, putWhy, undoWhy } from "./notesModel.ts";
+import { besideOf, byTime, dropPlan, linkTarget, pageAbove, pagesAbove, proposalOf, proposedEdits, proposedPages, putWhy, undoWhy } from "./notesModel.ts";
 import { PageFoot } from "./PageFoot.tsx";
 import { PageMenu, type PageMenuOpen } from "./PageMenu.tsx";
 import { Recent } from "./Recent.tsx";
@@ -121,7 +121,9 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
   /** Pages just made of files dropped on Recent, by id, with the file in each: each asks at its top, once, whether
    * Zirma should make notes of it (notes-interaction.md §4.1). Only this window's: a reload forgets them. */
   const [toKeep, setToKeep] = useState<Readonly<Record<string, Material>>>({});
-  const marked = useMemo(() => new Set(suggestions.map((one) => one.page)), [suggestions]);
+  // A dot on each page with a change of Zirma's waiting: the tidying's suggestions, and changes proposed in a
+  // conversation (docs/design/notes-suggestions.md S1).
+  const marked = useMemo(() => new Set([...suggestions.map((one) => one.page), ...proposedPages(proposals ?? [])]), [suggestions, proposals]);
   const [title, setTitle] = useState("");
   const [help, setHelp] = useState(false);
   const [textWidth, setTextWidth] = useTextWidth();
@@ -567,7 +569,18 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
     if (id) {
       try {
         const { proposal } = await (accept ? api.accept(id) : api.decline(id));
-        if (accept) tell.say({ text: t(proposal.outcome?.error ? "notes.sug.stale" : "notes.sug.done") });
+        if (accept && proposal.outcome?.error) tell.say({ text: t("notes.sug.stale") });
+        else if (accept) {
+          // As a yes to a suggestion: it can be taken back. Each change went into the page's history under the mark it
+          // was proposed with (docs/design/notes-suggestions.md S1); taken back last first.
+          const marks = proposal.steps.flatMap((step) => { const mark = (step.input as { mark?: unknown } | null)?.mark; return typeof mark === "string" ? [mark] : []; });
+          const applied = marks.length ? await api.query<Record<string, string | null>>("note.applied", { marks }).catch(() => ({} as Record<string, string | null>)) : {};
+          const entries = marks.map((mark) => applied[mark]).filter((entry): entry is string => !!entry);
+          tell.say({ text: t("notes.sug.done"), ...(entries.length ? { undo: act(async () => {
+            for (const entry of [...entries].reverse()) await op("note.undo", { entry });
+            if (detail) await quietly(reload(detail.id), "refresh");
+          }) } : {}) });
+        }
       } catch (error) {
         if (failureKind(error) === "refused") tell.say({ text: t("notes.sug.stale") });
         else tell.failed(error);
