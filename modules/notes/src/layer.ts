@@ -7,7 +7,7 @@
  * took is not kept again, and a page changed outside Zirma is left alone until the user says what to do. */
 import { newId, plainSaid, recordDomainEvent, userSaid, type SaidHere, type World } from "@zirma/module-kit";
 import { setProperty } from "./markdown/index.ts";
-import { indexLibrary, indexOne, movePage, recordEdit, recordStep } from "./domain.ts";
+import { applyEdit, indexLibrary, indexOne, movePage, recordEdit, recordStep } from "./domain.ts";
 import { composeKept, localDay, readKept, sameKept, splitSources, type KeptSource, type Locale } from "./kept-format.ts";
 import {
   addReject, addSkip, dropKept, isRejected, isSkipped, keptRow, keyOf, noteKept, plainWords, rejectsOf, alike,
@@ -567,7 +567,7 @@ export function openSuggestions(world: World, library: Library, page?: string): 
 export type DecideAnswer = { ok: true; id: string; entry: string | null } | { ok: false; reason: "gone" | "stale" | "edited" | "changed"; message?: string };
 
 /** The user's yes or no to a suggestion. A yes does exactly what was shown, and the page's history says so. */
-export function decideSuggestion(world: World, library: Library, id: string, accept: boolean, locale: Locale): DecideAnswer {
+export function decideSuggestion(world: World, library: Library, libraryId: string, id: string, accept: boolean, locale: Locale): DecideAnswer {
   const row = world.db.prepare("SELECT * FROM note_suggestions WHERE id = ? AND state = 'open'").get(id);
   if (!row) return { ok: false, reason: "gone" };
   const suggestion = toSuggestion(row);
@@ -578,20 +578,20 @@ export function decideSuggestion(world: World, library: Library, id: string, acc
   if (!accept) { close("declined"); return { ok: true, id: suggestion.page, entry: null }; }
   switch (suggestion.kind) {
     case "edit": {
-      const read = library.read(suggestion.page);
-      if (!read) { close("stale"); return { ok: false, reason: "stale" }; }
-      const at = read.text.indexOf(suggestion.find!);
-      if (at === -1 || read.text.indexOf(suggestion.find!, at + 1) !== -1) { close("stale"); return { ok: false, reason: "stale" }; }
-      const text = read.text.slice(0, at) + suggestion.replace! + read.text.slice(at + suggestion.find!.length);
-      const saved = library.save(suggestion.page, read.fp, text);
-      if (!saved.ok) return { ok: false, reason: "changed" };
-      let entry: string | null = null;
-      world.tx(() => {
-        indexOne(world, library, suggestion.page);
-        entry = recordEdit(world, suggestion.page, read.text, text, "user", "suggestion.accepted", { suggestion: id });
-      });
+      // The same change of words as a yes to a proposal (applyEdit), its history entry naming this suggestion.
+      let applied: ReturnType<typeof applyEdit>;
+      try {
+        applied = applyEdit(world, library, libraryId, { id: suggestion.page, find: suggestion.find!, replace: suggestion.replace! }, { summary: "suggestion.accepted", extra: { suggestion: id } });
+      } catch (error) {
+        if (error instanceof LibraryError) { close("stale"); return { ok: false, reason: "stale" }; }
+        throw error;
+      }
+      if (!applied.ok) {
+        if (applied.reason === "stale") { close("stale"); return { ok: false, reason: "stale" }; }
+        return { ok: false, reason: "changed" };
+      }
       close("accepted");
-      return { ok: true, id: suggestion.page, entry };
+      return { ok: true, id: suggestion.page, entry: applied.entry ?? null };
     }
     case "move": {
       let moved: { id: string };

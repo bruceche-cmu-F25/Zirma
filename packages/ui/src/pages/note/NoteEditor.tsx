@@ -37,6 +37,15 @@ import { benchPlugin, codeView, widgetKey, type Face, type Faces } from "./widge
 import { WidgetFace } from "./widgets/Widget.tsx";
 import { folderOf } from "./widgets/where.ts";
 import { WidgetPageContext, type WidgetPage } from "./widgets/world.ts";
+import { changedRuns, mergeBlocks } from "./merge.ts";
+
+/** A change brought into the editor from the file (its changes made elsewhere, merge.ts): not the user's typing, so
+ * not in their ⌘Z and not a reason to save. */
+const ELSEWHERE = "zirma-elsewhere";
+/** A block of the page as text, to compare it with another. */
+const blockKey = (node: PmNode) => JSON.stringify(node.toJSON());
+const blocksOf = (doc: PmNode) => { const out: PmNode[] = []; doc.forEach((node) => out.push(node)); return out; };
+const docOf = (parsed: ParsedPage) => blocksToDoc(parsed.blocks.map((source) => source.block), blanksBefore(parsed));
 
 function revealCaret(view: EditorView): boolean {
   if (!document.documentElement.hasAttribute("data-keyboard")) return false;
@@ -104,6 +113,9 @@ export interface EditorHandle {
   cursorBlock(): string | null;
   /** Scrolls to the heading a link names (`[[#小标题]]`) and flashes it; false when the page has no such heading. */
   reveal(heading: string): boolean;
+  /** The cursor at the end of the words, to type there (an empty page's hint is pressed). Called inside the press,
+   * so a phone raises its keyboard. */
+  write(): void;
 }
 
 /** Scrolls the block at `at` into the middle and flashes it for a moment. */
@@ -287,7 +299,7 @@ const ADDRESS = /^https?:\/\/\S+$/i;
 /** HTML that carries its own formatting (a web page, a chat's rendered reply), pasted as it is. */
 const SEMANTIC_HTML = /<(?:strong|b|em|i|s|del|h[1-6]|ul|ol|li|table|a|code|blockquote|img)[\s>]/i;
 
-export function NoteEditor({ detail, readOnly, mode = "page", onLink, onState, onBlank, handle, exists, tasks, focus, flash, suggestions, onDecide, onError, onEdit, onSubpage, onPasted, onAdded, onFiled, onSource, onSquare, onBatch, paste, onAsk, onAskPage, asked, answer, onLetGo, marks, lit, onMark, pages }: {
+export function NoteEditor({ detail, readOnly, mode = "page", onLink, onState, onBlank, handle, exists, tasks, focus, flash, suggestions, onDecide, onError, onEdit, onMerged, onSubpage, onPasted, onAdded, onFiled, onSource, onSquare, onBatch, paste, onAsk, onAskPage, asked, answer, onLetGo, marks, lit, onMark, pages }: {
   detail: PageDetail;
   readOnly: boolean;
   /** How the page is looked at; its words as they are, unless said. */
@@ -313,6 +325,9 @@ export function NoteEditor({ detail, readOnly, mode = "page", onLink, onState, o
   onError(message: string): void;
   /** The words changed here (typed, pasted, a to-do ticked). */
   onEdit?(): void;
+  /** The page's file changed elsewhere while it was written in, and those changes were brought in beside the user's
+   * (they touched other blocks); the page is saved again with both. */
+  onMerged?(): void;
   /** Makes a page under this one (from the / menu) and answers its name. */
   onSubpage?(): Promise<string | null>;
   /** Words were pasted into the page while it had nothing in it: the page may offer to tidy them (Notes.tsx). */
@@ -416,8 +431,8 @@ export function NoteEditor({ detail, readOnly, mode = "page", onLink, onState, o
   };
   const linkTo = useRef(onLink);
   linkTo.current = onLink;
-  const latest = useRef({ exists, tasks, onError, onEdit, onSubpage, suggestions, onDecide, onPasted, onAdded, onFiled, onSource, onSquare, onBatch, onAsk, onAskPage, answer, onLetGo, marks, lit, onMark, onBlank, pages, here: detail.id });
-  latest.current = { exists, tasks, onError, onEdit, onSubpage, suggestions, onDecide, onPasted, onAdded, onFiled, onSource, onSquare, onBatch, onAsk, onAskPage, answer, onLetGo, marks, lit, onMark, onBlank, pages, here: detail.id };
+  const latest = useRef({ exists, tasks, onError, onEdit, onMerged, onSubpage, suggestions, onDecide, onPasted, onAdded, onFiled, onSource, onSquare, onBatch, onAsk, onAskPage, answer, onLetGo, marks, lit, onMark, onBlank, pages, here: detail.id });
+  latest.current = { exists, tasks, onError, onEdit, onMerged, onSubpage, suggestions, onDecide, onPasted, onAdded, onFiled, onSource, onSquare, onBatch, onAsk, onAskPage, answer, onLetGo, marks, lit, onMark, onBlank, pages, here: detail.id };
   const hooks = { list: () => latest.current.suggestions ?? [], decide: (one: Suggestion, accept: boolean) => latest.current.onDecide?.(one, accept) };
   const context = (): PageContext => ({
     page: detail.id, library: detail.library, exists: (target) => latest.current.exists(target),
@@ -428,6 +443,29 @@ export function NoteEditor({ detail, readOnly, mode = "page", onLink, onState, o
   /** Files into the page where they landed; then the page hears what was kept. */
   const putHere = (editor: EditorView, chosen: File[], at: number) => {
     void putFiles(editor, chosen, at, detail.id, notes.attach, (message) => latest.current.onError(message)).then((kept) => { if (kept.length) latest.current.onFiled?.(kept); });
+  };
+
+  /** The file changed elsewhere since this page read it: its changes are put into the editor where they touch none of
+   * the user's (merge.ts), as one step outside ⌘Z, and the page then stands on that version of the file. False, with
+   * nothing changed, when they touch the same blocks: the user chooses (SaveBanner). */
+  const bringIn = (editor: EditorView, current: typeof page.current, theirs: { text: string; fp: string }): boolean => {
+    const theirsParsed = parsePage(theirs.text);
+    const base = blocksOf(docOf(current.parsed)), mine = blocksOf(editor.state.doc), elsewhere = blocksOf(docOf(theirsParsed));
+    const taken = mergeBlocks(base.map(blockKey), mine.map(blockKey), elsewhere.map(blockKey));
+    if (!taken?.length) return false;
+    const merged = taken.map((one) => (one.side === "mine" ? mine : elsewhere)[one.at]);
+    const runs = changedRuns(mine.map(blockKey), merged.map(blockKey));
+    if (!runs) return false;
+    // Where each of the editor's blocks starts; the runs come last first, so each place still holds when its turn comes.
+    const starts = [0];
+    for (const node of mine) starts.push(starts[starts.length - 1] + node.nodeSize);
+    const tr = editor.state.tr;
+    for (const run of runs) tr.replaceWith(starts[run.from], starts[run.to], merged.slice(run.withFrom, run.withTo));
+    editor.dispatch(tr.setMeta("addToHistory", false).setMeta(ELSEWHERE, true));
+    current.text = theirs.text;
+    current.fp = theirs.fp;
+    current.parsed = theirsParsed;
+    return true;
   };
 
   const flush = async (): Promise<void> => {
@@ -455,6 +493,11 @@ export function NoteEditor({ detail, readOnly, mode = "page", onLink, onState, o
       current.text = composed.text;
       current.parsed = parsePage(composed.text);
       report.current({ kind: "saved" });
+    } else if (answer.reason === "changed" && answer.current && bringIn(editor, current, answer.current)) {
+      // What changed elsewhere is in the editor now, beside the user's words, and the page stands on that version:
+      // saved again at once, on top of it.
+      current.again = true;
+      latest.current.onMerged?.();
     } else {
       // Not written: nothing more is tried until the user chooses.
       current.stuck = true;
@@ -503,6 +546,12 @@ export function NoteEditor({ detail, readOnly, mode = "page", onLink, onState, o
     reveal(heading) {
       const editor = view.current;
       return !!editor && flashAt(editor, headingBlock(editor.state.doc, heading));
+    },
+    write() {
+      const editor = view.current;
+      if (!editor || readOnly) return;
+      editor.dispatch(editor.state.tr.setSelection(TextSelection.atEnd(editor.state.doc)));
+      editor.focus();
     },
     cursorBlock() {
       const editor = view.current;
@@ -669,7 +718,7 @@ export function NoteEditor({ detail, readOnly, mode = "page", onLink, onState, o
           if (!at) dismissed.current = null;
         }
         setTick2((n) => n + 1);
-        if (transaction.docChanged && !readOnly) {
+        if (transaction.docChanged && !readOnly && !transaction.getMeta(ELSEWHERE)) {
           latest.current.onEdit?.();
           window.clearTimeout(timer.current);
           // What a component changed (a door put on) is saved now; typing, a moment after it stops.

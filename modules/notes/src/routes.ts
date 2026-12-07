@@ -237,7 +237,8 @@ export function notesRoutes(notes: NotesRoutesOptions): ModuleRoute[] {
         return { status: answer.ok ? 200 : 409, json: answer };
       },
     }),
-    /** POST /api/notes/web {page, url}: a web page to explain, kept in the notes as a text file (notes-study.md 4.5).
+    /** POST /api/notes/web {page, url}: a web page's words kept in the notes as a text file, beside the page that asks
+     * about it (Zirma's square on a web card, notes-interaction.md §7.3; first notes-study.md 4.5).
      * 200 with what was kept (as attach answers a file), 409 when the web is off or the page could not be read. */
     defineRoute<{ page?: string | null; url: string }>({
       method: "POST", path: "/api/notes/web", access: "device", body: { json: WebBody },

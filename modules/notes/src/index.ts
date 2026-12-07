@@ -9,9 +9,9 @@ import { AsyncResource } from "node:async_hooks";
 import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, relative, sep } from "node:path";
-import { acceptLanguage, actingRun, actingTurn, assistantNameOf, getSettings, defineModule, defineOp, defineQuery, defineTool, isRunUnfinished, saidHere, savedLocale, Type, userLocale, type World, type ZirmaModule } from "@zirma/module-kit";
+import { acceptLanguage, actingRun, newId, actingTurn, assistantNameOf, getSettings, defineModule, defineOp, defineQuery, defineTool, isRunUnfinished, saidHere, savedLocale, Type, userLocale, type World, type ZirmaModule } from "@zirma/module-kit";
 import {
-  applyEdit, createPage, CREATED_MIGRATIONS, deletedPages, discardPage, flipHistory, getPage, INDEX_MIGRATIONS, libraryRow, listHistory, listPages, MATERIALS_MIGRATIONS, MIGRATIONS, movePage, ORDER_MIGRATIONS, orderPages, pageDetail, pruneHistory, searchPages,
+  applyEdit, appliedEntries, createPage, CREATED_MIGRATIONS, deletedPages, discardPage, flipHistory, getPage, INDEX_MIGRATIONS, libraryRow, listHistory, listPages, MATERIALS_MIGRATIONS, MIGRATIONS, movePage, ORDER_MIGRATIONS, orderPages, pageDetail, pruneHistory, searchPages,
   setIcon, setLibrary, setLibraryError, setTaskChecked, syncLibrary, taskChanges, trashPage, tryIndexFiles,
 } from "./domain.ts";
 import { Library, LibraryError } from "./library.ts";
@@ -69,8 +69,8 @@ export interface NotesOptions {
   /** Opens a PDF and gives its text page by page: the PDFs put in pages are read with it, so Zirma can search and
    * read them (notes-study.md 6). Without one, only text files are read. */
   readPdf?: ReadPdf;
-  /** Reads a web page (the home node's careful reader): pages to explain are kept as text files (notes-study.md 4.5).
-   * Without one, web pages cannot be imported. */
+  /** Reads a web page (the home node's careful reader): a web card asked about is kept as a text file
+   * (notes-interaction.md §7.3). Without one, nothing is kept and Zirma reads the address itself. */
   readWeb?: ReadWeb;
   /** Looks a web address up for its card (the home node's careful reader): its title, its site's icon, a video's
    * cover (notes-interaction.md §3.2). Without one, an address in a page is shown as the address. */
@@ -579,7 +579,8 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & {
         run: (world, input) => {
           try {
             const page = world.db.prepare("SELECT page, kind FROM note_suggestions WHERE id = ?").get(input.id);
-            const answer = decideSuggestion(world, ready(world).library, input.id, input.accept, userLocale(world));
+            const { library, id } = ready(world);
+            const answer = decideSuggestion(world, library, id, input.id, input.accept, userLocale(world));
             if (answer.ok && page?.kind === "move" && answer.id !== page.page) options.onMoved?.(world, page.page as string, answer.id);
             return answer;
           } catch (error) { return refused(error); }
@@ -690,7 +691,7 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & {
       defineOp({
         // Applies a proposed change (note_edit), once the user said yes.
         name: "note.edit",
-        input: Type.Object({ id: PageId, find: Type.String({ minLength: 1, maxLength: 20_000 }), replace: Type.String({ maxLength: 20_000 }) }),
+        input: Type.Object({ id: PageId, find: Type.String({ minLength: 1, maxLength: 20_000 }), replace: Type.String({ maxLength: 20_000 }), mark: Type.Optional(Type.String({ minLength: 1, maxLength: 64 })) }),
         run: (world, input) => {
           const { library, id } = ready(world);
           try {
@@ -787,6 +788,12 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & {
         }),
         run: (world, input) => memoryStates(world, input),
       }),
+      defineQuery({
+        // The history entries changes said yes to went into, by their marks: what the page offers to take back.
+        name: "note.applied",
+        input: Type.Object({ marks: Type.Array(Type.String({ minLength: 1, maxLength: 64 }), { maxItems: 50 }) }),
+        run: (world, input) => appliedEntries(world, input.marks),
+      }),
     ],
     tools: [
       searchTool,
@@ -850,7 +857,8 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & {
           const at = read.text.indexOf(params.find);
           if (at === -1) return { error: "Those words are not in the page; read it again and copy them exactly." };
           if (read.text.indexOf(params.find, at + 1) !== -1) return { error: "Those words appear more than once; include more of the sentence so they are unique." };
-          return { op: "note.edit", input: { id, find: params.find, replace: params.replace }, subjects: [`note:${id}`], preview: id, detail: `- ${params.find}\n+ ${params.replace}` };
+          // `mark` names this change in the page's history once it is applied, so the page can offer to take it back.
+          return { op: "note.edit", input: { id, find: params.find, replace: params.replace, mark: newId() }, subjects: [`note:${id}`], preview: id, detail: `- ${params.find}\n+ ${params.replace}` };
         },
       }),
       defineTool({
@@ -913,7 +921,7 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & {
       // Drafting the open page (notes-agent.md §3.3): an empty page of the user's, and material or a short ask for it.
       const draft = "Drafting a page: when the page the user has open is one of theirs with no words yet (note_read shows it empty) and they bring material for it (files, pictures, a web address, pasted words) or one of the short asks offered there, write that page from it with note_put, instead of making a new page or answering at length: as the writing guide below says, or as the ask says (a plain explanation, only the key points, a table that compares…). Material sent with no words of theirs is to be kept as a note. Point each part to where it came from (a file's page as p.N, the web address). Then say in one line what you wrote. A picture you cannot see: say so, and write nothing. To change a page you wrote (shorter, deeper, a table instead), they ask on that page: rewrite your own parts with note_put (merged), and leave their words as they are.";
       // Zirma's square on a material in a page (notes-interaction.md §3.3): one short ask, about that material.
-      const square = "A short ask about one thing already in the page the user has open (the message is the ask, then that thing: a file as [[name]], or a web address): it is about that thing. Read it (note_read for the file, web_fetch for the address) and write what is asked into that page with note_put, not a reply at length: as drafting says when the page has no words of theirs yet, else added at the end under a heading that names the thing. Point each part to where it came from. Then say in one line what you wrote.";
+      const square = "A short ask about one thing already in the page the user has open (the message is the ask, then that thing: a file as [[name]], or a web address; a web page kept as a text file is named as that file, its address after it): it is about that thing. Read it (note_read for the file, web_fetch for the address) and write what is asked into that page with note_put, not a reply at length: as drafting says when the page has no words of theirs yet, else added at the end under a heading that names the thing. Point each part to where it came from. Then say in one line what you wrote.";
       // How Zirma writes a page (writing-style.md v0.4): one guide, what the user says now and their preferences come first.
       const locale = userLocale(world);
       const guide = `The notes' writing guide, between the tags: how to shape a page that keeps material, and how to explain. It is about writing pages and nothing else; what the user asks and what they prefer come before it.\n${fencedGuide(world, locale, "keep")}\n${fencedGuide(world, locale, "explain")}`;

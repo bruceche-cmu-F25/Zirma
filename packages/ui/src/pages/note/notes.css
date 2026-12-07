@@ -19,7 +19,7 @@
 .nt-node[data-drop="before"]::before { top: -1px; }
 .nt-node[data-drop="after"]::before { bottom: -1px; }
 .nt-hint { margin: 0; padding: 2px 8px 0 28px; color: var(--muted); font-size: .8125rem; line-height: 1.5; }
-.nt-node-main { flex: 1; min-width: 0; height: 100%; display: flex; align-items: center; gap: 7px; padding: 0 4px; text-align: left; }
+.nt-node-main { flex: 1; min-width: 0; height: 100%; display: flex; align-items: center; gap: 7px; padding: 0 4px; text-align: left; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .nt-node-main svg { width: 16px; height: 16px; color: var(--muted); }
 .nt-add { flex: none; width: 22px; height: 22px; display: none; place-items: center; border-radius: 6px; color: var(--muted); }
 .nt-add svg { width: 14px; height: 14px; }
@@ -616,7 +616,7 @@ button.nt-ref:hover { background: var(--alf); color: var(--on-alf); }
    right under the first line, not below the room an empty page keeps for writing. */
 .nt-study-wrap[data-blank] .nt-editor, .nt-study-wrap[data-blank] .nt-doc { min-height: 0; padding-bottom: 4px; }
 .nt-start { display: flex; flex-direction: column; gap: 10px; margin-top: 4px; max-width: 520px; }
-.nt-start-hint { margin: 0; color: var(--muted); font-size: .875rem; }
+.nt-start-hint { align-self: stretch; margin: 0; padding: 6px 0; text-align: left; color: var(--muted); font-size: .875rem; cursor: text; }
 .nt-start-drop { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 64px; padding: 10px 14px; border: 1.5px dashed var(--line); border-radius: 10px; color: var(--muted); font-size: .8125rem; }
 .nt-start-drop > svg { flex: none; width: 16px; height: 16px; }
 .nt-start-drop[data-over] { border-color: color-mix(in oklab, var(--alf) 60%, var(--line)); background: var(--alf-soft); color: var(--ink); }

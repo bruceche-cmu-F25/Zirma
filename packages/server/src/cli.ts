@@ -61,7 +61,7 @@ function defaultNotesRoot(dataDir: string, env: NodeJS.ProcessEnv = process.env)
 // The notes read the PDFs put in pages with the app's own PDF reader (pdf.ts), so nothing needs installing.
 // A note page that moves takes its todos along (the todo list knows them by page): the one place that knows both.
 const notesModule = createNotesModule({ defaultRoot: defaultNotesRoot(dataDir), onMoved: (world, from, to) => { moveNoteSources(world, from, to); }, readPdf: (bytes, options) => readPdfPages(bytes, options),
-  // Web pages to explain are read with the same careful reader as web_fetch (public addresses only, limits on time and size).
+  // A web page asked about from its card is kept, read with the same careful reader as web_fetch (public addresses only, limits on time and size).
   readWeb: (url) => readPage(url),
   // A web address in a page is drawn as a card: its title, icon and cover are looked up with the careful reader Links
   // uses for a saved page (public addresses only, limits on time and size, nothing of the user sent).

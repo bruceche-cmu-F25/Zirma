@@ -20,6 +20,10 @@ export interface TreeDrag {
   end(): void;
 }
 
+/** How long a finger rests on a row before its menu opens, as a right-click does: a phone's browser fires no right-click
+ * on a long press (iOS) or not one to rely on, and shows its own menu instead (the row's styles turn that off). */
+const HOLD_MS = 500;
+
 function Tree({ pages, under, depth, at, open, marked, fresh, chosen, choosing, onOpen, onChoose, onToggle, onAdd, onMenu, drag }: {
   pages: NotePage[]; under: string | null; depth: number; at: string | null; open: ReadonlySet<string>;
   /** Pages with the assistant's suggestions waiting: a small dot. */
@@ -31,11 +35,14 @@ function Tree({ pages, under, depth, at, open, marked, fresh, chosen, choosing, 
   /** Choosing pages to 规整 (its row on the left): a click on a page picks it, and each page has a box to tick. */
   choosing?: boolean;
   onOpen(id: string): void; onChoose?(id: string): void; onToggle(id: string): void; onAdd?(parent: string): void;
-  /** A right-click (a long press on a phone is the browser's) on a page: its menu, where the pointer is. */
+  /** A right-click on a page, or a finger held on it (HOLD_MS): its menu, where the pointer is. */
   onMenu?(id: string, x: number, y: number): void;
   drag?: TreeDrag;
 }): ReactNode {
   const here = pagesUnder(pages, under, usePageOrder());
+  // A finger held on a row: where it went down, the timer, and whether the menu opened (the click that ends it opens nothing).
+  const hold = useRef<{ from: { x: number; y: number } | null; timer: number; opened: boolean }>({ from: null, timer: 0, opened: false });
+  const letGo = () => { window.clearTimeout(hold.current.timer); hold.current.from = null; };
   return here.map((page) => {
     const kids = pages.some((other) => other.parent === page.id);
     const expanded = open.has(page.id);
@@ -76,8 +83,22 @@ function Tree({ pages, under, depth, at, open, marked, fresh, chosen, choosing, 
           <button type="button" className="nt-node-main" aria-pressed={choosing ? !!chosen?.has(page.id) : undefined}
             // ⌘ or Ctrl held, a click chooses without opening; held on a row that can be dragged, the press starts no drag.
             onMouseDown={(event) => { if (onChoose && (event.metaKey || event.ctrlKey)) event.preventDefault(); }}
-            onClick={(event) => { if (onChoose && (choosing || event.metaKey || event.ctrlKey)) { event.preventDefault(); onChoose(page.id); } else onOpen(page.id); }}
-            onContextMenu={onMenu && ((event) => { event.preventDefault(); onMenu(page.id, event.clientX, event.clientY); })}>
+            onClick={(event) => {
+              if (hold.current.opened) { hold.current.opened = false; event.preventDefault(); return; }
+              if (onChoose && (choosing || event.metaKey || event.ctrlKey)) { event.preventDefault(); onChoose(page.id); } else onOpen(page.id);
+            }}
+            onContextMenu={onMenu && ((event) => { event.preventDefault(); if (!hold.current.opened) onMenu(page.id, event.clientX, event.clientY); })}
+            onPointerDown={onMenu && ((event) => {
+              hold.current.opened = false;
+              if (event.pointerType !== "touch") return;
+              letGo();
+              const from = { x: event.clientX, y: event.clientY };
+              hold.current.from = from;
+              hold.current.timer = window.setTimeout(() => { if (hold.current.from !== from) return; hold.current.opened = true; letGo(); onMenu(page.id, from.x, from.y); }, HOLD_MS);
+            })}
+            // The finger moving (a scroll) or lifted before then is not a hold.
+            onPointerMove={onMenu && ((event) => { const from = hold.current.from; if (from && Math.hypot(event.clientX - from.x, event.clientY - from.y) > 10) letGo(); })}
+            onPointerUp={onMenu && letGo} onPointerCancel={onMenu && letGo}>
             <PageGlyph name={page.icon} />
             <span className="nt-name">{page.title}</span>
             {marked?.has(page.id) ? <span className="nt-dot" aria-label={t("notes.sug.label")} />

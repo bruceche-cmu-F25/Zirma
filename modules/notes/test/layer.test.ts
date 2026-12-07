@@ -181,7 +181,7 @@ test("a page of the user's gone: Zirma's lines that came only from it go, the ot
 });
 
 test("suggestions wait for a yes, do exactly what they showed, and a no is not asked again", () => {
-  const { world, library, file, op, page } = setup();
+  const { world, library, file, op, page, module } = setup();
   assert.match(suggestEdit(world, library, { page: "手冲/V60 参数", find: "水温 95 度", replace: "x", reason: "r", sources: [] }), /not in the page/);
   assert.match(suggestEdit(world, library, { page: "V60 参数", find: "水温 92 度", replace: "水温 92–94 度", reason: "《周末想试的》写的是 94 度", sources: ["周末想试的"] }), /Suggested/);
   const [waiting] = page("手冲/V60 参数").suggestions!;
@@ -204,7 +204,7 @@ test("suggestions wait for a yes, do exactly what they showed, and a no is not a
   writeFileSync(join(library.root, "手冲.md"), "全改了。\n");
   indexLibrary(world, library);
   assert.equal(openSuggestions(world, library, "手冲").length, 0);
-  assert.equal(decideSuggestion(world, library, stale.id, true, "zh").ok, false);
+  assert.equal(decideSuggestion(world, library, module.library(world).id, stale.id, true, "zh").ok, false);
   assert.equal(file("手冲"), "全改了。\n");
 });
 

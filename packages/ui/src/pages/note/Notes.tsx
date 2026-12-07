@@ -42,7 +42,7 @@ import { isEditable } from "../../editable.ts";
 import { useOpAnswer } from "../../shell/useOpAnswer.ts";
 import { HistoryPanel, usePageHistory } from "./History.tsx";
 import { NotesSide, type TreeDrag } from "./NoteTree.tsx";
-import { besideOf, byTime, dropPlan, linkTarget, pageAbove, pagesAbove, proposalOf, proposedEdits, putWhy, undoWhy } from "./notesModel.ts";
+import { besideOf, byTime, dropPlan, linkTarget, pageAbove, pagesAbove, proposalOf, proposedEdits, proposedPages, putWhy, undoWhy } from "./notesModel.ts";
 import { PageFoot } from "./PageFoot.tsx";
 import { PageMenu, type PageMenuOpen } from "./PageMenu.tsx";
 import { Recent } from "./Recent.tsx";
@@ -129,7 +129,9 @@ export function Notes({ snapshot, item: asked, go, side, todos, covers, deskOf, 
   /** Pages just made of files dropped on Recent, by id, with the file in each: each asks at its top, once, whether
    * Zirma should make notes of it (notes-interaction.md §4.1). Only this window's: a reload forgets them. */
   const [toKeep, setToKeep] = useState<Readonly<Record<string, Material>>>({});
-  const marked = useMemo(() => new Set(suggestions.map((one) => one.page)), [suggestions]);
+  // A dot on each page with a change of Zirma's waiting: the tidying's suggestions, and changes proposed in a
+  // conversation (docs/design/notes-suggestions.md S1).
+  const marked = useMemo(() => new Set([...suggestions.map((one) => one.page), ...proposedPages(proposals ?? [])]), [suggestions, proposals]);
   const [title, setTitle] = useState("");
   const [help, setHelp] = useState(false);
   const [textWidth, setTextWidth] = useTextWidth();
@@ -201,8 +203,13 @@ export function Notes({ snapshot, item: asked, go, side, todos, covers, deskOf, 
     const field = titleField.current;
     if (field) { field.focus(); field.select(); }
   }, [detail?.id]);
-  // Leaving a page made here and never touched: it is not kept (the home node checks it is as it was made).
-  const discard = useEffectEvent((id: string) => void quietly(op("note.discard", { id }), "housekeeping"));
+  // Leaving a page made here and never touched: it is not kept (the home node checks it is as it was made). A page
+  // Zirma was asked about is kept, written in or not yet: what is dropped on an empty page, or a way to start it, goes
+  // to Zirma's input, not into the page, and Zirma may still be writing it when the user goes.
+  const discard = useEffectEvent((id: string) => {
+    if ((runs ?? []).some((run) => run.context?.open?.id === id || run.context?.selection?.id === id)) return;
+    void quietly(op("note.discard", { id }), "housekeeping");
+  });
   useEffect(() => () => {
     if (at && made.current.delete(at) && !touched.current.has(at)) discard(at);
   }, [at]);
@@ -431,11 +438,20 @@ export function Notes({ snapshot, item: asked, go, side, todos, covers, deskOf, 
   const [squareAt, setSquareAt] = useState<{ at: HTMLElement; material: Material } | null>(null);
   const closeSquare = useCallback(() => setSquareAt(null), []);
   /** Words said to Zirma about a material in the open page, the material named in them: Zirma writes what comes of
-   * it into this page (the notes module's drafting rule), and the page says so at its top. */
+   * it into this page (the notes module's drafting rule), and the page says so at its top. A web page's words are kept
+   * as a text file first (Bruce, 2026-12-06: 「原文副本也存一下」), so the page as it was stays when the site changes or
+   * goes; Zirma reads that copy and points to it. */
   const sayAbout = (words: string, material: Material) => {
     setSquareAt(null);
-    if (at) setToKeep(({ [at]: _done, ...rest }) => rest);
-    line?.say(t("notes.square.say", { words, what: material.ref }));
+    if (at) { touched.current.add(at); setToKeep(({ [at]: _done, ...rest }) => rest); }
+    if (!line) return;
+    if (!/^https?:\/\//i.test(material.ref)) { line.say(t("notes.square.say", { words, what: material.ref })); return; }
+    void notes.keepWeb({ url: material.ref, page: at }).then((kept) => {
+      if (kept.ok) line.say(t("notes.square.sayWeb", { words, what: `[[${kept.name}]]`, url: material.ref }));
+      else if (kept.reason === "web_off") tell.say({ text: t("notes.square.webOff") });
+      // Nothing to keep (a page of pictures, a site that will not be read this way): Zirma tries the address itself.
+      else line.say(t("notes.square.say", { words, what: material.ref }));
+    }, (error: unknown) => tell.failed(error));
   };
 
   /** Stop: the permit goes first, so nothing can be written from this moment; then the run is told to end. */
@@ -569,7 +585,18 @@ export function Notes({ snapshot, item: asked, go, side, todos, covers, deskOf, 
     if (id) {
       try {
         const { proposal } = await (accept ? api.accept(id) : api.decline(id));
-        if (accept) tell.say({ text: t(proposal.outcome?.error ? "notes.sug.stale" : "notes.sug.done") });
+        if (accept && proposal.outcome?.error) tell.say({ text: t("notes.sug.stale") });
+        else if (accept) {
+          // As a yes to a suggestion: it can be taken back. Each change went into the page's history under the mark it
+          // was proposed with (docs/design/notes-suggestions.md S1); taken back last first.
+          const marks = proposal.steps.flatMap((step) => { const mark = (step.input as { mark?: unknown } | null)?.mark; return typeof mark === "string" ? [mark] : []; });
+          const applied = marks.length ? await api.query<Record<string, string | null>>("note.applied", { marks }).catch(() => ({} as Record<string, string | null>)) : {};
+          const entries = marks.map((mark) => applied[mark]).filter((entry): entry is string => !!entry);
+          tell.say({ text: t("notes.sug.done"), ...(entries.length ? { undo: act(async () => {
+            for (const entry of [...entries].reverse()) await op("note.undo", { entry });
+            if (detail) await quietly(reload(detail.id), "refresh");
+          }) } : {}) });
+        }
       } catch (error) {
         if (failureKind(error) === "refused") tell.say({ text: t("notes.sug.stale") });
         else tell.failed(error);
@@ -823,6 +850,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, covers, deskOf, 
                 suggestions={detail.zirma ? undefined : edits}
                 onDecide={(one, accept) => void decide(one, accept)}
                 onEdit={() => { touched.current.add(detail.id); answer.edited(); }}
+                onMerged={() => tell.say({ text: t("notes.merged") })}
                 paste={pending.current?.page === detail.id ? pending.current.text : null}
                 onPasted={(text) => { pending.current = null; offer(detail.id, worthTidying(text)); }}
                 onAdded={study.onAdded} onFiled={study.onFiled} onSource={(target) => void study.onSource(target)}
@@ -854,7 +882,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, covers, deskOf, 
                   else if (to.kind === "make") void newPage(null, undefined, to.name);
                 }} />
               </div>
-              {startsHere && <StartPage starters={starters} bring={line!.bring} />}
+              {startsHere && <StartPage starters={starters} bring={(input) => { touched.current.add(detail.id); line!.bring(input); }} onWrite={() => editor.current?.write()} />}
               </>}
               <PageFoot previous={previous} next={next} talks={talks} mentions={detail.mentions} onOpen={(id) => void openPage(id)} />
               </div>
