@@ -41,29 +41,59 @@ async function open(browser, options) {
  * it watches, so the first frames are from before it. It records for at least `ms`; with `settle`, on until the
  * panel has changed and then stayed still for a few frames (at most 5 s), so a slow machine, where the click lands
  * late or the frames come slowly, still sees the whole movement. With `hold`, the first frame of the movement is held
- * up for that many ms, as on a busy machine, so the movement starts that much later than the press. */
+ * up for that many ms, as on a busy machine, so the movement starts that much later than the press.
+ *
+ * Each frame also says when it came (`at`, ms from the start) and what happened to the workspace since the frame
+ * before (`notes`): a press, `data-moving` or `data-zirma` put on or taken off, a movement of its columns begun, ended
+ * or dropped, an answer from the home node read. `told` writes them out for a failure's message. */
 const frames = (page, ms, settle = false, hold = 0) => page.evaluate(({ ms, settle, hold }) => new Promise((resolve) => {
   const rows = [], start = performance.now();
   const key = (row) => `${row.closed}|${row.moving}|${row.left}|${row.x}`;
-  let changed = false, quiet = 0, held = !hold;
+  let changed = false, quiet = 0, held = !hold, notes = [];
+  const at = (time = performance.now()) => Math.round(time - start);
+  const watched = document.querySelector(".workspace");
+  const stop = new AbortController();
+  for (const type of ["keydown", "click"]) window.addEventListener(type, (event) => notes.push([at(), `${type} ${event.key ?? ""}`.trimEnd()]), { capture: true, signal: stop.signal });
+  for (const type of ["transitionrun", "transitionend", "transitioncancel"])
+    watched.addEventListener(type, (event) => { if (event.target === watched) notes.push([at(), `${type} ${event.propertyName}`]); }, { signal: stop.signal });
+  const marks = new MutationObserver((records) => {
+    for (const record of records) notes.push([at(), `${record.attributeName} ${record.oldValue ?? "none"} → ${watched.getAttribute(record.attributeName) ?? "none"}`]);
+  });
+  marks.observe(watched, { attributes: true, attributeOldValue: true, attributeFilter: ["data-moving", "data-zirma"] });
+  const reads = new PerformanceObserver((list) => {
+    for (const entry of list.getEntries()) if (entry.name.includes("/api/")) notes.push([at(entry.responseEnd), `read ${new URL(entry.name).pathname}`]);
+  });
+  reads.observe({ type: "resource" });
   const tick = () => {
     const workspace = document.querySelector(".workspace"), panel = workspace.querySelector(":scope > .zirma");
     const box = panel?.getBoundingClientRect(), head = panel?.querySelector(".alf-head")?.getBoundingClientRect();
+    if (workspace !== watched) notes.push([at(), "another workspace is in the page"]);
     rows.push({
       closed: workspace.dataset.zirma === "closed", moving: workspace.dataset.moving ?? null, inert: panel?.inert ?? null,
       left: box ? box.left : null, headLeft: head ? head.left : null, headWidth: head ? head.width : null,
-      x: panel ? new DOMMatrix(getComputedStyle(panel).transform).m41 : null,
+      x: panel ? new DOMMatrix(getComputedStyle(panel).transform).m41 : null, at: at(),
+      notes: notes.sort((a, b) => a[0] - b[0]).map(([time, note]) => `${time} ms: ${note}`),
     });
+    notes = [];
     const row = rows.at(-1);
     if (!held && row.moving) { held = true; const until = performance.now() + hold; while (performance.now() < until); }
     if (rows.length > 1 && key(row) !== key(rows[0])) changed = true;
     quiet = changed && !row.moving && rows.length > 1 && key(row) === key(rows.at(-2)) ? quiet + 1 : 0;
     const elapsed = performance.now() - start;
     const done = elapsed >= ms && (!settle || quiet >= 5);
-    if (!done && elapsed < 5000) requestAnimationFrame(tick); else resolve(rows);
+    if (!done && elapsed < 5000) { requestAnimationFrame(tick); return; }
+    stop.abort(); marks.disconnect(); reads.disconnect();
+    resolve(rows);
   };
   requestAnimationFrame(tick);
 }), { ms, settle, hold });
+
+/** The frames written out, one a line, with what happened to the workspace before each: for the message of a failure
+ * that the machine at hand does not show (CI), so that it says what took the panel's width or its place away. */
+const told = (rows) => rows.map((row) => {
+  const number = (value) => (value === null ? "none" : Math.round(value));
+  return `${row.notes.map((note) => `\n      ${note}`).join("")}\n    ${row.at} ms: ${row.moving ? `moving ${row.moving}` : "not moving"}, edge at ${number(row.left)}, head ${number(row.headWidth)} wide`;
+}).join("");
 
 const steady = (values, direction) => values.every((value, i) => i === 0 || (direction < 0 ? value <= values[i - 1] + 0.5 : value >= values[i - 1] - 0.5));
 const still = (page) => page.waitForFunction(() => !document.querySelector(".workspace").dataset.moving, null, { timeout: 1000 });
@@ -78,13 +108,13 @@ test("Zirma's panel slides out from the side and back, and a page without it mov
 
   const opening = frames(page, 600, true);
   await page.keyboard.press("Meta+.");
-  const shown = (await opening).filter((row) => row.left !== null);
+  const opened = await opening, shown = opened.filter((row) => row.left !== null);
   await still(page);
   const end = shown.at(-1);
   assert.ok(shown.some((row) => row.moving === "in"), "the workspace says the panel is coming in");
   assert.ok(shown.length >= 3 && shown[0].left > end.left + 40, `the panel comes in from the side (${shown[0]?.left} → ${end.left})`);
   assert.ok(steady(shown.map((row) => row.left), -1), "its edge moves one way only");
-  assert.ok(shown.every((row) => Math.abs(row.headWidth - end.headWidth) <= 1), `what is in it keeps its width (${[...new Set(shown.map((row) => Math.round(row.headWidth)))]})`);
+  assert.ok(shown.every((row) => Math.abs(row.headWidth - end.headWidth) <= 1), `what is in it keeps its width (${[...new Set(shown.map((row) => Math.round(row.headWidth)))]})${told(opened)}`);
   assert.ok(shown.every((row) => Math.abs(row.headLeft - row.left) <= 1.5), "what is in it travels with its edge");
 
   const closing = frames(page, 600, true);
@@ -118,12 +148,12 @@ test("a slow first frame still lets Zirma's panel come all the way out and go al
 
   const opening = frames(page, 600, true, 150);
   await page.keyboard.press("Meta+.");
-  const shown = (await opening).filter((row) => row.left !== null);
+  const opened = await opening, shown = opened.filter((row) => row.left !== null);
   await still(page);
   const end = shown.at(-1);
   assert.ok(shown.some((row) => row.moving === "in") && shown[0].left > end.left + 40, `the panel comes in from the side (${shown[0]?.left} → ${end.left})`);
   assert.ok(shown.every((row) => row.moving || Math.abs(row.left - end.left) <= 0.5), `it is still coming in until it is out (${shown.filter((row) => !row.moving).map((row) => row.left)})`);
-  assert.ok(shown.every((row) => Math.abs(row.headWidth - end.headWidth) <= 1), `what is in it keeps its width to the end (${[...new Set(shown.map((row) => Math.round(row.headWidth)))]})`);
+  assert.ok(shown.every((row) => Math.abs(row.headWidth - end.headWidth) <= 1), `what is in it keeps its width to the end (${[...new Set(shown.map((row) => Math.round(row.headWidth)))]})${told(opened)}`);
 
   const closing = frames(page, 600, true, 150);
   await closeButton(page).click();
