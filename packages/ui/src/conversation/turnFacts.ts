@@ -1,7 +1,7 @@
 /** What a turn's record says, read without drawing: whether its run is still going, what it spent (tokens, cache,
  * cost) and in what words, where its reply stands (the dot beside it and its one working line), and its steps (one a
  * tool call, a command with how it ended). Turn.tsx and SessionBar.tsx draw them. */
-import type { CoreEvent, Run } from "@zirma/protocol";
+import type { CoreEvent, Run, RunDoing } from "@zirma/protocol";
 import { t } from "../i18n/index.ts";
 
 export const BUSY = new Set<Run["state"]>(["queued", "running", "cancelling"]);
@@ -28,7 +28,17 @@ export const spentLines = (total: Spent) => [
 
 /** Where a reply stands, shown by the dot beside it, and the one line on what it is doing while it works. */
 export type Phase = "idle" | "busy" | "waiting" | "failed";
-export function phase(run: Run, live: string | undefined, runSteps: Array<{ label: string; about: string; status: string; command: boolean }>, held: boolean): { dot: Phase; label: string | null } {
+/** The working line while a run's model is at work and no step runs: the tool whose call it is writing (then its
+ * step takes over, under the same name; a question to the user is not one); with words already showing, nothing more; else waiting for the model's
+ * answer to begin, or thinking (also when the engine does not say). */
+export function doingLabel(doing: RunDoing | undefined, live: string | undefined): string | null {
+  // Asking the user is not shown as a step (steps(), below), and its question shows by itself.
+  if (doing?.kind === "tool" && doing.label !== "Ask") return doing.label;
+  if (live) return null;
+  return t(doing?.kind === "waiting" ? "run.waiting" : "run.thinking");
+}
+
+export function phase(run: Run, live: string | undefined, runSteps: Array<{ label: string; about: string; status: string; command: boolean }>, held: boolean, doing?: RunDoing): { dot: Phase; label: string | null } {
   if (run.request) return { dot: "waiting", label: null };
   switch (run.state) {
     // Held: the turn before it waits on the user, so this one starts when they answer, not by itself.
@@ -37,7 +47,7 @@ export function phase(run: Run, live: string | undefined, runSteps: Array<{ labe
     case "running": {
       const step = runSteps.findLast((candidate) => candidate.status === "started");
       if (step) return { dot: "busy", label: step.command ? step.about : step.label };
-      return { dot: "busy", label: live ? null : t("run.thinking") };
+      return { dot: "busy", label: doingLabel(doing, live) };
     }
     case "failed": case "interrupted": return { dot: "failed", label: null };
     default: return { dot: "idle", label: null };

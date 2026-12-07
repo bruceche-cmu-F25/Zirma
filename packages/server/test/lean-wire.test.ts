@@ -95,6 +95,43 @@ test("live updates stay complete for v1 clients and use deltas when requested", 
   }
 });
 
+test("what the model is doing goes out as it is, with the core's label for its own tools, and leaves the words' deltas alone", async () => {
+  const pause = () => new Promise((resolve) => setTimeout(resolve, 30));
+  let own = "", label = "";
+  const engine: EnginePort = {
+    async submit(request) {
+      ({ name: own, label } = request.tools[0]!);
+      request.onDoing?.({ kind: "waiting" }); await pause();
+      request.onDoing?.({ kind: "thinking" }); await pause();
+      request.onText?.("Let"); await pause();
+      request.onDoing?.({ kind: "tool", name: own, label: "ignored" }); await pause();
+      request.onDoing?.({ kind: "tool", name: "mcp__drive__search", label: "drive · search" }); await pause();
+      request.onText?.("Let me"); await pause();
+      return { reply: "Done." };
+    },
+  };
+  const home = openHome({ dataDir: mkdtempSync(join(tmpdir(), "alfred-")), engine, modules: [todoModule] });
+  const { server, base } = await start(home);
+  try {
+    const { cursor } = await state(base, "?modules=0");
+    const stream = fetch(`${base}/api/events?after=${cursor}&delta=1`);
+    const { run } = (await (await post(base, "/api/runs", { requestId: "r-1", goal: "look" })).json()) as SubmitRunResponse;
+    const live = await liveUntilComplete(await stream);
+    const where = { runId: run.id, conversationId: run.conversationId };
+    assert.ok(label && label !== own, "a tool of the core's own, with a label of its own");
+    assert.deepEqual(live, [
+      { ...where, doing: { kind: "waiting" } },
+      { ...where, doing: { kind: "thinking" } },
+      { ...where, text: "Let" },
+      { ...where, doing: { kind: "tool", label } },
+      { ...where, doing: { kind: "tool", label: "drive · search" } },
+      { ...where, at: 3, add: " me" },
+    ]);
+  } finally {
+    server.close(); server.closeAllConnections(); home.close();
+  }
+});
+
 /** One GET, with the body as it came (not unpacked). */
 function raw(port: number, headers: Record<string, string>): Promise<{ headers: Record<string, string | string[] | undefined>; body: Buffer }> {
   return new Promise((resolve, reject) => {

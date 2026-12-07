@@ -60,6 +60,9 @@ export type ExternalStep = {
   exit?: number | null; ms?: number; output?: string;
 };
 
+/** What the model is doing (core RunDoing); a tool by its name, the core finds its label. */
+export type Doing = { kind: "waiting" } | { kind: "thinking" } | { kind: "tool"; name: string; label?: string };
+
 export type ToParent =
   | { type: "tool"; run: string; call: string; name: string; params: Record<string, unknown> }
   /** The engine's own tools (MCP, read): ask the user, show a step, keep a receipt. */
@@ -69,6 +72,8 @@ export type ToParent =
   | { type: "step"; run: string; step: ExternalStep }
   | { type: "receipt"; run: string; tool: string; label: string; about?: string }
   | { type: "text"; run: string; text: string }
+  /** What the model is doing before its words or a step show (doing.ts). */
+  | { type: "doing"; run: string; doing: Doing }
   | { type: "usage"; run: string; usage: UsageInfo }
   | { type: "steered"; run: string; ok: boolean }
   | { type: "models_result"; id: string; models: ModelInfo[]; error?: string }

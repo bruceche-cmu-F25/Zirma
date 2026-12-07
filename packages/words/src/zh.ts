@@ -160,6 +160,7 @@ export const zh = {
   "speed.hint": "生成速度。快档：Claude Opus 5.5、Fable 5.2、OpenAI GPT-5，价格更高",
   "speed.none": "这个模型没有快档",
   "run.thinking": "在想",
+  "run.waiting": "等模型回话",
   "run.writing": "在写",
   "stats.in": "输入",
   "stats.out": "输出",
