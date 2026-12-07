@@ -55,6 +55,7 @@
 | [mail-accounts.md](mail-accounts.md) | 多个邮箱：先多个 Gmail，再接 IMAP 和 Outlook | v0.1 草案；代码没开始 |
 | [dev-sandbox.md](dev-sandbox.md) | 开发会话的命令放进 macOS 自带的沙箱 | v0.1 草案，你还在想；代码没开始 |
 | [settings-and-connections.md](settings-and-connections.md) | 设置与连接 | v0.1 草案，没批准；设置页后来按对话另做了，这份没跟上 |
+| [run-notify.md](run-notify.md) | 「做完告诉我」由 Zirma 用工具记下，删掉猜意图的正则 | v0.1 草案；代码没开始 |
 
 ## 先放着，或被取代
 
