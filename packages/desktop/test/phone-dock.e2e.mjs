@@ -179,6 +179,60 @@ test("the wireframe animates around the centre of the phone's Zirma button", asy
   assert.ok(drift < 0.05, `wireframe centre moved ${drift} CSS pixels`);
 });
 
+/** The middle of a line the wireframe in `button` has drawn, in the page: a press there lands on the drawing. Nothing
+ * while it has drawn none (a wire is many short lines; one not drawn has no size). */
+const onWireframe = (button) => button.evaluate((button) => {
+  const svg = button.querySelector("svg");
+  for (const line of svg.querySelectorAll("line")) {
+    const box = line.getBoundingClientRect();
+    const x = box.left + box.width / 2, y = box.top + box.height / 2;
+    if (box.width + box.height > 1 && svg.contains(document.elementFromPoint(x, y))) return { x, y };
+  }
+  return null;
+});
+
+test("a mouse click on a line of Zirma's wireframe still counts when the wireframe is redrawn under the press", async (t) => {
+  const browser = await chrome(t);
+  // Chrome sends no click when what was pressed on has left the page before the release, and the wireframe puts its
+  // lines in a new order as it turns (entity/tesseract.js): a press on a line lost its click whenever a frame came
+  // before the release. In the phone's dock (a narrow window with a mouse) and in the desktop's ask bar.
+  for (const place of [
+    { options: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }, button: ".dock-zirma", opens: ".ask-form" },
+    { options: { viewport: { width: 1280, height: 760 } }, button: ".ask-figure", opens: ".workspace > .zirma" },
+  ]) {
+    const page = await browser.newPage({ ...place.options, reducedMotion: "no-preference" });
+    await serveBuild(page);
+    await page.clock.install();
+    await page.goto("https://alfred.test/");
+    await page.locator(".workspace").waitFor();
+    // The desktop's ask bar, and the figure in it, is there while Zirma's panel is closed.
+    if (!place.options.isMobile && await page.locator(place.opens).count()) {
+      await page.keyboard.press("Meta+.");
+      await page.locator(place.opens).waitFor({ state: "detached" });
+    }
+    const button = page.locator(place.button);
+    await button.locator("line").first().waitFor({ state: "attached" });
+    // The page's clock is held from here and moved by the test, so the press lasts the frames of the wireframe that
+    // the test gives it, however slow the machine: held for 350 ms it would be talking, not a tap (shell/Dock.tsx).
+    await page.clock.pauseAt(await page.evaluate(() => Date.now()) + 100);
+    let point = await onWireframe(button);
+    for (let i = 0; i < 60 && !point; i++) { await page.clock.runFor(50); point = await onWireframe(button); }
+    assert.ok(point, `the wireframe has drawn a line to press on (${place.button})`);
+    const redrawn = await button.evaluateHandle((button) => {
+      const seen = { times: 0 };
+      new MutationObserver((records) => { seen.times += records.length; }).observe(button.querySelector("svg"), { subtree: true, childList: true, attributes: true });
+      return seen;
+    });
+    await page.mouse.move(point.x, point.y);
+    await page.mouse.down();
+    await page.clock.runFor(100);
+    assert.ok((await redrawn.jsonValue()).times > 0, `the wireframe was redrawn while the button was held (${place.button})`);
+    await page.mouse.up();
+    await page.locator(place.opens).waitFor({ timeout: 5000 });
+    await page.close();
+  }
+});
+
 /** Advance the existing animation clock and take a sample twice a second. */
 async function sampleMotion(page, selectors, seconds) {
   const seen = selectors.map(() => new Set());
