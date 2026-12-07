@@ -37,6 +37,7 @@
 
 | 文档 | 讲什么 | 状态 |
 | --- | --- | --- |
+| [notes-pages-api.md](notes-pages-api.md) | 笔记开一扇门 `NotesPages`，目标只经它建页、存页，不再抄笔记内部的步骤 | 2026-12-07 批准；代码没开始 |
 | [automations.md](automations.md) | 自动任务：更多时间表、触发器、没做成再试、每期从头开始 | 2026-11-27 批准；A1、A2 做完，A4 做了一半，A3、A5 没开始 |
 | [goals.md](goals.md) | 第三种模式「目标」：一个长期目标一个地方 | v0.10 批准，G1 做完（#68）；v0.12 的开头（先聊清楚）2026-12-03 批准；2026-12-05 页面结构由 [one-place.md](one-place.md) 取代，G4 以后不照这份做；留下的见它的第 11 节 |
 | [one-place.md](one-place.md) | 一个地方：每件长期的事一张 Zirma 收拾好的桌子；最小的单位是一次交接（一件活在谁手上）；先验证「收拾」这个回路，再做很薄的桌面；取代目标模式的页面和通知页 | 2026-12-05 批准 v0.3；先做 R1、R2 和两周试验；R1、R2 做了，是 PR #198、#199，还没合；2026-12-06 桌面（第 5 节）由 [workbench.md](workbench.md) 取代 |
@@ -55,7 +56,6 @@
 | [mail-accounts.md](mail-accounts.md) | 多个邮箱：先多个 Gmail，再接 IMAP 和 Outlook | v0.1 草案；代码没开始 |
 | [dev-sandbox.md](dev-sandbox.md) | 开发会话的命令放进 macOS 自带的沙箱 | v0.1 草案，你还在想；代码没开始 |
 | [settings-and-connections.md](settings-and-connections.md) | 设置与连接 | v0.1 草案，没批准；设置页后来按对话另做了，这份没跟上 |
-| [notes-pages-api.md](notes-pages-api.md) | 笔记开一扇门 `NotesPages`，目标只经它建页、存页，不再抄笔记内部的步骤 | v0.1 草案；代码没开始 |
 
 ## 先放着，或被取代
 
