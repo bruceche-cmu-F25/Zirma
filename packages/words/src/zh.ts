@@ -2017,6 +2017,7 @@ export const zh = {
   "notes.done": "完成",
   "notes.saving": "正在存",
   "notes.changed": "这一页在别处改过，你的改动还没存。",
+  "notes.merged": "别处的改动已合进来",
   "notes.gone": "这一页在别处被删了，你的改动还没存。",
   "notes.useTheirs": "换成那一份",
   "notes.keepMine": "把我的另存一页",

@@ -2018,6 +2018,7 @@ export const en: Record<keyof typeof zh, string> = {
   "notes.done": "Done",
   "notes.saving": "Saving",
   "notes.changed": "This page changed elsewhere; your changes are not saved yet.",
+  "notes.merged": "Merged changes made elsewhere",
   "notes.gone": "This page was deleted elsewhere; your changes are not saved yet.",
   "notes.useTheirs": "Use that version",
   "notes.keepMine": "Save mine as a new page",
