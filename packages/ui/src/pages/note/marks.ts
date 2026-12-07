@@ -1,4 +1,4 @@
-/** Source marks (docs/design/notes-agent.md §3.7): a small mark in Zirma's colour at the right of a block Zirma wrote,
+/** Source marks (docs/design/notes-agent.md §3.7): a small cube in Zirma's colour at the right of a block Zirma wrote,
  * on the first block of each write only (a page drafted at once is not marked all over). The home node says which
  * blocks are Zirma's by their fingerprints (PageDetail.marks); a block the user changed has another fingerprint, so
  * its mark goes as they type. Pointing at a reply in Zirma's panel lights the blocks that reply wrote (§3.2). */
@@ -25,6 +25,9 @@ export function nodePrint(node: PmNode): string | null {
   return block ? blockPrint(block) : null;
 }
 
+/** The mark: a small cube, Zirma's tesseract reduced to the one cube that still reads at this size. */
+const CUBE = "M10 2.5l6.5 3.75v7.5L10 17.5l-6.5-3.75v-7.5zM3.5 6.25L10 10l6.5-3.75M10 10v7.5";
+
 function markButton(mark: PageMark, open: (mark: PageMark) => void): HTMLElement {
   const button = document.createElement("button");
   button.type = "button";
@@ -33,6 +36,7 @@ function markButton(mark: PageMark, open: (mark: PageMark) => void): HTMLElement
   const label = t(mark.conversation ? "notes.mark.talk" : "notes.mark.history");
   button.title = label;
   button.setAttribute("aria-label", label);
+  button.innerHTML = `<svg viewBox="0 0 20 20" aria-hidden="true"><path d="${CUBE}"/></svg>`;
   button.addEventListener("mousedown", (event) => event.preventDefault());
   button.addEventListener("click", () => open(mark));
   return button;
