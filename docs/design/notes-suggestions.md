@@ -1,6 +1,6 @@
 # 笔记里 Zirma 想改的东西：两套合成一套
 
-> 状态：v0.1（2026-12-06）草稿，**等 Bruce 批准**。起因：2026-12-05 笔记评审留下的问题「两套建议系统要不要合成一套」，Bruce 2026-12-06：「按你的建议，最好的 practice 做」。这是架构上的改动，按 `AGENTS.md` 先写这份，批准了再写代码。
+> 状态：v0.1（2026-12-06）**Bruce 批准了（「批准，做 S1」），第 6 节三条都按建议定。** S1 在 `feat/notes-proposals`。起因：2026-12-05 笔记评审留下的问题「两套建议系统要不要合成一套」，Bruce 2026-12-06：「按你的建议，最好的 practice 做」。这是架构上的改动，按 `AGENTS.md` 先写这份，批准了再写代码。
 > 依据：`docs/design/in-control.md`（你知道、你决定、你能撤回）、`docs/ARCHITECTURE.md` 的「提议（Proposal）」、`docs/design/notes-two-layers.md`（整理任务）、`docs/design/memory.md` 4.3（读到的事要先问）；代码 `modules/notes/src/layer.ts`、`layer-store.ts`、`index.ts`，`packages/core/src/proposals.ts`，`packages/ui/src/pages/note/Notes.tsx`、`notesModel.ts`。
 > 标记：**【事实】** 读代码核实过；**【建议】** 本文的提案。
 
