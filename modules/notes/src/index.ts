@@ -461,10 +461,11 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & {
       }),
       defineOp({
         name: "note.create",
-        input: Type.Object({ parent: Type.Optional(Type.Union([PageId, Type.Null()])), title: Type.Optional(Type.String({ maxLength: 200 })) }),
+        // `body`: what the page starts with (a link kept as a note from Links, links-notes.md §3).
+        input: Type.Object({ parent: Type.Optional(Type.Union([PageId, Type.Null()])), title: Type.Optional(Type.String({ maxLength: 200 })), body: Type.Optional(Type.String({ maxLength: 20_000 })) }),
         run: (world, input) => {
           const { library } = ready(world);
-          try { return createPage(world, library, { parent: input.parent ?? null, title: input.title?.trim() || say(world).untitled }); } catch (error) { return refused(error); }
+          try { return createPage(world, library, { parent: input.parent ?? null, title: input.title?.trim() || say(world).untitled, ...(input.body ? { body: input.body } : {}) }); } catch (error) { return refused(error); }
         },
       }),
       defineOp({

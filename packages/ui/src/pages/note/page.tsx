@@ -3,11 +3,26 @@ import { t } from "../../i18n/index.ts";
 import { snapshotOf } from "../../modules.ts";
 import { lazyPage } from "../../shell/lazyPage.tsx";
 import { modulePage } from "../../shell/page.ts";
+import type { PickLink } from "./pickLinks.ts";
 
 // The notes page brings its editor (ProseMirror); it loads when notes are first opened.
 const Notes = lazyPage(() => import("./Notes.tsx").then((module) => module.Notes));
 // Its part of Settings (the 笔记 tab), loaded when that tab is first opened.
 const NotesFolder = lazyPage(() => import("./NotesFolder.tsx").then((module) => module.NotesFolder));
+
+/** The links saved in Links as 「从链接里选」 lists them (docs/design/links-notes.md §2): only what it needs, read from
+ * the Links snapshot the workspace already holds, as the todos are; one list per snapshot. Undefined without Links. */
+const linksOf = new WeakMap<object, readonly PickLink[]>();
+function savedLinks(links: ReturnType<typeof snapshotOf<"link">>): readonly PickLink[] | undefined {
+  if (!links) return undefined;
+  let list = linksOf.get(links);
+  if (!list) {
+    const topics = new Map(links.topics.map((topic) => [topic.id, topic.name]));
+    list = links.clips.map((clip) => ({ id: clip.id, url: clip.url, title: clip.title, site: clip.site, video: clip.type === "video", savedAt: clip.savedAt, ...(clip.topicId && topics.has(clip.topicId) ? { topic: topics.get(clip.topicId)! } : {}) }));
+    linksOf.set(links, list);
+  }
+  return list;
+}
 
 export const notePages = [
   modulePage("note", {
@@ -27,7 +42,7 @@ export const notePages = [
       const page = id ? snapshot?.pages.find((one) => one.id === id && one.file) : undefined;
       return page && { id: page.id, title: page.title };
     },
-    render: ({ snapshot, item, go, side, state, line }) => <Notes snapshot={snapshot} item={item} go={go} side={side} todos={snapshotOf(state, "todo")?.todos} runs={state.runs} receipts={state.receipts} proposals={state.proposals} line={line} />,
+    render: ({ snapshot, item, go, side, state, line }) => <Notes snapshot={snapshot} item={item} go={go} side={side} todos={snapshotOf(state, "todo")?.todos} savedLinks={savedLinks(snapshotOf(state, "link"))} runs={state.runs} receipts={state.receipts} proposals={state.proposals} line={line} />,
     settings: ({ state, local }) => <NotesFolder state={state} local={local} />,
   }),
 ];
