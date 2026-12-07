@@ -73,6 +73,23 @@ test("a reply being written: the whole once, then what was written since; what d
   assert.equal(live.text("r2"), undefined, "an addition to a reply this window never had the start of");
 });
 
+test("what the model is doing is kept apart from its words, told to the run's listeners, and gone when the run ends", () => {
+  const live = createLiveReplies(0);
+  let heard = 0;
+  live.onText("r1", () => heard++);
+  live.apply({ runId: "r1", conversationId: "c1", doing: { kind: "thinking" } });
+  assert.deepEqual(live.doing("r1"), { kind: "thinking" });
+  assert.equal(live.text("r1"), undefined, "no words yet");
+  assert.equal(live.writing().size, 0, "thinking is not writing");
+  live.apply({ runId: "r1", conversationId: "c1", text: "Let me" });
+  live.apply({ runId: "r1", conversationId: "c1", doing: { kind: "tool", label: "Search notes" } });
+  assert.equal(live.text("r1"), "Let me", "the words stay");
+  assert.deepEqual(live.doing("r1"), { kind: "tool", label: "Search notes" });
+  live.end("r1");
+  assert.equal(live.doing("r1"), undefined);
+  assert.equal(heard, 4);
+});
+
 test("a notes patch inserts and removes pages in the server's order and keeps the other page objects", () => {
   const page = (id: string) => ({ id, title: id, parent: null, file: true, zirma: false, icon: null, first: "", mtime: 0 });
   const [a, b, c, d] = ["a", "b", "c", "d"].map(page);

@@ -5,7 +5,7 @@
  * (`useLiveText`), and the rest of the app hears just that a run began or stopped writing (`useWriting`).
  */
 import { useCallback, useSyncExternalStore } from "react";
-import type { LiveUpdate } from "@zirma/protocol";
+import type { LiveUpdate, RunDoing } from "@zirma/protocol";
 
 /** How long a finished reply's last words are kept, for whoever is still showing them. */
 const KEEP_MS = 60_000;
@@ -18,6 +18,8 @@ export interface LiveReplies {
   /** The reply as it stands. `busy`: whoever asks still shows the run as working, so the last words of one that
    * has just ended are given too (the stream ends a moment before the finished reply loads). */
   text(runId: string, busy?: boolean): string | undefined;
+  /** What the model is doing before anything of it shows (RunDoing); undefined when not told, or once the run ended. */
+  doing(runId: string): RunDoing | undefined;
   /** The runs being written right now. The same set until one begins or ends. */
   writing(): ReadonlySet<string>;
   onText(runId: string, listener: () => void): () => void;
@@ -26,6 +28,7 @@ export interface LiveReplies {
 
 export function createLiveReplies(keepMs: number = KEEP_MS): LiveReplies {
   const texts = new Map<string, string>();
+  const doings = new Map<string, RunDoing>();
   const last = new Map<string, string>();
   const byRun = new Map<string, Set<() => void>>();
   const any = new Set<() => void>();
@@ -35,6 +38,11 @@ export function createLiveReplies(keepMs: number = KEEP_MS): LiveReplies {
 
   return {
     apply(update) {
+      if (update.doing) {
+        doings.set(update.runId, update.doing);
+        told(update.runId);
+        return;
+      }
       const had = texts.get(update.runId);
       let next: string;
       if (typeof update.text === "string") next = update.text;
@@ -49,12 +57,14 @@ export function createLiveReplies(keepMs: number = KEEP_MS): LiveReplies {
       told(update.runId);
     },
     end(runId) {
+      if (doings.delete(runId) && !texts.has(runId)) told(runId);
       if (!texts.delete(runId)) return;
       setTimeout(() => { if (!texts.has(runId)) last.delete(runId); }, keepMs);
       count();
       told(runId);
     },
     text: (runId, busy) => texts.get(runId) ?? (busy ? last.get(runId) : undefined),
+    doing: (runId) => doings.get(runId),
     writing: () => writing,
     onText(runId, listener) {
       let listeners = byRun.get(runId);
@@ -75,6 +85,12 @@ const nothing = () => () => {};
 export function useLiveText(runId: string | undefined, busy = false): string | undefined {
   const subscribe = useCallback((listener: () => void) => (runId ? liveReplies.onText(runId, listener) : nothing()), [runId]);
   return useSyncExternalStore(subscribe, () => (runId ? liveReplies.text(runId, busy) : undefined));
+}
+
+/** What a run's model is doing before anything of it shows; undefined when not told. */
+export function useLiveDoing(runId: string | undefined): RunDoing | undefined {
+  const subscribe = useCallback((listener: () => void) => (runId ? liveReplies.onText(runId, listener) : nothing()), [runId]);
+  return useSyncExternalStore(subscribe, () => (runId ? liveReplies.doing(runId) : undefined));
 }
 
 /** The runs whose reply is being written right now. */

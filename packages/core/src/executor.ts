@@ -113,6 +113,9 @@ export interface EngineRequest {
   timezone: string;
   /** The reply so far, whole, as it is written. Optional for engines. */
   onText?(text: string): void;
+  /** What the model is doing before anything shows (RunDoing). A tool is named by `name`; the core gives its label.
+   * Optional for engines. */
+  onDoing?(doing: { kind: "waiting" } | { kind: "thinking" } | { kind: "tool"; name: string; label?: string }): void;
   /** For tools the engine brings itself (MCP servers, reading a file): the core gates and records them. */
   external: ExternalHooks;
   /** The conversation's chosen model (`provider/model`) and thinking level; absent for the engine's default. */
@@ -179,8 +182,11 @@ export interface EnginePort {
    * `model`: the conversation's own (`provider/model`); null for the user's default. */
   title?(input: { goal: string; reply: string; model: string | null }): Promise<string>;
 }
-/** Not recorded: what a device may show while a run works. */
-export interface LiveUpdate { runId: string; conversationId: string; text: string }
+/** What a run's model is doing while nothing of it shows yet (no words, no step running): waiting for its answer
+ * to begin, thinking, or writing out a call to a tool (`label`: the tool's, as its step will say it). */
+export type RunDoing = { kind: "waiting" } | { kind: "thinking" } | { kind: "tool"; label: string };
+/** Not recorded: what a device may show while a run works. The reply so far, or what the model is doing before it. */
+export type LiveUpdate = { runId: string; conversationId: string } & ({ text: string } | { doing: RunDoing });
 export interface ExecuteOptions {
   owner: string;
   profiles: Readonly<Record<string, RunProfile>>;
@@ -395,6 +401,10 @@ async function drive(world: World, run: Run, engine: EnginePort, options: Execut
     locale: userLocale(world),
     assistant: assistantNameOf(getSettings(world)),
     onText: options.onLive ? (text) => options.onLive!({ runId: run.id, conversationId: run.conversationId, text }) : undefined,
+    onDoing: options.onLive ? (doing) => options.onLive!({
+      runId: run.id, conversationId: run.conversationId,
+      doing: doing.kind === "tool" ? { kind: "tool", label: tools.find((tool) => tool.name === doing.name)?.label || doing.label || doing.name } : doing,
+    }) : undefined,
     external,
   };
   // The local Stop action wakes this executor as soon as its transaction commits.

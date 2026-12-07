@@ -328,7 +328,12 @@ export interface ModelsResponse { models: EngineModel[] }
 /** A run's reply as it is being written. By default every update carries the full reply so far (`text`).
  * A device requesting `delta=1` can receive appended text (`add`) at a JavaScript string offset (`at`)
  * after its first full update. A changed prefix starts another full update. */
-export interface LiveUpdate { runId: string; conversationId: string; text?: string; at?: number; add?: string }
+export interface LiveUpdate { runId: string; conversationId: string; text?: string; at?: number; add?: string; doing?: RunDoing }
+
+/** What a run's model is doing while nothing of it shows yet (no words, no step running): waiting for its answer to
+ * begin, thinking, or writing out a call to a tool (`label`: the tool's, as its step will say it). Sent alone, as a
+ * live update with no text; @zirma/core keeps the same. */
+export type RunDoing = { kind: "waiting" } | { kind: "thinking" } | { kind: "tool"; label: string };
 
 export interface RespondRequest { requestId: string; answer: string }
 

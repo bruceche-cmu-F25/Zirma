@@ -49,6 +49,7 @@ import {
   type AgentSession, type ExtensionFactory, type ToolDefinition,
 } from "@earendil-works/pi-coding-agent";
 import { change, CHANGERS, countPatch, type Change } from "./changing.ts";
+import { doingOf, doingSender } from "./doing.ts";
 import { fasterPayload } from "./speed.ts";
 import { LOOKERS, look, real } from "./looking.ts";
 import { loadZirmaMcpConfig, mcpPath } from "./mcp-config.ts";
@@ -495,7 +496,10 @@ async function runTurn(run: string, job: RunJob): Promise<string> {
   let timer: NodeJS.Timeout | null = null;
   const written: string[] = [];
   const flush = () => { timer = null; if (latest !== null) { send({ type: "text", run, text: latest }); latest = null; } };
+  // What the model is doing before anything shows (doing.ts): told once per change.
+  const tellDoing = doingSender((doing) => send({ type: "doing", run, doing }));
   const unsubscribe = session.subscribe((event) => {
+    tellDoing(doingOf(event, (name) => describeTool(name).label));
     if ((event.type !== "message_update" && event.type !== "message_end") || event.message.role !== "assistant") return;
     const text = wordsOf(event.message).trim();
     if (!text) return;

@@ -2,7 +2,7 @@
  * it spent; with the versions of the last one, and a message still on its way. */
 import { memo, useLayoutEffect, useState } from "react";
 import type { CoreEvent, FileInfo, Run } from "@zirma/protocol";
-import { useLiveText } from "../live.ts";
+import { useLiveDoing, useLiveText } from "../live.ts";
 import { useClient } from "../client.tsx";
 import { pointTurn } from "../shell/turnHover.ts";
 import { Logo, modelMark } from "../brand/Logo.tsx";
@@ -87,7 +87,8 @@ export const Turn = memo(function Turn({ run, receipts, activity, files, highlig
   const usage = activity.filter((event) => event.kind === "run.usage").at(-1);
   const working = BUSY.has(run.state);
   const now = useNow(1000, working);
-  const { dot, label } = phase(run, live, runSteps, held);
+  const doing = useLiveDoing(working ? run.id : undefined);
+  const { dot, label } = phase(run, live, runSteps, held, doing);
   const elapsed = working ? Math.max(0, now - Date.parse(run.createdAt)) : num(usage?.payload.durationMs) || Math.max(0, Date.parse(run.updatedAt) - Date.parse(run.createdAt));
 
   const model = typeof usage?.payload.model === "string" ? usage.payload.model : null;

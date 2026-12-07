@@ -161,6 +161,7 @@ export const en: Record<keyof typeof zh, string> = {
   "speed.hint": "Speed. Fast on Claude Opus 5.5, Fable 5.2, OpenAI GPT-5; costs more",
   "speed.none": "This model has no fast mode",
   "run.thinking": "Thinking",
+  "run.waiting": "Waiting for the model",
   "run.writing": "Writing",
   "stats.in": "In",
   "stats.out": "Out",
