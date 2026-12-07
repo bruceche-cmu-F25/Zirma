@@ -42,5 +42,6 @@ export function Logo({ name }: { name: string }) {
   const svg = MARKS.get(name);
   if (!svg) return null;
   // Gradients and masks are found by id, and ids are per document: each place a mark is drawn gets its own.
+  // biome-ignore lint/security/noDangerouslySetInnerHtml: the marks are SVG files bundled with the app, not user data
   return <span className="logo" aria-hidden="true" dangerouslySetInnerHTML={{ __html: svg.replaceAll("LOGO-", `${id}-`) }} />;
 }
