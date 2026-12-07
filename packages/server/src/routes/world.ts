@@ -112,6 +112,8 @@ function events(home: Home, peer: Peer, req: IncomingMessage, res: ServerRespons
   const unsubscribe = home.world.onCommit(() => setImmediate(() => { if (!res.writableEnded) flush(); }));
   const onLive = (update: LiveUpdate) => {
     if (res.writableEnded || !canStream() || (!open && isSession(home.world, update.conversationId))) return;
+    // What the model is doing before its words: sent as it is, and the reply's words are not touched.
+    if ("doing" in update) { res.write(`event: live\ndata: ${JSON.stringify(update)}\n\n`); return; }
     // The engine says the whole reply so far each time. A device is sent it once, then only what was written since;
     // the whole again whenever the text does not simply go on from what this device has.
     const had = written?.get(update.runId);

@@ -44,7 +44,7 @@ export {
 } from "./presence.ts";
 export {
   executeNextRun, createRunDrain, localDate,
-  type EngineModel, type EnginePort, type EngineRequest, type ExecuteOptions, type ExternalHooks, type RunDrain, type TurnUsage, type LiveUpdate, type RunProfile, type RunTool, type RunToolContext, type Workspace, type FileChange, type Attachment,
+  type EngineModel, type EnginePort, type EngineRequest, type ExecuteOptions, type ExternalHooks, type RunDrain, type TurnUsage, type LiveUpdate, type RunDoing, type RunProfile, type RunTool, type RunToolContext, type Workspace, type FileChange, type Attachment,
 } from "./executor.ts";
 export {
   openProposal, getProposal, listOpenProposals, acceptProposal, declineProposal, supersedeProposal, markRevising, amendProposal, expireProposals, ProposalStateError, PROPOSAL_TTL_MS,

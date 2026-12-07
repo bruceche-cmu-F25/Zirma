@@ -19,7 +19,7 @@ const MARK: Record<Material, IconName> = { pdf: "page", video: "video", audio: "
 /** Whether what is dragged over is files (not words or a link picked on the page). */
 const carriesFiles = (event: DragEvent) => [...event.dataTransfer.types].includes("Files");
 
-export function Recent({ pages, limit, any, side, waiting, firstWaiting, compiling, above, onOpen, onNew, onMore, onDrop }: {
+export function Recent({ pages, limit, any, side, waiting, firstWaiting, compiling, above, onOpen, onNew, onMore, onDrop, onLinks }: {
   /** The pages with a file, last written first. */
   pages: NotePage[];
   /** How many are shown; more come a batch at a time. */
@@ -37,6 +37,8 @@ export function Recent({ pages, limit, any, side, waiting, firstWaiting, compili
   onOpen(id: string): void; onNew(): void; onMore(): void;
   /** Files dropped on it (a folder's opened up), each to be a page. */
   onDrop(files: Promise<File[]>): void;
+  /** 「从链接导入」: links saved in Links, each to be a page (links-notes.md §2); absent without Links. */
+  onLinks?(): void;
 }) {
   const rows = pages.slice(0, limit).map((one) => ({ one, ...dayOf(one.mtime) }));
   const [over, setOver] = useState(false);
@@ -58,7 +60,10 @@ export function Recent({ pages, limit, any, side, waiting, firstWaiting, compili
       <div className="nt-recent-head">
         <h1 className="nt-title-static">{t("notes.recent")}</h1>
         {/* The tree beside it has a New page row; folded into the drawer, the page needs its own. */}
-        {any && !side && <button type="button" className="nt-btn nt-only-narrow" onClick={onNew}><Icon name="plus" />{t("notes.new")}</button>}
+        <span className="nt-recent-acts">
+          {onLinks && <button type="button" className="nt-btn" onClick={onLinks}><Icon name="link" />{t("notes.links.import")}</button>}
+          {any && !side && <button type="button" className="nt-btn nt-only-narrow" onClick={onNew}><Icon name="plus" />{t("notes.new")}</button>}
+        </span>
       </div>
       {above}
       <div className="nt-text">

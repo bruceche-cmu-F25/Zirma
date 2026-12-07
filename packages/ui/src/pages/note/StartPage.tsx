@@ -7,9 +7,11 @@ import { t } from "../../i18n/index.ts";
 import type { PageLine } from "../../shell/about.ts";
 import { Icon } from "../../shell/icons.tsx";
 
-export function StartPage({ starters, bring, onWrite }: {
+export function StartPage({ starters, bring, onWrite, onLinks }: {
   starters: readonly string[];
   bring: PageLine["bring"];
+  /** 「从链接里选」: links saved in Links put in this page (links-notes.md §2); absent without Links. */
+  onLinks?(): void;
   /** The cursor into the page's words: the hint reads as the place to write, so pressing it starts writing. */
   onWrite(): void;
 }) {
@@ -33,6 +35,7 @@ export function StartPage({ starters, bring, onWrite }: {
         <Icon name="clip" />
         <span>{t("notes.start.drop")}</span>
         <button type="button" className="nt-start-choose" onClick={() => pick.current?.click()}>{t("notes.start.choose")}</button>
+        {onLinks && <button type="button" className="nt-start-choose nt-start-links" onClick={onLinks}><Icon name="link" />{t("notes.slash.links")}</button>}
         <input ref={pick} type="file" multiple hidden onChange={(event) => { const files = [...(event.target.files ?? [])]; event.target.value = ""; if (files.length) bring({ files }); }} />
       </div>
       {starters.length > 0 && (

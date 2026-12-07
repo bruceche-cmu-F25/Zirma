@@ -147,13 +147,15 @@ function TreeMenu({ at, pages, go, onClose }: { at: { x: number; y: number }; pa
   );
 }
 
-export function NotesSide({ pages, yours, kept, at, open, marked, fresh, deleted, connect, drag, onOpen, onNew, onToggle, onDeleted }: {
+export function NotesSide({ pages, yours, kept, at, open, marked, fresh, deleted, connect, drag, onOpen, onNew, onToggle, onDeleted, onLinks }: {
   pages: NotePage[]; yours: NotePage[]; kept: NotePage[]; at: string | null; open: ReadonlySet<string>; marked: ReadonlySet<string>;
   fresh: string | null;
   /** How many pages the trash has to put back. */
   deleted: number;
   connect: SideConnect; drag: TreeDrag;
   onOpen(id: string | null): void; onNew(parent: string | null, name?: string): void; onToggle(id: string): void; onDeleted(): void;
+  /** 「从链接导入」 (links-notes.md §2); absent without Links. */
+  onLinks?(): void;
 }) {
   // 「搜索或新建」 (notes-interaction.md §4.2): typed words list the pages whose names have them; Enter opens the first,
   // or, when none has them, makes a page of that name.
@@ -194,6 +196,10 @@ export function NotesSide({ pages, yours, kept, at, open, marked, fresh, deleted
           <span className="nt-tw-space" />
           <button type="button" className="nt-node-main" onClick={() => onOpen(null)}><Icon name="clock" /><span className="nt-name">{t("notes.recent")}</span></button>
         </div>
+        {onLinks && <div className="nt-node">
+          <span className="nt-tw-space" />
+          <button type="button" className="nt-node-main" onClick={onLinks}><Icon name="link" /><span className="nt-name">{t("notes.links.import")}</span></button>
+        </div>}
         <div className="nt-label">{t("notes.yours")}</div>
         {yours.length ? <Tree pages={yours} under={null} depth={0} at={at} open={open} marked={marked} chosen={connect.chosen} choosing={connect.choosing} onOpen={onOpen} onChoose={connect.choose} onToggle={onToggle} onAdd={(parent) => onNew(parent)}
           onMenu={together && ((id, x, y) => setMenu({ id, x, y }))} drag={drag} />
