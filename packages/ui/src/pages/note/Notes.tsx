@@ -811,6 +811,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
                 suggestions={detail.zirma ? undefined : edits}
                 onDecide={(one, accept) => void decide(one, accept)}
                 onEdit={() => { touched.current.add(detail.id); answer.edited(); }}
+                onMerged={() => tell.say({ text: t("notes.merged") })}
                 paste={pending.current?.page === detail.id ? pending.current.text : null}
                 onPasted={(text) => { pending.current = null; offer(detail.id, worthTidying(text)); }}
                 onAdded={study.onAdded} onFiled={study.onFiled} onSource={(target) => void study.onSource(target)}
