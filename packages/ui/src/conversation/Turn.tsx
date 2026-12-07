@@ -25,6 +25,7 @@ import { useProblem } from "../shell/Problem.tsx";
 import { useNow } from "../shell/useNow.ts";
 import { BUSY, compact, dollars, num, phase, spent, spentLines, steps, took, type Step } from "./turnFacts.ts";
 import { PERMISSION_ANSWER, Request } from "./Request.tsx";
+import { useAction } from "../shell/useAction.ts";
 
 /** A command as a step: the command itself, how it ended, and what it printed, folded away. */
 function CommandStep({ step }: { step: Step }) {
@@ -63,13 +64,10 @@ export const Turn = memo(function Turn({ run, receipts, activity, files, highlig
   // not empty and fill again.
   const live = useLiveText(run.id, BUSY.has(run.state));
   useLayoutEffect(() => { if (live !== undefined) onGrow(); }, [live, onGrow]);
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useProblem();
-  const act = (action: () => Promise<unknown>) => {
-    setBusy(true);
-    setError(null);
-    action().catch((reason: Error) => setError(reason)).finally(() => setBusy(false));
-  };
+  const action = useAction(setError);
+  const busy = action.busy;
+  const act = (work: () => Promise<unknown>) => void action.act(work);
   // The message being edited, before it is sent as another version; null when not editing.
   const [editing, setEditing] = useState<string | null>(null);
   const outcome = run.outcome;

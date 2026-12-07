@@ -12,6 +12,7 @@ import { MicButton } from "../../voice/MicButton.tsx";
 import { appendDictation } from "../../voice/wav.ts";
 import { t } from "../../i18n/index.ts";
 import { useProblem } from "../../shell/Problem.tsx";
+import { useAction } from "../../shell/useAction.ts";
 
 const EVERY_DAY = [1, 2, 3, 4, 5, 6, 7];
 function lastText(automation: Automation): string {
@@ -144,19 +145,15 @@ function AutomationPage({ automation, recent, onOpenConversation, onPick }: {
   const api = useClient();
   const [editing, setEditing] = useState(false);
   const [confirming, setConfirming] = useState(false);
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useProblem();
+  const { busy, act: run } = useAction(setError);
   useEffect(() => {
     if (!confirming) return;
     const timer = window.setTimeout(() => setConfirming(false), 3000);
     return () => window.clearTimeout(timer);
   }, [confirming]);
 
-  const act = <T,>(action: () => Promise<T>, then?: (result: T) => void) => {
-    setBusy(true);
-    setError(null);
-    action().then((result) => then?.(result)).catch((reason: Error) => setError(reason)).finally(() => setBusy(false));
-  };
+  const act = <T,>(action: () => Promise<T>, then?: (result: T) => void) => void run(async () => { const result = await action(); then?.(result); });
   const title = automationTitle(automation);
   // Why the last run failed, when the run knows (no model yet, the model's side, a timeout).
   const why = automation.lastRun?.state === "failed" ? errorText(automation.lastRun.error) : "";

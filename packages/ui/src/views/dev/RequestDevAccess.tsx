@@ -1,8 +1,8 @@
-import { useState } from "react";
 import type { RemoteResponse } from "@zirma/protocol";
 import { useClient } from "../../client.tsx";
 import { t } from "../../i18n/index.ts";
 import { useProblem } from "../../shell/Problem.tsx";
+import { useAction } from "../../shell/useAction.ts";
 
 /** The same action is available in a locked coding session and in this device's settings. */
 export function RequestDevAccess({ pending, onRequested }: {
@@ -10,20 +10,9 @@ export function RequestDevAccess({ pending, onRequested }: {
   onRequested?(remote: Extract<RemoteResponse, { local: false }>): void;
 }) {
   const api = useClient();
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useProblem();
-  const request = async () => {
-    setBusy(true);
-    setError(null);
-    try {
-      const remote = await api.requestDevAccess();
-      onRequested?.(remote);
-    } catch (reason) {
-      setError(reason);
-    } finally {
-      setBusy(false);
-    }
-  };
+  const { busy, act } = useAction(setError);
+  const request = () => act(async () => { const remote = await api.requestDevAccess(); onRequested?.(remote); });
   if (pending) return <span className="quiet small" role="status">{t("devices.dev.pending")}</span>;
   return (
     <>

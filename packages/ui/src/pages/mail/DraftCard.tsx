@@ -6,6 +6,7 @@ import { appendDictation } from "../../voice/wav.ts";
 import { t } from "../../i18n/index.ts";
 import { when, type Acts, type Draft } from "./model.ts";
 import { useProblem } from "../../shell/Problem.tsx";
+import { useAction } from "../../shell/useAction.ts";
 /** One draft, where it will go: who it is for, its text (changed by hand, if it is the only thing to decide), and
  * send, change, or not. */
 export function DraftCard({ draft, acts, changing, heading, written, onWritten }: {
@@ -20,8 +21,8 @@ export function DraftCard({ draft, acts, changing, heading, written, onWritten }
   // A proposal with more steps is accepted as it was shown; its words change through Zirma.
   const editable = others.length === 0 && !stale;
   const [text, setText] = useState(input.body);
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useProblem();
+  const { busy, act: run } = useAction(setError);
   const root = useRef<HTMLElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const [shown, writing, finish] = useWritten(input.body, !!written);
@@ -35,11 +36,7 @@ export function DraftCard({ draft, acts, changing, heading, written, onWritten }
     root.current?.scrollIntoView({ block: "nearest", behavior: writing ? "smooth" : "auto" });
     if (!writing) onWritten?.();
   }, [writing]);
-  const act = (action: () => Promise<void>) => {
-    setBusy(true);
-    setError(null);
-    action().catch((reason: Error) => setError(reason)).finally(() => setBusy(false));
-  };
+  const act = (action: () => Promise<void>) => void run(action);
   const write = (next: string) => { setText(next); if (draft.kind === "own") acts.keep(draft, next); };
   return (
     <section className="mail-draft" ref={root} data-own={draft.kind === "own" || undefined} data-on={changing || undefined} aria-label={t(draft.kind === "own" ? "mail.draft.own" : "mail.draft.zirma")}>
