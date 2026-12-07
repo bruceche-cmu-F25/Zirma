@@ -10,8 +10,11 @@ import { join } from "node:path";
 import { CORE_MIGRATIONS, listEvents, openWorld, type World } from "@zirma/core";
 import { invokeOp, runQuery, runTools, type SaidHere } from "@zirma/module-kit";
 import {
-  aboutId, createNotesModule, forgetFact, looksSecret, openSuggestions, readKept, rememberSaid, supports, type MemoryStates,
+  aboutId, composeKept, createNotesModule, forgetFact, looksSecret, mergeAbout, openSuggestions, readKept, rememberSaid, suggestRemember, supports,
+  type MemoryStates,
 } from "../src/index.ts";
+import { deletedPages } from "../src/domain.ts";
+import { existsSync } from "node:fs";
 
 function setup(locale: "zh" | "en" = "zh") {
   const root = mkdtempSync(join(tmpdir(), "zirma-memory-test-"));
@@ -201,4 +204,65 @@ test("the everyday tools: remembering takes the user's words, forgetting is ther
   assert.match(forget.execute({ fact: "吃素" }, new AbortController().signal) as string, /Only when the user asks/);
   assert.deepEqual(facts(), []);
   assert.equal(events("note.suggested").length, 1);
+});
+
+/* ── One page about the user, whatever the language (a change of language made a second one) ── */
+
+const setLanguage = (world: World, locale: "zh" | "en") =>
+  world.db.prepare("UPDATE core_settings SET value = ? WHERE key = 'locale'").run(JSON.stringify(locale));
+
+test("a change of language keeps writing to the page about the user that is there, under its own name", () => {
+  const { world, library, root, said } = setup("en");
+  assert.match(rememberSaid(world, library, { fact: "Moving to Tokyo in March", quote: "I'm moving to Tokyo in March" }, said("I'm moving to Tokyo in March"), "en"), /^Noted on the page “About you”/);
+  setLanguage(world, "zh");
+  assert.match(rememberSaid(world, library, { fact: "喜欢手冲咖啡", quote: "我喜欢手冲咖啡" }, said("我喜欢手冲咖啡"), "zh"), /^Noted on the page “About you”/);
+  assert.match(suggestRemember(world, library, { fact: "在读软件工程硕士", from: "简历" }, "zh"), /on the page “About you”/);
+  assert.equal(existsSync(join(root, `${aboutId("zh")}.md`)), false, "no second page");
+  assert.deepEqual(readKept(readFileSync(join(root, `${aboutId("en")}.md`), "utf8")).lines.map((line) => line.text), ["Moving to Tokyo in March", "喜欢手冲咖啡"]);
+  assert.deepEqual(openSuggestions(world, library).map((one) => one.page), [aboutId("en")]);
+});
+
+test("two pages about the user become one: the other's lines, questions and removals move over, and it goes to the trash", () => {
+  const { world, library, root, said, facts, about } = setup("zh");
+  rememberSaid(world, library, { fact: "喜欢手冲咖啡", quote: "我喜欢手冲咖啡" }, said("我喜欢手冲咖啡"), "zh");
+  // The page an earlier language left: written by Zirma then, with a heading of its own, a question, a line taken off.
+  const old = aboutId("en");
+  writeFileSync(join(root, `${old}.md`), composeKept({ icon: "person", sections: [
+    { heading: null, lines: [{ text: "Moving to Tokyo in March", sources: [{ target: null, label: "from a chat" }] }, { text: "我喜欢手冲咖啡", sources: [] }] },
+    { heading: "Work", lines: [{ text: "Studies software engineering", sources: [{ target: null, label: "from a chat" }] }] },
+  ] }, "en"));
+  world.db.prepare(`INSERT INTO note_suggestions (id, page, kind, replace, reason, key, at) VALUES ('s1', ?, 'remember', 'Has a cat', 'from a mail', 'k1', '2026-01-01T00:00:00Z')`).run(old);
+  world.db.prepare(`INSERT INTO note_rejects (page, words, sources, at) VALUES (?, 'Likes tea', '[]', '2026-01-01T00:00:00Z')`).run(old);
+
+  assert.equal(mergeAbout(world, library, "zh"), true);
+  assert.deepEqual(facts(), ["喜欢手冲咖啡", "Moving to Tokyo in March", "Studies software engineering"], "a line already there is not added twice");
+  assert.match(readFileSync(join(root, `${about}.md`), "utf8"), /^## Work$/m);
+  assert.equal(existsSync(join(root, `${old}.md`)), false);
+  assert.ok(deletedPages(world, library).some((page) => page.page === old), "in 最近删除, where it can be put back");
+  assert.deepEqual(openSuggestions(world, library).map((one) => one.page), [about], "its question waits on the page that is left");
+  assert.equal(world.db.prepare("SELECT page FROM note_rejects").get()!.page, about);
+  assert.match(rememberSaid(world, library, { fact: "养了一只猫", quote: "我养了一只猫" }, said("我养了一只猫"), "zh"), /^Noted/, "not a page the user deleted: facts still go in");
+  assert.equal(mergeAbout(world, library, "zh"), false, "once is enough");
+});
+
+test("two pages about the user stay apart while the one in the user's language was changed outside Zirma", () => {
+  const { world, library, root, said, about } = setup("zh");
+  rememberSaid(world, library, { fact: "喜欢手冲咖啡", quote: "我喜欢手冲咖啡" }, said("我喜欢手冲咖啡"), "zh");
+  writeFileSync(join(root, `${about}.md`), readFileSync(join(root, `${about}.md`), "utf8") + "- 自己加的一行\n");
+  const old = aboutId("en");
+  writeFileSync(join(root, `${old}.md`), composeKept({ icon: "person", sections: [{ heading: null, lines: [{ text: "Has a cat", sources: [] }] }] }, "en"));
+  assert.equal(mergeAbout(world, library, "zh"), false);
+  assert.ok(existsSync(join(root, `${old}.md`)));
+});
+
+test("the notes put two pages about the user together when they are first opened, in a folder of the user's own too", () => {
+  const root = mkdtempSync(join(tmpdir(), "zirma-memory-own-folder-"));
+  const module = createNotesModule({ defaultRoot: mkdtempSync(join(tmpdir(), "zirma-memory-default-")) });
+  const world: World = openWorld(":memory:", [...CORE_MIGRATIONS, ...module.migrations]);
+  world.db.prepare("INSERT INTO core_settings (key, value, updated_at) VALUES ('locale', '\"zh\"', '2026-01-01T00:00:00Z')").run();
+  invokeOp(world, [module], { op: "note.library", requestId: "r1", input: { root } });
+  writeFileSync(join(root, `${aboutId("en")}.md`), composeKept({ icon: "person", sections: [{ heading: null, lines: [{ text: "Has a cat", sources: [] }] }] }, "en"));
+  module.library(world);
+  assert.equal(existsSync(join(root, `${aboutId("en")}.md`)), false);
+  assert.deepEqual(readKept(readFileSync(join(root, `${aboutId("zh")}.md`), "utf8")).lines.map((line) => line.text), ["Has a cat"]);
 });

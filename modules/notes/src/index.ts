@@ -19,7 +19,7 @@ import { PAGE_ICONS, type NotesSnapshot } from "./types.ts";
 import { diffNotes } from "./snapshot-patch.ts";
 import { LAYER_MIGRATIONS } from "./layer-store.ts";
 import {
-  aboutId, adoptPage, ensureAbout, decideSuggestion, forgetFact, keepPage, keptDetail, memoryStates, openSuggestions, rejectLine, rememberFromNotes,
+  aboutOf, adoptPage, ensureAbout, mergeAbout, decideSuggestion, forgetFact, keepPage, keptDetail, memoryStates, openSuggestions, rejectLine, rememberFromNotes,
   pruneSources, rememberSaid, returnPage, suggestEdit, suggestMove,
 } from "./layer.ts";
 import { askCompile, compileInstructions, compilePassRun, compileState, quietMs, setCompile } from "./compile.ts";
@@ -41,7 +41,7 @@ export * from "./types.ts";
 export * from "./domain.ts";
 export { Library, LibraryError, fingerprint, safeName, ZIRMA_DIR, TRASH_DIR, VERSIONS_DIR, type PageFile, type SaveResult } from "./library.ts";
 export {
-  ABOUT, aboutId, ensureAbout, keepPage, pruneSources, rejectLine, adoptPage, returnPage, keptDetail, suggestEdit, suggestMove, suggestRemember, openSuggestions, decideSuggestion,
+  ABOUT, aboutId, aboutOf, ensureAbout, mergeAbout, keepPage, pruneSources, rejectLine, adoptPage, returnPage, keptDetail, suggestEdit, suggestMove, suggestRemember, openSuggestions, decideSuggestion,
   rememberFromNotes, rememberSaid, forgetFact, memoryStates, looksSecret, supports,
 } from "./layer.ts";
 export { compileDue, compileStarted, compileState, setCompile, askCompile, compileInstructions, quietMs, type DuePass, type CompileState } from "./compile.ts";
@@ -165,12 +165,19 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & {
   };
   /** The default library of each world once it was made, with its page about the user: not on every call again. */
   const made = new WeakMap<World, string>();
+  /** Each world's library whose pages about the user were made one (mergeAbout): once per start, in any folder. */
+  const merged = new WeakMap<World, string>();
   /** The library, made if it is the default one and not there yet (the first time the notes are opened). */
   const ready = (world: World) => {
     const found = open(world);
     if (found.row.root === options.defaultRoot && made.get(world) !== found.row.root) {
       found.library.ensure();
       if (aboutWhenLocale(world, found.library)) made.set(world, found.row.root);
+    }
+    const locale = merged.get(world) === found.row.root ? null : savedLocale(world);
+    if (locale) {
+      mergeAbout(world, found.library, locale);
+      merged.set(world, found.row.root);
     }
     return found;
   };
@@ -928,7 +935,8 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & {
       // What the notes' page about the user says (notes-two-layers.md 4.8): facts, read for each run.
       let about = "";
       try {
-        const read = open(world).library.read(aboutId(userLocale(world)));
+        const library = open(world).library;
+        const read = library.read(aboutOf(library, userLocale(world)));
         if (read) about = aboutForRun(read.text);
       } catch { about = ""; }
       // The page is a file anything on this Mac can write, and a pass adds to it unattended: it goes in as quoted
