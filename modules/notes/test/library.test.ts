@@ -415,6 +415,25 @@ test("Zirma's proposed edit goes in only while its words are still there, once",
   assert.match(String((op("note.edit", { id: "V60", find: "92 度", replace: "90 度" }) as { error?: string }).error), /changed/);
 });
 
+test("a proposed edit said yes to is a history entry of its own, found by its mark, so it can be taken back by itself", () => {
+  const { write, index, op, query, library, world, libraryId } = setup();
+  write("V60", "水温 92 度，焖蒸 30 秒。\n");
+  index();
+  // The user typed a moment ago: their saves close together are one entry, but the yes is not folded into it.
+  const read = library.read("V60")!;
+  assert.ok(savePage(world, library, libraryId, { library: libraryId, id: "V60", base: read.fp, text: "水温 92 度，焖蒸 40 秒。\n" }).ok);
+  assert.deepEqual(query("note.applied", { marks: ["m1"] }), { m1: null }, "nothing yet");
+  const yes = op("note.edit", { id: "V60", find: "92 度", replace: "94 度", mark: "m1" }) as { ok?: boolean; entry?: string };
+  assert.ok(yes.ok);
+  const { m1 } = query<{ m1: string | null }>("note.applied", { marks: ["m1"] });
+  assert.equal(m1, yes.entry);
+  const [last] = listHistory(world, "V60");
+  assert.equal(last.id, m1);
+  assert.equal(last.summary, "proposal.accepted");
+  op("note.undo", { entry: m1 });
+  assert.equal(readFileSync(join(library.root, "V60.md"), "utf8"), "水温 92 度，焖蒸 40 秒。\n", "taking it back keeps the user's typing");
+});
+
 test("reading a page answers its text, fingerprint and library", () => {
   const { write, index, world, library, libraryId } = setup();
   write("页", "正文\n");

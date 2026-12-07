@@ -18,14 +18,14 @@ const WORDS = {
     lines: ["Water at 92 degrees, bloom for **40 seconds**.", "One to fifteen, a medium-fine grind, poured in three slow rounds.", "Stir it gently at the end."],
     typed: " Then wait.", about: /^2 lines of “V60 recipe”$/, one: /^1 line of “V60 recipe”$/, button: /^Ask /, barAsk: /^Ask$/, slash: "ask",
     shorter: "One to fifteen, medium-fine, three pours.", why: "Shorter, same numbers.", change: "Make it shorter", explain: "What does this mean",
-    reply: "It means stirring once so the bed settles flat.", whole: "Summarise this page", yes: "Yes",
+    reply: "It means stirring once so the bed settles flat.", whole: "Summarise this page", yes: "Yes", undo: "Undo",
   },
   zh: {
     top: "手冲", under: "V60 参数",
     lines: ["水温 92 度，闷蒸 **40 秒**。", "粉水比 1:15，研磨中细，分三次慢慢注水。", "最后轻轻搅拌一下。"],
     typed: "再等一会。", about: /^《V60 参数》里的 2 行$/, one: /^《V60 参数》里的 1 行$/, button: /^问 /, barAsk: /^问$/, slash: "问",
     shorter: "粉水比 1:15，中细，注三次。", why: "改短了，数字没变。", change: "改短", explain: "这是什么意思",
-    reply: "搅一下是为了让粉层平整。", whole: "总结这一页", yes: "好",
+    reply: "搅一下是为了让粉层平整。", whole: "总结这一页", yes: "好", undo: "撤销",
   },
 };
 
@@ -154,6 +154,9 @@ for (const locale of ["en", "zh"]) {
     await until(() => file().includes(words.shorter), "a yes writes the change");
     await doc.locator("p", { hasText: words.shorter }).waitFor();
     await until(async () => (await page.locator(".nt-doc .nt-sug-ins").count()) === 0, "the suggestion goes once it is taken");
+    // As a yes to one of the tidying's suggestions: the line under the page offers to take it back
+    // (docs/design/notes-suggestions.md S1; what taking it back does is in modules/notes/test/library.test.ts).
+    await page.locator(".tell button", { hasText: words.undo }).waitFor();
 
     // ⌘J with one line selected: the same, from the keys. A question that only asks is answered under the words
     // (notes-zirma.md 2.6), not in the card over the bar; the words stay marked until that answer is closed.

@@ -609,7 +609,8 @@ export function searchPages(world: World, query: string, options: { limit?: numb
 /* ── Writing ── */
 
 export type SaveAnswer =
-  | { ok: true; fp: string }
+  /** `entry`: the page's history entry the save went into, when it was asked to stand alone (a change said yes to). */
+  | { ok: true; fp: string; entry?: string | null }
   | { ok: false; reason: "library" }
   | { ok: false; reason: "changed"; current: { text: string; fp: string } | null; kept?: string }
   | { ok: false; reason: "zirma" };
@@ -622,17 +623,19 @@ export type SaveAnswer =
  * the version it was made from (the answer carries the file as it is now), else written, read into the index, and
  * kept in the page's history.
  */
-export function savePage(world: World, library: Library, libraryId: string, input: { library: string; id: string; base: string | null; text: string }, hooks?: { beforeSwap?: () => void }): SaveAnswer {
+export function savePage(world: World, library: Library, libraryId: string, input: { library: string; id: string; base: string | null; text: string }, hooks?: { beforeSwap?: () => void }, history?: { summary: string; extra: Record<string, unknown> }): SaveAnswer {
   if (input.library !== libraryId) return { ok: false, reason: "library" };
   if (inZirma(input.id)) return { ok: false, reason: "zirma" };
   const before = library.read(input.id);
   const saved: SaveResult = library.save(input.id, input.base, input.text, hooks);
+  let entry: string | null = null;
   world.tx(() => {
     indexOne(world, library, input.id);
-    // What did go in is history even when another app's version had to be set aside in the same moment.
-    if (saved.ok || saved.written) recordEdit(world, input.id, before?.text ?? "", input.text, "user");
+    // What did go in is history even when another app's version had to be set aside in the same moment. A change said
+    // yes to is an entry of its own (named by `history`), so it can be taken back by itself.
+    if (saved.ok || saved.written) entry = recordEdit(world, input.id, before?.text ?? "", input.text, "user", history?.summary, history?.extra);
   });
-  if (saved.ok) return saved;
+  if (saved.ok) return history ? { ...saved, entry } : saved;
   return { ok: false, reason: "changed", current: saved.current ? { text: saved.current.text, fp: saved.current.fp } : null, ...(saved.kept ? { kept: saved.kept } : {}) };
 }
 
@@ -993,15 +996,29 @@ export function pruneHistory(world: World, days = 30): void {
 
 /* ── For Zirma's tools ── */
 
-/** A change Zirma proposed (`note_edit`), applied once the user said yes: the words it named are replaced if they
- * are still in the page exactly once; otherwise the proposal no longer fits and nothing is written. */
-export function applyEdit(world: World, library: Library, libraryId: string, input: { id: string; find: string; replace: string }): SaveAnswer | { ok: false; reason: "stale" } {
+/** A change of Zirma's to a page's words, applied once the user said yes: one asked for in a conversation (`note_edit`,
+ * a proposal, `mark` naming it) or one the notes' tidying suggested (decideSuggestion). The words it named are
+ * replaced if they are still in the page exactly once; otherwise it no longer fits and nothing is written. Written as
+ * an entry of its own in the page's history (`history`), so it can be taken back by itself
+ * (docs/design/notes-suggestions.md S1). */
+export function applyEdit(world: World, library: Library, libraryId: string, input: { id: string; find: string; replace: string; mark?: string },
+  history: { summary: string; extra: Record<string, unknown> } = { summary: "proposal.accepted", extra: input.mark ? { proposal: input.mark } : {} }): SaveAnswer | { ok: false; reason: "stale" } {
   const read = library.read(input.id);
   if (!read) throw new LibraryError("not_found", `No page ${input.id}`);
   const at = read.text.indexOf(input.find);
   if (!input.find || at === -1 || read.text.indexOf(input.find, at + 1) !== -1) return { ok: false, reason: "stale" };
   const text = read.text.slice(0, at) + input.replace + read.text.slice(at + input.find.length);
-  return savePage(world, library, libraryId, { library: libraryId, id: input.id, base: read.fp, text });
+  return savePage(world, library, libraryId, { library: libraryId, id: input.id, base: read.fp, text }, undefined, history);
+}
+
+/** The history entries changes said yes to went into, by the mark each was proposed with (applyEdit): what the page
+ * offers to take back after a yes. Null for one not applied (yet). */
+export function appliedEntries(world: World, marks: readonly string[]): Record<string, string | null> {
+  const out: Record<string, string | null> = {};
+  for (const mark of new Set(marks)) {
+    out[mark] = (world.db.prepare("SELECT id FROM note_history WHERE json_extract(extra, '$.proposal') = ? ORDER BY at DESC, rowid DESC LIMIT 1").get(mark)?.id as string | undefined) ?? null;
+  }
+  return out;
 }
 
 export type { ParsedPage };

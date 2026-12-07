@@ -9,9 +9,9 @@ import { AsyncResource } from "node:async_hooks";
 import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, relative, sep } from "node:path";
-import { acceptLanguage, actingRun, actingTurn, assistantNameOf, getSettings, defineModule, defineOp, defineQuery, defineTool, isRunUnfinished, saidHere, savedLocale, Type, userLocale, type World, type ZirmaModule } from "@zirma/module-kit";
+import { acceptLanguage, actingRun, newId, actingTurn, assistantNameOf, getSettings, defineModule, defineOp, defineQuery, defineTool, isRunUnfinished, saidHere, savedLocale, Type, userLocale, type World, type ZirmaModule } from "@zirma/module-kit";
 import {
-  applyEdit, createPage, CREATED_MIGRATIONS, deletedPages, discardPage, flipHistory, getPage, INDEX_MIGRATIONS, libraryRow, listHistory, listPages, MATERIALS_MIGRATIONS, MIGRATIONS, movePage, ORDER_MIGRATIONS, orderPages, pageDetail, pruneHistory, searchPages,
+  applyEdit, appliedEntries, createPage, CREATED_MIGRATIONS, deletedPages, discardPage, flipHistory, getPage, INDEX_MIGRATIONS, libraryRow, listHistory, listPages, MATERIALS_MIGRATIONS, MIGRATIONS, movePage, ORDER_MIGRATIONS, orderPages, pageDetail, pruneHistory, searchPages,
   setIcon, setLibrary, setLibraryError, setTaskChecked, syncLibrary, taskChanges, trashPage, tryIndexFiles,
 } from "./domain.ts";
 import { Library, LibraryError } from "./library.ts";
@@ -579,7 +579,8 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & {
         run: (world, input) => {
           try {
             const page = world.db.prepare("SELECT page, kind FROM note_suggestions WHERE id = ?").get(input.id);
-            const answer = decideSuggestion(world, ready(world).library, input.id, input.accept, userLocale(world));
+            const { library, id } = ready(world);
+            const answer = decideSuggestion(world, library, id, input.id, input.accept, userLocale(world));
             if (answer.ok && page?.kind === "move" && answer.id !== page.page) options.onMoved?.(world, page.page as string, answer.id);
             return answer;
           } catch (error) { return refused(error); }
@@ -690,7 +691,7 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & {
       defineOp({
         // Applies a proposed change (note_edit), once the user said yes.
         name: "note.edit",
-        input: Type.Object({ id: PageId, find: Type.String({ minLength: 1, maxLength: 20_000 }), replace: Type.String({ maxLength: 20_000 }) }),
+        input: Type.Object({ id: PageId, find: Type.String({ minLength: 1, maxLength: 20_000 }), replace: Type.String({ maxLength: 20_000 }), mark: Type.Optional(Type.String({ minLength: 1, maxLength: 64 })) }),
         run: (world, input) => {
           const { library, id } = ready(world);
           try {
@@ -787,6 +788,12 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & {
         }),
         run: (world, input) => memoryStates(world, input),
       }),
+      defineQuery({
+        // The history entries changes said yes to went into, by their marks: what the page offers to take back.
+        name: "note.applied",
+        input: Type.Object({ marks: Type.Array(Type.String({ minLength: 1, maxLength: 64 }), { maxItems: 50 }) }),
+        run: (world, input) => appliedEntries(world, input.marks),
+      }),
     ],
     tools: [
       searchTool,
@@ -850,7 +857,8 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & {
           const at = read.text.indexOf(params.find);
           if (at === -1) return { error: "Those words are not in the page; read it again and copy them exactly." };
           if (read.text.indexOf(params.find, at + 1) !== -1) return { error: "Those words appear more than once; include more of the sentence so they are unique." };
-          return { op: "note.edit", input: { id, find: params.find, replace: params.replace }, subjects: [`note:${id}`], preview: id, detail: `- ${params.find}\n+ ${params.replace}` };
+          // `mark` names this change in the page's history once it is applied, so the page can offer to take it back.
+          return { op: "note.edit", input: { id, find: params.find, replace: params.replace, mark: newId() }, subjects: [`note:${id}`], preview: id, detail: `- ${params.find}\n+ ${params.replace}` };
         },
       }),
       defineTool({

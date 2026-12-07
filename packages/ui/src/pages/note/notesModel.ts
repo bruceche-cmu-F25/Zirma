@@ -127,6 +127,15 @@ const PROPOSAL = "proposal:";
 /** The proposal a suggestion stands for, when it was drawn from one. */
 export const proposalOf = (suggestion: string): string | null => suggestion.startsWith(PROPOSAL) ? suggestion.slice(PROPOSAL.length).split("#")[0] : null;
 
+/** The pages a change proposed in a conversation is waiting on (`note_edit`, `note_move`): the tree marks them, as it
+ * marks a page with a suggestion. Only proposals still open, current and not being rewritten. */
+export function proposedPages(proposals: readonly Proposal[]): string[] {
+  return proposals.flatMap((proposal) => proposal.state !== "open" || proposal.stale || proposal.revising ? [] : proposal.steps.flatMap((step) => {
+    const id = step.op === "note.edit" || step.op === "note.move" ? (step.input as { id?: unknown } | null)?.id : undefined;
+    return typeof id === "string" ? [id] : [];
+  }));
+}
+
 /** Changes to this page proposed in a conversation (`note_edit`, asked about selected words most often), drawn where
  * their words are as the suggestions are. One proposal may change a few places: each is drawn, and a yes or no to one
  * is to all of them. None on the assistant's own pages. */

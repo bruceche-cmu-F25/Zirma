@@ -4,7 +4,7 @@ import type { Proposal } from "@zirma/protocol";
 import type { HistoryEntry, NotePage, PageDetail } from "@zirma/module-notes/types";
 import { setLocale } from "@zirma/words/dict";
 import {
-  besideOf, dayOf, dropPlan, historyLine, linkTarget, pageAbove, pagesAbove, pagesNamed, pathOf, proposalOf, proposedEdits, undoWhy,
+  besideOf, dayOf, dropPlan, historyLine, linkTarget, pageAbove, pagesAbove, pagesNamed, pathOf, proposalOf, proposedEdits, proposedPages, undoWhy,
 } from "../src/pages/note/notesModel.ts";
 
 const page = (id: string, extra: Partial<NotePage> = {}): NotePage => ({
@@ -100,4 +100,15 @@ test("a proposed change to this page is drawn as suggestions, one per place, and
   assert.equal(proposalOf(edits[1].id), "p1");
   assert.equal(proposalOf("s-42"), null);
   assert.deepEqual(proposedEdits([proposal("p4", [{ id: "zirma_notes/x", find: "a", replace: "b" }])], { id: "zirma_notes/x", zirma: true } as PageDetail), [], "none on Zirma's pages");
+});
+
+test("the tree marks each page a change proposed in a conversation waits on, while it is open and current", () => {
+  const proposal = (id: string, inputs: Array<Record<string, unknown>>, extra: Partial<Proposal> = {}) => ({
+    id, state: "open", stale: false, title: "t", summary: "", createdAt: "2026-12-05T10:00:00Z", steps: inputs.map((input) => ({ op: "note.edit", input })), ...extra,
+  } as unknown as Proposal);
+  assert.deepEqual(proposedPages([
+    proposal("p1", [{ id: "Week 1", find: "Mon", replace: "Tue" }]),
+    proposal("p2", [{ id: "Done", find: "a", replace: "b" }], { state: "executed" } as Partial<Proposal>),
+    proposal("p3", [{ id: "Stale", find: "a", replace: "b" }], { stale: true } as Partial<Proposal>),
+  ]), ["Week 1"]);
 });
