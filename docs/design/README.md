@@ -37,6 +37,7 @@
 
 | 文档 | 讲什么 | 状态 |
 | --- | --- | --- |
+| [status-and-speech.md](status-and-speech.md) | 状态和开口：通知页并进「今天」，形象平时做状态、只在有事卡在你这儿 / 提醒 / 欢迎回来 / 语音时开口；去掉「做完告诉我」 | 2026-12-07 批准；代码没开始 |
 | [notes-pages-api.md](notes-pages-api.md) | 笔记开一扇门 `NotesPages`，目标只经它建页、存页，不再抄笔记内部的步骤 | 2026-12-07 批准；代码没开始 |
 | [ui-folders.md](ui-folders.md) | 界面代码按「是什么」分文件夹（`shell/` 拆开，`views/` 并进 `pages/`）；Mac App 的 `main.ts` 拆成六个文件 | 2026-12-07 批准；代码没开始 |
 | [automations.md](automations.md) | 自动任务：更多时间表、触发器、没做成再试、每期从头开始 | 2026-11-27 批准；A1、A2 做完，A4 做了一半，A3、A5 没开始 |
