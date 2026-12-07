@@ -19,6 +19,7 @@ import { withDefaultActor } from "./context.ts";
 import { createConversation } from "./conversations.ts";
 import { recordDomainEvent } from "./events.ts";
 import { iso, newId } from "./ids.ts";
+import { localStamp } from "./time.ts";
 import { releaseHeldRun, requestCancel, submitRun, type Run, type RunState } from "./runs.ts";
 import { heldForRetry, RETRY_AFTER_MS, scheduledAttempt, slotRequestId } from "./automation-retries.ts";
 import { userLocale, type Locale } from "./settings.ts";
@@ -395,7 +396,7 @@ export function firingContext(world: World, run: Pick<Run, "id" | "automationId"
   const reply = last?.outcome ? (JSON.parse(last.outcome as string) as { reply?: string }).reply?.trim() : undefined;
   if (!last || !reply) return { history: [], after: null };
   const when = new Date(last.updated_at as string);
-  const stamp = `${when.getFullYear()}-${String(when.getMonth() + 1).padStart(2, "0")}-${String(when.getDate()).padStart(2, "0")} ${when.toTimeString().slice(0, 5)}`;
+  const stamp = localStamp(when);
   return {
     history: [
       { role: "user", text: `(The previous run of this automation, finished ${stamp}. Its result is below, to compare with or go on from.)` },

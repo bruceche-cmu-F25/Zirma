@@ -9,6 +9,7 @@ import { useArchive } from "./useArchive.tsx";
 import { moduleOf, type PageDef } from "./pages.tsx";
 import type { Mode } from "./Topbar.tsx";
 import { storedNames, storeJson } from "../stored.ts";
+import { localTime } from "../time.ts";
 
 const CONNECTION = { connecting: "nav.connecting", live: "nav.live", reconnecting: "nav.reconnecting" } as const;
 const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
@@ -19,7 +20,7 @@ export function when(iso: string): string {
   const at = new Date(iso), now = new Date();
   const day = (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
   const days = Math.round((day(now) - day(at)) / 86_400_000);
-  if (days === 0) return `${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`;
+  if (days === 0) return localTime(at);
   if (days === 1) return t("nav.yesterday");
   return at.toLocaleDateString(intlLocale(), { month: "short", day: "numeric" });
 }

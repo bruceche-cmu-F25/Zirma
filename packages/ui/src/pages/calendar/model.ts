@@ -3,24 +3,23 @@
 import type { Proposal } from "@zirma/protocol";
 import type { CalendarEvent, CalendarPending, CalendarSource, CalendarWhen } from "@zirma/module-calendar/types";
 import { intlLocale, t } from "../../i18n/index.ts";
+import { addDays, daysBetween, localDate, localTime, pad2, parseDay } from "../../time.ts";
+
+export { addDays, parseDay as parse };
 
 export const HOUR = 48;
-export const pad = (n: number) => String(n).padStart(2, "0");
-export const ymd = (date: Date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
-export const parse = (day: string) => { const [y, m, d] = day.split("-").map(Number); return new Date(y, m - 1, d); };
-export const addDays = (day: string, n: number) => { const date = parse(day); date.setDate(date.getDate() + n); return ymd(date); };
 /** Weeks start on Monday. */
-export const mondayOf = (day: string) => addDays(day, -((parse(day).getDay() + 6) % 7));
+export const mondayOf = (day: string) => addDays(day, -((parseDay(day).getDay() + 6) % 7));
 export const firstOf = (day: string) => `${day.slice(0, 8)}01`;
-export const addMonths = (first: string, n: number) => { const date = parse(first); return ymd(new Date(date.getFullYear(), date.getMonth() + n, 1)); };
-export const hhmm = (iso: string) => { const date = new Date(iso); return `${pad(date.getHours())}:${pad(date.getMinutes())}`; };
+export const addMonths = (first: string, n: number) => { const date = parseDay(first); return localDate(new Date(date.getFullYear(), date.getMonth() + n, 1)); };
 export const minutesOf = (iso: string) => { const date = new Date(iso); return date.getHours() * 60 + date.getMinutes(); };
 export const key = (event: Pick<CalendarEvent, "account" | "calendarId">) => `${event.account}|${event.calendarId}`;
 export const same = (a: Pick<CalendarEvent, "account" | "id">, b: Pick<CalendarEvent, "account" | "id">) => a.account === b.account && a.id === b.id;
-export const clock = (minutes: number) => `${pad(Math.floor(minutes / 60) % 24)}:${pad(minutes % 60)}`;
+/** A minute of the day as an hour: 545 → "09:05". */
+export const clock = (minutes: number) => `${pad2(Math.floor(minutes / 60) % 24)}:${pad2(minutes % 60)}`;
 export const minutesIn = (time: string) => { const [h, m] = time.split(":").map(Number); return h * 60 + m; };
-export const dayDiff = (from: string, to: string) => Math.round((parse(to).getTime() - parse(from).getTime()) / 86_400_000);
-export const instant = (day: string, time: string) => { const date = parse(day); date.setHours(0, minutesIn(time)); return date; };
+export const dayDiff = daysBetween;
+export const instant = (day: string, time: string) => { const date = parseDay(day); date.setHours(0, minutesIn(time)); return date; };
 
 /** An event as the page draws it: one of the mirror's, one on its way to Google, or the one being typed. */
 export type Shown = CalendarEvent & { pending?: boolean; draft?: boolean; proposed?: { id: string; step: number; steps: number } };
@@ -43,7 +42,7 @@ export function proposedEvents(proposals: readonly Proposal[], sources: Calendar
 /** When an event is, as the fields of an event. */
 export const whenFields = (when: CalendarWhen) => "date" in when
   ? { allDay: true, startDate: when.date, endDate: when.endDate, start: undefined, end: undefined }
-  : { allDay: false, start: when.start, end: when.end, startDate: ymd(new Date(when.start)), endDate: ymd(new Date(Math.max(Date.parse(when.start), Date.parse(when.end) - 1))) };
+  : { allDay: false, start: when.start, end: when.end, startDate: localDate(new Date(when.start)), endDate: localDate(new Date(Math.max(Date.parse(when.start), Date.parse(when.end) - 1))) };
 
 /** The mirror's events with the changes Google has not answered yet laid over them. */
 export function withPending(events: CalendarEvent[], pending: CalendarPending[], sources: CalendarSource[]): Shown[] {
@@ -87,8 +86,8 @@ export interface Draft {
 
 export function draftOf(event: CalendarEvent): Draft {
   const timed = !event.allDay && !!event.start;
-  const start = timed ? hhmm(event.start!) : "09:00", end = timed ? hhmm(event.end!) : "10:00";
-  const days = timed ? dayDiff(event.startDate, ymd(new Date(event.end!))) : 0;
+  const start = timed ? localTime(event.start!) : "09:00", end = timed ? localTime(event.end!) : "10:00";
+  const days = timed ? dayDiff(event.startDate, localDate(new Date(event.end!))) : 0;
   return {
     event, account: event.account, calendarId: event.calendarId, title: event.title, allDay: !timed, date: event.startDate, endDate: event.endDate,
     start, end, span: days === 1 && end <= start ? 0 : days, location: event.location ?? "", notes: null, notesWere: "",
@@ -142,9 +141,9 @@ export function lanes<E extends CalendarEvent>(events: E[]): Array<{ event: E; l
 
 export const whenText = (event: CalendarEvent) => event.allDay || !event.start
   ? `${event.startDate}${event.endDate !== event.startDate ? ` – ${event.endDate}` : ""} · ${t("cal.allDay")}`
-  : `${parse(event.startDate).toLocaleDateString(intlLocale(), { weekday: "short", month: "short", day: "numeric" })} ${hhmm(event.start)} – ${hhmm(event.end!)}`;
+  : `${parseDay(event.startDate).toLocaleDateString(intlLocale(), { weekday: "short", month: "short", day: "numeric" })} ${localTime(event.start)} – ${localTime(event.end!)}`;
 
-export const dayLabel = (day: string, options: Intl.DateTimeFormatOptions) => parse(day).toLocaleDateString(intlLocale(), options);
+export const dayLabel = (day: string, options: Intl.DateTimeFormatOptions) => parseDay(day).toLocaleDateString(intlLocale(), options);
 
 /** Where a new event may go: the calendars the user may change, their main one first. */
 export const targetsOf = (sources: CalendarSource[]): Target[] => sources.flatMap((source) => source.canWrite

@@ -5,7 +5,7 @@ import { randomBytes } from "node:crypto";
 import { statSync } from "node:fs";
 import { isAbsolute, resolve } from "node:path";
 import { setImmediate as yieldToRequests } from "node:timers/promises";
-import { newId, recordDomainEvent, type Migration, type World } from "@zirma/module-kit";
+import { localDate, newId, recordDomainEvent, type Migration, type World } from "@zirma/module-kit";
 import { findTask, isImageName, linkPage, parsePage, readableBlock, setProperty, taskRef, type ParsedPage } from "./markdown/index.ts";
 import { bornOf, fingerprint, idOf, inZirma, Library, LibraryError, parentOf, safeName, ZIRMA_DIR, type PageFile, type SaveResult } from "./library.ts";
 import type { DeletedPage, HistoryEntry, Material, NotePage, PageDetail, SearchHit } from "./types.ts";
@@ -679,7 +679,7 @@ export function createPage(world: World, library: Library, input: { parent?: str
   if (input.parent && inZirma(input.parent)) throw new LibraryError("bad_name", "Zirma's pages are Zirma's");
   const id = library.freeName(input.parent ?? null, input.title);
   // `body`: words a new page starts with, under the usual properties (a link kept as a note, links-notes.md §3).
-  const text = input.text ?? `---\ncreated: ${new Date().toISOString().slice(0, 10)}\n---\n${input.body ?? ""}`;
+  const text = input.text ?? `---\ncreated: ${localDate()}\n---\n${input.body ?? ""}`;
   library.create(id, text);
   world.tx(() => {
     indexOne(world, library, id);

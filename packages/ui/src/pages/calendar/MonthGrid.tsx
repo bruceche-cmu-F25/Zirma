@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { intlLocale, t } from "../../i18n/index.ts";
-import { parse, hhmm, inGrid, type Shown } from "./model.ts";
+import { parse, inGrid, type Shown } from "./model.ts";
+import { localTime } from "../../time.ts";
 
 const MONTH_HEAD = 32, MONTH_ROW = 22;
 
@@ -45,7 +46,7 @@ export function MonthGrid({ days, month, today, events, known, canAdd, onOpen, o
               {todays.slice(0, fits).map((event) => inGrid(event) ? (
                 <button type="button" key={event.id} className="mo-ev" data-k={event.k} data-declined={event.response === "declined" || undefined}
                   data-pending={event.pending || undefined} data-draft={event.draft || undefined} data-proposed={!!event.proposed || undefined} onClick={() => onOpen(event)}>
-                  <span className="mark" data-k={event.k} /><time>{hhmm(event.start!)}</time><span>{event.title}</span>
+                  <span className="mark" data-k={event.k} /><time>{localTime(event.start!)}</time><span>{event.title}</span>
                 </button>
               ) : (
                 <button type="button" key={event.id} className="ev ev-chip" data-k={event.k} data-declined={event.response === "declined" || undefined}

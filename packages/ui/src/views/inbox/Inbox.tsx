@@ -12,7 +12,8 @@ import { inboxItems, kindColour, kindName, KINDS, outcomeText, type InboxItem, t
 import { when } from "../../shell/Nav.tsx";
 import { Figure } from "../../shell/Figure.tsx";
 import { dragHandle, PHONE, useMedia } from "../../shell/layout.ts";
-import { editionDate, hhmm } from "../../shell/automationText.ts";
+import { editionDate } from "../../shell/automationText.ts";
+import { localTime } from "../../time.ts";
 import "./inbox-reader.css";
 import { intlLocale, t, useLocale } from "../../i18n/index.ts";
 import { snapshotOf } from "../../modules.ts";
@@ -75,7 +76,7 @@ export function Detail({ item, onDone, onOpenConversation, conversationTitle, li
         <h2><Linked text={edition?.name ?? item.title} /></h2>
         <p className="inbox-kind">
           {!edition && item.kind !== "away" && <span className="tag" data-k={kindColour(item.kind)}>{kindName(item.kind)}</span>}
-          <time dateTime={item.at}>{edition ? `${editionDate(item.at)} · ${hhmm(new Date(item.at))}` : when(item.at)}</time>
+          <time dateTime={item.at}>{edition ? `${editionDate(item.at)} · ${localTime(new Date(item.at))}` : when(item.at)}</time>
           {!edition && item.conversationId && conversationTitle && (
             <button type="button" className="link" onClick={() => onOpenConversation(item.conversationId!, item.runId ?? undefined)}>{t("inbox.from", { title: conversationTitle })}</button>
           )}

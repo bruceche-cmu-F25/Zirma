@@ -6,7 +6,8 @@ import type { CalendarEvent } from "@zirma/module-calendar/types";
 import type { TodoOp } from "@zirma/module-todo/types";
 import { t } from "../../i18n/index.ts";
 import { useRun } from "../../shell/useRun.ts";
-import { between, iso, md, span } from "./days.ts";
+import { between, md, span } from "./days.ts";
+import { localDate } from "../../time.ts";
 import { dueLabel, dueTime, notYet, originLong, originOf, originShort, repeatLabel, STALE_DAYS, streakOf, waited, type DayOff, type Item, type OnError, type Origin } from "./model.ts";
 
 /** What the list, the board and today's rail are all given. */
@@ -52,7 +53,7 @@ export function Countdown({ todo, now }: { todo: Item; now: number }) {
   const minutes = (due - now) / 60_000;
   // A day without an hour has no clock to count down to: it only says, once past, how many days late it is.
   if (!todo.at) {
-    const late = todo.due ? between(todo.due, iso(new Date(now))) : 0;
+    const late = todo.due ? between(todo.due, localDate(new Date(now))) : 0;
     return late > 0 ? <span className="left" data-k="now"><i />{t("todo.late", { span: t("todo.span.d", { d: late }) })}</span> : null;
   }
   if (minutes > 1440) return null;

@@ -32,7 +32,7 @@ export { Type, type Static, type TSchema };
  * tables and run internals included, without touching a module. */
 export {
   type World, type Migration, type Locale, type Outbound, type Proposal,
-  recordDomainEvent, changedFields, lastChangesOf, withDefaultActor, newId, localDate,
+  recordDomainEvent, changedFields, lastChangesOf, withDefaultActor, newId, localDate, localTime, localStamp, pad2,
   isArea, unknownArea, areaName, describeAreas,
   userLocale, savedLocale, localeOf, localeTag, acceptLanguage,
   enqueueOutbound, listOutbound,

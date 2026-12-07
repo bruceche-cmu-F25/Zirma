@@ -16,15 +16,13 @@ import type { Clip } from "@zirma/module-links/types";
 import type { MailMessage } from "@zirma/module-mail/types";
 import type { Todo } from "@zirma/module-todo/types";
 import type { Run, StateResponse } from "@zirma/protocol";
-import { automationTitle, hhmm, whenText } from "./automationText.ts";
+import { automationTitle, whenText } from "./automationText.ts";
+import { addDays, localDate, localTime, pad2 } from "../time.ts";
 import { t } from "@zirma/words/dict";
 import { inboxItems, type InboxItem } from "./inbox.ts";
 import { readSections } from "@zirma/words/sections";
 import { snapshotOf } from "../modules.ts";
 
-const pad = (n: number) => String(n).padStart(2, "0");
-const localDate = (ms: number) => { const d = new Date(ms); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
-const plusDay = (date: string, days: number) => { const [y, m, d] = date.split("-").map(Number); return localDate(new Date(y, m - 1, d + days).getTime()); };
 const minuteOf = (ms: number) => { const d = new Date(ms); return d.getHours() * 60 + d.getMinutes(); };
 const toMinute = (at: string) => { const [h, m] = at.split(":").map(Number); return h * 60 + (m || 0); };
 
@@ -113,7 +111,7 @@ export function machineMail(message: Pick<MailMessage, "fromEmail" | "subject" |
 
 function timed(event: CalendarEvent): TodayEvent {
   const startMs = Date.parse(event.start!), endMs = Date.parse(event.end ?? event.start!);
-  return { event, startMs, endMs, at: hhmm(new Date(startMs)), until: hhmm(new Date(endMs)) };
+  return { event, startMs, endMs, at: localTime(new Date(startMs)), until: localTime(new Date(endMs)) };
 }
 
 export function todayModel(state: StateResponse, now: number = Date.now()): TodayModel {
@@ -150,7 +148,7 @@ export function todayModel(state: StateResponse, now: number = Date.now()): Toda
       day: { date: day, rows, allDay: touching.filter((event) => !hasHour(event, day)), loose: todays.filter((todo) => !atHour.includes(todo)).map((todo) => ({ todo, k: areaK(todo.area) })) },
     };
   };
-  const today = dayOf(date), ahead = dayOf(plusDay(date, 1));
+  const today = dayOf(date), ahead = dayOf(addDays(date, 1));
   const { events, current } = today;
   const { rows } = today.day;
   const next = events.find((event) => event.startMs > now);
@@ -278,7 +276,7 @@ export interface TodayLine {
 const LINE_MAIL = 3, LINE_TOMORROW = 3;
 /** Suggested hours: for the first few todos without one, half an hour each, between these hours of the day. */
 const GUESSES = 3, SLOT = 30, GUESS_FROM = 9 * 60, GUESS_TO = 21 * 60;
-const hourText = (minute: number) => `${pad(Math.floor(minute / 60))}:${pad(minute % 60)}`;
+const hourText = (minute: number) => `${pad2(Math.floor(minute / 60))}:${pad2(minute % 60)}`;
 const named = (title: string) => title.trim().toLowerCase();
 
 export function todayLine(model: TodayModel): TodayLine {

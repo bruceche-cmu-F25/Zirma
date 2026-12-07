@@ -1,6 +1,7 @@
 /** When a conversation happened, said quietly (docs/design/notes-agent.md §3.1b): a relative time beside it in a
  * list, and inside it, a time between two turns only where the talk paused. */
 import { intlLocale, t } from "../i18n/index.ts";
+import { localTime } from "../time.ts";
 
 const MINUTE = 60_000, HOUR = 60 * MINUTE;
 /** Two turns this far apart, or on different days, have the time between them. */
@@ -9,7 +10,6 @@ export const PAUSE_MS = HOUR;
 const dayOf = (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
 /** Whole calendar days from that day to today, in local time. */
 const daysBefore = (at: Date, now: Date) => Math.round((dayOf(now) - dayOf(at)) / 86_400_000);
-const clock = (at: Date) => `${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`;
 const date = (at: Date, now: Date) => at.toLocaleDateString(intlLocale(), {
   month: "short", day: "numeric", ...(at.getFullYear() !== now.getFullYear() ? { year: "numeric" } : {}),
 });
@@ -30,13 +30,13 @@ export function ago(iso: string, now: number = Date.now()): string {
 export function turnTime(iso: string, now: number = Date.now()): string {
   const at = new Date(iso), today = new Date(now);
   const days = daysBefore(at, today);
-  if (days <= 0) return clock(at);
-  if (days === 1) return t("time.yesterdayAt", { time: clock(at) });
-  return t("time.dateAt", { date: date(at, today), time: clock(at) });
+  if (days <= 0) return localTime(at);
+  if (days === 1) return t("time.yesterdayAt", { time: localTime(at) });
+  return t("time.dateAt", { date: date(at, today), time: localTime(at) });
 }
 
 /** The exact time of one turn, shown when it is pointed at: "21:43". */
-export const exactTime = (iso: string): string => clock(new Date(iso));
+export const exactTime = (iso: string): string => localTime(new Date(iso));
 
 /** A turn after `before` gets the time over it: the first turn always, a later one after a pause or on another day. */
 export function pausedBefore(before: string | undefined, at: string): boolean {

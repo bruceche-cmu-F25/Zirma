@@ -1,7 +1,8 @@
 /** Events as a list: today's, and a week's days one under another. */
 import { t } from "../../i18n/index.ts";
 import { Icon } from "../../shell/icons.tsx";
-import { dayLabel, hhmm, inGrid, type Shown } from "./model.ts";
+import { dayLabel, inGrid, type Shown } from "./model.ts";
+import { localTime } from "../../time.ts";
 
 function AgendaEvent({ event, time, past, status, onOpen }: {
   event: Shown; time: string; past?: boolean; status?: "current" | "next"; onOpen(event: Shown): void;
@@ -19,8 +20,8 @@ function AgendaEvent({ event, time, past, status, onOpen }: {
 
 export function timeOnDay(event: Shown, day: string) {
   if (event.allDay || !event.start || !event.end) return t("cal.allDay");
-  const start = event.startDate < day ? "00:00" : hhmm(event.start);
-  const end = event.endDate > day || hhmm(event.end) === "00:00" ? "24:00" : hhmm(event.end);
+  const start = event.startDate < day ? "00:00" : localTime(event.start);
+  const end = event.endDate > day || localTime(event.end) === "00:00" ? "24:00" : localTime(event.end);
   return `${start}–${end}`;
 }
 
@@ -60,7 +61,7 @@ export function WeekAgenda({ days, events, today, canPlace, onAdd, onOpen }: {
               {canPlace(day) && <button type="button" className="icon-btn" onClick={() => onAdd(day)} aria-label={t("cal.addOn", { day: dayLabel(day, { month: "short", day: "numeric" }) })}><Icon name="plus" /></button>}
             </h3>
             {todays.length === 0 ? <p className="quiet small">—</p> : todays.map((event) => (
-              <AgendaEvent key={`${event.account}|${event.id}`} event={event} time={inGrid(event) ? hhmm(event.start!) : t("cal.allDay")} onOpen={onOpen} />
+              <AgendaEvent key={`${event.account}|${event.id}`} event={event} time={inGrid(event) ? localTime(event.start!) : t("cal.allDay")} onOpen={onOpen} />
             ))}
           </li>
         );

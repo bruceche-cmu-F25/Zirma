@@ -13,6 +13,7 @@
  * A source is an ordinary `[[link]]`, so the page reads the same in Obsidian. A fact that came from outside the notes
  * (a mail the user said to remember) names where it came from in words: `（来自邮件：机票确认）`. Zirma writes these
  * pages itself, so reading them only has to understand its own format, plus whatever a person may have added. */
+import { localStamp } from "@zirma/module-kit";
 import { plainWords } from "./layer-store.ts";
 
 export interface KeptSource {
@@ -102,8 +103,7 @@ export function localDay(at = new Date()): string {
 
 /** The local time as the page says it was brought up to date: `2026-11-26 08:00`. */
 export function stamp(at = new Date()): string {
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())} ${pad(at.getHours())}:${pad(at.getMinutes())}`;
+  return localStamp(at);
 }
 
 export function composeKept(input: {

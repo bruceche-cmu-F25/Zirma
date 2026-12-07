@@ -43,9 +43,10 @@ export {
   type AwayDigest, type PresenceKind, type PresenceOptions, type PresenceResult,
 } from "./presence.ts";
 export {
-  executeNextRun, createRunDrain, localDate,
+  executeNextRun, createRunDrain,
   type EngineModel, type EnginePort, type EngineRequest, type ExecuteOptions, type ExternalHooks, type RunDrain, type TurnUsage, type LiveUpdate, type RunDoing, type RunProfile, type RunTool, type RunToolContext, type Workspace, type FileChange, type Attachment,
 } from "./executor.ts";
+export { localDate, localTime, localStamp, pad2, type Instant } from "./time.ts";
 export {
   openProposal, sameProposal, getProposal, listOpenProposals, acceptProposal, declineProposal, supersedeProposal, markRevising, amendProposal, expireProposals, ProposalStateError, PROPOSAL_TTL_MS,
   type Proposal, type ProposalState, type ProposalStep,

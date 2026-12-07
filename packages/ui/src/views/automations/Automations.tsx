@@ -3,7 +3,8 @@ import { createPortal } from "react-dom";
 import type { Automation, Run, StateResponse } from "@zirma/protocol";
 import { type AutomationOptions } from "../../api.ts";
 import { useClient } from "../../client.tsx";
-import { automationTitle, hhmm, scheduleText, whenText } from "../../shell/automationText.ts";
+import { automationTitle, scheduleText, whenText } from "../../shell/automationText.ts";
+import { localTime } from "../../time.ts";
 import { AutomationHistory } from "./AutomationHistory.tsx";
 import { errorText } from "../../conversation/receipts.ts";
 import { Icon } from "../../shell/icons.tsx";
@@ -243,7 +244,7 @@ export function Automations({ state, side, onOpenConversation }: { state: StateR
             aria-current={open?.id === automation.id ? "true" : undefined} onClick={() => pick(automation.id)}>
             <span className="st-space"><i className="au-dot" data-k={automation.k} data-failed={failed || undefined} /></span>
             <span className="st-name">{automationTitle(automation)}</span>
-            <span className="st-count au-when">{automation.enabled && automation.nextAt ? hhmm(new Date(automation.nextAt)) : t("auto.off")}</span>
+            <span className="st-count au-when">{automation.enabled && automation.nextAt ? localTime(new Date(automation.nextAt)) : t("auto.off")}</span>
           </button>
         );
       })}

@@ -3,7 +3,8 @@
 import type { ReactNode } from "react";
 import { Linked } from "../../markdown/Linked.tsx";
 import { t } from "../../i18n/index.ts";
-import { addDays, dayWord, hhmm, md, weekdayName } from "./days.ts";
+import { addDays, dayWord, md, weekdayName } from "./days.ts";
+import { localTime } from "../../time.ts";
 import { byDue, byHour, dayGroups, offOn, runsOn, timedOn, type Item } from "./model.ts";
 import { Countdown, Icon, KeepDrop, Lead, Meta, type TodayHeading, type ViewProps } from "./parts.tsx";
 
@@ -70,7 +71,7 @@ export function ByDay({ open, suggested, all, today, now, areas, fresh, leaving,
             <h3>{dayWord(date, today)}</h3>
             <span className="date">{md(date)} {weekdayName(date)}</span>
             {off.map((x) => <span className="ctx" key={x.title}><Icon name="off" />{x.title}</span>)}
-            {busy.length > 0 && <span className="cal-n" title={busy.map((event) => `${hhmm(event.start!)} ${event.title}`).join("\n")}><Icon name="cal" />{t("todo.events", { n: busy.length })}</span>}
+            {busy.length > 0 && <span className="cal-n" title={busy.map((event) => `${localTime(event.start!)} ${event.title}`).join("\n")}><Icon name="cal" />{t("todo.events", { n: busy.length })}</span>}
           </>
         ), (groups.get(date) ?? []).sort(byHour), { today: date === today, empty: date === today ? t("todo.todayClear") : undefined });
       })}
