@@ -1,6 +1,6 @@
 # 链接和笔记打通：收下的链接、视频，放进笔记，变成笔记
 
-> 状态：v0.1（2026-12-07）草稿，**等 Bruce 批准**。起因：Bruce 2026-12-07：「links 里存了很多 links 和视频对吧，要在 notes 里也可以添加然后转化成笔记」。这是两个模块之间的新功能，按 `AGENTS.md` 先写这份。
+> 状态：v0.1（2026-12-07）**Bruce 批准了（「Approve, start LN1」），第 8 节四条都按建议定。** LN1 在 `feat/links-notes`。起因：Bruce 2026-12-07：「links 里存了很多 links 和视频对吧，要在 notes 里也可以添加然后转化成笔记」。这是两个模块之间的新功能，按 `AGENTS.md` 先写这份。
 > 依据：`docs/design/links.md`（4.10「和笔记的关系」：只借样子，以后靠互相引用连起来；L2 读字幕 2026-11-19 说先不做）、`docs/design/notes-interaction.md`（一个加号的清单、网页卡片、方块、原文副本）、`docs/design/module-host.md`（模块之间写成桥）、`docs/ARCHITECTURE.md`（模块不互相 import，`BUILT_ON` 的例外）；代码 `modules/links/src/domain.ts`（`link_items`）、`packages/ui/src/pages/note/`。
 > 标记：**【事实】** 读代码核实过；**【建议】** 本文的提案。
 
