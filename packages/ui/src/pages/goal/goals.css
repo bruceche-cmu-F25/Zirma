@@ -55,10 +55,10 @@
 .gl-st { flex: none; color: var(--muted); font-size: .75rem; line-height: 1.8; }
 .gl-step-body { display: flex; flex-direction: column; gap: 12px; padding: 2px 14px 14px 40px; color: var(--copy); font-size: .9375rem; line-height: 1.65; }
 
-/* The desk, for now: the step at hand. */
-.gl-now { display: flex; flex-direction: column; gap: 10px; padding: 22px 24px; border-radius: 16px; background: var(--raise); box-shadow: 0 0 0 1px var(--line-soft); color: var(--copy); font-size: .9375rem; line-height: 1.65; }
-.gl-now h2 { margin: 0; color: var(--ink); font-size: 1.25rem; font-weight: 650; line-height: 1.35; overflow-wrap: anywhere; }
-.gl-now .gl-acts { margin-top: 4px; }
+/* The desk: the folder's cover, its components in three places (note/widgets/bench.css lays them out). */
+.gl-col.gl-bench { max-width: 1120px; gap: 8px; padding-top: 12px; }
+.gl-bench-top { display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-height: 28px; }
+.gl-bench .nt-editor { min-height: 0; }
 
 /* A new goal: one question. */
 .gl-new { max-width: 620px; padding-top: 12vh; gap: 12px; }
@@ -113,6 +113,5 @@
   .gl-obj { padding: 8px 10px; }
   .gl-part { flex-basis: 188px; }
   .gl-step-body { padding-left: 14px; }
-  .gl-now { padding: 16px; }
   .gl-new { padding-top: 6vh; }
 }
