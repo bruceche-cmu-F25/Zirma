@@ -1,4 +1,5 @@
-# Typecheck, tests and browser tests for every pull request into zirma and every push to it (docs/WORKFLOW.md §6).
+# Typecheck, tests and browser tests for every pull request into zirma and every push to it (docs/WORKFLOW.md §6),
+# side by side: `test`, and `browser` in four parts; `check` gathers them.
 # A pull request that only touches docs/, prototype/ or a Markdown file at the root skips them: `check` is then
 # reported as skipped, which branch protection counts as passed, so it can be merged at once.
 # A pull request that changes migrations.lock.json (a new migration) fails `check` until it has the `reviewed` label,
@@ -44,11 +45,12 @@ jobs:
           if [ "$code" -gt 0 ]; then echo "code=true" >> "$GITHUB_OUTPUT"; else echo "code=false" >> "$GITHUB_OUTPUT"; fi
           if echo "$changed" | grep -qx 'migrations.lock.json'; then echo "migrations=true" >> "$GITHUB_OUTPUT"; else echo "migrations=false" >> "$GITHUB_OUTPUT"; fi
 
-  check:
+  # Typecheck and unit tests, beside the browser tests.
+  test:
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: macos-latest
-    timeout-minutes: 35
+    timeout-minutes: 15
     env:
       # The tests never start Electron; its binary is only needed to package the app.
       ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
@@ -66,11 +68,49 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm run typecheck
       - run: npm test
-      # The interface in headless Chrome (packages/desktop/test/*.e2e.mjs), each file against a throwaway home node or
-      # answers of its own: no model key, no Electron. They launch Google Chrome by channel, which the runner image
-      # ships. Screenshots stay off (SHOTS unset). One file at a time: on the runner's three cores, two Chromes at once
-      # draw frames too slowly for the tests that watch a movement or wait on a layout, and a different one failed
-      # each run. `npm run test:e2e` (all at once) stays the quick run on a Mac.
+
+  # The interface in headless Chrome (packages/desktop/test/*.e2e.mjs), each file against a throwaway home node or
+  # answers of its own: no model key, no Electron. They launch Google Chrome by channel, which the runner image ships.
+  # Screenshots stay off (SHOTS unset). One file at a time on a runner: on its three cores, two Chromes at once draw
+  # frames too slowly for the tests that watch a movement or wait on a layout, and a different one failed each run. So
+  # the files are split over four runners instead (Node's --test-shard: every fourth file), which took one run from
+  # about 16 minutes of browser tests to about 4. `npm run test:e2e` (all at once) stays the quick run on a Mac.
+  browser:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    name: browser (${{ matrix.shard }}/4)
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
       - run: npm run build:ui
-      - run: ZIRMA_SECRETS=file node --test --test-concurrency=1 "packages/desktop/test/*.e2e.mjs"
-        timeout-minutes: 25
+      - run: ZIRMA_SECRETS=file node --test --test-concurrency=1 --test-shard=${{ matrix.shard }}/4 "packages/desktop/test/*.e2e.mjs"
+        timeout-minutes: 15
+
+  # The one result branch protection asks for: passed only when the tests and every part of the browser tests passed.
+  # Skipped (and so passed) only when the pull request touched nothing but docs, as before; a part that failed, was
+  # cancelled or never ran fails it, rather than leaving it skipped.
+  check:
+    needs: [changes, test, browser]
+    if: always() && needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Tests and browser tests passed
+        env:
+          TEST: ${{ needs.test.result }}
+          BROWSER: ${{ needs.browser.result }}
+        run: |
+          echo "test: $TEST, browser: $BROWSER"
+          [ "$TEST" = "success" ] && [ "$BROWSER" = "success" ]

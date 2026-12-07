@@ -46,3 +46,20 @@ test("where a reply stands: waiting on the user, held behind one that is, its wo
   assert.equal(phase(run("interrupted"), undefined, [], false).dot, "failed");
   assert.equal(phase(run("completed"), undefined, [], false).dot, "idle");
 });
+
+test("before its words or a step, the line says what the model is doing", () => {
+  setLocale("en");
+  const at = (doing: Parameters<typeof phase>[4], live?: string) => phase(run("running"), live, [], false, doing).label;
+  assert.equal(at(undefined), "Thinking", "an engine that does not say");
+  assert.equal(at({ kind: "waiting" }), "Waiting for the model");
+  assert.equal(at({ kind: "thinking" }), "Thinking");
+  assert.equal(at({ kind: "tool", label: "Remember about the user" }), "Remember about the user", "a call being written, by its tool");
+  assert.equal(at({ kind: "tool", label: "Remember about the user" }, "Some words"), "Remember about the user", "under words already written");
+  assert.equal(at({ kind: "waiting" }, "Some words"), null, "the words say the rest");
+  assert.equal(at({ kind: "tool", label: "Ask" }), "Thinking", "a question to the user shows by itself, as its step does not");
+  const started = [{ label: "Search notes", about: "", status: "started", command: false }];
+  assert.equal(phase(run("running"), undefined, started, false, { kind: "tool", label: "Remember about the user" }).label, "Search notes", "a running step comes first");
+  setLocale("zh");
+  assert.equal(at({ kind: "waiting" }), "等模型回话");
+  setLocale("en");
+});

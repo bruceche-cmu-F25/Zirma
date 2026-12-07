@@ -220,6 +220,7 @@ export function createWorkerEngine(options: WorkerEngineOptions): WorkerEngine {
           // otherwise a late reply would release the dying worker for the next turn.
           if (worker.child.killed || !("run" in message) || message.run !== run) return;
           if (message.type === "text") request.onText?.(message.text);
+          else if (message.type === "doing") request.onDoing?.(message.doing);
           else if (message.type === "usage") request.onUsage?.(message.usage);
           else if (message.type === "done") finish(() => resolve({ reply: message.reply }));
           else if (message.type === "error") finish(() => reject(Object.assign(new Error(message.message), message.code ? { name: message.code } : {})));

@@ -70,9 +70,10 @@ const PAGES: PageDef[] = [
   },
   ...calendarPages,
   ...todoPages,
+  // Notes leads the modules: the one used most.
+  ...notePages,
   ...mailPages,
   ...linkPages,
-  ...notePages,
   {
     key: "core.automations", get title() { return t("page.automations"); }, icon: "clock", k: "green", group: "modules", side: true,
     summary: (_, state) => {

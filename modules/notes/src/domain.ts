@@ -675,10 +675,11 @@ export function recordStep(world: World, page: string, kind: "create" | "rename"
 }
 
 /** A new page: at the top of the user's layer unless a parent is named, with a name no page there has yet. */
-export function createPage(world: World, library: Library, input: { parent?: string | null; title: string; text?: string; actor?: "user" | "alfred"; why?: string; from?: WrittenFrom }): { id: string } {
+export function createPage(world: World, library: Library, input: { parent?: string | null; title: string; text?: string; body?: string; actor?: "user" | "alfred"; why?: string; from?: WrittenFrom }): { id: string } {
   if (input.parent && inZirma(input.parent)) throw new LibraryError("bad_name", "Zirma's pages are Zirma's");
   const id = library.freeName(input.parent ?? null, input.title);
-  const text = input.text ?? `---\ncreated: ${new Date().toISOString().slice(0, 10)}\n---\n`;
+  // `body`: words a new page starts with, under the usual properties (a link kept as a note, links-notes.md §3).
+  const text = input.text ?? `---\ncreated: ${new Date().toISOString().slice(0, 10)}\n---\n${input.body ?? ""}`;
   library.create(id, text);
   world.tx(() => {
     indexOne(world, library, id);

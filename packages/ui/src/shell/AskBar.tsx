@@ -26,7 +26,7 @@ import { newRequestId } from "../api.ts";
 import { useClient } from "../client.tsx";
 import { Request } from "../conversation/Request.tsx";
 import type { FigureState } from "../entity/tesseract.js";
-import { useLiveText } from "../live.ts";
+import { useLiveDoing, useLiveText } from "../live.ts";
 import { t } from "../i18n/index.ts";
 import { outcomeText } from "./inbox.ts";
 import { ConversationReply } from "../conversation/ConversationReply.tsx";
@@ -34,6 +34,7 @@ import { Markdown } from "../markdown/Markdown.tsx";
 import { describeReceipt, listedReceipts, memoryReceipt } from "../conversation/receipts.ts";
 import { KeptReceipt } from "../conversation/KeptReceipt.tsx";
 import { RunFailure } from "../conversation/RunFailure.tsx";
+import { doingLabel } from "../conversation/turnFacts.ts";
 import { StopRun, stoppableRun } from "../conversation/StopRun.tsx";
 import { MicButton } from "../voice/MicButton.tsx";
 import { AttachChips, useAttachments } from "../conversation/attach.tsx";
@@ -128,6 +129,7 @@ function AskCard({ run, unread, live, doing, receipts, proposal, decided, onOpen
   };
   const where = standing(run);
   const outcome = run.outcome;
+  const modelDoing = useLiveDoing(where === "busy" ? run.id : undefined);
   // A long reply scrolls inside the card, following its end as it is written.
   useEffect(() => { const el = body.current; if (el && where === "busy") el.scrollTop = el.scrollHeight; }, [live, where]);
   return (
@@ -135,7 +137,7 @@ function AskCard({ run, unread, live, doing, receipts, proposal, decided, onOpen
       <p className="ask-asked">{run.goal}</p>
       <div className="ask-body" ref={body} data-notice-item={outcome ? `result:${run.id}` : undefined}>
         {run.request && <Request key={run.request.id} run={run} request={run.request} />}
-        {where === "busy" && !live && <p className="working" role="status"><span className="working-label">{doing ?? t(run.state === "queued" ? "run.queued" : "run.thinking")}</span></p>}
+        {where === "busy" && !live && <p className="working" role="status"><span className="working-label">{doing ?? (run.state === "queued" ? t("run.queued") : doingLabel(modelDoing, undefined))}</span></p>}
         {live && !outcome && <Markdown className="reply-text live" text={live} />}
         {outcome?.reply && <ConversationReply text={outcome.reply} conversationId={run.conversationId} runId={run.id} unread={unread} />}
         <RunFailure run={run} />

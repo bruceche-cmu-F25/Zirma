@@ -23,6 +23,15 @@ const titleOf = (id: string) => id.slice(id.lastIndexOf("/") + 1);
 export const ABOUT: Record<Locale, string> = { zh: "关于你", en: "About you" };
 export const aboutId = (locale: Locale) => `${ZIRMA_DIR}/${ABOUT[locale]}`;
 
+/** The page about the user as it is: the one in the user's language, else the one kept under the other language's
+ * name (made before they changed language), else where it will be made. One page, whichever its name: a change of
+ * language does not start a second one. */
+export function aboutOf(library: Library, locale: Locale): string {
+  const own = aboutId(locale);
+  if (library.read(own)) return own;
+  return (Object.keys(ABOUT) as Locale[]).filter((one) => one !== locale).map(aboutId).find((id) => library.read(id)) ?? own;
+}
+
 /* ── The user's pages, by the names a link or the model gives them ── */
 
 interface Named { id: string; title: string }
@@ -312,9 +321,56 @@ export function ensureAbout(world: World, library: Library, locale: Locale): boo
   return writeKept(world, library, aboutId(locale), null, text, { actor: "alfred", why, extra: { setup: true } }, { lines: 0, unsourced: 0, removed: 0 }).ok;
 }
 
+/** Two pages about the user, one under each language's name (the user changed language, and the page was looked
+ * up by the new language's name only, so a second was made): the other page's lines go onto the one in the user's
+ * language, under the same headings, with their sources; its open questions and the lines the user took off it go
+ * with them; and it goes to the trash, where the user can still find it. Zirma moved it, so it is not a page the user
+ * deleted: the subject is still kept. Left as it is when the page in the user's language was changed outside Zirma.
+ * Questions waiting on a page about the user that is not there go to the one that is. Returns whether pages merged. */
+export function mergeAbout(world: World, library: Library, locale: Locale): boolean {
+  const into = aboutOf(library, locale);
+  const others = (Object.keys(ABOUT) as Locale[]).map(aboutId).filter((id) => id !== into);
+  let merged = false;
+  for (const from of others) {
+    const other = library.read(from);
+    if (other) {
+      const read = library.read(into);
+      if (!read || keptRow(world, into)?.fp !== read.fp) return merged;
+      const page = readKept(read.text);
+      const sections = page.sections.map((section) => ({ heading: section.heading, lines: section.lines.map((line) => ({ text: line.text, sources: line.sources })) }));
+      const lines = [...page.lines];
+      for (const section of readKept(other.text).sections) {
+        const moving = section.lines.filter((line) => !lines.some((there) => alike(there.text, line.text) >= 0.8));
+        if (!moving.length) continue;
+        lines.push(...moving);
+        let place = sections.find((one) => (one.heading ?? "").toLowerCase() === (section.heading ?? "").toLowerCase());
+        if (!place) sections.push(place = { heading: section.heading, lines: [] });
+        place.lines.push(...moving.map((line) => ({ text: line.text, sources: line.sources })));
+      }
+      if (lines.length > page.lines.length) {
+        const text = composeKept({ icon: page.props.icon || "person", sections }, locale);
+        const why = locale === "zh" ? `并进了《${titleOf(from)}》里的 ${lines.length - page.lines.length} 条` : `Brought in ${lines.length - page.lines.length} from “${titleOf(from)}”`;
+        if (!writeKept(world, library, into, read, text, { actor: "alfred", why, extra: { merged: from } }, { lines: 0, unsourced: 0, removed: 0 }).ok) return merged;
+      }
+      const place = library.trash(from);
+      world.tx(() => {
+        dropKept(world, from);
+        indexLibrary(world, library);
+        recordStep(world, from, "delete", { place, merged: into }, { before: other.text }, "alfred");
+      });
+      merged = true;
+    }
+    world.tx(() => {
+      world.db.prepare("UPDATE note_suggestions SET page = ? WHERE page = ? AND state = 'open'").run(into, from);
+      world.db.prepare("UPDATE note_rejects SET page = ? WHERE page = ?").run(into, from);
+    });
+  }
+  return merged;
+}
+
 /** A fact about the user found in their notes goes on the page about them, with the page it came from. */
 export function rememberFromNotes(world: World, library: Library, input: { fact: string; page: string }, locale: Locale): KeepAnswer | { ok: false; reason: "known"; message: string } {
-  const id = aboutId(locale);
+  const id = aboutOf(library, locale);
   const read = library.read(id);
   const page = read ? readKept(read.text) : null;
   if (page?.lines.some((line) => alike(line.text, input.fact) >= 0.8)) return { ok: false, reason: "known", message: "That is already on the page." };
@@ -324,7 +380,7 @@ export function rememberFromNotes(world: World, library: Library, input: { fact:
   }));
   if (!sections.length) sections.push({ heading: null, lines: [] });
   sections[sections.length - 1].lines.push({ text: input.fact, sources: [input.page] });
-  return writePage(world, library, { title: ABOUT[locale], icon: page?.props.icon || "person", sections, why: locale === "zh" ? "记下了一条关于你的事" : "Noted a fact about you" }, locale);
+  return writePage(world, library, { title: titleOf(id), icon: page?.props.icon || "person", sections, why: locale === "zh" ? "记下了一条关于你的事" : "Noted a fact about you" }, locale);
 }
 
 /* ── Suggestions on the user's pages ── */
@@ -401,7 +457,7 @@ export function suggestRemember(world: World, library: Library, input: { fact: s
   const from = oneLine(input.from).slice(0, 120);
   if (!fact || !from) return "Give the fact and where it came from.";
   if (looksSecret(fact)) return SECRET;
-  const id = aboutId(locale);
+  const id = aboutOf(library, locale);
   const read = library.read(id);
   if (read && readKept(read.text).lines.some((line) => alike(line.text, fact) >= 0.8)) return "That is already on the page.";
   if (isRejected(rejectsOf(world, id), fact, [])) return "The user removed that before; leave it.";
@@ -410,7 +466,7 @@ export function suggestRemember(world: World, library: Library, input: { fact: s
   if (before) return before;
   const label = locale === "zh" ? `来自${from}` : `from ${from}`;
   insertSuggestion(world, { page: id, kind: "remember", find: null, replace: fact.slice(0, 300), under: null, reason: label, sources: [{ page: null, label }], key });
-  return `Asked the user whether to remember it: they answer on a line under your reply, or on the page “${ABOUT[locale]}”. It is not remembered until they say yes.`;
+  return `Asked the user whether to remember it: they answer on a line under your reply, or on the page “${titleOf(id)}”. It is not remembered until they say yes.`;
 }
 
 /* ── What the user said themself (memory.md 4.3) ── */
@@ -466,8 +522,8 @@ export function rememberSaid(
     const asked = suggestRemember(world, library, { fact, from }, locale);
     return quote && asked.startsWith("Asked") ? `Those are not the user's own words about this in this conversation, so it is not written straight in. ${asked}` : asked;
   }
-  const name = ABOUT[locale];
-  const id = aboutId(locale);
+  const id = aboutOf(library, locale);
+  const name = titleOf(id);
   if (Object.values(ABOUT).some((one) => isSkipped(world, one))) return `The user removed the page “${name}”: nothing is remembered there.`;
   // The page is made empty first, so taking this fact back takes back a line, not the page.
   if (!library.read(id)) writeKept(world, library, id, null, composeKept({ icon: "person", sections: [] }, locale), { actor: "alfred", why: locale === "zh" ? "放了一张空页，记下关于你的事" : "An empty page for what Zirma learns about you" }, { lines: 0, unsourced: 0, removed: 0 });
@@ -498,10 +554,10 @@ export function forgetFact(world: World, library: Library, input: { fact: string
   // The line as the model copied it may still end with where it came from: the words are what is compared.
   const wanted = splitSources(oneLine(input.fact)).text;
   if (!wanted) return "Say which fact, as the page has it.";
-  const id = aboutId(locale);
+  const id = aboutOf(library, locale);
   const read = library.read(id);
   if (!read) return "There is no such fact: the page about the user is empty.";
-  if (keptRow(world, id)?.fp !== read.fp) return `“${ABOUT[locale]}” was changed outside Zirma; it stays as it is until the user decides.`;
+  if (keptRow(world, id)?.fp !== read.fp) return `“${titleOf(id)}” was changed outside Zirma; it stays as it is until the user decides.`;
   const scored = readKept(read.text).lines.map((line) => ({ line, score: alike(line.text, wanted) })).sort((a, b) => b.score - a.score);
   const found = scored[0];
   if (!found || found.score < 0.6) return "That is not on the page about the user; nothing to forget. Copy the line as the page has it.";
@@ -511,7 +567,7 @@ export function forgetFact(world: World, library: Library, input: { fact: string
   lines.splice(line.at, 1);
   const text = lines.join("\n");
   const saved = library.save(id, read.fp, text);
-  if (!saved.ok) return `“${ABOUT[locale]}” was changed just now; left as it is.`;
+  if (!saved.ok) return `“${titleOf(id)}” was changed just now; left as it is.`;
   world.tx(() => {
     noteKept(world, id, text, saved.fp);
     indexOne(world, library, id);
@@ -604,7 +660,7 @@ export function decideSuggestion(world: World, library: Library, libraryId: stri
       return { ok: true, id: moved.id, entry: entry ?? null };
     }
     case "remember": {
-      const about = aboutId(locale);
+      const about = aboutOf(library, locale);
       const read = library.read(about);
       if (read && keptRow(world, about)?.fp !== read.fp) return { ok: false, reason: "edited" };
       const page = read ? readKept(read.text) : null;
