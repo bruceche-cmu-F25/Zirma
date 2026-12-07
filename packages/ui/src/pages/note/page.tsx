@@ -1,12 +1,19 @@
 /** Notes in the workspace: how its view is named, summed up in a line, and drawn. */
 import { t } from "../../i18n/index.ts";
-import { snapshotOf } from "../../modules.ts";
+import { coverPages, snapshotOf } from "../../modules.ts";
 import { lazyPage } from "../../shell/lazyPage.tsx";
 import { modulePage } from "../../shell/page.ts";
 import type { PickLink } from "./pickLinks.ts";
 
 // The notes page brings its editor (ProseMirror); it loads when notes are first opened.
 const Notes = lazyPage(() => import("./Notes.tsx").then((module) => module.Notes));
+/** The long-term thing whose folder a page is in, with the way to its workbench: the goals keep one folder each
+ * (docs/design/workbench.md §3), and say which in their snapshot. */
+function deskOf(state: { modules: Record<string, unknown> }, folder: string, go: (page: string, item?: string) => void) {
+  const goal = snapshotOf(state, "goal")?.goals.find((one) => one.folder === folder);
+  return goal ? { name: goal.name, open: () => go("goal.home", `${goal.id}/desk`) } : null;
+}
+
 // Its part of Settings (the 笔记 tab), loaded when that tab is first opened.
 const NotesFolder = lazyPage(() => import("./NotesFolder.tsx").then((module) => module.NotesFolder));
 
@@ -32,8 +39,9 @@ export const notePages = [
       const left = (snapshot?.batches ?? []).flatMap((batch) => batch.items ?? []).filter((item) => item.status === "waiting" || item.status === "working" || item.status === "held").length;
       return left || undefined;
     },
-    summary: (snapshot) => {
-      const pages = snapshot?.pages.filter((page) => page.file) ?? [];
+    summary: (snapshot, state) => {
+      const covers = coverPages(state);
+      const pages = snapshot?.pages.filter((page) => page.file && !covers.has(page.id)) ?? [];
       return pages.length ? t("notes.sum", { n: pages.length }) : t("notes.sum.none");
     },
     // The item may end in `#<a to-do on the page>`.
@@ -42,7 +50,7 @@ export const notePages = [
       const page = id ? snapshot?.pages.find((one) => one.id === id && one.file) : undefined;
       return page && { id: page.id, title: page.title };
     },
-    render: ({ snapshot, item, go, side, state, line }) => <Notes snapshot={snapshot} item={item} go={go} side={side} todos={snapshotOf(state, "todo")?.todos} savedLinks={savedLinks(snapshotOf(state, "link"))} runs={state.runs} receipts={state.receipts} proposals={state.proposals} line={line} />,
+    render: ({ snapshot, item, go, side, state, line }) => <Notes snapshot={snapshot} item={item} go={go} side={side} todos={snapshotOf(state, "todo")?.todos} savedLinks={savedLinks(snapshotOf(state, "link"))} covers={coverPages(state)} deskOf={(folder) => deskOf(state, folder, go)} runs={state.runs} receipts={state.receipts} proposals={state.proposals} line={line} />,
     settings: ({ state, local }) => <NotesFolder state={state} local={local} />,
   }),
 ];

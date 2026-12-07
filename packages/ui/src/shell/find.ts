@@ -109,6 +109,8 @@ export interface ContentSources {
   todo?: Pick<TodoSnapshot, "todos">;
   /** Notes are here: they are searched on the home node. */
   notes?: boolean;
+  /** The notes' pages that are a long-term thing's workbench: found on that thing's page, not among the notes. */
+  covers?: ReadonlySet<string>;
   calendar?: Pick<CalendarSnapshot, "events">;
   mail?: Pick<MailSnapshot, "messages">;
   /** Opens a page, and one thing on it where the page can show one (a letter: `<account>|<id>`). */

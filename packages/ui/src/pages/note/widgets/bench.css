@@ -1,0 +1,122 @@
+/* A folder's cover: its components, laid out in three places (docs/design/workbench.md §4.2, §5).
+   Every component lays out by its own width (@container widget), and the cover by the editor's (@container bench),
+   never by the window's: nothing here may overlap at 320px, in Chinese or English. Colours are tokens.css only. */
+
+/* ── A component ── */
+/* Its block's words stay in the page under it, unseen: 「原文」 shows them. */
+.nt-widget > .nt-widget-source { display: none; }
+.nt-widget-face { container: widget / inline-size; }
+
+.bw { position: relative; min-width: 0; border-radius: 14px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line-soft); color: var(--ink); font-size: .875rem; line-height: 1.5; }
+/* The frame is the card the Todos page puts beside its list (todos.css .todo-panel): the same edge, room and label. */
+.bw-head { display: flex; align-items: center; gap: 6px; min-height: 38px; padding: 8px 8px 0 14px; color: var(--muted); font-size: .75rem; font-weight: 500; }
+.bw .bw-head > svg { flex: none; width: 13px; height: 13px; }
+.bw-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bw-body { padding: 4px 14px 14px; }
+.bw[data-size="main"] > .bw-body { min-height: 220px; }
+
+.bw-empty { margin: 2px 0 8px; color: var(--muted); font-size: .8125rem; overflow-wrap: anywhere; }
+.bw-none { display: flex; flex-direction: column; align-items: flex-start; }
+.bw-h { margin: 12px 0 2px; color: var(--muted); font-size: .75rem; font-weight: 500; }
+.bw-add { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; margin: 6px 0 -4px -8px; padding: 0 8px; border-radius: 8px; color: var(--muted); font-size: .8125rem; }
+.bw-add:hover { background: var(--wash); color: var(--ink); }
+.bw .bw-add svg, .bw .bw-none .nt-btn svg { width: 13px; height: 13px; }
+.bw-lite { flex: none; min-height: 26px; padding: 0 8px; border-radius: 8px; color: var(--muted); font-size: .8125rem; white-space: nowrap; }
+.bw-lite:hover { background: var(--wash); color: var(--ink); }
+.bw .nt-btn:disabled { opacity: .5; }
+
+/* ── Doors: each drawn as the notes draw a web address's card (notes.css .nt-card), smaller ── */
+.bw-doors { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.bw-doors[data-main] { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
+.bw-door { display: flex; align-items: center; gap: 10px; width: 100%; min-width: 0; min-height: 48px; padding: 8px 10px; border-radius: 12px; box-shadow: 0 0 0 1px var(--line-soft); color: var(--ink); text-align: left; text-decoration: none; cursor: pointer; }
+.bw-door:hover { box-shadow: 0 0 0 1px var(--line); }
+.bw-door > i { flex: none; display: grid; place-items: center; width: 30px; height: 30px; overflow: hidden; border-radius: 8px; background: var(--wash); color: var(--copy); font: 700 .8125rem/1 var(--sans); font-style: normal; }
+.bw-door > i img { width: 18px; height: 18px; object-fit: contain; }
+.bw .bw-door > i svg { width: 16px; height: 16px; color: var(--copy); }
+.bw-door > span { flex: 1; min-width: 0; display: grid; gap: 1px; line-height: 1.35; }
+.bw-door b { font-size: .875rem; font-weight: 600; overflow-wrap: anywhere; }
+.bw-door small { color: var(--muted); font-size: .75rem; overflow-wrap: anywhere; }
+.bw .bw-door > svg { flex: none; width: 13px; height: 13px; color: var(--muted); }
+/* A door to a page that is no longer there: it leads nowhere, and says so. */
+.bw-door[data-missing] { box-shadow: none; outline: 1px dashed var(--line); outline-offset: -1px; cursor: default; }
+.bw-door[data-missing] b { color: var(--copy); font-weight: 500; }
+
+/* ── To-dos: the todo list's own circle (styles.css .check), in the to-do's area colour, and its row ── */
+.bw-list { list-style: none; margin: 0 -8px; padding: 0; }
+.bw-todo { display: flex; align-items: center; gap: 10px; min-height: 38px; padding: 6px 8px; border-radius: 10px; transition: background-color 600ms var(--ease); }
+.bw-todo:hover { background: var(--wash); transition-duration: 150ms; }
+.bw .check svg { width: 12px; height: 12px; stroke-width: 2.4; }
+.bw .bw-todo > svg { flex: none; width: 14px; height: 14px; margin: 0 3px; color: var(--muted); }
+.bw-title { flex: 1; min-width: 0; color: var(--ink); font-size: .875rem; line-height: 1.45; text-align: left; overflow-wrap: anywhere; }
+.bw[data-size="main"] .bw-title { font-size: .9375rem; }
+button.bw-title { cursor: pointer; }
+.bw-when { flex: none; max-width: 46%; color: var(--muted); font-size: .75rem; text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.bw-late { flex: none; display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px; border-radius: 999px; background: var(--k-fill); color: var(--k-text); font-size: .75rem; font-weight: 500; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.bw-late i { width: 6px; height: 6px; border-radius: 50%; background: var(--k-solid); }
+/* Narrow: when it is due, and who is waited on, go under the words. */
+@container widget (max-width: 320px) {
+  .bw-todo { flex-wrap: wrap; row-gap: 2px; }
+  .bw-todo .bw-title { flex-basis: calc(100% - 30px); }
+  .bw-todo .bw-when, .bw-todo .bw-late, .bw-todo .doing { max-width: none; margin-left: 30px; text-align: left; }
+  .bw-todo .doing + .bw-when, .bw-todo .doing + .bw-late { margin-left: 0; }
+  .bw-todo[data-waits] .bw-lite { margin-left: auto; }
+}
+
+/* ── The quick note: a field like the others (a goal's card, a door's) ── */
+.bw-slip textarea { display: block; width: 100%; min-height: 66px; padding: 9px 12px; border: 0; border-radius: 10px; background: var(--field); box-shadow: 0 0 0 1px var(--line); color: var(--ink); font: inherit; font-size: .875rem; line-height: 1.5; resize: vertical; }
+.bw[data-size="main"] .bw-slip textarea { font-size: .9375rem; }
+.bw-slip textarea::placeholder { color: var(--muted); }
+.bw-slip textarea:focus { outline: none; box-shadow: 0 0 0 2px var(--alf); }
+.bw-slip-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; margin-top: 8px; }
+.bw-slip-row .bw-lite { margin-left: -8px; }
+.bw-last { display: grid; gap: 2px; margin: 12px 0 0; color: var(--copy); font-size: .8125rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.bw-last > span { color: var(--muted); font-size: .75rem; font-weight: 500; }
+
+/* ── A card over the page: a door put on, a to-do added ── */
+.bw-card { gap: 12px; padding: 18px; font-size: .875rem; }
+.bw-card-title { margin: 0; color: var(--ink); font-size: .9375rem; font-weight: 600; overflow-wrap: anywhere; }
+.bw-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.bw-field > span { color: var(--muted); font-size: .75rem; font-weight: 600; }
+.bw-field input { width: 100%; min-width: 0; padding: 9px 12px; border: 0; border-radius: 10px; background: var(--field); box-shadow: 0 0 0 1px var(--line); color: var(--ink); font: inherit; font-size: .9375rem; }
+.bw-field input:focus { outline: none; box-shadow: 0 0 0 2px var(--alf); }
+.bw-field input[aria-invalid="true"] { box-shadow: 0 0 0 2px var(--now); }
+.bw-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: -4px; }
+.bw-chips .chip { height: auto; min-height: 28px; padding: 3px 11px; text-align: left; overflow-wrap: anywhere; }
+.bw-problem { margin: 0; color: var(--now); font-size: .8125rem; overflow-wrap: anywhere; }
+.bw-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.bw-card .nt-btn:disabled { opacity: .5; }
+
+/* ── A cover: one strip, one main component, a column of small ones (§4.2) ── */
+.nt-editor[data-mode="bench"] { container: bench / inline-size; min-height: 0; }
+.nt-doc[data-bench] { display: grid; grid-template-columns: minmax(0, 1fr) 304px; grid-template-rows: var(--bench-rows); column-gap: 14px; align-items: start; min-height: 0; padding-bottom: 40px; white-space: normal; }
+.nt-doc[data-bench] > * { min-width: 0; grid-column: 1 / -1; }
+/* The page's own words stand above the bench, as its note; an empty line takes no room. */
+.nt-doc[data-bench] > [data-place="words"] { order: 0; white-space: pre-wrap; color: var(--copy); font-size: .9375rem; }
+.nt-doc[data-bench] > [data-blank] { display: none; }
+.nt-doc[data-bench] > .nt-widget { margin: 0 0 12px; }
+.nt-doc[data-bench] > [data-place="strip"] { order: 1; margin-bottom: 14px; }
+/* The main component stands beside the column for as many rows as the column has, and one more, which is as tall as
+   the main component still needs: the small ones stay together at the top (view.ts `benchPlugin`). */
+.nt-doc[data-bench] > [data-place="main"] { order: 2; grid-column: 1; grid-row: span var(--bench-span); }
+.nt-doc[data-bench] > [data-place="small"], .nt-doc[data-bench] > .nt-bench-more { order: 3; grid-column: 2; }
+.nt-doc[data-bench] > [data-folded] { display: none; }
+.nt-bench-more { justify-self: start; min-height: 28px; padding: 0 10px; border-radius: 8px; color: var(--muted); font-size: .75rem; }
+.nt-bench-more:hover { background: var(--wash); color: var(--ink); }
+/* Narrower: the strip, the main component, then the small ones two abreast. */
+@container bench (max-width: 860px) {
+  .nt-doc[data-bench] { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: none; }
+  .nt-doc[data-bench] > [data-place="main"] { grid-column: 1 / -1; grid-row: auto; }
+  .nt-doc[data-bench] > [data-place="small"], .nt-doc[data-bench] > .nt-bench-more { grid-column: auto; }
+}
+/* Narrow: one column, from top to bottom. */
+@container bench (max-width: 560px) {
+  .nt-doc[data-bench] { grid-template-columns: minmax(0, 1fr); }
+  .bw[data-size="main"] > .bw-body { min-height: 0; }
+}
+
+/* 「原文」, over a goal's desk: a chip, as the controls over the Todos page are (styles.css .chip). */
+.chip.bench-as { flex: none; }
+.chip.bench-as svg { width: 14px; height: 14px; }
+.chip.bench-as[aria-pressed="true"] { background: var(--wash); color: var(--ink); }
+
+@media (prefers-reduced-motion: reduce) { .bw-todo { transition: none; } }

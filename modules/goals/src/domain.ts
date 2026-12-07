@@ -4,7 +4,7 @@
 import { readdirSync } from "node:fs";
 import { localDate, newId, recordDomainEvent, type Migration, type World } from "@zirma/module-kit";
 import { createPage, flipHistory, type Library, LibraryError, listHistory, movePage, safeName, savePage, trashPage } from "@zirma/module-notes";
-import { setProperty } from "@zirma/module-notes/markdown";
+import { BENCH_NAMES, benchText, newWidget, setProperty } from "@zirma/module-notes/markdown";
 import { freeStepId, isDate, readGoal, readOutline, withStepId, writeGoal, type Outline } from "./format.ts";
 import type { GoalDetail, GoalPages, GoalStage, GoalSummary } from "./types.ts";
 
@@ -58,15 +58,15 @@ CREATE TABLE goal_tidy (
 }];
 
 /** What a goal's folder and files are called when Zirma makes them, in the user's language. A folder made in the
- * other language (or by hand) is read the same. */
+ * other language (or by hand) is read the same. `bench` is the folder's cover, its workbench (workbench.md §4.1);
+ * `jots` is the page its quick notes go to. */
 const NAMES = {
-  zh: { root: "目标", goal: "目标", picture: "世界观", route: "路线", now: "近况", bench: "工作台", why: "我为什么要它" },
-  en: { root: "Goals", goal: "Goal", picture: "Big picture", route: "Route", now: "Now", bench: "Workbench", why: "Why I want it" },
+  zh: { root: "目标", goal: "目标", picture: "世界观", route: "路线", now: "近况", bench: BENCH_NAMES.zh, jots: "速记", why: "我为什么要它" },
+  en: { root: "Goals", goal: "Goal", picture: "Big picture", route: "Route", now: "Now", bench: BENCH_NAMES.en, jots: "Quick notes", why: "Why I want it" },
 } as const;
 export type Lang = keyof typeof NAMES;
 const LANGS = Object.keys(NAMES) as Lang[];
-/** `now` is the note Zirma keeps (tidy.ts); `bench` is the folder's cover page, the workbench
- * (docs/design/workbench.md §4.1). */
+/** `now` is the note Zirma keeps (tidy.ts). */
 type Kind = "goal" | "picture" | "route" | "now" | "bench";
 /** Other names a page of a kind is read by. The route is also "the plan", the user's own word for it
  * (docs/design/workbench.md §14, row 12): `路线.md` and `计划.md` are one kind of page. */
@@ -74,6 +74,14 @@ const ALSO: Record<Lang, Partial<Record<Kind, readonly string[]>>> = {
   zh: { route: ["计划"] },
   en: { route: ["Plan"] },
 };
+
+/** The cover a goal's folder starts with (workbench.md §11, W1): its to-dos as the main component, then its doors
+ * and a quick note. A sample, not a rule: the page is the user's, to change or to empty. */
+export function starterBench(lang: Lang): string {
+  return benchText([newWidget("todos", { size: "main" }), newWidget("doors"), newWidget("note", { props: { page: NAMES[lang].jots } })]);
+}
+/** A new cover page's file: the day it was made, then the starting components. */
+const benchPage = (lang: Lang) => `---\ncreated: ${localDate()}\n---\n${starterBench(lang)}`;
 
 export class GoalError extends Error {
   override name = "GoalError";
@@ -197,7 +205,7 @@ function summary(world: World, row: Record<string, unknown>): GoalSummary {
   const stages = (JSON.parse(row.stages as string) as Array<{ title: string; steps: Array<{ key: string; title: string }> }>)
     .map((stage): GoalStage => ({ title: stage.title, steps: stage.steps.map((step) => ({ ...step, done: done.has(step.key) })) }));
   return {
-    id: row.id as string, name: row.name as string, sentence: row.sentence as string, deadline: row.deadline as string | null, pace: row.pace as number | null,
+    id: row.id as string, name: row.name as string, folder: row.folder as string, sentence: row.sentence as string, deadline: row.deadline as string | null, pace: row.pace as number | null,
     parts: row.parts as number, topics: row.topics as number, stages,
   };
 }
@@ -213,19 +221,21 @@ function rowOf(world: World, id: string): Record<string, unknown> {
   return row;
 }
 
-const pagesOf = (row: Record<string, unknown>): GoalPages => ({
+/** A goal's pages as the index has them. Its cover is not indexed: it is looked for when the goal is read. */
+export type IndexedPages = Omit<GoalPages, "bench">;
+const pagesOf = (row: Record<string, unknown>): IndexedPages => ({
   folder: row.folder as string, goal: row.goal_page as string, picture: row.picture_page as string | null, route: row.route_page as string | null,
 });
 
 /** Where a goal's folder and pages are, as the index last read them: none of its files is opened. */
-export function goalPages(world: World, id: string): GoalPages {
+export function goalPages(world: World, id: string): IndexedPages {
   return pagesOf(rowOf(world, id));
 }
 
 /** One goal as its files say it now (not as the index last read them): a page that was just edited shows at once. */
 export function goalDetail(world: World, library: Library, id: string): GoalDetail {
   const row = rowOf(world, id);
-  const pages = pagesOf(row);
+  const pages: GoalPages = { ...pagesOf(row), bench: findPage(library, row.folder as string, "bench")?.id ?? null };
   const goal = library.read(pages.goal);
   if (!goal) throw new GoalError("not_found", "The goal's file is gone");
   const file = readGoal(goal.text);
@@ -239,7 +249,7 @@ export function goalDetail(world: World, library: Library, id: string): GoalDeta
   }));
   const board = pictureOutline.parts.filter((part) => part.items.length);
   return {
-    id, name: row.name as string, sentence: file.sentence, why: file.why, deadline: file.deadline, pace: file.pace,
+    id, name: row.name as string, folder: pages.folder, sentence: file.sentence, why: file.why, deadline: file.deadline, pace: file.pace,
     parts: board.length, topics: board.reduce((sum, part) => sum + part.items.length, 0),
     stages: stages.map((stage) => ({ title: stage.title, steps: stage.steps.map(({ key, title, done: isDone }) => ({ key, title, done: isDone })) })),
     pages,
@@ -264,7 +274,7 @@ export function nameFrom(sentence: string, most = 28): string {
   return whole.trim() || "Goal";
 }
 
-/** A new goal: its folder, with the goal's own file, an empty big picture and an empty route. */
+/** A new goal: its folder, with the goal's own file, an empty big picture, an empty route, and its cover. */
 export function createGoal(world: World, library: Library, lang: Lang, input: { sentence: string; name?: string }): { id: string } {
   const sentence = input.sentence.trim().replace(/\s*\n\s*/g, " ");
   if (!sentence) throw new GoalError("bad_input", "A goal needs its sentence");
@@ -275,6 +285,7 @@ export function createGoal(world: World, library: Library, lang: Lang, input: { 
   createPage(world, library, { parent: folder, title: names.goal, text });
   createPage(world, library, { parent: folder, title: names.picture });
   createPage(world, library, { parent: folder, title: names.route });
+  createPage(world, library, { parent: folder, title: names.bench, text: benchPage(lang) });
   world.tx(() => recordDomainEvent(world, { kind: "goal.created", subject: `goal:${id}`, payload: { id } }));
   indexGoals(world, library);
   return { id };
@@ -313,13 +324,14 @@ export function updateGoal(world: World, library: Library, libraryId: string, la
   return { ok: true };
 }
 
-/** The big picture's or the route's page, made if the folder does not have it yet (a folder made by hand). */
-export function ensurePage(world: World, library: Library, lang: Lang, id: string, which: "picture" | "route"): { page: string } {
+/** The big picture's, the route's or the cover's page, made if the folder does not have it yet (a folder made by
+ * hand, or before goals had covers). */
+export function ensurePage(world: World, library: Library, lang: Lang, id: string, which: "picture" | "route" | "bench"): { page: string } {
   const row = rowOf(world, id);
   const folder = row.folder as string;
   const found = findPage(library, folder, which);
   if (found) return { page: found.id };
-  const made = createPage(world, library, { parent: folder, title: NAMES[lang][which] });
+  const made = createPage(world, library, { parent: folder, title: NAMES[lang][which], ...(which === "bench" ? { text: benchPage(lang) } : {}) });
   indexGoals(world, library);
   return { page: made.id };
 }

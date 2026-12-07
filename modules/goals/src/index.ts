@@ -1,9 +1,10 @@
 /** The goals module (docs/design/goals.md): a long-term goal the user defines, in one place. G1: a goal is a folder
  * in the notes with three pages (the goal, its big picture, its route); the pages are read by their headings, and
  * written by hand in the notes' own editor. A goal's work is things the user already has (todos, automations) put
- * on it by their refs, and read back by whose hands each is in (hands.ts, docs/design/one-place.md §2). One thing
- * here asks a model: the short note kept in each goal's folder, written again after the goal has been left alone
- * (tidy.ts, docs/design/one-place.md §4.1).
+ * on it by their refs, and read back by whose hands each is in (hands.ts, docs/design/one-place.md §2). The folder's
+ * cover is its workbench (docs/design/workbench.md §4; W1): one more page of the notes, 工作台, whose `zirma` blocks
+ * the notes' editor draws as components. One thing here asks a model: the short note kept in each goal's folder,
+ * written again after the goal has been left alone (tidy.ts, docs/design/one-place.md §4.1).
  *
  * The module holds no goal of its own: every goal, its words, its deadline and its steps are the user's. */
 import { defineModule, defineOp, defineQuery, defineTool, PartError, Type, userLocale, type World, type ZirmaModule } from "@zirma/module-kit";
@@ -15,7 +16,7 @@ import type { GoalsSnapshot } from "./types.ts";
 
 export * from "./types.ts";
 export * from "./format.ts";
-export { createGoal, goalDetail, indexGoals, listGoals, nameFrom, removeGoal, restoreGoal, setStep, updateGoal, GoalError } from "./domain.ts";
+export { createGoal, goalDetail, indexGoals, listGoals, nameFrom, removeGoal, restoreGoal, setStep, starterBench, updateGoal, GoalError } from "./domain.ts";
 export { attachPart, detachPart, findGoal, handsOf, type GoalTodos, type TodoLike } from "./hands.ts";
 export { askTidy, composeNote, noteProblems, pickNext, tidyBooks, tidyDue, tidyInstructions, TIDY_QUIET_MS, TIDIES_A_DAY, type NoteInput, type TidyBooks, type TidyDeps } from "./tidy.ts";
 
@@ -91,9 +92,10 @@ export function createGoalsModule(options: GoalsOptions): ZirmaModule {
         },
       }),
       defineOp({
-        // The page to write the big picture or the route in, made if the goal's folder does not have it.
+        // The page to write the big picture or the route in, or the folder's cover (its workbench), made if the
+        // goal's folder does not have it.
         name: "goal.page",
-        input: Type.Object({ id: GoalId, which: Type.Union([Type.Literal("picture"), Type.Literal("route")]) }),
+        input: Type.Object({ id: GoalId, which: Type.Union([Type.Literal("picture"), Type.Literal("route"), Type.Literal("bench")]) }),
         run: (world, input) => {
           try { return ensurePage(world, notes(world).library, lang(world), input.id, input.which); } catch (error) { return refused(error); }
         },

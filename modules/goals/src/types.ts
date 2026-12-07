@@ -21,6 +21,8 @@ export interface GoalSummary {
   id: string;
   /** The folder's name: a short handle the user can change. */
   name: string;
+  /** The folder itself, as a path in the notes (`目标/学机器学习`): a page in it belongs to this goal. */
+  folder: string;
   /** The goal in the user's own words. Zirma never rewrites it. */
   sentence: string;
   /** `YYYY-MM-DD`, the user's; null while they have not set one. */
@@ -43,6 +45,8 @@ export interface GoalPages {
   goal: string;
   picture: string | null;
   route: string | null;
+  /** The folder's cover, its workbench (docs/design/workbench.md §4.1): null while the folder has none. */
+  bench: string | null;
 }
 
 /** The big picture as its file says it: what comes before the first part is the whole thing explained; a part is a
