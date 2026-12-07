@@ -8,11 +8,11 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { CORE_MIGRATIONS, openWorld, type World } from "@zirma/core";
-import { invokeOp, jobProfiles, runQuery, runTools } from "@zirma/module-kit";
+import { acceptProposal, CORE_MIGRATIONS, declineProposal, listOpenProposals, openWorld, type World } from "@zirma/core";
+import { applyStep, invokeOp, jobProfiles, runQuery, runTools } from "@zirma/module-kit";
 import {
   ABOUT_MAX, aboutForRun,
-  aboutId, askCompile, compileDue, compileStarted, createNotesModule, decideSuggestion, flipHistory, indexLibrary, keepPage, listHistory, openSuggestions,
+  aboutId, askCompile, compileDue, compileStarted, createNotesModule, flipHistory, indexLibrary, keepPage, listHistory, openSuggestions,
   pruneSources, readKept, rejectLine, adoptPage, returnPage, setCompile, compileState, suggestEdit, suggestMove, suggestRemember, trashPage, ZIRMA_DIR,
   type NotesSnapshot, type PageDetail,
 } from "../src/index.ts";
@@ -180,39 +180,45 @@ test("a page of the user's gone: Zirma's lines that came only from it go, the ot
   assert.equal(listHistory(world, `${ZIRMA_DIR}/咖啡`)[0].summary, "《周末想试的》不在了，去掉了出处");
 });
 
-test("suggestions wait for a yes, do exactly what they showed, and a no is not asked again", () => {
-  const { world, library, file, op, page, module } = setup();
+test("the tidying's changes are quiet proposals: they wait a month for a yes, do exactly what they showed, and a no is not asked again", () => {
+  const { world, library, file, module } = setup();
+  const accept = (id: string) => acceptProposal(world, id, (step) => { applyStep(world, [module], step); });
   assert.match(suggestEdit(world, library, { page: "手冲/V60 参数", find: "水温 95 度", replace: "x", reason: "r", sources: [] }), /not in the page/);
   assert.match(suggestEdit(world, library, { page: "V60 参数", find: "水温 92 度", replace: "水温 92–94 度", reason: "《周末想试的》写的是 94 度", sources: ["周末想试的"] }), /Suggested/);
-  const [waiting] = page("手冲/V60 参数").suggestions!;
-  assert.deepEqual(waiting.sources, [{ page: "周末想试的", label: "周末想试的" }]);
+  const [waiting] = listOpenProposals(world);
+  assert.equal(waiting.summary, "《周末想试的》写的是 94 度（依据《周末想试的》）");
+  assert.equal(waiting.steps[0].op, "note.edit");
+  const days = (Date.parse(waiting.expiresAt) - Date.parse(waiting.createdAt)) / 86_400_000;
+  assert.ok(days > 29 && days < 31, "it waits a month");
+  assert.equal(world.db.prepare("SELECT count(*) AS n FROM core_notices WHERE json_extract(payload, '$.proposalId') = ?").get(waiting.id)?.n, 0, "no notice: it waits on the page");
+  assert.equal(waiting.quiet, true, "not among what waits for the user");
   assert.match(suggestEdit(world, library, { page: "V60 参数", find: "水温 92 度", replace: "水温 92–94 度", reason: "again", sources: [] }), /already waiting/);
-  const yes = op("note.suggestion", { id: waiting.id, accept: true });
-  assert.equal(yes.ok, true);
+  accept(waiting.id);
   assert.equal(file("手冲/V60 参数"), "粉水比 1:15，水温 92–94 度。\n");
   const [entry] = listHistory(world, "手冲/V60 参数");
-  assert.equal(entry.summary, "suggestion.accepted");
+  assert.equal(entry.summary, "proposal.accepted");
   assert.equal(entry.actor, "user");
+  assert.match(suggestEdit(world, library, { page: "V60 参数", find: "水温 92 度", replace: "水温 92–94 度", reason: "again", sources: [] }), /not in the page|already took/);
   // A no is remembered.
   suggestMove(world, { page: "周末想试的", under: "手冲", reason: "讲的都是手冲" });
-  const move = openSuggestions(world, library, "周末想试的")[0];
-  assert.equal(op("note.suggestion", { id: move.id, accept: false }).ok, true);
+  const [move] = listOpenProposals(world);
+  declineProposal(world, move.id);
   assert.match(suggestMove(world, { page: "周末想试的", under: "手冲", reason: "再问一次" }), /said no/);
-  // A suggestion whose words are gone no longer fits: not shown, and a yes writes nothing.
+  // A change whose words are gone no longer fits: a yes writes nothing.
   suggestEdit(world, library, { page: "手冲", find: "周末在家", replace: "每个周末在家", reason: "r", sources: [] });
-  const stale = openSuggestions(world, library, "手冲")[0];
+  const [stale] = listOpenProposals(world);
   writeFileSync(join(library.root, "手冲.md"), "全改了。\n");
   indexLibrary(world, library);
-  assert.equal(openSuggestions(world, library, "手冲").length, 0);
-  assert.equal(decideSuggestion(world, library, module.library(world).id, stale.id, true, "zh").ok, false);
+  assert.notEqual(accept(stale.id).state, "executed");
   assert.equal(file("手冲"), "全改了。\n");
 });
 
 test("a move suggestion taken moves the page; the about-you page gets facts from notes directly and from mail only on a yes", () => {
   const { world, library, file, op, module } = setup();
   suggestMove(world, { page: "周末想试的", under: "手冲", reason: "讲的都是手冲" });
-  const move = openSuggestions(world, library)[0];
-  assert.equal(op("note.suggestion", { id: move.id, accept: true }).id, "手冲/周末想试的");
+  const [move] = listOpenProposals(world);
+  acceptProposal(world, move.id, (step) => { applyStep(world, [module], step); });
+  assert.ok(existsSync(join(library.root, "手冲", "周末想试的.md")));
   // From the notes: written in, with the page.
   const tools = jobProfiles(world, [module])["note-compile"].tools;
   const remember = tools.find((tool) => tool.name === "note_remember")!;

@@ -53,6 +53,8 @@ export interface Proposal {
   stale?: boolean;
   /** Derived, for open proposals: the user asked for a change and this run is writing the new version. */
   revising?: { runId: string; request: string };
+  /** It waits only where its module shows it (a note's page), not among what waits for the user; no notice was made. */
+  quiet?: true;
 }
 
 export class ProposalStateError extends Error {
@@ -73,6 +75,7 @@ function load(db: DatabaseSync, id: string): Proposal {
     runId: row.run_id as string | null, conversationId: row.conversation_id as string | null,
     createdAt: row.created_at as string, updatedAt: row.updated_at as string, expiresAt: row.expires_at as string,
     decidedAt: row.decided_at as string | null, outcome: row.outcome ? JSON.parse(row.outcome as string) : null,
+    ...(row.quiet === 1 ? { quiet: true as const } : {}),
   };
 }
 
@@ -133,10 +136,31 @@ export function expireProposals(world: World, now: number = Date.now()): number 
  * `replaces`: it is a corrected version of what was proposed earlier in the same conversation ("make it 3 to 4"), so
  * the proposals earlier runs there left open are superseded: the user is never left two versions to choose from.
  * `replaced` lists them. */
+/** The longest and shortest a proposal may be given to wait (`ttlMs`): one found by a background task may wait longer
+ * than the week a reply's does, since the user may not look at it this week. */
+const TTL_MIN_MS = 24 * 60 * 60 * 1000, TTL_MAX_MS = 90 * 24 * 60 * 60 * 1000;
+
+/** Where an earlier proposal of the same change (the same `key`) stands: still waiting, said no to, or carried out.
+ * Null when there was none, or it ended otherwise (expired, failed, stale, replaced): then it may be made again. */
+export function sameProposal(world: World, key: string, now: number = Date.now()): "open" | "declined" | "executed" | null {
+  const row = world.db.prepare(`SELECT state FROM core_proposals WHERE key = ? AND (state IN ('declined', 'executed') OR (state = 'open' AND expires_at > ?))
+    ORDER BY created_at DESC, rowid DESC LIMIT 1`).get(key, iso(now));
+  return (row?.state as "open" | "declined" | "executed" | undefined) ?? null;
+}
+
 export function openProposal(world: World, input: {
   title: string; summary: string; steps: ProposalStep[]; subjects?: string[]; conversationId?: string | null; replaces?: boolean; now?: number;
+  /** The same change as far as the module that makes it is concerned (sameProposal). */
+  key?: string;
+  /** How long it waits for the user; a week when not said (PROPOSAL_TTL_MS), at least a day, at most 90. */
+  ttlMs?: number;
+  /** False: quiet. No notice is made for it (attention.md), and it is not among what waits for the user: it waits only
+   * where its module shows it (a note's page). */
+  notice?: boolean;
 }): Proposal & { replaced?: string[] } {
   const now = input.now ?? Date.now();
+  const ttl = input.ttlMs === undefined ? PROPOSAL_TTL_MS : Math.min(TTL_MAX_MS, Math.max(TTL_MIN_MS, input.ttlMs));
+  if (input.key !== undefined && (!input.key || input.key.length > 300)) throw new Error("key must be 1–300 characters");
   const title = input.title.trim(), summary = input.summary.trim();
   if (!title || title.length > 200) throw new Error("title must be 1–200 characters");
   if (summary.length > 2000) throw new Error("summary is too long");
@@ -161,12 +185,12 @@ export function openProposal(world: World, input: {
       kind: "proposal.opened", subject: `proposal:${id}`, now,
       payload: { proposalId: id, title, steps: input.steps.map((step) => step.preview.slice(0, 200)) },
     });
-    db.prepare(`INSERT INTO core_proposals (id, state, title, summary, steps, subjects, opened_seq, run_id, conversation_id, created_at, updated_at, expires_at)
-      VALUES (?, 'open', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+    db.prepare(`INSERT INTO core_proposals (id, state, title, summary, steps, subjects, opened_seq, run_id, conversation_id, created_at, updated_at, expires_at, key, quiet)
+      VALUES (?, 'open', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
       id, title, summary, JSON.stringify(input.steps), JSON.stringify([...new Set(input.subjects ?? [])]), opened.seq,
-      runId, input.conversationId ?? null, iso(now), iso(now), iso(now + PROPOSAL_TTL_MS),
+      runId, input.conversationId ?? null, iso(now), iso(now), iso(now + ttl), input.key ?? null, input.notice === false ? 1 : 0,
     );
-    createNotice(db, { eventSeq: opened.seq, kind: "proposal", now, payload: { proposalId: id, title, conversationId: input.conversationId ?? null, runId } });
+    if (input.notice !== false) createNotice(db, { eventSeq: opened.seq, kind: "proposal", now, payload: { proposalId: id, title, conversationId: input.conversationId ?? null, runId } });
     return { ...load(db, id), ...(replaced.length ? { replaced } : {}) };
   });
 }

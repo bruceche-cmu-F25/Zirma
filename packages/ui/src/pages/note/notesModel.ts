@@ -136,6 +136,20 @@ export function proposedPages(proposals: readonly Proposal[]): string[] {
   }));
 }
 
+/** Moving this page, proposed (by the notes' tidying, docs/design/notes-suggestions.md S2, or in a conversation): drawn
+ * at the page's top as a suggested move is, a yes or no to it being the proposal's own. */
+export function proposedMoves(proposals: readonly Proposal[], detail: PageDetail): Suggestion[] {
+  if (detail.zirma) return [];
+  return proposals.flatMap((proposal): Suggestion[] => {
+    if (proposal.state !== "open" || proposal.stale || proposal.revising || proposal.steps.length !== 1) return [];
+    const [step] = proposal.steps;
+    const input = step.op === "note.move" ? step.input as { id?: string; parent?: string | null; title?: string } : null;
+    // Only a move: a rename is said in the conversation it was asked in.
+    if (input?.id !== detail.id || input.parent === undefined || input.title) return [];
+    return [{ id: `${PROPOSAL}${proposal.id}`, page: detail.id, kind: "move", find: null, replace: null, under: input.parent ?? "", reason: proposal.summary || proposal.title, sources: [], at: proposal.createdAt }];
+  });
+}
+
 /** Changes to this page proposed in a conversation (`note_edit`, asked about selected words most often), drawn where
  * their words are as the suggestions are. One proposal may change a few places: each is drawn, and a yes or no to one
  * is to all of them. None on the assistant's own pages. */

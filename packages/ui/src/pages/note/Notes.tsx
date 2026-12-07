@@ -42,7 +42,7 @@ import { isEditable } from "../../editable.ts";
 import { useOpAnswer } from "../../shell/useOpAnswer.ts";
 import { HistoryPanel, usePageHistory } from "./History.tsx";
 import { NotesSide, type TreeDrag } from "./NoteTree.tsx";
-import { besideOf, byTime, dropPlan, linkTarget, pageAbove, pagesAbove, proposalOf, proposedEdits, proposedPages, putWhy, undoWhy } from "./notesModel.ts";
+import { besideOf, byTime, dropPlan, linkTarget, pageAbove, pagesAbove, proposalOf, proposedEdits, proposedMoves, proposedPages, putWhy, undoWhy } from "./notesModel.ts";
 import { PageFoot } from "./PageFoot.tsx";
 import { PageMenu, type PageMenuOpen } from "./PageMenu.tsx";
 import { Recent } from "./Recent.tsx";
@@ -634,6 +634,12 @@ export function Notes({ snapshot, item: asked, go, side, todos, covers, deskOf, 
             for (const entry of [...entries].reverse()) await op("note.undo", { entry });
             if (detail) await quietly(reload(detail.id), "refresh");
           }) } : {}) });
+          // A move said yes to: the page is now under the other one, by its own name there; the window goes with it.
+          if (suggestion.kind === "move" && detail) {
+            const name = detail.id.split("/").pop()!;
+            openNew(suggestion.under ? `${suggestion.under}/${name}` : name);
+            return;
+          }
         }
       } catch (error) {
         if (failureKind(error) === "refused") tell.say({ text: t("notes.sug.stale") });
@@ -868,7 +874,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, covers, deskOf, 
               {!detail.zirma && batchHere && batchLine(batchHere)}
               {connect.status}
               {!detail.zirma && tidyLine}
-              {!detail.zirma && (detail.suggestions ?? []).filter((one) => one.kind === "move").map((one) => (
+              {!detail.zirma && [...(detail.suggestions ?? []).filter((one) => one.kind === "move"), ...proposedMoves(proposals ?? [], detail)].map((one) => (
                 <div key={one.id} className="nt-sug nt-sug-card nt-sug-move" role="group" aria-label={t("notes.sug.label")}>
                   <p className="nt-sug-fact">{one.under ? t("notes.sug.move", { to: one.under.split("/").pop()! }) : t("notes.sug.moveTop")}</p>
                   <p className="nt-sug-why">{one.reason}</p>
