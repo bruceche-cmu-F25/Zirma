@@ -12,7 +12,9 @@
 .ask-figure { flex: none; width: 36px; height: 36px; display: grid; place-items: center; border-radius: 50%; }
 .ask-figure:hover { background: var(--wash); }
 .ask-form textarea { flex: 1; min-width: 0; height: 34px; max-height: min(34vh, 168px); padding: 6px 4px; border: 0; background: none; outline: none; color: inherit; font: inherit; line-height: 22px; resize: none; overflow-y: auto; scrollbar-width: thin; }
-.ask-form textarea::placeholder { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Chrome draws the placeholder's ellipsis only when the textarea has it and the placeholder inherits it. */
+.ask-form textarea { text-overflow: ellipsis; }
+.ask-form textarea::placeholder { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: inherit; }
 /* Past one line: the pill becomes a rounded box, and what is beside the field stays by its last line. */
 .ask-form[data-tall] { align-items: flex-end; border-radius: 20px; }
 .ask-form[data-tall] > .ask-about { margin-bottom: 4px; }

@@ -467,7 +467,10 @@ button.ghost { background: none; color: var(--copy); box-shadow: inset 0 0 0 1px
 /* Zirma's colour is on the composer only while you are in it, and on send once there is something to send. */
 .composer:focus-within { border-color: var(--alf); box-shadow: 0 0 0 3px var(--alf-soft); }
 .composer textarea { resize: none; border: 0; background: none; outline: none; padding: 4px 2px; line-height: 1.5; max-height: 40vh; }
-.composer textarea::placeholder { color: var(--muted); }
+/* One line, cut with an ellipsis: the field is one row tall, so a long example would wrap and show half its second line.
+ * Chrome draws the ellipsis only when the textarea has it and the placeholder inherits it. */
+.composer textarea { text-overflow: ellipsis; }
+.composer textarea::placeholder { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: inherit; }
 /* Under the composer: what the next turn runs on (model, thinking), then send. */
 .composer-bar { display: flex; align-items: center; gap: 2px; min-width: 0; margin-left: -6px; }
 .composer-bar .grow { flex: 1; }
