@@ -192,8 +192,13 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
     const field = titleField.current;
     if (field) { field.focus(); field.select(); }
   }, [detail?.id]);
-  // Leaving a page made here and never touched: it is not kept (the home node checks it is as it was made).
-  const discard = useEffectEvent((id: string) => void quietly(op("note.discard", { id }), "housekeeping"));
+  // Leaving a page made here and never touched: it is not kept (the home node checks it is as it was made). A page
+  // Zirma was asked about is kept, written in or not yet: what is dropped on an empty page, or a way to start it, goes
+  // to Zirma's input, not into the page, and Zirma may still be writing it when the user goes.
+  const discard = useEffectEvent((id: string) => {
+    if ((runs ?? []).some((run) => run.context?.open?.id === id || run.context?.selection?.id === id)) return;
+    void quietly(op("note.discard", { id }), "housekeeping");
+  });
   useEffect(() => () => {
     if (at && made.current.delete(at) && !touched.current.has(at)) discard(at);
   }, [at]);
@@ -427,7 +432,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
    * goes; Zirma reads that copy and points to it. */
   const sayAbout = (words: string, material: Material) => {
     setSquareAt(null);
-    if (at) setToKeep(({ [at]: _done, ...rest }) => rest);
+    if (at) { touched.current.add(at); setToKeep(({ [at]: _done, ...rest }) => rest); }
     if (!line) return;
     if (!/^https?:\/\//i.test(material.ref)) { line.say(t("notes.square.say", { words, what: material.ref })); return; }
     void notes.keepWeb({ url: material.ref, page: at }).then((kept) => {
@@ -865,7 +870,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
                   else if (to.kind === "make") void newPage(null, undefined, to.name);
                 }} />
               </div>
-              {startsHere && <StartPage starters={starters} bring={line!.bring} onWrite={() => editor.current?.write()} />}
+              {startsHere && <StartPage starters={starters} bring={(input) => { touched.current.add(detail.id); line!.bring(input); }} onWrite={() => editor.current?.write()} />}
               </>}
               <PageFoot previous={previous} next={next} talks={talks} mentions={detail.mentions} onOpen={(id) => void openPage(id)} />
               </div>
