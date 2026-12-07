@@ -9,7 +9,7 @@ import { AsyncResource } from "node:async_hooks";
 import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, relative, sep } from "node:path";
-import { acceptLanguage, actingRun, newId, orElse, actingTurn, assistantNameOf, getSettings, defineModule, defineOp, defineQuery, defineTool, isRunUnfinished, saidHere, savedLocale, Type, userLocale, type World, type ZirmaModule } from "@zirma/module-kit";
+import { ASSISTANT_ACTOR, acceptLanguage, actingRun, newId, orElse, actingTurn, assistantNameOf, getSettings, defineModule, defineOp, defineQuery, defineTool, isRunUnfinished, saidHere, savedLocale, Type, userLocale, type World, type ZirmaModule } from "@zirma/module-kit";
 import {
   applyEdit, appliedEntries, createPage, CREATED_MIGRATIONS, deletedPages, discardPage, flipHistory, getPage, INDEX_MIGRATIONS, libraryRow, listHistory, listPages, MATERIALS_MIGRATIONS, MIGRATIONS, movePage, ORDER_MIGRATIONS, orderPages, pageDetail, pruneHistory, searchPages,
   setIcon, setLibrary, setLibraryError, setTaskChecked, syncLibrary, taskChanges, trashPage, tryIndexFiles,
@@ -188,8 +188,8 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & {
     const running = !!state.run && isRunUnfinished(world, state.run);
     // Zirma's last change to one of its pages, which the page tells once. Not the empty page about the user it puts
     // there when the notes are first opened: that is setting up, done as the page is looked at.
-    const last = world.db.prepare(`SELECT id, page, at FROM note_history WHERE actor = 'alfred' AND page LIKE 'zirma\\_notes/%' ESCAPE '\\' AND undone = 0
-      AND NOT (kind = 'create' AND coalesce(json_extract(extra, '$.setup'), 0)) ORDER BY at DESC, rowid DESC LIMIT 1`).get();
+    const last = world.db.prepare(`SELECT id, page, at FROM note_history WHERE actor = ? AND page LIKE 'zirma\\_notes/%' ESCAPE '\\' AND undone = 0
+      AND NOT (kind = 'create' AND coalesce(json_extract(extra, '$.setup'), 0)) ORDER BY at DESC, rowid DESC LIMIT 1`).get(ASSISTANT_ACTOR);
     const suggestions: NotesSnapshot["suggestions"] = orElse("notes: suggestions for the snapshot",
       () => openSuggestions(world, library).map((one) => ({ id: one.id, page: one.page })), []);
     return {
@@ -821,7 +821,7 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & {
           try {
             const words = params.text.endsWith("\n") ? params.text : `${params.text}\n`;
             const text = params.source && /^https?:\/\/\S+$/i.test(params.source.trim()) ? setProperty(words, "source", params.source.trim()) : words;
-            const { id } = createPage(world, library, { title: params.title, text, actor: "alfred" });
+            const { id } = createPage(world, library, { title: params.title, text, actor: ASSISTANT_ACTOR });
             return `Added the page [[${id}]].`;
           } catch (error) { return refused(error).error; }
         },

@@ -2,6 +2,7 @@
  * the user's pages as a tree, and the pages the assistant keeps. On the right, one page: its icon, its title (the
  * file name), its words written as they look, the pages under it and the pages that mention it. Every page has a
  * history, and a change in it can be taken back. A file changed elsewhere is never written over: the page asks. */
+import { ASSISTANT_ACTOR } from "@zirma/protocol";
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import type { CoreEvent, Proposal, Run } from "@zirma/protocol";
@@ -524,7 +525,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, covers, deskOf, 
     if (!detail) return;
     const id = detail.id;
     const entries = await api.query<HistoryEntry[]>("note.history", { id });
-    const entry = entries.find((one) => one.kind === "create" && one.actor === "alfred" && !one.undone);
+    const entry = entries.find((one) => one.kind === "create" && one.actor === ASSISTANT_ACTOR && !one.undone);
     const answer = entry ? await op("note.undo", { entry: entry.id }) : { ok: false, reason: "changed" };
     if (answer.ok === false) { tell.say({ text: t(undoWhy(answer.reason)) }); return; }
     setMadeFor(null);

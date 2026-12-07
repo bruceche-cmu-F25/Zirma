@@ -1,6 +1,7 @@
 /** What the notes page reads from its pages, their history and what is proposed for them: which page is above or
  * beside one, which a link names, where a dragged page lands, when a page was last written. Nothing here draws;
  * Notes.tsx and its parts draw what these return. */
+import { ASSISTANT_ACTOR } from "@zirma/protocol";
 import type { Proposal } from "@zirma/protocol";
 import type { HistoryEntry, NotePage, PageDetail, Suggestion } from "@zirma/module-notes/types";
 import { intlLocale, t } from "../../i18n/index.ts";
@@ -104,7 +105,7 @@ const SUMMARY: Record<string, Words> = {
 
 /** One step in a page's history, in a line. The assistant says in its own words why it changed one of its pages. */
 export function historyLine(entry: HistoryEntry): string {
-  const said = entry.summary && SUMMARY[entry.summary] ? t(SUMMARY[entry.summary]) : entry.actor === "alfred" ? entry.summary || entry.extra.why || "" : "";
+  const said = entry.summary && SUMMARY[entry.summary] ? t(SUMMARY[entry.summary]) : entry.actor === ASSISTANT_ACTOR ? entry.summary || entry.extra.why || "" : "";
   switch (entry.kind) {
     case "edit": return said || t("notes.kind.edit");
     case "adopt": return t("notes.kind.adopt");

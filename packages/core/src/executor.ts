@@ -6,6 +6,7 @@
  * what Zirma is doing; a tool that needs the user's permission is asked for
  * first, once, for exactly that call.
  */
+import { ASSISTANT_ACTOR } from "./actor.ts";
 import { existsSync } from "node:fs";
 import { withCoreContext } from "./context.ts";
 import { getConversation, type ThinkingLevel } from "./conversations.ts";
@@ -234,7 +235,7 @@ async function drive(world: World, run: Run, engine: EnginePort, options: Execut
     if (others.length) workspace.others = others;
   }
 
-  const context = { actor: "alfred" as const, run: { id: run.id, owner: options.owner } };
+  const context = { actor: ASSISTANT_ACTOR, run: { id: run.id, owner: options.owner } };
   const controller = new AbortController();
   const heartbeat = setInterval(() => {
     try {
@@ -248,7 +249,7 @@ async function drive(world: World, run: Run, engine: EnginePort, options: Execut
 
   const note = (kind: string, payload: Record<string, unknown>) => {
     try {
-      world.tx((db) => appendEvent(db, { kind: `run.${kind}`, subject: `run:${run.id}`, runId: run.id, actor: "alfred", payload }));
+      world.tx((db) => appendEvent(db, { kind: `run.${kind}`, subject: `run:${run.id}`, runId: run.id, actor: ASSISTANT_ACTOR, payload }));
     } catch { /* a note is not worth failing the run */ }
   };
   const ask = (

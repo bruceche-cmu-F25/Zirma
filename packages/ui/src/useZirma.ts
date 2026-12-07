@@ -1,6 +1,7 @@
 /** One live view of the world: the state snapshot, refreshed whenever the
  * event stream says something changed. What runs are writing right now is kept beside it (live.ts).
  */
+import { ASSISTANT_ACTOR } from "@zirma/protocol";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CoreEvent, StateResponse } from "@zirma/protocol";
 import { isUnpaired, type Connection } from "./api.ts";
@@ -76,7 +77,7 @@ export function useZirma(): Zirma {
   }, []);
 
   const received = useCallback((event: CoreEvent) => {
-    if (event.actor === "alfred" && event.subject && !event.kind.startsWith("run.")) {
+    if (event.actor === ASSISTANT_ACTOR && event.subject && !event.kind.startsWith("run.")) {
       const subject = event.subject;
       setFresh((current) => new Set(current).add(subject));
       window.setTimeout(() => setFresh((current) => { const next = new Set(current); next.delete(subject); return next; }), 2400);

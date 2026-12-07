@@ -6,6 +6,7 @@
  *
  * One row a preference, in the user's own words. Each change is an event, so who wrote what, and when, stays known.
  */
+import { ASSISTANT_ACTOR, type AssistantActor } from "./actor.ts";
 import { recordDomainEvent } from "./events.ts";
 import { iso, newId } from "./ids.ts";
 import { getSettings } from "./settings.ts";
@@ -18,7 +19,7 @@ export interface Preference {
   id: string;
   text: string;
   /** Who wrote it down: the user in Settings, or Zirma from something the user said. */
-  by: "user" | "alfred";
+  by: "user" | AssistantActor;
   createdAt: string;
   updatedAt: string;
 }
@@ -60,7 +61,7 @@ export function listPreferences(world: World): Preference[] {
 
 export function addPreference(world: World, input: { text: unknown; by?: Preference["by"] }): Preference {
   const text = cleanText(input.text);
-  const by = input.by === "alfred" ? "alfred" : "user";
+  const by = input.by === ASSISTANT_ACTOR ? ASSISTANT_ACTOR : "user";
   return world.tx(() => {
     const same = listPreferences(world).find((preference) => preference.text.toLowerCase() === text.toLowerCase());
     if (same) return same;

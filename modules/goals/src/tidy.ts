@@ -21,7 +21,7 @@
  *
  * The note is Zirma's, in the user's folder: they can change it, and the next tidy starts from their version. */
 import {
-  actingRun, automationName, conversationsAbout, defineTool, eventsAbout, latestEventSeq, listAutomations, localDate, localStamp, partsOf, recordDomainEvent, Type,
+  ASSISTANT_ACTOR, actingRun, automationName, conversationsAbout, defineTool, eventsAbout, latestEventSeq, listAutomations, localDate, localStamp, partsOf, recordDomainEvent, Type,
   type CoreEvent, type JobClock, type JobRun, type ModuleTool, type World,
 } from "@zirma/module-kit";
 import { createPage, fingerprint, indexOne, listHistory, listPages, recordEdit, type Library } from "@zirma/module-notes";
@@ -121,7 +121,7 @@ function digest(events: readonly CoreEvent[], names: {
   // A todo made for the goal is one line, not "added" and then "put on this goal".
   const added = new Set(events.filter((event) => event.kind === "todo.added").map((event) => event.subject));
   const edits = new Map<string, NewsLine & { n: number }>();
-  const who = (event: CoreEvent) => (event.actor === "alfred" ? "you" : "the user");
+  const who = (event: CoreEvent) => (event.actor === ASSISTANT_ACTOR ? "you" : "the user");
   const todoShow = (title: string) => (lang === "zh" ? `待办「${title}」` : `the todo “${title}”`);
   for (const event of events) {
     const [module, id] = [event.subject?.slice(0, event.subject.indexOf(":")) ?? "", event.subject?.slice((event.subject.indexOf(":") ?? 0) + 1) ?? ""];
@@ -397,12 +397,12 @@ function writeNote(world: World, library: Library, lang: Lang, goal: GoalSummary
   const found = findPage(library, folder, "now");
   let page: string, fp: string;
   if (!found) {
-    page = createPage(world, library, { parent: folder, title: goalPageName(lang, "now"), text, actor: "alfred" }).id;
+    page = createPage(world, library, { parent: folder, title: goalPageName(lang, "now"), text, actor: ASSISTANT_ACTOR }).id;
     fp = fingerprint(text);
   } else {
     const saved = library.save(found.id, found.fp, text);
     if (!saved.ok) return { error: "The note's page changed while you were writing. Call goal_note again." };
-    world.tx(() => { indexOne(world, library, found.id); recordEdit(world, found.id, found.text, text, "alfred", lang === "zh" ? "收拾" : "Tidied"); });
+    world.tx(() => { indexOne(world, library, found.id); recordEdit(world, found.id, found.text, text, ASSISTANT_ACTOR, lang === "zh" ? "收拾" : "Tidied"); });
     page = found.id; fp = saved.fp;
   }
   world.tx(() => {

@@ -2,6 +2,7 @@
  * The home node's list of tidyings says what is running and what is done; this window knows a few things before the
  * list does (a tidying just asked for, words just pasted, a page the assistant just made) and puts each down once the
  * list has overtaken it. The rules are plain functions, read by a test without React; `useTidying` holds the state. */
+import { ASSISTANT_ACTOR } from "@zirma/protocol";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { CoreEvent, Run } from "@zirma/protocol";
 import type { TidyState } from "@zirma/module-notes/types";
@@ -40,7 +41,7 @@ export function overtaken(tidyAll: readonly TidyState[], starting: Starting | nu
 /** Pages the assistant made from what was said in the bar under the notes page, as the turns' receipts tell. */
 export function madeFromNotes(runs: readonly Run[] | undefined, receipts: Readonly<Record<string, readonly CoreEvent[]>> | undefined): CoreEvent[] {
   return (runs ?? []).filter((run) => run.context?.view === "note.list")
-    .flatMap((run) => (receipts?.[run.id] ?? []).filter((event) => event.kind === "note.created" && event.actor === "alfred"));
+    .flatMap((run) => (receipts?.[run.id] ?? []).filter((event) => event.kind === "note.created" && event.actor === ASSISTANT_ACTOR));
 }
 
 /** What the assistant wrote into a page the user has (note_put) in a turn asked on the notes page, as the turns'
@@ -49,7 +50,7 @@ export interface Written { id: string; page: string; entry: string; drafted: boo
 
 export function writtenFromNotes(runs: readonly Run[] | undefined, receipts: Readonly<Record<string, readonly CoreEvent[]>> | undefined): Array<Written & { at: string }> {
   return (runs ?? []).filter((run) => run.context?.view === "note.list")
-    .flatMap((run) => (receipts?.[run.id] ?? []).filter((event) => event.kind === "note.edited" && event.actor === "alfred" && (event.payload.summary === "put" || event.payload.summary === "merged") && typeof event.payload.entry === "string"))
+    .flatMap((run) => (receipts?.[run.id] ?? []).filter((event) => event.kind === "note.edited" && event.actor === ASSISTANT_ACTOR && (event.payload.summary === "put" || event.payload.summary === "merged") && typeof event.payload.entry === "string"))
     .map((event) => ({ id: event.id, at: event.at, page: String(event.payload.page), entry: String(event.payload.entry), drafted: event.payload.drafted === true }));
 }
 

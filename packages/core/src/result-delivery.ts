@@ -3,6 +3,7 @@ import { TEMPLATE_TEXT, type AutomationTemplate } from "./automation-templates.t
 import type { AwayDigest } from "./presence.ts";
 import { localeOf } from "./settings.ts";
 import { RUN_WORK_SQL } from "./events.ts";
+import { ASSISTANT_ACTOR } from "./actor.ts";
 
 // A user can ask for delivery in the initial message or change their mind while it runs.
 // Match explicit requests in their own prose. An ordinary question asking for the answer in
@@ -160,10 +161,10 @@ export function awayChanges(db: DatabaseSync, sinceSeq: number, untilSeq: number
   const changes: Record<string, number> = {};
   const rows = db.prepare(`SELECT e.kind, sum(coalesce(json_extract(e.payload, '$.count'), 1)) AS n FROM core_events e
     WHERE e.seq > ? AND e.seq <= ? AND e.kind NOT LIKE 'run.%' AND e.kind NOT LIKE 'presence.%' AND e.kind NOT LIKE 'notice.%'
-      AND e.actor IN ('alfred', 'system') AND (e.run_id IS NULL OR EXISTS (
+      AND e.actor IN (?, 'system') AND (e.run_id IS NULL OR EXISTS (
         SELECT 1 FROM core_notices n WHERE n.kind = 'run_result' AND json_extract(n.payload, '$.runId') = e.run_id
           AND json_extract(n.payload, '$.delivery') = 'inbox' AND n.state IN ('pending','claimed','presented')))
-    GROUP BY e.kind`).all(sinceSeq, untilSeq);
+    GROUP BY e.kind`).all(sinceSeq, untilSeq, ASSISTANT_ACTOR);
   for (const row of rows) {
     const module = String(row.kind).split(".")[0];
     changes[module] = (changes[module] ?? 0) + Number(row.n);

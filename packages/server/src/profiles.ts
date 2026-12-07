@@ -2,7 +2,7 @@
  * assistant's (an everyday conversation), a development session's, and an automation's (nobody is there).
  * The home node hands these to the run drain; commands.ts says which profile a new run gets.
  */
-import { assistantNameOf, coreContext, describePreferences, getSettings, userLocale, type Locale, getConversation, getRun, sessionRoot, type RunProfile, type RunTool, type SessionMode, type World } from "@zirma/core";
+import { ASSISTANT_ACTOR, assistantNameOf, coreContext, describePreferences, getSettings, userLocale, type Locale, getConversation, getRun, sessionRoot, type RunProfile, type RunTool, type SessionMode, type World } from "@zirma/core";
 import { askUserTool, assistantTools, jobProfiles, moduleGuidance, runTools, type ZirmaModule } from "@zirma/module-kit";
 import { isLocalPage, type BrowserPage, type Desk } from "./desk.ts";
 import type { Processes } from "./processes.ts";
@@ -169,7 +169,7 @@ function processTools(world: World, processes: Processes): RunTool[] {
       if (!command) return "Give the command to run.";
       const answer = context?.command ? await context.command(named(world, ASK[userLocale(world)].background), command) : "deny";
       if (answer !== "allow") return "The user did not allow this command (or the session is in plan mode). Nothing was started; do not try it another way.";
-      const started = processes.start(here.conversationId, { command, cwd: here.root, name: typeof params.name === "string" ? params.name : undefined, by: "alfred" });
+      const started = processes.start(here.conversationId, { command, cwd: here.root, name: typeof params.name === "string" ? params.name : undefined, by: ASSISTANT_ACTOR });
       // A few seconds for it to say whether it came up, and where.
       for (let waited = 0; waited < 6000 && !signal.aborted; waited += 250) {
         const now = processes.list(here.conversationId).find((entry) => entry.id === started.id);

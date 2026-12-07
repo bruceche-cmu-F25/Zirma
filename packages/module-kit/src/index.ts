@@ -6,7 +6,7 @@
  * trusting its code. Third parties extend Zirma through MCP and skills instead.
  */
 import {
-  coreContext, getProposal, getRun, openProposal, runCommand, sameProposal, withCoreContext, type Actor, type Migration, type ProposalStep, type RunTool, type World,
+  ASSISTANT_ACTOR, coreContext, getProposal, getRun, openProposal, runCommand, sameProposal, withCoreContext, type Actor, type Migration, type ProposalStep, type RunTool, type World,
   automationName, createAutomation, listAutomations, updateAutomation, userLocale, type AutomationView,
   addArea, deleteAreaRow, describeAreas, listAreas, type Area,
   addPreference, listPreferences, removePreference, MAX_PREFERENCE,
@@ -32,7 +32,7 @@ export { Type, type Static, type TSchema };
  * tables and run internals included, without touching a module. */
 export {
   type World, type Migration, type Locale, type Outbound, type Proposal,
-  recordDomainEvent, changedFields, lastChangesOf, withDefaultActor, newId, localDate, localTime, localStamp, pad2,
+  recordDomainEvent, changedFields, lastChangesOf, withDefaultActor, newId, localDate, localTime, localStamp, pad2, ASSISTANT_ACTOR, type AssistantActor,
   isArea, unknownArea, areaName, describeAreas,
   userLocale, savedLocale, localeOf, localeTag, acceptLanguage,
   enqueueOutbound, listOutbound,
@@ -769,7 +769,7 @@ export function assistantTools(world: World, modules: readonly ZirmaModule[]): R
     }) as unknown as Record<string, unknown>,
     describe: (params) => String(params.text ?? "").slice(0, 80),
     execute: (params) => attempt(() => {
-      const kept = addPreference(world, { text: params.text, by: "alfred" });
+      const kept = addPreference(world, { text: params.text, by: ASSISTANT_ACTOR });
       return `Noted (${kept.id}): ${kept.text}. The user can change or remove it in Settings.`;
     }),
   }, {
@@ -781,7 +781,7 @@ export function assistantTools(world: World, modules: readonly ZirmaModule[]): R
     }) as unknown as Record<string, unknown>,
     describe: (params) => listPreferences(world).find((preference) => preference.id === params.id)?.text.slice(0, 80) ?? "",
     execute: (params) => attempt(() => {
-      const gone = removePreference(world, String(params.id), "alfred");
+      const gone = removePreference(world, String(params.id), ASSISTANT_ACTOR);
       return `Removed: ${gone.text}.`;
     }),
   });

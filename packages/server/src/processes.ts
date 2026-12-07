@@ -8,7 +8,7 @@
  */
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, statSync } from "node:fs";
-import { newId } from "@zirma/core";
+import { type AssistantActor, newId } from "@zirma/core";
 import { plainLines } from "./terminals.ts";
 import { userShell } from "./user-shell.ts";
 
@@ -19,7 +19,7 @@ export interface ProcessInfo {
   /** A short name (the dev server), or the command's start. */
   name: string;
   /** Who started it. */
-  by: "alfred" | "user";
+  by: AssistantActor | "user";
   startedAt: string;
   /** Null while it runs. */
   exit: number | null;
@@ -62,7 +62,7 @@ export class Processes {
   onChange(listener: (session: string) => void): () => void { this.#listeners.add(listener); return () => this.#listeners.delete(listener); }
   #changed(session: string) { for (const listener of this.#listeners) { try { listener(session); } catch { /* a listener's own trouble */ } } }
 
-  start(session: string, input: { command: string; cwd: string; name?: string; by: "alfred" | "user" }): ProcessInfo {
+  start(session: string, input: { command: string; cwd: string; name?: string; by: AssistantActor | "user" }): ProcessInfo {
     const command = input.command.trim();
     if (!command || command.length > 2000) throw new ProcessError("invalid", "A command is 1–2000 characters");
     if (!existsSync(input.cwd) || !statSync(input.cwd).isDirectory()) throw new ProcessError("invalid", "The session's folder is not there");

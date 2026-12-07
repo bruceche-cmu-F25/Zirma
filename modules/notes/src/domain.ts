@@ -5,7 +5,7 @@ import { randomBytes } from "node:crypto";
 import { statSync } from "node:fs";
 import { isAbsolute, resolve } from "node:path";
 import { setImmediate as yieldToRequests } from "node:timers/promises";
-import { localDate, newId, recordDomainEvent, type Migration, type World } from "@zirma/module-kit";
+import { ASSISTANT_ACTOR, type AssistantActor, localDate, newId, recordDomainEvent, type Migration, type World } from "@zirma/module-kit";
 import { findTask, isImageName, linkPage, parsePage, readableBlock, setProperty, taskRef, type ParsedPage } from "./markdown/index.ts";
 import { bornOf, fingerprint, idOf, inZirma, Library, LibraryError, parentOf, safeName, ZIRMA_DIR, type PageFile, type SaveResult } from "./library.ts";
 import type { DeletedPage, HistoryEntry, Material, NotePage, PageDetail, SearchHit } from "./types.ts";
@@ -645,7 +645,7 @@ const bodyIsEmpty = (text: string) => !text.replace(/^\uFEFF?---\r?\n[\s\S]*?\r?
 /** One change to a page's words in its history. The user's saves close together are one change; Zirma's each stand
  * alone, so each can be taken back by itself, and each is recorded with where it came from (marks.ts; `from` when that
  * is not the turn acting now). Returns the entry's id. */
-export function recordEdit(world: World, page: string, before: string, after: string, actor: "user" | "alfred", summary = "", extra?: Record<string, unknown>, from?: WrittenFrom): string | null {
+export function recordEdit(world: World, page: string, before: string, after: string, actor: "user" | AssistantActor, summary = "", extra?: Record<string, unknown>, from?: WrittenFrom): string | null {
   if (before === after) return null;
   const now = new Date();
   const last = world.db.prepare("SELECT * FROM note_history WHERE page = ? ORDER BY at DESC, rowid DESC LIMIT 1").get(page);
@@ -656,26 +656,26 @@ export function recordEdit(world: World, page: string, before: string, after: st
   const id = newId();
   world.db.prepare("INSERT INTO note_history (id, page, at, actor, kind, summary, before, after, extra) VALUES (?, ?, ?, ?, 'edit', ?, ?, ?, ?)")
     .run(id, page, now.toISOString(), actor, summary, before, after, extra ? JSON.stringify(extra) : null);
-  if (actor === "alfred") zirmaWrote(world, { page, entry: id, before, after, from });
+  if (actor === ASSISTANT_ACTOR) zirmaWrote(world, { page, entry: id, before, after, from });
   // Zirma's change says which entry it is and what it was, so the page it was made from can say so and offer to take
   // it back (notes-agent.md §3.3: 「Zirma 起草了这一页 · 撤回」 when the page had no words before).
-  const said = actor === "alfred" ? { entry: id, summary, ...(bodyIsEmpty(before) ? { drafted: true } : {}) } : {};
+  const said = actor === ASSISTANT_ACTOR ? { entry: id, summary, ...(bodyIsEmpty(before) ? { drafted: true } : {}) } : {};
   recordDomainEvent(world, { kind: "note.edited", subject: `note:${page}`, actor, payload: { page, ...said } });
   return id;
 }
 
-export function recordStep(world: World, page: string, kind: "create" | "rename" | "delete" | "links" | "adopt", extra: Record<string, unknown>, texts: { before?: string; after?: string } = {}, actor: "user" | "alfred" = "user", from?: WrittenFrom): string {
+export function recordStep(world: World, page: string, kind: "create" | "rename" | "delete" | "links" | "adopt", extra: Record<string, unknown>, texts: { before?: string; after?: string } = {}, actor: "user" | AssistantActor = "user", from?: WrittenFrom): string {
   const id = newId();
   world.db.prepare("INSERT INTO note_history (id, page, at, actor, kind, before, after, extra) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
     .run(id, page, new Date().toISOString(), actor, kind, texts.before ?? null, texts.after ?? null, JSON.stringify(extra));
   // Zirma's words in a new page are its writing; its other steps (a rename) only say which turn took them.
-  if (actor === "alfred") zirmaWrote(world, { page, entry: id, before: texts.before ?? null, after: kind === "create" ? texts.after ?? null : null, from });
+  if (actor === ASSISTANT_ACTOR) zirmaWrote(world, { page, entry: id, before: texts.before ?? null, after: kind === "create" ? texts.after ?? null : null, from });
   recordDomainEvent(world, { kind: `note.${kind === "links" ? "links_updated" : kind === "create" ? "created" : kind === "rename" ? "renamed" : kind === "adopt" ? "adopted" : "deleted"}`, subject: `note:${page}`, actor, payload: { page, ...extra } });
   return id;
 }
 
 /** A new page: at the top of the user's layer unless a parent is named, with a name no page there has yet. */
-export function createPage(world: World, library: Library, input: { parent?: string | null; title: string; text?: string; body?: string; actor?: "user" | "alfred"; why?: string; from?: WrittenFrom }): { id: string } {
+export function createPage(world: World, library: Library, input: { parent?: string | null; title: string; text?: string; body?: string; actor?: "user" | AssistantActor; why?: string; from?: WrittenFrom }): { id: string } {
   if (input.parent && inZirma(input.parent)) throw new LibraryError("bad_name", "Zirma's pages are Zirma's");
   const id = library.freeName(input.parent ?? null, input.title);
   // `body`: words a new page starts with, under the usual properties (a link kept as a note, links-notes.md §3).
@@ -740,7 +740,7 @@ function relink(world: World, library: Library, from: string, to: string, pages:
 }
 
 /** Renames and/or moves a page with its sub-pages; links that would lose it follow (notes.md 4.4 #5). */
-export function movePage(world: World, library: Library, input: { id: string; title?: string; parent?: string | null; actor?: "user" | "alfred" }): { id: string; changed: string[]; skipped: string[] } {
+export function movePage(world: World, library: Library, input: { id: string; title?: string; parent?: string | null; actor?: "user" | AssistantActor }): { id: string; changed: string[]; skipped: string[] } {
   if (inZirma(input.id)) throw new LibraryError("bad_name", "Zirma's pages are Zirma's; make one yours first");
   const title = input.title !== undefined ? safeName(input.title) : input.id.split("/").pop()!;
   if (!title) throw new LibraryError("bad_name", "A page needs a name");
@@ -817,13 +817,13 @@ export function changedLines(before: string, after: string, most = 12): Array<{ 
 
 export function listHistory(world: World, page: string, most = 50): HistoryEntry[] {
   return world.db.prepare("SELECT * FROM note_history WHERE page = ? ORDER BY at DESC, rowid DESC LIMIT ?").all(page, most).map((row) => ({
-    id: row.id as string, page: row.page as string, at: row.at as string, actor: row.actor as "user" | "alfred", kind: row.kind as HistoryEntry["kind"],
+    id: row.id as string, page: row.page as string, at: row.at as string, actor: row.actor as "user" | AssistantActor, kind: row.kind as HistoryEntry["kind"],
     summary: row.summary as string, undone: row.undone === 1,
     lines: row.kind === "edit" || row.kind === "links" ? changedLines((row.before as string | null) ?? "", (row.after as string | null) ?? "") : [],
     extra: row.extra ? JSON.parse(row.extra as string) : {},
     // Undo needs the texts; past the time they are kept, an entry is only a record.
     undoable: row.kind === "edit" || row.kind === "links" || row.kind === "create" || row.kind === "adopt" ? row.before !== null || row.after !== null : true,
-    ...(row.actor === "alfred" ? { run: (row.run_id as string | null) ?? null, conversation: (row.conversation_id as string | null) ?? null } : {}),
+    ...(row.actor === ASSISTANT_ACTOR ? { run: (row.run_id as string | null) ?? null, conversation: (row.conversation_id as string | null) ?? null } : {}),
   }));
 }
 
@@ -886,7 +886,7 @@ export function flipHistory(world: World, library: Library, entryId: string, red
               if (redo) store.reject = addReject(world, page, store.words, (store.sources as string[] | undefined) ?? []);
             }
             // Zirma's change taken back: what it added is not added again (notes-two-layers.md 4.6).
-            if (row.actor === "alfred") {
+            if (row.actor === ASSISTANT_ACTOR) {
               if (!redo) store.rejects = addedLines(before, after).map((line) => addReject(world, page, line.words, line.sources));
               else { for (const reject of (store.rejects as number[] | undefined) ?? []) removeReject(world, reject); delete store.rejects; }
             }
