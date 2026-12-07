@@ -474,4 +474,12 @@ CREATE TABLE core_parts (
 ) STRICT, WITHOUT ROWID;
 CREATE INDEX core_parts_whole ON core_parts(whole, at);
 `,
+}, {
+  // What a proposal is the same change as, in its module's words (proposals.ts sameProposal): one waiting is not made
+  // twice, and one the user said no to is not made again (docs/design/notes-suggestions.md S2).
+  id: "core:40",
+  sql: `
+ALTER TABLE core_proposals ADD COLUMN key TEXT CHECK (key IS NULL OR length(key) BETWEEN 1 AND 300);
+CREATE INDEX core_proposals_key ON core_proposals(key) WHERE key IS NOT NULL;
+`,
 }];

@@ -5,7 +5,7 @@
  * The rules are here, in code, not in what the model is told: Zirma writes only in its own folder, a line without a
  * source in the user's pages is dropped, a line the user removed is not written again, a subject the user deleted or
  * took is not kept again, and a page changed outside Zirma is left alone until the user says what to do. */
-import { newId, plainSaid, recordDomainEvent, userSaid, type SaidHere, type World } from "@zirma/module-kit";
+import { newId, plainSaid, proposeChange, recordDomainEvent, userLocale, userSaid, type SaidHere, type World } from "@zirma/module-kit";
 import { setProperty } from "./markdown/index.ts";
 import { applyEdit, indexLibrary, indexOne, movePage, recordEdit, recordStep } from "./domain.ts";
 import { composeKept, localDay, readKept, sameKept, splitSources, type KeptSource, type Locale } from "./kept-format.ts";
@@ -425,10 +425,29 @@ export function suggestEdit(world: World, library: Library, input: { page: strin
   if (!reason) return "Say in one line why, for the user.";
   const sources = [...new Set(input.sources.map((name) => findUserPage(pages, name)).filter((found): found is string => !!found))];
   const key = keyOf("edit", id, plainWords(input.find), plainWords(input.replace));
+  const zh = userLocale(world) === "zh";
+  const per = sources.length ? (zh ? `（依据${sources.map((one) => `《${titleOf(one)}》`).join("、")}）` : ` (per ${sources.map((one) => `“${titleOf(one)}”`).join(", ")})`) : "";
+  return proposed(world, key, {
+    title: zh ? `改《${titleOf(id)}》里的一句？` : `Change a line in “${titleOf(id)}”?`,
+    summary: `${reason.slice(0, 300)}${per}`,
+    steps: [{ op: "note.edit", input: { id, find: input.find, replace: input.replace, mark: newId() }, preview: id, detail: `- ${input.find}\n+ ${input.replace}` }],
+    subjects: [`note:${id}`],
+  }, `Suggested on [[${id}]]; it waits there for the user.`);
+}
+
+/** How long a change the tidying found waits for the user (docs/design/notes-suggestions.md §6 #2): a month, not the
+ * week a reply's proposal waits, since the user may not open the page this week. */
+const SUGGESTION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
+/** A change the tidying found, proposed for the user's yes (S2): quiet (no notice; it waits on the page and marks it in
+ * the tree), for a month, and not again once it is waiting, said no to or done (`key`; a no said before this, in the
+ * notes' own table, counts too). Answers what the model reads back. */
+function proposed(world: World, key: string, proposal: { title: string; summary: string; steps: Array<{ op: string; input: unknown; preview: string; detail?: string }>; subjects: string[] }, done: string): string {
   const before = sameAsBefore(world, key);
   if (before) return before;
-  insertSuggestion(world, { page: id, kind: "edit", find: input.find, replace: input.replace, under: null, reason: reason.slice(0, 300), sources: sources.map((one) => ({ page: one, label: titleOf(one) })), key });
-  return `Suggested on [[${id}]]; it waits there for the user.`;
+  const made = proposeChange(world, { ...proposal, key: `note:${key}`, ttlMs: SUGGESTION_TTL_MS, quiet: true });
+  if (made.ok) return done;
+  return made.why === "declined" ? "The user already said no to this suggestion; do not make it again." : made.why === "open" ? "This suggestion is already waiting for the user." : "The user already took this suggestion.";
 }
 
 /** Moving one of the user's pages under another (or to the top), suggested. */
@@ -444,10 +463,13 @@ export function suggestMove(world: World, input: { page: string; under: string; 
   const reason = oneLine(input.reason);
   if (!reason) return "Say in one line why, for the user.";
   const key = keyOf("move", id, under);
-  const before = sameAsBefore(world, key);
-  if (before) return before;
-  insertSuggestion(world, { page: id, kind: "move", find: null, replace: null, under, reason: reason.slice(0, 300), sources: under ? [{ page: under, label: titleOf(under) }] : [], key });
-  return `Suggested moving [[${id}]]; it waits there for the user.`;
+  const zh = userLocale(world) === "zh";
+  return proposed(world, key, {
+    title: under ? (zh ? `把《${titleOf(id)}》放到《${titleOf(under)}》下面？` : `Put “${titleOf(id)}” under “${titleOf(under)}”?`) : (zh ? `把《${titleOf(id)}》放到最上层？` : `Move “${titleOf(id)}” to the top?`),
+    summary: reason.slice(0, 300),
+    steps: [{ op: "note.move", input: { id, parent: under || null }, preview: `${id} → ${under || "/"}` }],
+    subjects: [`note:${id}`],
+  }, `Suggested moving [[${id}]]; it waits there for the user.`);
 }
 
 /** A fact about the user from outside the notes (a conversation, a mail, the calendar): asked first, on the page

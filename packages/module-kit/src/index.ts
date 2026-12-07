@@ -6,7 +6,7 @@
  * trusting its code. Third parties extend Zirma through MCP and skills instead.
  */
 import {
-  coreContext, getProposal, getRun, openProposal, runCommand, withCoreContext, type Actor, type Migration, type ProposalStep, type RunTool, type World,
+  coreContext, getProposal, getRun, openProposal, runCommand, sameProposal, withCoreContext, type Actor, type Migration, type ProposalStep, type RunTool, type World,
   automationName, createAutomation, listAutomations, updateAutomation, userLocale, type AutomationView,
   addArea, deleteAreaRow, describeAreas, listAreas, type Area,
   addPreference, listPreferences, removePreference, MAX_PREFERENCE,
@@ -568,6 +568,20 @@ export function removeArea(world: World, modules: readonly ZirmaModule[], id: st
     for (const module of modules) module.areaRemoved?.(world, id, moveTo);
     return removed;
   });
+}
+
+/** A change a module's own task proposes for the user's yes, without the everyday assistant's `propose` tool (the
+ * notes' tidying, docs/design/notes-suggestions.md S2). The steps are the module's own, pinned by its own tools. One
+ * with the same `key` already waiting, said no to or carried out is not made again; `quiet` makes no notice, so it
+ * waits only where the module shows it. */
+export function proposeChange(world: World, input: { title: string; summary: string; steps: ProposalStep[]; subjects?: string[]; key: string; ttlMs?: number; quiet?: boolean }):
+  { ok: true; id: string } | { ok: false; why: "open" | "declined" | "executed" } {
+  const before = sameProposal(world, input.key);
+  if (before) return { ok: false, why: before };
+  const run = coreContext()?.run;
+  const conversationId = run ? getRun(world, run.id).run.conversationId : null;
+  const { quiet, ...rest } = input;
+  return { ok: true, id: openProposal(world, { ...rest, conversationId, notice: !quiet }).id };
 }
 
 /** The everyday assistant's tools for questions, proposals, automations and opening views. */
