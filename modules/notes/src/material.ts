@@ -168,6 +168,26 @@ export function tableRow(library: Library, path: string, n: number): string | nu
   } catch { return null; }
 }
 
+/** Reads a web page for the notes; handed in by the home node (its careful web reader). Throws when it cannot. */
+export type ReadWeb = (url: string) => Promise<{ url: string; title?: string; text: string }>;
+
+/** A web page kept in the notes (notes-study.md 4.5): its words as a text file in the attachment folder, the address
+ * and the time it was read on top, so the page as it was stays when the site changes or goes. Then it is read like
+ * any text file. */
+export async function keepWebPage(world: World, library: Library, libraryId: string, input: { url: string; page: string | null; locale: "zh" | "en" }, readWeb: ReadWeb):
+  Promise<{ ok: true; name: string; path: string; title: string; file: NoteFile } | { ok: false; reason: "unreadable" | "empty" }> {
+  let read: { url: string; title?: string; text: string };
+  try { read = await readWeb(input.url); } catch { return { ok: false, reason: "unreadable" }; }
+  const text = read.text.trim();
+  if (text.replace(/\s+/g, "").length < SCAN_CHARS) return { ok: false, reason: "empty" };
+  const title = (read.title ?? "").trim() || new URL(read.url).hostname;
+  const when = new Date().toISOString().slice(0, 16).replace("T", " ");
+  const body = `${read.url}\n${input.locale === "zh" ? "读于" : "Read on"} ${when}\n\n${title}\n\n${text}\n`;
+  const kept = library.saveAttachment(input.page, `${title.slice(0, 80)}.txt`, Buffer.from(body, "utf8"));
+  const file = await readMaterialNow(world, library, libraryId, kept.path, undefined);
+  return file ? { ok: true, name: kept.name, path: kept.path, title, file } : { ok: false, reason: "unreadable" };
+}
+
 /** The words of one page of a file (the whole of a text file), as the page that cites it shows them. */
 export function materialPage(world: World, libraryId: string, path: string, page: number): string | null {
   return (world.db.prepare("SELECT text FROM note_file_pages WHERE library = ? AND path = ? AND page = ?").get(libraryId, path, page)?.text as string | undefined) ?? null;

@@ -36,6 +36,10 @@ export interface NotesAddresses {
   batch(body: { library: string; parent: string; items: Array<{ path: string; title: string; into?: string | null }> }): Promise<BatchStart>;
   /** Saves a conversation about some pages as a new page of the user's (notes-study.md 5.3): the run that writes it is
    * started. A refusal says why; a failure to reach the home node throws. */
+  /** A web page's words kept in the notes as a text file, beside the page they are asked about (Zirma's square on a web
+   * card, notes-interaction.md §7.3): what Zirma reads, and what stays when the site changes or goes. `web_off` when the
+   * web is switched off, `unreadable` or `empty` when there was nothing to keep; a failed request throws. */
+  keepWeb(body: { url: string; page: string | null }): Promise<{ ok: true; name: string; path: string; title: string; file: FileInfo } | { ok: false; reason: "web_off" | "unreadable" | "empty" }>;
   connectSave(body: { library: string; conversation: string; pages: string[]; title: string; parent: string | null; ask?: string; into?: string }): Promise<ConnectStart>;
   /** A save that ended without a page, asked again as it was. */
   connectRetry(id: string): Promise<ConnectStart>;
@@ -70,6 +74,9 @@ export function notesAddresses(api: Pick<Client, "moduleRoute">): NotesAddresses
     },
     async batch(body) {
       return (await api.moduleRoute<BatchStart>("/api/notes/batch", body, [409])).body;
+    },
+    async keepWeb(body) {
+      return (await api.moduleRoute<{ ok: true; name: string; path: string; title: string; file: FileInfo } | { ok: false; reason: "web_off" | "unreadable" | "empty" }>("/api/notes/web", body, [409])).body;
     },
     async connectSave(body) {
       return (await api.moduleRoute<ConnectStart>("/api/notes/connect/save", body, [409])).body;
