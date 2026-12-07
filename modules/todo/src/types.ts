@@ -77,6 +77,10 @@ export interface Todo {
   url?: string;
   /** The area of life it belongs to: one of the user's areas (core listAreas), by id. */
   area?: string;
+  /** Who the user is waiting on for this one, in their own words (a name): the next move is that person's. */
+  waitingOn?: string;
+  /** The local day (`YYYY-MM-DD`) the waiting began: set with `waitingOn`, and again when it names someone else. */
+  waitingSince?: string;
   createdAt: string;
   completedAt?: string;
   source?: TodoSource;

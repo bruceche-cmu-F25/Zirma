@@ -1,22 +1,29 @@
 /** The goals module (docs/design/goals.md): a long-term goal the user defines, in one place. G1: a goal is a folder
  * in the notes with three pages (the goal, its big picture, its route); the pages are read by their headings, and
- * written by hand in the notes' own editor. Nothing here asks a model for anything yet.
+ * written by hand in the notes' own editor. A goal's work is things the user already has (todos, automations) put
+ * on it by their refs, and read back by whose hands each is in (hands.ts, docs/design/one-place.md §2). Nothing
+ * here asks a model for anything yet.
  *
  * The module holds no goal of its own: every goal, its words, its deadline and its steps are the user's. */
-import { defineModule, defineOp, defineQuery, Type, userLocale, type World, type ZirmaModule } from "@zirma/module-kit";
+import { defineModule, defineOp, defineQuery, defineTool, PartError, Type, userLocale, type World, type ZirmaModule } from "@zirma/module-kit";
 import type { Library } from "@zirma/module-notes";
 import { createGoal, ensurePage, goalDetail, GoalError, indexGoals, LibraryError, listGoals, MIGRATIONS, removeGoal, restoreGoal, setStep, updateGoal, type Lang } from "./domain.ts";
+import { attachPart, detachPart, findGoal, formatHands, handsOf, type GoalTodos } from "./hands.ts";
 import type { GoalsSnapshot } from "./types.ts";
 
 export * from "./types.ts";
 export * from "./format.ts";
 export { createGoal, goalDetail, indexGoals, listGoals, nameFrom, removeGoal, restoreGoal, setStep, updateGoal, GoalError } from "./domain.ts";
+export { attachPart, detachPart, findGoal, handsOf, type GoalTodos, type TodoLike } from "./hands.ts";
 
 export interface GoalsOptions {
   /** The notes, where the goals' folders are: the library as it is now. */
   notes: { library(world: World): { library: Library; id: string } };
   /** A goal's folder was renamed: the home node lets what points at its pages follow. */
   onMoved?(world: World, from: string, to: string): void;
+  /** The todo list as it stands, finished todos included, to say whose hands a goal's work is in (hands.ts).
+   * Without it a goal has no todos on it. */
+  todos?: GoalTodos;
 }
 
 const GoalId = Type.String({ minLength: 1, maxLength: 64 });
@@ -24,8 +31,14 @@ const GoalId = Type.String({ minLength: 1, maxLength: 64 });
 /** What a device learns when a rule refuses something. */
 function refused(error: unknown): { error: string; code: string } {
   if (error instanceof GoalError || error instanceof LibraryError) return { error: error.message, code: error.code };
+  if (error instanceof PartError) return { error: error.message, code: "bad_input" };
   throw error;
 }
+/** The same, as a tool answers a model. */
+const said = (action: () => string): string => {
+  try { return action(); } catch (error) { return refused(error).error; }
+};
+const PartRef = Type.String({ minLength: 3, maxLength: 200, pattern: "^(todo|automation):.+$" });
 
 export function createGoalsModule(options: GoalsOptions): ZirmaModule {
   const lang = (world: World): Lang => userLocale(world);
@@ -93,6 +106,21 @@ export function createGoalsModule(options: GoalsOptions): ZirmaModule {
           try { return restoreGoal(world, notes(world).library, input.entry); } catch (error) { return refused(error); }
         },
       }),
+      defineOp({
+        // One of the user's things (a todo, an automation) is for this goal. A thing is on one goal at a time.
+        name: "goal.attach",
+        input: Type.Object({ id: GoalId, part: PartRef }),
+        run: (world, input) => {
+          try { return attachPart(world, options.todos, input.id, input.part); } catch (error) { return refused(error); }
+        },
+      }),
+      defineOp({
+        name: "goal.detach",
+        input: Type.Object({ part: PartRef }),
+        run: (world, input) => {
+          try { return { part: input.part, was: detachPart(world, input.part) }; } catch (error) { return refused(error); }
+        },
+      }),
     ],
     queries: [
       defineQuery({
@@ -102,8 +130,54 @@ export function createGoalsModule(options: GoalsOptions): ZirmaModule {
           try { return goalDetail(world, notes(world).library, input.id); } catch (error) { return refused(error); }
         },
       }),
+      defineQuery({
+        // A goal's work by whose hands it is in now: the user's, someone else's, Zirma's.
+        name: "goal.hands",
+        input: Type.Object({ id: GoalId }),
+        run: (world, input) => {
+          try { return handsOf(world, options.todos, input.id); } catch (error) { return refused(error); }
+        },
+      }),
     ],
-    tools: [],
+    guidance: [
+      "Goals are the user's long-term things (learning something, finding a job). Each has its own todos and automations: the pieces of its work.",
+      "When the user says a todo or an automation is for one of their goals, make it as usual, then put it on the goal with goal_attach, so it is found under that goal.",
+      "goal_hands says whose hands a goal's work is in now: the user's, someone they wait on, or yours (automations).",
+    ].join(" "),
+    tools: [
+      defineTool({
+        name: "goal_list", label: "List goals", level: "read",
+        description: "List the user's goals with their ids, which the other goal tools accept, and each goal in the user's own sentence.",
+        parameters: Type.Object({}),
+        execute: (world) => listGoals(world).map((goal) => `${goal.id}  ${goal.name}: ${goal.sentence}${goal.deadline ? ` (by ${goal.deadline})` : ""}`).join("\n") || "No goals.",
+      }),
+      defineTool({
+        name: "goal_hands", label: "Read a goal's work", level: "read",
+        description: "Say whose hands a goal's work is in now: the user's open todos on it, the ones waiting on someone else and for how long, and the automations you run for it.",
+        parameters: Type.Object({ goal: Type.String({ description: "The goal's id, or a distinctive part of its name" }) }),
+        describe: (world, params) => said(() => findGoal(world, params.goal).name),
+        execute: (world, params) => said(() => formatHands(findGoal(world, params.goal), handsOf(world, options.todos, params.goal))),
+      }),
+      defineTool({
+        name: "goal_attach", label: "Put on a goal", level: "local",
+        description: "Put one of the user's todos or automations on a goal, when they say it is for that goal. It is on one goal at a time: putting it on another moves it.",
+        parameters: Type.Object({
+          goal: Type.String({ description: "The goal's id, or a distinctive part of its name" }),
+          part: Type.String({ description: "The thing, as `todo:<id>` or `automation:<id>`" }),
+        }),
+        describe: (world, params) => said(() => findGoal(world, params.goal).name),
+        execute: (world, params) => said(() => {
+          const put = attachPart(world, options.todos, params.goal, params.part);
+          return `Put ${put.part} on ${findGoal(world, put.goal).name}.`;
+        }),
+      }),
+      defineTool({
+        name: "goal_detach", label: "Take off a goal", level: "local",
+        description: "Take a todo or an automation off the goal it is on, when the user says it is not for that goal after all. The thing itself stays.",
+        parameters: Type.Object({ part: Type.String({ description: "The thing, as `todo:<id>` or `automation:<id>`" }) }),
+        execute: (world, params) => said(() => (detachPart(world, params.part) ? `Took ${params.part} off its goal.` : `${params.part} is on no goal.`)),
+      }),
+    ],
     snapshot,
     // A goal's pages are notes.
     snapshotAfter: ["note."],

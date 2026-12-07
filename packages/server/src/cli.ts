@@ -7,7 +7,7 @@ import { parseArgs } from "node:util";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { createPiEngine } from "@zirma/engine-pi";
-import { calendarTodoBridge, moveNoteSources, noteTodoBridge, todoModule } from "@zirma/module-todo";
+import { calendarTodoBridge, listTodos, moveNoteSources, noteTodoBridge, todoModule } from "@zirma/module-todo";
 import { calendarModule, calendarSnapshot } from "@zirma/module-calendar";
 import { mailModule } from "@zirma/module-mail";
 import { fetchCard, linksModule } from "@zirma/module-links";
@@ -70,7 +70,7 @@ const notesModule = createNotesModule({ defaultRoot: defaultNotesRoot(dataDir), 
     return { title, site, description, icon, cover: image };
   } });
 // A goal is a folder of the notes (docs/design/goals.md 4.1): the goals module reads and writes through the notes' library.
-const MODULES = [...baseModules, notesModule, createGoalsModule({ notes: notesModule, onMoved: (world, from, to) => { moveNoteSources(world, from, to); } })];
+const MODULES = [...baseModules, notesModule, createGoalsModule({ notes: notesModule, onMoved: (world, from, to) => { moveNoteSources(world, from, to); }, todos: (world) => listTodos(world, { includeDone: true }) })];
 // What joins them: calendar events become todos by themselves (which ones is the user's choice, on the Todos page),
 // and a note's to-do and its todo are ticked together. Each is handed the module it reads from.
 const BRIDGES = [calendarTodoBridge(calendarSnapshot), noteTodoBridge(notesModule.tasks)];

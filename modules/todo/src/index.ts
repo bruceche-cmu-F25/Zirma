@@ -1,7 +1,7 @@
 import { areaName, describeAreas, lastChangesOf, localDate, userLocale, type World, defineModule, defineOp, defineTool, Type } from "@zirma/module-kit";
 import {
   acceptTodo, addFromNote, addTodo, sameTodo, todosForProposedEvents, completeTodo, deleteTodo, formatTodo, getTodoSettings, listTodos, MIGRATIONS, moveTodosOutOfArea, resolveTodo, setTodoSettings, suggestTodo, todoRevision,
-  updateTodo, type Todo,
+  updateTodo, type Todo, MAX_WAITING_ON,
 } from "./domain.ts";
 import { todoReads } from "./sources.ts";
 import { isDayOff, type TodoSnapshot } from "./types.ts";
@@ -30,6 +30,7 @@ const SAY = {
     area: (name: string) => (name ? `领域改为${name}` : "去掉领域"),
     status: (status: string) => (status === "doing" ? "标成进行中" : "标回未开始"),
     link: (url: string) => (url ? "换链接" : "去掉链接"),
+    waiting: (who: string) => (who ? `记成在等${who}` : "不再等别人"),
     update: (title: string, said: string[]) => `把「${title}」${said.join("、")}`,
     complete: (title: string) => `完成待办「${title}」`,
     remove: (title: string) => `永久删除待办「${title}」`,
@@ -44,6 +45,7 @@ const SAY = {
     area: (name: string) => (name ? `put it under ${name}` : "take it out of its area"),
     status: (status: string) => (status === "doing" ? "mark it in progress" : "mark it not started"),
     link: (url: string) => (url ? "change its link" : "remove its link"),
+    waiting: (who: string) => (who ? `note that you are waiting on ${who}` : "stop waiting on anyone"),
     update: (title: string, said: string[]) => `For “${title}”: ${said.join(", ")}`,
     complete: (title: string) => `Complete the todo “${title}”`,
     remove: (title: string) => `Delete the todo “${title}” for good`,
@@ -52,6 +54,10 @@ const SAY = {
 };
 const say = (world: World) => SAY[userLocale(world)];
 
+const WaitingField = Type.Optional(Type.String({
+  maxLength: MAX_WAITING_ON,
+  description: "Who the user is waiting on for this, as they named them (\"D's recruiter\"), when the next move is someone else's. An empty string once they no longer wait.",
+}));
 const AreaField = Type.Optional(Type.String({
   description: "The id of one of the user's areas (the parts of life their todos belong to; your instructions list them). An empty string removes it.",
 }));
@@ -128,6 +134,7 @@ export const todoModule = defineModule({
         title: Type.String({ minLength: 1, maxLength: 500 }),
         due: Type.Optional(Type.String()), at: Type.Optional(Type.String()), startDate: Type.Optional(Type.String()),
         plannedOn: Type.Optional(Type.String()), url: Type.Optional(Type.String()), area: Type.Optional(Type.String()),
+        waitingOn: Type.Optional(Type.String({ maxLength: MAX_WAITING_ON })),
         // A to-do from one of the user's notes, put on the list from the note (never twice).
         source: Type.Optional(Type.Object({ kind: Type.Literal("note"), ref: Type.String({ minLength: 1, maxLength: 1200 }), label: Type.String({ maxLength: 300 }) }, { additionalProperties: false })),
       }),
@@ -141,6 +148,7 @@ export const todoModule = defineModule({
           title: Type.Optional(Type.String()), done: Type.Optional(Type.Boolean()), status: Type.Optional(Status),
           due: Type.Optional(Type.String()), at: Type.Optional(Type.String()), startDate: Type.Optional(Type.String()),
           plannedOn: Type.Optional(Type.String()), url: Type.Optional(Type.String()), area: Type.Optional(Type.String()),
+          waitingOn: Type.Optional(Type.String({ maxLength: MAX_WAITING_ON })),
         }, { additionalProperties: false }),
       }),
       run: (world, input) => updateTodo(world, { id: input.id, revision: input.revision }, input.patch),
@@ -198,6 +206,7 @@ export const todoModule = defineModule({
         startDate: DateField("First day of a multi-day task as YYYY-MM-DD. Only with due."),
         url: Type.Optional(Type.String({ description: "Link to where the task is actually done (http, https or mailto)" })),
         area: AreaField,
+        waitingOn: WaitingField,
         again: Type.Optional(Type.Boolean({ description: "true only when the user wants a second todo like one already on the list" })),
       }),
       describe: (_world, params) => params.title,
@@ -252,6 +261,7 @@ export const todoModule = defineModule({
         startDate: DateField("Replacement first day as YYYY-MM-DD, or an empty string to remove it"),
         url: Type.Optional(Type.String({ description: "Replacement link, or an empty string to remove it" })),
         area: AreaField,
+        waitingOn: WaitingField,
         status: Type.Optional(Type.Union([Type.Literal("todo"), Type.Literal("doing")], { description: "todo or doing (in progress). Use todo_complete to finish." })),
       }),
       describe: (world, params) => named(world, params),
@@ -267,11 +277,12 @@ export const todoModule = defineModule({
         if (patch.area !== undefined) said.push(text.area(patch.area ? areaName(world, String(patch.area), locale) ?? String(patch.area) : ""));
         if (patch.status !== undefined) said.push(text.status(String(patch.status)));
         if (patch.url !== undefined) said.push(text.link(String(patch.url)));
+        if (patch.waitingOn !== undefined) said.push(text.waiting(String(patch.waitingOn).trim()));
         return pinned(world, { id, title }, (todo, revision) => ({ op: "todo.update", input: { id: todo.id, revision, patch }, preview: text.update(todo.title, said) }));
       },
       execute(world, params) {
         const { id, title, newTitle, ...rest } = params;
-        if (newTitle === undefined && Object.values(rest).every((value) => value === undefined)) return "Provide a newTitle, due, at, startDate, url, area or status to update.";
+        if (newTitle === undefined && Object.values(rest).every((value) => value === undefined)) return "Provide a newTitle, due, at, startDate, url, area, waitingOn or status to update.";
         try {
           const result = updateTodo(world, { id, title }, { ...rest, ...(newTitle !== undefined ? { title: newTitle } : {}) });
           return failed(result) ? result.error : `Updated ${formatTodo(result)}`;

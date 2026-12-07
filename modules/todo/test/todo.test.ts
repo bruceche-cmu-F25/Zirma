@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { acceptProposal, CORE_MIGRATIONS, listEvents, listOpenProposals, openWorld, updateSettings, withCoreContext, type World } from "@zirma/core";
+import { acceptProposal, CORE_MIGRATIONS, listEvents, listOpenProposals, openWorld, partsOf, setWhole, updateSettings, withCoreContext, type World } from "@zirma/core";
 import { applyStep, assistantTools, invokeOp, moduleMigrations, OpInputError, runTools } from "@zirma/module-kit";
 import {
-  addTodo, completeTodo, formatTodo, listTodos, TodoConflictError, todoModule,
+  addTodo, completeTodo, deleteTodo, formatTodo, listTodos, TodoConflictError, todoModule,
   todoRevision, updateTodo, type TodoSnapshot,
 } from "../src/index.ts";
 
@@ -155,4 +155,34 @@ test("a run adding what the list already has is told so, unless it says the user
   assert.match(await run({ title: "交房租押金", due: "2026-12-15" }), /^Added/);
   assert.match(await run({ title: "交房租", due: "2026-11-30", again: true }), /^Added/);
   assert.equal(listTodos(w).filter((todo) => todo.title === "交房租").length, 2);
+});
+
+test("waiting on someone: who, and since when; over once it is done or cleared", () => {
+  const w = world();
+  const { todo } = addTodo(w, { title: "Hear back about the offer", waitingOn: " D's recruiter " });
+  assert.equal(todo.waitingOn, "D's recruiter");
+  assert.match(todo.waitingSince!, /^\d{4}-\d{2}-\d{2}$/);
+  assert.match(formatTodo(todo), /\(waiting on D's recruiter since \d{4}-\d{2}-\d{2}\)/);
+
+  const kept = updateTodo(w, { id: todo.id }, { title: "Hear back about the offer from D" }) as { waitingOn?: string; waitingSince?: string };
+  assert.equal(kept.waitingOn, "D's recruiter", "another change leaves the waiting as it was");
+  assert.equal(kept.waitingSince, todo.waitingSince);
+
+  const cleared = updateTodo(w, { id: todo.id }, { waitingOn: "" }) as { waitingOn?: string; waitingSince?: string };
+  assert.equal(cleared.waitingOn, undefined);
+  assert.equal(cleared.waitingSince, undefined);
+
+  updateTodo(w, { id: todo.id }, { waitingOn: "the bank" });
+  const done = completeTodo(w, { id: todo.id }) as { todo: { waitingOn?: string } };
+  assert.equal(done.todo.waitingOn, undefined, "nobody is waited on for something that is done");
+  assert.throws(() => addTodo(w, { title: "x", waitingOn: "n".repeat(81) }), /too long/);
+});
+
+test("a deleted todo is part of no goal any more", () => {
+  const w = world();
+  const { todo } = addTodo(w, { title: "Chapter 3 exercises" });
+  setWhole(w, `todo:${todo.id}`, "goal:ml");
+  assert.deepEqual(partsOf(w, "goal:ml").map((one) => one.part), [`todo:${todo.id}`]);
+  deleteTodo(w, { id: todo.id });
+  assert.deepEqual(partsOf(w, "goal:ml"), []);
 });

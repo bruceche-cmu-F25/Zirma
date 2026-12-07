@@ -69,5 +69,17 @@ export interface GoalDetail extends GoalSummary {
 
 /** The operations a device may ask of the goals module (POST /api/ops/<name>). Writing the big picture and the
  * route by hand is the notes' own save (POST /api/notes/save): they are pages of the notes. */
-export const GOAL_OPS = ["goal.create", "goal.update", "goal.step", "goal.page", "goal.remove", "goal.restore"] as const;
+/** A goal's work by whose hands it is in now (docs/design/one-place.md §2): each piece is a thing the user already
+ * has, named by its ref (`todo:<id>`, `automation:<id>`). */
+export interface GoalHands {
+  goal: string;
+  /** The user's: open todos on the goal that wait on nobody; what is in progress first, then by due day. */
+  mine: Array<{ ref: string; id: string; title: string; doing: boolean; due: string | null; at: string | null }>;
+  /** Someone else's: open todos that wait on a person, the longest wait first. `days` since `since`, by local days. */
+  others: Array<{ ref: string; id: string; title: string; waitingOn: string; since: string | null; days: number | null }>;
+  /** Zirma's: the automations on the goal that are on, with when each next runs and how its last run went. */
+  zirma: Array<{ ref: string; id: string; title: string; nextAt: string | null; lastAt: string | null; lastState: string | null }>;
+}
+
+export const GOAL_OPS = ["goal.create", "goal.update", "goal.step", "goal.page", "goal.remove", "goal.restore", "goal.attach", "goal.detach"] as const;
 export type GoalOp = (typeof GOAL_OPS)[number];
