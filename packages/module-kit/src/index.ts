@@ -442,6 +442,25 @@ export interface ModuleRoute<B = unknown> {
 /** Keeps a route's body type while building a module. */
 export const defineRoute = <B = undefined>(route: ModuleRoute<B>): ModuleRoute => route as unknown as ModuleRoute;
 
+/** Where a module says what went wrong when no host hands it a log (a snapshot, a run's instructions): the operator's
+ * log, as the home node writes it (server/src/cli.ts). */
+export const operatorLog = (message: string) => console.log(`[zirma] ${message}`);
+
+const why = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+/** A part that may fail without failing what it is part of (a snapshot drawn without its suggestions, one goal folder
+ * that cannot be read): `fallback` when `read` throws, and why in the operator's log, never silently
+ * (docs/design/errors.md). An expected miss (no such file) is not a failure: answer it without this. */
+export function orElse<T>(what: string, read: () => T, fallback: T, log: (message: string) => void = operatorLog): T {
+  try { return read(); } catch (error) { log(`${what}: ${why(error)}`); return fallback; }
+}
+
+/** The same for a promise: `.catch(logFailure("notes: read a file now", log))` gives null and says why. */
+export const logFailure = (what: string, log: (message: string) => void = operatorLog) => (error: unknown): null => {
+  log(`${what}: ${why(error)}`);
+  return null;
+};
+
 /** What a route throws to refuse: the status and words the device gets, and a code its page can tell apart. */
 export class RouteRefusal extends Error {
   override name = "RouteRefusal";

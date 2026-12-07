@@ -2,7 +2,7 @@
  * `goal_goals` is an index of them that can be dropped and built again; `goal_steps` is the record of which steps
  * the user said are done, and when (a fact, kept by the step's block id so renaming a step loses nothing). */
 import { readdirSync } from "node:fs";
-import { localDate, newId, recordDomainEvent, type Migration, type World } from "@zirma/module-kit";
+import { localDate, newId, orElse, recordDomainEvent, type Migration, type World } from "@zirma/module-kit";
 import { createPage, flipHistory, type Library, LibraryError, listHistory, movePage, safeName, savePage, trashPage } from "@zirma/module-notes";
 import { BENCH_NAMES, benchText, newWidget, setProperty } from "@zirma/module-notes/markdown";
 import { freeStepId, isDate, readGoal, readOutline, withStepId, writeGoal, type Outline } from "./format.ts";
@@ -167,14 +167,12 @@ export function indexGoals(world: World, library: Library): boolean {
   const known = new Map(world.db.prepare("SELECT id, folder FROM goal_goals").all().map((row) => [row.id as string, row.folder as string]));
   const keeper = new Map<string, string>();
   for (const folder of folders) {
-    let id: string | null = null;
-    try { const goal = findPage(library, folder, "goal"); id = goal ? readGoal(goal.text).id : null; } catch { id = null; }
+    const id = orElse(`goals: read the goal in ${folder}`, () => { const goal = findPage(library, folder, "goal"); return goal ? readGoal(goal.text).id : null; }, null);
     if (id && (!keeper.has(id) || known.get(id) === folder)) keeper.set(id, folder);
   }
   const found = new Map<string, Indexed>();
   for (const folder of folders) {
-    let one: Indexed | null = null;
-    try { one = readFolder(library, folder, (id) => keeper.get(id) === folder); } catch { one = null; }
+    const one = orElse<Indexed | null>(`goals: read the folder ${folder}`, () => readFolder(library, folder, (id) => keeper.get(id) === folder), null);
     if (one) found.set(one.id, one);
   }
   return world.tx((db) => {

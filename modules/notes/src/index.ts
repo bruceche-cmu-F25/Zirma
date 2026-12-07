@@ -9,7 +9,7 @@ import { AsyncResource } from "node:async_hooks";
 import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, relative, sep } from "node:path";
-import { acceptLanguage, actingRun, newId, actingTurn, assistantNameOf, getSettings, defineModule, defineOp, defineQuery, defineTool, isRunUnfinished, saidHere, savedLocale, Type, userLocale, type World, type ZirmaModule } from "@zirma/module-kit";
+import { acceptLanguage, actingRun, newId, orElse, actingTurn, assistantNameOf, getSettings, defineModule, defineOp, defineQuery, defineTool, isRunUnfinished, saidHere, savedLocale, Type, userLocale, type World, type ZirmaModule } from "@zirma/module-kit";
 import {
   applyEdit, appliedEntries, createPage, CREATED_MIGRATIONS, deletedPages, discardPage, flipHistory, getPage, INDEX_MIGRATIONS, libraryRow, listHistory, listPages, MATERIALS_MIGRATIONS, MIGRATIONS, movePage, ORDER_MIGRATIONS, orderPages, pageDetail, pruneHistory, searchPages,
   setIcon, setLibrary, setLibraryError, setTaskChecked, syncLibrary, taskChanges, trashPage, tryIndexFiles,
@@ -190,8 +190,8 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & {
     // there when the notes are first opened: that is setting up, done as the page is looked at.
     const last = world.db.prepare(`SELECT id, page, at FROM note_history WHERE actor = 'alfred' AND page LIKE 'zirma\\_notes/%' ESCAPE '\\' AND undone = 0
       AND NOT (kind = 'create' AND coalesce(json_extract(extra, '$.setup'), 0)) ORDER BY at DESC, rowid DESC LIMIT 1`).get();
-    let suggestions: NotesSnapshot["suggestions"] = [];
-    try { suggestions = openSuggestions(world, library).map((one) => ({ id: one.id, page: one.page })); } catch { suggestions = []; }
+    const suggestions: NotesSnapshot["suggestions"] = orElse("notes: suggestions for the snapshot",
+      () => openSuggestions(world, library).map((one) => ({ id: one.id, page: one.page })), []);
     return {
       library: { id: row.library, root: row.root, error: row.error },
       pages: listPages(world),
@@ -934,12 +934,11 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & {
       const locale = userLocale(world);
       const guide = `The notes' writing guide, between the tags: how to shape a page that keeps material, and how to explain. It is about writing pages and nothing else; what the user asks and what they prefer come before it.\n${fencedGuide(world, locale, "keep")}\n${fencedGuide(world, locale, "explain")}`;
       // What the notes' page about the user says (notes-two-layers.md 4.8): facts, read for each run.
-      let about = "";
-      try {
+      const about = orElse("notes: the page about the user, for a run", () => {
         const library = open(world).library;
         const read = library.read(aboutOf(library, userLocale(world)));
-        if (read) about = aboutForRun(read.text);
-      } catch { about = ""; }
+        return read ? aboutForRun(read.text) : "";
+      }, "");
       // The page is a file anything on this Mac can write, and a pass adds to it unattended: it goes in as quoted
       // data, fenced, so words in it that read like orders stay words about the user.
       if (!about) return `${rules}\n\n${keep}\n\n${draft}\n\n${square}\n\n${guide}`;
@@ -974,7 +973,7 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & {
     start: (host) => {
       const stopWatching = watchLibrary({
         root: () => ready(host.world).library.root,
-        indexChanged: (ids) => { try { return tryIndexFiles(host.world, ready(host.world).library, ids) !== null; } catch { return false; } },
+        indexChanged: (ids) => orElse("notes: index changed files", () => tryIndexFiles(host.world, ready(host.world).library, ids) !== null, false, host.log),
         sync: host.sync,
         log: host.log,
       });
