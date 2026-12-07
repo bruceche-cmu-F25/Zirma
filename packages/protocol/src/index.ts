@@ -58,7 +58,12 @@
  */
 export const PROTOCOL_VERSION = 1;
 
-export type Actor = "user" | "alfred" | "system";
+/** Zirma itself, as the actor of an event, a page's history or a preference. The stored value is "alfred", the
+ * product's first name (docs/design/rename-zirma.md): it is in every world's rows and CHECK constraints, so it stays,
+ * and code says ASSISTANT_ACTOR. The core declares the same (packages/core/src/actor.ts); a test keeps them equal. */
+export const ASSISTANT_ACTOR = "alfred" as const;
+export type AssistantActor = typeof ASSISTANT_ACTOR;
+export type Actor = "user" | AssistantActor | "system";
 
 export interface CoreEvent {
   seq: number;
@@ -228,7 +233,7 @@ export interface SessionProcess {
   id: string;
   command: string;
   name: string;
-  by: "alfred" | "user";
+  by: AssistantActor | "user";
   startedAt: string;
   /** Null while it runs. */
   exit: number | null;
@@ -519,7 +524,7 @@ export interface ProposalResponse { proposal: Proposal; replayed: boolean; run?:
 /** One of the user's areas (core areas.ts). `name` is in the user's language for a sample they have not renamed. */
 export interface Area { id: string; name: string; k: string; sample: boolean }
 /** Something the user said about how they like things; Zirma reads all of them each run (core preferences.ts). */
-export interface Preference { id: string; text: string; by: "user" | "alfred"; createdAt: string; updatedAt: string }
+export interface Preference { id: string; text: string; by: "user" | AssistantActor; createdAt: string; updatedAt: string }
 export interface ModuleSnapshotPatch { from: string; changes: unknown }
 
 export interface StateResponse {

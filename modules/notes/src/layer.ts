@@ -5,7 +5,7 @@
  * The rules are here, in code, not in what the model is told: Zirma writes only in its own folder, a line without a
  * source in the user's pages is dropped, a line the user removed is not written again, a subject the user deleted or
  * took is not kept again, and a page changed outside Zirma is left alone until the user says what to do. */
-import { newId, plainSaid, proposeChange, recordDomainEvent, userLocale, userSaid, type SaidHere, type World } from "@zirma/module-kit";
+import { ASSISTANT_ACTOR, type AssistantActor, newId, plainSaid, proposeChange, recordDomainEvent, userLocale, userSaid, type SaidHere, type World } from "@zirma/module-kit";
 import { setProperty } from "./markdown/index.ts";
 import { applyEdit, indexLibrary, indexOne, movePage, recordEdit, recordStep } from "./domain.ts";
 import { composeKept, localDay, readKept, sameKept, splitSources, type KeptSource, type Locale } from "./kept-format.ts";
@@ -153,12 +153,12 @@ function writePage(world: World, library: Library, input: KeepInput, locale: Loc
   const icon = input.icon === undefined ? (was || null) : input.icon && (PAGE_ICONS as readonly string[]).includes(input.icon) ? input.icon : null;
   const text = composeKept({ icon, sections }, locale);
   if (read && sameKept(read.text, text)) return { ok: true, id, created: false, unchanged: true, lines: count, unsourced, removed, entry: null };
-  return writeKept(world, library, id, read, text, { actor: "alfred", why: oneLine(input.why).slice(0, 200) }, { lines: count, unsourced, removed });
+  return writeKept(world, library, id, read, text, { actor: ASSISTANT_ACTOR, why: oneLine(input.why).slice(0, 200) }, { lines: count, unsourced, removed });
 }
 
 function writeKept(
   world: World, library: Library, id: string, read: { text: string; fp: string } | null, text: string,
-  by: { actor: "user" | "alfred"; why: string; extra?: Record<string, unknown>; event?: { kind: string; payload: Record<string, unknown> } },
+  by: { actor: "user" | AssistantActor; why: string; extra?: Record<string, unknown>; event?: { kind: string; payload: Record<string, unknown> } },
   counts: { lines: number; unsourced: number; removed: number },
 ): KeepAnswer {
   const saved = library.save(id, read?.fp ?? null, text);
@@ -207,7 +207,7 @@ export function pruneSources(world: World, library: Library, locale: Locale): st
     const left = sections.reduce((n, section) => n + section.lines.length, 0);
     if (!left) continue; // A page with nothing left is the user's to delete, not Zirma's.
     const text = composeKept({ icon: page.props.icon || null, sections }, locale);
-    const answer = writeKept(world, library, id, read, text, { actor: "alfred", why }, { lines: left, unsourced: 0, removed: 0 });
+    const answer = writeKept(world, library, id, read, text, { actor: ASSISTANT_ACTOR, why }, { lines: left, unsourced: 0, removed: 0 });
     if (answer.ok) changed.push(id);
   }
   return changed;
@@ -318,7 +318,7 @@ export function ensureAbout(world: World, library: Library, locale: Locale): boo
   const text = composeKept({ icon: "person", sections: [] }, locale);
   const why = locale === "zh" ? "放了一张空页，记下关于你的事" : "An empty page for what Zirma learns about you";
   // Marked as setting up, not as something Zirma wrote: it is in the page's history, but never told as news.
-  return writeKept(world, library, aboutId(locale), null, text, { actor: "alfred", why, extra: { setup: true } }, { lines: 0, unsourced: 0, removed: 0 }).ok;
+  return writeKept(world, library, aboutId(locale), null, text, { actor: ASSISTANT_ACTOR, why, extra: { setup: true } }, { lines: 0, unsourced: 0, removed: 0 }).ok;
 }
 
 /** Two pages about the user, one under each language's name (the user changed language, and the page was looked
@@ -350,13 +350,13 @@ export function mergeAbout(world: World, library: Library, locale: Locale): bool
       if (lines.length > page.lines.length) {
         const text = composeKept({ icon: page.props.icon || "person", sections }, locale);
         const why = locale === "zh" ? `并进了《${titleOf(from)}》里的 ${lines.length - page.lines.length} 条` : `Brought in ${lines.length - page.lines.length} from “${titleOf(from)}”`;
-        if (!writeKept(world, library, into, read, text, { actor: "alfred", why, extra: { merged: from } }, { lines: 0, unsourced: 0, removed: 0 }).ok) return merged;
+        if (!writeKept(world, library, into, read, text, { actor: ASSISTANT_ACTOR, why, extra: { merged: from } }, { lines: 0, unsourced: 0, removed: 0 }).ok) return merged;
       }
       const place = library.trash(from);
       world.tx(() => {
         dropKept(world, from);
         indexLibrary(world, library);
-        recordStep(world, from, "delete", { place, merged: into }, { before: other.text }, "alfred");
+        recordStep(world, from, "delete", { place, merged: into }, { before: other.text }, ASSISTANT_ACTOR);
       });
       merged = true;
     }
@@ -404,7 +404,7 @@ function insertSuggestion(world: World, input: Omit<Suggestion, "id" | "at"> & {
       .run(id, input.page, input.kind, input.find, input.replace, input.under, input.reason, JSON.stringify(input.sources), input.key, new Date().toISOString());
     // A fact to remember is asked under the reply too (memory.md 4.3): the line there needs its words.
     const asked = input.kind === "remember" ? { fact: input.replace, from: input.reason } : {};
-    recordDomainEvent(world, { kind: "note.suggested", subject: `note:${input.page}`, actor: "alfred", payload: { page: input.page, kind: input.kind, id, ...asked } });
+    recordDomainEvent(world, { kind: "note.suggested", subject: `note:${input.page}`, actor: ASSISTANT_ACTOR, payload: { page: input.page, kind: input.kind, id, ...asked } });
   });
   return id;
 }
@@ -548,7 +548,7 @@ export function rememberSaid(
   const name = titleOf(id);
   if (Object.values(ABOUT).some((one) => isSkipped(world, one))) return `The user removed the page “${name}”: nothing is remembered there.`;
   // The page is made empty first, so taking this fact back takes back a line, not the page.
-  if (!library.read(id)) writeKept(world, library, id, null, composeKept({ icon: "person", sections: [] }, locale), { actor: "alfred", why: locale === "zh" ? "放了一张空页，记下关于你的事" : "An empty page for what Zirma learns about you" }, { lines: 0, unsourced: 0, removed: 0 });
+  if (!library.read(id)) writeKept(world, library, id, null, composeKept({ icon: "person", sections: [] }, locale), { actor: ASSISTANT_ACTOR, why: locale === "zh" ? "放了一张空页，记下关于你的事" : "An empty page for what Zirma learns about you" }, { lines: 0, unsourced: 0, removed: 0 });
   const read = library.read(id);
   if (!read || keptRow(world, id)?.fp !== read.fp) return `“${name}” was changed outside Zirma; it stays as it is until the user decides. Nothing was written.`;
   const page = readKept(read.text);
@@ -559,7 +559,7 @@ export function rememberSaid(
   sections[sections.length - 1].lines.push({ text: fact, sources: [{ target: null, label: saidLabel(locale, localDay()) }] });
   const text = composeKept({ icon: page.props.icon || "person", sections }, locale);
   const answer = writeKept(world, library, id, read, text, {
-    actor: "alfred", why: locale === "zh" ? "你在对话里说的" : "You said it in a chat",
+    actor: ASSISTANT_ACTOR, why: locale === "zh" ? "你在对话里说的" : "You said it in a chat",
     extra: said ? { said: { run: said.runId, conversation: said.conversationId } } : undefined,
     event: { kind: "note.remembered", payload: { fact } },
   }, { lines: 0, unsourced: 0, removed: 0 });
@@ -595,8 +595,8 @@ export function forgetFact(world: World, library: Library, input: { fact: string
     indexOne(world, library, id);
     const sources = line.sources.filter((source) => source.target).map((source) => source.target!.toLowerCase());
     const reject = addReject(world, id, line.text, sources);
-    const entry = recordEdit(world, id, read.text, text, "alfred", locale === "zh" ? "你说忘掉这一条" : "You said to forget this", { reject, words: line.text, sources, forgot: { run: said.runId, conversation: said.conversationId } });
-    recordDomainEvent(world, { kind: "note.forgotten", subject: `note:${id}`, actor: "alfred", payload: { page: id, entry, fact: line.text } });
+    const entry = recordEdit(world, id, read.text, text, ASSISTANT_ACTOR, locale === "zh" ? "你说忘掉这一条" : "You said to forget this", { reject, words: line.text, sources, forgot: { run: said.runId, conversation: said.conversationId } });
+    recordDomainEvent(world, { kind: "note.forgotten", subject: `note:${id}`, actor: ASSISTANT_ACTOR, payload: { page: id, entry, fact: line.text } });
   });
   return `Forgotten: “${line.text}”, taken off the notes' page about the user (a fact, not a preference). The user sees a line under your reply and can put it back there.`;
 }

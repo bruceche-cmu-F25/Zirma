@@ -1,4 +1,4 @@
-import { areaName, describeAreas, lastChangesOf, localDate, userLocale, type World, defineModule, defineOp, defineTool, Type } from "@zirma/module-kit";
+import { ASSISTANT_ACTOR, areaName, describeAreas, lastChangesOf, localDate, userLocale, type World, defineModule, defineOp, defineTool, Type } from "@zirma/module-kit";
 import {
   acceptTodo, addFromNote, addTodo, sameTodo, todosForProposedEvents, completeTodo, deleteTodo, formatTodo, getTodoSettings, listTodos, MIGRATIONS, moveTodosOutOfArea, resolveTodo, setTodoSettings, suggestTodo, todoRevision,
   updateTodo, type Todo, MAX_WAITING_ON,
@@ -71,7 +71,7 @@ function snapshot(world: World): TodoSnapshot {
     settings: getTodoSettings(world),
     todos: todos.map((todo) => {
       const last = changes.get(`todo:${todo.id}`);
-      return { ...todo, revision: todoRevision(todo), ...(last?.actor === "alfred" ? { changedBy: { actor: "alfred" as const, kind: last.kind, at: last.at } } : {}) };
+      return { ...todo, revision: todoRevision(todo), ...(last?.actor === ASSISTANT_ACTOR ? { changedBy: { actor: ASSISTANT_ACTOR, kind: last.kind, at: last.at } } : {}) };
     }),
   };
 }

@@ -1,5 +1,6 @@
 /** A page's history beside it: each change, by whom and when, its lines, and taking it back (or doing it again). It is
  * read while it is open and again when the page changes; a source mark on the page can open it at one change. */
+import { ASSISTANT_ACTOR } from "@zirma/protocol";
 import { useEffect, useState } from "react";
 import type { HistoryEntry } from "@zirma/module-notes/types";
 import { useClient } from "../../client.tsx";
@@ -67,7 +68,7 @@ export function HistoryPanel({ history, onMarkdown, onOriginal, onFlip, onTalk }
       <div className="nt-history-list">
         {history.entries.length ? history.entries.map((entry) => (
           <div key={entry.id} id={`h-${entry.id}`} className="nt-entry" data-undone={entry.undone || undefined} data-sought={entry.id === history.sought || undefined}>
-            <div className="nt-entry-who"><b>{entry.actor === "alfred" ? t("notes.by.assistant") : t("notes.by.you")}</b><span>{when(entry.at)}{entry.undone ? ` · ${t("notes.undone")}` : ""}</span></div>
+            <div className="nt-entry-who"><b>{entry.actor === ASSISTANT_ACTOR ? t("notes.by.assistant") : t("notes.by.you")}</b><span>{when(entry.at)}{entry.undone ? ` · ${t("notes.undone")}` : ""}</span></div>
             <p>{historyLine(entry)}</p>
             {entry.lines.length > 0 && <div className="nt-lines">{entry.lines.map((line, i) => <div key={i} className={`nt-ln nt-ln-${line.k}`}>{line.text}</div>)}</div>}
             <div className="nt-entry-acts">

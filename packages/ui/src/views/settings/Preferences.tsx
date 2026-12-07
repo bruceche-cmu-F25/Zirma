@@ -2,6 +2,7 @@
  * ARCHITECTURE.md §8's USER.md). Zirma reads every line at the start of each run. A line Zirma wrote down from
  * something the user said is marked so; every line is the user's to change or remove, in place.
  */
+import { ASSISTANT_ACTOR } from "@zirma/protocol";
 import { useState, type FormEvent } from "react";
 import type { Preference, StateResponse } from "@zirma/protocol";
 import { useClient } from "../../client.tsx";
@@ -50,7 +51,7 @@ export function Preferences({ state }: { state: StateResponse }) {
                   if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); event.currentTarget.blur(); }
                   if (event.key === "Escape") setDraft(({ [preference.id]: _, ...rest }) => rest);
                 }} />
-              <span className="area-count">{preference.by === "alfred" ? t("prefs.byZirma") : ""}</span>
+              <span className="area-count">{preference.by === ASSISTANT_ACTOR ? t("prefs.byZirma") : ""}</span>
               <span className="area-tools">
                 <button type="button" className="area-tool" aria-label={t("prefs.remove", { text: preference.text.slice(0, 40) })} disabled={busy}
                   onClick={() => void act(() => api.removePreference(preference.id))}><Icon name="trash" /></button>

@@ -7,7 +7,7 @@
  * The batch keeps its own books: which file is where. `nextBatchRun` takes the next step when the step before it is
  * over (the module asks the moment a run ends; the clock asks every half minute too). Stopping keeps what is done;
  * taking the batch back puts the pages it made in the trash and takes back what it merged. */
-import { isRunUnfinished, newId, recordDomainEvent, runState, type JobRun, type Migration, type World } from "@zirma/module-kit";
+import { ASSISTANT_ACTOR, isRunUnfinished, newId, recordDomainEvent, runState, type JobRun, type Migration, type World } from "@zirma/module-kit";
 import { createPage, orderPages, trashPage } from "./domain.ts";
 import { fingerprint, inZirma, LibraryError, type Library } from "./library.ts";
 import type { Locale } from "./kept-format.ts";
@@ -131,7 +131,7 @@ export function nextBatchRun(world: World, library: Library, libraryId: string, 
         batch.state = "done";
         world.tx(() => {
           write(world, batch);
-          recordDomainEvent(world, { kind: "note.batch_done", subject: `note:${batch.parent}`, actor: "alfred", payload: { page: batch.parent, ...counts(batch) } });
+          recordDomainEvent(world, { kind: "note.batch_done", subject: `note:${batch.parent}`, actor: ASSISTANT_ACTOR, payload: { page: batch.parent, ...counts(batch) } });
         });
         break;
       }
@@ -150,7 +150,7 @@ function beginItem(world: World, library: Library, libraryId: string, batch: Bat
   // A file tried again keeps the page made for it the first time, while that page is there.
   else if (!item.page || !library.read(item.page)) {
     try {
-      item.page = createPage(world, library, { parent: batch.parent || null, title: item.title, text: `![[${nameOf(item.path)}]]\n`, actor: "alfred" }).id;
+      item.page = createPage(world, library, { parent: batch.parent || null, title: item.title, text: `![[${nameOf(item.path)}]]\n`, actor: ASSISTANT_ACTOR }).id;
       item.creation = latestCreation(world, item.page)?.id as string | undefined;
       if (batch.parent) placeInOrder(world, batch);
     } catch { item.status = "failed"; item.why = "page"; write(world, batch); return null; }
@@ -250,7 +250,7 @@ function undoItem(world: World, library: Library, item: Item, onMoved?: (from: s
   const read = library.read(item.page);
   if (!read) return "done";
   const creation = latestCreation(world, item.page);
-  if (!creation || creation.actor !== "alfred" || creation.undone || typeof creation.after !== "string") return "conflict";
+  if (!creation || creation.actor !== ASSISTANT_ACTOR || creation.undone || typeof creation.after !== "string") return "conflict";
   // An older batch has no creation id. Its permit's original fingerprint can still identify the batch's initial page.
   if (item.creation ? item.creation !== creation.id : !permit || fingerprint(creation.after) !== permit.fp || String(creation.at) > String(permit.at)) return "conflict";
   const edit = permit?.entry ? world.db.prepare("SELECT after, undone FROM note_history WHERE id = ? AND page = ?").get(permit.entry, item.page) : undefined;

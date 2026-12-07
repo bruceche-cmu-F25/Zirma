@@ -16,7 +16,7 @@
  * Rewriting a whole page (重新整理) is not done here: it is the page's own tidying (tidy.ts), which holds the new
  * version for the user's yes. */
 import type { World } from "@zirma/module-kit";
-import { actingTurn } from "@zirma/module-kit";
+import { ASSISTANT_ACTOR, actingTurn } from "@zirma/module-kit";
 import { indexOne, recordEdit } from "./domain.ts";
 import { inZirma, type Library } from "./library.ts";
 import { blockPrint, parsePage, plainBlock, type SourceBlock } from "./markdown/index.ts";
@@ -74,7 +74,7 @@ export function putIntoPage(world: World, library: Library, input: PutInput): Pu
   let entry: string | null = null;
   world.tx(() => {
     indexOne(world, library, input.page);
-    entry = recordEdit(world, input.page, before, after, "alfred", SUMMARY[input.how], { put: input.how }, input.from);
+    entry = recordEdit(world, input.page, before, after, ASSISTANT_ACTOR, SUMMARY[input.how], { put: input.how }, input.from);
   });
   const had = countPrints(before, () => true);
   const added = [...now].reduce((sum, [fp, n]) => sum + Math.max(0, n - (had.get(fp) ?? 0)), 0);

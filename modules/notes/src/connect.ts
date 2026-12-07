@@ -10,7 +10,7 @@
  * - Or putting it into a page that exists (「整理进这一页」, notes-agent.md §3.5): the same permit with `into`, and the
  *   write goes through `putIntoPage` (put.ts), added at the page's end, the user's words untouched.
  */
-import { conversationWords, isRunUnfinished, newId, recordDomainEvent, runScope, runState, SCOPE_PAGES, type Migration, type World } from "@zirma/module-kit";
+import { ASSISTANT_ACTOR, conversationWords, isRunUnfinished, newId, recordDomainEvent, runScope, runState, SCOPE_PAGES, type Migration, type World } from "@zirma/module-kit";
 import { createPage, getPage } from "./domain.ts";
 import { ZIRMA_DIR, type Library } from "./library.ts";
 import { findMaterial, validMaterialCitation } from "./material.ts";
@@ -311,7 +311,7 @@ export function connectWrite(world: World, library: Library, libraryId: string, 
   const words = conversationWords(world, permit.conversation, 1);
   const why = permit.locale === "zh" ? `Zirma 从《${words?.title ?? ""}》存成了这一页` : `Zirma saved this page from "${words?.title ?? ""}"`;
   // The page is the conversation's: its marks and history name that one, not this save's own run.
-  const { id } = createPage(world, library, { parent: permit.parent, title: permit.title, text: `${body}\n`, actor: "alfred", why, from: { conversation: permit.conversation } });
+  const { id } = createPage(world, library, { parent: permit.parent, title: permit.title, text: `${body}\n`, actor: ASSISTANT_ACTOR, why, from: { conversation: permit.conversation } });
   world.tx((db) => {
     db.prepare("UPDATE note_connect SET state = 'done', page = ?, dropped = ? WHERE id = ?").run(id, dropped.size, permit.id);
     recordDomainEvent(world, { kind: "note.connect_done", subject: `note:${id}`, payload: { id: permit.id, page: id } });

@@ -4,6 +4,7 @@
  * Committing is local and uses the files and diff selected in the commit card. Pushing and opening a pull request leave the computer and
  * cannot be taken back, so the card says exactly what will be sent where, every time, before it is sent.
  */
+import { ASSISTANT_ACTOR } from "@zirma/protocol";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import type { SessionBranch, SessionChanges, SessionProcess, SessionPullRequest } from "@zirma/protocol";
 import { ApiError } from "../../api.ts";
@@ -200,7 +201,7 @@ export function Processes({ id, mode, processes, onOpen, onLogs }: {
               <span className="st" aria-hidden="true">{process.exit === null ? <span className="pulse" /> : <span className="mark" data-k={process.exit === 0 ? undefined : "warm"} />}</span>
               <button type="button" className="dev-proc-name" onClick={() => onLogs(process)} title={`$ ${process.command}`}>
                 <b>{process.name}</b>
-                <span>{process.exit === null ? t(process.by === "alfred" ? "proc.byZirma" : "proc.byYou") : t("proc.exited", { code: process.exit })}</span>
+                <span>{process.exit === null ? t(process.by === ASSISTANT_ACTOR ? "proc.byZirma" : "proc.byYou") : t("proc.exited", { code: process.exit })}</span>
               </button>
               {process.url && process.exit === null && <button type="button" className="dev-proc-url" onClick={() => onOpen(process.url!)} title={process.url}>{process.url.replace(/^https?:\/\//, "").replace(/\/$/, "")}</button>}
               <button type="button" className="icon-btn" onClick={() => stop(process)} aria-label={t(process.exit === null ? "proc.stop" : "proc.forget", { name: process.name })} title={t(process.exit === null ? "proc.stop" : "proc.forget", { name: process.name })}>
