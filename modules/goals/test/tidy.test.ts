@@ -325,6 +325,21 @@ test("the route may be called the plan, and is shown by the title it has", () =>
   assert.equal(zh.detail(id).pages.route, `${dir}/计划`);
 });
 
+test("the workbench a new goal starts with is not shown to the model; a quick note kept from it is", () => {
+  const { goal, detail, library, write, due, start, states } = setup();
+  const ml = goal("Train a small model on my own");
+  const pages = detail(ml).pages;
+  assert.ok(pages.bench && library.read(pages.bench), "the goal was made with its cover");
+  const first = due(Date.now() + 6 * MINUTE)!;
+  assert.doesNotMatch(first.goal, /Workbench|widget:/, "the first tidy is not given the cover, by its name or by its words");
+  states.set(start(first), "completed");
+
+  write(`${pages.folder}/Quick notes`, "## 2026-12-06\n\nAsk Sam which chapter the group is on.\n");
+  const job = due(Date.now() + 6 * MINUTE)!;
+  assert.match(job.goal, /the page “Quick notes” was created by the user \[page:.*\/Quick notes\]/, "what the user jotted from the desk is their work at the goal");
+  assert.doesNotMatch(job.goal, /Workbench|widget:/);
+});
+
 test("arranging the workbench is not something happening to the goal", () => {
   const { goal, detail, write, due, start, states } = setup();
   const ml = goal("Train a small model on my own");
