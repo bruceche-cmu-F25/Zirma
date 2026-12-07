@@ -11,7 +11,10 @@
 import { useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Area } from "@zirma/protocol";
-import type { LinkOp, LinksSnapshot } from "@zirma/module-links/types";
+import type { Clip, LinkOp, LinksSnapshot } from "@zirma/module-links/types";
+import { useClient } from "../../client.tsx";
+import { askToKeep } from "../../shell/keepAsk.ts";
+import { refusal } from "../../failure.ts";
 import { counts, inNode, isRecent, linkTree, type Item } from "./linkTree.ts";
 import { TreeNav } from "./LinksTree.tsx";
 import { PlaceCard } from "./LinkRows.tsx";
@@ -42,9 +45,28 @@ const TREE_HIDDEN_KEY = "zirma.links.treeHidden";
 
 /** `side`: the app sidebar's slot while it has room (PageDef.side). The category tree goes there, as Notes' page tree
  * does (links.md §4.10.8); without it the tree stays inside the page. */
-export function Links({ snapshot, fresh, areas, focus, onFocused, side }: { snapshot: LinksSnapshot | undefined; fresh: ReadonlySet<string>; areas: Area[]; focus?: string | null; onFocused?(): void; side?: HTMLElement | null }) {
+export function Links({ snapshot, fresh, areas, focus, onFocused, side, toNotes }: {
+  snapshot: LinksSnapshot | undefined; fresh: ReadonlySet<string>; areas: Area[]; focus?: string | null; onFocused?(): void; side?: HTMLElement | null;
+  /** Opens a page of the notes; absent when the notes are not there (then nothing is kept as a note). */
+  toNotes?(page: string): void;
+}) {
   const { places = [], folders = [], clips = [], topics = [] } = snapshot ?? {};
   const [error, setError] = useProblem();
+  const api = useClient();
+  /** 「记成笔记」 (links-notes.md §3): a new page of the notes holding this link (a video as its cover), opened, and the
+   * notes page asks once at its top whether Zirma should write it up. The page is the user's, like any other. */
+  const keepAsNote = async (clip: Clip) => {
+    if (!toNotes) return;
+    try {
+      const made = ((await api.op("note.create", { title: clip.title, body: `${clip.type === "video" ? `![](${clip.url})` : clip.url}\n` })).result ?? {}) as { id?: string; error?: string; code?: string };
+      if (!made.id) { setError(refusal(made)); return; }
+      askToKeep(made.id, { ref: clip.url, name: clip.site || clip.title });
+      setOpened(null);
+      toNotes(made.id);
+    } catch (problem) {
+      setError(problem);
+    }
+  };
   const op = useRun<LinkOp>(setError);
   const { say } = useTell();
   const sayText = (text: string) => say({ text });
@@ -126,7 +148,8 @@ export function Links({ snapshot, fresh, areas, focus, onFocused, side }: { snap
       {openedItem?.kind === "clip" && (
         <Pop onClose={() => setOpened(null)}>
           <ul className="lk-cards lk-popcard" role="dialog" aria-label={openedItem.title}>
-            <Card clip={openedItem.clip} topics={topics} areas={areas} open fresh={false} onOpen={() => setOpened(null)} onError={setError} />
+            <Card clip={openedItem.clip} topics={topics} areas={areas} open fresh={false} onOpen={() => setOpened(null)} onError={setError}
+              onKeep={toNotes && (() => void keepAsNote(openedItem.clip))} />
           </ul>
         </Pop>
       )}

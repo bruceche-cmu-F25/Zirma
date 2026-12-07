@@ -16,8 +16,10 @@ import { useRun } from "../../shell/useRun.ts";
 import { platformName, WHY, STATES, GLYPH, cardTitle } from "./model.tsx";
 import { TopicPick } from "./TopicPick.tsx";
 
-export function Card({ clip, topics, areas, open, fresh, onOpen, onError }: {
+export function Card({ clip, topics, areas, open, fresh, onOpen, onError, onKeep }: {
   clip: Clip; topics: Topic[]; areas: Area[]; open: boolean; fresh: boolean; onOpen(): void; onError(problem: unknown): void;
+  /** 「记成笔记」: a page of the notes made from this link (links-notes.md §3); absent without the notes. */
+  onKeep?(): void;
 }) {
   const { busy, run } = useRun<LinkOp>(onError);
   const [confirming, setConfirming] = useState(false);
@@ -97,6 +99,7 @@ export function Card({ clip, topics, areas, open, fresh, onOpen, onError }: {
           )}
           <div className="lk-acts">
             <OutLink className="lk-btn solid" href={clip.url}>{t("links.open")} ↗</OutLink>
+            {onKeep && <button type="button" className="lk-btn" disabled={busy} onClick={onKeep}>{t("links.keepNote")}</button>}
             {STATES.map((state) => (
               <button type="button" key={state} className="lk-btn" aria-pressed={clip.state === state} disabled={busy} onClick={() => update({ state })}>{stateName(state)}</button>
             ))}

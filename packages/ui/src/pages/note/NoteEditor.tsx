@@ -31,7 +31,9 @@ import type { Attached } from "./embeds.ts";
 import { filesOf } from "./Batch.tsx";
 import { REVEAL_CARET, revealInScroll } from "../../viewport.ts";
 import { editingRaw, RawView } from "./math.ts";
-import { cardsPlugin, stampsPlugin } from "./materials.ts";
+import { addressAs, cardsPlugin, stampsPlugin } from "./materials.ts";
+import { LinkPick, type PickLink } from "./LinkPick.tsx";
+import { videoOf } from "@zirma/module-notes/media";
 import { KeyboardBar } from "./keyboardBar.tsx";
 import { changedRuns, mergeBlocks } from "./merge.ts";
 
@@ -290,7 +292,7 @@ const ADDRESS = /^https?:\/\/\S+$/i;
 /** HTML that carries its own formatting (a web page, a chat's rendered reply), pasted as it is. */
 const SEMANTIC_HTML = /<(?:strong|b|em|i|s|del|h[1-6]|ul|ol|li|table|a|code|blockquote|img)[\s>]/i;
 
-export function NoteEditor({ detail, readOnly, onLink, onState, onBlank, handle, exists, tasks, focus, flash, suggestions, onDecide, onError, onEdit, onMerged, onSubpage, onPasted, onAdded, onFiled, onSource, onSquare, onBatch, paste, onAsk, onAskPage, asked, answer, onLetGo, marks, lit, onMark, pages }: {
+export function NoteEditor({ detail, readOnly, onLink, onState, onBlank, handle, exists, tasks, focus, flash, suggestions, onDecide, onError, onEdit, onMerged, onSubpage, onPasted, onAdded, onFiled, onSource, onSquare, onBatch, paste, onAsk, onAskPage, asked, answer, onLetGo, marks, lit, onMark, pages, savedLinks }: {
   detail: PageDetail;
   readOnly: boolean;
   /** A link to a page was clicked. */
@@ -351,6 +353,8 @@ export function NoteEditor({ detail, readOnly, onLink, onState, onBlank, handle,
   onMark?(mark: PageMark): void;
   /** The pages `[[` offers to link to. */
   pages?: readonly LinkPage[];
+  /** The links saved in Links, for 「从链接里选」 (absent when Links is not there). */
+  savedLinks?: readonly PickLink[];
 }) {
   const notes = useNotesAddresses();
   const host = useRef<HTMLDivElement>(null);
@@ -360,6 +364,8 @@ export function NoteEditor({ detail, readOnly, onLink, onState, onBlank, handle,
   const camera = useRef<HTMLInputElement>(null);
   /** A web address is being asked for (the list's Link or Video), to go where the cursor is. */
   const [addressAsk, setAddressAsk] = useState<AddressAsk | null>(null);
+  /** 「从链接里选」 is open. */
+  const [pickingLinks, setPickingLinks] = useState(false);
   /** The cursor is in the page's words: the bar over a phone's keyboard is theirs (keyboardBar.tsx). */
   const [focused, setFocused] = useState(false);
   const view = useRef<EditorView | null>(null);
@@ -392,6 +398,24 @@ export function NoteEditor({ detail, readOnly, onLink, onState, onBlank, handle,
     ask: askSelected,
     askPage: () => latest.current.onAskPage?.(),
     links: () => ({ pages: latest.current.pages ?? [], here: latest.current.here }),
+    ...(savedLinks ? { pickLinks: () => setPickingLinks(true) } : {}),
+  };
+  /** Saved links put where the cursor was, each on a line of its own: a web page as its card, a video as its cover
+   * (docs/design/links-notes.md §2), after the cursor's line, or in its place when that line is empty. */
+  const putLinks = (chosen: readonly PickLink[]) => {
+    const editor = view.current;
+    setPickingLinks(false);
+    if (!editor || !chosen.length) return;
+    const lines = chosen.map((link) => schema.nodes.paragraph.create(null, schema.nodes.atom.create({ raw: link.video && videoOf(link.url) ? addressAs(link.url, "embed") : link.url })));
+    const { $from } = editor.state.selection;
+    const inBlock = $from.depth >= 1;
+    const empty = inBlock && !$from.parent.content.size && $from.parent.type === schema.nodes.paragraph;
+    const start = inBlock ? (empty ? $from.before(1) : $from.after(1)) : editor.state.doc.content.size;
+    let tr = empty ? editor.state.tr.replaceWith(start, $from.after(1), lines) : editor.state.tr.insert(start, lines);
+    const after = start + lines.reduce((size, line) => size + line.nodeSize, 0);
+    if (after >= tr.doc.content.size) tr = tr.insert(tr.doc.content.size, schema.nodes.paragraph.create());
+    editor.dispatch(tr.setSelection(TextSelection.near(tr.doc.resolve(Math.min(after + 1, tr.doc.content.size)))).scrollIntoView());
+    editor.focus();
   };
   const page = useRef<{ parsed: ParsedPage; text: string; fp: string | null; busy: boolean; again: boolean; stuck: boolean }>({
     parsed: parsePage(detail.text), text: detail.text, fp: detail.fp, busy: false, again: false, stuck: false,
@@ -779,6 +803,7 @@ export function NoteEditor({ detail, readOnly, onLink, onState, onBlank, handle,
       {!readOnly && <Overlays view={view.current} host={wrap.current} tick={tick}
         slash={slashRef.current.at ? { at: slashRef.current.at, index: slashIndex, setIndex: (n) => { slashRef.current.index = n; setSlashIndex(n); }, close: () => { slashRef.current.at = null; setTick2((n) => n + 1); } } : null}
         context={slashContext} address={addressAsk ? { kind: addressAsk, close: () => setAddressAsk(null) } : null} />}
+      {pickingLinks && savedLinks && <LinkPick links={savedLinks} onPut={putLinks} onClose={() => { setPickingLinks(false); view.current?.focus(); }} />}
       {/* The bar over a phone's keyboard is the page's last row, under the words that scroll (notes.css shows it only
           on a phone with its keyboard up). */}
       {!readOnly && focused && view.current && wrap.current?.closest(".nt-main") && createPortal(

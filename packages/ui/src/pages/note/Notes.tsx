@@ -48,6 +48,8 @@ import { PageMenu, type PageMenuOpen } from "./PageMenu.tsx";
 import { Recent } from "./Recent.tsx";
 import { useKeptNews } from "./keptNews.ts";
 import { SaveBanner } from "./SaveBanner.tsx";
+import type { PickLink } from "./pickLinks.ts";
+import { takeAskToKeep } from "../../shell/keepAsk.ts";
 import "../../shell/side-tree.css";
 import "./notes.css";
 
@@ -61,7 +63,7 @@ const RECENT_BATCH = 80;
 /** At most this many files dropped on Recent become pages at once (a folder of hundreds is not meant to be). */
 const DROP_MAX = 40;
 
-export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, proposals, line }: {
+export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, proposals, line, savedLinks }: {
   snapshot: NotesSnapshot | undefined; item: string | null; go(page: string, item?: string): void; side?: HTMLElement | null;
   /** The bar under the page: selected words are asked about there (notes-zirma.md 2.4). */
   line?: PageLine;
@@ -69,6 +71,8 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
   proposals?: readonly Proposal[];
   /** The todo list, to show which to-dos of a page are on it. */
   todos?: ReadonlyArray<{ source?: { kind: string; ref: string } }>;
+  /** The links saved in Links, to put in a page (「从链接里选」); absent when Links is not there. */
+  savedLinks?: readonly PickLink[];
   /** The turns asked of the assistant and what each changed: a page one of them made from here is opened. */
   runs?: readonly Run[];
   receipts?: Readonly<Record<string, readonly CoreEvent[]>>;
@@ -121,6 +125,11 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
   /** Pages just made of files dropped on Recent, by id, with the file in each: each asks at its top, once, whether
    * Zirma should make notes of it (notes-interaction.md §4.1). Only this window's: a reload forgets them. */
   const [toKeep, setToKeep] = useState<Readonly<Record<string, Material>>>({});
+  // A page made elsewhere for Zirma to write up (a link kept as a note from Links, links-notes.md §3) asks the same.
+  useEffect(() => {
+    const asked = at ? takeAskToKeep(at) : null;
+    if (at && asked) setToKeep((was) => ({ ...was, [at]: asked }));
+  }, [at]);
   // A dot on each page with a change of Zirma's waiting: the tidying's suggestions, and changes proposed in a
   // conversation (docs/design/notes-suggestions.md S1).
   const marked = useMemo(() => new Set([...suggestions.map((one) => one.page), ...proposedPages(proposals ?? [])]), [suggestions, proposals]);
@@ -834,7 +843,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
               <div className="nt-study-wrap" data-only-mine={study.onlyMine || undefined} data-blank={startsHere || undefined}>
               <NoteEditor key={`${detail.library}:${detail.id}`} detail={detail} readOnly={detail.zirma} handle={editor} onState={setSave} onBlank={(empty) => setBlank(empty ? detail.id : null)}
                 flash={flash?.page === detail.id ? flash.words : null}
-                pages={pages}
+                pages={pages} savedLinks={savedLinks}
                 suggestions={detail.zirma ? undefined : edits}
                 onDecide={(one, accept) => void decide(one, accept)}
                 onEdit={() => { touched.current.add(detail.id); answer.edited(); }}
