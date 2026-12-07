@@ -12,6 +12,7 @@ import { Icon } from "../../shell/icons.tsx";
 import { ReadFailed } from "../../shell/ReadFailed.tsx";
 import { useProblem } from "../../shell/Problem.tsx";
 import "./tidy.css";
+import { useAction } from "../../shell/useAction.ts";
 
 /** What the home node answers for `note.rules`: the ways to start a page, and the old words (null where none). */
 interface WritingSettings { old: { keep: string | null; explain: string | null }; starters: { list: string[]; sample: string[]; custom: boolean } }
@@ -25,8 +26,8 @@ export function Starters() {
   const [found, setFound] = useState<WritingSettings["starters"] | null>(null);
   const [draft, setDraft] = useState<Record<number, string>>({});
   const [fresh, setFresh] = useState("");
-  const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useProblem();
+  const { busy, act } = useAction(setProblem);
   const [readFailed, setReadFailed] = useState<unknown>(null);
   const [tries, setTries] = useState(0);
   useEffect(() => {
@@ -37,16 +38,11 @@ export function Starters() {
     return () => { live = false; };
   }, [api, tries]);
   /** The whole list goes each time (null: back to the sample); the home node trims it and drops repeats. */
-  const put = async (list: string[] | null) => {
-    setBusy(true);
-    setProblem(null);
-    try {
-      const answer = (await api.op("note.rules", { starters: list })).result as WritingSettings;
-      setFound(answer.starters);
-      setDraft({});
-      return true;
-    } catch (reason) { setProblem(reason); return false; } finally { setBusy(false); }
-  };
+  const put = (list: string[] | null) => act(async () => {
+    const answer = (await api.op("note.rules", { starters: list })).result as WritingSettings;
+    setFound(answer.starters);
+    setDraft({});
+  });
   if (!found) return readFailed ? <ReadFailed error={readFailed} retry={() => setTries((n) => n + 1)} /> : null;
   const list = found.list;
   /** One line changed in place: saved when left; left empty, it is removed. */

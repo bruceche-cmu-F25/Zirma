@@ -10,6 +10,7 @@ import { Icon } from "../../shell/icons.tsx";
 import { Select } from "../../shell/Select.tsx";
 import { snapshotOf } from "../../modules.ts";
 import { useProblem } from "../../shell/Problem.tsx";
+import { useAction } from "../../shell/useAction.ts";
 
 /** The colour slots an area can take (core AREA_COLOURS), gray last. */
 const COLOURS = ["blue", "green", "violet", "orange", "teal", "yellow", "pink", "gray"] as const;
@@ -20,17 +21,12 @@ export function Areas({ state }: { state: StateResponse }) {
   const todos = snapshotOf(state, "todo")?.todos ?? [];
   const topics = snapshotOf(state, "link")?.topics ?? [];
   const [error, setError] = useProblem();
-  const [busy, setBusy] = useState(false);
+  const { busy, act } = useAction(setError);
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [painting, setPainting] = useState<string | null>(null);
   const [removing, setRemoving] = useState<{ id: string; moveTo: string } | null>(null);
   const [fresh, setFresh] = useState("");
 
-  const act = async (work: () => Promise<unknown>) => {
-    setBusy(true);
-    setError(null);
-    try { await work(); return true; } catch (reason) { setError(reason); return false; } finally { setBusy(false); }
-  };
   const rename = (area: Area) => {
     const name = (draft[area.id] ?? area.name).trim();
     setDraft(({ [area.id]: _, ...rest }) => rest);

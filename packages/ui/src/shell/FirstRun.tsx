@@ -17,6 +17,7 @@ import { automationTitle } from "./automationText.ts";
 import { quietly } from "../failure.ts";
 import "./first-run.css";
 import { useProblem } from "./Problem.tsx";
+import { useAction } from "./useAction.ts";
 
 /** How long "nice to meet you" is up before the next step. */
 const MET_MS = 1500;
@@ -116,8 +117,8 @@ export function FirstRun({ state, name, saveName, place, onDone }: {
   const [at, setAt] = useState(0);
   const [met, setMet] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useProblem();
+  const { busy, act } = useAction(setError);
   const [connected, setConnected] = useState(false);
   // The automations Zirma ships with, still off when this opened: each can be switched on here, at a time of its own.
   const [samples] = useState(() => (state.automations ?? []).filter((automation) => automation.template && !automation.enabled));
@@ -163,33 +164,18 @@ export function FirstRun({ state, name, saveName, place, onDone }: {
     event.preventDefault();
     const said = draft.trim();
     if (busy || !said) return;
-    setBusy(true);
-    setError(null);
-    try {
-      await saveName(said);
-      setMet(said);
-    } catch (reason) {
-      setError(reason);
-    } finally {
-      setBusy(false);
-    }
+    await act(async () => { await saveName(said); setMet(said); });
   }
 
   async function startSamples() {
     if (busy) return;
-    setBusy(true);
-    setError(null);
-    try {
+    await act(async () => {
       for (const sample of samples) {
         const choice = picked[sample.id];
         if (choice?.on) await api.updateAutomation(sample.id, { schedule: { at: choice.at, days: sample.schedule.days }, enabled: true });
       }
       forward();
-    } catch (reason) {
-      setError(reason);
-    } finally {
-      setBusy(false);
-    }
+    });
   }
 
   if (step === "tour") return createPortal(<Tour place={place} onEnd={finish} />, document.body);

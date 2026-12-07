@@ -9,6 +9,7 @@ import { useClient } from "../../client.tsx";
 import { t } from "../../i18n/index.ts";
 import { Icon } from "../../shell/icons.tsx";
 import { useProblem } from "../../shell/Problem.tsx";
+import { useAction } from "../../shell/useAction.ts";
 
 const MAX = 300;
 
@@ -16,15 +17,10 @@ export function Preferences({ state }: { state: StateResponse }) {
   const api = useClient();
   const preferences = state.preferences ?? [];
   const [error, setError] = useProblem();
-  const [busy, setBusy] = useState(false);
+  const { busy, act } = useAction(setError);
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [fresh, setFresh] = useState("");
 
-  const act = async (work: () => Promise<unknown>) => {
-    setBusy(true);
-    setError(null);
-    try { await work(); return true; } catch (reason) { setError(reason); return false; } finally { setBusy(false); }
-  };
   const save = (preference: Preference) => {
     const text = (draft[preference.id] ?? preference.text).trim();
     setDraft(({ [preference.id]: _, ...rest }) => rest);

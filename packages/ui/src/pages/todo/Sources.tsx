@@ -10,6 +10,7 @@ import { opResult } from "../../failure.ts";
 import { t, type Key } from "../../i18n/index.ts";
 import { useProblem } from "../../shell/Problem.tsx";
 import { Select } from "../../shell/Select.tsx";
+import { useAction } from "../../shell/useAction.ts";
 
 const MODES: CalendarMode[] = ["off", "allday", "all"];
 
@@ -17,14 +18,10 @@ export function Sources({ mode, words, picking }: { mode: CalendarMode; words: s
   const api = useClient();
   const [word, setWord] = useState("");
   const [open, setOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useProblem();
+  const { busy, act: run } = useAction(setProblem);
   /** One change at a time; the panel's line is cleared as it starts and says why it did not work, a refusal too. */
-  const act = (action: () => Promise<unknown>, then?: () => void) => {
-    setBusy(true);
-    setProblem(null);
-    action().then(() => then?.()).catch((reason: unknown) => setProblem(reason)).finally(() => setBusy(false));
-  };
+  const act = (action: () => Promise<unknown>, then?: () => void) => void run(async () => { await action(); then?.(); });
   const sources = (change: { fromCalendar: CalendarMode } | { offWords: string[] }, then?: () => void) =>
     act(() => api.op("todo.sources", change).then(opResult), then);
   useEffect(() => {

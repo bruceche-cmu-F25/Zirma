@@ -20,6 +20,7 @@ import { snapshotOf } from "../../modules.ts";
 import { quietly } from "../../failure.ts";
 import { useProblem } from "../../shell/Problem.tsx";
 import { stored, store } from "../../stored.ts";
+import { useAction } from "../../shell/useAction.ts";
 
 export interface InboxProps {
   state: StateResponse;
@@ -49,19 +50,15 @@ export function Detail({ item, onDone, onOpenConversation, conversationTitle, li
   item: InboxItem; mail?: MailSnapshot; onDone(message?: string): void; onOpenConversation(conversationId: string, runId?: string): void; conversationTitle?: string; line: PageLine;
 }) {
   const api = useClient();
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useProblem();
+  const { busy, act: perform } = useAction(setError);
   if (useChanged(item.id)) setError(null);
   // Another item, or none: the words in the bar were about the one before.
   const lineNow = useRef(line);
   lineNow.current = line;
   useEffect(() => () => { if (lineNow.current.about?.startsWith("inbox:")) lineNow.current.attach(null); }, [item.id]);
 
-  const act = (action: () => Promise<string | undefined | void>) => {
-    setBusy(true);
-    setError(null);
-    action().then((message) => onDone(message ?? undefined)).catch((reason: Error) => setError(reason)).finally(() => setBusy(false));
-  };
+  const act = (action: () => Promise<string | undefined | void>) => void perform(async () => { const message = await action(); onDone(message ?? undefined); });
   const { proposal, run, notice, edition } = item;
   const acknowledge = async () => {
     for (const other of item.alsoNotices ?? []) await api.acknowledge(other.id);
