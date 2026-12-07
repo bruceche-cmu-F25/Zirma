@@ -107,6 +107,26 @@ for (const locale of ["en", "zh"]) {
     await bar.getByRole("button", { name: words.end }).click();
     await chips.first().waitFor({ state: "detached" });
     assert.equal(await tree.locator(".nt-node[data-chosen]").count(), 0);
+    // A finger held on a page opens the same menu (a phone's browser gives no right-click to rely on); the tap that
+    // ends the hold opens nothing. A short tap is no hold.
+    const titleNow = () => page.locator(".nt-title").inputValue().catch(() => page.locator(".nt-title").innerText());
+    const before = await titleNow();
+    const held = node("L2 SVM").locator(".nt-node-main");
+    const box = await held.boundingBox();
+    const finger = { pointerType: "touch", isPrimary: true, clientX: box.x + 24, clientY: box.y + box.height / 2 };
+    await held.dispatchEvent("pointerdown", finger);
+    await page.waitForTimeout(200);
+    await held.dispatchEvent("pointerup", finger);
+    await page.waitForTimeout(500);
+    assert.equal(await treeMenu.count(), 0, "a short tap opens no menu");
+    await held.dispatchEvent("pointerdown", finger);
+    await treeMenu.waitFor();
+    assert.equal(await treeMenu.getByRole("menuitem").innerText(), words.together);
+    await held.dispatchEvent("pointerup", finger);
+    await held.dispatchEvent("click");
+    assert.equal(await titleNow(), before, "the hold's own tap does not open the page");
+    await page.keyboard.press("Escape");
+    await treeMenu.waitFor({ state: "detached" });
     // With nothing chosen, a right-click on a page looks at that page alone.
     await node("L2 SVM").locator(".nt-node-main").click({ button: "right" });
     await treeMenu.waitFor();

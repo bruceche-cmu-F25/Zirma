@@ -7,13 +7,18 @@ import { t } from "../../i18n/index.ts";
 import type { PageLine } from "../../shell/about.ts";
 import { Icon } from "../../shell/icons.tsx";
 
-export function StartPage({ starters, bring }: { starters: readonly string[]; bring: PageLine["bring"] }) {
+export function StartPage({ starters, bring, onWrite }: {
+  starters: readonly string[];
+  bring: PageLine["bring"];
+  /** The cursor into the page's words: the hint reads as the place to write, so pressing it starts writing. */
+  onWrite(): void;
+}) {
   const [over, setOver] = useState(false);
   const pick = useRef<HTMLInputElement>(null);
   const takes = (event: DragEvent) => event.dataTransfer.types.includes("Files") || event.dataTransfer.types.includes("text/uri-list");
   return (
     <section className="nt-start" aria-label={t("notes.start.label")}>
-      <p className="nt-start-hint">{t("notes.start.hint")}</p>
+      <button type="button" className="nt-start-hint" onClick={onWrite}>{t("notes.start.hint")}</button>
       <div className="nt-start-drop" data-over={over || undefined}
         onDragOver={(event) => { if (!takes(event)) return; event.preventDefault(); event.dataTransfer.dropEffect = "copy"; setOver(true); }}
         onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOver(false); }}

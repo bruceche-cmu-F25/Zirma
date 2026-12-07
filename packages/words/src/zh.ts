@@ -1986,6 +1986,8 @@ export const zh = {
   "notes.square.about": "关于「{name}」问 {assistant}",
   "notes.square.own": "或者说……",
   "notes.square.say": "{words}：{what}",
+  "notes.square.sayWeb": "{words}：{what}（原网页 {url}）",
+  "notes.square.webOff": "联网关着，读不了网页",
   "notes.drop.ask": "要 {assistant} 记成笔记吗？",
   "notes.drop.keep": "记成笔记",
   "notes.tree.together": "和 {assistant} 一起看",

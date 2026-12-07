@@ -1987,6 +1987,8 @@ export const en: Record<keyof typeof zh, string> = {
   "notes.square.about": "Ask {assistant} about {name}",
   "notes.square.own": "Or say…",
   "notes.square.say": "{words}: {what}",
+  "notes.square.sayWeb": "{words}: {what} (from {url})",
+  "notes.square.webOff": "The web is off; can’t read the page",
   "notes.drop.ask": "Have {assistant} make notes of it?",
   "notes.drop.keep": "Make notes",
   "notes.tree.together": "Look at it with {assistant}",

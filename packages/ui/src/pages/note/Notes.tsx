@@ -420,11 +420,20 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
   const [squareAt, setSquareAt] = useState<{ at: HTMLElement; material: Material } | null>(null);
   const closeSquare = useCallback(() => setSquareAt(null), []);
   /** Words said to Zirma about a material in the open page, the material named in them: Zirma writes what comes of
-   * it into this page (the notes module's drafting rule), and the page says so at its top. */
+   * it into this page (the notes module's drafting rule), and the page says so at its top. A web page's words are kept
+   * as a text file first (Bruce, 2026-12-06: 「原文副本也存一下」), so the page as it was stays when the site changes or
+   * goes; Zirma reads that copy and points to it. */
   const sayAbout = (words: string, material: Material) => {
     setSquareAt(null);
     if (at) setToKeep(({ [at]: _done, ...rest }) => rest);
-    line?.say(t("notes.square.say", { words, what: material.ref }));
+    if (!line) return;
+    if (!/^https?:\/\//i.test(material.ref)) { line.say(t("notes.square.say", { words, what: material.ref })); return; }
+    void notes.keepWeb({ url: material.ref, page: at }).then((kept) => {
+      if (kept.ok) line.say(t("notes.square.sayWeb", { words, what: `[[${kept.name}]]`, url: material.ref }));
+      else if (kept.reason === "web_off") tell.say({ text: t("notes.square.webOff") });
+      // Nothing to keep (a page of pictures, a site that will not be read this way): Zirma tries the address itself.
+      else line.say(t("notes.square.say", { words, what: material.ref }));
+    }, (error: unknown) => tell.failed(error));
   };
 
   /** Stop: the permit goes first, so nothing can be written from this moment; then the run is told to end. */
@@ -843,7 +852,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, runs, receipts, 
                   else if (to.kind === "make") void newPage(null, undefined, to.name);
                 }} />
               </div>
-              {startsHere && <StartPage starters={starters} bring={line!.bring} />}
+              {startsHere && <StartPage starters={starters} bring={line!.bring} onWrite={() => editor.current?.write()} />}
               </>}
               <PageFoot previous={previous} next={next} talks={talks} mentions={detail.mentions} onOpen={(id) => void openPage(id)} />
               </div>
