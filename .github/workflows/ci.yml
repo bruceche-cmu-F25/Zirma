@@ -100,7 +100,6 @@ jobs:
     name: browser (${{ matrix.shard }}/4)
     env:
       ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
-      ZIRMA_E2E_FAILURES: ${{ runner.temp }}/e2e-failures
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -109,7 +108,8 @@ jobs:
           cache: npm
       - run: npm ci --no-audit --no-fund
       - run: npm run build:ui
-      - run: ZIRMA_SECRETS=file node scripts/e2e-part.ts ${{ matrix.shard }}/4
+      # The runner context is not there at the job's level: the folder is named in the step, from the shell.
+      - run: ZIRMA_SECRETS=file ZIRMA_E2E_FAILURES="$RUNNER_TEMP/e2e-failures" node scripts/e2e-part.ts ${{ matrix.shard }}/4
         timeout-minutes: 15
       - name: Keep what failing pages looked like
         if: always()
