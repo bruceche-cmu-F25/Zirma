@@ -827,9 +827,8 @@ test("calendar and mail changes over HTTP: proposed by a run, delivered right af
     assert.deepEqual(sent.map((line) => line.split(" ")[0]), ["POST", "POST"]);
     assert.ok(sent.some((line) => line.includes("/calendars/primary/events")) && sent.some((line) => line.includes("/messages/send")));
     const after = (await (await fetch(`${base}/api/state`)).json()) as StateResponse;
-    // Both went through: told once, together.
-    const told = after.notices.filter((notice) => notice.kind === "outbound").map((notice) => [notice.payload.state, notice.payload.proposalId, notice.payload.count]);
-    assert.deepEqual(told, [["done", proposal.id, 2]]);
+    // Both went through: nothing is told, the proposal and the pages say so (status-and-speech.md).
+    assert.deepEqual(after.notices.filter((notice) => notice.kind === "outbound"), []);
   } finally {
     server.close(); server.closeAllConnections();
     home.close();

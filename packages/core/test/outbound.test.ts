@@ -23,11 +23,11 @@ test("a change accepted in a proposal is recorded with it, then claimed, deliver
   assert.deepEqual([claimed.state, claimed.attempts], ["sending", 1]);
   assert.equal(claimOutbound(w, "calendar"), null, "one delivery at a time");
   finishOutbound(w, claimed.id, { state: "done", result: { id: "evt1" } });
-  assert.deepEqual(outboundNotices(w), [{ outboundId: claimed.id, module: "calendar", action: "add", state: "done", preview: "Add “Focus” to Me", proposalId: proposal.id }]);
+  assert.deepEqual(outboundNotices(w), [], "a change that went through is not told (status-and-speech.md)");
   assert.throws(() => finishOutbound(w, claimed.id, { state: "done" }), /done, not being sent/);
 });
 
-test("what one proposal changed is told together once the last has ended; a failure on its own", () => {
+test("of what one proposal changed, only a failure is told, on its own", () => {
   const w = world();
   const previews = ["Add “Lab” to Me", "Add “Review” to Me", "Add “Final” to Me"];
   const proposal = openProposal(w, { title: "Plan the week?", summary: "", steps: previews.map((preview) => ({ op: "calendar.add", input: {}, preview })) });
@@ -38,11 +38,9 @@ test("what one proposal changed is told together once the last has ended; a fail
   };
   deliver("done");
   deliver("failed");
-  assert.deepEqual(outboundNotices(w).map((payload) => [payload.state, payload.preview]), [["failed", previews[1]]], "nothing done is told while others wait");
+  assert.deepEqual(outboundNotices(w).map((payload) => [payload.state, payload.preview]), [["failed", previews[1]]]);
   deliver("done");
-  const done = outboundNotices(w).filter((payload) => payload.state === "done");
-  assert.equal(done.length, 1);
-  assert.deepEqual([done[0].count, done[0].previews, done[0].title, done[0].account, done[0].module], [2, [previews[0], previews[2]], "Plan the week?", "me@example.com", "calendar"]);
+  assert.deepEqual(outboundNotices(w).map((payload) => payload.state), ["failed"]);
 });
 
 test("a declined or failed proposal leaves nothing to deliver", () => {
