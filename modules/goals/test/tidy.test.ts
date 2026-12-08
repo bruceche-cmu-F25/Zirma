@@ -8,13 +8,19 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { CORE_MIGRATIONS, listEvents, openWorld, submitRun, withCoreContext, type World } from "@zirma/core";
+import { CORE_MIGRATIONS, listEvents, localDate, openWorld, submitRun, withCoreContext, type World } from "@zirma/core";
 import { invokeOp, jobProfiles, runQuery, type JobClock, type JobRun } from "@zirma/module-kit";
 import { createNotesModule, createPage, listHistory, savePage } from "@zirma/module-notes";
 import { addTodo, completeTodo, listTodos, todoModule, updateTodo } from "@zirma/module-todo";
 import { createGoalsModule, indexGoals, tidyBooks, type GoalDetail } from "../src/index.ts";
 
 const MINUTE = 60_000, HOUR = 60 * MINUTE, DAY = 24 * HOUR;
+/** Whole days a todo has waited on someone by the clock at `at`, as hands.ts counts them: from the day it began
+ * waiting (the real day it was made here) to `at`'s local day. A test near midnight sees one more. */
+const daysWaiting = (world: World, title: string, at: number) => {
+  const since = listTodos(world, { includeDone: true }).find((todo) => todo.title === title)!.waitingSince!;
+  return Math.round((Date.parse(`${localDate(new Date(at))}T00:00:00Z`) - Date.parse(`${since}T00:00:00Z`)) / DAY);
+};
 
 function setup(locale: "zh" | "en" = "en") {
   const root = mkdtempSync(join(tmpdir(), "zirma-goal-tidy-test-"));
@@ -100,7 +106,8 @@ test("the request says what the user did, tagged, and names the next piece by ru
   write(`${folder}/Chapter 3`, "---\ncreated: 2026-12-01\n---\nForward pass: done.\nBackprop: the chain rule still does not click.\n");
 
   assert.equal(due(Date.now()), null, "the user may still be at it");
-  const job = due(Date.now() + 6 * MINUTE);
+  const at = Date.now() + 6 * MINUTE;
+  const job = due(at);
   assert.ok(job);
   const said = job.goal;
   assert.match(said, /Why now: things were recorded, and the user has left the goal alone for a while\./);
@@ -108,7 +115,9 @@ test("the request says what the user did, tagged, and names the next piece by ru
   assert.match(said, /\[n\d+\] .* the user wrote in the page “Chapter 3”(?: \d+ times)? \[page:.*\/Chapter 3\]/);
   assert.match(said, /<their_words>\nBackprop: the chain rule still does not click\.\n<\/their_words>/, "the words they last wrote, as material");
   assert.match(said, /In the user's hands \(2\):\n- \[todo:\S+\] Rewatch lecture 2 \(due 2026-12-20\)\n- \[todo:\S+\] Chapter 3 exercises/);
-  assert.match(said, /In someone else's hands \(1\):\n- \[todo:\S+\] Hear back about the study group \(waiting on Sam, 0 day\(s\) now\)/);
+  // 0 days, or 1 when the pass's clock has gone past midnight since the todo began waiting.
+  const waited = daysWaiting(world, "Hear back about the study group", at);
+  assert.match(said, new RegExp(`In someone else's hands \\(1\\):\\n- \\[todo:\\S+\\] Hear back about the study group \\(waiting on Sam, ${waited} day\\(s\\) now\\)`));
   assert.match(said, new RegExp(`The piece to pick up next, by the rule .*: \\[todo:${video}\\] “Rewatch lecture 2”\\.`), "the first in their hands");
 
   // What is in progress comes before what merely has a day.
@@ -224,7 +233,8 @@ test("a new day calls for a tidy only when something of the goal has a date or w
   assert.ok(daily);
   assert.match(daily.goal, /^Tidy the desk of the goal “A backend offer by March”\./);
   assert.match(daily.goal, /Why now: a new day/);
-  assert.match(daily.goal, /waiting on D's recruiter, 1 day\(s\) now/);
+  // A day, or two when the first tidy's clock had already gone past midnight.
+  assert.match(daily.goal, new RegExp(`waiting on D's recruiter, ${daysWaiting(world, "Hear back from D", nextNoon)} day\\(s\\) now`));
   const again = start(daily);
   states.set(again, "completed");
   assert.equal(due(nextNoon + HOUR), null, "once a day, and never for the goal with nothing dated");
