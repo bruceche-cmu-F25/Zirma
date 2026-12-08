@@ -118,20 +118,15 @@ try {
   assert.match(String(welcomes[0].claimed_by), /^mac-/);
   ok("one welcome, presented by this Mac");
 
-  step("A result while the main window is not in front is said by the figure on this Mac");
+  step("A conversation's result is not said: it waits as an unread reply (status-and-speech.md)");
   await app.evaluate(({ BrowserWindow }, port) => BrowserWindow.getAllWindows().find((window) => window.webContents.getURL().endsWith(`:${port}/`))?.hide(), PORT);
-  // The page hears that it is no longer looked at a moment after the window goes; until then it could take the notice.
   await sleep(800);
   const first = await (await fetch(`${base}/api/runs`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ requestId: "e2e-notify", goal: "加一个待办：给自行车打气，做完告诉我。" }) })).json() as SubmitRunResponse;
-  const notified = await waitFor("the result notice presented", async () => {
-    const notice = (await state()).notices.find((candidate) => candidate.payload.runId === first.run.id);
-    return notice && (notice.state === "presented" || notice.state === "acknowledged") ? notice : null;
-  }, 120_000);
-  assert.match(String(notified.claimedBy), /^mac-[0-9a-f]+$/, `claimed by the Mac app itself, not a window (${notified.claimedBy})`);
-  ok(`run finished and the Mac app presented its notice (${notified.claimedBy})`);
-  await figure.waitForSelector(".speech", { timeout: 10_000 });
-  await figure.screenshot({ path: join(shots, "figure-result.png") });
-  ok("the figure came out with the result");
+  await waitFor("the run to finish", async () => (await state()).runs.find((run) => run.id === first.run.id)?.state === "completed", 120_000);
+  const after = await state();
+  assert.equal(after.notices.some((notice) => notice.payload.runId === first.run.id), false, "no notice for a conversation's result");
+  assert.equal(after.conversations.find((conversation) => conversation.id === first.run.conversationId)?.unreadReplyId, first.run.id);
+  ok("the run finished, nothing was said, and its conversation shows an unread reply");
 
   step("Quitting the app does not stop a run in progress");
   const second = await (await fetch(`${base}/api/runs`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ requestId: "e2e-quit", goal: "加一个待办：周六去取快递" }) })).json() as SubmitRunResponse;

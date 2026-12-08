@@ -177,9 +177,10 @@ test("an unknown profile fails without calling the engine", async () => {
 
 test("only the claiming device presents a notice, and never twice", async () => {
   const w = world();
-  submitRun(w, { requestId: "r1", goal: "Notify me when done.", profile: "tasks" });
-  await executeNextRun(w, { submit: async () => ({ reply: "done" }) }, { owner: "a", profiles: profiles(w) });
-  const [notice] = listNotices(w);
+  const notice = w.tx((db) => {
+    const event = recordDomainEvent(w, { kind: "toy.added", payload: {} });
+    return createNotice(db, { eventSeq: event.seq, kind: "run_result", payload: { runId: "r1", status: "completed" } });
+  });
   claimNotice(w, notice.id, "mac");
   assert.throws(() => claimNotice(w, notice.id, "phone"), NoticeStateError);
   assert.throws(() => presentNotice(w, notice.id, "phone"), NoticeStateError);
@@ -328,7 +329,7 @@ test("upgrading closes legacy interruption notices for completed runs and supers
     interruptOrphanedRuns(prior, "new-home");
     return listNotices(prior).find((notice) => notice.kind === "run_interrupted" && notice.payload.runId === id)!;
   };
-  const complete = submitRun(prior, { requestId: "finish", goal: "Notify me when finished.", profile: "tasks" }).run;
+  const complete = submitRun(prior, { requestId: "finish", goal: "Finish it.", profile: "tasks" }).run;
   const finishedNotice = stop(complete.id);
   resumeRun(prior, complete.id);
   claimNextRun(prior, "new-home");
@@ -349,7 +350,7 @@ test("upgrading closes legacy interruption notices for completed runs and supers
   const open = listNotices(w, { states: ["pending", "claimed", "presented"], includeNeedsYou: true });
   assert.deepEqual(open.filter((n) => n.kind === "run_interrupted").map((n) => n.id), [current.id]);
   assert.deepEqual(undeliveredNotices(w).filter((n) => n.kind === "run_interrupted").map((n) => n.id), [current.id]);
-  assert.ok(open.some((n) => n.kind === "run_result" && n.payload.runId === complete.id));
+  assert.ok(!open.some((n) => n.kind === "run_result" && n.payload.runId === complete.id), "a conversation's result is not a notice (status-and-speech.md)");
   assert.deepEqual(listNotices(w, { states: ["acknowledged"] }).filter((n) => n.kind === "run_interrupted")
     .map((n) => [n.id, n.claimedBy, n.claimUntil]), [[finishedNotice.id, null, null], [first.id, null, null]]);
 });

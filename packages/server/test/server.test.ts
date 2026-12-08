@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { ATTENTION, enqueueOutbound, listEvents, listOutbound, withCoreContext, type EnginePort } from "@zirma/core";
+import { ATTENTION, createNotice, enqueueOutbound, listEvents, listOutbound, recordDomainEvent, withCoreContext, type EnginePort } from "@zirma/core";
 import { createPiEngine } from "@zirma/engine-pi";
 import { defineModule } from "@zirma/module-kit";
 import { todoModule, type TodoSnapshot } from "@zirma/module-todo";
@@ -101,11 +101,16 @@ test("a notice is shown in one place: the window the user is looking at is hande
   const home = openHome({ dataDir: mkdtempSync(join(tmpdir(), "alfred-")), engine, modules: [todoModule], attention: { ...ATTENTION, presentWithinMs: 300 } });
   const { server, base } = await start(home);
   const notices = async () => ((await (await fetch(`${base}/api/state`)).json()) as StateResponse).notices;
+  // A result Zirma tells (an automation's: a conversation's is an unread reply, status-and-speech.md).
+  const tell = (runId: string) => home.world.tx((db) => {
+    const event = recordDomainEvent(home.world, { kind: "toy.added", payload: {} });
+    return createNotice(db, { eventSeq: event.seq, kind: "run_result", payload: { runId, status: "completed", delivery: "inbox" } });
+  });
   try {
     // Two windows are open; the user is in the second.
     await post(base, "/api/outlets", { client: "tab-a", kind: "window", attending: false, idleMs: 60_000 });
     await post(base, "/api/outlets", { client: "tab-b", kind: "window", attending: true, idleMs: 500 });
-    await post(base, "/api/runs", { requestId: "r-1", goal: "Add a todo and let me know when it is done." });
+    tell("r-1");
     const events = await waitForEvent(base, 0, (event) => event.kind === "notice.assigned");
     assert.equal(events.at(-1)!.payload.to, "tab-b");
     const [notice] = await notices();
@@ -115,9 +120,8 @@ test("a notice is shown in one place: the window the user is looking at is hande
 
     // Nobody is looking any more, and no phone has notifications on: the next one waits.
     await post(base, "/api/outlets", { client: "tab-b", kind: "window", attending: false, idleMs: 0 });
-    await post(base, "/api/runs", { requestId: "r-2", goal: "Add a todo. Notify me when done." });
-    await waitForEvent(base, 0, (event) => event.kind === "run.completed" && event.seq > events.at(-1)!.seq);
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    tell("r-2");
+    await new Promise((resolve) => setTimeout(resolve, 400));
     const waiting = (await notices()).find((item) => item.id !== notice.id)!;
     assert.deepEqual([waiting.state, waiting.claimedBy], ["pending", null]);
     // A device from before this still takes one for itself, and that holds.

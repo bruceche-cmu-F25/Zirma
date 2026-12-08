@@ -16,7 +16,6 @@ import { appendEvent, onEvents, recordDomainEvent } from "./events.ts";
 import { listRunFiles, type FileInfo } from "./files.ts";
 import { newId } from "./ids.ts";
 import { assistantNameOf, getSettings, userLocale, type Locale } from "./settings.ts";
-import { completionNotification } from "./result-delivery.ts";
 import { firingContext } from "./automations.ts";
 import {
   answerRequest, claimNextRun, conversationBefore, finishRun, heartbeatRun, runAfter, runBranches, openRequest, RUN_LEASE_MS, runAnswers, sweepRuns,
@@ -493,7 +492,7 @@ export function createRunDrain(world: World, engine: EnginePort, options: Execut
       if (!run || run.state !== "running") return false;
       const accepted = engine.steer(String(run.conversation_id), words).then((ok) => {
         if (ok) world.tx((db) => appendEvent(db, { kind: "run.steered", subject: `run:${runId}`, runId, actor: "user",
-          payload: { text: words.slice(0, 2000), notifyOnCompletion: completionNotification(words) } }));
+          payload: { text: words.slice(0, 2000) } }));
         return ok;
       });
       pending.add(accepted);
