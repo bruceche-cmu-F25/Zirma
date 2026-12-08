@@ -114,11 +114,9 @@ function end(world: World, db: DatabaseSync, outbound: Outbound, state: "done" |
     kind: `outbound.${state}`, subject: `outbound:${outbound.id}`, now,
     payload: { outboundId: outbound.id, module: outbound.module, action: outbound.action, preview: outbound.preview, ...(extra.error ? { error: extra.error.slice(0, 300) } : {}) },
   });
-  if (outbound.quiet && state === "done") return load(db, outbound.id);
-  if (outbound.proposalId) {
-    if (state !== "done") tell(db, event.seq, outbound, state, extra.error, now);
-    tellProposalDone(db, event.seq, outbound.proposalId, now);
-  } else tell(db, event.seq, outbound, state, extra.error, now);
+  // A change that went through is not told: its proposal and its page say so (docs/design/status-and-speech.md). One
+  // that was refused or may not have happened waits on the user.
+  if (state !== "done") tell(db, event.seq, outbound, state, extra.error, now);
   return load(db, outbound.id);
 }
 
@@ -136,27 +134,6 @@ function tell(db: DatabaseSync, eventSeq: number, outbound: Outbound, state: Out
     payload: {
       outboundId: outbound.id, module: outbound.module, action: outbound.action, state, preview: outbound.preview,
       ...(account ? { account } : {}), ...(outbound.proposalId ? { proposalId: outbound.proposalId } : {}), ...(error ? { error: error.slice(0, 300) } : {}),
-    },
-  });
-}
-
-/** Once nothing one proposal queued is still waiting or being sent, what went through is told in one notice. One
- * change is told as itself; several carry each one's preview (`previews`) and how many (`count`). */
-function tellProposalDone(db: DatabaseSync, eventSeq: number, proposalId: string, now: number): void {
-  const all = db.prepare("SELECT * FROM core_outbound WHERE proposal_id = ? ORDER BY created_at, rowid").all(proposalId).map(toOutbound);
-  if (all.some((each) => each.state === "queued" || each.state === "sending")) return;
-  const done = all.filter((each) => each.state === "done" && !each.quiet);
-  if (!done.length) return;
-  if (done.length === 1) { tell(db, eventSeq, done[0], "done", undefined, now); return; }
-  const modules = [...new Set(done.map((each) => each.module))], actions = [...new Set(done.map((each) => each.action))];
-  const accounts = [...new Set(done.map(accountOf))];
-  const title = db.prepare("SELECT title FROM core_proposals WHERE id = ?").get(proposalId)?.title as string | undefined;
-  createNotice(db, {
-    eventSeq, kind: "outbound", now,
-    payload: {
-      outboundIds: done.map((each) => each.id), module: modules.length === 1 ? modules[0] : "mixed", action: actions.length === 1 ? actions[0] : "mixed",
-      state: "done", count: done.length, preview: done[0].preview, previews: done.slice(0, 30).map((each) => each.preview),
-      proposalId, ...(title ? { title } : {}), ...(accounts.length === 1 && accounts[0] ? { account: accounts[0] } : {}),
     },
   });
 }
