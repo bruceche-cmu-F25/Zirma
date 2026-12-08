@@ -10,7 +10,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CORE_MIGRATIONS, openWorld, submitRun, withCoreContext, type World } from "@zirma/core";
 import { runTools, type ModuleServices } from "@zirma/module-kit";
-import { createNotesModule, flipHistory, listHistory, pageDetail } from "../src/index.ts";
+import { createNotesModule, listHistory } from "../src/index.ts";
+import { flipHistory, pageDetail } from "../src/domain.ts";
 import { putIntoPage } from "../src/put.ts";
 import { blockPrint, readBlocks } from "../src/markdown/index.ts";
 

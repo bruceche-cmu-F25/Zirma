@@ -3,7 +3,7 @@
  * the user said are done, and when (a fact, kept by the step's block id so renaming a step loses nothing). */
 import { readdirSync } from "node:fs";
 import { localDate, newId, orElse, recordDomainEvent, type Migration, type World } from "@zirma/module-kit";
-import { createPage, flipHistory, type Library, LibraryError, listHistory, movePage, safeName, savePage, trashPage } from "@zirma/module-notes";
+import { type Library, LibraryError, type NotesPages, safeName } from "@zirma/module-notes";
 import { BENCH_NAMES, benchText, newWidget, setProperty } from "@zirma/module-notes/markdown";
 import { freeStepId, isDate, readGoal, readOutline, withStepId, writeGoal, type Outline } from "./format.ts";
 import type { GoalDetail, GoalPages, GoalStage, GoalSummary } from "./types.ts";
@@ -273,17 +273,18 @@ export function nameFrom(sentence: string, most = 28): string {
 }
 
 /** A new goal: its folder, with the goal's own file, an empty big picture, an empty route, and its cover. */
-export function createGoal(world: World, library: Library, lang: Lang, input: { sentence: string; name?: string }): { id: string } {
+export function createGoal(world: World, notes: NotesPages, lang: Lang, input: { sentence: string; name?: string }): { id: string } {
+  const { library } = notes.library(world);
   const sentence = input.sentence.trim().replace(/\s*\n\s*/g, " ");
   if (!sentence) throw new GoalError("bad_input", "A goal needs its sentence");
   const names = NAMES[lang];
   const folder = library.freeName(names.root, input.name?.trim() || nameFrom(sentence));
   const id = `g${newId().replace(/[^A-Za-z0-9]/g, "")}`;
   const text = `---\nzirma-goal: ${id}\ncreated: ${localDate()}\n---\n${sentence}\n\n## ${names.why}\n`;
-  createPage(world, library, { parent: folder, title: names.goal, text });
-  createPage(world, library, { parent: folder, title: names.picture });
-  createPage(world, library, { parent: folder, title: names.route });
-  createPage(world, library, { parent: folder, title: names.bench, text: benchPage(lang) });
+  notes.create(world, { parent: folder, title: names.goal, text });
+  notes.create(world, { parent: folder, title: names.picture });
+  notes.create(world, { parent: folder, title: names.route });
+  notes.create(world, { parent: folder, title: names.bench, text: benchPage(lang) });
   world.tx(() => recordDomainEvent(world, { kind: "goal.created", subject: `goal:${id}`, payload: { id } }));
   indexGoals(world, library);
   return { id };
@@ -292,7 +293,8 @@ export function createGoal(world: World, library: Library, lang: Lang, input: { 
 export interface GoalPatch { name?: string; sentence?: string; why?: string; deadline?: string | null; pace?: number | null }
 
 /** The user changes their goal: its sentence, why they want it, its deadline, its pace, or its folder's name. */
-export function updateGoal(world: World, library: Library, libraryId: string, lang: Lang, id: string, patch: GoalPatch, onMoved?: (from: string, to: string) => void): { ok: true } {
+export function updateGoal(world: World, notes: NotesPages, lang: Lang, id: string, patch: GoalPatch, onMoved?: (from: string, to: string) => void): { ok: true } {
+  const { library } = notes.library(world);
   const row = rowOf(world, id);
   let pages = pagesOf(row);
   if (patch.sentence !== undefined && !patch.sentence.trim()) throw new GoalError("bad_input", "A goal needs its sentence");
@@ -300,7 +302,7 @@ export function updateGoal(world: World, library: Library, libraryId: string, la
   if (patch.name !== undefined && safeName(patch.name) !== row.name) {
     const title = safeName(patch.name);
     if (!title) throw new GoalError("bad_input", "A goal needs a name");
-    const moved = movePage(world, library, { id: pages.folder, title });
+    const moved = notes.move(world, { id: pages.folder, title });
     onMoved?.(pages.folder, moved.id);
     const under = (page: string | null) => (page ? moved.id + page.slice(pages.folder.length) : null);
     pages = { folder: moved.id, goal: under(pages.goal)!, picture: under(pages.picture), route: under(pages.route) };
@@ -313,7 +315,7 @@ export function updateGoal(world: World, library: Library, libraryId: string, la
     if (patch.deadline !== undefined) text = setProperty(text, "deadline", patch.deadline);
     if (patch.pace !== undefined) text = setProperty(text, "pace", patch.pace === null ? null : String(patch.pace));
     if (text !== read.text) {
-      const saved = savePage(world, library, libraryId, { library: libraryId, id: pages.goal, base: read.fp, text });
+      const saved = notes.save(world, { id: pages.goal, base: read.fp, text });
       if (!saved.ok) throw new GoalError("changed", "The goal's file changed elsewhere; try again");
     }
   }
@@ -324,19 +326,21 @@ export function updateGoal(world: World, library: Library, libraryId: string, la
 
 /** The big picture's, the route's or the cover's page, made if the folder does not have it yet (a folder made by
  * hand, or before goals had covers). */
-export function ensurePage(world: World, library: Library, lang: Lang, id: string, which: "picture" | "route" | "bench"): { page: string } {
+export function ensurePage(world: World, notes: NotesPages, lang: Lang, id: string, which: "picture" | "route" | "bench"): { page: string } {
+  const { library } = notes.library(world);
   const row = rowOf(world, id);
   const folder = row.folder as string;
   const found = findPage(library, folder, which);
   if (found) return { page: found.id };
-  const made = createPage(world, library, { parent: folder, title: NAMES[lang][which], ...(which === "bench" ? { text: benchPage(lang) } : {}) });
+  const made = notes.create(world, { parent: folder, title: NAMES[lang][which], ...(which === "bench" ? { text: benchPage(lang) } : {}) });
   indexGoals(world, library);
   return { page: made.id };
 }
 
 /** The user says a step is done, or takes that back. A step with no block id yet gets one in the route's file, so
  * what is recorded stays with the step when it is renamed or moved. */
-export function setStep(world: World, library: Library, libraryId: string, id: string, key: string, done: boolean): { key: string; done: boolean } {
+export function setStep(world: World, notes: NotesPages, id: string, key: string, done: boolean): { key: string; done: boolean } {
+  const { library } = notes.library(world);
   const row = rowOf(world, id);
   const routePage = row.route_page as string | null;
   const read = routePage ? library.read(routePage) : null;
@@ -346,7 +350,7 @@ export function setStep(world: World, library: Library, libraryId: string, id: s
     const made = freeStepId(read.text);
     const text = withStepId(read.text, Number(key.slice(1)), made);
     if (text === null) throw new GoalError("not_found", "No such step");
-    const saved = savePage(world, library, libraryId, { library: libraryId, id: routePage, base: read.fp, text });
+    const saved = notes.save(world, { id: routePage, base: read.fp, text });
     if (!saved.ok) throw new GoalError("changed", "The route changed elsewhere; try again");
     step = made;
   } else if (!readOutline(read.text).parts.some((part) => part.items.some((item) => item.id === key))) {
@@ -362,20 +366,19 @@ export function setStep(world: World, library: Library, libraryId: string, id: s
 }
 
 /** The goal's folder goes to the notes' trash. Returns the entry in the notes' history that puts it back. */
-export function removeGoal(world: World, library: Library, id: string): { entry: string | null } {
+export function removeGoal(world: World, notes: NotesPages, id: string): { entry: string | null } {
   const folder = rowOf(world, id).folder as string;
-  trashPage(world, library, folder);
-  const entry = listHistory(world, folder).find((one) => one.kind === "delete" && !one.undone)?.id ?? null;
+  const { entry } = notes.trash(world, folder);
   world.tx(() => recordDomainEvent(world, { kind: "goal.removed", subject: `goal:${id}`, payload: { id } }));
-  indexGoals(world, library);
+  indexGoals(world, notes.library(world).library);
   return { entry };
 }
 
 /** Puts a removed goal's folder back. */
-export function restoreGoal(world: World, library: Library, entry: string): { ok: boolean } {
-  const answer = flipHistory(world, library, entry);
-  indexGoals(world, library);
-  return { ok: answer.ok };
+export function restoreGoal(world: World, notes: NotesPages, entry: string): { ok: boolean } {
+  const answer = notes.restore(world, entry);
+  indexGoals(world, notes.library(world).library);
+  return answer;
 }
 
 export { LibraryError };

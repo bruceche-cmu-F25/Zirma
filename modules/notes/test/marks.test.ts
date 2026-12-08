@@ -11,7 +11,8 @@ import { conversationsAbout, CORE_MIGRATIONS, openWorld, submitRun, updateConver
 import { runTools, type ModuleServices } from "@zirma/module-kit";
 import { pagePrints } from "../src/marks.ts";
 import { blockPrint, readBlocks } from "../src/markdown/index.ts";
-import { createNotesModule, flipHistory, indexOne, listHistory, movePage, pageDetail, recordEdit, savePage } from "../src/index.ts";
+import { createNotesModule, indexOne, listHistory, recordEdit, savePage } from "../src/index.ts";
+import { flipHistory, movePage, pageDetail } from "../src/domain.ts";
 
 async function setup(t: TestContext) {
   const root = mkdtempSync(join(tmpdir(), "zirma-marks-test-"));

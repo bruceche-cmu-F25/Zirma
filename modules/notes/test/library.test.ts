@@ -10,10 +10,9 @@ import { join } from "node:path";
 import { CORE_MIGRATIONS, openWorld, type World } from "@zirma/core";
 import { parsePage } from "../src/markdown/index.ts";
 import { invokeOp, runQuery } from "@zirma/module-kit";
-import {
-  createNotesModule, createPage, fingerprint, flipHistory, indexLibrary, Library, listHistory, listPages, pageDetail, savePage, searchPages, swapBack, syncLibrary, ZIRMA_DIR,
-  type DeletedPage, type NotesSnapshot, type PageDetail,
-} from "../src/index.ts";
+import { createNotesModule, createPage, indexLibrary, Library, listHistory, listPages, savePage, ZIRMA_DIR, type DeletedPage, type NotesSnapshot, type PageDetail } from "../src/index.ts";
+import { fingerprint } from "../src/library.ts";
+import { flipHistory, pageDetail, searchPages, swapBack, syncLibrary } from "../src/domain.ts";
 
 function setup() {
   const root = mkdtempSync(join(tmpdir(), "zirma-notes-test-"));

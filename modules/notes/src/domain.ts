@@ -623,7 +623,7 @@ export type SaveAnswer =
  * the version it was made from (the answer carries the file as it is now), else written, read into the index, and
  * kept in the page's history.
  */
-export function savePage(world: World, library: Library, libraryId: string, input: { library: string; id: string; base: string | null; text: string }, hooks?: { beforeSwap?: () => void }, history?: { summary: string; extra: Record<string, unknown> }): SaveAnswer {
+export function savePage(world: World, library: Library, libraryId: string, input: { library: string; id: string; base: string | null; text: string }, hooks?: { beforeSwap?: () => void }, history?: { summary: string; extra?: Record<string, unknown>; actor?: "user" | AssistantActor }): SaveAnswer {
   if (input.library !== libraryId) return { ok: false, reason: "library" };
   if (inZirma(input.id)) return { ok: false, reason: "zirma" };
   const before = library.read(input.id);
@@ -633,7 +633,7 @@ export function savePage(world: World, library: Library, libraryId: string, inpu
     indexOne(world, library, input.id);
     // What did go in is history even when another app's version had to be set aside in the same moment. A change said
     // yes to is an entry of its own (named by `history`), so it can be taken back by itself.
-    if (saved.ok || saved.written) entry = recordEdit(world, input.id, before?.text ?? "", input.text, "user", history?.summary, history?.extra);
+    if (saved.ok || saved.written) entry = recordEdit(world, input.id, before?.text ?? "", input.text, history?.actor ?? "user", history?.summary, history?.extra);
   });
   if (saved.ok) return history ? { ...saved, entry } : saved;
   return { ok: false, reason: "changed", current: saved.current ? { text: saved.current.text, fp: saved.current.fp } : null, ...(saved.kept ? { kept: saved.kept } : {}) };
