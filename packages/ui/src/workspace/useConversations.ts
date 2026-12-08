@@ -28,7 +28,7 @@ export interface Conversations {
    * panel's "Open in Chats". An everyday one opens on the Chats page, a development session on the Code page. */
   openInChats(id: string | null): void;
   openConversation(conversationId: string, runId?: string): void;
-  /** To the turn a run was, or to the Inbox when the run left a proposal to decide. */
+  /** To the turn a run was, or to the proposal's card on Today when the run left one to decide. */
   openRun(runId: string, conversationId?: string): void;
   /** The conversation just archived, while its notice (with undo) is up. */
   archived: { conversation: Conversation; reopen?: () => boolean } | null;

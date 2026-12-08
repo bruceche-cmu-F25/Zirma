@@ -13,7 +13,8 @@ export const SEND_KEYS: SendKey[] = ["enter", "mod"];
 const SIZE_KEY = "zirma.textSize";
 const SEND_KEY = "zirma.sendKey";
 const DOCK_KEY = "zirma.dockShortcut";
-const DEFAULT_DOCK_SHORTCUT = "todo.list";
+/** Notes, the module used most: Todos is one of the dock's own pages since the Inbox page went (status-and-speech.md §6). */
+const DEFAULT_DOCK_SHORTCUT = "note.list";
 const root = document.documentElement;
 
 let size: TextSize = (() => { const value = stored(SIZE_KEY); return value === "small" || value === "large" ? value : "normal"; })();

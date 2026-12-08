@@ -136,11 +136,16 @@ export function Nav({ state, pages, page, mode, session, onSession, onNewProject
 
       {daily && (
         <div className="nav-group nav-above">
-          {pages.filter((item) => item.group === "today").map((item) => (
-            <button type="button" key={item.key} className="nav-item" data-k={item.k} data-page={item.key} aria-current={page === item.key ? "page" : undefined} onClick={() => onPage(item.key)}>
-              <Icon name={item.icon} /><span className="label">{item.title}</span>
-            </button>
-          ))}
+          {pages.filter((item) => item.group === "today").map((item) => {
+            // What waits on the user is counted here (status-and-speech.md §6), as the dock does.
+            const count = item.badge?.(state.modules[moduleOf(item)], state);
+            return (
+              <button type="button" key={item.key} className="nav-item" data-k={item.k} data-page={item.key} aria-current={page === item.key ? "page" : undefined} onClick={() => onPage(item.key)}>
+                <Icon name={item.icon} /><span className="label">{item.title}</span>
+                {count ? <span className="count">{count}</span> : null}
+              </button>
+            );
+          })}
         </div>
       )}
 

@@ -50,8 +50,7 @@
 .today-go { color: var(--alf); font-size: .8125rem; white-space: nowrap; text-decoration: none; }
 .today-go:hover { text-decoration: underline; text-underline-offset: 3px; }
 
-/* A waiting thing, open: the Inbox's own card under its row, without the heading the row already is. */
-/* A waiting thing, or a result to read, opens over the page (status-and-speech.md §6): the Inbox's card, with its
+/* A waiting thing, or a result to read, opens over the page (status-and-speech.md §6): its card (Detail.tsx), with its
    heading, in the pop-up card every page uses (styles.css .ev-edit). */
 .today-pop { width: min(560px, 100%); gap: 2px; padding-bottom: 18px; }
 .today-pop .ev-card-head { margin-bottom: -28px; }

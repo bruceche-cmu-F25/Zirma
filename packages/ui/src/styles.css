@@ -594,31 +594,7 @@ button.ghost { background: none; color: var(--copy); box-shadow: inset 0 0 0 1px
 @media (hover: none) { .remove { opacity: .7; } }
 
 /* Inbox (通知): a list of what needs you on the left, the chosen item on the right. */
-/* Without filters or a status message, the reading pane starts at the top bar's own border. */
-.page-body:has(> .inbox > .split:first-child) { padding-top: 0; }
-.inbox { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 0 24px; container: inbox / inline-size; }
-.inbox-entry { overflow-y: auto; justify-content: safe center; }
-.inbox-entry-center { flex: none; width: min(100%, 32rem); display: grid; justify-items: center; row-gap: 12px; }
-.inbox-entry-body { display: grid; justify-items: center; align-content: start; gap: 8px; width: 100%; min-height: 5rem; }
-.inbox-entry .empty-title { overflow-wrap: anywhere; max-width: 100%; }
-.inbox .chips { padding: 0 16px 12px; }
 .split { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); margin: 0 -24px; }
-.inbox > * + .split { border-top: 1px solid var(--line-soft); }
-.resizer-inbox { position: relative; top: auto; justify-self: center; outline-offset: -3px; }
-.inbox-list { min-width: 0; min-height: 0; overflow-y: auto; padding: 8px 8px 24px; }
-.split[data-columns] .inbox-list { border-inline-end: 1px solid var(--line-soft); }
-.note { width: 100%; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; column-gap: 8px; padding: 9px 10px; border-radius: 8px; text-align: left; color: var(--copy); }
-.note:hover { background: var(--wash); }
-.note[aria-current="true"] { background: var(--alf-soft); }
-.note .mark { margin-top: 7px; }
-.note-body { min-width: 0; display: contents; }
-.inbox-group-title { margin: 12px 10px 4px; color: var(--muted); font-size: .75rem; font-weight: 600; }
-.note-body b, .note-body span { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
-.note-body b { grid-column: 2; grid-row: 1; -webkit-line-clamp: 2; color: var(--ink); font-weight: 600; font-size: .875rem; line-height: 1.45; }
-.note-body span { grid-column: 2 / -1; grid-row: 2; -webkit-line-clamp: 2; margin-top: 3px; color: var(--muted); font-size: .8125rem; line-height: 1.45; }
-.note time { grid-column: 3; grid-row: 1; color: var(--muted); font-size: .6875rem; font-variant-numeric: tabular-nums; line-height: 1.85; }
-.inbox-pane { min-width: 0; min-height: 0; overflow: auto; padding: 24px clamp(18px, 2.5cqi, 36px) 40px; }
-.inbox-pane .back { margin-bottom: 14px; }
 .inbox-detail { width: min(100%, 47rem); margin-inline: auto; display: flex; flex-direction: column; gap: 18px; overflow-wrap: anywhere; }
 .inbox-detail-head { display: grid; gap: 5px; padding-bottom: 14px; border-bottom: 1px solid var(--line-soft); }
 .inbox-kind { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--muted); font-size: .8125rem; font-variant-numeric: tabular-nums; }
@@ -653,10 +629,7 @@ html.desktop .topbar button, html.desktop .page-head button, html.desktop .alf-h
   .page[data-bare] .session-settings { margin-bottom: 4px; }
   /* With the keyboard up there is no dock and no home bar under the page: nothing to clear. */
   html[data-keyboard] .workspace { --dock-clear: 0px; }
-  .inbox { padding: 0 6px; }
   .split { margin: 0 -6px; }
-  .inbox-pane { padding: 16px 18px 32px; }
-  .inbox-list { padding: 4px 8px 24px; }
   .chips { flex-wrap: nowrap; overflow-x: auto; }
   .chip { flex: none; }
   /* A sheet over the whole screen, but only as tall as what the keyboard leaves (--vvh, viewport.ts): fixed to
@@ -681,7 +654,7 @@ html.desktop .topbar button, html.desktop .page-head button, html.desktop .alf-h
   .dock-tabs button > svg { width: 24px; height: 24px; }
   .dock-tabs button[data-k] > svg { color: var(--k-solid); }
   .dock .count { position: absolute; top: 2px; left: calc(50% + 7px); min-width: 16px; height: 16px; padding: 0 4px; display: grid; place-items: center; border-radius: 8px; background: var(--muted); color: var(--raise); font-size: .625rem; }
-  /* Amber only for what waits on you (PageDef.badgeWaits: Inbox, Chats, Dev, the menu); other counts are just how many. */
+  /* Amber only for what waits on you (PageDef.badgeWaits: Today, Chats, Dev, the menu); other counts are just how many. */
   .dock .count[data-waits] { background: var(--warm); }
   .dock-zirma { flex: none; width: 58px; height: 58px; display: grid; place-items: center; border-radius: 50%; }
   .dock-zirma .figure[data-speaking] { transform-origin: center; --up: 0; --nod-distance: 0px; }
@@ -740,9 +713,6 @@ html.desktop .topbar button, html.desktop .page-head button, html.desktop .alf-h
 .auto-part p.quiet { color: var(--muted); font-size: .75rem; }
 .auto-meta .auto-last[data-state="failed"], .auto-meta .auto-last[data-state="interrupted"] { color: var(--now); }
 .run-reading { min-width: 0; display: grid; gap: 10px; color: var(--copy); line-height: 1.65; overflow-wrap: anywhere; }
-.away-edition { padding: 10px 0; border-top: 1px solid var(--line-soft); }
-.away-edition summary { cursor: pointer; color: var(--ink); font-weight: 550; }
-.away-edition[open] summary { margin-bottom: 10px; }
 .automation-history { display: grid; grid-template-columns: minmax(150px, .34fr) minmax(0, 1fr); gap: 20px; margin-top: 22px; border-top: 1px solid var(--line-soft); padding: 16px 0 4px; }
 .automation-history h3 { font-size: .9375rem; font-weight: 600; }
 .history-editions ul { max-height: 18rem; overflow: auto; margin: 6px 0; padding: 0; list-style: none; }

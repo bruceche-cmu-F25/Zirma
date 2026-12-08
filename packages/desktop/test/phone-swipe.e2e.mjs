@@ -131,11 +131,11 @@ test("a swipe in from the screen's edge goes to the page beside this one in the 
   assert.ok(await page.locator(".edge-pull").getAttribute("data-armed"), "far enough to turn");
   await shot("edge-armed");
   await lift();
-  await heading("Inbox").waitFor();
-  await swipe([388, 400], [250, 404]);
   await heading("Calendar").waitFor();
+  await swipe([388, 400], [250, 404]);
+  await heading("Todos").waitFor();
   await swipe([2, 400], [150, 404]);
-  await heading("Inbox").waitFor();
+  await heading("Calendar").waitFor();
   await swipe([2, 400], [150, 404]);
   await heading("Today").waitFor();
   await swipe([2, 400], [150, 404]);

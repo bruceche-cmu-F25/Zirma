@@ -48,7 +48,6 @@ export function usePages(state: StateResponse, revealPage: () => void): Pages {
     revealPage();
   }, [go, revealPage]);
   const goTo = useCallback((key: string, item?: string) => {
-    if (key === "core.inbox" && item) { showItem(item); return; }
     go({ page: key, item: item ?? null });
     revealPage();
   }, [go, revealPage, showItem]);

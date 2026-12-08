@@ -3,7 +3,7 @@
  * need a reply, what to start with, a time for a todo without one) is a later layer on top.
  *   next     the event going on, or the next one today, with the way in (its call, its place)
  *   turned   in the evening, once nothing with an hour is left today, the page is about tomorrow (`ahead`)
- *   waiting  the first few things that wait on the user; the Inbox has them all
+ *   waiting  the first few things that wait on the user; the rest come up on the page when asked
  *   rows     today on one line of time: events, and todos due at an hour
  *   loose    todos for today with no hour
  *   mail     how many letters came today, and the unread ones a person wrote (codes and sign-in notices are counted apart)
@@ -46,7 +46,7 @@ export interface TodayDone {
   title: string;
   sub: string;
   at: string;
-  /** Where it is read: the Inbox item of a result the user asked to be told about, or its conversation. */
+  /** Where it is read: the item of a result Zirma told (opened in its card), or its conversation. */
   inbox?: string;
   conversationId?: string;
   session: boolean;
@@ -157,11 +157,11 @@ export function todayModel(state: StateResponse, now: number = Date.now()): Toda
   // A todo due at an hour still to come keeps the evening on today.
   const turned = part === "evening" && !current && !next && !rows.some((row) => !row.past);
 
-  // What waits: a task stuck on an answer first, the longest wait first; then the rest as the Inbox orders them.
+  // What waits: a task stuck on an answer first, the longest wait first; then the rest as inboxItems orders them.
   const decide = inboxItems(state).filter((item) => item.kind === "decide");
   const stuck = decide.filter((item) => item.run).sort((a, b) => a.at.localeCompare(b.at));
   const waiting = [...stuck, ...decide.filter((item) => !item.run)];
-  // The same thing said twice (a proposal and its newer versions) is one row here; the Inbox still has each.
+  // The same thing said twice (a proposal and its newer versions) is one row here.
   const said = new Set<string>();
   const distinct = waiting.filter((item) => { const words = `${item.title}\n${item.summary}`; return !said.has(words) && !!said.add(words); });
 
@@ -260,7 +260,7 @@ export interface TodayLine {
   /** Today's events that are over: folded into one line. Once the evening has turned to tomorrow, that includes
    * what covered the whole of today and ends with it. */
   past: LineRow[];
-  /** At "now": the first few things waiting on the user (`moreWaiting` more are in the Inbox)… */
+  /** At "now": the first few things waiting on the user (`moreWaiting` more come up on the page when asked)… */
   wait: LineRow[];
   moreWaiting: number;
   /** …then what is on or still to come today, a todo past its hour included. */
