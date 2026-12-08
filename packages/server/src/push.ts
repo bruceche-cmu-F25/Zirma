@@ -15,7 +15,7 @@ import { fileURLToPath } from "node:url";
 import webpush from "web-push";
 import { isSession, listDevices, readJsonFile, userLocale, type DeviceScope, type Outlet, type World } from "@zirma/core";
 import { getAssistant, translate, type Key } from "@zirma/words/dict";
-import { inboxTarget, inboxUrl, outboundWhat, pageUrl, reminderPage, reminderText } from "@zirma/words/notice";
+import { inboxTarget, itemUrl, outboundWhat, pageUrl, reminderPage, reminderText } from "@zirma/words/notice";
 import { plainText } from "@zirma/words/markdown";
 import type { Reach } from "./attention.ts";
 import type { SecretStore } from "./secrets.ts";
@@ -96,7 +96,7 @@ export function noticeMessage(notice: { id: string; kind: string; payload: Recor
   const goal = cut(String(notice.payload.goal ?? ""), 120);
   const conversation = typeof notice.payload.conversationId === "string" ? notice.payload.conversationId : null;
   const at = conversation ? `/#c=${encodeURIComponent(conversation)}` : "/";
-  const inbox = inboxUrl(inboxTarget(notice));
+  const inbox = itemUrl(inboxTarget(notice));
   const base = { tag: `notice:${notice.id}`, notice: notice.id };
   if (notice.kind === "reminder") {
     // An event about to start, a todo about to be due, mail from someone the user named: opening it is seeing it.
@@ -204,7 +204,7 @@ export class PushService {
       const subscription = this.#subscriptions[id];
       if (!device || !subscription || (requiredScope && !device.scopes.includes(requiredScope))) continue;
       const payload = this.#options.hidePreviews?.()
-        ? { title: getAssistant(), body: translate(userLocale(this.#options.world), "push.privateBody"), url: "/#p=core.inbox", tag: "zirma-inbox" }
+        ? { title: getAssistant(), body: translate(userLocale(this.#options.world), "push.privateBody"), url: "/#p=core.today", tag: "zirma-inbox" }
         : message;
       try {
         await this.#send(subscription, JSON.stringify(payload), keys);

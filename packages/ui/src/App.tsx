@@ -106,7 +106,7 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
   const arrangement = useArrangement();
   const { phone, sheet, setSheet, asking, setAsking, showZirma } = arrangement;
   const pages = usePages(state, arrangement.revealPage);
-  const { route, current, goPage, goTo, showInboxItem } = pages;
+  const { route, current, goPage, goTo, showItem } = pages;
   const selected = route.selected;
   const frame = useFrame(arrangement, current);
   const { bare, solo, panelMode, navMode, navVisible, pageSide, toggleNav } = frame;
@@ -144,8 +144,8 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
     }
     const item = inboxTarget(notice);
     if (item) {
-      if (outcome === "open") showInboxItem(item);
-      return; // The item closes when the user handles it in the Inbox.
+      if (outcome === "open") showItem(item);
+      return; // The item closes when the user handles it (in its card on Today).
     }
     acknowledge(notice);
     if (outcome === "open" && notice.payload.runId) openRun(String(notice.payload.runId), String(notice.payload.conversationId ?? "") || undefined);
@@ -165,7 +165,7 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
   }, [tell]);
   // A run opened a module's view: show that page.
   const onView = useCallback((module: string, view: string) => goPage(`${module}.${view}`), [goPage]);
-  const showProposal = useCallback((id: string) => showInboxItem(`p:${id}`), [showInboxItem]);
+  const showProposal = useCallback((id: string) => showItem(`p:${id}`), [showItem]);
   const pageTitle = (key: string) => pages.all.find((page) => page.key === key)?.title;
   const automationOf = (id: string) => { const found = state.automations?.find((automation) => automation.id === id); return found ? automationTitle(found) : undefined; };
   const inInbox = current?.key === "core.inbox";

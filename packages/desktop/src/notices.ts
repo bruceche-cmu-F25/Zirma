@@ -58,13 +58,13 @@ export function noticeDone(id: string, outcome: string): void {
 /** Native card and notification clicks follow the same item as the web and phone. */
 function openNotice(notice: Notice): void {
   if (notice.kind === "welcome" && awayUpdate(notice.payload as unknown as AwayDigest, state.locale)) {
-    showMain({ inbox: `n:${notice.id}` });
+    showMain({ item: `n:${notice.id}` });
     return;
   }
   const reminded = reminderPage(notice);
   if (reminded) { acknowledge(notice.id); showMain({ page: reminded }); return; }
   const item = inboxTarget(notice);
-  if (item) { showMain({ inbox: item }); return; }
+  if (item) { showMain({ item }); return; }
   if (notice.kind === "welcome" || noticeLines(notice, state.locale).closesOnOpen) acknowledge(notice.id);
   showMain({ runId: typeof notice.payload.runId === "string" ? notice.payload.runId : undefined });
 }
@@ -98,7 +98,7 @@ async function handleNotices(next: StateResponse): Promise<void> {
     const { title, body } = noticeLines(notice, state.locale);
     notify(title, body, () => openNotice(notice));
   } else {
-    notify("Zirma", say("mac.several", { n: presented.length }), () => showMain({ inbox: null }));
+    notify("Zirma", say("mac.several", { n: presented.length }), () => showMain({ item: null }));
   }
 }
 

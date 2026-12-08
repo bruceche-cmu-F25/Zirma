@@ -3,7 +3,8 @@ import type { Todo } from "@zirma/module-todo/types";
 import type { StateResponse } from "@zirma/protocol";
 import { useClient } from "../../client.tsx";
 import { Detail } from "../inbox/Inbox.tsx";
-import type { InboxItem } from "../../shell/inbox.ts";
+import { inboxItems } from "../../shell/inbox.ts";
+import { Pop } from "../../shell/Pop.tsx";
 import type { PageLine } from "../../shell/about.ts";
 import { Icon, type IconName } from "../../shell/icons.tsx";
 import { when as ago } from "../../shell/Nav.tsx";
@@ -27,6 +28,10 @@ export interface TodayProps {
   onOpenConversation(conversationId: string, runId?: string): void;
   /** The bar under the page: changing a proposal is said there. */
   line: PageLine;
+  /** A thing to open in its card when the page comes up (a notification, the figure, a proposal elsewhere):
+   * `p:<proposal id>`, `r:<run id>`, `n:<notice id>`. */
+  focus: string | null;
+  onFocused(): void;
 }
 
 /** A link out of Zirma drawn as a button: an event's call, or the event in its calendar. */
@@ -64,7 +69,6 @@ function Lede({ model, focus, over, name, go, doing, noModel }: {
 }) {
   const hello = t(`today.hi.${model.part}`) + (name ? t("today.hi.name", { name }) : "") + t("today.stop");
   const decision = focus.kind === "decision" ? focus.item : undefined;
-  const expanded = !!decision && doing.open === decision.id;
   const lead = focus.kind === "event" ? focus.event : undefined;
   const imminent = focus.kind === "event" && focus.imminent;
   const place = placeLink(lead?.event.location);
@@ -100,14 +104,12 @@ function Lede({ model, focus, over, name, go, doing, noModel }: {
       <h2 className="today-next">{said}</h2>
       {decision ? (
         <>
-          {!expanded && decision.summary && <p className="today-reason">{decision.summary}</p>}
+          {decision.summary && <p className="today-reason">{decision.summary}</p>}
           <div className="today-way">
-            <button type="button" className="today-btn" data-solid={!expanded || undefined} aria-expanded={expanded}
-              onClick={() => doing.onOpen(expanded ? null : decision.id)}>
-              {expanded ? t("common.close") : decision.proposal ? t("today.reviewChange") : decision.run?.request ? t("notice.answer") : t("notice.view")}
+            <button type="button" className="today-btn" data-solid aria-haspopup="dialog" onClick={() => doing.onOpen(decision.id)}>
+              {decision.proposal ? t("today.reviewChange") : decision.run?.request ? t("notice.answer") : t("notice.view")}
             </button>
           </div>
-          {expanded && <div className="today-decide today-featured-detail">{doing.card(decision)}</div>}
         </>
       ) : lead ? (
         <div className="today-way">
@@ -181,10 +183,8 @@ interface Doing {
   go: TodayProps["go"];
   ticked: ReadonlySet<string>;
   onTick(id: string): void;
-  /** The waiting thing that is open, and its card. */
-  open: string | null;
-  onOpen(id: string | null): void;
-  card(item: InboxItem): ReactNode;
+  /** Opens a waiting thing (or a result to read) in its card over the page. */
+  onOpen(id: string): void;
   /** Suggested hours the user has taken, by todo; and taking one, where a calendar can be written to. */
   placed: ReadonlyMap<string, string>;
   onPlace?: (todo: Todo, hour: string) => void;
@@ -194,12 +194,8 @@ function Rows({ rows, doing }: { rows: LineRow[]; doing: Doing }) {
   const { go } = doing;
   return <>{rows.map((row) => {
     if (row.kind === "wait") {
-      // Decided here: the row opens into the same card the Inbox shows, without its heading.
-      const open = doing.open === row.item.id;
-      return [
-        <Row key={row.key} when={t("today.wait")} tone="wait" icon="inbox" k="warm" what={row.item.title} why={open ? undefined : row.item.summary} open={open} onOpen={() => doing.onOpen(open ? null : row.item.id)} />,
-        open && <li key={`${row.key}:card`} className="today-decide">{doing.card(row.item)}</li>,
-      ];
+      // Decided here: the row opens the same card the Inbox shows, over the page (docs/design/status-and-speech.md §6).
+      return <Row key={row.key} when={t("today.wait")} tone="wait" icon="inbox" k="warm" what={row.item.title} why={row.item.summary} onOpen={() => doing.onOpen(row.item.id)} />;
     }
     if (row.kind === "event") {
       const { event } = row;
@@ -241,7 +237,7 @@ type Rest = "mail" | "doing" | "done";
 
 /** 今天: the note Zirma writes about everything (docs/design/today-and-inbox.md, 3.1b). One sentence on what is
  * next; the day on one line, every row the same shape; the rest as counts that open in place. Nothing empty is shown. */
-export function Today({ state, name, go, onOpenConversation, line: bar }: TodayProps) {
+export function Today({ state, name, go, onOpenConversation, line: bar, focus: asked, onFocused }: TodayProps) {
   const api = useClient();
   const now = useNow(30_000);
   const noModel = useNoModel();
@@ -267,7 +263,13 @@ export function Today({ state, name, go, onOpenConversation, line: bar }: TodayP
       if (answer?.error) untick(refusal(answer));
     }, untick);
   };
+  // The thing open in its card over the page; one the page was asked to open comes up in it.
   const [open, setOpen] = useState<string | null>(null);
+  useEffect(() => { if (asked) { setOpen(asked); setSaid(null); onFocused(); } }, [asked]);
+  const items = useMemo(() => inboxItems(state), [state]);
+  const opened = open ? items.find((item) => item.id === open) ?? null : null;
+  // "And n more": the rest of what waits, on this page too.
+  const [allWaiting, setAllWaiting] = useState(false);
   // A suggested hour is taken by putting half an hour on the calendar. The event reaches this page with the next
   // sync, so until then the page remembers that it was taken.
   const [placed, setPlaced] = useState<ReadonlyMap<string, string>>(new Map());
@@ -291,13 +293,12 @@ export function Today({ state, name, go, onOpenConversation, line: bar }: TodayP
     }).catch((reason: Error) => { undo(); setSaid({ text: failureText(reason).text, problem: true }); });
   };
   const inPlace: Doing = {
-    go, ticked, onTick: tick, open, onOpen: (id) => { setOpen(id); setSaid(null); }, placed, onPlace: target ? place : undefined,
-    card: (item) => (
-      <Detail key={item.id} item={item} mail={snapshotOf(state, "mail")} line={bar} onOpenConversation={onOpenConversation}
-        conversationTitle={state.conversations.find((conversation) => conversation.id === item.conversationId)?.title}
-        onDone={(message) => { setOpen(null); setSaid(message ? { text: message } : null); }} />
-    ),
+    go, ticked, onTick: tick, onOpen: (id) => { setOpen(id); setSaid(null); }, placed, onPlace: target ? place : undefined,
   };
+  const shownWaiting = new Set([...waiting.flatMap((row) => (row.kind === "wait" ? [row.item.id] : [])), ...(focus.kind === "decision" ? [focus.item.id] : [])]);
+  const restWaiting: LineRow[] = allWaiting
+    ? items.filter((item) => item.kind === "decide" && !shownWaiting.has(item.id)).map((item) => ({ key: `w:${item.id}`, kind: "wait", item }))
+    : [];
   const rows = (list: LineRow[]) => <Rows rows={list} doing={inPlace} />;
 
   const date = new Date(now);
@@ -326,7 +327,7 @@ export function Today({ state, name, go, onOpenConversation, line: bar }: TodayP
         {model.advice && (
           // What today's result in sections said to start with (docs/design/user-defined.md §6.3): one line, the way into it whole.
           <button type="button" className="today-advice" data-k={model.advice.k} title={t("today.advice.open")}
-            onClick={() => (model.advice!.inbox ? go("core.inbox", model.advice!.inbox) : go("core.automations"))}>
+            onClick={() => (model.advice!.inbox ? inPlace.onOpen(model.advice!.inbox) : go("core.automations"))}>
             <Icon name="bulb" />
             <span><b>{model.advice.name}</b>{plainText(model.advice.text)}</span>
           </button>
@@ -340,7 +341,8 @@ export function Today({ state, name, go, onOpenConversation, line: bar }: TodayP
             {pastOpen && rows(line.past)}
             {atNow && <li className="today-mark" data-now>{t("today.mark.now", { at: clock })}</li>}
             {rows(waiting)}
-            {line.moreWaiting > 0 && <Row quiet what={t("today.wait.more", { n: line.moreWaiting })} onOpen={() => go("core.inbox")} />}
+            {line.moreWaiting > 0 && !allWaiting && <Row quiet what={t("today.wait.more", { n: line.moreWaiting })} onOpen={() => setAllWaiting(true)} />}
+            {rows(restWaiting)}
             {rows(line.ahead)}
             {line.within.length > 0 && <li className="today-mark">{t("today.mark.within")}</li>}
             {rows(line.within)}
@@ -382,11 +384,21 @@ export function Today({ state, name, go, onOpenConversation, line: bar }: TodayP
           <ol className="today-more">
             {done.map((item) => (
               <Row key={item.key} when={ago(item.at)} icon="check" k="green" what={item.title} why={[item.session ? t("today.session") : "", item.sub].filter(Boolean).join(" · ")}
-                onOpen={() => (item.inbox ? go("core.inbox", item.inbox) : onOpenConversation(item.conversationId!))} />
+                onOpen={() => (item.inbox ? inPlace.onOpen(item.inbox) : onOpenConversation(item.conversationId!))} />
             ))}
           </ol>
         )}
       </div>
+      {opened && (
+        <Pop onClose={() => setOpen(null)}>
+          <div className="ev-edit today-pop" role="dialog" aria-modal="true" aria-label={opened.title}>
+            <div className="ev-card-head"><span /><button type="button" className="icon-btn" onClick={() => setOpen(null)} aria-label={t("common.close")} title={t("common.close")}><Icon name="close" /></button></div>
+            <Detail key={opened.id} item={opened} mail={snapshotOf(state, "mail")} line={bar} onOpenConversation={onOpenConversation}
+              conversationTitle={state.conversations.find((conversation) => conversation.id === opened.conversationId)?.title}
+              onDone={(message) => { setOpen(null); setSaid(message ? { text: message } : null); }} />
+          </div>
+        </Pop>
+      )}
     </div>
   );
 }

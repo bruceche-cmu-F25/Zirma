@@ -44,7 +44,7 @@ const PAGES: PageDef[] = [
       return new Date(y, m - 1, d).toLocaleDateString(intlLocale(), { month: "long", day: "numeric", weekday: "short" });
     },
     headline: (_, state) => todaySummary(state),
-    render: ({ state, name, go, openConversation, line }) => <Today state={state} name={name} go={go} onOpenConversation={openConversation} line={line} />,
+    render: ({ state, name, go, openConversation, line, focus, onFocused }) => <Today state={state} name={name} go={go} onOpenConversation={openConversation} line={line} focus={focus} onFocused={onFocused} />,
   },
   {
     key: "core.inbox", get title() { return t("page.inbox"); }, icon: "inbox", k: "warm", group: "work",

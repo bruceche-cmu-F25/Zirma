@@ -52,13 +52,13 @@ test("only real push services are accepted as endpoints", () => {
 
 test("a notice reads on a lock screen as on the Mac, in the user's language", () => {
   const brief = noticeMessage({ id: "brief", kind: "run_result", payload: { automationId: "morning", runId: "today", conversationId: "all-briefs", reply: "First meeting at 10." } }, "en");
-  assert.equal(brief.url, "/#p=core.inbox&item=n%3Abrief");
+  assert.equal(brief.url, "/#p=core.today&item=n%3Abrief");
   assert.equal(brief.ack, false, "opening a push leaves the report available to the Inbox reader");
   const done = noticeMessage({ id: "n1", kind: "run_result", payload: { goal: "Book", reply: "Booked for Friday.", conversationId: "c 1", status: "completed" } }, "en");
   assert.deepEqual(done, { tag: "notice:n1", notice: "n1", title: "Zirma", body: "Booked for Friday.", url: "/#c=c%201", ack: true });
   const proposal = noticeMessage({ id: "n2", kind: "proposal", payload: { proposalId: "change-1", title: "Move 3 todos to next week?" } }, "zh");
   assert.equal(proposal.title, "Zirma 有个提议等你决定");
-  assert.equal(proposal.url, "/#p=core.inbox&item=p%3Achange-1");
+  assert.equal(proposal.url, "/#p=core.today&item=p%3Achange-1");
   assert.equal(proposal.ack, false);
   const question = noticeMessage({ id: "n3", kind: "run_request", payload: { kind: "input", question: "Which Friday?", conversationId: "c1" } }, "zh");
   assert.deepEqual([question.title, question.body, question.ack], ["Zirma 在等你回答", "Which Friday?", false]);
@@ -102,7 +102,7 @@ test("a change outside that failed or may not have happened reaches the phone; o
     assert.deepEqual(sent.map((message) => message.title).sort(), ["Not sure it went through", "That didn't go through"]);
     const unsure = sent.find((message) => message.title === "Not sure it went through")!;
     assert.match(unsure.body, /^Email ana@example.com: Plan\. Google didn't confirm it/);
-    assert.deepEqual([unsure.url, unsure.ack], [`/#p=core.inbox&item=n%3A${uncertain.id}`, false], "it opens the exact receipt and stays until explicitly reviewed");
+    assert.deepEqual([unsure.url, unsure.ack], [`/#p=core.today&item=n%3A${uncertain.id}`, false], "it opens the exact receipt and stays until explicitly reviewed");
     assert.equal(sent.find((message) => message.title === "That didn't go through")!.body, "Reply to leo@example.com: Contract: Gmail answered 400");
     assert.deepEqual(listNotices(world, { states: ["pending", "claimed", "presented"] }).map((item) => [item.payload.state, item.state, item.claimedBy]).sort(),
       [["done", "pending", null], ["failed", "presented", "push"], ["unknown", "presented", "push"]]);
@@ -144,7 +144,7 @@ test("protected web notifications contain no work content, even with the app in 
     const hidden = JSON.parse(sent[0]);
     assert.equal(hidden.title, "Zirma", "the assistant, by its name");
     assert.ok(hidden.body.length > 0);
-    assert.equal(hidden.url, "/#p=core.inbox");
+    assert.equal(hidden.url, "/#p=core.today");
     assert.doesNotMatch(sent[0], /private|sensitive|"ack"|"notice"/i);
     protectedBrowser = false;
     await push.sendTo(message);
