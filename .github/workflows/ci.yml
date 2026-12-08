@@ -85,7 +85,9 @@ jobs:
   # the files are split over four runners instead (scripts/e2e-part.ts: every fourth file), which took one run from
   # about 16 minutes of browser tests to about 4. Even so they fail now and then without anything being wrong, so the
   # script runs a failed file once more and says it is unsteady if it passes then. `npm run test:e2e` (all at once)
-  # stays the quick run on a Mac.
+  # stays the quick run on a Mac. A test that fails leaves a picture of each page it had open and what failed
+  # (ZIRMA_E2E_FAILURES, browser.mjs): the run keeps them as `e2e-failures-<part>`, also when the second try passed,
+  # so an unsteady test can be seen as it was on the runner. Only test data is on those pages.
   browser:
     needs: changes
     if: needs.changes.outputs.code == 'true' && needs.changes.outputs.browser == 'true'
@@ -98,6 +100,7 @@ jobs:
     name: browser (${{ matrix.shard }}/4)
     env:
       ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+      ZIRMA_E2E_FAILURES: ${{ runner.temp }}/e2e-failures
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -108,6 +111,14 @@ jobs:
       - run: npm run build:ui
       - run: ZIRMA_SECRETS=file node scripts/e2e-part.ts ${{ matrix.shard }}/4
         timeout-minutes: 15
+      - name: Keep what failing pages looked like
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-failures-${{ matrix.shard }}
+          path: ${{ runner.temp }}/e2e-failures
+          if-no-files-found: ignore
+          retention-days: 14
 
   # The one result branch protection asks for: passed only when the tests and every part of the browser tests passed,
   # or the browser tests were rightly skipped (a pull request that does not touch the interface).
