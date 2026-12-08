@@ -169,7 +169,7 @@ export function openHome(options: HomeOptions): Home {
   const terminals = options.terminals ?? new Terminals({ log: options.log });
   const desk = new Desk();
   const processes = new Processes();
-  const web = new WebAccess({ dataDir: options.dataDir, secrets: options.secrets ?? defaultSecretStore(options.dataDir), ...options.web });
+  const web = new WebAccess({ dataDir: options.dataDir, secrets: options.secrets ?? defaultSecretStore(options.dataDir), log: options.log, ...options.web });
   const archives = new SessionArchives(world, processes, terminals, options.log);
   const drain = createRunDrain(world, options.engine, {
     owner,

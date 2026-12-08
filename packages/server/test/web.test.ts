@@ -21,6 +21,7 @@ import { firecrawl, firecrawlReader, parseFirecrawlPage, parseFirecrawlSearch } 
 import { connectorProvider, parseConnectorAnswer, type ConnectorSearch } from "../src/web/connectors.ts";
 import { searchToolsOf } from "@zirma/engine-pi";
 import { DAILY_LIMIT, siteOf, WebAccess } from "../src/web/access.ts";
+import { describeWeb } from "../src/routes/web.ts";
 import { NODE_TABLE } from "../src/routes/index.ts";
 import { pdfToText, rawGitHub, readPage } from "../src/web/read.ts";
 import { addressesIn, carriesData, normalize, webTools } from "../src/web/tools.ts";
@@ -492,4 +493,21 @@ test("a service that searches with a model's key is used only while Models has a
   assert.deepEqual(await web.order(), []);
   keys.set("anthropic", "sk-ant-test");
   assert.deepEqual((await web.order()).map((entry) => [entry.provider.id, entry.secret]), [["anthropic", "sk-ant-test"]]);
+});
+
+test("a key that cannot be read (a locked keychain) is said as such, logged, and its service passed over", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "zirma-web-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const said: string[] = [];
+  const locked = new WebAccess({
+    dataDir: dir, providers: [provider("paid", [], { needs: "key" }), provider("free", [])], log: (message) => said.push(message),
+    secrets: { async get() { throw new Error("Keychain read failed: User interaction is not allowed."); }, async set() {}, async delete() {} },
+  });
+  const services = (await describeWeb(locked)).services;
+  const paid = services.find((service) => service.id === "paid")!;
+  assert.deepEqual([paid.hasKey, paid.keyUnreadable], [false, true], "not \"no key yet\"");
+  // One that works without a key reads its optional one too; Settings says so only where the key matters.
+  assert.equal(services.find((service) => service.id === "free")!.keyUnreadable, true);
+  assert.equal(await locked.secretFor(locked.providers[0]), null, "a search passes it over");
+  assert.ok(said.length >= 2 && said.every((line) => /^web: the key for \S+ could not be read: Keychain read failed/.test(line)), said.join("\n"));
 });

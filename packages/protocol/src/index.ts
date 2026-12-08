@@ -1027,6 +1027,8 @@ export interface WebService {
   /** Where the user makes a key (or, for one that needs an address, how to set one up). */
   keyPage?: string;
   hasKey: boolean;
+  /** The key is there but could not be read (a locked keychain, a prompt said no): not the same as none. */
+  keyUnreadable?: true;
   /** The address of one the user runs themself. */
   address?: string;
   /** Searches it answered (or pages it read) today. */

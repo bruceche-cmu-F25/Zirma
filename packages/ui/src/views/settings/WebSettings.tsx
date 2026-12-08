@@ -157,6 +157,8 @@ export function WebSettings() {
     }
   };
   const note = (service: WebService) => {
+    // Only where the key matters: one that works without a key works as well with the keychain locked.
+    if (service.keyUnreadable && (service.needs === "key" || service.needs === "model")) return t("web.keyUnreadable");
     if (service.needs === "key" && !service.hasKey) return t("web.needsKey");
     if (service.needs === "address" && !service.address) return t("web.needsAddress");
     if (service.needs === "model" && !service.hasKey) return t("web.needsModelKey");
