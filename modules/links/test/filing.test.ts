@@ -3,7 +3,7 @@
  * model would. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CORE_MIGRATIONS, listEvents, openWorld, type World } from "@zirma/core";
+import { CORE_MIGRATIONS, listEvents, localDate, openWorld, type World } from "@zirma/core";
 import { invokeOp } from "@zirma/module-kit";
 import {
   AUTO_FILE_PER_DAY, beginFilePass, currentPass, fileOne, filePassDue, filePassGoal, finishFilePass, linksModule, listClips, listTopics, MAX_NEW_PER_PASS,
@@ -46,12 +46,12 @@ test("the day's allowance stops passes, and a pass never takes more than is left
   const w = world();
   setAutoFile(w, true);
   const ids = [saved(w, "a"), saved(w, "b"), saved(w, "c")];
-  const today = new Date();
-  const day = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
-  w.db.prepare("UPDATE link_autofile SET day = ?, count = ?").run(day, AUTO_FILE_PER_DAY - 2);
-  assert.deepEqual(filePassDue(w, later())?.itemIds, ids.slice(0, 2));
+  // The day is the pass's own, by the clock it is asked at: a few minutes on can be tomorrow, with a new allowance.
+  const at = later();
+  w.db.prepare("UPDATE link_autofile SET day = ?, count = ?").run(localDate(new Date(at)), AUTO_FILE_PER_DAY - 2);
+  assert.deepEqual(filePassDue(w, at)?.itemIds, ids.slice(0, 2));
   w.db.prepare("UPDATE link_autofile SET count = ?").run(AUTO_FILE_PER_DAY);
-  assert.equal(filePassDue(w, later()), null);
+  assert.equal(filePassDue(w, at), null);
 });
 
 test("the one tool files only this pass's links, broadly, and makes three new categories at most", () => {
