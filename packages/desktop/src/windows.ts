@@ -1,7 +1,7 @@
 /** The Mac app's windows: the main window with its browser pane, and the figure's window; showing and hiding them,
  * and answering the home node's requests only this app can answer (what is in the browser pane). */
 import { BrowserWindow, nativeTheme } from "electron";
-import { inboxUrl, pageUrl } from "@zirma/words/notice";
+import { itemUrl, pageUrl } from "@zirma/words/notice";
 import { BrowserPane } from "./browser.ts";
 import { savedPlace } from "./figure.ts";
 import { installTextMenu } from "./text-menu.ts";
@@ -81,8 +81,8 @@ export function createPresence(): BrowserWindow {
   return window;
 }
 
-export function showMain(options: { runId?: string; inbox?: string | null; page?: { page: string; item?: string }; composer?: boolean } = {}): void {
-  const path = options.page ? pageUrl(options.page.page, options.page.item) : options.inbox !== undefined ? inboxUrl(options.inbox) : null;
+export function showMain(options: { runId?: string; item?: string | null; page?: { page: string; item?: string }; composer?: boolean } = {}): void {
+  const path = options.page ? pageUrl(options.page.page, options.page.item) : options.item !== undefined ? itemUrl(options.item) : null;
   if (!state.main || state.main.isDestroyed()) state.main = createMain(path ?? "/");
   else if (path && state.main.webContents.getURL() !== client.base + path) void state.main.loadURL(client.base + path);
   const window = state.main;
