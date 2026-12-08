@@ -6,8 +6,8 @@
  * that is slow to come (a busy machine) starts the movement late, and it still runs to its end (workspace/usePanelMotion.ts). */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { chrome } from "./browser.mjs";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { chromium } from "playwright-core";
 
 async function serveBuild(page) {
   const state = {
@@ -71,8 +71,7 @@ const gone = (page) => page.locator(".workspace > .zirma").waitFor({ state: "det
 const closeButton = (page) => page.locator(".workspace > .zirma .alf-tools button").last();
 
 test("Zirma's panel slides out from the side and back, and a page without it moves nothing", async (t) => {
-  const browser = await chromium.launch({ channel: "chrome" });
-  t.after(() => browser.close());
+  const browser = await chrome(t);
   const { page, errors } = await open(browser, { viewport: { width: 1280, height: 760 }, reducedMotion: "no-preference" });
   if (await page.locator(".workspace > .zirma").count()) { await closeButton(page).click(); await gone(page); }
 
@@ -111,8 +110,7 @@ test("Zirma's panel slides out from the side and back, and a page without it mov
 });
 
 test("a slow first frame still lets Zirma's panel come all the way out and go all the way back", async (t) => {
-  const browser = await chromium.launch({ channel: "chrome" });
-  t.after(() => browser.close());
+  const browser = await chrome(t);
   const { page, errors } = await open(browser, { viewport: { width: 1280, height: 760 }, reducedMotion: "no-preference" });
   if (await page.locator(".workspace > .zirma").count()) { await closeButton(page).click(); await gone(page); }
 
@@ -135,8 +133,7 @@ test("a slow first frame still lets Zirma's panel come all the way out and go al
 });
 
 test("on a phone Zirma's sheet slides in from the right and back", async (t) => {
-  const browser = await chromium.launch({ channel: "chrome" });
-  t.after(() => browser.close());
+  const browser = await chrome(t);
   const { page, errors } = await open(browser, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: "no-preference" });
   await page.locator(".dock-zirma").click();
   await page.locator(".ask-form").waitFor();
@@ -158,8 +155,7 @@ test("on a phone Zirma's sheet slides in from the right and back", async (t) => 
 });
 
 test("with reduced motion Zirma's panel and sheet are simply there or not", async (t) => {
-  const browser = await chromium.launch({ channel: "chrome" });
-  t.after(() => browser.close());
+  const browser = await chrome(t);
   for (const options of [{ viewport: { width: 1280, height: 760 } }, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }]) {
     const { page, errors } = await open(browser, { ...options, reducedMotion: "reduce" });
     const phone = options.isMobile;

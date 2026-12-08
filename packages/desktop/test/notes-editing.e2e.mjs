@@ -6,8 +6,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout } from "node:timers/promises";
 import { test } from "node:test";
+import { chrome } from "./browser.mjs";
 import { fileURLToPath } from "node:url";
-import { chromium } from "playwright-core";
 import { updateSettings } from "@zirma/core";
 import { createNotesModule } from "@zirma/module-notes";
 import { createHttpServer, openHome } from "@zirma/server";
@@ -16,8 +16,7 @@ const shots = process.env.SHOTS;
 
 for (const locale of ["en", "zh"]) {
   test(`Notes (${locale}): handle, Tab, pasted Markdown and tables`, async (t) => {
-    const browser = await chromium.launch({ channel: "chrome" });
-    t.after(() => browser.close());
+    const browser = await chrome(t);
     const dataDir = mkdtempSync(join(tmpdir(), "zirma-notes-editing-test-"));
     const root = join(dataDir, "Notes");
     const home = openHome({

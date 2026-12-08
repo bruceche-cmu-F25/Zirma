@@ -7,8 +7,8 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { chrome } from "./browser.mjs";
 import { fileURLToPath } from "node:url";
-import { chromium } from "playwright-core";
 import sharp from "sharp";
 import { updateSettings } from "@zirma/core";
 import { createNotesModule } from "@zirma/module-notes";
@@ -20,8 +20,7 @@ const reply = (zh) => `${zh ? "## 1. RUN：构建镜像时执行" : "## 1. RUN: 
 for (const locale of ["zh", "en"]) {
   test(`Zirma's panel (${locale}): no scroll past the window, a clear table, a picture over the page`, async (t) => {
     const zh = locale === "zh";
-    const browser = await chromium.launch({ channel: "chrome" });
-    t.after(() => browser.close());
+    const browser = await chrome(t);
     const dataDir = mkdtempSync(join(tmpdir(), "zirma-panel-view-test-"));
     const home = openHome({
       dataDir, modules: [createNotesModule({ defaultRoot: join(dataDir, "Notes") })],

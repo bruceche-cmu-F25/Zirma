@@ -46,4 +46,8 @@ for (const file of files) {
 console.log(`\nPart ${part}/${parts}: ${files.length} files, ${files.length - unsteady.length - failed.length} passed, ${unsteady.length} passed the second time, ${failed.length} failed.`);
 for (const file of unsteady) console.log(`  unsteady: ${file}`);
 for (const file of failed) console.log(`  failed:   ${file}`);
+// What the failing pages looked like (packages/desktop/test/browser.mjs): kept with the run on GitHub.
+if ((unsteady.length || failed.length) && process.env.ZIRMA_E2E_FAILURES) {
+  console.log(onGitHub ? `  pictures of the failing pages: this run's artifact e2e-failures-${part}` : `  pictures of the failing pages: ${process.env.ZIRMA_E2E_FAILURES}`);
+}
 process.exit(failed.length ? 1 : 0);
