@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { Todo } from "@zirma/module-todo/types";
 import type { StateResponse } from "@zirma/protocol";
 import { useClient } from "../../client.tsx";
-import { Detail } from "../inbox/Inbox.tsx";
+import { Detail } from "./Detail.tsx";
 import { inboxItems } from "../../shell/inbox.ts";
 import { Pop } from "../../shell/Pop.tsx";
 import type { PageLine } from "../../shell/about.ts";
@@ -194,7 +194,7 @@ function Rows({ rows, doing }: { rows: LineRow[]; doing: Doing }) {
   const { go } = doing;
   return <>{rows.map((row) => {
     if (row.kind === "wait") {
-      // Decided here: the row opens the same card the Inbox shows, over the page (docs/design/status-and-speech.md §6).
+      // Decided here: the row opens its card (Detail.tsx) over the page (docs/design/status-and-speech.md §6).
       return <Row key={row.key} when={t("today.wait")} tone="wait" icon="inbox" k="warm" what={row.item.title} why={row.item.summary} onOpen={() => doing.onOpen(row.item.id)} />;
     }
     if (row.kind === "event") {

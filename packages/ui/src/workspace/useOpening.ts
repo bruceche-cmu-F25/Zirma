@@ -65,7 +65,7 @@ export function useOpening({ state, go, arrangement }: {
     setAsking(false);
     if (navBefore.current === null) navBefore.current = layout.nav;
     if (stop === "today") go({ page: "core.today", item: null });
-    if (!phone) setLayout(stop === "inbox" || stop === "pages" ? { nav: "full", zirma: "closed" } : { zirma: "closed" });
+    if (!phone) setLayout(stop === "pages" ? { nav: "full", zirma: "closed" } : { zirma: "closed" });
   }, [phone, layout.nav, go, setLayout, setSheet, setAsking]);
   const endFirstRun = useCallback(() => {
     setFirstRunOver(true);

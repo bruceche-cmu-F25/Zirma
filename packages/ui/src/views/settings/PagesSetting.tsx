@@ -1,6 +1,6 @@
 /** Settings → General → Pages: which pages the sidebar lists, and in what order (core settings `pages`). The pages
  * themselves come with the modules; the user arranges them. One row each: its icon and name, up and down within its
- * group, and a switch to keep it in the sidebar. The Today page, the Inbox, coding and Settings always stay.
+ * group, and a switch to keep it in the sidebar. The Today page, coding and Settings always stay.
  */
 import { Fragment } from "react";
 import type { StateResponse } from "@zirma/protocol";

@@ -168,7 +168,6 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
   const showProposal = useCallback((id: string) => showItem(`p:${id}`), [showItem]);
   const pageTitle = (key: string) => pages.all.find((page) => page.key === key)?.title;
   const automationOf = (id: string) => { const found = state.automations?.find((automation) => automation.id === id); return found ? automationTitle(found) : undefined; };
-  const inInbox = current?.key === "core.inbox";
   const accessRequest = state.devAccessRequests?.[0];
 
   /** What searching can run besides going to a page or a conversation: in the ask bar, and in ⌘K's palette. */
@@ -329,7 +328,7 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
           }} />
         )}
 
-        {!firstRun && <Says<Notice> items={shown} id={(notice) => notice.id} lines={(notice) => noticeSaid(notice, name, inInbox)} stayMs={noticeStayMs}
+        {!firstRun && <Says<Notice> items={shown} id={(notice) => notice.id} lines={(notice) => noticeSaid(notice, name)} stayMs={noticeStayMs}
           remove={unshow} onMood={setSpeaking} done={onSaid} />}
       </div>
     </PagePickContext.Provider>

@@ -79,7 +79,7 @@ export interface Run {
   setAside: boolean;
 }
 
-/** The page a request came from: its view (`todo.list`, `core.inbox`), its title and one line of what it shows now,
+/** The page a request came from: its view (`todo.list`, `core.today`), its title and one line of what it shows now,
  * and what was selected on it, if anything. */
 export interface ViewContext {
   view: string;

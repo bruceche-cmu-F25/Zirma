@@ -1,15 +1,15 @@
-/** The inbox (the 通知 page): one list of what needs the user or what Zirma wants them to know, read from the
- * core's state. It stores nothing of its own: an item leaves when its proposal is decided, its run moves on, or its
- * notice is acknowledged.
- *   decide  a proposal; a run waiting on an answer or a permission; a run that was interrupted
- *   result  a run finished (not yet seen)
- *   away    what happened while the user was away
+/** What waits on the user, and the results Zirma told, read from the core's state for Today, which shows them and
+ * opens each in its card (docs/design/status-and-speech.md §6; the Inbox page they were listed on is gone). It
+ * stores nothing of its own: an item leaves when its proposal is decided, its run moves on, or its notice is
+ * acknowledged.
+ *   decide  a proposal; a run waiting on an answer or a permission; a run that was interrupted; a change outside that
+ *           may not have gone through
+ *   result  an automation's result, told by its setting (not yet seen)
  */
-import type { AwayDigest, Notice, Proposal, Run, StateResponse } from "@zirma/protocol";
-import { getLocale, t, type Key } from "@zirma/words/dict";
+import type { Notice, Proposal, Run, StateResponse } from "@zirma/protocol";
+import { t, type Key } from "@zirma/words/dict";
 import { plainText } from "@zirma/words/markdown";
 import { automationTitle, editionTitle } from "./automationText.ts";
-import { awayUpdate } from "@zirma/words/welcome";
 import { outboundWhat } from "@zirma/words/notice";
 import { errorText } from "../conversation/receipts.ts";
 
@@ -25,8 +25,8 @@ export function outcomeText({ state, outcome }: Proposal): string {
   return "";
 }
 
-export type InboxKind = "decide" | "result" | "away" | "remind";
-export const KINDS: Array<[InboxKind, Key, string]> = [["decide", "inbox.k.decide", "warm"], ["result", "inbox.k.result", "zirma"], ["away", "inbox.k.away", "gray"], ["remind", "inbox.k.remind", "teal"]];
+export type InboxKind = "decide" | "result" | "remind";
+export const KINDS: Array<[InboxKind, Key, string]> = [["decide", "inbox.k.decide", "warm"], ["result", "inbox.k.result", "zirma"], ["remind", "inbox.k.remind", "teal"]];
 export const kindName = (kind: InboxKind) => t(KINDS.find(([id]) => id === kind)![1]);
 export const kindColour = (kind: InboxKind) => KINDS.find(([id]) => id === kind)![2];
 
@@ -42,12 +42,10 @@ export interface InboxItem {
   run?: Run;
   notice?: Notice;
   edition?: Edition;
-  results?: Array<AwayResult & { edition?: Edition }>;
-  /** Additional notices covered by the same row, e.g. a return that only reports this result. */
-  alsoNotices?: Notice[];
 }
 
-type AwayResult = NonNullable<AwayDigest["runs"]["results"]>[number];
+/** A run whose result is told: which run, in which conversation, when, and the name it goes by. */
+type ResultRef = { runId: string; conversationId: string; at: string; name: string | null };
 export interface Edition {
   /** Drawn in sections: its automation says so, or the notice did when it was made. */
   sections: boolean;
@@ -60,19 +58,8 @@ export interface Edition {
   run?: Run;
 }
 
-/** A saved welcome from before run references can be linked when its single completion is unambiguous. */
-function awayResults(digest: AwayDigest, returnedAt: string, state: StateResponse): NonNullable<AwayDigest["runs"]["results"]> {
-  if (digest.runs.results) return digest.runs.results;
-  if (digest.runs.completed !== 1 || digest.runs.goals.length !== 1) return [];
-  const candidates = state.runs.filter((run) => run.state === "completed" && run.updatedAt > digest.since && run.updatedAt <= returnedAt);
-  const [run] = candidates;
-  if (candidates.length !== 1 || run.goal.slice(0, 80) !== digest.runs.goals[0]) return [];
-  const automation = state.automations?.find((candidate) => candidate.id === run.automationId);
-  return [{ runId: run.id, conversationId: run.conversationId, at: run.updatedAt, name: automation ? automationTitle(automation) : null }];
-}
-
 /** A persisted result is addressable even when it has fallen outside the state's recent runs. */
-function editionFor(result: AwayResult, state: StateResponse, notice?: Notice): Edition | undefined {
+function editionFor(result: ResultRef, state: StateResponse, notice?: Notice): Edition | undefined {
   const run = state.runs.find((candidate) => candidate.id === result.runId);
   const id = notice?.payload.automationId ?? run?.automationId;
   const automation = state.automations?.find((candidate) => id
@@ -105,10 +92,7 @@ export function inboxItems(state: StateResponse): InboxItem[] {
       summary: t(run.request.kind === "permission" ? "inbox.r.permission" : "inbox.r.input", { goal: run.goal }), at: run.request.createdAt,
       conversationId: run.conversationId, runId: run.id, run });
   }
-  const delivered = new Map<string, InboxItem>();
-  // Handle results before returns so a result keeps its canonical notification link.
-  const notices = [...state.notices].sort((a, b) => Number(a.kind === "welcome") - Number(b.kind === "welcome"));
-  for (const notice of notices) {
+  for (const notice of state.notices) {
     const goal = String(notice.payload.goal ?? "");
     const conversationId = (notice.payload.conversationId as string | undefined) ?? null, runId = (notice.payload.runId as string | undefined) ?? null;
     if (notice.kind === "run_interrupted") {
@@ -130,7 +114,6 @@ export function inboxItems(state: StateResponse): InboxItem[] {
         name: notice.payload.automationId || notice.payload.delivery === "inbox" ? goal : null }, state, notice) : undefined;
       const item: InboxItem = { id: `n:${notice.id}`, kind: "result", title: edition?.title ?? goal, summary: edition?.preview || summary,
         at: edition?.at ?? notice.createdAt, conversationId, runId, notice, edition };
-      if (edition) delivered.set(edition.runId, item);
       items.push(item);
     } else if (notice.kind === "outbound") {
       // A change outside Zirma (an event, an email) after the user's yes: how it went. Unknown needs them to check.
@@ -144,29 +127,6 @@ export function inboxItems(state: StateResponse): InboxItem[] {
         : t("inbox.sent.failed", { error: String(notice.payload.error ?? "") });
       items.push({ id: `n:${notice.id}`, kind: needsReview(notice) ? "decide" : "result", title: outboundWhat(notice.payload, t),
         summary, at: notice.createdAt, conversationId: null, runId: null, notice });
-    } else if (notice.kind === "welcome") {
-      const digest = notice.payload as unknown as AwayDigest;
-      const results = awayResults(digest, notice.createdAt, state).map((result) => {
-        const source = state.notices.find((candidate) => candidate.kind === "run_result" && candidate.payload.runId === result.runId);
-        const edition = editionFor(result, state, source);
-        return { ...result, edition };
-      });
-      const edition = results[0]?.edition;
-      if (edition && digest.runs.completed === 1 && !digest.runs.failed && !digest.runs.interrupted && !digest.waiting) {
-        const previous = delivered.get(edition.runId);
-        if (previous) (previous.alsoNotices ??= []).push(notice);
-        else {
-          const item: InboxItem = { id: `n:${notice.id}`, kind: "result", title: edition.title, summary: edition.preview, at: edition.at,
-            runId: edition.runId, conversationId: edition.conversationId, notice, edition };
-          delivered.set(edition.runId, item);
-          items.push(item);
-        }
-        continue;
-      }
-      const update = awayUpdate(digest, getLocale(), results[0]?.name);
-      if (!update) continue;
-      const summary = t("inbox.awaySummary", { update: update[0].toLocaleUpperCase(getLocale()) + update.slice(1) });
-      items.push({ id: `n:${notice.id}`, kind: "away", title: t("inbox.k.away"), summary, at: notice.createdAt, conversationId: null, runId: null, notice, results });
     }
   }
   // What needs a decision first; within each, newest first.

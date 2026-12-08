@@ -23,13 +23,12 @@ import { useAction } from "./useAction.ts";
 const MET_MS = 1500;
 
 export interface TourPlace { phone: boolean; show(stop: TourStop): void }
-export type TourStop = "today" | "inbox" | "ask" | "pages";
-const STOPS: TourStop[] = ["today", "inbox", "ask", "pages"];
+export type TourStop = "today" | "ask" | "pages";
+const STOPS: TourStop[] = ["today", "ask", "pages"];
 
 /** The thing on screen a stop is about. A phone has the dock where a desktop has the sidebar and the ask bar. */
 function targetOf(stop: TourStop, phone: boolean): Element | null {
   if (stop === "today") return document.querySelector(".today-lede") ?? document.querySelector("main.page .page-body");
-  if (stop === "inbox") return document.querySelector(`${phone ? ".dock" : ".sidebar"} [data-page="core.inbox"]`);
   if (stop === "ask") return document.querySelector(phone ? ".dock-zirma" : ".ask-form") ?? document.querySelector(".ask");
   return document.querySelector(phone ? ".dock-tabs" : ".sidebar .nav");
 }

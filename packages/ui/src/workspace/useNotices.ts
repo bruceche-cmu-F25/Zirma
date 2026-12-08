@@ -67,15 +67,15 @@ export function useNotices(notices: Notice[], onPresented: (notice: Notice) => v
   return { shown, remove, acknowledge };
 }
 
-/** How long Zirma's card about a notice stays once said (never while the pointer is on it); it stays in 通知 after. */
+/** How long Zirma's card about a notice stays once said (never while the pointer is on it); what waits stays on Today after. */
 const STAY_MS: Record<string, number> = { welcome: 15_000, run_result: 12_000, run_interrupted: 20_000, reminder: 30_000 };
 export const noticeStayMs = (notice: Notice): number => STAY_MS[notice.kind] ?? 25_000;
 
 /** What Zirma says in the app about a notice; the button is what can be done here. */
-export function noticeSaid(notice: Notice, name: string | null, inInbox: boolean): Said {
+export function noticeSaid(notice: Notice, name: string | null): Said {
   if (notice.kind === "welcome") {
     const { greeting, summary } = welcomeLines(notice.payload as unknown as AwayDigest, name);
-    return { title: inInbox ? t("inbox.k.away") : greeting, body: summary, mood: "hello", action: t("common.gotIt") };
+    return { title: greeting, body: summary, mood: "hello", action: t("common.gotIt") };
   }
   const { title, body, mood } = noticeLines(notice);
   const action = notice.kind === "proposal" ? t("notice.look")
