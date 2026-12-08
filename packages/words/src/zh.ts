@@ -828,6 +828,7 @@ export const zh = {
   "web.on": "上网搜索、读网页",
   "web.search": "搜索",
   "web.needsKey": "还没有 key",
+  "web.keyUnreadable": "读不到 key：钥匙串锁着",
   "web.today": "今天 {n} 次",
   "web.drag": "拖动调整 {name} 的顺序，也可以用上下方向键",
   "web.test": "试一下",

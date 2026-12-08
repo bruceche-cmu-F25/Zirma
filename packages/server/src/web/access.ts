@@ -66,6 +66,7 @@ export interface ModelKeys {
 export class WebAccess {
   readonly #dir: string;
   readonly #secrets: Pick<SecretStore, "get" | "set" | "delete">;
+  readonly #log: (message: string) => void;
   readonly #providers: readonly SearchProvider[];
   readonly #readers: readonly ReaderProvider[];
   /** Services that said their limit was reached, and on which day: they go last for the rest of that day. */
@@ -76,8 +77,9 @@ export class WebAccess {
    * API key comes back, never a subscription sign-in (docs/design/web.md §4.6). */
   readonly modelKeys: ModelKeys | null;
 
-  constructor(options: { dataDir: string; secrets: Pick<SecretStore, "get" | "set" | "delete">; providers?: readonly SearchProvider[]; readers?: readonly ReaderProvider[]; connectors?: ConnectorSearch; modelKeys?: ModelKeys }) {
+  constructor(options: { dataDir: string; secrets: Pick<SecretStore, "get" | "set" | "delete">; providers?: readonly SearchProvider[]; readers?: readonly ReaderProvider[]; connectors?: ConnectorSearch; modelKeys?: ModelKeys; log?: (message: string) => void }) {
     this.#dir = options.dataDir;
+    this.#log = options.log ?? ((message) => console.log(`[zirma] ${message}`));
     this.#secrets = options.secrets;
     this.#providers = options.providers ?? PROVIDERS;
     this.#readers = options.readers ?? READERS;
@@ -89,8 +91,8 @@ export class WebAccess {
   async secretFor(provider: SearchProvider): Promise<string | null> {
     if (CONNECTOR_ID.test(provider.id)) return null;
     if (provider.needs === "address") return this.config().addresses[provider.id] ?? null;
-    if (provider.needs === "model") return provider.modelProvider ? await this.modelKeys?.apiKey(provider.modelProvider).catch(() => null) ?? null : null;
-    return this.key(provider.id).catch(() => null);
+    if (provider.needs === "model") return provider.modelProvider ? await this.modelKeys?.apiKey(provider.modelProvider).catch(this.#unread(provider.id)) ?? null : null;
+    return this.key(provider.id).catch(this.#unread(provider.id));
   }
 
   /** The search services Zirma itself knows. */
@@ -213,6 +215,26 @@ export class WebAccess {
     return (await this.#secrets.get(this.#keyName(id))) ?? null;
   }
 
+  /** A key that could not be read (a locked keychain, a prompt said no) is not the same as none: it is said in the
+   * operator's log, and the service is passed over as one without a key would be. */
+  #unread(id: string): (error: unknown) => null {
+    return (error) => { this.#log(`web: the key for ${id} could not be read: ${error instanceof Error ? error.message : String(error)}`); return null; };
+  }
+
+  /** Whether a service has its key (for one that searches with a model's, whether Models has one), and whether it
+   * could not be read: Settings says that, not "no key yet". */
+  async keyState(service: { id: string; needs: string; modelProvider?: string }): Promise<{ has: boolean; unreadable: boolean }> {
+    try {
+      const value = service.needs === "model"
+        ? (service.modelProvider ? await this.modelKeys?.apiKey(service.modelProvider) : null)
+        : await this.key(service.id);
+      return { has: Boolean(value), unreadable: false };
+    } catch (error) {
+      this.#unread(service.id)(error);
+      return { has: false, unreadable: true };
+    }
+  }
+
   async setKey(id: string, key: string): Promise<void> {
     const name = this.#keyName(id);
     const value = key.trim();
@@ -262,7 +284,7 @@ export class WebAccess {
     for (const id of this.config().read) {
       const reader = this.#readers.find((candidate) => candidate.id === id);
       if (!reader) continue;
-      const secret = await this.key(id).catch(() => null);
+      const secret = await this.key(id).catch(this.#unread(id));
       if (reader.needs === "key" && !secret) continue;
       out.push({ reader, secret });
     }

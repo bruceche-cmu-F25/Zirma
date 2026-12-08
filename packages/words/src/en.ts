@@ -828,6 +828,7 @@ export const en: Record<keyof typeof zh, string> = {
   "web.on": "Search and read the web",
   "web.search": "Search",
   "web.needsKey": "No key yet",
+  "web.keyUnreadable": "Can't read its key: the keychain is locked",
   "web.today": "{n} today",
   "web.drag": "Drag to reorder {name}, or use the arrow keys",
   "web.test": "Try it",
