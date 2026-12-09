@@ -7,7 +7,7 @@ import type { NotePage, NotesSnapshot } from "../src/types.ts";
 
 const library = { id: "library", root: "/notes", error: null };
 const byListOrder = (a: NotePage, b: NotePage) => a.title.toLowerCase().localeCompare(b.title.toLowerCase()) || a.id.localeCompare(b.id);
-const compile = { enabled: true, daily: "03:00", running: false };
+const compile = { enabled: true, time: "03:00", running: false };
 const directory = (pages: NotePage[], extra: Partial<NotesSnapshot> = {}): NotesSnapshot => ({ library, compile, ...extra, pages: [...pages].sort(byListOrder) });
 const page = (id: string, more: Partial<NotePage> = {}): NotePage =>
   ({ id, title: id, parent: null, file: true, zirma: false, icon: null, first: `About ${id}.`, mtime: 1, created: 1, rank: null, ...more });

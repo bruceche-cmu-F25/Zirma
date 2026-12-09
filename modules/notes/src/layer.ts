@@ -93,12 +93,25 @@ export function isAboutTitle(title: string): boolean {
  * when the user deleted or took a page of that name, and when the file was changed outside Zirma.
  */
 export function keepPage(world: World, library: Library, input: KeepInput, locale: Locale): KeepAnswer {
-  // The page about the user goes into every run's instructions (index.ts guidance), so a pass may only add a fact to
-  // it, one at a time, through note_remember: never write it whole, which could drop or rewrite what is there.
+  // The page about the user goes into every run's instructions (index.ts guidance): only the weekly pass writes it
+  // whole (keepAbout), and everything else adds one fact at a time.
   if (isAboutTitle(input.title)) {
     return { ok: false, reason: "reserved", message: `“${ABOUT[locale]}” is written only with note_remember, one fact at a time.` };
   }
   return writePage(world, library, input, locale);
+}
+
+/**
+ * The weekly pass's understanding of the user (notes-two-layers.md 4.5, 4.8): the page about them, written whole.
+ * As with any of Zirma's pages, a line needs one of the user's pages as a source, lines the user took off are not
+ * written again, and lines the user said in a conversation stay whatever the pass writes. Refused when the user
+ * removed the page, or changed it outside Zirma. Every version is in the page's history, so each pass can be undone.
+ */
+export function keepAbout(world: World, library: Library, input: Omit<KeepInput, "title" | "icon">, locale: Locale): KeepAnswer {
+  const id = aboutOf(library, locale);
+  if (Object.values(ABOUT).some((name) => isSkipped(world, name))) return { ok: false, reason: "skipped", message: `The user removed the page “${titleOf(id)}”: write nothing.` };
+  const read = library.read(id);
+  return writePage(world, library, { title: titleOf(id), icon: (read && readKept(read.text).props.icon) || "person", sections: input.sections, why: input.why }, locale);
 }
 
 function writePage(world: World, library: Library, input: KeepInput, locale: Locale): KeepAnswer {
@@ -366,21 +379,6 @@ export function mergeAbout(world: World, library: Library, locale: Locale): bool
     });
   }
   return merged;
-}
-
-/** A fact about the user found in their notes goes on the page about them, with the page it came from. */
-export function rememberFromNotes(world: World, library: Library, input: { fact: string; page: string }, locale: Locale): KeepAnswer | { ok: false; reason: "known"; message: string } {
-  const id = aboutOf(library, locale);
-  const read = library.read(id);
-  const page = read ? readKept(read.text) : null;
-  if (page?.lines.some((line) => alike(line.text, input.fact) >= 0.8)) return { ok: false, reason: "known", message: "That is already on the page." };
-  const sections = (page?.sections ?? []).map((section) => ({
-    heading: section.heading,
-    lines: section.lines.filter((line) => line.sources.some((source) => source.target)).map((line) => ({ text: line.text, sources: line.sources.map((source) => source.target!).filter(Boolean) })),
-  }));
-  if (!sections.length) sections.push({ heading: null, lines: [] });
-  sections[sections.length - 1].lines.push({ text: input.fact, sources: [input.page] });
-  return writePage(world, library, { title: titleOf(id), icon: page?.props.icon || "person", sections, why: locale === "zh" ? "记下了一条关于你的事" : "Noted a fact about you" }, locale);
 }
 
 /* ── Suggestions on the user's pages ── */
