@@ -4,7 +4,8 @@
 import { useEffect, useRef } from "react";
 import { t } from "../../i18n/index.ts";
 import { timeOnDay } from "./agenda.tsx";
-import { HOUR, clock, dayLabel, hhmm, lanes, mondayOf, movable, pad, parse, same, type Shown, type Timeline } from "./model.ts";
+import { HOUR, clock, dayLabel, lanes, mondayOf, movable, parse, same, type Shown, type Timeline } from "./model.ts";
+import { localTime, pad2 } from "../../time.ts";
 import type { Carry } from "./useCarry.ts";
 import type { Period } from "./usePeriod.ts";
 import type { Stretch } from "./useStretch.ts";
@@ -67,14 +68,14 @@ export function WeekGrid({ period, single, today, now, timeline, empty, canPlace
         )}
       </div>
       <div className="wk-body" style={{ height: hours.length * HOUR }}>
-        <div className="wk-gutter">{hours.map((hour) => <div key={hour}>{pad(hour)}:00</div>)}</div>
+        <div className="wk-gutter">{hours.map((hour) => <div key={hour}>{pad2(hour)}:00</div>)}</div>
         {visible.map((day) => (
           <div key={day} className="wk-col" data-today={day === today || undefined} data-weekend={weekend(day)}
             data-open={canPlace(day) || undefined} {...stretch.column(day)}>
             {lanes(single ? timed : timed.filter((event) => event.startDate === day)).map(({ event, lane, of }) => {
               const start = startMinute(event), end = endMinute(event);
               const length = single ? end - start : lengthOf(event) / 60_000;
-              const time = single || event.draft ? timeOnDay(event, day) : hhmm(event.start!);
+              const time = single || event.draft ? timeOnDay(event, day) : localTime(event.start!);
               return (
                 <button type="button" key={eventKey(event)} className="ev" {...chipProps(event)} data-past={(!event.draft && Date.parse(event.end!) < now) || undefined}
                   data-movable={movable(event) || undefined} data-carried={(carry.now && same(carry.now.event, event)) || undefined} {...carry.handle(event)}

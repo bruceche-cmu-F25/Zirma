@@ -85,6 +85,7 @@ test("the phone's fourth Dock shortcut can be changed or removed in General sett
   const state = await serveBuild(page);
   state.views = {
     calendar: [{ id: "week", title: "Calendar" }], todo: [{ id: "list", title: "Todos" }], link: [{ id: "list", title: "Links" }],
+    note: [{ id: "list", title: "Notes" }],
   };
   state.modules = {
     calendar: { today: "2026-11-21", from: "2026-11-01", to: "2026-12-31", events: [], pending: [], sources: [] },
@@ -93,7 +94,8 @@ test("the phone's fourth Dock shortcut can be changed or removed in General sett
   const dock = page.locator(".dock");
   const tabs = dock.locator(".dock-tabs");
   const pinnedPages = () => tabs.locator("[data-page]").evaluateAll((buttons) => buttons.map((button) => button.dataset.page));
-  const primary = ["core.today", "core.inbox", "calendar.week"];
+  // The first three daily pages; with the Inbox page gone (status-and-speech.md §6) Todos is one of them.
+  const primary = ["core.today", "calendar.week", "todo.list"];
   const pinned = (shortcut) => [...primary, ...(shortcut ? [shortcut] : []), "core.chat"];
   const openSettings = async () => {
     await dock.getByRole("button", { name: "Menu", exact: true }).click();
@@ -104,7 +106,8 @@ test("the phone's fourth Dock shortcut can be changed or removed in General sett
   const pick = async (name) => { await setting.click(); await page.getByRole("option", { name, exact: true }).click(); };
   await page.goto("https://alfred.test/");
   await dock.getByRole("button", { name: "Todos" }).waitFor();
-  assert.deepEqual(await pinnedPages(), pinned("todo.list"));
+  // The default shortcut is Notes, beside the three daily pages.
+  assert.deepEqual(await pinnedPages(), pinned("note.list"));
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 844 });
     assert.ok(await dock.evaluate((nav) => {
@@ -117,10 +120,10 @@ test("the phone's fourth Dock shortcut can be changed or removed in General sett
   await dock.getByRole("button", { name: "Todos" }).click();
   await page.getByRole("heading", { name: "Todos", exact: true, level: 1 }).waitFor();
   await openSettings();
-  assert.equal(await shown(), "Todos");
+  assert.equal(await shown(), "Notes");
   await setting.click();
   await page.getByRole("option", { name: "Links", exact: true }).waitFor();
-  for (const label of ["Today", "Inbox", "Calendar", "Chats"]) assert.equal(await page.getByRole("option", { name: label, exact: true }).count(), 0);
+  for (const label of ["Today", "Calendar", "Todos", "Chats"]) assert.equal(await page.getByRole("option", { name: label, exact: true }).count(), 0);
   await setting.press("Escape");
   await pick("Links");
   const links = dock.getByRole("button", { name: "Links", exact: true });
@@ -139,13 +142,13 @@ test("the phone's fourth Dock shortcut can be changed or removed in General sett
   assert.deepEqual(await pinnedPages(), pinned());
   assert.equal(await tabs.locator(":scope > *").count(), 2 + primary.length, "only the menu, primary pages and Chats occupy the pill");
 
-  // On a home without Calendar, Todos already belongs to the primary buttons.
-  await pick("Todos");
+  // On a home without Calendar, the daily pages are Today and Todos; the shortcut still comes after them.
+  await pick("Notes");
   delete state.views.calendar;
   delete state.modules.calendar;
   await page.reload();
   await setting.waitFor();
-  assert.deepEqual(await pinnedPages(), ["core.today", "core.inbox", "todo.list", "core.chat"]);
+  assert.deepEqual(await pinnedPages(), ["core.today", "todo.list", "note.list", "core.chat"]);
 });
 
 test("the wireframe animates around the centre of the phone's Zirma button", async (t) => {
@@ -247,7 +250,7 @@ async function sampleMotion(page, selectors, seconds) {
   return seen;
 }
 
-test("Coding, dock and desktop figures vary at rest and yield to a real status or reduced motion", async (t) => {
+test("the Coding and dock figures vary at rest and yield to a real status or reduced motion", async (t) => {
   const browser = await chrome(t);
   const page = await browser.newPage({ viewport: { width: 402, height: 874 }, isMobile: true });
   const snapshot = await serveBuild(page);
@@ -286,16 +289,12 @@ test("Coding, dock and desktop figures vary at rest and yield to a real status o
   assert.deepEqual([...resting], ["rest"]);
 
   await page.emulateMedia({ reducedMotion: "no-preference" });
-  await page.goto("https://alfred.test/presence.html");
-  const presence = ".figure svg";
-  await page.locator(presence + "[data-state]").waitFor();
-  const [large] = await sampleMotion(page, [presence], 48);
-  for (const pose of ["ponder", "flow", "unfold"]) assert.ok(large.has(pose), "desktop figure shows " + pose);
+  // A real status wins over the resting moves: the dock's figure works while a run runs, and shows a notice.
   async function checkStatus(expected) {
     await page.evaluate(() => window.fixtureEvents.dispatchEvent(new Event("open")));
-    await page.clock.fastForward(200);
-    await page.locator(presence + `[data-state="${expected}"]`).waitFor();
-    const [poses] = await sampleMotion(page, [presence], 12);
+    await page.clock.fastForward(400);
+    await page.locator(dock + `[data-state="${expected}"]`).waitFor();
+    const [poses] = await sampleMotion(page, [dock], 12);
     assert.deepEqual([...poses], [expected]);
   }
   snapshot.runs = [{ state: "running" }];

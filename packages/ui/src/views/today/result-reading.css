@@ -1,4 +1,4 @@
-/* The report in the Inbox detail pane. Keep wide tables and code scrollable inside the reading column. */
+/* A report read in its card on Today (Detail.tsx, conversation/RunResult.tsx `reading`). Keep wide tables and code scrollable inside the reading column. */
 .inbox-result-reading {
   width: 100%;
   font-size: 1rem;

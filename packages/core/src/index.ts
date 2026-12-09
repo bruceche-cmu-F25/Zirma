@@ -3,6 +3,7 @@
  * HTTP, pages, engines or any particular module.
  */
 export { openWorld, type Migration, type World } from "./world.ts";
+export { ASSISTANT_ACTOR, type AssistantActor } from "./actor.ts";
 export { CORE_MIGRATIONS, ACTORS, RUN_STATES, UNFINISHED_RUN_STATES, NOTICE_STATES, PROPOSAL_STATES } from "./schema.ts";
 export { withCoreContext, withDefaultActor, coreContext, actingRun, type Actor, type CoreContext } from "./context.ts";
 export { newId } from "./ids.ts";
@@ -43,11 +44,12 @@ export {
   type AwayDigest, type PresenceKind, type PresenceOptions, type PresenceResult,
 } from "./presence.ts";
 export {
-  executeNextRun, createRunDrain, localDate,
+  executeNextRun, createRunDrain,
   type EngineModel, type EnginePort, type EngineRequest, type ExecuteOptions, type ExternalHooks, type RunDrain, type TurnUsage, type LiveUpdate, type RunDoing, type RunProfile, type RunTool, type RunToolContext, type Workspace, type FileChange, type Attachment,
 } from "./executor.ts";
+export { localDate, localTime, localStamp, pad2, type Instant } from "./time.ts";
 export {
-  openProposal, getProposal, listOpenProposals, acceptProposal, declineProposal, supersedeProposal, markRevising, amendProposal, expireProposals, ProposalStateError, PROPOSAL_TTL_MS,
+  openProposal, sameProposal, getProposal, listOpenProposals, acceptProposal, declineProposal, supersedeProposal, markRevising, amendProposal, expireProposals, ProposalStateError, PROPOSAL_TTL_MS,
   type Proposal, type ProposalState, type ProposalStep,
 } from "./proposals.ts";
 export { getSettings, updateSettings, userLocale, savedLocale, localeOf, LOCALES, LOCALE_TAGS, localeTag, acceptLanguage, SettingsError, MAX_VOICE_WORDS, DEFAULT_ASSISTANT_NAME, assistantNameOf, dropCharacter, mailRemindersOn, EVENT_REMINDER_MINUTES, TODO_REMINDER_MINUTES, MAX_REMINDER_SENDERS, type ReminderSettings, type Locale, type PageLayout, type UserSettings, type VoiceSettings } from "./settings.ts";

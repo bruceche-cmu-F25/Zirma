@@ -4,7 +4,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CORE_MIGRATIONS, openWorld, type World } from "@zirma/core";
-import { cardAddress, cardFile, cardOf, CARD_RETRY_MS, createNotesModule, lookUpCard, mediaKind, playerAddress, stampOf, stamps, videoOf, type ReadCard } from "../src/index.ts";
+import { createNotesModule } from "../src/index.ts";
+import { cardAddress, cardFile, cardOf, CARD_RETRY_MS, lookUpCard, type ReadCard } from "../src/cards.ts";
+import { mediaKind, playerAddress, stampOf, stamps, videoOf } from "../src/media.ts";
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3, 4, 5, 6, 7, 8]);
 

@@ -10,7 +10,7 @@ import type { Client } from "../api.ts";
 
 // ── The user's voice settings, as this window last heard them from the home node ──
 
-const VOICE_DEFAULTS: VoiceSettings = { speakFigure: true, muted: false, voice: null, rate: 1, words: [] };
+const VOICE_DEFAULTS: VoiceSettings = { muted: false, voice: null, rate: 1, words: [] };
 let settings: VoiceSettings = VOICE_DEFAULTS;
 const settingsListeners = new Set<() => void>();
 

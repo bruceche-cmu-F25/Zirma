@@ -1,10 +1,12 @@
 /** What the notes page reads from its pages, their history and what is proposed for them: which page is above or
  * beside one, which a link names, where a dragged page lands, when a page was last written. Nothing here draws;
  * Notes.tsx and its parts draw what these return. */
+import { ASSISTANT_ACTOR } from "@zirma/protocol";
 import type { Proposal } from "@zirma/protocol";
 import type { HistoryEntry, NotePage, PageDetail, Suggestion } from "@zirma/module-notes/types";
 import { intlLocale, t } from "../../i18n/index.ts";
 import { byPlace, pagesUnder, type PageOrder } from "./order.ts";
+import { localTime } from "../../time.ts";
 
 type Words = Parameters<typeof t>[0];
 
@@ -43,7 +45,7 @@ export function dayOf(mtime: number, now = new Date()): { day: Day; at: string }
   const at = new Date(mtime);
   const start = (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
   const days = Math.round((start(now) - start(at)) / 86_400_000);
-  if (days <= 0) return { day: "today", at: `${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}` };
+  if (days <= 0) return { day: "today", at: localTime(at) };
   if (days <= 6) return { day: "week", at: at.toLocaleDateString(intlLocale(), { weekday: "short" }) };
   return { day: "earlier", at: at.toLocaleDateString(intlLocale(), { month: "short", day: "numeric", ...(at.getFullYear() !== now.getFullYear() ? { year: "numeric" } : {}) }) };
 }
@@ -103,7 +105,7 @@ const SUMMARY: Record<string, Words> = {
 
 /** One step in a page's history, in a line. The assistant says in its own words why it changed one of its pages. */
 export function historyLine(entry: HistoryEntry): string {
-  const said = entry.summary && SUMMARY[entry.summary] ? t(SUMMARY[entry.summary]) : entry.actor === "alfred" ? entry.summary || entry.extra.why || "" : "";
+  const said = entry.summary && SUMMARY[entry.summary] ? t(SUMMARY[entry.summary]) : entry.actor === ASSISTANT_ACTOR ? entry.summary || entry.extra.why || "" : "";
   switch (entry.kind) {
     case "edit": return said || t("notes.kind.edit");
     case "adopt": return t("notes.kind.adopt");
@@ -134,6 +136,20 @@ export function proposedPages(proposals: readonly Proposal[]): string[] {
     const id = step.op === "note.edit" || step.op === "note.move" ? (step.input as { id?: unknown } | null)?.id : undefined;
     return typeof id === "string" ? [id] : [];
   }));
+}
+
+/** Moving this page, proposed (by the notes' tidying, docs/design/notes-suggestions.md S2, or in a conversation): drawn
+ * at the page's top as a suggested move is, a yes or no to it being the proposal's own. */
+export function proposedMoves(proposals: readonly Proposal[], detail: PageDetail): Suggestion[] {
+  if (detail.zirma) return [];
+  return proposals.flatMap((proposal): Suggestion[] => {
+    if (proposal.state !== "open" || proposal.stale || proposal.revising || proposal.steps.length !== 1) return [];
+    const [step] = proposal.steps;
+    const input = step.op === "note.move" ? step.input as { id?: string; parent?: string | null; title?: string } : null;
+    // Only a move: a rename is said in the conversation it was asked in.
+    if (input?.id !== detail.id || input.parent === undefined || input.title) return [];
+    return [{ id: `${PROPOSAL}${proposal.id}`, page: detail.id, kind: "move", find: null, replace: null, under: input.parent ?? "", reason: proposal.summary || proposal.title, sources: [], at: proposal.createdAt }];
+  });
 }
 
 /** Changes to this page proposed in a conversation (`note_edit`, asked about selected words most often), drawn where

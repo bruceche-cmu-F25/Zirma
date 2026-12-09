@@ -34,7 +34,7 @@ import { failureWhy } from "./failure.ts";
 import { useZirma, type Zirma } from "./useZirma.ts";
 import { WindowAttention } from "./conversation/ConversationReply.tsx";
 import { CrashGuard } from "./shell/Crash.tsx";
-import { snapshotOf } from "./modules.ts";
+import { coverPages, snapshotOf } from "./modules.ts";
 import { useKeepVoiceSettings } from "./speech/voice.ts";
 import { Wordmark } from "./brand/Wordmark.tsx";
 import { TalkFieldsContext } from "./workspace/talkFields.ts";
@@ -106,7 +106,7 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
   const arrangement = useArrangement();
   const { phone, sheet, setSheet, asking, setAsking, showZirma } = arrangement;
   const pages = usePages(state, arrangement.revealPage);
-  const { route, current, goPage, goTo, showInboxItem } = pages;
+  const { route, current, goPage, goTo, showItem } = pages;
   const selected = route.selected;
   const frame = useFrame(arrangement, current);
   const { bare, solo, panelMode, navMode, navVisible, pageSide, toggleNav } = frame;
@@ -144,8 +144,8 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
     }
     const item = inboxTarget(notice);
     if (item) {
-      if (outcome === "open") showInboxItem(item);
-      return; // The item closes when the user handles it in the Inbox.
+      if (outcome === "open") showItem(item);
+      return; // The item closes when the user handles it (in its card on Today).
     }
     acknowledge(notice);
     if (outcome === "open" && notice.payload.runId) openRun(String(notice.payload.runId), String(notice.payload.conversationId ?? "") || undefined);
@@ -165,10 +165,9 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
   }, [tell]);
   // A run opened a module's view: show that page.
   const onView = useCallback((module: string, view: string) => goPage(`${module}.${view}`), [goPage]);
-  const showProposal = useCallback((id: string) => showInboxItem(`p:${id}`), [showInboxItem]);
+  const showProposal = useCallback((id: string) => showItem(`p:${id}`), [showItem]);
   const pageTitle = (key: string) => pages.all.find((page) => page.key === key)?.title;
   const automationOf = (id: string) => { const found = state.automations?.find((automation) => automation.id === id); return found ? automationTitle(found) : undefined; };
-  const inInbox = current?.key === "core.inbox";
   const accessRequest = state.devAccessRequests?.[0];
 
   /** What searching can run besides going to a page or a conversation: in the ask bar, and in ⌘K's palette. */
@@ -188,7 +187,9 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
     onPlace: (url) => { window.open(url, "_blank", "noopener,noreferrer"); },
   };
   // Under the Notes page the bar finds its pages first (everywhere else ⌘K finds them).
-  const notePages = current && moduleOf(current) === "note" ? snapshotOf(state, "note")?.pages : undefined;
+  // A goal's workbench is a page of the notes that is not listed among them (modules.ts `coverPages`).
+  const covers = coverPages(state);
+  const notePages = current && moduleOf(current) === "note" ? snapshotOf(state, "note")?.pages.filter((page) => !covers.has(page.id)) : undefined;
   const barFind: FindSources = notePages ? { ...find, notes: { pages: notePages, onOpen: (id) => goTo("note.list", id) } } : find;
 
   // On a phone, a swipe in from the screen's edge goes to the page beside this one in the dock (swipe.ts). Not while
@@ -322,11 +323,12 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
             calendar: snapshotOf(state, "calendar"),
             mail: snapshotOf(state, "mail"),
             notes: !!snapshotOf(state, "note"),
+            covers,
             onOpen: goTo,
           }} />
         )}
 
-        {!firstRun && <Says<Notice> items={shown} id={(notice) => notice.id} lines={(notice) => noticeSaid(notice, name, inInbox)} stayMs={noticeStayMs}
+        {!firstRun && <Says<Notice> items={shown} id={(notice) => notice.id} lines={(notice) => noticeSaid(notice, name)} stayMs={noticeStayMs}
           remove={unshow} onMood={setSpeaking} done={onSaid} />}
       </div>
     </PagePickContext.Provider>

@@ -13,7 +13,7 @@
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import {
-  acceptProposal, addProject, createProject, defaultProjectParent, discardProjectFolder, newProjectFolder, listRunReceipts, listRuns, commandReplay, CONVERSATION_MODEL, coreContext, createAutomation, declineProposal, deleteAutomation, getConversation, getProject, findProject,
+  ASSISTANT_ACTOR, acceptProposal, addProject, createProject, defaultProjectParent, discardProjectFolder, newProjectFolder, listRunReceipts, listRuns, commandReplay, CONVERSATION_MODEL, coreContext, createAutomation, declineProposal, deleteAutomation, getConversation, getProject, findProject,
   ProjectError, recordCommit, recordPublished, removeProject, requestCancel, resumeRun, useVersion, revokeCommand, runAutomationNow, sessionRoot, startSession, submitRun, getProposal, markRevising, ProposalStateError, trustProject,
   addArea, addPreference, removePreference, updatePreference, moveArea, updateArea, updateAutomation, updateConversation, updateSettings, userLocale, withCoreContext, type Locale, type SessionMode, type Speed, type ThinkingLevel, type World,
 } from "@zirma/core";
@@ -140,7 +140,7 @@ const OPS: readonly HarnessOp[] = [
     name: "proposal.accept", input: Type.Object({ id: Id }),
     // The steps are Zirma's changes, made on the user's yes to this proposal (the context keeps which one).
     run: (home, input) => ({
-      proposal: acceptProposal(home.world, input.id, (step) => withCoreContext({ ...coreContext(), actor: "alfred" }, () => applyStep(home.world, home.modules, step))),
+      proposal: acceptProposal(home.world, input.id, (step) => withCoreContext({ ...coreContext(), actor: ASSISTANT_ACTOR }, () => applyStep(home.world, home.modules, step))),
     }),
   }),
   define({

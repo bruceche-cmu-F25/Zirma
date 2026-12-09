@@ -24,7 +24,7 @@ export function NotesFolder({ state, local }: { state: StateResponse; local: boo
   const [said, setSaid] = useState<string | null>(null);
   if (!notes) return null;
   const compile = notes.compile;
-  const setCompile = async (input: { enabled?: boolean; daily?: string; now?: boolean }) => {
+  const setCompile = async (input: { enabled?: boolean; time?: string; now?: boolean }) => {
     setSaid(null);
     const answer = await api.op("note.compile", input).catch((reason: unknown) => { setError(reason); return null; });
     if (!answer) return;
@@ -85,7 +85,7 @@ export function NotesFolder({ state, local }: { state: StateResponse; local: boo
         <OldRules />
       </div>
     </section>
-    {/* Zirma's own pages, kept from yours (notes-two-layers.md). */}
+    {/* The page about you, kept from your pages once a week (notes-two-layers.md 4.5, 2026-12-09). */}
     <section className="set-group" aria-labelledby="settings-notes-kept">
       <header className="set-group-head"><h3 id="settings-notes-kept">{t("notes.zirma")}</h3></header>
       <div className="set-rows">
@@ -97,9 +97,9 @@ export function NotesFolder({ state, local }: { state: StateResponse; local: boo
         </div>
         {compile.enabled && (
           <div className="set-row">
-            <label className="set-name" htmlFor="notes-daily">{t("notes.compile.daily")}</label>
+            <label className="set-name" htmlFor="notes-weekly">{t("notes.compile.weekly")}</label>
             <span className="set-end">
-              <input id="notes-daily" type="time" value={compile.daily} onChange={(event) => { if (/^\d\d:\d\d$/.test(event.target.value)) void setCompile({ daily: event.target.value }); }} />
+              <input id="notes-weekly" type="time" value={compile.time} onChange={(event) => { if (/^\d\d:\d\d$/.test(event.target.value)) void setCompile({ time: event.target.value }); }} />
               <button type="button" className="set-button ghost" disabled={compile.running} onClick={() => void setCompile({ now: true })}>{t("notes.compile.now")}</button>
             </span>
           </div>

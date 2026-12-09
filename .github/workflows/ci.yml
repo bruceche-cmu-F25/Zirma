@@ -1,5 +1,8 @@
 # Typecheck, tests and browser tests for every pull request into zirma and every push to it (docs/WORKFLOW.md §6),
 # side by side: `test`, and `browser` in four parts; `check` gathers them.
+# A pull request runs `browser` only when it touches what the interface is made of (BROWSER below): the others skip it,
+# and `check` counts the skip as passed. A push to zirma always runs it, so what a pull request skipped is still seen.
+# A browser test file that fails is run once more; passing then counts, with a warning that it is unsteady.
 # A pull request that only touches docs/, prototype/ or a Markdown file at the root skips them: `check` is then
 # reported as skipped, which branch protection counts as passed, so it can be merged at once.
 # A pull request that changes migrations.lock.json (a new migration) fails `check` until it has the `reviewed` label,
@@ -25,6 +28,7 @@ jobs:
     outputs:
       code: ${{ steps.diff.outputs.code }}
       migrations: ${{ steps.diff.outputs.migrations }}
+      browser: ${{ steps.diff.outputs.browser }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -35,7 +39,7 @@ jobs:
           EVENT: ${{ github.event_name }}
         run: |
           # A push to zirma is always checked in full.
-          if [ "$EVENT" != "pull_request" ]; then echo "code=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          if [ "$EVENT" != "pull_request" ]; then echo "code=true" >> "$GITHUB_OUTPUT"; echo "browser=true" >> "$GITHUB_OUTPUT"; exit 0; fi
           # What the pull request brings: the checkout is GitHub's merge of it onto zirma's tip now, whose first parent
           # is that tip. Not pull_request.base.sha: it can still be the tip from when the request was opened, and a diff
           # from there counts every pull request merged since (a migration among them) as this one's.
@@ -43,6 +47,10 @@ jobs:
           echo "$changed"
           code=$(echo "$changed" | grep -Ev '^(docs/|prototype/)|^[^/]+\.md$' | grep -c . || true)
           if [ "$code" -gt 0 ]; then echo "code=true" >> "$GITHUB_OUTPUT"; else echo "code=false" >> "$GITHUB_OUTPUT"; fi
+          # What the interface is made of: the interface, the browser tests (and the Mac app beside them), the words it
+          # shows, the packages it is built from, and how the browser tests are run.
+          BROWSER='^packages/(ui|desktop|words)/|^package(-lock)?\.json$|^\.github/workflows/ci\.yml$|^scripts/e2e-part\.ts$'
+          if echo "$changed" | grep -Eq "$BROWSER"; then echo "browser=true" >> "$GITHUB_OUTPUT"; else echo "browser=false" >> "$GITHUB_OUTPUT"; fi
           if echo "$changed" | grep -qx 'migrations.lock.json'; then echo "migrations=true" >> "$GITHUB_OUTPUT"; else echo "migrations=false" >> "$GITHUB_OUTPUT"; fi
 
   # Typecheck and unit tests, beside the browser tests.
@@ -67,17 +75,22 @@ jobs:
           cache: npm
       - run: npm ci --no-audit --no-fund
       - run: npm run typecheck
+      - run: npm run lint
       - run: npm test
 
   # The interface in headless Chrome (packages/desktop/test/*.e2e.mjs), each file against a throwaway home node or
   # answers of its own: no model key, no Electron. They launch Google Chrome by channel, which the runner image ships.
   # Screenshots stay off (SHOTS unset). One file at a time on a runner: on its three cores, two Chromes at once draw
   # frames too slowly for the tests that watch a movement or wait on a layout, and a different one failed each run. So
-  # the files are split over four runners instead (Node's --test-shard: every fourth file), which took one run from
-  # about 16 minutes of browser tests to about 4. `npm run test:e2e` (all at once) stays the quick run on a Mac.
+  # the files are split over four runners instead (scripts/e2e-part.ts: every fourth file), which took one run from
+  # about 16 minutes of browser tests to about 4. Even so they fail now and then without anything being wrong, so the
+  # script runs a failed file once more and says it is unsteady if it passes then. `npm run test:e2e` (all at once)
+  # stays the quick run on a Mac. A test that fails leaves a picture of each page it had open and what failed
+  # (ZIRMA_E2E_FAILURES, browser.mjs): the run keeps them as `e2e-failures-<part>`, also when the second try passed,
+  # so an unsteady test can be seen as it was on the runner. Only test data is on those pages.
   browser:
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.browser == 'true'
     runs-on: macos-latest
     timeout-minutes: 20
     strategy:
@@ -95,10 +108,20 @@ jobs:
           cache: npm
       - run: npm ci --no-audit --no-fund
       - run: npm run build:ui
-      - run: ZIRMA_SECRETS=file node --test --test-concurrency=1 --test-shard=${{ matrix.shard }}/4 "packages/desktop/test/*.e2e.mjs"
+      # The runner context is not there at the job's level: the folder is named in the step, from the shell.
+      - run: ZIRMA_SECRETS=file ZIRMA_E2E_FAILURES="$RUNNER_TEMP/e2e-failures" node scripts/e2e-part.ts ${{ matrix.shard }}/4
         timeout-minutes: 15
+      - name: Keep what failing pages looked like
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-failures-${{ matrix.shard }}
+          path: ${{ runner.temp }}/e2e-failures
+          if-no-files-found: ignore
+          retention-days: 14
 
-  # The one result branch protection asks for: passed only when the tests and every part of the browser tests passed.
+  # The one result branch protection asks for: passed only when the tests and every part of the browser tests passed,
+  # or the browser tests were rightly skipped (a pull request that does not touch the interface).
   # Skipped (and so passed) only when the pull request touched nothing but docs, as before; a part that failed, was
   # cancelled or never ran fails it, rather than leaving it skipped.
   check:
@@ -111,6 +134,8 @@ jobs:
         env:
           TEST: ${{ needs.test.result }}
           BROWSER: ${{ needs.browser.result }}
+          WANTED: ${{ needs.changes.outputs.browser }}
         run: |
-          echo "test: $TEST, browser: $BROWSER"
-          [ "$TEST" = "success" ] && [ "$BROWSER" = "success" ]
+          echo "test: $TEST, browser: $BROWSER (wanted: $WANTED)"
+          [ "$TEST" = "success" ] || exit 1
+          [ "$BROWSER" = "success" ] || { [ "$WANTED" = "false" ] && [ "$BROWSER" = "skipped" ]; }

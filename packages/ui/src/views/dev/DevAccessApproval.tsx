@@ -1,8 +1,8 @@
-import { useState } from "react";
 import type { DeviceInfo, RemoteResponse } from "@zirma/protocol";
 import { useClient } from "../../client.tsx";
 import { t } from "../../i18n/index.ts";
 import { useProblem } from "../../shell/Problem.tsx";
+import { useAction } from "../../shell/useAction.ts";
 
 /** The home node shows the same decision in the workspace and beside the requesting device in Settings. */
 export function DevAccessApproval({ device, onDecision }: {
@@ -10,19 +10,11 @@ export function DevAccessApproval({ device, onDecision }: {
   onDecision(response: RemoteResponse): void;
 }) {
   const api = useClient();
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useProblem();
-  async function decide(allow: boolean) {
-    setBusy(true);
-    setError("");
-    try {
-      onDecision(await api.deviceScope(device.id, { scope: "dev", enabled: allow, onlyIfRequested: true }));
-    } catch (reason) {
-      setError(reason);
-    } finally {
-      setBusy(false);
-    }
-  }
+  const { busy, act } = useAction(setError);
+  const decide = (allow: boolean) => act(async () => {
+    onDecision(await api.deviceScope(device.id, { scope: "dev", enabled: allow, onlyIfRequested: true }));
+  });
   return (
     <div className="set-flow dev-approval">
       <strong>{t("dev.accessRequest", { name: device.name })}</strong>

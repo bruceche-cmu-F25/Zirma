@@ -79,7 +79,7 @@ export interface Run {
   setAside: boolean;
 }
 
-/** The page a request came from: its view (`todo.list`, `core.inbox`), its title and one line of what it shows now,
+/** The page a request came from: its view (`todo.list`, `core.today`), its title and one line of what it shows now,
  * and what was selected on it, if anything. */
 export interface ViewContext {
   view: string;
@@ -94,8 +94,7 @@ export interface ViewContext {
    * the question. Not picked for this turn as a selection is, so the answer comes where answers come. */
   open?: { id: string; title?: string };
   /** Said out loud, not typed (quick talk, docs/design/voice.md §1.2): the words are a transcript, and the reply
-   * will be read aloud. `view` is then the page the user was on, or `core.voice` when there was none (the Mac's
-   * figure, the hotkey). */
+   * will be read aloud. `view` is then the page the user was on, or `core.voice` when there was none. */
   spoken?: true;
   /** The pages a conversation is about (规整, docs/design/notes-study.md 5; the pages picked in the input,
    * notes-agent.md §3.5): it answers from them alone, and the notes' tools read nothing else unless the user says so.

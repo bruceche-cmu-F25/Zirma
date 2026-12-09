@@ -6,7 +6,7 @@
  * trusting its code. Third parties extend Zirma through MCP and skills instead.
  */
 import {
-  coreContext, getProposal, getRun, openProposal, runCommand, withCoreContext, type Actor, type Migration, type ProposalStep, type RunTool, type World,
+  ASSISTANT_ACTOR, coreContext, getProposal, getRun, openProposal, runCommand, sameProposal, withCoreContext, type Actor, type Migration, type ProposalStep, type RunTool, type World,
   automationName, createAutomation, listAutomations, updateAutomation, userLocale, type AutomationView,
   addArea, deleteAreaRow, describeAreas, listAreas, type Area,
   addPreference, listPreferences, removePreference, MAX_PREFERENCE,
@@ -32,7 +32,7 @@ export { Type, type Static, type TSchema };
  * tables and run internals included, without touching a module. */
 export {
   type World, type Migration, type Locale, type Outbound, type Proposal,
-  recordDomainEvent, changedFields, lastChangesOf, withDefaultActor, newId, localDate,
+  recordDomainEvent, changedFields, lastChangesOf, withDefaultActor, newId, localDate, localTime, localStamp, pad2, ASSISTANT_ACTOR, type AssistantActor,
   isArea, unknownArea, areaName, describeAreas,
   userLocale, savedLocale, localeOf, localeTag, acceptLanguage,
   enqueueOutbound, listOutbound,
@@ -442,6 +442,25 @@ export interface ModuleRoute<B = unknown> {
 /** Keeps a route's body type while building a module. */
 export const defineRoute = <B = undefined>(route: ModuleRoute<B>): ModuleRoute => route as unknown as ModuleRoute;
 
+/** Where a module says what went wrong when no host hands it a log (a snapshot, a run's instructions): the operator's
+ * log, as the home node writes it (server/src/cli.ts). */
+export const operatorLog = (message: string) => console.log(`[zirma] ${message}`);
+
+const why = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+/** A part that may fail without failing what it is part of (a snapshot drawn without its suggestions, one goal folder
+ * that cannot be read): `fallback` when `read` throws, and why in the operator's log, never silently
+ * (docs/design/errors.md). An expected miss (no such file) is not a failure: answer it without this. */
+export function orElse<T>(what: string, read: () => T, fallback: T, log: (message: string) => void = operatorLog): T {
+  try { return read(); } catch (error) { log(`${what}: ${why(error)}`); return fallback; }
+}
+
+/** The same for a promise: `.catch(logFailure("notes: read a file now", log))` gives null and says why. */
+export const logFailure = (what: string, log: (message: string) => void = operatorLog) => (error: unknown): null => {
+  log(`${what}: ${why(error)}`);
+  return null;
+};
+
 /** What a route throws to refuse: the status and words the device gets, and a code its page can tell apart. */
 export class RouteRefusal extends Error {
   override name = "RouteRefusal";
@@ -568,6 +587,20 @@ export function removeArea(world: World, modules: readonly ZirmaModule[], id: st
     for (const module of modules) module.areaRemoved?.(world, id, moveTo);
     return removed;
   });
+}
+
+/** A change a module's own task proposes for the user's yes, without the everyday assistant's `propose` tool (the
+ * notes' tidying, docs/design/notes-suggestions.md S2). The steps are the module's own, pinned by its own tools. One
+ * with the same `key` already waiting, said no to or carried out is not made again; `quiet` makes no notice, so it
+ * waits only where the module shows it. */
+export function proposeChange(world: World, input: { title: string; summary: string; steps: ProposalStep[]; subjects?: string[]; key: string; ttlMs?: number; quiet?: boolean }):
+  { ok: true; id: string } | { ok: false; why: "open" | "declined" | "executed" } {
+  const before = sameProposal(world, input.key);
+  if (before) return { ok: false, why: before };
+  const run = coreContext()?.run;
+  const conversationId = run ? getRun(world, run.id).run.conversationId : null;
+  const { quiet, ...rest } = input;
+  return { ok: true, id: openProposal(world, { ...rest, conversationId, notice: !quiet }).id };
 }
 
 /** The everyday assistant's tools for questions, proposals, automations and opening views. */
@@ -736,7 +769,7 @@ export function assistantTools(world: World, modules: readonly ZirmaModule[]): R
     }) as unknown as Record<string, unknown>,
     describe: (params) => String(params.text ?? "").slice(0, 80),
     execute: (params) => attempt(() => {
-      const kept = addPreference(world, { text: params.text, by: "alfred" });
+      const kept = addPreference(world, { text: params.text, by: ASSISTANT_ACTOR });
       return `Noted (${kept.id}): ${kept.text}. The user can change or remove it in Settings.`;
     }),
   }, {
@@ -748,7 +781,7 @@ export function assistantTools(world: World, modules: readonly ZirmaModule[]): R
     }) as unknown as Record<string, unknown>,
     describe: (params) => listPreferences(world).find((preference) => preference.id === params.id)?.text.slice(0, 80) ?? "",
     execute: (params) => attempt(() => {
-      const gone = removePreference(world, String(params.id), "alfred");
+      const gone = removePreference(world, String(params.id), ASSISTANT_ACTOR);
       return `Removed: ${gone.text}.`;
     }),
   });

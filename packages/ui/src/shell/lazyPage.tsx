@@ -10,6 +10,7 @@ import { t } from "../i18n/index.ts";
 
 export function lazyPage<P extends object>(load: () => Promise<ComponentType<P>>): ComponentType<P> {
   let Page: ComponentType<P> | null = null;
+  // biome-ignore lint/correctness/noComponentHookFactories: called once per page at module load, never inside a render
   return function LazyPage(props: P) {
     const [state, setState] = useState<"loading" | "ready" | "failed">(Page ? "ready" : "loading");
     useEffect(() => {

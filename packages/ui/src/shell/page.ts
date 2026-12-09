@@ -27,7 +27,7 @@ export interface PageProps<S = unknown> extends NamePreference {
   openConversation(conversationId: string, runId?: string): void;
   /** To another page, and to one thing on it: an Inbox item (`p:…`), a letter (`<account>|<id>`). */
   go(page: string, item?: string): void;
-  /** The thing a page was asked to bring up, and how it says it has. Mail's; the Inbox has `focus`. */
+  /** The thing a page was asked to bring up, and how it says it has. Mail's; Today has `focus`. */
   item: string | null;
   onItem(): void;
   /** The Code page: its open session and what a conversation needs. */

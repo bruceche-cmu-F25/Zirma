@@ -3,13 +3,9 @@
  * Words that say more than a day and an hour are not guessed at: the caller hands them to Zirma with the thing. */
 import type { CalendarWhen } from "@zirma/module-calendar/types";
 import { readClause } from "./read.ts";
+import { addDays, daysBetween, localDate, pad2, parseDay } from "../time.ts";
 
-const pad = (n: number) => String(n).padStart(2, "0");
-const parse = (day: string) => { const [y, m, d] = day.split("-").map(Number); return new Date(y, m - 1, d); };
-const ymd = (date: Date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
-const at = (day: string, time: string) => { const date = parse(day); const [h, m] = time.split(":").map(Number); date.setHours(h, m); return date; };
-const dayGap = (from: string, to: string) => Math.round((parse(to).getTime() - parse(from).getTime()) / 86_400_000);
-const plus = (day: string, n: number) => { const date = parse(day); date.setDate(date.getDate() + n); return ymd(date); };
+const at = (day: string, time: string) => { const date = parseDay(day); const [h, m] = time.split(":").map(Number); date.setHours(h, m); return date; };
 
 /** Words that only carry a day or an hour to the thing ("改到", "move to"): with those gone, nothing else may be left. */
 const CARRY = /改到|挪到|移到|推到|放到|改成|改为|换到|到|吧|\b(?:move(?:\s+it)?\s+to|make\s+it|change\s+(?:it\s+)?to|due|on|at|to)\b/gi;
@@ -51,13 +47,13 @@ export function eventChange(words: string, today: string, event: { allDay: boole
   if (event.allDay || !event.start || !event.end) {
     if (moved.minutes) return null;
     const date = got.day ?? event.startDate;
-    if (!got.start) return { date, endDate: plus(date, dayGap(event.startDate, event.endDate)) };
+    if (!got.start) return { date, endDate: addDays(date, daysBetween(event.startDate, event.endDate)) };
     const start = at(date, got.start), end = got.end ? at(date, got.end) : new Date(start.getTime() + 3_600_000);
     return { start: start.toISOString(), end: (end > start ? end : new Date(end.getTime() + 86_400_000)).toISOString() };
   }
   const was = new Date(event.start), length = Date.parse(event.end) - was.getTime();
-  const day = got.day ?? ymd(was);
-  const start = got.start ? at(day, got.start) : new Date(at(day, `${pad(was.getHours())}:${pad(was.getMinutes())}`).getTime() + moved.minutes * 60_000);
+  const day = got.day ?? localDate(was);
+  const start = got.start ? at(day, got.start) : new Date(at(day, `${pad2(was.getHours())}:${pad2(was.getMinutes())}`).getTime() + moved.minutes * 60_000);
   let end = got.end ? at(day, got.end) : new Date(start.getTime() + length);
   if (end <= start) end = new Date(end.getTime() + 86_400_000);
   return { start: start.toISOString(), end: end.toISOString() };

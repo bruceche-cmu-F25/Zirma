@@ -9,6 +9,9 @@ function readRoute(): Route {
   const params = new URLSearchParams(location.hash.slice(1));
   const page = params.get("p");
   if (page === "link.sample") return { page: "link.list", selected: null, session: null, item: null };
+  // The Inbox page is gone (docs/design/status-and-speech.md §6): an older link to it, or to one thing on it (a
+  // notification sent before), opens Today, with that thing in its card.
+  if (page === "core.inbox") return { page: "core.today", selected: params.get("c"), session: params.get("s"), item: params.get("item") };
   return { page, selected: params.get("c"), session: params.get("s"), item: params.get("item") };
 }
 
@@ -18,7 +21,7 @@ function address(route: Route) {
   if (route.page) params.set("p", route.page);
   if (route.selected) params.set("c", route.selected);
   if (route.session) params.set("s", route.session);
-  if ((route.page === "core.inbox" || route.page === "mail.inbox" || route.page === "note.list" || route.page === "goal.home") && route.item) params.set("item", route.item);
+  if ((route.page === "core.today" || route.page === "mail.inbox" || route.page === "note.list" || route.page === "goal.home") && route.item) params.set("item", route.item);
   url.hash = params.toString();
   return url;
 }

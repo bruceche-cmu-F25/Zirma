@@ -1,30 +1,26 @@
 /** Settings → General → Pages: which pages the sidebar lists, and in what order (core settings `pages`). The pages
  * themselves come with the modules; the user arranges them. One row each: its icon and name, up and down within its
- * group, and a switch to keep it in the sidebar. The Today page, the Inbox, coding and Settings always stay.
+ * group, and a switch to keep it in the sidebar. The Today page, coding and Settings always stay.
  */
-import { Fragment, useState } from "react";
+import { Fragment } from "react";
 import type { StateResponse } from "@zirma/protocol";
 import { useClient } from "../../client.tsx";
 import { t } from "../../i18n/index.ts";
 import { Icon } from "../../shell/icons.tsx";
 import { availablePages, canHide, type PageDef } from "../../shell/pages.tsx";
 import { useProblem } from "../../shell/Problem.tsx";
+import { useAction } from "../../shell/useAction.ts";
 
 export function PagesSetting({ state }: { state: StateResponse }) {
   const api = useClient();
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useProblem();
+  const { busy, act } = useAction(setError);
   const all = availablePages(state);
   const rows = all.filter(canHide);
   const hidden = new Set(state.settings?.pages?.hidden ?? []);
 
-  const save = async (next: { order?: string[]; hidden?: string[] }) => {
-    setBusy(true);
-    setError(null);
-    try {
-      await api.settings({ pages: { order: next.order ?? all.map((page) => page.key), hidden: next.hidden ?? [...hidden] } });
-    } catch (reason) { setError(reason); } finally { setBusy(false); }
-  };
+  const save = (next: { order?: string[]; hidden?: string[] }) =>
+    act(() => api.settings({ pages: { order: next.order ?? all.map((page) => page.key), hidden: next.hidden ?? [...hidden] } }));
   /** Swap a page with its neighbour in the same group. */
   const move = (page: PageDef, by: -1 | 1) => {
     const group = rows.filter((other) => other.group === page.group);

@@ -9,7 +9,8 @@ import { join } from "node:path";
 import { CORE_MIGRATIONS, openWorld, type World } from "@zirma/core";
 import { invokeOp, runQuery } from "@zirma/module-kit";
 import { createNotesModule } from "@zirma/module-notes";
-import { createGoalsModule, freeStepId, indexGoals, nameFrom, readGoal, readOutline, withStepId, writeGoal, type GoalDetail, type GoalsSnapshot } from "../src/index.ts";
+import { layoutBench, parsePage, widgetOf } from "@zirma/module-notes/markdown";
+import { createGoalsModule, freeStepId, indexGoals, nameFrom, readGoal, readOutline, starterBench, withStepId, writeGoal, type GoalDetail, type GoalsSnapshot } from "../src/index.ts";
 
 function setup(locale: "zh" | "en" = "zh") {
   const root = mkdtempSync(join(tmpdir(), "zirma-goals-test-"));
@@ -83,14 +84,16 @@ test("a folder's name comes from the sentence, cut at a clause", () => {
   assert.equal(nameFrom("  "), "Goal");
 });
 
-test("a new goal is a folder of the notes with three pages, named in the user's language", () => {
+test("a new goal is a folder of the notes with its three pages and its cover, named in the user's language", () => {
   const { op, goals, file, root, detail } = setup();
   const made = op("goal.create", { sentence: "学会线性代数，到能看懂机器学习论文里的推导" });
   assert.ok(made.id);
   assert.ok(existsSync(join(root, "目标/学会线性代数/世界观.md")) && existsSync(join(root, "目标/学会线性代数/路线.md")));
   assert.match(file("目标/学会线性代数/目标"), new RegExp(`^---\\nzirma-goal: ${made.id}\\ncreated: \\d{4}-\\d\\d-\\d\\d\\n---\\n学会线性代数，到能看懂机器学习论文里的推导\\n\\n## 我为什么要它\\n$`));
   assert.deepEqual(goals().map((goal) => [goal.id, goal.name, goal.sentence, goal.deadline, goal.pace, goal.stages]), [[made.id, "学会线性代数", "学会线性代数，到能看懂机器学习论文里的推导", null, null, []]]);
-  assert.deepEqual(detail(made.id as string).pages, { folder: "目标/学会线性代数", goal: "目标/学会线性代数/目标", picture: "目标/学会线性代数/世界观", route: "目标/学会线性代数/路线" });
+  assert.deepEqual(detail(made.id as string).pages, { folder: "目标/学会线性代数", goal: "目标/学会线性代数/目标", picture: "目标/学会线性代数/世界观", route: "目标/学会线性代数/路线", bench: "目标/学会线性代数/工作台" });
+  // Devices are told which folder is the goal's: a page in it is on its bench.
+  assert.deepEqual(goals().map((goal) => goal.folder), ["目标/学会线性代数"]);
   // A second goal with the same words gets a folder of its own.
   op("goal.create", { sentence: "学会线性代数，再学一遍" });
   assert.deepEqual(goals().map((goal) => goal.name), ["学会线性代数", "学会线性代数 2"]);
@@ -98,6 +101,37 @@ test("a new goal is a folder of the notes with three pages, named in the user's 
   const english = setup("en");
   english.op("goal.create", { sentence: "Read papers", name: "Papers" });
   assert.ok(existsSync(join(english.root, "Goals/Papers/Goal.md")) && existsSync(join(english.root, "Goals/Papers/Big picture.md")) && existsSync(join(english.root, "Goals/Papers/Route.md")));
+  assert.ok(existsSync(join(english.root, "Goals/Papers/Workbench.md")));
+});
+
+test("a goal's cover is a page of plain Markdown: its to-dos as the main component, its doors, a quick note", () => {
+  const { op, file, detail, write, index, goals } = setup();
+  const id = op("goal.create", { sentence: "一年内能用日语看懂工作邮件", name: "日语" }).id as string;
+  assert.match(file("目标/日语/工作台"), /^---\ncreated: \d{4}-\d\d-\d\d\n---\n```zirma\nwidget: todos\nsize: main\n```\n\n```zirma\nwidget: doors\n```\n\n```zirma\nwidget: note\npage: 速记\n```\n$/);
+  const widgets = parsePage(file("目标/日语/工作台")).blocks.map((source) => widgetOf(source.block));
+  assert.deepEqual(layoutBench(widgets).places.map((place) => place.at), ["main", "small", "small"]);
+  assert.equal(starterBench("en").includes("page: Quick notes"), true);
+  // Asked for again, it is the one there is: what the user put on it stays.
+  write("目标/日语/工作台", "我的桌子。\n\n```zirma\nwidget: doors\n- https://example.com\n```\n");
+  assert.deepEqual(op("goal.page", { id, which: "bench" }), { page: "目标/日语/工作台" });
+  assert.match(file("目标/日语/工作台"), /^我的桌子。/);
+  // A folder made by hand, or before goals had covers, has none until the user asks; then it is made, once.
+  write("目标/跑步/目标", "每周跑三次\n");
+  index();
+  const hand = goals().find((goal) => goal.name === "跑步")!;
+  assert.equal(detail(hand.id).pages.bench, null);
+  assert.deepEqual(op("goal.page", { id: hand.id, which: "bench" }), { page: "目标/跑步/工作台" });
+  assert.equal(detail(hand.id).pages.bench, "目标/跑步/工作台");
+  // One made in the other language is found as well.
+  write("目标/读书/目标", "一个月一本\n");
+  write("目标/读书/Workbench", "```zirma\nwidget: note\n```\n");
+  index();
+  const other = goals().find((goal) => goal.name === "读书")!;
+  assert.equal(detail(other.id).pages.bench, "目标/读书/Workbench");
+  assert.deepEqual(op("goal.page", { id: other.id, which: "bench" }), { page: "目标/读书/Workbench" });
+  // Renaming the goal's folder takes its cover with it.
+  op("goal.update", { id, name: "日本語" });
+  assert.equal(detail(id).pages.bench, "目标/日本語/工作台");
 });
 
 test("the user changes the sentence, the why, the deadline, the pace and the name; the files follow", () => {

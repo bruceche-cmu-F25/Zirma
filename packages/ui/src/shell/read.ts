@@ -6,6 +6,7 @@
  * something that exists, a sentence with no day or hour in it all go to Zirma as before. Several things in one
  * line, apart by commas, are read one by one.
  */
+import { addDays, localDate, pad2, parseDay } from "../time.ts";
 
 export interface Reading {
   /** An hour that is not a deadline makes an event; a day alone, or a deadline, makes a todo. */
@@ -21,11 +22,7 @@ export interface Reading {
   by: boolean;
 }
 
-const pad = (n: number) => String(n).padStart(2, "0");
-const parse = (day: string) => { const [y, m, d] = day.split("-").map(Number); return new Date(y, m - 1, d); };
-const ymd = (date: Date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
-const plus = (day: string, n: number) => { const date = parse(day); date.setDate(date.getDate() + n); return ymd(date); };
-const clock = (hour: number, minute: number) => `${pad(hour)}:${pad(minute)}`;
+const clock = (hour: number, minute: number) => `${pad2(hour)}:${pad2(minute)}`;
 
 const ZH_DAY: Record<string, number> = { 日: 0, 天: 0, 一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6 };
 const ZH_NUM: Record<string, number> = { 一: 1, 二: 2, 两: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9, 十: 10, 十一: 11, 十二: 12 };
@@ -41,17 +38,17 @@ const EN_WEEKDAY = /\b(?:on\s+|this\s+)?(next\s+)?(mon|tue|wed|thu|fri|sat|sun)(
 
 /** The next such weekday, today included; `next` is the one in the week after this (weeks start on Monday). */
 export function weekday(today: string, target: number, next: boolean): string {
-  const dow = parse(today).getDay();
-  if (!next) return plus(today, (target - dow + 7) % 7);
-  const monday = plus(today, -((dow + 6) % 7) + 7);
-  return plus(monday, (target + 6) % 7);
+  const dow = parseDay(today).getDay();
+  if (!next) return addDays(today, (target - dow + 7) % 7);
+  const monday = addDays(today, -((dow + 6) % 7) + 7);
+  return addDays(monday, (target + 6) % 7);
 }
 
 /** A month and a day with no year: this year's, or next year's once this year's has passed. */
 function dated(today: string, month: number, day: number): string | null {
   if (month < 1 || month > 12 || day < 1 || day > 31) return null;
   const year = Number(today.slice(0, 4));
-  const made = (y: number) => { const date = new Date(y, month - 1, day); return date.getMonth() === month - 1 ? ymd(date) : null; };
+  const made = (y: number) => { const date = new Date(y, month - 1, day); return date.getMonth() === month - 1 ? localDate(date) : null; };
   const now = made(year);
   return now && now >= today ? now : made(year + 1) ?? now;
 }
@@ -138,9 +135,9 @@ export function readClause(text: string, today: string): Omit<Reading, "kind"> {
     || take(/(?<![\d.:：])(\d{1,2})[-/](\d{1,2})(?![\d:：点])/, (m) => set(dated(today, Number(m[1]), Number(m[2]))), DAY);
   if (onDate) take(ZH_WEEKDAY, () => {}) || take(EN_WEEKDAY, () => {});
   else {
-    take(/大后天/, () => { day = plus(today, 3); }, DAY)
-      || take(/后天/, () => { day = plus(today, 2); }, DAY)
-      || take(/明天|明早|明晚|\btomorrow\b/i, (m) => { day = plus(today, 1); if (!start && m[0] === "明早") start = clock(PERIOD.早上, 0); if (!start && m[0] === "明晚") start = clock(PERIOD.晚上, 0); }, DAY)
+    take(/大后天/, () => { day = addDays(today, 3); }, DAY)
+      || take(/后天/, () => { day = addDays(today, 2); }, DAY)
+      || take(/明天|明早|明晚|\btomorrow\b/i, (m) => { day = addDays(today, 1); if (!start && m[0] === "明早") start = clock(PERIOD.早上, 0); if (!start && m[0] === "明晚") start = clock(PERIOD.晚上, 0); }, DAY)
       || take(/今天|\btoday\b/i, () => { day = today; }, DAY)
       || take(/(下)?周末|\b(?:the\s+|this\s+)?(next\s+)?weekend\b/i, (m) => { day = weekday(today, 6, !!(m[1] || m[2])); }, DAY)
       || take(ZH_WEEKDAY, (m) => { day = weekday(today, ZH_DAY[m[2]], !!m[1]); }, DAY)

@@ -12,7 +12,7 @@
  * on the page are kept, so the table stays the size of what Zirma wrote and is still there. Nothing is written into
  * the Markdown: in another app the page reads as it is.
  */
-import { actingTurn, recordRef, type Migration, type World } from "@zirma/module-kit";
+import { ASSISTANT_ACTOR, actingTurn, recordRef, type Migration, type World } from "@zirma/module-kit";
 import { inZirma } from "./library.ts";
 import { blockPrint, readBlocks } from "./markdown/index.ts";
 import { NOTE_MODULE } from "./follow.ts";
@@ -70,7 +70,7 @@ function markBlocks(world: World, input: { page: string; entry: string; before: 
 
 /** A change of Zirma's put back after it was taken back (history's redo): its blocks are its again. */
 export function markAgain(world: World, row: Record<string, unknown>): void {
-  if (row.actor !== "alfred" || typeof row.after !== "string") return;
+  if (row.actor !== ASSISTANT_ACTOR || typeof row.after !== "string") return;
   markBlocks(world, {
     page: row.page as string, entry: row.id as string, before: (row.before as string | null) ?? null, after: row.after,
     run: (row.run_id as string | null) ?? null, conversation: (row.conversation_id as string | null) ?? null,

@@ -48,7 +48,7 @@
  *   POST /api/proposals/:id/revise          ReviseRequest -> ProposalResponse (supersedes it; a new run in its conversation revises it)
  *   POST /api/settings                      SettingsRequest -> UserSettings (preferences that are not secrets; replays by request id)
  *   POST /api/presence                      PresenceRequest -> PresenceResponse
- *   POST /api/outlets                       OutletReport -> {} (a window or the Mac's figure says what it sees; not recorded)
+ *   POST /api/outlets                       OutletReport -> {} (a window or the Mac says what it sees; not recorded)
  *   GET  /api/outlets                       OutletsResponse (which outlets have reported lately, and from which device)
  *   POST /api/projects                      AddProjectRequest -> Project (only on the home node's machine)
  *   GET  /api/projects/new                  NewProjectDefaults (only on the home node's machine)
@@ -58,7 +58,12 @@
  */
 export const PROTOCOL_VERSION = 1;
 
-export type Actor = "user" | "alfred" | "system";
+/** Zirma itself, as the actor of an event, a page's history or a preference. The stored value is "alfred", the
+ * product's first name (docs/design/rename-zirma.md): it is in every world's rows and CHECK constraints, so it stays,
+ * and code says ASSISTANT_ACTOR. The core declares the same (packages/core/src/actor.ts); a test keeps them equal. */
+export const ASSISTANT_ACTOR = "alfred" as const;
+export type AssistantActor = typeof ASSISTANT_ACTOR;
+export type Actor = "user" | AssistantActor | "system";
 
 export interface CoreEvent {
   seq: number;
@@ -228,7 +233,7 @@ export interface SessionProcess {
   id: string;
   command: string;
   name: string;
-  by: "alfred" | "user";
+  by: AssistantActor | "user";
   startedAt: string;
   /** Null while it runs. */
   exit: number | null;
@@ -362,13 +367,13 @@ export interface Notice {
 }
 
 /** What a place that can tell the user something says about itself (docs/design/attention.md): a window of the
- * app, or the Mac's always-there figure. Sent when it changes and every half minute while someone is looking;
- * the home node keeps the latest in memory and forgets an outlet that stops reporting. */
+ * app, or the Mac itself (its system notifications). Sent when it changes and every half minute while someone is
+ * looking; the home node keeps the latest in memory and forgets an outlet that stops reporting. */
 export interface OutletReport {
   /** The name this outlet is handed notices under (a notice's `claimedBy`, and the `client` it says `present` with). */
   client: string;
-  kind: "window" | "figure";
-  /** A window: on screen and focused. The figure: its machine is awake and unlocked. */
+  kind: "window" | "machine";
+  /** A window: on screen and focused. A machine: it is awake and unlocked. */
   attending: boolean;
   /** How long since the user last did something there (in the window; on the machine), in milliseconds. Whether
    * that still counts as being there is the home node's to say (core attention.ts). */
@@ -376,7 +381,7 @@ export interface OutletReport {
 }
 export interface OutletInfo {
   client: string;
-  kind: "window" | "figure";
+  kind: "window" | "machine";
   /** The paired device it reported from; `home` for the home node's own machine. */
   device: string;
   attending: boolean;
@@ -441,9 +446,7 @@ export interface ReminderItem {
   area?: string;
 }
 export interface VoiceSettings {
-  /** The Mac's figure reads out what it says. Replies to quick talk are always read out, unless muted. */
-  speakFigure: boolean;
-  /** For now, nothing is said out loud anywhere. */
+  /** For now, nothing is said out loud anywhere. Replies to quick talk are read out unless muted. */
   muted: boolean;
   /** `system:<name>` or `model:<name>`; null: the default for the language. */
   voice: string | null;
@@ -507,6 +510,8 @@ export interface Proposal {
   stale?: boolean;
   /** Open ones: the user asked for a change and this run is writing the new version, which will take its place. */
   revising?: { runId: string; request: string };
+  /** It waits only where its module shows it (a note's page), not among what waits for the user (core proposals.ts). */
+  quiet?: true;
 }
 export interface ProposalRequest { requestId: string }
 /** `context`: the page the change was asked from and what was picked there, as with a run. */
@@ -517,7 +522,7 @@ export interface ProposalResponse { proposal: Proposal; replayed: boolean; run?:
 /** One of the user's areas (core areas.ts). `name` is in the user's language for a sample they have not renamed. */
 export interface Area { id: string; name: string; k: string; sample: boolean }
 /** Something the user said about how they like things; Zirma reads all of them each run (core preferences.ts). */
-export interface Preference { id: string; text: string; by: "user" | "alfred"; createdAt: string; updatedAt: string }
+export interface Preference { id: string; text: string; by: "user" | AssistantActor; createdAt: string; updatedAt: string }
 export interface ModuleSnapshotPatch { from: string; changes: unknown }
 
 export interface StateResponse {
@@ -1020,6 +1025,8 @@ export interface WebService {
   /** Where the user makes a key (or, for one that needs an address, how to set one up). */
   keyPage?: string;
   hasKey: boolean;
+  /** The key is there but could not be read (a locked keychain, a prompt said no): not the same as none. */
+  keyUnreadable?: true;
   /** The address of one the user runs themself. */
   address?: string;
   /** Searches it answered (or pages it read) today. */

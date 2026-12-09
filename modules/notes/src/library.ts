@@ -10,6 +10,7 @@ import {
   existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, unlinkSync, writeFileSync,
 } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
+import { localDate, localTime, pad2 } from "@zirma/module-kit";
 
 /** Zirma's layer of the library (notes-two-layers.md 4.1): fixed, whatever the language. */
 export const ZIRMA_DIR = "zirma_notes";
@@ -357,8 +358,8 @@ export class Library {
     const ext = dot > 0 ? name.slice(dot + 1).toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 8) : "";
     let stem = safeName(dot > 0 ? name.slice(0, dot) : name);
     if (!stem || /^image$/i.test(stem)) {
-      const now = new Date(), pad = (n: number) => String(n).padStart(2, "0");
-      stem = `Pasted image ${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+      const now = new Date();
+      stem = `Pasted image ${localDate(now).replaceAll("-", "")}${localTime(now).replace(":", "")}${pad2(now.getSeconds())}`;
     }
     const at = dir ? join(this.root, ...dir.split("/")) : this.root;
     this.inside(at);

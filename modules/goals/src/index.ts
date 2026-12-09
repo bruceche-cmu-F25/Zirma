@@ -1,13 +1,14 @@
 /** The goals module (docs/design/goals.md): a long-term goal the user defines, in one place. G1: a goal is a folder
  * in the notes with three pages (the goal, its big picture, its route); the pages are read by their headings, and
  * written by hand in the notes' own editor. A goal's work is things the user already has (todos, automations) put
- * on it by their refs, and read back by whose hands each is in (hands.ts, docs/design/one-place.md §2). One thing
- * here asks a model: the short note kept in each goal's folder, written again after the goal has been left alone
- * (tidy.ts, docs/design/one-place.md §4.1).
+ * on it by their refs, and read back by whose hands each is in (hands.ts, docs/design/one-place.md §2). The folder's
+ * cover is its workbench (docs/design/workbench.md §4; W1): one more page of the notes, 工作台, whose `zirma` blocks
+ * the notes' editor draws as components. One thing here asks a model: the short note kept in each goal's folder,
+ * written again after the goal has been left alone (tidy.ts, docs/design/one-place.md §4.1).
  *
  * The module holds no goal of its own: every goal, its words, its deadline and its steps are the user's. */
 import { defineModule, defineOp, defineQuery, defineTool, PartError, Type, userLocale, type World, type ZirmaModule } from "@zirma/module-kit";
-import type { Library } from "@zirma/module-notes";
+import type { NotesPages } from "@zirma/module-notes";
 import { createGoal, ensurePage, goalDetail, GoalError, indexGoals, LibraryError, listGoals, MIGRATIONS, removeGoal, restoreGoal, setStep, updateGoal, type Lang } from "./domain.ts";
 import { attachPart, detachPart, findGoal, formatHands, handsOf, type GoalTodos } from "./hands.ts";
 import { askTidy, tidyDue, tidyInstructions, tidyTools, type TidyDeps } from "./tidy.ts";
@@ -15,13 +16,13 @@ import type { GoalsSnapshot } from "./types.ts";
 
 export * from "./types.ts";
 export * from "./format.ts";
-export { createGoal, goalDetail, indexGoals, listGoals, nameFrom, removeGoal, restoreGoal, setStep, updateGoal, GoalError } from "./domain.ts";
+export { createGoal, goalDetail, indexGoals, listGoals, nameFrom, removeGoal, restoreGoal, setStep, starterBench, updateGoal, GoalError } from "./domain.ts";
 export { attachPart, detachPart, findGoal, handsOf, type GoalTodos, type TodoLike } from "./hands.ts";
 export { askTidy, composeNote, noteProblems, pickNext, tidyBooks, tidyDue, tidyInstructions, TIDY_QUIET_MS, TIDIES_A_DAY, type NoteInput, type TidyBooks, type TidyDeps } from "./tidy.ts";
 
 export interface GoalsOptions {
   /** The notes, where the goals' folders are: the library as it is now. */
-  notes: { library(world: World): { library: Library; id: string } };
+  notes: NotesPages;
   /** A goal's folder was renamed: the home node lets what points at its pages follow. */
   onMoved?(world: World, from: string, to: string): void;
   /** The todo list as it stands, finished todos included, to say whose hands a goal's work is in (hands.ts).
@@ -50,7 +51,7 @@ export function createGoalsModule(options: GoalsOptions): ZirmaModule {
   const lang = (world: World): Lang => userLocale(world);
   const notes = (world: World) => options.notes.library(world);
   const snapshot = (world: World): GoalsSnapshot => ({ goals: listGoals(world) });
-  const tidy = (world: World): TidyDeps => ({ library: notes(world).library, todos: options.todos, lang: lang(world), quietMs: options.tidyQuietMs });
+  const tidy = (world: World): TidyDeps => ({ notes: options.notes, library: notes(world).library, todos: options.todos, lang: lang(world), quietMs: options.tidyQuietMs });
 
   return defineModule({
     id: "goal",
@@ -62,7 +63,7 @@ export function createGoalsModule(options: GoalsOptions): ZirmaModule {
         name: "goal.create",
         input: Type.Object({ sentence: Type.String({ minLength: 1, maxLength: 500 }), name: Type.Optional(Type.String({ maxLength: 120 })) }),
         run: (world, input) => {
-          try { return createGoal(world, notes(world).library, lang(world), input); } catch (error) { return refused(error); }
+          try { return createGoal(world, options.notes, lang(world), input); } catch (error) { return refused(error); }
         },
       }),
       defineOp({
@@ -76,9 +77,8 @@ export function createGoalsModule(options: GoalsOptions): ZirmaModule {
           pace: Type.Optional(Type.Union([Type.Integer({ minimum: 1, maximum: 7 }), Type.Null()])),
         }),
         run: (world, input) => {
-          const { library, id } = notes(world);
           const { id: goal, ...patch } = input;
-          try { return updateGoal(world, library, id, lang(world), goal, patch, (from, to) => options.onMoved?.(world, from, to)); } catch (error) { return refused(error); }
+          try { return updateGoal(world, options.notes, lang(world), goal, patch, (from, to) => options.onMoved?.(world, from, to)); } catch (error) { return refused(error); }
         },
       }),
       defineOp({
@@ -86,16 +86,16 @@ export function createGoalsModule(options: GoalsOptions): ZirmaModule {
         name: "goal.step",
         input: Type.Object({ id: GoalId, step: Type.String({ minLength: 1, maxLength: 64 }), done: Type.Boolean() }),
         run: (world, input) => {
-          const { library, id } = notes(world);
-          try { return setStep(world, library, id, input.id, input.step, input.done); } catch (error) { return refused(error); }
+          try { return setStep(world, options.notes, input.id, input.step, input.done); } catch (error) { return refused(error); }
         },
       }),
       defineOp({
-        // The page to write the big picture or the route in, made if the goal's folder does not have it.
+        // The page to write the big picture or the route in, or the folder's cover (its workbench), made if the
+        // goal's folder does not have it.
         name: "goal.page",
-        input: Type.Object({ id: GoalId, which: Type.Union([Type.Literal("picture"), Type.Literal("route")]) }),
+        input: Type.Object({ id: GoalId, which: Type.Union([Type.Literal("picture"), Type.Literal("route"), Type.Literal("bench")]) }),
         run: (world, input) => {
-          try { return ensurePage(world, notes(world).library, lang(world), input.id, input.which); } catch (error) { return refused(error); }
+          try { return ensurePage(world, options.notes, lang(world), input.id, input.which); } catch (error) { return refused(error); }
         },
       }),
       defineOp({
@@ -103,14 +103,14 @@ export function createGoalsModule(options: GoalsOptions): ZirmaModule {
         name: "goal.remove",
         input: Type.Object({ id: GoalId }),
         run: (world, input) => {
-          try { return removeGoal(world, notes(world).library, input.id); } catch (error) { return refused(error); }
+          try { return removeGoal(world, options.notes, input.id); } catch (error) { return refused(error); }
         },
       }),
       defineOp({
         name: "goal.restore",
         input: Type.Object({ entry: Type.String({ minLength: 1, maxLength: 64 }) }),
         run: (world, input) => {
-          try { return restoreGoal(world, notes(world).library, input.entry); } catch (error) { return refused(error); }
+          try { return restoreGoal(world, options.notes, input.entry); } catch (error) { return refused(error); }
         },
       }),
       defineOp({

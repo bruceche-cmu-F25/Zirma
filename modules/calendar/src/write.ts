@@ -13,7 +13,7 @@
  * be dragged to another time before they say yes (`calendar.retime`). The proposal stays a proposal.
  */
 import { randomInt } from "node:crypto";
-import { amendProposal, enqueueOutbound, getProposal, listOutbound, localeOf, localeTag, ProposalStateError, userLocale, type Locale, type Outbound, type Proposal, type World, defineOp, defineQuery, defineTool, Type, type Delivered, type GoogleSession, type ModuleServices } from "@zirma/module-kit";
+import { amendProposal, enqueueOutbound, getProposal, listOutbound, localeOf, localTime, localeTag, ProposalStateError, userLocale, type Locale, type Outbound, type Proposal, type World, defineOp, defineQuery, defineTool, Type, type Delivered, type GoogleSession, type ModuleServices } from "@zirma/module-kit";
 import { addDays, mapEvent, type GoogleEvent } from "./google.ts";
 import { colourOf, colourSeries, putEvent } from "./mirror.ts";
 import type { CalendarPending, CalendarWhen } from "./types.ts";
@@ -327,11 +327,10 @@ function source(world: World, account: string) {
  * run see a clash without anyone having to spot it. `except`: the event being moved. */
 function withClashes(world: World, preview: string, when: When, except?: string): string {
   if ("date" in when) return preview;
-  const hhmm = (at: number) => { const date = new Date(at); return `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`; };
   const rows = world.db.prepare(`SELECT id, title, start_at, end_at FROM calendar_events WHERE all_day = 0 AND start_at < ? AND end_at > ?
     AND (response IS NULL OR response != 'declined') ORDER BY start_at LIMIT 4`).all(Date.parse(when.end), Date.parse(when.start));
   const events = rows.filter((row) => row.id !== except).slice(0, 3)
-    .map((row) => ({ title: row.title as string, time: `${hhmm(row.start_at as number)}–${hhmm(row.end_at as number)}` }));
+    .map((row) => ({ title: row.title as string, time: `${localTime(row.start_at as number)}–${localTime(row.end_at as number)}` }));
   return events.length ? `${preview}${SAY[userLocale(world)].clash(events)}` : preview;
 }
 
@@ -356,7 +355,6 @@ export function sameTitle(a: string, b: string): boolean {
  * minute (timed) or on the same days (all-day). Declined ones do not count; another meeting at that time is a clash,
  * which the step names, not a twin. */
 function sameEvent(world: World, title: string, when: When): { title: string; at: string } | null {
-  const hhmm = (at: number) => { const date = new Date(at); return `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`; };
   if ("date" in when) {
     const rows = world.db.prepare(`SELECT title FROM calendar_events WHERE all_day = 1 AND start_date = ? AND end_date = ?
       AND (response IS NULL OR response != 'declined')`).all(when.date, when.endDate);
@@ -365,7 +363,7 @@ function sameEvent(world: World, title: string, when: When): { title: string; at
   }
   const row = world.db.prepare(`SELECT title, start_at, end_at, start_date FROM calendar_events WHERE all_day = 0 AND start_at = ?
     AND (response IS NULL OR response != 'declined')`).all(Date.parse(when.start)).find((candidate) => sameTitle(title, candidate.title as string));
-  return row ? { title: row.title as string, at: `${row.start_date} ${hhmm(row.start_at as number)}–${hhmm(row.end_at as number)}` } : null;
+  return row ? { title: row.title as string, at: `${row.start_date} ${localTime(row.start_at as number)}–${localTime(row.end_at as number)}` } : null;
 }
 
 const NO_WRITE = "The user has not let Zirma change this calendar. Tell them they can turn on “Calendar: add and change” for the account in Settings.";

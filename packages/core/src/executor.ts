@@ -6,6 +6,7 @@
  * what Zirma is doing; a tool that needs the user's permission is asked for
  * first, once, for exactly that call.
  */
+import { ASSISTANT_ACTOR } from "./actor.ts";
 import { existsSync } from "node:fs";
 import { withCoreContext } from "./context.ts";
 import { getConversation, type ThinkingLevel } from "./conversations.ts";
@@ -15,12 +16,12 @@ import { appendEvent, onEvents, recordDomainEvent } from "./events.ts";
 import { listRunFiles, type FileInfo } from "./files.ts";
 import { newId } from "./ids.ts";
 import { assistantNameOf, getSettings, userLocale, type Locale } from "./settings.ts";
-import { completionNotification } from "./result-delivery.ts";
 import { firingContext } from "./automations.ts";
 import {
   answerRequest, claimNextRun, conversationBefore, finishRun, heartbeatRun, runAfter, runBranches, openRequest, RUN_LEASE_MS, runAnswers, sweepRuns,
   type Run, type RunRequest, type ViewContext,
 } from "./runs.ts";
+import { localDate, localTime } from "./time.ts";
 import type { World } from "./world.ts";
 
 /** What a tool may ask of the run it is part of. */
@@ -206,15 +207,6 @@ class Stop extends Error {
   constructor(reason: "cancel" | "lease") { super(reason); this.reason = reason; }
 }
 
-export function localDate(at: Date = new Date()): string {
-  return `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, "0")}-${String(at.getDate()).padStart(2, "0")}`;
-}
-
-/** HH:MM on the home node's clock. */
-export function localTime(at: Date = new Date()): string {
-  return `${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`;
-}
-
 const DENIED ="The user did not allow this. Nothing was changed; do not try it another way.";
 
 /** Returns the finished run, or the run as it stood when this executor lost
@@ -242,7 +234,7 @@ async function drive(world: World, run: Run, engine: EnginePort, options: Execut
     if (others.length) workspace.others = others;
   }
 
-  const context = { actor: "alfred" as const, run: { id: run.id, owner: options.owner } };
+  const context = { actor: ASSISTANT_ACTOR, run: { id: run.id, owner: options.owner } };
   const controller = new AbortController();
   const heartbeat = setInterval(() => {
     try {
@@ -256,7 +248,7 @@ async function drive(world: World, run: Run, engine: EnginePort, options: Execut
 
   const note = (kind: string, payload: Record<string, unknown>) => {
     try {
-      world.tx((db) => appendEvent(db, { kind: `run.${kind}`, subject: `run:${run.id}`, runId: run.id, actor: "alfred", payload }));
+      world.tx((db) => appendEvent(db, { kind: `run.${kind}`, subject: `run:${run.id}`, runId: run.id, actor: ASSISTANT_ACTOR, payload }));
     } catch { /* a note is not worth failing the run */ }
   };
   const ask = (
@@ -500,7 +492,7 @@ export function createRunDrain(world: World, engine: EnginePort, options: Execut
       if (!run || run.state !== "running") return false;
       const accepted = engine.steer(String(run.conversation_id), words).then((ok) => {
         if (ok) world.tx((db) => appendEvent(db, { kind: "run.steered", subject: `run:${runId}`, runId, actor: "user",
-          payload: { text: words.slice(0, 2000), notifyOnCompletion: completionNotification(words) } }));
+          payload: { text: words.slice(0, 2000) } }));
         return ok;
       });
       pending.add(accepted);

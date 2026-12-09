@@ -5,8 +5,9 @@
  */
 import { execFile } from "node:child_process";
 import { closeSync, existsSync, openSync, readSync } from "node:fs";
-import { defineRoute, recordDomainEvent, RouteRefusal, Type, userLocale, type JobRun, type ModuleRoute, type World } from "@zirma/module-kit";
+import { defineRoute, localDate, logFailure, recordDomainEvent, RouteRefusal, Type, userLocale, type JobRun, type ModuleRoute, type World } from "@zirma/module-kit";
 import { createPage, savePage } from "./domain.ts";
+import { jotOnPage } from "./jot.ts";
 import type { Library } from "./library.ts";
 import { askTidy, closeTidy, onlyAddress, tidyStarted } from "./tidy.ts";
 import type { TidyStart } from "./types.ts";
@@ -137,6 +138,8 @@ const ConnectBody = Type.Object({
 const WebBody = Type.Object({ page: Type.Optional(Type.Union([Type.String({ maxLength: 1000 }), Type.Null()])), url: Type.String({ minLength: 1, maxLength: 2000 }) });
 
 const SaveBody = Type.Object({ library: Type.String(), id: Type.String(), base: Type.Union([Type.String(), Type.Null()]), text: Type.String() });
+/** A quick note is a few lines, not a page. */
+const JotBody = Type.Object({ id: Type.String({ minLength: 1, maxLength: 1000 }), text: Type.String({ minLength: 1, maxLength: 20_000 }) });
 const RevealBody = Type.Object({ id: Type.Optional(Type.Unknown()) });
 const TidyBody = Type.Object({
   library: Type.String(), id: Type.String({ maxLength: 1000 }), fp: Type.String(),
@@ -169,15 +172,27 @@ export function notesRoutes(notes: NotesRoutesOptions): ModuleRoute[] {
         return { status: answer.ok ? 200 : 409, json: answer };
       },
     }),
+    /** POST /api/notes/jot {id, text}: a quick note of the user's, put at the end of the page under today's heading
+     * (jot.ts); the page is made if it is not there. 200 with the page, or 409 with why not. Like a save, not an
+     * operation: the words are the user's notes, and stay out of the event log. */
+    defineRoute<{ id: string; text: string }>({
+      method: "POST", path: "/api/notes/jot", access: "device", body: { json: JotBody, maxBytes: 64 * 1024 },
+      handle({ world, body, changed }) {
+        const { library, id } = notes.library(world);
+        const answer = refusing(() => jotOnPage(world, library, id, body));
+        if (answer.ok) { changed(); announce(world, answer.id); }
+        return { status: answer.ok ? 200 : 409, json: answer };
+      },
+    }),
     /** POST /api/notes/tidy {library, id, fp}: the user asked to have the page tidied into a note. 200 with the
      * tidying's id, or 409 with why not (the page is not the version they were looking at, the web is off for a
      * page that is only an address…). Like a save, not an operation: it starts a run, and what the run is told
      * names the page. */
     defineRoute<{ library: string; id: string; fp: string; material?: string; pasted?: string; again?: boolean }>({
       method: "POST", path: "/api/notes/tidy", access: "device", body: { json: TidyBody, maxBytes: 512 * 1024 },
-      async handle({ world, body, web, startJob }) {
+      async handle({ world, body, web, startJob, log }) {
         // The file is read before the press is answered, so the run has its words from the start.
-        const material = body.material === undefined ? undefined : await notes.readFile(world, body.material).catch(() => null);
+        const material = body.material === undefined ? undefined : await notes.readFile(world, body.material).catch(logFailure("notes: read a file for tidying", log));
         const answer = refusing(() => startTidy(world, notes.library(world), { ...body, material }, { webOn: web.on, startJob }));
         return { status: answer.ok ? 200 : 409, json: answer };
       },
@@ -209,10 +224,10 @@ export function notesRoutes(notes: NotesRoutesOptions): ModuleRoute[] {
      * first one is started at once, the rest as each run ends. 200 with the batch's id, or 409 with why not. */
     defineRoute<{ library: string; parent: string; items: Array<{ path: string; title: string; into?: string | null }> }>({
       method: "POST", path: "/api/notes/batch", access: "device", body: { json: BatchBody },
-      async handle({ world, body, startJob }) {
+      async handle({ world, body, startJob, log }) {
         const { library, id } = notes.library(world);
         if (body.library !== id) return { status: 409, json: { ok: false, reason: "library" } };
-        for (const item of body.items) await notes.readFile(world, item.path).catch(() => null);
+        for (const item of body.items) await notes.readFile(world, item.path).catch(logFailure("notes: read a file for a batch", log));
         const answer = refusing(() => startBatch(world, library, body));
         if (answer.ok) {
           const locale = userLocale(world);
@@ -251,13 +266,13 @@ export function notesRoutes(notes: NotesRoutesOptions): ModuleRoute[] {
      * pasted picture, a dropped PDF), kept in the library's attachment folder. Answers the name to embed. */
     defineRoute<Uint8Array>({
       method: "POST", path: "/api/notes/attach", access: "device", body: { bytes: { max: MAX_FILE_BYTES, tooBig: "A file can be 20 MB at most", code: "file_too_big" } },
-      async handle({ world, query, body: bytes, sniff }) {
+      async handle({ world, query, body: bytes, sniff, log }) {
         if (!bytes.length) throw new RouteRefusal(400, "The file is empty", "empty");
         const { library } = notes.library(world);
         const saved = refusing(() => library.saveAttachment(pageParam(query), (query.get("name") ?? "file").slice(0, 200), Buffer.from(bytes)));
         // A PDF or text file is read at once (notes-study.md 3.1): the page can say how many pages it has, and offer
         // to merge it in, without waiting for the library's next pass.
-        const file = /\.(pdf|txt|csv)$/i.test(saved.path) ? await notes.readFile(world, saved.path).catch(() => null) : null;
+        const file = /\.(pdf|txt|csv)$/i.test(saved.path) ? await notes.readFile(world, saved.path).catch(logFailure("notes: read a file put in a page", log)) : null;
         return { status: 201, json: { ...saved, image: sniff(bytes)?.kind === "image", ...(file ? { file } : {}) } };
       },
     }),
@@ -267,7 +282,7 @@ export function notesRoutes(notes: NotesRoutesOptions): ModuleRoute[] {
      * page's id and the name embedded (null for a page). */
     defineRoute<Uint8Array>({
       method: "POST", path: "/api/notes/drop", access: "device", body: { bytes: { max: MAX_FILE_BYTES, tooBig: "A file can be 20 MB at most", code: "file_too_big" } },
-      async handle({ world, query, body: bytes }) {
+      async handle({ world, query, body: bytes, log }) {
         if (!bytes.length) throw new RouteRefusal(400, "The file is empty", "empty");
         const { library } = notes.library(world);
         const given = (query.get("name") ?? "file").slice(0, 200);
@@ -282,9 +297,9 @@ export function notesRoutes(notes: NotesRoutesOptions): ModuleRoute[] {
         const dot = saved.name.lastIndexOf(".");
         const title = (dot > 0 ? saved.name.slice(0, dot) : saved.name).trim() || saved.name;
         const { id } = refusing(() => createPage(world, library, {
-          parent: null, title, text: `---\ncreated: ${new Date().toISOString().slice(0, 10)}\n---\n\n![[${saved.name}]]\n`,
+          parent: null, title, text: `---\ncreated: ${localDate()}\n---\n\n![[${saved.name}]]\n`,
         }));
-        if (/\.(pdf|txt|csv)$/i.test(saved.path)) await notes.readFile(world, saved.path).catch(() => null);
+        if (/\.(pdf|txt|csv)$/i.test(saved.path)) await notes.readFile(world, saved.path).catch(logFailure("notes: read a file made into a page", log));
         announce(world, id);
         return { status: 201, json: { id, name: saved.name } };
       },

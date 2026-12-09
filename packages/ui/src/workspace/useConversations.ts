@@ -28,7 +28,7 @@ export interface Conversations {
    * panel's "Open in Chats". An everyday one opens on the Chats page, a development session on the Code page. */
   openInChats(id: string | null): void;
   openConversation(conversationId: string, runId?: string): void;
-  /** To the turn a run was, or to the Inbox when the run left a proposal to decide. */
+  /** To the turn a run was, or to the proposal's card on Today when the run left one to decide. */
   openRun(runId: string, conversationId?: string): void;
   /** The conversation just archived, while its notice (with undo) is up. */
   archived: { conversation: Conversation; reopen?: () => boolean } | null;
@@ -40,14 +40,14 @@ export interface Conversations {
 /** Opening conversations and development sessions, and putting them away. */
 export function useConversations({ state, pages, arrangement, refresh, onEvent }: {
   state: StateResponse;
-  pages: Pick<Pages, "route" | "showInboxItem">;
+  pages: Pick<Pages, "route" | "showItem">;
   arrangement: Pick<Arrangement, "showZirma" | "revealPage">;
   refresh(): void;
   onEvent(listener: (event: CoreEvent) => void): () => void;
 }): Conversations {
   const api = useClient();
   const tell = useTell();
-  const { route, showInboxItem } = pages;
+  const { route, showItem } = pages;
   const { showZirma, revealPage } = arrangement;
   const { go, session, leaveArchived } = route;
   const { conversations, proposals } = state;
@@ -86,10 +86,10 @@ export function useConversations({ state, pages, arrangement, refresh, onEvent }
   const openRun = useCallback((runId: string, conversationId?: string) => {
     // A run that left a proposal open: the decision is made in the inbox.
     const proposal = proposals?.find((candidate) => candidate.runId === runId);
-    if (proposal) { showInboxItem(`p:${proposal.id}`); return; }
+    if (proposal) { showItem(`p:${proposal.id}`); return; }
     if (conversationId) openConversation(conversationId, runId);
     else api.run(runId).then(({ run }) => openConversation(run.conversationId, runId)).catch((error: unknown) => tell.failed(error, { retry: () => openRun(runId) }));
-  }, [proposals, showInboxItem, openConversation, tell]);
+  }, [proposals, showItem, openConversation, tell]);
 
   // A session that was to be archived once its turns ended now has been: it is no longer there to show.
   useEffect(() => onEvent((event) => {

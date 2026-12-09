@@ -33,13 +33,19 @@ function put(db: DatabaseSync, conversationId: string, ref: string, how: RefHow,
     ON CONFLICT (conversation_id, ref, how) DO UPDATE SET at = excluded.at`).run(conversationId, ref, how, iso(now));
 }
 
-/** A message arrived in a conversation: the thing open on its page was asked about, and the pages it brought in
- * were cited. Called inside the transaction that records the run. */
+/** A message arrived in a conversation: the pages it brought in were cited, and the thing open on its page was asked
+ * about, if the conversation began there. A conversation is asked about one thing only, the first it was asked on:
+ * gone on with on another page, it is still that first page's (notes-agent.md §3.10 #1). Called inside the
+ * transaction that records the run. */
 export function recordAskedRefs(db: DatabaseSync, conversationId: string, context: ViewContext | null, now: number): void {
   if (!context) return;
   const module = moduleOfView(context.view);
   if (!module) return;
-  if (context.open) put(db, conversationId, refOf(module, context.open.id), "asked", now);
+  if (context.open) {
+    const ref = refOf(module, context.open.id);
+    const began = db.prepare("SELECT ref FROM core_conversation_refs WHERE conversation_id = ? AND how = 'asked' LIMIT 1").get(conversationId);
+    if (!began || began.ref === ref) put(db, conversationId, ref, "asked", now);
+  }
   for (const page of context.scope?.pages ?? []) put(db, conversationId, refOf(module, page), "cited", now);
 }
 
@@ -98,13 +104,17 @@ export interface ThingConversation {
 
 const RANK: Record<RefHow, number> = { wrote: 0, asked: 1, cited: 2 };
 
-/** A thing's conversations, the most recent first. Archived conversations and development sessions are left out. */
-export function conversationsAbout(world: World, module: string, id: string, options: { limit?: number } = {}): ThingConversation[] {
+/** A thing's conversations, the most recent first: every way they are about it, or only the ways in `hows` (the
+ * page's own list is those `asked` there, the ones that began on it). Archived conversations and development
+ * sessions are left out. */
+export function conversationsAbout(world: World, module: string, id: string, options: { limit?: number; hows?: readonly RefHow[] } = {}): ThingConversation[] {
   const limit = Math.min(Math.max(Math.trunc(options.limit ?? 50), 1), 200);
+  const hows = (options.hows ?? REF_HOWS).filter((how) => REF_HOWS.includes(how));
+  if (!hows.length) return [];
   const rows = world.db.prepare(`SELECT c.id, c.title, c.updated_at, group_concat(r.how) AS hows
     FROM core_conversation_refs r JOIN core_conversations c ON c.id = r.conversation_id
-    WHERE r.ref = ? AND c.archived_at IS NULL AND c.project_id IS NULL
-    GROUP BY c.id ORDER BY c.updated_at DESC, c.rowid DESC LIMIT ?`).all(refOf(module, id), limit);
+    WHERE r.ref = ? AND r.how IN (${hows.map(() => "?").join(", ")}) AND c.archived_at IS NULL AND c.project_id IS NULL
+    GROUP BY c.id ORDER BY c.updated_at DESC, c.rowid DESC LIMIT ?`).all(refOf(module, id), ...hows, limit);
   return rows.map((row) => ({
     id: row.id as string, title: row.title as string, updatedAt: row.updated_at as string,
     how: (String(row.hows).split(",") as RefHow[]).sort((a, b) => RANK[a] - RANK[b])[0],

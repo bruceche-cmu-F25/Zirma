@@ -9,10 +9,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CORE_MIGRATIONS, openWorld, submitRun, withCoreContext, type World } from "@zirma/core";
 import { jobProfiles } from "@zirma/module-kit";
-import {
-  applyHeld, askTidy, createNotesModule, indexLibrary, lineWords, missingOwn, ownLines, readMaterialNow, startTidy, TIDY_PROFILE, tidyStarted, tidyStates, undoTidy,
-  type ReadPdf,
-} from "../src/index.ts";
+import { createNotesModule, indexLibrary, missingOwn, readMaterialNow, startTidy, tidyStates, type ReadPdf } from "../src/index.ts";
+import { applyHeld, askTidy, TIDY_PROFILE, tidyStarted, undoTidy } from "../src/tidy.ts";
+import { lineWords, ownLines } from "../src/merge.ts";
 
 const MINE = "- 找一条线把两类分开，要离两边最远\n- margin = 2/||w||  ??为什么是这个\n- RBF 核的 γ 越大越平滑\n- 作业 6 下周三交\n\n![[第20讲 课件.pdf]]\n";
 const FILE = "Attachments/第20讲 课件.pdf";

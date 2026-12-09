@@ -8,13 +8,13 @@ import {
 import { PROTOCOL_VERSION, type AwayDigest, type StateResponse } from "@zirma/protocol";
 import { setLocale } from "@zirma/words/dict";
 import { editionTitle } from "../src/shell/automationText.ts";
-import { inboxItems } from "../src/shell/inbox.ts";
+import { inboxItems, waitingCount } from "../src/shell/inbox.ts";
 
 const start = Date.UTC(2026, 10, 20, 7);
 const minute = 60_000;
 const active = { clientId: "mac", kind: "active" } as const;
 
-test("the inbox merges a single brief and its return notice into one dated, directly readable edition", () => {
+test("a brief Zirma told is one dated, directly readable edition on Today; the welcome back is no item (it is said where the user is)", () => {
   setLocale("en");
   const w = openWorld(":memory:", CORE_MIGRATIONS);
   ensureTemplates(w, start);
@@ -45,32 +45,9 @@ test("the inbox merges a single brief and its return notice into one dated, dire
   const mine = state();
   mine.automations = [{ ...brief, template: null, name: "Weekly review", goal: "Review my week" }];
   assert.equal(inboxItems(mine)[0].edition?.sections, true, "any automation can be shown in sections");
-  assert.deepEqual(edition.alsoNotices?.map((notice) => notice.id), [welcome.id]);
-
-  const onlyWelcome = state();
-  onlyWelcome.notices = onlyWelcome.notices.filter((notice) => notice.id === welcome.id);
-  assert.equal(inboxItems(onlyWelcome)[0].edition?.runId, run.id);
-  onlyWelcome.runs = [];
-  assert.equal(inboxItems(onlyWelcome)[0].summary, "Your schedule is ready.");
-  assert.equal(inboxItems(onlyWelcome)[0].edition?.sections, true);
-  assert.equal(inboxItems(onlyWelcome)[0].edition?.run, undefined); // the reader fetches this run by id
-
-  const moreNews = state();
-  const mixed = moreNews.notices.find((item) => item.id === welcome.id)!.payload as unknown as AwayDigest;
-  mixed.waiting = 1;
-  const recap = inboxItems(moreNews).find((item) => item.kind === "away")!;
-  assert.match(recap.summary, /waits for you/);
-  assert.equal(recap.results?.[0].edition?.runId, run.id);
-
-  const old = state();
-  const legacy = old.notices.find((item) => item.id === welcome.id)!.payload as unknown as AwayDigest;
-  delete legacy.runs.results;
-  legacy.runs.goals = [run.goal.slice(0, 80)];
-  assert.deepEqual(inboxItems(old).map((item) => item.edition?.runId), [run.id]);
-  old.runs.push({ ...old.runs[0], id: "another-match" });
-  const ambiguous = inboxItems(old).find((item) => item.kind === "away")!;
-  assert.deepEqual(ambiguous.results, []);
-  assert.equal(ambiguous.summary, "Finished 1 thing.");
+  // The welcome back is said where the user is (a window, or a notification on the Mac), not listed: only the brief is an item.
+  assert.ok(state().notices.some((notice) => notice.id === welcome.id));
+  assert.deepEqual(inboxItems(state()).map((item) => item.notice?.kind), ["run_result"]);
   acknowledgeNotice(w, welcome.id, { now });
   assert.deepEqual(inboxItems(state()).map((item) => item.runId), [run.id]);
   w.close();
@@ -91,4 +68,18 @@ test("quiet returns still greet; ordinary project replies stay in the conversati
   assert.equal(recap.runs.completed, 0);
   assert.deepEqual([recap.runs.results, recap.runs.goals], [[], []]);
   w.close();
+});
+
+test("a quiet proposal waits only where its module shows it: not in the inbox, not in the count", () => {
+  setLocale("en");
+  const proposal = (id: string, quiet?: true) => ({
+    id, state: "open", title: id, summary: "", steps: [], subjects: [], openedSeq: 1, runId: null, conversationId: null,
+    createdAt: "2026-12-07T00:00:00Z", updatedAt: "2026-12-07T00:00:00Z", expiresAt: "2027-01-07T00:00:00Z", decidedAt: null, outcome: null, ...(quiet ? { quiet } : {}),
+  }) as StateResponse["proposals"][number];
+  const state = {
+    protocol: PROTOCOL_VERSION, cursor: 0, modules: {}, views: {}, areas: [], receipts: {}, conversations: [], projects: [],
+    proposals: [proposal("asked in a chat"), proposal("found by the notes' tidying", true)], automations: [], runs: [], notices: [],
+  } as unknown as StateResponse;
+  assert.deepEqual(inboxItems(state).map((item) => item.title), ["asked in a chat"]);
+  assert.equal(waitingCount(state), 1);
 });

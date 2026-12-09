@@ -116,6 +116,7 @@ function Session({ id, conversation, state, onSession, highlighted, onEvent, pag
   // The changed files, read again whenever this session's runs change something or finish.
   const timer = useRef<number | null>(null);
   const [reloads, setReloads] = useState(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: one subscription per session; what it calls is read when an event comes
   useEffect(() => {
     let alive = true;
     const load = () => api.changes(id).then((next) => { if (alive) { setChanges(next); setChangesFailed(null); } }, (error: unknown) => { if (alive) setChangesFailed(error); });

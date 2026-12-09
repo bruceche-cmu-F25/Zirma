@@ -22,7 +22,8 @@ export interface Pages {
   goPage(key: string): void;
   /** From one page to another, and to one thing on it. An Inbox item goes the way a notification's does. */
   goTo(key: string, item?: string): void;
-  showInboxItem(item: string): void;
+  /** Opens a waiting thing or a result in its card on Today. */
+  showItem(item: string): void;
   clearItem(): void;
   /** The page has brought the thing it was sent to into view. */
   onFocused(): void;
@@ -42,15 +43,14 @@ export function usePages(state: StateResponse, revealPage: () => void): Pages {
     go({ page: key, item: null });
     revealPage();
   }, [go, revealPage]);
-  const showInboxItem = useCallback((item: string) => {
-    go({ page: "core.inbox", item });
+  const showItem = useCallback((item: string) => {
+    go({ page: "core.today", item });
     revealPage();
   }, [go, revealPage]);
   const goTo = useCallback((key: string, item?: string) => {
-    if (key === "core.inbox" && item) { showInboxItem(item); return; }
     go({ page: key, item: item ?? null });
     revealPage();
-  }, [go, revealPage, showInboxItem]);
+  }, [go, revealPage, showItem]);
   const clearItem = useCallback(() => { go({ item: null }); }, [go]);
   const onFocused = useCallback(() => {
     revealPage();
@@ -70,5 +70,5 @@ export function usePages(state: StateResponse, revealPage: () => void): Pages {
     if (key) goPage(key);
   };
 
-  return { route, all, listed, current, mode, modes, switchMode, goPage, goTo, showInboxItem, clearItem, onFocused };
+  return { route, all, listed, current, mode, modes, switchMode, goPage, goTo, showItem, clearItem, onFocused };
 }

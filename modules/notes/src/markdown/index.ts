@@ -4,4 +4,6 @@ export * from "./parse.ts";
 export * from "./serialize.ts";
 export * from "./compose.ts";
 export * from "./front.ts";
+export * from "./widget.ts";
+export * from "./jot.ts";
 export { linkPage, splitWikiLink } from "./wikilink.ts";

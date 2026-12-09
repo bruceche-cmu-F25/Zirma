@@ -7,7 +7,7 @@
  * the change is delivered by write.ts, and what Google answers is written into the mirror at once.
  */
 import { createHash } from "node:crypto";
-import { localDate, recordDomainEvent, withDefaultActor, type World, defineModule, defineTool, ServiceError, Type, type ModuleServices } from "@zirma/module-kit";
+import { localDate, localTime, recordDomainEvent, withDefaultActor, type World, defineModule, defineTool, ServiceError, Type, type ModuleServices } from "@zirma/module-kit";
 import { addDays, readAccount } from "./google.ts";
 import { calendarSources, colourSeries, putEvent, seriesOf } from "./mirror.ts";
 import { calendarOps, calendarQueries, calendarWriteTools, deliverCalendar, pendingChanges } from "./write.ts";
@@ -192,7 +192,6 @@ export function listEvents(world: World, from: string, to: string): CalendarEven
 }
 
 const DAY = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-const hhmm = (iso: string) => { const date = new Date(iso); return `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`; };
 
 /** The schedule as a run reads it: day by day, with what could not be read. */
 export function describeEvents(world: World, from: string, to: string): string {
@@ -205,7 +204,7 @@ export function describeEvents(world: World, from: string, to: string): string {
     const todays = events.filter((event) => event.startDate <= day && event.endDate >= day);
     lines.push(`${DAY[new Date(y, m - 1, d).getDay()]} ${day}${todays.length ? "" : ": nothing"}`);
     for (const event of todays) {
-      const when = event.allDay || !event.start ? "all day" : `${event.startDate === day ? hhmm(event.start) : "…"}–${event.endDate === day ? hhmm(event.end!) : "…"}`;
+      const when = event.allDay || !event.start ? "all day" : `${event.startDate === day ? localTime(event.start) : "…"}–${event.endDate === day ? localTime(event.end!) : "…"}`;
       const extra = [event.location, event.response === "declined" ? "declined" : event.response === "needsAction" ? "not answered" : null, sources.length > 1 || sources[0].calendars.length > 1 ? event.calendar : null]
         .filter(Boolean).join("; ");
       lines.push(`  ${when} ${event.title}${extra ? ` (${extra})` : ""} [${event.id}]`);
@@ -213,7 +212,7 @@ export function describeEvents(world: World, from: string, to: string): string {
   }
   const notes = sources.map((source) => source.error ? `Could not read ${source.account} just now (${source.error}); this may be out of date.` : null).filter(Boolean);
   const synced = sources.map((source) => source.syncedAt).filter(Boolean).sort().at(-1);
-  return [...lines, ...(synced ? [`(Read from Google at ${hhmm(synced!)}.)`] : []), ...notes].join("\n");
+  return [...lines, ...(synced ? [`(Read from Google at ${localTime(synced!)}.)`] : []), ...notes].join("\n");
 }
 
 const Day = (description: string) => Type.Optional(Type.String({ pattern: "^\\d{4}-\\d{2}-\\d{2}$", description }));

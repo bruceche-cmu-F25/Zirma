@@ -44,6 +44,7 @@ export function useNewMail({ messages, senders, drafts, own, line, view, runs, s
   // A draft that is not under a message (a new email) is followed by the run that writes it: the pane waits while
   // Zirma writes, then shows what it made; a new version takes the place of the one it changed.
   const composeRun = runs.runFor(COMPOSE);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only when what is being written changes, not at each new letter
   useEffect(() => {
     if (!picked?.startsWith("d:") || open || composing) return;
     const made = drafts.all.find((draft) => draft.kind === "zirma" && draft.proposal.runId === composeRun);

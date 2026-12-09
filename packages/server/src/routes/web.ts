@@ -15,10 +15,9 @@ export async function describeWeb(web: WebAccess): Promise<WebResponse> {
     id: service.id, title: service.title, ...(service.zhTitle ? { zhTitle: service.zhTitle } : {}), about: service.about, needs: service.needs,
     ...(service.keyPage ? { keyPage: service.keyPage } : {}),
     ...(service.modelProvider ? { modelProvider: service.modelProvider } : {}),
-    // One that searches with a model's key has one when Models does; the key itself stays on the home node.
-    hasKey: connector ? false : service.needs === "model"
-      ? Boolean(service.modelProvider && await web.modelKeys?.apiKey(service.modelProvider).catch(() => null))
-      : Boolean(await web.key(service.id).catch(() => null)),
+    // One that searches with a model's key has one when Models does; the key itself stays on the home node. One that
+    // could not be read (a locked keychain) says so, not "no key yet".
+    ...(connector ? { hasKey: false } : await web.keyState(service).then(({ has, unreadable }) => ({ hasKey: has, ...(unreadable ? { keyUnreadable: true as const } : {}) }))),
     ...(config.addresses[service.id] ? { address: config.addresses[service.id] } : {}),
     today: today[service.id] ?? 0,
     ...(web.limitedToday(service.id) || web.overDailyLimit(service) ? { limited: true } : {}),

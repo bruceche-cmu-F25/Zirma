@@ -84,7 +84,19 @@ test("the Ana / Kata setting goes on upgrade: Kata with no voice picked keeps Ka
   assert.equal(upgrade({ character: "kata", locale: "zh" }).voice.voice, "system:Eddy (Chinese (China mainland))");
   assert.equal(upgrade({ character: "kata" }).voice.voice, "system:Daniel");
   const picked = upgrade({ character: "kata", assistantName: "Alfred", voice: { speakFigure: false, muted: false, voice: "system:Flo (English (US))", rate: 1.2, words: ["Zirma"] } });
-  assert.deepEqual([picked.assistantName, picked.voice.voice, picked.voice.rate, picked.voice.speakFigure], ["Alfred", "system:Flo (English (US))", 1.2, false]);
+  // `speakFigure` was the Mac figure's, gone since: a world that kept it still reads, without it.
+  assert.deepEqual([picked.assistantName, picked.voice.voice, picked.voice.rate, "speakFigure" in picked.voice], ["Alfred", "system:Flo (English (US))", 1.2, false]);
   const ana = upgrade({ character: "ana" });
   assert.deepEqual([assistantNameOf(ana), ana.voice.voice], ["Zirma", null], "Ana's voice was the default, so nothing is pinned");
+});
+
+test("the Mac figure's voice setting, kept in a world or sent by an older device, is passed over", () => {
+  const world = openWorld(":memory:", CORE_MIGRATIONS);
+  world.db.prepare("INSERT INTO core_settings (key, value, updated_at) VALUES ('voice', ?, '2026-12-01T00:00:00.000Z')")
+    .run(JSON.stringify({ speakFigure: false, muted: false, voice: null, rate: 1, words: [] }));
+  assert.equal("speakFigure" in getSettings(world).voice, false);
+  assert.equal(updateSettings(world, { voice: { muted: true } }).voice.muted, true, "the stored one does not stop a change");
+  assert.equal(updateSettings(world, { voice: { speakFigure: true, rate: 1.1 } }).voice.rate, 1.1);
+  assert.throws(() => updateSettings(world, { voice: { speakFigures: true } }), SettingsError);
+  world.close();
 });

@@ -6,6 +6,7 @@ import { appendDictation } from "../../voice/wav.ts";
 import { t } from "../../i18n/index.ts";
 import { when, type Acts, type Draft } from "./model.ts";
 import { useProblem } from "../../shell/Problem.tsx";
+import { useAction } from "../../shell/useAction.ts";
 /** One draft, where it will go: who it is for, its text (changed by hand, if it is the only thing to decide), and
  * send, change, or not. */
 export function DraftCard({ draft, acts, changing, heading, written, onWritten }: {
@@ -20,26 +21,24 @@ export function DraftCard({ draft, acts, changing, heading, written, onWritten }
   // A proposal with more steps is accepted as it was shown; its words change through Zirma.
   const editable = others.length === 0 && !stale;
   const [text, setText] = useState(input.body);
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useProblem();
+  const { busy, act: run } = useAction(setError);
   const root = useRef<HTMLElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const [shown, writing, finish] = useWritten(input.body, !!written);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once, when the card first shows
   useEffect(() => {
     // A draft the user just started is theirs to type in.
     if (draft.kind === "own" && !input.body) field.current?.focus();
   }, []);
   // A draft being written under the mail is kept in sight as it grows; once written it is the user's to change.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only when the writing starts or ends
   useEffect(() => {
     if (!written) return;
     root.current?.scrollIntoView({ block: "nearest", behavior: writing ? "smooth" : "auto" });
     if (!writing) onWritten?.();
   }, [writing]);
-  const act = (action: () => Promise<void>) => {
-    setBusy(true);
-    setError(null);
-    action().catch((reason: Error) => setError(reason)).finally(() => setBusy(false));
-  };
+  const act = (action: () => Promise<void>) => void run(action);
   const write = (next: string) => { setText(next); if (draft.kind === "own") acts.keep(draft, next); };
   return (
     <section className="mail-draft" ref={root} data-own={draft.kind === "own" || undefined} data-on={changing || undefined} aria-label={t(draft.kind === "own" ? "mail.draft.own" : "mail.draft.zirma")}>
@@ -80,6 +79,7 @@ function useWritten(text: string, on: boolean): [string, boolean, () => void] {
   const chars = useMemo(() => Array.from(text), [text]);
   /** How much is written so far; null once it all is (and from the start, when it is not written out at all). */
   const [count, setCount] = useState<number | null>(() => (on && chars.length > 0 && !window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : null));
+  // biome-ignore lint/correctness/useExhaustiveDependencies: typed out once, over the text it began with
   useEffect(() => {
     if (count === null) return;
     const total = Math.min(2400, Math.max(900, chars.length * 24));

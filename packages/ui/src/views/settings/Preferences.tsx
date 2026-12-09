@@ -2,12 +2,14 @@
  * ARCHITECTURE.md §8's USER.md). Zirma reads every line at the start of each run. A line Zirma wrote down from
  * something the user said is marked so; every line is the user's to change or remove, in place.
  */
+import { ASSISTANT_ACTOR } from "@zirma/protocol";
 import { useState, type FormEvent } from "react";
 import type { Preference, StateResponse } from "@zirma/protocol";
 import { useClient } from "../../client.tsx";
 import { t } from "../../i18n/index.ts";
 import { Icon } from "../../shell/icons.tsx";
 import { useProblem } from "../../shell/Problem.tsx";
+import { useAction } from "../../shell/useAction.ts";
 
 const MAX = 300;
 
@@ -15,15 +17,10 @@ export function Preferences({ state }: { state: StateResponse }) {
   const api = useClient();
   const preferences = state.preferences ?? [];
   const [error, setError] = useProblem();
-  const [busy, setBusy] = useState(false);
+  const { busy, act } = useAction(setError);
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [fresh, setFresh] = useState("");
 
-  const act = async (work: () => Promise<unknown>) => {
-    setBusy(true);
-    setError(null);
-    try { await work(); return true; } catch (reason) { setError(reason); return false; } finally { setBusy(false); }
-  };
   const save = (preference: Preference) => {
     const text = (draft[preference.id] ?? preference.text).trim();
     setDraft(({ [preference.id]: _, ...rest }) => rest);
@@ -50,7 +47,7 @@ export function Preferences({ state }: { state: StateResponse }) {
                   if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); event.currentTarget.blur(); }
                   if (event.key === "Escape") setDraft(({ [preference.id]: _, ...rest }) => rest);
                 }} />
-              <span className="area-count">{preference.by === "alfred" ? t("prefs.byZirma") : ""}</span>
+              <span className="area-count">{preference.by === ASSISTANT_ACTOR ? t("prefs.byZirma") : ""}</span>
               <span className="area-tools">
                 <button type="button" className="area-tool" aria-label={t("prefs.remove", { text: preference.text.slice(0, 40) })} disabled={busy}
                   onClick={() => void act(() => api.removePreference(preference.id))}><Icon name="trash" /></button>

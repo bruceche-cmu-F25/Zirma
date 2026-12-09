@@ -120,6 +120,7 @@ export function Accounts({ setup, onConfigured }: { setup?: boolean; onConfigure
 
   const google = data?.google;
   const accounts = google ? google.accounts.length : null;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: says the count when it changes
   useEffect(() => { if (accounts !== null) onConfigured?.(accounts); }, [accounts]);
   return (
     <section className="set-section">

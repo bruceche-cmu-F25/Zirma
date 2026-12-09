@@ -1,10 +1,11 @@
 /** What the browser tests (*.e2e.mjs) share: the interface build they load, Chrome, and the home node behind the page,
  * either a real one on a throwaway world or none, with the test playing the requests it cares about. Run the tests
- * after npm run build:ui with Google Chrome installed; ZIRMA_UI_DIR=<folder> loads a build made elsewhere. */
+ * after npm run build:ui with Google Chrome installed; ZIRMA_UI_DIR=<folder> loads a build made elsewhere.
+ * ZIRMA_E2E_FAILURES=<folder> keeps a picture of every page a failing test had open (CI sets it and keeps the folder). */
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 import { createHttpServer, openHome } from "@zirma/server";
@@ -12,11 +13,32 @@ import { createHttpServer, openHome } from "@zirma/server";
 /** The interface build the pages load: ZIRMA_UI_DIR, else packages/ui/dist. */
 const uiDir = process.env.ZIRMA_UI_DIR ?? fileURLToPath(new URL("../../ui/dist", import.meta.url));
 
-/** Google Chrome, closed when the test ends. */
+/** Where a failing test leaves what its pages looked like; unset, nothing is kept. */
+const failures = process.env.ZIRMA_E2E_FAILURES;
+
+/** Google Chrome, closed when the test ends. A test that failed first leaves a picture of each page it had open, and
+ * what failed with their addresses, in ZIRMA_E2E_FAILURES: a test that fails now and then on a slow CI runner and not
+ * here (notes-connect, notes-put) can then be looked at as it was. */
 export async function chrome(t) {
   const browser = await chromium.launch({ channel: "chrome" });
-  t.after(() => browser.close());
+  t.after(async () => {
+    if (failures && !t.passed) await keepFailure(t, browser).catch((error) => console.error(`[e2e] keeping the failure: ${error}`));
+    await browser.close();
+  });
   return browser;
+}
+
+async function keepFailure(t, browser) {
+  mkdirSync(failures, { recursive: true });
+  // The file and the test, and when: a file run again after failing keeps both tries.
+  const stem = `${basename(process.argv[1] ?? "test", ".e2e.mjs")}--${t.name}`.replace(/[^\p{L}\p{N}._-]+/gu, "_").slice(0, 120) + `--${Date.now()}`;
+  const pages = browser.contexts().flatMap((context) => context.pages());
+  const lines = [`${t.fullName ?? t.name}`, "", String(t.error?.stack ?? t.error ?? "failed"), ""];
+  for (const [index, page] of pages.entries()) {
+    lines.push(`page ${index + 1}: ${page.url()}`);
+    await page.screenshot({ path: join(failures, `${stem}--${index + 1}.png`), timeout: 5000 }).catch((error) => lines.push(`  no picture: ${error.message.split("\n")[0]}`));
+  }
+  writeFileSync(join(failures, `${stem}.txt`), `${lines.join("\n")}\n`);
 }
 
 /** A throwaway world for a real home node. `dataDir` is its folder, for modules that keep files in it; `serve` opens

@@ -229,7 +229,8 @@ export function AskBar({ state, selected, figure, suggestions, dock, find, page,
   const run = newestRun(state.runs, selected);
   const stopTarget = selected && !about ? stoppableRun(state.runs.filter((item) => item.conversationId === selected).reverse()) : undefined;
   const where = run ? standing(run) : null;
-  const proposal = run ? state.proposals?.find((candidate) => candidate.runId === run.id) : undefined;
+  // A quiet proposal is shown where its module shows it (a fact to note, on the line under the reply), not as a card.
+  const proposal = run ? state.proposals?.find((candidate) => candidate.runId === run.id && !candidate.quiet) : undefined;
 
 
   // "It waits in your inbox" is said by the buttons while it waits, and is no longer so once decided here.
@@ -247,6 +248,7 @@ export function AskBar({ state, selected, figure, suggestions, dock, find, page,
   const inPlace = (!!run?.context?.selection && run.context.view === page && (where === "busy" || !!proposal))
     || (!!run && !!shown?.has(run.id) && where !== "waiting" && run.state !== "failed");
   const first = useRef(true);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only when the card moves; the first time it is set from where the run is
   useEffect(() => {
     if (first.current) { first.current = false; if (where === "waiting") setCard(true); return; }
     if (moved) setCard(!inPlace);
@@ -323,6 +325,7 @@ export function AskBar({ state, selected, figure, suggestions, dock, find, page,
   const pages = !about && (!!pick?.picked.length || picking);
   const textOnly = !about && attachments.items.length === 0;
   const today = localToday();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the calendar's own part of the state, not every change to it
   const target = useMemo(() => calendarTarget(snapshotOf(state, "calendar")), [state.modules.calendar]);
   const read = useMemo(() => (textOnly ? readLine(draft, today) : []), [draft, textOnly, today]);
   const [flips, setFlips] = useState<Record<number, Reading["kind"]>>({});
@@ -480,6 +483,7 @@ export function AskBar({ state, selected, figure, suggestions, dock, find, page,
     setFocused(true);
   };
   // The page made from pasted words was taken back (notes): they are in the bar again.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: listened to once, for as long as the bar is there
   useEffect(() => pastedWords.onBack((text) => { attachments.addWords(text); field.current?.focus(); }), []);
 
   const hasMessage = !!draft.trim() || (!about && attachments.items.length > 0);

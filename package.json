@@ -23,6 +23,7 @@
     "test": "node --test \"packages/*/test/*.test.ts\" \"modules/*/test/*.test.ts\"",
     "test:e2e": "ZIRMA_SECRETS=file node --test \"packages/desktop/test/*.e2e.mjs\"",
     "typecheck": "tsc -p tsconfig.json && npm run typecheck --workspace @zirma/ui",
+    "lint": "biome lint",
     "desktop": "npm run build:ui && electron packages/desktop",
     "package:mac": "node scripts/package-mac.ts",
     "install:mac": "node scripts/install-mac.ts",
@@ -31,6 +32,7 @@
     "migrations:lock": "node packages/server/src/migration-lock.ts"
   },
   "devDependencies": {
+    "@biomejs/biome": "2.6.10",
     "@types/node": "26.6.6",
     "typescript": "7.0.2"
   }

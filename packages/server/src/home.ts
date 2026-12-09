@@ -65,7 +65,7 @@ export interface Home {
   owner: string;
   /** What runs are writing right now (not recorded). Emits `update` with a LiveUpdate. */
   live: EventEmitter<{ update: [LiveUpdate] }>;
-  /** The windows and figures that have reported lately, and whether the user is looking there (not recorded).
+  /** The windows and Macs that have reported lately, and whether the user is looking there (not recorded).
    * The home node hands each notice to one of them, or to a reach, as the attention table says (attention.ts). */
   outlets: Outlets;
   /** Adds outlets the home node tells the user through by itself (the phones' push notifications). */
@@ -169,7 +169,7 @@ export function openHome(options: HomeOptions): Home {
   const terminals = options.terminals ?? new Terminals({ log: options.log });
   const desk = new Desk();
   const processes = new Processes();
-  const web = new WebAccess({ dataDir: options.dataDir, secrets: options.secrets ?? defaultSecretStore(options.dataDir), ...options.web });
+  const web = new WebAccess({ dataDir: options.dataDir, secrets: options.secrets ?? defaultSecretStore(options.dataDir), log: options.log, ...options.web });
   const archives = new SessionArchives(world, processes, terminals, options.log);
   const drain = createRunDrain(world, options.engine, {
     owner,

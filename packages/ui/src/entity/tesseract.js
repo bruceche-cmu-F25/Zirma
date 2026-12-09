@@ -551,6 +551,7 @@ function step(I, t, still) {
       // Every move ends on the resting pose, so at rest it simply hands over (its lines may be cut differently, but
       // they lie in the same places), to the next move of an entrance if there is one; over the greeting it glides
       // into that pose.
+      // biome-ignore lint/suspicious/noThenProperty: a pose's `then` is the moves after it, not a promise
       I.play = P.then?.length ? { move: P.then[0], start: t, then: P.then.slice(1) } : null;
       if (!I.play && I.now !== "rest") { I.mode = "glide"; I.changed = t; I.glideFrom = I.pose.map((piece) => [[...piece[0]], [...piece[1]]]); }
     }

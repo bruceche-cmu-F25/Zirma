@@ -21,10 +21,10 @@
  *
  * The note is Zirma's, in the user's folder: they can change it, and the next tidy starts from their version. */
 import {
-  actingRun, automationName, conversationsAbout, defineTool, eventsAbout, latestEventSeq, listAutomations, localDate, partsOf, recordDomainEvent, Type,
+  ASSISTANT_ACTOR, actingRun, automationName, conversationsAbout, defineTool, eventsAbout, latestEventSeq, listAutomations, localDate, localStamp, partsOf, recordDomainEvent, Type,
   type CoreEvent, type JobClock, type JobRun, type ModuleTool, type World,
 } from "@zirma/module-kit";
-import { createPage, fingerprint, indexOne, listHistory, listPages, recordEdit, type Library } from "@zirma/module-notes";
+import type { Library, NotesPages } from "@zirma/module-notes";
 import { setProperty } from "@zirma/module-notes/markdown";
 import { findPage, goalDetail, GoalError, goalPageName, goalPages, listGoals, pageIds, type Lang } from "./domain.ts";
 import { findGoal, handsOf, type GoalTodos } from "./hands.ts";
@@ -43,10 +43,10 @@ const MOST_NEWS = 40, MOST_WORDS = 900, MOST_PAGE = 6000;
 const LINE_MAX: Record<Lang, number> = { zh: 110, en: 220 };
 const TIDY_OFF = /^tidy:\s*["']?(off|false|no)["']?\s*$/mi;
 
-const iso = (ms: number) => new Date(ms).toISOString();
-const two = (n: number) => String(n).padStart(2, "0");
+/** An instant in UTC, as events and history store it (not a day: see localDate). */
+const utcIso = (ms: number) => new Date(ms).toISOString();
 /** A moment on the user's own clock. */
-const stamp = (at: string | number) => { const d = new Date(at); return `${localDate(d)} ${two(d.getHours())}:${two(d.getMinutes())}`; };
+const stamp = localStamp;
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const titleOf = (page: string) => page.slice(page.lastIndexOf("/") + 1);
 const clip = (text: string, most: number) => (text.length > most ? `${text.slice(0, most - 1)}…` : text);
@@ -86,7 +86,7 @@ function keep(world: World, books: TidyBooks): void {
 export function askTidy(world: World, goalId: string, now = Date.now()): { goal: string } {
   const goal = findGoal(world, goalId);
   world.tx(() => {
-    keep(world, { ...tidyBooks(world, goal.id), asked: iso(now) });
+    keep(world, { ...tidyBooks(world, goal.id), asked: utcIso(now) });
     recordDomainEvent(world, { kind: "goal.tidy_asked", subject: `goal:${goal.id}`, payload: { id: goal.id }, now });
   });
   return { goal: goal.id };
@@ -121,7 +121,7 @@ function digest(events: readonly CoreEvent[], names: {
   // A todo made for the goal is one line, not "added" and then "put on this goal".
   const added = new Set(events.filter((event) => event.kind === "todo.added").map((event) => event.subject));
   const edits = new Map<string, NewsLine & { n: number }>();
-  const who = (event: CoreEvent) => (event.actor === "alfred" ? "you" : "the user");
+  const who = (event: CoreEvent) => (event.actor === ASSISTANT_ACTOR ? "you" : "the user");
   const todoShow = (title: string) => (lang === "zh" ? `待办「${title}」` : `the todo “${title}”`);
   for (const event of events) {
     const [module, id] = [event.subject?.slice(0, event.subject.indexOf(":")) ?? "", event.subject?.slice((event.subject.indexOf(":") ?? 0) + 1) ?? ""];
@@ -173,6 +173,8 @@ function digest(events: readonly CoreEvent[], names: {
 // ---- the request ---------------------------------------------------------------------------------------------------
 
 export interface TidyDeps {
+  /** The notes, where the goal's pages are: written only through this door (notes-pages-api.md). */
+  notes: NotesPages;
   library: Library;
   todos?: GoalTodos;
   lang: Lang;
@@ -213,7 +215,7 @@ function material(world: World, deps: TidyDeps, goal: GoalSummary, books: TidyBo
   for (const one of [...hands.mine, ...hands.others]) tags[one.ref] = todoShow(one.title);
   for (const one of hands.zirma) tags[one.ref] = lang === "zh" ? `自动任务「${one.title}」` : `the automation “${one.title}”`;
   const aside = asidePages(folder);
-  const pages = listPages(world).filter((page) => page.file && page.id.startsWith(`${folder}/`) && !aside.has(page.id));
+  const pages = deps.notes.pages(world).filter((page) => page.file && page.id.startsWith(`${folder}/`) && !aside.has(page.id));
   for (const page of pages) tags[`page:${page.id}`] = `[[${page.title}]]`;
   news.forEach((line, index) => { if (line.show) tags[`n${index + 1}`] = line.show; });
   if (note) tags.note = lang === "zh" ? "上次的近况" : "your last note";
@@ -221,7 +223,7 @@ function material(world: World, deps: TidyDeps, goal: GoalSummary, books: TidyBo
   // Where the user last wrote: the page they stopped in, and their own words there.
   const lastWrite = [...events].reverse().find((event) => event.actor === "user" && /^note\.(saved|edited|created)$/.test(event.kind));
   const stopped = lastWrite ? lastWrite.subject!.slice(5) : books.noted?.stopped ?? null;
-  const theirs = stopped ? listHistory(world, stopped, 8).find((entry) => entry.actor === "user" && entry.kind === "edit" && !entry.undone) : undefined;
+  const theirs = stopped ? deps.notes.history(world, stopped, 8).find((entry) => entry.actor === "user" && entry.kind === "edit" && !entry.undone) : undefined;
   const words = theirs ? clip(theirs.lines.filter((line) => line.k === "add").map((line) => line.text.trim()).join("\n"), MOST_WORDS) : "";
   const talks = stopped ? conversationsAbout(world, "note", stopped, { limit: 3 }).filter((one) => !books.at || one.updatedAt > books.at) : [];
 
@@ -271,7 +273,7 @@ function settle(world: World, clock: JobClock, books: TidyBooks): TidyBooks {
   if (state === "unfinished") return books;
   const after: TidyBooks = state === "completed"
     ? { ...books, seq: books.runSeq ?? books.seq, at: books.runAt ?? books.at, failed: null, run: null, runSeq: null, runAt: null, offered: null }
-    : { ...books, failed: iso(clock.now), run: null, runSeq: null, runAt: null, offered: null };
+    : { ...books, failed: utcIso(clock.now), run: null, runSeq: null, runAt: null, offered: null };
   world.tx(() => keep(world, after));
   return after;
 }
@@ -313,7 +315,7 @@ function dueOf(world: World, clock: JobClock, deps: TidyDeps, goal: GoalSummary)
     title: deps.lang === "zh" ? `收拾：${goal.name}` : `Tidying: ${goal.name}`,
     started: (runId) => {
       world.tx(() => keep(world, {
-        ...tidyBooks(world, goal.id), run: runId, runSeq: given.seq, runAt: iso(clock.now), asked: null, offered: given.offered,
+        ...tidyBooks(world, goal.id), run: runId, runSeq: given.seq, runAt: utcIso(clock.now), asked: null, offered: given.offered,
         day: today, runs: books.day === today ? books.runs + 1 : 1,
       }));
     },
@@ -335,7 +337,7 @@ export function tidyDue(world: World, clock: JobClock, deps: TidyDeps): JobRun |
       if (run) return run;
     } catch (error) {
       if (error instanceof GoalError && error.code === "not_found") continue;
-      world.tx(() => keep(world, { ...tidyBooks(world, goal.id), failed: iso(clock.now), asked: null }));
+      world.tx(() => keep(world, { ...tidyBooks(world, goal.id), failed: utcIso(clock.now), asked: null }));
       throw new Error(`Tidying “${goal.name}”: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
     }
   }
@@ -389,20 +391,18 @@ export function noteProblems(lang: Lang, input: NoteInput, offered: Offered): st
 }
 
 /** Writes the note as Zirma's change to its page (made if the goal has none), and notes what it said. */
-function writeNote(world: World, library: Library, lang: Lang, goal: GoalSummary, folder: string, input: NoteInput, books: TidyBooks, now: number): { page: string } | { error: string } {
+function writeNote(world: World, notes: NotesPages, library: Library, lang: Lang, goal: GoalSummary, folder: string, input: NoteInput, books: TidyBooks, now: number): { page: string } | { error: string } {
   const offered = books.offered!;
   // The piece is named by rule; a line about it rests on it whether or not the model said so.
   const next = input.next && offered.next && !input.next.sources.includes(offered.next.ref) ? { ...input.next, sources: [offered.next.ref, ...input.next.sources] } : input.next;
-  const text = composeNote(lang, { ...input, next }, offered, iso(now));
+  const text = composeNote(lang, { ...input, next }, offered, utcIso(now));
   const found = findPage(library, folder, "now");
   let page: string, fp: string;
   if (!found) {
-    page = createPage(world, library, { parent: folder, title: goalPageName(lang, "now"), text, actor: "alfred" }).id;
-    fp = fingerprint(text);
+    ({ id: page, fp } = notes.create(world, { parent: folder, title: goalPageName(lang, "now"), text, by: ASSISTANT_ACTOR }));
   } else {
-    const saved = library.save(found.id, found.fp, text);
+    const saved = notes.save(world, { id: found.id, base: found.fp, text, by: ASSISTANT_ACTOR, why: lang === "zh" ? "收拾" : "Tidied" });
     if (!saved.ok) return { error: "The note's page changed while you were writing. Call goal_note again." };
-    world.tx(() => { indexOne(world, library, found.id); recordEdit(world, found.id, found.text, text, "alfred", lang === "zh" ? "收拾" : "Tidied"); });
     page = found.id; fp = saved.fp;
   }
   world.tx(() => {
@@ -486,10 +486,10 @@ export function tidyTools(deps: (world: World) => TidyDeps): ModuleTool[] {
       execute(world, params) {
         const here = mine(world);
         if (!here?.books.offered) return NOT_HERE;
-        const { lang, library } = deps(world);
+        const { lang, library, notes } = deps(world);
         const problems = noteProblems(lang, params, here.books.offered);
         if (problems.length) return `Not written:\n${problems.map((problem) => `- ${problem}`).join("\n")}`;
-        const wrote = writeNote(world, library, lang, here.goal, here.folder, params, here.books, Date.now());
+        const wrote = writeNote(world, notes, library, lang, here.goal, here.folder, params, here.books, Date.now());
         return "error" in wrote ? wrote.error : `Written: ${wrote.page}.`;
       },
     }),

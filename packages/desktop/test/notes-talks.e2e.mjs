@@ -1,6 +1,6 @@
 /** Run after npm run build:ui with Chrome installed: node packages/desktop/test/notes-talks.e2e.mjs
  * (ZIRMA_UI_DIR=<dir> to use another build; SHOTS=<dir> to keep screenshots). docs/design/notes-agent.md §3.1 and
- * §3.1b (N2): a page's conversations are listed at its foot, with a way down to them from its top and from Zirma's
+ * §3.1b (N2): a page's conversations (the ones begun on it, §3.10 #1) are listed at its foot, with a way down to them from its top and from Zirma's
  * panel; opening a page holds its latest conversation in the panel while that is under two hours old, else a new one
  * with the last offered; conversations say quietly when they happened. */
 import assert from "node:assert/strict";
@@ -56,11 +56,12 @@ for (const locale of ["en", "zh"]) {
     await op("note.create", { title: words.l17, text: "A combiner is a local reducer." });
     updateSettings(home.world, { locale, firstRunAt: new Date().toISOString() });
 
-    // Three conversations, as the panel and the bar make them: asked on Lecture 17 half an hour ago, one that brought
-    // Lecture 17 in three hours ago, and one asked on Lecture 16 yesterday.
+    // Four conversations, as the panel and the bar make them: asked on Lecture 17 half an hour ago; one that brought
+    // Lecture 17 in three hours ago; one begun on Lecture 17 two hours ago and gone on with on Lecture 16; and one
+    // asked on Lecture 16 yesterday. Lecture 17 lists the two begun on it, Lecture 16 only its own.
     let sent = 0;
-    const ask = async (title, context, before) => {
-      const response = await fetch(`${base}/api/runs`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ requestId: `talk-${++sent}`, goal: title, context }) });
+    const ask = async (title, context, before, conversationId) => {
+      const response = await fetch(`${base}/api/runs`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ requestId: `talk-${++sent}`, goal: title, context, ...(conversationId ? { conversationId } : {}) }) });
       const { run } = await response.json();
       await home.idle();
       const at = new Date(Date.now() - before).toISOString();
@@ -70,7 +71,9 @@ for (const locale of ["en", "zh"]) {
       return run.conversationId;
     };
     const combiner = await ask("Combiners", { view: "note.list", open: { id: words.l17 } }, HOUR / 2);
-    const review = await ask("Two lectures", { view: "note.list", scope: { title: "Two", pages: [words.l16, words.l17] } }, 3 * HOUR);
+    await ask("Two lectures", { view: "note.list", scope: { title: "Two", pages: [words.l16, words.l17] } }, 3 * HOUR);
+    const walked = await ask("Map side", { view: "note.list", open: { id: words.l17 } }, 2 * HOUR);
+    await ask("Map side", { view: "note.list", open: { id: words.l16 } }, 2 * HOUR, walked);
     // Yesterday at noon, whatever the time now: "25 hours ago" is the day before yesterday just after midnight.
     const noon = new Date(); noon.setDate(noon.getDate() - 1); noon.setHours(12, 0, 0, 0);
     const shuffles = await ask("Shuffles", { view: "note.list", open: { id: words.l16 } }, Date.now() - noon.getTime());
@@ -82,16 +85,14 @@ for (const locale of ["en", "zh"]) {
     page.setDefaultTimeout(5000);
     await page.goto(`${base}/#p=note.list&item=${encodeURIComponent(words.l17)}`);
 
-    // Lecture 17: both its conversations at the foot, the newest first, the one that brought it in marked with a link.
+    // Lecture 17: the two begun on it at the foot, the newest first; the one that only brought it in is not there.
     const jump = page.locator(".nt-top .nt-jump");
     await jump.waitFor();
     assert.equal((await jump.textContent()).trim(), words.jump);
     const foot = page.locator("#page-talks");
     assert.equal((await foot.locator("h3").textContent()).trim(), words.foot);
     const rows = foot.locator(".nt-talk:not(.nt-talk-new)");
-    assert.deepEqual(await rows.locator(".nt-talk-title").allTextContents(), ["Combiners", "Two lectures"]);
-    assert.equal(await rows.nth(0).locator(".nt-how").count(), 0, "begun on the page: no mark");
-    assert.equal(await rows.nth(1).locator(".nt-how").count(), 1, "brought the page in: a link mark");
+    assert.deepEqual(await rows.locator(".nt-talk-title").allTextContents(), ["Combiners", "Map side"]);
     // Half an hour ago is yesterday just after midnight.
     assert.match((await rows.nth(0).locator(".nt-ago").textContent()).trim(), words.ago);
     assert.equal((await foot.locator(".nt-talk-new").textContent()).trim(), words.fresh);
@@ -110,7 +111,7 @@ for (const locale of ["en", "zh"]) {
     // A row opens its conversation in the panel; the panel's head says how many the page has.
     await rows.nth(1).click();
     await page.locator('.workspace[data-zirma="open"]').waitFor();
-    assert.equal(selected(page), review);
+    assert.equal(selected(page), walked);
     assert.equal((await page.locator(".alf-talks").textContent()).trim(), words.heads);
     await rows.nth(0).click();
     assert.equal(selected(page), combiner);
@@ -123,6 +124,8 @@ for (const locale of ["en", "zh"]) {
     const last = page.locator(".alf-last");
     await last.waitFor();
     assert.equal(selected(page), null, "half an hour in another page's conversation is not this page's");
+    // Gone on with here, begun on Lecture 17: still Lecture 17's.
+    assert.deepEqual(await page.locator("#page-talks .nt-talk:not(.nt-talk-new) .nt-talk-title").allTextContents(), ["Shuffles"]);
     assert.match((await last.textContent()).trim(), words.last);
     await still(page);
     assert.deepEqual(await overlaps(page, PARTS), []);
@@ -166,10 +169,11 @@ for (const locale of ["en", "zh"]) {
     await times.first().waitFor();
     // Before 3 a.m. the three-hour-old one says yesterday too.
     const said = await times.allTextContents();
-    assert.equal(said.length, 3);
+    assert.equal(said.length, 4);
     assert.match(said[0], words.ago);
-    assert.match(said[1], locale === "en" ? /^(3 h ago|Yesterday)$/ : /^(3 小时前|昨天)$/);
-    assert.equal(said[2], locale === "en" ? "Yesterday" : "昨天");
+    assert.match(said[1], locale === "en" ? /^(2 h ago|Yesterday)$/ : /^(2 小时前|昨天)$/);
+    assert.match(said[2], locale === "en" ? /^(3 h ago|Yesterday)$/ : /^(3 小时前|昨天)$/);
+    assert.equal(said[3], locale === "en" ? "Yesterday" : "昨天");
     assert.deepEqual(await overlaps(page, ".ch-row > *"), []);
     await shot(page, "chats-phone");
     await page.setViewportSize({ width: 1180, height: 790 });

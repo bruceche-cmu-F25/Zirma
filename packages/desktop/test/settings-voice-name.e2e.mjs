@@ -18,7 +18,7 @@ for (const locale of ["en", "zh"]) {
     const zh = locale === "zh";
     const browser = await chrome(t);
     const settings = { locale, firstRunAt: "2026-11-01T00:00:00.000Z", pages: { order: [] }, assistantName: null,
-      voice: { speakFigure: true, muted: false, voice: null, rate: 1, words: [] } };
+      voice: { muted: false, voice: null, rate: 1, words: [] } };
     const state = { protocol: 1, cursor: 0, areas: [], receipts: {}, conversations: [], projects: [], proposals: [], settings, runs: [], notices: [], automations: [], views: {}, modules: {} };
     const voice = {
       available: true, reason: null, loaded: false,

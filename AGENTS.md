@@ -18,7 +18,7 @@ Rules for anyone changing this repository, person or coding agent. Read them bef
 - Changes you did not make: other sessions may be editing this checkout. Don't revert, stash or tidy them.
 
 ## Verify
-- `npm test` and `npm run typecheck` pass before you say it works.
+- `npm test`, `npm run typecheck` and `npm run lint` pass before you say it works.
 - Interface changes: look yourself, in a browser (headless Chrome through `playwright-core`, as in `packages/desktop/test/*.e2e.mjs`), in Chinese and English, at a narrow width. No text may overlap. Say what you could not check.
 - Architecture and every large feature need an approved design doc in `docs/design/` before code.
 

@@ -18,7 +18,7 @@ export interface NoticeLines {
   action: string;
 }
 
-/** The durable Inbox row behind a notification, when there is one to review. */
+/** The waiting thing or result behind a notification, when there is one to open (Today opens it in its card). */
 export function inboxTarget(notice: Pick<Notice, "id" | "kind" | "payload">): string | null {
   if (notice.kind === "proposal" && typeof notice.payload.proposalId === "string") return `p:${notice.payload.proposalId}`;
   if (notice.kind === "run_request" && typeof notice.payload.runId === "string") return `r:${notice.payload.runId}`;
@@ -27,8 +27,9 @@ export function inboxTarget(notice: Pick<Notice, "id" | "kind" | "payload">): st
   return null;
 }
 
-export function inboxUrl(item: string | null): string {
-  return pageUrl("core.inbox", item);
+/** Where a notification leads: Today, with the thing it is about open in its card (docs/design/status-and-speech.md §5). */
+export function itemUrl(item: string | null): string {
+  return pageUrl("core.today", item);
 }
 
 /** A page of the app, and the thing on it to show. */

@@ -23,7 +23,7 @@ test("each waiting change is handed to the module once, oldest first, and ended 
   assert.deepEqual(seen, ["first", "second"]);
   assert.deepEqual(states(w), [["first", "done", null], ["second", "failed", "refused"], ["for another module", "queued", null]]);
   assert.deepEqual(listOutbound(w)[0].result, { id: 7 });
-  assert.deepEqual(listNotices(w).map((notice) => [notice.kind, notice.payload.state]), [["outbound", "done"], ["outbound", "failed"]], "every ending is told");
+  assert.deepEqual(listNotices(w).map((notice) => [notice.kind, notice.payload.state]), [["outbound", "failed"]], "only what did not go through is told (status-and-speech.md)");
   assert.equal(await deliverQueued(w, defineModule({ id: "post", title: "Post", migrations: [], ops: [], tools: [] }), {}), 0, "a module that delivers nothing");
 });
 

@@ -5,17 +5,15 @@
  * Every library is a temporary folder of made-up pages. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { CORE_MIGRATIONS, openWorld, type World } from "@zirma/core";
-import { invokeOp, jobProfiles, runQuery, runTools } from "@zirma/module-kit";
-import {
-  ABOUT_MAX, aboutForRun,
-  aboutId, askCompile, compileDue, compileStarted, createNotesModule, decideSuggestion, flipHistory, indexLibrary, keepPage, listHistory, openSuggestions,
-  pruneSources, readKept, rejectLine, adoptPage, returnPage, setCompile, compileState, suggestEdit, suggestMove, suggestRemember, trashPage, ZIRMA_DIR,
-  type NotesSnapshot, type PageDetail,
-} from "../src/index.ts";
+import { acceptProposal, CORE_MIGRATIONS, declineProposal, listOpenProposals, openWorld, type World } from "@zirma/core";
+import { applyStep, invokeOp, jobProfiles, runQuery, runTools } from "@zirma/module-kit";
+import { ABOUT_MAX, aboutForRun, aboutId, createNotesModule, indexLibrary, listHistory, openSuggestions, readKept, setCompile, ZIRMA_DIR, type NotesSnapshot, type PageDetail } from "../src/index.ts";
+import { askCompile, compileDue, compileStarted, compileState } from "../src/compile.ts";
+import { flipHistory, trashPage } from "../src/domain.ts";
+import { keepPage, pruneSources, rejectLine, adoptPage, returnPage, suggestEdit, suggestMove, suggestRemember } from "../src/layer.ts";
 
 function setup() {
   const root = mkdtempSync(join(tmpdir(), "zirma-layer-test-"));
@@ -180,43 +178,49 @@ test("a page of the user's gone: Zirma's lines that came only from it go, the ot
   assert.equal(listHistory(world, `${ZIRMA_DIR}/咖啡`)[0].summary, "《周末想试的》不在了，去掉了出处");
 });
 
-test("suggestions wait for a yes, do exactly what they showed, and a no is not asked again", () => {
-  const { world, library, file, op, page, module } = setup();
+test("the tidying's changes are quiet proposals: they wait a month for a yes, do exactly what they showed, and a no is not asked again", () => {
+  const { world, library, file, module } = setup();
+  const accept = (id: string) => acceptProposal(world, id, (step) => { applyStep(world, [module], step); });
   assert.match(suggestEdit(world, library, { page: "手冲/V60 参数", find: "水温 95 度", replace: "x", reason: "r", sources: [] }), /not in the page/);
   assert.match(suggestEdit(world, library, { page: "V60 参数", find: "水温 92 度", replace: "水温 92–94 度", reason: "《周末想试的》写的是 94 度", sources: ["周末想试的"] }), /Suggested/);
-  const [waiting] = page("手冲/V60 参数").suggestions!;
-  assert.deepEqual(waiting.sources, [{ page: "周末想试的", label: "周末想试的" }]);
+  const [waiting] = listOpenProposals(world);
+  assert.equal(waiting.summary, "《周末想试的》写的是 94 度（依据《周末想试的》）");
+  assert.equal(waiting.steps[0].op, "note.edit");
+  const days = (Date.parse(waiting.expiresAt) - Date.parse(waiting.createdAt)) / 86_400_000;
+  assert.ok(days > 29 && days < 31, "it waits a month");
+  assert.equal(world.db.prepare("SELECT count(*) AS n FROM core_notices WHERE json_extract(payload, '$.proposalId') = ?").get(waiting.id)?.n, 0, "no notice: it waits on the page");
+  assert.equal(waiting.quiet, true, "not among what waits for the user");
   assert.match(suggestEdit(world, library, { page: "V60 参数", find: "水温 92 度", replace: "水温 92–94 度", reason: "again", sources: [] }), /already waiting/);
-  const yes = op("note.suggestion", { id: waiting.id, accept: true });
-  assert.equal(yes.ok, true);
+  accept(waiting.id);
   assert.equal(file("手冲/V60 参数"), "粉水比 1:15，水温 92–94 度。\n");
   const [entry] = listHistory(world, "手冲/V60 参数");
-  assert.equal(entry.summary, "suggestion.accepted");
+  assert.equal(entry.summary, "proposal.accepted");
   assert.equal(entry.actor, "user");
+  assert.match(suggestEdit(world, library, { page: "V60 参数", find: "水温 92 度", replace: "水温 92–94 度", reason: "again", sources: [] }), /not in the page|already took/);
   // A no is remembered.
   suggestMove(world, { page: "周末想试的", under: "手冲", reason: "讲的都是手冲" });
-  const move = openSuggestions(world, library, "周末想试的")[0];
-  assert.equal(op("note.suggestion", { id: move.id, accept: false }).ok, true);
+  const [move] = listOpenProposals(world);
+  declineProposal(world, move.id);
   assert.match(suggestMove(world, { page: "周末想试的", under: "手冲", reason: "再问一次" }), /said no/);
-  // A suggestion whose words are gone no longer fits: not shown, and a yes writes nothing.
+  // A change whose words are gone no longer fits: a yes writes nothing.
   suggestEdit(world, library, { page: "手冲", find: "周末在家", replace: "每个周末在家", reason: "r", sources: [] });
-  const stale = openSuggestions(world, library, "手冲")[0];
+  const [stale] = listOpenProposals(world);
   writeFileSync(join(library.root, "手冲.md"), "全改了。\n");
   indexLibrary(world, library);
-  assert.equal(openSuggestions(world, library, "手冲").length, 0);
-  assert.equal(decideSuggestion(world, library, module.library(world).id, stale.id, true, "zh").ok, false);
+  assert.notEqual(accept(stale.id).state, "executed");
   assert.equal(file("手冲"), "全改了。\n");
 });
 
-test("a move suggestion taken moves the page; the about-you page gets facts from notes directly and from mail only on a yes", () => {
+test("a move suggestion taken moves the page; the weekly pass writes the about-you page whole, and mail adds to it only on a yes", () => {
   const { world, library, file, op, module } = setup();
   suggestMove(world, { page: "周末想试的", under: "手冲", reason: "讲的都是手冲" });
-  const move = openSuggestions(world, library)[0];
-  assert.equal(op("note.suggestion", { id: move.id, accept: true }).id, "手冲/周末想试的");
-  // From the notes: written in, with the page.
+  const [move] = listOpenProposals(world);
+  acceptProposal(world, move.id, (step) => { applyStep(world, [module], step); });
+  assert.ok(existsSync(join(library.root, "手冲", "周末想试的.md")));
+  // From the notes: the weekly pass writes it, each line with the page it comes from.
   const tools = jobProfiles(world, [module])["note-compile"].tools;
-  const remember = tools.find((tool) => tool.name === "note_remember")!;
-  assert.equal(remember.execute({ fact: "周末在家冲咖啡", page: "手冲" }, new AbortController().signal), "Noted.");
+  const write = (sections: unknown) => tools.find((tool) => tool.name === "note_about")!.execute({ sections, why: "这周" }, new AbortController().signal);
+  assert.match(String(write([{ heading: "在做的", lines: [{ text: "周末在家冲咖啡", sources: ["手冲"] }, { text: "没有出处", sources: ["不存在的页"] }] }])), /1 line\(s\); dropped 1 without a source/);
   const about = aboutId("zh");
   assert.match(file(about), /- 周末在家冲咖啡（\[\[手冲\]\]）/);
   // From a mail: asked first.
@@ -226,63 +230,72 @@ test("a move suggestion taken moves the page; the about-you page gets facts from
   assert.equal(ask.kind, "remember");
   assert.equal(op("note.suggestion", { id: ask.id, accept: true }).ok, true);
   assert.match(file(about), /- 12 月 3 日飞大阪（来自一封邮件：机票确认）/);
-  // Zirma rewriting the page keeps what came from outside the notes.
-  assert.ok(remember.execute({ fact: "在研究手冲", page: "手冲" }, new AbortController().signal));
+  // The next pass rewrites what came from the notes, and keeps what came from outside them.
+  assert.match(String(write([{ heading: "在意的", lines: [{ text: "在研究手冲，讲究参数", sources: ["手冲"] }] }])), /Updated/);
   assert.match(file(about), /大阪/);
-  assert.match(file(about), /在研究手冲/);
+  assert.match(file(about), /在研究手冲，讲究参数/);
+  assert.doesNotMatch(file(about), /周末在家冲咖啡/);
+  // Removed by the user: written no more.
+  op("note.delete", { id: about });
+  assert.match(String(write([{ lines: [{ text: "在研究手冲", sources: ["手冲"] }] }])), /removed the page/);
 });
 
-test("the compile job has its own profile with only its tools; other runs never get note_keep", () => {
+test("the weekly pass has its own profile: it reads the user's pages and writes only the page about them", () => {
   const { world, module } = setup();
   const profile = jobProfiles(world, [module])["note-compile"];
-  assert.deepEqual(profile.tools.map((tool) => tool.name).sort(), ["note_keep", "note_list", "note_read", "note_remember", "note_search", "note_suggest_edit", "note_suggest_move"]);
+  assert.deepEqual(profile.tools.map((tool) => tool.name).sort(), ["note_about", "note_list", "note_read", "note_search"]);
   assert.match(profile.instructions, /never change them/);
+  assert.match(profile.instructions, /core understanding of the person, not a summary of their notes/);
   const everyday = runTools(world, [module]).map((tool) => tool.name);
-  assert.ok(!everyday.includes("note_keep") && !everyday.includes("note_suggest_edit"));
-  assert.ok(everyday.includes("note_compile") && everyday.includes("note_remember"));
+  assert.ok(!everyday.includes("note_about") && !everyday.includes("note_keep") && !everyday.includes("note_compile"));
+  assert.ok(everyday.includes("note_remember"));
 });
 
 test("passes are off until the user switches them on: nothing of the notes goes to a model unasked", () => {
   const { world } = setup();
   assert.equal(compileState(world).enabled, false);
-  assert.equal(compileDue(world, { now: Date.now(), quietMs: 0, running: false, locale: "zh" }), null);
+  assert.equal(compileDue(world, { now: Date.now(), running: false, locale: "zh" }), null);
 });
 
-test("a pass is due the first time, after the user has left their pages alone, daily, and when asked; never while one runs or when off", () => {
+test("a pass is due the first time, when asked, and once a week; not after each change, never while one runs or when off", () => {
   const { world, root, index } = setup();
-  setCompile(world, { enabled: true });
-  const now = Date.now();
-  const first = compileDue(world, { now, quietMs: 60_000, running: false, locale: "zh" })!;
+  setCompile(world, { enabled: true, time: "08:00" });
+  const at = (days: number, hour: number) => { const day = new Date(); day.setDate(day.getDate() + days); day.setHours(hour, 0, 0, 0); return day.getTime(); };
+  const change = (when: number, text: string) => {
+    writeFileSync(join(root, "周计划.md"), text);
+    utimesSync(join(root, "周计划.md"), when / 1000, when / 1000);
+    index();
+  };
+  const first = compileDue(world, { now: at(0, 9), running: false, locale: "zh" })!;
   assert.equal(first.kind, "first");
-  assert.equal(compileDue(world, { now, quietMs: 60_000, running: true, locale: "zh" }), null);
+  assert.match(first.goal, /“关于你”/);
+  assert.equal(compileDue(world, { now: at(0, 9), running: true, locale: "zh" }), null);
   compileStarted(world, first, "run1");
-  // Just changed: not yet. The daily pass already counted today.
-  writeFileSync(join(root, "手冲.md"), "周末在家冲咖啡。[[耶加雪菲]]\n");
-  writeFileSync(join(root, "周末想试的.md"), "试试 [[耶加雪菲]]\n");
-  index();
-  assert.equal(compileDue(world, { now: now + 1000, quietMs: 60_000, running: false, locale: "zh" }), null);
-  const later = compileDue(world, { now: now + 120_000, quietMs: 60_000, running: false, locale: "zh" })!;
-  assert.equal(later.kind, "changed");
-  assert.match(later.goal, /\[\[手冲\]\]/);
-  assert.match(later.goal, /“耶加雪菲”/);
-  compileStarted(world, later, "run2");
-  assert.equal(compileDue(world, { now: now + 130_000, quietMs: 60_000, running: false, locale: "zh" }), null);
-  askCompile(world, "咖啡");
-  const asked = compileDue(world, { now: now + 131_000, quietMs: 60_000, running: false, locale: "zh" })!;
+  // A change is not a pass of its own, an hour or a few days later.
+  change(at(0, 10), "这周准备求职\n");
+  assert.equal(compileDue(world, { now: at(0, 11), running: false, locale: "zh" }), null);
+  assert.equal(compileDue(world, { now: at(5, 9), running: false, locale: "zh" }), null);
+  // Asked: now, with what changed.
+  askCompile(world);
+  const asked = compileDue(world, { now: at(5, 9), running: false, locale: "zh" })!;
   assert.equal(asked.kind, "asked");
-  assert.match(asked.goal, /“咖啡”/);
-  compileStarted(world, asked, "run3");
+  assert.match(asked.goal, /\[\[周计划\]\]/);
+  compileStarted(world, asked, "run2");
+  // Off: nothing.
   setCompile(world, { enabled: false });
-  askCompile(world, "茶");
-  assert.equal(compileDue(world, { now: now + 200_000, quietMs: 60_000, running: false, locale: "zh" }), null);
+  assert.equal(compileDue(world, { now: at(7, 9), running: false, locale: "zh" }), null);
   setCompile(world, { enabled: true });
-  // The next day, after the daily time: the daily pass.
-  const tomorrow = new Date(now + 86_400_000);
-  tomorrow.setHours(9, 0, 0, 0);
-  setCompile(world, { daily: "08:00" });
-  compileStarted(world, compileDue(world, { now: now + 300_000, quietMs: 0, running: false, locale: "zh" })!, null);
-  const daily = compileDue(world, { now: tomorrow.getTime(), quietMs: 0, running: false, locale: "zh" })!;
-  assert.equal(daily.kind, "daily");
+  // A week on, at the set time: the weekly pass. Nothing changed since the last pass, so it is only marked done.
+  const quiet = compileDue(world, { now: at(7, 9), running: false, locale: "zh" })!;
+  assert.deepEqual([quiet.kind, quiet.goal], ["weekly", ""]);
+  compileStarted(world, quiet, null);
+  // The week after: not before the set time, then with what changed.
+  change(at(10, 9), "下周面试\n");
+  assert.equal(compileDue(world, { now: at(13, 9), running: false, locale: "zh" }), null);
+  assert.equal(compileDue(world, { now: at(14, 7), running: false, locale: "zh" }), null);
+  const weekly = compileDue(world, { now: at(14, 9), running: false, locale: "zh" })!;
+  assert.equal(weekly.kind, "weekly");
+  assert.match(weekly.goal, /\[\[周计划\]\]/);
 });
 
 test("a trashed page of Zirma's can be deleted by the user from the page, and the user's own trash still works", () => {
@@ -334,8 +347,8 @@ test("a new library has the page about the user, empty; deleted, it is not put b
   assert.equal(readKept(file(about)).lines.length, 0);
   assert.match(file(about), /icon: person/);
   // Zirma's own page, so the first fact goes in without the page counting as changed elsewhere.
-  const remember = jobProfiles(world, [module])["note-compile"].tools.find((tool) => tool.name === "note_remember")!;
-  assert.equal(remember.execute({ fact: "周末在家冲咖啡", page: "手冲" }, new AbortController().signal), "Noted.");
+  const keep = jobProfiles(world, [module])["note-compile"].tools.find((tool) => tool.name === "note_about")!;
+  assert.match(String(keep.execute({ sections: [{ lines: [{ text: "周末在家冲咖啡", sources: ["手冲"] }] }], why: "第一次" }, new AbortController().signal)), /Updated/);
   assert.equal(readKept(file(about)).lines.length, 1);
   world.db.prepare("UPDATE core_settings SET value = '\"en\"' WHERE key = 'locale'").run();
   module.library(world);

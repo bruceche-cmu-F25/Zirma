@@ -317,5 +317,10 @@ for (const locale of ["en", "zh"]) {
     await move.waitFor();
     assert.ok(apart(await phoneLine.boundingBox(), await move.boundingBox()), "the line and the suggestion under it");
     await shot(phone, "phone-move");
+    // It is a proposal now (docs/design/notes-suggestions.md S2): a yes moves the page under the other, and the window
+    // goes with it.
+    await move.locator(".nt-pri").click();
+    await move.waitFor({ state: "detached" });
+    await phone.waitForFunction((top) => decodeURIComponent(location.hash).includes(`item=${top}/`), words.top);
   });
 }

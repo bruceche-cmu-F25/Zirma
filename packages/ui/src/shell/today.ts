@@ -3,7 +3,7 @@
  * need a reply, what to start with, a time for a todo without one) is a later layer on top.
  *   next     the event going on, or the next one today, with the way in (its call, its place)
  *   turned   in the evening, once nothing with an hour is left today, the page is about tomorrow (`ahead`)
- *   waiting  the first few things that wait on the user; the Inbox has them all
+ *   waiting  the first few things that wait on the user; the rest come up on the page when asked
  *   rows     today on one line of time: events, and todos due at an hour
  *   loose    todos for today with no hour
  *   mail     how many letters came today, and the unread ones a person wrote (codes and sign-in notices are counted apart)
@@ -16,15 +16,13 @@ import type { Clip } from "@zirma/module-links/types";
 import type { MailMessage } from "@zirma/module-mail/types";
 import type { Todo } from "@zirma/module-todo/types";
 import type { Run, StateResponse } from "@zirma/protocol";
-import { automationTitle, hhmm, whenText } from "./automationText.ts";
+import { automationTitle, whenText } from "./automationText.ts";
+import { addDays, localDate, localTime, pad2 } from "../time.ts";
 import { t } from "@zirma/words/dict";
 import { inboxItems, type InboxItem } from "./inbox.ts";
 import { readSections } from "@zirma/words/sections";
 import { snapshotOf } from "../modules.ts";
 
-const pad = (n: number) => String(n).padStart(2, "0");
-const localDate = (ms: number) => { const d = new Date(ms); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
-const plusDay = (date: string, days: number) => { const [y, m, d] = date.split("-").map(Number); return localDate(new Date(y, m - 1, d + days).getTime()); };
 const minuteOf = (ms: number) => { const d = new Date(ms); return d.getHours() * 60 + d.getMinutes(); };
 const toMinute = (at: string) => { const [h, m] = at.split(":").map(Number); return h * 60 + (m || 0); };
 
@@ -48,7 +46,7 @@ export interface TodayDone {
   title: string;
   sub: string;
   at: string;
-  /** Where it is read: the Inbox item of a result the user asked to be told about, or its conversation. */
+  /** Where it is read: the item of a result Zirma told (opened in its card), or its conversation. */
   inbox?: string;
   conversationId?: string;
   session: boolean;
@@ -113,7 +111,7 @@ export function machineMail(message: Pick<MailMessage, "fromEmail" | "subject" |
 
 function timed(event: CalendarEvent): TodayEvent {
   const startMs = Date.parse(event.start!), endMs = Date.parse(event.end ?? event.start!);
-  return { event, startMs, endMs, at: hhmm(new Date(startMs)), until: hhmm(new Date(endMs)) };
+  return { event, startMs, endMs, at: localTime(new Date(startMs)), until: localTime(new Date(endMs)) };
 }
 
 export function todayModel(state: StateResponse, now: number = Date.now()): TodayModel {
@@ -150,7 +148,7 @@ export function todayModel(state: StateResponse, now: number = Date.now()): Toda
       day: { date: day, rows, allDay: touching.filter((event) => !hasHour(event, day)), loose: todays.filter((todo) => !atHour.includes(todo)).map((todo) => ({ todo, k: areaK(todo.area) })) },
     };
   };
-  const today = dayOf(date), ahead = dayOf(plusDay(date, 1));
+  const today = dayOf(date), ahead = dayOf(addDays(date, 1));
   const { events, current } = today;
   const { rows } = today.day;
   const next = events.find((event) => event.startMs > now);
@@ -159,11 +157,11 @@ export function todayModel(state: StateResponse, now: number = Date.now()): Toda
   // A todo due at an hour still to come keeps the evening on today.
   const turned = part === "evening" && !current && !next && !rows.some((row) => !row.past);
 
-  // What waits: a task stuck on an answer first, the longest wait first; then the rest as the Inbox orders them.
+  // What waits: a task stuck on an answer first, the longest wait first; then the rest as inboxItems orders them.
   const decide = inboxItems(state).filter((item) => item.kind === "decide");
   const stuck = decide.filter((item) => item.run).sort((a, b) => a.at.localeCompare(b.at));
   const waiting = [...stuck, ...decide.filter((item) => !item.run)];
-  // The same thing said twice (a proposal and its newer versions) is one row here; the Inbox still has each.
+  // The same thing said twice (a proposal and its newer versions) is one row here.
   const said = new Set<string>();
   const distinct = waiting.filter((item) => { const words = `${item.title}\n${item.summary}`; return !said.has(words) && !!said.add(words); });
 
@@ -262,7 +260,7 @@ export interface TodayLine {
   /** Today's events that are over: folded into one line. Once the evening has turned to tomorrow, that includes
    * what covered the whole of today and ends with it. */
   past: LineRow[];
-  /** At "now": the first few things waiting on the user (`moreWaiting` more are in the Inbox)… */
+  /** At "now": the first few things waiting on the user (`moreWaiting` more come up on the page when asked)… */
   wait: LineRow[];
   moreWaiting: number;
   /** …then what is on or still to come today, a todo past its hour included. */
@@ -278,7 +276,7 @@ export interface TodayLine {
 const LINE_MAIL = 3, LINE_TOMORROW = 3;
 /** Suggested hours: for the first few todos without one, half an hour each, between these hours of the day. */
 const GUESSES = 3, SLOT = 30, GUESS_FROM = 9 * 60, GUESS_TO = 21 * 60;
-const hourText = (minute: number) => `${pad(Math.floor(minute / 60))}:${pad(minute % 60)}`;
+const hourText = (minute: number) => `${pad2(Math.floor(minute / 60))}:${pad2(minute % 60)}`;
 const named = (title: string) => title.trim().toLowerCase();
 
 export function todayLine(model: TodayModel): TodayLine {

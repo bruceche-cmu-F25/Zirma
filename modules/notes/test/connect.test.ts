@@ -9,7 +9,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { conversationsAbout, CORE_MIGRATIONS, openWorld, submitRun, withCoreContext, type World } from "@zirma/core";
 import { jobProfiles, runTools, type ModuleServices } from "@zirma/module-kit";
-import { askConnect, connectFailed, connectStarted, connectStates, createNotesModule, movePage, retryConnect, scopeFor } from "../src/index.ts";
+import { askConnect, connectFailed, connectStarted, connectStates, createNotesModule } from "../src/index.ts";
+import { movePage } from "../src/domain.ts";
+import { retryConnect, scopeFor } from "../src/connect.ts";
 
 const SCOPE = { title: "规整：机器学习", pages: ["机器学习/第 1 讲", "机器学习/第 2 讲"] };
 

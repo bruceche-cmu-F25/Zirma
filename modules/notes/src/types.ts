@@ -34,7 +34,7 @@ export interface NotesSnapshot {
   /** Zirma's latest change to one of its pages, for "Zirma updated …" with Undo. */
   kept?: { page: string; entry: string; at: string } | null;
   /** Whether Zirma keeps its layer, when its daily pass is, and whether a pass is running now. */
-  compile: { enabled: boolean; daily: string; running: boolean };
+  compile: { enabled: boolean; time: string; running: boolean };
   /** Pages being tidied, or just tidied (docs/design/notes-zirma.md 2.2): the line at the top of each. */
   tidy?: TidyState[];
   /** Batches of files put on a page (notes-study.md 4). */
@@ -210,6 +210,13 @@ export const PAGE_ICONS = [
   "doc", "book", "cup", "map", "calendar", "person", "star", "flag", "bulb", "leaf", "flask", "code", "home", "heart", "compass", "palette", "music", "chat",
 ] as const;
 export type PageIcon = (typeof PAGE_ICONS)[number];
+
+/** What a folder's cover page is called (docs/design/workbench.md §4.1) when Zirma makes one, in the user's
+ * language; one made in the other language (or by hand) is read the same. */
+export const BENCH_NAMES = { zh: "工作台", en: "Workbench" } as const;
+const BENCH_TITLES: ReadonlySet<string> = new Set(Object.values(BENCH_NAMES).map((name) => name.toLowerCase()));
+/** Whether a page of this name is a folder's cover. */
+export const isBenchName = (title: string): boolean => BENCH_TITLES.has(title.trim().toLowerCase());
 
 /** The operations a device may ask of the notes module (POST /api/ops/<name>). Saving a page's text is not one of
  * them: it is POST /api/notes/save. */

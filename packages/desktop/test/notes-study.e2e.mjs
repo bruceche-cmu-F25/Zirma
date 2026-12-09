@@ -101,8 +101,8 @@ for (const locale of ["en", "zh"]) {
     const file = () => readFileSync(join(root, "ML", "L20.md"), "utf8");
     const shots = process.env.SHOTS;
     const shot = async (page, name) => { if (shots) await page.screenshot({ path: join(shots, `notes-study-${locale}-${name}.png`) }); };
-    const until = async (check, message) => {
-      const end = Date.now() + 6000;
+    const until = async (check, message, ms = 6000) => {
+      const end = Date.now() + ms;
       while (Date.now() < end) { if (await check()) return; await new Promise((resolve) => setTimeout(resolve, 40)); }
       assert.fail(`${message} (${JSON.stringify(tidyStates(home.world))})`);
     };
@@ -201,9 +201,15 @@ for (const locale of ["en", "zh"]) {
     await phone.goto(base + "/#p=note.list&item=ML%2FL20");
     await phone.locator(".nt-study").waitFor();
     assert.ok(await phone.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "nothing is wider than the phone");
-    await phone.locator(".nt-pn").first().tap();
+    // A page number opens its slide once the home node has said which file it is and read that page. On a slow machine
+    // the page may still be drawing its words again when it is first tapped, and that tap lands on a number about to be
+    // replaced; tapped again, it opens. An open card covers the page, so a tap more cannot close it.
     const phoneCard = phone.locator(".nt-slide");
-    await phoneCard.waitFor();
+    await until(async () => {
+      if (await phoneCard.isVisible()) return true;
+      await phone.locator(".nt-pn").first().tap({ timeout: 2000 }).catch(() => {});
+      return phoneCard.waitFor({ timeout: 1500 }).then(() => true, () => false);
+    }, "a page number opens its slide on the phone", 15000);
     const box = await phoneCard.boundingBox();
     assert.ok(box.x >= 0 && box.x + box.width <= 390, "the card fits the phone");
     assert.ok(apart(await phoneCard.locator(".nt-slide-head b").boundingBox(), await phoneCard.locator(".nt-slide-head button").boundingBox()), "the card's name and its close button");

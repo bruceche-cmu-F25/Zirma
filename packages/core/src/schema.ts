@@ -6,6 +6,7 @@ import { AREA_MIGRATION_SQL } from "./areas.ts";
 import { migrateResultDelivery } from "./result-delivery.ts";
 import { dropCharacter } from "./settings.ts";
 import type { Migration } from "./world.ts";
+import { ASSISTANT_ACTOR } from "./actor.ts";
 
 export const RUN_STATES = [
   "queued", "running", "waiting_permission", "waiting_input",
@@ -15,7 +16,7 @@ export const RUN_STATES = [
  * of them (it waits for the user to start it again). Code outside the core asks `isRunUnfinished`, not the table. */
 export const UNFINISHED_RUN_STATES = ["queued", "running", "waiting_permission", "waiting_input", "cancelling"] as const satisfies readonly (typeof RUN_STATES)[number][];
 export const NOTICE_STATES = ["pending", "claimed", "presented", "acknowledged", "expired"] as const;
-export const ACTORS = ["user", "alfred", "system"] as const;
+export const ACTORS = ["user", ASSISTANT_ACTOR, "system"] as const;
 export const PROPOSAL_STATES = ["open", "executed", "declined", "stale", "failed", "superseded", "expired"] as const;
 
 const list = (values: readonly string[]) => values.map((value) => `'${value}'`).join(", ");
@@ -473,5 +474,35 @@ CREATE TABLE core_parts (
   at TEXT NOT NULL
 ) STRICT, WITHOUT ROWID;
 CREATE INDEX core_parts_whole ON core_parts(whole, at);
+`,
+}, {
+  // What a proposal is the same change as, in its module's words (proposals.ts sameProposal): one waiting is not made
+  // twice, and one the user said no to is not made again. `quiet`: it waits only where its module shows it (a note's
+  // page), not among what waits for the user (docs/design/notes-suggestions.md S2).
+  id: "core:40",
+  sql: `
+ALTER TABLE core_proposals ADD COLUMN key TEXT CHECK (key IS NULL OR length(key) BETWEEN 1 AND 300);
+ALTER TABLE core_proposals ADD COLUMN quiet INTEGER NOT NULL DEFAULT 0 CHECK (quiet IN (0, 1));
+CREATE INDEX core_proposals_key ON core_proposals(key) WHERE key IS NOT NULL;
+`,
+}, {
+  // A conversation is asked about one thing only: the one it began on (refs.ts recordAskedRefs, notes-agent.md
+  // §3.10 #1). Before, going on with it on another page asked about that page too. Each conversation keeps the
+  // `asked` of the page its first question had open; where none of its refs is that page (renamed since), all stay.
+  id: "core:41",
+  sql: `
+WITH firsts AS (
+  SELECT c.conversation_id, (
+    SELECT substr(json_extract(f.context, '$.view'), 1, instr(json_extract(f.context, '$.view'), '.') - 1) || ':' || json_extract(f.context, '$.open.id')
+    FROM core_runs f WHERE f.conversation_id = c.conversation_id AND json_type(f.context, '$.open.id') = 'text' AND instr(json_extract(f.context, '$.view'), '.') > 1
+    ORDER BY f.created_at, f.rowid LIMIT 1
+  ) AS ref
+  FROM (SELECT conversation_id FROM core_conversation_refs WHERE how = 'asked' GROUP BY conversation_id HAVING count(*) > 1) c
+)
+DELETE FROM core_conversation_refs WHERE how = 'asked' AND (conversation_id, ref) IN (
+  SELECT o.conversation_id, o.ref FROM core_conversation_refs o JOIN firsts f ON f.conversation_id = o.conversation_id
+  WHERE o.how = 'asked' AND o.ref <> f.ref
+    AND EXISTS (SELECT 1 FROM core_conversation_refs k WHERE k.conversation_id = f.conversation_id AND k.how = 'asked' AND k.ref = f.ref)
+);
 `,
 }];

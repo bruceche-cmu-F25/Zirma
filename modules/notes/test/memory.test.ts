@@ -9,10 +9,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CORE_MIGRATIONS, listEvents, openWorld, type World } from "@zirma/core";
 import { invokeOp, runQuery, runTools, type SaidHere } from "@zirma/module-kit";
-import {
-  aboutId, composeKept, createNotesModule, forgetFact, looksSecret, mergeAbout, openSuggestions, readKept, rememberSaid, suggestRemember, supports,
-  type MemoryStates,
-} from "../src/index.ts";
+import { aboutId, createNotesModule, openSuggestions, readKept, rememberSaid, type MemoryStates } from "../src/index.ts";
+import { composeKept } from "../src/kept-format.ts";
+import { forgetFact, looksSecret, mergeAbout, suggestRemember, supports } from "../src/layer.ts";
 import { deletedPages } from "../src/domain.ts";
 import { existsSync } from "node:fs";
 

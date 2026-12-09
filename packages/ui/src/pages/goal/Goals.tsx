@@ -1,13 +1,16 @@
 /** The Goals mode (docs/design/goals.md 4.13; G1): one long-term goal at a time. The sidebar says which goal and
  * lists its three pages and the steps of the stage at hand; the page is the desk, the big picture or the route.
+ * The desk is the folder's cover, its workbench (docs/design/workbench.md §4; W1): a page of the notes whose
+ * components are laid out in three places.
  *
  * A goal is a folder of the notes. The big picture and the route are read from their pages by their headings and
  * shown as a board and as steps; changing them by hand is the notes' own editor on the same page. Nothing here asks
  * a model for anything yet, and nothing judges the user: a step is done when they say so. */
-import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { GoalDetail, GoalOp, GoalsSnapshot, GoalStep, GoalSummary } from "@zirma/module-goals/types";
-import type { NotesSnapshot, PageDetail } from "@zirma/module-notes/types";
+import type { NotePage, NotesSnapshot, PageDetail } from "@zirma/module-notes/types";
+import type { Area } from "@zirma/protocol";
 import { PickerPill } from "../../shell/AddBar.tsx";
 import { useChanged } from "../../changed.ts";
 import { useAct, useTell } from "../../shell/Tell.tsx";
@@ -17,6 +20,8 @@ import { intlLocale, t } from "../../i18n/index.ts";
 import { Markdown } from "../../markdown/Markdown.tsx";
 import { useOpAnswer } from "../../shell/useOpAnswer.ts";
 import { NoteEditor, type EditorHandle, type SaveState } from "../note/NoteEditor.tsx";
+import { WidgetWorldContext, type WidgetWorld } from "../note/widgets/world.ts";
+import { quietly } from "../../failure.ts";
 import { Icon, type IconName } from "../../shell/icons.tsx";
 import { Pop } from "../../shell/Pop.tsx";
 import { ReadFailed } from "../../shell/ReadFailed.tsx";
@@ -24,6 +29,7 @@ import "../../shell/side-tree.css";
 import "../note/notes.css";
 import "./goals.css";
 import { stored, store } from "../../stored.ts";
+import { localDate } from "../../time.ts";
 
 type View = "desk" | "picture" | "route";
 const VIEWS: readonly View[] = ["desk", "picture", "route"];
@@ -42,9 +48,8 @@ function place(item: string | null): { goal: string | null; view: View } {
   return { goal: goal || null, view: VIEWS.includes(view as View) ? view as View : "desk" };
 }
 
-const iso = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 /** The last day of the month `months` from now: a deadline is a rough day, not an exact one. */
-const monthEnd = (months: number, now = new Date()) => iso(new Date(now.getFullYear(), now.getMonth() + months + 1, 0));
+const monthEnd = (months: number, now = new Date()) => localDate(new Date(now.getFullYear(), now.getMonth() + months + 1, 0));
 
 /** A deadline in words: "the end of May" when it is a month's last day, the date otherwise; the year when it is not this one. */
 function dateWord(day: string): string {
@@ -61,9 +66,12 @@ function stageAtHand(goal: GoalSummary) {
   return laidOut.find((stage) => stage.steps.some((step) => !step.done)) ?? laidOut.at(-1) ?? null;
 }
 
-export function Goals({ snapshot, notes, item, go, side }: {
+export function Goals({ snapshot, notes, modules, areas, item, go, side }: {
   snapshot: GoalsSnapshot | undefined;
   notes: NotesSnapshot | undefined;
+  /** Every module's snapshot and the user's areas, for the components on a bench (note/widgets/world.ts). */
+  modules: Readonly<Record<string, unknown>>;
+  areas: readonly Area[];
   item: string | null;
   go(page: string, item?: string): void;
   side: HTMLElement | null;
@@ -229,13 +237,7 @@ export function Goals({ snapshot, notes, item, go, side }: {
           <button type="button" className="nt-btn nt-pri" onClick={() => void closeEditor()}>{t("goals.edit.done")}</button>
         </header>
         <p className="gl-hint">{t(`goals.${editing.which}.shape`)}</p>
-        {save.kind === "changed" && (
-          <div className="nt-banner" role="alert">
-            <span>{t("goals.edit.changed")}</span>
-            {save.current && <button type="button" className="nt-btn" onClick={() => { editor.current?.load(save.current!.text, save.current!.fp); setSave({ kind: "saved" }); }}>{t("goals.edit.theirs")}</button>}
-          </div>
-        )}
-        {(save.kind === "failed" || save.kind === "library" || save.kind === "unsaved") && <p className="nt-banner" role="alert">{t("goals.edit.notSaved")}</p>}
+        <SaveLines save={save} onTheirs={(current) => { editor.current?.load(current.text, current.fp); setSave({ kind: "saved" }); }} />
         <NoteEditor key={`${editing.page.library}:${editing.page.id}`} detail={editing.page} readOnly={false} handle={editor} onState={setSave}
           onLink={(target) => { const page = linked(target); if (page) void closeEditor().then(() => go("note.list", page.id)); }}
           exists={exists} onError={(message) => tell.say({ text: message })} />
@@ -339,34 +341,11 @@ export function Goals({ snapshot, notes, item, go, side }: {
         </div>
       );
     } else {
-      const steps = goal.route.stages.flatMap((one) => one.steps.map((step) => ({ step, stage: one })));
-      const next = steps.find((one) => !one.step.done);
-      body = (
-        <div className="gl-col">
-          {next ? (
-            <article className="gl-now">
-              <p className="gl-over">{next.stage.title ? t("goals.desk.step", { stage: next.stage.title }) : t("goals.desk.stepOnly")}</p>
-              <h2>{next.step.title}</h2>
-              {next.step.body && <Markdown text={next.step.body} />}
-              <div className="gl-acts">
-                {stepButton(next.step)}
-                <button type="button" className="nt-btn" onClick={() => { setOpenStep(next.step.key); void open(`${goal.id}/route`); }}><Icon name="route" />{t("goals.desk.seeRoute")}</button>
-              </div>
-            </article>
-          ) : (
-            <div className="gl-empty">
-              <p className="gl-empty-title">{t(steps.length ? "goals.desk.allDone" : "goals.desk.empty")}</p>
-              <p>{t(steps.length ? "goals.desk.allDoneHint" : "goals.desk.emptyHint")}</p>
-              <div className="gl-acts">
-                {!steps.length && <button type="button" className="nt-btn" onClick={() => void open(`${goal.id}/picture`)}><Icon name="globe" />{t("goals.view.picture")}</button>}
-                <button type="button" className="nt-btn" onClick={() => void open(`${goal.id}/route`)}><Icon name="route" />{t("goals.view.route")}</button>
-              </div>
-            </div>
-          )}
-        </div>
-      );
+      // The desk is the folder's cover (docs/design/workbench.md §4): a page of the notes, its components laid out.
+      body = <Desk key={goal.id} goal={goal} mtime={(notes?.pages ?? []).find((one) => one.id === goal.pages.bench)?.mtime} linked={linked} onPage={(id) => go("note.list", id)} onMade={reload} />;
     }
   }
+  const world = useMemo<WidgetWorld>(() => ({ pages: notes?.pages ?? [], modules, areas, open: (id) => go("note.list", id) }), [notes?.pages, modules, areas, go]);
 
   return (
     <section className="goals" data-k="violet" aria-label={t("page.goals")}>
@@ -377,7 +356,7 @@ export function Goals({ snapshot, notes, item, go, side }: {
             <button type="button" className="gl-objb" onClick={() => setCard(true)} disabled={!goal} title={t("goals.obj.title")}>{objective(goal ?? shown)}</button>
           </div>
         )}
-        <div className="gl-scroll">{body}</div>
+        <div className="gl-scroll"><WidgetWorldContext value={world}>{body}</WidgetWorldContext></div>
       </div>
       {card && goal && (
         <GoalCard goal={goal} onClose={() => setCard(false)} onSaved={reload} onFailed={(error) => tell.failed(error)}
@@ -390,6 +369,104 @@ export function Goals({ snapshot, notes, item, go, side }: {
           }} />
       )}
     </section>
+  );
+}
+
+/** What is said above a page of the notes written here when a save did not go through: the file changed elsewhere
+ * (the user chooses), or it was not saved. */
+function SaveLines({ save, onTheirs }: { save: SaveState; onTheirs(current: { text: string; fp: string }): void }) {
+  if (save.kind === "changed") {
+    const current = save.current;
+    return (
+      <div className="nt-banner" role="alert">
+        <span>{t("goals.edit.changed")}</span>
+        {current && <button type="button" className="nt-btn" onClick={() => onTheirs(current)}>{t("goals.edit.theirs")}</button>}
+      </div>
+    );
+  }
+  return save.kind === "failed" || save.kind === "library" || save.kind === "unsaved" ? <p className="nt-banner" role="alert">{t("goals.edit.notSaved")}</p> : null;
+}
+
+/** A goal's desk: its folder's cover (docs/design/workbench.md §4), the page 工作台 in the notes' own editor, its
+ * components in three places. 「原文」 shows the same page as the blocks it is, to change by hand. A folder with no
+ * cover yet offers to set one up; nothing is written into the user's notes before they ask. */
+function Desk({ goal, mtime, linked, onPage, onMade }: {
+  goal: GoalDetail;
+  /** When the cover's file last changed, as the notes' page list has it. */
+  mtime: number | undefined;
+  linked(target: string): NotePage | undefined;
+  onPage(id: string): void;
+  /** The cover was just made: the goal is read again. */
+  onMade(): void;
+}) {
+  const api = useClient();
+  const op = useOp();
+  const tell = useTell();
+  const act = useAct();
+  const bench = goal.pages.bench;
+  const [page, setPage] = useState<PageDetail | null>(null);
+  const [failed, setFailed] = useState<unknown>(null);
+  const [tries, setTries] = useState(0);
+  const [save, setSave] = useState<SaveState>({ kind: "saved" });
+  const [source, setSource] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const editor = useRef<EditorHandle>(null);
+  const loadedAt = useRef(0);
+
+  useEffect(() => {
+    setPage(null);
+    setFailed(null);
+    if (!bench) return;
+    let live = true;
+    api.query<PageDetail & { error?: string }>("note.page", { id: bench }).then((found) => {
+      if (!live) return;
+      if (found.error) { setFailed(refusal(found)); return; }
+      loadedAt.current = found.mtime;
+      setPage(found);
+    }, (error: unknown) => { if (live) setFailed(error); });
+    return () => { live = false; };
+  }, [api, bench, tries]);
+  // Changed elsewhere (in the notes, by another device): taken in while nothing here is waiting to be saved.
+  useEffect(() => {
+    if (!bench || !page || mtime === undefined || mtime <= loadedAt.current) return;
+    loadedAt.current = mtime;
+    void quietly(api.query<PageDetail>("note.page", { id: bench }).then((found) => {
+      if (found.fp === editor.current?.fp() || editor.current?.dirty()) return;
+      editor.current?.load(found.text, found.fp);
+    }), "refresh");
+  }, [api, bench, page, mtime]);
+
+  const make = act(async () => {
+    setBusy(true);
+    try {
+      const made = await op("goal.page", { id: goal.id, which: "bench" });
+      if (made.error) tell.failed(refusal(made)); else onMade();
+    } finally { setBusy(false); }
+  });
+
+  if (!bench) {
+    return (
+      <div className="gl-col">
+        <div className="gl-empty">
+          <p className="gl-empty-title">{t("bench.none")}</p>
+          <p>{t("bench.noneHint")}</p>
+          <button type="button" className="nt-btn nt-pri" disabled={busy} onClick={() => void make()}><Icon name="desk" />{t("bench.make")}</button>
+        </div>
+      </div>
+    );
+  }
+  if (!page) return failed ? <div className="gl-col"><ReadFailed error={failed} retry={() => setTries((n) => n + 1)} /></div> : null;
+  return (
+    <div className="gl-col gl-bench">
+      <div className="gl-bench-top">
+        <span className="gl-saved" data-state={save.kind} role="status">{save.kind === "saving" ? t("goals.edit.saving") : ""}</span>
+        <button type="button" className="chip bench-as" aria-pressed={source} onClick={() => setSource((was) => !was)}><Icon name="code" />{t("bench.source")}</button>
+      </div>
+      <SaveLines save={save} onTheirs={(current) => { editor.current?.load(current.text, current.fp); setSave({ kind: "saved" }); }} />
+      <NoteEditor key={`${page.library}:${page.id}`} detail={page} readOnly={false} mode={source ? "page" : "bench"} handle={editor} onState={setSave}
+        onLink={(target) => { const to = linked(target); if (to) void editor.current?.flush().then(() => onPage(to.id)); }}
+        exists={(target) => !!linked(target)} onError={(message) => tell.say({ text: message })} />
+    </div>
   );
 }
 

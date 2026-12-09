@@ -1,5 +1,5 @@
 /** Which notices are this window's to show (docs/design/attention.md). Who tells the user about a notice is decided
- * on the home node, once, for every window, figure and phone; a window never takes one for itself.
+ * on the home node, once, for every window, Mac and phone; a window never takes one for itself.
  */
 import type { Notice } from "@zirma/protocol";
 

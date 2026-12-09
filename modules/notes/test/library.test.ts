@@ -10,10 +10,9 @@ import { join } from "node:path";
 import { CORE_MIGRATIONS, openWorld, type World } from "@zirma/core";
 import { parsePage } from "../src/markdown/index.ts";
 import { invokeOp, runQuery } from "@zirma/module-kit";
-import {
-  createNotesModule, fingerprint, flipHistory, indexLibrary, Library, listHistory, listPages, pageDetail, savePage, searchPages, swapBack, syncLibrary, ZIRMA_DIR,
-  type DeletedPage, type NotesSnapshot, type PageDetail,
-} from "../src/index.ts";
+import { createNotesModule, createPage, indexLibrary, Library, listHistory, listPages, savePage, ZIRMA_DIR, type DeletedPage, type NotesSnapshot, type PageDetail } from "../src/index.ts";
+import { fingerprint } from "../src/library.ts";
+import { flipHistory, pageDetail, searchPages, swapBack, syncLibrary } from "../src/domain.ts";
 
 function setup() {
   const root = mkdtempSync(join(tmpdir(), "zirma-notes-test-"));
@@ -679,4 +678,21 @@ test("the index tells what is put in each page besides words, and reads every pa
   assert.equal(said().Lecture, undefined);
   index();
   assert.deepEqual(said().Lecture, ["pdf", "video", "image"]);
+});
+
+test("a new page says the day it was made on the user's own calendar, not UTC's", () => {
+  // UTC+14 and UTC-12: at any hour, at least one of them is on another day than UTC.
+  const zone = process.env.TZ;
+  try {
+    for (const tz of ["Etc/GMT-14", "Etc/GMT+12"]) {
+      process.env.TZ = tz;
+      const { world, library } = setup();
+      const local = (at: Date) => `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, "0")}-${String(at.getDate()).padStart(2, "0")}`;
+      const before = local(new Date());
+      const text = library.read(createPage(world, library, { title: `Made in ${tz}` }).id)!.text;
+      assert.ok([before, local(new Date())].some((day) => text.startsWith(`---\ncreated: ${day}\n`)), `${tz}: ${text}`);
+    }
+  } finally {
+    if (zone === undefined) delete process.env.TZ; else process.env.TZ = zone;
+  }
 });

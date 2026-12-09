@@ -104,6 +104,10 @@ button.nt-head-icon:hover { background: var(--wash); }
 .nt-title::placeholder { color: var(--line); }
 .nt-meta { display: flex; align-items: center; gap: 6px; margin: 10px 0 0; color: var(--muted); font-size: .8125rem; }
 .nt-meta svg { width: 14px; height: 14px; color: var(--alf); }
+/* A folder's cover, looked at here: whose workbench it is, and the way there. */
+.nt-desk-of { flex-wrap: wrap; row-gap: 2px; }
+.nt-desk-of > span { min-width: 0; overflow-wrap: anywhere; }
+.nt-desk-of svg { color: var(--muted); }
 
 /* The editor */
 .nt-editor { min-height: 160px; }
@@ -149,8 +153,6 @@ button.nt-head-icon:hover { background: var(--wash); }
 .nt-talks[data-flash] { animation: nt-talks-flash 1.2s ease-out; }
 @keyframes nt-talks-flash { from { background: var(--alf-soft); box-shadow: 0 0 0 8px var(--alf-soft); border-radius: 10px; } }
 .nt-link-row.nt-talk .nt-square { flex: none; margin: 0 2px; }
-.nt-link-row.nt-talk .nt-how { flex: none; display: grid; color: var(--muted); }
-.nt-talk .nt-how svg { width: 13px; height: 13px; }
 .nt-link-row.nt-talk .nt-ago { flex: none; padding-left: 8px; color: var(--muted); font-size: .75rem; }
 .nt-talk[aria-current="true"] .nt-talk-title { color: var(--alf); }
 .nt-talk-new { color: var(--muted); }

@@ -7,7 +7,6 @@ import type { StateResponse, ViewContext } from "@zirma/protocol";
 import { Automations } from "../views/automations/Automations.tsx";
 import { automationTitle, whenText } from "./automationText.ts";
 import { Chats, dailyConversations } from "../views/chats/Chats.tsx";
-import { Inbox } from "../views/inbox/Inbox.tsx";
 import { intlLocale, t } from "../i18n/index.ts";
 import { calendarPages } from "../pages/calendar/page.tsx";
 import { goalPages } from "../pages/goal/page.tsx";
@@ -17,7 +16,7 @@ import { notePages } from "../pages/note/page.tsx";
 import { todoPages } from "../pages/todo/page.tsx";
 import { sessionsOf } from "../views/dev/sessions.ts";
 import { Today } from "../views/today/Today.tsx";
-import { inboxItems, waitingCount } from "./inbox.ts";
+import { waitingCount } from "./inbox.ts";
 import { lazyPage } from "./lazyPage.tsx";
 import type { PageDef } from "./page.ts";
 import { todayModel, todaySummary } from "./today.ts";
@@ -38,35 +37,16 @@ const PAGES: PageDef[] = [
   // First, so it is where the app opens: what is next and where to go in (docs/design/today-and-inbox.md).
   {
     key: "core.today", get title() { return t("page.today"); }, icon: "home", k: "zirma", group: "today",
+    // What waits on the user is decided here now (docs/design/status-and-speech.md §6): its count is on this page.
+    badge: (_, state) => waitingCount(state),
+    badgeWaits: true,
     summary: (_, state) => todaySummary(state),
     topline: (state) => {
       const [y, m, d] = todayModel(state).date.split("-").map(Number);
       return new Date(y, m - 1, d).toLocaleDateString(intlLocale(), { month: "long", day: "numeric", weekday: "short" });
     },
     headline: (_, state) => todaySummary(state),
-    render: ({ state, name, go, openConversation, line }) => <Today state={state} name={name} go={go} onOpenConversation={openConversation} line={line} />,
-  },
-  {
-    key: "core.inbox", get title() { return t("page.inbox"); }, icon: "inbox", k: "warm", group: "work",
-    badge: (_, state) => waitingCount(state),
-    badgeWaits: true,
-    summary: (_, state) => {
-      const waiting = waitingCount(state), rest = inboxItems(state).length - waiting;
-      if (!waiting && !rest) return t("page.inbox.clear");
-      return waiting ? t("page.inbox.waiting", { n: waiting }) + (rest ? t("page.inbox.rest", { n: rest }) : "") : t("page.inbox.onlyRest", { n: rest });
-    },
-    headline: (_, state) => {
-      const waiting = waitingCount(state), rest = inboxItems(state).length - waiting;
-      if (waiting) return t("head.inbox.waiting", { n: waiting });
-      return rest ? t("head.inbox.results", { n: rest }) : t("head.inbox.clear");
-    },
-    suggestions: (_, state) => {
-      const waiting = waitingCount(state), any = inboxItems(state).length > 0;
-      return waiting ? ["sug.inbox.urgent", "sug.inbox.what"] : any ? ["sug.inbox.what"] : ["sug.inbox.today"];
-    },
-    render: ({ state, focus, onFocused, openConversation, line }) => (
-      <Inbox state={state} focus={focus} onFocused={onFocused} onOpenConversation={openConversation} line={line} />
-    ),
+    render: ({ state, name, go, openConversation, line, focus, onFocused }) => <Today state={state} name={name} go={go} onOpenConversation={openConversation} line={line} focus={focus} onFocused={onFocused} />,
   },
   ...calendarPages,
   ...todoPages,
@@ -127,9 +107,9 @@ export function settingsParts(state: StateResponse): SettingsParts {
 }
 export type SettingsParts = Partial<Record<string, NonNullable<PageDef["settings"]>>>;
 
-/** Which pages the user may take out of the sidebar: everything in the daily workspace but the Inbox (where Zirma's
- * questions wait). The Today page, coding and Settings stay. */
-export const canHide = (page: PageDef): boolean => (page.group === "work" || page.group === "modules") && page.key !== "core.inbox";
+/** Which pages the user may take out of the sidebar: everything in the daily workspace. The Today page (where what
+ * waits on the user is), coding and Settings stay. */
+export const canHide = (page: PageDef): boolean => page.group === "work" || page.group === "modules";
 
 /** The pages the sidebar and the dock list: the available ones the user has not hidden. A hidden page can still be
  * opened from a link to it. */

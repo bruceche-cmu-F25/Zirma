@@ -1,0 +1,86 @@
+{
+	"$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+	"files": {
+		"includes": [
+			"packages/*/src/**/*.{ts,tsx,js,mjs}",
+			"packages/*/test/**/*.{ts,tsx,js,mjs}",
+			"modules/*/src/**/*.{ts,tsx,js,mjs}",
+			"modules/*/test/**/*.{ts,tsx,js,mjs}",
+			"scripts/**/*.{ts,tsx,js,mjs}"
+		]
+	},
+	"formatter": {
+		"enabled": false
+	},
+	"assist": {
+		"enabled": false
+	},
+	"linter": {
+		"enabled": true,
+		"rules": {
+			"preset": "recommended",
+			"style": {
+				"noNonNullAssertion": "off",
+				"useTemplate": "off"
+			},
+			"suspicious": {
+				"noAssignInExpressions": "off",
+				"useIterableCallbackReturn": "off",
+				"noControlCharactersInRegex": "off",
+				"noShadowRestrictedNames": "warn",
+				"noArrayIndexKey": "warn",
+				"noImplicitAnyLet": "warn"
+			},
+			"correctness": {
+				"useExhaustiveDependencies": {
+					"level": "warn",
+					"options": {
+						"reportUnnecessaryDependencies": false,
+						"hooks": [
+							{
+								"name": "useClient",
+								"stableResult": true
+							},
+							{
+								"name": "useProblem",
+								"stableResult": [
+									1
+								]
+							},
+							{
+								"name": "useTransient",
+								"stableResult": [
+									1
+								]
+							},
+							{
+								"name": "useCopyFeedback",
+								"stableResult": [
+									1
+								]
+							}
+						]
+					}
+				},
+				"noVoidTypeReturn": "warn"
+			},
+			"performance": {
+				"useDomNodeTextContent": "warn"
+			},
+			"a11y": {
+				"useSemanticElements": "warn",
+				"noSvgWithoutTitle": "warn",
+				"noAutofocus": "warn",
+				"useAriaPropsSupportedByRole": "warn",
+				"noStaticElementInteractions": "warn",
+				"useKeyWithClickEvents": "warn",
+				"noNoninteractiveElementToInteractiveRole": "warn",
+				"useFocusableInteractive": "warn",
+				"noNoninteractiveTabindex": "warn",
+				"useValidAnchor": "warn",
+				"noLabelWithoutControl": "warn",
+				"noAriaHiddenOnFocusable": "warn"
+			}
+		}
+	}
+}

@@ -93,9 +93,9 @@ for (const locale of ["en", "zh"]) {
     await page.getByText("Run a half marathon").first().click().catch(() => {});
     await page.waitForTimeout(300);
     await shot("goals");
-    await page.goto(base + "/#p=core.inbox");
+    await page.goto(base + "/#p=core.today");
     await page.waitForTimeout(500);
-    await shot("inbox");
+    await shot("today");
 
     assert.deepEqual(errors, [], "no errors on any page");
   });

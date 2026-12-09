@@ -50,13 +50,14 @@
 .today-go { color: var(--alf); font-size: .8125rem; white-space: nowrap; text-decoration: none; }
 .today-go:hover { text-decoration: underline; text-underline-offset: 3px; }
 
-/* A waiting thing, open: the Inbox's own card under its row, without the heading the row already is. */
-.today-row[data-open] { background: var(--wash); border-radius: 10px 10px 0 0; }
-.today-decide { margin: 0 -10px 6px; padding: 4px 14px 16px 102px; border-radius: 0 0 10px 10px; background: var(--wash); }
-.today-lede .today-featured-detail { margin: 12px 0 0; padding: 16px; border-radius: 10px; }
-.today-decide .inbox-detail { width: 100%; margin: 0; gap: 12px; }
-.today-decide .inbox-detail-head { display: none; }
-.today-decide .inbox-summary { font-size: .875rem; }
+/* A waiting thing, or a result to read, opens over the page (status-and-speech.md §6): its card (Detail.tsx), with its
+   heading, in the pop-up card every page uses (styles.css .ev-edit). */
+.today-pop { width: min(560px, 100%); gap: 2px; padding-bottom: 18px; }
+.today-pop .ev-card-head { margin-bottom: -28px; }
+.today-pop .inbox-detail { width: 100%; margin: 0; gap: 14px; }
+.today-pop .inbox-detail-head { padding: 0 36px 12px 0; }
+.today-pop .inbox-detail h2 { font-size: 1.125rem; }
+.today-pop .inbox-summary { font-size: .875rem; }
 /* What a thing done here answered with. */
 .today-said { padding: 2px 0 6px; color: var(--copy); font-size: .8125rem; }
 .today-said[data-problem] { color: var(--now); }
@@ -100,5 +101,4 @@
   .today-text span { display: block; }
   .today-text b + span::before { content: none; }
   .today-go { grid-column: 3; justify-self: start; }
-  .today-decide { padding-left: 14px; }
 }

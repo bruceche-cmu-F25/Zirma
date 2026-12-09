@@ -12,7 +12,7 @@ export function useNarrowPage(page: RefObject<HTMLElement | null>): boolean {
     const observer = new ResizeObserver(([entry]) => setNarrow(entry.contentRect.width < NARROW));
     observer.observe(element);
     return () => observer.disconnect();
-  }, []);
+  }, [page]);
   return narrow;
 }
 
@@ -24,5 +24,5 @@ export function useFindKey(page: RefObject<HTMLElement | null>, field: RefObject
     };
     document.addEventListener("keydown", find);
     return () => document.removeEventListener("keydown", find);
-  }, []);
+  }, [page, field]);
 }

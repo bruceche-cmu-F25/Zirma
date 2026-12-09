@@ -163,7 +163,7 @@ export const WORLD_ROUTES = [
     method: "GET", path: "/api/models", access: "device",
     handle: async ({ home }) => json(200, { models: await home.models() } satisfies ModelsResponse),
   }),
-  // A window or the Mac's figure says what it sees, and anyone who may talk to Zirma may ask who is looking. None of
+  // A window or the Mac says what it sees, and anyone who may talk to Zirma may ask who is looking. None of
   // it is recorded: the home node only keeps the latest from each outlet (attention.ts).
   route({
     method: "GET", path: "/api/outlets", access: "device",
@@ -180,7 +180,7 @@ export const WORLD_ROUTES = [
   }),
   route<OutletReport>({
     method: "POST", path: "/api/outlets", access: "device",
-    body: { json: Type.Object({ client: Type.String({ pattern: OUTLET_CLIENT }), kind: Type.Union([Type.Literal("window"), Type.Literal("figure")]), attending: Type.Boolean(), idleMs: Type.Optional(Type.Number({ minimum: 0 })) }) },
+    body: { json: Type.Object({ client: Type.String({ pattern: OUTLET_CLIENT }), kind: Type.Union([Type.Literal("window"), Type.Literal("machine")]), attending: Type.Boolean(), idleMs: Type.Optional(Type.Number({ minimum: 0 })) }) },
     handle({ home, peer, body }) {
       // It is taken as coming from whoever sent it: a paired device, or this machine.
       const device = peer.local ? "home" : peer.device!.id;

@@ -9,6 +9,7 @@ import { useArchive } from "./useArchive.tsx";
 import { moduleOf, type PageDef } from "./pages.tsx";
 import type { Mode } from "./Topbar.tsx";
 import { storedNames, storeJson } from "../stored.ts";
+import { localTime } from "../time.ts";
 
 const CONNECTION = { connecting: "nav.connecting", live: "nav.live", reconnecting: "nav.reconnecting" } as const;
 const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
@@ -19,7 +20,7 @@ export function when(iso: string): string {
   const at = new Date(iso), now = new Date();
   const day = (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
   const days = Math.round((day(now) - day(at)) / 86_400_000);
-  if (days === 0) return `${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`;
+  if (days === 0) return localTime(at);
   if (days === 1) return t("nav.yesterday");
   return at.toLocaleDateString(intlLocale(), { month: "short", day: "numeric" });
 }
@@ -135,11 +136,16 @@ export function Nav({ state, pages, page, mode, session, onSession, onNewProject
 
       {daily && (
         <div className="nav-group nav-above">
-          {pages.filter((item) => item.group === "today").map((item) => (
-            <button type="button" key={item.key} className="nav-item" data-k={item.k} data-page={item.key} aria-current={page === item.key ? "page" : undefined} onClick={() => onPage(item.key)}>
-              <Icon name={item.icon} /><span className="label">{item.title}</span>
-            </button>
-          ))}
+          {pages.filter((item) => item.group === "today").map((item) => {
+            // What waits on the user is counted here (status-and-speech.md §6), as the dock does.
+            const count = item.badge?.(state.modules[moduleOf(item)], state);
+            return (
+              <button type="button" key={item.key} className="nav-item" data-k={item.k} data-page={item.key} aria-current={page === item.key ? "page" : undefined} onClick={() => onPage(item.key)}>
+                <Icon name={item.icon} /><span className="label">{item.title}</span>
+                {count ? <span className="count">{count}</span> : null}
+              </button>
+            );
+          })}
         </div>
       )}
 

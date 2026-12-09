@@ -116,9 +116,11 @@ v0.5，2026-11-28（v0.4 是 2026-11-25）。v0.5：加了 §2 第 8 步，合�
 
 ## 6. 自动检查（CI）
 
-`.github/workflows/ci.yml`：每个目标是 `zirma` 的 PR、每次推到 `zirma`，都在 macOS 上同时跑两样：`test` 跑 `npm ci`、`npm run typecheck`、`npm test`；`browser` 分成四份，四台 runner 各跑四分之一的 `packages/desktop/test/*.e2e.mjs`（Node 的 `--test-shard`），每台在无头 Chrome 里一个文件一个文件地跑（runner 只有三核，同时开几个 Chrome，看动画、等排版的测试会随机失败）。最后一步 `check` 汇总：两样都过了它才过，分支保护只认它。拆成四份以前浏览器测试一次要约 16 分钟，拆开后约 4 分钟。浏览器测试每个都起自己的临时 home node 或假的 `/api` 回答，不要模型 key，不开 Electron；runner 自带 Google Chrome。本地照样跑：`npm run build:ui` 后 `npm run test:e2e`。
+`.github/workflows/ci.yml`：每个目标是 `zirma` 的 PR、每次推到 `zirma`，都在 macOS 上同时跑两样：`test` 跑 `npm ci`、`npm run typecheck`、`npm test`；`browser` 分成四份，四台 runner 各跑四分之一的 `packages/desktop/test/*.e2e.mjs`（`scripts/e2e-part.ts`），每台在无头 Chrome 里一个文件一个文件地跑（runner 只有三核，同时开几个 Chrome，看动画、等排版的测试会随机失败）。这样还是偶尔会有一个文件无故失败，所以失败的文件自动再跑一次：第二次过了算过，但在这次运行上留一条 warning「Unsteady browser test」，说明那条测试该修稳；两次都失败才算失败。最后一步 `check` 汇总：两样都过了它才过，分支保护只认它。拆成四份以前浏览器测试一次要约 16 分钟，拆开后约 4 分钟。浏览器测试每个都起自己的临时 home node 或假的 `/api` 回答，不要模型 key，不开 Electron；runner 自带 Google Chrome。本地照样跑：`npm run build:ui` 后 `npm run test:e2e`。
 
-只改了 `docs/`、`prototype/` 或根目录 Markdown 文件的 PR 不跑这些：前面一步 `changes` 先看改了哪些文件，只有文档就让 `check` 跳过。GitHub 把跳过的必需检查算作通过，所以这种 PR 不用等。推到 `zirma` 的每一次都照样全跑。
+PR 只有碰到界面的组成部分才跑 `browser`：`packages/ui/`、`packages/desktop/`、`packages/words/`、`package.json` / `package-lock.json`、`.github/workflows/ci.yml` 或 `scripts/e2e-part.ts`。只改后端（`packages/core`、`packages/server`、`modules/` 等）的 PR 只跑 `test`，`check` 把跳过的 `browser` 算作通过。浏览器测试也会起一个临时 home node，所以后端改动有可能弄坏它们；这种情况在合并后推到 `zirma` 的那次全量运行里才看得到，看到了就马上修。
+
+只改了 `docs/`、`prototype/` 或根目录 Markdown 文件的 PR 什么都不跑：前面一步 `changes` 先看改了哪些文件，只有文档就让 `check` 跳过。GitHub 把跳过的必需检查算作通过，所以这种 PR 不用等。推到 `zirma` 的每一次都照样全跑。
 
 改了 `migrations.lock.json`（加了迁移）的 PR，`test` 第一步就看有没有 `reviewed` 标签，没有就失败，`check` 也就不过（§2 第 6 步）。贴上或撕掉标签都会让 CI 重跑一次。
 

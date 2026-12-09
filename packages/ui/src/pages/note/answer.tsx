@@ -61,6 +61,7 @@ export function useAnswer({ line, detail, editor, runs, proposals }: {
   latest.current = { answer, runs, line };
   const count = useRef(0);
   // The card's place in the editor: one element per answer, which the editor draws under the words.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: one host element per answer (its number)
   const host = useMemo(() => {
     if (!answer) return null;
     const element = document.createElement("div");
@@ -128,6 +129,7 @@ export function useAnswer({ line, detail, editor, runs, proposals }: {
 
   // After the first answer, the likely words in the bar are follow-ups (the cursor stays where it is: maybe the page).
   const first = answer ? answer.runs.length > 0 : false;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only when the first answer arrives; the rest is read from `latest`
   useEffect(() => {
     const a = latest.current.answer, key = latest.current.line?.about;
     if (a && first && key?.startsWith(`${ASKED}${a.page}:${a.n}:`)) attach(a, key);
@@ -136,6 +138,7 @@ export function useAnswer({ line, detail, editor, runs, proposals }: {
   // Asked nothing yet and taken out of the bar (Escape, ×): there is nothing to show under the words.
   const inBar = !!answer && !!line?.about?.startsWith(`${ASKED}${answer.page}:${answer.n}:`);
   const unasked = !!answer && !answer.runs.length && answer.kind === "ask";
+  // biome-ignore lint/correctness/useExhaustiveDependencies: closes when this turns true, on the answer as it is then
   useEffect(() => { if (unasked && !inBar) close(); }, [unasked, inBar]);
 
   // The card shows its turns' answers: the card over the bar stays down for them.
@@ -144,10 +147,12 @@ export function useAnswer({ line, detail, editor, runs, proposals }: {
   useEffect(() => () => latest.current.line?.show([]), []);
 
   // Another page: the answer was about words on the one left.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: closes when the page changes, on the answer as it is then
   useEffect(() => { if (latest.current.answer && latest.current.answer.page !== detail?.id) close(); }, [detail?.id]);
 
   // A change it proposed to the words shows where they are (Z3), with its reason: the card has nothing more to say.
   const proposed = !!answer && (proposals ?? []).some((proposal) => proposal.runId && answer.runs.includes(proposal.runId));
+  // biome-ignore lint/correctness/useExhaustiveDependencies: closes when this turns true, on the answer as it is then
   useEffect(() => { if (proposed) close(); }, [proposed]);
 
   const turns = useMemo(() => (answer?.runs ?? []).map((id) => (runs ?? []).find((run) => run.id === id)).filter((run): run is Run => !!run), [answer?.runs, runs]);

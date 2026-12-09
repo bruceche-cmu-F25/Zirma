@@ -1,6 +1,6 @@
 /** Reminders on the home node (docs/design/reminders.md §4): it gathers what each module gives the reminders (its
  * `reminders`: the calendar's events, the todos, the mail), asks the core's `planReminders` what to tell now, and
- * makes the notices; attention then takes them to wherever the user is (a window, the Mac's figure, the phone).
+ * makes the notices; attention then takes them to wherever the user is (a window, the Mac, the phone).
  *
  * It knows no module by name. Each module hands in its own things as plain data; whether an all-day event is a day
  * off is whichever module says so (the todo list, by the user's words).

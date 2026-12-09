@@ -9,7 +9,7 @@
  * writes nothing. The model cannot make a permit: the home node does, when the user asks.
  *
  * How to shape a page is the notes' writing guide (guide.ts). */
-import { isRunUnfinished, newId, recordDomainEvent, runState, type Migration, type World } from "@zirma/module-kit";
+import { ASSISTANT_ACTOR, isRunUnfinished, newId, recordDomainEvent, runState, type Migration, type World } from "@zirma/module-kit";
 import { flipHistory, indexOne, movePage, recordEdit } from "./domain.ts";
 import { inZirma, parentOf, safeName, type Library } from "./library.ts";
 import { parsePage, setProperty } from "./markdown/index.ts";
@@ -248,7 +248,7 @@ function putTidied(world: World, library: Library, permit: Permit, read: { text:
     if (!saved.ok && !saved.written) return { ok: false };
     world.tx(() => {
       indexOne(world, library, permit.page);
-      entry = recordEdit(world, permit.page, read.text, text, "alfred", TIDY_SUMMARY, { tidy: permit.id });
+      entry = recordEdit(world, permit.page, read.text, text, ASSISTANT_ACTOR, TIDY_SUMMARY, { tidy: permit.id });
     });
   }
   let page = permit.page, renamed: string | null = null;
@@ -256,7 +256,7 @@ function putTidied(world: World, library: Library, permit: Permit, read: { text:
   if (wanted && wanted.toLowerCase() !== titleOf(page).toLowerCase()) {
     try {
       const free = library.freeName(parentOf(page), wanted);
-      const moved = movePage(world, library, { id: page, title: titleOf(free), actor: "alfred" });
+      const moved = movePage(world, library, { id: page, title: titleOf(free), actor: ASSISTANT_ACTOR });
       if (moved.id !== page) {
         onMoved?.(page, moved.id);
         page = moved.id;
@@ -267,7 +267,7 @@ function putTidied(world: World, library: Library, permit: Permit, read: { text:
   const changed = !!entry || !!renamed;
   world.tx((db) => {
     db.prepare("UPDATE note_tidy SET state = 'done', page = ?, body = NULL, title = NULL, entry = ?, renamed = ?, changed = ?, at = ? WHERE id = ?").run(page, entry, renamed, changed ? 1 : 0, now(), permit.id);
-    recordDomainEvent(world, { kind: "note.tidied", subject: `note:${page}`, actor: "alfred", payload: { page, changed } });
+    recordDomainEvent(world, { kind: "note.tidied", subject: `note:${page}`, actor: ASSISTANT_ACTOR, payload: { page, changed } });
   });
   return { ok: true, page, changed };
 }
@@ -290,7 +290,7 @@ export function tidyWrite(world: World, library: Library, libraryId: string, run
     world.tx((db) => {
       db.prepare("UPDATE note_tidy SET state = 'held', body = ?, title = ?, altered = ?, source_problem = ?, at = ? WHERE id = ?")
         .run(body, title, altered, sourceProblem ? 1 : 0, now(), permit.id);
-      recordDomainEvent(world, { kind: "note.tidy_held", subject: `note:${permit.page}`, actor: "alfred", payload: { page: permit.page } });
+      recordDomainEvent(world, { kind: "note.tidy_held", subject: `note:${permit.page}`, actor: ASSISTANT_ACTOR, payload: { page: permit.page } });
     });
   };
   const changed = () => {

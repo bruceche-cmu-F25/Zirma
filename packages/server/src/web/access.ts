@@ -8,7 +8,7 @@
  */
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { SecretStore } from "@zirma/core";
+import { localDate, type SecretStore } from "@zirma/core";
 import { CONNECTOR_ID, connectorProvider, type ConnectorSearch } from "./connectors.ts";
 import { PROVIDERS, READERS, type ReaderProvider, type ReadPage, type SearchProvider, type SearchResult } from "./providers/index.ts";
 import { searxngAddress } from "./providers/searxng.ts";
@@ -57,7 +57,6 @@ export function siteOf(input: string): string | null {
   return HOST.test(host) ? host : null;
 }
 
-const localDay = (at: Date) => `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, "0")}-${String(at.getDate()).padStart(2, "0")}`;
 
 /** Where a model provider's API key comes from (engine-pi's ModelAccounts). */
 export interface ModelKeys {
@@ -67,6 +66,7 @@ export interface ModelKeys {
 export class WebAccess {
   readonly #dir: string;
   readonly #secrets: Pick<SecretStore, "get" | "set" | "delete">;
+  readonly #log: (message: string) => void;
   readonly #providers: readonly SearchProvider[];
   readonly #readers: readonly ReaderProvider[];
   /** Services that said their limit was reached, and on which day: they go last for the rest of that day. */
@@ -77,8 +77,9 @@ export class WebAccess {
    * API key comes back, never a subscription sign-in (docs/design/web.md §4.6). */
   readonly modelKeys: ModelKeys | null;
 
-  constructor(options: { dataDir: string; secrets: Pick<SecretStore, "get" | "set" | "delete">; providers?: readonly SearchProvider[]; readers?: readonly ReaderProvider[]; connectors?: ConnectorSearch; modelKeys?: ModelKeys }) {
+  constructor(options: { dataDir: string; secrets: Pick<SecretStore, "get" | "set" | "delete">; providers?: readonly SearchProvider[]; readers?: readonly ReaderProvider[]; connectors?: ConnectorSearch; modelKeys?: ModelKeys; log?: (message: string) => void }) {
     this.#dir = options.dataDir;
+    this.#log = options.log ?? ((message) => console.log(`[zirma] ${message}`));
     this.#secrets = options.secrets;
     this.#providers = options.providers ?? PROVIDERS;
     this.#readers = options.readers ?? READERS;
@@ -90,8 +91,8 @@ export class WebAccess {
   async secretFor(provider: SearchProvider): Promise<string | null> {
     if (CONNECTOR_ID.test(provider.id)) return null;
     if (provider.needs === "address") return this.config().addresses[provider.id] ?? null;
-    if (provider.needs === "model") return provider.modelProvider ? await this.modelKeys?.apiKey(provider.modelProvider).catch(() => null) ?? null : null;
-    return this.key(provider.id).catch(() => null);
+    if (provider.needs === "model") return provider.modelProvider ? await this.modelKeys?.apiKey(provider.modelProvider).catch(this.#unread(provider.id)) ?? null : null;
+    return this.key(provider.id).catch(this.#unread(provider.id));
   }
 
   /** The search services Zirma itself knows. */
@@ -214,6 +215,26 @@ export class WebAccess {
     return (await this.#secrets.get(this.#keyName(id))) ?? null;
   }
 
+  /** A key that could not be read (a locked keychain, a prompt said no) is not the same as none: it is said in the
+   * operator's log, and the service is passed over as one without a key would be. */
+  #unread(id: string): (error: unknown) => null {
+    return (error) => { this.#log(`web: the key for ${id} could not be read: ${error instanceof Error ? error.message : String(error)}`); return null; };
+  }
+
+  /** Whether a service has its key (for one that searches with a model's, whether Models has one), and whether it
+   * could not be read: Settings says that, not "no key yet". */
+  async keyState(service: { id: string; needs: string; modelProvider?: string }): Promise<{ has: boolean; unreadable: boolean }> {
+    try {
+      const value = service.needs === "model"
+        ? (service.modelProvider ? await this.modelKeys?.apiKey(service.modelProvider) : null)
+        : await this.key(service.id);
+      return { has: Boolean(value), unreadable: false };
+    } catch (error) {
+      this.#unread(service.id)(error);
+      return { has: false, unreadable: true };
+    }
+  }
+
   async setKey(id: string, key: string): Promise<void> {
     const name = this.#keyName(id);
     const value = key.trim();
@@ -243,7 +264,7 @@ export class WebAccess {
     return [...out.filter(({ provider }) => !this.limitedToday(provider.id)), ...out.filter(({ provider }) => this.limitedToday(provider.id))];
   }
 
-  markLimited(id: string, now = new Date()): void { this.#limited.set(id, localDay(now)); }
+  markLimited(id: string, now = new Date()): void { this.#limited.set(id, localDate(now)); }
   /** A paid service that already answered `DAILY_LIMIT` searches today. */
   overDailyLimit(provider: Pick<SearchProvider, "id" | "needs">, now = new Date()): boolean {
     return (provider.needs === "key" || provider.needs === "model") && (this.today(now)[provider.id] ?? 0) >= DAILY_LIMIT;
@@ -255,7 +276,7 @@ export class WebAccess {
       return !!provider && this.overDailyLimit(provider, now);
     });
   }
-  limitedToday(id: string, now = new Date()): boolean { return this.#limited.get(id) === localDay(now); }
+  limitedToday(id: string, now = new Date()): boolean { return this.#limited.get(id) === localDate(now); }
 
   /** The reading services, in order, each with its key if the user added one. */
   async readerOrder(): Promise<Array<{ reader: ReaderProvider; secret: string | null }>> {
@@ -263,7 +284,7 @@ export class WebAccess {
     for (const id of this.config().read) {
       const reader = this.#readers.find((candidate) => candidate.id === id);
       if (!reader) continue;
-      const secret = await this.key(id).catch(() => null);
+      const secret = await this.key(id).catch(this.#unread(id));
       if (reader.needs === "key" && !secret) continue;
       out.push({ reader, secret });
     }
@@ -283,7 +304,7 @@ export class WebAccess {
     if (entry.kind === "search" && entry.provider) {
       const counts = this.today(now);
       counts[entry.provider] = (counts[entry.provider] ?? 0) + 1;
-      try { this.#write("web-count.json", { day: localDay(now), counts }); } catch { /* as below */ }
+      try { this.#write("web-count.json", { day: localDate(now), counts }); } catch { /* as below */ }
     }
     const list = this.records();
     list.unshift({ at: now.toISOString(), ...entry, what: entry.what.slice(0, 300) });
@@ -300,7 +321,7 @@ export class WebAccess {
   /** How many searches each service answered today (local time). */
   today(now = new Date()): Record<string, number> {
     const saved = this.#read<{ day?: unknown; counts?: unknown }>("web-count.json", {});
-    if (saved.day !== localDay(now) || !saved.counts || typeof saved.counts !== "object") return {};
+    if (saved.day !== localDate(now) || !saved.counts || typeof saved.counts !== "object") return {};
     return Object.fromEntries(Object.entries(saved.counts as Record<string, unknown>).filter((entry): entry is [string, number] => typeof entry[1] === "number"));
   }
 

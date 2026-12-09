@@ -1,18 +1,16 @@
 /** Days on the todo page: dates as the home node writes them (`YYYY-MM-DD`, on its own calendar), and how they are
  * said. Weeks start on Monday. */
 import { t } from "../../i18n/index.ts";
+import { addDays, daysBetween, parseDay } from "../../time.ts";
 
-export const parse = (date: string) => { const [y, m, d] = date.split("-").map(Number); return new Date(y, m - 1, d); };
-export const iso = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-export function addDays(date: string, days: number): string { const next = parse(date); next.setDate(next.getDate() + days); return iso(next); }
-export const between = (from: string, to: string) => Math.round((parse(to).getTime() - parse(from).getTime()) / 864e5);
-export const weekdayOf = (date: string) => parse(date).getDay();
+export { addDays, parseDay as parse };
+
+export const between = daysBetween;
+export const weekdayOf = (date: string) => parseDay(date).getDay();
 export const md = (date: string) => `${Number(date.slice(5, 7))}/${Number(date.slice(8))}`;
 export const weekdayName = (date: string) => t("todo.weekdays").split(",")[weekdayOf(date)];
 /** Days from `today` to the Sunday that ends its week. */
 export const toSunday = (today: string) => (7 - weekdayOf(today)) % 7;
-/** An instant's hour on this device: "09:05". */
-export const hhmm = (instant: string) => { const at = new Date(instant); return `${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`; };
 /** An instant's minute of its day on this device. */
 export const minuteOf = (instant: string) => { const at = new Date(instant); return at.getHours() * 60 + at.getMinutes(); };
 

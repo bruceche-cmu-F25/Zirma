@@ -7,18 +7,15 @@ import { Explained, failureWhy, refusal } from "../failure.ts";
 import { intlLocale, t } from "../i18n/index.ts";
 import { calendarRefusal } from "./calendarRefusal.ts";
 import { weekday, type Reading } from "./read.ts";
+import { addDays, localDate, localTime, parseDay } from "../time.ts";
 
 /** How long an event lasts when the line gave no end. */
 const MINUTES = 60;
 
-const pad = (n: number) => String(n).padStart(2, "0");
-const parse = (day: string) => { const [y, m, d] = day.split("-").map(Number); return new Date(y, m - 1, d); };
-const ymd = (date: Date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
-const instant = (day: string, time: string) => { const date = parse(day); const [h, m] = time.split(":").map(Number); date.setHours(h, m); return date; };
-const clock = (date: Date) => `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+const instant = (day: string, time: string) => { const date = parseDay(day); const [h, m] = time.split(":").map(Number); date.setHours(h, m); return date; };
 
 /** This device's date: the day the user means by "today". */
-export const localToday = () => ymd(new Date());
+export const localToday = () => localDate(new Date());
 
 /** Where an event goes: the user's main calendar, as a proposal's would. */
 export interface Target { account: string; calendarId: string }
@@ -32,13 +29,13 @@ export function calendarTarget(snapshot: CalendarSnapshot | undefined): Target |
 
 function dayText(day: string, today: string): string {
   if (day === today) return t("todo.today");
-  if (day === ymd(new Date(parse(today).getFullYear(), parse(today).getMonth(), parse(today).getDate() + 1))) return t("todo.tomorrow");
-  return parse(day).toLocaleDateString(intlLocale(), { month: "short", day: "numeric", weekday: "short" });
+  if (day === addDays(today, 1)) return t("todo.tomorrow");
+  return parseDay(day).toLocaleDateString(intlLocale(), { month: "short", day: "numeric", weekday: "short" });
 }
 
 /** Other days to put a reading on, one tap each: today, tomorrow, Saturday, next Monday. */
 export function dayChoices(today: string): Array<{ day: string; label: string }> {
-  const tomorrow = ymd(new Date(parse(today).getFullYear(), parse(today).getMonth(), parse(today).getDate() + 1));
+  const tomorrow = addDays(today, 1);
   return [...new Set([today, tomorrow, weekday(today, 6, false), weekday(today, 1, true)])].map((day) => ({ day, label: dayText(day, today) }));
 }
 
@@ -56,7 +53,7 @@ export function whenText(item: Reading, kind: Reading["kind"], today: string): s
   if (kind === "event") {
     if (!item.start) return `${day} · ${t("todo.allDay")}`;
     const { start, end } = span(item, today);
-    return `${day} ${clock(start)}–${clock(end)}`;
+    return `${day} ${localTime(start)}–${localTime(end)}`;
   }
   const said = item.start ? `${day} ${item.start}` : day;
   return item.by ? t("take.by", { day: said }) : said;

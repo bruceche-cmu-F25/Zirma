@@ -8,12 +8,11 @@ import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { CORE_MIGRATIONS, openWorld, submitRun, withCoreContext, type World } from "@zirma/core";
+import { CORE_MIGRATIONS, listOpenProposals, openWorld, submitRun, withCoreContext, type World } from "@zirma/core";
 import { invokeOp, jobProfiles, moduleGuidance, runQuery, runTools } from "@zirma/module-kit";
-import {
-  askTidy, createNotesModule, guideFor, indexLibrary, isUntitled, listHistory, onlyAddress, openSuggestions, TIDY_PROFILE, tidyStarted, tidyStates, WRITING_GUIDE,
-  type AskTidy, type NotesSnapshot,
-} from "../src/index.ts";
+import { createNotesModule, indexLibrary, listHistory, tidyStates, type NotesSnapshot } from "../src/index.ts";
+import { askTidy, isUntitled, onlyAddress, TIDY_PROFILE, tidyStarted, type AskTidy } from "../src/tidy.ts";
+import { guideFor, WRITING_GUIDE } from "../src/guide.ts";
 import { SHOWN_BEFORE } from "../src/guide.ts";
 
 const PASTED = "周三和林晓对了一下发布\n林晓：文档周五前给\n我：周四把包打好\n结论：下周二发";
@@ -330,14 +329,15 @@ test("the devices' snapshot carries the open tidyings and whether there was ever
 });
 
 test("a tidied page can be suggested a place, and names nobody chose are told apart from the user's", () => {
-  const { write, press, tidy, tools, world, library } = setup();
+  const { write, press, tidy, tools, world } = setup();
   write("手冲", "周末在家冲咖啡。\n");
   write("无标题 2", "水温 92 度，粉水比 1:15\n");
   const { run } = press("无标题 2");
   tidy(run, { text: "- 水温 92 度\n- 粉水比 1:15\n", title: "V60 参数" });
   const said = tools.find((one) => one.name === "note_suggest_move")!.execute({ page: "V60 参数", under: "手冲", reason: "都是手冲的参数" }, new AbortController().signal) as string;
   assert.match(said, /Suggested moving/);
-  assert.equal(openSuggestions(world, library, "V60 参数").length, 1);
+  // A proposal, waiting quietly on the page (docs/design/notes-suggestions.md S2).
+  assert.deepEqual(listOpenProposals(world).map((one) => one.steps[0].input), [{ id: "V60 参数", parent: "手冲" }]);
   for (const name of ["无标题", "无标题 2", "Untitled", "untitled 12"]) assert.ok(isUntitled(name), name);
   for (const name of ["无标题的歌", "Untitled notes", "周三的会"]) assert.ok(!isUntitled(name), name);
 });

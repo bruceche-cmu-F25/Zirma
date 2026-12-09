@@ -43,6 +43,7 @@ export function Palette({ find, content, onAsk, onClose }: PaletteProps) {
 
   // Notes are searched on the home node (their words are not in the state): a moment after typing stops.
   const [notes, setNotes] = useState<FindItem[]>([]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: searched again when the words change, not at each render of the palette
   useEffect(() => {
     const q = query.trim();
     if (!q || !content.notes) { setNotes([]); return; }
@@ -50,7 +51,8 @@ export function Palette({ find, content, onAsk, onClose }: PaletteProps) {
     const timer = window.setTimeout(() => {
       api.query<Array<{ id: string; title: string; line: string }>>("note.search", { q, limit: 6 }).then((hits) => {
         if (!live || !Array.isArray(hits)) return;
-        setNotes(hits.map((hit) => ({ kind: "note", id: `note:${hit.id}`, label: hit.title, detail: hit.line || undefined, icon: "write", run: () => content.onOpen("note.list", hit.id) })));
+        // A goal's workbench is a page of the notes that is not listed among them (modules.ts `coverPages`).
+        setNotes(hits.filter((hit) => !content.covers?.has(hit.id)).map((hit) => ({ kind: "note", id: `note:${hit.id}`, label: hit.title, detail: hit.line || undefined, icon: "write", run: () => content.onOpen("note.list", hit.id) })));
       }, () => { if (live) setNotes([]); });
     }, 120);
     return () => { live = false; window.clearTimeout(timer); };

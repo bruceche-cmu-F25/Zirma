@@ -102,13 +102,15 @@ for (const locale of ["en", "zh"]) {
     assert.deepEqual(await tooWide(), [], "nothing wider than the window at 900px");
     await shot("w900");
 
-    // The Inbox: one notice for the three failed firings, saying so and why.
+    // Today: one result for the three failed firings, among what just finished, saying so and why
+    // (the Inbox page is gone: docs/design/status-and-speech.md §6).
     await page.setViewportSize({ width: 1280, height: 800 });
-    await page.goto("https://zirma.test/#p=core.inbox");
-    const row = page.locator(".inbox-list li").first();
+    await page.goto("https://zirma.test/#p=core.today");
+    await page.locator(".today-count").filter({ hasText: locale === "zh" ? /刚办完/ : /just finished/ }).click();
+    const row = page.locator(".today-more .today-row").first();
     await row.waitFor();
     assert.match(await row.innerText(), locale === "zh" ? /连着 3 期没做成。\s*还没有可用的模型/ : /Failed 3 times in a row\.\s*No model is available/);
-    await shot("inbox");
+    await shot("today");
 
     // A phone: the same two pages.
     await page.close();
@@ -121,9 +123,10 @@ for (const locale of ["en", "zh"]) {
     assert.equal(await overlaps(), 0, "no text on top of other text on a phone");
     assert.deepEqual(await tooWide(), [], "nothing wider than a phone's screen");
     await shot("phone");
-    await page.goto("https://zirma.test/#p=core.inbox");
-    await page.locator(".inbox-list, .inbox-pane").first().waitFor();
-    assert.deepEqual(await tooWide(), [], "nothing wider than a phone's screen in the Inbox");
-    await shot("inbox-phone");
+    await page.goto("https://zirma.test/#p=core.today");
+    await page.locator(".today-count").filter({ hasText: locale === "zh" ? /刚办完/ : /just finished/ }).click();
+    await page.locator(".today-more .today-row").first().waitFor();
+    assert.deepEqual(await tooWide(), [], "nothing wider than a phone's screen on Today");
+    await shot("today-phone");
   });
 }

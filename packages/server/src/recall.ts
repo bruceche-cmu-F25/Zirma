@@ -6,7 +6,7 @@
  * of the search (it is already in front of the run), and so are development sessions and the modules' background
  * work (core recall.ts).
  */
-import { assistantNameOf, coreContext, getRun, getSettings, readChat, searchChats, RECALL_LIMIT, type ChatPart, type ChatHit, type RunTool, type World } from "@zirma/core";
+import { assistantNameOf, coreContext, localStamp, getRun, getSettings, readChat, searchChats, RECALL_LIMIT, type ChatPart, type ChatHit, type RunTool, type World } from "@zirma/core";
 
 export interface RecallOptions {
   /** The run profiles whose turns are conversation: the everyday assistant's and the automations'. */
@@ -18,9 +18,7 @@ const SHOW = ["around", "earlier", "later"] as const;
 
 /** When a turn was, on the home node's clock: 2026-11-21 18:02. */
 function when(iso: string): string {
-  const at = new Date(iso);
-  const two = (value: number) => String(value).padStart(2, "0");
-  return `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())} ${two(at.getHours())}:${two(at.getMinutes())}`;
+  return localStamp(iso);
 }
 
 /** Nothing read back can close the fence it is in. */
