@@ -1999,8 +1999,6 @@ export const zh = {
   "notes.talks": "在这页上聊过",
   "notes.talks.jump": "{n} 段对话",
   "notes.talks.new": "新开一段",
-  "notes.talks.cited": "带上了这页",
-  "notes.talks.wrote": "写过这页",
   "notes.title": "标题",
   "notes.body": "正文",
   "notes.done": "完成",

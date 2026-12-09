@@ -2000,8 +2000,6 @@ export const en: Record<keyof typeof zh, string> = {
   "notes.talks": "Talked about on this page",
   "notes.talks.jump": "{n} {n|conversation|conversations}",
   "notes.talks.new": "Start a new one",
-  "notes.talks.cited": "Brought this page in",
-  "notes.talks.wrote": "Wrote on this page",
   "notes.title": "Title",
   "notes.body": "Page",
   "notes.done": "Done",

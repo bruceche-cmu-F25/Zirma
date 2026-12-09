@@ -1,4 +1,4 @@
-/** The conversations about the thing open on the page (docs/design/notes-agent.md §3.1), and which of them the
+/** The conversations that began on the thing open on the page (docs/design/notes-agent.md §3.1), and which of them the
  * panel holds when the page opens: the page's latest, while its last word is under two hours old; otherwise a new
  * one, with the latest offered. Any module's page with a thing open (ViewContext.open) has them; the core records
  * which conversation was asked from which page (core/src/refs.ts). */
@@ -54,9 +54,9 @@ export function usePageTalks({ context, conversations, selected, select, open, i
       return live ? [{ ...one, title: live.title, updatedAt: live.updatedAt }] : [];
     }).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   }, [found, key, conversations]);
-  // The one a question on the page goes on with: the newest begun or written here. One that only brought the page in
-  // is about other pages too, and one about pages the user chose (规整) is gone on with only on purpose.
-  const latest = list.find((one) => one.how !== "cited" && !isScoped(one.id)) ?? null;
+  // The one a question on the page goes on with: the newest begun here (the list has only those). One about pages the
+  // user chose (规整) is gone on with only on purpose.
+  const latest = list.find((one) => !isScoped(one.id)) ?? null;
 
   // Once each time a page opens, when its conversations are known.
   const decided = useRef<string | null>(null);

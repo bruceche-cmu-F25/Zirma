@@ -60,6 +60,58 @@ test("a conversation is about the pages its last message brought; a message with
   assert.deepEqual(ids(conversationsAbout(world, "note", "Course/L17")), [review], "asked with it open, then brought in: once");
 });
 
+test("a conversation is asked about the page it began on only: gone on with on another page, it is not that page's", (t) => {
+  const world = open(t);
+  const now = Date.UTC(2026, 11, 9, 9, 0, 0);
+  const began = ask(world, { open: "Course/L16", now });
+  ask(world, { open: "Course/L17", in: began, now: now + MINUTE });
+  ask(world, { open: "Course/L16", in: began, now: now + 2 * MINUTE });
+  assert.deepEqual(ids(conversationsAbout(world, "note", "Course/L16")), [began]);
+  assert.deepEqual(conversationsAbout(world, "note", "Course/L17"), []);
+  const at = world.db.prepare("SELECT at FROM core_conversation_refs WHERE conversation_id = ? AND how = 'asked'").all(began).map((row) => row.at);
+  assert.deepEqual(at, [new Date(now + 2 * MINUTE).toISOString()], "asked on its own page again: the time moves on");
+  // Begun where nothing was open: the first page it is asked on is its page.
+  const today = ask(world, { view: "core.today", now: now + 3 * MINUTE });
+  ask(world, { open: "Kafka", in: today, now: now + 4 * MINUTE });
+  assert.deepEqual(ids(conversationsAbout(world, "note", "Kafka")), [today]);
+});
+
+test("a page's own list is the conversations begun on it; one that only brought it in or wrote it is not", (t) => {
+  const world = open(t);
+  const now = Date.UTC(2026, 11, 9, 9, 0, 0);
+  const own = ask(world, { open: "Course/L17", now });
+  const review = ask(world, { open: "Course", pages: ["Course/L17"], now: now + MINUTE });
+  recordRef(world, { conversationId: review, module: "note", id: "Course/L17", how: "wrote", now: now + 2 * MINUTE });
+  assert.deepEqual(ids(conversationsAbout(world, "note", "Course/L17")), [review, own], "every way, for whoever asks");
+  assert.deepEqual(ids(conversationsAbout(world, "note", "Course/L17", { hows: ["asked"] })), [own]);
+  assert.deepEqual(conversationsAbout(world, "note", "Course/L17", { hows: [] }), []);
+});
+
+test("a world whose conversations were asked about every page they went to keeps only the first (core:41)", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "zirma-refs-41-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const path = join(dir, "world.db");
+  const before = openWorld(path, CORE_MIGRATIONS.filter((migration) => migration.id !== "core:41"));
+  const now = Date.UTC(2026, 11, 8, 9, 0, 0);
+  // As the code before wrote them: asked about each page a message came from.
+  const walked = ask(before, { open: "Course/L16", now });
+  ask(before, { open: "Course/L17", in: walked, now: now + MINUTE });
+  const renamed = ask(before, { open: "Old name", now: now + 2 * MINUTE });
+  ask(before, { open: "Course/L17", in: renamed, now: now + 3 * MINUTE });
+  const put = before.db.prepare("INSERT OR IGNORE INTO core_conversation_refs (conversation_id, ref, how, at) VALUES (?, ?, 'asked', ?)");
+  put.run(walked, "note:Course/L17", new Date(now + MINUTE).toISOString());
+  put.run(renamed, "note:Course/L17", new Date(now + 3 * MINUTE).toISOString());
+  // The page it began on was renamed since: its ref follows, the run's JSON keeps the old name.
+  followRefs(before, "note", { from: "Old name", to: "New name", under: false });
+  before.close();
+
+  const world = openWorld(path, CORE_MIGRATIONS);
+  t.after(() => world.close());
+  assert.deepEqual(ids(conversationsAbout(world, "note", "Course/L16")), [walked]);
+  assert.deepEqual(ids(conversationsAbout(world, "note", "Course/L17")), [renamed], "the walked one is L16's; the renamed one cannot be told, so it stays");
+  assert.deepEqual(ids(conversationsAbout(world, "note", "New name")), [renamed]);
+});
+
 test("what a conversation wrote counts first; archived conversations are left out", (t) => {
   const world = open(t);
   const now = Date.UTC(2026, 11, 3, 9, 0, 0);
@@ -77,7 +129,7 @@ test("a renamed page keeps its conversations, the pages under it too when they m
   const top = ask(world, { open: "Course", now });
   const below = ask(world, { open: "Course/L17", now: now + MINUTE });
   const both = ask(world, { open: "Big data", now: now + 2 * MINUTE });
-  ask(world, { open: "Course", in: both, now: now + 3 * MINUTE });
+  ask(world, { pages: ["Course"], in: both, now: now + 3 * MINUTE });
   const elsewhere = ask(world, { open: "Coursework", now: now + 4 * MINUTE });
 
   const move = { from: "Course", to: "Big data", under: true };
@@ -97,7 +149,8 @@ test("a world that had runs before the table finds them: asked from a page, and 
   const dir = mkdtempSync(join(tmpdir(), "zirma-refs-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const path = join(dir, "world.db");
-  const before = openWorld(path, CORE_MIGRATIONS.filter((migration) => migration.id !== "core:38"));
+  // core:41 tidies the table core:38 makes, so it waits for it too.
+  const before = openWorld(path, CORE_MIGRATIONS.filter((migration) => migration.id !== "core:38" && migration.id !== "core:41"));
   // Runs as the code of the time wrote them: the page they were asked from only in their JSON.
   const old = (id: string, minute: number, context: object) => {
     const at = new Date(Date.UTC(2026, 11, 1, 9, minute)).toISOString();

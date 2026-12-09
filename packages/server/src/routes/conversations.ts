@@ -36,13 +36,14 @@ export const CONVERSATION_ROUTES = [
     method: "POST", path: "/api/conversations", access: "dev", body: { json: ANY_OBJECT },
     handle: async (context) => json(201, await ask(context, "conversation.start")),
   }),
-  // The conversations about one of a module's things, a note page say (core refs.ts, docs/design/notes-agent.md §3.1).
+  // The conversations that began on one of a module's things, a note page say: its own list at the page's foot
+  // (core refs.ts, docs/design/notes-agent.md §3.1). Ones that only brought it in or wrote it are not listed there.
   route({
     method: "GET", path: "/api/refs", access: "device",
     handle({ home, query }) {
       const module = query.get("module") ?? "", id = query.get("id") ?? "";
       if (!/^[a-z][a-z0-9_-]{0,63}$/.test(module) || !id || id.length > 1000) throw new HttpError(400, "Invalid ref");
-      const answer: RefsResponse = { conversations: conversationsAbout(home.world, module, id) };
+      const answer: RefsResponse = { conversations: conversationsAbout(home.world, module, id, { hows: ["asked"] }) };
       return json(200, answer);
     },
   }),
