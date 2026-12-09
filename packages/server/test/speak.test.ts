@@ -103,7 +103,7 @@ test("voice settings: a patch changes only what it names, and bad values are ref
   const { home, server } = await start(speaker);
   try {
     let settings = updateSettings(home.world, { voice: { words: [" Zirma ", "useSpeech", "Zirma"] } });
-    assert.deepEqual(settings.voice, { speakFigure: true, muted: false, voice: null, rate: 1, words: ["Zirma", "useSpeech"] });
+    assert.deepEqual(settings.voice, { muted: false, voice: null, rate: 1, words: ["Zirma", "useSpeech"] });
     settings = updateSettings(home.world, { voice: { muted: true } });
     assert.deepEqual(settings.voice.words, ["Zirma", "useSpeech"]);
     assert.equal(settings.voice.muted, true);

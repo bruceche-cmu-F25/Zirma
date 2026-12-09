@@ -1,6 +1,7 @@
 # 注意力：一件事由谁、在哪、什么时候告诉你
 
 > 状态：v0.6（2026-11-19），**已批准**：第 7 节六条都按建议定下。A1–A5 已做完；A6（语音出口）2026-11-23 随 [voice.md](voice.md) 做了。
+> **2026-12-09**：Mac 桌面上的形象去掉了（[status-and-speech.md](status-and-speech.md) 第 3 节）。下文说「Mac 的形象」的地方，现在是这台 Mac 本身，用系统通知说；出口种类 `figure` 改名 `machine`，表和等待时间不变（`figureAfterMs` 改名 `machineAfterMs`）。
 > 依据：`packages/core/src/notices.ts`、`packages/core/src/presence.ts`、`packages/ui/src/App.tsx`（`useNotices`）、`packages/ui/src/shell/Says.tsx`、`packages/ui/src/presence/main.tsx`、`packages/desktop/src/main.ts`（`handleNotices`）、`packages/server/src/push.ts`；`docs/ARCHITECTURE.md` 第 5.3 节。
 > 标记：**【事实】** 读代码核实过（指批准时的代码）；**【建议】** 本方案的提案，已随批准生效；**【已定】** 第 7 节。
 

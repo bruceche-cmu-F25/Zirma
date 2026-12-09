@@ -251,7 +251,7 @@ test("an outlet's report is filed under the device it came from, and is not an e
       { client: "tab-1", kind: "window", attending: "yes" }, { client: "tab-1", kind: "window", attending: true, idleMs: -5 }]) {
       assert.equal((await ask(ingress, "/api/outlets", { headers: as, body })).status, 400, JSON.stringify(body));
     }
-    assert.equal((await ask(local, "/api/outlets", { body: { client: "mac", kind: "figure", attending: false, idleMs: 300_000 } })).status, 200);
+    assert.equal((await ask(local, "/api/outlets", { body: { client: "mac", kind: "machine", attending: false, idleMs: 300_000 } })).status, 200);
     assert.equal((await ask(ingress, "/api/outlets", { headers: as, body: { client: "tab-1", kind: "window", attending: true, idleMs: 2_000 } })).status, 200);
 
     // The home node now knows the phone is in the user's hand, and the Mac is not being used. Either side may ask.
@@ -259,7 +259,7 @@ test("an outlet's report is filed under the device it came from, and is not an e
       const { outlets } = reply.body as unknown as OutletsResponse;
       assert.deepEqual(outlets.map((outlet) => [outlet.client, outlet.kind, outlet.device, outlet.attending, outlet.idleSeconds]), [
         ["tab-1", "window", phone, true, 2],
-        ["mac", "figure", "home", false, 300],
+        ["mac", "machine", "home", false, 300],
       ]);
     }
     // What a device sees right now is not something that happened. That the user is here is: the phone in their

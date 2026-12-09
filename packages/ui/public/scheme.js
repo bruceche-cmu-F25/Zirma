@@ -1,6 +1,6 @@
 /* Sets light or dark on <html> (tokens.css reads data-scheme) before the first paint.
  * It follows the system unless this device chose one (src/scheme.ts keeps the choice in localStorage);
- * a choice made in another window of the same origin (the Mac app's presence window) arrives as a storage event.
+ * a choice made in another window or tab of the same origin arrives as a storage event.
  * A plain file, not inline: the home node's Content-Security-Policy allows only same-origin scripts. */
 (function () {
   // Before the renames this device kept its choices under "isocline." (and before that "alfred."): they move to

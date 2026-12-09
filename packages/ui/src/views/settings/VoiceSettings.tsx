@@ -122,13 +122,6 @@ export function VoiceSettings({ local, assistantName }: { local: boolean; assist
             onChange={(next) => setStatus((last) => (last ? { ...last, speak: { ...next, current: last.speak.current } } : last))} onError={setError} />
         ))}
         <div className="set-row">
-          <span className="set-name">{t("voice.settings.figure")}</span>
-          <span className="set-note">{t("voice.settings.figure.note")}</span>
-          <span className="set-end">
-            <Chips value={voice.speakFigure} onChange={(speakFigure) => void save({ speakFigure })} label={t("voice.settings.figure")} />
-          </span>
-        </div>
-        <div className="set-row">
           <span className="set-name">{t("voice.settings.mute")}</span>
           <span className="set-note">{t("voice.settings.mute.note")}</span>
           <span className="set-end">

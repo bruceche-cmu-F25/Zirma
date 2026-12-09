@@ -23,13 +23,13 @@ test("a notice nobody took is handed where the table says, when it says, once, a
   const attention = watchAttention({ world: w, reaches: () => [phone(sent)], policy });
   try {
     const left = make(w), taken = make(w);
-    claimNotice(w, taken.id, "mac.figure"); // a device takes this one while the table waits
+    claimNotice(w, taken.id, "mac.machine"); // a device takes this one while the table waits
     await wait(10);
     assert.deepEqual(sent, [], "not before the table's wait is over");
     await wait(120);
     assert.deepEqual(sent, [left.id]);
     assert.deepEqual(listEvents(w).events.filter((event) => event.kind === "notice.assigned").map((event) => [event.payload.noticeId, event.payload.to]),
-      [[taken.id, "mac.figure"], [left.id, "push"]]);
+      [[taken.id, "mac.machine"], [left.id, "push"]]);
     // Once it went out it was told, on the phone: nothing shows it again when a hold runs out, since there is none.
     const pushed = listNotices(w, { states: ["presented"] }).map((notice) => [notice.id, notice.claimedBy, notice.claimUntil]);
     assert.deepEqual(pushed, [[left.id, "push", null]]);
@@ -85,12 +85,12 @@ test("closed, it hands nothing on", async () => {
 test("the outlets that reported lately are known, the one used last first; one that goes quiet is forgotten", () => {
   const outlets = new Outlets();
   const t0 = Date.parse("2026-11-19T09:00:00.000Z");
-  outlets.report("home", { client: "mac", kind: "figure", attending: true, idleMs: 4_000 }, t0);
+  outlets.report("home", { client: "mac", kind: "machine", attending: true, idleMs: 4_000 }, t0);
   outlets.report("home", { client: "mac.window", kind: "window", attending: false, idleMs: 60_000 }, t0);
   outlets.report("d-phone", { client: "phone.tab", kind: "window", attending: true, idleMs: 500 }, t0 + 1_000);
   assert.deepEqual(outlets.list(t0 + 1_000).map((outlet) => [outlet.id, outlet.kind, outlet.device, outlet.attending, outlet.activeAt! - t0]), [
     ["phone.tab", "window", "d-phone", true, 500],
-    ["mac", "figure", "home", true, -4_000],
+    ["mac", "machine", "home", true, -4_000],
     ["mac.window", "window", "home", false, -60_000],
   ]);
   // What an outlet says next replaces what it said before.
@@ -106,8 +106,8 @@ test("the outlets that reported lately are known, the one used last first; one t
   assert.deepEqual(outlets.list(t0 + 30_000 + OUTLET_STALE_MS + 1), []);
 });
 
-/** Short waits all round: the figure after 30 ms, the phone after 40, and 60 ms for a device to show what it got. */
-const quick = { ...ATTENTION, figureAfterMs: 30, pushAfterMs: 40, presentWithinMs: 60 };
+/** Short waits all round: the Mac after 30 ms, the phone after 40, and 60 ms for a device to show what it got. */
+const quick = { ...ATTENTION, machineAfterMs: 30, pushAfterMs: 40, presentWithinMs: 60 };
 const handings = (w: World) => listEvents(w).events.filter((event) => event.kind === "notice.assigned").map((event) => event.payload.to);
 const only = (w: World) => listNotices(w, { states: ["pending", "claimed", "presented"] })[0];
 
@@ -119,7 +119,7 @@ test("a window the user is looking at is handed the notice at once and shows it;
   try {
     outlets.report("d-phone", { client: "phone.tab", kind: "window", attending: true, idleMs: 9_000 });
     outlets.report("home", { client: "mac.window", kind: "window", attending: true, idleMs: 200 });
-    outlets.report("home", { client: "mac", kind: "figure", attending: true, idleMs: 200 });
+    outlets.report("home", { client: "mac", kind: "machine", attending: true, idleMs: 200 });
     const made = make(w, "run_result");
     await wait(15);
     assert.deepEqual([only(w).state, only(w).claimedBy], ["claimed", "mac.window"], "of two windows in use, the one used last");
@@ -130,14 +130,14 @@ test("a window the user is looking at is handed the notice at once and shows it;
   } finally { attention.close(); w.close(); }
 });
 
-test("an outlet that does not show what it was handed is passed over: the window, then the figure, then the phone", async () => {
+test("an outlet that does not show what it was handed is passed over: the window, then the Mac, then the phone", async () => {
   const w = world();
   const outlets = new Outlets();
   const sent: string[] = [];
   const attention = watchAttention({ world: w, outlets, reaches: () => [phone(sent)], policy: quick });
   try {
     outlets.report("home", { client: "mac.window", kind: "window", attending: true, idleMs: 0 });
-    outlets.report("home", { client: "mac", kind: "figure", attending: true, idleMs: 0 });
+    outlets.report("home", { client: "mac", kind: "machine", attending: true, idleMs: 0 });
     const made = make(w);
     await wait(400);
     assert.deepEqual(handings(w), ["mac.window", "mac", "push"]);
@@ -227,7 +227,7 @@ test("a phone in the hand is being here: opening the Mac after that is not a ret
   const attention = watchAttention({ world: w, outlets, reaches: () => [], policy: quick, presence: { awayReturnMs: 100 } });
   try {
     const onPhone = () => outlets.report("d-phone", { client: "phone.tab", kind: "window", attending: true, idleMs: 0 });
-    const atMac = () => outlets.report("home", { client: "mac", kind: "figure", attending: true, idleMs: 0 });
+    const atMac = () => outlets.report("home", { client: "mac", kind: "machine", attending: true, idleMs: 0 });
     reportPresence(w, { clientId: "mac", kind: "active" });
     reportPresence(w, { clientId: "mac", kind: "away" }); // the Mac was locked,
     onPhone(); // and the phone picked up straight away
@@ -239,7 +239,7 @@ test("a phone in the hand is being here: opening the Mac after that is not a ret
     onPhone();
     atMac();
     assert.deepEqual(welcomesOf(w), [], "the user never left");
-    // Without the phone, the same time away from a locked Mac is a return, and the Mac's figure greets.
+    // Without the phone, the same time away from a locked Mac is a return, and the Mac greets.
     outlets.report("d-phone", { client: "phone.tab", kind: "window", attending: false });
     reportPresence(w, { clientId: "mac", kind: "away" });
     await wait(150);

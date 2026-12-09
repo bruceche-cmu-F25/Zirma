@@ -233,7 +233,7 @@ queued → running ⇄ waiting_permission / waiting_input
 
 【已实现】（2026-11-23，`docs/design/voice.md`）先做了一来一回的语音，不是通话：
 
-- **听**：设备只录音，主节点把话转成字（Qwen3-ASR 0.6B，跑在按需启动的工作子进程里，`packages/server/src/voice.ts`）。所有输入框都有麦克风；「快说」不用打开窗口，按热键或按住形象说一句，直接发给 Zirma。
+- **听**：设备只录音，主节点把话转成字（Qwen3-ASR 0.6B，跑在按需启动的工作子进程里，`packages/server/src/voice.ts`）。所有输入框都有麦克风；「快说」不用打开输入框，在手机上按住 Zirma 说一句，直接发给 Zirma（Mac 桌面上的形象和它的快说 2026-12-09 去掉了，`docs/design/status-and-speech.md` 第 3 节）。
 - **说**：也在主节点上做，设备只播放（`packages/server/src/speak.ts`）。默认用 Mac 自带的系统声音；用户可以换成网上的语音服务（用户自己的 key，念的字会经过那家服务），或者下载本机的 Qwen3-TTS 模型。
 - 什么时候开口、在哪台设备上开口，归注意力层管（5.3，`docs/design/attention.md` A6）。
 
@@ -327,7 +327,7 @@ interface EnginePort {
 
 **Mac App**
 
-- Electron 外壳，加载主节点托管的界面。和 macOS 相关的东西都关在这一层：形象小窗（置顶、可缩小）、菜单栏、主窗口（「今天」和各个工作区，见 `docs/design/workspace-architecture.md`）、开发会话旁的浏览器窗格、全局热键、系统通知、麦克风权限、空闲/锁屏/唤醒上报、开机启动。
+- Electron 外壳，加载主节点托管的界面。和 macOS 相关的东西都关在这一层：菜单栏、主窗口（「今天」和各个工作区，见 `docs/design/workspace-architecture.md`）、开发会话旁的浏览器窗格、全局热键、系统通知、麦克风权限、空闲/锁屏/唤醒上报、开机启动。
 - 选 Electron 的理由：主节点和 Pi 本来就是 Node；麦克风、WebRTC、置顶窗口成熟；界面和手机浏览器一样跑在 Chromium 系，少一套渲染差异。Tauri 仍要带一个 Node 子进程；原生 Swift 体验最好，但界面要和手机各写一套。
 
 **设备和配对**

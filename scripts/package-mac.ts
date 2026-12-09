@@ -94,7 +94,7 @@ for (const [key, value] of Object.entries({
   CFBundleShortVersionString: bundleVersion, CFBundleVersion: bundleVersion, CFBundleIconFile: `${name}.icns`, ZirmaCommit: commit,
   LSApplicationCategoryType: "public.app-category.productivity",
   // What macOS shows when Zirma first asks: the microphone is for dictation, and nothing else is used.
-  NSMicrophoneUsageDescription: "Zirma listens only while you hold its figure, press the talk shortcut or use a microphone button, to turn what you say into text.",
+  NSMicrophoneUsageDescription: "Zirma listens only while you use a microphone button, to turn what you say into text.",
 })) put(info, key, value);
 for (const key of ["ElectronAsarIntegrity", "NSCameraUsageDescription", "NSBluetoothPeripheralUsageDescription", "NSBluetoothAlwaysUsageDescription", "NSAudioCaptureUsageDescription"]) {
   try { plist(info, `Delete :${key}`); } catch { /* already gone */ }

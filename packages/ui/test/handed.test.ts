@@ -6,7 +6,7 @@ test("a window shows only what the home node handed to it, and never takes a not
   const me = "web-1";
   assert.equal(handed({ state: "claimed", claimedBy: me }, me), "show");
   assert.equal(handed({ state: "pending", claimedBy: null }, me), null, "nobody's yet: the home node decides who gets it");
-  assert.equal(handed({ state: "claimed", claimedBy: "mac-1" }, me), null, "the Mac's figure has it");
+  assert.equal(handed({ state: "claimed", claimedBy: "mac-1" }, me), null, "the Mac has it");
   assert.equal(handed({ state: "claimed", claimedBy: "push" }, me), null, "it went to the phone");
 });
 

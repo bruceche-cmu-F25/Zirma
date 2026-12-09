@@ -14,8 +14,7 @@
   Use: put data-theme="paper|graphite|mist|night" and data-scheme="light|dark" on any element.
 */
 
-/* ── Motion ── docs/design/style.md §9. One curve for the UI; the other two are the figure's, a body with weight.
-   Here rather than in styles.css because the Mac app's figure window (presence.css) loads only this file. */
+/* ── Motion ── docs/design/style.md §9. One curve for the UI; the other two are the figure's, a body with weight. */
 :root {
   --ease: cubic-bezier(.23, 1, .32, 1);           /* fast out, slow stop: everything that enters, leaves or changes */
   --ease-fall: cubic-bezier(.55, 0, .75, .2);     /* the figure sinking away, as if by weight; never on UI */

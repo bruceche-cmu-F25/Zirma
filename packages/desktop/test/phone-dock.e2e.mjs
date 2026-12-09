@@ -196,7 +196,7 @@ async function sampleMotion(page, selectors, seconds) {
   return seen;
 }
 
-test("Coding, dock and desktop figures vary at rest and yield to a real status or reduced motion", async (t) => {
+test("the Coding and dock figures vary at rest and yield to a real status or reduced motion", async (t) => {
   const browser = await chrome(t);
   const page = await browser.newPage({ viewport: { width: 402, height: 874 }, isMobile: true });
   const snapshot = await serveBuild(page);
@@ -235,16 +235,12 @@ test("Coding, dock and desktop figures vary at rest and yield to a real status o
   assert.deepEqual([...resting], ["rest"]);
 
   await page.emulateMedia({ reducedMotion: "no-preference" });
-  await page.goto("https://alfred.test/presence.html");
-  const presence = ".figure svg";
-  await page.locator(presence + "[data-state]").waitFor();
-  const [large] = await sampleMotion(page, [presence], 48);
-  for (const pose of ["ponder", "flow", "unfold"]) assert.ok(large.has(pose), "desktop figure shows " + pose);
+  // A real status wins over the resting moves: the dock's figure works while a run runs, and shows a notice.
   async function checkStatus(expected) {
     await page.evaluate(() => window.fixtureEvents.dispatchEvent(new Event("open")));
-    await page.clock.fastForward(200);
-    await page.locator(presence + `[data-state="${expected}"]`).waitFor();
-    const [poses] = await sampleMotion(page, [presence], 12);
+    await page.clock.fastForward(400);
+    await page.locator(dock + `[data-state="${expected}"]`).waitFor();
+    const [poses] = await sampleMotion(page, [dock], 12);
     assert.deepEqual([...poses], [expected]);
   }
   snapshot.runs = [{ state: "running" }];
