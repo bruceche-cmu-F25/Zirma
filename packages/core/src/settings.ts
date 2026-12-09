@@ -73,10 +73,7 @@ export const assistantNameOf = (settings: Pick<UserSettings, "assistantName">): 
   settings.assistantName ?? DEFAULT_ASSISTANT_NAME;
 export interface PageLayout { order: string[]; hidden: string[] }
 export interface VoiceSettings {
-  /** The Mac's figure reads out what it says (the welcome, a result, a question). Replies to quick talk are always
-   * read out, unless muted. */
-  speakFigure: boolean;
-  /** For now: Zirma says nothing out loud anywhere, only shows. */
+  /** For now: Zirma says nothing out loud anywhere, only shows. Replies to quick talk are read out unless muted. */
   muted: boolean;
   /** `system:<name>`, `model:<name>` or `elevenlabs|inworld|boson:<voice id>`; null: the default for the language. */
   voice: string | null;
@@ -86,7 +83,10 @@ export interface VoiceSettings {
   words: string[];
 }
 export const MAX_VOICE_WORDS = 40;
-const VOICE_DEFAULTS: VoiceSettings = { speakFigure: true, muted: false, voice: null, rate: 1, words: [] };
+const VOICE_DEFAULTS: VoiceSettings = { muted: false, voice: null, rate: 1, words: [] };
+/** Voice settings no longer kept, which a world's stored settings or an older device may still carry: passed over.
+ * `speakFigure` was for the Mac's figure, taken away 2026-12-09 (docs/design/status-and-speech.md §3). */
+const RETIRED_VOICE = new Set(["speakFigure"]);
 
 export class SettingsError extends Error {
   override name = "SettingsError";
@@ -228,14 +228,12 @@ function reminderSettings(input: unknown): ReminderSettings {
 function voiceSettings(input: unknown): VoiceSettings {
   if (!input || typeof input !== "object" || Array.isArray(input)) throw new SettingsError("voice is an object");
   const value = input as Record<string, unknown>;
-  const unknown = Object.keys(value).filter((key) => !(key in VOICE_DEFAULTS));
+  const unknown = Object.keys(value).filter((key) => !(key in VOICE_DEFAULTS) && !RETIRED_VOICE.has(key));
   if (unknown.length) throw new SettingsError(`Unknown voice setting: ${unknown.join(", ")}`);
   const out: VoiceSettings = { ...VOICE_DEFAULTS };
-  for (const key of ["speakFigure", "muted"] as const) {
-    if (key in value) {
-      if (typeof value[key] !== "boolean") throw new SettingsError(`voice.${key} is true or false`);
-      out[key] = value[key] as boolean;
-    }
+  if ("muted" in value) {
+    if (typeof value.muted !== "boolean") throw new SettingsError("voice.muted is true or false");
+    out.muted = value.muted;
   }
   if ("voice" in value) {
     if (value.voice !== null && (typeof value.voice !== "string" || !VOICE_ID.test(value.voice))) throw new SettingsError("voice.voice is system:<name>, model:<name> or <service>:<voice id>, or null");

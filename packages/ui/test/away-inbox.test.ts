@@ -14,7 +14,7 @@ const start = Date.UTC(2026, 10, 20, 7);
 const minute = 60_000;
 const active = { clientId: "mac", kind: "active" } as const;
 
-test("a brief Zirma told is one dated, directly readable edition on Today; the welcome back is no item (the figure says it)", () => {
+test("a brief Zirma told is one dated, directly readable edition on Today; the welcome back is no item (it is said where the user is)", () => {
   setLocale("en");
   const w = openWorld(":memory:", CORE_MIGRATIONS);
   ensureTemplates(w, start);
@@ -45,7 +45,7 @@ test("a brief Zirma told is one dated, directly readable edition on Today; the w
   const mine = state();
   mine.automations = [{ ...brief, template: null, name: "Weekly review", goal: "Review my week" }];
   assert.equal(inboxItems(mine)[0].edition?.sections, true, "any automation can be shown in sections");
-  // The welcome back is said by the figure (docs/design/status-and-speech.md §3), not listed: only the brief is an item.
+  // The welcome back is said where the user is (a window, or a notification on the Mac), not listed: only the brief is an item.
   assert.ok(state().notices.some((notice) => notice.id === welcome.id));
   assert.deepEqual(inboxItems(state()).map((item) => item.notice?.kind), ["run_result"]);
   acknowledgeNotice(w, welcome.id, { now });

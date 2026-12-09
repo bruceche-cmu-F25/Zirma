@@ -1,21 +1,13 @@
-/** The Mac app's windows: the main window with its browser pane, and the figure's window; showing and hiding them,
- * and answering the home node's requests only this app can answer (what is in the browser pane). */
+/** The Mac app's window: the main window with its browser pane; showing and hiding it, and answering the home node's requests only this app can answer (what is in the browser pane). */
 import { BrowserWindow, nativeTheme } from "electron";
 import { itemUrl, pageUrl } from "@zirma/words/notice";
 import { BrowserPane } from "./browser.ts";
-import { savedPlace } from "./figure.ts";
 import { installTextMenu } from "./text-menu.ts";
-import { client, logged, openExternal, preload, PRESENCE_SIZE, sameOrigin, screenLocked, state } from "./state.ts";
+import { client, logged, openExternal, preload, sameOrigin, screenLocked, state } from "./state.ts";
 
-function windowArgs(role: "main" | "presence"): string[] {
-  return [
-    `--alfred-device=${encodeURIComponent(role === "main" ? `${state.device}.window` : `${state.device}.figure`)}`,
-    `--alfred-role=${role}`,
-  ];
-}
-
-const webPreferences = (role: "main" | "presence") => ({
-  preload, sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false, additionalArguments: windowArgs(role),
+const webPreferences = () => ({
+  preload, sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false,
+  additionalArguments: [`--alfred-device=${encodeURIComponent(`${state.device}.window`)}`],
 });
 
 /** Tells the main window's page whether the user is looking at it. The page cannot reliably tell it was hidden, and
@@ -31,7 +23,7 @@ function createMain(path = "/"): BrowserWindow {
     width: 1120, height: 760, minWidth: 720, minHeight: 480, show: false, title: "Zirma",
     titleBarStyle: "hiddenInset", trafficLightPosition: { x: 18, y: 19 }, // centred in the 52 px top bar (styles.css --top-h)
     backgroundColor: nativeTheme.shouldUseDarkColors ? "#171613" : "#fcf9f6", // the paper theme's page colour (tokens.css)
-    webPreferences: webPreferences("main"),
+    webPreferences: webPreferences(),
   });
   installTextMenu(window, window.webContents);
   window.on("close", (event) => {
@@ -56,28 +48,6 @@ function createMain(path = "/"): BrowserWindow {
   // A page that reloads (or leaves the session) no longer holds a place for the pane.
   window.webContents.on("did-start-navigation", (_event, _url, inPage, mainFrame) => { if (mainFrame && !inPage) state.pane?.hide(); });
   void window.loadURL(`${client.base}${path}`);
-  return window;
-}
-
-export function createPresence(): BrowserWindow {
-  state.figurePlace = savedPlace();
-  const window = new BrowserWindow({
-    ...PRESENCE_SIZE,
-    x: state.figurePlace.x,
-    y: state.figurePlace.y,
-    frame: false, transparent: true, resizable: false, movable: false, minimizable: false, maximizable: false, fullscreenable: false,
-    alwaysOnTop: true, skipTaskbar: true, focusable: false, hasShadow: false, show: false, title: "Zirma",
-    webPreferences: webPreferences("presence"),
-  });
-  window.setAlwaysOnTop(true, "floating");
-  window.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
-  // Clicks pass through the transparent parts; the page says when the pointer is on the figure.
-  window.setIgnoreMouseEvents(true, { forward: true });
-  window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
-  window.webContents.on("will-navigate", (event) => event.preventDefault());
-  window.once("ready-to-show", () => { if (state.settings.showFigure) window.showInactive(); });
-  window.webContents.on("did-finish-load", () => { if (state.figurePlace) window.webContents.send("presence-side", { h: state.figurePlace.h, v: state.figurePlace.v }); });
-  void window.loadURL(`${client.base}/presence.html`);
   return window;
 }
 

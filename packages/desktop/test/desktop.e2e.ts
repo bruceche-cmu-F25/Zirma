@@ -58,20 +58,15 @@ async function launch(): Promise<ElectronApplication> {
     timeout: 60_000,
   });
 }
-async function windows(app: ElectronApplication): Promise<{ main: Page; figure: Page }> {
-  return waitFor("both windows", async () => {
-    const pages = app.windows();
-    const figure = pages.find((page) => page.url().endsWith("/presence.html"));
-    const main = pages.find((page) => page.url() === `${base}/`);
-    return figure && main ? { main, figure } : null;
-  });
+async function mainWindow(app: ElectronApplication): Promise<Page> {
+  return waitFor("the main window", async () => app.windows().find((page) => page.url() === `${base}/`) ?? null);
 }
 
 let app: ElectronApplication | null = null;
 try {
   step("First open: the app installs the home node under launchd and starts it");
   app = await launch();
-  const { main, figure } = await windows(app);
+  const main = await mainWindow(app);
   // The app tells the home node how long the Mac has been left untouched, and a result is only said to someone who
   // is here (attention.md). Nobody touches the Mac during this run, so here it always answers: just now.
   await app.evaluate(({ powerMonitor }) => {
@@ -86,34 +81,22 @@ try {
     body: JSON.stringify({ requestId: crypto.randomUUID(), patch: { firstRunAt: new Date().toISOString() } }) });
   // Somewhere to talk to Zirma is up: the bar under the page, or the panel's own field if it was left open.
   await main.waitForSelector(".ask-form textarea, .composer textarea");
-  // The figure is drawn (its first lines are often ones that are not shown in this state).
-  await figure.waitForSelector(".figure svg line", { state: "attached" });
   await main.screenshot({ path: join(shots, "main.png") });
-  await figure.screenshot({ path: join(shots, "figure.png") });
-  ok("main window and the figure window are up");
+  // No figure on the desktop (status-and-speech.md §3, 2026-12-09): the main window is the app's only window.
+  assert.equal(app.windows().length, 1, "one window");
+  ok("the main window is up, and it is the only one");
 
-  step("The figure window is always on top and lets clicks through");
-  const figureFlags = await app.evaluate(({ BrowserWindow }) => {
-    const window = BrowserWindow.getAllWindows().find((candidate) => candidate.webContents.getURL().endsWith("/presence.html"))!;
-    return { onTop: window.isAlwaysOnTop(), focusable: window.isFocusable(), visible: window.isVisible() };
-  });
-  assert.deepEqual(figureFlags, { onTop: true, focusable: false, visible: true });
-  ok("always on top, never takes focus, visible");
-
-  step("Locking the screen and coming back greets once, in the figure");
+  step("Locking the screen and coming back greets once, as a notification");
   await sleep(500);
   await app.evaluate(({ powerMonitor }) => powerMonitor.emit("lock-screen"));
   await sleep(3500); // longer than ZIRMA_AWAY_MINUTES (3 s)
   await app.evaluate(({ powerMonitor }) => powerMonitor.emit("unlock-screen"));
-  const card = await figure.waitForSelector(".speech .speech-foot.shown", { timeout: 10_000 }).then(() => figure.$(".speech"));
-  ok(`the figure says: ${(await card!.innerText()).replace(/\s+/g, " ")}`);
-  await figure.screenshot({ path: join(shots, "figure-welcome.png") });
+  await waitFor("the welcome", async () => world((db) => db.prepare("SELECT 1 FROM core_notices WHERE kind = 'welcome' AND state != 'pending'").get()) ?? null, 10_000);
   // A second unlock, a heartbeat: nobody is greeted again.
   await app.evaluate(({ powerMonitor }) => powerMonitor.emit("unlock-screen"));
   await sleep(1500);
   const welcomes = world((db) => db.prepare("SELECT state, claimed_by FROM core_notices WHERE kind = 'welcome'").all());
   assert.equal(welcomes.length, 1, "exactly one welcome");
-  // Shown, and perhaps already put away by the figure.
   assert.ok(["presented", "acknowledged"].includes(String(welcomes[0].state)), `the welcome was shown (${welcomes[0].state})`);
   assert.match(String(welcomes[0].claimed_by), /^mac-/);
   ok("one welcome, presented by this Mac");
@@ -145,7 +128,7 @@ try {
 
   step("Opening the app again finds the running node instead of starting another");
   app = await launch();
-  await windows(app);
+  await mainWindow(app);
   const agents = execFileSync("/bin/sh", ["-c", `pgrep -f "cli.ts serve --port ${PORT}" | wc -l`], { encoding: "utf8" }).trim();
   assert.equal(agents, "1", "one home node process");
   ok("one home node, reused");

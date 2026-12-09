@@ -16,22 +16,11 @@ function listen(channel, handler) {
 
 contextBridge.exposeInMainWorld("alfredDesktop", {
   deviceId: arg("device"),
-  role: arg("role"),
   onFocusRun: (listener) => listen("focus-run", (_event, runId) => listener(String(runId))),
   onFocusComposer: (listener) => listen("focus-composer", () => listener()),
   onPrint: (listener) => listen("print", () => listener()),
   onAttention: (listener) => listen("attention", (_event, attending) => listener(Boolean(attending))),
   onFullScreen: (listener) => listen("full-screen", (_event, full) => listener(Boolean(full))),
-  onSay: (listener) => listen("say", (_event, notices, visiting) => listener(Array.isArray(notices) ? notices : [], Boolean(visiting))),
-  toggleMain: () => ipcRenderer.send("toggle-main"),
-  openMain: (runId) => ipcRenderer.send("open-main", typeof runId === "string" ? runId : null),
-  setInteractive: (interactive) => ipcRenderer.send("set-interactive", Boolean(interactive)),
-  noticeDone: (noticeId, outcome) => ipcRenderer.send("notice-done", String(noticeId), String(outcome)),
-  settle: () => ipcRenderer.send("presence-settle"),
-  onSide: (listener) => listen("presence-side", (_event, side) => listener({ h: side?.h === "left" ? "left" : "right", v: side?.v === "top" ? "top" : "bottom" })),
-  dragFigure: (phase) => ipcRenderer.send("presence-drag", String(phase)),
-  figureMenu: () => ipcRenderer.send("presence-menu"),
-  onQuickTalk: (listener) => listen("quick-talk", (_event, visiting) => listener(Boolean(visiting))),
   /** Main window: the system's folder picker; resolves with the chosen folder's path, or null. */
   pickFolder: () => ipcRenderer.invoke("pick-folder"),
   /** Main window: the browser pane, laid over the rectangle the page gives (in the page's own pixels). */

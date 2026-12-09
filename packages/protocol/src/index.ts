@@ -48,7 +48,7 @@
  *   POST /api/proposals/:id/revise          ReviseRequest -> ProposalResponse (supersedes it; a new run in its conversation revises it)
  *   POST /api/settings                      SettingsRequest -> UserSettings (preferences that are not secrets; replays by request id)
  *   POST /api/presence                      PresenceRequest -> PresenceResponse
- *   POST /api/outlets                       OutletReport -> {} (a window or the Mac's figure says what it sees; not recorded)
+ *   POST /api/outlets                       OutletReport -> {} (a window or the Mac says what it sees; not recorded)
  *   GET  /api/outlets                       OutletsResponse (which outlets have reported lately, and from which device)
  *   POST /api/projects                      AddProjectRequest -> Project (only on the home node's machine)
  *   GET  /api/projects/new                  NewProjectDefaults (only on the home node's machine)
@@ -367,13 +367,13 @@ export interface Notice {
 }
 
 /** What a place that can tell the user something says about itself (docs/design/attention.md): a window of the
- * app, or the Mac's always-there figure. Sent when it changes and every half minute while someone is looking;
- * the home node keeps the latest in memory and forgets an outlet that stops reporting. */
+ * app, or the Mac itself (its system notifications). Sent when it changes and every half minute while someone is
+ * looking; the home node keeps the latest in memory and forgets an outlet that stops reporting. */
 export interface OutletReport {
   /** The name this outlet is handed notices under (a notice's `claimedBy`, and the `client` it says `present` with). */
   client: string;
-  kind: "window" | "figure";
-  /** A window: on screen and focused. The figure: its machine is awake and unlocked. */
+  kind: "window" | "machine";
+  /** A window: on screen and focused. A machine: it is awake and unlocked. */
   attending: boolean;
   /** How long since the user last did something there (in the window; on the machine), in milliseconds. Whether
    * that still counts as being there is the home node's to say (core attention.ts). */
@@ -381,7 +381,7 @@ export interface OutletReport {
 }
 export interface OutletInfo {
   client: string;
-  kind: "window" | "figure";
+  kind: "window" | "machine";
   /** The paired device it reported from; `home` for the home node's own machine. */
   device: string;
   attending: boolean;
@@ -446,9 +446,7 @@ export interface ReminderItem {
   area?: string;
 }
 export interface VoiceSettings {
-  /** The Mac's figure reads out what it says. Replies to quick talk are always read out, unless muted. */
-  speakFigure: boolean;
-  /** For now, nothing is said out loud anywhere. */
+  /** For now, nothing is said out loud anywhere. Replies to quick talk are read out unless muted. */
   muted: boolean;
   /** `system:<name>` or `model:<name>`; null: the default for the language. */
   voice: string | null;

@@ -65,7 +65,7 @@ export interface Home {
   owner: string;
   /** What runs are writing right now (not recorded). Emits `update` with a LiveUpdate. */
   live: EventEmitter<{ update: [LiveUpdate] }>;
-  /** The windows and figures that have reported lately, and whether the user is looking there (not recorded).
+  /** The windows and Macs that have reported lately, and whether the user is looking there (not recorded).
    * The home node hands each notice to one of them, or to a reach, as the attention table says (attention.ts). */
   outlets: Outlets;
   /** Adds outlets the home node tells the user through by itself (the phones' push notifications). */

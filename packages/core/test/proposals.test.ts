@@ -155,7 +155,7 @@ test("a proposal nobody decided in a week expires by itself, and its notice goes
 
 /** The voice settings a node starts with. */
 const REMINDERS = { events: { on: true, beforeMin: 10 }, todos: { on: true, beforeMin: 60 }, mail: { senders: [], important: false, since: null } };
-const VOICE = { speakFigure: true, muted: false, voice: null, rate: 1, words: [] };
+const VOICE = { muted: false, voice: null, rate: 1, words: [] };
 
 test("settings: the language is set once, audited, and checked", () => {
   const w = world();

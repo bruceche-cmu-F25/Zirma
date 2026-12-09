@@ -4,10 +4,9 @@ import { existsSync } from "node:fs";
 import type { StateResponse } from "@zirma/protocol";
 import { assistantNameFor, setAssistant } from "@zirma/words/dict";
 import { restartHomeNode } from "./home-node.ts";
-import { quickTalk } from "./figure.ts";
 import { restartZirma, toggleHomeNode, updateInstalledApp } from "./node.ts";
 import { setMuted } from "./notices.ts";
-import { client, config, HOTKEY, saveSettings, say, state, TALK_HOTKEY } from "./state.ts";
+import { client, config, HOTKEY, say, state } from "./state.ts";
 import { updateText } from "./update-app.ts";
 import { showMain } from "./windows.ts";
 
@@ -22,14 +21,6 @@ export function updateTray(): void {
   const items: MenuItemConstructorOptions[] = [
     { label: statusLabel(), enabled: false },
     { label: say("mac.open"), accelerator: HOTKEY, click: () => showMain({ composer: true }) },
-    { label: say("mac.talk"), accelerator: TALK_HOTKEY, click: () => quickTalk() },
-    {
-      label: say("mac.showFigure"), type: "checkbox", checked: state.settings.showFigure, click: (item) => {
-        state.settings.showFigure = item.checked;
-        saveSettings();
-        if (item.checked) state.presence?.showInactive(); else state.presence?.hide();
-      },
-    },
     { label: say("mac.mute"), type: "checkbox", checked: state.muted, click: (item) => setMuted(item.checked) },
     { type: "separator" },
     {

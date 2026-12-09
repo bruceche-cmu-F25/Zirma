@@ -1,40 +1,13 @@
 /** What the app's own pages may ask of it (preload.cjs): each request is taken only from a page of the home node,
- * and the figure's and the browser pane's only from their own window. */
+ * and the browser pane's only from the main window. */
 import { dialog, ipcMain, type IpcMainEvent } from "electron";
-import { dragFigure, figureMenu } from "./figure.ts";
-import { noticeDone } from "./notices.ts";
 import { sameOrigin, say, state } from "./state.ts";
-import { showMain, toggleMain } from "./windows.ts";
 
 function fromOurPages(event: IpcMainEvent): boolean {
   return sameOrigin(event.senderFrame?.url ?? "");
 }
 
 export function wireIpc(): void {
-  ipcMain.on("toggle-main", (event) => { if (fromOurPages(event)) toggleMain(); });
-  ipcMain.on("open-main", (event, runId: unknown) => {
-    if (fromOurPages(event)) showMain(typeof runId === "string" && runId ? { runId } : {});
-  });
-  ipcMain.on("set-interactive", (event, interactive: unknown) => {
-    const { presence } = state;
-    if (!fromOurPages(event) || !presence || event.sender !== presence.webContents) return;
-    presence.setIgnoreMouseEvents(!interactive, { forward: true });
-  });
-  ipcMain.on("notice-done", (event, noticeId: unknown, outcome: unknown) => {
-    if (fromOurPages(event) && event.sender === state.presence?.webContents && typeof noticeId === "string") noticeDone(noticeId, String(outcome));
-  });
-  ipcMain.on("presence-drag", (event, phase: unknown) => {
-    if (fromOurPages(event) && event.sender === state.presence?.webContents) dragFigure(String(phase));
-  });
-  ipcMain.on("presence-menu", (event) => {
-    if (fromOurPages(event) && event.sender === state.presence?.webContents) figureMenu();
-  });
-  // The figure has said everything; if the user keeps it hidden, it goes away again.
-  ipcMain.on("presence-settle", (event) => {
-    const { presence } = state;
-    if (!fromOurPages(event) || !presence || event.sender !== presence.webContents) return;
-    if (!state.settings.showFigure && presence.isVisible()) presence.hide();
-  });
   // The browser pane: the page says where it is and where to go; only the main window's page may.
   const fromMain = (event: IpcMainEvent) => fromOurPages(event) && !!state.main && event.sender === state.main.webContents;
   ipcMain.on("browser-show", (event, bounds: unknown) => {

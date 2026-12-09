@@ -1,7 +1,7 @@
 /** The home node's side of attention (docs/design/attention.md): it puts every notice nobody holds to the table
  * (core attention.ts), and hands each to the outlet the table names, when the table says.
  *
- * There are two ways to hand one over. A window or the Mac's figure is named as the notice's holder: the device
+ * There are two ways to hand one over. A window or the Mac is named as the notice's holder: the device
  * sees that, shows the notice and says so; if it does not within the table's time, the next row is tried. Push the
  * home node sends by itself (push.ts); once it went out the phone has told the user, and nothing shows it again.
  *
@@ -36,7 +36,7 @@ export class Outlets {
   readonly #seen = new Map<string, SeenOutlet>();
   readonly #listeners = new Set<(outlet: SeenOutlet, was: SeenOutlet | undefined) => void>();
 
-  report(device: string, report: { client: string; kind: "window" | "figure"; attending: boolean; idleMs?: number }, now: number = Date.now()): void {
+  report(device: string, report: { client: string; kind: "window" | "machine"; attending: boolean; idleMs?: number }, now: number = Date.now()): void {
     const was = this.#seen.get(report.client);
     const outlet: SeenOutlet = {
       id: report.client, kind: report.kind, attending: report.attending, device, reportedAt: now,
@@ -74,7 +74,7 @@ export interface Reach {
 
 export interface AttentionOptions {
   world: World;
-  /** The windows and figures that say what they see. Handing one a notice is naming it as the holder. */
+  /** The windows and Macs that say what they see. Handing one a notice is naming it as the holder. */
   outlets?: Outlets;
   /** The outlets the home node tells through by itself, right now. */
   reaches(): Reach[];
@@ -165,7 +165,7 @@ export function watchAttention(options: AttentionOptions): { look(): void; close
         void send(notice, reach);
         continue;
       }
-      // A window or a figure: it is named as the holder, and has the table's time to show the notice.
+      // A window or a machine: it is named as the holder, and has the table's time to show the notice.
       try {
         claimNotice(world, notice.id, decision.outlet, { ttlMs: policy.presentWithinMs, now });
         next = Math.min(next, now + policy.presentWithinMs);
