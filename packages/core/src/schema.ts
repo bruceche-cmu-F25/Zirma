@@ -485,4 +485,24 @@ ALTER TABLE core_proposals ADD COLUMN key TEXT CHECK (key IS NULL OR length(key)
 ALTER TABLE core_proposals ADD COLUMN quiet INTEGER NOT NULL DEFAULT 0 CHECK (quiet IN (0, 1));
 CREATE INDEX core_proposals_key ON core_proposals(key) WHERE key IS NOT NULL;
 `,
+}, {
+  // A conversation is asked about one thing only: the one it began on (refs.ts recordAskedRefs, notes-agent.md
+  // §3.10 #1). Before, going on with it on another page asked about that page too. Each conversation keeps the
+  // `asked` of the page its first question had open; where none of its refs is that page (renamed since), all stay.
+  id: "core:41",
+  sql: `
+WITH firsts AS (
+  SELECT c.conversation_id, (
+    SELECT substr(json_extract(f.context, '$.view'), 1, instr(json_extract(f.context, '$.view'), '.') - 1) || ':' || json_extract(f.context, '$.open.id')
+    FROM core_runs f WHERE f.conversation_id = c.conversation_id AND json_type(f.context, '$.open.id') = 'text' AND instr(json_extract(f.context, '$.view'), '.') > 1
+    ORDER BY f.created_at, f.rowid LIMIT 1
+  ) AS ref
+  FROM (SELECT conversation_id FROM core_conversation_refs WHERE how = 'asked' GROUP BY conversation_id HAVING count(*) > 1) c
+)
+DELETE FROM core_conversation_refs WHERE how = 'asked' AND (conversation_id, ref) IN (
+  SELECT o.conversation_id, o.ref FROM core_conversation_refs o JOIN firsts f ON f.conversation_id = o.conversation_id
+  WHERE o.how = 'asked' AND o.ref <> f.ref
+    AND EXISTS (SELECT 1 FROM core_conversation_refs k WHERE k.conversation_id = f.conversation_id AND k.how = 'asked' AND k.ref = f.ref)
+);
+`,
 }];
