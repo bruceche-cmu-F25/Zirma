@@ -17,7 +17,12 @@ export const schema = new Schema({
     item: {
       group: "block", content: "inline*", defining: true,
       attrs: { list: { default: "bullet" }, depth: { default: 0 }, checked: { default: false }, number: { default: 1 } },
-      toDOM: (node) => ["div", { class: `nt-item nt-${node.attrs.list}`, "data-depth": node.attrs.depth }, ["div", { class: "nt-item-text" }, 0]],
+      // What it writes is what parseDOM reads back, so an item copied from one page to another keeps its kind, depth
+      // and tick (the page itself draws items with ItemView).
+      toDOM: (node) => ["div", {
+        class: `nt-item nt-${node.attrs.list}`, "data-nt-item": node.attrs.list, "data-depth": node.attrs.depth,
+        "data-number": node.attrs.number, "data-checked": node.attrs.list === "task" ? String(node.attrs.checked) : undefined,
+      }, ["div", { class: "nt-item-text" }, 0]],
       // A pasted list arrives flattened (flattenLists): one element per item, with its kind and depth.
       parseDOM: [{
         tag: "div[data-nt-item]",
@@ -172,7 +177,7 @@ export function docToBlocks(doc: PmNode): EditBlock[] {
 
 /** Pasted HTML made into what the editor holds: table cells hold words only, and lists are flattened. */
 export function pastedHTML(html: string): string {
-  return flattenLists(flattenCells(html));
+  return markedLines(flattenLists(flattenCells(html)));
 }
 
 const CELL_BLOCKS = "p, div, h1, h2, h3, h4, h5, h6, ul, ol, li, blockquote, pre, section, article, header, footer";
@@ -193,7 +198,49 @@ export function flattenCells(html: string): string {
   return doc.body.innerHTML;
 }
 
+/** Marks other apps put before a list item in plain text: a bullet (Apple Notes, Word, a PDF, a chat app), a box to
+ * tick, or a box ticked. Only at the start of a line, before its words. */
+const BULLET = "•◦▪▫‣⁃●○■∙";
+const BOX = "☐□❑◻";
+const TICKED = "☑☒✓✔✅";
+const GLYPH_ITEM = new RegExp(`^(\\s*)(?:([${BULLET}])|([${BOX}])|([${TICKED}]))\\s*(?=\\S)`, "u");
+/** A box written without a list mark: `[ ] buy milk`, `[x] done`. */
+const BARE_BOX = /^(\s*)\[([ xX])\]\s+(?=\S)/;
+const LIST_LINE = /^\s*(?:[-*+]|\d+[.)])\s+\S/;
+const FENCE = /^\s*(?:```|~~~)/;
+
+/** A line's other-app list mark said in Markdown (`• a` → `- a`, `☐ a` → `- [ ] a`, `☑ a` → `- [x] a`), or the
+ * line as it is. Bullets nested by a tab or spaces keep their indent, which Markdown reads as depth. */
+function markdownMark(line: string): string {
+  const glyph = GLYPH_ITEM.exec(line);
+  if (glyph) return `${glyph[1]}${glyph[2] ? "- " : glyph[3] ? "- [ ] " : "- [x] "}${line.slice(glyph[0].length)}`;
+  const box = BARE_BOX.exec(line);
+  if (box) return `${box[1]}- [${box[2] === " " ? " " : "x"}] ${line.slice(box[0].length)}`;
+  return line;
+}
+
+/** Pasted plain text, ready to read as Markdown. Lists marked the way other apps mark them become Markdown's lists.
+ * A line right after a list item, not indented under it, is a line of its own: a pasted text is read a line at a
+ * time, as the editor writes it, so Markdown's "lazy" line is not folded into the item above. Code is left alone. */
+export function pastedMarkdown(text: string): string {
+  const out: string[] = [];
+  let code = false;
+  let listAbove = false;
+  for (const raw of text.replace(/\r\n?/g, "\n").split("\n")) {
+    if (FENCE.test(raw)) { code = !code; out.push(raw); listAbove = false; continue; }
+    if (code) { out.push(raw); continue; }
+    const line = markdownMark(raw);
+    const item = LIST_LINE.test(line);
+    if (listAbove && !item && line.trim() && !/^\s/.test(line)) out.push("");
+    out.push(line);
+    if (item) listAbove = true;
+    else if (!line.trim() || !/^\s/.test(line)) listAbove = false;
+  }
+  return out.join("\n");
+}
+
 const MARKDOWN = [
+  new RegExp(`^\\s*(?:[${BULLET}${BOX}${TICKED}]\\s*\\S|\\[[ xX]\\]\\s+\\S)`, "mu"), // another app's list item
   /^#{1,6}\s+\S/m, // a heading
   /^\s*(?:[-*+]|\d+[.)])\s+\S/m, // a list item
   /^\s*>\s?\S/m, // a quote
@@ -211,7 +258,7 @@ export const looksLikeMarkdown = (text: string) => MARKDOWN.some((pattern) => pa
 
 /** Markdown read into the editor's blocks, ready to paste. A first or last block of words joins the line it lands on. */
 export function markdownSlice(text: string): Slice {
-  const doc = blocksToDoc(readBlocks(text.replace(/\r\n?/g, "\n")));
+  const doc = blocksToDoc(readBlocks(pastedMarkdown(text)));
   const open = (node: PmNode | null) => (node?.isTextblock ? 1 : 0);
   return new Slice(doc.content, open(doc.firstChild), open(doc.lastChild));
 }
@@ -225,22 +272,89 @@ export function flattenLists(html: string): string {
     let number = Number(list.getAttribute("start") ?? 1) || 1;
     const out: Element[] = [];
     for (const li of [...list.children].filter((child) => child.tagName === "LI")) {
-      const box = li.querySelector(":scope > input[type=checkbox], :scope > p > input[type=checkbox]") as HTMLInputElement | null;
+      const tick = tickOf(li, list);
       const item = doc.createElement("div");
-      item.dataset.ntItem = box ? "task" : ordered ? "ordered" : "bullet";
+      item.dataset.ntItem = tick ? "task" : ordered ? "ordered" : "bullet";
       item.dataset.depth = String(depth);
       item.dataset.number = String(number++);
-      if (box) { item.dataset.checked = String(box.checked || box.hasAttribute("checked")); box.remove(); }
+      if (tick) { item.dataset.checked = String(tick.checked); tick.box?.remove(); }
       const nested: Element[] = [];
       for (const child of [...li.childNodes]) {
-        if (child instanceof Element && (child.tagName === "UL" || child.tagName === "OL")) nested.push(...flatten(child, depth + 1));
-        else if (child instanceof Element && child.tagName === "P") item.append(...child.childNodes, " ");
+        const tag = child.nodeType === 1 ? (child as Element).tagName : "";
+        if (tag === "UL" || tag === "OL") nested.push(...flatten(child as Element, depth + 1));
+        else if (tag === "P" || tag === "DIV") item.append(...child.childNodes, " ");
         else item.append(child);
       }
+      // An item whose words begin with a box (`☐ `, `[x] `) is a to-do; a bullet written into the words goes.
+      const said = tick ? null : stripMark(item);
+      if (said === "open" || said === "ticked") { item.dataset.ntItem = "task"; item.dataset.checked = String(said === "ticked"); }
       out.push(item, ...nested);
     }
     return out;
   };
   for (const list of [...doc.body.querySelectorAll("ul, ol")].filter((list) => !list.parentElement?.closest("ul, ol"))) list.replaceWith(...flatten(list, 0));
+  return doc.body.innerHTML;
+}
+
+/** Whether a pasted list item is a to-do, and whether it is done. Apps say so in their own ways: a checkbox input (a
+ * web page, GitHub), `role="checkbox"` with `aria-checked` (Google Docs), or a class naming a checkbox or a checklist
+ * (Notion, Apple Notes), "checked" or "on" for done. The element drawing the box, if any, goes. */
+function tickOf(li: Element, list: Element): { checked: boolean; box: Element | null } | null {
+  const input = li.querySelector(":scope > input[type=checkbox], :scope > p > input[type=checkbox], :scope > div > input[type=checkbox], :scope > label > input[type=checkbox]") as HTMLInputElement | null;
+  if (input) return { checked: input.checked || input.hasAttribute("checked"), box: input };
+  const aria = li.getAttribute("aria-checked");
+  if (aria !== null) return { checked: aria === "true", box: null };
+  const box = li.querySelector(":scope > [class*=checkbox], :scope > * > [class*=checkbox], :scope > [role=checkbox]");
+  if (box) {
+    const said = `${box.getAttribute("class") ?? ""} ${box.getAttribute("aria-checked") ?? ""}`;
+    return { checked: /checkbox-on|\bchecked\b|\btrue\b/.test(said) && !/unchecked|checkbox-off/.test(said), box };
+  }
+  const named = `${li.getAttribute("class") ?? ""} ${list.getAttribute("class") ?? ""}`;
+  if (/check|to-?do|task/i.test(named)) return { checked: /(?:^|\s)(?:checked|done|completed)(?:\s|$)/i.test(li.getAttribute("class") ?? ""), box: null };
+  return null;
+}
+
+/** Takes the list mark another app wrote as the first words of a block (`• `, `☐ `, `☑ `, `[ ] `) off them, and says
+ * which it was; null when the words begin with none. */
+function stripMark(block: Element): "ticked" | "open" | "bullet" | null {
+  const walker = block.ownerDocument.createTreeWalker(block, 4 /* NodeFilter.SHOW_TEXT */);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const words = node.nodeValue ?? "";
+    if (!words.trim()) continue;
+    const glyph = GLYPH_ITEM.exec(words) ?? BARE_BOX.exec(words);
+    if (!glyph) return null;
+    node.nodeValue = words.slice(glyph[0].length);
+    return glyph.length > 3 ? (glyph[2] ? "bullet" : glyph[3] ? "open" : "ticked") : glyph[2] === " " ? "open" : "ticked";
+  }
+  return null;
+}
+
+/** Paragraphs another app wrote as list items. Word marks each with `mso-list` (its level, and the mark in a span
+ * that only Word shows); other apps start the words with a bullet or a box. Each becomes one item. */
+export function markedLines(html: string): string {
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  for (const block of [...doc.body.querySelectorAll("p, div")]) {
+    if (block.closest("[data-nt-item], td, th") || block.querySelector("p, div, ul, ol, table, h1, h2, h3, h4, h5, h6, blockquote, pre")) continue;
+    const word = /mso-list:\s*\S+\s+level(\d+)/i.exec(block.getAttribute("style") ?? "");
+    let kind: string | null = null;
+    let checked = false;
+    if (word) {
+      const mark = block.querySelector("[style*='mso-list:Ignore' i], [style*='mso-list: Ignore' i]");
+      const said = (mark?.textContent ?? "").trim();
+      mark?.remove();
+      kind = /^\d+[.)]$/.test(said) ? "ordered" : "bullet";
+    } else {
+      const said = stripMark(block);
+      if (!said) continue;
+      kind = said === "bullet" ? "bullet" : "task";
+      checked = said === "ticked";
+    }
+    const item = doc.createElement("div");
+    item.dataset.ntItem = kind;
+    item.dataset.depth = String(word ? Math.max(0, Number(word[1]) - 1) : 0);
+    if (kind === "task") item.dataset.checked = String(checked);
+    item.append(...block.childNodes);
+    block.replaceWith(item);
+  }
   return doc.body.innerHTML;
 }
