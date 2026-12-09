@@ -32,7 +32,36 @@
 				"noImplicitAnyLet": "warn"
 			},
 			"correctness": {
-				"useExhaustiveDependencies": "warn",
+				"useExhaustiveDependencies": {
+					"level": "warn",
+					"options": {
+						"reportUnnecessaryDependencies": false,
+						"hooks": [
+							{
+								"name": "useClient",
+								"stableResult": true
+							},
+							{
+								"name": "useProblem",
+								"stableResult": [
+									1
+								]
+							},
+							{
+								"name": "useTransient",
+								"stableResult": [
+									1
+								]
+							},
+							{
+								"name": "useCopyFeedback",
+								"stableResult": [
+									1
+								]
+							}
+						]
+					}
+				},
 				"noVoidTypeReturn": "warn"
 			},
 			"performance": {

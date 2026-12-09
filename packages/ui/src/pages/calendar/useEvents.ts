@@ -22,11 +22,13 @@ export function useEvents(snapshot: CalendarSnapshot | undefined, proposals: rea
   useEffect(() => setRetimed({}), [proposals]);
   useEffect(() => setSent([]), [snapshot]);
 
-  const sources = snapshot?.sources ?? [];
-  const all = useMemo(() => [
-    ...withPending(snapshot?.events ?? [], [...(snapshot?.pending ?? []), ...sent], sources),
-    ...proposedEvents(proposals ?? [], sources).map((event) => (retimed[event.id] ? { ...event, ...whenFields(retimed[event.id]) } : event)),
-  ], [snapshot, sent, proposals, retimed]);
+  const all = useMemo(() => {
+    const sources = snapshot?.sources ?? [];
+    return [
+      ...withPending(snapshot?.events ?? [], [...(snapshot?.pending ?? []), ...sent], sources),
+      ...proposedEvents(proposals ?? [], sources).map((event) => (retimed[event.id] ? { ...event, ...whenFields(retimed[event.id]) } : event)),
+    ];
+  }, [snapshot, sent, proposals, retimed]);
 
   return {
     all,

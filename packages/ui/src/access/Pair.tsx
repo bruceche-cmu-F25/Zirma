@@ -41,6 +41,7 @@ export function Pair({ onPaired }: { onPaired: () => void }) {
     }, (reason: Error) => { setBusy(false); setError(reason); });
   };
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once, on load: a pairing code in the address
   useEffect(() => {
     if (tried.current) return;
     tried.current = true;

@@ -63,6 +63,7 @@ export function Select({ label, value, options, onChange, icon, children, cover,
     setHighlight(matching(options, words).find((option) => !option.disabled)?.value ?? NOTHING);
   };
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: placed while it is open; the listeners act on the menu as it is then
   useLayoutEffect(() => {
     if (!open) return;
     const button = trigger.current!;

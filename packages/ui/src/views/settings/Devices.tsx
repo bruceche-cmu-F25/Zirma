@@ -108,6 +108,7 @@ function Manage({ remote, onChange, onError }: { remote: Local; onChange(next: R
   const reload = () => api.remote().then(onChange, fail);
 
   // A device that just paired shows up in the list; the code it spent goes away.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: polls while pairing, against the count it began with
   useEffect(() => {
     if (!pairing) return;
     const count = remote.devices.length;

@@ -265,6 +265,7 @@ export function Today({ state, name, go, onOpenConversation, line: bar, focus: a
   };
   // The thing open in its card over the page; one the page was asked to open comes up in it.
   const [open, setOpen] = useState<string | null>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only when the page is asked to open a thing
   useEffect(() => { if (asked) { setOpen(asked); setSaid(null); onFocused(); } }, [asked]);
   const items = useMemo(() => inboxItems(state), [state]);
   const opened = open ? items.find((item) => item.id === open) ?? null : null;
@@ -273,6 +274,7 @@ export function Today({ state, name, go, onOpenConversation, line: bar, focus: a
   // A suggested hour is taken by putting half an hour on the calendar. The event reaches this page with the next
   // sync, so until then the page remembers that it was taken.
   const [placed, setPlaced] = useState<ReadonlyMap<string, string>>(new Map());
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the calendar's own part of the state, not every change to it
   const target = useMemo(() => {
     for (const source of snapshotOf(state, "calendar")?.sources ?? []) {
       const calendar = source.canWrite ? source.calendars.find((one) => one.writable && one.varied) ?? source.calendars.find((one) => one.writable) : undefined;

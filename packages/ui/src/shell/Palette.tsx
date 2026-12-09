@@ -43,6 +43,7 @@ export function Palette({ find, content, onAsk, onClose }: PaletteProps) {
 
   // Notes are searched on the home node (their words are not in the state): a moment after typing stops.
   const [notes, setNotes] = useState<FindItem[]>([]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: searched again when the words change, not at each render of the palette
   useEffect(() => {
     const q = query.trim();
     if (!q || !content.notes) { setNotes([]); return; }

@@ -37,6 +37,7 @@ export function usePagePicking({ selected, scope: open, pageKey, onCleared }: {
     before.current = openKey;
   }, [selected, openKey]);
   // Another page: what was picked for a question not asked yet goes with it.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only when another page opens
   useEffect(() => { if (!openKey) setPicked([]); setEditing(null); }, [pageKey]);
 
   const set = useCallback((ids: readonly string[] | null) => {

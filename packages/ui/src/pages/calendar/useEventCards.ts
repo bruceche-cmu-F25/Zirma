@@ -43,6 +43,7 @@ export function useEventCards({ events, targets, connected, inRange }: {
 
   // An event's notes are read when it is opened to be changed; until then (or if they cannot be) they are left alone.
   const editing = draft?.event;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: read again only when another event is being changed, not at each change to the draft
   useEffect(() => {
     if (!editing) return;
     let live = true;
