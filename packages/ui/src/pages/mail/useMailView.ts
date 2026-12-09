@@ -43,6 +43,7 @@ export function useMailView({ snapshot, line, focus, onFocused }: {
     setOpened((keys) => keys.has(picked) ? keys : new Set(keys).add(picked));
   }, [filter, picked]);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only when the page is asked to show a letter
   useEffect(() => {
     if (!focus) return;
     const asked = messages.find((message) => messageKey(message) === focus);

@@ -26,11 +26,13 @@ export function DraftCard({ draft, acts, changing, heading, written, onWritten }
   const root = useRef<HTMLElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const [shown, writing, finish] = useWritten(input.body, !!written);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once, when the card first shows
   useEffect(() => {
     // A draft the user just started is theirs to type in.
     if (draft.kind === "own" && !input.body) field.current?.focus();
   }, []);
   // A draft being written under the mail is kept in sight as it grows; once written it is the user's to change.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only when the writing starts or ends
   useEffect(() => {
     if (!written) return;
     root.current?.scrollIntoView({ block: "nearest", behavior: writing ? "smooth" : "auto" });
@@ -77,6 +79,7 @@ function useWritten(text: string, on: boolean): [string, boolean, () => void] {
   const chars = useMemo(() => Array.from(text), [text]);
   /** How much is written so far; null once it all is (and from the start, when it is not written out at all). */
   const [count, setCount] = useState<number | null>(() => (on && chars.length > 0 && !window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : null));
+  // biome-ignore lint/correctness/useExhaustiveDependencies: typed out once, over the text it began with
   useEffect(() => {
     if (count === null) return;
     const total = Math.min(2400, Math.max(900, chars.length * 24));

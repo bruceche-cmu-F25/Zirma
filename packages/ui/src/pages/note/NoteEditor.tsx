@@ -605,6 +605,7 @@ export function NoteEditor({ detail, readOnly, mode = "page", onLink, onState, o
     doc: blocksToDoc(parsed.blocks.map((source) => source.block), blanksBefore(parsed)), plugins: pluginsFor(),
   });
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: made again only for another page, library, mode or read-only state: remaking it at every render would lose the cursor and the undo history
   useEffect(() => {
     const editable = typed;
     const editor = new EditorView(host.current!, {
@@ -817,6 +818,7 @@ export function NoteEditor({ detail, readOnly, mode = "page", onLink, onState, o
   }, [marks, lit, mode]);
 
   // The todo list changed (a to-do was put there): the marks at the to-dos follow.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the marks follow the listed to-dos, not every change to the todo bridge
   useEffect(() => {
     const editor = view.current;
     if (editor && typed && tasks) editor.dispatch(editor.state.tr.setMeta(tasksKey, tasks.listed).setMeta("addToHistory", false));

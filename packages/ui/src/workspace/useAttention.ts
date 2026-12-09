@@ -1,11 +1,13 @@
 import { useEffect, useState } from "react";
 import { desktop } from "../desktop.ts";
 
+/** Whether this page is on screen and has the keyboard. */
+const read = () => document.visibilityState === "visible" && document.hasFocus();
+
 /** True while the user is looking at this window: visible and focused. In the
  * Mac app the app says so; a page alone cannot tell a hidden window apart.
  */
 export function useAttention(): boolean {
-  const read = () => document.visibilityState === "visible" && document.hasFocus();
   const [attending, setAttending] = useState(() => (desktop ? false : read()));
   useEffect(() => {
     if (desktop) return desktop.onAttention(setAttending);

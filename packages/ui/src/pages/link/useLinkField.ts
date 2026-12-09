@@ -49,6 +49,7 @@ export function useLinkField({ tree, node, items, pathOf, op }: {
   const query = found && /https?:\/\//i.test(draft) ? "" : draft;
   const words = searchWords(query);
   const searching = words.length > 0;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `words` and `pathOf` are worked out from `query` and `tree`, which stand for them
   const matches = useMemo(() => searching ? searchItems(items, words, pathOf) : items, [items, query, tree]);
 
   return {
