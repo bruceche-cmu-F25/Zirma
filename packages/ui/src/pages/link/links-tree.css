@@ -59,10 +59,10 @@
 .lk-back { flex: none; width: 32px; height: 32px; display: grid; place-items: center; margin-left: -6px; border-radius: 9px; color: var(--alf); }
 .lk-back:hover { background: var(--wash); }
 .lk-back svg { width: 18px; height: 18px; }
-.lk-views { flex: none; display: inline-flex; padding: 2px; border-radius: 9px; box-shadow: inset 0 0 0 1px var(--line-soft); }
-.lk-views button { width: 28px; height: 26px; display: grid; place-items: center; border-radius: 7px; color: var(--muted); }
+.lk-views { flex: none; display: inline-flex; gap: 2px; padding: 2px; border-radius: 8px; background: var(--wash); }
+.lk-views button { width: 28px; height: 24px; display: grid; place-items: center; border-radius: 6px; color: var(--muted); }
 .lk-views button:hover { color: var(--ink); }
-.lk-views button[aria-pressed="true"] { background: var(--wash); color: var(--ink); }
+.lk-views button[aria-pressed="true"] { background: var(--raise); color: var(--ink); box-shadow: 0 0 0 1px var(--line-soft), 0 1px 2px #0000000f; }
 .lk-views svg { width: 15px; height: 15px; }
 .lk-col .lk-filters { padding-top: 4px; }
 .lk-see { display: inline-flex; margin: 4px 8px 0; color: var(--alf); font-size: .8125rem; }
@@ -147,7 +147,10 @@
 }
 @media (pointer: coarse) {
   .lr-open { min-height: 48px; }
-  .lr-go, .lk-views button, .lk-icon-btn { min-width: 44px; min-height: 44px; }
+  .lr-go, .lk-icon-btn { min-width: 44px; min-height: 44px; }
+  /* As wide as a finger; as tall as the title beside it, so the track stays a slim bar. */
+  .lk-views { border-radius: 10px; }
+  .lk-views button { width: 44px; height: 36px; border-radius: 8px; }
 }
 
 /* ── One field on top: search, or keep a pasted link ── */

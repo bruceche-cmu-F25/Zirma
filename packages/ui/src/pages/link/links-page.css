@@ -6,8 +6,11 @@
 .lk-band > h3 .count { font-size: .75rem; opacity: .75; }
 
 /* Places */
+/* Edit, Done, Close and + are words, not blocks: Done is the one to press while editing, so it takes the accent. */
 .lk-edit { margin-left: auto; padding: 2px 8px; border-radius: 8px; color: var(--muted); font-size: .75rem; }
-.lk-edit:hover, .lk-edit[aria-pressed="true"] { color: var(--ink); background: var(--wash); }
+.lk-edit:hover { color: var(--ink); }
+.lk-edit[aria-pressed="true"] { color: var(--alf); font-weight: 600; }
+@media (hover: hover) { .lk-edit:hover { background: var(--wash); } }
 .lk-places { display: flex; gap: 4px; overflow-x: auto; padding: 2px 0 4px; scrollbar-width: none; }
 .lk-places::-webkit-scrollbar { display: none; }
 .lk-place { flex: none; width: 76px; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 4px; border-radius: 12px; text-decoration: none; }
