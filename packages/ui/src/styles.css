@@ -79,6 +79,10 @@ a:hover { text-decoration-color: var(--alf); }
 .workspace[data-phone][data-moving="out"] > .zirma { animation: zirma-out 300ms var(--ease) both; }
 @keyframes zirma-in { from { transform: translateX(100%); } }
 @keyframes zirma-out { to { transform: translateX(100%); } }
+@keyframes sheet-in { from { transform: translateX(-100%); } }
+@keyframes sheet-out { to { transform: translateX(-100%); } }
+@keyframes scrim-in { from { opacity: 0; } }
+@keyframes scrim-out { to { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
   .workspace[data-moving] { transition: none; }
   .workspace[data-moving] > .zirma { animation: none; }
@@ -638,6 +642,12 @@ html.desktop .topbar button, html.desktop .page-head button, html.desktop .alf-h
   html[data-keyboard] .zirma .composer { margin-bottom: 8px; }
   .sidebar[data-visible] { position: fixed; inset: 0 auto 0 0; width: min(300px, 86vw); z-index: 32; padding-top: calc(4px + env(safe-area-inset-top, 0px)); padding-bottom: env(safe-area-inset-bottom, 0px); box-shadow: var(--shadow); }
   .scrim { display: block; position: fixed; inset: 0; z-index: 31; background: var(--scrim); backdrop-filter: blur(6px); }
+  /* The sheet slides in from the side it is opened at, and back out (useSheetLeaving.ts); the scrim fades with it.
+     Reduced motion stops both (the rule at the end of this file), and the sheet is simply there or not. */
+  .sidebar[data-visible] { animation: sheet-in 280ms var(--ease) both; }
+  .sidebar[data-leaving] { animation: sheet-out 220ms var(--ease) both; pointer-events: none; }
+  .scrim { animation: scrim-in 280ms var(--ease) both; }
+  .scrim[data-leaving] { animation: scrim-out 220ms var(--ease) both; pointer-events: none; }
   /* The dock is two bubbles floating over the page, no band behind them: at the left one pill with three lines
      for the sidebar's sheet (it comes in from that side) and the daily pages in their colours, icons alone; at
      the right Zirma, in a circle of its own with room around it. The page in view has a quiet pill behind its

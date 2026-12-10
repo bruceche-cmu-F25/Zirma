@@ -47,6 +47,7 @@ import { noticeSaid, noticeStayMs, useNotices } from "./workspace/useNotices.ts"
 import { useOpening } from "./workspace/useOpening.ts";
 import { usePages } from "./workspace/usePages.ts";
 import { usePanelMotion } from "./workspace/usePanelMotion.ts";
+import { useSheetLeaving } from "./workspace/useSheetLeaving.ts";
 import { useShortcuts } from "./workspace/useShortcuts.ts";
 import { useTalk } from "./workspace/useTalk.ts";
 import { quietly } from "./failure.ts";
@@ -111,6 +112,9 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
   const frame = useFrame(arrangement, current);
   const { bare, solo, panelMode, navMode, navVisible, pageSide, toggleNav } = frame;
   const panelMotion = usePanelMotion(panelMode, current?.key);
+  // On a phone the sidebar is a sheet that slides in and back out: while it goes it is still drawn.
+  const navLeaving = useSheetLeaving(phone && sheet === "nav");
+  const navDrawn = navVisible || navLeaving;
   const chats = useConversations({ state, pages, arrangement, refresh, onEvent });
   const { openRun, highlight } = chats;
   // The page a question is asked from, unless Zirma spans the window and the page is out of sight.
@@ -226,8 +230,8 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
         {!phone && <Topbar pageHistory={pageHistory} navOpen={navMode === "full"} onNav={toggleNav} mode={pages.mode} modes={pages.modes} onMode={pages.modes.length > 1 ? pages.switchMode : undefined} onLanguage={switchLanguage}
           heading={current ? { title: current.title, icon: current.icon, k: current.k, summary: bare ? undefined : current.topline?.(state) ?? current.summary?.(state.modules[moduleOf(current)], state) } : undefined}
           system={pages.all.filter((page) => page.group === "system")} page={current?.key ?? ""} onPage={goPage} />}
-        <div className="sidebar" data-visible={navVisible || undefined}>
-          {navVisible && (
+        <div className="sidebar" data-visible={navDrawn || undefined} data-leaving={navLeaving || undefined} inert={navLeaving || undefined}>
+          {navDrawn && (
             <div className="side-views" data-swap={pageSide || undefined}>
               <div className="side-view side-nav" inert={pageSide || undefined}>
                 <CrashGuard part="side" resetKey={current?.key ?? ""}><Nav state={state} pages={pages.listed} page={current?.key ?? ""} mode={phone ? "all" : pages.mode} session={bare ? route.session : null}
@@ -250,7 +254,7 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
               if (reopen?.() && phone) setSheet((open) => open === "nav" ? (conversation.projectId ? null : "zirma") : open);
             }} />}
         </div>
-        {phone && sheet === "nav" && <div className="scrim" onClick={() => setSheet(null)} />}
+        {phone && navDrawn && <div className="scrim" data-leaving={navLeaving || undefined} onClick={() => setSheet(null)} />}
         {showArchive && <ArchivedConversations projects={state.projects ?? []} onClose={() => setShowArchive(false)}
           onRestore={chats.restore} onEvent={onEvent} />}
 

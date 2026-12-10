@@ -9,7 +9,7 @@ export type PanelMotion = keyof typeof PANEL_MOTION_MS;
 /** How long past its time a movement may run before it is taken as done anyway (see `usePanelMotion`). */
 const LATE_MS = 1000;
 
-const reducedMotion = (): boolean => typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+export const reducedMotion = (): boolean => typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** Zirma's panel comes out from the side when it opens on the page in view, and goes back the same way when it
  * closes. Opening another page moves nothing: that page simply has the panel or not (the Chats page has none).
