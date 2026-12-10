@@ -2,7 +2,7 @@
  * when clicked, links to pages that do not exist yet (dashed), and on each to-do a way to put it on the todo list
  * (research 3.5). The file keeps them as written; this is only how they look and what a click does. */
 import type { Node as PmNode } from "prosemirror-model";
-import { Plugin, PluginKey } from "prosemirror-state";
+import { Plugin, PluginKey, type Transaction } from "prosemirror-state";
 import { Decoration, DecorationSet, type EditorView, type NodeView } from "prosemirror-view";
 import { isImageName, readableBlock, splitImageLabel, wordsKey } from "@zirma/module-notes/markdown";
 import { mediaKind, videoOf } from "@zirma/module-notes/media";
@@ -45,7 +45,8 @@ export const isFileName = (name: string) => FILE.test(name);
 
 const sizedLabel = (alt: string, width: number | null) => width === null ? alt : alt ? `${alt}|${width}` : String(width);
 
-function imageSource(node: PmNode, page: string): ImageSource | null {
+/** The picture a node shows, if it is one: a `![[picture.png]]` or a `![alt](address)`. */
+export function imageSource(node: PmNode, page: string): ImageSource | null {
   if (node.type === schema.nodes.wiki && node.attrs.embed) {
     const target = node.attrs.target as string;
     const name = linkName(target);
@@ -233,8 +234,8 @@ export function showTask(view: EditorView, context: { library: string; page: str
 
 /* ── Files put in a page ── */
 
-/** The files of a paste or a drop, put in the page where they landed, one after another, as `![[name]]`. Answers
- * what was kept of each, with what the home node read of a PDF or text file. */
+/** The files of a paste or a drop, put in the page where they landed, one after another, as `![[name]]`, each on a
+ * line of its own (`onItsOwnLine`). Answers what was kept of each, with what the home node read of a PDF or text file. */
 export async function putFiles(view: EditorView, files: File[], at: number, page: string, attach: NotesAddresses["attach"], onError: (message: string) => void): Promise<Attached[]> {
   let pos = at;
   const kept: Attached[] = [];
@@ -244,10 +245,9 @@ export async function putFiles(view: EditorView, files: File[], at: number, page
       const { name } = attached;
       kept.push(attached);
       const node = schema.nodes.wiki.create({ target: name, embed: true, raw: "" });
-      const bounded = Math.min(pos, view.state.doc.content.size);
-      const tr = view.state.tr.insert(bounded, node);
+      const tr = view.state.tr;
+      pos = onItsOwnLine(tr, Math.min(pos, view.state.doc.content.size), node);
       view.dispatch(tr);
-      pos = tr.mapping.map(bounded);
     } catch (error) {
       onError(t("notes.uploadFailed", { why: failureWhy(error) }));
     }
@@ -256,3 +256,22 @@ export async function putFiles(view: EditorView, files: File[], at: number, page
 }
 
 export type Attached = Awaited<ReturnType<NotesAddresses["attach"]>>;
+
+/** Puts a picture or file at `at`. In a paragraph with words in it, it goes on a line of its own, the words after it
+ * on the next: pasted at the end of a sentence it was saved as `Words.![[a.png]]`, one line, the picture inside the
+ * sentence. In a list item, a heading or a table cell it stays where it landed. Answers where the next one goes. */
+function onItsOwnLine(tr: Transaction, at: number, node: PmNode): number {
+  const block = tr.doc.resolve(at).parent;
+  if (block.type !== schema.nodes.paragraph || !block.content.size) {
+    tr.insert(at, node);
+    return at + node.nodeSize;
+  }
+  let pos = at;
+  // Splitting closes this paragraph and opens the next: two positions on.
+  if (tr.doc.resolve(pos).parentOffset > 0) { tr.split(pos); pos += 2; }
+  tr.insert(pos, node);
+  pos += node.nodeSize;
+  const $end = tr.doc.resolve(pos);
+  if ($end.parentOffset < $end.parent.content.size) { tr.split(pos); pos += 2; }
+  return pos;
+}

@@ -4,6 +4,7 @@
  * source; links to pages and pieces kept as written are single inline nodes. Nothing here knows about saving. */
 import { Schema, Slice, type Mark as PmMark, type Node as PmNode } from "prosemirror-model";
 import { normalizeInline, readBlocks, type Block, type EditBlock, type Inline, type Mark } from "@zirma/module-notes/markdown";
+import { ownPicture } from "./ownPicture.ts";
 
 export const schema = new Schema({
   nodes: {
@@ -59,6 +60,12 @@ export const schema = new Schema({
     wiki: {
       group: "inline", inline: true, atom: true, selectable: true,
       attrs: { target: {}, alias: { default: null }, embed: { default: false }, raw: { default: "" } },
+      // A picture copied out of a page (copyPicture.ts) is that picture again; before the atom's rule for any picture.
+      parseDOM: [{ tag: "img[src]", priority: 60, getAttrs: (dom) => {
+        const own = ownPicture((dom as HTMLElement).getAttribute("src") ?? "");
+        const width = Number((dom as HTMLElement).getAttribute("width")) || null;
+        return own ? { target: own.target, alias: width ? String(width) : null, embed: true, raw: "" } : false;
+      } }],
       toDOM: (node) => ["a", { class: `nt-wiki${node.attrs.embed ? " nt-embed" : ""}`, "data-target": node.attrs.target }, (node.attrs.alias as string | null) ?? (node.attrs.target as string)],
     },
     atom: {
