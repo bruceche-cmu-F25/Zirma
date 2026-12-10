@@ -646,6 +646,11 @@ export function createFigure(svg, { state = "rest", width = 4, mono = false, sma
   const root = document.createElementNS(SVGNS, "g");
   root.setAttribute("stroke-width", String(width));
   root.setAttribute("stroke-linecap", "round");
+  // A press lands on the <svg>, never on a line: the lines are put in a new order as the figure turns (paint), which
+  // takes each out of the page and puts it back, and Chrome sends no click when what was pressed on has left the page
+  // before the release. A button with the figure in it lost a mouse click that way whenever a frame came between
+  // the press and the release.
+  root.setAttribute("pointer-events", "none");
   const layers = { out: makeLayer(), in: makeLayer() };
   root.append(layers.out.g, layers.in.g);
   svg.replaceChildren(root);
