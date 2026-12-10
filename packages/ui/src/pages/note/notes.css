@@ -234,9 +234,13 @@ button.nt-head-icon:hover { background: var(--wash); }
 
 /* Narrow: the side is a drawer, the history covers the page */
 @container page (max-width: 720px) {
-  .nt-side { position: absolute; z-index: 30; inset: 0 auto 0 0; width: min(290px, 86%); box-shadow: var(--shadow); display: none; }
-  .notes[data-drawer] .nt-side { display: flex; }
-  .notes[data-drawer] .nt-scrim { display: block; position: absolute; inset: 0; z-index: 29; background: oklch(0 0 0 / .25); }
+  /* The drawer slides in from the left and back out; its shadow falls only to its right, so where it ends above
+     and below there is no line. Closed it is out of sight and out of reach (visibility, once it has gone). */
+  .nt-side { position: absolute; z-index: 30; inset: 0 auto 0 0; width: min(290px, 86%); box-shadow: var(--shadow); clip-path: inset(0 -40px 0 0); display: flex;
+    transform: translateX(-100%); visibility: hidden; transition: transform 220ms var(--ease), visibility 0s linear 220ms; }
+  .notes[data-drawer] .nt-side { transform: none; visibility: visible; transition: transform 280ms var(--ease); }
+  .nt-scrim { display: block; position: absolute; inset: 0; z-index: 29; background: oklch(0 0 0 / .25); opacity: 0; visibility: hidden; transition: opacity 220ms var(--ease), visibility 0s linear 220ms; }
+  .notes[data-drawer] .nt-scrim { opacity: 1; visibility: visible; transition: opacity 280ms var(--ease); }
   .nt-only-narrow { display: grid; }
   .nt-doc-wrap { padding: 18px 20px 120px; }
   .nt-text { max-width: none; }
@@ -247,7 +251,12 @@ button.nt-head-icon:hover { background: var(--wash); }
   .nt-history { width: 100%; border-left: 0; }
 }
 
+@media (prefers-reduced-motion: reduce) { .nt-side, .nt-scrim { transition: none !important; } }
+
 @media (max-width: 700px) {
+  /* On a phone the drawer is a sheet over the whole screen, as the app's sidebar is: boxed into the page under its
+     head and above the dock's band, its edges and the scrim's showed as lines across the screen. */
+  .nt-side:not(.nt-in-app), .nt-scrim { position: fixed; }
   html[data-keyboard] .workspace[data-phone]:has(.notes) {
     position: fixed;
     inset: var(--vv-top, 0px) 0 auto;
