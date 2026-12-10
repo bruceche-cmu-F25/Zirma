@@ -15,7 +15,7 @@ function unreadMail(snapshot: MailSnapshot | undefined) {
 
 export const mailPages = [
   modulePage("mail", {
-    key: "mail.inbox", get title() { return t("page.mail"); }, icon: "mail", k: "teal", group: "modules", side: true,
+    key: "mail.inbox", get title() { return t("page.mail"); }, icon: "mail", k: "teal", group: "work", side: true,
     badge: (snapshot) => unreadMail(snapshot).primaryUnread || undefined,
     summary: (snapshot) => {
       const mail = unreadMail(snapshot);
