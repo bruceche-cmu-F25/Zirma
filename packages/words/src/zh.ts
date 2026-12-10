@@ -64,11 +64,11 @@ export const zh = {
   "notice.view": "查看",
 
   // Sidebar
-  "nav.label": "工作台",
+  "nav.label": "页面",
   "nav.history": "页面访问记录",
   "nav.previousPage": "上一页",
   "nav.nextPage": "下一页",
-  "nav.g.work": "工作台",
+  "nav.g.work": "事务",
   "nav.g.modules": "模块",
   "nav.g.system": "系统",
   "nav.fold": "隐藏侧栏",
