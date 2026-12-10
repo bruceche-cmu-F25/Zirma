@@ -19,6 +19,8 @@ import { blocksToDoc, docToBlocks, looksLikeMarkdown, markdownSlice, pastedHTML,
 import { Fragment, Slice } from "prosemirror-model";
 import { headingBlock, likeliestBlock, placeEdits, suggestionCard, suggestKey, suggestPlugin } from "./suggest.ts";
 import type { AskOn, Material } from "./square.ts";
+import { carriesOwnPicture } from "./ownPicture.ts";
+import { clipboardSerializer, copyPicture } from "./copyPicture.ts";
 import { embedView, fileUrl, isFileName, linkName, putFiles, showTask, tasksKey, tasksPlugin, type PageContext } from "./embeds.ts";
 import { CalloutView, cellAt, menuAt, menuItems, Overlays, tableCommands, type AddressAsk, type MenuAt } from "./blocks.tsx";
 import type { LinkPage } from "./linkMenu.ts";
@@ -639,6 +641,9 @@ export function NoteEditor({ detail, readOnly, mode = "page", onLink, onState, o
         // The cursor left the words (for the bar under the page, say): they are saved now, so a question asked
         // next is about the page as it stands.
         blur() { setFocused(false); void flush(); return false; },
+        // A picture copied or cut alone goes on the clipboard as the picture too, not only its address (copyPicture.ts).
+        copy(view) { copyPicture(view.state, latest.current.here); return false; },
+        cut(view) { copyPicture(view.state, latest.current.here); return false; },
         focus() { placed.current = true; setFocused(true); return false; },
         [REVEAL_CARET](view, event) {
           if (!revealCaret(view)) return false;
@@ -657,7 +662,9 @@ export function NoteEditor({ detail, readOnly, mode = "page", onLink, onState, o
       handleScrollToSelection: revealCaret,
       handlePaste(view, event) {
         if (!editable) return false;
-        const files = [...(event.clipboardData?.files ?? [])];
+        // A picture copied out of a page comes with its bytes: it is the same picture, not a new file to keep.
+        const own = carriesOwnPicture(event.clipboardData?.getData("text/html") ?? "");
+        const files = own ? [] : [...(event.clipboardData?.files ?? [])];
         if (files.length >= 2 && latest.current.onBatch) { latest.current.onBatch(Promise.resolve(files)); return true; }
         if (files.length) {
           putHere(view, files, view.state.selection.from);
@@ -690,6 +697,7 @@ export function NoteEditor({ detail, readOnly, mode = "page", onLink, onState, o
       },
       // Lists from a web page stay lists (one block per item, with its depth); a table's cells keep their words.
       transformPastedHTML: (html) => pastedHTML(html),
+      clipboardSerializer: clipboardSerializer(schema, () => latest.current.here),
       // Plain text: Markdown is read as Markdown; other text is one block per line, as words only, and the formatting
       // at the cursor is not put on it.
       clipboardTextParser(text, $context) {
