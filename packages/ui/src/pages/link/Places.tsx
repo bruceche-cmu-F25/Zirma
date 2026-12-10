@@ -124,6 +124,9 @@ export function Places({ places, folders, focus, onFocused, onError }: {
     void move(entry, parentOf(other), before);
   }
 
+  // The tiles are never disabled while an op runs (`busy` is checked here instead), and a tile lets go of the pointer
+  // itself as the finger lifts: Safari sends no pointer events to a disabled button, so a tile disabled while it held
+  // the pointer never heard the finger lift, kept the pointer, and took every later touch: the whole page stopped.
   function start(event: PointerEvent<HTMLButtonElement>) {
     if (busy || event.button !== 0 || !event.isPrimary) return;
     skipClick.current = false;
@@ -151,6 +154,7 @@ export function Places({ places, folders, focus, onFocused, onError }: {
     pointer.current = null;
     const target = p.moved && event.type === "pointerup" ? hit(event, entry) : undefined;
     const button = event.currentTarget;
+    if (button.hasPointerCapture(event.pointerId)) button.releasePointerCapture(event.pointerId);
     delete button.dataset.dragging;
     button.style.removeProperty("--place-dx"); button.style.removeProperty("--place-dy");
     setHint(undefined);
@@ -168,12 +172,12 @@ export function Places({ places, folders, focus, onFocused, onError }: {
     </span>;
     const contents = <>{icon}<span className="lk-place-name">{entry.title}</span></>;
     if (!editing && place) return <a className="lk-place" key={entry.id} href={entry.url} target="_blank" rel="noreferrer noopener" title={entry.url}>{contents}</a>;
-    const button = <button type="button" className="lk-place" key={entry.id} data-place-id={entry.id} disabled={busy}
+    const button = <button type="button" className="lk-place" key={entry.id} data-place-id={entry.id} aria-disabled={busy || undefined}
       title={entry.title} aria-label={place ? entry.title : t("links.folder.label", { title: entry.title })}
       aria-expanded={place ? undefined : entry.id === open} aria-pressed={editing && place ? selected === entry.id : undefined}
       data-selected={editing && selected === entry.id || undefined} data-drop={hint?.onto === entry.id ? hint.side : undefined}
-      aria-keyshortcuts={editing ? "Delete Backspace" : undefined} onKeyDown={editing ? (e) => onDeleteKey(e, () => setDeleteId(entry.id)) : undefined}
-      onClick={(event) => { if (!event.detail || !skipClick.current) click(entry); skipClick.current = false; }}
+      aria-keyshortcuts={editing ? "Delete Backspace" : undefined} onKeyDown={editing ? (e) => onDeleteKey(e, () => { if (!busy) setDeleteId(entry.id); }) : undefined}
+      onClick={(event) => { if (!busy && (!event.detail || !skipClick.current)) click(entry); skipClick.current = false; }}
       onPointerDown={editing ? start : undefined} onPointerMove={editing ? (e) => drag(e, entry) : undefined}
       onPointerUp={editing ? (e) => end(e, entry) : undefined} onPointerCancel={(e) => end(e, entry)} onLostPointerCapture={(e) => end(e, entry)}>
       {contents}
