@@ -58,9 +58,7 @@ for (const [locale, width] of [["en", 1280], ["zh", 760]]) {
     const shot = async (name) => { if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/mail-unread-${name}-${locale}.png` }); };
     const rows = page.locator(".mail-list .mail-row");
     const unreadView = async () => {
-      const side = page.locator(".side-host nav.st-list .st-node");
-      if (await side.count()) await side.nth(2).click();
-      else await page.locator(".mail .mail-filters button").nth(1).click();
+      await page.locator(".mail .mail-filters button").nth(1).click();
     };
 
     await page.goto("https://zirma.test/#p=mail.inbox");
@@ -70,7 +68,7 @@ for (const [locale, width] of [["en", 1280], ["zh", 760]]) {
 
     // A narrow page shows the letter in place of the list: back to the list.
     const back = async () => { if (await page.locator(".mail-back").isVisible()) await page.locator(".mail-back").click(); };
-    const unreadCount = () => page.locator('.side-host .st-node[aria-current="true"] .st-count, .mail-filters button[aria-pressed="true"] .count').innerText();
+    const unreadCount = () => page.locator('.mail-filters button[aria-pressed="true"] .count').innerText();
 
     // Open the first: it is marked read, the count drops, and the row stays where it was.
     await rows.first().click();
@@ -91,9 +89,7 @@ for (const [locale, width] of [["en", 1280], ["zh", 760]]) {
     assert.equal(await rows.count(), 2);
 
     // Leaving the view and coming back: they are gone.
-    const inbox = page.locator(".side-host nav.st-list .st-node");
-    if (await inbox.count()) await inbox.nth(1).click();
-    else await page.locator(".mail .mail-filters button").nth(0).click();
+    await page.locator(".mail .mail-filters button").nth(0).click();
     await page.waitForFunction(() => document.querySelectorAll(".mail-list .mail-row").length === 3);
     await unreadView();
     await page.waitForFunction(() => document.querySelectorAll(".mail-list .mail-row").length === 0);

@@ -30,8 +30,6 @@
 @container page (max-width: 380px) { .cal-pick-name { display: none; } }
 
 /* Adding and changing events by hand: a button for a new one, and the event being typed in a card over the page. */
-.cal-add { flex: none; min-height: 28px; display: inline-flex; align-items: center; gap: 4px; padding: 0 12px 0 8px; border-radius: 999px; background: var(--alf-solid); color: var(--on-alf); font-size: .75rem; white-space: nowrap; }
-.cal-add svg { width: 14px; height: 14px; }
 .cal-note { flex: none; display: flex; flex-wrap: wrap; gap: 2px 10px; margin: 0 0 10px; color: var(--copy); font-size: .8125rem; }
 .cal-note a { color: var(--alf); }
 
@@ -151,8 +149,8 @@
   .agenda h3 { min-height: 26px; display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; color: var(--muted); font-size: .8125rem; font-weight: 500; }
   .agenda h3 .icon-btn { width: 26px; height: 26px; }
   /* Each day of the list has its own +; the bar's is a round one that stays on the week's row. */
-  .cal-add { width: 28px; padding: 0; justify-content: center; }
-  .cal-add span { display: none; }
+  .new-pill.cal-add { width: 28px; padding: 0; justify-content: center; }
+  .new-pill.cal-add span { display: none; }
   .agenda h3 .icon-btn svg { width: 15px; height: 15px; }
   .agenda li[data-today] h3 { color: var(--now); }
 }

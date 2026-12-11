@@ -1,6 +1,7 @@
-/** Run after npm run build:ui with Chrome installed: node packages/desktop/test/mail-side.e2e.mjs
- * (ZIRMA_UI_DIR=<folder> tests a build made elsewhere; SHOTS=<folder> keeps screenshots). Mail's places live in the app
- * sidebar while it has room (workspace-architecture.md §6, a page's own sidebar), and in the page when it has none. */
+/** Run after npm run build:ui with Chrome installed: node packages/desktop/test/mail-places.e2e.mjs
+ * (ZIRMA_UI_DIR=<folder> tests a build made elsewhere; SHOTS=<folder> keeps screenshots). Mail is in the 事务 group with
+ * Calendar and Todos, so like them it keeps the app sidebar's page list, and its places are buttons above the list
+ * (workspace-architecture.md §6, a page's own sidebar). */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { chrome, withoutNode } from "./browser.mjs";
@@ -12,7 +13,7 @@ const message = (id, from, subject, minutes, extra = {}) => ({
 });
 
 for (const locale of ["en", "zh"]) {
-  test(`Mail: the places sit in the sidebar, and back in the page without one (${locale})`, async (t) => {
+  test(`Mail: the places are in the page and the sidebar keeps the pages (${locale})`, async (t) => {
     const browser = await chrome(t);
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
     page.setDefaultTimeout(5000);
@@ -35,29 +36,31 @@ for (const locale of ["en", "zh"]) {
       },
     };
     await withoutNode(page, state);
-    const shot = async (name) => { if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/mail-side-${name}-${locale}.png` }); };
+    const shot = async (name) => { if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/mail-places-${name}-${locale}.png` }); };
 
     await page.goto("https://zirma.test/#p=mail.inbox");
-    const side = page.locator(".side-host nav.st-list");
-    await side.waitFor();
-    // A new letter first, then the five places; none of them in the page.
-    assert.equal(await side.locator(".st-node").count(), 6);
-    assert.equal(await page.locator(".mail .mail-filters").count(), 0, "the places are not also in the page");
-    assert.equal(await page.locator(".mail .mail-new").count(), 0, "a new letter is the sidebar's first row");
-    assert.equal(await page.locator(".mail-category").count(), 1, "the category stays in the page");
-    assert.equal(await side.locator('.st-node[aria-current="true"]').count(), 1);
+    const places = page.locator(".mail .mail-filters button");
+    await places.first().waitFor();
+    // The five places, a new letter and the category are all in the page; the sidebar is not taken over.
+    assert.equal(await places.count(), 5);
+    assert.equal(await page.locator(".mail .mail-new").count(), 1);
+    assert.equal(await page.locator(".mail-category").count(), 1);
+    assert.equal(await page.locator(".side-host nav.st-list").count(), 0, "the sidebar has no mail places");
+    assert.equal(await page.locator(".side-back").count(), 0, "no ‹ back row: the page list stays");
+    assert.equal(await places.locator('xpath=self::*[@aria-pressed="true"]').count(), 1);
     assert.equal(await page.locator(".mail-list .mail-row").count(), 3);
     await shot("inbox");
 
-    // A place in the sidebar filters the page; its count is the page's.
-    await side.locator(".st-node").nth(2).click();
+    // A place filters the list; its count is what it shows.
+    await places.nth(1).click();
     await page.waitForFunction(() => document.querySelectorAll(".mail-list .mail-row").length === 2);
-    assert.equal(await side.locator(".st-node").nth(2).getAttribute("aria-current"), "true");
-    assert.equal((await side.locator(".st-node").nth(2).locator(".st-count").innerText()).trim(), "2");
+    assert.equal(await places.nth(1).getAttribute("aria-pressed"), "true");
+    assert.equal((await places.nth(1).locator(".count").innerText()).trim(), "2");
 
-    // No overlapping text in the sidebar.
-    const overlaps = await page.evaluate(() => {
-      const boxes = [...document.querySelectorAll(".side-host .st-name, .side-host .st-count, .side-back span")].map((el) => el.getBoundingClientRect()).filter((box) => box.width && box.height);
+    // No text overlaps in the page's top rows, wide or narrow.
+    const overlaps = () => page.evaluate(() => {
+      const boxes = [...document.querySelectorAll(".mail-toolbar .source-bar > :is(span:not(.mail-category), button), .mail-compose, .mail-new, .mail-filters button, .mail-category-pick")]
+        .map((el) => el.getBoundingClientRect()).filter((box) => box.width && box.height);
       let hits = 0;
       for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
         const a = boxes[i], b = boxes[j];
@@ -65,7 +68,7 @@ for (const locale of ["en", "zh"]) {
       }
       return hits;
     });
-    assert.equal(overlaps, 0);
+    assert.equal(await overlaps(), 0);
 
     if (process.env.SHOTS) {
       await page.emulateMedia({ colorScheme: "dark" });
@@ -73,17 +76,10 @@ for (const locale of ["en", "zh"]) {
       await page.emulateMedia({ colorScheme: "light" });
     }
 
-    // Sidebar folded away: the places come back into the page as before.
-    await page.keyboard.press("Meta+Backslash");
-    await page.locator(".mail .mail-filters").waitFor();
-    await page.locator(".mail .mail-new").waitFor();
-    await shot("folded");
-    await page.keyboard.press("Meta+Backslash");
-    await page.locator(".mail .mail-filters").waitFor({ state: "detached" });
-
     // A narrow window that still has the sidebar.
     await page.setViewportSize({ width: 900, height: 800 });
-    await side.waitFor();
+    await places.first().waitFor();
+    assert.equal(await overlaps(), 0);
     await shot("narrow");
   });
 }
