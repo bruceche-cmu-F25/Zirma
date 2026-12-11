@@ -40,7 +40,14 @@ export interface PageProps<S = unknown> extends NamePreference {
    * and stays the page's while the user looks at the pages list), or null when there is no sidebar (a phone, the
    * sidebar folded). Then the page keeps its column inside itself. */
   side: HTMLElement | null;
+  /** On a phone, where a page puts buttons of its own in its head (the page's name and the arrows back and forward),
+   * so they are not a second row under it; null where there is no such head (a wider screen has the top bar). The end
+   * is the head's right edge, after the arrows, where a page's ··· menu goes. */
+  head: PageHeadSlots | null;
 }
+
+/** The page's head on a phone, for a page's own buttons: before its name, and after the arrows at its right end. */
+export interface PageHeadSlots { start: HTMLElement; end: HTMLElement }
 
 /** What a module's part of Settings is handed. `local`: this device is the Mac the home node runs on. */
 export interface SettingsPartProps { state: StateResponse; local: boolean }

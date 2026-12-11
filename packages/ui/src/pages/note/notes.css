@@ -40,12 +40,15 @@
    right edge. */
 .nt-top-in { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 2px; padding: 0 50px; }
 .nt-ib { flex: none; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 8px; color: var(--muted); }
-.nt-ib:hover, .nt-ib[aria-pressed="true"] { background: var(--wash); color: var(--ink); }
+/* A finger leaves a phone's button "hovered" after a tap (iOS keeps :hover until the next touch elsewhere), so the
+   grey of a hover is only for a pointer that hovers; the buttons below that stay on screen after a tap do the same. */
+.nt-ib[aria-pressed="true"] { background: var(--wash); color: var(--ink); }
+@media (hover: hover) { .nt-ib:hover { background: var(--wash); color: var(--ink); } }
 /* The previous and next page beside this one, at the page's foot after its words (notes-interaction.md §4.3): the top
    keeps only the path, the conversations and ···. */
 .nt-steps { display: flex; justify-content: space-between; gap: 16px; margin-top: 40px; padding-top: 14px; border-top: 1px solid var(--line-soft); }
 .nt-step { min-width: 0; display: inline-flex; align-items: center; gap: 4px; height: 32px; padding: 0 8px; margin: 0 -8px; border-radius: 8px; color: var(--copy); font-size: .875rem; }
-.nt-step:hover { background: var(--wash); color: var(--ink); }
+@media (hover: hover) { .nt-step:hover { background: var(--wash); color: var(--ink); } }
 .nt-step span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nt-step svg { flex: none; width: 15px; height: 15px; }
 .nt-next { margin-left: auto; }
@@ -68,7 +71,7 @@
 .nt-crumb { min-width: 0; display: inline-flex; align-items: center; }
 .nt-crumb button { min-width: 0; display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 6px; border-radius: 6px; }
 .nt-crumb button span { overflow: hidden; text-overflow: ellipsis; }
-.nt-crumb button:hover { background: var(--wash); color: var(--ink); }
+@media (hover: hover) { .nt-crumb button:hover { background: var(--wash); color: var(--ink); } }
 .nt-crumbs svg { width: 14px; height: 14px; }
 .nt-sl { flex: none; padding: 0 1px; color: var(--line); }
 .nt-status { flex: none; color: var(--muted); font-size: .75rem; padding: 0 6px; }
@@ -90,7 +93,7 @@
 .nt-head-row .nt-title { flex: 1; min-width: 0; width: auto; }
 .nt-head-icon { flex: none; width: 40px; height: 40px; margin-left: -7px; display: grid; place-items: center; border-radius: 10px; }
 .nt-head-icon .nt-glyph { width: 28px; height: 28px; stroke-width: 1.5; color: var(--copy); }
-button.nt-head-icon:hover { background: var(--wash); }
+@media (hover: hover) { button.nt-head-icon:hover { background: var(--wash); } }
 /* The pages under this one, right under its title: one small chip each. */
 .nt-kids { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
 .nt-kid { max-width: 100%; min-width: 0; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px 0 8px; border-radius: 8px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line-soft); color: var(--copy); font-size: .8125rem; }
@@ -98,8 +101,8 @@ button.nt-head-icon:hover { background: var(--wash); }
 .nt-kid span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .nt-order { height: 28px; padding: 0 6px 0 8px; border-radius: 8px; color: var(--muted); font-size: .75rem; }
 .nt-order svg:not(.caret) { width: 14px; height: 14px; flex: none; }
-.nt-order:hover { background: var(--wash); color: var(--ink); }
-.nt-kid:hover { background: var(--wash); color: var(--ink); }
+@media (hover: hover) { .nt-order:hover { background: var(--wash); color: var(--ink); } }
+@media (hover: hover) { .nt-kid:hover { background: var(--wash); color: var(--ink); } }
 .nt-title, .nt-title-static { width: 100%; margin: 0; padding: 0; border: 0; outline: none; background: none; color: var(--ink); font: 700 2rem/1.25 var(--sans, inherit); letter-spacing: -.01em; }
 .nt-title::placeholder { color: var(--line); }
 .nt-meta { display: flex; align-items: center; gap: 6px; margin: 10px 0 0; color: var(--muted); font-size: .8125rem; }
@@ -158,7 +161,7 @@ button.nt-head-icon:hover { background: var(--wash); }
 .nt-talk-new { color: var(--muted); }
 /* At the top: how many, and down to them. */
 .nt-jump { flex: none; display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 8px; border-radius: 14px; color: var(--muted); font-size: .8125rem; white-space: nowrap; }
-.nt-jump:hover { background: var(--wash); color: var(--ink); }
+@media (hover: hover) { .nt-jump:hover { background: var(--wash); color: var(--ink); } }
 .nt-jump svg { width: 13px; height: 13px; }
 .nt-tag { flex: none; padding: 0 6px; border-radius: 5px; background: var(--alf-soft); color: var(--alf); font-size: .6875rem; font-weight: 600; line-height: 18px; }
 
@@ -191,7 +194,7 @@ button.nt-head-icon:hover { background: var(--wash); }
 /* Buttons, menus, banners, toast */
 .nt-btn { flex: none; height: 28px; display: inline-flex; align-items: center; gap: 6px; padding: 0 11px; border-radius: 8px; background: var(--raise); box-shadow: 0 0 0 1px var(--line); color: var(--ink); font-size: .8125rem; white-space: nowrap; }
 .nt-btn svg { width: 15px; height: 15px; }
-.nt-btn:hover { background: var(--wash); }
+@media (hover: hover) { .nt-btn:hover { background: var(--wash); } }
 .nt-btn.nt-pri { background: var(--alf-solid); color: var(--on-alf); box-shadow: none; }
 .nt-menu-wrap { position: relative; }
 .nt-menu { position: absolute; z-index: 30; top: calc(100% + 4px); right: 0; min-width: 200px; padding: 6px; border-radius: 12px; background: var(--raise); box-shadow: var(--shadow), 0 0 0 1px var(--line); display: flex; flex-direction: column; }
@@ -261,13 +264,23 @@ button.nt-head-icon:hover { background: var(--wash); }
     position: fixed;
     inset: var(--vv-top, 0px) 0 auto;
   }
-  html[data-keyboard] .page:has(.notes) > .page-head { display: none; }
+  /* The page's head carries the note's buttons (Notes.tsx, `head`), so it stays while the keyboard is up; the page
+     is then fixed to the visible part of the screen, with no notch above it. */
+  html[data-keyboard] .page:has(.notes) > .page-head { padding-top: 4px; }
   html[data-keyboard] .page:has(.notes) > .tell-anchor { order: -1; }
   html[data-keyboard] .page:has(.notes) > .tell-anchor .tell { top: 4px; bottom: auto; }
   .nt-scroll { overscroll-behavior-y: contain; }
+  /* "Saving" comes and goes: just under the head at its right, so it never pushes 笔记 aside. */
+  .page:has(.notes) > .page-head { position: relative; }
+  .page-head .nt-status { position: absolute; top: calc(100% - 6px); right: 16px; padding: 0; }
+  .nt-path { display: flex; align-items: center; gap: 8px; min-height: 28px; margin: -6px 0 6px; }
+  .nt-path .nt-crumbs { margin-left: -6px; }
+  .page-head .nt-menu-wrap > .nt-ib { width: 44px; height: 44px; }
   .notes { --nt-safe-top: env(safe-area-inset-top, 0px); }
   html[data-keyboard] .notes { --nt-safe-top: 0px; }
-  .nt-top, .nt-side-head, .nt-history-head { height: calc(48px + var(--nt-safe-top)); padding-top: var(--nt-safe-top); }
+  /* Only the drawer reaches the top of the screen. The note's row and the history sit under the page's head, which
+     keeps clear of the notch itself (.page-head in styles.css); padding them too left a notch's worth of empty space. */
+  .nt-side-head { height: calc(48px + var(--nt-safe-top)); padding-top: var(--nt-safe-top); }
   .nt-top-in { padding-inline: max(8px, env(safe-area-inset-left)) max(8px, env(safe-area-inset-right)); }
   .nt-doc-wrap { padding-inline: max(20px, env(safe-area-inset-left)) max(20px, env(safe-area-inset-right)); }
   .nt-title-static { overflow-wrap: anywhere; }

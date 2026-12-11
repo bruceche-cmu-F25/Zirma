@@ -50,7 +50,7 @@ export const notePages = [
       const page = id ? snapshot?.pages.find((one) => one.id === id && one.file) : undefined;
       return page && { id: page.id, title: page.title };
     },
-    render: ({ snapshot, item, go, side, state, line }) => <Notes snapshot={snapshot} item={item} go={go} side={side} todos={snapshotOf(state, "todo")?.todos} savedLinks={savedLinks(snapshotOf(state, "link"))} covers={coverPages(state)} deskOf={(folder) => deskOf(state, folder, go)} runs={state.runs} receipts={state.receipts} proposals={state.proposals} line={line} />,
+    render: ({ snapshot, item, go, side, head, state, line }) => <Notes snapshot={snapshot} item={item} go={go} side={side} head={head} todos={snapshotOf(state, "todo")?.todos} savedLinks={savedLinks(snapshotOf(state, "link"))} covers={coverPages(state)} deskOf={(folder) => deskOf(state, folder, go)} runs={state.runs} receipts={state.receipts} proposals={state.proposals} line={line} />,
     settings: ({ state, local }) => <NotesFolder state={state} local={local} />,
   }),
 ];
