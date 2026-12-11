@@ -309,7 +309,7 @@ interface EnginePort {
 - **未知工具的分级**：先看 MCP 的工具标注（只读、破坏性等），用户可以覆盖；没有标注的默认按"需要确认"处理。
 - **【已实现】通用工具交给 Pi，Zirma 把关**（2026-11-18）：
   - MCP 服务器写在 Zirma 自己的 `<数据目录>/mcp.json`，格式和 Pi、Claude Desktop 相同；不读用户个人的 Pi 配置。由 Pi 的 MCP、codemode、tool_search 扩展连接和调用，每轮结束时关闭连接。codemode 脚本里调用的工具照样逐个经过下面的拦截；Pi 的 `models.*`（判定模型、生图）直接用用户的模型凭据、不经过拦截，所以关掉（`packages/engine-pi/src/codemode.ts`），要用时先有设计。
-  - 技能放在 `<数据目录>/skills/`，在设置 → 技能里管理（`packages/engine-pi/src/skills.ts`）。日常对话和自动任务里，为了让模型能读技能，只开放 Pi 内置的 `read`；shell、写文件、编辑文件都不开放。开发会话另有一档：项目文件夹里可以读写、跑命令，按会话选的权限模式问用户（`docs/design/dev-mode.md`）。
+  - 技能放在 `<数据目录>/skills/`，在设置 → 技能里管理（`packages/engine-pi/src/skills.ts`）。会话只读这个文件夹：Pi 默认还会读用户个人的 `~/.agents/skills` 和项目里的 `.agents/skills`，Zirma 关掉了；别的 agent 的技能要用，在设置里复制进来。Zirma 给会话的是自己的系统提示，Pi 这时会省掉各工具自带的使用规则，由 `zirma-rules` 扩展补回（`packages/engine-pi/src/resources.ts`）。日常对话和自动任务里，为了让模型能读技能，只开放 Pi 内置的 `read`；shell、写文件、编辑文件都不开放。开发会话另有一档：项目文件夹里可以读写、跑命令，按会话选的权限模式问用户（`docs/design/dev-mode.md`）。
   - 模型子进程里有一个拦截扩展：服务器标注为只读的 MCP 工具、读技能目录里的文件，直接执行，只记一个步骤；其他调用（包括没有标注的 MCP 工具、读任何其他文件）都先经主节点问用户，一次只对这一次调用有效。允许并成功的、可能改动外部的调用记成回执 `external.called`。
   - 用户还不能覆盖某个工具的分级；需要时再加。
 
