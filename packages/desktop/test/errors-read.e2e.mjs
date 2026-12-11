@@ -49,8 +49,8 @@ for (const locale of ["en", "zh"]) {
     await shot("page");
     await letGo("note.page");
     await where.locator("button").click();
-    await page.locator("input.nt-title").waitFor();
-    assert.equal(await page.locator("input.nt-title").inputValue(), "Trip");
+    await page.locator(".nt-title").waitFor();
+    assert.equal(await page.locator(".nt-title").inputValue(), "Trip");
     assert.equal(await where.count(), 0);
 
     // History that could not be read is not "no history yet".
@@ -75,8 +75,8 @@ for (const locale of ["en", "zh"]) {
     assert.equal(await where.locator("button").count(), 1);
     await letGo("note.page");
     await where.locator("button").click();
-    await page.locator("input.nt-title").waitFor();
-    assert.equal(await page.locator("input.nt-title").inputValue(), "Recipes");
+    await page.locator(".nt-title").waitFor();
+    assert.equal(await page.locator(".nt-title").inputValue(), "Recipes");
 
     // A phone: the same line, in the page, on the screen.
     await page.setViewportSize({ width: 390, height: 780 });

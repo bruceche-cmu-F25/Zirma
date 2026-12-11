@@ -97,6 +97,13 @@
 @media (hover: hover) { button.nt-head-icon:hover { background: var(--wash); } }
 /* The pages under this one, right under its title: one small chip each. */
 .nt-kids { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+/* The order of the pages under this one, at the ··· menu's foot: only where it is not beside them (narrow, below). */
+.nt-menu-order { display: none; flex: none; flex-direction: column; margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--line-soft); }
+.nt-menu-order > p { margin: 4px 10px 2px; color: var(--muted); font-size: .75rem; }
+.nt-menu-order > button { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 10px; border-radius: 8px; font-size: .875rem; text-align: left; white-space: nowrap; }
+.nt-menu-order > button span { flex: 1; }
+.nt-menu-order > button svg { width: 16px; height: 16px; color: var(--alf); }
+@media (hover: hover) { .nt-menu-order > button:hover { background: var(--wash); } }
 .nt-kid { max-width: 100%; min-width: 0; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px 0 8px; border-radius: 8px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line-soft); color: var(--copy); font-size: .8125rem; }
 .nt-kid .nt-glyph { width: 15px; height: 15px; }
 .nt-kid span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -105,6 +112,7 @@
 @media (hover: hover) { .nt-order:hover { background: var(--wash); color: var(--ink); } }
 @media (hover: hover) { .nt-kid:hover { background: var(--wash); color: var(--ink); } }
 .nt-title, .nt-title-static { width: 100%; margin: 0; padding: 0; border: 0; outline: none; background: none; color: var(--ink); font: 700 2rem/1.25 var(--sans, inherit); letter-spacing: -.01em; }
+.nt-title { display: block; resize: none; field-sizing: content; overflow-wrap: anywhere; }
 .nt-title::placeholder { color: var(--line); }
 .nt-meta { display: flex; align-items: center; gap: 6px; margin: 10px 0 0; color: var(--muted); font-size: .8125rem; }
 .nt-meta svg { width: 14px; height: 14px; color: var(--alf); }
@@ -247,6 +255,15 @@
   .nt-scrim { display: block; position: absolute; inset: 0; z-index: 29; background: oklch(0 0 0 / .25); opacity: 0; visibility: hidden; transition: opacity 220ms var(--ease), visibility 0s linear 220ms; }
   .notes[data-drawer] .nt-scrim { opacity: 1; visibility: visible; transition: opacity 280ms var(--ease); }
   .nt-only-narrow { display: grid; }
+  /* The pages under this one: one row to swipe through, from edge to edge of the page, fading out where it goes on,
+     so the page's words start right under them; their order is chosen in the ··· menu (.nt-menu-order). */
+  .nt-kids { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none;
+    margin-inline: -20px; padding-inline: 20px; scroll-padding-inline: 20px;
+    mask-image: linear-gradient(to right, transparent, #000 16px, #000 calc(100% - 36px), transparent); }
+  .nt-kids::-webkit-scrollbar { display: none; }
+  .nt-kids > * { flex: none; }
+  .nt-kids > .nt-order { display: none; }
+  .nt-menu-order { display: flex; }
   .nt-doc-wrap { padding: 18px 20px 120px; }
   .nt-text { max-width: none; }
   .nt-width { display: none; }
@@ -640,7 +657,11 @@ dialog.nt-pdf-full::backdrop { background: var(--wash); }
    right under the first line, not below the room an empty page keeps for writing. */
 .nt-study-wrap[data-blank] .nt-editor, .nt-study-wrap[data-blank] .nt-doc { min-height: 0; padding-bottom: 4px; }
 .nt-start { display: flex; flex-direction: column; gap: 10px; margin-top: 4px; max-width: 520px; }
-.nt-start-hint { align-self: stretch; margin: 0; padding: 6px 0; text-align: left; color: var(--muted); font-size: .875rem; cursor: text; }
+/* An empty page's hint is written in its empty first line, where the words will go, as a placeholder: floated with no
+   height, so the cursor stays at the line's start and a tap on it is a tap in the line. It has no height to push the
+   drop box down with, so it is short (「写点什么…」; what can be dropped is said in the drop box) and never wraps.
+   (No overflow: hidden here: with no height it would hide the hint.) */
+.nt-study-wrap[data-blank] .nt-doc > :first-child::before { content: var(--nt-hint); float: left; height: 0; white-space: nowrap; color: var(--muted); pointer-events: none; }
 .nt-start-drop { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 64px; padding: 10px 14px; border: 1.5px dashed var(--line); border-radius: 10px; color: var(--muted); font-size: .8125rem; }
 .nt-start-drop > svg { flex: none; width: 16px; height: 16px; }
 .nt-start-drop[data-over] { border-color: color-mix(in oklab, var(--alf) 60%, var(--line)); background: var(--alf-soft); color: var(--ink); }

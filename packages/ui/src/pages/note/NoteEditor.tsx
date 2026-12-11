@@ -119,9 +119,6 @@ export interface EditorHandle {
   reveal(heading: string): boolean;
   /** Saved links put in where the cursor is (or at the end), each on a line of its own (「从链接里选」 on an empty page). */
   putLinks(links: readonly PickLink[]): void;
-  /** The cursor at the end of the words, to type there (an empty page's hint is pressed). Called inside the press,
-   * so a phone raises its keyboard. */
-  write(): void;
 }
 
 /** Scrolls the block at `at` into the middle and flashes it for a moment. */
@@ -576,12 +573,6 @@ export function NoteEditor({ detail, readOnly, mode = "page", onLink, onState, o
       return !!editor && flashAt(editor, headingBlock(editor.state.doc, heading));
     },
     putLinks(links) { putLinks(links); },
-    write() {
-      const editor = view.current;
-      if (!editor || readOnly) return;
-      editor.dispatch(editor.state.tr.setSelection(TextSelection.atEnd(editor.state.doc)));
-      editor.focus();
-    },
     cursorBlock() {
       const editor = view.current;
       if (!editor || !placed.current) return null;

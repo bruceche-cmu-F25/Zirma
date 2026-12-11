@@ -1,5 +1,6 @@
-/** An empty page of the user's (docs/design/notes-agent.md §3.3b #1): a faint line saying what can be done, a place to
- * drop files or a link, and the user's ways to start a page. What is dropped, chosen or clicked goes to the input
+/** An empty page of the user's (docs/design/notes-agent.md §3.3b #1): a place to drop files or a link, and the user's
+ * ways to start a page, under the page's empty first line, which says faintly what can be done (notes.css,
+ * `.nt-study-wrap[data-blank]`: the hint is written in the line the words will be typed in, not on a line below it). What is dropped, chosen or clicked goes to the input
  * where Zirma is talked to, not into the page: Zirma writes the page from it (the notes module's drafting rule), and
  * the user's own words are typed in the page as ever. Typing a first word takes it away (the page is no longer empty). */
 import { useRef, useState, type DragEvent } from "react";
@@ -7,20 +8,17 @@ import { t } from "../../i18n/index.ts";
 import type { PageLine } from "../../shell/about.ts";
 import { Icon } from "../../shell/icons.tsx";
 
-export function StartPage({ starters, bring, onWrite, onLinks }: {
+export function StartPage({ starters, bring, onLinks }: {
   starters: readonly string[];
   bring: PageLine["bring"];
   /** 「从链接里选」: links saved in Links put in this page (links-notes.md §2); absent without Links. */
   onLinks?(): void;
-  /** The cursor into the page's words: the hint reads as the place to write, so pressing it starts writing. */
-  onWrite(): void;
 }) {
   const [over, setOver] = useState(false);
   const pick = useRef<HTMLInputElement>(null);
   const takes = (event: DragEvent) => event.dataTransfer.types.includes("Files") || event.dataTransfer.types.includes("text/uri-list");
   return (
     <section className="nt-start" aria-label={t("notes.start.label")}>
-      <button type="button" className="nt-start-hint" onClick={onWrite}>{t("notes.start.hint")}</button>
       <div className="nt-start-drop" data-over={over || undefined}
         onDragOver={(event) => { if (!takes(event)) return; event.preventDefault(); event.dataTransfer.dropEffect = "copy"; setOver(true); }}
         onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOver(false); }}

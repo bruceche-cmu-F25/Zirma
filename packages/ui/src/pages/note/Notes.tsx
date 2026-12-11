@@ -152,7 +152,7 @@ export function Notes({ snapshot, item: asked, go, side, head, todos, covers, de
   /** Pages made here, and those of them touched (anything typed). Made and left untouched, a page is not kept. */
   const made = useRef(new Set<string>());
   const touched = useRef(new Set<string>());
-  const titleField = useRef<HTMLInputElement>(null);
+  const titleField = useRef<HTMLTextAreaElement>(null);
   const [choose, setChoose] = useState<{ name: string; pages: NotePage[] } | null>(null);
   /** The rules shown in a sheet over the page: for tidying, or for explaining a file. */
   /** Words pasted onto Recent, for the page made for them. */
@@ -801,7 +801,8 @@ export function Notes({ snapshot, item: asked, go, side, head, todos, covers, de
   );
   const saving = at && <span className="nt-status" aria-live="polite">{save.kind === "saving" ? t("notes.saving") : ""}</span>;
   const jump = talks && <button type="button" className="nt-jump" onClick={jumpToTalks}>{t("notes.talks.jump", { n: talks.list.length })}<Icon name="down" /></button>;
-  const pageMenu = at && <PageMenu menu={menu} setMenu={setMenu} page={page} detail={detail} yours={yours} historyOpen={history.open} acts={{
+  const pageMenu = at && <PageMenu menu={menu} setMenu={setMenu} page={page} detail={detail} yours={yours} historyOpen={history.open}
+    order={kids.length > 1 ? { value: order, options: orders, set: (value) => setPageOrder(value as PageOrder) } : undefined} acts={{
     newSub: () => { if (page) void newPage(page.id); },
     history: history.toggle,
     connect: line && page ? () => connect.startWith(page.id) : undefined,
@@ -873,9 +874,12 @@ export function Notes({ snapshot, item: asked, go, side, head, todos, covers, de
                     : <button type="button" className="nt-head-icon" onClick={() => setMenu("icon")} aria-label={t("notes.icon.change")} title={t("notes.icon.change")}><PageGlyph name={detail.icon} size={26} /></button>)}
                   {detail.zirma
                     ? <h1 className="nt-title-static">{detail.title}</h1>
-                    : <input ref={titleField} className="nt-title" value={title} aria-label={t("notes.title")} placeholder={t("notes.untitled")} maxLength={120}
-                      onChange={(event) => { touched.current.add(detail.id); setTitle(event.target.value); }} onBlur={() => void rename()}
-                      onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing) { event.preventDefault(); (event.target as HTMLInputElement).blur(); } }} />}
+                    // A title is one line of words, but a long one wraps (a phone is narrow) rather than going out of
+                    // sight: a field of one row that grows with what is in it, as a to-do's title is (TodoCard.tsx).
+                    // Enter ends it; a line break pasted in is a space.
+                    : <textarea ref={titleField} className="nt-title" value={title} rows={1} aria-label={t("notes.title")} placeholder={t("notes.untitled")} maxLength={120}
+                      onChange={(event) => { touched.current.add(detail.id); setTitle(event.target.value.replace(/\s*[\r\n]+\s*/g, " ")); }} onBlur={() => void rename()}
+                      onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing) { event.preventDefault(); (event.target as HTMLTextAreaElement).blur(); } }} />}
                 </div>
                 {detail.zirma && !detail.kept && <p className="nt-meta"><Icon name="zirma" />{t("notes.readonly")}</p>}
                 {desk && <p className="nt-meta nt-desk-of"><Icon name="desk" /><span>{t("notes.desk.of", { name: desk.name })}</span><button type="button" className="link" onClick={() => void editor.current?.flush().then(desk.open)}>{t("notes.desk.go")}</button></p>}
@@ -915,7 +919,8 @@ export function Notes({ snapshot, item: asked, go, side, head, todos, covers, de
                   onAdopt={() => void adopt()} onReturn={() => void giveBack()} onDecide={(one, accept) => void decide(one, accept)} />
               ) : <>
               {!detail.zirma && <StudyBar text={detail.text} onlyMine={study.onlyMine} onToggle={() => study.setOnlyMine(!study.onlyMine)} />}
-              <div className="nt-study-wrap" data-only-mine={study.onlyMine || undefined} data-blank={startsHere || undefined}>
+              <div className="nt-study-wrap" data-only-mine={study.onlyMine || undefined} data-blank={startsHere || undefined}
+                style={startsHere ? { "--nt-hint": JSON.stringify(t("notes.start.hint")) } as CSSProperties : undefined}>
               <NoteEditor key={`${detail.library}:${detail.id}`} detail={detail} readOnly={detail.zirma} handle={editor} onState={setSave} onBlank={(empty) => setBlank(empty ? detail.id : null)}
                 flash={flash?.page === detail.id ? flash.words : null}
                 pages={inLists} savedLinks={savedLinks}
@@ -954,7 +959,7 @@ export function Notes({ snapshot, item: asked, go, side, head, todos, covers, de
                   else if (to.kind === "make") void newPage(null, undefined, to.name);
                 }} />
               </div>
-              {startsHere && <StartPage starters={starters} bring={(input) => { touched.current.add(detail.id); line!.bring(input); }} onLinks={savedLinks ? () => setLinkPick("here") : undefined} onWrite={() => editor.current?.write()} />}
+              {startsHere && <StartPage starters={starters} bring={(input) => { touched.current.add(detail.id); line!.bring(input); }} onLinks={savedLinks ? () => setLinkPick("here") : undefined} />}
               </>}
               <PageFoot previous={previous} next={next} talks={talks} mentions={detail.mentions} onOpen={(id) => void openPage(id)} />
               </div>
