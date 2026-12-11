@@ -1418,6 +1418,7 @@ export const en: Record<keyof typeof zh, string> = {
   "cal.status.next": "Up next",
   "cal.hide": "Hide or show {name}",
   "cal.calendars": "Calendars",
+  "cal.main": "Main calendar",
   "cal.view": "View",
   "cal.view.today": "Today",
   "cal.view.week": "Week",
