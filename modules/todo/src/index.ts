@@ -9,7 +9,7 @@ import { isDayOff, type TodoSnapshot } from "./types.ts";
 export * from "./domain.ts";
 export { calendarTodoBridge, noteTodoBridge, type CalendarView, type NoteTasks } from "./bridges.ts";
 export type { TodoSnapshot } from "./types.ts";
-export { isDayOff, offMatcher, SAMPLE_OFF_WORDS } from "./types.ts";
+export { calendarKey, isDayOff, offMatcher, SAMPLE_OFF_WORDS } from "./types.ts";
 
 const Ref = {
   id: Type.Optional(Type.String({ description: "Todo id from todo_list" })),
@@ -171,6 +171,8 @@ export const todoModule = defineModule({
         fromCalendar: Type.Optional(Type.Union([Type.Literal("off"), Type.Literal("allday"), Type.Literal("all")])),
         // The words a day off is named by.
         offWords: Type.Optional(Type.Array(Type.String({ maxLength: 40 }), { maxItems: 50 })),
+        // The calendars (account|calendar id) whose events never become todos.
+        skipCalendars: Type.Optional(Type.Array(Type.String({ maxLength: 500 }), { maxItems: 100 })),
       }),
       run: (world, input) => setTodoSettings(world, input),
     }),

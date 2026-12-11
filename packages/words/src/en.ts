@@ -339,6 +339,8 @@ export const en: Record<keyof typeof zh, string> = {
   "todo.src.cal.all": "All events",
   "todo.src.mailPick": "Let {assistant} pick todos out of mail",
   "todo.src.pickNow": "Pick now",
+  "todo.src.calendars": "Which calendars give todos",
+  "todo.src.fromBook": "Events in “{name}” become todos",
   "todo.view.week": "Weekly",
   "todo.view.weekHint": "What repeats every week, by weekday",
   "todo.rep.daily": "Every day",

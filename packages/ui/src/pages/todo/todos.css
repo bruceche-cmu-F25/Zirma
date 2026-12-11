@@ -66,6 +66,14 @@
 .todo-sources-pop .grow { flex: 1; }
 .todo-sources-pop .switch { transform: scale(.8); }
 .todo-sources-pop p { margin: 0; font-size: .75rem; }
+/* One row a calendar, under the choice of which events: its name and a switch (off for one the user only follows). */
+.todo-books { display: flex; flex-direction: column; gap: 2px; margin: -4px 0 0; padding: 0 0 0 10px; list-style: none; border-left: 2px solid var(--line-soft); }
+.todo-book { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--copy); }
+/* The day-off words, folded to their count until opened. */
+.todo-words-toggle { width: 100%; color: var(--copy); text-align: left; }
+.todo-words-toggle:hover { color: var(--ink); }
+.todo-words-toggle svg { flex: none; width: 13px; height: 13px; color: var(--muted); transition: rotate 160ms var(--ease); }
+.todo-words-toggle[aria-expanded="true"] svg { rotate: 180deg; }
 .off-words { display: flex; flex-wrap: wrap; gap: 4px; }
 .off-word { display: inline-flex; align-items: center; gap: 2px; height: 22px; padding: 0 2px 0 8px; border-radius: 11px; background: var(--wash); color: var(--copy); font-size: .75rem; }
 .off-word button { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; color: var(--muted); font-size: .875rem; line-height: 1; }

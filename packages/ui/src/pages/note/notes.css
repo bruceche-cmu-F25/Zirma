@@ -150,13 +150,14 @@
 @media (hover: hover) { .nt-link-row:hover { background: var(--wash); color: var(--ink); } }
 /* Zirma's square marks what is Zirma's on a page: a conversation held on it, its news (what it wrote has the fuller
    mark, .nt-mark). It is the wordmark's i-dot (styles.css .wm-dot): a square in Zirma's colour, turned 25°. */
-.nt-square { background: var(--alf); transform: rotate(25deg); flex: none; width: 6px; height: 6px; opacity: .6; }
+/* Zirma's mark wherever Zirma is on a page (a talk about it, its news, a material's button, the margin): its star
+   (icons.tsx "zirma"), one shape in Zirma's colour, 16px. */
+.nt-whisper > svg, .nt-talk > svg[data-icon="zirma"], .nt-zq > svg { flex: none; width: 16px; height: 16px; color: var(--alf); }
 /* The page's conversations, at its foot like the pages that mention it (notes-agent.md §3.1): Zirma's square, the
    title, how it is about the page, when it last moved. */
 .nt-talks { padding-top: 10px; border-top: 1px solid var(--line-soft); border-radius: 0; }
 .nt-talks[data-flash] { animation: nt-talks-flash 1.2s ease-out; }
 @keyframes nt-talks-flash { from { background: var(--alf-soft); box-shadow: 0 0 0 8px var(--alf-soft); border-radius: 10px; } }
-.nt-link-row.nt-talk .nt-square { flex: none; margin: 0 2px; }
 .nt-link-row.nt-talk .nt-ago { flex: none; padding-left: 8px; color: var(--muted); font-size: .75rem; }
 .nt-talk[aria-current="true"] .nt-talk-title { color: var(--alf); }
 .nt-talk-new { color: var(--muted); }
@@ -626,7 +627,7 @@ dialog.nt-pdf-full::backdrop { background: var(--wash); }
  * of the first block of each thing Zirma wrote, faint until pointed at. With no `top` it stays where it was put (the
  * start of the block's first line), and only moves to the right. A reply pointed at in the panel lights the blocks it wrote. */
 .nt-mark { position: absolute; right: -24px; display: grid; place-items: center; width: 20px; height: 20px; margin-top: calc((1lh - 20px) / 2); padding: 0; border-radius: 5px; color: var(--alf); font: inherit; line-height: inherit; cursor: pointer; }
-.nt-mark svg { width: 15px; height: 15px; stroke-width: 1.4; opacity: .7; transition: opacity .15s; }
+.nt-mark svg { width: 16px; height: 16px; opacity: .7; transition: opacity .15s; }
 .nt-mark:focus-visible svg { opacity: 1; }
 @media (hover: hover) { .nt-mark:hover svg { opacity: 1; } }
 @media (hover: hover) { .nt-mark:hover { background: var(--alf-soft); } }
@@ -697,12 +698,13 @@ dialog.nt-pdf-full::backdrop { background: var(--wash); }
 /* Zirma's square on a material (square.ts, notes-interaction.md §3.3): at the end of a PDF's card, a file's row or a
    web page's card, shown while the material is pointed at (always on a touch screen, where nothing is pointed at). */
 .nt-zq { flex: none; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 8px; opacity: 0; transition: opacity .12s; }
-.nt-zq .nt-square { width: 8px; height: 8px; opacity: .75; }
+.nt-zq > svg { opacity: .8; }
 @media (hover: hover) { .nt-zq:hover { background: var(--alf-soft); } }
-@media (hover: hover) { .nt-zq:hover .nt-square { opacity: 1; } }
+@media (hover: hover) { .nt-zq:hover > svg { opacity: 1; } }
 .nt-pdf:hover .nt-zq, .nt-card:hover .nt-zq, .nt-zq:focus-visible, .nt-zq[aria-expanded="true"] { opacity: 1; }
 .nt-card > .nt-zq { margin: -4px -4px -4px 0; }
-@media (pointer: coarse) { .nt-zq { opacity: 1; } }
+/* A finger: always there (nothing to point at), and a target a finger hits. */
+@media (pointer: coarse) { .nt-zq { opacity: 1; width: 40px; height: 40px; } }
 @media print { .nt-zq { display: none; } }
 /* What the square opens: the material's name, the user's ways to start, and a line to say something else. */
 .nt-zq-menu { width: min(248px, calc(100vw - 16px)); min-width: 0; z-index: 60; }

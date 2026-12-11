@@ -58,7 +58,10 @@ export function Welcome({ name, onDone }: { name: string; onDone(): void }) {
       <time className="welcome-clock" dateTime={now.toISOString()}>
         <span className="welcome-date">{now.toLocaleDateString(intlLocale(), { weekday: "long", month: "long", day: "numeric" })}</span>
         {" "}
-        <span className="welcome-time">{now.toLocaleTimeString(intlLocale(), { hour: "2-digit", minute: "2-digit", hourCycle: "h23" })}</span>
+        <span className="welcome-time">
+          {new Intl.DateTimeFormat(intlLocale(), { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(now).map((part, i) =>
+            part.type === "literal" ? <span key={i} className="welcome-colon">{part.value}</span> : part.value)}
+        </span>
       </time>
       <div className="welcome-in">
         <Figure state="rest" size={96} centered enter={ENTRANCE} />

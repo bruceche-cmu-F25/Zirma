@@ -8,6 +8,7 @@ import { Decoration, DecorationSet } from "prosemirror-view";
 import { blockPrint } from "@zirma/module-notes/markdown";
 import type { PageMark } from "@zirma/module-notes/types";
 import { t } from "../../i18n/index.ts";
+import { iconMarkup } from "../../shell/icons.tsx";
 import { nodeToBlock } from "./schema.ts";
 
 export interface MarksState {
@@ -25,8 +26,6 @@ export function nodePrint(node: PmNode): string | null {
   return block ? blockPrint(block) : null;
 }
 
-/** The mark: a small cube, Zirma's tesseract reduced to the one cube that still reads at this size. */
-const CUBE = "M10 2.5l6.5 3.75v7.5L10 17.5l-6.5-3.75v-7.5zM3.5 6.25L10 10l6.5-3.75M10 10v7.5";
 
 function markButton(mark: PageMark, open: (mark: PageMark) => void): HTMLElement {
   const button = document.createElement("button");
@@ -36,7 +35,8 @@ function markButton(mark: PageMark, open: (mark: PageMark) => void): HTMLElement
   const label = t(mark.conversation ? "notes.mark.talk" : "notes.mark.history");
   button.title = label;
   button.setAttribute("aria-label", label);
-  button.innerHTML = `<svg viewBox="0 0 20 20" aria-hidden="true"><path d="${CUBE}"/></svg>`;
+  // Zirma's mark, the same wherever Zirma is on a page (a material's button, a talk about the page, its news).
+  button.innerHTML = iconMarkup("zirma");
   button.addEventListener("mousedown", (event) => event.preventDefault());
   button.addEventListener("click", () => open(mark));
   return button;
