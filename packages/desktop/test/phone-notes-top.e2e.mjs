@@ -76,11 +76,15 @@ for (const locale of ["zh", "en"]) for (const width of [320, 390]) {
     assert.equal(await page.locator(".nt-path").count(), 0, "a page at the top has no path line");
     if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, `phone-note-top-${locale}-${width}.png`) });
 
-    // While the keyboard is up the head stays, the buttons in it, with no room for the notch.
-    await page.evaluate(() => document.documentElement.setAttribute("data-keyboard", ""));
-    assert.equal(await head.isVisible(), true);
-    assert.equal(await head.evaluate((one) => parseFloat(getComputedStyle(one).paddingTop)), 4);
-    await page.evaluate(() => document.documentElement.removeAttribute("data-keyboard"));
+    // While the keyboard is up the head stays, the buttons in it, with no room for the notch. Set and read in one
+    // step: the app's own keyboard watch (viewport.ts) measures again after a focus change and would take it off.
+    const up = await head.evaluate((one) => {
+      document.documentElement.setAttribute("data-keyboard", "");
+      const seen = { shown: one.getClientRects().length > 0, top: parseFloat(getComputedStyle(one).paddingTop) };
+      document.documentElement.removeAttribute("data-keyboard");
+      return seen;
+    });
+    assert.deepEqual(up, { shown: true, top: 4 });
 
     // The drawer covers the screen from its top, so its head is the one that keeps clear of the notch.
     await head.locator(".nt-only-narrow").tap();
