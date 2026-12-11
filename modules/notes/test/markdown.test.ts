@@ -181,6 +181,28 @@ test("3. a heading turned into words stays two paragraphs (# 甲\\n乙)", () => 
   assert.equal(result.text, "甲\n\n乙\n");
 });
 
+test("3a. a line split just before a space is saved: the space that starts the new paragraph is dropped", () => {
+  // A picture pasted, or Enter pressed, at `Before| after.`: the second half starts with the space. Markdown drops
+  // spaces at a paragraph's start, so it was taken as not reading back, and the page was not saved at all.
+  const text = "First.\n\nBefore after.\n";
+  const words = (text: string): EditBlock => ({ kind: "paragraph", content: [{ t: "text", text }] });
+  for (const [left, right] of [["Before", " after."], ["Before", "   after."], ["Before ", "after."], ["Before", "\tafter."]]) {
+    const result = compose(parsePage(text), [{ ...words("First."), from: 0 }, words(left), words(right)]);
+    assert.ok(result.ok, JSON.stringify([left, right]));
+    assert.equal(result.text, "First.\n\nBefore\n\nafter.\n", JSON.stringify([left, right]));
+  }
+  // Each line of a paragraph, the first too; a heading's and a list item's words.
+  const blocks: Block[] = [
+    { kind: "paragraph", content: [{ t: "text", text: "    four spaces, not code\n  second line" }] },
+    { kind: "heading", level: 2, content: [{ t: "text", text: "  spaced" }] },
+    { kind: "item", list: "bullet", depth: 0, content: [{ t: "text", text: "     five spaces, not code" }] },
+    { kind: "paragraph", content: [{ t: "text", text: " # not a heading" }] },
+  ];
+  const written = writeBlocks(blocks);
+  assertReadsBack(written, blocks, "words with spaces at their start");
+  assert.equal(written, "four spaces, not code\nsecond line\n\n## spaced\n\n- five spaces, not code\n\n\\# not a heading\n");
+});
+
 test("3b. random edits (words, kinds, insert, delete, move) read back as the editor shows them", () => {
   const next = random(20261126);
   const kinds = ["paragraph", "heading", "item", "quote"] as const;
