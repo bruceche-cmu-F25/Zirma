@@ -1417,6 +1417,7 @@ export const zh = {
   "cal.status.next": "下一项",
   "cal.hide": "隐藏或显示「{name}」",
   "cal.calendars": "日历",
+  "cal.main": "主日历",
   "cal.view": "视图",
   "cal.view.today": "今天",
   "cal.view.week": "周",
