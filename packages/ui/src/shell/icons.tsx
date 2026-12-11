@@ -1,16 +1,3 @@
-import { markSegments } from "../entity/tesseract.js";
-
-/** Zirma's own mark as an icon: the resting tesseract, from the figure's geometry (so the two cannot drift apart),
- * fitted to the 20 × 20 grid. All 32 edges: without the eight that join its two cubes it is only a cube in a cube. */
-const MARK = (() => {
-  const edges = markSegments(), points = edges.flatMap(([from, to]) => [from, to]);
-  const xs = points.map(([x]) => x), ys = points.map(([, y]) => y);
-  const left = Math.min(...xs), top = Math.min(...ys), wide = Math.max(...xs) - left, tall = Math.max(...ys) - top;
-  const scale = 17 / Math.max(wide, tall), dx = (20 - wide * scale) / 2, dy = (20 - tall * scale) / 2;
-  const at = ([x, y]: [number, number]) => `${((x - left) * scale + dx).toFixed(2)} ${((y - top) * scale + dy).toFixed(2)}`;
-  return edges.map(([from, to]) => `M${at(from)}L${at(to)}`).join("");
-})();
-
 /** Line icons on a 20 × 20 grid, drawn with the page's stroke style (styles.css: svg). */
 const PATHS = {
   // The Goals mode's telescope: Tabler Icons 3.19.0, icons/outline/telescope.svg, MIT, (c) 2020-2024 Paweł Kuna
@@ -29,7 +16,10 @@ const PATHS = {
   ringDone: "M10 15.5a5.5 5.5 0 1 0 0-11 5.5 5.5 0 0 0 0 11zM7.6 10.2l1.7 1.7 3.2-3.5",
   todo: "M10 17a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM7 10.2l2 2 4-4.4",
   inbox: "M3.5 11.5 5.5 5h9l2 6.5V15.5h-13zM3.5 11.5H8l1 2h2l1-2h4.5",
-  zirma: MARK,
+  // Zirma's mark where it stands still and small (a page's talks, a material's button, the margin, a tidy): a
+  // four-pointed star with rounded points, soft rather than sharp, one shape that reads at 14px. The live figure
+  // (entity/tesseract.js) is drawn on its own.
+  zirma: "M9.5 3.4Q10 2.3 10.5 3.4Q11.6 8.4 16.6 9.5Q17.7 10 16.6 10.5Q11.6 11.6 10.5 16.6Q10 17.7 9.5 16.6Q8.4 11.6 3.4 10.5Q2.3 10 3.4 9.5Q8.4 8.4 9.5 3.4Z",
   chat: "M4 5.5h12v8H9l-3.5 3v-3H4z",
   // Selected words in a note (notes-zirma.md 2.6): what they mean, and the same words in the other language.
   explain: "M10 17a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM8 8a2 2 0 1 1 3 1.7c-.7.4-1 .9-1 1.6M10 13.8v.2",
@@ -106,6 +96,12 @@ export type IconName = keyof typeof PATHS;
 /** Icons drawn on a grid of their own (a borrowed one, kept as it was drawn). The stroke is widened to match
  * (styles.css: svg[data-box]), so it looks as thick as the others at the same size. */
 const BOX: Partial<Record<IconName, number>> = { scope: 24 };
+
+/** The same icon as markup, for pieces built outside React (a ProseMirror decoration, a button a card draws). */
+export function iconMarkup(name: IconName): string {
+  const box = BOX[name] ?? 20;
+  return `<svg viewBox="0 0 ${box} ${box}" data-icon="${name}"${box === 20 ? "" : ` data-box="${box}"`} aria-hidden="true"><path d="${PATHS[name]}"/></svg>`;
+}
 
 export function Icon({ name, label }: { name: IconName; label?: string }) {
   const box = BOX[name] ?? 20;
