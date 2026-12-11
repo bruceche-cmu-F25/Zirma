@@ -264,18 +264,21 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
               {/* The top bar carries the page's name and facts; a phone has no top bar, so there the page says them. */}
               {phone && (
                 <header className="page-head">
+                  {/* The page's own buttons, if it has any (PageProps.head): before its name, and after the arrows. */}
+                  <div className="page-head-start" ref={frame.setHeadStart} />
                   <div className="page-heading">
                     <h1><Icon name={current.icon} />{current.title}</h1>
                     {!bare && (current.topline || current.summary) && <p className="page-sub">{current.topline?.(state) ?? current.summary?.(state.modules[moduleOf(current)], state)}</p>}
                   </div>
                   {pageHistory}
+                  <div className="page-head-end" ref={frame.setHeadEnd} />
                 </header>
               )}
               <div className="page-body"><CrashGuard resetKey={`${current.key}:${route.item ?? ""}`}>{current.render({
                 snapshot: state.modules[moduleOf(current)], fresh, areas: state.areas ?? [], state, name, saveName: opening.saveName,
                 focus: route.item, onFocused: pages.onFocused, openConversation: chats.openConversation, line: talk.line, refresh,
                 // The column stays the page's while the user looks at the pages list: it only slides out of view.
-                go: goTo, item: route.item, onItem: pages.clearItem, side: frame.sideHost,
+                go: goTo, item: route.item, onItem: pages.clearItem, side: frame.sideHost, head: frame.headSlots,
                 dev: { session: route.session, newSession: chats.newSession, onSession: chats.openSession, refresh, highlighted: chats.highlighted, onEvent, pageTitle, automationTitle: automationOf },
                 chat: { selected, onSelect: chats.openHere, onShowArchive: () => setShowArchive(true), onArchive: chats.archive, highlighted: chats.highlighted, pageTitle, automationTitle: automationOf, onEvent, onView },
               })}</CrashGuard></div>
