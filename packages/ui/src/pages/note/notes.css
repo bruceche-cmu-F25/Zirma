@@ -24,7 +24,7 @@
 .nt-add { flex: none; width: 22px; height: 22px; display: none; place-items: center; border-radius: 6px; color: var(--muted); }
 .nt-add svg { width: 14px; height: 14px; }
 .nt-node:hover .nt-add, .nt-add:focus-visible { display: grid; }
-.nt-add:hover { background: var(--line-soft); color: var(--ink); }
+@media (hover: hover) { .nt-add:hover { background: var(--line-soft); color: var(--ink); } }
 @media (hover: none) { .nt-add { display: grid; } }
 .nt-scrim { display: none; }
 /* In the app's side column (PageDef.side): the column is the sidebar's, so no width, colour or border of its own. */
@@ -64,7 +64,7 @@
 .nt-whisper { position: absolute; top: 52px; right: 16px; z-index: 16; max-width: calc(100% - 32px); display: flex; align-items: center; gap: 10px; padding: 6px 8px 6px 12px; border-radius: 10px; background: var(--raise); box-shadow: 0 0 0 1px var(--line-soft), 0 6px 18px oklch(0 0 0 / .08); color: var(--copy); font-size: .8125rem; }
 .nt-whisper-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nt-whisper button { flex: none; padding: 2px 6px; border-radius: 6px; color: var(--alf); font-weight: 500; }
-.nt-whisper button:hover { background: var(--alf-soft); }
+@media (hover: hover) { .nt-whisper button:hover { background: var(--alf-soft); } }
 .nt-history-md { margin-left: auto; }
 .nt-only-narrow { display: none; }
 .nt-crumbs { flex: 1; min-width: 0; display: flex; align-items: center; overflow: hidden; white-space: nowrap; color: var(--muted); font-size: .875rem; }
@@ -85,7 +85,8 @@
    divider look on the bar itself. */
 .nt-width { top: 0; right: -28px; outline-offset: -3px; }
 .nt-text:hover > .nt-width::after { background: var(--line-soft); }
-.nt-text > .nt-width:hover::after, .nt-text > .nt-width.active::after, .nt-width:focus-visible::after { left: 3px; width: 3px; background: var(--alf); }
+.nt-text > .nt-width.active::after, .nt-width:focus-visible::after { left: 3px; width: 3px; background: var(--alf); }
+@media (hover: hover) { .nt-text > .nt-width:hover::after { left: 3px; width: 3px; background: var(--alf); } }
 
 /* A page's head */
 .nt-head { margin-bottom: 16px; }
@@ -146,7 +147,7 @@
 .nt-sec h3 { margin: 0 0 4px; color: var(--muted); font-size: .75rem; font-weight: 500; }
 .nt-link-row { width: calc(100% + 16px); min-width: 0; display: flex; align-items: center; gap: 8px; min-height: 34px; margin-left: -8px; padding: 4px 8px; border-radius: 8px; color: var(--copy); font-size: .875rem; text-align: left; }
 .nt-link-row span:not(.nt-tag) { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.nt-link-row:hover { background: var(--wash); color: var(--ink); }
+@media (hover: hover) { .nt-link-row:hover { background: var(--wash); color: var(--ink); } }
 /* Zirma's square marks what is Zirma's on a page: a conversation held on it, its news (what it wrote has the fuller
    mark, .nt-mark). It is the wordmark's i-dot (styles.css .wm-dot): a square in Zirma's colour, turned 25°. */
 /* Zirma's mark wherever Zirma is on a page (a talk about it, its news, a material's button, the margin): its star
@@ -172,7 +173,7 @@
 .nt-day h3 { margin: 18px 0 2px; color: var(--muted); font-size: .75rem; font-weight: 500; }
 .nt-day:first-child h3 { margin-top: 12px; }
 .nt-row { width: calc(100% + 16px); min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 36px; margin-left: -8px; padding: 0 8px; border-radius: 8px; text-align: left; }
-.nt-row:hover { background: var(--wash); }
+@media (hover: hover) { .nt-row:hover { background: var(--wash); } }
 .nt-row .nt-glyph { flex: none; width: 16px; height: 16px; }
 .nt-row-name { flex: 0 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--ink); font-size: .875rem; }
 .nt-row-path { color: var(--muted); }
@@ -200,7 +201,7 @@
 .nt-menu-wrap { position: relative; }
 .nt-menu { position: absolute; z-index: 30; top: calc(100% + 4px); right: 0; min-width: 200px; padding: 6px; border-radius: 12px; background: var(--raise); box-shadow: var(--shadow), 0 0 0 1px var(--line); display: flex; flex-direction: column; }
 .nt-menu > button { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 10px; border-radius: 8px; font-size: .875rem; text-align: left; white-space: nowrap; }
-.nt-menu > button:hover { background: var(--wash); }
+@media (hover: hover) { .nt-menu > button:hover { background: var(--wash); } }
 .nt-menu .nt-bad { color: var(--now); }
 .nt-icons { left: auto; right: 0; top: 100%; display: grid; grid-template-columns: repeat(6, 34px); gap: 4px; min-width: 0; }
 .nt-icons > button { width: 34px; height: 34px; padding: 0; justify-content: center; }
@@ -323,12 +324,12 @@
 .nt-file { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 1px 8px 1px 6px; border-radius: 6px; background: var(--wash); color: var(--ink); font-size: .875rem; text-decoration: none; vertical-align: 1px; cursor: pointer; }
 .nt-file svg { width: 14px; height: 14px; color: var(--muted); }
 .nt-file span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.nt-file:hover { background: var(--line-soft); }
+@media (hover: hover) { .nt-file:hover { background: var(--line-soft); } }
 .nt-doc .nt-link { color: var(--alf); text-decoration: underline; text-decoration-color: color-mix(in oklch, var(--alf) 35%, transparent); text-underline-offset: 3px; cursor: pointer; word-break: break-all; }
 /* What is put in a page (notes-interaction.md §3.2). A web address with its line to itself is a card; a video is its
    cover until play is pressed; a recording or a video among the files is the browser's player. */
 .nt-card { display: inline-flex; vertical-align: top; align-items: center; gap: 12px; width: 100%; min-width: 0; margin: 8px 0; padding: 10px 12px; border-radius: 12px; background: var(--raise); box-shadow: 0 0 0 1px var(--line-soft); color: var(--ink); text-decoration: none; cursor: pointer; }
-.nt-card:hover { box-shadow: 0 0 0 1px var(--line); }
+@media (hover: hover) { .nt-card:hover { box-shadow: 0 0 0 1px var(--line); } }
 .ProseMirror-selectednode.nt-card, .ProseMirror-selectednode.nt-video, .ProseMirror-selectednode.nt-media { outline: 0; box-shadow: 0 0 0 2px var(--alf); }
 .nt-card-icon { flex: none; width: 36px; height: 36px; display: grid; place-items: center; overflow: hidden; border-radius: 9px; background: var(--wash); color: var(--copy); font-weight: 700; font-size: .9375rem; line-height: 1; }
 .nt-card-icon img { width: 20px; height: 20px; object-fit: contain; }
@@ -341,7 +342,7 @@
 .nt-video-cover { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .nt-video-play { position: absolute; inset: 0; margin: auto; width: 56px; height: 56px; display: grid; place-items: center; border-radius: 50%; background: oklch(1 0 0 / .92); color: oklch(.25 0 0); transition: transform 160ms var(--ease); }
 .nt-video-play svg { width: 26px; height: 26px; fill: currentColor; stroke: none; }
-.nt-video-poster:hover .nt-video-play { transform: scale(1.06); }
+@media (hover: hover) { .nt-video-poster:hover .nt-video-play { transform: scale(1.06); } }
 .nt-video-poster:active .nt-video-play { transform: scale(.97); }
 .nt-video-cap { position: relative; width: 100%; min-width: 0; display: flex; flex-direction: column; padding: 28px 14px 12px; background: linear-gradient(transparent, oklch(0 0 0 / .62)); font-size: .8125rem; }
 .nt-video-cap > * { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -369,7 +370,8 @@
    opens under itself to read, in a window of its own height. From there, over the whole window (a dialog). */
 .nt-pdf { display: inline-block; vertical-align: top; width: 100%; margin: 8px 0; line-height: 1.35; }
 .nt-pdf-row { display: flex; align-items: center; border-radius: 12px; background: var(--raise); box-shadow: 0 0 0 1px var(--line-soft); }
-.nt-pdf-row:hover, .nt-pdf[data-open] > .nt-pdf-row { box-shadow: 0 0 0 1px var(--line); }
+.nt-pdf[data-open] > .nt-pdf-row { box-shadow: 0 0 0 1px var(--line); }
+@media (hover: hover) { .nt-pdf-row:hover { box-shadow: 0 0 0 1px var(--line); } }
 .nt-pdf-row > .nt-zq { margin-right: 8px; }
 .nt-pdf-card { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 12px; color: var(--ink); text-align: left; cursor: pointer; }
 /* Any other file (materials.ts FileView): the same row, with its kind in a square where a PDF has its first page. */
@@ -379,7 +381,7 @@ a.nt-pdf-card { text-decoration: none; }
 .nt-pdf-thumb canvas { display: block; width: 100%; height: 100%; }
 .nt-pdf-row:has(> .nt-pdf-sheet) { background: none; box-shadow: none; }
 .nt-pdf-sheet { position: relative; display: block; width: 100%; max-width: min(640px, 70svh * var(--nt-pdf-ratio, 1.34)); overflow: hidden; border-radius: 8px; box-shadow: 0 0 0 1px var(--line-soft); cursor: pointer; }
-.nt-pdf-sheet:hover { box-shadow: 0 0 0 1px var(--line); }
+@media (hover: hover) { .nt-pdf-sheet:hover { box-shadow: 0 0 0 1px var(--line); } }
 .nt-pdf-sheet .nt-pdf-thumb { width: 100%; aspect-ratio: 4 / 3; border-radius: 0; box-shadow: none; }
 .nt-pdf-tag { position: absolute; left: 8px; bottom: 8px; max-width: calc(100% - 16px); padding: 2px 8px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; border-radius: 6px; background: oklch(0 0 0 / .58); color: #fff; font-size: .75rem; }
 .nt-pdf-reader { display: block; margin-top: 4px; line-height: 1.35; }
@@ -391,7 +393,7 @@ a.nt-pdf-card { text-decoration: none; }
 .nt-pdf-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 4px; padding-left: 4px; color: var(--muted); font-size: .75rem; font-variant-numeric: tabular-nums; }
 .nt-pdf-acts { display: flex; gap: 2px; }
 .nt-pdf-bar button { height: 24px; padding: 0 8px; border-radius: 6px; color: var(--copy); font-size: .75rem; white-space: nowrap; }
-.nt-pdf-bar button:hover { background: var(--wash); color: var(--ink); }
+@media (hover: hover) { .nt-pdf-bar button:hover { background: var(--wash); color: var(--ink); } }
 @media (pointer: coarse) { .nt-pdf-bar button { height: 32px; padding: 0 12px; font-size: .8125rem; } }
 dialog.nt-pdf-full { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: var(--wash); color: var(--ink); }
 dialog.nt-pdf-full::backdrop { background: var(--wash); }
@@ -409,7 +411,7 @@ dialog.nt-pdf-full::backdrop { background: var(--wash); }
 .nt-forms { flex: none; display: inline-flex; gap: 2px; vertical-align: 1px; font-weight: 400; line-height: 1; user-select: none; }
 .nt-doc:not(.ProseMirror-focused) .nt-forms, .nt-video[data-playing] .nt-forms { display: none; }
 .nt-forms button { height: 24px; padding: 0 8px; border-radius: 6px; color: var(--muted); font-size: .75rem; white-space: nowrap; }
-.nt-forms button:hover { color: var(--ink); background: var(--wash); }
+@media (hover: hover) { .nt-forms button:hover { color: var(--ink); background: var(--wash); } }
 .nt-forms button[aria-pressed="true"] { background: var(--wash); color: var(--ink); font-weight: 600; }
 .nt-address > .nt-forms { margin-left: 10px; }
 .nt-video > .nt-forms { position: absolute; top: 8px; right: 8px; padding: 2px; border-radius: 8px; background: var(--raise); box-shadow: 0 0 0 1px var(--line-soft), 0 4px 12px oklch(0 0 0 / .12); }
@@ -419,7 +421,7 @@ dialog.nt-pdf-full::backdrop { background: var(--wash); }
 .nt-to-todo { color: var(--muted); box-shadow: inset 0 0 0 1px var(--line); opacity: 0; transition: opacity 120ms; cursor: pointer; }
 .nt-item:hover .nt-to-todo, .nt-to-todo:focus-visible { opacity: 1; }
 @media (hover: none) { .nt-to-todo { opacity: .7; } }
-.nt-to-todo:hover { color: var(--ink); background: var(--wash); }
+@media (hover: hover) { .nt-to-todo:hover { color: var(--ink); background: var(--wash); } }
 .nt-in-todo { color: var(--alf); background: var(--alf-soft); }
 @keyframes nt-flash { from { background: var(--alf-soft); } to { background: transparent; } }
 .nt-flash { animation: nt-flash 1.8s var(--ease); border-radius: 6px; }
@@ -444,7 +446,7 @@ dialog.nt-pdf-full::backdrop { background: var(--wash); }
 .nt-move input { width: 100%; height: 32px; padding: 0 10px; border: 0; border-radius: 8px; background: var(--wash); color: var(--ink); font: inherit; font-size: .875rem; outline: none; }
 .nt-move-list { max-height: min(50vh, 360px); overflow-y: auto; display: flex; flex-direction: column; }
 .nt-move-list > button { display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 0 10px; border-radius: 8px; font-size: .875rem; text-align: left; }
-.nt-move-list > button:hover { background: var(--wash); }
+@media (hover: hover) { .nt-move-list > button:hover { background: var(--wash); } }
 .nt-move-list > button span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .nt-move-list svg { width: 16px; height: 16px; color: var(--muted); }
 
@@ -480,7 +482,8 @@ dialog.nt-pdf-full::backdrop { background: var(--wash); }
 .nt-slash[data-kind="link"] button { padding-block: 4px; }
 .nt-bar { position: absolute; z-index: 30; display: flex; align-items: center; gap: 2px; padding: 4px; border-radius: 10px; background: var(--ink); color: var(--bg); box-shadow: var(--shadow); white-space: nowrap; }
 .nt-bar button { min-width: 30px; height: 28px; padding: 0 8px; border-radius: 7px; font-size: .8125rem; color: var(--bg); opacity: .82; }
-.nt-bar button:hover, .nt-bar button[aria-pressed="true"] { opacity: 1; background: color-mix(in oklch, var(--bg) 16%, transparent); }
+.nt-bar button[aria-pressed="true"] { opacity: 1; background: color-mix(in oklch, var(--bg) 16%, transparent); }
+@media (hover: hover) { .nt-bar button:hover { opacity: 1; background: color-mix(in oklch, var(--bg) 16%, transparent); } }
 /* Explain, translate, ask (notes-zirma.md 2.6): set apart from the formatting; in a narrow column only their icons. */
 .nt-bar-sep { flex: none; width: 1px; height: 18px; margin: 0 3px; background: color-mix(in oklch, var(--bg) 22%, transparent); }
 .nt-bar .nt-bar-z { display: inline-flex; align-items: center; gap: 5px; opacity: 1; }
@@ -492,7 +495,7 @@ dialog.nt-pdf-full::backdrop { background: var(--wash); }
 .nt-bar input { width: 220px; height: 28px; padding: 0 8px; border: 0; border-radius: 7px; background: color-mix(in oklch, var(--bg) 14%, transparent); color: var(--bg); font: inherit; font-size: .8125rem; outline: none; }
 .nt-table-bar { position: absolute; z-index: 20; display: flex; flex-wrap: wrap; max-width: 100%; gap: 4px; transform: translateY(-100%); }
 .nt-table-bar button { height: 24px; padding: 0 8px; border-radius: 6px; background: var(--raise); box-shadow: 0 0 0 1px var(--line); color: var(--copy); font-size: .75rem; }
-.nt-table-bar button:hover { color: var(--ink); background: var(--wash); }
+@media (hover: hover) { .nt-table-bar button:hover { color: var(--ink); background: var(--wash); } }
 /* The gutter the handle sits in still counts as the editor, so the pointer can cross the gap to the handle without
  * the handle going away (mouseleave on .nt-editor-wrap hides it). */
 .nt-editor-wrap::before { content: ""; position: absolute; top: 0; bottom: 0; left: -56px; width: 56px; }
@@ -500,7 +503,7 @@ dialog.nt-pdf-full::backdrop { background: var(--wash); }
 .nt-handle button, .nt-grip { width: 22px; height: 24px; display: grid; place-items: center; border-radius: 6px; color: var(--muted); font-size: 1rem; line-height: 1; }
 .nt-grip { cursor: grab; }
 .nt-grip svg { width: 16px; height: 16px; fill: currentColor; stroke: none; }
-.nt-handle button:hover, .nt-grip:hover { background: var(--wash); color: var(--ink); }
+@media (hover: hover) { .nt-handle button:hover, .nt-grip:hover { background: var(--wash); color: var(--ink); } }
 @container page (max-width: 720px) { .nt-handle, .nt-editor-wrap::before { display: none; } }
 @media (hover: none) { .nt-handle, .nt-editor-wrap::before { display: none; } }
 
@@ -530,11 +533,11 @@ dialog.nt-pdf-full::backdrop { background: var(--wash); }
 .nt-kept-line { position: relative; padding: 3px 28px 3px 0; overflow-wrap: anywhere; }
 .nt-kept-text { margin-right: 4px; }
 .nt-ref { display: inline-flex; align-items: center; justify-content: center; min-width: 16px; height: 16px; margin: 0 2px; padding: 0 3px; border-radius: 5px; background: var(--alf-soft); color: var(--alf); font-size: .6875rem; font-weight: 600; line-height: 1; vertical-align: 2px; font-variant-numeric: tabular-nums; }
-button.nt-ref:hover { background: var(--alf); color: var(--on-alf); }
+@media (hover: hover) { button.nt-ref:hover { background: var(--alf); color: var(--on-alf); } }
 .nt-kept-x { position: absolute; top: 4px; right: 0; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 7px; color: var(--muted); opacity: 0; }
 .nt-kept-x svg { width: 13px; height: 13px; }
 .nt-kept-line:hover .nt-kept-x, .nt-kept-x:focus-visible { opacity: 1; }
-.nt-kept-x:hover { background: var(--wash); color: var(--ink); }
+@media (hover: hover) { .nt-kept-x:hover { background: var(--wash); color: var(--ink); } }
 @media (hover: none) { .nt-kept-x { opacity: .55; } }
 .nt-kept-sources ol { margin: 0; padding: 0; list-style: none; }
 .nt-kept-sources li { display: flex; align-items: center; gap: 4px; min-width: 0; }
@@ -572,7 +575,7 @@ button.nt-ref:hover { background: var(--alf); color: var(--on-alf); }
 .nt-answer-head > svg { width: 14px; height: 14px; flex: none; color: var(--alf); }
 .nt-answer-head b { color: var(--ink); font-weight: 600; }
 .nt-answer-x { flex: none; width: 26px; height: 26px; margin-left: auto; display: grid; place-items: center; border-radius: 6px; color: var(--muted); }
-.nt-answer-x:hover { background: var(--wash); color: var(--ink); }
+@media (hover: hover) { .nt-answer-x:hover { background: var(--wash); color: var(--ink); } }
 .nt-answer-x svg { width: 14px; height: 14px; }
 .nt-answer-body { max-height: 19.5em; overflow-y: auto; padding: 2px 12px 4px; overflow-wrap: anywhere; }
 .nt-answer-turn + .nt-answer-turn { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--line-soft); }
@@ -588,12 +591,12 @@ button.nt-ref:hover { background: var(--alf); color: var(--on-alf); }
 @keyframes nt-answer-wait { 50% { opacity: .25; } }
 @media (prefers-reduced-motion: reduce) { .nt-answer-wait span { animation: none; } }
 .nt-answer-fold { display: block; margin-bottom: 6px; color: var(--muted); font-size: .75rem; }
-.nt-answer-fold:hover:not(:disabled) { color: var(--ink); }
+@media (hover: hover) { .nt-answer-fold:hover:not(:disabled) { color: var(--ink); } }
 .nt-answer-acts { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; padding: 4px 8px 8px 10px; }
 .nt-answer-gap { flex: 1; }
 .nt-answer-stale { margin-right: auto; color: var(--muted); font-size: .75rem; }
 .nt-answer .nt-ghost { box-shadow: none; background: none; color: var(--copy); }
-.nt-answer .nt-ghost:hover { background: var(--wash); color: var(--ink); }
+@media (hover: hover) { .nt-answer .nt-ghost:hover { background: var(--wash); color: var(--ink); } }
 .nt-answer .nt-btn:disabled { opacity: .45; cursor: default; }
 
 /* Printing a note (print.ts): only the copy of the open page, in print colours, the app hidden. */
@@ -625,8 +628,9 @@ button.nt-ref:hover { background: var(--alf); color: var(--on-alf); }
  * start of the block's first line), and only moves to the right. A reply pointed at in the panel lights the blocks it wrote. */
 .nt-mark { position: absolute; right: -24px; display: grid; place-items: center; width: 20px; height: 20px; margin-top: calc((1lh - 20px) / 2); padding: 0; border-radius: 5px; color: var(--alf); font: inherit; line-height: inherit; cursor: pointer; }
 .nt-mark svg { width: 16px; height: 16px; opacity: .7; transition: opacity .15s; }
-.nt-mark:hover svg, .nt-mark:focus-visible svg { opacity: 1; }
-.nt-mark:hover { background: var(--alf-soft); }
+.nt-mark:focus-visible svg { opacity: 1; }
+@media (hover: hover) { .nt-mark:hover svg { opacity: 1; } }
+@media (hover: hover) { .nt-mark:hover { background: var(--alf-soft); } }
 @container page (max-width: 560px) { .nt-mark { right: -20px; } }
 .nt-doc [data-lit] { background: var(--alf-soft); box-shadow: -6px 0 0 var(--alf-soft), 6px 0 0 var(--alf-soft); border-radius: 2px; transition: background-color .2s, box-shadow .2s; }
 .nt-entry[data-sought] { background: var(--alf-soft); transition: background-color .3s; }
@@ -641,7 +645,7 @@ button.nt-ref:hover { background: var(--alf); color: var(--on-alf); }
 .nt-start-drop > svg { flex: none; width: 16px; height: 16px; }
 .nt-start-drop[data-over] { border-color: color-mix(in oklab, var(--alf) 60%, var(--line)); background: var(--alf-soft); color: var(--ink); }
 .nt-start-choose { margin-left: auto; height: 28px; padding: 0 10px; border-radius: 8px; color: var(--copy); box-shadow: inset 0 0 0 1px var(--line); }
-.nt-start-choose:hover { color: var(--ink); background: var(--wash); }
+@media (hover: hover) { .nt-start-choose:hover { color: var(--ink); background: var(--wash); } }
 .nt-start-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 
 /* 「最近删除」: a quiet row under the tree while the trash has pages, and the card listing them. */
@@ -665,7 +669,7 @@ button.nt-ref:hover { background: var(--alf); color: var(--on-alf); }
 .nt-linkpick-list li { border-top: 1px solid var(--line-soft); }
 .nt-linkpick-list li:first-child { border-top: 0; }
 .nt-linkpick-list button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 4px 4px; text-align: left; border-radius: 6px; }
-.nt-linkpick-list button:hover { background: var(--wash); }
+@media (hover: hover) { .nt-linkpick-list button:hover { background: var(--wash); } }
 .nt-linkpick-list li[aria-selected="true"] button { background: var(--alf-soft); }
 .nt-linkpick-list button > svg { flex: none; width: 16px; height: 16px; color: var(--muted); }
 .nt-linkpick-words { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
@@ -686,7 +690,7 @@ button.nt-ref:hover { background: var(--alf); color: var(--on-alf); }
 .nt-rawblock[data-math]:not(.nt-editing) > .nt-raw { display: none; }
 .nt-rawblock[data-math].nt-editing > .nt-math { display: none; }
 .nt-math { margin: 6px 0; padding: 4px 2px; overflow-x: auto; overflow-y: hidden; cursor: text; border-radius: 8px; }
-.nt-math:hover { background: var(--wash); }
+@media (hover: hover) { .nt-math:hover { background: var(--wash); } }
 .nt-math .katex-display { margin: 0; }
 .nt-math-inline { cursor: default; }
 .nt-math-inline .katex { font-size: 1.05em; }
@@ -695,8 +699,8 @@ button.nt-ref:hover { background: var(--alf); color: var(--on-alf); }
    web page's card, shown while the material is pointed at (always on a touch screen, where nothing is pointed at). */
 .nt-zq { flex: none; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 8px; opacity: 0; transition: opacity .12s; }
 .nt-zq > svg { opacity: .8; }
-.nt-zq:hover { background: var(--alf-soft); }
-.nt-zq:hover > svg { opacity: 1; }
+@media (hover: hover) { .nt-zq:hover { background: var(--alf-soft); } }
+@media (hover: hover) { .nt-zq:hover > svg { opacity: 1; } }
 .nt-pdf:hover .nt-zq, .nt-card:hover .nt-zq, .nt-zq:focus-visible, .nt-zq[aria-expanded="true"] { opacity: 1; }
 .nt-card > .nt-zq { margin: -4px -4px -4px 0; }
 /* A finger: always there (nothing to point at), and a target a finger hits. */

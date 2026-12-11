@@ -6,7 +6,8 @@
 .lk-edit-tile:nth-child(even) .lk-tile { animation-direction: alternate-reverse; }
 .lk-minus { display: grid; place-items: center; position: absolute; top: -3px; left: 3px; width: 28px; height: 28px; color: var(--ink); }
 .lk-minus span { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line); font: 600 15px/1 var(--sans); }
-.lk-minus:hover span, .lk-minus:focus-visible span { color: var(--now); }
+.lk-minus:focus-visible span { color: var(--now); }
+@media (hover: hover) { .lk-minus:hover span { color: var(--now); } }
 @keyframes lk-wiggle { from { transform: rotate(-1.8deg); } to { transform: rotate(1.8deg); } }
 .lk-organizer .lk-place[data-dragging] { z-index: 2; cursor: grabbing; }
 .lk-organizer .lk-place[data-dragging] .lk-tile { pointer-events: none; animation: none; transform: translate(var(--place-dx),var(--place-dy)) rotate(3deg) scale(1.04); opacity: .85; }
