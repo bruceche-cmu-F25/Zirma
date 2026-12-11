@@ -15,16 +15,16 @@
 .today-where { min-width: 0; color: var(--copy); font-size: .875rem; overflow-wrap: anywhere; }
 .today-problem { margin: 10px 0 0; color: var(--now); font-size: .8125rem; }
 .today-btn { flex: none; height: 30px; display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; border-radius: 999px; color: var(--copy); font-size: .8125rem; white-space: nowrap; text-decoration: none; box-shadow: inset 0 0 0 1px var(--line); transition: background .15s var(--ease), color .15s var(--ease); }
-.today-btn:hover { color: var(--ink); background: var(--wash); }
+@media (hover: hover) { .today-btn:hover { color: var(--ink); background: var(--wash); } }
 .today-btn[data-solid] { height: 34px; padding: 0 16px; background: var(--alf-solid); color: var(--on-alf); font-weight: 500; box-shadow: none; }
-.today-btn[data-solid]:hover { background: var(--alf-solid); color: var(--on-alf); filter: brightness(1.06); }
+@media (hover: hover) { .today-btn[data-solid]:hover { background: var(--alf-solid); color: var(--on-alf); filter: brightness(1.06); } }
 
 /* 一条线: the day in order. One shape of row: when · what kind · what, and why · the way in. */
 .today-line, .today-more { margin: 0; padding: 0; list-style: none; }
 .today-line { margin-top: clamp(24px, 5vh, 44px); }
 .today-more { margin-top: 8px; }
 .today-row { position: relative; display: grid; grid-template-columns: 64px 16px minmax(0, 1fr) auto; align-items: baseline; column-gap: 12px; margin: 0 -10px; padding: 8px 10px; border-radius: 10px; }
-.today-row:hover { background: var(--wash); }
+@media (hover: hover) { .today-row:hover { background: var(--wash); } }
 .today-when { min-width: 0; color: var(--muted); font-size: .8125rem; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .today-row[data-tone="wait"] .today-when { color: var(--k-text); font-weight: 600; }
 .today-row[data-tone="late"] .today-when, .today-row[data-tone="now"] .today-when { color: var(--now); font-weight: 600; }
@@ -39,7 +39,7 @@
 .today-what:focus-visible::before { outline: 2px solid var(--alf); outline-offset: -2px; }
 .today-tick, .today-go { position: relative; z-index: 1; }
 .today-tick { border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--k-solid, var(--muted)); }
-.today-tick:hover { background: var(--k-fill, var(--wash)); }
+@media (hover: hover) { .today-tick:hover { background: var(--k-fill, var(--wash)); } }
 .today-row[data-done] .today-tick { background: var(--k-solid, var(--muted)); }
 .today-row[data-done] .today-text b { color: var(--muted); font-weight: 400; text-decoration: line-through; }
 /* Two lines at most, so a long summary cannot make one row a paragraph. */
@@ -48,7 +48,7 @@
 .today-text span { color: var(--muted); font-size: .875rem; }
 .today-text b + span::before { content: "  "; white-space: pre; }
 .today-go { color: var(--alf); font-size: .8125rem; white-space: nowrap; text-decoration: none; }
-.today-go:hover { text-decoration: underline; text-underline-offset: 3px; }
+@media (hover: hover) { .today-go:hover { text-decoration: underline; text-underline-offset: 3px; } }
 
 /* A waiting thing, or a result to read, opens over the page (status-and-speech.md §6): its card (Detail.tsx), with its
    heading, in the pop-up card every page uses (styles.css .ev-edit). */
@@ -64,13 +64,13 @@
 /* The lead of today's result in sections: a quiet line under the sentence, its automation's colour on the mark. */
 .today-advice { display: flex; align-items: baseline; gap: 8px; width: 100%; margin: 4px 0 8px; padding: 9px 12px; border: 0; border-radius: 8px;
   background: var(--wash); color: var(--copy); font: inherit; font-size: .875rem; line-height: 1.5; text-align: start; cursor: pointer; }
-.today-advice:hover { background: color-mix(in oklab, var(--wash) 70%, var(--line)); }
+@media (hover: hover) { .today-advice:hover { background: color-mix(in oklab, var(--wash) 70%, var(--line)); } }
 .today-advice svg { flex: none; align-self: center; width: 15px; height: 15px; color: var(--k-solid, var(--alf)); }
 .today-advice span { min-width: 0; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .today-advice b { margin-inline-end: 6px; color: var(--ink); font-weight: 600; }
 .today-row[data-past] { opacity: .5; }
 .today-row[data-quiet] .today-text b { color: var(--muted); font-size: .8125rem; font-weight: 400; }
-.today-row[data-quiet]:hover .today-text b { color: var(--ink); }
+@media (hover: hover) { .today-row[data-quiet]:hover .today-text b { color: var(--ink); } }
 
 /* A mark on the line: now, sometime today, tomorrow. */
 .today-mark { display: flex; align-items: center; gap: 10px; margin: 14px 0 4px; color: var(--muted); font-size: .75rem; white-space: nowrap; }
@@ -79,14 +79,15 @@
 .today-mark[data-now]::after { background: color-mix(in oklch, var(--now) 45%, transparent); }
 .today-mark:first-child { margin-top: 0; }
 .today-fold { display: inline-flex; align-items: center; gap: 4px; padding: 4px 0; color: var(--muted); font-size: .8125rem; }
-.today-fold:hover { color: var(--ink); }
+@media (hover: hover) { .today-fold:hover { color: var(--ink); } }
 .today-fold svg { width: 14px; height: 14px; transform: rotate(-90deg); transition: transform .2s var(--ease); }
 .today-fold[aria-expanded="true"] svg { transform: none; }
 
 /* 一行: everything else, as counts; one opens in place. */
 .today-rest { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; margin-top: clamp(24px, 5vh, 44px); padding-top: 14px; border-top: 1px solid var(--line-soft); font-size: .8125rem; }
 .today-count { margin-left: -8px; padding: 3px 8px; border-radius: 8px; color: var(--muted); }
-.today-count:hover, .today-count[aria-expanded="true"] { background: var(--wash); color: var(--ink); }
+.today-count[aria-expanded="true"] { background: var(--wash); color: var(--ink); }
+@media (hover: hover) { .today-count:hover { background: var(--wash); color: var(--ink); } }
 .today-count b { color: var(--ink); font-weight: 600; }
 .today-count[data-k] b { color: var(--k-text); }
 .today-pulse { width: 8px; height: 8px; border-radius: 50%; background: var(--alf); animation: today-pulse 1.4s ease-in-out infinite; }

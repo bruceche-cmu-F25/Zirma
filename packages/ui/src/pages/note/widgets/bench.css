@@ -19,17 +19,17 @@
 .bw-none { display: flex; flex-direction: column; align-items: flex-start; }
 .bw-h { margin: 12px 0 2px; color: var(--muted); font-size: .75rem; font-weight: 500; }
 .bw-add { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; margin: 6px 0 -4px -8px; padding: 0 8px; border-radius: 8px; color: var(--muted); font-size: .8125rem; }
-.bw-add:hover { background: var(--wash); color: var(--ink); }
+@media (hover: hover) { .bw-add:hover { background: var(--wash); color: var(--ink); } }
 .bw .bw-add svg, .bw .bw-none .nt-btn svg { width: 13px; height: 13px; }
 .bw-lite { flex: none; min-height: 26px; padding: 0 8px; border-radius: 8px; color: var(--muted); font-size: .8125rem; white-space: nowrap; }
-.bw-lite:hover { background: var(--wash); color: var(--ink); }
+@media (hover: hover) { .bw-lite:hover { background: var(--wash); color: var(--ink); } }
 .bw .nt-btn:disabled { opacity: .5; }
 
 /* ── Doors: each drawn as the notes draw a web address's card (notes.css .nt-card), smaller ── */
 .bw-doors { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .bw-doors[data-main] { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
 .bw-door { display: flex; align-items: center; gap: 10px; width: 100%; min-width: 0; min-height: 48px; padding: 8px 10px; border-radius: 12px; box-shadow: 0 0 0 1px var(--line-soft); color: var(--ink); text-align: left; text-decoration: none; cursor: pointer; }
-.bw-door:hover { box-shadow: 0 0 0 1px var(--line); }
+@media (hover: hover) { .bw-door:hover { box-shadow: 0 0 0 1px var(--line); } }
 .bw-door > i { flex: none; display: grid; place-items: center; width: 30px; height: 30px; overflow: hidden; border-radius: 8px; background: var(--wash); color: var(--copy); font: 700 .8125rem/1 var(--sans); font-style: normal; }
 .bw-door > i img { width: 18px; height: 18px; object-fit: contain; }
 .bw .bw-door > i svg { width: 16px; height: 16px; color: var(--copy); }
@@ -44,7 +44,7 @@
 /* ── To-dos: the todo list's own circle (styles.css .check), in the to-do's area colour, and its row ── */
 .bw-list { list-style: none; margin: 0 -8px; padding: 0; }
 .bw-todo { display: flex; align-items: center; gap: 10px; min-height: 38px; padding: 6px 8px; border-radius: 10px; transition: background-color 600ms var(--ease); }
-.bw-todo:hover { background: var(--wash); transition-duration: 150ms; }
+@media (hover: hover) { .bw-todo:hover { background: var(--wash); transition-duration: 150ms; } }
 .bw .check svg { width: 12px; height: 12px; stroke-width: 2.4; }
 .bw .bw-todo > svg { flex: none; width: 14px; height: 14px; margin: 0 3px; color: var(--muted); }
 .bw-title { flex: 1; min-width: 0; color: var(--ink); font-size: .875rem; line-height: 1.45; text-align: left; overflow-wrap: anywhere; }
@@ -101,7 +101,7 @@ button.bw-title { cursor: pointer; }
 .nt-doc[data-bench] > [data-place="small"], .nt-doc[data-bench] > .nt-bench-more { order: 3; grid-column: 2; }
 .nt-doc[data-bench] > [data-folded] { display: none; }
 .nt-bench-more { justify-self: start; min-height: 28px; padding: 0 10px; border-radius: 8px; color: var(--muted); font-size: .75rem; }
-.nt-bench-more:hover { background: var(--wash); color: var(--ink); }
+@media (hover: hover) { .nt-bench-more:hover { background: var(--wash); color: var(--ink); } }
 /* Narrower: the strip, the main component, then the small ones two abreast. */
 @container bench (max-width: 860px) {
   .nt-doc[data-bench] { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: none; }

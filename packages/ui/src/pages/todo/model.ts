@@ -6,6 +6,7 @@ import { isDayOff, type TodoSnapshot } from "@zirma/module-todo/types";
 import { getAssistant, t } from "../../i18n/index.ts";
 import { addDays, between, dayWord, md, minuteOf, parse, toSunday, weekdayName } from "./days.ts";
 import { localDate } from "../../time.ts";
+import { calendarAccountOf, calendarName } from "../../calendarName.ts";
 
 export type Item = TodoSnapshot["todos"][number];
 export type OnError = (problem: unknown) => void;
@@ -83,9 +84,11 @@ export function waited(todo: Item, today: string): number {
 /** Days of waiting after which the list says so. */
 export const STALE_DAYS = 7;
 
+/** The calendar a todo came from, by the name it has on screen. */
+const calendarLabel = (todo: Item) => calendarName(todo.source!.label, calendarAccountOf(todo.source!.ref));
 export function originShort(todo: Item): string {
   const origin = originOf(todo);
-  if (origin === "calendar") return todo.source!.label;
+  if (origin === "calendar") return calendarLabel(todo);
   if (origin === "mail") return t("todo.src.mail");
   if (origin === "note") return todo.source!.label;
   if (origin === "zirma") return getAssistant();
@@ -93,7 +96,7 @@ export function originShort(todo: Item): string {
 }
 export function originLong(todo: Item): string {
   const origin = originOf(todo);
-  if (origin === "calendar") return t("todo.from.calendar", { name: todo.source!.label });
+  if (origin === "calendar") return t("todo.from.calendar", { name: calendarLabel(todo) });
   if (origin === "mail") return t("todo.from.mail", { subject: todo.source!.label });
   if (origin === "note") return t("todo.from.note", { title: todo.source!.label });
   return t(origin === "zirma" ? "todo.from.zirma" : "todo.from.youLong");

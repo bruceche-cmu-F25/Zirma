@@ -15,7 +15,7 @@
 /* The Gmail category: a pill like Calendar's calendars (calendar.css `.cal-pick-btn`), at the source row's end. */
 .mail-category { flex: none; margin-left: auto; }
 .choice-trigger.mail-category-pick { min-height: 26px; padding: 0 8px 0 10px; border-radius: 999px; color: var(--copy); font-size: .75rem; white-space: nowrap; box-shadow: inset 0 0 0 1px var(--line); }
-.choice-trigger.mail-category-pick:hover { background: var(--wash); color: var(--ink); }
+@media (hover: hover) { .choice-trigger.mail-category-pick:hover { background: var(--wash); color: var(--ink); } }
 .mail-category-pick .choice-value { display: inline-flex; gap: 6px; max-width: 16rem; }
 .mail-category-word { color: var(--muted); }
 
@@ -53,7 +53,7 @@
 .mail-split { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(260px, 380px) minmax(0, 1fr); margin: 0 -24px; border-top: 1px solid var(--line-soft); }
 .mail-list { min-height: 0; overflow-y: auto; padding: 6px 8px 24px 12px; border-right: 1px solid var(--line-soft); }
 .mail-row { width: 100%; display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; column-gap: 8px; row-gap: 1px; padding: 9px 10px; border-radius: 10px; color: var(--copy); text-align: left; }
-.mail-row:hover { background: var(--wash); }
+@media (hover: hover) { .mail-row:hover { background: var(--wash); } }
 .mail-row[aria-current] { background: var(--wash); box-shadow: inset 0 0 0 1px var(--line-soft); }
 .mail-list-face { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; }
 /* On a phone a row is swiped leftwards to archive it (swipe.ts): it slides off the green underneath, then folds away. */
@@ -67,7 +67,7 @@
 .mail-message-action { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 32px; padding: 2px 8px; border-radius: 7px; color: var(--copy); font-size: .8125rem; }
 .mail-message-action.compact { width: 32px; color: var(--muted); }
 .mail-message-action[aria-pressed="true"] svg { fill: currentColor; color: var(--alf); }
-.mail-message-action:not(:disabled):hover { background: var(--wash); color: var(--ink); }
+@media (hover: hover) { .mail-message-action:not(:disabled):hover { background: var(--wash); color: var(--ink); } }
 .mail-message-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; margin: 8px 0; }
 .mail-message-actions .mail-message-action { box-shadow: inset 0 0 0 1px var(--line); }
 @media (pointer: coarse) { .mail-message-action { min-width: 44px; min-height: 44px; } }
@@ -95,7 +95,7 @@
 .mail-sender { gap: 6px; max-width: 100%; font-size: .8125rem; color: var(--muted); }
 .mail-sender-address, .mail-sender-pick { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--copy); }
 .mail-sender-pick { max-width: 100%; padding: 4px 4px; border-radius: 5px; }
-.mail-sender-pick:hover { background: var(--wash); }
+@media (hover: hover) { .mail-sender-pick:hover { background: var(--wash); } }
 .mail-sheet { --sheet-pad: clamp(14px, 2.2cqw, 28px); display: flex; flex: 1 0 auto; flex-direction: column; min-width: 0; margin: 0; padding: 0 var(--sheet-pad); border: 1px solid var(--line); border-radius: 14px; background: var(--field); }
 .mail-address-row { display: flex; align-items: center; gap: 8px; min-height: 46px; border-bottom: 1px solid var(--line-soft); }
 .mail-address-row[hidden] { display: none; }
@@ -106,7 +106,7 @@
 .mail-address-row:focus-within { border-bottom-color: var(--alf); }
 .mail-address-row input:focus { outline: none; }
 .mail-add-cc { flex: none; min-height: 32px; padding: 0 8px; border-radius: 6px; font-size: .8125rem; color: var(--copy); }
-.mail-add-cc:hover, .mail-editor-back:hover { background: var(--wash); }
+@media (hover: hover) { .mail-add-cc:hover, .mail-editor-back:hover { background: var(--wash); } }
 .mail-editor-subject { width: 100%; margin: 16px 0 4px; padding: 3px 0; font-size: 1.125rem; line-height: 1.4; font-weight: 600; }
 .mail-editor-message { flex: 1 0 auto; width: 100%; min-height: 7rem; padding: 8px 0 16px; resize: none; font-size: .9375rem; line-height: 1.65; }
 .mail-sheet :is(.mail-editor-subject, .mail-editor-message):focus-visible { outline: 1px solid var(--alf); outline-offset: 3px; border-radius: 3px; }
@@ -117,13 +117,13 @@
 .mail-send { padding: 0 16px; border-radius: 999px; background: var(--alf-solid); color: var(--on-alf); font-weight: 500; }
 .mail-send:disabled { opacity: 1; background: var(--wash); color: var(--muted); }
 .mail-discard { padding: 0 6px; border-radius: 6px; color: var(--muted); }
-.mail-discard:hover { background: var(--wash); color: var(--ink); }
+@media (hover: hover) { .mail-discard:hover { background: var(--wash); color: var(--ink); } }
 .mail-read a { color: var(--alf); }
 .mail-pick { display: grid; place-items: center; }
 .mail-body { margin: 18px 0; max-width: 72ch; color: var(--copy); line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
 /* The earlier mail a message quotes, and its signature, folded under one quiet button (trim.ts). */
 .mail-trimmed { display: inline-flex; align-items: center; min-height: 28px; margin-top: -6px; padding: 0 10px; border-radius: 999px; background: var(--wash); color: var(--muted); font-size: .75rem; }
-.mail-trimmed:hover { color: var(--ink); }
+@media (hover: hover) { .mail-trimmed:hover { color: var(--ink); } }
 .mail-body-rest { margin-top: 12px; color: var(--muted); }
 @media (pointer: coarse) { .mail-trimmed { min-height: 44px; } }
 .mail-back { display: none; }
@@ -179,7 +179,8 @@
     display: flex; align-items: center; width: fit-content; min-height: 44px;
     margin: -8px 0 2px -8px; padding: 0 10px 0 2px; border-radius: 8px; color: var(--copy);
   }
-  .mail-back:is(:hover, :active) { background: var(--wash); color: var(--ink); }
+  .mail-back:active { background: var(--wash); color: var(--ink); }
+  @media (hover: hover) { .mail-back:hover { background: var(--wash); color: var(--ink); } }
   .mail[data-composing] .mail-toolbar { display: none; }
   .mail[data-composing] .mail-split { border-top: 0; }
   .mail[data-composing] .mail-read { padding: 4px 16px 32px; }

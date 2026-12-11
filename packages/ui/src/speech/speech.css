@@ -62,11 +62,11 @@
 }
 .speech-foot.shown { opacity: 1; transform: none; }
 .speech .speech-act { padding: 4px 12px; border-radius: 99px; background: var(--tone); color: var(--raise); font-weight: 600; font-size: 12px; }
-.speech .speech-act:hover { filter: brightness(1.08); }
+@media (hover: hover) { .speech .speech-act:hover { filter: brightness(1.08); } }
 .speech .speech-more { margin-right: auto; padding: 4px 6px; border-radius: 6px; color: var(--muted); font-size: 12px; }
-.speech .speech-more:hover { color: var(--ink); }
+@media (hover: hover) { .speech .speech-more:hover { color: var(--ink); } }
 .speech .speech-close { position: absolute; top: 6px; right: 6px; width: 24px; height: 24px; border-radius: 50%; color: var(--muted); font-size: 16px; line-height: 24px; text-align: center; }
-.speech .speech-close:hover { color: var(--ink); background: var(--wash); }
+@media (hover: hover) { .speech .speech-close:hover { color: var(--ink); background: var(--wash); } }
 .speech :focus-visible { outline: 2px solid var(--alf); outline-offset: 2px; }
 
 /* The figure while it talks: a crouch, a hop, a landing a size bigger; a nod between two things.

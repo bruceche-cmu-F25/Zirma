@@ -13,12 +13,15 @@ export type PageMenuOpen = "more" | "icon" | "move" | null;
 /** On the Mac the home node runs on, things can be shown in its Finder. */
 const onThisMac = typeof location !== "undefined" && ["127.0.0.1", "localhost", "[::1]"].includes(location.hostname);
 
-export function PageMenu({ menu, setMenu, page, detail, yours, historyOpen, acts }: {
+export function PageMenu({ menu, setMenu, page, detail, yours, historyOpen, order, acts }: {
   menu: PageMenuOpen; setMenu(menu: PageMenuOpen): void;
   page: NotePage | null; detail: PageDetail | null;
   /** The user's pages: where this one can be moved. */
   yours: NotePage[];
   historyOpen: boolean;
+  /** How the pages under this one are put in order, when there are several. Beside them on a wide page; where they are
+   * one row to swipe (a phone, a narrow window) the choice is here, at the menu's foot (`.nt-menu-order`). */
+  order?: { value: string; options: readonly { value: string; label: string }[]; set(value: string): void };
   acts: {
     newSub(): void; history(): void; print(): void; reveal(): void; help(): void; remove(): void;
     icon(name: string | null): void; move(parent: string | null): void; adopt(): void;
@@ -43,6 +46,14 @@ export function PageMenu({ menu, setMenu, page, detail, yours, historyOpen, acts
         {page?.zirma && page.file && <button type="button" role="menuitem" onClick={acts.adopt}>{t("notes.kept.adopt")}</button>}
         {mine && <button type="button" role="menuitem" onClick={() => { setMenu(null); acts.help(); }}>{t("notes.help.open")}</button>}
         {page?.file !== false && page && <button type="button" role="menuitem" className="nt-bad" onClick={acts.remove}>{t("notes.delete")}</button>}
+        {order && <div className="nt-menu-order">
+          <p>{t("notes.order.label")}</p>
+          {order.options.map((one) => (
+            <button type="button" key={one.value} role="menuitemradio" aria-checked={one.value === order.value} onClick={() => { setMenu(null); order.set(one.value); }}>
+              <span>{one.label}</span>{one.value === order.value && <Icon name="check" />}
+            </button>
+          ))}
+        </div>}
       </div>}
       {menu === "icon" && detail && (
         <div className="nt-menu nt-icons" role="menu" aria-label={t("notes.icon.change")}>

@@ -12,7 +12,7 @@
 .archived-details b { color: var(--ink); font-size: .875rem; font-weight: 550; }
 .archived-details small { color: var(--muted); font-size: .75rem; }
 .archive-action { flex: none; min-height: 32px; padding: 0 12px; border-radius: 8px; font-size: .8125rem; }
-.archive-action:hover:not([aria-disabled="true"]) { background: var(--wash); }
+@media (hover: hover) { .archive-action:hover:not([aria-disabled="true"]) { background: var(--wash); } }
 .archive-action[aria-disabled="true"] { cursor: default; opacity: .6; }
 .archive-load-error { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 4px; }
 .archived-conversations .problem { overflow-wrap: anywhere; }

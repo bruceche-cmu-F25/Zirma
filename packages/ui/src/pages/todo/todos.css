@@ -18,7 +18,7 @@
 
 .todo { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 8px 8px 8px 10px; border-radius: 10px; cursor: default; transition: background-color 600ms var(--ease); }
 /* Hover answers at once; it fades back with the row's own 600ms, as Zirma's tint (below) does. */
-.todo:hover { background: var(--wash); transition-duration: 150ms; }
+@media (hover: hover) { .todo:hover { background: var(--wash); transition-duration: 150ms; } }
 /* What Zirma just added comes in, a short fade and drop; then its tint fades with the row's own 600ms. Only a row that
    is new comes in (@starting-style is a first style): one Zirma changed is only tinted. */
 .todo[data-fresh], .todo-tile[data-fresh] { background: var(--alf-soft); transition: opacity 200ms var(--ease), translate 200ms var(--ease), background-color 600ms var(--ease); }
@@ -55,7 +55,7 @@
 .todo-bar .chips { flex: 1; min-width: 0; padding: 0; }
 .todo-views { flex: none; display: inline-flex; gap: 2px; padding: 2px; border-radius: 999px; background: var(--wash); }
 .todo-views button { height: 26px; padding: 0 12px; border-radius: 999px; color: var(--muted); font-size: .8125rem; white-space: nowrap; }
-.todo-views button:hover { color: var(--ink); }
+@media (hover: hover) { .todo-views button:hover { color: var(--ink); } }
 .todo-views button[aria-pressed="true"] { background: var(--raise); color: var(--ink); font-weight: 500; box-shadow: 0 1px 2px oklch(0 0 0 / .08), inset 0 0 0 1px var(--line-soft); }
 .todo-sources { position: relative; flex: none; }
 .todo-sources > .chip[aria-expanded="true"] { background: var(--wash); color: var(--ink); }
@@ -66,15 +66,23 @@
 .todo-sources-pop .grow { flex: 1; }
 .todo-sources-pop .switch { transform: scale(.8); }
 .todo-sources-pop p { margin: 0; font-size: .75rem; }
+/* One row a calendar, under the choice of which events: its name and a switch (off for one the user only follows). */
+.todo-books { display: flex; flex-direction: column; gap: 2px; margin: -4px 0 0; padding: 0 0 0 10px; list-style: none; border-left: 2px solid var(--line-soft); }
+.todo-book { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--copy); }
+/* The day-off words, folded to their count until opened. */
+.todo-words-toggle { width: 100%; color: var(--copy); text-align: left; }
+.todo-words-toggle:hover { color: var(--ink); }
+.todo-words-toggle svg { flex: none; width: 13px; height: 13px; color: var(--muted); transition: rotate 160ms var(--ease); }
+.todo-words-toggle[aria-expanded="true"] svg { rotate: 180deg; }
 .off-words { display: flex; flex-wrap: wrap; gap: 4px; }
 .off-word { display: inline-flex; align-items: center; gap: 2px; height: 22px; padding: 0 2px 0 8px; border-radius: 11px; background: var(--wash); color: var(--copy); font-size: .75rem; }
 .off-word button { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; color: var(--muted); font-size: .875rem; line-height: 1; }
-.off-word button:hover { color: var(--ink); background: var(--line-soft); }
+@media (hover: hover) { .off-word button:hover { color: var(--ink); background: var(--line-soft); } }
 .off-words form { flex: 1 1 6rem; min-width: 6rem; }
 .off-words input { width: 100%; height: 22px; border: 0; border-radius: 11px; padding: 0 8px; background: none; color: var(--ink); font: inherit; font-size: .75rem; box-shadow: inset 0 0 0 1px var(--line); }
 .off-words input:focus { outline: none; box-shadow: inset 0 0 0 1px var(--alf); }
 .todo-pick .pick-now { color: var(--copy); font-size: .75rem; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; white-space: nowrap; }
-.todo-pick .pick-now:hover { color: var(--ink); text-decoration-color: currentColor; }
+@media (hover: hover) { .todo-pick .pick-now:hover { color: var(--ink); text-decoration-color: currentColor; } }
 .todos .add-bar { margin: 0 16px 4px; }
 
 /* List: the days on the left, today beside them. */
@@ -110,7 +118,7 @@
 /* By day: two weeks in a strip, then each day with its todos at their hour. */
 .todo-strip { display: grid; grid-template-columns: repeat(14, minmax(0, 1fr)); gap: 3px; padding: 4px 0 2px; }
 .todo-cell { min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 1px 7px; border-radius: 10px; color: var(--copy); }
-.todo-cell:hover { background: var(--wash); }
+@media (hover: hover) { .todo-cell:hover { background: var(--wash); } }
 .todo-cell .wd { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--muted); font-size: .6875rem; }
 .todo-cell .d { font-size: .9375rem; font-weight: 600; line-height: 1.2; font-variant-numeric: tabular-nums; }
 .todo-cell[data-today] { background: var(--alf-soft); }
@@ -158,7 +166,7 @@
 .todo-lane-empty { padding: 6px 2px; font-size: .75rem; }
 .todo-tile { position: relative; min-width: 0; display: flex; flex-direction: column; gap: 6px; padding: 10px 10px 10px 14px; border-radius: 10px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line-soft); cursor: grab; transition: background-color 600ms var(--ease); }
 .todo-tile::before { content: ""; position: absolute; left: 5px; top: 10px; bottom: 10px; width: 3px; border-radius: 2px; background: var(--k-solid, var(--line)); }
-.todo-tile:hover { box-shadow: inset 0 0 0 1px var(--line); }
+@media (hover: hover) { .todo-tile:hover { box-shadow: inset 0 0 0 1px var(--line); } }
 .todo-tile[draggable="false"] { cursor: default; }
 .todo-tile-top { display: flex; align-items: flex-start; gap: 8px; }
 .todo-tile-top .check { margin-top: 1px; }
@@ -177,7 +185,7 @@
 .todo-card-head { display: flex; align-items: flex-start; gap: 10px; padding-bottom: 10px; }
 .todo-card-head .check { margin-top: 5px; }
 .todo-card-title { flex: 1; min-width: 0; padding: 2px 6px; margin: 0 -6px; border: 0; border-radius: 8px; background: none; color: var(--ink); font: 600 1.0625rem/1.45 var(--sans); resize: none; field-sizing: content; outline: none; }
-.todo-card-title:hover { background: var(--wash); }
+@media (hover: hover) { .todo-card-title:hover { background: var(--wash); } }
 .todo-card-title:focus { background: var(--field); box-shadow: inset 0 0 0 1.5px var(--alf); outline: none; }
 .todo-fact { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 12px; padding: 9px 0; border-top: 1px solid var(--line-soft); color: var(--copy); font-size: .8125rem; }
 .todo-fact > .ti { width: 15px; height: 15px; margin-top: 2px; color: var(--muted); }
@@ -186,7 +194,7 @@
 .todo-fact a { color: var(--alf); }
 .todo-card-row, .todo-fact > .todo-card-row { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px; }
 .mini { min-height: 26px; padding: 0 10px; border-radius: 999px; box-shadow: inset 0 0 0 1px var(--line); color: var(--copy); font-size: .75rem; white-space: nowrap; }
-.mini:hover { color: var(--ink); }
+@media (hover: hover) { .mini:hover { color: var(--ink); } }
 .mini[aria-pressed="true"] { background: var(--k-fill, var(--wash)); color: var(--k-text, var(--ink)); box-shadow: inset 0 0 0 1px var(--k-line, var(--line)); font-weight: 500; }
 .mini.quiet-danger { color: var(--now); box-shadow: none; }
 .mini.danger { background: var(--now); color: #fff; box-shadow: none; }
@@ -208,7 +216,7 @@
 .week-day[data-empty] h3 { opacity: .6; }
 .week-row { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 4px 8px; border-radius: 10px; color: var(--copy); }
 .week-row[data-next] { color: var(--ink); }
-.week-row[data-next]:hover { background: var(--wash); }
+@media (hover: hover) { .week-row[data-next]:hover { background: var(--wash); } }
 .week-dot { flex: none; width: 20px; height: 20px; display: grid; place-items: center; }
 .week-dot::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--k-solid, var(--line)); opacity: .7; }
 .week-at { flex: none; font: .75rem var(--mono); color: var(--muted); }

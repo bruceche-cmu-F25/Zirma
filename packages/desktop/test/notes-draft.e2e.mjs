@@ -14,8 +14,8 @@ import { createNotesModule } from "@zirma/module-notes";
 import { chrome, throwawayWorld } from "./browser.mjs";
 
 const WORDS = {
-  en: { page: "Kafka", hint: "Write something, or drop in a link, PDF or picture", starters: ["Keep as a note", "Explain it to me", "Just the key points", "Make a comparison table"], drafted: "Zirma drafted this page", undo: "Undo", tip: "Bring other pages into the talk" },
-  zh: { page: "Kafka", hint: "写点什么，或者丢进链接、PDF、图片", starters: ["记成笔记", "讲给我听", "只要要点", "做成对照表"], drafted: "Zirma 起草了这一页", undo: "撤回", tip: "带上别的页一起聊" },
+  en: { page: "Kafka", hint: "Write something…", drop: "Drop a link, PDF or picture here", starters: ["Keep as a note", "Explain it to me", "Just the key points", "Make a comparison table"], drafted: "Zirma drafted this page", undo: "Undo", tip: "Bring other pages into the talk" },
+  zh: { page: "Kafka", hint: "写点什么…", drop: "把链接、PDF、图片拖到这里", starters: ["记成笔记", "讲给我听", "只要要点", "做成对照表"], drafted: "Zirma 起草了这一页", undo: "撤回", tip: "带上别的页一起聊" },
 };
 const DRAFT = "## Partitions\n\n- a topic is split into partitions";
 
@@ -69,7 +69,9 @@ for (const locale of ["en", "zh"]) {
     page.setDefaultTimeout(5000);
     await page.goto(`${base}/#p=note.list&item=${encodeURIComponent(words.page)}`);
     const start = page.locator(".nt-start");
-    await start.getByText(words.hint).waitFor();
+    await start.getByText(words.drop).waitFor();
+    // The hint is written in the empty first line, where the words will go, and it ends above the drop box.
+    assert.equal(await page.locator(".nt-doc > :first-child").evaluate((p) => getComputedStyle(p, "::before").content), JSON.stringify(words.hint));
     assert.deepEqual(await start.locator(".nt-start-chips .suggestion").allInnerTexts(), words.starters);
     assert.deepEqual(await overlaps(page, START), []);
 
@@ -118,7 +120,12 @@ for (const locale of ["en", "zh"]) {
     for (const width of [820, 390]) {
       await page.setViewportSize({ width, height: 760 });
       await page.goto(`${base}/#p=note.list&item=${encodeURIComponent(words.page)}`);
-      await start.getByText(words.hint).waitFor();
+      await start.getByText(words.drop).waitFor();
+      assert.equal(await page.locator(".nt-doc > :first-child").evaluate((p) => getComputedStyle(p, "::before").content), JSON.stringify(words.hint), `the hint in the empty line at ${width}px`);
+      // Drawn, not only there: the hint is as wide as its words and not clipped away.
+      assert.ok(await page.locator(".nt-doc > :first-child").evaluate((p) => { const s = getComputedStyle(p, "::before"); return s.overflow === "visible" && s.display !== "none" && s.visibility === "visible"; }), "the hint is drawn");
+      const line = await page.locator(".nt-doc > :first-child").boundingBox();
+      assert.ok(line.y + line.height <= (await page.locator(".nt-start-drop").boundingBox()).y, `the hint's line is above the drop box at ${width}px`);
       assert.equal(await page.locator(".pick-tip").count(), 0);
       assert.deepEqual(await overlaps(page, START), [], `${width}px`);
       await shot(page, `w${width}`);

@@ -172,10 +172,11 @@ for (const [locale, width] of [["en", 320], ["zh", 390]]) {
     assert.equal(await bar.count(), 0);
     assert.equal(await page.locator(".dock").evaluate((node) => getComputedStyle(node).display !== "none" && getComputedStyle(node).opacity !== "0"), true, "the dock is back");
 
-    // An empty page: its hint reads as the place to write, so a tap on it puts the cursor in the words, and the
+    // An empty page: its hint is written in its empty first line, so a tap on it puts the cursor in the words, and the
     // bubbles come with the keyboard.
     await page.goto(`${base}/#p=note.list&item=Empty`);
-    await page.locator(".nt-start-hint").tap();
+    await page.locator(".nt-start").waitFor();
+    await page.locator(".nt-doc > :first-child").tap();
     await page.waitForFunction(() => !!document.activeElement?.closest(".nt-doc"));
     await keyboard(true);
     await bar.waitFor();
