@@ -144,7 +144,7 @@ export function Todos({ snapshot, fresh, areas, automations, calendar, line, go 
             <button type="button" key={id} aria-pressed={current === id} onClick={() => pickView(id)} title={id === "week" ? t("todo.view.weekHint") : undefined}>{t(key)}</button>
           ))}
         </div>
-        <Sources mode={snapshot.settings?.fromCalendar ?? "allday"} words={snapshot.settings?.offWords ?? [...SAMPLE_OFF_WORDS]} picking={automations?.find((automation) => automation.template === "mail_todos")} />
+        <Sources mode={snapshot.settings?.fromCalendar ?? "allday"} words={snapshot.settings?.offWords ?? [...SAMPLE_OFF_WORDS]} skip={snapshot.settings?.skipCalendars ?? []} calendars={calendar?.sources ?? []} picking={automations?.find((automation) => automation.template === "mail_todos")} />
       </div>
 
       <AddBar value={title} onChange={setTitle} onSubmit={add} ready={!!title.trim()} maxLength={500}
