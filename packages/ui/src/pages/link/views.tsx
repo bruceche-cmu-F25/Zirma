@@ -2,7 +2,7 @@
 import type { AutoFileState } from "@zirma/module-links/types";
 import { t } from "../../i18n/index.ts";
 import { SweepOffer } from "./LinkAutoFile.tsx";
-import { byNewest, inNode, isRecent, nodeTopics, searchTopics, watchShelf, type Item } from "./linkTree.ts";
+import { byNewest, inNode, isRecent, searchTopics, watchShelf, type Item } from "./linkTree.ts";
 import { AreaCards, CategoryCard, Filters, ItemRun, areaTops, type Board } from "./board.tsx";
 import { linkItems } from "./model.tsx";
 
@@ -67,22 +67,16 @@ export function NodeView({ board, node, drill, autoFile, onError, onSaid }: {
   </>;
 }
 
-/** What a search found: categories by name, then links (in the node on screen, or everywhere). */
-export function Results({ board, node, words, matches, scoped, onEverywhere }: {
-  board: Board; node: string; words: readonly string[]; matches: Item[]; scoped: boolean; onEverywhere(): void;
-}) {
+/** What a search found, among every link: categories by name, then links. */
+export function Results({ board, words, matches }: { board: Board; words: readonly string[]; matches: Item[] }) {
   const { tree, names, filter } = board;
-  const within = scoped ? (node === "none" ? undefined : nodeTopics(tree, node)) : undefined;
-  const pool = scoped ? (node === "none" ? inNode(tree, "none", matches) : matches.filter((item) => !!item.topicId && within!.has(item.topicId))) : matches;
-  const cats = searchTopics(tree, words, (id) => names.pathText(id), scoped ? within : undefined).slice(0, 6);
-  const list = filter.apply(pool).slice(0, 200);
+  const cats = searchTopics(tree, words, (id) => names.pathText(id)).slice(0, 6);
+  const list = filter.apply(matches).slice(0, 200);
   return <>
     {cats.length > 0 && <section className="lk-group"><h3 className="lk-label">{t("links.search.categories")}</h3>
       <ul className="lc-grid">{cats.map((topic) => <CategoryCard key={topic.id} board={board} node={topic.id} name={names.pathText(topic.id)} k={names.kOf(topic.id)} />)}</ul></section>}
-    <section className="lk-group"><h3 className="lk-label">{t("links.search.links")}<span className="count">{pool.length}</span></h3>
-      {list.length ? <ItemRun board={board} list={list} path /> : <p className="quiet empty-list">{scoped
-        ? <>{t("links.search.noneHere")} <button type="button" className="lk-see" onClick={onEverywhere}>{t("links.search.everywhere")}</button></>
-        : t("links.search.none")}</p>}
+    <section className="lk-group"><h3 className="lk-label">{t("links.search.links")}<span className="count">{matches.length}</span></h3>
+      {list.length ? <ItemRun board={board} list={list} path /> : <p className="quiet empty-list">{t("links.search.none")}</p>}
     </section>
   </>;
 }
