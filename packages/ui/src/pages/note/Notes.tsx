@@ -9,6 +9,7 @@ import type { CoreEvent, Proposal, Run } from "@zirma/protocol";
 import type { BatchState, HistoryEntry, NoteOp, NotePage, NotesSnapshot, PageDetail, PageMark, Suggestion, TidyStart, TidyState, UndoBatchAnswer } from "@zirma/module-notes/types";
 import { useClient } from "../../client.tsx";
 import { jumpToTalks } from "../../shell/pageTalks.ts";
+import type { PageHeadSlots } from "../../shell/page.ts";
 import { useTurnPointed } from "../../shell/turnHover.ts";
 import { useNotesAddresses } from "./addresses.ts";
 import { useMadeFromNotes, useTidying, useWrittenFromNotes } from "./tidying.ts";
@@ -65,8 +66,10 @@ const RECENT_BATCH = 80;
 /** At most this many files dropped on Recent become pages at once (a folder of hundreds is not meant to be). */
 const DROP_MAX = 40;
 
-export function Notes({ snapshot, item: asked, go, side, todos, covers, deskOf, runs, receipts, proposals, line, savedLinks }: {
+export function Notes({ snapshot, item: asked, go, side, head, todos, covers, deskOf, runs, receipts, proposals, line, savedLinks }: {
   snapshot: NotesSnapshot | undefined; item: string | null; go(page: string, item?: string): void; side?: HTMLElement | null;
+  /** On a phone, the page's head: the row of buttons goes there (PageProps.head). */
+  head?: PageHeadSlots | null;
   /** The pages that are a long-term thing's workbench (modules.ts `coverPages`): used on that thing's own page, so
    * not listed here (the tree, Recent, the pages under a page, what a link offers). One opened all the same (from a
    * link) is the page it is written as, and says whose workbench it is and the way there (`deskOf`, by its folder). */
@@ -784,6 +787,33 @@ export function Notes({ snapshot, item: asked, go, side, todos, covers, deskOf, 
   // The conversations about this page (notes-agent.md §3.1): at its foot, and a way down to them from the top.
   const talks = at && line?.talks.list.length ? line.talks : null;
 
+  // The page's row of controls, up top: in a row of their own, or on a phone in the page's head (`head`).
+  const drawerButton = <button type="button" className="nt-ib nt-only-narrow" onClick={() => setDrawer(true)} aria-label={t("notes.pages")}><Icon name="rail" /></button>;
+  const backButton = at && <button type="button" className="nt-ib nt-back" onClick={() => void openPage(above)} aria-label={backLabel} title={backLabel}><Icon name="up" /></button>;
+  const crumbsRow = (
+    <div className="nt-crumbs">
+      {crumbs.map((part, i) => {
+        const id = crumbs.slice(0, i + 1).join("/");
+        const one = pages.find((p) => p.id === id);
+        return <span key={id} className="nt-crumb">{i > 0 && <span className="nt-sl">/</span>}<button type="button" onClick={() => void openPage(id)}><PageGlyph name={one?.icon} size={14} /><span>{part === "zirma_notes" ? t("notes.zirma") : part}</span></button></span>;
+      })}
+    </div>
+  );
+  const saving = at && <span className="nt-status" aria-live="polite">{save.kind === "saving" ? t("notes.saving") : ""}</span>;
+  const jump = talks && <button type="button" className="nt-jump" onClick={jumpToTalks}>{t("notes.talks.jump", { n: talks.list.length })}<Icon name="down" /></button>;
+  const pageMenu = at && <PageMenu menu={menu} setMenu={setMenu} page={page} detail={detail} yours={yours} historyOpen={history.open} acts={{
+    newSub: () => { if (page) void newPage(page.id); },
+    history: history.toggle,
+    connect: line && page ? () => connect.startWith(page.id) : undefined,
+    print: () => requestAnimationFrame(() => window.print()),
+    reveal: () => { const reveal = () => notes.reveal(at ?? undefined).catch((error: unknown) => tell.failed(error, { retry: reveal })); void reveal(); },
+    adopt: () => void adopt(), help: () => setHelp(true), remove: () => void remove(),
+    icon: (name) => void setIcon(name), move: (parent) => void move(parent),
+  }} />;
+  // With the buttons in the page's head there is no room there for the pages above this one or the way down to the
+  // talks: they stand on a line of their own above the title, when there are any.
+  const pathLine = head && (crumbs.length > 0 || jump) ? <div className="nt-path">{crumbsRow}{jump}</div> : null;
+
   return (
     <section className="notes" aria-label={t("page.notes")} data-drawer={drawer || undefined} data-side={side ? "app" : undefined}>
       {!side && (
@@ -802,29 +832,23 @@ export function Notes({ snapshot, item: asked, go, side, todos, covers, deskOf, 
       <button type="button" className="nt-scrim" aria-label={t("common.close")} onClick={() => setDrawer(false)} />
       {/* The path, buttons and title span the page; the words keep the reading width the user chose (TextWidth.tsx). */}
       <div className="nt-main" style={{ "--nt-text": `${textWidth ?? NORMAL_TEXT_WIDTH}px` } as CSSProperties}>
-        <div className="nt-top"><div className="nt-top-in">
-          {!side && <button type="button" className="nt-ib nt-only-narrow" onClick={() => setDrawer(true)} aria-label={t("notes.pages")}><Icon name="rail" /></button>}
-          {/* One level up: the page this one is in, or Recent from a page at the top. */}
-          {at && <button type="button" className="nt-ib nt-back" onClick={() => void openPage(above)} aria-label={backLabel} title={backLabel}><Icon name="up" /></button>}
-          <div className="nt-crumbs">
-            {crumbs.map((part, i) => {
-              const id = crumbs.slice(0, i + 1).join("/");
-              const one = pages.find((p) => p.id === id);
-              return <span key={id} className="nt-crumb">{i > 0 && <span className="nt-sl">/</span>}<button type="button" onClick={() => void openPage(id)}><PageGlyph name={one?.icon} size={14} /><span>{part === "zirma_notes" ? t("notes.zirma") : part}</span></button></span>;
-            })}
-          </div>
-          {at && <span className="nt-status" aria-live="polite">{save.kind === "saving" ? t("notes.saving") : ""}</span>}
-          {talks && <button type="button" className="nt-jump" onClick={jumpToTalks}>{t("notes.talks.jump", { n: talks.list.length })}<Icon name="down" /></button>}
-          {at && <PageMenu menu={menu} setMenu={setMenu} page={page} detail={detail} yours={yours} historyOpen={history.open} acts={{
-            newSub: () => { if (page) void newPage(page.id); },
-            history: history.toggle,
-            connect: line && page ? () => connect.startWith(page.id) : undefined,
-            print: () => requestAnimationFrame(() => window.print()),
-            reveal: () => { const reveal = () => notes.reveal(at ?? undefined).catch((error: unknown) => tell.failed(error, { retry: reveal })); void reveal(); },
-            adopt: () => void adopt(), help: () => setHelp(true), remove: () => void remove(),
-            icon: (name) => void setIcon(name), move: (parent) => void move(parent),
-          }} />}
-        </div></div>
+        {head ? (
+          // A phone: the buttons go into the page's head, the drawer and up before 笔记, the menu after its arrows at
+          // the right edge; the path and the jump to the talks go above the title (pathLine). One row less above the page.
+          <>
+            {createPortal(<>{drawerButton}{backButton}</>, head.start)}
+            {createPortal(<>{saving}{pageMenu}</>, head.end)}
+          </>
+        ) : (
+          <div className="nt-top"><div className="nt-top-in">
+            {!side && drawerButton}
+            {backButton}
+            {crumbsRow}
+            {saving}
+            {jump}
+            {pageMenu}
+          </div></div>
+        )}
         {snapshot?.library.error && <p className="nt-banner">{t("notes.libraryMissing", { root: snapshot.library.root })}</p>}
         <div className="nt-scroll">
           {!at && <Recent pages={recentPages} limit={recentLimit} any={pages.length > 0} side={!!side} waiting={suggestions.length} firstWaiting={suggestions[0]?.page}
@@ -839,6 +863,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, covers, deskOf, 
           )}
           {at && detail?.id === at && (
             <div className="nt-doc-wrap">
+              {pathLine}
               {/* The page's icon stands beside its title (and its name in the tree); a click on it changes it. The pages under
                   it follow straight after: part of what the page is, not an appendix at its end. */}
               <div className="nt-head">

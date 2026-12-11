@@ -44,11 +44,12 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import {
-  createAgentSession, createCodemodeExtension, createMcpExtension, createToolSearchExtension, DefaultResourceLoader,
+  createAgentSession, createMcpExtension, createToolSearchExtension, DefaultResourceLoader,
   loadProjectContextFiles, ModelRuntime, SessionManager, SettingsManager,
   type AgentSession, type ExtensionFactory, type ToolDefinition,
 } from "@earendil-works/pi-coding-agent";
 import { change, CHANGERS, countPatch, type Change } from "./changing.ts";
+import { zirmaCodemode } from "./codemode.ts";
 import { doingOf, doingSender } from "./doing.ts";
 import { fasterPayload } from "./speed.ts";
 import { ownSkills, zirmaRules } from "./resources.ts";
@@ -327,7 +328,7 @@ async function open(job: RunJob, options: { fresh?: boolean } = {}): Promise<War
       { name: "zirma-gate", factory: gate(state, new Set(definitions.map((tool) => tool.name)), root, others.map((other) => other.root)), hidden: true },
       // The tools' own rules, which Pi leaves out of a prompt that is not its own (resources.ts).
       { name: "zirma-rules", factory: zirmaRules(), hidden: true },
-      createCodemodeExtension(),
+      zirmaCodemode(),
       createToolSearchExtension(),
       // Zirma's own servers, not the user's Pi configuration.
       createMcpExtension({

@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import type { PageHeadSlots } from "../shell/page.ts";
 import type { PageDef } from "../shell/pages.tsx";
 import { ALF, dragHandle, NAV, PHONE, useLayout, useMedia, useViewportWidth, widths, type Layout, type NavMode, type ZirmaMode } from "../shell/layout.ts";
 
@@ -75,6 +76,10 @@ export interface Frame {
   /** Where a page with a side column draws it; null while that column is not the page's to draw in. */
   sideHost: HTMLElement | null;
   setSideHost(element: HTMLElement | null): void;
+  /** On a phone, where the page puts its own buttons in its head (PageProps.head); null on a wider screen. */
+  headSlots: PageHeadSlots | null;
+  setHeadStart(element: HTMLElement | null): void;
+  setHeadEnd(element: HTMLElement | null): void;
   /** The user going back to the pages list while a page with a side column stays open. Opening another page ends it. */
   setNavPeek(peek: boolean): void;
   toggleNav(): void;
@@ -96,6 +101,9 @@ export function useFrame(arrangement: Arrangement, current: PageDef | undefined)
   const navVisible = phone ? sheet === "nav" : navMode === "full";
 
   const [sideHost, setSideHost] = useState<HTMLElement | null>(null);
+  const [headStart, setHeadStart] = useState<HTMLElement | null>(null);
+  const [headEnd, setHeadEnd] = useState<HTMLElement | null>(null);
+  const headSlots = useMemo(() => phone && headStart && headEnd ? { start: headStart, end: headEnd } : null, [phone, headStart, headEnd]);
   const [navPeek, setNavPeek] = useState(false);
   useEffect(() => setNavPeek(false), [current?.key]);
   const pageSide = !!current?.side && navVisible && !phone && !navPeek;
@@ -117,7 +125,8 @@ export function useFrame(arrangement: Arrangement, current: PageDef | undefined)
 
   return {
     bare, solo, panelMode, navMode, navVisible, size, barHere: !phone && !solo && panelMode === "closed",
-    pageSide, sideHost: current?.side && navVisible && !phone ? sideHost : null, setSideHost, setNavPeek,
+    pageSide, sideHost: current?.side && navVisible && !phone ? sideHost : null, setSideHost,
+    headSlots, setHeadStart, setHeadEnd, setNavPeek,
     toggleNav, navDrag, panelDrag, resetPanelWidth,
   };
 }

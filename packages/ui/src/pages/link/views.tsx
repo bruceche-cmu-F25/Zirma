@@ -51,7 +51,7 @@ export function NodeView({ board, node, drill, autoFile, onError, onSaid }: {
   const kids = tree.children.get(node) ?? [];
   return <>
     <Filters filter={filter} list={all} />
-    {drill && kids.length > 0 && <ul className="lc-grid">{kids.map((kid) => <CategoryCard key={kid.id} board={board} node={kid.id} name={kid.name} k={names.kOf(kid.id)} />)}</ul>}
+    {drill && kids.length > 0 && <section className="lk-group"><ul className="lc-grid">{kids.map((kid) => <CategoryCard key={kid.id} board={board} node={kid.id} name={kid.name} k={names.kOf(kid.id)} />)}</ul></section>}
     {direct.length > 0 && <section className="lk-group"><ItemRun board={board} list={direct} /></section>}
     {!drill && kids.map((kid) => {
       const inside = filter.apply(inNode(tree, kid.id, items).sort(byNewest));
