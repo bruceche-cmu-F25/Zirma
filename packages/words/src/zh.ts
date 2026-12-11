@@ -338,6 +338,8 @@ export const zh = {
   "todo.src.cal.all": "所有日程",
   "todo.src.mailPick": "让 {assistant} 从邮件里挑待办",
   "todo.src.pickNow": "现在挑",
+  "todo.src.calendars": "哪些日历的日程变成待办",
+  "todo.src.fromBook": "「{name}」的日程变成待办",
   "todo.view.week": "每周",
   "todo.view.weekHint": "每周重复的事，按周几看",
   "todo.rep.daily": "每天",
