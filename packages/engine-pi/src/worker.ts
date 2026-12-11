@@ -51,6 +51,7 @@ import {
 import { change, CHANGERS, countPatch, type Change } from "./changing.ts";
 import { doingOf, doingSender } from "./doing.ts";
 import { fasterPayload } from "./speed.ts";
+import { ownSkills, zirmaRules } from "./resources.ts";
 import { LOOKERS, look, real } from "./looking.ts";
 import { loadZirmaMcpConfig, mcpPath } from "./mcp-config.ts";
 import { createMcpTransport, createMcpVault, type McpSecrets } from "./mcp-store.ts";
@@ -314,7 +315,8 @@ async function open(job: RunJob, options: { fresh?: boolean } = {}): Promise<War
     // Resources are discovered in Zirma's own folder, never the project's: its .pi/ settings and extensions stay out.
     cwd,
     agentDir: resourcesDir,
-    additionalSkillPaths: [skillsDir],
+    // Zirma's own skills, not the user's personal ones nor a project's (resources.ts).
+    ...ownSkills(skillsDir),
     noContextFiles: true,
     // A development session reads the project's AGENTS.md / CLAUDE.md (and its parents'), as Pi would there.
     ...(root ? { agentsFilesOverride: () => ({ agentsFiles: loadProjectContextFiles({ cwd: root, agentDir: resourcesDir }) }) } : {}),
@@ -323,6 +325,8 @@ async function open(job: RunJob, options: { fresh?: boolean } = {}): Promise<War
     systemPrompt: job.workspace ? `${job.instructions}\n\nProject: ${job.workspace.name}\nFolder: ${root}${elsewhere}` : job.instructions,
     extensionFactories: [
       { name: "zirma-gate", factory: gate(state, new Set(definitions.map((tool) => tool.name)), root, others.map((other) => other.root)), hidden: true },
+      // The tools' own rules, which Pi leaves out of a prompt that is not its own (resources.ts).
+      { name: "zirma-rules", factory: zirmaRules(), hidden: true },
       createCodemodeExtension(),
       createToolSearchExtension(),
       // Zirma's own servers, not the user's Pi configuration.
