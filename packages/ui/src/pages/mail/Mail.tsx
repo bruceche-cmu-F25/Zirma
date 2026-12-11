@@ -15,14 +15,13 @@
 import type { StateResponse } from "@zirma/protocol";
 import type { MailSnapshot } from "@zirma/module-mail/types";
 import { NewMail } from "./NewMail.tsx";
-import "../../shell/side-tree.css";
 import "./mail.css";
 import { PHONE, useMedia } from "../../shell/layout.ts";
 import type { PageLine } from "../../shell/about.ts";
 import { t } from "../../i18n/index.ts";
 import { DraftCard, Writing } from "./DraftCard.tsx";
 import { DraftRows, MessageRows } from "./MailList.tsx";
-import { MailFilterBar, MailPlaces, MailToolbar, PhoneMailToolbar } from "./MailNav.tsx";
+import { MailBars, PhoneMailToolbar } from "./MailNav.tsx";
 import { messageKey, type Filter } from "./model.ts";
 import { MailBack } from "./parts.tsx";
 import { Reader } from "./Reader.tsx";
@@ -35,11 +34,9 @@ import { useNotice } from "./useNotice.ts";
 import { useOwnDrafts } from "./useOwnDrafts.ts";
 import { useWritingRuns } from "./useWritingRuns.ts";
 
-export function Mail({ snapshot, state, line, focus, onFocused, refresh, side }: {
+export function Mail({ snapshot, state, line, focus, onFocused, refresh }: {
   snapshot: MailSnapshot | undefined; state: StateResponse; line: PageLine;
   refresh(): void;
-  /** The app sidebar's slot while it has room (PageDef.side): the places go there, as Notes' tree does. */
-  side?: HTMLElement | null;
   /** A letter to open (`<account>|<id>`), asked for from another page. */
   focus?: string | null; onFocused?(): void;
 }) {
@@ -88,18 +85,15 @@ export function Mail({ snapshot, state, line, focus, onFocused, refresh, side }:
   ) : <p className="mail-read quiet mail-pick">{t("mail.pick")}</p>;
 
   const hasViews = sources.length > 0 || drafts.all.length > 0 || newMail.composing;
-  const inSide = !!side && !phone;
   const places = { ...view, count: (which: Filter) => (which === "drafts" ? drafts.all.length : view.countOf(which)) };
   const toolbar = { sources, hasViews, asking: line.about === "mail:compose", onAsk: newMail.ask, onNew: newMail.start };
   const replied = new Set(sentMail.filter((sent) => sent.replyTo && sent.state === "done").map((sent) => `${sent.account}|${sent.replyTo}`));
 
   return (
-    <section className="mail" data-composing={!!newMail.letter || undefined} data-side={inSide || undefined} aria-label={t("page.mail")}>
-      {inSide && <MailPlaces side={side} view={places} hasViews={hasViews} onNew={newMail.start} />}
-      {phone ? <PhoneMailToolbar {...toolbar} view={places} /> : <MailToolbar {...toolbar} inSide={inSide} />}
+    <section className="mail" data-composing={!!newMail.letter || undefined} aria-label={t("page.mail")}>
+      {phone ? <PhoneMailToolbar {...toolbar} view={places} /> : <MailBars {...toolbar} view={places} />}
       {hasViews && (
         <>
-          {!phone && <MailFilterBar view={places} inSide={inSide} />}
           {notice.error && <p className="problem small" role="alert">{notice.error}</p>}
           <div className="mail-split" data-reading={open || newMail.open || waiting ? true : undefined}>
             <ul className="mail-list">
