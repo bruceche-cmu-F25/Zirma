@@ -456,7 +456,7 @@ for (const locale of ["zh", "en"]) {
       // it back where it was.
       await page.goto(`${base}/#p=note.list&item=${encodeURIComponent(w.loose)}`);
       await page.locator(".notes:not([data-scope]) .nt-title").waitFor();
-      await page.locator(".nt-top .nt-menu-wrap .nt-ib").click();
+      await page.locator(".nt-menu-wrap > .nt-ib").click();
       await page.locator(".nt-menu [role=menuitem]", { hasText: w.into }).click();
       assert.deepEqual(await names(".nt-move-list button"), ["LeetCode"]);
       await page.locator(".nt-move-list button", { hasText: "LeetCode" }).click();
