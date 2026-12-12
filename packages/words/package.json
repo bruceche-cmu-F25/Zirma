@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "description": "What Zirma says, without React: the dictionary in each language, the lines for notices and the welcome, and Markdown read into blocks or plain text. The interface, the Mac app and the home node all use it.",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "type": "module",
   "exports": {
     "./dict": "./src/dict.ts",

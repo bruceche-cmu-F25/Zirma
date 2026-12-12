@@ -1,6 +1,6 @@
 # Third-party notices
 
-Zirma is MIT licensed (see `LICENSE`). Parts of it come from, or follow, other people's open-source work. This file
+Zirma is licensed under Apache-2.0 (see `LICENSE` and `NOTICE`). Parts of it come from, or follow, other people's open-source work. This file
 says what, where, and under which licence. Where code was adapted, the file it lives in also names its source.
 
 ## Code adapted from other projects
