@@ -77,7 +77,7 @@ test("a suggestion from mail waits to be kept; kept, edited or finished it is th
 
   const snapshot = todoModule.snapshot!(w) as TodoSnapshot;
   assert.equal(snapshot.todos.filter((todo) => todo.suggested).length, 3);
-  assert.deepEqual(snapshot.settings, { fromCalendar: "allday", offWords: [...SAMPLE_OFF_WORDS] });
+  assert.deepEqual(snapshot.settings, { fromCalendar: "allday", offWords: [...SAMPLE_OFF_WORDS], skipCalendars: [] });
 
   // Keep one (the device's op), edit one, drop one.
   const [lease, dana, thing] = listTodos(w);
@@ -270,4 +270,31 @@ test("a proposed meeting goes on the todo list at once, and moves with a correct
   // Every event becomes a todo by itself: nothing here.
   setTodoSettings(w, { fromCalendar: "all" });
   assert.deepEqual(todosForProposedEvents(w, [add("晚饭", { start: at("2026-11-27T19:00"), end: at("2026-11-27T20:00") })]), []);
+});
+
+test("a calendar the user keeps off the list gives no todos; its untouched ones go, its days off still count", () => {
+  const w = world();
+  const term = (id: string, patch: Partial<SourceEvent> = {}) => event(id, { calendar: "Academic Calendar", calendarId: "term@school.example", ...patch });
+  const own = event("tax", { title: "Tax return due", calendarId: "me@example.com" });
+  const exams = term("exams", { title: "Final Exams" });
+  const reading = term("reading", { title: "Reading Day", startDate: "2026-11-22", endDate: "2026-11-22" });
+  mirror(w, [own, exams, reading]);
+  assert.deepEqual(titles(w).sort(), ["Final Exams", "Reading Day", "Tax return due"]);
+  // The user has made one of them theirs: that one stays.
+  const mine = listTodos(w).find((todo) => todo.title === "Reading Day")!;
+  updateTodo(w, { id: mine.id }, { title: "Reading Day: library" });
+
+  const saved = setTodoSettings(w, { skipCalendars: ["me@example.com|term@school.example", "me@example.com|term@school.example"] });
+  assert.deepEqual(saved.skipCalendars, ["me@example.com|term@school.example"], "once each");
+  assert.deepEqual(mirror(w, [own, exams, reading]), { added: 0, updated: 0, removed: 1 });
+  assert.deepEqual(titles(w).sort(), ["Reading Day: library", "Tax return due"]);
+  assert.deepEqual(mirror(w, [own, exams, reading, term("new", { title: "Add/drop deadline" })], "all"), { added: 0, updated: 0, removed: 0 }, "nothing new from it either");
+  // Its days off still label their days: that is the page's, from the calendar, and the setting does not touch it.
+  assert.ok(isDayOff(term("brk", { title: "Winter Break" })));
+  // Taken back: its events are todos again.
+  setTodoSettings(w, { skipCalendars: [] });
+  assert.equal(mirror(w, [own, exams, reading]).added, 1);
+  assert.ok(titles(w).includes("Final Exams"));
+  assert.equal(listEvents(w).events.filter((e) => e.kind === "todo.sources_set").length, 2, "each change tells the mirror");
+  assert.throws(() => setTodoSettings(w, { skipCalendars: ["no-bar"] }));
 });

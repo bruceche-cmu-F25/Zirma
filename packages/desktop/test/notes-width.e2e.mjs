@@ -74,12 +74,13 @@ for (const locale of ["en", "zh"]) {
     assert.equal(await text(), all - 16);
 
     // Narrow (under 720 the page lays out as on a phone): no bar, the words take the page, the head does not overlap.
+    // At this width the app is laid out as on a phone, so the note's buttons are in the page's head (phone-notes-top).
     await page.setViewportSize({ width: 600, height: 820 });
     await page.waitForTimeout(150);
     assert.equal(await bar.isVisible(), false);
-    const [narrowWrap, narrowText, narrowTitle, top] = await Promise.all([box(".nt-doc-wrap"), box(".nt-text"), box(".nt-title"), box(".nt-top-in")]);
+    const [narrowWrap, narrowText, narrowTitle, top] = await Promise.all([box(".nt-doc-wrap"), box(".nt-text"), box(".nt-title"), box(".page > .page-head")]);
     assert.ok(Math.abs(narrowWrap.width - 40 - narrowText.width) <= 1, "the words take the page");
-    assert.ok(top.y + top.height <= narrowTitle.y, "the bar above sits above the title");
+    assert.ok(top.y + top.height <= narrowTitle.y, "the head with the note's buttons sits above the title");
     if (shots) await page.screenshot({ path: join(shots, `notes-width-${locale}-narrow.png`) });
   });
 }

@@ -57,11 +57,23 @@ for (const locale of ["en", "zh"]) for (const width of [390, 1180]) {
     await drawn("IMG_4617.png");
     await saved("First line.\n\n![[IMG_4617.png]]\n\nBefore after.");
 
-    // In the middle of a sentence: its two halves on either side of the picture.
+    // In the middle of a sentence, just before a space: its two halves on either side of the picture, the second
+    // without the space. The editor takes the caret from the page on `selectionchange`, after the keys; pasted before
+    // that, the picture went in a key late (`Before |after.`), and the split before the space, whose page was never
+    // saved (#262), was tested only one run in five. So the paste waits for the `selectionchange` that leaves the caret
+    // at `Before|`: the editor's own listener, added first, has read it by then.
     const second = doc.locator("p", { hasText: "Before after." });
     await second.click();
     await page.keyboard.press("End");
+    const caret = await page.evaluateHandle(() => ({ read: new Promise((done) => {
+      const at = () => {
+        const { anchorNode, anchorOffset } = getSelection();
+        if (anchorNode?.textContent === "Before after." && anchorOffset === "Before".length) { document.removeEventListener("selectionchange", at); done(); }
+      };
+      document.addEventListener("selectionchange", at);
+    }) }));
     for (let i = 0; i < " after.".length; i++) await page.keyboard.press("ArrowLeft");
+    await caret.evaluate((caret) => caret.read);
     await put("paste", "board.png", SMALL);
     await drawn("board.png");
     await saved("Before\n\n![[board.png]]\n\nafter.");

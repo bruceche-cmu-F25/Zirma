@@ -27,7 +27,7 @@ export function CalendarBar({ period, today, add }: {
         <div className="mode-switch cal-view" role="group" aria-label={t("cal.view")}>
           {VIEWS.map((each) => <button type="button" key={each} aria-pressed={view === each} onClick={() => period.show(each)}>{t(`cal.view.${each}`)}</button>)}
         </div>
-        {add && <button type="button" className="cal-add" disabled={add.disabled} onClick={add.onAdd} aria-label={t("cal.newEvent")}><Icon name="plus" /><span>{t("cal.new")}</span></button>}
+        {add && <button type="button" className="new-pill cal-add" disabled={add.disabled} onClick={add.onAdd} aria-label={t("cal.newEvent")}><Icon name="plus" /><span>{t("cal.new")}</span></button>}
       </div>
     </div>
   );

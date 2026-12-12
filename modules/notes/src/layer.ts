@@ -5,9 +5,9 @@
  * The rules are here, in code, not in what the model is told: Zirma writes only in its own folder, a line without a
  * source in the user's pages is dropped, a line the user removed is not written again, a subject the user deleted or
  * took is not kept again, and a page changed outside Zirma is left alone until the user says what to do. */
-import { ASSISTANT_ACTOR, type AssistantActor, newId, plainSaid, proposeChange, recordDomainEvent, userLocale, userSaid, type SaidHere, type World } from "@zirma/module-kit";
+import { ASSISTANT_ACTOR, type AssistantActor, newId, plainSaid, proposeChange, recordDomainEvent, userLocale, userSaid, withdrawProposals, type SaidHere, type World } from "@zirma/module-kit";
 import { setProperty } from "./markdown/index.ts";
-import { applyEdit, indexLibrary, indexOne, movePage, recordEdit, recordStep } from "./domain.ts";
+import { applyEdit, indexLibrary, indexOne, movePage, recordEdit, recordStep, trashPage } from "./domain.ts";
 import { composeKept, localDay, readKept, sameKept, splitSources, type KeptSource, type Locale } from "./kept-format.ts";
 import {
   addReject, addSkip, dropKept, isRejected, isSkipped, keptRow, keyOf, noteKept, plainWords, rejectsOf, alike,
@@ -112,6 +112,32 @@ export function keepAbout(world: World, library: Library, input: Omit<KeepInput,
   if (Object.values(ABOUT).some((name) => isSkipped(world, name))) return { ok: false, reason: "skipped", message: `The user removed the page “${titleOf(id)}”: write nothing.` };
   const read = library.read(id);
   return writePage(world, library, { title: titleOf(id), icon: (read && readKept(read.text).props.icon) || "person", sections: input.sections, why: input.why }, locale);
+}
+
+/**
+ * What Zirma's pass made before it kept only the page about the user (notes-two-layers.md 4.5), cleared once after the
+ * upgrade that asked for it (note:20). Its pages on subjects go to the trash, each as if the user had deleted it, so it
+ * can be taken back and its subject is not kept again; a page taken back is not cleared a second time. Its changes
+ * still waiting on the user's pages are taken back (an edit or a move; a fact to remember still waits for its yes).
+ * Answers the pages cleared.
+ */
+export function clearSubjectPages(world: World, library: Library): string[] {
+  if (!world.db.prepare("SELECT 1 FROM note_pending WHERE step = 'clear-subjects'").get()) return [];
+  withdrawProposals(world, "note:", ["note.edit", "note.move"]);
+  const cleared: string[] = [];
+  for (const page of library.list()) {
+    // Only the pages right in Zirma's folder (one under them goes with it), and never the page about the user.
+    if (!zirmaPage(page.id) || page.id.includes("/", ZIRMA_DIR.length + 1) || isAboutTitle(page.title)) continue;
+    try {
+      trashPage(world, library, page.id);
+      cleared.push(page.id);
+    } catch (error) {
+      // Gone between the listing and the move (the user, or another window): nothing left to clear.
+      if (!(error instanceof LibraryError && error.code === "not_found")) throw error;
+    }
+  }
+  world.db.prepare("DELETE FROM note_pending WHERE step = 'clear-subjects'").run();
+  return cleared;
 }
 
 function writePage(world: World, library: Library, input: KeepInput, locale: Locale): KeepAnswer {

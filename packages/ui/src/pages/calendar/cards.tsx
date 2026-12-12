@@ -4,6 +4,7 @@ import type { CalendarEvent, CalendarOp, CalendarPending } from "@zirma/module-c
 import { useClient } from "../../client.tsx";
 import { Linked, OutLink } from "../../markdown/Linked.tsx";
 import { t } from "../../i18n/index.ts";
+import { calendarName } from "../../calendarName.ts";
 import { calendarRefusal } from "../../shell/calendarRefusal.ts";
 import { Select } from "../../shell/Select.tsx";
 import { addDays, key, clock, minutesIn, dayDiff, draftWhen, eventWhen, sameWhen, whenText, type Shown, type Draft, type Target } from "./model.ts";
@@ -30,7 +31,7 @@ export function EventCard({ event, onClose, onEdit, onDelete, onSay }: { event: 
       <p>{when}</p>
       {event.location && <p><Linked text={event.location} /></p>}
       <p className="quiet">
-        {event.calendar}
+        {calendarName(event.calendar, event.account)}
         {event.attendees > 1 && ` · ${t("cal.attendees", { n: event.attendees })}`}
         {event.response === "declined" && ` · ${t("cal.declined")}`}
         {event.response === "needsAction" && ` · ${t("cal.unanswered")}`}
@@ -166,7 +167,7 @@ export function EventEditor({ draft, targets, k, range, onChange, onClose, onSav
       {!event && targets.length > 1 && (
         <Select className="ev-field field-select" value={`${draft.account}|${draft.calendarId}`} label={t("cal.calendar")}
           onChange={(next) => { const target = targets.find((candidate) => key({ account: candidate.account, calendarId: candidate.id }) === next); if (target) set({ account: target.account, calendarId: target.id }); }}
-          options={targets.map((target) => ({ value: `${target.account}|${target.id}`, label: `${target.name}${targets.some((other) => other.account !== target.account) ? ` · ${target.account}` : ""}` }))} />
+          options={targets.map((target) => ({ value: `${target.account}|${target.id}`, label: `${calendarName(target.name, target.account)}${targets.some((other) => other.account !== target.account) ? ` · ${target.account}` : ""}` }))} />
       )}
       <input className="ev-field" value={draft.location} onChange={(change) => set({ location: change.target.value })} placeholder={t("cal.location")} aria-label={t("cal.location")} maxLength={300} />
       <textarea className="ev-field" rows={2} value={draft.notes ?? ""} disabled={draft.notes === null} onChange={(change) => set({ notes: change.target.value })} placeholder={t("cal.notes")} aria-label={t("cal.notes")} maxLength={4000} />

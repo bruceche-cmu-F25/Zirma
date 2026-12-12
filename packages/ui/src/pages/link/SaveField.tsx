@@ -8,18 +8,14 @@ import { platformName } from "./model.tsx";
 import { TopicPill } from "./TopicPick.tsx";
 import type { LinkField } from "./useLinkField.ts";
 
-export function SaveField({ field, input, topics, areas, busy, scope }: {
+export function SaveField({ field, input, topics, areas, busy }: {
   field: LinkField; input: RefObject<HTMLInputElement | null>; topics: Topic[]; areas: Area[]; busy: boolean;
-  /** The node a search is kept to, by name. */
-  scope: string | null;
 }) {
   const { found, kind, pick, draft } = field;
   return <>
     <div className="lk-save">
       <form className="add-bar lk-field" role="search" onSubmit={(event) => { event.preventDefault(); field.save(); }}>
         <Icon name={found ? "link" : "search"} />
-        {scope !== null && <span className="lk-scope">{t("links.search.in", { name: scope })}
-          <button type="button" aria-label={t("links.search.everywhere")} onClick={field.everywhere}><Icon name="close" /></button></span>}
         <input ref={input} className="add-text" value={draft} maxLength={2400} spellCheck={false} placeholder={t("links.field")} aria-label={t("links.field")}
           onChange={(event) => field.type(event.target.value)}
           onKeyDown={(event) => { if (event.key === "Escape" && draft) { event.preventDefault(); field.clear(); } }} />

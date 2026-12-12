@@ -4,7 +4,7 @@
  */
 import { createHash } from "node:crypto";
 import { changedFields, dropParts, isArea, localDate, localTime, unknownArea, newId, recordDomainEvent, withDefaultActor, type World } from "@zirma/module-kit";
-import { CALENDAR_MODES, isDayOff, MAX_OFF_WORD, MAX_OFF_WORDS, SAMPLE_OFF_WORDS, TODO_STATUSES, type CalendarMode, type Todo, type TodoRepeat, type TodoSettings, type TodoSource, type TodoStatus } from "./types.ts";
+import { CALENDAR_MODES, calendarKey, isDayOff, MAX_OFF_WORD, MAX_OFF_WORDS, MAX_SKIP_CALENDARS, SAMPLE_OFF_WORDS, TODO_STATUSES, type CalendarMode, type Todo, type TodoRepeat, type TodoSettings, type TodoSource, type TodoStatus } from "./types.ts";
 
 export { CALENDAR_MODES, TODO_STATUSES, type CalendarMode, type Todo, type TodoRepeat, type TodoSettings, type TodoSource, type TodoStatus };
 
@@ -349,9 +349,11 @@ export function getTodoSettings(world: World): TodoSettings {
   };
   const mode = read("fromCalendar") as CalendarMode | undefined;
   const words = read("offWords");
+  const skip = read("skipCalendars");
   return {
     fromCalendar: mode && CALENDAR_MODES.includes(mode) ? mode : DEFAULT_MODE,
     offWords: Array.isArray(words) ? words.filter((word): word is string => typeof word === "string") : [...SAMPLE_OFF_WORDS],
+    skipCalendars: Array.isArray(skip) ? skip.filter((key): key is string => typeof key === "string") : [],
   };
 }
 
@@ -368,9 +370,16 @@ function cleanWords(words: unknown): string[] {
   });
 }
 
+function cleanCalendars(keys: unknown): string[] {
+  if (!Array.isArray(keys) || keys.length > MAX_SKIP_CALENDARS) throw new Error(`skipCalendars is a list of at most ${MAX_SKIP_CALENDARS} calendars`);
+  if (keys.some((key) => typeof key !== "string" || !key.includes("|") || key.length > 500)) throw new Error("skipCalendars is a list of account|calendar id");
+  return [...new Set(keys as string[])];
+}
+
 export function setTodoSettings(world: World, patch: Partial<TodoSettings>): TodoSettings {
   if (patch.fromCalendar !== undefined && !CALENDAR_MODES.includes(patch.fromCalendar)) throw new Error(`fromCalendar must be one of: ${CALENDAR_MODES.join(", ")}`);
   const words = patch.offWords !== undefined ? cleanWords(patch.offWords) : undefined;
+  const skip = patch.skipCalendars !== undefined ? cleanCalendars(patch.skipCalendars) : undefined;
   return world.tx((db) => {
     const before = getTodoSettings(world);
     const put = db.prepare("INSERT INTO todo_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value");
@@ -381,6 +390,11 @@ export function setTodoSettings(world: World, patch: Partial<TodoSettings>): Tod
     if (words && JSON.stringify(words) !== JSON.stringify(before.offWords)) {
       put.run("offWords", JSON.stringify(words));
       recordDomainEvent(world, { kind: "todo.off_words_set", subject: "todo:settings", payload: { offWords: words, was: before.offWords } });
+    }
+    // Which calendars give todos changes what the mirror keeps, so it is told as the mode is.
+    if (skip && JSON.stringify(skip) !== JSON.stringify(before.skipCalendars)) {
+      put.run("skipCalendars", JSON.stringify(skip));
+      recordDomainEvent(world, { kind: "todo.sources_set", subject: "todo:settings", payload: { skipCalendars: skip, was: before.skipCalendars } });
     }
     return getTodoSettings(world);
   });
@@ -521,13 +535,15 @@ function clockOf(iso: string | undefined): string | null {
   return Number.isNaN(at.getTime()) ? null : localTime(at);
 }
 
-type Seen = { title: string; due: string | null; startDate: string | null; at?: string | null; account?: string; after?: string };
+/** `skipped`: put away because its calendar (`calendarKey`) was kept off the list. */
+type Seen = { title: string; due: string | null; startDate: string | null; at?: string | null; account?: string; after?: string; skipped?: string };
 
 /** Keeps todos in step with the calendar, one way: an event of the next two weeks (all-day ones only, or all, as
  * `mode` says; never one the user declined) is a todo due on its day, made once. While the user has not touched
  * that todo it follows the event (a new title, a new day), and leaves the list if the event is removed; once they
  * have changed it, finished it or removed it, it is theirs and is left alone. `healthy`: the accounts whose calendar
- * was read without trouble; an account that could not be read removes nothing.
+ * was read without trouble; an account that could not be read removes nothing. A calendar the user keeps off the list
+ * (`skipCalendars`) gives none: its untouched todos are put away, and come back if they take that calendar back.
  *
  * An event that repeats every week or more often is one todo, not one for each time: it stands for the next time.
  * Untouched, it moves on by itself when that day has passed (a missed class is not an overdue todo); finished, the
@@ -546,7 +562,10 @@ export function mirrorCalendar(
   // A day off (a holiday, a break) is not a thing to do: it labels its day (`daysOff`), it is never a todo.
   const words = getTodoSettings(world).offWords;
   const dayOff = (event: SourceEvent) => isDayOff(event, words);
-  const covered = (event: SourceEvent) => !(options.mode === "allday" && !event.allDay) && event.response !== "declined" && !!event.title.trim() && !dayOff(event);
+  // A calendar the user keeps off the list.
+  const skip = new Set(getTodoSettings(world).skipCalendars);
+  const skipped = (event: SourceEvent) => !!event.calendarId && skip.has(calendarKey(event.account, event.calendarId));
+  const covered = (event: SourceEvent) => !(options.mode === "allday" && !event.allDay) && event.response !== "declined" && !!event.title.trim() && !dayOff(event) && !skipped(event);
   const coming = (event: SourceEvent) => event.endDate >= options.today && event.startDate <= horizon;
   const shape = (event: SourceEvent) => {
     const title = event.title.trim().slice(0, 500);
@@ -585,8 +604,11 @@ export function mirrorCalendar(
       weekly.set(ref, all);
       for (const event of all) folded.add(refOf(event));
     }
-    // Todos made of days off before they were told apart go, unless the user has made them theirs.
-    const offRefs = new Set(events.filter(dayOff).map(refOf));
+    // Todos made of days off before they were told apart go, unless the user has made them theirs; so do those of a
+    // calendar the user has since kept off the list.
+    const refsOf = (event: SourceEvent) => event.recurring ? [refOf(event), repeatRef(event)] : [refOf(event)];
+    const skippedRefs = new Map(events.filter(skipped).flatMap((event) => refsOf(event).map((ref) => [ref, calendarKey(event.account, event.calendarId!)] as const)));
+    const offRefs = new Set([...events.filter(dayOff).flatMap(refsOf), ...skippedRefs.keys()]);
     const wanted = new Map<string, SourceEvent>();
     for (const event of events) {
       if (!covered(event) || !coming(event) || folded.has(refOf(event))) continue;
@@ -599,6 +621,24 @@ export function mirrorCalendar(
       if (!row) {
         const source: TodoSource = { kind: "calendar", ref, label: event.calendar.slice(0, 200), ...(event.link ? { link: event.link } : {}) };
         insertTodo(world, { title: next.title, due: next.due, ...(next.startDate ? { startDate: next.startDate } : {}), ...(next.at ? { at: next.at } : {}) }, "added", { source, account: event.account });
+        done.added++;
+        continue;
+      }
+      if (row.state === "gone" && seenOfRow(row)?.skipped) {
+        // Put away because its calendar was kept off the list, and that calendar is back: the todo comes back as the
+        // event is now. (Put away for any other reason, it stays put away; one the user removed is `dismissed`.)
+        const kept = row.todo_id ? todos.get(row.todo_id as string) : undefined;
+        if (kept?.archivedAt && !kept.done) {
+          const before = structuredClone(kept);
+          delete kept.archivedAt;
+          fit(kept, next);
+          write(world, kept);
+          db.prepare("UPDATE todo_sources SET state = 'linked', seen = ?, updated_at = ? WHERE ref = ?").run(JSON.stringify({ ...next, account: event.account }), now, ref);
+          recordTodoEvent(world, "updated", before, kept);
+        } else {
+          const source: TodoSource = { kind: "calendar", ref, label: event.calendar.slice(0, 200), ...(event.link ? { link: event.link } : {}) };
+          insertTodo(world, { title: next.title, due: next.due, ...(next.startDate ? { startDate: next.startDate } : {}), ...(next.at ? { at: next.at } : {}) }, "added", { source, account: event.account });
+        }
         done.added++;
         continue;
       }
@@ -617,7 +657,7 @@ export function mirrorCalendar(
     }
 
     for (const [ref, all] of weekly) {
-      const row = rows.get(ref);
+      const row = rows.get(ref)?.state === "gone" && seenOfRow(rows.get(ref)!)?.skipped ? undefined : rows.get(ref);
       if (row && row.state !== "linked") continue;
       const repeat = repeatOf(all);
       const ahead = all.filter(coming);
@@ -671,7 +711,9 @@ export function mirrorCalendar(
       const before = structuredClone(todo);
       todo.archivedAt = now;
       write(world, todo);
-      db.prepare("UPDATE todo_sources SET state = 'gone', updated_at = ? WHERE ref = ?").run(now, ref);
+      // Put away for its calendar, it says so: it comes back if the calendar does.
+      const skippedFor = skippedRefs.get(ref);
+      db.prepare("UPDATE todo_sources SET state = 'gone', seen = ?, updated_at = ? WHERE ref = ?").run(JSON.stringify(skippedFor ? { ...seen, skipped: skippedFor } : seen), now, ref);
       recordTodoEvent(world, "updated", before, todo);
       done.removed++;
     }

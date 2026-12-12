@@ -131,6 +131,24 @@ export function expireProposals(world: World, now: number = Date.now()): number 
   }));
 }
 
+/** Takes back open proposals the module that made them no longer stands by (a task of its own that is gone), before
+ * the user decided: those whose key starts with `keyPrefix` and whose every step is one of `ops`. They run nothing and
+ * leave where they waited, as if their time had run out; not a no from the user. Returns how many. */
+export function withdrawProposals(world: World, keyPrefix: string, ops: readonly string[], now: number = Date.now()): number {
+  return withDefaultActor("system", () => world.tx((db) => {
+    const rows = db.prepare("SELECT id FROM core_proposals WHERE state = 'open' AND key LIKE ? ESCAPE '\\' ORDER BY created_at, rowid")
+      .all(`${keyPrefix.replace(/[\\%_]/g, "\\$&")}%`);
+    let withdrawn = 0;
+    for (const row of rows) {
+      const proposal = load(db, row.id as string);
+      if (!proposal.steps.every((step) => ops.includes(step.op))) continue;
+      expire(world, db, proposal, now);
+      withdrawn += 1;
+    }
+    return withdrawn;
+  }));
+}
+
 /** Opens a proposal; under a run, it belongs to the run's conversation. A notice tells the user.
  *
  * `replaces`: it is a corrected version of what was proposed earlier in the same conversation ("make it 3 to 4"), so

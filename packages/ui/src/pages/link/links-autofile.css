@@ -3,7 +3,7 @@
 /* The Auto-file button in the category's head: quiet when off, filled with a dot when on. */
 .la-button { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 11px; border-radius: 9px;
   box-shadow: inset 0 0 0 1px var(--line-soft); color: var(--muted); font-size: .8125rem; white-space: nowrap; }
-.la-button:hover { color: var(--ink); }
+@media (hover: hover) { .la-button:hover { color: var(--ink); } }
 .la-button[aria-pressed="true"] { background: var(--wash); box-shadow: none; color: var(--ink); }
 .la-on { width: 6px; height: 6px; border-radius: 50%; background: var(--alf); }
 .la-button:disabled { opacity: .6; }
@@ -20,7 +20,7 @@
 .la-line .pulse { flex: none; }
 .la-line .lk-see { flex: none; margin: 0; }
 .la-close { flex: none; width: 26px; height: 26px; display: grid; place-items: center; border-radius: 7px; color: var(--muted); }
-.la-close:hover { color: var(--ink); background: color-mix(in oklch, var(--ink) 6%, transparent); }
+@media (hover: hover) { .la-close:hover { color: var(--ink); background: color-mix(in oklch, var(--ink) 6%, transparent); } }
 .la-close svg { width: 14px; height: 14px; }
 
 /* In Not filed: how many nobody filed, and the button that has Zirma go through them. */

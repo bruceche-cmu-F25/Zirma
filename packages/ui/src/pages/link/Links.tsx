@@ -68,11 +68,10 @@ export function Links({ snapshot, fresh, areas, focus, onFocused, side }: { snap
   const narrow = useNarrowPage(page);
   useFindKey(page, input);
 
-  /** Going to a node starts it afresh: nothing narrowed, the search (if any) kept to it, from the top. */
+  /** Going to a node starts it afresh: nothing narrowed, from the top. */
   const go = (next: string) => {
     place.go(next);
     filter.reset();
-    field.here();
     page.current?.querySelector(".lk-col")?.scrollTo({ top: 0 });
   };
 
@@ -100,8 +99,7 @@ export function Links({ snapshot, fresh, areas, focus, onFocused, side }: { snap
   return (
     <section className="links" ref={page} aria-label={t("page.links")} data-narrow={narrow || undefined} data-tree={showTree || undefined}>
       <div className="lk-scroll">
-        <SaveField field={field} input={input} topics={topics} areas={areas} busy={op.busy}
-          scope={field.scoped ? (node === "none" ? t("links.tree.none") : place.crumbs[place.crumbs.length - 1]) : null} />
+        <SaveField field={field} input={input} topics={topics} areas={areas} busy={op.busy} />
         {error && <p className="problem small" role="alert">{error}</p>}
         {!searching && <Places places={places.filter((one) => !one.unpinned)} folders={folders} focus={focus} onFocused={onFocused} onError={setError} />}
 
@@ -113,7 +111,7 @@ export function Links({ snapshot, fresh, areas, focus, onFocused, side }: { snap
               autoFile={{ state: snapshot?.autoFile, busy: autoFile.busy, press: autoFile.press }} onImport={() => setImporting(true)}
               treeToggle={!narrow && !side ? { shown: showTree, toggle: () => { setTreeHidden(showTree); storeJson(TREE_HIDDEN_KEY, showTree); } } : undefined} />
             {!searching && <AutoFileLine state={snapshot?.autoFile} onError={setError} onSaid={sayText} />}
-            {searching ? <Results board={board} node={node} words={field.words} matches={matches} scoped={field.scoped} onEverywhere={field.everywhere} />
+            {searching ? <Results board={board} words={field.words} matches={matches} />
               : node === "all" ? <Overview board={board} shelf={{ expanded: expandedShelf, toggle: () => setExpandedShelf(!expandedShelf) }} />
               : <NodeView board={board} node={node} drill={drill} autoFile={snapshot?.autoFile} onError={setError} onSaid={sayText} />}
           </div>

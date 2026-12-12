@@ -92,9 +92,10 @@ export function inlineMarkdown(content: readonly Inline[]): string {
     }
     i = j;
   }
-  // Each line starts as words, not as a block's marker; spaces at a line's end would make a hard break. Lines end
-  // in "\n" here; the page's own line ending is put back when the block goes into the file.
-  return out.replace(/\r\n?/g, "\n").split("\n").map((line, n) => (n === 0 ? line : line.replace(/^[ \t]+/, ""))).map((line) => line.replace(/[ \t]+$/, "")).map(escapeLineStart).join("\n");
+  // Each line starts as words, not as a block's marker; spaces at a line's start are dropped when it is read (four
+  // of them would make it code), and at its end would make a hard break. Lines end in "\n" here; the page's own line
+  // ending is put back when the block goes into the file.
+  return out.replace(/\r\n?/g, "\n").split("\n").map((line) => line.replace(/^[ \t]+/, "").replace(/[ \t]+$/, "")).map(escapeLineStart).join("\n");
 }
 
 const MARKER = /^([-+*]|\d{1,9}[.)])([ \t]+)(\[[ xX]\][ \t]+)?/;

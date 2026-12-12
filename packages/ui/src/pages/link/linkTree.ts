@@ -43,14 +43,11 @@ export function linkTree(topics: readonly Topic[], areaIds: readonly string[]): 
   return { ...tree, roots };
 }
 
-/** The node's topics, itself included; for an area, all of its topics. */
-export const nodeTopics = (tree: Tree, node: Node): Set<string> => under(tree, node);
-
 export function inNode(tree: Tree, node: Node, items: readonly Item[]): Item[] {
   if (node === "all") return [...items];
   if (node === "none") return items.filter((item) => !item.topicId || !tree.byId.has(item.topicId));
   if (node === "recent") return items.filter((item) => item.kind === "clip" && isRecent(item.clip));
-  const set = nodeTopics(tree, node);
+  const set = under(tree, node);
   return items.filter((item) => !!item.topicId && set.has(item.topicId));
 }
 
@@ -103,9 +100,9 @@ export function searchItems(items: readonly Item[], words: readonly string[], pa
 }
 
 /** The categories a search finds: every word in the category's path. */
-export function searchTopics(tree: Tree, words: readonly string[], pathOf: (id: string) => string, within?: Set<string>): Topic[] {
+export function searchTopics(tree: Tree, words: readonly string[], pathOf: (id: string) => string): Topic[] {
   if (!words.length) return [];
-  return [...tree.byId.values()].filter((topic) => (!within || within.has(topic.id)) && words.every((word) => pathOf(topic.id).toLowerCase().includes(word)));
+  return [...tree.byId.values()].filter((topic) => words.every((word) => pathOf(topic.id).toLowerCase().includes(word)));
 }
 
 /** Newest first; sites, which have no date, after the clips, by name. */

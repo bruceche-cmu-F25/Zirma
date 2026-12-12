@@ -75,7 +75,7 @@
 /* The last place: a new one. Not a folder yet: an open place on the desk, as tall as a folder's front and standing
    where one would, in outline. */
 .gl-folder-new { align-self: end; justify-self: start; width: min(100%, 112px); height: var(--f-face); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; border: 1px dashed var(--line); border-radius: 16px; color: var(--muted); font-size: .8125rem; transition: border-color 160ms var(--ease), color 160ms var(--ease); }
-.gl-folder-new:hover { border-color: var(--muted); color: var(--ink); }
+@media (hover: hover) { .gl-folder-new:hover { border-color: var(--muted); color: var(--ink); } }
 .gl-folder-new svg { flex: none; width: 16px; height: 16px; }
 /* The lower row: put down, or finished. The same folder, the same size, in the same places across the page as the
    row above; only faded toward the page, and with no shadow: set down, not a different thing. */
@@ -146,7 +146,7 @@ html[data-folder]::view-transition-old(root), html[data-folder]::view-transition
 .gl-col.gl-bench { max-width: 1120px; gap: 8px; padding-top: 12px; }
 .gl-bench-top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-height: 30px; }
 .gl-objb { flex: 1 1 14em; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; margin-left: -8px; padding: 4px 8px; border-radius: 8px; color: var(--copy); font-size: .875rem; line-height: 1.4; text-align: left; }
-.gl-objb:hover:not(:disabled) { background: var(--wash); }
+@media (hover: hover) { .gl-objb:hover:not(:disabled) { background: var(--wash); } }
 .gl-objb b { color: var(--ink); font-size: 1.0625rem; font-weight: 650; overflow-wrap: anywhere; }
 /* The name stands on a tab of the folder's colour, as it did on the folder shut: inside, the folder is still that one. */
 .gl-objb[data-k] b { padding: 2px 10px; border-radius: 8px; background: var(--f-back); color: color-mix(in oklab, var(--ink) 84%, var(--f-back)); font-size: .9375rem; }
@@ -170,7 +170,8 @@ html[data-folder]::view-transition-old(root), html[data-folder]::view-transition
 .gl-grow { flex: 1; }
 .gl-ask { flex: 1 1 14em; min-width: 0; color: var(--ink); }
 .gl-card button.gl-remove { color: var(--muted); text-decoration-color: color-mix(in oklch, currentColor 35%, transparent); }
-.gl-card button.gl-remove:hover, .nt-btn.gl-bad { color: var(--now); }
+.nt-btn.gl-bad { color: var(--now); }
+@media (hover: hover) { .gl-card button.gl-remove:hover { color: var(--now); } }
 
 /* A folder's colour: one of the seven. */
 .gl-hue { flex: none; width: 26px; height: 26px; border-radius: 50%; background: var(--k-solid); box-shadow: inset 0 0 0 2px var(--raise); }
@@ -178,7 +179,7 @@ html[data-folder]::view-transition-old(root), html[data-folder]::view-transition
 /* The templates a new folder starts from: one is picked; each can be deleted. */
 .gl-tpls { display: flex; flex-direction: column; gap: 6px; }
 .gl-tpl { display: flex; align-items: center; gap: 2px; min-width: 0; padding-right: 4px; border-radius: 12px; box-shadow: inset 0 0 0 1px var(--line-soft); }
-.gl-tpl:hover { box-shadow: inset 0 0 0 1px var(--line); }
+@media (hover: hover) { .gl-tpl:hover { box-shadow: inset 0 0 0 1px var(--line); } }
 .gl-tpl[data-picked] { box-shadow: inset 0 0 0 1.5px var(--k-solid, var(--alf)); }
 .gl-tpl-pick { flex: 1; min-width: 0; display: grid; gap: 1px; padding: 9px 12px; border-radius: 12px; color: var(--copy); line-height: 1.4; text-align: left; }
 .gl-tpl-pick b { color: var(--ink); font-size: .875rem; font-weight: 600; overflow-wrap: anywhere; }

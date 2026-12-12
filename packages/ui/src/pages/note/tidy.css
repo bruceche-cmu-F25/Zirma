@@ -7,7 +7,7 @@
 .nt-tidy-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-left: auto; }
 .nt-tidy-under { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 2px 10px; color: var(--muted); font-size: .75rem; }
 .nt-tidy-under button { padding: 0; color: var(--muted); font-size: inherit; text-decoration: underline; text-underline-offset: 2px; }
-.nt-tidy-under button:hover { color: var(--ink); }
+@media (hover: hover) { .nt-tidy-under button:hover { color: var(--ink); } }
 .nt-tidy-busy::after { content: ""; display: inline-block; width: 6px; height: 6px; margin-left: 8px; border-radius: 50%; background: var(--alf); animation: nt-tidy-pulse 1.2s ease-in-out infinite; }
 @keyframes nt-tidy-pulse { 0%, 100% { opacity: .25; } 50% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .nt-tidy-busy::after { animation: none; } }
@@ -19,11 +19,11 @@
 .nt-from::before { content: ""; position: absolute; top: 4px; bottom: 4px; left: calc(var(--depth, 0) * 24px - 10px); width: 2px; border-radius: 1px; background: color-mix(in oklch, var(--alf) 38%, transparent); }
 .nt-from-warn::before { background: var(--warm); }
 .nt-pn { display: inline-block; height: 18px; margin-left: 6px; padding: 0 5px; border-radius: 5px; background: var(--wash); color: var(--copy); font-size: .6875rem; font-weight: 600; line-height: 18px; vertical-align: 1px; white-space: nowrap; text-decoration: none; cursor: pointer; }
-.nt-pn:hover { background: var(--alf-soft); color: var(--alf); }
+@media (hover: hover) { .nt-pn:hover { background: var(--alf-soft); color: var(--alf); } }
 .nt-study-wrap[data-only-mine] .nt-from { display: none; }
 .nt-study { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: -4px 0 10px; color: var(--muted); font-size: .8125rem; }
 .nt-switch { display: inline-flex; align-items: center; gap: 7px; height: 26px; padding: 0 8px 0 6px; border-radius: 7px; color: var(--copy); font-size: inherit; }
-.nt-switch:hover { background: var(--wash); }
+@media (hover: hover) { .nt-switch:hover { background: var(--wash); } }
 .nt-switch i { position: relative; flex: none; width: 26px; height: 16px; border-radius: 8px; background: var(--line); transition: background 160ms var(--ease, ease); }
 .nt-switch i::after { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: var(--raise); transition: transform 160ms var(--ease, ease); }
 .nt-switch[aria-checked="true"] i { background: var(--alf-solid, var(--alf)); }
@@ -53,7 +53,7 @@
 .nt-batch-why { grid-column: 2 / 4; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; color: var(--muted); font-size: .75rem; }
 .nt-batch-why[data-warn] { color: var(--warm); }
 .nt-batch-why button { padding: 0; color: var(--alf); font-size: inherit; }
-.nt-batch-why button:hover { text-decoration: underline; }
+@media (hover: hover) { .nt-batch-why button:hover { text-decoration: underline; } }
 .nt-batch-row[data-off] .nt-batch-what, .nt-batch-row[data-off] .nt-batch-pages { opacity: .6; }
 .nt-batch-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; }
 .nt-batch-foot > span { flex: 1 1 100%; color: var(--muted); font-size: .75rem; }
@@ -89,7 +89,7 @@
 .nt-connect-name[aria-expanded="true"] > span { -webkit-line-clamp: unset; }
 .nt-connect-pages { flex: 1 1 100%; display: grid; gap: 1px; margin: 0; padding: 0 0 0 20px; list-style: none; }
 .nt-connect-pages button { width: 100%; padding: 2px 0; border: 0; background: none; color: var(--copy, var(--ink)); font: inherit; font-size: .8125rem; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
-.nt-connect-pages button:hover { color: var(--alf); }
+@media (hover: hover) { .nt-connect-pages button:hover { color: var(--alf); } }
 .nt-connect-next { flex: 1 1 100%; margin: 0; color: var(--muted); font-size: .75rem; line-height: 1.45; }
 .nt-connect-name { width: 100%; height: 34px; padding: 0 10px; border: 0; border-radius: 9px; background: var(--paper); box-shadow: inset 0 0 0 1px var(--line-soft); color: var(--ink); font: inherit; font-size: .875rem; outline: none; }
 .nt-connect-name:focus { box-shadow: inset 0 0 0 1.5px var(--alf); }

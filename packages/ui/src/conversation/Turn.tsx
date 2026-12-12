@@ -102,7 +102,7 @@ export const Turn = memo(function Turn({ run, receipts, activity, files, highlig
   const metaTitle = usage ? [model, `${t("stats.time")} ${took(elapsed)}`, ...(total && (total.input || total.output) ? spentLines(total) : [])].filter(Boolean).join("\n") : undefined;
 
   return (
-    <li className="turn" data-highlighted={highlighted || undefined} id={`run-${run.id}`}
+    <li className="turn" data-highlighted={highlighted || undefined} data-latest={latest || undefined} id={`run-${run.id}`}
       onPointerEnter={(event) => { if (event.pointerType === "mouse") pointTurn(run.id); }} onPointerLeave={() => pointTurn(null)}>
       {pause && <p className="turn-when"><time dateTime={run.createdAt}>{pause}</time></p>}
       {askedOn && <p className="asked-on">{askedOn}</p>}

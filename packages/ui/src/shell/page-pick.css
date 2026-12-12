@@ -4,7 +4,8 @@
 /* The + menu, opening upward from the button: a file, or pages. */
 .add-menu { position: absolute; bottom: calc(100% + 8px); right: 0; z-index: 6; min-width: 168px; display: flex; flex-direction: column; padding: 4px; border-radius: 10px; background: var(--raise); box-shadow: var(--shadow), 0 0 0 1px var(--line-soft); }
 .add-menu button { display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 10px; border-radius: 7px; color: var(--copy); font-size: .875rem; white-space: nowrap; text-align: left; }
-.add-menu button:hover:not(:disabled), .add-menu button:focus-visible { background: var(--wash); color: var(--ink); }
+.add-menu button:focus-visible { background: var(--wash); color: var(--ink); }
+@media (hover: hover) { .add-menu button:hover:not(:disabled) { background: var(--wash); color: var(--ink); } }
 .add-menu button:disabled { opacity: .45; }
 .add-menu svg { flex: none; width: 16px; height: 16px; }
 
@@ -14,7 +15,7 @@
   padding: 0 2px 0 9px; height: 28px; border-radius: 8px; background: var(--ink); color: var(--bg); font-size: .75rem; white-space: nowrap; box-shadow: var(--shadow); pointer-events: auto; }
 .pick-tip::after { content: ""; position: absolute; top: 100%; left: 50%; margin-left: -5px; border: 5px solid transparent; border-top-color: var(--ink); }
 .pick-tip > button { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; color: inherit; opacity: .7; }
-.pick-tip > button:hover { opacity: 1; }
+@media (hover: hover) { .pick-tip > button:hover { opacity: 1; } }
 .pick-tip > button svg { width: 11px; height: 11px; }
 
 .pick-chips { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; margin: 0; padding: 0; list-style: none; }
@@ -22,7 +23,7 @@
 .pick-chip > svg { flex: none; width: 13px; height: 13px; color: var(--alf); }
 .pick-chip > span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .pick-chip > button { flex: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; color: var(--muted); }
-.pick-chip > button:hover { color: var(--ink); background: color-mix(in oklab, var(--alf-soft), var(--ink) 8%); }
+@media (hover: hover) { .pick-chip > button:hover { color: var(--ink); background: color-mix(in oklab, var(--alf-soft), var(--ink) 8%); } }
 .pick-chip > button svg { width: 12px; height: 12px; }
 
 .pages-pick { display: flex; flex-direction: column; min-width: 0; padding: 4px 0 6px; border-bottom: 1px solid var(--line-soft); }
@@ -31,7 +32,7 @@
 .pick-list { max-height: min(232px, 34dvh); overflow-y: auto; overscroll-behavior: contain; margin-top: 4px; }
 .pick-head { margin: 0; padding: 6px 8px 2px; color: var(--muted); font-size: .6875rem; }
 .pick-row { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px; padding: 0 8px; border-radius: 8px; color: var(--ink); text-align: left; font-size: .875rem; }
-.pick-row:hover { background: var(--wash); }
+@media (hover: hover) { .pick-row:hover { background: var(--wash); } }
 .pick-row > svg { flex: none; width: 15px; height: 15px; color: var(--muted); }
 .pick-row > span:last-child { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .pick-tick { flex: none; display: grid; place-items: center; width: 16px; height: 16px; border-radius: 5px; box-shadow: inset 0 0 0 1.5px var(--line); }

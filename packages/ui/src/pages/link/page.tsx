@@ -5,7 +5,7 @@ import { Links } from "./Links.tsx";
 
 export const linkPages = [
   modulePage("link", {
-    key: "link.list", get title() { return t("page.links"); }, icon: "link", k: "violet", group: "modules", side: true,
+    key: "link.list", get title() { return t("page.links"); }, icon: "link", k: "pink", group: "modules", side: true,
     summary: (snapshot) => {
       const clips = snapshot?.clips ?? [];
       return clips.length ? t("links.sum", { n: clips.length, unread: clips.filter((clip) => clip.state === "unread").length }) : t("links.sum.none");

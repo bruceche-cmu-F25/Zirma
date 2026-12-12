@@ -36,7 +36,7 @@ export {
   isArea, unknownArea, areaName, describeAreas,
   userLocale, savedLocale, localeOf, localeTag, acceptLanguage,
   enqueueOutbound, listOutbound,
-  getProposal, amendProposal, ProposalStateError,
+  getProposal, amendProposal, withdrawProposals, ProposalStateError,
   saidHere, userSaid, plainSaid, type SaidHere,
   actingRun, runScope, runState, isRunUnfinished, type RunState, conversationWords, SCOPE_PAGES, type Scope, assistantNameOf,
   actingTurn, followRefs, recordRef, type RefHow,

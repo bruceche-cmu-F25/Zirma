@@ -30,6 +30,10 @@ export const SAMPLE_OFF_WORDS: readonly string[] = [
   "放假", "假期", "假日", "停课", "休假", "节假日",
 ];
 export const MAX_OFF_WORDS = 50, MAX_OFF_WORD = 40;
+/** How many calendars can be kept off the list. */
+export const MAX_SKIP_CALENDARS = 100;
+/** A calendar as the todo settings name it: its account and its id at the service. */
+export const calendarKey = (account: string, calendarId: string) => `${account}|${calendarId}`;
 
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /** A word in a Latin script matches as a whole word (and its plural); any other (Chinese) wherever it appears. */
@@ -56,6 +60,9 @@ export interface TodoSettings {
   fromCalendar: CalendarMode;
   /** The words a day off is named by: the samples until the user changes them. */
   offWords: string[];
+  /** Calendars whose events never become todos (`calendarKey`), as one the user only follows, a school's term
+   * dates: they stay on the calendar, and their days off still label their days. Empty until the user picks. */
+  skipCalendars: string[];
 }
 
 export interface Todo {

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { CalendarSource } from "@zirma/module-calendar/types";
 import { t } from "../../i18n/index.ts";
+import { calendarName } from "../../calendarName.ts";
 import { Icon } from "../../shell/icons.tsx";
 
 /** At most this many colour dots on the button; the card has every calendar. */
@@ -41,8 +42,8 @@ export function CalendarPicker({ sources, hidden, onToggle }: { sources: Calenda
               {source.calendars.map((calendar) => {
                 const item = { ...calendar, key: `${source.account}|${calendar.id}` };
                 return (
-                  <button type="button" key={item.key} role="menuitemcheckbox" aria-checked={!hidden.has(item.key)} onClick={() => onToggle(item.key)} title={t("cal.hide", { name: calendar.name })}>
-                    {mark(item)}<span>{calendar.name}</span><Icon name="check" />
+                  <button type="button" key={item.key} role="menuitemcheckbox" aria-checked={!hidden.has(item.key)} onClick={() => onToggle(item.key)} title={t("cal.hide", { name: calendarName(calendar.name, source.account) })}>
+                    {mark(item)}<span>{calendarName(calendar.name, source.account)}</span><Icon name="check" />
                   </button>
                 );
               })}

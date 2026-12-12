@@ -2,7 +2,6 @@
  * here; the page (Mail.tsx), its hooks and its parts all read from this. */
 import type { Proposal, Run } from "@zirma/protocol";
 import type { MailCategory, MailMessage, SendInput } from "@zirma/module-mail/types";
-import type { IconName } from "../../shell/icons.tsx";
 import type { Picked } from "../../shell/about.ts";
 import { intlLocale, type Key } from "../../i18n/index.ts";
 export type Filter = "inbox" | "unread" | "favorites" | "important" | "drafts";
@@ -11,9 +10,6 @@ export const FILTERS: Array<[Filter, Key]> = [
   ["inbox", "mail.inbox"], ["unread", "mail.unread"],
   ["favorites", "mail.favorites"], ["important", "mail.important"], ["drafts", "mail.drafts"],
 ];
-
-/** The places in the sidebar (workspace-architecture.md §6, a page's own sidebar). */
-export const FILTER_ICONS: Record<Filter, IconName> = { inbox: "inbox", unread: "mail", favorites: "star", important: "flag", drafts: "write" };
 
 export const CATEGORIES: Array<[CategoryFilter, Key]> = [
   ["all", "mail.allCategories"], ["primary", "mail.primary"], ["social", "mail.social"],

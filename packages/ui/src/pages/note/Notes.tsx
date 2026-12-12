@@ -9,6 +9,7 @@ import type { CoreEvent, Proposal, Run } from "@zirma/protocol";
 import type { BatchState, HistoryEntry, NoteOp, NotePage, NotesSnapshot, PageDetail, PageMark, Suggestion, TidyStart, TidyState, UndoBatchAnswer } from "@zirma/module-notes/types";
 import { useClient } from "../../client.tsx";
 import { jumpToTalks } from "../../shell/pageTalks.ts";
+import type { PageHeadSlots } from "../../shell/page.ts";
 import { useTurnPointed } from "../../shell/turnHover.ts";
 import { useNotesAddresses } from "./addresses.ts";
 import { useMadeFromNotes, useTidying, useWrittenFromNotes } from "./tidying.ts";
@@ -79,8 +80,10 @@ export interface NotesScope {
   head: ReactNode;
 }
 
-export function Notes({ snapshot, item: asked, go, side, todos, hidden, covers, thingOf, things, scope, runs, receipts, proposals, line, savedLinks }: {
+export function Notes({ snapshot, item: asked, go, side, head, todos, hidden, covers, thingOf, things, scope, runs, receipts, proposals, line, savedLinks }: {
   snapshot: NotesSnapshot | undefined; item: string | null; go(page: string, item?: string): void; side?: HTMLElement | null;
+  /** On a phone, the page's head: the row of buttons goes there (PageProps.head). */
+  head?: PageHeadSlots | null;
   /** The pages that are in a long-term thing's folder (modules.ts `thingPages`): reached from that thing's own
    * place, so not listed here (the tree, Recent, the pages under a page). A link may still name one. One opened here
    * all the same (by its address) is the page it is written as, and says whose it is and the way there (`thingOf`). */
@@ -176,7 +179,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, hidden, covers, 
   /** Pages made here, and those of them touched (anything typed). Made and left untouched, a page is not kept. */
   const made = useRef(new Set<string>());
   const touched = useRef(new Set<string>());
-  const titleField = useRef<HTMLInputElement>(null);
+  const titleField = useRef<HTMLTextAreaElement>(null);
   const [choose, setChoose] = useState<{ name: string; pages: NotePage[] } | null>(null);
   /** The rules shown in a sheet over the page: for tidying, or for explaining a file. */
   /** Words pasted onto Recent, for the page made for them. */
@@ -842,6 +845,35 @@ export function Notes({ snapshot, item: asked, go, side, todos, hidden, covers, 
   // The conversations about this page (notes-agent.md §3.1): at its foot, and a way down to them from the top.
   const talks = at && line?.talks.list.length ? line.talks : null;
 
+  // The page's row of controls, up top: in a row of their own, or on a phone in the page's head (`head`).
+  const drawerButton = <button type="button" className="nt-ib nt-only-narrow" onClick={() => setDrawer(true)} aria-label={t("notes.pages")}><Icon name="rail" /></button>;
+  const backButton = at && <button type="button" className="nt-ib nt-back" onClick={() => void openPage(above)} aria-label={backLabel} title={backLabel}><Icon name="up" /></button>;
+  const crumbsRow = (
+    <div className="nt-crumbs">
+      {scope && at && <span className="nt-crumb"><button type="button" onClick={() => void openPage(null)}><Icon name="desk" /><span>{scope.name}</span></button></span>}
+      {crumbs.map((part, i) => {
+        const id = [...base, ...crumbs.slice(0, i + 1)].join("/");
+        const one = pages.find((p) => p.id === id);
+        return <span key={id} className="nt-crumb">{(i > 0 || !!scope) && <span className="nt-sl">/</span>}<button type="button" onClick={() => void openPage(id)}><PageGlyph name={one?.icon} size={14} /><span>{part === "zirma_notes" ? t("notes.zirma") : part}</span></button></span>;
+      })}
+    </div>
+  );
+  const saving = at && <span className="nt-status" aria-live="polite">{save.kind === "saving" ? t("notes.saving") : ""}</span>;
+  const jump = talks && <button type="button" className="nt-jump" onClick={jumpToTalks}>{t("notes.talks.jump", { n: talks.list.length })}<Icon name="down" /></button>;
+  const pageMenu = at && <PageMenu menu={menu} setMenu={setMenu} page={page} detail={detail} yours={yours} historyOpen={history.open} things={scope || thing ? undefined : things}
+    order={kids.length > 1 ? { value: order, options: orders, set: (value) => setPageOrder(value as PageOrder) } : undefined} acts={{
+    newSub: () => { if (page) void newPage(page.id); },
+    history: history.toggle,
+    connect: line && page ? () => connect.startWith(page.id) : undefined,
+    print: () => requestAnimationFrame(() => window.print()),
+    reveal: () => { const reveal = () => notes.reveal(at ?? undefined).catch((error: unknown) => tell.failed(error, { retry: reveal })); void reveal(); },
+    adopt: () => void adopt(), help: () => setHelp(true), remove: () => void remove(),
+    icon: (name) => void setIcon(name), move: (parent) => void move(parent), intoThing: (to) => void intoThing(to),
+  }} />;
+  // With the buttons in the page's head there is no room there for the pages above this one or the way down to the
+  // talks: they stand on a line of their own above the title, when there are any.
+  const pathLine = head && (crumbs.length > 0 || jump) ? <div className="nt-path">{crumbsRow}{jump}</div> : null;
+
   return (
     <section className="notes" aria-label={scope ? scope.name : t("page.notes")} data-drawer={drawer || undefined} data-side={side ? "app" : undefined} data-scope={scope ? "" : undefined}>
       {!side && (
@@ -860,31 +892,24 @@ export function Notes({ snapshot, item: asked, go, side, todos, hidden, covers, 
       <button type="button" className="nt-scrim" aria-label={t("common.close")} onClick={() => setDrawer(false)} />
       {/* The path, buttons and title span the page; the words keep the reading width the user chose (TextWidth.tsx). */}
       <div className="nt-main" style={{ "--nt-text": `${textWidth ?? NORMAL_TEXT_WIDTH}px` } as CSSProperties}>
-        {/* A thing's workbench brings its own row of buttons: the bar stands over it only to open the drawer. */}
-        {(at || !scope || !side) && <div className="nt-top"><div className="nt-top-in">
-          {!side && <button type="button" className="nt-ib nt-only-narrow" onClick={() => setDrawer(true)} aria-label={t("notes.pages")}><Icon name="rail" /></button>}
-          {/* One level up: the page this one is in, or Recent from a page at the top. */}
-          {at && <button type="button" className="nt-ib nt-back" onClick={() => void openPage(above)} aria-label={backLabel} title={backLabel}><Icon name="up" /></button>}
-          <div className="nt-crumbs">
-            {scope && at && <span className="nt-crumb"><button type="button" onClick={() => void openPage(null)}><Icon name="desk" /><span>{scope.name}</span></button></span>}
-            {crumbs.map((part, i) => {
-              const id = [...base, ...crumbs.slice(0, i + 1)].join("/");
-              const one = pages.find((p) => p.id === id);
-              return <span key={id} className="nt-crumb">{(i > 0 || !!scope) && <span className="nt-sl">/</span>}<button type="button" onClick={() => void openPage(id)}><PageGlyph name={one?.icon} size={14} /><span>{part === "zirma_notes" ? t("notes.zirma") : part}</span></button></span>;
-            })}
-          </div>
-          {at && <span className="nt-status" aria-live="polite">{save.kind === "saving" ? t("notes.saving") : ""}</span>}
-          {talks && <button type="button" className="nt-jump" onClick={jumpToTalks}>{t("notes.talks.jump", { n: talks.list.length })}<Icon name="down" /></button>}
-          {at && <PageMenu menu={menu} setMenu={setMenu} page={page} detail={detail} yours={yours} historyOpen={history.open} things={scope || thing ? undefined : things} acts={{
-            newSub: () => { if (page) void newPage(page.id); },
-            history: history.toggle,
-            connect: line && page ? () => connect.startWith(page.id) : undefined,
-            print: () => requestAnimationFrame(() => window.print()),
-            reveal: () => { const reveal = () => notes.reveal(at ?? undefined).catch((error: unknown) => tell.failed(error, { retry: reveal })); void reveal(); },
-            adopt: () => void adopt(), help: () => setHelp(true), remove: () => void remove(),
-            icon: (name) => void setIcon(name), move: (parent) => void move(parent), intoThing: (to) => void intoThing(to),
-          }} />}
-        </div></div>}
+        {head ? (
+          // A phone: the buttons go into the page's head, the drawer and up before 笔记, the menu after its arrows at
+          // the right edge; the path and the jump to the talks go above the title (pathLine). One row less above the page.
+          <>
+            {createPortal(<>{drawerButton}{backButton}</>, head.start)}
+            {createPortal(<>{saving}{pageMenu}</>, head.end)}
+          </>
+        ) : (at || !scope || !side) ? (
+          // A thing's workbench brings its own row of buttons: the bar stands over it only to open the drawer.
+          <div className="nt-top"><div className="nt-top-in">
+            {!side && drawerButton}
+            {backButton}
+            {crumbsRow}
+            {saving}
+            {jump}
+            {pageMenu}
+          </div></div>
+        ) : null}
         {snapshot?.library.error && <p className="nt-banner">{t("notes.libraryMissing", { root: snapshot.library.root })}</p>}
         <div className="nt-scroll">
           {!at && scope && scope.home}
@@ -900,6 +925,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, hidden, covers, 
           )}
           {at && detail?.id === at && (
             <div className="nt-doc-wrap">
+              {pathLine}
               {/* The page's icon stands beside its title (and its name in the tree); a click on it changes it. The pages under
                   it follow straight after: part of what the page is, not an appendix at its end. */}
               <div className="nt-head">
@@ -909,9 +935,12 @@ export function Notes({ snapshot, item: asked, go, side, todos, hidden, covers, 
                     : <button type="button" className="nt-head-icon" onClick={() => setMenu("icon")} aria-label={t("notes.icon.change")} title={t("notes.icon.change")}><PageGlyph name={detail.icon} size={26} /></button>)}
                   {detail.zirma
                     ? <h1 className="nt-title-static">{detail.title}</h1>
-                    : <input ref={titleField} className="nt-title" value={title} aria-label={t("notes.title")} placeholder={t("notes.untitled")} maxLength={120}
-                      onChange={(event) => { touched.current.add(detail.id); setTitle(event.target.value); }} onBlur={() => void rename()}
-                      onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing) { event.preventDefault(); (event.target as HTMLInputElement).blur(); } }} />}
+                    // A title is one line of words, but a long one wraps (a phone is narrow) rather than going out of
+                    // sight: a field of one row that grows with what is in it, as a to-do's title is (TodoCard.tsx).
+                    // Enter ends it; a line break pasted in is a space.
+                    : <textarea ref={titleField} className="nt-title" value={title} rows={1} aria-label={t("notes.title")} placeholder={t("notes.untitled")} maxLength={120}
+                      onChange={(event) => { touched.current.add(detail.id); setTitle(event.target.value.replace(/\s*[\r\n]+\s*/g, " ")); }} onBlur={() => void rename()}
+                      onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing) { event.preventDefault(); (event.target as HTMLTextAreaElement).blur(); } }} />}
                 </div>
                 {detail.zirma && !detail.kept && <p className="nt-meta"><Icon name="zirma" />{t("notes.readonly")}</p>}
                 {thing && (covers?.has(detail.id)
@@ -953,7 +982,8 @@ export function Notes({ snapshot, item: asked, go, side, todos, hidden, covers, 
                   onAdopt={() => void adopt()} onReturn={() => void giveBack()} onDecide={(one, accept) => void decide(one, accept)} />
               ) : <>
               {!detail.zirma && <StudyBar text={detail.text} onlyMine={study.onlyMine} onToggle={() => study.setOnlyMine(!study.onlyMine)} />}
-              <div className="nt-study-wrap" data-only-mine={study.onlyMine || undefined} data-blank={startsHere || undefined}>
+              <div className="nt-study-wrap" data-only-mine={study.onlyMine || undefined} data-blank={startsHere || undefined}
+                style={startsHere ? { "--nt-hint": JSON.stringify(t("notes.start.hint")) } as CSSProperties : undefined}>
               <NoteEditor key={`${detail.library}:${detail.id}`} detail={detail} readOnly={detail.zirma} handle={editor} onState={setSave} onBlank={(empty) => setBlank(empty ? detail.id : null)}
                 flash={flash?.page === detail.id ? flash.words : null}
                 pages={linkable} savedLinks={savedLinks}
@@ -992,7 +1022,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, hidden, covers, 
                   else if (to.kind === "make") void newPage(null, undefined, to.name);
                 }} />
               </div>
-              {startsHere && <StartPage starters={starters} bring={(input) => { touched.current.add(detail.id); line!.bring(input); }} onLinks={savedLinks ? () => setLinkPick("here") : undefined} onWrite={() => editor.current?.write()} />}
+              {startsHere && <StartPage starters={starters} bring={(input) => { touched.current.add(detail.id); line!.bring(input); }} onLinks={savedLinks ? () => setLinkPick("here") : undefined} />}
               </>}
               <PageFoot previous={previous} next={next} talks={talks} mentions={detail.mentions} onOpen={(id) => void openPage(id)} />
               </div>
@@ -1003,7 +1033,7 @@ export function Notes({ snapshot, item: asked, go, side, todos, hidden, covers, 
           onTalk={line ? (conversation, run) => line.open(conversation, run) : undefined} />}
         {!scope && keptNews?.shown && (
           <div className="nt-whisper" role="status">
-            <span className="nt-square" aria-hidden="true" /><span className="nt-whisper-text">{t("notes.kept.updated", { title: keptNews.page.split("/").pop()! })}</span>
+            <Icon name="zirma" /><span className="nt-whisper-text">{t("notes.kept.updated", { title: keptNews.page.split("/").pop()! })}</span>
             <button type="button" onClick={() => void openPage(keptNews.page)}>{t("notes.kept.look")}</button>
             <button type="button" onClick={() => void undoKept(keptNews)}>{t("notes.undo")}</button>
           </div>

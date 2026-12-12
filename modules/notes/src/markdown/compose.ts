@@ -26,11 +26,14 @@ export type Composed = { ok: true; text: string } | { ok: false; reason: string 
 const BLANK = /\n[ \t]*\r?\n/;
 
 /** What "the same words" means when reading back: in words (not code, not kept source) white space is white
- * space, however much and wherever; Markdown keeps line breaks in a paragraph but not in a heading. */
+ * space, however much and wherever, at their start too (Markdown drops it there, as at their end: a paragraph that
+ * began with a space, its line split just before one, was not saved); Markdown keeps line breaks in a paragraph but
+ * not in a heading. */
 export function comparable(block: Block): string {
   const sig = signature(block);
   if (block.kind === "code" || block.kind === "raw") return sig.replace(/[ \t]+(\r?\n)/g, "$1").trim();
-  return sig.replace(/\s+/g, " ").trim();
+  // The signature is `kind|words`: the words' start is in the middle, out of trim()'s reach.
+  return sig.replace(/\s+/g, " ").replace(/^([^|]*\|) /, "$1").trim();
 }
 
 function sameReadBack(text: string, blocks: readonly Block[]): boolean {

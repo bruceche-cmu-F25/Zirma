@@ -29,7 +29,7 @@
 .first-dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--line); }
 .first-dots i[data-on] { background: var(--alf); }
 .first-foot button { min-height: 32px; padding: 0 4px; color: inherit; }
-.first-foot button:hover, .first-skip:hover { color: var(--ink); text-decoration: underline; }
+@media (hover: hover) { .first-foot button:hover, .first-skip:hover { color: var(--ink); text-decoration: underline; } }
 
 /* The walk round. The dim is the spot's own shadow, so the place it is on stays as it is. */
 .first-tour { position: fixed; inset: 0; z-index: 70; overflow: hidden; -webkit-app-region: no-drag; }

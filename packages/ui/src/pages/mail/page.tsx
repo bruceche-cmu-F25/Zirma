@@ -15,7 +15,7 @@ function unreadMail(snapshot: MailSnapshot | undefined) {
 
 export const mailPages = [
   modulePage("mail", {
-    key: "mail.inbox", get title() { return t("page.mail"); }, icon: "mail", k: "teal", group: "work", side: true,
+    key: "mail.inbox", get title() { return t("page.mail"); }, icon: "mail", k: "teal", group: "work",
     badge: (snapshot) => unreadMail(snapshot).primaryUnread || undefined,
     summary: (snapshot) => {
       const mail = unreadMail(snapshot);
@@ -30,6 +30,6 @@ export const mailPages = [
       return mail.unread ? t("head.mail.unread", { n: mail.unread }) : t("head.mail.clear");
     },
     suggestions: (snapshot) => unreadMail(snapshot).canRead ? ["sug.mail.reply", "sug.mail.today", "sug.mail.important"] : [],
-    render: ({ snapshot, state, line, item, onItem, refresh, side }) => <Mail snapshot={snapshot} state={state} line={line} focus={item} onFocused={onItem} refresh={refresh} side={side} />,
+    render: ({ snapshot, state, line, item, onItem, refresh }) => <Mail snapshot={snapshot} state={state} line={line} focus={item} onFocused={onItem} refresh={refresh} />,
   }),
 ];
