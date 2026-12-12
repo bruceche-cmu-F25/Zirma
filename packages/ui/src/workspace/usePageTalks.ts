@@ -21,7 +21,7 @@ function thingOf(context: ViewContext | undefined): { module: string; id: string
   return module ? { module, id: context.open.id } : null;
 }
 
-export function usePageTalks({ context, conversations, selected, select, open, isScoped }: {
+export function usePageTalks({ context, conversations, selected, select, open, isScoped, justAsked }: {
   context: ViewContext | undefined;
   conversations: readonly Conversation[];
   selected: string | null;
@@ -31,6 +31,8 @@ export function usePageTalks({ context, conversations, selected, select, open, i
   open(id: string): void;
   /** A conversation about some pages the user chose (规整): it is gone on with only on purpose. */
   isScoped(id: string): boolean;
+  /** The conversation this window's last question went to: it may be held before the list of conversations has it. */
+  justAsked(id: string): boolean;
 }): PageTalks {
   const api = useClient();
   const thing = thingOf(context);
@@ -68,10 +70,13 @@ export function usePageTalks({ context, conversations, selected, select, open, i
     decided.current = key;
     const now = Date.now();
     const held = selected ? conversations.find((one) => one.id === selected) : undefined;
+    // A question asked here in the moment before the page's conversations were read: its conversation is held and
+    // is this page's, though no list has it yet. Letting go of it would take its answer out of the bar.
+    if (selected && !held && justAsked(selected)) return;
     if (held && (held.busy > 0 || held.attention > 0 || isScoped(held.id) || list.some((one) => one.id === held.id) || now - Date.parse(held.updatedAt) < STAYS_MS)) return;
     const next = latest && now - Date.parse(latest.updatedAt) < PAGE_CONTINUE_MS ? latest.id : null;
     if (next !== selected) select(next);
-  }, [key, loaded, list, latest, selected, conversations, select, isScoped]);
+  }, [key, loaded, list, latest, selected, conversations, select, isScoped, justAsked]);
 
   const fresh = useCallback(() => { select(null); }, [select]);
   const current = selected && list.some((one) => one.id === selected) ? selected : null;

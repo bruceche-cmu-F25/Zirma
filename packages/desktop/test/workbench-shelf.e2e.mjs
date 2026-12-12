@@ -203,7 +203,7 @@ for (const locale of ["zh", "en"]) {
         assert.deepEqual(await placed(), index === 2 ? ["note main"] : ["todos main", "doors small", "note small"]);
         for (const title of [w.bench, ...w.pagesOf[index]]) assert.ok(existsSync(join(root, `${w.root}/${w.fresh} ${index + 1}/${title}.md`)), title);
         // Back to the folders: the row over the folder's pages, or the address where there is no side.
-        if (wide) await page.locator(".gl-fhead .nt-node-main").first().click();
+        if (wide) await page.locator(".gl-fback").click();
         else await page.goto(`${base}/#p=goal.home`);
         await page.locator(`${upper} .gl-folder-name`, { hasText: `${w.fresh} ${index + 1}` }).waitFor();
       }
@@ -244,35 +244,40 @@ for (const locale of ["zh", "en"]) {
       await page.waitForFunction(() => !document.documentElement.dataset.folder);
       assert.deepEqual(await page.evaluate(() => window.moved), ["open"]);
       assert.deepEqual(await untidy(page), TIDY);
-      // Its name is over the bench on a tab of the folder's colour.
-      assert.equal(await page.locator(".gl-objb").getAttribute("data-k"), await page.locator(".gl-fhead").getAttribute("data-k"));
+      // Its name is said once, in the folder's colour: at the head of its pages where they stand beside the desk
+      // (workbench.md §16.5), which is in that colour too; over the bench, on a tab, where there is no side.
+      assert.equal(await page.locator(wide ? ".dk" : ".gl-objb").getAttribute("data-k"), await page.locator(".gl-fhead").getAttribute("data-k"));
+      assert.equal(await page.locator(".gl-objb").count(), wide ? 0 : 1);
       if (wide) {
         // Open, the folder has its pages beside it: the sidebar is back, and its button with it.
         assert.equal(await sidebar(), 1);
         assert.equal(await page.locator(".topbar-lead > .icon-btn").count(), 1);
-        const tree = await names(".nt-side .nt-node-main");
-        assert.deepEqual(tree.slice(0, 3), [w.all, "LeetCode", w.bench], tree.join(", "));
-        assert.deepEqual(tree.slice(3).sort(), [w.picture, w.plan, w.table, w.now, locale === "zh" ? "目标" : "Goal"].sort());
+        assert.deepEqual([await page.locator(".gl-fback").textContent(), await page.locator(".gl-fname b").textContent()], [w.all, "LeetCode"]);
+        const tree = await names(".nt-side .nt-node-main .nt-name");
+        assert.equal(tree[0], w.bench, tree.join(", "));
+        assert.deepEqual(tree.slice(1).sort(), [w.picture, w.plan, w.table, w.now, locale === "zh" ? "目标" : "Goal"].sort());
         await page.locator(".nt-side .nt-node-main", { hasText: w.plan }).click();
       } else await page.goto(`${base}/#p=goal.home&item=${thing}/p/${encodeURIComponent(w.plan)}`);
-      // A page opens in the notes' editor, in the thing's place; one step above it is the bench.
+      // A page opens in the notes' editor, in the thing's place. With a desk it is a sheet in the middle and the bench
+      // is its row in the side (workbench.md §16.5); without one, one step above it is the bench.
       await page.locator(".notes[data-scope] .nt-title").waitFor();
       assert.equal(await page.locator(".nt-title").inputValue(), w.plan);
       assert.deepEqual(address(), ["goal.home", `${thing}/p/${w.plan}`]);
       assert.deepEqual(await untidy(page), TIDY);
-      await page.locator(".nt-crumb button").first().click();
+      if (wide) await page.locator(".nt-side .nt-node-main", { hasText: w.bench }).first().click();
+      else await page.locator(".nt-crumb button").first().click();
       await page.locator(".nt-doc[data-bench] .bw-todo").first().waitFor();
       assert.deepEqual(address(), ["goal.home", thing]);
 
       // Put down, in the thing's card: it is on the lower row, and its file says so. Leaving the folder by the row
       // over its pages is the same movement back, into the folder it came out of.
-      await page.locator(".gl-objb").click();
+      await page.locator(wide ? ".gl-fname" : ".gl-objb").click();
       await page.locator(".gl-card .chip", { hasText: w.paused }).click();
       assert.deepEqual(await untidy(page), TIDY);
       await page.locator(".gl-card button[type=submit]").click();
       await page.locator(".gl-card").waitFor({ state: "detached" });
       if (wide) {
-        await page.locator(".gl-fhead .nt-node-main").first().click();
+        await page.locator(".gl-fback").click();
         await page.locator("[data-resting] .gl-folder-name", { hasText: "LeetCode" }).waitFor();
         await page.waitForFunction(() => !document.documentElement.dataset.folder);
         assert.deepEqual(await page.evaluate(() => window.moved), ["open", "close"]);

@@ -110,7 +110,7 @@
    Closing is the same backwards: the workbench shrinks to the sheet held out of its folder, which then drops in while
    the front shuts. The rest of the window fades under it. A larger change: 400ms in, 300ms back, on the one ease
    (docs/design/style.md §9). */
-html[data-folder] .gl-folder[data-moving] .gl-f-sheet, html[data-folder] .notes[data-scope] .nt-main { view-transition-name: gl-desk; }
+html[data-folder] .gl-folder[data-moving] .gl-f-sheet, html[data-folder] .notes[data-scope]:not([data-part="sheet"]) > .nt-main { view-transition-name: gl-desk; }
 /* On the way back the folder's front is a thing of its own, drawn over the sheet, so the sheet ends up behind it.
    On the way out the sheet is simply in front of everything from the moment it leaves. */
 html[data-folder="close"] .gl-folder[data-moving] .gl-f-face { view-transition-name: gl-front; }
@@ -135,11 +135,18 @@ html[data-folder]::view-transition-old(root), html[data-folder]::view-transition
 @keyframes gl-fade-out { to { opacity: 0; } }
 @keyframes gl-fade-in { from { opacity: 0; } }
 
-/* An open folder is the notes' page inside it (note/notes.css). Above its tree: the way back to the folders, and
-   whose folder it is (press it for the thing's card). */
-.gl-fhead { flex: none; padding: 6px 8px 8px; }
-.gl-fname .nt-node-main > svg { color: var(--k-solid, var(--muted)); }
-.gl-fname .nt-name { color: var(--ink); font-weight: 600; }
+/* An open folder is the notes' page inside it (note/notes.css). Above its tree, three things in three sizes
+   (docs/design/workbench.md §16.5 「侧栏」): the way back to the folders, small; whose folder it is, with a folder in
+   its colour before the name (press it for the thing's card); and what the thing is for, small and quiet, two lines
+   at most. They share the left edge of the tree's labels (16px); the rows under them keep the tree's own. */
+.gl-fhead { flex: none; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 8px 10px; }
+.gl-fback { display: inline-flex; align-items: center; gap: 2px; height: 24px; margin-left: 2px; padding: 0 8px 0 2px; border-radius: 6px; color: var(--muted); font-size: .75rem; }
+.gl-fback svg { width: 14px; height: 14px; }
+.gl-fname { width: 100%; min-width: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 3px 7px; padding: 5px 8px; border-radius: 8px; text-align: left; }
+.gl-fname > svg { width: 17px; height: 17px; color: var(--k-solid, var(--muted)); }
+.gl-fname b { min-width: 0; overflow: hidden; color: var(--ink); font-size: .9375rem; font-weight: 650; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
+.gl-fline { grid-column: 1 / -1; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; color: var(--muted); font-size: .75rem; line-height: 1.45; overflow-wrap: anywhere; }
+@media (hover: hover) { .gl-fback:hover, .gl-fname:hover:not(:disabled) { background: var(--wash); } .gl-fback:hover { color: var(--ink); } }
 
 /* The workbench: the folder's cover, its components in three places (note/widgets/bench.css lays them out). Over
    it, one row: the thing's own line (its card), and what can be done with the bench. */

@@ -201,8 +201,11 @@ for (const locale of ["zh", "en"]) {
       assert.deepEqual([address.get("p"), address.get("item")], ["goal.home", `${goal.id}/p/${w.picture}`]);
       const names = async (selector) => (await page.locator(selector).allTextContents()).map((name) => name.trim());
       if (width > 900) {
-        const tree = await names(".nt-side .nt-node-main");
-        assert.deepEqual(tree.slice(0, 3), [w.all, w.name, w.bench], tree.join(", "));
+        // Over the folder's pages: the way back to the folders and whose folder it is, said once (workbench.md §16.5);
+        // then the workbench, first among the rows.
+        assert.deepEqual([await page.locator(".gl-fback").textContent(), await page.locator(".gl-fname b").textContent()], [w.all, w.name]);
+        const tree = await names(".nt-side .nt-node-main .nt-name");
+        assert.equal(tree[0], w.bench, tree.join(", "));
         assert.ok(tree.includes(w.picture) && tree.includes(w.jots) && tree.filter((name) => name === w.bench).length === 1, tree.join(", "));
       }
       // The notes list nothing of the folder: not in Recent, not in the tree. A page of the notes' own is there.
