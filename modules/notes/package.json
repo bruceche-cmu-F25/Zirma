@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "description": "Notes module: a folder of Markdown pages that is the truth, read and written without touching what you did not change (docs/design/notes.md, docs/design/notes-two-layers.md).",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "type": "module",
   "exports": {
     ".": "./src/index.ts",

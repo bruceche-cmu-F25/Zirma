@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "description": "Links module: the places you keep going to, and what you saved from the internet (docs/design/links.md).",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "type": "module",
   "exports": {
     ".": "./src/index.ts",

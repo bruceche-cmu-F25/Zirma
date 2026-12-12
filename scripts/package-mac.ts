@@ -54,7 +54,7 @@ const step = (text: string) => console.log(`▸ ${text}`);
 if (process.platform !== "darwin") throw new Error("Zirma.app is built on a Mac.");
 
 // Production runs what was committed, not whatever the working tree holds today.
-const SHIPPED = ["packages", "modules", "package.json", "package-lock.json", "LICENSE", "THIRD-PARTY-NOTICES.md"];
+const SHIPPED = ["packages", "modules", "package.json", "package-lock.json", "LICENSE", "NOTICE", "THIRD-PARTY-NOTICES.md"];
 const uncommitted = run("git", ["status", "--porcelain", "--", ...SHIPPED], { cwd: root }).split("\n").filter(Boolean);
 if (uncommitted.length && !process.argv.includes("--allow-uncommitted")) {
   console.error(`Uncommitted changes would go into the app:\n${uncommitted.slice(0, 12).join("\n")}${uncommitted.length > 12 ? `\n… and ${uncommitted.length - 12} more` : ""}`);
@@ -120,7 +120,7 @@ writeFileSync(join(appDir, "package.json"), JSON.stringify({
   name: "zirma", productName: name, version, description: pkg.description, license: pkg.license, homepage: pkg.homepage,
   type: "module", main: "packages/desktop/src/main.ts", commit,
 }, null, 2) + "\n");
-for (const file of ["LICENSE", "THIRD-PARTY-NOTICES.md"]) cpSync(join(root, file), join(appDir, file));
+for (const file of ["LICENSE", "NOTICE", "THIRD-PARTY-NOTICES.md"]) cpSync(join(root, file), join(appDir, file));
 /** What each workspace package needs at run time: its manifest and sources, never its tests. */
 const RUNTIME: Record<string, string[]> = { "packages/ui": ["dist", "src"], "packages/server": ["src", "voice"] };
 const workspaces = ["packages", "modules"].flatMap((group) => readdirSync(join(root, group)).map((entry) => `${group}/${entry}`))
