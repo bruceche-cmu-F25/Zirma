@@ -48,6 +48,9 @@ const PATHS = {
   wide: "M7 4H4v3M13 4h3v3M7 16H4v-3M13 16h3v-3",
   narrow: "M4 7h3V4M16 7h-3V4M4 13h3v3M16 13h-3v3",
   panel: "M3.5 4.5h13v11h-13zM12 4.5v11",
+  // A sheet on a desk (docs/design/workbench.md §16.5): to the other side, and up out of the middle to the row.
+  swap: "M4.5 7.5h11M12.5 4.5l3 3-3 3M15.5 12.5h-11M7.5 9.5l-3 3 3 3",
+  aside: "M4.5 4.5h11M10 16V8M6.5 11.5 10 8l3.5 3.5",
   down: "M5 8l5 5 5-5",
   up: "M5 12l5-5 5 5",
   archive: "M4 6h12M5 6v9h10V6M8 9h4",

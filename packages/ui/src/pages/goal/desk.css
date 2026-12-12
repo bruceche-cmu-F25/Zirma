@@ -1,0 +1,86 @@
+/* A long-term thing's folder open on its desk (docs/design/workbench.md §16.5; D2, OpenDesk.tsx). The frame is the
+   app's own: the notes' page as the desk's side (its tree in the app's sidebar), the same dotted paper under
+   everything. On it, a row of slips for what is out, and the middle: one sheet or two side by side. The sheets are
+   the only things on the page that are raised, with the ask bar's shadow (style.md §6 makes this one exception).
+   Lays out by its own width (@container desk), never the window's; each sheet is a page column of its own
+   (@container page), so the notes' narrow rules apply to a sheet by the sheet's width. Colours are tokens.css only;
+   the thing's colour is the desk's data-k. */
+
+/* The side's main column holds the desk, which lays itself out and scrolls where it needs to. */
+.notes[data-part="side"] > .nt-main > .nt-scroll { display: flex; overflow: hidden; }
+.dk { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; container: desk / inline-size; }
+
+/* ── What is out: a row of slips over the middle ── */
+/* Close to the paper's top edge (§16.5 「近」). A slip is an icon and a name; they stand in the order they were taken
+   out and never change places because one was pressed. */
+.dk-row { flex: none; min-width: 0; display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 16px; }
+.dk-label { flex: none; color: var(--muted); font-size: .75rem; }
+.dk-slips { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; margin: 0; padding: 8px 8px 8px 2px; list-style: none; overflow-x: auto; scrollbar-width: none; }
+.dk-slips::-webkit-scrollbar { display: none; }
+.dk-none { color: var(--muted); font-size: .8125rem; white-space: nowrap; }
+.dk-slip { position: relative; flex: 0 1 auto; min-width: 64px; max-width: 13rem; display: flex; height: 28px; border-radius: 8px; background: var(--raise); box-shadow: 0 0 0 1px var(--line-soft); color: var(--copy); font-size: .8125rem; }
+.dk-slip-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; padding: 0 9px; border-radius: 8px; text-align: left; }
+.dk-slip-main .nt-glyph, .dk-slip-main > svg { flex: none; width: 14px; height: 14px; }
+.dk-slip-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dk-slip .nt-where { margin: 0 0 0 1px; }
+/* In the middle: a ring of the thing's colour. */
+.dk-slip:is([data-where="mid"], [data-where="left"], [data-where="right"]) { box-shadow: 0 0 0 1.5px var(--k-solid, var(--alf)); color: var(--ink); }
+@media (hover: hover) { .dk-slip:hover { color: var(--ink); box-shadow: 0 0 0 1px var(--line); } .dk-slip:is([data-where="mid"], [data-where="left"], [data-where="right"]):hover { box-shadow: 0 0 0 1.5px var(--k-solid, var(--alf)); } }
+/* Off the desk: a small cross at the corner, there only under the pointer (or when a key has reached it). While it
+   is not shown it takes no press: a short slip is all name, and must be all pressable. */
+.dk-slip-off { position: absolute; top: -6px; right: -6px; width: 16px; height: 16px; display: grid; place-items: center; border-radius: 50%; background: var(--raise); box-shadow: 0 0 0 1px var(--line); color: var(--muted); opacity: 0; pointer-events: none; }
+.dk-slip-off svg { width: 10px; height: 10px; stroke-width: 2; }
+.dk-slip:hover .dk-slip-off, .dk-slip-off:focus-visible { opacity: 1; pointer-events: auto; }
+.dk-slip-off:hover { color: var(--ink); }
+@media (hover: none) { .dk-slip-off { opacity: 1; pointer-events: auto; } }
+/* Whose desk it is, while the side is folded away: the folder and the name, the way to its pages. */
+.dk-chip { flex: 0 1 auto; min-width: 0; max-width: 14rem; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 9px 0 7px; border-radius: 8px; color: var(--ink); font-size: .8125rem; }
+.dk-chip svg { flex: none; width: 16px; height: 16px; color: var(--k-solid, var(--muted)); }
+.dk-chip b { min-width: 0; overflow: hidden; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+@media (hover: hover) { .dk-chip:hover { background: var(--wash); } }
+.dk > .nt-tidy-busy, .dk > [role="status"] { flex: none; margin: 0 16px 6px; }
+
+/* ── The middle ── */
+.dk-mid { position: relative; flex: 1; min-height: 0; display: flex; gap: 12px; padding: 2px 16px 8px; }
+/* Nothing in it: the thing's workbench is laid out there, and scrolls as a page does. */
+.dk-mid[data-n="0"] { display: block; padding: 0; overflow-y: auto; }
+/* A sheet: paper with an edge, raised as the ask bar is. Alone it is a page's width in the middle of the desk; two
+   share the width evenly, and no sheet is dragged to another size (§16.5). */
+.dk-sheet { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; overflow: hidden; border: 1px solid var(--line); border-radius: 14px; background: var(--raise); box-shadow: 0 1px 2px oklch(0 0 0 / .04), 0 6px 20px oklch(0 0 0 / .06); container: page / inline-size; }
+.dk-mid[data-n="1"] > .dk-sheet { max-width: 980px; margin-inline: auto; }
+/* Side by side, the one in use has its edge in the thing's colour. */
+.dk-mid[data-n="2"] > .dk-sheet[data-use] { border-color: var(--k-solid, var(--alf)); box-shadow: 0 0 0 .5px var(--k-solid, var(--alf)), 0 1px 2px oklch(0 0 0 / .04), 0 6px 20px oklch(0 0 0 / .06); }
+/* The page inside is the notes' own, on the sheet's paper instead of the dotted page. */
+.dk-sheet > .notes { background: none; }
+.dk-sheet .nt-main { background-image: none; }
+/* What is done with the sheet itself, at the right of its top row: there under the pointer, or when a key reaches it. */
+.dk-tools { flex: none; display: inline-flex; align-items: center; gap: 2px; margin-left: 2px; opacity: 0; pointer-events: none; transition: opacity 120ms var(--ease); }
+.dk-sheet:hover .dk-tools, .dk-tools:focus-within { opacity: 1; pointer-events: auto; }
+@media (hover: none) { .dk-tools { opacity: 1; pointer-events: auto; } }
+@media (prefers-reduced-motion: reduce) { .dk-tools { transition: none; } }
+/* A page dragged over the middle: the half that would take it. */
+.dk-drop { position: absolute; z-index: 8; top: 2px; bottom: 8px; width: calc(50% - 22px); border-radius: 14px; background: color-mix(in oklab, var(--k-solid, var(--alf)) 10%, transparent); box-shadow: inset 0 0 0 2px var(--k-solid, var(--alf)); pointer-events: none; }
+.dk-drop[data-side="0"] { left: 16px; }
+.dk-drop[data-side="1"] { right: 16px; }
+
+/* ── Giving way ── */
+/* The app's sidebar folded (a window under 900px starts so; the top bar's button unfolds it): the desk has the whole
+   width, and the folder's pages are a drawer over it, opened from the name at the start of the row and gone again
+   when a page is chosen. The same drawer the notes fold into on a narrow page (notes.css), here at any width. */
+.notes[data-part="side"]:not([data-side]) > .nt-side { position: absolute; z-index: 30; inset: 0 auto 0 0; width: min(290px, 86%); box-shadow: var(--shadow); clip-path: inset(0 -40px 0 0);
+  transform: translateX(-100%); visibility: hidden; transition: transform 220ms var(--ease), visibility 0s linear 220ms; }
+.notes[data-part="side"][data-drawer]:not([data-side]) > .nt-side { transform: none; visibility: visible; transition: transform 280ms var(--ease); }
+.notes[data-part="side"]:not([data-side]) > .nt-scrim { display: block; position: absolute; inset: 0; z-index: 29; background: oklch(0 0 0 / .25); opacity: 0; visibility: hidden; transition: opacity 220ms var(--ease), visibility 0s linear 220ms; }
+.notes[data-part="side"][data-drawer]:not([data-side]) > .nt-scrim { opacity: 1; visibility: visible; transition: opacity 280ms var(--ease); }
+/* A desk too narrow for two (the window is small, or Zirma's panel is open beside it): one at a time, the one in
+   use; the other is one press away in the row. */
+@container desk (max-width: 700px) {
+  .dk-mid[data-n="2"] > .dk-sheet:not([data-use]) { display: none; }
+  .dk-mid[data-n="2"] > .dk-sheet[data-use] { border-color: var(--line); box-shadow: 0 1px 2px oklch(0 0 0 / .04), 0 6px 20px oklch(0 0 0 / .06); }
+  /* Of the two slips, the ring is on the one that shows; the other keeps its half's mark. */
+  .dk-slip:is([data-where="left"], [data-where="right"]):not([data-use]) { box-shadow: 0 0 0 1px var(--line-soft); color: var(--copy); }
+  .dk-row { gap: 8px; padding: 0 12px; }
+  .dk-mid { padding: 2px 10px 8px; }
+  .dk-mid[data-n="0"] { padding: 0; }
+}
+@media print { .dk-row { display: none; } }

@@ -3,7 +3,7 @@ import { test } from "node:test";
 import type { TidyState } from "@zirma/module-notes/types";
 import type { CoreEvent, Run } from "@zirma/protocol";
 import type { Pasted } from "../src/pages/note/Tidy.tsx";
-import { followTidy, madeFromNotes, overtaken, renamedBy } from "../src/pages/note/tidying.ts";
+import { askedOfNotes, followTidy, madeFromNotes, overtaken, renamedBy, writtenFromNotes } from "../src/pages/note/tidying.ts";
 
 const tidying = (id: string, page: string, state: TidyState["state"] = "running"): TidyState => ({ id, page, run: null, state });
 const pasted: Pasted = { chars: 120, link: false };
@@ -54,3 +54,20 @@ test("only pages the assistant made from the notes page's own bar count", () => 
   assert.deepEqual(made.map((one) => one.payload.page), ["Trip"]);
   assert.deepEqual(madeFromNotes(undefined, undefined), []);
 });
+
+test("a question asked from a long-term thing's desk is asked of the notes: its page is a page of the notes", () => {
+  // The goals page shows pages of the notes and says so in its questions (ViewContext.things; workbench.md §16.6).
+  const run = (id: string, context: Record<string, unknown> | undefined) => ({ id, context }) as unknown as Run;
+  const event = (id: string, kind: string, payload: Record<string, unknown>) => ({ id, kind, actor: "alfred", at: "2026-12-12T10:00:00Z", payload }) as unknown as CoreEvent;
+  const desk = run("r1", { view: "goal.home", things: "note" }), folders = run("r2", { view: "goal.home" }), todos = run("r3", { view: "todo.list" });
+  assert.deepEqual([desk, folders, todos, run("r4", { view: "note.list" }), run("r5", undefined)].map(askedOfNotes), [true, false, false, true, false]);
+  const receipts = {
+    r1: [event("e1", "note.created", { page: "目标/面试/题解" }), event("e2", "note.edited", { page: "目标/面试/计划", summary: "put", entry: "h1", drafted: true })],
+    r2: [event("e3", "note.created", { page: "别处" })],
+    r3: [event("e4", "note.edited", { page: "别处", summary: "put", entry: "h2" })],
+  };
+  // A page Zirma made from the bar under a desk's page is one to open, and what it wrote into one is said at its top.
+  assert.deepEqual(madeFromNotes([desk, folders, todos], receipts).map((one) => one.payload.page), ["目标/面试/题解"]);
+  assert.deepEqual(writtenFromNotes([desk, folders, todos], receipts).map((one) => [one.page, one.entry, one.drafted]), [["目标/面试/计划", "h1", true]]);
+});
+

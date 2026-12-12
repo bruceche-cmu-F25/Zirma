@@ -4,11 +4,14 @@
  * colour, its name and a quiet line on its front; the ones put down or finished on a lower row, smaller; last, 「新的」, which starts a folder from a
  * template (§7). A folder is dragged among the others of its row to where the user wants it, and stays there.
  *
- * A folder opens to its own pages at the left and its workbench as the cover (§4): the sheet that showed in it comes
- * out and grows into the workbench, and goes back in when the folder is left. That is the notes' own page shown
- * inside the one folder (Notes' `scope`): the same tree, editor and history, nothing of them copied here. The cover
- * is a page of the notes whose components are laid out in three places; 「摆桌子」 rearranges them by hand (§4.3),
- * 「原文」 shows the page as the blocks it is, and any bench can be kept as a template.
+ * A folder opens on its desk (§16.5; D2, OpenDesk.tsx): its own pages at the left, a row of what is out, and the work
+ * in the middle, one page or two side by side; with nothing in the middle its workbench is laid out there, the
+ * folder's cover (§4). It opens as it was left: the sheet that showed in the shut folder comes out and grows into the
+ * desk, and goes back in when the folder is left. Everything in it is the notes' own page shown inside the one folder
+ * (Notes' `scope` and `part`): the same tree, editor and history, nothing of them copied here. The cover is a page
+ * of the notes whose components are laid out in three places; 「摆桌子」 rearranges them by hand (§4.3), 「原文」 shows
+ * the page as the blocks it is, and any bench can be kept as a template. A phone has no desk (§16.9): there a folder
+ * is its pages and its cover, one at a time, as the notes show a page on a phone.
  *
  * A thing is a folder of the notes and every page in it is the user's. Nothing here asks a model for anything; the
  * bar under the page does (page.tsx `ask`), and a folder's page is handed it as a page of the notes is. */
@@ -24,7 +27,8 @@ import { useAct, useTell } from "../../shell/Tell.tsx";
 import { quietly, refusal } from "../../failure.ts";
 import { useClient } from "../../client.tsx";
 import { intlLocale, t } from "../../i18n/index.ts";
-import { thingPlace, type ThingPages, type ThingPlace } from "../../modules.ts";
+import { deskItem, thingPlace, type ThingPages, type ThingPlace } from "../../modules.ts";
+import { PHONE, useMedia } from "../../shell/layout.ts";
 import type { PageLine } from "../../shell/about.ts";
 import { useOpAnswer } from "../../shell/useOpAnswer.ts";
 import { HistoryPanel, usePageHistory } from "../note/History.tsx";
@@ -40,6 +44,8 @@ import { ReadFailed } from "../../shell/ReadFailed.tsx";
 import "../note/notes.css";
 import "./goals.css";
 import { useReorder, type Reorder } from "./reorder.ts";
+import { OpenDesk } from "./OpenDesk.tsx";
+import { keptInUse } from "./onDesk.ts";
 import { localDate } from "../../time.ts";
 
 const PAGE = "goal.home";
@@ -87,6 +93,8 @@ export function Goals({ snapshot, notes, things, modules, areas, item, go, side,
 } & NotesProps) {
   const goals = useMemo(() => snapshot?.goals ?? [], [snapshot?.goals]);
   const where = thingPlace(item);
+  /** A phone has no desk (workbench.md §16.9): a folder there is its pages and its cover, one at a time. */
+  const phone = useMedia(PHONE);
   /** Folders made here a moment ago: each counts as there until the list from the home node has it. */
   const made = useRef(new Map<string, number>());
   /** What each closed folder says of when it was last worked in, as last read: kept while a folder is open, so that
@@ -102,8 +110,8 @@ export function Goals({ snapshot, notes, things, modules, areas, item, go, side,
   return (
     <WidgetWorldContext value={world}>
       {there && where.goal
-        ? <Folder key={where.goal} id={where.goal} where={where} listed={listed} notes={notes} covers={things.covers} templates={snapshot?.templates} side={side} go={go} {...forNotes} />
-        : <Shelf goals={goals} templates={snapshot?.templates} notes={notes} covers={things.covers} lines={lines} onLines={setLines} fresh={where.fresh} go={go} onMade={(id) => made.current.set(id, Date.now())} />}
+        ? <Folder key={where.goal} id={where.goal} where={where} listed={listed} notes={notes} things={things} templates={snapshot?.templates} side={side} go={go} phone={phone} {...forNotes} />
+        : <Shelf goals={goals} templates={snapshot?.templates} notes={notes} covers={things.covers} lines={lines} onLines={setLines} fresh={where.fresh} go={go} phone={phone} onMade={(id) => made.current.set(id, Date.now())} />}
     </WidgetWorldContext>
   );
 }
@@ -144,8 +152,9 @@ function moving(way: "open" | "close", id: string, change: () => void): void {
     root.dataset.folder = way;
     document.startViewTransition(async () => {
       flushSync(change);
-      // Opening waits a moment for the workbench to be read, so that what grows out of the folder is the bench itself.
-      if (way === "open") await drawn(".gl-bench .bw, .gl-empty", 500);
+      // Opening waits a moment for what the folder opens on to be read (its workbench, or the page that was in use
+      // when it was left), so that what grows out of the folder is the desk itself.
+      if (way === "open") await drawn(".gl-bench .bw, .gl-empty, .dk-sheet .nt-doc", 500);
       else { folder = find(); if (folder) folder.dataset.moving = ""; }
     }).finished.then(done, done);
   };
@@ -200,7 +209,7 @@ function FolderCard({ goal, line, pages, nth, sort, onOpen }: { goal: GoalSummar
 /** The folders have been in view since the app was opened: their papers settle in the first time only. */
 let seen = false;
 
-function Shelf({ goals, templates, notes, covers, lines, onLines, fresh, go, onMade }: {
+function Shelf({ goals, templates, notes, covers, lines, onLines, fresh, go, phone, onMade }: {
   goals: readonly GoalSummary[]; templates: GoalTemplates | undefined; notes: NotesSnapshot | undefined;
   /** The things' workbenches, which are pages of the notes but are not counted among a folder's pages. */
   covers: ReadonlySet<string>;
@@ -208,6 +217,8 @@ function Shelf({ goals, templates, notes, covers, lines, onLines, fresh, go, onM
   /** The card for a new folder is open. */
   fresh: boolean;
   go(page: string, item?: string): void; onMade(id: string): void;
+  /** No desk to open a folder on (a phone): it opens on its cover. */
+  phone: boolean;
 }) {
   const api = useClient();
   const op = useOp();
@@ -233,7 +244,11 @@ function Shelf({ goals, templates, notes, covers, lines, onLines, fresh, go, onM
     void quietly(api.query<Record<string, GoalShelfLine>>("goal.shelf", {}).then((found) => { if (live) onLines(found); }), "refresh");
     return () => { live = false; };
   }, [api, changed, onLines]);
-  const open = (id: string) => moving("open", id, () => go(PAGE, id));
+  // A folder opens as it was left (workbench.md §16.5): with the page that was in use on its desk, else its workbench.
+  const open = (id: string) => moving("open", id, () => {
+    const goal = phone ? undefined : goals.find((one) => one.id === id);
+    go(PAGE, goal ? deskItem(goal, keptInUse(id)) : id);
+  });
   /** How many pages are in each thing's folder, as its own list of them counts: the workbench is not one. */
   const counts = useMemo(() => {
     const found = new Map<string, number>();
@@ -354,13 +369,15 @@ function NewCard({ templates, onClose, onMade }: { templates: GoalTemplates | un
 
 /* ── An open folder ── */
 
-function Folder({ id, where, listed, notes, covers, templates, side, go, ...forNotes }: {
+function Folder({ id, where, listed, notes, things, templates, side, go, phone, ...forNotes }: {
   id: string; where: ThingPlace;
   /** The thing as the home node lists it; undefined for the moment after it was made here. */
   listed: GoalSummary | undefined;
-  notes: NotesSnapshot | undefined; covers: ReadonlySet<string>; templates: GoalTemplates | undefined;
+  notes: NotesSnapshot | undefined; things: ThingPages; templates: GoalTemplates | undefined;
   side: HTMLElement | null; go(page: string, item?: string): void;
+  phone: boolean;
 } & NotesProps) {
+  const covers = things.covers;
   const api = useClient();
   const op = useOp();
   const tell = useTell();
@@ -406,30 +423,32 @@ function Folder({ id, where, listed, notes, covers, templates, side, go, ...forN
     return <section className="goals" aria-label={t("page.goals")}><div className="gl-main"><div className="gl-scroll">{readFailed ? <div className="gl-col"><ReadFailed error={readFailed} retry={reload} /></div> : null}</div></div></section>;
   }
   const line = objective(shown);
+  // Above the folder's pages: the way back to the folders, then whose folder it is and what it is for, each in its own
+  // size (§16.5 「侧栏」). The name is written here and nowhere else on the desk; pressed, it opens the thing's card.
   const head: ReactNode = (
     <div className="gl-fhead" data-k={shown.hue}>
-      <div className="nt-node">
-        <span className="nt-tw-space" />
-        <button type="button" className="nt-node-main" onClick={() => moving("close", id, () => go(PAGE))}><Icon name="back" /><span className="nt-name">{t("shelf.all")}</span></button>
-      </div>
-      <div className="nt-node gl-fname">
-        <span className="nt-tw-space" />
-        <button type="button" className="nt-node-main" onClick={() => setCard(true)} disabled={!goal} title={t("goals.obj.title")}><Icon name="folder" /><span className="nt-name">{shown.name}</span></button>
-      </div>
+      <button type="button" className="gl-fback" onClick={() => moving("close", id, () => go(PAGE))}><Icon name="back" /><span>{t("shelf.all")}</span></button>
+      <button type="button" className="gl-fname" onClick={() => setCard(true)} disabled={!goal} title={t("goals.obj.title")}>
+        <Icon name="folder" /><b>{shown.name}</b>
+        {line ? <span className="gl-fline">{line}</span> : <span className="gl-fline gl-obj-none">{t("goals.obj.none")}</span>}
+      </button>
     </div>
   );
-  const top: ReactNode = (
-    <button type="button" className="gl-objb" data-k={shown.hue} onClick={() => setCard(true)} disabled={!goal} title={t("goals.obj.title")}>
-      <b>{shown.name}</b>{line ? <span>{line}</span> : <span className="gl-obj-none">{t("goals.obj.none")}</span>}
-    </button>
-  );
-  const home: ReactNode = goal
-    ? <Desk key={goal.id} goal={goal} top={top} templates={templates} mtime={(notes?.pages ?? []).find((one) => one.id === goal.pages.bench)?.mtime} linked={linked} onPage={(page) => go("note.list", page)} onMade={reload} />
-    : readFailed ? <div className="gl-col"><ReadFailed error={readFailed} retry={reload} /></div> : null;
+  /** The thing's workbench. On a phone, where no side stands beside it, the thing's own line is over it. */
+  const bench = (onPage: (page: string) => void): ReactNode => (goal
+    ? <Desk key={goal.id} goal={goal} templates={templates} mtime={(notes?.pages ?? []).find((one) => one.id === goal.pages.bench)?.mtime} linked={linked} onPage={onPage} onMade={reload}
+      top={phone ? (
+        <button type="button" className="gl-objb" data-k={shown.hue} onClick={() => setCard(true)} disabled={!goal} title={t("goals.obj.title")}>
+          <b>{shown.name}</b>{line ? <span>{line}</span> : <span className="gl-obj-none">{t("goals.obj.none")}</span>}
+        </button>
+      ) : null} />
+    : readFailed ? <div className="gl-col"><ReadFailed error={readFailed} retry={reload} /></div> : null);
   return (
     <>
-      <Notes snapshot={notes} item={where.page ? `${shown.folder}/${where.page}` : null} go={within} side={side} covers={covers}
-        scope={{ root: shown.folder, name: shown.name, head, home }} {...forNotes} />
+      {phone
+        ? <Notes snapshot={notes} item={where.page ? `${shown.folder}/${where.page}` : null} go={within} side={side} covers={covers}
+          scope={{ root: shown.folder, name: shown.name, head, home: bench((page) => go("note.list", page)) }} {...forNotes} />
+        : <OpenDesk thing={shown} where={where} notes={notes} covers={covers} hidden={things.hidden} side={side} go={go} head={head} bench={bench} forNotes={forNotes} />}
       {card && goal && (
         <GoalCard goal={goal} onClose={() => setCard(false)} onSaved={reload} onFailed={(error) => tell.failed(error)}
           onRemoved={(entry) => {
@@ -464,7 +483,7 @@ function SaveLines({ save, onTheirs }: { save: SaveState; onTheirs(current: { te
  * yet offers to set one up; nothing is written into the user's notes before they ask. */
 function Desk({ goal, top, templates, mtime, linked, onPage, onMade }: {
   goal: GoalDetail;
-  /** The thing's own line, at the left of the row over the bench. */
+  /** The thing's own line, at the left of the row over the bench; none where the folder's side says it (a desk). */
   top: ReactNode;
   templates: GoalTemplates | undefined;
   /** When the cover's file last changed, as the notes' page list has it. */
@@ -548,7 +567,7 @@ function Desk({ goal, top, templates, mtime, linked, onPage, onMade }: {
   if (!bench) {
     return (
       <div className="gl-col">
-        <div className="gl-bench-top">{top}</div>
+        {top && <div className="gl-bench-top">{top}</div>}
         <div className="gl-empty">
           <p className="gl-empty-title">{t("bench.none")}</p>
           <p>{t("bench.noneHint")}</p>
@@ -561,7 +580,7 @@ function Desk({ goal, top, templates, mtime, linked, onPage, onMade }: {
   return (
     <div className="gl-col gl-bench" data-arranging={arranging || undefined}>
       <div className="gl-bench-top">
-        {top}
+        {top ?? <span className="gl-grow" />}
         <span className="gl-saved" data-state={save.kind} role="status">{save.kind === "saving" ? t("goals.edit.saving") : ""}</span>
         <span className="gl-bench-tools">
           {arranging ? <button type="button" className="nt-btn nt-pri" onClick={() => setArranging(false)}><Icon name="check" />{t("bench.arrange.done")}</button> : (

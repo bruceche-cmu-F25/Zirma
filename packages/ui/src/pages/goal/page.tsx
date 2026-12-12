@@ -5,6 +5,7 @@ import { lazyPage } from "../../shell/lazyPage.tsx";
 import { modulePage } from "../../shell/page.ts";
 import { savedLinks } from "../note/page.tsx";
 import { registerWidget } from "../note/widgets/kinds.ts";
+import { keptBeside, keptInUse } from "./onDesk.ts";
 
 // The Goals mode shares the notes' editor; it loads when the mode is first opened.
 const Goals = lazyPage(() => import("./Goals.tsx").then((module) => module.Goals));
@@ -23,12 +24,19 @@ export const goalPages = [
     // pages) and its own top, so the page is bare and brings its side column. The folders themselves (nothing named
     // in the address, or the card for a new one) are a desk with the whole window to itself: no sidebar.
     // Zirma is at the desk (§16.6; D1): the bar is under the page, and a question says which thing's desk it is asked
-    // from and which page is in the middle. That page is a page of the notes (`things`), as it is on the notes' page.
+    // from and which page is in use in the middle (D2: the address names it; a second one beside it is said in the
+    // line). That page is a page of the notes (`things`), as it is on the notes' page.
     key: "goal.home", get title() { return t("page.goals"); }, icon: "scope", k: "violet", group: "goals", bare: true, ask: true, side: true, things: "note",
     whole: (item) => !item || item === "new",
     summary: (snapshot, state, item) => {
       const at = thingAt(state, item ?? null);
-      if (at) return clip(at.goal.sentence ? t("goals.sum.at", { name: at.goal.name, sentence: at.goal.sentence }) : at.goal.name);
+      if (at) {
+        const line = at.goal.sentence ? t("goals.sum.at", { name: at.goal.name, sentence: at.goal.sentence }) : at.goal.name;
+        // Two pages out side by side (D2): the one in use is `open`; the one beside it is named here.
+        const other = at.page && keptInUse(at.goal.id) === at.page.id ? keptBeside(at.goal.id) : null;
+        const title = other ? snapshotOf(state, "note")?.pages.find((one) => one.id === other)?.title ?? other.slice(other.lastIndexOf("/") + 1) : null;
+        return clip(title ? t("goals.sum.beside", { line, title }) : line);
+      }
       const n = snapshot?.goals.length ?? 0;
       return n ? t("goals.sum", { n }) : t("goals.sum.none");
     },

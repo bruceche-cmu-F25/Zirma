@@ -38,9 +38,13 @@ export function overtaken(tidyAll: readonly TidyState[], starting: Starting | nu
   };
 }
 
+/** A turn asked from a page that shows the notes: the notes' own page, or another module's page that shows them (a
+ * long-term thing's desk, whose sheets are pages of the notes: ViewContext.things; workbench.md §16.6). */
+export const askedOfNotes = (run: Run): boolean => run.context?.view === "note.list" || run.context?.things === "note";
+
 /** Pages the assistant made from what was said in the bar under the notes page, as the turns' receipts tell. */
 export function madeFromNotes(runs: readonly Run[] | undefined, receipts: Readonly<Record<string, readonly CoreEvent[]>> | undefined): CoreEvent[] {
-  return (runs ?? []).filter((run) => run.context?.view === "note.list")
+  return (runs ?? []).filter(askedOfNotes)
     .flatMap((run) => (receipts?.[run.id] ?? []).filter((event) => event.kind === "note.created" && event.actor === ASSISTANT_ACTOR));
 }
 
@@ -49,7 +53,7 @@ export function madeFromNotes(runs: readonly Run[] | undefined, receipts: Readon
 export interface Written { id: string; page: string; entry: string; drafted: boolean }
 
 export function writtenFromNotes(runs: readonly Run[] | undefined, receipts: Readonly<Record<string, readonly CoreEvent[]>> | undefined): Array<Written & { at: string }> {
-  return (runs ?? []).filter((run) => run.context?.view === "note.list")
+  return (runs ?? []).filter(askedOfNotes)
     .flatMap((run) => (receipts?.[run.id] ?? []).filter((event) => event.kind === "note.edited" && event.actor === ASSISTANT_ACTOR && (event.payload.summary === "put" || event.payload.summary === "merged") && typeof event.payload.entry === "string"))
     .map((event) => ({ id: event.id, at: event.at, page: String(event.payload.page), entry: String(event.payload.entry), drafted: event.payload.drafted === true }));
 }
