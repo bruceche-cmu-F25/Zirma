@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { GoalSummary } from "@zirma/module-goals/types";
 import type { NotePage } from "@zirma/module-notes/types";
-import { coverPages, thingAt, thingOf, thingPages, thingPlace } from "../src/modules.ts";
+import { coverPages, deskItem, deskPage, thingAt, thingOf, thingPages, thingPlace } from "../src/modules.ts";
 
 const page = (id: string, file = true): NotePage => ({
   id, title: id.split("/").pop()!, parent: id.includes("/") ? id.slice(0, id.lastIndexOf("/")) : null, file, zirma: false, icon: null, first: "", mtime: 0, created: 0,
@@ -70,11 +70,14 @@ test("a page of a thing opens in the thing's place: its folder and its cover on 
 });
 
 test("an address of the goals page is read back: the folders, a thing, a page in it", () => {
-  assert.deepEqual(thingPlace(null), { goal: null, fresh: false, page: null, old: null });
-  assert.deepEqual(thingPlace("new"), { goal: null, fresh: true, page: null, old: null });
-  assert.deepEqual(thingPlace("g1"), { goal: "g1", fresh: false, page: null, old: null });
-  assert.deepEqual(thingPlace("g1/p/资料/面经#t-7"), { goal: "g1", fresh: false, page: "资料/面经#t-7", old: null });
-  assert.deepEqual(thingPlace("g1/p/"), { goal: "g1", fresh: false, page: null, old: null });
+  assert.deepEqual(thingPlace(null), { goal: null, fresh: false, page: null, note: null, old: null });
+  assert.deepEqual(thingPlace("new"), { goal: null, fresh: true, page: null, note: null, old: null });
+  assert.deepEqual(thingPlace("g1"), { goal: "g1", fresh: false, page: null, note: null, old: null });
+  assert.deepEqual(thingPlace("g1/p/资料/面经#t-7"), { goal: "g1", fresh: false, page: "资料/面经#t-7", note: null, old: null });
+  assert.deepEqual(thingPlace("g1/p/"), { goal: "g1", fresh: false, page: null, note: null, old: null });
+  // A page of the notes from outside the folder, in use on the thing's desk (§16.4; D2).
+  assert.deepEqual(thingPlace("g1/n/读书笔记/第一章"), { goal: "g1", fresh: false, page: null, note: "读书笔记/第一章", old: null });
+  assert.deepEqual(thingPlace("g1/n/"), { goal: "g1", fresh: false, page: null, note: null, old: null });
   // Addresses from before the folders still name the thing.
   assert.deepEqual([thingPlace("g1/desk").old, thingPlace("g1/picture").old, thingPlace("g1/route").old], [null, "picture", "route"]);
   // What `thingOf` writes for a page is read back as that page.
@@ -103,4 +106,21 @@ test("what is on a thing's desk at an address: the thing, and the page of the no
   // The folders themselves, the card for a new one, a thing that is gone, nothing sent yet.
   for (const none of [null, "new", "g9", "g9/p/计划"]) assert.equal(thingAt(app, none), null, String(none));
   assert.equal(thingAt(null, "g1"), null);
+});
+
+test("a desk's address names the page in use on it: one of the folder's by its path there, any other by its whole path", () => {
+  const [job] = GOALS;
+  assert.equal(deskItem(job, null), "g1");
+  assert.equal(deskItem(job, "目标/求职"), "g1");
+  assert.equal(deskItem(job, "目标/求职/资料/面经"), "g1/p/资料/面经");
+  assert.equal(deskItem(job, "读书笔记/第一章"), "g1/n/读书笔记/第一章");
+  // A folder whose name another's begins with is not that folder.
+  assert.equal(deskItem(job, "目标/求职信/草稿"), "g1/n/目标/求职信/草稿");
+  // Read back: the page's id, without the to-do the address may point at.
+  for (const id of ["目标/求职/资料/面经", "读书笔记/第一章"]) assert.equal(deskPage(job, thingPlace(deskItem(job, id))), id);
+  assert.equal(deskPage(job, thingPlace("g1/p/计划#t-7")), "目标/求职/计划");
+  assert.equal(deskPage(job, thingPlace("g1")), null);
+  // Zirma is told which page that is, wherever it lives.
+  const app = state(GOALS, [page("读书笔记", false), page("读书笔记/第一章")]);
+  assert.deepEqual(thingAt(app, "g1/n/读书笔记/第一章")?.page, { id: "读书笔记/第一章", title: "第一章" });
 });
