@@ -6,7 +6,7 @@
  * themselves (packages/server/test/module-types.test.ts); each module's `snapshot()` is declared with its type.
  */
 import type { CalendarOp, CalendarSnapshot } from "@zirma/module-calendar/types";
-import type { GoalOp, GoalsSnapshot } from "@zirma/module-goals/types";
+import type { GoalOp, GoalsSnapshot, GoalSummary } from "@zirma/module-goals/types";
 import type { LinkOp, LinksSnapshot } from "@zirma/module-links/types";
 import type { MailOp, MailSnapshot } from "@zirma/module-mail/types";
 import { isBenchName, type NoteOp, type NotesSnapshot } from "@zirma/module-notes/types";
@@ -86,4 +86,34 @@ export function thingOf(state: AppState, page: string): { id: string; name: stri
   if (!goal) return null;
   const within = id.slice(goal.folder.length + 1);
   return { id: goal.id, name: goal.name, item: !within || isBenchName(within) ? goal.id : `${goal.id}/p/${within}${hash === -1 ? "" : page.slice(hash)}` };
+}
+
+/** Where an address of the goals page points: the folders (nothing named; `new`: with the card for a new folder
+ * open), or a thing, on its workbench or on one of its pages (`<id>/p/<the page within its folder>`, which may end in
+ * `#<a to-do on it>`). An address from before the folders (`<id>/desk`, `/picture`, `/route`) still names the thing:
+ * its workbench, or the page of that kind once the folder is read. What `thingOf` writes, read back. */
+export interface ThingPlace { goal: string | null; fresh: boolean; page: string | null; old: "picture" | "route" | null }
+export function thingPlace(item: string | null): ThingPlace {
+  if (!item || item === "new") return { goal: null, fresh: item === "new", page: null, old: null };
+  const cut = item.indexOf("/");
+  const goal = cut === -1 ? item : item.slice(0, cut), rest = cut === -1 ? "" : item.slice(cut + 1);
+  if (rest.startsWith("p/")) return { goal, fresh: false, page: rest.slice(2) || null, old: null };
+  return { goal, fresh: false, page: null, old: rest === "picture" || rest === "route" ? rest : null };
+}
+
+/** What is on a thing's desk at an address of the goals page (docs/design/workbench.md §16.6; D1): the thing, and the
+ * page of the notes in the middle, which is one of its folder's pages, or its cover while the address names none
+ * (null while the folder has no cover). A page made a moment ago, which no list has yet, is named by its path. Null
+ * for the folders themselves and for a thing that is not there. */
+export function thingAt(state: AppState, item: string | null): { goal: GoalSummary; page: { id: string; title: string } | null } | null {
+  const where = thingPlace(item);
+  const goal = where.goal ? (snapshotOf(state, "goal")?.goals ?? []).find((one) => one.id === where.goal) : undefined;
+  if (!goal) return null;
+  const pages = snapshotOf(state, "note")?.pages ?? [];
+  if (where.page) {
+    const hash = where.page.indexOf("#"), id = `${goal.folder}/${hash === -1 ? where.page : where.page.slice(0, hash)}`;
+    return { goal, page: { id, title: pages.find((one) => one.id === id)?.title ?? id.slice(id.lastIndexOf("/") + 1) } };
+  }
+  const cover = pages.find((one) => one.file && one.parent === goal.folder && isBenchName(one.title));
+  return { goal, page: cover ? { id: cover.id, title: cover.title } : null };
 }

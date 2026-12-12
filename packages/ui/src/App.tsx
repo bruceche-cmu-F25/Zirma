@@ -228,7 +228,7 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
         {greet && <Welcome name={name!} onDone={opening.endGreeting} />}
         {firstRun && <FirstRun state={state} name={name} saveName={opening.saveName} place={{ phone, show: opening.showStop }} onDone={opening.endFirstRun} />}
         {!phone && <Topbar pageHistory={pageHistory} navOpen={navMode === "full"} onNav={frame.whole ? undefined : toggleNav} mode={pages.mode} modes={pages.modes} onMode={pages.modes.length > 1 ? pages.switchMode : undefined} onLanguage={switchLanguage}
-          heading={current ? { title: current.title, icon: current.icon, k: current.k, summary: bare ? undefined : current.topline?.(state) ?? current.summary?.(state.modules[moduleOf(current)], state) } : undefined}
+          heading={current ? { title: current.title, icon: current.icon, k: current.k, summary: bare ? undefined : current.topline?.(state) ?? current.summary?.(state.modules[moduleOf(current)], state, route.item) } : undefined}
           system={pages.all.filter((page) => page.group === "system")} page={current?.key ?? ""} onPage={goPage} />}
         <div className="sidebar" data-visible={navDrawn || undefined} data-leaving={navLeaving || undefined} inert={navLeaving || undefined}>
           {navDrawn && (
@@ -268,7 +268,7 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
                   <div className="page-head-start" ref={frame.setHeadStart} />
                   <div className="page-heading">
                     <h1><Icon name={current.icon} />{current.title}</h1>
-                    {!bare && (current.topline || current.summary) && <p className="page-sub">{current.topline?.(state) ?? current.summary?.(state.modules[moduleOf(current)], state)}</p>}
+                    {!bare && (current.topline || current.summary) && <p className="page-sub">{current.topline?.(state) ?? current.summary?.(state.modules[moduleOf(current)], state, route.item)}</p>}
                   </div>
                   {pageHistory}
                   <div className="page-head-end" ref={frame.setHeadEnd} />

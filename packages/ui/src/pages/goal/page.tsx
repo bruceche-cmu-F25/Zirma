@@ -1,6 +1,6 @@
 /** Goals in the workspace: how its view is named, summed up in a line, and drawn. */
 import { t } from "../../i18n/index.ts";
-import { snapshotOf, thingPages } from "../../modules.ts";
+import { snapshotOf, thingAt, thingPages } from "../../modules.ts";
 import { lazyPage } from "../../shell/lazyPage.tsx";
 import { modulePage } from "../../shell/page.ts";
 import { savedLinks } from "../note/page.tsx";
@@ -13,21 +13,30 @@ const Goals = lazyPage(() => import("./Goals.tsx").then((module) => module.Goals
 // the bench's page is open, the notes page included; its code loads the first time one is drawn.
 registerWidget("todos", { icon: "todo", name: "bench.todos", body: lazyPage(() => import("./BenchTodos.tsx").then((module) => module.BenchTodos)) });
 
+/** A question carries at most 300 characters of what the page shows (core `viewContext`); the user's own sentence
+ * about a thing may be longer. */
+const clip = (line: string, most = 280) => (line.length > most ? `${line.slice(0, most - 1)}…` : line);
+
 export const goalPages = [
   modulePage("goal", {
     // The third workspace (docs/design/workbench.md §3): the folders, and each folder open with its own side (its
     // pages) and its own top, so the page is bare and brings its side column. The folders themselves (nothing named
     // in the address, or the card for a new one) are a desk with the whole window to itself: no sidebar.
-    key: "goal.home", get title() { return t("page.goals"); }, icon: "scope", k: "violet", group: "goals", bare: true, side: true,
+    // Zirma is at the desk (§16.6; D1): the bar is under the page, and a question says which thing's desk it is asked
+    // from and which page is in the middle. That page is a page of the notes (`things`), as it is on the notes' page.
+    key: "goal.home", get title() { return t("page.goals"); }, icon: "scope", k: "violet", group: "goals", bare: true, ask: true, side: true, things: "note",
     whole: (item) => !item || item === "new",
-    summary: (snapshot) => {
+    summary: (snapshot, state, item) => {
+      const at = thingAt(state, item ?? null);
+      if (at) return clip(at.goal.sentence ? t("goals.sum.at", { name: at.goal.name, sentence: at.goal.sentence }) : at.goal.name);
       const n = snapshot?.goals.length ?? 0;
       return n ? t("goals.sum", { n }) : t("goals.sum.none");
     },
+    open: (_snapshot, item, state) => thingAt(state, item)?.page ?? undefined,
     // An open folder shows the notes' own page inside it, so it is handed what that page is.
-    render: ({ snapshot, item, go, side, state, areas }) => (
+    render: ({ snapshot, item, go, side, state, areas, line }) => (
       <Goals snapshot={snapshot} notes={snapshotOf(state, "note")} things={thingPages(state)} modules={state.modules} areas={areas} item={item} go={go} side={side}
-        todos={snapshotOf(state, "todo")?.todos} savedLinks={savedLinks(snapshotOf(state, "link"))} runs={state.runs} receipts={state.receipts} proposals={state.proposals} />
+        todos={snapshotOf(state, "todo")?.todos} savedLinks={savedLinks(snapshotOf(state, "link"))} runs={state.runs} receipts={state.receipts} proposals={state.proposals} line={line} />
     ),
   }),
 ];

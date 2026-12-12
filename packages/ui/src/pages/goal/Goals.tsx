@@ -10,7 +10,8 @@
  * is a page of the notes whose components are laid out in three places; 「摆桌子」 rearranges them by hand (§4.3),
  * 「原文」 shows the page as the blocks it is, and any bench can be kept as a template.
  *
- * A thing is a folder of the notes and every page in it is the user's. Nothing here asks a model for anything. */
+ * A thing is a folder of the notes and every page in it is the user's. Nothing here asks a model for anything; the
+ * bar under the page does (page.tsx `ask`), and a folder's page is handed it as a page of the notes is. */
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import type { CoreEvent, Proposal, Run } from "@zirma/protocol";
@@ -23,7 +24,8 @@ import { useAct, useTell } from "../../shell/Tell.tsx";
 import { quietly, refusal } from "../../failure.ts";
 import { useClient } from "../../client.tsx";
 import { intlLocale, t } from "../../i18n/index.ts";
-import type { ThingPages } from "../../modules.ts";
+import { thingPlace, type ThingPages, type ThingPlace } from "../../modules.ts";
+import type { PageLine } from "../../shell/about.ts";
 import { useOpAnswer } from "../../shell/useOpAnswer.ts";
 import { HistoryPanel, usePageHistory } from "../note/History.tsx";
 import { NoteEditor, type EditorHandle, type SaveState } from "../note/NoteEditor.tsx";
@@ -46,18 +48,6 @@ type Answer = { error?: string; code?: string; id?: string; page?: string; entry
 /** A goal op, answered with its result alone. */
 const useOp = () => useOpAnswer<GoalOp, Answer>();
 
-/** Where the address points: the shelf (nothing named; `new`: with the card for a new folder open), or a thing, on its
- * workbench or on one of its pages (`<id>/p/<the page within its folder>`, which may end in `#<a to-do on it>`). An
- * address from before the shelf (`<id>/desk`, `/picture`, `/route`) still names the thing: its workbench, or the
- * page of that kind once the folder is read. */
-interface Place { goal: string | null; fresh: boolean; page: string | null; old: "picture" | "route" | null }
-function place(item: string | null): Place {
-  if (!item || item === "new") return { goal: null, fresh: item === "new", page: null, old: null };
-  const cut = item.indexOf("/");
-  const goal = cut === -1 ? item : item.slice(0, cut), rest = cut === -1 ? "" : item.slice(cut + 1);
-  if (rest.startsWith("p/")) return { goal, fresh: false, page: rest.slice(2) || null, old: null };
-  return { goal, fresh: false, page: null, old: rest === "picture" || rest === "route" ? rest : null };
-}
 
 /** The last day of the month `months` from now: a deadline is a rough day, not an exact one. */
 const monthEnd = (months: number, now = new Date()) => localDate(new Date(now.getFullYear(), now.getMonth() + months + 1, 0));
@@ -79,6 +69,8 @@ interface NotesProps {
   runs?: readonly Run[];
   receipts?: Readonly<Record<string, readonly CoreEvent[]>>;
   proposals?: readonly Proposal[];
+  /** The bar under the page (docs/design/workbench.md §16.6; D1): a folder's pages ask Zirma as the notes' pages do. */
+  line?: PageLine;
 }
 
 export function Goals({ snapshot, notes, things, modules, areas, item, go, side, ...forNotes }: {
@@ -94,7 +86,7 @@ export function Goals({ snapshot, notes, things, modules, areas, item, go, side,
   side: HTMLElement | null;
 } & NotesProps) {
   const goals = useMemo(() => snapshot?.goals ?? [], [snapshot?.goals]);
-  const where = place(item);
+  const where = thingPlace(item);
   /** Folders made here a moment ago: each counts as there until the list from the home node has it. */
   const made = useRef(new Map<string, number>());
   /** What each closed folder says of when it was last worked in, as last read: kept while a folder is open, so that
@@ -363,7 +355,7 @@ function NewCard({ templates, onClose, onMade }: { templates: GoalTemplates | un
 /* ── An open folder ── */
 
 function Folder({ id, where, listed, notes, covers, templates, side, go, ...forNotes }: {
-  id: string; where: Place;
+  id: string; where: ThingPlace;
   /** The thing as the home node lists it; undefined for the moment after it was made here. */
   listed: GoalSummary | undefined;
   notes: NotesSnapshot | undefined; covers: ReadonlySet<string>; templates: GoalTemplates | undefined;

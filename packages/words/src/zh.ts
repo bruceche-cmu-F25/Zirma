@@ -2229,6 +2229,7 @@ export const zh = {
   "page.goals": "目标",
   "goals.sum": "{n} 个目标",
   "goals.sum.none": "还没有目标",
+  "goals.sum.at": "{name}：{sentence}",
   "shelf.all": "全部",
   "shelf.new": "新的",
   "shelf.newThing": "新的一件事",
