@@ -75,6 +75,18 @@ CREATE INDEX note_history_page ON note_history(page, at);
   // to the model). A world that ran note:2 had them on without being asked, so they go off once here.
   id: "note:3",
   sql: "UPDATE note_compile SET enabled = 0;",
+}, {
+  // The pass keeps only the page about the user now (notes-two-layers.md 4.5, 2026-12-09), and what it made before
+  // goes, once (2026-12-10): its suggestions on the user's pages close here; its pages on subjects go to the trash the
+  // next time the folder is opened (clearSubjectPages), since a migration does not reach the files.
+  id: "note:20",
+  sql: `
+CREATE TABLE note_pending (
+  step TEXT PRIMARY KEY NOT NULL
+) STRICT;
+INSERT INTO note_pending (step) VALUES ('clear-subjects');
+UPDATE note_suggestions SET state = 'stale', decided_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE state = 'open' AND kind IN ('edit', 'move');
+`,
 }];
 
 const now = () => new Date().toISOString();

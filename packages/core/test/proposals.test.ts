@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   acceptProposal, CORE_MIGRATIONS, declineProposal, expireProposals, getProposal, listEvents, listNotices, listOpenProposals, openProposal, openWorld,
-  ProposalStateError, PROPOSAL_TTL_MS, recordDomainEvent, runCommand, supersedeProposal, withCoreContext, type ProposalStep, type World,
+  ProposalStateError, PROPOSAL_TTL_MS, recordDomainEvent, runCommand, supersedeProposal, withCoreContext, withdrawProposals, type ProposalStep, type World,
   claimNextRun, finishRun, markRevising, submitRun,
   getSettings, SettingsError, updateSettings, userLocale,
 } from "../src/index.ts";
@@ -199,3 +199,19 @@ test("settings: the default model and thinking level are checked", () => {
   assert.deepEqual(updateSettings(w, { model: null, thinking: null }), { locale: null, preferredName: null, model: null, thinking: null, firstRunAt: null, pages: null, voice: VOICE, assistantName: null, reminders: REMINDERS });
 });
 
+
+test("a module takes back its own waiting proposals by key and step: they end expired, and their notices close", () => {
+  const w = world();
+  addToy(w, "ball"); addToy(w, "kite"); addToy(w, "yoyo");
+  const keyed = (key: string, op: string, name: string) => withCoreContext({ actor: "alfred" }, () => openProposal(w, {
+    title: `Change ${name}?`, summary: "s", key, steps: [{ op, input: { name }, preview: name }], subjects: [`toy:${name}`],
+  }));
+  const mine = keyed("toy_a", "toy.remove", "ball");
+  const otherStep = keyed("toy_b", "toy.paint", "kite");
+  const otherKey = keyed("toyxc", "toy.remove", "yoyo");
+  assert.equal(withdrawProposals(w, "toy_", ["toy.remove"]), 1);
+  assert.equal(getProposal(w, mine.id).state, "expired", "not a no from the user");
+  assert.deepEqual(listOpenProposals(w).map((one) => one.id).sort(), [otherStep.id, otherKey.id].sort(), "\"_\" in a key is not a wildcard");
+  assert.ok(!listNotices(w).some((notice) => notice.payload.proposalId === mine.id && notice.state !== "acknowledged"));
+  assert.equal(withdrawProposals(w, "toy_", ["toy.remove"]), 0, "once is enough");
+});

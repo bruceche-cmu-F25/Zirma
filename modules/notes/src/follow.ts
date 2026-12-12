@@ -134,6 +134,7 @@ export const NOTE_TABLES: Readonly<Record<string, Follow | string>> = {
   note_library: "Which folder is the library: no page in it.",
   note_rules: "The ways to start a page, and the user's old words on how to tidy or explain: no page in it.",
   note_compile: "When Zirma last went through the notes, and whether it may: no page in it.",
+  note_pending: "One-time steps on the folder still to do after an upgrade: no page in it.",
   note_skips: "Subjects of Zirma's own it no longer keeps, by name, not by path.",
   note_kept: "Zirma's copy of its own pages, which do not move; taking one sets this by hand (domain.ts, adopt).",
 };

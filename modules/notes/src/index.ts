@@ -19,7 +19,7 @@ import { PAGE_ICONS, type NotesSnapshot } from "./types.ts";
 import { diffNotes } from "./snapshot-patch.ts";
 import { LAYER_MIGRATIONS } from "./layer-store.ts";
 import {
-  aboutOf, adoptPage, ensureAbout, mergeAbout, decideSuggestion, forgetFact, keepAbout, keptDetail, memoryStates, openSuggestions, rejectLine,
+  aboutOf, adoptPage, clearSubjectPages, ensureAbout, mergeAbout, decideSuggestion, forgetFact, keepAbout, keptDetail, memoryStates, openSuggestions, rejectLine,
   pruneSources, rememberSaid, returnPage, suggestMove,
 } from "./layer.ts";
 import { askCompile, compileInstructions, compilePassRun, compileState, setCompile } from "./compile.ts";
@@ -160,6 +160,8 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & NotesPag
   const made = new WeakMap<World, string>();
   /** Each world's library whose pages about the user were made one (mergeAbout): once per start, in any folder. */
   const merged = new WeakMap<World, string>();
+  /** Each world's library looked at for Zirma's old pages on subjects (clearSubjectPages): once per start. */
+  const cleared = new WeakMap<World, string>();
   /** The library, made if it is the default one and not there yet (the first time the notes are opened). */
   const ready = (world: World) => {
     const found = open(world);
@@ -171,6 +173,10 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & NotesPag
     if (locale) {
       mergeAbout(world, found.library, locale);
       merged.set(world, found.row.root);
+    }
+    if (cleared.get(world) !== found.row.root) {
+      orElse("notes: clear Zirma's old pages on subjects", () => clearSubjectPages(world, found.library), []);
+      cleared.set(world, found.row.root);
     }
     return found;
   };
