@@ -2,11 +2,12 @@
  * `zirma` blocks the notes' editor draws as components, laid out in three places (a main component and a column of
  * small ones; one column when narrow). The first three: the goal's to-dos (ticked off, added, said to wait on
  * someone), its doors (a web address, a page of the folder), and a quick note kept on a page of the folder. What is
- * done on the desk is written to the page as plain Markdown, and 「原文」 shows the page as the blocks it is. The
- * notes do not list the cover (the tree, Recent, the pages under its folder's page): it is used on the goal's page.
- * Opened there all the same, by its address, it is that page and nothing more, with a line that says whose workbench
- * it is and leads there: components are drawn on a goal's desk only. Nothing overlaps or leaves the page, in Chinese and English, wide and
- * at 320px. A real home node on a throwaway world; no model is asked.
+ * done on the desk is written to the page as plain Markdown, and 「原文」 shows the page as the blocks it is. A door
+ * to a page of the folder opens it in the folder, whose pages are listed at the left with the workbench first; the
+ * notes list nothing of the folder (W2: the tree, Recent). The cover opened in the notes all the same, by its
+ * address, is that page and nothing more, with a line that says whose workbench it is and leads there: components
+ * are drawn on a goal's desk only. Nothing overlaps or leaves the page, in Chinese and English, wide and at 320px.
+ * A real home node on a throwaway world; no model is asked.
  * Run with Chrome installed and ZIRMA_UI_DIR pointing at a Vite build. */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -23,13 +24,13 @@ const WORDS = {
     sentence: "三月前拿到一个后端的 offer，能接着做自己想做的方向", name: "求职", folder: "目标/求职", bench: "工作台", jots: "速记", picture: "世界观",
     todos: ["改简历：把推荐系统那个项目写清楚，量化结果放在第一行", "刷 5 道滑动窗口", "约 B 公司的内推"], waits: "等 D 公司回信", who: "D 公司的招聘", senior: "学长",
     added: "整理面经：一致性哈希", jot: "二面问了一致性哈希，把虚拟节点那段补上。", door: "题库", noDoors: "还没有门", nowhere: "不是网址，也没有这一页", page: "页", none: "这件事还没有工作台",
-    deskOf: "「求职」的工作台", toDesk: "去工作台",
+    deskOf: "「求职」的工作台", toDesk: "去工作台", all: "全部", root: "目标", loose: "读书笔记",
   },
   en: {
     sentence: "Land a backend offer by March, in a direction I want to keep working in", name: "Job search", folder: "Goals/Job search", bench: "Workbench", jots: "Quick notes", picture: "Big picture",
     todos: ["Rework the résumé: put the recommender project first, with its measured results in the opening line", "Five sliding-window problems", "Ask for a referral at Company B"], waits: "Hear back from Company D", who: "Company D's recruiter", senior: "A senior",
     added: "Write up the interview: consistent hashing", jot: "The second round asked about consistent hashing. Fill in the part on virtual nodes.", door: "Problems", noDoors: "No doors yet", nowhere: "Not a web address, and no page by that name", page: "Page", none: "No workbench here yet",
-    deskOf: "The workbench of “Job search”", toDesk: "Open the workbench",
+    deskOf: "The workbench of “Job search”", toDesk: "Open the workbench", all: "All", root: "Goals", loose: "Reading notes",
   },
 };
 
@@ -88,6 +89,8 @@ for (const locale of ["zh", "en"]) {
       await op("goal.attach", { id: goal.id, part: `todo:${(await op("todo.add", { title: w.waits, waitingOn: w.who })).id}` });
       // A todo that is not this goal's is not on its desk.
       await op("todo.add", { title: "Elsewhere" });
+      // A page of the notes' own, beside the goal's folder.
+      await op("note.create", { parent: null, title: w.loose });
 
       const context = await browser.newContext({ viewport: { width, height: 900 }, locale: locale === "en" ? "en-US" : "zh-CN" });
       await context.route((url) => url.hostname !== "127.0.0.1", (route) => route.abort());
@@ -178,35 +181,39 @@ for (const locale of ["zh", "en"]) {
       assert.equal(file(w.jots).match(/^## /gm).length, 1);
       assert.deepEqual(await untidy(page), TIDY);
 
-      // 「原文」: the page as the blocks it is, plain Markdown; and back.
-      await page.locator(".bench-as").click();
+      // 「原文」, behind ···: the page as the blocks it is, plain Markdown; and back.
+      await page.locator(".gl-bench-tools .nt-ib").click();
+      await page.locator(".nt-menu .bench-as").click();
       await page.locator(".nt-doc pre[data-lang=zirma]").first().waitFor();
       assert.equal(await page.locator(".nt-doc .bw").count(), 0);
       assert.deepEqual(await page.locator(".nt-doc pre[data-lang=zirma]").allTextContents(), ["widget: todos\nsize: main", `widget: doors\n- ${w.door} | https://leetcode.com/problemset\n- ${w.picture}.md`, `widget: note\npage: ${w.jots}`]);
       assert.deepEqual(await untidy(page), TIDY);
-      await page.locator(".bench-as").click();
+      await page.locator(".chip.bench-as").click();
       await desk.locator(".bw-todo").first().waitFor();
       assert.equal(file(w.bench).replace(/^---\n[\s\S]*?\n---\n/, ""), `\`\`\`zirma\nwidget: todos\nsize: main\n\`\`\`\n\n\`\`\`zirma\n${doorRows}\`\`\`\n\n\`\`\`zirma\nwidget: note\npage: ${w.jots}\n\`\`\`\n`);
 
-      // A door to a page opens it in the notes. The notes list the folder's pages, but not its cover: not in the
-      // tree, not under the folder's own page, not in Recent.
+      // A door to a page opens it in the folder (W2): the notes' own editor, on the goals page, with the folder's
+      // pages at the left and its workbench first among them, listed once.
       await desk.locator("button.bw-door").click();
-      await page.locator(".notes .nt-title").waitFor();
+      await page.locator(".notes[data-scope] .nt-title").waitFor();
       assert.equal(await page.locator(".notes .nt-title").inputValue(), w.picture);
+      const address = new URLSearchParams(new URL(page.url()).hash.slice(1));
+      assert.deepEqual([address.get("p"), address.get("item")], ["goal.home", `${goal.id}/p/${w.picture}`]);
       const names = async (selector) => (await page.locator(selector).allTextContents()).map((name) => name.trim());
       if (width > 900) {
         const tree = await names(".nt-side .nt-node-main");
-        assert.ok(tree.includes(w.picture) && tree.includes(w.jots) && !tree.includes(w.bench), tree.join(", "));
+        assert.deepEqual(tree.slice(0, 3), [w.all, w.name, w.bench], tree.join(", "));
+        assert.ok(tree.includes(w.picture) && tree.includes(w.jots) && tree.filter((name) => name === w.bench).length === 1, tree.join(", "));
       }
-      await page.goto(`${base}/#p=note.list&item=${encodeURIComponent(w.folder)}`);
-      await page.locator(".nt-kid").first().waitFor();
-      const kids = await names(".nt-kid");
-      assert.ok(kids.includes(w.jots) && !kids.includes(w.bench), kids.join(", "));
+      // The notes list nothing of the folder: not in Recent, not in the tree. A page of the notes' own is there.
       await page.goto(`${base}/#p=note.list`);
-      await page.locator(".nt-recent .nt-row-name").first().waitFor();
-      // A row says its folders before its name.
+      await page.locator(".nt-recent .nt-row-name", { hasText: w.loose }).waitFor();
       const recent = await names(".nt-recent .nt-row-name");
-      assert.ok(recent.some((name) => name.endsWith(w.jots)) && !recent.some((name) => name.endsWith(w.bench)), recent.join(", "));
+      assert.ok(!recent.some((name) => [w.jots, w.bench, w.picture].some((own) => name.endsWith(own))), recent.join(", "));
+      if (width > 900) {
+        const tree = await names(".nt-side .nt-node-main");
+        assert.ok(tree.includes(w.loose) && ![w.root, w.name, w.jots, w.bench].some((own) => tree.includes(own)), tree.join(", "));
+      }
       // Opened by its address all the same, it is the page it is written as, no desk; one line says whose workbench
       // it is, and leads back to it.
       await page.goto(`${base}/#p=note.list&item=${encodeURIComponent(`${w.folder}/${w.bench}`)}`);
@@ -217,8 +224,8 @@ for (const locale of ["zh", "en"]) {
       assert.equal(await page.locator(".nt-desk-of span").textContent(), w.deskOf);
       assert.deepEqual(await untidy(page), TIDY);
       await page.locator(".nt-desk-of button", { hasText: w.toDesk }).click();
-      await page.locator(".goals .nt-doc[data-bench] .bw-todo").first().waitFor();
-      assert.equal(await page.locator(".goals .bw-door").count(), 2);
+      await page.locator(".notes[data-scope] .nt-doc[data-bench] .bw-todo").first().waitFor();
+      assert.equal(await page.locator(".notes[data-scope] .bw-door").count(), 2);
       assert.deepEqual(broke, []);
     });
   }

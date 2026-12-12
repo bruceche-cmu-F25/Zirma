@@ -50,6 +50,11 @@ These parts were written for Zirma, but their shape follows [pi-web](https://git
   (`packages/ui/src/conversation/Conversation.tsx`, `packages/ui/src/styles.css`)
 - Keeping a conversation's session open between turns (`packages/engine-pi`)
 
+The folders of long-term things (`packages/ui/src/pages/goal/goals.css`, `Goals.tsx`: the name on the tab over a
+bare front, paper showing inside, the front leaning open, the paper dropping in as the folders come into view) take
+their look from the Folder component of [React Bits](https://reactbits.dev/components/folder) (MIT + Commons Clause
+License Condition v1.0, © 2026 David Haz). It was looked at as a reference; none of its code is in Zirma.
+
 ## Where Zirma came from
 
 Zirma grew out of pi-web-robin, its author's own fork of pi-web. The parts ported from Robin (the todo rules,

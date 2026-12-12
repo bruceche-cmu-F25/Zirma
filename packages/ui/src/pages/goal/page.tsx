@@ -1,8 +1,9 @@
 /** Goals in the workspace: how its view is named, summed up in a line, and drawn. */
 import { t } from "../../i18n/index.ts";
-import { snapshotOf } from "../../modules.ts";
+import { snapshotOf, thingPages } from "../../modules.ts";
 import { lazyPage } from "../../shell/lazyPage.tsx";
 import { modulePage } from "../../shell/page.ts";
+import { savedLinks } from "../note/page.tsx";
 import { registerWidget } from "../note/widgets/kinds.ts";
 
 // The Goals mode shares the notes' editor; it loads when the mode is first opened.
@@ -14,13 +15,19 @@ registerWidget("todos", { icon: "todo", name: "bench.todos", body: lazyPage(() =
 
 export const goalPages = [
   modulePage("goal", {
-    // The third workspace (docs/design/goals.md 4.13): its own sidebar (which goal, its pages, the steps at hand), and
-    // its own top (the goal's one line), so the page is bare and brings its side column.
+    // The third workspace (docs/design/workbench.md §3): the folders, and each folder open with its own side (its
+    // pages) and its own top, so the page is bare and brings its side column. The folders themselves (nothing named
+    // in the address, or the card for a new one) are a desk with the whole window to itself: no sidebar.
     key: "goal.home", get title() { return t("page.goals"); }, icon: "scope", k: "violet", group: "goals", bare: true, side: true,
+    whole: (item) => !item || item === "new",
     summary: (snapshot) => {
       const n = snapshot?.goals.length ?? 0;
       return n ? t("goals.sum", { n }) : t("goals.sum.none");
     },
-    render: ({ snapshot, item, go, side, state, areas }) => <Goals snapshot={snapshot} notes={snapshotOf(state, "note")} modules={state.modules} areas={areas} item={item} go={go} side={side} />,
+    // An open folder shows the notes' own page inside it, so it is handed what that page is.
+    render: ({ snapshot, item, go, side, state, areas }) => (
+      <Goals snapshot={snapshot} notes={snapshotOf(state, "note")} things={thingPages(state)} modules={state.modules} areas={areas} item={item} go={go} side={side}
+        todos={snapshotOf(state, "todo")?.todos} savedLinks={savedLinks(snapshotOf(state, "link"))} runs={state.runs} receipts={state.receipts} proposals={state.proposals} />
+    ),
   }),
 ];

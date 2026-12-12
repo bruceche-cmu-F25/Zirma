@@ -1,5 +1,7 @@
 /** The notes page's side: 「搜索或新建」, Recent, the user's pages as a tree, the pages Zirma keeps, and 「最近删除」
- * while the trash has something to put back. The user's pages can be dragged into place (notes.md 4.5). */
+ * while the trash has something to put back. The user's pages can be dragged into place (notes.md 4.5). Inside a
+ * long-term thing's folder (Notes' `scope`) it is that folder's side: the way out above, the workbench where Recent
+ * is, and the folder's pages as the tree. */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { NotePage } from "@zirma/module-notes/types";
@@ -147,8 +149,10 @@ function TreeMenu({ at, pages, go, onClose }: { at: { x: number; y: number }; pa
   );
 }
 
-export function NotesSide({ pages, yours, kept, at, open, marked, fresh, deleted, connect, drag, onOpen, onNew, onToggle, onDeleted, onLinks }: {
+export function NotesSide({ pages, yours, kept, at, open, marked, fresh, deleted, scope, connect, drag, onOpen, onNew, onToggle, onDeleted, onLinks }: {
   pages: NotePage[]; yours: NotePage[]; kept: NotePage[]; at: string | null; open: ReadonlySet<string>; marked: ReadonlySet<string>;
+  /** One folder's side: the tree starts at `root`, under `head`. */
+  scope?: { root: string; head: ReactNode };
   fresh: string | null;
   /** How many pages the trash has to put back. */
   deleted: number;
@@ -167,6 +171,7 @@ export function NotesSide({ pages, yours, kept, at, open, marked, fresh, deleted
   const closeMenu = useCallback(() => setMenu(null), []);
   const together = connect.together;
   return <>
+    {scope?.head}
     <div className="nt-find">
       <label className="nt-find-field"><Icon name="search" />
         <input value={find} placeholder={t("notes.find")} aria-label={t("notes.find")} onChange={(event) => setFind(event.target.value)}
@@ -194,14 +199,14 @@ export function NotesSide({ pages, yours, kept, at, open, marked, fresh, deleted
       </div> : <>
         <div className="nt-node" data-current={!at || undefined}>
           <span className="nt-tw-space" />
-          <button type="button" className="nt-node-main" onClick={() => onOpen(null)}><Icon name="clock" /><span className="nt-name">{t("notes.recent")}</span></button>
+          <button type="button" className="nt-node-main" onClick={() => onOpen(null)}><Icon name={scope ? "desk" : "clock"} /><span className="nt-name">{t(scope ? "goals.view.desk" : "notes.recent")}</span></button>
         </div>
         {onLinks && <div className="nt-node">
           <span className="nt-tw-space" />
           <button type="button" className="nt-node-main" onClick={onLinks}><Icon name="link" /><span className="nt-name">{t("notes.links.import")}</span></button>
         </div>}
-        <div className="nt-label">{t("notes.yours")}</div>
-        {yours.length ? <Tree pages={yours} under={null} depth={0} at={at} open={open} marked={marked} chosen={connect.chosen} choosing={connect.choosing} onOpen={onOpen} onChoose={connect.choose} onToggle={onToggle} onAdd={(parent) => onNew(parent)}
+        <div className="nt-label">{t(scope ? "notes.pages" : "notes.yours")}</div>
+        {yours.length ? <Tree pages={yours} under={scope?.root ?? null} depth={0} at={at} open={open} marked={marked} chosen={connect.chosen} choosing={connect.choosing} onOpen={onOpen} onChoose={connect.choose} onToggle={onToggle} onAdd={(parent) => onNew(parent)}
           onMenu={together && ((id, x, y) => setMenu({ id, x, y }))} drag={drag} />
           : <p className="nt-hint">{t("notes.empty")}</p>}
         {/* Zirma's layer only once it has a page: an empty heading with a line explaining it is not something to read. */}

@@ -1,0 +1,70 @@
+/** The pages of long-term things are reached from the thing, not from the notes (docs/design/workbench.md §3; W2):
+ * which pages the notes' lists leave out, and where a page of a thing opens. */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import type { GoalSummary } from "@zirma/module-goals/types";
+import type { NotePage } from "@zirma/module-notes/types";
+import { coverPages, thingOf, thingPages } from "../src/modules.ts";
+
+const page = (id: string, file = true): NotePage => ({
+  id, title: id.split("/").pop()!, parent: id.includes("/") ? id.slice(0, id.lastIndexOf("/")) : null, file, zirma: false, icon: null, first: "", mtime: 0, created: 0,
+});
+const goal = (id: string, folder: string): GoalSummary => ({
+  id, name: folder.split("/").pop()!, folder, sentence: "", deadline: null, pace: null, parts: 0, topics: 0, stages: [], state: "active", hue: "blue",
+});
+const state = (goals: GoalSummary[], pages: NotePage[]) => ({ modules: { goal: { goals, templates: { list: [], custom: false } }, note: { pages } } });
+const GOALS = [goal("g1", "目标/求职"), goal("g2", "目标/LeetCode")];
+
+test("the notes leave out every page of a thing's folder, and the category that only holds things", () => {
+  const pages = [
+    page("目标", false), page("目标/求职", false), page("目标/求职/工作台"), page("目标/求职/计划"), page("目标/求职/资料", false), page("目标/求职/资料/面经"),
+    page("目标/LeetCode", false), page("目标/LeetCode/题目表"), page("读书笔记"), page("手冲", false), page("手冲/工作台"),
+  ];
+  const app = state(GOALS, pages);
+  const things = thingPages(app);
+  assert.deepEqual([...things.hidden].sort(), ["目标", "目标/LeetCode", "目标/LeetCode/题目表", "目标/求职", "目标/求职/工作台", "目标/求职/计划", "目标/求职/资料", "目标/求职/资料/面经"].sort());
+  // What is left is the notes' own: a page of that name elsewhere is a page like any other.
+  assert.deepEqual(pages.filter((one) => !things.hidden.has(one.id)).map((one) => one.id), ["读书笔记", "手冲", "手冲/工作台"]);
+  // The covers are the folders' workbenches alone; a search leaves only those out.
+  assert.deepEqual([...things.covers], ["目标/求职/工作台"]);
+  // Read once for the same pair of snapshots.
+  assert.equal(coverPages(app), things.covers);
+  assert.equal(thingPages(app), things);
+});
+
+test("the category stays listed while it holds something that is no thing's, or is a page itself", () => {
+  // A page put under 目标 by hand, in no thing's folder: the category is listed for it, the things in it are not.
+  const loose = thingPages(state(GOALS, [page("目标", false), page("目标/求职", false), page("目标/求职/计划"), page("目标/随手记")]));
+  assert.deepEqual([...loose.hidden].sort(), ["目标/求职", "目标/求职/计划"].sort());
+  // A folder there that no thing has (deleted from the list, kept on disk) is the notes' own too.
+  const kept = thingPages(state(GOALS, [page("目标", false), page("目标/求职", false), page("目标/旧的", false), page("目标/旧的/页")]));
+  assert.equal(kept.hidden.has("目标"), false);
+  // The category written as a page (目标.md) is a page of the user's.
+  const written = thingPages(state(GOALS, [page("目标"), page("目标/求职", false), page("目标/求职/计划")]));
+  assert.equal(written.hidden.has("目标"), false);
+  // A thing whose folder is at the top of the notes has no category to hide.
+  const top = thingPages(state([goal("g3", "跑步")], [page("跑步", false), page("跑步/计划"), page("读书笔记")]));
+  assert.deepEqual([...top.hidden].sort(), ["跑步", "跑步/计划"].sort());
+});
+
+test("with no things, or nothing sent yet, the notes list every page", () => {
+  const pages = [page("目标", false), page("目标/求职/计划")];
+  assert.equal(thingPages(state([], pages)).hidden.size, 0);
+  assert.equal(thingPages({ modules: { goal: { goals: GOALS } } }).hidden.size, 0);
+  assert.equal(thingPages(null).hidden.size, 0);
+});
+
+test("a page of a thing opens in the thing's place: its folder and its cover on the bench, any other as a page of the folder", () => {
+  const app = state(GOALS, []);
+  assert.deepEqual(thingOf(app, "目标/求职"), { id: "g1", name: "求职", item: "g1" });
+  assert.deepEqual(thingOf(app, "目标/求职/工作台"), { id: "g1", name: "求职", item: "g1" });
+  assert.deepEqual(thingOf(app, "目标/求职/计划"), { id: "g1", name: "求职", item: "g1/p/计划" });
+  assert.deepEqual(thingOf(app, "目标/求职/资料/面经"), { id: "g1", name: "求职", item: "g1/p/资料/面经" });
+  // A to-do on the page keeps its place in the address.
+  assert.equal(thingOf(app, "目标/LeetCode/题目表#t-7")?.item, "g2/p/题目表#t-7");
+  // A page made a moment ago, which no list has yet, is placed by its folder alone.
+  assert.equal(thingOf(app, "目标/LeetCode/刚建的一页")?.item, "g2/p/刚建的一页");
+  // The notes' own pages, the category, a folder whose name only starts the same: no thing's.
+  for (const own of ["读书笔记", "目标", "目标/求职的事", "手冲/工作台"]) assert.equal(thingOf(app, own), null, own);
+  assert.equal(thingOf(null, "目标/求职/计划"), null);
+});

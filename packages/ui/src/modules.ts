@@ -30,13 +30,60 @@ export function snapshotOf<K extends ModuleId>(state: { modules: Record<string, 
   return state?.modules[id] as ModuleSnapshots[K] | undefined;
 }
 
-/** The pages of the notes that are a long-term thing's workbench: the cover of a goal's folder (docs/design/
- * workbench.md §3, §4.1). It is used on the goal's own page, so lists of the notes' pages (the tree, Recent, what is
- * found by name, what a link offers) leave it out; the file stays in the folder. A page of that name anywhere else is
- * a page like any other. */
-export function coverPages(state: { modules: Record<string, unknown> } | null | undefined): ReadonlySet<string> {
-  const folders = new Set((snapshotOf(state, "goal")?.goals ?? []).map((goal) => goal.folder));
-  if (!folders.size) return NO_PAGES;
-  return new Set((snapshotOf(state, "note")?.pages ?? []).filter((page) => page.parent !== null && folders.has(page.parent) && isBenchName(page.title)).map((page) => page.id));
+/** Where the pages of long-term things are (docs/design/workbench.md §3; W2). Each goal keeps one folder of the
+ * notes; its pages are reached from that thing's own place, so the Notes page leaves them out of its lists (the
+ * tree, 「最近」, the pages under a page). The files stay where they are, ⌘K still finds them and links still lead to
+ * them. This is the one place that says which pages those are. */
+export interface ThingPages {
+  /** What the Notes page does not list: each thing's folder and every page in it, and the category above them
+   * (目标 / Goals) while nothing else is in it: a page the user keeps there themselves stays listed, under it. */
+  hidden: ReadonlySet<string>;
+  /** The covers among them: each folder's workbench (§4.1), which no list of pages shows, a search included. A
+   * page of that name anywhere else is a page like any other. */
+  covers: ReadonlySet<string>;
 }
+
+type AppState = { modules: Record<string, unknown> } | null | undefined;
 const NO_PAGES: ReadonlySet<string> = new Set();
+const NO_THINGS: ThingPages = { hidden: NO_PAGES, covers: NO_PAGES };
+/** Read once for each pair of snapshots the home node sends: a page draws many times between two of them. */
+const thingsOf = new WeakMap<object, { goals: object; things: ThingPages }>();
+
+export function thingPages(state: AppState): ThingPages {
+  const goals = snapshotOf(state, "goal"), notes = snapshotOf(state, "note");
+  if (!goals?.goals.length || !notes) return NO_THINGS;
+  const known = thingsOf.get(notes);
+  if (known?.goals === goals) return known.things;
+  const folders = goals.goals.map((goal) => goal.folder);
+  const inside = (id: string) => folders.some((folder) => id === folder || id.startsWith(`${folder}/`));
+  const hidden = new Set<string>(), covers = new Set<string>();
+  for (const page of notes.pages) {
+    if (!inside(page.id)) continue;
+    hidden.add(page.id);
+    if (page.parent !== null && folders.includes(page.parent) && isBenchName(page.title)) covers.add(page.id);
+  }
+  // The category the folders are in is only their holder: hidden with them unless it is a page itself or holds
+  // something that is not a thing's.
+  for (const root of new Set(folders.flatMap((folder) => (folder.includes("/") ? [folder.slice(0, folder.lastIndexOf("/"))] : [])))) {
+    const own = notes.pages.find((page) => page.id === root);
+    if (own && !own.file && !notes.pages.some((page) => page.id.startsWith(`${root}/`) && !hidden.has(page.id))) hidden.add(root);
+  }
+  const things = { hidden, covers };
+  thingsOf.set(notes, { goals, things });
+  return things;
+}
+
+/** The covers alone, for what offers pages by name (the ask bar, ⌘K). */
+export const coverPages = (state: AppState): ReadonlySet<string> => thingPages(state).covers;
+
+/** The long-term thing a page of the notes is in, and the page's address in that thing's place (the goals page's
+ * item: the thing alone for its folder or its cover, `<thing>/p/<the page within the folder>` otherwise). Told by the
+ * folder alone, so a page made a moment ago, which no list has yet, is placed too. Null for a page of the notes' own.
+ * `page` may end in `#<a to-do on the page>`, which the address keeps. */
+export function thingOf(state: AppState, page: string): { id: string; name: string; item: string } | null {
+  const hash = page.indexOf("#"), id = hash === -1 ? page : page.slice(0, hash);
+  const goal = (snapshotOf(state, "goal")?.goals ?? []).find((one) => id === one.folder || id.startsWith(`${one.folder}/`));
+  if (!goal) return null;
+  const within = id.slice(goal.folder.length + 1);
+  return { id: goal.id, name: goal.name, item: !within || isBenchName(within) ? goal.id : `${goal.id}/p/${within}${hash === -1 ? "" : page.slice(hash)}` };
+}

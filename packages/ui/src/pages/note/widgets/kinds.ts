@@ -11,10 +11,16 @@ export interface WidgetProps {
   widget: Widget;
   /** It is the bench's main component. */
   main: boolean;
+  /** The bench is being arranged (docs/design/workbench.md §4.3). */
+  arranging: boolean;
   change(next: Widget): void;
 }
 
-export interface WidgetKind { icon: IconName; name: Key; body: ComponentType<WidgetProps> }
+export interface WidgetKind {
+  icon: IconName; name: Key; body: ComponentType<WidgetProps>;
+  /** Its body has something to do while the bench is arranged (a door is changed then); any other is only looked at. */
+  arranged?: boolean;
+}
 
 const KINDS = new Map<string, WidgetKind>();
 
@@ -24,3 +30,6 @@ export function registerWidget(name: string, kind: WidgetKind): void {
 }
 
 export const widgetKind = (name: string): WidgetKind | undefined => KINDS.get(name);
+
+/** Every component this version draws, in the order they were named: what can be put on a bench. */
+export const widgetKinds = (): Array<[name: string, kind: WidgetKind]> => [...KINDS];
