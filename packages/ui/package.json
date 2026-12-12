@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "description": "The interface every device opens: conversation, todos, runs, notices.",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
