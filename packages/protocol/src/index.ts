@@ -147,6 +147,9 @@ export interface ViewContext {
   selection?: { id: string; title?: string; text?: string; action?: "explain" | "translate"; to?: "zh" | "en" };
   /** What is open on the page, when it shows one thing among many (a note): what "this page" means in the question. */
   open?: { id: string; title?: string };
+  /** The module whose things the ids here name, when the page shows another module's things (Goals shows pages of the
+   * notes: `note`). Left out, they are the view's own module's. */
+  things?: string;
   /** Said out loud (quick talk): a transcript, and the reply is read aloud. `view` is `core.voice` when asked from no page. */
   spoken?: true;
   /** The pages a conversation is about (规整): given with its first message, kept for the rest of it. At most 200. */

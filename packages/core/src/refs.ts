@@ -27,6 +27,9 @@ const moduleOfView = (view: string): string | null => {
   const module = view.slice(0, view.indexOf("."));
   return MODULE.test(module) ? module : null;
 };
+/** The module whose things a context's ids name: the one it says (`things`, a page showing another module's things),
+ * else its view's. */
+const moduleOfThings = (context: ViewContext): string | null => (context.things && MODULE.test(context.things) ? context.things : moduleOfView(context.view));
 
 function put(db: DatabaseSync, conversationId: string, ref: string, how: RefHow, now: number): void {
   db.prepare(`INSERT INTO core_conversation_refs (conversation_id, ref, how, at) VALUES (?, ?, ?, ?)
@@ -39,7 +42,7 @@ function put(db: DatabaseSync, conversationId: string, ref: string, how: RefHow,
  * transaction that records the run. */
 export function recordAskedRefs(db: DatabaseSync, conversationId: string, context: ViewContext | null, now: number): void {
   if (!context) return;
-  const module = moduleOfView(context.view);
+  const module = moduleOfThings(context);
   if (!module) return;
   if (context.open) {
     const ref = refOf(module, context.open.id);
