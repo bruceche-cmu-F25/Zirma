@@ -86,7 +86,10 @@ export function useTalk({ state, route, view, pageKey, arrangement, frame, openT
   const pick = usePagePicking({ selected: selected ?? null, scope: selectedScope, pageKey, onCleared: startOver });
   // What a message carries: the pages picked, when there are some to name.
   const asked = useMemo(() => (pick.scope ? { ...(context ?? { view: "note.list" }), scope: pick.scope } : context), [context, pick.scope]);
-  const onPage = usePageTalks({ context, conversations, selected, select, open: openConversation, isScoped });
+  /** The conversation the last question asked from here went to (usePageTalks holds it before any list has it). */
+  const askedIn = useRef<string | null>(null);
+  const justAsked = useCallback((id: string) => askedIn.current === id, []);
+  const onPage = usePageTalks({ context, conversations, selected, select, open: openConversation, isScoped, justAsked });
   /** The open conversation a question goes on with, if any: the page's own for longer (PAGE_CONTINUE_MS). */
   const goesOn = useCallback((conversation: Conversation | undefined) => {
     const ours = !!conversation && onPage.list.some((one) => one.id === conversation.id);
@@ -98,6 +101,7 @@ export function useTalk({ state, route, view, pageKey, arrangement, frame, openT
     const target = pick.picked.length && pick.started ? selected : goesOn(conversations.find((conversation) => conversation.id === selected));
     // A question about some pages is a conversation to go on with at length: it shows in the panel, as 规整 did.
     const submit = () => api.submit(text, target ?? undefined, asked, attachments).then(({ run }) => {
+      askedIn.current = run.conversationId;
       if (run.conversationId !== selected) go({ selected: run.conversationId });
       if (asked?.scope) showZirma();
     });
@@ -122,9 +126,18 @@ export function useTalk({ state, route, view, pageKey, arrangement, frame, openT
   }, [ask, phone, solo, barHere, showZirma, setAsking, tell]);
 
   const [about, setAbout] = useState<About | null>(null);
-  const [shown, setShown] = useState<ReadonlySet<string>>(() => new Set());
-  useEffect(() => { setAbout(null); setShown(new Set()); }, [pageKey]);
-  const show = useCallback((ids: readonly string[]) => setShown((was) => (ids.length === was.size && ids.every((id) => was.has(id)) ? was : new Set(ids))), []);
+  // A page may have several parts that each show answers themselves (the two sheets of a desk): each part's turns
+  // stand until that part says otherwise, so one part saying "none of mine" does not bring up the card for another's.
+  const [shownBy, setShownBy] = useState<ReadonlyMap<string, readonly string[]>>(() => new Map());
+  useEffect(() => { setAbout(null); setShownBy(new Map()); }, [pageKey]);
+  const show = useCallback((ids: readonly string[], by = "") => setShownBy((was) => {
+    const had = was.get(by) ?? [];
+    if (ids.length === had.length && ids.every((id, at) => id === had[at])) return was;
+    const next = new Map(was);
+    if (ids.length) next.set(by, [...ids]); else next.delete(by);
+    return next;
+  }), []);
+  const shown = useMemo<ReadonlySet<string>>(() => new Set([...shownBy.values()].flat()), [shownBy]);
   const attach = useCallback((next: About | null, how?: { show?: boolean }) => {
     setAbout(next);
     // The bar is where the words are written.
@@ -135,6 +148,7 @@ export function useTalk({ state, route, view, pageKey, arrangement, frame, openT
     const open = conversations.find((conversation) => conversation.id === selected);
     const target = how?.conversation !== undefined ? how.conversation : open && !open.busy && !open.attention ? goesOn(open) : null;
     const { run } = await api.submit(goal, target ?? undefined, context ? { ...context, selection: picked } : undefined);
+    askedIn.current = run.conversationId;
     if (run.conversationId !== selected) go({ selected: run.conversationId });
     return run.id;
   }, [conversations, selected, go, context, goesOn]);
@@ -146,6 +160,7 @@ export function useTalk({ state, route, view, pageKey, arrangement, frame, openT
   /** A question about some pages the user chose: its own conversation, shown in the panel. */
   const talkAbout = useCallback(async (goal: string, how: { conversation: string | null; scope: Scope }) => {
     const { run } = await api.submit(goal, how.conversation ?? undefined, { ...(context ?? { view: "note.list" }), scope: how.scope });
+    askedIn.current = run.conversationId;
     go({ selected: run.conversationId });
     showZirma();
     return run.conversationId;
