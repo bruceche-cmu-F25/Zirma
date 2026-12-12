@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "description": "Todo module: a personal task list. Moved from Robin's todo domain.",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
