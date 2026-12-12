@@ -11,7 +11,9 @@ const MODE_ICON: Record<Mode, IconName> = { daily: "layers", dev: "code", goals:
 export interface TopbarProps {
   pageHistory: ReactElement;
   navOpen: boolean;
-  onNav(): void;
+  /** Folds the sidebar away and brings it back. Absent while the page has the whole window (PageDef.whole): there
+   * is no sidebar then, so no button for it, and the switch stands alone. */
+  onNav?: () => void;
   mode: Mode;
   /** The workspaces this device can switch between, in order (daily, Code, Goals). */
   modes: readonly Mode[];
@@ -30,7 +32,8 @@ export interface TopbarProps {
  * The bar across the top of the window, in two parts divided by the line that runs on down the sidebar's edge.
  * The lead is as wide as the sidebar under it: in the Mac app the window buttons, then the sidebar button, and the
  * switch between the daily workspace, Code and Goals at its right end. The switch belongs with the sidebar it changes, so
- * it goes away with it: while the sidebar is folded the lead is only the sidebar button. The rest is the page's: its name and its facts,
+ * it goes away with it: while the sidebar is folded the lead is only the sidebar button. (A page that has the whole
+ * window has no sidebar to fold: there the lead is only the switch, the way to the other workspaces.) The rest is the page's: its name and its facts,
  * so the page under the bar starts with its contents; at the far right, one gear: Settings, with light/dark and the
  * language in the small menu it opens, since those change a few times a year.
  * The bar drags the window.
@@ -40,10 +43,12 @@ export function Topbar({ pageHistory, navOpen, onNav, mode, modes, onMode, onLan
   return (
     <header className="topbar">
       <div className="topbar-lead">
-        <button type="button" className="icon-btn" onClick={onNav} aria-label={fold} aria-pressed={navOpen} title={`${fold} (${MOD}\\)`}>
-          <Icon name="rail" />
-        </button>
-        {onMode && navOpen && (
+        {onNav && (
+          <button type="button" className="icon-btn" onClick={onNav} aria-label={fold} aria-pressed={navOpen} title={`${fold} (${MOD}\\)`}>
+            <Icon name="rail" />
+          </button>
+        )}
+        {onMode && (navOpen || !onNav) && (
           <div className="mode-switch" role="group" aria-label={t("top.mode")}>
             {modes.map((id) => (
               <button type="button" key={id} aria-pressed={mode === id} aria-label={t(`top.${id}`)} title={t(`top.${id}`)} onClick={() => onMode(id)}>

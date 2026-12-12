@@ -114,7 +114,39 @@ button.bw-title { cursor: pointer; }
   .bw[data-size="main"] > .bw-body { min-height: 0; }
 }
 
-/* 「原文」, over a goal's desk: a chip, as the controls over the Todos page are (styles.css .chip). */
+/* A component taken off the bench stays in the page, not drawn (§4.3). */
+.nt-doc[data-bench] > [data-place="off"] { display: none; }
+
+/* ── Arranging the bench (§4.3): each head shows what can be done to its component; under the bench, what can be put on ── */
+.bw[data-arranging] { outline: 1px dashed var(--line); outline-offset: -1px; box-shadow: none; }
+.bw[data-arranging] > .bw-body[inert] { opacity: .55; }
+.bw-grip { flex: none; display: grid; place-items: center; width: 20px; height: 26px; margin-left: -6px; border-radius: 6px; color: var(--muted); cursor: grab; }
+@media (hover: hover) { .bw-grip:hover { background: var(--wash); color: var(--ink); } }
+.bw .bw-head .bw-grip svg { width: 14px; height: 14px; }
+.bw-tools { flex: none; display: flex; align-items: center; gap: 2px; }
+.bw-tool { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 8px; color: var(--muted); }
+@media (hover: hover) { .bw-tool:hover:not(:disabled) { background: var(--wash); color: var(--ink); } }
+.bw-tool:disabled { opacity: .35; }
+.bw .bw-head .bw-tool svg { width: 14px; height: 14px; }
+.bw-tag { flex: none; padding: 0 8px; color: var(--muted); font-size: .75rem; white-space: nowrap; }
+/* Where a component held by its handle would land: before or after a small one, or in the main one's place. */
+.bw[data-drop="before"] { box-shadow: 0 -3px 0 0 var(--alf); }
+.bw[data-drop="after"] { box-shadow: 0 3px 0 0 var(--alf); }
+.bw[data-drop="main"] { outline: 2px solid var(--alf); }
+/* Too narrow for the handle and every button beside the name: the handle goes (the arrows do the same). */
+@container widget (max-width: 250px) { .bw-grip { display: none; } }
+
+.bench-tray { position: sticky; bottom: 12px; z-index: 3; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 4px; padding: 10px 12px; border-radius: 14px; background: var(--raise); box-shadow: var(--shadow), inset 0 0 0 1px var(--line-soft); }
+.bench-tray-label { flex: none; margin-right: 4px; color: var(--muted); font-size: .75rem; font-weight: 500; }
+.bench-tray .chip { flex: none; }
+/* A narrow page has no room for a row that floats over the bench: it is the bench's last row. */
+@container page (max-width: 640px) { .bench-tray { position: static; box-shadow: inset 0 0 0 1px var(--line-soft); } }
+
+/* A door being changed: its card's foot starts with taking it away. */
+.bw-foot-first { margin-right: auto; color: var(--muted); }
+@media (hover: hover) { .bw-foot-first:hover { color: var(--now); } }
+
+/* 「原文」 and the others over a thing's workbench: chips, as the controls over the Todos page are (styles.css .chip). */
 .chip.bench-as { flex: none; }
 .chip.bench-as svg { width: 14px; height: 14px; }
 .chip.bench-as[aria-pressed="true"] { background: var(--wash); color: var(--ink); }

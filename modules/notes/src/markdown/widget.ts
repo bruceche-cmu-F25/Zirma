@@ -12,7 +12,9 @@
  * it changed.
  *
  * A page named 工作台 (Workbench) is a folder's cover (§4): its components are laid out in three places, one strip,
- * one main component, a column of small ones, by the order they have in the page (§4.2). Nothing here draws. */
+ * one main component, a column of small ones, by the order they have in the page (§4.2). Arranging the bench (§4.3)
+ * is changing that page: `arrangeBench` says what the page's blocks become. A component taken off that holds rows of
+ * its own (doors) stays in the page with `hidden: yes`, so put back it has everything in it. Nothing here draws. */
 import type { Block } from "./model.ts";
 
 export const WIDGET_LANG = "zirma";
@@ -29,10 +31,13 @@ export interface Widget {
   kind: string;
   /** Where it asks to be: `size: main`, `size: strip`; small when it says neither. */
   size: WidgetSize;
+  /** Taken off the bench and kept in the page (`hidden: yes`): not laid out, and offered to be put back. */
+  hidden: boolean;
   lines: readonly Line[];
 }
 
 const PROP = /^([A-Za-z][\w-]*)\s*[:：]\s*(.*)$/;
+const YES = /^(yes|true|on|1)$/i;
 const ROW = /^[-*]\s+(.*)$/;
 
 /** The component a `zirma` block's text is, or null when it does not say `widget: <name>` before anything else. */
@@ -47,7 +52,7 @@ export function readWidget(text: string): Widget | null {
   const first = lines.find((line) => line.t !== "other" || line.text.trim());
   if (first?.t !== "prop" || first.key !== "widget" || !/^[a-z][\w-]*$/i.test(first.value)) return null;
   const said = propOf({ lines }, "size")?.toLowerCase();
-  return { kind: first.value.toLowerCase(), size: said === "main" || said === "strip" ? said : "small", lines };
+  return { kind: first.value.toLowerCase(), size: said === "main" || said === "strip" ? said : "small", hidden: YES.test(propOf({ lines }, "hidden") ?? ""), lines };
 }
 
 /** The component a page's block is, or null: only a code block whose language is `zirma` can be one. */
@@ -86,6 +91,22 @@ export function withRows(widget: Widget, rows: readonly string[]): Widget {
   return { ...widget, lines: [...rest.slice(0, at), ...made, ...rest.slice(at)] };
 }
 
+/** The component with one setting changed, or taken out (null). A new setting goes after the last one it has, before
+ * its rows; every other line stays where it was. Its name (`widget`) is not a setting to change. */
+export function withProp(widget: Widget, key: string, value: string | null): Widget {
+  const name = key.toLowerCase();
+  if (name === "widget") return widget;
+  const at = widget.lines.findIndex((line) => line.t === "prop" && line.key === name);
+  let lines: Line[];
+  if (value === null) lines = widget.lines.filter((line) => !(line.t === "prop" && line.key === name));
+  else if (at !== -1) lines = widget.lines.map((line, index) => (index === at ? { t: "prop", key: name, value } : line));
+  else {
+    const last = widget.lines.findLastIndex((line) => line.t === "prop");
+    lines = [...widget.lines.slice(0, last + 1), { t: "prop", key: name, value }, ...widget.lines.slice(last + 1)];
+  }
+  return readWidget(writeWidget({ lines })) ?? widget;
+}
+
 /** The text of a new component's block. */
 export function newWidget(kind: string, options: { size?: WidgetSize; props?: Readonly<Record<string, string>>; rows?: readonly string[] } = {}): string {
   const lines: Line[] = [{ t: "prop", key: "widget", value: kind }];
@@ -110,7 +131,9 @@ export type Place =
   | { at: "words" }
   | { at: "strip" } | { at: "main" }
   /** One of the column: `nth` from 0; `folded` past the first SMALL_SHOWN. */
-  | { at: "small"; nth: number; folded: boolean };
+  | { at: "small"; nth: number; folded: boolean }
+  /** A component taken off the bench and kept in the page: not drawn. */
+  | { at: "off" };
 
 export interface BenchLayout {
   /** Where each of the page's blocks goes, in the page's order. */
@@ -123,20 +146,105 @@ export interface BenchLayout {
 
 /** Where each block of a cover page goes. The strip is the first component that asks for it; the main one is the
  * first that asks for it, else the first that is not the strip; every other component is small, in the page's order.
- * `widgets[i]` is block i's component, null for a block that is not one. */
-export function layoutBench(widgets: ReadonlyArray<Pick<Widget, "size"> | null>): BenchLayout {
-  const strip = widgets.findIndex((widget) => widget?.size === "strip");
-  const asked = widgets.findIndex((widget) => widget?.size === "main");
-  const main = asked !== -1 ? asked : widgets.findIndex((widget, index) => widget !== null && index !== strip);
+ * One taken off (`hidden`) has no place. `widgets[i]` is block i's component, null for a block that is not one. */
+export function layoutBench(widgets: ReadonlyArray<(Pick<Widget, "size"> & { hidden?: boolean }) | null>): BenchLayout {
+  const on = (widget: (typeof widgets)[number]): widget is NonNullable<(typeof widgets)[number]> => widget !== null && !widget.hidden;
+  const strip = widgets.findIndex((widget) => on(widget) && widget.size === "strip");
+  const asked = widgets.findIndex((widget) => on(widget) && widget.size === "main");
+  const main = asked !== -1 ? asked : widgets.findIndex((widget, index) => on(widget) && index !== strip);
   const small: number[] = [];
   const places = widgets.map((widget, index): Place => {
     if (!widget) return { at: "words" };
+    if (widget.hidden) return { at: "off" };
     if (index === strip) return { at: "strip" };
     if (index === main) return { at: "main" };
     small.push(index);
     return { at: "small", nth: small.length - 1, folded: small.length > SMALL_SHOWN };
   });
   return { places, strip: strip === -1 ? null : strip, main: main === -1 ? null : main, small };
+}
+
+/* ── Arranging the bench (§4.3): what the page's blocks become ── */
+
+/** One change made by hand to a bench. `at` is a block of the page, by its place in it. */
+export type BenchAct =
+  /** This component is the main one; the one that was is small. */
+  | { do: "main"; at: number }
+  /** Taken off. What it reads stays in the folder; its own rows and settings stay in the page, hidden. */
+  | { do: "off"; at: number }
+  /** A hidden one put back, as a small component. */
+  | { do: "back"; at: number }
+  /** A new component, after the others. */
+  | { do: "add"; text: string }
+  /** One place up or down among the small ones. */
+  | { do: "step"; at: number; by: -1 | 1 }
+  /** Put before another block (dragged there); `before` null: after the last. */
+  | { do: "put"; at: number; before: number | null };
+
+/** A block of the page after a change: one it had (`from`, with other words when `text` is given), or a new one. */
+export type BenchBlock = { from: number; text?: string } | { from: null; text: string };
+
+/** Whether a component says anything of its own: a row, or a setting besides where it is on the bench. */
+const ownLines = (widget: Widget) => widget.lines.some((line) => line.t === "row" || (line.t === "prop" && !["widget", "size", "hidden"].includes(line.key)));
+
+const laidOut = (widgets: ReadonlyArray<Widget | null>) => widgets.flatMap((widget, index) => (widget && !widget.hidden ? [index] : []));
+
+/** The page's blocks after a change to its bench, in their new order; null when the change is none (a step past the
+ * end, the main one made main) or would leave the bench with nothing on it. Blocks that are not components (the
+ * page's own words) keep their places. `widgets[i]` is block i's component, null for a block that is not one. */
+export function arrangeBench(widgets: ReadonlyArray<Widget | null>, act: BenchAct): BenchBlock[] | null {
+  const same = widgets.map((_, from): BenchBlock => ({ from }));
+  if (act.do === "add") return readWidget(act.text) ? [...same, { from: null, text: act.text }] : null;
+  const widget = widgets[act.at];
+  if (!widget) return null;
+  const layout = layoutBench(widgets);
+  const moved = (to: number | null): BenchBlock[] | null => {
+    // Before itself, or before the block already after it: where it is.
+    if (to === act.at || to === act.at + 1 || (to === null && act.at === widgets.length - 1)) return null;
+    const rest = same.filter((block) => block.from !== act.at);
+    const index = to === null ? rest.length : rest.findIndex((block) => block.from === to);
+    return index === -1 ? null : [...rest.slice(0, index), { from: act.at }, ...rest.slice(index)];
+  };
+  switch (act.do) {
+    case "main": {
+      if (widget.hidden || layout.main === act.at) return null;
+      return same.map((block): BenchBlock => {
+        const one = widgets[block.from!];
+        if (block.from === act.at) return { from: act.at, text: writeWidget(withProp(widget, "size", "main")) };
+        // Another that asked to be the main one no longer does.
+        return one && one.size === "main" ? { from: block.from!, text: writeWidget(withProp(one, "size", null)) } : block;
+      });
+    }
+    case "off": {
+      if (widget.hidden || laidOut(widgets).length <= 1) return null;
+      // What it says of its own (a door's address, the page a note goes to) is nowhere else: the block stays, off the
+      // bench, a small one when put back. One that says nothing but its name is gone from the page.
+      if (ownLines(widget)) return same.map((block): BenchBlock => (block.from === act.at ? { from: act.at, text: writeWidget(withProp(withProp(widget, "size", null), "hidden", "yes")) } : block));
+      return same.filter((block) => block.from !== act.at);
+    }
+    case "back":
+      return widget.hidden ? same.map((block): BenchBlock => (block.from === act.at ? { from: act.at, text: writeWidget(withProp(widget, "hidden", null)) } : block)) : null;
+    case "step": {
+      const nth = layout.small.indexOf(act.at), other = layout.small[nth + act.by];
+      if (nth === -1 || other === undefined) return null;
+      // Up: before the one above. Down: after the one below, which is before whatever follows that.
+      return moved(act.by === -1 ? other : other + 1 < widgets.length ? other + 1 : null);
+    }
+    case "put":
+      return widget.hidden ? null : moved(act.before);
+  }
+}
+
+/** The arrangement of a bench, without what is on it (§7 "存成模板"): each component laid out, by its name, its place
+ * and its settings, in order; rows (a door's address) and the page's own words are left out. */
+export function benchShape(widgets: ReadonlyArray<Widget | null>): string {
+  const layout = layoutBench(widgets);
+  return benchText(widgets.flatMap((widget, index) => {
+    if (!widget || widget.hidden) return [];
+    const props = Object.fromEntries(widget.lines.flatMap((line) => (line.t === "prop" && !["widget", "size", "hidden"].includes(line.key) ? [[line.key, line.value] as const] : [])));
+    const place = layout.places[index].at;
+    return [newWidget(widget.kind, { size: place === "main" || place === "strip" ? place : "small", props })];
+  }));
 }
 
 /* ── Doors (§5.3): one row each, `name | where` ── */

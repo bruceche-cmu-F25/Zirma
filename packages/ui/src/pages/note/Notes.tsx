@@ -3,7 +3,7 @@
  * file name), its words written as they look, the pages under it and the pages that mention it. Every page has a
  * history, and a change in it can be taken back. A file changed elsewhere is never written over: the page asks. */
 import { ASSISTANT_ACTOR } from "@zirma/protocol";
-import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { CoreEvent, Proposal, Run } from "@zirma/protocol";
 import type { BatchState, HistoryEntry, NoteOp, NotePage, NotesSnapshot, PageDetail, PageMark, Suggestion, TidyStart, TidyState, UndoBatchAnswer } from "@zirma/module-notes/types";
@@ -66,15 +66,35 @@ const RECENT_BATCH = 80;
 /** At most this many files dropped on Recent become pages at once (a folder of hundreds is not meant to be). */
 const DROP_MAX = 40;
 
-export function Notes({ snapshot, item: asked, go, side, head, todos, covers, deskOf, runs, receipts, proposals, line, savedLinks }: {
+/** The notes shown inside one folder: a long-term thing's (docs/design/workbench.md §3). The same page, the same
+ * editor, history and tree; only the folder's own pages are listed, its cover stands where Recent does, and a new
+ * page is made in the folder. */
+export interface NotesScope {
+  /** The folder: the tree's top. */
+  root: string;
+  /** The thing's name: the first step of the path above a page. */
+  name: string;
+  /** What stands where Recent does: the folder's cover, its workbench. */
+  home: ReactNode;
+  /** Above the tree: the way out of the folder, and whose it is. */
+  head: ReactNode;
+}
+
+export function Notes({ snapshot, item: asked, go, side, head, todos, hidden, covers, thingOf, things, scope, runs, receipts, proposals, line, savedLinks }: {
   snapshot: NotesSnapshot | undefined; item: string | null; go(page: string, item?: string): void; side?: HTMLElement | null;
   /** On a phone, the page's head: the row of buttons goes there (PageProps.head). */
   head?: PageHeadSlots | null;
-  /** The pages that are a long-term thing's workbench (modules.ts `coverPages`): used on that thing's own page, so
-   * not listed here (the tree, Recent, the pages under a page, what a link offers). One opened all the same (from a
-   * link) is the page it is written as, and says whose workbench it is and the way there (`deskOf`, by its folder). */
+  /** The pages that are in a long-term thing's folder (modules.ts `thingPages`): reached from that thing's own
+   * place, so not listed here (the tree, Recent, the pages under a page). A link may still name one. One opened here
+   * all the same (by its address) is the page it is written as, and says whose it is and the way there (`thingOf`). */
+  hidden?: ReadonlySet<string>;
+  /** The covers among them: each thing's workbench, which a link does not offer either. */
   covers?: ReadonlySet<string>;
-  deskOf?(folder: string): { name: string; open(): void } | null;
+  thingOf?(page: string): { name: string; open(): void } | null;
+  /** The long-term things a page can be put into (「放进这件事」), each by its folder; none without them. */
+  things?: ReadonlyArray<{ id: string; name: string; folder: string }>;
+  /** Shown inside one folder; absent on the notes' own page. */
+  scope?: NotesScope;
   /** The bar under the page: selected words are asked about there (notes-zirma.md 2.4). */
   line?: PageLine;
   /** Changes Zirma proposed from a conversation (`note_edit`): one to this page is shown where its words are. */
@@ -93,9 +113,16 @@ export function Notes({ snapshot, item: asked, go, side, head, todos, covers, de
   const op = useOpAnswer<NoteOp, OpAnswer>();
   const act = useAct();
   const pages = useMemo(() => snapshot?.pages ?? [], [snapshot?.pages]);
-  /** The pages the notes list: every page but the covers. `pages` stays all of them, for what is opened or linked. */
-  const coverIds = [...(covers ?? [])].join("\n");
-  const inLists = useMemo(() => { const out = new Set(coverIds ? coverIds.split("\n") : []); return out.size ? pages.filter((page) => !out.has(page.id)) : pages; }, [pages, coverIds]);
+  const root = scope?.root ?? null;
+  /** The pages listed: on the notes' own page, every page that is not a long-term thing's; inside a thing's folder,
+   * that folder's pages but its cover. `pages` stays all of them, for what is opened or linked. */
+  const inLists = useMemo(() => {
+    if (root !== null) return pages.filter((page) => page.id.startsWith(`${root}/`) && !covers?.has(page.id));
+    const out = hidden ?? covers;
+    return out?.size ? pages.filter((page) => !out.has(page.id)) : pages;
+  }, [pages, hidden, covers, root]);
+  /** The pages a link can name as it is typed: every page but the covers. */
+  const linkable = useMemo(() => (covers?.size ? pages.filter((page) => !covers.has(page.id)) : pages), [pages, covers]);
   const [recent, setRecent] = useState<{ library: string | undefined; count: number }>({ library: undefined, count: RECENT_BATCH });
   const libraryId = snapshot?.library.id;
   const recentLimit = recent.library === libraryId ? recent.count : RECENT_BATCH;
@@ -160,9 +187,9 @@ export function Notes({ snapshot, item: asked, go, side, head, todos, covers, de
 
   const page = at ? pages.find((one) => one.id === at) ?? null : null;
   const mtime = page?.mtime;
-  /** The open page is the cover of a long-term thing's folder (docs/design/workbench.md §4): its workbench is that
-   * thing's own page, one press from here. */
-  const desk = detail && detail.id === at && page?.parent && covers?.has(detail.id) ? deskOf?.(page.parent) ?? null : null;
+  /** The open page is in a long-term thing's folder (docs/design/workbench.md §3), opened here by its address: its
+   * place is that thing's, one press from here. */
+  const thing = !scope && detail && detail.id === at ? thingOf?.(detail.id) ?? null : null;
   const history = usePageHistory(at, mtime);
   // A drop shows its order at once; the page list from the home node takes over once it has it (put down while
   // rendering, so the order never flickers back).
@@ -170,7 +197,8 @@ export function Notes({ snapshot, item: asked, go, side, head, todos, covers, de
   if (placed && placed.ids.every((id, rank) => pages.find((one) => one.id === id)?.rank === rank)) setPlaced(null);
   const yours = inLists.filter((one) => !one.zirma)
     .map((one) => (placed && one.parent === placed.parent && placed.ids.includes(one.id) ? { ...one, rank: placed.ids.indexOf(one.id) } : one));
-  const kept = pages.filter((one) => one.zirma);
+  // Zirma's own layer is the notes': inside a thing's folder it is not listed.
+  const kept = root !== null ? [] : pages.filter((one) => one.zirma);
 
   // Zirma changed one of its pages: told once in a corner (keptNews.ts), with Look and Undo.
   const { news: keptNews, dismiss: dismissKept } = useKeptNews(snapshot, at);
@@ -226,7 +254,8 @@ export function Notes({ snapshot, item: asked, go, side, head, todos, covers, de
   // Pasting onto Recent, with the cursor nowhere: a new page at the top, with the words in it.
   const pasteOnRecent = useEffectEvent((text: string) => void pasteNew(text));
   useEffect(() => {
-    if (at) return;
+    // Not onto a thing's workbench: what is pasted there is a component's (its quick note).
+    if (at || root !== null) return;
     const onPaste = (event: ClipboardEvent) => {
       if (isEditable(event.target) || event.clipboardData?.files.length) return;
       const text = event.clipboardData?.getData("text/plain")?.trim();
@@ -236,7 +265,7 @@ export function Notes({ snapshot, item: asked, go, side, head, todos, covers, de
     };
     window.addEventListener("paste", onPaste);
     return () => window.removeEventListener("paste", onPaste);
-  }, [at]);
+  }, [at, root]);
 
   // A page the assistant made from what was said in the bar under this page: opened, unless words are being written
   // in another page right now (then it is only told).
@@ -338,8 +367,10 @@ export function Notes({ snapshot, item: asked, go, side, head, todos, covers, de
   };
 
   const madeHere = made;
-  const newPage = act(async (parent: string | null, text?: string, name?: string) => {
+  const newPage = act(async (under: string | null, text?: string, name?: string) => {
     await editor.current?.flush();
+    // Inside a thing's folder, a page made "at the top" is made in the folder.
+    const parent = under ?? root;
     const made = await op("note.create", { parent, title: name ?? t("notes.untitled") });
     if (!made.id) { tell.failed(refusal(made)); return; }
     if (!text) madeHere.current.add(made.id);
@@ -600,6 +631,29 @@ export function Notes({ snapshot, item: asked, go, side, head, todos, covers, de
     openNew(moved.id);
   });
 
+  /** 「放进这件事」 (workbench.md §3): the page, with the pages under it, goes into a long-term thing's folder, and the
+   * window goes with it; taken back from the line at the foot. */
+  const intoThing = act(async (to: { name: string; folder: string }) => {
+    if (!detail) return;
+    setMenu(null);
+    await editor.current?.flush();
+    const from = detail.id;
+    const moved = await op("note.move", { id: from, parent: to.folder });
+    if (!moved.id) { (moved.code === "exists" ? tell.say({ text: t("notes.renameExists") }) : tell.failed(refusal(moved))); return; }
+    const now = moved.id;
+    tell.say({
+      text: t("notes.thing.put", { name: to.name }),
+      undo: act(async () => {
+        const entries = await api.query<HistoryEntry[]>("note.history", { id: now });
+        const entry = entries.find((one) => one.kind === "rename" && !one.undone);
+        const back = entry ? await op("note.undo", { entry: entry.id }) : { ok: false, reason: "changed" };
+        if (back.ok === false) { tell.say({ text: t(undoWhy(back.reason)) }); return; }
+        go("note.list", from);
+      }),
+    });
+    openNew(now);
+  });
+
   const showMarkdown = act(async () => {
     if (!detail) return;
     setMenu(null);
@@ -723,14 +777,15 @@ export function Notes({ snapshot, item: asked, go, side, head, todos, covers, de
     end: () => { setHeld(null); setOver(null); },
   };
   const sideParts = (
-    <NotesSide pages={inLists} yours={yours} kept={kept} at={at} open={open} marked={marked} fresh={keptNews?.page ?? null} deleted={snapshot?.deleted ?? 0}
+    <NotesSide pages={inLists} yours={yours} kept={kept} at={at} open={open} marked={marked} fresh={keptNews?.page ?? null} deleted={scope ? 0 : snapshot?.deleted ?? 0}
+      scope={scope && { root: scope.root, head: scope.head }}
       connect={{
         bar: connect.bar, chosen: connect.chosen, choosing: connect.choosing, choose: line ? connect.choose : undefined,
         // 「和 Zirma 一起看」 on a right-clicked page: the pages being chosen with it, or it alone.
         together: line ? { pages: (id) => (connect.choosing ? [...new Set([...connect.chosen, id])] : [id]), go: connect.start } : undefined,
       }} drag={drag}
       onOpen={(id) => void openPage(id)} onNew={(parent, name) => void newPage(parent, undefined, name)} onToggle={toggle} onDeleted={() => setDeletedOpen(true)}
-      onLinks={savedLinks ? () => setLinkPick("pages") : undefined} />
+      onLinks={savedLinks && !scope ? () => setLinkPick("pages") : undefined} />
   );
   // An empty page of the user's: ways to start it (notes-agent.md §3.3b), until the first word, or while nothing else is
   // said at its top (a paste offered for tidying, a tidying under way).
@@ -776,11 +831,14 @@ export function Notes({ snapshot, item: asked, go, side, head, todos, covers, de
   // 规整's bar lives above the tree; where the tree is folded into a drawer (a phone, a narrow window), it is on the page
   // too, so 存成一页 and 结束 are where the conversation is going on.
   const connectHere = !side && connect.bar ? <div className="nt-connect-here nt-only-narrow">{connect.bar}</div> : null;
-  // Up top, only the pages above this one: the page's own name is its title just below.
-  const crumbs = at ? at.split("/").slice(0, -1) : [];
-  // One level up: the page this one is in, or Recent from a page at the top.
-  const above = at ? pageAbove(at) : null;
-  const backLabel = above ? t("notes.back", { to: above.split("/").pop()! }) : t("notes.backRecent");
+  // Up top, only the pages above this one: the page's own name is its title just below. Inside a thing's folder the
+  // path starts at the folder.
+  const base = root !== null ? root.split("/") : [];
+  const crumbs = at ? at.split("/").slice(base.length, -1) : [];
+  // One level up: the page this one is in, or Recent (inside a thing's folder, its workbench) from a page at the top.
+  const up = at ? pageAbove(at) : null;
+  const above = up === root ? null : up;
+  const backLabel = above ? t("notes.back", { to: above.split("/").pop()! }) : scope ? t("notes.backDesk") : t("notes.backRecent");
   const kids = page ? pagesUnder(inLists, page.id, order) : [];
   // The previous and next page beside this one, at its foot, so a series reads one page after another.
   const { previous, next } = page ? besideOf(inLists, page, order) : { previous: null, next: null };
@@ -792,16 +850,17 @@ export function Notes({ snapshot, item: asked, go, side, head, todos, covers, de
   const backButton = at && <button type="button" className="nt-ib nt-back" onClick={() => void openPage(above)} aria-label={backLabel} title={backLabel}><Icon name="up" /></button>;
   const crumbsRow = (
     <div className="nt-crumbs">
+      {scope && at && <span className="nt-crumb"><button type="button" onClick={() => void openPage(null)}><Icon name="desk" /><span>{scope.name}</span></button></span>}
       {crumbs.map((part, i) => {
-        const id = crumbs.slice(0, i + 1).join("/");
+        const id = [...base, ...crumbs.slice(0, i + 1)].join("/");
         const one = pages.find((p) => p.id === id);
-        return <span key={id} className="nt-crumb">{i > 0 && <span className="nt-sl">/</span>}<button type="button" onClick={() => void openPage(id)}><PageGlyph name={one?.icon} size={14} /><span>{part === "zirma_notes" ? t("notes.zirma") : part}</span></button></span>;
+        return <span key={id} className="nt-crumb">{(i > 0 || !!scope) && <span className="nt-sl">/</span>}<button type="button" onClick={() => void openPage(id)}><PageGlyph name={one?.icon} size={14} /><span>{part === "zirma_notes" ? t("notes.zirma") : part}</span></button></span>;
       })}
     </div>
   );
   const saving = at && <span className="nt-status" aria-live="polite">{save.kind === "saving" ? t("notes.saving") : ""}</span>;
   const jump = talks && <button type="button" className="nt-jump" onClick={jumpToTalks}>{t("notes.talks.jump", { n: talks.list.length })}<Icon name="down" /></button>;
-  const pageMenu = at && <PageMenu menu={menu} setMenu={setMenu} page={page} detail={detail} yours={yours} historyOpen={history.open}
+  const pageMenu = at && <PageMenu menu={menu} setMenu={setMenu} page={page} detail={detail} yours={yours} historyOpen={history.open} things={scope || thing ? undefined : things}
     order={kids.length > 1 ? { value: order, options: orders, set: (value) => setPageOrder(value as PageOrder) } : undefined} acts={{
     newSub: () => { if (page) void newPage(page.id); },
     history: history.toggle,
@@ -809,17 +868,17 @@ export function Notes({ snapshot, item: asked, go, side, head, todos, covers, de
     print: () => requestAnimationFrame(() => window.print()),
     reveal: () => { const reveal = () => notes.reveal(at ?? undefined).catch((error: unknown) => tell.failed(error, { retry: reveal })); void reveal(); },
     adopt: () => void adopt(), help: () => setHelp(true), remove: () => void remove(),
-    icon: (name) => void setIcon(name), move: (parent) => void move(parent),
+    icon: (name) => void setIcon(name), move: (parent) => void move(parent), intoThing: (to) => void intoThing(to),
   }} />;
   // With the buttons in the page's head there is no room there for the pages above this one or the way down to the
   // talks: they stand on a line of their own above the title, when there are any.
   const pathLine = head && (crumbs.length > 0 || jump) ? <div className="nt-path">{crumbsRow}{jump}</div> : null;
 
   return (
-    <section className="notes" aria-label={t("page.notes")} data-drawer={drawer || undefined} data-side={side ? "app" : undefined}>
+    <section className="notes" aria-label={scope ? scope.name : t("page.notes")} data-drawer={drawer || undefined} data-side={side ? "app" : undefined} data-scope={scope ? "" : undefined}>
       {!side && (
         <nav className="nt-side" aria-label={t("notes.pages")}>
-          <div className="nt-side-head"><b>{t("page.notes")}</b></div>
+          {!scope && <div className="nt-side-head"><b>{t("page.notes")}</b></div>}
           {sideParts}
         </nav>
       )}
@@ -840,7 +899,8 @@ export function Notes({ snapshot, item: asked, go, side, head, todos, covers, de
             {createPortal(<>{drawerButton}{backButton}</>, head.start)}
             {createPortal(<>{saving}{pageMenu}</>, head.end)}
           </>
-        ) : (
+        ) : (at || !scope || !side) ? (
+          // A thing's workbench brings its own row of buttons: the bar stands over it only to open the drawer.
           <div className="nt-top"><div className="nt-top-in">
             {!side && drawerButton}
             {backButton}
@@ -849,10 +909,11 @@ export function Notes({ snapshot, item: asked, go, side, head, todos, covers, de
             {jump}
             {pageMenu}
           </div></div>
-        )}
+        ) : null}
         {snapshot?.library.error && <p className="nt-banner">{t("notes.libraryMissing", { root: snapshot.library.root })}</p>}
         <div className="nt-scroll">
-          {!at && <Recent pages={recentPages} limit={recentLimit} any={pages.length > 0} side={!!side} waiting={suggestions.length} firstWaiting={suggestions[0]?.page}
+          {!at && scope && scope.home}
+          {!at && !scope && <Recent pages={recentPages} limit={recentLimit} any={pages.length > 0} side={!!side} waiting={suggestions.length} firstWaiting={suggestions[0]?.page}
             compiling={!!snapshot?.compile?.running} above={<>{connectHere}{batchRecent && batchLine(batchRecent)}{connect.status}</>}
             onOpen={(id) => void openPage(id)} onNew={() => void newPage(null)} onDrop={(files) => void dropNew(files)}
             onLinks={savedLinks ? () => setLinkPick("pages") : undefined}
@@ -882,7 +943,9 @@ export function Notes({ snapshot, item: asked, go, side, head, todos, covers, de
                       onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing) { event.preventDefault(); (event.target as HTMLTextAreaElement).blur(); } }} />}
                 </div>
                 {detail.zirma && !detail.kept && <p className="nt-meta"><Icon name="zirma" />{t("notes.readonly")}</p>}
-                {desk && <p className="nt-meta nt-desk-of"><Icon name="desk" /><span>{t("notes.desk.of", { name: desk.name })}</span><button type="button" className="link" onClick={() => void editor.current?.flush().then(desk.open)}>{t("notes.desk.go")}</button></p>}
+                {thing && (covers?.has(detail.id)
+                  ? <p className="nt-meta nt-desk-of"><Icon name="desk" /><span>{t("notes.desk.of", { name: thing.name })}</span><button type="button" className="link" onClick={() => void editor.current?.flush().then(thing.open)}>{t("notes.desk.go")}</button></p>
+                  : <p className="nt-meta nt-desk-of"><Icon name="folder" /><span>{t("notes.thing.of", { name: thing.name })}</span><button type="button" className="link" onClick={() => void editor.current?.flush().then(thing.open)}>{t("notes.thing.go")}</button></p>)}
                 {kids.length > 0 && <div className="nt-kids" role="group" aria-label={t("notes.subpages")}>{kids.map((one) => (
                   <button type="button" key={one.id} className="nt-kid" onClick={() => void openPage(one.id)}><PageGlyph name={one.icon} size={15} /><span>{one.title}</span></button>
                 ))}{kids.length > 1 && <Select label={t("notes.order.label")} value={order} options={orders} onChange={(value) => setPageOrder(value as PageOrder)}
@@ -923,7 +986,7 @@ export function Notes({ snapshot, item: asked, go, side, head, todos, covers, de
                 style={startsHere ? { "--nt-hint": JSON.stringify(t("notes.start.hint")) } as CSSProperties : undefined}>
               <NoteEditor key={`${detail.library}:${detail.id}`} detail={detail} readOnly={detail.zirma} handle={editor} onState={setSave} onBlank={(empty) => setBlank(empty ? detail.id : null)}
                 flash={flash?.page === detail.id ? flash.words : null}
-                pages={inLists} savedLinks={savedLinks}
+                pages={linkable} savedLinks={savedLinks}
                 suggestions={detail.zirma ? undefined : edits}
                 onDecide={(one, accept) => void decide(one, accept)}
                 onEdit={() => { touched.current.add(detail.id); answer.edited(); }}
@@ -968,7 +1031,7 @@ export function Notes({ snapshot, item: asked, go, side, head, todos, covers, de
         </div>
         {history.open && at && <HistoryPanel history={history} onMarkdown={() => void showMarkdown()} onOriginal={(entry) => void showOriginal(entry)} onFlip={(entry) => void flip(entry)}
           onTalk={line ? (conversation, run) => line.open(conversation, run) : undefined} />}
-        {keptNews?.shown && (
+        {!scope && keptNews?.shown && (
           <div className="nt-whisper" role="status">
             <Icon name="zirma" /><span className="nt-whisper-text">{t("notes.kept.updated", { title: keptNews.page.split("/").pop()! })}</span>
             <button type="button" onClick={() => void openPage(keptNews.page)}>{t("notes.kept.look")}</button>

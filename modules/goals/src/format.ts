@@ -1,7 +1,7 @@
 /** How a goal's three files are read (docs/design/goals.md 4.1): by their shape, never by the words of a heading, so
  * a file written in any language, by hand or in Obsidian, reads the same.
  *
- *   the goal's file   properties (`zirma-goal`, `deadline`, `pace`), then the goal in one paragraph, then a
+ *   the goal's file   properties (`zirma-goal`, `deadline`, `pace`, `state`, `color`), then the goal in one paragraph, then a
  *                     second-level heading under which the user says why they want it
  *   the big picture   what comes before the first second-level heading is the whole thing explained; a
  *                     second-level heading is a part, a third-level heading under it a topic
@@ -105,6 +105,10 @@ export interface GoalFile {
   why: string;
   deadline: string | null;
   pace: number | null;
+  /** `state:` and `color:` as written, lower-cased; null when the file says neither. Whether each is one the shelf
+   * knows is the reader's to say. */
+  state: string | null;
+  color: string | null;
 }
 
 export const isDate = (value: unknown): value is string => typeof value === "string" && /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(value);
@@ -149,6 +153,8 @@ export function readGoal(text: string): GoalFile {
     why: heading === -1 ? "" : tidy(lines.slice(heading + 1, next)),
     deadline: isDate(deadline) ? deadline : null,
     pace: Number.isInteger(pace) && pace >= 1 && pace <= 7 ? pace : null,
+    state: property(lines, bodyAt, "state")?.toLowerCase() || null,
+    color: property(lines, bodyAt, "color")?.toLowerCase() || null,
   };
 }
 

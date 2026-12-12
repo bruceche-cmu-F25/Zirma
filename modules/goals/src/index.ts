@@ -3,20 +3,24 @@
  * written by hand in the notes' own editor. A goal's work is things the user already has (todos, automations) put
  * on it by their refs, and read back by whose hands each is in (hands.ts, docs/design/one-place.md §2). The folder's
  * cover is its workbench (docs/design/workbench.md §4; W1): one more page of the notes, 工作台, whose `zirma` blocks
- * the notes' editor draws as components. One thing here asks a model: the short note kept in each goal's folder,
- * written again after the goal has been left alone (tidy.ts, docs/design/one-place.md §4.1).
+ * the notes' editor draws as components. The goals together are a shelf of folders (workbench.md §3; W2): each has
+ * a colour and may be put down or finished, both said in its own file, and a new one starts from a template, which
+ * are the user's too (templates.ts). One thing here asks a model: the short note kept in each goal's folder, written
+ * again after the goal has been left alone (tidy.ts, docs/design/one-place.md §4.1).
  *
  * The module holds no goal of its own: every goal, its words, its deadline and its steps are the user's. */
 import { defineModule, defineOp, defineQuery, defineTool, PartError, Type, userLocale, type World, type ZirmaModule } from "@zirma/module-kit";
 import type { NotesPages } from "@zirma/module-notes";
-import { createGoal, ensurePage, goalDetail, GoalError, indexGoals, LibraryError, listGoals, MIGRATIONS, removeGoal, restoreGoal, setStep, updateGoal, type Lang } from "./domain.ts";
+import { createGoal, ensurePage, goalDetail, GoalError, indexGoals, LibraryError, listGoals, MIGRATIONS, placeGoals, removeGoal, restoreGoal, saveTemplate, setStep, shelfLines, updateGoal, type Lang } from "./domain.ts";
 import { attachPart, detachPart, findGoal, formatHands, handsOf, type GoalTodos } from "./hands.ts";
+import { setTemplates, TEMPLATE_NAME_CHARS, templates, TEMPLATES_MAX } from "./templates.ts";
 import { askTidy, tidyDue, tidyInstructions, tidyTools, type TidyDeps } from "./tidy.ts";
-import type { GoalsSnapshot } from "./types.ts";
+import { GOAL_HUES, GOAL_STATES, type GoalsSnapshot } from "./types.ts";
 
 export * from "./types.ts";
 export * from "./format.ts";
-export { createGoal, goalDetail, indexGoals, listGoals, nameFrom, removeGoal, restoreGoal, setStep, starterBench, updateGoal, GoalError } from "./domain.ts";
+export { createGoal, goalDetail, indexGoals, listGoals, nameFrom, removeGoal, restoreGoal, saveTemplate, setStep, shelfLines, starterBench, updateGoal, GoalError } from "./domain.ts";
+export { sampleTemplates, setTemplates, templateOfBench, templates, withTemplate, TEMPLATE_NAME_CHARS, TEMPLATES_MAX } from "./templates.ts";
 export { attachPart, detachPart, findGoal, handsOf, type GoalTodos, type TodoLike } from "./hands.ts";
 export { askTidy, composeNote, noteProblems, pickNext, tidyBooks, tidyDue, tidyInstructions, TIDY_QUIET_MS, TIDIES_A_DAY, type NoteInput, type TidyBooks, type TidyDeps } from "./tidy.ts";
 
@@ -46,11 +50,19 @@ const said = (action: () => string): string => {
   try { return action(); } catch (error) { return refused(error).error; }
 };
 const PartRef = Type.String({ minLength: 3, maxLength: 200, pattern: "^(todo|automation):.+$" });
+const oneOf = <T extends string>(values: readonly T[]) => Type.Union(values.map((value) => Type.Literal(value)));
+/** A template as a device sends it; templates.ts keeps what of it is one. */
+const Template = Type.Object({
+  id: Type.String({ maxLength: 64 }),
+  name: Type.String({ maxLength: 200 }),
+  bench: Type.String({ maxLength: 20_000 }),
+  pages: Type.Array(Type.Object({ title: Type.String({ maxLength: 200 }), text: Type.String({ maxLength: 20_000 }) }), { maxItems: 40 }),
+});
 
 export function createGoalsModule(options: GoalsOptions): ZirmaModule {
   const lang = (world: World): Lang => userLocale(world);
   const notes = (world: World) => options.notes.library(world);
-  const snapshot = (world: World): GoalsSnapshot => ({ goals: listGoals(world) });
+  const snapshot = (world: World): GoalsSnapshot => ({ goals: listGoals(world), templates: templates(world, lang(world)) });
   const tidy = (world: World): TidyDeps => ({ notes: options.notes, library: notes(world).library, todos: options.todos, lang: lang(world), quietMs: options.tidyQuietMs });
 
   return defineModule({
@@ -60,8 +72,14 @@ export function createGoalsModule(options: GoalsOptions): ZirmaModule {
     views: [{ id: "home", title: "Goals" }],
     ops: [
       defineOp({
+        // A new folder on the shelf: named, or said in the goal's sentence, or both; from a template when one is
+        // picked (workbench.md §7).
         name: "goal.create",
-        input: Type.Object({ sentence: Type.String({ minLength: 1, maxLength: 500 }), name: Type.Optional(Type.String({ maxLength: 120 })) }),
+        input: Type.Object({
+          sentence: Type.Optional(Type.String({ maxLength: 500 })),
+          name: Type.Optional(Type.String({ maxLength: 120 })),
+          template: Type.Optional(Type.String({ minLength: 1, maxLength: 64 })),
+        }),
         run: (world, input) => {
           try { return createGoal(world, options.notes, lang(world), input); } catch (error) { return refused(error); }
         },
@@ -71,10 +89,13 @@ export function createGoalsModule(options: GoalsOptions): ZirmaModule {
         input: Type.Object({
           id: GoalId,
           name: Type.Optional(Type.String({ minLength: 1, maxLength: 120 })),
-          sentence: Type.Optional(Type.String({ minLength: 1, maxLength: 500 })),
+          sentence: Type.Optional(Type.String({ maxLength: 500 })),
           why: Type.Optional(Type.String({ maxLength: 4000 })),
           deadline: Type.Optional(Type.Union([Type.String({ pattern: "^\\d{4}-\\d{2}-\\d{2}$" }), Type.Null()])),
           pace: Type.Optional(Type.Union([Type.Integer({ minimum: 1, maximum: 7 }), Type.Null()])),
+          // Where the folder stands on the shelf (being worked on, put down, finished), and its colour.
+          state: Type.Optional(oneOf(GOAL_STATES)),
+          hue: Type.Optional(oneOf(GOAL_HUES)),
         }),
         run: (world, input) => {
           const { id: goal, ...patch } = input;
@@ -136,6 +157,26 @@ export function createGoalsModule(options: GoalsOptions): ZirmaModule {
           try { return { part: input.part, was: detachPart(world, input.part) }; } catch (error) { return refused(error); }
         },
       }),
+      defineOp({
+        // The user's templates, whole: one changed, one removed, their order. Null goes back to the sample.
+        name: "goal.templates_set",
+        input: Type.Object({ list: Type.Union([Type.Array(Template, { maxItems: TEMPLATES_MAX * 2 }), Type.Null()]) }),
+        run: (world, input) => setTemplates(world, input.list, lang(world)),
+      }),
+      defineOp({
+        // "Keep this bench as a template": how it is laid out, not what is on it. One of that name is replaced.
+        name: "goal.template_save",
+        input: Type.Object({ id: GoalId, name: Type.String({ minLength: 1, maxLength: TEMPLATE_NAME_CHARS * 3 }) }),
+        run: (world, input) => {
+          try { return saveTemplate(world, options.notes, lang(world), input.id, input.name); } catch (error) { return refused(error); }
+        },
+      }),
+      defineOp({
+        // The folders in the order the user dragged them into.
+        name: "goal.place",
+        input: Type.Object({ ids: Type.Array(GoalId, { maxItems: 1000 }) }),
+        run: (world, input) => placeGoals(world, input.ids),
+      }),
     ],
     queries: [
       defineQuery({
@@ -152,6 +193,12 @@ export function createGoalsModule(options: GoalsOptions): ZirmaModule {
         run: (world, input) => {
           try { return handsOf(world, options.todos, input.id); } catch (error) { return refused(error); }
         },
+      }),
+      defineQuery({
+        // What each closed folder says on the shelf, from the note Zirma keeps in it; nothing for one without.
+        name: "goal.shelf",
+        input: Type.Object({}),
+        run: (world) => shelfLines(world, options.notes),
       }),
     ],
     guidance: [
