@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { GoalSummary } from "@zirma/module-goals/types";
 import type { NotePage } from "@zirma/module-notes/types";
-import { coverPages, thingOf, thingPages } from "../src/modules.ts";
+import { coverPages, thingAt, thingOf, thingPages, thingPlace } from "../src/modules.ts";
 
 const page = (id: string, file = true): NotePage => ({
   id, title: id.split("/").pop()!, parent: id.includes("/") ? id.slice(0, id.lastIndexOf("/")) : null, file, zirma: false, icon: null, first: "", mtime: 0, created: 0,
@@ -67,4 +67,40 @@ test("a page of a thing opens in the thing's place: its folder and its cover on 
   // The notes' own pages, the category, a folder whose name only starts the same: no thing's.
   for (const own of ["读书笔记", "目标", "目标/求职的事", "手冲/工作台"]) assert.equal(thingOf(app, own), null, own);
   assert.equal(thingOf(null, "目标/求职/计划"), null);
+});
+
+test("an address of the goals page is read back: the folders, a thing, a page in it", () => {
+  assert.deepEqual(thingPlace(null), { goal: null, fresh: false, page: null, old: null });
+  assert.deepEqual(thingPlace("new"), { goal: null, fresh: true, page: null, old: null });
+  assert.deepEqual(thingPlace("g1"), { goal: "g1", fresh: false, page: null, old: null });
+  assert.deepEqual(thingPlace("g1/p/资料/面经#t-7"), { goal: "g1", fresh: false, page: "资料/面经#t-7", old: null });
+  assert.deepEqual(thingPlace("g1/p/"), { goal: "g1", fresh: false, page: null, old: null });
+  // Addresses from before the folders still name the thing.
+  assert.deepEqual([thingPlace("g1/desk").old, thingPlace("g1/picture").old, thingPlace("g1/route").old], [null, "picture", "route"]);
+  // What `thingOf` writes for a page is read back as that page.
+  const app = state(GOALS, []);
+  for (const id of ["目标/求职/计划", "目标/求职/资料/面经", "目标/LeetCode/题目表"]) {
+    const at = thingAt(app, thingOf(app, id)!.item);
+    assert.equal(at?.page?.id, id);
+  }
+});
+
+test("what is on a thing's desk at an address: the thing, and the page of the notes in the middle", () => {
+  const pages = [page("目标/求职", false), page("目标/求职/工作台"), page("目标/求职/计划"), page("目标/求职/资料", false), page("目标/求职/资料/工作台"), page("目标/LeetCode", false), page("目标/LeetCode/题目表"), page("手冲/工作台")];
+  const app = state(GOALS, pages);
+  // On the folder itself the cover is in the middle: the folder's own, not a page of that name deeper in it.
+  assert.deepEqual(thingAt(app, "g1"), { goal: GOALS[0], page: { id: "目标/求职/工作台", title: "工作台" } });
+  // One of its pages, with or without a to-do named on it; a page inside a page.
+  assert.deepEqual(thingAt(app, "g1/p/计划")?.page, { id: "目标/求职/计划", title: "计划" });
+  assert.deepEqual(thingAt(app, "g1/p/计划#t-7")?.page, { id: "目标/求职/计划", title: "计划" });
+  assert.deepEqual(thingAt(app, "g1/p/资料/工作台")?.page, { id: "目标/求职/资料/工作台", title: "工作台" });
+  // A page made a moment ago, which no list has yet, by its path.
+  assert.deepEqual(thingAt(app, "g2/p/刚建的一页")?.page, { id: "目标/LeetCode/刚建的一页", title: "刚建的一页" });
+  // A folder with no cover yet: the thing, and nothing in the middle.
+  assert.deepEqual(thingAt(app, "g2"), { goal: GOALS[1], page: null });
+  // An older address is the thing's desk.
+  assert.equal(thingAt(app, "g1/picture")?.page?.id, "目标/求职/工作台");
+  // The folders themselves, the card for a new one, a thing that is gone, nothing sent yet.
+  for (const none of [null, "new", "g9", "g9/p/计划"]) assert.equal(thingAt(app, none), null, String(none));
+  assert.equal(thingAt(null, "g1"), null);
 });

@@ -16,8 +16,8 @@ function open(t: TestContext): World {
   return world;
 }
 /** One message, from a page of the notes with `open` on it, and the pages it brought in. */
-function ask(world: World, input: { open?: string; pages?: string[]; in?: string; view?: string; now: number }) {
-  const context = { view: input.view ?? "note.list", ...(input.open ? { open: { id: input.open } } : {}), ...(input.pages ? { scope: { title: "Two lectures", pages: input.pages } } : {}) };
+function ask(world: World, input: { open?: string; pages?: string[]; in?: string; view?: string; things?: string; now: number }) {
+  const context = { view: input.view ?? "note.list", ...(input.open ? { open: { id: input.open } } : {}), ...(input.things ? { things: input.things } : {}), ...(input.pages ? { scope: { title: "Two lectures", pages: input.pages } } : {}) };
   return submitRun(world, { requestId: `ask-${++count}`, goal: "What is a combiner?", profile: "assistant", conversationId: input.in, context, now: input.now }).run.conversationId;
 }
 const ids = (list: Array<{ id: string }>) => list.map((one) => one.id);
@@ -36,6 +36,21 @@ test("a page's conversations: asked with it open, or bringing it in; the newest 
   assert.deepEqual(ids(conversationsAbout(world, "note", "Course/L16")), [review]);
   assert.deepEqual(ids(conversationsAbout(world, "note", "Course")), [review]);
   assert.deepEqual(conversationsAbout(world, "mail", "Course/L17"), [], "another module's thing of the same id is another thing");
+});
+
+test("a thing open on another module's page is filed under its own module, with the pages brought in there", (t) => {
+  const world = open(t);
+  const now = Date.UTC(2026, 11, 12, 9, 0, 0);
+  // A goal's page is a page of the notes: asked on the goals page, it is that note's conversation.
+  const onDesk = ask(world, { view: "goal.home", things: "note", open: "Goals/Interviews/LRU", now });
+  const inNotes = ask(world, { open: "Goals/Interviews/LRU", now: now + MINUTE });
+  const brought = ask(world, { view: "goal.home", things: "note", pages: ["Goals/Interviews/Plan"], now: now + 2 * MINUTE });
+  assert.deepEqual(ids(conversationsAbout(world, "note", "Goals/Interviews/LRU")), [inNotes, onDesk], "one list, wherever the page was open");
+  assert.deepEqual(conversationsAbout(world, "goal", "Goals/Interviews/LRU"), [], "not the page it was shown on");
+  assert.deepEqual(ids(conversationsAbout(world, "note", "Goals/Interviews/Plan")), [brought]);
+  // Without it, the view's own module, as before.
+  const own = ask(world, { view: "goal.home", open: "g1", now: now + 3 * MINUTE });
+  assert.deepEqual(ids(conversationsAbout(world, "goal", "g1")), [own]);
 });
 
 test("a scope carried on from the first message is not filed again under the page the next one comes from", (t) => {

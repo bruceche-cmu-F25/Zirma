@@ -81,8 +81,9 @@ export interface PageDef<S = unknown> {
   badgeWaits?: boolean;
   /** A small mark beside the name: something new waits to be read there (Chats: a reply not yet read). */
   dot?(snapshot: S, state: StateResponse): boolean;
-  /** One plain line under the page title: the facts. It also tells Zirma what you were looking at when you ask. */
-  summary?(snapshot: S, state: StateResponse): string;
+  /** One plain line under the page title: the facts. It also tells Zirma what you were looking at when you ask.
+   * `item`: what the address names on the page, for a page whose facts follow it (Goals: the folder that is open). */
+  summary?(snapshot: S, state: StateResponse, item?: string | null): string;
   /** What the quiet line beside the page's name says when it is not the summary: 今天 shows the date, since its
    * facts are the page itself. */
   topline?(state: StateResponse): string;
@@ -91,7 +92,11 @@ export interface PageDef<S = unknown> {
   headline?(snapshot: S, state: StateResponse): string;
   /** What is open on the page, when it shows one thing among many (Notes: the page being read). A question asked
    * from here carries it, so "this page" needs no name. */
-  open?(snapshot: S, item: string | null): { id: string; title?: string } | undefined;
+  open?(snapshot: S, item: string | null, state: StateResponse): { id: string; title?: string } | undefined;
+  /** The module whose things this page shows, when they are not its own (Goals: a thing's pages are pages of the
+   * notes). A question asked here says so (ViewContext.things): the thing keeps one list of conversations wherever it
+   * is open, and its module's tools take "this page" as theirs. */
+  things?: ModuleId;
   /** Questions worth asking from this page, most useful first; the chips above the composer. */
   suggestions?(snapshot: S, state: StateResponse): Key[];
   render(props: PageProps<S>): ReactNode;

@@ -6,12 +6,14 @@
  * the notes' editor draws as components. The goals together are a shelf of folders (workbench.md §3; W2): each has
  * a colour and may be put down or finished, both said in its own file, and a new one starts from a template, which
  * are the user's too (templates.ts). One thing here asks a model: the short note kept in each goal's folder, written
- * again after the goal has been left alone (tidy.ts, docs/design/one-place.md §4.1).
+ * again after the goal has been left alone (tidy.ts, docs/design/one-place.md §4.1). Asked from a goal's desk, Zirma
+ * reads what is on it (desk.ts; workbench.md §16.6, D1).
  *
  * The module holds no goal of its own: every goal, its words, its deadline and its steps are the user's. */
 import { defineModule, defineOp, defineQuery, defineTool, PartError, Type, userLocale, type World, type ZirmaModule } from "@zirma/module-kit";
 import type { NotesPages } from "@zirma/module-notes";
 import { createGoal, ensurePage, goalDetail, GoalError, indexGoals, LibraryError, listGoals, MIGRATIONS, placeGoals, removeGoal, restoreGoal, saveTemplate, setStep, shelfLines, updateGoal, type Lang } from "./domain.ts";
+import { deskOf, formatDesk } from "./desk.ts";
 import { attachPart, detachPart, findGoal, formatHands, handsOf, type GoalTodos } from "./hands.ts";
 import { setTemplates, TEMPLATE_NAME_CHARS, templates, TEMPLATES_MAX } from "./templates.ts";
 import { askTidy, tidyDue, tidyInstructions, tidyTools, type TidyDeps } from "./tidy.ts";
@@ -22,6 +24,7 @@ export * from "./format.ts";
 export { createGoal, goalDetail, indexGoals, listGoals, nameFrom, removeGoal, restoreGoal, saveTemplate, setStep, shelfLines, starterBench, updateGoal, GoalError } from "./domain.ts";
 export { sampleTemplates, setTemplates, templateOfBench, templates, withTemplate, TEMPLATE_NAME_CHARS, TEMPLATES_MAX } from "./templates.ts";
 export { attachPart, detachPart, findGoal, handsOf, type GoalTodos, type TodoLike } from "./hands.ts";
+export { atDesk, deskOf, formatDesk, DESK_PAGES, type DeskPiece, type GoalDesk } from "./desk.ts";
 export { askTidy, composeNote, noteProblems, pickNext, tidyBooks, tidyDue, tidyInstructions, TIDY_QUIET_MS, TIDIES_A_DAY, type NoteInput, type TidyBooks, type TidyDeps } from "./tidy.ts";
 
 export interface GoalsOptions {
@@ -206,6 +209,7 @@ export function createGoalsModule(options: GoalsOptions): ZirmaModule {
       "When the user says a todo or an automation is for one of their goals, make it as usual, then put it on the goal with goal_attach, so it is found under that goal.",
       "goal_hands says whose hands a goal's work is in now: the user's, someone they wait on, or yours (automations).",
       "Each goal's folder has a short note you keep (近况 / Now): where they left off, what happened since, what is next. It is written again by itself after the goal has been left alone for a few minutes; goal_tidy asks for it now, when the user wants it brought up to date.",
+      "Each goal has a desk: its workbench page with a few components (its to-dos, doors, where quick notes go) and the pages of its folder, which are pages of the notes. When the user asks from the Goals page with a goal open, they are at that desk: goal_desk, with no goal named, reads what is on it and which page they have open. Read it before answering what is here, what is next, or where something is; read or change a page itself with the notes' tools.",
     ].join(" "),
     tools: [
       defineTool({
@@ -220,6 +224,13 @@ export function createGoalsModule(options: GoalsOptions): ZirmaModule {
         parameters: Type.Object({ goal: Type.String({ description: "The goal's id, or a distinctive part of its name" }) }),
         describe: (world, params) => said(() => findGoal(world, params.goal).name),
         execute: (world, params) => said(() => formatHands(findGoal(world, params.goal), handsOf(world, options.todos, params.goal))),
+      }),
+      defineTool({
+        name: "goal_desk", label: "Read a goal's desk", level: "read",
+        description: "Read a goal's desk as the user has it now: the components on its workbench in the order they stand, with what each holds (open to-dos and who is waited on, doors and where they lead, where quick notes go), the pages in its folder, and the page open there. Leave `goal` out when the user asks from a goal's desk: it is that one.",
+        parameters: Type.Object({ goal: Type.Optional(Type.String({ description: "The goal's id, or a distinctive part of its name. Left out: the goal whose desk the user is asking from" })) }),
+        describe: (world, params) => said(() => deskOf(world, { library: notes(world).library, todos: options.todos }, params.goal).goal.name),
+        execute: (world, params) => said(() => formatDesk(deskOf(world, { library: notes(world).library, todos: options.todos }, params.goal))),
       }),
       defineTool({
         name: "goal_attach", label: "Put on a goal", level: "local",

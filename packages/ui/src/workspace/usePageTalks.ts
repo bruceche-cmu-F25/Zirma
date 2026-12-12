@@ -13,10 +13,11 @@ import type { PageTalks } from "../shell/pageTalks.ts";
  * talked in (a page Zirma made from it opens, the user looks at the next page and asks on). */
 const STAYS_MS = 2 * 60_000;
 
-/** The module and id of the thing open on the page, as the core names it (`note` and the page's path). */
+/** The module and id of the thing open on the page, as the core names it (`note` and the page's path): the module
+ * the page says its things are of, else the page's own (core refs.ts). */
 function thingOf(context: ViewContext | undefined): { module: string; id: string } | null {
   if (!context?.open) return null;
-  const module = context.view.slice(0, context.view.indexOf("."));
+  const module = context.things ?? context.view.slice(0, context.view.indexOf("."));
   return module ? { module, id: context.open.id } : null;
 }
 

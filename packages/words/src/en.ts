@@ -2230,6 +2230,7 @@ export const en: Record<keyof typeof zh, string> = {
   "page.goals": "Goals",
   "goals.sum": "{n} {n|goal|goals}",
   "goals.sum.none": "No goals yet",
+  "goals.sum.at": "{name}: {sentence}",
   "shelf.all": "All",
   "shelf.new": "New",
   "shelf.newThing": "A new thing",
