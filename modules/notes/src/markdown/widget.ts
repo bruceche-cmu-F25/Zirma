@@ -1,20 +1,21 @@
-/** A component on a page (docs/design/workbench.md §4.1, §5.3): a fenced code block whose language is `zirma`.
+/** A component on a page (docs/design/workbench.md §4.1, §5.3, §16.4): a fenced code block whose language is `zirma`.
  *
  * ```zirma
- * widget: doors
- * size: main
- * - LeetCode | https://leetcode.com/problemset/
+ * widget: links
+ * - Problem bank | https://problems.example.com/all | pin
+ * - https://course.example.edu/lecture-9
  * ```
  *
  * Its first line that says anything is `widget: <name>`; a line `key: value` is one of its settings; a line that
- * starts with `- ` is one of its rows (a door). Anything else is kept as written. The block is plain text in any
+ * starts with `- ` is one of its rows (a link). Anything else is kept as written. The block is plain text in any
  * other reader of the file, and stays what the file says: a change made from the component rewrites only the lines
  * it changed.
  *
  * A page named 工作台 (Workbench) is a folder's cover (§4): its components are laid out in three places, one strip,
- * one main component, a column of small ones, by the order they have in the page (§4.2). Arranging the bench (§4.3)
+ * one main component, a column of small ones, by the order they have in the page (§4.2). On a desk (§16.5) the same
+ * components stand in one column beside the work, in the page's order (`BenchShape`). Arranging the bench (§4.3)
  * is changing that page: `arrangeBench` says what the page's blocks become. A component taken off that holds rows of
- * its own (doors) stays in the page with `hidden: yes`, so put back it has everything in it. Nothing here draws. */
+ * its own (links) stays in the page with `hidden: yes`, so put back it has everything in it. Nothing here draws. */
 import type { Block } from "./model.ts";
 
 export const WIDGET_LANG = "zirma";
@@ -27,7 +28,7 @@ type Line = { t: "prop"; key: string; value: string } | { t: "row"; text: string
 
 /** A component as its block says it. `lines` are the block's lines in order, so it is written back as it was. */
 export interface Widget {
-  /** Its name: `doors`, `todos`, `note`, … (one this version does not draw is still a widget). */
+  /** Its name: `todos`, `links`, `note`, … (one this version does not draw is still a widget). */
   kind: string;
   /** Where it asks to be: `size: main`, `size: strip`; small when it says neither. */
   size: WidgetSize;
@@ -144,11 +145,27 @@ export interface BenchLayout {
   small: number[];
 }
 
+/** How a cover's components are laid out. `bench`: the three places (§4.2), as a cover is shown by itself. `column`:
+ * one column beside the work on a desk (§16.5): every component is one of the column, in the page's order, whatever
+ * place it asks for, and none is folded away (each folds itself to a line). */
+export type BenchShape = "bench" | "column";
+
 /** Where each block of a cover page goes. The strip is the first component that asks for it; the main one is the
  * first that asks for it, else the first that is not the strip; every other component is small, in the page's order.
- * One taken off (`hidden`) has no place. `widgets[i]` is block i's component, null for a block that is not one. */
-export function layoutBench(widgets: ReadonlyArray<(Pick<Widget, "size"> & { hidden?: boolean }) | null>): BenchLayout {
+ * In a column they are all small. One taken off (`hidden`) has no place. `widgets[i]` is block i's component, null
+ * for a block that is not one. */
+export function layoutBench(widgets: ReadonlyArray<(Pick<Widget, "size"> & { hidden?: boolean }) | null>, shape: BenchShape = "bench"): BenchLayout {
   const on = (widget: (typeof widgets)[number]): widget is NonNullable<(typeof widgets)[number]> => widget !== null && !widget.hidden;
+  if (shape === "column") {
+    const column: number[] = [];
+    const places = widgets.map((widget, index): Place => {
+      if (!widget) return { at: "words" };
+      if (widget.hidden) return { at: "off" };
+      column.push(index);
+      return { at: "small", nth: column.length - 1, folded: false };
+    });
+    return { places, strip: null, main: null, small: column };
+  }
   const strip = widgets.findIndex((widget) => on(widget) && widget.size === "strip");
   const asked = widgets.findIndex((widget) => on(widget) && widget.size === "main");
   const main = asked !== -1 ? asked : widgets.findIndex((widget, index) => on(widget) && index !== strip);
@@ -191,13 +208,14 @@ const laidOut = (widgets: ReadonlyArray<Widget | null>) => widgets.flatMap((widg
 
 /** The page's blocks after a change to its bench, in their new order; null when the change is none (a step past the
  * end, the main one made main) or would leave the bench with nothing on it. Blocks that are not components (the
- * page's own words) keep their places. `widgets[i]` is block i's component, null for a block that is not one. */
-export function arrangeBench(widgets: ReadonlyArray<Widget | null>, act: BenchAct): BenchBlock[] | null {
+ * page's own words) keep their places. `widgets[i]` is block i's component, null for a block that is not one. In a
+ * column (`shape`) a place up or down is among all that are laid out. */
+export function arrangeBench(widgets: ReadonlyArray<Widget | null>, act: BenchAct, shape: BenchShape = "bench"): BenchBlock[] | null {
   const same = widgets.map((_, from): BenchBlock => ({ from }));
   if (act.do === "add") return readWidget(act.text) ? [...same, { from: null, text: act.text }] : null;
   const widget = widgets[act.at];
   if (!widget) return null;
-  const layout = layoutBench(widgets);
+  const layout = layoutBench(widgets, shape);
   const moved = (to: number | null): BenchBlock[] | null => {
     // Before itself, or before the block already after it: where it is.
     if (to === act.at || to === act.at + 1 || (to === null && act.at === widgets.length - 1)) return null;
@@ -207,7 +225,8 @@ export function arrangeBench(widgets: ReadonlyArray<Widget | null>, act: BenchAc
   };
   switch (act.do) {
     case "main": {
-      if (widget.hidden || layout.main === act.at) return null;
+      // A column has no main one: the work in the middle of the desk is.
+      if (shape === "column" || widget.hidden || layout.main === act.at) return null;
       return same.map((block): BenchBlock => {
         const one = widgets[block.from!];
         if (block.from === act.at) return { from: act.at, text: writeWidget(withProp(widget, "size", "main")) };
@@ -247,7 +266,7 @@ export function benchShape(widgets: ReadonlyArray<Widget | null>): string {
   }));
 }
 
-/* ── Doors (§5.3): one row each, `name | where` ── */
+/* ── Where a row leads (§5.3): `name | where`. Doors were rows of this kind; links are, with a mark or two after ── */
 
 export type DoorTo =
   /** A web address. */
@@ -289,14 +308,74 @@ export function readDoor(row: string): Door | null {
   return to ? { name, to } : null;
 }
 
-/** A component's doors, in order; a row that leads nowhere is left out (it stays in the file). */
-export function doorsOf(widget: Pick<Widget, "lines">): Door[] {
-  return rowsOf(widget).flatMap((row) => { const door = readDoor(row); return door ? [door] : []; });
-}
-
 /** A door as its row. */
 export function writeDoor(door: Door): string {
   const where = door.to.kind === "web" ? door.to.url : `${door.to.target}.md`;
   const name = door.name.replace(/[|\n]/g, " ").replace(/\s+/g, " ").trim();
   return name ? `${name} | ${where}` : where;
+}
+
+/* ── Links (§16.4): one row each, `name | where`, then `| pin` or `| found | why` ── */
+
+/** A component's name as this version calls it. A thing's links were called `doors` before (§16.4 「传送门拿掉」),
+ * and a doors block is read as links without its file being changed: `doors` is `links`. What is kept about a
+ * component (the frame it is drawn in, whether it is folded) is kept under this, so it stays when a doors block is
+ * written as a links block. */
+export const kindNow = (kind: string): string => (kind === "doors" ? "links" : kind);
+
+/** One of a thing's links, as its row says it. */
+export interface DeskLink {
+  /** The name the user gave it; empty when they gave none (the link's own title is shown then). */
+  name: string;
+  /** A web address; or a page of the notes (a door that led to one). */
+  to: DoorTo;
+  /** Kept at the top (`| pin`): one the user keeps going to. */
+  pin: boolean;
+  /** Found by Zirma and not kept by the user yet (`| found | why`): why it was found (may be empty). Undefined for
+   * a link of the user's own. */
+  found?: string;
+}
+
+const PIN = /\s*\|\s*pin\s*$/i;
+const FOUND = /\s*\|\s*found\s*(?:\|\s*(.*))?$/i;
+
+/** One row as a link, or null for a row that leads nowhere. `old`: the row is a door's (a `doors` block), where a
+ * site is one the user keeps going to: it reads as pinned. */
+export function readLink(row: string, old = false): DeskLink | null {
+  let rest = row.trim(), pin = false, found: string | undefined;
+  const sought = old ? null : FOUND.exec(rest);
+  if (sought) { found = (sought[1] ?? "").trim(); rest = rest.slice(0, sought.index); }
+  else if (!old && PIN.test(rest)) { pin = true; rest = rest.replace(PIN, ""); }
+  // An address is all `where`, whatever is in it (a bar, too).
+  const door = WEB.test(rest.trim()) ? { name: "", to: { kind: "web" as const, url: rest.trim() } } : readDoor(rest);
+  if (!door) return null;
+  return { ...door, pin: old ? door.to.kind === "web" : pin, ...(found === undefined ? {} : { found }) };
+}
+
+/** A link as its row. A bar in an address is written as `%7C`, so the marks after it are told apart. */
+export function writeLink(link: DeskLink): string {
+  const row = writeDoor({ name: link.name, to: link.to.kind === "web" ? { kind: "web", url: link.to.url.replace(/\|/g, "%7C") } : link.to });
+  const why = (link.found ?? "").replace(/[|\n]/g, " ").replace(/\s+/g, " ").trim();
+  return link.found !== undefined ? `${row} | found${why ? ` | ${why}` : ""}` : link.pin ? `${row} | pin` : row;
+}
+
+/** A component's links in order, each with which of its rows it is; a row that leads nowhere is left out (it stays
+ * in the file). */
+export function linksOf(widget: Pick<Widget, "kind" | "lines">): Array<{ at: number; link: DeskLink }> {
+  const old = widget.kind === "doors";
+  return rowsOf(widget).flatMap((row, at) => { const link = readLink(row, old); return link ? [{ at, link }] : []; });
+}
+
+/** The component as a `links` block: one that is (or is not one of the two) comes back as it is; a `doors` block is
+ * written as what it reads as, its sites marked as kept at the top. Done when the user first changes such a block
+ * from the desk, so that a link added to it is not taken for one of those. Every other line stays where it was. */
+export function asLinks(widget: Widget): Widget {
+  if (widget.kind !== "doors") return widget;
+  const lines = widget.lines.map((line): Line => {
+    if (line.t === "prop" && line.key === "widget") return { ...line, value: "links" };
+    if (line.t !== "row") return line;
+    const link = readLink(line.text, true);
+    return link ? { t: "row", text: writeLink(link) } : line;
+  });
+  return readWidget(writeWidget({ lines })) ?? widget;
 }

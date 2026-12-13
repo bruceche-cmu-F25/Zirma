@@ -81,9 +81,9 @@ const ALSO: Record<Lang, Partial<Record<Kind, readonly string[]>>> = {
 };
 
 /** The cover a goal's folder starts with when no template is named (workbench.md §11, W1): its to-dos as the main
- * component, then its doors and a quick note. A sample, not a rule: the page is the user's, to change or to empty. */
+ * component, then its links and a quick note. A sample, not a rule: the page is the user's, to change or to empty. */
 export function starterBench(lang: Lang): string {
-  return benchText([newWidget("todos", { size: "main" }), newWidget("doors"), newWidget("note", { props: { page: NAMES[lang].jots } })]);
+  return benchText([newWidget("todos", { size: "main" }), newWidget("links"), newWidget("note", { props: { page: NAMES[lang].jots } })]);
 }
 /** A new page's file with words to start from: the day it was made, then the words. */
 const dated = (words: string) => `---\ncreated: ${localDate()}\n---\n${words}`;

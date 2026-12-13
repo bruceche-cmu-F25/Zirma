@@ -10,7 +10,7 @@ import { CORE_MIGRATIONS, openWorld, type World } from "@zirma/core";
 import { createNotesModule, listHistory, safeName } from "../src/index.ts";
 import { jotOnPage } from "../src/jot.ts";
 import {
-  appendJot, arrangeBench, benchShape, benchText, doorsOf, doorTo, isBenchName, jotWords, lastJot, layoutBench, newWidget, parsePage, propOf, readDoor, readWidget, rowsOf, SMALL_SHOWN,
+  appendJot, arrangeBench, asLinks, benchShape, benchText, doorTo, isBenchName, jotWords, kindNow, lastJot, layoutBench, linksOf, newWidget, parsePage, propOf, readDoor, readLink, readWidget, rowsOf, SMALL_SHOWN, writeLink,
   widgetOf, withProp, withRows, writeDoor, writeWidget, type BenchAct,
 } from "../src/markdown/index.ts";
 
@@ -167,7 +167,6 @@ test("a door is a row: a name and where it leads, a web address or a page", () =
   assert.equal(readDoor("名字 | "), null);
   assert.equal(readDoor("x | javascript:alert(1)"), null);
   assert.equal(doorTo("file:///etc/passwd"), null);
-  assert.deepEqual(doorsOf(readWidget("widget: doors\n- A | https://a.example\n- 坏的 | \n- 计划.md")!).map((door) => door.name || door.to.kind), ["A", "page"]);
   // Written as a row any reader of the file understands, and read back the same.
   for (const door of [{ name: "A | B", to: { kind: "web", url: "https://a.example" } }, { name: "", to: { kind: "page", target: "目标/学习/计划" } }] as const) {
     const back = readDoor(writeDoor(door))!;
@@ -231,4 +230,72 @@ test("POST /api/notes/jot keeps a quick note, and answers why not with 409", asy
   assert.equal(told, 1);
   assert.equal((await call({ id: "zirma_notes/x", text: "一笔" }) as { status: number }).status, 409);
   assert.equal(told, 1);
+});
+
+test("a link is a row: a name and an address, a mark after one kept at the top, and why after one Zirma found", () => {
+  assert.deepEqual(readLink("https://example.com/a"), { name: "", to: { kind: "web", url: "https://example.com/a" }, pin: false });
+  assert.deepEqual(readLink("Problem bank | https://problems.example.com/all | pin"), { name: "Problem bank", to: { kind: "web", url: "https://problems.example.com/all" }, pin: true });
+  assert.deepEqual(readLink("https://example.com/a |pin"), { name: "", to: { kind: "web", url: "https://example.com/a" }, pin: true });
+  assert.deepEqual(readLink("example.com/a | PIN"), { name: "", to: { kind: "web", url: "https://example.com/a" }, pin: true });
+  assert.deepEqual(readLink("https://example.com/a | found | it walks through eviction | step by step"), { name: "", to: { kind: "web", url: "https://example.com/a" }, pin: false, found: "it walks through eviction | step by step" });
+  assert.deepEqual(readLink("A name | https://example.com/a | found"), { name: "A name", to: { kind: "web", url: "https://example.com/a" }, pin: false, found: "" });
+  // A page of the notes (a door that led to one) is still a row; a row that leads nowhere is none.
+  assert.deepEqual(readLink("计划.md"), { name: "", to: { kind: "page", target: "计划" }, pin: false });
+  assert.equal(readLink("mailto:someone"), null);
+  assert.equal(readLink("   "), null);
+  // An address with a bar in it is all address; written back, the bar cannot be taken for a mark.
+  assert.deepEqual(readLink("https://example.com/css?family=A|B"), { name: "", to: { kind: "web", url: "https://example.com/css?family=A|B" }, pin: false });
+  assert.equal(writeLink({ name: "", to: { kind: "web", url: "https://example.com/css?family=A|B" }, pin: true }), "https://example.com/css?family=A%7CB | pin");
+  for (const row of ["https://example.com/a", "Problem bank | https://problems.example.com/all | pin", "https://example.com/a | found | why it was found", "A name | https://example.com/a | found", "计划.md"]) {
+    assert.equal(writeLink(readLink(row)!), row, row);
+  }
+  assert.equal(writeLink({ name: "a | b\nc", to: { kind: "web", url: "https://example.com" }, pin: false }), "a b c | https://example.com");
+});
+
+test("a doors block of before reads as links with nothing in it changed; its first change writes it as one", () => {
+  const text = "widget: doors\n# mine\nsize: main\n- LeetCode | https://leetcode.com/problemset/\n- 计划.md\n- pin | https://example.com/pin\n- nowhere:\n";
+  const doors = readWidget(text)!;
+  // A door to a site is a link kept at the top; a door to a page is a page. A door named "pin" is not a mark.
+  assert.deepEqual(linksOf(doors), [
+    { at: 0, link: { name: "LeetCode", to: { kind: "web", url: "https://leetcode.com/problemset/" }, pin: true } },
+    { at: 1, link: { name: "", to: { kind: "page", target: "计划" }, pin: false } },
+    { at: 2, link: { name: "pin", to: { kind: "web", url: "https://example.com/pin" }, pin: true } },
+  ]);
+  assert.equal(writeWidget(doors), text, "reading changes nothing");
+  // Written as links: its name, and each site marked; every other line where it was, the row that leads nowhere too.
+  const links = asLinks(doors);
+  assert.equal(writeWidget(links), "widget: links\n# mine\nsize: main\n- LeetCode | https://leetcode.com/problemset/ | pin\n- 计划.md\n- pin | https://example.com/pin | pin\n- nowhere:\n");
+  assert.deepEqual(linksOf(links).map((one) => [one.at, one.link.pin]), [[0, true], [1, false], [2, true]], "it reads the same after");
+  assert.equal(asLinks(links), links, "a links block is left as it is");
+  assert.equal(asLinks(readWidget("widget: note")!).kind, "note");
+  // One name for the two, for what is kept about the component.
+  assert.deepEqual([kindNow("doors"), kindNow("links"), kindNow("todos")], ["links", "links", "todos"]);
+  // A new link added to what was a doors block is not taken for a pinned one.
+  const more = withRows(links, [...rowsOf(links), "https://example.com/new"]);
+  assert.deepEqual(linksOf(more).map((one) => one.link.pin), [true, false, true, false]);
+});
+
+test("beside the work on a desk the components are one column, in the page's order, and are arranged as one", () => {
+  const w = (size: "strip" | "main" | "small", hidden = false) => ({ size, hidden });
+  // Whatever place each asks for: all of them small, in order, none folded; one taken off has no place.
+  assert.deepEqual(layoutBench([w("small"), null, w("main"), w("strip"), w("small", true)], "column"), {
+    places: [{ at: "small", nth: 0, folded: false }, { at: "words" }, { at: "small", nth: 1, folded: false }, { at: "small", nth: 2, folded: false }, { at: "off" }],
+    strip: null, main: null, small: [0, 2, 3],
+  });
+  assert.equal(layoutBench(Array.from({ length: SMALL_SHOWN + 4 }, () => w("small")), "column").places.some((place) => place.at === "small" && place.folded), false);
+  const column = (blocks: readonly string[], act: BenchAct) => arrangeBench(blocks.map((text) => readWidget(text)), act, "column")?.map((block) => block.text ?? blocks[block.from!]) ?? null;
+  const bench = ["widget: todos\nsize: main", "widget: links\n- https://a.example", "widget: note\npage: 速记"];
+  // The one that asks to be the main one moves like any other: down past the links, and the links up past it.
+  assert.deepEqual(column(bench, { do: "step", at: 0, by: 1 }), [bench[1], bench[0], bench[2]]);
+  assert.deepEqual(column(bench, { do: "step", at: 1, by: -1 }), [bench[1], bench[0], bench[2]]);
+  assert.equal(column(bench, { do: "step", at: 0, by: -1 }), null, "the first has none above it");
+  assert.equal(column(bench, { do: "step", at: 2, by: 1 }), null, "the last has none below it");
+  assert.deepEqual(column(bench, { do: "put", at: 2, before: 0 }), [bench[2], bench[0], bench[1]]);
+  // A column has no main one: the work in the middle of the desk is.
+  assert.equal(column(bench, { do: "main", at: 1 }), null);
+  // Taken off, put back and added as on a bench by itself: one that holds rows is kept in the page, hidden.
+  assert.deepEqual(column(bench, { do: "off", at: 1 }), [bench[0], "widget: links\nhidden: yes\n- https://a.example", bench[2]]);
+  assert.deepEqual(column(bench, { do: "add", text: "widget: links" }), [...bench, "widget: links"]);
+  // By itself the same page is still laid out in three places.
+  assert.deepEqual(layoutBench(bench.map((text) => readWidget(text))).places.map((place) => place.at), ["main", "small", "small"]);
 });

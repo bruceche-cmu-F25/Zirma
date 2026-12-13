@@ -13,6 +13,11 @@ const Goals = lazyPage(() => import("./Goals.tsx").then((module) => module.Goals
 // A goal's to-dos are a component of its bench (docs/design/workbench.md §5.2), drawn by the notes' editor wherever
 // the bench's page is open, the notes page included; its code loads the first time one is drawn.
 registerWidget("todos", { icon: "todo", name: "bench.todos", body: lazyPage(() => import("./BenchTodos.tsx").then((module) => module.BenchTodos)) });
+// So are its links (§16.4): rows of the cover page, each a link saved in Links. A `doors` block, which they took the
+// place of, is read as links and no longer offered.
+const BenchLinks = lazyPage(() => import("./BenchLinks.tsx").then((module) => module.BenchLinks));
+registerWidget("links", { icon: "link", name: "bench.links", body: BenchLinks });
+registerWidget("doors", { icon: "link", name: "bench.links", body: BenchLinks, old: true });
 
 /** A question carries at most 300 characters of what the page shows (core `viewContext`); the user's own sentence
  * about a thing may be longer. */

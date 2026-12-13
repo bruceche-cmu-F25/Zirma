@@ -92,13 +92,17 @@ for (const locale of ["en", "zh"]) {
     await letGo("note.page");
     await page.setViewportSize({ width: 1180, height: 790 });
 
-    // A goal that could not be read: said in the goal's column; Retry shows the goal.
+    // A goal that could not be read: said on its desk, where its small pieces would be, wide enough to read even in
+    // a window that would narrow them to a rail; Retry shows them.
     await failing("goal.detail", 500);
     await page.goto(base + "/#p=goal.home");
     await page.getByText("Learn to sail").first().click();
-    const goal = page.locator(".gl-col .read-failed");
+    const goal = page.locator(".dk-col .read-failed");
     await goal.waitFor();
     assert.match(await goal.locator("span").innerText(), SAID.read);
+    assert.equal(await page.locator(".dk-col").getAttribute("data-as"), "full");
+    // (Once the folder has finished opening: the picture is of the desk, not of the way into it.)
+    await page.waitForFunction(() => !document.documentElement.dataset.folder);
     await shot("goal");
     await letGo("goal.detail");
     await goal.locator("button").click();

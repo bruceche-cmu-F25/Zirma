@@ -1,6 +1,7 @@
 /** A goal's desk as Zirma reads it (docs/design/workbench.md §16.6; D1): the components on the cover page in the order
  * they stand with what each holds now, the folder's pages, and the page open there when the question comes from the
- * desk. Read only. The goals are made up, in a temporary folder. */
+ * desk. Its links are read with what Links says of each (D3); a `doors` block of before reads as links. Read only.
+ * The goals are made up, in a temporary folder. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
@@ -11,13 +12,13 @@ import { invokeOp, runQuery, runTools } from "@zirma/module-kit";
 import { createNotesModule, createPage, savePage } from "@zirma/module-notes";
 import { benchText, newWidget } from "@zirma/module-notes/markdown";
 import { addTodo, listTodos, todoModule } from "@zirma/module-todo";
-import { atDesk, createGoalsModule, deskOf, type GoalDetail } from "../src/index.ts";
+import { atDesk, createGoalsModule, deskOf, type GoalDetail, type GoalLinks } from "../src/index.ts";
 
-function setup(locale: "zh" | "en" = "en") {
+function setup(locale: "zh" | "en" = "en", links?: GoalLinks) {
   const root = mkdtempSync(join(tmpdir(), "zirma-goal-desk-test-"));
   const notes = createNotesModule({ defaultRoot: root });
   const todos = (world: World) => listTodos(world, { includeDone: true });
-  const module = createGoalsModule({ notes, todos });
+  const module = createGoalsModule({ notes, todos, links });
   const world: World = openWorld(":memory:", [...CORE_MIGRATIONS, ...notes.migrations, ...todoModule.migrations, ...module.migrations]);
   world.db.prepare("INSERT INTO core_settings (key, value, updated_at) VALUES ('locale', ?, '2026-01-01T00:00:00Z')").run(JSON.stringify(locale));
   const { library, id: libraryId } = notes.library(world);
@@ -63,8 +64,9 @@ test("a desk is read as it stands: the components in order with what each holds,
   const desk = deskOf(world, { library, todos }, id);
   assert.equal(desk.bench, bench);
   assert.equal(desk.open, null, "read from no desk: nothing is open");
-  assert.deepEqual(desk.pieces.map((one) => [one.kind, one.at, one.holds.length]), [["todos", "main", 2], ["doors", "small", 2], ["note", "small", 1], ["timeline", "small", 0], ["count", "off", 0]]);
-  assert.deepEqual(desk.pieces[1].holds, ["Problem bank → https://problems.example.com/all", `Plan → [page:${folder}/Plan]`]);
+  // A doors block of before is the thing's links: a door to a site is a link kept at the top, a door to a page a page.
+  assert.deepEqual(desk.pieces.map((one) => [one.kind, one.at, one.holds.length]), [["todos", "main", 2], ["links", "small", 2], ["note", "small", 1], ["timeline", "small", 0], ["count", "off", 0]]);
+  assert.deepEqual(desk.pieces[1].holds, ["Problem bank → https://problems.example.com/all (kept at the top)", `Plan → [page:${folder}/Plan]`]);
   assert.deepEqual(desk.pieces[2].holds, [`what is jotted here goes to [page:${folder}/Quick notes]`]);
   assert.deepEqual(desk.pages, [`${folder}/LRU write-up`, `${folder}/Plan`, `${folder}/Sub/Deeper`], "the goal's own file and its cover are not pages to list");
 
@@ -75,6 +77,36 @@ test("a desk is read as it stands: the components in order with what each holds,
   assert.match(said, /Pages in the folder \(3\): LRU write-up \[page:Goals\/Interviews\/LRU write-up\]; Plan \[page:Goals\/Interviews\/Plan\]; Deeper \[page:Goals\/Interviews\/Sub\/Deeper\]\n/);
   assert.doesNotMatch(said, /Buy milk/, "a todo of no goal is not on the desk");
   assert.doesNotMatch(said, /Open on the desk now/);
+});
+
+test("a desk's links are read as their rows say them, with what Links says of each", async () => {
+  // What Links holds: the goals are handed only an address, a name and whether it has been looked at.
+  const links: GoalLinks = () => [
+    { url: "https://course.example.edu/lecture-9", title: "Lecture 9: linked lists", state: "seen" },
+    { url: "https://blog.example.org/lru-ways", title: "Ways to write an LRU", state: "unread" },
+    { url: "https://forum.example.net/interviews", title: "Interview notes", state: "todo" },
+  ];
+  const { world, library, goal, detail, write, tool } = setup("en", links);
+  const id = goal("Cover the common patterns before March", "Interviews");
+  const bench = detail(id).pages.bench!;
+  write(bench, benchText([newWidget("links", { rows: [
+    "https://course.example.edu/lecture-9 | pin",
+    "My name for it | https://blog.example.org/lru-ways",
+    "https://forum.example.net/interviews",
+    "https://not-saved.example.com/page",
+    "https://found.example.com/a | found | it walks through eviction step by step",
+    "mailto:someone",
+  ] })]));
+  assert.deepEqual(deskOf(world, { library, links }, id).pieces[0].holds, [
+    "Lecture 9: linked lists → https://course.example.edu/lecture-9 (kept at the top; looked at)",
+    "My name for it → https://blog.example.org/lru-ways (not looked at yet)",
+    "Interview notes → https://forum.example.net/interviews (to act on)",
+    "https://not-saved.example.com/page → https://not-saved.example.com/page",
+    "https://found.example.com/a → https://found.example.com/a (found by you, not kept yet: it walks through eviction step by step)",
+  ], "a row that leads nowhere is left out; one Links does not hold says only what its row does");
+  // Without Links (a home node put together without it), the rows alone.
+  assert.deepEqual(deskOf(world, { library }, id).pieces[0].holds.slice(0, 2), ["https://course.example.edu/lecture-9 → https://course.example.edu/lecture-9 (kept at the top)", "My name for it → https://blog.example.org/lru-ways"]);
+  assert.ok((await tool("goal_desk", { goal: id })).includes("- links (the main one): 5\n  - Lecture 9: linked lists → https://course.example.edu/lecture-9 (kept at the top; looked at)\n"), "the tool reads Links too");
 });
 
 test("asked from a goal's desk, the goal needs no name, and the page open there is said", async () => {

@@ -25,21 +25,32 @@
 @media (hover: hover) { .bw-lite:hover { background: var(--wash); color: var(--ink); } }
 .bw .nt-btn:disabled { opacity: .5; }
 
-/* ── Doors: each drawn as the notes draw a web address's card (notes.css .nt-card), smaller ── */
-.bw-doors { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
-.bw-doors[data-main] { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
-.bw-door { display: flex; align-items: center; gap: 10px; width: 100%; min-width: 0; min-height: 48px; padding: 8px 10px; border-radius: 12px; box-shadow: 0 0 0 1px var(--line-soft); color: var(--ink); text-align: left; text-decoration: none; cursor: pointer; }
-@media (hover: hover) { .bw-door:hover { box-shadow: 0 0 0 1px var(--line); } }
-.bw-door > i { flex: none; display: grid; place-items: center; width: 30px; height: 30px; overflow: hidden; border-radius: 8px; background: var(--wash); color: var(--copy); font: 700 .8125rem/1 var(--sans); font-style: normal; }
-.bw-door > i img { width: 18px; height: 18px; object-fit: contain; }
-.bw .bw-door > i svg { width: 16px; height: 16px; color: var(--copy); }
-.bw-door > span { flex: 1; min-width: 0; display: grid; gap: 1px; line-height: 1.35; }
-.bw-door b { font-size: .875rem; font-weight: 600; overflow-wrap: anywhere; }
-.bw-door small { color: var(--muted); font-size: .75rem; overflow-wrap: anywhere; }
-.bw .bw-door > svg { flex: none; width: 13px; height: 13px; color: var(--muted); }
-/* A door to a page that is no longer there: it leads nowhere, and says so. */
-.bw-door[data-missing] { box-shadow: none; outline: 1px dashed var(--line); outline-offset: -1px; cursor: default; }
-.bw-door[data-missing] b { color: var(--copy); font-weight: 500; }
+/* ── Links: a row each, the site's icon (or its letter), its name, the site under it; at the end, whether it has
+   been looked at (Links' own word, in the thing's colour), or a pin for one kept at the top ── */
+.bw-list.bw-links { margin: 0 -6px; }
+.bw-link { position: relative; display: flex; align-items: flex-start; gap: 6px; min-height: 30px; padding: 0 6px; border-radius: 8px; }
+@media (hover: hover) { .bw-link:hover { background: var(--wash); } }
+.bw-link-go { flex: 1; min-width: 0; display: flex; align-items: flex-start; gap: 9px; padding: 5px 0; color: var(--ink); font-size: .8125rem; line-height: 1.45; text-align: left; text-decoration: none; }
+a.bw-link-go, button.bw-link-go { cursor: pointer; }
+.bw-fav { flex: none; display: grid; place-items: center; width: 20px; height: 20px; overflow: hidden; border-radius: 6px; background: var(--wash); color: var(--copy); font: 600 .6875rem/1 var(--sans); font-style: normal; }
+.bw-fav img { width: 14px; height: 14px; object-fit: contain; }
+.bw .bw-fav svg { width: 13px; height: 13px; color: var(--copy); }
+.bw-link-words { flex: 1; min-width: 0; display: grid; overflow-wrap: anywhere; }
+.bw-link-words small { color: var(--muted); font-size: .6875rem; line-height: 1.4; overflow-wrap: anywhere; }
+.bw-link[data-missing] .bw-link-words > span { color: var(--copy); }
+.bw-dot { flex: none; width: 7px; height: 7px; margin: 11px 3px 0 0; border-radius: 50%; background: var(--k-solid, var(--alf)); }
+.bw-dot[data-s="seen"] { background: none; box-shadow: inset 0 0 0 1.2px var(--line); }
+.bw-dot[data-s="todo"] { background: var(--warm); }
+.bw-pin { flex: none; display: grid; place-items: center; width: 13px; height: 30px; color: var(--muted); }
+.bw .bw-pin svg { width: 12px; height: 12px; }
+/* What is done to one row (kept at the top, taken off this desk): over its end, there under the pointer or when a key
+   reaches it, so the words do not move. */
+.bw-link-tools { position: absolute; top: 2px; right: 2px; display: flex; border-radius: 8px; background: var(--raise); box-shadow: 0 0 0 1px var(--line-soft); opacity: 0; pointer-events: none; }
+.bw-link:hover .bw-link-tools, .bw-link-tools:focus-within { opacity: 1; pointer-events: auto; }
+@media (hover: none) { .bw-link-tools { position: static; opacity: 1; pointer-events: auto; background: none; box-shadow: none; } }
+.bw .bw-link-tools .bw-tool svg { width: 13px; height: 13px; }
+.bw-link-tools .bw-tool[aria-pressed="true"] { color: var(--k-text, var(--alf)); }
+.bw-more { margin: 2px 0 -2px -8px; }
 
 /* ── To-dos: the todo list's own circle (styles.css .check), in the to-do's area colour, and its row ── */
 .bw-list { list-style: none; margin: 0 -8px; padding: 0; }
@@ -66,13 +77,15 @@ button.bw-title { cursor: pointer; }
 .bw-slip textarea { display: block; width: 100%; min-height: 66px; padding: 9px 12px; border: 0; border-radius: 10px; background: var(--field); box-shadow: 0 0 0 1px var(--line); color: var(--ink); font: inherit; font-size: .875rem; line-height: 1.5; resize: vertical; }
 .bw[data-size="main"] .bw-slip textarea { font-size: .9375rem; }
 .bw-slip textarea::placeholder { color: var(--muted); }
+/* In a desk's column the slip is one line, as tall as what is on it. */
+.bw-slip[data-line] textarea { min-height: 36px; max-height: 9em; padding: 8px 12px; font-size: .8125rem; resize: none; field-sizing: content; }
 .bw-slip textarea:focus { outline: none; box-shadow: 0 0 0 2px var(--alf); }
 .bw-slip-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; margin-top: 8px; }
 .bw-slip-row .bw-lite { margin-left: -8px; }
 .bw-last { display: grid; gap: 2px; margin: 12px 0 0; color: var(--copy); font-size: .8125rem; white-space: pre-wrap; overflow-wrap: anywhere; }
 .bw-last > span { color: var(--muted); font-size: .75rem; font-weight: 500; }
 
-/* ── A card over the page: a door put on, a to-do added ── */
+/* ── A card over the page: a link saved, a to-do added ── */
 .bw-card { gap: 12px; padding: 18px; font-size: .875rem; }
 .bw-card-title { margin: 0; color: var(--ink); font-size: .9375rem; font-weight: 600; overflow-wrap: anywhere; }
 .bw-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
@@ -142,9 +155,9 @@ button.bw-title { cursor: pointer; }
 /* A narrow page has no room for a row that floats over the bench: it is the bench's last row. */
 @container page (max-width: 640px) { .bench-tray { position: static; box-shadow: inset 0 0 0 1px var(--line-soft); } }
 
-/* A door being changed: its card's foot starts with taking it away. */
-.bw-foot-first { margin-right: auto; color: var(--muted); }
-@media (hover: hover) { .bw-foot-first:hover { color: var(--now); } }
+/* A card's foot may start with another way to do the same (a link picked from Links, not pasted). */
+.bw-foot-lead { margin-right: auto; color: var(--muted); }
+@media (hover: hover) { .bw-foot-lead:hover { color: var(--ink); } }
 
 /* 「原文」 and the others over a thing's workbench: chips, as the controls over the Todos page are (styles.css .chip). */
 .chip.bench-as { flex: none; }
@@ -152,3 +165,30 @@ button.bw-title { cursor: pointer; }
 .chip.bench-as[aria-pressed="true"] { background: var(--wash); color: var(--ink); }
 
 @media (prefers-reduced-motion: reduce) { .bw-todo { transition: none; } }
+
+/* ── Beside the work on a desk (§16.5): one column, in the page's order ── */
+/* The same components, each a card under the last; none is the main one (the work in the middle is), and each folds
+   to a line. A card is its own measure there (@container widget), whether it stands in the column or beside the rail. */
+.nt-doc[data-bench="column"] { display: flex; flex-direction: column; align-items: stretch; gap: 10px; min-height: 0; padding-bottom: 0; }
+.nt-doc[data-bench="column"] > .nt-widget { margin: 0; }
+.nt-doc[data-bench="column"] .nt-widget-face { container-type: normal; }
+.nt-doc[data-bench="column"] .bw { container: widget / inline-size; }
+.nt-doc[data-bench="column"] .bw[data-size] > .bw-body { min-height: 0; }
+.nt-doc[data-bench="column"] .bw-todo { min-height: 34px; padding-block: 4px; }
+.bw-head > .bw-tool { margin: -2px 0; }
+.bw-fact { flex: none; max-width: 50%; overflow: hidden; color: var(--muted); font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
+.bw-slot { flex: none; display: inline-flex; align-items: center; }
+.bw-slot[hidden] { display: none; }
+.bw-fold svg { transform: rotate(90deg); transition: transform 200ms var(--ease); }
+.bw-fold[aria-expanded="false"] svg { transform: none; }
+.bw[data-shut] > .bw-head { padding-bottom: 8px; }
+/* Narrowed to a rail: an icon and what the component says of itself in a word. A press shows the component beside
+   the rail, over the work, until a press elsewhere. */
+.bw-rb { display: grid; justify-items: center; align-content: center; gap: 2px; width: 44px; min-height: 46px; padding: 6px 0; border-radius: 12px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line-soft); color: var(--copy); font-size: .6875rem; line-height: 1.2; }
+@media (hover: hover) { .bw-rb:hover { color: var(--ink); } }
+.bw-rb[aria-expanded="true"] { background: var(--alf-soft); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--alf) 35%, transparent); color: var(--alf); }
+.bw-rb svg { width: 15px; height: 15px; }
+.bw-rb b { max-width: 40px; overflow: hidden; font-weight: 600; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
+.bw[data-peek] { position: absolute; z-index: 25; top: 0; right: calc(100% + 10px); width: 300px; max-height: calc(100dvh - 190px); overflow-y: auto; border-radius: 16px; box-shadow: var(--shadow), inset 0 0 0 1px var(--line-soft); animation: bw-peek 200ms var(--ease) backwards; }
+@keyframes bw-peek { from { opacity: 0; transform: translateX(8px); } }
+@media (prefers-reduced-motion: reduce) { .bw-fold svg { transition: none; } .bw[data-peek] { animation: none; } }

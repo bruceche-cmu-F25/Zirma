@@ -49,13 +49,13 @@ const WORDS = {
   },
 } as const;
 
-/** The three to start from (§7), as far as this version draws them: the to-dos as the main component with doors and
- * a quick note beside them, and the pages each thing tends to need; and a blank one, a slip of paper alone. No door
- * leads anywhere and no page says anything but what its table is for: which site, which company is the user's to put.
+/** The three to start from (§7), as far as this version draws them: the to-dos first, then the thing's links and a
+ * quick note, and the pages each thing tends to need; and a blank one, a slip of paper alone. No link is there yet
+ * and no page says anything but what its table is for: which site, which company is the user's to put.
  * (A table's page starts with that line of words, not with the table, so the page opens with the caret in words.) */
 export function sampleTemplates(lang: Lang): GoalTemplate[] {
   const words = WORDS[lang];
-  const working = benchText([newWidget("todos", { size: "main" }), newWidget("doors"), newWidget("note", { props: { page: words.jots } })]);
+  const working = benchText([newWidget("todos", { size: "main" }), newWidget("links"), newWidget("note", { props: { page: words.jots } })]);
   const empty = (title: string) => ({ title, text: "" });
   return [
     { id: "exam", name: words.exam.name, bench: working, pages: [empty(words.picture), empty(words.plan), { title: words.exam.table, text: words.exam.head }] },

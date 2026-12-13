@@ -9,7 +9,7 @@ import type { Area } from "@zirma/protocol";
 import type { CardReader } from "../materials.ts";
 
 export interface WidgetWorld {
-  /** The pages of the notes: where a door to a page leads, and whether the page of quick notes is there yet. */
+  /** The pages of the notes: where a link to a page leads, and whether the page of quick notes is there yet. */
   pages: readonly NotePage[];
   /** Every module's snapshot as the home node last sent it (StateResponse.modules). */
   modules: Readonly<Record<string, unknown>>;
@@ -30,9 +30,24 @@ export interface WidgetPage {
   folder: string | null;
   /** Whether the page's own words may be changed from here (not one of Zirma's pages). */
   writable: boolean;
-  /** What the home node read of a web address (materials.ts): a door's name and its site's icon. */
+  /** What the home node read of a web address (materials.ts): the name and the site's icon of a link Links does not hold. */
   card: CardReader;
 }
+
+/** How a cover's components stand when they are the column beside the work on a desk (docs/design/workbench.md
+ * §16.5): which are folded to a line, and, while the column is narrowed to a rail of icons and counts, which one is
+ * shown beside the rail. The desk hands it down (`BenchColumnContext`); a cover shown by itself has none. A component
+ * is named by its key (view.ts `Face.key`). */
+export interface BenchColumn {
+  rail: boolean;
+  /** The component shown beside the rail now, until a press elsewhere. */
+  peek: string | null;
+  setPeek(key: string | null): void;
+  shut: ReadonlySet<string>;
+  fold(key: string, shut: boolean): void;
+}
+export const BenchColumnContext = createContext<BenchColumn | null>(null);
+export const useBenchColumn = (): BenchColumn | null => useContext(BenchColumnContext);
 
 export const WidgetPageContext = createContext<WidgetPage | null>(null);
 export function useWidgetPage(): WidgetPage {

@@ -65,7 +65,7 @@ test("a new folder from a template has the template's bench and pages; the plan 
   const exam = op("goal.create", { name: "LeetCode", template: "exam" }).id as string;
   assert.deepEqual(pagesIn("目标/LeetCode"), ["世界观", "工作台", "目标", "计划", "题目表"].sort());
   assert.deepEqual(detail(exam).pages, { folder: "目标/LeetCode", goal: "目标/LeetCode/目标", picture: "目标/LeetCode/世界观", route: "目标/LeetCode/计划", bench: "目标/LeetCode/工作台" });
-  assert.deepEqual(kinds(file("目标/LeetCode/工作台")), ["todos", "doors", "note"]);
+  assert.deepEqual(kinds(file("目标/LeetCode/工作台")), ["todos", "links", "note"]);
   assert.match(file("目标/LeetCode/工作台"), /^---\ncreated: \d{4}-\d\d-\d\d\n---\n```zirma\nwidget: todos\nsize: main\n```\n/);
   assert.match(file("目标/LeetCode/题目表"), /^---\ncreated: \d{4}-\d\d-\d\d\n---\n做一道，记一行。\n\n\| 题目 \| 类型 \| 状态 \| 上次 \|\n\| --- \| --- \| --- \| --- \|\n$/);
   // Named and nothing more: the sentence is the user's to write once they know it.
