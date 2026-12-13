@@ -26,13 +26,12 @@ const clip = (line: string, most = 280) => (line.length > most ? `${line.slice(0
 export const goalPages = [
   modulePage("goal", {
     // The third workspace (docs/design/workbench.md §3): the folders, and each folder open with its own side (its
-    // pages) and its own top, so the page is bare and brings its side column. The folders themselves (nothing named
-    // in the address, or the card for a new one) are a desk with the whole window to itself: no sidebar.
+    // pages) and its own top, so the page is bare and brings its side column. The folders have one too (§16.14): the
+    // things, grouped, and the templates; opening a folder goes into it.
     // Zirma is at the desk (§16.6; D1): the bar is under the page, and a question says which thing's desk it is asked
     // from and which page is in use in the middle (D2: the address names it; a second one beside it is said in the
     // line). That page is a page of the notes (`things`), as it is on the notes' page.
     key: "goal.home", get title() { return t("page.goals"); }, icon: "scope", k: "violet", group: "goals", bare: true, ask: true, side: true, things: "note",
-    whole: (item) => !item || item === "new",
     summary: (snapshot, state, item) => {
       const at = thingAt(state, item ?? null);
       if (at) {

@@ -1,8 +1,10 @@
 /** The place for long-term things (docs/design/workbench.md §3; W2). With nothing named in the address it shows the
- * folders (the design calls this the shelf; the page itself has no name for it), on a desk that is the whole window
- * under the top bar, with no sidebar beside it (page.tsx `whole`): one for each thing, drawn as a folder in its
- * colour, its name and a quiet line on its front; the ones put down or finished on a lower row, smaller; last, 「新的」, which starts a folder from a
- * template (§7). A folder is dragged among the others of its row to where the user wants it, and stays there.
+ * folders (the design calls this the shelf; the page itself has no name for it): one for each thing, drawn as a folder
+ * in its colour, its name and a quiet line on its front; the ones put down or finished on a lower row, faded; last,
+ * 「新的」, which starts a folder from a template (§7). A folder is dragged among the others of its row to where the
+ * user wants it, and stays there. Beside them the goals' sidebar (§16.14, ShelfSide.tsx), with only what the folders do
+ * not show: a search over the things and their pages, the pages lately written in, the templates; a thing opened, the
+ * sidebar goes into it.
  *
  * A folder opens on its desk (§16.5; D2, D3, OpenDesk.tsx): its own pages at the left, a row of what is out, the work
  * in the middle, one page or two side by side, and at the right the small pieces one looks at while working: the
@@ -16,10 +18,9 @@
  * A thing is a folder of the notes and every page in it is the user's. Nothing here asks a model for anything; the
  * bar under the page does (page.tsx `ask`), and a folder's page is handed it as a page of the notes is. */
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
-import { flushSync } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import type { CoreEvent, Proposal, Run } from "@zirma/protocol";
-import { GOAL_HUES, GOAL_STATES, type GoalDetail, type GoalHue, type GoalOp, type GoalShelfLine, type GoalsSnapshot, type GoalState, type GoalSummary, type GoalTemplate, type GoalTemplates } from "@zirma/module-goals/types";
-import { parsePage, widgetOf } from "@zirma/module-notes/markdown";
+import { GOAL_HUES, GOAL_STATES, type GoalDetail, type GoalHue, type GoalOp, type GoalRecent, type GoalShelfLine, type GoalsSnapshot, type GoalState, type GoalSummary, type GoalTemplates } from "@zirma/module-goals/types";
 import type { NotePage, NotesSnapshot } from "@zirma/module-notes/types";
 import type { Area } from "@zirma/protocol";
 import { PickerPill } from "../../shell/AddBar.tsx";
@@ -34,7 +35,6 @@ import { useOpAnswer } from "../../shell/useOpAnswer.ts";
 import { Notes } from "../note/Notes.tsx";
 import { dayOf } from "../note/notesModel.ts";
 import type { PickLink } from "../note/pickLinks.ts";
-import { widgetKind } from "../note/widgets/kinds.ts";
 import { WidgetWorldContext, type WidgetWorld } from "../note/widgets/world.ts";
 import { Icon } from "../../shell/icons.tsx";
 import { Pop } from "../../shell/Pop.tsx";
@@ -44,6 +44,8 @@ import "./goals.css";
 import { useReorder, type Reorder } from "./reorder.ts";
 import { Cover, Pieces } from "./Cover.tsx";
 import { OpenDesk } from "./OpenDesk.tsx";
+import { ShelfSide } from "./ShelfSide.tsx";
+import { shapeOf, TemplatesCard, useSetTemplates } from "./TemplatesCard.tsx";
 import { keptInUse } from "./onDesk.ts";
 import { localDate } from "../../time.ts";
 
@@ -110,7 +112,7 @@ export function Goals({ snapshot, notes, things, modules, areas, item, go, side,
     <WidgetWorldContext value={world}>
       {there && where.goal
         ? <Folder key={where.goal} id={where.goal} where={where} listed={listed} notes={notes} things={things} templates={snapshot?.templates} side={side} go={go} phone={phone} {...forNotes} />
-        : <Shelf goals={goals} templates={snapshot?.templates} notes={notes} covers={things.covers} lines={lines} onLines={setLines} fresh={where.fresh} go={go} phone={phone} onMade={(id) => made.current.set(id, Date.now())} />}
+        : <Shelf goals={goals} templates={snapshot?.templates} notes={notes} covers={things.covers} lines={lines} onLines={setLines} fresh={where.fresh} go={go} side={phone ? null : side} phone={phone} onMade={(id) => made.current.set(id, Date.now())} />}
     </WidgetWorldContext>
   );
 }
@@ -209,7 +211,7 @@ function FolderCard({ goal, line, pages, nth, sort, onOpen }: { goal: GoalSummar
 /** The folders have been in view since the app was opened: their papers settle in the first time only. */
 let seen = false;
 
-function Shelf({ goals, templates, notes, covers, lines, onLines, fresh, go, phone, onMade }: {
+function Shelf({ goals, templates, notes, covers, lines, onLines, fresh, go, side, phone, onMade }: {
   goals: readonly GoalSummary[]; templates: GoalTemplates | undefined; notes: NotesSnapshot | undefined;
   /** The things' workbenches, which are pages of the notes but are not counted among a folder's pages. */
   covers: ReadonlySet<string>;
@@ -217,6 +219,8 @@ function Shelf({ goals, templates, notes, covers, lines, onLines, fresh, go, pho
   /** The card for a new folder is open. */
   fresh: boolean;
   go(page: string, item?: string): void; onMade(id: string): void;
+  /** Where the goals' sidebar is drawn; none on a phone. */
+  side: HTMLElement | null;
   /** No desk to open a folder on (a phone): it opens on its cover. */
   phone: boolean;
 }) {
@@ -229,6 +233,9 @@ function Shelf({ goals, templates, notes, covers, lines, onLines, fresh, go, pho
   useEffect(() => { seen = true; }, []);
   /** The order the user just dragged the folders into, until the home node's list says the same. */
   const [placed, setPlaced] = useState<readonly string[] | null>(null);
+  /** The name typed in the sidebar for a new thing, which the card for it starts with; the templates' card. */
+  const [named, setNamed] = useState("");
+  const [tpls, setTpls] = useState(false);
   // When each closed folder was last worked in comes from its own pages: read when the folders come into view, and
   // again when a page of one of the things changes. Not read, they only do not say it.
   const changed = useMemo(() => {
@@ -237,17 +244,25 @@ function Shelf({ goals, templates, notes, covers, lines, onLines, fresh, go, pho
     for (const page of notes?.pages ?? []) if (page.mtime > last && folders.some((folder) => page.id.startsWith(folder))) last = page.mtime;
     return `${goals.map((goal) => goal.id).join(",")}:${last}`;
   }, [goals, notes?.pages]);
+  /** The pages lately written in, for the sidebar's 「最近」; undefined until read. */
+  const [recent, setRecent] = useState<readonly GoalRecent[] | undefined>(undefined);
   useEffect(() => {
     // Read again when a thing's pages change, which `changed` says.
     void changed;
     let live = true;
     void quietly(api.query<Record<string, GoalShelfLine>>("goal.shelf", {}).then((found) => { if (live) onLines(found); }), "refresh");
+    void quietly(api.query<GoalRecent[]>("goal.recent", {}).then((found) => { if (live) setRecent(found); }), "refresh");
     return () => { live = false; };
   }, [api, changed, onLines]);
   // A folder opens as it was left (workbench.md §16.5): with the page that was in use on its desk, else its workbench.
   const open = (id: string) => moving("open", id, () => {
     const goal = phone ? undefined : goals.find((one) => one.id === id);
     go(PAGE, goal ? deskItem(goal, keptInUse(id)) : id);
+  });
+  /** A page of a thing, from the sidebar: its folder opens on its desk, with that page in the middle. */
+  const openPage = (id: string, page: string) => moving("open", id, () => {
+    const goal = goals.find((one) => one.id === id);
+    if (goal) go(PAGE, deskItem(goal, page));
   });
   /** How many pages are in each thing's folder, as its own list of them counts: the workbench is not one. */
   const counts = useMemo(() => {
@@ -292,26 +307,29 @@ function Shelf({ goals, templates, notes, covers, lines, onLines, fresh, go, pho
           </div>
         </div>
       </div>
-      {fresh && <NewCard templates={templates} onClose={() => go(PAGE)} onMade={(id) => { onMade(id); open(id); }} />}
+      {fresh && <NewCard templates={templates} name={named} onClose={() => go(PAGE)} onMade={(id) => { onMade(id); open(id); }} />}
+      {tpls && <TemplatesCard templates={templates} onClose={() => setTpls(false)} />}
+      {side && createPortal(
+        <ShelfSide goals={inOrder} pages={notes?.pages ?? []} covers={covers} recent={recent} templates={templates} onThing={open} onPage={openPage}
+          onNew={(name) => { setNamed(name ?? ""); go(PAGE, "new"); }} onTemplates={() => setTpls(true)} />,
+        side,
+      )}
     </section>
   );
 }
 
-/** What a template lays out, in a line: its components by name, then how many pages it starts with. */
-function shapeOf(template: GoalTemplate): string {
-  const kinds = parsePage(template.bench).blocks.flatMap((source) => { const widget = widgetOf(source.block); return widget ? [widget.kind] : []; });
-  const names = kinds.map((kind) => { const known = widgetKind(kind); return known ? t(known.name) : kind; });
-  return [...names, ...(template.pages.length ? [t("shelf.tpl.pages", { n: template.pages.length })] : [])].join(" · ");
-}
-
 /** A new folder: its name, and the template it starts from (docs/design/workbench.md §7). The templates are the
  * user's: one can be deleted here, and the first ones brought back. */
-function NewCard({ templates, onClose, onMade }: { templates: GoalTemplates | undefined; onClose(): void; onMade(id: string): void }) {
+function NewCard({ templates, name: given, onClose, onMade }: {
+  templates: GoalTemplates | undefined;
+  /** What the name starts as: typed in the sidebar's search, or nothing. */
+  name: string;
+  onClose(): void; onMade(id: string): void;
+}) {
   const op = useOp();
   const tell = useTell();
-  const act = useAct();
   const list = templates?.list ?? [];
-  const [name, setName] = useState("");
+  const [name, setName] = useState(given);
   const [picked, setPicked] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   // The one picked, while it is still there; else the first.
@@ -326,12 +344,7 @@ function NewCard({ templates, onClose, onMade }: { templates: GoalTemplates | un
       if (made.id) onMade(made.id); else tell.failed(refusal(made));
     } catch (error) { tell.failed(error); } finally { setBusy(false); }
   };
-  /** The templates set to another list (null: the first ones again), said at the foot with the way back. */
-  const set = act(async (next: readonly GoalTemplate[] | null, said: string) => {
-    const was = templates?.custom ? list : null;
-    await op("goal.templates_set", { list: next });
-    tell.say({ text: said, undo: () => void act(() => op("goal.templates_set", { list: was }))() });
-  });
+  const set = useSetTemplates(templates);
   return (
     <Pop onClose={onClose}>
       <form className="ev-edit gl-card" data-k="violet" onSubmit={(event) => void submit(event)} aria-label={t("shelf.newThing")}>

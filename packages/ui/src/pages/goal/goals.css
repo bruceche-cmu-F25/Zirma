@@ -135,6 +135,32 @@ html[data-folder]::view-transition-old(root), html[data-folder]::view-transition
 @keyframes gl-fade-out { to { opacity: 0; } }
 @keyframes gl-fade-in { from { opacity: 0; } }
 
+/* ── The goals' sidebar on the folders screen (ShelfSide.tsx; workbench.md §16.14) ── */
+/* The same column, rows and field as a folder's own side (note/notes.css, shell/side-tree.css), one level out, with
+   only what the folders do not show: a search, the pages lately written in (each page's icon in its thing's colour,
+   when it was written at its right), the templates at its foot. */
+.gl-side .nt-find { padding-top: 8px; }
+.gl-side-row .nt-node-main > :first-child { color: var(--k-solid, var(--muted)); }
+.gl-side-aside { flex: none; max-width: 42%; overflow: hidden; color: var(--muted); font-size: .75rem; font-weight: 400; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.gl-side-foot { flex: none; padding: 6px 8px 10px; border-top: 1px solid var(--line-soft); }
+/* In and out of a folder: the sidebar goes into the thing as the folder opens, and back out as it shuts (the
+   folder's own movement is above, "Into a folder and back out"; html[data-folder] is set only while it runs). */
+@media (prefers-reduced-motion: no-preference) {
+  html[data-folder="open"] .side-host > .nt-in-app:not(.gl-side) { animation: gl-side-in 280ms var(--ease) backwards; }
+  html[data-folder="close"] .side-host > .gl-side { animation: gl-side-out 280ms var(--ease) backwards; }
+}
+@keyframes gl-side-in { from { opacity: 0; transform: translateX(20px); } }
+@keyframes gl-side-out { from { opacity: 0; transform: translateX(-20px); } }
+
+/* The templates' card: a row each, renamed in place. */
+.gl-tpl-list { margin: 0; padding: 0; list-style: none; }
+.gl-tpl-list .gl-tpl-pick { cursor: default; }
+.gl-tpl-rename { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; padding: 6px 0 6px 8px; }
+.gl-tpl-rename input { flex: 1; min-width: 0; padding: 6px 10px; border: 0; border-radius: 8px; background: var(--field); box-shadow: 0 0 0 1px var(--line); color: var(--ink); font: inherit; font-size: .875rem; }
+.gl-tpl-rename input:focus { outline: none; box-shadow: 0 0 0 2px var(--k-solid, var(--alf)); }
+.gl-tpl-rename input[aria-invalid="true"] { box-shadow: 0 0 0 2px var(--now); }
+.gl-problem { margin: 0; color: var(--now); font-size: .8125rem; overflow-wrap: anywhere; }
+
 /* An open folder is the notes' page inside it (note/notes.css). Above its tree, three things in three sizes
    (docs/design/workbench.md §16.5 「侧栏」): the way back to the folders, small; whose folder it is, with a folder in
    its colour before the name (press it for the thing's card); and what the thing is for, small and quiet, two lines

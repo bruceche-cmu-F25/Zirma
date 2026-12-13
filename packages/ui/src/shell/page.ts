@@ -71,10 +71,6 @@ export interface PageDef<S = unknown> {
    * away and the page's column takes its place, with a row back to the list at its top. Not a mode: leaving the page
    * brings the list back. */
   side?: boolean;
-  /** The page has the whole window under the top bar for what it shows now (Goals: the folders, before one is
-   * opened): no sidebar beside it, its own side column included, and nothing to fold or unfold. `item` is what the
-   * address names on the page. A desktop's rule: a phone has no sidebar beside the page. */
-  whole?(item: string | null): boolean;
   /** A number for the sidebar, or nothing. */
   badge?(snapshot: S, state: StateResponse): number | undefined;
   /** The badge counts things waiting on you (amber on the phone's dock); without it, it is only how many there are. */
