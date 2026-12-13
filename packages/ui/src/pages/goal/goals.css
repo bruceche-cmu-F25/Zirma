@@ -166,6 +166,9 @@ html[data-folder]::view-transition-old(root), html[data-folder]::view-transition
    its colour before the name (press it for the thing's card); and what the thing is for, small and quiet, two lines
    at most. They share the left edge of the tree's labels (16px); the rows under them keep the tree's own. */
 .gl-fhead { flex: none; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 8px 10px; }
+.gl-fhead-row { align-self: stretch; display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 28px; }
+.gl-fhead-tools { flex: none; display: flex; }
+.gl-fhead-tools:empty { display: none; }
 .gl-fback { display: inline-flex; align-items: center; gap: 2px; height: 24px; margin-left: 2px; padding: 0 8px 0 2px; border-radius: 6px; color: var(--muted); font-size: .75rem; }
 .gl-fback svg { width: 14px; height: 14px; }
 .gl-fname { width: 100%; min-width: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 3px 7px; padding: 5px 8px; border-radius: 8px; text-align: left; }

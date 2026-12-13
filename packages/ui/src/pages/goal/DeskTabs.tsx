@@ -58,15 +58,14 @@ export function dragThing(event: DragEvent<HTMLElement>, page: string) {
 /** A web page dragged on the desk (its tab, its small picture). */
 export const DRAG_WEB = "application/x-zirma-web";
 
-export function DeskTabs({ desk, titles, cramped, apply, lead, end }: {
+export function DeskTabs({ desk, titles, cramped, apply, lead }: {
   desk: OnDesk;
   titles: ReadonlyMap<string, NotePage>;
   /** The desk shows one thing at a time (too narrow for two): of two in the middle, only the one in use rises. */
   cramped: boolean;
   apply(change: Change): void;
-  /** Before the tabs, and after them at the bar's end. */
+  /** Before the tabs. */
   lead?: ReactNode;
-  end?: ReactNode;
 }) {
   const [room, setRoom] = useState(0);
   const [list, setList] = useState<HTMLUListElement | null>(null);
@@ -115,7 +114,6 @@ export function DeskTabs({ desk, titles, cramped, apply, lead, end }: {
         )}
         {!desk.row.length && <li className="dk-none">{t("desk.none")}</li>}
       </ul>
-      {end}
     </div>
   );
 }

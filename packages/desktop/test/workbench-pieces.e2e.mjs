@@ -1,11 +1,11 @@
-/** The small pieces beside the work on a thing's desk (docs/design/workbench.md §16.4, §16.5, §16.11; D3). The
- * components of the thing's workbench page stand in a column at the right of the middle and stay there while a page
- * is open; each folds to a line; to-dos and links show their first four rows. With two pages side by side the column
- * narrows by itself to a rail of icons and counts, a press shows one piece beside the rail until a press elsewhere,
- * and one button keeps the column wide or puts it away. A desk under 1000px always has the rail.
- * Links: one is saved by its address (it is saved in Links too), picked from what Links holds, kept at the top, and
- * taken off this desk (Links keeps it); opening one marks it seen in Links. A `doors` block of before is read as
- * links with its file unchanged. 「摆桌子」 arranges the column. The row at its foot counts what was done this week.
+/** The small pieces on a thing's desk (docs/design/workbench.md §16.4, §16.5, §16.11; D3; §16.15, T2). The
+ * components of the thing's workbench page stand in the folder's side under its pages, there whatever is in the
+ * middle, which keeps the rest of the desk; each folds to a line; to-dos and links show their first four rows. The
+ * side's last row, at its foot, counts what was done this week. Under 900px the side starts folded, and opened it
+ * holds the pieces. Links: one is saved by its address (it is saved in Links too), picked from what Links holds, kept
+ * at the top, and taken off this desk (Links keeps it); opening one marks it seen in Links. A `doors` block of before
+ * is read as links with its file unchanged. 「摆桌子」, behind the ··· by the folder's name, arranges the pieces where
+ * they are.
  * In Chinese and English, light and dark; no words overlap.
  * A real home node on a throwaway world; nothing asks a model, and no site is reached.
  * Run with Chrome installed and ZIRMA_UI_DIR pointing at a Vite build. */
@@ -74,9 +74,11 @@ const untidy = (page) => page.evaluate(() => {
       }
     }
   }
-  // What is shown beside the rail lies over the work on purpose, and the line that says the column is being arranged
-  // stays at its top while the cards scroll under it: the words of each such layer are checked among themselves.
-  const layer = (el) => (el.closest(".ev-pop") ? "pop" : el.closest(".dk-arrange-top") ? "top" : el.closest(".bw[data-peek], .nt-menu, .nt-history, .dk-col[data-over]") ? "over" : "page");
+  // A menu and the history lie over the page on purpose, and so does the side where it is a drawer (a narrow desk);
+  // the line that says the pieces are being arranged stays at the side's top, and the row of how far along the thing
+  // is (or, arranged, what can be put on) at its foot, while the pieces scroll under them: the words of each such
+  // layer are checked among themselves.
+  const layer = (el) => (el.closest(".ev-pop") ? "pop" : el.closest(".nt-menu, .nt-history") ? "over" : `${el.closest(".notes[data-drawer] .nt-side") ? "drawer " : ""}${el.closest(".dk-arrange-top") ? "top" : el.closest(".dk-progress, .bench-tray") ? "foot" : "page"}`);
   const overlaps = [], outside = [];
   for (let i = 0; i < seen.length; i++) {
     const a = seen[i];
@@ -166,6 +168,11 @@ async function open(t, locale, width, { height = 860, colorScheme = "light", cov
     assert.ok(expected(now), `${message}: ${JSON.stringify(now.map((clip) => [clip.url, clip.state]))}`);
     return now;
   };
+  const side = async () => {
+    if (!(await page.locator(".dk-chip").count())) return;
+    if (!(await page.locator(".notes[data-drawer]").count())) await page.locator(".dk-chip").click();
+    await page.waitForFunction(() => { const drawer = document.querySelector(".notes[data-drawer] .nt-side"); return !!drawer && drawer.getBoundingClientRect().left >= 0 && !drawer.getAnimations({ subtree: true }).some((one) => one.playState === "running"); });
+  };
   /** The pages in the middle, left then right. */
   const middle = () => page.evaluate(() => [...document.querySelectorAll(".dk-sheet")].filter((sheet) => sheet.getClientRects().length)
     .sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left).map((sheet) => sheet.querySelector(".nt-title")?.value ?? null));
@@ -177,29 +184,30 @@ async function open(t, locale, width, { height = 860, colorScheme = "light", cov
       while (JSON.stringify(await middle()) !== JSON.stringify(titles) && Date.now() < until) await page.waitForTimeout(40);
       assert.deepEqual(await middle(), titles, message);
     },
+    /** Where the side, its scroll, its last page row, the pieces, the row at the foot and the middle are. */
+    boxes: () => page.evaluate(() => {
+      const shown = (query) => [...document.querySelectorAll(query)].find((one) => one.getClientRects().length);
+      const box = (el) => el?.getBoundingClientRect().toJSON() ?? null;
+      return { side: box(shown(".nt-side")), scroll: box(shown(".nt-side-scroll")), row: box([...document.querySelectorAll(".nt-side [role=treeitem] > .nt-node")].at(-1)), col: box(shown(".dk-col")), progress: box(shown(".dk-progress")), body: box(document.querySelector(".dk-body")), mid: box(document.querySelector(".dk-mid")) };
+    }),
+    /** Opens the folder's side where it is folded away, and waits until the drawer it is then has come in whole. */
+    side,
+    /** Presses one of what is done to the workbench page, behind the ··· by the folder's name. */
+    async tool(item) {
+      await side();
+      await page.locator(".gl-fhead-tools > .nt-menu-wrap > .nt-ib").click();
+      await page.locator(`.gl-fhead-tools .nt-menu ${item}`).click();
+    },
     /** Sends a page of the folder beside the one in use, from its row in the side (a drawer when the side is folded). */
     async beside(title) {
-      if (!(await page.locator(".nt-side").first().isVisible())) await page.locator(".dk-chip").click();
+      await side();
       await treeRow(title).hover();
       await treeRow(title).getByRole("button", { name: w.beside }).click();
       if (await page.locator(".nt-scrim").isVisible()) await page.locator(".nt-scrim").click({ position: { x: 600, y: 300 } });
     },
-    /** Waits until the piece shown beside the rail has come in whole (it fades in), so that its words are looked at. */
-    shown: () => page.waitForFunction(() => { const peek = document.querySelector(".dk-col .bw[data-peek]"); return !!peek && getComputedStyle(peek).opacity === "1" && !peek.getAnimations().some((one) => one.playState === "running"); }),
-    /** The rail's buttons: what each says of its piece in a word. */
-    rail: () => col.locator(".dk-pieces .bw-rb:not(.dk-col-foot .bw-rb)").evaluateAll((all) => all.map((one) => one.querySelector("b")?.textContent ?? "")),
-    /** How the column stands: wide, a rail, or put away. */
-    stands: () => col.getAttribute("data-as"),
-    async standsAs(as, message) {
-      const until = Date.now() + 5000;
-      while ((await col.getAttribute("data-as")) !== as && Date.now() < until) await page.waitForTimeout(40);
-      assert.equal(await col.getAttribute("data-as"), as, message);
-    },
     shot: async (name) => { if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, `pieces-${locale}-${width}${colorScheme === "dark" ? "-dark" : ""}-${name}.png`) }); },
   };
 }
-
-const BESIDE = { zh: "放在旁边", en: "Put beside" };
 
 // A walk through every state for a look (SHOTS=<folder>); the tests below say what must hold.
 if (process.env.LOOK) {
@@ -208,91 +216,52 @@ if (process.env.LOOK) {
       const desk = await open(t, locale, width, { colorScheme });
       const { page, w, col, piece } = desk;
       const check = async (name) => { await page.waitForTimeout(450); await desk.shot(name); const tidy = await untidy(page); if (JSON.stringify(tidy) !== JSON.stringify(TIDY)) console.log(`UNTIDY ${locale} ${width} ${name}: ${JSON.stringify(tidy)}`); };
+      const { side } = desk;
       await page.goto(`${desk.base}/#p=goal.home&item=${desk.thing}/p/${encodeURIComponent(w.solution)}`);
       await page.locator(".dk-sheet .nt-doc").waitFor();
-      await page.locator(".dk-col .bw-todo, .dk-col .bw-rb").first().waitFor();
       await page.waitForTimeout(400);
       await check("1-one");
-      const as = await desk.stands();
-      if (as === "full") {
-        await piece("links").locator(".bw-more").click();
-        await col.evaluate((el) => { el.scrollTop = el.scrollHeight; });
-        await check("1b-more");
-        await col.evaluate((el) => { el.scrollTop = 0; });
-        await piece("links").locator(".bw-fold").click();
-        await check("1c-folded");
-        await piece("links").locator(".bw-fold").click();
-        await piece("links").locator(".bw-link").nth(2).hover();
-        await check("1d-hover");
-        await piece("links").locator(".bw-slot .bw-tool").click();
-        await page.locator(".ev-pop").waitFor();
-        await check("1e-save");
-        await page.locator(".ev-pop .bw-foot-lead").click();
-        await page.locator(".nt-linkpick").waitFor();
-        await check("1f-pick");
-        await page.keyboard.press("Escape");
-      }
-      // Two side by side: the rail.
-      if (!(await page.locator(".nt-side").first().isVisible())) await page.locator(".dk-chip").click();
-      await desk.treeRow(w.material).hover();
-      await desk.treeRow(w.material).getByRole("button", { name: BESIDE[locale] }).click();
-      if (await page.locator(".nt-scrim").isVisible()) await page.locator(".nt-scrim").click({ position: { x: 600, y: 300 } });
+      await side();
+      await piece("todos").locator(".bw-todo").first().waitFor();
+      await check("1a-side");
+      await piece("links").locator(".bw-more").click();
+      await check("1b-more");
+      await piece("links").locator(".bw-fold").click();
+      await check("1c-folded");
+      await piece("links").locator(".bw-fold").click();
+      await piece("links").locator(".bw-link").nth(2).hover();
+      await check("1d-hover");
+      await piece("links").locator(".bw-slot .bw-tool").click();
+      await page.locator(".ev-pop").waitFor();
+      await check("1e-save");
+      await page.locator(".ev-pop .bw-foot-lead").click();
+      await page.locator(".nt-linkpick").waitFor();
+      await check("1f-pick");
+      await page.keyboard.press("Escape");
+      await desk.beside(w.material);
       await page.waitForTimeout(500);
       await check("2-two");
-      if ((await desk.stands()) === "rail") {
-        await col.locator(".bw-rb").nth(1).click();
-        await page.waitForTimeout(300);
-        await check("2b-peek-links");
-        await col.locator(".bw-rb").nth(0).click();
-        await page.waitForTimeout(300);
-        await check("2c-peek-todos");
-        await page.locator(".dk-sheet .nt-doc").first().click();
-        await page.waitForTimeout(200);
-        const tally = col.locator(".bw-rb").filter({ has: page.locator("[data-icon=tally]") });
-        if (await tally.count()) { await tally.click(); await page.waitForTimeout(250); await check("2d-peek-progress"); await page.keyboard.press("Escape"); }
-        await col.locator(".dk-col-foot .bw-rb").click();
-        await page.waitForTimeout(200);
-        await check("2e-menu");
-        await page.keyboard.press("Escape");
-        await page.locator(".dk-turn").click();
-        await page.waitForTimeout(300);
-        await check("2f-turned");
-      }
-      // Arranged, the page as it is written, the history, put away, laid out.
-      await page.locator(".dk-turn").click();
-      await page.waitForTimeout(300);
-      await check("3-next-turn");
-      while ((await desk.stands()) === "away") { await page.locator(".dk-pull").click(); await page.waitForTimeout(200); }
-      const railed = (await desk.stands()) === "rail";
-      if (railed) { await col.locator(".dk-col-foot .bw-rb").click(); await page.locator(".nt-menu .bench-arrange").click(); } else await col.locator(".dk-col-foot .bench-arrange").click();
-      await page.waitForTimeout(300);
-      await col.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+      await side();
+      await page.locator(".gl-fhead-tools > .nt-menu-wrap > .nt-ib").click();
+      await check("3-menu");
+      await page.keyboard.press("Escape");
+      await desk.tool(".bench-arrange");
+      await page.locator(".bench-tray").waitFor();
       await check("4-arranging");
       await col.locator(".dk-arrange-top .nt-pri").click();
-      if ((await desk.stands()) === "rail") await col.locator(".dk-col-foot .bw-rb").click(); else await col.locator(".dk-col-foot .nt-ib").click();
-      await page.locator(".nt-menu .bench-as").click();
-      await page.waitForTimeout(300);
+      await desk.tool(".bench-as");
       await check("5-source");
       await page.locator(".dk-source-top .chip").click();
-      await page.waitForTimeout(200);
-      if ((await desk.stands()) === "rail") await col.locator(".dk-col-foot .bw-rb").click(); else await col.locator(".dk-col-foot .nt-ib").click();
-      await page.locator(".nt-menu [role=menuitem]").filter({ hasText: locale === "zh" ? "历史" : "History" }).click();
-      await page.waitForTimeout(300);
+      await desk.tool("[role=menuitem]:nth-last-child(2)");
       await check("6-history");
-      await page.locator(".nt-history .nt-ib").click();
-      // Nothing in the middle: what is out is laid out.
-      if (!(await page.locator(".nt-side").first().isVisible())) await page.locator(".dk-chip").click();
-      await page.locator(".nt-side").getByText(w.bench, { exact: true }).click();
-      if (await page.locator(".nt-scrim").isVisible()) await page.locator(".nt-scrim").click({ position: { x: 600, y: 300 } });
-      await page.waitForTimeout(400);
-      await check("7-laid-out");
+      await page.locator(".nt-history .nt-ib").first().click();
       console.log(`broke ${locale} ${width}: ${JSON.stringify(desk.broke)}`);
     });
   }
 }
 
 for (const locale of ["zh", "en"]) {
-  test(`The small pieces (${locale}, 1440px): a column beside the work; each folds; it narrows by itself beside two pages, is kept wide, and is put away`, async (t) => {
+  test(`The small pieces (${locale}, 1440px): in the folder's side under its pages, how far along at its foot; each folds; beside two pages they stay, and the middle keeps the rest`, async (t) => {
     const desk = await open(t, locale, 1440);
     const { page, w, col, piece } = desk;
     await page.goto(`${desk.base}/#p=goal.home&item=${desk.thing}/p/${encodeURIComponent(w.solution)}`);
@@ -300,10 +269,12 @@ for (const locale of ["zh", "en"]) {
     await piece("todos").locator(".bw-todo").first().waitFor();
     await piece("links").locator(".bw-link").first().waitFor();
 
-    // One page in the middle, and at its right the small pieces: a column of cards, in the page's order, each named.
-    await desk.standsAs("full", "wide beside one page");
-    const boxes = await page.evaluate(() => ({ mid: document.querySelector(".dk-mid").getBoundingClientRect().toJSON(), col: document.querySelector(".dk-col").getBoundingClientRect().toJSON() }));
-    assert.ok(boxes.col.left >= boxes.mid.right && Math.round(boxes.col.width) === 288, JSON.stringify(boxes));
+    // In the side, under the folder's pages, in the page's order, each named; nothing of them on the board, whose
+    // middle has the whole of it.
+    const one = await desk.boxes();
+    assert.ok(one.col.left >= one.side.left - 1 && one.col.right <= one.side.right + 1 && one.col.top >= one.row.bottom - 1, JSON.stringify(one));
+    assert.ok(one.mid.left >= one.side.right && Math.abs(one.mid.width - (one.body.width - 32)) <= 1, JSON.stringify(one));
+    assert.equal(await page.locator(".dk-body .dk-col, .dk-body .bw").count(), 0);
     assert.deepEqual(await col.locator(".nt-doc > .nt-widget .bw-name").allTextContents(), [w.todosName, w.linksName, w.noteName]);
     assert.equal(await col.getAttribute("aria-label"), w.pieces);
     // To-dos and links show their first four rows; the rest are one press away, and fold back.
@@ -319,11 +290,17 @@ for (const locale of ["zh", "en"]) {
     assert.deepEqual(await rows(), [[w.links[0], "problems.example.com", "pin"], [w.links[1], "course.example.edu", "pin"], [w.links[2], "blog.example.org", "unread"], [w.links[3], "problems.example.com", "unread"]]);
     assert.deepEqual([await piece("links").locator(".bw-pin").first().getAttribute("aria-label"), await piece("links").locator(".bw-dot").first().getAttribute("aria-label")], [w.pinned, w.unread]);
     assert.equal(await piece("links").locator(".bw-more").textContent(), w.moreLinks(2));
-    // The quick note is one line. At the foot: what was finished this week, and the days to the deadline.
+    // The quick note is one line. The side's last row, at its foot however far the side is scrolled: what was
+    // finished this week, and the days to the deadline.
     assert.equal(await piece("note").locator("textarea").getAttribute("rows"), "1");
-    assert.deepEqual([await col.locator(".dk-stat b").textContent(), await col.locator(".dk-due").textContent()], [w.week(2), w.left(DAYS_LEFT)]);
-    assert.deepEqual(await untidy(page), TIDY, "one page and the column");
-    await desk.shot("1-column");
+    assert.deepEqual([await page.locator(".dk-progress .dk-stat b").textContent(), await page.locator(".dk-progress .dk-due").textContent()], [w.week(2), w.left(DAYS_LEFT)]);
+    for (const end of [0, 1]) {
+      await page.locator(".nt-side-scroll").first().evaluate((el, to) => { el.scrollTop = to ? el.scrollHeight : 0; }, end);
+      const at = await desk.boxes();
+      assert.ok(Math.abs(at.progress.bottom - at.scroll.bottom) <= 1, `at the foot (${end ? "scrolled down" : "at the top"}): ${JSON.stringify(at)}`);
+    }
+    assert.deepEqual(await untidy(page), TIDY, "one page, and the pieces in the side");
+    await desk.shot("1-side");
 
     // A piece folds to one line, which keeps what it says of itself; it is still folded when the page is read again.
     await piece("links").locator(".bw-fold").click();
@@ -336,63 +313,27 @@ for (const locale of ["zh", "en"]) {
     await piece("links").locator(".bw-fold").click();
     await piece("links").locator(".bw-link").first().waitFor();
 
-    // A second page beside the first: the column gives way by itself, to a rail of icons and counts.
+    // A second page beside the first: the pieces stay as they are, and the two share the whole middle.
     await desk.beside(w.material);
     await desk.shows([w.solution, w.material], "two side by side");
-    await desk.standsAs("rail", "narrowed beside two pages");
-    assert.equal(Math.round((await col.boundingBox()).width), 46);
-    assert.deepEqual(await desk.rail(), ["5", "6", "", "2"], "to-dos in the user's hands, links, the quick note (which says nothing), done this week");
-    assert.equal(await col.locator(".bw:visible").count(), 0, "no card shows until one is pressed");
-    assert.deepEqual(await untidy(page), TIDY, "two pages and the rail");
-    await desk.shot("2-rail");
-    // A press shows that piece beside the rail, over the work, until a press elsewhere.
-    await col.locator(".bw-rb").nth(1).click();
-    await piece("links").locator(".bw-link").first().waitFor();
-    await desk.shown();
-    assert.equal(await piece("links").getAttribute("data-peek"), "true");
-    const peek = await piece("links").boundingBox(), rail = await col.boundingBox();
-    assert.ok(peek.x + peek.width <= rail.x && peek.x > 0 && Math.round(peek.width) === 300, JSON.stringify({ peek, rail }));
-    assert.equal(await col.locator(".bw-rb").nth(1).getAttribute("aria-expanded"), "true");
-    assert.deepEqual(await untidy(page), TIDY, "a piece shown beside the rail");
-    await desk.shot("3-peek");
-    await col.locator(".bw-rb").nth(0).click();
-    await piece("todos").locator(".bw-todo").first().waitFor();
-    assert.equal(await piece("links").isVisible(), false, "one at a time");
-    await page.locator(".dk-sheet .nt-doc").first().click();
-    await piece("todos").waitFor({ state: "hidden" });
-    await col.locator(".bw-rb").nth(3).click();
-    assert.equal(await col.locator(".dk-progress[data-peek] .dk-stat b").textContent(), w.week(2));
-    await page.keyboard.press("Escape");
-    await col.locator(".dk-progress[data-peek]").waitFor({ state: "detached" });
-
-    // The button at the end of the row keeps it wide beside the two; back to one page, that is let go.
-    await page.locator(".dk-turn").click();
-    await desk.standsAs("full", "kept wide beside two pages");
-    await desk.shows([w.solution, w.material], "both pages are still there");
-    assert.deepEqual(await untidy(page), TIDY, "two pages and the column kept wide");
-    // The cross on the other's tab takes it off the desk (§16.15: no buttons on a sheet).
+    assert.equal(await piece("todos").locator(".bw-todo").first().isVisible(), true);
+    const two = await desk.boxes();
+    assert.ok(Math.abs(two.mid.width - (two.body.width - 32)) <= 1, JSON.stringify(two));
+    // In the side only the page in use is lit; nothing says where the others are (their tabs do).
+    const using = (await page.locator(".topbar .dk-tab[data-use] .dk-tab-main").textContent()).trim();
+    assert.deepEqual(await page.locator(".nt-side [role=treeitem] > .nt-node[data-current] .nt-name").allTextContents(), [using]);
+    assert.equal(await page.locator(".nt-side [data-where]").count(), 0);
+    assert.deepEqual(await untidy(page), TIDY, "two pages, and the pieces in the side");
+    await desk.shot("2-two");
     await page.locator(".topbar .dk-tab", { hasText: w.material }).hover();
     await page.locator(".topbar .dk-tab", { hasText: w.material }).locator(".dk-tab-off").click();
     await desk.shows([w.solution], "one taken off");
-    await desk.standsAs("full", "wide beside one page");
-    await desk.beside(w.material);
-    await desk.standsAs("rail", "it gives way again the next time");
 
-    // Wide, the same button puts the whole column away; a handle at the desk's edge brings it back.
-    await page.locator(".topbar .dk-tab", { hasText: w.material }).hover();
-    await page.locator(".topbar .dk-tab", { hasText: w.material }).locator(".dk-tab-off").click();
-    await desk.standsAs("full", "wide again");
-    await page.locator(".dk-turn").click();
-    await desk.standsAs("away", "put away");
-    assert.equal(await col.isVisible(), false);
-    assert.equal(await page.locator(".dk-pull").textContent(), w.pieces);
-    assert.deepEqual(await untidy(page), TIDY, "the column put away");
-    await page.reload();
-    await page.locator(".dk-pull").waitFor();
-    assert.equal(await desk.stands(), "away", "kept on this device");
-    await page.locator(".dk-pull").click();
-    await desk.standsAs("full", "brought back");
-    await piece("todos").locator(".bw-todo").first().waitFor();
+    // A to-do ticked in the side is done on the todo list, and the row at the foot counts it.
+    await piece("todos").locator(".check").nth(0).click();
+    // (What was done this week is read again when the todo list says it changed, a moment after the tick.)
+    await page.waitForFunction((said) => document.querySelector(".dk-progress .dk-stat b")?.textContent === said, w.week(3));
+    assert.equal(listTodos(desk.home.world, { includeDone: true }).find((todo) => todo.title === w.todos[0]).done, true);
     assert.deepEqual(desk.broke, []);
   });
 
@@ -482,63 +423,37 @@ for (const locale of ["zh", "en"]) {
     assert.deepEqual(desk.broke, []);
   });
 
-  test(`The small pieces (${locale}, 880px): a narrow desk always has the rail; a piece shown beside it is used there; the column is arranged over the work`, async (t) => {
+  test(`The small pieces (${locale}, 880px): the side starts folded, and opened it holds the pieces; 「摆桌子」 arranges them where they are`, async (t) => {
     const desk = await open(t, locale, 880, { colorScheme: locale === "zh" ? "dark" : "light" });
     const { page, w, col, piece } = desk;
     await page.goto(`${desk.base}/#p=goal.home&item=${desk.thing}/p/${encodeURIComponent(w.solution)}`);
     await page.locator(".dk-sheet .nt-doc").waitFor();
-    await col.locator(".bw-rb").first().waitFor();
 
-    // Under 1000px the column is the rail whatever is in the middle; the button puts it away and brings it back.
-    await desk.standsAs("rail", "a rail beside one page");
-    await page.waitForFunction(() => document.querySelectorAll(".dk-pieces .bw-rb b").length >= 3);
-    assert.deepEqual(await desk.rail(), ["5", "6", "", "2"]);
-    assert.deepEqual(await untidy(page), TIDY, "one page and the rail");
-    await desk.shot("1-rail");
-    await page.locator(".dk-turn").click();
-    await desk.standsAs("away", "a narrow desk cannot keep it wide: it is put away");
-    await page.locator(".dk-turn").click();
-    await desk.standsAs("rail", "and comes back as the rail");
-
-    // The to-dos, shown beside the rail: one ticked there is done on the todo list, and the counts follow.
-    await col.locator(".bw-rb").nth(0).click();
+    // Under 900px the side starts folded: the work alone, and the folder's name before its tabs opens the side.
+    assert.equal(await col.isVisible(), false);
+    assert.deepEqual(await untidy(page), TIDY, "the side folded");
+    await desk.shot("1-folded");
+    await desk.side();
     await piece("todos").locator(".bw-todo").first().waitFor();
-    await desk.shown();
-    assert.deepEqual(await untidy(page), TIDY, "the to-dos beside the rail");
-    await desk.shot("2-peek");
-    await piece("todos").locator(".check").nth(0).click();
-    await page.waitForFunction(() => document.querySelector(".dk-pieces .bw-rb b")?.textContent === "4");
-    // (What was done this week is read again when the todo list says it changed, a moment after the tick.)
-    await page.waitForFunction(() => document.querySelector(".dk-pieces .bw-rb [data-icon=tally] + b")?.textContent === "3");
-    assert.deepEqual(await desk.rail(), ["4", "6", "", "3"], "one fewer to do, one more done this week");
-    assert.equal(listTodos(desk.home.world, { includeDone: true }).find((todo) => todo.title === w.todos[0]).done, true);
-    // One added from its head, in a card over the page: the piece is still shown when the card is gone.
-    await piece("todos").locator(".bw-slot .bw-tool").click();
-    await page.locator(".ev-pop .bw-card input").first().fill(w.added);
-    assert.deepEqual(await untidy(page), TIDY, "the card to add a to-do");
-    await page.locator(".ev-pop .bw-card button[type=submit]").click();
-    await page.locator(".ev-pop").waitFor({ state: "detached" });
-    await page.waitForFunction(() => document.querySelector(".dk-pieces .bw-rb b")?.textContent === "5");
-    assert.equal(await piece("todos").isVisible(), true);
-    await page.locator(".dk-sheet .nt-doc").first().click();
-    await piece("todos").waitFor({ state: "hidden" });
+    assert.deepEqual(await col.locator(".nt-doc > .nt-widget .bw-name").allTextContents(), [w.todosName, w.linksName, w.noteName]);
+    assert.equal(await page.locator(".dk-progress .dk-stat b").textContent(), w.week(2));
+    assert.deepEqual(await untidy(page), TIDY, "the side opened");
+    await desk.shot("2-side");
 
-    // 「摆桌子」, behind the rail's ···: the column lies over the work, whole, until it is done.
-    await col.locator(".dk-col-foot .bw-rb").click();
-    await page.locator(".nt-menu .bench-arrange").click();
+    // 「摆桌子」, behind the ··· by the folder's name: the pieces are arranged in the side, where they are.
+    await desk.tool(".bench-arrange");
     await page.locator(".bench-tray").waitFor();
-    assert.deepEqual([await col.getAttribute("data-as"), await col.getAttribute("data-over")], ["full", "true"]);
-    assert.deepEqual(await untidy(page), TIDY, "the column being arranged");
+    assert.equal(await col.locator(".dk-arrange-top").isVisible(), true);
+    assert.equal(await page.locator(".dk-progress").count(), 0, "while arranged, the pieces have the side");
     await desk.shot("3-arranging");
+    assert.deepEqual(await untidy(page), TIDY, "the pieces being arranged");
     // The links one place up: the page's blocks change places, and nothing else of them changes.
     await piece("links").locator(".bw-tools .bw-tool").nth(0).click();
     await desk.kept((text) => /^```zirma\nwidget: links\n[\s\S]*```\n\n```zirma\nwidget: todos\nsize: main\n```\n\n```zirma\nwidget: note\n/.test(text), "the links stand first");
     await col.locator(".dk-arrange-top .nt-pri").click();
-    await desk.standsAs("rail", "done: the rail again");
-    assert.equal(await col.getAttribute("data-over"), null);
-    await page.waitForFunction(() => document.querySelectorAll(".dk-pieces .bw-rb b").length >= 3);
-    assert.deepEqual(await desk.rail(), ["6", "5", "", "3"], "in the order they were arranged into");
-    assert.deepEqual(await untidy(page), TIDY, "the rail after arranging");
+    await col.locator(".dk-arrange-top").waitFor({ state: "detached" });
+    assert.deepEqual(await col.locator(".nt-doc > .nt-widget .bw-name").allTextContents(), [w.linksName, w.todosName, w.noteName], "in the order they were arranged into");
+    assert.deepEqual(await untidy(page), TIDY, "the pieces after arranging");
     assert.deepEqual(desk.broke, []);
   });
 }
@@ -563,8 +478,6 @@ test("A doors block of before is read as links with its file unchanged; its firs
   await desk.shows([w.solution, w.material], "the page a door led to, beside the page in use");
   assert.equal(desk.file(), doors);
   // Opened from here, the site is marked seen in Links, where it was saved: still nothing in the file.
-  await page.locator(".dk-turn").click();
-  await desk.standsAs("full", "kept wide to see the links");
   await links.locator("a.bw-link-go").click();
   await desk.inLinks((all) => all.find((clip) => clip.url === SITES[0])?.state === "seen", "seen in Links");
   assert.equal(desk.file(), doors);
@@ -579,7 +492,7 @@ test("A doors block of before is read as links with its file unchanged; its firs
   await piece("links").locator(".bw-link").first().locator(".bw-link-tools .bw-tool").first().click();
   await desk.kept((text) => text.includes(`widget: links\n- ${w.door} | ${SITES[0]} | pin\n- ${w.material}.md\n`), "kept at the top again, said in its row");
   // 「摆桌子」 offers links, the to-dos and the quick note to put on: no doors.
-  await col.locator(".dk-col-foot .bench-arrange").click();
+  await desk.tool(".bench-arrange");
   assert.deepEqual(await page.locator(".bench-tray .chip").allTextContents(), [w.todosName, w.linksName, w.noteName]);
   assert.deepEqual(desk.broke, []);
 });
@@ -592,14 +505,14 @@ test("A thing with nothing finished this week and no deadline has no progress ro
   await col.locator(".bw[data-kind=note]").waitFor();
   assert.equal(await page.locator(".dk-spread-none").textContent(), w.spreadNone);
   assert.deepEqual(await col.locator(".nt-doc > .nt-widget .bw-name").allTextContents(), [w.noteName]);
-  assert.equal(await col.locator(".dk-progress").count(), 0, "nothing true to say yet: no row");
+  assert.equal(await page.locator(".dk-progress").count(), 0, "nothing true to say yet: no row");
   assert.deepEqual(await untidy(page), TIDY);
   // The first thing's desk, with no links yet: the component says so, and its + is on its head.
   await page.goto(`${desk.base}/#p=goal.home&item=${desk.thing}`);
   await desk.piece("links").locator(".bw-empty").waitFor();
   assert.equal(await desk.piece("links").locator(".bw-empty").textContent(), w.noLinks);
   assert.equal(await desk.piece("links").locator(".bw-slot .bw-tool").count(), 1);
-  assert.deepEqual([await col.locator(".dk-stat b").textContent(), await col.locator(".dk-due").textContent()], [w.week(2), w.left(DAYS_LEFT)]);
+  assert.deepEqual([await page.locator(".dk-progress .dk-stat b").textContent(), await page.locator(".dk-progress .dk-due").textContent()], [w.week(2), w.left(DAYS_LEFT)]);
   // What is out is laid out in the middle once the last page there is taken off (its tab's cross): a page from the
   // side takes the place of the one alone in the middle, which stays out, and is then taken off.
   await desk.treeRow(w.solution).click();

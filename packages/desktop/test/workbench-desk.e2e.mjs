@@ -1,6 +1,6 @@
-/** A thing's folder opens on its desk (docs/design/workbench.md §16.5, §16.11; D2; §16.15, T1). A page comes to the
- * middle from the side, a second goes beside it, and both can be written in; the folder's tabs in the top bar and the
- * rows of the side say where each is; a tab dragged onto the other half changes sides, a tab pressed takes the place of
+/** A thing's folder opens on its desk (docs/design/workbench.md §16.5, §16.11; D2; §16.15, T1, T2). A page comes to
+ * the middle from the side, a second goes beside it, and both can be written in; the folder's tabs in the top bar say
+ * where each is, and the side lights the page in use alone; a tab dragged onto the other half changes sides, a tab pressed takes the place of
  * the one not in use, and a tab's cross takes it off the desk; a link in a page opens beside it; with the last page in
  * the middle taken off, what is still out is laid out on the board. The folder stands in its colour while it is open. The page in use is the page's address, so a question from the bar is
  * about that one. The folder opens again as it was left. A narrow window folds the side away, and a desk too narrow
@@ -94,8 +94,9 @@ async function open(t, locale, width, height = 820, colorScheme = "light") {
   const row = () => page.evaluate(() => [...document.querySelectorAll(".topbar .dk-tab:not(.dk-tab-more)")].map((tab) => `${tab.querySelector(".dk-tab-name").textContent}:${tab.dataset.where ?? ""}`));
   /** The tabs that rise out of the bar into the board: what is in the middle and shows. */
   const risen = () => page.evaluate(() => [...document.querySelectorAll(".topbar .dk-tab[data-up]")].map((tab) => tab.querySelector(".dk-tab-name").textContent));
-  /** The rows of the folder's side that say where their page is. */
-  const marks = () => page.evaluate(() => Object.fromEntries([...document.querySelectorAll(".nt-side [role=treeitem] > .nt-node[data-where]")].map((node) => [node.querySelector(".nt-name").textContent, node.dataset.where])));
+  /** The rows of the folder's side that are lit: the page in use alone. Nothing else in the side says where a page is
+   * (the tabs do). */
+  const marks = () => page.evaluate(() => [...document.querySelectorAll(".nt-side [role=treeitem] > .nt-node[data-current]")].map((node) => node.querySelector(".nt-name").textContent));
   const item = () => page.evaluate(() => new URLSearchParams(location.hash.slice(1)).get("item"));
   const treeRow = (title) => page.locator(".nt-side [role=treeitem] > .nt-node").filter({ has: page.locator(".nt-name", { hasText: new RegExp(`^${title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`) }) });
   const slip = (title) => page.locator(".topbar .dk-tab:not(.dk-tab-more)").filter({ hasText: title });
@@ -120,10 +121,10 @@ async function open(t, locale, width, height = 820, colorScheme = "light") {
 }
 
 for (const locale of ["zh", "en"]) {
-  test(`A desk (${locale}, 1180px): pages come to the middle, go beside, change sides and give way; the tabs and the side say where each is`, async (t) => {
+  test(`A desk (${locale}, 1180px): pages come to the middle, go beside, change sides and give way; the tabs say where each is`, async (t) => {
     const { page, base, w, broke, thing, folder, sheets, row, risen, marks, item, treeRow, slip, shows, got, shot } = await open(t, locale, 1180);
     await page.goto(`${base}/#p=goal.home&item=${thing}`);
-    await page.locator(".nt-doc[data-bench]").waitFor();
+    await page.locator(".nt-doc[data-bench]").waitFor({ state: "attached" });
     // Whose desk it is is said once, at the head of the side; nothing is out yet. The top bar is the folder's: its
     // tabs where the page's name was, and the page under it stands in the folder's colour.
     assert.equal(await page.locator(".gl-fhead .gl-fname b").textContent(), w.name);
@@ -147,11 +148,12 @@ for (const locale of ["zh", "en"]) {
     assert.deepEqual(await untidy(page), TIDY, "one page in the middle");
     await shot("one");
 
-    // Another from the side takes its place; the first keeps its tab, standing back, and its row says it is out.
+    // Another from the side takes its place; the first keeps its tab, standing back; its row is no longer lit.
     await treeRow(w.plan).locator(".nt-node-main").click();
     await shows([w.plan], "alone in the middle, a page gives way to the next");
     assert.deepEqual(await row(), [`${w.solution}:out`, `${w.plan}:mid`]);
-    assert.deepEqual(await marks(), { [w.solution]: "out", [w.plan]: "mid" });
+    assert.deepEqual(await marks(), [w.plan]);
+    assert.equal(await page.locator(".nt-side [data-where]").count(), 0);
 
     // 「放在旁边」 on a row of the side: the page goes beside; the one in use stays where it is and stays in use.
     await treeRow(w.solution).hover();
@@ -160,7 +162,7 @@ for (const locale of ["zh", "en"]) {
     assert.deepEqual(two.map((one) => one.use), [true, false]);
     assert.deepEqual(await row(), [`${w.solution}:right`, `${w.plan}:left`]);
     assert.deepEqual(await risen(), [w.solution, w.plan]);
-    assert.deepEqual(await marks(), { [w.solution]: "right", [w.plan]: "left" });
+    assert.deepEqual(await marks(), [w.plan], "the one in use, alone");
     assert.equal(await item(), `${thing}/p/${w.plan}`);
     assert.deepEqual(await untidy(page), TIDY, "two side by side");
     await shot("two");
@@ -240,7 +242,7 @@ for (const locale of ["zh", "en"]) {
   test(`A desk (${locale}): the folder opens again as it was left, and a page from outside the folder can be in use on it`, async (t) => {
     const { page, base, w, broke, thing, row, item, treeRow, shows, got, shot, sheets } = await open(t, locale, 1180);
     await page.goto(`${base}/#p=goal.home&item=${thing}`);
-    await page.locator(".nt-doc[data-bench]").waitFor();
+    await page.locator(".nt-doc[data-bench]").waitFor({ state: "attached" });
     await treeRow(w.solution).locator(".nt-node-main").click();
     await shows([w.solution]);
     await treeRow(w.plan).hover();
@@ -291,7 +293,7 @@ for (const locale of ["zh", "en"]) {
   test(`A desk (${locale}, 880px): the side is folded away and the desk has the width; a desk too narrow for two shows the one in use`, async (t) => {
     const { page, base, w, broke, thing, row, risen, treeRow, slip, shows, shot } = await open(t, locale, 880);
     await page.goto(`${base}/#p=goal.home&item=${thing}`);
-    await page.locator(".nt-doc[data-bench]").waitFor();
+    await page.locator(".nt-doc[data-bench]").waitFor({ state: "attached" });
     // No column of pages beside the desk: whose desk it is stands before the tabs, and opens the pages.
     assert.equal(await page.locator(".sidebar .nt-side").count(), 0);
     const drawer = page.locator(".notes[data-part=side] > .nt-side");
@@ -342,7 +344,7 @@ for (const locale of ["zh", "en"]) {
   test(`A desk (${locale}, a phone): no desk; the folder is its cover and its pages, as before`, async (t) => {
     const { page, base, w, broke, thing, shot } = await open(t, locale, 390, 780);
     await page.goto(`${base}/#p=goal.home&item=${thing}`);
-    await page.locator(".nt-doc[data-bench]").waitFor();
+    await page.locator(".nt-doc[data-bench]").waitFor({ state: "attached" });
     assert.equal(await page.locator(".dk, .dk-tabs").count(), 0);
     assert.equal(await page.locator(".gl-objb b").textContent(), w.name);
     await page.goto(`${base}/#p=goal.home&item=${encodeURIComponent(`${thing}/p/${w.solution}`)}`);
@@ -357,7 +359,7 @@ for (const locale of ["zh", "en"]) {
 test("A desk (zh, dark): two side by side, the one in use edged in the thing's colour", async (t) => {
   const { page, base, w, broke, thing, treeRow, shows, shot, sheets } = await open(t, "zh", 1180, 820, "dark");
   await page.goto(`${base}/#p=goal.home&item=${thing}`);
-  await page.locator(".nt-doc[data-bench]").waitFor();
+  await page.locator(".nt-doc[data-bench]").waitFor({ state: "attached" });
   assert.equal(await page.evaluate(() => document.documentElement.dataset.scheme), "dark");
   await treeRow(w.solution).locator(".nt-node-main").click();
   await shows([w.solution]);

@@ -1,5 +1,5 @@
-/** How far along a long-term thing is, the row at the foot of its desk's small pieces (docs/design/workbench.md §16.5
- * 进度): a notch for each of its to-dos finished this week, how many that is, and how many days are left to its
+/** How far along a long-term thing is, the last row of its folder's side on a desk (docs/design/workbench.md §16.5
+ * 进度, §16.15): a notch for each of its to-dos finished this week, how many that is, and how many days are left to its
  * deadline. Both are counted from what the user already did (a to-do ticked, here or on the Todos page) and what they
  * set (the deadline); nothing is filled in by hand, and nothing is said that is not known: with no deadline and
  * nothing finished this week there is no row.
@@ -13,20 +13,16 @@ import { useClient } from "../../client.tsx";
 import { quietly } from "../../failure.ts";
 import { t } from "../../i18n/index.ts";
 import { snapshotOf } from "../../modules.ts";
-import { Icon } from "../../shell/icons.tsx";
 import { localDate } from "../../time.ts";
-import { useBenchColumn, useWidgetWorld } from "../note/widgets/world.ts";
+import { useWidgetWorld } from "../note/widgets/world.ts";
 import { progressOf } from "./benchHands.ts";
 
-/** The row is named by this among the pieces: which one is shown beside the rail. */
-const KEY = "progress";
 /** No more notches than this: past it the number says the rest. */
 const NOTCHES = 12;
 
-export function Progress({ goal }: { goal: Pick<GoalSummary, "id" | "deadline"> }) {
+export function Progress({ goal }: { goal: Pick<GoalSummary, "id" | "deadline" | "hue"> }) {
   const api = useClient();
   const world = useWidgetWorld();
-  const column = useBenchColumn();
   const todos = snapshotOf(world, "todo");
   const [week, setWeek] = useState<number | null>(null);
   // Read when the desk opens, and again whenever the todo list changes (a to-do ticked here or anywhere).
@@ -46,22 +42,5 @@ export function Progress({ goal }: { goal: Pick<GoalSummary, "id" | "deadline"> 
       {due && <span className="dk-due" data-late={said.left !== null && said.left < 0 ? "" : undefined}>{due}</span>}
     </p>
   );
-  if (!column?.rail) return <section className="bw dk-progress" aria-label={t("desk.progress")} title={t("desk.progress.what")}>{line}</section>;
-  const peeked = column.peek === KEY;
-  return (
-    <>
-      <button type="button" className="bw-rb" aria-expanded={peeked} aria-label={`${t("desk.progress")} ${said.week}`} title={t("desk.progress")} onClick={() => column.setPeek(peeked ? null : KEY)}>
-        <Icon name="tally" /><b>{said.week}</b>
-      </button>
-      {peeked && (
-        <section className="bw dk-progress" data-peek="" aria-label={t("desk.progress")}>
-          <header className="bw-head">
-            <Icon name="tally" /><span className="bw-name">{t("desk.progress")}</span>
-            <button type="button" className="bw-tool" onClick={() => column.setPeek(null)} aria-label={t("bench.col.shut")} title={t("bench.col.shut")}><Icon name="close" /></button>
-          </header>
-          {line}
-        </section>
-      )}
-    </>
-  );
+  return <section className="dk-progress" data-k={goal.hue} aria-label={t("desk.progress")} title={t("desk.progress.what")}>{line}</section>;
 }
