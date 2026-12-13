@@ -28,7 +28,7 @@ const WORDS = {
     pieces: "手边", todosName: "清单", linksName: "链接", noteName: "速记", more: (n) => `还有 ${n} 件`, moreLinks: (n) => `还有 ${n} 条`, fewer: "收起",
     week: (n) => `本周 ${n} 件`, left: (n) => `还有 ${n} 天`, saved: "存下了，链接里也有", had: "已经在这张桌上", off: "从这张桌上拿掉了，链接里还在", putN: (n) => `放上了 ${n} 条`,
     arrange: "摆桌子", done: "摆好了", noLinks: "还没有链接", seen: "看过", unread: "没看", pinned: "钉住的", notAddress: "这不是网址", page: "页", spreadNone: "从左边点一页，它到中间来",
-    extra: "系统设计入门", beside: "放在旁边", aside: "先放一边", door: "常去的题库", added: "整理这周的面经", other: "跑步",
+    extra: "系统设计入门", beside: "放在旁边", door: "常去的题库", added: "整理这周的面经", other: "跑步",
   },
   en: {
     root: "Goals", bench: "Workbench", jots: "Quick notes", name: "Interviews", sentence: "Cover the common patterns before March", solution: "LRU write-up", material: "Ways to evict a cache",
@@ -37,7 +37,7 @@ const WORDS = {
     pieces: "At hand", todosName: "To-dos", linksName: "Links", noteName: "Quick note", more: (n) => `${n} more`, moreLinks: (n) => `${n} more`, fewer: "Fewer",
     week: (n) => `${n} this week`, left: (n) => `${n} d left`, saved: "Saved, in Links too", had: "Already on this desk", off: "Taken off this desk; still in Links", putN: (n) => `${n} put on`,
     arrange: "Arrange", done: "Done", noLinks: "No links yet", seen: "Seen", unread: "Unread", pinned: "Pinned", notAddress: "That is not a web address", page: "Page", spreadNone: "Pick a page at the left to bring it here",
-    extra: "A primer on system design", beside: "Put beside", aside: "Put aside", door: "The problem bank I use", added: "Write up this week's interviews", other: "Running",
+    extra: "A primer on system design", beside: "Put beside", door: "The problem bank I use", added: "Write up this week's interviews", other: "Running",
   },
 };
 /** The sites of the sample links: none is reached (the page's own requests to anything but the node are refused). */
@@ -370,16 +370,17 @@ for (const locale of ["zh", "en"]) {
     await desk.standsAs("full", "kept wide beside two pages");
     await desk.shows([w.solution, w.material], "both pages are still there");
     assert.deepEqual(await untidy(page), TIDY, "two pages and the column kept wide");
-    await page.locator(".dk-sheet").last().hover();
-    await page.locator(".dk-sheet").last().getByRole("button", { name: w.aside }).click();
-    await desk.shows([w.solution], "one put aside");
+    // The cross on the other's tab takes it off the desk (§16.15: no buttons on a sheet).
+    await page.locator(".topbar .dk-tab", { hasText: w.material }).hover();
+    await page.locator(".topbar .dk-tab", { hasText: w.material }).locator(".dk-tab-off").click();
+    await desk.shows([w.solution], "one taken off");
     await desk.standsAs("full", "wide beside one page");
     await desk.beside(w.material);
     await desk.standsAs("rail", "it gives way again the next time");
 
     // Wide, the same button puts the whole column away; a handle at the desk's edge brings it back.
-    await page.locator(".dk-sheet").last().hover();
-    await page.locator(".dk-sheet").last().getByRole("button", { name: w.aside }).click();
+    await page.locator(".topbar .dk-tab", { hasText: w.material }).hover();
+    await page.locator(".topbar .dk-tab", { hasText: w.material }).locator(".dk-tab-off").click();
     await desk.standsAs("full", "wide again");
     await page.locator(".dk-turn").click();
     await desk.standsAs("away", "put away");
@@ -599,11 +600,14 @@ test("A thing with nothing finished this week and no deadline has no progress ro
   assert.equal(await desk.piece("links").locator(".bw-empty").textContent(), w.noLinks);
   assert.equal(await desk.piece("links").locator(".bw-slot .bw-tool").count(), 1);
   assert.deepEqual([await col.locator(".dk-stat b").textContent(), await col.locator(".dk-due").textContent()], [w.week(2), w.left(DAYS_LEFT)]);
-  // What is out is laid out in the middle once a page has been taken out and put aside.
+  // What is out is laid out in the middle once the last page there is taken off (its tab's cross): a page from the
+  // side takes the place of the one alone in the middle, which stays out, and is then taken off.
   await desk.treeRow(w.solution).click();
   await desk.shows([w.solution], "a page from the side comes to the middle");
-  await page.locator(".dk-sheet").hover();
-  await page.locator(".dk-sheet").getByRole("button", { name: w.aside }).click();
+  await desk.treeRow(w.material).click();
+  await desk.shows([w.material], "another takes its place");
+  await page.locator(".topbar .dk-tab", { hasText: w.material }).hover();
+  await page.locator(".topbar .dk-tab", { hasText: w.material }).locator(".dk-tab-off").click();
   await page.locator(".dk-mini").waitFor();
   assert.deepEqual(await page.locator(".dk-mini .dk-mini-name > span").allTextContents(), [w.solution]);
   assert.deepEqual(await untidy(page), TIDY, "what is out, laid out");

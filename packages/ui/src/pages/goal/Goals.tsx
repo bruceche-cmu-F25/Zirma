@@ -37,6 +37,7 @@ import { dayOf } from "../note/notesModel.ts";
 import type { PickLink } from "../note/pickLinks.ts";
 import { WidgetWorldContext, type WidgetWorld } from "../note/widgets/world.ts";
 import { Icon } from "../../shell/icons.tsx";
+import type { PageBar } from "../../shell/page.ts";
 import { Pop } from "../../shell/Pop.tsx";
 import { ReadFailed } from "../../shell/ReadFailed.tsx";
 import "../note/notes.css";
@@ -80,7 +81,7 @@ interface NotesProps {
   line?: PageLine;
 }
 
-export function Goals({ snapshot, notes, things, modules, areas, item, go, side, ...forNotes }: {
+export function Goals({ snapshot, notes, things, modules, areas, item, go, side, bar, ...forNotes }: {
   snapshot: GoalsSnapshot | undefined;
   notes: NotesSnapshot | undefined;
   /** Which pages of the notes are long-term things' (modules.ts `thingPages`): the covers among them are not listed. */
@@ -91,6 +92,8 @@ export function Goals({ snapshot, notes, things, modules, areas, item, go, side,
   item: string | null;
   go(page: string, item?: string): void;
   side: HTMLElement | null;
+  /** The top bar's part that is the page's (PageProps.bar): an open folder's tabs go there. */
+  bar: PageBar | null;
 } & NotesProps) {
   const goals = useMemo(() => snapshot?.goals ?? [], [snapshot?.goals]);
   const where = thingPlace(item);
@@ -111,7 +114,7 @@ export function Goals({ snapshot, notes, things, modules, areas, item, go, side,
   return (
     <WidgetWorldContext value={world}>
       {there && where.goal
-        ? <Folder key={where.goal} id={where.goal} where={where} listed={listed} notes={notes} things={things} templates={snapshot?.templates} side={side} go={go} phone={phone} {...forNotes} />
+        ? <Folder key={where.goal} id={where.goal} where={where} listed={listed} notes={notes} things={things} templates={snapshot?.templates} side={side} bar={bar} go={go} phone={phone} {...forNotes} />
         : <Shelf goals={goals} templates={snapshot?.templates} notes={notes} covers={things.covers} lines={lines} onLines={setLines} fresh={where.fresh} go={go} side={phone ? null : side} phone={phone} onMade={(id) => made.current.set(id, Date.now())} />}
     </WidgetWorldContext>
   );
@@ -382,12 +385,12 @@ function NewCard({ templates, name: given, onClose, onMade }: {
 
 /* ── An open folder ── */
 
-function Folder({ id, where, listed, notes, things, templates, side, go, phone, ...forNotes }: {
+function Folder({ id, where, listed, notes, things, templates, side, bar, go, phone, ...forNotes }: {
   id: string; where: ThingPlace;
   /** The thing as the home node lists it; undefined for the moment after it was made here. */
   listed: GoalSummary | undefined;
   notes: NotesSnapshot | undefined; things: ThingPages; templates: GoalTemplates | undefined;
-  side: HTMLElement | null; go(page: string, item?: string): void;
+  side: HTMLElement | null; bar: PageBar | null; go(page: string, item?: string): void;
   phone: boolean;
 } & NotesProps) {
   const covers = things.covers;
@@ -469,7 +472,7 @@ function Folder({ id, where, listed, notes, things, templates, side, go, phone, 
       {phone
         ? <Notes snapshot={notes} item={where.page ? `${shown.folder}/${where.page}` : null} go={within} side={side} covers={covers}
           scope={{ root: shown.folder, name: shown.name, head, home: cover }} {...forNotes} />
-        : <OpenDesk thing={shown} where={where} notes={notes} covers={covers} hidden={things.hidden} side={side} go={go} head={head} forNotes={forNotes}
+        : <OpenDesk thing={shown} where={where} notes={notes} covers={covers} hidden={things.hidden} side={side} bar={bar} go={go} head={head} forNotes={forNotes}
           reads={goal?.reads ?? null} setReads={setReads}
           pieces={(hands) => <Pieces key={id} goal={goal} readFailed={readFailed} reload={reload} templates={templates} mtime={coverAt} linked={linked} hands={hands} />} />}
       {card && goal && (

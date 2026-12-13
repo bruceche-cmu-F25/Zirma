@@ -2,7 +2,7 @@
  * Mac app a link pressed in the small pieces opens beside the work in the app's browser pane, laid over the place the
  * sheet keeps for it, with a bar over it: back, the address, reload, 「在浏览器里打开」 and 「让 Zirma 看」. The middle
  * holds one web page: another takes its place, never a page's. Where it was browsed to is kept on the device with its
- * slip, and the folder opens there again. 「让 Zirma 看」 keeps the site in the goal's file. A card over the page
+ * tab, and the folder opens there again. 「让 Zirma 看」 keeps the site in the goal's file. A card over the page
  * sends the pane away. Without the pane a link goes to the user's browser, and a web page kept on the desk is a card.
  * In Chinese and English, wide and narrow; no words overlap.
  * The Mac app's pane is stood in for by a bridge of this test's own (it says what it was told and where it was laid);
@@ -20,8 +20,8 @@ import { listTodos, todoModule } from "@zirma/module-todo";
 import { chrome, throwawayWorld } from "./browser.mjs";
 
 const WORDS = {
-  zh: { root: "目标", bench: "工作台", name: "面试", sentence: "三月前把常见题型过一遍", solution: "LRU 题解", links: ["题库", "数据结构课"], see: "让 Zirma 看", seeing: "Zirma 看得到", out: "在浏览器里打开", aside: "先放一边" },
-  en: { root: "Goals", bench: "Workbench", name: "Interviews", sentence: "Cover the common patterns before March", solution: "LRU write-up", links: ["Problem bank", "Data structures course"], see: "Let Zirma see", seeing: "Zirma can see", out: "Open in your browser", aside: "Put aside" },
+  zh: { root: "目标", bench: "工作台", name: "面试", sentence: "三月前把常见题型过一遍", solution: "LRU 题解", links: ["题库", "数据结构课"], see: "让 Zirma 看", seeing: "Zirma 看得到", out: "在浏览器里打开" },
+  en: { root: "Goals", bench: "Workbench", name: "Interviews", sentence: "Cover the common patterns before March", solution: "LRU write-up", links: ["Problem bank", "Data structures course"], see: "Let Zirma see", seeing: "Zirma can see", out: "Open in your browser" },
 };
 const SITES = ["https://problems.example.com/lru-cache", "https://course.example.edu/lecture-9"];
 const BROWSED = "https://problems.example.com/p/146";
@@ -147,7 +147,7 @@ async function open(t, locale, width, { height = 860, colorScheme = "light", pan
   return {
     page, base, w, thing, folder, broke, opened, link, links: linksPiece, peekLinks, file, until,
     pane: () => page.evaluate(() => window.__pane),
-    slips: () => page.locator(".dk-slip .dk-slip-name").allTextContents(),
+    slips: () => page.locator(".topbar .dk-tab:not(.dk-tab-more) .dk-tab-name").allTextContents(),
     item: () => page.evaluate(() => new URLSearchParams(location.hash.slice(1)).get("item")),
     /** A picture (SHOTS=<folder>), with a made-up site drawn where the pane is laid: the stand-in draws nothing. */
     shot: async (name) => {
@@ -200,7 +200,7 @@ for (const locale of ["zh", "en"]) {
     await desk.until(async () => (await page.locator(".dk-web-at input").inputValue()) === SITES[0], "the bar says where it is");
     await hintGone(desk);
     await laidOver(desk);
-    await desk.until(async () => (await desk.slips()).includes("Page at /lru-cache"), "its slip has the page's title");
+    await desk.until(async () => (await desk.slips()).includes("Page at /lru-cache"), "its tab has the page's title");
     assert.equal(await desk.item(), `${desk.thing}/p/${w.solution}`, "the page being written is still the one in use");
     assert.equal(await page.locator(".dk-web-see").getAttribute("aria-pressed"), "false", "Zirma does not see a site it was not let");
     assert.deepEqual(await untidy(page), TIDY);
@@ -210,7 +210,7 @@ for (const locale of ["zh", "en"]) {
     await page.locator(".dk-web-bar").click({ position: { x: 4, y: 4 } });
     await desk.until(async () => (await desk.item()) === `${desk.thing}/w/${SITES[0]}`, "the address names the web page in use");
     await page.evaluate((url) => window.__browse(url), BROWSED);
-    await desk.until(async () => (await desk.slips()).includes("Page at /p/146"), "browsed: the slip follows the page's title");
+    await desk.until(async () => (await desk.slips()).includes("Page at /p/146"), "browsed: the tab follows the page's title");
     assert.equal(await desk.item(), `${desk.thing}/w/${SITES[0]}`, "browsing does not change the address");
     assert.equal(await page.locator(".dk-web-at input").inputValue(), BROWSED);
 
@@ -220,8 +220,8 @@ for (const locale of ["zh", "en"]) {
     assert.equal(await page.locator(".dk-sheet").count(), 2);
     assert.equal(await page.locator(".dk-web").count(), 1);
     await desk.until(async () => (await desk.slips()).length === 3, "three things out");
-    // Its slip brings the first one back where it was browsed to.
-    await page.locator(".dk-slip-main", { hasText: "Page at /p/146" }).click();
+    // Its tab brings the first one back where it was browsed to.
+    await page.locator(".topbar .dk-tab-main", { hasText: "Page at /p/146" }).click();
     const lastGo = async () => (await desk.pane()).calls.filter(([what]) => what === "go").at(-1)?.[1];
     await desk.until(async () => (await lastGo()) === BROWSED, "the first one is back where it was browsed to");
     await desk.until(async () => (await page.locator(".dk-web-at input").inputValue()) === BROWSED, "and the bar says so");
@@ -249,10 +249,12 @@ for (const locale of ["zh", "en"]) {
     await page.locator(".dk-web").waitFor();
     await desk.until(async () => (await desk.pane()).calls.some(([what, url]) => what === "go" && url === BROWSED), "the pane goes where the page was browsed to");
     await laidOver(desk);
-    // Set aside: the pane is taken away.
-    await page.locator(".dk-web-bar").hover();
-    await page.locator(".dk-web .dk-tools").getByRole("button", { name: w.aside }).click();
-    await desk.until(async () => !(await desk.pane()).shown && !(await page.locator(".dk-web").count()), "set aside, the pane goes");
+    // The web page's tab in the middle, its cross pressed: the page is off the desk, and the pane is taken away with it
+    // (the other web page out stays, its tab standing back).
+    const webTab = page.locator(".topbar .dk-tab[data-up]").filter({ has: page.locator('.dk-tab-main[title^="http"]') });
+    await webTab.hover();
+    await webTab.locator(".dk-tab-off").click();
+    await desk.until(async () => !(await desk.pane()).shown && !(await page.locator(".dk-web").count()), "taken off, the pane goes");
     assert.deepEqual(desk.broke, []);
   });
 }

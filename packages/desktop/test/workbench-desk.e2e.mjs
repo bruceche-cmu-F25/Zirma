@@ -1,7 +1,8 @@
-/** A thing's folder opens on its desk (docs/design/workbench.md §16.5, §16.11; D2). A page comes to the middle from
- * the side, a second goes beside it, and both can be written in; the row over the middle and the rows of the side say
- * where each is; a sheet is put aside, changes sides, and a slip is taken off the desk; a link in a page opens beside
- * it; a slip dragged onto a half lands there. The page in use is the page's address, so a question from the bar is
+/** A thing's folder opens on its desk (docs/design/workbench.md §16.5, §16.11; D2; §16.15, T1). A page comes to the
+ * middle from the side, a second goes beside it, and both can be written in; the folder's tabs in the top bar and the
+ * rows of the side say where each is; a tab dragged onto the other half changes sides, a tab pressed takes the place of
+ * the one not in use, and a tab's cross takes it off the desk; a link in a page opens beside it; with the last page in
+ * the middle taken off, what is still out is laid out on the board. The folder stands in its colour while it is open. The page in use is the page's address, so a question from the bar is
  * about that one. The folder opens again as it was left. A narrow window folds the side away, and a desk too narrow
  * for two shows the one in use. A phone has no desk. In Chinese and English; no words overlap.
  * A real home node on a throwaway world; a stand-in answers for the model.
@@ -16,8 +17,8 @@ import { listTodos, todoModule } from "@zirma/module-todo";
 import { chrome, throwawayWorld } from "./browser.mjs";
 
 const WORDS = {
-  zh: { root: "目标", bench: "工作台", plan: "计划", name: "面试", sentence: "三月前把常见题型过一遍", solution: "LRU 题解", material: "缓存淘汰的几种做法", outside: "读书笔记", typed: "先写最简单的版本。", ask: "这一页还差什么？", reply: "还差一个例子。", all: "全部", beside: "放在旁边", aside: "先放一边", swap: "换到另一边", none: "还没拿出东西", benchRow: "桌上" },
-  en: { root: "Goals", bench: "Workbench", plan: "Plan", name: "Interviews", sentence: "Cover the common patterns before March", solution: "LRU write-up", material: "Ways to evict a cache", outside: "Reading notes", typed: "Start with the simplest version.", ask: "What is this page missing?", reply: "An example.", all: "All", beside: "Put beside", aside: "Put aside", swap: "Move to the other side", none: "Nothing out yet", benchRow: "On the desk" },
+  zh: { root: "目标", bench: "工作台", plan: "计划", name: "面试", sentence: "三月前把常见题型过一遍", solution: "LRU 题解", material: "缓存淘汰的几种做法", outside: "读书笔记", typed: "先写最简单的版本。", ask: "这一页还差什么？", reply: "还差一个例子。", all: "全部", beside: "放在旁边", none: "还没拿出东西", benchRow: "桌上" },
+  en: { root: "Goals", bench: "Workbench", plan: "Plan", name: "Interviews", sentence: "Cover the common patterns before March", solution: "LRU write-up", material: "Ways to evict a cache", outside: "Reading notes", typed: "Start with the simplest version.", ask: "What is this page missing?", reply: "An example.", all: "All", beside: "Put beside", none: "Nothing out yet", benchRow: "On the desk" },
 };
 
 /** Words that overlap other words or lie outside the window, on the desk and the bar under it. */
@@ -89,15 +90,17 @@ async function open(t, locale, width, height = 820, colorScheme = "light") {
     .filter((sheet) => sheet.getClientRects().length)
     .sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left)
     .map((sheet) => ({ title: sheet.querySelector(".nt-title")?.value ?? null, use: sheet.hasAttribute("data-use") })));
-  /** The slips of the row, in order: each one's name and where it says its page is. */
-  const row = () => page.evaluate(() => [...document.querySelectorAll(".dk-slip")].map((slip) => `${slip.querySelector(".dk-slip-name").textContent}:${slip.dataset.where ?? ""}`));
+  /** The folder's tabs in the top bar, in order: each one's name and where it says its page is. */
+  const row = () => page.evaluate(() => [...document.querySelectorAll(".topbar .dk-tab:not(.dk-tab-more)")].map((tab) => `${tab.querySelector(".dk-tab-name").textContent}:${tab.dataset.where ?? ""}`));
+  /** The tabs that rise out of the bar into the board: what is in the middle and shows. */
+  const risen = () => page.evaluate(() => [...document.querySelectorAll(".topbar .dk-tab[data-up]")].map((tab) => tab.querySelector(".dk-tab-name").textContent));
   /** The rows of the folder's side that say where their page is. */
   const marks = () => page.evaluate(() => Object.fromEntries([...document.querySelectorAll(".nt-side [role=treeitem] > .nt-node[data-where]")].map((node) => [node.querySelector(".nt-name").textContent, node.dataset.where])));
   const item = () => page.evaluate(() => new URLSearchParams(location.hash.slice(1)).get("item"));
   const treeRow = (title) => page.locator(".nt-side [role=treeitem] > .nt-node").filter({ has: page.locator(".nt-name", { hasText: new RegExp(`^${title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`) }) });
-  const slip = (title) => page.locator(".dk-slip").filter({ hasText: title });
+  const slip = (title) => page.locator(".topbar .dk-tab:not(.dk-tab-more)").filter({ hasText: title });
   return {
-    page, base, w, broke, thing, folder, sheets, middle, row, marks, item, treeRow, slip, op,
+    page, base, w, broke, thing, folder, sheets, middle, row, risen, marks, item, treeRow, slip, op,
     /** Waits until the middle shows these pages, left then right. */
     async shows(titles, message) {
       const until = Date.now() + 5000;
@@ -117,27 +120,34 @@ async function open(t, locale, width, height = 820, colorScheme = "light") {
 }
 
 for (const locale of ["zh", "en"]) {
-  test(`A desk (${locale}, 1180px): pages come to the middle, go beside, change sides and are put aside; the row and the side say where each is`, async (t) => {
-    const { page, base, w, broke, thing, folder, sheets, row, marks, item, treeRow, slip, shows, got, shot } = await open(t, locale, 1180);
+  test(`A desk (${locale}, 1180px): pages come to the middle, go beside, change sides and give way; the tabs and the side say where each is`, async (t) => {
+    const { page, base, w, broke, thing, folder, sheets, row, risen, marks, item, treeRow, slip, shows, got, shot } = await open(t, locale, 1180);
     await page.goto(`${base}/#p=goal.home&item=${thing}`);
     await page.locator(".nt-doc[data-bench]").waitFor();
-    // Whose desk it is is said once, at the head of the side; nothing is out yet.
+    // Whose desk it is is said once, at the head of the side; nothing is out yet. The top bar is the folder's: its
+    // tabs where the page's name was, and the page under it stands in the folder's colour.
     assert.equal(await page.locator(".gl-fhead .gl-fname b").textContent(), w.name);
     assert.equal(await page.locator(".gl-objb").count(), 0);
-    assert.equal(await page.locator(".dk-none").textContent(), w.none);
+    assert.equal(await page.locator(".topbar .dk-none").textContent(), w.none);
+    assert.equal(await page.locator(".topbar-title").count(), 0);
+    const hue = await page.locator(".dk").getAttribute("data-k");
+    assert.equal(await page.locator("main.page").getAttribute("data-k"), hue);
+    assert.notEqual(await page.locator("main.page").evaluate((main) => getComputedStyle(main).backgroundColor), await page.evaluate(() => getComputedStyle(document.body).backgroundColor));
+    assert.deepEqual(await risen(), []);
     assert.deepEqual(await untidy(page), TIDY, "the workbench laid out");
     await shot("bench");
 
-    // From the side a page comes to the middle: one sheet, its slip in the row, its row lit, and the address names it.
+    // From the side a page comes to the middle: one sheet, its tab risen, its row lit, and the address names it.
     await treeRow(w.solution).locator(".nt-node-main").click();
     await shows([w.solution], "a page from the side comes to the middle");
     assert.deepEqual(await row(), [`${w.solution}:mid`]);
+    assert.deepEqual(await risen(), [w.solution]);
     assert.equal(await item(), `${thing}/p/${w.solution}`);
     assert.equal(await treeRow(w.solution).getAttribute("data-current"), "true");
     assert.deepEqual(await untidy(page), TIDY, "one page in the middle");
     await shot("one");
 
-    // Another from the side takes its place; the first keeps its slip, and its row says it is out on the desk.
+    // Another from the side takes its place; the first keeps its tab, standing back, and its row says it is out.
     await treeRow(w.plan).locator(".nt-node-main").click();
     await shows([w.plan], "alone in the middle, a page gives way to the next");
     assert.deepEqual(await row(), [`${w.solution}:out`, `${w.plan}:mid`]);
@@ -149,6 +159,7 @@ for (const locale of ["zh", "en"]) {
     const two = await shows([w.plan, w.solution], "sent beside from the side");
     assert.deepEqual(two.map((one) => one.use), [true, false]);
     assert.deepEqual(await row(), [`${w.solution}:right`, `${w.plan}:left`]);
+    assert.deepEqual(await risen(), [w.solution, w.plan]);
     assert.deepEqual(await marks(), { [w.solution]: "right", [w.plan]: "left" });
     assert.equal(await item(), `${thing}/p/${w.plan}`);
     assert.deepEqual(await untidy(page), TIDY, "two side by side");
@@ -173,52 +184,53 @@ for (const locale of ["zh", "en"]) {
     await shot("two-asked");
     await page.keyboard.press("Escape");
 
-    // The two change sides: nothing is drawn again, so what was typed and the place in the page are as they were.
+    // A tab dragged onto the other half: the two change sides, and nothing is drawn again, so what was typed and the
+    // place in the page are as they were.
     await right.locator(".nt-doc").evaluate((doc) => { doc.dataset.probe = "kept"; });
-    await right.hover();
-    await right.getByRole("button", { name: w.swap }).click();
+    const box = await page.locator(".dk-mid").boundingBox();
+    await slip(w.solution).dragTo(page.locator(".dk-mid"), { targetPosition: { x: box.width * 0.2, y: box.height / 2 } });
     const turned = await shows([w.solution, w.plan], "the two changed sides");
     assert.deepEqual(turned.map((one) => one.use), [true, false]);
     assert.equal(await page.locator(".dk-sheet .nt-doc[data-probe=kept]").count(), 1, "the sheet was moved, not drawn again");
     assert.ok((await page.locator(".dk-sheet .nt-doc[data-probe=kept]").textContent()).includes(w.typed));
     assert.deepEqual(await row(), [`${w.solution}:left`, `${w.plan}:right`]);
 
-    // Put aside, a sheet leaves the middle and keeps its slip; the other has the middle to itself.
-    const plan = sheets.filter({ has: page.locator(".nt-title", { hasText: w.plan }) });
-    await plan.hover();
-    await plan.getByRole("button", { name: w.aside }).click();
-    await shows([w.solution], "put aside");
-    assert.deepEqual(await row(), [`${w.solution}:mid`, `${w.plan}:out`]);
-    assert.equal(await item(), `${thing}/p/${w.solution}`);
-    assert.equal(await page.locator(".dk-sheet .nt-doc[data-probe=kept]").count(), 1, "the sheet that stayed was not drawn again");
-
-    // A link in the page opens what it names beside the page, which stays in use.
+    // A link in the page opens what it names beside the page, which stays in use; the page that was beside keeps its
+    // tab, standing back.
     await page.locator(".dk-sheet .nt-doc").getByText(w.material, { exact: true }).click();
     const linked = await shows([w.solution, w.material], "a link opens beside");
     assert.deepEqual(linked.map((one) => one.use), [true, false]);
     assert.deepEqual(await row(), [`${w.solution}:left`, `${w.plan}:out`, `${w.material}:right`]);
+    assert.equal(await page.locator(".dk-sheet .nt-doc[data-probe=kept]").count(), 1, "the sheet in use was not drawn again");
     await shot("linked");
 
-    // A slip dragged onto a half lands there.
-    const box = await page.locator(".dk-mid").boundingBox();
-    await slip(w.plan).dragTo(page.locator(".dk-mid"), { targetPosition: { x: box.width * 0.8, y: box.height / 2 } });
-    await shows([w.solution, w.plan], "a slip dropped on the right half");
+    // A tab standing back, pressed, takes the place of the one not in use (that one is set aside, its tab kept), and
+    // is the one in use now.
+    await slip(w.plan).locator(".dk-tab-main").click();
+    assert.deepEqual((await shows([w.solution, w.plan], "a tab pressed takes the half not in use")).map((one) => one.use), [false, true]);
     assert.deepEqual(await row(), [`${w.solution}:left`, `${w.plan}:right`, `${w.material}:out`]);
+    assert.equal(await item(), `${thing}/p/${w.plan}`);
 
-    // The cross at a slip's corner takes it off the desk; the page itself is still in the folder.
-    await slip(w.material).hover();
-    await slip(w.material).locator(".dk-slip-off").click();
-    assert.deepEqual(await row(), [`${w.solution}:left`, `${w.plan}:right`]);
-    assert.equal(await treeRow(w.material).count(), 1);
+    // The cross on a tab takes it off the desk, and the other page has the middle; the page itself is still in the
+    // folder.
+    await slip(w.plan).hover();
+    await slip(w.plan).locator(".dk-tab-off").click();
+    await shows([w.solution], "one of two taken off");
+    assert.deepEqual(await row(), [`${w.solution}:mid`, `${w.material}:out`]);
+    assert.equal(await treeRow(w.plan).count(), 1);
 
-    // 「工作台」 lays the bench out: nothing in the middle, the slips still there, and the row of the side counts them.
-    await page.locator(".nt-side .nt-node-main", { hasText: w.benchRow }).first().click();
-    await page.locator(".nt-doc[data-bench]").waitFor();
+    // The last page in the middle taken off, what is still out is laid out on the board, and no tab rises. Nothing
+    // else spreads the desk out: the side has no row for it.
+    assert.equal(await page.locator(".nt-side .nt-node-main", { hasText: w.benchRow }).count(), 0);
+    await slip(w.solution).hover();
+    await slip(w.solution).locator(".dk-tab-off").click();
+    await page.locator(".dk-spread .dk-mini").first().waitFor();
     assert.equal(await sheets.count(), 0);
-    assert.deepEqual(await row(), [`${w.solution}:out`, `${w.plan}:out`]);
+    assert.deepEqual(await row(), [`${w.material}:out`]);
+    assert.deepEqual(await risen(), []);
+    assert.equal(await page.locator(".dk-spread .dk-mini").count(), 1);
     assert.equal(await item(), thing);
-    assert.equal(await page.locator(".nt-side .nt-node[data-current] .nt-count").textContent(), "2");
-    assert.deepEqual(await untidy(page), TIDY, "the bench, with slips");
+    assert.deepEqual(await untidy(page), TIDY, "the bench, with tabs");
     await shot("bench-slips");
     assert.deepEqual(broke, []);
   });
@@ -265,22 +277,22 @@ for (const locale of ["zh", "en"]) {
     assert.deepEqual(await untidy(page), TIDY, "a page from outside, asked about");
     await shot("outside");
 
-    // A page deleted while it was out leaves the desk: its slip goes, its sheet with it.
+    // A page deleted while it was out leaves the desk: its tab goes, its sheet with it.
     await page.keyboard.press("Escape");
     const plan = sheets.filter({ has: page.locator(".nt-title", { hasText: w.plan }) });
     await plan.locator(".nt-menu-wrap > .nt-ib").click();
     await plan.locator(".nt-menu").getByRole("menuitem").last().click();
     await shows([w.outside], "its page deleted, the sheet is gone");
-    await page.waitForFunction(() => document.querySelectorAll(".dk-slip").length === 2);
+    await page.waitForFunction(() => document.querySelectorAll(".topbar .dk-tab:not(.dk-tab-more)").length === 2);
     assert.deepEqual(await row(), [`${w.solution}:out`, `${w.outside}:mid`]);
     assert.deepEqual(broke, []);
   });
 
   test(`A desk (${locale}, 880px): the side is folded away and the desk has the width; a desk too narrow for two shows the one in use`, async (t) => {
-    const { page, base, w, broke, thing, row, treeRow, slip, shows, shot } = await open(t, locale, 880);
+    const { page, base, w, broke, thing, row, risen, treeRow, slip, shows, shot } = await open(t, locale, 880);
     await page.goto(`${base}/#p=goal.home&item=${thing}`);
     await page.locator(".nt-doc[data-bench]").waitFor();
-    // No column of pages beside the desk: whose desk it is stands at the start of the row, and opens the pages.
+    // No column of pages beside the desk: whose desk it is stands before the tabs, and opens the pages.
     assert.equal(await page.locator(".sidebar .nt-side").count(), 0);
     const drawer = page.locator(".notes[data-part=side] > .nt-side");
     assert.equal(await drawer.evaluate((nav) => getComputedStyle(nav).visibility), "hidden");
@@ -308,17 +320,21 @@ for (const locale of ["zh", "en"]) {
     await shot("two");
 
     // The app's sidebar unfolded from the top bar: the pages are a column again, the desk is narrower than two
-    // sheets need, and shows the one in use; the other is one press away in the row.
+    // sheets need, and shows the one in use, the only tab risen; the other is one press away in the bar.
     await page.locator(".topbar button").first().click();
     await page.locator(".sidebar .nt-side").waitFor();
     await page.waitForFunction(() => document.querySelector(".dk").getBoundingClientRect().width < 700);
     await shows([w.solution], "one at a time on a narrow desk");
     assert.equal(await page.locator(".dk-chip").count(), 0);
     assert.deepEqual(await row(), [`${w.solution}:left`, `${w.plan}:right`]);
+    // The desk measures itself as it narrows (a frame after the sheets give way, which the page's styles do at once).
+    await page.waitForFunction(() => document.querySelectorAll(".topbar .dk-tab[data-up]").length === 1, null, { timeout: 2000 }).catch(() => {});
+    assert.deepEqual(await risen(), [w.solution]);
     assert.deepEqual(await untidy(page), TIDY, "one at a time");
     await shot("narrow");
-    await slip(w.plan).locator(".dk-slip-main").click();
-    await shows([w.plan], "the other, pressed in the row");
+    await slip(w.plan).locator(".dk-tab-main").click();
+    await shows([w.plan], "the other, pressed in the bar");
+    assert.deepEqual(await risen(), [w.plan]);
     assert.deepEqual(await untidy(page), TIDY, "the other of the two");
     assert.deepEqual(broke, []);
   });
@@ -327,7 +343,7 @@ for (const locale of ["zh", "en"]) {
     const { page, base, w, broke, thing, shot } = await open(t, locale, 390, 780);
     await page.goto(`${base}/#p=goal.home&item=${thing}`);
     await page.locator(".nt-doc[data-bench]").waitFor();
-    assert.equal(await page.locator(".dk, .dk-row").count(), 0);
+    assert.equal(await page.locator(".dk, .dk-tabs").count(), 0);
     assert.equal(await page.locator(".gl-objb b").textContent(), w.name);
     await page.goto(`${base}/#p=goal.home&item=${encodeURIComponent(`${thing}/p/${w.solution}`)}`);
     await page.locator(".nt-doc:not([data-bench])").waitFor();

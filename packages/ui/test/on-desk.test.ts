@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  arrived, beside, browsed, EMPTY, forgot, inUse, keepDesk, keptAs, keptBeside, keptInUse, laidOut, movedTo, readDesk, restored, ROW_MAX, setAside, stillThere, swapped, takenOff, toBeside, toMiddle, toSide, turnTo, using, webAt,
+  arrived, beside, browsed, EMPTY, forgot, inUse, keepDesk, keptAs, keptBeside, keptInUse, laidOut, movedTo, readDesk, restored, ROW_MAX, setAside, stillThere, takenOff, toBeside, toMiddle, toSide, turnTo, using, webAt,
   whereOf, type OnDesk,
 } from "../src/pages/goal/onDesk.ts";
 
@@ -76,12 +76,11 @@ test("put aside, a thing leaves the middle and keeps its slip; taken off, it lea
   assert.equal(laidOut(out), out);
 });
 
-test("the two change sides without being drawn again, and a sheet goes on to another page in place", () => {
+test("the two change sides without being drawn again (a tab dropped on the other half), and a sheet goes on to another page in place", () => {
   const two = toBeside(toMiddle(EMPTY, "题解"), "资料");
-  const turned = swapped(two);
+  const turned = toSide(two, "资料", 0);
   assert.deepEqual([pages(turned), inUse(turned)], [["资料", "题解"], "题解"]);
   assert.deepEqual(keys(turned), [...keys(two)].reverse());
-  assert.equal(swapped(toMiddle(EMPTY, "题解")).mid.length, 1);
   // The right sheet goes on to a page under its own: same sheet, in use, the new page in the row.
   const on = turnTo(two, two.mid[1]!.key, "资料/面经");
   assert.deepEqual([pages(on), on.use, on.row], [["题解", "资料/面经"], 1, ["题解", "资料", "资料/面经"]]);

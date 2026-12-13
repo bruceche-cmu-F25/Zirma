@@ -257,9 +257,8 @@ for (const locale of ["zh", "en"]) {
         assert.equal(await page.locator(".side-host > .gl-side").count(), 0);
         assert.deepEqual([await page.locator(".gl-fback").textContent(), await page.locator(".gl-fname b").textContent()], [w.all, "LeetCode"]);
         const tree = await names(".nt-side .nt-node-main .nt-name");
-        // On a desk the first row clears the middle and lays out what is out: named as the row over the middle (§16.14).
-        assert.equal(tree[0], w.deskRow, tree.join(", "));
-        assert.deepEqual(tree.slice(1).sort(), [w.picture, w.plan, w.table, w.now, locale === "zh" ? "目标" : "Goal"].sort());
+        // Only the folder's pages: what is out on the desk is its tabs in the top bar (§16.15), not a row here.
+        assert.deepEqual(tree.sort(), [w.picture, w.plan, w.table, w.now, locale === "zh" ? "目标" : "Goal"].sort());
         await page.locator(".nt-side .nt-node-main", { hasText: w.plan }).click();
       } else await page.goto(`${base}/#p=goal.home&item=${thing}/p/${encodeURIComponent(w.plan)}`);
       // A page opens in the notes' editor, in the thing's place. With a desk it is a sheet in the middle and the bench
@@ -268,8 +267,11 @@ for (const locale of ["zh", "en"]) {
       assert.equal(await page.locator(".nt-title").inputValue(), w.plan);
       assert.deepEqual(address(), ["goal.home", `${thing}/p/${w.plan}`]);
       assert.deepEqual(await untidy(page), TIDY);
-      if (wide) await page.locator(".nt-side .nt-node-main", { hasText: w.deskRow }).first().click();
-      else await page.locator(".nt-crumb button").first().click();
+      if (wide) {
+        // The page's tab, its cross pressed: nothing is in the middle, and the address is the folder's again.
+        await page.locator(".topbar .dk-tab", { hasText: w.plan }).hover();
+        await page.locator(".topbar .dk-tab", { hasText: w.plan }).locator(".dk-tab-off").click();
+      } else await page.locator(".nt-crumb button").first().click();
       await page.locator(".nt-doc[data-bench] .bw-todo").first().waitFor();
       assert.deepEqual(address(), ["goal.home", thing]);
 

@@ -229,7 +229,7 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
         {firstRun && <FirstRun state={state} name={name} saveName={opening.saveName} place={{ phone, show: opening.showStop }} onDone={opening.endFirstRun} />}
         {!phone && <Topbar pageHistory={pageHistory} navOpen={navMode === "full"} onNav={toggleNav} mode={pages.mode} modes={pages.modes} onMode={pages.modes.length > 1 ? pages.switchMode : undefined} onLanguage={switchLanguage}
           heading={current ? { title: current.title, icon: current.icon, k: current.k, summary: bare ? undefined : current.topline?.(state) ?? current.summary?.(state.modules[moduleOf(current)], state, route.item) } : undefined}
-          system={pages.all.filter((page) => page.group === "system")} page={current?.key ?? ""} onPage={goPage} />}
+          system={pages.all.filter((page) => page.group === "system")} page={current?.key ?? ""} onPage={goPage} own={frame.setBarHost} held={frame.held} />}
         <div className="sidebar" data-visible={navDrawn || undefined} data-leaving={navLeaving || undefined} inert={navLeaving || undefined}>
           {navDrawn && (
             <div className="side-views" data-swap={pageSide || undefined}>
@@ -258,7 +258,8 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
         {showArchive && <ArchivedConversations projects={state.projects ?? []} onClose={() => setShowArchive(false)}
           onRestore={chats.restore} onEvent={onEvent} />}
 
-        <main className="page" data-k={current?.k} data-page={current?.key} data-bare={bare || undefined}>
+        {/* A page holding the top bar in a colour stands in that colour (PageProps.bar). */}
+        <main className="page" data-k={frame.held ?? current?.k} data-held={frame.held ? "" : undefined} data-page={current?.key} data-bare={bare || undefined}>
           {current ? (
             <>
               {/* The top bar carries the page's name and facts; a phone has no top bar, so there the page says them. */}
@@ -278,7 +279,7 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
                 snapshot: state.modules[moduleOf(current)], fresh, areas: state.areas ?? [], state, name, saveName: opening.saveName,
                 focus: route.item, onFocused: pages.onFocused, openConversation: chats.openConversation, line: talk.line, refresh,
                 // The column stays the page's while the user looks at the pages list: it only slides out of view.
-                go: goTo, item: route.item, onItem: pages.clearItem, side: frame.sideHost, head: frame.headSlots,
+                go: goTo, item: route.item, onItem: pages.clearItem, side: frame.sideHost, head: frame.headSlots, bar: frame.bar,
                 dev: { session: route.session, newSession: chats.newSession, onSession: chats.openSession, refresh, highlighted: chats.highlighted, onEvent, pageTitle, automationTitle: automationOf },
                 chat: { selected, onSelect: chats.openHere, onShowArchive: () => setShowArchive(true), onArchive: chats.archive, highlighted: chats.highlighted, pageTitle, automationTitle: automationOf, onEvent, onView },
               })}</CrashGuard></div>

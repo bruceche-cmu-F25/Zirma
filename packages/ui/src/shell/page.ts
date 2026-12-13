@@ -44,7 +44,15 @@ export interface PageProps<S = unknown> extends NamePreference {
    * so they are not a second row under it; null where there is no such head (a wider screen has the top bar). The end
    * is the head's right edge, after the arrows, where a page's ··· menu goes. */
   head: PageHeadSlots | null;
+  /** On a wider screen, the part of the top bar that is the page's (its name and facts stand there otherwise), for a
+   * page that has more to show there; null on a phone, which has no top bar. */
+  bar: PageBar | null;
 }
+
+/** The page's part of the top bar. A page draws into `host` and says so with `hold`, naming the colour slot (tokens.css
+ * `data-k`) the page under the bar then stands in: the page's name and facts step aside, and the page takes that
+ * colour, so what rises from the bar into it (a folder's tab) is one piece with it. `hold(null)` gives the bar back. */
+export interface PageBar { host: HTMLElement; hold(k: string | null): void }
 
 /** The page's head on a phone, for a page's own buttons: before its name, and after the arrows at its right end. */
 export interface PageHeadSlots { start: HTMLElement; end: HTMLElement }

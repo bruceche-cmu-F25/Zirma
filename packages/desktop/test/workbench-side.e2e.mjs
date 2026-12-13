@@ -148,7 +148,10 @@ for (const locale of ["zh", "en"]) {
     assert.equal(await page.locator(".gl-fname b").textContent(), w.things[1][0]);
     assert.equal(address()[1].startsWith(`${ids[1]}/p/`), true);
     assert.equal(await side.count(), 0, "the sidebar is the folder's now");
-    assert.equal(await page.locator(".side-host .nt-node-main .nt-name").first().textContent(), w.deskRow);
+    // The folder's own pages; what is out on its desk is its tabs in the top bar (§16.15), so the side has no row for it.
+    assert.equal(await page.locator(".side-host .nt-node-main .nt-name", { hasText: w.page }).count(), 1);
+    assert.equal(await page.locator(".side-host .nt-node-main .nt-name", { hasText: w.deskRow }).count(), 0);
+    assert.equal(await page.locator(".topbar .dk-tab-name", { hasText: w.page }).count(), 1);
     assert.deepEqual(await page.evaluate(() => window.moved), ["open"]);
     assert.deepEqual(await untidy(page), TIDY, "inside the folder");
     await shot("2-inside");
