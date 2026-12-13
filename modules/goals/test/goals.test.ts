@@ -106,10 +106,10 @@ test("a new goal is a folder of the notes with its three pages and its cover, na
   assert.ok(existsSync(join(english.root, "Goals/Papers/Workbench.md")));
 });
 
-test("a goal's cover is a page of plain Markdown: its to-dos as the main component, its doors, a quick note", () => {
+test("a goal's cover is a page of plain Markdown: its to-dos as the main component, its links, a quick note", () => {
   const { op, file, detail, write, index, goals } = setup();
   const id = op("goal.create", { sentence: "一年内能用日语看懂工作邮件", name: "日语" }).id as string;
-  assert.match(file("目标/日语/工作台"), /^---\ncreated: \d{4}-\d\d-\d\d\n---\n```zirma\nwidget: todos\nsize: main\n```\n\n```zirma\nwidget: doors\n```\n\n```zirma\nwidget: note\npage: 速记\n```\n$/);
+  assert.match(file("目标/日语/工作台"), /^---\ncreated: \d{4}-\d\d-\d\d\n---\n```zirma\nwidget: todos\nsize: main\n```\n\n```zirma\nwidget: links\n```\n\n```zirma\nwidget: note\npage: 速记\n```\n$/);
   const widgets = parsePage(file("目标/日语/工作台")).blocks.map((source) => widgetOf(source.block));
   assert.deepEqual(layoutBench(widgets).places.map((place) => place.at), ["main", "small", "small"]);
   assert.equal(starterBench("en").includes("page: Quick notes"), true);

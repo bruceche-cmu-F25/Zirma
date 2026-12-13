@@ -13,7 +13,7 @@ import { keymap } from "prosemirror-keymap";
 import type { Node as PmNode } from "prosemirror-model";
 import { EditorState, Plugin, TextSelection, type Command } from "prosemirror-state";
 import { EditorView, type Decoration, type NodeView } from "prosemirror-view";
-import { assignSources, blanksBefore, compose, isImageName, newWidget, parsePage, writeBlocks, type ParsedPage } from "@zirma/module-notes/markdown";
+import { assignSources, blanksBefore, compose, isImageName, newWidget, parsePage, writeBlocks, type BenchShape, type ParsedPage } from "@zirma/module-notes/markdown";
 import type { PageDetail, PageMark, Suggestion } from "@zirma/module-notes/types";
 import { blocksToDoc, docToBlocks, looksLikeMarkdown, markdownSlice, pastedHTML, schema } from "./schema.ts";
 import { Fragment, Slice } from "prosemirror-model";
@@ -302,11 +302,14 @@ const ADDRESS = /^https?:\/\/\S+$/i;
 /** HTML that carries its own formatting (a web page, a chat's rendered reply), pasted as it is. */
 const SEMANTIC_HTML = /<(?:strong|b|em|i|s|del|h[1-6]|ul|ol|li|table|a|code|blockquote|img)[\s>]/i;
 
-export function NoteEditor({ detail, readOnly, mode = "page", arranging = false, onLink, onState, onBlank, handle, exists, tasks, focus, flash, suggestions, onDecide, onError, onEdit, onMerged, onSubpage, onPasted, onAdded, onFiled, onSource, onSquare, onBatch, paste, onAsk, onAskPage, asked, answer, onLetGo, marks, lit, onMark, pages, savedLinks }: {
+export function NoteEditor({ detail, readOnly, mode = "page", shape = "bench", arranging = false, onLink, onState, onBlank, handle, exists, tasks, focus, flash, suggestions, onDecide, onError, onEdit, onMerged, onSubpage, onPasted, onAdded, onFiled, onSource, onSquare, onBatch, paste, onAsk, onAskPage, asked, answer, onLetGo, marks, lit, onMark, pages, savedLinks }: {
   detail: PageDetail;
   readOnly: boolean;
   /** How the page is looked at; its words as they are, unless said. */
   mode?: EditorMode;
+  /** How a bench's components are laid out: in three places, or as one column beside the work on a desk
+   * (docs/design/workbench.md §16.5). Set when the editor is made; `bench` unless said. */
+  shape?: BenchShape;
   /** A bench being arranged by hand (docs/design/workbench.md §4.3): each component shows what can be done to it,
    * and under them what can be put on. */
   arranging?: boolean;
@@ -594,7 +597,7 @@ export function NoteEditor({ detail, readOnly, mode = "page", arranging = false,
   }));
 
   // ⌘J with words selected asks about them; with none, the workspace's ⌘J puts the cursor in the bar (the page).
-  const pluginsFor = () => mode === "bench" ? [benchPlugin(), cardsPlugin({ forms: false }), stampsPlugin()]
+  const pluginsFor = () => mode === "bench" ? [benchPlugin(shape), cardsPlugin({ forms: false }), stampsPlugin()]
     : readOnly ? [studyPlugin(), marksPlugin(() => latest.current.onMark), editingRaw, cardsPlugin({ forms: false }), stampsPlugin()] : [studyPlugin(), marksPlugin(() => latest.current.onMark), editingRaw, cardsPlugin({ forms: true }), stampsPlugin(), rules, keymap({ "Mod-j": () => askSelected("ask") }), keys, keymap(baseKeymap), history(), dropCursor({ color: "var(--alf)" }), trailing,
       tasksPlugin(() => ({ ...context(), put: (ref, words) => latest.current.tasks?.put(ref, words) })), suggestPlugin(hooks), askedPlugin(() => latest.current.answer ?? null)];
   const stateFor = (parsed: ParsedPage) => EditorState.create({

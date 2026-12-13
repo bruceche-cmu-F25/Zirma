@@ -122,6 +122,9 @@ export interface GoalHands {
   others: Array<{ ref: string; id: string; title: string; waitingOn: string; since: string | null; days: number | null }>;
   /** Zirma's: the automations on the goal that are on, with when each next runs and how its last run went. */
   zirma: Array<{ ref: string; id: string; title: string; nextAt: string | null; lastAt: string | null; lastState: string | null }>;
+  /** In nobody's hands any more: how many of the goal's todos were finished this week (the user's local week, from
+   * Monday). What a desk's progress row counts (docs/design/workbench.md §16.5). */
+  doneThisWeek: number;
 }
 
 export const GOAL_OPS = ["goal.create", "goal.update", "goal.step", "goal.page", "goal.remove", "goal.restore", "goal.attach", "goal.detach", "goal.tidy", "goal.templates_set", "goal.template_save", "goal.place"] as const;

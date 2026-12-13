@@ -14,6 +14,8 @@ export interface TodoLike {
   title: string;
   done: boolean;
   status?: string;
+  /** When it was finished (an instant), for a finished one. */
+  completedAt?: string;
   due?: string;
   at?: string;
   archivedAt?: string;
@@ -58,6 +60,13 @@ export function detachPart(world: World, part: string): boolean {
   return wholeOf(world, part)?.startsWith("goal:") ? setWhole(world, part, null) : false;
 }
 
+/** The Monday of the week a local day (`YYYY-MM-DD`) is in. */
+export function weekStart(day: string): string {
+  const at = new Date(`${day}T00:00:00Z`);
+  at.setUTCDate(at.getUTCDate() - ((at.getUTCDay() + 6) % 7));
+  return at.toISOString().slice(0, 10);
+}
+
 /** A goal's work, by whose hands it is in now. `today` is the user's local day. */
 export function handsOf(world: World, todos: GoalTodos | undefined, goalId: string, today: string = localDate()): GoalHands {
   const goal = findGoal(world, goalId);
@@ -84,7 +93,11 @@ export function handsOf(world: World, todos: GoalTodos | undefined, goalId: stri
     ref: `automation:${automation.id}`, id: automation.id, title: automationName(automation, locale),
     nextAt: automation.nextAt, lastAt: automation.lastRun?.at ?? null, lastState: automation.lastRun?.state ?? null,
   })) : [];
-  return { goal: goal.id, mine, others, zirma };
+  // Finished this week, whether or not it has been put away since: a suggestion the user never took is not theirs.
+  const from = weekStart(today);
+  const doneThisWeek = todoIds.size && todos
+    ? todos(world).filter((todo) => todoIds.has(todo.id) && todo.done && !todo.suggested && !!todo.completedAt && localDate(new Date(todo.completedAt)) >= from).length : 0;
+  return { goal: goal.id, mine, others, zirma, doneThisWeek };
 }
 
 /** The hands as a model reads them. */

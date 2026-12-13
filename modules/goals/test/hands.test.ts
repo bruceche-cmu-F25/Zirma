@@ -11,6 +11,7 @@ import { invokeOp, runQuery, runTools } from "@zirma/module-kit";
 import { createNotesModule } from "@zirma/module-notes";
 import { addTodo, completeTodo, deleteTodo, listTodos, todoModule, updateTodo } from "@zirma/module-todo";
 import { createGoalsModule, handsOf, type GoalHands } from "../src/index.ts";
+import { weekStart } from "../src/hands.ts";
 
 const EVERY_DAY = [1, 2, 3, 4, 5, 6, 7];
 
@@ -73,6 +74,32 @@ test("how long the user has waited is counted in their own days, the longest wai
   since.run("2026-11-30", reply);
   const others = handsOf(world, (w) => listTodos(w, { includeDone: true }), job, "2026-12-05").others;
   assert.deepEqual(others.map((one) => [one.title, one.since, one.days]), [["Hear back from D", "2026-11-30", 5], ["Hear back from the bank", "2026-12-03", 2]]);
+});
+
+test("what was finished this week is counted from the week's Monday, in the user's own days", () => {
+  const { world, op, goal, todo } = setup();
+  const job = goal("A backend offer by March");
+  const done = (title: string, at: string) => {
+    const id = todo(title);
+    op("goal.attach", { id: job, part: `todo:${id}` });
+    op("todo.complete", { id });
+    // When it was finished, as the todo list keeps it: an instant.
+    world.db.prepare("UPDATE todo_items SET payload = json_set(payload, '$.completedAt', ?) WHERE id = ?").run(new Date(`${at}T12:00:00`).toISOString(), id);
+  };
+  done("Sent the résumé", "2026-12-07");
+  done("Fixed the cover letter", "2026-12-09");
+  done("Asked for a referral", "2026-12-06");
+  const open = todo("Still open");
+  op("goal.attach", { id: job, part: `todo:${open}` });
+  const elsewhere = todo("Finished, of no goal");
+  op("todo.complete", { id: elsewhere });
+  const week = (today: string) => handsOf(world, (w) => listTodos(w, { includeDone: true }), job, today).doneThisWeek;
+  // 2026-12-07 is a Monday: Sunday the 6th belongs to the week before.
+  assert.deepEqual([weekStart("2026-12-07"), weekStart("2026-12-09"), weekStart("2026-12-13"), weekStart("2026-12-14")], ["2026-12-07", "2026-12-07", "2026-12-07", "2026-12-14"]);
+  assert.equal(week("2026-12-09"), 2);
+  assert.equal(week("2026-12-13"), 2, "the week's Sunday is still that week");
+  assert.equal(week("2026-12-14"), 0, "a new week starts at none");
+  assert.equal(handsOf(world, undefined, job, "2026-12-09").doneThisWeek, 0, "without the todo list there is nothing to count");
 });
 
 test("a thing is on one goal at a time, can be taken off, and leaves when it is deleted", () => {

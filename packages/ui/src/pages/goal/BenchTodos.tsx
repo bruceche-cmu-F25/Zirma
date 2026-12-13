@@ -2,8 +2,11 @@
  * the goal whose folder the page is in, read by whose hands they are in (`goal.hands`, modules/goals hands.ts). First
  * what is in the user's hands, then what waits on someone else and for how many days. From here a to-do is ticked
  * off, one is added, and the user says who they wait on; all of it is the todo list's own, so the Todos page shows
- * the same. It is drawn by the notes' editor (pages/note/widgets), which is told of it in page.tsx. */
+ * the same. In the column beside the work on a desk (§16.5) it shows its first four rows, the rest one press away,
+ * and what adds one is the `+` on its head. It is drawn by the notes' editor (pages/note/widgets), which is told of
+ * it in page.tsx. */
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { createPortal } from "react-dom";
 import type { GoalHands, GoalSummary } from "@zirma/module-goals/types";
 import { useClient } from "../../client.tsx";
 import { opResult, quietly, refusal } from "../../failure.ts";
@@ -21,11 +24,14 @@ import { dueOf, goalOfFolder } from "./benchHands.ts";
 type Mine = GoalHands["mine"][number];
 type Card = { kind: "add" } | { kind: "wait"; todo: Mine };
 
-export function BenchTodos(_props: WidgetProps) {
+/** How many rows show in a desk's column before 「还有几件」 (§16.5). */
+const TODOS_SHOWN = 4;
+
+export function BenchTodos({ column, say, head }: WidgetProps) {
   const world = useWidgetWorld();
   const page = useWidgetPage();
   const goal = goalOfFolder(snapshotOf(world, "goal")?.goals ?? [], page.folder);
-  return goal ? <GoalTodos goal={goal} /> : <p className="bw-empty">{t("bench.todos.noGoal")}</p>;
+  return goal ? <GoalTodos goal={goal} column={column} say={say} head={head} /> : <p className="bw-empty">{t("bench.todos.noGoal")}</p>;
 }
 
 /** A due day beside a to-do that is not late: today, tomorrow, else the day. */
@@ -33,7 +39,7 @@ function dueWord(due: string, days: number): string {
   return days === 0 ? t("todo.today") : days === 1 ? t("todo.tomorrow") : `${Number(due.slice(5, 7))}/${Number(due.slice(8))}`;
 }
 
-function GoalTodos({ goal }: { goal: GoalSummary }) {
+function GoalTodos({ goal, column, say, head }: { goal: GoalSummary } & Pick<WidgetProps, "column" | "say" | "head">) {
   const api = useClient();
   const world = useWidgetWorld();
   const tell = useTell();
@@ -44,6 +50,11 @@ function GoalTodos({ goal }: { goal: GoalSummary }) {
   const [card, setCard] = useState<Card | null>(null);
   /** Ticked here before the home node answers, so the check draws at once (as on the Todos page). */
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
+  /** In a column: every row shown, not the first few. */
+  const [all, setAll] = useState(false);
+  // What it says of itself in a word: how many are in the user's hands.
+  const open = hands?.mine.length;
+  useEffect(() => { say(open === undefined ? "" : String(open)); }, [say, open]);
 
   const read = useCallback(async () => {
     const found = await api.query<GoalHands & { error?: string; code?: string }>("goal.hands", { id: goal.id });
@@ -79,7 +90,15 @@ function GoalTodos({ goal }: { goal: GoalSummary }) {
   });
 
   if (!hands) return failed ? <ReadFailed error={failed} retry={() => { setFailed(null); read().catch(setFailed); }} /> : null;
-  const add = (empty: boolean) => <button type="button" className={empty ? "nt-btn" : "bw-add"} onClick={() => setCard({ kind: "add" })}><Icon name="plus" />{t("bench.todos.add")}</button>;
+  // In a column what adds one is on the component's head; while the column is arranged, nowhere.
+  const add = (empty: boolean) => (column && !head ? null : head
+    ? createPortal(<button type="button" className="bw-tool" onClick={() => setCard({ kind: "add" })} aria-label={t("bench.todos.add")} title={t("bench.todos.add")}><Icon name="plus" /></button>, head)
+    : <button type="button" className={empty ? "nt-btn" : "bw-add"} onClick={() => setCard({ kind: "add" })}><Icon name="plus" />{t("bench.todos.add")}</button>);
+  // In a column the first rows show, the user's own before the ones that wait on someone.
+  const cut = column && !all;
+  const mine = cut ? hands.mine.slice(0, TODOS_SHOWN) : hands.mine;
+  const others = cut ? hands.others.slice(0, Math.max(0, TODOS_SHOWN - mine.length)) : hands.others;
+  const more = hands.mine.length + hands.others.length - mine.length - others.length;
   const today = todos?.today ?? null;
   /** A to-do's colour is its area's, as on the Todos page; one of no area has the todo list's own. */
   const colour = (id: string) => world.areas.find((area) => area.id === todos?.todos.find((todo) => todo.id === id)?.area)?.k ?? "blue";
@@ -89,7 +108,7 @@ function GoalTodos({ goal }: { goal: GoalSummary }) {
         <>
           {hands.mine.length ? (
             <ul className="bw-list">
-              {hands.mine.map((todo) => {
+              {mine.map((todo) => {
                 const due = todo.due && today ? dueOf(todo.due, today) : null;
                 return (
                   <li key={todo.id} className="bw-todo" data-k={colour(todo.id)}>
@@ -106,11 +125,11 @@ function GoalTodos({ goal }: { goal: GoalSummary }) {
               })}
             </ul>
           ) : <p className="bw-empty">{t("bench.todos.noneMine")}</p>}
-          {hands.others.length > 0 && (
+          {others.length > 0 && (
             <>
               <p className="bw-h">{t("bench.todos.others")}</p>
               <ul className="bw-list">
-                {hands.others.map((todo) => (
+                {others.map((todo) => (
                   <li key={todo.id} className="bw-todo" data-waits="">
                     <Icon name="wait" />
                     <span className="bw-title">{todo.title}</span>
@@ -120,6 +139,9 @@ function GoalTodos({ goal }: { goal: GoalSummary }) {
                 ))}
               </ul>
             </>
+          )}
+          {(more > 0 || (all && column && hands.mine.length + hands.others.length > TODOS_SHOWN)) && (
+            <button type="button" className="bw-lite bw-more" aria-expanded={all} onClick={() => setAll((was) => !was)}>{all ? t("bench.fewer") : t("bench.todos.more", { n: more })}</button>
           )}
           {add(false)}
         </>

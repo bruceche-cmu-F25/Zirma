@@ -6,7 +6,7 @@ import type { GoalSummary } from "@zirma/module-goals/types";
 import type { NotePage } from "@zirma/module-notes/types";
 import { dueOf, goalOfFolder } from "../src/pages/goal/benchHands.ts";
 import { coverPages } from "../src/modules.ts";
-import { doorTarget, folderOf, hostOf, jotPage, pageNamed } from "../src/pages/note/widgets/where.ts";
+import { folderOf, hostOf, jotPage, pageNamed } from "../src/pages/note/widgets/where.ts";
 
 const page = (id: string, file = true): NotePage => ({
   id, title: id.split("/").pop()!, parent: id.includes("/") ? id.slice(0, id.lastIndexOf("/")) : null, file, zirma: false, icon: null, first: "", mtime: 0, created: 0,
@@ -25,7 +25,7 @@ test("a page is on the bench of the goal whose folder it is in", () => {
   assert.equal(goalOfFolder(goals, null), null);
 });
 
-test("a door's page is found in the bench's folder first, then by its path, then by a name only one page has", () => {
+test("a page a link names is found in the bench's folder first, then by its path, then by a name only one page has", () => {
   const pages = [page("目标/求职/计划"), page("目标/学习/计划"), page("目标/学习"), page("手冲/V60 参数"), page("目标/求职/资料", false)];
   assert.equal(pageNamed(pages, "目标/求职", "计划")?.id, "目标/求职/计划");
   assert.equal(pageNamed(pages, "目标/学习", "计划.md")?.id, "目标/学习/计划");
@@ -36,9 +36,6 @@ test("a door's page is found in the bench's folder first, then by its path, then
   assert.equal(pageNamed(pages, "目标/求职", "题目表"), null);
   assert.equal(pageNamed(pages, "目标/求职", "资料"), null);
   assert.equal(pageNamed(pages, "目标/求职", "  "), null);
-  // A door names a page of its own folder by its name, any other by its path.
-  assert.equal(doorTarget(page("目标/求职/计划"), "目标/求职"), "计划");
-  assert.equal(doorTarget(page("手冲/V60 参数"), "目标/求职"), "手冲/V60 参数");
 });
 
 test("quick notes go to a page of the bench's folder, never out of it", () => {

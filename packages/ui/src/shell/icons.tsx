@@ -70,6 +70,9 @@ const PATHS = {
   /** Pages brought into a question (notes-agent.md §3.5): a page with a plus. */
   pages: "M4.5 3.5h6L14 7v3.5M10.5 3.5V7H14M4.5 3.5v13H10M15 12.5v5M12.5 15h5",
   link: "M8.5 11.5a3 3 0 0 0 4.2 0l2-2a3 3 0 0 0-4.2-4.2l-.7.7M11.5 8.5a3 3 0 0 0-4.2 0l-2 2a3 3 0 0 0 4.2 4.2l.7-.7",
+  // A desk's small pieces (docs/design/workbench.md §16.5): a link kept at the top (a pin), and how far along (a tally).
+  pin: "M7.5 3.5h5l-.6 4.6 2.6 3.2h-9l2.6-3.2zM10 11.3v5.2",
+  tally: "M5 5v10M8.3 5v10M11.6 5v10M14.9 5v10M3.2 12.6l13.6-5.2",
   model: "M6 6h8v8H6zM8.5 8.5h3v3h-3zM8 3.5V6M12 3.5V6M8 14v2.5M12 14v2.5M3.5 8H6M3.5 12H6M14 8h2.5M14 12h2.5",
   sliders: "M3 6.5h3m4 0h7M3 13.5h7m4 0h3M10 6.5a2 2 0 1 1-4 0 2 2 0 0 1 4 0zM14 13.5a2 2 0 1 1-4 0 2 2 0 0 1 4 0z",
   bulb: "M8 15h4M8.5 17.5h3M10 3a5 5 0 0 0-3 9c.6.5 1 1.1 1 1.8V14h4v-.2c0-.7.4-1.3 1-1.8A5 5 0 0 0 10 3",

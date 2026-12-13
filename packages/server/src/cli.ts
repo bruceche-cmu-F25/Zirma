@@ -10,7 +10,7 @@ import { createPiEngine } from "@zirma/engine-pi";
 import { calendarTodoBridge, listTodos, moveNoteSources, noteTodoBridge, todoModule } from "@zirma/module-todo";
 import { calendarModule, calendarSnapshot } from "@zirma/module-calendar";
 import { mailModule } from "@zirma/module-mail";
-import { fetchCard, linksModule } from "@zirma/module-links";
+import { fetchCard, linksModule, listClips } from "@zirma/module-links";
 import { createNotesModule } from "@zirma/module-notes";
 import { createGoalsModule } from "@zirma/module-goals";
 import type { ModuleServices } from "@zirma/module-kit";
@@ -70,7 +70,9 @@ const notesModule = createNotesModule({ defaultRoot: defaultNotesRoot(dataDir), 
     return { title, site, description, icon, cover: image };
   } });
 // A goal is a folder of the notes (docs/design/goals.md 4.1): the goals module reads and writes through the notes' library.
-const MODULES = [...baseModules, notesModule, createGoalsModule({ notes: notesModule, onMoved: (world, from, to) => { moveNoteSources(world, from, to); }, todos: (world) => listTodos(world, { includeDone: true }) })];
+const MODULES = [...baseModules, notesModule, createGoalsModule({ notes: notesModule, onMoved: (world, from, to) => { moveNoteSources(world, from, to); }, todos: (world) => listTodos(world, { includeDone: true }),
+  // A desk's links are links saved in Links (workbench.md §16.4): Zirma reads which of them the user has looked at.
+  links: (world) => listClips(world) })];
 // What joins them: calendar events become todos by themselves (which ones is the user's choice, on the Todos page),
 // and a note's to-do and its todo are ticked together. Each is handed the module it reads from.
 const BRIDGES = [calendarTodoBridge(calendarSnapshot), noteTodoBridge(notesModule.tasks)];

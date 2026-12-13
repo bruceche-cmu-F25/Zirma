@@ -1,4 +1,4 @@
-/** Where a component's words lead (docs/design/workbench.md §5.3): which folder a page is in, which page a door or
+/** Where a component's words lead (docs/design/workbench.md §5.3): which folder a page is in, which page a link or
  * a quick note names. Nothing here draws or asks the home node anything. */
 import type { NotePage } from "@zirma/module-notes/types";
 
@@ -19,11 +19,6 @@ export function pageNamed(pages: readonly NotePage[], folder: string | null, sai
   return named.length === 1 ? named[0] : null;
 }
 
-/** How a door names a page: by its name alone when it is in the bench's folder, else by its path. */
-export function doorTarget(page: Pick<NotePage, "id" | "title" | "parent">, folder: string | null): string {
-  return page.parent === folder ? page.title : page.id;
-}
-
 /** The page quick notes go to: the name a component says (`page: 速记`), in its folder. Null for a name that is
  * none, or that leads out of the folder. */
 export function jotPage(folder: string | null, said: string): string | null {
@@ -32,7 +27,7 @@ export function jotPage(folder: string | null, said: string): string | null {
   return folder === null ? name : `${folder}/${name}`;
 }
 
-/** A site as a door names it under its name: `leetcode.com`. */
+/** A site as a link names it under its name: `leetcode.com`. */
 export function hostOf(url: string): string {
   try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return url; }
 }
