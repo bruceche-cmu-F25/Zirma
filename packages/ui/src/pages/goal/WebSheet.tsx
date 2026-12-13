@@ -6,7 +6,7 @@
  * The pane is the window's one, which the development session uses too, so this puts its own address in it when it
  * is shown, and the desk keeps where the page was browsed to (onDesk.ts `browsed`). Zirma reads the page only for a
  * site the user let it read on this desk: the button says so, and the goal's file keeps it (`reads:`). */
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { siteOf } from "@zirma/module-goals/types";
 import { desktop, type BrowserPaneState } from "../../desktop.ts";
 import { t } from "../../i18n/index.ts";
@@ -17,7 +17,7 @@ import { hostOf } from "../note/widgets/where.ts";
 /** The same address however it was written (a slash at the end of a site, the case of its host). */
 const sameUrl = (a: string, b: string) => { try { return new URL(a).href === new URL(b).href; } catch { return a === b; } };
 
-export function WebSheet({ url, title, at, two, active, reads, onUse, onBrowsed, onReads, tools }: {
+export function WebSheet({ url, title, at, two, active, reads, onUse, onBrowsed, onReads }: {
   /** Where the page is now: where it was browsed to, else where it was taken out. */
   url: string;
   /** Its title as last seen, or the name it was taken out with. */
@@ -29,8 +29,6 @@ export function WebSheet({ url, title, at, two, active, reads, onUse, onBrowsed,
   onUse(): void;
   onBrowsed(url: string, title: string): void;
   onReads(next: string[]): void;
-  /** The desk's own buttons for this sheet: to the other side, set aside. */
-  tools: ReactNode;
 }) {
   const bridge = desktop?.browser;
   const place = useRef<HTMLDivElement>(null);
@@ -117,7 +115,6 @@ export function WebSheet({ url, title, at, two, active, reads, onUse, onBrowsed,
             <Icon name="zirma" /><span>{t(seeing ? "desk.web.seeing" : "desk.web.see")}</span>
           </button>
         )}
-        {tools}
       </div>
       {bridge && state?.error && <p className="problem small dk-web-note" role="alert">{t("browser.failed", { error: state.error })}</p>}
       <div className="dk-web-place" ref={place}>

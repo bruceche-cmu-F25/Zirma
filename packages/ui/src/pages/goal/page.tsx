@@ -51,8 +51,8 @@ export const goalPages = [
     },
     open: (_snapshot, item, state) => thingAt(state, item)?.page ?? undefined,
     // An open folder shows the notes' own page inside it, so it is handed what that page is.
-    render: ({ snapshot, item, go, side, state, areas, line }) => (
-      <Goals snapshot={snapshot} notes={snapshotOf(state, "note")} things={thingPages(state)} modules={state.modules} areas={areas} item={item} go={go} side={side}
+    render: ({ snapshot, item, go, side, bar, state, areas, line }) => (
+      <Goals snapshot={snapshot} notes={snapshotOf(state, "note")} things={thingPages(state)} modules={state.modules} areas={areas} item={item} go={go} side={side} bar={bar}
         todos={snapshotOf(state, "todo")?.todos} savedLinks={savedLinks(snapshotOf(state, "link"))} runs={state.runs} receipts={state.receipts} proposals={state.proposals} line={line} />
     ),
   }),

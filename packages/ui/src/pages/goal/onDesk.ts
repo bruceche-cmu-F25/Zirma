@@ -138,9 +138,6 @@ export function setAside(desk: OnDesk, key: number): OnDesk {
   return withMid(desk, mid, Math.max(0, mid.findIndex((one) => one.key === used)));
 }
 
-/** The two in the middle change sides; the one in use is still the one in use. */
-export const swapped = (desk: OnDesk): OnDesk => (desk.mid.length === 2 ? { ...desk, mid: [desk.mid[1]!, desk.mid[0]!], use: 1 - desk.use } : desk);
-
 /** Taken off the desk: out of the row and out of the middle. The thing itself is where it was; a web page forgets
  * where it was browsed to. */
 export function takenOff(desk: OnDesk, page: string): OnDesk {

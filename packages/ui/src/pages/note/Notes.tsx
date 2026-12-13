@@ -120,9 +120,6 @@ export type NotesPart =
     /** The desk holds each sheet's way to save its words now (before a page is moved in the tree); what comes back
      * lets go of it. */
     hold(flush: () => Promise<void>): () => void;
-    /** In the sheet's top row, before the page's own ··· at its corner: what is done with the sheet itself (put
-     * aside, change sides). */
-    tools: ReactNode;
   };
 
 export function Notes({ snapshot, item: asked, go, side, head, todos, hidden, covers, thingOf, things, scope, part, runs, receipts, proposals, line: pageLine, savedLinks }: {
@@ -971,7 +968,6 @@ export function Notes({ snapshot, item: asked, go, side, head, todos, hidden, co
             {crumbsRow}
             {saving}
             {jump}
-            {asSheet?.tools}
             {pageMenu}
           </div></div>
         ) : null}

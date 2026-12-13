@@ -29,10 +29,6 @@ export interface SideDesk {
   where(page: string): "mid" | "left" | "right" | "out" | null;
   /** 「放在旁边」: the page goes next to what is in use, which stays where it is. */
   beside(page: string): void;
-  /** How many things are out on the desk: said on the workbench's row. */
-  out: number;
-  /** Nothing is in the middle: the workbench itself is laid out there. */
-  laidOut: boolean;
 }
 
 /** Where a page is on a desk, in words: on which half of the middle, or out but not in the middle. */
@@ -224,14 +220,12 @@ export function NotesSide({ pages, yours, kept, at, open, marked, fresh, deleted
           <button type="button" className="nt-node-main" onClick={make}><Icon name="plus" />
             <span className="nt-name">{t("notes.findNew", { title: find.trim() })}</span></button></div>}
       </div> : <>
-        <div className="nt-node" data-current={(desk ? desk.laidOut : !at) || undefined}>
+        {/* On a desk the grid before its tabs spreads the desk out (workbench.md §16.15), so the side has no row for it;
+            in a folder with no desk (a phone) this row opens the workbench page. */}
+        {!desk && <div className="nt-node" data-current={!at || undefined}>
           <span className="nt-tw-space" />
-          {/* On a desk this row clears the middle and lays out what is out, so it is named as the row over the middle
-              is (workbench.md §16.14); in a folder with no desk (a phone) it opens the workbench page. */}
-          <button type="button" className="nt-node-main" onClick={() => onOpen(null)}><Icon name={scope ? "desk" : "clock"} /><span className="nt-name">{t(desk ? "desk.out" : scope ? "goals.view.desk" : "notes.recent")}</span>
-            {/* How many things are out on the desk. */}
-            {desk && desk.out > 0 && <span className="nt-count" title={t("desk.outN", { n: desk.out })}>{desk.out}</span>}</button>
-        </div>
+          <button type="button" className="nt-node-main" onClick={() => onOpen(null)}><Icon name={scope ? "desk" : "clock"} /><span className="nt-name">{t(scope ? "goals.view.desk" : "notes.recent")}</span></button>
+        </div>}
         {onLinks && <div className="nt-node">
           <span className="nt-tw-space" />
           <button type="button" className="nt-node-main" onClick={onLinks}><Icon name="link" /><span className="nt-name">{t("notes.links.import")}</span></button>

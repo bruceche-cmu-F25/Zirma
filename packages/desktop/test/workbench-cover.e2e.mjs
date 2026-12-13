@@ -212,11 +212,10 @@ for (const locale of ["zh", "en"]) {
       const names = async (selector) => (await page.locator(selector).allTextContents()).map((name) => name.trim());
       if (width > 900) {
         // Over the folder's pages: the way back to the folders and whose folder it is, said once (workbench.md §16.5);
-        // then the row that lays out what is out, first; the cover page itself is not listed among the pages.
+        // then the folder's pages (what is out is the tabs in the top bar, §16.15); the cover page is not among them.
         assert.deepEqual([await page.locator(".gl-fback").textContent(), await page.locator(".gl-fname b").textContent()], [w.all, w.name]);
         const tree = await names(".nt-side .nt-node-main .nt-name");
-        // On a desk the first row clears the middle and lays out what is out: named as the row over the middle (§16.14).
-        assert.equal(tree[0], w.deskRow, tree.join(", "));
+        assert.ok(!tree.includes(w.deskRow), tree.join(", "));
         assert.ok(tree.includes(w.picture) && tree.includes(w.jots) && !tree.includes(w.bench), tree.join(", "));
       }
       // The notes list nothing of the folder: not in Recent, not in the tree. A page of the notes' own is there.

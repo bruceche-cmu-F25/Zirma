@@ -1,6 +1,7 @@
-/** A long-term thing's folder open on its desk (docs/design/workbench.md §16.5; D2, D3). At the left, the folder's
- * side: whose desk it is and its pages, each row saying where its page is. Beside it the desk: a row of slips for
- * what is out, and under it the middle, which holds the work itself: one page, or two side by side, each in the
+/** A long-term thing's folder open on its desk (docs/design/workbench.md §16.5; D2, D3; §16.15, T1). At the left, the
+ * folder's side: whose desk it is and its pages, each row saying where its page is. Beside it the desk, the folder
+ * opened: in the top bar a tab for each thing out (DeskTabs.tsx), and the page under it in the folder's colour; there
+ * the middle, which holds the work itself: one page, or two side by side, each in the
  * notes' own editor (Notes' `part`); with nothing in the middle, what is out is laid out there, each thing a small
  * picture of itself. At the right of the middle, the small pieces one looks at while working (the components of the
  * thing's workbench page: its to-dos, its links, a quick note), there whatever is in the middle: a column of cards,
@@ -16,31 +17,33 @@
  * beside the work in the app's browser pane, and the middle holds one web page at most (onDesk.ts). A table comes
  * with its own cut (W4); a phone shows the folder as before, without a desk (§16.9). */
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import type { GoalSummary } from "@zirma/module-goals/types";
 import type { NotePage, NotesSnapshot } from "@zirma/module-notes/types";
 import { t } from "../../i18n/index.ts";
 import { desktop } from "../../desktop.ts";
 import { deskItem, deskPage, type ThingPlace } from "../../modules.ts";
 import { Icon } from "../../shell/icons.tsx";
+import type { PageBar } from "../../shell/page.ts";
 import { DRAG_PAGE } from "../../shell/pagePick.ts";
 import { Notes, notesShared, type NotesPart, type NotesShared } from "../note/Notes.tsx";
-import { WHERE } from "../note/NoteTree.tsx";
 import { hostOf } from "../note/widgets/where.ts";
 import { PageGlyph } from "../note/pageIcons.tsx";
 import { dayOf } from "../note/notesModel.ts";
 import { BenchColumnContext, useWidgetWorld, WidgetWorldContext, type BenchColumn, type WidgetWorld } from "../note/widgets/world.ts";
 import type { CoverMode, PiecesHands } from "./Cover.tsx";
 import {
-  arrived, browsed, forgot, inUse, isWeb, keepDesk, laidOut, movedTo, readDesk, setAside, stillThere, swapped, takenOff, toBeside, toMiddle, toSide, turnTo, using, webAt, whereOf,
+  arrived, browsed, forgot, inUse, isWeb, keepDesk, laidOut, movedTo, readDesk, setAside, stillThere, toBeside, toMiddle, toSide, turnTo, using, webAt, whereOf,
   type OnDesk, type Sheet,
 } from "./onDesk.ts";
+import { DeskTabs, DRAG_WEB, dragThing } from "./DeskTabs.tsx";
 import { WebSheet } from "./WebSheet.tsx";
 import { columnAs, folded, keepPieces, RAIL_UNDER, readPieces, settled, turned, type Pieces } from "./pieces.ts";
 import "./desk.css";
 
 const PAGE = "goal.home";
-/** A web page dragged from its slip: not a page of the notes, which the tree and the pages take. */
-const DRAG_WEB = "application/x-zirma-web";
+/** At this width and under, the desk shows one thing of two at a time (desk.css `@container desk`). */
+const ONE_UNDER = 700;
 /** How long a sheet the desk opened with waits for its page to be listed, before it is taken for gone. */
 const UNSURE_MS = 5000;
 
@@ -53,7 +56,7 @@ const bare = (item: string) => { const hash = item.indexOf("#"); return hash ===
 type Change = (desk: OnDesk) => OnDesk;
 type Words = string | { heading: string };
 
-export function OpenDesk({ thing, where, notes, covers, hidden, side, go, head, pieces: drawPieces, reads, setReads, forNotes }: {
+export function OpenDesk({ thing, where, notes, covers, hidden, side, bar, go, head, pieces: drawPieces, reads, setReads, forNotes }: {
   thing: GoalSummary;
   /** What the address names: the page in use, or none (the workbench). */
   where: ThingPlace;
@@ -63,6 +66,8 @@ export function OpenDesk({ thing, where, notes, covers, hidden, side, go, head, 
    * as it is on the notes' page. */
   hidden: ReadonlySet<string>;
   side: HTMLElement | null;
+  /** The top bar's part that is the page's, where the tabs go; null where there is no top bar. */
+  bar: PageBar | null;
   go(page: string, item?: string): void;
   /** Above the tree: the way out of the folder, and whose it is. */
   head: ReactNode;
@@ -97,16 +102,24 @@ export function OpenDesk({ thing, where, notes, covers, hidden, side, go, head, 
   const [pieces, setPieces] = useState<Pieces>(() => readPieces(thing.id));
   const [peek, setPeek] = useState<string | null>(null);
   const [mode, setMode] = useState<CoverMode>(null);
-  const [narrow, setNarrow] = useState(() => window.innerWidth < RAIL_UNDER);
-  /** The desk's own width says whether the column has room: not the window's (the folder's side stands beside it,
-   * and Zirma's panel may be open). Measured as the desk is put on the page, before it is first seen, and watched. */
+  const [width, setWidth] = useState(() => window.innerWidth);
+  const narrow = width < RAIL_UNDER;
+  /** The desk's own width says whether the column has room, and whether two things can show side by side: not the
+   * window's (the folder's side stands beside it, and Zirma's panel may be open). Measured as the desk is put on the
+   * page, before it is first seen, and watched. */
   const sized = useCallback((desk: HTMLDivElement | null) => {
     if (!desk) return;
-    setNarrow(desk.getBoundingClientRect().width < RAIL_UNDER);
-    const watcher = new ResizeObserver(([entry]) => { if (entry) setNarrow(entry.contentRect.width < RAIL_UNDER); });
+    setWidth(desk.getBoundingClientRect().width);
+    const watcher = new ResizeObserver(([entry]) => { if (entry) setWidth(entry.contentRect.width); });
     watcher.observe(desk);
     return () => watcher.disconnect();
   }, []);
+  // The folder is open in its colour while the desk is out: the top bar is its, and the page under it its board.
+  useEffect(() => {
+    if (!bar) return;
+    bar.hold(thing.hue);
+    return () => bar.hold(null);
+  }, [bar, thing.hue]);
   useEffect(() => keepPieces(thing.id, pieces), [thing.id, pieces]);
 
   /** A change to what is out: drawn at once, and the address made to say which page is now in use. */
@@ -147,14 +160,14 @@ export function OpenDesk({ thing, where, notes, covers, hidden, side, go, head, 
   const holds = useRef(new Map<number, () => Promise<void>>());
   const part = useMemo<NotesPart>(() => ({
     role: "side", shared,
-    desk: { where: (page) => whereOf(desk, page), beside: (page) => apply((was) => toBeside(was, page)), out: desk.row.length, laidOut: !desk.mid.length },
+    desk: { where: (page) => whereOf(desk, page), beside: (page) => apply((was) => toBeside(was, page)) },
     sheets: {
       none: !desk.mid.length,
       flush: async () => { await Promise.all([...holds.current.values()].map((flush) => flush())); },
       moved: (from, to) => apply((was) => movedTo(was, from, to)),
     },
   }), [shared, desk, apply]);
-  /** What the side asks for: a page from the tree comes to the middle; 「工作台」 lays the bench out. */
+  /** What the side asks for: a page from the tree comes to the middle; with none named, the desk is spread out. */
   const sideGo = useCallback((page: string, item?: string) => {
     if (page !== "note.list") go(page, item);
     else if (item) apply((was) => toMiddle(was, bare(item)));
@@ -209,7 +222,7 @@ export function OpenDesk({ thing, where, notes, covers, hidden, side, go, head, 
   // side, the row, a link) takes it back.
   const inMiddle = desk.mid.map((one) => one.page).join("\n");
   useEffect(() => { setMode((was) => (was === "source" ? null : was)); }, [inMiddle]);
-  /** The button at the end of the row: what a press does now, in words. */
+  /** The button at the end of the tabs: what a press does now, in words. */
   const turnTitle = t(as === "away" ? "desk.pieces.back" : as === "rail" && !narrow ? "desk.pieces.wide" : "desk.pieces.away");
   const turn = () => { setPeek(null); setPieces((was) => turned(was, room)); };
   // Each sheet stays where it is in the document whichever side it stands on (its side is its `order`): changing
@@ -219,19 +232,14 @@ export function OpenDesk({ thing, where, notes, covers, hidden, side, go, head, 
   const home = ({ showPages, status }: { showPages(): void; status: ReactNode }): ReactNode => (
     <WidgetWorldContext value={world}>
       <div className="dk" data-k={thing.hue} ref={sized}>
-        <div className="dk-row">
-          {/* With the side folded away, whose desk this is stands here, and is the way to its pages (§16.5). */}
-          {!side && <button type="button" className="dk-chip" onClick={showPages} aria-label={t("notes.pages")} title={t("notes.pages")}><Icon name="folder" /><b>{thing.name}</b></button>}
-          <span className="dk-label" id="dk-out">{t("desk.out")}</span>
-          <ul className="dk-slips" aria-labelledby="dk-out">
-            {desk.row.map((page) => (
-              <Slip key={page} page={page} known={titles.get(page)} web={desk.web?.[page]?.title} where={whereOf(desk, page)} use={page === inUse(desk)} onOpen={() => apply((was) => toMiddle(was, page))} onOff={() => apply((was) => takenOff(was, page))} />
-            ))}
-            {!desk.row.length && <li className="dk-none">{t("desk.none")}</li>}
-          </ul>
-          {/* The small pieces: put away, kept wide beside two things, or brought back (pieces.ts `turned`). */}
-          {mode === null && <button type="button" className="nt-ib dk-turn" onClick={turn} aria-label={turnTitle} title={turnTitle}><Icon name="panel" /></button>}
-        </div>
+        {bar && createPortal(
+          <DeskTabs desk={desk} titles={titles} cramped={width <= ONE_UNDER} apply={apply}
+            // With the side folded away, whose desk this is stands first, and is the way to its pages (§16.5).
+            lead={!side && <button type="button" className="dk-chip" onClick={showPages} aria-label={t("notes.pages")} title={t("notes.pages")}><Icon name="folder" /><b>{thing.name}</b></button>}
+            // The small pieces: put away, kept wide beside two things, or brought back (pieces.ts `turned`).
+            end={mode === null && <button type="button" className="icon-btn dk-turn" onClick={turn} aria-label={turnTitle} title={turnTitle}><Icon name="panel" /></button>} />,
+          bar.host,
+        )}
         {status}
         <div className="dk-body" data-cover={mode ?? undefined} data-pieces={as}>
           <section className="dk-mid" aria-label={t("desk.middle")} data-n={desk.mid.length}
@@ -259,8 +267,7 @@ export function OpenDesk({ thing, where, notes, covers, hidden, side, go, head, 
                   const thingUrl = one.page;
                   return (
                     <WebSheet key={one.key} url={webAt(desk, thingUrl)} title={desk.web?.[thingUrl]?.title ?? ""} at={at} two={two} active={at === desk.use} reads={reads}
-                      onUse={() => apply((was) => using(was, one.key))} onBrowsed={(url, title) => apply((was) => browsed(was, thingUrl, url, title))} onReads={setReads}
-                      tools={<SheetTools two={two} sheet={one.key} apply={apply} />} />
+                      onUse={() => apply((was) => using(was, one.key))} onBrowsed={(url, title) => apply((was) => browsed(was, thingUrl, url, title))} onReads={setReads} />
                   );
                 }
                 return (
@@ -289,7 +296,7 @@ export function OpenDesk({ thing, where, notes, covers, hidden, side, go, head, 
 
 /** With nothing in the middle, what is out on the desk is laid out there (§16.5 「工作台」): each thing a small picture
  * of itself, its name, its first words and when it was last changed. A press brings it to the middle; it can be
- * dragged onto either half, as its slip can. With nothing out, the desk says how a page comes to it. */
+ * dragged onto either half, as its tab can. With nothing out, the desk says how a page comes to it. */
 function Spread({ row, titles, web, onOpen }: { row: readonly string[]; titles: ReadonlyMap<string, NotePage>; web: OnDesk["web"]; onOpen(page: string): void }) {
   if (!row.length) return <div className="dk-spread"><p className="dk-spread-none">{t("desk.spread.none")}</p></div>;
   return (
@@ -300,7 +307,7 @@ function Spread({ row, titles, web, onOpen }: { row: readonly string[]; titles: 
             const at = web?.[page], title = at?.title || hostOf(page);
             return (
               <li key={page}>
-                <button type="button" className="dk-mini" data-web onClick={() => onOpen(page)} draggable title={at?.url ?? page} onDragStart={(event) => dragWeb(event, page)}>
+                <button type="button" className="dk-mini" data-web onClick={() => onOpen(page)} draggable title={at?.url ?? page} onDragStart={(event) => dragThing(event, page)}>
                   <span className="dk-mini-face"><b>{title}</b><span>{hostOf(at?.url ?? page)}</span></span>
                   <span className="dk-mini-name"><Icon name="globe" /><span>{title}</span></span>
                 </button>
@@ -311,8 +318,7 @@ function Spread({ row, titles, web, onOpen }: { row: readonly string[]; titles: 
           const title = known?.title ?? page.slice(page.lastIndexOf("/") + 1);
           return (
             <li key={page}>
-              <button type="button" className="dk-mini" onClick={() => onOpen(page)} draggable title={title}
-                onDragStart={(event) => { event.dataTransfer.setData(DRAG_PAGE, page); event.dataTransfer.effectAllowed = "copyMove"; }}>
+              <button type="button" className="dk-mini" onClick={() => onOpen(page)} draggable title={title} onDragStart={(event) => dragThing(event, page)}>
                 <span className="dk-mini-face"><b>{title}</b>{known?.first && <span>{known.first}</span>}</span>
                 <span className="dk-mini-name"><PageGlyph name={known?.icon} size={13} /><span>{title}</span>{known && <small>{dayOf(known.mtime).at}</small>}</span>
               </button>
@@ -321,51 +327,6 @@ function Spread({ row, titles, web, onOpen }: { row: readonly string[]; titles: 
         })}
       </ul>
     </div>
-  );
-}
-
-/** One of the things out on the desk, in the row over the middle: its icon and its name. Pressed, it comes to the
- * middle; dragged, it can be put on either half; the small cross at its corner takes it off the desk (the page itself
- * stays where it is). */
-/** A web page dragged: onto a half of the middle, or as its address into a page. */
-function dragWeb(event: DragEvent<HTMLElement>, url: string) {
-  event.dataTransfer.setData(DRAG_WEB, url);
-  event.dataTransfer.setData("text/uri-list", url);
-  event.dataTransfer.setData("text/plain", url);
-  event.dataTransfer.effectAllowed = "copyMove";
-}
-
-function Slip({ page, known, web, where, use, onOpen, onOff }: {
-  page: string; known: NotePage | undefined;
-  /** A web page's title as last seen. */
-  web: string | undefined;
-  where: ReturnType<typeof whereOf>;
-  /** Its page is the one in use: on a desk too narrow for two, the one that shows. */
-  use: boolean;
-  onOpen(): void; onOff(): void;
-}) {
-  const site = isWeb(page);
-  const title = site ? web || hostOf(page) : known?.title ?? page.slice(page.lastIndexOf("/") + 1);
-  const there = !!where && where !== "out";
-  return (
-    <li className="dk-slip" data-where={where ?? undefined} data-use={use || undefined} draggable
-      onDragStart={(event) => { if (site) dragWeb(event, page); else { event.dataTransfer.setData(DRAG_PAGE, page); event.dataTransfer.effectAllowed = "copyMove"; } }}>
-      <button type="button" className="dk-slip-main" onClick={onOpen} aria-pressed={there} title={site ? page : title}>
-        {site ? <Icon name="globe" /> : <PageGlyph name={known?.icon} size={14} />}<span className="dk-slip-name">{title}</span>
-        {(where === "left" || where === "right") && <span className="nt-where" data-where={where} role="img" aria-label={t(WHERE[where])} />}
-      </button>
-      <button type="button" className="dk-slip-off" onClick={onOff} aria-label={t("desk.off", { title })} title={t("desk.off", { title })}><Icon name="close" /></button>
-    </li>
-  );
-}
-
-/** The desk's buttons on a sheet in the middle: to the other side (with two out), and 「先放一边」. */
-function SheetTools({ two, sheet, apply }: { two: boolean; sheet: number; apply(change: Change): void }) {
-  return (
-    <span className="dk-tools">
-      {two && <button type="button" className="nt-ib" onClick={() => apply(swapped)} aria-label={t("desk.swap")} title={t("desk.swap")}><Icon name="swap" /></button>}
-      <button type="button" className="nt-ib" onClick={() => apply((was) => setAside(was, sheet))} aria-label={t("desk.aside")} title={t("desk.aside")}><Icon name="aside" /></button>
-    </span>
   );
 }
 
@@ -396,8 +357,7 @@ function DeskSheet({ sheet, at, two, active, item, thing, notes, covers, hidden,
   }, [go, apply, key]);
   const use = useCallback(() => apply((was) => using(was, key)), [apply, key]);
   const hold = useCallback((flush: () => Promise<void>) => { holds.set(key, flush); return () => { if (holds.get(key) === flush) holds.delete(key); }; }, [holds, key]);
-  const tools = useMemo(() => <SheetTools two={two} sheet={key} apply={apply} />, [two, apply, key]);
-  const part = useMemo<NotesPart>(() => ({ role: "sheet", shared, active, beside, flash, hold, tools }), [shared, active, beside, flash, hold, tools]);
+  const part = useMemo<NotesPart>(() => ({ role: "sheet", shared, active, beside, flash, hold }), [shared, active, beside, flash, hold]);
   const inside = sheet.page.startsWith(`${thing.folder}/`);
   const scope = useMemo(() => (inside ? { root: thing.folder, name: thing.name, head: null, home: null } : undefined), [inside, thing.folder, thing.name]);
   return (
