@@ -79,6 +79,15 @@ export interface NotesScope {
   home: ReactNode | ((side: SideHands) => ReactNode);
   /** Above the tree: the way out of the folder, and whose it is. */
   head: ReactNode;
+  /** On a desk, under the folder's pages: its small pieces (workbench.md §16.15). Handed what only the side can do. */
+  pieces?: ReactNode | ((side: PiecesHands) => ReactNode);
+}
+
+/** What the side hands the small pieces drawn in it. */
+export interface PiecesHands {
+  /** Folds the tree away again where it is a drawer: what a piece opened is to be seen, as a page opened from the
+   * tree is. */
+  tuck(): void;
 }
 
 /** What the side of a desk hands the desk drawn beside it. */
@@ -103,7 +112,7 @@ export const notesShared = (): NotesShared => ({ known: new Map(), made: new Set
 export type NotesPart =
   | {
     role: "side"; shared: NotesShared;
-    /** Where each page is on the desk, and how to send one beside (NoteTree.tsx `SideDesk`). */
+    /** The page in use on the desk, and how to send one beside (NoteTree.tsx `SideDesk`). */
     desk: SideDesk;
     /** The sheets in the middle: saved before a page is moved in the tree, then told where it went. `none`: the
      * middle is empty, so a page Zirma makes from the bar is opened from here. */
@@ -836,7 +845,7 @@ export function Notes({ snapshot, item: asked, go, side, head, todos, hidden, co
   };
   const sideParts = (
     <NotesSide pages={inLists} yours={yours} kept={kept} at={at} open={open} marked={marked} fresh={keptNews?.page ?? null} deleted={scope ? 0 : snapshot?.deleted ?? 0}
-      scope={scope && { root: scope.root, head: scope.head }} desk={deskSide?.desk}
+      scope={scope && { root: scope.root, head: scope.head, pieces: typeof scope.pieces === "function" ? scope.pieces({ tuck: () => setDrawer(false) }) : scope.pieces }} desk={deskSide?.desk}
       connect={{
         bar: connect.bar, chosen: connect.chosen, choosing: connect.choosing, choose: line ? connect.choose : undefined,
         // 「和 Zirma 一起看」 on a right-clicked page: the pages being chosen with it, or it alone.

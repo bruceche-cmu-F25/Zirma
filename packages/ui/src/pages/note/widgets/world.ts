@@ -37,15 +37,10 @@ export interface WidgetPage {
   card: CardReader;
 }
 
-/** How a cover's components stand when they are the column beside the work on a desk (docs/design/workbench.md
- * §16.5): which are folded to a line, and, while the column is narrowed to a rail of icons and counts, which one is
- * shown beside the rail. The desk hands it down (`BenchColumnContext`); a cover shown by itself has none. A component
- * is named by its key (view.ts `Face.key`). */
+/** How a cover's components stand when they are a desk's small pieces, one under another in the folder's side
+ * (docs/design/workbench.md §16.15): which are folded to a line. The desk hands it down (`BenchColumnContext`); a
+ * cover shown by itself has none. A component is named by its key (view.ts `Face.key`). */
 export interface BenchColumn {
-  rail: boolean;
-  /** The component shown beside the rail now, until a press elsewhere. */
-  peek: string | null;
-  setPeek(key: string | null): void;
   shut: ReadonlySet<string>;
   fold(key: string, shut: boolean): void;
 }

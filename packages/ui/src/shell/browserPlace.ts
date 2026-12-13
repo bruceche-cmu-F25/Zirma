@@ -1,8 +1,8 @@
 /** Where the Mac app's browser pane is laid (docs/design/dev-terminal-browser.md §2, §5): over a rectangle a page
  * keeps for it, the development session's browser or a web page on a goal's desk. The pane is a native view, always
- * over the page, so whatever the page puts over that rectangle would be under it. A card over the blurred page or the
- * palette sends the pane away while it is open; a thing over one edge of it (Zirma's answer over the bar, a notice, a
- * menu from the top, a small piece shown beside the rail) makes it give up that strip, and away when that leaves too
+ * over the page, so whatever the page puts over that rectangle would be under it. A card over the blurred page, the
+ * palette, or a desk's side opened as a drawer over it sends the pane away while it is open; a thing over one edge of it (Zirma's answer over the bar, a notice, a
+ * menu from the top) makes it give up that strip, and away when that leaves too
  * little. While something moves (the side sliding in, the column narrowing) it follows frame by frame. While a thing
  * of the page is dragged, the pane is away: it would take the drop meant for the half of the desk under it. */
 import { useLayoutEffect } from "react";
@@ -10,11 +10,12 @@ import type { DesktopBridge } from "../desktop.ts";
 
 export interface Box { x: number; y: number; width: number; height: number }
 
-/** Cards over the blurred page, and the palette: the pane steps aside while one is open. */
-const WHOLE = ".ev-pop, .palette";
-/** Things laid over part of the page (Zirma's answer and the hint over the bar under the page, a notice, a menu, a piece
- * shown beside the rail): the pane gives up the strip one is over. */
-const EDGE = ".ask-over, .says, .says-own, .pick-tip, .tell, .top-menu-card, .choice-menu, .bw[data-peek]";
+/** Cards over the blurred page, the palette, and a desk's side opened as a drawer over it (a narrow window; its small
+ * pieces are in it): the pane steps aside while one is open. */
+const WHOLE = ".ev-pop, .palette, .notes[data-drawer]";
+/** Things laid over part of the page (Zirma's answer and the hint over the bar under the page, a notice, a menu): the
+ * pane gives up the strip one is over. */
+const EDGE = ".ask-over, .says, .says-own, .pick-tip, .tell, .top-menu-card, .choice-menu";
 /** Space kept between the pane and what is over it. */
 const GAP = 6;
 /** Less room than this, and the pane is better away than squeezed. */
@@ -74,7 +75,7 @@ export function useBrowserPlace(bridge: DesktopBridge["browser"] | undefined, pl
     sizes.observe(document.documentElement);
     // Cards and menus come and go anywhere in the page; one measure a frame at most, and the app is told only of a change.
     const changes = new MutationObserver(soon);
-    changes.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-peek", "hidden", "data-phase"] });
+    changes.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden", "data-phase", "data-drawer"] });
     const moves = ["transitionrun", "transitionend", "animationstart", "animationend"] as const;
     for (const move of moves) document.addEventListener(move, follow, true);
     const drags = (start: boolean) => () => { dragging = start; soon(); };

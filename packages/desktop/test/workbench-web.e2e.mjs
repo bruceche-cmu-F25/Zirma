@@ -81,7 +81,7 @@ const untidy = (page) => page.evaluate(() => {
       }
     }
   }
-  const layer = (el) => (el.closest(".ev-pop") ? "pop" : el.closest(".bw[data-peek], .nt-menu, .nt-history") ? "over" : "page");
+  const layer = (el) => (el.closest(".ev-pop") ? "pop" : el.closest(".nt-menu, .nt-history") ? "over" : el.closest(".dk-progress") ? "foot" : "page");
   const overlaps = [], outside = [];
   for (let i = 0; i < seen.length; i++) {
     const a = seen[i];
@@ -132,10 +132,9 @@ async function open(t, locale, width, { height = 860, colorScheme = "light", pan
   context.on("page", (tab) => { if (tab !== page) { opened.push(tab.url()); void tab.close().catch(() => undefined); } });
   await page.goto(`${base}/#p=goal.home&item=${thing}/p/${encodeURIComponent(w.solution)}`);
   await page.locator(".dk-sheet").first().waitFor();
-  await page.locator(".dk-col .bw-link-go, .dk-col .bw-rb").first().waitFor();
-  /** A link of the links piece, to press: shown beside the rail first when the column is one (the second piece). */
+  /** A link of the links piece, in the folder's side, to press: the side opened first where it is folded away. */
   const linksPiece = page.locator(".dk-col .bw[data-kind=links]");
-  const peekLinks = async () => { if (!(await linksPiece.isVisible())) { await page.locator(".dk-col .bw-rb").nth(1).click(); await linksPiece.waitFor(); } };
+  const peekLinks = async () => { if ((await page.locator(".dk-chip").count()) && !(await page.locator(".notes[data-drawer]").count())) await page.locator(".dk-chip").click(); await linksPiece.locator(".bw-link-go").first().waitFor(); };
   const link = async (n) => { await peekLinks(); return linksPiece.locator(".bw-link-go").nth(n); };
   /** The goal's own file as it is kept. */
   const file = () => readFileSync(join(dataDir, "Notes", `${goalFile}.md`), "utf8");
@@ -266,18 +265,17 @@ for (const [locale, width, colorScheme] of [["zh", 1000, "light"], ["en", 880, "
     await (await desk.link(0)).click();
     await page.locator(".dk-web").waitFor();
     await desk.until(async () => (await page.locator(".dk-web-at input").inputValue()) === SITES[0], "loaded");
-    // The piece the link was pressed in, shown beside the rail, has done its work and is gone.
-    assert.equal(await page.locator(".dk-col .bw[data-peek]").count(), 0, "the piece beside the rail goes once its link opened");
-    // Another shown beside the rail lies over the web page: the pane gives up the part under it, or steps aside, and
-    // has its place whole again once the piece goes.
-    if ((await page.locator(".dk-col").getAttribute("data-as")) === "rail") {
-      await page.locator(".dk-col .bw-rb").first().click();
-      await page.locator(".dk-col .bw[data-peek]").waitFor();
-      await page.waitForTimeout(300);
-      const over = await page.locator(".dk-col .bw[data-peek]").boundingBox();
-      const { bounds, shown } = await desk.pane();
-      assert.ok(!shown || bounds.x + bounds.width <= over.x || bounds.y >= over.y + over.height || bounds.y + bounds.height <= over.y, `the pane keeps clear of the piece over it: ${JSON.stringify({ bounds, shown, over })}`);
-      await page.locator(".dk-web-bar").click({ position: { x: 4, y: 4 } });
+    // Pressed in the side folded into a drawer (a narrow desk), the drawer folds away: the web page is to be seen,
+    // and the pane is not laid over the drawer.
+    assert.equal(await page.locator(".notes[data-drawer]").count(), 0, "the drawer is folded away once its link opened");
+    // Opened again over the web page, the drawer sends the pane away (it would lie over the drawer), and folded it
+    // brings it back.
+    if (await page.locator(".dk-chip").count() && await page.locator(".dk-web").isVisible()) {
+      await desk.until(async () => (await desk.pane()).shown, "the pane is laid");
+      await page.locator(".dk-chip").click();
+      await desk.until(async () => !(await desk.pane()).shown, "the pane is away while the drawer is open");
+      await page.locator(".nt-scrim").click({ position: { x: width - 20, y: 300 } });
+      await desk.until(async () => (await desk.pane()).shown, "and back once it is folded");
     }
     await page.waitForTimeout(400);
     assert.deepEqual(await untidy(page), TIDY);

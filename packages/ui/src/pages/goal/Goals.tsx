@@ -6,9 +6,9 @@
  * not show: a search over the things and their pages, the pages lately written in, the templates; a thing opened, the
  * sidebar goes into it.
  *
- * A folder opens on its desk (§16.5; D2, D3, OpenDesk.tsx): its own pages at the left, a row of what is out, the work
- * in the middle, one page or two side by side, and at the right the small pieces one looks at while working: the
- * components of its workbench page, the folder's cover (§4; Cover.tsx). It opens as it was left: the sheet that showed
+ * A folder opens on its desk (§16.5, §16.15; OpenDesk.tsx): at the left its side, its own pages and under them the
+ * small pieces one looks at while working (the components of its workbench page, the folder's cover: §4; Cover.tsx);
+ * what is out as the folder's tabs in the top bar; the work in the middle, one page or two side by side. It opens as it was left: the sheet that showed
  * in the shut folder comes out and grows into the desk, and goes back in when the folder is left. Everything in it is
  * the notes' own page shown inside the one folder (Notes' `scope` and `part`): the same tree, editor and history,
  * nothing of them copied here. 「摆桌子」 arranges the pieces by hand (§4.3), 「原文」 shows the cover as the blocks it
@@ -403,6 +403,8 @@ function Folder({ id, where, listed, notes, things, templates, side, bar, go, ph
   const [readFailed, setReadFailed] = useState<unknown>(null);
   const [tick, setTick] = useState(0);
   const [card, setCard] = useState(false);
+  /** Beside the way back in the folder's head: where the desk's pieces put what is done to the cover (Cover.tsx). */
+  const [tools, setTools] = useState<HTMLElement | null>(null);
   const reload = useCallback(() => setTick((n) => n + 1), []);
 
   // The thing as its files say it now; read again when the list says something about it changed.
@@ -445,10 +447,14 @@ function Folder({ id, where, listed, notes, things, templates, side, bar, go, ph
   }
   const line = objective(shown);
   // Above the folder's pages: the way back to the folders, then whose folder it is and what it is for, each in its own
-  // size (§16.5 「侧栏」). The name is written here and nowhere else on the desk; pressed, it opens the thing's card.
+  // size (§16.5 「侧栏」). The name is written here and nowhere else on the desk; pressed, it opens the thing's card. On a
+  // desk, across from the way back: what is done to the cover (「摆桌子」 and the rest, §16.15).
   const head: ReactNode = (
     <div className="gl-fhead" data-k={shown.hue}>
-      <button type="button" className="gl-fback" onClick={() => moving("close", id, () => go(PAGE))}><Icon name="back" /><span>{t("shelf.all")}</span></button>
+      <div className="gl-fhead-row">
+        <button type="button" className="gl-fback" onClick={() => moving("close", id, () => go(PAGE))}><Icon name="back" /><span>{t("shelf.all")}</span></button>
+        <span className="gl-fhead-tools" ref={setTools} />
+      </div>
       <button type="button" className="gl-fname" onClick={() => setCard(true)} disabled={!goal} title={t("goals.obj.title")}>
         <Icon name="folder" /><b>{shown.name}</b>
         {line ? <span className="gl-fline">{line}</span> : <span className="gl-fline gl-obj-none">{t("goals.obj.none")}</span>}
@@ -474,7 +480,7 @@ function Folder({ id, where, listed, notes, things, templates, side, bar, go, ph
           scope={{ root: shown.folder, name: shown.name, head, home: cover }} {...forNotes} />
         : <OpenDesk thing={shown} where={where} notes={notes} covers={covers} hidden={things.hidden} side={side} bar={bar} go={go} head={head} forNotes={forNotes}
           reads={goal?.reads ?? null} setReads={setReads}
-          pieces={(hands) => <Pieces key={id} goal={goal} readFailed={readFailed} reload={reload} templates={templates} mtime={coverAt} linked={linked} hands={hands} />} />}
+          pieces={(hands) => <Pieces key={id} goal={goal} readFailed={readFailed} reload={reload} templates={templates} mtime={coverAt} linked={linked} tools={tools} hands={hands} />} />}
       {card && goal && (
         <GoalCard goal={goal} onClose={() => setCard(false)} onSaved={reload} onFailed={(error) => tell.failed(error)}
           onRemoved={(entry) => {

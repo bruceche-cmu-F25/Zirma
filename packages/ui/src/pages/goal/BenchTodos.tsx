@@ -2,8 +2,8 @@
  * the goal whose folder the page is in, read by whose hands they are in (`goal.hands`, modules/goals hands.ts). First
  * what is in the user's hands, then what waits on someone else and for how many days. From here a to-do is ticked
  * off, one is added, and the user says who they wait on; all of it is the todo list's own, so the Todos page shows
- * the same. In the column beside the work on a desk (§16.5) it shows its first four rows, the rest one press away,
- * and what adds one is the `+` on its head. It is drawn by the notes' editor (pages/note/widgets), which is told of
+ * the same. As a desk's small piece, in the folder's side (§16.15), it shows its first four rows, the rest one press
+ * away, and what adds one is the `+` on its head; with nothing to do it is that head alone (no line saying so). It is drawn by the notes' editor (pages/note/widgets), which is told of
  * it in page.tsx. */
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
@@ -24,7 +24,7 @@ import { dueOf, goalOfFolder } from "./benchHands.ts";
 type Mine = GoalHands["mine"][number];
 type Card = { kind: "add" } | { kind: "wait"; todo: Mine };
 
-/** How many rows show in a desk's column before 「还有几件」 (§16.5). */
+/** How many rows show in a desk's side before 「还有几件」 (§16.5). */
 const TODOS_SHOWN = 4;
 
 export function BenchTodos({ column, say, head }: WidgetProps) {
@@ -104,7 +104,7 @@ function GoalTodos({ goal, column, say, head }: { goal: GoalSummary } & Pick<Wid
   const colour = (id: string) => world.areas.find((area) => area.id === todos?.todos.find((todo) => todo.id === id)?.area)?.k ?? "blue";
   return (
     <>
-      {!hands.mine.length && !hands.others.length ? <div className="bw-none"><p className="bw-empty">{t("bench.todos.empty")}</p>{add(true)}</div> : (
+      {!hands.mine.length && !hands.others.length ? (column ? add(true) : <div className="bw-none"><p className="bw-empty">{t("bench.todos.empty")}</p>{add(true)}</div>) : (
         <>
           {hands.mine.length ? (
             <ul className="bw-list">

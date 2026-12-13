@@ -119,7 +119,7 @@ for (const locale of ["zh", "en"]) {
 
       // An open folder, on its cover: asked from here, the question is from this thing's desk, with the cover open.
       await page.goto(`${base}/#p=goal.home&item=${thing}`);
-      await page.locator(".nt-doc[data-bench]").waitFor();
+      await page.locator(".nt-doc[data-bench]").waitFor({ state: "attached" });
       await under("the cover");
       assert.deepEqual(await untidy(page), TIDY, "the cover");
       await shot("cover");
@@ -160,7 +160,7 @@ for (const locale of ["zh", "en"]) {
   test(`Goals (${locale}, a phone): the page keeps its dock, and nothing overlaps`, async (t) => {
     const { page, base, thing, broke, shot } = await open(t, locale, 390, 780);
     await page.goto(`${base}/#p=goal.home&item=${thing}`);
-    await page.locator(".nt-doc[data-bench]").waitFor();
+    await page.locator(".nt-doc[data-bench]").waitFor({ state: "attached" });
     await page.locator(".dock-zirma").first().waitFor();
     assert.deepEqual(await untidy(page), TIDY);
     await shot("phone");

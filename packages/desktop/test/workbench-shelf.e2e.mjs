@@ -200,9 +200,9 @@ for (const locale of ["zh", "en"]) {
         assert.equal(await card.locator(".gl-tpl-pick", { hasText: template }).getAttribute("aria-checked"), "true");
         if (index === 0) assert.deepEqual(await untidy(page), TIDY);
         await card.locator("button[type=submit]").click();
-        await page.locator(".notes[data-scope] .nt-doc[data-bench] .bw").first().waitFor();
-        // On a desk the components are the column beside the work, none the main one; by itself (a phone) a cover
-        // has its main component.
+        await page.locator(".nt-doc[data-bench] .bw").first().waitFor();
+        // On a desk the components are the small pieces in the folder's side, none the main one; by itself (a phone)
+        // a cover has its main component.
         assert.deepEqual(await placed(), wide ? (index === 2 ? ["note small"] : ["todos small", "links small", "note small"]) : index === 2 ? ["note main"] : ["todos main", "links small", "note small"]);
         for (const title of [w.bench, ...w.pagesOf[index]]) assert.ok(existsSync(join(root, `${w.root}/${w.fresh} ${index + 1}/${title}.md`)), title);
         // Back to the folders: the row over the folder's pages, or the address where there is no side.
@@ -242,7 +242,7 @@ for (const locale of ["zh", "en"]) {
       // (a view transition from the sheet in the folder to the workbench), which leaves no mark behind it.
       await page.evaluate(() => { window.moved = []; const real = document.startViewTransition.bind(document); document.startViewTransition = (work) => { window.moved.push(document.documentElement.dataset.folder); return real(work); }; });
       await page.locator(`${upper} .gl-folder`, { hasText: "LeetCode" }).click();
-      await page.locator(".notes[data-scope] .nt-doc[data-bench] .bw-todo").first().waitFor();
+      await page.locator(".nt-doc[data-bench] .bw-todo").first().waitFor();
       assert.deepEqual(address(), ["goal.home", thing]);
       await page.waitForFunction(() => !document.documentElement.dataset.folder);
       assert.deepEqual(await page.evaluate(() => window.moved), ["open"]);
@@ -303,10 +303,11 @@ for (const locale of ["zh", "en"]) {
       const desk = page.locator(".nt-doc[data-bench]");
       await desk.locator(".bw-todo").first().waitFor();
       await wrote([`${todos}\nsize: main`, links, note]);
-      /** What is done to the cover itself: at the foot of a desk's column, over a cover by itself. */
-      const tools = wide ? ".dk-col-foot" : ".gl-bench-tools";
+      /** What is done to the cover itself: behind the ··· by the folder's name on a desk, over a cover by itself. */
+      const tools = wide ? ".gl-fhead-tools" : ".gl-bench-tools";
 
       // 「摆桌子」: each component shows what can be done to it, and under the bench is what can be put on.
+      if (wide) await page.locator(`${tools} .nt-ib`).click();
       await page.locator(".bench-arrange").click();
       await page.locator(".bench-tray").waitFor();
       assert.equal(await page.locator(".bench-tray .chip").count(), 3);
@@ -354,10 +355,16 @@ for (const locale of ["zh", "en"]) {
       await desk.locator(".bw[data-kind=links]").last().locator(".bw-tools .bw-tool").last().click();
       await wrote([links, main, last]);
 
-      // Held by its handle and dropped on the lower half of another small one, it goes after it.
-      const under = await desk.locator(".bw[data-kind=todos]").boundingBox();
-      // (Let go near its left edge: the line at the foot, which still says what was just taken off, lies over its middle.)
-      await desk.locator(".bw[data-kind=links] .bw-grip").dragTo(desk.locator(".bw[data-kind=todos]"), { targetPosition: { x: 24, y: under.height - 8 } });
+      // Held by its handle and dropped on the lower half of another small one, it goes after it. In a desk's side a
+      // piece is too narrow for the handle: its arrows do the same.
+      if (wide) {
+        assert.equal(await desk.locator(".bw[data-kind=links] .bw-grip").isVisible(), false);
+        await desk.locator(".bw[data-kind=links] .bw-tools .bw-tool").nth(1).click();
+      } else {
+        const under = await desk.locator(".bw[data-kind=todos]").boundingBox();
+        // (Let go near its left edge: the line at the foot, which still says what was just taken off, lies over its middle.)
+        await desk.locator(".bw[data-kind=links] .bw-grip").dragTo(desk.locator(".bw[data-kind=todos]"), { targetPosition: { x: 24, y: under.height - 8 } });
+      }
       await wrote([main, links, last]);
       assert.deepEqual(await placed(), ["todos small", "links small", lastPlace]);
 
@@ -393,7 +400,7 @@ for (const locale of ["zh", "en"]) {
       await fresh.locator("input").first().fill(w.fresh);
       await fresh.locator(".gl-tpl-pick", { hasText: w.mine }).click();
       await fresh.locator("button[type=submit]").click();
-      await page.locator(".notes[data-scope] .nt-doc[data-bench] .bw[data-kind=note]").waitFor();
+      await page.locator(".nt-doc[data-bench] .bw[data-kind=note]").waitFor();
       assert.deepEqual(await placed(), ["todos small", "links small", lastPlace]);
       assert.equal(await page.locator(".bw-link").count(), 0);
 

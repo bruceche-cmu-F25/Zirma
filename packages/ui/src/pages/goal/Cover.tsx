@@ -1,17 +1,18 @@
 /** A thing's workbench page, its folder's cover (docs/design/workbench.md §4): the page 工作台 of the notes, whose
  * `zirma` blocks the notes' editor draws as components. It is looked at in two ways.
  *
- * `Pieces`: on a desk (§16.5; D3) the components are the small pieces beside the work, one column at the right of
- * the middle, there whatever is in the middle. The column narrows to a rail or is put away as the desk says
- * (pieces.ts); at its foot, how far along the thing is (Progress.tsx) and what is done to the cover itself: 「摆桌子」
- * arranges which pieces there are and in what order (§4.3), and behind ···, 「原文」 (the page as the blocks it is, to
- * change by hand, in the middle's place), its history and 「存成模板」.
+ * `Pieces`: on a desk (§16.15, T2) the components are the small pieces, one under another in the folder's side under
+ * its pages, there whatever is in the middle; each folds to its head (pieces.ts). The side's last row is how far along
+ * the thing is (Progress.tsx). What is done to the cover itself is behind the ··· beside the folder's name: 「摆桌子」
+ * arranges which pieces there are and in what order (§4.3), in the side where they are; 「原文」 shows the page as
+ * the blocks it is, to change by hand, in the middle's place; its history lies over the desk; 「存成模板」.
  *
  * `Cover`: by itself, where there is no desk (a phone, §16.9): the components in three places, as W2 laid them out,
  * with the same things to do over it.
  *
  * A folder with no cover yet offers to set one up; nothing is written into the user's notes before they ask. */
 import { useEffect, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
+import { createPortal } from "react-dom";
 import type { GoalDetail, GoalOp, GoalTemplates } from "@zirma/module-goals/types";
 import type { HistoryEntry, NoteOp, NotePage, PageDetail } from "@zirma/module-notes/types";
 import { useClient } from "../../client.tsx";
@@ -25,8 +26,6 @@ import { useOpAnswer } from "../../shell/useOpAnswer.ts";
 import { HistoryPanel, usePageHistory, type PageHistory } from "../note/History.tsx";
 import { NoteEditor, type EditorHandle, type SaveState } from "../note/NoteEditor.tsx";
 import { undoWhy } from "../note/notesModel.ts";
-import { useBenchColumn } from "../note/widgets/world.ts";
-import type { ColumnAs } from "./pieces.ts";
 import { Progress } from "./Progress.tsx";
 
 type Answer = { error?: string; code?: string; id?: string; page?: string };
@@ -35,16 +34,14 @@ const useOp = () => useOpAnswer<GoalOp, Answer>();
 /** What is being done to the cover itself: arranged by hand, or looked at as the page it is. */
 export type CoverMode = "arranging" | "source" | null;
 
-/** What a desk hands the column of its small pieces. */
+/** What a desk hands its small pieces. */
 export interface PiecesHands {
-  /** How the column stands now (pieces.ts). */
-  as: ColumnAs;
   mode: CoverMode;
   setMode(mode: CoverMode): void;
-  /** The desk is too narrow for the column beside the work: arranged, it lies over the work. */
-  narrow: boolean;
   /** A page opened from one of the pieces: it goes beside the work. */
   onPage(page: string): void;
+  /** The desk beside the side, under the tabs: the cover's history lies over it. */
+  over: HTMLElement | null;
 }
 
 /* ── The page itself: read, kept in step, saved by the editor ── */
@@ -163,7 +160,7 @@ function SaveLines({ save, onTheirs }: { save: SaveState; onTheirs(current: { te
 
 /* ── On a desk: the column of small pieces ── */
 
-export function Pieces({ goal, readFailed, reload, templates, mtime, linked, hands }: {
+export function Pieces({ goal, readFailed, reload, templates, mtime, linked, tools, hands }: {
   /** The thing as its files say it; null until read. */
   goal: GoalDetail | null;
   /** Why the thing could not be read, while there is none to show. */
@@ -174,45 +171,45 @@ export function Pieces({ goal, readFailed, reload, templates, mtime, linked, han
   /** When the cover's file last changed, as the notes' page list has it. */
   mtime: number | undefined;
   linked(target: string): NotePage | undefined;
+  /** Beside the folder's name in its head: where the ··· of what is done to the cover goes. */
+  tools: HTMLElement | null;
   hands: PiecesHands;
 }) {
   const tell = useTell();
-  const column = useBenchColumn();
   const bench = goal?.pages.bench ?? null;
   const cover = useCover(bench, mtime);
   const maker = useMakeCover(goal?.id ?? "", reload);
   const menu = useMenu();
   const [keeping, setKeeping] = useState(false);
-  const { mode, setMode, onPage } = hands;
+  const { mode, setMode, onPage, over } = hands;
   const source = mode === "source", arranging = mode === "arranging";
-  // What could not be read (the thing itself, or its workbench page) is said here, where the pieces would be
-  // (errors.md §4.4): a rail has no room for the words, so the column stands wide until it is read.
-  const unread = (!goal && !!readFailed) || (!!bench && !cover.page && !!cover.failed);
-  // Arranged, every piece is whole and within reach; as the page it is, the cover has the middle's place.
-  const as = source ? "source" : arranging || (unread && hands.as === "rail") ? "full" : hands.as;
-  const rail = as === "rail";
-  // The cover is gone (its page deleted elsewhere): nothing is being done to it.
+  // The cover is gone (its page deleted elsewhere, or it cannot be read): nothing is being done to it. Not while it is
+  // read (the pieces are drawn anew when 「原文」 moves them to the middle and back).
   const there = !!cover.page;
-  useEffect(() => { if (!there && mode) setMode(null); }, [there, mode, setMode]);
+  const gone = !bench || !!cover.failed;
+  useEffect(() => { if (gone && mode) setMode(null); }, [gone, mode, setMode]);
   const { history, editor } = cover;
 
-  const todo = (
+  // What is done to the cover, behind ··· beside the folder's name; while it is arranged, the way out is over the
+  // pieces themselves.
+  const more = there && !arranging && tools && createPortal(
     <span className="nt-menu-wrap" ref={menu.at}>
-      <button type="button" className={rail ? "bw-rb" : "nt-ib"} onClick={menu.toggle} aria-label={t("bench.col.more")} title={t("bench.col.more")} aria-expanded={menu.open}><Icon name="more" /></button>
+      <button type="button" className="nt-ib" onClick={menu.toggle} aria-label={t("bench.col.more")} title={t("bench.col.more")} aria-expanded={menu.open}><Icon name="more" /></button>
       {menu.open && (
         <div className="nt-menu" role="menu">
-          {rail && <button type="button" role="menuitem" className="bench-arrange" onClick={() => { menu.shut(); history.close(); column?.setPeek(null); setMode("arranging"); }}>{t("bench.arrange")}</button>}
-          <button type="button" role="menuitem" className="bench-as" onClick={() => { menu.shut(); history.close(); column?.setPeek(null); setMode("source"); }}>{t("bench.source")}</button>
-          <button type="button" role="menuitem" onClick={() => { menu.shut(); column?.setPeek(null); history.toggle(); }}>{t("notes.history")}</button>
+          {!source && <button type="button" role="menuitem" className="bench-arrange" onClick={() => { menu.shut(); history.close(); setMode("arranging"); }}>{t("bench.arrange")}</button>}
+          {!source && <button type="button" role="menuitem" className="bench-as" onClick={() => { menu.shut(); history.close(); setMode("source"); }}>{t("bench.source")}</button>}
+          <button type="button" role="menuitem" onClick={() => { menu.shut(); history.toggle(); }}>{t("notes.history")}</button>
           <button type="button" role="menuitem" onClick={() => { menu.shut(); setKeeping(true); }}>{t("bench.saveAs")}</button>
         </div>
       )}
-    </span>
+    </span>,
+    tools,
   );
   let inside: ReactNode = null;
   if (!goal) inside = readFailed ? <ReadFailed error={readFailed} retry={reload} /> : null;
   else if (!bench) {
-    inside = rail ? null : (
+    inside = (
       <div className="dk-nocover">
         <p className="dk-nocover-title">{t("bench.none")}</p>
         <p>{t("bench.noneHint")}</p>
@@ -230,7 +227,7 @@ export function Pieces({ goal, readFailed, reload, templates, mtime, linked, han
             <span className="gl-saved" data-state={cover.save.kind} role="status">{cover.save.kind === "saving" ? t("goals.edit.saving") : ""}</span>
           </div>
         )}
-        {/* Arranged: said at the top of the column, with the way out of it, wherever the column is scrolled to. */}
+        {/* Arranged: said at the top of the pieces, with the way out of it, wherever the side is scrolled to. */}
         {arranging && (
           <div className="dk-arrange-top">
             <span><Icon name="grid" />{t("bench.arrange")}</span>
@@ -241,21 +238,20 @@ export function Pieces({ goal, readFailed, reload, templates, mtime, linked, han
         <NoteEditor key={`${page.library}:${page.id}`} detail={page} readOnly={false} mode={source ? "page" : "bench"} shape="column" arranging={arranging} handle={editor} onState={cover.setSave}
           onLink={(target) => { const to = linked(target); if (to) void editor.current?.flush().then(() => onPage(to.id)); }}
           exists={(target) => !!linked(target)} onError={(message) => tell.say({ text: message })} />
-        {!source && !arranging && goal && <Progress goal={goal} />}
-        {!source && !arranging && (
-          <div className="dk-col-foot">
-            {!rail && <button type="button" className="chip bench-arrange" onClick={() => { history.close(); setMode("arranging"); }}><Icon name="grid" />{t("bench.arrange")}</button>}
-            {todo}
-          </div>
-        )}
       </div>
     );
   }
   return (
     <>
-      <aside className="dk-col" data-as={as} data-over={(arranging && hands.narrow) || undefined} aria-label={t("desk.pieces")} hidden={as === "away"}>{inside}</aside>
+      {/* 「原文」 has the middle's place, a sheet as the others; otherwise the pieces are in the side, and its last row
+          says how far along the thing is. */}
+      {source
+        ? <section className="dk-source" aria-label={t("bench.source")}>{inside}</section>
+        : <section className="dk-col" data-k={goal?.hue} aria-label={t("desk.pieces")}>{inside}</section>}
+      {!source && !arranging && goal && <Progress goal={goal} />}
+      {more}
       {/* The page as it is written is one press away (「原文」); a tidying's original is not something a cover has. */}
-      {history.open && <HistoryPanel history={history} onMarkdown={() => { history.close(); setMode("source"); }} onOriginal={() => undefined} onFlip={(entry) => void cover.flip(entry)} />}
+      {history.open && over && createPortal(<HistoryPanel history={history} onMarkdown={() => { history.close(); setMode("source"); }} onOriginal={() => undefined} onFlip={(entry) => void cover.flip(entry)} />, over)}
       {keeping && goal && <TemplateCard goal={goal} templates={templates} before={() => editor.current?.flush() ?? Promise.resolve()} onClose={() => setKeeping(false)} />}
     </>
   );

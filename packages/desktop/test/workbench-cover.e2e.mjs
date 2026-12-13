@@ -110,11 +110,11 @@ for (const locale of ["zh", "en"]) {
       const placed = () => desk.locator("> .nt-widget").evaluateAll((all) => all.map((one) => { const box = one.getBoundingClientRect(); return { kind: one.dataset.kind, place: one.dataset.place, left: box.left, top: box.top, bottom: box.bottom, right: box.right }; }));
       const [main, linksAt, note] = await placed();
       if (onDesk) {
-        // On a desk: one column at the right of the middle, in the page's order; none is the main one.
+        // On a desk: one column in the folder's side, under its pages, in the page's order; none is the main one.
         assert.deepEqual([main.kind, main.place, linksAt.kind, linksAt.place, note.kind, note.place], ["todos", "small", "links", "small", "note", "small"]);
-        const middle = await page.locator(".dk-mid").evaluate((mid) => mid.getBoundingClientRect().right);
-        assert.ok(main.left >= middle && linksAt.top >= main.bottom && note.top >= linksAt.bottom && Math.abs(linksAt.left - main.left) < 2, "a column beside the middle");
-        assert.equal(await page.locator(".dk-col").getAttribute("data-as"), "full");
+        const middle = await page.locator(".dk-mid").evaluate((mid) => mid.getBoundingClientRect().left);
+        assert.ok(main.right <= middle && linksAt.top >= main.bottom && note.top >= linksAt.bottom && Math.abs(linksAt.left - main.left) < 2, "a column in the side, left of the middle");
+        assert.equal(await page.locator(".nt-side .dk-col").count(), 1);
       } else {
         // By itself: the to-dos are the main component; the links and the quick note are the small ones, under it.
         assert.deepEqual([main.kind, main.place, linksAt.kind, linksAt.place, note.kind, note.place], ["todos", "main", "links", "small", "note", "small"]);
@@ -192,10 +192,10 @@ for (const locale of ["zh", "en"]) {
       assert.deepEqual(await untidy(page), TIDY);
 
       // 「原文」, behind ···: the page as the blocks it is, plain Markdown; and back.
-      // On a desk it has the middle's place, and the column is not drawn meanwhile.
-      await page.locator(onDesk ? ".dk-col-foot .nt-ib" : ".gl-bench-tools .nt-ib").click();
+      // On a desk it has the middle's place, and the side has no pieces meanwhile.
+      await page.locator(onDesk ? ".gl-fhead-tools .nt-ib" : ".gl-bench-tools .nt-ib").click();
       await page.locator(".nt-menu .bench-as").click();
-      const source = page.locator(onDesk ? ".dk-col[data-as=source] .nt-doc" : ".nt-doc");
+      const source = page.locator(onDesk ? ".dk-body > .dk-source .nt-doc" : ".nt-doc");
       await source.locator("pre[data-lang=zirma]").first().waitFor();
       assert.equal(await page.locator(".nt-doc .bw").count(), 0);
       assert.deepEqual(await source.locator("pre[data-lang=zirma]").allTextContents(), ["widget: todos\nsize: main", `widget: links\n- ${w.door} | https://leetcode.com/problemset`, `widget: note\npage: ${w.jots}`]);
@@ -237,8 +237,8 @@ for (const locale of ["zh", "en"]) {
       assert.equal(await page.locator(".nt-desk-of span").textContent(), w.deskOf);
       assert.deepEqual(await untidy(page), TIDY);
       await page.locator(".nt-desk-of button", { hasText: w.toDesk }).click();
-      await page.locator(".notes[data-scope] .nt-doc[data-bench] .bw-todo").first().waitFor();
-      assert.equal(await page.locator(".notes[data-scope] .bw-link").count(), 1);
+      await page.locator(".nt-doc[data-bench] .bw-todo").first().waitFor();
+      assert.equal(await page.locator(".nt-doc[data-bench] .bw-link").count(), 1);
       assert.deepEqual(broke, []);
     });
   }
