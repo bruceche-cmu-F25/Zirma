@@ -138,7 +138,8 @@ export interface ModuleTool<P extends TSchema = TSchema> {
   description: string;
   level: PermissionLevel;
   parameters: P;
-  execute(world: World, params: Static<P>): string;
+  /** Its answer; one that has to wait for something outside the world (the Mac app's browser pane) may come later. */
+  execute(world: World, params: Static<P>): string | Promise<string>;
   /** What one call is about, shown as a step ("Hand in report"). */
   describe?(world: World, params: Static<P>): string;
   /** For `irreversible` tools: the question that asks the user to allow this one call. */

@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { GoalSummary } from "@zirma/module-goals/types";
 import type { NotePage } from "@zirma/module-notes/types";
-import { coverPages, deskItem, deskPage, thingAt, thingOf, thingPages, thingPlace } from "../src/modules.ts";
+import { coverPages, deskItem, deskPage, isWeb, thingAt, thingOf, thingPages, thingPlace } from "../src/modules.ts";
 
 const page = (id: string, file = true): NotePage => ({
   id, title: id.split("/").pop()!, parent: id.includes("/") ? id.slice(0, id.lastIndexOf("/")) : null, file, zirma: false, icon: null, first: "", mtime: 0, created: 0,
@@ -123,4 +123,21 @@ test("a desk's address names the page in use on it: one of the folder's by its p
   // Zirma is told which page that is, wherever it lives.
   const app = state(GOALS, [page("读书笔记", false), page("读书笔记/第一章")]);
   assert.deepEqual(thingAt(app, "g1/n/读书笔记/第一章")?.page, { id: "读书笔记/第一章", title: "第一章" });
+});
+
+test("a web page in use on a desk is named by the address it was taken out at, whole, and Zirma is told the cover (D4)", () => {
+  const [job] = GOALS;
+  const url = "https://problems.example.com/p/146?tab=desc#top";
+  assert.equal(isWeb(url), true);
+  assert.equal(isWeb("目标/求职/计划"), false);
+  assert.equal(isWeb("http-notes/page"), false);
+  const item = deskItem(job, url);
+  assert.equal(item, `g1/w/${url}`);
+  // Read back whole: the part after # is the page's, not a to-do on a page.
+  assert.equal(thingPlace(item).web, url);
+  assert.equal(deskPage(job, thingPlace(item)), null);
+  // What is not a web address after w/ names nothing.
+  assert.equal(thingPlace("g1/w/计划").web, undefined);
+  const app = state(GOALS, [page("目标/求职/工作台")]);
+  assert.equal(thingAt(app, item)?.page?.id, "目标/求职/工作台");
 });

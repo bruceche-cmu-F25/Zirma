@@ -79,6 +79,34 @@
 .dk-sheet:hover .dk-tools, .dk-tools:focus-within { opacity: 1; pointer-events: auto; }
 @media (hover: none) { .dk-tools { opacity: 1; pointer-events: auto; } }
 @media (prefers-reduced-motion: reduce) { .dk-tools { transition: none; } }
+/* A web page in the middle (D4; WebSheet.tsx): a bar over the place the Mac app lays its browser pane on. The place
+   shows the desk's paper while the pane is away (a card open over the page), and a card where there is no pane. */
+.dk-web { flex-direction: column; }
+.dk-web-bar { flex: none; display: flex; align-items: center; gap: 2px; height: 48px; padding: 0 8px; border-bottom: 1px solid var(--line); }
+.dk-web-at { flex: 1 1 auto; min-width: 0; display: flex; margin: 0 2px; }
+.dk-web-at input { flex: 1; min-width: 0; height: 30px; padding: 0 10px; border: 0; border-radius: 8px; background: var(--wash); color: var(--copy); font-size: .8125rem; text-overflow: ellipsis; }
+.dk-web-at input:focus { outline: 2px solid var(--k-solid, var(--alf)); outline-offset: -2px; background: var(--raise); color: var(--ink); }
+.dk-web-at input[data-loading] { color: var(--muted); }
+.dk-web-name { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 6px; padding: 0 6px; color: var(--ink); font-size: .8125rem; }
+.dk-web-name > svg { flex: none; width: 14px; height: 14px; color: var(--muted); }
+.dk-web-name b { min-width: 0; overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+/* 「让 Zirma 看」: off, a quiet word; on, in the thing's colour, so it is plain that Zirma may read this site. */
+.dk-web-see { flex: none; height: 30px; display: inline-flex; align-items: center; gap: 5px; padding: 0 9px; border-radius: 8px; color: var(--muted); font-size: .75rem; white-space: nowrap; }
+.dk-web-see > svg { flex: none; width: 14px; height: 14px; }
+.dk-web-see[aria-pressed="true"] { background: var(--k-fill, var(--wash)); color: var(--k-text, var(--ink)); }
+@media (hover: hover) { .dk-web-see:not(:disabled):hover { background: var(--wash); color: var(--ink); } .dk-web-see[aria-pressed="true"]:hover { background: var(--k-fill, var(--wash)); color: var(--k-text, var(--ink)); } }
+.dk-web .dk-tools { margin-left: 4px; }
+.dk-web-note { flex: none; margin: 6px 12px 0; }
+.dk-web-place { position: relative; flex: 1; min-height: 0; }
+.dk-web-card { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 24px; text-align: center; }
+.dk-web-card > svg { width: 26px; height: 26px; color: var(--muted); }
+.dk-web-card b { max-width: 100%; overflow: hidden; color: var(--ink); font-size: .9375rem; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.dk-web-card small { max-width: 100%; color: var(--muted); font-size: .75rem; overflow-wrap: anywhere; }
+.dk-web-card .nt-btn { margin-top: 6px; }
+.dk-web-card p { margin: 4px 0 0; }
+/* A narrow sheet keeps the words of 「让 Zirma 看」 in its tip only. */
+@container page (max-width: 460px) { .dk-web-see { padding: 0; width: 30px; justify-content: center; } .dk-web-see > span { display: none; } }
+
 /* A page dragged over the middle: the half that would take it. */
 .dk-drop { position: absolute; z-index: 8; top: 0; bottom: 0; width: calc(50% - 6px); border-radius: 14px; background: color-mix(in oklab, var(--k-solid, var(--alf)) 10%, transparent); box-shadow: inset 0 0 0 2px var(--k-solid, var(--alf)); pointer-events: none; }
 .dk-drop[data-side="0"] { left: 0; }

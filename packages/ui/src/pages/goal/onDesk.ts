@@ -1,6 +1,9 @@
 /** What is out on a thing's desk (docs/design/workbench.md §16.5; D2): the things taken out, in the order they were
  * (the row of slips over the middle), and the one or two of them in the middle, left then right, one of which is the
- * one in use. A thing here is a page of the notes, by its id; a web page and a table come with their own cuts.
+ * one in use. A thing here is a page of the notes, by its id, or a web page, by the address it was taken out at (D4:
+ * where it has been since is kept beside, so its slip and the address stay the same while one browses); a table comes
+ * with its own cut. The Mac app has one browser pane, so the middle holds one web page at most: another one brought
+ * there takes its place, never a page's (dev-terminal-browser.md §5).
  *
  * Where a thing goes is decided by where it was opened from (§16.5 「从哪点开，决定放哪」): from the work itself (a
  * link in a page) it goes beside what is in use, which does not move; from the side or the row it comes to the
@@ -8,7 +11,10 @@
  * Which thing is in use is also the page's address (modules.ts `deskItem`), so Zirma is told about that one.
  *
  * Kept on this device (§16.8, §16.12 #6): it changes many times a day, and is no part of the thing's own pages. */
+import { isWeb } from "../../modules.ts";
 import { storedJson, storeJson } from "../../stored.ts";
+
+export { isWeb };
 
 /** One of the things in the middle. Its key stays while it is there, whatever it shows: going to another page inside
  * it, or changing sides, redraws nothing. */
@@ -21,7 +27,11 @@ export interface OnDesk {
   mid: readonly Sheet[];
   /** Which of `mid` is in use. */
   use: number;
+  /** Where each web page out has been browsed to since it was taken out, and that page's title: the folder opens
+   * again at the last address (§16.5). Absent: where it was taken out. */
+  web?: Readonly<Record<string, Browsed>>;
 }
+export interface Browsed { url: string; title: string }
 
 /** No more slips than this: the one taken out longest ago, and not in the middle, leaves when another comes. */
 export const ROW_MAX = 7;
@@ -57,13 +67,20 @@ function taken(row: readonly string[], page: string, mid: readonly Sheet[]): rea
   }
   return next;
 }
-const withMid = (desk: OnDesk, mid: readonly Sheet[], use: number, page?: string): OnDesk => ({ row: page ? taken(desk.row, page, mid) : desk.row, mid, use: Math.max(0, Math.min(use, mid.length - 1)) });
+const withMid = (desk: OnDesk, mid: readonly Sheet[], use: number, page?: string): OnDesk => ({ ...desk, row: page ? taken(desk.row, page, mid) : desk.row, mid, use: Math.max(0, Math.min(use, mid.length - 1)) });
+
+/** Where in the middle a web page other than `page` is, when `page` is a web page too: the one it takes the place of. */
+const otherWeb = (desk: OnDesk, page: string): number => (isWeb(page) ? desk.mid.findIndex((one) => one.page !== page && isWeb(one.page)) : -1);
+/** The web page `page` takes the place of the one at `at` in the middle (the same sheet, which keeps its key). */
+const inPlace = (desk: OnDesk, page: string, at: number, use: number): OnDesk => withMid(desk, desk.mid.map((one, side) => (side === at ? { ...one, page } : one)), use, page);
 
 /** `page` opened from the side or from the row: it comes to the middle and is the one in use. Alone there, the one
- * thing is changed for it; of two, the one not in use is. */
+ * thing is changed for it; of two, the one not in use is. A web page takes the place of the web page there. */
 export function toMiddle(desk: OnDesk, page: string): OnDesk {
   const at = desk.mid.findIndex((one) => one.page === page);
   if (at !== -1) return at === desk.use ? desk : { ...desk, use: at };
+  const web = otherWeb(desk, page);
+  if (web !== -1) return inPlace(desk, page, web, web);
   if (!desk.mid.length) return withMid(desk, [sheet(page)], 0, page);
   const into = desk.mid.length === 1 ? 0 : 1 - desk.use;
   return withMid(desk, desk.mid.map((one, side) => (side === into ? { ...one, page } : one)), into, page);
@@ -74,13 +91,18 @@ export function toMiddle(desk: OnDesk, page: string): OnDesk {
 export function toBeside(desk: OnDesk, page: string): OnDesk {
   if (!desk.mid.length) return toMiddle(desk, page);
   if (desk.mid.some((one) => one.page === page)) return desk;
+  const web = otherWeb(desk, page);
+  if (web !== -1) return inPlace(desk, page, web, desk.use);
   if (desk.mid.length === 1) return withMid(desk, [desk.mid[0]!, sheet(page)], 0, page);
   const into = 1 - desk.use;
   return withMid(desk, desk.mid.map((one, side) => (side === into ? { ...one, page } : one)), desk.use, page);
 }
 
-/** `page` dropped on the left half (0) or the right (1). What was in use stays in use while it is still there. */
+/** `page` dropped on the left half (0) or the right (1). What was in use stays in use while it is still there. A web
+ * page first sends the web page in the middle aside, so that what else is there makes room on the other half. */
 export function toSide(desk: OnDesk, page: string, side: 0 | 1): OnDesk {
+  const web = otherWeb(desk, page);
+  if (web !== -1) return toSide(setAside(desk, desk.mid[web]!.key), page, side);
   const used = desk.mid[desk.use]?.key;
   const from = desk.mid.findIndex((one) => one.page === page);
   let mid: Sheet[];
@@ -119,12 +141,28 @@ export function setAside(desk: OnDesk, key: number): OnDesk {
 /** The two in the middle change sides; the one in use is still the one in use. */
 export const swapped = (desk: OnDesk): OnDesk => (desk.mid.length === 2 ? { ...desk, mid: [desk.mid[1]!, desk.mid[0]!], use: 1 - desk.use } : desk);
 
-/** Taken off the desk: out of the row and out of the middle. The thing itself is where it was. */
+/** Taken off the desk: out of the row and out of the middle. The thing itself is where it was; a web page forgets
+ * where it was browsed to. */
 export function takenOff(desk: OnDesk, page: string): OnDesk {
   const at = desk.mid.findIndex((one) => one.page === page);
   const cleared = at === -1 ? desk : setAside(desk, desk.mid[at]!.key);
-  return { ...cleared, row: cleared.row.filter((one) => one !== page) };
+  return forgot({ ...cleared, row: cleared.row.filter((one) => one !== page) }, page);
 }
+
+/** The web page `thing` was browsed to `url`, whose title is `title` (the pane says so as it goes). */
+export function browsed(desk: OnDesk, thing: string, url: string, title: string): OnDesk {
+  const was = desk.web?.[thing];
+  if (!isWeb(thing) || (was ? was.url === url && was.title === title : url === thing && !title)) return desk;
+  return { ...desk, web: { ...desk.web, [thing]: { url, title } } };
+}
+/** The web page `thing` is where it was taken out again: opened anew from a link, or taken off the desk. */
+export function forgot(desk: OnDesk, thing: string): OnDesk {
+  if (!desk.web?.[thing]) return desk;
+  const { [thing]: _gone, ...rest } = desk.web;
+  return { ...desk, web: rest };
+}
+/** Where the web page `thing` is now: the address it was browsed to, else the one it was taken out at. */
+export const webAt = (desk: OnDesk, thing: string): string => desk.web?.[thing]?.url ?? thing;
 
 /** 「工作台」: nothing in the middle; what is out stays in the row. */
 export const laidOut = (desk: OnDesk): OnDesk => (desk.mid.length ? { ...desk, mid: [], use: 0 } : desk);
@@ -143,18 +181,20 @@ export const arrived = (desk: OnDesk, page: string | null): OnDesk => (page === 
 export function movedTo(desk: OnDesk, from: string, to: string): OnDesk {
   const now = (page: string) => (page === from ? to : page.startsWith(`${from}/`) ? to + page.slice(from.length) : page);
   if (![...desk.row, ...desk.mid.map((one) => one.page)].some((page) => now(page) !== page)) return desk;
-  return { row: [...new Set(desk.row.map(now))], mid: desk.mid.map((one) => ({ ...one, page: now(one.page) })), use: desk.use };
+  return { ...desk, row: [...new Set(desk.row.map(now))], mid: desk.mid.map((one) => ({ ...one, page: now(one.page) })) };
 }
 
 /** Only what is still there (`has`): a page deleted, or moved from elsewhere, leaves the desk. A sheet in the middle
  * that `holds` stays whatever became of its page: it may hold words not saved yet, and says itself what happened to
- * its page (the notes' own banner); or its page was made a moment ago and no list has it yet. */
+ * its page (the notes' own banner); or its page was made a moment ago and no list has it yet. A web page is in no
+ * list of the notes: it stays. */
 export function stillThere(desk: OnDesk, has: (page: string) => boolean, holds: (sheet: Sheet) => boolean = () => false): OnDesk {
-  const mid = desk.mid.filter((one) => has(one.page) || holds(one));
-  const stays = (page: string) => has(page) || mid.some((one) => one.page === page);
+  const there = (page: string) => isWeb(page) || has(page);
+  const mid = desk.mid.filter((one) => there(one.page) || holds(one));
+  const stays = (page: string) => there(page) || mid.some((one) => one.page === page);
   if (mid.length === desk.mid.length && desk.row.every(stays)) return desk;
   const used = desk.mid[desk.use]?.key;
-  return { row: desk.row.filter(stays), mid, use: Math.max(0, mid.findIndex((one) => one.key === used)) };
+  return { ...desk, row: desk.row.filter(stays), mid, use: Math.max(0, mid.findIndex((one) => one.key === used)) };
 }
 
 /** The page beside the one in use as it was last kept for `goal`, read without setting a desk up: what a question
@@ -178,20 +218,28 @@ export function keptInUse(goal: string): string | null {
 /* ── Kept on this device ── */
 
 /** The desk as it was left, read as carefully as anything kept in the browser: a thing in the middle is in the row,
- * nothing twice, two in the middle at most. */
+ * nothing twice, two in the middle at most and one web page of them, and where a web page was browsed to only for a
+ * web page still out. */
 export function restored(kept: unknown): OnDesk {
   if (!kept || typeof kept !== "object") return EMPTY;
-  const { row, mid, use } = kept as { row?: unknown; mid?: unknown; use?: unknown };
-  const middle = [...new Set(names(mid))].slice(0, 2);
+  const { row, mid, use, web } = kept as { row?: unknown; mid?: unknown; use?: unknown; web?: unknown };
+  const middle = [...new Set(names(mid))].filter((page, at, all) => !isWeb(page) || all.findIndex(isWeb) === at).slice(0, 2);
   const out = [...new Set([...names(row), ...middle])];
   while (out.length > ROW_MAX) {
     const oldest = out.findIndex((page) => !middle.includes(page));
     if (oldest === -1) break;
     out.splice(oldest, 1);
   }
-  return { row: out, mid: middle.map(sheet), use: use === 1 && middle.length === 2 ? 1 : 0 };
+  const been: Record<string, Browsed> = {};
+  if (web && typeof web === "object") {
+    for (const [thing, at] of Object.entries(web as Record<string, unknown>)) {
+      const { url, title } = (at ?? {}) as { url?: unknown; title?: unknown };
+      if (out.includes(thing) && isWeb(thing) && typeof url === "string" && isWeb(url)) been[thing] = { url, title: typeof title === "string" ? title.slice(0, 300) : "" };
+    }
+  }
+  return { row: out, mid: middle.map(sheet), use: use === 1 && middle.length === 2 ? 1 : 0, ...(Object.keys(been).length ? { web: been } : {}) };
 }
-export const keptAs = (desk: OnDesk) => ({ row: desk.row, mid: desk.mid.map((one) => one.page), use: desk.use });
+export const keptAs = (desk: OnDesk) => ({ row: desk.row, mid: desk.mid.map((one) => one.page), use: desk.use, ...(desk.web && Object.keys(desk.web).length ? { web: desk.web } : {}) });
 
 export const readDesk = (goal: string): OnDesk => restored(storedJson(KEY(goal)));
 export function keepDesk(goal: string, desk: OnDesk): void {

@@ -17,6 +17,9 @@ export interface WidgetWorld {
   areas: readonly Area[];
   /** Opens a page of the notes. */
   open(page: string): void;
+  /** Opens a web page beside the work, where there is a browser to show it in (a goal's desk in the Mac app): true
+   * when it did; otherwise the link goes to the user's browser. `name` is what the link is called. */
+  openWeb?(url: string, name?: string): boolean;
 }
 
 const NOWHERE: WidgetWorld = { pages: [], modules: {}, areas: [], open() {} };

@@ -1,6 +1,7 @@
 /** Goals in the workspace: how its view is named, summed up in a line, and drawn. */
 import { t } from "../../i18n/index.ts";
-import { snapshotOf, thingAt, thingPages } from "../../modules.ts";
+import { isWeb, snapshotOf, thingAt, thingPages, thingPlace } from "../../modules.ts";
+import { hostOf } from "../note/widgets/where.ts";
 import { lazyPage } from "../../shell/lazyPage.tsx";
 import { modulePage } from "../../shell/page.ts";
 import { savedLinks } from "../note/page.tsx";
@@ -35,10 +36,14 @@ export const goalPages = [
     summary: (snapshot, state, item) => {
       const at = thingAt(state, item ?? null);
       if (at) {
-        const line = at.goal.sentence ? t("goals.sum.at", { name: at.goal.name, sentence: at.goal.sentence }) : at.goal.name;
-        // Two pages out side by side (D2): the one in use is `open`; the one beside it is named here.
-        const other = at.page && keptInUse(at.goal.id) === at.page.id ? keptBeside(at.goal.id) : null;
-        const title = other ? snapshotOf(state, "note")?.pages.find((one) => one.id === other)?.title ?? other.slice(other.lastIndexOf("/") + 1) : null;
+        const named = at.goal.sentence ? t("goals.sum.at", { name: at.goal.name, sentence: at.goal.sentence }) : at.goal.name;
+        // A web page in use (D4) is said here: `open` is then the thing's cover, and the page itself is the pane's.
+        const web = thingPlace(item ?? null).web;
+        const line = web ? t("goals.sum.web", { line: named, site: hostOf(web) }) : named;
+        // Two things out side by side (D2): the one in use is `open`; the one beside it is named here.
+        const used = web ?? at.page?.id;
+        const other = used && keptInUse(at.goal.id) === used ? keptBeside(at.goal.id) : null;
+        const title = !other ? null : isWeb(other) ? hostOf(other) : snapshotOf(state, "note")?.pages.find((one) => one.id === other)?.title ?? other.slice(other.lastIndexOf("/") + 1);
         return clip(title ? t("goals.sum.beside", { line, title }) : line);
       }
       const n = snapshot?.goals.length ?? 0;

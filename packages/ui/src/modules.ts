@@ -94,20 +94,30 @@ export function thingOf(state: AppState, page: string): { id: string; name: stri
  * docs/design/workbench.md §16.4, D2). An address from before the folders (`<id>/desk`, `/picture`, `/route`) still
  * names the thing: its workbench, or the page of that kind once the folder is read. What `thingOf` and `deskItem`
  * write, read back. */
-export interface ThingPlace { goal: string | null; fresh: boolean; page: string | null; note: string | null; old: "picture" | "route" | null }
+export interface ThingPlace {
+  goal: string | null; fresh: boolean; page: string | null; note: string | null; old: "picture" | "route" | null;
+  /** A web page in use in the middle (workbench.md §16.4 网页; D4), by the address it was taken out at. */
+  web?: string;
+}
 export function thingPlace(item: string | null): ThingPlace {
   if (!item || item === "new") return { goal: null, fresh: item === "new", page: null, note: null, old: null };
   const cut = item.indexOf("/");
   const goal = cut === -1 ? item : item.slice(0, cut), rest = cut === -1 ? "" : item.slice(cut + 1);
   if (rest.startsWith("p/")) return { goal, fresh: false, page: rest.slice(2) || null, note: null, old: null };
   if (rest.startsWith("n/")) return { goal, fresh: false, page: null, note: rest.slice(2) || null, old: null };
+  if (rest.startsWith("w/") && isWeb(rest.slice(2))) return { goal, fresh: false, page: null, note: null, old: null, web: rest.slice(2) };
   return { goal, fresh: false, page: null, note: null, old: rest === "picture" || rest === "route" ? rest : null };
 }
 
-/** The address of a thing's desk with `page` of the notes in use on it (null: its workbench): a page of its own
- * folder by its path within it, any other page by its whole path. */
+/** A thing out on a desk that is a web page: its address, http or https. Anything else out on a desk is a page of
+ * the notes, by its id, which never starts so. */
+export const isWeb = (thing: string): boolean => /^https?:\/\//i.test(thing);
+
+/** The address of a thing's desk with `page` in use on it (null: its workbench): a page of its own folder by its path
+ * within it, any other page by its whole path, a web page by its address. */
 export function deskItem(goal: { id: string; folder: string }, page: string | null): string {
   if (!page || page === goal.folder) return goal.id;
+  if (isWeb(page)) return `${goal.id}/w/${page}`;
   return page.startsWith(`${goal.folder}/`) ? `${goal.id}/p/${page.slice(goal.folder.length + 1)}` : `${goal.id}/n/${page}`;
 }
 
@@ -122,7 +132,8 @@ export function deskPage(goal: { folder: string }, where: ThingPlace): string | 
 
 /** What is on a thing's desk at an address of the goals page (docs/design/workbench.md §16.6; D1): the thing, and the
  * page of the notes in use in the middle, which is one of its folder's pages or one from outside it, or its cover
- * while the address names none (null while the folder has no cover). A page made a moment ago, which no list has yet, is named by its path. Null
+ * while the address names none or a web page is in use (null while the folder has no cover); Zirma learns about a web
+ * page from the Mac app's pane, not from here. A page made a moment ago, which no list has yet, is named by its path. Null
  * for the folders themselves and for a thing that is not there. */
 export function thingAt(state: AppState, item: string | null): { goal: GoalSummary; page: { id: string; title: string } | null } | null {
   const where = thingPlace(item);

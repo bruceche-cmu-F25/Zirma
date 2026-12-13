@@ -194,9 +194,11 @@ export function BenchLinks({ widget, column, say, head, change }: WidgetProps) {
 
 /** A link to a web page: its site's icon (or its first letter), its name, and the site under it. What Links knows
  * of it is used; for one Links does not hold (a door of before), what the home node read of the address for the
- * notes' cards. A press opens it in the user's browser. */
+ * notes' cards. A press opens it beside the work where the desk has a browser for it (the Mac app; D4), else in the
+ * user's browser; with ⌘ or another key held, always in the user's browser. */
 function WebLink({ link, url, clip, onOpen }: { link: DeskLink; url: string; clip: Clip | undefined; onOpen(): void }) {
   const { card: read } = useWidgetPage();
+  const world = useWidgetWorld();
   const [card, setCard] = useState<NoteCard | null>(null);
   const [drawn, setDrawn] = useState(false);
   const known = !!clip;
@@ -212,7 +214,11 @@ function WebLink({ link, url, clip, onOpen }: { link: DeskLink; url: string; cli
   // A title Links made up from the address until the page is read says no more than the site does.
   const title = link.name || (clip && clip.titleSource !== "url" ? clip.title : card?.title) || host;
   return (
-    <a className="bw-link-go" href={url} target="_blank" rel="noopener noreferrer" title={url} onClick={onOpen} onAuxClick={onOpen}>
+    <a className="bw-link-go" href={url} target="_blank" rel="noopener noreferrer" title={url} onAuxClick={onOpen}
+      onClick={(event) => {
+        onOpen();
+        if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey && world.openWeb?.(url, title)) event.preventDefault();
+      }}>
       <i className="bw-fav" aria-hidden="true">
         {!drawn && host.slice(0, 1).toUpperCase()}
         {/* A site's icon that will not draw leaves the letter. */}

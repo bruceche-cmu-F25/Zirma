@@ -3,8 +3,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  arrived, beside, EMPTY, inUse, keepDesk, keptAs, keptBeside, keptInUse, laidOut, movedTo, readDesk, restored, ROW_MAX, setAside, stillThere, swapped, takenOff, toBeside, toMiddle, toSide, turnTo, using, whereOf,
-  type OnDesk,
+  arrived, beside, browsed, EMPTY, forgot, inUse, keepDesk, keptAs, keptBeside, keptInUse, laidOut, movedTo, readDesk, restored, ROW_MAX, setAside, stillThere, swapped, takenOff, toBeside, toMiddle, toSide, turnTo, using, webAt,
+  whereOf, type OnDesk,
 } from "../src/pages/goal/onDesk.ts";
 
 const pages = (desk: OnDesk) => desk.mid.map((one) => one.page);
@@ -174,3 +174,50 @@ test("a desk is kept per thing on the device: the page in use and the one beside
   }
 });
 
+
+const BANK = "https://problems.example.com/all", COURSE = "https://course.example.edu/lecture-9";
+
+test("a web page is a thing out like a page; the middle holds one, and another takes its place, never a page's (D4)", () => {
+  // Beside the page in use, and in the row like any thing.
+  const one = toBeside(toMiddle(EMPTY, "计划"), BANK);
+  assert.deepEqual([pages(one), one.use, one.row], [["计划", BANK], 0, ["计划", BANK]]);
+  // Another web page from the work: it goes where the web page is, in the same sheet; the page stays in use.
+  const two = toBeside(one, COURSE);
+  assert.deepEqual([pages(two), two.use, keys(two)], [["计划", COURSE], 0, keys(one)]);
+  // From the row: the same place, now in use.
+  const back = toMiddle(two, BANK);
+  assert.deepEqual([pages(back), back.use], [["计划", BANK], 1]);
+  // With a web page in use, another from the side still takes the web page's place, not the page's.
+  assert.deepEqual(pages(toMiddle(toMiddle(back, BANK), COURSE)), ["计划", COURSE]);
+  // Dropped on a half: the web page there makes way, and the page moves to the other half.
+  const dropped = toSide(back, COURSE, 1);
+  assert.deepEqual([pages(dropped), inUse(dropped)], [["计划", COURSE], "计划"]);
+  const left = toSide(back, COURSE, 0);
+  assert.deepEqual(pages(left), [COURSE, "计划"]);
+  // Alone in the middle, a web page is changed for another web page as for a page.
+  assert.deepEqual(pages(toMiddle(toMiddle(EMPTY, BANK), COURSE)), [COURSE]);
+  // A page brought beside a web page is no different from beside a page.
+  assert.deepEqual(pages(toBeside(toMiddle(EMPTY, BANK), "题解")), [BANK, "题解"]);
+});
+
+test("where a web page was browsed to is kept with it, forgotten when it is opened anew or taken off, and stays when lists change", () => {
+  const out = toBeside(toMiddle(EMPTY, "计划"), BANK);
+  assert.equal(webAt(out, BANK), BANK);
+  assert.equal(browsed(out, BANK, BANK, ""), out, "where it was taken out, with no title, is nothing to keep");
+  assert.equal(browsed(out, "计划", BANK, "x"), out, "a page of the notes is not browsed");
+  const went = browsed(out, BANK, "https://problems.example.com/p/146", "146. LRU Cache");
+  assert.equal(webAt(went, BANK), "https://problems.example.com/p/146");
+  assert.equal(browsed(went, BANK, "https://problems.example.com/p/146", "146. LRU Cache"), went);
+  // The slip and the address stay the thing's own while it is browsed.
+  assert.deepEqual([pages(went), went.row, inUse(went)], [pages(out), out.row, inUse(out)]);
+  assert.equal(webAt(forgot(went, BANK), BANK), BANK);
+  assert.equal(takenOff(went, BANK).web?.[BANK], undefined);
+  // A web page is in no list of the notes: it stays when they are read again.
+  assert.equal(stillThere(went, (page) => page === "计划"), went);
+  // Kept on the device and read back, with where it was; one web page in the middle at most; nothing kept of a web
+  // page no longer out, nor anything that is not an address.
+  const again = restored(JSON.parse(JSON.stringify(keptAs(went))));
+  assert.deepEqual([pages(again), webAt(again, BANK), again.web?.[BANK]?.title], [["计划", BANK], "https://problems.example.com/p/146", "146. LRU Cache"]);
+  const messy = restored({ row: ["计划"], mid: [BANK, COURSE], web: { [BANK]: { url: "javascript:alert(1)" }, "计划": { url: BANK }, "https://gone.example.com": { url: BANK } } });
+  assert.deepEqual([pages(messy), messy.web], [[BANK], undefined]);
+});
