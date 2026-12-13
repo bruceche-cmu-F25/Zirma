@@ -7,7 +7,7 @@ import { type Library, LibraryError, type NotesPages, safeName } from "@zirma/mo
 import { BENCH_NAMES, benchText, newWidget, parsePage, setProperty } from "@zirma/module-notes/markdown";
 import { freeStepId, isDate, readGoal, readOutline, withStepId, writeGoal, type Outline } from "./format.ts";
 import { setTemplates, templateOfBench, templates, TEMPLATES_MIGRATIONS, withTemplate } from "./templates.ts";
-import { GOAL_HUES, GOAL_STATES, type GoalDetail, type GoalHue, type GoalPages, type GoalRecent, type GoalShelfLine, type GoalStage, type GoalState, type GoalSummary, type GoalTemplates } from "./types.ts";
+import { GOAL_HUES, GOAL_STATES, readsOf, type GoalDetail, type GoalHue, type GoalPages, type GoalRecent, type GoalShelfLine, type GoalStage, type GoalState, type GoalSummary, type GoalTemplates } from "./types.ts";
 
 export const MIGRATIONS: Migration[] = [{
   id: "goal:1",
@@ -283,7 +283,7 @@ export function goalDetail(world: World, library: Library, id: string): GoalDeta
   }));
   const board = pictureOutline.parts.filter((part) => part.items.length);
   return {
-    id, name: row.name as string, folder: pages.folder, sentence: file.sentence, why: file.why, deadline: file.deadline, pace: file.pace,
+    id, name: row.name as string, folder: pages.folder, sentence: file.sentence, why: file.why, reads: file.reads, deadline: file.deadline, pace: file.pace,
     state: isState(file.state) ? file.state : "active", hue: isHue(file.color) ? file.color : hueOf(id),
     parts: board.length, topics: board.reduce((sum, part) => sum + part.items.length, 0),
     stages: stages.map((stage) => ({ title: stage.title, steps: stage.steps.map(({ key, title, done: isDone }) => ({ key, title, done: isDone })) })),
@@ -350,10 +350,10 @@ export function createGoal(world: World, notes: NotesPages, lang: Lang, input: {
   return { id };
 }
 
-export interface GoalPatch { name?: string; sentence?: string; why?: string; deadline?: string | null; pace?: number | null; state?: GoalState; hue?: GoalHue }
+export interface GoalPatch { name?: string; sentence?: string; why?: string; deadline?: string | null; pace?: number | null; state?: GoalState; hue?: GoalHue; reads?: string[] }
 
 /** The user changes their goal: its sentence, why they want it, its deadline, its pace, its folder's name, where the
- * folder stands on the shelf, or its colour. */
+ * folder stands on the shelf, its colour, or the sites Zirma may read on its desk. */
 export function updateGoal(world: World, notes: NotesPages, lang: Lang, id: string, patch: GoalPatch, onMoved?: (from: string, to: string) => void): { ok: true } {
   const { library } = notes.library(world);
   const row = rowOf(world, id);
@@ -367,7 +367,7 @@ export function updateGoal(world: World, notes: NotesPages, lang: Lang, id: stri
     const under = (page: string | null) => (page ? moved.id + page.slice(pages.folder.length) : null);
     pages = { folder: moved.id, goal: under(pages.goal)!, picture: under(pages.picture), route: under(pages.route) };
   }
-  if (patch.sentence !== undefined || patch.why !== undefined || patch.deadline !== undefined || patch.pace !== undefined || patch.state !== undefined || patch.hue !== undefined) {
+  if (patch.sentence !== undefined || patch.why !== undefined || patch.deadline !== undefined || patch.pace !== undefined || patch.state !== undefined || patch.hue !== undefined || patch.reads !== undefined) {
     const read = library.read(pages.goal);
     if (!read) throw new GoalError("not_found", "The goal's file is gone");
     let text = read.text;
@@ -377,6 +377,7 @@ export function updateGoal(world: World, notes: NotesPages, lang: Lang, id: stri
     // Being worked on is what a file that says nothing means.
     if (patch.state !== undefined) text = setProperty(text, "state", patch.state === "active" ? null : patch.state);
     if (patch.hue !== undefined) text = setProperty(text, "color", patch.hue);
+    if (patch.reads !== undefined) { const sites = readsOf(patch.reads.join(",")); text = setProperty(text, "reads", sites.length ? sites.join(", ") : null); }
     if (text !== read.text) {
       const saved = notes.save(world, { id: pages.goal, base: read.fp, text });
       if (!saved.ok) throw new GoalError("changed", "The goal's file changed elsewhere; try again");

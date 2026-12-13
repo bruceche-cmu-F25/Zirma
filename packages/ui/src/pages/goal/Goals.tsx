@@ -418,6 +418,11 @@ function Folder({ id, where, listed, notes, things, templates, side, go, phone, 
 
   const goal = detail?.id === id ? detail : null;
   const shown: GoalSummary | null = goal ?? listed ?? null;
+  /** 「让 Zirma 看这个网站」 on a web page of the desk: the sites it may read here, kept in the goal's file (D4). */
+  const setReads = useCallback((reads: string[]) => void act(async () => {
+    const answer = await op("goal.update", { id, reads });
+    if (answer.error) tell.failed(refusal(answer)); else reload();
+  })(), [act, op, id, tell, reload]);
   // An older address named the big picture or the plan: each is a page of the folder now.
   const old = where.old, oldPage = old && goal ? goal.pages[old] : undefined;
   useEffect(() => {
@@ -465,6 +470,7 @@ function Folder({ id, where, listed, notes, things, templates, side, go, phone, 
         ? <Notes snapshot={notes} item={where.page ? `${shown.folder}/${where.page}` : null} go={within} side={side} covers={covers}
           scope={{ root: shown.folder, name: shown.name, head, home: cover }} {...forNotes} />
         : <OpenDesk thing={shown} where={where} notes={notes} covers={covers} hidden={things.hidden} side={side} go={go} head={head} forNotes={forNotes}
+          reads={goal?.reads ?? null} setReads={setReads}
           pieces={(hands) => <Pieces key={id} goal={goal} readFailed={readFailed} reload={reload} templates={templates} mtime={coverAt} linked={linked} hands={hands} />} />}
       {card && goal && (
         <GoalCard goal={goal} onClose={() => setCard(false)} onSaved={reload} onFailed={(error) => tell.failed(error)}

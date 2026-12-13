@@ -12,13 +12,13 @@ import { invokeOp, runQuery, runTools } from "@zirma/module-kit";
 import { createNotesModule, createPage, savePage } from "@zirma/module-notes";
 import { benchText, newWidget } from "@zirma/module-notes/markdown";
 import { addTodo, listTodos, todoModule } from "@zirma/module-todo";
-import { atDesk, createGoalsModule, deskOf, type GoalDetail, type GoalLinks } from "../src/index.ts";
+import { atDesk, createGoalsModule, deskOf, type GoalBrowser, type GoalDetail, type GoalLinks, type WebLike } from "../src/index.ts";
 
-function setup(locale: "zh" | "en" = "en", links?: GoalLinks) {
+function setup(locale: "zh" | "en" = "en", links?: GoalLinks, browser?: GoalBrowser) {
   const root = mkdtempSync(join(tmpdir(), "zirma-goal-desk-test-"));
   const notes = createNotesModule({ defaultRoot: root });
   const todos = (world: World) => listTodos(world, { includeDone: true });
-  const module = createGoalsModule({ notes, todos, links });
+  const module = createGoalsModule({ notes, todos, links, browser });
   const world: World = openWorld(":memory:", [...CORE_MIGRATIONS, ...notes.migrations, ...todoModule.migrations, ...module.migrations]);
   world.db.prepare("INSERT INTO core_settings (key, value, updated_at) VALUES ('locale', ?, '2026-01-01T00:00:00Z')").run(JSON.stringify(locale));
   const { library, id: libraryId } = notes.library(world);
@@ -144,4 +144,60 @@ test("a folder with no cover, an empty cover, and many pages are each said plain
   assert.match(await tool("goal_desk", { goal: id }), /Pages in the folder \(63\): Loaf 01 \[page:Goals\/Bread\/Loaf 01\]; .*Loaf 60 \[page:Goals\/Bread\/Loaf 60\]; and 3 more\n/);
   library.trash(bench);
   assert.match(await tool("goal_desk", { goal: id }), /\nThe folder has no workbench page yet\.\n/);
+});
+
+test("a web page out on the desk is said, and read only for a site the user let Zirma read on that desk (D4)", async () => {
+  let page: WebLike = { open: true, url: "https://www.problems.example.com/p/146", title: "146. LRU Cache", loading: false };
+  const asked: string[] = [];
+  const browser: GoalBrowser = {
+    where: async () => { asked.push("where"); return page; },
+    read: async () => { asked.push("read"); return { ...page, text: "Design a data structure for a least recently used cache.", console: ["error boom (app.js:1)"] }; },
+  };
+  const { library, op, goal, detail, write, tool } = setup("en", undefined, browser);
+  const id = goal("Cover the common patterns before March", "Interviews"), other = goal("Learn Japanese", "Japanese");
+  const folder = detail(id).folder, bench = detail(id).pages.bench!;
+  const here = { view: "goal.home", things: "note", open: { id: bench } };
+
+  // Out in the middle and in use (the address names no page): said, with how to let Zirma read it; not read.
+  const said = await tool("goal_desk", {}, here);
+  assert.match(said, /\nIn use in the middle of the desk now: a web page, "146\. LRU Cache" https:\/\/www\.problems\.example\.com\/p\/146\. The user has not let you read this site on this desk/);
+  assert.doesNotMatch(said, /the workbench itself/);
+  assert.match(await tool("goal_web", {}, here), /^The user has not let you read this site on this desk\. Nothing was read/);
+  assert.ok(!asked.includes("read"));
+
+  // Let on this desk: kept in the goal's file by its site, once; read with what the page logged.
+  op("goal.update", { id, reads: ["problems.example.com", "PROBLEMS.example.com", "not a site!"] });
+  assert.deepEqual(detail(id).reads, ["problems.example.com"]);
+  assert.match(library.read(detail(id).pages.goal)!.text, /\nreads: problems\.example\.com\n/);
+  assert.match(await tool("goal_desk", {}, here), /The user lets you read this site on this desk: goal_web reads it\./);
+  const read = await tool("goal_web", {}, here);
+  assert.match(read, /^Page: 146\. LRU Cache — https:\/\/www\.problems\.example\.com\/p\/146\n/);
+  assert.match(read, /error boom \(app\.js:1\)/);
+  assert.match(read, /\nVisible text:\nDesign a data structure/);
+  // Not on another thing's desk.
+  assert.match(await tool("goal_web", {}, { ...here, open: { id: detail(other).pages.bench! } }), /^The user has not let you read this site on this desk/);
+  // A page of the folder in use: the web page is beside it.
+  write(`${folder}/Plan`, "December: hash maps.");
+  assert.match(await tool("goal_desk", {}, { ...here, open: { id: `${folder}/Plan` } }), /\nOpen on the desk now: Plan \[page:[^\]]+\]\nOut in the middle beside it: a web page, /);
+
+  // Asked from no desk, nothing is read; with the pane put away or not answering, there is no web page.
+  asked.length = 0;
+  assert.match(await tool("goal_web", {}), /^There is no desk here/);
+  assert.deepEqual(asked, []);
+  page = { open: false };
+  assert.match(await tool("goal_web", {}, here), /^No web page is out in the middle of the desk/);
+  assert.match(await tool("goal_desk", {}, here), /\nOpen on the desk now: the workbench itself\.\n/);
+  browser.where = async () => { throw new Error("The Mac app is not running"); };
+  assert.doesNotMatch(await tool("goal_desk", {}, here), /web page/);
+
+  // Taken back: the file says nothing of it again.
+  op("goal.update", { id, reads: [] });
+  assert.deepEqual(detail(id).reads, []);
+  assert.doesNotMatch(library.read(detail(id).pages.goal)!.text, /reads:/);
+});
+
+test("without the Mac app's pane, the desk has no web page to read", async () => {
+  const { goal, detail, tool } = setup();
+  const id = goal("Cover the common patterns before March", "Interviews");
+  assert.equal(await tool("goal_web", {}, { view: "goal.home", things: "note", open: { id: detail(id).pages.bench! } }), "Web pages on the desk are only in the Mac app.");
 });

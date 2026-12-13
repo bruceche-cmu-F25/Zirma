@@ -109,6 +109,9 @@ export interface GoalRoute {
 export interface GoalDetail extends GoalSummary {
   /** Why the user wants it: theirs to write, never Zirma's. */
   why: string;
+  /** The sites Zirma may read on this thing's desk (docs/design/workbench.md §16.6): the user let it, one by one, with
+   * 「让 Zirma 看这个网站」 on the page's bar; kept in the goal's file (`reads:`). */
+  reads: string[];
   pages: GoalPages;
   picture: GoalPicture;
   route: GoalRoute;
@@ -133,3 +136,15 @@ export interface GoalHands {
 
 export const GOAL_OPS = ["goal.create", "goal.update", "goal.step", "goal.page", "goal.remove", "goal.restore", "goal.attach", "goal.detach", "goal.tidy", "goal.templates_set", "goal.template_save", "goal.place"] as const;
 export type GoalOp = (typeof GOAL_OPS)[number];
+
+/** A web address's site as a desk keeps it for 「让 Zirma 看这个网站」: its host, lower-cased, without `www.`; null
+ * for anything that is not an http or https address. */
+export function siteOf(url: string): string | null {
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === "http:" || parsed.protocol === "https:" ? parsed.hostname.toLowerCase().replace(/^www\./, "") || null : null;
+  } catch { return null; }
+}
+
+/** The `reads:` property as written: sites one after another, separated by commas. */
+export const readsOf = (said: string | null): string[] => [...new Set((said ?? "").split(",").map((one) => one.trim().toLowerCase()).filter((one) => /^[a-z0-9.\-:[\]]+$/.test(one)))];

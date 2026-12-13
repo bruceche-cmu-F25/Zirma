@@ -16,6 +16,17 @@ import { findPage, GoalError, listGoals, pageIds } from "./domain.ts";
 import { findGoal, handsOf, type GoalTodos } from "./hands.ts";
 import type { GoalHands, GoalSummary } from "./types.ts";
 
+/** What the Mac app's browser pane shows, as the goals read it: on a desk it is the web page out in the middle
+ * (docs/design/workbench.md §16.4 网页). The home node hands the way to it in (GoalsOptions.browser); the goals do not
+ * import the node. */
+export interface WebLike { open: boolean; url?: string; title?: string; loading?: boolean; text?: string; console?: string[] }
+export interface GoalBrowser {
+  /** Its address and title, without reading the page. */
+  where(): Promise<WebLike>;
+  /** Its visible text and what it logged as warnings and errors. */
+  read(): Promise<WebLike>;
+}
+
 /** The view the goals have in the workspace: a question asked from it carries the page open on a desk. */
 const VIEW = /^goal\./;
 /** The most pages of a folder that are listed by name; the rest are counted. */
@@ -131,11 +142,20 @@ export function deskOf(world: World, deps: { library: Library; todos?: GoalTodos
 const AT = { main: "the main one", strip: "the strip", small: "small", off: "taken off, kept in the page" } as const;
 const titleOf = (page: string) => page.slice(page.lastIndexOf("/") + 1);
 
+/** The web page out on the desk, as goal_desk says it: where it is, and whether the user lets Zirma read it. */
+export interface DeskWeb { url: string; title: string; readable: boolean }
+
 /** The desk as a model reads it. Pages are named as the notes' tools take them. */
-export function formatDesk(desk: GoalDesk): string {
+export function formatDesk(desk: GoalDesk, web: DeskWeb | null = null): string {
   const { goal } = desk;
   const lines = [`${goal.name} (${goal.id}): ${goal.sentence}${goal.deadline ? ` (by ${goal.deadline})` : ""}${goal.state === "active" ? "" : ` (${goal.state === "paused" ? "put down for now" : "done"})`}`];
-  if (desk.open) lines.push(desk.open === desk.bench ? "Open on the desk now: the workbench itself." : `Open on the desk now: ${titleOf(desk.open)} [page:${desk.open}]`);
+  // A web page in use leaves the address naming no page (the cover stands for none), so the web page is the one in use.
+  const webInUse = !!web && desk.open === desk.bench;
+  if (desk.open && !webInUse) lines.push(desk.open === desk.bench ? "Open on the desk now: the workbench itself." : `Open on the desk now: ${titleOf(desk.open)} [page:${desk.open}]`);
+  if (web) {
+    const page = `${web.title ? `"${web.title}" ` : ""}${web.url}`;
+    lines.push(`${webInUse ? "In use in the middle of the desk now: a web page" : "Out in the middle beside it: a web page"}, ${page}. ${web.readable ? "The user lets you read this site on this desk: goal_web reads it." : "The user has not let you read this site on this desk; if they want you to, they press 「让 Zirma 看」 on the page's bar."}`);
+  }
   if (!desk.bench) lines.push("The folder has no workbench page yet.");
   else if (!desk.pieces.length) lines.push(`The workbench [page:${desk.bench}] has nothing on it.`);
   else {
