@@ -101,7 +101,22 @@
    width in the middle of the desk; two share the width evenly, and no sheet is dragged to another size (§16.5). */
 .dk-sheet {
   flex: 1 1 0; min-width: 0; min-height: 0; display: flex; overflow: hidden; border: 1px solid color-mix(in oklab, var(--k-solid) 18%, var(--line)); border-radius: 14px; background: var(--raise); box-shadow: var(--sheet-lift); container: page / inline-size; }
-.dk-mid[data-n="1"] > .dk-sheet { max-width: 980px; margin-inline: auto; }
+/* One page alone keeps its reading width; a web page alone has the whole middle, as a site is laid out for it. */
+.dk-mid[data-n="1"] > .dk-sheet:not(.dk-web) { max-width: 980px; margin-inline: auto; }
+/* Two side by side share the middle as the seam between them stands (split.ts, §16.16): `--share` is the left one's
+   part. Neither is let narrower than a page's line still reads (split.ts LEAST_SHEET). */
+.dk-mid[data-n="2"] { gap: 0; }
+.dk-mid[data-n="2"] > .dk-sheet { min-width: 300px; }
+.dk-mid[data-n="2"] > .dk-sheet[data-side="left"] { flex: var(--share, .5) 1 0; }
+.dk-mid[data-n="2"] > .dk-sheet[data-side="right"] { flex: calc(1 - var(--share, .5)) 1 0; }
+/* The gap itself is the handle: a sheet's edge stays the sheet's to press. */
+.dk-seam { order: 1; flex: none; width: 12px; display: flex; align-items: center; justify-content: center; cursor: col-resize; touch-action: none; outline: none; }
+.dk-seam > i { width: 4px; height: 32px; border-radius: 2px; background: color-mix(in oklab, var(--on-board-quiet) 34%, transparent); transition: height 180ms var(--ease), background-color 180ms var(--ease); }
+@media (hover: hover) { .dk-seam:hover > i { height: 56px; background: var(--board-edge); } }
+.dk-seam:focus-visible > i, .dk-mid[data-sizing] > .dk-seam > i { height: 56px; background: var(--board-edge); }
+/* While the seam is dragged, nothing in the sheets takes the pointer or is picked as text. */
+.dk-mid[data-sizing] { cursor: col-resize; user-select: none; }
+.dk-mid[data-sizing] > .dk-sheet { pointer-events: none; }
 /* Side by side, the one in use has the board's edge colour round it, and stands a little higher. */
 .dk-mid[data-n="2"] > .dk-sheet[data-use] { border-color: var(--board-edge); box-shadow: 0 0 0 1px var(--board-edge), 0 14px 30px -8px color-mix(in oklab, var(--k-solid) 40%, oklch(0 0 0 / .25)); }
 /* The page inside is the notes' own, on the sheet's paper instead of the dotted page. */
@@ -138,6 +153,9 @@
 .dk-drop { position: absolute; z-index: 8; top: 0; bottom: 0; width: calc(50% - 6px); border-radius: 14px; background: color-mix(in oklab, var(--raise) 30%, transparent); box-shadow: inset 0 0 0 2px var(--board-edge); pointer-events: none; }
 .dk-drop[data-side="0"] { left: 0; }
 .dk-drop[data-side="1"] { right: 0; }
+/* With two, each half the drop is shown on is the sheet it would take the place of. */
+.dk-mid[data-n="2"] > .dk-drop[data-side="0"] { width: calc((100% - 12px) * var(--share, .5)); }
+.dk-mid[data-n="2"] > .dk-drop[data-side="1"] { width: calc((100% - 12px) * (1 - var(--share, .5))); }
 
 /* 「原文」: the workbench page as the blocks it is, written by hand, has the middle's place; a sheet as the others. */
 .dk-body[data-cover="source"] > .dk-mid { display: none; }
@@ -201,7 +219,8 @@
 /* A desk too narrow for two (the window is small, or Zirma's panel is open beside it; OpenDesk.tsx ONE_UNDER): one
    at a time, the one in use, and only its tab rises; the other is one press away in the bar. */
 @container desk (max-width: 700px) {
-  .dk-mid[data-n="2"] > .dk-sheet:not([data-use]) { display: none; }
+  .dk-mid[data-n="2"] > .dk-sheet:not([data-use]), .dk-mid[data-n="2"] > .dk-seam { display: none; }
+  .dk-mid[data-n="2"] > .dk-sheet[data-side] { flex: 1 1 0; min-width: 0; }
   .dk-mid[data-n="2"] > .dk-sheet[data-use] { border-color: color-mix(in oklab, var(--k-solid) 18%, var(--line)); box-shadow: var(--sheet-lift); }
   .dk-body { gap: 8px; padding: 10px 10px 4px; }
   .dk-body > .nt-history { right: 10px; }

@@ -2236,6 +2236,8 @@ export const zh = {
   "desk.out": "桌上",
   "desk.none": "还没拿出东西",
   "desk.middle": "桌子中间",
+  "desk.seam": "两页之间的分界",
+  "desk.seam.how": "拖动分宽窄，双击还原",
   "desk.beside": "放在旁边",
   "desk.more": "还有 {n} 样",
   "desk.off": "从桌上拿走「{title}」",

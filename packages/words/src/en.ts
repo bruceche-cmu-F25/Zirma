@@ -2237,6 +2237,8 @@ export const en: Record<keyof typeof zh, string> = {
   "desk.out": "On the desk",
   "desk.none": "Nothing out yet",
   "desk.middle": "The middle of the desk",
+  "desk.seam": "Seam between the two",
+  "desk.seam.how": "Drag to resize, double-click to reset",
   "desk.beside": "Put beside",
   "desk.more": "{n} more",
   "desk.off": "Take “{title}” off the desk",

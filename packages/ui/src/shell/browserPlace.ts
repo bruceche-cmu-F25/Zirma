@@ -4,15 +4,16 @@
  * palette, or a desk's side opened as a drawer over it sends the pane away while it is open; a thing over one edge of it (Zirma's answer over the bar, a notice, a
  * menu from the top) makes it give up that strip, and away when that leaves too
  * little. While something moves (the side sliding in, the column narrowing) it follows frame by frame. While a thing
- * of the page is dragged, the pane is away: it would take the drop meant for the half of the desk under it. */
+ * of the page is dragged, the pane is away: it would take the drop meant for the half of the desk under it; so it is
+ * while the seam between two sheets is dragged, and it comes back at the sheet's new width. */
 import { useLayoutEffect } from "react";
 import type { DesktopBridge } from "../desktop.ts";
 
 export interface Box { x: number; y: number; width: number; height: number }
 
 /** Cards over the blurred page, the palette, and a desk's side opened as a drawer over it (a narrow window; its small
- * pieces are in it): the pane steps aside while one is open. */
-const WHOLE = ".ev-pop, .palette, .notes[data-drawer]";
+ * pieces are in it): the pane steps aside while one is open. So it does while the seam between two sheets is dragged. */
+const WHOLE = ".ev-pop, .palette, .notes[data-drawer], .dk-mid[data-sizing]";
 /** Things laid over part of the page (Zirma's answer and the hint over the bar under the page, a notice, a menu): the
  * pane gives up the strip one is over. */
 const EDGE = ".ask-over, .says, .says-own, .pick-tip, .tell, .top-menu-card, .choice-menu";
@@ -75,7 +76,7 @@ export function useBrowserPlace(bridge: DesktopBridge["browser"] | undefined, pl
     sizes.observe(document.documentElement);
     // Cards and menus come and go anywhere in the page; one measure a frame at most, and the app is told only of a change.
     const changes = new MutationObserver(soon);
-    changes.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden", "data-phase", "data-drawer"] });
+    changes.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden", "data-phase", "data-drawer", "data-sizing"] });
     const moves = ["transitionrun", "transitionend", "animationstart", "animationend"] as const;
     for (const move of moves) document.addEventListener(move, follow, true);
     const drags = (start: boolean) => () => { dragging = start; soon(); };

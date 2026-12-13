@@ -4,7 +4,8 @@
  * links, a quick note; each folds to its head, pieces.ts; Cover.tsx draws them), then how far along it is. Beside it
  * the desk, the folder opened: in the top bar a tab for each thing out (DeskTabs.tsx), and the page under it in the
  * folder's colour; there the middle, the whole width, which holds the work itself: one page, or two side by side,
- * each in the notes' own editor (Notes' `part`); with nothing in the middle, what is out is laid out there, each thing
+ * each in the notes' own editor (Notes' `part`), the seam between them dragged to share the width (split.ts,
+ * §16.16); with nothing in the middle, what is out is laid out there, each thing
  * a small picture of itself.
  *
  * Where a page goes is decided by where it was opened from (onDesk.ts): from the side or a tab it comes to the
@@ -23,6 +24,7 @@ import { t } from "../../i18n/index.ts";
 import { desktop } from "../../desktop.ts";
 import { deskItem, deskPage, type ThingPlace } from "../../modules.ts";
 import { Icon } from "../../shell/icons.tsx";
+import { dragHandle } from "../../shell/layout.ts";
 import type { PageBar } from "../../shell/page.ts";
 import { DRAG_PAGE } from "../../shell/pagePick.ts";
 import { Notes, notesShared, type NotesPart, type NotesShared } from "../note/Notes.tsx";
@@ -38,6 +40,7 @@ import {
 import { DeskTabs, DRAG_WEB, dragThing } from "./DeskTabs.tsx";
 import { WebSheet } from "./WebSheet.tsx";
 import { folded, keepPieces, readPieces, type Pieces } from "./pieces.ts";
+import { keepShare, readShare, settle as settleShare, shareFor, STEP } from "./split.ts";
 import "./desk.css";
 
 const PAGE = "goal.home";
@@ -99,6 +102,8 @@ export function OpenDesk({ thing, where, notes, covers, hidden, side, bar, go, h
   // The small pieces: which are folded (kept on this device), and what is being done to the workbench page itself
   // (arranged by hand, or looked at as the page it is).
   const [pieces, setPieces] = useState<Pieces>(() => readPieces(thing.id));
+  /** Where the seam between two sheets was left (split.ts): null while it has not been moved. */
+  const [share, setShare] = useState<number | null>(() => readShare(thing.id));
   const [mode, setMode] = useState<CoverMode>(null);
   const [width, setWidth] = useState(() => window.innerWidth);
   /** Under the tabs, beside the side: what lies over the desk (the cover's history) is put here. */
@@ -193,10 +198,20 @@ export function OpenDesk({ thing, where, notes, covers, hidden, side, bar, go, h
   // A page dragged over the middle (a slip, a row of the side): the half it is over takes it.
   const [over, setOver] = useState<0 | 1 | null>(null);
   const takes = (event: DragEvent<HTMLElement>) => event.dataTransfer.types.includes(DRAG_PAGE) || event.dataTransfer.types.includes(DRAG_WEB);
-  const half = (event: DragEvent<HTMLElement>): 0 | 1 => { const box = event.currentTarget.getBoundingClientRect(); return event.clientX < box.left + box.width / 2 ? 0 : 1; };
+  const half = (event: DragEvent<HTMLElement>): 0 | 1 => {
+    // With two sheets, each half is a sheet, wherever the seam stands.
+    const seam = event.currentTarget.querySelector(":scope > .dk-seam")?.getBoundingClientRect();
+    const box = event.currentTarget.getBoundingClientRect();
+    return event.clientX < (seam ? seam.left + seam.width / 2 : box.left + box.width / 2) ? 0 : 1;
+  };
 
   const titles = useMemo(() => new Map((pages ?? []).map((one) => [one.id, one] as const)), [pages]);
   const two = desk.mid.length === 2;
+  // How the two share the middle: as the seam was left, or as their kinds give it.
+  const kind = (at: number) => (isWeb(desk.mid[at]?.page ?? "") ? "web" as const : "page" as const);
+  const given = shareFor(kind(0), kind(1));
+  const [dragged, setDragged] = useState<number | null>(null);
+  const split = dragged ?? share ?? given;
   const column = useMemo<BenchColumn>(() => ({
     shut: new Set(pieces.shut), fold: (key, shut) => setPieces((was) => folded(was, key, shut)),
   }), [pieces.shut]);
@@ -220,8 +235,8 @@ export function OpenDesk({ thing, where, notes, covers, hidden, side, bar, go, h
       </WidgetWorldContext>
     );
   };
-  // Each sheet stays where it is in the document whichever side it stands on (its side is its `order`): changing
-  // sides moves nothing, so no page loses its place or its cursor.
+  // Each sheet stays where it is in the document whichever side it stands on (its side is its `order`, 0 or 2, the
+  // seam's 1 between): changing sides moves nothing, so no page loses its place or its cursor.
   const inOrder = useMemo(() => [...desk.mid].sort((a, b) => a.key - b.key), [desk.mid]);
 
   const home = ({ showPages, status }: { showPages(): void; status: ReactNode }): ReactNode => (
@@ -235,7 +250,8 @@ export function OpenDesk({ thing, where, notes, covers, hidden, side, bar, go, h
         )}
         {status}
         <div className="dk-body" ref={setBody} data-cover={mode === "source" ? "source" : undefined}>
-          <section className="dk-mid" aria-label={t("desk.middle")} data-n={desk.mid.length}
+          <section className="dk-mid" aria-label={t("desk.middle")} data-n={desk.mid.length} data-sizing={dragged !== null || undefined}
+            style={two ? { "--share": split } as CSSProperties : undefined}
             onDragOverCapture={(event) => {
               if (!takes(event)) return;
               event.preventDefault();
@@ -270,6 +286,8 @@ export function OpenDesk({ thing, where, notes, covers, hidden, side, bar, go, h
                 );
               })
               : <Spread row={desk.row} titles={titles} web={desk.web} onOpen={(page) => apply((was) => toMiddle(was, page))} />}
+            {two && <Seam share={split} given={given} onMove={setDragged}
+              onSet={(at) => { setDragged(null); setShare(at); keepShare(thing.id, at); }} />}
             {over !== null && <div className="dk-drop" data-side={over} aria-hidden="true" />}
           </section>
           {/* Kept drawn while 「原文」 has its place: a sheet may hold words not saved yet. */}
@@ -282,6 +300,39 @@ export function OpenDesk({ thing, where, notes, covers, hidden, side, bar, go, h
   return (
     <Notes snapshot={notes} item={null} go={sideGo} side={side} covers={covers}
       scope={{ root: thing.folder, name: thing.name, head, home, pieces: mode === "source" ? null : ({ tuck }) => piecesHere(tuck) }} part={part} {...forNotes} />
+  );
+}
+
+/** The seam between two sheets (§16.16): dragged, it shares the middle between them, drawn to a third, the half and two
+ * thirds; the arrows move it a step; a double press sets it back to what their kinds give. While it is dragged the
+ * Mac app's browser pane steps aside (browserPlace.ts), and comes back at its new width. */
+function Seam({ share, given, onMove, onSet }: { share: number; given: number; onMove(share: number | null): void; onSet(share: number | null): void }) {
+  /** The room the two sheets share, and the left one's width now, measured from the middle the seam is in. */
+  const measure = (seam: HTMLElement) => {
+    const room = seam.parentElement!.getBoundingClientRect().width - seam.getBoundingClientRect().width;
+    return { room, left: room * share };
+  };
+  const set = (at: number) => onSet(Math.abs(at - given) < 0.001 ? null : at);
+  const last = useRef(share);
+  return (
+    // biome-ignore lint/a11y/useSemanticElements: a seam that is dragged and focused; an <hr> takes neither
+    <div className="dk-seam" role="separator" aria-orientation="vertical" tabIndex={0}
+      aria-label={t("desk.seam")} title={t("desk.seam.how")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(share * 100)}
+      onPointerDown={(event) => {
+        const { room, left } = measure(event.currentTarget);
+        last.current = share;
+        onMove(share);
+        dragHandle(left, "right", (width) => { last.current = settleShare(width / room, room); onMove(last.current); }, () => set(last.current))(event);
+      }}
+      onDoubleClick={() => onSet(null)}
+      onKeyDown={(event) => {
+        const step = event.key === "ArrowLeft" ? -STEP : event.key === "ArrowRight" ? STEP : 0;
+        if (!step) return;
+        event.preventDefault();
+        set(settleShare(share + step, measure(event.currentTarget).room));
+      }}>
+      <i />
+    </div>
   );
 }
 
@@ -352,7 +403,7 @@ function DeskSheet({ sheet, at, two, active, item, thing, notes, covers, hidden,
   const inside = sheet.page.startsWith(`${thing.folder}/`);
   const scope = useMemo(() => (inside ? { root: thing.folder, name: thing.name, head: null, home: null } : undefined), [inside, thing.folder, thing.name]);
   return (
-    <div className="dk-sheet" data-use={active || undefined} data-side={two ? (at ? "right" : "left") : undefined} style={{ order: at } as CSSProperties}
+    <div className="dk-sheet" data-use={active || undefined} data-side={two ? (at ? "right" : "left") : undefined} style={{ order: at * 2 } as CSSProperties}
       onPointerDownCapture={use} onFocusCapture={use}>
       <Notes snapshot={notes} item={item} go={sheetGo} side={null} covers={covers} hidden={inside ? undefined : hidden} scope={scope} part={part} {...forNotes} />
     </div>
