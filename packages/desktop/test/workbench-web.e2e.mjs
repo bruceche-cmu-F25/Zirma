@@ -203,6 +203,9 @@ for (const locale of ["zh", "en"]) {
     assert.equal(await desk.item(), `${desk.thing}/p/${w.solution}`, "the page being written is still the one in use");
     assert.equal(await page.locator(".dk-web-see").getAttribute("aria-pressed"), "false", "Zirma does not see a site it was not let");
     assert.deepEqual(await untidy(page), TIDY);
+    // Beside a page the web page is the bigger one (§16.16): a site is laid out for a wide window.
+    const [paper, site] = await page.evaluate(() => [".dk-mid > .dk-sheet:not(.dk-web)", ".dk-mid > .dk-web"].map((q) => Math.round(document.querySelector(q).getBoundingClientRect().width)));
+    assert.ok(site > paper * 1.3, `the web page has the bigger share: ${paper} | ${site}`);
     await desk.shot("1-beside");
 
     // Pressed, the web page is in use: the address names it, by where it was taken out, whatever it is browsed to.

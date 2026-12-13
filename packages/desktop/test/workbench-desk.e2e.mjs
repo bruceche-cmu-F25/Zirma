@@ -3,7 +3,7 @@
  * where each is, and the side lights the page in use alone; a tab dragged onto the other half changes sides, a tab pressed takes the place of
  * the one not in use, and a tab's cross takes it off the desk; a link in a page opens beside it; with the last page in
  * the middle taken off, what is still out is laid out on the board. The folder stands in its colour while it is open. The page in use is the page's address, so a question from the bar is
- * about that one. The folder opens again as it was left. A narrow window folds the side away, and a desk too narrow
+ * about that one. The folder opens again as it was left. The seam between two is dragged to share the width (§16.16). A narrow window folds the side away, and a desk too narrow
  * for two shows the one in use. A phone has no desk. In Chinese and English; no words overlap.
  * A real home node on a throwaway world; a stand-in answers for the model.
  * Run with Chrome installed and ZIRMA_UI_DIR pointing at a Vite build. */
@@ -352,6 +352,74 @@ for (const locale of ["zh", "en"]) {
     assert.equal(await page.locator(".dk-sheet").count(), 0);
     assert.deepEqual(await untidy(page), TIDY);
     await shot("phone");
+    assert.deepEqual(broke, []);
+  });
+}
+
+for (const locale of ["zh", "en"]) {
+  test(`A desk (${locale}, 1180px): the seam between two is dragged to share the width, drawn to two thirds, kept, and set back by a double press`, async (t) => {
+    const { page, base, w, broke, thing, treeRow, shows, shot } = await open(t, locale, 1180);
+    await page.goto(`${base}/#p=goal.home&item=${thing}`);
+    await page.locator(".nt-doc[data-bench]").waitFor({ state: "attached" });
+    await treeRow(w.solution).locator(".nt-node-main").click();
+    await shows([w.solution]);
+    assert.equal(await page.locator(".dk-seam").count(), 0, "one page: no seam");
+    await treeRow(w.plan).hover();
+    await treeRow(w.plan).getByRole("button", { name: w.beside }).click();
+    await shows([w.solution, w.plan]);
+    const seam = page.locator(".dk-seam");
+    /** The two sheets' widths, left then right, and the seam's own say. */
+    const widths = () => page.evaluate(() => ({
+      sheets: [...document.querySelectorAll(".dk-mid > .dk-sheet")].map((sheet) => sheet.getBoundingClientRect()).sort((a, b) => a.left - b.left).map((box) => Math.round(box.width)),
+      now: document.querySelector(".dk-seam")?.getAttribute("aria-valuenow"),
+    }));
+    const kept = () => page.evaluate((thing) => localStorage.getItem(`zirma.desk-split.${thing}`), thing);
+    const even = await widths();
+    assert.equal(even.now, "50", "two pages share it evenly");
+    assert.ok(Math.abs(even.sheets[0] - even.sheets[1]) <= 1, `even: ${even.sheets}`);
+    const room = even.sheets[0] + even.sheets[1];
+
+    /** Drags the seam to a share of the room, and lets go. */
+    const drag = async (share, past = 0) => {
+      const box = await seam.boundingBox(), mid = await page.locator(".dk-mid").boundingBox();
+      const y = box.y + box.height / 2, from = box.x + box.width / 2, to = mid.x + room * share + box.width / 2 + past;
+      await page.mouse.move(from, y);
+      await page.mouse.down();
+      for (let i = 1; i <= 8; i++) await page.mouse.move(from + (to - from) * i / 8, y);
+      assert.equal(await page.locator(".dk-mid[data-sizing]").count(), 1, "while it is dragged the middle says so (the Mac app's pane steps aside)");
+      await page.mouse.up();
+    };
+    // Let go a little past two thirds: drawn onto them, and kept.
+    await drag(2 / 3, 9);
+    const third = await widths();
+    assert.equal(third.now, "67");
+    assert.ok(Math.abs(third.sheets[0] - room * 2 / 3) <= 2, `two thirds: ${third.sheets} of ${room}`);
+    assert.equal(await kept(), "0.667");
+    assert.equal(await page.locator(".dk-mid[data-sizing]").count(), 0);
+    assert.deepEqual(await untidy(page), TIDY, "shared two to one");
+    await shot("seam-two-thirds");
+
+    // Loaded again: as it was left.
+    await page.reload();
+    await shows([w.solution, w.plan], "after a reload");
+    assert.equal((await widths()).now, "67", "kept on this device");
+
+    // Dragged as far left as it goes: the left one keeps room to be read.
+    await drag(0.02);
+    const least = await widths();
+    assert.ok(least.sheets[0] >= 299, `the least a sheet is: ${least.sheets}`);
+    assert.deepEqual(await untidy(page), TIDY, "the left one at its least");
+
+    // A double press sets it back to even, and forgets it; the arrows move it a step.
+    await seam.dblclick();
+    assert.equal((await widths()).now, "50");
+    assert.equal(await kept(), null);
+    await seam.focus();
+    await page.keyboard.press("ArrowLeft");
+    assert.equal((await widths()).now, "45");
+    await page.keyboard.press("ArrowRight");
+    assert.equal((await widths()).now, "50");
+    assert.equal(await kept(), null, "back where the pair is given: nothing kept");
     assert.deepEqual(broke, []);
   });
 }

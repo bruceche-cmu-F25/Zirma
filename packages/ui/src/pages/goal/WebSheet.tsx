@@ -95,7 +95,7 @@ export function WebSheet({ url, title, at, two, active, reads, onUse, onBrowsed,
   const open = state?.url || url;
 
   return (
-    <div className="dk-sheet dk-web" data-use={active || undefined} data-side={two ? (at ? "right" : "left") : undefined} style={{ order: at } as CSSProperties}
+    <div className="dk-sheet dk-web" data-use={active || undefined} data-side={two ? (at ? "right" : "left") : undefined} style={{ order: at * 2 } as CSSProperties}
       onPointerDownCapture={onUse} onFocusCapture={onUse}>
       <div className="dk-web-bar">
         {bridge
