@@ -1,7 +1,7 @@
 /** The small pieces beside the work on a thing's desk (docs/design/workbench.md §16.5; D3): how their column stands.
  * Wide, they are cards one under another, in view while one works. With two things side by side in the middle the
  * column narrows by itself to a rail of icons and counts, unless the user keeps it wide; a desk narrower than
- * `RAIL_UNDER` always has the rail. The whole column can be put away, which leaves a handle at the desk's edge.
+ * `RAIL_UNDER` always has the rail (§16.14: measured so that one page in the middle still has about 600px). The whole column can be put away, which leaves a handle at the desk's edge.
  * One button at the end of the row over the middle does all three (`turned`). Each piece folds to one line.
  *
  * Which pieces there are and in what order is the cover page's to say (「摆桌子」); this is only how they are looked
@@ -19,8 +19,10 @@ export interface Pieces {
 
 export const NO_PIECES: Pieces = { away: false, wide: false, shut: [] };
 
-/** A desk narrower than this (px) has the rail whatever is in its middle. */
-export const RAIL_UNDER = 1000;
+/** A desk narrower than this (px) has the rail whatever is in its middle: what is left of it beside the wide column
+ * (288px, a gap and the desk's edges) would be less than a page needs, about 600px. So a 1180px window with the
+ * sidebar open (a 956px desk) still has the column wide beside one page. */
+export const RAIL_UNDER = 920;
 
 /** How the column is drawn: wide, a rail of icons and counts, or put away. */
 export type ColumnAs = "full" | "rail" | "away";

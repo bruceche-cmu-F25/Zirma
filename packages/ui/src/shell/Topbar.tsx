@@ -11,8 +11,8 @@ const MODE_ICON: Record<Mode, IconName> = { daily: "layers", dev: "code", goals:
 export interface TopbarProps {
   pageHistory: ReactElement;
   navOpen: boolean;
-  /** Folds the sidebar away and brings it back. Absent while the page has the whole window (PageDef.whole): there
-   * is no sidebar then, so no button for it, and the switch stands alone. */
+  /** Folds the sidebar away and brings it back. Absent where there is no sidebar to fold: then the switch stands
+   * alone. */
   onNav?: () => void;
   mode: Mode;
   /** The workspaces this device can switch between, in order (daily, Code, Goals). */

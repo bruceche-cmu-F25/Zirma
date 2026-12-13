@@ -78,6 +78,10 @@ export interface GoalShelfLine {
   last: number | null;
 }
 
+/** A page of a thing's folder lately written in (docs/design/workbench.md §16.14 「最近」): which thing it is in, the
+ * page, and when it last changed (ms). */
+export interface GoalRecent { goal: string; page: string; mtime: number }
+
 /** A page of a goal, as a page of the notes: where it is, so the notes' editor can open it. */
 export interface GoalPages {
   folder: string;

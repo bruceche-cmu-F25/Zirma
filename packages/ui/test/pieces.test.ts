@@ -8,7 +8,7 @@ import { columnAs, folded, keepPieces, NO_PIECES, RAIL_UNDER, readPieces, restor
 const WIDE = { two: false, narrow: false }, TWO = { two: true, narrow: false }, NARROW = { two: false, narrow: true }, NARROW_TWO = { two: true, narrow: true };
 
 test("the column is wide beside one thing, a rail beside two or on a narrow desk, and can be kept wide or put away", () => {
-  assert.equal(RAIL_UNDER, 1000);
+  assert.equal(RAIL_UNDER, 920);
   assert.deepEqual([columnAs(NO_PIECES, WIDE), columnAs(NO_PIECES, TWO), columnAs(NO_PIECES, NARROW), columnAs(NO_PIECES, NARROW_TWO)], ["full", "rail", "rail", "rail"]);
   // Kept wide: beside two things it stays wide; a narrow desk has the rail all the same.
   const wide: Pieces = { ...NO_PIECES, wide: true };

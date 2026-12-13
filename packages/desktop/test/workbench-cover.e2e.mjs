@@ -23,13 +23,13 @@ import { chrome, throwawayWorld } from "./browser.mjs";
 
 const WORDS = {
   zh: {
-    sentence: "三月前拿到一个后端的 offer，能接着做自己想做的方向", name: "求职", folder: "目标/求职", bench: "工作台", jots: "速记", picture: "世界观",
+    sentence: "三月前拿到一个后端的 offer，能接着做自己想做的方向", name: "求职", folder: "目标/求职", bench: "工作台", deskRow: "桌上", jots: "速记", picture: "世界观",
     todos: ["改简历：把推荐系统那个项目写清楚，量化结果放在第一行", "刷 5 道滑动窗口", "约 B 公司的内推"], waits: "等 D 公司回信", who: "D 公司的招聘", senior: "学长",
     added: "整理面经：一致性哈希", jot: "二面问了一致性哈希，把虚拟节点那段补上。", door: "题库", noLinks: "还没有链接", notAddress: "这不是网址", none: "这件事还没有工作台",
     deskOf: "「求职」的工作台", toDesk: "去工作台", all: "全部", root: "目标", loose: "读书笔记",
   },
   en: {
-    sentence: "Land a backend offer by March, in a direction I want to keep working in", name: "Job search", folder: "Goals/Job search", bench: "Workbench", jots: "Quick notes", picture: "Big picture",
+    sentence: "Land a backend offer by March, in a direction I want to keep working in", name: "Job search", folder: "Goals/Job search", bench: "Workbench", deskRow: "On the desk", jots: "Quick notes", picture: "Big picture",
     todos: ["Rework the résumé: put the recommender project first, with its measured results in the opening line", "Five sliding-window problems", "Ask for a referral at Company B"], waits: "Hear back from Company D", who: "Company D's recruiter", senior: "A senior",
     added: "Write up the interview: consistent hashing", jot: "The second round asked about consistent hashing. Fill in the part on virtual nodes.", door: "Problems", noLinks: "No links yet", notAddress: "That is not a web address", none: "No workbench here yet",
     deskOf: "The workbench of “Job search”", toDesk: "Open the workbench", all: "All", root: "Goals", loose: "Reading notes",
@@ -212,11 +212,12 @@ for (const locale of ["zh", "en"]) {
       const names = async (selector) => (await page.locator(selector).allTextContents()).map((name) => name.trim());
       if (width > 900) {
         // Over the folder's pages: the way back to the folders and whose folder it is, said once (workbench.md §16.5);
-        // then the workbench, first among the rows.
+        // then the row that lays out what is out, first; the cover page itself is not listed among the pages.
         assert.deepEqual([await page.locator(".gl-fback").textContent(), await page.locator(".gl-fname b").textContent()], [w.all, w.name]);
         const tree = await names(".nt-side .nt-node-main .nt-name");
-        assert.equal(tree[0], w.bench, tree.join(", "));
-        assert.ok(tree.includes(w.picture) && tree.includes(w.jots) && tree.filter((name) => name === w.bench).length === 1, tree.join(", "));
+        // On a desk the first row clears the middle and lays out what is out: named as the row over the middle (§16.14).
+        assert.equal(tree[0], w.deskRow, tree.join(", "));
+        assert.ok(tree.includes(w.picture) && tree.includes(w.jots) && !tree.includes(w.bench), tree.join(", "));
       }
       // The notes list nothing of the folder: not in Recent, not in the tree. A page of the notes' own is there.
       await page.goto(`${base}/#p=note.list`);

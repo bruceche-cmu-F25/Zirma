@@ -1,6 +1,6 @@
-/** The place for long-term things is a folder for each (docs/design/workbench.md §3, §4.3, §7; W2). The goals page
- * opens on the folders, under no name of its own, on a desk that has the whole window (no sidebar beside it; the
- * top bar keeps the way to the other workspaces): each drawn as a folder in its colour (a blank tab at the left end
+/** The place for long-term things is a folder for each (docs/design/workbench.md §3, §4.3, §7, §16.14; W2). The goals
+ * page opens on the folders, under no name of its own, with the goals' sidebar beside them (workbench-side.e2e.mjs
+ * looks at it): each drawn as a folder in its colour (a blank tab at the left end
  * of its board; on its front its name and how many pages it holds; no paper showing; what it is for is said when the
  * pointer rests on it), the ones put down on a lower row, faded, and 「新的」 last, which
  * starts a folder from a template. A folder is dragged among the others to where it should stand, and stands there
@@ -26,14 +26,14 @@ import { chrome, throwawayWorld } from "./browser.mjs";
 
 const WORDS = {
   zh: {
-    root: "目标", bench: "工作台", jots: "速记", picture: "世界观", plan: "计划", now: "近况", all: "全部", restingLabel: "停下的", old: "架子",
+    root: "目标", bench: "工作台", deskRow: "桌上", jots: "速记", picture: "世界观", plan: "计划", now: "近况", all: "全部", restingLabel: "停下的", old: "架子",
     sentence: "三月前把 Hot 100 刷完，面试时中等题能手写出来", rest: "学日语", loose: "读书笔记", door: "题库", door2: "力扣题库", fresh: "新的事",
     templates: ["刷题备考", "求职", "空白"], pagesOf: [["世界观", "计划", "题目表"], ["世界观", "计划", "投递表", "简历"], []], table: "题目表",
     todos: ["刷 5 道滑动窗口", "复盘周赛第三题：为什么超时"], lastToday: "今天做过", paused: "停下", isMain: "主件",
     saveAs: "存成模板", history: "历史", mine: "我的摆法", shape: "清单 · 链接 · 速记", into: "放进一件事…", inThing: "在「LeetCode」里", put: "放进了「LeetCode」",
   },
   en: {
-    root: "Goals", bench: "Workbench", jots: "Quick notes", picture: "Big picture", plan: "Plan", now: "Now", all: "All", restingLabel: "Put down", old: "Shelf",
+    root: "Goals", bench: "Workbench", deskRow: "On the desk", jots: "Quick notes", picture: "Big picture", plan: "Plan", now: "Now", all: "All", restingLabel: "Put down", old: "Shelf",
     sentence: "Finish the Hot 100 by March and write a medium problem by hand in an interview", rest: "Japanese", loose: "Reading notes", door: "Problems site", door2: "The problem set", fresh: "Something new",
     templates: ["Exam prep", "Job search", "Blank"], pagesOf: [["Big picture", "Plan", "Problems"], ["Big picture", "Plan", "Applications", "Résumé"], []], table: "Problems",
     todos: ["Five sliding-window problems", "Go over contest problem three: why it timed out"], lastToday: "Worked on today", paused: "Put down", isMain: "Main",
@@ -179,15 +179,13 @@ for (const locale of ["zh", "en"]) {
       assert.ok(await tall(".gl-folder-new") < await tall(`${upper} .gl-folder`) - 20, "the place for a new one is lighter than a folder");
       // The page has no name of its own for them: the old word is nowhere on it.
       assert.equal(await page.getByText(w.old, { exact: true }).count(), 0);
-      // The folders have the whole window: no sidebar beside them, and nothing to fold; the top bar still leads to
-      // the other workspaces.
+      // The goals' sidebar is beside the folders, as it is beside an open folder (§16.14): the frame stays the same
+      // on the way in, and the top bar keeps its button to fold it.
       const sidebar = () => page.locator(".sidebar[data-visible]").count();
       if (wide) {
-        assert.equal(await sidebar(), 0);
-        assert.equal(await page.locator(".topbar-lead .mode-switch").count(), 1);
-        assert.equal(await page.locator(".topbar-lead > .icon-btn").count(), 0);
-        const desk = await page.locator(".goals").boundingBox();
-        assert.ok(desk.x === 0 && Math.abs(desk.width - width) <= 1, JSON.stringify(desk));
+        assert.equal(await sidebar(), 1);
+        assert.equal(await page.locator(".side-host > .gl-side").count(), 1);
+        assert.equal(await page.locator(".topbar-lead > .icon-btn").count(), 1);
       }
       assert.deepEqual(await untidy(page), TIDY);
 
@@ -254,12 +252,13 @@ for (const locale of ["zh", "en"]) {
       assert.equal(await page.locator(wide ? ".dk" : ".gl-objb").getAttribute("data-k"), await page.locator(".gl-fhead").getAttribute("data-k"));
       assert.equal(await page.locator(".gl-objb").count(), wide ? 0 : 1);
       if (wide) {
-        // Open, the folder has its pages beside it: the sidebar is back, and its button with it.
+        // Open, the sidebar has gone into the folder: its pages, and no longer the things.
         assert.equal(await sidebar(), 1);
-        assert.equal(await page.locator(".topbar-lead > .icon-btn").count(), 1);
+        assert.equal(await page.locator(".side-host > .gl-side").count(), 0);
         assert.deepEqual([await page.locator(".gl-fback").textContent(), await page.locator(".gl-fname b").textContent()], [w.all, "LeetCode"]);
         const tree = await names(".nt-side .nt-node-main .nt-name");
-        assert.equal(tree[0], w.bench, tree.join(", "));
+        // On a desk the first row clears the middle and lays out what is out: named as the row over the middle (§16.14).
+        assert.equal(tree[0], w.deskRow, tree.join(", "));
         assert.deepEqual(tree.slice(1).sort(), [w.picture, w.plan, w.table, w.now, locale === "zh" ? "目标" : "Goal"].sort());
         await page.locator(".nt-side .nt-node-main", { hasText: w.plan }).click();
       } else await page.goto(`${base}/#p=goal.home&item=${thing}/p/${encodeURIComponent(w.plan)}`);
@@ -269,7 +268,7 @@ for (const locale of ["zh", "en"]) {
       assert.equal(await page.locator(".nt-title").inputValue(), w.plan);
       assert.deepEqual(address(), ["goal.home", `${thing}/p/${w.plan}`]);
       assert.deepEqual(await untidy(page), TIDY);
-      if (wide) await page.locator(".nt-side .nt-node-main", { hasText: w.bench }).first().click();
+      if (wide) await page.locator(".nt-side .nt-node-main", { hasText: w.deskRow }).first().click();
       else await page.locator(".nt-crumb button").first().click();
       await page.locator(".nt-doc[data-bench] .bw-todo").first().waitFor();
       assert.deepEqual(address(), ["goal.home", thing]);
@@ -288,7 +287,7 @@ for (const locale of ["zh", "en"]) {
         assert.deepEqual(await page.evaluate(() => window.moved), ["open", "close"]);
         assert.equal(await page.locator(".gl-folder[data-moving]").count(), 0);
         assert.deepEqual(address(), ["goal.home", null]);
-        assert.equal(await sidebar(), 0);
+        assert.equal(await page.locator(".side-host > .gl-side").count(), 1, "back out: the things again");
       } else await page.goto(`${base}/#p=goal.home`);
       await page.locator("[data-resting] .gl-folder-name", { hasText: "LeetCode" }).waitFor();
       assert.match(file(`${folder}/${locale === "zh" ? "目标" : "Goal"}`), /^state: paused$/m);

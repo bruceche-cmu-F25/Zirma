@@ -226,7 +226,9 @@ export function NotesSide({ pages, yours, kept, at, open, marked, fresh, deleted
       </div> : <>
         <div className="nt-node" data-current={(desk ? desk.laidOut : !at) || undefined}>
           <span className="nt-tw-space" />
-          <button type="button" className="nt-node-main" onClick={() => onOpen(null)}><Icon name={scope ? "desk" : "clock"} /><span className="nt-name">{t(scope ? "goals.view.desk" : "notes.recent")}</span>
+          {/* On a desk this row clears the middle and lays out what is out, so it is named as the row over the middle
+              is (workbench.md §16.14); in a folder with no desk (a phone) it opens the workbench page. */}
+          <button type="button" className="nt-node-main" onClick={() => onOpen(null)}><Icon name={scope ? "desk" : "clock"} /><span className="nt-name">{t(desk ? "desk.out" : scope ? "goals.view.desk" : "notes.recent")}</span>
             {/* How many things are out on the desk. */}
             {desk && desk.out > 0 && <span className="nt-count" title={t("desk.outN", { n: desk.out })}>{desk.out}</span>}</button>
         </div>

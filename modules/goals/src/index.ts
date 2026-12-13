@@ -12,7 +12,7 @@
  * The module holds no goal of its own: every goal, its words, its deadline and its steps are the user's. */
 import { defineModule, defineOp, defineQuery, defineTool, PartError, Type, userLocale, type World, type ZirmaModule } from "@zirma/module-kit";
 import type { NotesPages } from "@zirma/module-notes";
-import { createGoal, ensurePage, goalDetail, GoalError, indexGoals, LibraryError, listGoals, MIGRATIONS, placeGoals, removeGoal, restoreGoal, saveTemplate, setStep, shelfLines, updateGoal, type Lang } from "./domain.ts";
+import { createGoal, ensurePage, goalDetail, GoalError, indexGoals, LibraryError, listGoals, MIGRATIONS, placeGoals, recentPages, removeGoal, restoreGoal, saveTemplate, setStep, shelfLines, updateGoal, type Lang } from "./domain.ts";
 import { deskOf, formatDesk, type GoalLinks } from "./desk.ts";
 import { attachPart, detachPart, findGoal, formatHands, handsOf, type GoalTodos } from "./hands.ts";
 import { setTemplates, TEMPLATE_NAME_CHARS, templates, TEMPLATES_MAX } from "./templates.ts";
@@ -21,7 +21,7 @@ import { GOAL_HUES, GOAL_STATES, type GoalsSnapshot } from "./types.ts";
 
 export * from "./types.ts";
 export * from "./format.ts";
-export { createGoal, goalDetail, indexGoals, listGoals, nameFrom, removeGoal, restoreGoal, saveTemplate, setStep, shelfLines, starterBench, updateGoal, GoalError } from "./domain.ts";
+export { createGoal, goalDetail, indexGoals, listGoals, nameFrom, recentPages, RECENT_MAX, removeGoal, restoreGoal, saveTemplate, setStep, shelfLines, starterBench, updateGoal, GoalError } from "./domain.ts";
 export { sampleTemplates, setTemplates, templateOfBench, templates, withTemplate, TEMPLATE_NAME_CHARS, TEMPLATES_MAX } from "./templates.ts";
 export { attachPart, detachPart, findGoal, handsOf, type GoalTodos, type TodoLike } from "./hands.ts";
 export { atDesk, deskOf, formatDesk, DESK_PAGES, type DeskPiece, type GoalDesk, type GoalLinks, type LinkLike } from "./desk.ts";
@@ -205,6 +205,12 @@ export function createGoalsModule(options: GoalsOptions): ZirmaModule {
         name: "goal.shelf",
         input: Type.Object({}),
         run: (world) => shelfLines(world, options.notes),
+      }),
+      defineQuery({
+        // The pages lately written in, across the things' folders, newest first: 「最近」 in the goals' sidebar.
+        name: "goal.recent",
+        input: Type.Object({}),
+        run: (world) => recentPages(world, options.notes),
       }),
     ],
     guidance: [

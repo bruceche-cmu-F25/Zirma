@@ -7,7 +7,7 @@ import { type Library, LibraryError, type NotesPages, safeName } from "@zirma/mo
 import { BENCH_NAMES, benchText, newWidget, parsePage, setProperty } from "@zirma/module-notes/markdown";
 import { freeStepId, isDate, readGoal, readOutline, withStepId, writeGoal, type Outline } from "./format.ts";
 import { setTemplates, templateOfBench, templates, TEMPLATES_MIGRATIONS, withTemplate } from "./templates.ts";
-import { GOAL_HUES, GOAL_STATES, type GoalDetail, type GoalHue, type GoalPages, type GoalShelfLine, type GoalStage, type GoalState, type GoalSummary, type GoalTemplates } from "./types.ts";
+import { GOAL_HUES, GOAL_STATES, type GoalDetail, type GoalHue, type GoalPages, type GoalRecent, type GoalShelfLine, type GoalStage, type GoalState, type GoalSummary, type GoalTemplates } from "./types.ts";
 
 export const MIGRATIONS: Migration[] = [{
   id: "goal:1",
@@ -441,6 +441,22 @@ export function shelfLines(world: World, notes: NotesPages): Record<string, Goal
     lines[goal.id] = { last: (stopped && changed.get(stopped)) || null };
   }
   return lines;
+}
+
+/** How many pages 「最近」 lists. */
+export const RECENT_MAX = 6;
+
+/** The pages most lately changed in the things' folders (docs/design/workbench.md §16.14 「最近」), newest first, each
+ * with the thing it is in: the way back to what the user was writing in, whichever thing it was. A thing's own file,
+ * its cover and the note Zirma keeps in it are left out: they are about the work, not the work. */
+export function recentPages(world: World, notes: NotesPages, most = RECENT_MAX): GoalRecent[] {
+  const goals = listGoals(world);
+  const own = new Set(goals.flatMap((goal) => (["goal", "bench", "now"] as const).flatMap((kind) => pageIds(goal.folder, kind))));
+  return notes.pages(world).flatMap((page) => {
+    if (!page.file || own.has(page.id)) return [];
+    const goal = goals.find((one) => page.id.startsWith(`${one.folder}/`));
+    return goal ? [{ goal: goal.id, page: page.id, mtime: page.mtime }] : [];
+  }).sort((a, b) => b.mtime - a.mtime).slice(0, most);
 }
 
 /** A goal's bench kept as a template (docs/design/workbench.md §7): how it is laid out, with an empty big picture

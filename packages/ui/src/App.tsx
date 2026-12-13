@@ -109,7 +109,7 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
   const pages = usePages(state, arrangement.revealPage);
   const { route, current, goPage, goTo, showItem } = pages;
   const selected = route.selected;
-  const frame = useFrame(arrangement, current, route.item);
+  const frame = useFrame(arrangement, current);
   const { bare, solo, panelMode, navMode, navVisible, pageSide, toggleNav } = frame;
   const panelMotion = usePanelMotion(panelMode, current?.key);
   // On a phone the sidebar is a sheet that slides in and back out: while it goes it is still drawn.
@@ -178,7 +178,7 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
   const commands: FindCommand[] = [
     { id: "new", label: t("cmd.new"), icon: "plus", run: () => chats.openInChats(null) },
     { id: "zirma", label: t(panelMode === "closed" ? "cmd.openZirma" : "cmd.closeZirma"), icon: "panel", hint: `${MOD}.`, run: arrangement.toggleZirma },
-    ...(phone || frame.whole ? [] : [{ id: "nav", label: t(navMode === "full" ? "cmd.foldNav" : "cmd.unfoldNav"), icon: "rail" as const, hint: `${MOD}\\`, run: toggleNav }]),
+    ...(phone ? [] : [{ id: "nav", label: t(navMode === "full" ? "cmd.foldNav" : "cmd.unfoldNav"), icon: "rail" as const, hint: `${MOD}\\`, run: toggleNav }]),
     { id: "language", label: t("cmd.language"), icon: "chat", run: () => switchLanguage() },
     getScheme() === "dark"
       ? { id: "scheme", label: t("scheme.to.light"), icon: "sun" as const, run: () => setAppearance("light") }
@@ -227,7 +227,7 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
         onTransitionEnd={panelMotion.onTransitionEnd}>
         {greet && <Welcome name={name!} onDone={opening.endGreeting} />}
         {firstRun && <FirstRun state={state} name={name} saveName={opening.saveName} place={{ phone, show: opening.showStop }} onDone={opening.endFirstRun} />}
-        {!phone && <Topbar pageHistory={pageHistory} navOpen={navMode === "full"} onNav={frame.whole ? undefined : toggleNav} mode={pages.mode} modes={pages.modes} onMode={pages.modes.length > 1 ? pages.switchMode : undefined} onLanguage={switchLanguage}
+        {!phone && <Topbar pageHistory={pageHistory} navOpen={navMode === "full"} onNav={toggleNav} mode={pages.mode} modes={pages.modes} onMode={pages.modes.length > 1 ? pages.switchMode : undefined} onLanguage={switchLanguage}
           heading={current ? { title: current.title, icon: current.icon, k: current.k, summary: bare ? undefined : current.topline?.(state) ?? current.summary?.(state.modules[moduleOf(current)], state, route.item) } : undefined}
           system={pages.all.filter((page) => page.group === "system")} page={current?.key ?? ""} onPage={goPage} />}
         <div className="sidebar" data-visible={navDrawn || undefined} data-leaving={navLeaving || undefined} inert={navLeaving || undefined}>
