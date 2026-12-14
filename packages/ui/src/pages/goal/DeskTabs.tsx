@@ -40,18 +40,23 @@ export function inBar(row: readonly string[], up: ReadonlySet<string>, room: num
   return row.filter((page) => up.has(page) || left-- > 0);
 }
 
-/** A conversation's name on the desk: its first question, as asked; while no turn of it is known, 「和 Zirma 说」. */
-export function talkTitle(id: string, runs: readonly Run[] | undefined): string {
+/** A conversation's name on the desk: its title as the list of conversations has it (its first question, until it is
+ * given a better one), as in 「N 段对话」; before the list has it, its first question as asked; while neither is known,
+ * 「和 Zirma 说」. */
+export function talkTitle(id: string, conversations: readonly { id: string; title: string }[] | undefined, runs: readonly Run[] | undefined): string {
+  const titled = conversations?.find((one) => one.id === id)?.title.replace(/\s+/g, " ").trim();
+  if (titled) return titled;
   let first: Run | undefined;
   for (const run of runs ?? []) if (run.conversationId === id && (!first || run.createdAt < first.createdAt)) first = run;
   const asked = first?.goal.replace(/\s+/g, " ").trim();
   return asked || t("desk.talk");
 }
 
-/** A thing's name on its tab: a web page by its title as last seen (or its site), a conversation by its first
- * question, a page by its title. */
-function nameOf(page: string, known: NotePage | undefined, web: OnDesk["web"], talkName: (id: string) => string): string {
-  if (isWeb(page)) return web?.[page]?.title || hostOf(page);
+/** A thing out on the desk by its name, wherever it is said (its tab, the overview's 「接着」, what a conversation is
+ * about): a web page by its title as last seen, else the site it is at now; a conversation by its title (`talkName`);
+ * a page by its title, else the last part of its path. */
+export function nameOf(page: string, known: NotePage | undefined, web: OnDesk["web"], talkName: (id: string) => string): string {
+  if (isWeb(page)) return web?.[page]?.title || hostOf(web?.[page]?.url ?? page);
   const talk = talkOf(page);
   if (talk) return talkName(talk);
   return known?.title ?? page.slice(page.lastIndexOf("/") + 1);

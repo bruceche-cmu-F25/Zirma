@@ -144,7 +144,10 @@
    strip, shell/browserPlace.ts). */
 .dk-sheet { flex-direction: column; }
 .dk-sheet > .notes { flex: 1 1 0; min-width: 0; }
+/* Every sheet keeps its foot in the page, empty but where the bar is: moved from one sheet to another, the bar leaves
+   a foot still there, so it takes its cursor along (App.tsx). */
 .dk-ask { flex: none; border-top: 1px solid var(--line-soft); }
+.dk-ask:empty { display: none; }
 .dk-ask .ask { width: auto; margin: 8px 10px 10px; }
 .dk-ask .ask::before { display: none; }
 .page[data-held] .dk-ask .ask-form:not(:focus-within), .dk-ask .ask-form:not(:focus-within) { border-color: var(--line); box-shadow: none; }

@@ -212,6 +212,8 @@ for (const locale of ["zh", "en"]) {
       assert.equal(await talkSheet.getAttribute("data-use"), "true");
       assert.equal((await talkSheet.locator(".dk-talk-name small").textContent()).trim(), w.about);
       assert.equal(await footField(page, ".dk-sheet.dk-talk").getAttribute("placeholder"), w.hintMore);
+      // The bar moved with its cursor: the next words go straight on.
+      await until(() => footField(page, ".dk-sheet.dk-talk").evaluate((el) => el === document.activeElement), "the cursor came along to the conversation's foot");
       assert.equal(await page.locator(".dk-sheet:not(.dk-talk)").count(), 1, "the page stays out");
       // Beside it while the desk has room for two (OpenDesk.tsx ONE_UNDER); else the conversation alone.
       const room = await page.locator(".dk").evaluate((el) => el.getBoundingClientRect().width);
@@ -244,10 +246,22 @@ for (const locale of ["zh", "en"]) {
       await page.locator("#page-talks").getByText(w.askPage).waitFor();
       assert.deepEqual(await untidy(page), TIDY, "folded");
       await shot("folded");
-      // Its tab brings it back, in use.
+      // Its tab brings it back, in use, beside the page it was asked about.
       await page.locator(".topbar .dk-tab[data-talk] .dk-tab-main").click();
       await talkSheet.locator(".conversation").getByText(w.askMore).waitFor();
       assert.equal(await talkSheet.getAttribute("data-use"), "true");
+      assert.equal(await page.locator(".dk-sheet:not(.dk-talk)").count(), 1, "the page it was about comes back with it");
+      await until(async () => (await item()) === `${thing}/t/${third.thread}`, "the address names the conversation again");
+      // Left with the conversation in use, the overview's 「接着」 names it by its title, with its icon.
+      if ((await page.locator(".dk-chip").count()) && !(await page.locator(".notes[data-drawer]").count())) await page.locator(".dk-chip").click();
+      await page.locator(".gl-place").first().click();
+      await until(async () => ((await page.locator(".ov-next-at span").textContent()) ?? "").trim() === w.askPage, "「接着」 names the conversation");
+      assert.equal(await page.locator(".ov-next-at svg").count(), 1);
+      // Where the side was a drawer, it folds away as the overview comes: measured once it has.
+      await until(async () => !(await page.locator(".notes[data-drawer]").count()), "the drawer folded away");
+      await page.waitForTimeout(400);
+      assert.deepEqual(await untidy(page), TIDY, "the overview, the conversation to go back to");
+      await shot("next-talk");
       assert.deepEqual(broke, []);
     });
   }

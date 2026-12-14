@@ -16,7 +16,7 @@ import type { PageLine, Scope } from "../../shell/about.ts";
 import { Icon } from "../../shell/icons.tsx";
 import { Pop } from "../../shell/Pop.tsx";
 import { Select } from "../../shell/Select.tsx";
-import { useTell } from "../../shell/Tell.tsx";
+import { useTell, type Tell } from "../../shell/Tell.tsx";
 import type { NotesAddresses } from "./addresses.ts";
 import { count } from "./Tidy.tsx";
 
@@ -26,6 +26,19 @@ const MOST = 200;
 /** What 规整 is about on this page: pages picked for the next question, before their first question
  * (`conversation` null), or the open conversation's own scope. */
 export interface Active { scope: Scope; name: string; parent: string | null; conversation: string | null }
+
+/** 「记进笔记」 (notes-study.md 5.3): a conversation saved as a new page of the user's, the run that writes it started;
+ * `done` hears which. A refusal is said in the bottom line; a failure there too, with a way to ask again. Saved from
+ * the notes' own list, and from a conversation on a goal's desk (TalkSheet.tsx). */
+export async function saveTalk(notes: NotesAddresses, tell: Tell, body: { library: string; conversation: string; pages: string[]; title: string; parent: string | null; ask: string; into?: string }, done: (id: string) => void): Promise<void> {
+  const { ask, into, ...rest } = body;
+  const go = async () => {
+    const answer = await notes.connectSave({ ...rest, ...(ask.trim() ? { ask: ask.trim() } : {}), ...(into ? { into } : {}) });
+    if (!answer.ok) { tell.say({ text: t(`notes.connect.refused.${answer.reason}`) }); return; }
+    done(answer.id);
+  };
+  await go().catch((error: unknown) => tell.failed(error, { retry: () => void go() }));
+}
 
 /** The name a set of pages goes by, and where a page saved from them goes by default: the deepest page all of them are
  * or are under (one of them, or the page above them); for one page, that page and the page above it; with nothing in
@@ -121,14 +134,7 @@ export function useConnect({ pages, line, library, notes, connects, at, onOpen }
 
   const save = useCallback(async (input: { title: string; parent: string | null; ask: string; into?: string }) => {
     if (!active?.conversation || !library) return;
-    const conversation = active.conversation, scope = active.scope;
-    const go = async () => {
-      const answer = await notes.connectSave({ library, conversation, pages: scope.pages, title: input.title, parent: input.parent, ...(input.ask.trim() ? { ask: input.ask.trim() } : {}), ...(input.into ? { into: input.into } : {}) });
-      if (!answer.ok) { tell.say({ text: t(`notes.connect.refused.${answer.reason}`) }); return; }
-      setSaving(false);
-      setMine(answer.id);
-    };
-    await go().catch((error: unknown) => tell.failed(error, { retry: () => void go() }));
+    await saveTalk(notes, tell, { library, conversation: active.conversation, pages: active.scope.pages, ...input }, (id) => { setSaving(false); setMine(id); });
   }, [active, library, notes, tell]);
 
   const state = connects.find((one) => one.id === mine) ?? null;

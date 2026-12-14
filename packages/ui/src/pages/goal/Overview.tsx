@@ -10,9 +10,10 @@
  *
  * Nothing here is kept or asked of a model: 「接着」 reads what is out on the desk as this device keeps it
  * (onDesk.ts), and the cards are the cover's. */
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import type { PageTalk } from "../../shell/pageTalks.ts";
 import { ago } from "../../shell/talkTime.ts";
+import { useMenu } from "../../shell/useMenu.ts";
 import type { GoalSummary } from "@zirma/module-goals/types";
 import type { NotePage } from "@zirma/module-notes/types";
 import { t } from "../../i18n/index.ts";
@@ -24,7 +25,8 @@ import { useWidgetWorld } from "../note/widgets/world.ts";
 import { snapshotOf } from "../../modules.ts";
 import { localDate } from "../../time.ts";
 import { daysLeft } from "./benchHands.ts";
-import { beside, inUse, isWeb, type OnDesk } from "./onDesk.ts";
+import { nameOf } from "./DeskTabs.tsx";
+import { beside, inUse, isTalk, isWeb, type OnDesk } from "./onDesk.ts";
 import { Progress } from "./Progress.tsx";
 import "./overview.css";
 
@@ -39,13 +41,15 @@ export interface OverviewHands {
 /** The conversations about the thing as a whole, and the one open at the overview's right. */
 export interface OverviewTalks { list: readonly PageTalk[]; current: string | null; open(id: string): void }
 
-export function Overview({ thing, line, desk, titles, status, onResume, talks, cards }: {
+export function Overview({ thing, line, desk, titles, talkName, status, onResume, talks, cards }: {
   thing: GoalSummary;
   /** What the thing is for, with its deadline: the user's sentence; empty while they have not said. */
   line: string;
   /** What is out on the desk, as this device keeps it. */
   desk: OnDesk;
   titles: ReadonlyMap<string, NotePage>;
+  /** A conversation's name, for one left in use on the desk. */
+  talkName(id: string): string;
   /** What a talk about several pages is doing (the side's `status`), said over the page. */
   status: ReactNode;
   /** To the desk, as it was left. */
@@ -76,7 +80,7 @@ export function Overview({ thing, line, desk, titles, status, onResume, talks, c
             </span>
           </header>
           <div className="ov-top">
-            <Next desk={desk} titles={titles} onResume={onResume} />
+            <Next desk={desk} titles={titles} talkName={talkName} onResume={onResume} />
             <Progress goal={thing} />
           </div>
           {cards({ arrange, over })}
@@ -89,25 +93,16 @@ export function Overview({ thing, line, desk, titles, status, onResume, talks, c
 /** 「N 段对话」 and the list it opens, newest first: one picked opens at the overview's right. A press elsewhere or Esc
  * shuts the list. */
 function Talks({ talks }: { talks: OverviewTalks }) {
-  const [open, setOpen] = useState(false);
-  const at = useRef<HTMLSpanElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const away = (down: PointerEvent) => { if (!at.current?.contains(down.target as Node)) setOpen(false); };
-    const pressed = (press: KeyboardEvent) => { if (press.key === "Escape") setOpen(false); };
-    document.addEventListener("pointerdown", away);
-    document.addEventListener("keydown", pressed);
-    return () => { document.removeEventListener("pointerdown", away); document.removeEventListener("keydown", pressed); };
-  }, [open]);
+  const { open, at, toggle, shut } = useMenu();
   return (
     <span className="nt-menu-wrap ov-talks" ref={at}>
-      <button type="button" className="chip ov-talks-btn" aria-expanded={open} onClick={() => setOpen((was) => !was)} title={t("ov.talks.what")}>
+      <button type="button" className="chip ov-talks-btn" aria-expanded={open} onClick={toggle} title={t("ov.talks.what")}>
         <Icon name="chat" /><span>{t("ov.talks", { n: talks.list.length })}</span>
       </button>
       {open && (
         <div className="nt-menu ov-talks-menu" role="menu" aria-label={t("ov.talks.what")}>
           {talks.list.map((one) => (
-            <button type="button" role="menuitem" key={one.id} aria-current={one.id === talks.current || undefined} onClick={() => { setOpen(false); talks.open(one.id); }}>
+            <button type="button" role="menuitem" key={one.id} aria-current={one.id === talks.current || undefined} onClick={() => { shut(); talks.open(one.id); }}>
               <span>{one.title || t("desk.talk")}</span><small>{ago(one.updatedAt)}</small>
             </button>
           ))}
@@ -120,9 +115,9 @@ function Talks({ talks }: { talks: OverviewTalks }) {
 /** 「接着」: what was in use on the desk when it was left, what stood beside it and when it was last written in, and
  * the way back to it. With nothing in the desk's middle it says how many things are out there; with nothing out at
  * all, how a page comes to the desk. */
-function Next({ desk, titles, onResume }: { desk: OnDesk; titles: ReadonlyMap<string, NotePage>; onResume(): void }) {
+function Next({ desk, titles, talkName, onResume }: { desk: OnDesk; titles: ReadonlyMap<string, NotePage>; talkName(id: string): string; onResume(): void }) {
   const used = inUse(desk), next = beside(desk);
-  const name = (thing: string) => (isWeb(thing) ? desk.web?.[thing]?.title || hostOf(desk.web?.[thing]?.url ?? thing) : titles.get(thing)?.title ?? thing.slice(thing.lastIndexOf("/") + 1));
+  const name = (thing: string) => nameOf(thing, titles.get(thing), desk.web, talkName);
   const label = <p className="ov-label"><Icon name="play" />{t("ov.next")}</p>;
   if (!used) {
     return (
@@ -134,14 +129,14 @@ function Next({ desk, titles, onResume }: { desk: OnDesk; titles: ReadonlyMap<st
       </section>
     );
   }
-  const page = isWeb(used) ? undefined : titles.get(used);
+  const page = isWeb(used) || isTalk(used) ? undefined : titles.get(used);
   const when = page && dayOf(page.mtime);
   const meta = [when && (when.day === "today" ? t("ov.today", { at: when.at }) : when.at), next && t("ov.next.beside", { title: name(next) })].filter(Boolean).join(" · ");
   return (
     <section className="ov-card ov-next" aria-label={t("ov.next")}>
       {label}
       <p className="ov-next-at">
-        {isWeb(used) ? <Icon name="globe" /> : <PageGlyph name={page?.icon} size={18} />}
+        {isWeb(used) ? <Icon name="globe" /> : isTalk(used) ? <Icon name="chat" /> : <PageGlyph name={page?.icon} size={18} />}
         <span>{name(used)}</span>
       </p>
       {isWeb(used) ? <p className="ov-next-sub">{hostOf(desk.web?.[used]?.url ?? used)}</p> : page?.first ? <p className="ov-next-sub">{page.first}</p> : null}

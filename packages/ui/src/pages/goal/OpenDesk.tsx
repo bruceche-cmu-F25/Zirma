@@ -27,6 +27,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { siteOf, type GoalSummary } from "@zirma/module-goals/types";
+import type { Conversation } from "@zirma/protocol";
 import type { NotePage, NotesSnapshot } from "@zirma/module-notes/types";
 import { t } from "../../i18n/index.ts";
 import { desktop } from "../../desktop.ts";
@@ -42,10 +43,10 @@ import { dayOf } from "../note/notesModel.ts";
 import { useWidgetWorld, WidgetWorldContext, type WidgetWorld } from "../note/widgets/world.ts";
 import { Overview, type OverviewHands } from "./Overview.tsx";
 import {
-  arrived, asked, browsed, folded, forgot, goesOnAt, inUse, isTalk, isWeb, keepDesk, laidOut, movedTo, readDesk, setAside, stillThere, talkOf, talkOn, toBeside,
+  arrived, asked, browsed, folded, forgot, fromOverview, goesOnAt, inUse, isTalk, isWeb, keepDesk, laidOut, movedTo, readDesk, setAside, stillThere, talkOf, talkOn, toBeside,
   toMiddle, toSide, turnTo, using, webAt, type OnDesk, type Sheet,
 } from "./onDesk.ts";
-import { DeskTabs, DRAG_TALK, DRAG_WEB, dragThing, talkTitle } from "./DeskTabs.tsx";
+import { DeskTabs, DRAG_TALK, DRAG_WEB, dragThing, nameOf, talkTitle } from "./DeskTabs.tsx";
 import { TalkSheet, type DeskTalk, type KeepTalk } from "./TalkSheet.tsx";
 import { WebEye } from "./WebEye.tsx";
 import { WebSheet } from "./WebSheet.tsx";
@@ -67,10 +68,10 @@ const bare = (item: string) => { const hash = item.indexOf("#"); return hash ===
 type Change = (desk: OnDesk) => OnDesk;
 type Words = string | { heading: string };
 
-export function OpenDesk({ thing, line: sentence, where, notes, covers, hidden, side, bar, go, head, cards, reads, setReads, talk, forNotes }: {
+export function OpenDesk({ thing, sentence, where, notes, covers, hidden, side, bar, go, head, cards, reads, setReads, talk, conversations, forNotes }: {
   thing: GoalSummary;
   /** What the thing is for, with its deadline, for its overview: empty while the user has not said. */
-  line: string;
+  sentence: string;
   /** What the address names: the overview, or the desk with the page in use, or none. */
   where: ThingPlace;
   notes: NotesSnapshot | undefined;
@@ -93,6 +94,8 @@ export function OpenDesk({ thing, line: sentence, where, notes, covers, hidden, 
   setReads(next: string[]): void;
   /** What a conversation on the desk or the overview is drawn with. */
   talk: DeskTalk;
+  /** Every conversation, for the name of the desk's on its tab. */
+  conversations: readonly Conversation[] | undefined;
   forNotes: ForNotes;
 }) {
   const named = where.web ?? where.talk ?? deskPage(thing, where);
@@ -105,8 +108,8 @@ export function OpenDesk({ thing, line: sentence, where, notes, covers, hidden, 
   const seen = over ? null : named;
   const [had, setHad] = useState<string | null>(seen);
   if (had !== seen) { setHad(seen); if (!over) setDesk((was) => arrived(was, named)); }
-  const now = useRef({ desk, named, over });
-  now.current = { desk, named, over };
+  const now = useRef({ desk, named, over, thing: thing.id });
+  now.current = { desk, named, over, thing: thing.id };
   // The words a link pointed at (its heading), for the sheet its page opens in: brought into view once, then let go.
   const [flash, setFlash] = useState<{ page: string; words: Words } | null>(null);
   useEffect(() => {
@@ -189,19 +192,19 @@ export function OpenDesk({ thing, line: sentence, where, notes, covers, hidden, 
     else if (!now.current.over) apply(laidOut);
   }, [go, apply]);
 
-  /** Opened from the work: a link in a page, a card of the overview. It goes on the desk, beside what is in use. The
-   * thing's own cover is its overview. */
+  /** Opened from the work: a link in a page, a card of the overview. It goes on the desk, beside what is in use; from
+   * the overview it is then the one in use (`fromOverview`). The thing's own cover is its overview. */
   const openBeside = useCallback((page: string, words?: Words) => {
     const id = bare(page);
     if (covers.has(id)) { if (id.startsWith(`${thing.folder}/`)) go(PAGE, thing.id); else go("note.list", id); return; }
     setFlash(words ? { page: id, words } : null);
-    apply((was) => toBeside(was, id), true);
+    apply((was) => (now.current.over ? fromOverview : toBeside)(was, id), true);
   }, [apply, covers, go, thing.folder, thing.id]);
   /** A link pressed on a card, where the app's browser pane is: its page opens on the desk beside the work, where the
    * link leads (not where it was browsed to before). Elsewhere the link goes to the user's browser. */
   const openWeb = useCallback((url: string, name?: string) => {
     if (!desktop?.browser || !isWeb(url)) return false;
-    apply((was) => toBeside(browsed(forgot(was, url), url, url, name ?? ""), url), true);
+    apply((was) => (now.current.over ? fromOverview : toBeside)(browsed(forgot(was, url), url, url, name ?? ""), url), true);
     return true;
   }, [apply]);
   const outer = useWidgetWorld();
@@ -251,21 +254,31 @@ export function OpenDesk({ thing, line: sentence, where, notes, covers, hidden, 
   useEffect(() => placeAsk?.({ slot, hint, extra: eye }), [placeAsk, slot, hint, eye]);
   const holdTalks = line?.holdTalks;
   const goesOn = over ? overTalk : goesOnAt(desk);
-  const holding = over ? overTalk : talkOn(desk)?.id ?? null;
+  // Only a conversation in sight is held, so its answers come with no card: folded into its tab, or the half of the
+  // middle not shown on a narrow desk, its answers come as they would elsewhere.
+  const inSight = !over && desk.mid.some((one, at) => isTalk(one.page) && (width > ONE_UNDER || at === desk.use));
+  const holding = over ? overTalk : inSight ? talkOn(desk)?.id ?? null : null;
+  // An answer to where a question went comes after it was sent: by then the user may have left this desk.
+  const gone = useRef(false);
+  useEffect(() => { gone.current = false; return () => { gone.current = true; }; }, []);
+  const ofThing = thing.id;
   useEffect(() => holdTalks?.({
     goesOn, holding,
-    take: (id) => { if (now.current.over) setOverTalk(id); else apply((was) => asked(was, id)); },
-  }), [holdTalks, goesOn, holding, apply]);
-  /** A thing out on the desk by its name: a page by its title, a web page by its title as last seen or its site. */
-  const nameOf = useCallback((thing: string) => (isWeb(thing) ? desk.web?.[thing]?.title || hostOf(webAt(desk, thing)) : titles.get(thing)?.title ?? thing.slice(thing.lastIndexOf("/") + 1)), [desk, titles]);
+    take: (id) => {
+      if (gone.current || now.current.thing !== ofThing) return;
+      if (now.current.over) setOverTalk(id); else apply((was) => asked(was, id));
+    },
+  }), [holdTalks, goesOn, holding, apply, ofThing]);
+  const talkName = useCallback((id: string) => talkTitle(id, conversations, forNotes.runs), [conversations, forNotes.runs]);
+  const titleOf = useCallback((one: string) => nameOf(one, titles.get(one), desk.web, talkName), [desk.web, titles, talkName]);
   const library = notes?.library.id;
   const yours = useMemo(() => (pages ?? []).filter((one) => one.file !== false && !one.zirma), [pages]);
   const coverId = useMemo(() => pages?.find((one) => one.file && one.parent === thing.folder && covers.has(one.id))?.id ?? null, [pages, thing.folder, covers]);
   /** Where 「记进笔记」 saves a conversation: as a page of the folder, read with what it was about (a page), else the
    * folder's cover. Nowhere while there is neither. */
   const keepOf = (about: string | null): KeepTalk | null => {
-    const reads = about && !isWeb(about) && !isTalk(about) && titles.has(about) ? [about] : coverId ? [coverId] : [];
-    return library && reads.length ? { library, pages: yours, reads, name: about && !isWeb(about) ? nameOf(about) : thing.name, parent: thing.folder } : null;
+    const read = about && !isWeb(about) && !isTalk(about) && titles.has(about) ? [about] : coverId ? [coverId] : [];
+    return library && read.length ? { library, pages: yours, reads: read, name: about && !isWeb(about) ? titleOf(about) : thing.name, parent: thing.folder } : null;
   };
   /** Under the side's search, above the folder's pages: its two places, the one shown lit. The desk says how many
    * things are out on it. Where the side is a drawer, it folds away as it goes. */
@@ -285,7 +298,7 @@ export function OpenDesk({ thing, line: sentence, where, notes, covers, hidden, 
     ? (
       <WidgetWorldContext value={world}>
         <div className="ov-pair" data-talk={overTalk ? "" : undefined}>
-          <Overview thing={thing} line={sentence} desk={desk} titles={titles} status={status} onResume={toDesk}
+          <Overview thing={thing} line={sentence} desk={desk} titles={titles} talkName={talkName} status={status} onResume={toDesk}
             talks={talks?.list.length ? { list: talks.list, current: overTalk, open: setOverTalk } : null}
             cards={(hands) => cards({ ...hands, onPage: openBeside })} />
           {overTalk && (
@@ -298,7 +311,7 @@ export function OpenDesk({ thing, line: sentence, where, notes, covers, hidden, 
     : <WidgetWorldContext value={world}>
       <div className="dk" ref={sized}>
         {bar && createPortal(
-          <DeskTabs desk={desk} titles={titles} cramped={width <= ONE_UNDER} apply={apply} talkName={(id) => talkTitle(id, forNotes.runs)}
+          <DeskTabs desk={desk} titles={titles} cramped={width <= ONE_UNDER} apply={apply} talkName={talkName}
             // With the side folded away, whose desk this is stands first, and is the way to its pages (§16.5).
             lead={!side && <button type="button" className="dk-chip" onClick={showPages} aria-label={t("notes.pages")} title={t("notes.pages")}><Icon name="folder" /><b>{thing.name}</b></button>} />,
           bar.host,
@@ -339,7 +352,7 @@ export function OpenDesk({ thing, line: sentence, where, notes, covers, hidden, 
                 if (conversation) {
                   const about = desk.talk?.about || null;
                   return (
-                    <TalkSheet key={one.key} id={conversation} about={about ? nameOf(about) : ""} kind="desk" foot={foot} talk={talk} line={line} keep={keepOf(about)}
+                    <TalkSheet key={one.key} id={conversation} about={about ? titleOf(about) : ""} kind="desk" foot={foot} talk={talk} line={line} keep={keepOf(about)}
                       sheet={{ at, two, active, onUse: () => apply((was) => using(was, one.key)) }}
                       end={<button type="button" className="nt-ib" onClick={() => apply(folded)} aria-label={t("desk.talk.fold")} title={t("desk.talk.fold")}><Icon name="tuck" /></button>} />
                   );
@@ -350,7 +363,7 @@ export function OpenDesk({ thing, line: sentence, where, notes, covers, hidden, 
                     go={go} apply={apply} beside={openBeside} holds={holds.current} forNotes={forNotes} />
                 );
               })
-              : <Spread row={desk.row} titles={titles} web={desk.web} talkName={(id) => talkTitle(id, forNotes.runs)} onOpen={(page) => apply((was) => toMiddle(was, page))} />}
+              : <Spread row={desk.row} titles={titles} web={desk.web} talkName={talkName} onOpen={(page) => apply((was) => toMiddle(was, page))} />}
             {two && <Seam share={split} given={given} onMove={setDragged}
               onSet={(at) => { setDragged(null); setShare(at); keepShare(thing.id, at); }} />}
             {target !== null && <div className="dk-drop" data-side={target} aria-hidden="true" />}
@@ -487,7 +500,7 @@ function DeskSheet({ sheet, at, two, active, foot, item, thing, notes, covers, h
     <div className="dk-sheet" data-use={active || undefined} data-side={two ? (at ? "right" : "left") : undefined} style={{ order: at * 2 } as CSSProperties}
       onPointerDownCapture={use} onFocusCapture={use}>
       <Notes snapshot={notes} item={item} go={sheetGo} side={null} covers={covers} hidden={inside ? undefined : hidden} scope={scope} part={part} {...forNotes} />
-      {foot && <div className="dk-ask" ref={foot} />}
+      <div className="dk-ask" ref={foot} />
     </div>
   );
 }

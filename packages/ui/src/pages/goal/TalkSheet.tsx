@@ -14,7 +14,7 @@ import { Icon } from "../../shell/icons.tsx";
 import { useTell } from "../../shell/Tell.tsx";
 import type { ChatProps } from "../../views/chats/Chats.tsx";
 import { useNotesAddresses } from "../note/addresses.ts";
-import { SaveCard } from "../note/Connect.tsx";
+import { SaveCard, saveTalk } from "../note/Connect.tsx";
 
 /** What a conversation on the folder is drawn with (the Chats page's own, PageProps.chat). */
 export type DeskTalk = Pick<ChatProps, "highlighted" | "pageTitle" | "automationTitle" | "onEvent" | "onView">;
@@ -46,13 +46,10 @@ export function TalkSheet({ id, about, kind, sheet, foot, talk, line, keep, end 
   const outside = useMemo(() => ({ quote: (text: string) => line?.bring({ text }) }), [line]);
   const save = async (input: { title: string; parent: string | null; ask: string }) => {
     if (!keep) return;
-    const go = async () => {
-      const answer = await notes.connectSave({ library: keep.library, conversation: id, pages: keep.reads, title: input.title, parent: input.parent, ...(input.ask.trim() ? { ask: input.ask.trim() } : {}) });
-      if (!answer.ok) { tell.say({ text: t(`notes.connect.refused.${answer.reason}`) }); return; }
+    await saveTalk(notes, tell, { library: keep.library, conversation: id, pages: keep.reads, ...input }, () => {
       setSaving(false);
       tell.say({ text: t("notes.connect.saving", { title: input.title }) });
-    };
-    await go().catch((error: unknown) => tell.failed(error, { retry: () => void go() }));
+    });
   };
   const head = (
     <header className="dk-talk-head">
@@ -69,7 +66,7 @@ export function TalkSheet({ id, about, kind, sheet, foot, talk, line, keep, end 
         <Conversation key={id} id={id} highlighted={talk.highlighted} slim suggestions={[]} pageTitle={talk.pageTitle} automationTitle={talk.automationTitle}
           onEvent={talk.onEvent} onView={talk.onView} onStarted={() => undefined} outside={outside} />
       </CrashGuard>
-      {foot && <div className="dk-ask" ref={foot} />}
+      <div className="dk-ask" ref={foot} />
       {saving && keep && (
         <SaveCard pages={keep.pages} active={{ scope: { title: keep.name, pages: keep.reads }, name: keep.name, parent: keep.parent, conversation: id }} into={null}
           onClose={() => setSaving(false)} onSave={save} />

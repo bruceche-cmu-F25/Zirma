@@ -20,7 +20,7 @@
  * bar under the page does (page.tsx `ask`), and a folder's page is handed it as a page of the notes is. */
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import { createPortal, flushSync } from "react-dom";
-import type { CoreEvent, Proposal, Run } from "@zirma/protocol";
+import type { Conversation, CoreEvent, Proposal, Run } from "@zirma/protocol";
 import { GOAL_HUES, GOAL_STATES, type GoalDetail, type GoalHue, type GoalOp, type GoalRecent, type GoalShelfLine, type GoalsSnapshot, type GoalState, type GoalSummary, type GoalTemplates } from "@zirma/module-goals/types";
 import type { NotePage, NotesSnapshot } from "@zirma/module-notes/types";
 import type { Area } from "@zirma/protocol";
@@ -82,7 +82,7 @@ interface NotesProps {
   line?: PageLine;
 }
 
-export function Goals({ snapshot, notes, things, modules, areas, item, go, side, bar, talk, ...forNotes }: {
+export function Goals({ snapshot, notes, things, modules, areas, item, go, side, bar, talk, conversations, ...forNotes }: {
   snapshot: GoalsSnapshot | undefined;
   notes: NotesSnapshot | undefined;
   /** Which pages of the notes are long-term things' (modules.ts `thingPages`): the covers among them are not listed. */
@@ -97,6 +97,8 @@ export function Goals({ snapshot, notes, things, modules, areas, item, go, side,
   bar: PageBar | null;
   /** What a conversation on a folder's desk or overview is drawn with (PageProps.chat). */
   talk: DeskTalk;
+  /** Every conversation: a desk names its own by its title. */
+  conversations?: readonly Conversation[];
 } & NotesProps) {
   const goals = useMemo(() => snapshot?.goals ?? [], [snapshot?.goals]);
   const where = thingPlace(item);
@@ -117,7 +119,7 @@ export function Goals({ snapshot, notes, things, modules, areas, item, go, side,
   return (
     <WidgetWorldContext value={world}>
       {there && where.goal
-        ? <Folder key={where.goal} id={where.goal} where={where} listed={listed} notes={notes} things={things} templates={snapshot?.templates} side={side} bar={bar} go={go} phone={phone} talk={talk} {...forNotes} />
+        ? <Folder key={where.goal} id={where.goal} where={where} listed={listed} notes={notes} things={things} templates={snapshot?.templates} side={side} bar={bar} go={go} phone={phone} talk={talk} conversations={conversations} {...forNotes} />
         : <Shelf goals={goals} templates={snapshot?.templates} notes={notes} covers={things.covers} lines={lines} onLines={setLines} fresh={where.fresh} go={go} side={phone ? null : side} onMade={(id) => made.current.set(id, Date.now())} />}
     </WidgetWorldContext>
   );
@@ -382,13 +384,13 @@ function NewCard({ templates, name: given, onClose, onMade }: {
 
 /* ── An open folder ── */
 
-function Folder({ id, where, listed, notes, things, templates, side, bar, go, phone, talk, ...forNotes }: {
+function Folder({ id, where, listed, notes, things, templates, side, bar, go, phone, talk, conversations, ...forNotes }: {
   id: string; where: ThingPlace;
   /** The thing as the home node lists it; undefined for the moment after it was made here. */
   listed: GoalSummary | undefined;
   notes: NotesSnapshot | undefined; things: ThingPages; templates: GoalTemplates | undefined;
   side: HTMLElement | null; bar: PageBar | null; go(page: string, item?: string): void;
-  phone: boolean; talk: DeskTalk;
+  phone: boolean; talk: DeskTalk; conversations?: readonly Conversation[];
 } & NotesProps) {
   const covers = things.covers;
   const api = useClient();
@@ -474,7 +476,7 @@ function Folder({ id, where, listed, notes, things, templates, side, bar, go, ph
       {phone
         ? <Notes snapshot={notes} item={where.page ? `${shown.folder}/${where.page}` : null} go={within} side={side} covers={covers}
           scope={{ root: shown.folder, name: shown.name, head, home: cover }} {...forNotes} />
-        : <OpenDesk thing={shown} line={line} where={where} notes={notes} covers={covers} hidden={things.hidden} side={side} bar={bar} go={go} head={head} forNotes={forNotes} talk={talk}
+        : <OpenDesk thing={shown} sentence={line} where={where} notes={notes} covers={covers} hidden={things.hidden} side={side} bar={bar} go={go} head={head} forNotes={forNotes} talk={talk} conversations={conversations}
           reads={goal?.reads ?? null} setReads={setReads}
           cards={(hands) => <CoverCards key={id} goal={goal} readFailed={readFailed} reload={reload} templates={templates} mtime={coverAt} linked={linked} tools={tools} {...hands} />} />}
       {card && goal && (

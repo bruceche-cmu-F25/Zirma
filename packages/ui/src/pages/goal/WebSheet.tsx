@@ -109,7 +109,7 @@ export function WebSheet({ url, title, at, two, active, foot, onUse, onBrowsed }
           </div>
         )}
       </div>
-      {foot && <div className="dk-ask" ref={foot} />}
+      <div className="dk-ask" ref={foot} />
     </div>
   );
 }

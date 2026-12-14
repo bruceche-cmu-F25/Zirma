@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  arrived, asked, beside, browsed, EMPTY, folded, forgot, goesOnAt, inUse, keepDesk, keptAs, keptBeside, keptInUse, keptTalkAbout, laidOut, movedTo, readDesk, restored, ROW_MAX, setAside, stillThere,
+  arrived, asked, beside, browsed, EMPTY, folded, forgot, fromOverview, goesOnAt, inUse, keepDesk, keptAs, keptBeside, keptInUse, keptTalkAbout, laidOut, movedTo, readDesk, restored, ROW_MAX, setAside, stillThere,
   takenOff, talkOn, toBeside, toMiddle, toSide, turnTo, using, webAt, whereOf, type OnDesk,
 } from "../src/pages/goal/onDesk.ts";
 
@@ -262,6 +262,55 @@ test("a question asked under the sheet in use is a conversation on the desk: bes
   const odd = restored({ row: ["a", "talk:x", "talk:y"], mid: ["talk:y", "a"], use: 0, talk: { about: 3, back: ["a", "talk:x", 4] } });
   assert.deepEqual([odd.row, pages(odd), odd.talk], [["a", "talk:y"], ["talk:y", "a"], { about: "", back: ["a"], use: 0 }]);
   assert.equal(restored({ row: ["a"], mid: [], talk: { about: "a" } }).talk, undefined);
+});
+
+test("a conversation opened from its tab comes back beside what it was asked about, and folds back to the middle as it was then (§16.17 6)", () => {
+  // Asked under the plan, alone in the middle; folded; then the user went on to the notes.
+  const talk = asked(toMiddle(toMiddle(EMPTY, "题解"), "计划"), "c1");
+  const plan = talk.mid[0]!.key;
+  const folded1 = folded(talk);
+  assert.deepEqual(pages(folded1), ["计划"]);
+  const onNotes = toMiddle(folded1, "题解");
+  assert.deepEqual(pages(onNotes), ["题解"]);
+  // From its tab: the plan comes back with it, the conversation in use; folding puts the notes back, not the plan.
+  const back = toMiddle(onNotes, "talk:c1");
+  assert.deepEqual([pages(back), back.use, talkOn(back), back.talk?.back], [["计划", "talk:c1"], 1, { id: "c1", about: "计划" }, ["题解"]]);
+  assert.deepEqual(pages(folded(back)), ["题解"]);
+  // The plan was still in the middle: its own sheet stays.
+  const stays = toMiddle(using(toBeside(folded1, "题解"), folded1.mid[0]!.key), "talk:c1");
+  assert.deepEqual([pages(stays), stays.mid[0]!.key], [["计划", "talk:c1"], plan]);
+  assert.deepEqual(stays.talk?.back, ["计划", "题解"]);
+  // What it was about was taken off: it comes beside the sheet in use, and is about that one now.
+  const gone = toMiddle(takenOff(onNotes, "计划"), "talk:c1");
+  assert.deepEqual([pages(gone), talkOn(gone)], [["题解", "talk:c1"], { id: "c1", about: "题解" }]);
+  assert.equal(goesOnAt(gone), "c1");
+  // Nothing in the middle and nothing it was about: alone.
+  const alone = toMiddle(laidOut(takenOff(onNotes, "计划")), "talk:c1");
+  assert.deepEqual(pages(alone), ["talk:c1"]);
+});
+
+test("a conversation the desk does not hold, named by the address, takes the place of the one it holds", () => {
+  const talk = folded(asked(toMiddle(EMPTY, "计划"), "c1"));
+  const there = arrived(talk, "talk:c9");
+  assert.deepEqual([there.row, pages(there), talkOn(there)], [["计划", "talk:c9"], ["计划", "talk:c9"], { id: "c9", about: "计划" }]);
+  assert.equal(there.row.filter((one) => one.startsWith("talk:")).length, 1);
+  // In the middle as well: its sheet is taken over, nothing else moves.
+  const out = arrived(asked(toMiddle(EMPTY, "计划"), "c1"), "talk:c9");
+  assert.deepEqual([out.row, pages(out), out.use], [["计划", "talk:c9"], ["计划", "talk:c9"], 1]);
+  // On an empty desk it is simply out, alone.
+  assert.deepEqual(pages(arrived(EMPTY, "talk:c9")), ["talk:c9"]);
+});
+
+test("a page or a web page opened from a card of the overview goes beside what was in use, and is in use itself", () => {
+  const plan = toMiddle(EMPTY, "计划");
+  const next = fromOverview(plan, "题解");
+  assert.deepEqual([pages(next), inUse(next)], [["计划", "题解"], "题解"]);
+  assert.equal(next.mid[0]!.key, plan.mid[0]!.key);
+  assert.deepEqual(pages(fromOverview(EMPTY, "题解")), ["题解"]);
+  // Already out in the middle: only brought into use.
+  const two = using(next, next.mid[0]!.key);
+  assert.equal(inUse(fromOverview(two, "题解")), "题解");
+  assert.deepEqual(pages(fromOverview(two, "题解")), ["计划", "题解"]);
 });
 
 test("what the desk's conversation was asked about is read back without setting the desk up", () => {

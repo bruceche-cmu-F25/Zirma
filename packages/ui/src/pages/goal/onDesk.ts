@@ -38,10 +38,10 @@ export interface OnDesk {
   web?: Readonly<Record<string, Browsed>>;
   /** The desk's conversation (its `talk:` thing is in the row): what it was asked about, a thing out on the desk or ""
    * for none, and what was in the middle before it came (`back`, which was in use), for 「收进标签」. */
-  talk?: Readonly<DeskTalk>;
+  talk?: Readonly<TalkAsked>;
 }
 export interface Browsed { url: string; title: string }
-export interface DeskTalk { about: string; back: readonly string[]; use: number }
+export interface TalkAsked { about: string; back: readonly string[]; use: number }
 
 /** No more slips than this: the one taken out longest ago, and not in the middle, leaves when another comes. */
 export const ROW_MAX = 7;
@@ -89,6 +89,7 @@ const inPlace = (desk: OnDesk, page: string, at: number, use: number): OnDesk =>
 export function toMiddle(desk: OnDesk, page: string): OnDesk {
   const at = desk.mid.findIndex((one) => one.page === page);
   if (at !== -1) return at === desk.use ? desk : { ...desk, use: at };
+  if (isTalk(page)) return talkBack(desk, page);
   const web = otherWeb(desk, page);
   if (web !== -1) return inPlace(desk, page, web, web);
   if (!desk.mid.length) return withMid(desk, [sheet(page)], 0, page);
@@ -106,6 +107,14 @@ export function toBeside(desk: OnDesk, page: string): OnDesk {
   if (desk.mid.length === 1) return withMid(desk, [desk.mid[0]!, sheet(page)], 0, page);
   const into = 1 - desk.use;
   return withMid(desk, desk.mid.map((one, side) => (side === into ? { ...one, page } : one)), desk.use, page);
+}
+
+/** Opened from a card of the overview (§16.17 3): it goes on the desk beside what was in use there, as from the work,
+ * and is the one in use, since it is what the user went to the desk for. */
+export function fromOverview(desk: OnDesk, page: string): OnDesk {
+  const next = toBeside(desk, page);
+  const at = next.mid.findIndex((one) => one.page === page);
+  return at === -1 || at === next.use ? next : { ...next, use: at };
 }
 
 /** `page` dropped on the left half (0) or the right (1). What was in use stays in use while it is still there. A web
@@ -208,6 +217,27 @@ export function asked(desk: OnDesk, id: string): OnDesk {
   return { ...desk, row, mid, use: mid.length - 1, talk: { about, ...before } };
 }
 
+/** The conversation `thing` opened from its tab, or named by the address (§16.17 6 「点了它就回来」): it comes back
+ * beside what it was asked about while that is still out, else beside the sheet in use (or the one the conversation it
+ * takes the place of stood beside), and is the one in use; what
+ * else was in the middle goes back to its tab and is what 「收进标签」 puts back next time. One this desk does not hold
+ * (an address from elsewhere) takes the place of the one it holds, as about the sheet it comes beside. */
+function talkBack(desk: OnDesk, thing: string): OnDesk {
+  const old = desk.row.find((one) => isTalk(one) && one !== thing);
+  const ours = !old && desk.row.includes(thing) && !!desk.talk;
+  const was = ours ? desk.talk!.about : "";
+  const row = old ? desk.row.map((one) => (one === old ? thing : one)) : taken(desk.row, thing, desk.mid);
+  const used = desk.mid[desk.use];
+  const here = was && row.includes(was)
+    ? desk.mid.find((one) => one.page === was) ?? sheet(was)
+    : used && !isTalk(used.page) ? used : desk.mid.find((one) => !isTalk(one.page));
+  const talk = { ...(desk.mid.find((one) => one.page === old) ?? sheet(thing)), page: thing };
+  const mid = here ? [here, talk] : [talk];
+  const back = desk.mid.filter((one) => !isTalk(one.page));
+  const before = { back: back.map((one) => one.page), use: Math.max(0, back.findIndex((one) => one === used)) };
+  return { ...desk, row, mid, use: mid.length - 1, talk: { about: here?.page ?? was, ...before } };
+}
+
 /** 「收进标签」: the conversation leaves the middle for its tab, and the middle is as it was before the question, as far
  * as those things are still out. */
 export function folded(desk: OnDesk): OnDesk {
@@ -303,7 +333,7 @@ export function restored(kept: unknown): OnDesk {
     }
   }
   const said = (talk ?? {}) as { about?: unknown; back?: unknown; use?: unknown };
-  const talked: DeskTalk | null = first && out.includes(first) ? {
+  const talked: TalkAsked | null = first && out.includes(first) ? {
     about: typeof said.about === "string" ? said.about : "",
     back: [...new Set(names(said.back))].filter((page) => !isTalk(page)).slice(0, 2),
     use: said.use === 1 ? 1 : 0,

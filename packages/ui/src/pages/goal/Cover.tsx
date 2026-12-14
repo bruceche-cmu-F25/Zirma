@@ -21,6 +21,7 @@ import { Icon } from "../../shell/icons.tsx";
 import { Pop } from "../../shell/Pop.tsx";
 import { ReadFailed } from "../../shell/ReadFailed.tsx";
 import { useAct, useTell } from "../../shell/Tell.tsx";
+import { useMenu } from "../../shell/useMenu.ts";
 import { useOpAnswer } from "../../shell/useOpAnswer.ts";
 import { HistoryPanel, usePageHistory, type PageHistory } from "../note/History.tsx";
 import { NoteEditor, type EditorHandle, type SaveState } from "../note/NoteEditor.tsx";
@@ -115,21 +116,6 @@ function useMakeCover(goal: string, onMade: () => void): { busy: boolean; make()
     } finally { setBusy(false); }
   });
   return { busy, make };
-}
-
-/** A menu behind ···, shut by a press elsewhere or Escape. */
-function useMenu(): { open: boolean; at: RefObject<HTMLSpanElement | null>; toggle(): void; shut(): void } {
-  const [open, setOpen] = useState(false);
-  const at = useRef<HTMLSpanElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const away = (down: PointerEvent) => { if (!at.current?.contains(down.target as Node)) setOpen(false); };
-    const pressed = (press: KeyboardEvent) => { if (press.key === "Escape") setOpen(false); };
-    document.addEventListener("pointerdown", away);
-    document.addEventListener("keydown", pressed);
-    return () => { document.removeEventListener("pointerdown", away); document.removeEventListener("keydown", pressed); };
-  }, [open]);
-  return { open, at, toggle: () => setOpen((was) => !was), shut: () => setOpen(false) };
 }
 
 /** What is said above a page of the notes written here when a save did not go through: the file changed elsewhere
