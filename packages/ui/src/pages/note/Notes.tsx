@@ -77,16 +77,17 @@ export interface NotesScope {
   /** What stands where Recent does: the folder's cover, its workbench. On a desk (`part`, the side) it is the whole
    * of the desk beside the tree, and is handed what only the side can do or say. */
   home: ReactNode | ((side: SideHands) => ReactNode);
-  /** Above the tree: the way out of the folder, and whose it is. */
+  /** Above the search: the way out of the folder, and whose it is. */
   head: ReactNode;
-  /** On a desk, under the folder's pages: its small pieces (workbench.md §16.15). Handed what only the side can do. */
-  pieces?: ReactNode | ((side: PiecesHands) => ReactNode);
+  /** Under the search, above the tree: on a desk the rows to the folder's overview and its desk (workbench.md
+   * §16.17). Handed what only the side can do. */
+  under?(side: HeadHands): ReactNode;
 }
 
-/** What the side hands the small pieces drawn in it. */
-export interface PiecesHands {
-  /** Folds the tree away again where it is a drawer: what a piece opened is to be seen, as a page opened from the
-   * tree is. */
+/** What the side hands the folder's head drawn in it. */
+export interface HeadHands {
+  /** Folds the tree away again where it is a drawer: where a row of the head went is to be seen, as a page opened
+   * from the tree is. */
   tuck(): void;
 }
 
@@ -845,7 +846,7 @@ export function Notes({ snapshot, item: asked, go, side, head, todos, hidden, co
   };
   const sideParts = (
     <NotesSide pages={inLists} yours={yours} kept={kept} at={at} open={open} marked={marked} fresh={keptNews?.page ?? null} deleted={scope ? 0 : snapshot?.deleted ?? 0}
-      scope={scope && { root: scope.root, head: scope.head, pieces: typeof scope.pieces === "function" ? scope.pieces({ tuck: () => setDrawer(false) }) : scope.pieces }} desk={deskSide?.desk}
+      scope={scope && { root: scope.root, head: scope.head, under: scope.under?.({ tuck: () => setDrawer(false) }) }} desk={deskSide?.desk}
       connect={{
         bar: connect.bar, chosen: connect.chosen, choosing: connect.choosing, choose: line ? connect.choose : undefined,
         // 「和 Zirma 一起看」 on a right-clicked page: the pages being chosen with it, or it alone.
@@ -1014,7 +1015,7 @@ export function Notes({ snapshot, item: asked, go, side, head, todos, hidden, co
                 </div>
                 {detail.zirma && !detail.kept && <p className="nt-meta"><Icon name="zirma" />{t("notes.readonly")}</p>}
                 {thing && (covers?.has(detail.id)
-                  ? <p className="nt-meta nt-desk-of"><Icon name="desk" /><span>{t("notes.desk.of", { name: thing.name })}</span><button type="button" className="link" onClick={() => void editor.current?.flush().then(thing.open)}>{t("notes.desk.go")}</button></p>
+                  ? <p className="nt-meta nt-desk-of"><Icon name="gauge" /><span>{t("notes.desk.of", { name: thing.name })}</span><button type="button" className="link" onClick={() => void editor.current?.flush().then(thing.open)}>{t("notes.desk.go")}</button></p>
                   : <p className="nt-meta nt-desk-of"><Icon name="folder" /><span>{t("notes.thing.of", { name: thing.name })}</span><button type="button" className="link" onClick={() => void editor.current?.flush().then(thing.open)}>{t("notes.thing.go")}</button></p>)}
                 {kids.length > 0 && <div className="nt-kids" role="group" aria-label={t("notes.subpages")}>{kids.map((one) => (
                   <button type="button" key={one.id} className="nt-kid" onClick={() => void openPage(one.id)}><PageGlyph name={one.icon} size={15} /><span>{one.title}</span></button>

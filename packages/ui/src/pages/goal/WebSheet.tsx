@@ -1,13 +1,13 @@
 /** A web page in the middle of a goal's desk (docs/design/workbench.md §16.4 网页; dev-terminal-browser.md §5; D4).
  * In the Mac app it is the app's browser pane, laid over the place this keeps for it, with a bar over it: back, the
- * address, reload, 「在浏览器里打开」, and 「让 Zirma 看这个网站」. Without the pane (another device, an older app) it is
- * a card: the page's name, its address and 「在浏览器里打开」.
+ * address, reload and 「在浏览器里打开」. Without the pane (another device, an older app) it is a card: the page's name,
+ * its address and 「在浏览器里打开」. In use, the ask bar is at its foot (§16.17 5).
  *
  * The pane is the window's one, which the development session uses too, so this puts its own address in it when it
  * is shown, and the desk keeps where the page was browsed to (onDesk.ts `browsed`). Zirma reads the page only for a
- * site the user let it read on this desk: the button says so, and the goal's file keeps it (`reads:`). */
+ * site the user let it read on this desk: the eye in the bar at its foot says so (WebEye.tsx), and the goal's file
+ * keeps it (`reads:`). */
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
-import { siteOf } from "@zirma/module-goals/types";
 import { desktop, type BrowserPaneState } from "../../desktop.ts";
 import { t } from "../../i18n/index.ts";
 import { useBrowserPlace } from "../../shell/browserPlace.ts";
@@ -17,18 +17,17 @@ import { hostOf } from "../note/widgets/where.ts";
 /** The same address however it was written (a slash at the end of a site, the case of its host). */
 const sameUrl = (a: string, b: string) => { try { return new URL(a).href === new URL(b).href; } catch { return a === b; } };
 
-export function WebSheet({ url, title, at, two, active, reads, onUse, onBrowsed, onReads }: {
+export function WebSheet({ url, title, at, two, active, foot, onUse, onBrowsed }: {
   /** Where the page is now: where it was browsed to, else where it was taken out. */
   url: string;
   /** Its title as last seen, or the name it was taken out with. */
   title: string;
   /** Which side it stands on: 0 the left, or alone; 1 the right. */
   at: number; two: boolean; active: boolean;
-  /** The sites Zirma may read on this desk; null until the goal is read. */
-  reads: readonly string[] | null;
+  /** In use: where the ask bar goes, at its foot. */
+  foot?: (place: HTMLDivElement | null) => void;
   onUse(): void;
   onBrowsed(url: string, title: string): void;
-  onReads(next: string[]): void;
 }) {
   const bridge = desktop?.browser;
   const place = useRef<HTMLDivElement>(null);
@@ -74,18 +73,6 @@ export function WebSheet({ url, title, at, two, active, reads, onUse, onBrowsed,
     if (bridge && pane.current !== undefined && !sameUrl(pane.current, url)) loadRef.current(url);
   }, [bridge, url]);
 
-  // The site of where this page is, or is going (the pane may still show the page before for a moment).
-  const site = siteOf(url);
-  const lets = !!site && !!reads?.includes(site);
-  // Pressed, it shows at once; the goal's file says so a moment later.
-  const [asked, setAsked] = useState<boolean | null>(null);
-  useEffect(() => setAsked(null), [lets, site]);
-  const seeing = asked ?? lets;
-  const toggle = () => {
-    if (!site || !reads) return;
-    setAsked(!seeing);
-    onReads(seeing ? reads.filter((one) => one !== site) : [...reads, site]);
-  };
   const go = (event: FormEvent) => {
     event.preventDefault();
     editing.current = false;
@@ -109,12 +96,6 @@ export function WebSheet({ url, title, at, two, active, reads, onUse, onBrowsed,
           </>
           : <span className="dk-web-name"><Icon name="globe" /><b>{shownTitle}</b></span>}
         <a className="nt-ib" href={open} target="_blank" rel="noopener noreferrer" aria-label={t("desk.web.out")} title={t("desk.web.out")}><Icon name="out" /></a>
-        {bridge && site && (
-          <button type="button" className="dk-web-see" aria-pressed={seeing} disabled={!reads} onClick={toggle}
-            title={t(seeing ? "desk.web.seeing.what" : "desk.web.see.what", { site })}>
-            <Icon name="zirma" /><span>{t(seeing ? "desk.web.seeing" : "desk.web.see")}</span>
-          </button>
-        )}
       </div>
       {bridge && state?.error && <p className="problem small dk-web-note" role="alert">{t("browser.failed", { error: state.error })}</p>}
       <div className="dk-web-place" ref={place}>
@@ -128,6 +109,7 @@ export function WebSheet({ url, title, at, two, active, reads, onUse, onBrowsed,
           </div>
         )}
       </div>
+      {foot && <div className="dk-ask" ref={foot} />}
     </div>
   );
 }

@@ -21,6 +21,12 @@ const PATHS = {
   // (entity/tesseract.js) is drawn on its own.
   zirma: "M9.5 3.4Q10 2.3 10.5 3.4Q11.6 8.4 16.6 9.5Q17.7 10 16.6 10.5Q11.6 11.6 10.5 16.6Q10 17.7 9.5 16.6Q8.4 11.6 3.4 10.5Q2.3 10 3.4 9.5Q8.4 8.4 9.5 3.4Z",
   chat: "M4 5.5h12v8H9l-3.5 3v-3H4z",
+  // Whether Zirma may read a web page on a goal's desk (workbench.md §16.17 5): an eye open, and one shut (its lid and
+  // lashes).
+  eye: "M2.5 10c2-3.6 4.6-5.4 7.5-5.4s5.5 1.8 7.5 5.4c-2 3.6-4.6 5.4-7.5 5.4S4.5 13.6 2.5 10zM10 12.3a2.3 2.3 0 1 0 0-4.6 2.3 2.3 0 0 0 0 4.6",
+  eyeShut: "M3 8.5c2 2.8 4.4 4.2 7 4.2s5-1.4 7-4.2M10 12.7v2.6M5.4 11.4l-1.4 2M14.6 11.4l1.4 2",
+  // Back into its tab (a conversation on a goal's desk): a sheet going up into the bar.
+  tuck: "M4 4.5h12M10 16V8M6.5 11.5 10 8l3.5 3.5",
   // Selected words in a note (notes-zirma.md 2.6): what they mean, and the same words in the other language.
   explain: "M10 17a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM8 8a2 2 0 1 1 3 1.7c-.7.4-1 .9-1 1.6M10 13.8v.2",
   translate: "M3 5h7M6.5 3.5V5M4.5 5c.6 2.4 2.2 4.2 4.5 5.2M8.5 5c-.6 2.4-2.2 4.2-4.5 5.2M10.5 17l3-7.5 3 7.5M11.6 14.6h3.8",
@@ -43,6 +49,7 @@ const PATHS = {
   search: "M9 15a6 6 0 1 0 0-12 6 6 0 0 0 0 12zM13.5 13.5 17 17",
   list: "M7.5 5.5h8.5M7.5 10h8.5M7.5 14.5h8.5M4 5.5h.45M4 10h.45M4 14.5h.45",
   grid: "M4 4h5v5H4zM11 4h5v5h-5zM4 11h5v5H4zM11 11h5v5h-5z",
+  gauge: "M3.5 14.5a6.5 6.5 0 1 1 13 0M10 14.5l3.2-4.2",
   import: "M10 3.5v9M6.5 9 10 12.5 13.5 9M4 15.5h12",
   rail: "M3.5 4.5h13v11h-13zM8 4.5v11",
   wide: "M7 4H4v3M13 4h3v3M7 16H4v-3M13 16h3v-3",

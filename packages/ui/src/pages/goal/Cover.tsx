@@ -1,11 +1,10 @@
 /** A thing's workbench page, its folder's cover (docs/design/workbench.md §4): the page 工作台 of the notes, whose
  * `zirma` blocks the notes' editor draws as components. It is looked at in two ways.
  *
- * `Pieces`: on a desk (§16.15, T2) the components are the small pieces, one under another in the folder's side under
- * its pages, there whatever is in the middle; each folds to its head (pieces.ts). The side's last row is how far along
- * the thing is (Progress.tsx). What is done to the cover itself is behind the ··· beside the folder's name: 「摆桌子」
- * arranges which pieces there are and in what order (§4.3), in the side where they are; 「原文」 shows the page as
- * the blocks it is, to change by hand, in the middle's place; its history lies over the desk; 「存成模板」.
+ * `CoverCards`: on the thing's overview (§16.17, V1) the components are cards in rows, in the page's order.
+ * 「摆桌子」, over them at the right of the overview's head, arranges which there are and in what order (§4.3), where
+ * they are. Behind the ··· in the folder's head: 「原文」, the page as the blocks it is, to change by hand, in the
+ * cards' place; its history, over the overview; 「存成模板」.
  *
  * `Cover`: by itself, where there is no desk (a phone, §16.9): the components in three places, as W2 laid them out,
  * with the same things to do over it.
@@ -26,23 +25,13 @@ import { useOpAnswer } from "../../shell/useOpAnswer.ts";
 import { HistoryPanel, usePageHistory, type PageHistory } from "../note/History.tsx";
 import { NoteEditor, type EditorHandle, type SaveState } from "../note/NoteEditor.tsx";
 import { undoWhy } from "../note/notesModel.ts";
-import { Progress } from "./Progress.tsx";
+import { BenchCardsContext } from "../note/widgets/world.ts";
 
 type Answer = { error?: string; code?: string; id?: string; page?: string };
 const useOp = () => useOpAnswer<GoalOp, Answer>();
 
 /** What is being done to the cover itself: arranged by hand, or looked at as the page it is. */
-export type CoverMode = "arranging" | "source" | null;
-
-/** What a desk hands its small pieces. */
-export interface PiecesHands {
-  mode: CoverMode;
-  setMode(mode: CoverMode): void;
-  /** A page opened from one of the pieces: it goes beside the work. */
-  onPage(page: string): void;
-  /** The desk beside the side, under the tabs: the cover's history lies over it. */
-  over: HTMLElement | null;
-}
+type CoverMode = "arranging" | "source" | null;
 
 /* ── The page itself: read, kept in step, saved by the editor ── */
 
@@ -158,9 +147,9 @@ function SaveLines({ save, onTheirs }: { save: SaveState; onTheirs(current: { te
   return save.kind === "failed" || save.kind === "library" || save.kind === "unsaved" ? <p className="nt-banner" role="alert">{t("goals.edit.notSaved")}</p> : null;
 }
 
-/* ── On a desk: the column of small pieces ── */
+/* ── On the overview: the cards ── */
 
-export function Pieces({ goal, readFailed, reload, templates, mtime, linked, tools, hands }: {
+export function CoverCards({ goal, readFailed, reload, templates, mtime, linked, tools, arrange, over, onPage }: {
   /** The thing as its files say it; null until read. */
   goal: GoalDetail | null;
   /** Why the thing could not be read, while there is none to show. */
@@ -171,9 +160,14 @@ export function Pieces({ goal, readFailed, reload, templates, mtime, linked, too
   /** When the cover's file last changed, as the notes' page list has it. */
   mtime: number | undefined;
   linked(target: string): NotePage | undefined;
-  /** Beside the folder's name in its head: where the ··· of what is done to the cover goes. */
+  /** Beside the way back in the folder's head: where the ··· of what is done to the cover goes. */
   tools: HTMLElement | null;
-  hands: PiecesHands;
+  /** At the right of the overview's head: where 「摆桌子」 goes. */
+  arrange: HTMLElement | null;
+  /** The overview, still however far it is scrolled: the cover's history lies over its right. */
+  over: HTMLElement | null;
+  /** A page opened from a card: it goes on the desk. */
+  onPage(page: string): void;
 }) {
   const tell = useTell();
   const bench = goal?.pages.bench ?? null;
@@ -181,23 +175,21 @@ export function Pieces({ goal, readFailed, reload, templates, mtime, linked, too
   const maker = useMakeCover(goal?.id ?? "", reload);
   const menu = useMenu();
   const [keeping, setKeeping] = useState(false);
-  const { mode, setMode, onPage, over } = hands;
+  const [mode, setMode] = useState<CoverMode>(null);
   const source = mode === "source", arranging = mode === "arranging";
-  // The cover is gone (its page deleted elsewhere, or it cannot be read): nothing is being done to it. Not while it is
-  // read (the pieces are drawn anew when 「原文」 moves them to the middle and back).
+  // The cover is gone (its page deleted elsewhere, or it cannot be read): nothing is being done to it.
   const there = !!cover.page;
   const gone = !bench || !!cover.failed;
-  useEffect(() => { if (gone && mode) setMode(null); }, [gone, mode, setMode]);
+  useEffect(() => { if (gone && mode) setMode(null); }, [gone, mode]);
   const { history, editor } = cover;
 
-  // What is done to the cover, behind ··· beside the folder's name; while it is arranged, the way out is over the
-  // pieces themselves.
+  // What is done to the cover less often, behind ··· in the folder's head; 「摆桌子」 is over the cards, and while they
+  // are arranged the way out is there.
   const more = there && !arranging && tools && createPortal(
     <span className="nt-menu-wrap" ref={menu.at}>
       <button type="button" className="nt-ib" onClick={menu.toggle} aria-label={t("bench.col.more")} title={t("bench.col.more")} aria-expanded={menu.open}><Icon name="more" /></button>
       {menu.open && (
         <div className="nt-menu" role="menu">
-          {!source && <button type="button" role="menuitem" className="bench-arrange" onClick={() => { menu.shut(); history.close(); setMode("arranging"); }}>{t("bench.arrange")}</button>}
           {!source && <button type="button" role="menuitem" className="bench-as" onClick={() => { menu.shut(); history.close(); setMode("source"); }}>{t("bench.source")}</button>}
           <button type="button" role="menuitem" onClick={() => { menu.shut(); history.toggle(); }}>{t("notes.history")}</button>
           <button type="button" role="menuitem" onClick={() => { menu.shut(); setKeeping(true); }}>{t("bench.saveAs")}</button>
@@ -206,12 +198,20 @@ export function Pieces({ goal, readFailed, reload, templates, mtime, linked, too
     </span>,
     tools,
   );
+  const top = there && arrange && createPortal(
+    arranging
+      ? <button type="button" className="nt-btn nt-pri" onClick={() => setMode(null)}><Icon name="check" />{t("bench.arrange.done")}</button>
+      : source
+        ? <button type="button" className="chip bench-as" aria-pressed="true" onClick={() => setMode(null)}><Icon name="code" />{t("bench.source")}</button>
+        : <button type="button" className="chip bench-arrange" onClick={() => { history.close(); setMode("arranging"); }}><Icon name="grid" />{t("bench.arrange")}</button>,
+    arrange,
+  );
   let inside: ReactNode = null;
   if (!goal) inside = readFailed ? <ReadFailed error={readFailed} retry={reload} /> : null;
   else if (!bench) {
     inside = (
-      <div className="dk-nocover">
-        <p className="dk-nocover-title">{t("bench.none")}</p>
+      <div className="ov-nocover">
+        <p className="ov-nocover-title">{t("bench.none")}</p>
         <p>{t("bench.noneHint")}</p>
         <button type="button" className="nt-btn nt-pri" disabled={maker.busy} onClick={() => void maker.make()}><Icon name="desk" />{t("bench.make")}</button>
       </div>
@@ -220,36 +220,23 @@ export function Pieces({ goal, readFailed, reload, templates, mtime, linked, too
   else {
     const page = cover.page;
     inside = (
-      <div className="dk-pieces" data-arranging={arranging || undefined}>
-        {source && (
-          <div className="dk-source-top">
-            <button type="button" className="chip bench-as" aria-pressed="true" onClick={() => setMode(null)}><Icon name="code" />{t("bench.source")}</button>
-            <span className="gl-saved" data-state={cover.save.kind} role="status">{cover.save.kind === "saving" ? t("goals.edit.saving") : ""}</span>
-          </div>
-        )}
-        {/* Arranged: said at the top of the pieces, with the way out of it, wherever the side is scrolled to. */}
-        {arranging && (
-          <div className="dk-arrange-top">
-            <span><Icon name="grid" />{t("bench.arrange")}</span>
-            <button type="button" className="nt-btn nt-pri" onClick={() => setMode(null)}><Icon name="check" />{t("bench.arrange.done")}</button>
-          </div>
-        )}
+      <>
+        {source && <span className="gl-saved" data-state={cover.save.kind} role="status">{cover.save.kind === "saving" ? t("goals.edit.saving") : ""}</span>}
         <SaveLines save={cover.save} onTheirs={cover.theirs} />
-        <NoteEditor key={`${page.library}:${page.id}`} detail={page} readOnly={false} mode={source ? "page" : "bench"} shape="column" arranging={arranging} handle={editor} onState={cover.setSave}
-          onLink={(target) => { const to = linked(target); if (to) void editor.current?.flush().then(() => onPage(to.id)); }}
-          exists={(target) => !!linked(target)} onError={(message) => tell.say({ text: message })} />
-      </div>
+        <BenchCardsContext value={!source}>
+          <NoteEditor key={`${page.library}:${page.id}`} detail={page} readOnly={false} mode={source ? "page" : "bench"} shape="cards" arranging={arranging} handle={editor} onState={cover.setSave}
+            onLink={(target) => { const to = linked(target); if (to) void editor.current?.flush().then(() => onPage(to.id)); }}
+            exists={(target) => !!linked(target)} onError={(message) => tell.say({ text: message })} />
+        </BenchCardsContext>
+      </>
     );
   }
   return (
     <>
-      {/* 「原文」 has the middle's place, a sheet as the others; otherwise the pieces are in the side, and its last row
-          says how far along the thing is. */}
-      {source
-        ? <section className="dk-source" aria-label={t("bench.source")}>{inside}</section>
-        : <section className="dk-col" data-k={goal?.hue} aria-label={t("desk.pieces")}>{inside}</section>}
-      {!source && !arranging && goal && <Progress goal={goal} />}
+      {/* 「原文」: the page as the blocks it is, written by hand, on a sheet of its own; otherwise the cards. */}
+      <section className={source ? "ov-source" : "ov-cards"} aria-label={t(source ? "bench.source" : "ov.cards")} data-arranging={arranging || undefined}>{inside}</section>
       {more}
+      {top}
       {/* The page as it is written is one press away (「原文」); a tidying's original is not something a cover has. */}
       {history.open && over && createPortal(<HistoryPanel history={history} onMarkdown={() => { history.close(); setMode("source"); }} onOriginal={() => undefined} onFlip={(entry) => void cover.flip(entry)} />, over)}
       {keeping && goal && <TemplateCard goal={goal} templates={templates} before={() => editor.current?.flush() ?? Promise.resolve()} onClose={() => setKeeping(false)} />}

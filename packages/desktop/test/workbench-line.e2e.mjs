@@ -1,9 +1,12 @@
-/** Zirma is at a thing's desk (docs/design/workbench.md §16.6, §16.11; D1). The goals page has the bar under it, on
- * the folders and in an open folder: a question asked there says which thing's desk it comes from and which page is
- * in the middle (the cover, or one of the folder's pages, as a page of the notes), and the tool that reads a desk
- * then needs no goal named. A conversation begun on a folder's page is listed at that page's foot. The bar is under
- * the page and inside the window, in Chinese and English, wide and narrow; on a phone the page keeps its dock and
- * nothing overlaps. A real home node on a throwaway world; a stand-in answers for the model.
+/** Zirma is at a thing's desk (docs/design/workbench.md §16.6, §16.11; D1; §16.17 5–7, V2). The goals page has the
+ * bar under it on the folders and on a thing's overview; on its desk the bar is at the foot of the sheet in use, saying
+ * what a question there is about. A question says which thing's desk it comes from and which page it is about (the
+ * cover, or one of the folder's pages, as a page of the notes), and the tool that reads a desk then needs no goal
+ * named. Asked on the overview, the conversation opens at its right, and 「N 段对话」 lists it there after; asked
+ * under a sheet, it is a sheet of its own beside it, in use, its tab named by the question; asked again under it, it
+ * goes on; 「收进标签」 puts the middle back as it was. A conversation begun on a folder's page is listed at that
+ * page's foot. In Chinese and English, wide and narrow, nothing overlaps; on a phone the page keeps its dock. A real
+ * home node on a throwaway world; a stand-in answers for the model.
  * Run with Chrome installed and ZIRMA_UI_DIR pointing at a Vite build. */
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -15,14 +18,21 @@ import { listTodos, todoModule } from "@zirma/module-todo";
 import { chrome, throwawayWorld } from "./browser.mjs";
 
 const WORDS = {
-  zh: { root: "目标", bench: "工作台", plan: "计划", name: "面试", sentence: "三月前把常见题型过一遍", todo: "做完 146，补上 put 的淘汰", placeholder: /^问 /, ask: "桌上现在有什么？", askPage: "这一页还差什么？", reply: "清单里有一件。", goals: "目标" },
-  en: { root: "Goals", bench: "Workbench", plan: "Plan", name: "Interviews", sentence: "Cover the common patterns before March", todo: "Finish 146: eviction in put", placeholder: /^Ask /, ask: "What is on the desk now?", askPage: "What is this page missing?", reply: "One thing is on the list.", goals: "Goals" },
+  zh: {
+    root: "目标", bench: "工作台", plan: "计划", name: "面试", sentence: "三月前把常见题型过一遍", todo: "做完 146，补上 put 的淘汰", placeholder: /^问 /, ask: "桌上现在有什么？", askPage: "这一页还差什么？",
+    askMore: "那下一步呢？", reply: "清单里有一件。", goals: "目标", hintThing: "问这件事…", hintPage: "问这一页…", hintMore: "接着问…", talk: "和 Zirma 说", about: "关于「计划」", talks: "1 段对话",
+  },
+  en: {
+    root: "Goals", bench: "Workbench", plan: "Plan", name: "Interviews", sentence: "Cover the common patterns before March", todo: "Finish 146: eviction in put", placeholder: /^Ask /, ask: "What is on the desk now?",
+    askPage: "What is this page missing?", askMore: "What next, then?", reply: "One thing is on the list.", goals: "Goals", hintThing: "Ask about this thing…", hintPage: "Ask about this page…", hintMore: "Ask more…",
+    talk: "Talk with Zirma", about: "About “Plan”", talks: "1 talk",
+  },
 };
 
 /** Words that overlap other words or lie outside the window, on the goals page and the bar under it. */
 const untidy = (page) => page.evaluate(() => {
   const seen = [];
-  for (const root of document.querySelectorAll(".goals, .notes, main.page > .ask")) {
+  for (const root of document.querySelectorAll(".goals, .notes:not(.notes .notes), main.page > .ask")) {
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       const el = node.parentElement, style = getComputedStyle(el);
@@ -66,7 +76,7 @@ async function open(t, locale, width, height = 800) {
   const asked = [];
   const { home, base, op } = await serve({ modules: [todoModule, notes, goals], engine: { submit: async (request, signal) => {
     const desk = await request.tools.find((tool) => tool.name === "goal_desk").execute({}, signal);
-    asked.push({ goal: request.goal, context: request.context, desk: String(desk) });
+    asked.push({ goal: request.goal, context: request.context, thread: request.thread, desk: String(desk) });
     return { reply: w.reply };
   } } });
   updateSettings(home.world, { locale, firstRunAt: new Date().toISOString() });
@@ -104,10 +114,19 @@ async function open(t, locale, width, height = 800) {
   };
 }
 
+/** The bar drawn at the foot of a sheet or a conversation (§16.17 5): its field. */
+const footField = (page, where) => page.locator(`${where} > .dk-ask .ask-form [role=combobox]`);
+
 for (const locale of ["zh", "en"]) {
   for (const width of [1180, 760]) {
-    test(`Goals (${locale}, ${width}px): the bar is under the folders and under an open folder; a question says whose desk and which page`, async (t) => {
+    test(`Goals (${locale}, ${width}px): the bar under the folders and the overview, at the foot of the sheet in use on the desk; a question is a conversation at the overview's right or beside its sheet`, async (t) => {
       const { page, base, w, broke, thing, folder, field, got, under, shot } = await open(t, locale, width);
+      const wide = width > 1000;
+      const item = () => page.evaluate(() => new URLSearchParams(location.hash.slice(1)).get("item"));
+      const until = async (check, message) => {
+        for (const end = Date.now() + 5000; !(await check()) && Date.now() < end;) await page.waitForTimeout(40);
+        assert.ok(await check(), message);
+      };
 
       // The folders: the bar is there, as on the other pages.
       await page.goto(`${base}/#p=goal.home`);
@@ -117,12 +136,14 @@ for (const locale of ["zh", "en"]) {
       assert.deepEqual(await untidy(page), TIDY, "the folders");
       await shot("folders");
 
-      // An open folder, on its cover: asked from here, the question is from this thing's desk, with the cover open.
+      // A thing's overview: the bar under it, asking about the thing; the question is from this thing's desk, with the
+      // cover open.
       await page.goto(`${base}/#p=goal.home&item=${thing}`);
-      await page.locator(".nt-doc[data-bench]").waitFor({ state: "attached" });
-      await under("the cover");
-      assert.deepEqual(await untidy(page), TIDY, "the cover");
-      await shot("cover");
+      await page.locator(".ov").waitFor();
+      assert.equal(await field.getAttribute("placeholder"), w.hintThing);
+      await under("the overview");
+      assert.deepEqual(await untidy(page), TIDY, "the overview");
+      await shot("overview");
       await field.fill(w.ask);
       await field.press("Enter");
       const first = await got(1);
@@ -131,28 +152,102 @@ for (const locale of ["zh", "en"]) {
       assert.match(first.desk, new RegExp(`^${w.name} \\(${thing}\\): `), "the desk's tool needs no goal named");
       assert.match(first.desk, /\nOpen on the desk now: the workbench itself\.\n/);
       assert.ok(first.desk.includes(w.todo), "what is on the cover is read");
-      await page.locator(".ask-over, .zirma-panel").first().waitFor();
-      assert.deepEqual(await untidy(page), TIDY, "the cover, answered");
-      await shot("cover-answered");
+      // It opens at the overview's right, the answer in it, the bar at its foot asking more; the overview stays beside
+      // it where there is room for both. No card over the bar: the answer is in the conversation.
+      const overTalk = page.locator(".ov-talk");
+      await overTalk.locator(".conversation").getByText(w.reply).waitFor();
+      assert.equal((await overTalk.locator(".dk-talk-name b").textContent()).trim(), w.talk);
+      assert.equal(await footField(page, ".ov-talk").getAttribute("placeholder"), w.hintMore);
+      assert.equal(await page.locator(".ask-card").count(), 0);
+      assert.equal(await page.locator(".ov").isVisible(), wide, wide ? "the overview beside it" : "too narrow: the conversation alone");
+      if (wide) {
+        const [left, right] = await page.evaluate(() => [".ov", ".ov-talk"].map((q) => document.querySelector(q).getBoundingClientRect().toJSON()));
+        assert.ok(right.left >= left.right - 1 && right.width <= 561 && right.width < (left.width + right.width) / 2, `at the right, no wider than 560 and under half: ${JSON.stringify([left, right])}`);
+      }
+      assert.deepEqual(await untidy(page), TIDY, "the overview with its conversation");
+      await shot("overview-talk");
+      // Asked again there, it goes on.
+      await footField(page, ".ov-talk").fill(w.askMore);
+      await footField(page, ".ov-talk").press("Enter");
+      const second = await got(2);
+      assert.equal(second.thread, first.thread, "the same conversation");
+      await overTalk.locator(".conversation").getByText(w.askMore).waitFor();
+      // Closed, the bar is under the overview again; 「1 段对话」 brings it back.
+      await overTalk.locator(".dk-talk-head .nt-ib").click();
+      await overTalk.waitFor({ state: "detached" });
+      await under("the overview, its conversation closed");
+      const talksBtn = page.locator(".ov-talks-btn");
+      await talksBtn.waitFor();
+      assert.equal((await talksBtn.textContent()).trim(), w.talks);
+      await talksBtn.click();
+      await page.locator(".ov-talks-menu [role=menuitem]").first().click();
+      await overTalk.locator(".conversation").getByText(w.askMore).waitFor();
+      await overTalk.locator(".dk-talk-head .nt-ib").click();
+      await overTalk.waitFor({ state: "detached" });
 
-      // One of the folder's pages: that page is what "this page" means, as a page of the notes.
+      // One of the folder's pages: the bar is at its sheet's foot, asking about it; that page is what "this page"
+      // means, as a page of the notes.
       await page.goto(`${base}/#p=goal.home&item=${encodeURIComponent(`${thing}/p/${w.plan}`)}`);
       await page.locator(".nt-doc:not([data-bench])").waitFor();
-      await under("a page of the folder");
-      await field.fill(w.askPage);
-      await field.press("Enter");
-      const second = await got(2);
-      assert.deepEqual(second.context.open, { id: `${folder}/${w.plan}`, title: w.plan });
-      assert.equal(second.context.things, "note");
-      assert.ok(second.desk.includes(`Open on the desk now: ${w.plan} [page:${folder}/${w.plan}]`), second.desk);
-      // The conversation begun here is this page's: the home node files it under the note, wherever it was open.
+      const pageField = footField(page, ".dk-sheet[data-use]");
+      await pageField.waitFor();
+      assert.equal(await pageField.getAttribute("placeholder"), w.hintPage);
+      assert.equal(await page.locator("main.page > .ask").count(), 0, "no bar under the page");
+      const [sheetBox, lineBox] = await page.evaluate(() => [".dk-sheet[data-use]", ".dk-sheet[data-use] > .dk-ask"].map((q) => document.querySelector(q).getBoundingClientRect().toJSON()));
+      assert.ok(lineBox.bottom <= sheetBox.bottom + 0.5 && lineBox.bottom >= sheetBox.bottom - 2 && lineBox.left >= sheetBox.left, `the bar is the sheet's foot: ${JSON.stringify([sheetBox, lineBox])}`);
+      assert.ok(lineBox.right <= width + 0.5, "the bar is inside the window");
+      assert.deepEqual(await untidy(page), TIDY, "a page of the folder");
+      await shot("page-line");
+      await pageField.fill(w.askPage);
+      await pageField.press("Enter");
+      const third = await got(3);
+      assert.deepEqual(third.context.open, { id: `${folder}/${w.plan}`, title: w.plan });
+      assert.equal(third.context.things, "note");
+      assert.ok(third.desk.includes(`Open on the desk now: ${w.plan} [page:${folder}/${w.plan}]`), third.desk);
+      assert.notEqual(third.thread, first.thread, "a new conversation");
+      // It is a sheet beside the page, in use, the bar at its foot; the page stays out. Its tab is named by the
+      // question, and the address names it.
+      const talkSheet = page.locator(".dk-sheet.dk-talk");
+      await talkSheet.locator(".conversation").getByText(w.reply).waitFor();
+      assert.equal(await talkSheet.getAttribute("data-use"), "true");
+      assert.equal((await talkSheet.locator(".dk-talk-name small").textContent()).trim(), w.about);
+      assert.equal(await footField(page, ".dk-sheet.dk-talk").getAttribute("placeholder"), w.hintMore);
+      assert.equal(await page.locator(".dk-sheet:not(.dk-talk)").count(), 1, "the page stays out");
+      // Beside it while the desk has room for two (OpenDesk.tsx ONE_UNDER); else the conversation alone.
+      const room = await page.locator(".dk").evaluate((el) => el.getBoundingClientRect().width);
+      assert.equal(await page.locator(".dk-sheet:not(.dk-talk)").isVisible(), room > 700, `the page ${room > 700 ? "beside it" : "put by"} on a desk ${room}px wide`);
+      await until(async () => (await item()) === `${thing}/t/${third.thread}`, "the address names the conversation");
+      await until(async () => (await page.locator(".topbar .dk-tab[data-talk] .dk-tab-name").textContent()).trim() === w.askPage, "its tab is named by the question");
+      assert.equal(await page.locator(".ask-card").count(), 0);
+      assert.deepEqual(await untidy(page), TIDY, "the conversation beside the page");
+      await shot("page-talk");
+      // Asked under it, it goes on, about the same page.
+      await footField(page, ".dk-sheet.dk-talk").fill(w.askMore);
+      await footField(page, ".dk-sheet.dk-talk").press("Enter");
+      const fourth = await got(4);
+      assert.equal(fourth.thread, third.thread);
+      assert.deepEqual(fourth.context.open, { id: `${folder}/${w.plan}`, title: w.plan });
+      await talkSheet.locator(".conversation").getByText(w.askMore).waitFor();
+      assert.equal(await talkSheet.count(), 1);
+
+      // 「收进标签」: the middle as it was before the question, the conversation in its tab, the bar back at the page.
+      await talkSheet.locator(".dk-talk-head .nt-ib").click();
+      await talkSheet.waitFor({ state: "detached" });
+      await pageField.waitFor();
+      await until(async () => (await item()) === `${thing}/p/${w.plan}`, "the address names the page again");
+      assert.equal(await page.locator(".topbar .dk-tab[data-talk]").count(), 1);
+      // The conversation begun here is this page's: the home node files it under the note, and the page lists it at
+      // its foot, as a page of the notes does.
       const refs = async (module) => (await (await fetch(`${base}/api/refs?${new URLSearchParams({ module, id: `${folder}/${w.plan}` })}`)).json()).conversations.length;
-      for (const until = Date.now() + 3000; (await refs("note")) < 1 && Date.now() < until;) await page.waitForTimeout(50);
+      for (const end = Date.now() + 3000; (await refs("note")) < 1 && Date.now() < end;) await page.waitForTimeout(50);
       assert.deepEqual([await refs("note"), await refs("goal")], [1, 0]);
-      // And the page lists it at its foot, as a page of the notes does.
       await page.locator("#page-talks").getByText(w.askPage).waitFor();
-      assert.deepEqual(await untidy(page), TIDY, "a page of the folder, answered");
-      await shot("page-answered");
+      assert.deepEqual(await untidy(page), TIDY, "folded");
+      await shot("folded");
+      // Its tab brings it back, in use.
+      await page.locator(".topbar .dk-tab[data-talk] .dk-tab-main").click();
+      await talkSheet.locator(".conversation").getByText(w.askMore).waitFor();
+      assert.equal(await talkSheet.getAttribute("data-use"), "true");
       assert.deepEqual(broke, []);
     });
   }

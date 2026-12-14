@@ -1,5 +1,5 @@
-/** What a bench's to-dos and a desk's progress row read besides the goal's hands (docs/design/workbench.md §5.2,
- * §16.5): which goal a page's folder is, how far a due day is, and what there is to say of how far along a thing is.
+/** What a bench's to-dos and a thing's overview read besides the goal's hands (docs/design/workbench.md §5.2,
+ * §16.17): which goal a page's folder is, how far a due day is, and what there is to say of how far along a thing is.
  * Nothing here draws. */
 import type { GoalSummary } from "@zirma/module-goals/types";
 
@@ -17,11 +17,15 @@ export function dueOf(due: string, today: string): { days: number; late: boolean
   return { days, late: days < 0 };
 }
 
-/** What a desk's progress row says, or null when there is nothing true to say: `week` of the thing's to-dos finished
- * this week (null: not read yet), and `left` days to its deadline (null: none set; negative: it has passed). With no
- * deadline and nothing finished this week there is no row. */
-export function progressOf(week: number | null, deadline: string | null, today: string): { week: number; left: number | null } | null {
-  const left = deadline ? dueOf(deadline, today).days : null;
-  if (week === null || (!week && left === null)) return null;
-  return { week, left };
+/** What a thing's progress card says (docs/design/workbench.md §16.17), or null when there is nothing true to say:
+ * `week` of its to-dos finished this week (null: not read yet), and `route`, the steps of its route done of all of
+ * them (null: its route has no steps). With no steps and nothing finished this week there is no card. */
+export function progressOf(week: number | null, stages: ReadonlyArray<{ steps: ReadonlyArray<{ done: boolean }> }>): { week: number; route: { done: number; all: number } | null } | null {
+  const all = stages.reduce((n, stage) => n + stage.steps.length, 0);
+  const route = all ? { done: stages.reduce((n, stage) => n + stage.steps.filter((step) => step.done).length, 0), all } : null;
+  if (week === null || (!week && !route)) return null;
+  return { week, route };
 }
+
+/** How far a thing's deadline is from today, in whole days (negative: it has passed); null with no deadline. */
+export const daysLeft = (deadline: string | null, today: string): number | null => (deadline ? dueOf(deadline, today).days : null);

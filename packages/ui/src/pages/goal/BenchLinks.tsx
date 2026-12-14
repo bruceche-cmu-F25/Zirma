@@ -33,7 +33,7 @@ import type { WidgetProps } from "../note/widgets/kinds.ts";
 import { hostOf, pageNamed } from "../note/widgets/where.ts";
 import { useWidgetPage, useWidgetWorld } from "../note/widgets/world.ts";
 
-/** How many rows show in a desk's column before 「还有几条」 (§16.5). */
+/** How many rows show on a card of the overview before 「还有几条」 (§16.17). */
 const LINKS_SHOWN = 4;
 
 const linkFile = (name: string) => `/api/modules/link/files/${encodeURIComponent(name)}`;
@@ -47,7 +47,7 @@ function keptAddress(url: string): string {
 
 type Row = { at: number; link: DeskLink };
 
-export function BenchLinks({ widget, column, say, head, change }: WidgetProps) {
+export function BenchLinks({ widget, cards, head, change }: WidgetProps) {
   const api = useClient();
   const world = useWidgetWorld();
   const page = useWidgetPage();
@@ -67,8 +67,7 @@ export function BenchLinks({ widget, column, say, head, change }: WidgetProps) {
   const mine = linksOf(widget).filter((one) => one.link.found === undefined);
   // The ones kept at the top first; each group in the order of its rows, which never changes because one was opened.
   const list = [...mine.filter((one) => one.link.pin), ...mine.filter((one) => !one.link.pin)];
-  const shown = column && !all ? list.slice(0, LINKS_SHOWN) : list;
-  useEffect(() => { say(mine.length ? String(mine.length) : ""); }, [say, mine.length]);
+  const shown = cards && !all ? list.slice(0, LINKS_SHOWN) : list;
 
   /** The block's rows changed. A `doors` block is written as the links it reads as, the first time. */
   const write = (next: (rows: string[]) => string[]) => {
@@ -131,8 +130,8 @@ export function BenchLinks({ widget, column, say, head, change }: WidgetProps) {
   };
 
   const more = list.length - shown.length;
-  // In a column what saves one is on the component's head; while the column is arranged, nowhere.
-  const add = page.writable && (head || !column)
+  // As a card what saves one is on the component's head; while the cards are arranged, nowhere.
+  const add = page.writable && (head || !cards)
     ? <button type="button" className={head ? "bw-tool" : list.length ? "bw-add" : "nt-btn"} onClick={() => setCard("save")} aria-label={head ? t("bench.links.add") : undefined} title={head ? t("bench.links.add") : undefined}><Icon name="plus" />{head ? null : t("bench.links.add")}</button>
     : null;
   return (
@@ -180,7 +179,7 @@ export function BenchLinks({ widget, column, say, head, change }: WidgetProps) {
               );
             })}
           </ul>
-          {(more > 0 || (all && list.length > LINKS_SHOWN && column)) && (
+          {(more > 0 || (all && list.length > LINKS_SHOWN && cards)) && (
             <button type="button" className="bw-lite bw-more" aria-expanded={all} onClick={() => setAll((was) => !was)}>{all ? t("bench.fewer") : t("bench.links.more", { n: more })}</button>
           )}
           {!head && add}

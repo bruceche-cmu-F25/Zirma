@@ -54,9 +54,13 @@ export interface ConversationProps {
    * them before its first message, which carries them. */
   tuning?: boolean;
   sessionToolbar?: SessionToolbar;
+  /** Its words are written in the ask bar at its foot (a conversation on a goal's desk or its overview,
+   * docs/design/workbench.md §16.17 6, 7): no composer of its own and nothing offered to ask, and words picked in a
+   * reply to follow up on go to the bar, quoted. */
+  outside?: { quote(text: string): void };
 }
 
-export function Conversation({ id, preferredModel, highlighted, context, suggestions, pageTitle, automationTitle, onEvent, onView, onStarted, slim, tuning, sessionToolbar }: ConversationProps) {
+export function Conversation({ id, preferredModel, highlighted, context, suggestions, pageTitle, automationTitle, onEvent, onView, onStarted, slim, tuning, sessionToolbar, outside }: ConversationProps) {
   const api = useClient();
   const [detail, setDetail] = useState<ConversationDetail | null>(null);
   // Picked for a conversation not started yet; its first message carries it.
@@ -214,6 +218,7 @@ export function Conversation({ id, preferredModel, highlighted, context, suggest
   };
 
   const followUp = (text: string) => {
+    if (outside) { outside.quote(`${quoteText(text)}\n\n`); return; }
     const next = `${quoteText(text)}\n\n${store.snapshot().text}`;
     if (next.length > MESSAGE_LIMIT) { setError(t("conv.quoteTooLong")); return; }
     setError(null);
@@ -310,7 +315,7 @@ export function Conversation({ id, preferredModel, highlighted, context, suggest
   // Something put in the input on a page that offers ways to start one: those, whatever was said before (§3.3b #2).
   const begin = pick?.offer && attachments.items.length > 0 ? pick.offer.begin : null;
   const chips = begin ?? suggestions;
-  const offer = !draft.trim() && !working && !sending && chips.length > 0 && (!!begin || !slim || runs.length === 0);
+  const offer = !outside && !draft.trim() && !working && !sending && chips.length > 0 && (!!begin || !slim || runs.length === 0);
   const hint = useHint(pick?.offer);
   // A conversation about some pages of the notes (规整): it answers only from them, every turn, so it says so above
   // its turns; saving it as a page is done on the notes page.
@@ -358,7 +363,7 @@ export function Conversation({ id, preferredModel, highlighted, context, suggest
           {chips.map((text) => <button type="button" key={text} className="suggestion" onClick={() => send(text)}>{text}</button>)}
         </div>
       )}
-      <form className="composer" onSubmit={(event) => { event.preventDefault(); send(); }} onPaste={attachments.onPaste} onDrop={dropping.onDrop} onDragOver={dropping.onDragOver}>
+      {!outside && <form className="composer" onSubmit={(event) => { event.preventDefault(); send(); }} onPaste={attachments.onPaste} onDrop={dropping.onDrop} onDragOver={dropping.onDragOver}>
         {pick && <PagePicker where="panel" onDone={() => field.current?.focus()} />}
         {pick && <PageChips />}
         <AttachChips attachments={attachments} />
@@ -387,8 +392,8 @@ export function Conversation({ id, preferredModel, highlighted, context, suggest
             </button>}
           </span>
         </div>
-      </form>
-      {(!slim || tuning) && (id ? detail && <SessionSettings conversation={detail.conversation} preferredModel={preferredModel} onChange={(patch) => {
+      </form>}
+      {!outside && (!slim || tuning) && (id ? detail && <SessionSettings conversation={detail.conversation} preferredModel={preferredModel} onChange={(patch) => {
         setError(null);
         api.updateConversation(id, patch).catch((reason: Error) => setError(reason));
       }} /> : <SessionSettings conversation={pending} preferredModel={preferredModel} onChange={(patch) => setPending((now) => ({ ...now, ...patch }))} />)}

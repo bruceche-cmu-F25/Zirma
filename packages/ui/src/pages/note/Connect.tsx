@@ -25,7 +25,7 @@ const MOST = 200;
 
 /** What 规整 is about on this page: pages picked for the next question, before their first question
  * (`conversation` null), or the open conversation's own scope. */
-interface Active { scope: Scope; name: string; parent: string | null; conversation: string | null }
+export interface Active { scope: Scope; name: string; parent: string | null; conversation: string | null }
 
 /** The name a set of pages goes by, and where a page saved from them goes by default: the deepest page all of them are
  * or are under (one of them, or the page above them); for one page, that page and the page above it; with nothing in
@@ -194,7 +194,7 @@ export function useConnect({ pages, line, library, notes, connects, at, onOpen }
 
 /** The card that saves the conversation: as a new page (name, where, what it should be), or into the open page (only
  * what it should be). */
-function SaveCard({ pages, active, into, onClose, onSave }: {
+export function SaveCard({ pages, active, into, onClose, onSave }: {
   pages: readonly NotePage[]; active: Active; into: NotePage | null; onClose(): void; onSave(input: { title: string; parent: string | null; ask: string; into?: string }): Promise<void>;
 }) {
   const [title, setTitle] = useState(t("notes.connect.pageName", { title: active.name }));

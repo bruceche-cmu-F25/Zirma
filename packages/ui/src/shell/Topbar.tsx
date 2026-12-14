@@ -26,10 +26,10 @@ export interface TopbarProps {
   system: PageDef[];
   page: string;
   onPage(key: string): void;
-  /** Where the page draws in the bar itself (PageProps.bar), and the colour slot it holds the bar in while it does:
-   * then the page's own things stand in place of its name and facts. */
+  /** Where the page draws in the bar itself (PageProps.bar), and whether it holds the bar: then the page's own things
+   * stand in place of its name and facts. */
   own(element: HTMLElement | null): void;
-  held: string | null;
+  held: boolean;
 }
 
 /**
@@ -66,7 +66,7 @@ export function Topbar({ pageHistory, navOpen, onNav, mode, modes, onMode, onLan
       </div>
       <div className="topbar-main">
         {pageHistory}
-        <div className="topbar-own" ref={own} data-k={held ?? undefined} />
+        <div className="topbar-own" ref={own} />
         {heading && !held && <h1 className="topbar-title" data-k={heading.k}><Icon name={heading.icon} /><span>{heading.title}</span></h1>}
         {heading?.summary && !held && <p className="topbar-sub">{heading.summary}</p>}
         <div className="topbar-room" />

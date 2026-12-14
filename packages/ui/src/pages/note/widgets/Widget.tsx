@@ -2,8 +2,7 @@
  * and its body. Which body goes with which name is kinds.ts; a name this version does not draw says so and leaves
  * the block alone (docs/design/workbench.md §5.2, §16.4: to-dos, links and the quick note).
  *
- * As a desk's small piece, in the folder's side (§16.15; world.ts `BenchColumn`), a component folds to one line,
- * which keeps what it says of itself in a word (`say`). Its body stays drawn all the while, so the word stays true.
+ * As a card of a thing's overview (§16.17; world.ts `BenchCardsContext`), what adds to a component is on its head.
  *
  * While the bench is arranged (§4.3) the head shows what can be done to the component: made the main one, moved
  * among the small ones (by its handle, or a place up or down), taken off. Under the bench, a row of what can be put
@@ -16,7 +15,7 @@ import { useTell } from "../../../shell/Tell.tsx";
 import type { Face } from "./view.ts";
 import { QuickNote } from "./QuickNote.tsx";
 import { registerWidget, widgetKind, widgetKinds } from "./kinds.ts";
-import { useBenchColumn } from "./world.ts";
+import { useBenchCards } from "./world.ts";
 import "./bench.css";
 
 // The notes' own: a slip that is kept on a page.
@@ -28,18 +27,15 @@ let held: number | null = null;
 
 export function WidgetFace({ face, arranging }: { face: Face; arranging: boolean }) {
   const tell = useTell();
-  const column = useBenchColumn();
+  const cards = useBenchCards();
   const [over, setOver] = useState<"before" | "after" | "main" | null>(null);
-  /** What the body says of itself in a word, and where on the head it puts a control of its own. */
-  const [fact, setFact] = useState("");
+  /** Where on the head the body puts a control of its own. */
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   if (face.place === "off") return null;
   const kind = widgetKind(face.widget.kind);
   const Body = kind?.body;
   const name = kind ? t(kind.name) : face.widget.kind;
   const small = face.place === "small";
-  // A bench being arranged shows every component whole.
-  const shut = !!column && !arranging && column.shut.has(face.key);
   /** Taken off: said at the foot of the window, where it can be put back. */
   const off = () => {
     const back = face.arrange({ do: "off" });
@@ -57,7 +53,6 @@ export function WidgetFace({ face, arranging }: { face: Face; arranging: boolean
   };
   return (
     <section className="bw" data-kind={face.widget.kind} data-size={face.place ?? "small"} data-arranging={arranging || undefined} data-drop={over ?? undefined} aria-label={name}
-      data-shut={shut || undefined}
       onDragOver={target ? dragOver : undefined}
       onDragLeave={target ? (event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOver(null); } : undefined}
       onDrop={target ? (event) => {
@@ -75,17 +70,11 @@ export function WidgetFace({ face, arranging }: { face: Face; arranging: boolean
         )}
         <Icon name={kind?.icon ?? "grid"} />
         <span className="bw-name">{name}</span>
-        {column && !arranging && (
-          <>
-            {shut && fact && <span className="bw-fact">{fact}</span>}
-            <span className="bw-slot" ref={setSlot} hidden={shut} />
-            <button type="button" className="bw-tool bw-fold" aria-expanded={!shut} onClick={() => column.fold(face.key, !shut)} aria-label={t(shut ? "bench.col.unfold" : "bench.col.fold", { name })} title={t(shut ? "bench.col.unfold" : "bench.col.fold", { name })}><Icon name="forward" /></button>
-          </>
-        )}
+        {cards && !arranging && <span className="bw-slot" ref={setSlot} />}
         {arranging && (
           <span className="bw-tools">
-            {/* The side has no main one: the work in the middle of the desk is. */}
-            {column ? null : face.place === "main" ? <span className="bw-tag">{t("bench.arrange.isMain")}</span>
+            {/* The overview's cards have no main one. */}
+            {cards ? null : face.place === "main" ? <span className="bw-tag">{t("bench.arrange.isMain")}</span>
               : <button type="button" className="bw-lite" onClick={() => face.arrange({ do: "main" })}>{t("bench.arrange.main")}</button>}
             {small && <>
               <button type="button" className="bw-tool" disabled={!face.up} onClick={() => face.arrange({ do: "step", by: -1 })} aria-label={t("bench.arrange.up")} title={t("bench.arrange.up")}><Icon name="up" /></button>
@@ -95,10 +84,9 @@ export function WidgetFace({ face, arranging }: { face: Face; arranging: boolean
           </span>
         )}
       </header>
-      {/* While the bench is arranged a component is looked at, not used, unless it has something to change then.
-          Folded to a line it is still drawn, out of sight: what it says of itself stays true. */}
-      <div className="bw-body" hidden={shut} inert={(arranging && !kind?.arranged) || undefined}>
-        {Body ? <Body widget={face.widget} main={face.place === "main"} arranging={arranging} change={face.change} column={!!column} say={setFact} head={column && !arranging ? slot : null} /> : <p className="bw-empty">{t("bench.unknown")}</p>}
+      {/* While the bench is arranged a component is looked at, not used, unless it has something to change then. */}
+      <div className="bw-body" inert={(arranging && !kind?.arranged) || undefined}>
+        {Body ? <Body widget={face.widget} main={face.place === "main"} arranging={arranging} change={face.change} cards={cards} head={cards && !arranging ? slot : null} /> : <p className="bw-empty">{t("bench.unknown")}</p>}
       </div>
     </section>
   );

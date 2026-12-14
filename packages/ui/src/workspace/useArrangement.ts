@@ -80,10 +80,10 @@ export interface Frame {
   headSlots: PageHeadSlots | null;
   setHeadStart(element: HTMLElement | null): void;
   setHeadEnd(element: HTMLElement | null): void;
-  /** The part of the top bar that is the page's (PageProps.bar), null on a phone; and the colour slot the page holds
-   * it in, which the page under the bar then stands in (null: the bar shows the page's name). */
+  /** The part of the top bar that is the page's (PageProps.bar), null on a phone; and whether the page holds it
+   * (false: the bar shows the page's name). */
   bar: PageBar | null;
-  held: string | null;
+  held: boolean;
   setBarHost(element: HTMLElement | null): void;
   /** The user going back to the pages list while a page with a side column stays open. Opening another page ends it. */
   setNavPeek(peek: boolean): void;
@@ -111,7 +111,7 @@ export function useFrame(arrangement: Arrangement, current: PageDef | undefined)
   const headSlots = useMemo(() => phone && headStart && headEnd ? { start: headStart, end: headEnd } : null, [phone, headStart, headEnd]);
   const [barHost, setBarHost] = useState<HTMLElement | null>(null);
   // Given back by the page that held it when it goes (its own cleanup), so another page never finds it held.
-  const [held, setHeld] = useState<string | null>(null);
+  const [held, setHeld] = useState(false);
   const bar = useMemo<PageBar | null>(() => !phone && barHost ? { host: barHost, hold: setHeld } : null, [phone, barHost]);
   const [navPeek, setNavPeek] = useState(false);
   useEffect(() => setNavPeek(false), [current?.key]);
@@ -135,7 +135,7 @@ export function useFrame(arrangement: Arrangement, current: PageDef | undefined)
   return {
     bare, solo, panelMode, navMode, navVisible, size, barHere: !phone && !solo && panelMode === "closed",
     pageSide, sideHost: current?.side && navVisible && !phone ? sideHost : null, setSideHost,
-    headSlots, setHeadStart, setHeadEnd, setNavPeek, bar, held: bar ? held : null, setBarHost,
+    headSlots, setHeadStart, setHeadEnd, setNavPeek, bar, held: !!bar && held, setBarHost,
     toggleNav, navDrag, panelDrag, resetPanelWidth,
   };
 }

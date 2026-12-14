@@ -164,8 +164,8 @@ function TreeMenu({ at, pages, go, onClose }: { at: { x: number; y: number }; pa
 
 export function NotesSide({ pages, yours, kept, at, open, marked, fresh, deleted, scope, desk, connect, drag, onOpen, onNew, onToggle, onDeleted, onLinks }: {
   pages: NotePage[]; yours: NotePage[]; kept: NotePage[]; at: string | null; open: ReadonlySet<string>; marked: ReadonlySet<string>;
-  /** One folder's side: the tree starts at `root`, under `head`; on its desk the small pieces come after the pages. */
-  scope?: { root: string; head: ReactNode; pieces?: ReactNode };
+  /** One folder's side: `head` above the search, `under` below it, then the tree from `root`. */
+  scope?: { root: string; head: ReactNode; under?: ReactNode };
   /** The folder's desk (Notes' `part`, the side): the page in use is lit. */
   desk?: SideDesk;
   fresh: string | null;
@@ -199,6 +199,7 @@ export function NotesSide({ pages, yours, kept, at, open, marked, fresh, deleted
       </label>
       <button type="button" className="nt-ib" onClick={() => onNew(null)} aria-label={t("notes.new")} title={t("notes.new")}><Icon name="plus" /></button>
     </div>
+    {scope?.under}
     <div className="nt-side-scroll" role="tree">
       {connect.bar}
       {typed ? <div className="nt-found" role="group" aria-label={t("notes.find")}>
@@ -212,11 +213,12 @@ export function NotesSide({ pages, yours, kept, at, open, marked, fresh, deleted
           <button type="button" className="nt-node-main" onClick={make}><Icon name="plus" />
             <span className="nt-name">{t("notes.findNew", { title: find.trim() })}</span></button></div>}
       </div> : <>
-        {/* On a desk what is out is its tabs (workbench.md §16.15), so the side has no row for it; in a folder with no
-            desk (a phone) this row opens the workbench page. */}
+        {/* On a desk the rows for the folder's overview and its desk stand under the search (`scope.under`, workbench.md
+            §16.17), so the side has none here; in a folder with no desk (a phone) this row opens its cover, the
+            overview's cards. */}
         {!desk && <div className="nt-node" data-current={!at || undefined}>
           <span className="nt-tw-space" />
-          <button type="button" className="nt-node-main" onClick={() => onOpen(null)}><Icon name={scope ? "desk" : "clock"} /><span className="nt-name">{t(scope ? "goals.view.desk" : "notes.recent")}</span></button>
+          <button type="button" className="nt-node-main" onClick={() => onOpen(null)}><Icon name={scope ? "gauge" : "clock"} /><span className="nt-name">{t(scope ? "ov.place.over" : "notes.recent")}</span></button>
         </div>}
         {onLinks && <div className="nt-node">
           <span className="nt-tw-space" />
@@ -226,7 +228,6 @@ export function NotesSide({ pages, yours, kept, at, open, marked, fresh, deleted
         {yours.length ? <Tree pages={yours} under={scope?.root ?? null} depth={0} at={at} open={open} marked={marked} chosen={connect.chosen} choosing={connect.choosing} onOpen={onOpen} onChoose={connect.choose} onToggle={onToggle} onAdd={(parent) => onNew(parent)}
           onMenu={together && ((id, x, y) => setMenu({ id, x, y }))} drag={drag} desk={desk} />
           : <p className="nt-hint">{t("notes.empty")}</p>}
-        {scope?.pieces}
         {/* Zirma's layer only once it has a page: an empty heading with a line explaining it is not something to read. */}
         {kept.length > 0 && <>
           <div className="nt-label"><Icon name="zirma" />{t("notes.zirma")}</div>

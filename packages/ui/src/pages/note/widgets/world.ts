@@ -37,15 +37,10 @@ export interface WidgetPage {
   card: CardReader;
 }
 
-/** How a cover's components stand when they are a desk's small pieces, one under another in the folder's side
- * (docs/design/workbench.md §16.15): which are folded to a line. The desk hands it down (`BenchColumnContext`); a
- * cover shown by itself has none. A component is named by its key (view.ts `Face.key`). */
-export interface BenchColumn {
-  shut: ReadonlySet<string>;
-  fold(key: string, shut: boolean): void;
-}
-export const BenchColumnContext = createContext<BenchColumn | null>(null);
-export const useBenchColumn = (): BenchColumn | null => useContext(BenchColumnContext);
+/** The cover's components are the cards of a thing's overview (docs/design/workbench.md §16.17), where each puts what
+ * adds to it on its own head. The overview says so (`BenchCardsContext`); a cover shown by itself (a phone) does not. */
+export const BenchCardsContext = createContext(false);
+export const useBenchCards = (): boolean => useContext(BenchCardsContext);
 
 export const WidgetPageContext = createContext<WidgetPage | null>(null);
 export function useWidgetPage(): WidgetPage {

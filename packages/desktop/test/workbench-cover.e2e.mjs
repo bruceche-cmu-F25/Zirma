@@ -1,12 +1,12 @@
-/** A goal's folder has a cover (docs/design/workbench.md §4, §5, §16.4; W1, D3): the page 工作台 of the notes, whose
- * `zirma` blocks the notes' editor draws as components. On a desk (a window wide enough) they are the column of small
- * pieces at the right of the middle; on a phone, which has no desk, they are laid out in three places, one column
- * when narrow. The first three: the goal's to-dos (ticked off, added, said to wait on someone), its links (one saved
+/** A goal's folder has a cover (docs/design/workbench.md §4, §5, §16.4; W1, D3; §16.17, V1): the page 工作台 of the
+ * notes, whose `zirma` blocks the notes' editor draws as components. In a window wide enough for a desk they are the
+ * cards of the thing's overview, in a row; on a phone, which has no desk, they are laid out in three places, one
+ * column when narrow. The first three: the goal's to-dos (ticked off, added, said to wait on someone), its links (one saved
  * by its address, which Links keeps too), and a quick note kept on a page of the folder. What is done to them is
  * written to the page as plain Markdown, and 「原文」 shows the page as the blocks it is. The folder's pages are listed
  * at the left with the workbench first; the notes list nothing of the folder (W2: the tree, Recent). The cover opened
- * in the notes all the same, by its address, is that page and nothing more, with a line that says whose workbench it
- * is and leads there: components are drawn on a goal's desk only. Nothing overlaps or leaves the page, in Chinese and
+ * in the notes all the same, by its address, is that page and nothing more, with a line that says whose overview's
+ * cards it is and leads there: components are drawn in a goal's folder only. Nothing overlaps or leaves the page, in Chinese and
  * English, wide and at 320px.
  * A real home node on a throwaway world; no model is asked.
  * Run with Chrome installed and ZIRMA_UI_DIR pointing at a Vite build. */
@@ -25,14 +25,14 @@ const WORDS = {
   zh: {
     sentence: "三月前拿到一个后端的 offer，能接着做自己想做的方向", name: "求职", folder: "目标/求职", bench: "工作台", deskRow: "桌上", jots: "速记", picture: "世界观",
     todos: ["改简历：把推荐系统那个项目写清楚，量化结果放在第一行", "刷 5 道滑动窗口", "约 B 公司的内推"], waits: "等 D 公司回信", who: "D 公司的招聘", senior: "学长",
-    added: "整理面经：一致性哈希", jot: "二面问了一致性哈希，把虚拟节点那段补上。", door: "题库", noLinks: "还没有链接", notAddress: "这不是网址", none: "这件事还没有工作台",
-    deskOf: "「求职」的工作台", toDesk: "去工作台", all: "全部", root: "目标", loose: "读书笔记",
+    added: "整理面经：一致性哈希", jot: "二面问了一致性哈希，把虚拟节点那段补上。", door: "题库", noLinks: "还没有链接", notAddress: "这不是网址", none: "概览上还没有卡片",
+    deskOf: "「求职」概览上的卡片", toDesk: "去概览", all: "全部", root: "目标", loose: "读书笔记",
   },
   en: {
     sentence: "Land a backend offer by March, in a direction I want to keep working in", name: "Job search", folder: "Goals/Job search", bench: "Workbench", deskRow: "On the desk", jots: "Quick notes", picture: "Big picture",
     todos: ["Rework the résumé: put the recommender project first, with its measured results in the opening line", "Five sliding-window problems", "Ask for a referral at Company B"], waits: "Hear back from Company D", who: "Company D's recruiter", senior: "A senior",
-    added: "Write up the interview: consistent hashing", jot: "The second round asked about consistent hashing. Fill in the part on virtual nodes.", door: "Problems", noLinks: "No links yet", notAddress: "That is not a web address", none: "No workbench here yet",
-    deskOf: "The workbench of “Job search”", toDesk: "Open the workbench", all: "All", root: "Goals", loose: "Reading notes",
+    added: "Write up the interview: consistent hashing", jot: "The second round asked about consistent hashing. Fill in the part on virtual nodes.", door: "Problems", noLinks: "No links yet", notAddress: "That is not a web address", none: "No cards here yet",
+    deskOf: "The cards on the overview of “Job search”", toDesk: "Open the overview", all: "All", root: "Goals", loose: "Reading notes",
   },
 };
 
@@ -75,7 +75,7 @@ const TIDY = { overlaps: 0, outside: 0, sideways: false };
 
 for (const locale of ["zh", "en"]) {
   for (const width of [1440, 320]) {
-    test(`A goal's cover (${locale}, ${width}px): its components beside the work on a desk, in three places on a phone; used, and written to the page`, async (t) => {
+    test(`A goal's cover (${locale}, ${width}px): its components the cards of its overview, in three places on a phone; used, and written to the page`, async (t) => {
       const browser = await chrome(t);
       const { dataDir, serve } = throwawayWorld(t, "workbench-cover");
       const root = join(dataDir, "Notes");
@@ -84,7 +84,7 @@ for (const locale of ["zh", "en"]) {
       const goals = createGoalsModule({ notes, todos: (world) => listTodos(world, { includeDone: true }) });
       const { home, base, op } = await serve({ modules: [todoModule, links, notes, goals] });
       const w = WORDS[locale];
-      /** A window this wide has a desk, with the components in its column; a phone has the cover by itself. */
+      /** A window this wide has a desk, and the components are its overview's cards; a phone has the cover by itself. */
       const onDesk = width > 700;
       updateSettings(home.world, { locale, firstRunAt: new Date().toISOString() });
       const file = (name) => readFileSync(join(root, `${w.folder}/${name}.md`), "utf8");
@@ -103,6 +103,7 @@ for (const locale of ["zh", "en"]) {
       page.setDefaultTimeout(5000);
       const broke = [];
       page.on("pageerror", (error) => broke.push(error.message));
+      // An address from before the folders names the thing: its overview.
       await page.goto(`${base}/#p=goal.home&item=${goal.id}/desk`);
       const desk = page.locator(".nt-doc[data-bench]");
       await desk.locator(".bw-todo").first().waitFor();
@@ -110,18 +111,17 @@ for (const locale of ["zh", "en"]) {
       const placed = () => desk.locator("> .nt-widget").evaluateAll((all) => all.map((one) => { const box = one.getBoundingClientRect(); return { kind: one.dataset.kind, place: one.dataset.place, left: box.left, top: box.top, bottom: box.bottom, right: box.right }; }));
       const [main, linksAt, note] = await placed();
       if (onDesk) {
-        // On a desk: one column in the folder's side, under its pages, in the page's order; none is the main one.
+        // On the overview: the cards in a row, in the page's order; none is the main one, and none is in the side.
         assert.deepEqual([main.kind, main.place, linksAt.kind, linksAt.place, note.kind, note.place], ["todos", "small", "links", "small", "note", "small"]);
-        const middle = await page.locator(".dk-mid").evaluate((mid) => mid.getBoundingClientRect().left);
-        assert.ok(main.right <= middle && linksAt.top >= main.bottom && note.top >= linksAt.bottom && Math.abs(linksAt.left - main.left) < 2, "a column in the side, left of the middle");
-        assert.equal(await page.locator(".nt-side .dk-col").count(), 1);
+        assert.ok(Math.abs(linksAt.top - main.top) < 2 && Math.abs(note.top - main.top) < 2 && main.right <= linksAt.left && linksAt.right <= note.left, "a row of cards");
+        assert.deepEqual([await page.locator(".ov-cards .nt-doc").count(), await page.locator(".nt-side .bw").count()], [1, 0]);
       } else {
         // By itself: the to-dos are the main component; the links and the quick note are the small ones, under it.
         assert.deepEqual([main.kind, main.place, linksAt.kind, linksAt.place, note.kind, note.place], ["todos", "main", "links", "small", "note", "small"]);
         assert.ok(linksAt.top >= main.bottom && note.top >= linksAt.bottom && Math.abs(linksAt.left - main.left) < 2, "one column: the main component, then the small ones");
       }
       assert.deepEqual(await untidy(page), TIDY);
-      /** What adds to a component: on its head in a desk's column, a button in it on a cover by itself. */
+      /** What adds to a component: on its head on a card, a button in it on a cover by itself. */
       const adder = (kind) => desk.locator(onDesk ? `.bw[data-kind=${kind}] .bw-slot .bw-tool` : `.bw[data-kind=${kind}] :is(.bw-add, .bw-none .nt-btn)`);
 
       // The to-dos: the user's own first, then what waits on someone; a todo of no goal is not here.
@@ -144,7 +144,7 @@ for (const locale of ["zh", "en"]) {
       await page.locator(".bw-card input").first().fill(w.added);
       assert.deepEqual(await page.locator(".bw-card").evaluate((card) => { const box = card.getBoundingClientRect(); return box.left >= 0 && box.right <= innerWidth; }), true);
       await page.locator(".bw-card button[type=submit]").click();
-      // A desk's column shows the first four rows, the rest one press away.
+      // A card shows the first four rows, the rest one press away.
       if (onDesk) await desk.locator(".bw[data-kind=todos] .bw-more").click();
       await page.waitForFunction((n) => document.querySelectorAll(".bw-todo:not([data-waits])").length === n, w.todos.length + 1);
       assert.ok((await mine()).includes(w.added));
@@ -177,12 +177,14 @@ for (const locale of ["zh", "en"]) {
       await assert.doesNotReject(async () => { for (let tries = 0; !file(w.bench).includes(linkRows); tries++) { if (tries > 40) throw new Error(file(w.bench)); await page.waitForTimeout(50); } });
 
       // A quick note: its page is made by the first note, under today's heading; the second goes under the same day.
-      // On a cover by itself the slip has its button; in a desk's column it is one line, kept with Enter.
+      // On a cover by itself the slip has its button; on a card it is one line, kept with Enter, under the last thing
+      // noted.
       const slip = desk.locator(".bw-slip textarea");
       await slip.fill(w.jot);
       if (onDesk) await slip.press("Enter"); else await desk.locator(".bw-slip-row .nt-btn").click();
       await (onDesk ? desk.locator(".bw[data-kind=note] .bw-slot .bw-tool") : desk.locator(".bw-slip-row .bw-lite")).waitFor();
       assert.equal(await slip.inputValue(), "");
+      if (onDesk) assert.equal(await desk.locator(".bw[data-kind=note] .bw-jot").textContent(), w.jot);
       assert.match(file(w.jots), new RegExp(`^---\\ncreated: \\d{4}-\\d\\d-\\d\\d\\n---\\n## \\d{4}-\\d\\d-\\d\\d\\n\\n${w.jot.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\n$`));
       await slip.fill("2");
       await slip.press(onDesk ? "Enter" : "ControlOrMeta+Enter");
@@ -191,11 +193,10 @@ for (const locale of ["zh", "en"]) {
       assert.equal(file(w.jots).match(/^## /gm).length, 1);
       assert.deepEqual(await untidy(page), TIDY);
 
-      // 「原文」, behind ···: the page as the blocks it is, plain Markdown; and back.
-      // On a desk it has the middle's place, and the side has no pieces meanwhile.
+      // 「原文」, behind ···: the page as the blocks it is, plain Markdown, in the cards' place; and back.
       await page.locator(onDesk ? ".gl-fhead-tools .nt-ib" : ".gl-bench-tools .nt-ib").click();
       await page.locator(".nt-menu .bench-as").click();
-      const source = page.locator(onDesk ? ".dk-body > .dk-source .nt-doc" : ".nt-doc");
+      const source = page.locator(onDesk ? ".ov-source .nt-doc" : ".nt-doc");
       await source.locator("pre[data-lang=zirma]").first().waitFor();
       assert.equal(await page.locator(".nt-doc .bw").count(), 0);
       assert.deepEqual(await source.locator("pre[data-lang=zirma]").allTextContents(), ["widget: todos\nsize: main", `widget: links\n- ${w.door} | https://leetcode.com/problemset`, `widget: note\npage: ${w.jots}`]);
@@ -227,8 +228,8 @@ for (const locale of ["zh", "en"]) {
         const tree = await names(".nt-side .nt-node-main");
         assert.ok(tree.includes(w.loose) && ![w.root, w.name, w.jots, w.bench].some((own) => tree.includes(own)), tree.join(", "));
       }
-      // Opened by its address all the same, it is the page it is written as, no desk; one line says whose workbench
-      // it is, and leads back to it.
+      // Opened by its address all the same, it is the page it is written as, no cards; one line says whose overview's
+      // cards it is, and leads there.
       await page.goto(`${base}/#p=note.list&item=${encodeURIComponent(`${w.folder}/${w.bench}`)}`);
       const inNotes = page.locator(".notes .nt-doc");
       await inNotes.locator("pre[data-lang=zirma]").first().waitFor();
@@ -269,10 +270,10 @@ test("A folder with no cover offers one; in the notes a zirma block is a code bl
   await context.route((url) => url.hostname !== "127.0.0.1", (route) => route.abort());
   const page = await context.newPage();
   page.setDefaultTimeout(5000);
-  await page.goto(`${base}/#p=goal.home&item=${goal.id}/desk`);
-  // On a desk the column of small pieces says so, and offers to set one up.
-  await page.locator(".dk-nocover-title", { hasText: WORDS.en.none }).waitFor();
-  await page.locator(".dk-nocover .nt-btn").click();
+  await page.goto(`${base}/#p=goal.home&item=${goal.id}`);
+  // On the overview the cards' place says so, and offers to set them up.
+  await page.locator(".ov-nocover-title", { hasText: WORDS.en.none }).waitFor();
+  await page.locator(".ov-nocover .nt-btn").click();
   await page.locator(".nt-doc[data-bench] .bw[data-kind=note]").waitFor();
   assert.match(readFileSync(join(root, "Goals/Running/Workbench.md"), "utf8"), /widget: todos\nsize: main/);
 

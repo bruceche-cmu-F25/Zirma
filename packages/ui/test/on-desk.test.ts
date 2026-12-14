@@ -3,8 +3,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  arrived, beside, browsed, EMPTY, forgot, inUse, keepDesk, keptAs, keptBeside, keptInUse, laidOut, movedTo, readDesk, restored, ROW_MAX, setAside, stillThere, takenOff, toBeside, toMiddle, toSide, turnTo, using, webAt,
-  whereOf, type OnDesk,
+  arrived, asked, beside, browsed, EMPTY, folded, forgot, goesOnAt, inUse, keepDesk, keptAs, keptBeside, keptInUse, keptTalkAbout, laidOut, movedTo, readDesk, restored, ROW_MAX, setAside, stillThere,
+  takenOff, talkOn, toBeside, toMiddle, toSide, turnTo, using, webAt, whereOf, type OnDesk,
 } from "../src/pages/goal/onDesk.ts";
 
 const pages = (desk: OnDesk) => desk.mid.map((one) => one.page);
@@ -219,4 +219,63 @@ test("where a web page was browsed to is kept with it, forgotten when it is open
   assert.deepEqual([pages(again), webAt(again, BANK), again.web?.[BANK]?.title], [["计划", BANK], "https://problems.example.com/p/146", "146. LRU Cache"]);
   const messy = restored({ row: ["计划"], mid: [BANK, COURSE], web: { [BANK]: { url: "javascript:alert(1)" }, "计划": { url: BANK }, "https://gone.example.com": { url: BANK } } });
   assert.deepEqual([pages(messy), messy.web], [[BANK], undefined]);
+});
+
+test("a question asked under the sheet in use is a conversation on the desk: beside that sheet, in use, the rest back in their tabs (§16.17 6)", () => {
+  // Two out side by side, the plan in use on the right.
+  const two = using(toBeside(toMiddle(EMPTY, "题解"), "计划"), 0);
+  const plan = using(two, two.mid[1]!.key);
+  assert.equal(goesOnAt(plan), null, "no conversation yet: a new one");
+  const talk = asked(plan, "c1");
+  assert.deepEqual([pages(talk), talk.use, talk.row], [["计划", "talk:c1"], 1, ["题解", "计划", "talk:c1"]]);
+  assert.equal(talk.mid[0]!.key, plan.mid[1]!.key, "the sheet asked about stays as it was");
+  assert.deepEqual(talkOn(talk), { id: "c1", about: "计划" });
+  // Asked under the conversation, or again under the plan beside it: it goes on.
+  assert.equal(goesOnAt(talk), "c1");
+  assert.equal(asked(talk, "c1"), talk);
+  const onPlan = using(talk, talk.mid[0]!.key);
+  assert.equal(goesOnAt(onPlan), "c1");
+  const again = asked(onPlan, "c1");
+  assert.deepEqual([pages(again), again.use, again.talk?.back], [["计划", "talk:c1"], 1, ["题解", "计划"]]);
+  // 「收进标签」: the middle as it was before the question, the conversation in its tab.
+  const back = folded(again);
+  assert.deepEqual([pages(back), back.use, back.row], [["题解", "计划"], 1, ["题解", "计划", "talk:c1"]]);
+  assert.equal(back.mid[1]!.key, plan.mid[1]!.key);
+  assert.equal(folded(back), back);
+  // In its tab: asked under the plan again, it goes on and comes back; under another page, a new one takes its place.
+  const onPlanAgain = using(back, back.mid[1]!.key);
+  assert.equal(goesOnAt(onPlanAgain), "c1");
+  const onOther = using(back, back.mid[0]!.key);
+  assert.equal(goesOnAt(onOther), null);
+  const other = asked(onOther, "c2");
+  assert.deepEqual([pages(other), other.row, talkOn(other)], [["题解", "talk:c2"], ["题解", "计划", "talk:c2"], { id: "c2", about: "题解" }]);
+  // With nothing in the middle, the conversation is alone there, about nothing in particular.
+  const alone = asked(laidOut(toMiddle(EMPTY, "计划")), "c3");
+  assert.deepEqual([pages(alone), talkOn(alone), pages(folded(alone))], [["talk:c3"], { id: "c3", about: "" }, []]);
+  // Taken off, it is gone with what it was about; what is kept says it, and only while it is out.
+  const off = takenOff(talk, "talk:c1");
+  assert.deepEqual([pages(off), off.row, off.talk, talkOn(off)], [["计划"], ["题解", "计划"], undefined, null]);
+  const kept = restored(JSON.parse(JSON.stringify(keptAs(talk))));
+  assert.deepEqual([pages(kept), kept.use, talkOn(kept), kept.talk?.back], [["计划", "talk:c1"], 1, { id: "c1", about: "计划" }, ["题解", "计划"]]);
+  assert.equal(stillThere(talk, () => true), talk, "a conversation is in no list of the notes: it stays");
+  // Kept carelessly: one conversation on the whole desk, what it was about only with it.
+  const odd = restored({ row: ["a", "talk:x", "talk:y"], mid: ["talk:y", "a"], use: 0, talk: { about: 3, back: ["a", "talk:x", 4] } });
+  assert.deepEqual([odd.row, pages(odd), odd.talk], [["a", "talk:y"], ["talk:y", "a"], { about: "", back: ["a"], use: 0 }]);
+  assert.equal(restored({ row: ["a"], mid: [], talk: { about: "a" } }).talk, undefined);
+});
+
+test("what the desk's conversation was asked about is read back without setting the desk up", () => {
+  const kept = new Map<string, string>();
+  const had = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  Object.defineProperty(globalThis, "localStorage", { configurable: true, value: { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => void kept.set(key, value), removeItem: (key: string) => void kept.delete(key) } });
+  try {
+    assert.equal(keptTalkAbout("g1"), null);
+    keepDesk("g1", asked(toMiddle(EMPTY, "目标/面试/计划"), "c1"));
+    assert.equal(keptTalkAbout("g1"), "目标/面试/计划");
+    assert.equal(keptInUse("g1"), "talk:c1");
+    keepDesk("g1", asked(laidOut(EMPTY), "c2"));
+    assert.equal(keptTalkAbout("g1"), null);
+  } finally {
+    if (had) Object.defineProperty(globalThis, "localStorage", had); else delete (globalThis as { localStorage?: unknown }).localStorage;
+  }
 });
