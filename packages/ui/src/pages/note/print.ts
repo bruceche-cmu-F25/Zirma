@@ -10,7 +10,8 @@ import { useEffect, useEffectEvent } from "react";
 const ROOT = "nt-print";
 
 function layOut(title: string): void {
-  const words = document.querySelector(".notes .nt-doc");
+  // On a long-term thing's desk two pages may be out side by side: the one in use is the one printed.
+  const words = document.querySelector(".dk-sheet[data-use] .notes .nt-doc") ?? document.querySelector(".notes .nt-doc");
   if (!words) return;
   document.getElementById(ROOT)?.remove();
   const root = document.createElement("article");

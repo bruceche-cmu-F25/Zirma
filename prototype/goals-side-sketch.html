@@ -1,0 +1,326 @@
+<!doctype html>
+<!--
+  Zirma: a sidebar for the goals' folders screen, a sketch (2026-12-12) for docs/design/workbench.md §16.14. The user
+  picked A the same day; what was built differs from it where §16.14 「做到哪」 says.
+  Until now the folders screen had the whole window (W2, "先不要侧栏，完整的桌面"); a folder opened brought its own
+  sidebar, so the frame jumped on the way in. Here the goals have one sidebar on both screens.
+    A (suggested)  one sidebar that goes in and out, as Finder or Notes do: on the folders screen it lists the
+                   things (being worked on, put down, done) and the templates; a thing opened, the sidebar goes into
+                   it and shows that thing (its name once, its sentence, its pages), and 「全部」 comes back out.
+    B              the things stay listed at the top of the sidebar all the time, the open one lit; the open thing's
+                   pages under them. One press goes from one thing's desk to another's.
+  On both: the frame never jumps (the sidebar is there before and after a folder is opened); the search field finds
+  things and pages and makes a new thing; the count on a thing's row is the to-dos in the user's hands.
+  A sketch: nothing is stored, no model is called, the desk inside a folder is drawn in outline only (D3 is the real
+  one). The black bar switches the plan, the language, dark and a narrow window. No phone (§16.9).
+-->
+<html lang="zh-CN" data-theme="paper" data-scheme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zirma：目标那一屏的侧栏（草图）</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="tokens.css">
+<style>
+:root { --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Segoe UI", sans-serif; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { height: 100dvh; display: flex; flex-direction: column; background: var(--paper); color: var(--ink); font: 15px/1.6 var(--sans); overflow: hidden; -webkit-font-smoothing: antialiased; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; border: 0; background: none; padding: 0; text-align: inherit; }
+svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+:focus-visible { outline: 2px solid var(--alf); outline-offset: 2px; }
+.sp { flex: 1; min-width: 0; }
+
+.proto { flex: none; display: flex; align-items: center; gap: 4px; padding: 6px 10px; background: var(--ink); color: var(--bg); font-size: 12px; white-space: nowrap; overflow-x: auto; scrollbar-width: none; }
+.proto b { padding: 0 6px; }
+.proto .lab { padding: 0 4px 0 10px; opacity: .6; }
+.proto button { padding: 2px 8px; border-radius: 6px; color: var(--bg); opacity: .75; }
+.proto button:hover { opacity: 1; }
+.proto button[aria-pressed="true"] { opacity: 1; background: color-mix(in oklab, var(--bg) 18%, transparent); }
+.proto .say { padding-left: 12px; opacity: .7; }
+.frame { flex: 1; min-height: 0; display: flex; justify-content: center; background: var(--paper); }
+.ws { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: hidden; background: var(--bg);
+  --grid: color-mix(in oklab, var(--muted) 24%, transparent); --lift: 0 1px 2px oklch(0 0 0 / .04), 0 6px 20px oklch(0 0 0 / .06); }
+[data-scheme="dark"] .ws { --lift: 0 1px 2px oklch(0 0 0 / .3), 0 6px 20px oklch(0 0 0 / .32); }
+.frame[data-size="narrow"] .ws { flex: none; width: 880px; max-width: 100%; box-shadow: 0 0 0 1px var(--line); }
+
+/* The app's own frame: its top bar and its side column */
+.topbar { flex: none; display: flex; align-items: center; height: 52px; background: var(--paper); border-bottom: 1px solid var(--line-soft); }
+.tlead { flex: none; width: 224px; height: 100%; display: flex; align-items: center; gap: 8px; padding: 0 10px 0 14px; border-right: 1px solid var(--line-soft); }
+.ws[data-nav="hidden"] .tlead { width: auto; border-right: 0; }
+.modes { margin-left: auto; display: inline-flex; padding: 2px; border-radius: 9px; background: var(--wash); }
+.ws[data-nav="hidden"] .modes { margin-left: 0; }
+.modes i { display: grid; place-items: center; width: 28px; height: 26px; border-radius: 7px; color: var(--muted); }
+.modes i[data-on] { background: var(--raise); color: var(--ink); box-shadow: 0 1px 2px oklch(0 0 0 / .08); }
+.modes svg.i, .ib svg.i { width: 15px; height: 15px; }
+.tmain { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; padding: 0 14px 0 16px; }
+.ib { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; color: var(--copy); }
+button.ib:hover { background: var(--wash); color: var(--ink); }
+.ttitle { display: inline-flex; align-items: center; gap: 8px; min-width: 0; margin-left: 12px; font-size: 1.0625rem; font-weight: 650; white-space: nowrap; }
+.ttitle svg.i { width: 18px; height: 18px; color: var(--k-solid); }
+.shell { position: relative; flex: 1; min-height: 0; display: flex; }
+
+.sidebar { flex: none; width: 224px; min-height: 0; display: flex; flex-direction: column; overflow: hidden; background: var(--paper); border-right: 1px solid var(--line-soft); }
+.sview { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.sview[data-slide="in"] { animation: slidein 260ms var(--ease) backwards; }
+.sview[data-slide="out"] { animation: slideout 260ms var(--ease) backwards; }
+@keyframes slidein { from { opacity: 0; transform: translateX(28px); } }
+@keyframes slideout { from { opacity: 0; transform: translateX(-28px); } }
+.shead { flex: none; padding: 8px 8px 6px; }
+.scrumb { display: inline-flex; align-items: center; gap: 3px; height: 24px; padding: 0 8px 0 4px; border-radius: 7px; color: var(--muted); font-size: .75rem; }
+.scrumb:hover { background: var(--wash); color: var(--ink); }
+.scrumb svg.i { width: 12px; height: 12px; }
+.sname { display: flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 6px 0 24px; color: var(--ink); font-size: .9375rem; font-weight: 650; }
+.sname svg.i { width: 16px; height: 16px; color: var(--k-solid); }
+.sname span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sline { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; margin: 0; padding: 0 8px 0 46px; color: var(--muted); font-size: .75rem; line-height: 1.45; overflow: hidden; overflow-wrap: anywhere; }
+.sfind { flex: none; display: flex; align-items: center; gap: 4px; padding: 8px 8px 6px; }
+.shead + .sfind { padding-top: 4px; }
+.sfield { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 8px; border-radius: 8px; background: var(--wash); color: var(--muted); }
+.sfield svg.i { width: 14px; height: 14px; }
+.sfield input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--ink); font-size: .8125rem; }
+.sfield input::placeholder { color: var(--muted); }
+.slist { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 1px; padding: 2px 8px 12px; overflow-y: auto; }
+.slist > * { flex: none; }
+.srow { position: relative; display: flex; align-items: center; gap: 6px; width: 100%; height: 30px; padding: 0 6px 0 24px; border-radius: 8px; color: var(--copy); font-size: .875rem; text-align: left; }
+.srow svg.i { width: 16px; height: 16px; color: var(--muted); }
+.srow .sn { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+button.srow:hover { background: var(--wash); color: var(--ink); }
+.srow[aria-current="true"] { background: var(--wash); color: var(--ink); font-weight: 600; }
+.srow.thing svg.i { color: var(--k-solid); }
+.srow.thing[data-rest] svg.i { color: color-mix(in oklab, var(--k-solid) 50%, var(--paper)); }
+.srow.thing[data-rest] .sn { color: var(--muted); }
+/* B: the open thing among the others, lit in its own colour. */
+.srow.thing[aria-current="true"] { background: var(--k-fill); color: var(--k-text); }
+.scount { flex: none; min-width: 1.5em; margin-left: auto; padding-right: 4px; color: var(--muted); font-size: .75rem; font-weight: 400; text-align: right; font-variant-numeric: tabular-nums; }
+.slabel { display: flex; align-items: center; gap: 4px; width: 100%; height: 34px; margin: 0; padding: 14px 8px 0; color: var(--muted); font-size: .75rem; text-align: left; }
+button.slabel:hover { color: var(--ink); }
+.slabel svg.i { width: 11px; height: 11px; transition: transform 160ms var(--ease); }
+.slabel[aria-expanded="true"] svg.i { transform: rotate(90deg); }
+.slabel .scount { padding-right: 6px; }
+.sfoot { flex: none; padding: 6px 8px 10px; border-top: 1px solid var(--line-soft); }
+.srule { height: 1px; margin: 8px 8px 2px; background: var(--line-soft); }
+.bline { margin: 6px 0 0; padding: 0 8px 0 24px; color: var(--muted); font-size: .75rem; line-height: 1.45; overflow-wrap: anywhere; }
+.ws[data-nav="over"] .sidebar { position: absolute; z-index: 30; top: 52px; bottom: 0; left: 0; box-shadow: var(--shadow); }
+.navscrim { position: absolute; inset: 52px 0 0; z-index: 29; background: color-mix(in oklab, var(--ink) 16%, transparent); }
+
+/* The page: the same dotted paper as the notes */
+.page { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; container: page / inline-size; }
+.page::before { content: ""; position: absolute; inset: 0; pointer-events: none; background-image: radial-gradient(circle at 1px 1px, var(--grid) 1px, transparent 1.4px); background-size: 24px 24px; background-position: 11px 11px; }
+.pbody { position: relative; flex: 1; min-height: 0; overflow-y: auto; }
+.pbody[data-rise] { animation: rise 300ms var(--ease) backwards; }
+@keyframes rise { from { opacity: 0; transform: translateY(8px) scale(.99); } }
+
+/* The folders (goals.css, as W2 drew them) */
+.shelf { max-width: 1080px; margin: 0 auto; padding: 28px 32px 120px; }
+.folders { --f-tab: 20px; --f-r: 10px; --f-rim: 22px; --f-face: 112px; --f-in: 4px; display: grid; grid-template-columns: repeat(auto-fill, minmax(176px, 216px)); gap: 36px 30px; }
+.folder { --f-ink: var(--k-solid); --f-fill: var(--k-fill); --f-bp: 45%; --f-fp: 30%;
+  --f-back: color-mix(in oklab, var(--f-ink) var(--f-bp), var(--f-fill)); --f-front: color-mix(in oklab, var(--f-ink) var(--f-fp), var(--f-fill));
+  --f-lit: color-mix(in oklab, white 14%, var(--f-front)); --f-shine: color-mix(in oklab, white 50%, var(--f-front)); --f-shade: color-mix(in oklab, var(--f-ink) 55%, transparent); --f-deep: color-mix(in oklab, black 5%, var(--f-back));
+  position: relative; isolation: isolate; min-width: 0; display: flex; flex-direction: column; padding-top: calc(var(--f-tab) + var(--f-rim)); text-align: left; }
+[data-scheme="dark"] .folder { --f-bp: 62%; --f-lit: color-mix(in oklab, white 7%, var(--f-front)); --f-shine: color-mix(in oklab, white 18%, var(--f-front)); --f-shade: oklch(0 0 0 / .55); --f-deep: color-mix(in oklab, black 22%, var(--f-back)); }
+.f-back { position: absolute; inset: var(--f-tab) var(--f-in) 0; z-index: -2; border-radius: 0 14px 16px 16px; background: linear-gradient(var(--f-back) 30%, var(--f-deep)); }
+.f-tab { position: absolute; top: 0; left: var(--f-in); z-index: -2; width: 38%; height: calc(var(--f-tab) + 1px); border-radius: var(--f-r) var(--f-r) 0 0; background: var(--f-back); }
+.f-tab::after { content: ""; position: absolute; left: 100%; bottom: 1px; width: var(--f-r); height: var(--f-r); background: radial-gradient(circle at 100% 0, transparent calc(var(--f-r) - .5px), var(--f-back) var(--f-r)); }
+.f-sheet { position: absolute; z-index: -1; top: calc(var(--f-tab) + var(--f-rim) + 8px); left: calc(var(--f-in) + 12px); right: calc(var(--f-in) + 12px); height: calc(var(--f-face) - 22px); border-radius: 8px; background: var(--raise); box-shadow: 0 0 0 1px var(--line-soft); transition: transform 240ms var(--ease); }
+.f-face { position: relative; height: var(--f-face); }
+.f-front { position: absolute; inset: 0; border-radius: 16px; background: linear-gradient(var(--f-lit), var(--f-front) 64%); box-shadow: inset 0 1px 0 var(--f-shine), 0 -1px 2px oklch(0 0 0 / .07), 0 16px 24px -16px var(--f-shade); transform-origin: 50% 100%; transform: perspective(520px) rotateX(-9deg); transition: transform 240ms var(--ease); }
+.f-label { position: absolute; left: 16px; right: 16px; bottom: 13px; display: flex; flex-direction: column; min-width: 0; }
+.f-name { overflow: hidden; color: color-mix(in oklab, var(--ink) 90%, var(--f-front)); font-size: .9375rem; font-weight: 600; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
+.f-sub { overflow: hidden; color: color-mix(in oklab, var(--ink) 56%, var(--f-front)); font-size: .75rem; line-height: 1.35; white-space: nowrap; }
+.folder:hover .f-front { transform: perspective(520px) rotateX(-20deg); }
+.folder:hover .f-sheet { transform: translateY(-18px); }
+.folders[data-rest] .folder { --f-back: color-mix(in oklab, color-mix(in oklab, var(--f-ink) var(--f-bp), var(--f-fill)) 46%, var(--bg)); --f-front: color-mix(in oklab, color-mix(in oklab, var(--f-ink) var(--f-fp), var(--f-fill)) 46%, var(--bg)); --f-shade: transparent; }
+.folders[data-rest] .f-name { color: var(--copy); }
+.fnew { align-self: end; width: min(100%, 112px); height: 112px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; border: 1px dashed var(--line); border-radius: 16px; color: var(--muted); font-size: .8125rem; }
+.fnew:hover { border-color: var(--muted); color: var(--ink); }
+.shelf-h { margin: 22px 0 -4px; color: var(--muted); font-size: .75rem; font-weight: 600; }
+
+/* Inside a folder: the desk, drawn in outline (D3 is the real one) */
+.desk { position: relative; height: 100%; display: flex; flex-direction: column; }
+.drow { flex: none; display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 16px; }
+.dlab { color: var(--muted); font-size: .75rem; }
+.dslip { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 9px; border-radius: 8px; background: var(--raise); box-shadow: 0 0 0 1.5px var(--k-solid); color: var(--ink); font-size: .8125rem; white-space: nowrap; }
+.dslip svg.i { width: 14px; height: 14px; color: var(--muted); }
+.dbody { flex: 1; min-height: 0; display: flex; gap: 12px; padding: 2px 16px 92px; }
+.dsheet { flex: 1; min-width: 0; max-width: 980px; margin-inline: auto; padding: 40px 48px; border: 1px solid var(--line); border-radius: 14px; background: var(--raise); box-shadow: var(--lift); }
+.dsheet h2 { margin: 0 0 14px; font-size: 1.75rem; line-height: 1.25; }
+.dsheet p { margin: 0 0 6px; color: var(--copy); }
+.dsheet a { color: var(--alf); text-decoration: underline; text-underline-offset: 3px; }
+.dcol { flex: none; width: 288px; display: flex; flex-direction: column; gap: 10px; }
+.card { border-radius: 14px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line-soft); }
+.card > header { display: flex; align-items: center; gap: 7px; min-height: 36px; padding: 2px 10px 0 14px; color: var(--muted); font-size: .75rem; font-weight: 500; }
+.card > header svg.i { width: 13px; height: 13px; }
+.cbody { padding: 0 14px 12px; }
+.ln { display: flex; align-items: center; gap: 9px; min-height: 30px; font-size: .8125rem; }
+.ln .o { flex: none; width: 15px; height: 15px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--k-solid); }
+.ln .fav { flex: none; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 6px; background: var(--wash); color: var(--copy); font-size: .6875rem; font-weight: 600; }
+.ln span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.more { color: var(--muted); font-size: .75rem; }
+.stat { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 14px; color: var(--muted); font-size: .75rem; }
+.stat i { width: 12px; height: 12px; background: repeating-linear-gradient(to right, var(--k-solid) 0 5px, transparent 5px 7px); }
+.stat b { color: var(--ink); font-weight: 600; }
+.stat span:last-child { margin-left: auto; }
+.rail { flex: none; width: 46px; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.rb { display: grid; justify-items: center; align-content: center; gap: 2px; width: 44px; min-height: 46px; border-radius: 12px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line-soft); color: var(--copy); font-size: .6875rem; }
+.rb svg.i { width: 15px; height: 15px; }
+
+/* The line to Zirma: where it is on every page, and as wide */
+.askwrap { position: absolute; z-index: 6; left: 50%; bottom: 14px; width: min(640px, calc(100% - 32px)); transform: translateX(-50%); }
+.askbar { display: flex; align-items: center; gap: 6px; padding: 5px 6px 5px 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--raise); box-shadow: var(--lift); color: var(--muted); font-size: .9375rem; }
+.askbar .send { flex: none; display: grid; place-items: center; width: 34px; height: 34px; margin-left: auto; border-radius: 50%; background: var(--wash); color: var(--copy); }
+@container page (max-width: 760px) { .shelf { padding: 20px 20px 120px; } .dsheet { padding: 28px 24px; } }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="proto" id="proto"></div>
+<div class="frame" id="frame" data-size="wide"><div class="ws" id="ws"></div></div>
+<script>
+const I = {
+  back: "M10 3.5 5.5 8l4.5 4.5", chev: "M6 3.5 10.5 8 6 12.5", doc: "M4 2.5h5.5L12 5v8.5H4zM9.5 2.5V5H12", plus: "M8 3.5v9M3.5 8h9",
+  list: "M6 4.5h7M6 8h7M6 11.5h7M3 4.5h.5M3 8h.5M3 11.5h.5", pen: "M3 13l.6-2.6 7-7 2 2-7 7zM9.6 4.4l2 2", tally: "M4 3.5v9M7 3.5v9M10 3.5v9M2.5 10.5l9-5",
+  link: "M6.5 9.5l3-3M7 5l1-1a2.5 2.5 0 0 1 3.5 3.5l-1 1M9 11l-1 1a2.5 2.5 0 0 1-3.5-3.5l1-1", todo: "M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zM5.5 8.2l1.7 1.7 3.3-3.6",
+  sidebar: "M2.5 3.5h11v9h-11zM6 3.5v9", layers: "M8 2.5 13.5 5.5 8 8.5 2.5 5.5zM2.5 8.5 8 11.5l5.5-3", code: "M6 5 3 8l3 3M10 5l3 3-3 3",
+  scope: "M2.5 9.5 11 4.5l1.5 2.6L4 12zM7.5 10.5 6 14M8.5 10l2.5 3.5", gear: "M8 5.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM8 2v1.5M8 12.5V14M2 8h1.5M12.5 8H14M3.8 3.8l1 1M11.2 11.2l1 1M3.8 12.2l1-1M11.2 4.8l1-1",
+  folder: "M2.5 4.5h4l1.5 1.5h5.5v6.5h-11z", desk: "M2.5 5h11v2.5h-11zM4 7.5v5M12 7.5v5", search: "M7 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM10 10l3.5 3.5",
+  grid: "M3 3h4v4H3zM9 3h4v4H9zM3 9h4v4H3zM9 9h4v4H9z", arrow: "M3.5 8h9M9 4.5 12.5 8 9 11.5", forward: "M6 3.5 10.5 8 6 12.5",
+};
+const ic = (n) => `<svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="${I[n]}"/></svg>`;
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const L = (zh, en) => ({ zh, en });
+const T = {
+  goals: L("目标", "Goals"), all: L("全部", "All"), active: L("在做的", "Being worked on"), rest: L("停下的", "Put down"), done: L("做完的", "Done"),
+  templates: L("模板", "Templates"), find: L("搜索或新建", "Search or new"), newThing: L("新的", "New"), bench: L("工作台", "Workbench"), pagesL: L("页面", "Pages"),
+  pages: L("{n} 页", "{n} pages"), onDesk: L("桌上", "On the desk"), todos: L("清单", "To-dos"), links: L("链接", "Links"), jot: L("速记", "Quick note"),
+  jotPh: L("记一笔，回车存下", "Note something, then Enter"), week: L("本周 {n} 件", "{n} this week"), left: L("还有 {n} 天", "{n} d left"), more: L("还有 {n} 件", "{n} more"),
+  ask: L("问 Zirma", "Ask Zirma"), mine: L("你手上 {n} 件", "{n} in your hands"), navHide: L("收起侧边栏", "Hide the sidebar"), navShow: L("展开侧边栏", "Show the sidebar"),
+};
+/* Made-up things; the sites are example.* only. */
+const THINGS = [
+  { id: "a", k: "blue", state: "active", name: L("面试", "Interviews"), line: L("2027年3月2日前 · 三月前把常见题型过一遍", "By March 2, 2027 · Cover the common patterns before March"), todos: 5, week: 2, left: 80,
+    pages: [L("LRU 题解", "LRU write-up"), L("世界观", "Big picture"), L("目标", "Goal"), L("缓存淘汰的几种做法", "Ways to evict a cache"), L("计划", "Plan"), L("题目表", "Problems")],
+    tasks: [L("做 146 题：LRU 缓存", "Do problem 146: LRU cache"), L("复习链表的增删", "Review linked list inserts"), L("看第 9 讲的后半段", "Watch the end of lecture 9"), L("整理这周的错题", "Sort out this week's mistakes")],
+    sites: [["P", L("题库", "Problem bank")], ["C", L("数据结构课", "Data structures course")], ["B", L("LRU 的几种写法", "Ways to write an LRU")]],
+    body: [L("缓存淘汰的几种做法", "Ways to evict a cache"), L("三月前把常见题型过一遍", "Cover the common patterns before March")] },
+  { id: "b", k: "green", state: "active", name: L("跑步", "Running"), line: L("每周跑三次，三月跑一次十公里", "Run three times a week; a 10 km run in March"), todos: 2, week: 1, left: null,
+    pages: [L("训练计划", "Training plan"), L("目标", "Goal"), L("跑步记录", "Runs")],
+    tasks: [L("周四：间歇跑 6 × 400 米", "Thursday: 6 × 400 m intervals"), L("换一双跑鞋", "Get new running shoes")],
+    sites: [["R", L("跑步课", "Running course")]],
+    body: [L("周二、周四、周六", "Tuesday, Thursday, Saturday"), L("先把五公里跑稳", "First make 5 km steady")] },
+  { id: "c", k: "yellow", state: "paused", name: L("学日语", "Japanese"), line: L("一年内能读懂工作邮件", "Read work mail within a year"), todos: 0, week: 0, left: null,
+    pages: [L("五十音", "Kana"), L("目标", "Goal"), L("生词", "Words"), L("语法", "Grammar")], tasks: [], sites: [], body: [L("先停一停", "On hold for now")] },
+];
+const S = { lang: "zh", dark: false, size: "wide", plan: "A", open: null, restOpen: false, navShown: false, slide: null, rise: false };
+const t = (key, vars = {}) => { let s = T[key][S.lang]; for (const [k, v] of Object.entries(vars)) s = s.replace(`{${k}}`, v); return s; };
+const w = (pair) => pair[S.lang];
+const thing = (id) => THINGS.find((one) => one.id === id);
+
+function thingRow(one, current) {
+  return `<button class="srow thing" data-k="${one.k}" data-act="open" data-id="${one.id}" ${one.state !== "active" ? "data-rest" : ""} ${current ? 'aria-current="true"' : ""} title="${esc(w(one.line))}">
+    ${ic("folder")}<span class="sn">${esc(w(one.name))}</span>${one.todos ? `<span class="scount" title="${t("mine", { n: one.todos })}">${one.todos}</span>` : ""}</button>`;
+}
+/* The things, grouped: the ones being worked on, then the ones put down (folded until asked for). */
+function thingList(current) {
+  const active = THINGS.filter((one) => one.state === "active"), rest = THINGS.filter((one) => one.state !== "active");
+  return `<p class="slabel">${t("active")}</p>${active.map((one) => thingRow(one, one.id === current)).join("")}
+    ${rest.length ? `<button class="slabel" data-act="rest" aria-expanded="${S.restOpen}">${ic("chev")}<span>${t("rest")}</span>${S.restOpen ? "" : `<span class="scount">${rest.length}</span>`}</button>${S.restOpen ? rest.map((one) => thingRow(one, one.id === current)).join("") : ""}` : ""}`;
+}
+const findRow = () => `<div class="sfind"><label class="sfield">${ic("search")}<input placeholder="${t("find")}" aria-label="${t("find")}"></label><button class="ib" data-act="new" title="${t("newThing")}" aria-label="${t("newThing")}">${ic("plus")}</button></div>`;
+const pageRows = (one) => `<button class="srow" ${S.open ? "" : ""}>${ic("desk")}<span class="sn">${t("bench")}</span><span class="scount">1</span></button>
+  <p class="slabel">${t("pagesL")}</p>${one.pages.map((page, n) => `<button class="srow" ${n === 0 ? 'aria-current="true"' : ""}>${ic("doc")}<span class="sn">${esc(w(page))}</span></button>`).join("")}`;
+
+/* The sidebar on the folders screen, both plans: search or make a thing, the things, the templates at its foot. */
+function rootSide() {
+  return `<div class="sview" ${S.slide ? `data-slide="${S.slide}"` : ""}>${findRow()}<div class="slist">${thingList(null)}</div>
+    <div class="sfoot"><button class="srow">${ic("grid")}<span class="sn">${t("templates")}</span><span class="scount">3</span></button></div></div>`;
+}
+/* Inside a thing. A: the sidebar has gone into it: the way back, whose desk it is (once), its pages. */
+function insideA(one) {
+  return `<div class="sview" data-k="${one.k}" ${S.slide ? `data-slide="${S.slide}"` : ""}>
+    <div class="shead"><button class="scrumb" data-act="all">${ic("back")}<span>${t("all")}</span></button>
+      <div class="sname">${ic("folder")}<span>${esc(w(one.name))}</span></div><p class="sline">${esc(w(one.line))}</p></div>
+    <div class="sfind"><label class="sfield">${ic("search")}<input placeholder="${t("find")}" aria-label="${t("find")}"></label><button class="ib" title="+">${ic("plus")}</button></div>
+    <div class="slist">${pageRows(one)}</div></div>`;
+}
+/* B: the things stay at the top, the open one lit; under them, what it is for and its pages. */
+function insideB(one) {
+  return `<div class="sview" data-k="${one.k}">
+    <div class="slist" style="flex:none; padding-bottom:0">${thingList(one.id)}</div>
+    <div class="srule"></div>
+    <p class="bline">${esc(w(one.line))}</p>
+    <div class="sfind"><label class="sfield">${ic("search")}<input placeholder="${t("find")}" aria-label="${t("find")}"></label><button class="ib" title="+">${ic("plus")}</button></div>
+    <div class="slist">${pageRows(one)}</div></div>`;
+}
+
+const folderCard = (one) => `<button class="folder" data-k="${one.k}" data-act="open" data-id="${one.id}" title="${esc(w(one.name))}\n${esc(w(one.line))}">
+  <span class="f-back"></span><span class="f-tab"></span><span class="f-sheet"></span>
+  <span class="f-face"><span class="f-front"></span><span class="f-label"><b class="f-name">${esc(w(one.name))}</b><small class="f-sub">${t("pages", { n: one.pages.length })}</small></span></span></button>`;
+function shelf() {
+  const active = THINGS.filter((one) => one.state === "active"), rest = THINGS.filter((one) => one.state !== "active");
+  return `<div class="shelf"><div class="folders">${active.map(folderCard).join("")}<button class="fnew" data-act="new">${ic("plus")}<span>${t("newThing")}</span></button></div>
+    ${rest.length ? `<p class="shelf-h">${t("rest")}</p><div class="folders" data-rest>${rest.map(folderCard).join("")}</div>` : ""}</div>`;
+}
+/* The desk inside a folder, in outline: what D3 draws, so the sidebar can be judged beside it. */
+function desk(one) {
+  const railed = S.size === "narrow";
+  const col = railed
+    ? `<div class="rail"><span class="rb">${ic("todo")}<b>${one.todos}</b></span><span class="rb">${ic("link")}<b>${one.sites.length}</b></span><span class="rb">${ic("pen")}</span><span class="rb">${ic("tally")}<b>${one.week}</b></span></div>`
+    : `<div class="dcol">
+      <section class="card" data-k="${one.k}"><header>${ic("todo")}<span>${t("todos")}</span></header><div class="cbody">${one.tasks.map((task) => `<div class="ln"><i class="o"></i><span>${esc(w(task))}</span></div>`).join("")}${one.todos > one.tasks.length ? `<div class="more">${t("more", { n: one.todos - one.tasks.length })}</div>` : ""}</div></section>
+      <section class="card"><header>${ic("link")}<span>${t("links")}</span></header><div class="cbody">${one.sites.map(([letter, name]) => `<div class="ln"><i class="fav">${letter}</i><span>${esc(w(name))}</span></div>`).join("")}</div></section>
+      <section class="card"><header>${ic("pen")}<span>${t("jot")}</span></header><div class="cbody"><div class="ln" style="color:var(--muted)">${t("jotPh")}</div></div></section>
+      ${one.week || one.left ? `<section class="card" data-k="${one.k}"><div class="stat"><i style="width:${one.week * 7 - 2}px"></i><b>${t("week", { n: one.week })}</b>${one.left ? `<span>${t("left", { n: one.left })}</span>` : ""}</div></section>` : ""}
+    </div>`;
+  return `<div class="desk" data-k="${one.k}"><div class="drow"><span class="dlab">${t("onDesk")}</span><span class="dslip">${ic("doc")}${esc(w(one.pages[0]))}</span></div>
+    <div class="dbody"><article class="dsheet"><h2>${esc(w(one.pages[0]))}</h2>${one.body.map((line, n) => (n === 0 ? `<p><a>${esc(w(line))}</a></p>` : `<p>${esc(w(line))}</p>`)).join("")}</article>${col}</div></div>`;
+}
+
+function draw() {
+  const zh = S.lang === "zh", one = S.open && thing(S.open);
+  // A window under 900 starts with the sidebar folded; the top bar's button brings it back beside the page (§16.5).
+  const nav = S.size === "narrow" && !S.navShown ? "hidden" : "full";
+  document.documentElement.lang = zh ? "zh-CN" : "en";
+  document.documentElement.dataset.scheme = S.dark ? "dark" : "light";
+  document.getElementById("frame").dataset.size = S.size;
+  const ws = document.getElementById("ws");
+  ws.dataset.nav = nav;
+  document.getElementById("proto").innerHTML = `<b>${zh ? "目标那一屏的侧栏（草图）" : "A sidebar for the goals (sketch)"}</b>
+    <span class="lab">${zh ? "方案" : "Plan"}</span>${[["A", zh ? "A 往里走（建议）" : "A goes in (suggested)"], ["B", zh ? "B 上面一直列着" : "B always listed"]].map(([id, name]) => `<button data-act="plan" data-id="${id}" aria-pressed="${S.plan === id}">${name}</button>`).join("")}
+    <span class="lab">${zh ? "窗口" : "Window"}</span>${[["wide", zh ? "宽" : "Wide"], ["narrow", zh ? "窄" : "Narrow"]].map(([id, name]) => `<button data-act="size" data-id="${id}" aria-pressed="${S.size === id}">${name}</button>`).join("")}
+    <span class="lab"></span><button data-act="lang">${zh ? "EN" : "中文"}</button><button data-act="dark" aria-pressed="${S.dark}">${zh ? "暗" : "Dark"}</button>
+    <span class="say">${zh ? "点文件夹或侧栏里的一件进去；「全部」出来。" : "Open a folder or a thing in the sidebar; 「All」 comes back out."}</span>`;
+  const side = one ? (S.plan === "A" ? insideA(one) : insideB(one)) : rootSide();
+  ws.innerHTML = `
+    <header class="topbar"><div class="tlead"><button class="ib" data-act="nav" title="${t(nav === "full" ? "navHide" : "navShow")}" aria-label="${t(nav === "full" ? "navHide" : "navShow")}">${ic("sidebar")}</button>
+      <span class="modes"><i>${ic("layers")}</i><i>${ic("code")}</i><i data-on>${ic("scope")}</i></span></div>
+      <div class="tmain"><span class="ib">${ic("back")}</span><span class="ib" style="color:var(--line)">${ic("forward")}</span><span class="ttitle" data-k="violet">${ic("scope")}<span>${t("goals")}</span></span><span class="sp"></span><span class="ib">${ic("gear")}</span></div></header>
+    <div class="shell">
+      ${nav !== "hidden" ? `<nav class="sidebar" aria-label="${t("goals")}">${side}</nav>${nav === "over" ? '<div class="navscrim" data-act="nav"></div>' : ""}` : ""}
+      <main class="page"><div class="pbody" ${S.rise ? "data-rise" : ""}>${one ? desk(one) : shelf()}</div>
+        <div class="askwrap"><div class="askbar"><span>${t("ask")}</span><span class="send">${ic("arrow")}</span></div></div></main>
+    </div>`;
+  S.slide = null;
+  S.rise = false;
+}
+
+document.addEventListener("click", (event) => {
+  const el = event.target.closest("[data-act]");
+  if (!el) return;
+  const act = el.dataset.act;
+  if (act === "plan") S.plan = el.dataset.id;
+  else if (act === "size") { S.size = el.dataset.id; S.navShown = false; }
+  else if (act === "lang") S.lang = S.lang === "zh" ? "en" : "zh";
+  else if (act === "dark") S.dark = !S.dark;
+  else if (act === "nav") S.navShown = S.size === "narrow" ? !S.navShown : S.navShown;
+  else if (act === "rest") S.restOpen = !S.restOpen;
+  else if (act === "open") { if (S.open !== el.dataset.id) { S.slide = S.plan === "A" && !S.open ? "in" : null; S.rise = true; } S.open = el.dataset.id; S.navShown = false; }
+  else if (act === "all") { S.open = null; S.slide = "out"; S.rise = true; }
+  else return;
+  draw();
+});
+draw();
+</script>
+</body>
+</html>

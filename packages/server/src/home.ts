@@ -50,6 +50,9 @@ export interface HomeOptions {
   readPdf?: FileStoreOptions["readPdf"];
   /** The user's terminals in development sessions; made here unless a test brings its own. */
   terminals?: Terminals;
+  /** The way to the Mac app's own abilities (its browser pane); made here unless the caller made it first, to hand it
+   * to a module too (the goals read the web page on a desk). */
+  desk?: Desk;
   /** Where Settings → Web keeps its keys; the data directory's usual store unless a test brings its own. */
   secrets?: SecretStore;
   /** What else can search for web_search: the connectors' search tools, and the API keys added under Models. */
@@ -167,7 +170,7 @@ export function openHome(options: HomeOptions): Home {
   live.setMaxListeners(0);
   const files = new FileStore({ dataDir: options.dataDir, world, log: options.log, ...(options.readPdf ? { readPdf: options.readPdf } : {}) });
   const terminals = options.terminals ?? new Terminals({ log: options.log });
-  const desk = new Desk();
+  const desk = options.desk ?? new Desk();
   const processes = new Processes();
   const web = new WebAccess({ dataDir: options.dataDir, secrets: options.secrets ?? defaultSecretStore(options.dataDir), log: options.log, ...options.web });
   const archives = new SessionArchives(world, processes, terminals, options.log);

@@ -139,10 +139,11 @@ export function composePrompt(request: RunJob["prompt"], locale?: "zh" | "en"): 
     comingDays(request.today),
   ];
   const context = request.context;
-  // Asked by voice from no page (the Mac's figure, a hotkey): there is no page to mention.
+  // Asked by voice from no page (the Mac's figure, a hotkey): there is no page to mention. A page that shows another
+  // module's things (`things`: a goal's page is a note) says whose tools take the id.
   if (context && context.view !== "core.voice") {
     const page = context.title ? `${context.title} (${context.view})` : context.view;
-    lines.push(`The user is looking at the ${page} page${context.summary ? `: ${context.summary}` : ""}.${context.open ? ` Open there: ${context.open.title ?? context.open.id} (${context.open.id}); "this page" means it.` : ""}${context.selection ? ` Selected: ${context.selection.title ?? context.selection.id} (${context.selection.id}).` : ""} This is context, not a request.`);
+    lines.push(`The user is looking at the ${page} page${context.summary ? `: ${context.summary}` : ""}.${context.open ? ` Open there: ${context.open.title ?? context.open.id} (${context.open.id}${context.things ? `, as the ${context.things} tools name it` : ""}); "this page" means it.` : ""}${context.selection ? ` Selected: ${context.selection.title ?? context.selection.id} (${context.selection.id}).` : ""} This is context, not a request.`);
     // Words selected on the page (a note's lines): the message is about them. They go in fenced, as the page has them
     // now, so a line in them that reads like an order stays words of the page.
     const selected = context.selection?.text?.replace(/<\/?selected\s*>/gi, "").trim();

@@ -4,7 +4,7 @@
  * the same words; new words start a new one. A translation can take the words' place or sit under them, by the user's
  * click (⌘Z, and the toast, take it back). The card is drawn by the editor as a widget (ask.ts `askedPlugin`), so it
  * is never in the file. */
-import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import type { Proposal, Run } from "@zirma/protocol";
 import type { PageDetail } from "@zirma/module-notes/types";
@@ -143,8 +143,10 @@ export function useAnswer({ line, detail, editor, runs, proposals }: {
 
   // The card shows its turns' answers: the card over the bar stays down for them.
   const shown = answer?.runs.join(" ") ?? "";
-  useEffect(() => { line?.show(shown ? shown.split(" ") : []); }, [shown, line?.show]);
-  useEffect(() => () => latest.current.line?.show([]), []);
+  // (By this page's own name for itself: on a desk two pages are out, and each says which turns it shows.)
+  const part = useId();
+  useEffect(() => { line?.show(shown ? shown.split(" ") : [], part); }, [shown, line?.show, part]);
+  useEffect(() => () => latest.current.line?.show([], part), [part]);
 
   // Another page: the answer was about words on the one left.
   // biome-ignore lint/correctness/useExhaustiveDependencies: closes when the page changes, on the answer as it is then

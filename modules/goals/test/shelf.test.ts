@@ -11,7 +11,7 @@ import { CORE_MIGRATIONS, openWorld, type World } from "@zirma/core";
 import { invokeOp, runQuery } from "@zirma/module-kit";
 import { createNotesModule, createPage, savePage } from "@zirma/module-notes";
 import { benchText, layoutBench, parsePage, widgetOf } from "@zirma/module-notes/markdown";
-import { createGoalsModule, GOAL_HUES, indexGoals, sampleTemplates, templateOfBench, TEMPLATES_MAX, withTemplate, type GoalDetail, type GoalShelfLine, type GoalsSnapshot, type GoalTemplates } from "../src/index.ts";
+import { createGoalsModule, GOAL_HUES, indexGoals, sampleTemplates, templateOfBench, TEMPLATES_MAX, withTemplate, type GoalDetail, type GoalRecent, type GoalShelfLine, type GoalsSnapshot, type GoalTemplates, RECENT_MAX } from "../src/index.ts";
 
 function setup(locale: "zh" | "en" = "zh") {
   const root = mkdtempSync(join(tmpdir(), "zirma-goal-shelf-test-"));
@@ -36,7 +36,7 @@ function setup(locale: "zh" | "en" = "zh") {
     else assert.ok(savePage(world, library, libraryId, { library: libraryId, id: page, base: read.fp, text }).ok);
   };
   const kinds = (cover: string) => parsePage(cover).blocks.map((source) => widgetOf(source.block)?.kind ?? null);
-  return { root, world, notes, library, op, snapshot, detail, shelf, file, pagesIn, drop, write, kinds, index: () => indexGoals(world, library) };
+  return { root, world, notes, module, library, op, snapshot, detail, shelf, file, pagesIn, drop, write, kinds, index: () => indexGoals(world, library) };
 }
 
 test("the three to start from are a sample in the user's language, each a bench and a few pages", () => {
@@ -65,7 +65,7 @@ test("a new folder from a template has the template's bench and pages; the plan 
   const exam = op("goal.create", { name: "LeetCode", template: "exam" }).id as string;
   assert.deepEqual(pagesIn("目标/LeetCode"), ["世界观", "工作台", "目标", "计划", "题目表"].sort());
   assert.deepEqual(detail(exam).pages, { folder: "目标/LeetCode", goal: "目标/LeetCode/目标", picture: "目标/LeetCode/世界观", route: "目标/LeetCode/计划", bench: "目标/LeetCode/工作台" });
-  assert.deepEqual(kinds(file("目标/LeetCode/工作台")), ["todos", "doors", "note"]);
+  assert.deepEqual(kinds(file("目标/LeetCode/工作台")), ["todos", "links", "note"]);
   assert.match(file("目标/LeetCode/工作台"), /^---\ncreated: \d{4}-\d\d-\d\d\n---\n```zirma\nwidget: todos\nsize: main\n```\n/);
   assert.match(file("目标/LeetCode/题目表"), /^---\ncreated: \d{4}-\d\d-\d\d\n---\n做一道，记一行。\n\n\| 题目 \| 类型 \| 状态 \| 上次 \|\n\| --- \| --- \| --- \| --- \|\n$/);
   // Named and nothing more: the sentence is the user's to write once they know it.
@@ -210,6 +210,28 @@ test("a closed folder's line comes from the note Zirma keeps; without the note i
   assert.equal(lines[c].last, null);
   write("目标/找工作/近况", "---\nstopped: 目标/找工作/没有这一页\n---\n上次：……\n");
   assert.equal(shelf()[b].last, null);
+});
+
+test("「最近」 lists the pages lately written in across the things, newest first; a thing's own file, cover and note are not among them", () => {
+  const { op, write, world, module } = setup();
+  const a = op("goal.create", { name: "LeetCode", template: "exam" }).id as string;
+  const b = op("goal.create", { name: "读书", template: "blank" }).id as string;
+  op("note.create", { parent: null, title: "不在任何一件事里" });
+  const recent = () => runQuery([module], world, "goal.recent", {}) as GoalRecent[];
+  const at = (page: string) => recent().findIndex((one) => one.page === page);
+  write("目标/LeetCode/题目表", "| 题目 |\n| --- |\n| 两数之和 |\n");
+  write("目标/读书/书单", "- 一本\n");
+  write("目标/LeetCode/近况", "---\nzirma-tidied: 2026-12-01T08:00:00.000Z\n---\n上次：两数之和。\n");
+  write("目标/LeetCode/工作台", "```zirma\nwidget: note\n```\n");
+  write("目标/LeetCode/目标", "三月前刷完\n");
+  const pages = recent().map((one) => one.page);
+  assert.ok(at("目标/读书/书单") !== -1 && at("目标/LeetCode/题目表") !== -1, pages.join(", "));
+  assert.equal(recent().find((one) => one.page === "目标/读书/书单")?.goal, b);
+  assert.equal(recent().find((one) => one.page === "目标/LeetCode/题目表")?.goal, a);
+  for (const own of ["目标/LeetCode/近况", "目标/LeetCode/工作台", "目标/LeetCode/目标", "不在任何一件事里"]) assert.ok(!pages.includes(own), `${own} is not listed: ${pages.join(", ")}`);
+  const times = recent().map((one) => one.mtime);
+  assert.deepEqual(times, [...times].sort((x, y) => y - x), "newest first");
+  assert.ok(recent().length <= RECENT_MAX);
 });
 
 test("The folders stand in the order the user put them in: placed ones first, the rest after, the oldest first", () => {

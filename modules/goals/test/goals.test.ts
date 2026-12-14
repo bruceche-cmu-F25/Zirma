@@ -61,7 +61,9 @@ test("a step gets a block id at the end of its heading, and only once", () => {
 
 test("the goal's file: the sentence, then why; rewriting one leaves the rest as it was", () => {
   const text = "---\nzirma-goal: gabc\ndeadline: \"2027-05-31\"\npace: 3\ntags: [a]\n---\n学会线性代数，\n到能看懂论文\n\n## 我为什么要它\n\n想看懂推导。\n\n## 别的\n我自己记的。\n";
-  assert.deepEqual(readGoal(text), { id: "gabc", sentence: "学会线性代数， 到能看懂论文", why: "想看懂推导。", deadline: "2027-05-31", pace: 3, state: null, color: null });
+  assert.deepEqual(readGoal(text), { id: "gabc", sentence: "学会线性代数， 到能看懂论文", why: "想看懂推导。", deadline: "2027-05-31", pace: 3, state: null, color: null, reads: [] });
+  // The sites Zirma may read on the thing's desk (D4): each once, by its site, whatever else the line holds.
+  assert.deepEqual(readGoal("---\nreads: problems.example.com, Course.example.edu,  , problems.example.com, not a site!\n---\nx\n").reads, ["problems.example.com", "course.example.edu"]);
   // Where the folder stands on the shelf and its colour are two more properties, read as written.
   assert.deepEqual([readGoal("---\nstate: Paused\ncolor: teal\n---\nx\n").state, readGoal("---\nstate: Paused\ncolor: teal\n---\nx\n").color], ["paused", "teal"]);
   const next = writeGoal(text, { why: "为了换工作。\n也为了好奇。" }, "Why");
@@ -106,10 +108,10 @@ test("a new goal is a folder of the notes with its three pages and its cover, na
   assert.ok(existsSync(join(english.root, "Goals/Papers/Workbench.md")));
 });
 
-test("a goal's cover is a page of plain Markdown: its to-dos as the main component, its doors, a quick note", () => {
+test("a goal's cover is a page of plain Markdown: its to-dos as the main component, its links, a quick note", () => {
   const { op, file, detail, write, index, goals } = setup();
   const id = op("goal.create", { sentence: "一年内能用日语看懂工作邮件", name: "日语" }).id as string;
-  assert.match(file("目标/日语/工作台"), /^---\ncreated: \d{4}-\d\d-\d\d\n---\n```zirma\nwidget: todos\nsize: main\n```\n\n```zirma\nwidget: doors\n```\n\n```zirma\nwidget: note\npage: 速记\n```\n$/);
+  assert.match(file("目标/日语/工作台"), /^---\ncreated: \d{4}-\d\d-\d\d\n---\n```zirma\nwidget: todos\nsize: main\n```\n\n```zirma\nwidget: links\n```\n\n```zirma\nwidget: note\npage: 速记\n```\n$/);
   const widgets = parsePage(file("目标/日语/工作台")).blocks.map((source) => widgetOf(source.block));
   assert.deepEqual(layoutBench(widgets).places.map((place) => place.at), ["main", "small", "small"]);
   assert.equal(starterBench("en").includes("page: Quick notes"), true);

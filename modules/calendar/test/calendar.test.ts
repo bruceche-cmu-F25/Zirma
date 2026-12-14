@@ -124,7 +124,8 @@ test("Zirma reads the schedule with calendar_list, a week by default", async () 
   const iso = (hours: number) => new Date(today.getFullYear(), today.getMonth(), today.getDate(), hours).toISOString();
   await syncCalendar(w, { google: fakeGoogle({ "me@example.com": [{ id: "a", summary: "Review", start: { dateTime: iso(10) }, end: { dateTime: iso(11) } }] }) });
   const tool = calendarModule.tools.find((candidate) => candidate.name === "calendar_list")!;
-  const text = tool.execute(w, {} as never);
+  // The calendar's tools answer at once: the answer is text.
+  const text = tool.execute(w, {} as never) as string;
   assert.match(text, /10:00–11:00 Review/);
   assert.equal(text.split("\n").filter((line) => /^\w{3} \d{4}-/.test(line)).length, 7);
 });

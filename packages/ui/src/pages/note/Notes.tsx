@@ -12,7 +12,7 @@ import { jumpToTalks } from "../../shell/pageTalks.ts";
 import type { PageHeadSlots } from "../../shell/page.ts";
 import { useTurnPointed } from "../../shell/turnHover.ts";
 import { useNotesAddresses } from "./addresses.ts";
-import { useMadeFromNotes, useTidying, useWrittenFromNotes } from "./tidying.ts";
+import { askedOfNotes, useMadeFromNotes, useTidying, useWrittenFromNotes } from "./tidying.ts";
 import { t } from "../../i18n/index.ts";
 import { Icon } from "../../shell/icons.tsx";
 import { NoteEditor, type EditorHandle, type SaveState } from "./NoteEditor.tsx";
@@ -43,7 +43,7 @@ import { ReadFailed } from "../../shell/ReadFailed.tsx";
 import { isEditable } from "../../editable.ts";
 import { useOpAnswer } from "../../shell/useOpAnswer.ts";
 import { HistoryPanel, usePageHistory } from "./History.tsx";
-import { NotesSide, type TreeDrag } from "./NoteTree.tsx";
+import { NotesSide, type SideDesk, type TreeDrag } from "./NoteTree.tsx";
 import { besideOf, byTime, dropPlan, linkTarget, pageAbove, pagesAbove, proposalOf, proposedEdits, proposedMoves, proposedPages, putWhy, undoWhy } from "./notesModel.ts";
 import { PageFoot } from "./PageFoot.tsx";
 import { PageMenu, type PageMenuOpen } from "./PageMenu.tsx";
@@ -74,13 +74,64 @@ export interface NotesScope {
   root: string;
   /** The thing's name: the first step of the path above a page. */
   name: string;
-  /** What stands where Recent does: the folder's cover, its workbench. */
-  home: ReactNode;
+  /** What stands where Recent does: the folder's cover, its workbench. On a desk (`part`, the side) it is the whole
+   * of the desk beside the tree, and is handed what only the side can do or say. */
+  home: ReactNode | ((side: SideHands) => ReactNode);
   /** Above the tree: the way out of the folder, and whose it is. */
   head: ReactNode;
+  /** On a desk, under the folder's pages: its small pieces (workbench.md §16.15). Handed what only the side can do. */
+  pieces?: ReactNode | ((side: PiecesHands) => ReactNode);
 }
 
-export function Notes({ snapshot, item: asked, go, side, head, todos, hidden, covers, thingOf, things, scope, runs, receipts, proposals, line, savedLinks }: {
+/** What the side hands the small pieces drawn in it. */
+export interface PiecesHands {
+  /** Folds the tree away again where it is a drawer: what a piece opened is to be seen, as a page opened from the
+   * tree is. */
+  tuck(): void;
+}
+
+/** What the side of a desk hands the desk drawn beside it. */
+export interface SideHands {
+  /** Opens the tree, where it is folded away into a drawer (the app's sidebar is closed). */
+  showPages(): void;
+  /** What a talk about several pages is doing (规整: saving, putting in), to say over the middle. */
+  status: ReactNode;
+}
+
+/** What the parts of one desk know together: the pages one of them made, touched or moved a moment ago, which the
+ * page list from the home node may not have yet. A page made from the tree opens in a sheet as one made there would
+ * (its name selected, and not kept if left untouched). */
+export interface NotesShared { known: Map<string, number>; made: Set<string>; touched: Set<string> }
+export const notesShared = (): NotesShared => ({ known: new Map(), made: new Set(), touched: new Set() });
+
+/** The notes drawn as a part of a long-term thing's desk (docs/design/workbench.md §16.5; D2). A desk has one side
+ * (the folder's tree, with the desk itself where Recent would be: `scope.home`) and, in its middle, one or two
+ * sheets, each a page in the notes' own editor with everything a page has. They are this same component, so nothing
+ * of a page is written twice; each part leaves out what belongs to the other, and what only one of them may do at a
+ * time (answer the bar, take an answer put into the page, print) is done by the sheet in use. */
+export type NotesPart =
+  | {
+    role: "side"; shared: NotesShared;
+    /** The page in use on the desk, and how to send one beside (NoteTree.tsx `SideDesk`). */
+    desk: SideDesk;
+    /** The sheets in the middle: saved before a page is moved in the tree, then told where it went. `none`: the
+     * middle is empty, so a page Zirma makes from the bar is opened from here. */
+    sheets: { none: boolean; flush(): Promise<void>; moved(from: string, to: string): void };
+  }
+  | {
+    role: "sheet"; shared: NotesShared;
+    /** The one in use: the bar under the page is about this page. */
+    active: boolean;
+    /** A page opened from this one's words (a link) goes beside it; this sheet stays as it is (§16.5). */
+    beside(page: string, words?: string | { heading: string }): void;
+    /** Words to bring into view in the page this sheet was just given (a link's heading). */
+    flash?: { page: string; words: string | { heading: string } } | null;
+    /** The desk holds each sheet's way to save its words now (before a page is moved in the tree); what comes back
+     * lets go of it. */
+    hold(flush: () => Promise<void>): () => void;
+  };
+
+export function Notes({ snapshot, item: asked, go, side, head, todos, hidden, covers, thingOf, things, scope, part, runs, receipts, proposals, line: pageLine, savedLinks }: {
   snapshot: NotesSnapshot | undefined; item: string | null; go(page: string, item?: string): void; side?: HTMLElement | null;
   /** On a phone, the page's head: the row of buttons goes there (PageProps.head). */
   head?: PageHeadSlots | null;
@@ -95,6 +146,8 @@ export function Notes({ snapshot, item: asked, go, side, head, todos, hidden, co
   things?: ReadonlyArray<{ id: string; name: string; folder: string }>;
   /** Shown inside one folder; absent on the notes' own page. */
   scope?: NotesScope;
+  /** Drawn as a part of a desk: its side, or one of the sheets in its middle. */
+  part?: NotesPart;
   /** The bar under the page: selected words are asked about there (notes-zirma.md 2.4). */
   line?: PageLine;
   /** Changes Zirma proposed from a conversation (`note_edit`): one to this page is shown where its words are. */
@@ -114,6 +167,11 @@ export function Notes({ snapshot, item: asked, go, side, head, todos, hidden, co
   const act = useAct();
   const pages = useMemo(() => snapshot?.pages ?? [], [snapshot?.pages]);
   const root = scope?.root ?? null;
+  const asSheet = part?.role === "sheet" ? part : null, deskSide = part?.role === "side" ? part : null;
+  /** The bar under the page is about this page: always, but for a sheet that is not the one in use. */
+  const active = !asSheet || asSheet.active;
+  // The conversations at a page's foot are about the page in use: the other sheet lists none of them.
+  const line = useMemo(() => (pageLine && !active ? { ...pageLine, talks: { ...pageLine.talks, list: [] } } : pageLine), [pageLine, active]);
   /** The pages listed: on the notes' own page, every page that is not a long-term thing's; inside a thing's folder,
    * that folder's pages but its cover. `pages` stays all of them, for what is opened or linked. */
   const inLists = useMemo(() => {
@@ -135,7 +193,7 @@ export function Notes({ snapshot, item: asked, go, side, head, todos, hidden, co
   const [detail, setDetail] = useState<PageDetail | null>(null);
   // Pages this window has just made, renamed or moved, opened before the page list from the home node has them: for a
   // few seconds they count as there, so the page opens at once instead of Recent (or the "gone" banner) flashing first.
-  const known = useRef(new Map<string, number>());
+  const known = useRef(part?.shared.known ?? new Map<string, number>());
   const isKnown = (id: string) => Date.now() - (known.current.get(id) ?? 0) < 5000;
   const at = item && (pages.some((page) => page.id === item) || !snapshot || detail?.id === item || isKnown(item)) ? item : null;
   // Tidying (docs/design/notes-zirma.md 2.2): the one being done or just done on the open page, and one that was on
@@ -177,8 +235,8 @@ export function Notes({ snapshot, item: asked, go, side, head, todos, hidden, co
   const editor = useRef<EditorHandle>(null);
   const loadedAt = useRef<number>(0);
   /** Pages made here, and those of them touched (anything typed). Made and left untouched, a page is not kept. */
-  const made = useRef(new Set<string>());
-  const touched = useRef(new Set<string>());
+  const made = useRef(part?.shared.made ?? new Set<string>());
+  const touched = useRef(part?.shared.touched ?? new Set<string>());
   const titleField = useRef<HTMLTextAreaElement>(null);
   const [choose, setChoose] = useState<{ name: string; pages: NotePage[] } | null>(null);
   /** The rules shown in a sheet over the page: for tidying, or for explaining a file. */
@@ -228,6 +286,8 @@ export function Notes({ snapshot, item: asked, go, side, head, todos, hidden, co
     }).catch((error: unknown) => { if (live) setOpenFailed({ page: at, error }); });
     return () => { live = false; };
   }, [api, at, openTries]);
+  const hold = asSheet?.hold;
+  useEffect(() => hold?.(() => editor.current?.flush() ?? Promise.resolve()), [hold]);
   // The way to the open page is open in the tree.
   useEffect(() => {
     if (at) setOpen((was) => new Set([...was, ...pagesAbove(at)]));
@@ -254,8 +314,9 @@ export function Notes({ snapshot, item: asked, go, side, head, todos, hidden, co
   // Pasting onto Recent, with the cursor nowhere: a new page at the top, with the words in it.
   const pasteOnRecent = useEffectEvent((text: string) => void pasteNew(text));
   useEffect(() => {
-    // Not onto a thing's workbench: what is pasted there is a component's (its quick note).
-    if (at || root !== null) return;
+    // Not onto a thing's workbench: what is pasted there is a component's (its quick note). Nor onto a desk's sheet
+    // that has no page to show.
+    if (at || root !== null || part) return;
     const onPaste = (event: ClipboardEvent) => {
       if (isEditable(event.target) || event.clipboardData?.files.length) return;
       const text = event.clipboardData?.getData("text/plain")?.trim();
@@ -265,11 +326,13 @@ export function Notes({ snapshot, item: asked, go, side, head, todos, hidden, co
     };
     window.addEventListener("paste", onPaste);
     return () => window.removeEventListener("paste", onPaste);
-  }, [at, root]);
+  }, [at, root, part]);
 
   // A page the assistant made from what was said in the bar under this page: opened, unless words are being written
   // in another page right now (then it is only told).
   useMadeFromNotes(runs, receipts, (id) => {
+    // On a desk one part opens it: the sheet in use, or the side while the middle is empty.
+    if (asSheet ? !asSheet.active : deskSide ? !deskSide.sheets.none : false) return;
     setMadeFor({ page: id, pasted: pastedWords.waiting() });
     if (document.activeElement?.closest(".nt-doc")) tell.say({ text: t("notes.tidy.madeToast", { title: id.split("/").pop()! }), look: () => void openPage(id) });
     else openNew(id);
@@ -333,9 +396,9 @@ export function Notes({ snapshot, item: asked, go, side, head, todos, hidden, co
   const putTitle = detail && !detail.zirma && detail.id === at ? detail.title : null;
   const offerPut = line?.offerPut;
   useEffect(() => {
-    if (!offerPut || !putTitle) return;
+    if (!offerPut || !putTitle || !active) return;
     return offerPut({ title: putTitle, put: (reply) => putNow.current(reply) });
-  }, [offerPut, putTitle]);
+  }, [offerPut, putTitle, active]);
 
   // A source mark (notes-agent.md §3.7) opens the conversation the block came from at the reply that wrote it; a
   // write with no conversation the user can open (a job's) opens the history at its entry.
@@ -500,12 +563,13 @@ export function Notes({ snapshot, item: asked, go, side, head, todos, hidden, co
   });
 
   const batch = useBatch({ library: snapshot?.library.id ?? null, pages, say: (text) => tell.say({ text }), failed: (error) => tell.failed(error) });
-  usePickOffer({ line, pages: yours, at, detail, begin: starters });
-  const connect = useConnect({ pages: yours, line, library: snapshot?.library.id, notes, connects: snapshot?.connects ?? [], at, onOpen: (id) => void openPage(id) });
+  // What a desk offers to bring into a question, and its talks about several pages, are the side's: the tree is there.
+  usePickOffer({ line: asSheet ? undefined : line, pages: yours, at, detail, begin: starters });
+  const connect = useConnect({ pages: yours, line: asSheet ? undefined : line, library: snapshot?.library.id, notes, connects: snapshot?.connects ?? [], at, onOpen: (id) => void openPage(id) });
   /** 「最近删除」 is open: the pages in the trash, to put back. */
   const [deletedOpen, setDeletedOpen] = useState(false);
   // ⌘P, the menu's 打印, the Mac app's File → Print: the open page alone (print.ts).
-  usePrintNote(detail && detail.id === at ? detail.title : null);
+  usePrintNote(active && detail && detail.id === at ? detail.title : null);
   const study = useStudy({ detail, offer, setNote: tidying.setNote, failed: (error) => tell.failed(error) });
   /** Zirma's square on a material was pressed (notes-interaction.md §3.3): the ways to ask open beside it. */
   const [squareAt, setSquareAt] = useState<{ at: HTMLElement; material: Material } | null>(null);
@@ -667,7 +731,7 @@ export function Notes({ snapshot, item: asked, go, side, head, todos, hidden, co
   // them is being worked on.
   const answer = useAnswer({ line, detail, editor, runs, proposals });
   const askingHere = !!detail && (answer.open
-    || (runs ?? []).some((run) => GOING.has(run.state) && run.context?.view === "note.list" && run.context.selection?.id === detail.id));
+    || (runs ?? []).some((run) => GOING.has(run.state) && askedOfNotes(run) && run.context?.selection?.id === detail.id));
 
   // A change to this page proposed in a conversation is drawn where its words are, as the suggestions are; a yes or no
   // here is the proposal's own.
@@ -755,9 +819,12 @@ export function Notes({ snapshot, item: asked, go, side, head, todos, hidden, co
     if (plan.move) {
       const opened = !!at && (at === id || at.startsWith(`${id}/`));
       if (opened) await editor.current?.flush();
+      // On a desk the page may be open in a sheet: its words are saved first, and the sheet follows it.
+      await deskSide?.sheets.flush();
       const moved = await op("note.move", { id, parent: plan.parent });
       if (!moved.id) { (moved.code === "exists" ? tell.say({ text: t("notes.renameExists") }) : tell.failed(refusal(moved))); return; }
       now = moved.id;
+      if (deskSide) { known.current.set(now, Date.now()); deskSide.sheets.moved(id, now); }
       tell.say({ text: plan.parent ? t("notes.moved", { to: plan.parent.split("/").pop()! }) : t("notes.movedTop") });
       if (opened) openNew(now + at!.slice(id.length));
     }
@@ -778,7 +845,7 @@ export function Notes({ snapshot, item: asked, go, side, head, todos, hidden, co
   };
   const sideParts = (
     <NotesSide pages={inLists} yours={yours} kept={kept} at={at} open={open} marked={marked} fresh={keptNews?.page ?? null} deleted={scope ? 0 : snapshot?.deleted ?? 0}
-      scope={scope && { root: scope.root, head: scope.head }}
+      scope={scope && { root: scope.root, head: scope.head, pieces: typeof scope.pieces === "function" ? scope.pieces({ tuck: () => setDrawer(false) }) : scope.pieces }} desk={deskSide?.desk}
       connect={{
         bar: connect.bar, chosen: connect.chosen, choosing: connect.choosing, choose: line ? connect.choose : undefined,
         // 「和 Zirma 一起看」 on a right-clicked page: the pages being chosen with it, or it alone.
@@ -847,14 +914,15 @@ export function Notes({ snapshot, item: asked, go, side, head, todos, hidden, co
 
   // The page's row of controls, up top: in a row of their own, or on a phone in the page's head (`head`).
   const drawerButton = <button type="button" className="nt-ib nt-only-narrow" onClick={() => setDrawer(true)} aria-label={t("notes.pages")}><Icon name="rail" /></button>;
-  const backButton = at && <button type="button" className="nt-ib nt-back" onClick={() => void openPage(above)} aria-label={backLabel} title={backLabel}><Icon name="up" /></button>;
+  // A sheet on a desk has no Recent to go up to: it stays on the desk whatever it shows.
+  const backButton = at && (!asSheet || above) && <button type="button" className="nt-ib nt-back" onClick={() => void openPage(above)} aria-label={backLabel} title={backLabel}><Icon name="up" /></button>;
   const crumbsRow = (
     <div className="nt-crumbs">
-      {scope && at && <span className="nt-crumb"><button type="button" onClick={() => void openPage(null)}><Icon name="desk" /><span>{scope.name}</span></button></span>}
+      {scope && at && !asSheet && <span className="nt-crumb"><button type="button" onClick={() => void openPage(null)}><Icon name="desk" /><span>{scope.name}</span></button></span>}
       {crumbs.map((part, i) => {
         const id = [...base, ...crumbs.slice(0, i + 1)].join("/");
         const one = pages.find((p) => p.id === id);
-        return <span key={id} className="nt-crumb">{(i > 0 || !!scope) && <span className="nt-sl">/</span>}<button type="button" onClick={() => void openPage(id)}><PageGlyph name={one?.icon} size={14} /><span>{part === "zirma_notes" ? t("notes.zirma") : part}</span></button></span>;
+        return <span key={id} className="nt-crumb">{(i > 0 || (!!scope && !asSheet)) && <span className="nt-sl">/</span>}<button type="button" onClick={() => void openPage(id)}><PageGlyph name={one?.icon} size={14} /><span>{part === "zirma_notes" ? t("notes.zirma") : part}</span></button></span>;
       })}
     </div>
   );
@@ -864,7 +932,7 @@ export function Notes({ snapshot, item: asked, go, side, head, todos, hidden, co
     order={kids.length > 1 ? { value: order, options: orders, set: (value) => setPageOrder(value as PageOrder) } : undefined} acts={{
     newSub: () => { if (page) void newPage(page.id); },
     history: history.toggle,
-    connect: line && page ? () => connect.startWith(page.id) : undefined,
+    connect: line && page && !asSheet ? () => connect.startWith(page.id) : undefined,
     print: () => requestAnimationFrame(() => window.print()),
     reveal: () => { const reveal = () => notes.reveal(at ?? undefined).catch((error: unknown) => tell.failed(error, { retry: reveal })); void reveal(); },
     adopt: () => void adopt(), help: () => setHelp(true), remove: () => void remove(),
@@ -875,8 +943,9 @@ export function Notes({ snapshot, item: asked, go, side, head, todos, hidden, co
   const pathLine = head && (crumbs.length > 0 || jump) ? <div className="nt-path">{crumbsRow}{jump}</div> : null;
 
   return (
-    <section className="notes" aria-label={scope ? scope.name : t("page.notes")} data-drawer={drawer || undefined} data-side={side ? "app" : undefined} data-scope={scope ? "" : undefined}>
-      {!side && (
+    <section className="notes" aria-label={asSheet && detail?.id === at ? detail.title : scope ? scope.name : t("page.notes")} data-drawer={drawer || undefined} data-side={side ? "app" : undefined} data-scope={scope ? "" : undefined}
+      data-part={part?.role}>
+      {!side && !asSheet && (
         <nav className="nt-side" aria-label={t("notes.pages")}>
           {!scope && <div className="nt-side-head"><b>{t("page.notes")}</b></div>}
           {sideParts}
@@ -889,7 +958,7 @@ export function Notes({ snapshot, item: asked, go, side, head, todos, hidden, co
         </nav>,
         side,
       )}
-      <button type="button" className="nt-scrim" aria-label={t("common.close")} onClick={() => setDrawer(false)} />
+      {!asSheet && <button type="button" className="nt-scrim" aria-label={t("common.close")} onClick={() => setDrawer(false)} />}
       {/* The path, buttons and title span the page; the words keep the reading width the user chose (TextWidth.tsx). */}
       <div className="nt-main" style={{ "--nt-text": `${textWidth ?? NORMAL_TEXT_WIDTH}px` } as CSSProperties}>
         {head ? (
@@ -899,10 +968,11 @@ export function Notes({ snapshot, item: asked, go, side, head, todos, hidden, co
             {createPortal(<>{drawerButton}{backButton}</>, head.start)}
             {createPortal(<>{saving}{pageMenu}</>, head.end)}
           </>
-        ) : (at || !scope || !side) ? (
-          // A thing's workbench brings its own row of buttons: the bar stands over it only to open the drawer.
+        ) : !deskSide && (at || !scope || !side) ? (
+          // A thing's workbench brings its own row of buttons: the bar stands over it only to open the drawer. A
+          // desk's side has no row at all: the desk says what the row would (`scope.home`).
           <div className="nt-top"><div className="nt-top-in">
-            {!side && drawerButton}
+            {!side && !asSheet && drawerButton}
             {backButton}
             {crumbsRow}
             {saving}
@@ -912,8 +982,8 @@ export function Notes({ snapshot, item: asked, go, side, head, todos, hidden, co
         ) : null}
         {snapshot?.library.error && <p className="nt-banner">{t("notes.libraryMissing", { root: snapshot.library.root })}</p>}
         <div className="nt-scroll">
-          {!at && scope && scope.home}
-          {!at && !scope && <Recent pages={recentPages} limit={recentLimit} any={pages.length > 0} side={!!side} waiting={suggestions.length} firstWaiting={suggestions[0]?.page}
+          {!at && scope && (typeof scope.home === "function" ? scope.home({ showPages: () => setDrawer(true), status: connect.status }) : scope.home)}
+          {!at && !scope && !asSheet && <Recent pages={recentPages} limit={recentLimit} any={pages.length > 0} side={!!side} waiting={suggestions.length} firstWaiting={suggestions[0]?.page}
             compiling={!!snapshot?.compile?.running} above={<>{connectHere}{batchRecent && batchLine(batchRecent)}{connect.status}</>}
             onOpen={(id) => void openPage(id)} onNew={() => void newPage(null)} onDrop={(files) => void dropNew(files)}
             onLinks={savedLinks ? () => setLinkPick("pages") : undefined}
@@ -959,7 +1029,7 @@ export function Notes({ snapshot, item: asked, go, side, head, todos, hidden, co
               {choose && (
                 <div className="nt-banner nt-choose" role="dialog" aria-label={t("notes.choose", { name: choose.name, n: choose.pages.length })}>
                   <span>{t("notes.choose", { name: choose.name, n: choose.pages.length })}</span>
-                  {choose.pages.map((one) => <button type="button" key={one.id} className="nt-btn" onClick={() => { setChoose(null); void openPage(one.id); }}>{one.id}</button>)}
+                  {choose.pages.map((one) => <button type="button" key={one.id} className="nt-btn" onClick={() => { setChoose(null); if (asSheet) asSheet.beside(one.id); else void openPage(one.id); }}>{one.id}</button>)}
                   <button type="button" className="nt-ib" onClick={() => setChoose(null)} aria-label={t("common.close")}><Icon name="close" /></button>
                 </div>
               )}
@@ -985,7 +1055,7 @@ export function Notes({ snapshot, item: asked, go, side, head, todos, hidden, co
               <div className="nt-study-wrap" data-only-mine={study.onlyMine || undefined} data-blank={startsHere || undefined}
                 style={startsHere ? { "--nt-hint": JSON.stringify(t("notes.start.hint")) } as CSSProperties : undefined}>
               <NoteEditor key={`${detail.library}:${detail.id}`} detail={detail} readOnly={detail.zirma} handle={editor} onState={setSave} onBlank={(empty) => setBlank(empty ? detail.id : null)}
-                flash={flash?.page === detail.id ? flash.words : null}
+                flash={flash?.page === detail.id ? flash.words : asSheet?.flash?.page === detail.id ? asSheet.flash.words : null}
                 pages={linkable} savedLinks={savedLinks}
                 suggestions={detail.zirma ? undefined : edits}
                 onDecide={(one, accept) => void decide(one, accept)}
@@ -1017,6 +1087,8 @@ export function Notes({ snapshot, item: asked, go, side, head, todos, hidden, co
                   const to = linkTarget(target, pages, detail);
                   // A heading after the `#`: `[[#小标题]]` is this page's own, scrolled to; `[[页#小标题]]` opens there.
                   if (to.kind === "here") { if (!editor.current?.reveal(to.heading)) tell.say({ text: t("notes.noHeading", { heading: to.heading }) }); }
+                  // On a desk what a page links to opens beside it: the page being written stays where it is.
+                  else if (to.kind === "open" && asSheet) asSheet.beside(to.id, to.heading ? { heading: to.heading } : undefined);
                   else if (to.kind === "open") void openPage(to.id, to.heading ? { heading: to.heading } : undefined);
                   else if (to.kind === "choose") setChoose({ name: to.name, pages: to.pages });
                   else if (to.kind === "make") void newPage(null, undefined, to.name);
@@ -1031,7 +1103,7 @@ export function Notes({ snapshot, item: asked, go, side, head, todos, hidden, co
         </div>
         {history.open && at && <HistoryPanel history={history} onMarkdown={() => void showMarkdown()} onOriginal={(entry) => void showOriginal(entry)} onFlip={(entry) => void flip(entry)}
           onTalk={line ? (conversation, run) => line.open(conversation, run) : undefined} />}
-        {!scope && keptNews?.shown && (
+        {!scope && !part && keptNews?.shown && (
           <div className="nt-whisper" role="status">
             <Icon name="zirma" /><span className="nt-whisper-text">{t("notes.kept.updated", { title: keptNews.page.split("/").pop()! })}</span>
             <button type="button" onClick={() => void openPage(keptNews.page)}>{t("notes.kept.look")}</button>

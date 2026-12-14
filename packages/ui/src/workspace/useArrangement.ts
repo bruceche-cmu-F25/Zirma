@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import type { PageHeadSlots } from "../shell/page.ts";
+import type { PageBar, PageHeadSlots } from "../shell/page.ts";
 import type { PageDef } from "../shell/pages.tsx";
 import { ALF, dragHandle, NAV, PHONE, useLayout, useMedia, useViewportWidth, widths, type Layout, type NavMode, type ZirmaMode } from "../shell/layout.ts";
 
@@ -67,9 +67,6 @@ export interface Frame {
   /** The sidebar as drawn: folded away when the window has no room for it beside Zirma. */
   navMode: NavMode;
   navVisible: boolean;
-  /** The page has the whole window for what it shows now (PageDef.whole): no sidebar is drawn, whatever the user's
-   * arrangement says, and there is none to fold or unfold. */
-  whole: boolean;
   /** The widths of the sidebar and Zirma's panel, in pixels. */
   size: { nav: number; alf: number };
   /** The ask bar is where Zirma is talked to: its panel is closed and the page leaves it room. */
@@ -83,6 +80,11 @@ export interface Frame {
   headSlots: PageHeadSlots | null;
   setHeadStart(element: HTMLElement | null): void;
   setHeadEnd(element: HTMLElement | null): void;
+  /** The part of the top bar that is the page's (PageProps.bar), null on a phone; and the colour slot the page holds
+   * it in, which the page under the bar then stands in (null: the bar shows the page's name). */
+  bar: PageBar | null;
+  held: string | null;
+  setBarHost(element: HTMLElement | null): void;
   /** The user going back to the pages list while a page with a side column stays open. Opening another page ends it. */
   setNavPeek(peek: boolean): void;
   toggleNav(): void;
@@ -92,8 +94,7 @@ export interface Frame {
   resetPanelWidth(): void;
 }
 
-/** `item`: what the address names on the page (a page may take the whole window for some of what it shows). */
-export function useFrame(arrangement: Arrangement, current: PageDef | undefined, item: string | null): Frame {
+export function useFrame(arrangement: Arrangement, current: PageDef | undefined): Frame {
   const { phone, viewport, layout, setLayout, sheet } = arrangement;
   // One that is itself a conversation also takes the room Zirma's panel and ask bar would; Notes keeps both. On a
   // phone the panel is a sheet anyway.
@@ -101,25 +102,26 @@ export function useFrame(arrangement: Arrangement, current: PageDef | undefined,
   const solo = bare && !current?.ask;
   const panelMode: ZirmaMode = phone ? (sheet === "zirma" ? "open" : "closed") : solo ? "closed" : layout.zirma;
   const size = widths(layout, viewport, panelMode === "open");
-  const whole = !phone && !!current?.whole?.(item);
-  // The user's own choice (`layout.nav`) is left as it is: the sidebar is back with the next thing shown.
-  const navMode: NavMode = whole ? "hidden" : size.navMode;
+  const navMode: NavMode = size.navMode;
   const navVisible = phone ? sheet === "nav" : navMode === "full";
 
   const [sideHost, setSideHost] = useState<HTMLElement | null>(null);
   const [headStart, setHeadStart] = useState<HTMLElement | null>(null);
   const [headEnd, setHeadEnd] = useState<HTMLElement | null>(null);
   const headSlots = useMemo(() => phone && headStart && headEnd ? { start: headStart, end: headEnd } : null, [phone, headStart, headEnd]);
+  const [barHost, setBarHost] = useState<HTMLElement | null>(null);
+  // Given back by the page that held it when it goes (its own cleanup), so another page never finds it held.
+  const [held, setHeld] = useState<string | null>(null);
+  const bar = useMemo<PageBar | null>(() => !phone && barHost ? { host: barHost, hold: setHeld } : null, [phone, barHost]);
   const [navPeek, setNavPeek] = useState(false);
   useEffect(() => setNavPeek(false), [current?.key]);
   const pageSide = !!current?.side && navVisible && !phone && !navPeek;
 
   const toggleNav = useCallback(() => {
-    if (whole) return;
     // Folded for want of room: showing it puts Zirma away, which is what makes the room.
     if (layout.nav === "full" && navMode === "hidden") setLayout({ zirma: "closed" });
     else setLayout({ nav: layout.nav === "full" ? "hidden" : "full" });
-  }, [whole, layout.nav, navMode, setLayout]);
+  }, [layout.nav, navMode, setLayout]);
 
   const navStart = useRef(layout.navW);
   const dragNav = dragHandle(size.nav, "right", (width) => {
@@ -131,9 +133,9 @@ export function useFrame(arrangement: Arrangement, current: PageDef | undefined,
   const resetPanelWidth = () => setLayout({ alfW: ALF.def });
 
   return {
-    bare, solo, panelMode, navMode, navVisible, whole, size, barHere: !phone && !solo && panelMode === "closed",
+    bare, solo, panelMode, navMode, navVisible, size, barHere: !phone && !solo && panelMode === "closed",
     pageSide, sideHost: current?.side && navVisible && !phone ? sideHost : null, setSideHost,
-    headSlots, setHeadStart, setHeadEnd, setNavPeek,
+    headSlots, setHeadStart, setHeadEnd, setNavPeek, bar, held: bar ? held : null, setBarHost,
     toggleNav, navDrag, panelDrag, resetPanelWidth,
   };
 }

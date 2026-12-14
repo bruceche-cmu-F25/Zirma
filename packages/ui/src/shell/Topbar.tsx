@@ -11,8 +11,8 @@ const MODE_ICON: Record<Mode, IconName> = { daily: "layers", dev: "code", goals:
 export interface TopbarProps {
   pageHistory: ReactElement;
   navOpen: boolean;
-  /** Folds the sidebar away and brings it back. Absent while the page has the whole window (PageDef.whole): there
-   * is no sidebar then, so no button for it, and the switch stands alone. */
+  /** Folds the sidebar away and brings it back. Absent where there is no sidebar to fold: then the switch stands
+   * alone. */
   onNav?: () => void;
   mode: Mode;
   /** The workspaces this device can switch between, in order (daily, Code, Goals). */
@@ -26,6 +26,10 @@ export interface TopbarProps {
   system: PageDef[];
   page: string;
   onPage(key: string): void;
+  /** Where the page draws in the bar itself (PageProps.bar), and the colour slot it holds the bar in while it does:
+   * then the page's own things stand in place of its name and facts. */
+  own(element: HTMLElement | null): void;
+  held: string | null;
 }
 
 /**
@@ -36,12 +40,14 @@ export interface TopbarProps {
  * window has no sidebar to fold: there the lead is only the switch, the way to the other workspaces.) The rest is the page's: its name and its facts,
  * so the page under the bar starts with its contents; at the far right, one gear: Settings, with light/dark and the
  * language in the small menu it opens, since those change a few times a year.
+ * A page with more to show here than its name (a goal's desk: the things out on it, as folder tabs) draws in the
+ * bar's own part, after the arrows, and holds the bar while it does (PageProps.bar).
  * The bar drags the window.
  */
-export function Topbar({ pageHistory, navOpen, onNav, mode, modes, onMode, onLanguage, heading, system, page, onPage }: TopbarProps) {
+export function Topbar({ pageHistory, navOpen, onNav, mode, modes, onMode, onLanguage, heading, system, page, onPage, own, held }: TopbarProps) {
   const fold = t(navOpen ? "nav.fold" : "nav.unfold");
   return (
-    <header className="topbar">
+    <header className="topbar" data-held={held ? "" : undefined}>
       <div className="topbar-lead">
         {onNav && (
           <button type="button" className="icon-btn" onClick={onNav} aria-label={fold} aria-pressed={navOpen} title={`${fold} (${MOD}\\)`}>
@@ -60,8 +66,9 @@ export function Topbar({ pageHistory, navOpen, onNav, mode, modes, onMode, onLan
       </div>
       <div className="topbar-main">
         {pageHistory}
-        {heading && <h1 className="topbar-title" data-k={heading.k}><Icon name={heading.icon} /><span>{heading.title}</span></h1>}
-        {heading?.summary && <p className="topbar-sub">{heading.summary}</p>}
+        <div className="topbar-own" ref={own} data-k={held ?? undefined} />
+        {heading && !held && <h1 className="topbar-title" data-k={heading.k}><Icon name={heading.icon} /><span>{heading.title}</span></h1>}
+        {heading?.summary && !held && <p className="topbar-sub">{heading.summary}</p>}
         <div className="topbar-room" />
         <SettingsMenu system={system} page={page} onPage={onPage} onLanguage={onLanguage} />
       </div>

@@ -44,7 +44,15 @@ export interface PageProps<S = unknown> extends NamePreference {
    * so they are not a second row under it; null where there is no such head (a wider screen has the top bar). The end
    * is the head's right edge, after the arrows, where a page's ··· menu goes. */
   head: PageHeadSlots | null;
+  /** On a wider screen, the part of the top bar that is the page's (its name and facts stand there otherwise), for a
+   * page that has more to show there; null on a phone, which has no top bar. */
+  bar: PageBar | null;
 }
+
+/** The page's part of the top bar. A page draws into `host` and says so with `hold`, naming the colour slot (tokens.css
+ * `data-k`) the page under the bar then stands in: the page's name and facts step aside, and the page takes that
+ * colour, so what rises from the bar into it (a folder's tab) is one piece with it. `hold(null)` gives the bar back. */
+export interface PageBar { host: HTMLElement; hold(k: string | null): void }
 
 /** The page's head on a phone, for a page's own buttons: before its name, and after the arrows at its right end. */
 export interface PageHeadSlots { start: HTMLElement; end: HTMLElement }
@@ -71,18 +79,15 @@ export interface PageDef<S = unknown> {
    * away and the page's column takes its place, with a row back to the list at its top. Not a mode: leaving the page
    * brings the list back. */
   side?: boolean;
-  /** The page has the whole window under the top bar for what it shows now (Goals: the folders, before one is
-   * opened): no sidebar beside it, its own side column included, and nothing to fold or unfold. `item` is what the
-   * address names on the page. A desktop's rule: a phone has no sidebar beside the page. */
-  whole?(item: string | null): boolean;
   /** A number for the sidebar, or nothing. */
   badge?(snapshot: S, state: StateResponse): number | undefined;
   /** The badge counts things waiting on you (amber on the phone's dock); without it, it is only how many there are. */
   badgeWaits?: boolean;
   /** A small mark beside the name: something new waits to be read there (Chats: a reply not yet read). */
   dot?(snapshot: S, state: StateResponse): boolean;
-  /** One plain line under the page title: the facts. It also tells Zirma what you were looking at when you ask. */
-  summary?(snapshot: S, state: StateResponse): string;
+  /** One plain line under the page title: the facts. It also tells Zirma what you were looking at when you ask.
+   * `item`: what the address names on the page, for a page whose facts follow it (Goals: the folder that is open). */
+  summary?(snapshot: S, state: StateResponse, item?: string | null): string;
   /** What the quiet line beside the page's name says when it is not the summary: 今天 shows the date, since its
    * facts are the page itself. */
   topline?(state: StateResponse): string;
@@ -91,7 +96,11 @@ export interface PageDef<S = unknown> {
   headline?(snapshot: S, state: StateResponse): string;
   /** What is open on the page, when it shows one thing among many (Notes: the page being read). A question asked
    * from here carries it, so "this page" needs no name. */
-  open?(snapshot: S, item: string | null): { id: string; title?: string } | undefined;
+  open?(snapshot: S, item: string | null, state: StateResponse): { id: string; title?: string } | undefined;
+  /** The module whose things this page shows, when they are not its own (Goals: a thing's pages are pages of the
+   * notes). A question asked here says so (ViewContext.things): the thing keeps one list of conversations wherever it
+   * is open, and its module's tools take "this page" as theirs. */
+  things?: ModuleId;
   /** Questions worth asking from this page, most useful first; the chips above the composer. */
   suggestions?(snapshot: S, state: StateResponse): Key[];
   render(props: PageProps<S>): ReactNode;

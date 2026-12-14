@@ -1,12 +1,16 @@
 /** A quick note (docs/design/workbench.md §5.2 速记): a slip to write on, kept on a page of the bench's folder, each
  * day's notes under that day (the home node appends them, modules/notes jot.ts). The page is made by the first note,
- * not before. Drawn large, the slip shows the last thing noted under it; the whole page is one press away. */
+ * not before. Drawn large, the slip shows the last thing noted under it; the whole page is one press away. In the
+ * column beside the work on a desk (§16.5) the slip is one line, kept with Enter, and the way to its page is on the
+ * component's head. */
 import { useCallback, useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { lastJot, propOf } from "@zirma/module-notes/markdown";
 import type { PageDetail } from "@zirma/module-notes/types";
 import { useClient } from "../../../client.tsx";
 import { quietly } from "../../../failure.ts";
 import { t } from "../../../i18n/index.ts";
+import { Icon } from "../../../shell/icons.tsx";
 import { useAct, useTell } from "../../../shell/Tell.tsx";
 import { jotPage } from "./where.ts";
 import { useWidgetPage, useWidgetWorld } from "./world.ts";
@@ -18,7 +22,7 @@ type JotAnswer = { ok: true; id: string; made: boolean } | { ok: false; reason: 
  * again (another page looked at, the block's source shown). Only this window's. */
 const drafts = new Map<string, string>();
 
-export function QuickNote({ widget, main }: WidgetProps) {
+export function QuickNote({ widget, main, column, head }: WidgetProps) {
   const api = useClient();
   const world = useWidgetWorld();
   const page = useWidgetPage();
@@ -58,6 +62,16 @@ export function QuickNote({ widget, main }: WidgetProps) {
   });
 
   if (!to) return <p className="bw-empty">{t("bench.note.badPage", { page: said })}</p>;
+  if (column) {
+    return (
+      <div className="bw-slip" data-line="">
+        {head && there && createPortal(<button type="button" className="bw-tool" onClick={() => world.open(to)} aria-label={t("bench.note.open")} title={t("bench.note.open")}><Icon name="page" /></button>, head)}
+        <textarea rows={1} value={words} maxLength={20_000} aria-label={t("bench.note")} placeholder={t("bench.note.line")} title={t("bench.note.hint", { page: to.split("/").pop()! })} disabled={busy}
+          onChange={(event) => { setWords(event.target.value); drafts.set(to, event.target.value); }}
+          onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void keep(); } }} />
+      </div>
+    );
+  }
   return (
     <div className="bw-slip">
       <textarea rows={main ? 5 : 3} value={words} maxLength={20_000} aria-label={t("bench.note")} placeholder={t("bench.note.hint", { page: to.split("/").pop()! })}

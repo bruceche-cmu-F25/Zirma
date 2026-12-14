@@ -44,8 +44,9 @@ export interface PageLine {
    * rest, unless `conversation` says which: null starts a new one, an id goes on with that one. */
   ask(goal: string, picked: Picked, how?: { conversation?: string | null }): Promise<string>;
   /** The turns whose answers this page shows itself (under a note's selected words): the card over the bar stays down
-   * for them, unless one asks the user something or fails. */
-  show(runIds: readonly string[]): void;
+   * for them, unless one asks the user something or fails. `by` names the part of the page that says so, where a page
+   * has several that show answers (the two sheets of a desk): each part's turns stand until that part changes them. */
+  show(runIds: readonly string[], by?: string): void;
   /** Talks about some pages the user chose (规整, notes-study.md 5.2): a new conversation when `conversation` is null,
    * else that one; it opens in Zirma's panel. The scope goes with the first message and stays with the conversation.
    * Resolves with the conversation's id. */

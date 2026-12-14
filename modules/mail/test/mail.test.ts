@@ -6,7 +6,11 @@ import { citedToday, extractBody, htmlText, listMail, mailModule, mapMessage, pa
 
 const world = (): World => openWorld(":memory:", [...CORE_MIGRATIONS, ...mailModule.migrations]);
 const b64 = (text: string) => Buffer.from(text).toString("base64url");
-const tool = (name: string) => mailModule.tools.find((candidate) => candidate.name === name)!;
+/** A mail tool, called as a run calls it; the mail's tools answer at once, so the answer is text. */
+const tool = (name: string) => {
+  const found = mailModule.tools.find((candidate) => candidate.name === name)!;
+  return { execute: (on: World, params: never) => found.execute(on, params) as string };
+};
 
 const escaped = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 /** A message as Gmail gives it: plain and HTML versions of the same text (HTML is what is read), and a PDF. */

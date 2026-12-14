@@ -148,10 +148,10 @@ export interface PageView {
 export function pageView(page: PageDef | undefined, state: StateResponse, item: string | null = null): PageView | undefined {
   if (!page) return undefined;
   const snapshot = state.modules[moduleOf(page)];
-  const summary = page.summary?.(snapshot, state);
-  const open = page.open?.(snapshot, item);
+  const summary = page.summary?.(snapshot, state, item);
+  const open = page.open?.(snapshot, item, state);
   return {
-    context: { view: page.key, title: page.title, ...(summary ? { summary } : {}), ...(open ? { open } : {}) },
+    context: { view: page.key, title: page.title, ...(summary ? { summary } : {}), ...(open ? { open } : {}), ...(page.things ? { things: page.things } : {}) },
     title: page.title,
     headline: page.headline?.(snapshot, state),
     suggestions: (page.suggestions?.(snapshot, state) ?? []).map((key) => t(key)),
