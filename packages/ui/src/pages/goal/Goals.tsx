@@ -118,7 +118,7 @@ export function Goals({ snapshot, notes, things, modules, areas, item, go, side,
     <WidgetWorldContext value={world}>
       {there && where.goal
         ? <Folder key={where.goal} id={where.goal} where={where} listed={listed} notes={notes} things={things} templates={snapshot?.templates} side={side} bar={bar} go={go} phone={phone} talk={talk} {...forNotes} />
-        : <Shelf goals={goals} templates={snapshot?.templates} notes={notes} covers={things.covers} lines={lines} onLines={setLines} fresh={where.fresh} go={go} side={phone ? null : side} phone={phone} onMade={(id) => made.current.set(id, Date.now())} />}
+        : <Shelf goals={goals} templates={snapshot?.templates} notes={notes} covers={things.covers} lines={lines} onLines={setLines} fresh={where.fresh} go={go} side={phone ? null : side} onMade={(id) => made.current.set(id, Date.now())} />}
     </WidgetWorldContext>
   );
 }
@@ -216,7 +216,7 @@ function FolderCard({ goal, line, pages, nth, sort, onOpen }: { goal: GoalSummar
 /** The folders have been in view since the app was opened: their papers settle in the first time only. */
 let seen = false;
 
-function Shelf({ goals, templates, notes, covers, lines, onLines, fresh, go, side, phone, onMade }: {
+function Shelf({ goals, templates, notes, covers, lines, onLines, fresh, go, side, onMade }: {
   goals: readonly GoalSummary[]; templates: GoalTemplates | undefined; notes: NotesSnapshot | undefined;
   /** The things' workbenches, which are pages of the notes but are not counted among a folder's pages. */
   covers: ReadonlySet<string>;
@@ -226,8 +226,6 @@ function Shelf({ goals, templates, notes, covers, lines, onLines, fresh, go, sid
   go(page: string, item?: string): void; onMade(id: string): void;
   /** Where the goals' sidebar is drawn; none on a phone. */
   side: HTMLElement | null;
-  /** No desk to open a folder on (a phone): it opens on its cover. */
-  phone: boolean;
 }) {
   const api = useClient();
   const op = useOp();

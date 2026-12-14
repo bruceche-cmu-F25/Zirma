@@ -440,7 +440,7 @@ for (const locale of ["zh", "en"]) {
     // Two to a row: 「接着」 and how far along share the first; the cards two and one.
     const two = await desk.boxes();
     assert.ok(Math.abs(two.next.top - two.progress.top) <= 1 && Math.abs(two.next.width - two.progress.width) <= 2, JSON.stringify(two));
-    assert.deepEqual(two.cards.map((one) => Math.round(one.top)).map((top, n, all) => top === all[0]), [true, true, false]);
+    assert.deepEqual(two.cards.map((one) => Math.round(one.top)).map((top, _n, all) => top === all[0]), [true, true, false]);
     assert.deepEqual(await untidy(page), TIDY, "two to a row");
     await desk.shot("4-two");
 

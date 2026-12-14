@@ -286,7 +286,7 @@ export function OpenDesk({ thing, line: sentence, where, notes, covers, hidden, 
       <WidgetWorldContext value={world}>
         <div className="ov-pair" data-talk={overTalk ? "" : undefined}>
           <Overview thing={thing} line={sentence} desk={desk} titles={titles} status={status} onResume={toDesk}
-            talks={talks && talks.list.length ? { list: talks.list, current: overTalk, open: setOverTalk } : null}
+            talks={talks?.list.length ? { list: talks.list, current: overTalk, open: setOverTalk } : null}
             cards={(hands) => cards({ ...hands, onPage: openBeside })} />
           {overTalk && (
             <TalkSheet key={overTalk} id={overTalk} about={thing.name} kind="overview" foot={setAskSlot} talk={talk} line={line} keep={keepOf(null)}
