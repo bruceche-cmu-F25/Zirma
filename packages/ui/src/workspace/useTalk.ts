@@ -3,7 +3,7 @@ import type { Conversation, StateResponse } from "@zirma/protocol";
 import { ApiError } from "../api.ts";
 import { useClient } from "../client.tsx";
 import { desktop } from "../desktop.ts";
-import type { About, PageLine, Picked, Scope } from "../shell/about.ts";
+import type { About, AskPlace, PageLine, Picked, Scope, TalkHold } from "../shell/about.ts";
 import { continues, PAGE_CONTINUE_MS } from "../shell/ask.ts";
 import type { PageTalks } from "../shell/pageTalks.ts";
 import type { PutIn } from "../shell/putIn.ts";
@@ -44,6 +44,8 @@ export interface Talk {
   /** Quick talk on a phone (docs/design/voice.md §1.1): hold the Zirma bubble, say it, let go. It joins the open
    * conversation while that is recent; the reply is said out loud and shows in the ask bar. */
   quick: QuickTalk;
+  /** Where the page wants the bar, and what it says there (PageLine.placeAsk); null: under the page, as always. */
+  place: AskPlace | null;
 }
 
 /** Talking to Zirma from the workspace: in words (the ask bar, the palette), about a thing on the page, or aloud. */
@@ -95,15 +97,30 @@ export function useTalk({ state, route, view, pageKey, arrangement, frame, openT
     const ours = !!conversation && onPage.list.some((one) => one.id === conversation.id);
     return free(continues(conversation, Date.now(), ours ? PAGE_CONTINUE_MS : undefined));
   }, [onPage.list, free]);
+  // A page that shows its conversations itself (a goal's desk, its overview): it says which one a question goes on
+  // with, and puts out the one it went to.
+  const [held, setHeld] = useState<TalkHold | null>(null);
+  const holdTalks = useCallback((hold: TalkHold) => {
+    setHeld(hold);
+    return () => setHeld((now) => (now === hold ? null : now));
+  }, []);
+  const [place, setPlace] = useState<AskPlace | null>(null);
+  const placeAsk = useCallback((next: AskPlace) => {
+    setPlace(next);
+    return () => setPlace((now) => (now === next ? null : now));
+  }, []);
   const ask = useCallback(async (text: string, attachments?: string[]) => {
     // With pages picked it goes on with the conversation about pages that is open (changing them, when the chips
-    // were changed); otherwise with the one it would go on with anyway.
-    const target = pick.picked.length && pick.started ? selected : goesOn(conversations.find((conversation) => conversation.id === selected));
-    // A question about some pages is a conversation to go on with at length: it shows in the panel, as 规整 did.
+    // were changed); on a page that shows its conversations, with the one it says; otherwise with the one it would go
+    // on with anyway.
+    const target = pick.picked.length && pick.started ? selected : held ? held.goesOn : goesOn(conversations.find((conversation) => conversation.id === selected));
+    // A question about some pages is a conversation to go on with at length: it shows in the panel, as 规整 did, or on
+    // the page that shows its conversations.
     const submit = () => api.submit(text, target ?? undefined, asked, attachments).then(({ run }) => {
       askedIn.current = run.conversationId;
       if (run.conversationId !== selected) go({ selected: run.conversationId });
-      if (asked?.scope) showZirma();
+      if (held) held.take(run.conversationId);
+      else if (asked?.scope) showZirma();
     });
     const working = target ? runs.find((run) => run.conversationId === target && run.state === "running") : undefined;
     // A turn that asked a question takes these words as its answer: as a new message they would queue behind it.
@@ -115,9 +132,11 @@ export function useTalk({ state, route, view, pageKey, arrangement, frame, openT
       if (reason instanceof ApiError && reason.status === 409) return submit();
       throw reason;
     };
-    if (asking) await api.respond(asking.id, asking.request!.id, text).then(() => undefined, orSubmit);
-    else await api.steer(working!.id, text).then(() => undefined, orSubmit);
-  }, [conversations, runs, selected, go, asked, goesOn, pick.picked.length, pick.started, showZirma]);
+    // Words joining a turn still going: the page shows that conversation, wherever it was put.
+    const joined = () => { if (held && target) held.take(target); };
+    if (asking) await api.respond(asking.id, asking.request!.id, text).then(joined, orSubmit);
+    else await api.steer(working!.id, text).then(joined, orSubmit);
+  }, [conversations, runs, selected, go, asked, goesOn, pick.picked.length, pick.started, showZirma, held]);
 
   const askAnywhere = useCallback((text: string) => {
     if (phone && !solo) setAsking(true);
@@ -137,7 +156,10 @@ export function useTalk({ state, route, view, pageKey, arrangement, frame, openT
     if (ids.length) next.set(by, [...ids]); else next.delete(by);
     return next;
   }), []);
-  const shown = useMemo<ReadonlySet<string>>(() => new Set([...shownBy.values()].flat()), [shownBy]);
+  // The turns of a conversation the page shows itself are the page's too.
+  const holding = held?.holding ?? null;
+  const shown = useMemo<ReadonlySet<string>>(() => new Set([...[...shownBy.values()].flat(),
+    ...(holding ? runs.filter((run) => run.conversationId === holding).map((run) => run.id) : [])]), [shownBy, holding, runs]);
   const attach = useCallback((next: About | null, how?: { show?: boolean }) => {
     setAbout(next);
     // The bar is where the words are written.
@@ -202,8 +224,8 @@ export function useTalk({ state, route, view, pageKey, arrangement, frame, openT
   }, [focusLine]);
   const line = useMemo<PageLine>(() => ({
     about: about?.key ?? null, attach, focus: focusLine, ask: askPicked, talk: talkAbout, revise: revisePicked, show, open: openConversation, scoped, leave, talks: pageTalks,
-    offerPages, picked, pick: setPicked, offerPut, bring, say: askAnywhere,
-  }), [about?.key, attach, focusLine, askPicked, talkAbout, revisePicked, show, openConversation, scoped, leave, pageTalks, offerPages, picked, setPicked, offerPut, bring, askAnywhere]);
+    offerPages, picked, pick: setPicked, offerPut, bring, say: askAnywhere, placeAsk, holdTalks,
+  }), [about?.key, attach, focusLine, askPicked, talkAbout, revisePicked, show, openConversation, scoped, leave, pageTalks, offerPages, picked, setPicked, offerPut, bring, askAnywhere, placeAsk, holdTalks]);
   useEffect(() => desktop?.onFocusComposer(() => focus()), [focus]);
 
   const quick = useQuickTalk({
@@ -219,5 +241,5 @@ export function useTalk({ state, route, view, pageKey, arrangement, frame, openT
     },
   });
 
-  return { ask, askAnywhere, about, setAbout, line, talks: pageTalks, pick, shown, putIn, focus, fields, quick };
+  return { ask, askAnywhere, about, setAbout, line, talks: pageTalks, pick, shown, putIn, focus, fields, quick, place };
 }

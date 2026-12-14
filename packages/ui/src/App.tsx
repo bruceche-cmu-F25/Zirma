@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { createPortal } from "react-dom";
 import type { Notice, StateResponse } from "@zirma/protocol";
 import { useClient } from "./client.tsx";
 import { desktop } from "./desktop.ts";
@@ -216,8 +217,24 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
   const askBar = (dock: boolean) => (
     <AskBar dock={dock || undefined} state={state} selected={selected} figure={figure} suggestions={view?.suggestions ?? []} find={barFind} page={current?.key} about={talk.about} onAbout={talk.setAbout} shown={talk.shown}
       onAsk={talk.ask} onOpen={dock ? () => setSheet("zirma") : showZirma} onProposal={showProposal} onEvent={onEvent}
-      onBack={dock ? () => { setAsking(false); talk.setAbout(null); } : undefined} />
+      onBack={dock ? () => { setAsking(false); talk.setAbout(null); } : undefined} hint={dock ? undefined : talk.place?.hint} extra={dock ? undefined : talk.place?.extra} />
   );
+  // A page may want the bar in a place of its own (PageLine.placeAsk; the foot of the sheet in use on a goal's desk). It
+  // is drawn into one element that moves from place to place, so going from one sheet to another keeps what was being
+  // written, and the cursor.
+  const [askHost] = useState(() => Object.assign(document.createElement("div"), { className: "ask-host" }));
+  const askSlot = talk.place?.slot ?? null;
+  const hadCursor = useRef(false);
+  // The bar is drawn into the host only once the host is in the page, so it measures its field there; moved from one
+  // place to another, it stays drawn (its words kept) and keeps the cursor it had.
+  const [hosted, setHosted] = useState(false);
+  useLayoutEffect(() => {
+    if (!askSlot) { setHosted(false); return; }
+    askSlot.appendChild(askHost);
+    setHosted(true);
+    if (hadCursor.current) askHost.querySelector("textarea")?.focus();
+    return () => { hadCursor.current = askHost.contains(document.activeElement); askHost.remove(); };
+  }, [askSlot, askHost]);
 
   return (
     <TalkFieldsContext.Provider value={talk.fields}>
@@ -259,7 +276,7 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
           onRestore={chats.restore} onEvent={onEvent} />}
 
         {/* A page holding the top bar in a colour stands in that colour (PageProps.bar). */}
-        <main className="page" data-k={frame.held ?? current?.k} data-held={frame.held ? "" : undefined} data-page={current?.key} data-bare={bare || undefined}>
+        <main className="page" data-k={current?.k} data-held={frame.held ? "" : undefined} data-page={current?.key} data-bare={bare || undefined}>
           {current ? (
             <>
               {/* The top bar carries the page's name and facts; a phone has no top bar, so there the page says them. */}
@@ -286,7 +303,7 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
               {/* Under the page: the page's own controls are at its top, Zirma and search at its foot; a request that
                   did not work is said just above the bar. */}
               <TellLine />
-              {frame.barHere && askBar(false)}
+              {frame.barHere && (askSlot && hosted ? createPortal(askBar(false), askHost) : askBar(false))}
             </>
           ) : (
             <div className="empty"><p className="empty-title">{t("page.none")}</p><p className="quiet">{t("page.noneHint")}</p></div>

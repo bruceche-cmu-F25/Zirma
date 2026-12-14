@@ -1,9 +1,15 @@
 /** What is out on a thing's desk (docs/design/workbench.md §16.5; D2): the things taken out, in the order they were
  * (the row of slips over the middle), and the one or two of them in the middle, left then right, one of which is the
  * one in use. A thing here is a page of the notes, by its id, or a web page, by the address it was taken out at (D4:
- * where it has been since is kept beside, so its slip and the address stay the same while one browses); a table comes
- * with its own cut. The Mac app has one browser pane, so the middle holds one web page at most: another one brought
- * there takes its place, never a page's (dev-terminal-browser.md §5).
+ * where it has been since is kept beside, so its slip and the address stay the same while one browses), or a
+ * conversation with Zirma (`talk:` and its id, §16.17 6); a table comes with its own cut. The Mac app has one browser
+ * pane, so the middle holds one web page at most: another one brought there takes its place, never a page's
+ * (dev-terminal-browser.md §5). The desk holds one conversation: a new one takes its place.
+ *
+ * A question asked under the sheet in use (§16.17 5, 6) is a conversation on the desk: it comes in beside the sheet it
+ * asked about, which stays, and is the one in use; anything else in the middle goes back to its tab. 「收进标签」 puts
+ * the middle back as it was before the question. A question asked under that same sheet again goes on with it;
+ * under another, it starts a new one, which takes the old one's place.
  *
  * Where a thing goes is decided by where it was opened from (§16.5 「从哪点开，决定放哪」): from the work itself (a
  * link in a page) it goes beside what is in use, which does not move; from the side or the row it comes to the
@@ -11,10 +17,10 @@
  * Which thing is in use is also the page's address (modules.ts `deskItem`), so Zirma is told about that one.
  *
  * Kept on this device (§16.8, §16.12 #6): it changes many times a day, and is no part of the thing's own pages. */
-import { isWeb } from "../../modules.ts";
+import { isTalk, isWeb, talkOf, talkThing } from "../../modules.ts";
 import { storedJson, storeJson } from "../../stored.ts";
 
-export { isWeb };
+export { isTalk, isWeb, talkOf, talkThing };
 
 /** One of the things in the middle. Its key stays while it is there, whatever it shows: going to another page inside
  * it, or changing sides, redraws nothing. */
@@ -30,8 +36,12 @@ export interface OnDesk {
   /** Where each web page out has been browsed to since it was taken out, and that page's title: the folder opens
    * again at the last address (§16.5). Absent: where it was taken out. */
   web?: Readonly<Record<string, Browsed>>;
+  /** The desk's conversation (its `talk:` thing is in the row): what it was asked about, a thing out on the desk or ""
+   * for none, and what was in the middle before it came (`back`, which was in use), for 「收进标签」. */
+  talk?: Readonly<TalkAsked>;
 }
 export interface Browsed { url: string; title: string }
+export interface TalkAsked { about: string; back: readonly string[]; use: number }
 
 /** No more slips than this: the one taken out longest ago, and not in the middle, leaves when another comes. */
 export const ROW_MAX = 7;
@@ -79,6 +89,7 @@ const inPlace = (desk: OnDesk, page: string, at: number, use: number): OnDesk =>
 export function toMiddle(desk: OnDesk, page: string): OnDesk {
   const at = desk.mid.findIndex((one) => one.page === page);
   if (at !== -1) return at === desk.use ? desk : { ...desk, use: at };
+  if (isTalk(page)) return talkBack(desk, page);
   const web = otherWeb(desk, page);
   if (web !== -1) return inPlace(desk, page, web, web);
   if (!desk.mid.length) return withMid(desk, [sheet(page)], 0, page);
@@ -96,6 +107,14 @@ export function toBeside(desk: OnDesk, page: string): OnDesk {
   if (desk.mid.length === 1) return withMid(desk, [desk.mid[0]!, sheet(page)], 0, page);
   const into = 1 - desk.use;
   return withMid(desk, desk.mid.map((one, side) => (side === into ? { ...one, page } : one)), desk.use, page);
+}
+
+/** Opened from a card of the overview (§16.17 3): it goes on the desk beside what was in use there, as from the work,
+ * and is the one in use, since it is what the user went to the desk for. */
+export function fromOverview(desk: OnDesk, page: string): OnDesk {
+  const next = toBeside(desk, page);
+  const at = next.mid.findIndex((one) => one.page === page);
+  return at === -1 || at === next.use ? next : { ...next, use: at };
 }
 
 /** `page` dropped on the left half (0) or the right (1). What was in use stays in use while it is still there. A web
@@ -143,7 +162,10 @@ export function setAside(desk: OnDesk, key: number): OnDesk {
 export function takenOff(desk: OnDesk, page: string): OnDesk {
   const at = desk.mid.findIndex((one) => one.page === page);
   const cleared = at === -1 ? desk : setAside(desk, desk.mid[at]!.key);
-  return forgot({ ...cleared, row: cleared.row.filter((one) => one !== page) }, page);
+  const off = forgot({ ...cleared, row: cleared.row.filter((one) => one !== page) }, page);
+  if (!isTalk(page) || !off.talk) return off;
+  const { talk: _gone, ...rest } = off;
+  return rest;
 }
 
 /** The web page `thing` was browsed to `url`, whose title is `title` (the pane says so as it goes). */
@@ -160,6 +182,72 @@ export function forgot(desk: OnDesk, thing: string): OnDesk {
 }
 /** Where the web page `thing` is now: the address it was browsed to, else the one it was taken out at. */
 export const webAt = (desk: OnDesk, thing: string): string => desk.web?.[thing]?.url ?? thing;
+
+/** The desk's conversation: its id and what it was asked about; null when there is none. */
+export function talkOn(desk: OnDesk): { id: string; about: string } | null {
+  const thing = desk.row.find(isTalk);
+  return thing ? { id: talkOf(thing)!, about: desk.talk?.about ?? "" } : null;
+}
+
+/** The conversation a question asked under the sheet in use goes on with: the desk's own, when it is that sheet or was
+ * asked about it; null for a new one. */
+export function goesOnAt(desk: OnDesk): string | null {
+  const used = inUse(desk), talk = talkOn(desk);
+  if (!talk) return null;
+  if (used !== null && isTalk(used)) return talkOf(used);
+  return talk.about === (used ?? "") ? talk.id : null;
+}
+
+/** A question asked under the sheet in use went to the conversation `id` (§16.17 6). The conversation comes in beside
+ * that sheet and is in use; whatever else was in the middle goes back to its tab, remembered for 「收进标签」. Asked
+ * under the conversation itself, nothing moves. Another conversation out takes this one in its place in the row. */
+export function asked(desk: OnDesk, id: string): OnDesk {
+  const thing = talkThing(id), used = inUse(desk);
+  if (used === thing) return desk;
+  const about = used !== null && isTalk(used) ? desk.talk?.about ?? "" : used ?? "";
+  const other = desk.row.find((one) => isTalk(one) && one !== thing);
+  const row = other ? desk.row.map((one) => (one === other ? thing : one)) : taken(desk.row, thing, desk.mid);
+  const here = desk.mid.find((one) => one.page === about);
+  const talk = desk.mid.find((one) => one.page === thing || one.page === other) ?? sheet(thing);
+  const mid = here ? [here, { ...talk, page: thing }] : [{ ...talk, page: thing }];
+  // What the middle was before: kept while the same conversation is gone on with from another sheet of it.
+  const before = desk.talk && talkOn(desk)?.id === id && desk.mid.some((one) => one.page === thing)
+    ? { back: desk.talk.back, use: desk.talk.use }
+    : { back: desk.mid.map((one) => one.page).filter((one) => !isTalk(one)), use: desk.use };
+  return { ...desk, row, mid, use: mid.length - 1, talk: { about, ...before } };
+}
+
+/** The conversation `thing` opened from its tab, or named by the address (§16.17 6 「点了它就回来」): it comes back
+ * beside what it was asked about while that is still out, else beside the sheet in use (or the one the conversation it
+ * takes the place of stood beside), and is the one in use; what
+ * else was in the middle goes back to its tab and is what 「收进标签」 puts back next time. One this desk does not hold
+ * (an address from elsewhere) takes the place of the one it holds, as about the sheet it comes beside. */
+function talkBack(desk: OnDesk, thing: string): OnDesk {
+  const old = desk.row.find((one) => isTalk(one) && one !== thing);
+  const ours = !old && desk.row.includes(thing) && !!desk.talk;
+  const was = ours ? desk.talk!.about : "";
+  const row = old ? desk.row.map((one) => (one === old ? thing : one)) : taken(desk.row, thing, desk.mid);
+  const used = desk.mid[desk.use];
+  const here = was && row.includes(was)
+    ? desk.mid.find((one) => one.page === was) ?? sheet(was)
+    : used && !isTalk(used.page) ? used : desk.mid.find((one) => !isTalk(one.page));
+  const talk = { ...(desk.mid.find((one) => one.page === old) ?? sheet(thing)), page: thing };
+  const mid = here ? [here, talk] : [talk];
+  const back = desk.mid.filter((one) => !isTalk(one.page));
+  const before = { back: back.map((one) => one.page), use: Math.max(0, back.findIndex((one) => one === used)) };
+  return { ...desk, row, mid, use: mid.length - 1, talk: { about: here?.page ?? was, ...before } };
+}
+
+/** 「收进标签」: the conversation leaves the middle for its tab, and the middle is as it was before the question, as far
+ * as those things are still out. */
+export function folded(desk: OnDesk): OnDesk {
+  const at = desk.mid.findIndex((one) => isTalk(one.page));
+  if (at === -1) return desk;
+  const back = (desk.talk?.back ?? []).filter((one) => desk.row.includes(one)).slice(0, 2);
+  const mid = back.map((page) => desk.mid.find((one) => one.page === page) ?? sheet(page));
+  const used = desk.talk && desk.talk.use < mid.length ? desk.talk.use : 0;
+  return { ...desk, mid, use: mid.length ? used : 0 };
+}
 
 /** 「工作台」: nothing in the middle; what is out stays in the row. */
 export const laidOut = (desk: OnDesk): OnDesk => (desk.mid.length ? { ...desk, mid: [], use: 0 } : desk);
@@ -183,10 +271,10 @@ export function movedTo(desk: OnDesk, from: string, to: string): OnDesk {
 
 /** Only what is still there (`has`): a page deleted, or moved from elsewhere, leaves the desk. A sheet in the middle
  * that `holds` stays whatever became of its page: it may hold words not saved yet, and says itself what happened to
- * its page (the notes' own banner); or its page was made a moment ago and no list has it yet. A web page is in no
- * list of the notes: it stays. */
+ * its page (the notes' own banner); or its page was made a moment ago and no list has it yet. A web page and a
+ * conversation are in no list of the notes: they stay. */
 export function stillThere(desk: OnDesk, has: (page: string) => boolean, holds: (sheet: Sheet) => boolean = () => false): OnDesk {
-  const there = (page: string) => isWeb(page) || has(page);
+  const there = (page: string) => isWeb(page) || isTalk(page) || has(page);
   const mid = desk.mid.filter((one) => there(one.page) || holds(one));
   const stays = (page: string) => there(page) || mid.some((one) => one.page === page);
   if (mid.length === desk.mid.length && desk.row.every(stays)) return desk;
@@ -211,17 +299,27 @@ export function keptInUse(goal: string): string | null {
   const middle = [...new Set(names(mid))].slice(0, 2);
   return middle[use === 1 && middle.length === 2 ? 1 : 0] ?? null;
 }
+/** What the desk's conversation was asked about, as last kept for `goal` (a page or a web page out on it): what a
+ * question from that conversation's sheet is about. */
+export function keptTalkAbout(goal: string): string | null {
+  const kept = storedJson(KEY(goal));
+  if (!kept || typeof kept !== "object") return null;
+  const { talk } = kept as { talk?: { about?: unknown } };
+  return typeof talk?.about === "string" && talk.about ? talk.about : null;
+}
 
 /* ── Kept on this device ── */
 
 /** The desk as it was left, read as carefully as anything kept in the browser: a thing in the middle is in the row,
- * nothing twice, two in the middle at most and one web page of them, and where a web page was browsed to only for a
- * web page still out. */
+ * nothing twice, two in the middle at most and one web page of them, one conversation on the whole desk, and where a
+ * web page was browsed to, or what the conversation was asked about, only for one still out. */
 export function restored(kept: unknown): OnDesk {
   if (!kept || typeof kept !== "object") return EMPTY;
-  const { row, mid, use, web } = kept as { row?: unknown; mid?: unknown; use?: unknown; web?: unknown };
-  const middle = [...new Set(names(mid))].filter((page, at, all) => !isWeb(page) || all.findIndex(isWeb) === at).slice(0, 2);
-  const out = [...new Set([...names(row), ...middle])];
+  const { row, mid, use, web, talk } = kept as { row?: unknown; mid?: unknown; use?: unknown; web?: unknown; talk?: unknown };
+  const first = [...names(mid), ...names(row)].find(isTalk);
+  const one = (page: string) => !isTalk(page) || page === first;
+  const middle = [...new Set(names(mid))].filter((page, at, all) => one(page) && (!isWeb(page) || all.findIndex(isWeb) === at)).slice(0, 2);
+  const out = [...new Set([...names(row), ...middle])].filter(one);
   while (out.length > ROW_MAX) {
     const oldest = out.findIndex((page) => !middle.includes(page));
     if (oldest === -1) break;
@@ -234,9 +332,18 @@ export function restored(kept: unknown): OnDesk {
       if (out.includes(thing) && isWeb(thing) && typeof url === "string" && isWeb(url)) been[thing] = { url, title: typeof title === "string" ? title.slice(0, 300) : "" };
     }
   }
-  return { row: out, mid: middle.map(sheet), use: use === 1 && middle.length === 2 ? 1 : 0, ...(Object.keys(been).length ? { web: been } : {}) };
+  const said = (talk ?? {}) as { about?: unknown; back?: unknown; use?: unknown };
+  const talked: TalkAsked | null = first && out.includes(first) ? {
+    about: typeof said.about === "string" ? said.about : "",
+    back: [...new Set(names(said.back))].filter((page) => !isTalk(page)).slice(0, 2),
+    use: said.use === 1 ? 1 : 0,
+  } : null;
+  return { row: out, mid: middle.map(sheet), use: use === 1 && middle.length === 2 ? 1 : 0, ...(Object.keys(been).length ? { web: been } : {}), ...(talked ? { talk: talked } : {}) };
 }
-export const keptAs = (desk: OnDesk) => ({ row: desk.row, mid: desk.mid.map((one) => one.page), use: desk.use, ...(desk.web && Object.keys(desk.web).length ? { web: desk.web } : {}) });
+export const keptAs = (desk: OnDesk) => ({
+  row: desk.row, mid: desk.mid.map((one) => one.page), use: desk.use, ...(desk.web && Object.keys(desk.web).length ? { web: desk.web } : {}),
+  ...(desk.talk && talkOn(desk) ? { talk: desk.talk } : {}),
+});
 
 export const readDesk = (goal: string): OnDesk => restored(storedJson(KEY(goal)));
 export function keepDesk(goal: string, desk: OnDesk): void {

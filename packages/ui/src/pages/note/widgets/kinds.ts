@@ -14,11 +14,9 @@ export interface WidgetProps {
   /** The bench is being arranged (docs/design/workbench.md §4.3). */
   arranging: boolean;
   change(next: Widget): void;
-  /** It stands in the column beside the work on a desk (§16.5): a list shows its first rows, and what adds to it is
-   * the `+` on its head (`head`). */
-  column: boolean;
-  /** Says what it holds in a word (how many): shown on its head when it is folded to a line, and on the rail. */
-  say(fact: string): void;
+  /** It stands among the cards of a thing's overview (docs/design/workbench.md §16.17): a list shows its first rows,
+   * and what adds to it is the `+` on its head (`head`). */
+  cards: boolean;
   /** Where it puts a control of its own on its head; null where the head has no place for one. */
   head: HTMLElement | null;
 }

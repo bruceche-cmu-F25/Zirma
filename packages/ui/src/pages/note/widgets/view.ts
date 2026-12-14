@@ -7,8 +7,8 @@
  * (Widget.tsx), handed over through `Faces`: the editor says which components are on the cover, the page draws each
  * into the place the editor made for it.
  *
- * The components sit in three places (§4.2): one strip, one main component, a column of small ones; beside the work
- * on a desk (§16.5) they are one column, in the page's order (`BenchShape`). `benchPlugin` says which block goes
+ * The components sit in three places (§4.2): one strip, one main component, a column of small ones; on a thing's
+ * overview (§16.17) they are cards in rows, in the page's order (`BenchShape`). `benchPlugin` says which block goes
  * where; bench.css lays them out. Arranging the bench by hand (§4.3) changes the page's blocks
  * and nothing else: what they become is the format's to say (`arrangeBench`), here it is put into the editor in one
  * step and saved at once. */
@@ -34,9 +34,6 @@ export type FaceAct =
 /** One component on the page, as the editor hands it to be drawn. */
 export interface Face {
   id: number;
-  /** What it is, the same from one visit to the next (its name and its own settings): what this device keeps about
-   * it (folded to a line) is kept under this. */
-  key: string;
   /** Where it is drawn: an element of the editor's, kept out of the words. */
   host: HTMLElement;
   widget: Widget;
@@ -132,7 +129,7 @@ class WidgetView implements NodeView {
     this.spot = spot;
     this.same = same;
     this.dom.dataset.kind = widget.kind;
-    this.faces.put({ id: this.id, key: same, host: this.host, widget, ...spot, change: (next) => this.write(writeWidget(next)), arrange: (act) => this.arrange(act) });
+    this.faces.put({ id: this.id, host: this.host, widget, ...spot, change: (next) => this.write(writeWidget(next)), arrange: (act) => this.arrange(act) });
     return true;
   }
   /** Which block of the page this is, counted from 0. */
@@ -213,14 +210,14 @@ export function unfoldBench(view: EditorView): void {
 }
 
 /** On a cover: marks each block with its place, folds the small components past the first five into 「还有几个」,
- * and tells the page's own grid how many rows stand before and beside the main component (bench.css). As a column
- * (`shape`) every component is one of the column and none is folded. */
+ * and tells the page's own grid how many rows stand before and beside the main component (bench.css). As cards
+ * (`shape`) every component is a card and none is folded. */
 export function benchPlugin(shape: BenchShape = "bench"): Plugin<BenchState> {
   const read = (doc: PmNode, more: boolean) => {
     const blocks: Array<{ node: PmNode; offset: number }> = [];
     doc.forEach((node, offset) => blocks.push({ node, offset }));
     const layout = layoutBench(blocks.map((block) => widgetOfNode(block.node)), shape);
-    const hidden = more || shape === "column" ? 0 : Math.max(0, layout.small.length - SMALL_SHOWN);
+    const hidden = more || shape === "cards" ? 0 : Math.max(0, layout.small.length - SMALL_SHOWN);
     const words = blocks.filter((block, index) => layout.places[index].at === "words" && !isBlankLine(block.node)).length;
     return { blocks, layout, hidden, lead: words + (layout.strip === null ? 0 : 1), rail: layout.small.length - hidden + (hidden ? 1 : 0) };
   };
@@ -229,7 +226,7 @@ export function benchPlugin(shape: BenchShape = "bench"): Plugin<BenchState> {
     state: { init: () => ({ more: false, shape }), apply: (tr, value) => { const said = tr.getMeta(benchKey) as { more: boolean } | undefined; return said ? { ...value, more: said.more } : value; } },
     props: {
       attributes(state): Record<string, string> {
-        if (shape === "column") return { "data-bench": "column" };
+        if (shape === "cards") return { "data-bench": "cards" };
         const { lead, rail } = read(state.doc, benchKey.getState(state)!.more);
         // The rows before the main component and beside it are as tall as what is in them; one more, under the
         // column, takes what a taller main component needs, so the small ones stay together at the top.

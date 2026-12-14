@@ -77,7 +77,7 @@ button.bw-title { cursor: pointer; }
 .bw-slip textarea { display: block; width: 100%; min-height: 66px; padding: 9px 12px; border: 0; border-radius: 10px; background: var(--field); box-shadow: 0 0 0 1px var(--line); color: var(--ink); font: inherit; font-size: .875rem; line-height: 1.5; resize: vertical; }
 .bw[data-size="main"] .bw-slip textarea { font-size: .9375rem; }
 .bw-slip textarea::placeholder { color: var(--muted); }
-/* In a desk's column the slip is one line, as tall as what is on it. */
+/* On the overview's cards the slip is one line, as tall as what is on it. */
 .bw-slip[data-line] textarea { min-height: 36px; max-height: 9em; padding: 8px 12px; font-size: .8125rem; resize: none; field-sizing: content; }
 .bw-slip textarea:focus { outline: none; box-shadow: 0 0 0 2px var(--alf); }
 .bw-slip-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; margin-top: 8px; }
@@ -99,36 +99,36 @@ button.bw-title { cursor: pointer; }
 .bw-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .bw-card .nt-btn:disabled { opacity: .5; }
 
-/* ── A cover: one strip, one main component, a column of small ones (§4.2) ── */
+/* ── A cover by itself: one strip, one main component, a column of small ones (§4.2; view.ts sets data-bench "") ── */
 .nt-editor[data-mode="bench"] { container: bench / inline-size; min-height: 0; }
-.nt-doc[data-bench] { display: grid; grid-template-columns: minmax(0, 1fr) 304px; grid-template-rows: var(--bench-rows); column-gap: 14px; align-items: start; min-height: 0; padding-bottom: 40px; white-space: normal; }
-.nt-doc[data-bench] > * { min-width: 0; grid-column: 1 / -1; }
+.nt-doc[data-bench=""] { display: grid; grid-template-columns: minmax(0, 1fr) 304px; grid-template-rows: var(--bench-rows); column-gap: 14px; align-items: start; min-height: 0; padding-bottom: 40px; white-space: normal; }
+.nt-doc[data-bench=""] > * { min-width: 0; grid-column: 1 / -1; }
 /* The page's own words stand above the bench, as its note; an empty line takes no room. */
-.nt-doc[data-bench] > [data-place="words"] { order: 0; white-space: pre-wrap; color: var(--copy); font-size: .9375rem; }
-.nt-doc[data-bench] > [data-blank] { display: none; }
-.nt-doc[data-bench] > .nt-widget { margin: 0 0 12px; }
-.nt-doc[data-bench] > [data-place="strip"] { order: 1; margin-bottom: 14px; }
+.nt-doc[data-bench=""] > [data-place="words"] { order: 0; white-space: pre-wrap; color: var(--copy); font-size: .9375rem; }
+.nt-doc[data-bench=""] > [data-blank] { display: none; }
+.nt-doc[data-bench=""] > .nt-widget { margin: 0 0 12px; }
+.nt-doc[data-bench=""] > [data-place="strip"] { order: 1; margin-bottom: 14px; }
 /* The main component stands beside the column for as many rows as the column has, and one more, which is as tall as
    the main component still needs: the small ones stay together at the top (view.ts `benchPlugin`). */
-.nt-doc[data-bench] > [data-place="main"] { order: 2; grid-column: 1; grid-row: span var(--bench-span); }
-.nt-doc[data-bench] > [data-place="small"], .nt-doc[data-bench] > .nt-bench-more { order: 3; grid-column: 2; }
-.nt-doc[data-bench] > [data-folded] { display: none; }
+.nt-doc[data-bench=""] > [data-place="main"] { order: 2; grid-column: 1; grid-row: span var(--bench-span); }
+.nt-doc[data-bench=""] > [data-place="small"], .nt-doc[data-bench=""] > .nt-bench-more { order: 3; grid-column: 2; }
+.nt-doc[data-bench=""] > [data-folded] { display: none; }
 .nt-bench-more { justify-self: start; min-height: 28px; padding: 0 10px; border-radius: 8px; color: var(--muted); font-size: .75rem; }
 @media (hover: hover) { .nt-bench-more:hover { background: var(--wash); color: var(--ink); } }
 /* Narrower: the strip, the main component, then the small ones two abreast. */
 @container bench (max-width: 860px) {
-  .nt-doc[data-bench] { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: none; }
-  .nt-doc[data-bench] > [data-place="main"] { grid-column: 1 / -1; grid-row: auto; }
-  .nt-doc[data-bench] > [data-place="small"], .nt-doc[data-bench] > .nt-bench-more { grid-column: auto; }
+  .nt-doc[data-bench=""] { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: none; }
+  .nt-doc[data-bench=""] > [data-place="main"] { grid-column: 1 / -1; grid-row: auto; }
+  .nt-doc[data-bench=""] > [data-place="small"], .nt-doc[data-bench=""] > .nt-bench-more { grid-column: auto; }
 }
 /* Narrow: one column, from top to bottom. */
 @container bench (max-width: 560px) {
-  .nt-doc[data-bench] { grid-template-columns: minmax(0, 1fr); }
+  .nt-doc[data-bench=""] { grid-template-columns: minmax(0, 1fr); }
   .bw[data-size="main"] > .bw-body { min-height: 0; }
 }
 
 /* A component taken off the bench stays in the page, not drawn (§4.3). */
-.nt-doc[data-bench] > [data-place="off"] { display: none; }
+.nt-doc[data-bench=""] > [data-place="off"] { display: none; }
 
 /* ── Arranging the bench (§4.3): each head shows what can be done to its component; under the bench, what can be put on ── */
 .bw[data-arranging] { outline: 1px dashed var(--line); outline-offset: -1px; box-shadow: none; }
@@ -166,20 +166,19 @@ button.bw-title { cursor: pointer; }
 
 @media (prefers-reduced-motion: reduce) { .bw-todo { transition: none; } }
 
-/* ── A desk's small pieces, in the folder's side (§16.15): one column, in the page's order ── */
-/* The same components, each under the last; none is the main one (the work in the middle is), and each folds to a
-   line. Each is its own measure there (@container widget). How they look in the side is the desk's (desk.css). */
-.nt-doc[data-bench="column"] { display: flex; flex-direction: column; align-items: stretch; gap: 10px; min-height: 0; padding-bottom: 0; }
-.nt-doc[data-bench="column"] > .nt-widget { margin: 0; }
-.nt-doc[data-bench="column"] .nt-widget-face { container-type: normal; }
-.nt-doc[data-bench="column"] .bw { container: widget / inline-size; }
-.nt-doc[data-bench="column"] .bw[data-size] > .bw-body { min-height: 0; }
-.nt-doc[data-bench="column"] .bw-todo { min-height: 34px; padding-block: 4px; }
+/* ── A thing's overview (§16.17): every component a card, in the page's order ── */
+/* The cards stand in rows of the overview's columns (goal/overview.css sets how many, by the overview's width, the
+   same for the row above them); in a row they are as tall as the tallest. None is the main one, none is folded. The
+   page's own words, if it has any, have a row of their own. */
+.nt-doc[data-bench="cards"] { display: grid; grid-template-columns: repeat(var(--ov-cols, 3), minmax(0, 1fr)); gap: 14px; align-items: stretch; min-height: 0; padding-bottom: 0; white-space: normal; }
+.nt-doc[data-bench="cards"] > * { min-width: 0; }
+.nt-doc[data-bench="cards"] > [data-place="words"] { grid-column: 1 / -1; white-space: pre-wrap; color: var(--copy); font-size: .9375rem; }
+.nt-doc[data-bench="cards"] > [data-blank], .nt-doc[data-bench="cards"] > [data-place="off"] { display: none; }
+.nt-doc[data-bench="cards"] > .nt-widget { display: flex; flex-direction: column; margin: 0; }
+.nt-doc[data-bench="cards"] > .nt-widget > .nt-widget-face { flex: 1; display: flex; flex-direction: column; container-type: normal; }
+.nt-doc[data-bench="cards"] .bw { flex: 1; container: widget / inline-size; }
+.nt-doc[data-bench="cards"] .bw[data-size] > .bw-body { min-height: 0; }
 .bw-head > .bw-tool { margin: -2px 0; }
-.bw-fact { flex: none; max-width: 50%; overflow: hidden; color: var(--muted); font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
 .bw-slot { flex: none; display: inline-flex; align-items: center; }
-.bw-slot[hidden] { display: none; }
-.bw-fold svg { transform: rotate(90deg); transition: transform 200ms var(--ease); }
-.bw-fold[aria-expanded="false"] svg { transform: none; }
-.bw[data-shut] > .bw-head { padding-bottom: 8px; }
-@media (prefers-reduced-motion: reduce) { .bw-fold svg { transition: none; } }
+/* The last thing noted, over the slip of one line it was written on. */
+.bw-jot { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; margin: 0 0 8px; color: var(--copy); font-size: .875rem; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }

@@ -161,10 +161,11 @@ html[data-folder]::view-transition-old(root), html[data-folder]::view-transition
 .gl-tpl-rename input[aria-invalid="true"] { box-shadow: 0 0 0 2px var(--now); }
 .gl-problem { margin: 0; color: var(--now); font-size: .8125rem; overflow-wrap: anywhere; }
 
-/* An open folder is the notes' page inside it (note/notes.css). Above its tree, three things in three sizes
-   (docs/design/workbench.md §16.5 「侧栏」): the way back to the folders, small; whose folder it is, with a folder in
-   its colour before the name (press it for the thing's card); and what the thing is for, small and quiet, two lines
-   at most. They share the left edge of the tree's labels (16px); the rows under them keep the tree's own. */
+/* An open folder is the notes' page inside it (note/notes.css). Above its tree (docs/design/workbench.md §16.17): the
+   way back to the folders, small, with the ··· of what is done to the overview's cards across from it; whose folder it
+   is, a small folder in its colour and its name (press it for the thing's card). Under the search and 新建: the two
+   places of the folder, its overview and its desk, the one shown lit, the desk with how many things are out on it,
+   in the tree's own rows. */
 .gl-fhead { flex: none; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 8px 10px; }
 .gl-fhead-row { align-self: stretch; display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 28px; }
 .gl-fhead-tools { flex: none; display: flex; }
@@ -174,8 +175,16 @@ html[data-folder]::view-transition-old(root), html[data-folder]::view-transition
 .gl-fname { width: 100%; min-width: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 3px 7px; padding: 5px 8px; border-radius: 8px; text-align: left; }
 .gl-fname > svg { width: 17px; height: 17px; color: var(--k-solid, var(--muted)); }
 .gl-fname b { min-width: 0; overflow: hidden; color: var(--ink); font-size: .9375rem; font-weight: 650; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
-.gl-fline { grid-column: 1 / -1; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; color: var(--muted); font-size: .75rem; line-height: 1.45; overflow-wrap: anywhere; }
 @media (hover: hover) { .gl-fback:hover, .gl-fname:hover:not(:disabled) { background: var(--wash); } .gl-fback:hover { color: var(--ink); } }
+/* The folder's two places: rows as the tree's own, the one shown lit as a page in use is. */
+.gl-places { flex: none; display: flex; flex-direction: column; gap: 1px; padding: 0 8px 6px; }
+.gl-place { display: flex; align-items: center; gap: 9px; min-height: 32px; padding: 0 10px 0 9px; border-radius: 8px; color: var(--copy); font-size: .875rem; text-align: left; }
+.gl-place > svg { flex: none; width: 16px; height: 16px; color: var(--muted); }
+.gl-place > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gl-place > small { flex: none; color: var(--muted); font-size: .75rem; font-variant-numeric: tabular-nums; }
+.gl-place[aria-current="page"] { background: var(--wash); color: var(--ink); font-weight: 600; }
+.gl-place[aria-current="page"] > svg { color: var(--ink); }
+@media (hover: hover) { .gl-place:hover:not([aria-current="page"]) { background: var(--wash); color: var(--ink); } }
 
 /* The workbench: the folder's cover, its components in three places (note/widgets/bench.css lays them out). Over
    it, one row: the thing's own line (its card), and what can be done with the bench. */

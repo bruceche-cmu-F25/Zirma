@@ -2,9 +2,9 @@
  * the goal whose folder the page is in, read by whose hands they are in (`goal.hands`, modules/goals hands.ts). First
  * what is in the user's hands, then what waits on someone else and for how many days. From here a to-do is ticked
  * off, one is added, and the user says who they wait on; all of it is the todo list's own, so the Todos page shows
- * the same. As a desk's small piece, in the folder's side (§16.15), it shows its first four rows, the rest one press
- * away, and what adds one is the `+` on its head; with nothing to do it is that head alone (no line saying so). It is drawn by the notes' editor (pages/note/widgets), which is told of
- * it in page.tsx. */
+ * the same. As a card of the thing's overview (§16.17) it shows its first four rows, the rest one press away, and what
+ * adds one is the `+` on its head; with nothing to do it is that head alone (no line saying so). It is drawn by the
+ * notes' editor (pages/note/widgets), which is told of it in page.tsx. */
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import type { GoalHands, GoalSummary } from "@zirma/module-goals/types";
@@ -27,11 +27,11 @@ type Card = { kind: "add" } | { kind: "wait"; todo: Mine };
 /** How many rows show in a desk's side before 「还有几件」 (§16.5). */
 const TODOS_SHOWN = 4;
 
-export function BenchTodos({ column, say, head }: WidgetProps) {
+export function BenchTodos({ cards, head }: WidgetProps) {
   const world = useWidgetWorld();
   const page = useWidgetPage();
   const goal = goalOfFolder(snapshotOf(world, "goal")?.goals ?? [], page.folder);
-  return goal ? <GoalTodos goal={goal} column={column} say={say} head={head} /> : <p className="bw-empty">{t("bench.todos.noGoal")}</p>;
+  return goal ? <GoalTodos goal={goal} cards={cards} head={head} /> : <p className="bw-empty">{t("bench.todos.noGoal")}</p>;
 }
 
 /** A due day beside a to-do that is not late: today, tomorrow, else the day. */
@@ -39,7 +39,7 @@ function dueWord(due: string, days: number): string {
   return days === 0 ? t("todo.today") : days === 1 ? t("todo.tomorrow") : `${Number(due.slice(5, 7))}/${Number(due.slice(8))}`;
 }
 
-function GoalTodos({ goal, column, say, head }: { goal: GoalSummary } & Pick<WidgetProps, "column" | "say" | "head">) {
+function GoalTodos({ goal, cards, head }: { goal: GoalSummary } & Pick<WidgetProps, "cards" | "head">) {
   const api = useClient();
   const world = useWidgetWorld();
   const tell = useTell();
@@ -50,11 +50,8 @@ function GoalTodos({ goal, column, say, head }: { goal: GoalSummary } & Pick<Wid
   const [card, setCard] = useState<Card | null>(null);
   /** Ticked here before the home node answers, so the check draws at once (as on the Todos page). */
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
-  /** In a column: every row shown, not the first few. */
+  /** As a card: every row shown, not the first few. */
   const [all, setAll] = useState(false);
-  // What it says of itself in a word: how many are in the user's hands.
-  const open = hands?.mine.length;
-  useEffect(() => { say(open === undefined ? "" : String(open)); }, [say, open]);
 
   const read = useCallback(async () => {
     const found = await api.query<GoalHands & { error?: string; code?: string }>("goal.hands", { id: goal.id });
@@ -90,12 +87,12 @@ function GoalTodos({ goal, column, say, head }: { goal: GoalSummary } & Pick<Wid
   });
 
   if (!hands) return failed ? <ReadFailed error={failed} retry={() => { setFailed(null); read().catch(setFailed); }} /> : null;
-  // In a column what adds one is on the component's head; while the column is arranged, nowhere.
-  const add = (empty: boolean) => (column && !head ? null : head
+  // As a card what adds one is on the component's head; while the cards are arranged, nowhere.
+  const add = (empty: boolean) => (cards && !head ? null : head
     ? createPortal(<button type="button" className="bw-tool" onClick={() => setCard({ kind: "add" })} aria-label={t("bench.todos.add")} title={t("bench.todos.add")}><Icon name="plus" /></button>, head)
     : <button type="button" className={empty ? "nt-btn" : "bw-add"} onClick={() => setCard({ kind: "add" })}><Icon name="plus" />{t("bench.todos.add")}</button>);
-  // In a column the first rows show, the user's own before the ones that wait on someone.
-  const cut = column && !all;
+  // As a card the first rows show, the user's own before the ones that wait on someone.
+  const cut = cards && !all;
   const mine = cut ? hands.mine.slice(0, TODOS_SHOWN) : hands.mine;
   const others = cut ? hands.others.slice(0, Math.max(0, TODOS_SHOWN - mine.length)) : hands.others;
   const more = hands.mine.length + hands.others.length - mine.length - others.length;
@@ -104,7 +101,7 @@ function GoalTodos({ goal, column, say, head }: { goal: GoalSummary } & Pick<Wid
   const colour = (id: string) => world.areas.find((area) => area.id === todos?.todos.find((todo) => todo.id === id)?.area)?.k ?? "blue";
   return (
     <>
-      {!hands.mine.length && !hands.others.length ? (column ? add(true) : <div className="bw-none"><p className="bw-empty">{t("bench.todos.empty")}</p>{add(true)}</div>) : (
+      {!hands.mine.length && !hands.others.length ? (cards ? add(true) : <div className="bw-none"><p className="bw-empty">{t("bench.todos.empty")}</p>{add(true)}</div>) : (
         <>
           {hands.mine.length ? (
             <ul className="bw-list">
@@ -140,7 +137,7 @@ function GoalTodos({ goal, column, say, head }: { goal: GoalSummary } & Pick<Wid
               </ul>
             </>
           )}
-          {(more > 0 || (all && column && hands.mine.length + hands.others.length > TODOS_SHOWN)) && (
+          {(more > 0 || (all && cards && hands.mine.length + hands.others.length > TODOS_SHOWN)) && (
             <button type="button" className="bw-lite bw-more" aria-expanded={all} onClick={() => setAll((was) => !was)}>{all ? t("bench.fewer") : t("bench.todos.more", { n: more })}</button>
           )}
           {add(false)}

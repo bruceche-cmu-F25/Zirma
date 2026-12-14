@@ -49,10 +49,10 @@ export interface PageProps<S = unknown> extends NamePreference {
   bar: PageBar | null;
 }
 
-/** The page's part of the top bar. A page draws into `host` and says so with `hold`, naming the colour slot (tokens.css
- * `data-k`) the page under the bar then stands in: the page's name and facts step aside, and the page takes that
- * colour, so what rises from the bar into it (a folder's tab) is one piece with it. `hold(null)` gives the bar back. */
-export interface PageBar { host: HTMLElement; hold(k: string | null): void }
+/** The page's part of the top bar. A page draws into `host` and says so with `hold(true)`: the page's name and facts
+ * step aside, and what rises from the bar into the page (a desk's tab) is one piece with it, in the page's own colour.
+ * `hold(false)` gives the bar back. */
+export interface PageBar { host: HTMLElement; hold(held: boolean): void }
 
 /** The page's head on a phone, for a page's own buttons: before its name, and after the arrows at its right end. */
 export interface PageHeadSlots { start: HTMLElement; end: HTMLElement }

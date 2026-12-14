@@ -116,18 +116,16 @@ body.resizing { cursor: col-resize; user-select: none; }
 .topbar-own { flex: 0 1 auto; min-width: 0; align-self: stretch; display: flex; }
 .topbar[data-held] .topbar-own { flex: 1; }
 .topbar[data-held] .topbar-room { display: none; }
-/* A page holding the bar in a colour stands in it: that colour's board, as a folder's is (goals.css --f-back), one
-   colour down to the window's foot. The bar's own part reckons the same board, for what joins it. */
-:is(.page[data-held], .topbar-own[data-k]) { --board-mix: 45%; --board: color-mix(in oklab, var(--k-solid) var(--board-mix), var(--k-fill)); }
-[data-scheme="dark"] :is(.page[data-held], .topbar-own[data-k]) { --board-mix: 62%; }
-.page[data-held] { --sheet-lift: 0 1px 2px oklch(0 0 0 / .05), 0 8px 22px -6px color-mix(in oklab, var(--k-solid) 30%, oklch(0 0 0 / .2)); background: var(--board); }
-/* The ask bar lies on the board as the sheets do, with their edge and their lift (pages/goal/desk.css .dk-sheet).
-   Nothing fades into paper over its row (ask.css .ask::before), and what stands on the board runs on under the bar
-   instead of being cut where the page's own part ends: a sheet's shadow reaches the bar's row as it reaches the
-   gap between two sheets. */
+/* A page holding the bar (a goal's desk) keeps its own colour: what rises from the bar into it is that colour too
+   (pages/goal/desk.css .dk-tab[data-up]). What stands on it is raised with one lift (style.md §6 makes this one
+   exception): the sheets, and the ask bar, which lies there as they do, with their edge. Nothing fades into paper over
+   the bar's row (ask.css .ask::before), and what stands on the page runs on under the bar instead of being cut where
+   the page's own part ends: a sheet's shadow reaches the bar's row as it reaches the gap between two sheets. */
+.page[data-held] { --sheet-lift: 0 1px 2px oklch(0 0 0 / .05), 0 8px 22px -8px oklch(0 0 0 / .16); }
+[data-scheme="dark"] .page[data-held] { --sheet-lift: 0 1px 2px oklch(0 0 0 / .3), 0 8px 22px -8px oklch(0 0 0 / .5); }
 main.page[data-held] > .page-body { overflow: visible; } /* over `.page[data-bare] .page-body`, further down */
 .page[data-held] .ask::before { display: none; }
-.page[data-held] .ask-form:not(:focus-within) { border-color: color-mix(in oklab, var(--k-solid) 18%, var(--line)); box-shadow: var(--sheet-lift); }
+.page[data-held] .ask-form:not(:focus-within) { border-color: var(--line); box-shadow: var(--sheet-lift); }
 /* No room for the facts beside the name: the name alone. */
 @container topmain (max-width: 440px) { .topbar-sub { display: none; } }
 /* The gear at the right end: Settings, with light/dark and the language in its menu. On Settings it is only darker. */

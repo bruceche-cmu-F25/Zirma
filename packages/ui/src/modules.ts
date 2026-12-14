@@ -43,7 +43,7 @@ export interface ThingPages {
   covers: ReadonlySet<string>;
 }
 
-type AppState = { modules: Record<string, unknown> } | null | undefined;
+export type AppState = { modules: Record<string, unknown> } | null | undefined;
 const NO_PAGES: ReadonlySet<string> = new Set();
 const NO_THINGS: ThingPages = { hidden: NO_PAGES, covers: NO_PAGES };
 /** Read once for each pair of snapshots the home node sends: a page draws many times between two of them. */
@@ -89,40 +89,54 @@ export function thingOf(state: AppState, page: string): { id: string; name: stri
 }
 
 /** Where an address of the goals page points: the folders (nothing named; `new`: with the card for a new folder
- * open), or a thing, on its workbench or on one of its pages (`<id>/p/<the page within its folder>`, which may end in
- * `#<a to-do on it>`), or with a page of the notes from outside its folder in use on its desk (`<id>/n/<the page>`;
- * docs/design/workbench.md §16.4, D2). An address from before the folders (`<id>/desk`, `/picture`, `/route`) still
- * names the thing: its workbench, or the page of that kind once the folder is read. What `thingOf` and `deskItem`
- * write, read back. */
+ * open), or a thing: its overview (its id alone; docs/design/workbench.md §16.17), or its desk, with one of its pages
+ * in use (`<id>/p/<the page within its folder>`, which may end in `#<a to-do on it>`), a page of the notes from
+ * outside its folder (`<id>/n/<the page>`; §16.4, D2), a web page (`<id>/w/<its address>`), a conversation with
+ * Zirma (`<id>/t/<its id>`; §16.17 6), or nothing in its middle (`<id>/d`). An address from before the folders (`<id>/desk`, `/picture`, `/route`) still names the thing: its
+ * overview, or the page of that kind once the folder is read. What `thingOf` and `deskItem` write, read back. */
 export interface ThingPlace {
   goal: string | null; fresh: boolean; page: string | null; note: string | null; old: "picture" | "route" | null;
   /** A web page in use in the middle (workbench.md §16.4 网页; D4), by the address it was taken out at. */
   web?: string;
+  /** A conversation with Zirma in use in the middle (§16.17 6; V2), as the desk names it (`talkThing`). */
+  talk?: string;
+  /** The thing's desk, where the work is done (§16.17), rather than its overview: the address names a page, a web
+   * page, or the desk itself with nothing in its middle (`<id>/d`). The thing's own id alone is its overview. */
+  desk: boolean;
 }
 export function thingPlace(item: string | null): ThingPlace {
-  if (!item || item === "new") return { goal: null, fresh: item === "new", page: null, note: null, old: null };
+  if (!item || item === "new") return { goal: null, fresh: item === "new", page: null, note: null, old: null, desk: false };
   const cut = item.indexOf("/");
   const goal = cut === -1 ? item : item.slice(0, cut), rest = cut === -1 ? "" : item.slice(cut + 1);
-  if (rest.startsWith("p/")) return { goal, fresh: false, page: rest.slice(2) || null, note: null, old: null };
-  if (rest.startsWith("n/")) return { goal, fresh: false, page: null, note: rest.slice(2) || null, old: null };
-  if (rest.startsWith("w/") && isWeb(rest.slice(2))) return { goal, fresh: false, page: null, note: null, old: null, web: rest.slice(2) };
-  return { goal, fresh: false, page: null, note: null, old: rest === "picture" || rest === "route" ? rest : null };
+  if (rest.startsWith("p/")) return { goal, fresh: false, page: rest.slice(2) || null, note: null, old: null, desk: true };
+  if (rest.startsWith("n/")) return { goal, fresh: false, page: null, note: rest.slice(2) || null, old: null, desk: true };
+  if (rest.startsWith("w/") && isWeb(rest.slice(2))) return { goal, fresh: false, page: null, note: null, old: null, web: rest.slice(2), desk: true };
+  if (rest.startsWith("t/") && rest.length > 2) return { goal, fresh: false, page: null, note: null, old: null, talk: talkThing(rest.slice(2)), desk: true };
+  if (rest === "d") return { goal, fresh: false, page: null, note: null, old: null, desk: true };
+  return { goal, fresh: false, page: null, note: null, old: rest === "picture" || rest === "route" ? rest : null, desk: false };
 }
 
-/** A thing out on a desk that is a web page: its address, http or https. Anything else out on a desk is a page of
- * the notes, by its id, which never starts so. */
+/** A thing out on a desk that is a web page: its address, http or https. A conversation with Zirma is `talk:` and its
+ * id (`talkThing`). Anything else out on a desk is a page of the notes, by its id, which never starts so. */
 export const isWeb = (thing: string): boolean => /^https?:\/\//i.test(thing);
+/** A conversation out on a desk (workbench.md §16.17 6), as the desk names it. */
+export const talkThing = (conversationId: string): string => `talk:${conversationId}`;
+export const isTalk = (thing: string): boolean => thing.startsWith("talk:") && thing.length > 5;
+/** The conversation a thing out on a desk is, if it is one. */
+export const talkOf = (thing: string): string | null => (isTalk(thing) ? thing.slice(5) : null);
 
-/** The address of a thing's desk with `page` in use on it (null: its workbench): a page of its own folder by its path
- * within it, any other page by its whole path, a web page by its address. */
+/** The address of a thing's desk with `page` in use on it (null: nothing in its middle): a page of its own folder by
+ * its path within it, any other page by its whole path, a web page by its address, a conversation by its id. The
+ * thing's own id is its overview (§16.17), not its desk. */
 export function deskItem(goal: { id: string; folder: string }, page: string | null): string {
-  if (!page || page === goal.folder) return goal.id;
+  if (!page || page === goal.folder) return `${goal.id}/d`;
   if (isWeb(page)) return `${goal.id}/w/${page}`;
+  if (isTalk(page)) return `${goal.id}/t/${talkOf(page)}`;
   return page.startsWith(`${goal.folder}/`) ? `${goal.id}/p/${page.slice(goal.folder.length + 1)}` : `${goal.id}/n/${page}`;
 }
 
 /** The page of the notes an address of a thing's desk says is in use, by its id and without the to-do it may point
- * at; null on the workbench. */
+ * at; null on its overview, and on its desk with nothing in the middle. */
 export function deskPage(goal: { folder: string }, where: ThingPlace): string | null {
   const named = where.page ? `${goal.folder}/${where.page}` : where.note;
   if (!named) return null;
@@ -132,7 +146,8 @@ export function deskPage(goal: { folder: string }, where: ThingPlace): string | 
 
 /** What is on a thing's desk at an address of the goals page (docs/design/workbench.md §16.6; D1): the thing, and the
  * page of the notes in use in the middle, which is one of its folder's pages or one from outside it, or its cover
- * while the address names none or a web page is in use (null while the folder has no cover); Zirma learns about a web
+ * while the address names its overview, its desk with nothing in the middle, or a web page or a conversation in use
+ * (null while the folder has no cover); Zirma learns about a web
  * page from the Mac app's pane, not from here. A page made a moment ago, which no list has yet, is named by its path. Null
  * for the folders themselves and for a thing that is not there. */
 export function thingAt(state: AppState, item: string | null): { goal: GoalSummary; page: { id: string; title: string } | null } | null {

@@ -4,10 +4,10 @@
  * of its board; on its front its name and how many pages it holds; no paper showing; what it is for is said when the
  * pointer rests on it), the ones put down on a lower row, faded, and 「新的」 last, which
  * starts a folder from a template. A folder is dragged among the others to where it should stand, and stands there
- * after the page is read again. A folder opens on its workbench with its own pages
- * at the left, in one movement that leaves nothing behind; a page opens in the notes' editor, one step from the bench. 「摆桌子」
- * rearranges the bench by hand (the order, taken off and put back, added; on a desk it is the column of small pieces
- * beside the work, which has no main one, and on a phone the cover by itself, which has), every change
+ * after the page is read again. A folder opens on its overview (§16.17) with its own pages at the left, in one
+ * movement that leaves nothing behind; a page opens in the notes' editor, on the desk. 「摆桌子」 rearranges the bench
+ * by hand (the order, taken off and put back, added; where there is a desk it is the overview's cards, which have no
+ * main one, and on a phone the cover by itself, which has), every change
  * written to the cover page; a bench is kept as a template, and templates are deleted and brought back. The notes
  * list nothing of a thing's folder, while ⌘K and a `[[link]]` still lead to its pages, in the thing's place, and a
  * page of the notes can be put into a thing. Nothing overlaps or leaves the page, in Chinese and English, wide and at
@@ -238,8 +238,8 @@ for (const locale of ["zh", "en"]) {
       assert.deepEqual(await names(`${upper} .gl-folder-name`), moved);
       assert.deepEqual(await untidy(page), TIDY);
 
-      // A folder open: its workbench, and at the left its own pages, the workbench first. Going in is one movement
-      // (a view transition from the sheet in the folder to the workbench), which leaves no mark behind it.
+      // A folder open: its overview (its workbench on a phone), and at the left its own pages. Going in is one movement
+      // (a view transition from the sheet in the folder to what it opens on), which leaves no mark behind it.
       await page.evaluate(() => { window.moved = []; const real = document.startViewTransition.bind(document); document.startViewTransition = (work) => { window.moved.push(document.documentElement.dataset.folder); return real(work); }; });
       await page.locator(`${upper} .gl-folder`, { hasText: "LeetCode" }).click();
       await page.locator(".nt-doc[data-bench] .bw-todo").first().waitFor();
@@ -247,9 +247,9 @@ for (const locale of ["zh", "en"]) {
       await page.waitForFunction(() => !document.documentElement.dataset.folder);
       assert.deepEqual(await page.evaluate(() => window.moved), ["open"]);
       assert.deepEqual(await untidy(page), TIDY);
-      // Its name is said once, in the folder's colour: at the head of its pages where they stand beside the desk
-      // (workbench.md §16.5), which is in that colour too; over the bench, on a tab, where there is no side.
-      assert.equal(await page.locator(wide ? ".dk" : ".gl-objb").getAttribute("data-k"), await page.locator(".gl-fhead").getAttribute("data-k"));
+      // In the folder's colour: its head at the left of its pages and its overview (§16.17); over the bench, on a tab,
+      // where there is no side.
+      assert.equal(await page.locator(wide ? ".ov" : ".gl-objb").getAttribute("data-k"), await page.locator(".gl-fhead").getAttribute("data-k"));
       assert.equal(await page.locator(".gl-objb").count(), wide ? 0 : 1);
       if (wide) {
         // Open, the sidebar has gone into the folder: its pages, and no longer the things.
@@ -268,9 +268,13 @@ for (const locale of ["zh", "en"]) {
       assert.deepEqual(address(), ["goal.home", `${thing}/p/${w.plan}`]);
       assert.deepEqual(await untidy(page), TIDY);
       if (wide) {
-        // The page's tab, its cross pressed: nothing is in the middle, and the address is the folder's again.
+        // The page's tab, its cross pressed: nothing is in the middle, at the desk's own address; the side's row to the
+        // overview leads back to the thing's own.
         await page.locator(".topbar .dk-tab", { hasText: w.plan }).hover();
         await page.locator(".topbar .dk-tab", { hasText: w.plan }).locator(".dk-tab-off").click();
+        await page.locator(".dk-spread").waitFor();
+        assert.deepEqual(address(), ["goal.home", `${thing}/d`]);
+        await page.locator(".gl-place").first().click();
       } else await page.locator(".nt-crumb button").first().click();
       await page.locator(".nt-doc[data-bench] .bw-todo").first().waitFor();
       assert.deepEqual(address(), ["goal.home", thing]);
@@ -303,18 +307,18 @@ for (const locale of ["zh", "en"]) {
       const desk = page.locator(".nt-doc[data-bench]");
       await desk.locator(".bw-todo").first().waitFor();
       await wrote([`${todos}\nsize: main`, links, note]);
-      /** What is done to the cover itself: behind the ··· by the folder's name on a desk, over a cover by itself. */
+      /** What is done to the cover less often: behind the ··· by the folder's name beside an overview, over a cover by
+       * itself. 「摆桌子」 is at the overview's top right. */
       const tools = wide ? ".gl-fhead-tools" : ".gl-bench-tools";
 
       // 「摆桌子」: each component shows what can be done to it, and under the bench is what can be put on.
-      if (wide) await page.locator(`${tools} .nt-ib`).click();
       await page.locator(".bench-arrange").click();
       await page.locator(".bench-tray").waitFor();
       assert.equal(await page.locator(".bench-tray .chip").count(), 3);
       assert.deepEqual(await untidy(page), TIDY);
       const main = wide ? `${todos}\nsize: main` : todos, last = wide ? note : `${note}\nsize: main`;
       if (wide) {
-        // Beside the work on a desk there is no main one: the work in the middle is. Nothing offers to make one.
+        // Among the overview's cards there is no main one: the work on the desk is. Nothing offers to make one.
         assert.equal(await desk.locator(".bw-tag, .bw-tools .bw-lite").count(), 0);
         assert.deepEqual(await placed(), ["todos small", "links small", "note small"]);
         // The order: one place up, past the one that would be the main one on a cover by itself.
@@ -355,10 +359,9 @@ for (const locale of ["zh", "en"]) {
       await desk.locator(".bw[data-kind=links]").last().locator(".bw-tools .bw-tool").last().click();
       await wrote([links, main, last]);
 
-      // Held by its handle and dropped on the lower half of another small one, it goes after it. In a desk's side a
-      // piece is too narrow for the handle: its arrows do the same.
+      // Held by its handle and dropped on the lower half of another small one, it goes after it; on a card its arrows
+      // do the same.
       if (wide) {
-        assert.equal(await desk.locator(".bw[data-kind=links] .bw-grip").isVisible(), false);
         await desk.locator(".bw[data-kind=links] .bw-tools .bw-tool").nth(1).click();
       } else {
         const under = await desk.locator(".bw[data-kind=todos]").boundingBox();
@@ -369,7 +372,7 @@ for (const locale of ["zh", "en"]) {
       assert.deepEqual(await placed(), ["todos small", "links small", lastPlace]);
 
       // 「摆好了」: the bench is used again; a link leads out.
-      await page.locator(wide ? ".dk-arrange-top .nt-pri" : ".gl-bench-tools .nt-pri").click();
+      await page.locator(wide ? ".ov-tools .nt-pri" : ".gl-bench-tools .nt-pri").click();
       await page.locator(".bench-tray").waitFor({ state: "detached" });
       assert.equal(await desk.locator("a.bw-link-go").getAttribute("href"), URL_OF_DOOR);
       assert.equal(await desk.locator(".bw-tools, .bw-grip, .bw-tag").count(), 0);
