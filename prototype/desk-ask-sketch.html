@@ -1,0 +1,367 @@
+<!doctype html>
+<!--
+  Zirma: asking while you work on a goal's desk (2026-12-13), a sketch for docs/design/workbench.md §16.
+  Asked: if questions are to follow the work, so that whenever you are stuck you type one and get an answer, how is
+  that designed? First drawing: the answer as a slip inside the sheet's foot, the bar still under the whole desk. He
+  said it still lacked something: "这个聊天窗口放在被选中的页面下面是最合理的"; a second drawing put it as a window of
+  its own under the selected sheet. Then: "直接放在页面里的下面不好吗". So, third drawing:
+    Window     the talk is the foot of the selected sheet (the page or the web page), inside its frame, as wide as it.
+               Its input is at its foot: the line you ask in belongs to the page you are on. No bar under the desk, no
+               window of its own. (In the Mac app a web page is a native pane over a rectangle the sheet keeps for it;
+               the rectangle just ends above the talk.)
+    Idle       nothing being talked about: the foot is only the input line.
+    Asked      it grows upward from the line, the page above it gets shorter, the sheet beside it keeps its height.
+               Typing again goes on with the talk; its head starts a new one. At most a little under half the column.
+    Switch     select the other sheet and the window moves under that one, with that thing's talks; the first sheet
+               has its whole height back.
+    Folded     Esc: the window is a line again; the talk is in the sheet's own header, "N talks" (a page already has
+               that); pressed, it lists them, and one reopens in the window.
+    Words      words selected in a page are quoted at the top of the window; the answer is in the window.
+    Kept       a line worth keeping: 「记进笔记」. Zirma puts what it would add where it would go in the page; you add it
+               or not.
+  Zirma takes along only the talk the window holds, and the desk: what you see of the talk is what it remembers.
+  A sketch: nothing is stored, no model is called, no site is loaded (the web page is drawn). The black bar at the
+  bottom left plays the parts. The names and sites are made up. No phone.
+-->
+<html lang="zh-CN" data-scheme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zirma：边做边问（草图）</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="tokens.css">
+<style>
+:root { --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Noto Sans CJK SC", sans-serif; --mono: "SFMono-Regular", ui-monospace, Consolas, monospace; --nav: 224px; }
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: .9375rem/1.6 var(--sans); overflow: hidden; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; border: 0; background: none; padding: 0; }
+svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.app { height: 100vh; display: grid; grid-template-columns: var(--nav) minmax(0, 1fr); grid-template-rows: 52px minmax(0, 1fr); grid-template-areas: "top top" "nav page";
+  --f-ink: var(--k-solid); --f-fill: var(--k-fill); --f-bp: 45%;
+  --f-desk: color-mix(in oklab, var(--f-ink) var(--f-bp), var(--f-fill));
+  --f-text: color-mix(in oklab, var(--ink) 88%, var(--f-ink));
+  --f-quiet: color-mix(in oklab, var(--ink) 58%, var(--f-ink));
+  --f-edge: color-mix(in oklab, var(--f-ink) 70%, black); }
+[data-scheme="dark"] .app { --f-bp: 62%; --f-edge: var(--f-ink); }
+.app[data-nav="closed"] { grid-template-columns: 0 minmax(0, 1fr); }
+
+/* The top bar: the app's, with what is out on the desk as its tabs. */
+.top { grid-area: top; display: flex; align-items: stretch; min-width: 0; background: var(--paper); border-bottom: 1px solid var(--line-soft); }
+.lead { flex: none; width: var(--nav); display: flex; align-items: center; gap: 8px; padding: 0 8px 0 12px; border-right: 1px solid var(--line-soft); }
+.app[data-nav="closed"] .lead { width: auto; }
+.icon-btn { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 8px; color: var(--copy); }
+.icon-btn:hover { background: var(--wash); }
+.modes { margin-left: auto; display: flex; gap: 2px; padding: 3px; border-radius: 10px; background: var(--wash); }
+.app[data-nav="closed"] .modes { margin-left: 4px; }
+.modes button { width: 30px; height: 28px; display: grid; place-items: center; border-radius: 7px; color: var(--muted); }
+.modes button[aria-pressed="true"] { background: var(--raise); color: var(--ink); box-shadow: 0 1px 2px oklch(0 0 0 / .08); }
+.main { flex: 1; min-width: 0; display: flex; align-items: stretch; gap: 4px; padding: 0 12px 0 10px; }
+.nav-arrows { flex: none; display: flex; align-items: center; }
+.nav-arrows .icon-btn { width: 28px; color: var(--muted); }
+.tabs { flex: 1; min-width: 0; display: flex; align-items: flex-end; gap: 6px; margin: 0; padding: 0 0 0 8px; list-style: none; }
+.tab { position: relative; flex: 0 1 auto; min-width: 0; max-width: 220px; height: 40px; display: flex; align-items: center; gap: 7px; padding: 0 12px 0 13px; border-radius: 10px 10px 0 0; color: var(--muted); font-size: .8125rem; white-space: nowrap; }
+.tab > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.tab svg { width: 15px; height: 15px; }
+.tab[data-up] { background: var(--f-desk); color: var(--f-quiet); font-weight: 500; }
+.tab[data-use] { color: var(--f-text); font-weight: 600; }
+.tab[data-use] > svg { color: var(--f-edge); }
+.gear { align-self: center; }
+
+/* The side: everything this thing has, the week's pace at its foot. */
+.nav { grid-area: nav; min-width: 0; display: flex; flex-direction: column; background: var(--paper); border-right: 1px solid var(--line-soft); overflow: hidden; }
+.app[data-nav="closed"] .nav { visibility: hidden; }
+.nav-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 10px 8px 8px; }
+.back { display: flex; align-items: center; gap: 4px; height: 26px; padding: 0 6px; color: var(--muted); font-size: .8125rem; }
+.back svg { width: 14px; height: 14px; }
+.who { padding: 4px 8px 10px; }
+.who b { display: flex; align-items: center; gap: 8px; font-size: 1.0625rem; font-weight: 650; }
+.who b svg { color: var(--k-solid); width: 19px; height: 19px; }
+.who p { margin: 2px 0 0; color: var(--muted); font-size: .8125rem; line-height: 1.45; }
+.find { display: flex; align-items: center; gap: 6px; margin: 0 0 6px; }
+.find label { flex: 1; display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 10px; border-radius: 9px; background: var(--wash); color: var(--muted); font-size: .875rem; }
+.find label svg { width: 16px; height: 16px; }
+.sec { margin-top: 10px; }
+.sec-head { display: flex; align-items: center; gap: 6px; height: 26px; padding: 0 8px; color: var(--muted); font-size: .75rem; }
+.row { display: flex; align-items: center; gap: 9px; min-height: 30px; padding: 0 8px; border-radius: 8px; color: var(--copy); font-size: .875rem; }
+.row svg { width: 16px; height: 16px; color: var(--muted); }
+.row > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row[data-on] { background: var(--wash); color: var(--ink); font-weight: 600; }
+.row.link { align-items: flex-start; padding-top: 5px; padding-bottom: 5px; }
+.row.link svg { margin-top: 2px; }
+.row.link .t { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row.link .h { display: block; color: var(--muted); font-size: .75rem; line-height: 1.3; }
+.row.link div { min-width: 0; }
+.row.todo .box { flex: none; width: 15px; height: 15px; border: 1.5px solid var(--line); border-radius: 50%; }
+.row.todo small { margin-left: auto; flex: none; color: var(--muted); font-size: .75rem; }
+.pace { flex: none; display: flex; align-items: center; gap: 8px; padding: 10px 16px 12px; border-top: 1px solid var(--line-soft); color: var(--muted); font-size: .75rem; }
+.pace .sep { color: var(--line); }
+
+/* The desk: the folder opened, its colour under the sheets. Each thing in the middle is a column: its sheet, and
+   under the selected one, the talk's window. */
+.page { grid-area: page; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: linear-gradient(var(--f-desk) 40%, color-mix(in oklab, black 4%, var(--f-desk))); container: desk / inline-size; }
+.mid { flex: 1; min-height: 0; display: flex; gap: 12px; padding: 14px 18px 16px; }
+.col { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 10px; container: col / inline-size; }
+.col[data-kind="page"] { flex: 2 1 0; }
+.col[data-kind="web"] { flex: 3 1 0; }
+.sheet { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; border: 1px solid color-mix(in oklab, var(--f-ink) 18%, var(--line)); border-radius: 14px; background: var(--raise);
+  box-shadow: 0 1px 2px oklch(0 0 0 / .05), 0 8px 22px -6px color-mix(in oklab, var(--f-ink) 30%, oklch(0 0 0 / .2)); }
+.col[data-use] .sheet { border-color: var(--f-edge); box-shadow: 0 0 0 1px var(--f-edge), 0 14px 30px -8px color-mix(in oklab, var(--f-ink) 40%, oklch(0 0 0 / .25)); }
+
+/* A page. Its header holds its talks, as a page already does (「N 段对话」). */
+.head { flex: none; display: flex; align-items: center; justify-content: flex-end; gap: 2px; height: 44px; padding: 0 10px; color: var(--muted); }
+.talks { position: relative; display: flex; align-items: center; gap: 5px; height: 28px; padding: 0 8px 0 9px; border-radius: 8px; color: var(--muted); font-size: .8125rem; white-space: nowrap; }
+.talks svg { width: 14px; height: 14px; }
+.talks .star { color: var(--alf); }
+.talks[data-new] { background: var(--alf-soft); color: var(--alf); }
+.note { flex: 1; min-height: 0; padding: 0 40px 20px; overflow: hidden; }
+.note h1 { margin: 2px 0 14px; font-size: 1.75rem; line-height: 1.25; letter-spacing: -.01em; }
+.note p { margin: 0 0 12px; color: var(--copy); }
+.note pre { margin: 0 0 12px; padding: 12px 14px; border-radius: 9px; background: var(--wash); font: .8125rem/1.6 var(--mono); color: var(--copy); white-space: pre-wrap; }
+.note .picked { background: color-mix(in oklch, var(--alf-soft) 85%, transparent); box-shadow: 0 0 0 2px color-mix(in oklch, var(--alf-soft) 85%, transparent); border-radius: 3px; }
+/* What Zirma suggests adding: in the page, where it would go, until you say. */
+.offer { margin: 0 0 14px; padding: 10px 12px; border-radius: 10px; border: 1px dashed color-mix(in oklch, var(--alf) 55%, transparent); background: color-mix(in oklch, var(--alf-soft) 45%, transparent); }
+.offer .who-says { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; color: var(--alf); font-size: .75rem; }
+.offer .who-says svg { width: 13px; height: 13px; }
+.offer p { margin: 0; color: var(--ink); }
+.offer .acts { display: flex; justify-content: flex-end; gap: 6px; margin-top: 8px; }
+
+/* A web page: its own bar, its talks in it. */
+.web-bar { flex: none; display: flex; align-items: center; gap: 2px; height: 48px; padding: 0 8px; border-bottom: 1px solid var(--line); }
+.web-bar .at { flex: 1; min-width: 0; height: 32px; display: flex; align-items: center; padding: 0 12px; margin: 0 6px; border-radius: 8px; background: var(--wash); color: var(--copy); font-size: .8125rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.site { flex: 1; min-height: 0; overflow: hidden; background: #fff; color: #1f2328; font: 14px/1.6 -apple-system, sans-serif; }
+.site header { display: flex; align-items: center; gap: 10px; padding: 12px 28px; border-bottom: 1px solid #eaeef2; color: #57606a; font-size: 13px; }
+.site header b { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 6px; background: #ffa116; color: #fff; font-size: 13px; }
+.site main { padding: 18px 32px; }
+.site h2 { margin: 0 0 6px; font-size: 21px; }
+.site .lvl { color: #2e7d32; margin: 0 0 12px; }
+.site p { margin: 0 0 10px; }
+.site pre { margin: 0 0 10px; padding: 10px 12px; border-radius: 6px; background: #f6f8fa; font: 12.5px/1.6 var(--mono); white-space: pre-wrap; }
+
+/* The talk's window, under the selected sheet: its head, the back and forth, and the line you ask in at its foot.
+   With no talk open it is only that line. */
+.chat { flex: none; display: flex; flex-direction: column; max-height: 48%; min-height: 0; border-top: 1px solid var(--line); background: color-mix(in oklab, var(--raise) 92%, var(--wash)); overflow: hidden; }
+.chat[data-idle] { border-top-color: var(--line-soft); background: var(--raise); }
+.chat-head { flex: none; display: flex; align-items: center; gap: 7px; height: 40px; padding: 0 8px 0 16px; border-bottom: 1px solid var(--line-soft); color: var(--muted); font-size: .8125rem; }
+.chat-head .star { width: 14px; height: 14px; color: var(--alf); }
+.chat-head .title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--copy); }
+.chat-head .acts { margin-left: auto; display: flex; align-items: center; gap: 2px; }
+.text-btn { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 9px; border-radius: 8px; color: var(--alf); font-size: .8125rem; white-space: nowrap; }
+.text-btn:hover { background: var(--alf-soft); }
+.text-btn svg { width: 14px; height: 14px; }
+.text-btn.quiet { color: var(--muted); }
+.text-btn.solid { background: var(--alf); color: var(--bg); }
+.chat .icon-btn { width: 28px; height: 28px; color: var(--muted); }
+.chat .icon-btn svg { width: 15px; height: 15px; }
+.chat-body { flex: 1; min-height: 0; overflow-y: auto; padding: 12px 16px 6px; display: flex; flex-direction: column; gap: 10px; font-size: .875rem; color: var(--copy); }
+.chat-body p { margin: 0; }
+.said { align-self: flex-end; max-width: 82%; padding: 6px 11px; border-radius: 12px 12px 4px 12px; background: var(--wash); color: var(--ink); }
+.ans.dim { color: var(--muted); }
+.quote { align-self: stretch; padding: 4px 0 4px 10px; border-left: 3px solid color-mix(in oklch, var(--alf) 45%, transparent); color: var(--muted); font-size: .8125rem; }
+.line { flex: none; display: flex; align-items: center; gap: 4px; min-width: 0; padding: 5px 6px 5px 7px; }
+.line { margin: 8px 10px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--field); }
+.chat:not([data-idle]) .line { margin-top: 2px; }
+.fig { flex: none; width: 34px; height: 34px; display: grid; place-items: center; color: var(--alf); }
+.sees { flex: 0 1 auto; display: flex; align-items: center; gap: 4px; min-width: 0; max-width: 50%; }
+.chip { min-width: 0; max-width: 170px; display: flex; align-items: center; gap: 5px; height: 26px; padding: 0 9px 0 7px; border-radius: 999px; background: var(--wash); color: var(--copy); font-size: .75rem; white-space: nowrap; border: 1px solid transparent; }
+.chip > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.chip svg { width: 13px; height: 13px; color: var(--muted); }
+.chip .eye { color: var(--alf); }
+.field { flex: 1; min-width: 60px; padding: 0 6px; color: var(--muted); font-size: .9375rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.line .icon-btn { width: 34px; height: 34px; border-radius: 50%; }
+.go { flex: none; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; background: var(--wash); color: var(--muted); }
+
+/* The talks on a thing, from its header. */
+.menu { position: absolute; top: calc(100% + 4px); right: 0; z-index: 8; width: 280px; padding: 6px; border-radius: 12px; background: var(--raise); box-shadow: var(--shadow), 0 0 0 1px var(--line-soft); text-align: left; }
+.menu h4 { margin: 4px 8px 4px; color: var(--muted); font-size: .75rem; font-weight: 500; }
+.menu .it { display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 0 8px; border-radius: 8px; color: var(--copy); font-size: .8125rem; }
+.menu .it:hover, .menu .it[data-on] { background: var(--wash); color: var(--ink); }
+.menu .it span { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.menu .it small { flex: none; color: var(--muted); font-size: .75rem; }
+.menu .it svg { width: 14px; height: 14px; color: var(--alf); }
+.menu hr { margin: 4px 6px; border: 0; border-top: 1px solid var(--line-soft); }
+
+/* A narrow column: the line keeps its words; the chip of what is beside goes first, then the chips' names. */
+@container col (max-width: 560px) { .sees .chip.beside { display: none; } }
+@container col (max-width: 420px) { .sees .chip > span { display: none; } .sees .chip { padding: 0 7px; } .line .icon-btn.mic { display: none; } }
+/* Narrow desk: one sheet, the selected one. */
+@container desk (max-width: 820px) {
+  .mid .col:not([data-use]) { display: none; }
+  .note { padding: 0 24px 18px; }
+}
+@media (max-width: 1000px) { .tab { max-width: 170px; } }
+@media (max-width: 800px) { .tab { max-width: 130px; padding-left: 10px; } .nav-arrows { display: none; } }
+
+/* The black bar that plays the parts. */
+.play { position: fixed; left: 12px; bottom: 12px; z-index: 50; display: flex; gap: 2px; padding: 4px; border-radius: 12px; background: oklch(.22 0 0 / .92); color: #fff; font-size: 12px; box-shadow: 0 6px 20px oklch(0 0 0 / .25); }
+.play button { height: 26px; padding: 0 9px; border-radius: 8px; color: oklch(.85 0 0); }
+.play button[aria-pressed="true"] { background: oklch(.4 0 0); color: #fff; }
+.play i { width: 1px; margin: 4px 3px; background: oklch(.4 0 0); }
+html[data-shots] .play { display: none; }
+</style>
+</head>
+<body>
+<div class="app" id="app" data-k="blue"></div>
+<div class="play" id="play"></div>
+<script>
+const ICON = {
+  side: '<rect x="3" y="4" width="14" height="12" rx="2"/><path d="M8 4v12"/>',
+  layers: '<path d="M10 3 3 7l7 4 7-4-7-4z"/><path d="m3 11 7 4 7-4"/>',
+  code: '<path d="m7 6-4 4 4 4M13 6l4 4-4 4M11 4 9 16"/>',
+  scope: '<path d="m4 12 9-6 2 3-9 6z"/><path d="M13 6l2-1.5 2 3L15 9"/><path d="M8.5 13.5 7 18M9.5 13 12 18"/>',
+  back: '<path d="m12 5-5 5 5 5"/>', fwd: '<path d="m8 5 5 5-5 5"/>',
+  gear: '<circle cx="10" cy="10" r="2.4"/><path d="M10 2.8v2M10 15.2v2M2.8 10h2M15.2 10h2M4.9 4.9l1.4 1.4M13.7 13.7l1.4 1.4M4.9 15.1l1.4-1.4M13.7 6.3l1.4-1.4"/>',
+  page: '<path d="M5.5 3.5h5.5l3.5 3.5v9.5h-9zM11 3.5V7h3.5M7.5 10.5h5M7.5 13.5h5"/>',
+  globe: '<path d="M10 17a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM3 10h14M10 3c2.2 2 3.2 4.3 3.2 7s-1 5-3.2 7c-2.2-2-3.2-4.3-3.2-7s1-5 3.2-7"/>',
+  x: '<path d="m5.5 5.5 9 9M14.5 5.5l-9 9"/>',
+  again: '<path d="M15.5 10a5.5 5.5 0 1 1-1.6-3.9"/><path d="M15.5 3.5v3h-3"/>',
+  out: '<path d="M11 4h5v5M16 4l-7 7"/><path d="M14 12v4H4V6h4"/>',
+  plus: '<path d="M10 4v12M4 10h12"/>',
+  mic: '<rect x="7.5" y="3" width="5" height="9" rx="2.5"/><path d="M5 10a5 5 0 0 0 10 0M10 15v2.5"/>',
+  arrow: '<path d="M4 10h12M11 5l5 5-5 5"/>',
+  folder: '<path d="M3 6.5V15a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8a1 1 0 0 0-1-1h-6L8.5 5H4a1 1 0 0 0-1 1.5z"/>',
+  search: '<circle cx="9" cy="9" r="5"/><path d="m13 13 3.5 3.5"/>',
+  dots: '<circle cx="5" cy="10" r=".9"/><circle cx="10" cy="10" r=".9"/><circle cx="15" cy="10" r=".9"/>',
+  eye: '<path d="M2.5 10s2.8-5 7.5-5 7.5 5 7.5 5-2.8 5-7.5 5-7.5-5-7.5-5z"/><circle cx="10" cy="10" r="2.2"/>',
+  zirma: '<path d="M9.5 3.4Q10 2.3 10.5 3.4Q11.6 8.4 16.6 9.5Q17.7 10 16.6 10.5Q11.6 11.6 10.5 16.6Q10 17.7 9.5 16.6Q8.4 11.6 3.4 10.5Q2.3 10 3.4 9.5Q8.4 8.4 9.5 3.4Z"/>',
+  cube: '<path d="M10 2.5 16.5 6v8L10 17.5 3.5 14V6z"/><path d="M10 2.5V10m0 0 6.5-4M10 10l-6.5-4M10 10v7.5"/>',
+  down: '<path d="m5.5 8 4.5 4.5L14.5 8"/>',
+  keep: '<path d="M5.5 3.5h5.5l3.5 3.5v9.5h-9zM11 3.5V7h3.5"/><path d="M10 9.5v5M7.5 12h5"/>',
+  chat: '<path d="M4 5.5h12v7.5H9l-3.5 3v-3H4z"/>',
+  fresh: '<path d="M4 5.5h12v7.5H9l-3.5 3v-3H4z"/><path d="M10 7v4M8 9h4"/>',
+};
+const ic = (name, cls = "") => `<svg viewBox="0 0 20 20" aria-hidden="true"${cls ? ` class="${cls}"` : ""}>${ICON[name]}</svg>`;
+
+const WORDS = {
+  zh: {
+    all: "全部", name: "面试", line: "2027年3月1日前 · 三月前把常见题型过一遍", find: "搜索或新建", pages: "页面", list: "清单", links: "链接",
+    pagesList: ["LRU 题解", "世界观", "目标", "计划", "近况", "题目表"], todo1: ["把 LFU 也写一遍", "今天"],
+    link1: ["146. LRU 缓存", "problems.example.com"], link2: ["1. 两数之和", "problems.example.com"],
+    pace: ["本周 0 件", "还有 78 天"], note: "LRU 题解", web: "146. LRU 缓存", plan: "计划", ask: "问 Zirma", more: "接着问…",
+    body: ["用一个哈希表加一条双向链表：表里按键找到节点，链表按最近用过的顺序排。", "get：找到就把节点挪到链表头，返回值；找不到返回 -1。", "put：已有就更新并挪到头；没有就新建放在头。满了先删链表尾。"],
+    talks: (n) => `${n} 段对话`, fresh: "新开一段",
+    q1: "例子里最后一次 get(2) 为什么是 -1？",
+    a1: "容量是 2。get(1) 让 1 成了最近用过的，put(3,3) 时满了，就删掉最久没用的 2。所以最后 get(2) 找不到，返回 -1。",
+    q2: "那如果没有 get(1) 呢？", a2: "那最久没用的是 1，put(3,3) 删掉的就是 1，最后 get(2) 返回 2。",
+    keep: "记进笔记", fold: "收起", heads: "在这个网页上问过", title: "例子里 get(2) 为什么是 -1", older: ["put 满了先删哪个", "昨天"], now: "刚刚",
+    pickQ: "为什么找到了要挪到链表头？", pickA: "链表头放最近用过的，尾巴就是最久没用的。每次用到就挪到头，满了只要删尾巴，一步就够。",
+    offerWho: "Zirma 想加在这里", offer: "例子：容量 2，put 1、put 2、get 1、put 3，删掉的是 2（最久没用），所以 get 2 返回 -1。", add: "加上", no: "不要",
+  },
+  en: {
+    all: "All", name: "Interviews", line: "By 1 March 2027 · Cover the common patterns", find: "Search or create", pages: "Pages", list: "List", links: "Links",
+    pagesList: ["LRU write-up", "Big picture", "Goal", "Plan", "Lately", "Problems"], todo1: ["Write LFU too", "Today"],
+    link1: ["146. LRU Cache", "problems.example.com"], link2: ["1. Two Sum", "problems.example.com"],
+    pace: ["0 this week", "78 days left"], note: "LRU write-up", web: "146. LRU Cache", plan: "Plan", ask: "Ask Zirma", more: "Ask more…",
+    body: ["A hash map and a doubly linked list: the map finds a key's node, the list keeps them in the order they were used.", "get: found, move the node to the front and return its value; not found, return -1.", "put: there already, update it and move it to the front; new, add it at the front. Full: drop the end first."],
+    talks: (n) => `${n} talk${n === 1 ? "" : "s"}`, fresh: "Start a new one",
+    q1: "Why is the last get(2) -1 in the example?",
+    a1: "The capacity is 2. get(1) makes 1 the most recently used, so when put(3,3) finds it full it drops 2, the least recently used. The last get(2) finds nothing and returns -1.",
+    q2: "And without the get(1)?", a2: "Then 1 is the least recently used: put(3,3) drops 1, and the last get(2) returns 2.",
+    keep: "Keep in notes", fold: "Fold", heads: "Asked on this web page", title: "Why get(2) is -1 in the example", older: ["Which goes first when put is full", "Yesterday"], now: "Just now",
+    pickQ: "Why move it to the front when found?", pickA: "The front holds the most recently used, so the end is the least recently used. Moving each one used to the front means a full cache only drops the end: one step.",
+    offerWho: "Zirma would add this here", offer: "Example: capacity 2, put 1, put 2, get 1, put 3 drops 2 (least recently used), so get 2 returns -1.", add: "Add", no: "Don't",
+  },
+};
+
+// The parts. idle: the line under the selected web page. asked: the window grows with an answer. more: a back and
+// forth. switch: the page selected, the window moves under it. folded: Esc, the line again, the talk in the header.
+// list: the web page's talks. words: words in the page asked about. kept: what Zirma would add to the page.
+const state = { lang: "zh", scheme: "light", part: "asked", nav: "auto", k: "blue" };
+for (const [key, value] of new URLSearchParams(location.hash.slice(1))) state[key] = value;
+if (new URLSearchParams(location.search).has("shots")) document.documentElement.dataset.shots = "";
+
+function draw() {
+  const w = WORDS[state.lang], part = state.part;
+  document.documentElement.lang = state.lang === "zh" ? "zh-CN" : "en";
+  document.documentElement.dataset.scheme = state.scheme;
+  const app = document.getElementById("app");
+  const navOpen = state.nav === "auto" ? innerWidth >= 900 : state.nav === "open";
+  app.dataset.nav = navOpen ? "open" : "closed";
+  app.dataset.k = state.k;
+  const webUse = ["idle", "asked", "more", "folded", "list"].includes(part);
+  const open = ["asked", "more", "words"].includes(part);
+  // Talks so far: the web page had one from yesterday; asking now makes it two. The page had two; asking about its
+  // words makes three.
+  const webTalks = part === "idle" ? 1 : 2;
+  const pageTalks = part === "words" || part === "kept" ? 3 : 2;
+  const tabs = [
+    { kind: "page", name: w.note, up: true, use: !webUse },
+    { kind: "globe", name: w.web, up: true, use: webUse },
+    { kind: "page", name: w.plan, up: false },
+  ];
+  const tab = (t) => `<li class="tab" ${t.up ? "data-up" : ""} ${t.use ? "data-use" : ""} title="${t.name}">${ic(t.kind)}<span>${t.name}</span></li>`;
+  const talksBtn = (n, lit, menu) => `<button class="talks" type="button" ${lit ? "data-new" : ""}>${ic("chat", "star")}${w.talks(n)}${ic("down")}${menu ?? ""}</button>`;
+  const menu = part === "list" ? `<div class="menu"><h4>${w.heads}</h4>
+      <div class="it" data-on>${ic("chat")}<span>${w.title}</span><small>${w.now}</small></div>
+      <div class="it">${ic("chat")}<span>${w.older[0]}</span><small>${w.older[1]}</small></div><hr>
+      <div class="it">${ic("plus")}<span>${w.fresh}</span></div></div>` : "";
+
+  // The window under the selected sheet.
+  const chat = () => {
+    const chips = webUse
+      ? `<span class="chip" title="${w.web}">${ic("globe")}<span>${w.web}</span>${ic("eye", "eye")}</span><span class="chip beside" title="${w.note}">${ic("page")}<span>${w.note}</span></span>`
+      : `<span class="chip" title="${w.note}">${ic("page")}<span>${w.note}</span></span><span class="chip beside" title="${w.web}">${ic("globe")}<span>${w.web}</span>${ic("eye", "eye")}</span>`;
+    const line = `<div class="line"><span class="fig">${ic("cube")}</span><span class="sees">${chips}</span><span class="field">${open ? w.more : w.ask}</span>
+      <button class="icon-btn" type="button">${ic("plus")}</button><button class="icon-btn mic" type="button">${ic("mic")}</button><span class="go">${ic("arrow")}</span></div>`;
+    if (!open) return `<div class="chat" data-idle>${line}</div>`;
+    const title = part === "words" ? w.pickQ : w.q1;
+    const body = part === "asked" ? `<p class="ans">${w.a1}</p>`
+      : part === "more" ? `<p class="ans dim">${w.a1}</p><p class="said">${w.q2}</p><p class="ans">${w.a2}</p>`
+      : `<p class="quote">${w.body[1]}</p><p class="ans">${w.pickA}</p>`;
+    return `<div class="chat" role="region" aria-label="Zirma"><div class="chat-head">${ic("zirma", "star")}<span class="title">${title}</span>
+      <span class="acts"><button class="text-btn" type="button">${ic("keep")}${w.keep}</button><button class="icon-btn" type="button" title="${w.fresh}">${ic("fresh")}</button><button class="icon-btn" type="button" title="${w.fold}">${ic("down")}</button></span></div>
+      <div class="chat-body">${body}</div>${line}</div>`;
+  };
+
+  const body = w.body.map((p, i) => {
+    if (part === "words" && i === 1) return `<p><span class="picked">${p}</span></p>`;
+    if (part === "kept" && i === 2) return `<p>${p}</p><div class="offer"><div class="who-says">${ic("zirma")}${w.offerWho}</div><p>${w.offer}</p>
+      <div class="acts"><button class="text-btn quiet" type="button">${w.no}</button><button class="text-btn solid" type="button">${w.add}</button></div></div>`;
+    return `<p>${p}</p>`;
+  }).join("");
+  const colNote = `<div class="col" data-kind="page" ${webUse ? "" : "data-use"}><section class="sheet"><div class="head">${talksBtn(pageTalks, part === "words")}<button class="icon-btn" type="button">${ic("dots")}</button></div>
+    <div class="note"><h1>${w.note}</h1>${body}<pre>get(key)  → O(1)\nput(key, value) → O(1)</pre></div>${webUse ? "" : chat()}</section></div>`;
+  const colWeb = `<div class="col" data-kind="web" ${webUse ? "data-use" : ""}><section class="sheet"><div class="web-bar"><button class="icon-btn" type="button">${ic("back")}</button><div class="at">https://problems.example.com/lru-cache</div>
+    ${talksBtn(webTalks, part === "folded", menu)}<button class="icon-btn" type="button">${ic("again")}</button><button class="icon-btn" type="button">${ic("out")}</button></div>
+    <div class="site"><header><b>P</b><span>Problems · Explore · Discuss</span></header><main><h2>146. LRU Cache</h2><p class="lvl">Medium</p>
+    <p>Design a data structure that follows the constraints of a Least Recently Used (LRU) cache.</p>
+    <p>Implement the LRUCache class: get(key) returns the value of the key if it exists, otherwise -1; put(key, value) updates the value, or adds the pair, and evicts the least recently used key when the number of keys exceeds the capacity.</p>
+    <pre>Input: ["LRUCache","put","put","get","put","get"]\n       [[2],[1,1],[2,2],[1],[3,3],[2]]\nOutput: [null,null,null,1,null,-1]</pre>
+    <p>The functions get and put must each run in O(1) average time.</p></main></div>${webUse ? chat() : ""}</section></div>`;
+
+  app.innerHTML = `
+  <header class="top">
+    <div class="lead"><button class="icon-btn" type="button" id="fold">${ic("side")}</button>
+      <div class="modes"><button type="button">${ic("layers")}</button><button type="button">${ic("code")}</button><button type="button" aria-pressed="true">${ic("scope")}</button></div></div>
+    <div class="main"><div class="nav-arrows"><button class="icon-btn" type="button">${ic("back")}</button><button class="icon-btn" type="button">${ic("fwd")}</button></div>
+      <ul class="tabs">${tabs.map(tab).join("")}</ul>
+      <button class="icon-btn gear" type="button">${ic("gear")}</button></div>
+  </header>
+  <aside class="nav"><div class="nav-scroll">
+    <div class="back">${ic("back")}${w.all}</div>
+    <div class="who"><b>${ic("folder")}${w.name}</b><p>${w.line}</p></div>
+    <div class="find"><label>${ic("search")}${w.find}</label><button class="icon-btn" type="button">${ic("plus")}</button></div>
+    <div class="sec"><div class="sec-head">${w.pages}</div>
+      ${w.pagesList.map((p, i) => `<div class="row" ${i === 0 ? "data-on" : ""}>${ic("page")}<span>${p}</span></div>`).join("")}</div>
+    <div class="sec"><div class="sec-head">${w.list}</div><div class="row todo"><i class="box"></i><span>${w.todo1[0]}</span><small>${w.todo1[1]}</small></div></div>
+    <div class="sec"><div class="sec-head">${w.links}</div>
+      ${[w.link1, w.link2].map(([t, h]) => `<div class="row link">${ic("globe")}<div><span class="t">${t}</span><span class="h">${h}</span></div></div>`).join("")}</div>
+  </div>
+  <div class="pace"><span>${w.pace[0]}</span><span class="sep">·</span><span>${w.pace[1]}</span></div></aside>
+  <main class="page"><div class="mid">${colNote}${colWeb}</div></main>`;
+  app.querySelector("#fold").addEventListener("click", () => { state.nav = navOpen ? "closed" : "open"; draw(); });
+  drawPlay();
+}
+
+function drawPlay() {
+  const btn = (label, key, value) => `<button type="button" data-key="${key}" data-value="${value}" aria-pressed="${state[key] === value}">${label}</button>`;
+  document.getElementById("play").innerHTML = [btn("平时", "part", "idle"), btn("刚问", "part", "asked"), btn("接着问", "part", "more"), btn("换一页", "part", "switch"), btn("收起", "part", "folded"), btn("翻出来", "part", "list"),
+    btn("选字问", "part", "words"), btn("记进笔记", "part", "kept"), "<i></i>", btn("中", "lang", "zh"), btn("EN", "lang", "en"), "<i></i>", btn("亮", "scheme", "light"), btn("暗", "scheme", "dark")].join("");
+  for (const el of document.querySelectorAll("#play button")) el.onclick = () => { state[el.dataset.key] = el.dataset.value; draw(); };
+}
+addEventListener("resize", draw);
+draw();
+</script>
+</body>
+</html>
