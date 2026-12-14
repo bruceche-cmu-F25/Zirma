@@ -8,7 +8,15 @@ type Tool = { name: string; description: string; execute: (...args: unknown[]) =
 /** The codemode tool an extension registers, with just enough of Pi around it to load. */
 function toolOf(factory: ExtensionFactory): Tool {
   let tool: Tool | undefined;
-  const pi = { registerTool: (definition: Tool) => { tool = definition; }, getSettings: () => ({}), getAllTools: () => [], appendEntry: () => {} };
+  const pi = {
+    registerTool: (definition: Tool) => { tool = definition; },
+    on: () => {},
+    getSettings: () => ({}),
+    getAllTools: () => [],
+    getActiveTools: () => [],
+    getPendingNamespaces: () => [],
+    appendEntry: () => {},
+  };
   (factory as unknown as (pi: unknown) => void)(pi);
   assert.ok(tool);
   return tool;
