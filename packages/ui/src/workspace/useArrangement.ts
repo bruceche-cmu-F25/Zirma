@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import type { PageBar, PageHeadSlots } from "../shell/page.ts";
+import type { PageBar, PageHeadSlots, PageSteps } from "../shell/page.ts";
 import type { PageDef } from "../shell/pages.tsx";
 import { ALF, dragHandle, NAV, PHONE, useLayout, useMedia, useViewportWidth, widths, type Layout, type NavMode, type ZirmaMode } from "../shell/layout.ts";
 
@@ -84,6 +84,8 @@ export interface Frame {
    * (false: the bar shows the page's name). */
   bar: PageBar | null;
   held: boolean;
+  /** The page's own ‹ › (PageBar.steps), gone through before the pages before it. */
+  steps: PageSteps | null;
   setBarHost(element: HTMLElement | null): void;
   /** The user going back to the pages list while a page with a side column stays open. Opening another page ends it. */
   setNavPeek(peek: boolean): void;
@@ -112,7 +114,8 @@ export function useFrame(arrangement: Arrangement, current: PageDef | undefined)
   const [barHost, setBarHost] = useState<HTMLElement | null>(null);
   // Given back by the page that held it when it goes (its own cleanup), so another page never finds it held.
   const [held, setHeld] = useState(false);
-  const bar = useMemo<PageBar | null>(() => !phone && barHost ? { host: barHost, hold: setHeld } : null, [phone, barHost]);
+  const [steps, setSteps] = useState<PageSteps | null>(null);
+  const bar = useMemo<PageBar | null>(() => !phone && barHost ? { host: barHost, hold: setHeld, steps: setSteps } : null, [phone, barHost]);
   const [navPeek, setNavPeek] = useState(false);
   useEffect(() => setNavPeek(false), [current?.key]);
   const pageSide = !!current?.side && navVisible && !phone && !navPeek;
@@ -135,7 +138,7 @@ export function useFrame(arrangement: Arrangement, current: PageDef | undefined)
   return {
     bare, solo, panelMode, navMode, navVisible, size, barHere: !phone && !solo && panelMode === "closed",
     pageSide, sideHost: current?.side && navVisible && !phone ? sideHost : null, setSideHost,
-    headSlots, setHeadStart, setHeadEnd, setNavPeek, bar, held: !!bar && held, setBarHost,
+    headSlots, setHeadStart, setHeadEnd, setNavPeek, bar, held: !!bar && held, steps: bar ? steps : null, setBarHost,
     toggleNav, navDrag, panelDrag, resetPanelWidth,
   };
 }

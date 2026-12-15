@@ -26,7 +26,7 @@ const WORDS = {
     todos: ["做 146 题：LRU 缓存", "复习链表的增删", "看第 9 讲的后半段", "整理这周的错题", "把题解发给同学看", "约一次模拟面试"], who: "陈同学",
     links: ["题库", "数据结构课", "LRU 的几种写法", "链表常见题型", "面经汇总", "哈希表讲义"],
     cards: "卡片", todosName: "清单", linksName: "链接", noteName: "速记", more: (n) => `还有 ${n} 件`, moreLinks: (n) => `还有 ${n} 条`, fewer: "收起",
-    over: "概览", desk: "工作台", nextNone: "你还没在工作台上做过事", go: "接着做", out: (n) => `工作台上摆着 ${n} 样`,
+    over: "概览", desk: "工作台", nextNone: "工作台上还空着", go: "接着做", back: "上一页",
     week: (n) => `本周做完 ${n} 件`, left: (n) => `还有 ${n} 天`, saved: "存下了，链接里也有", had: "已经在这张桌上", off: "从这张桌上拿掉了，链接里还在", putN: (n) => `放上了 ${n} 条`,
     arrange: "摆桌子", done: "摆好了", noLinks: "还没有链接", seen: "看过", unread: "没看", pinned: "钉住的", notAddress: "这不是网址", page: "页", spreadNone: "从侧栏点一页放上来",
     extra: "系统设计入门", beside: "放在旁边", door: "常去的题库", added: "整理这周的面经", other: "跑步",
@@ -36,7 +36,7 @@ const WORDS = {
     todos: ["Do problem 146: LRU cache", "Review linked list inserts and deletes", "Watch the second half of lecture 9", "Sort out this week's mistakes", "Send the write-up to a classmate", "Book a mock interview"], who: "A classmate",
     links: ["Problem bank", "Data structures course", "Ways to write an LRU", "Common linked list problems", "Interview notes, collected", "Hash table handout"],
     cards: "Cards", todosName: "To-dos", linksName: "Links", noteName: "Quick note", more: (n) => `${n} more`, moreLinks: (n) => `${n} more`, fewer: "Fewer",
-    over: "Overview", desk: "Workbench", nextNone: "Nothing done on the workbench yet", go: "Carry on", out: (n) => `${n} things out on the workbench`,
+    over: "Overview", desk: "Workbench", nextNone: "The workbench is empty", go: "Carry on", back: "Previous page",
     week: (n) => `${n} done this week`, left: (n) => `${n} d left`, saved: "Saved, in Links too", had: "Already on this desk", off: "Taken off this desk; still in Links", putN: (n) => `${n} put on`,
     arrange: "Arrange", done: "Done", noLinks: "No links yet", seen: "Seen", unread: "Unread", pinned: "Pinned", notAddress: "That is not a web address", page: "Page", spreadNone: "Pick a page in the side to put it here",
     extra: "A primer on system design", beside: "Put beside", door: "The problem bank I use", added: "Write up this week's interviews", other: "Running",
@@ -190,7 +190,8 @@ async function open(t, locale, width, { height = 860, colorScheme = "light", cov
       const box = (el) => el?.getBoundingClientRect().toJSON() ?? null;
       return { next: box(document.querySelector(".ov-next")), progress: box(document.querySelector(".ov-progress")), cards: [...document.querySelectorAll(".ov-cards .nt-doc > .nt-widget")].map(box) };
     }),
-    /** The side's rows to the thing's two places: their words, whether each is lit, and what the desk's says. */
+    /** The side's rows to the thing's two places: their words, whether each is lit, and anything after the words (the
+     * desk's says nothing of how many: §16.19). */
     places: () => page.locator(".gl-place").evaluateAll((all) => all.map((one) => [one.querySelector("span").textContent, one.getAttribute("aria-current") === "page", one.querySelector("small")?.textContent ?? ""])),
     /** Waits until the address is this item of the goals page. */
     async at(item) { await page.waitForFunction((want) => new URLSearchParams(location.hash.slice(1)).get("item") === want, item); },
@@ -261,7 +262,7 @@ for (const locale of ["zh", "en"]) {
 
     // A plain page: no tabs in the top bar, not in the folder's colour. Its head: the name with nothing before it,
     // what the thing is for, the days to its deadline.
-    assert.equal(await page.locator(".topbar .dk-tab").count(), 0);
+    assert.equal(await page.locator(".topbar .dk-name").count(), 0);
     assert.equal(await page.locator("main.page[data-held]").count(), 0);
     assert.equal(await page.locator(".ov-head > :first-child").getAttribute("class"), "ov-title");
     assert.equal(await page.locator(".ov-title h1").textContent(), w.name);
@@ -309,13 +310,14 @@ for (const locale of ["zh", "en"]) {
     await page.waitForFunction((said) => document.querySelector(".ov-progress .ov-week b")?.textContent === said, w.week(3));
     assert.equal(listTodos(desk.home.world, { includeDone: true }).find((todo) => todo.title === w.todos[0]).done, true);
 
-    // A page pressed in the side goes on the desk, in the middle: its tabs, the desk lit in the side, the page lit.
+    // A page pressed in the side goes on the desk as its main: its name in the top bar, the desk lit in the side, the
+    // page lit.
     await desk.treeRow(w.solution).click();
     await desk.at(`${desk.thing}/p/${w.solution}`);
     await desk.shows([w.solution], "the page on the desk");
     assert.equal(await page.locator(".ov").count(), 0);
-    assert.equal(await page.locator(".topbar .dk-tab").count(), 1);
-    assert.deepEqual(await desk.places(), [[w.over, false, ""], [w.desk, true, "1"]]);
+    assert.equal(await page.locator(".topbar .dk-name").count(), 1);
+    assert.deepEqual(await desk.places(), [[w.over, false, ""], [w.desk, true, ""]]);
     assert.deepEqual(await page.locator(".nt-side [role=treeitem] > .nt-node[data-current] .nt-name").allTextContents(), [w.solution]);
     await desk.beside(w.material);
     await desk.shows([w.solution, w.material], "two side by side");
@@ -324,11 +326,11 @@ for (const locale of ["zh", "en"]) {
     await page.locator(".gl-place").first().click();
     await desk.at(desk.thing);
     await page.locator(".ov-next .ov-go").waitFor();
-    assert.deepEqual(await desk.places(), [[w.over, true, ""], [w.desk, false, "2"]]);
+    assert.deepEqual(await desk.places(), [[w.over, true, ""], [w.desk, false, ""]]);
     assert.equal(await page.locator(".ov-next .ov-next-at").textContent(), w.solution);
     assert.ok((await page.locator(".ov-next .ov-next-meta").textContent()).includes(w.material), "what stands beside it");
     assert.equal((await page.locator(".ov-next .ov-go").textContent()).trim(), w.go);
-    assert.equal(await page.locator(".topbar .dk-tab").count(), 0);
+    assert.equal(await page.locator(".topbar .dk-name").count(), 0);
     assert.deepEqual(await untidy(page), TIDY, "the overview with a desk to go back to");
     await desk.shot("2-next");
     // 「接着做」: the desk as it was left.
@@ -506,7 +508,7 @@ test("A doors block of before is read as links with its file unchanged; its firs
   assert.deepEqual(desk.broke, []);
 });
 
-test("A thing with nothing finished this week and no route or deadline has no progress card; its desk with nothing out says how a page comes to it", async (t) => {
+test("A thing with nothing finished this week and no route or deadline has no progress card; its desk with nothing in the middle says how a page comes to it", async (t) => {
   const desk = await open(t, "en", 1440, { links: false });
   const { page, w, col } = desk;
   const other = (await desk.op("goal.create", { name: w.other, template: "blank" })).id;
@@ -529,25 +531,21 @@ test("A thing with nothing finished this week and no route or deadline has no pr
   await desk.piece("links").locator(".bw-empty").waitFor();
   assert.equal(await desk.piece("links").locator(".bw-empty").textContent(), w.noLinks);
   assert.equal(await desk.piece("links").locator(".bw-slot .bw-tool").count(), 1);
-  // What is out is laid out in the middle once the last page there is taken off (its tab's cross): a page from the
-  // side takes the place of the one alone in the middle, which stays out, and is then taken off.
+  // A page from the side takes the place of the one alone in the middle; ‹ in the top bar brings it back.
   await desk.treeRow(w.solution).click();
-  await desk.shows([w.solution], "a page from the side comes to the middle");
+  await desk.shows([w.solution], "a page from the side is the main");
   await desk.treeRow(w.material).click();
   await desk.shows([w.material], "another takes its place");
-  await page.locator(".topbar .dk-tab", { hasText: w.material }).hover();
-  await page.locator(".topbar .dk-tab", { hasText: w.material }).locator(".dk-tab-off").click();
-  await page.locator(".dk-mini").waitFor();
-  await desk.at(`${desk.thing}/d`);
-  assert.deepEqual(await page.locator(".dk-mini .dk-mini-name > span").allTextContents(), [w.solution]);
-  assert.deepEqual(await untidy(page), TIDY, "what is out, laid out");
-  await desk.shot("7-laid-out");
-  // 「接着」 on the overview then says how many are out, and leads to the desk.
+  await page.getByRole("button", { name: w.back }).click();
+  await desk.shows([w.solution], "‹ brings the one before back");
+  await desk.at(`${desk.thing}/p/${w.solution}`);
+  assert.deepEqual(await untidy(page), TIDY, "one page in the middle");
+  await desk.shot("7-back");
+  // 「接着」 on the overview then names it, and leads back to it.
   await page.locator(".gl-place").first().click();
   await page.locator(".ov-next .ov-go").waitFor();
-  assert.equal(await page.locator(".ov-next .ov-next-at").textContent(), w.out(1));
+  assert.equal(await page.locator(".ov-next .ov-next-at").textContent(), w.solution);
   await page.locator(".ov-next .ov-go").click();
-  await page.locator(".dk-mini").click();
-  await desk.shows([w.solution], "pressed, it comes back to the middle");
+  await desk.shows([w.solution], "back on the desk");
   assert.deepEqual(desk.broke, []);
 });

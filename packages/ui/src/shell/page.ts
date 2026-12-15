@@ -50,9 +50,12 @@ export interface PageProps<S = unknown> extends NamePreference {
 }
 
 /** The page's part of the top bar. A page draws into `host` and says so with `hold(true)`: the page's name and facts
- * step aside, and what rises from the bar into the page (a desk's tab) is one piece with it, in the page's own colour.
- * `hold(false)` gives the bar back. */
-export interface PageBar { host: HTMLElement; hold(held: boolean): void }
+ * step aside, in the page's own colour. `hold(false)` gives the bar back. A page with steps of its own (what a goal's
+ * desk showed before) hands them to the bar's ‹ › with `steps`, which go through them before the pages before it;
+ * `steps(null)` gives the arrows back to the pages alone. */
+export interface PageBar { host: HTMLElement; hold(held: boolean): void; steps(steps: PageSteps | null): void }
+/** A page's own ‹ ›: each there while there is a step that way. */
+export interface PageSteps { back?(): void; forward?(): void }
 
 /** The page's head on a phone, for a page's own buttons: before its name, and after the arrows at its right end. */
 export interface PageHeadSlots { start: HTMLElement; end: HTMLElement }

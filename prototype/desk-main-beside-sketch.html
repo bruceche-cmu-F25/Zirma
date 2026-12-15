@@ -1,0 +1,450 @@
+<!doctype html>
+<!--
+  Zirma: a goal's desk, A against 「一主一旁」 (2026-12-14), a sketch for docs/design/workbench.md.
+  After E1 of §16.18 he asked: 「你觉得这个tab的设计是好设计吗？我们的工作台到底应该如何设计？」. The answer was that tabs
+  are a browser's way (many things, unrelated, kept by the user) and a desk for one long-term thing wants another: what
+  is being worked on in the middle, one thing beside it, nothing to tidy. He asked to see the two side by side:
+  「画草图对比」. So both go through one real stretch of work from the same desk, step by step:
+    A           §16.18 as approved: a tab is a whole view; two side by side are one tab with both names.
+    一主一旁     no tabs. The middle is the page worked on and at most one thing beside it. Four rules:
+                  1. a page pressed in the side comes to the middle; what was beside it last time comes back with it,
+                     else what is beside stays;
+                  2. a link pressed in a page, or a question asked under it, goes beside;
+                  3. 收起 puts away what is beside (a talk folded: what was beside before the question comes back);
+                  4. ‹ › go back and forth between what was in view.
+                The side is the one list: the folder's pages, links and talks; the top bar says what is in view.
+  He picked 「一主一旁」 the same day; written up as workbench.md §16.19.
+  On each step the next press is ringed, and the bar under the sketch counts what both ways took so far. A sketch:
+  nothing is stored, no model is called, no site is loaded (the web pages are drawn). Names and sites are made up.
+  No moves, no phone, Chinese only. ?shot hides the bar; #A-3 or #M-3 picks the way and the step.
+-->
+<html lang="zh-CN" data-scheme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zirma：工作台，A 和一主一旁（草图）</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="tokens.css">
+<style>
+:root { --strip: 118px; --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Noto Sans CJK SC", sans-serif; --mono: "SFMono-Regular", ui-monospace, Consolas, monospace; --nav: 224px; }
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: .9375rem/1.6 var(--sans); overflow: hidden; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; border: 0; background: none; padding: 0; text-align: inherit; }
+svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.app { height: calc(100vh - var(--strip)); display: grid; grid-template-columns: var(--nav) minmax(0, 1fr); grid-template-rows: 52px minmax(0, 1fr); grid-template-areas: "top top" "nav page"; }
+.app[data-nav="closed"] { grid-template-columns: 0 minmax(0, 1fr); }
+
+/* ── The top bar ── */
+.top { grid-area: top; display: flex; align-items: stretch; min-width: 0; background: var(--paper); border-bottom: 1px solid var(--line-soft); }
+.lead { flex: none; width: var(--nav); display: flex; align-items: center; gap: 8px; padding: 0 8px 0 12px; border-right: 1px solid var(--line-soft); }
+.app[data-nav="closed"] .lead { width: auto; border-right: 0; }
+.icon-btn { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 8px; color: var(--copy); }
+.modes { margin-left: auto; display: flex; gap: 2px; padding: 3px; border-radius: 10px; background: var(--wash); }
+.app[data-nav="closed"] .modes { margin-left: 4px; }
+.modes button { width: 30px; height: 28px; display: grid; place-items: center; border-radius: 7px; color: var(--muted); }
+.modes button[aria-pressed="true"] { background: var(--raise); color: var(--ink); box-shadow: 0 1px 2px oklch(0 0 0 / .08); }
+.main { flex: 1; min-width: 0; display: flex; align-items: stretch; gap: 4px; padding: 0 12px 0 10px; }
+.arrows { flex: none; display: flex; align-items: center; }
+.arrows .icon-btn { width: 28px; color: var(--muted); }
+.who-chip { flex: none; align-self: center; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px 0 6px; font-size: .8125rem; font-weight: 650; }
+.who-chip svg { width: 16px; height: 16px; color: var(--k-solid); }
+.gear { align-self: center; margin-left: auto; }
+/* 一主一旁: the bar says what is in view, the one in use in ink. */
+.title { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding-left: 6px; }
+.title .tt { min-width: 0; display: inline-flex; align-items: center; gap: 7px; color: var(--muted); font-size: .9375rem; font-weight: 500; white-space: nowrap; }
+.title .tt > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.title .tt[data-use] { color: var(--ink); font-weight: 650; }
+.title .tt svg { width: 16px; height: 16px; }
+.title .sep { flex: none; width: 1px; height: 16px; background: var(--line); }
+/* A and C: tabs, a folder's tab in shape. */
+.tabs { flex: 1; min-width: 0; display: flex; align-items: flex-end; gap: 4px; margin: 0; padding: 0 0 0 8px; list-style: none; }
+.tab { position: relative; flex: 0 1 auto; min-width: 96px; max-width: 190px; height: 34px; display: flex; align-items: center; gap: 7px; padding: 0 12px; border-radius: 9px 9px 0 0; background: var(--wash); color: var(--muted); font-size: .8125rem; white-space: nowrap; cursor: pointer; }
+.tab > span, .tab .h > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.tab svg { width: 15px; height: 15px; }
+.tab[data-kind="talk"] > svg, .tab .h[data-kind="talk"] > svg { color: var(--alf); }
+.tab[data-up] { z-index: 1; height: 41px; margin-bottom: -1px; border-radius: 10px 10px 0 0; background: var(--bg); color: var(--copy); font-weight: 500; }
+.tab[data-use], .tab .h[data-use] { color: var(--ink); font-weight: 650; }
+.tab[data-up]::before, .tab[data-up]::after { content: ""; position: absolute; bottom: 0; width: 10px; height: 10px; pointer-events: none; }
+.tab[data-up]::before { left: -10px; background: radial-gradient(circle at 0 0, transparent 9.5px, var(--bg) 10px); }
+.tab[data-up]::after { right: -10px; background: radial-gradient(circle at 100% 0, transparent 9.5px, var(--bg) 10px); }
+/* A: a pair is one tab with two names. */
+.tab.pair { min-width: 150px; max-width: 360px; gap: 0; padding: 0 4px; }
+.tab.pair .h { flex: 1 1 auto; min-width: 0; height: 100%; display: flex; align-items: center; gap: 6px; padding: 0 8px; color: var(--muted); }
+.tab.pair .h + .h { position: relative; }
+.tab.pair .h + .h::before { content: ""; position: absolute; left: 0; top: 50%; width: 1px; height: 14px; margin-top: -7px; background: var(--line); }
+.tab .mk { flex: none; display: grid; place-items: center; width: 18px; height: 18px; margin-left: -2px; color: var(--muted); }
+.tab .mk svg { width: 14px; height: 14px; }
+
+/* ── The side ── */
+.nav { grid-area: nav; min-width: 0; display: flex; flex-direction: column; background: var(--paper); border-right: 1px solid var(--line-soft); overflow: hidden; }
+.app[data-nav="closed"] .nav { visibility: hidden; }
+.nav-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 10px 8px 8px; }
+.back { display: flex; align-items: center; gap: 4px; height: 26px; padding: 0 6px; color: var(--muted); font-size: .8125rem; }
+.back svg { width: 14px; height: 14px; }
+.who { display: flex; align-items: center; gap: 8px; padding: 6px 8px 10px; font-size: 1.0625rem; font-weight: 650; }
+.who svg { color: var(--k-solid); width: 19px; height: 19px; }
+.find { display: flex; align-items: center; gap: 6px; margin: 0 0 6px; }
+.find label { flex: 1; display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 10px; border-radius: 9px; background: var(--wash); color: var(--muted); font-size: .875rem; }
+.find label svg { width: 16px; height: 16px; }
+.places { display: flex; flex-direction: column; gap: 2px; margin-bottom: 8px; }
+.sec { margin-top: 10px; }
+.sec-head { display: flex; align-items: center; height: 26px; padding: 0 8px; color: var(--muted); font-size: .75rem; }
+.row { display: flex; align-items: center; gap: 9px; min-height: 32px; padding: 0 8px; border-radius: 8px; color: var(--copy); font-size: .875rem; }
+.row svg { width: 16px; height: 16px; color: var(--muted); }
+.row > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row[data-on] { background: var(--wash); color: var(--ink); font-weight: 600; }
+.row[data-on] svg { color: var(--ink); }
+.row[data-kind="talk"] svg { color: var(--alf); }
+.row .n { margin-left: auto; flex: none; color: var(--muted); font-size: .75rem; font-weight: 400; }
+.row[data-view]:not([data-on]) { color: var(--ink); }
+.row[data-view]:not([data-on]) svg { color: var(--copy); }
+
+/* ── The middle: no cards; a page is the paper ── */
+.page { grid-area: page; min-width: 0; min-height: 0; display: flex; background: var(--bg); }
+.half { position: relative; flex: var(--w, 1) 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--bg); }
+.page[data-n="2"] .half[data-use] { background: var(--raise); }
+.seam { position: relative; flex: none; width: 1px; background: var(--line); }
+.seam i { position: absolute; top: 50%; left: -2px; width: 5px; height: 32px; margin-top: -16px; border-radius: 3px; background: color-mix(in oklab, var(--muted) 40%, var(--bg)); }
+.scroll { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
+.doc { max-width: 720px; margin: 0 auto; padding: 44px 40px 24px; }
+.page[data-n="2"] .doc { padding: 36px 32px 20px; }
+.doc h1 { margin: 0 0 16px; font-size: 1.75rem; line-height: 1.25; font-weight: 700; letter-spacing: -.01em; }
+.doc h2 { margin: 22px 0 6px; font-size: 1.0625rem; font-weight: 650; }
+.doc p, .doc li { margin: 0 0 10px; color: var(--copy); }
+.doc ul { margin: 0 0 12px; padding-left: 1.2em; }
+.doc pre { margin: 6px 0 14px; padding: 12px 14px; border-radius: 10px; background: var(--wash); font: .8125rem/1.6 var(--mono); color: var(--copy); white-space: pre; overflow: auto; }
+.doc code { font: .875em var(--mono); }
+.chip { display: inline-block; margin: 0 0 14px; padding: 1px 9px; border-radius: 999px; background: color-mix(in oklab, var(--warm) 30%, transparent); color: var(--copy); font-size: .75rem; }
+.tools { position: absolute; top: 10px; right: 12px; z-index: 1; display: flex; gap: 2px; }
+.tools .icon-btn { width: 28px; height: 28px; color: var(--muted); }
+.tools .icon-btn svg { width: 16px; height: 16px; }
+/* The ask line, at the foot of the one in use. */
+.ask { flex: none; padding: 8px 16px 14px; }
+.ask-in { max-width: 720px; margin: 0 auto; display: flex; align-items: center; gap: 4px; height: 46px; padding: 0 6px 0 12px; border: 1px solid var(--line); border-radius: 23px; background: var(--raise); box-shadow: 0 1px 2px oklch(0 0 0 / .05); color: var(--muted); font-size: .9375rem; }
+.ask-in .cube { color: var(--alf); margin-right: 6px; }
+.ask-in > span { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ask-in .icon-btn { width: 32px; height: 32px; color: var(--muted); }
+.ask-in .go { border-radius: 50%; background: var(--wash); }
+/* A web page: its own bar. */
+.web-bar { flex: none; display: flex; align-items: center; gap: 2px; height: 46px; padding: 0 8px; border-bottom: 1px solid var(--line-soft); }
+.web-bar .icon-btn { width: 30px; height: 30px; color: var(--muted); }
+.web-bar .at { flex: 1; min-width: 0; height: 30px; display: flex; align-items: center; padding: 0 12px; margin: 0 4px; border-radius: 8px; background: var(--wash); color: var(--copy); font-size: .8125rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.web-doc { background: #fff; color: #1f2328; }
+[data-scheme="dark"] .web-doc { background: #fff; }
+.web-doc .doc h1 { color: #1f2328; font-size: 1.5rem; }
+.web-doc .doc p, .web-doc .doc li { color: #3d444d; }
+.web-doc .doc pre { background: #f3f4f6; color: #1f2328; }
+/* A talk. */
+.talk-head { flex: none; display: flex; align-items: center; gap: 8px; height: 52px; padding: 0 8px 0 16px; border-bottom: 1px solid var(--line-soft); }
+.talk-head > svg { width: 16px; height: 16px; color: var(--alf); }
+.talk-head .t { min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+.talk-head .t b { font-size: .875rem; font-weight: 600; }
+.talk-head .t small { color: var(--muted); font-size: .75rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.talk-head .acts { margin-left: auto; display: flex; align-items: center; gap: 2px; }
+.talk-head .keep { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 8px; border-radius: 8px; color: var(--alf); font-size: .8125rem; white-space: nowrap; }
+.talk-head .keep svg { width: 15px; height: 15px; }
+.talk-head .icon-btn { width: 30px; height: 30px; color: var(--muted); }
+.talk-head .icon-btn svg { width: 16px; height: 16px; }
+.talk-body { max-width: 720px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; padding: 20px 24px 12px; color: var(--copy); }
+.talk-body p { margin: 0; }
+.q { align-self: flex-end; max-width: 85%; padding: 7px 13px; border-radius: 14px; background: var(--wash); color: var(--ink); }
+/* A page's own pieces drawn here: links, a list to tick, an empty page. */
+.doc a { color: var(--alf); text-decoration: underline; text-decoration-color: color-mix(in oklab, var(--alf) 35%, transparent); text-underline-offset: 3px; }
+.todo { list-style: none; padding-left: 0 !important; }
+.todo li { display: flex; align-items: flex-start; gap: 10px; }
+.todo li::before { content: ""; flex: none; width: 16px; height: 16px; margin-top: 4px; border: 1.5px solid color-mix(in oklab, var(--muted) 60%, transparent); border-radius: 50%; }
+.todo li.done::before { border-color: var(--alf); background: var(--alf); box-shadow: inset 0 0 0 3px var(--bg); }
+.todo li.done, .todo li.done a { color: var(--muted); text-decoration: line-through; }
+.ph { color: var(--muted) !important; }
+.row .n { font-size: .6875rem; }
+
+/* Where the next press goes, and where a drag lets go. */
+.mark { position: fixed; z-index: 40; pointer-events: none; border: 2px solid var(--alf); border-radius: 10px; box-shadow: 0 0 0 5px color-mix(in oklab, var(--alf) 16%, transparent); }
+.mark b { position: absolute; top: -12px; right: -10px; height: 22px; padding: 0 8px; display: grid; place-items: center; border-radius: 11px; background: var(--alf); color: #fff; font-size: .75rem; font-weight: 650; white-space: nowrap; }
+.drop { position: fixed; z-index: 39; pointer-events: none; display: grid; place-items: center; border: 2px dashed var(--alf); border-radius: 12px; background: color-mix(in oklab, var(--alf) 7%, transparent); color: var(--alf); font-size: .875rem; font-weight: 600; }
+
+/* ── The strip under the sketch: the way, the step, what it took ── */
+.play { height: var(--strip); display: flex; flex-direction: column; gap: 6px; padding: 9px 14px; background: oklch(.2 0 0); color: #fff; font-size: .8125rem; overflow: hidden; }
+.play .line { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.play b { color: oklch(1 0 0 / .5); font-weight: 500; padding: 0 4px; }
+.play button { padding: 3px 10px; border-radius: 7px; color: oklch(1 0 0 / .72); white-space: nowrap; }
+.play button[aria-pressed="true"] { background: oklch(1 0 0 / .2); color: #fff; }
+.play button:disabled { opacity: .3; cursor: default; }
+.play .at { min-width: 44px; text-align: center; color: #fff; font-variant-numeric: tabular-nums; }
+.play .gap { width: 14px; }
+.play .next { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #fff; font-weight: 600; }
+.play .note { color: oklch(1 0 0 / .78); }
+.play .sum { color: oklch(1 0 0 / .62); font-variant-numeric: tabular-nums; }
+.play .sum em { font-style: normal; color: #fff; }
+html[data-shot] { --strip: 0px; }
+html[data-shot] .play { display: none; }
+</style>
+</head>
+<body>
+<div class="app" id="app"></div>
+<div class="play" id="play"></div>
+<script>
+const ICON = {
+  side: '<rect x="3" y="4" width="14" height="12" rx="2"/><path d="M8 4v12"/>',
+  layers: '<path d="M10 3 3 7l7 4 7-4-7-4z"/><path d="m3 11 7 4 7-4"/>',
+  code: '<path d="m7 6-4 4 4 4M13 6l4 4-4 4M11 4 9 16"/>',
+  scope: '<path d="m4 12 9-6 2 3-9 6z"/><path d="M13 6l2-1.5 2 3L15 9"/><path d="M8.5 13.5 7 18M9.5 13 12 18"/>',
+  back: '<path d="m12 5-5 5 5 5"/>', fwd: '<path d="m8 5 5 5-5 5"/>',
+  gear: '<circle cx="10" cy="10" r="2.4"/><path d="M10 2.8v2M10 15.2v2M2.8 10h2M15.2 10h2M4.9 4.9l1.4 1.4M13.7 13.7l1.4 1.4M4.9 15.1l1.4-1.4M13.7 6.3l1.4-1.4"/>',
+  page: '<path d="M5.5 3.5h5.5l3.5 3.5v9.5h-9zM11 3.5V7h3.5M7.5 10.5h5M7.5 13.5h5"/>',
+  globe: '<path d="M10 17a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM3 10h14M10 3c2.2 2 3.2 4.3 3.2 7s-1 5-3.2 7c-2.2-2-3.2-4.3-3.2-7s1-5 3.2-7"/>',
+  gauge: '<path d="M3.5 14a6.5 6.5 0 1 1 13 0"/><path d="m10 14 3.2-4.2"/><circle cx="10" cy="14" r=".9"/>',
+  desk: '<path d="M3 8h14M4.5 8v8M15.5 8v8"/><path d="M6 8V5.5a1 1 0 0 1 1-1h3.5v3.5M11.5 8V4.5H13a1 1 0 0 1 1 1V8"/>',
+  again: '<path d="M15.5 10a5.5 5.5 0 1 1-1.6-3.9"/><path d="M15.5 3.5v3h-3"/>',
+  out: '<path d="M11 4h5v5M16 4l-7 7"/><path d="M14 12v4H4V6h4"/>',
+  plus: '<path d="M10 4v12M4 10h12"/>',
+  mic: '<rect x="7.5" y="3" width="5" height="9" rx="2.5"/><path d="M5 10a5 5 0 0 0 10 0M10 15v2.5"/>',
+  arrow: '<path d="M4 10h12M11 5l5 5-5 5"/>',
+  folder: '<path d="M3 6.5V15a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8a1 1 0 0 0-1-1h-6L8.5 5H4a1 1 0 0 0-1 1.5z"/>',
+  search: '<circle cx="9" cy="9" r="5"/><path d="m13 13 3.5 3.5"/>',
+  dots: '<circle cx="5" cy="10" r=".9"/><circle cx="10" cy="10" r=".9"/><circle cx="15" cy="10" r=".9"/>',
+  eye: '<path d="M2.5 10s2.8-5 7.5-5 7.5 5 7.5 5-2.8 5-7.5 5-7.5-5-7.5-5z"/><circle cx="10" cy="10" r="2.2"/>',
+  cube: '<path d="M10 2.5 16.5 6v8L10 17.5 3.5 14V6z"/><path d="M10 2.5V10m0 0 6.5-4M10 10l-6.5-4M10 10v7.5"/>',
+  keep: '<path d="M5.5 3.5h5.5l3.5 3.5v9.5h-9zM11 3.5V7h3.5"/><path d="M10 9.5v5M7.5 12h5"/>',
+  chat: '<path d="M4 5.5h12v7.5H9l-3.5 3v-3H4z"/>',
+  fold: '<path d="M5 4.5h10M10 15.5V8M6.5 11.5 10 8l3.5 3.5"/>',
+  split: '<rect x="3" y="4.5" width="14" height="11" rx="1.6"/><path d="M10 4.5v11"/>',
+};
+const ic = (name, cls = "") => `<svg viewBox="0 0 20 20" aria-hidden="true"${cls ? ` class="${cls}"` : ""}>${ICON[name]}</svg>`;
+const THINGS = {
+  lru: { kind: "page", name: "LRU 题解" }, list: { kind: "page", name: "题目表" }, plan: { kind: "page", name: "计划" },
+  note2: { kind: "page", name: "两数之和" }, world: { kind: "page", name: "世界观" }, goal: { kind: "page", name: "目标" },
+  web: { kind: "web", name: "146. LRU 缓存", url: "problems.example.com/146-lru-cache" },
+  two: { kind: "web", name: "1. 两数之和", url: "problems.example.com/1-two-sum" },
+  evict: { kind: "web", name: "缓存淘汰策略" }, mdn: { kind: "web", name: "MDN: Map" },
+  talk: { kind: "talk", name: "get(2) 为什么是 -1" },
+};
+const iconOf = (id) => ({ page: "page", web: "globe", talk: "chat" })[THINGS[id].kind];
+
+// What is out after each step. A: the tabs (a view is one thing or a pair), which one is up, the one in use.
+// 一主一旁: what is in the middle, left then right, and the one in use.
+const LATER = [["lru", "web"], ["talk"], ["plan"], ["list"], ["note2", "two"]];
+const STATES = {
+  A: [
+    { tabs: [["lru", "web"], ["plan"]], at: 0, use: "lru" },
+    { tabs: [["lru", "talk"], ["web"], ["plan"]], at: 0, use: "talk" },
+    { tabs: [["lru", "web"], ["talk"], ["plan"]], at: 0, use: "lru" },
+    { tabs: [["lru", "web"], ["talk"], ["plan"], ["list"]], at: 3, use: "list" },
+    { tabs: [["lru", "web"], ["talk"], ["plan"], ["list", "two"]], at: 3, use: "list" },
+    { tabs: [["lru", "web"], ["talk"], ["plan"], ["list", "two"], ["note2"]], at: 4, use: "note2" },
+    { tabs: LATER, at: 4, use: "note2" },
+    { tabs: LATER, at: 2, use: "plan" },
+    { tabs: LATER, at: 0, use: "lru" },
+  ],
+  M: [
+    { view: ["lru", "web"], use: "lru" },
+    { view: ["lru", "talk"], use: "talk" },
+    { view: ["lru", "web"], use: "lru" },
+    { view: ["list", "web"], use: "list" },
+    { view: ["list", "two"], use: "list" },
+    { view: ["note2", "two"], use: "note2" },
+    { view: ["note2", "two"], use: "note2" },
+    { view: ["plan", "two"], use: "plan" },
+    { view: ["lru", "web"], use: "lru" },
+  ],
+};
+// From one step to the next: what is done, where (the ring and its word), what it took, and what came of it.
+const STEPS = [
+  { say: "在「LRU 题解」下面问 Zirma：get(2) 为什么是 -1",
+    A: { hit: ["ask", "问"], n: { ask: 1 }, note: "对话和题解成一对，146 被换下来，自己一个标签" },
+    M: { hit: ["ask", "问"], n: { ask: 1 }, note: "对话到旁边" } },
+  { say: "看完回答，把对话收起",
+    A: { hit: ["fold", "点"], n: { click: 1 }, note: "回到题解和 146 那一对，对话自己一个标签" },
+    M: { hit: ["fold", "点"], n: { click: 1 }, note: "旁边回到 146" } },
+  { say: "去做下一道：侧栏点「题目表」",
+    A: { hit: ["row:list", "点"], n: { click: 1 }, note: "题目表自己一个标签、一个画面" },
+    M: { hit: ["row:list", "点"], n: { click: 1 }, note: "题目表到中间，旁边的 146 留着" } },
+  { say: "点题目表里的「1. 两数之和」",
+    A: { hit: ["link:two", "点"], n: { click: 1 }, note: "题目和题目表成一对" },
+    M: { hit: ["link:two", "点"], n: { click: 1 }, note: "题目换到旁边" } },
+  { say: "新建一页「两数之和」写题解",
+    A: { hit: ["new", "点 + 打字"], n: { click: 1, type: 1 }, note: "新页自己一个标签，题目不在旁边" },
+    M: { hit: ["new", "点 + 打字"], n: { click: 1, type: 1 }, note: "新页到中间，题目还在旁边" } },
+  { say: "让题目在题解旁边",
+    A: { hit: ["name:two", "拖"], drop: true, n: { drag: 1 }, note: "把「1. 两数之和」从题目表那一对里拖出来，放到页面右边" },
+    M: { n: {}, note: "题目已经在旁边，这一步不用做" } },
+  { say: "回「计划」，把「做完 146」打勾",
+    A: { hit: ["tab:plan", "点"], n: { click: 2 }, note: "点计划的标签，再打勾" },
+    M: { hit: ["row:plan", "点"], n: { click: 2 }, note: "侧栏点计划，再打勾；旁边的题目留着" } },
+  { say: "回头再看一眼 LRU 题解和 146",
+    A: { hit: ["tab:lru", "点"], n: { click: 1 }, note: "点那一对的标签" },
+    M: { hit: ["row:lru", "点"], n: { click: 1 }, note: "侧栏点 LRU 题解，上次在它旁边的 146 一起回来" } },
+];
+const WAYS = { A: "A 一个标签一个画面", M: "一主一旁，没有标签（选了）" };
+const LAST = STEPS.length;
+
+let way = "A", step = 0;
+const made = () => step >= 5, ticked = () => step >= 7;
+
+/** What one way took up to a step: from the overview's 「接着做」 on (one press), and the tabs left in the bar. */
+function took(w, upTo) {
+  const sum = { click: 1, ask: 0, type: 0, drag: 0 };
+  for (const one of STEPS.slice(0, upTo)) for (const [k, v] of Object.entries(one[w].n)) sum[k] += v;
+  sum.tabs = w === "A" ? STATES.A[upTo].tabs.length : 0;
+  return sum;
+}
+const said = (s) => `点 <em>${s.click}</em> 下 · 问 <em>${s.ask}</em> 次 · 打字 <em>${s.type}</em> 次 · 拖 <em>${s.drag}</em> 次 · ${s.tabs ? `顶上 <em>${s.tabs}</em> 个标签` : "顶上没有标签"}`;
+
+function topBar(p) {
+  const lead = `<div class="lead"><button class="icon-btn">${ic("side")}</button><div class="modes"><button>${ic("layers")}</button><button>${ic("code")}</button><button aria-pressed="true">${ic("scope")}</button></div></div>`;
+  const arrows = `<div class="arrows"><button class="icon-btn" data-k="back">${ic("back")}</button><button class="icon-btn">${ic("fwd")}</button></div>`;
+  let mid;
+  if (way === "M") {
+    mid = `<div class="title">${p.view.map((id) => `<span class="tt"${id === p.use ? " data-use" : ""}>${ic(iconOf(id))}<span>${THINGS[id].name}</span></span>`).join('<i class="sep"></i>')}</div>`;
+  } else {
+    const tab = (ids, at) => {
+      const up = at === p.at ? " data-up" : "";
+      if (ids.length === 1) { const id = ids[0]; return `<li class="tab" data-k="tab:${id}" data-kind="${THINGS[id].kind}"${up}${up && id === p.use ? " data-use" : ""}>${ic(iconOf(id))}<span>${THINGS[id].name}</span></li>`; }
+      return `<li class="tab pair" data-k="tab:${ids[0]}"${up}>${ids.map((id) => `<span class="h" data-k="name:${id}" data-kind="${THINGS[id].kind}"${up && id === p.use ? " data-use" : ""}>${ic(iconOf(id))}<span>${THINGS[id].name}</span></span>`).join("")}</li>`;
+    };
+    mid = `<ul class="tabs">${p.tabs.map(tab).join("")}</ul>`;
+  }
+  return `<header class="top">${lead}<div class="main">${arrows}${mid}<button class="icon-btn gear">${ic("gear")}</button></div></header>`;
+}
+
+function sideBar(p) {
+  const view = way === "A" ? p.tabs[p.at] : p.view;
+  const row = (id) => {
+    const on = id === p.use ? " data-on" : view.includes(id) ? " data-view" : "";
+    const tag = way === "M" && view[1] === id ? '<span class="n">旁边</span>' : "";
+    return `<div class="row" data-k="row:${id}" data-kind="${THINGS[id].kind}"${on}>${ic(iconOf(id))}<span>${THINGS[id].name}</span>${tag}</div>`;
+  };
+  const pages = ["lru", "list", "plan", "world", "goal", ...(made() ? ["note2"] : [])];
+  const count = way === "A" ? `<span class="n">${p.tabs.flat().length}</span>` : "";
+  let lists = `<div class="sec"><div class="sec-head">页面</div>${pages.map(row).join("")}</div>`;
+  if (way === "M") {
+    const links = ["web", ...(step >= 4 ? ["two"] : []), "evict", "mdn"];
+    lists += `<div class="sec"><div class="sec-head">链接</div>${links.map(row).join("")}</div>`;
+    if (step >= 1) lists += `<div class="sec"><div class="sec-head">对话</div>${row("talk")}</div>`;
+  }
+  return `<nav class="nav"><div class="nav-scroll">
+    <div class="back">${ic("back")}<span>全部</span></div>
+    <div class="who">${ic("folder")}<span>面试</span></div>
+    <div class="find"><label>${ic("search")}<span>搜索或新建</span></label><button class="icon-btn" data-k="new">${ic("plus")}</button></div>
+    <div class="places"><div class="row">${ic("gauge")}<span>概览</span></div><div class="row" data-on>${ic("desk")}<span>工作台</span>${count}</div></div>
+    ${lists}
+  </div></nav>`;
+}
+
+const askBar = (hint, eye) => `<div class="ask"><div class="ask-in" data-k="ask">${ic("cube", "cube")}<span>${hint}</span>${eye ? `<button class="icon-btn">${ic("eye")}</button>` : ""}<button class="icon-btn">${ic("plus")}</button><button class="icon-btn">${ic("mic")}</button><button class="icon-btn go">${ic("arrow")}</button></div></div>`;
+
+const DOCS = {
+  lru: () => `<h1>LRU 题解</h1><p>用一个哈希表加一条双向链表：表里按键找到节点，链表按最近用过的顺序排。</p>
+    <h2>get</h2><p>找到就把节点挪到链表头，返回值；找不到返回 -1。</p>
+    <h2>put</h2><p>已有就更新并挪到头；没有就新建放在头。满了先删链表尾，记得把它从表里也删掉。</p>
+    <pre>class LRUCache:
+    def __init__(self, cap):
+        self.cap = cap
+        self.map = {}</pre>`,
+  list: () => `<h1>题目表</h1><p>按类型刷，做完一道划掉。</p>
+    <h2>哈希 / 链表</h2><ul class="todo"><li class="done"><a>146. LRU 缓存</a></li><li><a data-k="link:two">1. 两数之和</a></li><li><a>3. 无重复字符的最长子串</a></li></ul>
+    <h2>堆</h2><ul class="todo"><li><a>215. 数组中的第 K 个最大元素</a></li><li><a>23. 合并 K 个升序链表</a></li></ul>`,
+  plan: () => `<h1>计划</h1><p>三月前把常见题型过一遍，每周一次模拟面试。</p>
+    <h2>这周</h2><ul class="todo"><li${ticked() ? ' class="done"' : ""}>做完 146，补上 put 的淘汰</li><li>复习堆和优先队列</li><li>约一次模拟面试</li></ul>`,
+  note2: () => `<h1>两数之和</h1><p class="ph">写点什么…</p>`,
+  web: () => `<h1>146. LRU 缓存</h1><span class="chip">中等</span>
+    <p>设计一个满足 LRU（最近最少使用）约束的数据结构。实现 <code>LRUCache</code> 类：</p>
+    <ul><li><code>get(key)</code> 键存在就返回值，否则返回 -1</li><li><code>put(key, value)</code> 键存在就改值；不存在就插入，超过容量时逐出最久未使用的键。</li></ul>
+    <pre>输入 ["LRUCache","put","put","get","put","get"]
+     [[2],[1,1],[2,2],[1],[3,3],[2]]
+输出 [null,null,null,1,null,-1]</pre>`,
+  two: () => `<h1>1. 两数之和</h1><span class="chip">简单</span>
+    <p>给定一个整数数组 <code>nums</code> 和一个目标值 <code>target</code>，在数组中找出和为目标值的那两个整数，返回它们的下标。</p>
+    <pre>输入 nums = [2,7,11,15], target = 9
+输出 [0,1]</pre><p>你能想出一个 O(n) 的做法吗？</p>`,
+};
+
+function half(id, p, w) {
+  const t = THINGS[id], use = id === p.use;
+  let inner;
+  if (t.kind === "web") {
+    inner = `<div class="web-bar"><button class="icon-btn">${ic("back")}</button><span class="at">${t.url}</span><button class="icon-btn">${ic("again")}</button><button class="icon-btn">${ic("out")}</button></div>
+      <div class="scroll web-doc"><div class="doc">${DOCS[id]()}</div></div>${use ? askBar("问这个网页…", true) : ""}`;
+  } else if (t.kind === "talk") {
+    const fold = way === "A" ? "收进标签" : "收起";
+    inner = `<div class="talk-head">${ic("chat")}<div class="t"><b>和 Zirma 说</b><small>关于「LRU 题解」</small></div><div class="acts"><button class="keep">${ic("keep")}<span>记进笔记</span></button><button class="icon-btn" data-k="fold" title="${fold}">${ic("fold")}</button></div></div>
+      <div class="scroll"><div class="talk-body"><div class="q">例子里最后一次 get(2) 为什么是 -1？</div><p>容量是 2。get(1) 让 1 成了最近用过的，put(3,3) 时满了，就删掉最久没用的 2。所以最后 get(2) 找不到，返回 -1。</p></div></div>${use ? askBar("接着问…") : ""}`;
+  } else {
+    inner = `<div class="tools"><button class="icon-btn">${ic("dots")}</button></div><div class="scroll"><div class="doc">${DOCS[id]()}</div></div>${use ? askBar("问这一页…") : ""}`;
+  }
+  return `<section class="half" style="--w:${w}"${use ? " data-use" : ""}>${inner}</section>`;
+}
+
+function middle(p) {
+  const shown = way === "A" ? p.tabs[p.at] : p.view;
+  const webs = shown.filter((id) => THINGS[id].kind === "web").length;
+  const weights = shown.length === 2 && webs === 1 ? shown.map((id) => (THINGS[id].kind === "web" ? 3 : 2)) : shown.map(() => 1);
+  return `<main class="page" data-n="${shown.length}">${shown.map((id, at) => (at ? '<div class="seam"><i></i></div>' : "") + half(id, p, weights[at])).join("")}</main>`;
+}
+
+/** Rings the next press, and for a drag the place it lets go. */
+function ring() {
+  for (const old of document.querySelectorAll(".mark, .drop")) old.remove();
+  const next = STEPS[step]?.[way];
+  if (!next?.hit) return;
+  const [key, word] = next.hit;
+  const el = document.querySelector(`#app [data-k="${CSS.escape(key)}"]`);
+  if (!el) return;
+  const box = el.getBoundingClientRect();
+  const mark = document.createElement("div");
+  mark.className = "mark";
+  Object.assign(mark.style, { left: `${box.left - 4}px`, top: `${box.top - 4}px`, width: `${box.width + 8}px`, height: `${box.height + 8}px` });
+  mark.innerHTML = `<b>${word}</b>`;
+  document.body.append(mark);
+  if (next.drop) {
+    const page = document.querySelector("#app .page").getBoundingClientRect();
+    const drop = document.createElement("div");
+    drop.className = "drop";
+    Object.assign(drop.style, { left: `${page.right - page.width * 0.4}px`, top: `${page.top + 16}px`, width: `${page.width * 0.4 - 16}px`, height: `${page.height - 32}px` });
+    drop.textContent = "放到这里，和题解并排";
+    document.body.append(drop);
+  }
+}
+
+function draw() {
+  const p = STATES[way][step];
+  const app = document.getElementById("app");
+  app.dataset.dir = way;
+  app.dataset.nav = innerWidth < 900 ? "closed" : "open";
+  app.innerHTML = topBar(p) + sideBar(p) + middle(p);
+  const next = STEPS[step];
+  const say = next
+    ? `<span class="next">下一步：${next.say}</span><span class="note">　${way === "A" ? "A" : "一主一旁"}：${next[way].note}</span>`
+    : `<span class="next">走完了。</span><span class="note">　A：${said(took("A", LAST))}<br>　　　　　一主一旁：${said(took("M", LAST))}</span>`;
+  document.getElementById("play").innerHTML = `
+    <div class="line"><b>做法</b>${Object.entries(WAYS).map(([k, v]) => `<button data-way="${k}" aria-pressed="${k === way}">${v}</button>`).join("")}
+      <span class="gap"></span><b>步</b><button data-step="-1"${step ? "" : " disabled"}>‹</button><span class="at">${step} / ${LAST}</span><button data-step="1"${step < LAST ? "" : " disabled"}>›</button>
+      <span class="gap"></span><span class="sum">到这里：${said(took(way, step))}</span></div>
+    <div class="line">${say}</div>`;
+  history.replaceState(null, "", `${location.search}#${way}-${step}`);
+  requestAnimationFrame(ring);
+}
+
+document.getElementById("play").addEventListener("click", (event) => {
+  const button = event.target.closest("button");
+  if (!button || button.disabled) return;
+  if (button.dataset.way) way = button.dataset.way;
+  if (button.dataset.step) step = Math.min(LAST, Math.max(0, step + Number(button.dataset.step)));
+  draw();
+});
+addEventListener("keydown", (event) => {
+  if (event.key === "ArrowRight" && step < LAST) { step++; draw(); }
+  if (event.key === "ArrowLeft" && step > 0) { step--; draw(); }
+  if (event.key === "Tab") { event.preventDefault(); way = way === "A" ? "M" : "A"; draw(); }
+});
+const [w0, s0] = location.hash.slice(1).split("-");
+if (WAYS[w0]) way = w0;
+if (Number(s0) >= 0 && Number(s0) <= LAST) step = Number(s0);
+if (new URLSearchParams(location.search).has("shot")) document.documentElement.dataset.shot = "";
+addEventListener("resize", draw);
+draw();
+</script>
+</body>
+</html>

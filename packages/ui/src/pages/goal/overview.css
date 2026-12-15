@@ -96,8 +96,3 @@
 }
 /* 「N 段对话」 and the list it opens: newest first, each its first question and when it was last said in. */
 .ov-talks-btn svg { flex: none; width: 14px; height: 14px; color: var(--alf); }
-.ov-talks-menu { width: min(340px, calc(100cqi - 32px)); }
-.ov-talks-menu button { display: flex; align-items: center; gap: 12px; }
-.ov-talks-menu button > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ov-talks-menu button > small { flex: none; color: var(--muted); font-size: .75rem; }
-.ov-talks-menu button[aria-current] { color: var(--alf); }

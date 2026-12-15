@@ -206,11 +206,13 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
     (side) => current ? pageBeside(dockKeys, sidebarKeys, current.key, side) : null, goPage);
   const edgeTo = edge && pages.all.find((page) => page.key === edge.to);
 
+  // A page's own steps (a goal's desk: what its middle showed before) come before the pages before it (PageBar.steps).
+  const steps = frame.steps;
   const pageHistory = (
     <div className="page-history" role="group" aria-label={t("nav.history")}>
-      <button type="button" className="icon-btn" disabled={!route.canGoBack} onClick={route.goBack}
+      <button type="button" className="icon-btn" disabled={!steps?.back && !route.canGoBack} onClick={steps?.back ?? route.goBack}
         aria-label={t("nav.previousPage")} title={t("nav.previousPage")}><Icon name="back" /></button>
-      <button type="button" className="icon-btn" disabled={!route.canGoForward} onClick={route.goForward}
+      <button type="button" className="icon-btn" disabled={!steps?.forward && !route.canGoForward} onClick={steps?.forward ?? route.goForward}
         aria-label={t("nav.nextPage")} title={t("nav.nextPage")}><Icon name="forward" /></button>
     </div>
   );
