@@ -1291,6 +1291,8 @@ export const zh = {
   "links.pageSays": "页面自己的简介",
   "links.open": "打开",
   "links.remove": "删除",
+  "links.copy": "复制链接",
+  "links.state.of": "状态",
   "links.deleteNamed": "删除「{title}」",
   "links.deleteAsk": "删除「{title}」？",
   "links.folder.deleteHint": "文件夹里的网站会移回常去。",

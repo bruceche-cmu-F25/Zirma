@@ -57,7 +57,8 @@ for (const locale of ["en", "zh"]) {
     assert.doesNotMatch(await post.innerText(), /SampleShortCode|xhslink\.com/i);
     assert.doesNotMatch(await post.innerText(), w.login);
     await post.locator(".lr-open").click();
-    await opened.getByRole("button", { name: w.addTitle }).click();
+    await opened.locator(".lk-more-wrap > button").click();
+    await opened.getByRole("menuitem", { name: w.addTitle }).click();
     const titleField = opened.getByRole("textbox", { name: w.titleField });
     await titleField.fill("我的小红书笔记");
     await titleField.press("Enter");

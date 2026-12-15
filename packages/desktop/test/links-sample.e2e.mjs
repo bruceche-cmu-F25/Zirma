@@ -52,7 +52,8 @@ for (const locale of ["en", "zh"]) {
     const last = cards.last();
     const title = await last.locator(".lg-title").innerText();
     await last.locator(".lg-open").click();
-    await page.locator(".lk-popcard .lk-acts").getByRole("button", { name: w.del, exact: true }).click();
+    await page.locator(".lk-popcard .lk-more-wrap > button").click();
+    await page.locator(".lk-popcard .lk-acts").getByRole("menuitem", { name: w.del, exact: true }).click();
     await page.locator("dialog.lk-delete-dialog").getByRole("button", { name: w.del, exact: true }).click();
     await shelf.getByText(title, { exact: true }).waitFor({ state: "detached" });
     await page.reload();
