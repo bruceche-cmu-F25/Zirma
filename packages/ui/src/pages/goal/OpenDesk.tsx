@@ -1,52 +1,48 @@
-/** A long-term thing's folder, open (docs/design/workbench.md §16.5; D2, D3; §16.15, T1; §16.17, V1). At the left,
+/** A long-term thing's folder, open (docs/design/workbench.md §16.5; §16.17, V1; §16.19, 一主一旁). At the left,
  * the folder's side: whose folder it is, a row for each of its two places, its overview and its desk (the one shown
- * lit, the desk with how many things are out on it), and its pages (on the desk, the one in use lit). Beside it one
- * of the two places, each with its own address (modules.ts `thingPlace`):
+ * lit), its pages (the main lit, the page beside it saying 「旁边」), and under them the web pages and the
+ * conversations the desk has had. Beside it one of the two places, each with its own address (modules.ts `thingPlace`):
  *
  * - its overview (Overview.tsx), which opening the folder shows first: where the thing stands, what the desk was
  *   left with, and the components of its workbench page as cards;
- * - its desk, the folder opened: in the top bar a tab for each thing out (DeskTabs.tsx), shaped as a folder's, on the
- *   page's own colour (no folder colour, §16.17); there the middle, the whole width, which holds the work itself: one page, or two side by side,
- *   each in the notes' own editor (Notes' `part`), the seam between them dragged to share the width (split.ts,
- *   §16.16); with nothing in the middle, what is out is laid out there, each thing a small picture of itself.
+ * - its desk: in the top bar the names of what is in the middle (DeskTitle.tsx), and the middle, the whole width,
+ *   which holds the work itself: the page being worked on (the main), and at most one thing beside it, a web page,
+ *   another page or a conversation; each page in the notes' own editor (Notes' `part`), the seam between the two
+ *   dragged to share the width (split.ts, §16.16).
  *
- * Where a page goes is decided by where it was opened from (onDesk.ts): from the side or a tab it comes to the
- * middle, and the desk is shown; from the work itself (a link in a page, a card of the overview) it goes beside, and
- * the page being written does not move. A tab or a row of the side can be dragged onto either half. The page in use is the page's address, so the bar under the page
- * asks Zirma about that one; the rest of what is out is kept on this device and is there again the next time.
+ * Where a thing goes is onDesk.ts's to say: a page from the side is the main, and what stood beside it last time comes
+ * back with it; a link pressed in a page, a question asked under it, a link or a conversation from the side goes
+ * beside; 「收起」 puts away what is beside. The app's ‹ › go back through what the middle showed before leaving the
+ * page (PageBar.steps). The thing in use is the page's address, so the bar under it asks Zirma about that one; the
+ * rest is kept on this device and is there again the next time.
  *
- * A web page is one of the things out too (D4; WebSheet.tsx): in the Mac app a link pressed on a card opens beside
- * the work in the app's browser pane, and the middle holds one web page at most (onDesk.ts). A table comes
- * with its own cut (W4); a phone shows the folder as before, without a desk (§16.9).
+ * A web page is opened beside the work in the Mac app's browser pane (D4; WebSheet.tsx), and may have the whole middle
+ * for a while (「放大」); elsewhere it is a card with the way to the user's browser. A phone shows the folder as
+ * before, without a desk (§16.9).
  *
- * Zirma is asked from the sheet in use (§16.17 5; V2): the app's ask bar is at its foot (PageLine.placeAsk), saying
+ * Zirma is asked from the one in use (§16.17 5; V2): the app's ask bar is at its foot (PageLine.placeAsk), saying
  * what a question there is about, a web page's eye in it. A question is a conversation on the desk (TalkSheet.tsx): it
- * comes in beside the sheet it asked about, and the bar goes with it; 「收进标签」 puts it back into its tab and the
- * middle as it was (onDesk.ts `asked`, `folded`). Asked on the overview, the conversation opens at its right, and the
- * overview narrows; it does not go on the desk. */
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type ReactNode } from "react";
+ * comes beside, and the bar goes with it (onDesk.ts `asked`). Asked on the overview, the conversation opens at its
+ * right, and the overview narrows; it does not go on the desk. */
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { siteOf, type GoalSummary } from "@zirma/module-goals/types";
 import type { Conversation } from "@zirma/protocol";
-import type { NotePage, NotesSnapshot } from "@zirma/module-notes/types";
+import type { NotesSnapshot } from "@zirma/module-notes/types";
 import { t } from "../../i18n/index.ts";
 import { desktop } from "../../desktop.ts";
 import { deskItem, deskPage, type ThingPlace } from "../../modules.ts";
 import { Icon } from "../../shell/icons.tsx";
 import { dragHandle } from "../../shell/layout.ts";
 import type { PageBar } from "../../shell/page.ts";
-import { DRAG_PAGE } from "../../shell/pagePick.ts";
 import { Notes, notesShared, type NotesPart, type NotesShared } from "../note/Notes.tsx";
-import { hostOf } from "../note/widgets/where.ts";
-import { PageGlyph } from "../note/pageIcons.tsx";
-import { dayOf } from "../note/notesModel.ts";
 import { useWidgetWorld, WidgetWorldContext, type WidgetWorld } from "../note/widgets/world.ts";
 import { Overview, type OverviewHands } from "./Overview.tsx";
 import {
-  arrived, asked, browsed, folded, forgot, fromOverview, goesOnAt, inUse, isTalk, isWeb, keepDesk, laidOut, movedTo, readDesk, setAside, stillThere, talkOf, talkOn, toBeside,
-  toMiddle, toSide, turnTo, using, webAt, type OnDesk, type Sheet,
+  arrived, asked, back, browsed, forgot, forward, fromOverview, goesOnAt, inUse, isTalk, isWeb, keepDesk, movedTo, putAway, readDesk, remembered, setAside, stillThere, talkOf, talkOn,
+  talkThing, toBeside, toMain, turnTo, using, usingSheet, webAt, widened, type OnDesk, type Sheet,
 } from "./onDesk.ts";
-import { DeskTabs, DRAG_TALK, DRAG_WEB, dragThing, nameOf, talkTitle } from "./DeskTabs.tsx";
+import { DeskTitle, nameOf, talkTitle, ThingGlyph } from "./DeskTitle.tsx";
 import { TalkSheet, type DeskTalk, type KeepTalk } from "./TalkSheet.tsx";
 import { WebEye } from "./WebEye.tsx";
 import { WebSheet } from "./WebSheet.tsx";
@@ -54,8 +50,9 @@ import { keepShare, readShare, settle as settleShare, shareFor, STEP } from "./s
 import "./desk.css";
 
 const PAGE = "goal.home";
-/** At this width and under, the desk shows one thing of two at a time (desk.css `@container desk`). */
-const ONE_UNDER = 700;
+/** Under this width the desk shows one thing of two at a time, the one in use (§16.19 改成什么 8; desk.css
+ * `@container desk`). */
+const ONE_UNDER = 820;
 /** How long a sheet the desk opened with waits for its page to be listed, before it is taken for gone. */
 const UNSURE_MS = 5000;
 
@@ -80,7 +77,7 @@ export function OpenDesk({ thing, sentence, where, notes, covers, hidden, side, 
    * as it is on the notes' page. */
   hidden: ReadonlySet<string>;
   side: HTMLElement | null;
-  /** The top bar's part that is the page's, where the tabs go; null where there is no top bar. */
+  /** The top bar's part that is the page's, where the names of what is in the middle go; null where there is none. */
   bar: PageBar | null;
   go(page: string, item?: string): void;
   /** Above the side's search: the way out of the folder, and whose it is. The rows to its two places come under the search. */
@@ -94,7 +91,7 @@ export function OpenDesk({ thing, sentence, where, notes, covers, hidden, side, 
   setReads(next: string[]): void;
   /** What a conversation on the desk or the overview is drawn with. */
   talk: DeskTalk;
-  /** Every conversation, for the name of the desk's on its tab. */
+  /** Every conversation, for the names of the desk's. */
   conversations: readonly Conversation[] | undefined;
   forNotes: ForNotes;
 }) {
@@ -103,11 +100,11 @@ export function OpenDesk({ thing, sentence, where, notes, covers, hidden, side, 
   const over = !where.desk;
   const [shared] = useState(notesShared);
   const [desk, setDesk] = useState<OnDesk>(() => (over ? readDesk(thing.id) : arrived(readDesk(thing.id), named)));
-  // The address is where the page in use is said: when it changes (from elsewhere, or by a part of this desk), the
-  // desk follows it. The overview's address says nothing of the desk.
+  // The address is where the thing in use is said: when it changes (from elsewhere, or by a part of this desk), the
+  // desk follows it, and what it showed before is kept for ‹. The overview's address says nothing of the desk.
   const seen = over ? null : named;
   const [had, setHad] = useState<string | null>(seen);
-  if (had !== seen) { setHad(seen); if (!over) setDesk((was) => arrived(was, named)); }
+  if (had !== seen) { setHad(seen); if (!over) setDesk((was) => remembered(was, arrived(was, named))); }
   const now = useRef({ desk, named, over, thing: thing.id });
   now.current = { desk, named, over, thing: thing.id };
   // The words a link pointed at (its heading), for the sheet its page opens in: brought into view once, then let go.
@@ -131,32 +128,40 @@ export function OpenDesk({ thing, sentence, where, notes, covers, hidden, side, 
     watcher.observe(desk);
     return () => watcher.disconnect();
   }, []);
-  // While the desk is out the top bar is its: its tabs stand where the page's name was. Neither place is in the
-  // folder's colour (§16.17); the overview is a plain page of the app.
+  // While the desk is out the top bar is its: the names of what is in the middle stand where the page's name was.
+  // Neither place is in the folder's colour (§16.17); the overview is a plain page of the app.
   useEffect(() => {
     if (!bar || over) return;
     bar.hold(true);
     return () => bar.hold(false);
   }, [bar, over]);
 
-  /** A change to what is out: drawn at once, and the address made to say which page is now in use. `show`: the desk
-   * is to be seen, from the overview too (a page from the side, a link on a card); otherwise a change made while the
-   * overview shows (a page that left the notes) does not take it away. */
-  const apply = useCallback((change: Change, show = false) => {
-    const was = now.current, next = change(was.desk);
+  /** A change to what is in the middle: drawn at once, and the address made to say which thing is now in use. `show`:
+   * the desk is to be seen, from the overview too (a page from the side, a link on a card); otherwise a change made
+   * while the overview shows (a page that left the notes) does not take it away. `step`: the view it replaces is kept
+   * for ‹ (not for what the notes did by themselves). */
+  const apply = useCallback((change: Change, show = false, step = true) => {
+    const was = now.current, changed = change(was.desk), next = step ? remembered(was.desk, changed) : changed;
     if (next !== was.desk) { now.current = { ...was, desk: next }; setDesk(next); }
     if (was.over ? show : next !== was.desk && inUse(next) !== was.named) go(PAGE, deskItem(thing, inUse(next)));
   }, [go, thing]);
 
   useEffect(() => keepDesk(thing.id, desk), [thing.id, desk]);
+  // The app's ‹ › go back through what the middle showed, then on to the page before (§16.19 改成什么 2).
+  const stepBack = desk.past.length > 0, stepOn = desk.ahead.length > 0;
+  useEffect(() => {
+    if (!bar || over) return;
+    bar.steps({ back: stepBack ? () => apply(back) : undefined, forward: stepOn ? () => apply(forward) : undefined });
+    return () => bar.steps(null);
+  }, [bar, over, stepBack, stepOn, apply]);
 
-  // What is no longer in the notes leaves the desk. A slip goes at once. A sheet stays: it may hold words not saved
-  // yet, and says itself what happened to its page. Only the sheets this desk opened with (as it was left, or as the
-  // address named) are let go when their page is not there, and only after a moment: a page moved here a moment ago
-  // is named by the address before any list has it.
+  // What is no longer in the notes leaves the desk. A sheet stays: it may hold words not saved yet, and says itself
+  // what happened to its page. Only the sheets this desk opened with (as it was left, or as the address named) are let
+  // go when their page is not there, and only after a moment: a page moved here a moment ago is named by the address
+  // before any list has it.
   const pages = notes?.pages;
   const unsure = useRef<Set<number> | null>(null);
-  unsure.current ??= new Set(desk.mid.map((one) => one.key));
+  unsure.current ??= new Set([desk.main, desk.beside].filter((one) => !!one).map((one) => one!.key));
   const since = useRef(Date.now());
   const settle = useCallback(() => {
     if (!pages) return;
@@ -164,9 +169,9 @@ export function OpenDesk({ thing, sentence, where, notes, covers, hidden, side, 
     const there = (page: string) => pages.some((one) => one.id === page) && !covers.has(page);
     const late = Date.now() - since.current >= UNSURE_MS;
     apply((was) => {
-      for (const one of was.mid) if (there(one.page)) waiting.delete(one.key);
+      for (const one of [was.main, was.beside]) if (one && there(one.page)) waiting.delete(one.key);
       return stillThere(was, (page) => there(page) || Date.now() - (shared.known.get(page) ?? 0) < 5000, (one) => !waiting.has(one.key) || !late);
-    });
+    }, false, false);
   }, [pages, covers, shared, apply]);
   useEffect(settle, [settle]);
   const settleNow = useRef(settle);
@@ -177,30 +182,33 @@ export function OpenDesk({ thing, sentence, where, notes, covers, hidden, side, 
   const holds = useRef(new Map<number, () => Promise<void>>());
   const part = useMemo<NotesPart>(() => ({
     role: "side", shared,
-    desk: { use: over ? null : inUse(desk), beside: (page) => apply((was) => toBeside(was, page), true) },
+    desk: {
+      main: over ? null : desk.main?.page ?? null,
+      beside: over || !desk.main ? null : desk.beside?.page ?? null,
+      putBeside: (page) => apply((was) => toBeside(was, page), true),
+    },
     sheets: {
-      none: !desk.mid.length,
+      none: !desk.main && !desk.beside,
       flush: async () => { await Promise.all([...holds.current.values()].map((flush) => flush())); },
       moved: (from, to) => apply((was) => movedTo(was, from, to)),
     },
   }), [shared, desk, over, apply]);
-  /** What the side asks for: a page from the tree comes to the middle, and the desk is shown; with none named, the
-   * desk is spread out (on the desk: the overview is left as it is). */
+  /** What the side asks for: a page from the tree is the main, and the desk is shown (§16.19 3.1). None named leaves the
+   * middle as it is. */
   const sideGo = useCallback((page: string, item?: string) => {
     if (page !== "note.list") go(page, item);
-    else if (item) apply((was) => toMiddle(was, bare(item)), true);
-    else if (!now.current.over) apply(laidOut);
+    else if (item) apply((was) => toMain(was, bare(item)), true);
   }, [go, apply]);
 
-  /** Opened from the work: a link in a page, a card of the overview. It goes on the desk, beside what is in use; from
-   * the overview it is then the one in use (`fromOverview`). The thing's own cover is its overview. */
+  /** Opened from the work: a link in a page goes beside (§16.19 3.2), and the page being written stays in use; from a
+   * card of the overview a page is the main (`fromOverview`). The thing's own cover is its overview. */
   const openBeside = useCallback((page: string, words?: Words) => {
     const id = bare(page);
     if (covers.has(id)) { if (id.startsWith(`${thing.folder}/`)) go(PAGE, thing.id); else go("note.list", id); return; }
     setFlash(words ? { page: id, words } : null);
     apply((was) => (now.current.over ? fromOverview : toBeside)(was, id), true);
   }, [apply, covers, go, thing.folder, thing.id]);
-  /** A link pressed on a card, where the app's browser pane is: its page opens on the desk beside the work, where the
+  /** A link pressed on a card or in a page, where the app's browser pane is: its page opens beside the work, where the
    * link leads (not where it was browsed to before). Elsewhere the link goes to the user's browser. */
   const openWeb = useCallback((url: string, name?: string) => {
     if (!desktop?.browser || !isWeb(url)) return false;
@@ -210,26 +218,16 @@ export function OpenDesk({ thing, sentence, where, notes, covers, hidden, side, 
   const outer = useWidgetWorld();
   const world = useMemo<WidgetWorld>(() => ({ ...outer, open: (page) => openBeside(page), openWeb }), [outer, openBeside, openWeb]);
 
-  // A page dragged over the middle (a slip, a row of the side): the half it is over takes it.
-  const [target, setTarget] = useState<0 | 1 | null>(null);
-  const takes = (event: DragEvent<HTMLElement>) => [DRAG_PAGE, DRAG_WEB, DRAG_TALK].some((kind) => event.dataTransfer.types.includes(kind));
-  const half = (event: DragEvent<HTMLElement>): 0 | 1 => {
-    // With two sheets, each half is a sheet, wherever the seam stands.
-    const seam = event.currentTarget.querySelector(":scope > .dk-seam")?.getBoundingClientRect();
-    const box = event.currentTarget.getBoundingClientRect();
-    return event.clientX < (seam ? seam.left + seam.width / 2 : box.left + box.width / 2) ? 0 : 1;
-  };
-
   const titles = useMemo(() => new Map((pages ?? []).map((one) => [one.id, one] as const)), [pages]);
-  const two = desk.mid.length === 2;
-  // How the two share the middle: as the seam was left, or as their kinds give it.
-  const kind = (at: number) => (isWeb(desk.mid[at]?.page ?? "") ? "web" as const : "page" as const);
-  const given = shareFor(kind(0), kind(1));
+  // Side by side, unless the web page beside has the whole middle (「放大」): the main is then kept out of sight.
+  const two = !!desk.main && !!desk.beside && !desk.wide;
+  // How the two share the middle: as the seam was left, or as their kinds give it (a web page beside a page the more).
+  const given = shareFor("page", desk.beside && isWeb(desk.beside.page) ? "web" : "page");
   const [dragged, setDragged] = useState<number | null>(null);
   const split = dragged ?? share ?? given;
   // Each sheet stays where it is in the document whichever side it stands on (its side is its `order`, 0 or 2, the
   // seam's 1 between): changing sides moves nothing, so no page loses its place or its cursor.
-  const inOrder = useMemo(() => [...desk.mid].sort((a, b) => a.key - b.key), [desk.mid]);
+  const inOrder = useMemo(() => [desk.main, desk.beside].filter((one): one is Sheet => !!one).sort((a, b) => a.key - b.key), [desk.main, desk.beside]);
 
   const toDesk = useCallback(() => go(PAGE, deskItem(thing, inUse(now.current.desk))), [go, thing]);
 
@@ -246,17 +244,26 @@ export function OpenDesk({ thing, sentence, where, notes, covers, hidden, side, 
     : used === null ? undefined : t(isTalk(used) ? "ask.hint.more" : isWeb(used) ? "ask.hint.web" : "ask.hint.page");
   const site = used !== null && isWeb(used) && desktop?.browser ? siteOf(webAt(desk, used)) : null;
   const sees = !!site && !!reads?.includes(site);
-  const eye = useMemo(() => (site && reads
-    ? <WebEye site={site} open={sees} set={(open) => setReads(open ? [...reads.filter((one) => one !== site), site] : reads.filter((one) => one !== site))} />
-    : undefined), [site, sees, reads, setReads]);
+  // The eye goes to the ask bar, and the bar taking something new draws the app, this desk with it, again: so the eye
+  // is new only when the site or whether Zirma reads it is. Made with the goal's `reads` and `setReads`, which come
+  // anew as the app is drawn, it kept the desk drawing itself without end, until the Mac app's page ran out of memory.
+  const readsNow = useRef({ reads, setReads });
+  readsNow.current = { reads, setReads };
+  const known = reads !== null;
+  const eye = useMemo(() => (site && known
+    ? <WebEye site={site} open={sees} set={(open) => {
+      const { reads: kept, setReads: keep } = readsNow.current;
+      if (kept) keep(open ? [...kept.filter((one) => one !== site), site] : kept.filter((one) => one !== site));
+    }} />
+    : undefined), [site, sees, known]);
   const slot = over && !overTalk ? null : askSlot;
   const placeAsk = line?.placeAsk;
   useEffect(() => placeAsk?.({ slot, hint, extra: eye }), [placeAsk, slot, hint, eye]);
   const holdTalks = line?.holdTalks;
   const goesOn = over ? overTalk : goesOnAt(desk);
-  // Only a conversation in sight is held, so its answers come with no card: folded into its tab, or the half of the
-  // middle not shown on a narrow desk, its answers come as they would elsewhere.
-  const inSight = !over && desk.mid.some((one, at) => isTalk(one.page) && (width > ONE_UNDER || at === desk.use));
+  // Only a conversation in sight is held, so its answers come with no card: put away, or the half of the middle not
+  // shown on a narrow desk, its answers come as they would elsewhere.
+  const inSight = !over && !!desk.beside && isTalk(desk.beside.page) && (width >= ONE_UNDER || desk.use === "beside");
   const holding = over ? overTalk : inSight ? talkOn(desk)?.id ?? null : null;
   // An answer to where a question went comes after it was sent: by then the user may have left this desk.
   const gone = useRef(false);
@@ -280,18 +287,38 @@ export function OpenDesk({ thing, sentence, where, notes, covers, hidden, side, 
     const read = about && !isWeb(about) && !isTalk(about) && titles.has(about) ? [about] : coverId ? [coverId] : [];
     return library && read.length ? { library, pages: yours, reads: read, name: about && !isWeb(about) ? titleOf(about) : thing.name, parent: thing.folder } : null;
   };
-  /** Under the side's search, above the folder's pages: its two places, the one shown lit. The desk says how many
-   * things are out on it. Where the side is a drawer, it folds away as it goes. */
+  /** Under the side's search, above the folder's pages: its two places, the one shown lit. Where the side is a drawer,
+   * it folds away as it goes. */
   const places = ({ tuck }: { tuck(): void }) => (
     <nav className="gl-places" aria-label={t("ov.places")}>
       <button type="button" className="gl-place" aria-current={over ? "page" : undefined} onClick={() => { tuck(); if (!over) go(PAGE, thing.id); }}>
         <Icon name="gauge" /><span>{t("ov.place.over")}</span>
       </button>
       <button type="button" className="gl-place" aria-current={over ? undefined : "page"} onClick={() => { tuck(); if (over) toDesk(); }}>
-        <Icon name="desk" /><span>{t("ov.place.desk")}</span>{desk.row.length > 0 && <small>{desk.row.length}</small>}
+        <Icon name="desk" /><span>{t("ov.place.desk")}</span>
       </button>
     </nav>
   );
+
+  /** Under the folder's pages: the web pages and the conversations the desk has had, newest first; the one beside the
+   * main says 「旁边」, one alone in the middle is lit. A press puts it beside, in use (§16.19 改成什么 4). */
+  const after = ({ tuck }: { tuck(): void }) => {
+    if (over || (!desk.links.length && !desk.talks.length)) return null;
+    const row = (thing: string) => {
+      const at = desk.beside?.page === thing, by = at && !!desk.main;
+      return (
+        <div key={thing} className="nt-node dk-side-row" data-current={(at && !desk.main) || undefined} data-talk={isTalk(thing) || undefined}><span className="nt-tw-space" />
+          <button type="button" className="nt-node-main" title={isWeb(thing) ? webAt(desk, thing) : undefined} onClick={() => { tuck(); apply((was) => toBeside(was, thing, true), true); }}>
+            <ThingGlyph thing={thing} known={undefined} /><span className="nt-name">{titleOf(thing)}</span>{by && <small className="nt-by">{t("desk.by")}</small>}
+          </button>
+        </div>
+      );
+    };
+    return <>
+      {desk.links.length > 0 && <><div className="nt-label">{t("desk.links")}</div>{desk.links.map(row)}</>}
+      {desk.talks.length > 0 && <><div className="nt-label">{t("desk.talks")}</div>{desk.talks.map((id) => row(talkThing(id)))}</>}
+    </>;
+  };
 
   const talks = line?.talks;
   const home = ({ showPages, status }: { showPages(): void; status: ReactNode }): ReactNode => (over
@@ -311,62 +338,45 @@ export function OpenDesk({ thing, sentence, where, notes, covers, hidden, side, 
     : <WidgetWorldContext value={world}>
       <div className="dk" ref={sized}>
         {bar && createPortal(
-          <DeskTabs desk={desk} titles={titles} cramped={width <= ONE_UNDER} apply={apply} talkName={talkName}
+          <DeskTitle desk={desk} titles={titles} talkName={talkName} onUse={(half) => apply((was) => using(was, half))} onPutAway={() => apply(putAway)}
             // With the side folded away, whose desk this is stands first, and is the way to its pages (§16.5).
             lead={!side && <button type="button" className="dk-chip" onClick={showPages} aria-label={t("notes.pages")} title={t("notes.pages")}><Icon name="folder" /><b>{thing.name}</b></button>} />,
           bar.host,
         )}
         {status}
         <div className="dk-body">
-          <section className="dk-mid" aria-label={t("desk.middle")} data-n={desk.mid.length} data-sizing={dragged !== null || undefined}
-            style={two ? { "--share": split } as CSSProperties : undefined}
-            onDragOverCapture={(event) => {
-              if (!takes(event)) return;
-              event.preventDefault();
-              event.stopPropagation();
-              event.dataTransfer.dropEffect = "move";
-              const at = half(event);
-              if (at !== target) setTarget(at);
-            }}
-            onDragLeave={(event) => { if (target !== null && !event.currentTarget.contains(event.relatedTarget as Node | null)) setTarget(null); }}
-            onDropCapture={(event) => {
-              if (!takes(event)) return;
-              event.preventDefault();
-              event.stopPropagation();
-              const page = event.dataTransfer.getData(DRAG_PAGE) || event.dataTransfer.getData(DRAG_WEB) || event.dataTransfer.getData(DRAG_TALK), at = half(event);
-              setTarget(null);
-              if (page && !covers.has(page)) apply((was) => toSide(was, page, at));
-            }}>
-            {desk.mid.length
+          <section className="dk-mid" aria-label={t("desk.middle")} data-n={two ? 2 : inOrder.length ? 1 : 0} data-wide={desk.wide || undefined} data-sizing={dragged !== null || undefined}
+            style={two ? { "--share": split } as CSSProperties : undefined}>
+            {inOrder.length
               ? inOrder.map((one) => {
-                const at = desk.mid.indexOf(one), active = at === desk.use;
+                const at = one === desk.main ? 0 : 1, active = inUse(desk) === one.page && !(at === 0 && desk.wide);
                 const foot = active ? setAskSlot : undefined;
+                const onUse = () => apply((was) => usingSheet(was, one.key));
                 if (isWeb(one.page)) {
                   const thingUrl = one.page;
                   return (
-                    <WebSheet key={one.key} url={webAt(desk, thingUrl)} title={desk.web?.[thingUrl]?.title ?? ""} at={at} two={two} active={active} foot={foot}
-                      onUse={() => apply((was) => using(was, one.key))} onBrowsed={(url, title) => apply((was) => browsed(was, thingUrl, url, title))} />
+                    <WebSheet key={one.key} url={webAt(desk, thingUrl)} title={desk.web?.[thingUrl]?.title ?? ""} at={at} two={two} active={active} foot={foot} onUse={onUse}
+                      onBrowsed={(url, title) => apply((was) => browsed(was, thingUrl, url, title), false, false)}
+                      wide={desk.main && width >= ONE_UNDER ? { on: desk.wide, set: (on) => apply((was) => widened(was, on)) } : undefined} />
                   );
                 }
                 const conversation = talkOf(one.page);
                 if (conversation) {
-                  const about = desk.talk?.about || null;
+                  const about = desk.talk?.id === conversation ? desk.talk.about || null : null;
                   return (
                     <TalkSheet key={one.key} id={conversation} about={about ? titleOf(about) : ""} kind="desk" foot={foot} talk={talk} line={line} keep={keepOf(about)}
-                      sheet={{ at, two, active, onUse: () => apply((was) => using(was, one.key)) }}
-                      end={<button type="button" className="nt-ib" onClick={() => apply(folded)} aria-label={t("desk.talk.fold")} title={t("desk.talk.fold")}><Icon name="tuck" /></button>} />
+                      sheet={{ at, two, active, onUse }} end={null} />
                   );
                 }
                 return (
-                  <DeskSheet key={one.key} sheet={one} at={at} two={two} active={active} foot={foot} thing={thing} notes={notes} covers={covers} hidden={hidden} shared={shared} flash={flash}
+                  <DeskSheet key={one.key} sheet={one} at={at} two={two} active={active} hidden={at === 0 && desk.wide} foot={foot} thing={thing} notes={notes} covers={covers} hiddenPages={hidden} shared={shared} flash={flash}
                     item={one.page === named ? (where.page ? `${thing.folder}/${where.page}` : where.note ?? one.page) : one.page}
                     go={go} apply={apply} beside={openBeside} holds={holds.current} forNotes={forNotes} />
                 );
               })
-              : <Spread row={desk.row} titles={titles} web={desk.web} talkName={talkName} onOpen={(page) => apply((was) => toMiddle(was, page))} />}
+              : <div className="dk-spread"><p className="dk-spread-none">{t("desk.spread.none")}</p></div>}
             {two && <Seam share={split} given={given} onMove={setDragged}
               onSet={(at) => { setDragged(null); setShare(at); keepShare(thing.id, at); }} />}
-            {target !== null && <div className="dk-drop" data-side={target} aria-hidden="true" />}
           </section>
         </div>
       </div>
@@ -374,7 +384,7 @@ export function OpenDesk({ thing, sentence, where, notes, covers, hidden, side, 
 
   return (
     <Notes snapshot={notes} item={null} go={sideGo} side={side} covers={covers}
-      scope={{ root: thing.folder, name: thing.name, head, under: places, home }} part={part} {...forNotes} />
+      scope={{ root: thing.folder, name: thing.name, head, under: places, after, home }} part={part} {...forNotes} />
   );
 }
 
@@ -411,71 +421,20 @@ function Seam({ share, given, onMove, onSet }: { share: number; given: number; o
   );
 }
 
-/** With nothing in the middle, what is out on the desk is laid out there (§16.5 「工作台」): each thing a small picture
- * of itself, its name, its first words and when it was last changed. A press brings it to the middle; it can be
- * dragged onto either half, as its tab can. With nothing out, the desk says how a page comes to it. */
-function Spread({ row, titles, web, talkName, onOpen }: {
-  row: readonly string[]; titles: ReadonlyMap<string, NotePage>; web: OnDesk["web"];
-  /** A conversation's name: its first question. */
-  talkName(id: string): string;
-  onOpen(page: string): void;
-}) {
-  if (!row.length) return <div className="dk-spread"><p className="dk-spread-none">{t("desk.spread.none")}</p></div>;
-  return (
-    <div className="dk-spread">
-      <ul className="dk-laid" aria-label={t("desk.out")}>
-        {row.map((page) => {
-          const conversation = talkOf(page);
-          if (conversation) {
-            const name = talkName(conversation);
-            return (
-              <li key={page}>
-                <button type="button" className="dk-mini" data-talk onClick={() => onOpen(page)} draggable title={name} onDragStart={(event) => dragThing(event, page)}>
-                  <span className="dk-mini-face"><b>{name}</b><span>{t("desk.talk")}</span></span>
-                  <span className="dk-mini-name"><Icon name="chat" /><span>{name}</span></span>
-                </button>
-              </li>
-            );
-          }
-          if (isWeb(page)) {
-            const at = web?.[page], title = at?.title || hostOf(page);
-            return (
-              <li key={page}>
-                <button type="button" className="dk-mini" data-web onClick={() => onOpen(page)} draggable title={at?.url ?? page} onDragStart={(event) => dragThing(event, page)}>
-                  <span className="dk-mini-face"><b>{title}</b><span>{hostOf(at?.url ?? page)}</span></span>
-                  <span className="dk-mini-name"><Icon name="globe" /><span>{title}</span></span>
-                </button>
-              </li>
-            );
-          }
-          const known = titles.get(page);
-          const title = known?.title ?? page.slice(page.lastIndexOf("/") + 1);
-          return (
-            <li key={page}>
-              <button type="button" className="dk-mini" onClick={() => onOpen(page)} draggable title={title} onDragStart={(event) => dragThing(event, page)}>
-                <span className="dk-mini-face"><b>{title}</b>{known?.first && <span>{known.first}</span>}</span>
-                <span className="dk-mini-name"><PageGlyph name={known?.icon} size={13} /><span>{title}</span>{known && <small>{dayOf(known.mtime).at}</small>}</span>
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-    </div>
-  );
-}
-
 /** A sheet in the middle: a page of the notes in the notes' own editor, with everything a page has. A press or a
  * key inside it makes it the one in use. A page of the folder is shown as the folder's (its path starts there, a new
  * page under it is made there); a page from outside it, as the notes show it. */
-function DeskSheet({ sheet, at, two, active, foot, item, thing, notes, covers, hidden, shared, flash, go, apply, beside, holds, forNotes }: {
+function DeskSheet({ sheet, at, two, active, hidden, foot, item, thing, notes, covers, hiddenPages, shared, flash, go, apply, beside, holds, forNotes }: {
   sheet: Sheet;
-  /** Which side it stands on: 0 the left, or alone; 1 the right. */
+  /** Which side it stands on: 0 the left (the main), or alone; 1 the right. */
   at: number; two: boolean; active: boolean;
+  /** Out of sight while the web page beside has the whole middle (「放大」): still there, its words and place kept. */
+  hidden: boolean;
   /** In use: where the ask bar goes, at its foot. */
   foot?: (place: HTMLDivElement | null) => void;
   /** The page it shows, as the address names it when this is the one in use (it may point at a to-do on the page). */
   item: string;
-  thing: GoalSummary; notes: NotesSnapshot | undefined; covers: ReadonlySet<string>; hidden: ReadonlySet<string>; shared: NotesShared;
+  thing: GoalSummary; notes: NotesSnapshot | undefined; covers: ReadonlySet<string>; hiddenPages: ReadonlySet<string>; shared: NotesShared;
   flash: { page: string; words: Words } | null;
   go(page: string, item?: string): void;
   apply(change: Change): void;
@@ -491,15 +450,15 @@ function DeskSheet({ sheet, at, two, active, foot, item, thing, notes, covers, h
     else if (to) apply((was) => turnTo(was, key, bare(to)));
     else apply((was) => setAside(was, key));
   }, [go, apply, key]);
-  const use = useCallback(() => apply((was) => using(was, key)), [apply, key]);
+  const use = useCallback(() => apply((was) => usingSheet(was, key)), [apply, key]);
   const hold = useCallback((flush: () => Promise<void>) => { holds.set(key, flush); return () => { if (holds.get(key) === flush) holds.delete(key); }; }, [holds, key]);
   const part = useMemo<NotesPart>(() => ({ role: "sheet", shared, active, beside, flash, hold }), [shared, active, beside, flash, hold]);
   const inside = sheet.page.startsWith(`${thing.folder}/`);
   const scope = useMemo(() => (inside ? { root: thing.folder, name: thing.name, head: null, home: null } : undefined), [inside, thing.folder, thing.name]);
   return (
-    <div className="dk-sheet" data-use={active || undefined} data-side={two ? (at ? "right" : "left") : undefined} style={{ order: at * 2 } as CSSProperties}
+    <div className="dk-sheet" data-use={active || undefined} data-side={two ? (at ? "right" : "left") : undefined} data-hidden={hidden || undefined} style={{ order: at * 2 } as CSSProperties}
       onPointerDownCapture={use} onFocusCapture={use}>
-      <Notes snapshot={notes} item={item} go={sheetGo} side={null} covers={covers} hidden={inside ? undefined : hidden} scope={scope} part={part} {...forNotes} />
+      <Notes snapshot={notes} item={item} go={sheetGo} side={null} covers={covers} hidden={inside ? undefined : hiddenPages} scope={scope} part={part} {...forNotes} />
       <div className="dk-ask" ref={foot} />
     </div>
   );

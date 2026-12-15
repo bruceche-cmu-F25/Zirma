@@ -1,6 +1,6 @@
 /** A web page in the middle of a goal's desk (docs/design/workbench.md §16.4 网页; dev-terminal-browser.md §5; D4).
  * In the Mac app it is the app's browser pane, laid over the place this keeps for it, with a bar over it: back, the
- * address, reload and 「在浏览器里打开」. Without the pane (another device, an older app) it is a card: the page's name,
+ * address, reload, 「放大」 (beside a page: it has the whole middle for a while, §16.19 先按建议定的 3) and 「在浏览器里打开」. Without the pane (another device, an older app) it is a card: the page's name,
  * its address and 「在浏览器里打开」. In use, the ask bar is at its foot (§16.17 5).
  *
  * The pane is the window's one, which the development session uses too, so this puts its own address in it when it
@@ -17,7 +17,7 @@ import { hostOf } from "../note/widgets/where.ts";
 /** The same address however it was written (a slash at the end of a site, the case of its host). */
 const sameUrl = (a: string, b: string) => { try { return new URL(a).href === new URL(b).href; } catch { return a === b; } };
 
-export function WebSheet({ url, title, at, two, active, foot, onUse, onBrowsed }: {
+export function WebSheet({ url, title, at, two, active, foot, wide, onUse, onBrowsed }: {
   /** Where the page is now: where it was browsed to, else where it was taken out. */
   url: string;
   /** Its title as last seen, or the name it was taken out with. */
@@ -26,6 +26,8 @@ export function WebSheet({ url, title, at, two, active, foot, onUse, onBrowsed }
   at: number; two: boolean; active: boolean;
   /** In use: where the ask bar goes, at its foot. */
   foot?: (place: HTMLDivElement | null) => void;
+  /** Beside a page: whether it has the whole middle, and the way to give it that or give the page its half back. */
+  wide?: { on: boolean; set(on: boolean): void };
   onUse(): void;
   onBrowsed(url: string, title: string): void;
 }) {
@@ -67,10 +69,11 @@ export function WebSheet({ url, title, at, two, active, foot, onUse, onBrowsed }
   }, [bridge]);
   useBrowserPlace(bridge, place);
   // Another page of the web in this sheet, or the same one opened again from a link: it goes in, unless the pane is
-  // there already (it got there by browsing).
+  // there already (it got there by browsing) and not on its way elsewhere. Until it arrives, what the pane says of the
+  // address it was sent to before is not this page's.
   useEffect(() => {
     if (!editing.current) setDraft(url);
-    if (bridge && pane.current !== undefined && !sameUrl(pane.current, url)) loadRef.current(url);
+    if (bridge && pane.current !== undefined && !sameUrl(going.current?.to ?? pane.current, url)) loadRef.current(url);
   }, [bridge, url]);
 
   const go = (event: FormEvent) => {
@@ -95,6 +98,7 @@ export function WebSheet({ url, title, at, two, active, foot, onUse, onBrowsed }
             <button type="button" className="nt-ib" disabled={!state?.url} onClick={() => bridge.reload()} aria-label={t("browser.reload")} title={t("browser.reload")}><Icon name="again" /></button>
           </>
           : <span className="dk-web-name"><Icon name="globe" /><b>{shownTitle}</b></span>}
+        {wide && <button type="button" className="nt-ib" aria-pressed={wide.on} onClick={() => wide.set(!wide.on)} aria-label={t(wide.on ? "desk.web.narrow" : "desk.web.wide")} title={t(wide.on ? "desk.web.narrow" : "desk.web.wide")}><Icon name={wide.on ? "narrow" : "wide"} /></button>}
         <a className="nt-ib" href={open} target="_blank" rel="noopener noreferrer" aria-label={t("desk.web.out")} title={t("desk.web.out")}><Icon name="out" /></a>
       </div>
       {bridge && state?.error && <p className="problem small dk-web-note" role="alert">{t("browser.failed", { error: state.error })}</p>}

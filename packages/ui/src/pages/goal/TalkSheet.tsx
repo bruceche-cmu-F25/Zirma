@@ -37,7 +37,7 @@ export function TalkSheet({ id, about, kind, sheet, foot, talk, line, keep, end 
   line: PageLine | undefined;
   /** Where it is saved by 「记进笔记」; null while there is nowhere (no page to read with it). */
   keep: KeepTalk | null;
-  /** The way out, at the head's right. */
+  /** The way out, at the head's right; none on the desk, where 「收起」 is the top bar's (DeskTitle.tsx). */
   end: ReactNode;
 }) {
   const notes = useNotesAddresses();

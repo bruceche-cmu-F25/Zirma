@@ -9,6 +9,7 @@ import type { CoreEvent, Proposal, Run } from "@zirma/protocol";
 import type { BatchState, HistoryEntry, NoteOp, NotePage, NotesSnapshot, PageDetail, PageMark, Suggestion, TidyStart, TidyState, UndoBatchAnswer } from "@zirma/module-notes/types";
 import { useClient } from "../../client.tsx";
 import { jumpToTalks } from "../../shell/pageTalks.ts";
+import { TalksMenu } from "../../shell/TalksMenu.tsx";
 import type { PageHeadSlots } from "../../shell/page.ts";
 import { useTurnPointed } from "../../shell/turnHover.ts";
 import { useNotesAddresses } from "./addresses.ts";
@@ -82,6 +83,8 @@ export interface NotesScope {
   /** Under the search, above the tree: on a desk the rows to the folder's overview and its desk (workbench.md
    * §16.17). Handed what only the side can do. */
   under?(side: HeadHands): ReactNode;
+  /** Under the tree: on a desk the web pages and conversations it has had (workbench.md §16.19 改成什么 4). */
+  after?(side: HeadHands): ReactNode;
 }
 
 /** What the side hands the folder's head drawn in it. */
@@ -846,7 +849,7 @@ export function Notes({ snapshot, item: asked, go, side, head, todos, hidden, co
   };
   const sideParts = (
     <NotesSide pages={inLists} yours={yours} kept={kept} at={at} open={open} marked={marked} fresh={keptNews?.page ?? null} deleted={scope ? 0 : snapshot?.deleted ?? 0}
-      scope={scope && { root: scope.root, head: scope.head, under: scope.under?.({ tuck: () => setDrawer(false) }) }} desk={deskSide?.desk}
+      scope={scope && { root: scope.root, head: scope.head, under: scope.under?.({ tuck: () => setDrawer(false) }), after: scope.after?.({ tuck: () => setDrawer(false) }) }} desk={deskSide?.desk}
       connect={{
         bar: connect.bar, chosen: connect.chosen, choosing: connect.choosing, choose: line ? connect.choose : undefined,
         // 「和 Zirma 一起看」 on a right-clicked page: the pages being chosen with it, or it alone.
@@ -928,7 +931,10 @@ export function Notes({ snapshot, item: asked, go, side, head, todos, hidden, co
     </div>
   );
   const saving = at && <span className="nt-status" aria-live="polite">{save.kind === "saving" ? t("notes.saving") : ""}</span>;
-  const jump = talks && <button type="button" className="nt-jump" onClick={jumpToTalks}>{t("notes.talks.jump", { n: talks.list.length })}<Icon name="down" /></button>;
+  // On a desk the page has no foot of talks (workbench.md §16.18 4): 「N 段对话」 opens their list where it is.
+  const jump = talks && (asSheet
+    ? <TalksMenu talks={talks} what={t("notes.talks")} className="nt-jump">{t("notes.talks.jump", { n: talks.list.length })}<Icon name="down" /></TalksMenu>
+    : <button type="button" className="nt-jump" onClick={jumpToTalks}>{t("notes.talks.jump", { n: talks.list.length })}<Icon name="down" /></button>);
   const pageMenu = at && <PageMenu menu={menu} setMenu={setMenu} page={page} detail={detail} yours={yours} historyOpen={history.open} things={scope || thing ? undefined : things}
     order={kids.length > 1 ? { value: order, options: orders, set: (value) => setPageOrder(value as PageOrder) } : undefined} acts={{
     newSub: () => { if (page) void newPage(page.id); },
@@ -1097,7 +1103,8 @@ export function Notes({ snapshot, item: asked, go, side, head, todos, hidden, co
               </div>
               {startsHere && <StartPage starters={starters} bring={(input) => { touched.current.add(detail.id); line!.bring(input); }} onLinks={savedLinks ? () => setLinkPick("here") : undefined} />}
               </>}
-              <PageFoot previous={previous} next={next} talks={talks} mentions={detail.mentions} onOpen={(id) => void openPage(id)} />
+              {/* On a desk the side and the tabs say what is beside a page, and 「N 段对话」 lists its talks (§16.18 4). */}
+              <PageFoot previous={asSheet ? null : previous} next={asSheet ? null : next} talks={asSheet ? null : talks} mentions={detail.mentions} onOpen={(id) => void openPage(id)} />
               </div>
             </div>
           )}

@@ -22,13 +22,16 @@ export interface TreeDrag {
   end(): void;
 }
 
-/** A long-term thing's desk, as its side shows it (docs/design/workbench.md §16.15): the row of the page in use is
- * lit, and every other row has the way to put its page beside that one. Where the rest are is the tabs' to say. */
+/** A long-term thing's desk, as its side shows it (docs/design/workbench.md §16.19 改成什么 4): the row of the page
+ * being worked on (the main) is lit, the row of the page beside it says 「旁边」, and every other row has the way to put
+ * its page beside the main. */
 export interface SideDesk {
-  /** The page in use, if it is one of the notes' (not a web page, not nothing). */
-  use: string | null;
-  /** 「放在旁边」: the page goes next to what is in use, which stays where it is. */
-  beside(page: string): void;
+  /** The main, the page being worked on; null with none. */
+  main: string | null;
+  /** The thing beside the main, when there is one. */
+  beside: string | null;
+  /** 「放在旁边」: the page goes beside the main, which stays where it is. */
+  putBeside(page: string): void;
 }
 
 /** How long a finger rests on a row before its menu opens, as a right-click does: a phone's browser fires no right-click
@@ -68,7 +71,8 @@ function Tree({ pages, under, depth, at, open, marked, fresh, chosen, choosing, 
       return y < 0.28 ? "before" : y > 0.72 && !(kids && expanded) ? "after" : "inside";
     };
     const dropping = drag?.over?.id === page.id ? drag.over.where : undefined;
-    const current = desk ? desk.use === page.id : at === page.id;
+    const current = desk ? desk.main === page.id : at === page.id;
+    const by = !!desk && desk.beside === page.id;
     return (
       <div key={page.id} role="treeitem" aria-expanded={kids ? expanded : undefined} aria-selected={current}>
         <div className="nt-node" style={{ "--d": depth } as React.CSSProperties} data-current={current || undefined} data-chosen={chosen?.has(page.id) || undefined}
@@ -117,8 +121,9 @@ function Tree({ pages, under, depth, at, open, marked, fresh, chosen, choosing, 
             <span className="nt-name">{page.title}</span>
             {marked?.has(page.id) ? <span className="nt-dot" aria-label={t("notes.sug.label")} />
               : fresh === page.id && <span className="nt-dot" aria-label={t("notes.kept.changed")} />}
+            {by && <small className="nt-by">{t("desk.by")}</small>}
           </button>
-          {desk && !current && !choosing && page.file && <button type="button" className="nt-add nt-beside" onClick={() => desk.beside(page.id)} aria-label={t("desk.beside")} title={t("desk.beside")}><Icon name="panel" /></button>}
+          {desk && !current && !by && !choosing && page.file && <button type="button" className="nt-add nt-beside" onClick={() => desk.putBeside(page.id)} aria-label={t("desk.beside")} title={t("desk.beside")}><Icon name="panel" /></button>}
           {onAdd && <button type="button" className="nt-add" onClick={() => onAdd(page.id)} aria-label={t("notes.newSub")} title={t("notes.newSub")}><Icon name="plus" /></button>}
         </div>
         {kids && expanded && <div role="group"><Tree pages={pages} under={page.id} depth={depth + 1} at={at} open={open} marked={marked} fresh={fresh} chosen={chosen} choosing={choosing} onOpen={onOpen} onChoose={onChoose} onToggle={onToggle} onAdd={onAdd} onMenu={onMenu} drag={drag} desk={desk} /></div>}
@@ -164,8 +169,8 @@ function TreeMenu({ at, pages, go, onClose }: { at: { x: number; y: number }; pa
 
 export function NotesSide({ pages, yours, kept, at, open, marked, fresh, deleted, scope, desk, connect, drag, onOpen, onNew, onToggle, onDeleted, onLinks }: {
   pages: NotePage[]; yours: NotePage[]; kept: NotePage[]; at: string | null; open: ReadonlySet<string>; marked: ReadonlySet<string>;
-  /** One folder's side: `head` above the search, `under` below it, then the tree from `root`. */
-  scope?: { root: string; head: ReactNode; under?: ReactNode };
+  /** One folder's side: `head` above the search, `under` below it, then the tree from `root`, and `after` under that. */
+  scope?: { root: string; head: ReactNode; under?: ReactNode; after?: ReactNode };
   /** The folder's desk (Notes' `part`, the side): the page in use is lit. */
   desk?: SideDesk;
   fresh: string | null;
@@ -205,7 +210,7 @@ export function NotesSide({ pages, yours, kept, at, open, marked, fresh, deleted
       {typed ? <div className="nt-found" role="group" aria-label={t("notes.find")}>
         {found.map((one) => {
           const above = pathOf(one.id);
-          return <div key={one.id} className="nt-node" data-current={(desk ? desk.use === one.id : one.id === at) || undefined}><span className="nt-tw-space" />
+          return <div key={one.id} className="nt-node" data-current={(desk ? desk.main === one.id : one.id === at) || undefined}><span className="nt-tw-space" />
             <button type="button" className="nt-node-main" onClick={() => { setFind(""); onOpen(one.id); }}><PageGlyph name={one.icon} />
               <span className="nt-name">{one.title}</span>{above.length > 0 && <span className="nt-found-path">{above.join(" / ")}</span>}</button></div>;
         })}
@@ -228,6 +233,7 @@ export function NotesSide({ pages, yours, kept, at, open, marked, fresh, deleted
         {yours.length ? <Tree pages={yours} under={scope?.root ?? null} depth={0} at={at} open={open} marked={marked} chosen={connect.chosen} choosing={connect.choosing} onOpen={onOpen} onChoose={connect.choose} onToggle={onToggle} onAdd={(parent) => onNew(parent)}
           onMenu={together && ((id, x, y) => setMenu({ id, x, y }))} drag={drag} desk={desk} />
           : <p className="nt-hint">{t("notes.empty")}</p>}
+        {scope?.after}
         {/* Zirma's layer only once it has a page: an empty heading with a line explaining it is not something to read. */}
         {kept.length > 0 && <>
           <div className="nt-label"><Icon name="zirma" />{t("notes.zirma")}</div>

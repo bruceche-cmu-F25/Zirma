@@ -11,9 +11,7 @@
  * Nothing here is kept or asked of a model: 「接着」 reads what is out on the desk as this device keeps it
  * (onDesk.ts), and the cards are the cover's. */
 import { useState, type ReactNode } from "react";
-import type { PageTalk } from "../../shell/pageTalks.ts";
-import { ago } from "../../shell/talkTime.ts";
-import { useMenu } from "../../shell/useMenu.ts";
+import { type TalkList, TalksMenu } from "../../shell/TalksMenu.tsx";
 import type { GoalSummary } from "@zirma/module-goals/types";
 import type { NotePage } from "@zirma/module-notes/types";
 import { t } from "../../i18n/index.ts";
@@ -25,8 +23,8 @@ import { useWidgetWorld } from "../note/widgets/world.ts";
 import { snapshotOf } from "../../modules.ts";
 import { localDate } from "../../time.ts";
 import { daysLeft } from "./benchHands.ts";
-import { nameOf } from "./DeskTabs.tsx";
-import { beside, inUse, isTalk, isWeb, type OnDesk } from "./onDesk.ts";
+import { nameOf } from "./DeskTitle.tsx";
+import { besideOf, inUse, isTalk, isWeb, type OnDesk } from "./onDesk.ts";
 import { Progress } from "./Progress.tsx";
 import "./overview.css";
 
@@ -37,9 +35,6 @@ export interface OverviewHands {
   /** The overview itself, still however far it is scrolled: what lies over it (the cover's history) is put here. */
   over: HTMLElement | null;
 }
-
-/** The conversations about the thing as a whole, and the one open at the overview's right. */
-export interface OverviewTalks { list: readonly PageTalk[]; current: string | null; open(id: string): void }
 
 export function Overview({ thing, line, desk, titles, talkName, status, onResume, talks, cards }: {
   thing: GoalSummary;
@@ -54,8 +49,9 @@ export function Overview({ thing, line, desk, titles, talkName, status, onResume
   status: ReactNode;
   /** To the desk, as it was left. */
   onResume(): void;
-  /** The conversations about the thing as a whole; null while there are none. */
-  talks: OverviewTalks | null;
+  /** The conversations about the thing as a whole, and the one open at the overview's right; null while there are
+   * none. */
+  talks: TalkList | null;
   /** The cover's components, as cards. */
   cards(hands: OverviewHands): ReactNode;
 }) {
@@ -74,7 +70,7 @@ export function Overview({ thing, line, desk, titles, talkName, status, onResume
               {line ? <p>{line}</p> : <p className="ov-quiet">{t("goals.obj.none")}</p>}
             </div>
             <span className="ov-right">
-              {talks && <Talks talks={talks} />}
+              {talks && <TalksMenu talks={talks} what={t("ov.talks.what")} className="chip ov-talks-btn"><Icon name="chat" /><span>{t("ov.talks", { n: talks.list.length })}</span></TalksMenu>}
               {left !== null && <span className="ov-left" data-late={left < 0 || undefined}>{left < 0 ? t("desk.progress.late", { n: -left }) : left === 0 ? t("desk.progress.today") : t("desk.progress.left", { n: left })}</span>}
               <span className="ov-tools" ref={setArrange} />
             </span>
@@ -90,42 +86,17 @@ export function Overview({ thing, line, desk, titles, talkName, status, onResume
   );
 }
 
-/** 「N 段对话」 and the list it opens, newest first: one picked opens at the overview's right. A press elsewhere or Esc
- * shuts the list. */
-function Talks({ talks }: { talks: OverviewTalks }) {
-  const { open, at, toggle, shut } = useMenu();
-  return (
-    <span className="nt-menu-wrap ov-talks" ref={at}>
-      <button type="button" className="chip ov-talks-btn" aria-expanded={open} onClick={toggle} title={t("ov.talks.what")}>
-        <Icon name="chat" /><span>{t("ov.talks", { n: talks.list.length })}</span>
-      </button>
-      {open && (
-        <div className="nt-menu ov-talks-menu" role="menu" aria-label={t("ov.talks.what")}>
-          {talks.list.map((one) => (
-            <button type="button" role="menuitem" key={one.id} aria-current={one.id === talks.current || undefined} onClick={() => { shut(); talks.open(one.id); }}>
-              <span>{one.title || t("desk.talk")}</span><small>{ago(one.updatedAt)}</small>
-            </button>
-          ))}
-        </div>
-      )}
-    </span>
-  );
-}
-
 /** 「接着」: what was in use on the desk when it was left, what stood beside it and when it was last written in, and
- * the way back to it. With nothing in the desk's middle it says how many things are out there; with nothing out at
- * all, how a page comes to the desk. */
+ * the way back to it. With nothing in the desk's middle, how a page comes to the desk. */
 function Next({ desk, titles, talkName, onResume }: { desk: OnDesk; titles: ReadonlyMap<string, NotePage>; talkName(id: string): string; onResume(): void }) {
-  const used = inUse(desk), next = beside(desk);
+  const used = inUse(desk), next = besideOf(desk);
   const name = (thing: string) => nameOf(thing, titles.get(thing), desk.web, talkName);
   const label = <p className="ov-label"><Icon name="play" />{t("ov.next")}</p>;
   if (!used) {
     return (
       <section className="ov-card ov-next" aria-label={t("ov.next")}>
         {label}
-        {desk.row.length
-          ? <><p className="ov-next-at">{t("ov.next.out", { n: desk.row.length })}</p><button type="button" className="nt-btn nt-pri ov-go" onClick={onResume}><Icon name="desk" />{t("ov.next.desk")}</button></>
-          : <><p className="ov-next-at ov-quiet">{t("ov.next.none")}</p><p className="ov-next-sub">{t("ov.next.noneHint")}</p></>}
+        <p className="ov-next-at ov-quiet">{t("ov.next.none")}</p><p className="ov-next-sub">{t("ov.next.noneHint")}</p>
       </section>
     );
   }

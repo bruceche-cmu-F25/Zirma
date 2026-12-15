@@ -3,8 +3,9 @@
  * what a question there is about. A question says which thing's desk it comes from and which page it is about (the
  * cover, or one of the folder's pages, as a page of the notes), and the tool that reads a desk then needs no goal
  * named. Asked on the overview, the conversation opens at its right, and 「N 段对话」 lists it there after; asked
- * under a sheet, it is a sheet of its own beside it, in use, its tab named by the question; asked again under it, it
- * goes on; 「收进标签」 puts the middle back as it was. A conversation begun on a folder's page is listed at that
+ * under a page, it is a sheet of its own beside it, in use, named by the question in the top bar and listed in the
+ * side's 「对话」; asked again under it, it goes on; 「收起」 puts the middle back as it was (§16.19). A conversation
+ * begun on a folder's page is listed at that
  * page's foot. In Chinese and English, wide and narrow, nothing overlaps; on a phone the page keeps its dock. A real
  * home node on a throwaway world; a stand-in answers for the model.
  * Run with Chrome installed and ZIRMA_UI_DIR pointing at a Vite build. */
@@ -180,7 +181,7 @@ for (const locale of ["zh", "en"]) {
       await talksBtn.waitFor();
       assert.equal((await talksBtn.textContent()).trim(), w.talks);
       await talksBtn.click();
-      await page.locator(".ov-talks-menu [role=menuitem]").first().click();
+      await page.locator(".talks-menu [role=menuitem]").first().click();
       await overTalk.locator(".conversation").getByText(w.askMore).waitFor();
       await overTalk.locator(".dk-talk-head .nt-ib").click();
       await overTalk.waitFor({ state: "detached" });
@@ -205,7 +206,7 @@ for (const locale of ["zh", "en"]) {
       assert.equal(third.context.things, "note");
       assert.ok(third.desk.includes(`Open on the desk now: ${w.plan} [page:${folder}/${w.plan}]`), third.desk);
       assert.notEqual(third.thread, first.thread, "a new conversation");
-      // It is a sheet beside the page, in use, the bar at its foot; the page stays out. Its tab is named by the
+      // It is a sheet beside the page, in use, the bar at its foot; the page stays out. The top bar names it by the
       // question, and the address names it.
       const talkSheet = page.locator(".dk-sheet.dk-talk");
       await talkSheet.locator(".conversation").getByText(w.reply).waitFor();
@@ -217,9 +218,9 @@ for (const locale of ["zh", "en"]) {
       assert.equal(await page.locator(".dk-sheet:not(.dk-talk)").count(), 1, "the page stays out");
       // Beside it while the desk has room for two (OpenDesk.tsx ONE_UNDER); else the conversation alone.
       const room = await page.locator(".dk").evaluate((el) => el.getBoundingClientRect().width);
-      assert.equal(await page.locator(".dk-sheet:not(.dk-talk)").isVisible(), room > 700, `the page ${room > 700 ? "beside it" : "put by"} on a desk ${room}px wide`);
+      assert.equal(await page.locator(".dk-sheet:not(.dk-talk)").isVisible(), room >= 820, `the page ${room >= 820 ? "beside it" : "put by"} on a desk ${room}px wide`);
       await until(async () => (await item()) === `${thing}/t/${third.thread}`, "the address names the conversation");
-      await until(async () => (await page.locator(".topbar .dk-tab[data-talk] .dk-tab-name").textContent()).trim() === w.askPage, "its tab is named by the question");
+      await until(async () => (await page.locator(".topbar .dk-name[data-talk] span").textContent()).trim() === w.askPage, "the top bar names it by the question");
       assert.equal(await page.locator(".ask-card").count(), 0);
       assert.deepEqual(await untidy(page), TIDY, "the conversation beside the page");
       await shot("page-talk");
@@ -232,22 +233,28 @@ for (const locale of ["zh", "en"]) {
       await talkSheet.locator(".conversation").getByText(w.askMore).waitFor();
       assert.equal(await talkSheet.count(), 1);
 
-      // 「收进标签」: the middle as it was before the question, the conversation in its tab, the bar back at the page.
-      await talkSheet.locator(".dk-talk-head .nt-ib").click();
+      // 「收起」: the middle as it was before the question, the conversation in the side's 「对话」, the bar back at the page.
+      await page.locator(".topbar .dk-off").click();
       await talkSheet.waitFor({ state: "detached" });
       await pageField.waitFor();
       await until(async () => (await item()) === `${thing}/p/${w.plan}`, "the address names the page again");
-      assert.equal(await page.locator(".topbar .dk-tab[data-talk]").count(), 1);
-      // The conversation begun here is this page's: the home node files it under the note, and the page lists it at
-      // its foot, as a page of the notes does.
+      assert.equal(await page.locator(".nt-side .dk-side-row[data-talk]", { hasText: w.askPage }).count(), 1);
+      // The conversation begun here is this page's: the home node files it under the note, and the page's 「N 段对话」
+      // lists it (on a desk a page has no foot of talks, §16.18 4).
       const refs = async (module) => (await (await fetch(`${base}/api/refs?${new URLSearchParams({ module, id: `${folder}/${w.plan}` })}`)).json()).conversations.length;
       for (const end = Date.now() + 3000; (await refs("note")) < 1 && Date.now() < end;) await page.waitForTimeout(50);
       assert.deepEqual([await refs("note"), await refs("goal")], [1, 0]);
-      await page.locator("#page-talks").getByText(w.askPage).waitFor();
+      assert.equal(await page.locator(".dk-sheet #page-talks, .dk-sheet .nt-steps").count(), 0, "no foot of talks, no previous and next");
+      await page.locator(".dk-sheet[data-use] .nt-top .nt-jump").click();
+      await page.locator(".dk-sheet[data-use] .talks-menu").getByText(w.askPage).waitFor();
+      await page.keyboard.press("Escape");
+      await page.locator(".talks-menu").waitFor({ state: "detached" });
       assert.deepEqual(await untidy(page), TIDY, "folded");
       await shot("folded");
-      // Its tab brings it back, in use, beside the page it was asked about.
-      await page.locator(".topbar .dk-tab[data-talk] .dk-tab-main").click();
+      // Its row in the side brings it back, in use, beside the page it was asked about. Where the side is a drawer, it
+      // is opened first.
+      if ((await page.locator(".dk-chip").count()) && !(await page.locator(".notes[data-drawer]").count())) await page.locator(".dk-chip").click();
+      await page.locator(".nt-side .dk-side-row[data-talk] .nt-node-main").click();
       await talkSheet.locator(".conversation").getByText(w.askMore).waitFor();
       assert.equal(await talkSheet.getAttribute("data-use"), "true");
       assert.equal(await page.locator(".dk-sheet:not(.dk-talk)").count(), 1, "the page it was about comes back with it");

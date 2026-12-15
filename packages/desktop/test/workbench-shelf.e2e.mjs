@@ -268,12 +268,7 @@ for (const locale of ["zh", "en"]) {
       assert.deepEqual(address(), ["goal.home", `${thing}/p/${w.plan}`]);
       assert.deepEqual(await untidy(page), TIDY);
       if (wide) {
-        // The page's tab, its cross pressed: nothing is in the middle, at the desk's own address; the side's row to the
-        // overview leads back to the thing's own.
-        await page.locator(".topbar .dk-tab", { hasText: w.plan }).hover();
-        await page.locator(".topbar .dk-tab", { hasText: w.plan }).locator(".dk-tab-off").click();
-        await page.locator(".dk-spread").waitFor();
-        assert.deepEqual(address(), ["goal.home", `${thing}/d`]);
+        // The side's row to the overview leads back to the thing's own.
         await page.locator(".gl-place").first().click();
       } else await page.locator(".nt-crumb button").first().click();
       await page.locator(".nt-doc[data-bench] .bw-todo").first().waitFor();
