@@ -884,9 +884,6 @@ export const zh = {
   "skills.all": "全部 {n} 个",
 
   // W4: what the user is looking at
-  "panel.looking": "在看 · {page}",
-  "panel.talks": "· {n} 段",
-  "panel.talksJump": "这页的 {n} 段对话，在页底",
   "panel.lastHere": "上次在这页聊：{title} · {when}",
   "time.justNow": "刚刚",
   "time.minutesAgo": "{n} 分钟前",
@@ -895,7 +892,9 @@ export const zh = {
   "time.dateAt": "{date} {time}",
   "conv.scope": "{title} · {n} 页 · 只依据这几页回答",
   "conv.scope.open": "在笔记里看、存成一页",
-  "conv.askedFrom": "在「{page}」页问的",
+  "conv.askedFrom": "在「{page}」问的",
+  "talk.switch": "换一段对话",
+  "talk.from": "从「{page}」开的",
   "conv.askedByVoice": "用语音说的",
   "conv.askedHere": "在对话里问的",
   "chips.label": "建议问法",
@@ -2273,7 +2272,6 @@ export const zh = {
   "ask.hint.more": "接着问…",
   "ask.hint.thing": "问这件事…",
   "desk.talk": "和 Zirma 说",
-  "desk.talk.about": "关于「{title}」",
   "desk.talk.keep": "记进笔记",
   "desk.talk.close": "关上这段对话",
   "ov.talks": "{n} 段对话",

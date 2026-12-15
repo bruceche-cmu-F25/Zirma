@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import type { ConversationDetail, CoreEvent, Run, ViewContext } from "@zirma/protocol";
 import { mergeHistory } from "./conversationHistory.ts";
@@ -17,7 +17,7 @@ import { appendDictation } from "../voice/wav.ts";
 import { AttachChips, useComposer } from "./attach.tsx";
 import { useTalkField } from "../workspace/talkFields.ts";
 import { sends } from "../prefs.ts";
-import { dropSent, handSent, handedSent, landed, type SentTurn } from "./sentTurn.ts";
+import { dropSent, handSent, handedSent, landed, onSent, type SentTurn } from "./sentTurn.ts";
 import { quietly } from "../failure.ts";
 import { useProblem } from "../shell/Problem.tsx";
 import { BUSY } from "./turnFacts.ts";
@@ -29,6 +29,8 @@ const NO_EVENTS: CoreEvent[] = [];
 
 const MESSAGE_LIMIT = 8000;
 const quoteText = (text: string) => text.split("\n").map((line) => `> ${line}`).join("\n");
+/** Where a question was asked: the page, and the thing open on it. */
+const placeOf = (context: ViewContext | null | undefined) => (context ? `${context.view}\n${context.open?.id ?? ""}` : "");
 
 export interface ConversationProps {
   preferredModel?: string | null;
@@ -58,9 +60,12 @@ export interface ConversationProps {
    * docs/design/workbench.md §16.17 6, 7): no composer of its own and nothing offered to ask, and words picked in a
    * reply to follow up on go to the bar, quoted. */
   outside?: { quote(text: string): void };
+  /** A head drawn over the turns (the Chats page, talk-views.md §2.1 1), given the name of the page its first question
+   * was asked on, once that question is loaded and was asked on one. */
+  head?(from: string | null): ReactNode;
 }
 
-export function Conversation({ id, preferredModel, highlighted, context, suggestions, pageTitle, automationTitle, onEvent, onView, onStarted, slim, tuning, sessionToolbar, outside }: ConversationProps) {
+export function Conversation({ id, preferredModel, highlighted, context, suggestions, pageTitle, automationTitle, onEvent, onView, onStarted, slim, tuning, sessionToolbar, outside, head }: ConversationProps) {
   const api = useClient();
   const [detail, setDetail] = useState<ConversationDetail | null>(null);
   // Picked for a conversation not started yet; its first message carries it.
@@ -172,6 +177,12 @@ export function Conversation({ id, preferredModel, highlighted, context, suggest
     const far = el.scrollHeight - el.scrollTop - el.clientHeight > el.clientHeight / 2;
     setAway((was) => (was === far ? was : far));
   };
+  // A message handed to it while it is open (asked in the app's bar under a page that shows it) shows at once, as one
+  // typed here does; and goes, if it was not sent after all.
+  useEffect(() => id ? onSent(id, (next) => {
+    if (next) { atEnd.current = true; setAway(false); }
+    setSent(next);
+  }) : undefined, [id]);
   const toLatest = () => {
     const el = list.current;
     if (!el) return;
@@ -301,17 +312,24 @@ export function Conversation({ id, preferredModel, highlighted, context, suggest
     }
   };
 
+  // A page's name, the thing open on it first: 「学习计划」, not 「笔记」.
+  const placeName = (asked: ViewContext) => asked.open?.title ?? pageTitle(asked.view) ?? asked.title ?? asked.view;
   // Which page a question came from, said once each time it changes, not on every turn.
   const startedBy = (run: Run) => run.automationId
     ? t("auto.fromAt", { name: automationTitle(run.automationId) ?? t("auto.removed"), at: new Date(run.createdAt).toTimeString().slice(0, 5) })
     : undefined;
-  // Leaving the page is said too: a question asked with Zirma across the window is not about the page before it.
+  // Leaving the page is said too: a question asked with Zirma across the window is not about the page before it. Where
+  // the first was asked the head says already (talk-views.md §2.1 2), unless it is open beside another page now.
   const askedOn = (run: Run, previous: Run | undefined) => {
-    if (run.automationId || run.context?.view === previous?.context?.view) return undefined;
+    if (run.automationId) return undefined;
+    if (previous ? placeOf(run.context) === placeOf(previous.context) : !context || !run.context || placeOf(run.context) === placeOf(context)) return undefined;
     if (run.context?.view === "core.voice") return t("conv.askedByVoice");
-    if (run.context) return t("conv.askedFrom", { page: pageTitle(run.context.view) ?? run.context.title ?? run.context.view });
-    return previous ? t("conv.askedHere") : undefined;
+    if (run.context) return t("conv.askedFrom", { page: placeName(run.context) });
+    return t("conv.askedHere");
   };
+  // Where its first question was asked, for a head of its own: known once that question is loaded.
+  const first = detail && !detail.nextCursor ? runs[0] : undefined;
+  const from = first?.context && first.context.view !== "core.voice" ? placeName(first.context) : null;
   // Something put in the input on a page that offers ways to start one: those, whatever was said before (§3.3b #2).
   const begin = pick?.offer && attachments.items.length > 0 ? pick.offer.begin : null;
   const chips = begin ?? suggestions;
@@ -323,7 +341,8 @@ export function Conversation({ id, preferredModel, highlighted, context, suggest
 
   return (
     <section className="conversation" data-slim={slim || undefined} aria-label={detail?.conversation.title ?? t("conv.new")}>
-      {!slim && <ConversationHead title={id ? detail?.conversation.title ?? "…" : t("conv.new")} detail={detail} sessionToolbar={sessionToolbar} />}
+      {head?.(from)}
+      {!slim && !head && <ConversationHead title={id ? detail?.conversation.title ?? "…" : t("conv.new")} detail={detail} sessionToolbar={sessionToolbar} />}
       {scope && (
         <div className="conv-scope" role="note">
           <Icon name="link" />

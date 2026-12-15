@@ -885,9 +885,6 @@ export const en: Record<keyof typeof zh, string> = {
   "settings.models": "Models and subscriptions",
 
   // W4: what the user is looking at
-  "panel.looking": "Looking at {page}",
-  "panel.talks": "· {n}",
-  "panel.talksJump": "This page's {n} {n|conversation|conversations}, at its foot",
   "panel.lastHere": "Last time on this page: {title} · {when}",
   "time.justNow": "just now",
   "time.minutesAgo": "{n} min ago",
@@ -896,7 +893,9 @@ export const en: Record<keyof typeof zh, string> = {
   "time.dateAt": "{date}, {time}",
   "conv.scope": "{title} · {n} pages · answers from these pages only",
   "conv.scope.open": "Open in Notes to save",
-  "conv.askedFrom": "Asked on {page}",
+  "conv.askedFrom": "Asked on “{page}”",
+  "talk.switch": "Change conversation",
+  "talk.from": "Opened on “{page}”",
   "conv.askedByVoice": "Said by voice",
   "conv.askedHere": "Asked in the conversation",
   "chips.label": "Suggestions",
@@ -2274,7 +2273,6 @@ export const en: Record<keyof typeof zh, string> = {
   "ask.hint.more": "Ask more…",
   "ask.hint.thing": "Ask about this thing…",
   "desk.talk": "Talk with Zirma",
-  "desk.talk.about": "About “{title}”",
   "desk.talk.keep": "Keep in notes",
   "desk.talk.close": "Close this talk",
   "ov.talks": "{n} {n|talk|talks}",

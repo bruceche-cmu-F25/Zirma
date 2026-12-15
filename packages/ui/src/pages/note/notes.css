@@ -211,12 +211,6 @@
 .nt-menu-wrap { position: relative; }
 .nt-menu { position: absolute; z-index: 30; top: calc(100% + 4px); right: 0; min-width: 200px; padding: 6px; border-radius: 12px; background: var(--raise); box-shadow: var(--shadow), 0 0 0 1px var(--line); display: flex; flex-direction: column; }
 .nt-menu > button { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 10px; border-radius: 8px; font-size: .875rem; text-align: left; white-space: nowrap; }
-/* 「N 段对话」's list (shell/TalksMenu.tsx), on a thing's overview and on a page on its desk: each a name and when. */
-.talks-menu { width: min(340px, calc(100cqi - 32px)); }
-.talks-menu > button { gap: 12px; }
-.talks-menu > button > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.talks-menu > button > small { flex: none; color: var(--muted); font-size: .75rem; }
-.talks-menu > button[aria-current] { color: var(--alf); }
 @media (hover: hover) { .nt-menu > button:hover { background: var(--wash); } }
 .nt-menu .nt-bad { color: var(--now); }
 .nt-icons { left: auto; right: 0; top: 100%; display: grid; grid-template-columns: repeat(6, 34px); gap: 4px; min-width: 0; }

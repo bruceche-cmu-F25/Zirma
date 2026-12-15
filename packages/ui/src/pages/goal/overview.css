@@ -89,7 +89,7 @@
    conversation has the whole width, and its × gives it back. */
 .ov-pair { position: relative; flex: 1; min-width: 0; min-height: 0; display: flex; container: ovpair / inline-size; }
 .ov-pair > .ov { flex: 1 1 0; }
-.ov-talk { flex: 0 0 min(560px, 45%); min-width: 0; min-height: 0; display: flex; flex-direction: column; border-left: 1px solid var(--line); background: var(--raise); }
+.ov-talk { flex: 0 0 min(560px, 45%); min-width: 0; min-height: 0; display: flex; flex-direction: column; border-left: 1px solid var(--line-soft); }
 @container ovpair (max-width: 760px) {
   .ov-pair[data-talk] > .ov { display: none; }
   .ov-talk { flex: 1 1 auto; border-left: 0; }

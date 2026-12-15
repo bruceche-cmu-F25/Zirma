@@ -21,12 +21,12 @@ import { chrome, throwawayWorld } from "./browser.mjs";
 const WORDS = {
   zh: {
     root: "目标", bench: "工作台", plan: "计划", name: "面试", sentence: "三月前把常见题型过一遍", todo: "做完 146，补上 put 的淘汰", placeholder: /^问 /, ask: "桌上现在有什么？", askPage: "这一页还差什么？",
-    askMore: "那下一步呢？", reply: "清单里有一件。", goals: "目标", hintThing: "问这件事…", hintPage: "问这一页…", hintMore: "接着问…", talk: "和 Zirma 说", about: "关于「计划」", talks: "1 段对话",
+    askMore: "那下一步呢？", reply: "清单里有一件。", goals: "目标", hintThing: "问这件事…", hintPage: "问这一页…", hintMore: "接着问…", about: "面试 · 计划", talks: "1 段对话",
   },
   en: {
     root: "Goals", bench: "Workbench", plan: "Plan", name: "Interviews", sentence: "Cover the common patterns before March", todo: "Finish 146: eviction in put", placeholder: /^Ask /, ask: "What is on the desk now?",
     askPage: "What is this page missing?", askMore: "What next, then?", reply: "One thing is on the list.", goals: "Goals", hintThing: "Ask about this thing…", hintPage: "Ask about this page…", hintMore: "Ask more…",
-    talk: "Talk with Zirma", about: "About “Plan”", talks: "1 talk",
+    about: "Interviews · Plan", talks: "1 talk",
   },
 };
 
@@ -157,7 +157,10 @@ for (const locale of ["zh", "en"]) {
       // it where there is room for both. No card over the bar: the answer is in the conversation.
       const overTalk = page.locator(".ov-talk");
       await overTalk.locator(".conversation").getByText(w.reply).waitFor();
-      assert.equal((await overTalk.locator(".dk-talk-name b").textContent()).trim(), w.talk);
+      // Every conversation's head (talk-views.md §2.1 1): its name, its first question here once the name is in, and
+      // where it was opened.
+      await overTalk.locator(".talk-head-title", { hasText: w.ask }).waitFor();
+      assert.equal((await overTalk.locator(".talk-head-place").textContent()).trim(), w.name);
       assert.equal(await footField(page, ".ov-talk").getAttribute("placeholder"), w.hintMore);
       assert.equal(await page.locator(".ask-card").count(), 0);
       assert.equal(await page.locator(".ov").isVisible(), wide, wide ? "the overview beside it" : "too narrow: the conversation alone");
@@ -174,7 +177,7 @@ for (const locale of ["zh", "en"]) {
       assert.equal(second.thread, first.thread, "the same conversation");
       await overTalk.locator(".conversation").getByText(w.askMore).waitFor();
       // Closed, the bar is under the overview again; 「1 段对话」 brings it back.
-      await overTalk.locator(".dk-talk-head .nt-ib").click();
+      await overTalk.locator(".talk-head .nt-ib").click();
       await overTalk.waitFor({ state: "detached" });
       await under("the overview, its conversation closed");
       const talksBtn = page.locator(".ov-talks-btn");
@@ -183,7 +186,7 @@ for (const locale of ["zh", "en"]) {
       await talksBtn.click();
       await page.locator(".talks-menu [role=menuitem]").first().click();
       await overTalk.locator(".conversation").getByText(w.askMore).waitFor();
-      await overTalk.locator(".dk-talk-head .nt-ib").click();
+      await overTalk.locator(".talk-head .nt-ib").click();
       await overTalk.waitFor({ state: "detached" });
 
       // One of the folder's pages: the bar is at its sheet's foot, asking about it; that page is what "this page"
@@ -211,7 +214,8 @@ for (const locale of ["zh", "en"]) {
       const talkSheet = page.locator(".dk-sheet.dk-talk");
       await talkSheet.locator(".conversation").getByText(w.reply).waitFor();
       assert.equal(await talkSheet.getAttribute("data-use"), "true");
-      assert.equal((await talkSheet.locator(".dk-talk-name small").textContent()).trim(), w.about);
+      await talkSheet.locator(".talk-head-title", { hasText: w.askPage }).waitFor();
+      assert.equal((await talkSheet.locator(".talk-head-place").textContent()).trim(), w.about);
       assert.equal(await footField(page, ".dk-sheet.dk-talk").getAttribute("placeholder"), w.hintMore);
       // The bar moved with its cursor: the next words go straight on.
       await until(() => footField(page, ".dk-sheet.dk-talk").evaluate((el) => el === document.activeElement), "the cursor came along to the conversation's foot");

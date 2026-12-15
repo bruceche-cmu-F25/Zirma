@@ -321,6 +321,10 @@ export function OpenDesk({ thing, sentence, where, notes, covers, hidden, side, 
   };
 
   const talks = line?.talks;
+  /** The thing's conversations to change to from a talk's head, while there are others than `current`; a pick opens it
+   * where `open` puts it. */
+  const othersThan = (current: string, open: (id: string) => void) =>
+    talks?.list.some((one) => one.id !== current) ? { list: talks.list, current, open } : null;
   const home = ({ showPages, status }: { showPages(): void; status: ReactNode }): ReactNode => (over
     ? (
       <WidgetWorldContext value={world}>
@@ -329,7 +333,8 @@ export function OpenDesk({ thing, sentence, where, notes, covers, hidden, side, 
             talks={talks?.list.length ? { list: talks.list, current: overTalk, open: setOverTalk } : null}
             cards={(hands) => cards({ ...hands, onPage: openBeside })} />
           {overTalk && (
-            <TalkSheet key={overTalk} id={overTalk} about={thing.name} kind="overview" foot={setAskSlot} talk={talk} line={line} keep={keepOf(null)}
+            <TalkSheet key={overTalk} id={overTalk} title={talkName(overTalk)} place={{ icon: "folder", text: thing.name }} talks={othersThan(overTalk, setOverTalk)}
+              kind="overview" foot={setAskSlot} talk={talk} line={line} keep={keepOf(null)}
               end={<button type="button" className="nt-ib" onClick={() => setOverTalk(null)} aria-label={t("desk.talk.close")} title={t("desk.talk.close")}><Icon name="close" /></button>} />
           )}
         </div>
@@ -364,7 +369,9 @@ export function OpenDesk({ thing, sentence, where, notes, covers, hidden, side, 
                 if (conversation) {
                   const about = desk.talk?.id === conversation ? desk.talk.about || null : null;
                   return (
-                    <TalkSheet key={one.key} id={conversation} about={about ? titleOf(about) : ""} kind="desk" foot={foot} talk={talk} line={line} keep={keepOf(about)}
+                    <TalkSheet key={one.key} id={conversation} title={talkName(conversation)} kind="desk" foot={foot} talk={talk} line={line} keep={keepOf(about)}
+                      place={about ? { icon: "page", text: `${thing.name} · ${titleOf(about)}` } : { icon: "folder", text: thing.name }}
+                      talks={othersThan(conversation, (id) => apply((was) => toBeside(was, talkThing(id), true), true))}
                       sheet={{ at, two, active, onUse }} end={null} />
                   );
                 }
