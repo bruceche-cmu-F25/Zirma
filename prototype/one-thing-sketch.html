@@ -1,0 +1,878 @@
+<!doctype html>
+<!--
+  Zirma: one long-term thing, its five places (2026-12-15), a sketch for docs/design/desk.md.
+  He asked to rethink the desk from scratch: a dashboard that is the cue (make it obvious) and a desk that makes the
+  work easy (things within reach, Zirma beside, no going back and forth); not a kanban; Zirma empowers and never
+  decides or supervises; designed from what every piece of intellectual work shares, never one example. Agreed one by
+  one in the talk:
+    Side       main thread, big picture, method, a thin line, overview, desk; then the pages, links and talks.
+    Main thread  where he and Zirma plan the thing; what is agreed lands as two pages (big picture, method). A new
+               thing opens here until both exist; then every visit opens on the overview.
+    Overview   widgets he picks and arranges (three sizes, an edit mode); three by default: next (where he stopped,
+               and what happened since he left, facts with sources), work (one list sorted by state: for you to look
+               at, with result and conclusion, first), at hand (pinned entries and just received).
+    One line   a sentence is sorted by what it leaves: a question (answered, gone), a piece of work (Zirma does it,
+               it comes back to be looked at), a note (on the list, nobody's yet). Zirma guesses; one press flips it.
+    Desk       (redrawn 2026-12-15 after he brought a plan: 「默认双栏、支持三栏、随时单栏」) three views he switches in
+               the top bar: focus (the main page alone, centred), daily (the main page and a right side with two tabs,
+               the material and Zirma, never more), three columns (main, material, Zirma). Nothing floats as a card:
+               flat panes, 1px lines, the tab in use underlined. Main can be anything, a web page too: 「放到左边」 on
+               the material tab swaps the two. Zirma stays on the right; one input at the foot of the right side.
+               What Zirma proposes for the page is previewed in it, as Notes draws a suggestion, and he says yes or no.
+  The black bar at the bottom left plays the parts and switches between two things (learning, making a product) to
+  show the same form holds for both.
+  A sketch: nothing is stored, no model is called, no site is loaded (the web page is drawn). The names, sites and
+  people are made up. No phone. No motion (he asked to hear of any desk motion first).
+-->
+<html lang="zh-CN" data-scheme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zirma：一件长期的事（草图）</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="tokens.css">
+<style>
+:root { --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Noto Sans CJK SC", sans-serif; --mono: "SFMono-Regular", ui-monospace, Consolas, monospace; --nav: 224px; --rail: 56px; --zw: 340px; }
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: .9375rem/1.6 var(--sans); overflow: hidden; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; border: 0; background: none; padding: 0; text-align: inherit; }
+svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.app { height: 100vh; display: grid; grid-template-columns: var(--nav) minmax(0, 1fr); grid-template-rows: 52px minmax(0, 1fr); grid-template-areas: "top top" "nav page";
+  --f-edge: color-mix(in oklab, var(--k-solid) 70%, black); --sel: color-mix(in oklab, var(--ink) 42%, var(--line)); }
+[data-scheme="dark"] .app { --f-edge: var(--k-solid); --sel: color-mix(in oklab, var(--ink) 50%, var(--line)); }
+.app[data-nav="closed"] { grid-template-columns: 0 minmax(0, 1fr); }
+.app[data-nav="rail"] { grid-template-columns: var(--rail) minmax(0, 1fr); }
+
+/* ── The top bar ── */
+.top { grid-area: top; display: flex; align-items: stretch; min-width: 0; background: var(--paper); border-bottom: 1px solid var(--line-soft); }
+.lead { flex: none; width: var(--nav); display: flex; align-items: center; gap: 8px; padding: 0 8px 0 12px; border-right: 1px solid var(--line-soft); }
+.app:not([data-nav="open"]) .lead { width: auto; border-right: 0; }
+.icon-btn { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 8px; color: var(--copy); }
+.icon-btn:hover { background: var(--wash); }
+.modes { margin-left: auto; display: flex; gap: 2px; padding: 3px; border-radius: 10px; background: var(--wash); }
+.app:not([data-nav="open"]) .modes { margin-left: 4px; }
+.modes button { width: 30px; height: 28px; display: grid; place-items: center; border-radius: 7px; color: var(--muted); }
+.modes button[aria-pressed="true"] { background: var(--raise); color: var(--ink); box-shadow: 0 1px 2px oklch(0 0 0 / .08); }
+.main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; padding: 0 12px 0 10px; }
+.nav-arrows { flex: none; display: flex; align-items: center; }
+.nav-arrows .icon-btn { width: 28px; color: var(--muted); }
+.who-chip { flex: 0 1 auto; min-width: 0; max-width: 11rem; display: none; align-items: center; gap: 6px; height: 28px; padding: 0 8px 0 6px; border-radius: 8px; font-size: .8125rem; font-weight: 650; }
+.who-chip svg { width: 16px; height: 16px; color: var(--k-solid); }
+.who-chip span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.app:not([data-nav="open"]) .who-chip { display: inline-flex; }
+.spacer { flex: 1; }
+
+/* ── The side ── */
+.nav { grid-area: nav; min-width: 0; display: flex; flex-direction: column; background: var(--paper); border-right: 1px solid var(--line-soft); overflow: hidden; }
+.app[data-nav="closed"] .nav { visibility: hidden; }
+.nav-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 10px 8px 8px; }
+.back { display: flex; align-items: center; gap: 4px; height: 26px; padding: 0 6px; color: var(--muted); font-size: .8125rem; }
+.back svg { width: 14px; height: 14px; }
+.back .icon-btn { margin-left: auto; width: 26px; height: 26px; color: var(--muted); }
+.who { display: flex; align-items: center; gap: 8px; padding: 6px 8px 10px; font-size: 1.0625rem; font-weight: 650; }
+.who svg { color: var(--k-solid); width: 19px; height: 19px; }
+.who span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.find { display: flex; align-items: center; gap: 6px; margin: 0 0 8px; }
+.find label { flex: 1; display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 10px; border-radius: 9px; background: var(--wash); color: var(--muted); font-size: .875rem; }
+.find label svg { width: 16px; height: 16px; }
+.places { display: flex; flex-direction: column; gap: 2px; margin-bottom: 10px; }
+.places hr { width: calc(100% - 16px); margin: 5px 8px; border: 0; border-top: 1px solid var(--line-soft); }
+.sec { margin-top: 4px; }
+.sec-head { display: flex; align-items: center; gap: 6px; height: 26px; padding: 0 8px; color: var(--muted); font-size: .75rem; }
+.row { display: flex; align-items: center; gap: 9px; min-height: 32px; padding: 0 8px; border-radius: 8px; color: var(--copy); font-size: .875rem; cursor: pointer; }
+.row:hover { background: color-mix(in oklab, var(--wash) 60%, transparent); }
+.row svg { width: 16px; height: 16px; color: var(--muted); }
+.row > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row[data-on] { background: var(--wash); color: var(--ink); font-weight: 600; }
+.row[data-on] svg { color: var(--ink); }
+.row[data-none] { color: var(--muted); }
+.row .n { margin-left: auto; flex: none; color: var(--copy); font-size: .75rem; font-weight: 500; font-variant-numeric: tabular-nums; }
+.row .none { margin-left: auto; flex: none; color: var(--muted); font-size: .75rem; font-weight: 400; }
+/* Folded into a rail: the five places as icons only, the rest put away. */
+.app[data-nav="rail"] .nav-scroll { padding: 10px 6px; }
+.app[data-nav="rail"] :is(.back, .who, .find, .sec, .row > span, .row .n, .row .none) { display: none; }
+.app[data-nav="rail"] .row { justify-content: center; padding: 0; min-height: 40px; }
+.app[data-nav="rail"] .row svg { width: 18px; height: 18px; }
+.app[data-nav="rail"] .places hr { width: 24px; margin: 5px auto; }
+.app[data-nav="rail"] .rail-who { display: grid; }
+.rail-who { display: none; place-items: center; height: 40px; margin-bottom: 6px; color: var(--k-solid); }
+
+/* ── The page ── */
+.page { grid-area: page; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--bg); container: page / inline-size; }
+.scroll { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
+.foot { flex: none; padding: 10px 32px 16px; }
+@container page (max-width: 560px) { .foot { padding: 8px 12px 12px; } }
+
+/* ── The one line ── */
+.line { display: flex; align-items: center; gap: 4px; min-width: 0; max-width: 760px; margin: 0 auto; padding: 5px 6px 5px 7px; border: 1px solid var(--line); border-radius: 999px; background: var(--field); }
+.fig { flex: none; width: 34px; height: 34px; display: grid; place-items: center; color: var(--alf); }
+.field { flex: 1; min-width: 60px; padding: 0 6px; color: var(--muted); font-size: .9375rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.field[data-typed] { color: var(--ink); }
+.line .icon-btn { width: 34px; height: 34px; border-radius: 50%; color: var(--muted); }
+.go { flex: none; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; background: var(--wash); color: var(--muted); }
+.go[data-ready] { background: var(--alf-solid); color: var(--on-alf); }
+@container sheet (max-width: 440px) { .line .icon-btn.mic { display: none; } }
+@container page (max-width: 520px) { .line .icon-btn.mic { display: none; } }
+/* Zirma's guess of what a sentence is, above the line; one press flips it. */
+.guess { max-width: 760px; margin: 0 auto 8px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 0 6px; font-size: .8125rem; color: var(--copy); }
+.guess .what { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.guess .what svg { width: 15px; height: 15px; color: var(--alf); }
+.guess .what b { font-weight: 600; color: var(--ink); }
+.guess .flips { display: inline-flex; gap: 4px; }
+.chip { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--line); color: var(--copy); font-size: .75rem; white-space: nowrap; }
+.chip:hover { background: var(--wash); }
+.receipt { max-width: 760px; margin: 0 auto 8px; display: flex; align-items: center; gap: 8px; padding: 0 10px; color: var(--copy); font-size: .8125rem; }
+.receipt svg { width: 15px; height: 15px; color: var(--alf); }
+.receipt span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.receipt button { flex: none; color: var(--alf); }
+
+/* ── Plain pages: big picture, method, the work list, the main thread ── */
+.doc { max-width: 760px; margin: 0 auto; padding: 34px 40px 28px; }
+.doc h1 { margin: 0 0 6px; font-size: 1.75rem; line-height: 1.25; letter-spacing: -.01em; }
+.doc .sub { margin: 0 0 24px; color: var(--muted); }
+.doc p { color: var(--copy); margin: 0 0 12px; }
+.up { display: inline-flex; align-items: center; gap: 4px; margin-bottom: 14px; color: var(--muted); font-size: .8125rem; }
+.up svg { width: 14px; height: 14px; }
+@container page (max-width: 560px) { .doc { padding: 22px 18px 18px; } }
+.stage { position: relative; padding: 14px 0 14px 30px; border-top: 1px solid var(--line-soft); }
+.stage::before { content: ""; position: absolute; left: 7px; top: 18px; width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--line); background: var(--bg); }
+.stage[data-done]::before { background: var(--muted); border-color: var(--muted); }
+.stage[data-now]::before { border-color: var(--f-edge); background: var(--k-fill); }
+.stage h3 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 1rem; }
+.stage h3 small { color: var(--muted); font-weight: 400; font-size: .8125rem; }
+.stage .now { height: 20px; padding: 0 7px; border-radius: 6px; background: var(--k-fill); color: var(--f-edge); font-size: .75rem; font-weight: 600; line-height: 20px; }
+.steps { margin: 6px 0 0; padding: 0; list-style: none; }
+.steps li { display: flex; align-items: center; gap: 9px; min-height: 28px; color: var(--copy); font-size: .875rem; }
+.steps li[data-done] { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--line); }
+.box { flex: none; width: 15px; height: 15px; border: 1.5px solid var(--line); border-radius: 50%; }
+.steps li[data-done] .box, .box[data-done] { background: var(--muted); border-color: var(--muted); }
+
+/* The main thread: a talk, one column, drafts as cards in it. */
+.msg { margin: 0 0 16px; color: var(--copy); }
+.msg.me { margin-left: auto; width: fit-content; max-width: 80%; padding: 7px 12px; border-radius: 13px 13px 4px 13px; background: var(--wash); color: var(--ink); }
+.msg.z { max-width: 62ch; }
+.msg.z .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.draft { margin: 0 0 12px; padding: 14px 18px 14px; border-radius: 14px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line-soft); }
+.draft .d-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; color: var(--muted); font-size: .75rem; }
+.draft .d-head svg { width: 15px; height: 15px; color: var(--copy); }
+.draft .d-head b { color: var(--ink); font-size: .9375rem; font-weight: 650; }
+.draft .d-head .set { margin-left: auto; color: var(--muted); }
+.draft p { margin: 0 0 4px; color: var(--copy); font-size: .875rem; }
+.draft ol { margin: 0; padding-left: 1.3em; color: var(--copy); font-size: .875rem; }
+.draft .acts { display: flex; gap: 6px; margin-top: 10px; }
+.solid { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 14px; border-radius: 9px; background: var(--ink); color: var(--bg); font-size: .8125rem; font-weight: 560; white-space: nowrap; }
+.solid.k { background: var(--f-edge); }
+.solid svg { width: 15px; height: 15px; }
+.plain { display: inline-flex; align-items: center; gap: 5px; height: 32px; padding: 0 12px; border-radius: 9px; color: var(--copy); font-size: .8125rem; white-space: nowrap; box-shadow: inset 0 0 0 1px var(--line); }
+.plain:hover { background: var(--wash); }
+
+/* ── The overview: widgets in a grid of four, three sizes ── */
+.dash { max-width: 1120px; margin: 0 auto; padding: 30px 32px 20px; }
+.dash-top { display: flex; align-items: flex-end; gap: 16px; margin-bottom: 22px; }
+.dash-top > div { min-width: 0; }
+.dash-top h1 { margin: 0; font-size: 1.75rem; line-height: 1.25; letter-spacing: -.01em; }
+.dash-top p { margin: 4px 0 0; color: var(--muted); }
+.dash-top .right { margin-left: auto; flex: none; }
+.grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: minmax(214px, auto); grid-auto-flow: row dense; gap: 14px; }
+.w { position: relative; min-width: 0; display: flex; flex-direction: column; padding: 14px 18px 16px; border-radius: 14px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line-soft); }
+.w[data-size="s"] { grid-column: span 1; }
+.w[data-size="m"] { grid-column: span 2; }
+.w[data-size="l"] { grid-column: span 2; grid-row: span 2; }
+/* Where you stopped is the one thing in the thing's colour. */
+.w.next { background: color-mix(in oklab, var(--k-fill) 55%, var(--raise)); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--k-solid) 22%, var(--line-soft)); }
+@container page (max-width: 820px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .w[data-size="s"] { grid-column: span 1; } }
+@container page (max-width: 560px) { .grid { grid-template-columns: minmax(0, 1fr); grid-auto-rows: auto; } .w[data-size] { grid-column: auto; grid-row: auto; } .dash { padding: 22px 16px 16px; } .dash-top { flex-wrap: wrap; } .dash-top .right { margin-left: 0; } }
+.w-label { flex: none; display: flex; align-items: center; gap: 6px; height: 22px; margin-bottom: 8px; color: var(--muted); font-size: .75rem; }
+.w-label svg { width: 14px; height: 14px; }
+.w.next .w-label svg { color: var(--f-edge); }
+.w-label .more { margin-left: auto; display: inline-flex; align-items: center; gap: 2px; color: var(--copy); font-size: .75rem; }
+.w-label .more svg { width: 12px; height: 12px; }
+/* Next */
+.next-at { display: block; font-size: 1.1875rem; font-weight: 640; line-height: 1.35; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.next-sub { margin: 2px 0 0; color: var(--copy); font-size: .875rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.next-meta { margin: 2px 0 0; color: var(--muted); font-size: .75rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.since { margin: 10px 0 12px; padding: 7px 10px 8px; border-radius: 9px; background: color-mix(in oklab, var(--raise) 70%, transparent); color: var(--copy); font-size: .8125rem; line-height: 1.5; }
+.since b { display: block; color: var(--muted); font-size: .75rem; font-weight: 500; }
+/* One fact a line, each with where it came from. */
+.since a { display: block; overflow: hidden; color: var(--copy); text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.since a span { text-decoration: underline dotted var(--muted); text-underline-offset: 3px; }
+.next .solid { margin-top: auto; align-self: flex-start; }
+/* Work: one list sorted by state */
+.g-head { display: flex; align-items: baseline; gap: 6px; margin: 6px 0 2px; color: var(--muted); font-size: .75rem; }
+.g-head b { color: var(--copy); font-weight: 600; }
+.g-head:first-of-type { margin-top: 0; }
+.it { display: flex; align-items: center; gap: 9px; min-height: 28px; font-size: .875rem; color: var(--copy); }
+.it > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.it small { margin-left: auto; flex: none; color: var(--muted); font-size: .75rem; white-space: nowrap; }
+.it small.today { color: var(--ink); font-weight: 600; }
+.it svg { width: 15px; height: 15px; color: var(--muted); }
+.it .zdot { flex: none; width: 15px; height: 15px; display: grid; place-items: center; }
+.it .zdot::after { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--alf); }
+.it[data-new] { margin: 0 -8px; padding: 0 8px; border-radius: 8px; background: var(--alf-soft); }
+.look { padding: 6px 0 8px; border-bottom: 1px solid var(--line-soft); }
+.look:last-of-type { border-bottom: 0; }
+.look .for { display: block; color: var(--muted); font-size: .75rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.look .t { display: block; color: var(--ink); font-size: .875rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.look .c { display: block; color: var(--copy); font-size: .8125rem; line-height: 1.45; }
+.look .acts { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.sm { display: inline-flex; align-items: center; height: 26px; padding: 0 9px; border-radius: 7px; color: var(--copy); font-size: .75rem; white-space: nowrap; box-shadow: inset 0 0 0 1px var(--line); }
+.sm:hover { background: var(--wash); }
+.sm.first { background: var(--ink); color: var(--bg); box-shadow: none; }
+.tail { margin-top: auto; padding-top: 6px; color: var(--muted); font-size: .75rem; }
+/* At hand */
+.hand-it { display: flex; align-items: center; gap: 9px; min-height: 34px; font-size: .875rem; color: var(--copy); cursor: pointer; }
+.hand-it svg { width: 15px; height: 15px; color: var(--muted); }
+.hand-it div { min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
+.hand-it div span, .hand-it div small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hand-it small { color: var(--muted); font-size: .75rem; }
+.hand-split { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 4px 18px; }
+@container page (max-width: 980px) { .hand-split { grid-template-columns: minmax(0, 1fr); } .hand-split .got-head { margin-top: 4px; } }
+.got-head { color: var(--muted); font-size: .75rem; margin-bottom: 2px; }
+/* Editing the overview: each widget can go, change size or move; the ones that can be added below. */
+.grid[data-edit] .w { outline: 1.5px dashed var(--line); outline-offset: 3px; }
+.grid[data-edit] .w > :not(.minus):not(.sizes) { opacity: .55; pointer-events: none; }
+.minus { position: absolute; left: -9px; top: -9px; z-index: 1; width: 22px; height: 22px; display: grid; place-items: center; border-radius: 50%; background: var(--ink); color: var(--bg); }
+.minus svg { width: 12px; height: 12px; stroke-width: 2.2; }
+.sizes { position: absolute; right: 10px; bottom: 10px; z-index: 1; display: flex; gap: 2px; padding: 3px; border-radius: 9px; background: var(--wash); }
+.sizes button { min-width: 26px; height: 24px; padding: 0 6px; border-radius: 6px; color: var(--muted); font-size: .75rem; }
+.sizes button[aria-pressed="true"] { background: var(--raise); color: var(--ink); box-shadow: 0 1px 2px oklch(0 0 0 / .08); }
+.tray { margin-top: 24px; }
+.tray-head { color: var(--muted); font-size: .75rem; margin-bottom: 8px; }
+.tray-list { display: flex; flex-wrap: wrap; gap: 10px; }
+.addable { display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 14px 0 12px; border-radius: 12px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line-soft); color: var(--copy); font-size: .875rem; }
+.addable svg { width: 16px; height: 16px; color: var(--muted); }
+.addable .plus { color: var(--ink); }
+.addable small { color: var(--muted); font-size: .75rem; }
+
+/* The work page: the whole list */
+.wl-sec { margin-top: 22px; }
+.wl-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 4px; padding-bottom: 6px; border-bottom: 1px solid var(--line-soft); }
+.wl-head h2 { margin: 0; font-size: .9375rem; }
+.wl-head span { color: var(--muted); font-size: .8125rem; }
+.wl-sec .it { min-height: 38px; border-bottom: 1px solid color-mix(in oklab, var(--line-soft) 60%, transparent); }
+.wl-sec .look { padding: 10px 0 12px; }
+.wl-sec .look .t { font-size: .9375rem; }
+.wl-sec .look .c { font-size: .875rem; }
+.fold-row { display: flex; align-items: center; gap: 6px; min-height: 36px; color: var(--muted); font-size: .8125rem; cursor: pointer; }
+.fold-row svg { width: 14px; height: 14px; }
+.it .acts { flex: none; display: flex; gap: 4px; margin-left: auto; padding-left: 8px; }
+
+/* ── The desk: three views (focus, daily, three columns); flat panes, a 1px line between, nothing floats ── */
+.desk { flex: 1; min-height: 0; display: flex; }
+.pane { position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; background: var(--bg); container: sheet / inline-size; }
+.pane + .pane { border-left: 1px solid var(--line-soft); }
+/* Main: what is being made (or read), the paper itself; its words no wider than reading needs. */
+.pane.mp { flex: 1 1 0; background: var(--raise); }
+.pane.mp .note { width: 100%; max-width: 784px; margin: 0 auto; padding: 4px 48px 24px; }
+.pane.mp .verdict { width: calc(100% - 64px); max-width: 752px; margin: 0 auto 6px; }
+.pane.mp .foot { padding: 8px 40px 16px; }
+.pane.mp .foot .line { max-width: 720px; }
+@container sheet (max-width: 560px) { .pane.mp .note { padding: 4px 24px 20px; } .pane.mp .foot { padding: 8px 14px 12px; } .pane.mp .verdict { width: auto; margin: 0 14px 6px; } }
+.desk[data-view="focus"] .pane.mp .note { padding-top: 28px; }
+/* The right side in the daily view: two tabs, the material and Zirma, never more. */
+.pane.right { flex: 0 0 clamp(360px, 32%, 420px); }
+.pane.mat { flex: 0 0 clamp(320px, 28%, 440px); }
+.pane.zc { flex: 0 0 360px; }
+.tabs { flex: none; display: flex; align-items: stretch; gap: 2px; height: 46px; padding: 0 6px 0 8px; border-bottom: 1px solid var(--line-soft); }
+.tab { min-width: 0; display: inline-flex; align-items: center; gap: 7px; padding: 0 10px; color: var(--muted); font-size: .8125rem; font-weight: 560; box-shadow: inset 0 -2px 0 transparent; }
+.tab svg { width: 16px; height: 16px; }
+.tab span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tab.mat-tab { flex: 0 1 auto; max-width: 62%; }
+.tab.z-tab { flex: none; }
+.tab.z-tab svg { color: var(--alf); }
+.tab:hover { color: var(--ink); }
+.tab[aria-selected="true"] { color: var(--ink); box-shadow: inset 0 -2px 0 var(--ink); }
+.tabs .acts, .p-head .acts { margin-left: auto; flex: none; display: flex; align-items: center; gap: 2px; }
+.tabs .icon-btn, .p-head .icon-btn { width: 30px; height: 30px; color: var(--muted); }
+.tabs .icon-btn svg, .p-head .icon-btn svg { width: 16px; height: 16px; }
+/* A column's own head in the three-column view: what it is, and its few actions. */
+.p-head { flex: none; display: flex; align-items: center; gap: 8px; height: 46px; padding: 0 6px 0 16px; border-bottom: 1px solid var(--line-soft); color: var(--muted); font-size: .8125rem; }
+.p-head > svg { width: 16px; height: 16px; }
+.p-head > svg.z { color: var(--alf); }
+.p-head b { min-width: 0; overflow: hidden; color: var(--ink); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.pane:not(.main) .note { padding: 14px 22px 18px; }
+.pane:not(.main) .foot { margin-top: auto; padding: 8px 10px 12px; }
+.pane .web-bar { border-bottom-color: var(--line-soft); }
+.pane.mp .site main { max-width: 760px; }
+.head { flex: none; display: flex; align-items: center; justify-content: flex-end; gap: 2px; height: 42px; padding: 0 10px; color: var(--muted); }
+.note { flex: 1; min-height: 0; padding: 0 40px 20px; overflow: hidden; }
+.note h1 { margin: 2px 0 14px; font-size: 1.625rem; line-height: 1.25; letter-spacing: -.01em; }
+.note h4 { margin: 14px 0 4px; font-size: .875rem; color: var(--ink); }
+.note p { margin: 0 0 12px; color: var(--copy); }
+.note mark { background: color-mix(in oklab, var(--k-fill) 80%, transparent); color: var(--ink); border-radius: 3px; padding: 0 2px; }
+@container sheet (max-width: 480px) { .note { padding: 0 22px 18px; } }
+/* A passage dragged in from beside: a quote that keeps where it came from. */
+/* A passage dragged in from beside: a quote that keeps where it came from. */
+.quote { margin: 0 0 12px; padding: 8px 12px 9px 14px; border-left: 3px solid var(--line); border-radius: 0 8px 8px 0; background: var(--wash); color: var(--ink); }
+.quote .src { display: inline-flex; align-items: center; gap: 4px; margin-top: 4px; color: var(--muted); font-size: .75rem; cursor: pointer; }
+.quote .src svg { width: 12px; height: 12px; }
+.web-bar { flex: none; display: flex; align-items: center; gap: 2px; height: 46px; padding: 0 8px; border-bottom: 1px solid var(--line); }
+.web-bar .at { flex: 1; min-width: 0; height: 30px; display: flex; align-items: center; padding: 0 12px; margin: 0 6px; border-radius: 8px; background: var(--wash); color: var(--copy); font-size: .8125rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.site { flex: 1; min-height: 0; overflow: hidden; background: #fff; color: #1f2328; font: 14px/1.6 -apple-system, sans-serif; }
+.site header { display: flex; align-items: center; gap: 10px; padding: 12px 24px; border-bottom: 1px solid #eaeef2; color: #57606a; font-size: 13px; white-space: nowrap; overflow: hidden; }
+.site header b { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 6px; background: #b31b1b; color: #fff; font-size: 13px; }
+.site main { padding: 16px 26px; }
+.site h2 { margin: 0 0 10px; font-size: 19px; }
+.site p { margin: 0 0 10px; }
+.site .sel { background: #fff3b0; }
+.site pre { margin: 0 0 10px; padding: 10px 12px; border-radius: 6px; background: #f6f8fa; font: 12.5px/1.6 var(--mono); white-space: pre-wrap; }
+@container sheet (max-width: 420px) { .site main { padding: 14px 16px; } .site header { padding: 12px 16px; } }
+/* What Zirma handed back, opened: its conclusion at the top, and what to do with it. */
+.verdict + .note h1 { margin-top: 18px; }
+.verdict { flex: none; margin: 0 16px 6px; padding: 12px 14px 12px; border-radius: 12px; background: var(--alf-soft); }
+.verdict small { display: block; color: var(--alf); font-size: .75rem; }
+.verdict b { display: block; margin: 2px 0 8px; color: var(--ink); font-size: .9375rem; font-weight: 600; line-height: 1.45; }
+.verdict .acts { display: flex; flex-wrap: wrap; gap: 6px; }
+.found { display: flex; flex-direction: column; gap: 2px; padding: 10px 0; border-bottom: 1px solid var(--line-soft); }
+.found b { color: var(--ink); font-size: .9375rem; }
+.found small { color: var(--muted); font-size: .75rem; }
+.found span { color: var(--copy); font-size: .875rem; }
+/* Zirma's column */
+.talk-head { flex: none; display: flex; align-items: center; gap: 8px; height: 52px; padding: 0 8px 0 14px; border-bottom: 1px solid var(--line-soft); }
+.talk-head > svg { width: 16px; height: 16px; color: var(--alf); }
+.talk-head .t { flex: 0 1 auto; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+.talk-head .t b { overflow: hidden; font-size: .875rem; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.talk-head .t small { overflow: hidden; color: var(--muted); font-size: .75rem; text-overflow: ellipsis; white-space: nowrap; }
+.talk-head .acts { margin-left: auto; flex: none; display: flex; align-items: center; gap: 2px; }
+.talk-head .icon-btn { width: 30px; height: 30px; color: var(--muted); }
+.talk-head .icon-btn svg { width: 16px; height: 16px; }
+.talk-body { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; padding: 16px 18px 12px; color: var(--copy); }
+.talk-body p { margin: 0; }
+.said { align-self: flex-end; max-width: 88%; padding: 7px 12px; border-radius: 13px 13px 4px 13px; background: var(--wash); color: var(--ink); }
+/* What Zirma sees, said once at the top of its talk. */
+.sees { flex: none; display: flex; align-items: center; gap: 6px; min-width: 0; padding: 12px 18px 0; color: var(--muted); font-size: .75rem; }
+.sees svg { width: 13px; height: 13px; }
+.sees span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* An answer that leans on the material quotes it, and the source opens it on the material tab, the words lit. */
+.zq { margin: 0; padding: 2px 0 2px 12px; border-left: 2px solid var(--line); color: var(--copy); }
+.zq .src { display: inline-flex; align-items: center; gap: 4px; margin-top: 4px; color: var(--alf); font-size: .75rem; cursor: pointer; }
+.zq .src svg { width: 12px; height: 12px; }
+.talk-body .plain { align-self: flex-start; }
+.talk-body .plain[aria-pressed="true"] { background: var(--alf-soft); color: var(--alf); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--alf) 40%, transparent); }
+.talk-empty { color: var(--muted); font-size: .875rem; }
+/* A change Zirma proposes, shown in the page as Notes shows a suggestion: struck words, the new words beside them,
+   a small card with why and No / Yes. Nothing is written until Yes. */
+.sug-del { text-decoration: line-through; text-decoration-color: color-mix(in oklch, var(--warm) 80%, var(--ink)); color: var(--muted); }
+.sug-ins { margin-left: 3px; padding: 0 3px; border-radius: 4px; background: var(--alf-soft); color: var(--alf); }
+.sug-card { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 6px 0 12px; padding: 8px 10px 8px 12px; border: 1px solid var(--line-soft); border-left: 3px solid var(--alf); border-radius: 10px; background: var(--raise); font-size: .8125rem; color: var(--ink); }
+.sug-card p { margin: 0; }
+.sug-card .why { flex: 1 1 14em; min-width: 0; color: var(--muted); }
+.sug-card .why b { color: var(--ink); font-weight: 600; }
+.sug-card .acts { display: flex; gap: 6px; margin-left: auto; }
+.sug-card .plain, .sug-card .solid { height: 28px; }
+/* The view switch in the top bar: focus, daily, three columns. */
+.views { flex: none; display: flex; gap: 2px; padding: 3px; border-radius: 10px; background: var(--wash); }
+.views button { height: 28px; display: inline-flex; align-items: center; gap: 6px; padding: 0 9px; border-radius: 7px; color: var(--muted); font-size: .8125rem; }
+.views button svg { width: 16px; height: 16px; }
+.views button[aria-pressed="true"] { background: var(--raise); color: var(--ink); box-shadow: 0 1px 2px oklch(0 0 0 / .08); }
+.views button[aria-disabled="true"] { opacity: .45; cursor: default; }
+@media (max-width: 1180px) { .views span { display: none; } .views button { padding: 0 7px; } }
+
+/* Narrow: one at a time, a small switch above. */
+.which { flex: none; display: flex; justify-content: center; padding: 10px 10px 0; }
+.which div { display: flex; gap: 2px; padding: 3px; border-radius: 10px; background: var(--wash); }
+.which button { height: 28px; padding: 0 12px; border-radius: 7px; color: var(--muted); font-size: .8125rem; }
+.which button[aria-pressed="true"] { background: var(--raise); color: var(--ink); box-shadow: 0 1px 2px oklch(0 0 0 / .08); }
+
+/* A question on the overview: answered beside it, the overview narrower. */
+.split { flex: 1; min-height: 0; display: flex; }
+.split-main { flex: 1; min-width: 0; display: flex; flex-direction: column; container: page / inline-size; }
+.side-talk { flex: 0 0 min(42%, 480px); min-width: 0; display: flex; flex-direction: column; border-left: 1px solid var(--line-soft); background: var(--bg); container: sheet / inline-size; }
+.side-talk .foot { padding: 10px 14px 16px; }
+@media (max-width: 860px) { .split-main { display: none; } .side-talk { flex: 1; border-left: 0; } }
+
+/* ── The black bar that plays the parts ── */
+.play { position: fixed; left: 12px; bottom: 12px; z-index: 50; display: flex; flex-wrap: wrap; gap: 2px; max-width: calc(100vw - 24px); padding: 4px; border-radius: 12px; background: oklch(.22 0 0 / .92); color: #fff; font-size: 12px; box-shadow: 0 6px 20px oklch(0 0 0 / .25); }
+.play button { height: 26px; padding: 0 9px; border-radius: 8px; color: oklch(.85 0 0); }
+.play button[aria-pressed="true"] { background: oklch(.4 0 0); color: #fff; }
+.play i { width: 1px; margin: 4px 3px; background: oklch(.4 0 0); }
+html[data-shots] .play { display: none; }
+</style>
+</head>
+<body>
+<div class="app" id="app" data-k="blue"></div>
+<div class="play" id="play"></div>
+<script>
+const ICON = {
+  side: '<rect x="3" y="4" width="14" height="12" rx="2"/><path d="M8 4v12"/>',
+  layers: '<path d="M10 3 3 7l7 4 7-4-7-4z"/><path d="m3 11 7 4 7-4"/>',
+  code: '<path d="m7 6-4 4 4 4M13 6l4 4-4 4M11 4 9 16"/>',
+  scope: '<path d="m4 12 9-6 2 3-9 6z"/><path d="M13 6l2-1.5 2 3L15 9"/><path d="M8.5 13.5 7 18M9.5 13 12 18"/>',
+  back: '<path d="m12 5-5 5 5 5"/>', fwd: '<path d="m8 5 5 5-5 5"/>',
+  gear: '<circle cx="10" cy="10" r="2.4"/><path d="M10 2.8v2M10 15.2v2M2.8 10h2M15.2 10h2M4.9 4.9l1.4 1.4M13.7 13.7l1.4 1.4M4.9 15.1l1.4-1.4M13.7 6.3l1.4-1.4"/>',
+  page: '<path d="M5.5 3.5h5.5l3.5 3.5v9.5h-9zM11 3.5V7h3.5M7.5 10.5h5M7.5 13.5h5"/>',
+  globe: '<path d="M10 17a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM3 10h14M10 3c2.2 2 3.2 4.3 3.2 7s-1 5-3.2 7c-2.2-2-3.2-4.3-3.2-7s1-5 3.2-7"/>',
+  compass: '<circle cx="10" cy="10" r="7"/><path d="m12.9 7.1-1.7 4.1-4.1 1.7 1.7-4.1z"/>',
+  picture: '<rect x="3" y="4" width="14" height="12" rx="2"/><path d="m3.5 14 4-4 3 3 2-2 4 4"/><circle cx="13" cy="7.5" r="1.2"/>',
+  stairs: '<path d="M3.5 16h4v-4h4V8h4V4h1"/>',
+  gauge: '<path d="M3.5 14a6.5 6.5 0 1 1 13 0"/><path d="m10 14 3.2-4.2"/><circle cx="10" cy="14" r=".9"/>',
+  desk: '<path d="M3 8h14M4.5 8v8M15.5 8v8"/><path d="M6 8V5.5a1 1 0 0 1 1-1h3.5v3.5M11.5 8V4.5H13a1 1 0 0 1 1 1V8"/>',
+  again: '<path d="M15.5 10a5.5 5.5 0 1 1-1.6-3.9"/><path d="M15.5 3.5v3h-3"/>',
+  out: '<path d="M11 4h5v5M16 4l-7 7"/><path d="M14 12v4H4V6h4"/>',
+  plus: '<path d="M10 4v12M4 10h12"/>', minus: '<path d="M5 10h10"/>',
+  mic: '<rect x="7.5" y="3" width="5" height="9" rx="2.5"/><path d="M5 10a5 5 0 0 0 10 0M10 15v2.5"/>',
+  arrow: '<path d="M4 10h12M11 5l5 5-5 5"/>',
+  folder: '<path d="M3 6.5V15a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8a1 1 0 0 0-1-1h-6L8.5 5H4a1 1 0 0 0-1 1.5z"/>',
+  search: '<circle cx="9" cy="9" r="5"/><path d="m13 13 3.5 3.5"/>',
+  dots: '<circle cx="5" cy="10" r=".9"/><circle cx="10" cy="10" r=".9"/><circle cx="15" cy="10" r=".9"/>',
+  cube: '<path d="M10 2.5 16.5 6v8L10 17.5 3.5 14V6z"/><path d="M10 2.5V10m0 0 6.5-4M10 10l-6.5-4M10 10v7.5"/>',
+  keep: '<path d="M5.5 3.5h5.5l3.5 3.5v9.5h-9zM11 3.5V7h3.5"/><path d="M10 9.5v5M7.5 12h5"/>',
+  chat: '<path d="M4 5.5h12v7.5H9l-3.5 3v-3H4z"/>',
+  fold: '<path d="m8 5 5 5-5 5"/>',
+  resume: '<path d="M7 5.5v9l7-4.5z"/>',
+  list: '<circle cx="5" cy="6" r="1.2"/><circle cx="5" cy="10" r="1.2"/><circle cx="5" cy="14" r="1.2"/><path d="M8.5 6h7M8.5 10h7M8.5 14h7"/>',
+  pin: '<path d="M7.5 3.5h5l-1 4.5 2.5 2.5h-8L8.5 8z"/><path d="M10 10.5V17"/>',
+  link: '<path d="M8.5 11.5a3 3 0 0 0 4.2 0l2.6-2.6a3 3 0 0 0-4.2-4.2l-.9.9"/><path d="M11.5 8.5a3 3 0 0 0-4.2 0l-2.6 2.6a3 3 0 0 0 4.2 4.2l.9-.9"/>',
+  write: '<path d="M4 16h3.5L16 7.5 12.5 4 4 12.5z"/><path d="m11 5.5 3.5 3.5"/>',
+  todo: '<circle cx="10" cy="10" r="6.5"/><path d="m7.3 10.2 1.9 1.9 3.6-3.8"/>',
+  ruler: '<path d="M3 13.5 13.5 3l3.5 3.5L6.5 17z"/><path d="m6 10.5 1.5 1.5M8.5 8l1.5 1.5M11 5.5l1.5 1.5"/>',
+  check: '<path d="m4.5 10.5 3.5 3.5 7.5-8"/>',
+  wait: '<circle cx="10" cy="10" r="6.5"/><path d="M10 6.5V10l2.5 1.5"/>',
+  quote: '<path d="M4 15V9.5A3.5 3.5 0 0 1 7.5 6M11 15V9.5A3.5 3.5 0 0 1 14.5 6"/>',
+  close: '<path d="m5.5 5.5 9 9M14.5 5.5l-9 9"/>',
+  swap: '<path d="M16 7H5l3-3M4 13h11l-3 3"/>',
+  vFocus: '<rect x="3" y="4" width="14" height="12" rx="2"/><path d="M7.5 8h5M7.5 11h5"/>',
+  vDaily: '<rect x="3" y="4" width="14" height="12" rx="2"/><path d="M12 4v12"/>',
+  vThree: '<rect x="3" y="4" width="14" height="12" rx="2"/><path d="M9 4v12M13 4v12"/>',
+  eye: '<path d="M2.5 10s2.7-5 7.5-5 7.5 5 7.5 5-2.7 5-7.5 5-7.5-5-7.5-5z"/><circle cx="10" cy="10" r="2.2"/>',
+  down: '<path d="m5 8 5 5 5-5"/>',
+};
+const ic = (name, cls = "") => `<svg viewBox="0 0 20 20" aria-hidden="true"${cls ? ` class="${cls}"` : ""}>${ICON[name]}</svg>`;
+
+// Words the frame says, the same for any thing.
+const UI = {
+  zh: {
+    all: "全部", find: "搜索或新建", thread: "主线", picture: "世界观", method: "方法", over: "概览", desk: "工作台", none: "还没有",
+    pages: "页面", links: "链接", talks: "对话",
+    say: "说一句…", more: "接着问…", edit: "编辑", done: "完成", sizes: ["小", "中", "大"], tray: "还能加上的", later: "以后",
+    addable: [["write", "速记"], ["todo", "待办"], ["link", "链接"], ["ruler", "进度"]],
+    next: "接着", nextGo: "接着做", since: "你走后", work: "活", hand: "手头的", got: "刚收到", allN: (n) => `全部 ${n} 件`,
+    look: "等你看", doing: "你在做", loose: "没交出去", zirma: "Zirma 在办", queued: "排着", doneN: "做完",
+    open: "打开", take: "收下", change: "改一下", drop: "不要", mine: "我来做", give: "交给 Zirma", today: "今天",
+    unseen: (n) => `没看的 ${n} 件`, doneRow: (n) => `做完 ${n} 件`, tail: (q, d) => `排着 ${q} · 做完 ${d}`,
+    workSub: "你的和 Zirma 的都在这里，按状态排。", back: "概览",
+    threadSub: "和 Zirma 一起想清楚：这件事是什么，为什么做，怎么做。",
+    set: (d) => `已定下 · ${d}`, define: "定下", draftOf: "草稿",
+    guessWhat: { work: ["当成一件活：", "交给 Zirma 去做，做完放进「等你看」"], ask: ["当成问一句：", "现在就答，不留下"], note: ["当成记一笔：", "放进活，先不交给谁"] },
+    flip: { work: "是一件活", ask: "是问一句", note: "是记一笔" }, zGuess: "Zirma 猜",
+    gave: (x) => `交给 Zirma 了：「${x}」`, noted: (x) => `记下了：「${x}」`, undo: "撤回", justNow: "刚交出去", justNoted: "刚记下",
+    talk: "和 Zirma 说", about: (x) => `关于「${x}」`, keep: "记进笔记", put: "收起",
+    handed: "等你看 · Zirma 做的", from: "摘自",
+    slot: { main: "主", side: "旁", z: "Zirma" },
+    views: { focus: "专注", daily: "日常", three: "三栏" }, tooNarrow: "窗口再宽一点才放得下三栏",
+    toLeft: "放到左边", zEmpty: "选中一段就能问，或者在下面说一句。", sees: "看着", preview: "在页上看改法", unpreview: "收回预览", sugBy: "Zirma 想这样改", sugNo: "不要", sugYes: "好",
+  },
+  en: {
+    all: "All", find: "Search or create", thread: "Main thread", picture: "Big picture", method: "Method", over: "Overview", desk: "Desk", none: "not yet",
+    pages: "Pages", links: "Links", talks: "Talks",
+    say: "Say something…", more: "Ask more…", edit: "Edit", done: "Done", sizes: ["S", "M", "L"], tray: "Can be added", later: "later",
+    addable: [["write", "Quick note"], ["todo", "To-dos"], ["link", "Links"], ["ruler", "How far"]],
+    next: "Next", nextGo: "Pick it up", since: "Since you left", work: "Work", hand: "At hand", got: "Just received", allN: (n) => `All ${n}`,
+    look: "For you to look at", doing: "You’re on it", loose: "Not handed out", zirma: "Zirma is on it", queued: "Scheduled", doneN: "Done",
+    open: "Open", take: "Take it", change: "Change it", drop: "Drop it", mine: "I’ll do it", give: "Give to Zirma", today: "Today",
+    unseen: (n) => `${n} not looked at`, doneRow: (n) => `${n} done`, tail: (q, d) => `${q} scheduled · ${d} done`,
+    workSub: "Yours and Zirma’s, in one list, by where each stands.", back: "Overview",
+    threadSub: "Think it through with Zirma: what this is, why, and how.",
+    set: (d) => `Agreed · ${d}`, define: "Agree", draftOf: "Draft",
+    guessWhat: { work: ["A piece of work: ", "Zirma does it and brings it back to look at"], ask: ["A question: ", "answered now, nothing kept"], note: ["A note: ", "on the list, nobody’s yet"] },
+    flip: { work: "It’s work", ask: "It’s a question", note: "It’s a note" }, zGuess: "Zirma’s guess",
+    gave: (x) => `Given to Zirma: “${x}”`, noted: (x) => `Noted: “${x}”`, undo: "Undo", justNow: "just now", justNoted: "just noted",
+    talk: "Talking with Zirma", about: (x) => `About “${x}”`, keep: "Keep in notes", put: "Put away",
+    handed: "For you to look at · from Zirma", from: "From",
+    slot: { main: "Main", side: "Beside", z: "Zirma" },
+    views: { focus: "Focus", daily: "Daily", three: "Three" }, tooNarrow: "A wider window fits three columns",
+    toLeft: "Put on the left", zEmpty: "Select a passage to ask about it, or say something below.", sees: "Looking at", preview: "See it in the page", unpreview: "Take the preview back", sugBy: "Zirma would change it to this", sugNo: "No", sugYes: "Yes",
+  },
+};
+
+// Two things of different kinds, the same form: learning something, and making a product.
+const EX = {
+  learn: {
+    k: "blue",
+    zh: {
+      name: "读懂 Transformer", line: "三月前能自己讲清楚，再写一个小的出来", setOn: "12月14日",
+      thread: [["z", "先说说为什么想学这个？我猜是工作里常碰到大模型，想弄明白它为什么能工作，不只是会用。"], ["me", "对，还想自己写一个小的出来。"], ["z", "那我照这个起了两页草稿，你看看。"]],
+      ask: ["还有两件我先记成了要找的：「一份能跑的最小实现」「一门讲注意力的好课」。要我现在去找，还是先放着？", ["交给 Zirma", "先放着"]],
+      later: ["你昨天在工作台上说，想先把 LayerNorm 弄懂。要不要在方法第 2 段里加一步？", ["加上", "不用"]],
+      pictureShort: "弄明白大模型为什么能工作，不只是会用。做到能讲清楚注意力，能自己写一个小的。",
+      picture: ["想弄明白大模型为什么能工作，不只是会用它。", "做到两件事算好：能把注意力讲给别人听；能自己写一个小的，在笔记本上跑起来。", "不追新论文。先把原论文和它背后的几样基础弄扎实。"],
+      methodIntro: "分四段。走到哪，看这里打的勾。",
+      stages: [["打底", "线代和概率过一遍", [["矩阵乘法和转置", 1], ["期望和方差", 1], ["softmax", 1]], "done"],
+        ["读原论文和讲解", "", [["第 1、2 节", 1], ["3.2 注意力", 0], ["3.3 到 3.5", 0]], "now"],
+        ["自己写一个小的", "", [["跑通一个最小实现", 0], ["从头写一遍", 0]]],
+        ["讲给别人听", "", [["写一页讲解", 0], ["讲给一个朋友听", 0]]]],
+      next: { at: "我的笔记：注意力", sub: "停在「为什么要除以 √d」那一段", meta: "昨天 21:40 · 旁边摆着「原论文」" },
+      since: [["Zirma 做完了「找三篇讲位置编码的」"], ["为这一段备好了 √d 的推导"], ["速记多了 2 条"]],
+      look: [["找三篇讲位置编码的", "先读第二篇，图最清楚；第一篇和原论文重复，可以跳过。", ""], ["√d 的推导", "从方差讲起的一页推导，五分钟能看完。", "为「为什么要除以 √d」备的"]],
+      doing: [["读原论文 3.2 节", "today"], ["把注意力讲给自己听一遍", "周四"]], waiting: [["请 A 看看我的讲解", "在等 A · 3 天"]],
+      loose: ["一份能跑的最小实现", "一门讲注意力的好课"], zirma: [["把第 2 讲的笔记整理成一页", "今晚好"]], queued: [["每周一找新的讲解", "下周一"]], done: 6, unseen: 2,
+      pinned: [["globe", "原论文", "papers.example.org"], ["page", "我的笔记：注意力", "页面"], ["globe", "讲解视频合集", "video.example.com"]], got: [["page", "第 1 讲笔记整理", "昨天收下"]],
+      pages: ["我的笔记：注意力", "第 1 讲笔记整理", "速记", "近况"], links: ["原论文", "讲解视频合集"], talks: ["为什么是 √d", "位置编码要怎么读"],
+      mine: { title: "我的笔记：注意力", head: "为什么要除以 √d",
+        paras: ["注意力就是拿一个查询去和所有的键比，比出来的分数过一遍 softmax，再按分数把值加起来。"],
+        quote: "d 大的时候，点积会变得很大，softmax 被推到梯度很小的地方。", src: "原论文 · 3.2.1", after: ["所以要除一下，把分数拉回合适的范围。", "还没想明白：为什么正好是 √d？"] },
+      side: { kind: "web", title: "原论文", url: "https://papers.example.org/attention" },
+      result: { title: "找三篇讲位置编码的", c: "先读第二篇，图最清楚；第一篇和原论文重复，可以跳过。",
+        items: [["位置编码为什么用正弦", "notes.example.org", "从频率讲起，配了一张热力图。"], ["图解位置编码", "blog.example.com", "图最清楚，先读这篇。"], ["相对位置和绝对位置", "papers.example.org", "讲到后来的改法，读完前两篇再看。"]] },
+      made: ["找三篇讲位置编码的，要有图的", "找了七篇，挑了三篇放在左边。第二篇的图最清楚，建议先读；第一篇大半是原论文里的话。"],
+      zq: ["为什么是 √d，不是 d？", "点积是 d 个乘积相加。每个乘积方差是 1 的话，加起来方差是 d，标准差是 √d。除以 √d 刚好拉回方差 1；除以 d 就缩过头了，分数都挤在一起。"],
+      zcite: ["Without the scaling, a large d makes the scores large and the softmax very peaked.", "原论文 · 3.2.1"],
+      sug: { ins: "正好是 √d：点积的方差是 d，除以 √d 刚好拉回 1。", why: "照你和 Zirma 刚才的对话" },
+      typed: "找两个讲 LayerNorm 的好例子",
+      answer: "两个：一是每个词各自归一化，和同一批里别的句子无关；二是一批只有一句时，BatchNorm 没东西可平均，LayerNorm 照样能算。",
+    },
+    en: {
+      name: "Understand Transformers", line: "Explain it myself by March, then write a small one", setOn: "14 Dec",
+      thread: [["z", "Why do you want to learn this? My guess: large models come up at work and you want to see why they work, not only use them."], ["me", "Yes, and I want to write a small one myself."], ["z", "Then here are drafts of the two pages."]],
+      ask: ["I noted two things to find: “a minimal implementation that runs” and “a good course on attention”. Shall I look now, or leave them?", ["Give to Zirma", "Leave them"]],
+      later: ["Yesterday on the desk you said you wanted LayerNorm first. Add a step to part 2 of the method?", ["Add it", "No"]],
+      pictureShort: "See why large models work, not only use them. Good means: explain attention, and write a small one.",
+      picture: ["I want to see why large models work, not only use them.", "Two things mean it is done: I can explain attention to someone, and I can write a small one that runs on my laptop.", "No chasing new papers. The original paper and the basics under it first."],
+      methodIntro: "Four parts. How far along it is, is the ticks here.",
+      stages: [["Groundwork", "linear algebra and probability", [["Matrix products", 1], ["Mean and variance", 1], ["Softmax", 1]], "done"],
+        ["The paper and explainers", "", [["Sections 1 and 2", 1], ["3.2 Attention", 0], ["3.3 to 3.5", 0]], "now"],
+        ["Write a small one", "", [["Run a minimal one", 0], ["Write it from scratch", 0]]],
+        ["Explain it", "", [["A one-page explainer", 0], ["Explain it to a friend", 0]]]],
+      next: { at: "My notes: attention", sub: "Stopped at “why divide by √d”", meta: "Yesterday 21:40 · out with “The paper”" },
+      since: [["Zirma finished “three pieces on positional encoding”"], ["prepared the √d derivation for this part"], ["2 quick notes"]],
+      look: [["Three pieces on positional encoding", "Read the second first, its pictures are clearest; the first repeats the paper.", ""], ["The √d derivation", "One page from the variance up, five minutes to read.", "Prepared for “why divide by √d”"]],
+      doing: [["Read section 3.2", "today"], ["Explain attention to myself", "Thu"]], waiting: [["Ask A to read my explainer", "waiting on A · 3 days"]],
+      loose: ["A minimal implementation that runs", "A good course on attention"], zirma: [["Write lecture 2’s notes up as a page", "tonight"]], queued: [["New explainers every Monday", "Mon"]], done: 6, unseen: 2,
+      pinned: [["globe", "The paper", "papers.example.org"], ["page", "My notes: attention", "page"], ["globe", "Explainer videos", "video.example.com"]], got: [["page", "Lecture 1, written up", "taken yesterday"]],
+      pages: ["My notes: attention", "Lecture 1, written up", "Quick notes", "Now"], links: ["The paper", "Explainer videos"], talks: ["Why √d", "How to read positional encoding"],
+      mine: { title: "My notes: attention", head: "Why divide by √d",
+        paras: ["Attention compares a query with every key; the scores go through a softmax, and the values are added up by those weights."],
+        quote: "With a large d the dot products grow large and push the softmax to where its gradients are tiny.", src: "The paper · 3.2.1", after: ["So the scores are scaled back. ", "What I still don’t get: why exactly √d?"] },
+      side: { kind: "web", title: "The paper", url: "https://papers.example.org/attention" },
+      result: { title: "Three pieces on positional encoding", c: "Read the second first, its pictures are clearest; the first repeats the paper and can be skipped.",
+        items: [["Why positional encoding uses sines", "notes.example.org", "Starts from frequencies, with a heat map."], ["Positional encoding, drawn", "blog.example.com", "The clearest pictures; read it first."], ["Relative and absolute positions", "papers.example.org", "Later variants; read after the other two."]] },
+      made: ["Find three pieces on positional encoding, with pictures", "I found seven and put three on the left. The second has the clearest pictures, read it first; the first mostly repeats the paper."],
+      zq: ["Why √d and not d?", "A dot product adds up d products. If each has variance 1, the sum has variance d and standard deviation √d. Dividing by √d brings it back to 1; dividing by d overshoots and squeezes the scores together."],
+      zcite: ["Without the scaling, a large d makes the scores large and the softmax very peaked.", "The paper · 3.2.1"],
+      sug: { ins: "Exactly √d: the dot product has variance d, and √d brings it back to 1.", why: "From your talk with Zirma just now" },
+      typed: "Find two good examples of LayerNorm",
+      answer: "Two: each token is normalised on its own, whatever else is in the batch; and with a batch of one, BatchNorm has nothing to average while LayerNorm still works.",
+    },
+  },
+  make: {
+    k: "orange",
+    zh: {
+      name: "播客剪辑小工具", line: "春节前让十个朋友用上", setOn: "12月10日",
+      thread: [["z", "先说说这个工具给谁用？我猜是自己做播客、又不想学专业软件的人。"], ["me", "对，先给身边做播客的朋友用。"], ["z", "那我照这个起了两页草稿，你看看。"]],
+      ask: ["还有两件我先记成了要找的：「竞品怎么收费」「开源的波形库」。要我现在去找，还是先放着？", ["交给 Zirma", "先放着"]],
+      later: ["你昨天说春节前要约到十个人试用。要不要把方法第 3 段放到一月底前？", ["放过去", "不用"]],
+      pictureShort: "给不想学专业软件的播客作者。先把找口误和停顿做好，春节前十个人用上。",
+      picture: ["给不想学专业软件的播客作者，做一个剪辑小工具。", "访谈里最费时间的是从头听一遍找口误和停顿，不是剪辑本身。先把这一件做好。", "春节前让十个朋友用上，再想收费。"],
+      methodIntro: "分四段。走到哪，看这里打的勾。",
+      stages: [["访谈五个人", "", [["约五个人", 1], ["访谈", 1], ["录音转成文字", 0]], "done"],
+        ["做最小原型", "", [["波形页", 0], ["标出口误和停顿", 0], ["导出", 0]], "now"],
+        ["给十个人试用", "", [["约人", 0], ["收反馈", 0]]],
+        ["想清楚怎么收费", "", [["看竞品", 0], ["定一个价", 0]]]],
+      next: { at: "波形页", sub: "停在「口误怎么标出来」那一段", meta: "昨天 22:10 · 旁边摆着「访谈笔记」" },
+      since: [["Zirma 做完了「五份访谈的共同点」"], ["为这一页备好了三个波形库的对比"], ["转写又完成 3 段"]],
+      look: [["五份访谈的共同点", "最痛的是找口误和停顿，不是剪辑本身。", ""], ["三个开源波形库对比", "用第二个：体积小，能标区间。", "为「波形页」备的"]],
+      doing: [["画波形页", "today"], ["写访谈提纲第二版", "周五"]], waiting: [["问 A 要不要试用", "在等 A · 2 天"]],
+      loose: ["竞品怎么收费", "春节前能约到谁试用"], zirma: [["把五段录音转成文字", "还剩 2 段"]], queued: [["每周五汇总反馈", "周五"]], done: 4, unseen: 1,
+      pinned: [["page", "访谈笔记", "页面"], ["page", "原型草稿", "页面"], ["globe", "设计稿", "design.example.com"]], got: [["page", "访谈提纲", "前天收下"]],
+      pages: ["波形页", "访谈笔记", "原型草稿", "速记", "近况"], links: ["设计稿", "波形库对比"], talks: ["停顿多长才标", "访谈提纲"],
+      mine: { title: "波形页", head: "为什么先做这个",
+        paras: ["一屏只放一条波形。口误和长停顿自动标成浅色的区间，点一下听那一段。"],
+        quote: "我花最多时间的，是从头听一遍找口误。", src: "访谈笔记 · B", after: ["所以第一版只做「标出来」和「一键删掉」，别的剪辑功能都不做。", "还没定：停顿多长才标？"] },
+      side: { kind: "page", title: "访谈笔记",
+        body: [["h4", "B · 做了两年访谈类播客"], ["p", "每期剪辑要三个小时。"], ["mark", "我花最多时间的，是从头听一遍找口误。"], ["p", "试过两个专业软件，都没坚持下来。"], ["h4", "C · 刚开始做"], ["p", "专业软件打开就不想动了，快捷键记不住。"], ["h4", "D · 每周更新"], ["p", "停顿超过一秒就想剪掉，但一个个找太慢。"]] },
+      result: { title: "五份访谈的共同点", c: "最痛的是找口误和停顿，不是剪辑本身。",
+        items: [["找口误和停顿", "五个人里四个提到", "「从头听一遍」平均占剪辑时间的一半以上。"], ["专业软件太重", "三个人提到", "打开就不想动，快捷键记不住。"], ["导出格式", "两个人提到", "要直接能发到播客平台的格式。"]] },
+      made: ["把五份访谈的共同点整理出来", "整理好了，放在左边。四个人都说最费时间的是找口误和停顿，这一条最值得先做。"],
+      zq: ["停顿多长才标出来？", "访谈里有三个人说超过一秒就嫌长。先按 1.2 秒标，再让人自己调；B 的那一期可以拿来试。"],
+      zcite: ["停顿超过一秒就想剪掉，但一个个找太慢。", "访谈笔记 · D"],
+      sug: { ins: "先标超过 1.2 秒的停顿，试听一轮再定。", why: "依据访谈笔记 · D" },
+      typed: "看看别的剪辑工具怎么标口误",
+      answer: "常见两种：在波形上标浅色块，点了跳过去；或者在逐字稿里划掉，删字就删声音。后一种对不想看波形的人更省事。",
+    },
+    en: {
+      name: "Podcast trim tool", line: "Ten friends using it by Spring Festival", setOn: "10 Dec",
+      thread: [["z", "Who is this tool for? My guess: people who make podcasts and don’t want to learn pro software."], ["me", "Yes, friends who make podcasts first."], ["z", "Then here are drafts of the two pages."]],
+      ask: ["I noted two things to find: “what competitors charge” and “open-source waveform libraries”. Shall I look now, or leave them?", ["Give to Zirma", "Leave them"]],
+      later: ["Yesterday you said ten people should try it before Spring Festival. Move part 3 of the method to the end of January?", ["Move it", "No"]],
+      pictureShort: "For podcasters who won’t learn pro software. Finding slips and pauses first; ten people on it by Spring Festival.",
+      picture: ["A small trim tool for podcasters who don’t want to learn pro software.", "In the interviews, what takes longest is listening through for slips and pauses, not the editing. That comes first.", "Ten friends on it by Spring Festival; pricing after."],
+      methodIntro: "Four parts. How far along it is, is the ticks here.",
+      stages: [["Talk to five people", "", [["Book five people", 1], ["Interviews", 1], ["Transcripts", 0]], "done"],
+        ["A minimal prototype", "", [["Waveform page", 0], ["Mark slips and pauses", 0], ["Export", 0]], "now"],
+        ["Ten people try it", "", [["Book them", 0], ["Collect feedback", 0]]],
+        ["Work out pricing", "", [["Look at competitors", 0], ["Set a price", 0]]]],
+      next: { at: "Waveform page", sub: "Stopped at “how slips are marked”", meta: "Yesterday 22:10 · out with “Interview notes”" },
+      since: [["Zirma finished “what the five interviews share”"], ["prepared a comparison of three waveform libraries for this page"], ["3 more transcripts"]],
+      look: [["What the five interviews share", "What hurts most is finding slips and pauses, not the editing.", ""], ["Three waveform libraries", "Use the second: small, and it can mark ranges.", "Prepared for “Waveform page”"]],
+      doing: [["Draw the waveform page", "today"], ["Interview guide, second draft", "Fri"]], waiting: [["Ask A to try it", "waiting on A · 2 days"]],
+      loose: ["What competitors charge", "Who can try it before the holiday"], zirma: [["Transcribe the five recordings", "2 left"]], queued: [["Sum up feedback every Friday", "Fri"]], done: 4, unseen: 1,
+      pinned: [["page", "Interview notes", "page"], ["page", "Prototype draft", "page"], ["globe", "Design file", "design.example.com"]], got: [["page", "Interview guide", "taken 2 days ago"]],
+      pages: ["Waveform page", "Interview notes", "Prototype draft", "Quick notes", "Now"], links: ["Design file", "Waveform libraries"], talks: ["How long a pause", "Interview guide"],
+      mine: { title: "Waveform page", head: "Why this first",
+        paras: ["One waveform to a screen. Slips and long pauses are marked as light ranges; press one to hear it."],
+        quote: "What takes me longest is listening through for slips.", src: "Interview notes · B", after: ["So the first version only marks them and removes them in one press, no other editing. ", "Not settled: how long a pause gets marked?"] },
+      side: { kind: "page", title: "Interview notes",
+        body: [["h4", "B · two years of interview shows"], ["p", "Editing an episode takes three hours."], ["mark", "What takes me longest is listening through for slips."], ["p", "Tried two pro tools, gave up on both."], ["h4", "C · just started"], ["p", "Pro software is too much to open; can’t remember the shortcuts."], ["h4", "D · weekly show"], ["p", "Wants pauses over a second gone, but finding them one by one is slow."]] },
+      result: { title: "What the five interviews share", c: "What hurts most is finding slips and pauses, not the editing.",
+        items: [["Finding slips and pauses", "four of five", "Listening through is more than half the editing time."], ["Pro tools are too heavy", "three of five", "Too much to open; shortcuts don’t stick."], ["Export formats", "two of five", "Straight to the podcast platforms’ format."]] },
+      made: ["Sum up what the five interviews share", "Done, it is on the left. Four of them said finding slips and pauses takes longest; that is the one to do first."],
+      zq: ["How long a pause gets marked?", "Three people said over a second feels long. Mark from 1.2 seconds and let people change it; B’s episode is a good test."],
+      zcite: ["Wants pauses over a second gone, but finding them one by one is slow.", "Interview notes · D"],
+      sug: { ins: "Mark pauses over 1.2 seconds, listen once, then settle it.", why: "From interview notes · D" },
+      typed: "See how other trim tools mark slips",
+      answer: "Two ways are common: light blocks on the waveform you press to jump to, or striking words in the transcript so cutting text cuts the sound. The second suits people who don’t read waveforms.",
+    },
+  },
+};
+
+// The parts. place: which of the five places (work is a page under the overview). On the desk: main, beside, and
+// whether Zirma's column is out, and which is in use.
+const PARTS = {
+  thread: { place: "thread" }, picture: { place: "picture" }, method: { place: "method" },
+  dash: { place: "dash" }, edit: { place: "dash", edit: true }, say: { place: "dash", say: true }, sent: { place: "dash", sent: true },
+  work: { place: "work" },
+  open: { place: "desk", main: "result", z: "made", rt: "z" },
+  desk: { place: "desk", main: "mine", rt: "mat" },
+  zirma: { place: "desk", main: "mine", z: "zq", rt: "z" },
+  sug: { place: "desk", main: "mine", z: "zq", rt: "z", sug: true },
+};
+// On the desk. view: focus | daily | three. tab: which right tab he pressed (else the part's). swap: the material is
+// on the left and his page on the right tab. sug: the proposed change shown in the page (else the part's).
+const state = { lang: "zh", scheme: "light", part: "dash", ex: "learn", nav: "auto", fresh: "", guess: "work", slot: "", view: "daily", tab: "", swap: "", sug: "", bar: "" };
+for (const [key, value] of new URLSearchParams(location.hash.slice(1))) state[key] = value;
+if (new URLSearchParams(location.search).has("shots")) document.documentElement.dataset.shots = "";
+
+function draw() {
+  const u = UI[state.lang], x = EX[state.ex][state.lang], P = PARTS[state.part];
+  document.documentElement.lang = state.lang === "zh" ? "zh-CN" : "en";
+  document.documentElement.dataset.scheme = state.scheme;
+  const app = document.getElementById("app");
+  app.dataset.k = EX[state.ex].k;
+  const W = innerWidth, narrow = W < 820;
+  const fresh = state.part === "thread" && !!state.fresh;
+  // The desk's view; three columns need a window of 1100 or more, below that the daily view stands in.
+  const view = P.place !== "desk" ? "" : state.view === "three" && W < 1100 ? "daily" : state.view;
+  // The side: open; a rail in focus and three columns, and in the daily view under 1100; closed under 900.
+  const nav = state.nav !== "auto" ? state.nav : W < 900 ? "closed" : view === "focus" || view === "three" || (view === "daily" && W < 1100) ? "rail" : "open";
+  app.dataset.nav = nav;
+  const lookN = x.look.length;
+
+  const line = (text, typed) => `<div class="line"><span class="fig">${ic("cube")}</span><span class="field" ${typed ? "data-typed" : ""}>${text}</span>
+    <button class="icon-btn" type="button">${ic("plus")}</button><button class="icon-btn mic" type="button">${ic("mic")}</button><button class="go" type="button" data-go ${typed ? "data-ready" : ""}>${ic("arrow")}</button></div>`;
+
+  // ── The side ──
+  const place = (id, icon, name, extra = "") => {
+    const on = P.place === id || (id === "dash" && P.place === "work");
+    const none = fresh && (id === "picture" || id === "method");
+    return `<div class="row" data-place="${id}" title="${name}" ${on ? "data-on" : ""} ${none ? "data-none" : ""}>${ic(icon)}<span>${name}</span>${none ? `<span class="none">${u.none}</span>` : extra}</div>`;
+  };
+  // The side lights what is on the left of the desk: his page, or the material put there.
+  const left = P.place !== "desk" ? "" : state.swap ? x.side.title : P.main === "mine" ? x.mine.title : "";
+  const side = `<div class="nav-scroll">
+    <div class="rail-who" title="${x.name}">${ic("folder")}</div>
+    <div class="back">${ic("back")}${u.all}<button class="icon-btn" type="button">${ic("dots")}</button></div>
+    <div class="who">${ic("folder")}<span>${x.name}</span></div>
+    <div class="find"><label>${ic("search")}${u.find}</label><button class="icon-btn" type="button">${ic("plus")}</button></div>
+    <div class="places">${place("thread", "compass", u.thread)}${place("picture", "picture", u.picture)}${place("method", "stairs", u.method)}<hr>
+      ${place("dash", "gauge", u.over, fresh ? "" : `<span class="n">${lookN}</span>`)}${place("desk", "desk", u.desk)}</div>
+    ${fresh ? "" : `<div class="sec"><div class="sec-head">${u.pages}</div>${x.pages.map((p) => `<div class="row" data-to="desk" ${p === left ? "data-on" : ""}>${ic("page")}<span>${p}</span></div>`).join("")}</div>
+    <div class="sec"><div class="sec-head">${u.links}</div>${x.links.map((p) => `<div class="row" data-to="desk" ${p === left ? "data-on" : ""}>${ic("globe")}<span>${p}</span></div>`).join("")}</div>
+    <div class="sec"><div class="sec-head">${u.talks}</div>${x.talks.map((p) => `<div class="row" data-to="zirma">${ic("chat")}<span>${p}</span></div>`).join("")}</div>`}
+  </div>`;
+
+  // ── The pages ──
+  const threadPage = () => {
+    const draftCard = (kind) => `<div class="draft"><div class="d-head">${ic(kind === "picture" ? "picture" : "stairs")}<b>${kind === "picture" ? u.picture : u.method}</b>${fresh ? `<span>· ${u.draftOf}</span>` : `<span class="set">${u.set(x.setOn)}</span>`}</div>
+      ${kind === "picture" ? `<p>${x.pictureShort}</p>` : `<ol>${x.stages.map(([t]) => `<li>${t}</li>`).join("")}</ol>`}
+      ${fresh ? `<div class="acts"><button class="solid" type="button">${ic("check")}${u.define}</button><button class="plain" type="button">${u.change}</button></div>` : ""}</div>`;
+    const tail = fresh ? x.ask : x.later;
+    return `<div class="scroll"><div class="doc"><h1>${u.thread}</h1><p class="sub">${u.threadSub}</p>
+      ${x.thread.map(([who, text]) => `<p class="msg ${who}">${text}</p>`).join("")}
+      ${draftCard("picture")}${draftCard("method")}
+      <div class="msg z">${tail[0]}<div class="chips">${tail[1].map((c) => `<button class="chip" type="button">${c}</button>`).join("")}</div></div>
+    </div></div><div class="foot">${line(u.say)}</div>`;
+  };
+  const picturePage = () => `<div class="scroll"><div class="doc"><h1>${u.picture}</h1><p class="sub">${x.name}</p>${x.picture.map((p) => `<p>${p}</p>`).join("")}</div></div><div class="foot">${line(u.say)}</div>`;
+  const methodPage = () => `<div class="scroll"><div class="doc"><h1>${u.method}</h1><p class="sub">${x.methodIntro}</p>
+    ${x.stages.map(([t, note, steps, at], i) => `<div class="stage" ${at === "done" ? "data-done" : ""} ${at === "now" ? "data-now" : ""}><h3>${i + 1}. ${t}${note ? ` <small>${note}</small>` : ""}${at === "now" ? `<span class="now">${state.lang === "zh" ? "在这" : "Here"}</span>` : ""}</h3>
+      <ul class="steps">${steps.map(([s, d]) => `<li ${d ? "data-done" : ""}><i class="box"></i>${s}</li>`).join("")}</ul></div>`).join("")}
+  </div></div><div class="foot">${line(u.say)}</div>`;
+
+  // The overview's widgets.
+  const nextW = () => `<div class="w next" data-size="m" data-w="next">${editBits("m")}<div class="w-label">${ic("resume")}${u.next}</div>
+    <span class="next-at">${x.next.at}</span><p class="next-sub">${x.next.sub}</p><p class="next-meta">${x.next.meta}</p>
+    <p class="since"><b>${u.since}</b>${x.since.map(([t]) => `<a>· <span>${t}</span></a>`).join("")}</p>
+    <button class="solid k" type="button" data-to="desk">${ic("arrow")}${u.nextGo}</button></div>`;
+  const total = x.look.length + x.doing.length + x.waiting.length + x.loose.length + x.zirma.length + x.queued.length + x.done + (state.part === "sent" && state.guess !== "ask" ? 1 : 0);
+  const lookRow = ([t, c, prep], i, full) => `<div class="look">${prep ? `<span class="for">${prep}</span>` : ""}<span class="t" data-to="open">${t}</span><span class="c">${c}</span>
+    ${full || i === 0 ? `<div class="acts"><button class="sm first" type="button" data-to="open">${u.open}</button><button class="sm" type="button">${u.take}</button><button class="sm" type="button">${u.change}</button><button class="sm" type="button">${u.drop}</button></div>` : ""}</div>`;
+  const doingRow = ([t, when]) => `<div class="it"><i class="box"></i><span>${t}</span><small ${when === "today" ? 'class="today"' : ""}>${when === "today" ? u.today : when}</small></div>`;
+  const zRow = ([t, when], fresh) => `<div class="it" ${fresh ? "data-new" : ""}><i class="zdot"></i><span>${t}</span><small>${when}</small></div>`;
+  const sentAs = state.part === "sent" ? state.guess : "";
+  const newWork = sentAs === "work" ? [[x.typed, u.justNow]] : [];
+  const workW = () => `<div class="w" data-size="l" data-w="work">${editBits("l")}<div class="w-label">${ic("list")}${u.work}<a class="more" data-to="work">${u.allN(total)}${ic("fwd")}</a></div>
+    <div class="g-head"><b>${u.look}</b>${lookN}</div>${x.look.map((r, i) => lookRow(r, i, false)).join("")}
+    <div class="g-head"><b>${u.doing}</b>${x.doing.length}</div>${x.doing.map(doingRow).join("")}
+    ${sentAs === "work" ? `<div class="g-head"><b>${u.zirma}</b>${x.zirma.length + 1}</div>${newWork.map((r) => zRow(r, true)).join("")}${x.zirma.map((r) => zRow(r)).join("")}`
+      : `<div class="g-head"><b>${u.loose}</b>${x.loose.length + (sentAs === "note" ? 1 : 0)}</div>${sentAs === "note" ? `<div class="it" data-new>${ic("dots")}<span>${x.typed}</span><small>${u.justNoted}</small></div>` : ""}${x.loose.slice(0, sentAs === "note" ? 1 : 2).map((t) => `<div class="it">${ic("dots")}<span>${t}</span></div>`).join("")}
+         <div class="g-head"><b>${u.zirma}</b>${x.zirma.length}</div>${x.zirma.map((r) => zRow(r)).join("")}`}
+    <p class="tail">${sentAs === "work" ? `${u.loose} ${x.loose.length} · ` : ""}${u.tail(x.queued.length, x.done)}</p></div>`;
+  const handW = () => `<div class="w" data-size="m" data-w="hand">${editBits("m")}<div class="w-label">${ic("pin")}${u.hand}</div>
+    <div class="hand-split"><div>${x.pinned.map(([icon, t, sub]) => `<div class="hand-it" data-to="desk">${ic(icon)}<div><span>${t}</span><small>${sub}</small></div></div>`).join("")}</div>
+      <div><div class="got-head">${u.got}</div>${x.got.map(([icon, t, sub]) => `<div class="hand-it" data-to="desk">${ic(icon)}<div><span>${t}</span><small>${sub}</small></div></div>`).join("")}</div></div></div>`;
+  function editBits(size) {
+    if (!P.edit) return "";
+    return `<button class="minus" type="button" title="−">${ic("minus")}</button><div class="sizes">${["s", "m", "l"].map((s, i) => `<button type="button" aria-pressed="${s === size}">${u.sizes[i]}</button>`).join("")}</div>`;
+  }
+  const dashPage = () => {
+    const g = u.guessWhat[state.guess];
+    const foot = P.say ? `<div class="guess"><span class="what">${ic("cube")}<span>${u.zGuess} · <b>${g[0]}</b>${g[1]}</span></span>
+        <span class="flips">${["work", "ask", "note"].filter((k) => k !== state.guess).map((k) => `<button class="chip" type="button" data-guess="${k}">${u.flip[k]}</button>`).join("")}</span></div>${line(x.typed, true)}`
+      : P.sent && state.guess !== "ask" ? `<div class="receipt">${ic("check")}<span>${(state.guess === "note" ? u.noted : u.gave)(x.typed)}</span><button type="button" data-to="dash">${u.undo}</button></div>${line(u.say)}`
+      : line(u.say);
+    if (P.sent && state.guess === "ask") return `<div class="split"><div class="split-main">${dashBody()}</div>
+      <aside class="side-talk"><div class="talk-head">${ic("chat")}<span class="t"><b>${u.talk}</b><small>${u.about(x.name)}</small></span>
+        <span class="acts"><button class="icon-btn" type="button" title="${u.keep}">${ic("keep")}</button><button class="icon-btn" type="button" title="${u.put}" data-to="dash">${ic("fold")}</button></span></div>
+        <div class="talk-body"><p class="said">${x.typed}</p><p>${x.answer}</p></div><div class="foot">${line(u.more)}</div></aside></div>`;
+    return dashBody() + (P.edit ? "" : `<div class="foot">${foot}</div>`);
+  };
+  const dashBody = () => {
+    return `<div class="scroll"><div class="dash">
+      <div class="dash-top"><div><h1>${x.name}</h1><p>${x.line}</p></div><span class="right">${P.edit ? `<button class="solid" type="button" data-to="dash">${u.done}</button>` : `<button class="plain" type="button" data-to="edit">${u.edit}</button>`}</span></div>
+      <div class="grid" ${P.edit ? "data-edit" : ""}>${nextW()}${workW()}${handW()}</div>
+      ${P.edit ? `<div class="tray"><div class="tray-head">${u.tray}</div><div class="tray-list">${u.addable.map(([icon, t], i) => `<span class="addable">${ic(icon)}${t}${i === 3 ? `<small>${u.later}</small>` : ""}${ic("plus", "plus")}</span>`).join("")}</div></div>` : ""}
+    </div></div>`;
+  };
+  const workPage = () => `<div class="scroll"><div class="doc"><a class="up" data-to="dash">${ic("back")}${u.back}</a><h1>${u.work}</h1><p class="sub">${u.workSub}</p>
+    <div class="wl-sec"><div class="wl-head"><h2>${u.look}</h2><span>${lookN}</span></div>${x.look.map((r, i) => lookRow(r, i, true)).join("")}
+      <div class="fold-row">${ic("fold")}${u.unseen(x.unseen)}</div></div>
+    <div class="wl-sec"><div class="wl-head"><h2>${u.doing}</h2><span>${x.doing.length + x.waiting.length}</span></div>${x.doing.map(doingRow).join("")}
+      ${x.waiting.map(([t, w]) => `<div class="it">${ic("wait")}<span>${t}</span><small>${w}</small></div>`).join("")}</div>
+    <div class="wl-sec"><div class="wl-head"><h2>${u.loose}</h2><span>${x.loose.length}</span></div>${x.loose.map((t) => `<div class="it">${ic("dots")}<span>${t}</span><span class="acts"><button class="sm" type="button">${u.mine}</button><button class="sm" type="button">${u.give}</button></span></div>`).join("")}</div>
+    <div class="wl-sec"><div class="wl-head"><h2>${u.zirma}</h2><span>${x.zirma.length}</span></div>${x.zirma.map((r) => zRow(r)).join("")}</div>
+    <div class="wl-sec"><div class="wl-head"><h2>${u.queued}</h2><span>${x.queued.length}</span></div>${x.queued.map(([t, w]) => `<div class="it">${ic("wait")}<span>${t}</span><small>${w}</small></div>`).join("")}</div>
+    <div class="wl-sec"><div class="fold-row">${ic("fold")}${u.doneRow(x.done)}</div></div>
+  </div></div><div class="foot">${line(u.say)}</div>`;
+
+  // ── The desk ──
+  const rt = state.tab || P.rt;
+  const sugOn = state.sug ? state.sug === "1" : !!P.sug;
+  const matIsWeb = x.side.kind === "web";
+  const pageDots = `<div class="head"><button class="icon-btn" type="button">${ic("dots")}</button></div>`;
+  const [afterA, afterQ] = x.mine.after;
+  const sugBits = sugOn
+    ? `<p>${afterA}<span class="sug-del">${afterQ}</span><span class="sug-ins">${x.sug.ins}</span></p>
+      <div class="sug-card"><p class="why"><b>${u.sugBy}</b> · ${x.sug.why}</p><div class="acts"><button class="plain" type="button" data-sug="0">${u.sugNo}</button><button class="solid" type="button" data-sug="0">${ic("check")}${u.sugYes}</button></div></div>`
+    : `<p>${afterA}${afterQ}</p>`;
+  // His page, as main (with its title) or on a tab (the tab names it).
+  const mineBody = (onTab) => `${onTab ? "" : pageDots}<div class="note">${onTab ? "" : `<h1>${x.mine.title}</h1>`}
+    ${x.mine.paras.map((p) => `<p>${p}</p>`).join("")}<h4>${x.mine.head}</h4>
+    <blockquote class="quote">${x.mine.quote}<br><span class="src">${ic("quote")}${u.from} ${x.mine.src}</span></blockquote>${sugBits}</div>`;
+  const resultBody = () => `${pageDots}<div class="verdict"><small>${u.handed}</small><b>${x.result.c}</b><div class="acts"><button class="solid" type="button">${ic("check")}${u.take}</button><button class="plain" type="button" data-to="zirma">${u.change}</button><button class="plain" type="button">${u.drop}</button></div></div>
+    <div class="note"><h1>${x.result.title}</h1>${x.result.items.map(([t, s, l]) => `<div class="found"><b>${t}</b><small>${s}</small><span>${l}</span></div>`).join("")}</div>`;
+  // The material: a web page, or another page (titled only when it is main).
+  const matBody = (asMain) => matIsWeb
+    ? `<div class="web-bar"><button class="icon-btn" type="button">${ic("back")}</button><div class="at">${x.side.url}</div><button class="icon-btn" type="button">${ic("again")}</button><button class="icon-btn" type="button">${ic("out")}</button></div>
+      <div class="site"><header><b>P</b><span>Papers · Search · Browse</span></header><main><h2>3.2.1 Scaled dot-product attention</h2>
+        <p>Each query is compared with every key by a dot product. The scores are scaled by 1/√d and turned into weights with a softmax; the output is the weighted sum of the values.</p>
+        <pre>Attention(Q, K, V) = softmax(QKᵀ / √d) V</pre>
+        <p><span class="sel">Without the scaling, a large d makes the scores large and the softmax very peaked, where its gradients are small.</span></p>
+        <p>Additive attention does not need the scaling, but it is slower in practice.</p></main></div>`
+    : `${asMain ? pageDots : ""}<div class="note">${asMain ? `<h1>${x.side.title}</h1>` : ""}${x.side.body.map(([tag, t]) => tag === "mark" ? `<p><mark>${t}</mark></p>` : `<${tag}>${t}</${tag}>`).join("")}</div>`;
+  // What is where: main is his page (or what Zirma handed back) unless he swapped; the material tab holds the other.
+  const mainTitle = state.swap ? x.side.title : P.main === "result" ? x.result.title : x.mine.title;
+  const mainHTML = state.swap ? matBody(true) : P.main === "result" ? resultBody() : mineBody(false);
+  const tabTitle = state.swap ? x.mine.title : x.side.title;
+  const tabIcon = state.swap ? "page" : matIsWeb ? "globe" : "page";
+  const tabHTML = state.swap ? mineBody(true) : matBody(false);
+  const sees = `<div class="sees">${ic("eye")}<span>${u.sees} ${mainTitle} · ${tabTitle}</span></div>`;
+  const zTalk = () => {
+    if (!P.z) return `${sees}<div class="talk-body"><p class="talk-empty">${u.zEmpty}</p></div>`;
+    const [q, ans] = x[P.z];
+    const cite = P.z === "zq" ? `<blockquote class="zq">${x.zcite[0]}<br><span class="src" data-tab="mat">${ic("quote")}${x.zcite[1]}${ic("out")}</span></blockquote>` : "";
+    const look = P.z === "zq" && !state.swap ? `<button class="plain" type="button" data-sug="${sugOn ? "0" : "1"}" aria-pressed="${sugOn}">${ic("eye")}${sugOn ? u.unpreview : u.preview}</button>` : "";
+    return `${sees}<div class="talk-body"><p class="said">${q}</p><p>${ans}</p>${cite}${look}</div>`;
+  };
+  const line2 = (text) => `<div class="foot">${line(text)}</div>`;
+  const zPlaceholder = P.z ? u.more : u.say;
+  const toLeft = `<button class="icon-btn" type="button" data-swap title="${u.toLeft}">${ic("swap")}</button>`;
+  const deskPage = () => {
+    if (narrow) {
+      // One at a time, a small switch above: main, the material, Zirma.
+      const slots = view === "focus" ? ["main"] : ["main", "mat", "z"];
+      const on = slots.includes(state.slot) ? state.slot : rt === "z" && slots.includes("z") ? "z" : "main";
+      const names = { main: mainTitle, mat: tabTitle, z: "Zirma" };
+      const body = on === "main" ? mainHTML : on === "mat" ? tabHTML : zTalk();
+      return `${slots.length > 1 ? `<div class="which"><div>${slots.map((s) => `<button type="button" data-slot="${s}" aria-pressed="${s === on}">${names[s]}</button>`).join("")}</div></div>` : ""}
+        <div class="desk" data-view="${view}"><section class="pane ${on === "main" ? "mp" : ""}" style="flex:1">${body}${line2(on === "z" ? zPlaceholder : u.say)}</section></div>`;
+    }
+    const main = `<section class="pane mp">${mainHTML}${view === "focus" ? line2(u.say) : ""}</section>`;
+    if (view === "focus") return `<div class="desk" data-view="focus">${main}</div>`;
+    if (view === "three") {
+      const mat = `<section class="pane mat"><div class="p-head">${ic(tabIcon)}<b>${tabTitle}</b><span class="acts">${toLeft}<button class="icon-btn" type="button" title="${u.put}">${ic("close")}</button></span></div>${tabHTML}</section>`;
+      const z = `<section class="pane zc"><div class="p-head">${ic("chat", "z")}<b>Zirma</b><span class="acts"><button class="icon-btn" type="button" title="${u.keep}">${ic("keep")}</button></span></div>${zTalk()}${line2(zPlaceholder)}</section>`;
+      return `<div class="desk" data-view="three">${main}${mat}${z}</div>`;
+    }
+    // Daily: main, and the right side with its two tabs; one input at its foot whichever tab is open.
+    const tabs = `<div class="tabs" role="tablist">
+      <button class="tab mat-tab" type="button" role="tab" data-tab="mat" aria-selected="${rt === "mat"}">${ic(tabIcon)}<span>${tabTitle}</span></button>
+      <button class="tab z-tab" type="button" role="tab" data-tab="z" aria-selected="${rt === "z"}">${ic("chat")}<span>Zirma</span></button>
+      <span class="acts">${rt === "mat" ? `${toLeft}<button class="icon-btn" type="button" title="${u.put}">${ic("close")}</button>` : `<button class="icon-btn" type="button" title="${u.keep}">${ic("keep")}</button>`}</span></div>`;
+    return `<div class="desk" data-view="daily">${main}<section class="pane right">${tabs}${rt === "mat" ? tabHTML : zTalk()}${line2(rt === "z" ? zPlaceholder : u.say)}</section></div>`;
+  };
+
+  const page = { thread: threadPage, picture: picturePage, method: methodPage, dash: dashPage, work: workPage, desk: deskPage }[P.place]();
+  app.innerHTML = `
+  <header class="top">
+    <div class="lead"><button class="icon-btn" type="button" id="fold">${ic("side")}</button>
+      <div class="modes"><button type="button">${ic("layers")}</button><button type="button">${ic("code")}</button><button type="button" aria-pressed="true">${ic("scope")}</button></div></div>
+    <div class="main"><div class="nav-arrows"><button class="icon-btn" type="button">${ic("back")}</button><button class="icon-btn" type="button">${ic("fwd")}</button></div>
+      <span class="who-chip">${ic("folder")}<span>${x.name}</span></span>
+      <span class="spacer"></span>
+      ${view ? `<div class="views">${["focus", "daily", "three"].map((v) => `<button type="button" data-view="${v}" aria-pressed="${view === v}" ${v === "three" && W < 1100 ? `aria-disabled="true" title="${u.tooNarrow}"` : `title="${u.views[v]}"`}>${ic({ focus: "vFocus", daily: "vDaily", three: "vThree" }[v])}<span>${u.views[v]}</span></button>`).join("")}</div>` : ""}
+      <button class="icon-btn" type="button">${ic("gear")}</button></div>
+  </header>
+  <aside class="nav">${side}</aside>
+  <main class="page">${page}</main>`;
+
+  app.querySelector("#fold").onclick = () => go({ nav: nav === "open" ? "closed" : "open" });
+  for (const el of app.querySelectorAll("[data-place]")) el.onclick = () => go({ part: el.dataset.place, fresh: "", slot: "" });
+  for (const el of app.querySelectorAll("[data-to]")) el.onclick = (event) => { event.stopPropagation(); go({ part: el.dataset.to, slot: "", tab: "", sug: "" }); };
+  for (const el of app.querySelectorAll("[data-tab]")) el.onclick = () => go({ tab: el.dataset.tab, slot: el.dataset.tab });
+  for (const el of app.querySelectorAll(".views [data-view]")) el.onclick = () => { if (el.getAttribute("aria-disabled") !== "true") go({ view: el.dataset.view }); };
+  for (const el of app.querySelectorAll("[data-swap]")) el.onclick = () => go({ swap: state.swap ? "" : "1", tab: "mat", slot: "main" });
+  for (const el of app.querySelectorAll("[data-sug]")) el.onclick = () => go({ sug: el.dataset.sug, slot: "main" });
+  for (const el of app.querySelectorAll("[data-slot]")) el.onclick = () => go({ slot: el.dataset.slot });
+  for (const el of app.querySelectorAll("[data-guess]")) el.onclick = () => go({ guess: el.dataset.guess });
+  // Sent on the desk: the answer is on Zirma's tab; from focus, the daily view comes back to show it.
+  for (const el of app.querySelectorAll("[data-go]")) el.onclick = () => go(P.place === "desk"
+    ? { part: state.part === "desk" ? "zirma" : state.part, tab: "z", slot: "z", view: state.view === "focus" ? "daily" : state.view }
+    : { part: state.part === "dash" ? "say" : state.part === "say" ? "sent" : state.part, slot: "" });
+  drawPlay();
+}
+
+function go(change) { Object.assign(state, change); draw(); }
+window.go = go;
+
+function drawPlay() {
+  // The bar covers the foot of the page; it folds into one small button so the line under it can be seen.
+  if (state.bar === "off") {
+    document.getElementById("play").innerHTML = `<button type="button" id="bar">草图 ›</button>`;
+    document.getElementById("bar").onclick = () => go({ bar: "" });
+    return;
+  }
+  const btn = (label, key, value, extra = {}) => `<button type="button" data-key="${key}" data-value="${value}" data-extra='${JSON.stringify(extra)}' aria-pressed="${state[key] === value && Object.entries(extra).every(([k, v]) => state[k] === v)}">${label}</button>`;
+  document.getElementById("play").innerHTML = [btn("主线（新）", "part", "thread", { fresh: "1" }), btn("方法", "part", "method"), btn("概览", "part", "dash"), btn("编辑", "part", "edit"), btn("说一句", "part", "say"), btn("交出去", "part", "sent"), btn("活", "part", "work"),
+    btn("打开一件", "part", "open"), btn("工作台", "part", "desk"), btn("问 Zirma", "part", "zirma"), btn("改法预览", "part", "sug"),
+    "<i></i>", btn("专注", "view", "focus"), btn("日常", "view", "daily"), btn("三栏", "view", "three"), btn("左边放资料", "swap", "1"),
+    "<i></i>", btn("学习", "ex", "learn"), btn("做产品", "ex", "make"), "<i></i>", btn("中", "lang", "zh"), btn("EN", "lang", "en"), "<i></i>", btn("亮", "scheme", "light"), btn("暗", "scheme", "dark"), "<i></i>", `<button type="button" id="bar">‹ 收起</button>`].join("");
+  document.getElementById("bar").onclick = () => go({ bar: "off" });
+  for (const el of document.querySelectorAll("#play button[data-key]")) el.onclick = () => go({ [el.dataset.key]: el.dataset.value, ...(el.dataset.key === "part" ? { fresh: "", slot: "", guess: "work", tab: "", sug: "", swap: "" } : {}), ...(el.dataset.key === "swap" ? { swap: state.swap ? "" : "1" } : {}), ...JSON.parse(el.dataset.extra) });
+}
+addEventListener("resize", draw);
+draw();
+</script>
+</body>
+</html>
