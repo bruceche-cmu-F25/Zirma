@@ -1,13 +1,12 @@
 /* The Chats page (docs/design/chat.md). The conversation sits on the paper every conversation with Zirma is on
-   (`.talk-paper`, talk-views.md), under the same head; its words lean left, as the Notes page does. Laid out by the
-   page's width. */
+   (`.talk-paper`, talk-views.md), under the same head, in a column centred on the page and at most 720 wide
+   (talk-views.md §2.2): the turns, the composer and the head's name share its edges. Laid out by the page's width. */
 .chats { flex: 1; min-height: 0; display: flex; }
 .chats .ch-open { flex: 1; min-width: 0; grid-area: auto; border-left: 0; }
-.chats .ch-open .conversation { --read-w: 760px; --lean: clamp(16px, calc((100% - 760px) / 4), 136px); }
-.chats .ch-open .turns { padding: 22px max(16px, calc(100% - 760px - var(--lean))) 12px var(--lean); }
-.chats .ch-open :is(.composer, .suggestions, .session-settings) { width: auto; max-width: var(--read-w); margin-left: var(--lean); margin-right: max(16px, calc(100% - 760px - var(--lean))); }
-.chats .ch-open .empty { padding-left: var(--lean); text-align: left; align-items: flex-start; }
-.chats .ch-open .talk-head { padding-left: var(--lean); }
+.chats .ch-open .conversation { --read-w: 720px; --side: max(16px, calc((100% - var(--read-w)) / 2)); }
+.chats .ch-open .turns { padding-top: 22px; }
+.chats .ch-open .empty { padding-inline: var(--side); text-align: left; align-items: flex-start; }
+.chats .ch-open .talk-head { padding-left: var(--side); }
 .chats[data-narrow] .ch-open .talk-head:has(> .icon-btn:first-child) { padding-left: 8px; gap: 6px; }
 /* On a phone the open conversation covers the whole screen, the dock too, as Zirma's sheet does: so its foot clears
    the home bar itself, where the sheet's composer stops. With the keyboard up there is no home bar to clear. */
