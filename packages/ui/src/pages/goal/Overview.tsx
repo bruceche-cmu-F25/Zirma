@@ -1,9 +1,9 @@
 /** A long-term thing's overview (docs/design/workbench.md §16.17; V1): what opening its folder shows first, and what
  * follows the whole thing, kept apart from the desk where the work is done. A plain page of the app: no tabs, no
- * folder's colour behind it. At the top the thing's name and what it is for, with how many days are left
- * to its deadline and 「摆桌子」 across from them; then cards: 「接着」, what the desk was left with and the way back to it, and how far along the thing is
- * (Progress.tsx); then the components of its cover (Cover.tsx `CoverCards`), each a card, in the page's order. Every
- * row has the same columns, three on a wide page, two, then one.
+ * folder's colour behind it. At the top the thing's name and what it is for, with 「摆桌子」 across from them; then
+ * 「接着」, what the desk was left with and the way back to it; then the components of its cover (Cover.tsx
+ * `CoverCards`), each a card, in the page's order. Every row has the same columns, three on a wide page, two, then one.
+ * It counts no days down to a deadline and reports no progress (desk.md v0.3 §11, §13: no catching up, no score).
  *
  * At the head's right, 「N 段对话」 (§16.17 2): the conversations about the thing as a whole, begun on its overview;
  * one picked opens at the overview's right (OpenDesk.tsx), as a question asked in the bar under it does.
@@ -19,13 +19,8 @@ import { Icon } from "../../shell/icons.tsx";
 import { dayOf } from "../note/notesModel.ts";
 import { PageGlyph } from "../note/pageIcons.tsx";
 import { hostOf } from "../note/widgets/where.ts";
-import { useWidgetWorld } from "../note/widgets/world.ts";
-import { snapshotOf } from "../../modules.ts";
-import { localDate } from "../../time.ts";
-import { daysLeft } from "./benchHands.ts";
 import { nameOf } from "./DeskTitle.tsx";
 import { besideOf, inUse, isTalk, isWeb, type OnDesk } from "./onDesk.ts";
-import { Progress } from "./Progress.tsx";
 import "./overview.css";
 
 /** What the cover's cards are handed by the overview they stand on. */
@@ -57,8 +52,6 @@ export function Overview({ thing, line, desk, titles, talkName, status, onResume
 }) {
   const [over, setOver] = useState<HTMLDivElement | null>(null);
   const [arrange, setArrange] = useState<HTMLSpanElement | null>(null);
-  const today = snapshotOf(useWidgetWorld(), "todo")?.today ?? localDate();
-  const left = daysLeft(thing.deadline, today);
   return (
     <div className="ov" data-k={thing.hue} ref={setOver}>
       {status}
@@ -71,13 +64,11 @@ export function Overview({ thing, line, desk, titles, talkName, status, onResume
             </div>
             <span className="ov-right">
               {talks && <TalksMenu talks={talks} what={t("ov.talks.what")} className="chip ov-talks-btn"><Icon name="chat" /><span>{t("ov.talks", { n: talks.list.length })}</span></TalksMenu>}
-              {left !== null && <span className="ov-left" data-late={left < 0 || undefined}>{left < 0 ? t("desk.progress.late", { n: -left }) : left === 0 ? t("desk.progress.today") : t("desk.progress.left", { n: left })}</span>}
               <span className="ov-tools" ref={setArrange} />
             </span>
           </header>
           <div className="ov-top">
             <Next desk={desk} titles={titles} talkName={talkName} onResume={onResume} />
-            <Progress goal={thing} />
           </div>
           {cards({ arrange, over })}
         </div>

@@ -2242,13 +2242,6 @@ export const zh = {
   "desk.seam.how": "拖动分宽窄，双击还原",
   "desk.beside": "放在旁边",
   "desk.spread.none": "从侧栏点一页放上来",
-  "desk.progress": "进度",
-  "desk.progress.week": "本周做完 {n} 件",
-  "desk.progress.left": "还有 {n} 天",
-  "desk.progress.today": "今天到期",
-  "desk.progress.late": "已过 {n} 天",
-  "desk.progress.what": "路线上做完的步，本周勾掉的待办",
-  "desk.progress.route": "/ {all} 步路线",
   // A thing's overview (docs/design/workbench.md §16.17)
   "ov.place.over": "概览",
   "ov.place.desk": "工作台",

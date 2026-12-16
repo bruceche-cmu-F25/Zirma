@@ -2243,13 +2243,6 @@ export const en: Record<keyof typeof zh, string> = {
   "desk.seam.how": "Drag to resize, double-click to reset",
   "desk.beside": "Put beside",
   "desk.spread.none": "Pick a page in the side to put it here",
-  "desk.progress": "Progress",
-  "desk.progress.week": "{n} done this week",
-  "desk.progress.left": "{n} d left",
-  "desk.progress.today": "Due today",
-  "desk.progress.late": "{n} d over",
-  "desk.progress.what": "Steps of the route done, to-dos finished this week",
-  "desk.progress.route": "of {all} steps on the route",
   // A thing's overview (docs/design/workbench.md §16.17)
   "ov.place.over": "Overview",
   "ov.place.desk": "Workbench",
