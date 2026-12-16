@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -99,13 +99,17 @@ test("a recording that cannot wait for the model to load says so, and the loadin
 });
 
 test("a model that never finishes loading is stopped, and the next recording starts it again", async () => {
-  const marker = join(mkdtempSync(join(tmpdir(), "zirma-voice-")), "hung");
-  const voice = new Transcriber({ command: fake({ FAKE_HANG_ONCE: marker }), loadTimeoutMs: 300, timeoutMs: 5000, idleMs: 60_000 });
+  // The test says which start hangs, not the fake: a slow machine can stop the first fake before it runs a line.
+  const stall = join(mkdtempSync(join(tmpdir(), "zirma-voice-")), "stall");
+  writeFileSync(stall, "");
+  // The second start must load within the limit too, and a cold start of the fake takes up to 0.4 s on a slow machine.
+  const voice = new Transcriber({ command: fake({ FAKE_HANG_WHILE: stall }), loadTimeoutMs: 2000, timeoutMs: 5000, idleMs: 60_000 });
   const { home, server, base } = await start(voice);
   try {
     const stuck = await send(base, wav(10));
     assert.equal(stuck.status, 502);
     assert.match(((await stuck.json()) as { error: string }).error, /took too long to load/);
+    rmSync(stall);
     assert.equal(await text(await send(base, wav(5))), "heard 54 bytes");
   } finally {
     voice.close();
