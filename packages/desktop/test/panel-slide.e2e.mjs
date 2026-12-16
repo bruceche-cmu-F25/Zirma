@@ -66,7 +66,7 @@ const frames = (page, ms, settle = false, hold = 0) => page.evaluate(({ ms, sett
   reads.observe({ type: "resource" });
   const tick = () => {
     const workspace = document.querySelector(".workspace"), panel = workspace.querySelector(":scope > .zirma");
-    const box = panel?.getBoundingClientRect(), head = panel?.querySelector(".alf-head")?.getBoundingClientRect();
+    const box = panel?.getBoundingClientRect(), head = panel?.querySelector(".talk-head")?.getBoundingClientRect();
     if (workspace !== watched) notes.push([at(), "another workspace is in the page"]);
     rows.push({
       closed: workspace.dataset.zirma === "closed", moving: workspace.dataset.moving ?? null, inert: panel?.inert ?? null,
@@ -98,7 +98,7 @@ const told = (rows) => rows.map((row) => {
 const steady = (values, direction) => values.every((value, i) => i === 0 || (direction < 0 ? value <= values[i - 1] + 0.5 : value >= values[i - 1] - 0.5));
 const still = (page) => page.waitForFunction(() => !document.querySelector(".workspace").dataset.moving, null, { timeout: 1000 });
 const gone = (page) => page.locator(".workspace > .zirma").waitFor({ state: "detached", timeout: 1000 });
-const closeButton = (page) => page.locator(".workspace > .zirma .alf-tools button").last();
+const closeButton = (page) => page.locator(".workspace > .zirma .talk-head-tools button").last();
 
 test("Zirma's panel slides out from the side and back, and a page without it moves nothing", async (t) => {
   const browser = await chrome(t);

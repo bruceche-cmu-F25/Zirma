@@ -123,14 +123,10 @@
 .dk-eye-tip button { width: 22px; height: 22px; display: grid; place-items: center; border-radius: 6px; color: inherit; opacity: .75; }
 .dk-eye-tip svg { width: 11px; height: 11px; }
 
-/* A conversation with Zirma (TalkSheet.tsx; §16.17 6, 7): its head says so and what about, 「记进笔记」 and the way out
-   across from it; then its turns on the sheet's paper. Zirma's own colour marks it, here and on its tab. */
+/* A conversation with Zirma (TalkSheet.tsx; §16.17 6, 7): every conversation's head and paper (talk-views.md V1),
+   「记进笔记」 and the way out across from its name; its turns at the width of the ask bar under them. */
 .dk-talk { flex-direction: column; }
-.dk-talk-head { flex: none; display: flex; align-items: center; gap: 8px; min-height: 52px; padding: 6px 8px 6px 14px; border-bottom: 1px solid var(--line-soft); }
-.dk-talk-head > svg { flex: none; width: 16px; height: 16px; color: var(--alf); }
-.dk-talk-name { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.dk-talk-name b { color: var(--ink); font-size: .875rem; font-weight: 650; line-height: 1.3; }
-.dk-talk-name small { overflow: hidden; color: var(--muted); font-size: .75rem; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
+.dk-talk .turns { padding-inline: max(16px, calc((100% - 720px) / 2)); }
 .dk-talk-keep { flex: none; height: 28px; display: inline-flex; align-items: center; gap: 5px; padding: 0 9px; border-radius: 8px; color: var(--alf); font-size: .8125rem; white-space: nowrap; }
 .dk-talk-keep svg { flex: none; width: 14px; height: 14px; }
 @media (hover: hover) { .dk-talk-keep:hover { background: var(--alf-soft); } }

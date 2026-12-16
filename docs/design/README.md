@@ -23,6 +23,7 @@
 | [notes-zirma.md](notes-zirma.md) | 笔记页上的 Zirma：贴进来整理成一页，选中了问、解释、翻译 | 批准；Z1–Z4 做完 |
 | [notes-study.md](notes-study.md) | 用文件整理一页，讲解材料，规整笔记 | 2026-11-30 批准 v0.8；S1–S4 做完（#140），之后的修正 #141–#143 |
 | [chat.md](chat.md) | 对话页：对话也是一个模块，有自己的侧栏 | 2026-11-27 批准；C1–C3 做完 |
+| [talk-views.md](talk-views.md) | 对话只有一种样子：一眼、旁边、整页三种大小，同一个头（写开它的地方）、同一种一条条、只剩问话栏一个输入框（模型是栏里一行浅字）；底纹是现在面板那张网格，各处一样；在一页上问答案直接出在旁边，放进这一页先看落在哪 | v0.4 批准，先做 V1；原型 [草图](../../prototype/talk-views-sketch.html) |
 | [chat-regenerate.md](chat-regenerate.md) | 重新生成和编辑：一轮对话可以有几个版本 | 2026-11-28 批准；R1–R3 做完 |
 | [reminders.md](reminders.md) | 日程、待办、邮件的提醒 | 2026-11-26 批准；做完（#33） |
 | [web.md](web.md) | 联网：`web_search`、`web_fetch` 和可换的搜索服务 | 2026-11-27 批准；W1–W5 做完 |

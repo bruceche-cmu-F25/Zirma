@@ -7,6 +7,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 import { createPortal } from "react-dom";
 import { useClient } from "../../client.tsx";
 import { Conversation } from "../../conversation/Conversation.tsx";
+import { TalkHead } from "../../conversation/TalkHead.tsx";
 import { ConversationStatus } from "../../shell/ConversationStatus.tsx";
 import { Icon } from "../../shell/icons.tsx";
 import { useArchive, type ArchiveConversation } from "../../shell/useArchive.tsx";
@@ -142,15 +143,15 @@ export function Chats({ state, side, selected, onSelect, onShowArchive, onArchiv
       {side && createPortal(list, side)}
       {showList && list}
       {showConversation && (
-        <div className="zirma ch-open">
-          {listHere && narrow && (
-            <header className="ch-head">
-              <button type="button" className="icon-btn" onClick={() => setListing(true)} aria-label={t("chat.all")} title={t("chat.all")}><Icon name="back" /></button>
-              <b>{open?.title ?? t("conv.new")}</b>
-            </header>
-          )}
+        <div className="zirma talk-paper ch-open">
+          {/* Every conversation's head (talk-views.md §2.1 1): its name, and the page its first question was asked on.
+              Narrow, with the list in the page, the way back to the list stands before them. */}
           <Conversation key={selected ?? "new"} id={selected} highlighted={highlighted} slim tuning preferredModel={state.settings?.model} suggestions={[]}
-            pageTitle={pageTitle} automationTitle={automationTitle} onEvent={onEvent} onView={onView} onStarted={(id) => onSelect(id)} />
+            pageTitle={pageTitle} automationTitle={automationTitle} onEvent={onEvent} onView={onView} onStarted={(id) => onSelect(id)}
+            head={(from) => (
+              <TalkHead title={selected ? open?.title ?? "…" : t("conv.new")} place={from ? { icon: "page", text: t("talk.from", { page: from }) } : null}
+                lead={listHere && narrow && <button type="button" className="icon-btn" onClick={() => setListing(true)} aria-label={t("chat.all")} title={t("chat.all")}><Icon name="back" /></button>} />
+            )} />
         </div>
       )}
       {dialogs}

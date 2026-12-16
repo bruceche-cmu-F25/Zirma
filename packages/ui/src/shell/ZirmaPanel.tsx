@@ -1,6 +1,7 @@
 import type { CoreEvent, StateResponse } from "@zirma/protocol";
 import type { FigureState } from "../entity/tesseract.js";
 import { Conversation } from "../conversation/Conversation.tsx";
+import { TalkHead } from "../conversation/TalkHead.tsx";
 import { CrashGuard } from "./Crash.tsx";
 import { Figure } from "./Figure.tsx";
 import { Icon } from "./icons.tsx";
@@ -25,6 +26,8 @@ export function figureState(state: StateResponse, selected: string | null, writi
 
 export interface ZirmaPanelProps {
   selected: string | null;
+  /** The open conversation's name; nothing for a new one, or one not in the list yet. */
+  title?: string;
   figure: FigureState;
   phone: boolean;
   highlighted: ReadonlySet<string>;
@@ -40,34 +43,34 @@ export interface ZirmaPanelProps {
   /** The open conversation on the Chats page, across the whole page (docs/design/chat.md §4.3). */
   onOpenChats(): void;
   onClose(): void;
-  /** The conversations about the thing open on the page: how many, at the head, and the last one while this is new. */
+  /** The conversations about the thing open on the page: to change to beside the head's name, and the last one while
+   * this is new. */
   talks?: PageTalks;
-  /** Goes to the page's list of them, at its foot. */
-  onJumpToTalks?(): void;
   /** Closed, and still drawn while it goes back to the side (workspace/usePanelMotion.ts): nothing in it can be used. */
   leaving?: boolean;
 }
 
-/** Zirma beside the page: one row with the figure and the page it is looking at, then the open conversation. */
-export function ZirmaPanel({ selected, figure, phone, highlighted, view, pageTitle, automationTitle, onEvent, onView, onStarted, onOpenChats, onClose, leaving, talks, onJumpToTalks }: ZirmaPanelProps) {
-  const count = talks?.list.length ?? 0;
+/** Zirma beside the page: a conversation's head (talk-views.md §2.1 1) under the figure Zirma speaks from (Says.tsx;
+ * it moves into the ask bar with V2), then the open conversation, on the paper every conversation is on. */
+export function ZirmaPanel({ selected, title, figure, phone, highlighted, view, pageTitle, automationTitle, onEvent, onView, onStarted, onOpenChats, onClose, leaving, talks }: ZirmaPanelProps) {
+  const open = talks?.list.find((one) => one.id === selected);
+  const name = selected ? open?.title || title || t("conv.new") : t("conv.new");
+  // Where it is open: the page, and the thing open on it (「笔记 · 学习计划」).
+  const place = view && { icon: view.icon, text: [view.title, view.context.open?.title].filter(Boolean).join(" · ") };
+  const others = talks && (talks.list.length > 1 || (talks.list.length === 1 && talks.list[0].id !== selected))
+    ? { list: talks.list, current: selected, open: talks.open, fresh: talks.fresh } : null;
   return (
-    <aside className="zirma" aria-label={getAssistant()} inert={leaving || undefined}>
-      <header className="alf-head">
-        <Figure state={figure} size={28} anchor />
-        <p className="alf-name">Zirma{view && <span className="alf-looking">{t("panel.looking", { page: view.title })}</span>}
-          {count > 0 && onJumpToTalks && <button type="button" className="alf-talks" onClick={onJumpToTalks} title={t("panel.talksJump", { n: count })} aria-label={t("panel.talksJump", { n: count })}>{t("panel.talks", { n: count })}</button>}</p>
-        <div className="alf-tools">
-          {!phone && (
-            <button type="button" className="icon-btn" onClick={onOpenChats} aria-label={t("panel.openChats")} title={t("panel.openChats")}>
-              <Icon name="chat" />
-            </button>
-          )}
-          <button type="button" className="icon-btn" onClick={onClose} aria-label={t("panel.close")} title={phone ? t("panel.close") : t("panel.closeKey", { key: `${MOD}.` })}>
-            <Icon name={phone ? "down" : "panel"} />
+    <aside className="zirma talk-paper" aria-label={getAssistant()} inert={leaving || undefined}>
+      <TalkHead title={name} place={place} talks={others} lead={<Figure state={figure} size={28} anchor />}>
+        {!phone && (
+          <button type="button" className="icon-btn" onClick={onOpenChats} aria-label={t("panel.openChats")} title={t("panel.openChats")}>
+            <Icon name="chat" />
           </button>
-        </div>
-      </header>
+        )}
+        <button type="button" className="icon-btn" onClick={onClose} aria-label={t("panel.close")} title={phone ? t("panel.close") : t("panel.closeKey", { key: `${MOD}.` })}>
+          <Icon name={phone ? "down" : "panel"} />
+        </button>
+      </TalkHead>
       {!selected && talks?.last && (
         <button type="button" className="alf-last" onClick={() => talks.open(talks.last!.id)}>
           {t("panel.lastHere", { title: talks.last.title, when: ago(talks.last.updatedAt) })}

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } fro
 import type { Conversation, StateResponse } from "@zirma/protocol";
 import { ApiError } from "../api.ts";
 import { useClient } from "../client.tsx";
+import { dropSent, handSent } from "../conversation/sentTurn.ts";
 import { desktop } from "../desktop.ts";
 import type { About, AskPlace, PageLine, Picked, Scope, TalkHold } from "../shell/about.ts";
 import { continues, PAGE_CONTINUE_MS } from "../shell/ask.ts";
@@ -116,12 +117,22 @@ export function useTalk({ state, route, view, pageKey, arrangement, frame, openT
     const target = pick.picked.length && pick.started ? selected : held ? held.goesOn : goesOn(conversations.find((conversation) => conversation.id === selected));
     // A question about some pages is a conversation to go on with at length: it shows in the panel, as 规整 did, or on
     // the page that shows its conversations.
-    const submit = () => api.submit(text, target ?? undefined, asked, attachments).then(({ run }) => {
-      askedIn.current = run.conversationId;
-      if (run.conversationId !== selected) go({ selected: run.conversationId });
-      if (held) held.take(run.conversationId);
-      else if (asked?.scope) showZirma();
-    });
+    // On a page that shows the conversation itself the words show there at once, as words typed in a conversation do
+    // (talk-views.md V1): handed to it while on their way when it is already going, else once the node names it.
+    const show = (conversation: string, runId: string | null) => { if (held) handSent(conversation, { goal: text, files: [], runId }); };
+    const submit = () => {
+      if (target) show(target, null);
+      return api.submit(text, target ?? undefined, asked, attachments).then(({ run }) => {
+        askedIn.current = run.conversationId;
+        show(run.conversationId, run.id);
+        if (run.conversationId !== selected) go({ selected: run.conversationId });
+        if (held) held.take(run.conversationId);
+        else if (asked?.scope) showZirma();
+      }, (reason: unknown) => {
+        if (held && target) dropSent(target);
+        throw reason;
+      });
+    };
     const working = target ? runs.find((run) => run.conversationId === target && run.state === "running") : undefined;
     // A turn that asked a question takes these words as its answer: as a new message they would queue behind it.
     const asking = target ? runs.find((run) => run.conversationId === target && run.request?.kind === "input") : undefined;

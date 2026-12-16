@@ -58,7 +58,7 @@ for (const locale of ["zh", "en"]) {
       if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/crash-panel-${locale}-${width}.png` });
 
       // The panel's own header still works: it closes.
-      await page.locator(".workspace > .zirma .alf-head .icon-btn").last().click();
+      await page.locator(".workspace > .zirma > .talk-head .icon-btn").last().click();
       await page.locator(".workspace > .zirma").waitFor({ state: "detached" });
     });
   }
