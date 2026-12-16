@@ -26,7 +26,7 @@
  * right, and the overview narrows; it does not go on the desk. */
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { siteOf, type GoalSummary } from "@zirma/module-goals/types";
+import { siteOf, type GoalDetail, type GoalSummary } from "@zirma/module-goals/types";
 import type { Conversation } from "@zirma/protocol";
 import type { NotesSnapshot } from "@zirma/module-notes/types";
 import { t } from "../../i18n/index.ts";
@@ -44,6 +44,7 @@ import {
 } from "./onDesk.ts";
 import { DeskTitle, nameOf, talkTitle, ThingGlyph } from "./DeskTitle.tsx";
 import { TalkSheet, type DeskTalk, type KeepTalk } from "./TalkSheet.tsx";
+import { draftKind, ThreadPage, threadDrafts, type ThreadPageKind } from "./ThreadPage.tsx";
 import { WebEye } from "./WebEye.tsx";
 import { WebSheet } from "./WebSheet.tsx";
 import { keepShare, readShare, settle as settleShare, shareFor, STEP } from "./split.ts";
@@ -65,8 +66,12 @@ const bare = (item: string) => { const hash = item.indexOf("#"); return hash ===
 type Change = (desk: OnDesk) => OnDesk;
 type Words = string | { heading: string };
 
-export function OpenDesk({ thing, sentence, where, notes, covers, hidden, side, bar, go, head, cards, reads, setReads, talk, conversations, forNotes }: {
+export function OpenDesk({ thing, goal, reload, sentence, where, notes, covers, hidden, side, bar, go, head, cards, reads, setReads, talk, conversations, forNotes }: {
   thing: GoalSummary;
+  /** The thing as its files say it now, once read: its main thread, its two pages and whether they are written. */
+  goal: GoalDetail | null;
+  /** Reads the thing again (a draft agreed, a thread begun, a change asked). */
+  reload(): void;
   /** What the thing is for, with its deadline, for its overview: empty while the user has not said. */
   sentence: string;
   /** What the address names: the overview, or the desk with the page in use, or none. */
@@ -96,8 +101,16 @@ export function OpenDesk({ thing, sentence, where, notes, covers, hidden, side, 
   forNotes: ForNotes;
 }) {
   const named = where.web ?? where.talk ?? deskPage(thing, where);
-  /** The overview is shown, not the desk: what is out stays as it was left, and nothing of it is in use here. */
+  /** The overview or the main thread is shown, not the desk: what is out stays as it was left, and nothing of it is in
+   * use here. */
   const over = !where.desk;
+  /** The main thread is shown (docs/design/desk.md §4.1). */
+  const onThread = !!where.thread;
+  /** The main thread begun here a moment ago, before the thing is read again. */
+  const [begun, setBegun] = useState<string | null>(null);
+  const thread = goal?.thread ?? begun;
+  /** The turns here that asked for a change to a draft, a moment ago, before the thing is read again. */
+  const [changed, setChanged] = useState<ReadonlyArray<{ runId: string; request: string }>>([]);
   const [shared] = useState(notesShared);
   const [desk, setDesk] = useState<OnDesk>(() => (over ? readDesk(thing.id) : arrived(readDesk(thing.id), named)));
   // The address is where the thing in use is said: when it changes (from elsewhere, or by a part of this desk), the
@@ -105,8 +118,8 @@ export function OpenDesk({ thing, sentence, where, notes, covers, hidden, side, 
   const seen = over ? null : named;
   const [had, setHad] = useState<string | null>(seen);
   if (had !== seen) { setHad(seen); if (!over) setDesk((was) => remembered(was, arrived(was, named))); }
-  const now = useRef({ desk, named, over, thing: thing.id });
-  now.current = { desk, named, over, thing: thing.id };
+  const now = useRef({ desk, named, over, onThread, thing: thing.id });
+  now.current = { desk, named, over, onThread, thing: thing.id };
   // The words a link pointed at (its heading), for the sheet its page opens in: brought into view once, then let go.
   const [flash, setFlash] = useState<{ page: string; words: Words } | null>(null);
   useEffect(() => {
@@ -204,7 +217,7 @@ export function OpenDesk({ thing, sentence, where, notes, covers, hidden, side, 
    * card of the overview a page is the main (`fromOverview`). The thing's own cover is its overview. */
   const openBeside = useCallback((page: string, words?: Words) => {
     const id = bare(page);
-    if (covers.has(id)) { if (id.startsWith(`${thing.folder}/`)) go(PAGE, thing.id); else go("note.list", id); return; }
+    if (covers.has(id)) { if (id.startsWith(`${thing.folder}/`)) go(PAGE, `${thing.id}/o`); else go("note.list", id); return; }
     setFlash(words ? { page: id, words } : null);
     apply((was) => (now.current.over ? fromOverview : toBeside)(was, id), true);
   }, [apply, covers, go, thing.folder, thing.id]);
@@ -240,7 +253,7 @@ export function OpenDesk({ thing, sentence, where, notes, covers, hidden, side, 
   /** The conversation open at the overview's right; none while it is the whole width. */
   const [overTalk, setOverTalk] = useState<string | null>(null);
   const used = over ? null : inUse(desk);
-  const hint = over ? t(overTalk ? "ask.hint.more" : "ask.hint.thing")
+  const hint = onThread ? t(thread ? "ask.hint.more" : "ask.hint.thread") : over ? t(overTalk ? "ask.hint.more" : "ask.hint.thing")
     : used === null ? undefined : t(isTalk(used) ? "ask.hint.more" : isWeb(used) ? "ask.hint.web" : "ask.hint.page");
   const site = used !== null && isWeb(used) && desktop?.browser ? siteOf(webAt(desk, used)) : null;
   const sees = !!site && !!reads?.includes(site);
@@ -256,15 +269,15 @@ export function OpenDesk({ thing, sentence, where, notes, covers, hidden, side, 
       if (kept) keep(open ? [...kept.filter((one) => one !== site), site] : kept.filter((one) => one !== site));
     }} />
     : undefined), [site, sees, known]);
-  const slot = over && !overTalk ? null : askSlot;
+  const slot = over && !overTalk && !onThread ? null : askSlot;
   const placeAsk = line?.placeAsk;
   useEffect(() => placeAsk?.({ slot, hint, extra: eye }), [placeAsk, slot, hint, eye]);
   const holdTalks = line?.holdTalks;
-  const goesOn = over ? overTalk : goesOnAt(desk);
+  const goesOn = onThread ? thread : over ? overTalk : goesOnAt(desk);
   // Only a conversation in sight is held, so its answers come with no card: put away, or the half of the middle not
   // shown on a narrow desk, its answers come as they would elsewhere.
   const inSight = !over && !!desk.beside && isTalk(desk.beside.page) && (width >= ONE_UNDER || desk.use === "beside");
-  const holding = over ? overTalk : inSight ? talkOn(desk)?.id ?? null : null;
+  const holding = onThread ? thread : over ? overTalk : inSight ? talkOn(desk)?.id ?? null : null;
   // An answer to where a question went comes after it was sent: by then the user may have left this desk.
   const gone = useRef(false);
   useEffect(() => { gone.current = false; return () => { gone.current = true; }; }, []);
@@ -273,9 +286,10 @@ export function OpenDesk({ thing, sentence, where, notes, covers, hidden, side, 
     goesOn, holding,
     take: (id) => {
       if (gone.current || now.current.thing !== ofThing) return;
-      if (now.current.over) setOverTalk(id); else apply((was) => asked(was, id));
+      // The first word on the main thread began it: it is the thread from now on (desk.md §4.1 1).
+      if (now.current.onThread) { setBegun(id); reload(); } else if (now.current.over) setOverTalk(id); else apply((was) => asked(was, id));
     },
-  }), [holdTalks, goesOn, holding, apply, ofThing]);
+  }), [holdTalks, goesOn, holding, apply, ofThing, reload]);
   const talkName = useCallback((id: string) => talkTitle(id, conversations, forNotes.runs), [conversations, forNotes.runs]);
   const titleOf = useCallback((one: string) => nameOf(one, titles.get(one), desk.web, talkName), [desk.web, titles, talkName]);
   const library = notes?.library.id;
@@ -287,18 +301,80 @@ export function OpenDesk({ thing, sentence, where, notes, covers, hidden, side, 
     const read = about && !isWeb(about) && !isTalk(about) && titles.has(about) ? [about] : coverId ? [coverId] : [];
     return library && read.length ? { library, pages: yours, reads: read, name: about && !isWeb(about) ? titleOf(about) : thing.name, parent: thing.folder } : null;
   };
-  /** Under the side's search, above the folder's pages: its two places, the one shown lit. Where the side is a drawer,
-   * it folds away as it goes. */
-  const places = ({ tuck }: { tuck(): void }) => (
-    <nav className="gl-places" aria-label={t("ov.places")}>
-      <button type="button" className="gl-place" aria-current={over ? "page" : undefined} onClick={() => { tuck(); if (!over) go(PAGE, thing.id); }}>
-        <Icon name="gauge" /><span>{t("ov.place.over")}</span>
-      </button>
-      <button type="button" className="gl-place" aria-current={over ? undefined : "page"} onClick={() => { tuck(); if (over) toDesk(); }}>
-        <Icon name="desk" /><span>{t("ov.place.desk")}</span>
-      </button>
-    </nav>
-  );
+  /** The thing's big picture and method by their pages (desk.md §3): each has a row of its own above the tree, which
+   * leaves them out. */
+  const ownPages = useMemo(() => ({ picture: goal?.pages.picture ?? null, route: goal?.pages.route ?? null }), [goal?.pages.picture, goal?.pages.route]);
+  const leave = useMemo(() => new Set([ownPages.picture, ownPages.route].filter((one): one is string => !!one)), [ownPages]);
+  /** The page whose draft the main thread is to bring into view, once it is drawn. */
+  const [seek, setSeek] = useState<ThreadPageKind | null>(null);
+  const sought = useCallback(() => setSeek(null), []);
+  /** One of the two pages, from the side or the thread: once it has words, it is the main on the desk; before, the
+   * main thread is where it is being worked out (§4.1 7), at its draft if one waits. */
+  const toPage = useCallback((kind: ThreadPageKind) => {
+    const page = ownPages[kind];
+    if (page && goal?.written[kind]) apply((was) => toMain(was, page), true);
+    else { setSeek(kind); go(PAGE, `${thing.id}/m`); }
+  }, [ownPages, goal?.written, apply, go, thing.id]);
+  /** Under the side's search, above the folder's pages, its places (desk.md §3): its main thread and its two pages,
+   * which say 「还没有」 while they have no words; a rule; its overview and its desk. The one shown is lit: one of the
+   * two pages while it is the main on the desk. Where the side is a drawer, it folds away as it goes. */
+  const places = ({ tuck }: { tuck(): void }) => {
+    const mainPage = over ? null : desk.main?.page ?? null;
+    const onPage = (kind: ThreadPageKind) => !!ownPages[kind] && mainPage === ownPages[kind];
+    const pageRow = (kind: ThreadPageKind, icon: "image" | "stairs", label: string) => {
+      const none = !!goal && !goal.written[kind];
+      return (
+        <button type="button" className="gl-place" data-place={kind} data-none={none || undefined} aria-current={onPage(kind) ? "page" : undefined} onClick={() => { tuck(); toPage(kind); }}>
+          <Icon name={icon} /><span>{label}</span>{none && <small className="gl-place-none">{t("ov.place.none")}</small>}
+        </button>
+      );
+    };
+    return (
+      <nav className="gl-places" aria-label={t("ov.places")}>
+        <button type="button" className="gl-place" data-place="thread" aria-current={onThread ? "page" : undefined} onClick={() => { tuck(); if (!onThread) go(PAGE, `${thing.id}/m`); }}>
+          <Icon name="compass" /><span>{t("ov.place.thread")}</span>
+        </button>
+        {pageRow("picture", "image", t("ov.place.picture"))}
+        {pageRow("route", "stairs", t("ov.place.route"))}
+        <hr className="gl-places-rule" />
+        <button type="button" className="gl-place" data-place="over" aria-current={over && !onThread ? "page" : undefined} onClick={() => { tuck(); if (!over || onThread) go(PAGE, `${thing.id}/o`); }}>
+          <Icon name="gauge" /><span>{t("ov.place.over")}</span>
+        </button>
+        <button type="button" className="gl-place" data-place="desk" aria-current={!over && !onPage("picture") && !onPage("route") ? "page" : undefined} onClick={() => { tuck(); if (over) toDesk(); }}>
+          <Icon name="desk" /><span>{t("ov.place.desk")}</span>
+        </button>
+      </nav>
+    );
+  };
+
+  /** 「改一下」 on a draft of the thread (§4.1 4): the draft goes in the ask bar, which asks what should change; what is
+   * said there goes to the draft, and a turn of the thread writes it again. */
+  const changeDraft = useCallback((proposal: { id: string; title: string }, kind: ThreadPageKind) => {
+    if (!line) return;
+    line.attach({
+      key: `draft:${proposal.id}`, label: t(kind === "picture" ? "thread.changing.picture" : "thread.changing.route"),
+      placeholder: t(kind === "picture" ? "thread.changeSay.picture" : "thread.changeSay.route"),
+      send: async (text) => {
+        const runId = await line.revise(proposal.id, text, { id: proposal.id, title: proposal.title.slice(0, 200) });
+        if (runId) setChanged((was) => [...was, { runId, request: text.trim() }]);
+        reload();
+      },
+    });
+  }, [line, reload]);
+  const changing = line?.about?.startsWith("draft:") ? line.about.slice(6) : null;
+  const drafts = useMemo(() => threadDrafts(forNotes.proposals, thread), [forNotes.proposals, thread]);
+  // No draft of that page waits: the thread stays where it is (at its end, opened afresh).
+  useEffect(() => { if (seek && forNotes.proposals && !drafts.some((one) => draftKind(one) === seek)) setSeek(null); }, [seek, drafts, forNotes.proposals]);
+  // A draft that came or went (written, written again, agreed elsewhere) is the thing read again: what was agreed is
+  // drawn from it.
+  const draftKey = drafts.map((one) => one.id).join(" ");
+  const seenDrafts = useRef(draftKey);
+  useEffect(() => { if (seenDrafts.current !== draftKey) { seenDrafts.current = draftKey; reload(); } }, [draftKey, reload]);
+  const revised = useMemo(() => [...(goal?.revised ?? []), ...changed], [goal?.revised, changed]);
+  // A draft in the ask bar leaves it once the thread is left, or once the draft no longer waits (agreed elsewhere).
+  const detach = line?.attach;
+  const waits = !!changing && drafts.some((one) => one.id === changing);
+  useEffect(() => { if (changing && (!onThread || !waits)) detach?.(null); }, [changing, onThread, waits, detach]);
 
   /** Under the folder's pages: the web pages and the conversations the desk has had, newest first; the one beside the
    * main says 「旁边」, one alone in the middle is lit. A press puts it beside, in use (§16.19 改成什么 4). */
@@ -325,7 +401,15 @@ export function OpenDesk({ thing, sentence, where, notes, covers, hidden, side, 
    * where `open` puts it. */
   const othersThan = (current: string, open: (id: string) => void) =>
     talks?.list.some((one) => one.id !== current) ? { list: talks.list, current, open } : null;
-  const home = ({ showPages, status }: { showPages(): void; status: ReactNode }): ReactNode => (over
+  const home = ({ showPages, status }: { showPages(): void; status: ReactNode }): ReactNode => (where.land
+    // Being opened: where it goes is known once the thing is read (Goals.tsx), a moment; the middle waits empty.
+    ? <div className="ov" aria-busy="true" />
+    : onThread
+    ? (
+      <ThreadPage thread={thread} written={goal?.written ?? { picture: false, route: false }} settled={goal?.settled ?? []} revised={revised} drafts={drafts}
+        changing={changing} seek={seek} onSought={sought} foot={setAskSlot} talk={talk} line={line} onPlace={toPage} onChange={changeDraft} onAgreed={reload} />
+    )
+    : over
     ? (
       <WidgetWorldContext value={world}>
         <div className="ov-pair" data-talk={overTalk ? "" : undefined}>
@@ -391,7 +475,7 @@ export function OpenDesk({ thing, sentence, where, notes, covers, hidden, side, 
 
   return (
     <Notes snapshot={notes} item={null} go={sideGo} side={side} covers={covers}
-      scope={{ root: thing.folder, name: thing.name, head, under: places, after, home }} part={part} {...forNotes} />
+      scope={{ root: thing.folder, name: thing.name, head, under: places, after, home, leave }} part={part} {...forNotes} />
   );
 }
 

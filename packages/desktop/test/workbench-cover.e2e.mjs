@@ -217,7 +217,10 @@ for (const locale of ["zh", "en"]) {
         assert.deepEqual([await page.locator(".gl-fback").textContent(), await page.locator(".gl-fname b").textContent()], [w.all, w.name]);
         const tree = await names(".nt-side .nt-node-main .nt-name");
         assert.ok(!tree.includes(w.deskRow), tree.join(", "));
-        assert.ok(tree.includes(w.picture) && tree.includes(w.jots) && !tree.includes(w.bench), tree.join(", "));
+        assert.ok(tree.includes(w.jots) && !tree.includes(w.bench), tree.join(", "));
+        // The big picture has a row of its own above them (desk.md §3), lit while it is open; the tree leaves it out.
+        assert.ok(!tree.includes(w.picture), tree.join(", "));
+        assert.equal(await page.locator(".gl-place[data-place=picture]").getAttribute("aria-current"), "page");
       }
       // The notes list nothing of the folder: not in Recent, not in the tree. A page of the notes' own is there.
       await page.goto(`${base}/#p=note.list`);
@@ -270,7 +273,7 @@ test("A folder with no cover offers one; in the notes a zirma block is a code bl
   await context.route((url) => url.hostname !== "127.0.0.1", (route) => route.abort());
   const page = await context.newPage();
   page.setDefaultTimeout(5000);
-  await page.goto(`${base}/#p=goal.home&item=${goal.id}`);
+  await page.goto(`${base}/#p=goal.home&item=${goal.id}/o`);
   // On the overview the cards' place says so, and offers to set them up.
   await page.locator(".ov-nocover-title", { hasText: WORDS.en.none }).waitFor();
   await page.locator(".ov-nocover .nt-btn").click();

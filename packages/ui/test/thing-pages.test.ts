@@ -54,10 +54,11 @@ test("with no things, or nothing sent yet, the notes list every page", () => {
   assert.equal(thingPages(null).hidden.size, 0);
 });
 
-test("a page of a thing opens in the thing's place: its folder and its cover on the bench, any other as a page of the folder", () => {
+test("a page of a thing opens in the thing's place: its folder opens the thing, its cover is its overview, any other a page of the folder", () => {
   const app = state(GOALS, []);
+  // The folder opens the thing, where its two pages say (docs/design/desk.md §4.1 7); its cover is drawn on its overview.
   assert.deepEqual(thingOf(app, "目标/求职"), { id: "g1", name: "求职", item: "g1" });
-  assert.deepEqual(thingOf(app, "目标/求职/工作台"), { id: "g1", name: "求职", item: "g1" });
+  assert.deepEqual(thingOf(app, "目标/求职/工作台"), { id: "g1", name: "求职", item: "g1/o" });
   assert.deepEqual(thingOf(app, "目标/求职/计划"), { id: "g1", name: "求职", item: "g1/p/计划" });
   assert.deepEqual(thingOf(app, "目标/求职/资料/面经"), { id: "g1", name: "求职", item: "g1/p/资料/面经" });
   // A to-do on the page keeps its place in the address.
@@ -69,12 +70,15 @@ test("a page of a thing opens in the thing's place: its folder and its cover on 
   assert.equal(thingOf(null, "目标/求职/计划"), null);
 });
 
-test("an address of the goals page is read back: the folders, a thing's overview, its desk and a page on it", () => {
+test("an address of the goals page is read back: the folders, a thing to open, its main thread, its overview, its desk and a page on it", () => {
   const none = { page: null, note: null, old: null };
   assert.deepEqual(thingPlace(null), { goal: null, fresh: false, ...none, desk: false });
   assert.deepEqual(thingPlace("new"), { goal: null, fresh: true, ...none, desk: false });
-  // The thing's id alone is its overview (§16.17); `d` its desk with nothing in the middle.
-  assert.deepEqual(thingPlace("g1"), { goal: "g1", fresh: false, ...none, desk: false });
+  // The thing's id alone opens it, at its overview or its main thread as its pages say (desk.md §4.1 7); `m` is its
+  // main thread, `o` its overview (workbench.md §16.17), `d` its desk with nothing in the middle.
+  assert.deepEqual(thingPlace("g1"), { goal: "g1", fresh: false, ...none, desk: false, land: true });
+  assert.deepEqual(thingPlace("g1/m"), { goal: "g1", fresh: false, ...none, desk: false, thread: true });
+  assert.deepEqual(thingPlace("g1/o"), { goal: "g1", fresh: false, ...none, desk: false });
   assert.deepEqual(thingPlace("g1/d"), { goal: "g1", fresh: false, ...none, desk: true });
   assert.deepEqual(thingPlace("g1/p/资料/面经#t-7"), { goal: "g1", fresh: false, page: "资料/面经#t-7", note: null, old: null, desk: true });
   assert.deepEqual(thingPlace("g1/p/"), { goal: "g1", fresh: false, ...none, desk: true });

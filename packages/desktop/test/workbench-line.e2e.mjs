@@ -139,7 +139,7 @@ for (const locale of ["zh", "en"]) {
 
       // A thing's overview: the bar under it, asking about the thing; the question is from this thing's desk, with the
       // cover open.
-      await page.goto(`${base}/#p=goal.home&item=${thing}`);
+      await page.goto(`${base}/#p=goal.home&item=${thing}/o`);
       await page.locator(".ov").waitFor();
       assert.equal(await field.getAttribute("placeholder"), w.hintThing);
       await under("the overview");
@@ -265,7 +265,7 @@ for (const locale of ["zh", "en"]) {
       await until(async () => (await item()) === `${thing}/t/${third.thread}`, "the address names the conversation again");
       // Left with the conversation in use, the overview's 「接着」 names it by its title, with its icon.
       if ((await page.locator(".dk-chip").count()) && !(await page.locator(".notes[data-drawer]").count())) await page.locator(".dk-chip").click();
-      await page.locator(".gl-place").first().click();
+      await page.locator(".gl-place[data-place=over]").click();
       await until(async () => ((await page.locator(".ov-next-at span").textContent()) ?? "").trim() === w.askPage, "「接着」 names the conversation");
       assert.equal(await page.locator(".ov-next-at svg").count(), 1);
       // Where the side was a drawer, it folds away as the overview comes: measured once it has.

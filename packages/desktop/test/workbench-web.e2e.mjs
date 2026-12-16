@@ -142,7 +142,7 @@ async function open(t, locale, width, { height = 860, colorScheme = "light", pan
   const peekLinks = async () => {
     if (!(await page.locator(".ov").count())) {
       if ((await page.locator(".dk-chip").count()) && !(await page.locator(".notes[data-drawer]").count())) await page.locator(".dk-chip").click();
-      await page.locator(".gl-place").first().click();
+      await page.locator(".gl-place[data-place=over]").click();
     }
     await linksPiece.locator(".bw-link-go").first().waitFor();
   };
@@ -382,7 +382,7 @@ test("without the Mac app's pane a link goes to the user's browser, and a web pa
   await (await desk.link(0)).click();
   await desk.until(async () => desk.opened.length === 1, "the link opens a tab of the user's browser");
   assert.equal(await page.locator(".ov").count(), 1, "the overview stays");
-  await page.locator(".gl-place").nth(1).click();
+  await page.locator(".gl-place[data-place=desk]").click();
   await page.locator(".dk-web-card").waitFor();
   assert.equal(await page.locator(".dk-web").count(), 1, "and nothing more is on the desk");
   assert.deepEqual(desk.broke, []);

@@ -47,6 +47,8 @@ export const goalPages = [
     key: "goal.home", get title() { return t("page.goals"); }, icon: "scope", k: "violet", group: "goals", bare: true, ask: true, side: true, things: "note",
     summary: (snapshot, state, item) => {
       const { at, about } = deskAt(state, item ?? null);
+      // On its main thread the question is about the thing itself (desk.md §4.1 1): what it is for says enough.
+      if (at && thingPlace(item ?? null).thread) return clip(at.goal.sentence ? t("goals.sum.at", { name: at.goal.name, sentence: at.goal.sentence }) : at.goal.name);
       if (at) {
         const named = at.goal.sentence ? t("goals.sum.at", { name: at.goal.name, sentence: at.goal.sentence }) : at.goal.name;
         // A web page in use (D4), or the one the conversation in use was asked about, is said here: `open` is then the
@@ -62,7 +64,14 @@ export const goalPages = [
       const n = snapshot?.goals.length ?? 0;
       return n ? t("goals.sum", { n }) : t("goals.sum.none");
     },
-    open: (_snapshot, item, state) => deskAt(state, item).at?.page ?? undefined,
+    // On a thing's main thread what is open is the thing itself, a thing of this module's own: a question there is
+    // about it (core refs `goal:<id>`), and the conversation it starts is the thread (desk.md §4.1 1). Elsewhere, the
+    // page of the notes in use.
+    open: (_snapshot, item, state) => {
+      const { at } = deskAt(state, item);
+      if (at && thingPlace(item).thread) return { id: at.goal.id, title: at.goal.name, things: "goal" };
+      return at?.page ?? undefined;
+    },
     // An open folder shows the notes' own page inside it, so it is handed what that page is.
     render: ({ snapshot, item, go, side, bar, state, areas, line, chat }) => (
       <Goals snapshot={snapshot} notes={snapshotOf(state, "note")} things={thingPages(state)} modules={state.modules} areas={areas} item={item} go={go} side={side} bar={bar} talk={chat}

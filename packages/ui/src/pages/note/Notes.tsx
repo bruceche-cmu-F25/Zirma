@@ -85,6 +85,8 @@ export interface NotesScope {
   under?(side: HeadHands): ReactNode;
   /** Under the tree: on a desk the web pages and conversations it has had (workbench.md §16.19 改成什么 4). */
   after?(side: HeadHands): ReactNode;
+  /** Pages the tree leaves out, which have rows of their own above it (a thing's big picture and method, desk.md §3). */
+  leave?: ReadonlySet<string>;
 }
 
 /** What the side hands the folder's head drawn in it. */
@@ -179,10 +181,10 @@ export function Notes({ snapshot, item: asked, go, side, head, todos, hidden, co
   /** The pages listed: on the notes' own page, every page that is not a long-term thing's; inside a thing's folder,
    * that folder's pages but its cover. `pages` stays all of them, for what is opened or linked. */
   const inLists = useMemo(() => {
-    if (root !== null) return pages.filter((page) => page.id.startsWith(`${root}/`) && !covers?.has(page.id));
+    if (root !== null) return pages.filter((page) => page.id.startsWith(`${root}/`) && !covers?.has(page.id) && !scope?.leave?.has(page.id));
     const out = hidden ?? covers;
     return out?.size ? pages.filter((page) => !out.has(page.id)) : pages;
-  }, [pages, hidden, covers, root]);
+  }, [pages, hidden, covers, root, scope?.leave]);
   /** The pages a link can name as it is typed: every page but the covers. */
   const linkable = useMemo(() => (covers?.size ? pages.filter((page) => !covers.has(page.id)) : pages), [pages, covers]);
   const [recent, setRecent] = useState<{ library: string | undefined; count: number }>({ library: undefined, count: RECENT_BATCH });

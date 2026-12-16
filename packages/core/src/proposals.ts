@@ -201,7 +201,8 @@ export function openProposal(world: World, input: {
     }
     const opened = recordDomainEvent(world, {
       kind: "proposal.opened", subject: `proposal:${id}`, now,
-      payload: { proposalId: id, title, steps: input.steps.map((step) => step.preview.slice(0, 200)) },
+      // A quiet one waits where its module shows it, not in the inbox: its receipt says so.
+      payload: { proposalId: id, title, steps: input.steps.map((step) => step.preview.slice(0, 200)), ...(input.notice === false ? { quiet: true } : {}) },
     });
     db.prepare(`INSERT INTO core_proposals (id, state, title, summary, steps, subjects, opened_seq, run_id, conversation_id, created_at, updated_at, expires_at, key, quiet)
       VALUES (?, 'open', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
@@ -215,6 +216,20 @@ export function openProposal(world: World, input: {
 
 export function getProposal(world: World, id: string): Proposal {
   return load(world.db, id);
+}
+
+/** A proposal as its conversation shows it: with, once the user asked for a change to it, the run that was asked to
+ * write the change and the words they asked with (that run's own message is the whole request to the model). */
+export interface ProposalInTalk extends Proposal { revisedBy?: { runId: string; request: string } }
+
+/** Every proposal made in a conversation, whatever became of it, oldest first: where a module draws its proposals
+ * in the conversation they were made in (a goal's main thread draws its drafts, settled ones as one line). */
+export function proposalsOf(world: World, conversationId: string): ProposalInTalk[] {
+  const rows = world.db.prepare("SELECT id, revising_run_id, revising_request FROM core_proposals WHERE conversation_id = ? ORDER BY created_at, rowid").all(conversationId);
+  return rows.map((row) => {
+    const proposal = load(world.db, row.id as string);
+    return row.revising_run_id ? { ...proposal, revisedBy: { runId: row.revising_run_id as string, request: (row.revising_request as string | null) ?? "" } } : proposal;
+  });
 }
 
 /** Open, unexpired proposals, oldest first, each marked stale if what it touches has changed since. */

@@ -42,3 +42,14 @@ test("where a line cannot be drawn, the receipt still reads as what happened, in
   setLocale("en");
   assert.equal(describeReceipt(event("note.suggested", { page: ABOUT, kind: "remember", id: "s1", fact: "Passport expires in December", from: "from a mail" })), "Note: Passport expires in December");
 });
+
+test("a proposal's line says where it waits; what became of an older one while the turn ran is not a line", () => {
+  setLocale("zh");
+  const opened = event("proposal.opened", { proposalId: "p2", title: "世界观的草稿", quiet: true });
+  const withdrawn = event("proposal.expired", { proposalId: "p1", title: "世界观的草稿" });
+  const replaced = event("proposal.decided", { proposalId: "p1", title: "世界观的草稿", decision: "revise" });
+  assert.deepEqual(listedReceipts([withdrawn, replaced, opened]), [opened]);
+  // A quiet one waits where its module shows it, not in the inbox.
+  assert.equal(describeReceipt(opened), "提议：「世界观的草稿」");
+  assert.equal(describeReceipt(event("proposal.opened", { proposalId: "p3", title: "周五的会" })), "提议：「周五的会」，在通知里等你决定");
+});
