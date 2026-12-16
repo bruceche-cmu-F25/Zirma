@@ -98,8 +98,9 @@ export interface PageDef<S = unknown> {
    * not a sentence about them. */
   headline?(snapshot: S, state: StateResponse): string;
   /** What is open on the page, when it shows one thing among many (Notes: the page being read). A question asked
-   * from here carries it, so "this page" needs no name. */
-  open?(snapshot: S, item: string | null, state: StateResponse): { id: string; title?: string } | undefined;
+   * from here carries it, so "this page" needs no name. `things`, when the thing open is of another module than the
+   * page's `things` says (a goal's main thread is about the goal itself, not a page of its folder; desk.md §4.1 1). */
+  open?(snapshot: S, item: string | null, state: StateResponse): { id: string; title?: string; things?: ModuleId } | undefined;
   /** The module whose things this page shows, when they are not its own (Goals: a thing's pages are pages of the
    * notes). A question asked here says so (ViewContext.things): the thing keeps one list of conversations wherever it
    * is open, and its module's tools take "this page" as theirs. */

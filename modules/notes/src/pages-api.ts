@@ -20,8 +20,9 @@ export interface NotesPages {
   /** A new page under `parent` (null: at the top), with a name no page there has yet. Answers its id and fingerprint. */
   create(world: World, input: { parent: string | null; title: string; text?: string; by?: Writer; why?: string }): { id: string; fp: string };
   /** Saves a page over the version `base` names: written, read into the index and kept in its history. Refused when
-   * the file is no longer that version. `why` is the history's line for Zirma's change. */
-  save(world: World, input: { id: string; base: string | null; text: string; by?: Writer; why?: string }): SaveAnswer;
+   * the file is no longer that version. `why` is the history's line for Zirma's change. `mark`: the proposal it carries
+   * out, the user's yes to it, kept with the history entry so the yes can be taken back (`note.applied`). */
+  save(world: World, input: { id: string; base: string | null; text: string; by?: Writer; why?: string; mark?: string }): SaveAnswer;
   /** Renames or moves a page and the pages under it; links follow. */
   move(world: World, input: { id: string; title?: string; parent?: string | null }): { id: string };
   /** Moves a page and the pages under it to the trash. Answers the history entry that puts it back. */
@@ -44,8 +45,9 @@ export function notesPages(libraryOf: (world: World) => { library: Library; id: 
     save(world, input) {
       const { library, id: libraryId } = libraryOf(world);
       const by = input.by ?? "user";
+      const extra = input.mark ? { extra: { proposal: input.mark } } : {};
       return savePage(world, library, libraryId, { library: libraryId, id: input.id, base: input.base, text: input.text }, undefined,
-        by === ASSISTANT_ACTOR ? { summary: input.why ?? "", actor: by } : undefined);
+        by === ASSISTANT_ACTOR ? { summary: input.why ?? "", actor: by, ...extra } : input.mark ? { summary: "proposal.accepted", ...extra } : undefined);
     },
     move(world, input) {
       return { id: movePage(world, libraryOf(world).library, input).id };

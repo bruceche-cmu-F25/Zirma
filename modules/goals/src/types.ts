@@ -115,7 +115,22 @@ export interface GoalDetail extends GoalSummary {
   pages: GoalPages;
   picture: GoalPicture;
   route: GoalRoute;
+  /** Its main thread (docs/design/desk.md §4): the conversation that began on its main thread page; null before the
+   * user first said something there. */
+  thread: string | null;
+  /** Whether its big picture and its method (the route's page) have words of their own (desk.md §4.1 6). Opening the
+   * thing goes to its overview once both have, to its main thread before. */
+  written: { picture: boolean; route: boolean };
+  /** The drafts agreed in its main thread, oldest first: which page, the turn that wrote it, and when it was agreed.
+   * The main thread draws each under its turn as one line (desk.md §4.1 4, 5). */
+  settled: GoalSettled[];
+  /** The turns of its main thread that asked Zirma to change a draft, each with the words the user said: what the
+   * thread shows of such a turn's message. */
+  revised: Array<{ runId: string; request: string }>;
 }
+
+/** A draft of the big picture or the method that the user agreed to in the main thread. */
+export interface GoalSettled { id: string; page: "picture" | "route"; runId: string | null; at: string }
 
 /** The operations a device may ask of the goals module (POST /api/ops/<name>). Writing the big picture and the
  * route by hand is the notes' own save (POST /api/notes/save): they are pages of the notes. */
@@ -134,7 +149,7 @@ export interface GoalHands {
   doneThisWeek: number;
 }
 
-export const GOAL_OPS = ["goal.create", "goal.update", "goal.step", "goal.page", "goal.remove", "goal.restore", "goal.attach", "goal.detach", "goal.tidy", "goal.templates_set", "goal.template_save", "goal.place"] as const;
+export const GOAL_OPS = ["goal.create", "goal.update", "goal.step", "goal.page", "goal.write", "goal.remove", "goal.restore", "goal.attach", "goal.detach", "goal.tidy", "goal.templates_set", "goal.template_save", "goal.place"] as const;
 export type GoalOp = (typeof GOAL_OPS)[number];
 
 /** A web address's site as a desk keeps it for 「让 Zirma 看这个网站」: its host, lower-cased, without `www.`; null

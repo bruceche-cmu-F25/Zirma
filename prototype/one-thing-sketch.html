@@ -103,6 +103,16 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 .page { grid-area: page; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--bg); container: page / inline-size; }
 .scroll { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
 .foot { flex: none; padding: 10px 32px 16px; }
+/* The main thread is a conversation with Zirma, so it is on the paper every conversation is on (talk-views.md §2.0):
+   the panel's faint isometric grid, the whole page under it, the line at its foot included. Nothing of the thing's
+   colour. What Zirma drafts sits on the paper in the page's raised colour. */
+.paper { position: relative; isolation: isolate; --grid: color-mix(in oklab, var(--line-soft) 30%, transparent); }
+.paper::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: var(--grid);
+  --iso: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='41.569' height='24'%3E%3Cpath d='M0 0V24M20.785 0V24M41.569 0V24M0 0L41.569 24M0 24L41.569 0' fill='none' stroke='%23000'/%3E%3C/svg%3E");
+  -webkit-mask: var(--iso) 0 0 / 41.569px 24px repeat; mask: var(--iso) 0 0 / 41.569px 24px repeat;
+}
+[data-scheme="dark"] .paper { --grid: color-mix(in oklab, var(--line-soft) 45%, transparent); }
 @container page (max-width: 560px) { .foot { padding: 8px 12px 12px; } }
 
 /* ── The one line ── */
@@ -154,14 +164,32 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 .msg.me { margin-left: auto; width: fit-content; max-width: 80%; padding: 7px 12px; border-radius: 13px 13px 4px 13px; background: var(--wash); color: var(--ink); }
 .msg.z { max-width: 62ch; }
 .msg.z .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-.draft { margin: 0 0 12px; padding: 14px 18px 14px; border-radius: 14px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line-soft); }
+/* A draft is what Zirma proposes, drawn as the notes draw its suggestions: a thin line, Zirma's rule at the left, flat;
+   long ones show their start until opened. */
+.draft { margin: 4px 0 14px; padding: 12px 14px 10px 16px; border: 1px solid var(--line-soft); border-left: 3px solid var(--alf); border-radius: 10px; background: var(--raise); }
 .draft .d-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; color: var(--muted); font-size: .75rem; }
 .draft .d-head svg { width: 15px; height: 15px; color: var(--copy); }
 .draft .d-head b { color: var(--ink); font-size: .9375rem; font-weight: 650; }
-.draft .d-head .set { margin-left: auto; color: var(--muted); }
-.draft p { margin: 0 0 4px; color: var(--copy); font-size: .875rem; }
-.draft ol { margin: 0; padding-left: 1.3em; color: var(--copy); font-size: .875rem; }
-.draft .acts { display: flex; gap: 6px; margin-top: 10px; }
+.draft .d-body { position: relative; max-height: 7.2em; overflow: hidden; color: var(--copy); font-size: .875rem; }
+.draft .d-body::after { content: ""; position: absolute; inset: auto 0 0; height: 2.4em; background: linear-gradient(transparent, var(--raise)); }
+.draft[data-open] .d-body { max-height: none; }
+.draft[data-open] .d-body::after { display: none; }
+.draft p { margin: 0 0 6px; }
+.draft ol { margin: 0; padding-left: 1.3em; }
+.draft ol small { color: var(--muted); }
+.draft .acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
+.draft .acts .sp { flex: 1; }
+.draft .more { color: var(--alf); font-size: .8125rem; }
+.draft .plain, .draft .solid { height: 28px; }
+/* Once both pages are agreed: under the title, the way to each, and when it was agreed. */
+.settled { display: flex; flex-wrap: wrap; gap: 8px; margin: -12px 0 26px; }
+.settled button { display: inline-flex; align-items: center; gap: 7px; min-width: 0; height: 32px; padding: 0 12px; border-radius: 9px; box-shadow: inset 0 0 0 1px var(--line); color: var(--copy); font-size: .8125rem; }
+.settled button:hover { background: var(--wash); }
+.settled svg { flex: none; width: 15px; height: 15px; }
+.settled b { color: var(--ink); font-weight: 600; }
+.settled small { color: var(--muted); white-space: nowrap; }
+.doc .receipt { max-width: none; margin: 0 0 8px; padding: 0; }
+.doc .sug-card { margin: 4px 0 14px; }
 .solid { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 14px; border-radius: 9px; background: var(--ink); color: var(--bg); font-size: .8125rem; font-weight: 560; white-space: nowrap; }
 .solid.k { background: var(--f-edge); }
 .solid svg { width: 15px; height: 15px; }
@@ -454,7 +482,9 @@ const UI = {
     unseen: (n) => `没看的 ${n} 件`, doneRow: (n) => `做完 ${n} 件`, tail: (q, d) => `排着 ${q} · 做完 ${d}`,
     workSub: "你的和 Zirma 的都在这里，按状态排。", back: "概览",
     threadSub: "和 Zirma 一起想清楚：这件事是什么，为什么做，怎么做。",
-    set: (d) => `已定下 · ${d}`, define: "定下", draftOf: "草稿",
+    set: (d) => `已定下 · ${d}`, define: "定下", draftOf: "草稿", whole: "看全文", less: "收起",
+    opening: "先说说，为什么想做这件事？", setSub: "两页都定下了。方向要变，回这里说。", setRow: (k, d) => `${k}定下了 · ${d}`, proposes: "Zirma 提议",
+    changeSay: (k) => `${k}哪里要改？说一句…`,
     guessWhat: { work: ["当成一件活：", "交给 Zirma 去做，做完放进「等你看」"], ask: ["当成问一句：", "现在就答，不留下"], note: ["当成记一笔：", "放进活，先不交给谁"] },
     flip: { work: "是一件活", ask: "是问一句", note: "是记一笔" }, zGuess: "Zirma 猜",
     gave: (x) => `交给 Zirma 了：「${x}」`, noted: (x) => `记下了：「${x}」`, undo: "撤回", justNow: "刚交出去", justNoted: "刚记下",
@@ -475,7 +505,9 @@ const UI = {
     unseen: (n) => `${n} not looked at`, doneRow: (n) => `${n} done`, tail: (q, d) => `${q} scheduled · ${d} done`,
     workSub: "Yours and Zirma’s, in one list, by where each stands.", back: "Overview",
     threadSub: "Think it through with Zirma: what this is, why, and how.",
-    set: (d) => `Agreed · ${d}`, define: "Agree", draftOf: "Draft",
+    set: (d) => `Agreed · ${d}`, define: "Agree", draftOf: "Draft", whole: "Read it all", less: "Less",
+    opening: "First: why do you want to do this?", setSub: "Both pages are agreed. To change direction, come back here.", setRow: (k, d) => `${k} agreed · ${d}`, proposes: "Zirma suggests",
+    changeSay: (k) => `What should change in the ${k.toLowerCase()}? Say it…`,
     guessWhat: { work: ["A piece of work: ", "Zirma does it and brings it back to look at"], ask: ["A question: ", "answered now, nothing kept"], note: ["A note: ", "on the list, nobody’s yet"] },
     flip: { work: "It’s work", ask: "It’s a question", note: "It’s a note" }, zGuess: "Zirma’s guess",
     gave: (x) => `Given to Zirma: “${x}”`, noted: (x) => `Noted: “${x}”`, undo: "Undo", justNow: "just now", justNoted: "just noted",
@@ -493,7 +525,7 @@ const EX = {
     k: "blue",
     zh: {
       name: "读懂 Transformer", line: "三月前能自己讲清楚，再写一个小的出来", setOn: "12月14日",
-      thread: [["z", "先说说为什么想学这个？我猜是工作里常碰到大模型，想弄明白它为什么能工作，不只是会用。"], ["me", "对，还想自己写一个小的出来。"], ["z", "那我照这个起了两页草稿，你看看。"]],
+      thread: [["me", "工作里老碰到大模型，想弄明白它到底怎么回事。"], ["z", "那做到什么样算好？我猜是能把注意力讲给别人听，不只是会用。"], ["me", "对，还想自己写一个小的出来。"], ["z", "那我照这个起了两页草稿，你看看。"]],
       ask: ["还有两件我先记成了要找的：「一份能跑的最小实现」「一门讲注意力的好课」。要我现在去找，还是先放着？", ["交给 Zirma", "先放着"]],
       later: ["你昨天在工作台上说，想先把 LayerNorm 弄懂。要不要在方法第 2 段里加一步？", ["加上", "不用"]],
       pictureShort: "弄明白大模型为什么能工作，不只是会用。做到能讲清楚注意力，能自己写一个小的。",
@@ -525,7 +557,7 @@ const EX = {
     },
     en: {
       name: "Understand Transformers", line: "Explain it myself by March, then write a small one", setOn: "14 Dec",
-      thread: [["z", "Why do you want to learn this? My guess: large models come up at work and you want to see why they work, not only use them."], ["me", "Yes, and I want to write a small one myself."], ["z", "Then here are drafts of the two pages."]],
+      thread: [["me", "Large models keep coming up at work. I want to see what they really are."], ["z", "What would count as good? My guess: you can explain attention to someone, not only use it."], ["me", "Yes, and I want to write a small one myself."], ["z", "Then here are drafts of the two pages."]],
       ask: ["I noted two things to find: “a minimal implementation that runs” and “a good course on attention”. Shall I look now, or leave them?", ["Give to Zirma", "Leave them"]],
       later: ["Yesterday on the desk you said you wanted LayerNorm first. Add a step to part 2 of the method?", ["Add it", "No"]],
       pictureShort: "See why large models work, not only use them. Good means: explain attention, and write a small one.",
@@ -560,7 +592,7 @@ const EX = {
     k: "orange",
     zh: {
       name: "播客剪辑小工具", line: "春节前让十个朋友用上", setOn: "12月10日",
-      thread: [["z", "先说说这个工具给谁用？我猜是自己做播客、又不想学专业软件的人。"], ["me", "对，先给身边做播客的朋友用。"], ["z", "那我照这个起了两页草稿，你看看。"]],
+      thread: [["me", "剪播客太费事了，想做个简单的工具。"], ["z", "先给谁用？我猜是自己做播客、又不想学专业软件的人。"], ["me", "对，先给身边做播客的朋友用。"], ["z", "那我照这个起了两页草稿，你看看。"]],
       ask: ["还有两件我先记成了要找的：「竞品怎么收费」「开源的波形库」。要我现在去找，还是先放着？", ["交给 Zirma", "先放着"]],
       later: ["你昨天说春节前要约到十个人试用。要不要把方法第 3 段放到一月底前？", ["放过去", "不用"]],
       pictureShort: "给不想学专业软件的播客作者。先把找口误和停顿做好，春节前十个人用上。",
@@ -593,7 +625,7 @@ const EX = {
     },
     en: {
       name: "Podcast trim tool", line: "Ten friends using it by Spring Festival", setOn: "10 Dec",
-      thread: [["z", "Who is this tool for? My guess: people who make podcasts and don’t want to learn pro software."], ["me", "Yes, friends who make podcasts first."], ["z", "Then here are drafts of the two pages."]],
+      thread: [["me", "Editing a podcast takes too long. I want to make a simple tool."], ["z", "Who is it for first? My guess: people who make podcasts and don’t want to learn pro software."], ["me", "Yes, friends who make podcasts first."], ["z", "Then here are drafts of the two pages."]],
       ask: ["I noted two things to find: “what competitors charge” and “open-source waveform libraries”. Shall I look now, or leave them?", ["Give to Zirma", "Leave them"]],
       later: ["Yesterday you said ten people should try it before Spring Festival. Move part 3 of the method to the end of January?", ["Move it", "No"]],
       pictureShort: "For podcasters who won’t learn pro software. Finding slips and pauses first; ten people on it by Spring Festival.",
@@ -640,7 +672,7 @@ const PARTS = {
 };
 // On the desk. view: focus | daily | three. tab: which right tab he pressed (else the part's). swap: the material is
 // on the left and his page on the right tab. sug: the proposed change shown in the page (else the part's).
-const state = { lang: "zh", scheme: "light", part: "dash", ex: "learn", nav: "auto", fresh: "", guess: "work", slot: "", view: "daily", tab: "", swap: "", sug: "", bar: "" };
+const state = { lang: "zh", scheme: "light", part: "dash", ex: "learn", nav: "auto", fresh: "", guess: "work", slot: "", view: "daily", tab: "", swap: "", sug: "", bar: "", open: "", chg: "" };
 for (const [key, value] of new URLSearchParams(location.hash.slice(1))) state[key] = value;
 if (new URLSearchParams(location.search).has("shots")) document.documentElement.dataset.shots = "";
 
@@ -683,16 +715,31 @@ function draw() {
   </div>`;
 
   // ── The pages ──
+  // The main thread, in three moments: its start (the app's own first question, the same for every thing: nothing
+  // is asked of a model until he answers; from then on each question of Zirma's comes with its guess), the drafts of the two pages
+  // (each a proposal: 定下 writes the page, 改一下 says what to change), and after both are agreed (the way to each at
+  // the top; the drafts became one line each; what Zirma proposes later is a suggestion, the way the notes draw one).
   const threadPage = () => {
-    const draftCard = (kind) => `<div class="draft"><div class="d-head">${ic(kind === "picture" ? "picture" : "stairs")}<b>${kind === "picture" ? u.picture : u.method}</b>${fresh ? `<span>· ${u.draftOf}</span>` : `<span class="set">${u.set(x.setOn)}</span>`}</div>
-      ${kind === "picture" ? `<p>${x.pictureShort}</p>` : `<ol>${x.stages.map(([t]) => `<li>${t}</li>`).join("")}</ol>`}
-      ${fresh ? `<div class="acts"><button class="solid" type="button">${ic("check")}${u.define}</button><button class="plain" type="button">${u.change}</button></div>` : ""}</div>`;
-    const tail = fresh ? x.ask : x.later;
-    return `<div class="scroll"><div class="doc"><h1>${u.thread}</h1><p class="sub">${u.threadSub}</p>
-      ${x.thread.map(([who, text]) => `<p class="msg ${who}">${text}</p>`).join("")}
-      ${draftCard("picture")}${draftCard("method")}
-      <div class="msg z">${tail[0]}<div class="chips">${tail[1].map((c) => `<button class="chip" type="button">${c}</button>`).join("")}</div></div>
-    </div></div><div class="foot">${line(u.say)}</div>`;
+    const stage = state.fresh === "start" ? "start" : fresh ? "draft" : "set";
+    const kindName = (k) => (k === "picture" ? u.picture : u.method);
+    const kindIcon = (k) => (k === "picture" ? "picture" : "stairs");
+    const body = (k) => (k === "picture" ? x.picture.map((p) => `<p>${p}</p>`).join("") : `<ol>${x.stages.map(([t, note]) => `<li>${t}${note ? ` <small>${note}</small>` : ""}</li>`).join("")}</ol>`);
+    const draftCard = (k) => `<div class="draft" ${state.open === k ? "data-open" : ""}><div class="d-head">${ic(kindIcon(k))}<b>${kindName(k)}</b><span>· ${u.draftOf}</span></div>
+      <div class="d-body">${body(k)}</div>
+      <div class="acts"><button class="more" type="button" data-open="${k}">${state.open === k ? u.less : u.whole}</button><span class="sp"></span>
+        <button class="plain" type="button" data-change="${k}">${u.change}</button><button class="solid k" type="button">${ic("check")}${u.define}</button></div></div>`;
+    const setRow = (k) => `<div class="receipt">${ic("check")}<span>${u.setRow(kindName(k), x.setOn)}</span><button type="button" data-place="${k}">${u.open}</button></div>`;
+    const top = stage === "set"
+      ? `<p class="sub">${u.setSub}</p><div class="settled">${["picture", "method"].map((k) => `<button type="button" data-place="${k}">${ic(kindIcon(k))}<b>${kindName(k)}</b><small>${u.set(x.setOn)}</small></button>`).join("")}</div>`
+      : `<p class="sub">${u.threadSub}</p>`;
+    const talk = `<p class="msg z">${u.opening}</p>${stage === "start" ? "" : x.thread.map(([who, text]) => `<p class="msg ${who}">${text}</p>`).join("")}`;
+    const after = stage === "draft"
+      ? `${draftCard("picture")}${draftCard("method")}<div class="msg z">${x.ask[0]}<div class="chips">${x.ask[1].map((c) => `<button class="chip" type="button">${c}</button>`).join("")}</div></div>`
+      : stage === "set"
+        ? `${setRow("picture")}${setRow("method")}<div class="sug-card"><p class="why"><b>${u.proposes}</b> ${x.later[0]}</p><div class="acts"><button class="plain" type="button">${x.later[1][1]}</button><button class="solid k" type="button">${x.later[1][0]}</button></div></div>`
+        : "";
+    const hint = state.chg ? u.changeSay(kindName(state.chg)) : u.say;
+    return `<div class="scroll"><div class="doc"><h1>${u.thread}</h1>${top}${talk}${after}</div></div><div class="foot">${line(hint)}</div>`;
   };
   const picturePage = () => `<div class="scroll"><div class="doc"><h1>${u.picture}</h1><p class="sub">${x.name}</p>${x.picture.map((p) => `<p>${p}</p>`).join("")}</div></div><div class="foot">${line(u.say)}</div>`;
   const methodPage = () => `<div class="scroll"><div class="doc"><h1>${u.method}</h1><p class="sub">${x.methodIntro}</p>
@@ -835,10 +882,10 @@ function draw() {
       <button class="icon-btn" type="button">${ic("gear")}</button></div>
   </header>
   <aside class="nav">${side}</aside>
-  <main class="page">${page}</main>`;
+  <main class="page${P.place === "thread" ? " paper" : ""}">${page}</main>`;
 
   app.querySelector("#fold").onclick = () => go({ nav: nav === "open" ? "closed" : "open" });
-  for (const el of app.querySelectorAll("[data-place]")) el.onclick = () => go({ part: el.dataset.place, fresh: "", slot: "" });
+  for (const el of app.querySelectorAll("[data-place]")) el.onclick = () => go({ part: el.dataset.place, fresh: "", slot: "", open: "", chg: "" });
   for (const el of app.querySelectorAll("[data-to]")) el.onclick = (event) => { event.stopPropagation(); go({ part: el.dataset.to, slot: "", tab: "", sug: "" }); };
   for (const el of app.querySelectorAll("[data-tab]")) el.onclick = () => go({ tab: el.dataset.tab, slot: el.dataset.tab });
   for (const el of app.querySelectorAll(".views [data-view]")) el.onclick = () => { if (el.getAttribute("aria-disabled") !== "true") go({ view: el.dataset.view }); };
@@ -846,6 +893,8 @@ function draw() {
   for (const el of app.querySelectorAll("[data-sug]")) el.onclick = () => go({ sug: el.dataset.sug, slot: "main" });
   for (const el of app.querySelectorAll("[data-slot]")) el.onclick = () => go({ slot: el.dataset.slot });
   for (const el of app.querySelectorAll("[data-guess]")) el.onclick = () => go({ guess: el.dataset.guess });
+  for (const el of app.querySelectorAll("[data-open]")) el.onclick = () => go({ open: state.open === el.dataset.open ? "" : el.dataset.open });
+  for (const el of app.querySelectorAll("[data-change]")) el.onclick = () => go({ chg: el.dataset.change });
   // Sent on the desk: the answer is on Zirma's tab; from focus, the daily view comes back to show it.
   for (const el of app.querySelectorAll("[data-go]")) el.onclick = () => go(P.place === "desk"
     ? { part: state.part === "desk" ? "zirma" : state.part, tab: "z", slot: "z", view: state.view === "focus" ? "daily" : state.view }
@@ -864,12 +913,12 @@ function drawPlay() {
     return;
   }
   const btn = (label, key, value, extra = {}) => `<button type="button" data-key="${key}" data-value="${value}" data-extra='${JSON.stringify(extra)}' aria-pressed="${state[key] === value && Object.entries(extra).every(([k, v]) => state[k] === v)}">${label}</button>`;
-  document.getElementById("play").innerHTML = [btn("主线（新）", "part", "thread", { fresh: "1" }), btn("方法", "part", "method"), btn("概览", "part", "dash"), btn("编辑", "part", "edit"), btn("说一句", "part", "say"), btn("交出去", "part", "sent"), btn("活", "part", "work"),
+  document.getElementById("play").innerHTML = [btn("主线·开头", "part", "thread", { fresh: "start" }), btn("主线·草稿", "part", "thread", { fresh: "1" }), btn("主线·定下后", "part", "thread", { fresh: "" }), btn("方法", "part", "method"), btn("概览", "part", "dash"), btn("编辑", "part", "edit"), btn("说一句", "part", "say"), btn("交出去", "part", "sent"), btn("活", "part", "work"),
     btn("打开一件", "part", "open"), btn("工作台", "part", "desk"), btn("问 Zirma", "part", "zirma"), btn("改法预览", "part", "sug"),
     "<i></i>", btn("专注", "view", "focus"), btn("日常", "view", "daily"), btn("三栏", "view", "three"), btn("左边放资料", "swap", "1"),
     "<i></i>", btn("学习", "ex", "learn"), btn("做产品", "ex", "make"), "<i></i>", btn("中", "lang", "zh"), btn("EN", "lang", "en"), "<i></i>", btn("亮", "scheme", "light"), btn("暗", "scheme", "dark"), "<i></i>", `<button type="button" id="bar">‹ 收起</button>`].join("");
   document.getElementById("bar").onclick = () => go({ bar: "off" });
-  for (const el of document.querySelectorAll("#play button[data-key]")) el.onclick = () => go({ [el.dataset.key]: el.dataset.value, ...(el.dataset.key === "part" ? { fresh: "", slot: "", guess: "work", tab: "", sug: "", swap: "" } : {}), ...(el.dataset.key === "swap" ? { swap: state.swap ? "" : "1" } : {}), ...JSON.parse(el.dataset.extra) });
+  for (const el of document.querySelectorAll("#play button[data-key]")) el.onclick = () => go({ [el.dataset.key]: el.dataset.value, ...(el.dataset.key === "part" ? { fresh: "", slot: "", guess: "work", tab: "", sug: "", swap: "", open: "", chg: "" } : {}), ...(el.dataset.key === "swap" ? { swap: state.swap ? "" : "1" } : {}), ...JSON.parse(el.dataset.extra) });
 }
 addEventListener("resize", draw);
 draw();

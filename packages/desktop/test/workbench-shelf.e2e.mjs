@@ -28,14 +28,14 @@ const WORDS = {
   zh: {
     root: "目标", bench: "工作台", deskRow: "桌上", jots: "速记", picture: "世界观", plan: "计划", now: "近况", all: "全部", restingLabel: "停下的", old: "架子",
     sentence: "三月前把 Hot 100 刷完，面试时中等题能手写出来", rest: "学日语", loose: "读书笔记", door: "题库", door2: "力扣题库", fresh: "新的事",
-    templates: ["刷题备考", "求职", "空白"], pagesOf: [["世界观", "计划", "题目表"], ["世界观", "计划", "投递表", "简历"], []], table: "题目表",
+    templates: ["刷题备考", "求职", "空白"], pagesOf: [["世界观", "计划", "题目表"], ["世界观", "计划", "投递表", "简历"], []], table: "题目表", opening: "先说说，为什么想做这件事？",
     todos: ["刷 5 道滑动窗口", "复盘周赛第三题：为什么超时"], lastToday: "今天做过", paused: "停下", isMain: "主件",
     saveAs: "存成模板", history: "历史", mine: "我的摆法", shape: "清单 · 链接 · 速记", into: "放进一件事…", inThing: "在「LeetCode」里", put: "放进了「LeetCode」",
   },
   en: {
     root: "Goals", bench: "Workbench", deskRow: "On the desk", jots: "Quick notes", picture: "Big picture", plan: "Plan", now: "Now", all: "All", restingLabel: "Put down", old: "Shelf",
     sentence: "Finish the Hot 100 by March and write a medium problem by hand in an interview", rest: "Japanese", loose: "Reading notes", door: "Problems site", door2: "The problem set", fresh: "Something new",
-    templates: ["Exam prep", "Job search", "Blank"], pagesOf: [["Big picture", "Plan", "Problems"], ["Big picture", "Plan", "Applications", "Résumé"], []], table: "Problems",
+    templates: ["Exam prep", "Job search", "Blank"], pagesOf: [["Big picture", "Plan", "Problems"], ["Big picture", "Plan", "Applications", "Résumé"], []], table: "Problems", opening: "First: why do you want to do this?",
     todos: ["Five sliding-window problems", "Go over contest problem three: why it timed out"], lastToday: "Worked on today", paused: "Put down", isMain: "Main",
     saveAs: "Save as template", history: "History", mine: "My layout", shape: "To-dos · Links · Quick note", into: "Put into a goal…", inThing: "In “LeetCode”", put: "Put into “LeetCode”",
   },
@@ -200,6 +200,12 @@ for (const locale of ["zh", "en"]) {
         assert.equal(await card.locator(".gl-tpl-pick", { hasText: template }).getAttribute("aria-checked"), "true");
         if (index === 0) assert.deepEqual(await untidy(page), TIDY);
         await card.locator("button[type=submit]").click();
+        // Its big picture and method have no words yet: it opens on its main thread (desk.md §4.1 7), its overview a
+        // row away.
+        if (wide) {
+          await page.locator(".th .th-opening").waitFor();
+          await page.locator(".gl-place[data-place=over]").click();
+        }
         await page.locator(".nt-doc[data-bench] .bw").first().waitFor();
         // On a desk the components are the small pieces in the folder's side, none the main one; by itself (a phone)
         // a cover has its main component.
@@ -238,15 +244,29 @@ for (const locale of ["zh", "en"]) {
       assert.deepEqual(await names(`${upper} .gl-folder-name`), moved);
       assert.deepEqual(await untidy(page), TIDY);
 
-      // A folder open: its overview (its workbench on a phone), and at the left its own pages. Going in is one movement
+      // A folder open: its main thread while its big picture and its method have no words, as a template's have none
+      // (docs/design/desk.md §4.1 7; its workbench on a phone), and at the left its own pages. Going in is one movement
       // (a view transition from the sheet in the folder to what it opens on), which leaves no mark behind it.
       await page.evaluate(() => { window.moved = []; const real = document.startViewTransition.bind(document); document.startViewTransition = (work) => { window.moved.push(document.documentElement.dataset.folder); return real(work); }; });
       await page.locator(`${upper} .gl-folder`, { hasText: "LeetCode" }).click();
-      await page.locator(".nt-doc[data-bench] .bw-todo").first().waitFor();
-      assert.deepEqual(address(), ["goal.home", thing]);
+      if (wide) {
+        // The main thread asks the app's own first question; the address says it is the thread, and ‹ does not come
+        // back to the thing's id alone.
+        await page.locator(".th .th-opening").waitFor();
+        await page.waitForFunction((want) => new URLSearchParams(location.hash.slice(1)).get("item") === want, `${thing}/m`);
+        assert.equal(await page.locator(".th-opening").textContent(), w.opening);
+        assert.deepEqual(await page.locator(".gl-place").evaluateAll((all) => all.map((one) => [one.dataset.place, one.getAttribute("aria-current") === "page", !!one.dataset.none])),
+          [["thread", true, false], ["picture", false, true], ["route", false, true], ["over", false, false], ["desk", false, false]]);
+      } else await page.locator(".nt-doc[data-bench] .bw-todo").first().waitFor();
+      assert.deepEqual(address(), ["goal.home", wide ? `${thing}/m` : thing]);
       await page.waitForFunction(() => !document.documentElement.dataset.folder);
       assert.deepEqual(await page.evaluate(() => window.moved), ["open"]);
       assert.deepEqual(await untidy(page), TIDY);
+      if (wide) {
+        await page.locator(".gl-place[data-place=over]").click();
+        await page.locator(".nt-doc[data-bench] .bw-todo").first().waitFor();
+        assert.deepEqual(address(), ["goal.home", `${thing}/o`]);
+      }
       // In the folder's colour: its head at the left of its pages and its overview (§16.17); over the bench, on a tab,
       // where there is no side.
       assert.equal(await page.locator(wide ? ".ov" : ".gl-objb").getAttribute("data-k"), await page.locator(".gl-fhead").getAttribute("data-k"));
@@ -257,22 +277,23 @@ for (const locale of ["zh", "en"]) {
         assert.equal(await page.locator(".side-host > .gl-side").count(), 0);
         assert.deepEqual([await page.locator(".gl-fback").textContent(), await page.locator(".gl-fname b").textContent()], [w.all, "LeetCode"]);
         const tree = await names(".nt-side .nt-node-main .nt-name");
-        // Only the folder's pages: what is out on the desk is its tabs in the top bar (§16.15), not a row here.
-        assert.deepEqual(tree.sort(), [w.picture, w.plan, w.table, w.now, locale === "zh" ? "目标" : "Goal"].sort());
-        await page.locator(".nt-side .nt-node-main", { hasText: w.plan }).click();
-      } else await page.goto(`${base}/#p=goal.home&item=${thing}/p/${encodeURIComponent(w.plan)}`);
+        // Only the folder's pages, but its big picture and its plan, which have rows of their own above (desk.md §3):
+        // what is out on the desk is its tabs in the top bar (§16.15), not a row here.
+        assert.deepEqual(tree.sort(), [w.table, w.now, locale === "zh" ? "目标" : "Goal"].sort());
+        await page.locator(".nt-side .nt-node-main", { hasText: w.table }).click();
+      } else await page.goto(`${base}/#p=goal.home&item=${thing}/p/${encodeURIComponent(w.table)}`);
       // A page opens in the notes' editor, in the thing's place. With a desk it is a sheet in the middle and the bench
       // is its row in the side (workbench.md §16.5); without one, one step above it is the bench.
       await page.locator(".notes[data-scope] .nt-title").waitFor();
-      assert.equal(await page.locator(".nt-title").inputValue(), w.plan);
-      assert.deepEqual(address(), ["goal.home", `${thing}/p/${w.plan}`]);
+      assert.equal(await page.locator(".nt-title").inputValue(), w.table);
+      assert.deepEqual(address(), ["goal.home", `${thing}/p/${w.table}`]);
       assert.deepEqual(await untidy(page), TIDY);
       if (wide) {
         // The side's row to the overview leads back to the thing's own.
-        await page.locator(".gl-place").first().click();
+        await page.locator(".gl-place[data-place=over]").click();
       } else await page.locator(".nt-crumb button").first().click();
       await page.locator(".nt-doc[data-bench] .bw-todo").first().waitFor();
-      assert.deepEqual(address(), ["goal.home", thing]);
+      assert.deepEqual(address(), ["goal.home", wide ? `${thing}/o` : thing]);
 
       // Put down, in the thing's card: it is on the lower row, and its file says so. Leaving the folder by the row
       // over its pages is the same movement back, into the folder it came out of.
@@ -298,7 +319,7 @@ for (const locale of ["zh", "en"]) {
     test(`Arranging a bench (${locale}, ${width}px): the order, taken off and put back, added, the main one where there is one; kept as a template`, async (t) => {
       const { page, base, w, broke, thing, names, wrote, placed, wide } = await open(t, locale, width);
       const todos = "widget: todos", links = `widget: links\n- ${w.door} | ${URL_OF_DOOR}`, note = `widget: note\npage: ${w.jots}`;
-      await page.goto(`${base}/#p=goal.home&item=${thing}`);
+      await page.goto(`${base}/#p=goal.home&item=${thing}/o`);
       const desk = page.locator(".nt-doc[data-bench]");
       await desk.locator(".bw-todo").first().waitFor();
       await wrote([`${todos}\nsize: main`, links, note]);
@@ -398,6 +419,11 @@ for (const locale of ["zh", "en"]) {
       await fresh.locator("input").first().fill(w.fresh);
       await fresh.locator(".gl-tpl-pick", { hasText: w.mine }).click();
       await fresh.locator("button[type=submit]").click();
+      // A new folder opens on its main thread (desk.md §4.1 7), where there is a desk; its overview is a row away.
+      if (wide) {
+        await page.locator(".th .th-opening").waitFor();
+        await page.locator(".gl-place[data-place=over]").click();
+      }
       await page.locator(".nt-doc[data-bench] .bw[data-kind=note]").waitFor();
       assert.deepEqual(await placed(), ["todos small", "links small", lastPlace]);
       assert.equal(await page.locator(".bw-link").count(), 0);

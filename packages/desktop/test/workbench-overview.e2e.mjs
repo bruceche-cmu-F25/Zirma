@@ -140,6 +140,13 @@ async function open(t, locale, width, { height = 860, colorScheme = "light", cov
   const detail = await query("note.page", { id: coverId });
   const saved = await fetch(`${base}/api/notes/save`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ library: detail.library, id: coverId, base: detail.fp, text: words }) });
   assert.equal(saved.status, 200, "the workbench page is written");
+  // Its big picture and its method have words: opening the thing goes to its overview (docs/design/desk.md §4.1 7).
+  const made = await query("goal.detail", { id: thing });
+  for (const pageId of [made.pages.picture, made.pages.route]) {
+    const read = await query("note.page", { id: pageId });
+    const said = await fetch(`${base}/api/notes/save`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ library: read.library, id: pageId, base: read.fp, text: `${w.sentence}\n` }) });
+    assert.equal(said.status, 200, "the big picture and the method are written");
+  }
 
   const context = await browser.newContext({ viewport: { width, height }, locale: locale === "en" ? "en-US" : "zh-CN", colorScheme });
   await context.route((url) => url.hostname !== "127.0.0.1", (route) => route.abort());
@@ -190,9 +197,9 @@ async function open(t, locale, width, { height = 860, colorScheme = "light", cov
       const box = (el) => el?.getBoundingClientRect().toJSON() ?? null;
       return { next: box(document.querySelector(".ov-next")), progress: box(document.querySelector(".ov-progress")), cards: [...document.querySelectorAll(".ov-cards .nt-doc > .nt-widget")].map(box) };
     }),
-    /** The side's rows to the thing's two places: their words, whether each is lit, and anything after the words (the
-     * desk's says nothing of how many: §16.19). */
-    places: () => page.locator(".gl-place").evaluateAll((all) => all.map((one) => [one.querySelector("span").textContent, one.getAttribute("aria-current") === "page", one.querySelector("small")?.textContent ?? ""])),
+    /** The side's rows to the thing's two places to work in, its overview and its desk: their words, whether each is
+     * lit, and anything after the words (the desk's says nothing of how many: §16.19). */
+    places: () => page.locator(".gl-place:is([data-place=over], [data-place=desk])").evaluateAll((all) => all.map((one) => [one.querySelector("span").textContent, one.getAttribute("aria-current") === "page", one.querySelector("small")?.textContent ?? ""])),
     /** Waits until the address is this item of the goals page. */
     async at(item) { await page.waitForFunction((want) => new URLSearchParams(location.hash.slice(1)).get("item") === want, item); },
     /** Opens the folder's side where it is folded away, and waits until the drawer it is then has come in whole. */
@@ -220,7 +227,7 @@ if (process.env.LOOK) {
       const desk = await open(t, locale, width, { colorScheme });
       const { page, w, piece } = desk;
       const check = async (name) => { await page.waitForTimeout(450); await desk.shot(name); const tidy = await untidy(page); if (JSON.stringify(tidy) !== JSON.stringify(TIDY)) console.log(`UNTIDY ${locale} ${width} ${name}: ${JSON.stringify(tidy)}`); };
-      await page.goto(`${desk.base}/#p=goal.home&item=${desk.thing}`);
+      await page.goto(`${desk.base}/#p=goal.home&item=${desk.thing}/o`);
       await piece("todos").locator(".bw-todo").first().waitFor();
       await check("1-overview");
       await piece("links").locator(".bw-link").nth(2).hover();
@@ -241,7 +248,7 @@ if (process.env.LOOK) {
       await page.goto(`${desk.base}/#p=goal.home&item=${desk.thing}/p/${encodeURIComponent(w.solution)}`);
       await page.locator(".dk-sheet .nt-doc").waitFor();
       await check("5-desk");
-      await page.goto(`${desk.base}/#p=goal.home&item=${desk.thing}`);
+      await page.goto(`${desk.base}/#p=goal.home&item=${desk.thing}/o`);
       await page.locator(".ov-next .ov-go").waitFor();
       await check("6-next");
       console.log(`broke ${locale} ${width}: ${JSON.stringify(desk.broke)}`);
@@ -253,10 +260,10 @@ for (const locale of ["zh", "en"]) {
   test(`The overview (${locale}, 1440px): opening the folder shows it, no tabs; where the thing stands, then the cards in rows of three; a page from the side goes on the desk, and 「接着」 leads back to it`, async (t) => {
     const desk = await open(t, locale, 1440);
     const { page, w, col, piece } = desk;
-    // From the folders: a folder opens on its overview, the thing's id alone.
+    // From the folders: a folder whose big picture and method are written opens on its overview (desk.md §4.1 7).
     await page.goto(`${desk.base}/#p=goal.home`);
     await page.locator(`.gl-folder[data-id="${desk.thing}"]`).click();
-    await desk.at(desk.thing);
+    await desk.at(`${desk.thing}/o`);
     await piece("todos").locator(".bw-todo").first().waitFor();
     await piece("links").locator(".bw-link").first().waitFor();
 
@@ -323,8 +330,8 @@ for (const locale of ["zh", "en"]) {
     await desk.shows([w.solution, w.material], "two side by side");
 
     // Back on the overview, from its row: the desk stays as it was left; 「接着」 says so.
-    await page.locator(".gl-place").first().click();
-    await desk.at(desk.thing);
+    await page.locator(".gl-place[data-place=over]").click();
+    await desk.at(`${desk.thing}/o`);
     await page.locator(".ov-next .ov-go").waitFor();
     assert.deepEqual(await desk.places(), [[w.over, true, ""], [w.desk, false, ""]]);
     assert.equal(await page.locator(".ov-next .ov-next-at").textContent(), w.solution);
@@ -338,7 +345,7 @@ for (const locale of ["zh", "en"]) {
     await desk.at(`${desk.thing}/p/${w.solution}`);
     await desk.shows([w.solution, w.material], "as it was left");
     // The side's row to the desk does the same; a page already in use, pressed from the overview, goes to the desk too.
-    await page.locator(".gl-place").first().click();
+    await page.locator(".gl-place[data-place=over]").click();
     await page.locator(".ov-next").waitFor();
     await desk.treeRow(w.solution).click();
     await desk.shows([w.solution, w.material], "already in use: the desk, as it was");
@@ -348,7 +355,7 @@ for (const locale of ["zh", "en"]) {
   test(`A thing's links (${locale}, 1440px): one saved by its address is in Links too, one is picked from Links, kept at the top, taken off this desk; opening one marks it seen`, async (t) => {
     const desk = await open(t, locale, 1440);
     const { page, w, piece, clips } = desk;
-    await page.goto(`${desk.base}/#p=goal.home&item=${desk.thing}`);
+    await page.goto(`${desk.base}/#p=goal.home&item=${desk.thing}/o`);
     await piece("links").locator(".bw-link").first().waitFor();
     await piece("links").locator(".bw-more").click();
     const names = () => piece("links").locator(".bw-link-words > span").allTextContents();
@@ -434,7 +441,7 @@ for (const locale of ["zh", "en"]) {
   test(`The overview (${locale}, narrow): two cards to a row, then one; 「摆桌子」 at its top right arranges the cards where they are`, async (t) => {
     const desk = await open(t, locale, 760, { colorScheme: locale === "zh" ? "dark" : "light" });
     const { page, w, col, piece } = desk;
-    await page.goto(`${desk.base}/#p=goal.home&item=${desk.thing}`);
+    await page.goto(`${desk.base}/#p=goal.home&item=${desk.thing}/o`);
     await piece("todos").locator(".bw-todo").first().waitFor();
 
     // Under 900px the side starts folded, and the overview has no name before tabs: its name is on the page.
@@ -472,7 +479,7 @@ test("A doors block of before is read as links with its file unchanged; its firs
   const doors = `\`\`\`zirma\nwidget: todos\nsize: main\n\`\`\`\n\n\`\`\`zirma\nwidget: doors\n- ${w.door} | ${SITES[0]}\n- ${w.material}.md\n\`\`\`\n`;
   const desk = await open(t, "zh", 1440, { cover: doors });
   const { page, piece, col } = desk;
-  await page.goto(`${desk.base}/#p=goal.home&item=${desk.thing}`);
+  await page.goto(`${desk.base}/#p=goal.home&item=${desk.thing}/o`);
   const links = col.locator(".bw[data-kind=doors]");
   await links.locator(".bw-link").first().waitFor();
 
@@ -486,7 +493,7 @@ test("A doors block of before is read as links with its file unchanged; its firs
   await links.locator("button.bw-link-go").click();
   await desk.shows([w.material], "the page a door led to, on the desk");
   assert.equal(desk.file(), doors);
-  await page.locator(".gl-place").first().click();
+  await page.locator(".gl-place[data-place=over]").click();
   await links.locator(".bw-link").first().waitFor();
   // Opened from here, the site is marked seen in Links, where it was saved: still nothing in the file.
   await links.locator("a.bw-link-go").click();
@@ -512,7 +519,7 @@ test("A thing with nothing finished this week and no route or deadline has no pr
   const desk = await open(t, "en", 1440, { links: false });
   const { page, w, col } = desk;
   const other = (await desk.op("goal.create", { name: w.other, template: "blank" })).id;
-  await page.goto(`${desk.base}/#p=goal.home&item=${other}`);
+  await page.goto(`${desk.base}/#p=goal.home&item=${other}/o`);
   await col.locator(".bw[data-kind=note]").waitFor();
   assert.deepEqual(await col.locator(".nt-doc > .nt-widget .bw-name").allTextContents(), [w.noteName]);
   assert.deepEqual([await page.locator(".ov-progress").count(), await page.locator(".ov-left").count()], [0, 0], "nothing true to say yet: no card, no days");
@@ -521,13 +528,13 @@ test("A thing with nothing finished this week and no route or deadline has no pr
   assert.ok(Math.abs(laid.next.width - laid.cards[0].width) > 100, JSON.stringify(laid));
   assert.deepEqual(await untidy(page), TIDY);
   // Its desk, with nothing out: the middle says how a page comes to it; the side's row says nothing of how many.
-  await page.locator(".gl-place").nth(1).click();
+  await page.locator(".gl-place[data-place=desk]").click();
   await desk.at(`${other}/d`);
   assert.equal(await page.locator(".dk-spread-none").textContent(), w.spreadNone);
   assert.deepEqual(await desk.places(), [[w.over, false, ""], [w.desk, true, ""]]);
 
   // The first thing's overview, with no links yet: the component says so, and its + is on its head.
-  await page.goto(`${desk.base}/#p=goal.home&item=${desk.thing}`);
+  await page.goto(`${desk.base}/#p=goal.home&item=${desk.thing}/o`);
   await desk.piece("links").locator(".bw-empty").waitFor();
   assert.equal(await desk.piece("links").locator(".bw-empty").textContent(), w.noLinks);
   assert.equal(await desk.piece("links").locator(".bw-slot .bw-tool").count(), 1);
@@ -542,7 +549,7 @@ test("A thing with nothing finished this week and no route or deadline has no pr
   assert.deepEqual(await untidy(page), TIDY, "one page in the middle");
   await desk.shot("7-back");
   // 「接着」 on the overview then names it, and leads back to it.
-  await page.locator(".gl-place").first().click();
+  await page.locator(".gl-place[data-place=over]").click();
   await page.locator(".ov-next .ov-go").waitFor();
   assert.equal(await page.locator(".ov-next .ov-next-at").textContent(), w.solution);
   await page.locator(".ov-next .ov-go").click();

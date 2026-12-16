@@ -96,6 +96,9 @@ const PATHS = {
   branch: "M6.5 5.5a1.5 1.5 0 1 0 0-.01zM6.5 16a1.5 1.5 0 1 0 0-.01zM13.5 7.5a1.5 1.5 0 1 0 0-.01zM6.5 6.5v8M13.5 9c0 3-7 2.5-7 5.5",
   play: "M7 5.2v9.6L14.5 10z",
   image: "M3.5 4.5h13v11h-13zM3.5 13.2l3.6-3.6 3.2 3.2 2.3-2.3 3.9 3.9M13 7.8h.01",
+  // A thing's main thread, its big picture's page and its method's (docs/design/desk.md §3): a compass, and steps.
+  compass: "M10 17a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM12.9 7.1l-1.7 4.1-4.1 1.7 1.7-4.1z",
+  stairs: "M3.5 16h4v-4h4V8h4V4h1",
   camera: "M3 6.8h2.9l1.3-2h5.6l1.3 2H17v8.7H3zM10 13.6a2.6 2.6 0 1 0 0-5.2 2.6 2.6 0 0 0 0 5.2z",
   video: "M3 5.5h10v9H3zM13 8.6l4-2.1v7l-4-2.1",
   // A to-do: a rounded box with its tick leaving it, open like the clip beside it on a phone (no hard square).

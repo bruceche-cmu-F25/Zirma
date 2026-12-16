@@ -85,11 +85,13 @@ export function thingOf(state: AppState, page: string): { id: string; name: stri
   const goal = (snapshotOf(state, "goal")?.goals ?? []).find((one) => id === one.folder || id.startsWith(`${one.folder}/`));
   if (!goal) return null;
   const within = id.slice(goal.folder.length + 1);
-  return { id: goal.id, name: goal.name, item: !within || isBenchName(within) ? goal.id : `${goal.id}/p/${within}${hash === -1 ? "" : page.slice(hash)}` };
+  return { id: goal.id, name: goal.name, item: !within ? goal.id : isBenchName(within) ? `${goal.id}/o` : `${goal.id}/p/${within}${hash === -1 ? "" : page.slice(hash)}` };
 }
 
 /** Where an address of the goals page points: the folders (nothing named; `new`: with the card for a new folder
- * open), or a thing: its overview (its id alone; docs/design/workbench.md §16.17), or its desk, with one of its pages
+ * open), or a thing: the thing to be opened (its id alone: its overview once its big picture and its method are
+ * written, else its main thread; docs/design/desk.md §4.1 7), its main thread (`<id>/m`), its overview (`<id>/o`;
+ * workbench.md §16.17), or its desk, with one of its pages
  * in use (`<id>/p/<the page within its folder>`, which may end in `#<a to-do on it>`), a page of the notes from
  * outside its folder (`<id>/n/<the page>`; §16.4, D2), a web page (`<id>/w/<its address>`), a conversation with
  * Zirma (`<id>/t/<its id>`; §16.17 6), or nothing in its middle (`<id>/d`). An address from before the folders (`<id>/desk`, `/picture`, `/route`) still names the thing: its
@@ -101,8 +103,12 @@ export interface ThingPlace {
   /** A conversation with Zirma in use in the middle (§16.17 6; V2), as the desk names it (`talkThing`). */
   talk?: string;
   /** The thing's desk, where the work is done (§16.17), rather than its overview: the address names a page, a web
-   * page, or the desk itself with nothing in its middle (`<id>/d`). The thing's own id alone is its overview. */
+   * page, or the desk itself with nothing in its middle (`<id>/d`). */
   desk: boolean;
+  /** Its main thread (desk.md §4), where what it is and how it is done are settled with Zirma. */
+  thread?: true;
+  /** The thing's id alone: it is to be opened, at its overview or its main thread as its two pages say. */
+  land?: true;
 }
 export function thingPlace(item: string | null): ThingPlace {
   if (!item || item === "new") return { goal: null, fresh: item === "new", page: null, note: null, old: null, desk: false };
@@ -113,6 +119,8 @@ export function thingPlace(item: string | null): ThingPlace {
   if (rest.startsWith("w/") && isWeb(rest.slice(2))) return { goal, fresh: false, page: null, note: null, old: null, web: rest.slice(2), desk: true };
   if (rest.startsWith("t/") && rest.length > 2) return { goal, fresh: false, page: null, note: null, old: null, talk: talkThing(rest.slice(2)), desk: true };
   if (rest === "d") return { goal, fresh: false, page: null, note: null, old: null, desk: true };
+  if (rest === "m") return { goal, fresh: false, page: null, note: null, old: null, desk: false, thread: true };
+  if (!rest) return { goal, fresh: false, page: null, note: null, old: null, desk: false, land: true };
   return { goal, fresh: false, page: null, note: null, old: rest === "picture" || rest === "route" ? rest : null, desk: false };
 }
 
@@ -127,7 +135,7 @@ export const talkOf = (thing: string): string | null => (isTalk(thing) ? thing.s
 
 /** The address of a thing's desk with `page` in use on it (null: nothing in its middle): a page of its own folder by
  * its path within it, any other page by its whole path, a web page by its address, a conversation by its id. The
- * thing's own id is its overview (§16.17), not its desk. */
+ * thing's own id opens it (its overview or its main thread), not its desk. */
 export function deskItem(goal: { id: string; folder: string }, page: string | null): string {
   if (!page || page === goal.folder) return `${goal.id}/d`;
   if (isWeb(page)) return `${goal.id}/w/${page}`;

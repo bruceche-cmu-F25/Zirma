@@ -2,12 +2,12 @@
  * `goal_goals` is an index of them that can be dropped and built again; `goal_steps` is the record of which steps
  * the user said are done, and when (a fact, kept by the step's block id so renaming a step loses nothing). */
 import { readdirSync } from "node:fs";
-import { localDate, newId, orElse, recordDomainEvent, type Migration, type World } from "@zirma/module-kit";
+import { conversationsAbout, localDate, newId, orElse, proposalsOf, recordDomainEvent, type Migration, type World } from "@zirma/module-kit";
 import { type Library, LibraryError, type NotesPages, safeName } from "@zirma/module-notes";
 import { BENCH_NAMES, benchText, newWidget, parsePage, setProperty } from "@zirma/module-notes/markdown";
 import { freeStepId, isDate, readGoal, readOutline, withStepId, writeGoal, type Outline } from "./format.ts";
 import { setTemplates, templateOfBench, templates, TEMPLATES_MIGRATIONS, withTemplate } from "./templates.ts";
-import { GOAL_HUES, GOAL_STATES, readsOf, type GoalDetail, type GoalHue, type GoalPages, type GoalRecent, type GoalShelfLine, type GoalStage, type GoalState, type GoalSummary, type GoalTemplates } from "./types.ts";
+import { GOAL_HUES, GOAL_STATES, readsOf, type GoalDetail, type GoalSettled, type GoalHue, type GoalPages, type GoalRecent, type GoalShelfLine, type GoalStage, type GoalState, type GoalSummary, type GoalTemplates } from "./types.ts";
 
 export const MIGRATIONS: Migration[] = [{
   id: "goal:1",
@@ -122,6 +122,46 @@ export function findPage(library: Library, folder: string, kind: Kind): { id: st
     if (read) return { id, text: read.text, fp: read.fp };
   }
   return null;
+}
+
+/** The two pages a thing's main thread settles (docs/design/desk.md §4): the big picture (what it is, why) and the
+ * method (how, in stages; the route's page). */
+export const THREAD_PAGES = ["picture", "route"] as const;
+export type ThreadPage = (typeof THREAD_PAGES)[number];
+/** The step a draft of one of the two pages runs once the user agrees (thread.ts). */
+export const WRITE_OP = "goal.write";
+
+/** A page's own words: what is left without its properties and its title. Empty for a page as a new folder has it. */
+export function pageWords(text: string): string {
+  const page = parsePage(text);
+  const body = page.front ? page.body.slice(page.front.end) : page.body;
+  return body.replace(/^\s*#\s+[^\n]*\n/, "").trim();
+}
+
+/** Whether each of the two pages has words of its own (desk.md §4.1 6): a new folder's are empty; a template's may
+ * have words from the start. */
+export function written(library: Library, folder: string): Record<ThreadPage, boolean> {
+  const has = (kind: ThreadPage) => { const found = findPage(library, folder, kind); return !!found && !!pageWords(found.text); };
+  return { picture: has("picture"), route: has("route") };
+}
+
+/** The thing's main thread (desk.md §4.1 1): the latest conversation still there that began on its main thread page,
+ * where a question is about the thing itself (`goal:<id>`, core refs.ts). Null before the user first said something
+ * there. */
+export function threadOf(world: World, goal: string): string | null {
+  return conversationsAbout(world, "goal", goal, { hows: ["asked"], limit: 1 })[0]?.id ?? null;
+}
+
+/** What a main thread shows of its drafts besides the ones waiting: the ones the user agreed to, oldest first, and the
+ * turns that asked for a change to one, with the user's words. */
+function draftsIn(world: World, thread: string | null): Pick<GoalDetail, "settled" | "revised"> {
+  const drafts = thread ? proposalsOf(world, thread).filter((proposal) => proposal.steps[0]?.op === WRITE_OP) : [];
+  const settled = drafts.flatMap((proposal): GoalSettled[] => {
+    const page = (proposal.steps[0]?.input as { page?: unknown } | undefined)?.page;
+    if (proposal.state !== "executed" || (page !== "picture" && page !== "route")) return [];
+    return [{ id: proposal.id, page, runId: proposal.runId, at: proposal.decidedAt ?? proposal.updatedAt }];
+  });
+  return { settled, revised: drafts.flatMap((proposal) => (proposal.revisedBy ? [proposal.revisedBy] : [])) };
 }
 
 /** The folders that may be goals: the ones directly under `目标/` and `Goals/`. */
@@ -274,6 +314,7 @@ export function goalDetail(world: World, library: Library, id: string): GoalDeta
   if (!goal) throw new GoalError("not_found", "The goal's file is gone");
   const file = readGoal(goal.text);
   const picture = pages.picture ? library.read(pages.picture) : null, route = pages.route ? library.read(pages.route) : null;
+  const thread = threadOf(world, id);
   const pictureOutline = readOutline(picture?.text ?? ""), routeOutline = readOutline(route?.text ?? "");
   const done = doneOf(world, id);
   const keys = stagesOf(routeOutline);
@@ -294,6 +335,9 @@ export function goalDetail(world: World, library: Library, id: string): GoalDeta
       more: pictureOutline.parts.filter((part) => !part.items.length && (part.title || part.text)).map((part) => ({ title: part.title, text: part.text })),
     },
     route: { intro: routeOutline.intro, stages },
+    thread,
+    ...draftsIn(world, thread),
+    written: { picture: !!pageWords(picture?.text ?? ""), route: !!pageWords(route?.text ?? "") },
   };
 }
 

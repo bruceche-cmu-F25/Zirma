@@ -434,6 +434,13 @@ function Folder({ id, where, listed, notes, things, templates, side, bar, go, ph
     go(PAGE, oldPage ? `${id}/p/${oldPage.slice(goal.pages.folder.length + 1)}` : id);
   }, [old, oldPage, goal, id, go]);
 
+  // The thing's id alone opens it (docs/design/desk.md §4.1 7): at its overview once its big picture and its method
+  // both have words, at its main thread before. The address is replaced, so ‹ does not come back to it. A thing that
+  // could not be read opens on its overview, which says so and offers to try again. A phone has neither (§10): the
+  // folder shows there as before.
+  const landTo = !where.land || phone ? null : goal ? (goal.written.picture && goal.written.route ? "o" : "m") : readFailed ? "o" : null;
+  useEffect(() => { if (landTo) go(PAGE, `${id}/${landTo}`); }, [landTo, id, go]);
+
   // The notes' page, inside this folder, goes "to Recent" when it leaves a page: here that is the workbench.
   const within = useCallback((page: string, item?: string) => { if (page === "note.list" && !item) go(PAGE, id); else go(page, item); }, [go, id]);
   const linked = (target: string): NotePage | undefined => {
@@ -476,7 +483,7 @@ function Folder({ id, where, listed, notes, things, templates, side, bar, go, ph
       {phone
         ? <Notes snapshot={notes} item={where.page ? `${shown.folder}/${where.page}` : null} go={within} side={side} covers={covers}
           scope={{ root: shown.folder, name: shown.name, head, home: cover }} {...forNotes} />
-        : <OpenDesk thing={shown} sentence={line} where={where} notes={notes} covers={covers} hidden={things.hidden} side={side} bar={bar} go={go} head={head} forNotes={forNotes} talk={talk} conversations={conversations}
+        : <OpenDesk thing={shown} goal={goal} reload={reload} sentence={line} where={where} notes={notes} covers={covers} hidden={things.hidden} side={side} bar={bar} go={go} head={head} forNotes={forNotes} talk={talk} conversations={conversations}
           reads={goal?.reads ?? null} setReads={setReads}
           cards={(hands) => <CoverCards key={id} goal={goal} readFailed={readFailed} reload={reload} templates={templates} mtime={coverAt} linked={linked} tools={tools} {...hands} />} />}
       {card && goal && (
