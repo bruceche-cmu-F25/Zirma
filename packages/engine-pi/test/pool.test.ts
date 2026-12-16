@@ -20,6 +20,14 @@ const engine = (options: { idleMs?: number; abortGraceMs?: number; args?: string
 test.after(async () => { await Promise.all(engines.map((created) => created.close())); });
 const pidOf = (reply: string) => Number(reply.split("pid=")[1]);
 const signal = () => new AbortController().signal;
+/** Waits for `done`, with time to spare for a slow machine. */
+const until = async (done: () => boolean, what: string, ms = 10_000) => {
+  const end = Date.now() + ms;
+  while (!done()) {
+    if (Date.now() > end) throw new Error(`timed out: ${what}`);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+};
 
 const noExternal: EngineRequest["external"] = { allow: async () => "deny", step: () => {}, receipt: () => {} };
 function request(goal: string, tools: RunTool[] = [], extra: Partial<EngineRequest> = {}): EngineRequest {
@@ -68,11 +76,12 @@ test("warm workers are reused, parallel runs get their own, idle ones stop", asy
   assert.equal(first.split("pid=")[1], second.split("pid=")[1], "the same warm worker");
   assert.match(first, /^t1 history=no/);
   assert.match(second, /^t2 history=yes/);
-  const both = await Promise.all([pool.submit(request("who"), new AbortController().signal), pool.submit(request("who"), new AbortController().signal)]);
-  assert.notEqual(both[0].reply.split("pid=")[1], both[1].reply.split("pid=")[1], "two at once need two workers");
-  assert.equal(pool.size(), 2);
-  await new Promise((resolve) => setTimeout(resolve, 400));
-  assert.equal(pool.size(), 0, "idle workers are stopped");
+  // Counted while both run: once one is done, its idle time may end before a slow machine has started the other.
+  const parallel = [pool.submit(request("who"), new AbortController().signal), pool.submit(request("who"), new AbortController().signal)];
+  assert.equal(pool.size(), 2, "two at once need two workers");
+  const both = await Promise.all(parallel);
+  assert.notEqual(both[0].reply.split("pid=")[1], both[1].reply.split("pid=")[1], "each answered by its own worker");
+  await until(() => pool.size() === 0, "idle workers are stopped");
 });
 
 test("the engine's own tools ask through the home node; only a yes runs them, and leaves a receipt", async () => {
