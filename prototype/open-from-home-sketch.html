@@ -1,0 +1,552 @@
+<!doctype html>
+<!--
+  Zirma: what the Desk does when something is opened from the Home (2026-12-16), a sketch for docs/design/desk.md §6.3.
+  The rule it tries: nothing you cannot see is replaced.
+    接着做                the last Desk comes back as it was: both pages, where they were, what was in use.
+    A thing on the Home   opens alone; nothing is guessed. The two pages from before are one press back
+                          (「‹ 刚才」 in the page's head; the top bar's ‹ still goes back to the Home).
+    放在旁边              (a small button on an entry, or in an opened thing's head): the page last in use stays, the new
+                          one takes the other side.
+    The side, on the Desk the Desk is in view: a page replaces the one in use, the other stays, as today.
+    Already on the Desk   only turns to it.
+    A glance              a page opened and left without writing, in under a minute, does not move 上次停在.
+  Second pass (his notes: web pages belong among the pages; the Home switches views as Links does, icons one by one
+  or a list; more of one piece):
+    Views               图标 (tiles, as Links' frequent places) or 列表 (rows, as Links' list), the same switch Links has.
+    One row             a thing opened on the Home is that same row with a few lines under it, in either view.
+    Web pages           among the side's pages, with their site's mark; on the Desk in the browser pane, 60% beside a page.
+    Quieter controls    「‹ 刚才」 drawn like the side's 「‹ 全部」; 放在旁边 the row's own trailing button, a tile's corner badge;
+                        a page alone has 「旁边」 in its head: what was just put away first, then what was used lately.
+  The dark bar at the bottom is the sketch's own: start over, let a minute pass, dark, and a line saying what
+  just happened. Nothing is stored, no model, no site loaded. Names and sites are made up. The app's own frame and
+  tokens; no illustration, no motion.
+-->
+<html lang="zh-CN" data-scheme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zirma：从主页打开（草图）</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="tokens.css">
+<style>
+:root { --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Noto Sans CJK SC", sans-serif; --nav: 224px; }
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: .9375rem/1.6 var(--sans); overflow: hidden; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; border: 0; background: none; padding: 0; text-align: inherit; }
+svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+
+/* ── The app's frame: top bar, the folder's side, the page ── */
+.app { height: 100vh; display: grid; grid-template-columns: var(--nav) minmax(0, 1fr); grid-template-rows: 52px minmax(0, 1fr); grid-template-areas: "top top" "nav page"; }
+.top { grid-area: top; display: flex; align-items: center; background: var(--paper); border-bottom: 1px solid var(--line-soft); }
+.lead { width: var(--nav); height: 100%; display: flex; align-items: center; gap: 8px; padding: 0 8px 0 12px; border-right: 1px solid var(--line-soft); }
+.icon-btn { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 8px; color: var(--copy); }
+.icon-btn:hover { background: var(--wash); }
+.modes { margin-left: auto; display: flex; gap: 2px; padding: 3px; border-radius: 10px; background: var(--wash); }
+.modes span { width: 30px; height: 28px; display: grid; place-items: center; border-radius: 7px; color: var(--muted); }
+.modes span[data-on] { background: var(--raise); color: var(--ink); box-shadow: 0 1px 2px oklch(0 0 0 / .08); }
+.top-main { flex: 1; display: flex; align-items: center; gap: 6px; padding: 0 12px 0 10px; }
+.top-main .icon-btn { width: 28px; color: var(--muted); }
+.top-title { display: flex; align-items: center; gap: 8px; margin-left: 6px; font-size: 1.0625rem; font-weight: 650; }
+.top-title svg { color: var(--alf); }
+.top-main .gear { margin-left: auto; }
+
+.nav { grid-area: nav; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 10px 8px; background: var(--paper); border-right: 1px solid var(--line-soft); overflow: hidden; }
+.back { display: flex; align-items: center; gap: 2px; height: 24px; padding: 0 6px 0 2px; color: var(--muted); font-size: .75rem; }
+.back svg { width: 14px; height: 14px; }
+.who { display: flex; align-items: center; gap: 8px; padding: 4px 8px 10px; font-size: .9375rem; font-weight: 650; }
+.who svg { color: var(--k-solid); }
+.find { display: flex; align-items: center; gap: 8px; height: 32px; margin-bottom: 8px; padding: 0 10px; border-radius: 9px; background: var(--wash); color: var(--muted); font-size: .8125rem; }
+.find svg { width: 15px; height: 15px; }
+.row { display: flex; align-items: center; gap: 9px; min-height: 32px; padding: 0 8px; border-radius: 8px; color: var(--copy); font-size: .875rem; }
+.row svg { width: 16px; height: 16px; color: var(--muted); }
+.row[data-on] { background: var(--wash); color: var(--ink); font-weight: 600; }
+.row.sub { padding-left: 26px; font-size: .8125rem; min-height: 30px; }
+.nav-line { height: 1px; margin: 10px 8px 6px; background: var(--line-soft); }
+.nav-fold { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 8px 0 6px; border-radius: 8px; color: var(--muted); font-size: .8125rem; }
+.nav-fold:hover { background: var(--wash); color: var(--ink); }
+.nav-fold svg { width: 14px; height: 14px; }
+.nav-fold[aria-expanded="true"] svg { transform: rotate(90deg); }
+.nav-fold small { margin-left: auto; font-size: .75rem; }
+
+.page { grid-area: page; position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; container: home / inline-size; }
+.scroll { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
+
+/* ── The Home: one column of reading width, from the left ── */
+.hm { max-width: 840px; padding: 56px 20px 40px; }
+.hm-head { display: flex; align-items: flex-start; gap: 16px; margin-bottom: 26px; }
+.hm-title { flex: 1; min-width: 0; }
+.hm-title h1 { margin: 0; font-size: 1.625rem; font-weight: 700; line-height: 1.25; letter-spacing: -.01em; }
+.hm-title p { margin: 8px 0 0; color: var(--muted); font-size: .9375rem; line-height: 1.5; }
+.hm-title p[data-empty] { color: var(--line); }
+.hm-tools { flex: none; display: flex; align-items: center; gap: 4px; min-height: 33px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: 999px; box-shadow: inset 0 0 0 1px var(--line); color: var(--copy); font-size: .8125rem; }
+.chip:hover { background: var(--wash); }
+.chip svg { width: 15px; height: 15px; }
+.chip.pri { background: var(--ink); color: var(--bg); box-shadow: none; }
+
+/* 上次停在: the one band with an edge, as a card of the app is. */
+.last { display: flex; align-items: center; gap: 14px; min-height: 56px; margin-bottom: 12px; padding: 10px 10px 10px 16px; border-radius: 12px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line-soft); }
+.last-label { flex: none; display: inline-flex; align-items: center; gap: 6px; padding-right: 14px; border-right: 1px solid var(--line-soft); color: var(--muted); font-size: .8125rem; white-space: nowrap; }
+.last-label svg { width: 15px; height: 15px; }
+.last-what { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.last-what b { overflow: hidden; font-size: .9375rem; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+.last-what small { overflow: hidden; color: var(--muted); font-size: .8125rem; text-overflow: ellipsis; white-space: nowrap; }
+.last-when { flex: none; color: var(--muted); font-size: .8125rem; }
+.go { flex: none; display: inline-flex; align-items: center; gap: 2px; height: 32px; padding: 0 8px 0 12px; border-radius: 8px; color: var(--k-text); font-weight: 650; font-size: .9375rem; }
+[data-scheme="dark"] .go { color: var(--k-solid); }
+.go:hover { background: var(--wash); }
+.go svg { width: 16px; height: 16px; }
+
+/* What Zirma handed back: one line, only while there is any. */
+.handed { display: flex; align-items: center; gap: 10px; min-height: 40px; margin-bottom: 12px; padding: 6px 8px 6px 16px; border-radius: 10px; background: var(--alf-soft); font-size: .875rem; }
+.handed svg { width: 16px; height: 16px; color: var(--alf); }
+.handed span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--copy); }
+.handed b { color: var(--ink); font-weight: 600; }
+.handed .link { flex: none; color: var(--alf); font-weight: 600; }
+
+/* A section: its name on a thin line, then a shelf of entries, then what is opened here. */
+.sec { margin-top: 20px; }
+.sec-h { display: flex; align-items: center; gap: 10px; margin-bottom: 4px; color: var(--muted); font-size: .8125rem; font-weight: 600; }
+.sec-h::after { content: ""; flex: 1; height: 1px; background: var(--line-soft); order: 2; }
+.sec-h > span { order: 1; }
+.sec-h .grip, .sec-h .sec-more { order: 3; display: none; }
+.sec-h .grip { order: 0; }
+.sec-fold { order: 4; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 6px; color: var(--muted); }
+.sec-fold svg { width: 14px; height: 14px; }
+.sec[data-folded] .sec-fold svg { transform: rotate(-90deg); }
+.sec[data-folded] .sec-body { display: none; }
+
+.shelf { display: flex; flex-wrap: wrap; gap: 4px 2px; margin: 0 -4px; }
+.place { position: relative; width: 84px; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 4px; border-radius: 12px; text-align: center; }
+.place:hover { background: var(--wash); }
+.tile { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 12px; background: var(--raise); color: var(--copy); box-shadow: inset 0 0 0 1px var(--line); font: 600 .9375rem/1 var(--sans); }
+.tile svg { width: 20px; height: 20px; }
+.tile[data-own] { color: var(--k-solid); }
+.place-name { max-width: 100%; overflow: hidden; color: var(--copy); font-size: .75rem; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
+.place-sub { margin-top: -4px; max-width: 100%; overflow: hidden; color: var(--muted); font-size: .6875rem; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
+.place.add .tile { background: none; box-shadow: none; color: var(--muted); outline: 1px dashed var(--line); outline-offset: -1px; }
+
+/* Opened here: a few lines of the original, in the notes' type, under a thin rule: a glimpse, read on the Desk. */
+.open { margin-top: 12px; }
+.open + .open { margin-top: 18px; }
+.open-h { display: flex; align-items: center; gap: 8px; min-height: 30px; }
+.open-h svg { width: 16px; height: 16px; color: var(--k-solid); }
+.open-h b { font-size: .9375rem; font-weight: 650; }
+.open-h small { color: var(--muted); font-size: .75rem; }
+.open-h .part { padding: 1px 7px; border-radius: 6px; background: var(--wash); color: var(--copy); font-size: .6875rem; }
+.open-body .above { color: var(--muted); font-size: .8125rem; }
+.open-h .open-go { margin-left: auto; display: inline-flex; align-items: center; gap: 2px; height: 26px; padding: 0 6px 0 8px; border-radius: 7px; color: var(--muted); font-size: .8125rem; }
+.open-h .open-go:hover { background: var(--wash); color: var(--ink); }
+.open-h .open-go svg { width: 14px; height: 14px; color: inherit; }
+.open-body { position: relative; max-height: 9.6em; overflow: hidden; margin: 2px 0 0 7px; padding: 0 0 0 16px; border-left: 2px solid var(--line-soft); color: var(--copy); font-size: .9375rem; line-height: 1.65; }
+.open-body[data-cut]::after { content: ""; position: absolute; inset: auto 0 0 0; height: 2.2em; background: linear-gradient(transparent, var(--bg)); }
+.open-body p { margin: 0 0 4px; }
+.open-body h4 { margin: 0 0 2px; color: var(--ink); font-size: .9375rem; font-weight: 650; }
+.open-body ul { margin: 0 0 4px; padding-left: 1.2em; }
+.open-body .ask { color: var(--ink); }
+.open-body .ask::before { content: "？"; color: var(--k-solid); font-weight: 700; margin-right: 4px; }
+.open-body table { width: 100%; border-collapse: collapse; font-size: .875rem; }
+.open-body td { height: 34px; padding: 0 12px 0 0; border-bottom: 1px solid var(--line-soft); white-space: nowrap; }
+.open-body tr:last-child td { border-bottom: 0; }
+.open-body td:first-child { color: var(--ink); font-weight: 600; }
+.open-body td.when { color: var(--muted); text-align: right; padding-right: 0; }
+.st { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 6px; font-size: .75rem; font-weight: 600; background: var(--k-fill); color: var(--k-text); }
+[data-scheme="dark"] .st { color: var(--k-solid); }
+.open-body.table { max-height: none; }
+
+/* ── 布置 ── */
+.hm[data-arranging] .sec-h .grip, .hm[data-arranging] .sec-h .sec-more { display: grid; }
+.hm[data-arranging] .sec-h .grip { width: 18px; height: 24px; place-items: center; color: var(--muted); cursor: grab; }
+.hm[data-arranging] .sec-h .grip svg { width: 14px; height: 14px; }
+.hm[data-arranging] .sec-h > span { padding: 2px 6px; margin-left: -6px; border-radius: 6px; box-shadow: inset 0 0 0 1px var(--line); color: var(--ink); cursor: text; }
+.hm[data-arranging] .sec-more { width: 24px; height: 24px; place-items: center; border-radius: 6px; }
+.hm[data-arranging] .sec-more svg { width: 15px; height: 15px; }
+.hm[data-arranging] .place { cursor: grab; }
+.hm[data-arranging] .place:not(.add)::before { content: "−"; position: absolute; top: 2px; left: 12px; width: 18px; height: 18px; display: grid; place-items: center; border-radius: 50%; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line); color: var(--ink); font: 600 15px/1 var(--sans); }
+.hm:not([data-arranging]) .new-sec, .hm:not([data-arranging]) .to-entry { display: none; }
+.hm[data-arranging] .open-go:not(.to-entry) { display: none; }
+.hm[data-arranging] .open-h b { cursor: grab; }
+.new-sec { margin-top: 30px; }
+.small-hint { margin: 10px 0 0; color: var(--muted); font-size: .8125rem; }
+.hint { margin-top: 14px; color: var(--muted); font-size: .8125rem; }
+.hm:not([data-arranging]) .hint { display: none; }
+
+.menu { position: fixed; z-index: 20; min-width: 168px; padding: 5px; border-radius: 10px; background: var(--raise); box-shadow: 0 0 0 1px var(--line-soft), 0 10px 30px -8px oklch(0 0 0 / .25); }
+.menu button { width: 100%; display: flex; align-items: center; height: 32px; padding: 0 10px; border-radius: 7px; font-size: .875rem; color: var(--copy); }
+.menu button:hover { background: var(--wash); color: var(--ink); }
+.menu button.quiet { color: var(--muted); font-size: .8125rem; }
+
+/* A new thing: nothing yet, two ways to start, nothing asked. */
+.start { margin-top: 6px; padding: 22px 0 6px; }
+.start p { margin: 12px 0 0; color: var(--muted); font-size: .8125rem; }
+.preview { width: min(840px, 100%); display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 0 0; font-size: .875rem; color: var(--copy); }
+.preview svg { width: 16px; height: 16px; color: var(--alf); }
+.preview span { flex: 1 1 260px; min-width: 0; }
+.badge { display: inline-flex; align-items: center; height: 22px; margin-left: 10px; padding: 0 8px; border-radius: 6px; background: var(--alf-soft); color: var(--alf); font-size: .75rem; font-weight: 600; vertical-align: 5px; }
+.start .btns { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* ── The ask bar, at the page's foot ── */
+.foot { flex: none; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 10px 16px 18px; background: var(--bg); box-shadow: 0 -1px 0 var(--line-soft); }
+.foot:not(:has(.preview)) { box-shadow: none; }
+.ask-bar { width: min(640px, 100%); display: flex; align-items: center; gap: 10px; height: 50px; padding: 0 8px 0 14px; border-radius: 999px; background: var(--raise); box-shadow: 0 0 0 1px var(--line), 0 8px 24px -12px oklch(0 0 0 / .25); color: var(--muted); }
+.ask-bar .cube { color: var(--alf); }
+.ask-bar span { flex: 1; }
+.ask-bar .send { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; background: var(--wash); color: var(--copy); }
+
+/* ── The sketch's own bar, not the app's ── */
+.play { position: fixed; z-index: 30; left: 12px; bottom: 12px; display: flex; flex-wrap: wrap; gap: 2px; padding: 4px; border-radius: 10px; background: oklch(.25 0 0); color: oklch(.9 0 0); font-size: .75rem; box-shadow: 0 6px 20px oklch(0 0 0 / .3); }
+.play button { height: 26px; padding: 0 9px; border-radius: 7px; color: inherit; }
+.play button[aria-pressed="true"] { background: oklch(.42 0 0); color: white; }
+.play i { width: 1px; margin: 4px 3px; background: oklch(.45 0 0); }
+
+@container home (max-width: 560px) {
+  .hm { padding-inline: 20px; }
+  .hm-head { flex-wrap: wrap; gap: 12px; }
+  .last { flex-wrap: wrap; gap: 6px 12px; }
+  .last-label { border-right: 0; padding-right: 0; }
+  .last-what { flex-basis: 100%; order: 3; }
+  .last-when { margin-left: auto; }
+  .go { order: 4; margin-left: -12px; }
+  .place { width: 76px; }
+  .open-body td.co2 { display: none; }
+  .open-h small { display: none; }
+}
+@media (max-width: 760px) { .app { grid-template-columns: 0 minmax(0, 1fr); } .nav, .lead { display: none; } }
+
+.row { cursor: pointer; }
+.row:not([data-on]):hover { background: var(--wash); }
+.row.sub[data-out] { color: var(--ink); }
+.row.sub[data-out]::after { content: ""; width: 5px; height: 5px; margin-left: auto; border-radius: 50%; background: var(--k-solid); }
+
+/* 放在旁边: a small button on an entry, shown on hover */
+.place .beside { position: absolute; top: 2px; right: 10px; width: 22px; height: 22px; display: none; place-items: center; border-radius: 7px; background: var(--raise); box-shadow: 0 0 0 1px var(--line), 0 2px 6px -2px oklch(0 0 0 / .2); color: var(--copy); }
+.place .beside svg { width: 14px; height: 14px; }
+.place:hover .beside, .place:focus-within .beside { display: grid; }
+.place .beside:hover { color: var(--ink); background: var(--wash); }
+.tip { position: fixed; z-index: 40; padding: 3px 8px; border-radius: 6px; background: var(--ink); color: var(--bg); font-size: .75rem; pointer-events: none; }
+
+/* ── The Desk: one page or two on the notes' dot paper ── */
+.dk { flex: 1; min-height: 0; display: flex; --dot: color-mix(in oklch, var(--muted) 28%, transparent); background-image: radial-gradient(circle at 1px 1px, var(--dot) 1px, transparent 1.4px); background-size: 24px 24px; background-position: 11px 11px; }
+.sheet { position: relative; flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; }
+.sheet + .sheet { border-left: 1px solid var(--line-soft); }
+.sheet-top { flex: none; height: 48px; display: flex; align-items: center; gap: 6px; padding: 0 14px; }
+.sheet-top .end { margin-left: auto; display: flex; gap: 2px; }
+.sheet-top .icon-btn { width: 30px; height: 30px; color: var(--muted); }
+.was { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; height: 28px; padding: 0 10px 0 6px; border-radius: 8px; background: var(--wash); color: var(--copy); font-size: .8125rem; }
+.was svg { width: 14px; height: 14px; }
+.was span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.was:hover { color: var(--ink); }
+.switch { display: none; gap: 2px; padding: 2px; border-radius: 9px; background: var(--wash); min-width: 0; }
+.switch button { min-width: 0; max-width: 10rem; height: 28px; padding: 0 10px; border-radius: 7px; color: var(--muted); font-size: .8125rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.switch button[aria-pressed="true"] { background: var(--raise); color: var(--ink); font-weight: 600; box-shadow: 0 0 0 1px var(--line-soft); }
+.doc { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 56px 24px; scrollbar-width: thin; }
+.doc h1 { margin: 0 0 14px; font-size: 1.625rem; font-weight: 700; line-height: 1.25; }
+.doc h3 { margin: 18px 0 6px; font-size: 1.0625rem; }
+.doc p, .doc li { color: var(--copy); line-height: 1.75; }
+.doc .here { margin: 0 -10px; padding: 2px 10px; border-radius: 8px; background: var(--k-fill); }
+.doc [contenteditable] { outline: none; }
+.doc .caret { display: inline-block; width: 1.5px; height: 1.1em; margin-left: 1px; vertical-align: -2px; background: var(--k-solid); }
+.sheet:not([data-use]) .caret { visibility: hidden; }
+.web-bar { flex: none; height: 48px; display: flex; align-items: center; gap: 8px; padding: 0 14px; }
+.web-bar .addr { flex: 1; min-width: 0; height: 30px; display: flex; align-items: center; padding: 0 12px; border-radius: 8px; background: var(--wash); color: var(--muted); font-size: .8125rem; overflow: hidden; white-space: nowrap; }
+.web { flex: 1; margin: 0 14px 14px; border-radius: 10px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line-soft); padding: 28px; }
+.web i { display: block; height: 10px; margin-bottom: 12px; border-radius: 5px; background: var(--wash); }
+.web b { display: block; margin-bottom: 18px; font-size: 1.25rem; }
+.sheet .ask-bar { flex: none; width: auto; margin: 0 20px 16px; height: 44px; }
+.sheet:not([data-use]) .ask-bar { visibility: hidden; }
+.empty-desk { margin: auto; color: var(--muted); }
+
+/* The Home's two views, switched as Links' are */
+.views { flex: none; display: inline-flex; gap: 2px; padding: 2px; border-radius: 8px; background: var(--wash); }
+.views button { width: 28px; height: 24px; display: grid; place-items: center; border-radius: 6px; color: var(--muted); }
+.views button:hover { color: var(--ink); }
+.views button[aria-pressed="true"] { background: var(--raise); color: var(--ink); box-shadow: 0 0 0 1px var(--line-soft), 0 1px 2px #0000000f; }
+.views svg { width: 15px; height: 15px; }
+.hm-tools { gap: 8px; }
+
+/* One row: Links' list row. A thing opened on the Home is the same row with its lines under it. */
+.rows { display: flex; flex-direction: column; margin: 0 -8px; }
+.r { position: relative; display: flex; align-items: center; border-radius: 9px; }
+.r:hover { background: var(--wash); }
+.r-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 42px; padding: 5px 4px 5px 8px; cursor: pointer; }
+.mark { flex: none; width: 22px; height: 22px; display: grid; place-items: center; border-radius: 6px; background: var(--wash); color: var(--copy); font: 650 .6875rem/1 var(--sans); }
+.mark svg { width: 17px; height: 17px; }
+.mark[data-own] { background: none; color: var(--k-solid); }
+.r-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.r-title { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--ink); font-size: .875rem; line-height: 1.4; }
+.r-title b { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.r-title .part { flex: none; padding: 1px 7px; border-radius: 6px; background: var(--wash); color: var(--copy); font-size: .6875rem; }
+.r:hover .r-title .part { background: var(--raise); }
+.r-sub { overflow: hidden; color: var(--muted); font-size: .75rem; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
+.r-type { flex: none; min-width: 3em; margin-right: 4px; color: var(--muted); font-size: .75rem; text-align: right; }
+.r-act { flex: none; width: 30px; height: 30px; display: grid; place-items: center; margin-right: 4px; border-radius: 7px; color: var(--muted); opacity: 0; }
+.r:hover .r-act, .r:focus-within .r-act { opacity: 1; }
+.r-act:hover { background: var(--line-soft); color: var(--ink); }
+.r-act svg { width: 16px; height: 16px; }
+.r-dot { flex: none; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; background: var(--k-solid); }
+.opened { margin-top: 6px; }
+.opened .open-body { margin: 0 8px 6px 18px; font-size: .875rem; }
+.opened .open-body h4 { font-size: .875rem; }
+.shelf + .opened { margin-top: 10px; }
+.mark.sm { width: 16px; height: 16px; border-radius: 4px; font-size: .5625rem; }
+.row.sub .mark.sm { background: var(--wash); }
+.row.sub .mark.sm[data-own] { background: none; }
+
+/* A tile's 放在旁边: a corner badge, drawn as Links' organizer draws its minus. */
+.place .beside { top: 0; right: 8px; width: 24px; height: 24px; border-radius: 50%; box-shadow: inset 0 0 0 1px var(--line); }
+
+/* The Desk's quieter controls */
+.was { background: none; padding: 0 8px 0 2px; color: var(--muted); }
+.was:hover { background: var(--wash); color: var(--ink); }
+.add-beside { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 10px 0 8px; border-radius: 8px; color: var(--muted); font-size: .8125rem; }
+.add-beside:hover { background: var(--wash); color: var(--ink); }
+.add-beside svg { width: 15px; height: 15px; }
+.menu h6 { margin: 6px 10px 2px; color: var(--muted); font-size: .6875rem; font-weight: 600; }
+.menu button { gap: 9px; }
+.menu button .mark { width: 18px; height: 18px; }
+.sheet[data-web] { flex-grow: 3; }
+.sheet[data-web] ~ .sheet:not([data-web]), .sheet:not([data-web]):has(~ .sheet[data-web]) { flex-grow: 2; }
+
+/* The sketch's bar sits under the app, not over it. */
+.app { height: calc(100vh - 44px); }
+.play { position: fixed; inset: auto 0 0 0; height: 44px; align-items: center; flex-wrap: nowrap; border-radius: 0; padding: 0 8px; box-shadow: none; overflow: hidden; }
+.play .say { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.open-go + .open-go { margin-left: 0 !important; }
+.play button { flex: none; white-space: nowrap; }
+.open-h b, .open-h .part, .open-go { white-space: nowrap; }
+@container home (max-width: 560px) { .open-h .part, .r-title .part, .r-type { display: none; } .r-act { opacity: 1; } .hm-title { flex-basis: 100%; } }
+.play .say { padding: 0 8px; color: oklch(.82 0 0); }
+@media (max-width: 760px) {
+  .sheet:not([data-use]) { display: none; }
+  .sheet + .sheet { border-left: 0; }
+  .switch { display: flex; }
+  .doc { padding: 8px 20px 24px; }
+  .sheet-top .end .wide { display: none; }
+}
+</style>
+</head>
+<body>
+<div class="app" id="app" data-k="blue">
+  <header class="top">
+    <div class="lead">
+      <button class="icon-btn" aria-label="侧栏"><svg viewBox="0 0 20 20"><rect x="3" y="4" width="14" height="12" rx="2"/><path d="M8 4v12"/></svg></button>
+      <div class="modes" aria-hidden="true">
+        <span><svg viewBox="0 0 20 20"><path d="M10 3 3 7l7 4 7-4zM3 10.5l7 4 7-4M3 14l7 4 7-4"/></svg></span>
+        <span><svg viewBox="0 0 20 20"><path d="m7 6-4 4 4 4M13 6l4 4-4 4M11 4l-2 12"/></svg></span>
+        <span data-on><svg viewBox="0 0 20 20"><path d="m4 9 9-5 2 4-9 5zM8 12l-2 5M10 11l2 6M13 6l3-1"/></svg></span>
+      </div>
+    </div>
+    <div class="top-main">
+      <button class="icon-btn" id="nav-back" aria-label="上一页"><svg viewBox="0 0 20 20"><path d="m12 5-5 5 5 5"/></svg></button>
+      <button class="icon-btn" aria-label="下一页"><svg viewBox="0 0 20 20"><path d="m8 5 5 5-5 5"/></svg></button>
+      <div class="top-title"><svg viewBox="0 0 20 20"><path d="m4 9 9-5 2 4-9 5zM8 12l-2 5M10 11l2 6M13 6l3-1"/></svg>目标</div>
+      <button class="icon-btn gear" aria-label="设置"><svg viewBox="0 0 20 20"><path d="M8.21 4.8L8.59 2.74A7.4 7.4 0 0 1 11.41 2.74L11.79 4.8A5.5 5.5 0 0 1 13.61 5.85L15.58 5.15A7.4 7.4 0 0 1 17 7.59L15.4 8.95A5.5 5.5 0 0 1 15.4 11.05L17 12.41A7.4 7.4 0 0 1 15.58 14.85L13.61 14.15A5.5 5.5 0 0 1 11.79 15.2L11.41 17.26A7.4 7.4 0 0 1 8.59 17.26L8.21 15.2A5.5 5.5 0 0 1 6.39 14.15L4.42 14.85A7.4 7.4 0 0 1 3 12.41L4.6 11.05A5.5 5.5 0 0 1 4.6 8.95L3 7.59A7.4 7.4 0 0 1 4.42 5.15L6.39 5.85A5.5 5.5 0 0 1 8.21 4.8zM10 12.4a2.4 2.4 0 1 0 0-4.8 2.4 2.4 0 0 0 0 4.8z"/></svg></button>
+    </div>
+  </header>
+  <nav class="nav" id="nav"></nav>
+  <main class="page" id="page"></main>
+</div>
+
+<div class="play" role="group" aria-label="草图">
+  <button id="again">重来</button>
+  <button id="minute">过一分钟</button>
+  <button id="dark" aria-pressed="false">深色</button>
+  <i></i>
+  <span class="say" id="say">左边读讲义，右边写笔记。回主页点点看。</span>
+</div>
+
+<script>
+const I = {
+  page: '<svg viewBox="0 0 20 20"><path d="M6 2.8h5.5L15 6.3v10a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V3.8a1 1 0 0 1 1-1z"/><path d="M11.3 2.8v3.6H15M7.8 10h4.4M7.8 13h4.4"/></svg>',
+  video: '<svg viewBox="0 0 20 20"><rect x="2.8" y="4.5" width="14.4" height="11" rx="2.5"/><path d="m8.5 7.8 4 2.2-4 2.2z"/></svg>',
+  code: '<svg viewBox="0 0 20 20"><rect x="2.8" y="3.8" width="14.4" height="12.4" rx="2"/><path d="m6.5 8.5 2 1.8-2 1.8M10.5 12.3h3"/></svg>',
+  file: '<svg viewBox="0 0 20 20"><path d="M6 2.8h5.5L15 6.3v10a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V3.8a1 1 0 0 1 1-1z"/><path d="M11.3 2.8v3.6H15"/></svg>',
+  folder: '<svg viewBox="0 0 20 20"><path d="M2.8 6V5a1.5 1.5 0 0 1 1.5-1.5h3.4l1.6 2h6.4A1.5 1.5 0 0 1 17.2 7v7.5A1.5 1.5 0 0 1 15.7 16H4.3a1.5 1.5 0 0 1-1.5-1.5z"/></svg>',
+  table: '<svg viewBox="0 0 20 20"><rect x="3" y="4" width="14" height="12" rx="2"/><path d="M3 8h14M3 12h14M8 8v8"/></svg>',
+  chat: '<svg viewBox="0 0 20 20"><path d="M4 4.5h12a1 1 0 0 1 1 1v7.5a1 1 0 0 1-1 1H9l-3.5 3v-3H4a1 1 0 0 1-1-1V5.5a1 1 0 0 1 1-1z"/></svg>',
+  clock: '<svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="7"/><path d="M10 6.2V10l2.6 1.6"/></svg>',
+  right: '<svg viewBox="0 0 20 20"><path d="m8 5 5 5-5 5"/></svg>',
+  down: '<svg viewBox="0 0 20 20"><path d="m5 8 5 5 5-5"/></svg>',
+  plus: '<svg viewBox="0 0 20 20"><path d="M10 4v12M4 10h12"/></svg>',
+  grip: '<svg viewBox="0 0 20 20"><path d="M7.5 5h.01M12.5 5h.01M7.5 10h.01M12.5 10h.01M7.5 15h.01M12.5 15h.01" stroke-width="2.6"/></svg>',
+  more: '<svg viewBox="0 0 20 20"><path d="M5 10h.01M10 10h.01M15 10h.01" stroke-width="2.6"/></svg>',
+  sliders: '<svg viewBox="0 0 20 20"><path d="M4 6h7M14 6h2M4 14h2M9 14h7"/><circle cx="12.5" cy="6" r="1.6"/><circle cx="7.5" cy="14" r="1.6"/></svg>',
+  check: '<svg viewBox="0 0 20 20"><path d="m4.5 10.5 3.5 3.5 7.5-8"/></svg>',
+  back: '<svg viewBox="0 0 20 20"><path d="m12 5-5 5 5 5"/></svg>',
+  search: '<svg viewBox="0 0 20 20"><circle cx="9" cy="9" r="5"/><path d="m13 13 3.5 3.5"/></svg>',
+  home: '<svg viewBox="0 0 20 20"><path d="M3.5 9 10 3.8 16.5 9M5.5 7.5v8.7h9V7.5"/></svg>',
+  desk: '<svg viewBox="0 0 20 20"><path d="M2.8 6.5h14.4M4.5 6.5v9M15.5 6.5v9M4.5 10h11M9 10v3.5"/></svg>',
+  zirma: '<svg viewBox="0 0 20 20"><path d="M10 2.5 16.5 6v8L10 17.5 3.5 14V6zM3.5 6 10 9.5 16.5 6M10 9.5v8"/></svg>',
+};
+I.split = '<svg viewBox="0 0 20 20"><rect x="3" y="4" width="14" height="12" rx="2"/><path d="M10 4v12M12.5 10h2.5M13.8 8.7v2.6"/></svg>';
+I.swap = '<svg viewBox="0 0 20 20"><path d="M4 7h11l-3-3M16 13H5l3 3"/></svg>';
+I.focus = '<svg viewBox="0 0 20 20"><path d="M4 8V4h4M16 8V4h-4M4 12v4h4M16 12v4h-4"/></svg>';
+I.list = '<svg viewBox="0 0 20 20"><path d="M7.5 5.5h8.5M7.5 10h8.5M7.5 14.5h8.5M4 5.5h.45M4 10h.45M4 14.5h.45"/></svg>';
+I.cards = '<svg viewBox="0 0 20 20"><path d="M5 4.5h3.5a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1zM11.5 4.5H15a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-3.5a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1z"/></svg>';
+I.close = '<svg viewBox="0 0 20 20"><path d="m6 6 8 8M14 6l-8 8"/></svg>';
+
+/* Everything this thing holds. kind: page (opens as a page), web (the browser pane). */
+const ALL = {
+  notes:     { title: "学习笔记", icon: "page", own: true, type: "笔记", sub: "昨天写过 · 写到第二部分" },
+  questions: { title: "还没想明白的问题", icon: "page", own: true, type: "笔记", sub: "3 天前" },
+  math:      { title: "数学基础", icon: "page", own: true, type: "笔记", sub: "上周" },
+  code:      { title: "练习项目", icon: "code", own: true, type: "项目", sub: "python" },
+  course:    { title: "课程主页", site: "C", web: "course.example.edu/ml", type: "网页", sub: "course.example.edu" },
+  lecture:   { title: "第 4 讲 讲义", icon: "page", own: true, type: "笔记", sub: "读到 4.2 最大似然估计" },
+  video:     { title: "课程视频", icon: "video", web: "video.example.com/ml/4", type: "视频", sub: "video.example.com" },
+  hw:        { title: "作业", site: "A", web: "course.example.edu/ml/hw", type: "网页", sub: "course.example.edu" },
+  textbook:  { title: "参考教材", icon: "file", own: true, type: "PDF", sub: "第 6 章" },
+  mathref:   { title: "数学参考", site: "M", web: "math.example.org/calculus", type: "网页", sub: "math.example.org" },
+};
+const SECTIONS = [
+  { name: "我的学习", items: ["math", "code"], opens: ["notes"] },
+  { name: "课程", items: ["course", "lecture", "video", "hw"] },
+  { name: "参考资料", items: ["textbook", "mathref"] },
+];
+/* The side's pages: notes, files and web pages alike, most recent first. */
+const SIDE_PAGES = ["notes", "lecture", "course", "textbook", "questions", "mathref", "math", "hw"];
+const BODY = {
+  notes: `<h3>第 4 讲 · 逻辑回归</h3><p>为什么不用平方误差：套上 sigmoid 以后不再是凸的，梯度下降可能停在局部的坑里。</p><ul><li>最大似然 → 取负对数 → 正好是交叉熵</li><li>梯度形式和线性回归一模一样，只是 h(x) 换了</li></ul><p contenteditable="true" class="typing">预测概率和分类阈值是两件事<span class="caret"></span></p>`,
+  lecture: `<h3>4.1 从线性回归到分类</h3><p>线性回归的输出可以是任意实数，分类需要一个 0 到 1 之间的数……</p><h3 class="here">4.2 最大似然估计</h3><p>把每个样本的预测概率连乘起来，就是这组参数下看到这批数据的可能性。取对数以后连乘变成连加……</p><p>4.3 正则化</p>`,
+  textbook: `<h3>第 6 章 · 线性分类模型</h3><p>6.1 判别函数</p><p>6.2 概率生成模型</p><p>6.3 概率判别模型：逻辑回归的似然函数写成……</p>`,
+  questions: `<p>？ 梯度里为什么 σ′ 消失了？推导第三行没跟上。</p><p>？ 正则项加在似然上还是损失上，两种写法是一回事吗？</p>`,
+};
+const bodyOf = (id) => BODY[id] ?? `<p>「${ALL[id].title}」的原文在这里。</p>`;
+const where = (id) => ALL[id].web ? "" : id === "lecture" ? " · 读到 4.2 最大似然估计" : id === "notes" ? " · 写到第二部分" : "";
+
+/* The desk: a (left) and b (right), use = the side in use. */
+const START = () => ({ a: "lecture", b: "notes", use: "b" });
+let view, desk, stop, before, worked, when, sideOpen = true, look = "icons", menu = null;
+const recent = [];
+function again() { recent.length = 0; recent.push("questions", "math"); view = "home"; desk = START(); stop = { ...desk }; before = null; worked = true; when = "昨天 21:40"; say("左边读讲义，右边写笔记。回主页点点看。"); render(); }
+const same = (x, y) => x && y && x.a === y.a && x.b === y.b;
+const onDesk = (id) => desk.a === id ? "a" : desk.b === id ? "b" : null;
+const used = () => desk[desk.use];
+const say = (text) => { document.getElementById("say").textContent = text; };
+const name = (id) => `「${ALL[id].title}」`;
+const pair = (d) => d.b ? `${ALL[d.a].title} + ${ALL[d.b].title}` : ALL[d.a].title;
+function change(next, text) { [desk.a, desk.b].forEach((id) => { if (!id) return; const at = recent.indexOf(id); if (at >= 0) recent.splice(at, 1); recent.unshift(id); }); if (!same(next, desk) && desk.a) before = { ...desk }; desk = next; worked = false; view = "desk"; say(text); render(); }
+function work() { if (!worked) { worked = true; stop = { ...desk }; when = "刚才"; } }
+
+/* From the Home, or the side while on the Home: alone. */
+function openAlone(id) {
+  const at = onDesk(id);
+  if (at) { desk = { ...desk, use: at }; view = "desk"; say(`${name(id)}已经在桌面上，只是转过去，什么都没换。`); render(); return; }
+  change({ a: id, b: null, use: "a" }, `${name(id)}单独打开，没猜要换哪边。左上角「‹ 刚才」能回到 ${pair(desk)}。`);
+}
+/* 放在旁边: the one last in use stays on its side, the new one takes the other. */
+function openBeside(id) {
+  const at = onDesk(id);
+  if (at) { desk = { ...desk, use: at }; view = "desk"; say(`${name(id)}已经在桌面上，只是转过去。`); render(); return; }
+  if (!desk.a) return openAlone(id);
+  const keep = used(), side = desk.use === "a" ? "b" : "a";
+  const next = side === "b" ? { a: keep, b: id, use: "b" } : { a: id, b: keep, use: "a" };
+  const gone = desk[side];
+  change(next, `${name(keep)}刚才在用，留着；${name(id)}放到旁边${gone ? `，暂时换下${name(gone)}` : ""}。`);
+}
+/* The side while the Desk is in view: the page in use is replaced, the other stays. */
+function fromSide(id) {
+  if (view === "home") return openAlone(id);
+  const at = onDesk(id);
+  if (at) { desk = { ...desk, use: at }; say(`${name(id)}已经在桌面上，只是转过去。`); render(); return; }
+  const out = used();
+  change({ ...desk, [desk.use]: id }, `桌面看得见：换掉正在用的${name(out)}，另一页不动。`);
+}
+
+const mark = (id, cls = "") => { const it = ALL[id]; return `<span class="mark ${cls}"${it.own ? " data-own" : ""}>${it.site ?? I[it.icon]}</span>`; };
+function tile(id) {
+  const it = ALL[id];
+  return `<span class="place" data-open="${id}" role="button" tabindex="0"><span class="tile"${it.own ? " data-own" : ""}>${it.site ?? I[it.icon]}</span><span class="place-name">${it.title}</span><button class="beside" data-beside="${id}" data-tip="放在旁边" aria-label="放在旁边">${I.split}</button></span>`;
+}
+const PART = { notes: "上次写到的地方" };
+function row(id) {
+  const it = ALL[id];
+  return `<div class="r"><span class="r-open" data-open="${id}" role="button" tabindex="0">${mark(id)}<span class="r-text"><span class="r-title"><b>${it.title}</b>${PART[id] ? `<span class="part">${PART[id]}</span>` : ""}</span><span class="r-sub">${it.sub}</span></span>${onDesk(id) ? `<span class="r-dot" data-tip="在桌面上"></span>` : ""}<span class="r-type">${it.type}</span></span><button class="r-act" data-beside="${id}" data-tip="放在旁边" aria-label="放在旁边">${I.split}</button></div>`;
+}
+function home() {
+  const s = stop, inUse = s[s.use], other = s.use === "a" ? s.b : s.a;
+  const views = `<span class="views" role="group" aria-label="视图"><button data-look="icons" aria-pressed="${look === "icons"}" data-tip="图标">${I.cards}</button><button data-look="list" aria-pressed="${look === "list"}" data-tip="列表">${I.list}</button></span>`;
+  let html = `<div class="scroll"><div class="hm"><header class="hm-head"><div class="hm-title"><h1>机器学习</h1><p>理解机器学习的基本原理，慢慢读懂这一行的论文</p></div><span class="hm-tools">${views}<button class="chip">${I.sliders}布置</button><button class="icon-btn" aria-label="更多">${I.more}</button></span></header>`;
+  html += `<section class="last"><span class="last-label">${I.clock}上次停在</span><span class="last-what"><b>${ALL[inUse].title}${where(inUse)}</b><small>${other ? `旁边是${name(other)}${where(other)}` : "只开着这一页"}</small></span><small class="last-when">${when}</small><button class="go" id="go">接着做${I.right}</button></section>`;
+  SECTIONS.forEach((sec) => {
+    const entries = look === "list" ? `<div class="rows">${sec.items.map(row).join("")}</div>` : `<div class="shelf">${sec.items.map(tile).join("")}</div>`;
+    const opens = (sec.opens ?? []).map((id) => `<div class="opened"><div class="rows">${row(id)}</div><div class="open-body"><h4>第 4 讲 · 逻辑回归</h4><p>为什么不用平方误差：套上 sigmoid 以后不再是凸的，梯度下降可能停在局部的坑里。</p><ul><li>最大似然 → 取负对数 → 正好是交叉熵</li></ul></div></div>`).join("");
+    html += `<section class="sec"><div class="sec-h"><span>${sec.name}</span><button class="sec-fold" aria-label="折叠">${I.down}</button></div><div class="sec-body">${entries}${opens}</div></section>`;
+  });
+  return html + `</div></div><div class="foot"><div class="ask-bar"><svg class="cube" viewBox="0 0 20 20"><path d="M10 2.5 16.5 6v8L10 17.5 3.5 14V6zM3.5 6 10 9.5 16.5 6M10 9.5v8"/></svg><span>问这件事…</span></div></div>`;
+}
+function sheet(side) {
+  const id = desk[side], it = ALL[id], two = !!desk.b, first = side === "a";
+  const wasBtn = first && before ? `<button class="was" id="was" data-tip="回到 ${pair(before)}">${I.back}<span>刚才：${pair(before)}</span></button>` : "";
+  const sw = two ? `<span class="switch">${["a", "b"].map((s) => `<button data-use="${s}" aria-pressed="${desk.use === s}">${ALL[desk[s]].title}</button>`).join("")}</span>` : "";
+  const lone = !two ? `<button class="add-beside" id="add-beside">${I.split}旁边</button>` : "";
+  const tools = (!two || !first) ? `<span class="end">${lone}${two ? `<button class="icon-btn wide" data-tip="对调">${I.swap}</button><button class="icon-btn wide" data-tip="专注">${I.focus}</button><button class="icon-btn" id="put-away" data-tip="收起旁边这页">${I.close}</button>` : ""}</span>` : "";
+  const ask = `<div class="ask-bar"><svg class="cube" viewBox="0 0 20 20"><path d="M10 2.5 16.5 6v8L10 17.5 3.5 14V6zM3.5 6 10 9.5 16.5 6M10 9.5v8"/></svg><span>问这一页…</span></div>`;
+  if (it.web) return `<section class="sheet" data-web data-side="${side}"${desk.use === side ? " data-use" : ""}><div class="web-bar">${wasBtn}${sw}<span class="addr">${it.web}</span>${tools}</div><div class="web"><b>${it.title}</b><i style="width:70%"></i><i style="width:90%"></i><i style="width:55%"></i><i style="width:80%"></i></div>${ask}</section>`;
+  return `<section class="sheet" data-side="${side}"${desk.use === side ? " data-use" : ""}><div class="sheet-top">${wasBtn}${sw}${tools}</div><div class="doc"><h1>${it.title}</h1>${bodyOf(id)}</div>${ask}</section>`;
+}
+function deskView() {
+  if (!desk.a) return `<div class="dk"><p class="empty-desk">桌面空着</p></div>`;
+  return `<div class="dk">${sheet("a")}${desk.b ? sheet("b") : ""}</div>`;
+}
+function render() {
+  const nav = document.getElementById("nav");
+  nav.innerHTML = `<button class="back">${I.back}全部</button><div class="who">${I.folder}机器学习</div><div class="find">${I.search}搜索或新建</div>
+    <div class="row" data-go="home"${view === "home" ? " data-on" : ""}>${I.home}主页</div><div class="row" data-go="desk"${view === "desk" ? " data-on" : ""}>${I.desk}桌面</div>
+    <div class="nav-line"></div><button class="nav-fold" id="fold" aria-expanded="${sideOpen}">${I.right}<span>页面</span><small>12</small></button>
+    ${sideOpen ? SIDE_PAGES.map((id) => `<div class="row sub" data-side-page="${id}"${onDesk(id) ? " data-out" : ""}>${mark(id, "sm")}${ALL[id].title}</div>`).join("") : ""}
+    <button class="nav-fold">${I.right}<span>对话</span><small>6</small></button>`;
+  document.getElementById("page").innerHTML = view === "home" ? home() : deskView();
+  document.getElementById("page").querySelectorAll(".open-body").forEach((b) => b.toggleAttribute("data-cut", b.scrollHeight > b.clientHeight + 1));
+}
+
+let tip = null;
+document.addEventListener("mouseover", (e) => {
+  const t = e.target.closest("[data-tip]"); tip?.remove(); tip = null;
+  if (!t) return; const r = t.getBoundingClientRect();
+  tip = Object.assign(document.createElement("div"), { className: "tip", textContent: t.dataset.tip });
+  document.body.append(tip); tip.style.left = `${Math.max(8, Math.min(r.left + r.width / 2 - tip.offsetWidth / 2, innerWidth - tip.offsetWidth - 8))}px`; tip.style.top = `${r.bottom + 6}px`;
+});
+document.addEventListener("input", (e) => { if (e.target.closest("[contenteditable]")) { work(); say("写了字：这一桌算数，「上次停在」跟着它。"); } });
+document.addEventListener("click", (e) => {
+  const q = (s) => e.target.closest(s);
+  tip?.remove(); tip = null;
+  if (menu && !q(".menu")) { menu.remove(); menu = null; }
+  if (q("#again")) return again();
+  const lk = q("[data-look]"); if (lk) { look = lk.dataset.look; render(); return; }
+  if (q("#add-beside")) {
+    const box = q("#add-beside").getBoundingClientRect();
+    const was = before ? [before.a, before.b].filter((id) => id && !onDesk(id)) : [];
+    const lately = recent.filter((id) => !onDesk(id) && !was.includes(id)).slice(0, 4);
+    menu = Object.assign(document.createElement("div"), { className: "menu" });
+    menu.innerHTML = `${was.length ? `<h6>刚才</h6>${was.map((id) => `<button data-put="${id}">${mark(id)}${ALL[id].title}</button>`).join("")}` : ""}${lately.length ? `<h6>最近</h6>${lately.map((id) => `<button data-put="${id}">${mark(id)}${ALL[id].title}</button>`).join("")}` : ""}<h6>别的</h6><button class="quiet" data-put-other>从页面里选…</button>`;
+    document.body.append(menu);
+    menu.style.left = `${Math.min(box.right - menu.offsetWidth, innerWidth - menu.offsetWidth - 8)}px`; menu.style.top = `${box.bottom + 4}px`;
+    return;
+  }
+  const put = q("[data-put]");
+  if (put) { menu?.remove(); menu = null; const id = put.dataset.put, keep = desk.a; change({ a: keep, b: id, use: "b" }, `${name(id)}放在${name(keep)}旁边。`); return; }
+  if (q("[data-put-other]")) { menu?.remove(); menu = null; sideOpen = true; say("从侧栏的页面里选一页。"); render(); return; }
+  if (q("#dark")) { const d = document.documentElement.dataset.scheme !== "dark"; document.documentElement.dataset.scheme = d ? "dark" : "light"; q("#dark").setAttribute("aria-pressed", d); return; }
+  if (q("#minute")) { if (view === "desk" && !worked) { work(); say("在这一桌待了一分钟：算数了，「上次停在」跟着它。"); } else say("过了一分钟。"); return; }
+  if (q("#fold")) { sideOpen = !sideOpen; render(); return; }
+  const b = q("[data-beside]"); if (b) return openBeside(b.dataset.beside);
+  const o = q("[data-open]"); if (o) return openAlone(o.dataset.open);
+  const sp = q("[data-side-page]"); if (sp) return fromSide(sp.dataset.sidePage);
+  if (q("#go")) {
+    if (same(desk, stop)) { view = "desk"; desk = { ...stop }; say("接着做：上次那一桌原样回来。"); render(); return; }
+    change({ ...stop }, `接着做：回到 ${pair(stop)}，刚才只看了一眼的${name(used())}没有改「上次停在」。`); return;
+  }
+  if (q("#was")) { const back = before; before = null; desk = back; view = "desk"; worked = true; say(`回到 ${pair(back)}，两页和位置都在。`); render(); return; }
+  if (q("#put-away")) { change({ a: desk.use === "b" ? desk.b : desk.a, b: null, use: "a" }, "收起旁边那页，正在用的那页占满桌面。"); return; }
+  if (q("#nav-back")) { if (view === "desk") { view = "home"; say(worked ? "回到主页。" : "回到主页。刚才只是看了一眼，「上次停在」没变。"); render(); } return; }
+  const go = q("[data-go]"); if (go) { if (go.dataset.go === "home" && view === "desk" && !worked) say("回到主页。刚才只是看了一眼，「上次停在」没变。"); view = go.dataset.go; render(); return; }
+  const u = q(".switch [data-use]"); if (u) { desk = { ...desk, use: u.dataset.use }; render(); return; }
+  const sh = q(".sheet"); if (sh && sh.dataset.side !== desk.use) { desk = { ...desk, use: sh.dataset.side }; render(); }
+});
+again();
+</script>
+</body>
+</html>
