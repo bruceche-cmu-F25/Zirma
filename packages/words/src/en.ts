@@ -2367,7 +2367,6 @@ export const en: Record<keyof typeof zh, string> = {
   "bench.arrange.back": "Put back",
   "bench.more": "{n} more",
   "bench.unknown": "Not drawn in this version",
-  "bench.col.more": "More",
   "bench.links": "Links",
   "bench.links.empty": "No links yet",
   "bench.links.add": "Save one",

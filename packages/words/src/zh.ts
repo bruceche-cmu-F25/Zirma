@@ -2366,7 +2366,6 @@ export const zh = {
   "bench.arrange.back": "放回桌上",
   "bench.more": "还有 {n} 个",
   "bench.unknown": "这一版还画不了",
-  "bench.col.more": "更多",
   "bench.links": "链接",
   "bench.links.empty": "还没有链接",
   "bench.links.add": "存一条",
