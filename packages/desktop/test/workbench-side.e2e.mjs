@@ -21,13 +21,13 @@ const WORDS = {
     recent: "最近", templates: "模板", all: "全部", find: "搜索或新建", deskRow: "桌上", note: "近况", written: "第一章读完了",
     things: [["面试", "三月前把常见题型过一遍"], ["跑步", "每周跑三次"], ["学日语", "一年内能读懂工作邮件"], ["读完一本书", "十二月读完"]],
     page: "读书笔记", fresh: "写一本小书", taken: "已经有这个名字的模板", renamed: "刷题",
-    samples: ["刷题备考", "求职", "空白"], restore: "恢复原来的几个", table: "题目表",
+    samples: ["刷题备考", "求职", "空白"], restore: "恢复原来的几个", table: "题目表", manage: "管理模板",
   },
   en: {
     recent: "Recent", templates: "Templates", all: "All", find: "Search or create", deskRow: "On the desk", note: "Now", written: "Finished the first chapter",
     things: [["Interviews", "Cover the common patterns before March"], ["Running", "Run three times a week"], ["Japanese", "Read work mail within a year"], ["A book read", "Finish one by December"]],
     page: "Reading notes", fresh: "Write a small book", taken: "A template already has this name", renamed: "Practice",
-    samples: ["Exam prep", "Job search", "Blank"], restore: "Bring back the first ones", table: "Problems",
+    samples: ["Exam prep", "Job search", "Blank"], restore: "Bring back the first ones", table: "Problems", manage: "Manage templates",
   },
 };
 
@@ -133,8 +133,8 @@ for (const locale of ["zh", "en"]) {
     assert.ok(!listed.some((row) => row.startsWith(`${w.note}|`)), listed.join(", "));
     // Each page in its thing's colour, as the thing's folder is.
     assert.equal(await side.locator(".gl-side-row").first().getAttribute("data-k"), await page.locator(`.gl-folder[data-id="${ids[1]}"]`).getAttribute("data-k"));
-    assert.equal(await side.locator(".gl-side-foot .nt-name").textContent(), w.templates);
-    assert.equal(await side.locator(".gl-side-foot .nt-count").textContent(), "3");
+    // No row for the templates at its foot (the user, 2026-12-16): they are reached from the card for a new thing.
+    assert.equal(await side.getByText(w.templates, { exact: true }).count(), 0);
     assert.deepEqual(await untidy(page), TIDY, "the folders and their sidebar");
     await shot("1-folders");
 
@@ -197,11 +197,9 @@ for (const locale of ["zh", "en"]) {
     assert.equal(await card.locator("input").first().inputValue(), w.fresh);
     await settled(page);
     assert.deepEqual(await untidy(page), TIDY, "the new card from the sidebar");
-    await page.keyboard.press("Escape");
-    await card.waitFor({ state: "detached" });
 
-    // The templates, from the foot of the sidebar: renamed in place; not to a name another has.
-    await side.locator(".gl-side-foot .nt-node-main").click();
+    // The templates, from the card for a new thing: renamed in place; not to a name another has.
+    await card.getByRole("button", { name: w.manage }).click();
     const tpls = page.locator(".gl-card[role=dialog]");
     await tpls.waitFor();
     assert.deepEqual(await tpls.locator(".gl-tpl-pick b").allTextContents(), w.samples);

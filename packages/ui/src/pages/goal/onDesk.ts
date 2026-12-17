@@ -388,3 +388,14 @@ export const readDesk = (goal: string): OnDesk => restored(storedJson(KEY(goal))
 export function keepDesk(goal: string, desk: OnDesk): void {
   storeJson(KEY(goal), keptAs(desk));
 }
+
+/** When the Desk was last in use (desk.md §14: the Home's 「上次打开」), not when its page was last written in: the time
+ * it was last shown or changed there. Kept beside the desk, so a desk kept before it simply has none. */
+const USED = (goal: string) => `${KEY(goal)}.used`;
+export function keepUsed(goal: string, at = Date.now()): void {
+  storeJson(USED(goal), at);
+}
+export function usedAt(goal: string): number | null {
+  const at = storedJson(USED(goal));
+  return typeof at === "number" && Number.isFinite(at) ? at : null;
+}

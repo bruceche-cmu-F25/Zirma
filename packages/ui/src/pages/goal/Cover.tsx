@@ -189,7 +189,7 @@ export function CoverCards({ goal, readFailed, reload, templates, mtime, linked,
       ? <button type="button" className="nt-btn nt-pri" onClick={() => setMode(null)}><Icon name="check" />{t("bench.arrange.done")}</button>
       : source
         ? <button type="button" className="chip bench-as" aria-pressed="true" onClick={() => setMode(null)}><Icon name="code" />{t("bench.source")}</button>
-        : <button type="button" className="chip bench-arrange" onClick={() => { history.close(); setMode("arranging"); }}><Icon name="grid" />{t("bench.arrange")}</button>,
+        : <button type="button" className="chip bench-arrange" onClick={() => { history.close(); setMode("arranging"); }}><Icon name="sliders" />{t("bench.arrange")}</button>,
     arrange,
   );
   let inside: ReactNode = null;
@@ -278,7 +278,7 @@ export function Cover({ goal, top, templates, mtime, linked, onPage, onMade }: {
             <>
               {source
                 ? <button type="button" className="chip bench-as" aria-pressed="true" onClick={() => setSource(false)}><Icon name="code" />{t("bench.source")}</button>
-                : <button type="button" className="chip bench-arrange" onClick={() => { history.close(); setArranging(true); }}><Icon name="grid" />{t("bench.arrange")}</button>}
+                : <button type="button" className="chip bench-arrange" onClick={() => { history.close(); setArranging(true); }}><Icon name="sliders" />{t("bench.arrange")}</button>}
               <span className="nt-menu-wrap" ref={menu.at}>
                 <button type="button" className="nt-ib" onClick={menu.toggle} aria-label={t("notes.more")} aria-expanded={menu.open}><Icon name="more" /></button>
                 {menu.open && (

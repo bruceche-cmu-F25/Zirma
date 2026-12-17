@@ -307,11 +307,11 @@ function Shelf({ goals, templates, notes, covers, lines, onLines, fresh, go, sid
           </div>
         </div>
       </div>
-      {fresh && <NewCard templates={templates} name={named} onClose={() => go(PAGE)} onMade={(id) => { onMade(id); open(id); }} />}
+      {fresh && <NewCard templates={templates} name={named} onTemplates={() => { go(PAGE); setTpls(true); }} onClose={() => go(PAGE)} onMade={(id) => { onMade(id); open(id); }} />}
       {tpls && <TemplatesCard templates={templates} onClose={() => setTpls(false)} />}
       {side && createPortal(
-        <ShelfSide goals={inOrder} pages={notes?.pages ?? []} covers={covers} recent={recent} templates={templates} onThing={open} onPage={openPage}
-          onNew={(name) => { setNamed(name ?? ""); go(PAGE, "new"); }} onTemplates={() => setTpls(true)} />,
+        <ShelfSide goals={inOrder} pages={notes?.pages ?? []} covers={covers} recent={recent} onThing={open} onPage={openPage}
+          onNew={(name) => { setNamed(name ?? ""); go(PAGE, "new"); }} />,
         side,
       )}
     </section>
@@ -320,10 +320,12 @@ function Shelf({ goals, templates, notes, covers, lines, onLines, fresh, go, sid
 
 /** A new folder: its name, and the template it starts from (docs/design/workbench.md §7). The templates are the
  * user's: one can be deleted here, and the first ones brought back. */
-function NewCard({ templates, name: given, onClose, onMade }: {
+function NewCard({ templates, name: given, onTemplates, onClose, onMade }: {
   templates: GoalTemplates | undefined;
   /** What the name starts as: typed in the sidebar's search, or nothing. */
   name: string;
+  /** The templates' own card, to rename them (the folders' sidebar no longer has a row for them: the user, 2026-12-16). */
+  onTemplates(): void;
   onClose(): void; onMade(id: string): void;
 }) {
   const op = useOp();
@@ -354,7 +356,10 @@ function NewCard({ templates, name: given, onClose, onMade }: {
           <input autoFocus value={name} maxLength={120} placeholder={t("shelf.new.nameHint")} onChange={(event) => setName(event.target.value)} />
         </label>
         <div className="gl-field">
-          <span>{t("shelf.new.from")}</span>
+          <div className="gl-field-head">
+            <span>{t("shelf.new.from")}</span>
+            {list.length > 0 && <button type="button" className="link" onClick={onTemplates}>{t("shelf.tpl.manage")}</button>}
+          </div>
           {list.length > 0 ? (
             <div className="gl-tpls" role="radiogroup" aria-label={t("shelf.new.from")}>
               {list.map((one) => (

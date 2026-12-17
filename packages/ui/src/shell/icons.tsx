@@ -48,7 +48,8 @@ const PATHS = {
   star: "m10 2.8 2.2 4.5 5 .7-3.6 3.5.9 5L10 14.1l-4.5 2.4.9-5L2.8 8l5-.7z",
   search: "M9 15a6 6 0 1 0 0-12 6 6 0 0 0 0 12zM13.5 13.5 17 17",
   list: "M7.5 5.5h8.5M7.5 10h8.5M7.5 14.5h8.5M4 5.5h.45M4 10h.45M4 14.5h.45",
-  grid: "M4 4h5v5H4zM11 4h5v5h-5zM4 11h5v5H4zM11 11h5v5h-5z",
+  // The four squares are not drawn any more (the user, 2026-12-16): a view of cards is two cards side by side.
+  cards: "M5 4.5h3.5a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1zM11.5 4.5H15a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-3.5a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1z",
   gauge: "M3.5 14.5a6.5 6.5 0 1 1 13 0M10 14.5l3.2-4.2",
   import: "M10 3.5v9M6.5 9 10 12.5 13.5 9M4 15.5h12",
   rail: "M3.5 4.5h13v11h-13zM8 4.5v11",

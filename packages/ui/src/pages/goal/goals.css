@@ -142,7 +142,6 @@ html[data-folder]::view-transition-old(root), html[data-folder]::view-transition
 .gl-side .nt-find { padding-top: 8px; }
 .gl-side-row .nt-node-main > :first-child { color: var(--k-solid, var(--muted)); }
 .gl-side-aside { flex: none; max-width: 42%; overflow: hidden; color: var(--muted); font-size: .75rem; font-weight: 400; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.gl-side-foot { flex: none; padding: 6px 8px 10px; border-top: 1px solid var(--line-soft); }
 /* In and out of a folder: the sidebar goes into the thing as the folder opens, and back out as it shuts (the
    folder's own movement is above, "Into a folder and back out"; html[data-folder] is set only while it runs). */
 @media (prefers-reduced-motion: no-preference) {
@@ -207,7 +206,10 @@ html[data-folder]::view-transition-old(root), html[data-folder]::view-transition
 .gl-field textarea, .gl-field input { width: 100%; padding: 10px 12px; border: 0; border-radius: 12px; background: var(--field); box-shadow: 0 0 0 1px var(--line); color: var(--ink); font: inherit; font-size: .9375rem; line-height: 1.5; resize: vertical; }
 .gl-field textarea:focus, .gl-field input:focus { outline: none; box-shadow: 0 0 0 2px var(--k-solid, var(--alf)); }
 .gl-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.gl-field > span { color: var(--muted); font-size: .75rem; font-weight: 600; }
+.gl-field > span, .gl-field-head > span { color: var(--muted); font-size: .75rem; font-weight: 600; }
+/* A field's name with a way to its own list across from it (「管理模板」), in the same line, so the card is no taller. */
+.gl-field-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.gl-field-head > .link { font-size: .75rem; }
 .gl-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .gl-n { min-width: 34px; justify-content: center; padding: 0 8px; }
 .gl-unit { color: var(--muted); font-size: .8125rem; }

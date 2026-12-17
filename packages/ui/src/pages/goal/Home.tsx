@@ -18,7 +18,7 @@ import { Icon } from "../../shell/icons.tsx";
 import { type TalkList, TalksMenu } from "../../shell/TalksMenu.tsx";
 import { dayOf } from "../note/notesModel.ts";
 import { nameOf, ThingGlyph } from "./names.tsx";
-import { besideOf, inUse, isTalk, isWeb, type OnDesk } from "./onDesk.ts";
+import { besideOf, inUse, isTalk, isWeb, usedAt, type OnDesk } from "./onDesk.ts";
 import "./home.css";
 
 /** What the cover's cards are handed by the Home they stand on. */
@@ -53,10 +53,13 @@ export function Home({ thing, line, desk, titles, talkName, status, lead, onResu
   const [arrange, setArrange] = useState<HTMLSpanElement | null>(null);
   return (
     <div className="hm" data-k={thing.hue} ref={setOver}>
+      {/* The Desk's strip, the same band at the same height (desk.css .dk-strip): the folder's name in it while the side
+          is folded away, and the title under it where a page's title is on the Desk, so going between the two moves
+          nothing up or down (the user, 2026-12-16). */}
+      <div className="dk-strip hm-strip">{lead}</div>
       {status}
       <div className="hm-scroll">
         <div className="hm-in">
-          {lead && <div className="hm-lead">{lead}</div>}
           <header className="hm-head">
             <div className="hm-title">
               <h1>{thing.name}</h1>
@@ -67,7 +70,7 @@ export function Home({ thing, line, desk, titles, talkName, status, lead, onResu
               <span className="ov-tools" ref={setArrange} />
             </span>
           </header>
-          <Last desk={desk} titles={titles} talkName={talkName} onResume={onResume} />
+          <Last desk={desk} at={usedAt(thing.id)} titles={titles} talkName={talkName} onResume={onResume} />
           {cards({ arrange, over })}
         </div>
       </div>
@@ -75,15 +78,15 @@ export function Home({ thing, line, desk, titles, talkName, status, lead, onResu
   );
 }
 
-/** 「上次打开」: what was in use on the Desk when it was left, what stood beside it, when the page was last written in,
- * and 「接着做」. Nothing while the Desk has not been used (§2: no empty row). */
-function Last({ desk, titles, talkName, onResume }: { desk: OnDesk; titles: ReadonlyMap<string, NotePage>; talkName(id: string): string; onResume(): void }) {
+/** 「上次打开」: what was in use on the Desk when it was left, what stood beside it, when the Desk was last in use, and
+ * 「接着做」. Nothing while the Desk has not been used (§2: no empty row). */
+function Last({ desk, at, titles, talkName, onResume }: { desk: OnDesk; at: number | null; titles: ReadonlyMap<string, NotePage>; talkName(id: string): string; onResume(): void }) {
   const used = inUse(desk);
   if (!used) return null;
   const next = besideOf(desk);
   const name = (thing: string) => nameOf(thing, titles.get(thing), desk.web, talkName);
   const page = isWeb(used) || isTalk(used) ? undefined : titles.get(used);
-  const when = page && dayOf(page.mtime);
+  const when = at === null ? null : dayOf(at);
   return (
     <section className="hm-last" aria-label={t("home.last")}>
       <span className="hm-last-label"><Icon name="clock" />{t("home.last")}</span>

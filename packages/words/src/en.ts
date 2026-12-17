@@ -2297,6 +2297,7 @@ export const en: Record<keyof typeof zh, string> = {
   "shelf.recent": "Recent",
   "shelf.recent.none": "No pages written in yet",
   "shelf.templates": "Templates",
+  "shelf.tpl.manage": "Manage templates",
   "shelf.tpl.rename": "Rename",
   "shelf.tpl.renameOf": "Rename the template “{name}”",
   "shelf.tpl.renamed": "Renamed the template “{name}”",

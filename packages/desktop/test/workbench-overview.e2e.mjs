@@ -268,7 +268,7 @@ for (const locale of ["zh", "en"]) {
     assert.equal(await page.locator(".hm-head > :first-child").getAttribute("class"), "hm-title");
     assert.equal(await page.locator(".hm-title h1").textContent(), w.name);
     assert.ok((await page.locator(".hm-title p").textContent()).includes(w.sentence));
-    assert.equal(await page.locator(".hm img, .hm svg image, .hm-lead").count(), 0);
+    assert.equal(await page.locator(".hm img, .hm svg image, .hm-strip .dk-chip").count(), 0);
     assert.ok(!(await page.locator(".hm-head").textContent()).includes(w.left(DAYS_LEFT)));
     // The side: whose folder it is, a small folder and its name; the search and 新建, and under them its two places,
     // the overview lit; nothing of the cards in it.
@@ -440,7 +440,7 @@ for (const locale of ["zh", "en"]) {
     await piece("todos").locator(".bw-todo").first().waitFor();
 
     // Under 900px the side starts folded: the folder's name stands over the Home's, the way to its pages.
-    assert.equal(await page.locator(".hm-lead .dk-chip b").textContent(), w.name);
+    assert.equal(await page.locator(".hm-strip .dk-chip b").textContent(), w.name);
     // Two to a row across the column: the cards two and one.
     const two = await desk.boxes();
     assert.ok(Math.abs(two.next.width - (two.cards[0].width * 2 + 14)) <= 2, JSON.stringify(two));

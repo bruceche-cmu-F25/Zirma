@@ -36,7 +36,7 @@ import { useWidgetWorld, WidgetWorldContext, type WidgetWorld } from "../note/wi
 import { bare, Desk, ONE_UNDER, type Change, type ForNotes, type Words } from "./Desk.tsx";
 import { Home, type HomeHands } from "./Home.tsx";
 import {
-  arrived, asked, back, browsed, forgot, forward, fromHome, goesOnAt, inUse, intoUse, isTalk, isWeb, keepDesk, movedTo, readDesk, remembered, stillThere, talkOn,
+  arrived, asked, back, browsed, forgot, forward, fromHome, goesOnAt, inUse, intoUse, isTalk, isWeb, keepDesk, keepUsed, movedTo, readDesk, remembered, stillThere, talkOn,
   talkThing, toBeside, webAt, type OnDesk,
 } from "./onDesk.ts";
 import { nameOf, talkTitle, ThingGlyph } from "./names.tsx";
@@ -118,6 +118,8 @@ export function Inside({ thing, sentence, where, notes, covers, hidden, side, ba
   }, [go, thing]);
 
   useEffect(() => keepDesk(thing.id, desk), [thing.id, desk]);
+  // The Desk in use now, for the Home's 「上次打开」: whenever it shows, and whenever what it shows changes.
+  useEffect(() => { if (!over) keepUsed(thing.id); }, [thing.id, desk, over]);
   // The app's ‹ › go back through what the middle showed, then on to the page before.
   const stepBack = desk.past.length > 0, stepOn = desk.ahead.length > 0;
   useEffect(() => {

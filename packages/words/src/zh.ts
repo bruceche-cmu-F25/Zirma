@@ -2296,6 +2296,7 @@ export const zh = {
   "shelf.recent": "最近",
   "shelf.recent.none": "还没有写过的页",
   "shelf.templates": "模板",
+  "shelf.tpl.manage": "管理模板",
   "shelf.tpl.rename": "改名",
   "shelf.tpl.renameOf": "给模板「{name}」改名",
   "shelf.tpl.renamed": "模板改名为「{name}」",

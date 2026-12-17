@@ -110,7 +110,9 @@ export function Desk({ thing, desk, named, where, notes, covers, hiddenPages, sh
 
   return (
     <div className="dk" ref={sized}>
-      {(lead || both) && <div className="dk-strip">{lead}{names}{tools}</div>}
+      {/* Always there, empty or not: a page's head stays where it was when a second comes beside it or goes, and where
+          the Home's title stands (the user, 2026-12-16: the view jumped up and down). */}
+      <div className="dk-strip">{lead}{names}{tools}</div>
       {status}
       <div className="dk-body">
         <section className="dk-mid" aria-label={t("desk.middle")} data-n={two ? 2 : inOrder.length ? 1 : 0} data-alone={desk.alone && both ? "" : undefined} data-sizing={dragged !== null || undefined}

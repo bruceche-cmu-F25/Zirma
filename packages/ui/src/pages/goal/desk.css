@@ -1,8 +1,8 @@
 /* A long-term thing's Desk (docs/design/desk.md v0.3 §6, §14; Desk.tsx). The frame is the app's own: the notes' page
    as the folder's side (its tree in the app's sidebar), under the rows to the thing's Home and Desk. The top bar is the
    app's own. In the middle, its whole width: one page, or two side by side. A sheet is no card: alone it is the page
-   itself, its words in the notes' reading column; two share the page across a hairline, the one in use a shade lighter,
-   with the ask bar at its foot. Above them, only while there are two (or the side is folded away), a quiet strip.
+   itself, its words in the notes' reading column; two share the page across a hairline, on one dotted paper,
+   the ask bar at the foot of the one in use. Above them, only while there are two (or the side is folded away), a quiet strip.
    Lays out by its own width (@container desk), never the window's; each sheet is a page column of its own
    (@container page), so the notes' narrow rules apply to a sheet by the sheet's width. Colours are tokens.css only,
    and none is the thing's. */
@@ -13,6 +13,10 @@
 .notes[data-part="side"] > .nt-main { background-image: none; }
 .notes[data-part="side"] > .nt-main > .nt-scroll { display: flex; overflow: visible; }
 .dk { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; container: desk / inline-size; }
+/* The Desk is on the notes' dotted paper (notes.css .nt-main), the strip and every page on it alike, one grid across
+   the seam (the user, 2026-12-16: 「如果是笔记的话统一用笔记的点阵背景」). A conversation keeps its own paper over it
+   (talk-views.md), a web page its own white. */
+.dk { --dot: color-mix(in oklch, var(--muted) 28%, transparent); background-image: radial-gradient(circle at 1px 1px, var(--dot) 1px, transparent 1.4px); background-size: 24px 24px; background-position: 11px 11px; }
 /* The seam's handle while it is held: ink, softened. */
 .dk { --sel: color-mix(in oklab, var(--ink) 42%, var(--line)); }
 [data-scheme="dark"] .dk { --sel: color-mix(in oklab, var(--ink) 50%, var(--line)); }
@@ -67,12 +71,15 @@
 /* While the seam is dragged, nothing in the sheets takes the pointer or is picked as text. */
 .dk-mid[data-sizing] { cursor: col-resize; user-select: none; }
 .dk-mid[data-sizing] > .dk-sheet { pointer-events: none; }
-/* Side by side, the one in use is a shade lighter (§16.18 3); the other is the page's own colour. */
-.dk-mid[data-n="2"] > .dk-sheet[data-use] { background: var(--raise); }
+/* Side by side, both are the same paper: which is in use is said by the ask bar at its foot, not by a lighter shade
+   (that read as two colours: the user, 2026-12-16). */
 /* 「专注」: the one in use has the whole middle; the other is kept, out of sight. */
 .dk-sheet[data-hidden] { display: none; }
-/* The page inside is the notes' own, on the sheet instead of the dotted page. */
+/* The page inside is the notes' own, on the desk's dotted paper, not a second grid of its own. Its title stands as
+   high in a sheet of any width (the notes lower it less on a narrow page), so it does not move when a second page
+   comes beside it or goes, and stands where the Home's title does (home.css .hm-in). */
 .dk-sheet > .notes { background: none; }
+.dk-sheet .nt-doc-wrap { padding-top: 28px; }
 .dk-sheet .nt-main { background-image: none; }
 /* A web page in the middle (D4; WebSheet.tsx): a bar over the place the Mac app lays its browser pane on. The place
    shows the desk's paper while the pane is away (a card open over the page), and a card where there is no pane. */
@@ -146,6 +153,5 @@
 @container desk (max-width: 819.98px) {
   .dk-mid[data-n="2"] > .dk-sheet:not([data-use]), .dk-mid[data-n="2"] > .dk-seam { display: none; }
   .dk-mid[data-n="2"] > .dk-sheet[data-side] { flex: 1 1 0; min-width: 0; }
-  .dk-mid[data-n="2"] > .dk-sheet[data-use] { background: none; }
   .dk-ask { padding: 6px 10px 10px; }
 }

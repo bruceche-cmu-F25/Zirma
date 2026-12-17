@@ -68,7 +68,7 @@ export function WidgetFace({ face, arranging }: { face: Face; arranging: boolean
             onDragStart={(event) => { held = face.id; event.dataTransfer.setData(DRAG_WIDGET, String(face.id)); event.dataTransfer.effectAllowed = "move"; }}
             onDragEnd={() => { held = null; }}><Icon name="menu" /></span>
         )}
-        <Icon name={kind?.icon ?? "grid"} />
+        <Icon name={kind?.icon ?? "layers"} />
         <span className="bw-name">{name}</span>
         {cards && !arranging && <span className="bw-slot" ref={setSlot} />}
         {arranging && (
@@ -103,7 +103,7 @@ export function BenchTray({ faces, add }: { faces: readonly Face[]; add(kind: st
         const kind = widgetKind(face.widget.kind), rows = rowsOf(face.widget).length;
         return (
           <button type="button" key={face.id} className="chip" onClick={() => face.arrange({ do: "back" })} title={t("bench.arrange.back")}>
-            <Icon name={kind?.icon ?? "grid"} />{kind ? t(kind.name) : face.widget.kind}{rows > 0 && <span className="count">{rows}</span>}
+            <Icon name={kind?.icon ?? "layers"} />{kind ? t(kind.name) : face.widget.kind}{rows > 0 && <span className="count">{rows}</span>}
           </button>
         );
       })}

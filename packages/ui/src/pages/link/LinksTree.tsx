@@ -120,7 +120,7 @@ export function TreeNav({ tree, areas, counts, node, open, searching, inApp, onP
     <nav className={inApp ? "lt lt-in-app" : "lt"} aria-label={t("links.tree.label")}>
       <div role="tree" aria-label={t("links.tree.label")}>
         {!searching && <NewCategory areas={areas} onAdd={(area, name) => void run("link.topic", { name, area })} />}
-        {row("all", 0, t("links.tree.all"), { icon: "grid" })}
+        {row("all", 0, t("links.tree.all"), { icon: "layers" })}
         {!searching && row("recent", 0, t("links.recent"), { icon: "clock" })}
         {(counts.get("none") ?? 0) > 0 && row("none", 0, t("links.tree.none"), { icon: "inbox" })}
         {/* An area is a label, as Notes' "Yours" is, and always open: its categories are the tree. */}

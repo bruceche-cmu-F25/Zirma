@@ -146,7 +146,9 @@ for (const locale of ["zh", "en"]) {
     assert.equal(await page.locator(".gl-fhead .gl-fname b").textContent(), w.name);
     assert.equal(await page.locator(".gl-objb").count(), 0);
     assert.equal(await page.locator(".dk-spread-none").textContent(), w.none);
-    assert.equal(await page.locator(".topbar .dk-name, .topbar .dk-title, .dk-strip").count(), 0);
+    assert.equal(await page.locator(".topbar .dk-name, .topbar .dk-title").count(), 0);
+    // The strip's band is kept, with nothing in it, so a page's head does not move when a second comes or goes.
+    assert.equal(await page.locator(".dk-strip > *").count(), 0);
     assert.equal(await page.locator(".gl-place[data-place=desk]").getAttribute("aria-current"), "page");
     /** The page's own colour, as a plain page has it (tokens.css --bg). */
     const own = await page.evaluate(() => { const probe = document.createElement("i"); probe.style.background = "var(--bg)"; document.body.append(probe); const colour = getComputedStyle(probe).backgroundColor; probe.remove(); return colour; });
@@ -457,7 +459,7 @@ for (const locale of ["zh", "en"]) {
   });
 }
 
-test("A desk (zh, dark): a page alone is the page itself; two share it across a hairline, the one in use a shade lighter", async (t) => {
+test("A desk (zh, dark): a page alone is the page itself; two share it across a hairline, on one dotted paper", async (t) => {
   const { page, base, w, broke, thing, treeRow, shows, shot, sheets } = await open(t, "zh", 1180, 820, "dark");
   await page.goto(`${base}/#p=goal.home&item=${thing}/d`);
   await page.locator(".dk-mid").waitFor();
@@ -479,10 +481,9 @@ test("A desk (zh, dark): a page alone is the page itself; two share it across a 
   await shows([w.solution, w.plan]);
   const two = await look();
   assert.ok(two.every((one) => one.card === NO_CARD), `no cards: ${JSON.stringify(two)}`);
-  const used = two.find((one) => one.use), other = two.find((one) => !one.use);
-  assert.equal(other.paper, CLEAR, "the one not in use is the page's own colour");
-  const under = await page.evaluate(() => getComputedStyle(document.querySelector("main.page")).backgroundColor);
-  assert.ok(used.paper !== CLEAR && used.paper !== under, `the one in use is a shade of its own: ${used.paper} on ${under}`);
+  // Both on the desk's paper, the in-use one no lighter (the user, 2026-12-16): the notes' dots, under both.
+  assert.deepEqual(two.map((one) => one.paper), [CLEAR, CLEAR], `one paper: ${JSON.stringify(two)}`);
+  assert.match(await page.locator(".dk").evaluate((desk) => getComputedStyle(desk).backgroundImage), /radial-gradient/, "the notes' dots");
   assert.equal(Math.round((await page.locator(".dk-seam").boundingBox()).width), 1, "a hairline between them");
   assert.deepEqual(await untidy(page), TIDY);
   await shot("two");
