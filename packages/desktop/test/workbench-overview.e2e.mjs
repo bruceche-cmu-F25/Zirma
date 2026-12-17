@@ -453,6 +453,9 @@ test("Adding on the Home (zh): an address written into the cover's links and sav
   await page.goto(`${desk.base}/#p=goal.home&item=${bare}`);
   // (Loaded afresh: the open page's list of things does not have the one just made through the API.)
   await page.reload();
+  // (A whole page loaded again: given longer than one step.)
+  await page.locator(".hm-head h1", { hasText: "读论文" }).waitFor({ timeout: 15000 });
+  await block("links").locator(".hm-empty button").waitFor({ timeout: 15000 });
   await block("links").locator(".hm-empty button").click();
   await block("links").locator(".hm-addlink input").fill("arxiv.example.org/abs/1");
   await block("links").locator(".hm-addlink input").press("Enter");
@@ -523,7 +526,8 @@ for (const [locale, width] of [["zh", 1440], ["en", 760]]) {
     await tile(w.links[4]).hover();
     await tile(w.links[4]).locator(".hm-pin").click();
     await until(() => cover().includes("forum.example.net/interviews\n"), "the link kept, unpinned");
-    assert.equal(await pinned("links").count(), 2);
+    // (The Home reads the cover again once it is written: waited for, not counted at once.)
+    await until(async () => (await pinned("links").count()) === 2, "the link no longer pinned on the Home");
     assert.deepEqual(desk.broke, []);
   });
 }
