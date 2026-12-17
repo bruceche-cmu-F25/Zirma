@@ -105,6 +105,8 @@ export interface SideHands {
   status: ReactNode;
   /** Makes a page in the folder and opens it. */
   newPage(): void;
+  /** Files put in the folder, each a page with the file in it; one is opened, of several it is said how many came. */
+  dropFiles(files: readonly File[]): void;
 }
 
 /** What the parts of one desk know together: the pages one of them made, touched or moved a moment ago, which the
@@ -468,7 +470,8 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
     let failure: unknown = null;
     for (const file of files.slice(0, DROP_MAX)) {
       try {
-        const page = await notes.drop(file);
+        // Inside a thing's folder, a file comes into the folder, as a page made there does.
+        const page = await notes.drop(file, root ?? undefined);
         made.push(page.id);
         // Its page asks, once it is open, whether Zirma should make notes of it: a file Zirma reads (a PDF, a text or a
         // table; a Markdown file is a page already).
@@ -999,7 +1002,7 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
         ) : null}
         {snapshot?.library.error && <p className="nt-banner">{t("notes.libraryMissing", { root: snapshot.library.root })}</p>}
         <div className="nt-scroll">
-          {!at && scope && (typeof scope.home === "function" ? scope.home({ showPages: () => setDrawer(true), status: connect.status, newPage: () => void newPage(null) }) : scope.home)}
+          {!at && scope && (typeof scope.home === "function" ? scope.home({ showPages: () => setDrawer(true), status: connect.status, newPage: () => void newPage(null), dropFiles: (files) => void dropNew(Promise.resolve([...files])) }) : scope.home)}
           {!at && !scope && !asSheet && <Recent pages={recentPages} limit={recentLimit} any={pages.length > 0} side={!!side} waiting={suggestions.length} firstWaiting={suggestions[0]?.page}
             compiling={!!snapshot?.compile?.running} above={<>{connectHere}{batchRecent && batchLine(batchRecent)}{connect.status}</>}
             onOpen={(id) => void openPage(id)} onNew={() => void newPage(null)} onDrop={(files) => void dropNew(files)}

@@ -22,12 +22,17 @@
  * there is about, a web page's eye in it. Asked on the Home, the conversation opens at its right and does not go on the
  * Desk. */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { siteOf, type GoalSummary } from "@zirma/module-goals/types";
-import { kindNow, linksOf, parsePage, widgetOf } from "@zirma/module-notes/markdown";
+import { siteOf, type GoalOp, type GoalSummary } from "@zirma/module-goals/types";
+import type { Clip } from "@zirma/module-links/types";
+import { normalizeUrl, parseLinkPaste } from "@zirma/module-links/url";
+import { kindNow, linksOf, parsePage, widgetOf, withLink, withoutLink } from "@zirma/module-notes/markdown";
 import type { Conversation } from "@zirma/protocol";
 import type { NotesSnapshot, PageDetail } from "@zirma/module-notes/types";
 import { useClient } from "../../client.tsx";
-import { quietly } from "../../failure.ts";
+import { opResult, quietly, refusal } from "../../failure.ts";
+import { useAct, useTell } from "../../shell/Tell.tsx";
+import { useOpAnswer } from "../../shell/useOpAnswer.ts";
+import { useNotesAddresses } from "../note/addresses.ts";
 import { t } from "../../i18n/index.ts";
 import { desktop } from "../../desktop.ts";
 import { deskItem, deskPage, type ThingPlace } from "../../modules.ts";
@@ -280,7 +285,9 @@ export function Inside({ thing, own, sentence, problem, where, notes, covers, hi
   const ownPages = useMemo(() => (pages ?? [])
     .filter((one) => one.file !== false && !one.zirma && one.id.startsWith(`${thing.folder}/`) && !covers.has(one.id) && one.id !== own)
     .sort((a, b) => b.mtime - a.mtime), [pages, thing.folder, covers, own]);
-  const coverLinks = useCoverLinks(coverId, coverId ? titles.get(coverId)?.mtime : undefined);
+  const [linksRead, setLinksRead] = useState(0);
+  const coverLinks = useCoverLinks(coverId, `${coverId ? titles.get(coverId)?.mtime ?? 0 : 0}:${linksRead}`);
+  const addLink = useAddLink(thing.id, coverId, () => setLinksRead((n) => n + 1));
   const homeLinks = useMemo<HomeLink[]>(() => {
     const out: HomeLink[] = desk.links.map((one) => ({ url: one, name: titleOf(one) }));
     // A cover link is the same page as one the Desk has had when it led there first, or is where that one was browsed to.
@@ -312,7 +319,7 @@ export function Inside({ thing, own, sentence, problem, where, notes, covers, hi
     else setOverTalk(id);
   }, [apply]);
 
-  const home = ({ showPages, status, newPage }: { showPages(): void; status: ReactNode; newPage(): void }): ReactNode => {
+  const home = ({ showPages, status, newPage, dropFiles }: { showPages(): void; status: ReactNode; newPage(): void; dropFiles(files: readonly File[]): void }): ReactNode => {
     // With the side folded away, whose folder this is stands first, and is the way to its pages.
     const lead = !side && <button type="button" className="dk-chip" onClick={showPages} aria-label={t("notes.pages")} title={t("notes.pages")}><Icon name="folder" /><b>{thing.name}</b></button>;
     return (
@@ -322,8 +329,7 @@ export function Inside({ thing, own, sentence, problem, where, notes, covers, hi
             <div className="hm-pair" data-talk={overTalk ? "" : undefined}>
               <Home thing={thing} line={sentence} problem={problem} desk={desk} titles={titles} talkName={talkName} status={status} lead={lead} onResume={toDesk}
                 notes={ownPages} links={homeLinks} talks={homeTalks}
-                onPage={(page) => openBeside(page)} onBeside={inUse(desk) ? (page) => apply((was) => toBeside(was, page), true) : undefined} onLink={openLink} onTalk={openTalk} onNewPage={newPage}
-                onAddLink={desktop?.browser ? (url) => void openWeb(url) : undefined}
+                onPage={(page) => openBeside(page)} onBeside={inUse(desk) ? (page) => apply((was) => toBeside(was, page), true) : undefined} onLink={openLink} onTalk={openTalk} onNewPage={newPage} onFiles={dropFiles} onAddLink={addLink}
                 onNewTalk={() => { setOverTalk(null); focusLine?.(); }} />
               {overTalk && (
                 <TalkSheet key={overTalk} id={overTalk} title={talkName(overTalk)} place={{ icon: "folder", text: thing.name }} talks={othersThan(overTalk, setOverTalk)}
@@ -347,7 +353,7 @@ export function Inside({ thing, own, sentence, problem, where, notes, covers, hi
 
 /** The web links written in the thing's cover (its `links` block: workbench.md §16.4), the user's own, in their order;
  * read again when the cover changes. None while there is no cover, or while it cannot be read. */
-function useCoverLinks(cover: string | null, mtime: number | undefined): readonly HomeLink[] {
+function useCoverLinks(cover: string | null, version: string): readonly HomeLink[] {
   const api = useClient();
   const [links, setLinks] = useState<readonly HomeLink[]>([]);
   useEffect(() => {
@@ -364,6 +370,52 @@ function useCoverLinks(cover: string | null, mtime: number | undefined): readonl
       setLinks(out);
     }), "best-effort"); // A view of the cover: unread, the block shows the web pages the Desk has had.
     return () => { live = false; };
-  }, [api, cover, mtime]);
+  }, [api, cover, version]);
   return links;
+}
+
+/** One address and another, as Links keeps them (one form for two ways of writing the same page). */
+const keptAddress = (url: string) => { try { return normalizeUrl(url); } catch { return url; } };
+const sameAddress = (a: string, b: string) => keptAddress(a) === keptAddress(b);
+
+/** The Home's way to add to the thing's links (desk.md v0.5 §3.1): the address is saved in Links (the same address again
+ * is the same link there) and written at the end of the cover's links, as the cover's own 「存一条」 does (BenchLinks);
+ * a folder with no cover yet gets one first. Taken back, the row goes, and the link in Links too when this press saved
+ * it. Answers false for words that are no address. */
+function useAddLink(thing: string, cover: string | null, onWritten: () => void): (said: string) => Promise<boolean> {
+  const api = useClient();
+  const notes = useNotesAddresses();
+  const goalOp = useOpAnswer<GoalOp, { error?: string; code?: string; page?: string }>();
+  const tell = useTell();
+  const act = useAct();
+  /** The cover's text changed by `change`, saved over the version just read; false when there was nothing to change. */
+  const rewrite = async (page: string, change: (text: string) => string | null): Promise<boolean> => {
+    const read = await api.query<PageDetail>("note.page", { id: page });
+    const text = change(read.text);
+    if (text === null) return false;
+    const saved = await notes.save({ library: read.library, id: page, base: read.fp, text });
+    if (!saved.ok) throw new Error(saved.reason === "changed" ? t("goals.edit.changed") : t("goals.edit.notSaved"));
+    onWritten();
+    return true;
+  };
+  return async (said) => {
+    const paste = parseLinkPaste(said);
+    if (!paste) return false;
+    await act(async () => {
+      const { clip, existing } = opResult(await api.op("link.save", { url: paste.url, ...(paste.title ? { sharedTitle: paste.title } : {}), ...(paste.note ? { note: paste.note } : {}) })) as { clip: Clip; existing: boolean };
+      let page = cover;
+      if (!page) {
+        const made = await goalOp("goal.page", { id: thing, which: "bench" });
+        if (made.error || !made.page) { tell.failed(refusal(made)); return; }
+        page = made.page;
+      }
+      const at = page;
+      if (!(await rewrite(at, (text) => withLink(text, { name: "", to: { kind: "web", url: clip.url }, pin: false }, sameAddress)))) { tell.say({ text: t("bench.links.had") }); return; }
+      tell.say({
+        text: t(existing ? "bench.links.put" : "bench.links.saved"),
+        undo: act(async () => { await rewrite(at, (text) => withoutLink(text, clip.url, sameAddress)); if (!existing) opResult(await api.op("link.remove", { id: clip.id })); }),
+      });
+    })();
+    return true;
+  };
 }

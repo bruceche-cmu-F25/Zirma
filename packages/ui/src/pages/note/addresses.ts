@@ -48,9 +48,10 @@ export interface NotesAddresses {
   /** What the home node read of a web address, for the card a page draws of it (notes-interaction.md §3.2): read from
    * the web the first time, then kept. Asked once per address while the notes are open. */
   card(url: string): Promise<NoteCard>;
-  /** A file dropped on the notes' home page, made a page of its own with the file in it (notes-interaction.md §4.1).
-   * Answers the new page's id, and the name the file is kept by (none for a Markdown file, which is the page). */
-  drop(file: File): Promise<{ id: string; name: string | null }>;
+  /** A file dropped on the notes' home page, made a page of its own with the file in it (notes-interaction.md §4.1);
+   * `parent`: in that folder instead (a long-term thing's, from its Home). Answers the new page's id, and the name the
+   * file is kept by (none for a Markdown file, which is the page). */
+  drop(file: File, parent?: string): Promise<{ id: string; name: string | null }>;
 }
 
 export function notesAddresses(api: Pick<Client, "moduleRoute">): NotesAddresses {
@@ -67,8 +68,9 @@ export function notesAddresses(api: Pick<Client, "moduleRoute">): NotesAddresses
       if (!body.name) throw new Error("The file was not kept");
       return { name: body.name, path: body.path ?? body.name, image: !!body.image, ...(body.file ? { file: body.file } : {}) };
     },
-    async drop(file) {
-      const { body } = await api.moduleRoute<{ id?: string; name?: string | null }>(`/api/notes/drop?name=${encodeURIComponent(file.name || "file")}`, file);
+    async drop(file, parent) {
+      const where = parent ? `&parent=${encodeURIComponent(parent)}` : "";
+      const { body } = await api.moduleRoute<{ id?: string; name?: string | null }>(`/api/notes/drop?name=${encodeURIComponent(file.name || "file")}${where}`, file);
       if (!body.id) throw new Error("The file was not kept");
       return { id: body.id, name: body.name ?? null };
     },

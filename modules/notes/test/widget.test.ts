@@ -274,3 +274,26 @@ test("a doors block of before reads as links with nothing in it changed; its fir
   const more = withRows(links, [...rowsOf(links), "https://example.com/new"]);
   assert.deepEqual(linksOf(more).map((one) => one.link.pin), [true, false, true, false]);
 });
+
+test("a link put on a cover goes at the end of its links, a doors block written as links first, else in a links block of its own; one already there is not put twice", async () => {
+  const { withLink } = await import("../src/markdown/widget.ts");
+  const web = (url: string, name = "") => ({ name, to: { kind: "web" as const, url }, pin: false });
+  const page = "---\ncreated: 2026-12-16\n---\n\n```zirma\nwidget: todos\nsize: main\n```\n\n```zirma\nwidget: links\n- https://a.example.com | pin\n```\n\nWords after.\n";
+  assert.equal(withLink(page, web("https://b.example.com", "B")),
+    "---\ncreated: 2026-12-16\n---\n\n```zirma\nwidget: todos\nsize: main\n```\n\n```zirma\nwidget: links\n- https://a.example.com | pin\n- B | https://b.example.com\n```\n\nWords after.\n");
+  assert.equal(withLink(page, web("https://a.example.com")), null, "the same address is there already");
+  assert.equal(withLink(page, web("https://A.example.com/"), (a, b) => new URL(a).href === new URL(b).href), null, "one address written two ways");
+  assert.equal(withLink("```zirma\nwidget: todos\n```\n", web("https://b.example.com")), "```zirma\nwidget: todos\n```\n\n```zirma\nwidget: links\n- https://b.example.com\n```\n");
+  assert.equal(withLink("", web("https://b.example.com")), "```zirma\nwidget: links\n- https://b.example.com\n```\n");
+  const doors = withLink("```zirma\nwidget: doors\n- 题库 | https://a.example.com\n```\n", web("https://b.example.com"));
+  assert.equal(doors, "```zirma\nwidget: links\n- 题库 | https://a.example.com | pin\n- https://b.example.com\n```\n");
+  assert.equal(withLink("\r\n```zirma\r\nwidget: links\r\n```\r\n", web("https://b.example.com")), "\r\n```zirma\r\nwidget: links\r\n- https://b.example.com\r\n```\r\n", "the page's own line ends");
+});
+
+test("a link taken off a cover takes its row alone, and gives back the page it was put on", async () => {
+  const { withLink, withoutLink } = await import("../src/markdown/widget.ts");
+  const page = "Before.\n\n```zirma\nwidget: links\n- https://a.example.com | pin\n```\n";
+  const put = withLink(page, { name: "", to: { kind: "web", url: "https://b.example.com" }, pin: false })!;
+  assert.equal(withoutLink(put, "https://b.example.com"), page);
+  assert.equal(withoutLink(page, "https://c.example.com"), null);
+});

@@ -8,13 +8,17 @@
  * the cursor in the ask bar). A page pressed on the Home goes on the Desk; 「放在旁边」 puts it beside the one in use.
  * The side holds only where to go: the way back, the folder's name, the search and the rows to the Home and the Desk,
  * no list of pages (§3.6); going between the Home and the Desk moves neither the side nor the title. A link opens in
- * the user's browser (here, a tab of its own: headless Chrome has no browser pane, and so no + for links).
+ * the user's browser (here, a tab of its own: headless Chrome has no browser pane). The + of the links takes an address
+ * and writes it at the end of the cover's links (saved in Links too; taken back, both go), the cover made first for a
+ * folder that has none; 放入文件, or files dropped on the Home, put files in the folder, each a page among the notes
+ * drawn with the file's icon.
  * The cover's own components (to-dos, links saved, picked, kept at the top and taken off, the quick note, 「摆桌子」,
  * 「原文」, templates) are a phone's alone now: workbench-cover.e2e.mjs and workbench-shelf.e2e.mjs look at them there.
  * In Chinese and English, light and dark, wide and at 760px; no words overlap.
  * A real home node on a throwaway world; nothing asks a model, and no site is reached.
  * Run with Chrome installed and ZIRMA_UI_DIR pointing at a Vite build. */
 import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { updateSettings } from "@zirma/core";
@@ -30,14 +34,14 @@ const WORDS = {
     links: ["题库", "数据结构课", "LRU 的几种写法", "链表常见题型", "面经汇总", "哈希表讲义", "系统设计入门"], found: "Zirma 找到的",
     blocks: ["上次做到这里", "笔记", "链接", "对话"], all: (n) => `全部 ${n}`, fewer: "收起",
     over: "主页", desk: "桌面", go: "接着做", beside: "放在旁边", left: (n) => `还有 ${n} 天`,
-    none: ["还没有笔记", "还没有链接", "还没有对话"], make: ["新建", "开始"], other: "跑步",
+    none: ["还没有笔记", "还没有链接", "还没有对话"], make: ["新建", "开始"], putFile: "放入文件", addLink: "添加", saved: "存下了，链接里也有", had: "已经在这张桌上", notAddress: "这不是网址", dropped: (n) => `放进来了 ${n} 页`, other: "跑步",
   },
   en: {
     root: "Goals", bench: "Workbench", name: "Interviews", sentence: "Cover the common patterns before March", solution: "LRU write-up", material: "Ways to evict a cache", plan: "Plan",
     links: ["Problem bank", "Data structures course", "Ways to write an LRU", "Common linked list problems", "Interview notes, collected", "Hash table handout", "A primer on system design"], found: "Found by Zirma",
     blocks: ["Where you left off", "Notes", "Links", "Talks"], all: (n) => `All ${n}`, fewer: "Show less",
     over: "Home", desk: "Desk", go: "Continue", beside: "Put beside", left: (n) => `${n} d left`,
-    none: ["No notes yet", "No links yet", "No talks yet"], make: ["New", "Start"], other: "Running",
+    none: ["No notes yet", "No links yet", "No talks yet"], make: ["New", "Start"], putFile: "Put in files", addLink: "Add", saved: "Saved, in Links too", had: "Already on this desk", notAddress: "That is not a web address", dropped: (n) => `${n} pages put in`, other: "Running",
   },
 };
 /** The sites of the sample links: none is reached (the page's own requests to anything but the node are refused). */
@@ -142,7 +146,7 @@ async function open(t, locale, width, { height = 860, colorScheme = "light" } = 
   const middle = () => page.evaluate(() => [...document.querySelectorAll(".dk-sheet")].filter((sheet) => sheet.getClientRects().length)
     .sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left).map((sheet) => sheet.querySelector(".nt-title")?.value ?? null));
   return {
-    page, base, w, broke, thing, folder, op, home, opened, middle, block, noteItem, side,
+    page, base, w, broke, thing, folder, op, home, opened, middle, block, noteItem, side, dataDir, coverId,
     /** Waits until the middle shows these pages, left then right. */
     async shows(titles, message) {
       const until = Date.now() + 5000;
@@ -223,11 +227,11 @@ for (const locale of ["zh", "en"]) {
     await block("links").locator(".hm-all").click();
     assert.deepEqual(await block("links").locator(".hm-tile-name").allTextContents(), w.links);
     await block("links").locator(".hm-all").click();
-    // No talk yet: the block says so and offers to start one. A + is by a block's name only once it has something;
-    // in a browser without the app's own browser pane there is none for links.
+    // No talk yet: the block says so and offers to start one. A + is by a block's name only once it has something; the
+    // notes have 放入文件 by it as well.
     assert.equal(await block("talks").locator(".hm-empty").evaluate((one) => one.firstChild.textContent), w.none[2]);
     assert.equal((await block("talks").locator(".hm-empty button").textContent()).trim(), w.make[1]);
-    assert.deepEqual([await block("notes").locator(".hm-add").count(), await block("links").locator(".hm-add").count(), await block("talks").locator(".hm-add").count()], [1, 0, 0]);
+    assert.deepEqual([await block("notes").locator(".hm-add").count(), await block("links").locator(".hm-add").count(), await block("talks").locator(".hm-add").count()], [2, 1, 0]);
     assert.deepEqual(await untidy(page), TIDY, "the Home");
     await desk.shot("1-home");
 
@@ -347,13 +351,12 @@ test("A thing just made: its Home has the three blocks, all empty, saying so (it
   await page.goto(`${desk.base}/#p=goal.home&item=${other}`);
   await block("notes").locator(".hm-empty").waitFor();
   // Nothing to go back to, no 「全部」. The page every thing has, its own, is not one of its notes: the three blocks
-  // say they have nothing yet, and offer the one way to fill them (no + for links in a browser without the app's own
-  // browser pane).
+  // say they have nothing yet, and offer the ways to fill them.
   assert.deepEqual(await desk.blocks(), [["notes", w.blocks[1]], ["links", w.blocks[2]], ["talks", w.blocks[3]]]);
   assert.deepEqual(await desk.notes(), []);
   assert.equal(await page.locator(".hm-last, .hm-all, .hm-tile").count(), 0);
   assert.deepEqual(await page.locator(".hm-empty").evaluateAll((all) => all.map((one) => one.firstChild.textContent)), w.none);
-  assert.deepEqual((await page.locator(".hm-empty button").allTextContents()).map((said) => said.trim()), [w.make[0], w.make[1]]);
+  assert.deepEqual((await page.locator(".hm-empty button").allTextContents()).map((said) => said.trim()), [w.make[0], w.putFile, w.addLink, w.make[1]]);
   assert.equal(await page.locator(".hm-add").count(), 0, "no + by an empty block");
   assert.deepEqual(await untidy(page), TIDY, "a Home just made");
   await desk.shot("6-empty");
@@ -361,7 +364,7 @@ test("A thing just made: its Home has the three blocks, all empty, saying so (it
   await block("talks").locator(".hm-empty button").click();
   await page.waitForFunction(() => !!document.activeElement?.closest(".ask"));
   // 新建 in the empty notes: a page made in the folder, open on the Desk.
-  await block("notes").locator(".hm-empty button").click();
+  await block("notes").locator(".hm-empty button", { hasText: w.make[0] }).click();
   await page.waitForFunction((at) => (new URLSearchParams(location.hash.slice(1)).get("item") ?? "").startsWith(`${at}/p/`), other);
   await page.locator(".dk-sheet .nt-title").waitFor();
   // Written in (an empty page is not kept), it is one of the thing's notes, the newest.
@@ -376,5 +379,80 @@ test("A thing just made: its Home has the three blocks, all empty, saying so (it
   await page.locator(".nt-side .nt-find input").press("Enter");
   await desk.at(`${desk.thing}/p/${w.material}`);
   await desk.shows([w.material], "the page found, on the desk");
+  assert.deepEqual(desk.broke, []);
+});
+
+test("Adding on the Home (zh): an address written into the cover's links and saved in Links, taken back, said twice, not an address; files put in, by the button and dropped on the Home, each a page among the notes; a folder without a cover gets one for its first link", async (t) => {
+  const desk = await open(t, "zh", 1440);
+  const { page, w, block } = desk;
+  const cover = () => readFileSync(join(desk.dataDir, "Notes", `${desk.coverId}.md`), "utf8");
+  const until = async (ok, message) => {
+    const end = Date.now() + 5000;
+    while (!(await ok()) && Date.now() < end) await page.waitForTimeout(40);
+    assert.ok(await ok(), message);
+  };
+  await page.goto(`${desk.base}/#p=goal.home&item=${desk.thing}`);
+  await block("links").locator(".hm-tile").first().waitFor();
+
+  // Words that are no address: said under the field, which stays.
+  await block("links").hover();
+  await block("links").locator(".hm-add").click();
+  const field = block("links").locator(".hm-addlink input");
+  await field.fill("明天再看");
+  await field.press("Enter");
+  assert.equal((await block("links").locator(".hm-wrong").textContent()).trim(), w.notAddress);
+  // An address: saved in Links, written at the end of the cover's links, a tile of the Home.
+  await field.fill("https://new.example.com/reading");
+  await field.press("Enter");
+  await until(() => cover().includes("- https://new.example.com/reading\n"), "written into the cover's links");
+  assert.ok(listClips(desk.home.world).some((clip) => clip.url.startsWith("https://new.example.com/reading")), "saved in Links");
+  assert.equal(await block("links").locator(".hm-addlink").count(), 0, "the field goes once it is written");
+  assert.equal((await page.locator(".tell").textContent()).includes(w.saved), true);
+  await block("links").locator(".hm-all").click();
+  await until(async () => (await block("links").locator(".hm-tile-name").allTextContents()).includes("new.example.com"), "a tile of its own");
+  // Taken back: the row goes, and the link in Links, which this press saved.
+  await page.locator(".tell button").click();
+  await until(() => !cover().includes("new.example.com"), "the row taken off");
+  await until(() => !listClips(desk.home.world).some((clip) => clip.url.startsWith("https://new.example.com")), "and the link in Links");
+  // One the cover has already: said so, nothing written.
+  const before = cover();
+  await block("links").hover();
+  await block("links").locator(".hm-add").click();
+  await field.fill("https://problems.example.com/lru-cache");
+  await field.press("Enter");
+  await page.locator(".tell", { hasText: w.had }).waitFor();
+  assert.equal(cover(), before);
+
+  // 放入文件: a page in the folder holding the file, opened on the Desk; among the notes with the file's icon.
+  await page.locator(".hm > input[type=file]").setInputFiles({ name: "第五讲 讲义.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\n%%EOF\n") });
+  await desk.at(`${desk.thing}/p/第五讲 讲义`);
+  assert.ok(existsSync(join(desk.dataDir, "Notes", desk.folder, "第五讲 讲义.md")), "a page in the folder");
+  await desk.toHome();
+  assert.equal((await desk.notes())[0], "第五讲 讲义");
+  assert.equal(await desk.noteItem("第五讲 讲义").locator(".hm-ic[data-own]").count(), 0, "drawn with the file's icon, not a page's");
+  // Two files dropped on the Home: two pages, and how many is said.
+  await page.locator(".hm").evaluate((home) => {
+    const transfer = new DataTransfer();
+    transfer.items.add(new File(["a,b\n1,2\n"], "成绩.csv", { type: "text/csv" }));
+    transfer.items.add(new File([new Uint8Array([137, 80, 78, 71])], "白板.png", { type: "image/png" }));
+    home.dispatchEvent(new DragEvent("dragover", { dataTransfer: transfer, bubbles: true, cancelable: true }));
+    home.dispatchEvent(new DragEvent("drop", { dataTransfer: transfer, bubbles: true, cancelable: true }));
+  });
+  await page.locator(".tell", { hasText: w.dropped(2) }).waitFor();
+  await until(async () => { const names = await desk.notes(); return names.includes("成绩") && names.includes("白板"); }, "both among the notes");
+  assert.deepEqual(await untidy(page), TIDY, "the Home with files");
+  await desk.shot("7-added");
+
+  // A folder with no cover yet: its first link makes one.
+  const bare = (await desk.op("goal.create", { name: "读论文", template: "blank" })).id;
+  const bareCover = join(desk.dataDir, "Notes", w.root, "读论文", `${w.bench}.md`);
+  await page.goto(`${desk.base}/#p=goal.home&item=${bare}`);
+  // (Loaded afresh: the open page's list of things does not have the one just made through the API.)
+  await page.reload();
+  await block("links").locator(".hm-empty button").click();
+  await block("links").locator(".hm-addlink input").fill("arxiv.example.org/abs/1");
+  await block("links").locator(".hm-addlink input").press("Enter");
+  await until(() => existsSync(bareCover) && readFileSync(bareCover, "utf8").includes("arxiv.example.org/abs/1"), "a cover made, the link in it");
+  await block("links").locator(".hm-tile").first().waitFor();
   assert.deepEqual(desk.broke, []);
 });

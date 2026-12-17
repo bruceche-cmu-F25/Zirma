@@ -3,7 +3,8 @@
  *
  * - 「上次做到这里」: the one or two things the Desk was left with, side by side as they stood, the whole band one button
  *   back to it with 「接着做」 at its end; only once the Desk has been used (§3.2);
- * - 「笔记」: the folder's pages, newest first;
+ * - 「笔记」: the folder's pages, newest first, the files put in it among them (a PDF, a picture, any file: a page that
+ *   holds it, drawn with the file's icon); 新建 makes a page, 放入文件 or files dropped on the Home put them in;
  * - 「链接」: the thing's web pages, as tiles, known by their icon;
  * - 「对话」: the conversations the Desk has had, then those about the thing as a whole, newest first.
  *
@@ -14,7 +15,8 @@
  *
  * Nothing here is kept or asked of a model: 「上次做到这里」 reads what is out on the Desk as this device keeps it
  * (onDesk.ts), the rest is what the notes, the cover's links and the conversations already hold. */
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useRef, useState, type DragEvent, type FormEvent, type ReactNode } from "react";
+import type { IconName } from "../../shell/icons.tsx";
 import type { GoalSummary } from "@zirma/module-goals/types";
 import type { NotePage } from "@zirma/module-notes/types";
 import { t, type Key } from "../../i18n/index.ts";
@@ -34,7 +36,7 @@ export interface HomeLink { url: string; name: string }
 /** One of its conversations: its id, its name, and when it last spoke (ms; 0 when not known). */
 export interface HomeTalk { id: string; title: string; at: number }
 
-export function Home({ thing, line, problem, desk, titles, talkName, status, lead, onResume, notes, links, talks, onPage, onBeside, onLink, onTalk, onNewPage, onAddLink, onNewTalk }: {
+export function Home({ thing, line, problem, desk, titles, talkName, status, lead, onResume, notes, links, talks, onPage, onBeside, onLink, onTalk, onNewPage, onFiles, onAddLink, onNewTalk }: {
   thing: GoalSummary;
   /** What the thing is for: the user's sentence; empty while they have not written one. */
   line: string;
@@ -63,8 +65,11 @@ export function Home({ thing, line, problem, desk, titles, talkName, status, lea
   onLink(url: string): void;
   onTalk(id: string): void;
   onNewPage(): void;
-  /** Opens an address as one of the thing's web pages; absent where a web page cannot be opened in the app. */
-  onAddLink?: (url: string) => void;
+  /** Files put in the folder. */
+  onFiles(files: readonly File[]): void;
+  /** An address said for the thing's links: written into them (and saved in Links). Answers false when it is not an
+   * address. */
+  onAddLink(said: string): Promise<boolean>;
   /** Puts the cursor in the bar under the page: the next question starts a conversation. */
   onNewTalk(): void;
 }) {
@@ -72,9 +77,18 @@ export function Home({ thing, line, problem, desk, titles, talkName, status, lea
   const flip = (block: Block) => setAll((was) => ({ ...was, [block]: !was[block] }));
   const [adding, setAdding] = useState(false);
   const shown = <T,>(block: Block, list: readonly T[]) => (all[block] ? list : list.slice(0, SHOWN[block]));
-  const addLink = onAddLink && (() => setAdding(true));
+  const addLink = () => setAdding(true);
+  const pick = useRef<HTMLInputElement>(null);
+  const putFiles = () => pick.current?.click();
+  // Files dragged over the Home go into the notes, wherever they are let go.
+  const [over, setOver] = useState(false);
+  const carries = (event: DragEvent) => event.dataTransfer.types.includes("Files");
   return (
-    <div className="hm" data-k={thing.hue}>
+    <div className="hm" data-k={thing.hue} data-drop={over || undefined}
+      onDragOver={(event) => { if (!carries(event)) return; event.preventDefault(); setOver(true); }}
+      onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOver(false); }}
+      onDrop={(event) => { if (!carries(event)) return; event.preventDefault(); setOver(false); if (event.dataTransfer.files.length) onFiles([...event.dataTransfer.files]); }}>
+      <input ref={pick} type="file" multiple hidden onChange={(event) => { const files = [...(event.target.files ?? [])]; event.target.value = ""; if (files.length) onFiles(files); }} />
       {/* The folder's name while the side is folded away, where it stands on the Desk, over the page, taking no room. */}
       {lead && <div className="hm-strip">{lead}</div>}
       {status}
@@ -87,21 +101,23 @@ export function Home({ thing, line, problem, desk, titles, talkName, status, lea
           {problem}
           <Last desk={desk} at={usedAt(thing.id)} titles={titles} talkName={talkName} onResume={onResume} />
 
-          <Section block="notes" name="desk.notes" count={notes.length} all={!!all.notes} onAll={() => flip("notes")} onAdd={onNewPage} add="home.add.page">
+          <Section block="notes" name="desk.notes" count={notes.length} all={!!all.notes} onAll={() => flip("notes")} onAdd={onNewPage} add="home.add.page"
+            more={<button type="button" className="hm-add" onClick={putFiles} aria-label={t("home.add.file")} title={t("home.add.file")}><Icon name="clip" /></button>}>
             {notes.length
               ? <ul className="hm-rows">{shown("notes", notes).map((one) => (
                 <li key={one.id} className="hm-item">
                   <button type="button" className="hm-row" onClick={() => onPage(one.id)}>
-                    <span className="hm-ic" data-own=""><PageGlyph name={one.icon} size={17} /></span><span className="hm-name">{one.title}</span><When at={one.mtime} />
+                    {fileIcon(one) ? <span className="hm-ic"><Icon name={fileIcon(one)!} /></span> : <span className="hm-ic" data-own=""><PageGlyph name={one.icon} size={17} /></span>}
+                    <span className="hm-name">{one.title}</span><When at={one.mtime} />
                   </button>
                   {onBeside && !onDesk(desk, one.id) && <button type="button" className="hm-beside" onClick={() => onBeside(one.id)} aria-label={t("desk.beside")} title={t("desk.beside")}><Icon name="panel" /></button>}
                 </li>
               ))}</ul>
-              : <Empty none="home.none.notes" verb="home.new" onAdd={onNewPage} />}
+              : <Empty none="home.none.notes" verb="home.new" onAdd={onNewPage} more={<button type="button" onClick={putFiles}><Icon name="clip" />{t("home.putFile")}</button>} />}
           </Section>
 
           <Section block="links" name="desk.links" count={links.length} all={!!all.links} onAll={() => flip("links")} onAdd={addLink} add="home.add.link">
-            {adding && onAddLink && <AddLink onAdd={(url) => { setAdding(false); onAddLink(url); }} onCancel={() => setAdding(false)} />}
+            {adding && <AddLink onAdd={async (said) => { const ok = await onAddLink(said); if (ok) setAdding(false); return ok; }} onCancel={() => setAdding(false)} />}
             {links.length
               ? <ul className="hm-tiles">{shown("links", links).map((one) => (
                 <li key={one.url}><button type="button" className="hm-tile" title={one.url} onClick={() => onLink(one.url)}>
@@ -129,15 +145,17 @@ export function Home({ thing, line, problem, desk, titles, talkName, status, lea
 /** The page is out on the Desk already. */
 const onDesk = (desk: OnDesk, page: string) => desk.main?.page === page || desk.beside?.page === page;
 
-/** A block: its name, a + by it, 「全部 N」 while there are more than show, then what it holds. */
-function Section({ block, name, count, all, onAll, onAdd, add, children }: {
-  block: Block; name: Key; count: number; all: boolean; onAll(): void; onAdd: (() => void) | undefined; add: Key; children: ReactNode;
+/** A block: its name, a + by it (and what else adds there: `more`), 「全部 N」 while there are more than show, then what
+ * it holds. */
+function Section({ block, name, count, all, onAll, onAdd, add, more, children }: {
+  block: Block; name: Key; count: number; all: boolean; onAll(): void; onAdd: (() => void) | undefined; add: Key; more?: ReactNode; children: ReactNode;
 }) {
   return (
     <section className="hm-block" data-block={block} aria-label={t(name)}>
       <div className="hm-block-h">
         <h2>{t(name)}</h2>
         {onAdd && count > 0 && <button type="button" className="hm-add" onClick={onAdd} aria-label={t(add)} title={t(add)}><Icon name="plus" /></button>}
+        {count > 0 && more}
         {count > SHOWN[block] && <button type="button" className="hm-all" onClick={onAll} aria-expanded={all}>{all ? t("home.fewer") : <>{t("home.all", { n: count })}<Icon name="forward" /></>}</button>}
       </div>
       {children}
@@ -145,9 +163,17 @@ function Section({ block, name, count, all, onAll, onAdd, add, children }: {
   );
 }
 
-/** An empty block: that there is nothing yet, and the one way to put something in. */
-function Empty({ none, verb, onAdd }: { none: Key; verb: Key; onAdd: (() => void) | undefined }) {
-  return <p className="hm-empty">{t(none)}{onAdd && <button type="button" onClick={onAdd}><Icon name="plus" />{t(verb)}</button>}</p>;
+/** An empty block: that there is nothing yet, and the ways to put something in. */
+function Empty({ none, verb, onAdd, more }: { none: Key; verb: Key; onAdd: (() => void) | undefined; more?: ReactNode }) {
+  return <p className="hm-empty">{t(none)}{onAdd && <button type="button" onClick={onAdd}><Icon name="plus" />{t(verb)}</button>}{more}</p>;
+}
+
+/** A page that is a file put in (its words are only the file's name, as a dropped file's page is), by the file's
+ * icon; null for a page of words. */
+const MATERIAL: Record<string, IconName> = { pdf: "page", image: "image", video: "video", audio: "mic" };
+function fileIcon(page: NotePage): IconName | null {
+  if (!/^[^\n/\\]{1,200}\.(?!md$|markdown$)[a-z0-9]{1,8}$/i.test(page.first.trim())) return null;
+  return MATERIAL[page.materials?.[0] ?? ""] ?? "clip";
 }
 
 function When({ at }: { at: number }) {
@@ -156,21 +182,28 @@ function When({ at }: { at: number }) {
   return <small className="hm-when">{when.day === "today" ? t("home.today", { at: when.at }) : when.at}</small>;
 }
 
-/** An address typed or pasted for the links: Enter opens it; Escape, or leaving it empty, puts the field away. */
-function AddLink({ onAdd, onCancel }: { onAdd(url: string): void; onCancel(): void }) {
-  const [url, setUrl] = useState("");
-  const submit = (event: FormEvent) => {
+/** An address typed or pasted for the links: Enter writes it into them; Escape, or leaving it empty, puts the field
+ * away. Words that are no address say so under it, and the field stays. */
+function AddLink({ onAdd, onCancel }: { onAdd(said: string): Promise<boolean>; onCancel(): void }) {
+  const [said, setSaid] = useState("");
+  const [wrong, setWrong] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const submit = async (event: FormEvent) => {
     event.preventDefault();
-    const said = url.trim();
-    if (!said) { onCancel(); return; }
-    onAdd(/^[a-z][a-z0-9+.-]*:\/\//i.test(said) ? said : `https://${said}`);
+    if (busy) return;
+    if (!said.trim()) { onCancel(); return; }
+    setBusy(true);
+    try { setWrong(!(await onAdd(said.trim()))); } finally { setBusy(false); }
   };
   return (
-    <form className="hm-addlink" onSubmit={submit}>
-      <Icon name="globe" />
-      <input autoFocus value={url} onChange={(event) => setUrl(event.target.value)} placeholder={t("home.addLink.hint")} aria-label={t("home.add.link")}
-        onKeyDown={(event) => { if (event.key === "Escape") onCancel(); }} onBlur={() => { if (!url.trim()) onCancel(); }} />
-    </form>
+    <>
+      <form className="hm-addlink" onSubmit={(event) => void submit(event)} aria-busy={busy || undefined}>
+        <Icon name="globe" />
+        <input autoFocus value={said} onChange={(event) => { setSaid(event.target.value); setWrong(false); }} placeholder={t("home.addLink.hint")} aria-label={t("home.add.link")}
+          aria-invalid={wrong || undefined} onKeyDown={(event) => { if (event.key === "Escape") onCancel(); }} onBlur={() => { if (!said.trim()) onCancel(); }} />
+      </form>
+      {wrong && <p className="problem hm-wrong" role="alert">{t("bench.links.notAddress")}</p>}
+    </>
   );
 }
 

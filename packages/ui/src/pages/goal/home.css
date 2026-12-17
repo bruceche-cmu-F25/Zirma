@@ -101,3 +101,6 @@
 @media (hover: none) { .hm-beside { display: none; } }
 @media (hover: hover) { .hm-beside:hover { background: var(--line-soft); color: var(--ink); } }
 .hm-head + .read-failed { margin-top: 18px; }
+.hm-wrong { margin: -2px 0 8px 2px; font-size: .8125rem; }
+/* Files carried over the Home: the notes, where they go, say so. */
+.hm[data-drop] .hm-block[data-block=notes] { border-radius: 12px; box-shadow: 0 0 0 2px var(--k-line); }

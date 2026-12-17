@@ -16,6 +16,7 @@
  * is changing that page: `arrangeBench` says what the page's blocks become. A component taken off that holds rows of
  * its own (links) stays in the page with `hidden: yes`, so put back it has everything in it. Nothing here draws. */
 import type { Block } from "./model.ts";
+import { parsePage } from "./parse.ts";
 
 export const WIDGET_LANG = "zirma";
 
@@ -360,4 +361,43 @@ export function asLinks(widget: Widget): Widget {
     return link ? { t: "row", text: writeLink(link) } : line;
   });
   return readWidget(writeWidget({ lines })) ?? widget;
+}
+
+/** A cover page's text with one more link at the end of its links (its first `links` block, a `doors` block written as
+ * links first: `asLinks`), or a new `links` block after everything when it has none. Every other character of the page
+ * stays as it was. Null when a link to the same address is there already: `same` says whether two addresses are one. */
+export function withLink(text: string, link: DeskLink, same: (a: string, b: string) => boolean = (a, b) => a === b): string | null {
+  const bom = text.startsWith("\uFEFF") ? "\uFEFF" : "";
+  const body = text.slice(bom.length);
+  const eol = body.includes("\r\n") ? "\r\n" : "\n";
+  const row = writeLink(link);
+  for (const source of parsePage(body).blocks) {
+    const widget = widgetOf(source.block);
+    if (!widget || kindNow(widget.kind) !== "links") continue;
+    const to = link.to;
+    if (to.kind === "web" && linksOf(widget).some((one) => one.link.to.kind === "web" && same(one.link.to.url, to.url))) return null;
+    const next = asLinks(widget);
+    const block = `\`\`\`${WIDGET_LANG}${eol}${writeWidget(withRows(next, [...rowsOf(next), row])).split("\n").join(eol)}${eol}\`\`\``;
+    return bom + body.slice(0, source.start) + block + body.slice(source.end);
+  }
+  const end = body.replace(/\s+$/, "");
+  return `${bom}${end}${end ? `${eol}${eol}` : ""}\`\`\`${WIDGET_LANG}${eol}${newWidget("links", { rows: [row] })}${eol}\`\`\`${eol}`;
+}
+
+/** A cover page's text with the link to this address taken off its links (the first such row), every other character
+ * as it was; null when no row of its links leads there. What takes back `withLink`. */
+export function withoutLink(text: string, url: string, same: (a: string, b: string) => boolean = (a, b) => a === b): string | null {
+  const bom = text.startsWith("﻿") ? "﻿" : "";
+  const body = text.slice(bom.length);
+  const eol = body.includes("\r\n") ? "\r\n" : "\n";
+  for (const source of parsePage(body).blocks) {
+    const widget = widgetOf(source.block);
+    if (!widget || kindNow(widget.kind) !== "links") continue;
+    const hit = linksOf(widget).find((one) => one.link.to.kind === "web" && same(one.link.to.url, url));
+    if (!hit) continue;
+    const next = withRows(widget, rowsOf(widget).filter((_, at) => at !== hit.at));
+    const block = `\`\`\`${WIDGET_LANG}${eol}${writeWidget(next).split("\n").join(eol)}${eol}\`\`\``;
+    return bom + body.slice(0, source.start) + block + body.slice(source.end);
+  }
+  return null;
 }
