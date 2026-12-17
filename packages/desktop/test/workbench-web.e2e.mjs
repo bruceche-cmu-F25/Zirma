@@ -1,10 +1,10 @@
 /** A web page on a thing's desk (docs/design/workbench.md §16.4 网页, §16.11; dev-terminal-browser.md §5; D4; §16.17).
- * In the Mac app a link pressed on a card of the thing's overview goes on the desk, beside the work, in the app's
+ * In the Mac app a link pressed on a card of the thing's Home goes on the desk, beside the work, in the app's
  * browser pane, laid over the place the
  * sheet keeps for it, with a bar over it: back, the address, reload and 「在浏览器里打开」; in use, the ask bar at its
  * foot has its eye (§16.17 5). The middle holds one web page, beside the page: another takes its place, never a page's
  * (§16.19). Where it was browsed to is kept on the device, listed in the side's 「链接」, and the folder opens there
- * again. 「放大」 gives it the whole middle for a while; 「收起」 puts it away. The eye, opened, keeps the site in
+ * again. The desk's 「专注」 gives it the whole middle for a while; 「收起」 puts it away. The eye, opened, keeps the site in
  * the goal's file; the first time, a tip over it says so, and the pane gives up that strip. A card over the page
  * sends the pane away. Without the pane a link goes to the user's browser, and a web page kept on the desk is a card.
  * In Chinese and English, wide and narrow; no words overlap.
@@ -23,8 +23,8 @@ import { listTodos, todoModule } from "@zirma/module-todo";
 import { chrome, throwawayWorld } from "./browser.mjs";
 
 const WORDS = {
-  zh: { root: "目标", bench: "工作台", name: "面试", sentence: "三月前把常见题型过一遍", solution: "LRU 题解", cards: ["题库", "数据结构课"], see: /^点一下，让 Zirma 读 problems\.example\.com/, seeing: /^Zirma 能读 problems\.example\.com/, hint: "问这个网页…", tip: "点眼睛，让 Zirma 读这个网站", out: "在浏览器里打开", wide: "放大", narrow: "还原", links: "链接" },
-  en: { root: "Goals", bench: "Workbench", name: "Interviews", sentence: "Cover the common patterns before March", solution: "LRU write-up", cards: ["Problem bank", "Data structures course"], see: /^Press to let Zirma read problems\.example\.com/, seeing: /^Zirma can read problems\.example\.com/, hint: "Ask about this web page…", tip: "Press the eye to let Zirma read this site", out: "Open in your browser", wide: "Full width", narrow: "Back to half", links: "Links" },
+  zh: { root: "目标", bench: "工作台", name: "面试", sentence: "三月前把常见题型过一遍", solution: "LRU 题解", cards: ["题库", "数据结构课"], see: /^点一下，让 Zirma 读 problems\.example\.com/, seeing: /^Zirma 能读 problems\.example\.com/, hint: "问这个网页…", tip: "点眼睛，让 Zirma 读这个网站", out: "在浏览器里打开", wide: "只看这一页", narrow: "两页并排", links: "链接" },
+  en: { root: "Goals", bench: "Workbench", name: "Interviews", sentence: "Cover the common patterns before March", solution: "LRU write-up", cards: ["Problem bank", "Data structures course"], see: /^Press to let Zirma read problems\.example\.com/, seeing: /^Zirma can read problems\.example\.com/, hint: "Ask about this web page…", tip: "Press the eye to let Zirma read this site", out: "Open in your browser", wide: "Just this one", narrow: "Side by side", links: "Links" },
 };
 const SITES = ["https://problems.example.com/lru-cache", "https://course.example.edu/lecture-9"];
 const BROWSED = "https://problems.example.com/p/146";
@@ -136,11 +136,11 @@ async function open(t, locale, width, { height = 860, colorScheme = "light", pan
   context.on("page", (tab) => { if (tab !== page) { opened.push(tab.url()); void tab.close().catch(() => undefined); } });
   await page.goto(`${base}/#p=goal.home&item=${thing}/p/${encodeURIComponent(w.solution)}`);
   await page.locator(".dk-sheet").first().waitFor();
-  /** A link of the links card, on the thing's overview, to press: the overview reached by its row in the folder's
+  /** A link of the links card, on the thing's Home, to press: the Home reached by its row in the folder's
    * side, which is opened first where it is folded away. */
   const linksPiece = page.locator(".ov-cards .bw[data-kind=links]");
   const peekLinks = async () => {
-    if (!(await page.locator(".ov").count())) {
+    if (!(await page.locator(".hm").count())) {
       if ((await page.locator(".dk-chip").count()) && !(await page.locator(".notes[data-drawer]").count())) await page.locator(".dk-chip").click();
       await page.locator(".gl-place").first().click();
     }
@@ -157,8 +157,11 @@ async function open(t, locale, width, { height = 860, colorScheme = "light", pan
   return {
     page, base, w, thing, folder, broke, opened, link, links: linksPiece, peekLinks, file, until,
     pane: () => page.evaluate(() => window.__pane),
-    /** The names in the top bar: the main's, and the thing beside it. */
-    names: () => page.locator(".topbar .dk-name span").allTextContents(),
+    /** What the middle shows, left then right: a page by its title, a web page by its name in the side's 「链接」 (its
+     * title as last seen, the newest row being the one out). */
+    names: () => page.evaluate(() => [...document.querySelectorAll(".dk-sheet")].filter((one) => one.getClientRects().length)
+      .sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left)
+      .map((one) => (one.classList.contains("dk-web") ? document.querySelector(".nt-side .dk-side-row:not([data-talk]) .nt-name")?.textContent : one.querySelector(".nt-title")?.value) ?? null)),
     /** The side's 「链接」: the web pages opened on this desk, newest first. */
     sideLinks: () => page.locator(".nt-side .dk-side-row:not([data-talk]) .nt-name").allTextContents(),
     item: () => page.evaluate(() => new URLSearchParams(location.hash.slice(1)).get("item")),
@@ -220,7 +223,7 @@ for (const locale of ["zh", "en"]) {
   test(`a link opens beside the work in the pane, is kept where it was browsed to, and Zirma sees its site only when let (${locale})`, async (t) => {
     const desk = await open(t, locale, 1440);
     const { page, w } = desk;
-    // A link from the overview's card: on the desk beside the page being written, and in use, since it is what the
+    // A link from the Home's card: on the desk beside the page being written, and in use, since it is what the
     // user went to the desk for (§16.17 3); the pane goes to it.
     await (await desk.link(0)).click();
     await page.locator(".dk-web").waitFor();
@@ -229,7 +232,7 @@ for (const locale of ["zh", "en"]) {
     await desk.until(async () => (await desk.pane()).calls.some(([what, url]) => what === "go" && url === SITES[0]), "the pane goes to the link");
     await desk.until(async () => (await page.locator(".dk-web-at input").inputValue()) === SITES[0], "the bar says where it is");
     await hintGone(desk);
-    await desk.until(async () => (await desk.names()).includes("Page at /lru-cache"), "the top bar names it by the page's title");
+    await desk.until(async () => (await desk.names()).includes("Page at /lru-cache"), "the side names it by the page's title");
     assert.equal((await desk.names())[0], w.solution, "beside the page being written");
     // In use: the address names it, by where it was taken out, whatever it is browsed to. The ask bar is at its foot,
     // asking about it, with its eye shut: Zirma does not read a site it was not let.
@@ -314,22 +317,22 @@ for (const locale of ["zh", "en"]) {
     await page.locator(".dk-web").waitFor();
     await desk.until(async () => (await desk.pane()).calls.some(([what, url]) => what === "go" && url === BROWSED), "the pane goes where the page was browsed to");
     await laidOver(desk);
-    // 「放大」: the web page has the whole middle, the page kept out of sight, and the pane follows; again, it gives the
-    // page its half back.
+    // 「专注」 in the strip: the web page in use has the whole middle, the page kept out of sight, and the pane follows;
+    // pressed again, the two are side by side.
     await hintGone(desk);
     if (await page.locator(".dk-eye-tip").isVisible()) await page.locator(".dk-eye-tip button").click();
     const middle = await page.locator(".dk-mid").boundingBox();
-    await page.locator(".dk-web-bar").getByRole("button", { name: w.wide }).click();
+    await page.locator(".dk-strip").getByRole("button", { name: w.wide }).click();
     await page.locator(".dk-sheet[data-hidden]").waitFor({ state: "attached" });
     assert.ok(Math.abs((await page.locator(".dk-web").boundingBox()).width - middle.width) <= 2, "the whole middle");
     await laidOver(desk);
     assert.deepEqual(await untidy(page), TIDY, "the web page with the whole middle");
     await desk.shot("3-wide");
-    await page.locator(".dk-web-bar").getByRole("button", { name: w.narrow }).click();
+    await page.locator(".dk-strip").getByRole("button", { name: w.narrow }).click();
     await page.locator(".dk-sheet[data-hidden]").waitFor({ state: "detached" });
     await laidOver(desk);
-    // 「收起」 in the top bar: the web page is put away, and the pane with it; it stays in the side's 「链接」.
-    await page.locator(".topbar .dk-off").click();
+    // 「收起」 in the strip: the web page is put away, and the pane with it; it stays in the side's 「链接」.
+    await page.locator(".dk-strip .dk-off").click();
     await desk.until(async () => !(await desk.pane()).shown && !(await page.locator(".dk-web").count()), "put away, the pane goes");
     assert.equal((await desk.sideLinks()).length, 2);
     assert.deepEqual(desk.broke, []);
@@ -343,7 +346,7 @@ for (const [locale, width, colorScheme] of [["zh", 1000, "light"], ["en", 880, "
     await (await desk.link(0)).click();
     await page.locator(".dk-web").waitFor();
     await desk.until(async () => (await page.locator(".dk-web-at input").inputValue()) === SITES[0], "loaded");
-    // Pressed on the overview, the web page is to be seen on the desk, and no drawer is open over it.
+    // Pressed on the Home, the web page is to be seen on the desk, and no drawer is open over it.
     assert.equal(await page.locator(".notes[data-drawer]").count(), 0, "no drawer over the web page");
     // Opened again over the web page, the drawer sends the pane away (it would lie over the drawer), and folded it
     // brings it back.
@@ -357,7 +360,7 @@ for (const [locale, width, colorScheme] of [["zh", 1000, "light"], ["en", 880, "
     await page.waitForTimeout(400);
     assert.deepEqual(await untidy(page), TIDY);
     await hintGone(desk);
-    // Opened from the overview, the web page is in use, its eye's tip up the first time: closed, the pane has its
+    // Opened from the Home, the web page is in use, its eye's tip up the first time: closed, the pane has its
     // whole place.
     if (await page.locator(".dk-eye-tip").isVisible()) await page.locator(".dk-eye-tip button").click();
     const visible = await page.locator(".dk-web").isVisible();
@@ -381,7 +384,7 @@ test("without the Mac app's pane a link goes to the user's browser, and a web pa
   await desk.shot("card");
   await (await desk.link(0)).click();
   await desk.until(async () => desk.opened.length === 1, "the link opens a tab of the user's browser");
-  assert.equal(await page.locator(".ov").count(), 1, "the overview stays");
+  assert.equal(await page.locator(".hm").count(), 1, "the Home stays");
   await page.locator(".gl-place").nth(1).click();
   await page.locator(".dk-web-card").waitFor();
   assert.equal(await page.locator(".dk-web").count(), 1, "and nothing more is on the desk");

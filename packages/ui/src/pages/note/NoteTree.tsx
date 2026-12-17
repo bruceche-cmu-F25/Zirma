@@ -218,12 +218,12 @@ export function NotesSide({ pages, yours, kept, at, open, marked, fresh, deleted
           <button type="button" className="nt-node-main" onClick={make}><Icon name="plus" />
             <span className="nt-name">{t("notes.findNew", { title: find.trim() })}</span></button></div>}
       </div> : <>
-        {/* On a desk the rows for the folder's overview and its desk stand under the search (`scope.under`, workbench.md
-            §16.17), so the side has none here; in a folder with no desk (a phone) this row opens its cover, the
-            overview's cards. */}
+        {/* Inside a folder the rows for its Home and its Desk stand under the search (`scope.under`, desk.md v0.3
+            §14), so the side has none here; in a folder with no desk (a phone) this row opens its cover, the
+            Home's cards. */}
         {!desk && <div className="nt-node" data-current={!at || undefined}>
           <span className="nt-tw-space" />
-          <button type="button" className="nt-node-main" onClick={() => onOpen(null)}><Icon name={scope ? "gauge" : "clock"} /><span className="nt-name">{t(scope ? "ov.place.over" : "notes.recent")}</span></button>
+          <button type="button" className="nt-node-main" onClick={() => onOpen(null)}><Icon name={scope ? "home" : "clock"} /><span className="nt-name">{t(scope ? "thing.home" : "notes.recent")}</span></button>
         </div>}
         {onLinks && <div className="nt-node">
           <span className="nt-tw-space" />

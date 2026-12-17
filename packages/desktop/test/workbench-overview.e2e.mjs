@@ -1,11 +1,12 @@
-/** A thing's overview (docs/design/workbench.md §16.17; V1): what opening its folder shows first. A plain page of the
- * app, no tabs: the thing's mark, name and what it is for; 「接着」, what its desk was left with and the way back to
- * it, across the whole row; no days counted down to its deadline and no progress card (desk.md v0.3 §13); and the
- * components of its workbench page as cards in rows of three, two, one, by the overview's width: to-dos and links show their first four rows, the quick note one line under
- * the last thing noted. The side has a row for the overview and one for the desk; a page pressed there goes on the
- * desk. Links: one is saved by its address (it is saved in Links too), picked from what Links holds, kept at the top,
- * and taken off this desk (Links keeps it); opening one marks it seen in Links. A `doors` block of before is read as
- * links with its file unchanged. 「摆桌子」, at the overview's top right, arranges the cards where they are.
+/** A thing's Home (docs/design/desk.md v0.3 §2, §3, §14): what opening its folder shows first. A plain page of the
+ * app, no tabs, no picture: the thing's name and what it is for; 「上次打开」, one line saying what its Desk was left
+ * with and 「接着做」, only once the Desk has been used; no days counted down to its deadline and no progress card
+ * (§13); and, in this first step, the components of its cover page as cards in rows of three, two, one, by the Home's
+ * width: to-dos and links show their first four rows, the quick note one line under the last thing noted. The side has
+ * a row for the Home and one for the Desk; a page pressed there goes on the Desk. Links: one is saved by its address
+ * (it is saved in Links too), picked from what Links holds, kept at the top, and taken off this desk (Links keeps it);
+ * opening one marks it seen in Links. A `doors` block of before is read as links with its file unchanged. 「摆桌子」,
+ * at the Home's top right, arranges the cards where they are.
  * In Chinese and English, light and dark; no words overlap.
  * A real home node on a throwaway world; nothing asks a model, and no site is reached.
  * Run with Chrome installed and ZIRMA_UI_DIR pointing at a Vite build. */
@@ -26,7 +27,7 @@ const WORDS = {
     todos: ["做 146 题：LRU 缓存", "复习链表的增删", "看第 9 讲的后半段", "整理这周的错题", "把题解发给同学看", "约一次模拟面试"], who: "陈同学",
     links: ["题库", "数据结构课", "LRU 的几种写法", "链表常见题型", "面经汇总", "哈希表讲义"],
     cards: "卡片", todosName: "清单", linksName: "链接", noteName: "速记", more: (n) => `还有 ${n} 件`, moreLinks: (n) => `还有 ${n} 条`, fewer: "收起",
-    over: "概览", desk: "工作台", nextNone: "工作台上还空着", go: "接着做", back: "上一页",
+    over: "主页", desk: "桌面", go: "接着做", back: "上一页",
     left: (n) => `还有 ${n} 天`, saved: "存下了，链接里也有", had: "已经在这张桌上", off: "从这张桌上拿掉了，链接里还在", putN: (n) => `放上了 ${n} 条`,
     arrange: "摆桌子", done: "摆好了", noLinks: "还没有链接", seen: "看过", unread: "没看", pinned: "钉住的", notAddress: "这不是网址", page: "页", spreadNone: "从侧栏点一页放上来",
     extra: "系统设计入门", beside: "放在旁边", door: "常去的题库", added: "整理这周的面经", other: "跑步",
@@ -36,7 +37,7 @@ const WORDS = {
     todos: ["Do problem 146: LRU cache", "Review linked list inserts and deletes", "Watch the second half of lecture 9", "Sort out this week's mistakes", "Send the write-up to a classmate", "Book a mock interview"], who: "A classmate",
     links: ["Problem bank", "Data structures course", "Ways to write an LRU", "Common linked list problems", "Interview notes, collected", "Hash table handout"],
     cards: "Cards", todosName: "To-dos", linksName: "Links", noteName: "Quick note", more: (n) => `${n} more`, moreLinks: (n) => `${n} more`, fewer: "Fewer",
-    over: "Overview", desk: "Workbench", nextNone: "The workbench is empty", go: "Carry on", back: "Previous page",
+    over: "Home", desk: "Desk", go: "Continue", back: "Previous page",
     left: (n) => `${n} d left`, saved: "Saved, in Links too", had: "Already on this desk", off: "Taken off this desk; still in Links", putN: (n) => `${n} put on`,
     arrange: "Arrange", done: "Done", noLinks: "No links yet", seen: "Seen", unread: "Unread", pinned: "Pinned", notAddress: "That is not a web address", page: "Page", spreadNone: "Pick a page in the side to put it here",
     extra: "A primer on system design", beside: "Put beside", door: "The problem bank I use", added: "Write up this week's interviews", other: "Running",
@@ -185,10 +186,10 @@ async function open(t, locale, width, { height = 860, colorScheme = "light", cov
       while (JSON.stringify(await middle()) !== JSON.stringify(titles) && Date.now() < until) await page.waitForTimeout(40);
       assert.deepEqual(await middle(), titles, message);
     },
-    /** Where the overview's first row ( 「接着」 and how far along) and the cover's cards are. */
+    /** Where the Home's head (as wide as its column) and the cover's cards are. */
     boxes: () => page.evaluate(() => {
       const box = (el) => el?.getBoundingClientRect().toJSON() ?? null;
-      return { next: box(document.querySelector(".ov-next")), cards: [...document.querySelectorAll(".ov-cards .nt-doc > .nt-widget")].map(box) };
+      return { next: box(document.querySelector(".hm-head")), cards: [...document.querySelectorAll(".ov-cards .nt-doc > .nt-widget")].map(box) };
     }),
     /** The side's rows to the thing's two places: their words, whether each is lit, and anything after the words (the
      * desk's says nothing of how many: §16.19). */
@@ -242,7 +243,7 @@ if (process.env.LOOK) {
       await page.locator(".dk-sheet .nt-doc").waitFor();
       await check("5-desk");
       await page.goto(`${desk.base}/#p=goal.home&item=${desk.thing}`);
-      await page.locator(".ov-next .ov-go").waitFor();
+      await page.locator(".hm-last .hm-go").waitFor();
       await check("6-next");
       console.log(`broke ${locale} ${width}: ${JSON.stringify(desk.broke)}`);
     });
@@ -250,25 +251,25 @@ if (process.env.LOOK) {
 }
 
 for (const locale of ["zh", "en"]) {
-  test(`The overview (${locale}, 1440px): opening the folder shows it, no tabs; where the thing stands, then the cards in rows of three; a page from the side goes on the desk, and 「接着」 leads back to it`, async (t) => {
+  test(`The Home (${locale}, 1440px): opening the folder shows it, no tabs, no picture; the name, then the cards in rows of three; a page from the side goes on the Desk, and 「接着做」 leads back to it`, async (t) => {
     const desk = await open(t, locale, 1440);
     const { page, w, col, piece } = desk;
-    // From the folders: a folder opens on its overview, the thing's id alone.
+    // From the folders: a folder opens on its Home, the thing's id alone.
     await page.goto(`${desk.base}/#p=goal.home`);
     await page.locator(`.gl-folder[data-id="${desk.thing}"]`).click();
     await desk.at(desk.thing);
     await piece("todos").locator(".bw-todo").first().waitFor();
     await piece("links").locator(".bw-link").first().waitFor();
 
-    // A plain page: no tabs in the top bar, not in the folder's colour. Its head: the name with nothing before it,
-    // what the thing is for, and no days counted down to its deadline though it has one.
+    // A plain page: no tabs in the top bar, not in the folder's colour, no picture. Its head: the name with nothing
+    // before it, what the thing is for, and no days counted down to its deadline though it has one.
     assert.equal(await page.locator(".topbar .dk-name").count(), 0);
     assert.equal(await page.locator("main.page[data-held]").count(), 0);
-    assert.equal(await page.locator(".ov-head > :first-child").getAttribute("class"), "ov-title");
-    assert.equal(await page.locator(".ov-title h1").textContent(), w.name);
-    assert.ok((await page.locator(".ov-title p").textContent()).includes(w.sentence));
-    assert.equal(await page.locator(".ov-left").count(), 0);
-    assert.ok(!(await page.locator(".ov-head").textContent()).includes(w.left(DAYS_LEFT)));
+    assert.equal(await page.locator(".hm-head > :first-child").getAttribute("class"), "hm-title");
+    assert.equal(await page.locator(".hm-title h1").textContent(), w.name);
+    assert.ok((await page.locator(".hm-title p").textContent()).includes(w.sentence));
+    assert.equal(await page.locator(".hm img, .hm svg image, .hm-lead").count(), 0);
+    assert.ok(!(await page.locator(".hm-head").textContent()).includes(w.left(DAYS_LEFT)));
     // The side: whose folder it is, a small folder and its name; the search and 新建, and under them its two places,
     // the overview lit; nothing of the cards in it.
     assert.deepEqual(await page.locator(".gl-fname > *").evaluateAll((all) => all.map((one) => one.localName)), ["svg", "b"]);
@@ -276,11 +277,10 @@ for (const locale of ["zh", "en"]) {
     assert.deepEqual(await desk.places(), [[w.over, true, ""], [w.desk, false, ""]]);
     assert.equal(await page.locator(".nt-side .bw").count(), 0);
     assert.equal(await page.locator(".nt-side [role=treeitem] > .nt-node[data-current]").count(), 0, "no page is in use on the overview");
-    // 「接着」 with nothing done on the desk yet; no card of how far along, though two were finished this week.
-    assert.equal(await page.locator(".ov-next .ov-next-at").textContent(), w.nextNone);
-    assert.equal(await page.locator(".ov-progress").count(), 0);
-    // The cards: the cover's components, in its order, three to a row, as tall as the tallest in the row; 「接着」
-    // takes the whole first row.
+    // Nothing done on the Desk yet: no 「上次打开」, and no card of how far along, though two were finished this week.
+    assert.equal(await page.locator(".hm-last, .ov-progress").count(), 0);
+    // The cards: the cover's components, in its order, three to a row across the column, as tall as the tallest in
+    // the row.
     assert.deepEqual(await col.locator(".nt-doc > .nt-widget .bw-name").allTextContents(), [w.todosName, w.linksName, w.noteName]);
     assert.equal(await col.getAttribute("aria-label"), w.cards);
     const laid = await desk.boxes();
@@ -312,36 +312,36 @@ for (const locale of ["zh", "en"]) {
     for (let n = 0; n < 50 && !ticked(); n++) await page.waitForTimeout(100);
     assert.equal(listTodos(desk.home.world, { includeDone: true }).find((todo) => todo.title === w.todos[0]).done, true);
 
-    // A page pressed in the side goes on the desk as its main: its name in the top bar, the desk lit in the side, the
-    // page lit.
+    // A page pressed in the side goes on the Desk as its main: the Desk lit in the side, the page lit; the top bar stays
+    // the app's own.
     await desk.treeRow(w.solution).click();
     await desk.at(`${desk.thing}/p/${w.solution}`);
     await desk.shows([w.solution], "the page on the desk");
-    assert.equal(await page.locator(".ov").count(), 0);
-    assert.equal(await page.locator(".topbar .dk-name").count(), 1);
+    assert.equal(await page.locator(".hm").count(), 0);
+    assert.equal(await page.locator(".topbar .dk-name").count(), 0);
     assert.deepEqual(await desk.places(), [[w.over, false, ""], [w.desk, true, ""]]);
     assert.deepEqual(await page.locator(".nt-side [role=treeitem] > .nt-node[data-current] .nt-name").allTextContents(), [w.solution]);
     await desk.beside(w.material);
     await desk.shows([w.solution, w.material], "two side by side");
 
-    // Back on the overview, from its row: the desk stays as it was left; 「接着」 says so.
+    // Back on the Home, from its row: the Desk stays as it was left; 「上次打开」 says so.
     await page.locator(".gl-place").first().click();
     await desk.at(desk.thing);
-    await page.locator(".ov-next .ov-go").waitFor();
+    await page.locator(".hm-last .hm-go").waitFor();
     assert.deepEqual(await desk.places(), [[w.over, true, ""], [w.desk, false, ""]]);
-    assert.equal(await page.locator(".ov-next .ov-next-at").textContent(), w.solution);
-    assert.ok((await page.locator(".ov-next .ov-next-meta").textContent()).includes(w.material), "what stands beside it");
-    assert.equal((await page.locator(".ov-next .ov-go").textContent()).trim(), w.go);
+    assert.equal(await page.locator(".hm-last-at b").textContent(), w.solution);
+    assert.ok((await page.locator(".hm-last-at small").textContent()).includes(w.material), "what stands beside it");
+    assert.equal((await page.locator(".hm-last .hm-go").textContent()).trim(), w.go);
     assert.equal(await page.locator(".topbar .dk-name").count(), 0);
     assert.deepEqual(await untidy(page), TIDY, "the overview with a desk to go back to");
     await desk.shot("2-next");
     // 「接着做」: the desk as it was left.
-    await page.locator(".ov-next .ov-go").click();
+    await page.locator(".hm-last .hm-go").click();
     await desk.at(`${desk.thing}/p/${w.solution}`);
     await desk.shows([w.solution, w.material], "as it was left");
-    // The side's row to the desk does the same; a page already in use, pressed from the overview, goes to the desk too.
+    // A page already in use, pressed in the side from the Home, goes to the Desk too, as it was.
     await page.locator(".gl-place").first().click();
-    await page.locator(".ov-next").waitFor();
+    await page.locator(".hm-last").waitFor();
     await desk.treeRow(w.solution).click();
     await desk.shows([w.solution, w.material], "already in use: the desk, as it was");
     assert.deepEqual(desk.broke, []);
@@ -429,26 +429,26 @@ for (const locale of ["zh", "en"]) {
     await page.waitForFunction((title) => [...document.querySelectorAll(".ov-cards .bw-link")].find((one) => one.textContent.includes(title))?.querySelector(".bw-dot")?.dataset.s === "seen", w.links[4]);
     assert.equal(await link.locator(".bw-dot").getAttribute("aria-label"), w.seen);
     assert.equal(desk.opened.length, 1, "it opened in a tab of its own");
-    assert.equal(await page.locator(".ov").count(), 1, "and the overview is still there");
+    assert.equal(await page.locator(".hm").count(), 1, "and the Home is still there");
     assert.deepEqual(desk.broke, []);
   });
 
-  test(`The overview (${locale}, narrow): two cards to a row, then one; 「摆桌子」 at its top right arranges the cards where they are`, async (t) => {
+  test(`The Home (${locale}, narrow): two cards to a row, then one; 「摆桌子」 at its top right arranges the cards where they are`, async (t) => {
     const desk = await open(t, locale, 760, { colorScheme: locale === "zh" ? "dark" : "light" });
     const { page, w, col, piece } = desk;
     await page.goto(`${desk.base}/#p=goal.home&item=${desk.thing}`);
     await piece("todos").locator(".bw-todo").first().waitFor();
 
-    // Under 900px the side starts folded, and the overview has no name before tabs: its name is on the page.
-    assert.equal(await page.locator(".dk-chip").count(), 0);
-    // Two to a row: 「接着」 has the first row; the cards two and one.
+    // Under 900px the side starts folded: the folder's name stands over the Home's, the way to its pages.
+    assert.equal(await page.locator(".hm-lead .dk-chip b").textContent(), w.name);
+    // Two to a row across the column: the cards two and one.
     const two = await desk.boxes();
     assert.ok(Math.abs(two.next.width - (two.cards[0].width * 2 + 14)) <= 2, JSON.stringify(two));
     assert.deepEqual(two.cards.map((one) => Math.round(one.top)).map((top, _n, all) => top === all[0]), [true, true, false]);
     assert.deepEqual(await untidy(page), TIDY, "two to a row");
     await desk.shot("4-two");
 
-    // 「摆桌子」, at the overview's top right: the cards are arranged where they are.
+    // 「摆桌子」, at the Home's top right: the cards are arranged where they are.
     await page.locator(".ov-tools .bench-arrange").click();
     await page.locator(".bench-tray").waitFor();
     assert.deepEqual(await untidy(page), TIDY, "the cards being arranged");
@@ -460,7 +460,7 @@ for (const locale of ["zh", "en"]) {
     await page.locator(".bench-tray").waitFor({ state: "detached" });
     assert.deepEqual(await col.locator(".nt-doc > .nt-widget .bw-name").allTextContents(), [w.linksName, w.todosName, w.noteName], "in the order they were arranged into");
 
-    // One to a row on a narrower overview: the app's sidebar unfolded beside it.
+    // One to a row on a narrower Home: the app's sidebar unfolded beside it.
     await page.locator(".topbar .icon-btn[aria-pressed]").first().click();
     await page.waitForFunction(() => { const all = [...document.querySelectorAll(".ov-cards .nt-doc > .nt-widget")].map((one) => one.getBoundingClientRect().left); return all.length === 3 && new Set(all.map(Math.round)).size === 1; });
     assert.deepEqual(await untidy(page), TIDY, "one to a row");
@@ -517,8 +517,8 @@ test("A thing with no deadline shows no days either; its desk with nothing in th
   await page.goto(`${desk.base}/#p=goal.home&item=${other}`);
   await col.locator(".bw[data-kind=note]").waitFor();
   assert.deepEqual(await col.locator(".nt-doc > .nt-widget .bw-name").allTextContents(), [w.noteName]);
-  assert.deepEqual([await page.locator(".ov-progress").count(), await page.locator(".ov-left").count()], [0, 0], "no card, no days");
-  // 「接着」 has the whole row.
+  assert.equal(await page.locator(".hm-last, .ov-progress").count(), 0, "no card, no days, nothing to go back to yet");
+  // The one card is a third of the column.
   const laid = await desk.boxes();
   assert.ok(Math.abs(laid.next.width - laid.cards[0].width) > 100, JSON.stringify(laid));
   assert.deepEqual(await untidy(page), TIDY);
@@ -528,7 +528,7 @@ test("A thing with no deadline shows no days either; its desk with nothing in th
   assert.equal(await page.locator(".dk-spread-none").textContent(), w.spreadNone);
   assert.deepEqual(await desk.places(), [[w.over, false, ""], [w.desk, true, ""]]);
 
-  // The first thing's overview, with no links yet: the component says so, and its + is on its head.
+  // The first thing's Home, with no links yet: the component says so, and its + is on its head.
   await page.goto(`${desk.base}/#p=goal.home&item=${desk.thing}`);
   await desk.piece("links").locator(".bw-empty").waitFor();
   assert.equal(await desk.piece("links").locator(".bw-empty").textContent(), w.noLinks);
@@ -543,11 +543,11 @@ test("A thing with no deadline shows no days either; its desk with nothing in th
   await desk.at(`${desk.thing}/p/${w.solution}`);
   assert.deepEqual(await untidy(page), TIDY, "one page in the middle");
   await desk.shot("7-back");
-  // 「接着」 on the overview then names it, and leads back to it.
+  // 「上次打开」 on the Home then names it, and 「接着做」 leads back to it.
   await page.locator(".gl-place").first().click();
-  await page.locator(".ov-next .ov-go").waitFor();
-  assert.equal(await page.locator(".ov-next .ov-next-at").textContent(), w.solution);
-  await page.locator(".ov-next .ov-go").click();
+  await page.locator(".hm-last .hm-go").waitFor();
+  assert.equal(await page.locator(".hm-last-at b").textContent(), w.solution);
+  await page.locator(".hm-last .hm-go").click();
   await desk.shows([w.solution], "back on the desk");
   assert.deepEqual(desk.broke, []);
 });

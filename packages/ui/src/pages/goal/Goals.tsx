@@ -6,14 +6,12 @@
  * not show: a search over the things and their pages, the pages lately written in, the templates; a thing opened, the
  * sidebar goes into it.
  *
- * A folder opens on its overview (§16.17; OpenDesk.tsx, Overview.tsx): at the left its side, a row for its overview and
- * one for its desk, then its own pages; beside it where the thing stands, what its desk was left with, and the
- * components of its workbench page (the folder's cover: §4; Cover.tsx) as cards. Its desk (§16.5, §16.15) has what is
- * out as the folder's tabs in the top bar, and the work in the middle, one page or two side by side, as it was left.
- * The sheet that showed in the shut folder comes out and grows into the overview, and goes back in when the folder is
- * left. Everything in it is the notes' own page shown inside the one folder (Notes' `scope` and `part`): the same
- * tree, editor and history, nothing of them copied here. 「摆桌子」 arranges the cards by hand (§4.3), 「原文」 shows
- * the cover as the blocks it is, and any cover can be kept as a template. A phone has no desk (§16.9): there a folder is its pages and its cover
+ * A folder opens on its Home (docs/design/desk.md v0.3 §14; Inside.tsx, Home.tsx): at the left its side, a row for its
+ * Home and one for its Desk, then everything it has; beside it the thing's name, 「上次打开」 and 「接着做」, and the
+ * components of its cover page (workbench.md §4; Cover.tsx) as cards. Its Desk (Desk.tsx) has the work in the middle, one page or
+ * two side by side, as it was left; the top bar stays the app's own. Everything in it is the notes' own page shown
+ * inside the one folder (Notes' `scope` and `part`): the same tree, editor and history, nothing of them copied here.
+ * 「摆桌子」 arranges the cards by hand (workbench.md §4.3), 「原文」 shows the cover as the blocks it is, and any cover can be kept as a template. A phone has no desk (§16.9): there a folder is its pages and its cover
  * with the components in three places, one at a time, as the notes show a page on a phone.
  *
  * A thing is a folder of the notes and every page in it is the user's. Nothing here asks a model for anything; the
@@ -45,7 +43,7 @@ import "../note/notes.css";
 import "./goals.css";
 import { useReorder, type Reorder } from "./reorder.ts";
 import { Cover, CoverCards } from "./Cover.tsx";
-import { OpenDesk } from "./OpenDesk.tsx";
+import { Inside } from "./Inside.tsx";
 import type { DeskTalk } from "./TalkSheet.tsx";
 import { ShelfSide } from "./ShelfSide.tsx";
 import { shapeOf, TemplatesCard, useSetTemplates } from "./TemplatesCard.tsx";
@@ -476,7 +474,7 @@ function Folder({ id, where, listed, notes, things, templates, side, bar, go, ph
       {phone
         ? <Notes snapshot={notes} item={where.page ? `${shown.folder}/${where.page}` : null} go={within} side={side} covers={covers}
           scope={{ root: shown.folder, name: shown.name, head, home: cover }} {...forNotes} />
-        : <OpenDesk thing={shown} sentence={line} where={where} notes={notes} covers={covers} hidden={things.hidden} side={side} bar={bar} go={go} head={head} forNotes={forNotes} talk={talk} conversations={conversations}
+        : <Inside thing={shown} sentence={line} where={where} notes={notes} covers={covers} hidden={things.hidden} side={side} bar={bar} go={go} head={head} forNotes={forNotes} talk={talk} conversations={conversations}
           reads={goal?.reads ?? null} setReads={setReads}
           cards={(hands) => <CoverCards key={id} goal={goal} readFailed={readFailed} reload={reload} templates={templates} mtime={coverAt} linked={linked} tools={tools} {...hands} />} />}
       {card && goal && (

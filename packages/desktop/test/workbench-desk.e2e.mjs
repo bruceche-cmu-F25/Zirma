@@ -1,9 +1,10 @@
-/** A thing's desk (docs/design/workbench.md §16.5, §16.11; §16.17, V1: its own address, `<id>/d`; §16.19, 一主一旁).
- * A page from the side is the main; 「放在旁边」 puts another beside it, and both can be written in; the top bar names
- * the two, the one in use in ink, and the side lights the main and says 「旁边」 on the page beside it. A link in the
- * main opens beside it; each page remembers what stood beside it, which comes back with it; ‹ › go back through what
- * the middle showed; 「收起」 puts away what is beside. A question is a conversation beside the page it was asked under,
- * listed in the side's 「对话」 once had. No folder colour on the desk (§16.17). The thing in use is the page's address,
+/** A thing's Desk (docs/design/desk.md v0.3 §6, §14; its own address, `<id>/d`). A page from the side is the main;
+ * 「放在旁边」 puts another beside it, and both can be written in; the side lights the main and says 「旁边」 on the
+ * page beside it; the top bar is the app's own. A question borrows the place beside the page it was asked under, which
+ * stays where it stood; 「收起」 gives back what was there. 「对调」 changes sides, 「专注」 shows the one in use alone,
+ * its name and the other's in the strip to turn to. A link in the main opens beside it; a page picked in the side takes
+ * the place of the one in use and the other stays; ‹ › go back through what the middle showed; 「收起」 puts away what
+ * is beside. A conversation had is listed in the side's 「对话」. No folder colour on the desk. The thing in use is the page's address,
  * so a question from the bar is about that one. The desk is as it was left when the folder opens again. The seam
  * between two is dragged to share the width (§16.16). A narrow window folds the side away, and a desk too narrow for
  * two shows the one in use. A phone has no desk. In Chinese and English; no words overlap.
@@ -19,8 +20,8 @@ import { listTodos, todoModule } from "@zirma/module-todo";
 import { chrome, throwawayWorld } from "./browser.mjs";
 
 const WORDS = {
-  zh: { root: "目标", bench: "工作台", plan: "计划", name: "面试", sentence: "三月前把常见题型过一遍", solution: "LRU 题解", material: "缓存淘汰的几种做法", outside: "读书笔记", typed: "先写最简单的版本。", ask: "这一页还差什么？", reply: "还差一个例子。", all: "全部", beside: "放在旁边", none: "中间还空着", by: "旁边", talks: "对话", back: "上一页", next: "下一页" },
-  en: { root: "Goals", bench: "Workbench", plan: "Plan", name: "Interviews", sentence: "Cover the common patterns before March", solution: "LRU write-up", material: "Ways to evict a cache", outside: "Reading notes", typed: "Start with the simplest version.", ask: "What is this page missing?", reply: "An example.", all: "All", beside: "Put beside", none: "Nothing in the middle", by: "Beside", talks: "Talks", back: "Previous page", next: "Next page" },
+  zh: { root: "目标", bench: "工作台", plan: "计划", name: "面试", sentence: "三月前把常见题型过一遍", solution: "LRU 题解", material: "缓存淘汰的几种做法", outside: "读书笔记", typed: "先写最简单的版本。", ask: "这一页还差什么？", reply: "还差一个例子。", all: "全部", beside: "放在旁边", none: "从侧栏点一页放上来", by: "旁边", talks: "对话", back: "上一页", next: "下一页", swap: "左右对调", focus: "只看这一页", unfocus: "两页并排" },
+  en: { root: "Goals", bench: "Workbench", plan: "Plan", name: "Interviews", sentence: "Cover the common patterns before March", solution: "LRU write-up", material: "Ways to evict a cache", outside: "Reading notes", typed: "Start with the simplest version.", ask: "What is this page missing?", reply: "An example.", all: "All", beside: "Put beside", none: "Pick a page in the side to put it here", by: "Beside", talks: "Talks", back: "Previous page", next: "Next page", swap: "Swap sides", focus: "Just this one", unfocus: "Side by side" },
 };
 
 /** Words that overlap other words or lie outside the window, on the desk and the bar under it. */
@@ -92,14 +93,15 @@ async function open(t, locale, width, height = 820, colorScheme = "light") {
     .filter((sheet) => sheet.getClientRects().length)
     .sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left)
     .map((sheet) => ({ title: sheet.querySelector(".nt-title")?.value ?? null, use: sheet.hasAttribute("data-use") })));
-  /** The names in the top bar, the main's first: each one's name, and `:use` on the one in use. */
-  const row = () => page.evaluate(() => [...document.querySelectorAll(".topbar .dk-name")].map((name) => `${name.querySelector("span").textContent}${name.getAttribute("aria-pressed") === "true" ? ":use" : ""}`));
+  /** The pages shown, left then right: each one's name, and `:use` on the one in use. */
+  const row = async () => (await middle()).map((one) => `${one.title}${one.use ? ":use" : ""}`);
   /** The rows of the folder's side that are lit (the main), and those that say 「旁边」. */
   const marks = () => page.evaluate(() => [...document.querySelectorAll(".nt-side .nt-node[data-current]")].map((node) => node.querySelector(".nt-name").textContent));
   const besides = () => page.evaluate(() => [...document.querySelectorAll(".nt-side .nt-node:has(.nt-by)")].map((node) => node.querySelector(".nt-name").textContent));
   const item = () => page.evaluate(() => new URLSearchParams(location.hash.slice(1)).get("item"));
   const treeRow = (title) => page.locator(".nt-side [role=treeitem] > .nt-node").filter({ has: page.locator(".nt-name", { hasText: new RegExp(`^${title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`) }) });
-  const name = (title) => page.locator(".topbar .dk-name").filter({ hasText: title });
+  /** The strip's name of one of the two, while only one shows. */
+  const name = (title) => page.locator(".dk-strip .dk-switch-one").filter({ hasText: title });
   return {
     page, base, w, broke, thing, folder, sheets, middle, row, marks, besides, item, treeRow, name, op,
     /** Waits until the middle shows these pages, left then right. */
@@ -120,14 +122,15 @@ async function open(t, locale, width, height = 820, colorScheme = "light") {
   };
 }
 
-/** After a question: the conversation is beside the page it was asked under, in use (§16.19 改成什么 6); 「收起」 in
- * the top bar puts it away and brings back what was beside before, `before` left then right. */
-async function talkedAndPutBack(page, shows, asked, before) {
+/** After a question: the conversation borrows the place beside the page it was asked under, in use, `during` left
+ * then right (a conversation has no title: null); 「收起」 in the strip puts it away and brings back what was beside
+ * before, `before` left then right. */
+async function talkedAndPutBack(page, shows, during, before) {
   const talk = page.locator(".dk-sheet.dk-talk");
   await talk.locator(".conversation .reply-text").first().waitFor();
   assert.equal(await talk.getAttribute("data-use"), "true");
-  await shows([asked, null], "the conversation beside the page asked under");
-  await page.locator(".topbar .dk-off").click();
+  await shows(during, "the conversation beside the page asked under");
+  await page.locator(".dk-strip .dk-off").click();
   await talk.waitFor({ state: "detached" });
   await shows(before, "put away: what was beside before is back");
 }
@@ -137,12 +140,14 @@ for (const locale of ["zh", "en"]) {
     const { page, base, w, broke, thing, folder, sheets, row, marks, besides, item, treeRow, name, shows, got, shot } = await open(t, locale, 1180);
     await page.goto(`${base}/#p=goal.home&item=${thing}/d`);
     await page.locator(".dk-mid").waitFor();
-    // Whose desk it is is said once, at the head of the side; nothing is in the middle. The top bar is the folder's:
-    // what is in the middle is said where the page's name was. The page keeps its own colour, not the folder's (§16.17).
+    // Whose desk it is is said once, at the head of the side; nothing is in the middle, and the middle says how a page
+    // comes to it. The top bar is the app's own: nothing of the desk is drawn there, and with nothing to do with two
+    // there is no strip. The page keeps its own colour, not the folder's.
     assert.equal(await page.locator(".gl-fhead .gl-fname b").textContent(), w.name);
     assert.equal(await page.locator(".gl-objb").count(), 0);
-    assert.equal(await page.locator(".topbar .dk-none").textContent(), w.none);
-    assert.equal(await page.locator(".topbar-title").count(), 0);
+    assert.equal(await page.locator(".dk-spread-none").textContent(), w.none);
+    assert.equal(await page.locator(".topbar .dk-name, .topbar .dk-title, .dk-strip").count(), 0);
+    assert.equal(await page.locator(".gl-place[data-place=desk]").getAttribute("aria-current"), "page");
     /** The page's own colour, as a plain page has it (tokens.css --bg). */
     const own = await page.evaluate(() => { const probe = document.createElement("i"); probe.style.background = "var(--bg)"; document.body.append(probe); const colour = getComputedStyle(probe).backgroundColor; probe.remove(); return colour; });
     const under = () => page.locator("main.page").evaluate((main) => getComputedStyle(main).backgroundColor);
@@ -198,15 +203,20 @@ for (const locale of ["zh", "en"]) {
     assert.deepEqual(first.context.open, { id: `${folder}/${w.solution}`, title: w.solution });
     assert.equal(first.context.things, "note");
     assert.ok(first.context.summary.includes(w.plan), `the page beside is named: ${first.context.summary}`);
-    // The answer is a conversation beside the page asked under, which is the main now: its sheet moved, nothing drawn
-    // again, what was typed kept. Put away, the main before is beside it.
-    await talkedAndPutBack(page, shows, w.solution, [w.solution, w.plan]);
+    // The answer borrows the place beside the page asked under, which stays where it stood (right): the plan gives way
+    // to it. Nothing was drawn again, what was typed is kept. Put away, the plan is back where it was.
+    await talkedAndPutBack(page, shows, [null, w.solution], [w.plan, w.solution]);
     assert.equal(await page.locator(".dk-sheet .nt-doc[data-probe=kept]").count(), 1, "the sheet was moved, not drawn again");
     assert.ok((await page.locator(".dk-sheet .nt-doc[data-probe=kept]").textContent()).includes(w.typed));
     // Had, the conversation is in the side's 「对话」.
     assert.equal(await page.locator(".nt-side .nt-label", { hasText: w.talks }).count(), 1);
     assert.equal(await page.locator(".nt-side .dk-side-row[data-talk]").count(), 1);
     await shot("two-asked");
+
+    // 「对调」: the two change sides, each keeping its sheet; the write-up stays in use.
+    await page.getByRole("button", { name: w.swap }).click();
+    assert.deepEqual(await row(), [`${w.solution}:use`, w.plan]);
+    assert.ok((await page.locator(".dk-sheet .nt-doc[data-probe=kept]").textContent()).includes(w.typed), "swapped, not drawn again");
 
     // A link in the main opens what it names beside it, in place of what was there; the main stays in use.
     await page.locator(".dk-sheet[data-use] .nt-doc").getByText(w.material, { exact: true }).click();
@@ -215,35 +225,47 @@ for (const locale of ["zh", "en"]) {
     assert.deepEqual(await besides(), [w.material]);
     await shot("linked");
 
-    // Each page brings back what stood beside it last: the plan with the write-up, the write-up with the material.
+    // A page picked in the side takes the place of the one in use; the other stays as it is.
     await treeRow(w.plan).locator(".nt-node-main").click();
-    await shows([w.plan, w.solution], "the plan brings back what stood beside it");
+    await shows([w.plan, w.material], "the plan in the place of the write-up, in use");
+    assert.deepEqual(await row(), [`${w.plan}:use`, w.material]);
+    await sheets.filter({ has: page.locator(".nt-title", { hasText: w.material }) }).locator(".nt-doc").click();
     await treeRow(w.solution).locator(".nt-node-main").click();
-    await shows([w.solution, w.material], "and the write-up its own");
+    await shows([w.plan, w.solution], "the write-up in the place of the material, in use");
+    assert.deepEqual(await row(), [w.plan, `${w.solution}:use`]);
     assert.equal(await item(), `${thing}/p/${w.solution}`);
 
     // The top bar's ‹ › go back through what the middle showed, and forward again.
     const back = page.getByRole("button", { name: w.back }), next = page.getByRole("button", { name: w.next });
     await back.click();
-    await shows([w.plan, w.solution], "‹ goes back to what the middle showed");
-    assert.equal(await item(), `${thing}/p/${w.plan}`);
-    await next.click();
-    await shows([w.solution, w.material], "› forward again");
-
-    // A name in the bar pressed brings its half into use; 「收起」 puts away what is beside, and the main has the middle.
-    await name(w.material).click();
-    assert.deepEqual(await row(), [w.solution, `${w.material}:use`]);
+    await shows([w.plan, w.material], "‹ goes back to what the middle showed");
     assert.equal(await item(), `${thing}/p/${w.material}`);
-    await page.locator(".topbar .dk-off").click();
-    await shows([w.solution], "put away");
-    assert.deepEqual([await row(), await besides()], [[`${w.solution}:use`], []]);
+    await next.click();
+    await shows([w.plan, w.solution], "› forward again");
+
+    // 「专注」: the one in use alone; the strip names both, and the other pressed is shown instead. Side by side again,
+    // the two are as they were.
+    await page.getByRole("button", { name: w.focus }).click();
+    await shows([w.solution], "focused: the one in use alone");
+    await name(w.plan).click();
+    await shows([w.plan], "the other, by its name in the strip");
+    assert.equal(await item(), `${thing}/p/${w.plan}`);
+    assert.deepEqual(await untidy(page), TIDY, "one of two, focused");
+    await shot("focus");
+    await page.getByRole("button", { name: w.unfocus }).click();
+    assert.deepEqual(await row(), [`${w.plan}:use`, w.solution]);
+
+    // 「收起」 puts away what is beside, and the main has the middle.
+    await page.locator(".dk-strip .dk-off").click();
+    await shows([w.plan], "put away");
+    assert.deepEqual([await row(), await besides()], [[`${w.plan}:use`], []]);
 
     // The conversation pressed in the side comes beside again, in use; put away, nothing was beside before.
     await page.locator(".nt-side .dk-side-row[data-talk] .nt-node-main").click();
     await page.locator(".dk-sheet.dk-talk[data-use]").waitFor();
     assert.equal(await page.locator(".nt-side .dk-side-row[data-talk] .nt-by").count(), 1);
-    await page.locator(".topbar .dk-off").click();
-    await shows([w.solution], "the conversation put away again");
+    await page.locator(".dk-strip .dk-off").click();
+    await shows([w.plan], "the conversation put away again");
     assert.deepEqual(await untidy(page), TIDY, "one page, the side with its conversation");
     assert.deepEqual(broke, []);
   });
@@ -268,12 +290,12 @@ for (const locale of ["zh", "en"]) {
     assert.deepEqual((await shows([w.solution, w.plan], "after a reload")).map((one) => one.use), [false, true]);
     assert.deepEqual(await row(), [w.solution, `${w.plan}:use`]);
 
-    // Left for the folders and opened from its folder there: on its overview (§16.17), whose 「接着做」 leads to the
-    // desk as it was left.
+    // Left for the folders and opened from its folder there: on its Home, whose 「接着做」 leads to the desk as it was
+    // left.
     await page.locator(".gl-fback").click();
     await page.locator(`.gl-folder[data-id="${thing}"]`).waitFor();
     await page.locator(`.gl-folder[data-id="${thing}"]`).click();
-    await page.locator(".ov-next .ov-go").click();
+    await page.locator(".hm-last .hm-go").click();
     assert.deepEqual((await shows([w.solution, w.plan], "opened from its folder")).map((one) => one.use), [false, true]);
     assert.equal(await item(), `${thing}/p/${w.plan}`);
 
@@ -290,7 +312,7 @@ for (const locale of ["zh", "en"]) {
     await page.locator(".dk-sheet.dk-talk .conversation .reply-text").first().waitFor();
     assert.deepEqual(await untidy(page), TIDY, "a page from outside, asked about");
     await shot("outside");
-    await talkedAndPutBack(page, shows, w.outside, [w.outside, w.plan]);
+    await talkedAndPutBack(page, shows, [w.outside, null], [w.outside, w.plan]);
 
     // A page deleted while it was beside leaves the desk.
     const plan = sheets.filter({ has: page.locator(".nt-title", { hasText: w.plan }) });
@@ -302,10 +324,12 @@ for (const locale of ["zh", "en"]) {
   });
 
   test(`A desk (${locale}, 880px): the side is folded away and the desk has the width; a desk too narrow for two shows the one in use`, async (t) => {
-    const { page, base, w, broke, thing, row, treeRow, name, shows, shot } = await open(t, locale, 880);
+    const { page, base, w, broke, thing, treeRow, name, shows, shot } = await open(t, locale, 880);
+    /** The strip's two names, left then right, `:use` on the one shown. */
+    const names = () => page.evaluate(() => [...document.querySelectorAll(".dk-strip .dk-switch-one")].map((one) => `${one.querySelector("span").textContent}${one.getAttribute("aria-pressed") === "true" ? ":use" : ""}`));
     await page.goto(`${base}/#p=goal.home&item=${thing}/d`);
     await page.locator(".dk-mid").waitFor();
-    // No column of pages beside the desk: whose desk it is stands before the names, and opens the pages.
+    // No column of pages beside the desk: whose desk it is stands first in the strip, and opens the pages.
     assert.equal(await page.locator(".sidebar .nt-side").count(), 0);
     const drawer = page.locator(".notes[data-part=side] > .nt-side");
     assert.equal(await drawer.evaluate((nav) => getComputedStyle(nav).visibility), "hidden");
@@ -333,18 +357,19 @@ for (const locale of ["zh", "en"]) {
     await shot("two");
 
     // The app's sidebar unfolded from the top bar: the pages are a column again, the desk is narrower than two
-    // need (§16.19 改成什么 8), and shows the one in use; the other is one press away, its name in the bar.
+    // need, and shows the one in use; the other is one press away, its name in the strip.
     await page.locator(".topbar button").first().click();
     await page.locator(".sidebar .nt-side").waitFor();
     await page.waitForFunction(() => document.querySelector(".dk").getBoundingClientRect().width < 820);
     await shows([w.solution], "one at a time on a narrow desk");
     assert.equal(await page.locator(".dk-chip").count(), 0);
-    assert.deepEqual(await row(), [`${w.solution}:use`, w.plan]);
+    await page.locator(".dk-strip .dk-switch").waitFor();
+    assert.deepEqual(await names(), [`${w.solution}:use`, w.plan]);
     assert.deepEqual(await untidy(page), TIDY, "one at a time");
     await shot("narrow");
     await name(w.plan).click();
-    await shows([w.plan], "the other, pressed in the bar");
-    assert.deepEqual(await row(), [w.solution, `${w.plan}:use`]);
+    await shows([w.plan], "the other, pressed in the strip");
+    assert.deepEqual(await names(), [w.solution, `${w.plan}:use`]);
     assert.deepEqual(await untidy(page), TIDY, "the other of the two");
     assert.deepEqual(broke, []);
   });

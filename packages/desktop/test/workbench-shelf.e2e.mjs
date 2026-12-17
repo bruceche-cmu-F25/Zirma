@@ -247,9 +247,9 @@ for (const locale of ["zh", "en"]) {
       await page.waitForFunction(() => !document.documentElement.dataset.folder);
       assert.deepEqual(await page.evaluate(() => window.moved), ["open"]);
       assert.deepEqual(await untidy(page), TIDY);
-      // In the folder's colour: its head at the left of its pages and its overview (§16.17); over the bench, on a tab,
-      // where there is no side.
-      assert.equal(await page.locator(wide ? ".ov" : ".gl-objb").getAttribute("data-k"), await page.locator(".gl-fhead").getAttribute("data-k"));
+      // In the folder's colour: its head at the left of its pages and its Home; over the bench, on a tab, where there is
+      // no side.
+      assert.equal(await page.locator(wide ? ".hm" : ".gl-objb").getAttribute("data-k"), await page.locator(".gl-fhead").getAttribute("data-k"));
       assert.equal(await page.locator(".gl-objb").count(), wide ? 0 : 1);
       if (wide) {
         // Open, the sidebar has gone into the folder: its pages, and no longer the things.

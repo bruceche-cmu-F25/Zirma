@@ -220,7 +220,7 @@ export function CoverCards({ goal, readFailed, reload, templates, mtime, linked,
   return (
     <>
       {/* 「原文」: the page as the blocks it is, written by hand, on a sheet of its own; otherwise the cards. */}
-      <section className={source ? "ov-source" : "ov-cards"} aria-label={t(source ? "bench.source" : "ov.cards")} data-arranging={arranging || undefined}>{inside}</section>
+      <section className={source ? "ov-source" : "ov-cards"} aria-label={t(source ? "bench.source" : "home.cards")} data-arranging={arranging || undefined}>{inside}</section>
       {more}
       {top}
       {/* The page as it is written is one press away (「原文」); a tidying's original is not something a cover has. */}

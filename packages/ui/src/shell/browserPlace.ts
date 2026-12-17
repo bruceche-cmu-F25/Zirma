@@ -76,7 +76,7 @@ export function useBrowserPlace(bridge: DesktopBridge["browser"] | undefined, pl
     sizes.observe(document.documentElement);
     // Cards and menus come and go anywhere in the page; one measure a frame at most, and the app is told only of a change.
     const changes = new MutationObserver(soon);
-    changes.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden", "data-phase", "data-drawer", "data-sizing"] });
+    changes.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden", "data-hidden", "data-phase", "data-drawer", "data-sizing"] });
     const moves = ["transitionrun", "transitionend", "animationstart", "animationend"] as const;
     for (const move of moves) document.addEventListener(move, follow, true);
     const drags = (start: boolean) => () => { dragging = start; soon(); };

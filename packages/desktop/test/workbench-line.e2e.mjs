@@ -140,7 +140,7 @@ for (const locale of ["zh", "en"]) {
       // A thing's overview: the bar under it, asking about the thing; the question is from this thing's desk, with the
       // cover open.
       await page.goto(`${base}/#p=goal.home&item=${thing}`);
-      await page.locator(".ov").waitFor();
+      await page.locator(".hm").waitFor();
       assert.equal(await field.getAttribute("placeholder"), w.hintThing);
       await under("the overview");
       assert.deepEqual(await untidy(page), TIDY, "the overview");
@@ -163,9 +163,9 @@ for (const locale of ["zh", "en"]) {
       assert.equal((await overTalk.locator(".talk-head-place").textContent()).trim(), w.name);
       assert.equal(await footField(page, ".ov-talk").getAttribute("placeholder"), w.hintMore);
       assert.equal(await page.locator(".ask-card").count(), 0);
-      assert.equal(await page.locator(".ov").isVisible(), wide, wide ? "the overview beside it" : "too narrow: the conversation alone");
+      assert.equal(await page.locator(".hm").isVisible(), wide, wide ? "the overview beside it" : "too narrow: the conversation alone");
       if (wide) {
-        const [left, right] = await page.evaluate(() => [".ov", ".ov-talk"].map((q) => document.querySelector(q).getBoundingClientRect().toJSON()));
+        const [left, right] = await page.evaluate(() => [".hm", ".ov-talk"].map((q) => document.querySelector(q).getBoundingClientRect().toJSON()));
         assert.ok(right.left >= left.right - 1 && right.width <= 561 && right.width < (left.width + right.width) / 2, `at the right, no wider than 560 and under half: ${JSON.stringify([left, right])}`);
       }
       assert.deepEqual(await untidy(page), TIDY, "the overview with its conversation");
@@ -180,7 +180,7 @@ for (const locale of ["zh", "en"]) {
       await overTalk.locator(".talk-head .nt-ib").click();
       await overTalk.waitFor({ state: "detached" });
       await under("the overview, its conversation closed");
-      const talksBtn = page.locator(".ov-talks-btn");
+      const talksBtn = page.locator(".hm-talks");
       await talksBtn.waitFor();
       assert.equal((await talksBtn.textContent()).trim(), w.talks);
       await talksBtn.click();
@@ -209,7 +209,7 @@ for (const locale of ["zh", "en"]) {
       assert.equal(third.context.things, "note");
       assert.ok(third.desk.includes(`Open on the desk now: ${w.plan} [page:${folder}/${w.plan}]`), third.desk);
       assert.notEqual(third.thread, first.thread, "a new conversation");
-      // It is a sheet beside the page, in use, the bar at its foot; the page stays out. The top bar names it by the
+      // It is a sheet beside the page, in use, the bar at its foot; the page stays out. Its head names it by the
       // question, and the address names it.
       const talkSheet = page.locator(".dk-sheet.dk-talk");
       await talkSheet.locator(".conversation").getByText(w.reply).waitFor();
@@ -220,11 +220,11 @@ for (const locale of ["zh", "en"]) {
       // The bar moved with its cursor: the next words go straight on.
       await until(() => footField(page, ".dk-sheet.dk-talk").evaluate((el) => el === document.activeElement), "the cursor came along to the conversation's foot");
       assert.equal(await page.locator(".dk-sheet:not(.dk-talk)").count(), 1, "the page stays out");
-      // Beside it while the desk has room for two (OpenDesk.tsx ONE_UNDER); else the conversation alone.
+      // Beside it while the desk has room for two (Desk.tsx ONE_UNDER); else the conversation alone.
       const room = await page.locator(".dk").evaluate((el) => el.getBoundingClientRect().width);
       assert.equal(await page.locator(".dk-sheet:not(.dk-talk)").isVisible(), room >= 820, `the page ${room >= 820 ? "beside it" : "put by"} on a desk ${room}px wide`);
       await until(async () => (await item()) === `${thing}/t/${third.thread}`, "the address names the conversation");
-      await until(async () => (await page.locator(".topbar .dk-name[data-talk] span").textContent()).trim() === w.askPage, "the top bar names it by the question");
+      assert.equal(await page.locator(".topbar .dk-name").count(), 0, "the top bar is the app's own");
       assert.equal(await page.locator(".ask-card").count(), 0);
       assert.deepEqual(await untidy(page), TIDY, "the conversation beside the page");
       await shot("page-talk");
@@ -238,7 +238,7 @@ for (const locale of ["zh", "en"]) {
       assert.equal(await talkSheet.count(), 1);
 
       // 「收起」: the middle as it was before the question, the conversation in the side's 「对话」, the bar back at the page.
-      await page.locator(".topbar .dk-off").click();
+      await page.locator(".dk-strip .dk-off").click();
       await talkSheet.waitFor({ state: "detached" });
       await pageField.waitFor();
       await until(async () => (await item()) === `${thing}/p/${w.plan}`, "the address names the page again");
@@ -263,11 +263,11 @@ for (const locale of ["zh", "en"]) {
       assert.equal(await talkSheet.getAttribute("data-use"), "true");
       assert.equal(await page.locator(".dk-sheet:not(.dk-talk)").count(), 1, "the page it was about comes back with it");
       await until(async () => (await item()) === `${thing}/t/${third.thread}`, "the address names the conversation again");
-      // Left with the conversation in use, the overview's 「接着」 names it by its title, with its icon.
+      // Left with the conversation in use, the Home's 「上次打开」 names it by its title, with its icon.
       if ((await page.locator(".dk-chip").count()) && !(await page.locator(".notes[data-drawer]").count())) await page.locator(".dk-chip").click();
       await page.locator(".gl-place").first().click();
-      await until(async () => ((await page.locator(".ov-next-at span").textContent()) ?? "").trim() === w.askPage, "「接着」 names the conversation");
-      assert.equal(await page.locator(".ov-next-at svg").count(), 1);
+      await until(async () => ((await page.locator(".hm-last-at b").textContent()) ?? "").trim() === w.askPage, "「上次打开」 names the conversation");
+      assert.equal(await page.locator(".hm-last-at svg").count(), 1);
       // Where the side was a drawer, it folds away as the overview comes: measured once it has.
       await until(async () => !(await page.locator(".notes[data-drawer]").count()), "the drawer folded away");
       await page.waitForTimeout(400);

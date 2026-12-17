@@ -3,8 +3,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  arrived, asked, back, besideOf, browsed, EMPTY, forgot, forward, fromOverview, goesOnAt, inUse, keepDesk, keptAs, keptBeside, keptInUse, keptTalkAbout, KEPT_MAX, laidOut, movedTo,
-  putAway, readDesk, remembered, restored, setAside, stillThere, talkOn, toBeside, toMain, turnTo, using, usingSheet, webAt, widened, type OnDesk,
+  arrived, asked, back, besideOf, browsed, EMPTY, forgot, focused, forward, fromHome, goesOnAt, intoUse, inUse, keepDesk, keptAs, keptBeside, keptInUse, keptTalkAbout, KEPT_MAX, laidOut, movedTo,
+  putAway, readDesk, remembered, restored, setAside, stillThere, talkOn, toBeside, toMain, swapped, turnTo, using, usingSheet, webAt, type OnDesk,
 } from "../src/pages/goal/onDesk.ts";
 
 const WEB = "https://leetcode.cn/problems/lru-cache/";
@@ -78,8 +78,8 @@ test("the main is always a page: a web page or a conversation goes beside, or al
   assert.deepEqual(shows(toBeside(toBeside(toMain(EMPTY, "题解"), WEB), WEB2)), ["题解", WEB2, "main"]);
   // From a card of the overview: a page is the main, a web page goes beside in use.
   const desk = toBeside(toMain(EMPTY, "计划"), WEB);
-  assert.deepEqual(shows(fromOverview(desk, "题解")), ["题解", WEB, "main"]);
-  assert.deepEqual(shows(fromOverview(toMain(EMPTY, "计划"), MDN)), ["计划", MDN, "beside"]);
+  assert.deepEqual(shows(fromHome(desk, "题解")), ["题解", WEB, "main"]);
+  assert.deepEqual(shows(fromHome(toMain(EMPTY, "计划"), MDN)), ["计划", MDN, "beside"]);
 });
 
 test("「收起」 puts away what is beside, and the main has the middle; a web page alone leaves it empty", () => {
@@ -108,11 +108,12 @@ test("a question under a page comes beside, in use; another under it goes on wit
   const onWeb = asked(using(desk, "beside"), "c2");
   assert.deepEqual([shows(onWeb), onWeb.talk?.about], [["LRU", "talk:c2", "beside"], WEB]);
   assert.deepEqual(shows(putAway(onWeb)), ["LRU", WEB, "main"]);
-  // Under the page beside the main: that page is the main now, its sheet moved; put away, the main before is beside it.
+  // Under the page beside the main: that page is the main now and the sides change, so it stays where it stood (right)
+  // and the main before gives way to the answer; put away, the main before is back, at the left again.
   const pair = toBeside(toMain(EMPTY, "计划"), "题解", true);
   const onPage = asked(pair, "c4");
-  assert.deepEqual([shows(onPage), onPage.talk?.about, onPage.main!.key], [["题解", "talk:c4", "beside"], "题解", pair.beside!.key]);
-  assert.deepEqual(shows(putAway(onPage)), ["题解", "计划", "main"]);
+  assert.deepEqual([shows(onPage), onPage.talk?.about, onPage.main!.key, onPage.flip], [["题解", "talk:c4", "beside"], "题解", pair.beside!.key, true]);
+  assert.deepEqual([shows(putAway(onPage)), putAway(onPage).flip], [["题解", "计划", "main"], true]);
   // With nothing beside before, putting the conversation away leaves the main alone.
   assert.deepEqual(shows(putAway(asked(toMain(EMPTY, "计划"), "c3"))), ["计划", null, "main"]);
 });
@@ -130,17 +131,44 @@ test("a conversation from the side comes beside, in use; the desk's own keeps wh
   assert.deepEqual(restored({ main: "计划", beside: "talk:c7", use: "beside" }).talk, { id: "c7", about: "", back: null });
 });
 
-test("「放大」 is only for a web page beside a page; bringing the main into use gives it its half back", () => {
-  const desk = toBeside(toMain(EMPTY, "LRU"), WEB);
-  const wide = widened(desk, true);
-  assert.deepEqual([wide.wide, wide.use], [true, "beside"]);
-  assert.deepEqual([using(wide, "main").wide, using(wide, "main").use], [false, "main"]);
-  assert.equal(widened(wide, false).wide, false);
-  assert.equal(widened(toBeside(toMain(EMPTY, "LRU"), "题解"), true).wide, false);
-  // Another thing beside, or the web page put away, and it is over.
-  assert.equal(toBeside(wide, "题解").wide, false);
-  assert.equal(putAway(wide).wide, false);
-  assert.equal(toBeside(wide, WEB2).wide, true);
+test("「专注」 shows the one in use alone, whichever kind; the other is kept, and comes back side by side", () => {
+  const desk = toBeside(toMain(EMPTY, "LRU"), "题解");
+  const alone = focused(desk, true);
+  assert.deepEqual([alone.alone, shows(alone)], [true, shows(desk)]);
+  // Bringing the other into use (a narrow desk's switch) keeps it alone, the other one now shown.
+  assert.deepEqual([using(alone, "beside").alone, using(alone, "beside").use], [true, "beside"]);
+  assert.equal(focused(alone, false).alone, false);
+  assert.equal(focused(toMain(EMPTY, "LRU"), true).alone, false, "one page alone is no focus");
+  assert.equal(putAway(alone).alone, false);
+  assert.equal(focused(toBeside(toMain(EMPTY, "LRU"), WEB), true).alone, true, "a web page beside too");
+  // Asked while alone: the page and the answer side by side; put away, alone again with what was beside.
+  const ask = asked(alone, "c5");
+  assert.deepEqual([ask.alone, shows(ask)], [false, ["LRU", "talk:c5", "beside"]]);
+  assert.deepEqual([putAway(ask).alone, shows(putAway(ask))], [true, ["LRU", "题解", "main"]]);
+});
+
+test("「对调」 changes sides only: each keeps its sheet and the one in use stays so", () => {
+  const desk = toBeside(toMain(EMPTY, "讲义"), "笔记", true);
+  const flipped = swapped(desk);
+  assert.deepEqual([flipped.flip, shows(flipped), flipped.main!.key, flipped.beside!.key], [true, shows(desk), desk.main!.key, desk.beside!.key]);
+  assert.equal(swapped(flipped).flip, false);
+  assert.equal(swapped(toMain(EMPTY, "讲义")).flip, false, "one alone has no sides");
+  assert.equal(putAway(flipped).flip, false);
+});
+
+test("a page picked in the side takes the place of the one in use, and the other stays", () => {
+  const pair = toBeside(toMain(EMPTY, "讲义"), "笔记", true);
+  const right = intoUse(pair, "面经");
+  assert.deepEqual([shows(right), right.beside!.key, right.main!.key], [["讲义", "面经", "beside"], pair.beside!.key, pair.main!.key]);
+  const left = intoUse(using(pair, "main"), "面经");
+  assert.deepEqual([shows(left), left.main!.key], [["面经", "笔记", "main"], pair.main!.key]);
+  assert.deepEqual(shows(intoUse(pair, "讲义")), ["讲义", "笔记", "main"], "one already out is brought into use");
+  assert.deepEqual(shows(intoUse(EMPTY, "讲义")), ["讲义", null, "main"]);
+  assert.deepEqual(shows(intoUse(toMain(EMPTY, "讲义"), WEB)), ["讲义", WEB, "beside"]);
+  // While a conversation is in use, the page is the main and the conversation stays beside, so 「收起」 still gives back.
+  const talking = asked(toBeside(toMain(EMPTY, "讲义"), "笔记"), "c6");
+  const picked = intoUse(talking, "面经");
+  assert.deepEqual([shows(picked), shows(putAway(picked))], [["面经", "talk:c6", "main"], ["面经", "笔记", "main"]]);
 });
 
 test("a sheet going on to another page keeps its key; to the page the other shows, that one is only brought into use", () => {
@@ -216,9 +244,11 @@ test("a page renamed or moved is followed, and so is what it remembers; one dele
 });
 
 test("a desk is kept and read back carefully, a desk kept before §16.19 keeping what was in its middle", () => {
-  const desk = widened(toBeside(toMain(toBeside(toMain(EMPTY, "LRU"), WEB), "两数之和"), WEB2), true);
+  const desk = swapped(focused(toBeside(toMain(toBeside(toMain(EMPTY, "LRU"), WEB), "两数之和"), WEB2), true));
   const read = restored(JSON.parse(JSON.stringify(keptAs(desk))));
-  assert.deepEqual([shows(read), read.near, read.wide, read.links], [shows(desk), desk.near, true, desk.links]);
+  assert.deepEqual([shows(read), read.near, read.alone, read.flip, read.links], [shows(desk), desk.near, true, true, desk.links]);
+  // 「放大」 kept by the version before is 「专注」 now.
+  assert.equal(restored({ main: "LRU", beside: WEB, use: "beside", wide: true }).alone, true);
   assert.deepEqual([read.past, read.ahead], [[], []]);
   assert.equal(restored(undefined), EMPTY);
   assert.equal(restored("x"), EMPTY);

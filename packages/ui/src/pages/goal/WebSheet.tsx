@@ -1,6 +1,7 @@
 /** A web page in the middle of a goal's desk (docs/design/workbench.md §16.4 网页; dev-terminal-browser.md §5; D4).
  * In the Mac app it is the app's browser pane, laid over the place this keeps for it, with a bar over it: back, the
- * address, reload, 「放大」 (beside a page: it has the whole middle for a while, §16.19 先按建议定的 3) and 「在浏览器里打开」. Without the pane (another device, an older app) it is a card: the page's name,
+ * address, reload and 「在浏览器里打开」; the desk's own 「专注」 gives it the whole middle (Desk.tsx). Without the pane
+ * (another device, an older app) it is a card: the page's name,
  * its address and 「在浏览器里打开」. In use, the ask bar is at its foot (§16.17 5).
  *
  * The pane is the window's one, which the development session uses too, so this puts its own address in it when it
@@ -17,17 +18,17 @@ import { hostOf } from "../note/widgets/where.ts";
 /** The same address however it was written (a slash at the end of a site, the case of its host). */
 const sameUrl = (a: string, b: string) => { try { return new URL(a).href === new URL(b).href; } catch { return a === b; } };
 
-export function WebSheet({ url, title, at, two, active, foot, wide, onUse, onBrowsed }: {
+export function WebSheet({ url, title, at, two, active, hidden, foot, onUse, onBrowsed }: {
   /** Where the page is now: where it was browsed to, else where it was taken out. */
   url: string;
   /** Its title as last seen, or the name it was taken out with. */
   title: string;
   /** Which side it stands on: 0 the left, or alone; 1 the right. */
   at: number; two: boolean; active: boolean;
+  /** Out of sight while the other one has the whole middle (「专注」): still there, and the browser pane steps aside. */
+  hidden?: boolean;
   /** In use: where the ask bar goes, at its foot. */
   foot?: (place: HTMLDivElement | null) => void;
-  /** Beside a page: whether it has the whole middle, and the way to give it that or give the page its half back. */
-  wide?: { on: boolean; set(on: boolean): void };
   onUse(): void;
   onBrowsed(url: string, title: string): void;
 }) {
@@ -85,7 +86,7 @@ export function WebSheet({ url, title, at, two, active, foot, wide, onUse, onBro
   const open = state?.url || url;
 
   return (
-    <div className="dk-sheet dk-web" data-use={active || undefined} data-side={two ? (at ? "right" : "left") : undefined} style={{ order: at * 2 } as CSSProperties}
+    <div className="dk-sheet dk-web" data-use={active || undefined} data-side={two ? (at ? "right" : "left") : undefined} data-hidden={hidden || undefined} style={{ order: at * 2 } as CSSProperties}
       onPointerDownCapture={onUse} onFocusCapture={onUse}>
       <div className="dk-web-bar">
         {bridge
@@ -98,7 +99,6 @@ export function WebSheet({ url, title, at, two, active, foot, wide, onUse, onBro
             <button type="button" className="nt-ib" disabled={!state?.url} onClick={() => bridge.reload()} aria-label={t("browser.reload")} title={t("browser.reload")}><Icon name="again" /></button>
           </>
           : <span className="dk-web-name"><Icon name="globe" /><b>{shownTitle}</b></span>}
-        {wide && <button type="button" className="nt-ib" aria-pressed={wide.on} onClick={() => wide.set(!wide.on)} aria-label={t(wide.on ? "desk.web.narrow" : "desk.web.wide")} title={t(wide.on ? "desk.web.narrow" : "desk.web.wide")}><Icon name={wide.on ? "narrow" : "wide"} /></button>}
         <a className="nt-ib" href={open} target="_blank" rel="noopener noreferrer" aria-label={t("desk.web.out")} title={t("desk.web.out")}><Icon name="out" /></a>
       </div>
       {bridge && state?.error && <p className="problem small dk-web-note" role="alert">{t("browser.failed", { error: state.error })}</p>}
