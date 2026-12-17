@@ -176,7 +176,14 @@ for (const locale of ["zh", "en"]) {
       assert.deepEqual(shape, { tab: true, front: true, name: true, hidden: true });
       const tall = (selector) => page.locator(selector).first().evaluate((one) => one.getBoundingClientRect().height);
       assert.ok(Math.abs(await tall("[data-resting] .gl-folder") - await tall(`${upper} .gl-folder`)) <= 1, "one put down is the same folder, only faded");
-      assert.ok(await tall(".gl-folder-new") < await tall(`${upper} .gl-folder`) - 20, "the place for a new one is lighter than a folder");
+      // The place for a new one is a folder's outline: as tall as a folder, a tab at the left of its board, dashed.
+      assert.ok(Math.abs(await tall(".gl-folder-new") - await tall(`${upper} .gl-folder`)) <= 1, "the place for a new one is a folder's size");
+      const outline = await page.locator(".gl-folder-new").evaluate((one) => {
+        const tab = one.querySelector(".gl-fn-tab").getBoundingClientRect(), body = one.querySelector(".gl-fn-body").getBoundingClientRect();
+        return { tab: tab.bottom >= body.top && tab.top < body.top - 12 && Math.abs(tab.left - body.left) <= 1 && tab.right < body.left + body.width * 0.6,
+          dashed: getComputedStyle(one.querySelector(".gl-fn-body")).borderTopStyle === "dashed" && getComputedStyle(one.querySelector(".gl-fn-tab")).borderTopStyle === "dashed" };
+      });
+      assert.deepEqual(outline, { tab: true, dashed: true });
       // The page has no name of its own for them: the old word is nowhere on it.
       assert.equal(await page.getByText(w.old, { exact: true }).count(), 0);
       // The goals' sidebar is beside the folders, as it is beside an open folder (§16.14): the frame stays the same

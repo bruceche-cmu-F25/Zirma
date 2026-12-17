@@ -238,7 +238,7 @@ for (const locale of ["zh", "en"]) {
       assert.equal(await talkSheet.count(), 1);
 
       // 「收起」: the middle as it was before the question, the conversation in the side's 「对话」, the bar back at the page.
-      await page.locator(".dk-strip .dk-off").click();
+      await page.locator(".dk .dk-off").click();
       await talkSheet.waitFor({ state: "detached" });
       await pageField.waitFor();
       await until(async () => (await item()) === `${thing}/p/${w.plan}`, "the address names the page again");

@@ -27,7 +27,7 @@ export type DeskTalk = Pick<ChatProps, "highlighted" | "pageTitle" | "automation
  * about), what the page is first called after, and the page it goes under. */
 export interface KeepTalk { library: string; pages: readonly NotePage[]; reads: string[]; name: string; parent: string | null }
 
-export function TalkSheet({ id, title, place, talks, kind, sheet, foot, talk, line, keep, end }: {
+export function TalkSheet({ id, title, place, talks, kind, sheet, foot, talk, line, keep, start, end }: {
   id: string;
   /** What it is called. */
   title: string;
@@ -46,8 +46,12 @@ export function TalkSheet({ id, title, place, talks, kind, sheet, foot, talk, li
   line: PageLine | undefined;
   /** Where it is saved by 「记进笔记」; null while there is nowhere (no page to read with it). */
   keep: KeepTalk | null;
-  /** The way out, at the head's right; none on the Desk, where 「收起」 is the desk's own (Desk.tsx). */
+  /** At the head's right: the way out on the Home; on the Desk, the desk's own buttons when it stands at the right
+   * (Desk.tsx). */
   end: ReactNode;
+  /** Before its name, on the Desk when it stands at the left: the folder's name while the side is folded, and the two
+   * names while only one shows. */
+  start?: ReactNode;
 }) {
   const notes = useNotesAddresses();
   const tell = useTell();
@@ -61,7 +65,7 @@ export function TalkSheet({ id, title, place, talks, kind, sheet, foot, talk, li
     });
   };
   const head = (
-    <TalkHead title={title} place={place} talks={talks}>
+    <TalkHead title={title} place={place} talks={talks} lead={start}>
       {keep && <button type="button" className="dk-talk-keep" onClick={() => setSaving(true)}><Icon name="page" /><span>{t("desk.talk.keep")}</span></button>}
       {end}
     </TalkHead>

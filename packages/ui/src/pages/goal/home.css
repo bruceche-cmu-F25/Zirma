@@ -9,8 +9,10 @@
 [data-scheme="dark"] .hm { --hm-k: var(--k-solid); }
 .hm > .nt-tidy-busy, .hm > [role="status"] { flex: none; margin: 10px 16px 0; }
 .hm-scroll { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
-/* The title stands where a page's title stands on the Desk under the same strip: a sheet's bar (48px) and the page's
-   own space above its title (28px, desk.css .dk-sheet .nt-doc-wrap). */
+/* The title stands where a page's title stands on the Desk: under a sheet's head row (48px, notes.css .nt-top) and the
+   page's own space above its title (28px, desk.css .dk-sheet .nt-doc-wrap). The folder's name, while the side is
+   folded away, lies in that row as it does on the Desk. */
+.hm-strip { position: absolute; z-index: 2; inset: 0 auto auto 0; height: 48px; display: flex; align-items: center; padding: 0 14px; }
 .hm-in { --ov-cols: 3; max-width: 1080px; margin: 0 auto; padding: 76px 32px 40px; }
 
 /* The head: the name and what the thing is for; across from them its talks and 「摆桌子」. */

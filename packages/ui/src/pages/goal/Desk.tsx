@@ -48,7 +48,7 @@ export function Desk({ thing, desk, named, where, notes, covers, hiddenPages, sh
   flash: { page: string; words: Words } | null;
   /** The desk's own width, and the way it is measured. */
   width: number; sized(element: HTMLDivElement | null): (() => void) | undefined;
-  /** First in the strip: the folder's name, while its side is folded away. */
+  /** First in the head of the page at the left: the folder's name, while its side is folded away. */
   lead: ReactNode;
   status: ReactNode;
   titles: ReadonlyMap<string, NotePage>;
@@ -110,9 +110,9 @@ export function Desk({ thing, desk, named, where, notes, covers, hiddenPages, sh
 
   return (
     <div className="dk" ref={sized}>
-      {/* Always there, empty or not: a page's head stays where it was when a second comes beside it or goes, and where
-          the Home's title stands (the user, 2026-12-16: the view jumped up and down). */}
-      <div className="dk-strip">{lead}{names}{tools}</div>
+      {/* No row of the desk's own over the pages (desk.md §14; the user, 2026-12-16: 「这一层bar感觉有点违和」): its
+          buttons stand in the heads of the pages that show. Only an empty desk has the folder's name over it. */}
+      {!inOrder.length && lead && <div className="dk-strip">{lead}</div>}
       {status}
       <div className="dk-body">
         <section className="dk-mid" aria-label={t("desk.middle")} data-n={two ? 2 : inOrder.length ? 1 : 0} data-alone={desk.alone && both ? "" : undefined} data-sizing={dragged !== null || undefined}
@@ -122,11 +122,18 @@ export function Desk({ thing, desk, named, where, notes, covers, hiddenPages, sh
               const at = one === left ? 0 : 1, active = used === one.page;
               // 「专注」: the other is kept, out of sight.
               const hidden = desk.alone && both && !active;
+              // The desk's buttons: the folder's name and the two names in the head of the page at the left of what
+              // shows, 对调, 专注 and 收起 in the head of the page at its right; one page showing (alone, focused, or
+              // on a desk too narrow for two: desk.css) has both.
+              const apart = two && !narrow;
+              const shows = apart || !both || active;
+              const start = shows && (!apart || at === 0) ? (lead || names ? <>{lead}{names}</> : null) : null;
+              const end = shows && (!apart || at === 1) ? tools || null : null;
               const onUse = () => apply((was) => usingSheet(was, one.key));
               if (isWeb(one.page)) {
                 const thingUrl = one.page;
                 return (
-                  <WebSheet key={one.key} url={webAt(desk, thingUrl)} title={desk.web?.[thingUrl]?.title ?? ""} at={at} two={two} active={active} hidden={hidden} foot={active ? foot : undefined} onUse={onUse}
+                  <WebSheet key={one.key} url={webAt(desk, thingUrl)} title={desk.web?.[thingUrl]?.title ?? ""} at={at} two={two} active={active} hidden={hidden} foot={active ? foot : undefined} onUse={onUse} start={start} end={end}
                     onBrowsed={(url, title) => apply((was) => browsed(was, thingUrl, url, title), false, false)} />
                 );
               }
@@ -137,11 +144,11 @@ export function Desk({ thing, desk, named, where, notes, covers, hiddenPages, sh
                   <TalkSheet key={one.key} id={conversation} title={talkName(conversation)} kind="desk" foot={active ? foot : undefined} talk={talk} line={line} keep={keepOf(about)}
                     place={about ? { icon: "page", text: `${thing.name} · ${titleOf(about)}` } : { icon: "folder", text: thing.name }}
                     talks={othersThan(conversation, (id) => apply((was) => toBeside(was, talkThing(id), true), true))}
-                    sheet={{ at, two, active, hidden, onUse }} end={null} />
+                    sheet={{ at, two, active, hidden, onUse }} start={start} end={end} />
                 );
               }
               return (
-                <DeskSheet key={one.key} sheet={one} at={at} two={two} active={active} hidden={hidden} foot={active ? foot : undefined} thing={thing} notes={notes} covers={covers} hiddenPages={hiddenPages} shared={shared} flash={flash}
+                <DeskSheet key={one.key} sheet={one} at={at} two={two} active={active} hidden={hidden} foot={active ? foot : undefined} top={start || end ? { start, end } : undefined} thing={thing} notes={notes} covers={covers} hiddenPages={hiddenPages} shared={shared} flash={flash}
                   item={one.page === named ? (where.page ? `${thing.folder}/${where.page}` : where.note ?? one.page) : one.page}
                   go={go} apply={apply} beside={beside} holds={holds} forNotes={forNotes} />
               );
@@ -191,7 +198,7 @@ function Seam({ share, given, onMove, onSet }: { share: number; given: number; o
 /** A page of the notes on the desk, in the notes' own editor, with everything a page has. A press or a key inside it
  * makes it the one in use. A page of the folder is shown as the folder's (its path starts there, a new page under it
  * is made there); a page from outside it, as the notes show it. */
-function DeskSheet({ sheet, at, two, active, hidden, foot, item, thing, notes, covers, hiddenPages, shared, flash, go, apply, beside, holds, forNotes }: {
+function DeskSheet({ sheet, at, two, active, hidden, foot, top, item, thing, notes, covers, hiddenPages, shared, flash, go, apply, beside, holds, forNotes }: {
   sheet: Sheet;
   /** Which side it stands on: 0 the left, or alone; 1 the right. */
   at: number; two: boolean; active: boolean;
@@ -199,6 +206,8 @@ function DeskSheet({ sheet, at, two, active, hidden, foot, item, thing, notes, c
   hidden: boolean;
   /** In use: where the ask bar goes, at its foot. */
   foot?: (place: HTMLDivElement | null) => void;
+  /** The desk's own buttons, in the page's row. */
+  top?: { start?: ReactNode; end?: ReactNode };
   /** The page it shows, as the address names it when this is the one in use (it may point at a to-do on the page). */
   item: string;
   thing: GoalSummary; notes: NotesSnapshot | undefined; covers: ReadonlySet<string>; hiddenPages: ReadonlySet<string>; shared: NotesShared;
@@ -225,7 +234,7 @@ function DeskSheet({ sheet, at, two, active, hidden, foot, item, thing, notes, c
   return (
     <div className="dk-sheet" data-use={active || undefined} data-side={two ? (at ? "right" : "left") : undefined} data-hidden={hidden || undefined} style={{ order: at * 2 } as CSSProperties}
       onPointerDownCapture={use} onFocusCapture={use}>
-      <Notes snapshot={notes} item={item} go={sheetGo} side={null} covers={covers} hidden={inside ? undefined : hiddenPages} scope={scope} part={part} {...forNotes} />
+      <Notes snapshot={notes} item={item} go={sheetGo} side={null} top={top} covers={covers} hidden={inside ? undefined : hiddenPages} scope={scope} part={part} {...forNotes} />
       <div className="dk-ask" ref={foot} />
     </div>
   );

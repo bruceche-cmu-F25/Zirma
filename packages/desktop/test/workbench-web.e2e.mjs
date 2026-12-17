@@ -322,17 +322,17 @@ for (const locale of ["zh", "en"]) {
     await hintGone(desk);
     if (await page.locator(".dk-eye-tip").isVisible()) await page.locator(".dk-eye-tip button").click();
     const middle = await page.locator(".dk-mid").boundingBox();
-    await page.locator(".dk-strip").getByRole("button", { name: w.wide }).click();
+    await page.locator(".dk").getByRole("button", { name: w.wide }).click();
     await page.locator(".dk-sheet[data-hidden]").waitFor({ state: "attached" });
     assert.ok(Math.abs((await page.locator(".dk-web").boundingBox()).width - middle.width) <= 2, "the whole middle");
     await laidOver(desk);
     assert.deepEqual(await untidy(page), TIDY, "the web page with the whole middle");
     await desk.shot("3-wide");
-    await page.locator(".dk-strip").getByRole("button", { name: w.narrow }).click();
+    await page.locator(".dk").getByRole("button", { name: w.narrow }).click();
     await page.locator(".dk-sheet[data-hidden]").waitFor({ state: "detached" });
     await laidOver(desk);
     // 「收起」 in the strip: the web page is put away, and the pane with it; it stays in the side's 「链接」.
-    await page.locator(".dk-strip .dk-off").click();
+    await page.locator(".dk .dk-off").click();
     await desk.until(async () => !(await desk.pane()).shown && !(await page.locator(".dk-web").count()), "put away, the pane goes");
     assert.equal((await desk.sideLinks()).length, 2);
     assert.deepEqual(desk.broke, []);

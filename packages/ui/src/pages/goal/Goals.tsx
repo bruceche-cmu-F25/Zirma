@@ -136,14 +136,12 @@ const drawn = (selector: string, ms: number) => new Promise<void>((resolve) => {
   watcher.observe(document.body, { childList: true, subtree: true });
 });
 
-/** How long a folder is given to open and let its paper out, before the paper starts to grow (goals.css: its
- * transition is 240ms on an ease that is nearly there by now). */
-const OUT_MS = 130;
 /** One such movement at a time. */
 let under = false;
 
-/** Going into a folder and coming back out of it is one movement (goals.css "Into a folder"). Opening: the folder
- * drawn for `id` leans open and a sheet comes up out of it, then that sheet grows into the workbench. Closing: the
+/** Going into a folder and coming back out of it is one movement (goals.css "Into a folder"). Opening: the sheet in
+ * the folder drawn for `id` grows out of it into the inside at once, in one motion (it no longer waits for the front
+ * to lean open first: that stop half way read as a stutter, the user 2026-12-16). Closing: the
  * workbench shrinks back to the sheet held out of its folder, which then drops in, out of sight, while the folder shuts. `change` is the going
  * itself. With no folder for `id` on the page (one just made) the workbench only comes into view. Without view
  * transitions, with reduced motion, with the window out of view or with one such movement under way, it just goes. */
@@ -166,7 +164,8 @@ function moving(way: "open" | "close", id: string, change: () => void): void {
     }).finished.then(done, done);
   };
   if (way === "open") folder = find();
-  if (way === "open" && folder) { folder.dataset.moving = ""; setTimeout(go, OUT_MS); } else go();
+  if (way === "open" && folder) folder.dataset.moving = "";
+  go();
 }
 
 /* ── The folders ── */
@@ -294,7 +293,9 @@ function Shelf({ goals, templates, notes, covers, lines, onLines, fresh, go, sid
             {!goals.length && <p className="gl-hint">{t("shelf.empty")}</p>}
             <div className="gl-folders" ref={upper.row} data-arriving={arriving ? "" : undefined}>
               {active.map((goal, nth) => <FolderCard key={goal.id} goal={goal} line={lines[goal.id]} pages={counts.get(goal.id)} nth={nth} sort={upper} onOpen={() => open(goal.id)} />)}
-              <button type="button" className="gl-folder-new" onClick={() => go(PAGE, "new")} title={t("shelf.newThing")}><Icon name="plus" /><span>{t("shelf.new")}</span></button>
+              <button type="button" className="gl-folder-new" onClick={() => go(PAGE, "new")} title={t("shelf.newThing")}>
+                <i className="gl-fn-tab" aria-hidden="true" /><span className="gl-fn-body"><Icon name="plus" /><span>{t("shelf.new")}</span></span>
+              </button>
             </div>
             {resting.length > 0 && (
               <>

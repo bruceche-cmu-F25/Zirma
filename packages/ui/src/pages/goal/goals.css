@@ -68,14 +68,20 @@
   .gl-folder:hover .gl-f-front { transform: perspective(520px) rotateX(-20deg); box-shadow: inset 0 1px 0 var(--f-shine), 0 -2px 5px oklch(0 0 0 / .09), 0 22px 28px -16px var(--f-shade); }
   .gl-folder:hover .gl-f-sheet { transform: translateY(-18px); }
 }
-/* About to be opened, or just shut on its paper (`moving`): the front wide open, the paper most of the way out. */
+/* Just shut on its paper (`moving`, on the way back): the front wide open, the paper most of the way out, then both
+   go back as the mark goes. */
 .gl-folder[data-moving] .gl-f-front { transform: perspective(520px) rotateX(-32deg); }
 .gl-folder[data-moving] .gl-f-sheet { transform: translateY(calc(-1 * (var(--f-rim) + 34px))); }
 @media (prefers-reduced-motion: reduce) { .gl-f-front, .gl-f-sheet { transition: none; } }
-/* The last place: a new one. Not a folder yet: an open place on the desk, as tall as a folder's front and standing
-   where one would, in outline. */
-.gl-folder-new { align-self: end; justify-self: start; width: min(100%, 112px); height: var(--f-face); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; border: 1px dashed var(--line); border-radius: 16px; color: var(--muted); font-size: .8125rem; transition: border-color 160ms var(--ease), color 160ms var(--ease); }
-@media (hover: hover) { .gl-folder-new:hover { border-color: var(--muted); color: var(--ink); } }
+/* The last place: a new one. Not a folder yet: a folder's outline in a dashed line, its size and shape (the tab at
+   the left end of the board, as on every folder), with nothing in it but the way to make one (the user, 2026-12-16:
+   「虚线也要是一个文件夹的形状」). The tab's foot covers the board's top line under it, so the two read as one line. */
+.gl-folder-new { --fn: var(--line); align-self: end; min-width: 0; height: calc(var(--f-tab) + var(--f-rim) + var(--f-face)); display: flex; flex-direction: column; padding: 0 var(--f-in); color: var(--muted); font-size: .8125rem; text-align: left; }
+.gl-fn-tab { position: relative; z-index: 1; flex: none; width: 38%; height: calc(var(--f-tab) + 1px); margin-bottom: -1px; border: 1px dashed var(--fn); border-bottom: 0; border-radius: var(--f-r) var(--f-r) 0 0; background: var(--bg); }
+.gl-fn-body { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; border: 1px dashed var(--fn); border-radius: 0 14px 16px 16px; }
+.gl-folder-new :is(.gl-fn-tab, .gl-fn-body) { transition: border-color 160ms var(--ease); }
+.gl-folder-new { transition: color 160ms var(--ease); }
+@media (hover: hover) { .gl-folder-new:hover { --fn: var(--muted); color: var(--ink); } }
 .gl-folder-new svg { flex: none; width: 16px; height: 16px; }
 /* The lower row: put down, or finished. The same folder, the same size, in the same places across the page as the
    row above; only faded toward the page, and with no shadow: set down, not a different thing. */
@@ -105,8 +111,8 @@
 @media (prefers-reduced-motion: reduce) { .gl-folder[data-dragging="drop"], .gl-folders[data-sorting] .gl-folder:not([data-dragging]) { transition: none; } }
 
 /* ── Into a folder and back out (Goals.tsx `moving`) ── */
-/* Opening: the folder's front leans wide and its paper comes most of the way out (above, `data-moving`); then that
-   sheet and the open folder's page are one thing to the view transition, and the sheet grows into the workbench.
+/* Opening: the folder's paper, where it is (peeking out under the pointer), and the open folder's page are one thing
+   to the view transition, and the paper grows out of the folder into the page at once, in one motion.
    Closing is the same backwards: the workbench shrinks to the sheet held out of its folder, which then drops in while
    the front shuts. The rest of the window fades under it. A larger change: 400ms in, 300ms back, on the one ease
    (docs/design/style.md §9). */

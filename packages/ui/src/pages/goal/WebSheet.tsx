@@ -8,7 +8,7 @@
  * is shown, and the desk keeps where the page was browsed to (onDesk.ts `browsed`). Zirma reads the page only for a
  * site the user let it read on this desk: the eye in the bar at its foot says so (WebEye.tsx), and the goal's file
  * keeps it (`reads:`). */
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import { desktop, type BrowserPaneState } from "../../desktop.ts";
 import { t } from "../../i18n/index.ts";
 import { useBrowserPlace } from "../../shell/browserPlace.ts";
@@ -18,7 +18,7 @@ import { hostOf } from "../note/widgets/where.ts";
 /** The same address however it was written (a slash at the end of a site, the case of its host). */
 const sameUrl = (a: string, b: string) => { try { return new URL(a).href === new URL(b).href; } catch { return a === b; } };
 
-export function WebSheet({ url, title, at, two, active, hidden, foot, onUse, onBrowsed }: {
+export function WebSheet({ url, title, at, two, active, hidden, foot, onUse, onBrowsed, start, end }: {
   /** Where the page is now: where it was browsed to, else where it was taken out. */
   url: string;
   /** Its title as last seen, or the name it was taken out with. */
@@ -31,6 +31,9 @@ export function WebSheet({ url, title, at, two, active, hidden, foot, onUse, onB
   foot?: (place: HTMLDivElement | null) => void;
   onUse(): void;
   onBrowsed(url: string, title: string): void;
+  /** The desk's own buttons in this bar (Desk.tsx): before the rest where it stands at the left, after the rest where
+   * it stands at the right. */
+  start?: ReactNode; end?: ReactNode;
 }) {
   const bridge = desktop?.browser;
   const place = useRef<HTMLDivElement>(null);
@@ -89,6 +92,7 @@ export function WebSheet({ url, title, at, two, active, hidden, foot, onUse, onB
     <div className="dk-sheet dk-web" data-use={active || undefined} data-side={two ? (at ? "right" : "left") : undefined} data-hidden={hidden || undefined} style={{ order: at * 2 } as CSSProperties}
       onPointerDownCapture={onUse} onFocusCapture={onUse}>
       <div className="dk-web-bar">
+        {start}
         {bridge
           ? <>
             <button type="button" className="nt-ib" disabled={!state?.canGoBack} onClick={() => bridge.back()} aria-label={t("browser.back")} title={t("browser.back")}><Icon name="back" /></button>
@@ -100,6 +104,7 @@ export function WebSheet({ url, title, at, two, active, hidden, foot, onUse, onB
           </>
           : <span className="dk-web-name"><Icon name="globe" /><b>{shownTitle}</b></span>}
         <a className="nt-ib" href={open} target="_blank" rel="noopener noreferrer" aria-label={t("desk.web.out")} title={t("desk.web.out")}><Icon name="out" /></a>
+        {end}
       </div>
       {bridge && state?.error && <p className="problem small dk-web-note" role="alert">{t("browser.failed", { error: state.error })}</p>}
       <div className="dk-web-place" ref={place}>

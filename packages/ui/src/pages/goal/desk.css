@@ -21,9 +21,10 @@
 .dk { --sel: color-mix(in oklab, var(--ink) 42%, var(--line)); }
 [data-scheme="dark"] .dk { --sel: color-mix(in oklab, var(--ink) 50%, var(--line)); }
 
-/* ── The strip over the two (Desk.tsx) ── */
-/* At its left the folder's name while the side is folded away, then, while only one of the two shows, both names to
-   turn to the other; at its right 「对调」, 「专注」 and 「收起」. Quiet: no edge of its own, the pages' heads under it. */
+/* ── The desk's buttons (Desk.tsx) ── */
+/* No row of their own (desk.md §14): in the head row of the pages that show, the folder's name (while the side is
+   folded away) and the two names (while only one shows) at the left page's start, 「对调」, 「专注」 and 「收起」 at
+   the right page's end, before its ···. Only an empty desk has a strip, for the folder's name. */
 .dk-strip { flex: none; display: flex; align-items: center; gap: 6px; min-height: 40px; padding: 4px 10px 0; }
 .dk-switch { flex: 0 1 auto; min-width: 0; display: flex; align-items: center; gap: 2px; padding: 2px; border-radius: 9px; background: var(--wash); }
 .dk-switch-one { flex: 0 1 auto; min-width: 0; max-width: 16rem; height: 28px; display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; border-radius: 7px; color: var(--muted); font-size: .8125rem; }
@@ -33,6 +34,9 @@
 .dk-switch-one[data-talk] > svg { color: var(--alf); }
 @media (hover: hover) { .dk-switch-one:not([aria-pressed="true"]):hover { color: var(--ink); } }
 .dk-tools { flex: none; display: flex; align-items: center; gap: 2px; margin-left: auto; }
+/* In a head row, the page's own buttons before them are pushed right already. */
+:is(.nt-top-in, .talk-head-tools, .dk-web-bar) .dk-tools { margin-left: 0; }
+:is(.nt-top-in, .dk-web-bar) > .dk-switch { margin-right: 6px; }
 .dk-tools .nt-ib[aria-pressed="true"] { background: var(--wash); color: var(--ink); }
 .dk-off { flex: none; height: 30px; display: inline-flex; align-items: center; gap: 5px; padding: 0 9px; border-radius: 8px; color: var(--muted); font-size: .8125rem; white-space: nowrap; }
 .dk-off svg { width: 12px; height: 12px; stroke-width: 2; }

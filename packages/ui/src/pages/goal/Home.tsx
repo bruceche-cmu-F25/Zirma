@@ -53,10 +53,10 @@ export function Home({ thing, line, desk, titles, talkName, status, lead, onResu
   const [arrange, setArrange] = useState<HTMLSpanElement | null>(null);
   return (
     <div className="hm" data-k={thing.hue} ref={setOver}>
-      {/* The Desk's strip, the same band at the same height (desk.css .dk-strip): the folder's name in it while the side
-          is folded away, and the title under it where a page's title is on the Desk, so going between the two moves
-          nothing up or down (the user, 2026-12-16). */}
-      <div className="dk-strip hm-strip">{lead}</div>
+      {/* The folder's name while the side is folded away, where it stands on the Desk (in the head row of the page at
+          the left), over the page, taking no room: the title stands where a page's title does on the Desk, so going
+          between the two moves nothing up or down (the user, 2026-12-16). */}
+      {lead && <div className="hm-strip">{lead}</div>}
       {status}
       <div className="hm-scroll">
         <div className="hm-in">

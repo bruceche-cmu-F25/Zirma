@@ -135,10 +135,13 @@ export type NotesPart =
     hold(flush: () => Promise<void>): () => void;
   };
 
-export function Notes({ snapshot, item: asked, go, side, head, todos, hidden, covers, thingOf, things, scope, part, runs, receipts, proposals, line: pageLine, savedLinks }: {
+export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidden, covers, thingOf, things, scope, part, runs, receipts, proposals, line: pageLine, savedLinks }: {
   snapshot: NotesSnapshot | undefined; item: string | null; go(page: string, item?: string): void; side?: HTMLElement | null;
   /** On a phone, the page's head: the row of buttons goes there (PageProps.head). */
   head?: PageHeadSlots | null;
+  /** A sheet on a desk: the desk's own buttons, in the page's row (desk.md §14: no row of the desk's own over the
+   * pages). `start` before everything, `end` before the page's ···. */
+  top?: { start?: ReactNode; end?: ReactNode };
   /** The pages that are in a long-term thing's folder (modules.ts `thingPages`): reached from that thing's own
    * place, so not listed here (the tree, Recent, the pages under a page). A link may still name one. One opened here
    * all the same (by its address) is the page it is written as, and says whose it is and the way there (`thingOf`). */
@@ -979,11 +982,13 @@ export function Notes({ snapshot, item: asked, go, side, head, todos, hidden, co
           // A thing's workbench brings its own row of buttons: the bar stands over it only to open the drawer. A
           // desk's side has no row at all: the desk says what the row would (`scope.home`).
           <div className="nt-top"><div className="nt-top-in">
+            {top?.start}
             {!side && !asSheet && drawerButton}
             {backButton}
             {crumbsRow}
             {saving}
             {jump}
+            {top?.end}
             {pageMenu}
           </div></div>
         ) : null}
