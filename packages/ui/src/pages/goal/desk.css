@@ -1,10 +1,8 @@
-/* A long-term thing's folder open on its desk (docs/design/workbench.md §16.5; §16.17; §16.19, 一主一旁;
-   OpenDesk.tsx). The frame is the app's own: the notes' page as the desk's side (its tree in the app's sidebar), under
-   the rows to the thing's overview and its desk (overview.css). In the top bar, the names of what is in the middle;
-   under it the page keeps its own colour, no folder colour, no dots (§16.17). There the middle, its whole width: the
-   page being worked on, and at most one thing beside it. A sheet is no card (§16.18 4): alone it is the page itself,
-   its words in the notes' reading column; two share the page across a hairline, the one in use a shade lighter, with
-   the ask bar at its foot.
+/* A long-term thing's Desk (docs/design/desk.md v0.3 §6, §14; Desk.tsx). The frame is the app's own: the notes' page
+   as the folder's side (its tree in the app's sidebar), under the rows to the thing's Home and Desk. The top bar is the
+   app's own. In the middle, its whole width: one page, or two side by side. A sheet is no card: alone it is the page
+   itself, its words in the notes' reading column; two share the page across a hairline, on one dotted paper,
+   the ask bar at the foot of the one in use. Above them, only while there are two (or the side is folded away), a quiet strip.
    Lays out by its own width (@container desk), never the window's; each sheet is a page column of its own
    (@container page), so the notes' narrow rules apply to a sheet by the sheet's width. Colours are tokens.css only,
    and none is the thing's. */
@@ -15,27 +13,35 @@
 .notes[data-part="side"] > .nt-main { background-image: none; }
 .notes[data-part="side"] > .nt-main > .nt-scroll { display: flex; overflow: visible; }
 .dk { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; container: desk / inline-size; }
+/* The Desk is on the notes' dotted paper (notes.css .nt-main), the strip and every page on it alike, one grid across
+   the seam (the user, 2026-12-16: 「如果是笔记的话统一用笔记的点阵背景」). A conversation keeps its own paper over it
+   (talk-views.md), a web page its own white. */
+.dk { --dot: color-mix(in oklch, var(--muted) 28%, transparent); background-image: radial-gradient(circle at 1px 1px, var(--dot) 1px, transparent 1.4px); background-size: 24px 24px; background-position: 11px 11px; }
 /* The seam's handle while it is held: ink, softened. */
 .dk { --sel: color-mix(in oklab, var(--ink) 42%, var(--line)); }
 [data-scheme="dark"] .dk { --sel: color-mix(in oklab, var(--ink) 50%, var(--line)); }
 
-/* ── What is in the middle, in the top bar (DeskTitle.tsx) ── */
-/* The names of the main and of the thing beside it, a thin line between them: the one in use in ink and a little
-   heavier, the other quieter. 「收起」 after the thing beside. Each name gives way to the other before either is cut. */
-.dk-title { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; padding-left: 6px; }
-.dk-names { flex: 0 1 auto; min-width: 0; display: flex; align-items: center; gap: 2px; -webkit-app-region: no-drag; }
-.dk-name { flex: 0 1 auto; min-width: 0; max-width: 22rem; height: 30px; display: inline-flex; align-items: center; gap: 7px; padding: 0 9px; border-radius: 8px; color: var(--muted); font-size: .8125rem; }
-.dk-name > svg, .dk-name .nt-glyph { flex: none; width: 15px; height: 15px; }
-.dk-name > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dk-name[aria-pressed="true"] { color: var(--ink); font-weight: 600; }
-.dk-name[data-talk] > svg { color: var(--alf); }
-@media (hover: hover) { .dk-name:hover { background: var(--wash); color: var(--ink); } }
-.dk-names-line { flex: none; width: 1px; height: 16px; margin: 0 4px; background: var(--line); }
-.dk-off { flex: none; width: 26px; height: 26px; display: grid; place-items: center; border-radius: 7px; color: var(--muted); }
-.dk-off svg { width: 13px; height: 13px; stroke-width: 2; }
+/* ── The desk's buttons (Desk.tsx) ── */
+/* No row of their own (desk.md §14): in the head row of the pages that show, the folder's name (while the side is
+   folded away) and the two names (while only one shows) at the left page's start, 「对调」, 「专注」 and 「收起」 at
+   the right page's end, before its ···. Only an empty desk has a strip, for the folder's name. */
+.dk-strip { flex: none; display: flex; align-items: center; gap: 6px; min-height: 40px; padding: 4px 10px 0; }
+.dk-switch { flex: 0 1 auto; min-width: 0; display: flex; align-items: center; gap: 2px; padding: 2px; border-radius: 9px; background: var(--wash); }
+.dk-switch-one { flex: 0 1 auto; min-width: 0; max-width: 16rem; height: 28px; display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; border-radius: 7px; color: var(--muted); font-size: .8125rem; }
+.dk-switch-one > svg, .dk-switch-one .nt-glyph { flex: none; width: 14px; height: 14px; }
+.dk-switch-one > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dk-switch-one[aria-pressed="true"] { background: var(--raise); color: var(--ink); font-weight: 600; box-shadow: 0 0 0 1px var(--line-soft); }
+.dk-switch-one[data-talk] > svg { color: var(--alf); }
+@media (hover: hover) { .dk-switch-one:not([aria-pressed="true"]):hover { color: var(--ink); } }
+.dk-tools { flex: none; display: flex; align-items: center; gap: 2px; margin-left: auto; }
+/* In a head row, the page's own buttons before them are pushed right already. */
+:is(.nt-top-in, .talk-head-tools, .dk-web-bar) .dk-tools { margin-left: 0; }
+:is(.nt-top-in, .dk-web-bar) > .dk-switch { margin-right: 6px; }
+.dk-tools .nt-ib[aria-pressed="true"] { background: var(--wash); color: var(--ink); }
+.dk-off { flex: none; height: 30px; display: inline-flex; align-items: center; gap: 5px; padding: 0 9px; border-radius: 8px; color: var(--muted); font-size: .8125rem; white-space: nowrap; }
+.dk-off svg { width: 12px; height: 12px; stroke-width: 2; }
 @media (hover: hover) { .dk-off:hover { background: var(--wash); color: var(--ink); } }
-.dk-none { margin-left: 4px; color: var(--muted); font-size: .8125rem; white-space: nowrap; }
-/* Whose desk it is, while the side is folded away: the folder and the name, the way to its pages. */
+/* Whose folder it is, while the side is folded away: the folder and the name, the way to its pages (the Home's too). */
 .dk-chip { flex: 0 1 auto; align-self: center; min-width: 0; max-width: 14rem; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 9px 0 7px; border-radius: 8px; color: var(--ink); font-size: .8125rem; }
 .dk-chip svg { flex: none; width: 16px; height: 16px; color: var(--muted); }
 .dk-chip b { min-width: 0; overflow: hidden; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
@@ -69,12 +75,15 @@
 /* While the seam is dragged, nothing in the sheets takes the pointer or is picked as text. */
 .dk-mid[data-sizing] { cursor: col-resize; user-select: none; }
 .dk-mid[data-sizing] > .dk-sheet { pointer-events: none; }
-/* Side by side, the one in use is a shade lighter (§16.18 3); the other is the page's own colour. */
-.dk-mid[data-n="2"] > .dk-sheet[data-use] { background: var(--raise); }
-/* 「放大」: the web page beside has the whole middle; the main is kept, out of sight. */
+/* Side by side, both are the same paper: which is in use is said by the ask bar at its foot, not by a lighter shade
+   (that read as two colours: the user, 2026-12-16). */
+/* 「专注」: the one in use has the whole middle; the other is kept, out of sight. */
 .dk-sheet[data-hidden] { display: none; }
-/* The page inside is the notes' own, on the sheet instead of the dotted page. */
+/* The page inside is the notes' own, on the desk's dotted paper, not a second grid of its own. Its title stands as
+   high in a sheet of any width (the notes lower it less on a narrow page), so it does not move when a second page
+   comes beside it or goes, and stands where the Home's title does (home.css .hm-in). */
 .dk-sheet > .notes { background: none; }
+.dk-sheet .nt-doc-wrap { padding-top: 28px; }
 .dk-sheet .nt-main { background-image: none; }
 /* A web page in the middle (D4; WebSheet.tsx): a bar over the place the Mac app lays its browser pane on. The place
    shows the desk's paper while the pane is away (a card open over the page), and a card where there is no pane. */
@@ -136,18 +145,60 @@
 
 /* ── Giving way ── */
 /* The app's sidebar folded (a window under 900px starts so; the top bar's button unfolds it): the desk has the whole
-   width, and the folder's pages are a drawer over it, opened from the name before the names and gone again when a
-   page is chosen. The same drawer the notes fold into on a narrow page (notes.css), here at any width. */
+   width, and the folder's pages are a drawer over it, opened from the folder's name in the strip (or on the Home) and
+   gone again when a page is chosen. The same drawer the notes fold into on a narrow page (notes.css), here at any width. */
 .notes[data-part="side"]:not([data-side]) > .nt-side { position: absolute; z-index: 30; inset: 0 auto 0 0; width: min(290px, 86%); box-shadow: var(--shadow); clip-path: inset(0 -40px 0 0);
   transform: translateX(-100%); visibility: hidden; transition: transform 220ms var(--ease), visibility 0s linear 220ms; }
 .notes[data-part="side"][data-drawer]:not([data-side]) > .nt-side { transform: none; visibility: visible; transition: transform 280ms var(--ease); }
 .notes[data-part="side"]:not([data-side]) > .nt-scrim { display: block; position: absolute; inset: 0; z-index: 29; background: oklch(0 0 0 / .25); opacity: 0; visibility: hidden; transition: opacity 220ms var(--ease), visibility 0s linear 220ms; }
 .notes[data-part="side"][data-drawer]:not([data-side]) > .nt-scrim { opacity: 1; visibility: visible; transition: opacity 280ms var(--ease); }
-/* A desk too narrow for two (the window is small, or Zirma's panel is open beside it; OpenDesk.tsx ONE_UNDER;
-   §16.19 改成什么 8): one at a time, the one in use; the other is one press away, its name in the bar. */
+/* A desk too narrow for two (the window is small, or Zirma's panel is open beside it; Desk.tsx ONE_UNDER): one at a
+   time, the one in use; the other is one press away, its name in the strip. */
 @container desk (max-width: 819.98px) {
   .dk-mid[data-n="2"] > .dk-sheet:not([data-use]), .dk-mid[data-n="2"] > .dk-seam { display: none; }
   .dk-mid[data-n="2"] > .dk-sheet[data-side] { flex: 1 1 0; min-width: 0; }
-  .dk-mid[data-n="2"] > .dk-sheet[data-use] { background: none; }
   .dk-ask { padding: 6px 10px 10px; }
 }
+
+/* ── Laying the desk out from the desk (desk.md v0.6 §6, Desk.tsx, PutBeside.tsx) ── */
+/* With one page of the notes out, the place beside it: faint, its words in the middle, a hairline from the page. */
+.dk-room { flex: 0 0 clamp(300px, 34%, 440px); min-width: 0; min-height: 0; display: flex; border-left: 1px solid var(--line-soft); }
+.dk-mid:has(> .dk-room) { gap: 0; }
+.dk-room[data-left] { border-left: 0; border-right: 1px solid var(--line-soft); }
+.dk-room-put { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 24px; color: var(--muted); text-align: center; }
+.dk-room-plus { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 12px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line); }
+.dk-room-plus svg { width: 18px; height: 18px; }
+.dk-room-put b { color: var(--copy); font-size: .9375rem; font-weight: 600; }
+.dk-room-put small { font-size: .75rem; }
+.dk-room-or { margin-top: 2px; font-size: .75rem; text-decoration: underline; text-underline-offset: 3px; }
+@media (hover: hover) { .dk-room-put:hover { background: color-mix(in oklch, var(--wash) 45%, transparent); } .dk-room-put:hover :is(b, .dk-room-or) { color: var(--ink); } }
+/* The chooser: in the place beside, or a card over the page in a narrow desk. */
+.dk-pick { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--bg); }
+.dk-pick-head { flex: none; display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 10px 0 16px; }
+.dk-pick-head b { flex: 1; min-width: 0; font-size: .875rem; font-weight: 600; }
+.dk-pick-find { flex: none; display: flex; align-items: center; gap: 8px; height: 38px; margin: 0 16px; padding: 0 12px; border-radius: 10px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line); color: var(--muted); }
+.dk-pick-find:focus-within { box-shadow: inset 0 0 0 1px var(--k-line, var(--line)), 0 0 0 3px var(--focus, transparent); }
+.dk-pick-find svg { flex: none; width: 15px; height: 15px; }
+.dk-pick-find input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--ink); font: inherit; font-size: .8125rem; }
+.dk-pick-list { flex: 1; min-height: 0; overflow-y: auto; padding: 6px 8px 16px; }
+.dk-pick-label { padding: 12px 8px 4px; color: var(--muted); font-size: .75rem; font-weight: 500; }
+.dk-pick-row { width: 100%; height: 36px; display: flex; align-items: center; gap: 10px; padding: 0 8px; border-radius: 9px; color: var(--copy); font-size: .875rem; text-align: left; }
+.dk-pick-row > svg, .dk-pick-own, .dk-pick-site { flex: none; width: 16px; height: 16px; display: grid; place-items: center; color: var(--muted); }
+.dk-pick-row > svg { stroke-width: 1.6; }
+.dk-pick-site .hm-fav { width: 16px; height: 16px; border-radius: 4px; }
+.dk-pick-site svg { width: 16px; height: 16px; }
+.dk-pick-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dk-pick-on { flex: none; color: var(--muted); font-size: .75rem; }
+@media (hover: hover) { .dk-pick-row:hover { background: var(--wash); color: var(--ink); } }
+.dk-pick-row:focus-visible { outline: 2px solid var(--focus, var(--line)); outline-offset: -2px; }
+.dk-pick-none { margin: 0; padding: 16px 8px; color: var(--muted); font-size: .8125rem; }
+/* In a narrow desk it takes the page's place until a thing is picked or it is closed; the page is kept, out of sight. */
+.dk-over { position: absolute; z-index: 4; inset: 0; display: flex; }
+.dk-mid[data-covered] > .dk-sheet { visibility: hidden; }
+/* While a page from the side is held: where it can go, drawn over the middle. */
+.dk-drops { position: absolute; inset: 0; z-index: 6; pointer-events: none; }
+.dk-drop { position: absolute; display: grid; place-items: center; padding: 8px; pointer-events: auto; }
+.dk-drop > span { padding: 6px 12px; border-radius: 9px; color: var(--muted); font-size: .875rem; }
+.dk-drop::before { content: ""; position: absolute; inset: 8px; border-radius: 12px; border: 1.5px dashed var(--line); pointer-events: none; }
+.dk-drop[data-hot]::before { border-color: var(--ink); background: color-mix(in oklch, var(--wash) 70%, transparent); }
+.dk-drop[data-hot] > span { position: relative; background: var(--raise); color: var(--ink); box-shadow: 0 0 0 1px var(--line-soft); }

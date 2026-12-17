@@ -144,11 +144,15 @@ export function Conversation({ id, preferredModel, highlighted, context, suggest
 
   // A turn's other versions (regenerated or edited) stay out of the line until R3 shows a switch for them.
   const runs = useMemo(() => (detail?.runs ?? []).filter((run) => !run.setAside), [detail?.runs]);
+  // The stand-in, while its turn has not loaded. Opened again before its turn loaded here (put away just after asking),
+  // the page is handed it while the history it loads has the turn already: it is never drawn beside its own turn, not
+  // even for the one frame before it is dropped.
+  const sentNow = sent && !landed(sent, (detail?.runs ?? []).map((run) => run.id)) ? sent : null;
   useEffect(() => {
-    if (!sent || !landed(sent, (detail?.runs ?? []).map((run) => run.id))) return;
+    if (!sent || sentNow) return;
     setSent(null);
     if (id) dropSent(id);
-  }, [sent, detail?.runs, id]);
+  }, [sent, sentNow, id]);
   const working = runs.find((run) => run.state === "running");
   const stopTarget = stoppableRun(runs);
   // The last turn's versions: every run of its group, set-aside ones included, oldest first.
@@ -350,7 +354,7 @@ export function Conversation({ id, preferredModel, highlighted, context, suggest
           <button type="button" className="link" onClick={() => onView("note", "list")}>{t("conv.scope.open")}</button>
         </div>
       )}
-      {(!id || runs.length === 0) && !sent ? (
+      {(!id || runs.length === 0) && !sentNow ? (
         <div className="empty">
           <p className="empty-title">{t("conv.emptyTitle")}</p>
           <p className="quiet">{t("conv.emptyHint")}</p>
@@ -362,11 +366,11 @@ export function Conversation({ id, preferredModel, highlighted, context, suggest
           </li>}
           {runs.map((run, index) => (
             <Turn key={run.id} run={run} unread={detail?.conversation.unreadReplyId === run.id} receipts={detail?.receipts[run.id] ?? NO_EVENTS} activity={detail?.activity[run.id] ?? NO_EVENTS}
-              files={detail?.files?.[run.id]} onGrow={follow} highlighted={highlighted.has(run.id)} askedOn={askedOn(run, runs[index - 1])} startedBy={startedBy(run)} latest={index === runs.length - 1 && !sent} held={!!waitingOn && waitingOn.id !== run.id}
+              files={detail?.files?.[run.id]} onGrow={follow} highlighted={highlighted.has(run.id)} askedOn={askedOn(run, runs[index - 1])} startedBy={startedBy(run)} latest={index === runs.length - 1 && !sentNow} held={!!waitingOn && waitingOn.id !== run.id}
               versions={index === runs.length - 1 ? lastVersions : undefined}
               pause={pausedBefore(runs[index - 1]?.createdAt, run.createdAt) ? turnTime(run.createdAt) : undefined} />
           ))}
-          {sent && <SentTurnView sent={sent} />}
+          {sentNow && <SentTurnView sent={sentNow} />}
         </ol>
       )}
       {id && runs.length > 0 && <SelectionActions list={list} onFollowUp={followUp} onExplain={explain} />}

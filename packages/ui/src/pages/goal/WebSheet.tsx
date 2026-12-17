@@ -1,13 +1,14 @@
 /** A web page in the middle of a goal's desk (docs/design/workbench.md §16.4 网页; dev-terminal-browser.md §5; D4).
  * In the Mac app it is the app's browser pane, laid over the place this keeps for it, with a bar over it: back, the
- * address, reload, 「放大」 (beside a page: it has the whole middle for a while, §16.19 先按建议定的 3) and 「在浏览器里打开」. Without the pane (another device, an older app) it is a card: the page's name,
+ * address, reload and 「在浏览器里打开」; the desk's own 「专注」 gives it the whole middle (Desk.tsx). Without the pane
+ * (another device, an older app) it is a card: the page's name,
  * its address and 「在浏览器里打开」. In use, the ask bar is at its foot (§16.17 5).
  *
  * The pane is the window's one, which the development session uses too, so this puts its own address in it when it
  * is shown, and the desk keeps where the page was browsed to (onDesk.ts `browsed`). Zirma reads the page only for a
  * site the user let it read on this desk: the eye in the bar at its foot says so (WebEye.tsx), and the goal's file
  * keeps it (`reads:`). */
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import { desktop, type BrowserPaneState } from "../../desktop.ts";
 import { t } from "../../i18n/index.ts";
 import { useBrowserPlace } from "../../shell/browserPlace.ts";
@@ -17,19 +18,22 @@ import { hostOf } from "../note/widgets/where.ts";
 /** The same address however it was written (a slash at the end of a site, the case of its host). */
 const sameUrl = (a: string, b: string) => { try { return new URL(a).href === new URL(b).href; } catch { return a === b; } };
 
-export function WebSheet({ url, title, at, two, active, foot, wide, onUse, onBrowsed }: {
+export function WebSheet({ url, title, at, two, active, hidden, foot, onUse, onBrowsed, start, end }: {
   /** Where the page is now: where it was browsed to, else where it was taken out. */
   url: string;
   /** Its title as last seen, or the name it was taken out with. */
   title: string;
   /** Which side it stands on: 0 the left, or alone; 1 the right. */
   at: number; two: boolean; active: boolean;
+  /** Out of sight while the other one has the whole middle (「专注」): still there, and the browser pane steps aside. */
+  hidden?: boolean;
   /** In use: where the ask bar goes, at its foot. */
   foot?: (place: HTMLDivElement | null) => void;
-  /** Beside a page: whether it has the whole middle, and the way to give it that or give the page its half back. */
-  wide?: { on: boolean; set(on: boolean): void };
   onUse(): void;
   onBrowsed(url: string, title: string): void;
+  /** The desk's own buttons in this bar (Desk.tsx): before the rest where it stands at the left, after the rest where
+   * it stands at the right. */
+  start?: ReactNode; end?: ReactNode;
 }) {
   const bridge = desktop?.browser;
   const place = useRef<HTMLDivElement>(null);
@@ -55,8 +59,9 @@ export function WebSheet({ url, title, at, two, active, foot, wide, onUse, onBro
       setState(next);
       const first = pane.current === undefined;
       pane.current = next.url;
-      // What it says first is where it was left, maybe by another page: this page's own address goes in.
-      if (first) { if (!sameUrl(next.url, now.current.url)) load(now.current.url); else if (!editing.current) setDraft(next.url); return; }
+      // What it says first is where it was left, maybe by another page: this page's own address goes in. While it is
+      // still loading, it is on its way to another page's address, however much it looks like this one's: sent again.
+      if (first) { if (next.loading || !sameUrl(next.url, now.current.url)) load(now.current.url); else if (!editing.current) setDraft(next.url); return; }
       const way = going.current;
       if (way) {
         if (next.loading) way.started = true;
@@ -85,9 +90,10 @@ export function WebSheet({ url, title, at, two, active, foot, wide, onUse, onBro
   const open = state?.url || url;
 
   return (
-    <div className="dk-sheet dk-web" data-use={active || undefined} data-side={two ? (at ? "right" : "left") : undefined} style={{ order: at * 2 } as CSSProperties}
+    <div className="dk-sheet dk-web" data-use={active || undefined} data-side={two ? (at ? "right" : "left") : undefined} data-hidden={hidden || undefined} style={{ order: at * 2 } as CSSProperties}
       onPointerDownCapture={onUse} onFocusCapture={onUse}>
       <div className="dk-web-bar">
+        {start}
         {bridge
           ? <>
             <button type="button" className="nt-ib" disabled={!state?.canGoBack} onClick={() => bridge.back()} aria-label={t("browser.back")} title={t("browser.back")}><Icon name="back" /></button>
@@ -98,8 +104,8 @@ export function WebSheet({ url, title, at, two, active, foot, wide, onUse, onBro
             <button type="button" className="nt-ib" disabled={!state?.url} onClick={() => bridge.reload()} aria-label={t("browser.reload")} title={t("browser.reload")}><Icon name="again" /></button>
           </>
           : <span className="dk-web-name"><Icon name="globe" /><b>{shownTitle}</b></span>}
-        {wide && <button type="button" className="nt-ib" aria-pressed={wide.on} onClick={() => wide.set(!wide.on)} aria-label={t(wide.on ? "desk.web.narrow" : "desk.web.wide")} title={t(wide.on ? "desk.web.narrow" : "desk.web.wide")}><Icon name={wide.on ? "narrow" : "wide"} /></button>}
         <a className="nt-ib" href={open} target="_blank" rel="noopener noreferrer" aria-label={t("desk.web.out")} title={t("desk.web.out")}><Icon name="out" /></a>
+        {end}
       </div>
       {bridge && state?.error && <p className="problem small dk-web-note" role="alert">{t("browser.failed", { error: state.error })}</p>}
       <div className="dk-web-place" ref={place}>

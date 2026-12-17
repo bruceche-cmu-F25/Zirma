@@ -12,11 +12,11 @@
  * it changed.
  *
  * A page named 工作台 (Workbench) is a folder's cover (§4): its components are laid out in three places, one strip,
- * one main component, a column of small ones, by the order they have in the page (§4.2). On a thing's overview
- * (§16.17) the same components are cards in rows, in the page's order (`BenchShape`). Arranging the bench (§4.3)
+ * one main component, a column of small ones, by the order they have in the page (§4.2). Arranging the bench (§4.3)
  * is changing that page: `arrangeBench` says what the page's blocks become. A component taken off that holds rows of
  * its own (links) stays in the page with `hidden: yes`, so put back it has everything in it. Nothing here draws. */
 import type { Block } from "./model.ts";
+import { parsePage } from "./parse.ts";
 
 export const WIDGET_LANG = "zirma";
 
@@ -131,7 +131,7 @@ export type Place =
   /** Not a component: words of the page, shown above the bench as its note. */
   | { at: "words" }
   | { at: "strip" } | { at: "main" }
-  /** One of the small ones (as cards, every one): `nth` from 0; `folded` past the first SMALL_SHOWN. */
+  /** One of the small ones: `nth` from 0; `folded` past the first SMALL_SHOWN. */
   | { at: "small"; nth: number; folded: boolean }
   /** A component taken off the bench and kept in the page: not drawn. */
   | { at: "off" };
@@ -145,27 +145,12 @@ export interface BenchLayout {
   small: number[];
 }
 
-/** How a cover's components are laid out. `bench`: the three places (§4.2), as a cover is shown by itself (a phone).
- * `cards`: a thing's overview (§16.17): every component is a card, in the page's order, whatever place it asks for;
- * none is the main one or the strip, and none is folded away into 「还有几个」. */
-export type BenchShape = "bench" | "cards";
-
 /** Where each block of a cover page goes. The strip is the first component that asks for it; the main one is the
  * first that asks for it, else the first that is not the strip; every other component is small, in the page's order.
- * As cards they are all small. One taken off (`hidden`) has no place. `widgets[i]` is block i's component, null
+ * One taken off (`hidden`) has no place. `widgets[i]` is block i's component, null
  * for a block that is not one. */
-export function layoutBench(widgets: ReadonlyArray<(Pick<Widget, "size"> & { hidden?: boolean }) | null>, shape: BenchShape = "bench"): BenchLayout {
+export function layoutBench(widgets: ReadonlyArray<(Pick<Widget, "size"> & { hidden?: boolean }) | null>): BenchLayout {
   const on = (widget: (typeof widgets)[number]): widget is NonNullable<(typeof widgets)[number]> => widget !== null && !widget.hidden;
-  if (shape === "cards") {
-    const cards: number[] = [];
-    const places = widgets.map((widget, index): Place => {
-      if (!widget) return { at: "words" };
-      if (widget.hidden) return { at: "off" };
-      cards.push(index);
-      return { at: "small", nth: cards.length - 1, folded: false };
-    });
-    return { places, strip: null, main: null, small: cards };
-  }
   const strip = widgets.findIndex((widget) => on(widget) && widget.size === "strip");
   const asked = widgets.findIndex((widget) => on(widget) && widget.size === "main");
   const main = asked !== -1 ? asked : widgets.findIndex((widget, index) => on(widget) && index !== strip);
@@ -208,14 +193,13 @@ const laidOut = (widgets: ReadonlyArray<Widget | null>) => widgets.flatMap((widg
 
 /** The page's blocks after a change to its bench, in their new order; null when the change is none (a step past the
  * end, the main one made main) or would leave the bench with nothing on it. Blocks that are not components (the
- * page's own words) keep their places. `widgets[i]` is block i's component, null for a block that is not one. As
- * cards (`shape`) a place up or down is among all that are laid out. */
-export function arrangeBench(widgets: ReadonlyArray<Widget | null>, act: BenchAct, shape: BenchShape = "bench"): BenchBlock[] | null {
+ * page's own words) keep their places. `widgets[i]` is block i's component, null for a block that is not one. */
+export function arrangeBench(widgets: ReadonlyArray<Widget | null>, act: BenchAct): BenchBlock[] | null {
   const same = widgets.map((_, from): BenchBlock => ({ from }));
   if (act.do === "add") return readWidget(act.text) ? [...same, { from: null, text: act.text }] : null;
   const widget = widgets[act.at];
   if (!widget) return null;
-  const layout = layoutBench(widgets, shape);
+  const layout = layoutBench(widgets);
   const moved = (to: number | null): BenchBlock[] | null => {
     // Before itself, or before the block already after it: where it is.
     if (to === act.at || to === act.at + 1 || (to === null && act.at === widgets.length - 1)) return null;
@@ -225,8 +209,7 @@ export function arrangeBench(widgets: ReadonlyArray<Widget | null>, act: BenchAc
   };
   switch (act.do) {
     case "main": {
-      // The cards have no main one.
-      if (shape === "cards" || widget.hidden || layout.main === act.at) return null;
+      if (widget.hidden || layout.main === act.at) return null;
       return same.map((block): BenchBlock => {
         const one = widgets[block.from!];
         if (block.from === act.at) return { from: act.at, text: writeWidget(withProp(widget, "size", "main")) };
@@ -378,4 +361,109 @@ export function asLinks(widget: Widget): Widget {
     return link ? { t: "row", text: writeLink(link) } : line;
   });
   return readWidget(writeWidget({ lines })) ?? widget;
+}
+
+/** A cover page's text with one more link at the end of its links (its first `links` block, a `doors` block written as
+ * links first: `asLinks`), or a new `links` block after everything when it has none. Every other character of the page
+ * stays as it was. Null when a link to the same address is there already: `same` says whether two addresses are one. */
+export function withLink(text: string, link: DeskLink, same: (a: string, b: string) => boolean = (a, b) => a === b): string | null {
+  const bom = text.startsWith("\uFEFF") ? "\uFEFF" : "";
+  const body = text.slice(bom.length);
+  const eol = body.includes("\r\n") ? "\r\n" : "\n";
+  const row = writeLink(link);
+  for (const source of parsePage(body).blocks) {
+    const widget = widgetOf(source.block);
+    if (!widget || kindNow(widget.kind) !== "links") continue;
+    const to = link.to;
+    if (to.kind === "web" && linksOf(widget).some((one) => one.link.to.kind === "web" && same(one.link.to.url, to.url))) return null;
+    const next = asLinks(widget);
+    const block = `\`\`\`${WIDGET_LANG}${eol}${writeWidget(withRows(next, [...rowsOf(next), row])).split("\n").join(eol)}${eol}\`\`\``;
+    return bom + body.slice(0, source.start) + block + body.slice(source.end);
+  }
+  const end = body.replace(/\s+$/, "");
+  return `${bom}${end}${end ? `${eol}${eol}` : ""}\`\`\`${WIDGET_LANG}${eol}${newWidget("links", { rows: [row] })}${eol}\`\`\`${eol}`;
+}
+
+/** A cover page's text with the link to this address taken off its links (the first such row), every other character
+ * as it was; null when no row of its links leads there. What takes back `withLink`. */
+export function withoutLink(text: string, url: string, same: (a: string, b: string) => boolean = (a, b) => a === b): string | null {
+  const bom = text.startsWith("﻿") ? "﻿" : "";
+  const body = text.slice(bom.length);
+  const eol = body.includes("\r\n") ? "\r\n" : "\n";
+  for (const source of parsePage(body).blocks) {
+    const widget = widgetOf(source.block);
+    if (!widget || kindNow(widget.kind) !== "links") continue;
+    const hit = linksOf(widget).find((one) => one.link.to.kind === "web" && same(one.link.to.url, url));
+    if (!hit) continue;
+    const next = withRows(widget, rowsOf(widget).filter((_, at) => at !== hit.at));
+    const block = `\`\`\`${WIDGET_LANG}${eol}${writeWidget(next).split("\n").join(eol)}${eol}\`\`\``;
+    return bom + body.slice(0, source.start) + block + body.slice(source.end);
+  }
+  return null;
+}
+
+/** Two places a link leads are the same one: two addresses as `same` says, or two pages by their path (`计划`, `计划.md`
+ * and `[[计划]]` are one). */
+const sameTo = (a: DoorTo, b: DoorTo, same: (a: string, b: string) => boolean): boolean =>
+  a.kind === "web" ? b.kind === "web" && same(a.url, b.url) : b.kind === "page" && a.target.trim() === b.target.trim();
+
+/** A cover page's text with its first links block changed by `change` (a `doors` block read as links first); every
+ * other character stays as it was. Null when there is no links block, or `change` changes nothing. */
+function changingLinks(text: string, change: (widget: Widget) => Widget | null): string | null {
+  const bom = text.startsWith("﻿") ? "﻿" : "";
+  const body = text.slice(bom.length);
+  const eol = body.includes("\r\n") ? "\r\n" : "\n";
+  for (const source of parsePage(body).blocks) {
+    const widget = widgetOf(source.block);
+    if (!widget || kindNow(widget.kind) !== "links") continue;
+    const next = change(asLinks(widget));
+    if (!next) return null;
+    const block = `\`\`\`${WIDGET_LANG}${eol}${writeWidget(next).split("\n").join(eol)}${eol}\`\`\``;
+    return bom + body.slice(0, source.start) + block + body.slice(source.end);
+  }
+  return null;
+}
+
+/** A cover page's text with a web page or a page of the notes pinned (`| pin`, desk.md v0.7 §3.1) or no longer pinned.
+ * Pinned, its row goes after the pinned rows there are, so it is the last of them (a row of its own made first where
+ * the links have none for it; a links block made where the page has none); unpinned, a web page stays among the links
+ * where it is, a page of the notes leaves them (its row was only there to keep it pinned). Null when it is so already. */
+export function withPin(text: string, to: DoorTo, pin: boolean, same: (a: string, b: string) => boolean = (a, b) => a === b): string | null {
+  const row = writeLink({ name: "", to, pin: true });
+  const changed = changingLinks(text, (widget) => {
+    const rows = rowsOf(widget);
+    const links = linksOf(widget);
+    const hit = links.find((one) => sameTo(one.link.to, to, same));
+    if (pin) {
+      if (hit?.link.pin) return null;
+      const kept = rows.filter((_, at) => at !== hit?.at);
+      const after = links.filter((one) => one.link.pin && one.at !== hit?.at).map((one) => one.at - (hit && one.at > hit.at ? 1 : 0));
+      const at = after.length ? Math.max(...after) + 1 : 0;
+      const mine = hit ? writeLink({ name: hit.link.name, to: hit.link.to, pin: true }) : row;
+      return withRows(widget, [...kept.slice(0, at), mine, ...kept.slice(at)]);
+    }
+    if (!hit?.link.pin) return null;
+    if (hit.link.to.kind === "page") return withRows(widget, rows.filter((_, at) => at !== hit.at));
+    return withRows(widget, rows.map((one, at) => (at === hit.at ? writeLink({ ...hit.link, pin: false }) : one)));
+  });
+  if (changed !== null || !pin) return changed;
+  // No links block at all: one with this row, after everything (a block there that changed nothing answers null above).
+  const body = text.slice(text.startsWith("﻿") ? 1 : 0);
+  if (parsePage(body).blocks.some((one) => { const widget = widgetOf(one.block); return !!widget && kindNow(widget.kind) === "links"; })) return null;
+  return withLink(text, { name: "", to, pin: true }, same);
+}
+
+/** A cover page's text with its pinned rows in this order (each said by where it leads), in the places the pinned rows
+ * had; a pinned row the order does not name keeps its turn after those it does. Null when the order is the same. */
+export function withPinOrder(text: string, order: readonly DoorTo[], same: (a: string, b: string) => boolean = (a, b) => a === b): string | null {
+  return changingLinks(text, (widget) => {
+    const rows = rowsOf(widget);
+    const pinned = linksOf(widget).filter((one) => one.link.pin);
+    const rank = (one: { link: DeskLink }) => { const at = order.findIndex((to) => sameTo(to, one.link.to, same)); return at === -1 ? order.length : at; };
+    const sorted = [...pinned].sort((a, b) => rank(a) - rank(b) || a.at - b.at);
+    if (sorted.every((one, at) => one === pinned[at])) return null;
+    const next = [...rows];
+    pinned.forEach((slot, at) => { next[slot.at] = rows[sorted[at].at]; });
+    return withRows(widget, next);
+  });
 }

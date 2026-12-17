@@ -2,8 +2,6 @@
  * and its body. Which body goes with which name is kinds.ts; a name this version does not draw says so and leaves
  * the block alone (docs/design/workbench.md §5.2, §16.4: to-dos, links and the quick note).
  *
- * As a card of a thing's overview (§16.17; world.ts `BenchCardsContext`), what adds to a component is on its head.
- *
  * While the bench is arranged (§4.3) the head shows what can be done to the component: made the main one, moved
  * among the small ones (by its handle, or a place up or down), taken off. Under the bench, a row of what can be put
  * on it. Each is a change to the page's blocks (view.ts `arrangeIn`), saved at once. */
@@ -15,7 +13,6 @@ import { useTell } from "../../../shell/Tell.tsx";
 import type { Face } from "./view.ts";
 import { QuickNote } from "./QuickNote.tsx";
 import { registerWidget, widgetKind, widgetKinds } from "./kinds.ts";
-import { useBenchCards } from "./world.ts";
 import "./bench.css";
 
 // The notes' own: a slip that is kept on a page.
@@ -27,10 +24,7 @@ let held: number | null = null;
 
 export function WidgetFace({ face, arranging }: { face: Face; arranging: boolean }) {
   const tell = useTell();
-  const cards = useBenchCards();
   const [over, setOver] = useState<"before" | "after" | "main" | null>(null);
-  /** Where on the head the body puts a control of its own. */
-  const [slot, setSlot] = useState<HTMLElement | null>(null);
   if (face.place === "off") return null;
   const kind = widgetKind(face.widget.kind);
   const Body = kind?.body;
@@ -68,13 +62,11 @@ export function WidgetFace({ face, arranging }: { face: Face; arranging: boolean
             onDragStart={(event) => { held = face.id; event.dataTransfer.setData(DRAG_WIDGET, String(face.id)); event.dataTransfer.effectAllowed = "move"; }}
             onDragEnd={() => { held = null; }}><Icon name="menu" /></span>
         )}
-        <Icon name={kind?.icon ?? "grid"} />
+        <Icon name={kind?.icon ?? "layers"} />
         <span className="bw-name">{name}</span>
-        {cards && !arranging && <span className="bw-slot" ref={setSlot} />}
         {arranging && (
           <span className="bw-tools">
-            {/* The overview's cards have no main one. */}
-            {cards ? null : face.place === "main" ? <span className="bw-tag">{t("bench.arrange.isMain")}</span>
+            {face.place === "main" ? <span className="bw-tag">{t("bench.arrange.isMain")}</span>
               : <button type="button" className="bw-lite" onClick={() => face.arrange({ do: "main" })}>{t("bench.arrange.main")}</button>}
             {small && <>
               <button type="button" className="bw-tool" disabled={!face.up} onClick={() => face.arrange({ do: "step", by: -1 })} aria-label={t("bench.arrange.up")} title={t("bench.arrange.up")}><Icon name="up" /></button>
@@ -86,7 +78,7 @@ export function WidgetFace({ face, arranging }: { face: Face; arranging: boolean
       </header>
       {/* While the bench is arranged a component is looked at, not used, unless it has something to change then. */}
       <div className="bw-body" inert={(arranging && !kind?.arranged) || undefined}>
-        {Body ? <Body widget={face.widget} main={face.place === "main"} arranging={arranging} change={face.change} cards={cards} head={cards && !arranging ? slot : null} /> : <p className="bw-empty">{t("bench.unknown")}</p>}
+        {Body ? <Body widget={face.widget} main={face.place === "main"} arranging={arranging} change={face.change} /> : <p className="bw-empty">{t("bench.unknown")}</p>}
       </div>
     </section>
   );
@@ -103,7 +95,7 @@ export function BenchTray({ faces, add }: { faces: readonly Face[]; add(kind: st
         const kind = widgetKind(face.widget.kind), rows = rowsOf(face.widget).length;
         return (
           <button type="button" key={face.id} className="chip" onClick={() => face.arrange({ do: "back" })} title={t("bench.arrange.back")}>
-            <Icon name={kind?.icon ?? "grid"} />{kind ? t(kind.name) : face.widget.kind}{rows > 0 && <span className="count">{rows}</span>}
+            <Icon name={kind?.icon ?? "layers"} />{kind ? t(kind.name) : face.widget.kind}{rows > 0 && <span className="count">{rows}</span>}
           </button>
         );
       })}

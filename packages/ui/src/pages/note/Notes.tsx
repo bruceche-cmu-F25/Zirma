@@ -85,6 +85,9 @@ export interface NotesScope {
   under?(side: HeadHands): ReactNode;
   /** Under the tree: on a desk the web pages and conversations it has had (workbench.md §16.19 改成什么 4). */
   after?(side: HeadHands): ReactNode;
+  /** The thing's own page, whose words are its Home's head: not listed in the tree, as the Home does not list it
+   * (desk.md v0.6 §3.6). */
+  own?: string | null;
 }
 
 /** What the side hands the folder's head drawn in it. */
@@ -100,6 +103,10 @@ export interface SideHands {
   showPages(): void;
   /** What a talk about several pages is doing (规整: saving, putting in), to say over the middle. */
   status: ReactNode;
+  /** Makes a page in the folder and opens it. */
+  newPage(): void;
+  /** Files put in the folder, each a page with the file in it; one is opened, of several it is said how many came. */
+  dropFiles(files: readonly File[]): void;
 }
 
 /** What the parts of one desk know together: the pages one of them made, touched or moved a moment ago, which the
@@ -135,10 +142,13 @@ export type NotesPart =
     hold(flush: () => Promise<void>): () => void;
   };
 
-export function Notes({ snapshot, item: asked, go, side, head, todos, hidden, covers, thingOf, things, scope, part, runs, receipts, proposals, line: pageLine, savedLinks }: {
+export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidden, covers, thingOf, things, scope, part, runs, receipts, proposals, line: pageLine, savedLinks }: {
   snapshot: NotesSnapshot | undefined; item: string | null; go(page: string, item?: string): void; side?: HTMLElement | null;
   /** On a phone, the page's head: the row of buttons goes there (PageProps.head). */
   head?: PageHeadSlots | null;
+  /** A sheet on a desk: the desk's own buttons, in the page's row (desk.md §14: no row of the desk's own over the
+   * pages). `start` before everything, `end` before the page's ···. */
+  top?: { start?: ReactNode; end?: ReactNode };
   /** The pages that are in a long-term thing's folder (modules.ts `thingPages`): reached from that thing's own
    * place, so not listed here (the tree, Recent, the pages under a page). A link may still name one. One opened here
    * all the same (by its address) is the page it is written as, and says whose it is and the way there (`thingOf`). */
@@ -460,7 +470,8 @@ export function Notes({ snapshot, item: asked, go, side, head, todos, hidden, co
     let failure: unknown = null;
     for (const file of files.slice(0, DROP_MAX)) {
       try {
-        const page = await notes.drop(file);
+        // Inside a thing's folder, a file comes into the folder, as a page made there does.
+        const page = await notes.drop(file, root ?? undefined);
         made.push(page.id);
         // Its page asks, once it is open, whether Zirma should make notes of it: a file Zirma reads (a PDF, a text or a
         // table; a Markdown file is a page already).
@@ -848,7 +859,7 @@ export function Notes({ snapshot, item: asked, go, side, head, todos, hidden, co
     end: () => { setHeld(null); setOver(null); },
   };
   const sideParts = (
-    <NotesSide pages={inLists} yours={yours} kept={kept} at={at} open={open} marked={marked} fresh={keptNews?.page ?? null} deleted={scope ? 0 : snapshot?.deleted ?? 0}
+    <NotesSide pages={inLists} yours={scope?.own ? yours.filter((one) => one.id !== scope.own) : yours} kept={kept} at={at} open={open} marked={marked} fresh={keptNews?.page ?? null} deleted={scope ? 0 : snapshot?.deleted ?? 0}
       scope={scope && { root: scope.root, head: scope.head, under: scope.under?.({ tuck: () => setDrawer(false) }), after: scope.after?.({ tuck: () => setDrawer(false) }) }} desk={deskSide?.desk}
       connect={{
         bar: connect.bar, chosen: connect.chosen, choosing: connect.choosing, choose: line ? connect.choose : undefined,
@@ -979,17 +990,19 @@ export function Notes({ snapshot, item: asked, go, side, head, todos, hidden, co
           // A thing's workbench brings its own row of buttons: the bar stands over it only to open the drawer. A
           // desk's side has no row at all: the desk says what the row would (`scope.home`).
           <div className="nt-top"><div className="nt-top-in">
+            {top?.start}
             {!side && !asSheet && drawerButton}
             {backButton}
             {crumbsRow}
             {saving}
             {jump}
+            {top?.end}
             {pageMenu}
           </div></div>
         ) : null}
         {snapshot?.library.error && <p className="nt-banner">{t("notes.libraryMissing", { root: snapshot.library.root })}</p>}
         <div className="nt-scroll">
-          {!at && scope && (typeof scope.home === "function" ? scope.home({ showPages: () => setDrawer(true), status: connect.status }) : scope.home)}
+          {!at && scope && (typeof scope.home === "function" ? scope.home({ showPages: () => setDrawer(true), status: connect.status, newPage: () => void newPage(null), dropFiles: (files) => void dropNew(Promise.resolve([...files])) }) : scope.home)}
           {!at && !scope && !asSheet && <Recent pages={recentPages} limit={recentLimit} any={pages.length > 0} side={!!side} waiting={suggestions.length} firstWaiting={suggestions[0]?.page}
             compiling={!!snapshot?.compile?.running} above={<>{connectHere}{batchRecent && batchLine(batchRecent)}{connect.status}</>}
             onOpen={(id) => void openPage(id)} onNew={() => void newPage(null)} onDrop={(files) => void dropNew(files)}

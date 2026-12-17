@@ -1,12 +1,12 @@
 /** The goals' sidebar on the folders screen (docs/design/workbench.md §16.14): the same column a folder opened has
  * (its pages), one level out, holding only what the folders beside it do not show. At its top 「搜索或新建」, which
  * finds things and the pages in them, and starts a new thing with the name typed. Then 「最近」: the pages lately
- * written in, whichever thing they are in, the way back into the work in one press. At its foot, the templates. The
+ * written in, whichever thing they are in, the way back into the work in one press. The
  * things themselves are the folders in the middle: they are not listed again here (the user: 「侧栏不用展示一些重复
  * 信息」). A page or a thing pressed opens its folder, and the sidebar goes into it; 「全部」 there comes back out
  * (goals.css "In and out of a folder"). */
 import { useMemo, useState } from "react";
-import type { GoalRecent, GoalSummary, GoalTemplates } from "@zirma/module-goals/types";
+import type { GoalRecent, GoalSummary } from "@zirma/module-goals/types";
 import type { NotePage } from "@zirma/module-notes/types";
 import { t } from "../../i18n/index.ts";
 import { Icon } from "../../shell/icons.tsx";
@@ -33,19 +33,17 @@ export function foundIn(goals: readonly GoalSummary[], pages: readonly NotePage[
   return [...things, ...inThings];
 }
 
-export function ShelfSide({ goals, pages, covers, recent, templates, onThing, onPage, onNew, onTemplates }: {
+export function ShelfSide({ goals, pages, covers, recent, onThing, onPage, onNew }: {
   goals: readonly GoalSummary[];
   /** The notes' pages, for the pages' names and icons. */
   pages: readonly NotePage[];
   covers: ReadonlySet<string>;
   /** The pages lately written in (goal.recent); undefined until read. */
   recent: readonly GoalRecent[] | undefined;
-  templates: GoalTemplates | undefined;
   onThing(id: string): void;
   onPage(goal: string, page: string): void;
   /** 「新的」, with the name typed when there is one. */
   onNew(name?: string): void;
-  onTemplates(): void;
 }) {
   const [find, setFind] = useState("");
   const typed = !!find.trim();
@@ -108,12 +106,6 @@ export function ShelfSide({ goals, pages, covers, recent, templates, onThing, on
               : recent && <p className="nt-hint">{t("shelf.recent.none")}</p>}
           </>
         )}
-      </div>
-      <div className="gl-side-foot">
-        <div className="nt-node"><span className="nt-tw-space" />
-          <button type="button" className="nt-node-main" onClick={onTemplates}><Icon name="grid" /><span className="nt-name">{t("shelf.templates")}</span>
-            {templates && <span className="nt-count">{templates.list.length}</span>}</button>
-        </div>
       </div>
     </nav>
   );

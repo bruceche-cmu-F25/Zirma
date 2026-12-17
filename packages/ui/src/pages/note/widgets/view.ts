@@ -7,15 +7,14 @@
  * (Widget.tsx), handed over through `Faces`: the editor says which components are on the cover, the page draws each
  * into the place the editor made for it.
  *
- * The components sit in three places (§4.2): one strip, one main component, a column of small ones; on a thing's
- * overview (§16.17) they are cards in rows, in the page's order (`BenchShape`). `benchPlugin` says which block goes
- * where; bench.css lays them out. Arranging the bench by hand (§4.3) changes the page's blocks
+ * The components sit in three places (§4.2): one strip, one main component, a column of small ones. `benchPlugin`
+ * says which block goes where; bench.css lays them out. Arranging the bench by hand (§4.3) changes the page's blocks
  * and nothing else: what they become is the format's to say (`arrangeBench`), here it is put into the editor in one
  * step and saved at once. */
 import type { Node as PmNode } from "prosemirror-model";
 import { Plugin, PluginKey } from "prosemirror-state";
 import { Decoration, DecorationSet, type EditorView, type NodeView } from "prosemirror-view";
-import { arrangeBench, kindNow, layoutBench, readWidget, SMALL_SHOWN, WIDGET_LANG, writeWidget, type BenchAct, type BenchShape, type Widget } from "@zirma/module-notes/markdown";
+import { arrangeBench, kindNow, layoutBench, readWidget, SMALL_SHOWN, WIDGET_LANG, writeWidget, type BenchAct, type Widget } from "@zirma/module-notes/markdown";
 import { t } from "../../../i18n/index.ts";
 import { schema } from "../schema.ts";
 
@@ -76,7 +75,7 @@ const sameAs = (widget: Widget) => [kindNow(widget.kind), ...widget.lines.flatMa
 export function arrangeIn(view: EditorView, act: BenchAct): (() => boolean) | null {
   const before: PmNode[] = [];
   view.state.doc.forEach((node) => before.push(node));
-  const next = arrangeBench(before.map(widgetOfNode), act, benchKey.getState(view.state)?.shape);
+  const next = arrangeBench(before.map(widgetOfNode), act);
   if (!next) return null;
   const block = (text: string, like?: PmNode) => schema.nodes.code_block.create(like?.attrs ?? { lang: WIDGET_LANG }, text ? schema.text(text) : null);
   const put = (nodes: readonly PmNode[]) => view.dispatch(view.state.tr.replaceWith(0, view.state.doc.content.size, nodes).setMeta(widgetKey, true));
@@ -198,7 +197,7 @@ export function codeView(node: PmNode, view: EditorView, getPos: () => number | 
 
 /* ── A cover: three places ── */
 
-interface BenchState { more: boolean; shape: BenchShape }
+interface BenchState { more: boolean }
 const benchKey = new PluginKey<BenchState>("note-bench");
 
 /** A paragraph with nothing in it: on a cover it takes no room. */
@@ -210,23 +209,21 @@ export function unfoldBench(view: EditorView): void {
 }
 
 /** On a cover: marks each block with its place, folds the small components past the first five into 「还有几个」,
- * and tells the page's own grid how many rows stand before and beside the main component (bench.css). As cards
- * (`shape`) every component is a card and none is folded. */
-export function benchPlugin(shape: BenchShape = "bench"): Plugin<BenchState> {
+ * and tells the page's own grid how many rows stand before and beside the main component (bench.css). */
+export function benchPlugin(): Plugin<BenchState> {
   const read = (doc: PmNode, more: boolean) => {
     const blocks: Array<{ node: PmNode; offset: number }> = [];
     doc.forEach((node, offset) => blocks.push({ node, offset }));
-    const layout = layoutBench(blocks.map((block) => widgetOfNode(block.node)), shape);
-    const hidden = more || shape === "cards" ? 0 : Math.max(0, layout.small.length - SMALL_SHOWN);
+    const layout = layoutBench(blocks.map((block) => widgetOfNode(block.node)));
+    const hidden = more ? 0 : Math.max(0, layout.small.length - SMALL_SHOWN);
     const words = blocks.filter((block, index) => layout.places[index].at === "words" && !isBlankLine(block.node)).length;
     return { blocks, layout, hidden, lead: words + (layout.strip === null ? 0 : 1), rail: layout.small.length - hidden + (hidden ? 1 : 0) };
   };
   return new Plugin<BenchState>({
     key: benchKey,
-    state: { init: () => ({ more: false, shape }), apply: (tr, value) => { const said = tr.getMeta(benchKey) as { more: boolean } | undefined; return said ? { ...value, more: said.more } : value; } },
+    state: { init: () => ({ more: false }), apply: (tr, value) => (tr.getMeta(benchKey) as BenchState | undefined) ?? value },
     props: {
       attributes(state): Record<string, string> {
-        if (shape === "cards") return { "data-bench": "cards" };
         const { lead, rail } = read(state.doc, benchKey.getState(state)!.more);
         // The rows before the main component and beside it are as tall as what is in them; one more, under the
         // column, takes what a taller main component needs, so the small ones stay together at the top.

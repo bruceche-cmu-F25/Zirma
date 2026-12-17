@@ -22,14 +22,14 @@ export interface TreeDrag {
   end(): void;
 }
 
-/** A long-term thing's desk, as its side shows it (docs/design/workbench.md §16.19 改成什么 4): the row of the page
- * being worked on (the main) is lit, the row of the page beside it says 「旁边」, and every other row has the way to put
- * its page beside the main. */
+/** A long-term thing's desk, as its side shows it (docs/design/desk.md v0.6 §3.6): the row of the page in use is lit;
+ * while two stand side by side, each of their rows says which side it is on (「左」「右」); every other row has the way
+ * to put its page beside the one in use. */
 export interface SideDesk {
-  /** The main, the page being worked on; null with none. */
+  /** The page in use; null with none. */
   main: string | null;
-  /** The thing beside the main, when there is one. */
-  beside: string | null;
+  /** While two are out, the side each stands on. */
+  sides?: ReadonlyMap<string, "left" | "right">;
   /** 「放在旁边」: the page goes beside the main, which stays where it is. */
   putBeside(page: string): void;
 }
@@ -72,7 +72,8 @@ function Tree({ pages, under, depth, at, open, marked, fresh, chosen, choosing, 
     };
     const dropping = drag?.over?.id === page.id ? drag.over.where : undefined;
     const current = desk ? desk.main === page.id : at === page.id;
-    const by = !!desk && desk.beside === page.id;
+    const side = desk?.sides?.get(page.id);
+    const by = !!side;
     return (
       <div key={page.id} role="treeitem" aria-expanded={kids ? expanded : undefined} aria-selected={current}>
         <div className="nt-node" style={{ "--d": depth } as React.CSSProperties} data-current={current || undefined} data-chosen={chosen?.has(page.id) || undefined}
@@ -121,7 +122,7 @@ function Tree({ pages, under, depth, at, open, marked, fresh, chosen, choosing, 
             <span className="nt-name">{page.title}</span>
             {marked?.has(page.id) ? <span className="nt-dot" aria-label={t("notes.sug.label")} />
               : fresh === page.id && <span className="nt-dot" aria-label={t("notes.kept.changed")} />}
-            {by && <small className="nt-by">{t("desk.by")}</small>}
+            {side && <small className="nt-by">{t(side === "left" ? "desk.at.left" : "desk.at.right")}</small>}
           </button>
           {desk && !current && !by && !choosing && page.file && <button type="button" className="nt-add nt-beside" onClick={() => desk.putBeside(page.id)} aria-label={t("desk.beside")} title={t("desk.beside")}><Icon name="panel" /></button>}
           {onAdd && <button type="button" className="nt-add" onClick={() => onAdd(page.id)} aria-label={t("notes.newSub")} title={t("notes.newSub")}><Icon name="plus" /></button>}
@@ -218,12 +219,12 @@ export function NotesSide({ pages, yours, kept, at, open, marked, fresh, deleted
           <button type="button" className="nt-node-main" onClick={make}><Icon name="plus" />
             <span className="nt-name">{t("notes.findNew", { title: find.trim() })}</span></button></div>}
       </div> : <>
-        {/* On a desk the rows for the folder's overview and its desk stand under the search (`scope.under`, workbench.md
-            §16.17), so the side has none here; in a folder with no desk (a phone) this row opens its cover, the
-            overview's cards. */}
+        {/* Inside a folder the rows for its Home and its Desk stand under the search (`scope.under`, desk.md v0.3
+            §14), so the side has none here; in a folder with no desk (a phone) this row opens its cover, the
+            Home's cards. */}
         {!desk && <div className="nt-node" data-current={!at || undefined}>
           <span className="nt-tw-space" />
-          <button type="button" className="nt-node-main" onClick={() => onOpen(null)}><Icon name={scope ? "gauge" : "clock"} /><span className="nt-name">{t(scope ? "ov.place.over" : "notes.recent")}</span></button>
+          <button type="button" className="nt-node-main" onClick={() => onOpen(null)}><Icon name={scope ? "home" : "clock"} /><span className="nt-name">{t(scope ? "thing.home" : "notes.recent")}</span></button>
         </div>}
         {onLinks && <div className="nt-node">
           <span className="nt-tw-space" />
