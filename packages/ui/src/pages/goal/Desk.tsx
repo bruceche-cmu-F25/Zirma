@@ -221,7 +221,7 @@ export function Desk({ thing, desk, named, where, notes, covers, hiddenPages, sh
                   go={go} apply={apply} beside={beside} holds={holds} forNotes={forNotes} />
               );
             })
-            : <div className="dk-spread"><p className="dk-spread-none">{t("desk.spread.none")}</p></div>}
+            : <div className="dk-spread"><p className="dk-spread-none">{t(lead ? "desk.spread.none" : "desk.spread.side")}</p></div>}
           {roomAt !== null && (
             <div className="dk-room" data-left={roomAt === 0 || undefined} style={{ order: roomAt } as CSSProperties}>
               {picking ? <PutBeside room={room} out={onDeskNow} onClose={() => setPicking(false)} />

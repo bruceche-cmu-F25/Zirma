@@ -2264,6 +2264,7 @@ export const zh = {
   "desk.seam.how": "拖动分宽窄，双击还原",
   "desk.beside": "放在旁边",
   "desk.spread.none": "从主页点一页放上来",
+  "desk.spread.side": "从左边点一页，或拖过来",
   "desk.room.drag": "从左边拖一页过来",
   "desk.room.find": "笔记、链接、对话",
   "desk.room.or": "或找链接、对话",

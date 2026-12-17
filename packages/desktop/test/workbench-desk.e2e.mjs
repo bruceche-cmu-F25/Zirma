@@ -24,8 +24,8 @@ import { listTodos, todoModule } from "@zirma/module-todo";
 import { chrome, throwawayWorld } from "./browser.mjs";
 
 const WORDS = {
-  zh: { root: "目标", bench: "工作台", plan: "计划", name: "面试", sentence: "三月前把常见题型过一遍", solution: "LRU 题解", material: "缓存淘汰的几种做法", outside: "读书笔记", typed: "先写最简单的版本。", ask: "这一页还差什么？", reply: "还差一个例子。", beside: "放在旁边", none: "从主页点一页放上来", back: "上一页", next: "下一页", swap: "左右对调", focus: "只看这一页", unfocus: "两页并排", left: "左", right: "右", on: "在桌上", here: "换掉这一页" },
-  en: { root: "Goals", bench: "Workbench", plan: "Plan", name: "Interviews", sentence: "Cover the common patterns before March", solution: "LRU write-up", material: "Ways to evict a cache", outside: "Reading notes", typed: "Start with the simplest version.", ask: "What is this page missing?", reply: "An example.", beside: "Put beside", none: "Pick a page on the Home to put it here", back: "Previous page", next: "Next page", swap: "Swap sides", focus: "Just this one", unfocus: "Side by side", left: "Left", right: "Right", on: "On the desk", here: "Put it here instead" },
+  zh: { root: "目标", bench: "工作台", plan: "计划", name: "面试", sentence: "三月前把常见题型过一遍", solution: "LRU 题解", material: "缓存淘汰的几种做法", outside: "读书笔记", typed: "先写最简单的版本。", ask: "这一页还差什么？", reply: "还差一个例子。", beside: "放在旁边", none: "从左边点一页，或拖过来", back: "上一页", next: "下一页", swap: "左右对调", focus: "只看这一页", unfocus: "两页并排", left: "左", right: "右", on: "在桌上", here: "换掉这一页" },
+  en: { root: "Goals", bench: "Workbench", plan: "Plan", name: "Interviews", sentence: "Cover the common patterns before March", solution: "LRU write-up", material: "Ways to evict a cache", outside: "Reading notes", typed: "Start with the simplest version.", ask: "What is this page missing?", reply: "An example.", beside: "Put beside", none: "Pick a page on the left, or drag one here", back: "Previous page", next: "Next page", swap: "Swap sides", focus: "Just this one", unfocus: "Side by side", left: "Left", right: "Right", on: "On the desk", here: "Put it here instead" },
 };
 
 /** Words that overlap other words or lie outside the window, on the desk and the bar under it. */

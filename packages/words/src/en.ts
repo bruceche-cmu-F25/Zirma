@@ -2265,6 +2265,7 @@ export const en: Record<keyof typeof zh, string> = {
   "desk.seam.how": "Drag to resize, double-click to reset",
   "desk.beside": "Put beside",
   "desk.spread.none": "Pick a page on the Home to put it here",
+  "desk.spread.side": "Pick a page on the left, or drag one here",
   "desk.room.drag": "Drag a page here from the left",
   "desk.room.find": "A note, a link or a talk",
   "desk.room.or": "Or find a link or a talk",
