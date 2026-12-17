@@ -3,6 +3,7 @@
 > 状态：**v0.3，2026-12-05 批准**（你的话：「批准，先做回路」）。第 13 节十一条按建议定。先做 R1、R2 和两周试验（第 9、10 节）。R1、R2 做了，2026-12-06 提交成 PR #198、#199，还没合。2026-12-06：桌面改由 [workbench.md](workbench.md) 定，试验和它的头一刀并行（第 13 节第 1 条）。
 > v0.3 的改动：前两版把这一页做成了汇报：先是一行行的账，然后是带一条路和一张大卡的简报。你两次说不对：「不够直观能看到我要做什么，上次停在哪，目标是什么」，然后是「页面要设计的简单，交互要设计的符合直觉，主次要分明，也要正确传达出我们要做的工作台的感觉」。所以从头再推了一遍，你确认了这个理解（「对得上」）：每件长期的事有一张 Zirma 收拾好的桌子；最小的单位是一次交接；要先做的是那个回路，不是版面。整份文档照它重写，v0.2 的八块骨架不要了。
 > 原型：[`prototype/desk.html`](../../prototype/desk.html)（2026-12-05，你还没看过）。中英文、深浅色、三种宽度；三张桌子（学一门课、求职、做 Zirma）加总览；上面一条「演示」能让 Zirma 干完一件、让你离开再回来。它从草图 [`prototype/bench-sketch.html`](../../prototype/bench-sketch.html) 长出来；更早的两版在 [`prototype/one-place.html`](../../prototype/one-place.html)，都留着对照。
+> **2026-12-17：桌面现在照 [desk.md](desk.md)**，它又取代了 workbench.md 第 16 节；这里的交接、回路和存储不变。
 > **桌面（第 5 节）由 [workbench.md](workbench.md) 取代**（2026-12-06 批准）。你看了上面这个原型说「还是不太对」，然后说了自己的想法：架子上一件事一个文件夹，桌子用组件和模板搭。第 5 节和第 10 节的 B1 到 B3 留着备查，不照做；第 7、12、13 节里跟着改的几条都标了日期；其余不动。
 > 批准以后取代：[goals.md](goals.md) 的页面结构（聊、书桌、世界观、路线、记录五行，先规划再做的顺序），和 [today-and-inbox.md](today-and-inbox.md) 第 4 节（通知页）。留下什么、拆掉什么，见第 11 节。
 > 依据：[ARCHITECTURE.md](../ARCHITECTURE.md) 第 1 节「要做的事放在一个地方，不散在聊天里」（2026-12-05）；你 2026-12-05 在讨论里说的话（第 1 节）；pi-web-robin 的学习页和求职页；[goal-talk.md](goal-talk.md)、[notes-agent.md](notes-agent.md)、[memory.md](memory.md)、[attention.md](attention.md)、[module-host.md](module-host.md)。
