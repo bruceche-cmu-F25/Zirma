@@ -282,15 +282,16 @@ for (const locale of ["zh", "en"]) {
       assert.equal(await page.locator(".gl-objb").count(), wide ? 0 : 1);
       if (wide) {
         // Open, the sidebar has gone into the folder, and no longer lists the things: the way back, whose folder it
-        // is, the search and the rows to the Home and the Desk, and no list of pages (desk.md v0.5 §3.6).
+        // is, the search and the rows to the Home and the Desk, then the folder's pages as a tree (desk.md v0.6 §3.6).
         assert.equal(await sidebar(), 1);
         assert.equal(await page.locator(".side-host > .gl-side").count(), 0);
         assert.deepEqual([await page.locator(".gl-fback").textContent(), await page.locator(".gl-fname b").textContent()], [w.all, "LeetCode"]);
         assert.equal(await page.locator(".nt-side .nt-find input").count(), 1);
         assert.deepEqual(await page.locator(".nt-side .gl-place").evaluateAll((all) => all.map((one) => one.dataset.place)), ["home", "desk"]);
-        assert.equal(await page.locator(".nt-side [role=treeitem], .nt-side .dk-side-row").count(), 0, "no page listed in the side");
-        // The folder's pages are the Home's notes, the cover not among them.
+        assert.equal(await page.locator(".nt-side .dk-side-row").count(), 0);
+        // The folder's pages are the Home's notes, the cover not among them; the side lists the same pages.
         assert.deepEqual((await homeNotes()).sort(), [w.picture, w.plan, w.table, w.now].sort());
+        assert.deepEqual((await page.locator(".nt-side [role=treeitem] .nt-name").allTextContents()).sort(), [w.picture, w.plan, w.table, w.now].sort(), "the folder's pages in the side");
         await noteRow(w.plan).click();
       } else await page.goto(`${base}/#p=goal.home&item=${thing}/p/${encodeURIComponent(w.plan)}`);
       // A page opens in the notes' editor, in the thing's place. With a desk it is a sheet in the middle and the bench

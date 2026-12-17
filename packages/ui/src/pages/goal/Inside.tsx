@@ -42,6 +42,7 @@ import { Notes, notesShared, type NotesPart } from "../note/Notes.tsx";
 import { useWidgetWorld, WidgetWorldContext, type WidgetWorld } from "../note/widgets/world.ts";
 import { bare, Desk, ONE_UNDER, type Change, type ForNotes, type Words } from "./Desk.tsx";
 import { Home, type HomeLink, type HomeTalk } from "./Home.tsx";
+import type { Room } from "./PutBeside.tsx";
 import {
   arrived, asked, back, browsed, forgot, forward, fromHome, goesOnAt, inUse, intoUse, isTalk, isWeb, keepDesk, keepUsed, movedTo, readDesk, remembered, stillThere, talkOn,
   talkThing, toBeside, webAt, type OnDesk,
@@ -167,8 +168,9 @@ export function Inside({ thing, own, sentence, problem, where, notes, covers, hi
   const part = useMemo<NotesPart>(() => ({
     role: "side", shared,
     desk: {
-      main: over ? null : desk.main?.page ?? null,
-      beside: over || !desk.main ? null : desk.beside?.page ?? null,
+      main: over ? null : inUse(desk),
+      // The two in the order they stand: the main at the left unless they were swapped (Desk.tsx).
+      ...(desk.main && desk.beside ? { sides: new Map([[desk.main.page, desk.flip ? "right" : "left"], [desk.beside.page, desk.flip ? "left" : "right"]] as const) } : {}),
       putBeside: (page) => apply((was) => toBeside(was, page), true),
     },
     sheets: {
@@ -321,6 +323,15 @@ export function Inside({ thing, own, sentence, problem, where, notes, covers, hi
     else setOverTalk(id);
   }, [apply]);
 
+  /** The place beside a lone page on the Desk (desk.md v0.6 §6): the Home's notes, links and conversations, each put
+   * beside the page, in use. */
+  const room = useMemo<Room>(() => ({
+    pages: ownPages, links: homeLinks, talks: homeTalks,
+    page: (id) => apply((was) => toBeside(was, id, true), true),
+    link: (url) => { if (!openWeb(url)) window.open(url, "_blank", "noopener"); },
+    talk: (id) => apply((was) => toBeside(was, talkThing(id), true), true),
+  }), [ownPages, homeLinks, homeTalks, apply, openWeb]);
+
   const home = ({ showPages, status, newPage, dropFiles }: { showPages(): void; status: ReactNode; newPage(): void; dropFiles(files: readonly File[]): void }): ReactNode => {
     // With the side folded away, whose folder this is stands first, and is the way to its pages.
     const lead = !side && <button type="button" className="dk-chip" onClick={showPages} aria-label={t("notes.pages")} title={t("notes.pages")}><Icon name="folder" /><b>{thing.name}</b></button>;
@@ -342,14 +353,14 @@ export function Inside({ thing, own, sentence, problem, where, notes, covers, hi
           )
           : <Desk thing={thing} desk={desk} named={named} where={where} notes={notes} covers={covers} hiddenPages={hidden} shared={shared} flash={flash}
             width={width} sized={sized} lead={lead} status={status} titles={titles} titleOf={titleOf} talkName={talkName} talk={talk} line={line} keepOf={keepOf}
-            othersThan={othersThan} foot={setAskSlot} apply={apply} go={go} beside={openBeside} holds={holds.current} forNotes={forNotes} />}
+            othersThan={othersThan} foot={setAskSlot} apply={apply} go={go} beside={openBeside} holds={holds.current} forNotes={forNotes} room={room} />}
       </WidgetWorldContext>
     );
   };
 
   return (
     <Notes snapshot={notes} item={null} go={sideGo} side={side} covers={covers}
-      scope={{ root: thing.folder, name: thing.name, head, under: places, tree: false, home }} part={part} {...forNotes} />
+      scope={{ root: thing.folder, name: thing.name, head, under: places, own, home }} part={part} {...forNotes} />
   );
 }
 

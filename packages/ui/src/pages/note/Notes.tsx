@@ -85,9 +85,9 @@ export interface NotesScope {
   under?(side: HeadHands): ReactNode;
   /** Under the tree: on a desk the web pages and conversations it has had (workbench.md §16.19 改成什么 4). */
   after?(side: HeadHands): ReactNode;
-  /** False: the side lists no pages, only the search and the head's rows; the folder's Home lists them (desk.md v0.5
-   * §3.6). */
-  tree?: false;
+  /** The thing's own page, whose words are its Home's head: not listed in the tree, as the Home does not list it
+   * (desk.md v0.6 §3.6). */
+  own?: string | null;
 }
 
 /** What the side hands the folder's head drawn in it. */
@@ -859,8 +859,8 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
     end: () => { setHeld(null); setOver(null); },
   };
   const sideParts = (
-    <NotesSide pages={inLists} yours={yours} kept={kept} at={at} open={open} marked={marked} fresh={keptNews?.page ?? null} deleted={scope ? 0 : snapshot?.deleted ?? 0}
-      scope={scope && { root: scope.root, head: scope.head, under: scope.under?.({ tuck: () => setDrawer(false) }), after: scope.after?.({ tuck: () => setDrawer(false) }), tree: scope.tree }} desk={deskSide?.desk}
+    <NotesSide pages={inLists} yours={scope?.own ? yours.filter((one) => one.id !== scope.own) : yours} kept={kept} at={at} open={open} marked={marked} fresh={keptNews?.page ?? null} deleted={scope ? 0 : snapshot?.deleted ?? 0}
+      scope={scope && { root: scope.root, head: scope.head, under: scope.under?.({ tuck: () => setDrawer(false) }), after: scope.after?.({ tuck: () => setDrawer(false) }) }} desk={deskSide?.desk}
       connect={{
         bar: connect.bar, chosen: connect.chosen, choosing: connect.choosing, choose: line ? connect.choose : undefined,
         // 「和 Zirma 一起看」 on a right-clicked page: the pages being chosen with it, or it alone.

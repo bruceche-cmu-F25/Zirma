@@ -201,12 +201,13 @@ for (const locale of ["zh", "en"]) {
     // Nothing done on the Desk yet: no 「上次做到这里」; the notes, the links and the talks, named as the app's places.
     assert.deepEqual(await desk.blocks(), [["notes", w.blocks[1]], ["links", w.blocks[2]], ["talks", w.blocks[3]]]);
     // The side: whose folder it is, a small folder and its name; the search, and under it the two places, the Home lit;
-    // no list of the folder's pages, nothing of the web pages or the talks (desk.md v0.5 §3.6).
+    // then the folder's pages as a tree, nothing of the web pages or the talks (desk.md v0.6 §3.6).
     assert.deepEqual(await page.locator(".gl-fname > *").evaluateAll((all) => all.map((one) => one.localName)), ["svg", "b"]);
     assert.equal(await page.locator(".gl-fhead + .nt-find + .gl-places").count(), 1, "the places stand under the search");
     assert.deepEqual(await desk.places(), [[w.over, true, ""], [w.desk, false, ""]]);
-    assert.equal(await page.locator(".nt-side [role=treeitem], .nt-side .dk-side-row, .nt-side .bw").count(), 0);
-    assert.ok(!(await page.locator(".nt-side").textContent()).includes(w.material), "no page named in the side");
+    assert.equal(await page.locator(".nt-side .dk-side-row, .nt-side .bw").count(), 0);
+    assert.ok(await page.locator(".nt-side [role=treeitem]").count() > 0, "the folder's pages in the side");
+    assert.ok((await page.locator(".nt-side [role=tree]").textContent()).includes(w.material), "a page named in the side");
 
     // The notes: the folder's pages, newest first, nine of them, and how many there are by the block's name, then 「全部」;
     // the cover is not among them.
@@ -315,10 +316,10 @@ for (const locale of ["zh", "en"]) {
     await block("links").locator(".hm-all").click();
     assert.deepEqual(await untidy(page), TIDY, "everything open, narrow");
     await desk.shot("3-narrow");
-    // The side, opened as a drawer: the places and the search, no pages.
+    // The side, opened as a drawer: the places and the search, then the pages.
     await desk.side();
     assert.equal(await page.locator(".notes[data-drawer] .nt-side .gl-place").count(), 2);
-    assert.equal(await page.locator(".nt-side [role=treeitem]").count(), 0);
+    assert.ok(await page.locator(".notes[data-drawer] .nt-side [role=treeitem]").count() > 0);
     assert.deepEqual(await untidy(page), TIDY, "the side's drawer");
     await page.locator(".gl-place[data-place=desk]").click();
     await page.locator(".dk-spread-none").waitFor();

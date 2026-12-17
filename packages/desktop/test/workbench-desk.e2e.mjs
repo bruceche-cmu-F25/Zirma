@@ -1,5 +1,7 @@
-/** A thing's Desk (docs/design/desk.md v0.3 §6, §14, v0.5 §3; its own address, `<id>/d`). The folder's side only says
- * where to go (§3.6): its search and its two places, Home and Desk, the one shown lit. A page pressed in the Home's
+/** A thing's Desk (docs/design/desk.md v0.3 §6, §14, v0.5 §3, v0.6; its own address, `<id>/d`). The folder's side has
+ * its search, its two places, Home and Desk, the one shown lit, and the folder's pages, the one in use lit and, with two
+ * out, each said 左 or 右 (§3.6). A page dragged from there goes beside or in a page's place; the place beside a lone
+ * page opens a chooser (§6). A page pressed in the Home's
  * 「笔记」, or found in the side's search, is the main; 「放在旁边」 on a row of the Home puts another beside it, and both
  * can be written in; the top bar is the app's own. A question borrows the place beside the page it was asked under,
  * which stays where it stood; 「收起」 gives back what was there, and ‹ brings the conversation back. 「对调」 changes
@@ -22,8 +24,8 @@ import { listTodos, todoModule } from "@zirma/module-todo";
 import { chrome, throwawayWorld } from "./browser.mjs";
 
 const WORDS = {
-  zh: { root: "目标", bench: "工作台", plan: "计划", name: "面试", sentence: "三月前把常见题型过一遍", solution: "LRU 题解", material: "缓存淘汰的几种做法", outside: "读书笔记", typed: "先写最简单的版本。", ask: "这一页还差什么？", reply: "还差一个例子。", beside: "放在旁边", none: "从主页点一页放上来", back: "上一页", next: "下一页", swap: "左右对调", focus: "只看这一页", unfocus: "两页并排" },
-  en: { root: "Goals", bench: "Workbench", plan: "Plan", name: "Interviews", sentence: "Cover the common patterns before March", solution: "LRU write-up", material: "Ways to evict a cache", outside: "Reading notes", typed: "Start with the simplest version.", ask: "What is this page missing?", reply: "An example.", beside: "Put beside", none: "Pick a page on the Home to put it here", back: "Previous page", next: "Next page", swap: "Swap sides", focus: "Just this one", unfocus: "Side by side" },
+  zh: { root: "目标", bench: "工作台", plan: "计划", name: "面试", sentence: "三月前把常见题型过一遍", solution: "LRU 题解", material: "缓存淘汰的几种做法", outside: "读书笔记", typed: "先写最简单的版本。", ask: "这一页还差什么？", reply: "还差一个例子。", beside: "放在旁边", none: "从主页点一页放上来", back: "上一页", next: "下一页", swap: "左右对调", focus: "只看这一页", unfocus: "两页并排", left: "左", right: "右", on: "在桌上", here: "换掉这一页" },
+  en: { root: "Goals", bench: "Workbench", plan: "Plan", name: "Interviews", sentence: "Cover the common patterns before March", solution: "LRU write-up", material: "Ways to evict a cache", outside: "Reading notes", typed: "Start with the simplest version.", ask: "What is this page missing?", reply: "An example.", beside: "Put beside", none: "Pick a page on the Home to put it here", back: "Previous page", next: "Next page", swap: "Swap sides", focus: "Just this one", unfocus: "Side by side", left: "Left", right: "Right", on: "On the desk", here: "Put it here instead" },
 };
 
 /** Words that overlap other words or lie outside the window, on the desk and the bar under it. */
@@ -211,8 +213,12 @@ for (const locale of ["zh", "en"]) {
     assert.equal(await item(), `${thing}/p/${w.solution}`);
     assert.equal(await page.locator(".gl-place[data-place=desk]").getAttribute("aria-current"), "page");
     assert.equal(await page.locator(".gl-place[data-place=home]").getAttribute("aria-current"), null);
-    // The side lists no pages: only where to go, and the search (desk.md v0.5 §3.6).
-    assert.equal(await page.locator(".nt-side [role=treeitem], .nt-side .dk-side-row").count(), 0);
+    // The side lists the folder's pages, the one in use lit, and nothing of the desk's own (desk.md v0.6 §3.6); with
+    // one page out, the place beside it says how another comes there.
+    assert.equal(await page.locator(".nt-side .dk-side-row").count(), 0);
+    assert.deepEqual(await page.locator(".nt-side .nt-node[data-current] .nt-name").allTextContents(), [w.solution]);
+    assert.equal(await page.locator(".nt-side .nt-by").count(), 0, "one page out: no sides to say");
+    assert.equal(await page.locator(".dk-room .dk-room-put b").textContent(), w.beside);
     assert.deepEqual(await untidy(page), TIDY, "one page in the middle");
     await shot("one");
 
@@ -541,3 +547,84 @@ test("A desk (zh, dark): a page alone is the page itself; two share it across a 
   assert.deepEqual(broke, []);
 });
 
+/** A page held over the middle and let go there (desk.md v0.6 §6): the places it can go are drawn once it is held. */
+async function dragOnto(page, from, to) {
+  await from.hover();
+  await page.mouse.down();
+  const box = await to.boundingBox();
+  const x = box.x + box.width / 2, y = box.y + box.height / 3;
+  await page.mouse.move(x, y, { steps: 6 });
+  await page.locator(".dk-drop").first().waitFor();
+  await page.mouse.move(x + 4, y + 4, { steps: 2 });
+  await page.mouse.up();
+}
+
+for (const locale of ["zh", "en"]) {
+  test(`Laying the desk out from the desk (${locale}): a page dragged from the side goes beside or in a page's place; the place beside a lone page opens a chooser`, async (t) => {
+    const { page, base, w, broke, thing, found, shows, shot } = await open(t, locale, 1180);
+    await page.goto(`${base}/#p=goal.home&item=${thing}/d`);
+    await page.locator(".dk-mid").waitFor();
+    await found(w.solution);
+    await shows([w.solution]);
+    const inTree = (title) => page.locator(".nt-side [role=treeitem] .nt-node").filter({ has: page.locator(".nt-name", { hasText: title }) }).first();
+    const sides = async () => (await page.locator(".nt-side .nt-node:has(.nt-by)").evaluateAll((all) => all.map((one) => `${one.querySelector(".nt-name").textContent}:${one.querySelector(".nt-by").textContent}`))).sort();
+
+    // Dragged from the side onto the place beside the lone page: beside it. The side says which side each stands on.
+    await dragOnto(page, inTree(w.plan), page.locator(".dk-room"));
+    await shows([w.solution, w.plan], "dragged beside");
+    assert.deepEqual(await sides(), [`${w.plan}:${w.right}`, `${w.solution}:${w.left}`].sort());
+    assert.equal(await page.locator(".dk-room").count(), 0, "two out: no place beside");
+    assert.equal(await page.locator(".dk-drop").count(), 0, "the places go when it is let go");
+    // Onto the left page: it goes in that one's place, the right one stays. While held, each page says so.
+    await inTree(w.material).hover();
+    await page.mouse.down();
+    const left = await page.locator(".dk-sheet[data-side=left]").boundingBox();
+    await page.mouse.move(left.x + left.width / 2, left.y + left.height / 3, { steps: 6 });
+    await page.locator(".dk-drop").first().waitFor();
+    assert.deepEqual(await page.locator(".dk-drop > span").allTextContents(), [w.here, w.here]);
+    assert.deepEqual(await untidy(page), TIDY, "a page held over the desk");
+    await shot("held");
+    await page.mouse.move(left.x + left.width / 2 + 4, left.y + left.height / 3 + 4, { steps: 2 });
+    await page.mouse.up();
+    await shows([w.material, w.plan], "dragged in place of the left page");
+
+    // 「收起」: one page again, and the place beside it. Pressed, the chooser: the thing's notes, the one out said so.
+    await page.locator(".dk-tools .dk-off").click();
+    await shows([w.material]);
+    await page.locator(".dk-room-put").click();
+    const pick = page.locator(".dk-room .dk-pick");
+    await pick.waitFor();
+    assert.equal(await pick.locator(".dk-pick-find input").evaluate((field) => field === document.activeElement), true, "the field takes the words");
+    assert.equal(await pick.locator(".dk-pick-row", { hasText: w.material }).locator(".dk-pick-on").textContent(), w.on);
+    assert.deepEqual(await untidy(page), TIDY, "the chooser beside a page");
+    await shot("chooser");
+    // Esc leaves the desk as it was.
+    await page.keyboard.press("Escape");
+    assert.equal(await pick.count(), 0);
+    await shows([w.material]);
+    // A name typed and Enter: that page beside.
+    await page.locator(".dk-room-put").click();
+    await pick.locator(".dk-pick-find input").fill(w.solution);
+    await pick.locator(".dk-pick-find input").press("Enter");
+    await shows([w.material, w.solution], "found in the chooser, beside");
+    assert.deepEqual(broke, []);
+  });
+}
+
+test("Laying the desk out from the desk (zh, 760px): no room beside, so 「放在旁边」 is a word in the page's head and the chooser covers the page", async (t) => {
+  const { page, base, w, broke, thing, fromHome, shows, shot } = await open(t, "zh", 760);
+  await page.goto(`${base}/#p=goal.home&item=${thing}`);
+  await page.locator(".hm").waitFor();
+  await fromHome(w.solution);
+  await shows([w.solution]);
+  assert.equal(await page.locator(".dk-room").count(), 0);
+  await page.locator(".dk-sheet .dk-off", { hasText: w.beside }).click();
+  const pick = page.locator(".dk-over .dk-pick");
+  await pick.waitFor();
+  assert.deepEqual(await untidy(page), TIDY, "the chooser over the page");
+  await shot("chooser");
+  await pick.locator(".dk-pick-row", { hasText: w.plan }).click();
+  await shows([w.plan], "put beside, in use: the one that shows");
+  assert.equal(await page.locator(".dk-over").count(), 0);
+  assert.deepEqual(broke, []);
+});

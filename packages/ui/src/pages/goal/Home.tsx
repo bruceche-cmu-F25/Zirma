@@ -181,7 +181,7 @@ function Empty({ none, verb, onAdd, more }: { none: Key; verb: Key; onAdd: (() =
 
 /** A link's site, by the icon Links keeps for it; a globe until it has drawn, and for good when there is none or it will
  * not draw. */
-function SiteIcon({ icon }: { icon: string | undefined }) {
+export function SiteIcon({ icon }: { icon: string | undefined }) {
   const [drawn, setDrawn] = useState(false);
   return (
     <>
@@ -201,7 +201,7 @@ function subOf(page: NotePage): string {
   if (fileIcon(page)) return first.slice(first.lastIndexOf(".") + 1).toUpperCase();
   return first === page.title.trim() ? "" : first;
 }
-function fileIcon(page: NotePage): IconName | null {
+export function fileIcon(page: NotePage): IconName | null {
   if (!/^[^\n/\\]{1,200}\.(?!md$|markdown$)[a-z0-9]{1,8}$/i.test(page.first.trim())) return null;
   return MATERIAL[page.materials?.[0] ?? ""] ?? "clip";
 }
