@@ -56,6 +56,7 @@ import { LinkPick } from "./LinkPick.tsx";
 import { videoOf } from "@zirma/module-notes/media";
 import "../../shell/side-tree.css";
 import "./notes.css";
+import { useKeptPlace, type PlaceKeeper } from "./useKeptPlace.ts";
 
 /** A run that is still going. */
 const GOING = new Set<Run["state"]>(["queued", "running", "cancelling"]);
@@ -140,6 +141,8 @@ export type NotesPart =
     /** The desk holds each sheet's way to save its words now (before a page is moved in the tree); what comes back
      * lets go of it. */
     hold(flush: () => Promise<void>): () => void;
+    /** Where this thing's Desk keeps each page's place: the page opens there again (useKeptPlace.ts). */
+    place?: PlaceKeeper;
   };
 
 export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidden, covers, thingOf, things, scope, part, runs, receipts, proposals, line: pageLine, savedLinks }: {
@@ -247,6 +250,13 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
   const orders = PAGE_ORDERS.map((value) => ({ value, label: t(`notes.order.${value}`) }));
   const textColumn = useRef<HTMLDivElement>(null);
   const editor = useRef<EditorHandle>(null);
+  const scroller = useRef<HTMLDivElement>(null);
+  // A page on a Desk opens where it was read and written, unless it was opened to show something (desk.md §3.2).
+  const shownId = detail && detail.id === at ? detail.id : null;
+  useKeptPlace({
+    keeper: asSheet?.place, page: shownId, scroller, editor, active: !!asSheet?.active,
+    elsewhere: !!focus || (!!shownId && (flash?.page === shownId || asSheet?.flash?.page === shownId)),
+  });
   const loadedAt = useRef<number>(0);
   /** Pages made here, and those of them touched (anything typed). Made and left untouched, a page is not kept. */
   const made = useRef(part?.shared.made ?? new Set<string>());
@@ -1001,7 +1011,7 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
           </div></div>
         ) : null}
         {snapshot?.library.error && <p className="nt-banner">{t("notes.libraryMissing", { root: snapshot.library.root })}</p>}
-        <div className="nt-scroll">
+        <div className="nt-scroll" ref={scroller}>
           {!at && scope && (typeof scope.home === "function" ? scope.home({ showPages: () => setDrawer(true), status: connect.status, newPage: () => void newPage(null), dropFiles: (files) => void dropNew(Promise.resolve([...files])) }) : scope.home)}
           {!at && !scope && !asSheet && <Recent pages={recentPages} limit={recentLimit} any={pages.length > 0} side={!!side} waiting={suggestions.length} firstWaiting={suggestions[0]?.page}
             compiling={!!snapshot?.compile?.running} above={<>{connectHere}{batchRecent && batchLine(batchRecent)}{connect.status}</>}

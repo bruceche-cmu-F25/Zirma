@@ -25,7 +25,9 @@ import { Notes, type NotesPart, type NotesShared } from "../note/Notes.tsx";
 import { ThingGlyph } from "./names.tsx";
 import {
   browsed, focused, halfOf as halfFor, intoUse, inUse, isPage, isWeb, putAway, setAside, swapped, talkOf, talkThing, toBeside, turnTo, using, usingSheet, webAt, type Half, type OnDesk, type Sheet,
+  keepPlace, placeOn,
 } from "./onDesk.ts";
+import type { NotePlace } from "../note/place.ts";
 import { PutBeside, type Room } from "./PutBeside.tsx";
 import { TalkSheet, type DeskTalk, type KeepTalk } from "./TalkSheet.tsx";
 import { WebSheet } from "./WebSheet.tsx";
@@ -323,7 +325,9 @@ function DeskSheet({ sheet, at, two, active, hidden, foot, top, item, thing, not
   }, [go, apply, key]);
   const use = useCallback(() => apply((was) => usingSheet(was, key)), [apply, key]);
   const hold = useCallback((flush: () => Promise<void>) => { holds.set(key, flush); return () => { if (holds.get(key) === flush) holds.delete(key); }; }, [holds, key]);
-  const part = useMemo<NotesPart>(() => ({ role: "sheet", shared, active, beside, flash, hold }), [shared, active, beside, flash, hold]);
+  // Each page opens where it was read and written on this thing's Desk (desk.md §3.2 step 2).
+  const place = useMemo(() => ({ read: (page: string) => placeOn(thing.id, page), keep: (page: string, at: NotePlace) => keepPlace(thing.id, page, at) }), [thing.id]);
+  const part = useMemo<NotesPart>(() => ({ role: "sheet", shared, active, beside, flash, hold, place }), [shared, active, beside, flash, hold, place]);
   const inside = sheet.page.startsWith(`${thing.folder}/`);
   const scope = useMemo(() => (inside ? { root: thing.folder, name: thing.name, head: null, home: null } : undefined), [inside, thing.folder, thing.name]);
   return (

@@ -32,6 +32,7 @@ import { marksByPrint, marksKey, marksPlugin, nodePrint } from "./marks.ts";
 import type { Attached } from "./embeds.ts";
 import { filesOf } from "./Batch.tsx";
 import { REVEAL_CARET, revealInScroll } from "../../viewport.ts";
+import { goTo as goBack, placeOf, type NotePlace } from "./place.ts";
 import { editingRaw, RawView } from "./math.ts";
 import { addressAs, cardsPlugin, stampsPlugin } from "./materials.ts";
 import { LinkPick, type PickLink } from "./LinkPick.tsx";
@@ -119,6 +120,12 @@ export interface EditorHandle {
   reveal(heading: string): boolean;
   /** Saved links put in where the cursor is (or at the end), each on a line of its own (「从链接里选」 on an empty page). */
   putLinks(links: readonly PickLink[]): void;
+  /** Where the page stands in `scroller`: its top block, and the cursor if it was put in the words (place.ts). */
+  placeIn(scroller: HTMLElement): NotePlace | null;
+  /** Back to where it stood (place.ts `goTo`); false while its block is not drawn yet. */
+  goTo(place: NotePlace, scroller: HTMLElement): boolean;
+  /** The cursor where it is, the keyboard given to the words, and nothing scrolled for it. */
+  focusQuiet(): void;
 }
 
 /** Scrolls the block at `at` into the middle and flashes it for a moment. */
@@ -576,6 +583,20 @@ export function NoteEditor({ detail, readOnly, mode = "page", arranging = false,
       return !!editor && flashAt(editor, headingBlock(editor.state.doc, heading));
     },
     putLinks(links) { putLinks(links); },
+    placeIn(scroller) {
+      const editor = view.current;
+      return editor ? placeOf(editor, scroller, placed.current && !readOnly) : null;
+    },
+    goTo(place, scroller) {
+      const editor = view.current;
+      if (!editor || !goBack(editor, scroller, readOnly ? { top: place.top } : place)) return false;
+      if (place.caret && !readOnly) placed.current = true;
+      return true;
+    },
+    focusQuiet() {
+      const editor = view.current;
+      if (editor && !readOnly) (editor.dom as HTMLElement).focus({ preventScroll: true });
+    },
     cursorBlock() {
       const editor = view.current;
       if (!editor || !placed.current) return null;
