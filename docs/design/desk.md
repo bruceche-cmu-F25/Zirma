@@ -381,7 +381,7 @@ Notes 管正文，Links 管收藏，Chat 管讨论，待办和「今天」沿用
 
 - **侧栏**：第 3.6 节。「‹ 全部」、名字、搜索、「主页」「桌面」，在用的亮着；不再列页面和对话。
 - **顶栏**：只是应用自己的顶栏，不再放桌面两页的名字和「收起」。桌面也没有自己的一条横栏（2026-12-16 你说「这一层bar感觉有点违和」）：文件夹名和两页切换在左边那页的页头最前面，「对调」「专注」「收起」在右边那页的页头末尾。
-- **主页**：一整列，第 3 节，标题和桌面左边那页的标题同高同字号，切换时不跳。第一刀里材料先沿用现有的封面组件，第二刀换成四块。
+- **主页**：第 3 节，有地方时两栏、窄了一栏，标题和桌面左边那页的标题同高同字号，切换时不跳。第一刀里材料先沿用现有的封面组件，第二刀换成四块。
 - **桌面**：第 6 节。问 Zirma 时对话临时借用旁边的位置，收起后原来那页和没写完的字都回来。
 - **地址**：主页、桌面各一个，沿用现在的写法（`thingPlace`）。
 - **名字**：中文「主页」「桌面」，英文 Home、Desk。
@@ -425,4 +425,5 @@ Notes 管正文，Links 管收藏，Chat 管讨论，待办和「今天」沿用
 [homeSketch]: ../../prototype/home-sketch.html
 [minimalSketch]: ../../prototype/home-minimal-sketch.html
 [layoutSketch]: ../../prototype/home-layout-sketch.html
+[besideSketch]: ../../prototype/desk-beside-sketch.html
 [deskSketch]: ../../prototype/home-desk-sketch.html
