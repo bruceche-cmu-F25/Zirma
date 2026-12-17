@@ -170,7 +170,7 @@ function TreeMenu({ at, pages, go, onClose }: { at: { x: number; y: number }; pa
 export function NotesSide({ pages, yours, kept, at, open, marked, fresh, deleted, scope, desk, connect, drag, onOpen, onNew, onToggle, onDeleted, onLinks }: {
   pages: NotePage[]; yours: NotePage[]; kept: NotePage[]; at: string | null; open: ReadonlySet<string>; marked: ReadonlySet<string>;
   /** One folder's side: `head` above the search, `under` below it, then the tree from `root`, and `after` under that. */
-  scope?: { root: string; head: ReactNode; under?: ReactNode; after?: ReactNode };
+  scope?: { root: string; head: ReactNode; under?: ReactNode; after?: ReactNode; tree?: false };
   /** The folder's desk (Notes' `part`, the side): the page in use is lit. */
   desk?: SideDesk;
   fresh: string | null;
@@ -229,10 +229,10 @@ export function NotesSide({ pages, yours, kept, at, open, marked, fresh, deleted
           <span className="nt-tw-space" />
           <button type="button" className="nt-node-main" onClick={onLinks}><Icon name="link" /><span className="nt-name">{t("notes.links.import")}</span></button>
         </div>}
-        <div className="nt-label">{t(scope ? "notes.pages" : "notes.yours")}</div>
+        {scope?.tree !== false && <><div className="nt-label">{t(scope ? "notes.pages" : "notes.yours")}</div>
         {yours.length ? <Tree pages={yours} under={scope?.root ?? null} depth={0} at={at} open={open} marked={marked} chosen={connect.chosen} choosing={connect.choosing} onOpen={onOpen} onChoose={connect.choose} onToggle={onToggle} onAdd={(parent) => onNew(parent)}
           onMenu={together && ((id, x, y) => setMenu({ id, x, y }))} drag={drag} desk={desk} />
-          : <p className="nt-hint">{t("notes.empty")}</p>}
+          : <p className="nt-hint">{t("notes.empty")}</p>}</>}
         {scope?.after}
         {/* Zirma's layer only once it has a page: an empty heading with a line explaining it is not something to read. */}
         {kept.length > 0 && <>

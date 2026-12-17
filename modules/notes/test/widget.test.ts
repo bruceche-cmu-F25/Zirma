@@ -274,28 +274,3 @@ test("a doors block of before reads as links with nothing in it changed; its fir
   const more = withRows(links, [...rowsOf(links), "https://example.com/new"]);
   assert.deepEqual(linksOf(more).map((one) => one.link.pin), [true, false, true, false]);
 });
-
-test("on a thing's overview the components are cards, in the page's order, and are arranged as one row", () => {
-  const w = (size: "strip" | "main" | "small", hidden = false) => ({ size, hidden });
-  // Whatever place each asks for: all of them small, in order, none folded; one taken off has no place.
-  assert.deepEqual(layoutBench([w("small"), null, w("main"), w("strip"), w("small", true)], "cards"), {
-    places: [{ at: "small", nth: 0, folded: false }, { at: "words" }, { at: "small", nth: 1, folded: false }, { at: "small", nth: 2, folded: false }, { at: "off" }],
-    strip: null, main: null, small: [0, 2, 3],
-  });
-  assert.equal(layoutBench(Array.from({ length: SMALL_SHOWN + 4 }, () => w("small")), "cards").places.some((place) => place.at === "small" && place.folded), false);
-  const cards = (blocks: readonly string[], act: BenchAct) => arrangeBench(blocks.map((text) => readWidget(text)), act, "cards")?.map((block) => block.text ?? blocks[block.from!]) ?? null;
-  const bench = ["widget: todos\nsize: main", "widget: links\n- https://a.example", "widget: note\npage: 速记"];
-  // The one that asks to be the main one moves like any other: down past the links, and the links up past it.
-  assert.deepEqual(cards(bench, { do: "step", at: 0, by: 1 }), [bench[1], bench[0], bench[2]]);
-  assert.deepEqual(cards(bench, { do: "step", at: 1, by: -1 }), [bench[1], bench[0], bench[2]]);
-  assert.equal(cards(bench, { do: "step", at: 0, by: -1 }), null, "the first has none above it");
-  assert.equal(cards(bench, { do: "step", at: 2, by: 1 }), null, "the last has none below it");
-  assert.deepEqual(cards(bench, { do: "put", at: 2, before: 0 }), [bench[2], bench[0], bench[1]]);
-  // The cards have no main one.
-  assert.equal(cards(bench, { do: "main", at: 1 }), null);
-  // Taken off, put back and added as on a bench by itself: one that holds rows is kept in the page, hidden.
-  assert.deepEqual(cards(bench, { do: "off", at: 1 }), [bench[0], "widget: links\nhidden: yes\n- https://a.example", bench[2]]);
-  assert.deepEqual(cards(bench, { do: "add", text: "widget: links" }), [...bench, "widget: links"]);
-  // By itself the same page is still laid out in three places.
-  assert.deepEqual(layoutBench(bench.map((text) => readWidget(text))).places.map((place) => place.at), ["main", "small", "small"]);
-});

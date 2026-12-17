@@ -50,7 +50,6 @@ a.bw-link-go, button.bw-link-go { cursor: pointer; }
 @media (hover: none) { .bw-link-tools { position: static; opacity: 1; pointer-events: auto; background: none; box-shadow: none; } }
 .bw .bw-link-tools .bw-tool svg { width: 13px; height: 13px; }
 .bw-link-tools .bw-tool[aria-pressed="true"] { color: var(--k-text, var(--alf)); }
-.bw-more { margin: 2px 0 -2px -8px; }
 
 /* ── To-dos: the todo list's own circle (styles.css .check), in the to-do's area colour, and its row ── */
 .bw-list { list-style: none; margin: 0 -8px; padding: 0; }
@@ -77,8 +76,6 @@ button.bw-title { cursor: pointer; }
 .bw-slip textarea { display: block; width: 100%; min-height: 66px; padding: 9px 12px; border: 0; border-radius: 10px; background: var(--field); box-shadow: 0 0 0 1px var(--line); color: var(--ink); font: inherit; font-size: .875rem; line-height: 1.5; resize: vertical; }
 .bw[data-size="main"] .bw-slip textarea { font-size: .9375rem; }
 .bw-slip textarea::placeholder { color: var(--muted); }
-/* On the overview's cards the slip is one line, as tall as what is on it. */
-.bw-slip[data-line] textarea { min-height: 36px; max-height: 9em; padding: 8px 12px; font-size: .8125rem; resize: none; field-sizing: content; }
 .bw-slip textarea:focus { outline: none; box-shadow: 0 0 0 2px var(--alf); }
 .bw-slip-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; margin-top: 8px; }
 .bw-slip-row .bw-lite { margin-left: -8px; }
@@ -165,20 +162,3 @@ button.bw-title { cursor: pointer; }
 .chip.bench-as[aria-pressed="true"] { background: var(--wash); color: var(--ink); }
 
 @media (prefers-reduced-motion: reduce) { .bw-todo { transition: none; } }
-
-/* ── A thing's overview (§16.17): every component a card, in the page's order ── */
-/* The cards stand in rows of the overview's columns (goal/overview.css sets how many, by the overview's width, the
-   same for the row above them); in a row they are as tall as the tallest. None is the main one, none is folded. The
-   page's own words, if it has any, have a row of their own. */
-.nt-doc[data-bench="cards"] { display: grid; grid-template-columns: repeat(var(--ov-cols, 3), minmax(0, 1fr)); gap: 14px; align-items: stretch; min-height: 0; padding-bottom: 0; white-space: normal; }
-.nt-doc[data-bench="cards"] > * { min-width: 0; }
-.nt-doc[data-bench="cards"] > [data-place="words"] { grid-column: 1 / -1; white-space: pre-wrap; color: var(--copy); font-size: .9375rem; }
-.nt-doc[data-bench="cards"] > [data-blank], .nt-doc[data-bench="cards"] > [data-place="off"] { display: none; }
-.nt-doc[data-bench="cards"] > .nt-widget { display: flex; flex-direction: column; margin: 0; }
-.nt-doc[data-bench="cards"] > .nt-widget > .nt-widget-face { flex: 1; display: flex; flex-direction: column; container-type: normal; }
-.nt-doc[data-bench="cards"] .bw { flex: 1; container: widget / inline-size; }
-.nt-doc[data-bench="cards"] .bw[data-size] > .bw-body { min-height: 0; }
-.bw-head > .bw-tool { margin: -2px 0; }
-.bw-slot { flex: none; display: inline-flex; align-items: center; }
-/* The last thing noted, over the slip of one line it was written on. */
-.bw-jot { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; margin: 0 0 8px; color: var(--copy); font-size: .875rem; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }

@@ -85,6 +85,9 @@ export interface NotesScope {
   under?(side: HeadHands): ReactNode;
   /** Under the tree: on a desk the web pages and conversations it has had (workbench.md §16.19 改成什么 4). */
   after?(side: HeadHands): ReactNode;
+  /** False: the side lists no pages, only the search and the head's rows; the folder's Home lists them (desk.md v0.5
+   * §3.6). */
+  tree?: false;
 }
 
 /** What the side hands the folder's head drawn in it. */
@@ -100,6 +103,8 @@ export interface SideHands {
   showPages(): void;
   /** What a talk about several pages is doing (规整: saving, putting in), to say over the middle. */
   status: ReactNode;
+  /** Makes a page in the folder and opens it. */
+  newPage(): void;
 }
 
 /** What the parts of one desk know together: the pages one of them made, touched or moved a moment ago, which the
@@ -852,7 +857,7 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
   };
   const sideParts = (
     <NotesSide pages={inLists} yours={yours} kept={kept} at={at} open={open} marked={marked} fresh={keptNews?.page ?? null} deleted={scope ? 0 : snapshot?.deleted ?? 0}
-      scope={scope && { root: scope.root, head: scope.head, under: scope.under?.({ tuck: () => setDrawer(false) }), after: scope.after?.({ tuck: () => setDrawer(false) }) }} desk={deskSide?.desk}
+      scope={scope && { root: scope.root, head: scope.head, under: scope.under?.({ tuck: () => setDrawer(false) }), after: scope.after?.({ tuck: () => setDrawer(false) }), tree: scope.tree }} desk={deskSide?.desk}
       connect={{
         bar: connect.bar, chosen: connect.chosen, choosing: connect.choosing, choose: line ? connect.choose : undefined,
         // 「和 Zirma 一起看」 on a right-clicked page: the pages being chosen with it, or it alone.
@@ -994,7 +999,7 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
         ) : null}
         {snapshot?.library.error && <p className="nt-banner">{t("notes.libraryMissing", { root: snapshot.library.root })}</p>}
         <div className="nt-scroll">
-          {!at && scope && (typeof scope.home === "function" ? scope.home({ showPages: () => setDrawer(true), status: connect.status }) : scope.home)}
+          {!at && scope && (typeof scope.home === "function" ? scope.home({ showPages: () => setDrawer(true), status: connect.status, newPage: () => void newPage(null) }) : scope.home)}
           {!at && !scope && !asSheet && <Recent pages={recentPages} limit={recentLimit} any={pages.length > 0} side={!!side} waiting={suggestions.length} firstWaiting={suggestions[0]?.page}
             compiling={!!snapshot?.compile?.running} above={<>{connectHere}{batchRecent && batchLine(batchRecent)}{connect.status}</>}
             onOpen={(id) => void openPage(id)} onNew={() => void newPage(null)} onDrop={(files) => void dropNew(files)}

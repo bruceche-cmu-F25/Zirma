@@ -59,8 +59,9 @@ export function WebSheet({ url, title, at, two, active, hidden, foot, onUse, onB
       setState(next);
       const first = pane.current === undefined;
       pane.current = next.url;
-      // What it says first is where it was left, maybe by another page: this page's own address goes in.
-      if (first) { if (!sameUrl(next.url, now.current.url)) load(now.current.url); else if (!editing.current) setDraft(next.url); return; }
+      // What it says first is where it was left, maybe by another page: this page's own address goes in. While it is
+      // still loading, it is on its way to another page's address, however much it looks like this one's: sent again.
+      if (first) { if (next.loading || !sameUrl(next.url, now.current.url)) load(now.current.url); else if (!editing.current) setDraft(next.url); return; }
       const way = going.current;
       if (way) {
         if (next.loading) way.started = true;

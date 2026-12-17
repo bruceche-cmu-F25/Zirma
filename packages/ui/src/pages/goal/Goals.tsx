@@ -42,7 +42,7 @@ import { ReadFailed } from "../../shell/ReadFailed.tsx";
 import "../note/notes.css";
 import "./goals.css";
 import { useReorder, type Reorder } from "./reorder.ts";
-import { Cover, CoverCards } from "./Cover.tsx";
+import { Cover } from "./Cover.tsx";
 import { Inside } from "./Inside.tsx";
 import type { DeskTalk } from "./TalkSheet.tsx";
 import { ShelfSide } from "./ShelfSide.tsx";
@@ -157,9 +157,9 @@ function moving(way: "open" | "close", id: string, change: () => void): void {
     root.dataset.folder = way;
     document.startViewTransition(async () => {
       flushSync(change);
-      // Opening waits a moment for what the folder opens on to be read (its overview's cards; without a desk, its
+      // Opening waits a moment for what the folder opens on to be read (its Home; without a desk, its
       // cover; a page of it, from the sidebar, on its desk), so that what grows out of the folder is that itself.
-      if (way === "open") await drawn(".ov-cards .bw, .ov-nocover, .dk-sheet .nt-doc, .gl-bench .bw, .gl-empty", 500);
+      if (way === "open") await drawn(".hm-in, .dk-sheet .nt-doc, .gl-bench .bw, .gl-empty", 500);
       else { folder = find(); if (folder) folder.dataset.moving = ""; }
     }).finished.then(done, done);
   };
@@ -477,9 +477,8 @@ function Folder({ id, where, listed, notes, things, templates, side, bar, go, ph
       {phone
         ? <Notes snapshot={notes} item={where.page ? `${shown.folder}/${where.page}` : null} go={within} side={side} covers={covers}
           scope={{ root: shown.folder, name: shown.name, head, home: cover }} {...forNotes} />
-        : <Inside thing={shown} sentence={line} where={where} notes={notes} covers={covers} hidden={things.hidden} side={side} bar={bar} go={go} head={head} forNotes={forNotes} talk={talk} conversations={conversations}
-          reads={goal?.reads ?? null} setReads={setReads}
-          cards={(hands) => <CoverCards key={id} goal={goal} readFailed={readFailed} reload={reload} templates={templates} mtime={coverAt} linked={linked} {...hands} />} />}
+        : <Inside thing={shown} own={goal?.pages.goal ?? null} sentence={line} problem={readFailed ? <ReadFailed error={readFailed} retry={reload} /> : null} where={where} notes={notes} covers={covers} hidden={things.hidden} side={side} bar={bar} go={go} head={head} forNotes={forNotes} talk={talk} conversations={conversations}
+          reads={goal?.reads ?? null} setReads={setReads} />}
       {card && goal && (
         <GoalCard goal={goal} onClose={() => setCard(false)} onSaved={reload} onFailed={(error) => tell.failed(error)}
           onRemoved={(entry) => {

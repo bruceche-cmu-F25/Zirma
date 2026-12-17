@@ -12,8 +12,7 @@
  * it changed.
  *
  * A page named 工作台 (Workbench) is a folder's cover (§4): its components are laid out in three places, one strip,
- * one main component, a column of small ones, by the order they have in the page (§4.2). On a thing's overview
- * (§16.17) the same components are cards in rows, in the page's order (`BenchShape`). Arranging the bench (§4.3)
+ * one main component, a column of small ones, by the order they have in the page (§4.2). Arranging the bench (§4.3)
  * is changing that page: `arrangeBench` says what the page's blocks become. A component taken off that holds rows of
  * its own (links) stays in the page with `hidden: yes`, so put back it has everything in it. Nothing here draws. */
 import type { Block } from "./model.ts";
@@ -131,7 +130,7 @@ export type Place =
   /** Not a component: words of the page, shown above the bench as its note. */
   | { at: "words" }
   | { at: "strip" } | { at: "main" }
-  /** One of the small ones (as cards, every one): `nth` from 0; `folded` past the first SMALL_SHOWN. */
+  /** One of the small ones: `nth` from 0; `folded` past the first SMALL_SHOWN. */
   | { at: "small"; nth: number; folded: boolean }
   /** A component taken off the bench and kept in the page: not drawn. */
   | { at: "off" };
@@ -145,27 +144,12 @@ export interface BenchLayout {
   small: number[];
 }
 
-/** How a cover's components are laid out. `bench`: the three places (§4.2), as a cover is shown by itself (a phone).
- * `cards`: a thing's overview (§16.17): every component is a card, in the page's order, whatever place it asks for;
- * none is the main one or the strip, and none is folded away into 「还有几个」. */
-export type BenchShape = "bench" | "cards";
-
 /** Where each block of a cover page goes. The strip is the first component that asks for it; the main one is the
  * first that asks for it, else the first that is not the strip; every other component is small, in the page's order.
- * As cards they are all small. One taken off (`hidden`) has no place. `widgets[i]` is block i's component, null
+ * One taken off (`hidden`) has no place. `widgets[i]` is block i's component, null
  * for a block that is not one. */
-export function layoutBench(widgets: ReadonlyArray<(Pick<Widget, "size"> & { hidden?: boolean }) | null>, shape: BenchShape = "bench"): BenchLayout {
+export function layoutBench(widgets: ReadonlyArray<(Pick<Widget, "size"> & { hidden?: boolean }) | null>): BenchLayout {
   const on = (widget: (typeof widgets)[number]): widget is NonNullable<(typeof widgets)[number]> => widget !== null && !widget.hidden;
-  if (shape === "cards") {
-    const cards: number[] = [];
-    const places = widgets.map((widget, index): Place => {
-      if (!widget) return { at: "words" };
-      if (widget.hidden) return { at: "off" };
-      cards.push(index);
-      return { at: "small", nth: cards.length - 1, folded: false };
-    });
-    return { places, strip: null, main: null, small: cards };
-  }
   const strip = widgets.findIndex((widget) => on(widget) && widget.size === "strip");
   const asked = widgets.findIndex((widget) => on(widget) && widget.size === "main");
   const main = asked !== -1 ? asked : widgets.findIndex((widget, index) => on(widget) && index !== strip);
@@ -208,14 +192,13 @@ const laidOut = (widgets: ReadonlyArray<Widget | null>) => widgets.flatMap((widg
 
 /** The page's blocks after a change to its bench, in their new order; null when the change is none (a step past the
  * end, the main one made main) or would leave the bench with nothing on it. Blocks that are not components (the
- * page's own words) keep their places. `widgets[i]` is block i's component, null for a block that is not one. As
- * cards (`shape`) a place up or down is among all that are laid out. */
-export function arrangeBench(widgets: ReadonlyArray<Widget | null>, act: BenchAct, shape: BenchShape = "bench"): BenchBlock[] | null {
+ * page's own words) keep their places. `widgets[i]` is block i's component, null for a block that is not one. */
+export function arrangeBench(widgets: ReadonlyArray<Widget | null>, act: BenchAct): BenchBlock[] | null {
   const same = widgets.map((_, from): BenchBlock => ({ from }));
   if (act.do === "add") return readWidget(act.text) ? [...same, { from: null, text: act.text }] : null;
   const widget = widgets[act.at];
   if (!widget) return null;
-  const layout = layoutBench(widgets, shape);
+  const layout = layoutBench(widgets);
   const moved = (to: number | null): BenchBlock[] | null => {
     // Before itself, or before the block already after it: where it is.
     if (to === act.at || to === act.at + 1 || (to === null && act.at === widgets.length - 1)) return null;
@@ -225,8 +208,7 @@ export function arrangeBench(widgets: ReadonlyArray<Widget | null>, act: BenchAc
   };
   switch (act.do) {
     case "main": {
-      // The cards have no main one.
-      if (shape === "cards" || widget.hidden || layout.main === act.at) return null;
+      if (widget.hidden || layout.main === act.at) return null;
       return same.map((block): BenchBlock => {
         const one = widgets[block.from!];
         if (block.from === act.at) return { from: act.at, text: writeWidget(withProp(widget, "size", "main")) };

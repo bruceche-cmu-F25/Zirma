@@ -1,17 +1,16 @@
 /** A long-term thing's folder, opened (docs/design/desk.md v0.3 §14): its side at the left, and one of its two places
  * beside it, each with its own address (modules.ts `thingPlace`), switched in the side:
  *
- * - its Home (Home.tsx), which opening the folder shows first: the name, 「上次打开」 and 「接着做」, and the materials
- *   the user keeps there;
+ * - its Home (Home.tsx), which opening the folder shows first: the name, then four blocks, 「上次做到这里」 with
+ *   「接着做」, the folder's pages, its web pages and its conversations (desk.md v0.5 §3);
  * - its Desk (Desk.tsx), the whole width for the work: one page, or two side by side.
  *
- * The side is the folder's: the way back to the folders and whose folder it is, the search, a row for each place (the
- * one shown lit), then everything the thing has, its pages (the one in use lit, the one beside it saying 「旁边」), the
- * web pages and the conversations the desk has had. The Home holds only what the user picked; the side is all of it.
- * The top bar is the app's own: nothing of the desk is drawn in it.
+ * The side is the folder's and holds only where to go (desk.md v0.5 §3.6): the way back to the folders and whose folder
+ * it is, the search, and a row for each place, the one shown lit. The Home already lists the pages, the links and the
+ * conversations, so the side does not list them again. The top bar is the app's own: nothing of the desk is drawn in it.
  *
- * Where a thing goes is onDesk.ts's to say: a page picked in the side takes the place of the one in use, and the Desk
- * is shown; a link pressed in a page, a link or a conversation from the side goes beside; a question asked under a page
+ * Where a thing goes is onDesk.ts's to say: a page picked on the Home or found in the side's search takes the place of
+ * the one in use, and the Desk is shown; a link pressed in a page, or a web page from the Home, goes beside; a question asked under a page
  * borrows the place beside it, and 「收起」 gives back what stood there. The app's ‹ › go back through what the middle
  * showed before leaving the page (PageBar.steps). The thing in use is the page's address, so the bar under it asks
  * Zirma about that one; the rest is kept on this device and is there again the next time.
@@ -24,8 +23,11 @@
  * Desk. */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { siteOf, type GoalSummary } from "@zirma/module-goals/types";
+import { kindNow, linksOf, parsePage, widgetOf } from "@zirma/module-notes/markdown";
 import type { Conversation } from "@zirma/protocol";
-import type { NotesSnapshot } from "@zirma/module-notes/types";
+import type { NotesSnapshot, PageDetail } from "@zirma/module-notes/types";
+import { useClient } from "../../client.tsx";
+import { quietly } from "../../failure.ts";
 import { t } from "../../i18n/index.ts";
 import { desktop } from "../../desktop.ts";
 import { deskItem, deskPage, type ThingPlace } from "../../modules.ts";
@@ -34,12 +36,13 @@ import type { PageBar } from "../../shell/page.ts";
 import { Notes, notesShared, type NotesPart } from "../note/Notes.tsx";
 import { useWidgetWorld, WidgetWorldContext, type WidgetWorld } from "../note/widgets/world.ts";
 import { bare, Desk, ONE_UNDER, type Change, type ForNotes, type Words } from "./Desk.tsx";
-import { Home, type HomeHands } from "./Home.tsx";
+import { Home, type HomeLink, type HomeTalk } from "./Home.tsx";
 import {
   arrived, asked, back, browsed, forgot, forward, fromHome, goesOnAt, inUse, intoUse, isTalk, isWeb, keepDesk, keepUsed, movedTo, readDesk, remembered, stillThere, talkOn,
   talkThing, toBeside, webAt, type OnDesk,
 } from "./onDesk.ts";
-import { nameOf, talkTitle, ThingGlyph } from "./names.tsx";
+import { hostOf } from "../note/widgets/where.ts";
+import { nameOf, talkTitle } from "./names.tsx";
 import { TalkSheet, type DeskTalk, type KeepTalk } from "./TalkSheet.tsx";
 import { WebEye } from "./WebEye.tsx";
 
@@ -47,10 +50,15 @@ const PAGE = "goal.home";
 /** How long a sheet the desk opened with waits for its page to be listed, before it is taken for gone. */
 const UNSURE_MS = 5000;
 
-export function Inside({ thing, sentence, where, notes, covers, hidden, side, bar, go, head, cards, reads, setReads, talk, conversations, forNotes }: {
+export function Inside({ thing, own, sentence, problem, where, notes, covers, hidden, side, bar, go, head, reads, setReads, talk, conversations, forNotes }: {
   thing: GoalSummary;
+  /** The thing's own page (its sentence, why, and what it keeps of itself), which its Home does not list among its
+   * notes; null until the thing is read. */
+  own: string | null;
   /** What the thing is for, for its Home: empty while the user has not written it. */
   sentence: string;
+  /** That the thing itself could not be read, with the way to try again, for its Home; null while it could. */
+  problem: ReactNode;
   /** What the address names: the Home, or the Desk with the thing in use, or none. */
   where: ThingPlace;
   notes: NotesSnapshot | undefined;
@@ -64,8 +72,6 @@ export function Inside({ thing, sentence, where, notes, covers, hidden, side, ba
   go(page: string, item?: string): void;
   /** Above the side's search: the way out of the folder, and whose it is. The rows to its two places come under the search. */
   head: ReactNode;
-  /** The components of the thing's cover page, as the Home's materials. A page opened from one goes on the Desk. */
-  cards(hands: HomeHands & { onPage(page: string): void }): ReactNode;
   /** The sites Zirma may read on this desk (the goal's `reads:`), null until the goal is read; and the way to change
    * them, from a web page's bar. */
   reads: readonly string[] | null;
@@ -263,33 +269,50 @@ export function Inside({ thing, sentence, where, notes, covers, hidden, side, ba
     </nav>
   );
 
-  /** Under the folder's pages: the web pages and the conversations the desk has had, newest first, on the Home too
-   * (the side is all the thing has); on the Desk the one beside the main says 「旁边」, one alone in the middle is lit.
-   * A press puts it beside, in use, and shows the Desk. */
-  const after = ({ tuck }: { tuck(): void }) => {
-    if (!desk.links.length && !desk.talks.length) return null;
-    const row = (thing: string) => {
-      const at = !over && desk.beside?.page === thing, by = at && !!desk.main;
-      return (
-        <div key={thing} className="nt-node dk-side-row" data-current={(at && !desk.main) || undefined} data-talk={isTalk(thing) || undefined}><span className="nt-tw-space" />
-          <button type="button" className="nt-node-main" title={isWeb(thing) ? webAt(desk, thing) : undefined} onClick={() => { tuck(); apply((was) => toBeside(was, thing, true), true); }}>
-            <ThingGlyph thing={thing} known={undefined} /><span className="nt-name">{titleOf(thing)}</span>{by && <small className="nt-by">{t("desk.by")}</small>}
-          </button>
-        </div>
-      );
-    };
-    return <>
-      {desk.links.length > 0 && <><div className="nt-label">{t("desk.links")}</div>{desk.links.map(row)}</>}
-      {desk.talks.length > 0 && <><div className="nt-label">{t("desk.talks")}</div>{desk.talks.map((id) => row(talkThing(id)))}</>}
-    </>;
-  };
-
   const talks = line?.talks;
   /** The thing's conversations to change to from a talk's head, while there are others than `current`; a pick opens it
    * where `open` puts it. */
   const othersThan = (current: string, open: (id: string) => void) =>
     talks?.list.some((one) => one.id !== current) ? { list: talks.list, current, open } : null;
-  const home = ({ showPages, status }: { showPages(): void; status: ReactNode }): ReactNode => {
+  /** The Home's blocks (desk.md v0.5 §3.1): the folder's pages, newest first, its cover (where the thing's links are
+   * written) and its own page left out; its web pages, the ones the Desk has had first, newest first, then the cover's own
+   * links that the Desk has not; its conversations. */
+  const ownPages = useMemo(() => (pages ?? [])
+    .filter((one) => one.file !== false && !one.zirma && one.id.startsWith(`${thing.folder}/`) && !covers.has(one.id) && one.id !== own)
+    .sort((a, b) => b.mtime - a.mtime), [pages, thing.folder, covers, own]);
+  const coverLinks = useCoverLinks(coverId, coverId ? titles.get(coverId)?.mtime : undefined);
+  const homeLinks = useMemo<HomeLink[]>(() => {
+    const out: HomeLink[] = desk.links.map((one) => ({ url: one, name: titleOf(one) }));
+    // A cover link is the same page as one the Desk has had when it led there first, or is where that one was browsed to.
+    const had = new Set([...desk.links, ...desk.links.map((one) => webAt(desk, one))]);
+    for (const one of coverLinks) if (!had.has(one.url)) { had.add(one.url); out.push(one); }
+    return out;
+  }, [desk, coverLinks, titleOf]);
+  /** A web page from the Home: one the Desk has had comes back beside, as it was; a link of the cover opens beside where
+   * the app has the browser pane, elsewhere in the user's browser. */
+  const openLink = useCallback((url: string) => {
+    if (now.current.desk.links.includes(url)) { apply((was) => toBeside(was, url, true), true); return; }
+    if (!openWeb(url)) window.open(url, "_blank", "noopener");
+  }, [apply, openWeb]);
+  const focusLine = line?.focus;
+  /** The Home's 「对话」: the conversations the Desk has had (one put away has no other way back), newest first, then
+   * the thing's own that the Desk has not had. */
+  const thingTalks = line?.talks.list;
+  const homeTalks = useMemo<HomeTalk[]>(() => {
+    const when = (id: string) => { const one = conversations?.find((talk) => talk.id === id); return one ? Date.parse(one.updatedAt) : 0; };
+    const out: HomeTalk[] = desk.talks.map((id) => ({ id, title: talkName(id), at: when(id) }));
+    const had = new Set(desk.talks);
+    for (const one of thingTalks ?? []) if (!had.has(one.id)) out.push({ id: one.id, title: one.title, at: Date.parse(one.updatedAt) });
+    return out;
+  }, [desk.talks, thingTalks, conversations, talkName]);
+  /** A conversation from the Home: one the Desk has had comes back beside, in use, and the Desk is shown; any other
+   * opens at the Home's right. */
+  const openTalk = useCallback((id: string) => {
+    if (now.current.desk.talks.includes(id)) apply((was) => toBeside(was, talkThing(id), true), true);
+    else setOverTalk(id);
+  }, [apply]);
+
+  const home = ({ showPages, status, newPage }: { showPages(): void; status: ReactNode; newPage(): void }): ReactNode => {
     // With the side folded away, whose folder this is stands first, and is the way to its pages.
     const lead = !side && <button type="button" className="dk-chip" onClick={showPages} aria-label={t("notes.pages")} title={t("notes.pages")}><Icon name="folder" /><b>{thing.name}</b></button>;
     return (
@@ -297,9 +320,11 @@ export function Inside({ thing, sentence, where, notes, covers, hidden, side, ba
         {over
           ? (
             <div className="hm-pair" data-talk={overTalk ? "" : undefined}>
-              <Home thing={thing} line={sentence} desk={desk} titles={titles} talkName={talkName} status={status} lead={lead} onResume={toDesk}
-                talks={talks?.list.length ? { list: talks.list, current: overTalk, open: setOverTalk } : null}
-                cards={(hands) => cards({ ...hands, onPage: openBeside })} />
+              <Home thing={thing} line={sentence} problem={problem} desk={desk} titles={titles} talkName={talkName} status={status} lead={lead} onResume={toDesk}
+                notes={ownPages} links={homeLinks} talks={homeTalks}
+                onPage={(page) => openBeside(page)} onBeside={inUse(desk) ? (page) => apply((was) => toBeside(was, page), true) : undefined} onLink={openLink} onTalk={openTalk} onNewPage={newPage}
+                onAddLink={desktop?.browser ? (url) => void openWeb(url) : undefined}
+                onNewTalk={() => { setOverTalk(null); focusLine?.(); }} />
               {overTalk && (
                 <TalkSheet key={overTalk} id={overTalk} title={talkName(overTalk)} place={{ icon: "folder", text: thing.name }} talks={othersThan(overTalk, setOverTalk)}
                   kind="overview" foot={setAskSlot} talk={talk} line={line} keep={keepOf(null)}
@@ -316,6 +341,29 @@ export function Inside({ thing, sentence, where, notes, covers, hidden, side, ba
 
   return (
     <Notes snapshot={notes} item={null} go={sideGo} side={side} covers={covers}
-      scope={{ root: thing.folder, name: thing.name, head, under: places, after, home }} part={part} {...forNotes} />
+      scope={{ root: thing.folder, name: thing.name, head, under: places, tree: false, home }} part={part} {...forNotes} />
   );
+}
+
+/** The web links written in the thing's cover (its `links` block: workbench.md §16.4), the user's own, in their order;
+ * read again when the cover changes. None while there is no cover, or while it cannot be read. */
+function useCoverLinks(cover: string | null, mtime: number | undefined): readonly HomeLink[] {
+  const api = useClient();
+  const [links, setLinks] = useState<readonly HomeLink[]>([]);
+  useEffect(() => {
+    if (!cover) { setLinks([]); return; }
+    let live = true;
+    void quietly(api.query<PageDetail>("note.page", { id: cover }).then((found) => {
+      if (!live) return;
+      const out: HomeLink[] = [];
+      for (const { block } of parsePage(found.text).blocks) {
+        const widget = widgetOf(block);
+        if (!widget || kindNow(widget.kind) !== "links") continue;
+        for (const { link } of linksOf(widget)) if (link.to.kind === "web" && link.found === undefined) out.push({ url: link.to.url, name: link.name || hostOf(link.to.url) });
+      }
+      setLinks(out);
+    }), "best-effort"); // A view of the cover: unread, the block shows the web pages the Desk has had.
+    return () => { live = false; };
+  }, [api, cover, mtime]);
+  return links;
 }

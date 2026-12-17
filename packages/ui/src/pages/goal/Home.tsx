@@ -1,38 +1,45 @@
-/** A long-term thing's Home (docs/design/desk.md v0.3 §2, §3, §14): what opening its folder shows first, a plain page
- * of the app with no picture and no colour of its own (§3.4). At the top the thing's name and, if the user wrote one,
- * what it is for; under it 「上次打开」, one line saying what the Desk was left with and the way back to it
- * (「接着做」), only once the Desk has been used; then the materials the user keeps here. In this first step those are
- * still the components of the folder's cover page (Cover.tsx `CoverCards`); the next step makes them a shelf, single
- * lines and opened pieces the user arranges (§3.2). Nothing counts down and nothing is scored (§13).
+/** A long-term thing's Home (docs/design/desk.md v0.5 §3): what opening its folder shows first, a plain page of the
+ * app with no picture and no colour of its own (§3.5), and four blocks that are always there in the same order:
  *
- * At the head's right, 「N 段对话」: the conversations about the thing as a whole; one picked, or a question asked in the
- * bar under the page, opens at the Home's right (Inside.tsx).
+ * - 「上次做到这里」: the one or two things the Desk was left with, side by side as they stood, the whole band one button
+ *   back to it with 「接着做」 at its end; only once the Desk has been used (§3.2);
+ * - 「笔记」: the folder's pages, newest first;
+ * - 「链接」: the thing's web pages, as tiles, known by their icon;
+ * - 「对话」: the conversations the Desk has had, then those about the thing as a whole, newest first.
  *
- * Nothing here is kept or asked of a model: 「上次打开」 reads what is out on the Desk as this device keeps it
- * (onDesk.ts), and the materials are the cover's. */
-import { useState, type ReactNode } from "react";
+ * The blocks are named as the app's own places are, so nothing needs learning, and the user arranges nothing (§3.1).
+ * Each shows its newest few; 「全部 N」 opens the rest where they are and 「收起」 folds them back. A + by a block's name
+ * adds there; an empty block says so and offers that one way to fill it (§3.3). A page pressed opens on the Desk in
+ * place of the one in use; its 「放在旁边」 puts it beside that one instead, which stays.
+ *
+ * Nothing here is kept or asked of a model: 「上次做到这里」 reads what is out on the Desk as this device keeps it
+ * (onDesk.ts), the rest is what the notes, the cover's links and the conversations already hold. */
+import { useState, type FormEvent, type ReactNode } from "react";
 import type { GoalSummary } from "@zirma/module-goals/types";
 import type { NotePage } from "@zirma/module-notes/types";
-import { t } from "../../i18n/index.ts";
+import { t, type Key } from "../../i18n/index.ts";
 import { Icon } from "../../shell/icons.tsx";
-import { type TalkList, TalksMenu } from "../../shell/TalksMenu.tsx";
 import { dayOf } from "../note/notesModel.ts";
+import { PageGlyph } from "../note/pageIcons.tsx";
 import { nameOf, ThingGlyph } from "./names.tsx";
-import { besideOf, inUse, isTalk, isWeb, usedAt, type OnDesk } from "./onDesk.ts";
+import { inUse, isTalk, isWeb, usedAt, type OnDesk } from "./onDesk.ts";
 import "./home.css";
 
-/** What the cover's cards are handed by the Home they stand on. */
-export interface HomeHands {
-  /** At the right of the head: where 「摆桌子」 goes. */
-  arrange: HTMLElement | null;
-  /** The Home itself, still however far it is scrolled: what lies over it (the cover's history) is put here. */
-  over: HTMLElement | null;
-}
+/** How many of each block show before 「全部」. */
+const SHOWN = { notes: 3, links: 6, talks: 3 } as const;
+type Block = keyof typeof SHOWN;
 
-export function Home({ thing, line, desk, titles, talkName, status, lead, onResume, talks, cards }: {
+/** One of the thing's web pages: where it leads, and what it is called. */
+export interface HomeLink { url: string; name: string }
+/** One of its conversations: its id, its name, and when it last spoke (ms; 0 when not known). */
+export interface HomeTalk { id: string; title: string; at: number }
+
+export function Home({ thing, line, problem, desk, titles, talkName, status, lead, onResume, notes, links, talks, onPage, onBeside, onLink, onTalk, onNewPage, onAddLink, onNewTalk }: {
   thing: GoalSummary;
   /** What the thing is for: the user's sentence; empty while they have not written one. */
   line: string;
+  /** Under the name: that the thing itself could not be read, with the way to try again; null while it could. */
+  problem: ReactNode;
   /** What is out on the Desk, as this device keeps it. */
   desk: OnDesk;
   titles: ReadonlyMap<string, NotePage>;
@@ -40,63 +47,154 @@ export function Home({ thing, line, desk, titles, talkName, status, lead, onResu
   talkName(id: string): string;
   /** What a talk about several pages is doing (the side's `status`), said over the page. */
   status: ReactNode;
-  /** Before the name: the folder's, the way to its pages, while its side is folded away. */
+  /** Before the name: the folder's, the way to the side, while the side is folded away. */
   lead: ReactNode;
   /** To the Desk, as it was left. */
   onResume(): void;
-  /** The conversations about the thing as a whole; null while there are none. */
-  talks: TalkList | null;
-  /** The cover's components, as cards. */
-  cards(hands: HomeHands): ReactNode;
+  /** The folder's pages, newest first. */
+  notes: readonly NotePage[];
+  /** The thing's web pages. */
+  links: readonly HomeLink[];
+  /** The conversations the Desk has had, then those about the thing as a whole. */
+  talks: readonly HomeTalk[];
+  onPage(page: string): void;
+  /** Puts a page beside the one in use on the Desk, which stays; absent while nothing is in use there. */
+  onBeside?: (page: string) => void;
+  onLink(url: string): void;
+  onTalk(id: string): void;
+  onNewPage(): void;
+  /** Opens an address as one of the thing's web pages; absent where a web page cannot be opened in the app. */
+  onAddLink?: (url: string) => void;
+  /** Puts the cursor in the bar under the page: the next question starts a conversation. */
+  onNewTalk(): void;
 }) {
-  const [over, setOver] = useState<HTMLDivElement | null>(null);
-  const [arrange, setArrange] = useState<HTMLSpanElement | null>(null);
+  const [all, setAll] = useState<Partial<Record<Block, boolean>>>({});
+  const flip = (block: Block) => setAll((was) => ({ ...was, [block]: !was[block] }));
+  const [adding, setAdding] = useState(false);
+  const shown = <T,>(block: Block, list: readonly T[]) => (all[block] ? list : list.slice(0, SHOWN[block]));
+  const addLink = onAddLink && (() => setAdding(true));
   return (
-    <div className="hm" data-k={thing.hue} ref={setOver}>
-      {/* The folder's name while the side is folded away, where it stands on the Desk (in the head row of the page at
-          the left), over the page, taking no room: the title stands where a page's title does on the Desk, so going
-          between the two moves nothing up or down (the user, 2026-12-16). */}
+    <div className="hm" data-k={thing.hue}>
+      {/* The folder's name while the side is folded away, where it stands on the Desk, over the page, taking no room. */}
       {lead && <div className="hm-strip">{lead}</div>}
       {status}
       <div className="hm-scroll">
         <div className="hm-in">
           <header className="hm-head">
-            <div className="hm-title">
-              <h1>{thing.name}</h1>
-              {line && <p>{line}</p>}
-            </div>
-            <span className="hm-right">
-              {talks && <TalksMenu talks={talks} what={t("home.talks.what")} className="chip hm-talks"><Icon name="chat" /><span>{t("home.talks", { n: talks.list.length })}</span></TalksMenu>}
-              <span className="ov-tools" ref={setArrange} />
-            </span>
+            <h1>{thing.name}</h1>
+            {line && <p>{line}</p>}
           </header>
+          {problem}
           <Last desk={desk} at={usedAt(thing.id)} titles={titles} talkName={talkName} onResume={onResume} />
-          {cards({ arrange, over })}
+
+          <Section block="notes" name="desk.notes" count={notes.length} all={!!all.notes} onAll={() => flip("notes")} onAdd={onNewPage} add="home.add.page">
+            {notes.length
+              ? <ul className="hm-rows">{shown("notes", notes).map((one) => (
+                <li key={one.id} className="hm-item">
+                  <button type="button" className="hm-row" onClick={() => onPage(one.id)}>
+                    <span className="hm-ic" data-own=""><PageGlyph name={one.icon} size={17} /></span><span className="hm-name">{one.title}</span><When at={one.mtime} />
+                  </button>
+                  {onBeside && !onDesk(desk, one.id) && <button type="button" className="hm-beside" onClick={() => onBeside(one.id)} aria-label={t("desk.beside")} title={t("desk.beside")}><Icon name="panel" /></button>}
+                </li>
+              ))}</ul>
+              : <Empty none="home.none.notes" verb="home.new" onAdd={onNewPage} />}
+          </Section>
+
+          <Section block="links" name="desk.links" count={links.length} all={!!all.links} onAll={() => flip("links")} onAdd={addLink} add="home.add.link">
+            {adding && onAddLink && <AddLink onAdd={(url) => { setAdding(false); onAddLink(url); }} onCancel={() => setAdding(false)} />}
+            {links.length
+              ? <ul className="hm-tiles">{shown("links", links).map((one) => (
+                <li key={one.url}><button type="button" className="hm-tile" title={one.url} onClick={() => onLink(one.url)}>
+                  <span className="hm-sq"><Icon name="globe" /></span><span className="hm-tile-name">{one.name}</span>
+                </button></li>
+              ))}</ul>
+              : !adding && <Empty none="home.none.links" verb="home.addLink" onAdd={addLink} />}
+          </Section>
+
+          <Section block="talks" name="desk.talks" count={talks.length} all={!!all.talks} onAll={() => flip("talks")} onAdd={onNewTalk} add="home.add.talk">
+            {talks.length
+              ? <ul className="hm-rows">{shown("talks", talks).map((one) => (
+                <li key={one.id}><button type="button" className="hm-row" onClick={() => onTalk(one.id)}>
+                  <span className="hm-ic"><Icon name="chat" /></span><span className="hm-name">{one.title}</span><When at={one.at} />
+                </button></li>
+              ))}</ul>
+              : <Empty none="home.none.talks" verb="home.start" onAdd={onNewTalk} />}
+          </Section>
         </div>
       </div>
     </div>
   );
 }
 
-/** 「上次打开」: what was in use on the Desk when it was left, what stood beside it, when the Desk was last in use, and
- * 「接着做」. Nothing while the Desk has not been used (§2: no empty row). */
+/** The page is out on the Desk already. */
+const onDesk = (desk: OnDesk, page: string) => desk.main?.page === page || desk.beside?.page === page;
+
+/** A block: its name, a + by it, 「全部 N」 while there are more than show, then what it holds. */
+function Section({ block, name, count, all, onAll, onAdd, add, children }: {
+  block: Block; name: Key; count: number; all: boolean; onAll(): void; onAdd: (() => void) | undefined; add: Key; children: ReactNode;
+}) {
+  return (
+    <section className="hm-block" data-block={block} aria-label={t(name)}>
+      <div className="hm-block-h">
+        <h2>{t(name)}</h2>
+        {onAdd && count > 0 && <button type="button" className="hm-add" onClick={onAdd} aria-label={t(add)} title={t(add)}><Icon name="plus" /></button>}
+        {count > SHOWN[block] && <button type="button" className="hm-all" onClick={onAll} aria-expanded={all}>{all ? t("home.fewer") : <>{t("home.all", { n: count })}<Icon name="forward" /></>}</button>}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+/** An empty block: that there is nothing yet, and the one way to put something in. */
+function Empty({ none, verb, onAdd }: { none: Key; verb: Key; onAdd: (() => void) | undefined }) {
+  return <p className="hm-empty">{t(none)}{onAdd && <button type="button" onClick={onAdd}><Icon name="plus" />{t(verb)}</button>}</p>;
+}
+
+function When({ at }: { at: number }) {
+  if (!Number.isFinite(at) || at <= 0) return null;
+  const when = dayOf(at);
+  return <small className="hm-when">{when.day === "today" ? t("home.today", { at: when.at }) : when.at}</small>;
+}
+
+/** An address typed or pasted for the links: Enter opens it; Escape, or leaving it empty, puts the field away. */
+function AddLink({ onAdd, onCancel }: { onAdd(url: string): void; onCancel(): void }) {
+  const [url, setUrl] = useState("");
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    const said = url.trim();
+    if (!said) { onCancel(); return; }
+    onAdd(/^[a-z][a-z0-9+.-]*:\/\//i.test(said) ? said : `https://${said}`);
+  };
+  return (
+    <form className="hm-addlink" onSubmit={submit}>
+      <Icon name="globe" />
+      <input autoFocus value={url} onChange={(event) => setUrl(event.target.value)} placeholder={t("home.addLink.hint")} aria-label={t("home.add.link")}
+        onKeyDown={(event) => { if (event.key === "Escape") onCancel(); }} onBlur={() => { if (!url.trim()) onCancel(); }} />
+    </form>
+  );
+}
+
+/** 「上次做到这里」: the one or two things out on the Desk when it was left, left one first as they stood, and when;
+ * the whole band is the way back. Nothing while the Desk has not been used (§3.2). */
 function Last({ desk, at, titles, talkName, onResume }: { desk: OnDesk; at: number | null; titles: ReadonlyMap<string, NotePage>; talkName(id: string): string; onResume(): void }) {
   const used = inUse(desk);
   if (!used) return null;
-  const next = besideOf(desk);
-  const name = (thing: string) => nameOf(thing, titles.get(thing), desk.web, talkName);
-  const page = isWeb(used) || isTalk(used) ? undefined : titles.get(used);
-  const when = at === null ? null : dayOf(at);
+  // Left first, as the Desk draws them: the main, unless the two were swapped.
+  const both = desk.main && desk.beside ? (desk.flip ? [desk.beside.page, desk.main.page] : [desk.main.page, desk.beside.page]) : null;
+  const pair = both ?? [desk.main?.page ?? used];
+  const known = (one: string) => (isWeb(one) || isTalk(one) ? undefined : titles.get(one));
   return (
-    <section className="hm-last" aria-label={t("home.last")}>
-      <span className="hm-last-label"><Icon name="clock" />{t("home.last")}</span>
-      <span className="hm-last-at">
-        <ThingGlyph thing={used} known={page} />
-        <b>{name(used)}</b>
-        {next && <small>{t("home.with", { title: name(next) })}</small>}
-      </span>
-      {when && <small className="hm-last-when">{when.day === "today" ? t("home.today", { at: when.at }) : when.at}</small>}
-      <button type="button" className="hm-go" onClick={onResume}>{t("home.go")}<Icon name="forward" /></button>
+    <section className="hm-block" data-block="last" aria-label={t("home.last")}>
+      <div className="hm-block-h"><h2>{t("home.last")}</h2></div>
+      <button type="button" className="hm-last" onClick={onResume}>
+        {pair.map((one) => (
+          <span key={one} className="hm-half">
+            <span className="hm-ic" data-own={known(one) ? "" : undefined}><ThingGlyph thing={one} known={known(one)} size={17} /></span>
+            <span className="hm-name">{nameOf(one, known(one), desk.web, talkName)}</span>
+          </span>
+        ))}
+        <span className="hm-go">{at !== null && <When at={at} />}<b>{t("home.go")}</b><Icon name="forward" /></span>
+      </button>
     </section>
   );
 }

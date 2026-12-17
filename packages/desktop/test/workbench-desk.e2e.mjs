@@ -1,13 +1,15 @@
-/** A thing's Desk (docs/design/desk.md v0.3 §6, §14; its own address, `<id>/d`). A page from the side is the main;
- * 「放在旁边」 puts another beside it, and both can be written in; the side lights the main and says 「旁边」 on the
- * page beside it; the top bar is the app's own. A question borrows the place beside the page it was asked under, which
- * stays where it stood; 「收起」 gives back what was there. 「对调」 changes sides, 「专注」 shows the one in use alone,
- * its name and the other's in its head to turn to. A link in the main opens beside it; a page picked in the side takes
- * the place of the one in use and the other stays; ‹ › go back through what the middle showed; 「收起」 puts away what
- * is beside. A conversation had is listed in the side's 「对话」. No folder colour on the desk. The thing in use is the page's address,
- * so a question from the bar is about that one. The desk is as it was left when the folder opens again. The seam
- * between two is dragged to share the width (§16.16). A narrow window folds the side away, and a desk too narrow for
- * two shows the one in use. A phone has no desk. In Chinese and English; no words overlap.
+/** A thing's Desk (docs/design/desk.md v0.3 §6, §14, v0.5 §3; its own address, `<id>/d`). The folder's side only says
+ * where to go (§3.6): its search and its two places, Home and Desk, the one shown lit. A page pressed in the Home's
+ * 「笔记」, or found in the side's search, is the main; 「放在旁边」 on a row of the Home puts another beside it, and both
+ * can be written in; the top bar is the app's own. A question borrows the place beside the page it was asked under,
+ * which stays where it stood; 「收起」 gives back what was there, and ‹ brings the conversation back. 「对调」 changes
+ * sides, 「专注」 shows the one in use alone, its name and the other's in its head to turn to. A link in the main opens
+ * beside it; a page found in the side takes the place of the one in use and the other stays; ‹ › go back through what
+ * the middle showed; 「收起」 puts away what is beside. The Home's 「上次做到这里」 names what the Desk was left with, left
+ * first, and leads back to it. No folder colour on the desk. The thing in use is the page's address, so a question from
+ * the bar is about that one. The desk is as it was left when the folder opens again. The seam between two is dragged
+ * to share the width (§16.16). A narrow window folds the side away, and a desk too narrow for two shows the one in
+ * use. A phone has no desk. In Chinese and English; no words overlap.
  * A real home node on a throwaway world; a stand-in answers for the model.
  * Run with Chrome installed and ZIRMA_UI_DIR pointing at a Vite build. */
 import assert from "node:assert/strict";
@@ -20,8 +22,8 @@ import { listTodos, todoModule } from "@zirma/module-todo";
 import { chrome, throwawayWorld } from "./browser.mjs";
 
 const WORDS = {
-  zh: { root: "目标", bench: "工作台", plan: "计划", name: "面试", sentence: "三月前把常见题型过一遍", solution: "LRU 题解", material: "缓存淘汰的几种做法", outside: "读书笔记", typed: "先写最简单的版本。", ask: "这一页还差什么？", reply: "还差一个例子。", all: "全部", beside: "放在旁边", none: "从侧栏点一页放上来", by: "旁边", talks: "对话", back: "上一页", next: "下一页", swap: "左右对调", focus: "只看这一页", unfocus: "两页并排" },
-  en: { root: "Goals", bench: "Workbench", plan: "Plan", name: "Interviews", sentence: "Cover the common patterns before March", solution: "LRU write-up", material: "Ways to evict a cache", outside: "Reading notes", typed: "Start with the simplest version.", ask: "What is this page missing?", reply: "An example.", all: "All", beside: "Put beside", none: "Pick a page in the side to put it here", by: "Beside", talks: "Talks", back: "Previous page", next: "Next page", swap: "Swap sides", focus: "Just this one", unfocus: "Side by side" },
+  zh: { root: "目标", bench: "工作台", plan: "计划", name: "面试", sentence: "三月前把常见题型过一遍", solution: "LRU 题解", material: "缓存淘汰的几种做法", outside: "读书笔记", typed: "先写最简单的版本。", ask: "这一页还差什么？", reply: "还差一个例子。", beside: "放在旁边", none: "从主页点一页放上来", back: "上一页", next: "下一页", swap: "左右对调", focus: "只看这一页", unfocus: "两页并排" },
+  en: { root: "Goals", bench: "Workbench", plan: "Plan", name: "Interviews", sentence: "Cover the common patterns before March", solution: "LRU write-up", material: "Ways to evict a cache", outside: "Reading notes", typed: "Start with the simplest version.", ask: "What is this page missing?", reply: "An example.", beside: "Put beside", none: "Pick a page on the Home to put it here", back: "Previous page", next: "Next page", swap: "Swap sides", focus: "Just this one", unfocus: "Side by side" },
 };
 
 /** Words that overlap other words or lie outside the window, on the desk and the bar under it. */
@@ -95,15 +97,44 @@ async function open(t, locale, width, height = 820, colorScheme = "light") {
     .map((sheet) => ({ title: sheet.querySelector(".nt-title")?.value ?? null, use: sheet.hasAttribute("data-use") })));
   /** The pages shown, left then right: each one's name, and `:use` on the one in use. */
   const row = async () => (await middle()).map((one) => `${one.title}${one.use ? ":use" : ""}`);
-  /** The rows of the folder's side that are lit (the main), and those that say 「旁边」. */
-  const marks = () => page.evaluate(() => [...document.querySelectorAll(".nt-side .nt-node[data-current]")].map((node) => node.querySelector(".nt-name").textContent));
-  const besides = () => page.evaluate(() => [...document.querySelectorAll(".nt-side .nt-node:has(.nt-by)")].map((node) => node.querySelector(".nt-name").textContent));
   const item = () => page.evaluate(() => new URLSearchParams(location.hash.slice(1)).get("item"));
-  const treeRow = (title) => page.locator(".nt-side [role=treeitem] > .nt-node").filter({ has: page.locator(".nt-name", { hasText: new RegExp(`^${title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`) }) });
   /** The name of one of the two in the shown page's head, while only one shows. */
   const name = (title) => page.locator(".dk .dk-switch-one").filter({ hasText: title });
+  /** The thing's Home, by its place in the folder's side (opened first where the side is folded into a drawer). */
+  const toHome = async () => {
+    if (!(await page.locator(".hm").count())) {
+      if ((await page.locator(".dk-chip").count()) && !(await page.locator(".notes[data-drawer]").count())) await page.locator(".dk-chip").first().click();
+      await page.locator(".gl-place[data-place=home]").click();
+    }
+    await page.locator(".hm-block[data-block=notes] li.hm-item").first().waitFor();
+  };
+  /** A page's row in the Home's 「笔记」, newest first: 「全部 N」 pressed when it is not among the newest few. */
+  const homeRow = async (title) => {
+    await toHome();
+    const notes = page.locator(".hm-block[data-block=notes]");
+    const one = notes.locator("li.hm-item").filter({ has: page.locator(".hm-name", { hasText: new RegExp(`^${title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`) }) });
+    if (!(await one.count()) && (await notes.locator(".hm-all[aria-expanded=false]").count())) await notes.locator(".hm-all").click();
+    await one.waitFor();
+    return one;
+  };
+  /** The page pressed on the Home: on the Desk in place of the one in use. */
+  const fromHome = async (title) => (await homeRow(title)).locator(".hm-row").click();
+  /** 「放在旁边」 on the page's row of the Home: beside the one in use, which stays. */
+  const besideFromHome = async (title) => {
+    const row = await homeRow(title);
+    await row.hover();
+    await row.getByRole("button", { name: w.beside }).click();
+  };
+  /** The page's name typed in the folder's side search, and Enter: in place of the one in use. */
+  const found = async (title) => {
+    const field = page.locator(".nt-side .nt-find input");
+    await field.fill(title);
+    await field.press("Enter");
+  };
+  /** The Home's 「上次做到这里」: the names in it, left then right. */
+  const last = () => page.locator(".hm-block[data-block=last] .hm-last .hm-half .hm-name").allTextContents();
   return {
-    page, base, w, broke, thing, folder, sheets, middle, row, marks, besides, item, treeRow, name, op,
+    page, base, w, broke, thing, folder, sheets, middle, row, item, name, op, toHome, homeRow, fromHome, besideFromHome, found, last,
     /** Waits until the middle shows these pages, left then right. */
     async shows(titles, message) {
       const until = Date.now() + 5000;
@@ -143,7 +174,7 @@ async function talkedAndPutBack(page, shows, during, before) {
 
 for (const locale of ["zh", "en"]) {
   test(`A desk (${locale}, 1180px): a page from the side is the main, one goes beside it, each page brings back what stood beside it, ‹ › step back`, async (t) => {
-    const { page, base, w, broke, thing, folder, sheets, row, marks, besides, item, treeRow, name, shows, got, shot } = await open(t, locale, 1180);
+    const { page, base, w, broke, thing, folder, sheets, row, item, name, toHome, homeRow, fromHome, besideFromHome, found, last, shows, got, shot } = await open(t, locale, 1180);
     await page.goto(`${base}/#p=goal.home&item=${thing}/d`);
     await page.locator(".dk-mid").waitFor();
     // Whose desk it is is said once, at the head of the side; nothing is in the middle, and the middle says how a page
@@ -167,32 +198,48 @@ for (const locale of ["zh", "en"]) {
     assert.deepEqual(await untidy(page), TIDY, "nothing in the middle");
     await shot("bench");
 
-    // From the side a page is the main: one sheet, its name in the bar, its row lit, and the address names it.
-    await treeRow(w.solution).locator(".nt-node-main").click();
-    await shows([w.solution], "a page from the side is the main");
+    // The Home is the side's other place: nothing is out on the Desk yet, so nothing to go on with, and no page to put
+    // beside one in use.
+    await page.locator(".gl-place[data-place=home]").click();
+    await page.locator(".hm").waitFor();
+    assert.equal(await page.locator(".gl-place[data-place=home]").getAttribute("aria-current"), "page");
+    assert.equal(await page.locator(".hm-block[data-block=last]").count(), 0);
+    // From the Home a page is the main: the Desk is shown and lit in the side, one sheet, and the address names it.
+    await fromHome(w.solution);
+    await shows([w.solution], "a page from the Home is the main");
     assert.deepEqual(await row(), [`${w.solution}:use`]);
     assert.equal(await item(), `${thing}/p/${w.solution}`);
-    assert.deepEqual(await marks(), [w.solution]);
+    assert.equal(await page.locator(".gl-place[data-place=desk]").getAttribute("aria-current"), "page");
+    assert.equal(await page.locator(".gl-place[data-place=home]").getAttribute("aria-current"), null);
+    // The side lists no pages: only where to go, and the search (desk.md v0.5 §3.6).
+    assert.equal(await page.locator(".nt-side [role=treeitem], .nt-side .dk-side-row").count(), 0);
     assert.deepEqual(await untidy(page), TIDY, "one page in the middle");
     await shot("one");
 
-    // Another from the side takes its place.
-    await treeRow(w.plan).locator(".nt-node-main").click();
-    await shows([w.plan], "another page from the side is the main in its place");
+    // Another found in the side's search takes its place.
+    await found(w.plan);
+    await shows([w.plan], "another page from the side's search is the main in its place");
     assert.deepEqual(await row(), [`${w.plan}:use`]);
-    assert.deepEqual(await marks(), [w.plan]);
 
-    // 「放在旁边」 on a row of the side: the page goes beside the main, which stays in use; its row says 「旁边」.
-    await treeRow(w.solution).hover();
-    await treeRow(w.solution).getByRole("button", { name: w.beside }).click();
-    const two = await shows([w.plan, w.solution], "put beside from the side");
+    // 「放在旁边」 on a row of the Home: the page goes beside the main, which stays in use, and the Desk is shown.
+    await besideFromHome(w.solution);
+    const two = await shows([w.plan, w.solution], "put beside from the Home");
     assert.deepEqual(two.map((one) => one.use), [true, false]);
     assert.deepEqual(await row(), [`${w.plan}:use`, w.solution]);
-    assert.deepEqual([await marks(), await besides()], [[w.plan], [w.solution]]);
-    assert.equal(await treeRow(w.solution).locator(".nt-by").textContent(), w.by);
     assert.equal(await item(), `${thing}/p/${w.plan}`);
     assert.deepEqual(await untidy(page), TIDY, "two side by side");
     await shot("two");
+    // Back on the Home, 「上次做到这里」 names the two, left first; a page out on the Desk has no 「放在旁边」, another
+    // has. The band pressed, the Desk is as it was.
+    await toHome();
+    assert.deepEqual(await last(), [w.plan, w.solution]);
+    assert.equal(await (await homeRow(w.plan)).locator(".hm-beside").count(), 0);
+    assert.equal(await (await homeRow(w.solution)).locator(".hm-beside").count(), 0);
+    assert.equal(await (await homeRow(w.material)).locator(".hm-beside").count(), 1);
+    assert.deepEqual(await untidy(page), TIDY, "the Home, the Desk used");
+    await shot("home-last");
+    await page.locator(".hm-last").click();
+    assert.deepEqual((await shows([w.plan, w.solution], "back to the Desk as it was")).map((one) => one.use), [true, false]);
 
     // Writing in the page beside makes it the one in use: the address follows, and a question is about that page, with
     // the main named.
@@ -216,9 +263,14 @@ for (const locale of ["zh", "en"]) {
     await talkedAndPutBack(page, shows, [null, w.solution], [w.plan, w.solution]);
     assert.equal(await page.locator(".dk-sheet .nt-doc[data-probe=kept]").count(), 1, "the sheet was moved, not drawn again");
     assert.ok((await page.locator(".dk-sheet .nt-doc[data-probe=kept]").textContent()).includes(w.typed));
-    // Had, the conversation is in the side's 「对话」.
-    assert.equal(await page.locator(".nt-side .nt-label", { hasText: w.talks }).count(), 1);
-    assert.equal(await page.locator(".nt-side .dk-side-row[data-talk]").count(), 1);
+    // Put away, the conversation is one step back: ‹ in the top bar brings it beside again, as it stood when 「收起」
+    // was pressed in the write-up's head (which that press made the one in use), and › puts it away again.
+    const back = page.getByRole("button", { name: w.back }), next = page.getByRole("button", { name: w.next });
+    await back.click();
+    await shows([null, w.solution], "‹: the conversation beside again");
+    assert.deepEqual(await row(), ["null", `${w.solution}:use`]);
+    await next.click();
+    await shows([w.plan, w.solution], "›: put away again");
     await shot("two-asked");
 
     // 「对调」: the two change sides, each keeping its sheet; the write-up stays in use.
@@ -230,21 +282,19 @@ for (const locale of ["zh", "en"]) {
     await page.locator(".dk-sheet[data-use] .nt-doc").getByText(w.material, { exact: true }).click();
     const linked = await shows([w.solution, w.material], "a link opens beside");
     assert.deepEqual(linked.map((one) => one.use), [true, false]);
-    assert.deepEqual(await besides(), [w.material]);
     await shot("linked");
 
-    // A page picked in the side takes the place of the one in use; the other stays as it is.
-    await treeRow(w.plan).locator(".nt-node-main").click();
+    // A page found in the side takes the place of the one in use; the other stays as it is.
+    await found(w.plan);
     await shows([w.plan, w.material], "the plan in the place of the write-up, in use");
     assert.deepEqual(await row(), [`${w.plan}:use`, w.material]);
     await sheets.filter({ has: page.locator(".nt-title", { hasText: w.material }) }).locator(".nt-doc").click();
-    await treeRow(w.solution).locator(".nt-node-main").click();
+    await found(w.solution);
     await shows([w.plan, w.solution], "the write-up in the place of the material, in use");
     assert.deepEqual(await row(), [w.plan, `${w.solution}:use`]);
     assert.equal(await item(), `${thing}/p/${w.solution}`);
 
     // The top bar's ‹ › go back through what the middle showed, and forward again.
-    const back = page.getByRole("button", { name: w.back }), next = page.getByRole("button", { name: w.next });
     await back.click();
     await shows([w.plan, w.material], "‹ goes back to what the middle showed");
     assert.equal(await item(), `${thing}/p/${w.material}`);
@@ -263,31 +313,25 @@ for (const locale of ["zh", "en"]) {
     await page.getByRole("button", { name: w.unfocus }).click();
     assert.deepEqual(await row(), [`${w.plan}:use`, w.solution]);
 
-    // 「收起」 puts away what is beside, and the main has the middle.
+    // 「收起」 puts away what is beside, and the main has the middle; the Home's 「上次做到这里」 names the one.
     await page.locator(".dk .dk-off").click();
     await shows([w.plan], "put away");
-    assert.deepEqual([await row(), await besides()], [[`${w.plan}:use`], []]);
-
-    // The conversation pressed in the side comes beside again, in use; put away, nothing was beside before.
-    await page.locator(".nt-side .dk-side-row[data-talk] .nt-node-main").click();
-    await page.locator(".dk-sheet.dk-talk[data-use]").waitFor();
-    assert.equal(await page.locator(".nt-side .dk-side-row[data-talk] .nt-by").count(), 1);
-    await page.locator(".dk .dk-off").click();
-    await shows([w.plan], "the conversation put away again");
-    assert.deepEqual(await untidy(page), TIDY, "one page, the side with its conversation");
+    assert.deepEqual(await row(), [`${w.plan}:use`]);
+    assert.deepEqual(await untidy(page), TIDY, "one page");
+    await toHome();
+    assert.deepEqual(await last(), [w.plan]);
     assert.deepEqual(broke, []);
   });
 }
 
 for (const locale of ["zh", "en"]) {
   test(`A desk (${locale}): the folder opens again as it was left, and a page from outside the folder can be the main`, async (t) => {
-    const { page, base, w, broke, thing, row, item, treeRow, shows, got, shot, sheets } = await open(t, locale, 1180);
+    const { page, base, w, broke, thing, row, item, found, besideFromHome, last, shows, got, shot, sheets } = await open(t, locale, 1180);
     await page.goto(`${base}/#p=goal.home&item=${thing}/d`);
     await page.locator(".dk-mid").waitFor();
-    await treeRow(w.solution).locator(".nt-node-main").click();
+    await found(w.solution);
     await shows([w.solution]);
-    await treeRow(w.plan).hover();
-    await treeRow(w.plan).getByRole("button", { name: w.beside }).click();
+    await besideFromHome(w.plan);
     await shows([w.solution, w.plan]);
     // The page beside in use when the window is closed.
     await sheets.filter({ has: page.locator(".nt-title", { hasText: w.plan }) }).locator(".nt-title").click();
@@ -303,6 +347,8 @@ for (const locale of ["zh", "en"]) {
     await page.locator(".gl-fback").click();
     await page.locator(`.gl-folder[data-id="${thing}"]`).waitFor();
     await page.locator(`.gl-folder[data-id="${thing}"]`).click();
+    await page.locator(".hm-last .hm-go").waitFor();
+    assert.deepEqual(await last(), [w.solution, w.plan], "「上次做到这里」 names the two, left first");
     await page.locator(".hm-last .hm-go").click();
     assert.deepEqual((await shows([w.solution, w.plan], "opened from its folder")).map((one) => one.use), [false, true]);
     assert.equal(await item(), `${thing}/p/${w.plan}`);
@@ -332,12 +378,13 @@ for (const locale of ["zh", "en"]) {
   });
 
   test(`A desk (${locale}, 880px): the side is folded away and the desk has the width; a desk too narrow for two shows the one in use`, async (t) => {
-    const { page, base, w, broke, thing, treeRow, name, shows, shot } = await open(t, locale, 880);
+    const { page, base, w, broke, thing, besideFromHome, name, shows, shot } = await open(t, locale, 880);
     /** The two names in the page's head, left then right, `:use` on the one shown. */
     const names = () => page.evaluate(() => [...document.querySelectorAll(".dk .dk-switch-one")].map((one) => `${one.querySelector("span").textContent}${one.getAttribute("aria-pressed") === "true" ? ":use" : ""}`));
     await page.goto(`${base}/#p=goal.home&item=${thing}/d`);
     await page.locator(".dk-mid").waitFor();
-    // No column of pages beside the desk: whose desk it is stands over the empty desk (and later first in the left page's head), and opens the pages.
+    // No side beside the desk: whose desk it is stands over the empty desk (and later first in the left page's head),
+    // and opens the side as a drawer.
     assert.equal(await page.locator(".sidebar .nt-side").count(), 0);
     const drawer = page.locator(".notes[data-part=side] > .nt-side");
     assert.equal(await drawer.evaluate((nav) => getComputedStyle(nav).visibility), "hidden");
@@ -350,14 +397,14 @@ for (const locale of ["zh", "en"]) {
     await page.waitForFunction(() => getComputedStyle(document.querySelector(".notes[data-part=side] > .nt-side")).visibility === "visible");
     await page.waitForTimeout(320);
     await shot("drawer");
-    // A page chosen there is the main, and the drawer is gone.
-    await treeRow(w.solution).locator(".nt-node-main").click();
+    // A page found in its search, pressed among what was found, is the main, and the drawer is gone.
+    await drawer.locator(".nt-find input").fill(w.solution);
+    await drawer.locator(".nt-found .nt-node-main").filter({ hasText: w.solution }).click();
     await shows([w.solution]);
     await page.waitForFunction(() => getComputedStyle(document.querySelector(".notes[data-part=side] > .nt-side")).visibility === "hidden");
-    await page.locator(".dk-chip").click();
-    await treeRow(w.plan).hover();
-    await treeRow(w.plan).getByRole("button", { name: w.beside }).click();
-    await page.locator(".notes[data-part=side] > .nt-scrim").click({ position: { x: 700, y: 400 } });
+    // The Home, by its place in the drawer, which folds away as it goes; 「放在旁边」 on a row there brings the Desk back,
+    // the page beside the one in use.
+    await besideFromHome(w.plan);
     await page.waitForFunction(() => getComputedStyle(document.querySelector(".notes[data-part=side] > .nt-side")).visibility === "hidden");
     // 880 wide is room for two.
     await shows([w.solution, w.plan], "two side by side at 880");
@@ -399,14 +446,13 @@ for (const locale of ["zh", "en"]) {
 
 for (const locale of ["zh", "en"]) {
   test(`A desk (${locale}, 1180px): the seam between two is dragged to share the width, drawn to two thirds, kept, and set back by a double press`, async (t) => {
-    const { page, base, w, broke, thing, treeRow, shows, shot } = await open(t, locale, 1180);
+    const { page, base, w, broke, thing, found, besideFromHome, shows, shot } = await open(t, locale, 1180);
     await page.goto(`${base}/#p=goal.home&item=${thing}/d`);
     await page.locator(".dk-mid").waitFor();
-    await treeRow(w.solution).locator(".nt-node-main").click();
+    await found(w.solution);
     await shows([w.solution]);
     assert.equal(await page.locator(".dk-seam").count(), 0, "one page: no seam");
-    await treeRow(w.plan).hover();
-    await treeRow(w.plan).getByRole("button", { name: w.beside }).click();
+    await besideFromHome(w.plan);
     await shows([w.solution, w.plan]);
     const seam = page.locator(".dk-seam");
     /** The two sheets' widths, left then right, and the seam's own say. */
@@ -466,11 +512,11 @@ for (const locale of ["zh", "en"]) {
 }
 
 test("A desk (zh, dark): a page alone is the page itself; two share it across a hairline, on one dotted paper", async (t) => {
-  const { page, base, w, broke, thing, treeRow, shows, shot, sheets } = await open(t, "zh", 1180, 820, "dark");
+  const { page, base, w, broke, thing, found, besideFromHome, shows, shot, sheets } = await open(t, "zh", 1180, 820, "dark");
   await page.goto(`${base}/#p=goal.home&item=${thing}/d`);
   await page.locator(".dk-mid").waitFor();
   assert.equal(await page.evaluate(() => document.documentElement.dataset.scheme), "dark");
-  await treeRow(w.solution).locator(".nt-node-main").click();
+  await found(w.solution);
   await shows([w.solution]);
   /** Each sheet: in use or not, its colour, and whatever would make it a card. */
   const look = () => sheets.evaluateAll((all) => all.map((sheet) => {
@@ -482,8 +528,7 @@ test("A desk (zh, dark): a page alone is the page itself; two share it across a 
   assert.deepEqual([alone.paper, alone.card], [CLEAR, NO_CARD], "alone it is the page itself: its colour, no edge, no lift");
   // The side and the top bar say what is beside it: the page brings no steps to the pages before and after it.
   assert.equal(await page.locator(".dk-sheet .nt-steps").count(), 0, "no previous and next on the desk");
-  await treeRow(w.plan).hover();
-  await treeRow(w.plan).getByRole("button", { name: w.beside }).click();
+  await besideFromHome(w.plan);
   await shows([w.solution, w.plan]);
   const two = await look();
   assert.ok(two.every((one) => one.card === NO_CARD), `no cards: ${JSON.stringify(two)}`);
