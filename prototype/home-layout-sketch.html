@@ -1,0 +1,275 @@
+<!doctype html>
+<!--
+  Zirma: a long-term thing's Home, laid out like the app's other pages (2026-12-16), a sketch for docs/design/desk.md §3.
+  His words on the first wide version: 「有效展示面积要更大一些……参考 links 视图，需要有一些分解线……页面要装的满一些，
+  直观一些」, then 「要和其他的页面 consistent，风格上，大小上」.
+  The four blocks stay as fixed (上次做到这里, 笔记, 链接, 对话, desk.md v0.5 §3.1); only their sizes and their places on
+  the page are drawn here, every size taken from a page the app already has:
+    The page          as wide as Links (up to 1040px, 24px at the sides); the name as Notes' 「最近」 (32px, bold).
+    A block's head    as Links' 「全部」: its name 17px semibold, its count 13px grey beside it, its acts at the right;
+                      a thin line over every block but the first, as Links has over its list.
+    Notes and talks   rows as Notes' 「最近」: 36px, a 16px line icon, the title 14px and its first words after it in
+                      grey, when at the right in 12px. One column, newest first.
+    Links             tiles as Links' 「常去」: 80px wide, a 44px square, the site's icon, its name in 12px.
+  Two ways to lay them out:
+    A · 一栏           the four blocks one under another.
+    B · 两栏           上次做到这里 and 笔记 in the wide column at the left; 链接 and 对话 in a narrow column at the
+                      right, a line between them. Where the page is too narrow for two, it is A.
+  「对照」 draws Links and Notes' 「最近」 at the same sizes, to see the Home among them. Text is grey bars on purpose:
+  the shape, not an example. Nothing is stored, no model, no site loaded.
+-->
+<html lang="zh-CN" data-scheme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zirma：主页的排法（草图）</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="tokens.css">
+<style>
+:root { --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Noto Sans CJK SC", sans-serif; --nav: 224px; }
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: .9375rem/1.6 var(--sans); overflow: hidden; -webkit-font-smoothing: antialiased; }
+button { font: inherit; color: inherit; cursor: pointer; border: 0; background: none; padding: 0; text-align: inherit; }
+svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex: none; display: block; }
+
+/* The app's frame */
+.stage { height: calc(100vh - 40px); display: flex; justify-content: center; background: oklch(.9 0 0); }
+[data-scheme="dark"] .stage { background: oklch(.12 0 0); }
+.app { width: 100%; height: 100%; display: grid; grid-template: 52px minmax(0, 1fr) / var(--nav) minmax(0, 1fr); background: var(--bg); }
+.stage[data-narrow] .app { width: 760px; grid-template-columns: 0 minmax(0, 1fr); }
+.stage[data-narrow] :is(nav, .lead) { display: none; }
+.top { grid-column: 1 / -1; display: flex; align-items: center; background: var(--paper); border-bottom: 1px solid var(--line-soft); }
+.lead { width: var(--nav); height: 100%; display: flex; align-items: center; gap: 10px; padding: 0 12px; border-right: 1px solid var(--line-soft); font-weight: 650; }
+.ib { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 8px; color: var(--muted); }
+.ib:hover { background: var(--wash); color: var(--ink); }
+.top-main { flex: 1; display: flex; align-items: center; gap: 2px; padding: 0 12px 0 10px; }
+.top-main .where { display: flex; align-items: center; gap: 8px; margin-left: 8px; font-weight: 650; }
+.top-main .where svg { color: var(--alf); }
+.top-main .gear { margin-left: auto; }
+
+nav { min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 12px 10px; background: var(--paper); border-right: 1px solid var(--line-soft); }
+.back { display: flex; align-items: center; gap: 2px; height: 24px; padding: 0 4px; color: var(--muted); font-size: .75rem; }
+.back svg { width: 14px; height: 14px; }
+.who { display: flex; align-items: center; gap: 8px; padding: 4px 8px 12px; font-weight: 650; }
+.who svg { color: var(--k-solid); }
+.find { display: flex; align-items: center; gap: 8px; height: 32px; margin-bottom: 10px; padding: 0 10px; border-radius: 9px; background: var(--wash); color: var(--muted); font-size: .8125rem; }
+.find svg { width: 15px; height: 15px; }
+.row { display: flex; align-items: center; gap: 10px; min-height: 34px; padding: 0 10px; border-radius: 8px; color: var(--copy); font-size: .875rem; }
+.row svg { width: 17px; height: 17px; color: var(--muted); }
+.row[aria-current] { background: var(--wash); color: var(--ink); font-weight: 600; }
+.row[aria-current] svg { color: var(--k-solid); }
+
+main { grid-column: 2; min-width: 0; min-height: 0; display: flex; flex-direction: column; container: page / inline-size; }
+.scroll { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
+.foot { flex: none; padding: 10px 16px 18px; }
+.ask { width: min(640px, 100%); margin: 0 auto; display: flex; align-items: center; gap: 10px; height: 48px; padding: 0 8px 0 16px; border-radius: 999px; background: var(--raise); box-shadow: 0 0 0 1px var(--line), 0 6px 20px -12px oklch(0 0 0 / .25); color: var(--muted); }
+.ask svg { color: var(--alf); }
+.ask span { flex: 1; font-size: .875rem; }
+
+/* Placeholders stand in for text, as tall as the text they stand for. */
+.ph { display: inline-block; flex: none; height: 9px; border-radius: 5px; background: var(--wash); vertical-align: middle; }
+.ph.t12 { height: 7px; }
+.ph.t17 { height: 11px; background: var(--line-soft); }
+.ph.t32 { height: 20px; border-radius: 7px; background: var(--line-soft); }
+.ph.dim { background: color-mix(in oklch, var(--wash) 65%, transparent); }
+
+/* ── The Home: every size from a page the app has ── */
+.hm { max-width: 1040px; margin: 0 auto; padding: 28px 24px 40px; }
+h1 { margin: 0; font-size: 2rem; font-weight: 700; line-height: 1.25; letter-spacing: -.01em; }
+.say { margin: 4px 0 0; color: var(--muted); font-size: .9375rem; }
+
+/* A block's head, as Links' 「全部」: name, count, the acts at the right. A line over each block but the first. */
+.block { margin-top: 18px; }
+.block + .block { border-top: 1px solid var(--line-soft); }
+.bh { display: flex; align-items: center; gap: 2px; padding: 12px 0 6px; }
+.bh h2 { margin: 0; font-size: 1.0625rem; font-weight: 650; line-height: 1.3; }
+.bh .n { margin-left: 8px; color: var(--muted); font-size: .8125rem; }
+.bh .gap { flex: 1; }
+.act { height: 28px; min-width: 28px; display: inline-flex; align-items: center; justify-content: center; gap: 3px; padding: 0 6px; border-radius: 8px; color: var(--muted); font-size: .8125rem; }
+.act svg { width: 16px; height: 16px; }
+.act:hover { background: var(--wash); color: var(--ink); }
+
+/* 上次做到这里: one button, the whole band, the page's one raised thing. */
+.back-to { width: 100%; display: flex; align-items: center; margin-top: 4px; padding: 4px 8px 4px 0; border-radius: 12px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line-soft); }
+.back-to:hover { box-shadow: inset 0 0 0 1px var(--k-line); }
+.half { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 14px; }
+.half + .half { border-left: 1px solid var(--line-soft); }
+.half svg { width: 16px; height: 16px; color: var(--muted); }
+.half .own, .nrow .own { color: var(--k-solid); }
+.go { flex: none; margin-left: auto; display: inline-flex; align-items: center; gap: 3px; padding-left: 8px; color: var(--k-text); font-size: .875rem; font-weight: 650; white-space: nowrap; }
+[data-scheme="dark"] .go { color: var(--k-solid); }
+.go svg { width: 15px; height: 15px; }
+
+/* Notes and talks: rows as Notes' 「最近」. */
+.rows { margin: 0 -8px; }
+.nrow { display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 8px; border-radius: 9px; }
+.nrow:hover { background: var(--wash); }
+.nrow svg { width: 16px; height: 16px; color: var(--muted); }
+.nrow .words { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; overflow: hidden; }
+.nrow .when { width: 34px; }
+
+/* Links: tiles as Links' 「常去」. */
+.tiles { display: flex; flex-wrap: wrap; margin: 0 -8px; }
+.tile { width: 80px; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 8px 4px; border-radius: 12px; }
+.tile:hover { background: var(--wash); }
+.sq { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 12px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line); color: var(--muted); }
+.sq i { width: 26px; height: 26px; border-radius: 6px; background: var(--k-wash, var(--wash)); }
+.sq svg { width: 20px; height: 20px; }
+
+.empty { display: flex; align-items: center; gap: 12px; min-height: 36px; color: var(--muted); font-size: .875rem; }
+.empty button { display: inline-flex; align-items: center; gap: 4px; color: var(--copy); }
+.empty svg { width: 15px; height: 15px; }
+
+/* B: the wide column and the narrow one, a line between. */
+.two { display: grid; grid-template-columns: minmax(0, 1fr) 296px; }
+.two > .col:first-child { padding-right: 28px; }
+.two > .col + .col { padding-left: 28px; border-left: 1px solid var(--line-soft); }
+.two .col > .block:first-child { margin-top: 18px; }
+.two .col + .col .tiles { margin: 0 -10px; }
+.two .col + .col .tile { width: 84px; }
+@container page (max-width: 820px) {
+  .two { grid-template-columns: minmax(0, 1fr); }
+  .two > .col:first-child { padding-right: 0; }
+  .two > .col + .col { padding-left: 0; border-left: 0; }
+  .two .col + .col > .block:first-child { border-top: 1px solid var(--line-soft); }
+}
+@container page (max-width: 560px) {
+  .hm { padding: 24px 20px 32px; }
+  .back-to { flex-wrap: wrap; padding: 4px 0; }
+  .half { flex-basis: 100%; }
+  .half + .half { border-left: 0; border-top: 1px solid var(--line-soft); }
+  .go { width: 100%; justify-content: flex-end; padding: 6px 14px; }
+}
+
+/* ── For comparison: Links and Notes' 「最近」, drawn the same way ── */
+.lk { max-width: 1040px; margin: 0 auto; padding: 12px 24px 40px; }
+.lk-field { height: 46px; display: flex; align-items: center; gap: 10px; padding: 0 16px; border-radius: 999px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line); color: var(--muted); }
+.lk-label { display: flex; align-items: center; height: 24px; margin-top: 14px; color: var(--muted); font-size: .8125rem; font-weight: 500; }
+.lk-label .act:first-of-type { margin-left: auto; }
+.lk-list { margin-top: 10px; border-top: 1px solid var(--line-soft); }
+.lk-sub { margin: 12px 0 8px; color: var(--muted); font-size: .75rem; font-weight: 500; }
+.lrow { display: flex; align-items: center; gap: 10px; height: 46px; padding: 0 8px; margin: 0 -8px; border-radius: 9px; }
+.lrow i { width: 22px; height: 22px; border-radius: 6px; background: var(--wash); flex: none; }
+.lrow .two-l { flex: 1; display: flex; flex-direction: column; gap: 6px; }
+.nt { padding: 28px 56px 40px; }
+.nt-day { margin: 14px 0 2px; color: var(--muted); font-size: .75rem; }
+.nt .rows { max-width: 696px; }
+
+/* The sketch's own bar */
+.play { position: fixed; inset: auto 0 0 0; height: 40px; display: flex; align-items: center; gap: 2px; padding: 0 10px; background: oklch(.25 0 0); color: oklch(.85 0 0); font-size: .75rem; overflow-x: auto; }
+.play button { flex: none; height: 26px; padding: 0 10px; border-radius: 7px; }
+.play button[aria-pressed="true"] { background: oklch(.42 0 0); color: #fff; }
+.play i { flex: none; width: 1px; height: 16px; margin: 0 6px; background: oklch(.45 0 0); }
+.play span { flex: none; padding: 0 6px 0 2px; color: oklch(.62 0 0); }
+</style>
+</head>
+<body>
+<div class="stage" id="stage">
+<div class="app" data-k="blue">
+  <header class="top">
+    <div class="lead"><button class="ib" aria-label="侧栏"><svg viewBox="0 0 20 20"><rect x="2" y="3" width="16" height="14" rx="2.5"/><path d="M8 3v14"/></svg></button></div>
+    <div class="top-main">
+      <button class="ib" aria-label="上一页"><svg viewBox="0 0 20 20"><path d="m12 5-5 5 5 5"/></svg></button>
+      <button class="ib" aria-label="下一页"><svg viewBox="0 0 20 20"><path d="m8 5 5 5-5 5"/></svg></button>
+      <span class="where" id="where"></span>
+      <button class="ib gear" aria-label="设置"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="2.4"/><path d="M10 2.8v2M10 15.2v2M2.8 10h2M15.2 10h2M4.9 4.9l1.4 1.4M13.7 13.7l1.4 1.4M4.9 15.1l1.4-1.4M13.7 6.3l1.4-1.4"/></svg></button>
+    </div>
+  </header>
+  <nav id="nav"></nav>
+  <main>
+    <div class="scroll"><div id="page"></div></div>
+    <div class="foot"><div class="ask"><svg viewBox="0 0 20 20"><path d="M10 2.5 16.5 6v8L10 17.5 3.5 14V6zM3.5 6 10 9.5 16.5 6M10 9.5v8"/></svg><span id="askw">问这件事…</span></div></div>
+  </main>
+</div>
+</div>
+<div class="play" role="group" aria-label="草图">
+  <button data-view="a" aria-pressed="false">A · 一栏</button>
+  <button data-view="b" aria-pressed="true">B · 两栏</button>
+  <i></i><span>对照</span>
+  <button data-view="links" aria-pressed="false">链接</button>
+  <button data-view="recent" aria-pressed="false">笔记 · 最近</button>
+  <i></i>
+  <button data-state="full" aria-pressed="true">有内容</button>
+  <button data-state="new" aria-pressed="false">刚新建</button>
+  <i></i>
+  <button id="narrow" aria-pressed="false">窄 760</button>
+  <button id="dark" aria-pressed="false">深色</button>
+</div>
+<script>
+const I = {
+  note: '<svg viewBox="0 0 20 20"><path d="M6 2.8h5.5L15 6.3v10a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V3.8a1 1 0 0 1 1-1z"/><path d="M11.3 2.8v3.6H15M7.8 10h4.4M7.8 13h4.4"/></svg>',
+  file: '<svg viewBox="0 0 20 20"><path d="M6 2.8h5.5L15 6.3v10a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V3.8a1 1 0 0 1 1-1z"/><path d="M11.3 2.8v3.6H15"/></svg>',
+  web: '<svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="7"/><ellipse cx="10" cy="10" rx="3" ry="7"/><path d="M3 10h14"/></svg>',
+  chat: '<svg viewBox="0 0 20 20"><path d="M4 4.5h12a1 1 0 0 1 1 1v7.5a1 1 0 0 1-1 1H9l-3.5 3v-3H4a1 1 0 0 1-1-1V5.5a1 1 0 0 1 1-1z"/></svg>',
+  right: '<svg viewBox="0 0 20 20"><path d="m8 5 5 5-5 5"/></svg>',
+  arrow: '<svg viewBox="0 0 20 20"><path d="m8 5 5 5-5 5"/></svg>',
+  plus: '<svg viewBox="0 0 20 20"><path d="M10 4v12M4 10h12"/></svg>',
+  clip: '<svg viewBox="0 0 20 20"><path d="m15.5 9.5-5.8 5.8a3.5 3.5 0 0 1-5-5l6.4-6.4a2.3 2.3 0 0 1 3.3 3.3l-6.4 6.4a1.2 1.2 0 0 1-1.7-1.7l5.8-5.8"/></svg>',
+  search: '<svg viewBox="0 0 20 20"><circle cx="9" cy="9" r="5"/><path d="m13 13 3.5 3.5"/></svg>',
+  home: '<svg viewBox="0 0 20 20"><path d="M3.5 9 10 3.8 16.5 9M5.5 7.5v8.7h9V7.5"/></svg>',
+  desk: '<svg viewBox="0 0 20 20"><path d="M2.8 6.5h14.4M4.5 6.5v9M15.5 6.5v9M4.5 10h11M9 10v3.5"/></svg>',
+  folder: '<svg viewBox="0 0 20 20"><path d="M2.8 6V5a1.5 1.5 0 0 1 1.5-1.5h3.4l1.6 2h6.4A1.5 1.5 0 0 1 17.2 7v7.5A1.5 1.5 0 0 1 15.7 16H4.3a1.5 1.5 0 0 1-1.5-1.5z"/></svg>',
+  goal: '<svg viewBox="0 0 20 20"><path d="m3 8 10-5 2 4-10 5zM8 11l-2 6M10 10l3 7M14 5l3-1"/></svg>',
+  link: '<svg viewBox="0 0 20 20"><path d="M8.5 11.5a3 3 0 0 0 4.2 0l2.6-2.6a3 3 0 0 0-4.2-4.2l-1 1M11.5 8.5a3 3 0 0 0-4.2 0l-2.6 2.6a3 3 0 0 0 4.2 4.2l1-1"/></svg>',
+  pen: '<svg viewBox="0 0 20 20"><path d="M4 16h3.5L16 7.5 12.5 4 4 12.5zM11 5.5 14.5 9"/></svg>',
+  clock: '<svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="7"/><path d="M10 6v4l2.5 2"/></svg>',
+  layers: '<svg viewBox="0 0 20 20"><path d="m10 3 7 4-7 4-7-4zM3 10.5l7 4 7-4M3 14l7 4 7-4"/></svg>',
+};
+const bar = (w, cls = "") => `<span class="ph ${cls}" style="width:${w}"></span>`;
+const pick = (n, list) => Array.from({ length: n }, (_, i) => list[i % list.length]);
+// A row as Notes' 「最近」: icon, the title, its first words after it in grey, when.
+const nrow = (icon, own, a, b) => `<div class="nrow"><span class="${own ? "own" : ""}">${I[icon]}</span><span class="words">${bar(a)}${b ? bar(b, "dim") : ""}</span><span class="when">${bar("100%", "t12 dim")}</span></div>`;
+const head = (name, n, acts, all) => `<div class="bh"><h2>${name}</h2>${n ? `<span class="n">${n}</span>` : ""}<span class="gap"></span>${acts}${all ? `<button class="act">全部${I.right}</button>` : ""}</div>`;
+const plus = `<button class="act" title="添加">${I.plus}</button>`;
+const clip = `<button class="act" title="放入文件">${I.clip}</button>`;
+const empty = (name, verbs) => `<section class="block">${head(name, 0, "", false)}<div class="empty">还没有${name}${verbs.map((v) => `<button>${v[0]}${v[1]}</button>`).join("")}</div></section>`;
+
+const last = () => `<section class="block">${head("上次做到这里", 0, "", false)}<button class="back-to"><span class="half"><span class="own">${I.note}</span>${bar("46%")}</span><span class="half"><span>${I.web}</span>${bar("38%")}</span><span class="go">${bar("40px", "t12 dim")}&nbsp;&nbsp;接着做${I.arrow}</span></button></section>`;
+const notes = (n) => `<section class="block">${head("笔记", 14, plus + clip, true)}<div class="rows">${pick(n, [["note", true, "84px", "38%"], ["file", false, "64px", ""], ["note", true, "112px", "30%"], ["note", true, "72px", ""], ["note", true, "96px", "42%"], ["file", false, "80px", ""], ["note", true, "60px", "26%"], ["note", true, "104px", "34%"]]).map((r) => nrow(...r)).join("")}</div></section>`;
+const links = (n) => `<section class="block">${head("链接", 15, plus, true)}<div class="tiles">${Array.from({ length: n }, () => `<div class="tile"><span class="sq"><i></i></span>${bar("44px", "t12")}</div>`).join("")}</div></section>`;
+const talks = (n) => `<section class="block">${head("对话", 6, plus, true)}<div class="rows">${pick(n, [["chat", false, "120px", ""], ["chat", false, "88px", ""], ["chat", false, "140px", ""], ["chat", false, "100px", ""]]).map((r) => nrow(...r)).join("")}</div></section>`;
+const pageHead = (full) => `<header><h1>${bar("168px", "t32")}</h1><p class="say">${full ? bar("min(360px, 70%)") : "写一句想做成什么，可以不写"}</p></header>`;
+const fresh = () => empty("笔记", [[I.plus, "新建"], [I.clip, "放入文件"]]) + empty("链接", [[I.plus, "添加"]]) + empty("对话", [[I.plus, "开始"]]);
+
+const VIEWS = {
+  a: (full) => `<div class="hm">${pageHead(full)}${full ? last() + notes(6) + links(12) + talks(4) : fresh()}</div>`,
+  b: (full) => `<div class="hm">${pageHead(full)}${full
+    ? `<div class="two"><div class="col">${last()}${notes(9)}</div><div class="col">${links(9)}${talks(4)}</div></div>`
+    : fresh()}</div>`,
+  links: () => `<div class="lk"><div class="lk-field">${I.search}${bar("120px", "dim")}</div>
+    <div class="lk-label">常去<button class="act">${I.plus}</button><button class="act">编辑</button></div>
+    <div class="tiles">${Array.from({ length: 6 }, () => `<div class="tile"><span class="sq"><i></i></span>${bar("44px", "t12")}</div>`).join("")}</div>
+    <div class="lk-list">${head("全部", 24, `<button class="act">自动分类</button>`, false)}
+    <div class="lk-sub">刚收的</div>${Array.from({ length: 4 }, (_, i) => `<div class="lrow"><i></i><span class="two-l">${bar(["140px", "96px", "180px", "120px"][i])}${bar(["90px", "120px", "70px", "100px"][i], "t12 dim")}</span></div>`).join("")}</div></div>`,
+  recent: () => `<div class="nt"><h1>最近</h1><div class="nt-day">今天</div><div class="rows">${pick(4, [["note", true, "84px", "38%"], ["note", true, "112px", "30%"], ["file", false, "64px", ""], ["note", true, "72px", "40%"]]).map((r) => nrow(...r)).join("")}</div>
+    <div class="nt-day">昨天</div><div class="rows">${pick(3, [["note", true, "96px", "42%"], ["note", true, "60px", "26%"], ["note", true, "104px", "34%"]]).map((r) => nrow(...r)).join("")}</div></div>`,
+};
+const NAV = {
+  goal: `<button class="back">${I.right.replace("m8 5 5 5-5 5", "m12 5-5 5 5 5")}全部</button><div class="who">${I.folder}${bar("64px", "t17")}</div><div class="find">${I.search}搜索</div><div class="row" aria-current="page">${I.home}主页</div><div class="row">${I.desk}桌面</div>`,
+  links: `<div class="who">${I.link}链接</div><div class="row">${I.plus}新建分类</div><div class="row" aria-current="page">${I.layers}全部</div><div class="row">${I.clock}刚收的</div>`,
+  recent: `<div class="who">${I.pen}笔记</div><div class="find">${I.search}搜索或新建</div><div class="row" aria-current="page">${I.clock}最近</div><div class="row">${I.link}从链接导入</div>`,
+};
+const WHERE = { goal: `${I.goal}目标`, links: `${I.link}链接`, recent: `${I.pen}笔记` };
+let view = "b", state = "full";
+function render() {
+  const kind = view === "a" || view === "b" ? "goal" : view;
+  document.getElementById("page").innerHTML = VIEWS[view](state === "full");
+  document.getElementById("nav").innerHTML = NAV[kind];
+  document.getElementById("where").innerHTML = WHERE[kind];
+  document.getElementById("askw").textContent = kind === "goal" ? "问这件事…" : "问 Zirma";
+}
+document.addEventListener("click", (e) => {
+  const v = e.target.closest("[data-view]");
+  if (v) { view = v.dataset.view; document.querySelectorAll("[data-view]").forEach((b) => b.setAttribute("aria-pressed", b === v)); render(); return; }
+  const s = e.target.closest("[data-state]");
+  if (s) { state = s.dataset.state; document.querySelectorAll("[data-state]").forEach((b) => b.setAttribute("aria-pressed", b === s)); render(); return; }
+  const n = e.target.closest("#narrow");
+  if (n) { const on = !document.getElementById("stage").hasAttribute("data-narrow"); document.getElementById("stage").toggleAttribute("data-narrow", on); n.setAttribute("aria-pressed", on); return; }
+  const d = e.target.closest("#dark");
+  if (d) { const on = document.documentElement.dataset.scheme !== "dark"; document.documentElement.dataset.scheme = on ? "dark" : "light"; d.setAttribute("aria-pressed", on); }
+});
+render();
+</script>
+</body>
+</html>
