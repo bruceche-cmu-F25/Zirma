@@ -2236,7 +2236,7 @@ export const zh = {
   "desk.putAway": "收起",
   "home.last": "上次做到这里",
   "desk.notes": "笔记",
-  "home.all": "全部 {n}",
+  "home.all": "全部",
   "home.fewer": "收起",
   "home.add.page": "新建一页",
   "home.add.link": "添加链接",

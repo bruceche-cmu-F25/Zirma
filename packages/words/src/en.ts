@@ -2237,7 +2237,7 @@ export const en: Record<keyof typeof zh, string> = {
   "desk.putAway": "Put away",
   "home.last": "Where you left off",
   "desk.notes": "Notes",
-  "home.all": "All {n}",
+  "home.all": "Show all",
   "home.fewer": "Show less",
   "home.add.page": "New page",
   "home.add.link": "Add a link",

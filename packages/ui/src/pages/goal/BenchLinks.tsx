@@ -32,7 +32,7 @@ import type { WidgetProps } from "../note/widgets/kinds.ts";
 import { hostOf, pageNamed } from "../note/widgets/where.ts";
 import { useWidgetPage, useWidgetWorld } from "../note/widgets/world.ts";
 
-const linkFile = (name: string) => `/api/modules/link/files/${encodeURIComponent(name)}`;
+export const linkFile = (name: string) => `/api/modules/link/files/${encodeURIComponent(name)}`;
 const noteFile = (name: string) => `/api/modules/note/files/${encodeURIComponent(name)}`;
 
 /** An address as Links keeps it (one form for two ways of writing the same page), so a row finds its saved link;

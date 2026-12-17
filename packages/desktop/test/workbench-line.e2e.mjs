@@ -30,14 +30,15 @@ const WORDS = {
   },
 };
 
-/** Words that overlap other words or lie outside the window, on the goals page and the bar under it. */
+/** Words that overlap other words or lie outside the window, on the goals page and the bar under it; the one-time hint
+ * over the bar's + floats over the page by design and is not counted. */
 const untidy = (page) => page.evaluate(() => {
   const seen = [];
   for (const root of document.querySelectorAll(".goals, .notes:not(.notes .notes), main.page > .ask")) {
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       const el = node.parentElement, style = getComputedStyle(el);
-      if (!node.textContent.trim() || style.visibility === "hidden" || el.closest("[hidden], .nt-widget-source") || !el.getClientRects().length) continue;
+      if (!node.textContent.trim() || style.visibility === "hidden" || el.closest("[hidden], .nt-widget-source, .pick-tip") || !el.getClientRects().length) continue;
       let clip = { left: -Infinity, top: -Infinity, right: Infinity, bottom: Infinity };
       for (let up = el; up && up !== document.body; up = up.parentElement) {
         if (getComputedStyle(up).overflowX === "visible") continue;

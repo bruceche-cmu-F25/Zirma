@@ -35,7 +35,7 @@ import { useOpAnswer } from "../../shell/useOpAnswer.ts";
 import { useNotesAddresses } from "../note/addresses.ts";
 import { t } from "../../i18n/index.ts";
 import { desktop } from "../../desktop.ts";
-import { deskItem, deskPage, type ThingPlace } from "../../modules.ts";
+import { deskItem, deskPage, snapshotOf, type ThingPlace } from "../../modules.ts";
 import { Icon } from "../../shell/icons.tsx";
 import type { PageBar } from "../../shell/page.ts";
 import { Notes, notesShared, type NotesPart } from "../note/Notes.tsx";
@@ -293,8 +293,10 @@ export function Inside({ thing, own, sentence, problem, where, notes, covers, hi
     // A cover link is the same page as one the Desk has had when it led there first, or is where that one was browsed to.
     const had = new Set([...desk.links, ...desk.links.map((one) => webAt(desk, one))]);
     for (const one of coverLinks) if (!had.has(one.url)) { had.add(one.url); out.push(one); }
-    return out;
-  }, [desk, coverLinks, titleOf]);
+    // Each with its site's icon where Links has kept one.
+    const icons = new Map((snapshotOf(outer, "link")?.clips ?? []).flatMap((clip) => (clip.icon ? [[clip.url, clip.icon] as const] : [])));
+    return out.map((one) => { const icon = icons.get(keptAddress(one.url)); return icon ? { ...one, icon } : one; });
+  }, [desk, coverLinks, titleOf, outer]);
   /** A web page from the Home: one the Desk has had comes back beside, as it was; a link of the cover opens beside where
    * the app has the browser pane, elsewhere in the user's browser. */
   const openLink = useCallback((url: string) => {

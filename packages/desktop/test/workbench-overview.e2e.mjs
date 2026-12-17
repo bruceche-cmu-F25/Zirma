@@ -31,24 +31,25 @@ import { chrome, throwawayWorld } from "./browser.mjs";
 const WORDS = {
   zh: {
     root: "目标", bench: "工作台", name: "面试", sentence: "三月前把常见题型过一遍", solution: "LRU 题解", material: "缓存淘汰的几种做法", plan: "计划",
-    links: ["题库", "数据结构课", "LRU 的几种写法", "链表常见题型", "面经汇总", "哈希表讲义", "系统设计入门"], found: "Zirma 找到的",
-    blocks: ["上次做到这里", "笔记", "链接", "对话"], all: (n) => `全部 ${n}`, fewer: "收起",
+    links: ["题库", "数据结构课", "LRU 的几种写法", "链表常见题型", "面经汇总", "哈希表讲义", "系统设计入门", ...Array.from({ length: 6 }, (_, n) => `第 ${n + 1} 周`)], older: ["复习计划", "错题本"], found: "Zirma 找到的",
+    blocks: ["上次做到这里", "笔记", "链接", "对话"], all: "全部", fewer: "收起",
     over: "主页", desk: "桌面", go: "接着做", beside: "放在旁边", left: (n) => `还有 ${n} 天`,
     none: ["还没有笔记", "还没有链接", "还没有对话"], make: ["新建", "开始"], putFile: "放入文件", addLink: "添加", saved: "存下了，链接里也有", had: "已经在这张桌上", notAddress: "这不是网址", dropped: (n) => `放进来了 ${n} 页`, other: "跑步",
   },
   en: {
     root: "Goals", bench: "Workbench", name: "Interviews", sentence: "Cover the common patterns before March", solution: "LRU write-up", material: "Ways to evict a cache", plan: "Plan",
-    links: ["Problem bank", "Data structures course", "Ways to write an LRU", "Common linked list problems", "Interview notes, collected", "Hash table handout", "A primer on system design"], found: "Found by Zirma",
-    blocks: ["Where you left off", "Notes", "Links", "Talks"], all: (n) => `All ${n}`, fewer: "Show less",
+    links: ["Problem bank", "Data structures course", "Ways to write an LRU", "Common linked list problems", "Interview notes, collected", "Hash table handout", "A primer on system design", ...Array.from({ length: 6 }, (_, n) => `Week ${n + 1}`)], older: ["Review plan", "Mistakes"], found: "Found by Zirma",
+    blocks: ["Where you left off", "Notes", "Links", "Talks"], all: "Show all", fewer: "Show less",
     over: "Home", desk: "Desk", go: "Continue", beside: "Put beside", left: (n) => `${n} d left`,
     none: ["No notes yet", "No links yet", "No talks yet"], make: ["New", "Start"], putFile: "Put in files", addLink: "Add", saved: "Saved, in Links too", had: "Already on this desk", notAddress: "That is not a web address", dropped: (n) => `${n} pages put in`, other: "Running",
   },
 };
 /** The sites of the sample links: none is reached (the page's own requests to anything but the node are refused). */
-const SITES = ["https://problems.example.com/lru-cache", "https://course.example.edu/lecture-9", "https://blog.example.org/lru-ways", "https://problems.example.com/linked-lists", "https://forum.example.net/interviews", "https://course.example.edu/hash-tables", "https://docs.example.com/system-design"];
+const SITES = ["https://problems.example.com/lru-cache", "https://course.example.edu/lecture-9", "https://blog.example.org/lru-ways", "https://problems.example.com/linked-lists", "https://forum.example.net/interviews", "https://course.example.edu/hash-tables", "https://docs.example.com/system-design",
+  ...Array.from({ length: 6 }, (_, n) => `https://course.example.edu/week-${n + 1}`)];
 const DAYS_LEFT = 80;
 /** How many of each block the Home shows before 「全部」. */
-const SHOWN = { notes: 3, links: 6 };
+const SHOWN = { notes: 6, links: 12 };
 
 const localDay = (at) => `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, "0")}-${String(at.getDate()).padStart(2, "0")}`;
 
@@ -114,6 +115,7 @@ async function open(t, locale, width, { height = 860, colorScheme = "light" } = 
   await op("goal.update", { id: thing, deadline: localDay(deadline) });
   const folder = `${w.root}/${w.name}`;
   // (A moment between them: the Home orders pages by when they last changed.)
+  for (const title of w.older) { await new Promise((done) => setTimeout(done, 20)); await op("note.create", { parent: folder, title, body: `${title}\n` }); }
   await new Promise((done) => setTimeout(done, 20));
   await op("note.create", { parent: folder, title: w.material, body: `${w.sentence}\n` });
   await new Promise((done) => setTimeout(done, 20));
@@ -205,14 +207,15 @@ for (const locale of ["zh", "en"]) {
     assert.equal(await page.locator(".nt-side [role=treeitem], .nt-side .dk-side-row, .nt-side .bw").count(), 0);
     assert.ok(!(await page.locator(".nt-side").textContent()).includes(w.material), "no page named in the side");
 
-    // The notes: the folder's pages, newest first, three of them, then 「全部 N」; the cover is not among them.
+    // The notes: the folder's pages, newest first, six of them, and how many there are by the block's name, then 「全部」;
+    // the cover is not among them.
     assert.deepEqual((await desk.notes()).slice(0, 2), [w.solution, w.material]);
     assert.equal((await desk.notes()).length, SHOWN.notes);
     assert.equal(await block("notes").locator(".hm-row .hm-when").count(), SHOWN.notes, "each says when it last changed");
     const more = block("notes").locator(".hm-all");
-    const total = Number((await more.textContent()).match(/\d+/)[0]);
-    assert.equal(total, 5, "the template's pages but the thing's own, and the two written after");
-    assert.deepEqual([(await more.textContent()).trim(), await more.getAttribute("aria-expanded")], [w.all(total), "false"]);
+    const total = Number(await block("notes").locator(".hm-n").textContent());
+    assert.equal(total, 7, "the template's pages but the thing's own, and the four written after");
+    assert.deepEqual([(await more.textContent()).trim(), await more.getAttribute("aria-expanded")], [w.all, "false"]);
     await more.click();
     const every = await desk.notes();
     assert.equal(every.length, total);
@@ -221,9 +224,10 @@ for (const locale of ["zh", "en"]) {
     assert.deepEqual(await untidy(page), TIDY, "all the notes");
     await more.click();
     assert.equal((await desk.notes()).length, SHOWN.notes, "folded back");
-    // The links: the cover's own, as tiles in its order, six of them and 「全部 7」; the one Zirma found is not one.
+    // The links: the cover's own, as tiles in its order, twelve of them and 「全部」; the one Zirma found is not one.
     assert.deepEqual(await block("links").locator(".hm-tile-name").allTextContents(), w.links.slice(0, SHOWN.links));
-    assert.equal((await block("links").locator(".hm-all").textContent()).trim(), w.all(w.links.length));
+    assert.equal((await block("links").locator(".hm-all").textContent()).trim(), w.all);
+    assert.equal(Number(await block("links").locator(".hm-n").textContent()), w.links.length);
     await block("links").locator(".hm-all").click();
     assert.deepEqual(await block("links").locator(".hm-tile-name").allTextContents(), w.links);
     await block("links").locator(".hm-all").click();

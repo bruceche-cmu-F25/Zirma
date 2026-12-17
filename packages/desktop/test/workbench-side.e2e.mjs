@@ -148,9 +148,9 @@ for (const locale of ["zh", "en"]) {
     assert.equal(await page.locator(".gl-fname b").textContent(), w.things[1][0]);
     assert.equal(address()[1].startsWith(`${ids[1]}/p/`), true);
     assert.equal(await side.count(), 0, "the sidebar is the folder's now");
-    // The folder's own pages; the top bar is the app's own and names nothing of the desk, and the side has no row for
-    // what is in the middle.
-    assert.equal(await page.locator(".side-host .nt-node-main .nt-name", { hasText: w.page }).count(), 1);
+    // The folder's side lists no pages (desk.md v0.5 §3.6: the Home has them); the top bar is the app's own and names
+    // nothing of the desk, and the side has no row for what is in the middle.
+    assert.equal(await page.locator(".side-host .nt-node-main .nt-name", { hasText: w.page }).count(), 0);
     assert.equal(await page.locator(".side-host .nt-node-main .nt-name", { hasText: w.deskRow }).count(), 0);
     assert.equal(await page.locator(".topbar .dk-name").count(), 0);
     assert.deepEqual(await page.evaluate(() => window.moved), ["open"]);

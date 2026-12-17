@@ -17,6 +17,7 @@
  * (onDesk.ts), the rest is what the notes, the cover's links and the conversations already hold. */
 import { useRef, useState, type DragEvent, type FormEvent, type ReactNode } from "react";
 import type { IconName } from "../../shell/icons.tsx";
+import { linkFile } from "./BenchLinks.tsx";
 import type { GoalSummary } from "@zirma/module-goals/types";
 import type { NotePage } from "@zirma/module-notes/types";
 import { t, type Key } from "../../i18n/index.ts";
@@ -28,11 +29,11 @@ import { inUse, isTalk, isWeb, usedAt, type OnDesk } from "./onDesk.ts";
 import "./home.css";
 
 /** How many of each block show before 「全部」. */
-const SHOWN = { notes: 3, links: 6, talks: 3 } as const;
+const SHOWN = { notes: 6, links: 12, talks: 4 } as const;
 type Block = keyof typeof SHOWN;
 
 /** One of the thing's web pages: where it leads, and what it is called. */
-export interface HomeLink { url: string; name: string }
+export interface HomeLink { url: string; name: string; /** The site's own icon, as Links keeps it. */ icon?: string }
 /** One of its conversations: its id, its name, and when it last spoke (ms; 0 when not known). */
 export interface HomeTalk { id: string; title: string; at: number }
 
@@ -107,8 +108,9 @@ export function Home({ thing, line, problem, desk, titles, talkName, status, lea
               ? <ul className="hm-rows">{shown("notes", notes).map((one) => (
                 <li key={one.id} className="hm-item">
                   <button type="button" className="hm-row" onClick={() => onPage(one.id)}>
-                    {fileIcon(one) ? <span className="hm-ic"><Icon name={fileIcon(one)!} /></span> : <span className="hm-ic" data-own=""><PageGlyph name={one.icon} size={17} /></span>}
-                    <span className="hm-name">{one.title}</span><When at={one.mtime} />
+                    {fileIcon(one) ? <span className="hm-ic"><Icon name={fileIcon(one)!} /></span> : <span className="hm-ic" data-own=""><PageGlyph name={one.icon} size={18} /></span>}
+                    <span className="hm-text"><span className="hm-name">{one.title}</span>{subOf(one) && <span className="hm-sub">{subOf(one)}</span>}</span>
+                    <When at={one.mtime} />
                   </button>
                   {onBeside && !onDesk(desk, one.id) && <button type="button" className="hm-beside" onClick={() => onBeside(one.id)} aria-label={t("desk.beside")} title={t("desk.beside")}><Icon name="panel" /></button>}
                 </li>
@@ -121,7 +123,7 @@ export function Home({ thing, line, problem, desk, titles, talkName, status, lea
             {links.length
               ? <ul className="hm-tiles">{shown("links", links).map((one) => (
                 <li key={one.url}><button type="button" className="hm-tile" title={one.url} onClick={() => onLink(one.url)}>
-                  <span className="hm-sq"><Icon name="globe" /></span><span className="hm-tile-name">{one.name}</span>
+                  <span className="hm-sq"><SiteIcon icon={one.icon} /></span><span className="hm-tile-name">{one.name}</span>
                 </button></li>
               ))}</ul>
               : !adding && <Empty none="home.none.links" verb="home.addLink" onAdd={addLink} />}
@@ -131,7 +133,7 @@ export function Home({ thing, line, problem, desk, titles, talkName, status, lea
             {talks.length
               ? <ul className="hm-rows">{shown("talks", talks).map((one) => (
                 <li key={one.id}><button type="button" className="hm-row" onClick={() => onTalk(one.id)}>
-                  <span className="hm-ic"><Icon name="chat" /></span><span className="hm-name">{one.title}</span><When at={one.at} />
+                  <span className="hm-ic"><Icon name="chat" /></span><span className="hm-text"><span className="hm-name">{one.title}</span></span><When at={one.at} />
                 </button></li>
               ))}</ul>
               : <Empty none="home.none.talks" verb="home.start" onAdd={onNewTalk} />}
@@ -153,10 +155,11 @@ function Section({ block, name, count, all, onAll, onAdd, add, more, children }:
   return (
     <section className="hm-block" data-block={block} aria-label={t(name)}>
       <div className="hm-block-h">
-        <h2>{t(name)}</h2>
+        <h2>{t(name)}</h2>{count > 0 && <span className="hm-n">{count}</span>}
+        <span className="hm-gap" />
         {onAdd && count > 0 && <button type="button" className="hm-add" onClick={onAdd} aria-label={t(add)} title={t(add)}><Icon name="plus" /></button>}
         {count > 0 && more}
-        {count > SHOWN[block] && <button type="button" className="hm-all" onClick={onAll} aria-expanded={all}>{all ? t("home.fewer") : <>{t("home.all", { n: count })}<Icon name="forward" /></>}</button>}
+        {count > SHOWN[block] && <button type="button" className="hm-all" onClick={onAll} aria-expanded={all}>{all ? t("home.fewer") : <>{t("home.all")}<Icon name="forward" /></>}</button>}
       </div>
       {children}
     </section>
@@ -168,9 +171,28 @@ function Empty({ none, verb, onAdd, more }: { none: Key; verb: Key; onAdd: (() =
   return <p className="hm-empty">{t(none)}{onAdd && <button type="button" onClick={onAdd}><Icon name="plus" />{t(verb)}</button>}{more}</p>;
 }
 
+/** A link's site, by the icon Links keeps for it; a globe until it has drawn, and for good when there is none or it will
+ * not draw. */
+function SiteIcon({ icon }: { icon: string | undefined }) {
+  const [drawn, setDrawn] = useState(false);
+  return (
+    <>
+      {!drawn && <Icon name="globe" />}
+      {icon && <img className="hm-fav" src={linkFile(icon)} alt="" draggable={false} hidden={!drawn} onLoad={() => setDrawn(true)} />}
+    </>
+  );
+}
+
 /** A page that is a file put in (its words are only the file's name, as a dropped file's page is), by the file's
  * icon; null for a page of words. */
 const MATERIAL: Record<string, IconName> = { pdf: "page", image: "image", video: "video", audio: "mic" };
+/** What a row says under a page's title: a file's kind (PDF, PNG, …), or a page's first words when they are not its
+ * title over again. */
+function subOf(page: NotePage): string {
+  const first = page.first.trim();
+  if (fileIcon(page)) return first.slice(first.lastIndexOf(".") + 1).toUpperCase();
+  return first === page.title.trim() ? "" : first;
+}
 function fileIcon(page: NotePage): IconName | null {
   if (!/^[^\n/\\]{1,200}\.(?!md$|markdown$)[a-z0-9]{1,8}$/i.test(page.first.trim())) return null;
   return MATERIAL[page.materials?.[0] ?? ""] ?? "clip";
