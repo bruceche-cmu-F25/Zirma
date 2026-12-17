@@ -297,3 +297,29 @@ test("a link taken off a cover takes its row alone, and gives back the page it w
   assert.equal(withoutLink(put, "https://b.example.com"), page);
   assert.equal(withoutLink(page, "https://c.example.com"), null);
 });
+
+test("a web page or a page pinned on a cover goes after the pinned rows; unpinned, a web page stays a link and a page's row goes; the pinned rows take a new order in their own places", async () => {
+  const { withPin, withPinOrder } = await import("../src/markdown/widget.ts");
+  const web = (url: string) => ({ kind: "web" as const, url });
+  const page = (target: string) => ({ kind: "page" as const, target });
+  const cover = "Before.\n\n```zirma\nwidget: links\n- https://a.example.com | pin\n- https://b.example.com\n- https://c.example.com\n```\n";
+  // A link there already: marked, and moved to after the pinned one.
+  const b = withPin(cover, web("https://c.example.com"), true)!;
+  assert.equal(b, "Before.\n\n```zirma\nwidget: links\n- https://a.example.com | pin\n- https://c.example.com | pin\n- https://b.example.com\n```\n");
+  assert.equal(withPin(b, web("https://c.example.com"), true), null, "pinned already");
+  // A page of the notes: a row of its own, written as a page.
+  const p = withPin(b, page("错题本"), true)!;
+  assert.equal(p, "Before.\n\n```zirma\nwidget: links\n- https://a.example.com | pin\n- https://c.example.com | pin\n- 错题本.md | pin\n- https://b.example.com\n```\n");
+  assert.equal(withPin(p, page("错题本.md".replace(/\.md$/, "")), true), null, "the same page");
+  // Unpinned: the web page stays where it is, unmarked; the page's row goes.
+  assert.equal(withPin(p, web("https://a.example.com"), false), "Before.\n\n```zirma\nwidget: links\n- https://a.example.com\n- https://c.example.com | pin\n- 错题本.md | pin\n- https://b.example.com\n```\n");
+  assert.equal(withPin(p, page("错题本"), false), b);
+  assert.equal(withPin(cover, web("https://b.example.com"), false), null, "not pinned");
+  // No links at all: a block made for it; unpinning there is nothing to do.
+  assert.equal(withPin("Words.\n", page("计划"), true), "Words.\n\n```zirma\nwidget: links\n- 计划.md | pin\n```\n");
+  assert.equal(withPin("Words.\n", page("计划"), false), null);
+  // A new order for the pinned: in the slots they had, the unpinned row where it was.
+  assert.equal(withPinOrder(p, [page("错题本"), web("https://a.example.com")]),
+    "Before.\n\n```zirma\nwidget: links\n- 错题本.md | pin\n- https://a.example.com | pin\n- https://c.example.com | pin\n- https://b.example.com\n```\n");
+  assert.equal(withPinOrder(p, [web("https://a.example.com"), web("https://c.example.com"), page("错题本")]), null, "the same order");
+});

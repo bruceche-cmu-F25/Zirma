@@ -187,6 +187,16 @@ html[data-folder]::view-transition-old(root), html[data-folder]::view-transition
 .gl-place[aria-current="page"] { background: var(--wash); color: var(--ink); font-weight: 600; }
 .gl-place[aria-current="page"] > svg { color: var(--ink); }
 @media (hover: hover) { .gl-place:hover:not([aria-current="page"]) { background: var(--wash); color: var(--ink); } }
+/* 「桌面」 says what is out on the Desk (desk.md v0.7 §3.2): a second line, the one or two names left first. */
+.gl-place:has(.gl-out) { align-items: flex-start; padding-top: 6px; padding-bottom: 6px; }
+.gl-place:has(.gl-out) > svg { margin-top: 2px; }
+.gl-two { display: flex; flex-direction: column; gap: 1px; }
+.gl-two > span:first-child { overflow: hidden; text-overflow: ellipsis; }
+.gl-out { display: flex; min-width: 0; color: var(--muted); font-size: .75rem; font-weight: 400; line-height: 1.35; }
+.gl-out > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gl-out > span:first-child { flex: 0 0 auto; max-width: 55%; }
+.gl-out > span + span { flex: 0 1 auto; }
+.gl-out > span + span::before { content: "·"; margin: 0 5px; }
 
 /* The workbench: the folder's cover, its components in three places (note/widgets/bench.css lays them out). Over
    it, one row: the thing's own line (its card), and what can be done with the bench. */

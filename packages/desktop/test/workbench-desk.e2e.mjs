@@ -7,8 +7,8 @@
  * which stays where it stood; 「收起」 gives back what was there, and ‹ brings the conversation back. 「对调」 changes
  * sides, 「专注」 shows the one in use alone, its name and the other's in its head to turn to. A link in the main opens
  * beside it; a page found in the side takes the place of the one in use and the other stays; ‹ › go back through what
- * the middle showed; 「收起」 puts away what is beside. The Home's 「上次做到这里」 names what the Desk was left with, left
- * first, and leads back to it. No folder colour on the desk. The thing in use is the page's address, so a question from
+ * the middle showed; 「收起」 puts away what is beside. The side's 「桌面」 names what the Desk was left with, left
+ * first, under its name, and leads back to it (v0.7 §3.2). No folder colour on the desk. The thing in use is the page's address, so a question from
  * the bar is about that one. The desk is as it was left when the folder opens again. The seam between two is dragged
  * to share the width (§16.16). A narrow window folds the side away, and a desk too narrow for two shows the one in
  * use. A phone has no desk. In Chinese and English; no words overlap.
@@ -133,8 +133,8 @@ async function open(t, locale, width, height = 820, colorScheme = "light") {
     await field.fill(title);
     await field.press("Enter");
   };
-  /** The Home's 「上次做到这里」: the names in it, left then right. */
-  const last = () => page.locator(".hm-block[data-block=last] .hm-last .hm-half .hm-name").allTextContents();
+  /** What the side's 「桌面」 says is out on the Desk: the names under it, left then right. */
+  const last = () => page.locator(".gl-place[data-place=desk] .gl-out > span").allTextContents();
   return {
     page, base, w, broke, thing, folder, sheets, middle, row, item, name, op, toHome, homeRow, fromHome, besideFromHome, found, last,
     /** Waits until the middle shows these pages, left then right. */
@@ -205,7 +205,8 @@ for (const locale of ["zh", "en"]) {
     await page.locator(".gl-place[data-place=home]").click();
     await page.locator(".hm").waitFor();
     assert.equal(await page.locator(".gl-place[data-place=home]").getAttribute("aria-current"), "page");
-    assert.equal(await page.locator(".hm-block[data-block=last]").count(), 0);
+    assert.equal(await page.locator(".hm-block[data-block=last]").count(), 0, "no way back on the Home itself");
+    assert.deepEqual(await last(), [], "「桌面」 names nothing before the Desk is used");
     // From the Home a page is the main: the Desk is shown and lit in the side, one sheet, and the address names it.
     await fromHome(w.solution);
     await shows([w.solution], "a page from the Home is the main");
@@ -235,8 +236,8 @@ for (const locale of ["zh", "en"]) {
     assert.equal(await item(), `${thing}/p/${w.plan}`);
     assert.deepEqual(await untidy(page), TIDY, "two side by side");
     await shot("two");
-    // Back on the Home, 「上次做到这里」 names the two, left first; a page out on the Desk has no 「放在旁边」, another
-    // has. The band pressed, the Desk is as it was.
+    // Back on the Home, the side's 「桌面」 names the two, left first; a page out on the Desk has no 「放在旁边」, another
+    // has. 「桌面」 pressed, the Desk is as it was.
     await toHome();
     assert.deepEqual(await last(), [w.plan, w.solution]);
     assert.equal(await (await homeRow(w.plan)).locator(".hm-beside").count(), 0);
@@ -244,7 +245,7 @@ for (const locale of ["zh", "en"]) {
     assert.equal(await (await homeRow(w.material)).locator(".hm-beside").count(), 1);
     assert.deepEqual(await untidy(page), TIDY, "the Home, the Desk used");
     await shot("home-last");
-    await page.locator(".hm-last").click();
+    await page.locator(".gl-place[data-place=desk]").click();
     assert.deepEqual((await shows([w.plan, w.solution], "back to the Desk as it was")).map((one) => one.use), [true, false]);
 
     // Writing in the page beside makes it the one in use: the address follows, and a question is about that page, with
@@ -319,7 +320,7 @@ for (const locale of ["zh", "en"]) {
     await page.getByRole("button", { name: w.unfocus }).click();
     assert.deepEqual(await row(), [`${w.plan}:use`, w.solution]);
 
-    // 「收起」 puts away what is beside, and the main has the middle; the Home's 「上次做到这里」 names the one.
+    // 「收起」 puts away what is beside, and the main has the middle; the side's 「桌面」 names the one.
     await page.locator(".dk .dk-off").click();
     await shows([w.plan], "put away");
     assert.deepEqual(await row(), [`${w.plan}:use`]);
@@ -348,14 +349,14 @@ for (const locale of ["zh", "en"]) {
     assert.deepEqual((await shows([w.solution, w.plan], "after a reload")).map((one) => one.use), [false, true]);
     assert.deepEqual(await row(), [w.solution, `${w.plan}:use`]);
 
-    // Left for the folders and opened from its folder there: on its Home, whose 「接着做」 leads to the desk as it was
-    // left.
+    // Left for the folders and opened from its folder there: on its Home, the side's 「桌面」 leads to the desk as it
+    // was left.
     await page.locator(".gl-fback").click();
     await page.locator(`.gl-folder[data-id="${thing}"]`).waitFor();
     await page.locator(`.gl-folder[data-id="${thing}"]`).click();
-    await page.locator(".hm-last .hm-go").waitFor();
-    assert.deepEqual(await last(), [w.solution, w.plan], "「上次做到这里」 names the two, left first");
-    await page.locator(".hm-last .hm-go").click();
+    await page.locator(".hm").waitFor();
+    assert.deepEqual(await last(), [w.solution, w.plan], "「桌面」 names the two, left first");
+    await page.locator(".gl-place[data-place=desk]").click();
     assert.deepEqual((await shows([w.solution, w.plan], "opened from its folder")).map((one) => one.use), [false, true]);
     assert.equal(await item(), `${thing}/p/${w.plan}`);
 

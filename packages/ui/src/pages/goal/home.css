@@ -52,18 +52,6 @@
 .hm-sub { flex: 1; min-width: 0; overflow: hidden; color: var(--muted); font-size: .8125rem; text-overflow: ellipsis; white-space: nowrap; }
 .hm-when { flex: none; color: var(--muted); font-size: .75rem; white-space: nowrap; }
 
-/* 「上次做到这里」: one button, the whole band, the page's one raised thing; the one or two things side by side as they
-   stood on the Desk. */
-.hm-last { width: 100%; display: flex; align-items: center; margin-top: 4px; padding: 4px 8px 4px 0; border-radius: 12px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line-soft); text-align: left; }
-.hm-half { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 14px; }
-.hm-half + .hm-half { border-left: 1px solid var(--line-soft); }
-.hm-half .hm-name { flex: 1; min-width: 0; }
-.hm-go { flex: none; display: inline-flex; align-items: center; gap: 3px; padding-left: 8px; color: var(--hm-k); font-size: .875rem; white-space: nowrap; }
-.hm-go b { font-weight: 650; }
-.hm-go .hm-when { margin-right: 10px; }
-.hm-go svg { width: 15px; height: 15px; }
-@media (hover: hover) { .hm-last:hover { box-shadow: inset 0 0 0 1px var(--k-line); } }
-
 /* The pages and the talks: rows as Notes' 「最近」, the title and its first words after it. */
 .hm-rows, .hm-tiles { margin: 0; padding: 0; list-style: none; }
 .hm-rows { margin: 0 -8px; }
@@ -104,10 +92,6 @@
 @container home (max-width: 560px) {
   .hm-in { padding: 56px 20px 24px; }
   .hm-head h1 { font-size: 1.5rem; white-space: normal; overflow-wrap: anywhere; }
-  .hm-last { flex-wrap: wrap; padding: 4px 0; }
-  .hm-half { flex-basis: 100%; }
-  .hm-half + .hm-half { border-left: 0; border-top: 1px solid var(--line-soft); }
-  .hm-go { width: 100%; justify-content: flex-end; padding: 6px 14px; }
   .hm-tile { width: 74px; }
 }
 
@@ -121,13 +105,39 @@
   .ov-talk { flex: 1 1 auto; border-left: 0; }
 }
 
-/* A page's 「放在旁边」, at the end of its row while the pointer is on it. */
+/* What a row or a tile does besides opening, while the pointer is on it: 「固定」 (「取消固定」 on a pinned one), and a
+   page's 「放在旁边」; at the end of a row over its time, at a tile's top right corner. */
 .hm-item { position: relative; }
-.hm-beside { position: absolute; top: 50%; right: 4px; width: 26px; height: 26px; display: grid; place-items: center; border-radius: 8px; background: var(--wash); color: var(--muted); opacity: 0; transform: translateY(-50%); }
-.hm-beside svg { width: 16px; height: 16px; }
-.hm-item:hover .hm-beside, .hm-beside:focus-visible { opacity: 1; }
-.hm-item:hover .hm-when { visibility: hidden; }
-@media (hover: none) { .hm-beside { display: none; } }
-@media (hover: hover) { .hm-beside:hover { background: var(--line-soft); color: var(--ink); } }
+.hm-acts { position: absolute; top: 50%; right: 4px; display: flex; gap: 2px; opacity: 0; transform: translateY(-50%); pointer-events: none; }
+.hm-tiles .hm-acts { top: 2px; right: 2px; transform: none; }
+.hm-pin, .hm-beside { width: 26px; height: 26px; display: grid; place-items: center; border-radius: 8px; background: var(--wash); color: var(--muted); }
+.hm-tiles .hm-pin { width: 22px; height: 22px; border-radius: 7px; background: var(--paper); box-shadow: inset 0 0 0 1px var(--line); }
+.hm-pin svg, .hm-beside svg { width: 16px; height: 16px; }
+.hm-tiles .hm-pin svg { width: 13px; height: 13px; }
+.hm-item:hover .hm-acts, .hm-acts:focus-within { opacity: 1; pointer-events: auto; }
+.hm-rows .hm-item:hover .hm-when, .hm-rows .hm-item:hover .hm-pinned { visibility: hidden; }
+@media (hover: none) { .hm-acts { display: none; } }
+@media (hover: hover) { .hm-pin:hover, .hm-beside:hover { background: var(--line-soft); color: var(--ink); } }
+
+/* Pinned (desk.md v0.7 §3.1): first, a small pin at a row's end or on a tile's corner, a hairline after the last. */
+.hm-pinned { flex: none; display: grid; place-items: center; color: var(--muted); }
+.hm-pinned svg { width: 14px; height: 14px; }
+.hm-sq { position: relative; }
+.hm-sq .hm-pinned { position: absolute; top: -5px; right: -5px; width: 16px; height: 16px; border-radius: 50%; background: var(--paper); box-shadow: 0 0 0 1px var(--line); }
+.hm-sq .hm-pinned svg { width: 10px; height: 10px; }
+.hm-rows .hm-item[data-cut] { margin-bottom: 9px; }
+.hm-rows .hm-item[data-cut]::after { content: ""; position: absolute; left: 8px; right: 8px; bottom: -5px; border-bottom: 1px solid var(--line-soft); }
+.hm-tiles .hm-item[data-cut] { margin-right: 13px; }
+.hm-tiles .hm-item[data-cut]::after { content: ""; position: absolute; top: 12px; bottom: 12px; right: -7px; border-right: 1px solid var(--line-soft); }
+/* Dragged into a new place among the pinned: the one held is faint, a line where it would go. */
+.hm-item[data-held] { opacity: .45; }
+.hm-item[data-drop]::before { content: ""; position: absolute; z-index: 1; background: var(--hm-k); border-radius: 1px; pointer-events: none; }
+.hm-rows .hm-item[data-drop]::before { left: 8px; right: 8px; height: 2px; }
+.hm-rows .hm-item[data-drop=before]::before { top: -1px; }
+.hm-rows .hm-item[data-drop=after]::before { bottom: -1px; }
+.hm-tiles .hm-item[data-drop]::before { top: 10px; bottom: 10px; width: 2px; }
+.hm-tiles .hm-item[data-drop=before]::before { left: -1px; }
+.hm-tiles .hm-item[data-drop=after]::before { right: -1px; }
+@media (hover: hover) { .hm-item[data-pin] { cursor: grab; } }
 /* Files carried over the Home: the notes, where they go, say so. */
 .hm[data-drop] .hm-block[data-block=notes] { border-radius: 12px; box-shadow: 0 0 0 2px var(--k-line); }

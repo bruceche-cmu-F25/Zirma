@@ -1,13 +1,15 @@
-/** A thing's Home (docs/design/desk.md v0.5 §3): what opening its folder shows first where there is a desk (760px and
+/** A thing's Home (docs/design/desk.md v0.7 §3): what opening its folder shows first where there is a desk (760px and
  * up). A plain page of the app, no tabs, no picture: the thing's name and what it is for, no days counted down to its
- * deadline, then four blocks that are always there in the same order: 「上次做到这里」, only once the Desk has been
- * used, one band that leads back to the Desk as it was left, naming the one or two pages it was left with; 「笔记」,
- * the folder's pages newest first (not its cover); 「链接」, tiles of the web links written on the cover; 「对话」, the
- * conversations about the thing. Each shows its newest few, and 「全部 N」 opens the rest where they are, 「收起」
- * folds them back; an empty block says so and offers the one way to fill it (a new page opens on the Desk; 开始 puts
- * the cursor in the ask bar). A page pressed on the Home goes on the Desk; 「放在旁边」 puts it beside the one in use.
- * The side holds only where to go: the way back, the folder's name, the search and the rows to the Home and the Desk,
- * no list of pages (§3.6); going between the Home and the Desk moves neither the side nor the title. A link opens in
+ * deadline, then three blocks in the same order: 「笔记」, the folder's pages newest first (not its cover); 「链接」,
+ * tiles of the web links written on the cover; 「对话」, the conversations about the thing, not drawn until there is
+ * one. Each shows its newest few, and 「全部 N」 opens the rest where they are, 「收起」 folds them back; an empty block
+ * says so and offers the one way to fill it (a new page opens on the Desk). A note or a link pinned (「固定」) stands
+ * first, a small pin at its end, a hairline after the pinned, which are dragged into their order; all of it written in
+ * the cover's links (`| pin`), so it goes with the thing; 「取消固定」 takes it back. A page pressed on the Home goes
+ * on the Desk; 「放在旁边」 puts it beside the one in use. The way back to the Desk is the side's 「桌面」, which names
+ * the one or two pages it was left with, left first (§3.2).
+ * The side: the way back, the folder's name, the search, the rows to the Home and the Desk, then the folder's pages
+ * (§3.6); going between the Home and the Desk moves neither the side nor the title. A link opens in
  * the user's browser (here, a tab of its own: headless Chrome has no browser pane). The + of the links takes an address
  * and writes it at the end of the cover's links (saved in Links too; taken back, both go), the cover made first for a
  * folder that has none; 放入文件, or files dropped on the Home, put files in the folder, each a page among the notes
@@ -32,16 +34,16 @@ const WORDS = {
   zh: {
     root: "目标", bench: "工作台", name: "面试", sentence: "三月前把常见题型过一遍", solution: "LRU 题解", material: "缓存淘汰的几种做法", plan: "计划",
     links: ["题库", "数据结构课", "LRU 的几种写法", "链表常见题型", "面经汇总", "哈希表讲义", "系统设计入门", ...Array.from({ length: 6 }, (_, n) => `第 ${n + 1} 周`)], older: ["复习计划", "错题本", "模拟面试", "简历", "公司清单"], found: "Zirma 找到的",
-    blocks: ["上次做到这里", "笔记", "链接", "对话"], all: "全部", fewer: "收起",
-    over: "主页", desk: "桌面", go: "接着做", beside: "放在旁边", left: (n) => `还有 ${n} 天`,
-    none: ["还没有笔记", "还没有链接", "还没有对话"], make: ["新建", "开始"], putFile: "放入文件", addLink: "添加", saved: "存下了，链接里也有", had: "已经在这张桌上", notAddress: "这不是网址", dropped: (n) => `放进来了 ${n} 页`, other: "跑步",
+    blocks: ["笔记", "链接", "对话"], all: "全部", fewer: "收起",
+    over: "主页", desk: "桌面", beside: "放在旁边", pin: "固定", unpin: "取消固定", left: (n) => `还有 ${n} 天`,
+    none: ["还没有笔记", "还没有链接"], make: ["新建"], putFile: "放入文件", addLink: "添加", saved: "存下了，链接里也有", had: "已经在这张桌上", notAddress: "这不是网址", dropped: (n) => `放进来了 ${n} 页`, other: "跑步",
   },
   en: {
     root: "Goals", bench: "Workbench", name: "Interviews", sentence: "Cover the common patterns before March", solution: "LRU write-up", material: "Ways to evict a cache", plan: "Plan",
     links: ["Problem bank", "Data structures course", "Ways to write an LRU", "Common linked list problems", "Interview notes, collected", "Hash table handout", "A primer on system design", ...Array.from({ length: 6 }, (_, n) => `Week ${n + 1}`)], older: ["Review plan", "Mistakes", "Mock interviews", "Résumé", "Companies"], found: "Found by Zirma",
-    blocks: ["Where you left off", "Notes", "Links", "Talks"], all: "Show all", fewer: "Show less",
-    over: "Home", desk: "Desk", go: "Continue", beside: "Put beside", left: (n) => `${n} d left`,
-    none: ["No notes yet", "No links yet", "No talks yet"], make: ["New", "Start"], putFile: "Put in files", addLink: "Add", saved: "Saved, in Links too", had: "Already on this desk", notAddress: "That is not a web address", dropped: (n) => `${n} pages put in`, other: "Running",
+    blocks: ["Notes", "Links", "Talks"], all: "Show all", fewer: "Show less",
+    over: "Home", desk: "Desk", beside: "Put beside", pin: "Pin", unpin: "Unpin", left: (n) => `${n} d left`,
+    none: ["No notes yet", "No links yet"], make: ["New"], putFile: "Put in files", addLink: "Add", saved: "Saved, in Links too", had: "Already on this desk", notAddress: "That is not a web address", dropped: (n) => `${n} pages put in`, other: "Running",
   },
 };
 /** The sites of the sample links: none is reached (the page's own requests to anything but the node are refused). */
@@ -160,16 +162,16 @@ async function open(t, locale, width, { height = 860, colorScheme = "light" } = 
     blocks: () => page.locator(".hm-block").evaluateAll((all) => all.map((one) => [one.dataset.block, one.querySelector(".hm-block-h h2").textContent])),
     /** The titles of the Home's notes as they show. */
     notes: async () => (await block("notes").locator(".hm-row .hm-name").allTextContents()).map((name) => name.trim()),
-    /** The side's rows to the thing's two places: their words, whether each is lit, and anything after the words. */
-    places: () => page.locator(".gl-place").evaluateAll((all) => all.map((one) => [one.querySelector("span").textContent, one.getAttribute("aria-current") === "page", one.querySelector("small")?.textContent ?? ""])),
+    /** The side's rows to the thing's two places: their words, whether each is lit, and the names under them (what is
+     * out on the Desk, under 「桌面」), joined by `|`. */
+    places: () => page.locator(".gl-place").evaluateAll((all) => all.map((one) => [(one.querySelector(".gl-two > span") ?? one.querySelector(":scope > span")).textContent, one.getAttribute("aria-current") === "page", [...one.querySelectorAll(".gl-out > span")].map((name) => name.textContent).join("|")])),
     /** Waits until the address is this item of the goals page. */
     async at(item) { await page.waitForFunction((want) => new URLSearchParams(location.hash.slice(1)).get("item") === want, item); },
-    /** Back to the Home from the Desk, by the side's row (in its drawer where the side is folded away); `used`: the
-     * Desk has had something, so the Home has 「上次做到这里」. */
-    async toHome(used = true) {
+    /** Back to the Home from the Desk, by the side's row (in its drawer where the side is folded away). */
+    async toHome() {
       await side();
       await page.locator(".gl-place[data-place=home]").click();
-      await page.locator(used ? ".hm-block[data-block=last]" : ".hm-block[data-block=notes]").waitFor();
+      await page.locator(".hm-block[data-block=notes]").waitFor();
       // (Once the drawer, where the side was one, has gone.)
       await page.waitForFunction(() => !document.querySelector(".notes[data-drawer]") && !document.getAnimations().some((one) => one.playState === "running"));
     },
@@ -178,7 +180,7 @@ async function open(t, locale, width, { height = 860, colorScheme = "light" } = 
 }
 
 for (const locale of ["zh", "en"]) {
-  test(`The Home (${locale}, 1440px): the name, then the notes, the links and the talks in that order, the newest few of each and 「全部」 for the rest; a page goes on the Desk, 「放在旁边」 beside it, and 「上次做到这里」 leads back`, async (t) => {
+  test(`The Home (${locale}, 1440px): the name, then the notes, the links and the talks in that order, the newest few of each and 「全部」 for the rest; a page goes on the Desk, 「放在旁边」 beside it, and the side's 「桌面」 names them and leads back`, async (t) => {
     const desk = await open(t, locale, 1440);
     const { page, w, block } = desk;
     // From the folders: a folder opens on its Home, the thing's id alone.
@@ -198,8 +200,9 @@ for (const locale of ["zh", "en"]) {
     assert.ok(!(await page.locator(".hm").textContent()).includes(w.left(DAYS_LEFT)));
     // None of the cover's components is drawn: the cover is a phone's.
     assert.equal(await page.locator(".bw, .nt-doc[data-bench], .ov-cards").count(), 0);
-    // Nothing done on the Desk yet: no 「上次做到这里」; the notes, the links and the talks, named as the app's places.
-    assert.deepEqual(await desk.blocks(), [["notes", w.blocks[1]], ["links", w.blocks[2]], ["talks", w.blocks[3]]]);
+    // The notes and the links, named as the app's places; no talk yet, so no talks block, and nothing to go back to.
+    assert.deepEqual(await desk.blocks(), [["notes", w.blocks[0]], ["links", w.blocks[1]]]);
+    assert.equal(await page.locator(".hm-block[data-block=last], .hm-last").count(), 0);
     // The side: whose folder it is, a small folder and its name; the search, and under it the two places, the Home lit;
     // then the folder's pages as a tree, nothing of the web pages or the talks (desk.md v0.6 §3.6).
     assert.deepEqual(await page.locator(".gl-fname > *").evaluateAll((all) => all.map((one) => one.localName)), ["svg", "b"]);
@@ -233,11 +236,8 @@ for (const locale of ["zh", "en"]) {
     await block("links").locator(".hm-all").click();
     assert.deepEqual(await block("links").locator(".hm-tile-name").allTextContents(), w.links);
     await block("links").locator(".hm-all").click();
-    // No talk yet: the block says so and offers to start one. A + is by a block's name only once it has something; the
-    // notes have 放入文件 by it as well.
-    assert.equal(await block("talks").locator(".hm-empty").evaluate((one) => one.firstChild.textContent), w.none[2]);
-    assert.equal((await block("talks").locator(".hm-empty button").textContent()).trim(), w.make[1]);
-    assert.deepEqual([await block("notes").locator(".hm-add").count(), await block("links").locator(".hm-add").count(), await block("talks").locator(".hm-add").count()], [2, 1, 0]);
+    // A + by each block's name; the notes have 放入文件 by it as well.
+    assert.deepEqual([await block("notes").locator(".hm-add").count(), await block("links").locator(".hm-add").count()], [2, 1]);
     assert.deepEqual(await untidy(page), TIDY, "the Home");
     await desk.shot("1-home");
 
@@ -253,7 +253,7 @@ for (const locale of ["zh", "en"]) {
     await desk.shows([w.solution], "the page on the desk");
     assert.equal(await page.locator(".hm").count(), 0);
     assert.equal(await page.locator(".topbar .dk-name").count(), 0);
-    assert.deepEqual(await desk.places(), [[w.over, false, ""], [w.desk, true, ""]]);
+    assert.deepEqual(await desk.places(), [[w.over, false, ""], [w.desk, true, w.solution]]);
     /** The side's rows and the title in the middle at its left: where each stands, and the title's size. Going
      * between the Home and the Desk moves none of them (the user, 2026-12-16: 「来回切换视图不对齐」). */
     const frame = (title) => page.evaluate((title) => {
@@ -262,13 +262,11 @@ for (const locale of ["zh", "en"]) {
     }, title);
     const onDesk = await frame(".dk-sheet .nt-title");
 
-    // Back on the Home: 「上次做到这里」 first, naming the page; the side stands where it did.
+    // Back on the Home: the same blocks; the side stands where it did, its 「桌面」 naming the page.
     await desk.toHome();
     assert.deepEqual((await frame(".hm-head h1")).side, onDesk.side, "the side stands where it did on the Desk");
-    assert.deepEqual(await desk.blocks(), [["last", w.blocks[0]], ["notes", w.blocks[1]], ["links", w.blocks[2]], ["talks", w.blocks[3]]]);
-    assert.deepEqual(await page.locator(".hm-last .hm-half .hm-name").allTextContents(), [w.solution]);
-    assert.ok((await page.locator(".hm-last .hm-go").textContent()).includes(w.go));
-    assert.deepEqual(await desk.places(), [[w.over, true, ""], [w.desk, false, ""]]);
+    assert.deepEqual(await desk.blocks(), [["notes", w.blocks[0]], ["links", w.blocks[1]]]);
+    assert.deepEqual(await desk.places(), [[w.over, true, ""], [w.desk, false, w.solution]]);
     // 「放在旁边」 on each page that is not on the Desk, shown under the pointer: none on the one in use.
     assert.equal(await desk.noteItem(w.solution).locator(".hm-beside").count(), 0);
     await desk.noteItem(w.material).hover();
@@ -278,14 +276,14 @@ for (const locale of ["zh", "en"]) {
     assert.deepEqual(await untidy(page), TIDY, "a page under the pointer");
     await beside.click();
     await desk.shows([w.solution, w.material], "two side by side");
-    assert.deepEqual(await desk.places(), [[w.over, false, ""], [w.desk, true, ""]]);
+    assert.deepEqual(await desk.places(), [[w.over, false, ""], [w.desk, true, `${w.solution}|${w.material}`]]);
 
-    // Back on the Home: the band names both, left one first; pressed anywhere, the Desk as it was left.
+    // Back on the Home: 「桌面」 names both, left one first; pressed, the Desk as it was left.
     await desk.toHome();
-    assert.deepEqual(await page.locator(".hm-last .hm-half .hm-name").allTextContents(), [w.solution, w.material]);
+    assert.deepEqual(await desk.places(), [[w.over, true, ""], [w.desk, false, `${w.solution}|${w.material}`]]);
     assert.deepEqual(await untidy(page), TIDY, "the Home with a desk to go back to");
     await desk.shot("2-last");
-    await page.locator(".hm-last .hm-half").nth(1).click();
+    await page.locator(".gl-place[data-place=desk]").click();
     await desk.at(`${desk.thing}/p/${w.solution}`);
     await desk.shows([w.solution, w.material], "as it was left");
     // Another page pressed on the Home takes the place of the one in use.
@@ -298,7 +296,7 @@ for (const locale of ["zh", "en"]) {
     assert.deepEqual(desk.broke, []);
   });
 
-  test(`The Home (${locale}, 760px${locale === "zh" ? ", dark" : ""}): a narrow desk, the side folded away; the four blocks in one column, nothing overlaps, and the way back from the Desk`, async (t) => {
+  test(`The Home (${locale}, 760px${locale === "zh" ? ", dark" : ""}): a narrow desk, the side folded away; the blocks in one column, nothing overlaps, and the way back from the Desk`, async (t) => {
     const desk = await open(t, locale, 760, { colorScheme: locale === "zh" ? "dark" : "light" });
     const { page, w, block } = desk;
     await page.goto(`${desk.base}/#p=goal.home&item=${desk.thing}`);
@@ -307,7 +305,7 @@ for (const locale of ["zh", "en"]) {
 
     // Under 900px the side starts folded: the folder's name stands over the Home's, the way to its side.
     assert.equal(await page.locator(".hm-strip .dk-chip b").textContent(), w.name);
-    assert.deepEqual(await desk.blocks(), [["notes", w.blocks[1]], ["links", w.blocks[2]], ["talks", w.blocks[3]]]);
+    assert.deepEqual(await desk.blocks(), [["notes", w.blocks[0]], ["links", w.blocks[1]]]);
     // One column: each block under the one before, as wide as the others.
     const laid = await page.locator(".hm-block").evaluateAll((all) => all.map((one) => one.getBoundingClientRect().toJSON()));
     assert.ok(laid.every((one, n) => n === 0 || (one.top >= laid[n - 1].bottom && Math.abs(one.left - laid[0].left) < 2)), JSON.stringify(laid));
@@ -324,9 +322,9 @@ for (const locale of ["zh", "en"]) {
     await page.locator(".gl-place[data-place=desk]").click();
     await page.locator(".dk-spread-none").waitFor();
 
-    // A page from the Home on the Desk, another beside it; back on the Home 「上次做到这里」 names both.
-    await desk.toHome(false);
-    assert.equal(await page.locator(".hm-block[data-block=last]").count(), 0, "an empty Desk is nothing to go back to");
+    // A page from the Home on the Desk, another beside it; back on the Home the side's 「桌面」 names both.
+    await desk.toHome();
+    assert.equal(await page.locator(".gl-out").count(), 0, "an empty Desk: nothing named under 「桌面」");
     await desk.noteItem(w.material).locator(".hm-row").click();
     await desk.shows([w.material], "on the desk");
     await desk.toHome();
@@ -335,40 +333,40 @@ for (const locale of ["zh", "en"]) {
     // (A desk this narrow shows one of the two at a time, with both names in its head to turn to the other.)
     await page.waitForFunction(() => document.querySelectorAll(".dk-sheet").length === 2);
     await desk.toHome();
-    assert.deepEqual(await page.locator(".hm-last .hm-half .hm-name").allTextContents(), [w.material, w.solution]);
-    assert.deepEqual(await untidy(page), TIDY, "the way back, narrow");
-    await desk.shot("4-last");
     // A narrower Home still: the app's sidebar unfolded beside it.
     await page.locator(".topbar .icon-btn[aria-pressed]").first().click();
     await page.waitForTimeout(400);
     assert.deepEqual(await untidy(page), TIDY, "with the app's sidebar");
     await desk.shot("5-sidebar");
-    await page.locator(".hm-last").click();
+    // The side's drawer: 「桌面」 names both, left first, and leads back.
+    await desk.side();
+    assert.deepEqual((await desk.places())[1], [w.desk, false, `${w.material}|${w.solution}`]);
+    assert.deepEqual(await untidy(page), TIDY, "the way back, narrow");
+    await desk.shot("4-last");
+    await page.locator(".gl-place[data-place=desk]").click();
     await desk.at(`${desk.thing}/p/${w.material}`);
     await page.waitForFunction(() => document.querySelectorAll(".dk-sheet").length === 2);
     assert.deepEqual(desk.broke, []);
   });
 }
 
-test("A thing just made: its Home has the three blocks, all empty, saying so (its own page is not one of its notes); 新建 makes a page and opens it on the Desk, 开始 puts the cursor in the ask bar; the side's search opens a page", async (t) => {
+test("A thing just made: its Home has the notes and the links, empty, saying so, and no talks block (its own page is not one of its notes); 新建 makes a page and opens it on the Desk; the side's search opens a page", async (t) => {
   const desk = await open(t, "en", 1440);
   const { page, w, block } = desk;
   const other = (await desk.op("goal.create", { name: w.other, template: "blank" })).id;
   await page.goto(`${desk.base}/#p=goal.home&item=${other}`);
   await block("notes").locator(".hm-empty").waitFor();
-  // Nothing to go back to, no 「全部」. The page every thing has, its own, is not one of its notes: the three blocks
-  // say they have nothing yet, and offer the ways to fill them.
-  assert.deepEqual(await desk.blocks(), [["notes", w.blocks[1]], ["links", w.blocks[2]], ["talks", w.blocks[3]]]);
+  // Nothing to go back to, no 「全部」, no talks block (the bar under the page starts one). The page every thing has,
+  // its own, is not one of its notes: the two blocks say they have nothing yet, and offer the ways to fill them.
+  assert.deepEqual(await desk.blocks(), [["notes", w.blocks[0]], ["links", w.blocks[1]]]);
+  assert.equal(await page.locator(".gl-out").count(), 0, "nothing named under 「桌面」");
   assert.deepEqual(await desk.notes(), []);
   assert.equal(await page.locator(".hm-last, .hm-all, .hm-tile").count(), 0);
   assert.deepEqual(await page.locator(".hm-empty").evaluateAll((all) => all.map((one) => one.firstChild.textContent)), w.none);
-  assert.deepEqual((await page.locator(".hm-empty button").allTextContents()).map((said) => said.trim()), [w.make[0], w.putFile, w.addLink, w.make[1]]);
+  assert.deepEqual((await page.locator(".hm-empty button").allTextContents()).map((said) => said.trim()), [w.make[0], w.putFile, w.addLink]);
   assert.equal(await page.locator(".hm-add").count(), 0, "no + by an empty block");
   assert.deepEqual(await untidy(page), TIDY, "a Home just made");
   await desk.shot("6-empty");
-  // 开始: the cursor in the ask bar, where the next question starts a talk.
-  await block("talks").locator(".hm-empty button").click();
-  await page.waitForFunction(() => !!document.activeElement?.closest(".ask"));
   // 新建 in the empty notes: a page made in the folder, open on the Desk.
   await block("notes").locator(".hm-empty button", { hasText: w.make[0] }).click();
   await page.waitForFunction((at) => (new URLSearchParams(location.hash.slice(1)).get("item") ?? "").startsWith(`${at}/p/`), other);
@@ -462,3 +460,70 @@ test("Adding on the Home (zh): an address written into the cover's links and sav
   await block("links").locator(".hm-tile").first().waitFor();
   assert.deepEqual(desk.broke, []);
 });
+
+for (const [locale, width] of [["zh", 1440], ["en", 760]]) {
+  test(`Pinning on the Home (${locale}, ${width}px): a note or a link pinned stands first with a pin, a hairline after the pinned; dragged into a new order; all of it in the cover's links, and unpinned it goes back`, async (t) => {
+    const desk = await open(t, locale, width);
+    const { page, w, block } = desk;
+    const cover = () => readFileSync(join(desk.dataDir, "Notes", `${desk.coverId}.md`), "utf8");
+    const until = async (ok, message) => {
+      const end = Date.now() + 5000;
+      while (!(await ok()) && Date.now() < end) await page.waitForTimeout(40);
+      assert.ok(await ok(), message);
+    };
+    const pinned = (name) => block(name).locator(".hm-item[data-pin]");
+    await page.goto(`${desk.base}/#p=goal.home&item=${desk.thing}`);
+    await block("notes").locator(".hm-row").first().waitFor();
+    await block("links").locator(".hm-tile").first().waitFor();
+    // The cover's two links kept at the top are pinned: first, each with a pin, a line after the second.
+    assert.deepEqual(await pinned("links").locator(".hm-tile-name").allTextContents(), w.links.slice(0, 2));
+    assert.equal(await pinned("links").locator(".hm-pinned").count(), 2);
+    assert.deepEqual(await block("links").locator(".hm-item[data-cut] .hm-tile-name").allTextContents(), [w.links[1]]);
+    assert.equal(await pinned("notes").count(), 0, "no note pinned yet");
+
+    // 「固定」 on a note under the pointer: it goes first, with a pin where its time was, a line after it; its row in the
+    // cover's links.
+    const pin = async (item) => { await item.hover(); await item.locator(".hm-pin").click(); };
+    await desk.noteItem(w.older[4]).hover();
+    assert.equal(await desk.noteItem(w.older[4]).locator(".hm-pin").getAttribute("aria-label"), w.pin);
+    await pin(desk.noteItem(w.older[4]));
+    await until(async () => (await desk.notes())[0] === w.older[4], "pinned first");
+    assert.ok(cover().includes(`- ${w.older[4]}.md | pin\n`), cover());
+    assert.equal(await desk.noteItem(w.older[4]).locator(".hm-pinned").count(), 1);
+    assert.equal(await desk.noteItem(w.older[4]).locator(".hm-when").count(), 0);
+    assert.equal(await desk.noteItem(w.older[4]).getAttribute("data-cut"), "true");
+    // Another: after it.
+    await pin(desk.noteItem(w.material));
+    await until(async () => (await desk.notes()).slice(0, 3).join("|") === [w.older[4], w.material, w.solution].join("|"), "the second pinned after the first, then the rest newest first");
+    assert.equal(await desk.noteItem(w.older[4]).getAttribute("data-cut"), null);
+    assert.equal(await desk.noteItem(w.material).getAttribute("data-cut"), "true");
+    assert.deepEqual(await untidy(page), TIDY, "two notes pinned");
+    await desk.shot("8-pinned");
+
+    // Dragged above the first: the new order at once, and in the cover.
+    await desk.noteItem(w.material).dragTo(desk.noteItem(w.older[4]), { targetPosition: { x: 40, y: 4 } });
+    await until(async () => (await desk.notes()).slice(0, 2).join("|") === [w.material, w.older[4]].join("|"), "dragged into a new order");
+    await until(() => cover().indexOf(`${w.material}.md | pin`) < cover().indexOf(`${w.older[4]}.md | pin`), "the cover's rows in the new order");
+
+    // A link pinned: after the two; a link dragged first.
+    const tile = (name) => block("links").locator(".hm-item").filter({ has: page.locator(".hm-tile-name", { hasText: name }) });
+    await pin(tile(w.links[4]));
+    await until(async () => (await pinned("links").locator(".hm-tile-name").allTextContents()).join("|") === [w.links[0], w.links[1], w.links[4]].join("|"), "the link pinned after the others");
+    await until(() => /\| pin\n- [^\n]*\| pin\n- [^\n]*forum\.example\.net\/interviews \| pin\n/.test(cover()), "its row after the pinned rows");
+    await tile(w.links[4]).dragTo(tile(w.links[0]), { targetPosition: { x: 4, y: 30 } });
+    await until(async () => (await pinned("links").locator(".hm-tile-name").allTextContents()).join("|") === [w.links[4], w.links[0], w.links[1]].join("|"), "the link dragged first");
+    assert.deepEqual(await untidy(page), TIDY, "a link pinned");
+
+    // 「取消固定」: the note's row leaves the cover and it goes back among the rest; the link stays a link, unpinned.
+    await desk.noteItem(w.material).hover();
+    assert.equal(await desk.noteItem(w.material).locator(".hm-pin").getAttribute("aria-label"), w.unpin);
+    await desk.noteItem(w.material).locator(".hm-pin").click();
+    await until(() => !cover().includes(`${w.material}.md`), "the note's row taken off");
+    await until(async () => (await desk.notes())[0] === w.older[4], "only the other pinned first");
+    await tile(w.links[4]).hover();
+    await tile(w.links[4]).locator(".hm-pin").click();
+    await until(() => cover().includes("forum.example.net/interviews\n"), "the link kept, unpinned");
+    assert.equal(await pinned("links").count(), 2);
+    assert.deepEqual(desk.broke, []);
+  });
+}

@@ -1,23 +1,25 @@
-/** A long-term thing's Home (docs/design/desk.md v0.5 §3): what opening its folder shows first, a plain page of the
- * app with no picture and no colour of its own (§3.5), and four blocks that are always there in the same order:
+/** A long-term thing's Home (docs/design/desk.md v0.7 §3): what opening its folder shows first, a plain page of the
+ * app with no picture and no colour of its own (§3.5), and three blocks in the same order:
  *
- * - 「上次做到这里」: the one or two things the Desk was left with, side by side as they stood, the whole band one button
- *   back to it with 「接着做」 at its end; only once the Desk has been used (§3.2);
- * - 「笔记」: the folder's pages, newest first, the files put in it among them (a PDF, a picture, any file: a page that
- *   holds it, drawn with the file's icon); 新建 makes a page, 放入文件 or files dropped on the Home put them in;
+ * - 「笔记」: the folder's pages, the files put in it among them (a PDF, a picture, any file: a page that holds it, drawn
+ *   with the file's icon); 新建 makes a page, 放入文件 or files dropped on the Home put them in;
  * - 「链接」: the thing's web pages, as tiles, known by their icon;
- * - 「对话」: the conversations the Desk has had, then those about the thing as a whole, newest first.
+ * - 「对话」: the conversations the Desk has had, then those about the thing as a whole, newest first; not drawn until
+ *   there is one (the bar under the page is where one starts).
  *
- * The blocks are named as the app's own places are, so nothing needs learning, and the user arranges nothing (§3.1).
- * Where there is room they stand in two columns, the way back and the notes in the wide one, the links and the talks in
- * the narrow one beside it; elsewhere one under another, in that order. Each shows its newest few with its count by
- * its name; 「全部」 opens the rest where they are and 「收起」 folds them back. A + by a block's name
- * adds there; an empty block says so and offers that one way to fill it (§3.3). A page pressed opens on the Desk in
- * place of the one in use; its 「放在旁边」 puts it beside that one instead, which stays.
+ * A note or a link can be pinned (「固定」 on its row or tile): the pinned stand first, in the order they are dragged
+ * to, a hairline under them, the rest newest first (§3.1). The way back to the Desk is the side's 「桌面」 row, which
+ * names what is out there (§3.2), not a block here.
  *
- * Nothing here is kept or asked of a model: 「上次做到这里」 reads what is out on the Desk as this device keeps it
- * (onDesk.ts), the rest is what the notes, the cover's links and the conversations already hold. */
-import { useRef, useState, type DragEvent, type FormEvent, type ReactNode } from "react";
+ * The blocks are named as the app's own places are, so nothing needs learning. Where there is room they stand in two
+ * columns, the notes in the wide one, the links and the talks in the narrow one beside it; elsewhere one under another,
+ * in that order. Each shows its pinned and its newest few with its count by its name; 「全部」 opens the rest where they
+ * are and 「收起」 folds them back. A + by a block's name adds there; an empty block says so and offers that one way to
+ * fill it (§3.3). A page pressed opens on the Desk in place of the one in use; its 「放在旁边」 puts it beside that one
+ * instead, which stays.
+ *
+ * Nothing here is asked of a model: the notes, the cover's links and pins and the conversations already hold it all. */
+import { useEffect, useRef, useState, type DragEvent, type FormEvent, type ReactNode } from "react";
 import type { IconName } from "../../shell/icons.tsx";
 import { linkFile } from "./BenchLinks.tsx";
 import type { GoalSummary } from "@zirma/module-goals/types";
@@ -26,8 +28,7 @@ import { t, type Key } from "../../i18n/index.ts";
 import { Icon } from "../../shell/icons.tsx";
 import { dayOf } from "../note/notesModel.ts";
 import { PageGlyph } from "../note/pageIcons.tsx";
-import { nameOf, ThingGlyph } from "./names.tsx";
-import { inUse, isTalk, isWeb, usedAt, type OnDesk } from "./onDesk.ts";
+import type { OnDesk } from "./onDesk.ts";
 import "./home.css";
 
 /** How many of each block show before 「全部」. */
@@ -35,11 +36,14 @@ const SHOWN = { notes: 9, links: 9, talks: 4 } as const;
 type Block = keyof typeof SHOWN;
 
 /** One of the thing's web pages: where it leads, and what it is called. */
-export interface HomeLink { url: string; name: string; /** The site's own icon, as Links keeps it. */ icon?: string }
+export interface HomeLink { url: string; name: string; /** The site's own icon, as Links keeps it. */ icon?: string; /** Pinned on the Home. */ pin?: boolean }
 /** One of its conversations: its id, its name, and when it last spoke (ms; 0 when not known). */
 export interface HomeTalk { id: string; title: string; at: number }
 
-export function Home({ thing, line, problem, desk, titles, talkName, status, lead, onResume, notes, links, talks, onPage, onBeside, onLink, onTalk, onNewPage, onFiles, onAddLink, onNewTalk }: {
+/** The two blocks whose things can be pinned. */
+export type PinBlock = "notes" | "links";
+
+export function Home({ thing, line, problem, desk, status, lead, notes, links, talks, pinned, onPin, onPinOrder, onPage, onBeside, onLink, onTalk, onNewPage, onFiles, onAddLink, onNewTalk }: {
   thing: GoalSummary;
   /** What the thing is for: the user's sentence; empty while they have not written one. */
   line: string;
@@ -47,19 +51,19 @@ export function Home({ thing, line, problem, desk, titles, talkName, status, lea
   problem: ReactNode;
   /** What is out on the Desk, as this device keeps it. */
   desk: OnDesk;
-  titles: ReadonlyMap<string, NotePage>;
-  /** A conversation's name, for one left in use on the Desk. */
-  talkName(id: string): string;
   /** What a talk about several pages is doing (the side's `status`), said over the page. */
   status: ReactNode;
   /** Before the name: the folder's, the way to the side, while the side is folded away. */
   lead: ReactNode;
-  /** To the Desk, as it was left. */
-  onResume(): void;
-  /** The folder's pages, newest first. */
+  /** The folder's pages: the pinned first, in their order, then the rest newest first. */
   notes: readonly NotePage[];
-  /** The thing's web pages. */
+  /** The thing's web pages: the pinned first, in their order. */
   links: readonly HomeLink[];
+  /** Which pages (by id) and web pages (by address) are pinned. */
+  pinned: { notes: ReadonlySet<string>; links: ReadonlySet<string> };
+  onPin(block: PinBlock, one: string, pin: boolean): void;
+  /** The pinned of a block dragged into a new order. */
+  onPinOrder(block: PinBlock, ones: readonly string[]): void;
   /** The conversations the Desk has had, then those about the thing as a whole. */
   talks: readonly HomeTalk[];
   onPage(page: string): void;
@@ -86,6 +90,15 @@ export function Home({ thing, line, problem, desk, titles, talkName, status, lea
   // Files dragged over the Home go into the notes, wherever they are let go.
   const [over, setOver] = useState(false);
   const carries = (event: DragEvent) => event.dataTransfer.types.includes("Files");
+  // The pinned first, in the order last dragged to while the cover is being written.
+  const noteDrag = usePinDrag("notes", notes.filter((one) => pinned.notes.has(one.id)).map((one) => one.id), onPinOrder, "y");
+  const linkDrag = usePinDrag("links", links.filter((one) => pinned.links.has(one.url)).map((one) => one.url), onPinOrder, "x");
+  const noteList = noteDrag.sorted(notes, (one) => one.id);
+  const linkList = linkDrag.sorted(links, (one) => one.url);
+  const pinnedNotes = noteDrag.order.length, pinnedLinks = linkDrag.order.length;
+  // The pinned always show; 「全部」 opens the rest.
+  const shownNotes = all.notes ? noteList : noteList.slice(0, Math.max(SHOWN.notes, pinnedNotes));
+  const shownLinks = all.links ? linkList : linkList.slice(0, Math.max(SHOWN.links, pinnedLinks));
   return (
     <div className="hm" data-k={thing.hue} data-drop={over || undefined}
       onDragOver={(event) => { if (!carries(event)) return; event.preventDefault(); setOver(true); }}
@@ -104,21 +117,25 @@ export function Home({ thing, line, problem, desk, titles, talkName, status, lea
           {problem}
           <div className="hm-cols">
           <div className="hm-col">
-          <Last desk={desk} at={usedAt(thing.id)} titles={titles} talkName={talkName} onResume={onResume} />
-
           <Section block="notes" name="desk.notes" count={notes.length} all={!!all.notes} onAll={() => flip("notes")} onAdd={onNewPage} add="home.add.page"
             more={<button type="button" className="hm-add" onClick={putFiles} aria-label={t("home.add.file")} title={t("home.add.file")}><Icon name="clip" /></button>}>
             {notes.length
-              ? <ul className="hm-rows">{shown("notes", notes).map((one) => (
-                <li key={one.id} className="hm-item">
-                  <button type="button" className="hm-row" onClick={() => onPage(one.id)}>
-                    {fileIcon(one) ? <span className="hm-ic"><Icon name={fileIcon(one)!} /></span> : <span className="hm-ic" data-own=""><PageGlyph name={one.icon} size={16} /></span>}
-                    <span className="hm-text"><span className="hm-name">{one.title}</span>{subOf(one) && <span className="hm-sub">{subOf(one)}</span>}</span>
-                    <When at={one.mtime} />
-                  </button>
-                  {onBeside && !onDesk(desk, one.id) && <button type="button" className="hm-beside" onClick={() => onBeside(one.id)} aria-label={t("desk.beside")} title={t("desk.beside")}><Icon name="panel" /></button>}
-                </li>
-              ))}</ul>
+              ? <ul className="hm-rows">{shownNotes.map((one, at) => {
+                const pin = at < pinnedNotes;
+                return (
+                  <li key={one.id} className="hm-item" data-pin={pin || undefined} data-cut={pin && at === pinnedNotes - 1 && noteList.length > pinnedNotes || undefined} {...(pin ? noteDrag.handlers(one.id) : {})}>
+                    <button type="button" className="hm-row" onClick={() => onPage(one.id)}>
+                      {fileIcon(one) ? <span className="hm-ic"><Icon name={fileIcon(one)!} /></span> : <span className="hm-ic" data-own=""><PageGlyph name={one.icon} size={16} /></span>}
+                      <span className="hm-text"><span className="hm-name">{one.title}</span>{subOf(one) && <span className="hm-sub">{subOf(one)}</span>}</span>
+                      {pin ? <span className="hm-pinned" role="img" aria-label={t("home.pinned")}><Icon name="pin" /></span> : <When at={one.mtime} />}
+                    </button>
+                    <span className="hm-acts">
+                      <PinButton pin={pin} onPin={() => onPin("notes", one.id, !pin)} />
+                      {onBeside && !onDesk(desk, one.id) && <button type="button" className="hm-beside" onClick={() => onBeside(one.id)} aria-label={t("desk.beside")} title={t("desk.beside")}><Icon name="panel" /></button>}
+                    </span>
+                  </li>
+                );
+              })}</ul>
               : <Empty none="home.none.notes" verb="home.new" onAdd={onNewPage} more={<button type="button" onClick={putFiles}><Icon name="clip" />{t("home.putFile")}</button>} />}
           </Section>
           </div>
@@ -127,23 +144,30 @@ export function Home({ thing, line, problem, desk, titles, talkName, status, lea
           <Section block="links" name="desk.links" count={links.length} all={!!all.links} onAll={() => flip("links")} onAdd={addLink} add="home.add.link">
             {adding && <AddLink onAdd={async (said) => { const ok = await onAddLink(said); if (ok) setAdding(false); return ok; }} onCancel={() => setAdding(false)} />}
             {links.length
-              ? <ul className="hm-tiles">{shown("links", links).map((one) => (
-                <li key={one.url}><button type="button" className="hm-tile" title={one.url} onClick={() => onLink(one.url)}>
-                  <span className="hm-sq"><SiteIcon icon={one.icon} /></span><span className="hm-tile-name">{one.name}</span>
-                </button></li>
-              ))}</ul>
+              ? <ul className="hm-tiles">{shownLinks.map((one, at) => {
+                const pin = at < pinnedLinks;
+                return (
+                  <li key={one.url} className="hm-item" data-pin={pin || undefined} data-cut={pin && at === pinnedLinks - 1 && linkList.length > pinnedLinks || undefined} {...(pin ? linkDrag.handlers(one.url) : {})}>
+                    <button type="button" className="hm-tile" title={one.url} onClick={() => onLink(one.url)}>
+                      <span className="hm-sq"><SiteIcon icon={one.icon} />{pin && <span className="hm-pinned" role="img" aria-label={t("home.pinned")}><Icon name="pin" /></span>}</span><span className="hm-tile-name">{one.name}</span>
+                    </button>
+                    <span className="hm-acts"><PinButton pin={pin} onPin={() => onPin("links", one.url, !pin)} /></span>
+                  </li>
+                );
+              })}</ul>
               : !adding && <Empty none="home.none.links" verb="home.addLink" onAdd={addLink} />}
           </Section>
 
-          <Section block="talks" name="desk.talks" count={talks.length} all={!!all.talks} onAll={() => flip("talks")} onAdd={onNewTalk} add="home.add.talk">
-            {talks.length
-              ? <ul className="hm-rows">{shown("talks", talks).map((one) => (
+          {/* Not drawn before the first conversation: the bar under the page is where one starts (desk.md v0.7 §3.1). */}
+          {talks.length > 0 && (
+            <Section block="talks" name="desk.talks" count={talks.length} all={!!all.talks} onAll={() => flip("talks")} onAdd={onNewTalk} add="home.add.talk">
+              <ul className="hm-rows">{shown("talks", talks).map((one) => (
                 <li key={one.id}><button type="button" className="hm-row" onClick={() => onTalk(one.id)}>
                   <span className="hm-ic"><Icon name="chat" /></span><span className="hm-text"><span className="hm-name">{one.title}</span></span><When at={one.at} />
                 </button></li>
               ))}</ul>
-              : <Empty none="home.none.talks" verb="home.start" onAdd={onNewTalk} />}
-          </Section>
+            </Section>
+          )}
           </div>
           </div>
         </div>
@@ -237,27 +261,66 @@ function AddLink({ onAdd, onCancel }: { onAdd(said: string): Promise<boolean>; o
   );
 }
 
-/** 「上次做到这里」: the one or two things out on the Desk when it was left, left one first as they stood, and when;
- * the whole band is the way back. Nothing while the Desk has not been used (§3.2). */
-function Last({ desk, at, titles, talkName, onResume }: { desk: OnDesk; at: number | null; titles: ReadonlyMap<string, NotePage>; talkName(id: string): string; onResume(): void }) {
-  const used = inUse(desk);
-  if (!used) return null;
-  // Left first, as the Desk draws them: the main, unless the two were swapped.
-  const both = desk.main && desk.beside ? (desk.flip ? [desk.beside.page, desk.main.page] : [desk.main.page, desk.beside.page]) : null;
-  const pair = both ?? [desk.main?.page ?? used];
-  const known = (one: string) => (isWeb(one) || isTalk(one) ? undefined : titles.get(one));
-  return (
-    <section className="hm-block" data-block="last" aria-label={t("home.last")}>
-      <div className="hm-block-h"><h2>{t("home.last")}</h2></div>
-      <button type="button" className="hm-last" onClick={onResume}>
-        {pair.map((one) => (
-          <span key={one} className="hm-half">
-            <span className="hm-ic" data-own={known(one) ? "" : undefined}><ThingGlyph thing={one} known={known(one)} size={16} /></span>
-            <span className="hm-name">{nameOf(one, known(one), desk.web, talkName)}</span>
-          </span>
-        ))}
-        <span className="hm-go">{at !== null && <When at={at} />}<b>{t("home.go")}</b><Icon name="forward" /></span>
-      </button>
-    </section>
-  );
+/** 「固定」 on a row or a tile, 「取消固定」 on a pinned one: shown while the pointer is over it. */
+function PinButton({ pin, onPin }: { pin: boolean; onPin(): void }) {
+  const say = t(pin ? "home.unpin" : "home.pin");
+  return <button type="button" className="hm-pin" aria-pressed={pin} onClick={onPin} aria-label={say} title={say}><Icon name="pin" /></button>;
+}
+
+/** What a pinned one carries while it is dragged into a new place among the pinned. */
+const PIN_DRAG = "application/x-zirma-pin";
+/** How long an order dragged to stands before the cover is read again with it (a write that failed gives it back). */
+const HELD_MS = 4000;
+
+/** Dragging the pinned of a block into a new order (desk.md v0.7 §3.1): each pinned one is dragged before or after
+ * another (`axis`: rows go down, tiles across); let go, the new order is drawn at once and handed on, and stands until
+ * the pinned come back in it. */
+function usePinDrag(block: PinBlock, pinned: readonly string[], onOrder: (block: PinBlock, ones: readonly string[]) => void, axis: "x" | "y") {
+  const [mine, setMine] = useState<readonly string[] | null>(null);
+  const [held, setHeld] = useState<string | null>(null);
+  const [over, setOver] = useState<{ id: string; after: boolean } | null>(null);
+  const said = pinned.join("\n");
+  // Back in the order dragged to, or anything else changed: the pinned as they come.
+  useEffect(() => { setMine(null); }, [said]);
+  useEffect(() => { if (!mine) return; const timer = setTimeout(() => setMine(null), HELD_MS); return () => clearTimeout(timer); }, [mine]);
+  const order = mine && mine.length === pinned.length && mine.every((one) => pinned.includes(one)) ? mine : pinned;
+  const end = () => { setHeld(null); setOver(null); };
+  return {
+    order,
+    /** The list with its pinned in this order, the rest after as they came. */
+    sorted<T>(list: readonly T[], key: (one: T) => string): T[] {
+      const byKey = new Map(list.map((one) => [key(one), one] as const));
+      const first = order.flatMap((one) => byKey.get(one) ?? []);
+      const pin = new Set(order);
+      return [...first, ...list.filter((one) => !pin.has(key(one)))];
+    },
+    handlers: (id: string) => ({
+      draggable: true,
+      "data-held": held === id || undefined,
+      "data-drop": over?.id === id && held !== id ? (over.after ? "after" : "before") : undefined,
+      onDragStart: (event: DragEvent) => { event.dataTransfer.setData(PIN_DRAG, id); event.dataTransfer.effectAllowed = "move"; setHeld(id); },
+      onDragOver: (event: DragEvent) => {
+        if (!held || !event.dataTransfer.types.includes(PIN_DRAG)) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = "move";
+        const box = event.currentTarget.getBoundingClientRect();
+        const after = axis === "x" ? event.clientX > box.left + box.width / 2 : event.clientY > box.top + box.height / 2;
+        if (over?.id !== id || over.after !== after) setOver({ id, after });
+      },
+      onDrop: (event: DragEvent) => {
+        if (!held || !event.dataTransfer.types.includes(PIN_DRAG)) return;
+        event.preventDefault();
+        const at = over;
+        end();
+        if (!at || at.id === held) return;
+        const rest = order.filter((one) => one !== held);
+        const place = rest.indexOf(at.id) + (at.after ? 1 : 0);
+        const next = [...rest.slice(0, place), held, ...rest.slice(place)];
+        if (next.join("\n") === order.join("\n")) return;
+        setMine(next);
+        onOrder(block, next);
+      },
+      onDragEnd: end,
+    }),
+  };
 }

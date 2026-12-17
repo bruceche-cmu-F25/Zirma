@@ -401,3 +401,69 @@ export function withoutLink(text: string, url: string, same: (a: string, b: stri
   }
   return null;
 }
+
+/** Two places a link leads are the same one: two addresses as `same` says, or two pages by their path (`计划`, `计划.md`
+ * and `[[计划]]` are one). */
+const sameTo = (a: DoorTo, b: DoorTo, same: (a: string, b: string) => boolean): boolean =>
+  a.kind === "web" ? b.kind === "web" && same(a.url, b.url) : b.kind === "page" && a.target.trim() === b.target.trim();
+
+/** A cover page's text with its first links block changed by `change` (a `doors` block read as links first); every
+ * other character stays as it was. Null when there is no links block, or `change` changes nothing. */
+function changingLinks(text: string, change: (widget: Widget) => Widget | null): string | null {
+  const bom = text.startsWith("﻿") ? "﻿" : "";
+  const body = text.slice(bom.length);
+  const eol = body.includes("\r\n") ? "\r\n" : "\n";
+  for (const source of parsePage(body).blocks) {
+    const widget = widgetOf(source.block);
+    if (!widget || kindNow(widget.kind) !== "links") continue;
+    const next = change(asLinks(widget));
+    if (!next) return null;
+    const block = `\`\`\`${WIDGET_LANG}${eol}${writeWidget(next).split("\n").join(eol)}${eol}\`\`\``;
+    return bom + body.slice(0, source.start) + block + body.slice(source.end);
+  }
+  return null;
+}
+
+/** A cover page's text with a web page or a page of the notes pinned (`| pin`, desk.md v0.7 §3.1) or no longer pinned.
+ * Pinned, its row goes after the pinned rows there are, so it is the last of them (a row of its own made first where
+ * the links have none for it; a links block made where the page has none); unpinned, a web page stays among the links
+ * where it is, a page of the notes leaves them (its row was only there to keep it pinned). Null when it is so already. */
+export function withPin(text: string, to: DoorTo, pin: boolean, same: (a: string, b: string) => boolean = (a, b) => a === b): string | null {
+  const row = writeLink({ name: "", to, pin: true });
+  const changed = changingLinks(text, (widget) => {
+    const rows = rowsOf(widget);
+    const links = linksOf(widget);
+    const hit = links.find((one) => sameTo(one.link.to, to, same));
+    if (pin) {
+      if (hit?.link.pin) return null;
+      const kept = rows.filter((_, at) => at !== hit?.at);
+      const after = links.filter((one) => one.link.pin && one.at !== hit?.at).map((one) => one.at - (hit && one.at > hit.at ? 1 : 0));
+      const at = after.length ? Math.max(...after) + 1 : 0;
+      const mine = hit ? writeLink({ name: hit.link.name, to: hit.link.to, pin: true }) : row;
+      return withRows(widget, [...kept.slice(0, at), mine, ...kept.slice(at)]);
+    }
+    if (!hit?.link.pin) return null;
+    if (hit.link.to.kind === "page") return withRows(widget, rows.filter((_, at) => at !== hit.at));
+    return withRows(widget, rows.map((one, at) => (at === hit.at ? writeLink({ ...hit.link, pin: false }) : one)));
+  });
+  if (changed !== null || !pin) return changed;
+  // No links block at all: one with this row, after everything (a block there that changed nothing answers null above).
+  const body = text.slice(text.startsWith("﻿") ? 1 : 0);
+  if (parsePage(body).blocks.some((one) => { const widget = widgetOf(one.block); return !!widget && kindNow(widget.kind) === "links"; })) return null;
+  return withLink(text, { name: "", to, pin: true }, same);
+}
+
+/** A cover page's text with its pinned rows in this order (each said by where it leads), in the places the pinned rows
+ * had; a pinned row the order does not name keeps its turn after those it does. Null when the order is the same. */
+export function withPinOrder(text: string, order: readonly DoorTo[], same: (a: string, b: string) => boolean = (a, b) => a === b): string | null {
+  return changingLinks(text, (widget) => {
+    const rows = rowsOf(widget);
+    const pinned = linksOf(widget).filter((one) => one.link.pin);
+    const rank = (one: { link: DeskLink }) => { const at = order.findIndex((to) => sameTo(to, one.link.to, same)); return at === -1 ? order.length : at; };
+    const sorted = [...pinned].sort((a, b) => rank(a) - rank(b) || a.at - b.at);
+    if (sorted.every((one, at) => one === pinned[at])) return null;
+    const next = [...rows];
+    pinned.forEach((slot, at) => { next[slot.at] = rows[sorted[at].at]; });
+    return withRows(widget, next);
+  });
+}

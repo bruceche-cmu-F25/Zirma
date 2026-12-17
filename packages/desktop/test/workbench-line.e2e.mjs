@@ -5,7 +5,7 @@
  * goal named. Asked on the Home, the conversation opens at its right, and the Home's 「对话」 lists it there after;
  * asked under a page, it is a sheet of its own beside it, in use, named by the question in its head; asked again under
  * it, it goes on; 「收起」 puts the middle back as it was (§16.19), and ‹ in the top bar brings it back. A conversation
- * begun on a folder's page is that page's, listed in its 「N 段对话」. Left with it in use, the Home's 「上次做到这里」
+ * begun on a folder's page is that page's, listed in its 「N 段对话」. Left with it in use, the side's 「桌面」
  * names it. In Chinese and English, wide and narrow, nothing overlaps; on a phone the page keeps its dock. A real home
  * node on a throwaway world; a stand-in answers for the model.
  * Run with Chrome installed and ZIRMA_UI_DIR pointing at a Vite build. */
@@ -262,14 +262,14 @@ for (const locale of ["zh", "en"]) {
       assert.equal(await talkSheet.getAttribute("data-use"), "true");
       assert.equal(await page.locator(".dk-sheet:not(.dk-talk)").count(), 1, "the page it was about comes back with it");
       await until(async () => (await item()) === `${thing}/t/${third.thread}`, "the address names the conversation again");
-      // Left with the conversation in use, the Home's 「上次做到这里」 names the page and the conversation as they stood,
-      // left first, the conversation by its title, with its icon. Where the side is a drawer, it is opened first.
+      // With the conversation in use, the side's 「桌面」 names the page and the conversation as they stand, left first,
+      // the conversation by its title. Where the side is a drawer, it is opened first.
       if ((await page.locator(".dk-chip").count()) && !(await page.locator(".notes[data-drawer]").count())) await page.locator(".dk-chip").first().click();
+      const out = page.locator(".gl-place[data-place=desk] .gl-out > span");
+      await until(async () => ((await out.last().textContent().catch(() => "")) ?? "").trim() === w.askPage, "「桌面」 names the conversation");
+      assert.deepEqual((await out.allTextContents()).map((one) => one.trim()), [w.plan, w.askPage]);
       await page.locator(".gl-place[data-place=home]").click();
-      const halves = page.locator(".hm-block[data-block=last] .hm-last .hm-half");
-      await until(async () => ((await halves.last().locator(".hm-name").textContent().catch(() => "")) ?? "").trim() === w.askPage, "「上次做到这里」 names the conversation");
-      assert.deepEqual((await halves.locator(".hm-name").allTextContents()).map((one) => one.trim()), [w.plan, w.askPage]);
-      assert.equal(await halves.last().locator(".hm-ic svg").count(), 1);
+      await page.locator(".hm").waitFor();
       // Where the side was a drawer, it folds away as the overview comes: measured once it has.
       await until(async () => !(await page.locator(".notes[data-drawer]").count()), "the drawer folded away");
       await page.waitForTimeout(400);
