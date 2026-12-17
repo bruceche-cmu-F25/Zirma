@@ -1,9 +1,10 @@
-/* A long-term thing's Home (docs/design/desk.md v0.5 §3; Home.tsx). A plain page of the app: the page's own colour,
-   no picture, as wide as Links' page and laid out as it is (§3.5): a thin line between the blocks, each block's name
-   with its count and its acts at the right, then what it holds: the way back to the Desk as one raised band (the page's
-   one main act), the pages and the talks as rows of two lines, two to a line where there is room, the links as tiles
-   with their sites' icons. Laid out by the Home's own width (@container home), never the
-   window's. Only 「接着做」 and the pages' icons take the thing's colour (its data-k). Colours are tokens.css only. */
+/* A long-term thing's Home (docs/design/desk.md v0.5 §3; Home.tsx). A plain page of the app, every size taken from a
+   page the app already has (prototype/home-layout-sketch.html): as wide as Links, the name as Notes' 「最近」, a block's
+   head as Links' 「全部」 (its name, its count, its acts at the right) with a thin line over every block but a column's
+   first, the pages and the talks as Notes' 「最近」 rows, the links as Links' 「常去」 tiles. Where there is room, two
+   columns: the way back and the notes in the wide one, the links and the talks in a narrow one beside it, a line
+   between. Laid out by the Home's own width (@container home), never the window's. Only 「接着做」 and the pages' icons
+   take the thing's colour (its data-k). Colours are tokens.css only. */
 
 .hm { position: relative; flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; container: home / inline-size;
   --hm-k: var(--k-text); }
@@ -12,83 +13,102 @@
 .hm-scroll { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
 /* The folder's name, while the side is folded away, lies where it does on the Desk: in a sheet's head row. */
 .hm-strip { position: absolute; z-index: 2; inset: 0 auto auto 0; height: 48px; display: flex; align-items: center; padding: 0 14px; }
-.hm-in { max-width: 1040px; margin: 0 auto; padding: 32px 32px 56px; }
+.hm-in { max-width: 1040px; margin: 0 auto; padding: 28px 24px 40px; }
+/* With the folder's name over the page (the side folded away), the page starts under it. */
+.hm:has(> .hm-strip) .hm-in { padding-top: 56px; }
 
-.hm-head h1 { margin: 0; overflow: hidden; color: var(--ink); font-size: 2rem; font-weight: 700; line-height: 1.3; letter-spacing: -.01em; text-overflow: ellipsis; white-space: nowrap; }
-.hm-head p { margin: 6px 0 0; color: var(--muted); font-size: .9375rem; line-height: 1.5; overflow-wrap: anywhere; }
+.hm-head h1 { margin: 0; overflow: hidden; color: var(--ink); font-size: 2rem; font-weight: 700; line-height: 1.25; letter-spacing: -.01em; text-overflow: ellipsis; white-space: nowrap; }
+.hm-head p { margin: 4px 0 0; color: var(--muted); font-size: .9375rem; line-height: 1.5; overflow-wrap: anywhere; }
+.hm-head + .read-failed { margin-top: 18px; }
 
-/* A block: a line over it (not over the first), its name and count, then at the right its +, what else adds there,
-   and 「全部」. */
-.hm-block { margin-top: 24px; }
-.hm-block + .hm-block { padding-top: 20px; border-top: 1px solid var(--line-soft); }
-.hm-block-h { display: flex; align-items: center; gap: 4px; min-height: 32px; margin-bottom: 10px; }
-.hm-block-h h2 { margin: 0; color: var(--ink); font-size: 1.125rem; font-weight: 700; }
-.hm-n { margin-left: 6px; color: var(--muted); font-size: .9375rem; font-variant-numeric: tabular-nums; }
+/* The two columns: the wide one, then the narrow one beside it with a line between. */
+.hm-cols { display: grid; grid-template-columns: minmax(0, 1fr) 296px; }
+.hm-col { min-width: 0; }
+.hm-col:first-child { padding-right: 28px; }
+.hm-col + .hm-col { padding-left: 28px; border-left: 1px solid var(--line-soft); }
+
+/* A block: its name and count, then at the right its +, what else adds there, and 「全部」; a line over it unless it is
+   its column's first. */
+.hm-block { margin-top: 18px; }
+.hm-block + .hm-block { border-top: 1px solid var(--line-soft); }
+.hm-block-h { display: flex; align-items: center; gap: 2px; padding: 12px 0 6px; }
+.hm-block-h h2 { margin: 0; color: var(--ink); font-size: 1.0625rem; font-weight: 650; line-height: 1.3; }
+.hm-n { margin-left: 8px; color: var(--muted); font-size: .8125rem; font-variant-numeric: tabular-nums; }
 .hm-gap { flex: 1; }
-.hm-add { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 8px; color: var(--muted); }
-.hm-add svg { width: 17px; height: 17px; }
-.hm-all { display: inline-flex; align-items: center; gap: 2px; height: 26px; padding: 0 4px 0 8px; border-radius: 7px; color: var(--muted); font-size: .8125rem; white-space: nowrap; }
+.hm-add { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 8px; color: var(--muted); }
+.hm-add svg { width: 16px; height: 16px; }
+.hm-all { display: inline-flex; align-items: center; gap: 2px; height: 28px; padding: 0 4px 0 8px; border-radius: 8px; color: var(--muted); font-size: .8125rem; white-space: nowrap; }
 .hm-all svg { width: 14px; height: 14px; }
 @media (hover: hover) {
   .hm-add:hover, .hm-all:hover { background: var(--wash); color: var(--ink); }
 }
 
-.hm-ic { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line-soft); color: var(--muted); }
-.hm-ic svg { width: 18px; height: 18px; }
+.hm-ic { flex: none; display: grid; place-items: center; width: 16px; height: 16px; color: var(--muted); }
+.hm-ic svg { width: 16px; height: 16px; }
 .hm-ic[data-own] { color: var(--k-solid); }
 .hm .hm-ic .nt-glyph { color: inherit; }
-.hm-name { flex: 1; min-width: 0; overflow: hidden; color: var(--ink); font-size: .9375rem; text-overflow: ellipsis; white-space: nowrap; }
-.hm-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.hm-sub { overflow: hidden; color: var(--muted); font-size: .8125rem; text-overflow: ellipsis; white-space: nowrap; }
+.hm-text { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 10px; overflow: hidden; }
+.hm-name { flex: none; max-width: 100%; overflow: hidden; color: var(--ink); font-size: .875rem; text-overflow: ellipsis; white-space: nowrap; }
+.hm-sub { flex: 1; min-width: 0; overflow: hidden; color: var(--muted); font-size: .8125rem; text-overflow: ellipsis; white-space: nowrap; }
 .hm-when { flex: none; color: var(--muted); font-size: .75rem; white-space: nowrap; }
 
-/* 「上次做到这里」: one button, the whole band; the one or two things side by side as they stood on the Desk. */
-.hm-last { width: 100%; display: flex; align-items: center; min-height: 68px; padding: 6px 8px 6px 0; border-radius: 14px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line-soft); text-align: left; }
-.hm-half { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 0 16px; }
-.hm-half .hm-ic { width: 32px; height: 32px; background: none; box-shadow: none; }
+/* 「上次做到这里」: one button, the whole band, the page's one raised thing; the one or two things side by side as they
+   stood on the Desk. */
+.hm-last { width: 100%; display: flex; align-items: center; margin-top: 4px; padding: 4px 8px 4px 0; border-radius: 12px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line-soft); text-align: left; }
+.hm-half { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 14px; }
 .hm-half + .hm-half { border-left: 1px solid var(--line-soft); }
-.hm-half .hm-name { font-weight: 600; }
-.hm-go { flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 0 8px 0 10px; color: var(--hm-k); font-size: .875rem; white-space: nowrap; }
+.hm-half .hm-name { flex: 1; min-width: 0; }
+.hm-go { flex: none; display: inline-flex; align-items: center; gap: 3px; padding-left: 8px; color: var(--hm-k); font-size: .875rem; white-space: nowrap; }
 .hm-go b { font-weight: 650; }
 .hm-go .hm-when { margin-right: 10px; }
 .hm-go svg { width: 15px; height: 15px; }
 @media (hover: hover) { .hm-last:hover { box-shadow: inset 0 0 0 1px var(--k-line); } }
 
-/* The pages and the talks: a row each, known by their title. */
+/* The pages and the talks: rows as Notes' 「最近」, the title and its first words after it. */
 .hm-rows, .hm-tiles { margin: 0; padding: 0; list-style: none; }
-.hm-rows { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 16px; margin: 0 -10px; }
-.hm-row { width: 100%; display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 10px; border-radius: 12px; text-align: left; }
+.hm-rows { margin: 0 -8px; }
+.hm-row { width: 100%; display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 8px; border-radius: 9px; text-align: left; }
 @media (hover: hover) { .hm-row:hover { background: var(--wash); } }
 
-/* The links: a tile each, known by their icon, as Links' frequent places are. */
-.hm-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 4px; margin: 0 -8px; }
-.hm-tile { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 10px 4px; border-radius: 12px; }
-.hm-sq { width: 52px; height: 52px; display: grid; place-items: center; border-radius: 14px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line); color: var(--muted); }
-.hm-sq svg { width: 22px; height: 22px; }
-.hm-fav { width: 28px; height: 28px; border-radius: 6px; object-fit: contain; }
-.hm-tile-name { max-width: 100%; overflow: hidden; color: var(--copy); font-size: .8125rem; line-height: 1.3; text-align: center; text-overflow: ellipsis; white-space: nowrap; }
+/* The links: tiles as Links' 「常去」, known by their sites' icons. */
+.hm-tiles { display: flex; flex-wrap: wrap; margin: 0 -8px; }
+.hm-tile { width: 80px; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 8px 4px; border-radius: 12px; }
+.hm-col + .hm-col .hm-tiles { margin: 0 -10px; }
+.hm-col + .hm-col .hm-tile { width: 84px; }
+.hm-sq { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 12px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line); color: var(--muted); }
+.hm-sq svg { width: 20px; height: 20px; }
+.hm-fav { width: 26px; height: 26px; border-radius: 6px; object-fit: contain; }
+.hm-tile-name { max-width: 100%; overflow: hidden; color: var(--copy); font-size: .75rem; line-height: 1.3; text-align: center; text-overflow: ellipsis; white-space: nowrap; }
 @media (hover: hover) { .hm-tile:hover { background: var(--wash); } }
 
 .hm-addlink { display: flex; align-items: center; gap: 10px; height: 40px; margin-bottom: 6px; padding: 0 12px; border-radius: 10px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line); color: var(--muted); }
 .hm-addlink svg { flex: none; width: 16px; height: 16px; }
 .hm-addlink input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--ink); font: inherit; font-size: .875rem; }
+.hm-wrong { margin: -2px 0 8px 2px; font-size: .8125rem; }
 
-/* An empty block: that there is nothing yet, and the one way to fill it. */
+/* An empty block: that there is nothing yet, and the ways to fill it. */
 .hm-empty { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 36px; margin: 0; color: var(--muted); font-size: .875rem; }
 .hm-empty button { display: inline-flex; align-items: center; gap: 4px; color: var(--copy); }
 .hm-empty button svg { width: 15px; height: 15px; }
 @media (hover: hover) { .hm-empty button:hover { color: var(--ink); } }
 
-/* Too narrow for two rows to a line. */
-@container home (max-width: 720px) { .hm-rows { grid-template-columns: minmax(0, 1fr); } }
+/* Too narrow for two columns: one, in the same order, the links' first block under a line too. */
+@container home (max-width: 820px) {
+  .hm-cols { grid-template-columns: minmax(0, 1fr); }
+  .hm-col:first-child { padding-right: 0; }
+  .hm-col + .hm-col { padding-left: 0; border-left: 0; }
+  .hm-col + .hm-col > .hm-block:first-child { border-top: 1px solid var(--line-soft); }
+  .hm-col + .hm-col .hm-tiles { margin: 0 -8px; }
+  .hm-col + .hm-col .hm-tile { width: 80px; }
+}
 @container home (max-width: 560px) {
-  .hm-in { padding: 64px 20px 24px; }
+  .hm-in { padding: 56px 20px 24px; }
   .hm-head h1 { font-size: 1.5rem; white-space: normal; overflow-wrap: anywhere; }
   .hm-last { flex-wrap: wrap; padding: 4px 0; }
   .hm-half { flex-basis: 100%; }
   .hm-half + .hm-half { border-left: 0; border-top: 1px solid var(--line-soft); }
-  .hm-go { width: 100%; justify-content: flex-end; padding: 6px 14px 6px; }
-  .hm-tiles { grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); }
+  .hm-go { width: 100%; justify-content: flex-end; padding: 6px 14px; }
+  .hm-tile { width: 74px; }
 }
 
 /* Asked on the Home: the conversation is a page of its own at the right, up to 560px and never half; the Home narrows.
@@ -103,15 +123,11 @@
 
 /* A page's 「放在旁边」, at the end of its row while the pointer is on it. */
 .hm-item { position: relative; }
-.hm-beside { position: absolute; top: 50%; right: 4px; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 8px; background: var(--wash); color: var(--muted); opacity: 0; transform: translateY(-50%); }
+.hm-beside { position: absolute; top: 50%; right: 4px; width: 26px; height: 26px; display: grid; place-items: center; border-radius: 8px; background: var(--wash); color: var(--muted); opacity: 0; transform: translateY(-50%); }
 .hm-beside svg { width: 16px; height: 16px; }
 .hm-item:hover .hm-beside, .hm-beside:focus-visible { opacity: 1; }
 .hm-item:hover .hm-when { visibility: hidden; }
 @media (hover: none) { .hm-beside { display: none; } }
 @media (hover: hover) { .hm-beside:hover { background: var(--line-soft); color: var(--ink); } }
-.hm-head + .read-failed { margin-top: 18px; }
-.hm-wrong { margin: -2px 0 8px 2px; font-size: .8125rem; }
 /* Files carried over the Home: the notes, where they go, say so. */
 .hm[data-drop] .hm-block[data-block=notes] { border-radius: 12px; box-shadow: 0 0 0 2px var(--k-line); }
-/* With the folder's name over the page (the side folded away), the page starts under it. */
-.hm:has(> .hm-strip) .hm-in { padding-top: 60px; }

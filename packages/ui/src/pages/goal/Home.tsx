@@ -9,7 +9,9 @@
  * - 「对话」: the conversations the Desk has had, then those about the thing as a whole, newest first.
  *
  * The blocks are named as the app's own places are, so nothing needs learning, and the user arranges nothing (§3.1).
- * Each shows its newest few; 「全部 N」 opens the rest where they are and 「收起」 folds them back. A + by a block's name
+ * Where there is room they stand in two columns, the way back and the notes in the wide one, the links and the talks in
+ * the narrow one beside it; elsewhere one under another, in that order. Each shows its newest few with its count by
+ * its name; 「全部」 opens the rest where they are and 「收起」 folds them back. A + by a block's name
  * adds there; an empty block says so and offers that one way to fill it (§3.3). A page pressed opens on the Desk in
  * place of the one in use; its 「放在旁边」 puts it beside that one instead, which stays.
  *
@@ -29,7 +31,7 @@ import { inUse, isTalk, isWeb, usedAt, type OnDesk } from "./onDesk.ts";
 import "./home.css";
 
 /** How many of each block show before 「全部」. */
-const SHOWN = { notes: 6, links: 12, talks: 4 } as const;
+const SHOWN = { notes: 9, links: 9, talks: 4 } as const;
 type Block = keyof typeof SHOWN;
 
 /** One of the thing's web pages: where it leads, and what it is called. */
@@ -100,6 +102,8 @@ export function Home({ thing, line, problem, desk, titles, talkName, status, lea
             {line && <p>{line}</p>}
           </header>
           {problem}
+          <div className="hm-cols">
+          <div className="hm-col">
           <Last desk={desk} at={usedAt(thing.id)} titles={titles} talkName={talkName} onResume={onResume} />
 
           <Section block="notes" name="desk.notes" count={notes.length} all={!!all.notes} onAll={() => flip("notes")} onAdd={onNewPage} add="home.add.page"
@@ -108,7 +112,7 @@ export function Home({ thing, line, problem, desk, titles, talkName, status, lea
               ? <ul className="hm-rows">{shown("notes", notes).map((one) => (
                 <li key={one.id} className="hm-item">
                   <button type="button" className="hm-row" onClick={() => onPage(one.id)}>
-                    {fileIcon(one) ? <span className="hm-ic"><Icon name={fileIcon(one)!} /></span> : <span className="hm-ic" data-own=""><PageGlyph name={one.icon} size={18} /></span>}
+                    {fileIcon(one) ? <span className="hm-ic"><Icon name={fileIcon(one)!} /></span> : <span className="hm-ic" data-own=""><PageGlyph name={one.icon} size={16} /></span>}
                     <span className="hm-text"><span className="hm-name">{one.title}</span>{subOf(one) && <span className="hm-sub">{subOf(one)}</span>}</span>
                     <When at={one.mtime} />
                   </button>
@@ -117,7 +121,9 @@ export function Home({ thing, line, problem, desk, titles, talkName, status, lea
               ))}</ul>
               : <Empty none="home.none.notes" verb="home.new" onAdd={onNewPage} more={<button type="button" onClick={putFiles}><Icon name="clip" />{t("home.putFile")}</button>} />}
           </Section>
+          </div>
 
+          <div className="hm-col">
           <Section block="links" name="desk.links" count={links.length} all={!!all.links} onAll={() => flip("links")} onAdd={addLink} add="home.add.link">
             {adding && <AddLink onAdd={async (said) => { const ok = await onAddLink(said); if (ok) setAdding(false); return ok; }} onCancel={() => setAdding(false)} />}
             {links.length
@@ -138,6 +144,8 @@ export function Home({ thing, line, problem, desk, titles, talkName, status, lea
               ))}</ul>
               : <Empty none="home.none.talks" verb="home.start" onAdd={onNewTalk} />}
           </Section>
+          </div>
+          </div>
         </div>
       </div>
     </div>
@@ -147,7 +155,7 @@ export function Home({ thing, line, problem, desk, titles, talkName, status, lea
 /** The page is out on the Desk already. */
 const onDesk = (desk: OnDesk, page: string) => desk.main?.page === page || desk.beside?.page === page;
 
-/** A block: its name, a + by it (and what else adds there: `more`), 「全部 N」 while there are more than show, then what
+/** A block: its name, a + by it (and what else adds there: `more`), its count, 「全部」 while there are more than show, then what
  * it holds. */
 function Section({ block, name, count, all, onAll, onAdd, add, more, children }: {
   block: Block; name: Key; count: number; all: boolean; onAll(): void; onAdd: (() => void) | undefined; add: Key; more?: ReactNode; children: ReactNode;
@@ -244,7 +252,7 @@ function Last({ desk, at, titles, talkName, onResume }: { desk: OnDesk; at: numb
       <button type="button" className="hm-last" onClick={onResume}>
         {pair.map((one) => (
           <span key={one} className="hm-half">
-            <span className="hm-ic" data-own={known(one) ? "" : undefined}><ThingGlyph thing={one} known={known(one)} size={17} /></span>
+            <span className="hm-ic" data-own={known(one) ? "" : undefined}><ThingGlyph thing={one} known={known(one)} size={16} /></span>
             <span className="hm-name">{nameOf(one, known(one), desk.web, talkName)}</span>
           </span>
         ))}

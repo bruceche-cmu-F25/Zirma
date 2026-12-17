@@ -31,14 +31,14 @@ import { chrome, throwawayWorld } from "./browser.mjs";
 const WORDS = {
   zh: {
     root: "目标", bench: "工作台", name: "面试", sentence: "三月前把常见题型过一遍", solution: "LRU 题解", material: "缓存淘汰的几种做法", plan: "计划",
-    links: ["题库", "数据结构课", "LRU 的几种写法", "链表常见题型", "面经汇总", "哈希表讲义", "系统设计入门", ...Array.from({ length: 6 }, (_, n) => `第 ${n + 1} 周`)], older: ["复习计划", "错题本"], found: "Zirma 找到的",
+    links: ["题库", "数据结构课", "LRU 的几种写法", "链表常见题型", "面经汇总", "哈希表讲义", "系统设计入门", ...Array.from({ length: 6 }, (_, n) => `第 ${n + 1} 周`)], older: ["复习计划", "错题本", "模拟面试", "简历", "公司清单"], found: "Zirma 找到的",
     blocks: ["上次做到这里", "笔记", "链接", "对话"], all: "全部", fewer: "收起",
     over: "主页", desk: "桌面", go: "接着做", beside: "放在旁边", left: (n) => `还有 ${n} 天`,
     none: ["还没有笔记", "还没有链接", "还没有对话"], make: ["新建", "开始"], putFile: "放入文件", addLink: "添加", saved: "存下了，链接里也有", had: "已经在这张桌上", notAddress: "这不是网址", dropped: (n) => `放进来了 ${n} 页`, other: "跑步",
   },
   en: {
     root: "Goals", bench: "Workbench", name: "Interviews", sentence: "Cover the common patterns before March", solution: "LRU write-up", material: "Ways to evict a cache", plan: "Plan",
-    links: ["Problem bank", "Data structures course", "Ways to write an LRU", "Common linked list problems", "Interview notes, collected", "Hash table handout", "A primer on system design", ...Array.from({ length: 6 }, (_, n) => `Week ${n + 1}`)], older: ["Review plan", "Mistakes"], found: "Found by Zirma",
+    links: ["Problem bank", "Data structures course", "Ways to write an LRU", "Common linked list problems", "Interview notes, collected", "Hash table handout", "A primer on system design", ...Array.from({ length: 6 }, (_, n) => `Week ${n + 1}`)], older: ["Review plan", "Mistakes", "Mock interviews", "Résumé", "Companies"], found: "Found by Zirma",
     blocks: ["Where you left off", "Notes", "Links", "Talks"], all: "Show all", fewer: "Show less",
     over: "Home", desk: "Desk", go: "Continue", beside: "Put beside", left: (n) => `${n} d left`,
     none: ["No notes yet", "No links yet", "No talks yet"], make: ["New", "Start"], putFile: "Put in files", addLink: "Add", saved: "Saved, in Links too", had: "Already on this desk", notAddress: "That is not a web address", dropped: (n) => `${n} pages put in`, other: "Running",
@@ -49,18 +49,19 @@ const SITES = ["https://problems.example.com/lru-cache", "https://course.example
   ...Array.from({ length: 6 }, (_, n) => `https://course.example.edu/week-${n + 1}`)];
 const DAYS_LEFT = 80;
 /** How many of each block the Home shows before 「全部」. */
-const SHOWN = { notes: 6, links: 12 };
+const SHOWN = { notes: 9, links: 9 };
 
 const localDay = (at) => `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, "0")}-${String(at.getDate()).padStart(2, "0")}`;
 
-/** Words that overlap other words or lie outside the window, on the desk and the bar under it. */
+/** Words that overlap other words or lie outside the window, on the desk and the bar under it; the one-time hint over
+ * the bar's + floats over the page by design and is not counted. */
 const untidy = (page) => page.evaluate(() => {
   const seen = [];
   for (const root of document.querySelectorAll(".goals, .notes:not(.notes .notes), .sidebar .nt-side, main.page > .ask, .ev-pop")) {
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       const el = node.parentElement, style = getComputedStyle(el);
-      if (!node.textContent.trim() || style.visibility === "hidden" || el.closest("[hidden], .nt-widget-source") || !el.getClientRects().length) continue;
+      if (!node.textContent.trim() || style.visibility === "hidden" || el.closest("[hidden], .nt-widget-source, .pick-tip") || !el.getClientRects().length) continue;
       let hidden = false;
       let clip = { left: -Infinity, top: -Infinity, right: Infinity, bottom: Infinity };
       for (let up = el; up && up !== document.body; up = up.parentElement) {
@@ -207,14 +208,14 @@ for (const locale of ["zh", "en"]) {
     assert.equal(await page.locator(".nt-side [role=treeitem], .nt-side .dk-side-row, .nt-side .bw").count(), 0);
     assert.ok(!(await page.locator(".nt-side").textContent()).includes(w.material), "no page named in the side");
 
-    // The notes: the folder's pages, newest first, six of them, and how many there are by the block's name, then 「全部」;
+    // The notes: the folder's pages, newest first, nine of them, and how many there are by the block's name, then 「全部」;
     // the cover is not among them.
     assert.deepEqual((await desk.notes()).slice(0, 2), [w.solution, w.material]);
     assert.equal((await desk.notes()).length, SHOWN.notes);
     assert.equal(await block("notes").locator(".hm-row .hm-when").count(), SHOWN.notes, "each says when it last changed");
     const more = block("notes").locator(".hm-all");
     const total = Number(await block("notes").locator(".hm-n").textContent());
-    assert.equal(total, 7, "the template's pages but the thing's own, and the four written after");
+    assert.equal(total, 10, "the template's pages but the thing's own, and the seven written after");
     assert.deepEqual([(await more.textContent()).trim(), await more.getAttribute("aria-expanded")], [w.all, "false"]);
     await more.click();
     const every = await desk.notes();
@@ -224,7 +225,7 @@ for (const locale of ["zh", "en"]) {
     assert.deepEqual(await untidy(page), TIDY, "all the notes");
     await more.click();
     assert.equal((await desk.notes()).length, SHOWN.notes, "folded back");
-    // The links: the cover's own, as tiles in its order, twelve of them and 「全部」; the one Zirma found is not one.
+    // The links: the cover's own, as tiles in its order, nine of them and 「全部」; the one Zirma found is not one.
     assert.deepEqual(await block("links").locator(".hm-tile-name").allTextContents(), w.links.slice(0, SHOWN.links));
     assert.equal((await block("links").locator(".hm-all").textContent()).trim(), w.all);
     assert.equal(Number(await block("links").locator(".hm-n").textContent()), w.links.length);
