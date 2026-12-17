@@ -309,9 +309,9 @@ for (const locale of ["zh", "en"]) {
       const desk = page.locator(".nt-doc[data-bench]");
       await desk.locator(".bw-todo").first().waitFor();
       await wrote([`${todos}\nsize: main`, links, note]);
-      /** What is done to the cover less often: behind the ··· by the folder's name beside an overview, over a cover by
-       * itself. 「摆桌子」 is at the overview's top right. */
-      const tools = wide ? ".gl-fhead-tools" : ".gl-bench-tools";
+      /** What is done to the cover less often: behind the ··· after 「摆桌子」 at the Home's top right, over a cover by
+       * itself. */
+      const tools = wide ? ".ov-tools" : ".gl-bench-tools";
 
       // 「摆桌子」: each component shows what can be done to it, and under the bench is what can be put on.
       await page.locator(".bench-arrange").click();

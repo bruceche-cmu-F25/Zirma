@@ -406,8 +406,6 @@ function Folder({ id, where, listed, notes, things, templates, side, bar, go, ph
   const [readFailed, setReadFailed] = useState<unknown>(null);
   const [tick, setTick] = useState(0);
   const [card, setCard] = useState(false);
-  /** Beside the way back in the folder's head: where the overview puts what is done to the cover (Cover.tsx). */
-  const [tools, setTools] = useState<HTMLElement | null>(null);
   const reload = useCallback(() => setTick((n) => n + 1), []);
 
   // The thing as its files say it now; read again when the list says something about it changed.
@@ -450,13 +448,12 @@ function Folder({ id, where, listed, notes, things, templates, side, bar, go, ph
   }
   const line = objective(shown);
   // Above the side's search: the way back to the folders, then whose folder it is, its name after a small folder in
-  // its colour (§16.17 「侧栏」); pressed, the name opens the thing's card. Across from the way back, on the overview: what is done to the
-  // cover less often (原文, its history, 存成模板).
+  // its colour (§16.17 「侧栏」); pressed, the name opens the thing's card. The same on the Home and the Desk: what is
+  // done to the cover less often is on the Home's own head (Cover.tsx).
   const head: ReactNode = (
     <div className="gl-fhead" data-k={shown.hue}>
       <div className="gl-fhead-row">
         <button type="button" className="gl-fback" onClick={() => moving("close", id, () => go(PAGE))}><Icon name="back" /><span>{t("shelf.all")}</span></button>
-        <span className="gl-fhead-tools" ref={setTools} />
       </div>
       <button type="button" className="gl-fname" onClick={() => setCard(true)} disabled={!goal} title={t("goals.obj.title")}>
         <Icon name="folder" /><b>{shown.name}</b>
@@ -482,7 +479,7 @@ function Folder({ id, where, listed, notes, things, templates, side, bar, go, ph
           scope={{ root: shown.folder, name: shown.name, head, home: cover }} {...forNotes} />
         : <Inside thing={shown} sentence={line} where={where} notes={notes} covers={covers} hidden={things.hidden} side={side} bar={bar} go={go} head={head} forNotes={forNotes} talk={talk} conversations={conversations}
           reads={goal?.reads ?? null} setReads={setReads}
-          cards={(hands) => <CoverCards key={id} goal={goal} readFailed={readFailed} reload={reload} templates={templates} mtime={coverAt} linked={linked} tools={tools} {...hands} />} />}
+          cards={(hands) => <CoverCards key={id} goal={goal} readFailed={readFailed} reload={reload} templates={templates} mtime={coverAt} linked={linked} {...hands} />} />}
       {card && goal && (
         <GoalCard goal={goal} onClose={() => setCard(false)} onSaved={reload} onFailed={(error) => tell.failed(error)}
           onRemoved={(entry) => {

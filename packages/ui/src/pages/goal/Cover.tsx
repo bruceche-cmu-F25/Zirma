@@ -135,7 +135,7 @@ function SaveLines({ save, onTheirs }: { save: SaveState; onTheirs(current: { te
 
 /* ── On the overview: the cards ── */
 
-export function CoverCards({ goal, readFailed, reload, templates, mtime, linked, tools, arrange, over, onPage }: {
+export function CoverCards({ goal, readFailed, reload, templates, mtime, linked, arrange, over, onPage }: {
   /** The thing as its files say it; null until read. */
   goal: GoalDetail | null;
   /** Why the thing could not be read, while there is none to show. */
@@ -146,9 +146,7 @@ export function CoverCards({ goal, readFailed, reload, templates, mtime, linked,
   /** When the cover's file last changed, as the notes' page list has it. */
   mtime: number | undefined;
   linked(target: string): NotePage | undefined;
-  /** Beside the way back in the folder's head: where the ··· of what is done to the cover goes. */
-  tools: HTMLElement | null;
-  /** At the right of the overview's head: where 「摆桌子」 goes. */
+  /** At the right of the Home's head: where 「摆桌子」 goes, and after it the ··· of what is done to the cover. */
   arrange: HTMLElement | null;
   /** The overview, still however far it is scrolled: the cover's history lies over its right. */
   over: HTMLElement | null;
@@ -169,9 +167,10 @@ export function CoverCards({ goal, readFailed, reload, templates, mtime, linked,
   useEffect(() => { if (gone && mode) setMode(null); }, [gone, mode]);
   const { history, editor } = cover;
 
-  // What is done to the cover less often, behind ··· in the folder's head; 「摆桌子」 is over the cards, and while they
-  // are arranged the way out is there.
-  const more = there && !arranging && tools && createPortal(
+  // What is done to the cover less often, behind ··· after 「摆桌子」, at the right of the Home's head (not in the side's
+  // head, which stays the same on the Home and the Desk: the user, 2026-12-16); while the cards are arranged the way
+  // out is there instead.
+  const more = !arranging && (
     <span className="nt-menu-wrap" ref={menu.at}>
       <button type="button" className="nt-ib" onClick={menu.toggle} aria-label={t("bench.col.more")} title={t("bench.col.more")} aria-expanded={menu.open}><Icon name="more" /></button>
       {menu.open && (
@@ -181,15 +180,17 @@ export function CoverCards({ goal, readFailed, reload, templates, mtime, linked,
           <button type="button" role="menuitem" onClick={() => { menu.shut(); setKeeping(true); }}>{t("bench.saveAs")}</button>
         </div>
       )}
-    </span>,
-    tools,
+    </span>
   );
   const top = there && arrange && createPortal(
-    arranging
-      ? <button type="button" className="nt-btn nt-pri" onClick={() => setMode(null)}><Icon name="check" />{t("bench.arrange.done")}</button>
-      : source
-        ? <button type="button" className="chip bench-as" aria-pressed="true" onClick={() => setMode(null)}><Icon name="code" />{t("bench.source")}</button>
-        : <button type="button" className="chip bench-arrange" onClick={() => { history.close(); setMode("arranging"); }}><Icon name="sliders" />{t("bench.arrange")}</button>,
+    <>
+      {arranging
+        ? <button type="button" className="nt-btn nt-pri" onClick={() => setMode(null)}><Icon name="check" />{t("bench.arrange.done")}</button>
+        : source
+          ? <button type="button" className="chip bench-as" aria-pressed="true" onClick={() => setMode(null)}><Icon name="code" />{t("bench.source")}</button>
+          : <button type="button" className="chip bench-arrange" onClick={() => { history.close(); setMode("arranging"); }}><Icon name="sliders" />{t("bench.arrange")}</button>}
+      {more}
+    </>,
     arrange,
   );
   let inside: ReactNode = null;
@@ -221,7 +222,6 @@ export function CoverCards({ goal, readFailed, reload, templates, mtime, linked,
     <>
       {/* 「原文」: the page as the blocks it is, written by hand, on a sheet of its own; otherwise the cards. */}
       <section className={source ? "ov-source" : "ov-cards"} aria-label={t(source ? "bench.source" : "home.cards")} data-arranging={arranging || undefined}>{inside}</section>
-      {more}
       {top}
       {/* The page as it is written is one press away (「原文」); a tidying's original is not something a cover has. */}
       {history.open && over && createPortal(<HistoryPanel history={history} onMarkdown={() => { history.close(); setMode("source"); }} onOriginal={() => undefined} onFlip={(entry) => void cover.flip(entry)} />, over)}

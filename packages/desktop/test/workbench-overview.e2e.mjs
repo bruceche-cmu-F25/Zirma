@@ -198,10 +198,10 @@ async function open(t, locale, width, { height = 860, colorScheme = "light", cov
     async at(item) { await page.waitForFunction((want) => new URLSearchParams(location.hash.slice(1)).get("item") === want, item); },
     /** Opens the folder's side where it is folded away, and waits until the drawer it is then has come in whole. */
     side,
-    /** Presses one of what is done to the workbench page less often, behind the ··· by the folder's name. */
+    /** Presses one of what is done to the workbench page less often, behind the ··· after 「摆桌子」. */
     async tool(item) {
-      await page.locator(".gl-fhead-tools > .nt-menu-wrap > .nt-ib").click();
-      await page.locator(`.gl-fhead-tools .nt-menu ${item}`).click();
+      await page.locator(".ov-tools > .nt-menu-wrap > .nt-ib").click();
+      await page.locator(`.ov-tools .nt-menu ${item}`).click();
     },
     /** Sends a page of the folder beside the one in use, from its row in the side (a drawer when the side is folded). */
     async beside(title) {
@@ -230,7 +230,7 @@ if (process.env.LOOK) {
       await page.locator(".bench-tray").waitFor();
       await check("2-arranging");
       await page.locator(".ov-tools .nt-pri").click();
-      if (await page.locator(".gl-fhead-tools > .nt-menu-wrap > .nt-ib").isVisible()) {
+      if (await page.locator(".ov-tools > .nt-menu-wrap > .nt-ib").isVisible()) {
         await desk.tool(".bench-as");
         await check("3-source");
         await page.locator(".ov-tools .bench-as").click();
@@ -323,11 +323,20 @@ for (const locale of ["zh", "en"]) {
     assert.deepEqual(await page.locator(".nt-side [role=treeitem] > .nt-node[data-current] .nt-name").allTextContents(), [w.solution]);
     await desk.beside(w.material);
     await desk.shows([w.solution, w.material], "two side by side");
+    /** The side's rows and the title in the middle at its left: where each stands, and the title's size. Going
+     * between the Home and the Desk moves none of them (the user, 2026-12-16: 「来回切换视图不对齐」). */
+    const frame = (title) => page.evaluate((title) => {
+      const at = (el) => { const box = el.getBoundingClientRect(); return [Math.round(box.left), Math.round(box.top)]; };
+      const heading = document.querySelector(title);
+      return { side: [...document.querySelectorAll(".gl-fhead button, .gl-place")].map(at), title: [...at(heading), getComputedStyle(heading).fontSize] };
+    }, title);
+    const onDesk = await frame(".dk-sheet[data-side=left] .nt-title");
 
     // Back on the Home, from its row: the Desk stays as it was left; 「上次打开」 says so.
     await page.locator(".gl-place").first().click();
     await desk.at(desk.thing);
     await page.locator(".hm-last .hm-go").waitFor();
+    assert.deepEqual(await frame(".hm-title h1"), onDesk, "the side and the title stand where they did on the Desk");
     assert.deepEqual(await desk.places(), [[w.over, true, ""], [w.desk, false, ""]]);
     assert.equal(await page.locator(".hm-last-at b").textContent(), w.solution);
     assert.ok((await page.locator(".hm-last-at small").textContent()).includes(w.material), "what stands beside it");

@@ -9,16 +9,24 @@
 [data-scheme="dark"] .hm { --hm-k: var(--k-solid); }
 .hm > .nt-tidy-busy, .hm > [role="status"] { flex: none; margin: 10px 16px 0; }
 .hm-scroll { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
-/* The title stands where a page's title stands on the Desk: under a sheet's head row (48px, notes.css .nt-top) and the
-   page's own space above its title (28px, desk.css .dk-sheet .nt-doc-wrap). The folder's name, while the side is
-   folded away, lies in that row as it does on the Desk. */
+/* The title stands where the left page's title stands on the Desk with two pages (its usual way), in the same size,
+   so going between the two moves nothing (the user, 2026-12-16): under a sheet's head row (48px, notes.css .nt-top)
+   and the page's own space above its title (28px, desk.css .dk-sheet .nt-doc-wrap), at the notes' margin for a page
+   that wide (20px for a page up to 720px, notes.css; 56px past it: two pages past 720px each are a Home past
+   1441px), from the left, not centred. The folder's name, while the side is folded away, lies in that row as it does
+   on the Desk. */
 .hm-strip { position: absolute; z-index: 2; inset: 0 auto auto 0; height: 48px; display: flex; align-items: center; padding: 0 14px; }
-.hm-in { --ov-cols: 3; max-width: 1080px; margin: 0 auto; padding: 76px 32px 40px; }
+.hm-in { --ov-cols: 3; max-width: 1080px; margin: 0; padding: 76px 20px 40px; }
+@container home (min-width: 1442px) {
+  .hm-in { padding-inline: 56px; }
+  .hm-strip { padding-inline: 50px; }
+  .hm-title h1 { font-size: 2rem; font-weight: 700; }
+}
 
 /* The head: the name and what the thing is for; across from them its talks and 「摆桌子」. */
 .hm-head { display: flex; align-items: flex-start; gap: 16px; margin-bottom: 26px; }
 .hm-title { flex: 1; min-width: 0; }
-.hm-title h1 { margin: 0; overflow: hidden; color: var(--ink); font-size: 1.875rem; font-weight: 650; line-height: 1.25; letter-spacing: -.01em; text-overflow: ellipsis; white-space: nowrap; }
+.hm-title h1 { margin: 0; overflow: hidden; color: var(--ink); font-size: 1.625rem; font-weight: 700; line-height: 1.25; letter-spacing: -.01em; text-overflow: ellipsis; white-space: nowrap; }
 .hm-title p { margin: 8px 0 0; color: var(--muted); font-size: .9375rem; line-height: 1.5; overflow-wrap: anywhere; }
 .hm-right { flex: none; display: flex; align-items: center; gap: 14px; min-height: 38px; }
 .hm-talks svg { flex: none; width: 14px; height: 14px; color: var(--alf); }
@@ -58,7 +66,7 @@
   .hm-in { --ov-cols: 2; }
 }
 @container home (max-width: 560px) {
-  .hm-in { --ov-cols: 1; padding: 76px 16px 24px; }
+  .hm-in { --ov-cols: 1; padding: 76px 20px 24px; }
   .hm-head { flex-wrap: wrap; gap: 12px; }
   .hm-title h1 { font-size: 1.5rem; white-space: normal; overflow-wrap: anywhere; }
   .hm-right { flex-basis: 100%; justify-content: space-between; min-height: 0; }

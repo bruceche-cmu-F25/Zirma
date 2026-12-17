@@ -194,7 +194,7 @@ for (const locale of ["zh", "en"]) {
       assert.deepEqual(await untidy(page), TIDY);
 
       // 「原文」, behind ···: the page as the blocks it is, plain Markdown, in the cards' place; and back.
-      await page.locator(onDesk ? ".gl-fhead-tools .nt-ib" : ".gl-bench-tools .nt-ib").click();
+      await page.locator(onDesk ? ".ov-tools .nt-menu-wrap > .nt-ib" : ".gl-bench-tools .nt-ib").click();
       await page.locator(".nt-menu .bench-as").click();
       const source = page.locator(onDesk ? ".ov-source .nt-doc" : ".nt-doc");
       await source.locator("pre[data-lang=zirma]").first().waitFor();
