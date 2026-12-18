@@ -27,8 +27,8 @@ export function useKeptPlace({ keeper, page, scroller, editor, elsewhere, active
   /** While going back: what scrolling that causes is not kept. */
   const going = useRef(false);
 
-  // Back to where it was, once its blocks are drawn; again while the page grows under it, until it stops or the user
-  // scrolls it themselves.
+  // Back to where it was, once its blocks are drawn; again while the page grows under it, until it stops or the page is
+  // scrolled by anything else (a wheel, the scroll bar, a key, a link brought into view): then it is left where it is.
   useEffect(() => {
     const { keeper: keeping, elsewhere: other } = now.current;
     const box = scroller.current;
@@ -37,12 +37,16 @@ export function useKeptPlace({ keeper, page, scroller, editor, elsewhere, active
     if (!place) return;
     going.current = true;
     let frame = 0, height = -1, still = 0, focused = false;
+    /** Where this put the page last: scrolled from there by something else, it lets go. */
+    let set: number | null = null;
     const ends = performance.now() + SETTLE_MS;
     const stop = () => { going.current = false; cancelAnimationFrame(frame); off(); };
     const off = () => { for (const kind of ["wheel", "touchstart", "keydown", "mousedown"] as const) box.removeEventListener(kind, stop); };
     for (const kind of ["wheel", "touchstart", "keydown", "mousedown"] as const) box.addEventListener(kind, stop, { passive: true });
     const step = () => {
+      if (set !== null && Math.abs(box.scrollTop - set) > 1) { stop(); return; }
       const there = editor.current?.goTo(place, box) ?? false;
+      set = box.scrollTop;
       if (there && place.caret && !focused && now.current.active && !hasFocus()) { focused = true; editor.current?.focusQuiet(); }
       still = there && box.scrollHeight === height ? still + 1 : 0;
       height = box.scrollHeight;
