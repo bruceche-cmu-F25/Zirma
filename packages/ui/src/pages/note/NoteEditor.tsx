@@ -21,7 +21,7 @@ import { headingBlock, likeliestBlock, placeEdits, suggestionCard, suggestKey, s
 import type { AskOn, Material } from "./square.ts";
 import { carriesOwnPicture } from "./ownPicture.ts";
 import { clipboardSerializer, copyPicture } from "./copyPicture.ts";
-import { embedView, fileUrl, isFileName, linkName, putFiles, showTask, tasksKey, tasksPlugin, type PageContext } from "./embeds.ts";
+import { embedView, fileUrl, isFileName, linkName, putFiles, showTask, taskOf, tasksKey, tasksPlugin, type PageContext, type TaskMark } from "./embeds.ts";
 import { CalloutView, cellAt, menuAt, menuItems, Overlays, tableCommands, type AddressAsk, type MenuAt } from "./blocks.tsx";
 import type { LinkPage } from "./linkMenu.ts";
 import { t } from "../../i18n/index.ts";
@@ -252,11 +252,16 @@ const trailing = new Plugin({
 
 /* ── How some blocks look ── */
 
+/** A list item: its marker (a to-do's box), its words, and, on a to-do of a page being written, "to todos" or "on your
+ * todos" (`tasksPlugin`) at the row's end, beside the words: they wrap before it, so it never drops onto a line of its
+ * own or moves as they are typed. */
 class ItemView implements NodeView {
   dom: HTMLElement;
   contentDOM: HTMLElement;
   private node: PmNode;
-  constructor(node: PmNode, view: EditorView, getPos: () => number | undefined, editable: boolean) {
+  private task: TaskMark | undefined;
+  private taskEl: HTMLElement | null = null;
+  constructor(node: PmNode, view: EditorView, getPos: () => number | undefined, editable: boolean, decorations: readonly Decoration[], private put: (ref: string, words: string) => void) {
     this.node = node;
     this.dom = document.createElement("div");
     const marker = document.createElement(node.attrs.list === "task" ? "button" : "span");
@@ -279,6 +284,7 @@ class ItemView implements NodeView {
     this.contentDOM.className = "nt-item-text";
     this.dom.append(marker, this.contentDOM);
     this.paint();
+    this.showTask(taskOf(decorations));
   }
   /** The classes paint() put on, the item's own: others on it are decorations' (a line from a file), kept. */
   private painted: string[] = [];
@@ -292,11 +298,36 @@ class ItemView implements NodeView {
     if (list === "task") marker.setAttribute("aria-checked", String(!!checked));
     else marker.textContent = list === "ordered" ? `${number}.` : "";
   }
-  update(node: PmNode) {
+  /** "To todos" (a button) or "on your todos"; nothing when the row is not a to-do with words, or the page is read. */
+  private showTask(task: TaskMark | undefined) {
+    const was = this.task;
+    this.task = task;
+    if (was?.taskThere === task?.taskThere && !!was === !!task) return;
+    this.taskEl?.remove();
+    this.taskEl = null;
+    if (!task) return;
+    const el = document.createElement(task.taskThere ? "span" : "button");
+    el.className = task.taskThere ? "nt-in-todo" : "nt-to-todo";
+    el.contentEditable = "false";
+    el.textContent = task.taskThere ? t("notes.inTodo") : t("notes.toTodo");
+    if (!task.taskThere) {
+      (el as HTMLButtonElement).type = "button";
+      el.addEventListener("mousedown", (event) => event.preventDefault());
+      el.addEventListener("click", () => { if (this.task && !this.task.taskThere) this.put(this.task.taskRef, this.task.taskWords); });
+    }
+    this.taskEl = el;
+    this.dom.append(el);
+  }
+  update(node: PmNode, decorations: readonly Decoration[]) {
     if (node.type !== this.node.type || node.attrs.list !== this.node.attrs.list) return false;
     this.node = node;
     this.paint();
+    this.showTask(taskOf(decorations));
     return true;
+  }
+  /** A press on "to todos" is the button's, not the editor's (no cursor put there, no selection started). */
+  stopEvent(event: Event) {
+    return !!this.taskEl && this.taskEl.contains(event.target as Node);
   }
   ignoreMutation(mutation: MutationRecord | { type: "selection"; target: Node }) {
     return mutation.type !== "selection" && !this.contentDOM.contains(mutation.target as Node);
@@ -617,7 +648,7 @@ export function NoteEditor({ detail, readOnly, mode = "page", arranging = false,
   // ⌘J with words selected asks about them; with none, the workspace's ⌘J puts the cursor in the bar (the page).
   const pluginsFor = () => mode === "bench" ? [benchPlugin(), cardsPlugin({ forms: false }), stampsPlugin()]
     : readOnly ? [studyPlugin(), marksPlugin(() => latest.current.onMark), editingRaw, cardsPlugin({ forms: false }), stampsPlugin()] : [studyPlugin(), marksPlugin(() => latest.current.onMark), editingRaw, cardsPlugin({ forms: true }), stampsPlugin(), rules, keymap({ "Mod-j": () => askSelected("ask") }), keys, keymap(baseKeymap), history(), dropCursor({ color: "var(--alf)" }), trailing,
-      tasksPlugin(() => ({ ...context(), put: (ref, words) => latest.current.tasks?.put(ref, words) })), suggestPlugin(hooks), askedPlugin(() => latest.current.answer ?? null)];
+      tasksPlugin(context), suggestPlugin(hooks), askedPlugin(() => latest.current.answer ?? null)];
   const stateFor = (parsed: ParsedPage) => EditorState.create({
     doc: blocksToDoc(parsed.blocks.map((source) => source.block), blanksBefore(parsed)), plugins: pluginsFor(),
   });
@@ -631,7 +662,7 @@ export function NoteEditor({ detail, readOnly, mode = "page", arranging = false,
       editable: () => editable,
       attributes: { class: "nt-doc", spellcheck: "false", "aria-label": t("notes.body") },
       nodeViews: {
-        item: (node, v, getPos) => new ItemView(node, v, getPos, editable),
+        item: (node, v, getPos, decorations) => new ItemView(node, v, getPos, editable, decorations, (ref, words) => latest.current.tasks?.put(ref, words)),
         callout: (node, v, getPos) => new CalloutView(node, v, getPos, editable),
         wiki: (node, v, getPos) => embedView(node, context(), v, getPos),
         atom: (node, v, getPos, decorations) => embedView(node, context(), v, getPos, decorations),

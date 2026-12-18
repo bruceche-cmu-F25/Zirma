@@ -187,30 +187,30 @@ export function eachTask(doc: PmNode, context: { library: string; page: string }
   });
 }
 
-/** At the end of each to-do: "to todos", or "on your todos" once it is there. */
-export function tasksPlugin(context: () => PageContext & { put(ref: string, words: string): void }): Plugin {
+/** What a to-do's row offers (ItemView draws it beside the words, not in them, so the words wrap before it and it never
+ * takes a line of its own): put it on the todo list, or say it is there. Flat, so an unchanged to-do keeps an equal
+ * decoration and its row is not drawn again at every keystroke. */
+export interface TaskMark { taskRef: string; taskWords: string; taskThere: boolean }
+
+/** The to-do a row is, from its decorations (tasksPlugin), if it has words to put on the list. */
+export function taskOf(decorations: readonly Decoration[]): TaskMark | undefined {
+  const spec = decorations.find((decoration) => typeof decoration.spec.taskRef === "string")?.spec as TaskMark | undefined;
+  return spec && { taskRef: spec.taskRef, taskWords: spec.taskWords, taskThere: spec.taskThere };
+}
+
+/** Marks each to-do with its todo `ref` and whether it is on the list already; the item's row shows "to todos" or
+ * "on your todos" from it (ItemView). */
+export function tasksPlugin(context: () => PageContext): Plugin {
   return new Plugin<ReadonlySet<string>>({
     key: tasksKey,
     state: { init: () => new Set<string>(), apply: (tr, value) => (tr.getMeta(tasksKey) as ReadonlySet<string> | undefined) ?? value },
     props: {
       decorations(state) {
         const listed = tasksKey.getState(state) ?? new Set<string>();
-        const now = context();
         const marks: Decoration[] = [];
-        eachTask(state.doc, now, (ref, words, offset, node) => {
-          const there = listed.has(ref);
-          marks.push(Decoration.widget(offset + node.nodeSize - 1, () => {
-            const el = document.createElement(there ? "span" : "button");
-            el.className = there ? "nt-in-todo" : "nt-to-todo";
-            el.contentEditable = "false";
-            el.textContent = there ? t("notes.inTodo") : t("notes.toTodo");
-            if (!there) {
-              (el as HTMLButtonElement).type = "button";
-              el.addEventListener("mousedown", (event) => event.preventDefault());
-              el.addEventListener("click", () => context().put(ref, words));
-            }
-            return el;
-          }, { side: 1, key: `${ref}|${there}`, ignoreSelection: true, stopEvent: () => true }));
+        eachTask(state.doc, context(), (ref, words, offset, node) => {
+          const mark: TaskMark = { taskRef: ref, taskWords: words, taskThere: listed.has(ref) };
+          marks.push(Decoration.node(offset, offset + node.nodeSize, {}, mark));
         });
         return DecorationSet.create(state.doc, marks);
       },
