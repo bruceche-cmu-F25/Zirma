@@ -87,13 +87,36 @@ input.lk-pick.lk-new { width: 150px; color: var(--ink); outline: none; box-shado
 .lk-title-form input { min-width: 0; width: 100%; height: 36px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--wash); color: var(--ink); font-size: 1rem; }
 .lk-title-form input:focus { outline: 2px solid var(--alf); outline-offset: 1px; }
 .lk-title-form .lk-btn:disabled { opacity: .5; }
-.lk-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .lk-btn, a.lk-btn.text-link { min-height: 30px; display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; border-radius: 999px; box-shadow: inset 0 0 0 1px var(--line); color: var(--copy); font-size: .8125rem; white-space: nowrap; text-decoration: none; }
 @media (hover: hover) { .lk-btn:hover { color: var(--ink); } }
 .lk-btn.solid, a.lk-btn.solid.text-link { background: var(--alf-solid); color: var(--on-alf); box-shadow: none; }
 .lk-btn[aria-pressed="true"] { background: var(--wash); color: var(--ink); }
 .lk-btn.quiet { box-shadow: none; color: var(--muted); }
 .lk-btn.danger { background: var(--now); color: #fff; box-shadow: none; }
+/* The open card's actions: open it or copy its address; then, quiet at the far end, whether it was read, where it goes,
+   and a menu with the rest (the title, delete in red). The menu opens upward, as the row is the card's last. */
+.lk-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 4px; }
+.lk-end { margin-inline-start: auto; display: inline-flex; align-items: center; gap: 2px; min-width: 0; }
+.lk-acts .lk-pick { box-shadow: none; padding: 0 8px; color: var(--copy); }
+@media (hover: hover) { .lk-acts .lk-pick:hover { background: var(--wash); color: var(--ink); } }
+.lk-dot { width: 7px; height: 7px; flex: none; border-radius: 50%; background: var(--line); }
+.lk-dot[data-s="unread"] { background: var(--alf); }
+.lk-dot[data-s="todo"] { background: var(--warm); }
+.lk-copy[data-done="copied"] { color: var(--ok); }
+.lk-acts .lk-more-wrap .lt-menu { top: auto; bottom: calc(100% + 4px); }
+/* Every control in the row answers a press at once: it gives a little and darkens while held, and ⋯ stays lit while
+   its menu is open. */
+.lk-acts :is(.lk-btn, .lk-pick, .lk-icon-btn) { transition: transform 120ms var(--ease), background-color 120ms var(--ease), filter 120ms var(--ease); }
+.lk-acts :is(.lk-btn, .lk-pick, .lk-icon-btn):active:not(:disabled) { transform: scale(.95); }
+.lk-acts :is(.lk-pick, .lk-icon-btn):active:not(:disabled), .lk-acts .lk-icon-btn[aria-expanded="true"] { background: var(--wash); color: var(--ink); }
+.lk-acts .lk-btn.solid:active { filter: brightness(.9); }
+.lk-acts .lt-menu button:active { background: var(--wash); color: var(--ink); }
+.lk-acts .lt-menu button.danger:active { background: color-mix(in oklab, var(--now) 12%, transparent); color: var(--now); }
+@media (prefers-reduced-motion: reduce) { .lk-acts :is(.lk-btn, .lk-pick, .lk-icon-btn):active { transform: none; } }
+/* A narrow card (a phone) lines its actions up with its text, at the left edge. The card measures itself, since it may
+   open over the page, outside the page's own container. */
+.lk-card { container: lk-card / inline-size; }
+@container lk-card (max-width: 480px) { .lk-more { padding-left: 12px; } }
 .lk-delete-dialog { margin: auto; width: min(340px, 90vw); padding: 20px; color: var(--ink); background: var(--raise); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); }
 .lk-delete-dialog::backdrop { background: var(--scrim); backdrop-filter: blur(6px); }
 .lk-delete-dialog h3 { font-size: 1rem; overflow-wrap: anywhere; }
@@ -103,7 +126,8 @@ input.lk-pick.lk-new { width: 150px; color: var(--ink); outline: none; box-shado
   .lk-save .add-go { min-height: 44px; }
   .lk-card-delete, .lk-delete-dialog .lk-btn { min-width: 44px; min-height: 44px; }
   .lk-card:not([data-open]) .lk-foot { padding-inline-end: 40px; }
-  .lk-title-form :is(input, button), .lk-acts .lk-btn, .lk-hint .lk-btn { min-height: 44px; }
+  .lk-title-form :is(input, button), .lk-acts .lk-btn, .lk-acts a.lk-btn.text-link, .lk-hint .lk-btn { min-height: 44px; }
+  .lk-acts .lk-pick { height: 44px; }
 }
 /* A single video sits alongside its title. */
 .lk-card[data-video] .lk-cover { position: relative; width: clamp(76px, 30%, 150px); height: auto; aspect-ratio: 16 / 9; align-self: flex-start; overflow: hidden; border-radius: 8px; }

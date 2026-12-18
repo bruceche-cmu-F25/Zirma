@@ -1,5 +1,5 @@
 /** One saved link, open: what the page says of itself, and what can be done with it. */
-import { useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import type { Area } from "@zirma/protocol";
 import type { Clip, ClipState, LinkOp, Topic } from "@zirma/module-links/types";
 import { classify } from "@zirma/module-links/url";
@@ -11,10 +11,13 @@ import { SiteIcon, linkFileUrl } from "./linkControls.tsx";
 import { LinkDeleteDialog, onDeleteKey } from "./LinkDeleteDialog.tsx";
 import { OutLink } from "../../markdown/Linked.tsx";
 import { Icon } from "../../shell/icons.tsx";
+import { copyText, useCopyFeedback } from "../../shell/CopyButton.tsx";
 import { when } from "../../shell/Nav.tsx";
 import { useRun } from "../../shell/useRun.ts";
 import { platformName, WHY, STATES, GLYPH, cardTitle } from "./model.tsx";
 import { TopicPick } from "./TopicPick.tsx";
+import { Menu } from "./LinksTree.tsx";
+import { Select } from "../../shell/Select.tsx";
 
 export function Card({ clip, topics, areas, open, fresh, onOpen, onError }: {
   clip: Clip; topics: Topic[]; areas: Area[]; open: boolean; fresh: boolean; onOpen(): void; onError(problem: unknown): void;
@@ -23,6 +26,10 @@ export function Card({ clip, topics, areas, open, fresh, onOpen, onError }: {
   const [confirming, setConfirming] = useState(false);
   const [failedCover, setFailedCover] = useState<string>();
   const [titleDraft, setTitleDraft] = useState<string | null>(null);
+  const [copied, setCopied] = useCopyFeedback();
+  const [menu, setMenu] = useState(false);
+  const closeMenu = useCallback(() => setMenu(false), []);
+  const copyLabel = copied === "copied" ? t("conv.copied") : copied === "manual" ? t("conv.copyManually") : t("links.copy");
   const mainButton = useRef<HTMLButtonElement>(null);
   const coverUrl = linkFileUrl(clip.cover);
   const topic = topics.find((candidate) => candidate.id === clip.topicId);
@@ -66,8 +73,9 @@ export function Card({ clip, topics, areas, open, fresh, onOpen, onError }: {
           </span>
           {clip.note && <span className="lk-note">{clip.note}</span>}
           <span className="lk-foot">
-            {topic && <span className="tag">{topic.name}</span>}
-            <span className="lk-state" data-s={clip.state}><i />{stateName(clip.state)}</span>
+            {/* Open, the card's controls show its category and whether it was read: the foot does not say them twice. */}
+            {!open && topic && <span className="tag">{topic.name}</span>}
+            {!open && <span className="lk-state" data-s={clip.state}><i />{stateName(clip.state)}</span>}
             {looking && <span className="lk-looking"><span className="pulse" />{t("links.looking")}</span>}
             {clip.byZirma && <span className="by">{t("links.byZirma")}</span>}
           </span>
@@ -97,14 +105,28 @@ export function Card({ clip, topics, areas, open, fresh, onOpen, onError }: {
           )}
           <div className="lk-acts">
             <OutLink className="lk-btn solid" href={clip.url}>{t("links.open")} ↗</OutLink>
-            {STATES.map((state) => (
-              <button type="button" key={state} className="lk-btn" aria-pressed={clip.state === state} disabled={busy} onClick={() => update({ state })}>{stateName(state)}</button>
-            ))}
-            <TopicPick topics={topics} areas={areas} value={clip.topicId ?? ""} disabled={busy} label={t("links.topic.of", { title })} onPick={update} />
-            {titleDraft === null && <button type="button" className="lk-btn quiet" disabled={busy} onClick={editTitle}>{t(untitled ? "links.title.add" : "links.title.edit")}</button>}
-            {!untitled && clip.fetch === "failed" && <button type="button" className="lk-btn quiet" disabled={busy} onClick={() => run("link.refetch", { id: clip.id })}>{t("links.preview.retry")}</button>}
-            <span className="grow" />
-            <button type="button" className="lk-btn quiet" disabled={busy} onClick={() => setConfirming(true)}>{t("links.remove")}</button>
+            <button type="button" className="lk-icon-btn lk-copy" data-done={copied ?? undefined} aria-label={copyLabel} title={copyLabel}
+              onClick={() => void copyText(clip.url).then(setCopied)}>
+              <Icon name={copied === "copied" ? "check" : "copy"} />
+              <span className="sr-only" role="status">{copied ? copyLabel : ""}</span>
+            </button>
+            <span className="lk-end">
+              <Select className="lk-pick" value={clip.state} disabled={busy} label={t("links.state.of")}
+                icon={<i className="lk-dot" data-s={clip.state} />}
+                options={STATES.map((state) => ({ value: state, label: stateName(state) }))} onChange={(state) => update({ state })} />
+              <TopicPick topics={topics} areas={areas} value={clip.topicId ?? ""} disabled={busy} label={t("links.topic.of", { title })} onPick={update} />
+              <span className="lk-more-wrap">
+                <button type="button" className="lk-icon-btn" aria-label={t("links.more")} title={t("links.more")} aria-expanded={menu} disabled={busy}
+                  // While the menu is open a press here only closes it: the menu's own click-away must not close it first
+                  // for this click to open it again.
+                  onMouseDown={(event) => { if (menu) event.stopPropagation(); }} onClick={() => setMenu(!menu)}><Icon name="more" /></button>
+                {menu && <Menu onClose={closeMenu}>
+                  {titleDraft === null && <button type="button" role="menuitem" onClick={() => { closeMenu(); editTitle(); }}>{t(untitled ? "links.title.add" : "links.title.edit")}</button>}
+                  {!untitled && clip.fetch === "failed" && <button type="button" role="menuitem" onClick={() => { closeMenu(); void run("link.refetch", { id: clip.id }); }}>{t("links.preview.retry")}</button>}
+                  <button type="button" role="menuitem" className="danger" onClick={() => { closeMenu(); setConfirming(true); }}>{t("links.remove")}</button>
+                </Menu>}
+              </span>
+            </span>
           </div>
         </div>
       )}

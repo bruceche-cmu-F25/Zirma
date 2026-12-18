@@ -55,7 +55,11 @@ export function Links({ snapshot, fresh, areas, focus, onFocused, side }: { snap
   const place = useLinkPlace(tree, names);
   const { node, view } = place;
   const filter = useLinkFilter();
-  const field = useLinkField({ tree, node, items, pathOf: (item: Item) => names.pathText(item.topicId), op });
+  const autoOn = !!snapshot?.autoFile?.enabled;
+  // Where a link just kept went, said once: it may not be in the list open now.
+  const field = useLinkField({ tree, items, pathOf: (item: Item) => names.pathText(item.topicId), op, onSaved: (where) => sayText(t("links.kept", {
+    where: "topic" in where ? where.topic : where.topicId ? names.pathText(where.topicId) : autoOn ? t("links.topic.auto") : t("links.tree.none"),
+  })) });
   const { searching, matches } = field;
   const autoFile = useAutoFile(snapshot?.autoFile, setError, sayText);
 
@@ -99,7 +103,7 @@ export function Links({ snapshot, fresh, areas, focus, onFocused, side }: { snap
   return (
     <section className="links" ref={page} aria-label={t("page.links")} data-narrow={narrow || undefined} data-tree={showTree || undefined}>
       <div className="lk-scroll">
-        <SaveField field={field} input={input} topics={topics} areas={areas} busy={op.busy} />
+        <SaveField field={field} input={input} topics={topics} areas={areas} busy={op.busy} auto={autoOn} />
         {error && <p className="problem small" role="alert">{error}</p>}
         {!searching && <Places places={places.filter((one) => !one.unpinned)} folders={folders} focus={focus} onFocused={onFocused} onError={setError} />}
 

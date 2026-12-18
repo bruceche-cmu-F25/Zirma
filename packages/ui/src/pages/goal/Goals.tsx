@@ -16,7 +16,7 @@
  *
  * A thing is a folder of the notes and every page in it is the user's. Nothing here asks a model for anything; the
  * bar under the page does (page.tsx `ask`), and a folder's page is handed it as a page of the notes is. */
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import { createPortal, flushSync } from "react-dom";
 import type { Conversation, CoreEvent, Proposal, Run } from "@zirma/protocol";
 import { GOAL_HUES, GOAL_STATES, type GoalDetail, type GoalHue, type GoalOp, type GoalRecent, type GoalShelfLine, type GoalsSnapshot, type GoalState, type GoalSummary, type GoalTemplates } from "@zirma/module-goals/types";
@@ -102,23 +102,19 @@ export function Goals({ snapshot, notes, things, modules, areas, item, go, side,
   const where = thingPlace(item);
   /** A phone has no desk (workbench.md §16.9): a folder there is its pages and its cover, one at a time. */
   const phone = useMedia(PHONE);
-  /** Folders made here a moment ago: each counts as there until the list from the home node has it. */
-  const made = useRef(new Map<string, number>());
   /** What each closed folder says of when it was last worked in, as last read: kept while a folder is open, so that
    * the folders are whole the moment it is left. */
   const [lines, setLines] = useState<Record<string, GoalShelfLine>>({});
   const world = useMemo<WidgetWorld>(() => ({ pages: notes?.pages ?? [], modules, areas, open: (id) => go("note.list", id) }), [notes?.pages, modules, areas, go]);
   const listed = where.goal ? goals.find((goal) => goal.id === where.goal) : undefined;
-  const there = !!where.goal && (!!listed || !snapshot || Date.now() - (made.current.get(where.goal) ?? 0) < 5000);
-  // An address that names a thing no longer there shows the folders, so it becomes the folders' own address: by the
-  // address the whole window is theirs (page.tsx `whole`).
-  const gone = !!where.goal && !there;
-  useEffect(() => { if (gone) go(PAGE); }, [gone, go]);
+  // An address that names a thing opens its folder even while the list here does not have it: the list catches up a
+  // moment after a folder is made or brought back, here or elsewhere. The folder reads the thing itself, and only a
+  // thing the home node no longer has turns the address into the folders' own (Folder).
   return (
     <WidgetWorldContext value={world}>
-      {there && where.goal
+      {where.goal
         ? <Folder key={where.goal} id={where.goal} where={where} listed={listed} notes={notes} things={things} templates={snapshot?.templates} side={side} bar={bar} go={go} phone={phone} talk={talk} conversations={conversations} {...forNotes} />
-        : <Shelf goals={goals} templates={snapshot?.templates} notes={notes} covers={things.covers} lines={lines} onLines={setLines} fresh={where.fresh} go={go} side={phone ? null : side} onMade={(id) => made.current.set(id, Date.now())} />}
+        : <Shelf goals={goals} templates={snapshot?.templates} notes={notes} covers={things.covers} lines={lines} onLines={setLines} fresh={where.fresh} go={go} side={phone ? null : side} />}
     </WidgetWorldContext>
   );
 }
@@ -215,14 +211,14 @@ function FolderCard({ goal, line, pages, nth, sort, onOpen }: { goal: GoalSummar
 /** The folders have been in view since the app was opened: their papers settle in the first time only. */
 let seen = false;
 
-function Shelf({ goals, templates, notes, covers, lines, onLines, fresh, go, side, onMade }: {
+function Shelf({ goals, templates, notes, covers, lines, onLines, fresh, go, side }: {
   goals: readonly GoalSummary[]; templates: GoalTemplates | undefined; notes: NotesSnapshot | undefined;
   /** The things' workbenches, which are pages of the notes but are not counted among a folder's pages. */
   covers: ReadonlySet<string>;
   lines: Readonly<Record<string, GoalShelfLine>>; onLines(lines: Record<string, GoalShelfLine>): void;
   /** The card for a new folder is open. */
   fresh: boolean;
-  go(page: string, item?: string): void; onMade(id: string): void;
+  go(page: string, item?: string): void;
   /** Where the goals' sidebar is drawn; none on a phone. */
   side: HTMLElement | null;
 }) {
@@ -308,7 +304,7 @@ function Shelf({ goals, templates, notes, covers, lines, onLines, fresh, go, sid
           </div>
         </div>
       </div>
-      {fresh && <NewCard templates={templates} name={named} onTemplates={() => { go(PAGE); setTpls(true); }} onClose={() => go(PAGE)} onMade={(id) => { onMade(id); open(id); }} />}
+      {fresh && <NewCard templates={templates} name={named} onTemplates={() => { go(PAGE); setTpls(true); }} onClose={() => go(PAGE)} onMade={open} />}
       {tpls && <TemplatesCard templates={templates} onClose={() => setTpls(false)} />}
       {side && createPortal(
         <ShelfSide goals={inOrder} pages={notes?.pages ?? []} covers={covers} recent={recent} onThing={open} onPage={openPage}
@@ -390,7 +386,8 @@ function NewCard({ templates, name: given, onTemplates, onClose, onMade }: {
 
 function Folder({ id, where, listed, notes, things, templates, side, bar, go, phone, talk, conversations, ...forNotes }: {
   id: string; where: ThingPlace;
-  /** The thing as the home node lists it; undefined for the moment after it was made here. */
+  /** The thing as the home node lists it; undefined until the list here has it (a moment after it is made or brought
+   * back, here or elsewhere), or once it is gone. */
   listed: GoalSummary | undefined;
   notes: NotesSnapshot | undefined; things: ThingPages; templates: GoalTemplates | undefined;
   side: HTMLElement | null; bar: PageBar | null; go(page: string, item?: string): void;
@@ -416,7 +413,7 @@ function Folder({ id, where, listed, notes, things, templates, side, bar, go, ph
     api.query<GoalDetail & { error?: string }>("goal.detail", { id }).then((found) => {
       if (!alive) return;
       setReadFailed(null);
-      // Gone (deleted elsewhere): back to the folders, which no longer have it.
+      // Gone (deleted elsewhere, or never there): back to the folders, which do not have it.
       if (found.error) { setDetail(null); go(PAGE); } else setDetail(found);
     }, (error: unknown) => { if (alive) setReadFailed(error); });
     return () => { alive = false; };

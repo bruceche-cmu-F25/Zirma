@@ -70,7 +70,8 @@ for (const locale of ["en", "zh"]) {
     // The only article is deleted while the list is narrowed to articles: the chip stays, so it can be taken off.
     await filters.getByRole("button", { name: w.article }).click();
     await tile("Sample article").click();
-    await opened.locator(".lk-acts").getByRole("button", { name: w.del, exact: true }).click();
+    await opened.locator(".lk-more-wrap > button").click();
+    await opened.locator(".lk-acts").getByRole("menuitem", { name: w.del, exact: true }).click();
     await confirm.getByRole("button", { name: w.cancel }).click();
     await opened.locator(".lk-main").press("Backspace");
     await confirm.getByRole("button", { name: w.del, exact: true }).click();
@@ -80,13 +81,15 @@ for (const locale of ["en", "zh"]) {
 
     // The same for a state: the last link to do is marked otherwise while the list shows only those.
     await tile("First video").click();
-    await opened.locator(".lk-acts").getByRole("button", { name: w.todo, exact: true }).click();
+    await opened.locator(".lk-acts .lk-pick").first().click();
+    await page.getByRole("option", { name: w.todo, exact: true }).click();
     await page.keyboard.press("Escape");
     await opened.waitFor({ state: "detached" });
     await filters.getByRole("button", { name: w.todo, exact: true }).click();
     assert.equal(await list.locator(".lg-tile").count(), 1);
     await tile("First video").click();
-    await opened.locator(".lk-acts").getByRole("button", { name: w.later, exact: true }).click();
+    await opened.locator(".lk-acts .lk-pick").first().click();
+    await page.getByRole("option", { name: w.later, exact: true }).click();
     await page.keyboard.press("Escape");
     await list.getByText(w.empty, { exact: true }).waitFor();
     await filters.getByRole("button", { name: w.todo, exact: true }).click();

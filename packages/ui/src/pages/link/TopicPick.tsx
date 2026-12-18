@@ -31,22 +31,23 @@ export function TopicPick({ topics, areas, value, disabled, label, onPick }: {
 
 /** The menu's value for 「new topic」: no topic id has this shape. */
 const NEW_TOPIC = "+";
-function topicChoices(topics: Topic[], areaName: (id: string | undefined) => string | undefined) {
+function topicChoices(topics: Topic[], areaName: (id: string | undefined) => string | undefined, none = t("links.topic.none")) {
   const tree = topicTree(topics);
   const path = (topic: Topic) => {
     const chain = topicChain(tree, topic.id);
     return [areaName(chain[0]?.area), ...chain.map((step) => step.name)].filter(Boolean).join(" › ");
   };
   return [
-    { value: "", label: t("links.topic.none") },
+    { value: "", label: none },
     ...topics.map((topic) => ({ value: topic.id, label: path(topic) })).sort((a, b) => a.label.localeCompare(b.label)),
     { value: NEW_TOPIC, label: t("links.topic.new") },
   ];
 }
 
-/** The topic a new link goes under, as a pill in the add bar: none, one of the user's, or a new one named there. */
-export function TopicPill({ topics, areas, pick, onPick }: {
-  topics: Topic[]; areas: Area[]; pick: { topicId: string } | { topic: string }; onPick(choice: { topicId: string } | { topic: string }): void;
+/** The topic a new link goes under, as a pill in the add bar: none, one of the user's, or a new one named there. With
+ * auto-file on (`auto`), none says so: Zirma will file it. */
+export function TopicPill({ topics, areas, pick, auto, onPick }: {
+  topics: Topic[]; areas: Area[]; pick: { topicId: string } | { topic: string }; auto: boolean; onPick(choice: { topicId: string } | { topic: string }): void;
 }) {
   const [naming, setNaming] = useState(false);
   const [name, setName] = useState("");
@@ -60,13 +61,14 @@ export function TopicPill({ topics, areas, pick, onPick }: {
   }
   const chosen = "topicId" in pick ? topics.find((topic) => topic.id === pick.topicId) : undefined;
   const k = chosen ? areas.find((area) => area.id === chosen.area)?.k : "zirma";
-  const text = "topic" in pick ? `${pick.topic} · ${t("links.topic.isNew")}` : chosen?.name ?? t("links.topic.none");
+  const none = auto ? t("links.topic.auto") : t("links.topic.none");
+  const text = "topic" in pick ? `${pick.topic} · ${t("links.topic.isNew")}` : chosen?.name ?? none;
   const areaName = (id: string | undefined) => areas.find((area) => area.id === id)?.name;
   return (
     <Pill icon="tag" text={text} set={"topic" in pick || !!chosen} k={k} label={t("links.topic.pick")} onClear={() => onPick({ topicId: "" })}>
       <Select cover value={"topicId" in pick ? pick.topicId : ""} label={t("links.topic.pick")}
         onChange={(next) => { if (next === NEW_TOPIC) setNaming(true); else onPick({ topicId: next }); }}
-        options={topicChoices(topics, areaName)} />
+        options={topicChoices(topics, areaName, none)} />
     </Pill>
   );
 }
