@@ -436,7 +436,8 @@ dialog.nt-pdf-full::backdrop { background: var(--wash); }
 .nt-video > .nt-forms { position: absolute; top: 8px; right: 8px; padding: 2px; border-radius: 8px; background: var(--raise); box-shadow: 0 0 0 1px var(--line-soft), 0 4px 12px oklch(0 0 0 / .12); }
 @media (pointer: coarse) { .nt-forms button { height: 30px; padding: 0 9px; font-size: .8125rem; } }
 .nt-wiki.nt-missing { color: var(--copy); border-bottom: 1px dashed var(--line); }
-.nt-to-todo, .nt-in-todo { margin-left: 8px; padding: 0 6px; border-radius: 5px; font-size: .75rem; line-height: 18px; vertical-align: 1px; white-space: nowrap; user-select: none; }
+/* A to-do's "to todos" / "on your todos": the row's last piece, beside its words and level with their first line. */
+.nt-to-todo, .nt-in-todo { flex: none; margin-top: calc(.825rem - 9px); padding: 0 6px; border-radius: 5px; font-size: .75rem; line-height: 18px; white-space: nowrap; user-select: none; }
 .nt-to-todo { color: var(--muted); box-shadow: inset 0 0 0 1px var(--line); opacity: 0; transition: opacity 120ms; cursor: pointer; }
 .nt-item:hover .nt-to-todo, .nt-to-todo:focus-visible { opacity: 1; }
 @media (hover: none) { .nt-to-todo { opacity: .7; } }
