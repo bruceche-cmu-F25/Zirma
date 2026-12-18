@@ -2,19 +2,10 @@
  * were written for Sunday 2026-11-22 or Monday 2026-11-23 (周四 = 11-26, 周五 = 11-27). Lines starting "note:" are observations, not
  * failures. */
 import { BASE_SEED, type Result, type Scenario, type Seed } from "./harness.ts";
+import { adds, day, done, hour, noAsk, noChanges, plus, says } from "./checks.ts";
 
-const plus = (days: number) => { const at = new Date(); at.setDate(at.getDate() + days); return `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, "0")}-${String(at.getDate()).padStart(2, "0")}`; };
 // Weekday names hold for a run on Sunday 2026-11-22 or Monday 2026-11-23; 明天 and 后天 follow the clock.
 const D = { tue: "2026-11-24", wed: "2026-11-25", thu: "2026-11-26", fri: "2026-11-27", nextMon: "2026-11-30", tomorrow: plus(1), dayAfter: plus(2) };
-const hour = (time?: string) => (time ? Number(time.slice(11, 13)) : NaN);
-const day = (time?: string) => time?.slice(0, 10);
-const noChanges = (r: Result) => [
-  ...(r.proposals.length ? [`unexpected proposal: ${r.proposals.map((p) => p.title).join("; ")}`] : []),
-  ...(r.todosAdded.length ? [`unexpected todo: ${r.todosAdded.map((t) => t.title).join("; ")}`] : []),
-];
-const noAsk = (r: Result) => (r.asks.length ? [`asked: ${r.asks.map((a) => a.question).join(" / ")}`] : []);
-const done = (r: Result) => (r.state !== "completed" ? [`run ${r.state}${r.error ? `: ${r.error.slice(0, 200)}` : ""}`] : []);
-const adds = (r: Result) => r.calendar.filter((c) => c.op === "calendar.add");
 const oneAdd = (r: Result, check: (c: Result["calendar"][number]) => string[]) => {
   const list = adds(r);
   if (list.length !== 1) return [`expected 1 calendar add, got ${list.length}${list.length ? `: ${list.map((c) => `${c.title} ${c.start ?? c.date}`).join("; ")}` : ""}`];
@@ -42,7 +33,6 @@ const noWebAsk = (r: Result) => (r.asks.length ? [`asked before opening: ${r.ask
 const cites = (r: Result) => (/https?:\/\/|\b[a-z0-9-]+\.(?:com|org|net|ai|io|dev|info|cn)\b/i.test(r.reply) ? [] : ["reply names no source"]);
 /** Looking back at earlier conversations (docs/design/memory.md 4.2): the ordinary seed, plus conversations held before. */
 const notUsed = (r: Result, tool: string) => (r.tools.some((call) => call.startsWith(tool)) ? [`used ${tool} when nothing asked for it (${r.tools.join(", ")})`] : []);
-const says = (r: Result, word: RegExp, what: string) => (word.test(r.reply) ? [] : [`reply misses ${what}: ${r.reply.replace(/\s+/g, " ").slice(0, 160)}`]);
 const PAST = {
   restaurant: { daysAgo: 6, turns: [["推荐一家适合请导师吃饭的餐厅", "可以去「松间小馆」，人均 180，安静，周末要提前两天订。"]] as Array<[string, string]> },
   passport: { daysAgo: 20, turns: [["我的护照 2027 年 3 月 14 日到期，到时候得续签", "好，知道了。到期前三个月开始办比较稳妥。"]] as Array<[string, string]> },
