@@ -1,13 +1,18 @@
 import { useEffect, useRef, useState } from "react";
 import type { Run } from "@zirma/protocol";
+import { useClient } from "../client.tsx";
 import { createFigure, drawFigurePose } from "../entity/tesseract.js";
 import { t } from "../i18n/index.ts";
 import { errorText } from "./receipts.ts";
 import { Icon } from "../shell/icons.tsx";
 import { openSettings } from "../shell/settingsTab.ts";
+import { useTell } from "../shell/Tell.tsx";
 
 /** A turn that fails in view shakes briefly. Reading an old turn paints the same crossed beams at rest. */
 export function RunFailure({ run }: { run: Run }) {
+  const api = useClient();
+  const tell = useTell();
+  const [standard, setStandard] = useState(false);
   const svg = useRef<SVGSVGElement>(null);
   const [expanded, setExpanded] = useState(false);
   const pending = useRef<string | null>(null);
@@ -57,6 +62,13 @@ export function RunFailure({ run }: { run: Run }) {
       ) : <p className="failure-title">{title}</p>}
       {outcome?.error === "engine_unavailable" && (
         <button type="button" className="failure-act" onClick={() => openSettings("models")}>{t("run.connectModel")}</button>
+      )}
+      {outcome?.error === "fast_unavailable" && !standard && (
+        <button type="button" className="failure-act" onClick={() => {
+          const toStandard = () => api.updateConversation(run.conversationId, { speed: null })
+            .then(() => setStandard(true), (error: unknown) => tell.failed(error, { retry: toStandard }));
+          toStandard();
+        }}>{t("run.standardSpeed")}</button>
       )}
     </div>
   );

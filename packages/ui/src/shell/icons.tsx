@@ -21,6 +21,12 @@ const PATHS = {
   // (entity/tesseract.js) is drawn on its own.
   zirma: "M9.5 3.4Q10 2.3 10.5 3.4Q11.6 8.4 16.6 9.5Q17.7 10 16.6 10.5Q11.6 11.6 10.5 16.6Q10 17.7 9.5 16.6Q8.4 11.6 3.4 10.5Q2.3 10 3.4 9.5Q8.4 8.4 9.5 3.4Z",
   chat: "M4 5.5h12v8H9l-3.5 3v-3H4z",
+  // Whether Zirma may read a web page on a goal's desk (workbench.md §16.17 5): an eye open, and one shut (its lid and
+  // lashes).
+  eye: "M2.5 10c2-3.6 4.6-5.4 7.5-5.4s5.5 1.8 7.5 5.4c-2 3.6-4.6 5.4-7.5 5.4S4.5 13.6 2.5 10zM10 12.3a2.3 2.3 0 1 0 0-4.6 2.3 2.3 0 0 0 0 4.6",
+  eyeShut: "M3 8.5c2 2.8 4.4 4.2 7 4.2s5-1.4 7-4.2M10 12.7v2.6M5.4 11.4l-1.4 2M14.6 11.4l1.4 2",
+  // Back into its tab (a conversation on a goal's desk): a sheet going up into the bar.
+  tuck: "M4 4.5h12M10 16V8M6.5 11.5 10 8l3.5 3.5",
   // Selected words in a note (notes-zirma.md 2.6): what they mean, and the same words in the other language.
   explain: "M10 17a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM8 8a2 2 0 1 1 3 1.7c-.7.4-1 .9-1 1.6M10 13.8v.2",
   translate: "M3 5h7M6.5 3.5V5M4.5 5c.6 2.4 2.2 4.2 4.5 5.2M8.5 5c-.6 2.4-2.2 4.2-4.5 5.2M10.5 17l3-7.5 3 7.5M11.6 14.6h3.8",
@@ -42,12 +48,17 @@ const PATHS = {
   star: "m10 2.8 2.2 4.5 5 .7-3.6 3.5.9 5L10 14.1l-4.5 2.4.9-5L2.8 8l5-.7z",
   search: "M9 15a6 6 0 1 0 0-12 6 6 0 0 0 0 12zM13.5 13.5 17 17",
   list: "M7.5 5.5h8.5M7.5 10h8.5M7.5 14.5h8.5M4 5.5h.45M4 10h.45M4 14.5h.45",
-  grid: "M4 4h5v5H4zM11 4h5v5h-5zM4 11h5v5H4zM11 11h5v5h-5z",
+  // The four squares are not drawn any more (the user, 2026-12-16): a view of cards is two cards side by side.
+  cards: "M5 4.5h3.5a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1zM11.5 4.5H15a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-3.5a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1z",
+  gauge: "M3.5 14.5a6.5 6.5 0 1 1 13 0M10 14.5l3.2-4.2",
   import: "M10 3.5v9M6.5 9 10 12.5 13.5 9M4 15.5h12",
   rail: "M3.5 4.5h13v11h-13zM8 4.5v11",
   wide: "M7 4H4v3M13 4h3v3M7 16H4v-3M13 16h3v-3",
   narrow: "M4 7h3V4M16 7h-3V4M4 13h3v3M16 13h-3v3",
   panel: "M3.5 4.5h13v11h-13zM12 4.5v11",
+  // A sheet on a desk (docs/design/workbench.md §16.5): to the other side, and up out of the middle to the row.
+  swap: "M4.5 7.5h11M12.5 4.5l3 3-3 3M15.5 12.5h-11M7.5 9.5l-3 3 3 3",
+  aside: "M4.5 4.5h11M10 16V8M6.5 11.5 10 8l3.5 3.5",
   down: "M5 8l5 5 5-5",
   up: "M5 12l5-5 5 5",
   archive: "M4 6h12M5 6v9h10V6M8 9h4",
@@ -67,6 +78,8 @@ const PATHS = {
   /** Pages brought into a question (notes-agent.md §3.5): a page with a plus. */
   pages: "M4.5 3.5h6L14 7v3.5M10.5 3.5V7H14M4.5 3.5v13H10M15 12.5v5M12.5 15h5",
   link: "M8.5 11.5a3 3 0 0 0 4.2 0l2-2a3 3 0 0 0-4.2-4.2l-.7.7M11.5 8.5a3 3 0 0 0-4.2 0l-2 2a3 3 0 0 0 4.2 4.2l.7-.7",
+  // A desk's small pieces (docs/design/workbench.md §16.5): a link kept at the top (a pin).
+  pin: "M7.5 3.5h5l-.6 4.6 2.6 3.2h-9l2.6-3.2zM10 11.3v5.2",
   model: "M6 6h8v8H6zM8.5 8.5h3v3h-3zM8 3.5V6M12 3.5V6M8 14v2.5M12 14v2.5M3.5 8H6M3.5 12H6M14 8h2.5M14 12h2.5",
   sliders: "M3 6.5h3m4 0h7M3 13.5h7m4 0h3M10 6.5a2 2 0 1 1-4 0 2 2 0 0 1 4 0zM14 13.5a2 2 0 1 1-4 0 2 2 0 0 1 4 0z",
   bulb: "M8 15h4M8.5 17.5h3M10 3a5 5 0 0 0-3 9c.6.5 1 1.1 1 1.8V14h4v-.2c0-.7.4-1.3 1-1.8A5 5 0 0 0 10 3",

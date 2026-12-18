@@ -1,6 +1,7 @@
 /** What the next words in the ask bar are about, when the user picked a thing on the page to say something about: a
  * mail to answer, a draft to change. The words then go to that thing, not to Zirma as a new question, so every
  * page has one place to write (shell/AskBar.tsx) and nothing on a page needs a field of its own. */
+import type { ReactNode } from "react";
 import type { ViewContext } from "@zirma/protocol";
 import type { PageTalks } from "./pageTalks.ts";
 import type { PageOffer } from "./pagePick.ts";
@@ -24,6 +25,29 @@ export interface About {
   sticky?: boolean;
 }
 
+/** Where a page wants the ask bar, and what it says there (a goal's desk, docs/design/workbench.md §16.17 5): the
+ * bar is the page's one, with its voice, its + and its send, only drawn elsewhere. */
+export interface AskPlace {
+  /** The place on the page the bar goes into (the foot of the sheet in use); none: under the page, as always. */
+  slot?: HTMLElement | null;
+  /** What the empty field says: what a question asked there is about (「问这一页…」). */
+  hint?: string;
+  /** Put after the field, before the bar's own buttons (a web page's eye). */
+  extra?: ReactNode;
+}
+
+/** A page that shows its conversations with Zirma itself (a goal's desk and overview, workbench.md §16.17 6, 7): a
+ * question from the bar goes where the page says, and its answer shows on the page, not in a card over the bar. */
+export interface TalkHold {
+  /** The conversation the next question goes on with; null: a new one. */
+  goesOn: string | null;
+  /** The question went to this conversation: the page puts it out. */
+  take(conversationId: string): void;
+  /** The conversation the page shows, if any: its turns are the page's to show (the card stays down for them unless
+   * one asks something or fails). */
+  holding: string | null;
+}
+
 /** The pages a conversation is about, as a run hears about them (ViewContext.scope). */
 export type Scope = NonNullable<ViewContext["scope"]>;
 
@@ -44,8 +68,9 @@ export interface PageLine {
    * rest, unless `conversation` says which: null starts a new one, an id goes on with that one. */
   ask(goal: string, picked: Picked, how?: { conversation?: string | null }): Promise<string>;
   /** The turns whose answers this page shows itself (under a note's selected words): the card over the bar stays down
-   * for them, unless one asks the user something or fails. */
-  show(runIds: readonly string[]): void;
+   * for them, unless one asks the user something or fails. `by` names the part of the page that says so, where a page
+   * has several that show answers (the two sheets of a desk): each part's turns stand until that part changes them. */
+  show(runIds: readonly string[], by?: string): void;
   /** Talks about some pages the user chose (规整, notes-study.md 5.2): a new conversation when `conversation` is null,
    * else that one; it opens in Zirma's panel. The scope goes with the first message and stays with the conversation.
    * Resolves with the conversation's id. */
@@ -79,4 +104,9 @@ export interface PageLine {
   /** Says these words to Zirma as if typed in the input and sent, from this page: a short ask picked on the page
    * (a material's square, notes-interaction.md §3.3). The answer comes where answers come; a failure is told. */
   say(text: string): void;
+  /** Puts the bar in a place of this page's, or says what it asks about there. Answers what takes it back: only this
+   * one, so a page drawn again does not lose a newer one's. */
+  placeAsk(place: AskPlace): () => void;
+  /** This page shows its conversations itself. Answers what takes it back: only this one. */
+  holdTalks(hold: TalkHold): () => void;
 }

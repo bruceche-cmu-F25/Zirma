@@ -1,0 +1,418 @@
+<!doctype html>
+<!--
+  Zirma: how a conversation looks and is used beside a page (2026-12-14), a sketch for docs/design/talk-views.md v0.3.
+  v0.2 (one sheet with the cube grid under all of it) he judged 「不好看」 and asked: 「或者你想想怎么做这个背景/底纹，
+  重新设计zirma的页内聊天交互和使用设计，还有美观ui的设计」. So three directions, each a whole look:
+    A 地面  where you read is plain; the cube grid lies only at the sheet's foot, fading row by row upward, and the ask
+           bar stands on it. Recommended, so it is drawn everywhere: beside a note, in use, on a desk, the Chats page,
+           the card over the bar, empty, narrow.
+    B 纸    the grid is a mat; the conversation is a sheet of paper lying on it, the grid showing round its edge.
+    C 成页  no bubbles, it reads like a page: each question a short bold line; the grid a letterhead at the top.
+  底纹 sets the four grounds side by side, v0.2's among them. 现在 is five real captures (made-up data).
+  A sketch: nothing is stored, no model is called. Chinese only. #<screen> picks the screen; ?light draws it light;
+  ?shot hides the bar.
+-->
+<html lang="zh-CN" data-scheme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zirma：对话的样子和用法（草图 v0.3）</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="tokens.css">
+<style>
+:root { --strip: 132px; --nav: 224px; --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Noto Sans CJK SC", sans-serif; }
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: .9375rem/1.6 var(--sans); overflow: hidden; -webkit-font-smoothing: antialiased; }
+button { font: inherit; color: inherit; cursor: pointer; border: 0; background: none; padding: 0; }
+svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.shot .bar { display: none; }
+.shot { --strip: 0px; }
+
+/* ── The app's frame ── */
+.app { height: calc(100vh - var(--strip)); display: grid; grid-template-columns: var(--nav) minmax(0, 1fr); grid-template-rows: 52px minmax(0, 1fr); grid-template-areas: "top top" "nav page"; }
+.top { grid-area: top; display: flex; align-items: center; gap: 10px; min-width: 0; background: var(--paper); border-bottom: 1px solid var(--line-soft); }
+.top-left { width: var(--nav); height: 100%; display: flex; align-items: center; gap: 10px; padding: 0 14px; border-right: 1px solid var(--line-soft); color: var(--muted); flex: none; }
+.modes { display: flex; gap: 2px; padding: 3px; border-radius: 9px; background: var(--wash); }
+.modes span { width: 28px; height: 24px; display: grid; place-items: center; border-radius: 7px; }
+.modes span[data-on] { background: var(--raise); color: var(--ink); }
+.modes svg { width: 15px; height: 15px; }
+.hist { display: flex; gap: 14px; padding-left: 18px; color: var(--muted); flex: none; }
+.hist svg { width: 16px; height: 16px; }
+.title { display: flex; align-items: center; gap: 8px; min-width: 0; font-weight: 650; font-size: 1.05rem; padding-left: 8px; white-space: nowrap; overflow: hidden; }
+.title > svg { color: var(--icon, var(--alf)); }
+.title .tab { display: inline-flex; align-items: center; gap: 7px; min-width: 0; }
+.title .tab svg { width: 16px; height: 16px; color: var(--muted); }
+.title .tab[data-off] { font-weight: 400; color: var(--copy); }
+.title .tab span { overflow: hidden; text-overflow: ellipsis; }
+.title .pipe { color: var(--line); margin: 0 4px; font-weight: 400; }
+.top .gear { margin-left: auto; padding-right: 18px; color: var(--muted); flex: none; }
+.nav { grid-area: nav; background: var(--paper); border-right: 1px solid var(--line-soft); padding: 14px 8px; font-size: .875rem; overflow: hidden; }
+.nav .back { display: flex; align-items: center; gap: 8px; font-weight: 650; padding: 4px 8px 10px; }
+.nav .back svg { width: 14px; height: 14px; }
+.nav .search { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 10px; border-radius: 8px; background: var(--wash); color: var(--muted); margin-bottom: 10px; }
+.nav .search svg { width: 14px; height: 14px; }
+.nav .label { color: var(--muted); font-size: .78rem; padding: 12px 8px 4px; }
+.nav .row { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 8px; border-radius: 8px; white-space: nowrap; overflow: hidden; }
+.nav .row svg { width: 15px; height: 15px; color: var(--muted); }
+.nav .row[data-k] svg { color: var(--k-solid); }
+.nav .row[data-on] { background: var(--wash); font-weight: 650; }
+.nav .row .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--alf); opacity: .75; flex: none; }
+.nav .row small { margin-left: auto; color: var(--muted); font-size: .75rem; }
+.page { grid-area: page; display: flex; min-width: 0; min-height: 0; background: var(--bg); position: relative; }
+.paper { flex: 1; min-width: 0; padding: 18px 44px; overflow: hidden; position: relative; }
+.paper .bar-row { display: flex; justify-content: flex-end; gap: 16px; color: var(--muted); font-size: .8rem; height: 24px; }
+.paper h1 { font-size: 1.85rem; margin: 30px 0 12px; letter-spacing: .01em; }
+.paper p, .paper li { margin: 0 0 4px; color: var(--copy); }
+.paper ul { padding-left: 1.3em; }
+.seam { width: 1px; flex: none; background: var(--line-soft); position: relative; }
+.seam::after { content: ""; position: absolute; left: -2px; top: 50%; width: 5px; height: 30px; margin-top: -15px; border-radius: 3px; background: var(--line); }
+
+/* ── The grid: Zirma's isometric lattice (triangles of 24, one side upright), the cubes it is made of drawn darker
+   (pointy-top hexagons in rows, each with the Y of its three faces) and the third line through each face faint.
+   A mask over a layer of the theme's line colour, so it follows light and dark. Where it lies is what differs. ── */
+:root { --floor-ink: color-mix(in oklab, var(--line), var(--muted) 18%); --mat-ink: color-mix(in oklab, var(--line-soft) 70%, transparent); --v2-ink: color-mix(in oklab, var(--line-soft) 55%, transparent); }
+[data-scheme="dark"] { --floor-ink: color-mix(in oklab, var(--line), var(--muted) 14%); --mat-ink: color-mix(in oklab, var(--line-soft) 85%, transparent); --v2-ink: color-mix(in oklab, var(--line-soft) 75%, transparent); }
+
+/* ── One conversation: the sheet ── */
+.talk { position: relative; isolation: isolate; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--bg); }
+.sheet { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; position: relative; }
+.talk::before { content: ""; position: absolute; z-index: -1; pointer-events: none; }
+/* A 地面: only at the foot, the rows fading upward; where you read is plain. */
+.talk[data-dir="a"]::before { left: 0; right: 0; bottom: 0; height: var(--floor, 210px); background: var(--floor-ink);
+  mask: var(--cubes) 50% 100% / 41.569px 72px repeat, linear-gradient(to top, #000 30%, rgb(0 0 0 / .4) 58%, rgb(0 0 0 / .1) 82%, transparent 100%); mask-composite: intersect; }
+/* B 纸: the grid is a mat, the conversation a sheet of paper on it. */
+.talk[data-dir="b"] { padding: 12px; }
+.talk[data-dir="b"]::before { inset: 0; background: var(--mat-ink); mask: var(--cubes) 0 0 / 41.569px 72px repeat; }
+.talk[data-dir="b"] > .sheet { border-radius: 14px; background: var(--raise); box-shadow: 0 0 0 1px var(--line-soft), 0 1px 2px rgb(0 0 0 / .05), 0 10px 30px rgb(0 0 0 / .08); overflow: hidden; }
+[data-scheme="dark"] .talk[data-dir="b"] > .sheet { box-shadow: 0 0 0 1px var(--line-soft), 0 1px 2px rgb(0 0 0 / .3), 0 12px 34px rgb(0 0 0 / .35); }
+/* C 成页: a letterhead at the top, fading down. */
+.talk[data-dir="c"]::before { left: 0; right: 0; top: 0; height: 170px; background: var(--floor-ink);
+  mask: var(--cubes) 50% 0 / 41.569px 72px repeat, linear-gradient(to bottom, rgb(0 0 0 / .75), rgb(0 0 0 / .3) 50%, transparent); mask-composite: intersect; }
+/* v0.2: the whole sheet, under the words too. */
+.talk[data-dir="v2"]::before { inset: 0; background: var(--v2-ink); mask: var(--cubes) 0 0 / 41.569px 72px repeat; }
+
+.head { flex: none; display: flex; align-items: flex-start; gap: 12px; padding: 16px 14px 4px 24px; position: relative; z-index: 2; }
+.name { flex: 1; min-width: 0; }
+.name b { display: flex; align-items: center; gap: 3px; font-weight: 650; font-size: .9375rem; line-height: 1.45; color: var(--ink); }
+.name b span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.name b svg { width: 14px; height: 14px; color: var(--muted); }
+.name b[data-on] svg { color: var(--ink); }
+.place { display: flex; align-items: center; gap: 5px; margin-top: 1px; color: var(--muted); font-size: .75rem; white-space: nowrap; overflow: hidden; }
+.place svg { width: 13px; height: 13px; color: var(--k-solid, var(--muted)); }
+.place i { font-style: normal; color: var(--alf); }
+.hacts { flex: none; display: flex; gap: 2px; margin-top: 2px; }
+.ib { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 8px; color: var(--muted); flex: none; }
+.ib svg { width: 16px; height: 16px; }
+.ib[data-on] { background: var(--wash); color: var(--ink); }
+
+.turns { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 12px; padding: 14px 24px 8px; mask-image: linear-gradient(to bottom, transparent, #000 16px); }
+.when { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: .6875rem; letter-spacing: .04em; font-variant-numeric: tabular-nums; margin: 0 0 2px; }
+.when::before, .when::after { content: ""; flex: 1; height: 1px; background: linear-gradient(to right, transparent, var(--line-soft)); }
+.when::after { background: linear-gradient(to left, transparent, var(--line-soft)); }
+.said { align-self: flex-end; max-width: 82%; padding: 8px 14px; border-radius: 18px 18px 6px 18px; background: var(--wash); color: var(--ink); line-height: 1.55; }
+.said + .reply { margin-top: 2px; }
+.reply + .said, .acts + .said, .receipt + .said { margin-top: 14px; }
+.reply { color: var(--copy); line-height: 1.7; }
+.reply b { color: var(--ink); font-weight: 600; }
+.reply ol { margin: 6px 0 8px; padding-left: 1.35em; }
+.reply li { margin: 3px 0; padding-left: .15em; }
+.reply li::marker { color: var(--muted); }
+.reply p { margin: 0 0 4px; }
+.receipt { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 8px 12px; border-radius: 10px; background: var(--alf-soft); color: var(--copy); font-size: .8125rem; }
+.receipt svg { width: 15px; height: 15px; color: var(--alf); }
+.receipt span { white-space: nowrap; }
+.receipt b { font-weight: 500; color: var(--ink); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.receipt .undo { margin-left: auto; padding-left: 8px; color: var(--muted); white-space: nowrap; }
+.acts { display: flex; align-items: center; gap: 2px; }
+.put { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 12px 0 9px; border-radius: 14px; box-shadow: inset 0 0 0 1px var(--line); color: var(--ink); font-size: .8125rem; margin-right: 6px; white-space: nowrap; }
+.put svg { width: 15px; height: 15px; color: var(--alf); }
+.put[data-on] { background: var(--alf-soft); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--alf) 50%, transparent); }
+.acts .ib { width: 28px; height: 28px; }
+.acts .ib svg { width: 15px; height: 15px; }
+/* C: no bubbles; your words a short bold line, a thin rule between one exchange and the next. */
+.q { color: var(--ink); font-weight: 600; line-height: 1.5; padding-left: 11px; border-left: 2px solid var(--line); }
+.q + .reply { margin-top: -2px; }
+.rule { border: 0; height: 1px; background: var(--line-soft); margin: 8px 0 6px; flex: none; }
+
+.foot { flex: none; position: relative; padding: 10px 16px 18px; }
+.ask { display: flex; align-items: center; gap: 10px; height: 50px; padding: 0 8px 0 15px; border-radius: 25px; background: var(--raise); color: var(--muted);
+  box-shadow: 0 0 0 1px var(--line-soft), 0 1px 2px rgb(0 0 0 / .05), 0 8px 26px rgb(0 0 0 / .09); }
+[data-scheme="dark"] .ask { background: var(--field); box-shadow: 0 0 0 1px var(--line-soft), 0 1px 2px rgb(0 0 0 / .3), 0 10px 30px rgb(0 0 0 / .35); }
+.ask .fig { width: 22px; height: 22px; color: var(--alf); stroke-width: 1.4; }
+.ask .hint { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ask .model { display: inline-flex; align-items: center; gap: 2px; height: 28px; padding: 0 7px; border-radius: 8px; color: var(--muted); font-size: .75rem; white-space: nowrap; }
+.ask .model svg { width: 12px; height: 12px; }
+.ask .model[data-on] { background: var(--wash); color: var(--ink); }
+.ask .model .short { display: none; }
+.ask > .ib { width: 30px; height: 30px; }
+.ask > .ib svg { width: 18px; height: 18px; }
+.ask .send { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--wash); color: var(--ink); flex: none; }
+.ask .send svg { width: 17px; height: 17px; }
+.beside { display: flex; flex: 1; min-width: 0; }
+.beside .talk { width: 44%; min-width: 360px; flex: none; }
+
+/* Pop-ups: the model chip's list, this page's conversations. */
+.pop { position: absolute; z-index: 3; border-radius: 12px; background: var(--raise); padding: 6px; font-size: .84rem; box-shadow: 0 0 0 1px var(--line-soft), 0 14px 36px rgb(0 0 0 / .18); }
+[data-scheme="dark"] .pop { box-shadow: 0 0 0 1px var(--line-soft), 0 14px 36px rgb(0 0 0 / .45); }
+.pop .lab { color: var(--muted); font-size: .72rem; padding: 6px 8px 3px; }
+.pop .it { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 8px; border-radius: 7px; white-space: nowrap; }
+.pop .it svg { width: 15px; height: 15px; color: var(--muted); }
+.pop .it[data-on] { background: var(--wash); }
+.pop .it small { margin-left: auto; color: var(--muted); font-size: .72rem; }
+.pop .it .tick { margin-left: auto; color: var(--alf); display: grid; }
+.pop .it .tick svg { color: var(--alf); }
+.pop hr { border: 0; height: 1px; background: var(--line-soft); margin: 4px 2px; }
+.pop .seg { display: flex; gap: 3px; padding: 2px 6px 6px; }
+.pop .seg span { flex: 1; text-align: center; height: 28px; line-height: 28px; border-radius: 7px; background: var(--wash); color: var(--muted); font-size: .8rem; }
+.pop .seg span[data-on] { background: var(--pick); color: var(--on-pick); }
+.switch { left: 14px; top: 62px; width: 290px; }
+.models { right: 64px; bottom: 74px; width: 268px; }
+
+/* The place a reply would land on the page, while 「放进这一页」 is pointed at. */
+.ghost { margin-top: 22px; padding: 10px 14px 12px; border-radius: 10px; border: 1.5px dashed color-mix(in oklab, var(--alf) 55%, transparent); background: color-mix(in oklab, var(--alf-soft) 70%, transparent); color: var(--muted); font-size: .875rem; line-height: 1.7; }
+.ghost small { display: block; color: var(--alf); font-size: .72rem; margin-bottom: 2px; }
+
+/* Empty: the floor stands higher, one line says what can be asked here. */
+.empty { margin: auto 0; padding-bottom: 30px; text-align: center; color: var(--muted); font-size: .875rem; }
+.empty b { display: block; color: var(--ink); font-size: 1rem; font-weight: 600; margin-bottom: 4px; }
+
+/* The Chats page: the same sheet, alone in the middle, at most 720 wide. */
+.whole { display: flex; flex: 1; min-width: 0; }
+.whole .talk { flex: 1; --floor: 230px; }
+.whole :is(.head, .turns, .foot) { padding-left: max(24px, calc((100% - 720px) / 2)); padding-right: max(24px, calc((100% - 720px) / 2)); }
+.whole .models { right: calc(max(24px, (100% - 720px) / 2) + 48px); }
+
+/* ── 一眼: the card over the bar ── */
+.today { flex: 1; display: flex; flex-direction: column; align-items: center; padding: 70px 24px 0; }
+.today .hello { width: min(560px, 100%); color: var(--muted); }
+.today .hello b { color: var(--ink); font-size: 1.25rem; display: block; margin-top: 4px; font-weight: 650; }
+.today .item { width: min(560px, 100%); display: flex; align-items: center; gap: 10px; margin-top: 18px; padding: 10px 0; border-top: 1px solid var(--line-soft); color: var(--copy); }
+.today .item i { width: 16px; height: 16px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--k-solid); }
+.over { position: absolute; left: 50%; bottom: 18px; width: min(640px, calc(100% - 48px)); transform: translateX(-50%); display: flex; flex-direction: column; gap: 10px; }
+.card { border-radius: 18px; background: var(--raise); box-shadow: 0 0 0 1px var(--line-soft), var(--shadow); padding: 14px 18px 12px; display: flex; flex-direction: column; gap: 10px; }
+.card .x { align-self: flex-end; margin: -6px -10px -36px 0; }
+.card .said { margin-right: 30px; }
+.card .open { align-self: flex-end; display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: .8125rem; padding: 3px 8px; border-radius: 7px; }
+.card .open svg { width: 14px; height: 14px; }
+.over .ask { box-shadow: 0 0 0 1px var(--line-soft), var(--shadow); }
+
+/* ── 窄: a 760-wide window, the sidebar folded away ── */
+.narrow-room { height: calc(100vh - var(--strip)); display: grid; place-items: center; background: color-mix(in oklab, var(--paper), #000 18%); padding: 18px; }
+.narrow-room .app { width: 760px; height: 100%; border-radius: 10px; overflow: hidden; box-shadow: 0 0 0 1px var(--line), 0 20px 60px rgb(0 0 0 / .35); grid-template-columns: 0 minmax(0, 1fr); }
+.narrow-room .nav { display: none; }
+.narrow-room .top-left { width: auto; border-right: 0; }
+.narrow-room .modes { display: none; }
+.narrow-room .hist { padding-left: 0; }
+.narrow-room .paper { padding: 14px 22px; }
+.narrow-room .beside .talk { width: 50%; min-width: 0; }
+.narrow-room .head { padding-left: 18px; }
+.narrow-room .turns { padding: 14px 18px 8px; }
+.narrow-room .foot { padding: 10px 12px 14px; }
+.narrow-room .ask { gap: 6px; padding-left: 12px; }
+.narrow-room .ask .model .long { display: none; }
+.narrow-room .ask .model .short { display: inline; }
+.narrow-room .put > span { display: none; }
+.narrow-room .put { padding: 0 9px; margin-right: 2px; }
+
+/* ── 底纹: the four grounds side by side ── */
+.grounds { height: calc(100vh - var(--strip)); display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; padding: 16px 20px; }
+.grounds section { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.grounds h3 { margin: 0; font-size: .9rem; white-space: nowrap; }
+.grounds h3 small { color: var(--muted); font-weight: 400; margin-left: 8px; font-size: .78rem; }
+.grounds .frame { flex: 1; min-height: 0; display: flex; border-radius: 10px; overflow: hidden; box-shadow: 0 0 0 1px var(--line-soft); }
+.grounds .frame .talk { flex: 1; --floor: 200px; }
+.grounds .head { padding-left: 18px; }
+.grounds .turns { padding: 12px 18px 8px; }
+.grounds .foot { padding: 10px 12px 14px; }
+.grounds .ask { gap: 6px; padding-left: 12px; }
+.grounds .ask .model .long { display: none; }
+.grounds .ask .model .short { display: inline; }
+.grounds .put > span { display: none; }
+.grounds .put { padding: 0 9px; margin-right: 2px; }
+.grounds section[data-pick] h3 { color: var(--alf); }
+
+/* ── 现在: the pictures ── */
+.now { height: calc(100vh - var(--strip)); overflow: auto; padding: 18px 22px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 18px; align-content: start; }
+.now figure { margin: 0; }
+.now img { width: 100%; display: block; border-radius: 8px; box-shadow: 0 0 0 1px var(--line-soft); }
+.now figcaption { font-size: .8125rem; color: var(--muted); margin-top: 6px; line-height: 1.5; }
+.now figcaption b { color: var(--ink); }
+.now .sum { align-self: center; font-size: .875rem; line-height: 1.7; }
+.now .sum b { display: block; font-size: 1rem; margin-bottom: 6px; }
+
+/* ── The bar under the sketch ── */
+.bar { height: var(--strip); border-top: 1px solid var(--line); background: var(--paper); padding: 10px 22px; display: flex; gap: 22px; }
+.bar nav { display: flex; flex-direction: column; gap: 5px; flex: none; }
+.bar nav div { display: flex; gap: 4px; }
+.bar nav button { height: 27px; padding: 0 11px; border-radius: 7px; background: var(--wash); font-size: .8125rem; white-space: nowrap; }
+.bar nav button[aria-pressed="true"] { background: var(--alf-solid); color: var(--on-alf); }
+.bar .say { min-height: 0; max-height: calc(var(--strip) - 20px); font-size: .8125rem; line-height: 1.65; color: var(--muted); overflow: auto; }
+.bar .say b { color: var(--ink); }
+</style>
+</head>
+<body>
+<div id="view"></div>
+<div class="bar">
+  <nav>
+    <div><button data-go="ground">底纹</button><button data-go="a">A 地面（建议）</button><button data-go="b">B 纸</button><button data-go="c">C 成页</button><button data-go="now">现在</button></div>
+    <div><button data-go="use">A 用起来</button><button data-go="desk">A 工作台</button><button data-go="whole">A 整页</button><button data-go="glance">A 一眼</button><button data-go="empty">A 空</button><button data-go="narrow">A 窄</button></div>
+    <div><button data-look="dark">深色</button><button data-look="light">浅色</button></div>
+  </nav>
+  <div class="say" id="say"></div>
+</div>
+<script>
+const I = {
+  back: '<path d="M15 6l-6 6 6 6"/>', fwd: '<path d="M9 6l6 6-6 6"/>', side: '<rect x="4" y="5" width="16" height="14" rx="2"/><path d="M9 5v14"/>',
+  layers: '<path d="M12 4l8 4-8 4-8-4z"/><path d="M4 12l8 4 8-4"/><path d="M4 16l8 4 8-4"/>', code: '<path d="M9 8l-4 4 4 4M15 8l4 4-4 4"/>',
+  goal: '<path d="M5 19l6-6M14 4l6 6-7 3-2-2z"/>', note: '<path d="M5 19h4l10-10-4-4L5 15z"/><path d="M13 7l4 4"/>', chat: '<path d="M5 6h14v9H10l-4 3v-3H5z"/>',
+  home: '<path d="M4 11l8-6 8 6v8h-5v-5h-6v5H4z"/>', gear: '<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/>',
+  search: '<circle cx="11" cy="11" r="6"/><path d="M20 20l-4-4"/>', page: '<path d="M7 4h7l4 4v12H7z"/><path d="M14 4v4h4"/>', clock: '<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>',
+  link: '<path d="M10 14a4 4 0 006 0l3-3a4 4 0 00-6-6l-1 1M14 10a4 4 0 00-6 0l-3 3a4 4 0 006 6l1-1"/>', plus: '<path d="M12 5v14M5 12h14"/>', mic: '<rect x="9" y="4" width="6" height="11" rx="3"/><path d="M6 11a6 6 0 0012 0M12 17v3"/>',
+  send: '<path d="M5 12h14M13 6l6 6-6 6"/>', more: '<circle cx="6" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="18" cy="12" r="1"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>',
+  save: '<path d="M7 4h7l4 4v12H7z"/><path d="M10 13h5M10 16h3"/>', copy: '<rect x="8" y="8" width="11" height="11" rx="2"/><path d="M5 15V6a1 1 0 011-1h9"/>', speak: '<path d="M5 10v4h3l4 3V7L8 10z"/><path d="M16 9a4 4 0 010 6"/>',
+  again: '<path d="M19 12a7 7 0 11-2-5"/><path d="M19 4v4h-4"/>', check: '<path d="M5 12l4 4 10-10"/>', open: '<path d="M8 16L16 8M10 8h6v6"/>', put: '<path d="M7 4h7l4 4v12H7z"/><path d="M12 11v6M9 14h6"/>',
+  cube: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/>', down: '<path d="M7 10l5 5 5-5"/>',
+  folder: '<path d="M4 7a1 1 0 011-1h4l2 2h8a1 1 0 011 1v8a1 1 0 01-1 1H5a1 1 0 01-1-1z"/>',
+};
+const ic = (name, cls) => `<svg viewBox="0 0 24 24"${cls ? ` class="${cls}"` : ""}>${I[name]}</svg>`;
+
+const QUESTION = "怎么准备算法面试？", ADD = "把第一步加进待办";
+const ANSWER = `<div class="reply"><p>可以分三步来：</p><ol><li><b>先过一遍高频题</b>：哈希表、双指针、二叉树，每类做 3 道。</li><li><b>再练讲出来</b>：每道题用两分钟说清思路，录下来听一遍。</li><li><b>最后模拟一次</b>：找人按 45 分钟走一遍完整流程。</li></ol><p>要我把第一步拆成这周的待办吗？</p></div>`;
+const SHORT = `<div class="reply"><p>分三步：先过高频题，再练讲出来，最后模拟一次。要我把第一步拆成这周的待办吗？</p></div>`;
+const ADDED = `<div class="reply"><p>好，加进待办了：<b>这周做完哈希表的 3 道题</b>。</p></div>`;
+const RECEIPT = `<div class="receipt">${ic("check")}<span>加进待办</span><b>这周做完哈希表的 3 道题</b><span class="undo">撤回</span></div>`;
+const acts = (o) => `<div class="acts">${o.put ? `<span class="put"${o.use ? " data-on" : ""}>${ic("put")}<span>放进这一页</span></span>` : ""}<span class="ib" title="复制">${ic("copy")}</span><span class="ib" title="朗读">${ic("speak")}</span><span class="ib" title="重来">${ic("again")}</span></div>`;
+
+/** The turns: bubbles (A, B, v0.2) or a page of questions and answers (C). */
+const turns = (o) => {
+  const answer = o.compact ? SHORT : ANSWER;
+  if (o.dir === "c") return `<div class="when"><span>20:59</span></div><div class="q">${QUESTION}</div>${answer}<hr class="rule"><div class="q">${ADD}</div>${ADDED}${RECEIPT}${acts(o)}`;
+  return `<div class="when"><span>20:59</span></div><div class="said">${QUESTION}</div>${answer}<div class="said">${ADD}</div>${ADDED}${RECEIPT}${acts(o)}`;
+};
+
+const PLACE = { note: `<span data-k="yellow" style="display:contents">${ic("note")}</span>笔记 · 学习计划`, desk: `${ic("folder")}面试 · 计划`, chats: `<span data-k="yellow" style="display:contents">${ic("note")}</span>从「学习计划」开的 <i>↗</i>` };
+const SWITCH = `<div class="pop switch"><div class="lab">「学习计划」上的对话</div><div class="it" data-on>${ic("chat")}${QUESTION}<span class="tick">${ic("check")}</span></div><div class="it">${ic("chat")}LRU 怎么讲清楚<small>昨天</small></div><div class="it">${ic("chat")}这周先做哪类题<small>12月10日</small></div><hr><div class="it">${ic("plus")}新对话</div></div>`;
+const MODELS = `<div class="pop models"><div class="lab">模型</div><div class="it" data-on>DeepSeek Flash<span class="tick">${ic("check")}</span></div><div class="it">DeepSeek Pro</div><div class="it" style="color:var(--muted)">接上别的…</div><hr><div class="lab">想多深</div><div class="seg"><span>不想</span><span data-on>低</span><span>中</span><span>高</span></div><div class="lab">快慢</div><div class="seg"><span data-on>平常</span><span>快</span></div></div>`;
+
+const askBar = (o) => `<div class="ask">${ic("cube", "fig")}<span class="hint">${o.empty ? "问 Zirma…" : "接着说…"}</span><span class="model"${o.models ? " data-on" : ""}><span class="long">DeepSeek Flash · 思考低</span><span class="short">Flash</span>${ic("down")}</span><span class="ib">${ic("plus")}</span><span class="ib">${ic("mic")}</span><b class="send">${ic("send")}</b></div>`;
+
+/** One conversation: the head (its name, where it was opened), the turns, the ask bar at its foot. */
+const talk = (o) => `
+<div class="talk" data-dir="${o.dir}" style="${o.empty ? "--floor:56%" : ""}"><div class="sheet">
+  <div class="head">
+    <div class="name"><b${o.switch ? " data-on" : ""}><span>${o.empty ? "新对话" : QUESTION}</span>${ic("down")}</b><div class="place">${o.place}</div></div>
+    <div class="hacts">${o.empty ? "" : `<span class="ib" title="记进笔记">${ic("save")}</span>`}<span class="ib" title="改名、在对话页打开、归档">${ic("more")}</span>${o.close ? `<span class="ib" title="关上">${ic("x")}</span>` : ""}</div>
+    ${o.switch ? SWITCH : ""}
+  </div>
+  <div class="turns">${o.empty ? `<div class="empty"><b>问「学习计划」这一页的事</b>答案留在这里，能放进这一页</div>` : turns(o)}</div>
+  <div class="foot">${askBar(o)}${o.models ? MODELS : ""}</div>
+</div></div>`;
+
+const frame = ({ icon, kind, title, nav, page }) => `
+<div class="app">
+  <div class="top">
+    <div class="top-left">${ic("side")}<div class="modes"><span data-on>${ic("layers")}</span><span>${ic("code")}</span><span>${ic("goal")}</span></div></div>
+    <div class="hist">${ic("back")}${ic("fwd")}</div>
+    <div class="title"${kind ? ` data-k="${kind}" style="--icon:var(--k-solid)"` : ""}>${icon ? ic(icon) : ""}${title}</div>
+    <div class="gear">${ic("gear")}</div>
+  </div>
+  <div class="nav">${nav}</div>
+  <div class="page">${page}</div>
+</div>`;
+
+const notesNav = `<div class="back">${ic("back")}笔记</div><div class="search">${ic("search")}搜索或新建</div>
+  <div class="row">${ic("clock")}最近</div><div class="row">${ic("link")}从链接导入</div>
+  <div class="label">你的</div><div class="row" data-on data-k="yellow">${ic("page")}学习计划</div><div class="row">${ic("page")}面经</div>`;
+const notesPaper = (ghost) => `<div class="paper"><div class="bar-row"><span>1 段对话 ⌄</span><span>···</span></div><h1>学习计划</h1>
+  <p>这个月想把算法面试准备好。</p><ul><li>高频题</li><li>讲清思路</li></ul>${ghost ? `<div class="ghost"><small>放进这里</small>1. 先过一遍高频题：哈希表、双指针、二叉树，每类做 3 道。<br>2. 再练讲出来：每道题用两分钟说清思路……</div>` : ""}</div>`;
+const notes = (o) => frame({ icon: "note", kind: "yellow", title: "笔记", nav: notesNav, page: `<div class="beside">${notesPaper(o.use)}<div class="seam"></div>${talk({ place: PLACE.note, close: true, put: true, ...o })}</div>` });
+
+/** The tile: the lattice faint, the cubes in it dark; built once, used as a mask. */
+(() => {
+  const W = 41.569, s = 24, h = W / 2;
+  const lattice = [0, h, W].map((x) => `M${x} 0V72`).join("") + [0, 24, 48].map((y) => `M0 ${y}L${W} ${y + 24}M0 ${y + 24}L${W} ${y}`).join("");
+  const cube = (x, y) => `M${x} ${y - s}L${x + h} ${y - 12}L${x + h} ${y + 12}L${x} ${y + s}L${x - h} ${y + 12}L${x - h} ${y - 12}Z` + `M${x} ${y}L${x - h} ${y - 12}M${x} ${y}L${x + h} ${y - 12}M${x} ${y}L${x} ${y + s}`;
+  const cubes = [[0, 0], [W, 0], [0, 72], [W, 72], [h, 36]].map(([x, y]) => cube(x, y)).join("");
+  const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='${W}' height='72'><path d='${lattice}' fill='none' stroke='#000' stroke-opacity='.3'/><path d='${cubes}' fill='none' stroke='#000'/></svg>`;
+  document.documentElement.style.setProperty("--cubes", `url("data:image/svg+xml,${encodeURIComponent(svg)}")`);
+})();
+
+const SCREENS = {
+  ground: {
+    say: `<b>底纹：同一张网格，四种铺法。</b>都是 Zirma 那张等角网格，立方体的边深、面上那一斜浅。<b>v0.2</b> 铺满，字底下也是格子，字和纹抢，看着花。<b>A 地面</b>：只铺在脚下，问话栏站在上面，往上一排比一排淡，读的地方干净。<b>B 垫子</b>：网格是桌垫，对话是放在上面的一张纸，只在纸边露一圈。<b>C 抬头</b>：只在头上，像信纸的抬头，往下淡掉。建议 A。`,
+    html: () => `<div class="grounds">${[["v0.2", "铺满，字底下也是", "v2"], ["A 地面", "只在脚下，往上淡", "a"], ["B 垫子", "桌垫上放一张纸", "b"], ["C 抬头", "只在头上，往下淡", "c"]]
+      .map(([t, s, d]) => `<section${d === "a" ? " data-pick" : ""}><h3>${t}<small>${s}</small></h3><div class="frame">${talk({ dir: d, compact: true, place: PLACE.note, close: true, put: true })}</div></section>`).join("")}</div>`,
+  },
+  a: {
+    say: `<b>A 地面（建议）：读的地方干净，网格只在脚下。</b>对话和页面一个底色，中间一道缝。头不画线：名字，旁边 ⌄ 换这一页的另一段；下面一行是开它的地方，带那一页的图标。右边三个图标：记进笔记、更多、关上。时间是细线中间的小字。你说的在右边气泡里，它答的直接写着。它做了的事是一行浅色回执，带「撤回」。最新答案下只有「放进这一页」带字，复制、朗读、重来是图标。问话栏站在一排排立方体上；模型和想多深是栏里一行浅字，按了才出单子。`,
+    html: () => notes({ dir: "a" }),
+  },
+  use: {
+    say: `<b>A 用起来：这段对话是帮这一页的。</b>在笔记、工作台这种有一页的地方，问出去，答案直接在旁边这张纸上，不先浮一张卡。指着「放进这一页」，页上要落的地方先出虚线影子，按了就落进去，带撤销。名字旁的 ⌄ 是这一页上的几段对话：换一段，或新开一段；和页顶「1 段对话」是同一份单子。它做了的事随时能「撤回」。关上用 ×，⌘. 再打开回到同一段。`,
+    html: () => notes({ dir: "a", use: true, switch: true }),
+  },
+  desk: {
+    say: `<b>A 工作台：同一张纸，在「计划」旁边。</b>名字下面那一行是「面试 · 计划」（这件事 · 哪一页）。以前的「和 Zirma 说」「关于「计划」」「接着问…」都不要了，和别处一个说法。顶上照旧写着桌上的两样，「×」收起对话。`,
+    html: () => frame({ title: `<span class="tab" data-off>${ic("page")}<span>计划</span></span><span class="pipe">|</span><span class="tab">${ic("chat")}<span>${QUESTION}</span></span><span class="tab" style="color:var(--muted)">${ic("x")}</span>`,
+      nav: `<div class="back">${ic("back")}全部</div><div class="row" style="font-weight:650">${ic("folder")}面试</div><div class="search">${ic("search")}搜索或新建</div><div class="row">${ic("clock")}概览</div><div class="row" data-on>${ic("goal")}工作台</div><div class="label">页面</div><div class="row" data-on>${ic("page")}计划</div><div class="row">${ic("page")}题目表</div><div class="label">对话</div><div class="row">${ic("chat")}${QUESTION}<small>旁边</small></div>`,
+      page: `<div class="beside"><div class="paper"><div class="bar-row"><span>1 段对话 ⌄</span><span>···</span></div><h1>计划</h1><p>每天两道题，周末做一次复盘。</p></div><div class="seam"></div>${talk({ dir: "a", place: PLACE.desk, close: true, put: true })}</div>` }),
+  },
+  whole: {
+    say: `<b>A 整页：对话页里还是这张纸，居中，最宽 720，地面铺满整页底下。</b>名字下面「从「学习计划」开的 ↗」，按了回到那一页、对话在旁边。模型那一行浅字按下去就是这张小单子（图上开着）：模型、想多深、快慢。输入框下面那一排「默认模型」「思考与速度」不要了。左边的列表不变。`,
+    html: () => frame({ icon: "chat", kind: "zirma", title: "对话", nav: `<div class="back">${ic("back")}对话</div><div class="row">${ic("plus")}新对话</div><div class="label">今天</div><div class="row" data-on><span class="dot"></span>${QUESTION}</div><div class="row"><span class="dot"></span>周五评审要讲什么</div><div class="label">前 7 天</div><div class="row"><span class="dot"></span>搬家清单</div><div class="row" style="margin-top:12px">${ic("page")}已归档</div>`,
+      page: `<div class="whole">${talk({ dir: "a", place: PLACE.chats, models: true })}</div>` }),
+  },
+  glance: {
+    say: `<b>A 一眼：今天这种没有一页的地方，问完浮一张卡。</b>卡里是最新的一问一答，画法和纸上一样，回执也能撤回。右下「展开」去对话页。卡片底下不铺网格，它只浮一会儿。`,
+    html: () => frame({ icon: "home", kind: "zirma", title: `今天<small style="font-weight:400;color:var(--muted);font-size:.8rem;margin-left:6px">12月14日周一</small>`,
+      nav: `<div class="row" data-on>${ic("home")}今天</div><div class="label">事务</div><div class="row">${ic("check")}待办<small>1</small></div><div class="label">模块</div><div class="row" data-k="yellow">${ic("note")}笔记</div><div class="row" data-k="pink">${ic("link")}链接</div><div class="row" data-k="zirma">${ic("chat")}对话</div>`,
+      page: `<div class="today"><div class="hello">晚上好。<b>今天还有 1 件待办。</b></div><div class="item" data-k="blue"><i></i>这周做完哈希表的 3 道题</div></div>
+        <div class="over"><div class="card"><span class="ib x">${ic("x")}</span><div class="said">${ADD}</div>${ADDED}${RECEIPT}<span class="open">${ic("open")}展开</span></div>${askBar({})}</div>` }),
+  },
+  empty: {
+    say: `<b>A 空的时候：地面高一些，一句话说这里能问什么。</b>「问「学习计划」这一页的事」，不放那套「周五之前交报告」的例子。问了第一句，地面退回脚下。`,
+    html: () => frame({ icon: "note", kind: "yellow", title: "笔记", nav: notesNav, page: `<div class="beside">${notesPaper(false)}<div class="seam"></div>${talk({ dir: "a", place: PLACE.note, close: true, empty: true })}</div>` }),
+  },
+  narrow: {
+    say: `<b>A 窄的时候（窗口 760 宽）：侧栏收起，页面和对话各占一半。</b>名字长了就省略；模型那一行缩成「Flash ⌄」；「放进这一页」只剩图标。再窄（手机）就是整屏一张纸。`,
+    html: () => `<div class="narrow-room">${frame({ icon: "note", kind: "yellow", title: "笔记", nav: "", page: `<div class="beside">${notesPaper(false)}<div class="seam"></div>${talk({ dir: "a", place: PLACE.note, close: true, put: true })}</div>` })}</div>`,
+  },
+  b: {
+    say: `<b>B 纸：网格是桌垫，对话是放在上面的一张纸。</b>字总在干净的纸上，网格只在纸边露出一圈；和工作台中间抬起来的那张纸是一回事。代价：页面旁边多了一张抬起来的东西，一屏两个重点；窄的时候四周那一圈很挤，网格也几乎看不见。`,
+    html: () => notes({ dir: "b" }),
+  },
+  c: {
+    say: `<b>C 成页：读起来像一页，不像聊天。</b>没有气泡：你问的是一行加粗的字，左边一道线；它答的接在下面；一问一答之间一条细线。网格只在头上，像信纸的抬头，往下淡掉。和笔记最像一家人。代价：长了以后你说的和它说的分不太开，扫一眼找不到自己问过什么。`,
+    html: () => notes({ dir: "c" }),
+  },
+  now: {
+    say: `<b>同一段对话，问在五个地方，现在是五个样子。</b>头、底纹、输入框、答案下的按钮各不一样；「在「目标」页问的」说的是模块，不是那一页；笔记页上同一段对话有三个入口。`,
+    html: () => `<div class="now">
+      <figure><img src="talk-views/now-card.webp" alt=""><figcaption><b>今天：问完浮出的卡片。</b>只有最新一问，「展开对话 ↗」去别处。</figcaption></figure>
+      <figure><img src="talk-views/now-notes.webp" alt=""><figcaption><b>笔记页。</b>页脚「在这页上聊过」，顶上又有「1 段对话」，答案还在卡片里。</figcaption></figure>
+      <figure><img src="talk-views/now-panel.webp" alt=""><figcaption><b>笔记旁的 Zirma 面板。</b>头是「Zirma 在看 · 笔记 · 1 段」，底下三角网，答案下多「放进这一页」。</figcaption></figure>
+      <figure><img src="talk-views/now-desk.webp" alt=""><figcaption><b>工作台上的对话。</b>头是「和 Zirma 说 / 关于「计划」」＋「记进笔记」，提示「接着问…」，答案下多「重来」。</figcaption></figure>
+      <figure><img src="talk-views/now-chats.webp" alt=""><figcaption><b>对话页。</b>和面板一样的三角网，回形针代替 ＋，输入框下面还有「默认模型」「思考与速度」。</figcaption></figure>
+      <div class="sum"><b>同样的东西，五套画法</b>面板、对话页、工作台里的一条条对话是同一个组件画的，不一样的是外面那一圈：头、底纹、输入框、按钮。问完浮出的卡片、笔记里选中字问出来的小卡片，各是自己的一套。输入框有两个。要拍板的事有四种画法，只有卡片里能直接拍板。</div>
+    </div>`,
+  },
+};
+
+const params = new URLSearchParams(location.search);
+if (params.has("shot")) document.body.classList.add("shot");
+if (params.has("light")) document.documentElement.dataset.scheme = "light";
+function show() {
+  const key = SCREENS[location.hash.slice(1)] ? location.hash.slice(1) : "a";
+  document.getElementById("view").innerHTML = SCREENS[key].html();
+  document.getElementById("say").innerHTML = SCREENS[key].say;
+  for (const button of document.querySelectorAll("[data-go]")) button.setAttribute("aria-pressed", String(button.dataset.go === key));
+  for (const button of document.querySelectorAll("[data-look]")) button.setAttribute("aria-pressed", String(button.dataset.look === document.documentElement.dataset.scheme));
+}
+for (const button of document.querySelectorAll("[data-go]")) button.addEventListener("click", () => { location.hash = button.dataset.go; });
+for (const button of document.querySelectorAll("[data-look]")) button.addEventListener("click", () => { document.documentElement.dataset.scheme = button.dataset.look; show(); });
+addEventListener("hashchange", show);
+show();
+</script>
+</body>
+</html>

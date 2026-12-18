@@ -1,6 +1,6 @@
 # Third-party notices
 
-Zirma is MIT licensed (see `LICENSE`). Parts of it come from, or follow, other people's open-source work. This file
+Zirma is licensed under Apache-2.0 (see `LICENSE` and `NOTICE`). Parts of it come from, or follow, other people's open-source work. This file
 says what, where, and under which licence. Where code was adapted, the file it lives in also names its source.
 
 ## Code adapted from other projects
@@ -49,6 +49,11 @@ These parts were written for Zirma, but their shape follows [pi-web](https://git
 - The usage line under a conversation: tokens in and out, cost, how full the context is
   (`packages/ui/src/conversation/Conversation.tsx`, `packages/ui/src/styles.css`)
 - Keeping a conversation's session open between turns (`packages/engine-pi`)
+
+The folders of long-term things (`packages/ui/src/pages/goal/goals.css`, `Goals.tsx`: the name on the tab over a
+bare front, paper showing inside, the front leaning open, the paper dropping in as the folders come into view) take
+their look from the Folder component of [React Bits](https://reactbits.dev/components/folder) (MIT + Commons Clause
+License Condition v1.0, © 2026 David Haz). It was looked at as a reference; none of its code is in Zirma.
 
 ## Where Zirma came from
 

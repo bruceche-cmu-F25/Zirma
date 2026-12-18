@@ -11,8 +11,8 @@ import { createNotesModule } from "@zirma/module-notes";
 import { chrome, throwawayWorld } from "./browser.mjs";
 
 const WORDS = {
-  en: { l16: "Lecture 16", l17: "Lecture 17", jump: "2 conversations", foot: "Talked about on this page", fresh: "Start a new one", heads: "· 2", last: /^Last time on this page: Shuffles · Yesterday$/, yesterday: /^Yesterday \d\d:\d\d$/, ago: /^(30 min ago|Yesterday)$/ },
-  zh: { l16: "第 16 讲", l17: "第 17 讲", jump: "2 段对话", foot: "在这页上聊过", fresh: "新开一段", heads: "· 2 段", last: /^上次在这页聊：Shuffles · 昨天$/, yesterday: /^昨天 \d\d:\d\d$/, ago: /^(30 分钟前|昨天)$/ },
+  en: { l16: "Lecture 16", l17: "Lecture 17", jump: "2 conversations", foot: "Talked about on this page", fresh: "Start a new one", place: "Notes · Lecture 17", last: /^Last time on this page: Shuffles · Yesterday$/, yesterday: /^Yesterday \d\d:\d\d$/, ago: /^(30 min ago|Yesterday)$/ },
+  zh: { l16: "第 16 讲", l17: "第 17 讲", jump: "2 段对话", foot: "在这页上聊过", fresh: "新开一段", place: "笔记 · 第 17 讲", last: /^上次在这页聊：Shuffles · 昨天$/, yesterday: /^昨天 \d\d:\d\d$/, ago: /^(30 分钟前|昨天)$/ },
 };
 const HOUR = 60 * 60_000;
 /** Zirma's panel has stopped moving (it slides out from the side): no `data-moving`, and where it is holds for two frames.
@@ -43,7 +43,8 @@ const overlaps = (page, selector) => page.evaluate((selector) => {
   }
   return hits;
 }, selector);
-const PARTS = ".nt-top-in > *, .nt-top-in .nt-jump, .nt-talk > *, .alf-name > *, .alf-tools, .alf-last, .turn-when, .ch-row > *";
+const HEAD = ".talk-head-pick, .talk-head-place, .talk-head-tools, .alf-last, .turn-when";
+const PARTS = `.nt-top-in > *, .nt-top-in .nt-jump, .nt-talk > *, ${HEAD}, .ch-row > *`;
 
 for (const locale of ["en", "zh"]) {
   test(`Notes (${locale}): a page's conversations at its foot, the way down to them, and which one the panel holds`, async (t) => {
@@ -108,12 +109,18 @@ for (const locale of ["en", "zh"]) {
     assert.deepEqual(await overlaps(page, PARTS), []);
     await shot(page, "foot");
 
-    // A row opens its conversation in the panel; the panel's head says how many the page has.
+    // A row opens its conversation in the panel; the panel's head says its name and where it is open, and its ⌄ lists
+    // the page's conversations, to change to another (talk-views.md §2.1 1).
     await rows.nth(1).click();
     await page.locator('.workspace[data-zirma="open"]').waitFor();
     assert.equal(selected(page), walked);
-    assert.equal((await page.locator(".alf-talks").textContent()).trim(), words.heads);
-    await rows.nth(0).click();
+    const head = page.locator(".zirma > .talk-head");
+    assert.equal((await head.locator(".talk-head-title").textContent()).trim(), "Map side");
+    assert.equal((await head.locator(".talk-head-place").textContent()).trim(), words.place);
+    await head.locator("button.talk-head-pick").click();
+    assert.deepEqual(await head.locator(".talks-menu > button:not(.talks-menu-fresh) > span").allTextContents(), ["Combiners", "Map side"]);
+    await head.locator(".talks-menu > button", { hasText: "Combiners" }).click();
+    await page.waitForFunction((id) => location.hash.includes(`c=${id}`), combiner);
     assert.equal(selected(page), combiner);
     // The first turn says when the conversation began; a message says its time while pointed at.
     await page.locator(".zirma .turn-when").waitFor();
@@ -156,11 +163,13 @@ for (const locale of ["en", "zh"]) {
     await page.locator("#page-talks .nt-talk").first().click();
     await page.locator('.workspace[data-sheet="zirma"]').waitFor();
     await still(page);
-    // The sheet covers the page, so only its own parts are compared.
-    assert.deepEqual(await overlaps(page, ".alf-name > *, .alf-tools, .alf-last, .turn-when"), [], "the panel's head on a phone");
-    await page.locator(".alf-talks").click();
-    await page.waitForFunction(() => !document.querySelector('.workspace[data-sheet="zirma"]'));
-    await page.waitForFunction(() => document.getElementById("page-talks")?.hasAttribute("data-flash"));
+    // The sheet covers the page, so only its own parts are compared; its head's list of the page's conversations too.
+    assert.deepEqual(await overlaps(page, HEAD), [], "the panel's head on a phone");
+    await page.locator(".zirma button.talk-head-pick").click();
+    await page.locator(".zirma .talks-menu").waitFor();
+    assert.deepEqual(await overlaps(page, ".talks-menu > button > *"), [], "the list of the page's conversations on a phone");
+    await shot(page, "w390-talks");
+    await page.keyboard.press("Escape");
 
     // The Chats page says when each conversation last moved, where its list has room beside the titles: on a phone,
     // not in the narrow column beside a desktop's conversation.

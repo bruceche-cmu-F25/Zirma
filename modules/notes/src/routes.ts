@@ -276,8 +276,9 @@ export function notesRoutes(notes: NotesRoutesOptions): ModuleRoute[] {
         return { status: 201, json: { ...saved, image: sniff(bytes)?.kind === "image", ...(file ? { file } : {}) } };
       },
     }),
-    /** POST /api/notes/drop?name=<file name>, the bytes as the body: a file dropped on the notes' home page
-     * (notes-interaction.md §4.1). It becomes a page of its own at the top, named as the file is, with the file in it;
+    /** POST /api/notes/drop?name=<file name>[&parent=<a folder>], the bytes as the body: a file dropped on the notes'
+     * home page (notes-interaction.md §4.1), or put in a long-term thing's folder from its Home (desk.md v0.5 §3.1 文件).
+     * It becomes a page of its own at the top, or in that folder, named as the file is, with the file in it;
      * nothing is asked of a model. A Markdown file is a page already: its words are the new page's. Answers the new
      * page's id and the name embedded (null for a page). */
     defineRoute<Uint8Array>({
@@ -286,10 +287,12 @@ export function notesRoutes(notes: NotesRoutesOptions): ModuleRoute[] {
         if (!bytes.length) throw new RouteRefusal(400, "The file is empty", "empty");
         const { library } = notes.library(world);
         const given = (query.get("name") ?? "file").slice(0, 200);
+        const parent = query.get("parent") || null;
+        if (parent && !existsSync(library.folder(parent))) throw new RouteRefusal(404, `No folder ${parent}`, "not_found");
         // A page dropped is that page, not a file in a new one.
         if (/\.(md|markdown)$/i.test(given)) {
           const title = given.replace(/\.(md|markdown)$/i, "").trim() || given;
-          const { id } = refusing(() => createPage(world, library, { parent: null, title, text: Buffer.from(bytes).toString("utf8") }));
+          const { id } = refusing(() => createPage(world, library, { parent, title, text: Buffer.from(bytes).toString("utf8") }));
           announce(world, id);
           return { status: 201, json: { id, name: null } };
         }
@@ -297,7 +300,7 @@ export function notesRoutes(notes: NotesRoutesOptions): ModuleRoute[] {
         const dot = saved.name.lastIndexOf(".");
         const title = (dot > 0 ? saved.name.slice(0, dot) : saved.name).trim() || saved.name;
         const { id } = refusing(() => createPage(world, library, {
-          parent: null, title, text: `---\ncreated: ${localDate()}\n---\n\n![[${saved.name}]]\n`,
+          parent, title, text: `---\ncreated: ${localDate()}\n---\n\n![[${saved.name}]]\n`,
         }));
         if (/\.(pdf|txt|csv)$/i.test(saved.path)) await notes.readFile(world, saved.path).catch(logFailure("notes: read a file made into a page", log));
         announce(world, id);

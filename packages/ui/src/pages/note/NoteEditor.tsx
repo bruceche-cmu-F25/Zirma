@@ -13,7 +13,7 @@ import { keymap } from "prosemirror-keymap";
 import type { Node as PmNode } from "prosemirror-model";
 import { EditorState, Plugin, TextSelection, type Command } from "prosemirror-state";
 import { EditorView, type Decoration, type NodeView } from "prosemirror-view";
-import { assignSources, blanksBefore, compose, isImageName, parsePage, writeBlocks, type ParsedPage } from "@zirma/module-notes/markdown";
+import { assignSources, blanksBefore, compose, isImageName, newWidget, parsePage, writeBlocks, type ParsedPage } from "@zirma/module-notes/markdown";
 import type { PageDetail, PageMark, Suggestion } from "@zirma/module-notes/types";
 import { blocksToDoc, docToBlocks, looksLikeMarkdown, markdownSlice, pastedHTML, schema } from "./schema.ts";
 import { Fragment, Slice } from "prosemirror-model";
@@ -32,13 +32,14 @@ import { marksByPrint, marksKey, marksPlugin, nodePrint } from "./marks.ts";
 import type { Attached } from "./embeds.ts";
 import { filesOf } from "./Batch.tsx";
 import { REVEAL_CARET, revealInScroll } from "../../viewport.ts";
+import { goTo as goBack, placeOf, type NotePlace } from "./place.ts";
 import { editingRaw, RawView } from "./math.ts";
 import { addressAs, cardsPlugin, stampsPlugin } from "./materials.ts";
 import { LinkPick, type PickLink } from "./LinkPick.tsx";
 import { videoOf } from "@zirma/module-notes/media";
 import { KeyboardBar } from "./keyboardBar.tsx";
-import { benchPlugin, codeView, widgetKey, type Face, type Faces } from "./widgets/view.ts";
-import { WidgetFace } from "./widgets/Widget.tsx";
+import { arrangeIn, benchPlugin, codeView, unfoldBench, widgetKey, type Face, type Faces } from "./widgets/view.ts";
+import { BenchTray, WidgetFace } from "./widgets/Widget.tsx";
 import { folderOf } from "./widgets/where.ts";
 import { WidgetPageContext, type WidgetPage } from "./widgets/world.ts";
 import { changedRuns, mergeBlocks } from "./merge.ts";
@@ -119,6 +120,12 @@ export interface EditorHandle {
   reveal(heading: string): boolean;
   /** Saved links put in where the cursor is (or at the end), each on a line of its own (「从链接里选」 on an empty page). */
   putLinks(links: readonly PickLink[]): void;
+  /** Where the page stands in `scroller`: its top block, and the cursor if it was put in the words (place.ts). */
+  placeIn(scroller: HTMLElement): NotePlace | null;
+  /** Back to where it stood (place.ts `goTo`); false while its block is not drawn yet. */
+  goTo(place: NotePlace, scroller: HTMLElement): boolean;
+  /** The cursor where it is, the keyboard given to the words, and nothing scrolled for it. */
+  focusQuiet(): void;
 }
 
 /** Scrolls the block at `at` into the middle and flashes it for a moment. */
@@ -302,11 +309,14 @@ const ADDRESS = /^https?:\/\/\S+$/i;
 /** HTML that carries its own formatting (a web page, a chat's rendered reply), pasted as it is. */
 const SEMANTIC_HTML = /<(?:strong|b|em|i|s|del|h[1-6]|ul|ol|li|table|a|code|blockquote|img)[\s>]/i;
 
-export function NoteEditor({ detail, readOnly, mode = "page", onLink, onState, onBlank, handle, exists, tasks, focus, flash, suggestions, onDecide, onError, onEdit, onMerged, onSubpage, onPasted, onAdded, onFiled, onSource, onSquare, onBatch, paste, onAsk, onAskPage, asked, answer, onLetGo, marks, lit, onMark, pages, savedLinks }: {
+export function NoteEditor({ detail, readOnly, mode = "page", arranging = false, onLink, onState, onBlank, handle, exists, tasks, focus, flash, suggestions, onDecide, onError, onEdit, onMerged, onSubpage, onPasted, onAdded, onFiled, onSource, onSquare, onBatch, paste, onAsk, onAskPage, asked, answer, onLetGo, marks, lit, onMark, pages, savedLinks }: {
   detail: PageDetail;
   readOnly: boolean;
   /** How the page is looked at; its words as they are, unless said. */
   mode?: EditorMode;
+  /** A bench being arranged by hand (docs/design/workbench.md §4.3): each component shows what can be done to it,
+   * and under them what can be put on. */
+  arranging?: boolean;
   /** A link to a page was clicked. */
   onLink(target: string): void;
   onState(state: SaveState): void;
@@ -573,6 +583,20 @@ export function NoteEditor({ detail, readOnly, mode = "page", onLink, onState, o
       return !!editor && flashAt(editor, headingBlock(editor.state.doc, heading));
     },
     putLinks(links) { putLinks(links); },
+    placeIn(scroller) {
+      const editor = view.current;
+      return editor ? placeOf(editor, scroller, placed.current && !readOnly) : null;
+    },
+    goTo(place, scroller) {
+      const editor = view.current;
+      if (!editor || !goBack(editor, scroller, readOnly ? { top: place.top } : place)) return false;
+      if (place.caret && !readOnly) placed.current = true;
+      return true;
+    },
+    focusQuiet() {
+      const editor = view.current;
+      if (editor && !readOnly) (editor.dom as HTMLElement).focus({ preventScroll: true });
+    },
     cursorBlock() {
       const editor = view.current;
       if (!editor || !placed.current) return null;
@@ -823,6 +847,11 @@ export function NoteEditor({ detail, readOnly, mode = "page", onLink, onState, o
     if (editor && typed && tasks) editor.dispatch(editor.state.tr.setMeta(tasksKey, tasks.listed).setMeta("addToHistory", false));
   }, [tasks?.listed, typed]);
 
+  // A bench being arranged shows every small component, the folded ones too.
+  useEffect(() => {
+    if (arranging && mode === "bench" && view.current) unfoldBench(view.current);
+  }, [arranging, mode]);
+
   /** The page the components are on, as each reads it (widgets/world.ts). */
   const widgetPage = useMemo<WidgetPage>(() => ({ id: detail.id, folder: folderOf(detail.id), writable: !readOnly, card: notes.card }), [detail.id, readOnly, notes]);
 
@@ -838,9 +867,10 @@ export function NoteEditor({ detail, readOnly, mode = "page", onLink, onState, o
       {/* Each component, drawn where the editor keeps its block (widgets/view.ts). */}
       {faces.length > 0 && (
         <WidgetPageContext value={widgetPage}>
-          {faces.map((face) => createPortal(<WidgetFace face={face} />, face.host, String(face.id)))}
+          {faces.map((face) => createPortal(<WidgetFace face={face} arranging={arranging && mode === "bench"} />, face.host, String(face.id)))}
         </WidgetPageContext>
       )}
+      {arranging && mode === "bench" && <BenchTray faces={faces} add={(kind) => { if (view.current) arrangeIn(view.current, { do: "add", text: newWidget(kind) }); }} />}
       {typed && <Overlays view={view.current} host={wrap.current} tick={tick}
         slash={slashRef.current.at ? { at: slashRef.current.at, index: slashIndex, setIndex: (n) => { slashRef.current.index = n; setSlashIndex(n); }, close: () => { slashRef.current.at = null; setTick2((n) => n + 1); } } : null}
         context={slashContext} address={addressAsk ? { kind: addressAsk, close: () => setAddressAsk(null) } : null} />}

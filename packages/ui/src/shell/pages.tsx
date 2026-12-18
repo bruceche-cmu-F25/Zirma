@@ -18,6 +18,7 @@ import { sessionsOf } from "../views/dev/sessions.ts";
 import { Today } from "../views/today/Today.tsx";
 import { waitingCount } from "./inbox.ts";
 import { lazyPage } from "./lazyPage.tsx";
+import type { IconName } from "./icons.tsx";
 import type { PageDef } from "./page.ts";
 import { todayModel, todaySummary } from "./today.ts";
 
@@ -142,17 +143,20 @@ export const moduleOf = (page: PageDef) => page.key.split(".")[0];
 export interface PageView {
   context: ViewContext;
   title: string;
+  /** The page's own icon: before its name where a conversation opened beside it says so (conversation/TalkHead.tsx). */
+  icon: IconName;
   headline?: string;
   suggestions: string[];
 }
 export function pageView(page: PageDef | undefined, state: StateResponse, item: string | null = null): PageView | undefined {
   if (!page) return undefined;
   const snapshot = state.modules[moduleOf(page)];
-  const summary = page.summary?.(snapshot, state);
-  const open = page.open?.(snapshot, item);
+  const summary = page.summary?.(snapshot, state, item);
+  const open = page.open?.(snapshot, item, state);
   return {
-    context: { view: page.key, title: page.title, ...(summary ? { summary } : {}), ...(open ? { open } : {}) },
+    context: { view: page.key, title: page.title, ...(summary ? { summary } : {}), ...(open ? { open } : {}), ...(page.things ? { things: page.things } : {}) },
     title: page.title,
+    icon: page.icon,
     headline: page.headline?.(snapshot, state),
     suggestions: (page.suggestions?.(snapshot, state) ?? []).map((key) => t(key)),
   };

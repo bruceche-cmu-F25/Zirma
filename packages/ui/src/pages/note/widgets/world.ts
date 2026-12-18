@@ -9,7 +9,7 @@ import type { Area } from "@zirma/protocol";
 import type { CardReader } from "../materials.ts";
 
 export interface WidgetWorld {
-  /** The pages of the notes: where a door to a page leads, and whether the page of quick notes is there yet. */
+  /** The pages of the notes: where a link to a page leads, and whether the page of quick notes is there yet. */
   pages: readonly NotePage[];
   /** Every module's snapshot as the home node last sent it (StateResponse.modules). */
   modules: Readonly<Record<string, unknown>>;
@@ -17,6 +17,9 @@ export interface WidgetWorld {
   areas: readonly Area[];
   /** Opens a page of the notes. */
   open(page: string): void;
+  /** Opens a web page beside the work, where there is a browser to show it in (a goal's desk in the Mac app): true
+   * when it did; otherwise the link goes to the user's browser. `name` is what the link is called. */
+  openWeb?(url: string, name?: string): boolean;
 }
 
 const NOWHERE: WidgetWorld = { pages: [], modules: {}, areas: [], open() {} };
@@ -30,7 +33,7 @@ export interface WidgetPage {
   folder: string | null;
   /** Whether the page's own words may be changed from here (not one of Zirma's pages). */
   writable: boolean;
-  /** What the home node read of a web address (materials.ts): a door's name and its site's icon. */
+  /** What the home node read of a web address (materials.ts): the name and the site's icon of a link Links does not hold. */
   card: CardReader;
 }
 

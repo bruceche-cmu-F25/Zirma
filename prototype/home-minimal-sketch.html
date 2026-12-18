@@ -1,0 +1,219 @@
+<!doctype html>
+<!--
+  Zirma: a long-term thing's Home, as little as it can be (2026-12-16), a sketch for docs/design/desk.md §3.
+  His word after the fuller sketches: 「不要以这些具体的事情来做草图了，就是用占位符……home 上就有链接，上次做到哪了，
+  我的笔记，我的会话等等……太繁杂了现在，要极简」.
+    The page          the name, one optional sentence, then four plain blocks in one column:
+                      上次做到这里 (the pages last open, 接着做), 笔记, 链接, 对话. A few of each, newest first;
+                      「全部」 opens the rest.
+    The side          only 全部, the name, search, 主页, 桌面: the Home itself now lists the notes, links and talks,
+                      so the side does not list them again.
+    Nothing else      no view switch, no 布置 chip, no excerpts, no badges. ··· holds what is rarely needed.
+  What makes it obvious (his ask: 「思考怎么才是最符合直觉的」):
+    One way back      上次做到这里 is one button, the whole band: press anywhere on it and the Desk is as it was.
+    Words he knows    the blocks are named as the app's own places are (笔记, 链接, 对话), so nothing needs learning.
+    Seen by face or by name   links are tiles (a site is known by its icon), notes and talks are rows (known by title).
+    Things stay put   newest first, a few of each; 「全部」 opens the rest right there, 「收起」 folds it back.
+    Add where it goes  a + beside each block's name; an empty block says so and offers the one way to fill it.
+  Text is drawn as grey bars on purpose: this is about the shape, not an example. The bar at the bottom is the
+  sketch's own: with things in it, or just made; dark. Nothing is stored, no model, no site loaded.
+-->
+<html lang="zh-CN" data-scheme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zirma：极简主页（草图）</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="tokens.css">
+<style>
+:root { --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Noto Sans CJK SC", sans-serif; --nav: 224px; }
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: .9375rem/1.6 var(--sans); overflow: hidden; -webkit-font-smoothing: antialiased; }
+button { font: inherit; color: inherit; cursor: pointer; border: 0; background: none; padding: 0; text-align: inherit; }
+svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex: none; display: block; }
+
+/* The app's frame */
+.app { height: calc(100vh - 40px); display: grid; grid-template: 52px minmax(0, 1fr) / var(--nav) minmax(0, 1fr); }
+.top { grid-column: 1 / -1; display: flex; align-items: center; background: var(--paper); border-bottom: 1px solid var(--line-soft); }
+.lead { width: var(--nav); height: 100%; display: flex; align-items: center; gap: 10px; padding: 0 12px; border-right: 1px solid var(--line-soft); font-weight: 650; }
+.lead .goal { display: flex; align-items: center; gap: 8px; }
+.lead .goal svg { color: var(--alf); }
+.ib { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 8px; color: var(--muted); }
+.ib:hover { background: var(--wash); color: var(--ink); }
+.top-main { flex: 1; display: flex; align-items: center; gap: 2px; padding: 0 12px 0 10px; }
+.top-main .gear { margin-left: auto; }
+
+nav { min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 12px 10px; background: var(--paper); border-right: 1px solid var(--line-soft); }
+.back { display: flex; align-items: center; gap: 2px; height: 24px; padding: 0 4px; color: var(--muted); font-size: .75rem; }
+.back svg { width: 14px; height: 14px; }
+.who { display: flex; align-items: center; gap: 8px; padding: 4px 8px 12px; font-weight: 650; }
+.who svg { color: var(--k-solid); }
+.find { display: flex; align-items: center; gap: 8px; height: 32px; margin-bottom: 10px; padding: 0 10px; border-radius: 9px; background: var(--wash); color: var(--muted); font-size: .8125rem; }
+.find svg { width: 15px; height: 15px; }
+.row { display: flex; align-items: center; gap: 10px; min-height: 34px; padding: 0 10px; border-radius: 8px; color: var(--copy); font-size: .875rem; }
+.row svg { width: 17px; height: 17px; color: var(--muted); }
+.row[aria-current] { background: var(--wash); color: var(--ink); font-weight: 600; }
+.row[aria-current] svg { color: var(--k-solid); }
+
+main { grid-column: 2; min-width: 0; min-height: 0; display: flex; flex-direction: column; container: page / inline-size; }
+.scroll { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
+
+/* The Home: one column */
+.hm { max-width: 760px; margin: 0 auto; padding: 48px 32px 24px; }
+.head { display: flex; align-items: flex-start; gap: 12px; }
+.head > div { flex: 1; min-width: 0; }
+h1 { margin: 0; font-size: 1.75rem; font-weight: 700; line-height: 1.3; letter-spacing: -.01em; }
+.say { margin: 6px 0 0; color: var(--muted); font-size: .9375rem; }
+.say[data-empty] { color: var(--line); }
+
+/* A block: its name, then a few things. The same for all four. */
+.block { margin-top: 28px; }
+.block-h { display: flex; align-items: baseline; gap: 10px; margin-bottom: 8px; }
+.block-h h2 { margin: 0; font-size: .9375rem; font-weight: 650; }
+.block-h .all { margin-left: auto; display: inline-flex; align-items: center; gap: 2px; color: var(--muted); font-size: .8125rem; }
+.block-h .all:hover { color: var(--ink); }
+.block-h .all svg { width: 14px; height: 14px; }
+.add { width: 24px; height: 24px; display: grid; place-items: center; border-radius: 7px; color: var(--muted); opacity: 0; align-self: center; }
+.add svg { width: 15px; height: 15px; }
+.block:hover .add { opacity: 1; }
+.add:hover { background: var(--wash); color: var(--ink); }
+@media (hover: none) { .add { opacity: 1; } }
+/* 上次做到这里: one button, the whole band. */
+.back-to { width: 100%; display: flex; align-items: center; gap: 0; margin-top: 2px; padding: 4px 6px 4px 0; border-radius: 12px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line-soft), 0 1px 2px oklch(0 0 0 / .03); }
+.back-to:hover { box-shadow: inset 0 0 0 1px var(--k-line), 0 2px 8px oklch(0 0 0 / .05); }
+.back-to .half { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 0 14px; }
+.back-to .half + .half { border-left: 1px solid var(--line-soft); }
+.back-to .txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 7px; }
+.back-to .ic { width: 18px; height: 18px; color: var(--muted); }
+.back-to .ic.own { color: var(--k-solid); }
+.go { flex: none; margin-left: auto; display: inline-flex; align-items: center; gap: 3px; color: var(--k-text); font-size: .875rem; font-weight: 650; }
+[data-scheme="dark"] .go { color: var(--k-solid); }
+.go svg { width: 16px; height: 16px; }
+
+/* Placeholders stand in for text: this is the shape, not an example. */
+.ph { display: block; height: 9px; border-radius: 5px; background: var(--wash); }
+.ph.sm { height: 7px; background: color-mix(in oklch, var(--wash) 70%, transparent); }
+
+.list { display: flex; flex-direction: column; margin: 0 -10px; }
+.item { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 10px; border-radius: 10px; }
+.item:hover { background: var(--wash); }
+.item:hover .ph { background: var(--line-soft); }
+.item .ic { flex: none; width: 18px; height: 18px; color: var(--muted); }
+.item .ic.own { color: var(--k-solid); }
+.item .txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 7px; }
+.item .when { flex: none; width: 44px; }
+
+/* 上次做到这里: the two pages, side by side, as on the Desk. */
+.last { display: grid; grid-template-columns: 1fr 1fr; gap: 0; margin: 0 -10px; }
+.last .item + .item { border-left: 1px solid var(--line-soft); border-radius: 0 10px 10px 0; }
+.last .item:first-child { border-radius: 10px 0 0 10px; }
+
+/* Links: tiles, as Links' frequent places. */
+.tiles { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 -8px; }
+.tile { width: 84px; display: flex; flex-direction: column; align-items: center; gap: 9px; padding: 8px 4px 10px; border-radius: 12px; }
+.tile:hover { background: var(--wash); }
+.tile .sq { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 12px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line); color: var(--muted); }
+.tile .sq svg { width: 20px; height: 20px; }
+.tile .ph { width: 48px; }
+
+.empty { display: flex; align-items: center; gap: 10px; min-height: 40px; color: var(--muted); font-size: .875rem; }
+.empty button { display: inline-flex; align-items: center; gap: 4px; color: var(--copy); }
+.empty button:hover { color: var(--ink); }
+.empty svg { width: 15px; height: 15px; }
+
+.foot { flex: none; padding: 10px 16px 18px; }
+.ask { width: min(640px, 100%); margin: 0 auto; display: flex; align-items: center; gap: 10px; height: 48px; padding: 0 8px 0 16px; border-radius: 999px; background: var(--raise); box-shadow: 0 0 0 1px var(--line), 0 6px 20px -12px oklch(0 0 0 / .25); color: var(--muted); }
+.ask svg { color: var(--alf); }
+.ask span { flex: 1; font-size: .875rem; }
+
+/* The sketch's own bar */
+.play { position: fixed; inset: auto 0 0 0; height: 40px; display: flex; align-items: center; gap: 2px; padding: 0 10px; background: oklch(.25 0 0); color: oklch(.85 0 0); font-size: .75rem; }
+.play button { height: 26px; padding: 0 10px; border-radius: 7px; }
+.play button[aria-pressed="true"] { background: oklch(.42 0 0); color: #fff; }
+.play i { width: 1px; height: 16px; margin: 0 6px; background: oklch(.45 0 0); }
+
+@container page (max-width: 560px) {
+  .back-to { flex-wrap: wrap; padding: 4px 0; }
+  .back-to .half { flex-basis: 100%; }
+  .back-to .half + .half { border-left: 0; border-top: 1px solid var(--line-soft); }
+  .back-to .go { padding: 8px 14px 6px; }
+  .hm { padding: 40px 20px 24px; }
+  .last { grid-template-columns: 1fr; }
+  .last .item + .item { border-left: 0; border-radius: 10px; }
+  .last .item:first-child { border-radius: 10px; }
+  .tile { width: 72px; }
+}
+@media (max-width: 760px) { .app { grid-template-columns: 0 minmax(0, 1fr); } nav, .lead { display: none; } }
+</style>
+</head>
+<body>
+<div class="app" data-k="blue">
+  <header class="top">
+    <div class="lead"><button class="ib" aria-label="侧栏"><svg viewBox="0 0 20 20"><rect x="2" y="3" width="16" height="14" rx="2.5"/><path d="M8 3v14"/></svg></button><span class="goal"><svg viewBox="0 0 20 20"><path d="m3 8 10-5 2 4-10 5zM8 11l-2 6M10 10l3 7M14 5l3-1"/></svg>目标</span></div>
+    <div class="top-main">
+      <button class="ib" aria-label="上一页"><svg viewBox="0 0 20 20"><path d="m12 5-5 5 5 5"/></svg></button>
+      <button class="ib" aria-label="下一页"><svg viewBox="0 0 20 20"><path d="m8 5 5 5-5 5"/></svg></button>
+      <button class="ib gear" aria-label="设置"><svg viewBox="0 0 20 20"><path d="M8.21 4.8L8.59 2.74A7.4 7.4 0 0 1 11.41 2.74L11.79 4.8A5.5 5.5 0 0 1 13.61 5.85L15.58 5.15A7.4 7.4 0 0 1 17 7.59L15.4 8.95A5.5 5.5 0 0 1 15.4 11.05L17 12.41A7.4 7.4 0 0 1 15.58 14.85L13.61 14.15A5.5 5.5 0 0 1 11.79 15.2L11.41 17.26A7.4 7.4 0 0 1 8.59 17.26L8.21 15.2A5.5 5.5 0 0 1 6.39 14.15L4.42 14.85A7.4 7.4 0 0 1 3 12.41L4.6 11.05A5.5 5.5 0 0 1 4.6 8.95L3 7.59A7.4 7.4 0 0 1 4.42 5.15L6.39 5.85A5.5 5.5 0 0 1 8.21 4.8zM10 12.4a2.4 2.4 0 1 0 0-4.8 2.4 2.4 0 0 0 0 4.8z"/></svg></button>
+    </div>
+  </header>
+  <nav>
+    <button class="back"><svg viewBox="0 0 20 20"><path d="m12 5-5 5 5 5"/></svg>全部</button>
+    <div class="who"><svg viewBox="0 0 20 20"><path d="M2.8 6V5a1.5 1.5 0 0 1 1.5-1.5h3.4l1.6 2h6.4A1.5 1.5 0 0 1 17.2 7v7.5A1.5 1.5 0 0 1 15.7 16H4.3a1.5 1.5 0 0 1-1.5-1.5z"/></svg>一件事</div>
+    <div class="find"><svg viewBox="0 0 20 20"><circle cx="9" cy="9" r="5"/><path d="m13 13 3.5 3.5"/></svg>搜索</div>
+    <div class="row" aria-current="page"><svg viewBox="0 0 20 20"><path d="M3.5 9 10 3.8 16.5 9M5.5 7.5v8.7h9V7.5"/></svg>主页</div>
+    <div class="row"><svg viewBox="0 0 20 20"><path d="M2.8 6.5h14.4M4.5 6.5v9M15.5 6.5v9M4.5 10h11M9 10v3.5"/></svg>桌面</div>
+  </nav>
+  <main>
+    <div class="scroll"><div class="hm" id="hm"></div></div>
+    <div class="foot"><div class="ask"><svg viewBox="0 0 20 20"><path d="M10 2.5 16.5 6v8L10 17.5 3.5 14V6zM3.5 6 10 9.5 16.5 6M10 9.5v8"/></svg><span>问这件事…</span></div></div>
+  </main>
+</div>
+<div class="play" role="group" aria-label="草图">
+  <button data-state="full" aria-pressed="true">有内容</button>
+  <button data-state="new" aria-pressed="false">刚新建</button>
+  <i></i>
+  <button id="dark" aria-pressed="false">深色</button>
+</div>
+<script>
+const I = {
+  note: '<svg viewBox="0 0 20 20"><path d="M6 2.8h5.5L15 6.3v10a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V3.8a1 1 0 0 1 1-1z"/><path d="M11.3 2.8v3.6H15M7.8 10h4.4M7.8 13h4.4"/></svg>',
+  web: '<svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="7"/><ellipse cx="10" cy="10" rx="3" ry="7"/><path d="M3 10h14"/></svg>',
+  chat: '<svg viewBox="0 0 20 20"><path d="M4 4.5h12a1 1 0 0 1 1 1v7.5a1 1 0 0 1-1 1H9l-3.5 3v-3H4a1 1 0 0 1-1-1V5.5a1 1 0 0 1 1-1z"/></svg>',
+  right: '<svg viewBox="0 0 20 20"><path d="m8 5 5 5-5 5"/></svg>',
+  arrow: '<svg viewBox="0 0 20 20"><path d="M3 10h14M12 5l5 5-5 5"/></svg>',
+  plus: '<svg viewBox="0 0 20 20"><path d="M10 4v12M4 10h12"/></svg>',
+  more: '<svg viewBox="0 0 20 20"><path d="M5 10h.01M10 10h.01M15 10h.01" stroke-width="2.6"/></svg>',
+};
+const bar = (w, cls = "") => `<span class="ph ${cls}" style="width:${w}"></span>`;
+const item = (icon, own, a, b) => `<div class="item"><span class="ic${own ? " own" : ""}">${I[icon]}</span><span class="txt">${bar(a)}${b ? bar(b, "sm") : ""}</span><span class="when">${bar("100%", "sm")}</span></div>`;
+const open = {};
+const block = (name, count, body) => `<section class="block"><div class="block-h"><h2>${name}</h2><button class="add" aria-label="添加" title="添加">${I.plus}</button>${count ? `<button class="all" data-all="${name}">${open[name] ? "收起" : `全部 ${count}`}${open[name] ? "" : I.right}</button>` : ""}</div>${body}</section>`;
+const rows = (name, icon, own, widths, more) => `<div class="list">${(open[name] ? [...widths, ...more] : widths).map((w) => item(icon, own, w)).join("")}</div>`;
+const half = (icon, own, a, b) => `<span class="half"><span class="ic${own ? " own" : ""}">${I[icon]}</span><span class="txt">${bar(a)}${bar(b, "sm")}</span></span>`;
+const empty = (name, verb) => block(name, 0, `<div class="empty">还没有${name}<button>${I.plus}${verb}</button></div>`);
+let state = "full";
+function render() {
+  const full = state === "full";
+  let html = `<header class="head"><div><h1>一件事</h1><p class="say"${full ? "" : " data-empty"}>${full ? bar("min(320px, 70%)") : "写一句想做成什么，可以不写"}</p></div><button class="ib" aria-label="更多">${I.more}</button></header>`;
+  if (full) {
+    html += `<section class="block"><div class="block-h"><h2>上次做到这里</h2></div><button class="back-to">${half("note", true, "62%", "40%")}${half("web", false, "54%", "34%")}<span class="go">接着做${I.arrow}</span></button></section>`;
+    html += block("笔记", 8, rows("笔记", "note", true, ["46%", "58%", "38%"], ["50%", "42%", "60%", "35%", "48%"]));
+    html += block("链接", 12, `<div class="tiles">${Array.from({ length: open["链接"] ? 12 : 6 }, () => `<div class="tile"><span class="sq">${I.web}</span>${bar("48px")}</div>`).join("")}</div>`);
+    html += block("对话", 3, rows("对话", "chat", false, ["52%", "36%"], ["44%"]));
+  } else {
+    html += empty("笔记", "新建") + empty("链接", "添加") + empty("对话", "开始");
+  }
+  document.getElementById("hm").innerHTML = html;
+}
+document.addEventListener("click", (e) => {
+  const s = e.target.closest("[data-state]");
+  if (s) { state = s.dataset.state; document.querySelectorAll("[data-state]").forEach((b) => b.setAttribute("aria-pressed", b === s)); render(); return; }
+  const all = e.target.closest("[data-all]");
+  if (all) { open[all.dataset.all] = !open[all.dataset.all]; render(); return; }
+  if (e.target.closest("#dark")) { const d = document.documentElement.dataset.scheme !== "dark"; document.documentElement.dataset.scheme = d ? "dark" : "light"; e.target.closest("#dark").setAttribute("aria-pressed", d); }
+});
+render();
+</script>
+</body>
+</html>

@@ -158,7 +158,10 @@ const BRANCH = /^(?![-/])(?!.*(?:\.\.|@\{|\/\/))(?!.*[./]$)[^\x00-\x20\x7f~^:?*\
 /** A development session in a trusted project, created before its first message (an everyday conversation is
  * created by its first message instead). The title comes from what the user is about to ask. `worktree`: the
  * worktree made for it (the home node makes it before this; the session then works there, not in the project). */
-export function startSession(world: World, input: { projectId: string; title: string; mode?: SessionMode; base?: string | null; worktree?: SessionWorktree | null; model?: string | null; now?: number }): Conversation {
+export function startSession(world: World, input: {
+  projectId: string; title: string; mode?: SessionMode; base?: string | null; worktree?: SessionWorktree | null;
+  model?: string | null; thinking?: ThinkingLevel | null; speed?: Speed | null; now?: number;
+}): Conversation {
   const now = input.now ?? Date.now();
   if (input.mode !== undefined && !SESSION_MODES.includes(input.mode)) throw new ConversationError("invalid", "Unknown permission mode");
   if (input.base !== undefined && input.base !== null && !COMMIT.test(input.base)) throw new ConversationError("invalid", "A base is a commit id");
@@ -170,7 +173,10 @@ export function startSession(world: World, input: { projectId: string; title: st
       db.prepare("UPDATE core_projects SET default_mode = ? WHERE id = ?").run(input.mode, project.id);
       appendEvent(db, { kind: "project.default_mode_set", subject: `project:${project.id}`, payload: { mode: input.mode }, runId: null, now });
     }
-    return createConversation(db, { title: titleFrom(input.title), now, projectId: project.id, mode: input.mode ?? project.defaultMode, base: input.base, worktree: input.worktree, model: input.model });
+    return createConversation(db, {
+      title: titleFrom(input.title), now, projectId: project.id, mode: input.mode ?? project.defaultMode, base: input.base, worktree: input.worktree,
+      model: input.model, thinking: input.thinking, speed: input.speed,
+    });
   });
   return getConversation(world, id);
 }

@@ -120,4 +120,4 @@ Zirma (say ZEER-ma) is a city in Italo Calvino's *Invisible Cities*. The assista
 
 ## Licence
 
-MIT. Zirma builds on [Pi](https://github.com/earendil-works/pi) (MIT, © Mario Zechner) and borrows code and designs from [pi-web](https://github.com/agegr/pi-web) (MIT, © agegr), among others: see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+Apache-2.0 (see [LICENSE](LICENSE) and [NOTICE](NOTICE)); releases up to v0.1.15 were MIT. Zirma builds on [Pi](https://github.com/earendil-works/pi) (MIT, © Mario Zechner) and borrows code and designs from [pi-web](https://github.com/agegr/pi-web) (MIT, © agegr), among others: see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

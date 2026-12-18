@@ -1,0 +1,340 @@
+<!doctype html>
+<!--
+  Zirma: a goal's desk, rethought (2026-12-14), a sketch for docs/design/workbench.md.
+  He looked at the desk of §16.17 (V1 and V2) in the Mac app and said: 「我觉得这个tab页面显示还是需要打磨一下，现在感觉不是
+  特别好用，然后页面的显示也是，重新思考一下」. Three ways for the tabs, one way for the pages under them:
+    A  one tab, one view    a tab shows just what it names, in the whole middle. Two side by side are one tab with both
+                            names in it. A pair is made on purpose: a tab dragged to the page's right edge, or a question
+                            asked from under a page (the page and the talk).
+    B  the side is the tabs   no tabs in the top bar, which says what is in view. What is out is listed in the side under
+                            「工作台」, with whole names; the side's pages are the rest.
+    C  tabs as now, rules said   the tabs of what is in the middle stand together, in the order of the screen; a tab
+                            pressed always takes the place of the one in use.
+    Pages (all three)       no cards: a page is the paper itself, its words in a column of at most 720; two side by side
+                            are split by a thin seam; the one in use is the lighter one, with the ask line at its foot. On
+                            the desk a page has no previous and next, no list of talks.
+  He picked A (「A 一个标签一个画面」, the same day); B and C stay for comparison. Written up as workbench.md §16.18.
+  The black bar at the bottom left switches the way and the part. A sketch: nothing is stored, no model is called, no site
+  is loaded (the web page is drawn). Names and sites are made up. No moves, no phone, Chinese only.
+-->
+<html lang="zh-CN" data-scheme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zirma：工作台重想（草图）</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="tokens.css">
+<style>
+:root { --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Noto Sans CJK SC", sans-serif; --mono: "SFMono-Regular", ui-monospace, Consolas, monospace; --nav: 224px; }
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: .9375rem/1.6 var(--sans); overflow: hidden; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; border: 0; background: none; padding: 0; text-align: inherit; }
+svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.app { height: 100vh; display: grid; grid-template-columns: var(--nav) minmax(0, 1fr); grid-template-rows: 52px minmax(0, 1fr); grid-template-areas: "top top" "nav page"; }
+.app[data-nav="closed"] { grid-template-columns: 0 minmax(0, 1fr); }
+
+/* ── The top bar ── */
+.top { grid-area: top; display: flex; align-items: stretch; min-width: 0; background: var(--paper); border-bottom: 1px solid var(--line-soft); }
+.lead { flex: none; width: var(--nav); display: flex; align-items: center; gap: 8px; padding: 0 8px 0 12px; border-right: 1px solid var(--line-soft); }
+.app[data-nav="closed"] .lead { width: auto; border-right: 0; }
+.icon-btn { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 8px; color: var(--copy); }
+.modes { margin-left: auto; display: flex; gap: 2px; padding: 3px; border-radius: 10px; background: var(--wash); }
+.app[data-nav="closed"] .modes { margin-left: 4px; }
+.modes button { width: 30px; height: 28px; display: grid; place-items: center; border-radius: 7px; color: var(--muted); }
+.modes button[aria-pressed="true"] { background: var(--raise); color: var(--ink); box-shadow: 0 1px 2px oklch(0 0 0 / .08); }
+.main { flex: 1; min-width: 0; display: flex; align-items: stretch; gap: 4px; padding: 0 12px 0 10px; }
+.arrows { flex: none; display: flex; align-items: center; }
+.arrows .icon-btn { width: 28px; color: var(--muted); }
+.who-chip { flex: none; align-self: center; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px 0 6px; font-size: .8125rem; font-weight: 650; }
+.who-chip svg { width: 16px; height: 16px; color: var(--k-solid); }
+.gear { align-self: center; margin-left: auto; }
+/* B: the bar says what is in view. */
+.title { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding-left: 6px; }
+.title .tt { min-width: 0; display: inline-flex; align-items: center; gap: 7px; color: var(--muted); font-size: .9375rem; font-weight: 500; white-space: nowrap; }
+.title .tt > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.title .tt[data-use] { color: var(--ink); font-weight: 650; }
+.title .tt svg { width: 16px; height: 16px; }
+.title .sep { flex: none; width: 1px; height: 16px; background: var(--line); }
+/* A and C: tabs, a folder's tab in shape. */
+.tabs { flex: 1; min-width: 0; display: flex; align-items: flex-end; gap: 4px; margin: 0; padding: 0 0 0 8px; list-style: none; }
+.tab { position: relative; flex: 0 1 auto; min-width: 96px; max-width: 190px; height: 34px; display: flex; align-items: center; gap: 7px; padding: 0 12px; border-radius: 9px 9px 0 0; background: var(--wash); color: var(--muted); font-size: .8125rem; white-space: nowrap; cursor: pointer; }
+.tab > span, .tab .h > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.tab svg { width: 15px; height: 15px; }
+.tab[data-kind="talk"] > svg, .tab .h[data-kind="talk"] > svg { color: var(--alf); }
+.tab[data-up] { z-index: 1; height: 41px; margin-bottom: -1px; border-radius: 10px 10px 0 0; background: var(--bg); color: var(--copy); font-weight: 500; }
+.tab[data-use], .tab .h[data-use] { color: var(--ink); font-weight: 650; }
+.tab[data-up]::before, .tab[data-up]::after { content: ""; position: absolute; bottom: 0; width: 10px; height: 10px; pointer-events: none; }
+.tab[data-up]::before { left: -10px; background: radial-gradient(circle at 0 0, transparent 9.5px, var(--bg) 10px); }
+.tab[data-up]::after { right: -10px; background: radial-gradient(circle at 100% 0, transparent 9.5px, var(--bg) 10px); }
+/* A: a pair is one tab with two names. */
+.tab.pair { min-width: 150px; max-width: 360px; gap: 0; padding: 0 4px; }
+.tab.pair .h { flex: 1 1 auto; min-width: 0; height: 100%; display: flex; align-items: center; gap: 6px; padding: 0 8px; color: var(--muted); }
+.tab.pair .h + .h { position: relative; }
+.tab.pair .h + .h::before { content: ""; position: absolute; left: 0; top: 50%; width: 1px; height: 14px; margin-top: -7px; background: var(--line); }
+.tab .mk { flex: none; display: grid; place-items: center; width: 18px; height: 18px; margin-left: -2px; color: var(--muted); }
+.tab .mk svg { width: 14px; height: 14px; }
+/* C: what is in the middle stands together, one raised piece, split by a hairline. */
+.app[data-dir="C"] .tab[data-up] + .tab[data-up] { margin-left: -4px; border-top-left-radius: 0; box-shadow: inset 1px 0 0 var(--line-soft); }
+.app[data-dir="C"] .tab[data-up]:has(+ .tab[data-up]) { border-top-right-radius: 0; }
+.app[data-dir="C"] .tab[data-up]:has(+ .tab[data-up])::after, .app[data-dir="C"] .tab[data-up] + .tab[data-up]::before { display: none; }
+.tab.more { min-width: 0; flex: none; gap: 4px; padding: 0 10px; color: var(--muted); }
+
+/* ── The side ── */
+.nav { grid-area: nav; min-width: 0; display: flex; flex-direction: column; background: var(--paper); border-right: 1px solid var(--line-soft); overflow: hidden; }
+.app[data-nav="closed"] .nav { visibility: hidden; }
+.nav-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 10px 8px 8px; }
+.back { display: flex; align-items: center; gap: 4px; height: 26px; padding: 0 6px; color: var(--muted); font-size: .8125rem; }
+.back svg { width: 14px; height: 14px; }
+.who { display: flex; align-items: center; gap: 8px; padding: 6px 8px 10px; font-size: 1.0625rem; font-weight: 650; }
+.who svg { color: var(--k-solid); width: 19px; height: 19px; }
+.find { display: flex; align-items: center; gap: 6px; margin: 0 0 6px; }
+.find label { flex: 1; display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 10px; border-radius: 9px; background: var(--wash); color: var(--muted); font-size: .875rem; }
+.find label svg { width: 16px; height: 16px; }
+.places { display: flex; flex-direction: column; gap: 2px; margin-bottom: 8px; }
+.sec { margin-top: 10px; }
+.sec-head { display: flex; align-items: center; height: 26px; padding: 0 8px; color: var(--muted); font-size: .75rem; }
+.row { display: flex; align-items: center; gap: 9px; min-height: 32px; padding: 0 8px; border-radius: 8px; color: var(--copy); font-size: .875rem; }
+.row svg { width: 16px; height: 16px; color: var(--muted); }
+.row > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row[data-on] { background: var(--wash); color: var(--ink); font-weight: 600; }
+.row[data-on] svg { color: var(--ink); }
+.row[data-kind="talk"] svg { color: var(--alf); }
+.row .n { margin-left: auto; flex: none; color: var(--muted); font-size: .75rem; font-weight: 400; }
+/* B: what is out, under 「工作台」, indented; a pair held by a thin line at its left. */
+.out { display: flex; flex-direction: column; gap: 2px; margin: 2px 0 0 18px; }
+.out .row { min-height: 30px; }
+.grp { position: relative; display: flex; flex-direction: column; gap: 2px; padding-left: 8px; }
+.grp::before { content: ""; position: absolute; left: 0; top: 7px; bottom: 7px; width: 2px; border-radius: 1px; background: var(--line); }
+.row[data-view]:not([data-on]) { color: var(--ink); }
+.row[data-view]:not([data-on]) svg { color: var(--copy); }
+
+/* ── The middle: no cards; a page is the paper ── */
+.page { grid-area: page; min-width: 0; min-height: 0; display: flex; background: var(--bg); }
+.half { position: relative; flex: var(--w, 1) 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--bg); }
+.page[data-n="2"] .half[data-use] { background: var(--raise); }
+.seam { position: relative; flex: none; width: 1px; background: var(--line); }
+.seam i { position: absolute; top: 50%; left: -2px; width: 5px; height: 32px; margin-top: -16px; border-radius: 3px; background: color-mix(in oklab, var(--muted) 40%, var(--bg)); }
+.scroll { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
+.doc { max-width: 720px; margin: 0 auto; padding: 44px 40px 24px; }
+.page[data-n="2"] .doc { padding: 36px 32px 20px; }
+.doc h1 { margin: 0 0 16px; font-size: 1.75rem; line-height: 1.25; font-weight: 700; letter-spacing: -.01em; }
+.doc h2 { margin: 22px 0 6px; font-size: 1.0625rem; font-weight: 650; }
+.doc p, .doc li { margin: 0 0 10px; color: var(--copy); }
+.doc ul { margin: 0 0 12px; padding-left: 1.2em; }
+.doc pre { margin: 6px 0 14px; padding: 12px 14px; border-radius: 10px; background: var(--wash); font: .8125rem/1.6 var(--mono); color: var(--copy); white-space: pre; overflow: auto; }
+.doc code { font: .875em var(--mono); }
+.chip { display: inline-block; margin: 0 0 14px; padding: 1px 9px; border-radius: 999px; background: color-mix(in oklab, var(--warm) 30%, transparent); color: var(--copy); font-size: .75rem; }
+.tools { position: absolute; top: 10px; right: 12px; z-index: 1; display: flex; gap: 2px; }
+.tools .icon-btn { width: 28px; height: 28px; color: var(--muted); }
+.tools .icon-btn svg { width: 16px; height: 16px; }
+/* The ask line, at the foot of the one in use. */
+.ask { flex: none; padding: 8px 16px 14px; }
+.ask-in { max-width: 720px; margin: 0 auto; display: flex; align-items: center; gap: 4px; height: 46px; padding: 0 6px 0 12px; border: 1px solid var(--line); border-radius: 23px; background: var(--raise); box-shadow: 0 1px 2px oklch(0 0 0 / .05); color: var(--muted); font-size: .9375rem; }
+.ask-in .cube { color: var(--alf); margin-right: 6px; }
+.ask-in > span { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ask-in .icon-btn { width: 32px; height: 32px; color: var(--muted); }
+.ask-in .go { border-radius: 50%; background: var(--wash); }
+/* A web page: its own bar. */
+.web-bar { flex: none; display: flex; align-items: center; gap: 2px; height: 46px; padding: 0 8px; border-bottom: 1px solid var(--line-soft); }
+.web-bar .icon-btn { width: 30px; height: 30px; color: var(--muted); }
+.web-bar .at { flex: 1; min-width: 0; height: 30px; display: flex; align-items: center; padding: 0 12px; margin: 0 4px; border-radius: 8px; background: var(--wash); color: var(--copy); font-size: .8125rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.web-doc { background: #fff; color: #1f2328; }
+[data-scheme="dark"] .web-doc { background: #fff; }
+.web-doc .doc h1 { color: #1f2328; font-size: 1.5rem; }
+.web-doc .doc p, .web-doc .doc li { color: #3d444d; }
+.web-doc .doc pre { background: #f3f4f6; color: #1f2328; }
+/* A talk. */
+.talk-head { flex: none; display: flex; align-items: center; gap: 8px; height: 52px; padding: 0 8px 0 16px; border-bottom: 1px solid var(--line-soft); }
+.talk-head > svg { width: 16px; height: 16px; color: var(--alf); }
+.talk-head .t { min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+.talk-head .t b { font-size: .875rem; font-weight: 600; }
+.talk-head .t small { color: var(--muted); font-size: .75rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.talk-head .acts { margin-left: auto; display: flex; align-items: center; gap: 2px; }
+.talk-head .keep { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 8px; border-radius: 8px; color: var(--alf); font-size: .8125rem; white-space: nowrap; }
+.talk-head .keep svg { width: 15px; height: 15px; }
+.talk-head .icon-btn { width: 30px; height: 30px; color: var(--muted); }
+.talk-head .icon-btn svg { width: 16px; height: 16px; }
+.talk-body { max-width: 720px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; padding: 20px 24px 12px; color: var(--copy); }
+.talk-body p { margin: 0; }
+.q { align-self: flex-end; max-width: 85%; padding: 7px 13px; border-radius: 14px; background: var(--wash); color: var(--ink); }
+
+/* ── The bar that plays the parts ── */
+.play { position: fixed; left: 12px; bottom: 12px; z-index: 50; width: min(560px, calc(100vw - 24px)); display: flex; flex-wrap: wrap; align-items: center; gap: 3px; padding: 6px; border-radius: 12px; background: oklch(.2 0 0 / .93); color: #fff; font-size: .75rem; box-shadow: 0 8px 24px oklch(0 0 0 / .25); }
+.play b { padding: 0 6px 0 4px; color: oklch(1 0 0 / .5); font-weight: 500; }
+.play button { padding: 4px 9px; border-radius: 7px; color: oklch(1 0 0 / .72); }
+.play button[aria-pressed="true"] { background: oklch(1 0 0 / .2); color: #fff; }
+.play .gap { width: 8px; }
+.play .say { flex-basis: 100%; padding: 5px 6px 2px; color: oklch(1 0 0 / .85); line-height: 1.5; }
+html[data-shot] .play { display: none; }
+</style>
+</head>
+<body>
+<div class="app" id="app" data-k="blue"></div>
+<div class="play" id="play"></div>
+<script>
+const ICON = {
+  side: '<rect x="3" y="4" width="14" height="12" rx="2"/><path d="M8 4v12"/>',
+  layers: '<path d="M10 3 3 7l7 4 7-4-7-4z"/><path d="m3 11 7 4 7-4"/>',
+  code: '<path d="m7 6-4 4 4 4M13 6l4 4-4 4M11 4 9 16"/>',
+  scope: '<path d="m4 12 9-6 2 3-9 6z"/><path d="M13 6l2-1.5 2 3L15 9"/><path d="M8.5 13.5 7 18M9.5 13 12 18"/>',
+  back: '<path d="m12 5-5 5 5 5"/>', fwd: '<path d="m8 5 5 5-5 5"/>',
+  gear: '<circle cx="10" cy="10" r="2.4"/><path d="M10 2.8v2M10 15.2v2M2.8 10h2M15.2 10h2M4.9 4.9l1.4 1.4M13.7 13.7l1.4 1.4M4.9 15.1l1.4-1.4M13.7 6.3l1.4-1.4"/>',
+  page: '<path d="M5.5 3.5h5.5l3.5 3.5v9.5h-9zM11 3.5V7h3.5M7.5 10.5h5M7.5 13.5h5"/>',
+  globe: '<path d="M10 17a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM3 10h14M10 3c2.2 2 3.2 4.3 3.2 7s-1 5-3.2 7c-2.2-2-3.2-4.3-3.2-7s1-5 3.2-7"/>',
+  gauge: '<path d="M3.5 14a6.5 6.5 0 1 1 13 0"/><path d="m10 14 3.2-4.2"/><circle cx="10" cy="14" r=".9"/>',
+  desk: '<path d="M3 8h14M4.5 8v8M15.5 8v8"/><path d="M6 8V5.5a1 1 0 0 1 1-1h3.5v3.5M11.5 8V4.5H13a1 1 0 0 1 1 1V8"/>',
+  again: '<path d="M15.5 10a5.5 5.5 0 1 1-1.6-3.9"/><path d="M15.5 3.5v3h-3"/>',
+  out: '<path d="M11 4h5v5M16 4l-7 7"/><path d="M14 12v4H4V6h4"/>',
+  plus: '<path d="M10 4v12M4 10h12"/>',
+  mic: '<rect x="7.5" y="3" width="5" height="9" rx="2.5"/><path d="M5 10a5 5 0 0 0 10 0M10 15v2.5"/>',
+  arrow: '<path d="M4 10h12M11 5l5 5-5 5"/>',
+  folder: '<path d="M3 6.5V15a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8a1 1 0 0 0-1-1h-6L8.5 5H4a1 1 0 0 0-1 1.5z"/>',
+  search: '<circle cx="9" cy="9" r="5"/><path d="m13 13 3.5 3.5"/>',
+  dots: '<circle cx="5" cy="10" r=".9"/><circle cx="10" cy="10" r=".9"/><circle cx="15" cy="10" r=".9"/>',
+  eye: '<path d="M2.5 10s2.8-5 7.5-5 7.5 5 7.5 5-2.8 5-7.5 5-7.5-5-7.5-5z"/><circle cx="10" cy="10" r="2.2"/>',
+  cube: '<path d="M10 2.5 16.5 6v8L10 17.5 3.5 14V6z"/><path d="M10 2.5V10m0 0 6.5-4M10 10l-6.5-4M10 10v7.5"/>',
+  keep: '<path d="M5.5 3.5h5.5l3.5 3.5v9.5h-9zM11 3.5V7h3.5"/><path d="M10 9.5v5M7.5 12h5"/>',
+  chat: '<path d="M4 5.5h12v7.5H9l-3.5 3v-3H4z"/>',
+  fold: '<path d="M5 4.5h10M10 15.5V8M6.5 11.5 10 8l3.5 3.5"/>',
+  split: '<rect x="3" y="4.5" width="14" height="11" rx="1.6"/><path d="M10 4.5v11"/>',
+};
+const ic = (name, cls = "") => `<svg viewBox="0 0 20 20" aria-hidden="true"${cls ? ` class="${cls}"` : ""}>${ICON[name]}</svg>`;
+
+// What the desk can have out. kind: page, web, talk.
+const THINGS = {
+  lru: { kind: "page", name: "LRU 题解" }, web: { kind: "web", name: "146. LRU 缓存" }, plan: { kind: "page", name: "计划" },
+  world: { kind: "page", name: "世界观" }, talk: { kind: "talk", name: "get(2) 为什么是 -1" }, list: { kind: "page", name: "题目表" },
+  two: { kind: "web", name: "1. 两数之和" }, goal: { kind: "page", name: "目标" },
+};
+const PAGES = ["lru", "world", "goal", "plan", "list"];
+const iconOf = (id) => ({ page: "page", web: "globe", talk: "chat" })[THINGS[id].kind];
+
+// The parts. tabs: what is out, in order; a pair is an array (A draws it as one tab). view: what is in the middle, left
+// to right. use: the one in use.
+const PARTS = {
+  one:    { label: "一页", tabs: ["lru", "web", "plan"], view: ["lru"], use: "lru" },
+  pair:   { label: "网页旁边一页", tabs: [["web", "lru"], "plan"], view: ["web", "lru"], use: "lru" },
+  asked:  { label: "问了", tabs: [["lru", "talk"], "web", "plan"], view: ["lru", "talk"], use: "talk" },
+  many:   { label: "很多样", tabs: [["web", "lru"], "plan", "world", "talk", "list", "two", "goal"], view: ["web", "lru"], use: "lru", fit: { A: 5, C: 6 } },
+  narrow: { label: "窄 760", tabs: [["web", "lru"], "plan"], view: ["web", "lru"], use: "lru", narrow: true },
+};
+const WAYS = {
+  A: { label: "A 一个标签一个画面（选了）", say: "点哪个标签，中间就整个是它。并排的两样是一个标签，里面两个名字。把标签拖到页面右边，或在一页下面问 Zirma，就成了一对；把一个名字拖出来，就拆开。" },
+  B: { label: "B 侧栏当标签", say: "顶栏不放标签，只写中间是什么。桌上的东西列在侧栏「工作台」下面，名字写全，并排的两样用一条线连着；点哪个看哪个，拖到页面右边就并排。「页面」里只剩没拿出来的。" },
+  C: { label: "C 标签照旧，规矩说清", say: "标签照现在的样子。中间的几样，标签挨在一起，顺序和纸一样。点一个标签，总是换掉正在用的那张；要并排，把它拖到页面右边。" },
+};
+const NOTES = {
+  narrow: "窄的时候一次一张。A、C：标签里点另一个名字就换过去；B：侧栏收起，顶栏写着两个名字，点另一个换过去。",
+};
+
+let way = "A", part = "pair";
+const flat = (tabs) => tabs.flat();
+
+function topBar(p) {
+  const lead = `<div class="lead"><button class="icon-btn">${ic("side")}</button><div class="modes"><button>${ic("layers")}</button><button>${ic("code")}</button><button aria-pressed="true">${ic("scope")}</button></div></div>`;
+  const arrows = `<div class="arrows"><button class="icon-btn">${ic("back")}</button><button class="icon-btn">${ic("fwd")}</button></div>`;
+  const who = p.narrow ? `<span class="who-chip">${ic("folder")}<span>面试</span></span>` : "";
+  let mid;
+  if (way === "B") {
+    mid = `<div class="title">${(p.narrow ? [p.use] : p.view).map((id) => `<span class="tt"${id === p.use ? " data-use" : ""}>${ic(iconOf(id))}<span>${THINGS[id].name}</span></span>`).join('<i class="sep"></i>')}${p.narrow ? `<i class="sep"></i>${p.view.filter((id) => id !== p.use).map((id) => `<span class="tt">${ic(iconOf(id))}<span>${THINGS[id].name}</span></span>`).join("")}` : ""}</div>`;
+  } else {
+    const one = (id) => `<li class="tab" data-kind="${THINGS[id].kind}"${p.view.includes(id) ? " data-up" : ""}${id === p.use ? " data-use" : ""}>${ic(iconOf(id))}<span>${THINGS[id].name}</span></li>`;
+    const pairTab = (ids) => `<li class="tab pair"${ids.some((id) => p.view.includes(id)) ? " data-up" : ""}>${ids.map((id) => `<span class="h" data-kind="${THINGS[id].kind}"${id === p.use && p.view.includes(id) ? " data-use" : ""}>${ic(iconOf(id))}<span>${THINGS[id].name}</span></span>`).join("")}</li>`;
+    const items = way === "A" ? p.tabs.map((t) => (Array.isArray(t) ? pairTab(t) : one(t))) : flat(p.tabs).map(one);
+    const fit = p.fit?.[way] ?? items.length;
+    const more = items.length > fit ? `<li class="tab more">${ic("dots")}<span>${items.length - fit}</span></li>` : "";
+    mid = `<ul class="tabs">${items.slice(0, fit).join("")}${more}</ul>`;
+  }
+  return `<header class="top">${lead}<div class="main">${arrows}${who}${mid}<button class="icon-btn gear">${ic("gear")}</button></div></header>`;
+}
+
+function sideBar(p) {
+  const out = flat(p.tabs);
+  const row = (id, extra = "") => `<div class="row" data-kind="${THINGS[id].kind}"${id === p.use ? " data-on" : ""}${p.view.includes(id) ? " data-view" : ""}${extra}>${ic(iconOf(id))}<span>${THINGS[id].name}</span></div>`;
+  let deskList = "";
+  if (way === "B") deskList = `<div class="out">${p.tabs.map((t) => (Array.isArray(t) ? `<div class="grp">${t.map((id) => row(id)).join("")}</div>` : row(t))).join("")}</div>`;
+  const pages = way === "B" ? PAGES.filter((id) => !out.includes(id)) : PAGES;
+  const pageRow = (id) => (way === "B" ? `<div class="row">${ic("page")}<span>${THINGS[id].name}</span></div>` : `<div class="row"${id === p.use ? " data-on" : ""}>${ic("page")}<span>${THINGS[id].name}</span></div>`);
+  return `<nav class="nav"><div class="nav-scroll">
+    <div class="back">${ic("back")}<span>全部</span></div>
+    <div class="who">${ic("folder")}<span>面试</span></div>
+    <div class="find"><label>${ic("search")}<span>搜索或新建</span></label><button class="icon-btn">${ic("plus")}</button></div>
+    <div class="places"><div class="row">${ic("gauge")}<span>概览</span></div><div class="row"${way === "B" ? "" : " data-on"}>${ic("desk")}<span>工作台</span><span class="n">${out.length}</span></div>${deskList}</div>
+    ${pages.length ? `<div class="sec"><div class="sec-head">页面</div>${pages.map(pageRow).join("")}</div>` : ""}
+  </div></nav>`;
+}
+
+const ask = (hint) => `<div class="ask"><div class="ask-in">${ic("cube", "cube")}<span>${hint}</span><button class="icon-btn">${ic("plus")}</button><button class="icon-btn">${ic("mic")}</button><button class="icon-btn go">${ic("arrow")}</button></div></div>`;
+const askWeb = () => `<div class="ask"><div class="ask-in">${ic("cube", "cube")}<span>问这个网页…</span><button class="icon-btn">${ic("eye")}</button><button class="icon-btn">${ic("plus")}</button><button class="icon-btn">${ic("mic")}</button><button class="icon-btn go">${ic("arrow")}</button></div></div>`;
+
+const DOCS = {
+  lru: `<h1>LRU 题解</h1><p>用一个哈希表加一条双向链表：表里按键找到节点，链表按最近用过的顺序排。</p>
+    <h2>get</h2><p>找到就把节点挪到链表头，返回值；找不到返回 -1。</p>
+    <h2>put</h2><p>已有就更新并挪到头；没有就新建放在头。满了先删链表尾，记得把它从表里也删掉。</p>
+    <pre>class LRUCache:
+    def __init__(self, cap):
+        self.cap = cap
+        self.map = {}
+        self.head, self.tail = Node(), Node()</pre>
+    <h2>易错</h2><p>哨兵节点：头尾各放一个空节点，删和插就不用判空。</p>`,
+  web: `<h1>146. LRU 缓存</h1><span class="chip">中等</span>
+    <p>设计一个满足 LRU（最近最少使用）约束的数据结构。实现 <code>LRUCache</code> 类：</p>
+    <ul><li><code>LRUCache(int capacity)</code> 以正整数作为容量初始化缓存</li><li><code>int get(int key)</code> 键存在就返回值，否则返回 -1</li><li><code>void put(int key, int value)</code> 键存在就改值；不存在就插入。插入后超过容量，逐出最久未使用的键。</li></ul>
+    <pre>输入 ["LRUCache","put","put","get","put","get"]
+     [[2],[1,1],[2,2],[1],[3,3],[2]]
+输出 [null,null,null,1,null,-1]</pre>
+    <p><code>get</code> 和 <code>put</code> 都要 O(1)。</p>`,
+};
+
+function half(id, p, w) {
+  const t = THINGS[id], use = id === p.use;
+  let inner;
+  if (t.kind === "web") {
+    inner = `<div class="web-bar"><button class="icon-btn">${ic("back")}</button><span class="at">problems.example.com/146-lru-cache</span><button class="icon-btn">${ic("again")}</button><button class="icon-btn">${ic("out")}</button></div>
+      <div class="scroll web-doc"><div class="doc">${DOCS.web}</div></div>${use ? askWeb() : ""}`;
+  } else if (t.kind === "talk") {
+    inner = `<div class="talk-head">${ic("chat")}<div class="t"><b>和 Zirma 说</b><small>关于「LRU 题解」</small></div><div class="acts"><button class="keep">${ic("keep")}<span>记进笔记</span></button><button class="icon-btn" title="收进标签">${ic("fold")}</button></div></div>
+      <div class="scroll"><div class="talk-body"><div class="q">例子里最后一次 get(2) 为什么是 -1？</div><p>容量是 2。get(1) 让 1 成了最近用过的，put(3,3) 时满了，就删掉最久没用的 2。所以最后 get(2) 找不到，返回 -1。</p></div></div>${use ? ask("接着问…") : ""}`;
+  } else {
+    inner = `<div class="tools"><button class="icon-btn">${ic("dots")}</button></div><div class="scroll"><div class="doc">${DOCS[id] ?? `<h1>${t.name}</h1>`}</div></div>${use ? ask("问这一页…") : ""}`;
+  }
+  return `<section class="half" style="--w:${w}"${use ? " data-use" : ""}>${inner}</section>`;
+}
+
+function middle(p) {
+  const shown = p.narrow ? [p.use] : p.view;
+  const weights = shown.length === 2 && shown.some((id) => THINGS[id].kind === "web") && !shown.every((id) => THINGS[id].kind === "web")
+    ? shown.map((id) => (THINGS[id].kind === "web" ? 3 : 2)) : shown.map(() => 1);
+  return `<main class="page" data-n="${shown.length}">${shown.map((id, at) => (at ? '<div class="seam"><i></i></div>' : "") + half(id, p, weights[at])).join("")}</main>`;
+}
+
+function draw() {
+  const p = PARTS[part];
+  const app = document.getElementById("app");
+  app.dataset.dir = way;
+  app.dataset.nav = p.narrow || innerWidth < 900 ? "closed" : "open";
+  app.innerHTML = topBar(p) + sideBar(p) + middle(p);
+  const play = document.getElementById("play");
+  play.innerHTML = `<b>方向</b>${Object.entries(WAYS).map(([k, v]) => `<button data-way="${k}" aria-pressed="${k === way}">${v.label}</button>`).join("")}
+    <span class="gap"></span><b>画面</b>${Object.entries(PARTS).map(([k, v]) => `<button data-part="${k}" aria-pressed="${k === part}">${v.label}</button>`).join("")}
+    <div class="say">${WAYS[way].say}${NOTES[part] ? `<br>${NOTES[part]}` : ""}</div>`;
+  history.replaceState(null, "", `${location.search}#${way}-${part}`);
+}
+document.getElementById("play").addEventListener("click", (event) => {
+  const button = event.target.closest("button");
+  if (!button) return;
+  if (button.dataset.way) way = button.dataset.way;
+  if (button.dataset.part) part = button.dataset.part;
+  draw();
+});
+const [w0, p0] = location.hash.slice(1).split("-");
+if (WAYS[w0]) way = w0;
+if (PARTS[p0]) part = p0;
+if (new URLSearchParams(location.search).has("shot")) document.documentElement.dataset.shot = "";
+addEventListener("resize", draw);
+draw();
+</script>
+</body>
+</html>

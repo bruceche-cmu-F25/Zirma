@@ -33,11 +33,54 @@ export interface GoalSummary {
   parts: number;
   topics: number;
   stages: GoalStage[];
+  /** Where its folder stands on the shelf (docs/design/workbench.md §3): one being worked on, one set down for now,
+   * one that is done. The user's word (`state:` in the goal's own file); `active` when it says nothing. */
+  state: GoalState;
+  /** The folder's colour, one of the seven the areas of life have (tokens.css `data-k`): the user's (`color:` in the
+   * goal's file), else one that stays with the goal. */
+  hue: GoalHue;
+}
+
+export const GOAL_STATES = ["active", "paused", "done"] as const;
+export type GoalState = (typeof GOAL_STATES)[number];
+/** In the order a new folder takes them (docs/design/style.md §2.1). */
+export const GOAL_HUES = ["blue", "green", "violet", "orange", "teal", "yellow", "pink"] as const;
+export type GoalHue = (typeof GOAL_HUES)[number];
+
+/** A way a folder can start (docs/design/workbench.md §7): its cover, and the pages it has besides. Data of the
+ * user's: the ones Zirma comes with are a sample. */
+export interface GoalTemplate {
+  id: string;
+  /** A few words: 刷题备考. */
+  name: string;
+  /** The cover's words: its components, each a `zirma` block, in order. */
+  bench: string;
+  /** The pages a new folder gets besides its cover and the goal's own file: a name, and words (most have none). */
+  pages: Array<{ title: string; text: string }>;
+}
+
+export interface GoalTemplates {
+  list: GoalTemplate[];
+  /** The user has changed them; false while they are the sample. */
+  custom: boolean;
 }
 
 export interface GoalsSnapshot {
   goals: GoalSummary[];
+  templates: GoalTemplates;
 }
+
+/** What a closed folder shows of what is in it (docs/design/workbench.md §3): when it was last worked in, from the
+ * note Zirma keeps in it. */
+export interface GoalShelfLine {
+  /** When the user last wrote in the folder, as the note says where they stopped: that page's last change (ms).
+   * Null with no note yet, or one that names no page. */
+  last: number | null;
+}
+
+/** A page of a thing's folder lately written in (docs/design/workbench.md §16.14 「最近」): which thing it is in, the
+ * page, and when it last changed (ms). */
+export interface GoalRecent { goal: string; page: string; mtime: number }
 
 /** A page of a goal, as a page of the notes: where it is, so the notes' editor can open it. */
 export interface GoalPages {
@@ -66,6 +109,9 @@ export interface GoalRoute {
 export interface GoalDetail extends GoalSummary {
   /** Why the user wants it: theirs to write, never Zirma's. */
   why: string;
+  /** The sites Zirma may read on this thing's desk (docs/design/workbench.md §16.6): the user let it, one by one, with
+   * 「让 Zirma 看这个网站」 on the page's bar; kept in the goal's file (`reads:`). */
+  reads: string[];
   pages: GoalPages;
   picture: GoalPicture;
   route: GoalRoute;
@@ -83,7 +129,22 @@ export interface GoalHands {
   others: Array<{ ref: string; id: string; title: string; waitingOn: string; since: string | null; days: number | null }>;
   /** Zirma's: the automations on the goal that are on, with when each next runs and how its last run went. */
   zirma: Array<{ ref: string; id: string; title: string; nextAt: string | null; lastAt: string | null; lastState: string | null }>;
+  /** In nobody's hands any more: how many of the goal's todos were finished this week (the user's local week, from
+   * Monday). What a desk's progress row counts (docs/design/workbench.md §16.5). */
+  doneThisWeek: number;
 }
 
-export const GOAL_OPS = ["goal.create", "goal.update", "goal.step", "goal.page", "goal.remove", "goal.restore", "goal.attach", "goal.detach", "goal.tidy"] as const;
+export const GOAL_OPS = ["goal.create", "goal.update", "goal.step", "goal.page", "goal.remove", "goal.restore", "goal.attach", "goal.detach", "goal.tidy", "goal.templates_set", "goal.template_save", "goal.place"] as const;
 export type GoalOp = (typeof GOAL_OPS)[number];
+
+/** A web address's site as a desk keeps it for 「让 Zirma 看这个网站」: its host, lower-cased, without `www.`; null
+ * for anything that is not an http or https address. */
+export function siteOf(url: string): string | null {
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === "http:" || parsed.protocol === "https:" ? parsed.hostname.toLowerCase().replace(/^www\./, "") || null : null;
+  } catch { return null; }
+}
+
+/** The `reads:` property as written: sites one after another, separated by commas. */
+export const readsOf = (said: string | null): string[] => [...new Set((said ?? "").split(",").map((one) => one.trim().toLowerCase()).filter((one) => /^[a-z0-9.\-:[\]]+$/.test(one)))];

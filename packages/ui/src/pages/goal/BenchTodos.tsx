@@ -14,14 +14,13 @@ import { Pop } from "../../shell/Pop.tsx";
 import { ReadFailed } from "../../shell/ReadFailed.tsx";
 import { useProblem } from "../../shell/Problem.tsx";
 import { useAct, useTell } from "../../shell/Tell.tsx";
-import type { WidgetProps } from "../note/widgets/kinds.ts";
 import { useWidgetPage, useWidgetWorld } from "../note/widgets/world.ts";
 import { dueOf, goalOfFolder } from "./benchHands.ts";
 
 type Mine = GoalHands["mine"][number];
 type Card = { kind: "add" } | { kind: "wait"; todo: Mine };
 
-export function BenchTodos(_props: WidgetProps) {
+export function BenchTodos() {
   const world = useWidgetWorld();
   const page = useWidgetPage();
   const goal = goalOfFolder(snapshotOf(world, "goal")?.goals ?? [], page.folder);

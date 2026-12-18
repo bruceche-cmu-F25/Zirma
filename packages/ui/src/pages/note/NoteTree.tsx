@@ -1,11 +1,13 @@
 /** The notes page's side: 「搜索或新建」, Recent, the user's pages as a tree, the pages Zirma keeps, and 「最近删除」
- * while the trash has something to put back. The user's pages can be dragged into place (notes.md 4.5). */
+ * while the trash has something to put back. The user's pages can be dragged into place (notes.md 4.5). Inside a
+ * long-term thing's folder (Notes' `scope`) it is that folder's side: the way out above, the workbench where Recent
+ * is, and the folder's pages as the tree; on its desk, under the pages, the small pieces (`scope.pieces`). */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { NotePage } from "@zirma/module-notes/types";
 import { t } from "../../i18n/index.ts";
 import { Icon } from "../../shell/icons.tsx";
-import { DRAG_PAGE } from "../../shell/pagePick.ts";
+import { DRAG_PAGE, DRAG_SHEET } from "../../shell/pagePick.ts";
 import { pagesNamed, pathOf, type Where } from "./notesModel.ts";
 import { pagesUnder, usePageOrder } from "./order.ts";
 import { PageGlyph } from "./pageIcons.tsx";
@@ -20,12 +22,28 @@ export interface TreeDrag {
   end(): void;
 }
 
+/** A long-term thing's desk, as its side shows it (docs/design/desk.md v0.6 §3.6): the row of the page in use is lit;
+ * while two stand side by side, each of their rows says which side it is on (「左」「右」); every other row has the way
+ * to put its page beside the one in use. */
+export interface SideDesk {
+  /** The page in use; null with none. */
+  main: string | null;
+  /** While two are out, the side each stands on. */
+  sides?: ReadonlyMap<string, "left" | "right">;
+  /** Whether a page can be laid on the Desk: dragged, it says so (DRAG_SHEET). */
+  takes(page: string): boolean;
+  /** 「放在旁边」: the page goes beside the one in use, which stays in use. */
+  putBeside(page: string): void;
+}
+
 /** How long a finger rests on a row before its menu opens, as a right-click does: a phone's browser fires no right-click
  * on a long press (iOS) or not one to rely on, and shows its own menu instead (the row's styles turn that off). */
 const HOLD_MS = 500;
 
-function Tree({ pages, under, depth, at, open, marked, fresh, chosen, choosing, onOpen, onChoose, onToggle, onAdd, onMenu, drag }: {
+function Tree({ pages, under, depth, at, open, marked, fresh, chosen, choosing, onOpen, onChoose, onToggle, onAdd, onMenu, drag, desk }: {
   pages: NotePage[]; under: string | null; depth: number; at: string | null; open: ReadonlySet<string>;
+  /** On a thing's desk: the row of the page in use is lit. */
+  desk?: SideDesk;
   /** Pages with the assistant's suggestions waiting: a small dot. */
   marked?: ReadonlySet<string>;
   /** A page of Zirma's it changed just now, not yet looked at: the same dot (notes-interaction.md §3.4). */
@@ -55,12 +73,16 @@ function Tree({ pages, under, depth, at, open, marked, fresh, chosen, choosing, 
       return y < 0.28 ? "before" : y > 0.72 && !(kids && expanded) ? "after" : "inside";
     };
     const dropping = drag?.over?.id === page.id ? drag.over.where : undefined;
+    const current = desk ? desk.main === page.id : at === page.id;
+    const side = desk?.sides?.get(page.id);
+    const by = !!side;
     return (
-      <div key={page.id} role="treeitem" aria-expanded={kids ? expanded : undefined} aria-selected={at === page.id}>
-        <div className="nt-node" style={{ "--d": depth } as React.CSSProperties} data-current={at === page.id || undefined} data-chosen={chosen?.has(page.id) || undefined}
+      <div key={page.id} role="treeitem" aria-expanded={kids ? expanded : undefined} aria-selected={current}>
+        <div className="nt-node" style={{ "--d": depth } as React.CSSProperties} data-current={current || undefined} data-chosen={chosen?.has(page.id) || undefined}
           data-drop={dropping} data-held={drag?.held === page.id || undefined} data-choosing={choosing || undefined} draggable={!!drag && !choosing}
           onDragStart={drag && ((event) => {
             event.dataTransfer.setData(DRAG_PAGE, page.id);
+            if (desk?.takes(page.id)) event.dataTransfer.setData(DRAG_SHEET, page.id);
             // Moved within the tree, or brought into a question when dropped on an input.
             event.dataTransfer.effectAllowed = "copyMove";
             drag.start(page.id);
@@ -103,10 +125,12 @@ function Tree({ pages, under, depth, at, open, marked, fresh, chosen, choosing, 
             <span className="nt-name">{page.title}</span>
             {marked?.has(page.id) ? <span className="nt-dot" aria-label={t("notes.sug.label")} />
               : fresh === page.id && <span className="nt-dot" aria-label={t("notes.kept.changed")} />}
+            {side && <small className="nt-by">{t(side === "left" ? "desk.at.left" : "desk.at.right")}</small>}
           </button>
+          {desk && !current && !by && !choosing && page.file && <button type="button" className="nt-add nt-beside" onClick={() => desk.putBeside(page.id)} aria-label={t("desk.beside")} title={t("desk.beside")}><Icon name="panel" /></button>}
           {onAdd && <button type="button" className="nt-add" onClick={() => onAdd(page.id)} aria-label={t("notes.newSub")} title={t("notes.newSub")}><Icon name="plus" /></button>}
         </div>
-        {kids && expanded && <div role="group"><Tree pages={pages} under={page.id} depth={depth + 1} at={at} open={open} marked={marked} fresh={fresh} chosen={chosen} choosing={choosing} onOpen={onOpen} onChoose={onChoose} onToggle={onToggle} onAdd={onAdd} onMenu={onMenu} drag={drag} /></div>}
+        {kids && expanded && <div role="group"><Tree pages={pages} under={page.id} depth={depth + 1} at={at} open={open} marked={marked} fresh={fresh} chosen={chosen} choosing={choosing} onOpen={onOpen} onChoose={onChoose} onToggle={onToggle} onAdd={onAdd} onMenu={onMenu} drag={drag} desk={desk} /></div>}
       </div>
     );
   });
@@ -147,8 +171,12 @@ function TreeMenu({ at, pages, go, onClose }: { at: { x: number; y: number }; pa
   );
 }
 
-export function NotesSide({ pages, yours, kept, at, open, marked, fresh, deleted, connect, drag, onOpen, onNew, onToggle, onDeleted, onLinks }: {
+export function NotesSide({ pages, yours, kept, at, open, marked, fresh, deleted, scope, desk, connect, drag, onOpen, onNew, onToggle, onDeleted, onLinks }: {
   pages: NotePage[]; yours: NotePage[]; kept: NotePage[]; at: string | null; open: ReadonlySet<string>; marked: ReadonlySet<string>;
+  /** One folder's side: `head` above the search, `under` below it, then the tree from `root`. */
+  scope?: { root: string; head: ReactNode; under?: ReactNode };
+  /** The folder's desk (Notes' `part`, the side): the page in use is lit. */
+  desk?: SideDesk;
   fresh: string | null;
   /** How many pages the trash has to put back. */
   deleted: number;
@@ -167,6 +195,7 @@ export function NotesSide({ pages, yours, kept, at, open, marked, fresh, deleted
   const closeMenu = useCallback(() => setMenu(null), []);
   const together = connect.together;
   return <>
+    {scope?.head}
     <div className="nt-find">
       <label className="nt-find-field"><Icon name="search" />
         <input value={find} placeholder={t("notes.find")} aria-label={t("notes.find")} onChange={(event) => setFind(event.target.value)}
@@ -179,12 +208,13 @@ export function NotesSide({ pages, yours, kept, at, open, marked, fresh, deleted
       </label>
       <button type="button" className="nt-ib" onClick={() => onNew(null)} aria-label={t("notes.new")} title={t("notes.new")}><Icon name="plus" /></button>
     </div>
+    {scope?.under}
     <div className="nt-side-scroll" role="tree">
       {connect.bar}
       {typed ? <div className="nt-found" role="group" aria-label={t("notes.find")}>
         {found.map((one) => {
           const above = pathOf(one.id);
-          return <div key={one.id} className="nt-node" data-current={one.id === at || undefined}><span className="nt-tw-space" />
+          return <div key={one.id} className="nt-node" data-current={(desk ? desk.main === one.id : one.id === at) || undefined}><span className="nt-tw-space" />
             <button type="button" className="nt-node-main" onClick={() => { setFind(""); onOpen(one.id); }}><PageGlyph name={one.icon} />
               <span className="nt-name">{one.title}</span>{above.length > 0 && <span className="nt-found-path">{above.join(" / ")}</span>}</button></div>;
         })}
@@ -192,17 +222,20 @@ export function NotesSide({ pages, yours, kept, at, open, marked, fresh, deleted
           <button type="button" className="nt-node-main" onClick={make}><Icon name="plus" />
             <span className="nt-name">{t("notes.findNew", { title: find.trim() })}</span></button></div>}
       </div> : <>
-        <div className="nt-node" data-current={!at || undefined}>
+        {/* Inside a folder the rows for its Home and its Desk stand under the search (`scope.under`, desk.md v0.3
+            §14), so the side has none here; in a folder with no desk (a phone) this row opens its cover, the
+            Home's cards. */}
+        {!desk && <div className="nt-node" data-current={!at || undefined}>
           <span className="nt-tw-space" />
-          <button type="button" className="nt-node-main" onClick={() => onOpen(null)}><Icon name="clock" /><span className="nt-name">{t("notes.recent")}</span></button>
-        </div>
+          <button type="button" className="nt-node-main" onClick={() => onOpen(null)}><Icon name={scope ? "home" : "clock"} /><span className="nt-name">{t(scope ? "thing.home" : "notes.recent")}</span></button>
+        </div>}
         {onLinks && <div className="nt-node">
           <span className="nt-tw-space" />
           <button type="button" className="nt-node-main" onClick={onLinks}><Icon name="link" /><span className="nt-name">{t("notes.links.import")}</span></button>
         </div>}
-        <div className="nt-label">{t("notes.yours")}</div>
-        {yours.length ? <Tree pages={yours} under={null} depth={0} at={at} open={open} marked={marked} chosen={connect.chosen} choosing={connect.choosing} onOpen={onOpen} onChoose={connect.choose} onToggle={onToggle} onAdd={(parent) => onNew(parent)}
-          onMenu={together && ((id, x, y) => setMenu({ id, x, y }))} drag={drag} />
+        <div className="nt-label">{t(scope ? "notes.pages" : "notes.yours")}</div>
+        {yours.length ? <Tree pages={yours} under={scope?.root ?? null} depth={0} at={at} open={open} marked={marked} chosen={connect.chosen} choosing={connect.choosing} onOpen={onOpen} onChoose={connect.choose} onToggle={onToggle} onAdd={(parent) => onNew(parent)}
+          onMenu={together && ((id, x, y) => setMenu({ id, x, y }))} drag={drag} desk={desk} />
           : <p className="nt-hint">{t("notes.empty")}</p>}
         {/* Zirma's layer only once it has a page: an empty heading with a line explaining it is not something to read. */}
         {kept.length > 0 && <>

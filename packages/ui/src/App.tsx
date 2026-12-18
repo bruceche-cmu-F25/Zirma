@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { createPortal } from "react-dom";
 import type { Notice, StateResponse } from "@zirma/protocol";
 import { useClient } from "./client.tsx";
 import { desktop } from "./desktop.ts";
@@ -6,7 +7,6 @@ import { resumePush } from "./notices/push.ts";
 import { refreshMemory } from "./conversation/memory.ts";
 import { ZirmaPanel } from "./shell/ZirmaPanel.tsx";
 import { PutInContext } from "./shell/putIn.ts";
-import { jumpToTalks } from "./shell/pageTalks.ts";
 import { Welcome } from "./shell/Welcome.tsx";
 import { FirstRun } from "./shell/FirstRun.tsx";
 import { TellLine, useTell } from "./shell/Tell.tsx";
@@ -205,19 +205,37 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
     (side) => current ? pageBeside(dockKeys, sidebarKeys, current.key, side) : null, goPage);
   const edgeTo = edge && pages.all.find((page) => page.key === edge.to);
 
+  // A page's own steps (a goal's desk: what its middle showed before) come before the pages before it (PageBar.steps).
+  const steps = frame.steps;
   const pageHistory = (
     <div className="page-history" role="group" aria-label={t("nav.history")}>
-      <button type="button" className="icon-btn" disabled={!route.canGoBack} onClick={route.goBack}
+      <button type="button" className="icon-btn" disabled={!steps?.back && !route.canGoBack} onClick={steps?.back ?? route.goBack}
         aria-label={t("nav.previousPage")} title={t("nav.previousPage")}><Icon name="back" /></button>
-      <button type="button" className="icon-btn" disabled={!route.canGoForward} onClick={route.goForward}
+      <button type="button" className="icon-btn" disabled={!steps?.forward && !route.canGoForward} onClick={steps?.forward ?? route.goForward}
         aria-label={t("nav.nextPage")} title={t("nav.nextPage")}><Icon name="forward" /></button>
     </div>
   );
   const askBar = (dock: boolean) => (
     <AskBar dock={dock || undefined} state={state} selected={selected} figure={figure} suggestions={view?.suggestions ?? []} find={barFind} page={current?.key} about={talk.about} onAbout={talk.setAbout} shown={talk.shown}
       onAsk={talk.ask} onOpen={dock ? () => setSheet("zirma") : showZirma} onProposal={showProposal} onEvent={onEvent}
-      onBack={dock ? () => { setAsking(false); talk.setAbout(null); } : undefined} />
+      onBack={dock ? () => { setAsking(false); talk.setAbout(null); } : undefined} hint={dock ? undefined : talk.place?.hint} extra={dock ? undefined : talk.place?.extra} />
   );
+  // A page may want the bar in a place of its own (PageLine.placeAsk; the foot of the sheet in use on a goal's desk). It
+  // is drawn into one element that moves from place to place, so going from one sheet to another keeps what was being
+  // written, and the cursor.
+  const [askHost] = useState(() => Object.assign(document.createElement("div"), { className: "ask-host" }));
+  const askSlot = talk.place?.slot ?? null;
+  const hadCursor = useRef(false);
+  // The bar is drawn into the host only once the host is in the page, so it measures its field there; moved from one
+  // place to another, it stays drawn (its words kept) and keeps the cursor it had.
+  const [hosted, setHosted] = useState(false);
+  useLayoutEffect(() => {
+    if (!askSlot) { setHosted(false); return; }
+    askSlot.appendChild(askHost);
+    setHosted(true);
+    if (hadCursor.current) askHost.querySelector("textarea")?.focus();
+    return () => { hadCursor.current = askHost.contains(document.activeElement); askHost.remove(); };
+  }, [askSlot, askHost]);
 
   return (
     <TalkFieldsContext.Provider value={talk.fields}>
@@ -228,8 +246,8 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
         {greet && <Welcome name={name!} onDone={opening.endGreeting} />}
         {firstRun && <FirstRun state={state} name={name} saveName={opening.saveName} place={{ phone, show: opening.showStop }} onDone={opening.endFirstRun} />}
         {!phone && <Topbar pageHistory={pageHistory} navOpen={navMode === "full"} onNav={toggleNav} mode={pages.mode} modes={pages.modes} onMode={pages.modes.length > 1 ? pages.switchMode : undefined} onLanguage={switchLanguage}
-          heading={current ? { title: current.title, icon: current.icon, k: current.k, summary: bare ? undefined : current.topline?.(state) ?? current.summary?.(state.modules[moduleOf(current)], state) } : undefined}
-          system={pages.all.filter((page) => page.group === "system")} page={current?.key ?? ""} onPage={goPage} />}
+          heading={current ? { title: current.title, icon: current.icon, k: current.k, summary: bare ? undefined : current.topline?.(state) ?? current.summary?.(state.modules[moduleOf(current)], state, route.item) } : undefined}
+          system={pages.all.filter((page) => page.group === "system")} page={current?.key ?? ""} onPage={goPage} own={frame.setBarHost} held={frame.held} />}
         <div className="sidebar" data-visible={navDrawn || undefined} data-leaving={navLeaving || undefined} inert={navLeaving || undefined}>
           {navDrawn && (
             <div className="side-views" data-swap={pageSide || undefined}>
@@ -258,7 +276,8 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
         {showArchive && <ArchivedConversations projects={state.projects ?? []} onClose={() => setShowArchive(false)}
           onRestore={chats.restore} onEvent={onEvent} />}
 
-        <main className="page" data-k={current?.k} data-page={current?.key} data-bare={bare || undefined}>
+        {/* A page holding the top bar in a colour stands in that colour (PageProps.bar). */}
+        <main className="page" data-k={current?.k} data-held={frame.held ? "" : undefined} data-page={current?.key} data-bare={bare || undefined}>
           {current ? (
             <>
               {/* The top bar carries the page's name and facts; a phone has no top bar, so there the page says them. */}
@@ -268,7 +287,7 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
                   <div className="page-head-start" ref={frame.setHeadStart} />
                   <div className="page-heading">
                     <h1><Icon name={current.icon} />{current.title}</h1>
-                    {!bare && (current.topline || current.summary) && <p className="page-sub">{current.topline?.(state) ?? current.summary?.(state.modules[moduleOf(current)], state)}</p>}
+                    {!bare && (current.topline || current.summary) && <p className="page-sub">{current.topline?.(state) ?? current.summary?.(state.modules[moduleOf(current)], state, route.item)}</p>}
                   </div>
                   {pageHistory}
                   <div className="page-head-end" ref={frame.setHeadEnd} />
@@ -278,14 +297,14 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
                 snapshot: state.modules[moduleOf(current)], fresh, areas: state.areas ?? [], state, name, saveName: opening.saveName,
                 focus: route.item, onFocused: pages.onFocused, openConversation: chats.openConversation, line: talk.line, refresh,
                 // The column stays the page's while the user looks at the pages list: it only slides out of view.
-                go: goTo, item: route.item, onItem: pages.clearItem, side: frame.sideHost, head: frame.headSlots,
+                go: goTo, item: route.item, onItem: pages.clearItem, side: frame.sideHost, head: frame.headSlots, bar: frame.bar,
                 dev: { session: route.session, newSession: chats.newSession, onSession: chats.openSession, refresh, highlighted: chats.highlighted, onEvent, pageTitle, automationTitle: automationOf },
                 chat: { selected, onSelect: chats.openHere, onShowArchive: () => setShowArchive(true), onArchive: chats.archive, highlighted: chats.highlighted, pageTitle, automationTitle: automationOf, onEvent, onView },
               })}</CrashGuard></div>
               {/* Under the page: the page's own controls are at its top, Zirma and search at its foot; a request that
                   did not work is said just above the bar. */}
               <TellLine />
-              {frame.barHere && askBar(false)}
+              {frame.barHere && (askSlot && hosted ? createPortal(askBar(false), askHost) : askBar(false))}
             </>
           ) : (
             <div className="empty"><p className="empty-title">{t("page.none")}</p><p className="quiet">{t("page.noneHint")}</p></div>
@@ -294,10 +313,10 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
 
         {panelMotion.drawn && (
           <PutInContext.Provider value={talk.putIn}>
-            <ZirmaPanel selected={selected} figure={figure} phone={phone} leaving={panelMode === "closed"}
+            <ZirmaPanel selected={selected} title={state.conversations.find((one) => one.id === selected)?.title} figure={figure} phone={phone} leaving={panelMode === "closed"}
               highlighted={chats.highlighted} view={view} pageTitle={pageTitle} automationTitle={automationOf} onEvent={onEvent} onView={onView} onStarted={chats.openHere}
               onOpenChats={() => chats.openInChats(selected)} onClose={arrangement.closeZirma}
-              talks={talk.talks} onJumpToTalks={() => { if (phone) arrangement.closeZirma(); requestAnimationFrame(jumpToTalks); }} />
+              talks={talk.talks} />
           </PutInContext.Provider>
         )}
         {accessRequest && (

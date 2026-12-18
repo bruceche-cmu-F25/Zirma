@@ -44,7 +44,18 @@ export interface PageProps<S = unknown> extends NamePreference {
    * so they are not a second row under it; null where there is no such head (a wider screen has the top bar). The end
    * is the head's right edge, after the arrows, where a page's ··· menu goes. */
   head: PageHeadSlots | null;
+  /** On a wider screen, the part of the top bar that is the page's (its name and facts stand there otherwise), for a
+   * page that has more to show there; null on a phone, which has no top bar. */
+  bar: PageBar | null;
 }
+
+/** The page's part of the top bar. A page draws into `host` and says so with `hold(true)`: the page's name and facts
+ * step aside, in the page's own colour. `hold(false)` gives the bar back. A page with steps of its own (what a goal's
+ * desk showed before) hands them to the bar's ‹ › with `steps`, which go through them before the pages before it;
+ * `steps(null)` gives the arrows back to the pages alone. */
+export interface PageBar { host: HTMLElement; hold(held: boolean): void; steps(steps: PageSteps | null): void }
+/** A page's own ‹ ›: each there while there is a step that way. */
+export interface PageSteps { back?(): void; forward?(): void }
 
 /** The page's head on a phone, for a page's own buttons: before its name, and after the arrows at its right end. */
 export interface PageHeadSlots { start: HTMLElement; end: HTMLElement }
@@ -77,8 +88,9 @@ export interface PageDef<S = unknown> {
   badgeWaits?: boolean;
   /** A small mark beside the name: something new waits to be read there (Chats: a reply not yet read). */
   dot?(snapshot: S, state: StateResponse): boolean;
-  /** One plain line under the page title: the facts. It also tells Zirma what you were looking at when you ask. */
-  summary?(snapshot: S, state: StateResponse): string;
+  /** One plain line under the page title: the facts. It also tells Zirma what you were looking at when you ask.
+   * `item`: what the address names on the page, for a page whose facts follow it (Goals: the folder that is open). */
+  summary?(snapshot: S, state: StateResponse, item?: string | null): string;
   /** What the quiet line beside the page's name says when it is not the summary: 今天 shows the date, since its
    * facts are the page itself. */
   topline?(state: StateResponse): string;
@@ -87,7 +99,11 @@ export interface PageDef<S = unknown> {
   headline?(snapshot: S, state: StateResponse): string;
   /** What is open on the page, when it shows one thing among many (Notes: the page being read). A question asked
    * from here carries it, so "this page" needs no name. */
-  open?(snapshot: S, item: string | null): { id: string; title?: string } | undefined;
+  open?(snapshot: S, item: string | null, state: StateResponse): { id: string; title?: string } | undefined;
+  /** The module whose things this page shows, when they are not its own (Goals: a thing's pages are pages of the
+   * notes). A question asked here says so (ViewContext.things): the thing keeps one list of conversations wherever it
+   * is open, and its module's tools take "this page" as theirs. */
+  things?: ModuleId;
   /** Questions worth asking from this page, most useful first; the chips above the composer. */
   suggestions?(snapshot: S, state: StateResponse): Key[];
   render(props: PageProps<S>): ReactNode;

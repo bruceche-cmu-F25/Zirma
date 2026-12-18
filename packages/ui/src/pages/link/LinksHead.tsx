@@ -34,7 +34,7 @@ export function LinksHead({ place, go, drill, searching, count, autoFile, onImpo
       <AutoFileButton state={autoFile.state} busy={autoFile.busy} onPress={autoFile.press} />
       <div className="lk-views" role="group" aria-label={t("links.view.label")}>
         <button type="button" aria-pressed={view === "list"} aria-label={t("links.view.list")} title={t("links.view.list")} onClick={() => place.setView("list")}><Icon name="list" /></button>
-        <button type="button" aria-pressed={view === "grid"} aria-label={t("links.view.grid")} title={t("links.view.grid")} onClick={() => place.setView("grid")}><Icon name="grid" /></button>
+        <button type="button" aria-pressed={view === "grid"} aria-label={t("links.view.grid")} title={t("links.view.grid")} onClick={() => place.setView("grid")}><Icon name="cards" /></button>
       </div>
       <span className="lk-more-wrap">
         <button type="button" className="lk-icon-btn" aria-label={t("links.more")} title={t("links.more")} aria-expanded={menu} onClick={() => setMenu(!menu)}><Icon name="more" /></button>

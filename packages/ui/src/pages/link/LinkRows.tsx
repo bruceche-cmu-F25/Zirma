@@ -46,7 +46,7 @@ export function Row({ item, sub, k, fresh, platformName, onOpen }: {
   item: Item; sub?: string; k?: string; fresh?: boolean; platformName(id: string): string | undefined; onOpen(): void;
 }) {
   const clip = item.kind === "clip" ? item.clip : undefined;
-  const cover = clip?.cover && clip.type === "video" ? linkFileUrl(clip.cover) : undefined;
+  const cover = clip?.cover ? linkFileUrl(clip.cover) : undefined;
   const [broken, setBroken] = useState(false);
   const state = clip && (clip.state === "unread" || clip.state === "todo") ? clip.state : undefined;
   return (
@@ -67,7 +67,8 @@ export function Row({ item, sub, k, fresh, platformName, onOpen }: {
 }
 
 /** One card in the grid, the same for a site and a saved thing: its icon, its name, where it is; a cover on top
- * only when there is one (a video, a Xiaohongshu note), so a card without one wastes no room. */
+ * only when there is one (a video, a Xiaohongshu note, an article's own picture), so a card without one wastes no
+ * room. */
 export function Tile({ item, sub, k, fresh, platformName, onOpen }: {
   item: Item; sub?: string; k?: string; fresh?: boolean; platformName(id: string): string | undefined; onOpen(): void;
 }) {

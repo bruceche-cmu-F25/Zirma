@@ -1,17 +1,23 @@
 /** Notes in the workspace: how its view is named, summed up in a line, and drawn. */
 import { t } from "../../i18n/index.ts";
-import { coverPages, snapshotOf } from "../../modules.ts";
+import { snapshotOf, thingOf, thingPages } from "../../modules.ts";
 import { lazyPage } from "../../shell/lazyPage.tsx";
 import { modulePage } from "../../shell/page.ts";
 import type { PickLink } from "./pickLinks.ts";
 
 // The notes page brings its editor (ProseMirror); it loads when notes are first opened.
 const Notes = lazyPage(() => import("./Notes.tsx").then((module) => module.Notes));
-/** The long-term thing whose folder a page is in, with the way to its workbench: the goals keep one folder each
- * (docs/design/workbench.md §3), and say which in their snapshot. */
-function deskOf(state: { modules: Record<string, unknown> }, folder: string, go: (page: string, item?: string) => void) {
-  const goal = snapshotOf(state, "goal")?.goals.find((one) => one.folder === folder);
-  return goal ? { name: goal.name, open: () => go("goal.home", `${goal.id}/desk`) } : null;
+/** The long-term things a page can be put into: the ones being worked on, each by its folder (the goals say which in
+ * their snapshot). One list per snapshot. */
+const listedThings = new WeakMap<object, ReadonlyArray<{ id: string; name: string; folder: string }>>();
+function thingsOf(goals: ReturnType<typeof snapshotOf<"goal">>) {
+  if (!goals) return undefined;
+  let list = listedThings.get(goals);
+  if (!list) {
+    list = goals.goals.filter((goal) => goal.state === "active").map((goal) => ({ id: goal.id, name: goal.name, folder: goal.folder }));
+    listedThings.set(goals, list);
+  }
+  return list;
 }
 
 // Its part of Settings (the 笔记 tab), loaded when that tab is first opened.
@@ -20,7 +26,7 @@ const NotesFolder = lazyPage(() => import("./NotesFolder.tsx").then((module) => 
 /** The links saved in Links as 「从链接里选」 lists them (docs/design/links-notes.md §2): only what it needs, read from
  * the Links snapshot the workspace already holds, as the todos are; one list per snapshot. Undefined without Links. */
 const linksOf = new WeakMap<object, readonly PickLink[]>();
-function savedLinks(links: ReturnType<typeof snapshotOf<"link">>): readonly PickLink[] | undefined {
+export function savedLinks(links: ReturnType<typeof snapshotOf<"link">>): readonly PickLink[] | undefined {
   if (!links) return undefined;
   let list = linksOf.get(links);
   if (!list) {
@@ -40,8 +46,9 @@ export const notePages = [
       return left || undefined;
     },
     summary: (snapshot, state) => {
-      const covers = coverPages(state);
-      const pages = snapshot?.pages.filter((page) => page.file && !covers.has(page.id)) ?? [];
+      // A long-term thing's pages are counted on that thing, not here.
+      const { hidden } = thingPages(state);
+      const pages = snapshot?.pages.filter((page) => page.file && !hidden.has(page.id)) ?? [];
       return pages.length ? t("notes.sum", { n: pages.length }) : t("notes.sum.none");
     },
     // The item may end in `#<a to-do on the page>`.
@@ -50,7 +57,8 @@ export const notePages = [
       const page = id ? snapshot?.pages.find((one) => one.id === id && one.file) : undefined;
       return page && { id: page.id, title: page.title };
     },
-    render: ({ snapshot, item, go, side, head, state, line }) => <Notes snapshot={snapshot} item={item} go={go} side={side} head={head} todos={snapshotOf(state, "todo")?.todos} savedLinks={savedLinks(snapshotOf(state, "link"))} covers={coverPages(state)} deskOf={(folder) => deskOf(state, folder, go)} runs={state.runs} receipts={state.receipts} proposals={state.proposals} line={line} />,
+    render: ({ snapshot, item, go, side, head, state, line }) => <Notes snapshot={snapshot} item={item} go={go} side={side} head={head} todos={snapshotOf(state, "todo")?.todos} savedLinks={savedLinks(snapshotOf(state, "link"))} hidden={thingPages(state).hidden} covers={thingPages(state).covers} things={thingsOf(snapshotOf(state, "goal"))}
+      thingOf={(page) => { const thing = thingOf(state, page); return thing && { name: thing.name, open: () => go("goal.home", thing.item) }; }} runs={state.runs} receipts={state.receipts} proposals={state.proposals} line={line} />,
     settings: ({ state, local }) => <NotesFolder state={state} local={local} />,
   }),
 ];

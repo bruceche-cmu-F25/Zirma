@@ -19,8 +19,12 @@
  *
  * The bar is a row of the page, not something floating over it, so nothing on the page is ever under it. Only the
  * card, the suggestions and what was found sit over the page, and only for a while.
+ *
+ * A page may put the bar in a place of its own and say what a question there is about (PageLine.placeAsk: on a goal's
+ * desk it is the foot of the sheet in use, workbench.md §16.17 5); it is the same bar, drawn there. A page that shows
+ * its conversations itself (PageLine.holdTalks) takes the answer there, and the card stays down for it.
  */
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import type { CoreEvent, Proposal, Run, StateResponse } from "@zirma/protocol";
 import { newRequestId } from "../api.ts";
 import { useClient } from "../client.tsx";
@@ -193,9 +197,13 @@ export interface AskBarProps {
   onProposal(id: string): void;
   onEvent(listener: (event: CoreEvent) => void): () => void;
   onBack?(): void;
+  /** What the empty field says on this page, where the page says what a question there is about (PageLine.placeAsk). */
+  hint?: string;
+  /** Put after the field by the page (a web page's eye on a goal's desk). */
+  extra?: ReactNode;
 }
 
-export function AskBar({ state, selected, figure, suggestions, dock, find, page, about, onAbout, shown, onAsk, onOpen, onProposal, onEvent, onBack }: AskBarProps) {
+export function AskBar({ state, selected, figure, suggestions, dock, find, page, about, onAbout, shown, onAsk, onOpen, onProposal, onEvent, onBack, hint, extra }: AskBarProps) {
   const api = useClient();
   const [draft, setDraft] = useState("");
   /** The found thing picked with the arrow keys; null while Enter does its default. */
@@ -216,7 +224,9 @@ export function AskBar({ state, selected, figure, suggestions, dock, find, page,
   const wrappedAt = useRef<number | null>(null);
   useLayoutEffect(() => {
     const el = field.current;
-    if (!el) return;
+    // Out of the page for a moment (the bar moving from one place to another, PageLine.placeAsk) it measures nothing,
+    // and keeps the height it had.
+    if (!el?.isConnected) return;
     el.style.height = "auto";
     el.style.height = `${el.scrollHeight}px`;
     const wraps = el.scrollHeight > ONE_LINE_PX;
@@ -253,6 +263,9 @@ export function AskBar({ state, selected, figure, suggestions, dock, find, page,
     if (first.current) { first.current = false; if (where === "waiting") setCard(true); return; }
     if (moved) setCard(!inPlace);
   }, [moved]);
+  // The page came to show the turn itself (a question on a goal's desk puts its conversation out there): the card
+  // goes down.
+  useEffect(() => { if (inPlace) setCard(false); }, [inPlace]);
   // A thing was put in the bar: the cursor goes after it.
   const aboutKey = about?.key;
   // Already there (put in again from the page): the field is focused as it was, and its likely words come back.
@@ -577,12 +590,13 @@ export function AskBar({ state, selected, figure, suggestions, dock, find, page,
         )}
         <textarea
           ref={field} rows={1} value={draft} onChange={(event) => { setDraft(event.target.value); setPicked(null); setError(null); if (picking) pick?.edit(null); }} onKeyDown={onKey} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
-          placeholder={about ? about.placeholder : t(where === "busy" ? "composer.working" : find.notes && !dock ? "ask.placeholder.notes" : "ask.placeholder")} aria-label={about ? about.label : t("ask.label")} maxLength={8000} autoComplete="off" enterKeyHint="send"
+          placeholder={about ? about.placeholder : hint ?? t(where === "busy" ? "composer.working" : find.notes && !dock ? "ask.placeholder.notes" : "ask.placeholder")} aria-label={about ? about.label : t("ask.label")} maxLength={8000} autoComplete="off" enterKeyHint="send"
           role="combobox" aria-expanded={asking > 0} aria-controls="ask-found" aria-activedescendant={asking > 0 ? `ask-found-${lit}` : undefined}
         />
         {/* Where pages can be brought (the notes), the bar keeps to three buttons: + for files and pages, the mic, send;
             ⌘J is in its label. Elsewhere the shortcut is shown. */}
-        {!dock && !draft && !focused && !about && !pick?.offer && <kbd aria-hidden="true">{MOD}J</kbd>}
+        {!dock && !draft && !focused && !about && !pick?.offer && !extra && <kbd aria-hidden="true">{MOD}J</kbd>}
+        {!about && extra}
         {!about && <AddButton attachments={attachments} where="bar" />}
         <MicButton onText={(text) => { setDraft((now) => appendDictation(now, text)); field.current?.focus(); }} />
         {stopTarget && <StopRun key={stopTarget.id} run={stopTarget} onError={setError} />}
