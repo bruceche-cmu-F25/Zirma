@@ -8,7 +8,7 @@
 import { changedFields, isArea, newId, unknownArea, recordDomainEvent, type Migration, type World } from "@zirma/module-kit";
 import { CLIP_STATES, type Clip, type ClipState, type Place, type PlaceFolder, type Topic } from "./types.ts";
 import { classify, isShortener, nameFromUrl, normalizeUrl, parseShareText, tidyTitle } from "./url.ts";
-import { COVER_MIGRATION } from "./covers.ts";
+import { COVER_MIGRATION, sharedCovers } from "./covers.ts";
 import { MAX_TOPIC_DEPTH, topicDepth, topicPath, topicTree, under } from "./tree.ts";
 import { IMPORT_CHUNK, MAX_IMPORT, type ImportEntry } from "./bookmarks.ts";
 import { AUTO_FILE_MIGRATION, FILE_FAIL_MIGRATION, FILE_PASS_MIGRATION, queueFlag, recordFix, type FiledBy } from "./autofile.ts";
@@ -198,10 +198,12 @@ export function listFolders(world: World): PlaceFolder[] {
 function toFolder(row: Record<string, unknown>): PlaceFolder {
   return { id: row.id as string, title: row.title as string, position: row.position as number };
 }
-/** Newest first. */
+/** Newest first. A cover that is one picture of several clips (a site's banner) is not shown as any one's. */
 export function listClips(world: World, options: { limit?: number } = {}): Clip[] {
+  const shared = sharedCovers(world);
   return withIcons(world, world.db.prepare(`SELECT i.*, c.bytes IS NOT NULL AS has_cover, c.duration_seconds
-    FROM link_items i LEFT JOIN link_covers c ON c.clip_id = i.id WHERE kind = 'clip' ORDER BY saved_at DESC, i.rowid DESC LIMIT ?`).all(Math.min(options.limit ?? 2000, 5000))).map(toClip);
+    FROM link_items i LEFT JOIN link_covers c ON c.clip_id = i.id WHERE kind = 'clip' ORDER BY saved_at DESC, i.rowid DESC LIMIT ?`).all(Math.min(options.limit ?? 2000, 5000)))
+    .map((row) => toClip(shared.has(row.id as string) ? { ...row, has_cover: 0 } : row));
 }
 export function listTopics(world: World): Topic[] {
   return world.db.prepare("SELECT * FROM link_topics ORDER BY created_at, rowid").all().map(toTopic);
