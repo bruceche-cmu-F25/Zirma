@@ -1,11 +1,13 @@
 /** The open page's ··· menu, top right: a page under it, moving it (into a long-term thing's folder too), its icon, its history, 规整 with the pages under it,
  * printing, showing it in Finder (on the Mac the home node runs on), keeping one of Zirma's pages, the editor's help,
- * deleting it. Its icon and where to move it are chosen in a menu of their own. */
-import { useState } from "react";
+ * deleting it. Its icon and where to move it are chosen in a menu of their own. A press outside it, or Escape, shuts
+ * whichever is open. */
+import { useRef, useState } from "react";
 import { PAGE_ICONS } from "@zirma/module-notes/types";
 import type { NotePage, PageDetail } from "@zirma/module-notes/types";
 import { t } from "../../i18n/index.ts";
 import { Icon } from "../../shell/icons.tsx";
+import { usePressAway } from "../../shell/useMenu.ts";
 import { PageGlyph } from "./pageIcons.tsx";
 
 export type PageMenuOpen = "more" | "icon" | "move" | "thing" | null;
@@ -33,10 +35,12 @@ export function PageMenu({ menu, setMenu, page, detail, yours, historyOpen, thin
   };
 }) {
   const [filter, setFilter] = useState("");
+  const wrap = useRef<HTMLDivElement>(null);
+  usePressAway(menu !== null, wrap, () => setMenu(null));
   /** The page when it is the user's own (not one Zirma keeps). */
   const mine = page && !page.zirma ? page : null;
   return (
-    <div className="nt-menu-wrap">
+    <div className="nt-menu-wrap" ref={wrap}>
       <button type="button" className="nt-ib" onClick={() => setMenu(menu === "more" ? null : "more")} aria-label={t("notes.more")} aria-expanded={menu === "more"}><Icon name="more" /></button>
       {menu === "more" && <div className="nt-menu" role="menu">
         {mine && <button type="button" role="menuitem" onClick={() => { setMenu(null); acts.newSub(); }}>{t("notes.newSub")}</button>}
