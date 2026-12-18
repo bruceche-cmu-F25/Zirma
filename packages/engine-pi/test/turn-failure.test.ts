@@ -25,6 +25,8 @@ test("a failed turn travels under the name the home node turns into its short co
   assert.equal(failureName(new Error("Rate limit exceeded, retry later")), "RateLimitedError");
   assert.equal(failureName(new Error("529 Overloaded")), "RateLimitedError");
   assert.equal(failureName(new Error("You exceeded your current quota")), "RateLimitedError");
+  // A 429 that waiting will not cure: the account may not write fast.
+  assert.equal(failureName(new Error('429 {"type":"error","error":{"type":"rate_limit_error","message":"Usage credits are required for fast mode."}}')), "FastUnavailableError");
   assert.equal(failureName(new Error("No API key found for deepseek")), "EngineUnavailableError");
   assert.equal(failureName(Object.assign(new Error("took too long"), { name: "TimeoutError" })), "TimeoutError");
   assert.equal(failureName(Object.assign(new Error("aborted"), { name: "AbortError" })), "AbortError");

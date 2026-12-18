@@ -81,11 +81,14 @@ test("a model request the provider refused ends the run failed with a short code
   const w = world();
   const refused: EnginePort = { submit: async () => { throw Object.assign(new Error("429 Too Many Requests"), { name: "RateLimitedError" }); } };
   const broken: EnginePort = { submit: async () => { throw new Error("500 Internal Server Error"); } };
+  const slowOnly: EnginePort = { submit: async () => { throw Object.assign(new Error("429 Usage credits are required for fast mode."), { name: "FastUnavailableError" }); } };
   const { run: first } = submitRun(w, { requestId: "r1", goal: "add a kite", profile: "tasks" });
   await executeNextRun(w, refused, { owner: "node-a", profiles: profiles(w) });
   const { run: second } = submitRun(w, { requestId: "r2", goal: "add a ball", profile: "tasks" });
   await executeNextRun(w, broken, { owner: "node-a", profiles: profiles(w) });
-  for (const [id, code] of [[first.id, "rate_limited"], [second.id, "engine_failed"]] as const) {
+  const { run: third } = submitRun(w, { requestId: "r3", goal: "add a top", profile: "tasks" });
+  await executeNextRun(w, slowOnly, { owner: "node-a", profiles: profiles(w) });
+  for (const [id, code] of [[first.id, "rate_limited"], [second.id, "engine_failed"], [third.id, "fast_unavailable"]] as const) {
     const { run } = getRun(w, id);
     assert.equal(run.state, "failed");
     assert.equal(run.outcome?.error, code);

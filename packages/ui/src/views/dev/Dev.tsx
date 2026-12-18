@@ -6,12 +6,13 @@ import { ConversationStatus } from "../../shell/ConversationStatus.tsx";
  * session. With one open it is that session, full page: the same conversation component as everyday ones, without a
  * page to ask from. Behind both moves a field of characters (shell/AsciiField.tsx): this is where code is written.
  */
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactElement } from "react";
-import type { Conversation as ConversationRow, CoreEvent, Project, SessionChanges, SessionMode, StateResponse } from "@zirma/protocol";
+import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactElement } from "react";
+import type { Conversation as ConversationRow, CoreEvent, Project, SessionChanges, SessionMode, StateResponse, ThinkingLevel } from "@zirma/protocol";
 import { ApiError } from "../../api.ts";
 import { useClient } from "../../client.tsx";
 import { sessionsOf } from "./sessions.ts";
 import { Conversation } from "../../conversation/Conversation.tsx";
+import { TuningOptions, TuningToggle } from "../../conversation/SessionBar.tsx";
 import { desktop } from "../../desktop.ts";
 import { Diff } from "../../conversation/Diff.tsx";
 import { t, type Key } from "../../i18n/index.ts";
@@ -259,6 +260,10 @@ function NewSession({ state, onSession, setup, initialProjectId }: { state: Stat
   const [chosen, setChosen] = useState<string | null>(() => initialProjectId ?? projects.find((project) => project.trustedAt)?.id ?? null);
   const [chosenMode, setChosenMode] = useState<SessionMode | undefined>();
   const [model, setModel] = useState<string | null>(null);
+  // How hard the session thinks and how fast it writes, as a session's own settings offer them later.
+  const [tuning, setTuning] = useState<{ thinking: ThinkingLevel | null; speed: "fast" | null }>({ thinking: null, speed: null });
+  const [tuningOpen, setTuningOpen] = useState(false);
+  const tuningId = useId();
   const [target, setTarget] = useState<BranchTarget>("project");
   const project = projects.find((candidate) => candidate.id === chosen);
   const mode = chosenMode ?? project?.defaultMode ?? "edits";
@@ -290,7 +295,7 @@ function NewSession({ state, onSession, setup, initialProjectId }: { state: Stat
     if (!text || !project?.trustedAt || attachments.busy || !store.beginSend()) return;
     setError(null);
     const branchTarget = project.gitRoot === false ? "project" : target;
-    api.startSession({ projectId: project.id, title: text, mode: chosenMode, model,
+    api.startSession({ projectId: project.id, title: text, mode: chosenMode, model, thinking: tuning.thinking, speed: tuning.speed,
       branch: branchNameOf(branchTarget), worktree: branchTarget === "new" || undefined })
       .then(async (conversation) => {
         await api.submit(text, conversation.id, undefined, files);
@@ -325,6 +330,7 @@ function NewSession({ state, onSession, setup, initialProjectId }: { state: Stat
             <ChoicePicker label={t("mode.title")} title={t(`mode.${mode}.hint` as Key)} value={mode} mode={mode} icon={<Icon name="shield" />}
               options={MODES.map((value) => ({ value, label: t(`mode.${value}` as Key), short: t(`mode.${value}.short` as Key) }))}
               onChange={(value) => setChosenMode(value as SessionMode)} />
+            <TuningToggle tuned={{ model, ...tuning }} expanded={tuningOpen} controls={tuningId} onToggle={() => setTuningOpen((open) => !open)} />
             <div className="composer-send-actions">
               <AttachButton attachments={attachments} disabled={!project?.trustedAt} />
               <MicButton disabled={!project?.trustedAt} onText={(words) => setDraft((now) => appendDictation(now, words))} />
@@ -333,6 +339,7 @@ function NewSession({ state, onSession, setup, initialProjectId }: { state: Stat
               </button>
             </div>
           </div>
+          <TuningOptions id={tuningId} tuned={{ model, ...tuning }} hidden={!tuningOpen} onChange={(patch) => setTuning((now) => ({ ...now, ...patch }))} />
         </form>
         <div className="dev-target">
           <button type="button" className="pick project-trigger" disabled={busy} aria-haspopup="dialog" aria-expanded={picking}

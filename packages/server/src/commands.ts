@@ -13,7 +13,7 @@
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import {
-  ASSISTANT_ACTOR, acceptProposal, addProject, createProject, defaultProjectParent, discardProjectFolder, newProjectFolder, listRunReceipts, listRuns, commandReplay, CONVERSATION_MODEL, coreContext, createAutomation, declineProposal, deleteAutomation, getConversation, getProject, findProject,
+  ASSISTANT_ACTOR, acceptProposal, addProject, createProject, defaultProjectParent, discardProjectFolder, newProjectFolder, listRunReceipts, listRuns, commandReplay, CONVERSATION_MODEL, SPEEDS, THINKING_LEVELS, coreContext, createAutomation, declineProposal, deleteAutomation, getConversation, getProject, findProject,
   ProjectError, recordCommit, recordPublished, removeProject, requestCancel, resumeRun, useVersion, revokeCommand, runAutomationNow, sessionRoot, startSession, submitRun, getProposal, markRevising, ProposalStateError, trustProject,
   addArea, addPreference, removePreference, updatePreference, moveArea, updateArea, updateAutomation, updateConversation, updateSettings, userLocale, withCoreContext, type Locale, type SessionMode, type Speed, type ThinkingLevel, type World,
 } from "@zirma/core";
@@ -178,6 +178,9 @@ const OPS: readonly HarnessOp[] = [
     input: Type.Object({
       projectId: Id, title: Said, mode: Type.Optional(Type.Union([Type.Literal("plan"), Type.Literal("ask"), Type.Literal("edits")])),
       model: Type.Optional(Type.Union([Type.String({ pattern: CONVERSATION_MODEL.source }), Type.Null()])),
+      // Checked here, before a worktree is made for it.
+      thinking: Type.Optional(Type.Union([...THINKING_LEVELS.map((level) => Type.Literal(level)), Type.Null()])),
+      speed: Type.Optional(Type.Union([...SPEEDS.map((speed) => Type.Literal(speed)), Type.Null()])),
       /** In a worktree of its own, on a new branch, instead of the project's folder. */
       worktree: Type.Optional(Type.Boolean()),
       branch: Type.Optional(Type.String({ minLength: 1, maxLength: 4096 })),
@@ -202,7 +205,10 @@ const OPS: readonly HarnessOp[] = [
       await removeWorktree(prepared.projectPath, prepared.worktree.path, false);
       if (prepared.createdFrom) await releaseNewBranch(prepared.projectPath, prepared.worktree.branch, prepared.createdFrom);
     },
-    run: (home, input, { prepared }) => startSession(home.world, { projectId: input.projectId, title: input.title, mode: input.mode, model: input.model, base: prepared.base, worktree: prepared.worktree }),
+    run: (home, input, { prepared }) => startSession(home.world, {
+      projectId: input.projectId, title: input.title, mode: input.mode, model: input.model, thinking: input.thinking, speed: input.speed,
+      base: prepared.base, worktree: prepared.worktree,
+    }),
   }),
   define({
     name: "conversation.update", unnumbered: true,

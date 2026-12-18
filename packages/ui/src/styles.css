@@ -962,6 +962,9 @@ html.desktop .dev-drag { display: block; position: absolute; inset: 0 0 auto; he
 .dev-composer .composer-send-actions { margin-inline-start: auto; }
 .dev-composer .composer-bar .model-picker { flex: 0 1 auto; max-width: 100%; }
 .dev-composer .composer-bar .mode { flex: none; }
+/* 思考与速度 sits with the other choices here, not at the end of the row as under a session, and opens under them. */
+.dev-composer .session-tuning { margin-inline-start: 0; }
+.dev-composer .session-tuning-options:not([hidden]) { justify-content: flex-start; margin-left: -6px; }
 .dev-composer .choice-long { display: none; }
 .dev-composer .choice-short { display: inline; }
 .dev-box { margin-top: 14px; border-radius: 14px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line-soft); overflow: hidden; }
@@ -1344,6 +1347,7 @@ html.desktop .dev-browser-bar { -webkit-app-region: no-drag; }
   .composer-bar:has(.send-after) > .composer-send-actions { margin-left: auto; }
   /* Keep both launch choices readable alongside attach, dictate and send. */
   .dev-composer .composer-bar .mode { width: auto; padding-inline: 5px; }
+  .dev-composer .composer-bar .session-tuning > span { display: none; }
   .dev-target .pick { height: 32px; }
 
 }

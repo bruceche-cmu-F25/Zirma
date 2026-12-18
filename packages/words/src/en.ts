@@ -188,6 +188,7 @@ export const en: Record<keyof typeof zh, string> = {
   "run.denied": "not allowed",
   "run.failed": "Request failed",
   "run.connectModel": "Connect one",
+  "run.standardSpeed": "Use standard speed",
   "run.crashReceipts": "Completed actions are recorded in the receipts. {assistant} didn’t retry this request automatically.",
   "run.crashNoRetry": "{assistant} didn’t retry this request automatically.",
   "run.cancelled": "Cancelled.",
@@ -302,6 +303,7 @@ export const en: Record<keyof typeof zh, string> = {
   "err.lease_lost": "Its turn to work ran out; later changes were not written.",
   "err.engine_crashed": "The model stopped unexpectedly",
   "err.rate_limited": "The model is busy or out of quota. Try again later.",
+  "err.fast_unavailable": "Fast speed needs extra usage on this account",
 
   // Pages
   "page.todos": "Todos",
