@@ -549,8 +549,14 @@ test("the model picked when opening Code receives the first message and can swit
     await post(base, `/api/projects/${project.id}/trust`, {});
     const startBody = { projectId: project.id, title: "Inspect this project" };
     assert.equal((await post(base, "/api/conversations", { ...startBody, model: "invalid", worktree: true })).status, 400);
+    assert.equal((await post(base, "/api/conversations", { ...startBody, thinking: "deep", worktree: true })).status, 400);
+    assert.equal((await post(base, "/api/conversations", { ...startBody, speed: "faster", worktree: true })).status, 400);
     const session = await (await post(base, "/api/conversations", { ...startBody, model: "fixture/vision" })).json() as ConversationDetail["conversation"];
     assert.equal(session.model, "fixture/vision");
+    assert.equal(session.thinking, null);
+    // Thinking and speed picked before the first message are the session's from the start.
+    const tuned = await (await post(base, "/api/conversations", { ...startBody, thinking: "high", speed: "fast" })).json() as ConversationDetail["conversation"];
+    assert.deepEqual([tuned.thinking, tuned.speed], ["high", "fast"]);
     const send = async (requestId: string) => {
       assert.equal((await post(base, "/api/runs", { requestId, conversationId: session.id, goal: "Say OK." })).status, 202);
       await home.idle();

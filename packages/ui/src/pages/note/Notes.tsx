@@ -9,6 +9,7 @@ import type { CoreEvent, Proposal, Run } from "@zirma/protocol";
 import type { BatchState, HistoryEntry, NoteOp, NotePage, NotesSnapshot, PageDetail, PageMark, Suggestion, TidyStart, TidyState, UndoBatchAnswer } from "@zirma/module-notes/types";
 import { useClient } from "../../client.tsx";
 import { jumpToTalks } from "../../shell/pageTalks.ts";
+import { TalksMenu } from "../../shell/TalksMenu.tsx";
 import type { PageHeadSlots } from "../../shell/page.ts";
 import { useTurnPointed } from "../../shell/turnHover.ts";
 import { useNotesAddresses } from "./addresses.ts";
@@ -55,6 +56,7 @@ import { LinkPick } from "./LinkPick.tsx";
 import { videoOf } from "@zirma/module-notes/media";
 import "../../shell/side-tree.css";
 import "./notes.css";
+import { useKeptPlace, type PlaceKeeper } from "./useKeptPlace.ts";
 
 /** A run that is still going. */
 const GOING = new Set<Run["state"]>(["queued", "running", "cancelling"]);
@@ -82,6 +84,9 @@ export interface NotesScope {
   /** Under the search, above the tree: on a desk the rows to the folder's overview and its desk (workbench.md
    * §16.17). Handed what only the side can do. */
   under?(side: HeadHands): ReactNode;
+  /** The thing's own page, whose words are its Home's head: not listed in the tree, as the Home does not list it
+   * (desk.md v0.6 §3.6). */
+  own?: string | null;
 }
 
 /** What the side hands the folder's head drawn in it. */
@@ -97,6 +102,10 @@ export interface SideHands {
   showPages(): void;
   /** What a talk about several pages is doing (规整: saving, putting in), to say over the middle. */
   status: ReactNode;
+  /** Makes a page in the folder and opens it. */
+  newPage(): void;
+  /** Files put in the folder, each a page with the file in it; one is opened, of several it is said how many came. */
+  dropFiles(files: readonly File[]): void;
 }
 
 /** What the parts of one desk know together: the pages one of them made, touched or moved a moment ago, which the
@@ -130,12 +139,20 @@ export type NotesPart =
     /** The desk holds each sheet's way to save its words now (before a page is moved in the tree); what comes back
      * lets go of it. */
     hold(flush: () => Promise<void>): () => void;
+    /** The page shown here was renamed or moved from here: the desk follows it, the pages under it and what it
+     * remembers of them too (the side's `sheets.moved` for a move in the tree). */
+    moved(from: string, to: string): void;
+    /** Where this thing's Desk keeps each page's place: the page opens there again (useKeptPlace.ts). */
+    place?: PlaceKeeper;
   };
 
-export function Notes({ snapshot, item: asked, go, side, head, todos, hidden, covers, thingOf, things, scope, part, runs, receipts, proposals, line: pageLine, savedLinks }: {
+export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidden, covers, thingOf, things, scope, part, runs, receipts, proposals, line: pageLine, savedLinks }: {
   snapshot: NotesSnapshot | undefined; item: string | null; go(page: string, item?: string): void; side?: HTMLElement | null;
   /** On a phone, the page's head: the row of buttons goes there (PageProps.head). */
   head?: PageHeadSlots | null;
+  /** A sheet on a desk: the desk's own buttons, in the page's row (desk.md §14: no row of the desk's own over the
+   * pages). `start` before everything, `end` before the page's ···. */
+  top?: { start?: ReactNode; end?: ReactNode };
   /** The pages that are in a long-term thing's folder (modules.ts `thingPages`): reached from that thing's own
    * place, so not listed here (the tree, Recent, the pages under a page). A link may still name one. One opened here
    * all the same (by its address) is the page it is written as, and says whose it is and the way there (`thingOf`). */
@@ -234,6 +251,13 @@ export function Notes({ snapshot, item: asked, go, side, head, todos, hidden, co
   const orders = PAGE_ORDERS.map((value) => ({ value, label: t(`notes.order.${value}`) }));
   const textColumn = useRef<HTMLDivElement>(null);
   const editor = useRef<EditorHandle>(null);
+  const scroller = useRef<HTMLDivElement>(null);
+  // A page on a Desk opens where it was read and written, unless it was opened to show something (desk.md §3.2).
+  const shownId = detail && detail.id === at ? detail.id : null;
+  useKeptPlace({
+    keeper: asSheet?.place, page: shownId, scroller, editor, active: !!asSheet?.active,
+    elsewhere: !!focus || (!!shownId && (flash?.page === shownId || asSheet?.flash?.page === shownId)),
+  });
   const loadedAt = useRef<number>(0);
   /** Pages made here, and those of them touched (anything typed). Made and left untouched, a page is not kept. */
   const made = useRef(part?.shared.made ?? new Set<string>());
@@ -409,6 +433,13 @@ export function Notes({ snapshot, item: asked, go, side, head, todos, hidden, co
     history.seek(mark.entry);
   };
 
+  /** A page renamed or moved from here: on a desk, what is out follows it (onDesk.ts `movedTo`), whether this is its
+   * side or a sheet in its middle. */
+  const followed = (from: string, to: string) => {
+    if (from === to) return;
+    deskSide?.sheets.moved(from, to);
+    asSheet?.moved(from, to);
+  };
   /** Opens a page this window has just made or moved, which the page list may not have yet. */
   const openNew = (id: string) => {
     known.current.set(id, Date.now());
@@ -457,7 +488,8 @@ export function Notes({ snapshot, item: asked, go, side, head, todos, hidden, co
     let failure: unknown = null;
     for (const file of files.slice(0, DROP_MAX)) {
       try {
-        const page = await notes.drop(file);
+        // Inside a thing's folder, a file comes into the folder, as a page made there does.
+        const page = await notes.drop(file, root ?? undefined);
         made.push(page.id);
         // Its page asks, once it is open, whether Zirma should make notes of it: a file Zirma reads (a PDF, a text or a
         // table; a Markdown file is a page already).
@@ -643,6 +675,7 @@ export function Notes({ snapshot, item: asked, go, side, head, todos, hidden, co
     // A file name cannot hold some characters: say so when the title had any, instead of changing it quietly.
     const became = moved.id.split("/").pop()!;
     if (became !== next) { setTitle(became); tell.say({ text: t("notes.titleCleaned", { title: became }) }); }
+    followed(detail.id, moved.id);
     openNew(moved.id);
   });
 
@@ -678,7 +711,12 @@ export function Notes({ snapshot, item: asked, go, side, head, todos, hidden, co
     await editor.current?.flush();
     const answer = await op("note.undo", { entry: entry.id, redo: entry.undone });
     if (answer.ok === false) tell.say({ text: t(undoWhy(answer.reason)) });
-    if (entry.kind === "rename" && answer.ok) { openNew((entry.undone ? entry.extra.to : entry.extra.from) ?? detail.id); return; }
+    if (entry.kind === "rename" && answer.ok) {
+      const to = (entry.undone ? entry.extra.to : entry.extra.from) ?? detail.id;
+      followed(detail.id, to);
+      openNew(to);
+      return;
+    }
     if (entry.kind === "create" && answer.ok && !entry.undone) { go("note.list"); return; }
     await quietly(reload(detail.id), "refresh");
     history.refresh();
@@ -693,6 +731,7 @@ export function Notes({ snapshot, item: asked, go, side, head, todos, hidden, co
     if (!moved.id) { (moved.code === "exists" ? tell.say({ text: t("notes.renameExists") }) : tell.failed(refusal(moved))); return; }
     tell.say({ text: parent ? t("notes.moved", { to: parent.split("/").pop()! }) : t("notes.movedTop") });
     if (parent) setOpen((was) => new Set(was).add(parent));
+    followed(detail.id, moved.id);
     openNew(moved.id);
   });
 
@@ -716,6 +755,7 @@ export function Notes({ snapshot, item: asked, go, side, head, todos, hidden, co
         go("note.list", from);
       }),
     });
+    followed(from, now);
     openNew(now);
   });
 
@@ -774,7 +814,11 @@ export function Notes({ snapshot, item: asked, go, side, head, todos, hidden, co
     const answer = await op("note.suggestion", { id: suggestion.id, accept });
     if (answer.ok === false) tell.say({ text: t("notes.sug.stale") });
     else if (accept) tell.say({ text: t("notes.sug.done"), ...(answer.entry ? { undo: act(async () => { await op("note.undo", { entry: answer.entry }); if (detail) await quietly(reload(answer.id ?? detail.id), "refresh"); }) } : {}) });
-    if (answer.ok && accept && suggestion.kind === "move" && answer.id && answer.id !== detail?.id) { openNew(answer.id); return; }
+    if (answer.ok && accept && suggestion.kind === "move" && answer.id && answer.id !== detail?.id) {
+      if (detail) followed(detail.id, answer.id);
+      openNew(answer.id);
+      return;
+    }
     if (detail) await quietly(reload(detail.id), "refresh");
   });
 
@@ -825,7 +869,8 @@ export function Notes({ snapshot, item: asked, go, side, head, todos, hidden, co
       const moved = await op("note.move", { id, parent: plan.parent });
       if (!moved.id) { (moved.code === "exists" ? tell.say({ text: t("notes.renameExists") }) : tell.failed(refusal(moved))); return; }
       now = moved.id;
-      if (deskSide) { known.current.set(now, Date.now()); deskSide.sheets.moved(id, now); }
+      if (deskSide) known.current.set(now, Date.now());
+      followed(id, now);
       tell.say({ text: plan.parent ? t("notes.moved", { to: plan.parent.split("/").pop()! }) : t("notes.movedTop") });
       if (opened) openNew(now + at!.slice(id.length));
     }
@@ -845,7 +890,7 @@ export function Notes({ snapshot, item: asked, go, side, head, todos, hidden, co
     end: () => { setHeld(null); setOver(null); },
   };
   const sideParts = (
-    <NotesSide pages={inLists} yours={yours} kept={kept} at={at} open={open} marked={marked} fresh={keptNews?.page ?? null} deleted={scope ? 0 : snapshot?.deleted ?? 0}
+    <NotesSide pages={inLists} yours={scope?.own ? yours.filter((one) => one.id !== scope.own) : yours} kept={kept} at={at} open={open} marked={marked} fresh={keptNews?.page ?? null} deleted={scope ? 0 : snapshot?.deleted ?? 0}
       scope={scope && { root: scope.root, head: scope.head, under: scope.under?.({ tuck: () => setDrawer(false) }) }} desk={deskSide?.desk}
       connect={{
         bar: connect.bar, chosen: connect.chosen, choosing: connect.choosing, choose: line ? connect.choose : undefined,
@@ -928,7 +973,10 @@ export function Notes({ snapshot, item: asked, go, side, head, todos, hidden, co
     </div>
   );
   const saving = at && <span className="nt-status" aria-live="polite">{save.kind === "saving" ? t("notes.saving") : ""}</span>;
-  const jump = talks && <button type="button" className="nt-jump" onClick={jumpToTalks}>{t("notes.talks.jump", { n: talks.list.length })}<Icon name="down" /></button>;
+  // On a desk the page has no foot of talks (workbench.md §16.18 4): 「N 段对话」 opens their list where it is.
+  const jump = talks && (asSheet
+    ? <TalksMenu talks={talks} what={t("notes.talks")} className="nt-jump">{t("notes.talks.jump", { n: talks.list.length })}<Icon name="down" /></TalksMenu>
+    : <button type="button" className="nt-jump" onClick={jumpToTalks}>{t("notes.talks.jump", { n: talks.list.length })}<Icon name="down" /></button>);
   const pageMenu = at && <PageMenu menu={menu} setMenu={setMenu} page={page} detail={detail} yours={yours} historyOpen={history.open} things={scope || thing ? undefined : things}
     order={kids.length > 1 ? { value: order, options: orders, set: (value) => setPageOrder(value as PageOrder) } : undefined} acts={{
     newSub: () => { if (page) void newPage(page.id); },
@@ -973,17 +1021,19 @@ export function Notes({ snapshot, item: asked, go, side, head, todos, hidden, co
           // A thing's workbench brings its own row of buttons: the bar stands over it only to open the drawer. A
           // desk's side has no row at all: the desk says what the row would (`scope.home`).
           <div className="nt-top"><div className="nt-top-in">
+            {top?.start}
             {!side && !asSheet && drawerButton}
             {backButton}
             {crumbsRow}
             {saving}
             {jump}
+            {top?.end}
             {pageMenu}
           </div></div>
         ) : null}
         {snapshot?.library.error && <p className="nt-banner">{t("notes.libraryMissing", { root: snapshot.library.root })}</p>}
-        <div className="nt-scroll">
-          {!at && scope && (typeof scope.home === "function" ? scope.home({ showPages: () => setDrawer(true), status: connect.status }) : scope.home)}
+        <div className="nt-scroll" ref={scroller}>
+          {!at && scope && (typeof scope.home === "function" ? scope.home({ showPages: () => setDrawer(true), status: connect.status, newPage: () => void newPage(null), dropFiles: (files) => void dropNew(Promise.resolve([...files])) }) : scope.home)}
           {!at && !scope && !asSheet && <Recent pages={recentPages} limit={recentLimit} any={pages.length > 0} side={!!side} waiting={suggestions.length} firstWaiting={suggestions[0]?.page}
             compiling={!!snapshot?.compile?.running} above={<>{connectHere}{batchRecent && batchLine(batchRecent)}{connect.status}</>}
             onOpen={(id) => void openPage(id)} onNew={() => void newPage(null)} onDrop={(files) => void dropNew(files)}
@@ -1097,7 +1147,8 @@ export function Notes({ snapshot, item: asked, go, side, head, todos, hidden, co
               </div>
               {startsHere && <StartPage starters={starters} bring={(input) => { touched.current.add(detail.id); line!.bring(input); }} onLinks={savedLinks ? () => setLinkPick("here") : undefined} />}
               </>}
-              <PageFoot previous={previous} next={next} talks={talks} mentions={detail.mentions} onOpen={(id) => void openPage(id)} />
+              {/* On a desk the side says what is beside a page (「左」「右」), and 「N 段对话」 lists its talks (§16.18 4). */}
+              <PageFoot previous={asSheet ? null : previous} next={asSheet ? null : next} talks={asSheet ? null : talks} mentions={detail.mentions} onOpen={(id) => void openPage(id)} />
               </div>
             </div>
           )}

@@ -277,6 +277,9 @@ export interface StartSessionRequest {
   title: string;
   mode?: SessionMode;
   model?: string | null;
+  /** How hard it thinks and how fast it writes, picked before the first message; absent for the defaults. */
+  thinking?: ThinkingLevel | null;
+  speed?: "fast" | null;
   /** A fresh branch based on the project folder's HEAD. */
   worktree?: boolean;
   /** An existing local branch. Mutually exclusive with creating a fresh branch. */

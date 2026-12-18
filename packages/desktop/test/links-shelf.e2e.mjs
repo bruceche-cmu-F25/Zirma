@@ -7,7 +7,7 @@ import { createLinksModule, saveClip } from "@zirma/module-links";
 import { chrome, throwawayWorld } from "./browser.mjs";
 
 for (const locale of ["en", "zh"]) {
-  test(`video covers fill their 16:9 frame and filters can be cleared after their last match changes (${locale})`, async (t) => {
+  test(`list rows start their text on one line, video covers fill their 16:9 frame, and filters can be cleared after their last match changes (${locale})`, async (t) => {
     const zh = locale === "zh";
     const w = zh
       ? { unfiled: "没分类", cards: "卡片", article: /文章/, del: "删除", cancel: "取消", empty: "这里没有。", todo: "想做", later: "待看" }
@@ -15,16 +15,21 @@ for (const locale of ["en", "zh"]) {
     const browser = await chrome(t);
     const page = await browser.newPage({ viewport: { width: 1180, height: 790 }, locale: zh ? "zh-CN" : "en-US" });
     page.setDefaultTimeout(5000);
-    const png = await page.evaluate(() => {
+    // A picture of its own for each link: one picture several links share is a site's banner, and is not shown.
+    const pngs = await page.evaluate(() => Array.from({ length: 8 }, (_, n) => {
       const canvas = document.createElement("canvas");
       canvas.width = 480;
       canvas.height = 360;
+      const paint = canvas.getContext("2d");
+      paint.fillStyle = `hsl(${n * 45} 60% 50%)`;
+      paint.fillRect(0, 0, 480, 360);
       return canvas.toDataURL("image/png").split(",")[1];
-    });
+    }));
+    let drawn = 0;
     const links = createLinksModule({
       fetcher: async (url) => ({ url, cover: "https://example.org/poster.png" }),
       icons: async () => null,
-      covers: async () => ({ type: "image/png", bytes: Buffer.from(png, "base64") }),
+      covers: async () => ({ type: "image/png", bytes: Buffer.from(pngs[drawn++ % pngs.length], "base64") }),
     });
     const { serve } = throwawayWorld(t, "links");
     const { home, base } = await serve({ modules: [links] });
@@ -37,8 +42,14 @@ for (const locale of ["en", "zh"]) {
     await links.sync.run(home.world, {}, new AbortController().signal);
     await page.goto(`${base}/#p=link.list`);
 
-    // What is not filed, as cards.
+    // What is not filed, as rows first: a row with a cover and a row with a site's icon start their text on one line.
     await page.locator(".lc-card").filter({ hasText: w.unfiled }).click();
+    await page.locator(".lk-col .lr-cover img").first().waitFor();
+    await page.locator(".lk-col .lr-open > .lr-mark").first().waitFor();
+    const starts = await page.locator(".lk-col .lr-text").evaluateAll((texts) => texts.map((text) => Math.round(text.getBoundingClientRect().left)));
+    assert.ok(starts.length > 1 && starts.every((left) => left === starts[0]), `text starts at ${starts.join(", ")}`);
+
+    // Then as cards.
     await page.locator(".lk-views").getByRole("button", { name: w.cards, exact: true }).click();
     const poster = page.locator(".lg-cover img").first();
     const size = await poster.evaluate(async (img) => {

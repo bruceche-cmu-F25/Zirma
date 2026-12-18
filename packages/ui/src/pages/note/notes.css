@@ -59,6 +59,8 @@
 .nt-find-field svg { flex: none; width: 14px; height: 14px; }
 .nt-find-field input { flex: 1; min-width: 0; border: 0; background: none; outline: none; color: var(--ink); font-size: .8125rem; }
 .nt-find-field:focus-within { box-shadow: 0 0 0 1px var(--line); background: var(--raise); }
+/* On a goal's desk, the row of the thing beside the main says so (workbench.md §16.19 改成什么 4). */
+.nt-by { flex: none; margin-left: auto; padding-left: 8px; color: var(--muted); font-size: .75rem; white-space: nowrap; }
 .nt-found-path { flex: none; max-width: 45%; margin-left: auto; padding-left: 8px; color: var(--muted); font-size: .75rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Zirma changed one of its pages: a quiet word in the corner, not a line over the page's words (§3.4) */
 .nt-whisper { position: absolute; top: 52px; right: 16px; z-index: 16; max-width: calc(100% - 32px); display: flex; align-items: center; gap: 10px; padding: 6px 8px 6px 12px; border-radius: 10px; background: var(--raise); box-shadow: 0 0 0 1px var(--line-soft), 0 6px 18px oklch(0 0 0 / .08); color: var(--copy); font-size: .8125rem; }

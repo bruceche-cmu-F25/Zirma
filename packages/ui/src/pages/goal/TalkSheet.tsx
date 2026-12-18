@@ -1,20 +1,25 @@
-/** A conversation with Zirma on a long-term thing's folder (docs/design/workbench.md §16.17 6, 7; V2): on its desk, a
- * sheet of its own beside the sheet it was asked about; on its overview, a page of its own at the right. Its head says
- * it is a talk with Zirma and what about; across from that, 「记进笔记」 (the conversation saved as a page of the
- * folder, as 规整 saves one, note/Connect.tsx) and the way out (on the desk back into its tab, on the overview
- * closed). Its turns are the conversation's own; its words are written in the ask bar at its foot, which is the
- * app's one bar drawn there (PageLine.placeAsk), so it has no composer of its own. */
-import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
+/** A conversation with Zirma on a long-term thing's folder (docs/design/desk.md v0.3 §4, §6): on its Desk, a sheet of
+ * its own in the place beside the page it was asked about, which it borrows (Desk.tsx); on its Home, a page of its own
+ * at the right. Its head is
+ * every conversation's (talk-views.md §2.1 1): its name, the thing's other talks to change to, where it was opened
+ * (「面试 · 计划」); across from that, 「记进笔记」 (the conversation saved as a page of the folder, as 规整 saves one,
+ * note/Connect.tsx) and the way out on the Home. It is on the paper every conversation is on. Its turns are the
+ * conversation's own; its words are written in the ask bar at its foot, which is the app's one bar drawn there
+ * (PageLine.placeAsk), so it has no composer of its own. */
+import { useMemo, useState, type ReactNode } from "react";
 import type { NotePage } from "@zirma/module-notes/types";
 import { t } from "../../i18n/index.ts";
 import { Conversation } from "../../conversation/Conversation.tsx";
+import { TalkHead, type TalkPlace } from "../../conversation/TalkHead.tsx";
 import type { PageLine } from "../../shell/about.ts";
+import type { TalkList } from "../../shell/TalksMenu.tsx";
 import { CrashGuard } from "../../shell/Crash.tsx";
 import { Icon } from "../../shell/icons.tsx";
 import { useTell } from "../../shell/Tell.tsx";
 import type { ChatProps } from "../../views/chats/Chats.tsx";
 import { useNotesAddresses } from "../note/addresses.ts";
 import { SaveCard, saveTalk } from "../note/Connect.tsx";
+import { sheetFrame, type SheetPlace } from "./sheetFrame.ts";
 
 /** What a conversation on the folder is drawn with (the Chats page's own, PageProps.chat). */
 export type DeskTalk = Pick<ChatProps, "highlighted" | "pageTitle" | "automationTitle" | "onEvent" | "onView">;
@@ -23,22 +28,31 @@ export type DeskTalk = Pick<ChatProps, "highlighted" | "pageTitle" | "automation
  * about), what the page is first called after, and the page it goes under. */
 export interface KeepTalk { library: string; pages: readonly NotePage[]; reads: string[]; name: string; parent: string | null }
 
-export function TalkSheet({ id, about, kind, sheet, foot, talk, line, keep, end }: {
+export function TalkSheet({ id, title, place, talks, kind, sheet, foot, talk, line, keep, start, end }: {
   id: string;
-  /** What it was asked about, by name; empty for nothing in particular. */
-  about: string;
-  /** On the desk a sheet among the others; on the overview a page at its right. */
-  kind: "desk" | "overview";
-  /** On the desk: which side it stands on, whether it is in use, and a press inside it making it so. */
-  sheet?: { at: number; two: boolean; active: boolean; onUse(): void };
+  /** What it is called. */
+  title: string;
+  /** Where it was opened: the thing, and the page it was asked about. */
+  place: TalkPlace;
+  /** The thing's conversations, when there are others to change to. */
+  talks: TalkList | null;
+  /** On the Desk a sheet among the others; on the Home a page at its right. */
+  kind: "desk" | "home";
+  /** On the Desk: which side it stands on, whether it is in use or out of sight (「专注」), and a press inside it making
+   * it the one in use. */
+  sheet?: SheetPlace;
   /** Where the ask bar goes, at its foot, while it is the one asked in. */
   foot?: (place: HTMLDivElement | null) => void;
   talk: DeskTalk;
   line: PageLine | undefined;
   /** Where it is saved by 「记进笔记」; null while there is nowhere (no page to read with it). */
   keep: KeepTalk | null;
-  /** The way out, at the head's right. */
+  /** At the head's right: the way out on the Home; on the Desk, the desk's own buttons when it stands at the right
+   * (Desk.tsx). */
   end: ReactNode;
+  /** Before its name, on the Desk when it stands at the left: the folder's name while the side is folded, and the two
+   * names while only one shows. */
+  start?: ReactNode;
 }) {
   const notes = useNotesAddresses();
   const tell = useTell();
@@ -52,12 +66,10 @@ export function TalkSheet({ id, about, kind, sheet, foot, talk, line, keep, end 
     });
   };
   const head = (
-    <header className="dk-talk-head">
-      <Icon name="chat" />
-      <span className="dk-talk-name"><b>{t("desk.talk")}</b>{about && <small>{t("desk.talk.about", { title: about })}</small>}</span>
+    <TalkHead title={title} place={place} talks={talks} lead={start}>
       {keep && <button type="button" className="dk-talk-keep" onClick={() => setSaving(true)}><Icon name="page" /><span>{t("desk.talk.keep")}</span></button>}
       {end}
-    </header>
+    </TalkHead>
   );
   const body = (
     <>
@@ -73,11 +85,9 @@ export function TalkSheet({ id, about, kind, sheet, foot, talk, line, keep, end 
       )}
     </>
   );
-  if (kind === "overview") return <section className="ov-talk dk-talk" aria-label={t("desk.talk")}>{body}</section>;
-  const { at = 0, two = false, active = false, onUse } = sheet ?? {};
+  if (kind === "home") return <section className="hm-talk dk-talk talk-paper" aria-label={t("desk.talk")}>{body}</section>;
   return (
-    <section className="dk-sheet dk-talk" aria-label={t("desk.talk")} data-use={active || undefined} data-side={two ? (at ? "right" : "left") : undefined} style={{ order: at * 2 } as CSSProperties}
-      onPointerDownCapture={onUse} onFocusCapture={onUse}>
+    <section className="dk-sheet dk-talk talk-paper" aria-label={t("desk.talk")} {...(sheet ? sheetFrame(sheet) : {})}>
       {body}
     </section>
   );

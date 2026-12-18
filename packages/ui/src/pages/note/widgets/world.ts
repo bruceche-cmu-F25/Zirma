@@ -37,11 +37,6 @@ export interface WidgetPage {
   card: CardReader;
 }
 
-/** The cover's components are the cards of a thing's overview (docs/design/workbench.md §16.17), where each puts what
- * adds to it on its own head. The overview says so (`BenchCardsContext`); a cover shown by itself (a phone) does not. */
-export const BenchCardsContext = createContext(false);
-export const useBenchCards = (): boolean => useContext(BenchCardsContext);
-
 export const WidgetPageContext = createContext<WidgetPage | null>(null);
 export function useWidgetPage(): WidgetPage {
   const page = useContext(WidgetPageContext);

@@ -12,8 +12,9 @@ import type { DesktopBridge } from "../desktop.ts";
 export interface Box { x: number; y: number; width: number; height: number }
 
 /** Cards over the blurred page, the palette, and a desk's side opened as a drawer over it (a narrow window; its small
- * pieces are in it): the pane steps aside while one is open. So it does while the seam between two sheets is dragged. */
-const WHOLE = ".ev-pop, .palette, .notes[data-drawer], .dk-mid[data-sizing]";
+ * pieces are in it): the pane steps aside while one is open. So it does while the seam between two sheets is dragged,
+ * and while a page from the side is held over the desk (its places are drawn where the pane was). */
+const WHOLE = ".ev-pop, .palette, .notes[data-drawer], .dk-mid[data-sizing], .dk-mid[data-dropping]";
 /** Things laid over part of the page (Zirma's answer and the hint over the bar under the page, the first-time tip over
  * a desk's web page's eye, a notice, a menu): the pane gives up the strip one is over. */
 const EDGE = ".ask-over, .says, .says-own, .pick-tip, .dk-eye-tip, .tell, .top-menu-card, .choice-menu";
@@ -76,7 +77,7 @@ export function useBrowserPlace(bridge: DesktopBridge["browser"] | undefined, pl
     sizes.observe(document.documentElement);
     // Cards and menus come and go anywhere in the page; one measure a frame at most, and the app is told only of a change.
     const changes = new MutationObserver(soon);
-    changes.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden", "data-phase", "data-drawer", "data-sizing"] });
+    changes.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden", "data-hidden", "data-phase", "data-drawer", "data-sizing", "data-dropping"] });
     const moves = ["transitionrun", "transitionend", "animationstart", "animationend"] as const;
     for (const move of moves) document.addEventListener(move, follow, true);
     const drags = (start: boolean) => () => { dragging = start; soon(); };

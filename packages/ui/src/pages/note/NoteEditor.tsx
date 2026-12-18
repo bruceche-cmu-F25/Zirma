@@ -13,7 +13,7 @@ import { keymap } from "prosemirror-keymap";
 import type { Node as PmNode } from "prosemirror-model";
 import { EditorState, Plugin, TextSelection, type Command } from "prosemirror-state";
 import { EditorView, type Decoration, type NodeView } from "prosemirror-view";
-import { assignSources, blanksBefore, compose, isImageName, newWidget, parsePage, writeBlocks, type BenchShape, type ParsedPage } from "@zirma/module-notes/markdown";
+import { assignSources, blanksBefore, compose, isImageName, newWidget, parsePage, writeBlocks, type ParsedPage } from "@zirma/module-notes/markdown";
 import type { PageDetail, PageMark, Suggestion } from "@zirma/module-notes/types";
 import { blocksToDoc, docToBlocks, looksLikeMarkdown, markdownSlice, pastedHTML, schema } from "./schema.ts";
 import { Fragment, Slice } from "prosemirror-model";
@@ -32,6 +32,7 @@ import { marksByPrint, marksKey, marksPlugin, nodePrint } from "./marks.ts";
 import type { Attached } from "./embeds.ts";
 import { filesOf } from "./Batch.tsx";
 import { REVEAL_CARET, revealInScroll } from "../../viewport.ts";
+import { goTo as goBack, placeOf, type NotePlace } from "./place.ts";
 import { editingRaw, RawView } from "./math.ts";
 import { addressAs, cardsPlugin, stampsPlugin } from "./materials.ts";
 import { LinkPick, type PickLink } from "./LinkPick.tsx";
@@ -119,6 +120,12 @@ export interface EditorHandle {
   reveal(heading: string): boolean;
   /** Saved links put in where the cursor is (or at the end), each on a line of its own (「从链接里选」 on an empty page). */
   putLinks(links: readonly PickLink[]): void;
+  /** Where the page stands in `scroller`: its top block, and the cursor if it was put in the words (place.ts). */
+  placeIn(scroller: HTMLElement): NotePlace | null;
+  /** Back to where it stood (place.ts `goTo`); false while its block is not drawn yet. */
+  goTo(place: NotePlace, scroller: HTMLElement): boolean;
+  /** The cursor where it is, the keyboard given to the words, and nothing scrolled for it. */
+  focusQuiet(): void;
 }
 
 /** Scrolls the block at `at` into the middle and flashes it for a moment. */
@@ -302,14 +309,11 @@ const ADDRESS = /^https?:\/\/\S+$/i;
 /** HTML that carries its own formatting (a web page, a chat's rendered reply), pasted as it is. */
 const SEMANTIC_HTML = /<(?:strong|b|em|i|s|del|h[1-6]|ul|ol|li|table|a|code|blockquote|img)[\s>]/i;
 
-export function NoteEditor({ detail, readOnly, mode = "page", shape = "bench", arranging = false, onLink, onState, onBlank, handle, exists, tasks, focus, flash, suggestions, onDecide, onError, onEdit, onMerged, onSubpage, onPasted, onAdded, onFiled, onSource, onSquare, onBatch, paste, onAsk, onAskPage, asked, answer, onLetGo, marks, lit, onMark, pages, savedLinks }: {
+export function NoteEditor({ detail, readOnly, mode = "page", arranging = false, onLink, onState, onBlank, handle, exists, tasks, focus, flash, suggestions, onDecide, onError, onEdit, onMerged, onSubpage, onPasted, onAdded, onFiled, onSource, onSquare, onBatch, paste, onAsk, onAskPage, asked, answer, onLetGo, marks, lit, onMark, pages, savedLinks }: {
   detail: PageDetail;
   readOnly: boolean;
   /** How the page is looked at; its words as they are, unless said. */
   mode?: EditorMode;
-  /** How a bench's components are laid out: in three places, or as one column beside the work on a desk
-   * (docs/design/workbench.md §16.5). Set when the editor is made; `bench` unless said. */
-  shape?: BenchShape;
   /** A bench being arranged by hand (docs/design/workbench.md §4.3): each component shows what can be done to it,
    * and under them what can be put on. */
   arranging?: boolean;
@@ -579,6 +583,20 @@ export function NoteEditor({ detail, readOnly, mode = "page", shape = "bench", a
       return !!editor && flashAt(editor, headingBlock(editor.state.doc, heading));
     },
     putLinks(links) { putLinks(links); },
+    placeIn(scroller) {
+      const editor = view.current;
+      return editor ? placeOf(editor, scroller, placed.current && !readOnly) : null;
+    },
+    goTo(place, scroller) {
+      const editor = view.current;
+      if (!editor || !goBack(editor, scroller, readOnly ? { top: place.top } : place)) return false;
+      if (place.caret && !readOnly) placed.current = true;
+      return true;
+    },
+    focusQuiet() {
+      const editor = view.current;
+      if (editor && !readOnly) (editor.dom as HTMLElement).focus({ preventScroll: true });
+    },
     cursorBlock() {
       const editor = view.current;
       if (!editor || !placed.current) return null;
@@ -597,7 +615,7 @@ export function NoteEditor({ detail, readOnly, mode = "page", shape = "bench", a
   }));
 
   // ⌘J with words selected asks about them; with none, the workspace's ⌘J puts the cursor in the bar (the page).
-  const pluginsFor = () => mode === "bench" ? [benchPlugin(shape), cardsPlugin({ forms: false }), stampsPlugin()]
+  const pluginsFor = () => mode === "bench" ? [benchPlugin(), cardsPlugin({ forms: false }), stampsPlugin()]
     : readOnly ? [studyPlugin(), marksPlugin(() => latest.current.onMark), editingRaw, cardsPlugin({ forms: false }), stampsPlugin()] : [studyPlugin(), marksPlugin(() => latest.current.onMark), editingRaw, cardsPlugin({ forms: true }), stampsPlugin(), rules, keymap({ "Mod-j": () => askSelected("ask") }), keys, keymap(baseKeymap), history(), dropCursor({ color: "var(--alf)" }), trailing,
       tasksPlugin(() => ({ ...context(), put: (ref, words) => latest.current.tasks?.put(ref, words) })), suggestPlugin(hooks), askedPlugin(() => latest.current.answer ?? null)];
   const stateFor = (parsed: ParsedPage) => EditorState.create({

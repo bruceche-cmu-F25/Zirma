@@ -7,7 +7,7 @@ import { createPortal } from "react-dom";
 import type { NotePage } from "@zirma/module-notes/types";
 import { t } from "../../i18n/index.ts";
 import { Icon } from "../../shell/icons.tsx";
-import { DRAG_PAGE } from "../../shell/pagePick.ts";
+import { DRAG_PAGE, DRAG_SHEET } from "../../shell/pagePick.ts";
 import { pagesNamed, pathOf, type Where } from "./notesModel.ts";
 import { pagesUnder, usePageOrder } from "./order.ts";
 import { PageGlyph } from "./pageIcons.tsx";
@@ -22,13 +22,18 @@ export interface TreeDrag {
   end(): void;
 }
 
-/** A long-term thing's desk, as its side shows it (docs/design/workbench.md §16.15): the row of the page in use is
- * lit, and every other row has the way to put its page beside that one. Where the rest are is the tabs' to say. */
+/** A long-term thing's desk, as its side shows it (docs/design/desk.md v0.6 §3.6): the row of the page in use is lit;
+ * while two stand side by side, each of their rows says which side it is on (「左」「右」); every other row has the way
+ * to put its page beside the one in use. */
 export interface SideDesk {
-  /** The page in use, if it is one of the notes' (not a web page, not nothing). */
-  use: string | null;
-  /** 「放在旁边」: the page goes next to what is in use, which stays where it is. */
-  beside(page: string): void;
+  /** The page in use; null with none. */
+  main: string | null;
+  /** While two are out, the side each stands on. */
+  sides?: ReadonlyMap<string, "left" | "right">;
+  /** Whether a page can be laid on the Desk: dragged, it says so (DRAG_SHEET). */
+  takes(page: string): boolean;
+  /** 「放在旁边」: the page goes beside the one in use, which stays in use. */
+  putBeside(page: string): void;
 }
 
 /** How long a finger rests on a row before its menu opens, as a right-click does: a phone's browser fires no right-click
@@ -68,13 +73,16 @@ function Tree({ pages, under, depth, at, open, marked, fresh, chosen, choosing, 
       return y < 0.28 ? "before" : y > 0.72 && !(kids && expanded) ? "after" : "inside";
     };
     const dropping = drag?.over?.id === page.id ? drag.over.where : undefined;
-    const current = desk ? desk.use === page.id : at === page.id;
+    const current = desk ? desk.main === page.id : at === page.id;
+    const side = desk?.sides?.get(page.id);
+    const by = !!side;
     return (
       <div key={page.id} role="treeitem" aria-expanded={kids ? expanded : undefined} aria-selected={current}>
         <div className="nt-node" style={{ "--d": depth } as React.CSSProperties} data-current={current || undefined} data-chosen={chosen?.has(page.id) || undefined}
           data-drop={dropping} data-held={drag?.held === page.id || undefined} data-choosing={choosing || undefined} draggable={!!drag && !choosing}
           onDragStart={drag && ((event) => {
             event.dataTransfer.setData(DRAG_PAGE, page.id);
+            if (desk?.takes(page.id)) event.dataTransfer.setData(DRAG_SHEET, page.id);
             // Moved within the tree, or brought into a question when dropped on an input.
             event.dataTransfer.effectAllowed = "copyMove";
             drag.start(page.id);
@@ -117,8 +125,9 @@ function Tree({ pages, under, depth, at, open, marked, fresh, chosen, choosing, 
             <span className="nt-name">{page.title}</span>
             {marked?.has(page.id) ? <span className="nt-dot" aria-label={t("notes.sug.label")} />
               : fresh === page.id && <span className="nt-dot" aria-label={t("notes.kept.changed")} />}
+            {side && <small className="nt-by">{t(side === "left" ? "desk.at.left" : "desk.at.right")}</small>}
           </button>
-          {desk && !current && !choosing && page.file && <button type="button" className="nt-add nt-beside" onClick={() => desk.beside(page.id)} aria-label={t("desk.beside")} title={t("desk.beside")}><Icon name="panel" /></button>}
+          {desk && !current && !by && !choosing && page.file && <button type="button" className="nt-add nt-beside" onClick={() => desk.putBeside(page.id)} aria-label={t("desk.beside")} title={t("desk.beside")}><Icon name="panel" /></button>}
           {onAdd && <button type="button" className="nt-add" onClick={() => onAdd(page.id)} aria-label={t("notes.newSub")} title={t("notes.newSub")}><Icon name="plus" /></button>}
         </div>
         {kids && expanded && <div role="group"><Tree pages={pages} under={page.id} depth={depth + 1} at={at} open={open} marked={marked} fresh={fresh} chosen={chosen} choosing={choosing} onOpen={onOpen} onChoose={onChoose} onToggle={onToggle} onAdd={onAdd} onMenu={onMenu} drag={drag} desk={desk} /></div>}
@@ -205,7 +214,7 @@ export function NotesSide({ pages, yours, kept, at, open, marked, fresh, deleted
       {typed ? <div className="nt-found" role="group" aria-label={t("notes.find")}>
         {found.map((one) => {
           const above = pathOf(one.id);
-          return <div key={one.id} className="nt-node" data-current={(desk ? desk.use === one.id : one.id === at) || undefined}><span className="nt-tw-space" />
+          return <div key={one.id} className="nt-node" data-current={(desk ? desk.main === one.id : one.id === at) || undefined}><span className="nt-tw-space" />
             <button type="button" className="nt-node-main" onClick={() => { setFind(""); onOpen(one.id); }}><PageGlyph name={one.icon} />
               <span className="nt-name">{one.title}</span>{above.length > 0 && <span className="nt-found-path">{above.join(" / ")}</span>}</button></div>;
         })}
@@ -213,12 +222,12 @@ export function NotesSide({ pages, yours, kept, at, open, marked, fresh, deleted
           <button type="button" className="nt-node-main" onClick={make}><Icon name="plus" />
             <span className="nt-name">{t("notes.findNew", { title: find.trim() })}</span></button></div>}
       </div> : <>
-        {/* On a desk the rows for the folder's overview and its desk stand under the search (`scope.under`, workbench.md
-            §16.17), so the side has none here; in a folder with no desk (a phone) this row opens its cover, the
-            overview's cards. */}
+        {/* Inside a folder the rows for its Home and its Desk stand under the search (`scope.under`, desk.md v0.3
+            §14), so the side has none here; in a folder with no desk (a phone) this row opens its cover, the
+            Home's cards. */}
         {!desk && <div className="nt-node" data-current={!at || undefined}>
           <span className="nt-tw-space" />
-          <button type="button" className="nt-node-main" onClick={() => onOpen(null)}><Icon name={scope ? "gauge" : "clock"} /><span className="nt-name">{t(scope ? "ov.place.over" : "notes.recent")}</span></button>
+          <button type="button" className="nt-node-main" onClick={() => onOpen(null)}><Icon name={scope ? "home" : "clock"} /><span className="nt-name">{t(scope ? "thing.home" : "notes.recent")}</span></button>
         </div>}
         {onLinks && <div className="nt-node">
           <span className="nt-tw-space" />

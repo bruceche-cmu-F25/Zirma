@@ -13,7 +13,6 @@
  * (§16.11 D4), and the links Zirma finds with theirs (D5): a row marked `found` is left in the file and not shown.
  * It is drawn by the notes' editor (pages/note/widgets), which is told of it in page.tsx. */
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { createPortal } from "react-dom";
 import { normalizeUrl, parseLinkPaste } from "@zirma/module-links/url";
 import type { Clip } from "@zirma/module-links/types";
 import { asLinks, linksOf, rowsOf, withRows, writeLink, type DeskLink } from "@zirma/module-notes/markdown";
@@ -33,10 +32,7 @@ import type { WidgetProps } from "../note/widgets/kinds.ts";
 import { hostOf, pageNamed } from "../note/widgets/where.ts";
 import { useWidgetPage, useWidgetWorld } from "../note/widgets/world.ts";
 
-/** How many rows show on a card of the overview before 「还有几条」 (§16.17). */
-const LINKS_SHOWN = 4;
-
-const linkFile = (name: string) => `/api/modules/link/files/${encodeURIComponent(name)}`;
+export const linkFile = (name: string) => `/api/modules/link/files/${encodeURIComponent(name)}`;
 const noteFile = (name: string) => `/api/modules/note/files/${encodeURIComponent(name)}`;
 
 /** An address as Links keeps it (one form for two ways of writing the same page), so a row finds its saved link;
@@ -47,14 +43,13 @@ function keptAddress(url: string): string {
 
 type Row = { at: number; link: DeskLink };
 
-export function BenchLinks({ widget, cards, head, change }: WidgetProps) {
+export function BenchLinks({ widget, change }: WidgetProps) {
   const api = useClient();
   const world = useWidgetWorld();
   const page = useWidgetPage();
   const tell = useTell();
   const act = useAct();
   const [card, setCard] = useState<"save" | "pick" | null>(null);
-  const [all, setAll] = useState(false);
   /** The block as it is now, for a change made after it has changed again (an undo). */
   const latest = useRef(widget);
   latest.current = widget;
@@ -67,7 +62,6 @@ export function BenchLinks({ widget, cards, head, change }: WidgetProps) {
   const mine = linksOf(widget).filter((one) => one.link.found === undefined);
   // The ones kept at the top first; each group in the order of its rows, which never changes because one was opened.
   const list = [...mine.filter((one) => one.link.pin), ...mine.filter((one) => !one.link.pin)];
-  const shown = cards && !all ? list.slice(0, LINKS_SHOWN) : list;
 
   /** The block's rows changed. A `doors` block is written as the links it reads as, the first time. */
   const write = (next: (rows: string[]) => string[]) => {
@@ -129,18 +123,15 @@ export function BenchLinks({ widget, cards, head, change }: WidgetProps) {
     if (clip?.state === "unread") void quietly(api.op("link.update", { id: clip.id, patch: { state: "seen" } }), "best-effort");
   };
 
-  const more = list.length - shown.length;
-  // As a card what saves one is on the component's head; while the cards are arranged, nowhere.
-  const add = page.writable && (head || !cards)
-    ? <button type="button" className={head ? "bw-tool" : list.length ? "bw-add" : "nt-btn"} onClick={() => setCard("save")} aria-label={head ? t("bench.links.add") : undefined} title={head ? t("bench.links.add") : undefined}><Icon name="plus" />{head ? null : t("bench.links.add")}</button>
+  const add = page.writable
+    ? <button type="button" className={list.length ? "bw-add" : "nt-btn"} onClick={() => setCard("save")}><Icon name="plus" />{t("bench.links.add")}</button>
     : null;
   return (
     <>
-      {head && add && createPortal(add, head)}
-      {list.length === 0 ? <div className="bw-none"><p className="bw-empty">{t("bench.links.empty")}</p>{!head && add}</div> : (
+      {list.length === 0 ? <div className="bw-none"><p className="bw-empty">{t("bench.links.empty")}</p>{add}</div> : (
         <>
           <ul className="bw-list bw-links">
-            {shown.map((row) => {
+            {list.map((row) => {
               const { link } = row;
               const tools = page.writable ? (
                 <span className="bw-link-tools">
@@ -179,10 +170,7 @@ export function BenchLinks({ widget, cards, head, change }: WidgetProps) {
               );
             })}
           </ul>
-          {(more > 0 || (all && list.length > LINKS_SHOWN && cards)) && (
-            <button type="button" className="bw-lite bw-more" aria-expanded={all} onClick={() => setAll((was) => !was)}>{all ? t("bench.fewer") : t("bench.links.more", { n: more })}</button>
-          )}
-          {!head && add}
+          {add}
         </>
       )}
       {card === "save" && <SaveCard canPick={!!links} onClose={() => setCard(null)} onPick={() => setCard("pick")} onSave={save} />}

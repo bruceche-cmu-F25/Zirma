@@ -62,7 +62,7 @@ for (const locale of ["en", "zh"]) {
     await shot("main-sidebar");
     await page.keyboard.press("Meta+Period");
     await page.locator(".workspace > .zirma").waitFor();
-    await page.locator(".alf-head").getByRole("button", { name: zh ? "在对话页打开" : "Open in Chats" }).click();
+    await page.locator(".zirma > .talk-head").getByRole("button", { name: zh ? "在对话页打开" : "Open in Chats" }).click();
     await page.waitForFunction(() => location.hash.includes("p=core.chat"));
     await page.locator(".chats .ch-open").waitFor();
     await page.goto("https://zirma.test/#p=todo.list");
@@ -138,7 +138,7 @@ for (const locale of ["en", "zh"]) {
     const foot = await page.evaluate(() => Math.max(...[...document.querySelectorAll(".chats .ch-open :is(.composer, .session-settings)")].map((el) => el.getBoundingClientRect().bottom)));
     assert.ok(foot <= 800 - HOME_BAR, `the composer and what is under it clear the home bar (${foot})`);
     await shot("phone-open");
-    await page.locator(".chats .ch-head .icon-btn").click();
+    await page.locator(".chats .talk-head > .icon-btn").click();
     await page.locator(".chats > .ch-list").waitFor();
 
     // The page pill has Chats, with the count waiting; the sheet lists pages, not conversations.

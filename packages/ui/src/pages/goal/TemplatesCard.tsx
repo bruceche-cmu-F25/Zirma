@@ -1,7 +1,7 @@
 /** The user's templates (docs/design/workbench.md §7, §16.14): the ways a new folder can start. They are the user's
  * own list (ARCHITECTURE §9.1): renamed and deleted here, each change said at the foot of the window with the way
  * back, and the first ones brought back. A template is made from a bench (「存成模板」, under its ···). A card over
- * the blurred page, opened from the foot of the goals' sidebar. */
+ * the blurred page, opened from the card that makes a new thing. */
 import { useState, type FormEvent } from "react";
 import type { GoalOp, GoalTemplate, GoalTemplates } from "@zirma/module-goals/types";
 import { parsePage, widgetOf } from "@zirma/module-notes/markdown";

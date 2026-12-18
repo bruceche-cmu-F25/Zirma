@@ -116,8 +116,7 @@ body.resizing { cursor: col-resize; user-select: none; }
 .topbar-own { flex: 0 1 auto; min-width: 0; align-self: stretch; display: flex; }
 .topbar[data-held] .topbar-own { flex: 1; }
 .topbar[data-held] .topbar-room { display: none; }
-/* A page holding the bar (a goal's desk) keeps its own colour: what rises from the bar into it is that colour too
-   (pages/goal/desk.css .dk-tab[data-up]). What stands on it is raised with one lift (style.md §6 makes this one
+/* A page holding the bar (a goal's desk) keeps its own colour. What stands on it is raised with one lift (style.md §6 makes this one
    exception): the sheets, and the ask bar, which lies there as they do, with their edge. Nothing fades into paper over
    the bar's row (ask.css .ask::before), and what stands on the page runs on under the bar instead of being cut where
    the page's own part ends: a sheet's shadow reaches the bar's row as it reaches the gap between two sheets. */
@@ -250,38 +249,50 @@ main.page[data-held] > .page-body { overflow: visible; } /* over `.page[data-bar
 /* Under the top bar, which has the page's name: the contents start straight away. */
 .page:not([data-bare]) > .page-body:first-child { padding-top: 16px; }
 
-/* Zirma: the figure, a line on what it is doing, and the conversation. The panel is the page's own colour, beside
-   every page and on the Chats page alike: it belongs to the page it is beside, not to a card laid over it. A thin
-   line on its left and the grid below are what mark Zirma's place. */
-.zirma { grid-area: alf; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--bg); border-left: 1px solid var(--line-soft); }
-/* A faint grid under Zirma's panel and conversation, the paper its wireframe figure is drawn on. An isometric grid
-   (triangles of 24px, one side upright), the same view the figure is drawn in. One even sheet, no fades: the lines
-   sit so close to the ground that words read over them. The tile is a mask over a layer painted in the grid colour,
-   so the colour still follows the theme. */
-.zirma { position: relative; isolation: isolate; --grid: color-mix(in oklab, var(--line-soft) 30%, transparent); }
-.zirma::before {
+/* Zirma beside the page: its conversation, on the paper every conversation with Zirma is on (`.talk-paper`). The panel
+   is the page's own colour, beside every page and on the Chats page alike: it belongs to the page it is beside, not
+   to a card laid over it. A thin line on its left and the grid are what mark Zirma's place. */
+.zirma { grid-area: alf; min-width: 0; min-height: 0; display: flex; flex-direction: column; border-left: 1px solid var(--line-soft); }
+/* The paper of every conversation with Zirma, the same wherever it is open (talk-views.md §2.0, V1): the panel, a talk
+   on a goal's desk or its overview, the Chats page; not the card over the ask bar. A faint grid, the paper its
+   wireframe figure is drawn on: isometric (triangles of 24px, one side upright), the same view the figure is drawn in.
+   One even sheet, no fades: the lines sit so close to the ground that words read over them. The tile is a mask over a
+   layer painted in the grid colour, so the colour still follows the theme. */
+.talk-paper { position: relative; isolation: isolate; background: var(--bg); --grid: color-mix(in oklab, var(--line-soft) 30%, transparent); }
+.talk-paper::before {
   content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: var(--grid);
   --iso: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='41.569' height='24'%3E%3Cpath d='M0 0V24M20.785 0V24M41.569 0V24M0 0L41.569 24M0 24L41.569 0' fill='none' stroke='%23000'/%3E%3C/svg%3E");
   -webkit-mask: var(--iso) 0 0 / 41.569px 24px repeat; mask: var(--iso) 0 0 / 41.569px 24px repeat;
 }
 /* On a dark ground a thin line reads fainter: the grid takes more of the soft line there. */
-[data-scheme="dark"] .zirma { --grid: color-mix(in oklab, var(--line-soft) 45%, transparent); }
-/* Everything in the panel starts on one line, 16px in: the figure, what is said, the chips, the composer. */
-.alf-head { flex: none; display: flex; align-items: center; gap: 10px; padding: 10px 8px 6px 16px; }
-.alf-head .figure { flex: none; }
-.alf-name { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 8px; font-weight: 600; color: var(--ink); white-space: nowrap; }
-.alf-looking { min-width: 0; color: var(--muted); font-size: .8125rem; font-weight: 400; overflow: hidden; text-overflow: ellipsis; }
-/* How many conversations the open page has: faint, after what Zirma is looking at; it goes to them at the page's foot. */
-.alf-talks { flex: none; margin-left: -4px; padding: 0 4px; border-radius: 5px; color: var(--muted); font-size: .75rem; font-weight: 400; line-height: 1.5; }
-@media (hover: hover) { .alf-talks:hover { color: var(--ink); background: var(--wash); } }
+[data-scheme="dark"] .talk-paper { --grid: color-mix(in oklab, var(--line-soft) 45%, transparent); }
+/* Its head (conversation/TalkHead.tsx): the name, a ⌄ to the place's other conversations, where it was opened under it,
+   the place's buttons across. Everything starts on one line, 16px in: the head, what is said, the chips, the
+   composer. No rule under it. */
+.talk-head { flex: none; display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 8px 8px 4px 16px; }
+.talk-head > :is(.figure, .figure-anchor) { flex: none; }
+.talk-head-name { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; }
+/* The name's box reaches 6px out to the left, so its words stand in line with the place under it. On the outer box:
+   the menu's box sizes itself to what is in it, and a margin inside would cut the name short. */
+.talk-head-name > :first-child { max-width: calc(100% + 6px); margin-left: -6px; }
+.talk-head-name > .talks-menu-wrap { display: flex; }
+.talk-head-pick { min-width: 0; max-width: 100%; display: inline-flex; align-items: center; gap: 3px; padding: 1px 6px; border-radius: 7px; color: var(--ink); }
+.talk-head-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .9375rem; font-weight: 600; line-height: 1.35; }
+.talk-head-pick > svg { flex: none; width: 13px; height: 13px; color: var(--muted); }
+@media (hover: hover) { button.talk-head-pick:hover { background: var(--wash); } }
+button.talk-head-pick[aria-expanded="true"] { background: var(--wash); }
+.talk-head-place { max-width: 100%; display: flex; align-items: center; gap: 5px; color: var(--muted); font-size: .75rem; line-height: 1.4; }
+.talk-head-place > svg { flex: none; width: 12px; height: 12px; }
+.talk-head-place > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.talk-head-tools { flex: none; display: flex; align-items: center; gap: 2px; }
+.talk-head .talks-menu { left: -6px; right: auto; }
 /* Back to the page's last conversation, while the panel holds a new one (notes-agent.md §3.1). */
 .alf-last { flex: none; align-self: flex-start; max-width: calc(100% - 28px); margin: 0 14px 2px; padding: 2px 6px; border-radius: 6px; color: var(--muted); font-size: .75rem; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (hover: hover) { .alf-last:hover { color: var(--ink); background: var(--wash); } }
-.alf-tools { display: flex; gap: 2px; }
-.zirma .turns { gap: 30px; padding: 14px 16px 12px; }
+.talk-paper .turns { gap: 30px; padding: 14px 16px 12px; }
 /* Turns fade out under the head instead of being cut at its edge. */
-.zirma .turns { -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 18px); mask-image: linear-gradient(to bottom, transparent 0, #000 18px); }
-.zirma .composer, .zirma .suggestions { width: calc(100% - 32px); }
+.talk-paper .turns { -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 18px); mask-image: linear-gradient(to bottom, transparent 0, #000 18px); }
+.talk-paper :is(.composer, .suggestions) { width: calc(100% - 32px); }
 /* Beside a daily page the conversation is the words and what was done (Conversation's `slim`): your side a quiet
    bubble, Zirma's side plain text, nothing about the model. While it works, the line says what it is doing; the
    list of steps and the cost of the turn are for the Code page. */
@@ -290,9 +301,9 @@ main.page[data-held] > .page-body { overflow: visible; } /* over `.page[data-bar
 .conversation[data-slim] .reply { padding: 0; border-radius: 0; background: none; box-shadow: none; }
 /* What Zirma says beside a page is lighter than the page itself: its words in the softer ink, its headings and bold
    words still in the full one, so the emphasis stands out and the page stays the main thing. */
-.zirma .reply-text { color: var(--copy); }
-.zirma .reply-text :is(strong, .md-h) { color: var(--ink); }
-.zirma .reply-text strong { font-weight: 600; }
+.talk-paper .reply-text { color: var(--copy); }
+.talk-paper .reply-text :is(strong, .md-h) { color: var(--ink); }
+.talk-paper .reply-text strong { font-weight: 600; }
 .conversation[data-slim] .receipts { padding: 0; border: 0; border-radius: 0; background: none; color: var(--alf); }
 /* A row that does not fit fades out at its right edge instead of cutting a chip in half; the padding lets its last
    chip scroll clear of the fade. */
@@ -335,6 +346,10 @@ main.page[data-held] > .page-body { overflow: visible; } /* over `.page[data-bar
 .said.added { opacity: .85; font-size: .875rem; }
 /* When: over a turn only where the talk paused; the exact time of a message while it is pointed at or tapped. */
 .turn-when { align-self: center; margin: 0 0 -2px; color: var(--muted); font-size: .6875rem; line-height: 1.2; font-variant-numeric: tabular-nums; }
+/* In a conversation with Zirma the time stands between two short lines fading outwards (talk-views.md §2.1 2). */
+.conversation[data-slim] .turn-when { align-self: stretch; display: flex; align-items: center; justify-content: center; gap: 10px; }
+.conversation[data-slim] .turn-when::before, .conversation[data-slim] .turn-when::after { content: ""; flex: 0 1 56px; height: 1px; background: linear-gradient(to left, var(--line), transparent); }
+.conversation[data-slim] .turn-when::after { background: linear-gradient(to right, var(--line), transparent); }
 .said[data-time]::after { content: attr(data-time); position: absolute; inset-inline-end: calc(100% + 8px); inset-block-start: 8px; opacity: 0; pointer-events: none; white-space: nowrap; color: var(--muted); font-size: .6875rem; line-height: 14px; font-variant-numeric: tabular-nums; transition: opacity .12s; }
 .said[data-time]:hover::after, .said[data-time][data-actions-open]::after { opacity: 1; transition-delay: .3s; }
 .run-meta { display: flex; flex-wrap: wrap; gap: 0 6px; padding-left: 4px; font: .6875rem var(--mono); font-variant-numeric: tabular-nums; color: var(--muted); cursor: default; }
@@ -665,8 +680,8 @@ button.link { color: var(--alf); text-decoration: underline; text-decoration-col
 /* Inside the Mac app: the window buttons sit at the top bar's left; the bar and the tops of the columns drag the window. */
 html.desktop .topbar-lead { padding-left: 82px; }
 html.desktop.full-screen .topbar-lead { padding-left: 12px; } /* full screen: no window buttons, the bar starts at the edge */ /* with its buttons (three workspaces), 221px: inside the sidebar's narrowest (layout.ts NAV.min) */
-html.desktop .topbar, html.desktop .page-head, html.desktop .alf-head { -webkit-app-region: drag; }
-html.desktop .topbar button, html.desktop .page-head button, html.desktop .alf-head button { -webkit-app-region: no-drag; }
+html.desktop .topbar, html.desktop .page-head, html.desktop .zirma > .talk-head { -webkit-app-region: drag; }
+html.desktop .topbar button, html.desktop .page-head button, html.desktop .zirma > .talk-head button { -webkit-app-region: no-drag; }
 
 /* Phone: one column, a dock at the bottom, Zirma and the sidebar as sheets. */
 @media (max-width: 700px) {
@@ -947,6 +962,9 @@ html.desktop .dev-drag { display: block; position: absolute; inset: 0 0 auto; he
 .dev-composer .composer-send-actions { margin-inline-start: auto; }
 .dev-composer .composer-bar .model-picker { flex: 0 1 auto; max-width: 100%; }
 .dev-composer .composer-bar .mode { flex: none; }
+/* 思考与速度 sits with the other choices here, not at the end of the row as under a session, and opens under them. */
+.dev-composer .session-tuning { margin-inline-start: 0; }
+.dev-composer .session-tuning-options:not([hidden]) { justify-content: flex-start; margin-left: -6px; }
 .dev-composer .choice-long { display: none; }
 .dev-composer .choice-short { display: inline; }
 .dev-box { margin-top: 14px; border-radius: 14px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line-soft); overflow: hidden; }
@@ -1329,6 +1347,7 @@ html.desktop .dev-browser-bar { -webkit-app-region: no-drag; }
   .composer-bar:has(.send-after) > .composer-send-actions { margin-left: auto; }
   /* Keep both launch choices readable alongside attach, dictate and send. */
   .dev-composer .composer-bar .mode { width: auto; padding-inline: 5px; }
+  .dev-composer .composer-bar .session-tuning > span { display: none; }
   .dev-target .pick { height: 32px; }
 
 }

@@ -10,6 +10,11 @@
 /** What Pi says when no model can be used: none signed in, or no key for the one chosen. */
 export const NO_MODEL = /no api key (?:found|for)|no models? (?:are |is )?available|no model selected|model not available/i;
 
+/** What a provider says when this account may not have the faster writing a conversation asked for (its speed
+ * `fast`): Anthropic answers 429 "Usage credits are required for fast mode." Waiting does not help; standard speed
+ * does, so it is told apart from a rate limit. */
+export const FAST_UNAVAILABLE = /\bfast mode\b/i;
+
 /** What a provider says when it will not take more requests for now: too many, busy, or the quota is spent. */
 export const RATE_LIMITED = /\b429\b|\b529\b|rate[ _-]?limit|too many requests|overloaded|quota|resource[ _-]?exhausted|usage limit/i;
 
@@ -28,6 +33,7 @@ export function failureName(error: unknown): string | undefined {
   if (error.name === "AbortError" || error.name === "TimeoutError") return error.name;
   // Nothing to think with yet (no key, no sign-in): the user is told to connect a model, not that it broke.
   if (NO_MODEL.test(error.message)) return "EngineUnavailableError";
+  if (FAST_UNAVAILABLE.test(error.message)) return "FastUnavailableError";
   if (RATE_LIMITED.test(error.message)) return "RateLimitedError";
   return undefined;
 }

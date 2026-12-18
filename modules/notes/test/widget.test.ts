@@ -275,27 +275,51 @@ test("a doors block of before reads as links with nothing in it changed; its fir
   assert.deepEqual(linksOf(more).map((one) => one.link.pin), [true, false, true, false]);
 });
 
-test("on a thing's overview the components are cards, in the page's order, and are arranged as one row", () => {
-  const w = (size: "strip" | "main" | "small", hidden = false) => ({ size, hidden });
-  // Whatever place each asks for: all of them small, in order, none folded; one taken off has no place.
-  assert.deepEqual(layoutBench([w("small"), null, w("main"), w("strip"), w("small", true)], "cards"), {
-    places: [{ at: "small", nth: 0, folded: false }, { at: "words" }, { at: "small", nth: 1, folded: false }, { at: "small", nth: 2, folded: false }, { at: "off" }],
-    strip: null, main: null, small: [0, 2, 3],
-  });
-  assert.equal(layoutBench(Array.from({ length: SMALL_SHOWN + 4 }, () => w("small")), "cards").places.some((place) => place.at === "small" && place.folded), false);
-  const cards = (blocks: readonly string[], act: BenchAct) => arrangeBench(blocks.map((text) => readWidget(text)), act, "cards")?.map((block) => block.text ?? blocks[block.from!]) ?? null;
-  const bench = ["widget: todos\nsize: main", "widget: links\n- https://a.example", "widget: note\npage: 速记"];
-  // The one that asks to be the main one moves like any other: down past the links, and the links up past it.
-  assert.deepEqual(cards(bench, { do: "step", at: 0, by: 1 }), [bench[1], bench[0], bench[2]]);
-  assert.deepEqual(cards(bench, { do: "step", at: 1, by: -1 }), [bench[1], bench[0], bench[2]]);
-  assert.equal(cards(bench, { do: "step", at: 0, by: -1 }), null, "the first has none above it");
-  assert.equal(cards(bench, { do: "step", at: 2, by: 1 }), null, "the last has none below it");
-  assert.deepEqual(cards(bench, { do: "put", at: 2, before: 0 }), [bench[2], bench[0], bench[1]]);
-  // The cards have no main one.
-  assert.equal(cards(bench, { do: "main", at: 1 }), null);
-  // Taken off, put back and added as on a bench by itself: one that holds rows is kept in the page, hidden.
-  assert.deepEqual(cards(bench, { do: "off", at: 1 }), [bench[0], "widget: links\nhidden: yes\n- https://a.example", bench[2]]);
-  assert.deepEqual(cards(bench, { do: "add", text: "widget: links" }), [...bench, "widget: links"]);
-  // By itself the same page is still laid out in three places.
-  assert.deepEqual(layoutBench(bench.map((text) => readWidget(text))).places.map((place) => place.at), ["main", "small", "small"]);
+test("a link put on a cover goes at the end of its links, a doors block written as links first, else in a links block of its own; one already there is not put twice", async () => {
+  const { withLink } = await import("../src/markdown/widget.ts");
+  const web = (url: string, name = "") => ({ name, to: { kind: "web" as const, url }, pin: false });
+  const page = "---\ncreated: 2026-12-16\n---\n\n```zirma\nwidget: todos\nsize: main\n```\n\n```zirma\nwidget: links\n- https://a.example.com | pin\n```\n\nWords after.\n";
+  assert.equal(withLink(page, web("https://b.example.com", "B")),
+    "---\ncreated: 2026-12-16\n---\n\n```zirma\nwidget: todos\nsize: main\n```\n\n```zirma\nwidget: links\n- https://a.example.com | pin\n- B | https://b.example.com\n```\n\nWords after.\n");
+  assert.equal(withLink(page, web("https://a.example.com")), null, "the same address is there already");
+  assert.equal(withLink(page, web("https://A.example.com/"), (a, b) => new URL(a).href === new URL(b).href), null, "one address written two ways");
+  assert.equal(withLink("```zirma\nwidget: todos\n```\n", web("https://b.example.com")), "```zirma\nwidget: todos\n```\n\n```zirma\nwidget: links\n- https://b.example.com\n```\n");
+  assert.equal(withLink("", web("https://b.example.com")), "```zirma\nwidget: links\n- https://b.example.com\n```\n");
+  const doors = withLink("```zirma\nwidget: doors\n- 题库 | https://a.example.com\n```\n", web("https://b.example.com"));
+  assert.equal(doors, "```zirma\nwidget: links\n- 题库 | https://a.example.com | pin\n- https://b.example.com\n```\n");
+  assert.equal(withLink("\r\n```zirma\r\nwidget: links\r\n```\r\n", web("https://b.example.com")), "\r\n```zirma\r\nwidget: links\r\n- https://b.example.com\r\n```\r\n", "the page's own line ends");
+});
+
+test("a link taken off a cover takes its row alone, and gives back the page it was put on", async () => {
+  const { withLink, withoutLink } = await import("../src/markdown/widget.ts");
+  const page = "Before.\n\n```zirma\nwidget: links\n- https://a.example.com | pin\n```\n";
+  const put = withLink(page, { name: "", to: { kind: "web", url: "https://b.example.com" }, pin: false })!;
+  assert.equal(withoutLink(put, "https://b.example.com"), page);
+  assert.equal(withoutLink(page, "https://c.example.com"), null);
+});
+
+test("a web page or a page pinned on a cover goes after the pinned rows; unpinned, a web page stays a link and a page's row goes; the pinned rows take a new order in their own places", async () => {
+  const { withPin, withPinOrder } = await import("../src/markdown/widget.ts");
+  const web = (url: string) => ({ kind: "web" as const, url });
+  const page = (target: string) => ({ kind: "page" as const, target });
+  const cover = "Before.\n\n```zirma\nwidget: links\n- https://a.example.com | pin\n- https://b.example.com\n- https://c.example.com\n```\n";
+  // A link there already: marked, and moved to after the pinned one.
+  const b = withPin(cover, web("https://c.example.com"), true)!;
+  assert.equal(b, "Before.\n\n```zirma\nwidget: links\n- https://a.example.com | pin\n- https://c.example.com | pin\n- https://b.example.com\n```\n");
+  assert.equal(withPin(b, web("https://c.example.com"), true), null, "pinned already");
+  // A page of the notes: a row of its own, written as a page.
+  const p = withPin(b, page("错题本"), true)!;
+  assert.equal(p, "Before.\n\n```zirma\nwidget: links\n- https://a.example.com | pin\n- https://c.example.com | pin\n- 错题本.md | pin\n- https://b.example.com\n```\n");
+  assert.equal(withPin(p, page("错题本.md".replace(/\.md$/, "")), true), null, "the same page");
+  // Unpinned: the web page stays where it is, unmarked; the page's row goes.
+  assert.equal(withPin(p, web("https://a.example.com"), false), "Before.\n\n```zirma\nwidget: links\n- https://a.example.com\n- https://c.example.com | pin\n- 错题本.md | pin\n- https://b.example.com\n```\n");
+  assert.equal(withPin(p, page("错题本"), false), b);
+  assert.equal(withPin(cover, web("https://b.example.com"), false), null, "not pinned");
+  // No links at all: a block made for it; unpinning there is nothing to do.
+  assert.equal(withPin("Words.\n", page("计划"), true), "Words.\n\n```zirma\nwidget: links\n- 计划.md | pin\n```\n");
+  assert.equal(withPin("Words.\n", page("计划"), false), null);
+  // A new order for the pinned: in the slots they had, the unpinned row where it was.
+  assert.equal(withPinOrder(p, [page("错题本"), web("https://a.example.com")]),
+    "Before.\n\n```zirma\nwidget: links\n- 错题本.md | pin\n- https://a.example.com | pin\n- https://c.example.com | pin\n- https://b.example.com\n```\n");
+  assert.equal(withPinOrder(p, [web("https://a.example.com"), web("https://c.example.com"), page("错题本")]), null, "the same order");
 });

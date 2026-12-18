@@ -1,0 +1,478 @@
+<!doctype html>
+<!--
+  Zirma: a long-term thing's Home (2026-12-16), a sketch for docs/design/desk.md §3.
+  He found the Home built in slice 1 「排版感觉不太对」: three bordered cards of to-dos, links and a quick note read as a
+  dashboard. The talk since settled on B, a personal page of the thing, 「可以有一点点 A 的感觉」 (a shelf of entries):
+    Fixed, kept small   the name and one optional sentence; 上次停在 (the original and the place, one press back to the
+                        Desk as it was left); what Zirma handed back, only while there is any, one line.
+    His own space       sections he names, orders, folds; in each, things that open in Zirma (a page, a site, a file,
+                        a video, a project), references and never copies. Each is an entry (a tile on a shelf, as Links'
+                        frequent places are drawn: icon and name only) or opened here (a few lines of the original in the notes' type,
+                        under a thin rule, to read oneself back in). Nothing else to choose: no sizes, no grid.
+    Arranging           「布置」: drag, rename, open here or back to an entry, take off the Home (the original stays).
+                        Zirma can propose an arrangement; he sees it and takes it or not (not drawn here).
+    A new thing         an empty Home with two sample sections (deletable), 添加 and 和 Zirma 一起准备; nothing asked.
+  Second pass, same day, after his notes on the first (「大方向可以定下来了」):
+    What opens shows the part useful now, never a summary Zirma writes: notes near where they were last written,
+                        questions still open, the latest rows of a record; a page with nothing better, its start.
+    Order               a section is its entries, then what is opened; folding one back puts it where it was.
+    A new thing         lighter: the name, the sentence, 添加资料 and 和 Zirma 一起准备; no sections until there are
+                        things, and none named while there are only one or two.
+    Together            Zirma lays the Home out in place as a preview (正在预览), to drag or talk about; 就这样 keeps it.
+    The side            the same on the Home and the Desk; its pages and talks folded, with how many.
+    上次停在 / 上次打开   the words follow what can be brought back: a place in the page, or only the pages.
+    Room                less above the title, less between sections, the ask bar in a band of its own, the fade only
+                        where something is cut.
+  The bar at the bottom left switches the examples (learning, a job search, a new thing), arranging and dark.
+  A sketch: nothing is stored, no model is called, no site is loaded. Names, sites and companies are made up. No
+  illustration, the app's own frame and tokens (his word, 2026-12-16). No motion.
+-->
+<html lang="zh-CN" data-scheme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zirma：一件事的主页（草图）</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="tokens.css">
+<style>
+:root { --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Noto Sans CJK SC", sans-serif; --nav: 224px; }
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: .9375rem/1.6 var(--sans); overflow: hidden; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; border: 0; background: none; padding: 0; text-align: inherit; }
+svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+
+/* ── The app's frame: top bar, the folder's side, the page ── */
+.app { height: 100vh; display: grid; grid-template-columns: var(--nav) minmax(0, 1fr); grid-template-rows: 52px minmax(0, 1fr); grid-template-areas: "top top" "nav page"; }
+.top { grid-area: top; display: flex; align-items: center; background: var(--paper); border-bottom: 1px solid var(--line-soft); }
+.lead { width: var(--nav); height: 100%; display: flex; align-items: center; gap: 8px; padding: 0 8px 0 12px; border-right: 1px solid var(--line-soft); }
+.icon-btn { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 8px; color: var(--copy); }
+.icon-btn:hover { background: var(--wash); }
+.modes { margin-left: auto; display: flex; gap: 2px; padding: 3px; border-radius: 10px; background: var(--wash); }
+.modes span { width: 30px; height: 28px; display: grid; place-items: center; border-radius: 7px; color: var(--muted); }
+.modes span[data-on] { background: var(--raise); color: var(--ink); box-shadow: 0 1px 2px oklch(0 0 0 / .08); }
+.top-main { flex: 1; display: flex; align-items: center; gap: 6px; padding: 0 12px 0 10px; }
+.top-main .icon-btn { width: 28px; color: var(--muted); }
+.top-title { display: flex; align-items: center; gap: 8px; margin-left: 6px; font-size: 1.0625rem; font-weight: 650; }
+.top-title svg { color: var(--alf); }
+.top-main .gear { margin-left: auto; }
+
+.nav { grid-area: nav; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 10px 8px; background: var(--paper); border-right: 1px solid var(--line-soft); overflow: hidden; }
+.back { display: flex; align-items: center; gap: 2px; height: 24px; padding: 0 6px 0 2px; color: var(--muted); font-size: .75rem; }
+.back svg { width: 14px; height: 14px; }
+.who { display: flex; align-items: center; gap: 8px; padding: 4px 8px 10px; font-size: .9375rem; font-weight: 650; }
+.who svg { color: var(--k-solid); }
+.find { display: flex; align-items: center; gap: 8px; height: 32px; margin-bottom: 8px; padding: 0 10px; border-radius: 9px; background: var(--wash); color: var(--muted); font-size: .8125rem; }
+.find svg { width: 15px; height: 15px; }
+.row { display: flex; align-items: center; gap: 9px; min-height: 32px; padding: 0 8px; border-radius: 8px; color: var(--copy); font-size: .875rem; }
+.row svg { width: 16px; height: 16px; color: var(--muted); }
+.row[data-on] { background: var(--wash); color: var(--ink); font-weight: 600; }
+.row.sub { padding-left: 26px; font-size: .8125rem; min-height: 30px; }
+.nav-line { height: 1px; margin: 10px 8px 6px; background: var(--line-soft); }
+.nav-fold { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 8px 0 6px; border-radius: 8px; color: var(--muted); font-size: .8125rem; }
+.nav-fold:hover { background: var(--wash); color: var(--ink); }
+.nav-fold svg { width: 14px; height: 14px; }
+.nav-fold[aria-expanded="true"] svg { transform: rotate(90deg); }
+.nav-fold small { margin-left: auto; font-size: .75rem; }
+
+.page { grid-area: page; position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; container: home / inline-size; }
+.scroll { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
+
+/* ── The Home: one column of reading width, from the left ── */
+.hm { max-width: 840px; padding: 56px 20px 40px; }
+.hm-head { display: flex; align-items: flex-start; gap: 16px; margin-bottom: 26px; }
+.hm-title { flex: 1; min-width: 0; }
+.hm-title h1 { margin: 0; font-size: 1.625rem; font-weight: 700; line-height: 1.25; letter-spacing: -.01em; }
+.hm-title p { margin: 8px 0 0; color: var(--muted); font-size: .9375rem; line-height: 1.5; }
+.hm-title p[data-empty] { color: var(--line); }
+.hm-tools { flex: none; display: flex; align-items: center; gap: 4px; min-height: 33px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: 999px; box-shadow: inset 0 0 0 1px var(--line); color: var(--copy); font-size: .8125rem; }
+.chip:hover { background: var(--wash); }
+.chip svg { width: 15px; height: 15px; }
+.chip.pri { background: var(--ink); color: var(--bg); box-shadow: none; }
+
+/* 上次停在: the one band with an edge, as a card of the app is. */
+.last { display: flex; align-items: center; gap: 14px; min-height: 56px; margin-bottom: 12px; padding: 10px 10px 10px 16px; border-radius: 12px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line-soft); }
+.last-label { flex: none; display: inline-flex; align-items: center; gap: 6px; padding-right: 14px; border-right: 1px solid var(--line-soft); color: var(--muted); font-size: .8125rem; white-space: nowrap; }
+.last-label svg { width: 15px; height: 15px; }
+.last-what { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.last-what b { overflow: hidden; font-size: .9375rem; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+.last-what small { overflow: hidden; color: var(--muted); font-size: .8125rem; text-overflow: ellipsis; white-space: nowrap; }
+.last-when { flex: none; color: var(--muted); font-size: .8125rem; }
+.go { flex: none; display: inline-flex; align-items: center; gap: 2px; height: 32px; padding: 0 8px 0 12px; border-radius: 8px; color: var(--k-text); font-weight: 650; font-size: .9375rem; }
+[data-scheme="dark"] .go { color: var(--k-solid); }
+.go:hover { background: var(--wash); }
+.go svg { width: 16px; height: 16px; }
+
+/* What Zirma handed back: one line, only while there is any. */
+.handed { display: flex; align-items: center; gap: 10px; min-height: 40px; margin-bottom: 12px; padding: 6px 8px 6px 16px; border-radius: 10px; background: var(--alf-soft); font-size: .875rem; }
+.handed svg { width: 16px; height: 16px; color: var(--alf); }
+.handed span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--copy); }
+.handed b { color: var(--ink); font-weight: 600; }
+.handed .link { flex: none; color: var(--alf); font-weight: 600; }
+
+/* A section: its name on a thin line, then a shelf of entries, then what is opened here. */
+.sec { margin-top: 20px; }
+.sec-h { display: flex; align-items: center; gap: 10px; margin-bottom: 4px; color: var(--muted); font-size: .8125rem; font-weight: 600; }
+.sec-h::after { content: ""; flex: 1; height: 1px; background: var(--line-soft); order: 2; }
+.sec-h > span { order: 1; }
+.sec-h .grip, .sec-h .sec-more { order: 3; display: none; }
+.sec-h .grip { order: 0; }
+.sec-fold { order: 4; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 6px; color: var(--muted); }
+.sec-fold svg { width: 14px; height: 14px; }
+.sec[data-folded] .sec-fold svg { transform: rotate(-90deg); }
+.sec[data-folded] .sec-body { display: none; }
+
+.shelf { display: flex; flex-wrap: wrap; gap: 4px 2px; margin: 0 -4px; }
+.place { position: relative; width: 84px; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 4px; border-radius: 12px; text-align: center; }
+.place:hover { background: var(--wash); }
+.tile { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 12px; background: var(--raise); color: var(--copy); box-shadow: inset 0 0 0 1px var(--line); font: 600 .9375rem/1 var(--sans); }
+.tile svg { width: 20px; height: 20px; }
+.tile[data-own] { color: var(--k-solid); }
+.place-name { max-width: 100%; overflow: hidden; color: var(--copy); font-size: .75rem; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
+.place-sub { margin-top: -4px; max-width: 100%; overflow: hidden; color: var(--muted); font-size: .6875rem; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
+.place.add .tile { background: none; box-shadow: none; color: var(--muted); outline: 1px dashed var(--line); outline-offset: -1px; }
+
+/* Opened here: a few lines of the original, in the notes' type, under a thin rule: a glimpse, read on the Desk. */
+.open { margin-top: 12px; }
+.open + .open { margin-top: 18px; }
+.open-h { display: flex; align-items: center; gap: 8px; min-height: 30px; }
+.open-h svg { width: 16px; height: 16px; color: var(--k-solid); }
+.open-h b { font-size: .9375rem; font-weight: 650; }
+.open-h small { color: var(--muted); font-size: .75rem; }
+.open-h .part { padding: 1px 7px; border-radius: 6px; background: var(--wash); color: var(--copy); font-size: .6875rem; }
+.open-body .above { color: var(--muted); font-size: .8125rem; }
+.open-h .open-go { margin-left: auto; display: inline-flex; align-items: center; gap: 2px; height: 26px; padding: 0 6px 0 8px; border-radius: 7px; color: var(--muted); font-size: .8125rem; }
+.open-h .open-go:hover { background: var(--wash); color: var(--ink); }
+.open-h .open-go svg { width: 14px; height: 14px; color: inherit; }
+.open-body { position: relative; max-height: 9.6em; overflow: hidden; margin: 2px 0 0 7px; padding: 0 0 0 16px; border-left: 2px solid var(--line-soft); color: var(--copy); font-size: .9375rem; line-height: 1.65; }
+.open-body[data-cut]::after { content: ""; position: absolute; inset: auto 0 0 0; height: 2.2em; background: linear-gradient(transparent, var(--bg)); }
+.open-body p { margin: 0 0 4px; }
+.open-body h4 { margin: 0 0 2px; color: var(--ink); font-size: .9375rem; font-weight: 650; }
+.open-body ul { margin: 0 0 4px; padding-left: 1.2em; }
+.open-body .ask { color: var(--ink); }
+.open-body .ask::before { content: "？"; color: var(--k-solid); font-weight: 700; margin-right: 4px; }
+.open-body table { width: 100%; border-collapse: collapse; font-size: .875rem; }
+.open-body td { height: 34px; padding: 0 12px 0 0; border-bottom: 1px solid var(--line-soft); white-space: nowrap; }
+.open-body tr:last-child td { border-bottom: 0; }
+.open-body td:first-child { color: var(--ink); font-weight: 600; }
+.open-body td.when { color: var(--muted); text-align: right; padding-right: 0; }
+.st { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 6px; font-size: .75rem; font-weight: 600; background: var(--k-fill); color: var(--k-text); }
+[data-scheme="dark"] .st { color: var(--k-solid); }
+.open-body.table { max-height: none; }
+
+/* ── 布置 ── */
+.hm[data-arranging] .sec-h .grip, .hm[data-arranging] .sec-h .sec-more { display: grid; }
+.hm[data-arranging] .sec-h .grip { width: 18px; height: 24px; place-items: center; color: var(--muted); cursor: grab; }
+.hm[data-arranging] .sec-h .grip svg { width: 14px; height: 14px; }
+.hm[data-arranging] .sec-h > span { padding: 2px 6px; margin-left: -6px; border-radius: 6px; box-shadow: inset 0 0 0 1px var(--line); color: var(--ink); cursor: text; }
+.hm[data-arranging] .sec-more { width: 24px; height: 24px; place-items: center; border-radius: 6px; }
+.hm[data-arranging] .sec-more svg { width: 15px; height: 15px; }
+.hm[data-arranging] .place { cursor: grab; }
+.hm[data-arranging] .place:not(.add)::before { content: "−"; position: absolute; top: 2px; left: 12px; width: 18px; height: 18px; display: grid; place-items: center; border-radius: 50%; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line); color: var(--ink); font: 600 15px/1 var(--sans); }
+.hm:not([data-arranging]) .new-sec, .hm:not([data-arranging]) .to-entry { display: none; }
+.hm[data-arranging] .open-go:not(.to-entry) { display: none; }
+.hm[data-arranging] .open-h b { cursor: grab; }
+.new-sec { margin-top: 30px; }
+.small-hint { margin: 10px 0 0; color: var(--muted); font-size: .8125rem; }
+.hint { margin-top: 14px; color: var(--muted); font-size: .8125rem; }
+.hm:not([data-arranging]) .hint { display: none; }
+
+.menu { position: fixed; z-index: 20; min-width: 168px; padding: 5px; border-radius: 10px; background: var(--raise); box-shadow: 0 0 0 1px var(--line-soft), 0 10px 30px -8px oklch(0 0 0 / .25); }
+.menu button { width: 100%; display: flex; align-items: center; height: 32px; padding: 0 10px; border-radius: 7px; font-size: .875rem; color: var(--copy); }
+.menu button:hover { background: var(--wash); color: var(--ink); }
+.menu button.quiet { color: var(--muted); font-size: .8125rem; }
+
+/* A new thing: nothing yet, two ways to start, nothing asked. */
+.start { margin-top: 6px; padding: 22px 0 6px; }
+.start p { margin: 12px 0 0; color: var(--muted); font-size: .8125rem; }
+.preview { width: min(840px, 100%); display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 0 0; font-size: .875rem; color: var(--copy); }
+.preview svg { width: 16px; height: 16px; color: var(--alf); }
+.preview span { flex: 1 1 260px; min-width: 0; }
+.badge { display: inline-flex; align-items: center; height: 22px; margin-left: 10px; padding: 0 8px; border-radius: 6px; background: var(--alf-soft); color: var(--alf); font-size: .75rem; font-weight: 600; vertical-align: 5px; }
+.start .btns { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* ── The ask bar, at the page's foot ── */
+.foot { flex: none; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 10px 16px 18px; background: var(--bg); box-shadow: 0 -1px 0 var(--line-soft); }
+.foot:not(:has(.preview)) { box-shadow: none; }
+.ask-bar { width: min(640px, 100%); display: flex; align-items: center; gap: 10px; height: 50px; padding: 0 8px 0 14px; border-radius: 999px; background: var(--raise); box-shadow: 0 0 0 1px var(--line), 0 8px 24px -12px oklch(0 0 0 / .25); color: var(--muted); }
+.ask-bar .cube { color: var(--alf); }
+.ask-bar span { flex: 1; }
+.ask-bar .send { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; background: var(--wash); color: var(--copy); }
+
+/* ── The sketch's own bar, not the app's ── */
+.play { position: fixed; z-index: 30; left: 12px; bottom: 12px; display: flex; flex-wrap: wrap; gap: 2px; padding: 4px; border-radius: 10px; background: oklch(.25 0 0); color: oklch(.9 0 0); font-size: .75rem; box-shadow: 0 6px 20px oklch(0 0 0 / .3); }
+.play button { height: 26px; padding: 0 9px; border-radius: 7px; color: inherit; }
+.play button[aria-pressed="true"] { background: oklch(.42 0 0); color: white; }
+.play i { width: 1px; margin: 4px 3px; background: oklch(.45 0 0); }
+
+@container home (max-width: 560px) {
+  .hm { padding-inline: 20px; }
+  .hm-head { flex-wrap: wrap; gap: 12px; }
+  .last { flex-wrap: wrap; gap: 6px 12px; }
+  .last-label { border-right: 0; padding-right: 0; }
+  .last-what { flex-basis: 100%; order: 3; }
+  .last-when { margin-left: auto; }
+  .go { order: 4; margin-left: -12px; }
+  .place { width: 76px; }
+  .open-body td.co2 { display: none; }
+  .open-h small { display: none; }
+}
+@media (max-width: 760px) { .app { grid-template-columns: 0 minmax(0, 1fr); } .nav, .lead { display: none; } }
+</style>
+</head>
+<body>
+<div class="app" id="app" data-k="blue">
+  <header class="top">
+    <div class="lead">
+      <button class="icon-btn" aria-label="侧栏"><svg viewBox="0 0 20 20"><rect x="3" y="4" width="14" height="12" rx="2"/><path d="M8 4v12"/></svg></button>
+      <div class="modes" aria-hidden="true">
+        <span><svg viewBox="0 0 20 20"><path d="M10 3 3 7l7 4 7-4zM3 10.5l7 4 7-4M3 14l7 4 7-4"/></svg></span>
+        <span><svg viewBox="0 0 20 20"><path d="m7 6-4 4 4 4M13 6l4 4-4 4M11 4l-2 12"/></svg></span>
+        <span data-on><svg viewBox="0 0 20 20"><path d="m4 9 9-5 2 4-9 5zM8 12l-2 5M10 11l2 6M13 6l3-1"/></svg></span>
+      </div>
+    </div>
+    <div class="top-main">
+      <button class="icon-btn" aria-label="上一页"><svg viewBox="0 0 20 20"><path d="m12 5-5 5 5 5"/></svg></button>
+      <button class="icon-btn" aria-label="下一页"><svg viewBox="0 0 20 20"><path d="m8 5 5 5-5 5"/></svg></button>
+      <div class="top-title"><svg viewBox="0 0 20 20"><path d="m4 9 9-5 2 4-9 5zM8 12l-2 5M10 11l2 6M13 6l3-1"/></svg>目标</div>
+      <button class="icon-btn gear" aria-label="设置"><svg viewBox="0 0 20 20"><path d="M8.21 4.8L8.59 2.74A7.4 7.4 0 0 1 11.41 2.74L11.79 4.8A5.5 5.5 0 0 1 13.61 5.85L15.58 5.15A7.4 7.4 0 0 1 17 7.59L15.4 8.95A5.5 5.5 0 0 1 15.4 11.05L17 12.41A7.4 7.4 0 0 1 15.58 14.85L13.61 14.15A5.5 5.5 0 0 1 11.79 15.2L11.41 17.26A7.4 7.4 0 0 1 8.59 17.26L8.21 15.2A5.5 5.5 0 0 1 6.39 14.15L4.42 14.85A7.4 7.4 0 0 1 3 12.41L4.6 11.05A5.5 5.5 0 0 1 4.6 8.95L3 7.59A7.4 7.4 0 0 1 4.42 5.15L6.39 5.85A5.5 5.5 0 0 1 8.21 4.8zM10 12.4a2.4 2.4 0 1 0 0-4.8 2.4 2.4 0 0 0 0 4.8z"/></svg></button>
+    </div>
+  </header>
+  <nav class="nav" id="nav"></nav>
+  <main class="page">
+    <div class="scroll"><div class="hm" id="hm"></div></div>
+    <div class="foot" id="foot"><div class="ask-bar"><svg class="cube" viewBox="0 0 20 20"><path d="M10 2.5 16.5 6v8L10 17.5 3.5 14V6zM3.5 6 10 9.5 16.5 6M10 9.5v8"/></svg><span>问这件事…</span>
+      <svg viewBox="0 0 20 20"><path d="M10 4v12M4 10h12"/></svg>
+      <svg viewBox="0 0 20 20"><rect x="7.5" y="3" width="5" height="9" rx="2.5"/><path d="M5 10a5 5 0 0 0 10 0M10 15v2.5"/></svg>
+      <span class="send" style="flex:none"><svg viewBox="0 0 20 20"><path d="M4 10h12M11 5l5 5-5 5"/></svg></span>
+    </div></div>
+  </main>
+</div>
+
+<div class="play" role="group" aria-label="草图">
+  <button data-view="learn" aria-pressed="true">学习</button>
+  <button data-view="job" aria-pressed="false">求职</button>
+  <button data-view="new" aria-pressed="false">新建</button>
+  <i></i>
+  <button id="arr" aria-pressed="false">布置</button>
+  <button id="dark" aria-pressed="false">深色</button>
+</div>
+
+<script>
+const I = {
+  page: '<svg viewBox="0 0 20 20"><path d="M6 2.8h5.5L15 6.3v10a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V3.8a1 1 0 0 1 1-1z"/><path d="M11.3 2.8v3.6H15M7.8 10h4.4M7.8 13h4.4"/></svg>',
+  video: '<svg viewBox="0 0 20 20"><rect x="2.8" y="4.5" width="14.4" height="11" rx="2.5"/><path d="m8.5 7.8 4 2.2-4 2.2z"/></svg>',
+  code: '<svg viewBox="0 0 20 20"><rect x="2.8" y="3.8" width="14.4" height="12.4" rx="2"/><path d="m6.5 8.5 2 1.8-2 1.8M10.5 12.3h3"/></svg>',
+  file: '<svg viewBox="0 0 20 20"><path d="M6 2.8h5.5L15 6.3v10a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V3.8a1 1 0 0 1 1-1z"/><path d="M11.3 2.8v3.6H15"/></svg>',
+  folder: '<svg viewBox="0 0 20 20"><path d="M2.8 6V5a1.5 1.5 0 0 1 1.5-1.5h3.4l1.6 2h6.4A1.5 1.5 0 0 1 17.2 7v7.5A1.5 1.5 0 0 1 15.7 16H4.3a1.5 1.5 0 0 1-1.5-1.5z"/></svg>',
+  table: '<svg viewBox="0 0 20 20"><rect x="3" y="4" width="14" height="12" rx="2"/><path d="M3 8h14M3 12h14M8 8v8"/></svg>',
+  chat: '<svg viewBox="0 0 20 20"><path d="M4 4.5h12a1 1 0 0 1 1 1v7.5a1 1 0 0 1-1 1H9l-3.5 3v-3H4a1 1 0 0 1-1-1V5.5a1 1 0 0 1 1-1z"/></svg>',
+  clock: '<svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="7"/><path d="M10 6.2V10l2.6 1.6"/></svg>',
+  right: '<svg viewBox="0 0 20 20"><path d="m8 5 5 5-5 5"/></svg>',
+  down: '<svg viewBox="0 0 20 20"><path d="m5 8 5 5 5-5"/></svg>',
+  plus: '<svg viewBox="0 0 20 20"><path d="M10 4v12M4 10h12"/></svg>',
+  grip: '<svg viewBox="0 0 20 20"><path d="M7.5 5h.01M12.5 5h.01M7.5 10h.01M12.5 10h.01M7.5 15h.01M12.5 15h.01" stroke-width="2.6"/></svg>',
+  more: '<svg viewBox="0 0 20 20"><path d="M5 10h.01M10 10h.01M15 10h.01" stroke-width="2.6"/></svg>',
+  sliders: '<svg viewBox="0 0 20 20"><path d="M4 6h7M14 6h2M4 14h2M9 14h7"/><circle cx="12.5" cy="6" r="1.6"/><circle cx="7.5" cy="14" r="1.6"/></svg>',
+  check: '<svg viewBox="0 0 20 20"><path d="m4.5 10.5 3.5 3.5 7.5-8"/></svg>',
+  back: '<svg viewBox="0 0 20 20"><path d="m12 5-5 5 5 5"/></svg>',
+  search: '<svg viewBox="0 0 20 20"><circle cx="9" cy="9" r="5"/><path d="m13 13 3.5 3.5"/></svg>',
+  home: '<svg viewBox="0 0 20 20"><path d="M3.5 9 10 3.8 16.5 9M5.5 7.5v8.7h9V7.5"/></svg>',
+  desk: '<svg viewBox="0 0 20 20"><path d="M2.8 6.5h14.4M4.5 6.5v9M15.5 6.5v9M4.5 10h11M9 10v3.5"/></svg>',
+  zirma: '<svg viewBox="0 0 20 20"><path d="M10 2.5 16.5 6v8L10 17.5 3.5 14V6zM3.5 6 10 9.5 16.5 6M10 9.5v8"/></svg>',
+};
+
+/* An entry: a site (a letter for its icon, its host under), or something of one's own (its glyph in the thing's colour). */
+const THINGS = {
+  learn: {
+    hue: "blue", name: "机器学习", sentence: "理解机器学习的基本原理，慢慢读懂这一行的论文",
+    last: { what: "第 4 讲 讲义 · 4.2 最大似然估计", beside: "旁边是「学习笔记」，写到第二部分", when: "昨天 21:40" },
+    handed: null,
+    pages: ["学习笔记", "数学基础", "还没想明白的问题", "第 4 讲 讲义"], pageCount: 12, talks: ["为什么用交叉熵"], talkCount: 6,
+    sections: [
+      { name: "我的学习", items: [
+        { icon: "page", title: "学习笔记", sub: "昨天写过", own: true, open: true, part: "上次写到的地方", body: `
+          <p class="above">第 1–3 讲在上面</p>
+          <h4>第 4 讲 · 逻辑回归</h4>
+          <p>为什么不用平方误差：套上 sigmoid 以后平方误差不再是凸的，梯度下降可能停在局部的坑里。</p>
+          <ul><li>最大似然 → 取负对数 → 正好是交叉熵</li><li>梯度形式和线性回归一模一样，只是 h(x) 换了</li></ul>` },
+        { icon: "page", title: "还没想明白的问题", sub: "3 天前", own: true, open: true, part: "还没解决的 2 条", body: `
+          <p class="ask">梯度里为什么 σ′ 消失了？推导第三行没跟上。</p>
+          <p class="ask">正则项加在似然上还是损失上，两种写法是一回事吗？</p>` },
+        { icon: "page", title: "数学基础", sub: "上周", own: true },
+        { icon: "code", title: "练习项目", sub: "python", own: true },
+      ] },
+      { name: "课程", items: [
+        { site: "C", title: "课程主页", sub: "course.example.edu" },
+        { icon: "page", title: "讲义", sub: "18 讲", own: true },
+        { icon: "video", title: "课程视频", sub: "video.example.com" },
+        { site: "A", title: "作业", sub: "course.example.edu" },
+      ] },
+      { name: "参考资料", items: [
+        { icon: "file", title: "参考教材", sub: "PDF", own: true },
+        { site: "M", title: "数学参考", sub: "math.example.org" },
+        { icon: "folder", title: "收藏的论文", sub: "12 篇", own: true },
+      ] },
+    ],
+  },
+  job: {
+    hue: "green", name: "求职", sentence: "后端工程师 · 应届，春天前拿到满意的录用",
+    last: { what: "项目介绍", beside: "旁边是「青禾数据 · 后端工程师」职位说明", when: "今天 10:12", pagesOnly: true },
+    handed: { what: "职位筛选", text: "找到 7 个符合主要条件的，3 个和你的项目经历相近" },
+    pages: ["简历", "申请记录", "项目介绍", "行为面试题"], pageCount: 9, talks: ["简历里第二段怎么写"], talkCount: 4,
+    sections: [
+      { name: "正在申请", items: [
+        { icon: "table", title: "申请记录", sub: "12 条", own: true, open: true, part: "最近更新的 3 条", table: [
+          ["青禾数据", "后端工程师", ["面试中", "orange"], "周四 14:00 二面"],
+          ["北辰科技", "服务端开发", ["已投递", "blue"], "12 月 12 日"],
+          ["远帆软件", "全栈工程师", ["准备中", "violet"], "还差求职信"],
+        ] },
+      ] },
+      { name: "我的材料", items: [
+        { icon: "page", title: "简历", sub: "前天改过", own: true },
+        { icon: "page", title: "求职信", sub: "模板", own: true },
+        { site: "P", title: "作品集", sub: "me.example.dev" },
+        { site: "G", title: "代码仓库", sub: "code.example.com" },
+        { icon: "page", title: "项目经历", sub: "3 个", own: true },
+      ] },
+      { name: "找机会", items: [
+        { site: "J", title: "招聘网站", sub: "jobs.example.com" },
+        { site: "Q", title: "校招平台", sub: "campus.example.cn" },
+        { icon: "folder", title: "公司招聘页", sub: "8 个", own: true },
+        { icon: "page", title: "收藏的职位", sub: "15 个", own: true },
+      ] },
+      { name: "面试准备", items: [
+        { icon: "page", title: "项目介绍", sub: "今天写过", own: true, open: true, part: "上次写到的地方", body: `
+          <h4>第二个项目：订单系统的削峰</h4>
+          <p>一句话：把下单从同步改成排队，高峰时延从 2 秒降到 300 毫秒。</p>
+          <p>还要补：为什么不用现成的限流，说清楚取舍。</p>` },
+        { icon: "page", title: "行为面试题", sub: "20 题", own: true },
+        { site: "L", title: "刷题", sub: "practice.example.com" },
+      ] },
+    ],
+  },
+};
+const fresh = () => ({ hue: "violet", name: "机器学习", sentence: "", last: null, handed: null, pages: [], talks: [], empty: true, sections: [] });
+THINGS.new = fresh();
+/* What Zirma lays out from what was picked in the talk: the same Home, shown as a preview until kept. */
+const laidOut = () => ({ hue: "violet", name: "机器学习", sentence: "跟着一门课学，配两本教材，边学边写代码", last: null, handed: null,
+  pages: ["学习笔记"], talks: ["准备这件事"], preview: true,
+  sections: [
+    { name: "课程", items: [{ site: "C", title: "课程主页" }, { icon: "page", title: "讲义", own: true }, { icon: "video", title: "课程视频" }, { site: "A", title: "作业" }] },
+    { name: "我的学习", items: [{ icon: "page", title: "学习笔记", own: true, sub: "新建的", body: "<p>还空着，第一讲开始写。</p>" }, { icon: "code", title: "代码练习", own: true }] },
+    { name: "参考资料", items: [{ icon: "file", title: "教材一", own: true }, { icon: "file", title: "教材二", own: true }] },
+  ] });
+const SAMPLES = [{ site: "C", title: "课程主页" }, { icon: "file", title: "教材一", own: true }, { icon: "page", title: "学习笔记", own: true }, { icon: "video", title: "课程视频" }];
+
+let view = "learn", arranging = false;
+const open = {};
+const hm = document.getElementById("hm"), nav = document.getElementById("nav"), app = document.getElementById("app");
+const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+function tile(item, s, i) {
+  const icon = item.site ? esc(item.site) : I[item.icon];
+  return `<button class="place" data-s="${s}" data-i="${i}" title="${esc(item.title)}"><span class="tile"${item.own ? " data-own" : ""}>${icon}</span><span class="place-name">${esc(item.title)}</span></button>`;
+}
+function opened(item, s, i) {
+  const body = item.table
+    ? `<div class="open-body table"><table>${item.table.map(([a, b, [st, k], c]) => `<tr><td>${a}</td><td class="co2">${b}</td><td><span class="st" data-k="${k}">${st}</span></td><td class="when">${c}</td></tr>`).join("")}</table></div>`
+    : `<div class="open-body">${item.body}</div>`;
+  return `<div class="open" data-s="${s}" data-i="${i}">
+    <div class="open-h">${I[item.icon]}<b>${esc(item.title)}</b>${item.part ? `<span class="part">${esc(item.part)}</span>` : ""}<small>${esc(item.sub)}</small>
+      <button class="open-go">在桌面打开${I.right}</button><button class="open-go to-entry" data-s="${s}" data-i="${i}">收成入口</button></div>
+    ${body}</div>`;
+}
+function render() {
+  const t = THINGS[view];
+  app.dataset.k = t.hue;
+  hm.toggleAttribute("data-arranging", arranging);
+  nav.innerHTML = `
+    <button class="back">${I.back}全部</button>
+    <div class="who">${I.folder}${esc(t.name)}</div>
+    <div class="find">${I.search}搜索或新建</div>
+    <div class="row" data-on>${I.home}主页</div>
+    <div class="row">${I.desk}桌面</div>
+    ${t.pages.length || t.talks.length ? `<div class="nav-line"></div>` : ""}
+    ${t.pages.length ? `<button class="nav-fold" data-fold="pages" aria-expanded="${!!open.pages}">${I.right}<span>页面</span><small>${t.pageCount ?? t.pages.length}</small></button>${open.pages ? t.pages.map((p) => `<div class="row sub">${I.page}${esc(p)}</div>`).join("") : ""}` : ""}
+    ${t.talks.length ? `<button class="nav-fold" data-fold="talks" aria-expanded="${!!open.talks}">${I.right}<span>对话</span><small>${t.talkCount ?? t.talks.length}</small></button>${open.talks ? t.talks.map((p) => `<div class="row sub">${I.chat}${esc(p)}</div>`).join("") : ""}` : ""}`;
+  const tools = arranging
+    ? `<button class="chip pri" id="done">${I.check}布置好了</button>`
+    : `<button class="chip" id="arrange">${I.sliders}布置</button><button class="icon-btn" aria-label="更多">${I.more}</button>`;
+  let html = `<header class="hm-head"><div class="hm-title"><h1>${esc(t.name)}${t.preview ? `<span class="badge">正在预览</span>` : ""}</h1>${t.sentence ? `<p>${esc(t.sentence)}</p>` : `<p data-empty>写一句想做成什么，可以不写</p>`}</div>${t.empty || t.preview ? "" : `<span class="hm-tools">${tools}</span>`}</header>`;
+  if (t.last) html += `<section class="last"><span class="last-label">${I.clock}${t.last.pagesOnly ? "上次打开" : "上次停在"}</span><span class="last-what"><b>${esc(t.last.what)}</b><small>${esc(t.last.beside)}</small></span><small class="last-when">${esc(t.last.when)}</small><button class="go">接着做${I.right}</button></section>`;
+  if (t.handed && !arranging) html += `<div class="handed">${I.zirma}<span><b>Zirma 交回 · ${esc(t.handed.what)}</b>　${esc(t.handed.text)}</span><button class="link">看看</button></div>`;
+  const count = t.sections.reduce((n, sec) => n + sec.items.length, 0);
+  if (t.empty && !count) html += `<div class="start"><div class="btns"><button class="chip" id="add">${I.plus}添加资料</button><button class="chip" id="together">${I.zirma}和 Zirma 一起准备</button></div><p class="quiet">也可以把文件拖进来、粘贴网址，或者选一页已有的笔记。</p></div>`;
+  t.sections.forEach((sec, s) => {
+    const entries = sec.items.map((item, i) => [item, i]).filter(([item]) => !item.open);
+    const opens = sec.items.map((item, i) => [item, i]).filter(([item]) => item.open);
+    const add = `<button class="place add" data-add><span class="tile">${I.plus}</span><span class="place-name">添加</span></button>`;
+    const showAdd = arranging || (t.empty && count > 0);
+    html += `<section class="sec"${sec.folded ? " data-folded" : ""}>
+      ${sec.name === null ? "" : `<div class="sec-h"><span>${esc(sec.name)}</span><span class="grip">${I.grip}</span><button class="sec-more" aria-label="分组">${I.more}</button><button class="sec-fold" data-s="${s}" aria-label="折叠">${I.down}</button></div>`}
+      <div class="sec-body">
+        ${entries.length || showAdd ? `<div class="shelf">${entries.map(([item, i]) => tile(item, s, i)).join("")}${showAdd ? add : ""}</div>` : ""}
+        ${opens.map(([item, i]) => opened(item, s, i)).join("")}
+      </div></section>`;
+  });
+  if (t.empty && count >= 3) html += `<p class="quiet small-hint">东西多了，可以「布置」成几个分组。</p>`;
+  html += `<button class="chip new-sec">${I.plus}新的分组</button><p class="hint">拖动换位置；点一项可以在这里展开或拿掉，原件不会删。收起来的回到原来的位置。</p>`;
+  hm.innerHTML = html;
+  hm.querySelectorAll(".open-body").forEach((body) => body.toggleAttribute("data-cut", body.scrollHeight > body.clientHeight + 1));
+  const foot = document.getElementById("foot");
+  foot.querySelector(".preview")?.remove();
+  if (t.preview) foot.insertAdjacentHTML("afterbegin", `<div class="preview">${I.zirma}<span>按你选的材料摆了 ${t.sections.length} 个分组，可以直接拖，也可以接着说。</span><button class="chip" id="tweak">继续调整</button><button class="chip" id="cancel">取消</button><button class="chip pri" id="keep">就这样</button></div>`);
+}
+
+let menu = null;
+const shut = () => { menu?.remove(); menu = null; };
+document.addEventListener("click", (event) => {
+  const t = THINGS[view];
+  const pick = event.target.closest("[data-view]");
+  if (pick) { view = pick.dataset.view; if (view === "new") THINGS.new = fresh(); document.querySelectorAll("[data-view]").forEach((b) => b.setAttribute("aria-pressed", b === pick)); shut(); render(); return; }
+  if (event.target.closest("#arr, #arrange, #done")) { arranging = !arranging; document.getElementById("arr").setAttribute("aria-pressed", arranging); shut(); render(); return; }
+  if (event.target.closest("#dark")) { const dark = document.documentElement.dataset.scheme !== "dark"; document.documentElement.dataset.scheme = dark ? "dark" : "light"; event.target.setAttribute("aria-pressed", dark); return; }
+  const side = event.target.closest(".nav-fold");
+  if (side) { open[side.dataset.fold] = !open[side.dataset.fold]; render(); return; }
+  if (event.target.closest("#add, [data-add]") && t.empty) {
+    if (!t.sections.length) t.sections.push({ name: null, items: [] });
+    const next = SAMPLES[t.sections[0].items.length];
+    if (next) t.sections[0].items.push({ ...next });
+    render(); return;
+  }
+  if (event.target.closest("#together")) { THINGS.new = laidOut(); render(); return; }
+  if (event.target.closest("#cancel")) { THINGS.new = fresh(); arranging = false; render(); return; }
+  if (event.target.closest("#keep")) { Object.assign(THINGS.new, { preview: false }); arranging = false; document.getElementById("arr").setAttribute("aria-pressed", false); render(); return; }
+  if (event.target.closest("#tweak")) { arranging = !arranging; document.getElementById("arr").setAttribute("aria-pressed", arranging); render(); return; }
+  const fold = event.target.closest(".sec-fold");
+  if (fold) { const sec = t.sections[fold.dataset.s]; sec.folded = !sec.folded; render(); return; }
+  const back = event.target.closest(".to-entry");
+  if (back) { t.sections[back.dataset.s].items[back.dataset.i].open = false; render(); return; }
+  const choice = event.target.closest(".menu button");
+  if (choice) {
+    const { s, i, act } = choice.dataset;
+    const items = t.sections[s].items;
+    if (act === "open") { if (!items[i].body && !items[i].table) items[i].body = `<p>${esc(items[i].title)}里的前几行会在这里。</p>`; items[i].open = true; }
+    if (act === "off") items.splice(i, 1);
+    shut(); render(); return;
+  }
+  const place = event.target.closest(".place[data-s]");
+  if (place && arranging) {
+    shut();
+    const box = place.getBoundingClientRect();
+    menu = document.createElement("div");
+    menu.className = "menu";
+    const own = t.sections[place.dataset.s].items[place.dataset.i].own;
+    menu.innerHTML = `${own ? `<button data-act="open" data-s="${place.dataset.s}" data-i="${place.dataset.i}">在这里展开</button>` : ""}<button data-act="move" data-s="${place.dataset.s}" data-i="${place.dataset.i}">移到别的分组</button><button class="quiet" data-act="off" data-s="${place.dataset.s}" data-i="${place.dataset.i}">从主页拿掉（原件还在）</button>`;
+    menu.style.left = `${Math.min(box.left, innerWidth - 190)}px`; menu.style.top = `${box.bottom + 4}px`;
+    document.body.append(menu);
+    return;
+  }
+  if (!event.target.closest(".menu")) shut();
+});
+render();
+</script>
+</body>
+</html>
