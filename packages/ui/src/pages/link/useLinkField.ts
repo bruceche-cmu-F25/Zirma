@@ -1,5 +1,7 @@
-/** One field on top: words search what is kept; an address offers to keep it (in the open category unless another is
- * chosen). A bare host ("roadmap.sh") does both. */
+/** One field on top: words search what is kept; an address offers to keep it, under no category unless one is chosen
+ * for it there (then auto-file, when it is on, files it). Not the category open on the page, nor the one the last link
+ * went to: a link pasted on a category's page is often not about it, and a category kept from before is easy to miss
+ * (links.md §4.10.7). A bare host ("roadmap.sh") does both. */
 import { useMemo, useState } from "react";
 import { classify, parseLinkPaste } from "@zirma/module-links/url";
 import { searchItems, searchWords, type Item, type Tree } from "./linkTree.ts";
@@ -16,7 +18,7 @@ export interface LinkField {
   /** The address in the field, if there is one, and what kind of thing it is. */
   found: ReturnType<typeof parseLinkPaste>;
   kind: ReturnType<typeof classify> | null;
-  /** The category chosen for it: the user's choice, or the open category. */
+  /** The category chosen for it in the field: none ({ topicId: "" }) until one is. */
   pick: TopicChoice;
   setPick(choice: TopicChoice): void;
   save(): void;
@@ -32,14 +34,18 @@ export function linkSaveFields(paste: NonNullable<ReturnType<typeof parseLinkPas
   return { url: paste.url, ...(paste.title ? { sharedTitle: paste.title } : {}), ...(paste.note ? { note: paste.note } : {}) };
 }
 
-export function useLinkField({ tree, node, items, pathOf, op }: {
-  tree: Tree; node: string; items: Item[]; pathOf(item: Item): string;
+export function useLinkField({ tree, items, pathOf, op, onSaved }: {
+  tree: Tree; items: Item[]; pathOf(item: Item): string;
   op: Runner<LinkOp>;
+  /** A link was kept, under this choice. */
+  onSaved(where: TopicChoice): void;
 }): LinkField {
   const [draft, setDraft] = useState("");
   const [pick, setPick] = useState<TopicChoice>({ topicId: "" });
 
   const found = useMemo(() => parseLinkPaste(draft), [draft]);
+  // A category chosen and then removed (merged, or on another device) is none again.
+  const chosen: TopicChoice = "topicId" in pick && pick.topicId && !tree.byId.has(pick.topicId) ? { topicId: "" } : pick;
   const query = found && /https?:\/\//i.test(draft) ? "" : draft;
   const words = searchWords(query);
   const searching = words.length > 0;
@@ -51,12 +57,12 @@ export function useLinkField({ tree, node, items, pathOf, op }: {
     type: setDraft,
     clear() { setDraft(""); },
     kind: found ? classify(found.url) : null,
-    pick: "topic" in pick || pick.topicId || !tree.byId.has(node) ? pick : { topicId: node },
+    pick: chosen,
     setPick,
     save() {
       if (!found || op.busy) return;
-      const where = "topic" in pick ? { topic: pick.topic } : pick.topicId ? { topicId: pick.topicId } : tree.byId.has(node) ? { topicId: node } : {};
-      void op.run("link.save", { ...linkSaveFields(found), ...where }, () => { setDraft(""); setPick({ topicId: "" }); });
+      const where = "topic" in chosen ? { topic: chosen.topic } : chosen.topicId ? { topicId: chosen.topicId } : {};
+      void op.run("link.save", { ...linkSaveFields(found), ...where }, () => { setDraft(""); setPick({ topicId: "" }); onSaved(chosen); });
     },
   };
 }

@@ -8,8 +8,10 @@ import { platformName } from "./model.tsx";
 import { TopicPill } from "./TopicPick.tsx";
 import type { LinkField } from "./useLinkField.ts";
 
-export function SaveField({ field, input, topics, areas, busy }: {
+export function SaveField({ field, input, topics, areas, busy, auto }: {
   field: LinkField; input: RefObject<HTMLInputElement | null>; topics: Topic[]; areas: Area[]; busy: boolean;
+  /** Auto-file is on: a link kept under no category is filed by Zirma. */
+  auto: boolean;
 }) {
   const { found, kind, pick, draft } = field;
   return <>
@@ -19,7 +21,7 @@ export function SaveField({ field, input, topics, areas, busy }: {
         <input ref={input} className="add-text" value={draft} maxLength={2400} spellCheck={false} placeholder={t("links.field")} aria-label={t("links.field")}
           onChange={(event) => field.type(event.target.value)}
           onKeyDown={(event) => { if (event.key === "Escape" && draft) { event.preventDefault(); field.clear(); } }} />
-        {found && <span className="add-pills"><TopicPill topics={topics} areas={areas} pick={pick} onPick={field.setPick} /></span>}
+        {found && <span className="add-pills"><TopicPill topics={topics} areas={areas} pick={pick} auto={auto} onPick={field.setPick} /></span>}
         {found && <button type="submit" className="add-go" disabled={busy}>{t("links.save")}</button>}
       </form>
     </div>
