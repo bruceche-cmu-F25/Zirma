@@ -96,6 +96,9 @@ function lineIndent(body: string, at: number): string {
   return body.slice(body.lastIndexOf("\n", at - 1) + 1, at);
 }
 
+/** A list item whose words are only a to-do's box. */
+const EMPTY_TASK = /^\[([ xX])\][ \t]*$/;
+
 function listItems(list: List, depth: number, body: string, out: SourceBlock[]): void {
   list.children.forEach((item: ListItem, i: number) => {
     const [first, ...rest] = item.children;
@@ -105,15 +108,19 @@ function listItems(list: List, depth: number, body: string, out: SourceBlock[]):
       out.push({ block: { kind: "raw", text: body.slice(start, endOf(item)) }, start, end: endOf(item) });
       return;
     }
-    const kind: ListKind = typeof item.checked === "boolean" ? "task" : list.ordered ? "ordered" : "bullet";
+    // A to-do with no words yet (`- [ ] `, as the editor writes one just made): GFM reads its box as words, `[ ]`,
+    // since a task's box must be followed by some. Read as what it is, an empty to-do, or a page holding one could not
+    // be saved at all (it would not read back as the editor shows it).
+    const box = first && typeof item.checked !== "boolean" ? EMPTY_TASK.exec(body.slice(startOf(first), endOf(first))) : null;
+    const kind: ListKind = typeof item.checked === "boolean" || box ? "task" : list.ordered ? "ordered" : "bullet";
     const end = first ? endOf(first) : endOf(item);
-    const marker = first ? body.slice(start, startOf(first)) : body.slice(start, end);
+    const marker = first && !box ? body.slice(start, startOf(first)) : body.slice(start, end);
     out.push({
       block: {
         kind: "item", list: kind, depth,
-        ...(kind === "task" ? { checked: !!item.checked } : {}),
+        ...(kind === "task" ? { checked: box ? box[1] !== " " : !!item.checked } : {}),
         ...(list.ordered ? { number: (list.start ?? 1) + i } : {}),
-        content: first ? inlineOf((first as Paragraph).children, body) : [],
+        content: first && !box ? inlineOf((first as Paragraph).children, body) : [],
       },
       start, end, indent: lineIndent(body, start), marker,
     });
