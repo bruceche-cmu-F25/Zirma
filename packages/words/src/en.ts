@@ -1986,6 +1986,7 @@ export const en: Record<keyof typeof zh, string> = {
   "notes.day.earlier": "Earlier",
   "notes.subpages": "Sub-pages",
   "notes.order.label": "Order",
+  "notes.order.kids": "Sub-page order",
   "notes.order.place": "Your order",
   "notes.order.name": "By name",
   "notes.order.added": "By date added",

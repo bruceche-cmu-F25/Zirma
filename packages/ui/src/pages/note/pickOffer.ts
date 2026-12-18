@@ -7,7 +7,7 @@ import { t } from "../../i18n/index.ts";
 import type { PageLine } from "../../shell/about.ts";
 import type { PageOffer, PickPage } from "../../shell/pagePick.ts";
 import { scopeTitle } from "./Connect.tsx";
-import { orderBy, usePageOrder } from "./order.ts";
+import { orderBy, orderOf, usePageOrders } from "./order.ts";
 
 /** How many pages the list suggests. */
 const SUGGEST = 5;
@@ -22,7 +22,7 @@ export function usePickOffer({ line, pages, at, detail, begin }: {
   at: string | null;
   detail: PageDetail | null;
 }): void {
-  const order = usePageOrder();
+  const orders = usePageOrders();
   const text = detail?.id === at ? detail?.text ?? "" : "";
   const mentions = detail?.id === at ? detail?.mentions : undefined;
   // The page list is made again on every render of the notes page: the offer changes only when what it says does.
@@ -36,8 +36,7 @@ export function usePickOffer({ line, pages, at, detail, begin }: {
     const pages = pagesNow.current;
     const under = new Map<string | null, NotePage[]>();
     for (const page of pages) { const list = under.get(page.parent); if (list) list.push(page); else under.set(page.parent, [page]); }
-    const sort = orderBy(order);
-    const walk = (parent: string | null, depth: number): PickPage[] => [...under.get(parent) ?? []].sort(sort)
+    const walk = (parent: string | null, depth: number): PickPage[] => [...under.get(parent) ?? []].sort(orderBy(orderOf(orders, parent)))
       .flatMap((page) => [{ id: page.id, title: page.title, depth }, ...walk(page.id, depth + 1)]);
     const byName = new Map<string, string>();
     for (const page of pages) { byName.set(page.id, page.id); if (!byName.has(page.title)) byName.set(page.title, page.id); }
@@ -53,7 +52,7 @@ export function usePickOffer({ line, pages, at, detail, begin }: {
       begin: beginNow.current,
       hints: [t("notes.hint.ask"), t("notes.hint.pages"), t("notes.hint.shorter"), t("notes.hint.drop")],
     };
-  }, [pagesKey, order, text, mentions, at, beginKey]);
+  }, [pagesKey, orders, text, mentions, at, beginKey]);
   // Taken back when the notes page goes, or offers another.
   const offerPages = line?.offerPages;
   useEffect(() => offerPages?.(offer), [offerPages, offer]);

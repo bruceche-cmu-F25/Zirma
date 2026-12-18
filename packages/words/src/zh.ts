@@ -1985,6 +1985,7 @@ export const zh = {
   "notes.day.earlier": "更早",
   "notes.subpages": "子页面",
   "notes.order.label": "排序",
+  "notes.order.kids": "子页面排序",
   "notes.order.place": "我排的顺序",
   "notes.order.name": "按名称",
   "notes.order.added": "按添加时间",
