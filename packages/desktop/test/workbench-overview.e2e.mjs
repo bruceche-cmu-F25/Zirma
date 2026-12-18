@@ -13,7 +13,8 @@
  * the user's browser (here, a tab of its own: headless Chrome has no browser pane). The + of the links takes an address
  * and writes it at the end of the cover's links (saved in Links too; taken back, both go), the cover made first for a
  * folder that has none; 放入文件, or files dropped on the Home, put files in the folder, each a page among the notes
- * drawn with the file's icon.
+ * drawn with the file's icon. A folder's address opens it even while the page's list of things does not have it yet:
+ * one made elsewhere, or one deleted from its card and brought back by the line at the foot.
  * The cover's own components (to-dos, links saved, picked, kept at the top and taken off, the quick note, 「摆桌子」,
  * 「原文」, templates) are a phone's alone now: workbench-cover.e2e.mjs and workbench-shelf.e2e.mjs look at them there.
  * In Chinese and English, light and dark, wide and at 760px; no words overlap.
@@ -36,14 +37,14 @@ const WORDS = {
     links: ["题库", "数据结构课", "LRU 的几种写法", "链表常见题型", "面经汇总", "哈希表讲义", "系统设计入门", ...Array.from({ length: 6 }, (_, n) => `第 ${n + 1} 周`)], older: ["复习计划", "错题本", "模拟面试", "简历", "公司清单"], found: "Zirma 找到的",
     blocks: ["笔记", "链接", "对话"], all: "全部", fewer: "收起",
     over: "主页", desk: "桌面", beside: "放在旁边", pin: "固定", unpin: "取消固定", left: (n) => `还有 ${n} 天`,
-    none: ["还没有笔记", "还没有链接"], make: ["新建"], putFile: "放入文件", addLink: "添加", saved: "存下了，链接里也有", had: "已经在这张桌上", notAddress: "这不是网址", dropped: (n) => `放进来了 ${n} 页`, other: "跑步",
+    none: ["还没有笔记", "还没有链接"], make: ["新建"], putFile: "放入文件", addLink: "添加", saved: "存下了，链接里也有", had: "已经在这张桌上", notAddress: "这不是网址", dropped: (n) => `放进来了 ${n} 页`, other: "跑步", removed: (name) => `已删除「${name}」`,
   },
   en: {
     root: "Goals", bench: "Workbench", name: "Interviews", sentence: "Cover the common patterns before March", solution: "LRU write-up", material: "Ways to evict a cache", plan: "Plan",
     links: ["Problem bank", "Data structures course", "Ways to write an LRU", "Common linked list problems", "Interview notes, collected", "Hash table handout", "A primer on system design", ...Array.from({ length: 6 }, (_, n) => `Week ${n + 1}`)], older: ["Review plan", "Mistakes", "Mock interviews", "Résumé", "Companies"], found: "Found by Zirma",
     blocks: ["Notes", "Links", "Talks"], all: "Show all", fewer: "Show less",
     over: "Home", desk: "Desk", beside: "Put beside", pin: "Pin", unpin: "Unpin", left: (n) => `${n} d left`,
-    none: ["No notes yet", "No links yet"], make: ["New"], putFile: "Put in files", addLink: "Add", saved: "Saved, in Links too", had: "Already on this desk", notAddress: "That is not a web address", dropped: (n) => `${n} pages put in`, other: "Running",
+    none: ["No notes yet", "No links yet"], make: ["New"], putFile: "Put in files", addLink: "Add", saved: "Saved, in Links too", had: "Already on this desk", notAddress: "That is not a web address", dropped: (n) => `${n} pages put in`, other: "Running", removed: (name) => `Deleted “${name}”`,
   },
 };
 /** The sites of the sample links: none is reached (the page's own requests to anything but the node are refused). */
@@ -448,20 +449,37 @@ test("Adding on the Home (zh): an address written into the cover's links and sav
   assert.deepEqual(await untidy(page), TIDY, "the Home with files");
   await desk.shot("7-added");
 
-  // A folder with no cover yet: its first link makes one.
+  // A folder with no cover yet: its first link makes one. It is made elsewhere (through the API), so the open page's
+  // list of things may not have it yet when its address is opened: the address opens it all the same, and keeps it.
   const bare = (await desk.op("goal.create", { name: "读论文", template: "blank" })).id;
   const bareCover = join(desk.dataDir, "Notes", w.root, "读论文", `${w.bench}.md`);
   await page.goto(`${desk.base}/#p=goal.home&item=${bare}`);
-  // (Loaded afresh: the open page's list of things does not have the one just made through the API.)
-  await page.reload();
-  // (A whole page loaded again: given longer than one step.)
-  await page.locator(".hm-head h1", { hasText: "读论文" }).waitFor({ timeout: 15000 });
-  await block("links").locator(".hm-empty button").waitFor({ timeout: 15000 });
+  await page.locator(".hm-head h1", { hasText: "读论文" }).waitFor();
+  assert.equal(new URL(page.url()).hash, `#p=goal.home&item=${bare}`);
   await block("links").locator(".hm-empty button").click();
   await block("links").locator(".hm-addlink input").fill("arxiv.example.org/abs/1");
   await block("links").locator(".hm-addlink input").press("Enter");
   await until(() => existsSync(bareCover) && readFileSync(bareCover, "utf8").includes("arxiv.example.org/abs/1"), "a cover made, the link in it");
   await block("links").locator(".hm-tile").first().waitFor();
+  assert.deepEqual(desk.broke, []);
+});
+
+test("Deleted and brought back (en): a folder deleted from its card leaves the folders; brought back by the line at the foot, its Home opens again at once, before the list of folders has it again", async (t) => {
+  const desk = await open(t, "en", 1440);
+  const { page, w } = desk;
+  await page.goto(`${desk.base}/#p=goal.home&item=${desk.thing}`);
+  await page.locator(".hm-head h1", { hasText: w.name }).waitFor();
+  await page.locator(".gl-fname").click();
+  await page.locator(".gl-card .gl-remove").click();
+  await page.locator(".gl-card .gl-bad").click();
+  await page.locator(".tell", { hasText: w.removed(w.name) }).waitFor();
+  // The folders, once their list here no longer has it: bringing it back is then a step ahead of the list.
+  await page.locator(".gl-shelf").waitFor();
+  await page.waitForFunction((id) => !document.querySelector(`.gl-folder[data-id="${id}"]`), desk.thing);
+  await page.locator(".tell button").click();
+  await page.locator(".hm-head h1", { hasText: w.name }).waitFor();
+  assert.equal(new URL(page.url()).hash, `#p=goal.home&item=${desk.thing}`);
+  assert.ok(existsSync(join(desk.dataDir, "Notes", desk.folder)), "its folder back among the notes");
   assert.deepEqual(desk.broke, []);
 });
 
