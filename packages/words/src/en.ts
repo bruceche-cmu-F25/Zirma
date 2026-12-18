@@ -1293,6 +1293,8 @@ export const en: Record<keyof typeof zh, string> = {
   "links.pageSays": "What the page says of itself",
   "links.open": "Open",
   "links.remove": "Delete",
+  "links.copy": "Copy link",
+  "links.state.of": "Status",
   "links.deleteNamed": "Delete “{title}”",
   "links.deleteAsk": "Delete “{title}”?",
   "links.folder.deleteHint": "The sites in this folder will move back to Places.",
