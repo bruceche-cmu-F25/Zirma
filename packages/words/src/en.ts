@@ -2275,6 +2275,8 @@ export const en: Record<keyof typeof zh, string> = {
   "desk.pick.close": "Close",
   "desk.drop.here": "Put it here instead",
   "desk.drop.put": "Put it on the desk",
+  "desk.drop.right": "Put it on the right",
+  "desk.drop.left": "Put it on the left",
   // A thing's overview (docs/design/workbench.md §16.17)
   "thing.home": "Home",
   "thing.desk": "Desk",

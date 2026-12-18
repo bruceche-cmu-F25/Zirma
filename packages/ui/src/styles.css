@@ -116,8 +116,7 @@ body.resizing { cursor: col-resize; user-select: none; }
 .topbar-own { flex: 0 1 auto; min-width: 0; align-self: stretch; display: flex; }
 .topbar[data-held] .topbar-own { flex: 1; }
 .topbar[data-held] .topbar-room { display: none; }
-/* A page holding the bar (a goal's desk) keeps its own colour: what rises from the bar into it is that colour too
-   (pages/goal/desk.css .dk-tab[data-up]). What stands on it is raised with one lift (style.md §6 makes this one
+/* A page holding the bar (a goal's desk) keeps its own colour. What stands on it is raised with one lift (style.md §6 makes this one
    exception): the sheets, and the ask bar, which lies there as they do, with their edge. Nothing fades into paper over
    the bar's row (ask.css .ask::before), and what stands on the page runs on under the bar instead of being cut where
    the page's own part ends: a sheet's shadow reaches the bar's row as it reaches the gap between two sheets. */

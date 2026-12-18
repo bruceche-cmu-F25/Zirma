@@ -86,6 +86,8 @@ export const inUse = (desk: OnDesk): string | null => (desk.use === "beside" ? d
 export const besideOf = (desk: OnDesk): string | null => (desk.main && desk.beside ? (desk.use === "main" ? desk.beside : desk.main).page : null);
 /** Where a thing is in the middle, if it is there. */
 export const halfOf = (desk: OnDesk, thing: string): Half | null => (desk.main?.page === thing ? "main" : desk.beside?.page === thing ? "beside" : null);
+/** The two in the order they stand, left then right: the main at the left unless they were swapped (`flip`). */
+export const sidesOf = (desk: OnDesk): [Sheet | null, Sheet | null] => (desk.flip ? [desk.beside, desk.main] : [desk.main, desk.beside]);
 /** What the middle shows. */
 export const viewOf = (desk: OnDesk): View => ({ main: desk.main?.page ?? null, beside: desk.beside?.page ?? null, use: desk.use });
 const sameView = (a: OnDesk, b: OnDesk) => a.main?.page === b.main?.page && a.beside?.page === b.beside?.page;
@@ -167,6 +169,14 @@ export function toBeside(desk: OnDesk, thing: string, use = false): OnDesk {
   if (at) return use && at !== desk.use ? settled({ ...desk, use: at }) : desk;
   if (!desk.main && isPage(thing)) return put(desk, thing, desk.beside?.page ?? null, "main");
   return put(desk, desk.main?.page ?? null, thing, use ? "beside" : desk.use);
+}
+
+/** 「放在旁边」 for a page, from the Home or the folder's side (desk.md v0.6 §3.6): it goes beside the one in use, which
+ * stays in use, in place of the other of the two. A page already out stays where it is. */
+export function nextTo(desk: OnDesk, page: string): OnDesk {
+  if (!isPage(page) || halfOf(desk, page)) return toBeside(desk, page);
+  if (desk.use === "beside" && desk.beside) return put(desk, page, desk.beside.page, "beside");
+  return toBeside(desk, page);
 }
 
 /** Opened from the thing's Home: a page goes in the place of the one in use, as from the side, since it is what the
@@ -269,9 +279,12 @@ export function asked(desk: OnDesk, id: string): OnDesk {
 function talkBack(desk: OnDesk, thing: string): OnDesk {
   if (desk.beside?.page === thing) return desk.use === "beside" ? desk : settled({ ...desk, use: "beside" });
   const id = talkOf(thing)!;
-  const back = desk.beside && !isTalk(desk.beside.page) ? desk.beside.page : null;
+  // In place of another conversation (changed to from its head): what that one borrowed is still to be given back.
+  const instead = !!desk.beside && isTalk(desk.beside.page);
+  const back = !desk.beside ? null : instead ? desk.talk?.back ?? null : desk.beside.page;
+  const alone = instead ? desk.talk?.alone : undefined;
   const about = desk.talk?.id === id ? desk.talk.about : "";
-  return put(desk, desk.main?.page ?? null, thing, "beside", { talk: { id, about, back } });
+  return put(desk, desk.main?.page ?? null, thing, "beside", { talk: { id, about, back, ...(alone ? { alone } : {}) } });
 }
 
 /** Nothing in the middle (the address `<id>/d`). */
@@ -285,7 +298,8 @@ export function arrived(desk: OnDesk, thing: string | null): OnDesk {
   return at ? using(desk, at) : toMain(desk, thing);
 }
 
-/** The view before this one (‹), and the one gone back from (›): each thing as far as it is still there. */
+/** The view before this one (‹), and the one gone back from (›). Kept up as pages are renamed or deleted (`movedTo`,
+ * `stillThere`), so each shows what is still there. */
 export function back(desk: OnDesk): OnDesk {
   const to = desk.past.at(-1);
   if (!to) return desk;
@@ -307,13 +321,16 @@ export function remembered(was: OnDesk, next: OnDesk): OnDesk {
 /** A page moved or renamed, with the pages under it: what is out, and what is remembered, follows it. */
 export function movedTo(desk: OnDesk, from: string, to: string): OnDesk {
   const now = (page: string) => (page === from ? to : page.startsWith(`${from}/`) ? to + page.slice(from.length) : page);
-  const all = [desk.main?.page, desk.beside?.page, ...Object.keys(desk.near), ...Object.values(desk.near), desk.talk?.about, desk.talk?.back];
+  const views = [...desk.past, ...desk.ahead].flatMap((view) => [view.main, view.beside]);
+  const all = [desk.main?.page, desk.beside?.page, ...Object.keys(desk.near), ...Object.values(desk.near), desk.talk?.about, desk.talk?.back, ...views];
   if (!all.some((page) => page && now(page) !== page)) return desk;
   const sheetNow = (one: Sheet | null) => (one && { ...one, page: now(one.page) });
+  const viewNow = (view: View): View => ({ ...view, main: view.main && now(view.main), beside: view.beside && now(view.beside) });
   return settled({
     ...desk, main: sheetNow(desk.main), beside: sheetNow(desk.beside),
     near: Object.fromEntries(Object.entries(desk.near).map(([page, by]) => [now(page), now(by)])),
     ...(desk.talk ? { talk: { ...desk.talk, about: now(desk.talk.about), back: desk.talk.back && now(desk.talk.back) } } : {}),
+    past: desk.past.map(viewNow), ahead: desk.ahead.map(viewNow),
   });
 }
 
@@ -326,8 +343,11 @@ export function stillThere(desk: OnDesk, has: (page: string) => boolean, holds: 
   const keep = (one: Sheet | null) => (!one || there(one.page) || holds(one) ? one : null);
   const main = keep(desk.main), beside = keep(desk.beside);
   const near = Object.entries(desk.near).filter(([page, by]) => there(page) && there(by));
-  if (main === desk.main && beside === desk.beside && near.length === Object.keys(desk.near).length) return desk;
-  return settled({ ...desk, main, beside, use: desk.use === "beside" ? (beside ? "beside" : "main") : main ? "main" : "beside", near: Object.fromEntries(near) });
+  // A view that showed a page no longer there is none to go back to.
+  const seen = (view: View) => (!view.main || there(view.main)) && (!view.beside || there(view.beside));
+  const past = desk.past.filter(seen), ahead = desk.ahead.filter(seen);
+  if (main === desk.main && beside === desk.beside && near.length === Object.keys(desk.near).length && past.length === desk.past.length && ahead.length === desk.ahead.length) return desk;
+  return settled({ ...desk, main, beside, use: desk.use === "beside" ? (beside ? "beside" : "main") : main ? "main" : "beside", near: Object.fromEntries(near), past, ahead });
 }
 
 /* ── Kept on this device ── */
@@ -390,17 +410,6 @@ export function keepDesk(goal: string, desk: OnDesk): void {
   storeJson(KEY(goal), keptAs(desk));
 }
 
-/** When the Desk was last in use (desk.md §14: the Home's 「上次打开」), not when its page was last written in: the time
- * it was last shown or changed there. Kept beside the desk, so a desk kept before it simply has none. */
-const USED = (goal: string) => `${KEY(goal)}.used`;
-export function keepUsed(goal: string, at = Date.now()): void {
-  storeJson(USED(goal), at);
-}
-export function usedAt(goal: string): number | null {
-  const at = storedJson(USED(goal));
-  return typeof at === "number" && Number.isFinite(at) ? at : null;
-}
-
 /** Where each page was read and written on this thing's Desk (desk.md §3.2 step 2, §9): kept apart for each thing, so a
  * page read on one thing's Desk does not move it on another's. The pages most lately left, at most `PLACES`. On this
  * device only, as the Desk is. */
@@ -427,4 +436,10 @@ export function placeOn(goal: string, page: string): NotePlace | null {
 }
 export function keepPlace(goal: string, page: string, place: NotePlace): void {
   storeJson(PLACES_KEY(goal), [[page, place], ...placesOf(goal).filter(([id]) => id !== page)].slice(0, PLACES));
+}
+/** A page moved or renamed, with the pages under it: where each was read goes with it (as `movedTo` does for the desk). */
+export function placesMoved(goal: string, from: string, to: string): void {
+  const kept = placesOf(goal);
+  const now = (page: string) => (page === from ? to : page.startsWith(`${from}/`) ? to + page.slice(from.length) : page);
+  if (kept.some(([id]) => now(id) !== id)) storeJson(PLACES_KEY(goal), kept.map(([id, place]) => [now(id), place]));
 }

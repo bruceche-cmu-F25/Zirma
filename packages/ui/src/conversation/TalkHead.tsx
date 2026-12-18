@@ -1,5 +1,5 @@
 /** The head of a conversation with Zirma, the same wherever one is open (docs/design/talk-views.md §2.1 1, V1): Zirma's
- * panel beside a page, a talk on a goal's desk or its overview, the Chats page. What the conversation is called (a new
+ * panel beside a page, a talk on a goal's desk or its Home, the Chats page. What the conversation is called (a new
  * one says so); beside it a ⌄ while the place has more than this one, to change to another or start anew; under it the
  * place it was opened, with that page's icon; across from it the place's own buttons. No rule under it: the turns fade
  * out under the head (`.talk-paper .turns`). */

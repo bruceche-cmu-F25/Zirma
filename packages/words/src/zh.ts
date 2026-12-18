@@ -2274,6 +2274,8 @@ export const zh = {
   "desk.pick.close": "不放了",
   "desk.drop.here": "换掉这一页",
   "desk.drop.put": "放上桌",
+  "desk.drop.right": "放在右边",
+  "desk.drop.left": "放在左边",
   // A thing's overview (docs/design/workbench.md §16.17)
   "thing.home": "主页",
   "thing.desk": "桌面",

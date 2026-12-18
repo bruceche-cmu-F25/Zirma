@@ -168,7 +168,7 @@ html[data-folder]::view-transition-old(root), html[data-folder]::view-transition
 
 /* An open folder is the notes' page inside it (note/notes.css). Above its tree (docs/design/workbench.md §16.17): the
    way back to the folders, small; whose folder it is, a small folder in its colour and its name (press it for the
-   thing's card). Under the search and 新建: the two places of the folder, its overview and its desk, the one shown
+   thing's card). Under the search and 新建: the two places of the folder, its Home and its Desk, the one shown
    lit, the desk with how many things are out on it, in the tree's own rows. */
 .gl-fhead { flex: none; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 8px 10px; }
 .gl-fhead-row { align-self: stretch; display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 28px; }
