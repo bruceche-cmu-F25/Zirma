@@ -65,12 +65,28 @@ for (const width of [1113, 760, 360]) {
     await page.getByRole("option", { name: /Another model/ }).click();
     await permission.click();
     await page.getByRole("option", { name: /ask/i }).click();
+    // Thinking and speed, as a session's own settings offer them: shut until asked for, and inside the launcher open.
+    const tuning = launcher.getByRole("button", { name: "Thinking & speed" });
+    assert.equal(await launcher.getByRole("group", { name: "Thinking & speed" }).isVisible(), false);
+    await tuning.click();
+    const thinking = launcher.getByRole("combobox", { name: /^Thinking:/ });
+    await thinking.click();
+    await page.getByRole("option", { name: "Think hard", exact: true }).click();
+    assert.equal(await tuning.getAttribute("data-custom"), "true");
+    const outside = await launcher.evaluate((el) => {
+      const bounds = el.getBoundingClientRect();
+      return [...el.querySelectorAll(".composer .pick")].filter((node) => {
+        const box = node.getBoundingClientRect();
+        return box.width > 0 && (box.left < bounds.left - 1 || box.right > bounds.right + 1);
+      }).map((node) => node.textContent.trim());
+    });
+    assert.deepEqual(outside, [], "the opened thinking and speed fit inside the launcher");
     await launcher.getByRole("textbox").fill("Review changes");
     await launcher.getByRole("button", { name: "Send", exact: true }).click();
     await page.waitForURL(/s=session/);
-    assert.deepEqual(writes.map((body) => [body.projectId, body.model, body.branch, body.mode, body.conversationId]), [
-      ["project", "fixture/two", "topic/existing", "ask", undefined],
-      [undefined, undefined, undefined, undefined, "session"],
+    assert.deepEqual(writes.map((body) => [body.projectId, body.model, body.branch, body.mode, body.thinking, body.speed, body.conversationId]), [
+      ["project", "fixture/two", "topic/existing", "ask", "high", null, undefined],
+      [undefined, undefined, undefined, undefined, undefined, undefined, "session"],
     ]);
   });
 }

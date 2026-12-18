@@ -101,15 +101,7 @@ export function SessionSettings({ conversation, preferredModel, onChange }: { co
   const [expanded, setExpanded] = useState(false);
   const optionsId = useId();
   const change = onChange;
-  // Fast is offered where the chosen model can write faster; with the default model it is kept and used where it can.
-  const slash = conversation.model?.indexOf("/") ?? -1;
-  const canFast = !conversation.model || !!fastSpeed(conversation.model.slice(0, slash), conversation.model.slice(slash + 1));
   const mode = conversation.mode ?? "plan";
-  const tuningLabel = t("conv.thinkingSpeed");
-  const thinking = conversation.thinking ?? "";
-  const thinkingOptions = THINKING.map(([value, label]) => ({ value, label: t(label) }));
-  const thinkingLabel = thinkingOptions.find((option) => option.value === thinking)?.label ?? thinking;
-  const tuningTitle = [thinkingLabel, t(conversation.speed === "fast" ? "speed.fast" : "speed.standard")].join(" · ");
   return (
     <div className="session-settings">
       <div className="session-settings-row">
@@ -119,25 +111,53 @@ export function SessionSettings({ conversation, preferredModel, onChange }: { co
             options={MODES.map((value) => ({ value, label: t(`mode.${value}` as Key), short: t(`mode.${value}.short` as Key) }))}
             onChange={(value) => change({ mode: value as SessionMode })} />
         )}
-        <button type="button" className="pick session-tuning" aria-expanded={expanded} aria-controls={optionsId}
-          aria-label={tuningLabel} title={`${tuningLabel} · ${tuningTitle}`} data-custom={!!(conversation.thinking || conversation.speed) || undefined}
-          onClick={() => setExpanded((open) => !open)}>
-          <Icon name="sliders" /><span>{tuningLabel}</span>
-        </button>
+        <TuningToggle tuned={conversation} expanded={expanded} controls={optionsId} onToggle={() => setExpanded((open) => !open)} />
       </div>
-      <div id={optionsId} className="session-tuning-options" role="group" aria-label={tuningLabel} hidden={!expanded}>
-        <ChoicePicker label={t("conv.thinking")} value={thinking} on={!!thinking} icon={<Icon name="bulb" />}
-          options={thinkingOptions}
-          onChange={(value) => change({ thinking: (value || null) as ThinkingLevel | null })} />
-        <ChoicePicker label={t("speed.title")} title={t(canFast ? "speed.hint" : "speed.none")}
-          value={conversation.speed ?? ""} fast={conversation.speed === "fast"}
-          icon={<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M11 3 5 11h4.5L9 17l6-8h-4.5z" /></svg>}
-          options={[
-            { value: "", label: t("speed.standard") },
-            { value: "fast", label: t(canFast ? "speed.fast" : "speed.fastNone"), disabled: !canFast },
-          ]}
-          onChange={(value) => change({ speed: value === "fast" ? "fast" : null })} />
-      </div>
+      <TuningOptions id={optionsId} tuned={conversation} hidden={!expanded} onChange={change} />
+    </div>
+  );
+}
+
+/** How hard a conversation thinks and how fast it writes: what the two pieces below read and set. */
+type Tuning = Pick<Tuned, "model" | "thinking" | "speed">;
+
+const thinkingOptions = () => THINKING.map(([value, label]) => ({ value, label: t(label) }));
+
+/** The 「思考与速度」 button: it opens {@link TuningOptions}, and is marked when either is set. Its parent keeps
+ * whether they are open, so it can put the two in different rows (a session's settings, the box that starts one). */
+export function TuningToggle({ tuned, expanded, controls, onToggle }: { tuned: Tuning; expanded: boolean; controls: string; onToggle(): void }) {
+  const label = t("conv.thinkingSpeed");
+  const thinking = tuned.thinking ?? "";
+  const thinkingLabel = thinkingOptions().find((option) => option.value === thinking)?.label ?? thinking;
+  const title = [thinkingLabel, t(tuned.speed === "fast" ? "speed.fast" : "speed.standard")].join(" · ");
+  return (
+    <button type="button" className="pick session-tuning" aria-expanded={expanded} aria-controls={controls}
+      aria-label={label} title={`${label} · ${title}`} data-custom={!!(tuned.thinking || tuned.speed) || undefined}
+      onClick={onToggle}>
+      <Icon name="sliders" /><span>{label}</span>
+    </button>
+  );
+}
+
+/** The thinking level and speed, opened by {@link TuningToggle}. */
+export function TuningOptions({ id, tuned, hidden, onChange }: { id: string; tuned: Tuning; hidden: boolean; onChange(patch: Pick<TuningPatch, "thinking" | "speed">): void }) {
+  // Fast is offered where the chosen model can write faster; with the default model it is kept and used where it can.
+  const slash = tuned.model?.indexOf("/") ?? -1;
+  const canFast = !tuned.model || !!fastSpeed(tuned.model.slice(0, slash), tuned.model.slice(slash + 1));
+  const thinking = tuned.thinking ?? "";
+  return (
+    <div id={id} className="session-tuning-options" role="group" aria-label={t("conv.thinkingSpeed")} hidden={hidden}>
+      <ChoicePicker label={t("conv.thinking")} value={thinking} on={!!thinking} icon={<Icon name="bulb" />}
+        options={thinkingOptions()}
+        onChange={(value) => onChange({ thinking: (value || null) as ThinkingLevel | null })} />
+      <ChoicePicker label={t("speed.title")} title={t(canFast ? "speed.hint" : "speed.none")}
+        value={tuned.speed ?? ""} fast={tuned.speed === "fast"}
+        icon={<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M11 3 5 11h4.5L9 17l6-8h-4.5z" /></svg>}
+        options={[
+          { value: "", label: t("speed.standard") },
+          { value: "fast", label: t(canFast ? "speed.fast" : "speed.fastNone"), disabled: !canFast },
+        ]}
+        onChange={(value) => onChange({ speed: value === "fast" ? "fast" : null })} />
     </div>
   );
 }
