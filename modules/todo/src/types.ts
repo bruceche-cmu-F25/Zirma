@@ -93,6 +93,10 @@ export interface Todo {
   source?: TodoSource;
   /** Zirma's suggestion (from mail), not yet the user's todo: kept with a yes or any edit, dropped with a no. */
   suggested?: boolean;
+  /** The user's own words it was put down from, where they typed a sentence and it landed as it stood
+   * (docs/design/one-line.md 2.2). Kept when Zirma then makes the title the thing itself, so nothing they said is
+   * lost. While the title is still these words, the todo is as typed. */
+  said?: string;
   /** Fields written by another version, kept as they are but not edited. */
   [kept: string]: unknown;
 }

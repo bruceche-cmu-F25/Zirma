@@ -8,7 +8,7 @@ import { t } from "../../i18n/index.ts";
 import { useRun } from "../../shell/useRun.ts";
 import { md } from "./days.ts";
 import { dueLabel, fillLanes, laneDaysOff, lanesFor, type Lane } from "./model.ts";
-import { Countdown, Icon, KeepDrop, Lead, Meta, type TodayHeading, type ViewProps } from "./parts.tsx";
+import { Countdown, Icon, KeepDrop, Slip, Lead, Meta, type TodayHeading, type ViewProps } from "./parts.tsx";
 
 export function Board({ open, suggested, all, today, now, areas, fresh, leaving, onLeave, daysOff, onOpen, onError, phone, todayHeading }: ViewProps & { todayHeading?: TodayHeading }) {
   const { run } = useRun<TodoOp>(onError);
@@ -74,6 +74,7 @@ export function Board({ open, suggested, all, today, now, areas, fresh, leaving,
                       {phone && <Countdown todo={todo} now={now} />}
                     </Meta>
                     {todo.suggested && <KeepDrop todo={todo} onError={onError} />}
+                    <Slip todo={todo} today={today} onError={onError} />
                   </li>
                 );
               })}

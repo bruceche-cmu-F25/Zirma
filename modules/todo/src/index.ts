@@ -1,7 +1,7 @@
-import { ASSISTANT_ACTOR, areaName, describeAreas, lastChangesOf, localDate, userLocale, type World, defineModule, defineOp, defineTool, Type } from "@zirma/module-kit";
+import { ASSISTANT_ACTOR, areaName, askedWith, describeAreas, lastChangesOf, localDate, userLocale, type World, defineModule, defineOp, defineTool, Type } from "@zirma/module-kit";
 import {
   acceptTodo, addFromNote, addTodo, sameTodo, todosForProposedEvents, completeTodo, deleteTodo, formatTodo, getTodoSettings, listTodos, MIGRATIONS, moveTodosOutOfArea, resolveTodo, setTodoSettings, suggestTodo, todoRevision,
-  updateTodo, type Todo, MAX_WAITING_ON,
+  takeBackTodo, updateTodo, type Todo, MAX_WAITING_ON,
 } from "./domain.ts";
 import { todoReads } from "./sources.ts";
 import { isDayOff, type TodoSnapshot } from "./types.ts";
@@ -95,6 +95,12 @@ function pinned(world: World, params: { id?: string; title?: string }, make: (to
 
 const message = (error: unknown) => error instanceof Error ? error.message : String(error);
 
+/** The todo the acting run's message was put down as, word for word, before the run began (one-line.md 2.2). */
+function landedTodo(world: World): string | undefined {
+  const picked = askedWith(world)?.selection;
+  return picked?.action === "landed" && picked.id.startsWith("todo:") ? picked.id.slice("todo:".length) : undefined;
+}
+
 export const todoModule = defineModule({
   id: "todo",
   title: "Todos",
@@ -123,15 +129,18 @@ export const todoModule = defineModule({
     "todo_suggest is for something you found yourself, in a mail, that the user did not ask you to add: it waits on the Todos page as a suggestion for them to keep or drop. When the user asks for a todo, use todo_add.",
     "Todos marked \"from the calendar\" follow the user's calendar by themselves; do not add a todo for an event already in the calendar.",
     `Set a todo's area when it is clear which part of life it belongs to; leave it out when unsure. The user's areas (id and name): ${describeAreas(world)}.`,
+    "Words put down as typed: a message may say it was already put down word for word as a todo, and give that todo's id. The todo is there, due today, its title the whole sentence; use the id as given, without listing todos to find it. Make it right in one todo_update: newTitle is only the thing to do, a few words, with no day, no hour, nothing in brackets and no \"要\", \"得\", \"记得\"; due is the day the words name (none named: leave it today; said to be for some time later: an empty due); at its hour; and its area. When the words name several things to do, this todo keeps the first alone and each other thing gets its own todo_add (or its own event). When the thing belongs in the calendar, propose the event and leave this todo as it is: it becomes the event's todo by itself, titled as the event. When the words are not something to do (a question, a change to another todo, something reported done), call todo_take_back with that id before anything else.",
   ].join("\n"),
   areaRemoved: (world, id, moveTo) => { moveTodosOutOfArea(world, id, moveTo); },
-  proposed: (world, proposal) => todosForProposedEvents(world, proposal.steps, proposal.replaced).join("\n") || undefined,
+  proposed: (world, proposal) => todosForProposedEvents(world, proposal.steps, proposal.replaced, landedTodo(world)).join("\n") || undefined,
 
   ops: [
     defineOp({
       name: "todo.add",
       input: Type.Object({
         title: Type.String({ minLength: 1, maxLength: 500 }),
+        // The sentence it is put down from, when it lands as typed for Zirma to make right (one-line.md 2.2).
+        said: Type.Optional(Type.String({ minLength: 1, maxLength: 500 })),
         due: Type.Optional(Type.String()), at: Type.Optional(Type.String()), startDate: Type.Optional(Type.String()),
         plannedOn: Type.Optional(Type.String()), url: Type.Optional(Type.String()), area: Type.Optional(Type.String()),
         waitingOn: Type.Optional(Type.String({ maxLength: MAX_WAITING_ON })),
@@ -291,6 +300,17 @@ export const todoModule = defineModule({
         } catch (error) {
           return message(error);
         }
+      },
+    }),
+    defineTool({
+      name: "todo_take_back", label: "Take back todo", level: "local",
+      description: "Take back the todo a message was put down as word for word, when those words turn out not to be something to do (a question, a change to another todo, something already done). Only for the todo the message names as just put down; any other todo is removed with todo_delete, which asks the user.",
+      parameters: Type.Object({ id: Type.String({ description: "The id the message names (todo:<id>, without the prefix)" }) }),
+      describe: (world, params) => named(world, { id: params.id.replace(/^todo:/, "") }),
+      execute(world, params) {
+        const result = takeBackTodo(world, params.id.replace(/^todo:/, ""));
+        // Taking it back is not what was asked: the words still are.
+        return failed(result) ? result.error : `Taken back "${result.title}": it is no longer on the list. Nothing the words ask has been done yet: do it now (something reported done: find its todo with todo_list and finish it with todo_complete; a change: make it; a question: answer).`;
       },
     }),
     defineTool({

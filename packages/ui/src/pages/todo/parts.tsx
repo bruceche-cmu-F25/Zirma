@@ -4,8 +4,11 @@ import { useState, type ReactNode } from "react";
 import type { Area } from "@zirma/protocol";
 import type { CalendarEvent } from "@zirma/module-calendar/types";
 import type { TodoOp } from "@zirma/module-todo/types";
+import { useClient } from "../../client.tsx";
 import { t } from "../../i18n/index.ts";
 import { useRun } from "../../shell/useRun.ts";
+import { slipWhen } from "./said.ts";
+import { useSaid } from "./useSaid.ts";
 import { between, md, span } from "./days.ts";
 import { localDate } from "../../time.ts";
 import { dueLabel, dueTime, notYet, originLong, originOf, originShort, repeatLabel, STALE_DAYS, streakOf, waited, type DayOff, type Item, type OnError, type Origin } from "./model.ts";
@@ -68,10 +71,12 @@ export function Meta({ todo, today, all, areas, hour, ownRange, children }: { to
   const origin = originOf(todo);
   const streak = streakOf(todo, all);
   const days = waited(todo, today);
+  const reading = useSaid().reading.has(todo.id);
   return (
     <span className="todo-meta">
       {hour && <span className="hour">{hour}</span>}
       {children}
+      {reading && <span className="working-label" role="status">{t("todo.reading")}</span>}
       {todo.suggested && <span className="by">{t("todo.g.suggested")}</span>}
       {area && <span className="tag" data-k={area.k}>{area.name}</span>}
       {!ownRange && todo.startDate && todo.due && todo.startDate !== todo.due && <span className="due">{md(todo.startDate)} – {md(todo.due)}</span>}
@@ -118,6 +123,32 @@ export function KeepDrop({ todo, onError }: { todo: Item; onError: OnError }) {
     <span className="keep-drop" onClick={(event) => event.stopPropagation()}>
       <button type="button" className="keep" disabled={busy} onClick={() => void run("todo.accept", { id: todo.id, revision: todo.revision })} aria-label={t("todo.keepIt", { title: todo.title })}>{t("todo.keep")}</button>
       <button type="button" className="drop" disabled={busy} onClick={() => void run("todo.delete", { id: todo.id, revision: todo.revision })} aria-label={t("todo.dropIt", { title: todo.title })}>{t("todo.drop")}</button>
+    </span>
+  );
+}
+
+/** The event Zirma proposes for a line typed under the page, on the row of its todo: when it is, what it runs into,
+ * and one tap to put it in the calendar or not (docs/design/one-line.md 2.4). Nothing where no event waits. */
+export function Slip({ todo, today, onError }: { todo: Item; today: string; onError: OnError }) {
+  const slip = useSaid().slips.get(todo.id);
+  const api = useClient();
+  const [busy, setBusy] = useState(false);
+  if (!slip) return null;
+  const decide = (action: () => Promise<unknown>) => {
+    setBusy(true);
+    onError(null);
+    action().catch((problem: unknown) => onError(problem)).finally(() => setBusy(false));
+  };
+  return (
+    <span className="todo-slip" data-notice-item={`p:${slip.proposal.id}`} onClick={(event) => event.stopPropagation()}>
+      <span className="todo-slip-what">
+        <Icon name="cal" />{slipWhen(slip.when, today)}
+        {slip.clash.length > 0 && <span className="todo-slip-clash">{t("todo.slip.clash", { names: slip.clash.map((name) => t("todo.slip.name", { name })).join(t("todo.slip.and")) })}</span>}
+      </span>
+      <span className="keep-drop">
+        {!slip.proposal.stale && <button type="button" className="keep" disabled={busy} onClick={() => decide(() => api.accept(slip.proposal.id))} aria-label={t("todo.slip.addIt", { title: todo.title })}>{t("todo.slip.add")}</button>}
+        <button type="button" className="drop" disabled={busy} onClick={() => decide(() => api.decline(slip.proposal.id))} aria-label={t("todo.slip.noIt", { title: todo.title })}>{t("todo.slip.no")}</button>
+      </span>
     </span>
   );
 }

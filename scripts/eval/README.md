@@ -24,7 +24,7 @@ node scripts/eval/run.ts --set one-line                                         
 node scripts/eval/run.ts --set one-line --model deepseek/deepseek-flash --thinking low   # with one model named
 ```
 
-- The ruler for the page's one line (docs/design/one-line.md §3): sentences typed where a todo is added (`one-line.ts`), each said from the Todos page to a throwaway node. Checked: what the thing is called, which day, which hour, whether the calendar comes into it; that a question or a change to what is there adds nothing new; that something with no day lands on today.
+- The ruler for the page's one line (docs/design/one-line.md §3): sentences typed where a todo is added (`one-line.ts`), each said from the Todos page to a throwaway node the way the page does it: a sentence that is not plainly a question or a change is first put down as a todo for today, word for word, and said with that todo named (`landed`). Checked: what the thing is called, which day, which hour, whether the calendar comes into it; that a question or a change to what is there adds nothing new; that something with no day lands on today.
 - The bar: at most one run in twelve wrong (3 of 36), and none gravely. A problem starting `grave:` means the sentence gave a day and the thing was written on another. The run ends with whether the bar was cleared, the model that answered and how long the user waited; it exits 1 when it was not cleared.
 - Every date follows the machine's clock, so the set holds on any day.
 - A `note:` on a sentence that names its day and hour outright says whether the rule reader (`packages/ui/src/shell/read.ts`) finds the same time in it: the sentences it agrees on are the ones written straight into the calendar (one-line.md 2.4).

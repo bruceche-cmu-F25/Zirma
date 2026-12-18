@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { readLine } from "../src/shell/read.ts";
+import { lands, readLine } from "../src/shell/read.ts";
 
 /** A Friday. */
 const TODAY = "2026-11-20";
@@ -55,4 +55,9 @@ test("a later part that asks Zirma for something hands the whole line to Zirma",
   assert.deepEqual(read("dentist tomorrow at 3, and find me a parking spot"), []);
   // A plain second thing to note stays a note.
   assert.equal(read("明天3点开会，带电脑").length, 1);
+});
+
+test("a line lands as it stands unless it is plainly Zirma's to work out: a question, a request, a change to what is there", () => {
+  for (const line of ["取快递", "周六早上要去吃早茶，上午时间到1点留出来", "得把简历更新一下", "牛奶买了", "call the landlord tomorrow at 4pm", "取干洗的衣服，再给房东回个消息"]) assert.ok(lands(line), line);
+  for (const line of ["明天有什么安排？", "把交房租改到后天", "帮我看看这周的待办", "周五的会推到下周一", "What is on tomorrow", "买菜，顺便帮我想想周末去哪", "", "   ", "x".repeat(501)]) assert.ok(!lands(line), line);
 });

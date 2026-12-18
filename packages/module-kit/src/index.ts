@@ -6,7 +6,7 @@
  * trusting its code. Third parties extend Zirma through MCP and skills instead.
  */
 import {
-  ASSISTANT_ACTOR, coreContext, getProposal, getRun, openProposal, runCommand, sameProposal, withCoreContext, type Actor, type Migration, type ProposalStep, type RunTool, type World,
+  ASSISTANT_ACTOR, coreContext, getProposal, getRun, openProposal, runCommand, sameProposal, withCoreContext, type Actor, type Migration, type ProposalStep, type RunTool, type ViewContext, type World,
   automationName, createAutomation, listAutomations, updateAutomation, userLocale, type AutomationView,
   addArea, deleteAreaRow, describeAreas, listAreas, type Area,
   addPreference, listPreferences, removePreference, MAX_PREFERENCE,
@@ -512,6 +512,13 @@ export function runTools(
   const levels = policy.levels ?? RUN_LEVELS;
   const askFor = policy.askFor ?? ["irreversible"];
   return modules.flatMap((module) => module.tools).filter((tool) => levels.includes(tool.level) || askFor.includes(tool.level)).map((tool) => bindTool(world, tool, levels));
+}
+
+/** What the run acting now was asked with: the page it came from and what was picked there. Null anywhere but inside
+ * one of a run's tool calls, and for a run asked from no page. */
+export function askedWith(world: World): ViewContext | null {
+  const run = coreContext()?.run;
+  return run ? getRun(world, run.id).run.context : null;
 }
 
 /** The profiles of the modules' background jobs (ZirmaModule.jobs), by name (`<module>-<job>`). */

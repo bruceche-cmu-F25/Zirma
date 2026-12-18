@@ -1,29 +1,29 @@
 /** The todo page: what is open, day by day with today beside it, or as a board, or what repeats as a week (the user
  * picks; the device keeps it). Its parts: days.ts and model.ts (what a todo and the days say, nothing drawn),
- * parts.tsx (what every view draws a todo with), one file per view, the card and the sources. */
-import { useCallback, useMemo, useRef, useState } from "react";
-import type { Area, Automation } from "@zirma/protocol";
+ * parts.tsx (what every view draws a todo with), one file per view, the card and the sources.
+ *
+ * The page has no field of its own to add a todo: a todo is typed in the line under the page, lands at once as
+ * typed, and Zirma makes it right where it is (useSaid.ts, docs/design/one-line.md). */
+import { useCallback, useMemo, useState } from "react";
+import type { Area, Automation, CoreEvent, Proposal, Run } from "@zirma/protocol";
 import type { CalendarSnapshot } from "@zirma/module-calendar/types";
-import { SAMPLE_OFF_WORDS, type TodoOp, type TodoSnapshot } from "@zirma/module-todo/types";
-import { useChanged } from "../../changed.ts";
+import { SAMPLE_OFF_WORDS, type TodoSnapshot } from "@zirma/module-todo/types";
 import { useClient } from "../../client.tsx";
-import { AddBar, Pill, PickerPill } from "../../shell/AddBar.tsx";
 import { t, type Key } from "../../i18n/index.ts";
 import type { PageLine } from "../../shell/about.ts";
 import { todoChange } from "../../shell/say.ts";
 import { PHONE, useMedia } from "../../shell/layout.ts";
-import { Select } from "../../shell/Select.tsx";
 import "./todos.css";
 import "./todos-phone.css";
 import { opResult } from "../../failure.ts";
 import { useProblem } from "../../shell/Problem.tsx";
 import { useNow } from "../../shell/useNow.ts";
-import { useRun } from "../../shell/useRun.ts";
 import { stored, store } from "../../stored.ts";
-import { dayWord, md, weekdayName } from "./days.ts";
+import { md, weekdayName } from "./days.ts";
 import { localDate, localTime } from "../../time.ts";
 import { areaChips, daysOffIn, quickDays, type Item } from "./model.ts";
 import { Check, type TodayHeading, type ViewProps } from "./parts.tsx";
+import { SaidProvider, useSaidLine } from "./useSaid.ts";
 import { Board } from "./Board.tsx";
 import { ByDay } from "./ByDay.tsx";
 import { Sources } from "./Sources.tsx";
@@ -41,18 +41,17 @@ const savedView = (): View => { const view = stored(VIEW_KEY); return VIEWS.some
 const LEAVE_MS = 480;
 const LEAVE_REDUCED_MS = 260;
 
-export function Todos({ snapshot, fresh, areas, automations, calendar, line, go }: { snapshot: TodoSnapshot; fresh: ReadonlySet<string>; areas: Area[]; automations?: Automation[]; calendar?: CalendarSnapshot; line?: PageLine; go?(page: string, item?: string): void }) {
+/** What Zirma is doing, as far as the page follows the lines typed under it (useSaid.ts). */
+export interface TodoTalk { runs: readonly Run[]; proposals: readonly Proposal[]; receipts: Readonly<Record<string, CoreEvent[]>> }
+const NO_TALK: TodoTalk = { runs: [], proposals: [], receipts: {} };
+
+export function Todos({ snapshot, fresh, areas, automations, calendar, talk = NO_TALK, line, go }: { snapshot: TodoSnapshot; fresh: ReadonlySet<string>; areas: Area[]; automations?: Automation[]; calendar?: CalendarSnapshot; talk?: TodoTalk; line?: PageLine; go?(page: string, item?: string): void }) {
   const api = useClient();
-  const [title, setTitle] = useState("");
-  const [due, setDue] = useState("");
-  const [at, setAt] = useState("");
   const [filter, setFilter] = useState<string>("all");
-  const [newArea, setNewArea] = useState("");
   const [error, setError] = useProblem();
   const [showDone, setShowDone] = useState(false);
   const [view, setView] = useState<View>(savedView);
   const [opened, setOpened] = useState<string | null>(null);
-  const { run } = useRun<TodoOp>(setError);
   const now = useNow(60_000);
   const phone = useMedia(PHONE);
   const { today, todos } = snapshot;
@@ -92,23 +91,9 @@ export function Todos({ snapshot, fresh, areas, automations, calendar, line, go 
   const events = calendar?.events ?? [];
   const daysOff = useMemo(() => daysOffIn(events, snapshot.settings?.offWords ?? SAMPLE_OFF_WORDS), [events, snapshot.settings?.offWords]);
 
-  // New todos go into the area being looked at: chosen again when the filter or the list of areas changes, not each
-  // time the areas come in anew with nothing changed (that took back an area picked for the next todo).
-  if (useChanged(`${filter}|${areas.map((area) => area.id).join(",")}`)) setNewArea(areas.some((area) => area.id === filter) ? filter : "");
   const pickView = (next: View) => { setView(next); store(VIEW_KEY, next); };
-
-  // What is in the add bar now, read when an add fails: its words go back only into an empty bar.
-  const typing = useRef(title);
-  typing.current = title;
-  // The bar is cleared as the todo is sent, so the next one can be typed straight away.
-  const add = () => {
-    const sent = { title: title.trim(), due, at };
-    setTitle(""); setDue(""); setAt("");
-    void run("todo.add", { title: sent.title, ...(sent.due ? { due: sent.due } : {}), ...(sent.due && sent.at ? { at: sent.at } : {}), ...(newArea ? { area: newArea } : {}) },
-      undefined,
-      () => { if (!typing.current.trim()) { setTitle(sent.title); setDue(sent.due); setAt(sent.at); } });
-  };
-  const addArea = areas.find((area) => area.id === newArea);
+  // A todo typed in the line under the page lands here as typed, in the area being looked at, and Zirma reads it.
+  const said = useSaidLine({ line, ...talk, todos, events, today, area: areas.some((area) => area.id === filter) ? filter : undefined });
   const props: ViewProps = {
     open: open.filter(shown), suggested: suggested.filter(shown), all: todos, today, now, areas, fresh, leaving, onLeave: leave, daysOff, events,
     onOpen: setOpened, onError: setError, phone,
@@ -130,6 +115,7 @@ export function Todos({ snapshot, fresh, areas, automations, calendar, line, go 
   </>;
 
   return (
+    <SaidProvider value={said}>
     <section className="todos" data-view={current} aria-label={t("todo.label")}>
       <div className="todo-bar">
         <div className="chips" role="group" aria-label={t("todo.byArea")}>
@@ -147,16 +133,6 @@ export function Todos({ snapshot, fresh, areas, automations, calendar, line, go 
         <Sources mode={snapshot.settings?.fromCalendar ?? "allday"} words={snapshot.settings?.offWords ?? [...SAMPLE_OFF_WORDS]} skip={snapshot.settings?.skipCalendars ?? []} calendars={calendar?.sources ?? []} picking={automations?.find((automation) => automation.template === "mail_todos")} />
       </div>
 
-      <AddBar value={title} onChange={setTitle} onSubmit={add} ready={!!title.trim()} maxLength={500}
-        placeholder={t("todo.placeholder")} label={t("todo.new")} submitLabel={t("todo.add")}>
-        <PickerPill type="date" icon="day" value={due} onChange={(value) => { setDue(value); if (!value) setAt(""); }} empty={t("todo.pickDay")}
-          text={due ? dayWord(due, today) : undefined} label={t("todo.due")} />
-        {due && <PickerPill type="time" icon="hour" value={at} onChange={setAt} empty={t("todo.pickHour")} label={t("todo.at")} />}
-        <Pill icon="tag" text={addArea ? addArea.name : t("todo.pickArea")} set={!!addArea} k={addArea?.k} label={t("todo.newArea")} onClear={() => setNewArea("")}>
-          <Select cover value={newArea} onChange={setNewArea} label={t("todo.newArea")}
-            options={[{ value: "", label: t("todo.noArea") }, ...areas.map((area) => ({ value: area.id, label: area.name }))]} />
-        </Pill>
-      </AddBar>
       {error && <p className="problem small" role="alert">{error}</p>}
 
       <div className="todo-groups">
@@ -194,5 +170,6 @@ export function Todos({ snapshot, fresh, areas, automations, calendar, line, go 
       </div>
       {openedTodo && <TodoCard todo={openedTodo} today={today} all={todos} areas={areas} now={now} go={go} onClose={() => setOpened(null)} onError={setError} onSay={line && !openedTodo.source?.repeat ? () => say(openedTodo) : undefined} />}
     </section>
+    </SaidProvider>
   );
 }

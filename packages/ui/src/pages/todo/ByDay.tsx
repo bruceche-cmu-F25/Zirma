@@ -6,7 +6,7 @@ import { t } from "../../i18n/index.ts";
 import { addDays, dayWord, md, weekdayName } from "./days.ts";
 import { localTime } from "../../time.ts";
 import { byDue, byHour, dayGroups, offOn, runsOn, timedOn, type Item } from "./model.ts";
-import { Countdown, Icon, KeepDrop, Lead, Meta, type TodayHeading, type ViewProps } from "./parts.tsx";
+import { Countdown, Icon, KeepDrop, Lead, Meta, Slip, type TodayHeading, type ViewProps } from "./parts.tsx";
 
 export function ByDay({ open, suggested, all, today, now, areas, fresh, leaving, onLeave, daysOff, events, onOpen, onError, phone, todayHeading }: ViewProps & { todayHeading?: TodayHeading }) {
   const days = Array.from({ length: 14 }, (_, index) => addDays(today, index));
@@ -29,6 +29,7 @@ export function ByDay({ open, suggested, all, today, now, areas, fresh, leaving,
           <span className="todo-title"><Linked text={todo.title} /></span>
           <Meta todo={todo} today={today} all={all} areas={areas} hour={phone ? at : null}>{phone && <Countdown todo={todo} now={now} />}</Meta>
           {todo.suggested && <KeepDrop todo={todo} onError={onError} />}
+          <Slip todo={todo} today={today} onError={onError} />
         </span>
         {!phone && <span className="todo-end"><Countdown todo={todo} now={now} /></span>}
       </li>

@@ -93,6 +93,8 @@ export function TodoCard({ todo, today, all, areas, now, go, onClose, onError, o
               {todo.source?.kind === "note" && go && <> · <button type="button" className="todo-note-link" onClick={() => go("note.list", noteItem(todo.source!.ref))}>{t("todo.openNote")}</button></>}
             </p>
             <p className="quiet">{t("todo.addedOn", { date: md(addedDay(todo)) })}{age >= 1 && !todo.done ? ` · ${t("todo.daysAgo", { n: age })}` : ""}</p>
+            {/* The sentence it was typed as, kept when the title was made the thing itself (one-line.md 2.2). */}
+            {todo.said && todo.said !== todo.title && <p className="quiet">{t("todo.said", { words: todo.said })}</p>}
           </div>
         </div>
 

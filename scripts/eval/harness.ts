@@ -89,6 +89,9 @@ export interface Scenario {
   /** What the user says. A list is one conversation, said in turn. */
   say: string | string[];
   seed?: Seed;
+  /** The words were put down as a todo for today as they stand, and said to Zirma with that todo named, as the Todos
+   * page does on Enter (docs/design/one-line.md 2.2). The todo counts among those added, if it is still there after. */
+  landed?: boolean;
   /** What to answer if Zirma asks; otherwise its first option, or "你看着办". */
   answer?: string;
   /** The page it is said from, and what is open on it. A list: one for each thing said, in turn (a click's first
@@ -135,7 +138,7 @@ export const BASE_SEED: Seed = {
 
 /** A Google that only reads: the seed's calendar, as the calendar sync asks for it. Writing throws (nothing here is
  * accepted, so nothing is delivered). */
-function fakeGoogle(s: Seed): GoogleService {
+export function fakeGoogle(s: Seed): GoogleService {
   const iso = (value: string) => new Date(at(value)).toISOString();
   const items = (s.events ?? []).map((event, i) => ({
     id: `seed${i}`, status: "confirmed", summary: event.title, etag: "e1",
@@ -231,7 +234,11 @@ export async function runScenario(scenario: Scenario, options: { root: string; m
     const replies: string[] = [];
     const said = Date.now();
     for (const [turn, goal] of [scenario.say].flat().entries()) {
-      const context = Array.isArray(scenario.context) ? scenario.context[turn] : scenario.context;
+      let context = Array.isArray(scenario.context) ? scenario.context[turn] : scenario.context;
+      if (scenario.landed && turn === 0) {
+        const { todo } = withCoreContext({ actor: "user" }, () => addTodo(world, { title: goal, said: goal, due: local(new Date().toISOString()).slice(0, 10) }));
+        context = { ...(context ?? { view: "todo.list" }), selection: { id: `todo:${todo.id}`, title: goal.slice(0, 200), action: "landed" } };
+      }
       const { run } = withCoreContext({ actor: "user" }, () => submitRun(world, { requestId: `${scenario.id}-${turn}`, goal, profile: "assistant", conversationId, ...(context ? { context } : {}) }));
       conversationId = run.conversationId;
       home.kick();

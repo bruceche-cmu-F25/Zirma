@@ -187,6 +187,17 @@ export function useTalk({ state, route, view, pageKey, arrangement, frame, openT
     if (run.conversationId !== selected) go({ selected: run.conversationId });
     return run.id;
   }, [conversations, selected, go, context, goesOn]);
+  /** Words the page has put down as they stand: said with that thing named, in a turn of their own (core archives
+   * its conversation from the start). Nothing is opened or selected: the page shows what comes of it. */
+  const land = useCallback(async (words: string, picked: Picked) => {
+    if (!context) throw new Error("No page to put words down on");
+    const { run } = await api.submit(words, undefined, { ...context, selection: { ...picked, action: "landed" } });
+    return { id: run.id, conversation: run.conversationId };
+  }, [context]);
+  const showTurn = useCallback((conversation: string) => {
+    go({ selected: conversation });
+    api.updateConversation(conversation, { archived: false }).catch((error: unknown) => tell.failed(error));
+  }, [go, tell]);
   const revisePicked = useCallback(async (proposalId: string, text: string, picked: Picked) => {
     const { run } = await api.revise(proposalId, text, context ? { ...context, selection: picked } : undefined);
     if (run && run.conversationId !== selected) go({ selected: run.conversationId });
@@ -236,9 +247,9 @@ export function useTalk({ state, route, view, pageKey, arrangement, frame, openT
     requestAnimationFrame(() => { const into = fields.current.bring; (into?.bar ?? into?.composer)?.(input); });
   }, [focusLine]);
   const line = useMemo<PageLine>(() => ({
-    about: about?.key ?? null, attach, focus: focusLine, ask: askPicked, talk: talkAbout, revise: revisePicked, show, open: openConversation, scoped, leave, talks: pageTalks,
+    about: about?.key ?? null, attach, focus: focusLine, ask: askPicked, land, showTurn, talk: talkAbout, revise: revisePicked, show, open: openConversation, scoped, leave, talks: pageTalks,
     offerPages, picked, pick: setPicked, offerPut, bring, say: askAnywhere, placeAsk, holdTalks,
-  }), [about?.key, attach, focusLine, askPicked, talkAbout, revisePicked, show, openConversation, scoped, leave, pageTalks, offerPages, picked, setPicked, offerPut, bring, askAnywhere, placeAsk, holdTalks]);
+  }), [about?.key, attach, focusLine, askPicked, land, showTurn, talkAbout, revisePicked, show, openConversation, scoped, leave, pageTalks, offerPages, picked, setPicked, offerPut, bring, askAnywhere, placeAsk, holdTalks]);
   useEffect(() => desktop?.onFocusComposer(() => focus()), [focus]);
 
   const quick = useQuickTalk({

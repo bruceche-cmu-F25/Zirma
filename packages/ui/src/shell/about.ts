@@ -34,6 +34,11 @@ export interface AskPlace {
   hint?: string;
   /** Put after the field, before the bar's own buttons (a web page's eye). */
   extra?: ReactNode;
+  /** Plain words typed in the bar (nothing picked, no files), before they are said to Zirma: the page may put them
+   * down itself, as they stand (a todo, docs/design/one-line.md 2.2). It answers null for words it leaves to Zirma.
+   * Otherwise the bar is cleared at once for the next line, and the promise settles when the words are down; if it
+   * rejects, they go back into the bar with the reason. */
+  take?(words: string): Promise<void> | null;
 }
 
 /** A page that shows its conversations with Zirma itself (a goal's desk and overview, workbench.md §16.17 6, 7): a
@@ -67,6 +72,13 @@ export interface PageLine {
    * Resolves with the run's id, for the page to follow. It joins the open conversation while that is recent and at
    * rest, unless `conversation` says which: null starts a new one, an id goes on with that one. */
   ask(goal: string, picked: Picked, how?: { conversation?: string | null }): Promise<string>;
+  /** Says to Zirma words this page has already put down as they stand, as `picked` (one-line.md 2.2): Zirma makes
+   * that thing right where it is. A turn of its own, kept out of the user's chats, that the page follows; the open
+   * conversation stays the open one and no card comes up. Resolves with the run and its conversation. */
+  land(words: string, picked: Picked): Promise<{ id: string; conversation: string }>;
+  /** A turn the page was following is the card's after all: it asks the user something, or it answered in words
+   * (what was put down turned out to be a question). Its conversation becomes the open one, among the user's chats. */
+  showTurn(conversation: string): void;
   /** The turns whose answers this page shows itself (under a note's selected words): the card over the bar stays down
    * for them, unless one asks the user something or fails. `by` names the part of the page that says so, where a page
    * has several that show answers (the two sheets of a desk): each part's turns stand until that part changes them. */

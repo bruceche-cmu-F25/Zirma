@@ -75,3 +75,17 @@ test("earlier turns name the assistant as the user named it", () => {
   assert.match(composeHistory({ history })!, /\nAssistant: hello$/);
   assert.equal(composeHistory({ history: [] }), null);
 });
+
+test("words put down on the page as typed are to be made right there, not added again", () => {
+  const prompt = composePrompt({
+    today: "2026-12-18", timezone: "UTC", goal: "周六早上要去吃早茶",
+    context: { view: "todo.list", title: "待办", selection: { id: "todo:abc", title: "周六早上要去吃早茶", action: "landed" } },
+  }, "zh");
+  const lines = prompt.split("\n");
+  assert.match(lines[2], /Selected: 周六早上要去吃早茶 \(todo:abc\)\. This is context/);
+  assert.match(lines[3], /^The message below is what the user typed on that page\. It has already been put down there word for word \(its id: todo:abc\), so do not add it again:/);
+  assert.match(lines[3], /take that thing back first/);
+  assert.ok(prompt.endsWith("\n\n周六早上要去吃早茶"));
+  // Picked on the page and asked about in words: nothing of the kind is said.
+  assert.doesNotMatch(composePrompt({ today: "2026-12-18", timezone: "UTC", goal: "x", context: { view: "todo.list", selection: { id: "todo:abc" } } }), /put down there/);
+});
