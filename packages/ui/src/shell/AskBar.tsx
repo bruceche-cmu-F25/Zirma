@@ -12,14 +12,10 @@
  * change. The thing sits in the bar before the field, the words go to it, and what comes of them shows on the page
  * where the thing is, so the card stays down for that turn unless it has something the page cannot show.
  *
- * And a line that plainly says something to put down, with its day or its hour ("周五前交报告", "明天下午3点开会"),
- * is read as it is typed (shell/read.ts): what it will become shows above the bar, and Enter puts it on the todo
- * list or in the calendar at once, with a way to take it back. Nothing is asked and nothing answers. The row under
- * it still sends the same words to Zirma.
- *
- * A page may take plain words itself instead (PageLine.placeAsk `take`: the todo page puts a line down as a todo at
- * once, as typed, and Zirma makes it right after, docs/design/one-line.md 2.2). There nothing is read while typing:
- * Enter puts the words down and clears the bar for the next line.
+ * A page may take plain words itself (PageLine.placeAsk `take`: the todo page puts a line down as a todo at once, as
+ * typed, and Zirma makes it right after, docs/design/one-line.md 2.2): Enter puts the words down and clears the bar
+ * for the next line. Nothing is read here while the words are typed, on any page: the rules that read a day and an
+ * hour (shell/read.ts) only check what Zirma read, where something may be written without a tap (one-line.md 2.4).
  *
  * The bar is a row of the page, not something floating over it, so nothing on the page is ever under it. Only the
  * card, the suggestions and what was found sit over the page, and only for a while.
@@ -28,9 +24,8 @@
  * desk it is the foot of the sheet in use, workbench.md §16.17 5); it is the same bar, drawn there. A page that shows
  * its conversations itself (PageLine.holdTalks) takes the answer there, and the card stays down for it.
  */
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import type { CoreEvent, Proposal, Run, StateResponse } from "@zirma/protocol";
-import { newRequestId } from "../api.ts";
 import { useClient } from "../client.tsx";
 import { Request } from "../conversation/Request.tsx";
 import type { FigureState } from "../entity/tesseract.js";
@@ -55,11 +50,8 @@ import { defaultPick, findItems, type FindSources } from "./find.ts";
 import { Figure } from "./Figure.tsx";
 import { Icon } from "./icons.tsx";
 import { MOD } from "./Nav.tsx";
-import { readLine, type Reading } from "./read.ts";
-import { calendarTarget, dayChoices, localToday, put, PutRefused, whenText, type Put } from "./take.ts";
 import { useTalkField } from "../workspace/talkFields.ts";
 import "./ask.css";
-import { snapshotOf } from "../modules.ts";
 import { pastedWords } from "./pasted.ts";
 import { useTell } from "./Tell.tsx";
 import { failureText } from "../failure.ts";
@@ -77,8 +69,6 @@ const ONE_LINE_PX = 40;
 const FOUND = 6;
 /** A card that only confirms something done folds away by itself after this long (never under the pointer). */
 const FOLD_MS = 8000;
-/** How long "added" and its undo stay above the bar. */
-const LANDED_MS = 9000;
 
 /** A proposal the run left, decided right here; its details and "change it" are in the inbox. */
 function Decide({ proposal, onLook, onDecided }: { proposal: Proposal; onLook(): void; onDecided(said: string): void }) {
@@ -210,7 +200,6 @@ export interface AskBarProps {
 }
 
 export function AskBar({ state, selected, figure, suggestions, dock, find, page, about, onAbout, shown, onAsk, onOpen, onProposal, onEvent, onBack, hint, extra, take: takeWords }: AskBarProps) {
-  const api = useClient();
   const [draft, setDraft] = useState("");
   /** The found thing picked with the arrow keys; null while Enter does its default. */
   const [picked, setPicked] = useState<number | null>(null);
@@ -327,8 +316,6 @@ export function AskBar({ state, selected, figure, suggestions, dock, find, page,
   // On a phone the bar appears because Zirma was tapped: the cursor goes straight in.
   useEffect(() => { if (dock) field.current?.focus(); }, [dock]);
 
-  // What the line says to put down, and what each will be: a reading can be turned from a todo into an event and
-  // back, and with no calendar to write to everything is a todo.
   const attachments = useAttachments();
   // Pages brought into the next question (notes-agent.md §3.5): picked over the bar, shown there as chips.
   const pick = usePagePick();
@@ -343,91 +330,9 @@ export function AskBar({ state, selected, figure, suggestions, dock, find, page,
   const picking = pick?.editing === "bar";
   const pages = !about && (!!pick?.picked.length || picking);
   const textOnly = !about && attachments.items.length === 0;
-  const today = localToday();
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the calendar's own part of the state, not every change to it
-  const target = useMemo(() => calendarTarget(snapshotOf(state, "calendar")), [state.modules.calendar]);
-  // Where the page puts the words down itself, nothing is read here first.
-  const read = useMemo(() => (textOnly && !takeWords ? readLine(draft, today) : []), [draft, textOnly, today, takeWords]);
-  const [flips, setFlips] = useState<Record<number, Reading["kind"]>>({});
-  // A day picked from a reading's own menu stands in for the one it read (null: no day, for a todo).
-  const [days, setDays] = useState<Record<number, string | null>>({});
-  const [dayMenu, setDayMenu] = useState<number | null>(null);
-  useEffect(() => { setFlips({}); setDays({}); setDayMenu(null); }, [read.length]);
-  const reads = useMemo(() => read.map((item, n) => (n in days ? { ...item, day: days[n] } : item)), [read, days]);
-  const kindOf = (item: Reading, n: number): Reading["kind"] => (target ? flips[n] ?? item.kind : "todo");
-  const [landed, setLanded] = useState<{ text: string; page?: string; puts: Put[] } | null>(null);
   /** The page has just put the words down: the suggestions stay away until something else is typed, so what the
    * page says of it (the line at the window's foot, which is over them on a phone) is not written across them. */
   const [justPut, setJustPut] = useState(false);
-  useEffect(() => {
-    if (!landed) return;
-    let timer = 0;
-    const fold = () => { if (hovered.current) timer = window.setTimeout(fold, 2000); else setLanded(null); };
-    timer = window.setTimeout(fold, landed.puts.length ? LANDED_MS : 2500);
-    return () => window.clearTimeout(timer);
-  }, [landed]);
-  // Keep successful items and uncertain request IDs across retries of a partly saved line.
-  const retry = useRef(new Map<string, { requestId: string; saved?: Put }>());
-  useEffect(() => { if (!draft.trim()) retry.current.clear(); }, [draft]);
-  /** Puts down what was read, in order; what was put down before something failed stays, and can be taken back. */
-  const land = async () => {
-    if (!reads.length || sending) return;
-    setSending(true);
-    setError(null);
-    const puts: Put[] = [];
-    try {
-      const attempts = retry.current;
-      const occurrences = new Map<string, number>();
-      for (const [n, item] of reads.entries()) {
-        const kind = kindOf(item, n);
-        const command = JSON.stringify([kind, item.title, item.day ?? (item.start || kind === "event" ? today : null),
-          item.start, kind === "event" ? item.end : null, kind === "event" ? target : null]);
-        const occurrence = occurrences.get(command) ?? 0;
-        occurrences.set(command, occurrence + 1);
-        const key = `${occurrence}:${command}`;
-        const attempt = attempts.get(key) ?? { requestId: newRequestId() };
-        attempts.set(key, attempt);
-        if (!attempt.saved) {
-          try {
-            const saved = await put(api, item, kind, target, today, attempt.requestId);
-            attempt.saved = { ...saved, undo: async () => { await saved.undo(); attempts.delete(key); } };
-          } catch (reason) {
-            if (reason instanceof PutRefused) attempts.delete(key);
-            throw reason;
-          }
-        }
-        puts.push(attempt.saved);
-      }
-      retry.current = new Map();
-      setDraft((current) => current === draft ? "" : current);
-      setPicked(null);
-    } catch (reason) {
-      setError(reason);
-    } finally {
-      setSending(false);
-    }
-    if (!puts.length) return;
-    const text = puts.length === 1
-      ? t(puts[0].kind === "event" ? "take.did.event" : "take.did.todo", { what: whenText(reads[0], puts[0].kind, today) })
-      : t("take.did.n", { n: puts.length });
-    setCard(false);
-    setLanded({ text, page: puts.every((one) => one.page === puts[0].page) ? puts[0].page : undefined, puts });
-  };
-  const undo = () => {
-    if (!landed || sending) return;
-    const { puts } = landed;
-    setLanded(null);
-    setError(null);
-    void Promise.allSettled(puts.map((one) => one.undo())).then((results) => {
-      const failed = results.find((result) => result.status === "rejected");
-      if (failed) {
-        setError(failed.reason);
-        setLanded({ text: t("take.did.n", { n: results.filter((result) => result.status === "rejected").length }),
-          puts: puts.filter((_, index) => results[index].status === "rejected") });
-      } else setLanded({ text: t("take.undone"), puts: [] });
-    });
-  };
-
   /** `typed`: the words were written in the field, not picked from the suggestions (those are questions). */
   const send = (event?: FormEvent, text = draft, typed = true) => {
     event?.preventDefault();
@@ -476,13 +381,10 @@ export function AskBar({ state, selected, figure, suggestions, dock, find, page,
   // What the words name, listed above the bar with "ask Zirma" last, next to the field. Enter takes the row that is
   // lit: a page or a command the words name, else asking.
   const found = focused && draft.trim() && textOnly ? findItems(draft, find).slice(0, FOUND) : [];
-  // What was read is the first row and the one Enter takes; the last row says the same words to Zirma instead.
-  const take = focused && reads.length > 0 ? 1 : 0;
-  const asking = take + found.length;
-  const lit = take || found.length ? picked ?? (take ? 0 : defaultPick(found) < 0 ? asking : defaultPick(found)) : asking;
+  const asking = found.length;
+  const lit = found.length ? picked ?? (defaultPick(found) < 0 ? asking : defaultPick(found)) : asking;
   const go = (index: number) => {
-    if (take && index === 0) { void land(); return; }
-    const item = found[index - take];
+    const item = found[index];
     if (!item) { send(); return; }
     setDraft("");
     setPicked(null);
@@ -526,10 +428,10 @@ export function AskBar({ state, selected, figure, suggestions, dock, find, page,
   // Something put in the bar on a page that offers ways to start one: those (notes-agent.md §3.3b #2).
   const chips = about ? about.chips ?? [] : pick?.offer && pick.picked.length && !pick.started ? [...pick.offer.starters]
     : pick?.offer && attachments.items.length > 0 ? [...pick.offer.begin] : suggestions;
-  const offer = focused && !draft.trim() && !sending && !landed && !justPut && (about ? true : !showCard && where !== "busy") && chips.length > 0;
+  const offer = focused && !draft.trim() && !sending && !justPut && (about ? true : !showCard && where !== "busy") && chips.length > 0;
   return (
     <div className="ask" ref={root} data-dock={dock || undefined}>
-      {((showCard && !about) || offer || error || asking > 0 || landed || pages || (attachments.items.length > 0 && !about)) && (
+      {((showCard && !about) || offer || error || asking > 0 || pages || (attachments.items.length > 0 && !about)) && (
         <div className="ask-over">
           {pages && <div className="ask-pick"><PagePicker where="bar" onDone={() => field.current?.focus()} /><PageChips /></div>}
           {!about && attachments.items.length > 0 && <div className="ask-files"><AttachChips attachments={attachments} /></div>}
@@ -544,48 +446,9 @@ export function AskBar({ state, selected, figure, suggestions, dock, find, page,
               {chips.map((text) => <button type="button" key={text} className="suggestion" onMouseDown={(event) => event.preventDefault()} onClick={() => send(undefined, text, false)}>{text}</button>)}
             </div>
           )}
-          {landed && (
-            <p className="ask-landed" role="status" onPointerEnter={() => { hovered.current = true; }} onPointerLeave={() => { hovered.current = false; }}>
-              <span>{landed.text}</span>
-              {landed.page && landed.page !== page && <button type="button" onClick={() => { find.onPage(landed.page!); setLanded(null); }}>{t("take.show")}</button>}
-              {landed.puts.length > 0 && <button type="button" onClick={undo}>{t("take.undo")}</button>}
-            </p>
-          )}
           {asking > 0 && (
             <ul className="ask-found" id="ask-found" role="listbox" aria-label={t("pal.label")}>
-              {take > 0 && (
-                <li>
-                  {/* Not a button: each reading has one of its own, to turn it into the other kind. */}
-                  <div className="ask-take" id="ask-found-0" role="option" aria-selected={lit === 0} aria-label={t("take.label")} onMouseDown={(event) => event.preventDefault()} onMouseMove={() => setPicked(0)} onClick={() => go(0)}>
-                    <ol>
-                      {reads.map((item, n) => {
-                        const kind = kindOf(item, n), other = kind === "event" ? "todo" : "event";
-                        return (
-                          <li key={n}>
-                            <button type="button" className="take-kind" data-k={kind === "event" ? "now" : "blue"} disabled={!target} title={target ? t("take.flip", { kind: t(`take.${other}`) }) : undefined}
-                              onClick={(event) => { event.stopPropagation(); setFlips((now) => ({ ...now, [n]: other })); }}>
-                              {t(`take.${kind}`)}{target && <i aria-hidden="true">⇄</i>}
-                            </button>
-                            <button type="button" className="take-when" aria-expanded={dayMenu === n} title={t("take.day")} onClick={(event) => { event.stopPropagation(); setDayMenu(dayMenu === n ? null : n); }}>{whenText(item, kind, today)}</button>
-                            <span className="take-title">{item.title}</span>
-                            {dayMenu === n && (
-                              <span className="take-days" role="group" aria-label={t("take.day")}>
-                                {[...dayChoices(today), ...(kind === "todo" && !item.start ? [{ day: null, label: t("todo.noDate") }] : [])].map((choice) => (
-                                  <button type="button" key={choice.label} className="suggestion" aria-pressed={(item.day ?? (kind === "event" ? today : null)) === choice.day}
-                                    onClick={(event) => { event.stopPropagation(); setDays((now) => ({ ...now, [n]: choice.day })); setDayMenu(null); }}>{choice.label}</button>
-                                ))}
-                              </span>
-                            )}
-                          </li>
-                        );
-                      })}
-                    </ol>
-                    <kbd>{lit === 0 ? "↵" : ""}</kbd>
-                  </div>
-                </li>
-              )}
-              {[...found, { id: "ask", label: t("pal.ask", { text: draft.trim() }), icon: "chat" as const, hint: undefined, unread: false }].map((item, at) => {
-                const n = at + take;
+              {[...found, { id: "ask", label: t("pal.ask", { text: draft.trim() }), icon: "chat" as const, hint: undefined, unread: false }].map((item, n) => {
                 return (
                   <li key={item.id}>
                     <button type="button" id={`ask-found-${n}`} role="option" aria-selected={n === lit} onMouseDown={(event) => event.preventDefault()} onMouseMove={() => setPicked(n)} onClick={() => go(n)}>

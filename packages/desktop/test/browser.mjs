@@ -60,11 +60,12 @@ export function throwawayWorld(t, name) {
   return {
     dataDir,
     onEnd(end) { ends.push(end); },
-    /** Open the home node with these modules. An engine call fails the test unless `engine` answers it. `base` is its
+    /** Open the home node with these modules. An engine call fails the test unless `engine` answers it. `services`: the
+     * outside services the node has (a stand-in Google), none unless given. `base` is its
      * address; `op` runs an operation as the page would and returns its result, failing the test if there is none or
      * it is an error; `server` may be closed mid-test, as a home node that went away. */
-    async serve({ modules, engine = { submit: async () => assert.fail("Unexpected engine call") } }) {
-      home = openHome({ dataDir, modules, engine });
+    async serve({ modules, engine = { submit: async () => assert.fail("Unexpected engine call") }, services }) {
+      home = openHome({ dataDir, modules, engine, ...(services ? { services } : {}) });
       server = createHttpServer(home, { port: 0, uiDir });
       await new Promise((resolve, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolve));
       const base = `http://127.0.0.1:${server.address().port}`;
