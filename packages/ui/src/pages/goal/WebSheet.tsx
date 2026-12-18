@@ -8,28 +8,26 @@
  * is shown, and the desk keeps where the page was browsed to (onDesk.ts `browsed`). Zirma reads the page only for a
  * site the user let it read on this desk: the eye in the bar at its foot says so (WebEye.tsx), and the goal's file
  * keeps it (`reads:`). */
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { desktop, type BrowserPaneState } from "../../desktop.ts";
 import { t } from "../../i18n/index.ts";
 import { useBrowserPlace } from "../../shell/browserPlace.ts";
 import { Icon } from "../../shell/icons.tsx";
 import { hostOf } from "../note/widgets/where.ts";
+import { sheetFrame, type SheetPlace } from "./sheetFrame.ts";
 
 /** The same address however it was written (a slash at the end of a site, the case of its host). */
 const sameUrl = (a: string, b: string) => { try { return new URL(a).href === new URL(b).href; } catch { return a === b; } };
 
-export function WebSheet({ url, title, at, two, active, hidden, foot, onUse, onBrowsed, start, end }: {
+export function WebSheet({ url, title, sheet, foot, onBrowsed, start, end }: {
   /** Where the page is now: where it was browsed to, else where it was taken out. */
   url: string;
   /** Its title as last seen, or the name it was taken out with. */
   title: string;
-  /** Which side it stands on: 0 the left, or alone; 1 the right. */
-  at: number; two: boolean; active: boolean;
-  /** Out of sight while the other one has the whole middle (「专注」): still there, and the browser pane steps aside. */
-  hidden?: boolean;
+  /** Where it stands on the Desk. Out of sight (「专注」 on the other one), the browser pane steps aside. */
+  sheet: SheetPlace;
   /** In use: where the ask bar goes, at its foot. */
   foot?: (place: HTMLDivElement | null) => void;
-  onUse(): void;
   onBrowsed(url: string, title: string): void;
   /** The desk's own buttons in this bar (Desk.tsx): before the rest where it stands at the left, after the rest where
    * it stands at the right. */
@@ -90,8 +88,7 @@ export function WebSheet({ url, title, at, two, active, hidden, foot, onUse, onB
   const open = state?.url || url;
 
   return (
-    <div className="dk-sheet dk-web" data-use={active || undefined} data-side={two ? (at ? "right" : "left") : undefined} data-hidden={hidden || undefined} style={{ order: at * 2 } as CSSProperties}
-      onPointerDownCapture={onUse} onFocusCapture={onUse}>
+    <div className="dk-sheet dk-web" {...sheetFrame(sheet)}>
       <div className="dk-web-bar">
         {start}
         {bridge

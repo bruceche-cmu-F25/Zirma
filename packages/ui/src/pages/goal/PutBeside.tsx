@@ -8,8 +8,9 @@ import type { NotePage } from "@zirma/module-notes/types";
 import { parseLinkPaste } from "@zirma/module-links/url";
 import { t } from "../../i18n/index.ts";
 import { Icon } from "../../shell/icons.tsx";
-import { PageGlyph } from "../note/pageIcons.tsx";
-import { fileIcon, SiteIcon, type HomeLink, type HomeTalk } from "./Home.tsx";
+import type { HomeLink, HomeTalk } from "./Home.tsx";
+import { PageMark, SiteIcon } from "./names.tsx";
+import { talkThing } from "./onDesk.ts";
 
 /** What the chooser lists and what a press does: the Desk's way to put each kind beside. */
 export interface Room {
@@ -39,13 +40,14 @@ export function PutBeside({ room, out, onClose }: {
   const links = room.links.filter((one) => has(one.name) || has(one.url)).slice(0, words ? undefined : SHOWN.links);
   const talks = room.talks.filter((one) => has(one.title)).slice(0, words ? undefined : SHOWN.talks);
   const put = (go: () => void) => { go(); onClose(); };
-  /** Enter: a pasted address opens beside; otherwise the first thing found. */
+  /** Enter: a pasted address opens beside; otherwise the first thing found that is not out already. */
   const first = () => {
     const paste = parseLinkPaste(find);
     if (paste) return put(() => room.link(paste.url));
-    if (pages[0]) return put(() => room.page(pages[0].id));
-    if (links[0]) return put(() => room.link(links[0].url));
-    if (talks[0]) put(() => room.talk(talks[0].id));
+    const page = pages.find((one) => !out(one.id)), link = links.find((one) => !out(one.url)), talk = talks.find((one) => !out(talkThing(one.id)));
+    if (page) return put(() => room.page(page.id));
+    if (link) return put(() => room.link(link.url));
+    if (talk) put(() => room.talk(talk.id));
   };
   const on = (thing: string) => out(thing) && <small className="dk-pick-on">{t("desk.pick.on")}</small>;
   return (
@@ -64,7 +66,7 @@ export function PutBeside({ room, out, onClose }: {
           <div className="dk-pick-label">{t("desk.notes")}</div>
           {pages.map((one) => (
             <button key={one.id} type="button" className="dk-pick-row" onClick={() => put(() => room.page(one.id))}>
-              {fileIcon(one) ? <Icon name={fileIcon(one)!} /> : <span className="dk-pick-own"><PageGlyph name={one.icon} size={16} /></span>}
+              <PageMark page={one} className="dk-pick-ic" />
               <span className="dk-pick-name">{one.title}</span>{on(one.id)}
             </button>
           ))}
@@ -82,7 +84,7 @@ export function PutBeside({ room, out, onClose }: {
           <div className="dk-pick-label">{t("desk.talks")}</div>
           {talks.map((one) => (
             <button key={one.id} type="button" className="dk-pick-row" onClick={() => put(() => room.talk(one.id))}>
-              <Icon name="chat" /><span className="dk-pick-name">{one.title}</span>
+              <Icon name="chat" /><span className="dk-pick-name">{one.title}</span>{on(talkThing(one.id))}
             </button>
           ))}
         </>}

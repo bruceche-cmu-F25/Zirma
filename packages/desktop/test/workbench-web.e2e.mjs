@@ -35,7 +35,8 @@ const BROWSED = "https://problems.example.com/p/146";
 function standIn() {
   const listeners = new Set();
   let state = { open: false, url: "", title: "", loading: false, canGoBack: false, canGoForward: false };
-  const pane = { calls: [], bounds: null, shown: false };
+  // `going`: pages it was sent to and has not yet said it got to.
+  const pane = { calls: [], bounds: null, shown: false, going: 0 };
   window.__pane = pane;
   const say = () => { for (const listener of listeners) listener({ ...state }); };
   const titleOf = (url) => `Page at ${new URL(url).pathname}`;
@@ -51,7 +52,8 @@ function standIn() {
       go(url) {
         pane.calls.push(["go", url]);
         state = { ...state, loading: true }; say();
-        setTimeout(() => { state = { ...state, url: new URL(url).href, title: titleOf(url), loading: false, canGoBack: true }; say(); }, window.__paneTakes ?? 30);
+        pane.going++;
+        setTimeout(() => { state = { ...state, url: new URL(url).href, title: titleOf(url), loading: false, canGoBack: true }; say(); pane.going--; }, window.__paneTakes ?? 30);
       },
       back() { pane.calls.push(["back"]); }, forward() { pane.calls.push(["forward"]); }, reload() { pane.calls.push(["reload"]); },
       onState(listener) { listeners.add(listener); return () => listeners.delete(listener); },
@@ -289,7 +291,8 @@ for (const locale of ["zh", "en"]) {
     const lastGo = async () => (await desk.pane()).calls.filter(([what]) => what === "go").at(-1)?.[1];
     await desk.until(async () => (await lastGo()) === BROWSED, "the first one is back where it was browsed to");
     await desk.until(async () => (await page.evaluate(() => window.__pane.calls.length)) && (await page.locator(".dk-web-at input").inputValue()) === BROWSED, "and the bar says so");
-    await page.waitForTimeout(900);
+    await desk.until(async () => !(await desk.pane()).going, "the pane has had its say of every page it was sent to");
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
     assert.equal(await page.locator(".dk-web-at input").inputValue(), BROWSED, "still there once the pane has had its say");
     await page.evaluate(() => { window.__paneTakes = 30; });
 

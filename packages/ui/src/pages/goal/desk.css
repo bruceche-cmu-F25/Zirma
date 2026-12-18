@@ -140,7 +140,6 @@
 .dk-talk-keep svg { flex: none; width: 14px; height: 14px; }
 @media (hover: hover) { .dk-talk-keep:hover { background: var(--alf-soft); } }
 .dk-talk > .conversation { flex: 1; min-height: 0; background: none; }
-.dk-side-row[data-talk] .nt-node-main > svg { color: var(--alf); }
 @container page (max-width: 420px) { .dk-talk-keep { width: 28px; padding: 0; justify-content: center; } .dk-talk-keep > span { display: none; } }
 
 /* ── Giving way ── */
@@ -183,8 +182,8 @@
 .dk-pick-list { flex: 1; min-height: 0; overflow-y: auto; padding: 6px 8px 16px; }
 .dk-pick-label { padding: 12px 8px 4px; color: var(--muted); font-size: .75rem; font-weight: 500; }
 .dk-pick-row { width: 100%; height: 36px; display: flex; align-items: center; gap: 10px; padding: 0 8px; border-radius: 9px; color: var(--copy); font-size: .875rem; text-align: left; }
-.dk-pick-row > svg, .dk-pick-own, .dk-pick-site { flex: none; width: 16px; height: 16px; display: grid; place-items: center; color: var(--muted); }
-.dk-pick-row > svg { stroke-width: 1.6; }
+.dk-pick-row > svg, .dk-pick-ic, .dk-pick-site { flex: none; width: 16px; height: 16px; display: grid; place-items: center; color: var(--muted); }
+.dk-pick-row > svg, .dk-pick-ic:not([data-own]) svg { width: 16px; height: 16px; stroke-width: 1.6; }
 .dk-pick-site .hm-fav { width: 16px; height: 16px; border-radius: 4px; }
 .dk-pick-site svg { width: 16px; height: 16px; }
 .dk-pick-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

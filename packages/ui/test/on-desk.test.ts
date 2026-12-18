@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  arrived, asked, back, besideOf, browsed, EMPTY, forgot, focused, forward, fromHome, goesOnAt, intoUse, inUse, keepDesk, keptAs, keptBeside, keptInUse, keptTalkAbout, KEPT_MAX, laidOut, movedTo,
+  arrived, asked, back, besideOf, browsed, EMPTY, forgot, focused, forward, fromHome, goesOnAt, intoUse, inUse, keepDesk, keptAs, keptBeside, keptInUse, keptTalkAbout, KEPT_MAX, laidOut, movedTo, nextTo,
   putAway, readDesk, remembered, restored, setAside, stillThere, talkOn, toBeside, toMain, swapped, turnTo, using, usingSheet, webAt, type OnDesk,
 } from "../src/pages/goal/onDesk.ts";
 
@@ -116,6 +116,10 @@ test("a question under a page comes beside, in use; another under it goes on wit
   assert.deepEqual([shows(putAway(onPage)), putAway(onPage).flip], [["题解", "计划", "main"], true]);
   // With nothing beside before, putting the conversation away leaves the main alone.
   assert.deepEqual(shows(putAway(asked(toMain(EMPTY, "计划"), "c3"))), ["计划", null, "main"]);
+  // Changed to another conversation from the talk's head, 「收起」 still gives back what the first one borrowed.
+  const changed = toBeside(asked(toBeside(toMain(EMPTY, "计划"), "题解"), "c5"), "talk:c6", true);
+  assert.deepEqual([shows(changed), changed.talk?.back], [["计划", "talk:c6", "beside"], "题解"]);
+  assert.deepEqual(shows(putAway(changed)), ["计划", "题解", "main"]);
 });
 
 test("a conversation from the side comes beside, in use; the desk's own keeps what it was asked about, of another nothing is said", () => {
@@ -171,6 +175,22 @@ test("a page picked in the side takes the place of the one in use, and the other
   assert.deepEqual([shows(picked), shows(putAway(picked))], [["面经", "talk:c6", "main"], ["面经", "笔记", "main"]]);
 });
 
+test("「放在旁边」 puts a page beside the one in use, which stays in use; the other gives way", () => {
+  const pair = toBeside(toMain(EMPTY, "计划"), "题解");
+  // The main in use: the page takes the place beside it.
+  assert.deepEqual(shows(nextTo(pair, "面经")), ["计划", "面经", "main"]);
+  // The page beside in use: it stays, and the main gives way.
+  const writing = using(pair, "beside");
+  const put = nextTo(writing, "面经");
+  assert.deepEqual(shows(put), ["面经", "题解", "beside"]);
+  assert.equal(put.beside!.key, writing.beside!.key);
+  // A web page alone in use: the page comes beside it as the main, and the web page stays in use.
+  assert.deepEqual(shows(nextTo(toBeside(EMPTY, WEB, true), "计划")), ["计划", WEB, "beside"]);
+  // Already out, or an empty desk: as before.
+  assert.equal(nextTo(pair, "题解"), pair);
+  assert.deepEqual(shows(nextTo(EMPTY, "计划")), ["计划", null, "main"]);
+});
+
 test("a sheet going on to another page keeps its key; to the page the other shows, that one is only brought into use", () => {
   const desk = toBeside(toMain(EMPTY, "计划"), "题解");
   const turned = turnTo(desk, desk.beside!.key, "面经");
@@ -211,6 +231,12 @@ test("‹ › go back through what the middle showed and forward again; a new vi
   assert.equal(remembered(desk, one), one);
   const other = steps(one, (d) => toMain(d, "面经"));
   assert.deepEqual([other.ahead.length, other.past.length], [0, 3]);
+  // A page renamed since is followed back under its new name; one deleted since is no view to go back to.
+  const seen = steps(EMPTY, (d) => toMain(d, "f/a"), (d) => toMain(d, "f/b"));
+  assert.deepEqual(shows(back(movedTo(seen, "f/a", "f/a2"))), ["f/a2", null, "main"]);
+  const deleted = stillThere(seen, (page) => page !== "f/a");
+  assert.deepEqual(shows(back(deleted)), [null, null, "main"]);
+  assert.ok(!back(deleted).ahead.concat(back(deleted).past).some((view) => view.main === "f/a" || view.beside === "f/a"));
 });
 
 test("the side's 「链接」 and 「对话」 are what was opened here, newest first, at most a few; a web page keeps where it was browsed to while listed", () => {

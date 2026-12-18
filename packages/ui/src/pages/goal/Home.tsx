@@ -20,15 +20,12 @@
  *
  * Nothing here is asked of a model: the notes, the cover's links and pins and the conversations already hold it all. */
 import { useEffect, useRef, useState, type DragEvent, type FormEvent, type ReactNode } from "react";
-import type { IconName } from "../../shell/icons.tsx";
-import { linkFile } from "./BenchLinks.tsx";
 import type { GoalSummary } from "@zirma/module-goals/types";
 import type { NotePage } from "@zirma/module-notes/types";
 import { t, type Key } from "../../i18n/index.ts";
 import { Icon } from "../../shell/icons.tsx";
 import { dayOf } from "../note/notesModel.ts";
-import { PageGlyph } from "../note/pageIcons.tsx";
-import type { OnDesk } from "./onDesk.ts";
+import { fileIcon, PageMark, SiteIcon } from "./names.tsx";
 import "./home.css";
 
 /** How many of each block show before 「全部」. */
@@ -43,14 +40,14 @@ export interface HomeTalk { id: string; title: string; at: number }
 /** The two blocks whose things can be pinned. */
 export type PinBlock = "notes" | "links";
 
-export function Home({ thing, line, problem, desk, status, lead, notes, links, talks, pinned, onPin, onPinOrder, onPage, onBeside, onLink, onTalk, onNewPage, onFiles, onAddLink, onNewTalk }: {
+export function Home({ thing, line, problem, out, status, lead, notes, links, talks, pinned, onPin, onPinOrder, onPage, onBeside, onLink, onTalk, onNewPage, onFiles, onAddLink, onNewTalk }: {
   thing: GoalSummary;
   /** What the thing is for: the user's sentence; empty while they have not written one. */
   line: string;
   /** Under the name: that the thing itself could not be read, with the way to try again; null while it could. */
   problem: ReactNode;
-  /** What is out on the Desk, as this device keeps it. */
-  desk: OnDesk;
+  /** Whether a page is out on the Desk already, as this device keeps it: it has no 「放在旁边」. */
+  out(thing: string): boolean;
   /** What a talk about several pages is doing (the side's `status`), said over the page. */
   status: ReactNode;
   /** Before the name: the folder's, the way to the side, while the side is folded away. */
@@ -125,13 +122,13 @@ export function Home({ thing, line, problem, desk, status, lead, notes, links, t
                 return (
                   <li key={one.id} className="hm-item" data-pin={pin || undefined} data-cut={pin && at === pinnedNotes - 1 && noteList.length > pinnedNotes || undefined} {...(pin ? noteDrag.handlers(one.id) : {})}>
                     <button type="button" className="hm-row" onClick={() => onPage(one.id)}>
-                      {fileIcon(one) ? <span className="hm-ic"><Icon name={fileIcon(one)!} /></span> : <span className="hm-ic" data-own=""><PageGlyph name={one.icon} size={16} /></span>}
+                      <PageMark page={one} className="hm-ic" />
                       <span className="hm-text"><span className="hm-name">{one.title}</span>{subOf(one) && <span className="hm-sub">{subOf(one)}</span>}</span>
                       {pin ? <span className="hm-pinned" role="img" aria-label={t("home.pinned")}><Icon name="pin" /></span> : <When at={one.mtime} />}
                     </button>
                     <span className="hm-acts">
                       <PinButton pin={pin} onPin={() => onPin("notes", one.id, !pin)} />
-                      {onBeside && !onDesk(desk, one.id) && <button type="button" className="hm-beside" onClick={() => onBeside(one.id)} aria-label={t("desk.beside")} title={t("desk.beside")}><Icon name="panel" /></button>}
+                      {onBeside && !out(one.id) && <button type="button" className="hm-beside" onClick={() => onBeside(one.id)} aria-label={t("desk.beside")} title={t("desk.beside")}><Icon name="panel" /></button>}
                     </span>
                   </li>
                 );
@@ -176,9 +173,6 @@ export function Home({ thing, line, problem, desk, status, lead, notes, links, t
   );
 }
 
-/** The page is out on the Desk already. */
-const onDesk = (desk: OnDesk, page: string) => desk.main?.page === page || desk.beside?.page === page;
-
 /** A block: its name, a + by it (and what else adds there: `more`), its count, 「全部」 while there are more than show, then what
  * it holds. */
 function Section({ block, name, count, all, onAll, onAdd, add, more, children }: {
@@ -203,21 +197,6 @@ function Empty({ none, verb, onAdd, more }: { none: Key; verb: Key; onAdd: (() =
   return <p className="hm-empty">{t(none)}{onAdd && <button type="button" onClick={onAdd}><Icon name="plus" />{t(verb)}</button>}{more}</p>;
 }
 
-/** A link's site, by the icon Links keeps for it; a globe until it has drawn, and for good when there is none or it will
- * not draw. */
-export function SiteIcon({ icon }: { icon: string | undefined }) {
-  const [drawn, setDrawn] = useState(false);
-  return (
-    <>
-      {!drawn && <Icon name="globe" />}
-      {icon && <img className="hm-fav" src={linkFile(icon)} alt="" draggable={false} hidden={!drawn} onLoad={() => setDrawn(true)} />}
-    </>
-  );
-}
-
-/** A page that is a file put in (its words are only the file's name, as a dropped file's page is), by the file's
- * icon; null for a page of words. */
-const MATERIAL: Record<string, IconName> = { pdf: "page", image: "image", video: "video", audio: "mic" };
 /** What a row says under a page's title: a file's kind (PDF, PNG, …), or a page's first words when they are not its
  * title over again. */
 function subOf(page: NotePage): string {
@@ -225,11 +204,6 @@ function subOf(page: NotePage): string {
   if (fileIcon(page)) return first.slice(first.lastIndexOf(".") + 1).toUpperCase();
   return first === page.title.trim() ? "" : first;
 }
-export function fileIcon(page: NotePage): IconName | null {
-  if (!/^[^\n/\\]{1,200}\.(?!md$|markdown$)[a-z0-9]{1,8}$/i.test(page.first.trim())) return null;
-  return MATERIAL[page.materials?.[0] ?? ""] ?? "clip";
-}
-
 function When({ at }: { at: number }) {
   if (!Number.isFinite(at) || at <= 0) return null;
   const when = dayOf(at);

@@ -1,9 +1,9 @@
 /** A long-term thing's Desk (docs/design/desk.md v0.3 §6, §14): where the work is done. One page, or two side by side
- * across a hairline, the one in use a shade lighter with the ask bar at its foot; each in its own editor or pane with
- * its own head (a page's title, a web page's address, a conversation's name). Above them, only while there is
- * something to do with the two, a quiet strip: at its right 「对调」, 「专注」 and 「收起」; at its left, while only one
- * of the two shows (「专注」, or a desk too narrow for both), the names of both, to turn to the other. With the
- * folder's side folded away, the strip starts with the folder's name, the way to its pages.
+ * across a hairline, the one in use with the ask bar at its foot; each in its own editor or pane with its own head (a
+ * page's title, a web page's address, a conversation's name). The desk has no row of its own over them: its buttons
+ * stand in those heads, 「对调」, 「专注」 and 「收起」 at the right of the page at the right; at the left of the page at the
+ * left, while only one of the two shows (「专注」, or a desk too narrow for both), the names of both, to turn to the
+ * other, and with the folder's side folded away, the folder's name first, the way to its pages.
  *
  * What is out is onDesk.ts's to say; this draws it and hands every change back (`apply`). A question asked under a
  * page borrows the place beside it (TalkSheet.tsx), and 「收起」 gives back what stood there. A web page is the Mac
@@ -18,22 +18,26 @@ import type { GoalSummary } from "@zirma/module-goals/types";
 import type { NotePage, NotesSnapshot } from "@zirma/module-notes/types";
 import { t, type Key } from "../../i18n/index.ts";
 import { Icon } from "../../shell/icons.tsx";
-import { DRAG_PAGE } from "../../shell/pagePick.ts";
+import { DRAG_SHEET } from "../../shell/pagePick.ts";
 import { dragHandle } from "../../shell/layout.ts";
 import type { ThingPlace } from "../../modules.ts";
 import { Notes, type NotesPart, type NotesShared } from "../note/Notes.tsx";
 import { ThingGlyph } from "./names.tsx";
 import {
-  browsed, focused, halfOf as halfFor, intoUse, inUse, isPage, isWeb, putAway, setAside, swapped, talkOf, talkThing, toBeside, turnTo, using, usingSheet, webAt, type Half, type OnDesk, type Sheet,
+  browsed, focused, halfOf as halfFor, intoUse, inUse, isPage, isWeb, putAway, setAside, sidesOf, swapped, talkOf, toBeside, turnTo, using, usingSheet, webAt, type Half, type OnDesk, type Sheet,
 } from "./onDesk.ts";
 import { PutBeside, type Room } from "./PutBeside.tsx";
 import { TalkSheet, type DeskTalk, type KeepTalk } from "./TalkSheet.tsx";
 import { WebSheet } from "./WebSheet.tsx";
+import { sheetFrame, type SheetPlace } from "./sheetFrame.ts";
 import { keepShare, readShare, settle as settleShare, shareFor, STEP } from "./split.ts";
 import "./desk.css";
 
-/** Under this width the desk shows one of two at a time, the one in use (desk.css `@container desk`). */
+/** Under this width the desk shows one of two at a time, the one in use (desk.css `@container desk`, which writes it
+ * as 819.98px: a container query cannot read this). */
 export const ONE_UNDER = 820;
+/** The room left between a sheet's place to drop a page and the ask bar at its foot. */
+const ASK_GAP = 6;
 
 export type Change = (desk: OnDesk) => OnDesk;
 export type Words = string | { heading: string };
@@ -49,7 +53,7 @@ export const bare = (item: string) => { const hash = item.indexOf("#"); return h
  * empty desk; where it is, measured from the middle. */
 interface Drop { to: number | "beside" | "all"; label: Key; left: number; top: number; width: number; height: number }
 
-export function Desk({ thing, desk, named, where, notes, covers, hiddenPages, shared, flash, width, sized, lead, status, titles, titleOf, talkName, talk, line, keepOf, othersThan, foot, apply, go, beside, holds, forNotes, room }: {
+export function Desk({ thing, desk, named, where, notes, covers, hiddenPages, shared, flash, width, sized, lead, status, titles, titleOf, talkName, talk, line, keepOf, othersThan, foot, apply, moved, go, beside, holds, forNotes, room }: {
   thing: GoalSummary;
   desk: OnDesk;
   /** What the address names, and the address itself: a page in use may be shown at a to-do on it. */
@@ -72,6 +76,8 @@ export function Desk({ thing, desk, named, where, notes, covers, hiddenPages, sh
   /** Where the ask bar goes: the foot of the one in use. */
   foot(place: HTMLDivElement | null): void;
   apply(change: Change, show?: boolean, step?: boolean): void;
+  /** A page moved or renamed inside a sheet: what is out follows it (onDesk.ts `movedTo`). */
+  moved(from: string, to: string): void;
   go(page: string, item?: string): void;
   beside(page: string, words?: Words): void;
   holds: Map<number, () => Promise<void>>;
@@ -83,15 +89,13 @@ export function Desk({ thing, desk, named, where, notes, covers, hiddenPages, sh
   const narrow = width < ONE_UNDER;
   const two = both && !desk.alone;
   const used = inUse(desk);
-  // Which stands at the left: the main, unless the two were swapped.
-  const left = desk.flip ? desk.beside : desk.main, right = desk.flip ? desk.main : desk.beside;
+  const [left, right] = sidesOf(desk);
   const kind = (one: Sheet | null) => (one && isWeb(one.page) ? "web" : "page");
   const given = shareFor(kind(left), kind(right));
   const [share, setShare] = useState<number | null>(() => readShare(thing.id));
   const [dragged, setDragged] = useState<number | null>(null);
   const split = dragged ?? share ?? given;
-  // Each sheet stays where it is in the document whichever side it stands on (its side is its `order`, 0 or 2, the
-  // seam's 1 between): changing sides moves nothing, so no page loses its place or its cursor.
+  // Each sheet stays where it is in the document whichever side it stands on (sheetFrame.ts).
   const inOrder = useMemo(() => [desk.main, desk.beside].filter((one): one is Sheet => !!one).sort((a, b) => a.key - b.key), [desk.main, desk.beside]);
   const halfOf = (one: Sheet): Half => (one === desk.main ? "main" : "beside");
 
@@ -106,15 +110,16 @@ export function Desk({ thing, desk, named, where, notes, covers, hiddenPages, sh
       ))}
     </div>
   );
-  // 「放在旁边」 from the Desk itself: the chooser open (in the place beside, or over the page in a narrow desk).
-  const [picking, setPicking] = useState(false);
+  // 「放在旁边」 from the Desk itself: the chooser open (in the place beside, or over the page in a narrow desk), only
+  // while one thing is out.
   const lone = inOrder.length === 1 ? inOrder[0] : null;
+  const [picking, setPicking] = useState(false);
+  if (picking && !lone) setPicking(false);
   // The place beside a lone page of the notes, where there is room for two (a web page alone has the whole middle).
   const roomAt = lone && !narrow && isPage(lone.page) ? (lone === left ? 2 : 0) : null;
   const putWord = lone && narrow && (
     <button type="button" className="dk-off" onClick={() => setPicking(true)} aria-expanded={picking}><Icon name="plus" /><span>{t("desk.beside")}</span></button>
   );
-  useEffect(() => { if (!lone) setPicking(false); }, [lone]);
   const onDeskNow = (thing: string) => halfFor(desk, thing) !== null;
 
   // A page dragged from the folder's side: while it is held, where it can go is drawn over the middle.
@@ -129,21 +134,21 @@ export function Desk({ thing, desk, named, where, notes, covers, hiddenPages, sh
     for (const element of mid.current!.querySelectorAll<HTMLElement>(":scope > .dk-sheet:not([data-hidden])")) {
       const rect = element.getBoundingClientRect();
       if (!rect.width) continue; // the other of two, in a desk too narrow for both
-      const sheet = Number(element.style.order) ? right ?? left : left ?? right;
+      const sheet = inOrder.find((one) => one.key === Number(element.dataset.key));
       if (!sheet) continue;
       // The ask bar at its foot still takes a page into a question.
       const ask = element.querySelector<HTMLElement>(".dk-ask");
-      const bottom = ask?.offsetHeight ? ask.getBoundingClientRect().top - 6 : rect.bottom;
+      const bottom = ask?.offsetHeight ? ask.getBoundingClientRect().top - ASK_GAP : rect.bottom;
       out.push({ to: sheet.key, label: "desk.drop.here", ...at(rect, bottom) });
     }
     const place = mid.current!.querySelector<HTMLElement>(":scope > .dk-room");
-    if (place) out.push({ to: "beside", label: "desk.beside", ...at(place.getBoundingClientRect()) });
+    if (place) out.push({ to: "beside", label: place.dataset.left === undefined ? "desk.drop.right" : "desk.drop.left", ...at(place.getBoundingClientRect()) });
     if (!out.length) out.push({ to: "all", label: "desk.drop.put", ...at(box) });
     return out;
   };
   useEffect(() => {
     const held = (event: DragEvent) => {
-      if (!mid.current || !event.dataTransfer?.types.includes(DRAG_PAGE)) return;
+      if (!mid.current || !event.dataTransfer?.types.includes(DRAG_SHEET)) return;
       setDrops((was) => was ?? measure.current());
     };
     const done = () => { setDrops(null); setHot(null); };
@@ -153,8 +158,7 @@ export function Desk({ thing, desk, named, where, notes, covers, hiddenPages, sh
     return () => { document.removeEventListener("dragenter", held); document.removeEventListener("dragend", done); window.removeEventListener("drop", done); };
   }, []);
   const letGo = (to: Drop["to"], page: string) => {
-    const known = titles.get(page);
-    if (!known || known.file === false || covers.has(page)) return;
+    if (!page) return;
     setPicking(false);
     if (to === "all") apply((was) => intoUse(was, page), true);
     else if (to === "beside") apply((was) => toBeside(was, page, true), true);
@@ -197,11 +201,11 @@ export function Desk({ thing, desk, named, where, notes, covers, hiddenPages, sh
               const shows = apart || !both || active;
               const start = shows && (!apart || at === 0) ? (lead || names || putWord ? <>{lead}{names}{putWord}</> : null) : null;
               const end = shows && (!apart || at === 1) ? tools || null : null;
-              const onUse = () => apply((was) => usingSheet(was, one.key));
+              const place: SheetPlace = { key: one.key, at, two, active, hidden, onUse: () => apply((was) => usingSheet(was, one.key)) };
               if (isWeb(one.page)) {
                 const thingUrl = one.page;
                 return (
-                  <WebSheet key={one.key} url={webAt(desk, thingUrl)} title={desk.web?.[thingUrl]?.title ?? ""} at={at} two={two} active={active} hidden={hidden} foot={active ? foot : undefined} onUse={onUse} start={start} end={end}
+                  <WebSheet key={one.key} url={webAt(desk, thingUrl)} title={desk.web?.[thingUrl]?.title ?? ""} sheet={place} foot={active ? foot : undefined} start={start} end={end}
                     onBrowsed={(url, title) => apply((was) => browsed(was, thingUrl, url, title), false, false)} />
                 );
               }
@@ -211,14 +215,14 @@ export function Desk({ thing, desk, named, where, notes, covers, hiddenPages, sh
                 return (
                   <TalkSheet key={one.key} id={conversation} title={talkName(conversation)} kind="desk" foot={active ? foot : undefined} talk={talk} line={line} keep={keepOf(about)}
                     place={about ? { icon: "page", text: `${thing.name} · ${titleOf(about)}` } : { icon: "folder", text: thing.name }}
-                    talks={othersThan(conversation, (id) => apply((was) => toBeside(was, talkThing(id), true), true))}
-                    sheet={{ at, two, active, hidden, onUse }} start={start} end={end} />
+                    talks={othersThan(conversation, room.talk)}
+                    sheet={place} start={start} end={end} />
                 );
               }
               return (
-                <DeskSheet key={one.key} sheet={one} at={at} two={two} active={active} hidden={hidden} foot={active ? foot : undefined} top={start || end ? { start, end } : undefined} thing={thing} notes={notes} covers={covers} hiddenPages={hiddenPages} shared={shared} flash={flash}
+                <DeskSheet key={one.key} sheet={one} place={place} foot={active ? foot : undefined} top={start || end ? { start, end } : undefined} thing={thing} notes={notes} covers={covers} hiddenPages={hiddenPages} shared={shared} flash={flash}
                   item={one.page === named ? (where.page ? `${thing.folder}/${where.page}` : where.note ?? one.page) : one.page}
-                  go={go} apply={apply} beside={beside} holds={holds} forNotes={forNotes} />
+                  go={go} apply={apply} moved={moved} beside={beside} holds={holds} forNotes={forNotes} />
               );
             })
             : <div className="dk-spread"><p className="dk-spread-none">{t(lead ? "desk.spread.none" : "desk.spread.side")}</p></div>}
@@ -241,9 +245,9 @@ export function Desk({ thing, desk, named, where, notes, covers, hiddenPages, sh
               {drops.map((one, index) => (
                 // biome-ignore lint/a11y/noStaticElementInteractions: a place to let a dragged page go, there only while one is held
                 <div key={String(one.to)} className="dk-drop" data-hot={hot === index || undefined} style={{ left: one.left, top: one.top, width: one.width, height: one.height }}
-                  onDragOver={(event) => { if (!event.dataTransfer.types.includes(DRAG_PAGE)) return; event.preventDefault(); event.dataTransfer.dropEffect = "copy"; if (hot !== index) setHot(index); }}
+                  onDragOver={(event) => { if (!event.dataTransfer.types.includes(DRAG_SHEET)) return; event.preventDefault(); event.dataTransfer.dropEffect = "copy"; if (hot !== index) setHot(index); }}
                   onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setHot((was) => (was === index ? null : was)); }}
-                  onDrop={(event) => { event.preventDefault(); letGo(one.to, event.dataTransfer.getData(DRAG_PAGE)); }}>
+                  onDrop={(event) => { event.preventDefault(); letGo(one.to, event.dataTransfer.getData(DRAG_SHEET)); }}>
                   <span>{t(one.label)}</span>
                 </div>
               ))}
@@ -293,12 +297,9 @@ function Seam({ share, given, onMove, onSet }: { share: number; given: number; o
 /** A page of the notes on the desk, in the notes' own editor, with everything a page has. A press or a key inside it
  * makes it the one in use. A page of the folder is shown as the folder's (its path starts there, a new page under it
  * is made there); a page from outside it, as the notes show it. */
-function DeskSheet({ sheet, at, two, active, hidden, foot, top, item, thing, notes, covers, hiddenPages, shared, flash, go, apply, beside, holds, forNotes }: {
+function DeskSheet({ sheet, place, foot, top, item, thing, notes, covers, hiddenPages, shared, flash, go, apply, moved, beside, holds, forNotes }: {
   sheet: Sheet;
-  /** Which side it stands on: 0 the left, or alone; 1 the right. */
-  at: number; two: boolean; active: boolean;
-  /** Out of sight while the other has the whole middle (「专注」): still there, its words and place kept. */
-  hidden: boolean;
+  place: SheetPlace;
   /** In use: where the ask bar goes, at its foot. */
   foot?: (place: HTMLDivElement | null) => void;
   /** The desk's own buttons, in the page's row. */
@@ -309,6 +310,7 @@ function DeskSheet({ sheet, at, two, active, hidden, foot, top, item, thing, not
   flash: { page: string; words: Words } | null;
   go(page: string, item?: string): void;
   apply(change: Change): void;
+  moved(from: string, to: string): void;
   beside(page: string, words?: Words): void;
   holds: Map<number, () => Promise<void>>;
   forNotes: ForNotes;
@@ -321,14 +323,13 @@ function DeskSheet({ sheet, at, two, active, hidden, foot, top, item, thing, not
     else if (to) apply((was) => turnTo(was, key, bare(to)));
     else apply((was) => setAside(was, key));
   }, [go, apply, key]);
-  const use = useCallback(() => apply((was) => usingSheet(was, key)), [apply, key]);
   const hold = useCallback((flush: () => Promise<void>) => { holds.set(key, flush); return () => { if (holds.get(key) === flush) holds.delete(key); }; }, [holds, key]);
-  const part = useMemo<NotesPart>(() => ({ role: "sheet", shared, active, beside, flash, hold }), [shared, active, beside, flash, hold]);
+  const active = place.active;
+  const part = useMemo<NotesPart>(() => ({ role: "sheet", shared, active, beside, flash, hold, moved }), [shared, active, beside, flash, hold, moved]);
   const inside = sheet.page.startsWith(`${thing.folder}/`);
   const scope = useMemo(() => (inside ? { root: thing.folder, name: thing.name, head: null, home: null } : undefined), [inside, thing.folder, thing.name]);
   return (
-    <div className="dk-sheet" data-use={active || undefined} data-side={two ? (at ? "right" : "left") : undefined} data-hidden={hidden || undefined} style={{ order: at * 2 } as CSSProperties}
-      onPointerDownCapture={use} onFocusCapture={use}>
+    <div className="dk-sheet" {...sheetFrame(place)}>
       <Notes snapshot={notes} item={item} go={sheetGo} side={null} top={top} covers={covers} hidden={inside ? undefined : hiddenPages} scope={scope} part={part} {...forNotes} />
       <div className="dk-ask" ref={foot} />
     </div>

@@ -98,7 +98,7 @@ export function useTalk({ state, route, view, pageKey, arrangement, frame, openT
     const ours = !!conversation && onPage.list.some((one) => one.id === conversation.id);
     return free(continues(conversation, Date.now(), ours ? PAGE_CONTINUE_MS : undefined));
   }, [onPage.list, free]);
-  // A page that shows its conversations itself (a goal's desk, its overview): it says which one a question goes on
+  // A page that shows its conversations itself (a goal's Desk, its Home): it says which one a question goes on
   // with, and puts out the one it went to.
   const [held, setHeld] = useState<TalkHold | null>(null);
   const holdTalks = useCallback((hold: TalkHold) => {
@@ -124,6 +124,8 @@ export function useTalk({ state, route, view, pageKey, arrangement, frame, openT
       if (target) show(target, null);
       return api.submit(text, target ?? undefined, asked, attachments).then(({ run }) => {
         askedIn.current = run.conversationId;
+        // The node put it in another conversation than the one it was shown in (that one is gone): it goes from there.
+        if (held && target && run.conversationId !== target) dropSent(target);
         show(run.conversationId, run.id);
         if (run.conversationId !== selected) go({ selected: run.conversationId });
         if (held) held.take(run.conversationId);
