@@ -20,7 +20,7 @@
  * A real home node on a throwaway world; nothing asks a model, and no site is reached.
  * Run with Chrome installed and ZIRMA_UI_DIR pointing at a Vite build. */
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, utimesSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { updateSettings } from "@zirma/core";
@@ -117,12 +117,13 @@ async function open(t, locale, width, { height = 860, colorScheme = "light", tou
   deadline.setDate(deadline.getDate() + DAYS_LEFT);
   await op("goal.update", { id: thing, deadline: localDay(deadline) });
   const folder = `${w.root}/${w.name}`;
-  for (const title of w.older) await op("note.create", { parent: folder, title, body: `${title}\n` });
+  // (A moment between them: the Home orders pages by when they last changed. Not set with utimes: the watcher sees
+  // that on Linux and not on macOS, and the template's pages, written just before, would then be the newest.)
+  for (const title of w.older) { await new Promise((done) => setTimeout(done, 20)); await op("note.create", { parent: folder, title, body: `${title}\n` }); }
+  await new Promise((done) => setTimeout(done, 20));
   await op("note.create", { parent: folder, title: w.material, body: `${w.sentence}\n` });
+  await new Promise((done) => setTimeout(done, 20));
   await op("note.create", { parent: folder, title: w.solution, body: `[[${w.material}]]\n\n${w.sentence}\n` });
-  // The Home orders pages by when they last changed: a minute apart, in the order they were written.
-  const written = Date.now() / 1000;
-  [...w.older, w.material, w.solution].forEach((title, n, all) => { const at = written - (all.length - n) * 60; utimesSync(join(dataDir, "Notes", `${folder}/${title}.md`), at, at); });
   const query = async (name, input) => (await (await fetch(`${base}/api/queries/${name}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ input }) })).json()).result;
   const coverId = `${folder}/${w.bench}`;
   const rows = SITES.map((url, n) => `- ${w.links[n]} | ${url}${n < 2 ? " | pin" : ""}\n`).join("") + `- ${w.found} | https://blog.example.org/found | found\n`;
