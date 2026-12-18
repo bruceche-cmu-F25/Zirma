@@ -156,24 +156,24 @@ for (const locale of ["zh", "en"]) {
       assert.ok(first.desk.includes(w.todo), "what is on the cover is read");
       // It opens at the overview's right, the answer in it, the bar at its foot asking more; the overview stays beside
       // it where there is room for both. No card over the bar: the answer is in the conversation.
-      const overTalk = page.locator(".ov-talk");
+      const overTalk = page.locator(".hm-talk");
       await overTalk.locator(".conversation").getByText(w.reply).waitFor();
       // Every conversation's head (talk-views.md §2.1 1): its name, its first question here once the name is in, and
       // where it was opened.
       await overTalk.locator(".talk-head-title", { hasText: w.ask }).waitFor();
       assert.equal((await overTalk.locator(".talk-head-place").textContent()).trim(), w.name);
-      assert.equal(await footField(page, ".ov-talk").getAttribute("placeholder"), w.hintMore);
+      assert.equal(await footField(page, ".hm-talk").getAttribute("placeholder"), w.hintMore);
       assert.equal(await page.locator(".ask-card").count(), 0);
       assert.equal(await page.locator(".hm").isVisible(), wide, wide ? "the overview beside it" : "too narrow: the conversation alone");
       if (wide) {
-        const [left, right] = await page.evaluate(() => [".hm", ".ov-talk"].map((q) => document.querySelector(q).getBoundingClientRect().toJSON()));
+        const [left, right] = await page.evaluate(() => [".hm", ".hm-talk"].map((q) => document.querySelector(q).getBoundingClientRect().toJSON()));
         assert.ok(right.left >= left.right - 1 && right.width <= 561 && right.width < (left.width + right.width) / 2, `at the right, no wider than 560 and under half: ${JSON.stringify([left, right])}`);
       }
       assert.deepEqual(await untidy(page), TIDY, "the overview with its conversation");
       await shot("overview-talk");
       // Asked again there, it goes on.
-      await footField(page, ".ov-talk").fill(w.askMore);
-      await footField(page, ".ov-talk").press("Enter");
+      await footField(page, ".hm-talk").fill(w.askMore);
+      await footField(page, ".hm-talk").press("Enter");
       const second = await got(2);
       assert.equal(second.thread, first.thread, "the same conversation");
       await overTalk.locator(".conversation").getByText(w.askMore).waitFor();

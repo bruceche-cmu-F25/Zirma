@@ -6,13 +6,13 @@
  * not show: a search over the things and their pages, the pages lately written in, the templates; a thing opened, the
  * sidebar goes into it.
  *
- * A folder opens on its Home (docs/design/desk.md v0.3 §14; Inside.tsx, Home.tsx): at the left its side, a row for its
- * Home and one for its Desk, then everything it has; beside it the thing's name, 「上次打开」 and 「接着做」, and the
- * components of its cover page (workbench.md §4; Cover.tsx) as cards. Its Desk (Desk.tsx) has the work in the middle, one page or
- * two side by side, as it was left; the top bar stays the app's own. Everything in it is the notes' own page shown
- * inside the one folder (Notes' `scope` and `part`): the same tree, editor and history, nothing of them copied here.
- * 「摆桌子」 arranges the cards by hand (workbench.md §4.3), 「原文」 shows the cover as the blocks it is, and any cover can be kept as a template. A phone has no desk (§16.9): there a folder is its pages and its cover
- * with the components in three places, one at a time, as the notes show a page on a phone.
+ * A folder opens on its Home (docs/design/desk.md v0.7 §3; Inside.tsx, Home.tsx): at the left its side, a row for its
+ * Home and one for its Desk, then its whole page tree; beside it the thing's name and its notes, links and
+ * conversations. Its Desk (Desk.tsx) has the work in the middle, one page or two side by side, as it was left; the top
+ * bar stays the app's own. Everything in it is the notes' own page shown inside the one folder (Notes' `scope` and
+ * `part`): the same tree, editor and history, nothing of them copied here. A phone has no desk (§16.9): there a folder
+ * is its pages and its cover with the components in three places (Cover.tsx), one at a time, as the notes show a page
+ * on a phone; 「摆桌子」, 「原文」 and 「存成模板」 are over it.
  *
  * A thing is a folder of the notes and every page in it is the user's. Nothing here asks a model for anything; the
  * bar under the page does (page.tsx `ask`), and a folder's page is handed it as a page of the notes is. */
@@ -93,7 +93,7 @@ export function Goals({ snapshot, notes, things, modules, areas, item, go, side,
   side: HTMLElement | null;
   /** The top bar's part that is the page's (PageProps.bar): an open folder's tabs go there. */
   bar: PageBar | null;
-  /** What a conversation on a folder's desk or overview is drawn with (PageProps.chat). */
+  /** What a conversation on a folder's Desk or Home is drawn with (PageProps.chat). */
   talk: DeskTalk;
   /** Every conversation: a desk names its own by its title. */
   conversations?: readonly Conversation[];
@@ -256,7 +256,7 @@ function Shelf({ goals, templates, notes, covers, lines, onLines, fresh, go, sid
     void quietly(api.query<GoalRecent[]>("goal.recent", {}).then((found) => { if (live) setRecent(found); }), "refresh");
     return () => { live = false; };
   }, [api, changed, onLines]);
-  // A folder opens on its overview, every time (workbench.md §16.17); its desk is as it was left.
+  // A folder opens on its Home, every time (desk.md v0.5 §3); its Desk is as it was left.
   const open = (id: string) => moving("open", id, () => go(PAGE, id));
   /** A page of a thing, from the sidebar: its folder opens on its desk, with that page in the middle. */
   const openPage = (id: string, page: string) => moving("open", id, () => {

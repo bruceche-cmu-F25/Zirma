@@ -1,10 +1,10 @@
-/* A long-term thing's Home (docs/design/desk.md v0.5 §3; Home.tsx). A plain page of the app, every size taken from a
+/* A long-term thing's Home (docs/design/desk.md v0.7 §3; Home.tsx). A plain page of the app, every size taken from a
    page the app already has (prototype/home-layout-sketch.html): as wide as Links, the name as Notes' 「最近」, a block's
    head as Links' 「全部」 (its name, its count, its acts at the right) with a thin line over every block but a column's
    first, the pages and the talks as Notes' 「最近」 rows, the links as Links' 「常去」 tiles. Where there is room, two
-   columns: the way back and the notes in the wide one, the links and the talks in a narrow one beside it, a line
-   between. Laid out by the Home's own width (@container home), never the window's. Only 「接着做」 and the pages' icons
-   take the thing's colour (its data-k). Colours are tokens.css only. */
+   columns: the notes in the wide one, the links and the talks in a narrow one beside it, a line between. Laid out by
+   the Home's own width (@container home), never the window's. Only the pages' icons and the line where a pinned one
+   is dragged to take the thing's colour (its data-k). Colours are tokens.css only. */
 
 .hm { position: relative; flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; container: home / inline-size;
   --hm-k: var(--k-text); }
@@ -99,10 +99,10 @@
    Where the two would not both fit, the conversation has the whole width, and its × gives it back. */
 .hm-pair { position: relative; flex: 1; min-width: 0; min-height: 0; display: flex; container: hmpair / inline-size; }
 .hm-pair > .hm { flex: 1 1 0; }
-.ov-talk { flex: 0 0 min(560px, 45%); min-width: 0; min-height: 0; display: flex; flex-direction: column; border-left: 1px solid var(--line-soft); }
+.hm-talk { flex: 0 0 min(560px, 45%); min-width: 0; min-height: 0; display: flex; flex-direction: column; border-left: 1px solid var(--line-soft); }
 @container hmpair (max-width: 760px) {
   .hm-pair[data-talk] > .hm { display: none; }
-  .ov-talk { flex: 1 1 auto; border-left: 0; }
+  .hm-talk { flex: 1 1 auto; border-left: 0; }
 }
 
 /* What a row or a tile does besides opening, while the pointer is on it: 「固定」 (「取消固定」 on a pinned one), and a
@@ -116,7 +116,17 @@
 .hm-tiles .hm-pin svg { width: 13px; height: 13px; }
 .hm-item:hover .hm-acts, .hm-acts:focus-within { opacity: 1; pointer-events: auto; }
 .hm-rows .hm-item:hover .hm-when, .hm-rows .hm-item:hover .hm-pinned { visibility: hidden; }
-@media (hover: none) { .hm-acts { display: none; } }
+/* With no pointer to rest on a row (a tablet), they are always there: at a row's end in place of its time, a tile's
+   corner as on hover. */
+@media (hover: none) {
+  .hm-acts { opacity: 1; pointer-events: auto; }
+  .hm-rows .hm-item { display: flex; align-items: center; }
+  .hm-rows .hm-row { flex: 1; min-width: 0; }
+  .hm-rows .hm-acts { position: static; transform: none; padding-right: 4px; }
+  .hm-rows .hm-when, .hm-item .hm-pinned { display: none; }
+  /* The pin's mark gives way to the button, which says it is pinned itself. */
+  .hm-pin[aria-pressed="true"] { color: var(--ink); }
+}
 @media (hover: hover) { .hm-pin:hover, .hm-beside:hover { background: var(--line-soft); color: var(--ink); } }
 
 /* Pinned (desk.md v0.7 §3.1): first, a small pin at a row's end or on a tile's corner, a hairline after the last. */

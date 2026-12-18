@@ -83,8 +83,6 @@ export interface NotesScope {
   /** Under the search, above the tree: on a desk the rows to the folder's overview and its desk (workbench.md
    * §16.17). Handed what only the side can do. */
   under?(side: HeadHands): ReactNode;
-  /** Under the tree: on a desk the web pages and conversations it has had (workbench.md §16.19 改成什么 4). */
-  after?(side: HeadHands): ReactNode;
   /** The thing's own page, whose words are its Home's head: not listed in the tree, as the Home does not list it
    * (desk.md v0.6 §3.6). */
   own?: string | null;
@@ -140,6 +138,9 @@ export type NotesPart =
     /** The desk holds each sheet's way to save its words now (before a page is moved in the tree); what comes back
      * lets go of it. */
     hold(flush: () => Promise<void>): () => void;
+    /** The page shown here was renamed or moved from here: the desk follows it, the pages under it and what it
+     * remembers of them too (the side's `sheets.moved` for a move in the tree). */
+    moved(from: string, to: string): void;
   };
 
 export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidden, covers, thingOf, things, scope, part, runs, receipts, proposals, line: pageLine, savedLinks }: {
@@ -422,6 +423,13 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
     history.seek(mark.entry);
   };
 
+  /** A page renamed or moved from here: on a desk, what is out follows it (onDesk.ts `movedTo`), whether this is its
+   * side or a sheet in its middle. */
+  const followed = (from: string, to: string) => {
+    if (from === to) return;
+    deskSide?.sheets.moved(from, to);
+    asSheet?.moved(from, to);
+  };
   /** Opens a page this window has just made or moved, which the page list may not have yet. */
   const openNew = (id: string) => {
     known.current.set(id, Date.now());
@@ -657,6 +665,7 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
     // A file name cannot hold some characters: say so when the title had any, instead of changing it quietly.
     const became = moved.id.split("/").pop()!;
     if (became !== next) { setTitle(became); tell.say({ text: t("notes.titleCleaned", { title: became }) }); }
+    followed(detail.id, moved.id);
     openNew(moved.id);
   });
 
@@ -692,7 +701,12 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
     await editor.current?.flush();
     const answer = await op("note.undo", { entry: entry.id, redo: entry.undone });
     if (answer.ok === false) tell.say({ text: t(undoWhy(answer.reason)) });
-    if (entry.kind === "rename" && answer.ok) { openNew((entry.undone ? entry.extra.to : entry.extra.from) ?? detail.id); return; }
+    if (entry.kind === "rename" && answer.ok) {
+      const to = (entry.undone ? entry.extra.to : entry.extra.from) ?? detail.id;
+      followed(detail.id, to);
+      openNew(to);
+      return;
+    }
     if (entry.kind === "create" && answer.ok && !entry.undone) { go("note.list"); return; }
     await quietly(reload(detail.id), "refresh");
     history.refresh();
@@ -707,6 +721,7 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
     if (!moved.id) { (moved.code === "exists" ? tell.say({ text: t("notes.renameExists") }) : tell.failed(refusal(moved))); return; }
     tell.say({ text: parent ? t("notes.moved", { to: parent.split("/").pop()! }) : t("notes.movedTop") });
     if (parent) setOpen((was) => new Set(was).add(parent));
+    followed(detail.id, moved.id);
     openNew(moved.id);
   });
 
@@ -730,6 +745,7 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
         go("note.list", from);
       }),
     });
+    followed(from, now);
     openNew(now);
   });
 
@@ -788,7 +804,11 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
     const answer = await op("note.suggestion", { id: suggestion.id, accept });
     if (answer.ok === false) tell.say({ text: t("notes.sug.stale") });
     else if (accept) tell.say({ text: t("notes.sug.done"), ...(answer.entry ? { undo: act(async () => { await op("note.undo", { entry: answer.entry }); if (detail) await quietly(reload(answer.id ?? detail.id), "refresh"); }) } : {}) });
-    if (answer.ok && accept && suggestion.kind === "move" && answer.id && answer.id !== detail?.id) { openNew(answer.id); return; }
+    if (answer.ok && accept && suggestion.kind === "move" && answer.id && answer.id !== detail?.id) {
+      if (detail) followed(detail.id, answer.id);
+      openNew(answer.id);
+      return;
+    }
     if (detail) await quietly(reload(detail.id), "refresh");
   });
 
@@ -839,7 +859,8 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
       const moved = await op("note.move", { id, parent: plan.parent });
       if (!moved.id) { (moved.code === "exists" ? tell.say({ text: t("notes.renameExists") }) : tell.failed(refusal(moved))); return; }
       now = moved.id;
-      if (deskSide) { known.current.set(now, Date.now()); deskSide.sheets.moved(id, now); }
+      if (deskSide) known.current.set(now, Date.now());
+      followed(id, now);
       tell.say({ text: plan.parent ? t("notes.moved", { to: plan.parent.split("/").pop()! }) : t("notes.movedTop") });
       if (opened) openNew(now + at!.slice(id.length));
     }
@@ -860,7 +881,7 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
   };
   const sideParts = (
     <NotesSide pages={inLists} yours={scope?.own ? yours.filter((one) => one.id !== scope.own) : yours} kept={kept} at={at} open={open} marked={marked} fresh={keptNews?.page ?? null} deleted={scope ? 0 : snapshot?.deleted ?? 0}
-      scope={scope && { root: scope.root, head: scope.head, under: scope.under?.({ tuck: () => setDrawer(false) }), after: scope.after?.({ tuck: () => setDrawer(false) }) }} desk={deskSide?.desk}
+      scope={scope && { root: scope.root, head: scope.head, under: scope.under?.({ tuck: () => setDrawer(false) }) }} desk={deskSide?.desk}
       connect={{
         bar: connect.bar, chosen: connect.chosen, choosing: connect.choosing, choose: line ? connect.choose : undefined,
         // 「和 Zirma 一起看」 on a right-clicked page: the pages being chosen with it, or it alone.
@@ -1116,7 +1137,7 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
               </div>
               {startsHere && <StartPage starters={starters} bring={(input) => { touched.current.add(detail.id); line!.bring(input); }} onLinks={savedLinks ? () => setLinkPick("here") : undefined} />}
               </>}
-              {/* On a desk the side and the tabs say what is beside a page, and 「N 段对话」 lists its talks (§16.18 4). */}
+              {/* On a desk the side says what is beside a page (「左」「右」), and 「N 段对话」 lists its talks (§16.18 4). */}
               <PageFoot previous={asSheet ? null : previous} next={asSheet ? null : next} talks={asSheet ? null : talks} mentions={detail.mentions} onOpen={(id) => void openPage(id)} />
               </div>
             </div>

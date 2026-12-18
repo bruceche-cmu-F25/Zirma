@@ -6,7 +6,7 @@
  * note/Connect.tsx) and the way out on the Home. It is on the paper every conversation is on. Its turns are the
  * conversation's own; its words are written in the ask bar at its foot, which is the app's one bar drawn there
  * (PageLine.placeAsk), so it has no composer of its own. */
-import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import type { NotePage } from "@zirma/module-notes/types";
 import { t } from "../../i18n/index.ts";
 import { Conversation } from "../../conversation/Conversation.tsx";
@@ -19,6 +19,7 @@ import { useTell } from "../../shell/Tell.tsx";
 import type { ChatProps } from "../../views/chats/Chats.tsx";
 import { useNotesAddresses } from "../note/addresses.ts";
 import { SaveCard, saveTalk } from "../note/Connect.tsx";
+import { sheetFrame, type SheetPlace } from "./sheetFrame.ts";
 
 /** What a conversation on the folder is drawn with (the Chats page's own, PageProps.chat). */
 export type DeskTalk = Pick<ChatProps, "highlighted" | "pageTitle" | "automationTitle" | "onEvent" | "onView">;
@@ -36,10 +37,10 @@ export function TalkSheet({ id, title, place, talks, kind, sheet, foot, talk, li
   /** The thing's conversations, when there are others to change to. */
   talks: TalkList | null;
   /** On the Desk a sheet among the others; on the Home a page at its right. */
-  kind: "desk" | "overview";
+  kind: "desk" | "home";
   /** On the Desk: which side it stands on, whether it is in use or out of sight (「专注」), and a press inside it making
    * it the one in use. */
-  sheet?: { at: number; two: boolean; active: boolean; hidden?: boolean; onUse(): void };
+  sheet?: SheetPlace;
   /** Where the ask bar goes, at its foot, while it is the one asked in. */
   foot?: (place: HTMLDivElement | null) => void;
   talk: DeskTalk;
@@ -84,11 +85,9 @@ export function TalkSheet({ id, title, place, talks, kind, sheet, foot, talk, li
       )}
     </>
   );
-  if (kind === "overview") return <section className="ov-talk dk-talk talk-paper" aria-label={t("desk.talk")}>{body}</section>;
-  const { at = 0, two = false, active = false, hidden = false, onUse } = sheet ?? {};
+  if (kind === "home") return <section className="hm-talk dk-talk talk-paper" aria-label={t("desk.talk")}>{body}</section>;
   return (
-    <section className="dk-sheet dk-talk talk-paper" aria-label={t("desk.talk")} data-use={active || undefined} data-side={two ? (at ? "right" : "left") : undefined} data-hidden={hidden || undefined} style={{ order: at * 2 } as CSSProperties}
-      onPointerDownCapture={onUse} onFocusCapture={onUse}>
+    <section className="dk-sheet dk-talk talk-paper" aria-label={t("desk.talk")} {...(sheet ? sheetFrame(sheet) : {})}>
       {body}
     </section>
   );

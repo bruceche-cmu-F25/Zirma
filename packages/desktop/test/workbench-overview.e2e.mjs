@@ -20,7 +20,7 @@
  * A real home node on a throwaway world; nothing asks a model, and no site is reached.
  * Run with Chrome installed and ZIRMA_UI_DIR pointing at a Vite build. */
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, utimesSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { updateSettings } from "@zirma/core";
@@ -103,7 +103,7 @@ const TIDY = { overlaps: [], outside: [], sideways: false };
 /** A throwaway world with one thing to work on, from the exam template (its pages 世界观, 计划, 题目表 and the thing's
  * own page): a deadline, two pages written after it, and its cover with seven web links of the user's own (the first
  * two kept at the top) and one Zirma found that the user has not kept; and a page open on it. */
-async function open(t, locale, width, { height = 860, colorScheme = "light" } = {}) {
+async function open(t, locale, width, { height = 860, colorScheme = "light", touch = false } = {}) {
   const browser = await chrome(t);
   const { dataDir, serve } = throwawayWorld(t, "workbench-overview");
   const notes = createNotesModule({ defaultRoot: join(dataDir, "Notes") });
@@ -117,12 +117,12 @@ async function open(t, locale, width, { height = 860, colorScheme = "light" } = 
   deadline.setDate(deadline.getDate() + DAYS_LEFT);
   await op("goal.update", { id: thing, deadline: localDay(deadline) });
   const folder = `${w.root}/${w.name}`;
-  // (A moment between them: the Home orders pages by when they last changed.)
-  for (const title of w.older) { await new Promise((done) => setTimeout(done, 20)); await op("note.create", { parent: folder, title, body: `${title}\n` }); }
-  await new Promise((done) => setTimeout(done, 20));
+  for (const title of w.older) await op("note.create", { parent: folder, title, body: `${title}\n` });
   await op("note.create", { parent: folder, title: w.material, body: `${w.sentence}\n` });
-  await new Promise((done) => setTimeout(done, 20));
   await op("note.create", { parent: folder, title: w.solution, body: `[[${w.material}]]\n\n${w.sentence}\n` });
+  // The Home orders pages by when they last changed: a minute apart, in the order they were written.
+  const written = Date.now() / 1000;
+  [...w.older, w.material, w.solution].forEach((title, n, all) => { const at = written - (all.length - n) * 60; utimesSync(join(dataDir, "Notes", `${folder}/${title}.md`), at, at); });
   const query = async (name, input) => (await (await fetch(`${base}/api/queries/${name}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ input }) })).json()).result;
   const coverId = `${folder}/${w.bench}`;
   const rows = SITES.map((url, n) => `- ${w.links[n]} | ${url}${n < 2 ? " | pin" : ""}\n`).join("") + `- ${w.found} | https://blog.example.org/found | found\n`;
@@ -130,7 +130,7 @@ async function open(t, locale, width, { height = 860, colorScheme = "light" } = 
   const saved = await fetch(`${base}/api/notes/save`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ library: detail.library, id: coverId, base: detail.fp, text: `\`\`\`zirma\nwidget: todos\nsize: main\n\`\`\`\n\n\`\`\`zirma\nwidget: links\n${rows}\`\`\`\n` }) });
   assert.equal(saved.status, 200, "the workbench page is written");
 
-  const context = await browser.newContext({ viewport: { width, height }, locale: locale === "en" ? "en-US" : "zh-CN", colorScheme });
+  const context = await browser.newContext({ viewport: { width, height }, locale: locale === "en" ? "en-US" : "zh-CN", colorScheme, hasTouch: touch });
   await context.route((url) => url.hostname !== "127.0.0.1", (route) => route.abort());
   const page = await context.newPage();
   page.setDefaultTimeout(5000);
@@ -335,7 +335,7 @@ for (const locale of ["zh", "en"]) {
     await desk.toHome();
     // A narrower Home still: the app's sidebar unfolded beside it.
     await page.locator(".topbar .icon-btn[aria-pressed]").first().click();
-    await page.waitForTimeout(400);
+    await page.waitForFunction(() => document.getAnimations().every((one) => one.playState !== "running" || one.effect?.getTiming().iterations === Infinity));
     assert.deepEqual(await untidy(page), TIDY, "with the app's sidebar");
     await desk.shot("5-sidebar");
     // The side's drawer: 「桌面」 names both, left first, and leads back.
@@ -463,6 +463,29 @@ test("Adding on the Home (zh): an address written into the cover's links and sav
   await block("links").locator(".hm-tile").first().waitFor();
   assert.deepEqual(desk.broke, []);
 });
+
+for (const locale of ["zh", "en"]) {
+  test(`The Home on a tablet (${locale}, 1024px, touch): with no pointer to rest on a row, a note's 「固定」 and 「放在旁边」 and a link's 「固定」 are there to press, at a row's end in place of its time; nothing overlaps`, async (t) => {
+    const desk = await open(t, locale, 1024, { touch: true });
+    const { page, w, block } = desk;
+    await page.goto(`${desk.base}/#p=goal.home&item=${encodeURIComponent(desk.thing)}`);
+    await block("notes").locator(".hm-row").first().waitFor();
+    assert.ok(await page.evaluate(() => matchMedia("(hover: none)").matches), "a screen with no hover");
+    // A page on the Desk first: 「放在旁边」 is offered while something is out there.
+    await desk.noteItem(w.material).locator(".hm-row").tap();
+    await desk.shows([w.material], "on the desk");
+    await desk.toHome();
+    const row = desk.noteItem(w.solution);
+    const shown = async (locator) => locator.evaluate((one) => getComputedStyle(one).opacity === "1" && getComputedStyle(one).pointerEvents !== "none" && one.getClientRects().length > 0);
+    assert.ok(await shown(row.locator(".hm-acts")), "a note's acts show untouched");
+    assert.equal(await row.locator(".hm-when").count() && await row.locator(".hm-when").isVisible(), false, "in place of its time");
+    assert.ok(await shown(block("links").locator(".hm-item").first().locator(".hm-acts")), "a link's 「固定」 shows untouched");
+    assert.deepEqual(await untidy(page), TIDY, "nothing overlaps with the acts out");
+    await desk.shot("tablet");
+    await row.locator(".hm-beside").tap();
+    await page.waitForFunction(() => document.querySelectorAll(".dk-sheet").length === 2);
+  });
+}
 
 for (const [locale, width] of [["zh", 1440], ["en", 760]]) {
   test(`Pinning on the Home (${locale}, ${width}px): a note or a link pinned stands first with a pin, a hairline after the pinned; dragged into a new order; all of it in the cover's links, and unpinned it goes back`, async (t) => {
