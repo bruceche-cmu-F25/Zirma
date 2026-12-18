@@ -508,5 +508,6 @@ function errorCode(error: unknown): string {
   if (error instanceof Error && error.name === "EngineUnavailableError") return "engine_unavailable";
   if (error instanceof Error && error.name === "EngineCrashedError") return "engine_crashed";
   if (error instanceof Error && error.name === "RateLimitedError") return "rate_limited";
+  if (error instanceof Error && error.name === "FastUnavailableError") return "fast_unavailable";
   return "engine_failed";
 }

@@ -187,6 +187,7 @@ export const zh = {
   "run.denied": "没有允许",
   "run.failed": "请求未完成",
   "run.connectModel": "去接上",
+  "run.standardSpeed": "改回标准速度",
   "run.crashReceipts": "已完成的操作已记入回执。{assistant} 没有自动重试这次请求。",
   "run.crashNoRetry": "{assistant} 没有自动重试这次请求。",
   "run.cancelled": "已取消。",
@@ -301,6 +302,7 @@ export const zh = {
   "err.lease_lost": "执行权过期了，后面的改动没有写入。",
   "err.engine_crashed": "模型意外退出",
   "err.rate_limited": "模型忙不过来，或额度用完了。稍后再试。",
+  "err.fast_unavailable": "这个账户开通额外用量后才能用快档",
 
   // Pages
   "page.todos": "待办",
