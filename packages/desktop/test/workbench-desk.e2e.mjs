@@ -629,3 +629,67 @@ test("Laying the desk out from the desk (zh, 760px): no room beside, so 「放�
   assert.equal(await page.locator(".dk-over").count(), 0);
   assert.deepEqual(broke, []);
 });
+
+for (const [locale, width] of [["zh", 1180], ["en", 760]]) {
+  test(`A page on the desk opens where it was read and written (${locale}, ${width}px): after the Home and after a reload`, async (t) => {
+    const desk = await open(t, locale, width);
+    const { page, op, folder, w, thing } = desk;
+    const long = locale === "zh" ? "长讲义" : "Long lecture";
+    const para = (n) => (locale === "zh" ? `第 ${n} 段：${w.sentence}` : `Part ${n}: ${w.sentence}`);
+    await op("note.create", { parent: folder, title: long, body: `${Array.from({ length: 80 }, (_, n) => para(n + 1)).join("\n\n")}\n` });
+    await page.goto(`${desk.base}/#p=goal.home&item=${thing}`);
+    await page.locator(".hm").waitFor();
+    await desk.fromHome(long);
+    const sheet = page.locator(".dk-sheet[data-use]");
+    await sheet.locator(".nt-doc p").nth(79).waitFor();
+    /** What stands at the top of the page in use, and the words of the paragraph the cursor is in. */
+    const where = () => page.evaluate(() => {
+      const box = document.querySelector(".dk-sheet[data-use] .nt-scroll");
+      const top = box.getBoundingClientRect().top;
+      const first = [...box.querySelectorAll(".nt-doc > *")].find((block) => block.getBoundingClientRect().bottom > top + 1);
+      const node = getSelection()?.anchorNode;
+      const caret = node ? (node.nodeType === 3 ? node.parentElement : node).closest(".nt-doc > *") : null;
+      return { top: first?.textContent ?? null, caret: caret?.textContent ?? null, focused: !!document.activeElement?.closest(".dk-sheet[data-use] .nt-doc") };
+    });
+    // Read down to part 40, the cursor put in part 42.
+    await sheet.locator(".nt-doc p", { hasText: para(40) }).evaluate((block) => {
+      const box = block.closest(".nt-scroll");
+      box.scrollTop += block.getBoundingClientRect().top - box.getBoundingClientRect().top;
+    });
+    await sheet.locator(".nt-doc p", { hasText: para(42) }).click({ position: { x: 12, y: 6 } });
+    await page.waitForTimeout(500);
+    const left = await where();
+    assert.equal(left.top, para(40), "read down to part 40");
+    assert.equal(left.caret, para(42));
+    const back = async (how) => {
+      await sheet.locator(".nt-doc p").nth(79).waitFor();
+      const until = Date.now() + 4000;
+      let now = await where();
+      while ((now.top !== para(40) || now.caret !== para(42)) && Date.now() < until) { await page.waitForTimeout(50); now = await where(); }
+      assert.deepEqual([now.top, now.caret], [para(40), para(42)], `back where it was: ${how}`);
+      return now;
+    };
+    // The Home, then the Desk again: by the side's 「桌面」 where the side stands open, else (folded into a drawer that
+    // slides shut once the Home is shown) by the address it leads to, the page in use.
+    await desk.toHome();
+    if (width >= 1000) await page.locator(".gl-place[data-place=desk]").click();
+    else await page.goto(`${desk.base}/#p=goal.home&item=${thing}/p/${encodeURIComponent(long)}`);
+    const after = await back("after the Home");
+    assert.equal(after.focused, true, "the cursor is in the page, to go on typing");
+    assert.deepEqual(await untidy(page), TIDY);
+    await desk.shot("place");
+    // Read on to part 60 and leave by a reload: there again.
+    await sheet.locator(".nt-doc p", { hasText: para(60) }).evaluate((block) => {
+      const box = block.closest(".nt-scroll");
+      box.scrollTop += block.getBoundingClientRect().top - box.getBoundingClientRect().top;
+    });
+    await page.waitForTimeout(500);
+    assert.equal((await where()).top, para(60));
+    await page.reload();
+    await sheet.locator(".nt-doc p").nth(79).waitFor();
+    const until = Date.now() + 4000;
+    while ((await where()).top !== para(60) && Date.now() < until) await page.waitForTimeout(50);
+    assert.equal((await where()).top, para(60), "after a reload");
+    assert.deepEqual(desk.broke, []);
+  });
+}

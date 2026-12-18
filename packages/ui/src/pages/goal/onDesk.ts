@@ -21,6 +21,7 @@
  * and is no part of the thing's own pages. */
 import { isTalk, isWeb, talkOf, talkThing } from "../../modules.ts";
 import { storedJson, storeJson } from "../../stored.ts";
+import type { NotePlace } from "../note/place.ts";
 
 export { isTalk, isWeb, talkOf, talkThing };
 
@@ -407,4 +408,38 @@ export const keptAs = (desk: OnDesk) => ({
 export const readDesk = (goal: string): OnDesk => restored(storedJson(KEY(goal)));
 export function keepDesk(goal: string, desk: OnDesk): void {
   storeJson(KEY(goal), keptAs(desk));
+}
+
+/** Where each page was read and written on this thing's Desk (desk.md §3.2 step 2, §9): kept apart for each thing, so a
+ * page read on one thing's Desk does not move it on another's. The pages most lately left, at most `PLACES`. On this
+ * device only, as the Desk is. */
+const PLACES_KEY = (goal: string) => `${KEY(goal)}.places`;
+const PLACES = 60;
+const isAt = (value: unknown): value is { block: number; print: string | null } => {
+  const at = value as { block?: unknown; print?: unknown } | null;
+  return !!at && typeof at === "object" && Number.isInteger(at.block) && (at.print === null || typeof at.print === "string");
+};
+function placeFrom(value: unknown): NotePlace | null {
+  const kept = value as { top?: unknown; caret?: unknown } | null;
+  if (!kept || typeof kept !== "object" || !isAt(kept.top) || typeof (kept.top as { dy?: unknown }).dy !== "number") return null;
+  const top = kept.top as NotePlace["top"];
+  const caret = isAt(kept.caret) && Number.isInteger((kept.caret as { at?: unknown }).at) ? kept.caret as NonNullable<NotePlace["caret"]> : undefined;
+  return { top: { block: top.block, print: top.print, dy: top.dy }, ...(caret ? { caret: { block: caret.block, print: caret.print, at: caret.at } } : {}) };
+}
+const placesOf = (goal: string): [string, unknown][] => {
+  const kept = storedJson(PLACES_KEY(goal));
+  return Array.isArray(kept) ? kept.filter((one): one is [string, unknown] => Array.isArray(one) && typeof one[0] === "string") : [];
+};
+export function placeOn(goal: string, page: string): NotePlace | null {
+  const one = placesOf(goal).find(([id]) => id === page);
+  return one ? placeFrom(one[1]) : null;
+}
+export function keepPlace(goal: string, page: string, place: NotePlace): void {
+  storeJson(PLACES_KEY(goal), [[page, place], ...placesOf(goal).filter(([id]) => id !== page)].slice(0, PLACES));
+}
+/** A page moved or renamed, with the pages under it: where each was read goes with it (as `movedTo` does for the desk). */
+export function placesMoved(goal: string, from: string, to: string): void {
+  const kept = placesOf(goal);
+  const now = (page: string) => (page === from ? to : page.startsWith(`${from}/`) ? to + page.slice(from.length) : page);
+  if (kept.some(([id]) => now(id) !== id)) storeJson(PLACES_KEY(goal), kept.map(([id, place]) => [now(id), place]));
 }

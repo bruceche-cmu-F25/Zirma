@@ -39,7 +39,7 @@ import { Home, type HomeLink, type HomeTalk } from "./Home.tsx";
 import { keptAddress, sameAddress, useAddLink, useCoverHolds, usePins } from "./homeCover.ts";
 import type { Room } from "./PutBeside.tsx";
 import {
-  arrived, asked, back, browsed, forgot, forward, fromHome, goesOnAt, halfOf, inUse, intoUse, isTalk, isWeb, keepDesk, movedTo, nextTo, readDesk, remembered, sidesOf, stillThere, talkOn,
+  arrived, asked, back, browsed, forgot, forward, fromHome, goesOnAt, halfOf, inUse, intoUse, isTalk, isWeb, keepDesk, movedTo, nextTo, placesMoved, readDesk, remembered, sidesOf, stillThere, talkOn,
   talkThing, toBeside, webAt, type OnDesk,
 } from "./onDesk.ts";
 import { nameOf, talkTitle } from "./names.tsx";
@@ -164,7 +164,10 @@ export function Inside({ thing, own, sentence, problem, where, notes, covers, hi
   const holds = useRef(new Map<number, () => Promise<void>>());
   /** A page moved or renamed, in the side or in a sheet: what is out follows it, and what ‹ › go back to. The same
    * view under a new name is no step to go back to. */
-  const moved = useCallback((from: string, to: string) => apply((was) => movedTo(was, from, to), false, false), [apply]);
+  const moved = useCallback((from: string, to: string) => {
+    placesMoved(thing.id, from, to);
+    apply((was) => movedTo(was, from, to), false, false);
+  }, [apply, thing.id]);
   /** Whether a page of the tree can be laid on the Desk: a page with words, not a folder only, nor the folder's cover
    * (which is the Home). */
   const takes = useCallback((page: string) => { const known = notes?.pages.find((one) => one.id === page); return !!known && known.file !== false && !covers.has(page); }, [notes, covers]);

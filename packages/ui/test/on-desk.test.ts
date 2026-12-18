@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  arrived, asked, back, besideOf, browsed, EMPTY, forgot, focused, forward, fromHome, goesOnAt, intoUse, inUse, keepDesk, keptAs, keptBeside, keptInUse, keptTalkAbout, KEPT_MAX, laidOut, movedTo, nextTo,
+  arrived, asked, back, besideOf, keepPlace, placeOn, placesMoved, browsed, EMPTY, forgot, focused, forward, fromHome, goesOnAt, intoUse, inUse, keepDesk, keptAs, keptBeside, keptInUse, keptTalkAbout, KEPT_MAX, laidOut, movedTo, nextTo,
   putAway, readDesk, remembered, restored, setAside, stillThere, talkOn, toBeside, toMain, swapped, turnTo, using, usingSheet, webAt, type OnDesk,
 } from "../src/pages/goal/onDesk.ts";
 
@@ -301,6 +301,35 @@ test("a desk is kept per thing on the device: the thing in use, the one beside i
     assert.deepEqual([keptInUse("g1"), keptBeside("g1")], ["题解", null]);
     keepDesk("g1", asked(two, "c1"));
     assert.equal(keptTalkAbout("g1"), "资料");
+  } finally {
+    if (had) Object.defineProperty(globalThis, "localStorage", had); else delete (globalThis as { localStorage?: unknown }).localStorage;
+  }
+});
+
+test("where each page was read is kept per thing, the latest first, follows a page renamed or moved, and is read back only if whole", () => {
+  const kept = new Map<string, string>();
+  const had = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  Object.defineProperty(globalThis, "localStorage", { configurable: true, value: { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => void kept.set(key, value), removeItem: (key: string) => void kept.delete(key) } });
+  try {
+    const at40 = { top: { block: 39, print: "p40", dy: 12 }, caret: { block: 41, print: "p42", at: 3 } };
+    assert.equal(placeOn("g1", "目标/面试/讲义"), null);
+    keepPlace("g1", "目标/面试/讲义", at40);
+    keepPlace("g1", "目标/面试/讲义/第一讲", { top: { block: 2, print: null, dy: 0 } });
+    assert.deepEqual(placeOn("g1", "目标/面试/讲义"), at40);
+    assert.equal(placeOn("g2", "目标/面试/讲义"), null, "another thing's desk has its own");
+    // Renamed: the page and the pages under it keep where they were read.
+    placesMoved("g1", "目标/面试/讲义", "目标/面试/课件");
+    assert.equal(placeOn("g1", "目标/面试/讲义"), null);
+    assert.deepEqual(placeOn("g1", "目标/面试/课件"), at40);
+    assert.deepEqual(placeOn("g1", "目标/面试/课件/第一讲"), { top: { block: 2, print: null, dy: 0 } });
+    // At most 60 pages, the ones most lately left.
+    for (let n = 0; n < 60; n++) keepPlace("g1", `p${n}`, { top: { block: n, print: null, dy: 0 } });
+    assert.equal(placeOn("g1", "目标/面试/课件"), null, "the oldest let go");
+    assert.deepEqual(placeOn("g1", "p0"), { top: { block: 0, print: null, dy: 0 } });
+    // What is not a place is not read as one.
+    kept.set("zirma.desk.g3.places", JSON.stringify([["a", { top: { block: "x" } }], ["b", { top: { block: 1, print: null, dy: 0 }, caret: { block: 1 } }]]));
+    assert.equal(placeOn("g3", "a"), null);
+    assert.deepEqual(placeOn("g3", "b"), { top: { block: 1, print: null, dy: 0 } }, "a caret with no offset is left out");
   } finally {
     if (had) Object.defineProperty(globalThis, "localStorage", had); else delete (globalThis as { localStorage?: unknown }).localStorage;
   }
