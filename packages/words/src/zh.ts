@@ -1323,6 +1323,8 @@ export const zh = {
   "links.auto.sweep.start": "开始",
   "links.auto.sweep.started": "{assistant} 开始归了",
   "links.topic.none": "不归类",
+  "links.topic.auto": "自动分类",
+  "links.kept": "收下了 · {where}",
   "links.topic.new": "新分类…",
   "links.topic.name": "分类的名字",
   "links.topic.pick": "归到哪个分类",

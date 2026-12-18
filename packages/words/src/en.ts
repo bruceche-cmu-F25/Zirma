@@ -1323,6 +1323,8 @@ export const en: Record<keyof typeof zh, string> = {
   "links.auto.sweep.about": "It files broadly: into your categories, or a few new broad ones at the top of an area. What it is unsure of stays here. You can undo a whole round.",
   "links.auto.sweep.start": "Start",
   "links.auto.sweep.started": "{assistant} started filing",
+  "links.topic.auto": "Auto-file",
+  "links.kept": "Kept · {where}",
   "links.topic.none": "No category",
   "links.topic.new": "New category…",
   "links.topic.name": "Category name",
