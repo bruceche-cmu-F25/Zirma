@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { recordDomainEvent, type World } from "@zirma/module-kit";
 import type { SiteIcon } from "./fetch.ts";
 
@@ -10,10 +11,11 @@ export const COVER_MIGRATION = {
   ) STRICT;`,
 };
 
-// Covers for the newest 1000 clips that have one worth showing: videos, and Xiaohongshu notes, whose cover is the
-// note's own first picture (other posts and articles mostly publish a site banner). A cover is kept at the size it
-// is drawn (fetch.ts shrinkCover), tens of kilobytes, so a thousand come to a few tens of MB.
-const newestCovered = "SELECT id FROM link_items WHERE kind = 'clip' AND (type = 'video' OR platform = 'xiaohongshu') ORDER BY saved_at DESC, rowid DESC LIMIT 1000";
+// Covers for the newest 1000 clips, whatever they are: a video's thumbnail, a Xiaohongshu note's first picture, an
+// article's picture for sharing. Some sites publish one banner for every page; `sharedCovers` finds those, and they
+// are not shown. A cover is kept at the size it is drawn (fetch.ts shrinkCover), tens of kilobytes, so a thousand
+// come to a few tens of MB.
+const newestCovered = "SELECT id FROM link_items WHERE kind = 'clip' ORDER BY saved_at DESC, rowid DESC LIMIT 1000";
 /** Covers kept before they were shrunk weigh more than this; a shrunk one does not. */
 const LARGE = 120 * 1024;
 const retryAfterMs = 7 * 86_400_000;
@@ -53,6 +55,28 @@ export function largeCovers(world: World, tried: ReadonlySet<string>, limit = 8)
 /** A stored cover, shrunk; null when it could not be read, which drops it until the page is looked at again. */
 export function replaceCover(world: World, id: string, cover: SiteIcon | null): void {
   world.tx((db) => db.prepare("UPDATE link_covers SET type = ?, bytes = ?, checked_at = ? WHERE clip_id = ?").run(cover?.type ?? null, cover ? Buffer.from(cover.bytes) : null, Date.now(), id));
+}
+
+/** The clips whose cover is the same picture as another clip's: a site's banner, which says nothing about either
+ * of them. Compared by size first, so only covers of equal size are read. */
+export function sharedCovers(world: World): Set<string> {
+  const bySize = new Map<number, string[]>();
+  for (const row of world.db.prepare("SELECT clip_id, length(bytes) AS size FROM link_covers WHERE bytes IS NOT NULL").all()) {
+    const size = row.size as number;
+    bySize.set(size, [...bySize.get(size) ?? [], row.clip_id as string]);
+  }
+  const read = world.db.prepare("SELECT bytes FROM link_covers WHERE clip_id = ?");
+  const shared = new Set<string>();
+  for (const ids of bySize.values()) {
+    if (ids.length < 2) continue;
+    const byPicture = new Map<string, string[]>();
+    for (const id of ids) {
+      const digest = createHash("sha256").update(read.get(id)!.bytes as Uint8Array).digest("hex");
+      byPicture.set(digest, [...byPicture.get(digest) ?? [], id]);
+    }
+    for (const same of byPicture.values()) if (same.length > 1) for (const id of same) shared.add(id);
+  }
+  return shared;
 }
 
 export function getCover(world: World, id: string): SiteIcon | null {

@@ -15,16 +15,21 @@ for (const locale of ["en", "zh"]) {
     const browser = await chrome(t);
     const page = await browser.newPage({ viewport: { width: 1180, height: 790 }, locale: zh ? "zh-CN" : "en-US" });
     page.setDefaultTimeout(5000);
-    const png = await page.evaluate(() => {
+    // A picture of its own for each link: one picture several links share is a site's banner, and is not shown.
+    const pngs = await page.evaluate(() => Array.from({ length: 8 }, (_, n) => {
       const canvas = document.createElement("canvas");
       canvas.width = 480;
       canvas.height = 360;
+      const paint = canvas.getContext("2d");
+      paint.fillStyle = `hsl(${n * 45} 60% 50%)`;
+      paint.fillRect(0, 0, 480, 360);
       return canvas.toDataURL("image/png").split(",")[1];
-    });
+    }));
+    let drawn = 0;
     const links = createLinksModule({
       fetcher: async (url) => ({ url, cover: "https://example.org/poster.png" }),
       icons: async () => null,
-      covers: async () => ({ type: "image/png", bytes: Buffer.from(png, "base64") }),
+      covers: async () => ({ type: "image/png", bytes: Buffer.from(pngs[drawn++ % pngs.length], "base64") }),
     });
     const { serve } = throwawayWorld(t, "links");
     const { home, base } = await serve({ modules: [links] });
