@@ -7,9 +7,10 @@ import { createPortal } from "react-dom";
 import type { NotePage } from "@zirma/module-notes/types";
 import { t } from "../../i18n/index.ts";
 import { Icon } from "../../shell/icons.tsx";
+import { Select } from "../../shell/Select.tsx";
 import { DRAG_PAGE, DRAG_SHEET } from "../../shell/pagePick.ts";
 import { pagesNamed, pathOf, type Where } from "./notesModel.ts";
-import { pagesUnder, usePageOrder } from "./order.ts";
+import { orderChoices, orderOf, pagesUnder, setPageOrder, usePageOrders, ZIRMA_TOP, type PageOrder } from "./order.ts";
 import { PageGlyph } from "./pageIcons.tsx";
 
 /** The tree's drag: which page is held and where it would land. Only the user's pages can be dragged. */
@@ -57,7 +58,8 @@ function Tree({ pages, under, depth, at, open, marked, fresh, chosen, choosing, 
   onMenu?(id: string, x: number, y: number): void;
   drag?: TreeDrag;
 }): ReactNode {
-  const here = pagesUnder(pages, under, usePageOrder());
+  // Zirma's pages at the top are a level of their own, apart from the user's (order.ts ZIRMA_TOP).
+  const here = pagesUnder(pages, under, orderOf(usePageOrders(), under ?? (pages[0]?.zirma ? ZIRMA_TOP : null)));
   // A finger held on a row: where it went down, the timer, and whether the menu opened (the click that ends it opens nothing).
   const hold = useRef<{ from: { x: number; y: number } | null; timer: number; opened: boolean }>({ from: null, timer: 0, opened: false });
   const letGo = () => { window.clearTimeout(hold.current.timer); hold.current.from = null; };
@@ -233,7 +235,7 @@ export function NotesSide({ pages, yours, kept, at, open, marked, fresh, deleted
           <span className="nt-tw-space" />
           <button type="button" className="nt-node-main" onClick={onLinks}><Icon name="link" /><span className="nt-name">{t("notes.links.import")}</span></button>
         </div>}
-        <div className="nt-label">{t(scope ? "notes.pages" : "notes.yours")}</div>
+        <div className="nt-label"><span>{t(scope ? "notes.pages" : "notes.yours")}</span><TopOrder pages={yours} top={scope?.root ?? null} /></div>
         {yours.length ? <Tree pages={yours} under={scope?.root ?? null} depth={0} at={at} open={open} marked={marked} chosen={connect.chosen} choosing={connect.choosing} onOpen={onOpen} onChoose={connect.choose} onToggle={onToggle} onAdd={(parent) => onNew(parent)}
           onMenu={together && ((id, x, y) => setMenu({ id, x, y }))} drag={drag} desk={desk} />
           : <p className="nt-hint">{t("notes.empty")}</p>}
@@ -251,4 +253,13 @@ export function NotesSide({ pages, yours, kept, at, open, marked, fresh, deleted
     </div>
     {menu && together && <TreeMenu at={menu} pages={together.pages(menu.id)} go={together.go} onClose={closeMenu} />}
   </>;
+}
+
+/** How the pages at the top of the tree are ordered, on the tree's heading: once there are two to order. The pages
+ * under a page have theirs on that page (Notes' row of sub-pages, and its ··· menu). */
+function TopOrder({ pages, top }: { pages: readonly NotePage[]; top: string | null }): ReactNode {
+  const order = orderOf(usePageOrders(), top);
+  if (pages.filter((page) => page.parent === top).length < 2) return null;
+  return <Select label={t("notes.order.label")} value={order} options={orderChoices()} onChange={(value) => setPageOrder(top, value as PageOrder)}
+    className="nt-order nt-top-order" icon={<Icon name="list" />} title={t("notes.order.label")} />;
 }

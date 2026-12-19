@@ -114,7 +114,7 @@ export const todoModule = defineModule({
   views: [{ id: "list", title: "Todos" }],
   guidance: (world) => [
     "Todos: when the user mentions something they intend to do later, record it with todo_add instead of only acknowledging it.",
-    "A todo has a due date, and `at` when the user names the hour it must be done by (\"before 9pm\"). Leave due out when they name no day.",
+    "A todo has a due date, and `at` when the user names the hour it must be done by (\"before 9pm\"). When they name no day it is due today; leave due out only for something they say is for some time later (\"有空再\", \"不急\", \"someday\"). Something to be done before a day (\"周五前\", \"by Friday\") is due that day, not the day before.",
     "Something that happens at a time, with someone or somewhere (a meeting, a meal, an appointment, a flight), goes in the calendar and on the todo list both. With a calendar connected, propose the event: proposing it puts its todo on the list by itself (the propose result says so), so do not add one with todo_add. With none connected, add a todo with its title, due its day, with `at` its start time when it has one.",
     "Add a todo for something to do beforehand only when the user names it (\"remind me to prepare slides\"); do not think of preparations for them.",
     "Resolve relative dates (\"Friday\", \"tomorrow\") against the local date you were given.",

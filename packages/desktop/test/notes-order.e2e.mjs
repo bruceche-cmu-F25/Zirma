@@ -1,5 +1,6 @@
 /** The pages beside each other on Notes have an order to choose (yours, by name, by date added, last edited first),
- * which the tree and a page's sub-pages follow, and the previous and next page up top on the right.
+ * which the tree and a page's sub-pages follow, and the previous and next page at its foot. Each level has its own:
+ * the pages at the top on the tree's heading, the pages under a page beside them.
  * Run with Chrome installed and ZIRMA_UI_DIR pointing at a Vite build. */
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, utimesSync } from "node:fs";
@@ -44,6 +45,8 @@ for (const locale of ["en", "zh"]) {
       return made.result.id;
     };
     const course = await create("Course");
+    // At the top, made after Course: by name Archive, Course, Reading; by date added Course, Reading, Archive.
+    for (const title of ["Reading", "Archive"]) { await setTimeout(10); await create(title); }
     // Made in this order (B, a, C), named and edited so each order differs: by name a, B, C; last edited first C, a, B.
     for (const title of ["B lecture", "a lecture", "C lecture"]) { await create(title, course); await setTimeout(10); }
     const old = Date.now() / 1000;
@@ -58,21 +61,51 @@ for (const locale of ["en", "zh"]) {
     await page.locator(".nt-side .nt-node-main", { hasText: "Course" }).first().click();
     await page.locator(".nt-kids").waitFor();
     const words = locale === "en"
-      ? { order: "Order", name: "By name", added: "By date added", modified: "Last edited first", place: "Your order", next: "Next", previous: "Previous" }
-      : { order: "排序", name: "按名称", added: "按添加时间", modified: "最近修改的在前", place: "我排的顺序", next: "下一篇", previous: "上一篇" };
+      ? { order: "Order", kids: "Sub-page order", name: "By name", added: "By date added", modified: "Last edited first", place: "Your order", next: "Next", previous: "Previous" }
+      : { order: "排序", kids: "子页面排序", name: "按名称", added: "按添加时间", modified: "最近修改的在前", place: "我排的顺序", next: "下一篇", previous: "上一篇" };
     const kids = () => page.locator(".nt-kid span").allTextContents();
 
     // Order: by name (numbers and case as a person reads them), by date added, then last edited first; the tree follows too.
-    await page.getByRole("combobox", { name: words.order }).click();
+    await page.getByRole("combobox", { name: words.kids }).click();
     await page.getByRole("option", { name: words.name }).click();
     assert.deepEqual(await kids(), ["a lecture", "B lecture", "C lecture"]);
-    await page.getByRole("combobox", { name: words.order }).click();
+    await page.getByRole("combobox", { name: words.kids }).click();
     await page.getByRole("option", { name: words.added }).click();
     assert.deepEqual(await kids(), ["B lecture", "a lecture", "C lecture"], "first added first");
-    await page.getByRole("combobox", { name: words.order }).click();
+    await page.getByRole("combobox", { name: words.kids }).click();
     await page.getByRole("option", { name: words.modified }).click();
     assert.deepEqual(await kids(), ["C lecture", "a lecture", "B lecture"]);
     if (shots) await page.screenshot({ path: join(shots, `notes-order-${locale}.png`) });
+
+    // The pages at the top have their own order, chosen on the tree's heading at its right end; the pages under
+    // Course keep theirs.
+    // The user's pages at the top: the tree's rows from its heading to the next (Zirma's, with 「关于你」).
+    const top = () => page.locator(".nt-side .nt-side-scroll").evaluate((tree) => {
+      const rows = [...tree.children];
+      const from = rows.findIndex((row) => row.matches(".nt-label")) + 1;
+      const to = rows.findIndex((row, i) => i >= from && row.matches(".nt-label"));
+      return rows.slice(from, to === -1 ? undefined : to).filter((row) => row.matches("[role=treeitem]")).map((row) => row.querySelector(".nt-name").textContent);
+    });
+    assert.deepEqual(await top(), ["Archive", "Course", "Reading"], "never placed: by name");
+    const heading = page.locator(".nt-side .nt-label").first();
+    const chooser = heading.getByRole("combobox", { name: words.order });
+    await chooser.click();
+    await page.getByRole("option", { name: words.added }).click();
+    assert.deepEqual(await top(), ["Course", "Reading", "Archive"]);
+    assert.deepEqual(await kids(), ["C lecture", "a lecture", "B lecture"], "the pages under Course keep their own");
+    assert.equal((await chooser.textContent()).trim(), words.added);
+    const apart = async () => {
+      const [name, choice, side] = await Promise.all([heading.locator("span").first().boundingBox(), chooser.boundingBox(), heading.boundingBox()]);
+      assert.ok(name.x + name.width <= choice.x, "the heading's name, then the order, apart");
+      assert.ok(choice.x + choice.width <= side.x + side.width + 0.5, "inside the side");
+    };
+    await apart();
+    // Kept on this device: a reload keeps both.
+    await page.reload();
+    await page.locator(".nt-kids").waitFor();
+    assert.deepEqual(await top(), ["Course", "Reading", "Archive"]);
+    assert.deepEqual(await kids(), ["C lecture", "a lecture", "B lecture"]);
+    if (shots) await page.screenshot({ path: join(shots, `notes-order-top-${locale}.png`) });
 
     // Previous and next: the pages beside this one, in that order, at the page's foot after its words
     // (notes-interaction.md §4.3); the top keeps only the path, the conversations and ···.
@@ -85,8 +118,15 @@ for (const locale of ["en", "zh"]) {
     assert.equal(await page.locator(".nt-top .nt-prev, .nt-top .nt-next").count(), 0, "not up top");
     assert.equal(await prev.innerText(), "C lecture");
     assert.equal(await next.innerText(), "B lecture");
+    // Measured once the page has settled (after a reload or a new width it may still be laying out).
     const sitsAtFoot = async () => {
-      const [left, right, words] = await Promise.all([prev.boundingBox(), next.boundingBox(), page.locator(".nt-doc").boundingBox()]);
+      let boxes;
+      for (const until = Date.now() + 2000; ;) {
+        const [left, right, words] = boxes = await Promise.all([prev.boundingBox(), next.boundingBox(), page.locator(".nt-doc").boundingBox()]);
+        if ((left.y >= words.y + words.height && Math.abs(left.y - right.y) < 2) || Date.now() > until) break;
+        await setTimeout(50);
+      }
+      const [left, right, words] = boxes;
       assert.ok(left.x + left.width <= right.x, "previous, then next");
       assert.ok(left.y >= words.y + words.height && Math.abs(left.y - right.y) < 2, "on one line under the words");
     };
@@ -108,6 +148,16 @@ for (const locale of ["en", "zh"]) {
     await next.waitFor();
     await sitsAtFoot();
     if (shots) await page.screenshot({ path: join(shots, `notes-steps-${locale}-narrow.png`) });
+
+    // A phone's width: the tree is a drawer, and its heading holds its name and the longest order apart.
+    await page.setViewportSize({ width: 320, height: 700 });
+    await page.locator(".nt-only-narrow").first().click();
+    await page.waitForFunction(() => getComputedStyle(document.querySelector(".nt-side")).transform === "none");
+    await chooser.click();
+    await page.getByRole("option", { name: words.modified }).click();
+    assert.equal((await chooser.textContent()).trim(), words.modified);
+    await apart();
+    if (shots) await page.screenshot({ path: join(shots, `notes-order-top-${locale}-narrow.png`) });
   });
 }
 

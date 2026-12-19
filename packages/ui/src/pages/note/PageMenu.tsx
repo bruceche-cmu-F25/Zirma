@@ -55,7 +55,7 @@ export function PageMenu({ menu, setMenu, page, detail, yours, historyOpen, thin
         {mine && <button type="button" role="menuitem" onClick={() => { setMenu(null); acts.help(); }}>{t("notes.help.open")}</button>}
         {page?.file !== false && page && <button type="button" role="menuitem" className="nt-bad" onClick={acts.remove}>{t("notes.delete")}</button>}
         {order && <div className="nt-menu-order">
-          <p>{t("notes.order.label")}</p>
+          <p>{t("notes.order.kids")}</p>
           {order.options.map((one) => (
             <button type="button" key={one.value} role="menuitemradio" aria-checked={one.value === order.value} onClick={() => { setMenu(null); order.set(one.value); }}>
               <span>{one.label}</span>{one.value === order.value && <Icon name="check" />}

@@ -79,6 +79,8 @@ export interface Result {
   /** The user's pages in the notes afterwards, by path, as Markdown (Zirma's own pages are left out). */
   pages: Record<string, string>;
   ms: number;
+  /** From the first words said to the last run ending: what the user waits, without the node starting up. */
+  saidMs: number;
   model?: string;
 }
 
@@ -211,7 +213,7 @@ export async function runScenario(scenario: Scenario, options: { root: string; m
   const home = openHome({ dataDir, engine, modules, log: () => {}, services: () => ({ google }) });
   const world = home.world;
   const started = Date.now();
-  const result: Result = { id: scenario.id, goal: [scenario.say].flat().join(" ⏎ "), state: "", reply: "", tools: [], asks: [], proposals: [], calendar: [], todosAdded: [], todosChanged: [], todosGone: [], about: [], aboutAsked: [], pages: {}, ms: 0 };
+  const result: Result = { id: scenario.id, goal: [scenario.say].flat().join(" ⏎ "), state: "", reply: "", tools: [], asks: [], proposals: [], calendar: [], todosAdded: [], todosChanged: [], todosGone: [], about: [], aboutAsked: [], pages: {}, ms: 0, saidMs: 0 };
   try {
     withCoreContext({ actor: "user" }, () => updateSettings(world, {
       locale: options.locale ?? "zh", preferredName: "Sam", model: options.model ?? null, thinking: options.thinking ?? null,
@@ -227,6 +229,7 @@ export async function runScenario(scenario: Scenario, options: { root: string; m
     const before = new Map(listTodos(world, { includeDone: true, includeArchived: true }).map((todo) => [todo.id, todo]));
     let conversationId: string | undefined;
     const replies: string[] = [];
+    const said = Date.now();
     for (const [turn, goal] of [scenario.say].flat().entries()) {
       const context = Array.isArray(scenario.context) ? scenario.context[turn] : scenario.context;
       const { run } = withCoreContext({ actor: "user" }, () => submitRun(world, { requestId: `${scenario.id}-${turn}`, goal, profile: "assistant", conversationId, ...(context ? { context } : {}) }));
@@ -265,6 +268,7 @@ export async function runScenario(scenario: Scenario, options: { root: string; m
       }
       if (result.state !== "completed") break;
     }
+    result.saidMs = Date.now() - said;
     result.reply = replies.join("\n---\n");
     for (const proposal of listOpenProposals(world)) {
       result.proposals.push({ title: proposal.title, summary: proposal.summary, steps: proposal.steps.map((step) => ({ op: step.op, preview: step.preview, input: step.input })) });

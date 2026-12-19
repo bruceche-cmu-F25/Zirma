@@ -112,6 +112,12 @@
 .nt-order { height: 28px; padding: 0 6px 0 8px; border-radius: 8px; color: var(--muted); font-size: .75rem; }
 .nt-order svg:not(.caret) { width: 14px; height: 14px; flex: none; }
 @media (hover: hover) { .nt-order:hover { background: var(--wash); color: var(--ink); } }
+/* The order of the pages at the top, on the tree's heading (NoteTree.tsx TopOrder): at its right end, no taller than
+   the heading's words, the chosen order's name cut short before it crowds 「你的」. */
+.nt-label > span { flex: none; }
+.nt-top-order { margin-left: auto; height: 22px; margin-block: -1px; padding: 0 4px 0 6px; border-radius: 6px; gap: 4px; }
+.nt-top-order .choice-value { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.nt-top-order svg:not(.caret) { width: 13px; height: 13px; }
 @media (hover: hover) { .nt-kid:hover { background: var(--wash); color: var(--ink); } }
 .nt-title, .nt-title-static { width: 100%; margin: 0; padding: 0; border: 0; outline: none; background: none; color: var(--ink); font: 700 2rem/1.25 var(--sans, inherit); letter-spacing: -.01em; }
 .nt-title { display: block; resize: none; field-sizing: content; overflow-wrap: anywhere; }
