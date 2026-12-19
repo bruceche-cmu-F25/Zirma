@@ -401,3 +401,34 @@ test("two titles are the same event when they share a name, not just the kind of
   assert.ok(!sameTitle("和张伟开会", "和张三吃饭"));
   assert.ok(!sameTitle("Lunch with Sarah", "Lunch with Tom"));
 });
+
+test("a retried edit cannot overtake a later rename or delete, and other events still go out", async () => {
+  const w = world();
+  const { google, sent } = fakeGoogle({ answers: [{ status: 503 }] });
+  await syncCalendar(w, { google });
+  const { account, id } = event(w, "Standup");
+  for (const title of ["First", "Second"]) assert.ok(byHand(w, "calendar.edit", { account, id, title }).queued);
+  assert.ok(byHand(w, "calendar.delete", { account, id }).queued);
+  assert.ok(byHand(w, "calendar.create", { account, calendarId: account, title: "Lunch", when: { start: at(2, 12).toISOString(), end: at(2, 13).toISOString() } }).queued);
+
+  const changes = () => sent.map((request) => (request.body as { summary?: string } | undefined)?.summary ?? request.method);
+  await deliverQueued(w, calendarModule, { google }, signal);
+  assert.deepEqual(changes(), ["First", "Lunch"]);
+  await deliverQueued(w, calendarModule, { google }, signal);
+  assert.deepEqual(changes(), ["First", "Lunch", "First", "Second", "DELETE"]);
+  assert.ok(listOutbound(w).every((entry) => entry.state === "done"));
+  w.close();
+});
+
+test("renaming back to the mirror title while the first edit is pending is still a change", async () => {
+  const w = world();
+  const { google, sent } = fakeGoogle({ answers: [{ status: 403 }] });
+  await syncCalendar(w, { google });
+  const { account, id } = event(w, "Standup");
+  assert.ok(byHand(w, "calendar.edit", { account, id, title: "Meeting" }).queued);
+  assert.ok(byHand(w, "calendar.edit", { account, id, title: "Standup" }).queued);
+  await deliverQueued(w, calendarModule, { google }, signal);
+  assert.deepEqual(sent.map((item) => (item.body as { summary: string }).summary), ["Meeting", "Standup"]);
+  assert.deepEqual(listOutbound(w).map((entry) => entry.state), ["failed", "done"]);
+  w.close();
+});
