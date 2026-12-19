@@ -41,7 +41,8 @@ import { doingLabel } from "../conversation/turnFacts.ts";
 import { StopRun, stoppableRun } from "../conversation/StopRun.tsx";
 import { MicButton } from "../voice/MicButton.tsx";
 import { AttachChips, useAttachments } from "../conversation/attach.tsx";
-import { AddButton, PageChips, PagePicker } from "./PagePicker.tsx";
+import { AddButton, BroughtChips, PageChips, PagePicker } from "./PagePicker.tsx";
+import { useBringLinks, type BroughtLink } from "./bringLinks.ts";
 import { usePagePick, withPageDrop } from "./pagePick.ts";
 import { appendDictation } from "../voice/wav.ts";
 import type { About } from "./about.ts";
@@ -185,7 +186,8 @@ export interface AskBarProps {
   onAbout?(about: null): void;
   /** Sends the words: to the open conversation while it is recent, else as a new one. */
   /** `attachments`: ids of files uploaded for this message. */
-  onAsk(text: string, attachments?: string[]): Promise<void>;
+  /** `links`: saved links brought to the message (「从链接里选」, shell/bringLinks.ts). */
+  onAsk(text: string, attachments?: string[], links?: readonly BroughtLink[]): Promise<void>;
   /** Opens the conversation in Zirma's panel. */
   onOpen(): void;
   onProposal(id: string): void;
@@ -329,7 +331,9 @@ export function AskBar({ state, selected, figure, suggestions, dock, find, page,
   const dropping = withPageDrop(pick, attachments);
   const picking = pick?.editing === "bar";
   const pages = !about && (!!pick?.picked.length || picking);
-  const textOnly = !about && attachments.items.length === 0;
+  const bring = useBringLinks();
+  const brought = about ? [] : bring?.brought("bar") ?? [];
+  const textOnly = !about && attachments.items.length === 0 && !brought.length;
   /** The page has just put the words down: the suggestions stay away until something else is typed, so what the
    * page says of it (the line at the window's foot, which is over them on a phone) is not written across them. */
   const [justPut, setJustPut] = useState(false);
@@ -344,10 +348,11 @@ export function AskBar({ state, selected, figure, suggestions, dock, find, page,
     const keep = !!words && !!find.notes;
     // Files with no words: on a page that offers ways to start one, the first of them (notes-agent.md §3.3b #2).
     const alone = pick?.offer?.begin[0] ?? t("attach.look");
-    const goal = keep ? `${t("ask.paste.keep")}${text.trim() ? `${t("ask.paste.with")}${text.trim()}` : ""}` : text.trim() || (files.length ? alone : "");
+    // Links alone too: they are to be read.
+    const goal = keep ? `${t("ask.paste.keep")}${text.trim() ? `${t("ask.paste.with")}${text.trim()}` : ""}` : text.trim() || (files.length ? alone : brought.length ? t("bring.look") : "");
     if (!goal || sending || attachments.busy) return;
     // A page that puts plain words down itself: they land at once, and the field is free for the next line.
-    const put = typed && takeWords && !about && !files.length && !words ? takeWords(goal) : null;
+    const put = typed && takeWords && !about && !files.length && !words && !brought.length ? takeWords(goal) : null;
     if (put) {
       if (text === draft) setDraft("");
       setPicked(null);
@@ -373,8 +378,8 @@ export function AskBar({ state, selected, figure, suggestions, dock, find, page,
         .finally(() => setSending(false));
       return;
     }
-    onAsk(goal, files)
-      .then(() => { if (text === draft) setDraft(""); attachments.clear(); pastedWords.sent(words ?? null); setCard(true); })
+    onAsk(goal, files, brought.length ? brought : undefined)
+      .then(() => { if (text === draft) setDraft(""); attachments.clear(); bring?.sent("bar"); pastedWords.sent(words ?? null); setCard(true); })
       .catch((reason: Error) => setError(reason))
       .finally(() => setSending(false));
   };
@@ -431,10 +436,10 @@ export function AskBar({ state, selected, figure, suggestions, dock, find, page,
   const offer = focused && !draft.trim() && !sending && !justPut && (about ? true : !showCard && where !== "busy") && chips.length > 0;
   return (
     <div className="ask" ref={root} data-dock={dock || undefined}>
-      {((showCard && !about) || offer || error || asking > 0 || pages || (attachments.items.length > 0 && !about)) && (
+      {((showCard && !about) || offer || error || asking > 0 || pages || brought.length > 0 || (attachments.items.length > 0 && !about)) && (
         <div className="ask-over">
           {pages && <div className="ask-pick"><PagePicker where="bar" onDone={() => field.current?.focus()} /><PageChips /></div>}
-          {!about && attachments.items.length > 0 && <div className="ask-files"><AttachChips attachments={attachments} /></div>}
+          {!about && (attachments.items.length > 0 || brought.length > 0) && <div className="ask-files"><BroughtChips where="bar" />{attachments.items.length > 0 && <AttachChips attachments={attachments} />}</div>}
           {showCard && !about && (
             <AskCard key={run.id} run={run} unread={state.conversations.find((chat) => chat.id === run.conversationId)?.unreadReplyId === run.id} live={words} doing={doing?.runId === run.id ? doing.label : undefined} receipts={receipts} proposal={proposal}
               decided={decided?.runId === run.id ? decided.text : undefined}
@@ -481,7 +486,7 @@ export function AskBar({ state, selected, figure, suggestions, dock, find, page,
             ⌘J is in its label. Elsewhere the shortcut is shown. */}
         {!dock && !draft && !focused && !about && !pick?.offer && !extra && <kbd aria-hidden="true">{MOD}J</kbd>}
         {!about && extra}
-        {!about && <AddButton attachments={attachments} where="bar" />}
+        {!about && <AddButton attachments={attachments} where="bar" onDone={() => field.current?.focus()} />}
         <MicButton onText={(text) => { setDraft((now) => appendDictation(now, text)); field.current?.focus(); }} />
         {stopTarget && <StopRun key={stopTarget.id} run={stopTarget} onError={setError} />}
         {(!stopTarget || hasMessage) && <button type="submit" className="send" disabled={(!draft.trim() && !(attachments.ids.length && !about)) || sending || attachments.busy} aria-label={t("composer.send")}

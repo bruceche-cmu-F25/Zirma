@@ -4,7 +4,8 @@ import type { ConversationDetail, CoreEvent, Run, ViewContext } from "@zirma/pro
 import { mergeHistory } from "./conversationHistory.ts";
 import { ApiError } from "../api.ts";
 import { useClient } from "../client.tsx";
-import { AddButton, PageChips, PagePicker } from "../shell/PagePicker.tsx";
+import { AddButton, BroughtChips, PageChips, PagePicker } from "../shell/PagePicker.tsx";
+import { useBringLinks } from "../shell/bringLinks.ts";
 import { useHint, usePagePick, withPageDrop } from "../shell/pagePick.ts";
 import { t } from "../i18n/index.ts";
 import { StopRun, stoppableRun } from "./StopRun.tsx";
@@ -253,16 +254,20 @@ export function Conversation({ id, preferredModel, highlighted, context, suggest
     void api.submit(goal, id).catch((reason: Error) => setError(reason));
   };
 
-  const steerTarget = attachments.ids.length ? undefined : working;
-  const answerTarget = attachments.ids.length ? undefined : asking;
-  const hasMessage = !!draft.trim() || attachments.items.length > 0;
-  const sendDisabled = (!draft.trim() && !attachments.ids.length) || sending || attachments.busy;
+  // Saved links brought to the next message (「从链接里选」, shell/bringLinks.ts): like files, they make it a turn of its own.
+  const bring = useBringLinks();
+  const brought = outside ? [] : bring?.brought("panel") ?? [];
+  const steerTarget = attachments.ids.length || brought.length ? undefined : working;
+  const answerTarget = attachments.ids.length || brought.length ? undefined : asking;
+  const hasMessage = !!draft.trim() || attachments.items.length > 0 || brought.length > 0;
+  const sendDisabled = (!draft.trim() && !attachments.ids.length && !brought.length) || sending || attachments.busy;
   const sendLabel = t(answerTarget ? "req.answer" : steerTarget ? "composer.steer" : working ? "composer.afterTurn" : "composer.send");
   const send = (text = draft, timing: "default" | "afterTurn" = "default") => {
     // Files alone are a message too: they go with a few words of their own.
     const files = attachments.ids;
     // Files alone on a page that offers ways to start one: the first of them (notes-agent.md §3.3b #2).
-    const goal = text.trim() || (files.length ? pick?.offer?.begin[0] ?? t("attach.look") : "");
+    const goal = text.trim() || (files.length ? pick?.offer?.begin[0] ?? t("attach.look") : brought.length ? t("bring.look") : "");
+    const links = [...brought];
     if (!goal || attachments.busy || !store.beginSend()) return;
     atEnd.current = true;
     setAway(false);
@@ -275,13 +280,14 @@ export function Conversation({ id, preferredModel, highlighted, context, suggest
     const newTurn = timing === "afterTurn" || (!answerTarget && !steerTarget);
     const shown = attachments.items.flatMap((item) => item.state === "ready" && item.file && files.includes(item.file.id) ? [item.file] : []);
     if (newTurn) {
-      setSent({ goal, files: shown, runId: null });
+      setSent({ goal, files: shown, ...(links.length ? { links } : {}), runId: null });
       if (store.snapshot().text === text) setDraft("");
     }
     const scope = pick?.scope;
-    const asked = scope ? { ...(context ?? { view: "note.list" }), scope } : context;
+    const scoped = scope ? { ...(context ?? { view: "note.list" }), scope } : context;
+    const asked = links.length ? { ...(scoped ?? { view: "core.chat" }), links } : scoped;
     const submit = () => api.submit(goal, id ?? undefined, asked, files, picked).then(({ run }) => {
-      const turn = { goal, files: shown, runId: run.id };
+      const turn = { goal, files: shown, ...(links.length ? { links } : {}), runId: run.id };
       if (newTurn) setSent(turn);
       if (!id) {
         handSent(run.conversationId, turn);
@@ -297,7 +303,7 @@ export function Conversation({ id, preferredModel, highlighted, context, suggest
       : timing === "default" && steerTarget ? api.steer(steerTarget.id, goal).then(() => undefined, orSubmit)
       : submit();
     attempt
-      .then(() => store.sent(text, files))
+      .then(() => { store.sent(text, files); if (links.length) bring?.sent("panel"); })
       .catch((reason: Error) => {
         setError(reason);
         // Not sent: the words go back in the box, unless something new was typed there meanwhile.
@@ -389,6 +395,7 @@ export function Conversation({ id, preferredModel, highlighted, context, suggest
       {!outside && <form className="composer" onSubmit={(event) => { event.preventDefault(); send(); }} onPaste={attachments.onPaste} onDrop={dropping.onDrop} onDragOver={dropping.onDragOver}>
         {pick && <PagePicker where="panel" onDone={() => field.current?.focus()} />}
         {pick && <PageChips />}
+        <BroughtChips where="panel" />
         <AttachChips attachments={attachments} />
         <SkillInput
           field={field}
@@ -403,7 +410,7 @@ export function Conversation({ id, preferredModel, highlighted, context, suggest
         />
         <div className="composer-bar">
           <span className="grow" />
-          <AddButton attachments={attachments} where="panel" />
+          <AddButton attachments={attachments} where="panel" onDone={() => field.current?.focus()} />
           <MicButton onText={(words) => { setDraft((now) => appendDictation(now, words)); field.current?.focus(); }} />
           <span className="composer-send-actions">
             {steerTarget && hasMessage && <button type="button" className="send-after" disabled={sendDisabled} onClick={() => send(draft, "afterTurn")}>

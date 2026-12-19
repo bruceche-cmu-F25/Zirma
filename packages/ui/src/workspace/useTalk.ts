@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
-import type { Conversation, StateResponse } from "@zirma/protocol";
+import type { BroughtLink, Conversation, StateResponse } from "@zirma/protocol";
 import { ApiError } from "../api.ts";
 import { useClient } from "../client.tsx";
 import { dropSent, handSent } from "../conversation/sentTurn.ts";
@@ -115,7 +115,7 @@ export function useTalk({ state, route, view, pageKey, arrangement, frame, openT
   const [putIn, setPutIn] = useState<PutIn | null>(null);
   const putInNow = useRef(putIn);
   putInNow.current = putIn;
-  const ask = useCallback(async (text: string, attachments?: string[]) => {
+  const ask = useCallback(async (text: string, attachments?: string[], links?: readonly BroughtLink[]) => {
     // With pages picked it goes on with the conversation about pages that is open (changing them, when the chips
     // were changed); on a page that shows its conversations, with the one it says; otherwise with the one it would go
     // on with anyway.
@@ -124,13 +124,15 @@ export function useTalk({ state, route, view, pageKey, arrangement, frame, openT
     // the page that shows its conversations.
     // On a page that shows the conversation itself the words show there at once, as words typed in a conversation do
     // (talk-views.md V1): handed to it while on their way when it is already going, else once the node names it.
-    const show = (conversation: string, runId: string | null) => { if (held) handSent(conversation, { goal: text, files: [], runId }); };
+    const show = (conversation: string, runId: string | null) => { if (held) handSent(conversation, { goal: text, files: [], ...(links?.length ? { links: [...links] } : {}), runId }); };
     const submit = () => {
       if (target) show(target, null);
       // Asked with one of the user's pages open: where their cursor is in it, for what Zirma puts in.
       const page = putInNow.current;
       const at = page && asked?.open?.id === page.page ? page.at() : null;
-      const context = at && asked?.open ? { ...asked, open: { ...asked.open, at } } : asked;
+      const placed = at && asked?.open ? { ...asked, open: { ...asked.open, at } } : asked;
+      // Saved links brought to it (「从链接里选」): this message's only.
+      const context = links?.length ? { ...(placed ?? { view: "core.chat" }), links: [...links] } : placed;
       return api.submit(text, target ?? undefined, context, attachments).then(({ run }) => {
         askedIn.current = run.conversationId;
         // The node put it in another conversation than the one it was shown in (that one is gone): it goes from there.
@@ -147,8 +149,8 @@ export function useTalk({ state, route, view, pageKey, arrangement, frame, openT
     const working = target ? runs.find((run) => run.conversationId === target && run.state === "running") : undefined;
     // A turn that asked a question takes these words as its answer: as a new message they would queue behind it.
     const asking = target ? runs.find((run) => run.conversationId === target && run.request?.kind === "input") : undefined;
-    // Words can join the turn that is working; files cannot, so with files it is the next message.
-    if ((!working && !asking) || attachments?.length) return submit();
+    // Words can join the turn that is working; files and links cannot, so with them it is the next message.
+    if ((!working && !asking) || attachments?.length || links?.length) return submit();
     // It may have just finished: then it goes as a new message.
     const orSubmit = (reason: unknown) => {
       if (reason instanceof ApiError && reason.status === 409) return submit();

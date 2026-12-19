@@ -22,7 +22,7 @@ export {
 export {
   submitRun, claimNextRun, heartbeatRun, finishRun, requestCancel, resumeRun, sweepRuns, interruptOrphanedRuns,
   getRun, isRunUnfinished, runState, listRuns, conversationRuns, listAutomationRuns, conversationBefore, againRun, useVersion, runAfter, runBranches, againable, versionsOf, RunError, RUN_LEASE_MS, openRequest, answerRequest, runAnswers, PERMISSION_ANSWERS,
-  type Run, type RunOutcome, type RunRequest, type RunState, type SubmitRunInput, type ViewContext, type Scope, SCOPE_PAGES, runScope, viewContext,
+  type Run, type RunOutcome, type RunRequest, type RunState, type SubmitRunInput, type ViewContext, type Scope, type BroughtLink, BROUGHT_LINKS, conversationLinks, SCOPE_PAGES, runScope, viewContext,
 } from "./runs.ts";
 export {
   getConversation, setArchivePlan, requireOpenSession, markConversationReplyRead, listConversations, listArchivedConversations, updateConversation, startSession, isSession, runInSession, sessionIds, sessionEvent, titleFrom, untitledExchange, cleanTitle, ConversationError, CONVERSATION_ID, CONVERSATION_MODEL, THINKING_LEVELS,
