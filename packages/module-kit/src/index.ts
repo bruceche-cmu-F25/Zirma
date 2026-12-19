@@ -82,9 +82,9 @@ export interface JobRun {
   goal: string;
   /** The title of the run's conversation, in the user's language. */
   title: string;
-  /** The run was started: the module notes its id. */
+  /** Record the run id synchronously in the transaction that queues it. Throw to roll back both. */
   started(runId: string): void;
-  /** It could not be started: the module takes back what it set up for it. */
+  /** After rollback, take back any preparation made before the start. */
   failed?(error: unknown): void;
 }
 
