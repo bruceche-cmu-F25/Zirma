@@ -50,6 +50,7 @@
 | [today-and-inbox.md](today-and-inbox.md) | 「今天」页和通知页 | 方向逐条对过，文档本身你没看过；T1、T5 做完，T2–T4 没开始；2026-12-05 通知页（第 4 节）和 T2、T4 由 [one-place.md](one-place.md) 取代 |
 | [one-line.md](one-line.md) | 一页只有一个输入框：待办页去掉自己的添加框，说的话先原样落在页面上，Zirma 再在原地改对；没说哪天是今天；说清楚时间的日程直接写，估的画虚线等你点 | 2026-12-18 批准，有[原型](../../prototype/one-line.html)；L0（评测的尺子）、L1（待办页只剩底下那一行）、L2（说清楚的日程直接进日历）做了，没在 Mac 应用里试过；L3 没开始 |
 | [notes-links-chats.md](notes-links-chats.md) | 笔记、链接、对话打通：文字颜色、对话卡、Zirma 把符合的拿过来让你挑、互相知道用在哪；Zirma 的记号换成斜菱形 | 2026-12-18 v0.2 批准，有[草图](../../prototype/notes-links-chats-sketch.html)；K1 记号已合（#303），K2–K5 没开始 |
+| [engine-seam.md](engine-seam.md) | 引擎接缝：放不放行、运行读了什么、失败原因都回到核心，引擎只报事实，模块交出结构化来源 | 2026-12-19 批准（v0.3）；代码没开始，从 G1a 开始 |
 
 ## 草案，等你看
 
