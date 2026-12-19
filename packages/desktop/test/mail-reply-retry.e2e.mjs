@@ -16,23 +16,83 @@ const message = {
 async function inbox(t, locale, width) {
   const world = openWorld(":memory:", [...CORE_MIGRATIONS, ...mailModule.migrations]);
   t.after(() => world.close());
-  const page = await (await chrome(t)).newPage({ viewport: { width, height: 800 } });
-  page.setDefaultTimeout(5000);
-  await withoutNode(page, () => ({
+  const context = await (await chrome(t)).newContext({ viewport: { width, height: 800 } });
+  context.setDefaultTimeout(5000);
+  const page = await context.newPage();
+  await withoutNode(context, () => ({
     protocol: 1, cursor: 0, areas: [], receipts: {}, conversations: [], projects: [], proposals: [],
     settings: { locale, pages: { order: [] } }, automations: [], runs: [], notices: [],
     views: { mail: [{ id: "inbox", title: "Mail" }] },
     modules: { mail: { messages: [message], sources: [{ account, canRead: true, canSend: true }], sent: mailModule.snapshot(world).sent } },
   }));
-  await page.route("**/api/queries/mail.message", (route) => route.fulfill({
+  await context.route("**/api/queries/mail.message", (route) => route.fulfill({
     json: { result: { ...message, to: account, body: message.snippet, attachments: [], bodyIncomplete: false } },
   }));
-  const open = async () => {
-    await page.goto("https://zirma.test/#p=mail.inbox");
-    await page.locator(".mail-list .mail-row").first().click();
+  const open = async (tab = page) => {
+    await tab.goto("https://zirma.test/#p=mail.inbox");
+    await tab.locator(".mail-list .mail-row").first().click();
   };
   return { page, world, open };
 }
+
+test("another tab retries the same saved version, and an old response cannot drop a newer edit", async (t) => {
+  const { world, page, open } = await inbox(t, "en", 1280);
+  const other = await page.context().newPage();
+  const ids = [];
+  await page.context().route("**/api/ops/mail.send", async (route) => {
+    const data = route.request().postDataJSON();
+    const result = invokeOp(world, [mailModule], { op: "mail.send", ...data });
+    ids.push(data.requestId);
+    if (ids.length <= 3) return route.abort("failed");
+    await route.fulfill({ json: result });
+  });
+  await open();
+  await page.locator(".mail-reply .inbox-actions button").last().click();
+  const body = ".mail-draft textarea";
+  const send = ".mail-draft .inbox-actions button";
+  await page.locator(body).fill("First version.");
+  await open(other);
+  assert.equal(await other.locator(body).inputValue(), "First version.");
+  await page.locator(send).first().click();
+  await page.locator(".mail-draft [role=alert]").waitFor();
+  await page.locator(body).fill("Second version.");
+  await other.locator(send).first().click();
+  await other.locator(".mail-draft").waitFor({ state: "hidden" });
+  assert.equal(ids.length, 4);
+  assert.equal(new Set(ids).size, 1);
+  assert.equal(listOutbound(world).length, 1);
+  await page.goto("about:blank");
+  await open();
+  assert.equal(await page.locator(body).inputValue(), "Second version.");
+  await page.locator(send).first().click();
+  await page.locator(".mail-draft").waitFor({ state: "hidden" });
+  assert.notEqual(ids.at(-1), ids[0]);
+  assert.deepEqual(listOutbound(world).map((one) => one.payload.body), ["First version.", "Second version."]);
+});
+
+test("two tabs opening a draft saved before send ids use the same receipt", async (t) => {
+  const { world, page, open } = await inbox(t, "en", 1280);
+  await open();
+  await page.locator(".mail-reply .inbox-actions button").last().click();
+  await page.locator(".mail-draft textarea").fill("Older draft.");
+  await page.evaluate(() => {
+    const key = "zirma.mail.drafts";
+    const [draft] = JSON.parse(localStorage.getItem(key));
+    delete draft.requestId;
+    localStorage.setItem(key, JSON.stringify([draft]));
+  });
+  await page.goto("about:blank");
+  const other = await page.context().newPage();
+  await page.context().route("**/api/ops/mail.send", (route) => route.fulfill({
+    json: invokeOp(world, [mailModule], { op: "mail.send", ...route.request().postDataJSON() }),
+  }));
+  await Promise.all([open(), open(other)]);
+  for (const tab of [page, other]) {
+    await tab.locator(".mail-draft .inbox-actions button").first().click();
+    await tab.locator(".mail-draft").waitFor({ state: "hidden" });
+  }
+  assert.equal(listOutbound(world).length, 1);
+});
 
 for (const [locale, width] of [["en", 390], ["zh", 390], ["en", 1280]]) {
   test(`a reply retried after lost responses keeps the send id (${locale}, ${width}px)`, async (t) => {

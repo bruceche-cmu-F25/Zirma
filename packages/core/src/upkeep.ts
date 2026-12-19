@@ -4,8 +4,9 @@
  * - what a command printed (a `run.step`'s `output`, up to 8,000 characters each; a busy day of development
  *   sessions writes megabytes of it). After `OUTPUT_DAYS` the output is dropped; the step itself (the command, how
  *   it ended, how long it took) stays.
- * - a command's answer kept for a retry with the same request id (`core_commands`). A retry comes within seconds
- *   or not at all; after `COMMAND_DAYS` the record is dropped.
+ * - a command's answer kept for a retry with the same request id (`core_commands`). Ordinary answers expire after
+ *   `COMMAND_DAYS`. A receipt for a non-idempotent delivery must live as long as the outbound it identifies:
+ *   another device window may still be holding a draft whose send response never arrived.
  */
 import { iso } from "./ids.ts";
 import type { World } from "./world.ts";
@@ -35,7 +36,9 @@ export function tidyWorld(world: World, options: { now?: number; outputDays?: nu
         WHERE seq > ? AND seq <= ? AND kind = 'run.step' AND json_type(payload, '$.output') IS NOT NULL`).run(from, upTo).changes);
       db.prepare("UPDATE core_upkeep SET trimmed_seq = ? WHERE id = 1").run(upTo);
     }
-    const commands = Number(db.prepare("DELETE FROM core_commands WHERE at < ?").run(commandBefore).changes);
+    const commands = Number(db.prepare(`DELETE FROM core_commands WHERE at < ?
+      AND NOT EXISTS (SELECT 1 FROM core_outbound
+        WHERE id = json_extract(core_commands.result, '$.queued') AND idempotent = 0)`).run(commandBefore).changes);
     return { outputs, commands };
   });
 }
