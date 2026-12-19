@@ -1003,18 +1003,55 @@ export function pruneHistory(world: World, days = 30): void {
 
 /* ── For Zirma's tools ── */
 
+type Edit = { id: string; find: string; replace: string; mark?: string };
+
+function replaced(text: string, edit: Edit): string | null {
+  const at = text.indexOf(edit.find);
+  if (!edit.find || at === -1 || text.indexOf(edit.find, at + 1) !== -1) return null;
+  return text.slice(0, at) + edit.replace + text.slice(at + edit.find.length);
+}
+
+/** One proposal, one page. Prepare every replacement against the previous one's result before touching the file.
+ * Keep the separate history entries (one undo per mark) in the proposal transaction. A refused save throws so
+ * none of those entries survive it. */
+export function applyProposedEdits(world: World, library: Library, edits: Edit[]): void {
+  if (!world.inTx()) throw new Error("Proposed edits need the proposal transaction");
+  const page = edits[0].id;
+  if (inZirma(page) || edits.some((edit) => edit.id !== page)) throw new Error("Edit one user page at a time");
+  const read = library.read(page);
+  if (!read) throw new LibraryError("not_found", `No page ${page}`);
+  let text = read.text;
+  for (const edit of edits) {
+    const next = replaced(text, edit);
+    if (next === null) throw new Error("The page changed where this edit was to go");
+    recordEdit(world, page, text, next, "user", "proposal.accepted", edit.mark ? { proposal: edit.mark } : {});
+    text = next;
+  }
+  const saved = library.save(page, read.fp, text);
+  if (!saved.ok) {
+    // Another editor wrote during the swap. Only replace our own version, never a subsequent edit.
+    if (saved.written && saved.current) library.save(page, saved.written, saved.current.text);
+    throw new Error("Not saved: changed");
+  }
+  try {
+    indexOne(world, library, page);
+  } catch (error) {
+    library.save(page, saved.fp, read.text);
+    throw error;
+  }
+}
+
 /** A change of Zirma's to a page's words, applied once the user said yes: one asked for in a conversation (`note_edit`,
  * a proposal, `mark` naming it) or one the notes' tidying suggested (decideSuggestion). The words it named are
  * replaced if they are still in the page exactly once; otherwise it no longer fits and nothing is written. Written as
  * an entry of its own in the page's history (`history`), so it can be taken back by itself
  * (docs/design/notes-suggestions.md S1). */
-export function applyEdit(world: World, library: Library, libraryId: string, input: { id: string; find: string; replace: string; mark?: string },
+export function applyEdit(world: World, library: Library, libraryId: string, input: Edit,
   history: { summary: string; extra: Record<string, unknown> } = { summary: "proposal.accepted", extra: input.mark ? { proposal: input.mark } : {} }): SaveAnswer | { ok: false; reason: "stale" } {
   const read = library.read(input.id);
   if (!read) throw new LibraryError("not_found", `No page ${input.id}`);
-  const at = read.text.indexOf(input.find);
-  if (!input.find || at === -1 || read.text.indexOf(input.find, at + 1) !== -1) return { ok: false, reason: "stale" };
-  const text = read.text.slice(0, at) + input.replace + read.text.slice(at + input.find.length);
+  const text = replaced(read.text, input);
+  if (text === null) return { ok: false, reason: "stale" };
   return savePage(world, library, libraryId, { library: libraryId, id: input.id, base: read.fp, text }, undefined, history);
 }
 

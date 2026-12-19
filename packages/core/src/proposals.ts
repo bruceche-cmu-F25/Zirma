@@ -270,7 +270,10 @@ export function acceptProposal(world: World, id: string, apply: (step: ProposalS
     }
     const decided = event(world, proposal, "proposal.decided", { decision: "accepted", ...(drop.size ? { dropped: [...drop].sort((a, b) => a - b) } : {}) }, now);
     try {
-      withCoreContext({ ...(coreContext() ?? { actor: "user" }), proposalId: id }, () => world.tx(() => { for (const step of proposal.steps) if (!step.dropped) apply(step); }));
+      const proposalSteps = proposal.steps.filter((step) => !step.dropped);
+      withCoreContext({ ...(coreContext() ?? { actor: "user" }), proposalId: id, proposalSteps }, () => world.tx(() => {
+        for (const step of proposalSteps) apply(step);
+      }));
     } catch (error) {
       const conflict = error instanceof Error && error.name.endsWith("ConflictError");
       const message = error instanceof Error ? error.message : String(error);
