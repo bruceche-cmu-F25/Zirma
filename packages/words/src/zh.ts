@@ -374,6 +374,8 @@ export const zh = {
   "todo.inCalendar": "已在日历",
   "todo.slip.add": "加上",
   "todo.slip.no": "不用",
+  "todo.slip.addN": "加上这 {n} 件",
+  "todo.slip.noN": "都不用",
   "todo.slip.addIt": "把「{title}」加进日历",
   "todo.slip.noIt": "不把「{title}」加进日历",
   "todo.emptyAll": "没有未完成的待办。",

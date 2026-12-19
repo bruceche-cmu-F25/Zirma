@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Proposal, Run } from "@zirma/protocol";
-import type { CalendarEvent } from "@zirma/module-calendar/types";
+import type { CalendarEvent, CalendarSource } from "@zirma/module-calendar/types";
 import { setLocale } from "@zirma/words/dict";
 import type { Item } from "../src/pages/todo/model.ts";
 import { landedTodo, NOTHING_SAID, plain, saidOf, slipWhen, toldText } from "../src/pages/todo/said.ts";
@@ -19,8 +19,10 @@ const proposal = (id: string, runId: string, steps: Proposal["steps"], extra: Pa
   id, state: "open", title: "", summary: "", steps, subjects: [], openedSeq: 1, runId, conversationId: null, createdAt: "", updatedAt: "", expiresAt: "", decidedAt: null, outcome: null, ...extra,
 });
 const add = (title: string, when: unknown, extra: object = {}) => ({ op: "calendar.add", input: { account: "me@example.com", calendarId: "c", eventId: `ev${title.length}`, title, when, ...extra }, preview: title });
+/** One account, as its last read went (one that went through, unless said otherwise). */
+const source = (extra: Partial<CalendarSource> = {}): CalendarSource => ({ account: "me@example.com", syncedAt: "2026-12-18T08:00:00", error: null, reconnect: false, canWrite: true, calendars: [], ...extra } as CalendarSource);
 /** The calendar as read from the 1st to the end of January. */
-const seen = (events: CalendarEvent[] = [], pending: object[] = []) => ({ events, pending: pending as never, from: "2026-11-24", to: "2027-02-07" });
+const seen = (events: CalendarEvent[] = [], pending: object[] = [], sources: CalendarSource[] = [source()]) => ({ events, pending: pending as never, sources, from: "2026-11-24", to: "2027-02-07" });
 const busy = (title: string, start: string, end: string): CalendarEvent => ({
   id: title, account: "me@example.com", calendarId: "c", calendar: "Personal", title, allDay: false, startDate: start.slice(0, 10), endDate: end.slice(0, 10), start: at(start), end: at(end),
   attendees: 1, k: "teal", editable: true, invited: false,
@@ -93,9 +95,33 @@ test("an event goes straight into the calendar only when the words said its day 
   const far = slipFor("3月8号下午3点复查", add("复查", { start: at("2027-03-08T15:00"), end: at("2027-03-08T16:00") }));
   assert.deepEqual([far.start, far.known, plain(far)], ["said", false, false]);
   assert.equal(plain(slipFor("明天下午3点和李雷开会", meeting, { events: [] })), false);
-  // It repeats, it comes with another step, or something it touches changed since: one tap, as before.
-  assert.equal(plain(slipFor("明天下午3点和李雷开会", add("和李雷开会", meeting.input.when, { repeat: { every: "week" } }))), false);
-  assert.equal(plain(saidOf([run("r1", "completed", landed("a"))], [proposal("p1", "r1", [meeting, add("另一个", { date: "2026-12-20" })])], [typed("a", "明天下午3点和李雷开会")], seen()).slips.get("a")!), false);
+  // The last read of an account did not go through (or it must be connected again, or was never read): what is here
+  // is an older calendar, and an empty hour in it is not known to be empty.
+  for (const stale of [{ error: "sync failed" }, { reconnect: true }, { syncedAt: null }]) {
+    const old = slipFor("明天下午3点和李雷开会", meeting, seen([], [], [source(), source({ account: "work@example.com", ...stale })]));
+    assert.deepEqual([old.known, plain(old)], [false, false], JSON.stringify(stale));
+  }
+  assert.equal(slipFor("明天下午3点和李雷开会", meeting, seen([], [], [])).known, false, "no account read at all");
+  // What is on its way to Google counts as the calendar page shows it: an event added then, one moved into the hour,
+  // and not one taken out of it.
+  const mine = { account: "me@example.com", calendarId: "c" };
+  const gym = slipFor("明天下午3点和李雷开会", meeting, seen([], [{ id: "c:x", ...mine, added: true, title: "健身", when: { start: at("2026-12-19T15:00"), end: at("2026-12-19T16:00") } }]));
+  assert.deepEqual([gym.clash, plain(gym)], [["健身"], false]);
+  const elsewhere = { ...busy("组会", "2026-12-19T10:00", "2026-12-19T11:00"), id: "c:z" };
+  const moved = slipFor("明天下午3点和李雷开会", meeting, seen([elsewhere], [{ id: "c:z", ...mine, added: false, when: { start: at("2026-12-19T15:30"), end: at("2026-12-19T16:30") } }]));
+  assert.deepEqual([moved.clash, plain(moved)], [["组会"], false]);
+  const removed = slipFor("明天下午3点和李雷开会", meeting, seen([{ ...busyThen, id: "c:z" }], [{ id: "c:z", ...mine, added: false, removed: true }]));
+  assert.deepEqual([removed.clash, plain(removed)], [[], true]);
+  // A time the words give as what it is due by is not when it is, whatever hour the model proposed.
+  const due = slipFor("明天下午3点前交报告", add("交报告", meeting.input.when));
+  assert.deepEqual([due.start, plain(due)], ["unsure", false]);
+  // It repeats, it comes with another step, or something it touches changed since: one tap, as before. The first two
+  // are more than the row's one line says (`alone`), so the row lists every step before the tap.
+  assert.equal(said.alone, true);
+  const weekly = slipFor("明天下午3点和李雷开会", add("和李雷开会", meeting.input.when, { repeat: { every: "week" } }));
+  assert.deepEqual([weekly.alone, plain(weekly)], [false, false]);
+  const two = saidOf([run("r1", "completed", landed("a"))], [proposal("p1", "r1", [meeting, add("另一个", { date: "2026-12-20" })])], [typed("a", "明天下午3点和李雷开会")], seen()).slips.get("a")!;
+  assert.deepEqual([two.alone, plain(two)], [false, false]);
   assert.equal(plain(slipFor("明天下午3点和李雷开会", meeting, seen(), { stale: true })), false);
   // The words are read from the day they were typed, not from today.
   const yesterday = saidOf([run("r1", "completed", landed("a"))], [proposal("p1", "r1", [meeting])], [typed("a", "后天下午3点和李雷开会", { createdAt: "2026-12-17T21:00:00" })], seen()).slips.get("a")!;

@@ -50,6 +50,8 @@
 .todo-slip-what { min-width: 0; overflow-wrap: anywhere; }
 .todo-slip-what .ti { display: inline-block; margin-right: 5px; vertical-align: -2px; }
 .todo-slip-clash { margin-left: 6px; color: var(--muted); }
+/* Every step of a proposal that is more than one event, one to a line; its buttons go under them. */
+.todo-slip-all { flex: 1 1 100%; min-width: 0; margin: 0; padding: 0; list-style: none; overflow-wrap: anywhere; }
 .todo-slip .keep-drop { flex: none; margin: 0; padding: 0; }
 /* A board's tile is narrow: the slip takes its whole width, under the check too. */
 .todo-tile .todo-slip { width: auto; margin-top: 2px; }

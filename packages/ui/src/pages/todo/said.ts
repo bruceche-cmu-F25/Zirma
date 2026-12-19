@@ -2,9 +2,10 @@
  * is reading, the event that waits for a tap on a todo's row, and what the line at the window's foot says once a line
  * has been read. Nothing drawn and nothing asked of the home node here. */
 import type { Proposal, Run } from "@zirma/protocol";
-import type { CalendarEvent, CalendarPending } from "@zirma/module-calendar/types";
+import type { CalendarEvent, CalendarPending, CalendarSource } from "@zirma/module-calendar/types";
 import { t } from "../../i18n/index.ts";
 import { standing } from "../../shell/ask.ts";
+import { withPending } from "../../shell/calendarShown.ts";
 import { startSaid } from "../../shell/read.ts";
 import { localDate, localTime } from "../../time.ts";
 import { dayWord, md, weekdayName } from "./days.ts";
@@ -12,13 +13,14 @@ import type { Item } from "./model.ts";
 
 /** An event Zirma proposes for a line typed here (one-line.md 2.4): when it is, what already in the calendar it runs
  * into, and how its start stands against the words (said outright, guessed, or the rules cannot tell). `known`: the
- * calendar has been read for its day, so "nothing in the way" can be said of it. `made`: the event it will be in the
- * calendar once accepted, to take it back. On the row of its todo it waits for one tap; one that is `plain` needs
- * none. */
-export interface Slip { proposal: Proposal; when: EventWhen; clash: string[]; start: "said" | "guessed" | "unsure"; known: boolean; made?: { account: string; id: string } }
+ * calendar has been read for its day and every account's last read went through, so "nothing in the way" can be said
+ * of it. `alone`: the proposal is this one event, once, and nothing else, so the row's one line says all a yes would
+ * do; any other proposal is shown step by step before it is decided. `made`: the event it will be in the calendar
+ * once accepted, to take it back. On the row of its todo it waits for one tap; one that is `plain` needs none. */
+export interface Slip { proposal: Proposal; when: EventWhen; clash: string[]; start: "said" | "guessed" | "unsure"; known: boolean; alone: boolean; made?: { account: string; id: string } }
 type EventWhen = { start: string; end: string } | { date: string; endDate?: string };
 /** What the todo page knows of the calendar (its snapshot, or nothing where none is connected). */
-export interface CalendarSeen { events: readonly CalendarEvent[]; pending?: readonly CalendarPending[]; from?: string; to?: string }
+export interface CalendarSeen { events: readonly CalendarEvent[]; pending?: readonly CalendarPending[]; sources?: readonly CalendarSource[]; from?: string; to?: string }
 const NO_CALENDAR: CalendarSeen = { events: [] };
 /** What the rows show of the lines being read: the todos Zirma is reading now, the slips by todo, and the todos
  * whose event is in the calendar (or on its way there). */
@@ -40,6 +42,17 @@ function eventTodo(event: { title?: string; when: EventWhen }, todos: readonly I
   return (there.find((todo) => todo.title === event.title) ?? there[0])?.id;
 }
 
+/** The calendar's events as the calendar page shows them: with what is on its way to Google laid over them (added,
+ * moved, removed), so both pages say the same of an hour. */
+const shownEvents = (calendar: CalendarSeen): readonly CalendarEvent[] => withPending(calendar.events, calendar.pending ?? [], calendar.sources ?? []);
+
+/** "Nothing in the way" can be said of a day: it is inside what was read, and the last read of every account went
+ * through. After a read that failed, what is here is an older calendar, and says nothing of now. */
+function readFor(calendar: CalendarSeen, day: string): boolean {
+  if (!calendar.from || !calendar.to || day < calendar.from || day > calendar.to) return false;
+  return !!calendar.sources?.length && calendar.sources.every((source) => !!source.syncedAt && !source.error && !source.reconnect);
+}
+
 /** The names of what is already in the calendar during an event with hours (not what the user declined). */
 function clashing(when: EventWhen, events: readonly CalendarEvent[]): string[] {
   if (!("start" in when)) return [];
@@ -57,8 +70,7 @@ export function slipWhen(when: EventWhen, today: string): string {
  * day and has nothing then, and the proposal is that one event and nothing else. It goes into the calendar without
  * a tap; anything short of this waits for one. */
 export function plain(slip: Slip): boolean {
-  const [step] = slip.proposal.steps;
-  return slip.start === "said" && slip.known && slip.clash.length === 0 && !slip.proposal.stale && slip.proposal.steps.length === 1 && !(step.input as { repeat?: unknown }).repeat;
+  return slip.alone && slip.start === "said" && slip.known && slip.clash.length === 0 && !slip.proposal.stale;
 }
 
 /** The todos whose event is in the calendar: one of the same name starting on the todo's day at its hour, there
@@ -76,6 +88,7 @@ function withEvent(todos: readonly Item[], calendar: CalendarSeen): Set<string> 
 /** What the rows show, from the runs and proposals the home node lists. */
 export function saidOf(runs: readonly Run[], proposals: readonly Proposal[], todos: readonly Item[], calendar: CalendarSeen = NO_CALENDAR): Said {
   const reading = new Set<string>(), slips = new Map<string, Slip>(), landed = new Map<string, string>();
+  const events = shownEvents(calendar);
   for (const run of runs) {
     const todo = landedTodo(run);
     if (!todo) continue;
@@ -85,7 +98,7 @@ export function saidOf(runs: readonly Run[], proposals: readonly Proposal[], tod
   for (const proposal of proposals) {
     const from = proposal.runId ? landed.get(proposal.runId) : undefined;
     if (!from || proposal.state !== "open" || proposal.quiet) continue;
-    const event = proposal.steps.find((step) => step.op === "calendar.add")?.input as { title?: string; when?: EventWhen; account?: string; calendarId?: string; eventId?: string } | undefined;
+    const event = proposal.steps.find((step) => step.op === "calendar.add")?.input as { title?: string; when?: EventWhen; account?: string; calendarId?: string; eventId?: string; repeat?: unknown } | undefined;
     if (!event?.when) continue;
     const { when } = event;
     // The words are kept on the todo the line landed as, with the day they were typed.
@@ -94,8 +107,8 @@ export function saidOf(runs: readonly Run[], proposals: readonly Proposal[], tod
     const start = typed?.said && "start" in when
       ? startSaid(typed.said, localDate(typed.createdAt), { day, start: localTime(when.start), end: localTime(when.end) }) : "unsure";
     slips.set(eventTodo({ ...event, when }, todos) ?? from, {
-      proposal, when, clash: clashing(when, calendar.events), start,
-      known: !!calendar.from && !!calendar.to && day >= calendar.from && day <= calendar.to,
+      proposal, when, clash: clashing(when, events), start,
+      known: readFor(calendar, day), alone: proposal.steps.length === 1 && !event.repeat,
       ...(event.account && event.calendarId && event.eventId ? { made: { account: event.account, id: `${event.calendarId}:${event.eventId}` } } : {}),
     });
   }
