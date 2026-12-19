@@ -82,13 +82,19 @@ for (const locale of ["en", "zh"]) {
     for (const [scheme, size] of [["light", { width: 1180, height: 820 }], ["dark", { width: 390, height: 780 }], ["light", { width: 320, height: 640 }]]) {
       writeFileSync(path, start);
       const where = `${scheme} ${size.width}px`;
-      const page = await browser.newPage({ viewport: size, locale: locale === "en" ? "en-US" : "zh-CN", colorScheme: scheme });
-      page.setDefaultTimeout(5000);
       const broke = [];
-      page.on("pageerror", (error) => broke.push(error.message));
-      await page.goto(`${base}/#p=note.list&item=${encodeURIComponent(w.page)}`);
-      const cards = page.locator(".nt-card.nt-chat");
-      await cards.first().waitFor();
+      /** The note on a page of its own: nothing an earlier step opened beside it (on a phone Zirma's panel covers the
+       * page, and a change of the address's hash alone would leave it there). */
+      const open = async () => {
+        const fresh = await browser.newPage({ viewport: size, locale: locale === "en" ? "en-US" : "zh-CN", colorScheme: scheme });
+        fresh.setDefaultTimeout(5000);
+        fresh.on("pageerror", (error) => broke.push(error.message));
+        await fresh.goto(`${base}/#p=note.list&item=${encodeURIComponent(w.page)}`);
+        await fresh.locator(".nt-card.nt-chat").first().waitFor();
+        return fresh;
+      };
+      let page = await open();
+      let cards = page.locator(".nt-card.nt-chat");
       await until(async () => (await cards.first().locator(".nt-card-title").textContent()) === "Offsite", `${where}: the card follows the conversation's title`);
 
       // The card: Zirma's mark, the title as it is now, the day it began and what was first asked.
@@ -115,7 +121,9 @@ for (const locale of ["en", "zh"]) {
 
       if (size.width === 1180) {
         // The card's square: Zirma is told what to do with that conversation, by its address.
-        await page.goto(`${base}/#p=note.list&item=${encodeURIComponent(w.page)}`);
+        await page.close();
+        page = await open();
+        cards = page.locator(".nt-card.nt-chat");
         await cards.first().hover();
         await cards.first().locator(".nt-zq").click();
         const menu = page.locator(".nt-zq-menu");
@@ -130,7 +138,9 @@ for (const locale of ["en", "zh"]) {
       }
 
       // 「对话」 in the + list: the everyday conversations, the latest first; the chosen one goes in as its card.
-      await page.goto(`${base}/#p=note.list&item=${encodeURIComponent(w.page)}`);
+      await page.close();
+      page = await open();
+      cards = page.locator(".nt-card.nt-chat");
       await page.locator(".nt-doc").getByText(w.line, { exact: true }).click();
       await page.keyboard.press("End");
       await page.keyboard.press("Enter");
