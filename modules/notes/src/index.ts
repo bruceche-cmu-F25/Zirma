@@ -11,7 +11,7 @@ import { homedir } from "node:os";
 import { join, relative, sep } from "node:path";
 import { ASSISTANT_ACTOR, acceptLanguage, actingRun, newId, orElse, actingTurn, assistantNameOf, getSettings, defineModule, defineOp, defineQuery, defineTool, isRunUnfinished, saidHere, savedLocale, Type, userLocale, type World, type ZirmaModule } from "@zirma/module-kit";
 import {
-  applyEdit, appliedEntries, createPage, CREATED_MIGRATIONS, deletedPages, discardPage, flipHistory, getPage, INDEX_MIGRATIONS, libraryRow, listHistory, listPages, MATERIALS_MIGRATIONS, MIGRATIONS, movePage, ORDER_MIGRATIONS, orderPages, pageDetail, pruneHistory, searchPages,
+  applyEdit, appliedEntries, applyProposedEdits, createPage, CREATED_MIGRATIONS, deletedPages, discardPage, flipHistory, getPage, INDEX_MIGRATIONS, libraryRow, listHistory, listPages, MATERIALS_MIGRATIONS, MIGRATIONS, movePage, ORDER_MIGRATIONS, orderPages, pageDetail, pruneHistory, searchPages,
   setIcon, setLibrary, setLibraryError, setTaskChecked, syncLibrary, taskChanges, trashPage, tryIndexFiles,
 } from "./domain.ts";
 import { Library, LibraryError } from "./library.ts";
@@ -711,6 +711,10 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & NotesPag
         // Applies a proposed change (note_edit), once the user said yes.
         name: "note.edit",
         input: Type.Object({ id: PageId, find: Type.String({ minLength: 1, maxLength: 20_000 }), replace: Type.String({ maxLength: 20_000 }), mark: Type.Optional(Type.String({ minLength: 1, maxLength: 64 })) }),
+        batch: {
+          key: (input) => input.id,
+          run: (world, edits) => applyProposedEdits(world, ready(world).library, edits),
+        },
         run: (world, input) => {
           const { library, id } = ready(world);
           try {

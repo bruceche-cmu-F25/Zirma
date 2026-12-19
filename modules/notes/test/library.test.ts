@@ -7,9 +7,9 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, readdirSync, writeFileSync, rmSync, existsSync, mkdirSync, unlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { CORE_MIGRATIONS, openWorld, type World } from "@zirma/core";
+import { acceptProposal, CORE_MIGRATIONS, listOpenProposals, openProposal, openWorld, type World } from "@zirma/core";
 import { parsePage } from "../src/markdown/index.ts";
-import { invokeOp, runQuery } from "@zirma/module-kit";
+import { applyStep, assistantTools, invokeOp, runQuery } from "@zirma/module-kit";
 import { createNotesModule, createPage, indexLibrary, Library, listHistory, listPages, savePage, ZIRMA_DIR, type DeletedPage, type NotesSnapshot, type PageDetail } from "../src/index.ts";
 import { fingerprint } from "../src/library.ts";
 import { flipHistory, pageDetail, searchPages, swapBack, syncLibrary } from "../src/domain.ts";
@@ -404,6 +404,74 @@ test("a page moved in another app keeps its history (same words, new path)", () 
   assert.equal(listHistory(world, "文件夹/页").length, 1);
   assert.equal(fingerprint("v1\n"), library.read("文件夹/页")!.fp);
 });
+
+function editProposal() {
+  const { world, write, library, index, module, query, op } = setup();
+  write("Plan", "Ship Friday.\n");
+  write("Other", "Ship Thursday.\n");
+  index();
+  const edit = (find: string, replace: string, mark: string, id = "Plan") => ({
+    op: "note.edit", preview: id, input: { id, find, replace, mark },
+  });
+  const accept = (steps: ReturnType<typeof edit>[], drop: number[] = []) => {
+    const proposal = openProposal(world, { title: "Change the plan?", summary: "", steps });
+    return acceptProposal(world, proposal.id, (step) => applyStep(world, [module], step), { drop });
+  };
+  return { world, library, edit, accept, query, op, module };
+}
+
+test("overlapping replacements fail before the first write, leaving the file, search and history together", () => {
+  const { world, library, edit, accept } = editProposal();
+  const result = accept([edit("Friday", "Monday", "a"), edit("Ship Friday", "Release Friday", "b")]);
+  assert.equal(result.state, "failed");
+  assert.equal(library.read("Plan")!.text, "Ship Friday.\n");
+  assert.deepEqual(listHistory(world, "Plan"), []);
+  assert.deepEqual(searchPages(world, "Friday").map((hit) => hit.id), ["Plan"]);
+  assert.deepEqual(searchPages(world, "Monday"), []);
+});
+
+test("the selected replacements write once and keep each edit's own undo entry", (t) => {
+  const { world, library, edit, accept, query, op } = editProposal();
+  const save = t.mock.method(Library.prototype, "save");
+  const result = accept([edit("Friday", "Monday", "a"), edit("Ship Friday", "Cancel", "b"), edit("Ship", "Release", "c")], [1]);
+  assert.equal(result.state, "executed");
+  assert.equal(save.mock.callCount(), 1);
+  assert.equal(library.read("Plan")!.text, "Release Monday.\n");
+  assert.deepEqual(searchPages(world, "Monday").map((hit) => hit.id), ["Plan"]);
+  const [last, first] = listHistory(world, "Plan");
+  assert.deepEqual(query("note.applied", { marks: ["a", "b", "c"] }), { a: first.id, b: null, c: last.id });
+  op("note.undo", { entry: last.id });
+  assert.equal(library.read("Plan")!.text, "Ship Monday.\n");
+  op("note.undo", { entry: first.id });
+  assert.equal(library.read("Plan")!.text, "Ship Friday.\n");
+});
+
+test("a proposal spanning two files cannot leave one of them half applied", () => {
+  const { library, edit, accept } = editProposal();
+  assert.equal(accept([edit("Friday", "Monday", "a"), edit("Thursday", "Tuesday", "b", "Other")]).state, "failed");
+  assert.equal(library.read("Plan")!.text, "Ship Friday.\n");
+  assert.equal(library.read("Other")!.text, "Ship Thursday.\n");
+});
+
+test("propose asks for separate decisions before opening an unsafe batch", async () => {
+  const { world, module } = editProposal();
+  const propose = assistantTools(world, [module]).find((tool) => tool.name === "propose")!;
+  const calls = ["Plan", "Other"].map((page) => ({ tool: "note_edit", params: { page, find: "Ship", replace: "Send" } }));
+  const answer = await propose.execute({ title: "Change both?", summary: "", calls }, new AbortController().signal);
+  assert.match(String(answer), /separately/);
+  assert.deepEqual(listOpenProposals(world), []);
+});
+
+for (const table of ["note_history", "note_pages"]) {
+  test(`an error writing ${table} cannot leave a proposed edit on disk`, () => {
+    const { world, library, edit, accept } = editProposal();
+    world.db.exec(`CREATE TRIGGER unavailable BEFORE INSERT ON ${table} BEGIN SELECT RAISE(ABORT, 'unavailable'); END`);
+    assert.equal(accept([edit("Friday", "Monday", "a")]).state, "failed");
+    assert.equal(library.read("Plan")!.text, "Ship Friday.\n");
+    assert.deepEqual(listHistory(world, "Plan"), []);
+    assert.deepEqual(searchPages(world, "Monday"), []);
+  });
+}
 
 test("Zirma's proposed edit goes in only while its words are still there, once", () => {
   const { write, index, op, library } = setup();
