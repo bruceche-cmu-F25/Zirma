@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { acceptProposal, CORE_MIGRATIONS, listEvents, listOpenProposals, openWorld, partsOf, setWhole, updateSettings, withCoreContext, type World } from "@zirma/core";
+import { acceptProposal, CORE_MIGRATIONS, listAreas, listEvents, listOpenProposals, openWorld, partsOf, setWhole, splitAnswer, updateSettings, withCoreContext, type World } from "@zirma/core";
 import { applyStep, assistantTools, invokeOp, moduleMigrations, OpInputError, runTools } from "@zirma/module-kit";
 import {
-  addTodo, completeTodo, deleteTodo, formatTodo, listTodos, TodoConflictError, todoModule,
+  addTodo, completeTodo, deleteTodo, formatTodo, listTodos, suggestTodo, TodoConflictError, todoModule,
   todoRevision, updateTodo, type TodoSnapshot,
 } from "../src/index.ts";
 
@@ -147,7 +147,7 @@ test("a run adding what the list already has is told so, unless it says the user
   addTodo(w, { title: "交房租", due: "2026-11-30" });
   addTodo(w, { title: "买牛奶" });
   const add = runTools(w, [todoModule]).find((tool) => tool.name === "todo_add")!;
-  const run = (params: Record<string, unknown>) => Promise.resolve(add.execute(params, new AbortController().signal));
+  const run = async (params: Record<string, unknown>) => splitAnswer(await add.execute(params, new AbortController().signal)).text;
   assert.match(await run({ title: "交房租。", due: "2026-11-30" }), /^Not added: the list already has .*交房租/);
   assert.match(await run({ title: "月底交房租", due: "2026-11-30" }), /^Not added/);
   // Naming another task, or another day, is a new todo.
@@ -155,6 +155,32 @@ test("a run adding what the list already has is told so, unless it says the user
   assert.match(await run({ title: "交房租押金", due: "2026-12-15" }), /^Added/);
   assert.match(await run({ title: "交房租", due: "2026-11-30", again: true }), /^Added/);
   assert.equal(listTodos(w).filter((todo) => todo.title === "交房租").length, 2);
+});
+
+test("todo_list records the open todos due by today as it read them: overdue, today, a span's last day; not tomorrow's, done ones or Zirma's own suggestions", async (t) => {
+  // The fixture the brief's sources were read from before they were recorded (2026-11-20 is the edition's day), and
+  // a todo waiting on someone, which reading the list's words used to drop.
+  t.mock.timers.enable({ apis: ["Date"], now: new Date(2026, 10, 20, 7, 30).getTime() });
+  const w = world();
+  const add = (input: Parameters<typeof addTodo>[1]) => addTodo(w, input).todo.id;
+  const homework = add({ title: "Homework (part A)", area: "learn", due: "2026-11-20", at: "12:00" });
+  const call = add({ title: "Call", status: "doing", due: "2026-11-17" });
+  const read = add({ title: "Read", startDate: "2026-11-18", due: "2026-11-20" });
+  add({ title: "Later", due: "2026-11-21" });
+  completeTodo(w, { id: add({ title: "Done", due: "2026-11-16" }) });
+  suggestTodo(w, { title: "Proposed", due: "2026-11-20", source: { kind: "mail", ref: "mail:proposed", label: "Proposed" } });
+  add({ title: "Open-ended", plannedOn: "2026-11-20" });
+  const contract = add({ title: "Contract", due: "2026-11-19", waitingOn: "Leo" });
+  const list = splitAnswer(await runTools(w, [todoModule]).find((tool) => tool.name === "todo_list")!.execute({}, new AbortController().signal));
+  assert.match(list.text, /^Today is 2026-11-20 \(user's local date\)\./);
+  const learn = listAreas(w).find((area) => area.id === "learn")!;
+  assert.deepEqual(new Map(list.sources!.todos.map((todo) => [todo.id, todo])), new Map([
+    [homework, { id: homework, title: "Homework (part A)", due: "2026-11-20", at: "12:00", overdue: false, area: learn }],
+    [call, { id: call, title: "Call", due: "2026-11-17", overdue: true }],
+    [read, { id: read, title: "Read", due: "2026-11-20", overdue: false }],
+    [contract, { id: contract, title: "Contract", due: "2026-11-19", overdue: true }],
+  ]));
+  w.close();
 });
 
 test("waiting on someone: who, and since when; over once it is done or cleared", () => {

@@ -3,8 +3,8 @@
  * Every firing of an automation starts from a fresh context (docs/design/automations.md §4, A2), with a real model:
  * one throwaway home node (the eval's seed: a few todos and events, a fake Google that only reads), the morning brief
  * run several times in a row, then a rule set to go on from its last result run twice. For each firing it reads how
- * full the model's context was when it ended (`run.usage`) and whether the brief's sources can still be traced from
- * its session (run-sources.ts). Checks:
+ * full the model's context was when it ended (`run.usage`) and whether the brief's sources were recorded (what its
+ * tools said they read, core run-sources.ts). Checks:
  *  - the brief's context at the end of a firing does not grow from one firing to the next;
  *  - every brief that went through has its sources, and each firing has a session file of its own;
  *  - the second firing of the go-on rule is given the first one's result, and its sources are traced all the same.
@@ -86,9 +86,9 @@ try {
     const queued = withCoreContext({ actor: "user" }, () => runAutomationNow(world, id, `eval-${rule}-${n}`, { profile: AUTOMATION_PROFILE }));
     const run = await finished(world, home.kick, queued.id);
     const usage = getRun(world, run.id).events.filter((event) => event.kind === "run.usage").map((event) => event.payload as Record<string, number | string>).at(-1);
-    const sources = run.state === "completed" ? await runSources(world, run, modules) : null;
+    const sources = run.state === "completed" ? runSources(world, run) : null;
     const firing: Firing = {
-      rule, state: run.state, ...(run.outcome?.error ? { error: run.outcome.error } : {}), sources: !!sources,
+      rule, state: run.state, ...(run.outcome?.error ? { error: run.outcome.error } : {}), sources: !!(sources?.calendar || sources?.todos || sources?.mail),
       ...(typeof usage?.tokens === "number" ? { tokens: usage.tokens } : {}),
       ...(typeof usage?.input === "number" ? { read: usage.input + (Number(usage.cacheRead) || 0) } : {}),
       ...(usage?.model ? { model: String(usage.model) } : {}),

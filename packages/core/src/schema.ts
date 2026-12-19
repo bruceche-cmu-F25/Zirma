@@ -505,4 +505,19 @@ DELETE FROM core_conversation_refs WHERE how = 'asked' AND (conversation_id, ref
     AND EXISTS (SELECT 1 FROM core_conversation_refs k WHERE k.conversation_id = f.conversation_id AND k.how = 'asked' AND k.ref = f.ref)
 );
 `,
+}, {
+  // What an automation's run read of the user's things, call by call, as its tools gave it (run-sources.ts,
+  // docs/design/engine-seam.md §3.2): a few small records of one kind each (`calendar`, `mail`, …), never the words
+  // the tool gave the model. Runs from before have none here; their pages show no sources (§10 #1).
+  id: "core:42",
+  sql: `
+CREATE TABLE core_run_sources (
+  seq INTEGER PRIMARY KEY,
+  run_id TEXT NOT NULL REFERENCES core_runs(id) ON DELETE CASCADE,
+  attempt INTEGER NOT NULL CHECK (attempt >= 1),
+  kind TEXT NOT NULL CHECK (length(kind) BETWEEN 1 AND 32),
+  entries TEXT NOT NULL CHECK (json_valid(entries) AND json_type(entries) = 'array')
+) STRICT;
+CREATE INDEX core_run_sources_run ON core_run_sources(run_id, attempt, seq);
+`,
 }];

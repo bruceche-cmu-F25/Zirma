@@ -19,9 +19,10 @@ import { newId } from "./ids.ts";
 import { assistantNameOf, getSettings, userLocale, type Locale } from "./settings.ts";
 import { firingContext } from "./automations.ts";
 import {
-  answerRequest, claimNextRun, conversationBefore, finishRun, heartbeatRun, runAfter, runBranches, openRequest, RUN_LEASE_MS, runAnswers, sweepRuns,
+  answerRequest, attemptDay, claimNextRun, conversationBefore, finishRun, heartbeatRun, runAfter, runBranches, openRequest, RUN_LEASE_MS, runAnswers, sweepRuns,
   type Run, type RunRequest, type ViewContext,
 } from "./runs.ts";
+import { keepRunSources, splitAnswer, type ToolAnswer } from "./run-sources.ts";
 import { localDate, localTime } from "./time.ts";
 import type { World } from "./world.ts";
 
@@ -35,19 +36,23 @@ export interface RunToolContext {
   command?(question: string, command: string): Promise<"allow" | "deny">;
 }
 
-/** A tool as an engine sees it. `parameters` is a JSON Schema object. */
+/** A tool a run may use, as a profile offers it. `parameters` is a JSON Schema object. */
 export interface RunTool {
   name: string;
   label: string;
   description: string;
   parameters: Record<string, unknown>;
-  /** Returns the text the model reads back. Throws on failure. */
-  /** Engines call it with (params, signal); the executor supplies the context. */
-  execute(params: Record<string, unknown>, signal: AbortSignal, context?: RunToolContext): Promise<string> | string;
+  /** Returns the text the model reads back, or for a tool that read the user's things, that text and what it read
+   * (run-sources.ts). Throws on failure. The executor calls it, supplying the context. */
+  execute(params: Record<string, unknown>, signal: AbortSignal, context?: RunToolContext): Promise<string | ToolAnswer> | string | ToolAnswer;
   /** Set for tools the user must allow each time: describes this call, in the user's words. */
   permission?(params: Record<string, unknown>): string;
   /** A short description of a call, shown as a step (e.g. the todo's title). */
   describe?(params: Record<string, unknown>): string;
+}
+/** A tool as an engine sees it: bound to the run, it answers with the text the model reads back. */
+export interface EngineTool extends Omit<RunTool, "execute"> {
+  execute(params: Record<string, unknown>, signal: AbortSignal): Promise<string> | string;
 }
 export interface RunProfile {
   instructions: string;
@@ -106,7 +111,8 @@ export interface EngineRequest {
   /** This turn does not simply follow the conversation's previous run: the session must move to `after` first even
    * when it has no record of where that is (core runBranches). */
   branched?: boolean;
-  tools: RunTool[];
+  tools: EngineTool[];
+  /** The local day the attempt began in, and its timezone: also the day what it read is filed under (run-sources.ts). */
   today: string;
   /** The local time the request was made, HH:MM: "in half an hour", "tonight at 8" (already past?) need it. */
   now?: string;
@@ -320,7 +326,9 @@ async function drive(world: World, run: Run, engine: EnginePort, options: Execut
 
   // Bind every tool to this run explicitly, so its writes are fenced by the
   // run's lease even if an engine loses the async context, and record each call.
-  const tools = profile.tools.map((tool): RunTool => ({
+  // What a tool read of the user's things is kept for an automation's run: its page shows it (run-sources.ts).
+  const keepsSources = !!run.automationId;
+  const tools = profile.tools.map((tool): EngineTool => ({
     ...tool,
     execute: async (params, signal) => {
       const step = newId();
@@ -334,9 +342,10 @@ async function drive(world: World, run: Run, engine: EnginePort, options: Execut
       }
       note("step", { step, tool: tool.name, label: tool.label, about, status: "started" });
       try {
-        const result = await withCoreContext(context, () => tool.execute(params, signal, toolContext));
+        const { text, sources } = splitAnswer(await withCoreContext(context, () => tool.execute(params, signal, toolContext)));
+        if (sources && keepsSources) withCoreContext(context, () => keepRunSources(world, run, sources));
         note("step", { step, tool: tool.name, label: tool.label, about, status: "done" });
-        return result;
+        return text;
       } catch (error) {
         note("step", { step, tool: tool.name, label: tool.label, about, status: "failed" });
         throw error;
@@ -348,6 +357,8 @@ async function drive(world: World, run: Run, engine: EnginePort, options: Execut
   const model = conversation.model ?? preferred.model, thinking = conversation.thinking ?? preferred.thinking;
   // An automation's firing starts from a fresh context, not from its conversation's earlier firings.
   const firing = firingContext(world, run);
+  // The day this attempt began in, as its start recorded it (claimNextRun).
+  const day = attemptDay(world, run.id);
   const request: EngineRequest = {
     ...(workspace ? { workspace } : {}),
     ...(attachments.length ? { attachments } : {}),
@@ -364,9 +375,9 @@ async function drive(world: World, run: Run, engine: EnginePort, options: Execut
     after: firing ? firing.after : runAfter(world, run),
     branched: firing ? true : runBranches(world, run),
     tools,
-    today: localDate(),
+    today: day?.date ?? localDate(),
     now: localTime(),
-    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    timezone: day?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
     locale: userLocale(world),
     assistant: assistantNameOf(getSettings(world)),
     onText: options.onLive ? (text) => options.onLive!({ runId: run.id, conversationId: run.conversationId, text }) : undefined,

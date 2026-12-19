@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CORE_MIGRATIONS, listEvents, openWorld, withCoreContext, type World } from "@zirma/core";
+import { CORE_MIGRATIONS, listEvents, openWorld, splitAnswer, withCoreContext, type World } from "@zirma/core";
 import { invokeOp, runTools } from "@zirma/module-kit";
 import {
   acceptTodo, addTodo, completeTodo, deleteTodo, isDayOff, getTodoSettings, listTodos, mirrorCalendar, SAMPLE_OFF_WORDS, setTodoSettings, suggestTodo, todoModule, todosForProposedEvents, updateTodo, type SourceEvent, type TodoSnapshot,
@@ -111,7 +111,7 @@ const classes = (dates: string[], patch: Partial<SourceEvent> = {}): SourceEvent
 // 2026-11-19 is a Thursday.
 const GYM = ["2026-11-12", "2026-11-17", "2026-11-19", "2026-11-24", "2026-11-26", "2026-12-01", "2026-12-03"];
 
-test("an event that repeats weekly is one todo for its next time; finished, the time after it takes its place", () => {
+test("an event that repeats weekly is one todo for its next time; finished, the time after it takes its place", async () => {
   const w = world();
   const on = (today: string, events: SourceEvent[]) => mirrorCalendar(w, events, { today, healthy: new Set(["me@example.com"]), mode: "all" });
   const open = () => listTodos(w).map((todo) => [todo.title, todo.due]);
@@ -122,7 +122,7 @@ test("an event that repeats weekly is one todo for its next time; finished, the 
   const gym = listTodos(w)[1];
   assert.deepEqual(gym.source, { kind: "calendar", ref: "calendar:me@example.com:repeat:primary:gym", label: "Personal", link: "https://calendar.example/gym/2026-11-19", repeat: { days: [2, 4], at: "19:00" } });
   assert.equal(listTodos(w)[0].source!.repeat, undefined);
-  assert.match(todoModule.tools!.length ? String(runTools(w, [todoModule], { askFor: [] }).find((tool) => tool.name === "todo_list")!.execute({}, new AbortController().signal)) : "", /Gym .*\(from the calendar; repeats Tue, Thu at 19:00, this is its next time\)/);
+  assert.match(splitAnswer(await runTools(w, [todoModule], { askFor: [] }).find((tool) => tool.name === "todo_list")!.execute({}, new AbortController().signal)).text, /Gym .*\(from the calendar; repeats Tue, Thu at 19:00, this is its next time\)/);
   assert.deepEqual(on(TODAY, [...classes(GYM), rent]), { added: 0, updated: 0, removed: 0 }, "again changes nothing");
 
   // The user files it under an area and finishes today's: Tuesday's comes, in that area, and stays Tuesday's.
