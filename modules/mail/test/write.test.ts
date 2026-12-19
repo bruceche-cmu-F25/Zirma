@@ -176,3 +176,16 @@ test("a send-only account can compose new mail without reading an inbox or start
   await syncMail(w, { google: fakeGmail().google });
   assert.equal(syncCount(), before + 1, "send access changed while the inbox stayed the same");
 });
+
+test("only a definite failure offers the full original reply for another send", async () => {
+  const w = world();
+  const { google } = fakeGmail({ answers: [{ status: 400 }, { status: 503 }, { status: 200 }] });
+  const input = { account: "me@example.com", to: ["team@example.com"], cc: ["peer@example.com"], subject: "Review",
+    body: "a".repeat(1600) + " end", replyTo: { id: "m1", threadId: "t1" } };
+  for (const requestId of ["refused", "uncertain", "sent"]) invokeOp(w, [mailModule], { op: "mail.send", requestId, input });
+  const page = () => (mailModule.snapshot!(w) as MailSnapshot).sent;
+  assert.ok(page().every((message) => !message.retry));
+  await deliverQueued(w, mailModule, { google }, signal);
+  assert.deepEqual(page().map((message) => [message.state, message.retry]), [["failed", input], ["unknown", undefined], ["done", undefined]]);
+  w.close();
+});
