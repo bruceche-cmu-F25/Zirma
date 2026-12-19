@@ -9,6 +9,14 @@ export type PanelMotion = keyof typeof PANEL_MOTION_MS;
 /** How long past its time a movement may run before it is taken as done anyway (see `usePanelMotion`). */
 const LATE_MS = 1000;
 
+/** The workspace's column for Zirma's panel (styles.css): its transition is the movement. */
+const COLUMN = "--alf-col";
+
+/** Whether the column still has a transition to run on the workspace: one waiting for its start counts, a finished one
+ * does not. */
+const columnStillMoving = (workspace: HTMLElement): boolean => workspace.getAnimations().some((animation) =>
+  animation instanceof CSSTransition && animation.transitionProperty === COLUMN && animation.playState === "running");
+
 export const reducedMotion = (): boolean => typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** Zirma's panel comes out from the side when it opens on the page in view, and goes back the same way when it
@@ -22,7 +30,13 @@ export const reducedMotion = (): boolean => typeof window.matchMedia === "functi
  * early whenever the first frame was slow to come (a busy machine), since the transition only starts with that frame:
  * the panel lost its full width for the last of its way in, or was taken away before it reached the side. On a phone
  * the sheet's own slide starts in the same frame and takes the same time. A timer well past the time is kept for a
- * transition that never comes to an end, such as one in a window that is not drawn. */
+ * transition that never comes to an end, such as one in a window that is not drawn.
+ *
+ * A `transitionend` is not always the end. A transition counts as begun from the frame it is made in, and on a slow
+ * machine Chrome may then give it a start that is still to come. Falling back to before its start, it sends
+ * `transitionend` with no time elapsed, then runs its whole way and sends the real one. Taken as the end, the first
+ * left the panel squeezed all the way in, or took it away at once. So the movement ends on a `transitionend` only
+ * when the column has no transition left to run. */
 export function usePanelMotion(mode: ZirmaMode, page: string | undefined): {
   moving: PanelMotion | null; drawn: boolean; onTransitionEnd: (event: TransitionEvent<HTMLElement>) => void;
 } {
@@ -38,7 +52,8 @@ export function usePanelMotion(mode: ZirmaMode, page: string | undefined): {
     return () => window.clearTimeout(timer);
   }, [moving]);
   const onTransitionEnd = (event: TransitionEvent<HTMLElement>): void => {
-    if (moving && event.target === event.currentTarget && event.propertyName === "--alf-col") setMoving(null);
+    if (!moving || event.target !== event.currentTarget || event.propertyName !== COLUMN) return;
+    if (!columnStillMoving(event.currentTarget)) setMoving(null);
   };
   return { moving, drawn: mode !== "closed" || moving === "out", onTransitionEnd };
 }
