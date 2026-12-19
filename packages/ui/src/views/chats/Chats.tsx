@@ -2,7 +2,7 @@
  * new-chat row, the conversations by when they last moved (Today, Previous 7 days, Older) and Archived; the page is the
  * open conversation, laid out as Zirma's panel is. Without the app sidebar (folded, or a phone) the list sits in the
  * page; on a narrow page it is a list you tap into. */
-import type { Conversation as ConversationRow, CoreEvent, StateResponse } from "@zirma/protocol";
+import { chatAddress, type Conversation as ConversationRow, type CoreEvent, type StateResponse } from "@zirma/protocol";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useClient } from "../../client.tsx";
@@ -13,6 +13,7 @@ import { Icon } from "../../shell/icons.tsx";
 import { useArchive, type ArchiveConversation } from "../../shell/useArchive.tsx";
 import { snapshotOf } from "../../modules.ts";
 import { PutChat, putTargets } from "../../pages/note/PutChat.tsx";
+import { UsedIn, useUsedIn } from "../../shell/UsedIn.tsx";
 import { t, type Key } from "../../i18n/index.ts";
 import { useTell } from "../../shell/Tell.tsx";
 import { ago } from "../../shell/talkTime.ts";
@@ -67,6 +68,9 @@ export function Chats({ state, side, go, selected, onSelect, onShowArchive, onAr
   const { archive, archiving, archiveError, asking, dialogs } = useArchive(onArchive);
   const conversations = dailyConversations(state).toSorted((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   const open = conversations.find((conversation) => conversation.id === selected);
+  // The pages of the notes it is used in, asked again whenever the notes change (one put in a note here, say).
+  const notes = snapshotOf(state, "note");
+  const used = useUsedIn(selected ? chatAddress(selected) : null, notes?.pages);
 
   useLayoutEffect(() => {
     const element = page.current;
@@ -159,6 +163,7 @@ export function Chats({ state, side, go, selected, onSelect, onShowArchive, onAr
             pageTitle={pageTitle} automationTitle={automationTitle} onEvent={onEvent} onView={onView} onStarted={(id) => onSelect(id)}
             head={(from) => (
               <TalkHead title={selected ? open?.title ?? "…" : t("conv.new")} place={from ? { icon: "page", text: t("talk.from", { page: from }) } : null}
+                used={<UsedIn pages={used} onOpen={(id) => go("note.list", id)} />}
                 lead={listHere && narrow && <button type="button" className="icon-btn" onClick={() => setListing(true)} aria-label={t("chat.all")} title={t("chat.all")}><Icon name="back" /></button>} />
             )} />
         </div>

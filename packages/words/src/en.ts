@@ -1796,6 +1796,8 @@ export const en: Record<keyof typeof zh, string> = {
   "keep.done": "Saved to Links",
   "keep.already": "Already in Links",
   "keep.undone": "Taken out of Links",
+  "used.in": "Used in",
+  "used.open": "Open {title}",
   "notes.offer.title": "Zirma found",
   "notes.offer.links": "Links",
   "notes.offer.chats": "Conversations",

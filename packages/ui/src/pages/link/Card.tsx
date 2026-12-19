@@ -18,9 +18,12 @@ import { platformName, WHY, STATES, GLYPH, cardTitle } from "./model.tsx";
 import { TopicPick } from "./TopicPick.tsx";
 import { Menu } from "./LinksTree.tsx";
 import { Select } from "../../shell/Select.tsx";
+import { UsedIn, useUsedIn } from "../../shell/UsedIn.tsx";
 
-export function Card({ clip, topics, areas, open, fresh, onOpen, onError }: {
+export function Card({ clip, topics, areas, open, fresh, onOpen, onError, onOpenPage }: {
   clip: Clip; topics: Topic[]; areas: Area[]; open: boolean; fresh: boolean; onOpen(): void; onError(problem: unknown): void;
+  /** Open, the card says which pages of the notes use the link (notes-links-chats.md §6); this opens one. */
+  onOpenPage?(id: string): void;
 }) {
   const { busy, run } = useRun<LinkOp>(onError);
   const [confirming, setConfirming] = useState(false);
@@ -32,6 +35,7 @@ export function Card({ clip, topics, areas, open, fresh, onOpen, onError }: {
   const copyLabel = copied === "copied" ? t("conv.copied") : copied === "manual" ? t("conv.copyManually") : t("links.copy");
   const mainButton = useRef<HTMLButtonElement>(null);
   const coverUrl = linkFileUrl(clip.cover);
+  const used = useUsedIn(open && onOpenPage ? clip.url : null);
   const topic = topics.find((candidate) => candidate.id === clip.topicId);
   const area = areas.find((candidate) => candidate.id === topic?.area);
   const untitled = clip.titleSource === "url";
@@ -86,6 +90,7 @@ export function Card({ clip, topics, areas, open, fresh, onOpen, onError }: {
       {open && (
         <div className="lk-more">
           {clip.description && <p className="lk-desc"><span>{t("links.pageSays")}</span>{clip.description}</p>}
+          {onOpenPage && <UsedIn pages={used} onOpen={onOpenPage} />}
           {clip.filedByZirma && topic && <FiledByZirma path={topicChain(topicTree(topics), topic.id).map((step) => step.name).join(" › ")} busy={busy} onPutBack={() => update({ topicId: "" })} />}
           {untitled && !looking && (
             <div className="lk-hint">

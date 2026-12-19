@@ -42,7 +42,11 @@ const TREE_HIDDEN_KEY = "zirma.links.treeHidden";
 
 /** `side`: the app sidebar's slot while it has room (PageDef.side). The category tree goes there, as Notes' page tree
  * does (links.md §4.10.8); without it the tree stays inside the page. */
-export function Links({ snapshot, fresh, areas, focus, onFocused, side }: { snapshot: LinksSnapshot | undefined; fresh: ReadonlySet<string>; areas: Area[]; focus?: string | null; onFocused?(): void; side?: HTMLElement | null }) {
+export function Links({ snapshot, fresh, areas, focus, onFocused, side, onOpenPage }: {
+  snapshot: LinksSnapshot | undefined; fresh: ReadonlySet<string>; areas: Area[]; focus?: string | null; onFocused?(): void; side?: HTMLElement | null;
+  /** To a page of the notes that uses a link, from the open card's 「用在」. */
+  onOpenPage?(id: string): void;
+}) {
   const { places = [], folders = [], clips = [], topics = [] } = snapshot ?? {};
   const [error, setError] = useProblem();
   const op = useRun<LinkOp>(setError);
@@ -128,7 +132,8 @@ export function Links({ snapshot, fresh, areas, focus, onFocused, side }: { snap
       {openedItem?.kind === "clip" && (
         <Pop onClose={() => setOpened(null)}>
           <ul className="lk-cards lk-popcard" role="dialog" aria-label={openedItem.title}>
-            <Card clip={openedItem.clip} topics={topics} areas={areas} open fresh={false} onOpen={() => setOpened(null)} onError={setError} />
+            <Card clip={openedItem.clip} topics={topics} areas={areas} open fresh={false} onOpen={() => setOpened(null)} onError={setError}
+              onOpenPage={onOpenPage && ((id) => { setOpened(null); onOpenPage(id); })} />
           </ul>
         </Pop>
       )}
