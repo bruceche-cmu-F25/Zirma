@@ -10,6 +10,8 @@ import { PutInContext } from "./shell/putIn.ts";
 import { Welcome } from "./shell/Welcome.tsx";
 import { FirstRun } from "./shell/FirstRun.tsx";
 import { TellLine, useTell } from "./shell/Tell.tsx";
+import { KeepLinkContext } from "./shell/keepLink.ts";
+import { useKeepLinks } from "./pages/link/keep.ts";
 import { AskBar } from "./shell/AskBar.tsx";
 import type { FindCommand, FindSources } from "./shell/find.ts";
 import { Dock } from "./shell/Dock.tsx";
@@ -223,6 +225,8 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
   // A page may want the bar in a place of its own (PageLine.placeAsk; the foot of the sheet in use on a goal's desk). It
   // is drawn into one element that moves from place to place, so going from one sheet to another keeps what was being
   // written, and the cursor.
+  // 「收进链接」 on a note's web card and after an address in a reply (shell/keepLink.ts), while there are saved links.
+  const keepLinks = useKeepLinks(snapshotOf(state, "link"));
   const [askHost] = useState(() => Object.assign(document.createElement("div"), { className: "ask-host" }));
   const askSlot = talk.place?.slot ?? null;
   const hadCursor = useRef(false);
@@ -238,6 +242,7 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
   }, [askSlot, askHost]);
 
   return (
+    <KeepLinkContext.Provider value={keepLinks}>
     <TalkFieldsContext.Provider value={talk.fields}>
     <PagePickContext.Provider value={talk.pick}>
       <div className="workspace" inert={firstRun || greet || undefined} data-nav={phone ? undefined : navMode} data-zirma={panelMode} data-moving={panelMotion.moving ?? undefined} data-phone={phone || undefined}
@@ -359,5 +364,6 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
       </div>
     </PagePickContext.Provider>
     </TalkFieldsContext.Provider>
+    </KeepLinkContext.Provider>
   );
 }

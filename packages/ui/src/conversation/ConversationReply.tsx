@@ -39,5 +39,5 @@ export function ConversationReply({ text, conversationId, runId, unread }: {
     observer.observe(element);
     return () => { active = false; observer.disconnect(); window.clearTimeout(retry); };
   }, [attending, unread, conversationId, runId]);
-  return <Markdown ref={body} className="reply-text" text={text} />;
+  return <Markdown ref={body} className="reply-text" text={text} keepLinks />;
 }

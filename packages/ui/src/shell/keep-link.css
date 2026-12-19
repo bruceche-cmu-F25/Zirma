@@ -1,0 +1,7 @@
+/* 「收进链接」 after a web address alone on a line of a reply (KeepLinkButton.tsx): the muted small type the app uses
+   for a quiet control beside a thing, on the link's line; it wraps under the link rather than out of the column. */
+.keep-link { display: inline-flex; align-items: center; gap: 3px; margin-inline-start: 8px; padding: 1px 6px; border-radius: 6px; color: var(--muted); font-size: .75rem; line-height: 1.5; white-space: nowrap; vertical-align: 1px; }
+.keep-link > svg { flex: none; width: 11px; height: 11px; }
+@media (hover: hover) { .keep-link:hover { color: var(--ink); background: var(--wash); } }
+.keep-link:focus-visible { outline: 2px solid var(--alf); outline-offset: 1px; }
+@media (pointer: coarse) { .keep-link { padding: 3px 8px; font-size: .8125rem; } }

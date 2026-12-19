@@ -3,6 +3,7 @@
  * ones you changed are written, and the result must read back as what you see, or it is not saved (3.1). One save
  * is on its way at a time, each from the version the last one left (3.4); a file changed elsewhere is never
  * written over: you choose. */
+import { useKeepLink } from "../../shell/keepLink.ts";
 import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
 import { createPortal } from "react-dom";
 import { baseKeymap, setBlockType, splitBlock, splitBlockAs, toggleMark, chainCommands, exitCode } from "prosemirror-commands";
@@ -518,8 +519,9 @@ export function NoteEditor({ detail, readOnly, mode = "page", arranging = false,
   };
   const linkTo = useRef(onLink);
   linkTo.current = onLink;
-  const latest = useRef({ exists, tasks, onError, onEdit, onMerged, onSubpage, suggestions, onDecide, onPasted, onAdded, onFiled, onSource, onSquare, onBatch, onAsk, onAskPage, answer, onLetGo, marks, lit, onMark, onBlank, pages, chats, here: detail.id });
-  latest.current = { exists, tasks, onError, onEdit, onMerged, onSubpage, suggestions, onDecide, onPasted, onAdded, onFiled, onSource, onSquare, onBatch, onAsk, onAskPage, answer, onLetGo, marks, lit, onMark, onBlank, pages, chats, here: detail.id };
+  const keep = useKeepLink();
+  const latest = useRef({ exists, tasks, onError, onEdit, onMerged, onSubpage, suggestions, onDecide, onPasted, onAdded, onFiled, onSource, onSquare, onBatch, onAsk, onAskPage, answer, onLetGo, marks, lit, onMark, onBlank, pages, chats, keep, here: detail.id });
+  latest.current = { exists, tasks, onError, onEdit, onMerged, onSubpage, suggestions, onDecide, onPasted, onAdded, onFiled, onSource, onSquare, onBatch, onAsk, onAskPage, answer, onLetGo, marks, lit, onMark, onBlank, pages, chats, keep, here: detail.id };
   const hooks = { list: () => latest.current.suggestions ?? [], decide: (one: Suggestion, accept: boolean) => latest.current.onDecide?.(one, accept) };
   const context = (): PageContext => ({
     page: detail.id, library: detail.library, exists: (target) => latest.current.exists(target),
@@ -529,6 +531,8 @@ export function NoteEditor({ detail, readOnly, mode = "page", arranging = false,
     // Without the conversations a card keeps the title the file wrote: never 「不在了」 for want of asking.
     ...(latest.current.chats ? { chat: (id: string) => latest.current.chats?.read(id) ?? Promise.resolve(null) } : {}),
     ...(latest.current.chats?.open ? { openChat: (id: string) => latest.current.chats?.open?.(id) } : {}),
+    // Read when the cursor comes to an address's line, so it says what is saved now.
+    ...(latest.current.keep ? { keep: { saved: (url: string) => latest.current.keep?.saved(url) ?? true, save: (url: string) => latest.current.keep?.save(url) } } : {}),
   });
   /** Files into the page where they landed; then the page hears what was kept. */
   const putHere = (editor: EditorView, chosen: File[], at: number) => {
