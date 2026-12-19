@@ -4,7 +4,7 @@
  * they write the world under the run's lease. So a tool call travels to the
  * home node and its result comes back. One worker handles one run at a time.
  */
-import type { Attachment, EngineRequest, ExternalCall, ExternalResult, Workspace } from "@zirma/core";
+import type { Attachment, EngineFailure, EngineRequest, ExternalCall, ExternalResult, Workspace } from "@zirma/core";
 
 /** A tool as the worker sees it: its description only. */
 export interface ToolSpec {
@@ -68,7 +68,8 @@ export type ToParent =
   | { type: "models_result"; id: string; models: ModelInfo[]; error?: string }
   | { type: "title_result"; id: string; title?: string; error?: string }
   | { type: "done"; run: string; reply: string }
-  | { type: "error"; run: string; message: string; code?: string };
+  /** `code`: why, when the worker can tell (turn-failure.ts); without one the run records `engine_failed`. */
+  | { type: "error"; run: string; message: string; code?: EngineFailure };
 
 export type ToWorker =
   | { type: "run"; run: string; job: RunJob }

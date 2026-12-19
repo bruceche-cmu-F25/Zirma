@@ -228,6 +228,13 @@ export class EngineError extends Error {
 
 顺序是 G1 → G2 → G3（第 10 节第 3 条，已定）。G1a、G1b 可以是同一个 PR 里的两个提交，也可以分开，但 G1a 的测试要先写、先在今天的代码上跑过。G1、G2 各一个 PR；G3 小，可以单独一个 PR，也可以并进 G1 或 G2。G1 最要紧：它是"人在控制"的地基，也是下一个引擎的前提。
 
+G3 已写好（分支 `feat/engine-error`）。和 §3.3 不一样或多出来的：
+- 码的清单也是一个值（`ENGINE_FAILURES`，配 `isEngineFailure`），因为码要经过进程间通信：`pool.ts` 只认清单里的码，别的（比如另一个版本的子进程送来的名字）当普通失败，记成 `engine_failed`。
+- `errorCode` 按类认：`RunLeaseLostError` 记 `lease_lost`，`EngineError` 记它的码，别的一律 `engine_failed`。错误的名字不再读，所以一个引擎只抛了带名字的普通错误，运行就记成 `engine_failed`。
+- 记下的原因和以前一样：子进程里的 `AbortError`、`TimeoutError` 照旧算 `timeout`。核心自己停下的运行（取消、丢了租约）不走这条路，和以前一样。
+- 测试：`packages/engine-pi/test/failures.test.ts` 用真的 Pi 子进程和一个按各种方式拒绝的假模型服务，跑过核心，看运行记下的码；崩溃用 `pool.test.ts` 的假子进程。把六处保护依次弄坏（池子不建 `EngineError`、池子信任何码、子进程不认限流、核心不看码、核心又按名字认、崩溃不带码），各有测试失败。
+- `ARCHITECTURE.md` §5.5 的接口换成了代码里真的样子（第 11 节第 2 条）。
+
 ## 9. 不在本文
 
 - **连接器和技能搬出 `engine-pi`**，连同它们交给界面的类型改在主节点里转换。等下一个引擎要用连接器或技能时再做，到时另写一小节。模型账号（用哪些服务、怎么登录）是 Pi 自己的事，形状等 `engines.md` 的"引擎表"定下来再说。

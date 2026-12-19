@@ -289,19 +289,20 @@ interface VoiceLayer {
 
 ### 5.5 Agent 引擎接口
 
-Zirma 不自己写 agent 循环。引擎通过一个接口接入：
+Zirma 不自己写 agent 循环。引擎通过一个接口接入（`packages/core/src/executor.ts`）：
 
 ```ts
 interface EnginePort {
-  describe()                               // 身份和能力
-  start(); health(); close()
-  submit(run, context)                     // 执行一个任务，返回最终结果
-  update(runId, input)                     // 给进行中的任务补充指令
-  cancel(runId)
-  respondPermission(runId, requestId, decision)
-  respondInput(runId, requestId, answer)
-  subscribe(listener)                      // 活动、权限请求、提问、结果
+  submit(request, signal)                  // 跑一轮，返回回复；停下由 signal 告诉它
+  steer?(thread, text)                     // 把用户的话插进这条对话正在跑的一轮
+  models?()                                // 用户能用的模型
+  title?({ goal, reply, model })           // 新对话的标题，一次不带工具的调用
 }
+// request 里有目标、对话的线索键、给它的工具、今天，和 external：
+//   before(call)          引擎自带的工具调用前报上来，由核心决定放行、发问还是拒绝
+//   after(step, result)   调用完报结果
+// 失败时抛 EngineError(code, message)，code 是运行记下的原因
+// （engine_unavailable、engine_crashed、rate_limited、fast_unavailable、timeout）；别的错误都记成 engine_failed。
 ```
 
 - **交给引擎的内容**：目标、对话的线索键、能力档、记忆上下文；会话里还没有的早期对话，只在第一次给一份。

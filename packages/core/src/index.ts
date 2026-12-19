@@ -43,6 +43,7 @@ export {
   reportPresence, isReturn, PRESENCE_KINDS, RETURN_AFTER_MS, AWAY_RETURN_MS,
   type AwayDigest, type PresenceKind, type PresenceOptions, type PresenceResult,
 } from "./presence.ts";
+export { ENGINE_FAILURES, EngineError, isEngineFailure, type EngineFailure } from "./executor.ts";
 export {
   executeNextRun, createRunDrain,
   type EngineModel, type EnginePort, type EngineRequest, type ExecuteOptions, type RunDrain, type TurnUsage, type LiveUpdate, type RunDoing, type RunProfile, type RunTool, type RunToolContext, type Workspace, type Attachment,
