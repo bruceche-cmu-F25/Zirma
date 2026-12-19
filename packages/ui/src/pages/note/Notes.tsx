@@ -32,7 +32,7 @@ import { StartPage } from "./StartPage.tsx";
 import { fileMaterial, type Material } from "./square.ts";
 import { SquareMenu } from "./SquareMenu.tsx";
 import { usePrintNote } from "./print.ts";
-import { PAGE_ORDERS, pagesUnder, setPageOrder, usePageOrder, type PageOrder } from "./order.ts";
+import { levelAbove, movePageOrders, orderChoices, orderOf, pagesUnder, setPageOrder, usePageOrders, type PageOrder } from "./order.ts";
 import { Select } from "../../shell/Select.tsx";
 import { pastedWords } from "../../shell/pasted.ts";
 import type { PageLine } from "../../shell/about.ts";
@@ -247,8 +247,7 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
   const [title, setTitle] = useState("");
   const [help, setHelp] = useState(false);
   const [textWidth, setTextWidth] = useTextWidth();
-  const order = usePageOrder();
-  const orders = PAGE_ORDERS.map((value) => ({ value, label: t(`notes.order.${value}`) }));
+  const orders = usePageOrders();
   const textColumn = useRef<HTMLDivElement>(null);
   const editor = useRef<EditorHandle>(null);
   const scroller = useRef<HTMLDivElement>(null);
@@ -433,10 +432,11 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
     history.seek(mark.entry);
   };
 
-  /** A page renamed or moved from here: on a desk, what is out follows it (onDesk.ts `movedTo`), whether this is its
-   * side or a sheet in its middle. */
+  /** A page renamed or moved from here: the order of the pages under it goes with it (order.ts), and on a desk, what
+   * is out follows it (onDesk.ts `movedTo`), whether this is its side or a sheet in its middle. */
   const followed = (from: string, to: string) => {
     if (from === to) return;
+    movePageOrders(from, to);
     deskSide?.sheets.moved(from, to);
     asSheet?.moved(from, to);
   };
@@ -876,8 +876,8 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
     }
     if (plan.into) { const into = plan.into; setOpen((was) => new Set(was).add(into)); return; }
     const ids = plan.order(now);
-    // Put before or after another: the user's own order, so the tree shows it in that order.
-    setPageOrder("place");
+    // Put before or after another: the user's own order for the pages there, so the tree shows them in that order.
+    setPageOrder(plan.parent, "place");
     setPlaced({ parent: plan.parent, ids });
     const answer = await op("note.order", { parent: plan.parent, ids });
     if (answer.error) { setPlaced(null); tell.failed(refusal(answer)); }
@@ -952,9 +952,12 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
   const up = at ? pageAbove(at) : null;
   const above = up === root ? null : up;
   const backLabel = above ? t("notes.back", { to: above.split("/").pop()! }) : scope ? t("notes.backDesk") : t("notes.backRecent");
-  const kids = page ? pagesUnder(inLists, page.id, order) : [];
+  // The pages under this one, in their own order, chosen beside them and in the ··· menu.
+  const kidsOrder = orderOf(orders, page?.id ?? null);
+  const kids = page ? pagesUnder(inLists, page.id, kidsOrder) : [];
+  const ordering = kids.length > 1 && page ? { value: kidsOrder, options: orderChoices(), set: (value: string) => setPageOrder(page.id, value as PageOrder) } : undefined;
   // The previous and next page beside this one, at its foot, so a series reads one page after another.
-  const { previous, next } = page ? besideOf(inLists, page, order) : { previous: null, next: null };
+  const { previous, next } = page ? besideOf(inLists, page, orderOf(orders, levelAbove(page))) : { previous: null, next: null };
   // The conversations about this page (notes-agent.md §3.1): at its foot, and a way down to them from the top.
   const talks = at && line?.talks.list.length ? line.talks : null;
 
@@ -978,7 +981,7 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
     ? <TalksMenu talks={talks} what={t("notes.talks")} className="nt-jump">{t("notes.talks.jump", { n: talks.list.length })}<Icon name="down" /></TalksMenu>
     : <button type="button" className="nt-jump" onClick={jumpToTalks}>{t("notes.talks.jump", { n: talks.list.length })}<Icon name="down" /></button>);
   const pageMenu = at && <PageMenu menu={menu} setMenu={setMenu} page={page} detail={detail} yours={yours} historyOpen={history.open} things={scope || thing ? undefined : things}
-    order={kids.length > 1 ? { value: order, options: orders, set: (value) => setPageOrder(value as PageOrder) } : undefined} acts={{
+    order={ordering} acts={{
     newSub: () => { if (page) void newPage(page.id); },
     history: history.toggle,
     connect: line && page && !asSheet ? () => connect.startWith(page.id) : undefined,
@@ -1069,8 +1072,8 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
                   : <p className="nt-meta nt-desk-of"><Icon name="folder" /><span>{t("notes.thing.of", { name: thing.name })}</span><button type="button" className="link" onClick={() => void editor.current?.flush().then(thing.open)}>{t("notes.thing.go")}</button></p>)}
                 {kids.length > 0 && <div className="nt-kids" role="group" aria-label={t("notes.subpages")}>{kids.map((one) => (
                   <button type="button" key={one.id} className="nt-kid" onClick={() => void openPage(one.id)}><PageGlyph name={one.icon} size={15} /><span>{one.title}</span></button>
-                ))}{kids.length > 1 && <Select label={t("notes.order.label")} value={order} options={orders} onChange={(value) => setPageOrder(value as PageOrder)}
-                  className="nt-order" icon={<Icon name="list" />} title={t("notes.order.label")} />}</div>}
+                ))}{ordering && <Select label={t("notes.order.kids")} value={ordering.value} options={ordering.options} onChange={ordering.set}
+                  className="nt-order" icon={<Icon name="list" />} title={t("notes.order.kids")} />}</div>}
               </div>
               <div ref={textColumn} className="nt-text">
               <TextWidthBar column={textColumn} width={textWidth} onWidth={setTextWidth} />

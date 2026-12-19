@@ -17,6 +17,18 @@ node scripts/eval/run.ts --only flight,weekly-repeat --model openai-codex/gpt-6.
 - Lines starting `note:` are observations, not failures. `results.json` in the output folder has every reply, tool call and proposal; each node's model session is under `nodes/<id>/engine/sessions/`.
 - Keep `--jobs` at 3 or so, and never run two evals into the same `--out` at once.
 
+## What is said on the Todos page
+
+```bash
+node scripts/eval/run.ts --set one-line                                                  # sixteen sentences, three times each, then the bar
+node scripts/eval/run.ts --set one-line --model deepseek/deepseek-flash --thinking low   # with one model named
+```
+
+- The ruler for the page's one line (docs/design/one-line.md §3): sentences typed where a todo is added (`one-line.ts`), each said from the Todos page to a throwaway node. Checked: what the thing is called, which day, which hour, whether the calendar comes into it; that a question or a change to what is there adds nothing new; that something with no day lands on today.
+- The bar: at most one run in twelve wrong (3 of 36), and none gravely. A problem starting `grave:` means the sentence gave a day and the thing was written on another. The run ends with whether the bar was cleared, the model that answered and how long the user waited; it exits 1 when it was not cleared.
+- Every date follows the machine's clock, so the set holds on any day.
+- A `note:` on a sentence that names its day and hour outright says whether the rule reader (`packages/ui/src/shell/read.ts`) finds the same time in it: the sentences it agrees on are the ones written straight into the calendar (one-line.md 2.4).
+
 ## Tidying a pasted page
 
 ```bash
