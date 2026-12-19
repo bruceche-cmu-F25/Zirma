@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { lands, readLine } from "../src/shell/read.ts";
+import { lands, readLine, startSaid } from "../src/shell/read.ts";
 
 /** A Friday. */
 const TODAY = "2026-11-20";
@@ -14,6 +14,7 @@ test("one line with a day or an hour is read as a todo or an event", () => {
   assert.deepEqual(read("1月5号交房租"), [["todo", "交房租", "2027-01-05", null, null, false]], "a date that has passed this year is next year's");
   assert.deepEqual(read("后天晚上看电影"), [["event", "看电影", "2026-11-22", "19:00", null, false]]);
   assert.deepEqual(read("Coffee with Wang tomorrow at 3pm"), [["event", "Coffee with Wang", "2026-11-21", "15:00", null, false]]);
+  assert.deepEqual(read("Brunch the day after tomorrow at 10am"), [["event", "Brunch", "2026-11-22", "10:00", null, false]]);
   assert.deepEqual(read("Hand in the report by next Monday"), [["todo", "Hand in the report", "2026-11-23", null, null, true]]);
   assert.deepEqual(read("3-4pm office hours Dec 3"), [["event", "office hours", "2026-12-03", "15:00", "16:00", false]]);
   assert.deepEqual(read("I have a dentist appointment on Tuesday 10:30am"), [["event", "dentist appointment", "2026-11-24", "10:30", null, false]]);
@@ -60,4 +61,30 @@ test("a later part that asks Zirma for something hands the whole line to Zirma",
 test("a line lands as it stands unless it is plainly Zirma's to work out: a question, a request, a change to what is there", () => {
   for (const line of ["取快递", "周六早上要去吃早茶，上午时间到1点留出来", "得把简历更新一下", "牛奶买了", "call the landlord tomorrow at 4pm", "取干洗的衣服，再给房东回个消息"]) assert.ok(lands(line), line);
   for (const line of ["明天有什么安排？", "把交房租改到后天", "帮我看看这周的待办", "周五的会推到下周一", "What is on tomorrow", "买菜，顺便帮我想想周末去哪", "", "   ", "x".repeat(501)]) assert.ok(!lands(line), line);
+});
+
+test("the rules check an event's start against the words: said outright, a guess, or they cannot tell", () => {
+  const stands = (words: string, day: string, start: string | null, end?: string) => startSaid(words, TODAY, { day, start, end });
+  // The day and the hour are both in the words: said. No day said is the day it was typed.
+  assert.equal(stands("明天下午3点和李雷开会", "2026-11-21", "15:00", "16:00"), "said");
+  assert.equal(stands("明天上午10点半约了牙医", "2026-11-21", "10:30"), "said");
+  assert.equal(stands("11月29号下午两点半面试", "2026-11-29", "14:30", "15:30"), "said");
+  assert.equal(stands("call the landlord tomorrow at 4pm", "2026-11-21", "16:00"), "said");
+  assert.equal(stands("下午3点开会", TODAY, "15:00"), "said");
+  // One part of a line is enough, whatever the other parts say.
+  assert.equal(stands("今天把周报写了，后天上午10点去面签", "2026-11-22", "10:00"), "said");
+  assert.equal(stands("取干洗的衣服，明天下午3点开会", "2026-11-21", "15:00"), "said");
+  // An end the words give must be the event's.
+  assert.equal(stands("明天下午3点到4点半开会", "2026-11-21", "15:00", "16:30"), "said");
+  assert.equal(stands("明天下午3点到4点半开会", "2026-11-21", "15:00", "16:00"), "unsure");
+  // The day is said and the hour is not: whoever filled it in, it is a guess, also when it is the hour we would fill in.
+  assert.equal(stands("周六早上要去吃早茶，上午时间到1点留出来", "2026-11-21", "09:00", "13:00"), "guessed");
+  assert.equal(stands("后天晚上和阿杰吃饭", "2026-11-22", "19:00"), "guessed");
+  assert.equal(stands("明天下午去趟银行", "2026-11-21", "14:00"), "guessed");
+  assert.equal(stands("周六去爬山", "2026-11-21", "09:00"), "guessed");
+  // Another day or another hour than the words say, no day to be found, or a whole-day event: not for the rules to pass.
+  assert.equal(stands("明天下午3点和李雷开会", "2026-11-22", "15:00"), "unsure");
+  assert.equal(stands("明天下午3点和李雷开会", "2026-11-21", "16:00"), "unsure");
+  assert.equal(stands("和李雷开个会", "2026-11-21", "15:00"), "unsure");
+  assert.equal(stands("周六去爬山", "2026-11-21", null), "unsure");
 });

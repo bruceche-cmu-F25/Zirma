@@ -1,14 +1,15 @@
 /** What is typed in the line under the todo page (docs/design/one-line.md 2.2): a sentence lands at once as a todo
  * for today, word for word, and is then said to Zirma with that todo named; Zirma makes it right where it is (what it
  * is called, its day, its hour, its area), or proposes the event it is, or takes it back when the words were a
- * question after all. Meanwhile the row says Zirma is reading; when it is done, the line at the window's foot says
+ * question after all. An event whose day and hour the words said outright, with nothing in the calendar then, is
+ * written straight in from here (the window the words were typed in says the yes they amount to, 2.4); any other
+ * waits on the todo's row for one tap. Meanwhile the row says Zirma is reading; when it is done, the line at the window's foot says
  * where the todo went, with a way to take the whole thing back.
  *
  * Nothing of this is kept on the todo: "being read" is a run still going whose message names the todo, so it shows on
  * every device and never sticks. A line typed with no model to read it stays as typed, on today (2.6). */
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { CoreEvent, Proposal, Run } from "@zirma/protocol";
-import type { CalendarEvent } from "@zirma/module-calendar/types";
 import type { Client } from "../../api.ts";
 import { useClient } from "../../client.tsx";
 import { opResult, quietly } from "../../failure.ts";
@@ -18,7 +19,7 @@ import { standing } from "../../shell/ask.ts";
 import { lands, readLine } from "../../shell/read.ts";
 import { useTell } from "../../shell/Tell.tsx";
 import type { Item } from "./model.ts";
-import { NOTHING_SAID, saidOf, toldText, type Said } from "./said.ts";
+import { NOTHING_SAID, plain, saidOf, toldText, type CalendarSeen, type Said, type Slip } from "./said.ts";
 
 const SaidContext = createContext<Said>(NOTHING_SAID);
 export const SaidProvider = SaidContext.Provider;
@@ -47,8 +48,8 @@ export interface SaidInput {
   proposals: readonly Proposal[];
   receipts: Readonly<Record<string, CoreEvent[]>>;
   todos: readonly Item[];
-  /** What is in the calendar, to say what a proposed event runs into. */
-  events: readonly CalendarEvent[];
+  /** What is in the calendar, to say what a proposed event runs into; none connected: nothing. */
+  calendar?: CalendarSeen;
   today: string;
   /** The area being looked at: a line put down while it is picked goes into it. */
   area?: string;
@@ -58,7 +59,7 @@ export interface SaidInput {
 export function useSaidLine(input: SaidInput): Said {
   const api = useClient();
   const tell = useTell();
-  const { line, runs, proposals, receipts, todos, events, today } = input;
+  const { line, runs, proposals, receipts, todos, calendar } = input;
   const now = useRef(input);
   now.current = input;
   /** The lines this window put down and has not yet said the end of, by their run. */
@@ -86,7 +87,30 @@ export function useSaidLine(input: SaidInput): Said {
   const hint = t("todo.line.hint");
   useEffect(() => placeAsk?.({ hint, take }), [placeAsk, take, hint]);
 
+  const all = useMemo(() => saidOf(runs, proposals, todos, calendar), [runs, proposals, todos, calendar]);
+  /** Events of this window's lines that are being written straight in, and the ones that would not go in. */
+  const writing = useRef(new Set<string>());
+  const [refused, setRefused] = useState<ReadonlySet<string>>(() => new Set());
+
   useEffect(() => {
+    /** Once a line is read: its plain events go into the calendar, and the foot says where the todo is, with Undo. */
+    const finish = async (runId: string, added: Item[], slips: Slip[]) => {
+      const written: Slip[] = [];
+      for (const slip of slips.filter(plain)) {
+        // One that does not go in stays on the row as a slip to tap, which says why when tapped.
+        await quietly(api.accept(slip.proposal.id).then(({ proposal }) => { if (proposal.state === "executed") written.push(slip); }), "best-effort");
+        if (!written.includes(slip)) setRefused((was) => new Set(was).add(slip.proposal.id));
+      }
+      const undo = () => {
+        const waiting = now.current.proposals.filter((proposal) => proposal.runId === runId && proposal.state === "open");
+        Promise.all([
+          ...added.map((one) => api.op("todo.delete", { id: one.id }).then(opResult)),
+          ...waiting.map((proposal) => api.decline(proposal.id)),
+          ...written.flatMap((slip) => (slip.made ? [api.op("calendar.delete", slip.made).then(opResult)] : [])),
+        ]).then(() => tell.say({ text: t("said.undone") }), (error: unknown) => tell.failed(error));
+      };
+      tell.say({ text: toldText(added, now.current.today, written.length > 0), undo });
+    };
     for (const [runId, put] of mine.current) {
       const run = runs.find((candidate) => candidate.id === runId);
       const where = run ? standing(run) : "busy";
@@ -96,15 +120,17 @@ export function useSaidLine(input: SaidInput): Said {
       // It asks something, or the words were not a todo and its answer is in words: that is the card's to show.
       if (where === "waiting" || !todo) { now.current.line?.showTurn(run.conversationId); continue; }
       if (run.state !== "completed") { void quietly(byRules(api, put.todo, put.words, put.day), "best-effort"); continue; }
-      const added = [todo, ...addedBy(receipts[runId], todos).filter((other) => other.id !== todo.id)];
-      const undo = () => {
-        const waiting = now.current.proposals.filter((proposal) => proposal.runId === runId && proposal.state === "open");
-        Promise.all([...added.map((one) => api.op("todo.delete", { id: one.id }).then(opResult)), ...waiting.map((proposal) => api.decline(proposal.id))])
-          .then(() => tell.say({ text: t("take.undone") }), (error: unknown) => tell.failed(error));
-      };
-      tell.say({ text: toldText(added, today), undo });
+      const slips = [...all.slips.values()].filter((slip) => slip.proposal.runId === runId);
+      for (const slip of slips.filter(plain)) writing.current.add(slip.proposal.id);
+      void finish(runId, [todo, ...addedBy(receipts[runId], todos).filter((other) => other.id !== todo.id)], slips);
     }
-  }, [runs, todos, receipts, today, api, tell]);
+  }, [runs, todos, receipts, all, api, tell]);
 
-  return useMemo(() => saidOf(runs, proposals, todos, events), [runs, proposals, todos, events]);
+  // A plain event of a line typed here never shows as a slip: it is on its way into the calendar, unless it would
+  // not go in.
+  return useMemo(() => {
+    const hidden = (slip: Slip) => plain(slip) && !refused.has(slip.proposal.id) && (writing.current.has(slip.proposal.id) || (!!slip.proposal.runId && mine.current.has(slip.proposal.runId)));
+    const slips = new Map([...all.slips].filter(([, slip]) => !hidden(slip)));
+    return slips.size === all.slips.size ? all : { ...all, slips };
+  }, [all, refused]);
 }

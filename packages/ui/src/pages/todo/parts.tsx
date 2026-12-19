@@ -10,7 +10,7 @@ import { useRun } from "../../shell/useRun.ts";
 import { slipWhen } from "./said.ts";
 import { useSaid } from "./useSaid.ts";
 import { between, md, span } from "./days.ts";
-import { localDate } from "../../time.ts";
+import { localDate, localTime } from "../../time.ts";
 import { dueLabel, dueTime, notYet, originLong, originOf, originShort, repeatLabel, STALE_DAYS, streakOf, waited, type DayOff, type Item, type OnError, type Origin } from "./model.ts";
 
 /** What the list, the board and today's rail are all given. */
@@ -71,12 +71,14 @@ export function Meta({ todo, today, all, areas, hour, ownRange, children }: { to
   const origin = originOf(todo);
   const streak = streakOf(todo, all);
   const days = waited(todo, today);
-  const reading = useSaid().reading.has(todo.id);
+  const said = useSaid();
+  const reading = said.reading.has(todo.id);
   return (
     <span className="todo-meta">
       {hour && <span className="hour">{hour}</span>}
       {children}
       {reading && <span className="working-label" role="status">{t("todo.reading")}</span>}
+      {said.inCalendar.has(todo.id) && <span><Icon name="cal" />{t("todo.inCalendar")}</span>}
       {todo.suggested && <span className="by">{t("todo.g.suggested")}</span>}
       {area && <span className="tag" data-k={area.k}>{area.name}</span>}
       {!ownRange && todo.startDate && todo.due && todo.startDate !== todo.due && <span className="due">{md(todo.startDate)} – {md(todo.due)}</span>}
@@ -143,6 +145,7 @@ export function Slip({ todo, today, onError }: { todo: Item; today: string; onEr
     <span className="todo-slip" data-notice-item={`p:${slip.proposal.id}`} onClick={(event) => event.stopPropagation()}>
       <span className="todo-slip-what">
         <Icon name="cal" />{slipWhen(slip.when, today)}
+        {slip.start === "guessed" && "start" in slip.when && <span className="todo-slip-clash">{t("todo.slip.guessed", { time: localTime(slip.when.start) })}</span>}
         {slip.clash.length > 0 && <span className="todo-slip-clash">{t("todo.slip.clash", { names: slip.clash.map((name) => t("todo.slip.name", { name })).join(t("todo.slip.and")) })}</span>}
       </span>
       <span className="keep-drop">

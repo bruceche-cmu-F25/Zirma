@@ -303,45 +303,27 @@ test("the Coding and dock figures vary at rest and yield to a real status or red
   await checkStatus("notice");
 });
 
-test("quick capture retries uncertain writes once and reports a refused undo", async (t) => {
+test("a line with a day and an hour is said to Zirma like any other: the bar reads nothing and writes nothing itself", async (t) => {
   const browser = await chrome(t);
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const state = await serveBuild(page);
   state.modules.calendar = { events: [], sources: [{ account: "fixture", canWrite: true, calendars: [{ id: "one", writable: true }] }] };
-  const writes = [], deletes = [];
-  await page.route("**/api/ops/*", (route) => {
-    const op = new URL(route.request().url()).pathname.split("/").at(-1);
-    const { requestId } = route.request().postDataJSON();
-    if (op.endsWith(".delete")) {
-      deletes.push(op);
-      const refused = op === "calendar.delete" && deletes.filter((name) => name === op).length === 1;
-      return route.fulfill({ json: { result: refused ? { error: "no_write" } : { queued: "delete" } } });
-    }
-    // The home recorded the event but the intermediary dropped the response. A retry must use the same key.
-    writes.push([op, requestId]);
-    if (op === "calendar.create" && writes.length === 2) return route.fulfill({ status: 503, json: { error: "Response lost" } });
-    return route.fulfill({ json: { result: { id: op }, replayed: writes.filter(([, key]) => key === requestId).length > 1 } });
+  const asked = Promise.withResolvers();
+  await page.route("**/api/runs", (route) => {
+    asked.resolve(route.request().postDataJSON());
+    return route.fulfill({ json: { run: { conversationId: "new-conversation" } } });
   });
+  const writes = [];
+  page.on("request", (request) => { if (request.url().includes("/api/ops/")) writes.push(request.url()); });
   await page.goto("https://alfred.test/");
   await page.locator(".dock-zirma").click();
   const field = page.locator(".ask-form [role=combobox]");
   await field.fill("Groceries tomorrow, meeting tomorrow at 3pm");
+  // Nothing is read over the bar while the words are typed (docs/design/one-line.md 2.4: the rules only check).
+  assert.equal(await page.locator(".ask-take").count(), 0);
   await field.press("Enter");
-  // Said like any failure (errors.md §4.3): what broke, with the home node's own words only as the tooltip.
-  const lost = page.getByRole("alert").filter({ hasText: "Didn’t work" });
-  await lost.waitFor();
-  assert.equal(await lost.locator("[title='Response lost']").count(), 1);
-  await field.press("Enter");
-  await page.getByText("2 added", { exact: true }).waitFor();
-  assert.deepEqual(writes.map(([op]) => op), ["todo.add", "calendar.create", "calendar.create"]);
-  assert.equal(writes[1][1], writes[2][1]);
-  const undo = page.getByRole("button", { name: "Undo", exact: true });
-  await undo.click();
-  await page.getByRole("alert").filter({ hasText: "This calendar can’t be changed" }).waitFor();
-  assert.equal(await page.getByText("Undone", { exact: true }).count(), 0);
-  await undo.click();
-  await page.getByText("Undone", { exact: true }).waitFor();
-  assert.deepEqual(deletes.sort(), ["calendar.delete", "calendar.delete", "todo.delete"]);
+  assert.equal((await asked.promise).goal, "Groceries tomorrow, meeting tomorrow at 3pm");
+  assert.deepEqual(writes, []);
 });
 
 test("a file stays with a dated question in the phone ask bar", async (t) => {

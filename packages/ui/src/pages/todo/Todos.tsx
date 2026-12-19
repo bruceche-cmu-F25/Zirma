@@ -93,7 +93,7 @@ export function Todos({ snapshot, fresh, areas, automations, calendar, talk = NO
 
   const pickView = (next: View) => { setView(next); store(VIEW_KEY, next); };
   // A todo typed in the line under the page lands here as typed, in the area being looked at, and Zirma reads it.
-  const said = useSaidLine({ line, ...talk, todos, events, today, area: areas.some((area) => area.id === filter) ? filter : undefined });
+  const said = useSaidLine({ line, ...talk, todos, calendar, today, area: areas.some((area) => area.id === filter) ? filter : undefined });
   const props: ViewProps = {
     open: open.filter(shown), suggested: suggested.filter(shown), all: todos, today, now, areas, fresh, leaving, onLeave: leave, daysOff, events,
     onOpen: setOpened, onError: setError, phone,

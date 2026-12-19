@@ -88,6 +88,26 @@ test("holding time: proposed in the user's words, accepted, created under its ow
   assert.deepEqual([body.summary, Date.parse(body.start.dateTime)], ["写方案", start.getTime()]);
 });
 
+test("a proposed event has its id from the start, so whoever accepts the proposal can name the event to take it back", async () => {
+  const w = world();
+  const { google, sent } = fakeGoogle();
+  await syncCalendar(w, { google });
+  const propose = assistantTools(w, [calendarModule]).find((tool) => tool.name === "propose")!;
+  await propose.execute({ title: "加上？", summary: "", calls: [{ tool: "calendar_add", params: { title: "和李雷开会", start: local(at(1, 15)), end: local(at(1, 16)) } }] }, signal);
+  const [proposal] = listOpenProposals(w);
+  const step = proposal.steps[0].input as { account: string; calendarId: string; eventId: string };
+  assert.match(step.eventId, /^isocline[0-9a-v]{20}$/);
+  assert.equal(acceptProposal(w, proposal.id, (one) => { applyStep(w, [calendarModule], one); }).state, "executed");
+  assert.equal((listOutbound(w)[0].payload as { eventId: string }).eventId, step.eventId, "queued under the id the proposal showed");
+  // Taken back before Google has heard of it: the delete waits behind the add, for that very event.
+  const undone = invokeOp(w, [calendarModule], { op: "calendar.delete", requestId: "undo-0001-aaaaaaaa", input: { account: step.account, id: `${step.calendarId}:${step.eventId}` } }).result as { queued?: string; error?: string };
+  assert.ok(undone.queued, JSON.stringify(undone));
+  await deliverQueued(w, calendarModule, { google }, signal);
+  assert.deepEqual(sent.map((one) => one.method), ["POST", "DELETE"]);
+  assert.equal((sent[0].body as { id: string }).id, step.eventId);
+  assert.ok(sent[1].url.includes(`/events/${step.eventId}`), sent[1].url);
+});
+
 test("a repeating event is one event with Google's rule and the time zone; a step names the events it overlaps", async () => {
   const w = world();
   const { google, sent } = fakeGoogle();

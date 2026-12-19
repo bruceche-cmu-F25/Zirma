@@ -1,10 +1,14 @@
-/** Reading one line as things to put down: "周五前交报告" is a todo due Friday, "明天下午3点和王老师喝咖啡" an event
- * tomorrow at 15:00. The ask bar shows what it read while the words are typed, and Enter puts them where they belong
- * with no model and no question in between (shell/AskBar.tsx). After prototype/less-talk.html.
+/** Reading a day and an hour out of one line by rule: "周五前交报告" is a todo due Friday, "明天下午3点和王老师喝咖啡"
+ * an event tomorrow at 15:00. Nothing cleverer, and when unsure it reads nothing.
  *
- * It reads a day and an hour, nothing cleverer, and when unsure it reads nothing: a question, a request to change
- * something that exists, a sentence with no day or hour in it all go to Zirma as before. Several things in one
- * line, apart by commas, are read one by one.
+ * The rules no longer put anything down themselves (docs/design/one-line.md 2.4): what a line means is Zirma's to
+ * read. They do three smaller things:
+ * - `lands`: whether a line typed where things are put down lands as it stands, or is plainly Zirma's to work out
+ *   (a question, a request, a change to what is there);
+ * - `startSaid`: whether an event Zirma read from a line has the day and hour the words said outright, so it may be
+ *   written without a tap, or an hour somebody guessed;
+ * - `readLine`: the whole line read as things with their days, for when nobody else could read it (2.6).
+ * Several things in one line, apart by commas, are read one by one.
  */
 import { addDays, localDate, pad2, parseDay } from "../time.ts";
 
@@ -20,6 +24,8 @@ export interface Reading {
   end: string | null;
   /** A deadline ("by Friday", "周五前"). */
   by: boolean;
+  /** The hour was said outright (3点, 4pm, 10:30), not filled in for a part of the day (早上 is 9:00 by our table). */
+  timed: boolean;
 }
 
 const clock = (hour: number, minute: number) => `${pad2(hour)}:${pad2(minute)}`;
@@ -151,7 +157,7 @@ export function readClause(text: string, today: string): Omit<Reading, "kind"> {
   if (onDate) take(ZH_WEEKDAY, () => {}) || take(EN_WEEKDAY, () => {});
   else {
     take(/大后天/, () => { day = addDays(today, 3); }, DAY)
-      || take(/后天/, () => { day = addDays(today, 2); }, DAY)
+      || take(/后天|\bthe day after tomorrow\b/i, () => { day = addDays(today, 2); }, DAY)
       || take(/明天|明早|明晚|\btomorrow\b/i, (m) => { day = addDays(today, 1); if (!start && m[0] === "明早") start = clock(PERIOD.早上, 0); if (!start && m[0] === "明晚") start = clock(PERIOD.晚上, 0); }, DAY)
       || take(/今天|\btoday\b/i, () => { day = today; }, DAY)
       || take(/(下)?周末|\b(?:the\s+|this\s+)?(next\s+)?weekend\b/i, (m) => { day = weekday(today, 6, !!(m[1] || m[2])); }, DAY)
@@ -172,7 +178,7 @@ export function readClause(text: string, today: string): Omit<Reading, "kind"> {
     });
   } else rest = rest.replace(new RegExp(ZH_PERIOD), " ");
 
-  return { title: titled(rest) || titled(rest, false), day, start, end, by };
+  return { title: titled(rest) || titled(rest, false), day, start, end, by, timed };
 }
 
 /** What is left of a clause once its day and hour are taken out, without the words that only carried them. */
@@ -211,11 +217,25 @@ export function readLine(text: string, today: string): Reading[] {
     const last = read.at(-1);
     const placed = (item: Omit<Reading, "kind">) => !!(item.day || item.start);
     // A day or an hour said by itself belongs to what came before it ("买菜，明天").
-    if (placed(got) && !got.title && last && !placed(last)) Object.assign(last, { day: got.day, start: got.start, end: got.end, by: got.by });
+    if (placed(got) && !got.title && last && !placed(last)) Object.assign(last, { day: got.day, start: got.start, end: got.end, by: got.by, timed: got.timed });
     // Words with no day of their own go on with what came before ("明天3点开会，带电脑").
     else if (!placed(got) && last && placed(last)) { if (got.title) last.title = `${last.title}，${got.title}`; }
     else read.push(got);
   }
   if (!read.length || read.some((item) => !item.title || !(item.day || item.start))) return [];
   return read.map((item) => ({ ...item, kind: item.start && !item.by ? "event" : "todo" }));
+}
+
+/** How the start of an event stands against the words it was made from (docs/design/one-line.md 2.4). The model reads
+ * the words; these rules only check it, part by part of the line:
+ * - `said`: some part names that very day (or no day, on the day it was typed) and that very hour, outright, and no
+ *   other end than the event's. Such an event may be written straight into the calendar.
+ * - `guessed`: some part names that day but no hour (a part of the day, or nothing): the hour is somebody's guess.
+ * - `unsure`: anything else (the rules read another time, or could not find the day), and every whole-day event.
+ * `day` and `start`, `end` are the event's, as local YYYY-MM-DD and HH:MM; `today` is the day the words were typed. */
+export function startSaid(words: string, today: string, event: { day: string; start: string | null; end?: string | null }): "said" | "guessed" | "unsure" {
+  if (!event.start) return "unsure";
+  const parts = clausesOf(words.trim()).map((clause) => readClause(clause, today));
+  if (parts.some((part) => part.timed && part.start === event.start && (part.day ?? today) === event.day && (!part.end || !event.end || part.end === event.end))) return "said";
+  return parts.some((part) => part.day === event.day && !part.timed) ? "guessed" : "unsure";
 }

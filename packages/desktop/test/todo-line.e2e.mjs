@@ -4,14 +4,18 @@
  * - The page has no field of its own to add a todo; the line says what it is for here.
  * - Enter puts the sentence down at once, word for word, on today, saying Zirma is reading; the line is free for the
  *   next sentence while the first is still being read.
- * - Once read, the todo has its own name, day and hour, where it belongs; the event proposed for it waits on its row,
- *   and one tap says no; the line at the foot says where the todo went, and Undo takes it back.
+ * - Once read, the todo has its own name, day and hour, where it belongs; the line at the foot says where the todo
+ *   went, and Undo takes it back.
+ * - An event whose hour is a guess waits on its todo's row, saying so, and one tap says no. One whose day and hour
+ *   the words said, with nothing in the calendar then, goes into the calendar with no slip and no tap; Undo takes
+ *   the todo and the event back together.
  * - Words that were not something to do are taken back, and their answer comes up over the line. A question never
  *   lands. A line nobody could read gets what the rules read of it. A line typed while an area is picked goes into it.
  * Screenshots go to SHOTS when set. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { getRun, openProposal, updateSettings, withCoreContext } from "@zirma/core";
+import { calendarModule } from "@zirma/module-calendar";
 import { todoModule } from "@zirma/module-todo";
 import { chrome, throwawayWorld } from "./browser.mjs";
 
@@ -20,17 +24,38 @@ const pad = (n) => String(n).padStart(2, "0");
 const day = (offset) => { const d = new Date(); d.setDate(d.getDate() + offset); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
 const at = (date, time) => new Date(`${date}T${time}`).toISOString();
 
+/** A Google that keeps what is written to it: one calendar of the user's own, its events as they were posted. */
+function standInGoogle() {
+  const events = [];
+  return {
+    accounts: () => [{ email: "me@example.com", capabilities: ["calRead", "calWrite"] }],
+    session: async () => ({
+      async get(url) {
+        if (url.includes("/calendarList")) return { items: [{ id: "me@example.com", summary: "Me", primary: true, accessRole: "owner" }] };
+        return { items: events };
+      },
+      async send(method, url, body) {
+        if (method === "POST") events.push({ ...body, etag: "\"e1\"", status: "confirmed", organizer: { self: true, email: "me@example.com" } });
+        if (method === "DELETE") { const at = events.findIndex((event) => url.includes(`/events/${event.id}`)); if (at >= 0) events.splice(at, 1); }
+        return { status: 200, body: { id: body?.id ?? "gone", htmlLink: "https://calendar.google.com/e" } };
+      },
+    }),
+  };
+}
+
 const WORDS = {
   zh: {
     hint: "加一件待办，或说一句…", brunch: "后天早上要去吃早茶，上午时间到1点留出来", brunchTitle: "吃早茶", parcel: "取快递", milk: "买牛奶", bought: "牛奶买了", boughtReply: "「买牛奶」勾掉了。",
     asked: "明天有什么安排？", answer: "明天上午十点有组会。", report: "明天交报告", reportTitle: "交报告", reading: "Zirma 在读", put: /「吃早茶」记在.+09:00/, parcelPut: "「取快递」记在今天",
     undone: "撤销了", said: "你说的：后天早上要去吃早茶，上午时间到1点留出来", area: "杂事", plants: "给花浇水",
+    guess: "09:00 是估的", meeting: "明天下午3点和李雷开会", meetingTitle: "和李雷开会", written: /「和李雷开会」记在明天 15:00，也进了日历/, inCalendar: "已在日历",
   },
   en: {
     hint: "Add a todo, or say something…", brunch: "brunch the day after tomorrow in the morning, keep it free until 1", brunchTitle: "Brunch", parcel: "Pick up the parcel", milk: "Buy milk", bought: "got the milk",
     boughtReply: "Ticked off “Buy milk”.", asked: "What is on tomorrow?", answer: "Group meeting at ten.", report: "hand in the report tomorrow", reportTitle: "hand in the report", reading: "Zirma is reading",
     put: /“Brunch” → .+09:00/, parcelPut: "“Pick up the parcel” → Today", undone: "Undone", said: "You said: brunch the day after tomorrow in the morning, keep it free until 1",
     area: "Errands", plants: "Water the plants",
+    guess: "09:00 is a guess", meeting: "meet Li Lei tomorrow at 3pm", meetingTitle: "Meet Li Lei", written: /“Meet Li Lei” → Tomorrow 15:00, and in the calendar/, inCalendar: "In the calendar",
   },
 };
 
@@ -45,17 +70,23 @@ for (const [locale, width] of [["zh", 1180], ["en", 390]]) {
     const landed = (request) => (request.context?.selection?.action === "landed" ? request.context.selection.id.slice("todo:".length) : null);
     const tool = (request, name) => request.tools.find((candidate) => candidate.name === name);
     let world;
+    const google = standInGoogle();
+    /** Proposes an event as a run does, and lets the todo list do with it what it does (the line's todo becomes the event's). */
+    const propose = (request, title, date, from, to) => {
+      const { run } = getRun(world, request.turn);
+      const input = { account: "me@example.com", calendarId: "me@example.com", calendar: "Me", title, when: { start: at(date, from), end: at(date, to) }, eventId: `isocline${"0123456789abcdefghij".slice(0, 20)}${title.length % 10}`.slice(0, 28) };
+      const steps = [{ op: "calendar.add", input, preview: title }];
+      withCoreContext({ actor: "alfred", run: { id: run.id, owner: run.leaseOwner } }, () => {
+        const proposal = openProposal(world, { title, summary: "", steps, conversationId: run.conversationId });
+        todoModule.proposed(world, { id: proposal.id, steps, replaced: [] });
+      });
+      return { reply: "ok" };
+    };
     const model = {
       // An event: proposed, and its todo is the one the words were put down as (the todo module does that).
-      [words.brunch]: async (request) => {
-        const { run } = getRun(world, request.turn);
-        const steps = [{ op: "calendar.add", input: { title: words.brunchTitle, when: { start: at(day(2), "09:00"), end: at(day(2), "13:00") } }, preview: words.brunchTitle }];
-        withCoreContext({ actor: "alfred", run: { id: run.id, owner: run.leaseOwner } }, () => {
-          const proposal = openProposal(world, { title: words.brunchTitle, summary: "", steps, conversationId: run.conversationId });
-          todoModule.proposed(world, { id: proposal.id, steps, replaced: [] });
-        });
-        return { reply: "ok" };
-      },
+      [words.brunch]: async (request) => propose(request, words.brunchTitle, day(2), "09:00", "13:00"),
+      // Its day and hour are in the words.
+      [words.meeting]: async (request) => propose(request, words.meetingTitle, day(1), "15:00", "16:00"),
       // Right as typed: nothing to change.
       [words.parcel]: async () => ({ reply: "ok" }),
       // Not something to do: taken back, and the todo it is about ticked off.
@@ -68,13 +99,14 @@ for (const [locale, width] of [["zh", 1180], ["en", 390]]) {
       [words.report]: async () => { throw new Error("no model signed in"); },
       [words.plants]: async () => ({ reply: "ok" }),
     };
-    const { home, base, op } = await serve({ modules: [todoModule], engine: { submit: async (request) => {
+    const { home, base, op } = await serve({ modules: [todoModule, calendarModule], services: () => ({ google }), engine: { submit: async (request) => {
       asked.push({ goal: request.goal, landed: !!landed(request) });
       await gates.get(request.goal)?.gate;
       return model[request.goal](request);
     } } });
     world = home.world;
     updateSettings(world, { locale, firstRunAt: new Date().toISOString() });
+    await home.syncModule("calendar");
     await op("todo.add", { title: words.milk });
     const made = await (await fetch(`${base}/api/areas`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ requestId: "post-1", name: words.area, k: "green" }) })).json();
     const areaId = made.id ?? made.area?.id ?? made.areas?.find((one) => one.name === words.area)?.id;
@@ -134,6 +166,7 @@ for (const [locale, width] of [["zh", 1180], ["en", 390]]) {
     assert.equal(await brunch.locator(".working-label").count(), 0);
     const slip = brunch.locator(".todo-slip");
     assert.match(await slip.locator(".todo-slip-what").textContent(), /09:00–13:00/);
+    assert.ok((await slip.locator(".todo-slip-what").textContent()).includes(words.guess), "the slip says the hour is a guess");
     const tell = page.locator(".tell");
     assert.match(await tell.locator("span").first().textContent(), words.put);
     assert.deepEqual(await untidy(), { overlaps: 0, wide: 0 });
@@ -156,6 +189,26 @@ for (const [locale, width] of [["zh", 1180], ["en", 390]]) {
     await tell.locator("button").click();
     await row(words.parcel).waitFor({ state: "detached" });
     await tell.locator("span", { hasText: words.undone }).waitFor();
+
+    // Its day and hour were said, and nothing is in the calendar then: written straight in, no slip, no tap. Undo
+    // takes the todo and the event back.
+    const calendarOps = [];
+    page.on("request", (request) => { const op = request.url().match(/\/api\/(?:ops\/(calendar\.[a-z]+)|proposals\/[^/]+\/(accept))/); if (op) calendarOps.push(op[1] ?? op[2]); });
+    const meetingRead = hold(words.meeting);
+    await type(words.meeting);
+    await on(day(0), words.meeting).locator(".working-label").waitFor();
+    meetingRead();
+    const meeting = on(day(1), words.meetingTitle);
+    await meeting.waitFor();
+    await tell.locator("span", { hasText: words.written }).waitFor();
+    assert.equal(await meeting.locator(".todo-slip").count(), 0, "no slip for an event said plainly");
+    await meeting.locator(".todo-meta", { hasText: words.inCalendar }).waitFor();
+    assert.deepEqual(await untidy(), { overlaps: 0, wide: 0 });
+    await shoot("written");
+    await tell.locator("button").click();
+    await row(words.meetingTitle).waitFor({ state: "detached" });
+    await tell.locator("span", { hasText: words.undone }).waitFor();
+    assert.deepEqual(calendarOps, ["accept", "calendar.delete"]);
 
     // Not something to do: taken back, and what it asked is done; the answer comes up over the line.
     await type(words.bought);
@@ -184,7 +237,7 @@ for (const [locale, width] of [["zh", 1180], ["en", 390]]) {
     await shoot("end");
 
     assert.deepEqual(asked, [
-      { goal: words.brunch, landed: true }, { goal: words.parcel, landed: true }, { goal: words.bought, landed: true }, { goal: words.asked, landed: false }, { goal: words.report, landed: true },
+      { goal: words.brunch, landed: true }, { goal: words.parcel, landed: true }, { goal: words.meeting, landed: true }, { goal: words.bought, landed: true }, { goal: words.asked, landed: false }, { goal: words.report, landed: true },
       { goal: words.plants, landed: true },
     ]);
     assert.deepEqual(seen, [], "no error on the page");

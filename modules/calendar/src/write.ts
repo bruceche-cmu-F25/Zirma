@@ -26,7 +26,9 @@ type When = CalendarWhen;
 /** How a new event repeats: every day, every weekday (Mon–Fri), every week or every month on its first day's
  * weekday or date, until a last day (inclusive) or for good. */
 export interface Repeat { every: "day" | "weekday" | "week" | "month"; until?: string }
-export interface AddInput { account: string; calendarId: string; calendar: string; title: string; when: When; location?: string; notes?: string; repeat?: Repeat }
+/** `eventId`: the id the event will have at Google, chosen when it is proposed, so whoever accepts the proposal can
+ * name the event it made (to take it back, docs/design/one-line.md 2.7). Left out, one is chosen when it is queued. */
+export interface AddInput { account: string; calendarId: string; calendar: string; title: string; when: When; location?: string; notes?: string; repeat?: Repeat; eventId?: string }
 export interface MoveInput { account: string; calendarId: string; eventId: string; title: string; etag: string | null; when: When; notify: boolean; attendees: number }
 /** What the user changed of an event, by hand: only what is named is set. `title` is what it was called before. */
 export interface EditInput { account: string; calendarId: string; eventId: string; title: string; changes: { title?: string; when?: When; location?: string; notes?: string }; notify: boolean; attendees: number }
@@ -110,7 +112,7 @@ function queue(world: World, action: "add" | "move" | "respond", payload: AddInp
   if (problem) return { error: problem };
   const say = SAY[userLocale(world)];
   const preview = action === "add" ? say.add(payload as AddInput) : action === "move" ? say.move(payload as MoveInput) : say.respond(payload as RespondInput);
-  const outbound = enqueueOutbound(world, { module: "calendar", action, payload: action === "add" ? { ...payload, eventId: newEventId() } : payload, preview, idempotent: true });
+  const outbound = enqueueOutbound(world, { module: "calendar", action, payload: action === "add" ? { ...payload, eventId: (payload as AddInput).eventId ?? newEventId() } : payload, preview, idempotent: true });
   return { queued: outbound.id };
 }
 
@@ -118,7 +120,8 @@ export const calendarOps = [
   defineOp({
     name: "calendar.add",
     input: Type.Object({ ...Ids, calendar: Type.String({ maxLength: 120 }), title: Type.String({ minLength: 1, maxLength: 300 }), when: WhenSchema,
-      location: Type.Optional(Type.String({ maxLength: 300 })), notes: Type.Optional(Type.String({ maxLength: 4000 })), repeat: Type.Optional(RepeatSchema) }),
+      location: Type.Optional(Type.String({ maxLength: 300 })), notes: Type.Optional(Type.String({ maxLength: 4000 })), repeat: Type.Optional(RepeatSchema),
+      eventId: Type.Optional(Type.String({ pattern: "^[0-9a-v]{5,64}$" })) }),
     run: (world, input) => queue(world, "add", input as AddInput),
   }),
   defineOp({
@@ -415,6 +418,7 @@ export const calendarWriteTools = [
       const input: AddInput = {
         account: target.account, calendarId: target.id, calendar: target.name, title: params.title.trim(), when,
         ...(params.location ? { location: params.location } : {}), ...(params.notes ? { notes: params.notes } : {}), ...(repeat ? { repeat } : {}),
+        eventId: newEventId(),
       };
       const problem = checkWhen(when);
       if (problem) return { error: problem };
