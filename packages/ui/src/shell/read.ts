@@ -228,14 +228,15 @@ export function readLine(text: string, today: string): Reading[] {
 
 /** How the start of an event stands against the words it was made from (docs/design/one-line.md 2.4). The model reads
  * the words; these rules only check it, part by part of the line:
- * - `said`: some part names that very day (or no day, on the day it was typed) and that very hour, outright, and no
- *   other end than the event's. Such an event may be written straight into the calendar.
+ * - `said`: some part names that very day (or no day, on the day it was typed) and that very hour, outright, as when
+ *   it is and not as what it is due by ("3点前交" names no start), and no other end than the event's. Such an event
+ *   may be written straight into the calendar.
  * - `guessed`: some part names that day but no hour (a part of the day, or nothing): the hour is somebody's guess.
  * - `unsure`: anything else (the rules read another time, or could not find the day), and every whole-day event.
  * `day` and `start`, `end` are the event's, as local YYYY-MM-DD and HH:MM; `today` is the day the words were typed. */
 export function startSaid(words: string, today: string, event: { day: string; start: string | null; end?: string | null }): "said" | "guessed" | "unsure" {
   if (!event.start) return "unsure";
   const parts = clausesOf(words.trim()).map((clause) => readClause(clause, today));
-  if (parts.some((part) => part.timed && part.start === event.start && (part.day ?? today) === event.day && (!part.end || !event.end || part.end === event.end))) return "said";
+  if (parts.some((part) => part.timed && !part.by && part.start === event.start && (part.day ?? today) === event.day && (!part.end || !event.end || part.end === event.end))) return "said";
   return parts.some((part) => part.day === event.day && !part.timed) ? "guessed" : "unsure";
 }

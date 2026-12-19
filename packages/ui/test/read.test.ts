@@ -77,6 +77,9 @@ test("the rules check an event's start against the words: said outright, a guess
   // An end the words give must be the event's.
   assert.equal(stands("明天下午3点到4点半开会", "2026-11-21", "15:00", "16:30"), "said");
   assert.equal(stands("明天下午3点到4点半开会", "2026-11-21", "15:00", "16:00"), "unsure");
+  // An hour said as what something is due by is not said as when it is.
+  assert.equal(stands("明天下午3点前交报告", "2026-11-21", "15:00", "16:00"), "unsure");
+  assert.equal(stands("submit the report by 3pm tomorrow", "2026-11-21", "15:00"), "unsure");
   // The day is said and the hour is not: whoever filled it in, it is a guess, also when it is the hour we would fill in.
   assert.equal(stands("周六早上要去吃早茶，上午时间到1点留出来", "2026-11-21", "09:00", "13:00"), "guessed");
   assert.equal(stands("后天晚上和阿杰吃饭", "2026-11-22", "19:00"), "guessed");

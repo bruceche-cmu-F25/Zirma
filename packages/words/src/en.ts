@@ -378,6 +378,8 @@ export const en: Record<keyof typeof zh, string> = {
   "todo.inCalendar": "In the calendar",
   "todo.slip.add": "Add",
   "todo.slip.no": "No",
+  "todo.slip.addN": "Add all {n}",
+  "todo.slip.noN": "None",
   "todo.slip.addIt": "Add “{title}” to the calendar",
   "todo.slip.noIt": "Don't add “{title}” to the calendar",
   "todo.emptyAll": "Nothing open.",

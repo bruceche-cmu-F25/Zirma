@@ -32,14 +32,18 @@ function addedBy(receipts: readonly CoreEvent[] | undefined, todos: readonly Ite
   return todos.filter((todo) => ids.has(todo.id) && !todo.done);
 }
 
+/** A line this window put down: its todo as it was put down (`revision`), the words, and the day they were typed. */
+interface Put { todo: string; revision: string; words: string; day: string }
+
 /** With no model to read it (not signed in, off line, a run that failed), a line the rule reader reads whole, one
  * thing with its day or hour, gets that title and day; any other stays as typed (one-line.md 2.6). The day it was
- * put down is the day its words are read from. */
-async function byRules(api: Pick<Client, "op">, todo: string, words: string, day: string): Promise<void> {
-  const read = readLine(words, day);
+ * put down is the day its words are read from. Only a todo still as it was put down: one changed since (by hand, on
+ * another device, by the run before it failed) is refused by the home node and keeps what it has. */
+async function byRules(api: Pick<Client, "op">, put: Put): Promise<void> {
+  const read = readLine(put.words, put.day);
   if (read.length !== 1) return;
   const [one] = read;
-  opResult(await api.op("todo.update", { id: todo, patch: { title: one.title, due: one.day ?? day, ...(one.start ? { at: one.start } : {}) } }));
+  opResult(await api.op("todo.update", { id: put.todo, revision: put.revision, patch: { title: one.title, due: one.day ?? put.day, ...(one.start ? { at: one.start } : {}) } }));
 }
 
 export interface SaidInput {
@@ -63,7 +67,7 @@ export function useSaidLine(input: SaidInput): Said {
   const now = useRef(input);
   now.current = input;
   /** The lines this window put down and has not yet said the end of, by their run. */
-  const mine = useRef(new Map<string, { todo: string; words: string; day: string }>());
+  const mine = useRef(new Map<string, Put>());
 
   const take = useCallback((typed: string) => {
     const words = typed.trim();
@@ -71,14 +75,15 @@ export function useSaidLine(input: SaidInput): Said {
     if (!page || !lands(words)) return null;
     return (async () => {
       const { today: day, area } = now.current;
-      const todo = opResult(await api.op("todo.add", { title: words, said: words, due: day, ...(area ? { area } : {}) })) as { id: string };
+      const todo = opResult(await api.op("todo.add", { title: words, said: words, due: day, ...(area ? { area } : {}) })) as { id: string; revision: string };
+      const put: Put = { todo: todo.id, revision: todo.revision, words, day };
       try {
         const run = await page.land(words, { id: `todo:${todo.id}`, title: words.slice(0, 200) });
-        mine.current.set(run.id, { todo: todo.id, words, day });
+        mine.current.set(run.id, put);
       } catch {
         // Zirma was not reached. The todo is down, and that was the point: nothing is said of the failure, nor of the
         // rules' reading not going in (the todo then stays as typed).
-        await quietly(byRules(api, todo.id, words, day), "best-effort");
+        await quietly(byRules(api, put), "best-effort");
       }
     })();
   }, [api]);
@@ -94,17 +99,19 @@ export function useSaidLine(input: SaidInput): Said {
 
   useEffect(() => {
     /** Once a line is read: its plain events go into the calendar, and the foot says where the todo is, with Undo. */
-    const finish = async (runId: string, added: Item[], slips: Slip[]) => {
+    const finish = async (runId: string, made: Item[], slips: Slip[]) => {
       const written: Slip[] = [];
       for (const slip of slips.filter(plain)) {
         // One that does not go in stays on the row as a slip to tap, which says why when tapped.
         await quietly(api.accept(slip.proposal.id).then(({ proposal }) => { if (proposal.state === "executed") written.push(slip); }), "best-effort");
         if (!written.includes(slip)) setRefused((was) => new Set(was).add(slip.proposal.id));
       }
+      // The todos as they stand when the line says where they are: Undo removes those, and leaves one changed after.
+      const added = made.map((one) => now.current.todos.find((todo) => todo.id === one.id) ?? one);
       const undo = () => {
         const waiting = now.current.proposals.filter((proposal) => proposal.runId === runId && proposal.state === "open");
         Promise.all([
-          ...added.map((one) => api.op("todo.delete", { id: one.id }).then(opResult)),
+          ...added.map((one) => api.op("todo.delete", { id: one.id, revision: one.revision }).then(opResult)),
           ...waiting.map((proposal) => api.decline(proposal.id)),
           ...written.flatMap((slip) => (slip.made ? [api.op("calendar.delete", slip.made).then(opResult)] : [])),
         ]).then(() => tell.say({ text: t("said.undone") }), (error: unknown) => tell.failed(error));
@@ -119,7 +126,7 @@ export function useSaidLine(input: SaidInput): Said {
       const todo = todos.find((candidate) => candidate.id === put.todo);
       // It asks something, or the words were not a todo and its answer is in words: that is the card's to show.
       if (where === "waiting" || !todo) { now.current.line?.showTurn(run.conversationId); continue; }
-      if (run.state !== "completed") { void quietly(byRules(api, put.todo, put.words, put.day), "best-effort"); continue; }
+      if (run.state !== "completed") { void quietly(byRules(api, put), "best-effort"); continue; }
       const slips = [...all.slips.values()].filter((slip) => slip.proposal.runId === runId);
       for (const slip of slips.filter(plain)) writing.current.add(slip.proposal.id);
       void finish(runId, [todo, ...addedBy(receipts[runId], todos).filter((other) => other.id !== todo.id)], slips);

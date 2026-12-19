@@ -1,11 +1,14 @@
 /** The calendar page's words: days and hours as text, an event as the page draws it, the event being typed, and how
  * events sit side by side. No React here. */
 import type { Proposal } from "@zirma/protocol";
-import type { CalendarEvent, CalendarPending, CalendarSource, CalendarWhen } from "@zirma/module-calendar/types";
+import type { CalendarEvent, CalendarSource, CalendarWhen } from "@zirma/module-calendar/types";
 import { intlLocale, t } from "../../i18n/index.ts";
+import { same, whenFields, withPending, type Shown } from "../../shell/calendarShown.ts";
 import { addDays, daysBetween, localDate, localTime, pad2, parseDay } from "../../time.ts";
 
 export { addDays, parseDay as parse };
+// What another page says of the calendar too (the todo page: what an hour runs into) is kept where both reach it.
+export { same, whenFields, withPending, type Shown };
 
 export const HOUR = 48;
 /** Weeks start on Monday. */
@@ -14,15 +17,11 @@ export const firstOf = (day: string) => `${day.slice(0, 8)}01`;
 export const addMonths = (first: string, n: number) => { const date = parseDay(first); return localDate(new Date(date.getFullYear(), date.getMonth() + n, 1)); };
 export const minutesOf = (iso: string) => { const date = new Date(iso); return date.getHours() * 60 + date.getMinutes(); };
 export const key = (event: Pick<CalendarEvent, "account" | "calendarId">) => `${event.account}|${event.calendarId}`;
-export const same = (a: Pick<CalendarEvent, "account" | "id">, b: Pick<CalendarEvent, "account" | "id">) => a.account === b.account && a.id === b.id;
 /** A minute of the day as an hour: 545 → "09:05". */
 export const clock = (minutes: number) => `${pad2(Math.floor(minutes / 60) % 24)}:${pad2(minutes % 60)}`;
 export const minutesIn = (time: string) => { const [h, m] = time.split(":").map(Number); return h * 60 + m; };
 export const dayDiff = daysBetween;
 export const instant = (day: string, time: string) => { const date = parseDay(day); date.setHours(0, minutesIn(time)); return date; };
-
-/** An event as the page draws it: one of the mirror's, one on its way to Google, or the one being typed. */
-export type Shown = CalendarEvent & { pending?: boolean; draft?: boolean; proposed?: { id: string; step: number; steps: number } };
 
 /** What Zirma proposes to add or move, drawn where it would land: an open proposal's calendar steps as events of
  * their own, dashed until the user says yes (on the event itself, or in the inbox). */
@@ -37,31 +36,6 @@ export function proposedEvents(proposals: readonly Proposal[], sources: Calendar
       attendees: 0, k: calendar?.k ?? "gray", editable: false, invited: false, ...whenFields(input.when), proposed: { id: proposal.id, step: n, steps: proposal.steps.length },
     }];
   }));
-}
-
-/** When an event is, as the fields of an event. */
-export const whenFields = (when: CalendarWhen) => "date" in when
-  ? { allDay: true, startDate: when.date, endDate: when.endDate, start: undefined, end: undefined }
-  : { allDay: false, start: when.start, end: when.end, startDate: localDate(new Date(when.start)), endDate: localDate(new Date(Math.max(Date.parse(when.start), Date.parse(when.end) - 1))) };
-
-/** The mirror's events with the changes Google has not answered yet laid over them. */
-export function withPending(events: CalendarEvent[], pending: CalendarPending[], sources: CalendarSource[]): Shown[] {
-  if (!pending.length) return events;
-  const shown: Shown[] = [...events];
-  for (const change of pending) {
-    if (change.removed) { const at = shown.findIndex((event) => same(event, change)); if (at >= 0) shown.splice(at, 1); continue; }
-    const fields = {
-      ...(change.title !== undefined ? { title: change.title } : {}), ...(change.location !== undefined ? { location: change.location || undefined } : {}),
-      ...(change.when ? whenFields(change.when) : {}), ...(change.k ? { k: change.k } : {}), pending: true,
-    };
-    const index = shown.findIndex((event) => same(event, change));
-    if (index >= 0) shown[index] = { ...shown[index], ...fields };
-    else if (change.added && change.when) {
-      const calendar = sources.find((source) => source.account === change.account)?.calendars.find((candidate) => candidate.id === change.calendarId);
-      shown.push({ id: change.id, account: change.account, calendarId: change.calendarId, calendar: calendar?.name ?? "", title: "", attendees: 0, k: calendar?.k ?? "gray", editable: false, invited: false, ...whenFields(change.when), ...fields });
-    }
-  }
-  return shown;
 }
 
 /** An event being typed: a new one, or one of the user's being changed. Times are the fields' own text. */
