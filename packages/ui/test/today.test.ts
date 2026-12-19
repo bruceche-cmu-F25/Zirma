@@ -282,3 +282,11 @@ test("what today's result in sections says to start with sits at the top; any au
     { text: "Reply to Lin first.", name: "My week", k: "orange", automationId: "My week" });
   assert.equal(todayModel(state({ automations: [plain, old] }), at(12)).advice, undefined);
 });
+
+test("a todo just ticked off on the page stays on the day for as long as the page keeps it", () => {
+  setLocale("en");
+  const todos = [todo("1", "Hand in homework", { due: DAY, at: "12:00", done: true }), todo("2", "Call home", { due: DAY, at: "13:00" })];
+  const titles = (keep?: ReadonlySet<string>) => todayModel(state({ todos }), at(9), keep).rows.map((row) => row.kind === "todo" && row.todo.title);
+  assert.deepEqual(titles(), ["Call home"], "done: off the day");
+  assert.deepEqual(titles(new Set(["1"])), ["Hand in homework", "Call home"], "kept: still there, in its place");
+});

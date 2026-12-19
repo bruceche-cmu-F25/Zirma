@@ -394,7 +394,6 @@ export const zh = {
   "todo.laneEmpty": "没有",
   "todo.events": "{n} 个日程",
   "todo.free": "空 {span}",
-  "todo.freeBefore": "到那之前，日历上还空 {span}",
   "todo.from": "{date} 起",
   "todo.from.zirma": "{assistant} 加的",
   "todo.from.calendar": "来自日历 · {name}",

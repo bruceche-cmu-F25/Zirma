@@ -36,9 +36,10 @@ type View = "list" | "board" | "week";
 const VIEWS: Array<[View, Key]> = [["list", "todo.view.list"], ["board", "todo.view.board"], ["week", "todo.view.week"]];
 const VIEW_KEY = "zirma.todo.view";
 const savedView = (): View => { const view = stored(VIEW_KEY); return VIEWS.some(([id]) => id === view) ? view as View : "list"; };
-/** How long a ticked todo stays in the list: its check draws, then the row folds away (todos.css `todo-leave`:
- * 220ms after 260ms). With reduced motion it does not fold: it goes once the check is seen. */
-const LEAVE_MS = 480;
+/** How long a ticked todo stays in the list: its check fills and draws, its title is struck through, and after a
+ * beat to see it the row folds away (todos.css `todo-leave`: 240ms after 560ms). With reduced motion it does not
+ * fold: it goes once the check is seen. */
+const LEAVE_MS = 800;
 const LEAVE_REDUCED_MS = 260;
 
 /** What Zirma is doing, as far as the page follows the lines typed under it (useSaid.ts). */

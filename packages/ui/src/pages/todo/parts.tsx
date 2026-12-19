@@ -6,6 +6,7 @@ import type { CalendarEvent } from "@zirma/module-calendar/types";
 import type { TodoOp } from "@zirma/module-todo/types";
 import { useClient } from "../../client.tsx";
 import { t } from "../../i18n/index.ts";
+import { CheckMark } from "../../shell/CheckMark.tsx";
 import { useRun } from "../../shell/useRun.ts";
 import { slipWhen } from "./said.ts";
 import { useSaid } from "./useSaid.ts";
@@ -22,7 +23,7 @@ export interface ViewProps {
   now: number;
   areas: Area[];
   fresh: ReadonlySet<string>;
-  /** Todos just ticked off, kept in the list while they fold away (Todos.tsx LEAVE_MS). */
+  /** Todos just ticked off, kept in the list while they are struck through and fold away (Todos.tsx LEAVE_MS). */
   leaving: ReadonlySet<string>;
   onLeave(id: string): void;
   daysOff: DayOff[];
@@ -95,7 +96,8 @@ export function Meta({ todo, today, all, areas, hour, ownRange, children }: { to
 }
 
 export function Check({ todo, today, onError, onLeave }: { todo: Item; today: string; onError: OnError; onLeave?(id: string): void }) {
-  // Ticked here before the home node answers, so the check draws at once; put back if it did not go through.
+  // Ticked here before the home node answers, so the check draws at once; put back if it did not go through. Only
+  // a check ticked here celebrates (data-pop): one already done when the list comes up is just drawn.
   const [ticked, setTicked] = useState(false);
   const { busy, run } = useRun<TodoOp>((problem) => { if (problem) setTicked(false); onError(problem); });
   const later = notYet(todo, today);
@@ -110,10 +112,10 @@ export function Check({ todo, today, onError, onLeave }: { todo: Item; today: st
   };
   const checked = todo.done || ticked;
   return (
-    <button type="button" className="check" role="checkbox" aria-checked={checked} disabled={busy || later} data-later={later || undefined}
+    <button type="button" className="check" role="checkbox" aria-checked={checked} disabled={busy || later} data-later={later || undefined} data-pop={ticked || undefined}
       onClick={(event) => { event.stopPropagation(); void toggle(event.currentTarget.closest("li")); }}
       aria-label={t(checked ? "todo.uncheck" : "todo.check", { title: todo.title })} title={later ? t("todo.notYet", { date: dueLabel(todo, today) ?? "" }) : undefined}>
-      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 10.5l3 3 6-7" /></svg>
+      <CheckMark />
     </button>
   );
 }

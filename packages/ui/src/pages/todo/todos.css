@@ -24,10 +24,17 @@
 .todo[data-fresh], .todo-tile[data-fresh] { background: var(--alf-soft); transition: opacity 200ms var(--ease), translate 200ms var(--ease), background-color 600ms var(--ease); }
 @starting-style { .todo[data-fresh], .todo-tile[data-fresh] { opacity: 0; } }
 @media (prefers-reduced-motion: no-preference) { @starting-style { .todo[data-fresh], .todo-tile[data-fresh] { translate: 0 -4px; } } }
-/* Ticked off: the check draws (styles.css .check), then the row folds away and goes (Todos.tsx LEAVE_MS). --h is
-   the row's height as it was ticked; nothing under it can be clicked by mistake as it moves up. */
-.todo[data-leaving], .todo-tile[data-leaving] { overflow: hidden; pointer-events: none; animation: todo-leave 220ms var(--ease) 260ms both; }
+/* Ticked off: the check fills and draws (styles.css .check), a line is drawn through the title as it pales, and
+   after a beat to see it done the row folds away and goes (Todos.tsx LEAVE_MS). --h is the row's height as it was
+   ticked; nothing under it can be clicked by mistake as it moves up. */
+.todo[data-leaving], .todo-tile[data-leaving] { overflow: hidden; pointer-events: none; animation: todo-leave 240ms var(--ease) 560ms both; }
 @keyframes todo-leave { from { height: var(--h); } to { height: 0; min-height: 0; padding-top: 0; padding-bottom: 0; opacity: 0; } }
+/* The strike is the title's own background, one hairline as long as the words: on a title of several lines it runs
+   through the first, then the next, as a pen would. Drawing is movement, so with reduced motion it is just there. */
+.todo-strike { background: linear-gradient(currentColor, currentColor) no-repeat 0 56% / 0 1.5px; }
+[data-leaving] .todo-title { color: var(--muted); transition: color 320ms var(--ease) 130ms; }
+[data-leaving] .todo-strike { background-size: 100% 1.5px; transition: background-size 320ms var(--ease) 130ms; }
+@media (prefers-reduced-motion: reduce) { [data-leaving] .todo-strike { transition: none; } }
 
 .todo-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; overflow-wrap: anywhere; }
 .todo-title { color: var(--ink); min-width: 0; }
@@ -105,13 +112,23 @@
 .todo-panel-today { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 10px; }
 .todo-panel-today h4 { margin: 0; }
 .todo-progress { display: inline-flex; align-items: center; gap: 6px; color: var(--copy); font-size: .8125rem; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.todo-progress svg { width: 20px; height: 20px; flex: none; }
+.todo-progress-ring { position: relative; flex: none; width: 20px; height: 20px; }
+.todo-progress svg { display: block; width: 20px; height: 20px; }
 .todo-progress circle { fill: none; stroke-width: 6; }
 .todo-progress .bg { stroke: var(--line); }
-.todo-progress .fg { stroke: var(--alf); stroke-linecap: round; transition: stroke-dashoffset 400ms var(--ease); }
-.todo-big { color: var(--k-text); font-size: 1.25rem !important; font-weight: 650; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
-.todo-next-what { margin-top: 2px !important; color: var(--ink); font-size: .8125rem !important; overflow-wrap: anywhere; }
-.todo-panel .quiet { margin-top: 4px; }
+.todo-progress .fg { stroke: var(--alf); stroke-linecap: round; transition: stroke-dashoffset 400ms var(--ease), stroke 400ms var(--ease); }
+/* One more of today's done: the ring moves on, and a ring leaves it as one leaves the check (styles.css). */
+.todo-progress-ring i { position: absolute; inset: 0; border-radius: 50%; box-shadow: 0 0 0 1.5px var(--k-solid, var(--alf)); opacity: 0; pointer-events: none; animation: check-halo 560ms var(--ease) 220ms both; }
+/* All of today done: the ring is whole and green, and its mark draws once it has closed (the path is about 24.5
+   long). A day already whole when the page comes up is just drawn so. */
+.todo-progress[data-full] .fg { stroke: var(--k-solid); }
+.todo-progress path { fill: none; stroke: var(--k-solid, var(--alf)); stroke-width: 5.5; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 25; stroke-dashoffset: 25; transition: stroke-dashoffset 150ms var(--ease); }
+.todo-progress[data-full] path { stroke-dashoffset: 0; transition: stroke-dashoffset 280ms var(--ease) 380ms; }
+/* The next deadline: its name and how long is left on one line (the time in its colour: red within three hours),
+   when and what on the next, cut with an ellipsis when long. */
+.todo-panel-next h4 { align-items: baseline; margin-bottom: 4px; }
+.todo-left { color: var(--k-text); font-size: .8125rem; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.todo-next-what { color: var(--ink); font-size: .8125rem !important; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .todo-tl { position: relative; margin-left: 38px; }
 .todo-tl .hr { position: absolute; left: -38px; right: 0; border-top: 1px solid var(--line-soft); }
 .todo-tl .hr span { position: absolute; left: 0; top: -8px; padding-right: 4px; background: var(--raise); color: var(--muted); font-size: .625rem; font-variant-numeric: tabular-nums; }

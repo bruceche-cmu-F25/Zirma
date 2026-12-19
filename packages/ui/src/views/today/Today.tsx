@@ -162,7 +162,8 @@ function Row({ when, tone, icon, k, onTick, ticked, pulse, what, why, out, past,
     <li className="today-row" data-k={k ?? undefined} data-tone={tone} data-past={past || undefined} data-quiet={quiet || undefined} data-done={ticked || undefined} data-open={open || undefined}>
       <span className="today-when">{when}</span>
       {onTick
-        ? <button type="button" className="today-kind today-tick" role="checkbox" aria-checked={!!ticked} aria-label={t("today.tick", { title: what })} disabled={ticked} onClick={onTick} />
+        ? <button type="button" className="today-kind today-tick" role="checkbox" aria-checked={!!ticked} aria-label={t("today.tick", { title: what })} disabled={ticked}
+            onClick={(event) => { const row = event.currentTarget.closest("li"); row?.style.setProperty("--h", `${row.offsetHeight}px`); onTick(); }} />
         : <span className="today-kind">{pulse ? <i className="today-pulse" /> : icon ? <Icon name={icon} /> : null}</span>}
       <button type="button" className="today-what" aria-expanded={open} onClick={onOpen}><span className="today-text"><b>{what}</b>{why && <span>{why}</span>}</span></button>
       {act && <button type="button" className="today-go today-act" onClick={act.onAct}>{act.label}</button>}
@@ -234,6 +235,11 @@ function Rows({ rows, doing }: { rows: LineRow[]; doing: Doing }) {
 const Counted = ({ text }: { text: string }) => <>{text.split(/(\d+)/).map((part, index) => (index % 2 ? <b key={index}>{part}</b> : part))}</>;
 
 type Rest = "mail" | "doing" | "done";
+/** How long a todo ticked here stays on the line: its ring fills, its words are struck through, and after a beat the
+ * row folds away (today.css `today-leave`: 240ms after 560ms), the same as on the todo page (Todos.tsx). With reduced
+ * motion it does not fold: it goes once the ring is seen. */
+const LEAVE_MS = 800;
+const LEAVE_REDUCED_MS = 260;
 
 /** 今天: the note Zirma writes about everything (docs/design/today-and-inbox.md, 3.1b). One sentence on what is
  * next; the day on one line, every row the same shape; the rest as counts that open in place. Nothing empty is shown. */
@@ -241,18 +247,23 @@ export function Today({ state, name, go, onOpenConversation, line: bar, focus: a
   const api = useClient();
   const now = useNow(30_000);
   const noModel = useNoModel();
-  const model = useMemo(() => todayModel(state, now), [state, now]);
+  // A todo ticked here is struck through at once and stays for a moment, then folds away (today.css `today-leave`),
+  // as on the todo page; after that the home node's state, where it is done, takes it off the line.
+  const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
+  const [leaving, setLeaving] = useState<ReadonlySet<string>>(new Set());
+  const model = useMemo(() => todayModel(state, now, leaving), [state, now, leaving]);
   const line = useMemo(() => todayLine(model), [model]);
   const focus = todayFocus(model);
   const waiting = focus.kind === "decision" ? line.wait.filter((row) => row.kind !== "wait" || row.item.id !== focus.item.id) : line.wait;
   const [pastOpen, setPastOpen] = useState(false);
   const [rest, setRest] = useState<Rest | null>(null);
-  // A todo ticked here is struck through at once; the home node's next state takes it off the line.
-  const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
   // What a thing done here answered with ("Sent", or why it could not be), until the next one.
   const [said, setSaid] = useState<{ text: string; problem?: boolean } | null>(null);
   const tick = (id: string) => {
     setTicked((current) => new Set(current).add(id));
+    setLeaving((current) => new Set(current).add(id));
+    window.setTimeout(() => setLeaving((current) => { const next = new Set(current); next.delete(id); return next; }),
+      matchMedia("(prefers-reduced-motion: reduce)").matches ? LEAVE_REDUCED_MS : LEAVE_MS);
     // Not done after all: the strike comes off, and the line says why.
     const untick = (why: unknown) => {
       setTicked((current) => { const next = new Set(current); next.delete(id); return next; });

@@ -9,6 +9,7 @@ import { useClient } from "../../client.tsx";
 import { opResult, quietly, refusal } from "../../failure.ts";
 import { t } from "../../i18n/index.ts";
 import { snapshotOf } from "../../modules.ts";
+import { CheckMark, checkSeen } from "../../shell/CheckMark.tsx";
 import { Icon } from "../../shell/icons.tsx";
 import { Pop } from "../../shell/Pop.tsx";
 import { ReadFailed } from "../../shell/ReadFailed.tsx";
@@ -63,7 +64,10 @@ function GoalTodos({ goal }: { goal: GoalSummary }) {
   const done = act(async (todo: { id: string; title: string }) => {
     setTicked((was) => new Set(was).add(todo.id));
     const untick = () => setTicked((was) => { const next = new Set(was); next.delete(todo.id); return next; });
+    // The check's answer plays out before the list is read again and the to-do leaves it.
+    const seen = checkSeen();
     try { opResult(await api.op("todo.complete", { id: todo.id })); } catch (error) { untick(); throw error; }
+    await seen;
     await again();
     untick();
     tell.say({
@@ -92,8 +96,8 @@ function GoalTodos({ goal }: { goal: GoalSummary }) {
                 const due = todo.due && today ? dueOf(todo.due, today) : null;
                 return (
                   <li key={todo.id} className="bw-todo" data-k={colour(todo.id)}>
-                    <button type="button" className="check" role="checkbox" aria-checked={ticked.has(todo.id)} disabled={ticked.has(todo.id)} onClick={() => void done(todo)} aria-label={t("todo.check", { title: todo.title })}>
-                      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 10.5l3 3 6-7" /></svg>
+                    <button type="button" className="check" role="checkbox" aria-checked={ticked.has(todo.id)} data-pop={ticked.has(todo.id) || undefined} disabled={ticked.has(todo.id)} onClick={() => void done(todo)} aria-label={t("todo.check", { title: todo.title })}>
+                      <CheckMark />
                     </button>
                     <button type="button" className="bw-title" onClick={() => setCard({ kind: "wait", todo })} title={t("bench.todos.waitAsk")}>{todo.title}</button>
                     {todo.doing && <span className="doing">{t("todo.doing")}</span>}
