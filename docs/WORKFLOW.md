@@ -116,11 +116,13 @@ v0.5，2026-11-28（v0.4 是 2026-11-25）。v0.5：加了 §2 第 8 步，合�
 
 ## 6. 自动检查（CI）
 
-`.github/workflows/ci.yml`：每个目标是 `zirma` 的 PR、每次推到 `zirma`，都在 macOS 上同时跑两样：`test` 跑 `npm ci`、`npm run typecheck`、`npm test`；`browser` 分成四份，四台 runner 各跑四分之一的 `packages/desktop/test/*.e2e.mjs`（`scripts/e2e-part.ts`），每台在无头 Chrome 里一个文件一个文件地跑（runner 只有三核，同时开几个 Chrome，看动画、等排版的测试会随机失败）。这样还是偶尔会有一个文件无故失败，所以失败的文件自动再跑一次：第二次过了算过，但在这次运行上留一条 warning「Unsteady browser test」，说明那条测试该修稳；两次都失败才算失败。最后一步 `check` 汇总：两样都过了它才过，分支保护只认它。拆成四份以前浏览器测试一次要约 16 分钟，拆开后约 4 分钟。浏览器测试每个都起自己的临时 home node 或假的 `/api` 回答，不要模型 key，不开 Electron；runner 自带 Google Chrome。本地照样跑：`npm run build:ui` 后 `npm run test:e2e`。
+`.github/workflows/ci.yml`：每个目标是 `zirma` 的 PR、每次推到 `zirma`、每天夜里一次（UTC 10:00），都在 macOS 上同时跑两样（推到 `zirma` 时跑哪些见下）：`test` 跑 `npm ci`、`npm run typecheck`、`npm test`；`browser` 分成四份，四台 runner 各跑四分之一的 `packages/desktop/test/*.e2e.mjs`（`scripts/e2e-part.ts`），每台在无头 Chrome 里一个文件一个文件地跑（runner 只有三核，同时开几个 Chrome，看动画、等排版的测试会随机失败）。这样还是偶尔会有一个文件无故失败，所以失败的文件自动再跑一次：第二次过了算过，但在这次运行上留一条 warning「Unsteady browser test」，说明那条测试该修稳；两次都失败才算失败。最后一步 `check` 汇总：两样都过了它才过，分支保护只认它。拆成四份以前浏览器测试一次要约 16 分钟，拆开后约 4 分钟；测试变多以后，2026-12 中每份约 7–8 分钟。浏览器测试每个都起自己的临时 home node 或假的 `/api` 回答，不要模型 key，不开 Electron；runner 自带 Google Chrome。本地照样跑：`npm run build:ui` 后 `npm run test:e2e`。
 
-PR 只有碰到界面的组成部分才跑 `browser`：`packages/ui/`、`packages/desktop/`、`packages/words/`、`package.json` / `package-lock.json`、`.github/workflows/ci.yml` 或 `scripts/e2e-part.ts`。只改后端（`packages/core`、`packages/server`、`modules/` 等）的 PR 只跑 `test`，`check` 把跳过的 `browser` 算作通过。浏览器测试也会起一个临时 home node，所以后端改动有可能弄坏它们；这种情况在合并后推到 `zirma` 的那次全量运行里才看得到，看到了就马上修。
+PR 只有碰到界面的组成部分才跑 `browser`：`packages/ui/`、`packages/desktop/`、`packages/words/`、`package.json` / `package-lock.json`、`.github/workflows/ci.yml` 或 `scripts/e2e-part.ts`。只改后端（`packages/core`、`packages/server`、`modules/` 等）的 PR 只跑 `test`，`check` 把跳过的 `browser` 算作通过。浏览器测试也会起一个临时 home node，所以后端改动有可能弄坏它们；这种情况在合并后推到 `zirma` 的那次运行里才看得到（它补跑 PR 跳过的 `browser`），看到了就马上修。
 
-只改了 `docs/`、`prototype/` 或根目录 Markdown 文件的 PR 什么都不跑：前面一步 `changes` 先看改了哪些文件，只有文档就让 `check` 跳过。GitHub 把跳过的必需检查算作通过，所以这种 PR 不用等。推到 `zirma` 的每一次都照样全跑。
+只改了 `docs/`、`prototype/` 或根目录 Markdown 文件的 PR 什么都不跑：前面一步 `changes` 先看改了哪些文件，只有文档就让 `check` 跳过。GitHub 把跳过的必需检查算作通过，所以这种 PR 不用等。
+
+推到 `zirma`（PR 合并进来）时，只跑它的 PR 没跑过的：`changes` 看这次推送比上一个 tip 改了哪些文件，只有文档就什么都不跑；碰了界面的只跑 `test`（PR 上已经跑过 `browser`）；只改后端的再补跑 `browser`。macOS runner 同时最多 5 台，一次运行正好占满，以前每次合并后都全量再跑一遍，PR 就得排在它后面。两个 PR 前后脚合进来、合在一起才坏的情况，交给每天夜里在 `zirma` 上的全量运行，也可以在 Actions 里对 CI 点「Run workflow」手动全量跑一次。推到 `zirma` 的运行和夜里的运行每次都跑完，不会被下一次推送取消（不然补跑的 `browser` 可能被取消掉，再也没人跑）；PR 上的新推送照旧取消它自己的旧运行。
 
 改了 `migrations.lock.json`（加了迁移）的 PR，`test` 第一步就看有没有 `reviewed` 标签，没有就失败，`check` 也就不过（§2 第 6 步）。贴上或撕掉标签都会让 CI 重跑一次。
 

@@ -1,10 +1,14 @@
-# Typecheck, tests and browser tests for every pull request into zirma and every push to it (docs/WORKFLOW.md §6),
-# side by side: `test`, and `browser` in four parts; `check` gathers them.
+# Typecheck, tests and browser tests for every pull request into zirma, every push to it, and once a night
+# (docs/WORKFLOW.md §6), side by side: `test`, and `browser` in four parts; `check` gathers them.
 # A pull request runs `browser` only when it touches what the interface is made of (BROWSER below): the others skip it,
-# and `check` counts the skip as passed. A push to zirma always runs it, so what a pull request skipped is still seen.
+# and `check` counts the skip as passed. A push to zirma runs `browser` only for what its pull request skipped (one
+# that did not touch the interface): one that touched it has had them already. The nightly run, and one started by hand
+# (Actions → CI → Run workflow), checks zirma in full, pull requests merged side by side together among it.
+# Each push to zirma and each nightly run is seen through: a later push does not stop it.
 # A browser test file that fails is run once more; passing then counts, with a warning that it is unsteady.
 # A pull request that only touches docs/, prototype/ or a Markdown file at the root skips them: `check` is then
-# reported as skipped, which branch protection counts as passed, so it can be merged at once.
+# reported as skipped, which branch protection counts as passed, so it can be merged at once. A push of one runs
+# nothing.
 # A pull request that changes migrations.lock.json (a new migration) fails `check` until it has the `reviewed` label,
 # which the owner adds after reading the whole diff (docs/WORKFLOW.md §2 step 6). Adding or removing a label runs CI
 # again, so the label takes effect without a new push.
@@ -16,9 +20,15 @@ on:
     types: [opened, synchronize, reopened, labeled, unlabeled]
   push:
     branches: [zirma]
+  schedule:
+    # Once a day, on zirma (the default branch). 10:00 UTC.
+    - cron: "0 10 * * *"
+  workflow_dispatch:
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # A pull request's newer push stops its older run. A push to zirma or the nightly run has a group of its own: stopped
+  # by the next push, a push whose pull request skipped the browser tests would never have them.
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: true
 
 jobs:
@@ -37,20 +47,34 @@ jobs:
         name: Did anything besides docs change?
         env:
           EVENT: ${{ github.event_name }}
+          # The tip before a push to zirma; empty for the other events.
+          BEFORE: ${{ github.event.before }}
         run: |
-          # A push to zirma is always checked in full.
-          if [ "$EVENT" != "pull_request" ]; then echo "code=true" >> "$GITHUB_OUTPUT"; echo "browser=true" >> "$GITHUB_OUTPUT"; exit 0; fi
-          # What the pull request brings: the checkout is GitHub's merge of it onto zirma's tip now, whose first parent
-          # is that tip. Not pull_request.base.sha: it can still be the tip from when the request was opened, and a diff
-          # from there counts every pull request merged since (a migration among them) as this one's.
-          changed=$(git diff --name-only HEAD^1 HEAD)
+          full() { echo "code=true" >> "$GITHUB_OUTPUT"; echo "browser=true" >> "$GITHUB_OUTPUT"; echo "migrations=false" >> "$GITHUB_OUTPUT"; exit 0; }
+          # The nightly run, and one started by hand: zirma in full.
+          if [ "$EVENT" != "pull_request" ] && [ "$EVENT" != "push" ]; then full; fi
+          if [ "$EVENT" = "pull_request" ]; then
+            # What the pull request brings: the checkout is GitHub's merge of it onto zirma's tip now, whose first parent
+            # is that tip. Not pull_request.base.sha: it can still be the tip from when the request was opened, and a diff
+            # from there counts every pull request merged since (a migration among them) as this one's.
+            changed=$(git diff --name-only HEAD^1 HEAD)
+          else
+            # What the push brings: since the tip before it (a merged pull request is one squashed commit). A tip this
+            # checkout does not have (the branch just made, its history rewritten) is checked in full.
+            git cat-file -e "$BEFORE^{commit}" 2>/dev/null || full
+            changed=$(git diff --name-only "$BEFORE" HEAD)
+          fi
           echo "$changed"
           code=$(echo "$changed" | grep -Ev '^(docs/|prototype/)|^[^/]+\.md$' | grep -c . || true)
           if [ "$code" -gt 0 ]; then echo "code=true" >> "$GITHUB_OUTPUT"; else echo "code=false" >> "$GITHUB_OUTPUT"; fi
           # What the interface is made of: the interface, the browser tests (and the Mac app beside them), the words it
           # shows, the packages it is built from, and how the browser tests are run.
           BROWSER='^packages/(ui|desktop|words)/|^package(-lock)?\.json$|^\.github/workflows/ci\.yml$|^scripts/e2e-part\.ts$'
-          if echo "$changed" | grep -Eq "$BROWSER"; then echo "browser=true" >> "$GITHUB_OUTPUT"; else echo "browser=false" >> "$GITHUB_OUTPUT"; fi
+          if echo "$changed" | grep -Eq "$BROWSER"; then touched=true; else touched=false; fi
+          # A pull request runs them when it touches the interface; a push, when its pull request did not (and so skipped
+          # them), as a change to the home node alone can still break a page.
+          if [ "$EVENT" = "pull_request" ]; then browser=$touched; elif [ "$touched" = true ]; then browser=false; else browser=true; fi
+          echo "browser=$browser" >> "$GITHUB_OUTPUT"
           if echo "$changed" | grep -qx 'migrations.lock.json'; then echo "migrations=true" >> "$GITHUB_OUTPUT"; else echo "migrations=false" >> "$GITHUB_OUTPUT"; fi
 
   # Typecheck and unit tests, beside the browser tests.
@@ -121,7 +145,8 @@ jobs:
           retention-days: 14
 
   # The one result branch protection asks for: passed only when the tests and every part of the browser tests passed,
-  # or the browser tests were rightly skipped (a pull request that does not touch the interface).
+  # or the browser tests were rightly skipped (a pull request that does not touch the interface, a push whose pull
+  # request had them).
   # Skipped (and so passed) only when the pull request touched nothing but docs, as before; a part that failed, was
   # cancelled or never ran fails it, rather than leaving it skipped.
   check:
