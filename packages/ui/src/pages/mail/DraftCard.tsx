@@ -5,6 +5,7 @@ import { MicButton } from "../../voice/MicButton.tsx";
 import { appendDictation } from "../../voice/wav.ts";
 import { t } from "../../i18n/index.ts";
 import { when, type Acts, type Draft } from "./model.ts";
+import { ProposalSteps } from "../../shell/ProposalSteps.tsx";
 import { useProblem } from "../../shell/Problem.tsx";
 import { useAction } from "../../shell/useAction.ts";
 /** One draft, where it will go: who it is for, its text (changed by hand, if it is the only thing to decide), and
@@ -44,9 +45,10 @@ export function DraftCard({ draft, acts, changing, heading, written, onWritten }
     <section className="mail-draft" ref={root} data-own={draft.kind === "own" || undefined} data-on={changing || undefined} aria-label={t(draft.kind === "own" ? "mail.draft.own" : "mail.draft.zirma")}>
       <p className="mail-draft-head">
         <b>{t(draft.kind === "own" ? "mail.draft.own" : "mail.draft.zirma")}</b>
+        {draft.kind === "zirma" && <span>{t("mail.from")} {input.account}</span>}
         <span>{t("mail.to")} {input.to.join(", ")}{input.cc.length > 0 && ` · ${t("mail.cc")} ${input.cc.join(", ")}`}</span>
       </p>
-      {heading && <p className="mail-draft-subject">{input.subject || t("mail.nosubject")}</p>}
+      {(heading || draft.kind === "zirma") && <p className="mail-draft-subject">{input.subject || t("mail.nosubject")}</p>}
       {writing ? (
         <p className="mail-draft-typing" aria-live="off" onClick={finish}>{shown}<i className="mail-caret" aria-hidden="true" /></p>
       ) : editable ? (
@@ -56,7 +58,7 @@ export function DraftCard({ draft, acts, changing, heading, written, onWritten }
           <MicButton className="small" disabled={busy} onText={(words) => write(appendDictation(text, words))} />
         </span>
       ) : <p className="mail-draft-text">{input.body}</p>}
-      {others.length > 0 && <ul className="mail-draft-also">{others.map((step, n) => <li key={n}>{step.preview}</li>)}</ul>}
+      {others.length > 0 && <ProposalSteps steps={others} />}
       {stale && <p className="problem small">{t("inbox.staleWarn")}</p>}
       <div className="inbox-actions">
         {!stale && (

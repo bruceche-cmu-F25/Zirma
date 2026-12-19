@@ -682,7 +682,7 @@ export function assistantTools(world: World, modules: readonly ZirmaModule[]): R
           // What the user reads: the module's own words for the pinned step, else the tool and what it names.
           let preview = pinned.preview ?? tool.label;
           if (!pinned.preview) try { preview = tool.describe ? `${tool.label}：${tool.describe(world, parsed as never)}` : tool.label; } catch { /* keep the label */ }
-          steps.push({ op: pinned.op, input: pinned.input, preview, ...(pinned.detail ? { detail: pinned.detail.slice(0, 8000) } : {}) });
+          steps.push({ op: pinned.op, input: pinned.input, preview, ...(pinned.detail ? { detail: pinned.detail } : {}) });
           subjects.push(...(pinned.subjects ?? []));
         }
         try { proposalBatch(modules, steps); } catch (error) { return (error as Error).message; }

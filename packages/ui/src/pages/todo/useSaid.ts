@@ -15,6 +15,7 @@ import { useClient } from "../../client.tsx";
 import { opResult, quietly } from "../../failure.ts";
 import { t } from "../../i18n/index.ts";
 import type { PageLine } from "../../shell/about.ts";
+import { needsDetails } from "../../shell/ProposalSteps.tsx";
 import { standing } from "../../shell/ask.ts";
 import { lands, readLine } from "../../shell/read.ts";
 import { useTell } from "../../shell/Tell.tsx";
@@ -92,7 +93,9 @@ export function useSaidLine(input: SaidInput): Said {
   const hint = t("todo.line.hint");
   useEffect(() => placeAsk?.({ hint, take }), [placeAsk, take, hint]);
 
-  const all = useMemo(() => saidOf(runs, proposals, todos, calendar), [runs, proposals, todos, calendar]);
+  // Detailed and amended proposals wait in the full view. A time on the row cannot stand in for those steps.
+  const all = useMemo(() => saidOf(runs, proposals.filter((proposal) =>
+    proposal.updatedAt === proposal.createdAt && !proposal.steps.some(needsDetails)), todos, calendar), [runs, proposals, todos, calendar]);
   /** Events of this window's lines that are being written straight in, and the ones that would not go in. */
   const writing = useRef(new Set<string>());
   const [refused, setRefused] = useState<ReadonlySet<string>>(() => new Set());

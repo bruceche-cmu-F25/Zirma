@@ -69,6 +69,16 @@ test("nothing is sent without the user's yes: no run can call mail_send, it can 
   ]);
 });
 
+test("the proposal detail includes the whole body up to the send limit", async () => {
+  const w = world();
+  await syncMail(w, { google: fakeGmail().google });
+  const body = "a".repeat(19_990) + "THE END.";
+  assert.match(await propose(w, { reply_to: "m1", body, cc: ["copy@example.com"] }), /^Proposed/);
+  const [step] = listOpenProposals(w)[0].steps;
+  assert.ok(step.detail?.includes("copy@example.com"));
+  assert.ok(step.detail?.endsWith(body));
+});
+
 test("a reply, accepted: sent once in its thread, threaded for every mail program, and told", async () => {
   const w = world();
   const { google, sent } = fakeGmail();

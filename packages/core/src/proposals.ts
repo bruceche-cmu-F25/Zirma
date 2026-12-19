@@ -60,6 +60,10 @@ export interface Proposal {
   quiet?: true;
 }
 
+class ProposalConflictError extends Error {
+  override name = "ProposalConflictError";
+}
+
 export class ProposalStateError extends Error {
   override name = "ProposalStateError";
   readonly state: ProposalState | "missing";
@@ -246,13 +250,19 @@ export function listOpenProposals(world: World, now: number = Date.now()): Propo
  * An expired or stale proposal changes state and runs nothing; a step that fails rolls the steps back and marks it
  * failed (or stale, when the failure is a conflict with newer data). Returns the proposal as it ends up.
  */
-export function acceptProposal(world: World, id: string, apply: (step: ProposalStep) => void, options: { now?: number; drop?: readonly number[] } = {}): Proposal {
+export function acceptProposal(world: World, id: string, apply: (step: ProposalStep) => void, options: { now?: number; drop?: readonly number[]; expectedUpdatedAt?: string } = {}): Proposal {
   const now = options.now ?? Date.now();
   const drop = new Set(options.drop ?? []);
   if (drop.size && coreContext()?.run) throw new Error("Only the user leaves steps out of a proposal");
   return world.tx((db) => {
     const loaded = load(db, id);
     if (loaded.state !== "open") throw new ProposalStateError(loaded.state);
+    // Old clients may only approve the original steps. Asking for a revision also updates the timestamp,
+    // even when the run finishes without changing anything, so check the amendment record in that case.
+    const changed = options.expectedUpdatedAt !== undefined
+      ? options.expectedUpdatedAt !== loaded.updatedAt
+      : db.prepare("SELECT 1 FROM core_events WHERE subject = ? AND kind = 'proposal.amended' LIMIT 1").get(`proposal:${id}`);
+    if (changed) throw new ProposalConflictError("The proposal changed. Review the current steps before accepting.");
     if ([...drop].some((index) => !Number.isInteger(index) || !loaded.steps[index])) throw new Error("No such step in this proposal");
     if (drop.size >= loaded.steps.length) throw new Error("Leave at least one step to run, or decline the proposal");
     // What was left out is written down before anything runs: the steps that ran are the rest, as the receipts say.
@@ -307,6 +317,9 @@ export function declineProposal(world: World, id: string, now: number = Date.now
   });
 }
 
+/** The time shown to a device is also its version. Two changes in one tick must still be distinct. */
+const nextVersion = (proposal: Proposal, now: number) => iso(Math.max(now, Date.parse(proposal.updatedAt) + 1));
+
 /** The user changes one step by hand while it waits: the same operation, with what they set (a proposed event's time).
  * The caller makes the step whole again (input and preview agree); `summary` says so where Zirma's words no longer
  * hold. Never a run's to do: a run that wants another proposal proposes again. */
@@ -320,7 +333,7 @@ export function amendProposal(world: World, id: string, index: number, step: Pro
     if (!was || was.op !== step.op) throw new Error("No such step in this proposal");
     const steps = proposal.steps.map((each, n) => (n === index ? step : each));
     db.prepare("UPDATE core_proposals SET steps = ?, summary = ?, updated_at = ? WHERE id = ?")
-      .run(JSON.stringify(steps), (summary ?? proposal.summary).trim().slice(0, 2000), iso(now), id);
+      .run(JSON.stringify(steps), (summary ?? proposal.summary).trim().slice(0, 2000), nextVersion(proposal, now), id);
     event(world, proposal, "proposal.amended", { step: index, was: was.preview.slice(0, 200), preview: step.preview.slice(0, 200) }, now);
     return load(db, id);
   });
@@ -333,7 +346,7 @@ export function markRevising(world: World, id: string, request: string, runId: s
   return world.tx((db) => {
     const proposal = load(db, id);
     if (proposal.state !== "open") throw new ProposalStateError(proposal.state);
-    db.prepare("UPDATE core_proposals SET revising_run_id = ?, revising_request = ?, updated_at = ? WHERE id = ?").run(runId, request.slice(0, 500), iso(now), id);
+    db.prepare("UPDATE core_proposals SET revising_run_id = ?, revising_request = ?, updated_at = ? WHERE id = ?").run(runId, request.slice(0, 500), nextVersion(proposal, now), id);
     event(world, proposal, "proposal.revising", { request: request.slice(0, 500), runId }, now);
     const revising = revisingOf(db, id);
     return { ...load(db, id), ...(revising ? { revising } : {}) };

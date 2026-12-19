@@ -260,7 +260,10 @@ test("a proposed event is the user's to move before they say yes: the step takes
   assert.deepEqual(byHand(w, "calendar.retime", { proposal: proposal.id, step: 3, when }), { error: "gone" });
   assert.deepEqual(byHand(w, "calendar.retime", { proposal: "nope", step: 0, when }), { error: "gone" });
 
-  assert.equal(acceptProposal(w, proposal.id, (step) => { applyStep(w, [calendarModule], step); }).state, "executed");
+  const apply = (step: typeof moved.steps[number]) => { applyStep(w, [calendarModule], step); };
+  assert.throws(() => acceptProposal(w, proposal.id, apply, { expectedUpdatedAt: proposal.updatedAt }), { name: "ProposalConflictError" });
+  assert.equal(listOutbound(w).length, 0);
+  assert.equal(acceptProposal(w, moved.id, apply, { expectedUpdatedAt: moved.updatedAt }).state, "executed");
   await deliverQueued(w, calendarModule, { google }, signal);
   assert.deepEqual((sent[0].body as { start: unknown; end: unknown }).start, { dateTime: when.start });
   assert.deepEqual(byHand(w, "calendar.retime", { proposal: proposal.id, step: 0, when }), { error: "gone" }, "decided: nothing left to move");

@@ -15,6 +15,7 @@ import { localTime } from "../../time.ts";
 import "./result-reading.css";
 import { intlLocale, t } from "../../i18n/index.ts";
 import { quietly } from "../../failure.ts";
+import { ProposalSteps } from "../../shell/ProposalSteps.tsx";
 import { useProblem } from "../../shell/Problem.tsx";
 import { useAction } from "../../shell/useAction.ts";
 
@@ -71,9 +72,7 @@ export function Detail({ item, onDone, onOpenConversation, conversationTitle, li
         <>
           <div className="card">
             <p className="card-label">{proposal.revising ? t("inbox.stepsWas", { n: proposal.steps.length }) : proposal.stale ? t("inbox.stepsStale") : t("inbox.steps", { n: proposal.steps.length })}</p>
-            <ol className="proposal-steps">{proposal.steps.map((step, n) => (
-              <li key={n}><Linked text={step.preview} />{step.detail && <pre className="step-detail"><Linked text={step.detail} /></pre>}</li>
-            ))}</ol>
+            <ProposalSteps steps={proposal.steps} />
           </div>
           {proposal.revising ? (
             <>
@@ -94,7 +93,7 @@ export function Detail({ item, onDone, onOpenConversation, conversationTitle, li
             </>
           ) : (
             <div className="inbox-actions">
-              <button type="button" disabled={busy} onClick={() => act(() => api.accept(proposal.id).then(({ proposal: done }) => outcomeText(done)))}>
+              <button type="button" disabled={busy} onClick={() => act(() => api.accept(proposal).then(({ proposal: done }) => outcomeText(done)))}>
                 {proposal.steps.length > 1 ? t("inbox.acceptN", { n: proposal.steps.length }) : t("inbox.accept")}
               </button>
               {/* What to change is said in the bar under the page; the new version then lands in this list. */}

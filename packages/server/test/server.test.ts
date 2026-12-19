@@ -7,11 +7,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { ATTENTION, createNotice, enqueueOutbound, listEvents, listOutbound, recordDomainEvent, withCoreContext, type EnginePort } from "@zirma/core";
+import { amendProposal, ATTENTION, getProposal, openProposal, createNotice, enqueueOutbound, listEvents, listOutbound, recordDomainEvent, withCoreContext, type EnginePort } from "@zirma/core";
 import { createPiEngine } from "@zirma/engine-pi";
 import { defineModule } from "@zirma/module-kit";
 import { todoModule, type TodoSnapshot } from "@zirma/module-todo";
-import type { ConversationDetail, CoreEvent, RunDetail, SessionChanges, StateResponse, SubmitRunResponse } from "@zirma/protocol";
+import type { ConversationDetail, CoreEvent, ProposalResponse, RunDetail, SessionChanges, StateResponse, SubmitRunResponse } from "@zirma/protocol";
 import { AUTOMATION_PROFILE, ASSISTANT_PROFILE, createHttpServer, openHome, profiles, type Home } from "../src/index.ts";
 
 /** Adds the todo named in the goal through the run's own tool. */
@@ -276,6 +276,35 @@ test("conversations over HTTP: a run asks, the device answers, the reply streams
     assert.deepEqual(detail.activity[run.id].map((event) => event.kind), ["run.step", "run.waiting", "run.answered", "run.step", "run.step", "run.step"]);
     assert.equal((await post(base, `/api/conversations/${run.conversationId}`, { title: "Reports" })).status, 200);
     assert.equal((await post(base, `/api/conversations/nope`, { title: "x" })).status, 404);
+  } finally {
+    server.close(); server.closeAllConnections();
+    home.close();
+  }
+});
+
+test("an acceptance must match the preview, even across two changes in the same millisecond", async () => {
+  const home = openHome({ dataDir: mkdtempSync(join(tmpdir(), "zirma-")), engine, modules: [todoModule] });
+  const { server, base } = await start(home);
+  try {
+    const now = Date.now();
+    const step = (title: string) => ({ op: "todo.add", input: { title }, preview: title });
+    const first = openProposal(home.world, { title: "Add?", summary: "", steps: [step("First"), step("Other")], now });
+    const second = amendProposal(home.world, first.id, 0, step("Second"), undefined, now);
+    const current = amendProposal(home.world, first.id, 0, step("Current"), undefined, now);
+    const accept = (requestId: string, expectedUpdatedAt?: string) =>
+      post(base, `/api/proposals/${first.id}/accept`, { requestId, expectedUpdatedAt, drop: [1] });
+    for (const [n, version] of [first.updatedAt, second.updatedAt, undefined].entries()) {
+      const response = await accept(`old-${n}`, version);
+      assert.equal(response.status, 409);
+      assert.equal((await response.json() as { code: string }).code, "conflict");
+      const pending = getProposal(home.world, first.id);
+      assert.equal(pending.state, "open");
+      assert.equal(pending.steps[1].dropped, undefined);
+    }
+    assert.equal((await (await accept("yes", current.updatedAt)).json() as ProposalResponse).proposal.state, "executed");
+    assert.equal((await (await accept("yes", current.updatedAt)).json() as ProposalResponse).replayed, true);
+    const state = await (await fetch(`${base}/api/state`)).json() as StateResponse;
+    assert.deepEqual((state.modules.todo as TodoSnapshot).todos.map((todo) => todo.title), ["Current"]);
   } finally {
     server.close(); server.closeAllConnections();
     home.close();

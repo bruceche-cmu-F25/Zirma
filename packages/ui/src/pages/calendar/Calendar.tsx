@@ -78,7 +78,7 @@ export function Calendar({ snapshot, line, proposals }: { snapshot: CalendarSnap
           {removing ? <DeleteAsk event={removing} onClose={cards.closeRemoving} onDeleted={(change) => { events.sent(change); cards.closePicked(); }} />
             : draft ? <EventEditor draft={draft} targets={targets} k={draftK} range={range} onChange={cards.setDraft} onClose={() => cards.setDraft(null)} onSaved={events.sent}
                 onDelete={draft.event ? () => cards.askDelete(draft.event!) : undefined} />
-            : picked && <EventCard event={picked} onClose={cards.closePicked}
+            : picked && <EventCard event={picked} proposal={events.proposalFor(picked)} onClose={cards.closePicked}
                 onSay={line && changeable ? () => { cards.closePicked(); sayAbout(api, line, picked, today, events.sent); } : undefined}
                 onEdit={changeable ? () => cards.edit(picked) : undefined} onDelete={changeable ? () => cards.askDelete(picked) : undefined} />}
         </Pop>
