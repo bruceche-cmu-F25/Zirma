@@ -48,7 +48,8 @@ function CommandStep({ step }: { step: Step }) {
   );
 }
 
-const STEP_MARK: Record<string, string> = { started: "…", done: "✓", failed: "✗", declined: "—" };
+/** `interrupted`: let through, and the run ended before the engine said how it went (core gate.ts). */
+const STEP_MARK: Record<string, string> = { started: "…", done: "✓", failed: "✗", declined: "—", interrupted: "?" };
 
 /** The last turn's versions (docs/design/chat-regenerate.md): whether it can be regenerated or edited now, and its
  * versions oldest first when there is more than one, with whether switching is open (nothing is running). */

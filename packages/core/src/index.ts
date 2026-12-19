@@ -45,8 +45,13 @@ export {
 } from "./presence.ts";
 export {
   executeNextRun, createRunDrain,
-  type EngineModel, type EnginePort, type EngineRequest, type ExecuteOptions, type ExternalHooks, type RunDrain, type TurnUsage, type LiveUpdate, type RunDoing, type RunProfile, type RunTool, type RunToolContext, type Workspace, type FileChange, type Attachment,
+  type EngineModel, type EnginePort, type EngineRequest, type ExecuteOptions, type RunDrain, type TurnUsage, type LiveUpdate, type RunDoing, type RunProfile, type RunTool, type RunToolContext, type Workspace, type Attachment,
 } from "./executor.ts";
+export {
+  createExternalGate, decideCall, readOnlyByHints, realPath, insideOf, englishGateWords, GATE_TELL,
+  type CallDecision, type ExternalCall, type ExternalGate, type ExternalResult, type ExternalVerdict, type GateDeps, type GateQuestion,
+  type GateRequest, type GateStep, type GateWords, type Situation, type ToolHints,
+} from "./gate.ts";
 export { localDate, localTime, localStamp, pad2, type Instant } from "./time.ts";
 export {
   openProposal, sameProposal, refusedSteps, getProposal, listOpenProposals, acceptProposal, declineProposal, supersedeProposal, markRevising, amendProposal, expireProposals, withdrawProposals, ProposalStateError, PROPOSAL_TTL_MS,

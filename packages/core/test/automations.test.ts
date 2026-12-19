@@ -321,7 +321,7 @@ test("an unattended run cannot stop to ask: external tools are refused and askin
   const seen: unknown[] = [];
   const engine: EnginePort = {
     async submit(request) {
-      seen.push(await request.external.allow("Send an email?"));
+      seen.push((await request.external.before({ kind: "tool", tool: "send_email", server: "mail" })).go ? "allow" : "deny");
       try { await request.tools[0].execute({}, new AbortController().signal); } catch (error) { seen.push((error as Error).message); }
       return { reply: "done" };
     },

@@ -10,7 +10,7 @@
  */
 import { fork, type ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import type { EngineModel, EnginePort, RunTool } from "@zirma/core";
+import { GATE_TELL, type EngineModel, type EnginePort, type RunTool } from "@zirma/core";
 import { composeHistory, type RunJob, type ToParent, type ToWorker } from "./protocol.ts";
 
 export class EngineCrashedError extends Error {
@@ -190,7 +190,6 @@ export function createWorkerEngine(options: WorkerEngineOptions): WorkerEngine {
         ...(request.thinking ? { thinking: request.thinking } : {}),
         ...(request.speed ? { speed: request.speed } : {}),
         ...(request.locale ? { locale: request.locale } : {}),
-        ...(request.assistant ? { assistant: request.assistant } : {}),
         ...(request.workspace ? { workspace: request.workspace } : {}),
         ...(request.attachments?.length ? { attachments: request.attachments } : {}),
         ...(request.turn ? { turn: request.turn } : {}),
@@ -224,14 +223,12 @@ export function createWorkerEngine(options: WorkerEngineOptions): WorkerEngine {
           else if (message.type === "usage") request.onUsage?.(message.usage);
           else if (message.type === "done") finish(() => resolve({ reply: message.reply }));
           else if (message.type === "error") finish(() => reject(Object.assign(new Error(message.message), message.code ? { name: message.code } : {})));
-          else if (message.type === "step") request.external.step(message.step);
-          else if (message.type === "receipt") request.external.receipt({ tool: message.tool, label: message.label, about: message.about });
-          else if (message.type === "changed") request.external.changed?.(message.file);
-          else if (message.type === "allow") {
-            // Anything but an explicit yes, including a failure to ask, is a no.
-            request.external.allow(message.question, { detail: message.detail, inProject: message.inProject, command: message.command })
-              .catch(() => "deny" as const)
-              .then((answer) => to({ type: "allow_result", run, call: message.call, allowed: answer === "allow" || answer === "always" }));
+          else if (message.type === "after") request.external.after(message.step, message.result);
+          else if (message.type === "before") {
+            // The core decides. A failure to decide is a no.
+            request.external.before(message.external)
+              .catch(() => ({ step: "", go: false as const, tell: GATE_TELL.denied }))
+              .then((verdict) => to({ type: "before_result", run, call: message.call, step: verdict.step, go: verdict.go, ...(verdict.go ? {} : { tell: verdict.tell }) }));
           } else if (message.type === "tool") {
             const tool = tools.get(message.name);
             if (!tool) { to({ type: "tool_result", run, call: message.call, ok: false, error: `Unknown tool ${message.name}` }); return; }

@@ -69,7 +69,8 @@ export function steps(activity: CoreEvent[]): Step[] {
     const exit = event.payload.exit;
     byStep.set(id, {
       id, label: String(event.payload.label ?? event.payload.tool), about: String(event.payload.about ?? ""), status: String(event.payload.status),
-      command: event.payload.tool === "bash",
+      // A command by its kind, whatever the engine calls its shell; steps from before kinds were kept say `bash`.
+      command: event.payload.kind === "command" || event.payload.tool === "bash",
       ...(typeof exit === "number" || exit === null ? { exit } : {}),
       ...(typeof event.payload.ms === "number" ? { ms: event.payload.ms } : {}),
       ...(typeof event.payload.output === "string" ? { output: event.payload.output } : {}),

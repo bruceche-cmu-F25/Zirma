@@ -56,8 +56,10 @@ test("a session in a worktree: its own folder and branch, committed, archived an
   const engine: EnginePort = {
     async submit(request) {
       root = request.workspace!.root;
+      const write = await request.external.before({ kind: "change", how: "write", path: join(root, "new.txt") });
+      if (!write.go) return { reply: "Not allowed." };
       writeFileSync(join(root, "new.txt"), "x\ny\n");
-      request.external.changed?.({ path: "new.txt", added: 2, removed: 0, created: true });
+      request.external.after(write.step, { ok: true, added: 2, removed: 0 });
       return { reply: "Done." };
     },
   };

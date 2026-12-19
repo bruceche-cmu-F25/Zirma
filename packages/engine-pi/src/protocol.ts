@@ -4,7 +4,7 @@
  * they write the world under the run's lease. So a tool call travels to the
  * home node and its result comes back. One worker handles one run at a time.
  */
-import type { Attachment, EngineRequest, FileChange, Workspace } from "@zirma/core";
+import type { Attachment, EngineRequest, ExternalCall, ExternalResult, Workspace } from "@zirma/core";
 
 /** A tool as the worker sees it: its description only. */
 export interface ToolSpec {
@@ -35,11 +35,8 @@ export interface RunJob {
   thinking?: string;
   /** `fast`: the provider is asked to write faster, where it offers that (protocol fastSpeed). */
   speed?: "fast";
-  /** The user's language: the questions the worker asks before a tool are in it, and so is a reply to a message
-   * that is not plainly in another. */
+  /** The user's language: a reply to a message that is not plainly in another is in it. */
   locale?: "zh" | "en";
-  /** What the assistant is called, in the questions the worker asks. */
-  assistant?: string;
   /** A development session's project folder: the session works there, with the file tools its access allows. */
   workspace?: Workspace;
   /** The files the user sent with this turn: images are shown to the model, text is put into the turn (a long one is
@@ -54,23 +51,15 @@ export interface UsageInfo {
   input?: number; output?: number; cacheRead?: number; cacheWrite?: number; cost?: number; durationMs?: number;
 }
 
-export type ExternalStep = {
-  id: string; tool: string; label: string; about?: string; status: "started" | "done" | "failed" | "declined";
-  /** A command's ending: its exit code (null when it was killed), how long it ran, the end of what it printed. */
-  exit?: number | null; ms?: number; output?: string;
-};
-
 /** What the model is doing (core RunDoing); a tool by its name, the core finds its label. */
 export type Doing = { kind: "waiting" } | { kind: "thinking" } | { kind: "tool"; name: string; label?: string };
 
 export type ToParent =
   | { type: "tool"; run: string; call: string; name: string; params: Record<string, unknown> }
-  /** The engine's own tools (MCP, read): ask the user, show a step, keep a receipt. */
-  | { type: "allow"; run: string; call: string; question: string; detail?: string; inProject?: boolean; command?: string }
-  /** A file in the session's project was changed (edit, write): a receipt. */
-  | { type: "changed"; run: string; file: FileChange }
-  | { type: "step"; run: string; step: ExternalStep }
-  | { type: "receipt"; run: string; tool: string; label: string; about?: string }
+  /** One of the engine's own tools is about to be called: the facts, for the core to decide on (core gate.ts). */
+  | { type: "before"; run: string; call: string; external: ExternalCall }
+  /** How a call the core let through went. */
+  | { type: "after"; run: string; step: string; result: ExternalResult }
   | { type: "text"; run: string; text: string }
   /** What the model is doing before its words or a step show (doing.ts). */
   | { type: "doing"; run: string; doing: Doing }
@@ -85,7 +74,8 @@ export type ToWorker =
   | { type: "run"; run: string; job: RunJob }
   | { type: "tool_result"; run: string; call: string; ok: true; text: string }
   | { type: "tool_result"; run: string; call: string; ok: false; error: string }
-  | { type: "allow_result"; run: string; call: string; allowed: boolean }
+  /** The core's answer to `before`: go on, or block the call and tell the model `tell`. */
+  | { type: "before_result"; run: string; call: string; step: string; go: boolean; tell?: string }
   | { type: "abort"; run: string }
   /** The user's words, into the turn now running. */
   | { type: "steer"; run: string; text: string }
