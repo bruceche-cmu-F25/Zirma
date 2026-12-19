@@ -1,8 +1,27 @@
-/* 今天: the note Zirma writes about everything (docs/design/today-and-inbox.md, 3.1b). One column, three things,
-   each a closer look than the one before: one sentence, the day on one line, the rest as counts.
+/* 今天: the note Zirma writes about everything (docs/design/today-and-inbox.md, 3.1d). One sentence, then groups
+   under small names, every row the same shape. One column, in this order: the sentence, what waits, today by the hour,
+   todos, links, Zirma's own, the mail, tomorrow. On a wide page what waits, Zirma's own and the mail stand beside
+   the day (.today-side), so the day never moves down when something comes in.
    Everything here is laid out by the page's own width (@container page), never the window's. */
 .today { flex: 1; min-height: 0; overflow-y: auto; }
-.today-col { max-width: 680px; margin: 0 auto; padding: clamp(20px, 7vh, 72px) 28px 96px; }
+.today-col { max-width: 680px; margin: 0 auto; padding: clamp(20px, 7vh, 72px) 28px 96px; display: flex; flex-direction: column; }
+/* In one column the two halves are not boxes: their groups take their places in the one order. */
+.today-main, .today-side { display: contents; }
+.today-group[data-g="wait"] { order: 1; }
+.today-group[data-g="day"] { order: 2; }
+.today-group[data-g="todos"] { order: 3; }
+.today-group[data-g="links"] { order: 4; }
+.today-group[data-g="zirma"] { order: 5; }
+.today-group[data-g="mail"] { order: 6; }
+.today-group[data-g="tomorrow"] { order: 7; }
+
+/* A group: a small name, a few words beside it, and one thing at the end of that line. */
+.today-group { min-width: 0; margin-top: clamp(22px, 4vh, 32px); }
+.today-name { display: flex; align-items: baseline; gap: 8px; margin: 0 0 4px; color: var(--ink); font-size: .8125rem; font-weight: 600; }
+.today-name > span { flex: none; }
+.today-name small { min-width: 0; color: var(--muted); font-size: .75rem; font-weight: 400; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.today-name .today-fold { flex: none; margin-left: auto; padding: 0; font-size: .75rem; font-weight: 400; }
+.today-group[data-k] .today-name > span { color: var(--k-text); }
 .workspace[data-phone] .page:not([data-bare]) .today-col { padding-bottom: calc(var(--dock-clear) + 24px); }
 
 /* 一句: a greeting, the one thing that is next, and the way in. */
@@ -21,15 +40,12 @@
 
 /* 一条线: the day in order. One shape of row: when · what kind · what, and why · the way in. */
 .today-line, .today-more { margin: 0; padding: 0; list-style: none; }
-.today-line { margin-top: clamp(24px, 5vh, 44px); }
 .today-more { margin-top: 8px; }
 .today-row { position: relative; display: grid; grid-template-columns: 64px 16px minmax(0, 1fr) auto; align-items: baseline; column-gap: 12px; margin: 0 -10px; padding: 8px 10px; border-radius: 10px; }
 @media (hover: hover) { .today-row:hover { background: var(--wash); } }
 .today-when { min-width: 0; color: var(--muted); font-size: .8125rem; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.today-row[data-tone="wait"] .today-when { color: var(--k-text); font-weight: 600; }
 .today-row[data-tone="late"] .today-when, .today-row[data-tone="now"] .today-when { color: var(--now); font-weight: 600; }
 /* An hour Zirma only suggests: dashed, as a suggested todo is on its own page. */
-.today-row[data-tone="guess"] .today-when { text-decoration: underline dashed var(--line); text-underline-offset: 4px; }
 .today-kind { align-self: start; width: 16px; height: 16px; margin-top: 4px; display: grid; place-items: center; color: var(--k-solid, var(--muted)); }
 .today-kind svg { width: 16px; height: 16px; }
 /* The whole row opens the thing; the ring and the link out are above that. */
@@ -60,6 +76,8 @@
 .today-text span { color: var(--muted); font-size: .875rem; }
 .today-text b + span::before { content: "  "; white-space: pre; }
 .today-go { color: var(--alf); font-size: .8125rem; white-space: nowrap; text-decoration: none; }
+/* Said before what the row offers: the hour that is free. */
+.today-go em { color: var(--muted); font-style: normal; font-variant-numeric: tabular-nums; }
 @media (hover: hover) { .today-go:hover { text-decoration: underline; text-underline-offset: 3px; } }
 
 /* A waiting thing, or a result to read, opens over the page (status-and-speech.md §6): its card (Detail.tsx), with its
@@ -84,19 +102,21 @@
 .today-row[data-quiet] .today-text b { color: var(--muted); font-size: .8125rem; font-weight: 400; }
 @media (hover: hover) { .today-row[data-quiet]:hover .today-text b { color: var(--ink); } }
 
-/* A mark on the line: now, sometime today, tomorrow. */
-.today-mark { display: flex; align-items: center; gap: 10px; margin: 14px 0 4px; color: var(--muted); font-size: .75rem; white-space: nowrap; }
-.today-mark::after { content: ""; flex: 1; height: 1px; background: var(--line-soft); }
-.today-mark[data-now] { color: var(--now); font-weight: 600; }
-.today-mark[data-now]::after { background: color-mix(in oklch, var(--now) 45%, transparent); }
-.today-mark:first-child { margin-top: 0; }
+/* What is over today, folded into the name line of the day. */
 .today-fold { display: inline-flex; align-items: center; gap: 4px; padding: 4px 0; color: var(--muted); font-size: .8125rem; }
 @media (hover: hover) { .today-fold:hover { color: var(--ink); } }
 .today-fold svg { width: 14px; height: 14px; transform: rotate(-90deg); transition: transform .2s var(--ease); }
 .today-fold[aria-expanded="true"] svg { transform: none; }
 
-/* 一行: everything else, as counts; one opens in place. */
-.today-rest { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; margin-top: clamp(24px, 5vh, 44px); padding-top: 14px; border-top: 1px solid var(--line-soft); font-size: .8125rem; }
+/* Counts; one opens in place, under them. */
+.today-rest { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; padding: 4px 0; font-size: .8125rem; }
+.today-rest:empty { display: none; }
+/* Tomorrow in a line: each thing's hour and name; the line leads to the calendar. */
+.today-brief { display: flex; flex-wrap: wrap; gap: 2px 18px; margin: 0 -10px; padding: 8px 10px; border-radius: 10px; color: var(--copy); font-size: .875rem; text-align: left; }
+@media (hover: hover) { .today-brief:hover { background: var(--wash); color: var(--ink); } }
+.today-brief span { min-width: 0; overflow-wrap: anywhere; }
+.today-brief time { margin-right: 6px; color: var(--muted); font-size: .8125rem; font-variant-numeric: tabular-nums; }
+.today-brief-more { color: var(--muted); font-size: .8125rem; }
 .today-count { margin-left: -8px; padding: 3px 8px; border-radius: 8px; color: var(--muted); }
 .today-count[aria-expanded="true"] { background: var(--wash); color: var(--ink); }
 @media (hover: hover) { .today-count:hover { background: var(--wash); color: var(--ink); } }
@@ -106,6 +126,19 @@
 @keyframes today-pulse { 50% { opacity: .3; transform: scale(.8); } }
 @media (prefers-reduced-motion: reduce) { .today-pulse { animation: none; } .today-fold svg { transition: none; } }
 
+/* A wide page: the day on the left, and beside it what waits, Zirma's own and the mail. Rows there have no hour, so
+   they are the kind's mark and the words, the reason on its own line. */
+@container page (min-width: 940px) {
+  .today-col[data-two] { max-width: 1040px; display: grid; grid-template-columns: minmax(0, 1fr) 300px; column-gap: 56px; align-items: start; }
+  .today-col[data-two] > .today-main, .today-col[data-two] > .today-side { display: block; min-width: 0; }
+  .today-side > .today-group:first-child { margin-top: 4px; }
+  .today-side .today-row { grid-template-columns: 16px minmax(0, 1fr); }
+  .today-side .today-when { display: none; }
+  .today-side .today-text { -webkit-line-clamp: 3; }
+  .today-side .today-text span { display: block; }
+  .today-side .today-text b + span::before { content: none; }
+  .today-side .today-go { grid-column: 2; justify-self: start; }
+}
 @container page (max-width: 560px) {
   .today-col { padding: 16px 16px 96px; }
   .today-next { font-size: 1.1875rem; }

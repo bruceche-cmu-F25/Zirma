@@ -1,0 +1,360 @@
+<!doctype html>
+<!--
+  Zirma: notes, links and chats made one (2026-12-18), a sketch for docs/design/notes-links-chats.md. Four screens:
+    颜色        six text colours and one highlight, chosen from the bar over selected words; under the page, the line
+                as the file keeps it (press a dot: the words and the file's line change together).
+    对话卡      a conversation put in a page as a card, beside a web page's card; the plus list with its new row;
+                a conversation that is gone.
+    找来的      what Zirma brings when asked widely: one card over the blurred page, three groups, every row ticked,
+                a reason after each; untick, then put them in.
+    记号        Zirma's mark as a slanted diamond: the body as it turns while working (0°, 18°, 36°, lines computed
+                from packages/ui/src/entity/tesseract.js's geometry), four ways to draw it, at six sizes, on both
+                grounds, beside today's star. C was chosen (2026-12-18) and is what the sketch opens with; its
+                inner diamond was then sized for the small sizes.
+  The mark chosen in the top bar is the one every screen draws. The words on the pages are filler: the shape, not an
+  example. Nothing is stored.
+-->
+<html lang="zh-CN" data-scheme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zirma：笔记、链接、对话打通（草图）</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="tokens.css">
+<style>
+:root { --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Noto Sans CJK SC", sans-serif; --mono: ui-monospace, "SF Mono", Menlo, monospace; }
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: .9375rem/1.6 var(--sans); -webkit-font-smoothing: antialiased; display: flex; flex-direction: column; }
+button { font: inherit; color: inherit; cursor: pointer; border: 0; background: none; padding: 0; text-align: inherit; }
+svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex: none; display: block; }
+svg .solid { fill: currentColor; }
+/* The app draws Zirma's mark finer than its other icons (styles.css), so its inner lines stay apart. */
+svg.zm, .strip svg { stroke-width: 1.15; }
+
+/* The sketch's own bar */
+.bar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; min-height: 44px; padding: 6px 12px; background: var(--paper); border-bottom: 1px solid var(--line-soft); font-size: .8125rem; }
+.seg { display: flex; padding: 2px; border-radius: 9px; background: var(--wash); }
+.seg button { height: 26px; padding: 0 10px; border-radius: 7px; color: var(--muted); white-space: nowrap; }
+.seg button[aria-pressed="true"] { background: var(--raise); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px oklch(0 0 0 / .08); }
+.bar .lab { color: var(--muted); }
+.bar .pair { display: flex; align-items: center; gap: 6px; }
+
+/* The app's page: the notes sheet in its column */
+.stage { flex: 1; min-height: 0; overflow: auto; display: flex; justify-content: center; background: oklch(.9 0 0); }
+[data-scheme="dark"] .stage { background: oklch(.12 0 0); }
+.app { position: relative; width: 100%; min-height: 100%; background: var(--bg); container: page / inline-size; }
+body[data-narrow] .app { width: 390px; }
+.scene { display: none; position: relative; min-height: 100%; }
+.scene[data-on] { display: block; }
+.sheet { max-width: 720px; margin: 0 auto; padding: 36px 24px 96px; }
+@container page (max-width: 520px) { .sheet { padding: 24px 16px 96px; } }
+h1 { margin: 0 0 14px; font-size: 1.625rem; line-height: 1.25; letter-spacing: -.01em; }
+h2 { margin: 26px 0 6px; font-size: 1.125rem; }
+p { margin: 6px 0; }
+.note { margin-top: 28px; padding-top: 12px; border-top: 1px solid var(--line-soft); color: var(--muted); font-size: .8125rem; }
+.note b { color: var(--copy); font-weight: 600; }
+
+/* Colours: a name in the file, our own hue on the page */
+[data-c="gray"] { color: var(--muted); }
+[data-c="red"] { --hue: 25; } [data-c="orange"] { --hue: 55; } [data-c="green"] { --hue: 150; } [data-c="blue"] { --hue: 250; } [data-c="purple"] { --hue: 305; }
+[data-c]:not([data-c="gray"]):not([data-c=""]) { color: oklch(.5 .16 var(--hue)); }
+[data-scheme="dark"] [data-c]:not([data-c="gray"]):not([data-c=""]) { color: oklch(.8 .11 var(--hue)); }
+mark, [data-hl] { background: oklch(.93 .1 98); color: inherit; border-radius: 3px; padding: 1px 0; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+[data-scheme="dark"] :is(mark, [data-hl]) { background: oklch(.45 .08 98); }
+.sel { background: color-mix(in oklch, var(--alf) 22%, transparent); border-radius: 2px; }
+.selp { position: relative; }
+/* The bar over selected words: colour first, then what is there today. */
+.selbar { position: absolute; left: 0; width: max-content; bottom: calc(100% + 8px); z-index: 5; display: flex; align-items: center; gap: 2px; height: 36px; padding: 0 4px; border-radius: 10px; background: var(--raise); box-shadow: var(--shadow), 0 0 0 1px var(--line-soft); font-size: .8125rem; white-space: nowrap; color: var(--copy); font-weight: 400; }
+.selbar button { height: 28px; padding: 0 8px; border-radius: 7px; display: flex; align-items: center; gap: 6px; }
+.selbar button[aria-expanded="true"] { background: var(--wash); color: var(--ink); }
+.selbar svg { width: 16px; height: 16px; }
+.selbar .zm { color: var(--alf); }
+.selbar i { width: 1px; height: 16px; background: var(--line-soft); margin: 0 2px; }
+.aa { display: grid; justify-items: center; line-height: 1; font-weight: 700; }
+.aa::after { content: ""; width: 14px; height: 3px; margin-top: 2px; border-radius: 2px; background: currentColor; }
+.dots { position: absolute; left: 0; width: max-content; max-width: 100%; bottom: calc(100% + 50px); z-index: 6; display: flex; align-items: center; gap: 4px; padding: 6px; border-radius: 12px; background: var(--raise); box-shadow: var(--shadow), 0 0 0 1px var(--line-soft); }
+.dots button { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; }
+.dots button::before { content: ""; width: 16px; height: 16px; border-radius: 50%; background: currentColor; }
+.dots button[data-c=""] { color: var(--ink); }
+.dots button[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--line); }
+.dots i { width: 1px; height: 18px; background: var(--line-soft); margin: 0 2px; }
+.dots .hl { width: auto; height: 28px; white-space: nowrap; padding: 0 8px; border-radius: 8px; font-size: .8125rem; color: var(--ink); }
+.dots .hl::before { content: none; }
+.dots .hl span { background: oklch(.93 .1 98); border-radius: 3px; padding: 1px 4px; }
+[data-scheme="dark"] .dots .hl span { background: oklch(.45 .08 98); }
+.file { margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: var(--wash); font: .75rem/1.6 var(--mono); color: var(--copy); white-space: pre-wrap; overflow-wrap: anywhere; }
+.cap { margin-top: 26px; font-size: .75rem; color: var(--muted); }
+
+/* Cards: the web page's card as it is in the app, and a conversation's in the same frame */
+.nt-card { display: flex; align-items: center; gap: 12px; width: 100%; min-width: 0; margin: 8px 0; padding: 10px 12px; border-radius: 12px; background: var(--raise); box-shadow: 0 0 0 1px var(--line-soft); cursor: pointer; }
+.nt-card:hover { box-shadow: 0 0 0 1px var(--line); }
+.nt-card-icon { flex: none; width: 36px; height: 36px; display: grid; place-items: center; border-radius: 9px; background: var(--wash); color: var(--copy); font-weight: 700; line-height: 1; }
+.nt-card-icon.z { background: var(--alf-soft); color: var(--alf); }
+.nt-card-icon svg { width: 20px; height: 20px; }
+.nt-card-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; line-height: 1.35; }
+.nt-card-title, .nt-card-sub { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.nt-card-title { font-weight: 600; }
+.nt-card-sub { color: var(--muted); font-size: .8125rem; }
+.nt-card.gone { cursor: default; opacity: .55; }
+.nt-card.gone:hover { box-shadow: 0 0 0 1px var(--line-soft); }
+.zq { flex: none; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 8px; color: var(--alf); }
+.zq svg { width: 15px; height: 15px; }
+.inl { display: inline-flex; align-items: center; gap: 4px; color: var(--alf); vertical-align: baseline; }
+.inl svg { width: 14px; height: 14px; }
+.zmark { float: left; margin: 5px 0 0 -22px; color: var(--alf); }
+.zmark svg { width: 14px; height: 14px; }
+@container page (max-width: 520px) { .zmark { margin-left: -15px; } .zmark svg { width: 12px; height: 12px; } }
+.new { margin-left: auto; padding: 0 6px; border-radius: 6px; background: var(--alf-soft); color: var(--alf); font-size: .6875rem; font-weight: 600; }
+
+/* The plus list at an empty line */
+.plusline { display: flex; align-items: center; gap: 8px; margin: 6px 0 0 -30px; color: var(--muted); }
+@container page (max-width: 520px) { .plusline { margin-left: 0; } }
+.plusline .pl { width: 22px; height: 22px; display: grid; place-items: center; border-radius: 6px; background: var(--wash); color: var(--copy); }
+.plusline .pl svg { width: 14px; height: 14px; }
+.menu { width: min(260px, 100%); margin-top: 6px; padding: 6px; border-radius: 12px; background: var(--raise); box-shadow: var(--shadow), 0 0 0 1px var(--line-soft); font-size: .875rem; }
+.menu h4 { margin: 4px 8px 2px; font-size: .6875rem; font-weight: 600; color: var(--muted); }
+.menu div { display: flex; align-items: center; gap: 10px; min-height: 32px; padding: 0 8px; border-radius: 8px; color: var(--copy); }
+.menu div svg { width: 16px; height: 16px; color: var(--muted); }
+.menu div.on { background: var(--wash); color: var(--ink); }
+.menu div.on svg { color: var(--alf); }
+.foot h3 { margin: 28px 0 4px; font-size: .75rem; font-weight: 600; color: var(--muted); }
+.talk { display: flex; align-items: center; gap: 10px; min-height: 34px; color: var(--copy); font-size: .875rem; }
+.talk svg { width: 14px; height: 14px; color: var(--alf); }
+.talk span { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.talk time { flex: none; color: var(--muted); font-size: .75rem; }
+
+/* What Zirma brought: one card over the blurred page */
+.under { transition: filter 200ms var(--ease); }
+.scene[data-offer] .under { filter: blur(6px); pointer-events: none; }
+.scrim { display: none; position: absolute; inset: 0; background: var(--scrim); padding: 40px 16px; overflow: auto; }
+.scene[data-offer] .scrim { display: block; }
+.offer { width: min(520px, 100%); margin: 0 auto; border-radius: 16px; background: var(--raise); box-shadow: var(--shadow), 0 0 0 1px var(--line-soft); overflow: hidden; }
+.offer header { display: flex; align-items: center; gap: 8px; padding: 14px 16px 2px; font-weight: 650; }
+.offer header svg { color: var(--alf); width: 16px; height: 16px; }
+.offer .said { margin: 0; padding: 0 16px 10px; color: var(--muted); font-size: .8125rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.offer h4 { margin: 0; padding: 8px 16px 2px; border-top: 1px solid var(--line-soft); font-size: .6875rem; font-weight: 600; color: var(--muted); }
+.pick { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 4px 16px; }
+.pick:hover { background: var(--wash); }
+.tick { flex: none; width: 18px; height: 18px; display: grid; place-items: center; border-radius: 6px; box-shadow: inset 0 0 0 1.5px var(--line); color: transparent; }
+.pick[aria-checked="true"] .tick { background: var(--alf-solid); box-shadow: none; color: var(--on-alf); }
+.tick svg { width: 12px; height: 12px; stroke-width: 2.2; }
+.pick > svg { width: 16px; height: 16px; color: var(--muted); }
+.pick .two { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.35; }
+.pick .two span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.pick .why { color: var(--muted); font-size: .8125rem; }
+.pick[aria-checked="false"] .two { opacity: .5; }
+.offer footer { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--line-soft); }
+.btn { height: 32px; padding: 0 14px; border-radius: 9px; background: var(--wash); font-weight: 600; font-size: .875rem; white-space: nowrap; }
+.btn.go { background: var(--alf-solid); color: var(--on-alf); }
+.btn[disabled] { opacity: .45; cursor: default; }
+.ask { position: sticky; bottom: 16px; display: flex; align-items: center; gap: 10px; max-width: 672px; min-height: 44px; margin: 28px auto 0; padding: 6px 14px; border-radius: 14px; background: var(--raise); box-shadow: var(--shadow), 0 0 0 1px var(--line-soft); color: var(--copy); font-size: .875rem; }
+.ask span { flex: 1; min-width: 0; }
+.tell { display: none; align-items: center; gap: 10px; margin-top: 16px; color: var(--muted); font-size: .8125rem; }
+.tell button { color: var(--alf); font-weight: 600; }
+.scene[data-put] .tell { display: flex; }
+.put { display: none; }
+.scene[data-put] .put { display: block; }
+.wl { color: var(--alf); }
+
+/* The mark */
+.turn { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 4px; margin: 6px 0 4px; }
+.turn figure { margin: 0; text-align: center; color: var(--muted); font-size: .75rem; }
+.turn figure svg { width: 112px; height: 112px; color: var(--alf); stroke-width: 2.2; }
+.turn figure[data-to] { position: relative; padding-left: 26px; }
+.turn figure[data-to]::before { content: "→"; position: absolute; left: 4px; top: 44px; font-size: .875rem; }
+.turn figure.big svg { stroke-width: 1.15; }
+.marks { display: grid; gap: 8px; margin-top: 10px; }
+.mrow { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 10px 12px; border-radius: 12px; box-shadow: 0 0 0 1px var(--line-soft); background: var(--raise); cursor: pointer; }
+.mrow[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--alf); }
+.mrow .name { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; font-weight: 600; }
+.mrow .name small { font-weight: 400; color: var(--muted); font-size: .8125rem; }
+.sizes { display: flex; gap: 8px; flex-wrap: wrap; }
+/* Both grounds whatever the sketch is set to: paper, and the dark page. */
+.strip { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 9px; color: oklch(.54 .15 268); background: oklch(.984 .004 80); box-shadow: 0 0 0 1px var(--line-soft); min-width: 0; }
+.strip.dk { background: oklch(.2 .01 80); color: oklch(.75 .1 268); }
+.strip svg[data-s="12"] { width: 12px; height: 12px; } .strip svg[data-s="14"] { width: 14px; height: 14px; } .strip svg[data-s="16"] { width: 16px; height: 16px; }
+.strip svg[data-s="20"] { width: 20px; height: 20px; } .strip svg[data-s="32"] { width: 32px; height: 32px; } .strip svg[data-s="64"] { width: 64px; height: 64px; }
+.px { display: flex; gap: 10px; padding: 0 10px; color: var(--muted); font-size: .6875rem; }
+</style>
+</head>
+<body>
+<div class="bar">
+  <div class="seg" id="scenes">
+    <button data-scene="colour" aria-pressed="true" data-en="Colour">颜色</button>
+    <button data-scene="card" aria-pressed="false" data-en="Chat card">对话卡</button>
+    <button data-scene="offer" aria-pressed="false" data-en="Brought by Zirma">找来的</button>
+    <button data-scene="mark" aria-pressed="false" data-en="Mark">记号</button>
+  </div>
+  <div class="pair"><span class="lab" data-en="Mark">记号</span>
+    <div class="seg" id="marks"><button data-m="A" aria-pressed="false">A</button><button data-m="B" aria-pressed="false">B</button><button data-m="C" aria-pressed="true">C</button><button data-m="D" aria-pressed="false">D</button><button data-m="star" aria-pressed="false" data-en="Star">星</button></div></div>
+  <div class="seg" id="lang"><button data-l="zh" aria-pressed="true">中</button><button data-l="en" aria-pressed="false">EN</button></div>
+  <div class="seg" id="scheme"><button data-s="light" aria-pressed="true" data-en="Light">浅</button><button data-s="dark" aria-pressed="false" data-en="Dark">深</button></div>
+  <div class="seg" id="width"><button data-w="wide" aria-pressed="true" data-en="Wide">宽</button><button data-w="narrow" aria-pressed="false" data-en="Narrow">窄</button></div>
+</div>
+
+<div class="stage"><div class="app">
+
+<!-- 1. Colour -->
+<section class="scene" data-scene="colour" data-on>
+  <div class="sheet">
+    <h1 data-en="A page of notes">一页笔记</h1>
+    <p><span data-en="Six colours for words: ">字有六种颜色：</span><span data-c="gray" data-en="grey">灰</span><span data-en=", ">、</span><span data-c="red" data-en="red">红</span><span data-en=", ">、</span><span data-c="orange" data-en="orange">橙</span><span data-en=", ">、</span><span data-c="green" data-en="green">绿</span><span data-en=", ">、</span><span data-c="blue" data-en="blue">蓝</span><span data-en=", ">、</span><span data-c="purple" data-en="purple">紫</span><span data-en=". One highlight: ">。高亮一种：</span><mark data-en="yellow">黄</mark><span data-en=".">。</span></p>
+    <h2 data-en="Select words, pick a colour">选中几个字，挑一个颜色</h2>
+    <p class="selp" style="margin-top: 104px"><span class="dots" id="dots"><button data-c="" aria-pressed="false" aria-label="默认"></button><button data-c="gray" aria-pressed="false" aria-label="灰"></button><button data-c="red" aria-pressed="true" aria-label="红"></button><button data-c="orange" aria-pressed="false" aria-label="橙"></button><button data-c="green" aria-pressed="false" aria-label="绿"></button><button data-c="blue" aria-pressed="false" aria-label="蓝"></button><button data-c="purple" aria-pressed="false" aria-label="紫"></button><i></i><button class="hl" id="hl" aria-pressed="false"><span data-en="Highlight">高亮</span></button></span><span class="selbar"><button aria-expanded="true"><span class="aa" id="aa" data-c="red">A</span></button><i></i><button><svg viewBox="0 0 20 20"><path d="M10 17a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM8 8a2 2 0 1 1 3 1.7c-.7.4-1 .9-1 1.6M10 13.8v.2"/></svg><span data-en="Explain">解释</span></button><button><svg viewBox="0 0 20 20"><path d="M3 5h7M6.5 3.5V5M4.5 5c.6 2.4 2.2 4.2 4.5 5.2M8.5 5c-.6 2.4-2.2 4.2-4.5 5.2M10.5 17l3-7.5 3 7.5M11.6 14.6h3.8"/></svg><span data-en="Translate">翻译</span></button><button><svg class="zm" viewBox="0 0 20 20"></svg><span data-en="Ask">问</span></button></span><span class="sel" id="words" data-c="red" data-en="These few words">这几个字</span><span data-en=" are selected; the rest of the sentence is ordinary words.">被选中了，这一句其余的是平常的字。</span></p>
+    <div class="cap" data-en="In the file">文件里</div>
+    <div class="file" id="file"></div>
+    <div class="note"><b data-en="Try it">试试</b> · <span data-en="Press a dot or Highlight above: the words and the file's line change together. The file keeps a colour's name; the page draws it in the app's own hue, so dark mode follows.">点上面的圆点或「高亮」：字和文件里那一行一起变。文件里写的是颜色的名字，页上画成我们自己的色，所以深色模式跟着变。</span></div>
+  </div>
+</section>
+
+<!-- 2. Chat card -->
+<section class="scene" data-scene="card">
+  <div class="sheet">
+    <h1 data-en="A page of notes">一页笔记</h1>
+    <p data-en="A paragraph of your own, then the things put in the page.">你自己写的一段，下面是放进页里的东西。</p>
+    <div class="nt-card"><span class="nt-card-icon">E</span><span class="nt-card-meta"><span class="nt-card-title" data-en="A web page saved in Links">一个收在链接里的网页</span><span class="nt-card-sub" data-en="example.com · what the page says of itself">example.com · 这个网页自己的一句介绍</span></span><span class="zq"><svg class="zm" viewBox="0 0 20 20"></svg></span></div>
+    <div class="nt-card"><span class="nt-card-icon z"><svg class="zm" viewBox="0 0 20 20"></svg></span><span class="nt-card-meta"><span class="nt-card-title" data-en="The title of a conversation">一段对话的标题</span><span class="nt-card-sub" data-en="Dec 3 · You asked: the first question of that conversation, cut to one line">12月3日 · 你问：那段对话开头问的那一句，截到一行</span></span><span class="zq"><svg class="zm" viewBox="0 0 20 20"></svg></span></div>
+    <p><span data-en="In a sentence it is a word to press: ">写在句子里是一个能点的词：</span><span class="inl"><svg class="zm" viewBox="0 0 20 20"></svg><span data-en="another conversation">另一段对话</span></span><span data-en=".">。</span></p>
+    <div class="nt-card gone"><span class="nt-card-icon z"><svg class="zm" viewBox="0 0 20 20"></svg></span><span class="nt-card-meta"><span class="nt-card-title" data-en="A conversation that was deleted">一段删掉了的对话</span><span class="nt-card-sub" data-en="This conversation is gone">这段对话不在了</span></span></div>
+    <div class="plusline"><span class="pl"><svg viewBox="0 0 20 20"><path d="M10 4.5v11M4.5 10h11"/></svg></span><span data-en="The plus list at an empty line">空行上的加号清单</span></div>
+    <div class="menu">
+      <h4 data-en="Put in">放进来</h4>
+      <div><svg viewBox="0 0 20 20"><path d="M3.5 5h13v10h-13zM3.5 13l4-4 3 3 2-2 4 4M13 8h.1"/></svg><span data-en="Photo">照片</span></div>
+      <div><svg viewBox="0 0 20 20"><path d="M11.5 3.5h-6v13h9v-10zM11.5 3.5v3h3"/></svg><span data-en="File">文件</span></div>
+      <div><svg viewBox="0 0 20 20"><path d="M8.5 11.5a3 3 0 0 0 4.2 0l3-3a3 3 0 0 0-4.2-4.2l-1 1M11.5 8.5a3 3 0 0 0-4.2 0l-3 3a3 3 0 0 0 4.2 4.2l1-1"/></svg><span data-en="From Links">从链接里选</span></div>
+      <div class="on"><svg class="zm" viewBox="0 0 20 20"></svg><span data-en="Conversation">对话</span><span class="new" data-en="New">新</span></div>
+      <div class="on"><svg viewBox="0 0 20 20"><path d="M9 15a6 6 0 1 0 0-12 6 6 0 0 0 0 12zM13.5 13.5 17 17"/></svg><span data-en="Find related">找相关的</span><span class="new" data-en="New">新</span></div>
+    </div>
+    <div class="foot"><h3 data-en="Talks on this page">在这页上聊过</h3>
+      <div class="talk"><svg class="zm" viewBox="0 0 20 20"></svg><span data-en="A conversation begun on this page">在这页上开始的一段对话</span><time data-en="yesterday">昨天</time></div></div>
+    <div class="note"><b data-en="Two things">两回事</b> · <span data-en="The list at the foot holds the talks begun on this page, listed by itself. A card is one you put in, from anywhere. In the file a card is one line: [title](zirma://chat/id).">页底那一块是在这页上开始的对话，自动列的。卡是你放的，哪段都行。文件里一张卡是一行：[标题](zirma://chat/编号)。</span></div>
+  </div>
+</section>
+
+<!-- 3. What Zirma brought -->
+<section class="scene" data-scene="offer" data-offer>
+  <div class="under"><div class="sheet">
+    <h1 data-en="A page of notes">一页笔记</h1>
+    <p data-en="A paragraph of your own. The cursor is on the line below.">你自己写的一段。光标在下面这一行。</p>
+    <div class="put">
+      <div class="nt-card" data-row="0"><span class="nt-card-icon">E</span><span class="nt-card-meta"><span class="nt-card-title" data-en="First saved web page">收下的第一个网页</span><span class="nt-card-sub">example.com</span></span></div>
+      <div class="nt-card" data-row="1"><span class="nt-card-icon">E</span><span class="nt-card-meta"><span class="nt-card-title" data-en="Second saved web page">收下的第二个网页</span><span class="nt-card-sub">example.org</span></span></div>
+      <div class="nt-card" data-row="2"><span class="nt-card-icon">V</span><span class="nt-card-meta"><span class="nt-card-title" data-en="A saved video">收下的一个视频</span><span class="nt-card-sub">example.net</span></span></div>
+      <div class="nt-card" data-row="3"><span class="nt-card-icon z"><svg class="zm" viewBox="0 0 20 20"></svg></span><span class="nt-card-meta"><span class="nt-card-title" data-en="A conversation from last week">上周的一段对话</span><span class="nt-card-sub" data-en="Dec 11 · You asked: the first question">12月11日 · 你问：开头那一问</span></span></div>
+      <p data-row="4"><span class="wl" data-en="[[Another page]]">[[另一页笔记]]</span></p>
+    </div>
+    <div class="tell"><span id="told"></span><button id="undo" data-en="Undo">撤回</button></div>
+    <div class="ask"><svg class="zm" viewBox="0 0 20 20" style="color: var(--alf)"></svg><span data-en="Bring over every link about this">把讲这个的链接都拿过来</span><button class="btn" id="again" data-en="Ask again">再说一次</button></div>
+  </div></div>
+  <div class="scrim"><div class="offer">
+    <header><svg class="zm" viewBox="0 0 20 20"></svg><span data-en="Brought by Zirma">Zirma 找来的</span></header>
+    <p class="said" data-en="You said: bring over every link about this">你说：把讲这个的链接都拿过来</p>
+    <h4 data-en="Links">链接</h4>
+    <button class="pick" role="checkbox" aria-checked="true" data-row="0"><span class="tick"><svg viewBox="0 0 20 20"><path d="m5 10.5 3.5 3.5L15 7"/></svg></span><svg viewBox="0 0 20 20"><path d="M10 17a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM3 10h14M10 3c2 2 3 4.3 3 7s-1 5-3 7c-2-2-3-4.3-3-7s1-5 3-7z"/></svg><span class="two"><span data-en="First saved web page">收下的第一个网页</span><span class="why" data-en="About the same thing as this page">讲的和这一页是同一件事</span></span></button>
+    <button class="pick" role="checkbox" aria-checked="true" data-row="1"><span class="tick"><svg viewBox="0 0 20 20"><path d="m5 10.5 3.5 3.5L15 7"/></svg></span><svg viewBox="0 0 20 20"><path d="M10 17a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM3 10h14M10 3c2 2 3 4.3 3 7s-1 5-3 7c-2-2-3-4.3-3-7s1-5 3-7z"/></svg><span class="two"><span data-en="Second saved web page">收下的第二个网页</span><span class="why" data-en="A worked example of the second heading">第二个小标题的一个实例</span></span></button>
+    <button class="pick" role="checkbox" aria-checked="true" data-row="2"><span class="tick"><svg viewBox="0 0 20 20"><path d="m5 10.5 3.5 3.5L15 7"/></svg></span><svg viewBox="0 0 20 20"><path d="M3.5 5.5h13v9h-13zM8.5 8v4l3.5-2z"/></svg><span class="two"><span data-en="A saved video">收下的一个视频</span><span class="why" data-en="Saved under the same category">收在同一个分类里</span></span></button>
+    <h4 data-en="Conversations">对话</h4>
+    <button class="pick" role="checkbox" aria-checked="true" data-row="3"><span class="tick"><svg viewBox="0 0 20 20"><path d="m5 10.5 3.5 3.5L15 7"/></svg></span><svg class="zm" viewBox="0 0 20 20"></svg><span class="two"><span data-en="A conversation from last week">上周的一段对话</span><span class="why" data-en="You asked about this last week">你上周问过这个</span></span></button>
+    <h4 data-en="Notes">笔记</h4>
+    <button class="pick" role="checkbox" aria-checked="true" data-row="4"><span class="tick"><svg viewBox="0 0 20 20"><path d="m5 10.5 3.5 3.5L15 7"/></svg></span><svg viewBox="0 0 20 20"><path d="M11.5 3.5h-6v13h9v-10zM11.5 3.5v3h3M8 10h4M8 13h4"/></svg><span class="two"><span data-en="Another page">另一页笔记</span><span class="why" data-en="Uses the same terms">用的是同一批词</span></span></button>
+    <footer><button class="btn" id="none" data-en="None">都不要</button><button class="btn go" id="go"></button></footer>
+  </div></div>
+</section>
+
+<!-- 4. The mark -->
+<section class="scene" data-scene="mark">
+  <div class="sheet">
+    <h1 data-en="Zirma's mark: a slanted diamond">Zirma 的记号：斜菱形</h1>
+    <p data-en="The body turns while it works. About 36° into the turn its outline is closest to four corners: a diamond leaning up to the right, the inner cube pressed into a small one inside.">形象干活时慢慢转。转到约 36° 的那一刻，它的外轮廓最接近四个角：一个往右上斜的菱形，里面的小立方体压成一个小的。</p>
+    <div class="turn">
+      <figure><svg viewBox="0 0 120 120"><path d="M41.1 49.6 63.1 57.2M41.1 49.6 41.1 73.4M41.1 49.6 56.9 39.1M41.1 49.6 19.0 37.5M63.1 57.2 63.1 80.9M63.1 57.2 78.9 46.6M63.1 57.2 66.8 53.9M41.1 73.4 63.1 80.9M41.1 73.4 56.9 62.8M41.1 73.4 19.0 89.1M63.1 80.9 78.9 70.4M63.1 80.9 66.8 105.5M56.9 39.1 78.9 46.6M56.9 39.1 56.9 62.8M56.9 39.1 53.2 14.5M78.9 46.6 78.9 70.4M78.9 46.6 101.0 30.9M56.9 62.8 78.9 70.4M56.9 62.8 53.2 66.1M78.9 70.4 101.0 82.5M19.0 37.5 66.8 53.9M19.0 37.5 19.0 89.1M19.0 37.5 53.2 14.5M66.8 53.9 66.8 105.5M66.8 53.9 101.0 30.9M19.0 89.1 66.8 105.5M19.0 89.1 53.2 66.1M66.8 105.5 101.0 82.5M53.2 14.5 101.0 30.9M53.2 14.5 53.2 66.1M101.0 30.9 101.0 82.5M53.2 66.1 101.0 82.5"/></svg><figcaption>0°</figcaption></figure>
+      <figure data-to><svg viewBox="0 0 120 120"><path d="M44.2 56.8 64.4 64.2M44.2 56.8 48.7 74.9M44.2 56.8 58.1 40.6M44.2 56.8 17.3 49.7M64.4 64.2 69.8 85.5M64.4 64.2 80.9 45.0M64.4 64.2 52.7 63.7M48.7 74.9 69.8 85.5M48.7 74.9 62.6 58.6M48.7 74.9 26.0 84.4M69.8 85.5 86.3 66.3M69.8 85.5 65.2 113.3M58.1 40.6 80.9 45.0M58.1 40.6 62.6 58.6M58.1 40.6 44.1 18.5M80.9 45.0 86.3 66.3M80.9 45.0 91.1 19.1M62.6 58.6 86.3 66.3M62.6 58.6 52.9 53.2M86.3 66.3 103.6 68.7M17.3 49.7 52.7 63.7M17.3 49.7 26.0 84.4M17.3 49.7 44.1 18.5M52.7 63.7 65.2 113.3M52.7 63.7 91.1 19.1M26.0 84.4 65.2 113.3M26.0 84.4 52.9 53.2M65.2 113.3 103.6 68.7M44.1 18.5 91.1 19.1M44.1 18.5 52.9 53.2M91.1 19.1 103.6 68.7M52.9 53.2 103.6 68.7"/></svg><figcaption>18°</figcaption></figure>
+      <figure data-to><svg viewBox="0 0 120 120"><path d="M47.9 63.5 65.6 72.7M47.9 63.5 56.2 75.3M47.9 63.5 59.4 43.2M47.9 63.5 20.7 59.2M65.6 72.7 77.3 89.1M65.6 72.7 81.7 44.2M65.6 72.7 35.8 75.8M56.2 75.3 77.3 89.1M56.2 75.3 67.7 55.0M56.2 75.3 34.5 78.6M77.3 89.1 93.3 60.7M77.3 89.1 62.0 112.7M59.4 43.2 81.7 44.2M59.4 43.2 67.7 55.0M59.4 43.2 39.7 25.7M81.7 44.2 93.3 60.7M81.7 44.2 71.8 12.0M67.7 55.0 93.3 60.7M67.7 55.0 53.4 45.1M93.3 60.7 98.0 48.9M20.7 59.2 35.8 75.8M20.7 59.2 34.5 78.6M20.7 59.2 39.7 25.7M35.8 75.8 62.0 112.7M35.8 75.8 71.8 12.0M34.5 78.6 62.0 112.7M34.5 78.6 53.4 45.1M62.0 112.7 98.0 48.9M39.7 25.7 71.8 12.0M39.7 25.7 53.4 45.1M71.8 12.0 98.0 48.9M53.4 45.1 98.0 48.9"/></svg><figcaption>36°</figcaption></figure>
+      <figure data-to class="big"><svg class="zm" viewBox="0 0 20 20"></svg><figcaption data-en="the mark">记号</figcaption></figure>
+    </div>
+    <h2 data-en="Four ways to draw it, and today's star">四个画法，和现在的星</h2>
+    <div class="marks" id="mrows"></div>
+    <div class="note"><b data-en="Pick one">挑一个</b> · <span data-en="Press a row: every screen of this sketch then draws that mark (the card, the plus list, the talks at the foot, the square).">点一行，这份草图的每一屏都换成那个记号（对话卡、加号清单、页底的对话行、方块）。</span></div>
+  </div>
+</section>
+
+</div></div>
+
+<script>
+const MARKS = {
+  A: { zh: "斜菱形，里面一个小的，都是线", en: "Slanted diamond, a small one inside, both lines", d: '<path d="M4.2 9.5 11.9 2.5 15.8 8 10.4 17.5Z"/><path d="M8 9.4 11.1 6.6 12.7 8.8 10.5 12.6Z"/>' },
+  B: { zh: "斜菱形是线，里面那个实心", en: "Slanted diamond in line, the inner one solid", d: '<path d="M4.2 9.5 11.9 2.5 15.8 8 10.4 17.5Z"/><path class="solid" d="M8.3 9.4 11.1 6.9 12.4 8.8 10.5 12.2Z"/>' },
+  C: { zh: "A 加四条连线，最像线框（2026-12-18 选了这个）", en: "A with four joining lines, closest to the wireframe (chosen 2026-12-18)", d: '<path d="M3.9 9.5 12 2.1 16.1 7.9 10.4 18ZM7.6 9.4 11.2 6.1 13.1 8.7 10.5 13.2ZM3.9 9.5 7.6 9.4M12 2.1 11.2 6.1M16.1 7.9 13.1 8.7M10.4 18 10.5 13.2"/>' },
+  D: { zh: "不斜的正菱形，里面一个小的", en: "Upright diamond, a small one inside", d: '<path d="M10 2.5 16 10 10 17.5 4 10Z"/><path d="M10 7 12.4 10 10 13 7.6 10Z"/>' },
+  star: { zh: "现在的四角星", en: "Today's four-pointed star", d: '<path d="M9.5 3.4Q10 2.3 10.5 3.4Q11.6 8.4 16.6 9.5Q17.7 10 16.6 10.5Q11.6 11.6 10.5 16.6Q10 17.7 9.5 16.6Q8.4 11.6 3.4 10.5Q2.3 10 3.4 9.5Q8.4 8.4 9.5 3.4Z"/>' },
+};
+const SIZES = [12, 14, 16, 20, 32, 64];
+const $ = (q, el = document) => el.querySelector(q), $$ = (q, el = document) => [...el.querySelectorAll(q)];
+let lang = "zh", mark = "C";
+
+/* Words: Chinese is in the page, English in data-en. */
+for (const el of $$("[data-en]")) el.dataset.zh = el.textContent;
+const say = (zh, en) => (lang === "zh" ? zh : en);
+function press(group, button) { for (const one of $$("button", group)) one.setAttribute("aria-pressed", String(one === button)); }
+
+function drawMarks() {
+  for (const svg of $$("svg.zm")) svg.innerHTML = MARKS[mark].d;
+  $("#mrows").innerHTML = Object.entries(MARKS).map(([key, m]) => `<div class="mrow" role="button" data-m="${key}" aria-pressed="${key === mark}">
+    <div class="name">${key === "star" ? say("星", "Star") : key}<small>${say(m.zh, m.en)}</small></div>
+    <div class="sizes">${["", " dk"].map((dk) => `<div class="strip${dk}">${SIZES.map((s) => `<svg viewBox="0 0 20 20" data-s="${s}">${m.d}</svg>`).join("")}</div>`).join("")}</div></div>`).join("");
+  for (const row of $$(".mrow")) row.addEventListener("click", () => pickMark(row.dataset.m));
+}
+function pickMark(key) { mark = key; press($("#marks"), $(`#marks [data-m="${key}"]`)); drawMarks(); }
+
+/* Colour: the selected words, the A in the bar and the file's line change together. */
+let colour = "red", lit = false;
+function drawColour() {
+  const words = $("#words");
+  words.dataset.c = colour; $("#aa").dataset.c = colour;
+  words.toggleAttribute("data-hl", lit);
+  for (const dot of $$("#dots [data-c]")) dot.setAttribute("aria-pressed", String(dot.dataset.c === colour));
+  $("#hl").setAttribute("aria-pressed", String(lit));
+  let said = say("这几个字", "These few words");
+  if (lit) said = `==${said}==`;
+  if (colour) said = `<span style="color:${colour}">${said}</span>`;
+  $("#file").textContent = said + say("被选中了，这一句其余的是平常的字。", " are selected; the rest of the sentence is ordinary words.");
+}
+for (const dot of $$("#dots [data-c]")) dot.addEventListener("click", () => { colour = dot.dataset.c; drawColour(); });
+$("#hl").addEventListener("click", () => { lit = !lit; drawColour(); });
+
+/* What Zirma brought: every row ticked; untick, then put in. */
+const scene = $('.scene[data-scene="offer"]');
+function drawOffer() {
+  const n = $$('.pick[aria-checked="true"]').length;
+  $("#go").textContent = say(`放进来 · ${n}`, `Put in · ${n}`);
+  $("#go").disabled = n === 0;
+}
+for (const row of $$(".pick")) row.addEventListener("click", () => { row.setAttribute("aria-checked", String(row.getAttribute("aria-checked") !== "true")); drawOffer(); });
+function close(put) {
+  scene.removeAttribute("data-offer");
+  scene.toggleAttribute("data-put", put);
+  if (!put) return;
+  const kept = new Set($$('.pick[aria-checked="true"]').map((row) => row.dataset.row));
+  const rows = $$(".put > *");
+  for (const row of rows) row.style.display = kept.has(row.dataset.row) ? "" : "none";
+  $("#told").textContent = say(`放进来了 ${kept.size} 条`, `${kept.size} put in`);
+}
+$("#go").addEventListener("click", () => close(true));
+$("#none").addEventListener("click", () => close(false));
+$("#undo").addEventListener("click", () => scene.removeAttribute("data-put"));
+$("#again").addEventListener("click", () => { scene.removeAttribute("data-put"); scene.setAttribute("data-offer", ""); for (const row of $$(".pick")) row.setAttribute("aria-checked", "true"); drawOffer(); });
+
+/* The sketch's bar */
+function draw() { for (const el of $$("[data-en]")) el.textContent = lang === "zh" ? el.dataset.zh : el.dataset.en; document.documentElement.lang = lang === "zh" ? "zh-CN" : "en"; drawMarks(); drawColour(); drawOffer(); }
+for (const b of $$("#scenes button")) b.addEventListener("click", () => { press($("#scenes"), b); for (const s of $$(".scene")) s.toggleAttribute("data-on", s.dataset.scene === b.dataset.scene); });
+for (const b of $$("#marks button")) b.addEventListener("click", () => pickMark(b.dataset.m));
+for (const b of $$("#lang button")) b.addEventListener("click", () => { lang = b.dataset.l; press($("#lang"), b); draw(); });
+for (const b of $$("#scheme button")) b.addEventListener("click", () => { document.documentElement.dataset.scheme = b.dataset.s; press($("#scheme"), b); });
+for (const b of $$("#width button")) b.addEventListener("click", () => { document.body.toggleAttribute("data-narrow", b.dataset.w === "narrow"); press($("#width"), b); });
+/* A screen, a mark, a language, a ground and a width can be asked for in the address: #mark,en,dark,narrow,A. */
+for (const word of location.hash.slice(1).split(",").filter(Boolean)) $(`.bar [data-scene="${word}"], .bar [data-m="${word}"], .bar [data-l="${word}"], .bar [data-s="${word}"], .bar [data-w="${word}"]`)?.click();
+draw();
+</script>
+</body>
+</html>

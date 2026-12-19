@@ -206,14 +206,15 @@ test("the line: what is over folds away, what waits sits at now, then the day in
   assert.deepEqual(said(line.past), ["Standup"], "only an event that has ended is over");
   assert.deepEqual(said(line.wait), ["Reply to Leo"]);
   assert.equal(line.moreWaiting, 0);
-  assert.deepEqual(said(line.ahead), ["Conference", "Send the form", "Group meeting", "Renew passport", "Class", "Call the bank"], "the whole-day event first; a todo past its hour stays, marked late");
-  assert.deepEqual(line.ahead.map((row) => (row.kind === "todo" ? row.late : row.kind === "event" && row.now)), [false, true, true, false, false, false]);
-  const passport = line.ahead[3];
-  assert.deepEqual(passport.kind === "todo" && [passport.guess, passport.after, passport.at], ["11:00", "Group meeting", undefined], "a todo with no hour is offered the first free half hour; its own hour is not set");
-  assert.deepEqual(said(line.within), ["m1"], "letters: unread, important, written by a person");
+  assert.deepEqual(said(line.ahead), ["Conference", "Send the form", "Group meeting", "Class", "Call the bank"], "the whole-day event first; a todo past its hour stays, marked late; only real hours are on the day");
+  assert.deepEqual(line.ahead.map((row) => (row.kind === "todo" ? row.late : row.kind === "event" && row.now)), [false, true, true, false, false]);
+  assert.deepEqual(said(line.todos), ["Renew passport"], "a todo with no hour is with the todos, not on the day");
+  const passport = line.todos[0];
+  assert.deepEqual(passport.kind === "todo" && [passport.guess, passport.after, passport.at], ["11:00", "Group meeting", undefined], "it is offered the first free half hour; its own hour is not set");
+  assert.deepEqual(said(line.mail), ["m1"], "letters: unread, important, written by a person");
   assert.deepEqual(said(line.tomorrow), ["Dentist", "Pack"]);
   assert.equal(line.moreTomorrow, 0);
-  const all = [...line.past, ...line.wait, ...line.ahead, ...line.within, ...line.tomorrow];
+  const all = [...line.past, ...line.wait, ...line.ahead, ...line.todos, ...line.mail, ...line.links, ...line.tomorrow];
   assert.equal(new Set(all.map((row) => row.key)).size, all.length, "every row has its own key");
 });
 
@@ -249,21 +250,33 @@ test("suggested hours: the first free half hours from now, three at most, none i
   const day = state({ events: [event("m", "Meeting", 10, 12), event("w", "Write report", 15, 16, { meeting: "https://meet.example/w" })], todos: [...todos, todo("r", "write report ", { due: DAY })] });
   const line = todayLine(todayModel(day, at(9, 55)));
   const hours = (rows: typeof line.ahead) => rows.map((row) => (row.kind === "todo" ? `${row.todo.title.trim()} ${row.guess ?? row.at ?? "-"}${row.block ? " block" : ""}` : row.kind === "event" ? `${row.event.title} ${row.at}` : ""));
-  assert.deepEqual(hours(line.ahead), ["Meeting 10:00", "A 12:00", "B 12:30", "C 13:00", "write report 15:00 block"], "nothing is offered inside the meeting; the event that is a todo's hour is drawn as that todo");
-  assert.deepEqual(hours(line.within), ["D -"], "beyond three, a todo keeps no hour");
-  assert.equal(line.ahead[1].kind === "todo" && line.ahead[1].after, "Meeting");
+  assert.deepEqual(hours(line.ahead), ["Meeting 10:00", "write report 15:00 block"], "the event that is a todo's hour is drawn as that todo, on the day");
+  assert.deepEqual(hours(line.todos), ["A 12:00", "B 12:30", "C 13:00", "D -"], "nothing is offered inside the meeting; beyond three, a todo is offered no hour; an offered hour does not put a todo on the day");
+  assert.equal(line.todos[0].kind === "todo" && line.todos[0].after, "Meeting");
 
   const late = todayLine(todayModel(day, at(20, 45)));
-  assert.deepEqual(hours(late.ahead), [], "after nine in the evening there is no half hour left to offer");
+  assert.deepEqual(hours(late.todos), ["A -", "B -", "C -", "D -", "write report -"], "after nine in the evening there is no half hour left to offer; the event that was a todo's hour is over, and the todo is open still");
   const night = todayLine(todayModel(state({ events: [event("m", "Meeting", 10, 12)], todos }), at(19)));
-  assert.equal(night.ahead.some((row) => row.kind === "todo" && !!row.guess), false, "once the page has turned to tomorrow nothing is offered for today");
+  assert.equal(night.todos.some((row) => row.kind === "todo" && !!row.guess), false, "once the page has turned to tomorrow nothing is offered for today");
 });
 
-test("to read: links filed under any of the user's topics and not yet looked at are on the line, with the topic's name", () => {
+test("overdue todos: the first few are rows after today's, the latest gone by first, with how many days ago; the rest are counted", () => {
+  const gone = (id: string, day: number) => todo(id, `Overdue ${id}`, { due: `2026-11-${day}` });
+  const day = state({ todos: [gone("a", 10), gone("b", 19), gone("c", 15), gone("d", 18), todo("t", "Today's", { due: DAY })] });
+  const model = todayModel(day, at(10));
+  assert.equal(model.late, 4);
+  assert.deepEqual(model.overdue.map(({ todo, days }) => `${todo.id} ${days}`), ["b 1", "d 2", "c 5"]);
+  const line = todayLine(model);
+  assert.deepEqual(line.todos.map((row) => (row.kind === "todo" ? `${row.todo.id} ${row.overdue ?? "-"}` : "")), ["t -", "b 1", "d 2", "c 5"], "today's first, then the overdue ones");
+  assert.equal(line.moreOverdue, 1);
+  assert.equal(new Set(line.todos.map((row) => row.key)).size, 4);
+});
+
+test("to read: links filed under any of the user's topics and not yet looked at are on the page, with the topic's name", () => {
   const clip = (id: string, topicId: string | undefined, seen = false) => ({ id, url: `https://example.com/${id}`, title: `Clip ${id}`, titleSource: "page", platform: "web", type: "article", site: "example.com", state: seen ? "seen" : "unread", savedAt: iso(8), fetch: "done", ...(topicId ? { topicId } : {}) });
   const day = state({ modules: { link: { places: [], clips: [clip("a", "t1"), clip("b", "t2"), clip("c", "t1", true), clip("d", undefined), clip("e", "t1"), clip("f", "t1")], topics: [{ id: "t1", name: "Algorithms", area: "learn" }, { id: "t2", name: "Travel", area: "life" }] } } });
   const line = todayLine(todayModel(day, at(10)));
-  assert.deepEqual(line.within.map((row) => (row.kind === "link" ? `${row.clip.id} ${row.topic}` : "")), ["a Algorithms", "b Travel"], "two at most, newest first; no area is special; not unfiled, not seen");
+  assert.deepEqual(line.links.map((row) => (row.kind === "link" ? `${row.clip.id} ${row.topic}` : "")), ["a Algorithms", "b Travel"], "two at most, newest first; no area is special; not unfiled, not seen");
 });
 
 test("what today's result in sections says to start with sits at the top; any automation set to sections, the newest, not yesterday's", () => {

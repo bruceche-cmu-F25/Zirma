@@ -30,7 +30,8 @@ button:disabled { cursor: default; opacity: .5; }
 p, h2, h3, ul, ol { margin: 0; padding: 0; }
 ul, ol { list-style: none; }
 svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-/* Zirma's mark has 32 edges where another icon has a handful: drawn finer, wherever it is, so its inner cube stays open. */
+/* Zirma's mark is a diamond inside a diamond, their corners joined: drawn finer than the other icons, wherever it is,
+   so the small one inside stays open at 12px. */
 svg[data-icon="zirma"]:not(.figure) { stroke-width: 1.15; }
 /* Other companies' marks (brand/Logo.tsx): filled drawings, not line icons. One-colour marks take the text colour. */
 .logo { flex: none; display: inline-grid; place-items: center; width: 18px; height: 18px; }
@@ -1378,6 +1379,8 @@ html.desktop .dev-browser-bar { -webkit-app-region: no-drag; }
 .sidebar[data-visible] .archive-message { grid-column: 1 / -1; }
 .sidebar[data-visible] .archive-undo { justify-self: start; }
 .sidebar:not([data-visible]) .archive-notice { position: fixed; left: 12px; bottom: 12px; z-index: 34; }
+/* The user is working in that corner (ArchiveNotice.tsx): it goes to the upper one, under the top bar. */
+.sidebar:not([data-visible]) .archive-notice[data-at="top"] { top: calc(var(--top-h, 0px) + 8px + env(safe-area-inset-top, 0px)); bottom: auto; }
 .archive-message { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .archive-undo { padding: 5px 7px; border-radius: 6px; font-weight: 600; }
 .archive-undo:focus-visible { background: var(--wash); }

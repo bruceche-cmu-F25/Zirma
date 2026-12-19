@@ -12,7 +12,11 @@
 /* While Zirma's card, or what the bar found, is up over the foot of the page, the line goes to the top of the page. */
 .page:has(.ask-over) .tell-anchor { order: -1; }
 .page:has(.ask-over) .tell { top: 10px; bottom: auto; }
+/* The user is working at the foot of the page (Tell.tsx, inUse.ts): the line is said under the page's top edge. */
+.page:not(:has(.ask-over)) > .tell-anchor[data-at="top"] .tell { top: calc(-1 * var(--tell-rise)); bottom: auto; animation-name: tell-in-top; }
+.page:has(.ask-over) .tell { animation-name: tell-in-top; }
 @keyframes tell-in { from { opacity: 0; transform: translate(-50%, 4px); } }
+@keyframes tell-in-top { from { opacity: 0; transform: translate(-50%, -4px); } }
 @media (prefers-reduced-motion: reduce) { .tell { animation: none; } }
 
 /* A page's contents that could not be read, said where they would be (shell/ReadFailed.tsx): quiet text and Retry. */

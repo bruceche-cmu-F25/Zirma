@@ -6,10 +6,12 @@
  *   waiting  the first few things that wait on the user; the rest come up on the page when asked
  *   rows     today on one line of time: events, and todos due at an hour
  *   loose    todos for today with no hour
+ *   overdue  the first few todos whose day has gone by (`late` counts them all)
  *   mail     how many letters came today, and the unread ones a person wrote (codes and sign-in notices are counted apart)
  *   doing    what Zirma is running now, and the automation that fires next
  *   done     what finished and has not been looked at
- * `todayLine` lays these out as the page draws them: one line of rows in order of time.
+ * `todayLine` lays these out as the page draws them: rows of one shape, in the page's groups (3.1d): what waits,
+ * today by the hour, todos with no hour, letters, links, tomorrow.
  */
 import type { CalendarEvent } from "@zirma/module-calendar/types";
 import type { Clip } from "@zirma/module-links/types";
@@ -75,6 +77,8 @@ export interface TodayModel {
   rows: TodayRow[];
   loose: Array<{ todo: Todo; k: string | null }>;
   late: number;
+  /** The first few of them, the one whose day went by last first, with how many days ago that was. */
+  overdue: Array<{ todo: Todo; k: string | null; days: number }>;
   /** Evening, and nothing with an hour is left today: the page turns to tomorrow, and today folds into a line. */
   turned: boolean;
   /** Tomorrow, drawn the same way. */
@@ -99,7 +103,9 @@ export interface TodayModel {
 }
 
 const GOING = new Set(["queued", "running", "cancelling"]);
-const TOP = 3, MAIL_ROWS = 4, DONE_ROWS = 6, STUDY_ROWS = 2;
+const TOP = 3, MAIL_ROWS = 4, DONE_ROWS = 6, STUDY_ROWS = 2, OVERDUE_ROWS = 3;
+/** Whole days from one date to a later one. */
+const daysBetween = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000);
 
 /** A letter no person wrote and nobody answers: a one-time code, a sign-in or security notice, a no-reply sender.
  * Plain rules on the sender and the first words, so it is a fact about the letter, not a judgement of its worth. */
@@ -154,6 +160,7 @@ export function todayModel(state: StateResponse, now: number = Date.now(), keep:
   };
   const today = dayOf(date), ahead = dayOf(addDays(date, 1));
   const { events, current } = today;
+  const overdue = open.filter((todo) => !!todo.due && todo.due < date && !isFor(todo, date)).sort((a, b) => b.due!.localeCompare(a.due!));
   const { rows } = today.day;
   const next = events.find((event) => event.startMs > now);
   const tomorrow = current || next ? undefined : ahead.events[0];
@@ -218,7 +225,8 @@ export function todayModel(state: StateResponse, now: number = Date.now(), keep:
     allDay: today.day.allDay,
     rows,
     loose: today.day.loose,
-    late: open.filter((todo) => !!todo.due && todo.due < date && !isFor(todo, date)).length,
+    late: overdue.length,
+    overdue: overdue.slice(0, OVERDUE_ROWS).map((todo) => ({ todo, k: areaK(todo.area), days: daysBetween(todo.due!, date) })),
     turned, ahead: ahead.day, passed: events.length,
     unfinished: [...rows.flatMap((row) => (row.kind === "todo" ? [{ todo: row.todo, k: row.k, at: row.at }] : [])), ...today.day.loose],
     waiting: { count: waiting.length, top: distinct.slice(0, TOP) },
@@ -246,31 +254,39 @@ export function todayFocus(model: TodayModel): TodayFocus {
   return event ? { kind: "event", event, imminent } : { kind: "summary" };
 }
 
-/** One row of the day's line. Whatever it is, it is drawn the same way: when · what kind · what it is · the way in. */
+/** One row of the page. Whatever it is, it is drawn the same way: when · what kind · what it is · the way in. */
 export type LineRow =
   | { key: string; kind: "wait"; item: InboxItem }
   /** `at` absent: it covers the whole day. `through`: and goes on past that day, to this date. */
   | { key: string; kind: "event"; event: CalendarEvent; at?: string; until?: string; through?: string; past: boolean; now: boolean }
   /** `late`: due at an hour that has gone by, and still open. `guess`: it has no hour, and this one is free
    * (`after`: right after this event); nothing is written until the user says so. `block`: the user's calendar
-   * already holds an hour for it, an event of the same name, and the two are one row. */
-  | { key: string; kind: "todo"; todo: Todo; k: string | null; at?: string; late: boolean; guess?: string; after?: string; block?: CalendarEvent }
+   * already holds an hour for it, an event of the same name, and the two are one row. `overdue`: its day went by
+   * this many days ago. */
+  | { key: string; kind: "todo"; todo: Todo; k: string | null; at?: string; late: boolean; guess?: string; after?: string; block?: CalendarEvent; overdue?: number }
   | { key: string; kind: "mail"; message: MailMessage }
   | { key: string; kind: "link"; clip: Clip; topic: string; k: string | null };
 
-/** The day in order (docs/design/today-and-inbox.md, 3.1b): one list, three marks on it (now, sometime today,
- * tomorrow), and no section for where a thing comes from. */
+/** The page's rows by group (docs/design/today-and-inbox.md, 3.1d): what waits on the user; today by the hour; todos
+ * with no hour; letters; links; tomorrow. A group with nothing in it is not drawn. */
 export interface TodayLine {
   /** Today's events that are over: folded into one line. Once the evening has turned to tomorrow, that includes
    * what covered the whole of today and ends with it. */
   past: LineRow[];
-  /** At "now": the first few things waiting on the user (`moreWaiting` more come up on the page when asked)… */
+  /** The first few things waiting on the user (`moreWaiting` more come up on the page when asked). */
   wait: LineRow[];
   moreWaiting: number;
-  /** …then what is on or still to come today, a todo past its hour included. */
+  /** Today by the hour: what covers the whole day, then what is on or still to come, a todo due at an hour
+   * included (one past its hour too). Only hours that are real: an hour that is merely free is not on it. */
   ahead: LineRow[];
-  /** Today, at no hour: todos, unread letters marked important, and links saved for study. */
-  within: LineRow[];
+  /** Today's todos with no hour, the first few of them with a free half hour offered (`guess`), then the first few
+   * overdue ones (`moreOverdue` beyond them). */
+  todos: LineRow[];
+  moreOverdue: number;
+  /** Unread letters marked important, written by a person. */
+  mail: LineRow[];
+  /** Links saved under a topic and not looked at yet. */
+  links: LineRow[];
   /** Tomorrow: all of it once the evening has turned to it, else its first few (`moreTomorrow` beyond them).
    * Something that runs over both days is said once: under today by day, under tomorrow once today is over. */
   tomorrow: LineRow[];
@@ -325,9 +341,10 @@ export function todayLine(model: TodayModel): TodayLine {
     }
     return row;
   });
-  const hasHour = (row: LineRow) => row.kind === "todo" && !!(row.at ?? row.guess);
+  // A todo whose hour is an event's is on the day at that hour; the rest, offered an hour or not, stay with the todos.
+  const hasHour = (row: LineRow) => row.kind === "todo" && !!row.at;
   const timed = [...today.timed.filter((row) => !over(row) && !blocked.has(row)), ...placed.filter(hasHour)]
-    .map((row, index) => ({ row, index, minute: row.kind === "todo" && row.guess ? toMinute(row.guess) : minuteOfRow(row) }))
+    .map((row, index) => ({ row, index, minute: minuteOfRow(row) }))
     .sort((a, b) => a.minute - b.minute || a.index - b.index).map(({ row }) => row);
   const tomorrow = [...next.allDay.filter((row) => !wholeDay.some((other) => same(row, other))), ...next.timed, ...next.loose];
   const shown = model.turned ? tomorrow : tomorrow.slice(0, LINE_TOMORROW);
@@ -336,11 +353,13 @@ export function todayLine(model: TodayModel): TodayLine {
     wait: model.waiting.top.map((item): LineRow => ({ key: `w:${item.id}`, kind: "wait", item })),
     moreWaiting: model.waiting.count - model.waiting.top.length,
     ahead: [...wholeDay, ...timed],
-    within: [
+    todos: [
       ...placed.filter((row) => !hasHour(row)),
-      ...model.mail.rows.filter((message) => message.important).slice(0, LINE_MAIL).map((message): LineRow => ({ key: `m:${message.account}|${message.id}`, kind: "mail", message })),
-      ...model.study.map(({ clip, topic, k }): LineRow => ({ key: `l:${clip.id}`, kind: "link", clip, topic, k })),
+      ...model.overdue.map(({ todo, k, days }): LineRow => ({ key: `o:${todo.id}`, kind: "todo", todo, k, late: false, overdue: days })),
     ],
+    moreOverdue: model.late - model.overdue.length,
+    mail: model.mail.rows.filter((message) => message.important).slice(0, LINE_MAIL).map((message): LineRow => ({ key: `m:${message.account}|${message.id}`, kind: "mail", message })),
+    links: model.study.map(({ clip, topic, k }): LineRow => ({ key: `l:${clip.id}`, kind: "link", clip, topic, k })),
     tomorrow: shown,
     moreTomorrow: tomorrow.length - shown.length,
   };

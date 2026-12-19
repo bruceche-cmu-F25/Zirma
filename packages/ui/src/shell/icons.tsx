@@ -16,10 +16,12 @@ const PATHS = {
   ringDone: "M10 15.5a5.5 5.5 0 1 0 0-11 5.5 5.5 0 0 0 0 11zM7.6 10.2l1.7 1.7 3.2-3.5",
   todo: "M10 17a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM7 10.2l2 2 4-4.4",
   inbox: "M3.5 11.5 5.5 5h9l2 6.5V15.5h-13zM3.5 11.5H8l1 2h2l1-2h4.5",
-  // Zirma's mark where it stands still and small (a page's talks, a material's button, the margin, a tidy): a
-  // four-pointed star with rounded points, soft rather than sharp, one shape that reads at 14px. The live figure
-  // (entity/tesseract.js) is drawn on its own.
-  zirma: "M9.5 3.4Q10 2.3 10.5 3.4Q11.6 8.4 16.6 9.5Q17.7 10 16.6 10.5Q11.6 11.6 10.5 16.6Q10 17.7 9.5 16.6Q8.4 11.6 3.4 10.5Q2.3 10 3.4 9.5Q8.4 8.4 9.5 3.4Z",
+  // Zirma's mark where it stands still and small (a page's talks, a material's button, the margin, a tidy): the
+  // figure as it turns while working (entity/tesseract.js, turn2), about 36° in, when its outline is a diamond
+  // leaning up to the right. The outer diamond, the inner cube pressed into a small one, and the four edges joining
+  // their corners (the user chose this drawing over the four-pointed star, 2026-12-18). Straight lines only.
+  // The live figure is drawn on its own.
+  zirma: "M3.9 9.5 12 2.1 16.1 7.9 10.4 18ZM7.6 9.4 11.2 6.1 13.1 8.7 10.5 13.2ZM3.9 9.5 7.6 9.4M12 2.1 11.2 6.1M16.1 7.9 13.1 8.7M10.4 18 10.5 13.2",
   chat: "M4 5.5h12v8H9l-3.5 3v-3H4z",
   // Whether Zirma may read a web page on a goal's desk (workbench.md §16.17 5): an eye open, and one shut (its lid and
   // lashes).

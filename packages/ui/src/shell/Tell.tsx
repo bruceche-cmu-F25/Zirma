@@ -1,12 +1,14 @@
 /** The one line at the foot of the window (docs/design/errors.md §4.2): what was just done, with Undo or Look ("Moved
  * to Pour-over"), or a request of yours that did not work ("Not connected", "Didn't work: it's gone"), with Retry when
  * trying again could help and does no harm. One at a time, the newest in place of the last; it goes after 6 s (8 s for
- * a failure), not while the pointer is on it.
+ * a failure), not while the pointer is on it. It never comes up where the user is working (inUse.ts): with the pointer
+ * or the caret at the foot of the page it is said at the top instead; and a press on its words takes it away.
  *
  * `useTell()` is how a page or a hook says one; `<TellLine />` is where it shows, just above the bar under the page. */
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { failureText } from "../failure.ts";
 import { t } from "../i18n/index.ts";
+import { inUse } from "./inUse.ts";
 import "./tell.css";
 
 /** Something said: a few words, and what can be done about it from the line. */
@@ -66,18 +68,38 @@ export function useAct(): <A extends unknown[]>(work: (...args: A) => Promise<un
 }
 
 /** Where the line shows: a place with no height of its own, just above the bar under the page, so the line sits on the
- * bar whatever its height and never moves the page. */
+ * bar whatever its height and never moves the page. When the user is working there, it is said under the page's top
+ * edge instead: `rise` is how far up that is from the anchor. */
 export function TellLine() {
   const context = useContext(TellContext);
   const told = context?.told;
+  const anchor = useRef<HTMLDivElement>(null);
+  const line = useRef<HTMLDivElement>(null);
+  /** The line that went to the top, and how far up. */
+  const [raised, setRaised] = useState<{ at: number; rise: number } | null>(null);
+  const at = told?.at;
+  // Before it is first drawn: where it would lie at the foot, and whether the user is working there.
+  useLayoutEffect(() => {
+    const box = line.current?.getBoundingClientRect();
+    const foot = anchor.current?.getBoundingClientRect();
+    const body = anchor.current?.parentElement?.querySelector(":scope > .page-body")?.getBoundingClientRect();
+    // A style already put it at the top (Zirma's card is up over the foot, a phone's keyboard is up): it stays there.
+    if (at === undefined || !box || !foot || !body || box.bottom < (body.top + body.bottom) / 2) return;
+    const top = body.top + TOP_GAP;
+    if (inUse(box) && !inUse({ left: box.left, right: box.right, top, bottom: top + box.height })) setRaised({ at, rise: foot.top - top });
+  }, [at]);
+  const rise = told && raised?.at === told.at ? raised.rise : null;
   /** The line goes first, then what its button does (which may say something new). */
   const press = (act: () => void) => { context?.clear(); act(); };
   return (
-    <div className="tell-anchor">
+    <div className="tell-anchor" ref={anchor} data-at={rise === null ? undefined : "top"} style={rise === null ? undefined : { "--tell-rise": `${rise}px` } as CSSProperties}>
       {told && (
-        <div key={told.at} className="tell" role={told.kind === "failed" ? "alert" : "status"} data-kind={told.kind}
+        <div key={told.at} ref={line} className="tell" role={told.kind === "failed" ? "alert" : "status"} data-kind={told.kind}
           onPointerEnter={() => context.hold(true)} onPointerLeave={() => context.hold(false)}>
-          <span title={told.detail}>{told.text}</span>
+          {/* A press on the words takes the line away: it is read, or it is in the way. */}
+          {/* biome-ignore lint/a11y/noStaticElementInteractions: the keyboard needs nothing here: the line goes by itself */}
+          {/* biome-ignore lint/a11y/useKeyWithClickEvents: as above */}
+          <span title={told.detail} onClick={() => context.clear()}>{told.text}</span>
           {told.look && <button type="button" onClick={() => press(told.look!)}>{t("tell.look")}</button>}
           {told.undo && <button type="button" onClick={() => press(told.undo!)}>{t("tell.undo")}</button>}
           {told.retry && <button type="button" onClick={() => press(told.retry!)}>{t("fail.retry")}</button>}
@@ -86,3 +108,5 @@ export function TellLine() {
     </div>
   );
 }
+/** The room between the page's top edge and the line said there. */
+const TOP_GAP = 10;
