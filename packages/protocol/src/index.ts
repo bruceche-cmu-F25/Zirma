@@ -183,6 +183,9 @@ export interface Conversation {
   firstGoal?: string | null;
   /** Latest ordinary reply still to be read, shared across the user's devices. */
   unreadReplyId?: string | null;
+  /** Where the newest turn stands (a version set aside left out): the status dot shows `failed` in red. Null before
+   * the first turn; absent from a home node older than this field. */
+  lastState?: RunState | null;
   /** An automation's transcript without a user turn. Readable through its result or history. */
   automationOnly?: boolean;
   /** The project it works in (a development session); null for an everyday conversation. Fixed at creation. */

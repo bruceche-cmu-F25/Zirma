@@ -66,6 +66,20 @@ test("ordinary replies stay unread until that reply is viewed; archive clears th
   w.close();
 });
 
+test("a conversation says where its newest turn stands, so a failed one can show red", () => {
+  const w = world();
+  const run = submitRun(w, { requestId: "one", goal: "What time is it?", profile: "assistant" }).run;
+  assert.equal(getConversation(w, run.conversationId).lastState, "queued");
+  claimNextRun(w, "home");
+  finishRun(w, run.id, "home", { status: "completed", reply: "Noon." });
+  assert.equal(getConversation(w, run.conversationId).lastState, "completed");
+  const again = submitRun(w, { requestId: "two", conversationId: run.conversationId, goal: "And now?", profile: "assistant" }).run;
+  claimNextRun(w, "home");
+  finishRun(w, again.id, "home", { status: "failed", error: "The model is down" });
+  assert.equal(listConversations(w)[0].lastState, "failed");
+  w.close();
+});
+
 test("upgrading leaves old chats read and a new unread project reply survives a restart", (t) => {
   const dir = mkdtempSync(join(tmpdir(), "alfred-unread-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
