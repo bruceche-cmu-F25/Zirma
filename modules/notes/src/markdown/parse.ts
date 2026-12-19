@@ -10,7 +10,8 @@ import { frontmatter } from "micromark-extension-frontmatter";
 import { gfm } from "micromark-extension-gfm";
 import { math } from "micromark-extension-math";
 import type { List, ListItem, Nodes, Paragraph, PhrasingContent, RootContent, Table } from "mdast";
-import { normalizeInline, type Align, type Block, type Inline, type ListKind, type Mark } from "./model.ts";
+import { highlightFromMarkdown, highlightSyntax, type HighlightNode } from "./highlight.ts";
+import { isTextColor, normalizeInline, type Align, type Block, type Inline, type ListKind, type Mark, type TextColor } from "./model.ts";
 import { splitWikiLink, wikiLinkFromMarkdown, wikiLinkSyntax, type WikiLinkNode } from "./wikilink.ts";
 
 /** A block as read: what it is, and where its text starts and ends in the body. */
@@ -40,8 +41,8 @@ export interface ParsedPage {
 }
 
 const OPTIONS = {
-  extensions: [frontmatter(["yaml"]), gfm(), math(), wikiLinkSyntax],
-  mdastExtensions: [frontmatterFromMarkdown(["yaml"]), gfmFromMarkdown(), mathFromMarkdown(), wikiLinkFromMarkdown],
+  extensions: [frontmatter(["yaml"]), gfm(), math(), wikiLinkSyntax, highlightSyntax],
+  mdastExtensions: [frontmatterFromMarkdown(["yaml"]), gfmFromMarkdown(), mathFromMarkdown(), wikiLinkFromMarkdown, highlightFromMarkdown],
 };
 
 const startOf = (node: { position?: { start: { offset?: number } } }) => node.position!.start.offset!;
@@ -50,8 +51,15 @@ const endOf = (node: { position?: { end: { offset?: number } } }) => node.positi
 /** `%%comment%%` inside words: Obsidian's, not CommonMark's, so it is one piece kept as written. */
 const COMMENT = /%%[\s\S]*?%%/g;
 
-function textRuns(value: string, source: string, marks: Mark[], href?: string): Inline[] {
-  const run = (text: string): Inline => ({ t: "text", text, ...(marks.length ? { marks: [...marks] } : {}), ...(href !== undefined ? { href } : {}) });
+/** Where words are, what is on them: marks, the link they are part of, their colour. */
+interface Around { marks: Mark[]; href?: string; color?: TextColor }
+
+/** Coloured words, as the editor writes them and nothing else: `<span style="color:red">` (notes-links-chats.md §3). */
+const COLOR_OPEN = /^<span style="color:([a-z]+)">$/;
+const COLOR_CLOSE = "</span>";
+
+function textRuns(value: string, source: string, { marks, href, color }: Around): Inline[] {
+  const run = (text: string): Inline => ({ t: "text", text, ...(marks.length ? { marks: [...marks] } : {}), ...(color ? { color } : {}), ...(href !== undefined ? { href } : {}) });
   // Only where the words are written as they read: with escapes in them, offsets in the two would differ.
   if (value !== source || !value.includes("%%")) return [run(value)];
   const out: Inline[] = [];
@@ -65,25 +73,50 @@ function textRuns(value: string, source: string, marks: Mark[], href?: string): 
   return out;
 }
 
-function inlineOf(nodes: readonly (PhrasingContent | WikiLinkNode)[], body: string, marks: Mark[] = [], href?: string): Inline[] {
+type InlineNode = PhrasingContent | WikiLinkNode | HighlightNode;
+
+/** The `</span>` that closes a colour opened at `open`, among the same words; none if another span opens first. */
+function colorEnd(nodes: readonly InlineNode[], open: number, body: string): number {
+  for (let i = open + 1; i < nodes.length; i++) {
+    if (nodes[i].type !== "html") continue;
+    const raw = body.slice(startOf(nodes[i]), endOf(nodes[i]));
+    if (raw === COLOR_CLOSE) return i;
+    if (/^<span\b/i.test(raw)) return -1;
+  }
+  return -1;
+}
+
+function inlineOf(nodes: readonly InlineNode[], body: string, around: Around = { marks: [] }): Inline[] {
   const out: Inline[] = [];
-  for (const node of nodes) {
+  const { marks, href } = around;
+  for (let i = 0; i < nodes.length; i++) {
+    const node = nodes[i];
     const raw = body.slice(startOf(node), endOf(node));
     switch (node.type) {
-      case "text": out.push(...textRuns(node.value, raw, marks, href)); break;
-      case "strong": out.push(...inlineOf(node.children, body, [...marks, "strong"], href)); break;
-      case "emphasis": out.push(...inlineOf(node.children, body, [...marks, "em"], href)); break;
-      case "delete": out.push(...inlineOf(node.children, body, [...marks, "strike"], href)); break;
+      case "text": out.push(...textRuns(node.value, raw, around)); break;
+      case "strong": out.push(...inlineOf(node.children, body, { ...around, marks: [...marks, "strong"] })); break;
+      case "emphasis": out.push(...inlineOf(node.children, body, { ...around, marks: [...marks, "em"] })); break;
+      case "delete": out.push(...inlineOf(node.children, body, { ...around, marks: [...marks, "strike"] })); break;
+      case "highlight": out.push(...inlineOf(node.children as PhrasingContent[], body, { ...around, marks: [...marks, "highlight"] })); break;
       case "inlineCode": out.push({ t: "text", text: node.value, marks: [...marks, "code"], ...(href !== undefined ? { href } : {}) }); break;
       case "link":
         // A plain `[words](url)` is words with a link on them; a bare address, `<url>` or a link with a title is
         // kept as written, so it is not rewritten into another form.
-        if (href === undefined && raw.startsWith("[") && raw.endsWith(")") && !node.title) out.push(...inlineOf(node.children, body, marks, node.url));
+        if (href === undefined && raw.startsWith("[") && raw.endsWith(")") && !node.title) out.push(...inlineOf(node.children, body, { ...around, href: node.url }));
         else out.push({ t: "atom", raw });
         break;
       case "wikiLink": {
         const { target, alias } = splitWikiLink(node.value);
         out.push({ t: "wiki", target, ...(alias !== undefined ? { alias } : {}), ...(node.embed ? { embed: true } : {}), raw });
+        break;
+      }
+      case "html": {
+        // A colour is two pieces of HTML with the words between them; any other HTML is kept as written.
+        const name = COLOR_OPEN.exec(raw)?.[1];
+        const end = name && isTextColor(name) && !around.color ? colorEnd(nodes, i, body) : -1;
+        if (end === -1) { out.push({ t: "atom", raw }); break; }
+        out.push(...inlineOf(nodes.slice(i + 1, end), body, { ...around, color: name as TextColor }));
+        i = end;
         break;
       }
       default: out.push({ t: "atom", raw }); break;

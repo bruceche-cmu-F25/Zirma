@@ -18,10 +18,10 @@ function rows(): Array<{ group: Key; rows: Array<[string, Key]> }> {
     ] },
     { group: "notes.help.words", rows: [
       [`[[${page}]]`, "notes.help.link"], [`[[${page}|${name}]]`, "notes.help.alias"], [`![[${picture}]]`, "notes.help.embed"],
-      [`**${t("notes.help.exBold")}**`, "notes.help.bold"], [`\`${t("notes.help.exCode")}\``, "notes.help.inlineCode"],
+      [`**${t("notes.help.exBold")}**`, "notes.help.bold"], [`==${t("notes.help.exHighlight")}==`, "notes.help.highlight"], [`\`${t("notes.help.exCode")}\``, "notes.help.inlineCode"],
     ] },
     { group: "notes.help.keys", rows: [
-      [`${MOD}B`, "notes.help.bold"], [`${MOD}I`, "notes.help.italic"], [`${MOD}E`, "notes.help.inlineCode"], [`${MOD}⇧X`, "notes.help.strike"],
+      [`${MOD}B`, "notes.help.bold"], [`${MOD}I`, "notes.help.italic"], [`${MOD}E`, "notes.help.inlineCode"], [`${MOD}⇧X`, "notes.help.strike"], [`${MOD}⇧H`, "notes.help.highlight"],
       ["Tab", "notes.help.indent"], ["⇧Tab", "notes.help.outdent"], [`${MOD}Z`, "notes.help.undo"],
     ] },
     { group: "notes.help.paste", rows: [

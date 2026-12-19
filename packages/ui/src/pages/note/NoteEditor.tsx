@@ -199,6 +199,7 @@ const keys = keymap({
   "Mod-i": toggleMark(schema.marks.em),
   "Mod-e": toggleMark(schema.marks.code),
   "Mod-Shift-x": toggleMark(schema.marks.strike),
+  "Mod-Shift-h": toggleMark(schema.marks.highlight),
   "Mod-z": undo,
   "Shift-Mod-z": redo,
   "Mod-y": redo,

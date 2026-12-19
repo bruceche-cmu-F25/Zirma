@@ -3,12 +3,18 @@
  * into the file: a block is known by where it was read from. */
 import { linkPage } from "./wikilink.ts";
 
-export const MARKS = ["strong", "em", "strike", "code"] as const;
+export const MARKS = ["strong", "em", "strike", "code", "highlight"] as const;
 export type Mark = (typeof MARKS)[number];
 
+/** The colours words can have (notes-links-chats.md §3): names, written into the file as they are, drawn in the app's
+ * own hues. A colour named otherwise in a file is not read as one. */
+export const TEXT_COLORS = ["gray", "red", "orange", "green", "blue", "purple"] as const;
+export type TextColor = (typeof TEXT_COLORS)[number];
+export const isTextColor = (name: string): name is TextColor => (TEXT_COLORS as readonly string[]).includes(name);
+
 export type Inline =
-  /** Words, with the marks on them and the link they are part of. */
-  | { t: "text"; text: string; marks?: Mark[]; href?: string }
+  /** Words, with the marks on them, their colour and the link they are part of. */
+  | { t: "text"; text: string; marks?: Mark[]; color?: TextColor; href?: string }
   /** `[[target]]`, `[[target|alias]]`, `![[embed]]`: one piece, written back as it was until it is changed. */
   | { t: "wiki"; target: string; alias?: string; embed?: boolean; raw: string }
   /** Something the editor does not draw (inline math, `%%comment%%`, an image, HTML, a hard break): kept as written. */
@@ -81,20 +87,23 @@ function sameMarks(a: readonly Mark[] = [], b: readonly Mark[] = []): boolean {
   return a.length === b.length && a.every((mark) => b.includes(mark));
 }
 
-/** Runs in their one written form: neighbours with the same marks joined, empty words dropped, marks in one order.
- * The editor joins neighbours the same way, so a block read and shown again compares equal to itself. */
+/** Runs in their one written form: neighbours with the same marks, colour and link joined, empty words dropped, marks
+ * in one order.
+ * The editor joins neighbours the same way, so a block read and shown again compares equal to itself. Code has no
+ * colour: the file could not say it. */
 export function normalizeInline(content: readonly Inline[]): Inline[] {
   const out: Inline[] = [];
   for (const run of content) {
     if (run.t !== "text") { out.push(run); continue; }
     if (!run.text) continue;
     const marks = run.marks?.length ? MARKS.filter((mark) => run.marks!.includes(mark)) : undefined;
+    const color = run.color && !marks?.includes("code") ? run.color : undefined;
     const last = out[out.length - 1];
-    if (last?.t === "text" && sameMarks(last.marks, marks) && last.href === run.href) {
+    if (last?.t === "text" && sameMarks(last.marks, marks) && last.color === color && last.href === run.href) {
       out[out.length - 1] = { ...last, text: last.text + run.text };
       continue;
     }
-    out.push({ t: "text", text: run.text, ...(marks ? { marks } : {}), ...(run.href !== undefined ? { href: run.href } : {}) });
+    out.push({ t: "text", text: run.text, ...(marks ? { marks } : {}), ...(color ? { color } : {}), ...(run.href !== undefined ? { href: run.href } : {}) });
   }
   return out;
 }
@@ -105,7 +114,7 @@ function sameInline(a: readonly Inline[], b: readonly Inline[]): boolean {
   return x.every((run, i) => {
     const other = y[i];
     if (run.t !== other.t) return false;
-    if (run.t === "text" && other.t === "text") return run.text === other.text && sameMarks(run.marks, other.marks) && run.href === other.href;
+    if (run.t === "text" && other.t === "text") return run.text === other.text && sameMarks(run.marks, other.marks) && run.color === other.color && run.href === other.href;
     if (run.t === "wiki" && other.t === "wiki") return run.raw === other.raw && run.target === other.target && run.alias === other.alias && !!run.embed === !!other.embed;
     return (run as { raw: string }).raw === (other as { raw: string }).raw;
   });
