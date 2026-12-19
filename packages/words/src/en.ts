@@ -395,7 +395,6 @@ export const en: Record<keyof typeof zh, string> = {
   "todo.laneEmpty": "Nothing here",
   "todo.events": "{n} {n|event|events}",
   "todo.free": "free {span}",
-  "todo.freeBefore": "{span} free on the calendar before then",
   "todo.from": "from {date}",
   "todo.from.zirma": "Added by {assistant}",
   "todo.from.calendar": "From the calendar · {name}",

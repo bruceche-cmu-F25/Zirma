@@ -26,7 +26,7 @@ export function ByDay({ open, suggested, all, today, now, areas, fresh, leaving,
         {!phone && <span className="todo-at">{at}{sub && <small>{sub}</small>}</span>}
         <Lead todo={todo} today={today} onError={onError} onLeave={onLeave} />
         <span className="todo-body">
-          <span className="todo-title"><Linked text={todo.title} /></span>
+          <span className="todo-title"><span className="todo-strike"><Linked text={todo.title} /></span></span>
           <Meta todo={todo} today={today} all={all} areas={areas} hour={phone ? at : null}>{phone && <Countdown todo={todo} now={now} />}</Meta>
           {todo.suggested && <KeepDrop todo={todo} onError={onError} />}
           <Slip todo={todo} today={today} onError={onError} />

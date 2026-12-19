@@ -120,7 +120,11 @@ function timed(event: CalendarEvent): TodayEvent {
   return { event, startMs, endMs, at: localTime(new Date(startMs)), until: localTime(new Date(endMs)) };
 }
 
-export function todayModel(state: StateResponse, now: number = Date.now()): TodayModel {
+const NONE: ReadonlySet<string> = new Set();
+
+/** `keep`: todos just ticked off on the page, by id. They stay on the day though done, for the moment the page takes
+ * to say so (Today.tsx LEAVE_MS). */
+export function todayModel(state: StateResponse, now: number = Date.now(), keep: ReadonlySet<string> = NONE): TodayModel {
   const calendar = snapshotOf(state, "calendar");
   const todos = snapshotOf(state, "todo");
   const mail = snapshotOf(state, "mail");
@@ -133,7 +137,7 @@ export function todayModel(state: StateResponse, now: number = Date.now()): Toda
   const mine = (calendar?.events ?? []).filter((event) => event.response !== "declined");
   const hasHour = (event: CalendarEvent, day: string) => !event.allDay && !!event.start && event.startDate === day;
   // Todos: Zirma's suggestions are not the user's yet, and one mirrored from the calendar is already there as its event.
-  const open = (todos?.todos ?? []).filter((todo) => !todo.done && !todo.suggested && !todo.archivedAt && todo.source?.kind !== "calendar");
+  const open = (todos?.todos ?? []).filter((todo) => (!todo.done || keep.has(todo.id)) && !todo.suggested && !todo.archivedAt && todo.source?.kind !== "calendar");
   const isFor = (todo: Todo, day: string) => todo.due === day || todo.plannedOn === day || (!!todo.startDate && !!todo.due && todo.startDate <= day && todo.due >= day);
   const here = localDate(now);
 

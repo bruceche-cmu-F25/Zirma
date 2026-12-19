@@ -674,10 +674,14 @@ for (const [locale, width] of [["zh", 1180], ["en", 760]]) {
       return now;
     };
     // The Home, then the Desk again: by the side's 「桌面」 where the side stands open, else (folded into a drawer that
-    // slides shut once the Home is shown) by the address it leads to, the page in use.
+    // slides shut as the Home is left) by the address it leads to, the page in use. The drawer takes 220ms to go,
+    // and its words pass over the page's on the way: nothing is measured until it is out of sight.
     await desk.toHome();
     if (width >= 1000) await page.locator(".gl-place[data-place=desk]").click();
-    else await page.goto(`${desk.base}/#p=goal.home&item=${thing}/p/${encodeURIComponent(long)}`);
+    else {
+      await page.goto(`${desk.base}/#p=goal.home&item=${thing}/p/${encodeURIComponent(long)}`);
+      await page.waitForFunction(() => getComputedStyle(document.querySelector(".notes[data-part=side] > .nt-side")).visibility === "hidden");
+    }
     const after = await back("after the Home");
     assert.equal(after.focused, true, "the cursor is in the page, to go on typing");
     assert.deepEqual(await untidy(page), TIDY);
