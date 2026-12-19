@@ -248,6 +248,7 @@ export function listSent(world: World, now: number = Date.now()): MailSent[] {
     const input = outbound.payload as SendInput;
     return {
       id: outbound.id, account: input.account, replyTo: input.replyTo?.id ?? null, to: input.to, subject: input.subject, body: input.body.slice(0, 1500),
+      ...(outbound.state === "failed" && input.replyTo ? { retry: input } : {}),
       state: outbound.state, error: outbound.error, at: outbound.updatedAt,
     };
   });

@@ -1,5 +1,6 @@
 /** Who is acting, carried across awaits to the synchronous domain write. */
 import { AsyncLocalStorage } from "node:async_hooks";
+import type { ProposalStep } from "./proposals.ts";
 import type { ACTORS } from "./schema.ts";
 
 export type Actor = (typeof ACTORS)[number];
@@ -9,6 +10,8 @@ export interface CoreContext {
   run?: { id: string; owner: string };
   /** Set while an accepted proposal's steps run: what they do happened on the user's yes to it. */
   proposalId?: string;
+  /** The exact steps passed to apply, in order, after the user left some out. */
+  proposalSteps?: readonly ProposalStep[];
 }
 
 const storage = new AsyncLocalStorage<CoreContext>();

@@ -3,7 +3,8 @@
  * image, a PDF or text; past 20 MB) is said so on its chip and never sent.
  */
 import { useMemo, useRef, useState, useSyncExternalStore, type ClipboardEvent, type DragEvent } from "react";
-import type { FileInfo } from "@zirma/protocol";
+import type { BroughtLink, FileInfo } from "@zirma/protocol";
+import { siteOf } from "../site.ts";
 import { ApiError } from "../api.ts";
 import { useClient } from "../client.tsx";
 import { intlLocale, t, type Key } from "../i18n/index.ts";
@@ -147,6 +148,23 @@ export function SentFiles({ files }: { files: FileInfo[] | undefined }) {
       </ul>
       {viewing && <ImageView file={viewing} onClose={() => setViewing(null)} />}
     </>
+  );
+}
+
+/** The saved links a message brought (「从链接里选」, notes-links-chats.md §6), under its words as its files are, drawn
+ * as they were in the input: each opens its page. */
+export function SentLinks({ links }: { links?: readonly BroughtLink[] }) {
+  if (!links?.length) return null;
+  return (
+    <ul className="sent-links" aria-label={t("bring.label")}>
+      {links.map((link) => (
+        <li key={link.url}>
+          <a className="pick-chip sent-link" href={link.url} target="_blank" rel="noreferrer noopener" title={link.url}>
+            <Icon name="globe" /><span>{link.title || siteOf(link.url) || link.url}</span>
+          </a>
+        </li>
+      ))}
+    </ul>
   );
 }
 

@@ -11,7 +11,8 @@ import { existsSync } from "node:fs";
 import { withCoreContext } from "./context.ts";
 import { getConversation, type ThinkingLevel } from "./conversations.ts";
 import { findProject, listProjects, type SessionMode } from "./projects.ts";
-import { commandAllowed, simpleCommand, normalizeCommand, sessionPermissions } from "./shell.ts";
+import { sessionPermissions } from "./shell.ts";
+import { createExternalGate, englishGateWords, realPath, type ExternalGate, type GateWords, type Situation } from "./gate.ts";
 import { appendEvent, onEvents, recordDomainEvent } from "./events.ts";
 import { listRunFiles, type FileInfo } from "./files.ts";
 import { newId } from "./ids.ts";
@@ -87,8 +88,6 @@ export interface Attachment {
   /** What the model is told about it beside its name ("PDF, 12 pages"). */
   note?: string;
 }
-/** A file a development session changed, as a receipt. */
-export interface FileChange { path: string; added: number; removed: number; created: boolean }
 export interface EngineRequest {
   /** A stable key for the conversation, for engines that keep a session per conversation. */
   thread: string;
@@ -117,8 +116,11 @@ export interface EngineRequest {
   /** What the model is doing before anything shows (RunDoing). A tool is named by `name`; the core gives its label.
    * Optional for engines. */
   onDoing?(doing: { kind: "waiting" } | { kind: "thinking" } | { kind: "tool"; name: string; label?: string }): void;
-  /** For tools the engine brings itself (MCP servers, reading a file): the core gates and records them. */
-  external: ExternalHooks;
+  /** For tools the engine brings itself (reading and changing files, commands, MCP tools and resources): every call
+   * that reads or changes anything is reported here before it runs and after, and the core decides and records it
+   * (gate.ts). An adapter that cannot report a capability this way does not offer it to the model: that is its part
+   * of the bargain, checked by the same admission tests for every adapter (docs/design/engine-seam.md §3.5). */
+  external: ExternalGate;
   /** The conversation's chosen model (`provider/model`) and thinking level; absent for the engine's default. */
   model?: string;
   thinking?: ThinkingLevel;
@@ -153,25 +155,6 @@ export interface TurnUsage {
 }
 /** A model an engine can run, for choosing one per conversation. */
 export interface EngineModel { id: string; provider: string; name: string; reasoning: boolean; supportsImages?: boolean; engineDefault?: boolean; contextWindow?: number }
-/** How an engine reports calls to its own tools, which Zirma did not define. */
-export interface ExternalHooks {
-  /** Checks the current session mode for a command or a file edit (`inProject` uses its resolved path).
-   * Other calls always ask. A command can also return `always` for its narrower prefix grant. */
-  allow(question: string, extra?: {
-    detail?: string;
-    inProject?: boolean;
-    command?: string;
-    /** Older engines mark project edits this way. */
-    always?: boolean;
-  }): Promise<"allow" | "deny" | "always">;
-  /** A file in the session's project changed: kept as a receipt. */
-  changed?(file: FileChange): void;
-  /** A step, shown like Zirma's own tool calls. A command's step ends with its exit code, how long it took and
-   * the end of what it printed. */
-  step(step: { id: string; tool: string; label: string; about?: string; status: "started" | "done" | "failed" | "declined"; exit?: number | null; ms?: number; output?: string }): void;
-  /** A call that may have changed something outside Zirma's world succeeded: kept as a receipt. */
-  receipt(call: { tool: string; label: string; about?: string }): void;
-}
 export interface EnginePort {
   /** Resolves with the engine's own account of what it did, or rejects. */
   submit(request: EngineRequest, signal: AbortSignal): Promise<{ reply: string }>;
@@ -200,6 +183,10 @@ export interface ExecuteOptions {
   onLive?: (update: LiveUpdate) => void;
   /** A run reached its end here (completed, failed, cancelled): for work that follows it, outside the run. */
   onFinished?: (run: Run) => void;
+  /** Folders any run may read without asking (Zirma's skills). The composition root knows where they are. */
+  readable?: readonly string[];
+  /** What the user is asked before one of the engine's own tools goes on, in their language. English without it. */
+  gateWords?: GateWords;
 }
 
 class Stop extends Error {
@@ -285,59 +272,51 @@ async function drive(world: World, run: Run, engine: EnginePort, options: Execut
     });
   };
   const toolContext: RunToolContext = { ask, note };
-  const external: ExternalHooks = {
-    allow: async (question, extra) => {
-      if (profile.unattended) return "deny";
-      const command = extra?.command;
-      const inProject = extra?.inProject ?? (extra?.always ? true : undefined);
-      if (command !== undefined || inProject !== undefined) {
-        if (!workspace) return "deny";
-        const allowSession = command !== undefined || inProject === true;
-        const currentDecision = () => {
-          const { mode, grants } = sessionPermissions(world, conversation.id);
-          if (!mode || mode === "plan") return "deny";
-          if (allowSession && mode === "edits") return "allow";
-          if (command !== undefined && commandAllowed(grants.map((grant) => grant.command), command)) return "allow";
-          return undefined;
-        };
-        const decision = currentDecision();
-        if (decision) return decision;
-        const answer = await ask({
-          kind: "permission", question, allowSession, detail: command ?? extra?.detail,
-          ...(command !== undefined ? { detailKind: "command" } : {}),
-          ...(command !== undefined && simpleCommand(command) ? { always: true, grant: normalizeCommand(command) } : {}),
-        }, currentDecision);
-        if (answer === "always") return "always";
-        return answer === "allow" || answer === "allow_session" ? "allow" : "deny";
-      }
-      const answer = await ask({ kind: "permission", question, detail: extra?.detail });
-      return answer === "allow" ? "allow" : "deny";
-    },
+  // The run's folders, resolved once; the session's mode and allowed commands are read at each call.
+  const root = workspace ? realPath(workspace.root) : null;
+  const others = (workspace?.others ?? []).map((other) => realPath(other.root)).filter((other) => other !== root);
+  const readable = (options.readable ?? []).map(realPath);
+  const files = options.attach ? listRunFiles(world, [run.id])[run.id] ?? [] : [];
+  const attachments = files.length ? options.attach!(files) : [];
+  const sent = attachments.flatMap((file) => (file.path ? [realPath(file.path)] : []));
+  const situation = (): Situation => {
+    const { mode, grants } = sessionPermissions(world, conversation.id);
+    return {
+      project: root ? { root, mode: mode ?? "plan", commands: grants.map((grant) => grant.command) } : null,
+      others, readable, files: sent, unattended: profile.unattended === true,
+    };
+  };
+  const gate = createExternalGate({
+    situation,
+    ask: (request, recheck) => ask({
+      kind: "permission", question: request.question, allowSession: request.allowSession,
+      ...(request.detail ? { detail: request.detail } : {}), ...(request.detailKind ? { detailKind: request.detailKind } : {}),
+      ...(request.grant ? { always: true, grant: request.grant } : {}),
+    }, recheck),
+    live: () => !controller.signal.aborted,
+    step: (step) => note("step", {
+      step: step.id, tool: step.tool, kind: step.kind, label: step.label, about: step.about?.slice(0, 200), status: step.status,
+      ...(step.exit !== undefined ? { exit: step.exit } : {}), ...(step.ms !== undefined ? { ms: step.ms } : {}),
+      ...(step.output ? { output: step.output.slice(-8000) } : {}),
+    }),
+    // Under the run's lease, like any change: a lapsed executor records nothing.
     changed: (file) => {
       withCoreContext(context, () => world.tx(() => recordDomainEvent(world, {
         kind: "file.changed", subject: `file:${file.path}`.slice(0, 160),
         payload: { path: file.path.slice(0, 500), added: file.added, removed: file.removed, created: file.created },
       })));
     },
-    step: (step) => note("step", {
-      step: step.id, tool: step.tool, label: step.label, about: step.about?.slice(0, 200), status: step.status,
-      ...(step.exit !== undefined ? { exit: step.exit } : {}), ...(step.ms !== undefined ? { ms: step.ms } : {}),
-      ...(step.output ? { output: step.output.slice(-8000) } : {}),
-    }),
     receipt: (call) => {
-      // Under the run's lease, like any change: a lapsed executor records nothing.
       withCoreContext(context, () => world.tx(() => recordDomainEvent(world, {
         kind: "external.called", subject: `tool:${call.tool}`.slice(0, 160), payload: { tool: call.tool, label: call.label, about: call.about?.slice(0, 200) },
       })));
     },
-  };
-
-  if (workspace) {
-    toolContext.command = async (question, command) => {
-      const answer = await external.allow(question, { command });
-      return answer === "deny" ? "deny" : "allow";
-    };
-  }
+    words: options.gateWords ?? englishGateWords,
+    locale: userLocale(world),
+    assistant: assistantNameOf(getSettings(world)),
+  });
+  // A background command (process_start) is decided like the engine's own commands.
+  if (workspace) toolContext.command = (question, command) => gate.command(question, command);
 
   // Bind every tool to this run explicitly, so its writes are fenced by the
   // run's lease even if an engine loses the async context, and record each call.
@@ -367,10 +346,8 @@ async function drive(world: World, run: Run, engine: EnginePort, options: Execut
   // The conversation's own choice, else the user's default model and thinking (settings).
   const preferred = getSettings(world);
   const model = conversation.model ?? preferred.model, thinking = conversation.thinking ?? preferred.thinking;
-  const files = options.attach ? listRunFiles(world, [run.id])[run.id] ?? [] : [];
   // An automation's firing starts from a fresh context, not from its conversation's earlier firings.
   const firing = firingContext(world, run);
-  const attachments = files.length ? options.attach!(files) : [];
   const request: EngineRequest = {
     ...(workspace ? { workspace } : {}),
     ...(attachments.length ? { attachments } : {}),
@@ -397,7 +374,7 @@ async function drive(world: World, run: Run, engine: EnginePort, options: Execut
       runId: run.id, conversationId: run.conversationId,
       doing: doing.kind === "tool" ? { kind: "tool", label: tools.find((tool) => tool.name === doing.name)?.label || doing.label || doing.name } : doing,
     }) : undefined,
-    external,
+    external: gate,
   };
   // The local Stop action wakes this executor as soon as its transaction commits.
   // The heartbeat still catches cancellation written by another connection.
@@ -414,6 +391,7 @@ async function drive(world: World, run: Run, engine: EnginePort, options: Execut
     controller.signal.throwIfAborted();
     // An engine that finished despite a cancel request reports what it actually did.
     const { reply } = await withCoreContext(context, () => engine.submit(request, controller.signal));
+    gate.settle();
     await finishSteering?.();
     return finishRun(world, run.id, options.owner, { status: "completed", reply });
   } catch (error) {
@@ -421,6 +399,7 @@ async function drive(world: World, run: Run, engine: EnginePort, options: Execut
     if (!stop) options.onEngineError?.(run, error);
     if (stop === "lease") return { ...run, state: "interrupted" };
     try {
+      gate.settle();
       await finishSteering?.();
       return finishRun(world, run.id, options.owner, stop === "cancel" ? { status: "cancelled" } : { status: "failed", error: errorCode(error) });
     } catch {

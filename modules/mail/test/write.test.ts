@@ -69,6 +69,16 @@ test("nothing is sent without the user's yes: no run can call mail_send, it can 
   ]);
 });
 
+test("the proposal detail includes the whole body up to the send limit", async () => {
+  const w = world();
+  await syncMail(w, { google: fakeGmail().google });
+  const body = "a".repeat(19_990) + "THE END.";
+  assert.match(await propose(w, { reply_to: "m1", body, cc: ["copy@example.com"] }), /^Proposed/);
+  const [step] = listOpenProposals(w)[0].steps;
+  assert.ok(step.detail?.includes("copy@example.com"));
+  assert.ok(step.detail?.endsWith(body));
+});
+
 test("a reply, accepted: sent once in its thread, threaded for every mail program, and told", async () => {
   const w = world();
   const { google, sent } = fakeGmail();
@@ -175,4 +185,17 @@ test("a send-only account can compose new mail without reading an inbox or start
   const before = syncCount();
   await syncMail(w, { google: fakeGmail().google });
   assert.equal(syncCount(), before + 1, "send access changed while the inbox stayed the same");
+});
+
+test("only a definite failure offers the full original reply for another send", async () => {
+  const w = world();
+  const { google } = fakeGmail({ answers: [{ status: 400 }, { status: 503 }, { status: 200 }] });
+  const input = { account: "me@example.com", to: ["team@example.com"], cc: ["peer@example.com"], subject: "Review",
+    body: "a".repeat(1600) + " end", replyTo: { id: "m1", threadId: "t1" } };
+  for (const requestId of ["refused", "uncertain", "sent"]) invokeOp(w, [mailModule], { op: "mail.send", requestId, input });
+  const page = () => (mailModule.snapshot!(w) as MailSnapshot).sent;
+  assert.ok(page().every((message) => !message.retry));
+  await deliverQueued(w, mailModule, { google }, signal);
+  assert.deepEqual(page().map((message) => [message.state, message.retry]), [["failed", input], ["unknown", undefined], ["done", undefined]]);
+  w.close();
 });

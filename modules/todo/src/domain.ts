@@ -3,7 +3,7 @@
  * not edit yet (colour, estimate, work plan…) survive an import untouched.
  */
 import { createHash } from "node:crypto";
-import { changedFields, dropParts, isArea, localDate, localTime, unknownArea, newId, recordDomainEvent, withDefaultActor, type World } from "@zirma/module-kit";
+import { changedFields, dropParts, isArea, lastChangesOf, localDate, localTime, unknownArea, newId, recordDomainEvent, withDefaultActor, type World } from "@zirma/module-kit";
 import { CALENDAR_MODES, calendarKey, isDayOff, MAX_OFF_WORD, MAX_OFF_WORDS, MAX_SKIP_CALENDARS, SAMPLE_OFF_WORDS, TODO_STATUSES, type CalendarMode, type Todo, type TodoRepeat, type TodoSettings, type TodoSource, type TodoStatus } from "./types.ts";
 
 export { CALENDAR_MODES, TODO_STATUSES, type CalendarMode, type Todo, type TodoRepeat, type TodoSettings, type TodoSource, type TodoStatus };
@@ -211,16 +211,24 @@ export const asTyped = (todo: Todo) => !!todo.said && todo.title === todo.said;
 /** How long after it was put down a todo as typed can be taken back without asking. */
 const TAKE_BACK_MS = 10 * 60_000;
 
+/** Nothing has happened to it since it was put down: the log's last word about it is that it was added. A change
+ * that leaves the title alone (another day, an hour, an area) is a change all the same. */
+const untouched = (world: World, todo: Todo) => lastChangesOf(world, [`todo:${todo.id}`]).get(`todo:${todo.id}`)?.kind === "todo.added";
+
 /** Takes back a todo that was put down as the user typed it, when the words turn out not to be something to do
- * (a question, a change to another todo): only one still as typed and put down a moment ago, so this never removes
- * a todo the user has had or has changed. Anything else is a deletion, and is asked about. */
+ * (a question, a change to another todo): only one still as typed, that nobody has changed in any way and that was
+ * put down a moment ago, so this never removes a todo the user has had or has changed. Looked at and removed in one
+ * step: a change made meanwhile keeps it. Anything else is a deletion, and is asked about. Whose todo it is (the one
+ * the acting run's message was put down as) is the caller's to check. */
 export function takeBackTodo(world: World, id: string, now = Date.now()): TodoResult<Todo> {
-  const found = resolveTodo(world, { id });
-  if (!("id" in found)) return found;
-  if (!asTyped(found) || found.done || now - Date.parse(found.createdAt) > TAKE_BACK_MS) {
-    return { error: `"${found.title}" is not a todo just put down as typed, so it cannot be taken back. Deleting a todo needs the user's yes (todo_delete).` };
-  }
-  return deleteTodo(world, { id });
+  return world.tx(() => {
+    const found = resolveTodo(world, { id });
+    if (!("id" in found)) return found;
+    if (!asTyped(found) || !untouched(world, found) || found.done || now - Date.parse(found.createdAt) > TAKE_BACK_MS) {
+      return { error: `"${found.title}" is not a todo just put down as typed, so it cannot be taken back. Deleting a todo needs the user's yes (todo_delete).` };
+    }
+    return deleteTodo(world, { id, revision: todoRevision(found) });
+  });
 }
 
 /** A to-do from a note, put on the list by the user (docs/research/notes-editor.md 3.5). The same one (by `ref`)

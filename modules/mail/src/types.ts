@@ -68,6 +68,8 @@ export interface MailSent {
   subject: string;
   /** The text, cut at 1500 characters. */
   body: string;
+  /** Only a definitely failed reply can be reopened. Its summary is never a draft. */
+  retry?: SendInput;
   /** `unknown`: Gmail gave no clear answer, and it is never sent again. */
   state: "queued" | "sending" | "done" | "failed" | "unknown";
   error: string | null;

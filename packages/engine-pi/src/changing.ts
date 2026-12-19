@@ -1,11 +1,11 @@
 /** What one of Pi's changing tools (edit, write) is about to do to a file: the diff the user approves, and the
- * lines it adds and removes for the receipt. Paths are resolved the way looking.ts does, symlinks included, so a
- * link inside the project to a file outside it counts as outside.
+ * lines it adds and removes for the receipt. Paths are resolved as the core resolves them (core gate.ts), symlinks
+ * included, so a link inside the project to a file outside it counts as outside.
  */
 import { existsSync, readFileSync } from "node:fs";
 import { relative, resolve } from "node:path";
 import { generateUnifiedPatch } from "@earendil-works/pi-coding-agent";
-import { inside, real } from "./looking.ts";
+import { insideOf as inside, realPath as real } from "@zirma/core";
 
 export const CHANGERS: Readonly<Record<string, string>> = { edit: "Edit file", write: "Write file" };
 

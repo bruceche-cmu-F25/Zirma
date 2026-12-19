@@ -19,7 +19,7 @@ import {
   completeMcpSignIn, listenForLoopbackSignIn, McpOAuthAuthorizationRequiredError, parseWwwAuthenticate, startMcpSignIn, waitForLoopbackSignIn,
   type OAuthChallenge,
 } from "@earendil-works/pi-mcp/oauth";
-import type { SecretStore } from "@zirma/core";
+import { readOnlyByHints, type SecretStore } from "@zirma/core";
 import type { McpCatalogItem, McpConnector, McpConnectorsResponse, McpSearchResult, McpSignIn, NewMcpConnector } from "@zirma/protocol";
 import { MCP_CATALOG } from "./mcp-catalog.ts";
 import { findMcpOnMac, MCP_REGISTRY, registryPlan, registryResult, registryScore, type McpPlan, type RegistryEntry } from "./mcp-find.ts";
@@ -148,7 +148,8 @@ export class McpConnectors {
       const tools = await client.listTools();
       return {
         state: "connected", tools: tools.length,
-        readOnly: tools.filter((tool) => tool.annotations?.readOnlyHint === true && tool.annotations?.destructiveHint !== true).length,
+        // The same rule the gate runs a tool by (core gate.ts), so Settings counts what will really run without asking.
+        readOnly: tools.filter((tool) => readOnlyByHints({ readOnly: tool.annotations?.readOnlyHint, destructive: tool.annotations?.destructiveHint })).length,
         search: searchToolsOf(name, tools),
       };
     } catch (error) {

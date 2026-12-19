@@ -13,6 +13,8 @@ export interface Events {
   unsend(change: CalendarPending): void;
   /** Where a proposed event was just put down: drawn there until the proposals come back with it. */
   retime(id: string, when: CalendarWhen): void;
+  /** Only offer a decision once every event in this proposal shows the persisted time. */
+  proposalFor(event: Shown): Proposal | undefined;
   forgetRetime(id: string): void;
 }
 
@@ -32,6 +34,11 @@ export function useEvents(snapshot: CalendarSnapshot | undefined, proposals: rea
 
   return {
     all,
+    proposalFor(event) {
+      const id = event.proposed?.id;
+      if (!id || all.some((other) => other.proposed?.id === id && retimed[other.id])) return undefined;
+      return proposals?.find((proposal) => proposal.id === id);
+    },
     sent: (change) => setSent((current) => [...current, change]),
     unsend: (change) => setSent((current) => current.filter((one) => one !== change)),
     retime: (id, when) => setRetimed((current) => ({ ...current, [id]: when })),

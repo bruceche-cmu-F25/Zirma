@@ -1,5 +1,6 @@
 /** What opens over the calendar, one at a time: an event's details, the event being typed, the question before a delete. */
 import { useState, type FormEvent } from "react";
+import type { Proposal } from "@zirma/protocol";
 import type { CalendarEvent, CalendarOp, CalendarPending } from "@zirma/module-calendar/types";
 import { useClient } from "../../client.tsx";
 import { Linked, OutLink } from "../../markdown/Linked.tsx";
@@ -8,19 +9,20 @@ import { calendarName } from "../../calendarName.ts";
 import { calendarRefusal } from "../../shell/calendarRefusal.ts";
 import { Select } from "../../shell/Select.tsx";
 import { addDays, key, clock, minutesIn, dayDiff, draftWhen, eventWhen, sameWhen, whenText, type Shown, type Draft, type Target } from "./model.ts";
+import { ProposalSteps } from "../../shell/ProposalSteps.tsx";
 import { useProblem } from "../../shell/Problem.tsx";
 
-export function EventCard({ event, onClose, onEdit, onDelete, onSay }: { event: Shown; onClose(): void; onEdit?: () => void; onDelete?: () => void; onSay?: () => void }) {
+export function EventCard({ event, proposal, onClose, onEdit, onDelete, onSay }: { event: Shown; proposal?: Proposal; onClose(): void; onEdit?: () => void; onDelete?: () => void; onSay?: () => void }) {
   const api = useClient();
   const when = whenText(event);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useProblem();
   /** Yes or no to Zirma's proposal, from where it would land. */
   const decide = (yes: boolean) => {
-    if (!event.proposed) return;
+    if (!proposal) return;
     setBusy(true);
     setError(null);
-    (yes ? api.accept(event.proposed.id) : api.decline(event.proposed.id)).then(onClose, (reason: Error) => { setError(reason); setBusy(false); });
+    (yes ? api.accept(proposal) : api.decline(proposal.id)).then(onClose, (reason: Error) => { setError(reason); setBusy(false); });
   };
   return (
     <div className="ev-edit ev-view" data-k={event.k} role="dialog" aria-modal="true" aria-label={event.title}>
@@ -45,13 +47,14 @@ export function EventCard({ event, onClose, onEdit, onDelete, onSay }: { event: 
         {event.link && <OutLink href={event.link}>{t("cal.open")}</OutLink>}
         {event.pending && <span className="quiet">{t("cal.pending")}</span>}
       </p>
-      {event.proposed && (
+      {proposal && (
         <>
           <p className="quiet">{t("cal.proposed")}</p>
+          <ProposalSteps steps={proposal.steps} />
           <div className="ev-foot">
             <span className={error ? "ev-error" : undefined} role={error ? "alert" : undefined}>{error}</span>
             <button type="button" className="ghost" disabled={busy} onClick={() => decide(false)}>{t("common.no")}</button>
-            <button type="button" disabled={busy} onClick={() => decide(true)}>{event.proposed.steps > 1 ? t("inbox.acceptN", { n: event.proposed.steps }) : t("inbox.accept")}</button>
+            <button type="button" disabled={busy} onClick={() => decide(true)}>{proposal.steps.length > 1 ? t("inbox.acceptN", { n: proposal.steps.length }) : t("inbox.accept")}</button>
           </div>
         </>
       )}

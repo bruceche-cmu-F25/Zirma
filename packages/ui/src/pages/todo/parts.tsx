@@ -132,7 +132,9 @@ export function KeepDrop({ todo, onError }: { todo: Item; onError: OnError }) {
 }
 
 /** The event Zirma proposes for a line typed under the page, on the row of its todo: when it is, what it runs into,
- * and one tap to put it in the calendar or not (docs/design/one-line.md 2.4). Nothing where no event waits. */
+ * and one tap to put it in the calendar or not (docs/design/one-line.md 2.4). A proposal that is more than that one
+ * event (several steps, or an event that repeats) lists every step it would do, as the home node words them, so the
+ * yes and the no are about exactly what is shown. Nothing where no event waits. */
 export function Slip({ todo, today, onError }: { todo: Item; today: string; onError: OnError }) {
   const slip = useSaid().slips.get(todo.id);
   const api = useClient();
@@ -143,16 +145,28 @@ export function Slip({ todo, today, onError }: { todo: Item; today: string; onEr
     onError(null);
     action().catch((problem: unknown) => onError(problem)).finally(() => setBusy(false));
   };
+  const { steps } = slip.proposal;
   return (
     <span className="todo-slip" data-notice-item={`p:${slip.proposal.id}`} onClick={(event) => event.stopPropagation()}>
-      <span className="todo-slip-what">
-        <Icon name="cal" />{slipWhen(slip.when, today)}
-        {slip.start === "guessed" && "start" in slip.when && <span className="todo-slip-clash">{t("todo.slip.guessed", { time: localTime(slip.when.start) })}</span>}
-        {slip.clash.length > 0 && <span className="todo-slip-clash">{t("todo.slip.clash", { names: slip.clash.map((name) => t("todo.slip.name", { name })).join(t("todo.slip.and")) })}</span>}
-      </span>
+      {slip.alone ? (
+        <span className="todo-slip-what">
+          <Icon name="cal" />{slipWhen(slip.when, today)}
+          {slip.start === "guessed" && "start" in slip.when && <span className="todo-slip-clash">{t("todo.slip.guessed", { time: localTime(slip.when.start) })}</span>}
+          {slip.clash.length > 0 && <span className="todo-slip-clash">{t("todo.slip.clash", { names: slip.clash.map((name) => t("todo.slip.name", { name })).join(t("todo.slip.and")) })}</span>}
+        </span>
+      ) : (
+        <ol className="todo-slip-all">
+          {/* biome-ignore lint/suspicious/noArrayIndexKey: a proposal's steps have no ids, and never change places */}
+          {steps.map((step, n) => <li key={n}>{step.preview}</li>)}
+        </ol>
+      )}
       <span className="keep-drop">
-        {!slip.proposal.stale && <button type="button" className="keep" disabled={busy} onClick={() => decide(() => api.accept(slip.proposal.id))} aria-label={t("todo.slip.addIt", { title: todo.title })}>{t("todo.slip.add")}</button>}
-        <button type="button" className="drop" disabled={busy} onClick={() => decide(() => api.decline(slip.proposal.id))} aria-label={t("todo.slip.noIt", { title: todo.title })}>{t("todo.slip.no")}</button>
+        {!slip.proposal.stale && (
+          <button type="button" className="keep" disabled={busy} onClick={() => decide(() => api.accept(slip.proposal.id))} aria-label={slip.alone ? t("todo.slip.addIt", { title: todo.title }) : undefined}>
+            {steps.length > 1 ? t("todo.slip.addN", { n: steps.length }) : t("todo.slip.add")}
+          </button>
+        )}
+        <button type="button" className="drop" disabled={busy} onClick={() => decide(() => api.decline(slip.proposal.id))} aria-label={slip.alone ? t("todo.slip.noIt", { title: todo.title }) : undefined}>{steps.length > 1 ? t("todo.slip.noN") : t("todo.slip.no")}</button>
       </span>
     </span>
   );

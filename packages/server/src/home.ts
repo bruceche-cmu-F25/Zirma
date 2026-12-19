@@ -17,6 +17,7 @@ import { NODE_ROUTES, NODE_TABLE, routeTable, type RouteTable } from "./routes/i
 import { keepSnapshots, type Snapshot } from "./snapshots.ts";
 import { FileStore, type FileStoreOptions } from "./files.ts";
 import { createTitler } from "./titles.ts";
+import { gateWords } from "./gate-words.ts";
 import { Terminals } from "./terminals.ts";
 import { SessionArchives } from "./archives.ts";
 import { Processes } from "./processes.ts";
@@ -181,6 +182,9 @@ export function openHome(options: HomeOptions): Home {
     onLive: (update) => live.emit("update", update),
     onEngineError: (run: Run, error) => options.log?.(`run ${run.id} failed in the engine: ${error instanceof Error ? error.message : String(error)}`),
     onFinished: createTitler(world, options.engine, options.log),
+    // Zirma's skills (<data>/skills/, where the engine finds them too) are instructions: any run may read them.
+    readable: [join(options.dataDir, "skills")],
+    gateWords,
   });
   let current: Promise<void> = Promise.resolve();
   const kick = () => {

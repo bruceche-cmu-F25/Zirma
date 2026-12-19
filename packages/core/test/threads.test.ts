@@ -66,6 +66,20 @@ test("ordinary replies stay unread until that reply is viewed; archive clears th
   w.close();
 });
 
+test("a conversation says where its newest turn stands, so a failed one can show red", () => {
+  const w = world();
+  const run = submitRun(w, { requestId: "one", goal: "What time is it?", profile: "assistant" }).run;
+  assert.equal(getConversation(w, run.conversationId).lastState, "queued");
+  claimNextRun(w, "home");
+  finishRun(w, run.id, "home", { status: "completed", reply: "Noon." });
+  assert.equal(getConversation(w, run.conversationId).lastState, "completed");
+  const again = submitRun(w, { requestId: "two", conversationId: run.conversationId, goal: "And now?", profile: "assistant" }).run;
+  claimNextRun(w, "home");
+  finishRun(w, again.id, "home", { status: "failed", error: "The model is down" });
+  assert.equal(listConversations(w)[0].lastState, "failed");
+  w.close();
+});
+
 test("upgrading leaves old chats read and a new unread project reply survives a restart", (t) => {
   const dir = mkdtempSync(join(tmpdir(), "alfred-unread-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
@@ -323,6 +337,21 @@ test("a conversation about some pages keeps them for every turn until a message 
   const short = conversationWords(w, first.conversationId, 10)!;
   assert.deepEqual([short.turns.map((turn) => turn.said), short.cut], [["再来"], 3]);
   assert.equal(conversationWords(w, "nope"), null);
+});
+
+test("links brought to a message go with that message only, web addresses each once; malformed ones are refused", () => {
+  const w = world();
+  const links = [{ url: "https://example.com/a", title: "A page" }, { url: "http://example.org/b?x=1" }];
+  const first = submitRun(w, { requestId: "l1", goal: "这两篇说了什么", profile: "tasks", context: { view: "core.chat", links } }).run;
+  assert.deepEqual(first.context, { view: "core.chat", links });
+  // The next message brings none of its own: they are not carried on, as a scope is.
+  const later = submitRun(w, { requestId: "l2", goal: "再说说第二篇", profile: "tasks", conversationId: first.conversationId, context: { view: "core.chat" } }).run;
+  assert.deepEqual(later.context, { view: "core.chat" });
+  for (const bad of [[], "x", [{ url: "ftp://example.com/a" }], [{ url: "javascript:alert(1)" }], [{ url: "https://example.com/a b" }], [{ title: "no address" }],
+    [{ url: "https://example.com/a" }, { url: "https://example.com/a" }], [{ url: "https://example.com/a", title: "x".repeat(201) }],
+    [{ url: `https://example.com/${"a".repeat(2000)}` }], Array.from({ length: 21 }, (_, i) => ({ url: `https://example.com/${i}` }))]) {
+    assert.throws(() => submitRun(w, { requestId: `bad-links-${JSON.stringify(bad).length}`, goal: "x", profile: "tasks", context: { view: "core.chat", links: bad } }), /Invalid view context/);
+  }
 });
 
 test("a first message can carry the model, thinking level and speed its new conversation is made with", async () => {

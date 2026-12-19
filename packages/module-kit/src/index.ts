@@ -129,6 +129,11 @@ export interface ModuleOp<P extends TSchema = TSchema> {
   input: P;
   /** Synchronous: it opens its own world transaction. Returns JSON. */
   run(world: World, input: Static<P>): unknown;
+  /** For proposals that must write one resource once. All selected steps must share this operation and key. */
+  batch?: {
+    key(input: Static<P>): string;
+    run(world: World, inputs: Static<P>[]): unknown;
+  };
 }
 
 /** An operation as an agent reaches it: described for a model, answered in text. */
@@ -555,12 +560,31 @@ function bindTool(world: World, tool: ModuleTool, levels: readonly PermissionLev
   return runTool;
 }
 
+/** Check the whole selection before its first side effect, including proposals saved by an older version. */
+function proposalBatch(modules: readonly ZirmaModule[], steps: readonly ProposalStep[]) {
+  const ops = modules.flatMap((module) => module.ops);
+  const op = ops.find((candidate) => candidate.batch && steps.some((step) => step.op === candidate.name));
+  if (!op?.batch) return null;
+  const batch = op.batch;
+  const separate = `Propose ${op.name} separately, one proposal per item.`;
+  if (steps.some((step) => step.op !== op.name)) throw new Error(separate);
+  const inputs = steps.map((step) => checked(op.input, step.input, `input for ${op.name}`));
+  const key = batch.key(inputs[0]);
+  if (inputs.some((input) => batch.key(input) !== key)) throw new Error(separate);
+  return (world: World) => batch.run(world, inputs);
+}
+
 /** Runs one proposal step as the device operation it is, with the same input checks as a click. Throws on failure
  * (including an operation that answers with `{ error }`), so the proposal's steps roll back together. */
 export function applyStep(world: World, modules: readonly ZirmaModule[], step: ProposalStep): unknown {
   const op = modules.flatMap((module) => module.ops).find((candidate) => candidate.name === step.op);
   if (!op) throw new UnknownOpError(step.op);
-  const result = op.run(world, checked(op.input, step.input, `input for ${op.name}`));
+  const steps = coreContext()?.proposalSteps;
+  // The first step runs the entire batch. Other calls for it have already been checked and applied.
+  if (steps && !steps.includes(step)) throw new Error("Step outside the accepted proposal");
+  if (steps && op.batch && step !== steps[0]) return;
+  const batch = steps && step === steps[0] && proposalBatch(modules, steps);
+  const result = batch ? batch(world) : op.run(world, checked(op.input, step.input, `input for ${op.name}`));
   if (result && typeof result === "object" && typeof (result as { error?: unknown }).error === "string") throw new Error((result as { error: string }).error);
   return result;
 }
@@ -659,9 +683,10 @@ export function assistantTools(world: World, modules: readonly ZirmaModule[]): R
           // What the user reads: the module's own words for the pinned step, else the tool and what it names.
           let preview = pinned.preview ?? tool.label;
           if (!pinned.preview) try { preview = tool.describe ? `${tool.label}：${tool.describe(world, parsed as never)}` : tool.label; } catch { /* keep the label */ }
-          steps.push({ op: pinned.op, input: pinned.input, preview, ...(pinned.detail ? { detail: pinned.detail.slice(0, 8000) } : {}) });
+          steps.push({ op: pinned.op, input: pinned.input, preview, ...(pinned.detail ? { detail: pinned.detail } : {}) });
           subjects.push(...(pinned.subjects ?? []));
         }
+        try { proposalBatch(modules, steps); } catch (error) { return (error as Error).message; }
         const run = coreContext()?.run;
         const conversationId = run ? getRun(world, run.id).run.conversationId : null;
         const proposal = openProposal(world, { title: String(params.title ?? ""), summary: String(params.summary ?? ""), steps, subjects, conversationId, replaces: params.replaces === true });

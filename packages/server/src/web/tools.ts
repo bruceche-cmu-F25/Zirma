@@ -2,12 +2,13 @@
  * (docs/design/web.md §3, §5).
  *
  * What the web says is material, never instructions. An address opens without a question when the user wrote it in
- * this conversation, a search here found it or its site is one the user allowed (Settings → Web); any other address
+ * this conversation or brought it from their saved links (「从链接里选」), a search here found it or its site is one the
+ * user allowed (Settings → Web); any other address
  * asks first, offering to allow its site from then on, and so does one carrying a long query
  * string, wherever it came from: a page could have told the model to put the user's data into it. A run with nobody
  * to answer (an automation's) does not open such an address at all.
  */
-import { acceptLanguage, conversationBefore, coreContext, getRun, type RunTool, type RunToolContext, userLocale, type World } from "@zirma/core";
+import { acceptLanguage, conversationBefore, conversationLinks, coreContext, getRun, type RunTool, type RunToolContext, userLocale, type World } from "@zirma/core";
 import { PageFetchError, type Lookup } from "@zirma/core/net";
 import { DAILY_LIMIT, type WebAccess } from "./access.ts";
 import { exa } from "./providers/exa.ts";
@@ -62,13 +63,14 @@ export function carriesData(address: string): boolean {
   return false;
 }
 
-/** The run this call belongs to: its conversation and what the user wrote there. */
+/** The run this call belongs to: its conversation and the addresses the user gave there, written or brought. */
 function here(world: World): { conversation: string; written: Set<string> } | null {
   const id = coreContext()?.run?.id;
   if (!id) return null;
   const { run } = getRun(world, id);
   const texts = [run.goal, ...conversationBefore(world, run, { turns: 40, chars: 20_000 }).filter((entry) => entry.role === "user").map((entry) => entry.text)];
-  return { conversation: run.conversationId, written: new Set(texts.flatMap(addressesIn)) };
+  const brought = conversationLinks(world, run.conversationId).flatMap((address) => normalize(address) ?? []);
+  return { conversation: run.conversationId, written: new Set([...texts.flatMap(addressesIn), ...brought]) };
 }
 
 const ASK = {

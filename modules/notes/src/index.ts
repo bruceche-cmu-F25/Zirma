@@ -11,7 +11,7 @@ import { homedir } from "node:os";
 import { join, relative, sep } from "node:path";
 import { ASSISTANT_ACTOR, acceptLanguage, actingRun, newId, orElse, actingTurn, assistantNameOf, getSettings, defineModule, defineOp, defineQuery, defineTool, isRunUnfinished, saidHere, savedLocale, Type, userLocale, type World, type ZirmaModule } from "@zirma/module-kit";
 import {
-  applyEdit, appliedEntries, createPage, CREATED_MIGRATIONS, deletedPages, discardPage, flipHistory, getPage, INDEX_MIGRATIONS, libraryRow, listHistory, listPages, MATERIALS_MIGRATIONS, MIGRATIONS, movePage, ORDER_MIGRATIONS, orderPages, pageDetail, pruneHistory, searchPages,
+  applyEdit, appliedEntries, applyProposedEdits, createPage, CREATED_MIGRATIONS, deletedPages, discardPage, flipHistory, getPage, INDEX_MIGRATIONS, libraryRow, listHistory, listPages, MATERIALS_MIGRATIONS, MIGRATIONS, movePage, ORDER_MIGRATIONS, orderPages, pageDetail, pruneHistory, searchPages,
   setIcon, setLibrary, setLibraryError, setTaskChecked, syncLibrary, taskChanges, trashPage, tryIndexFiles,
 } from "./domain.ts";
 import { Library, LibraryError } from "./library.ts";
@@ -38,6 +38,7 @@ import { CARD_MIGRATIONS, cardFile, lookUpCard, type ReadCard } from "./cards.ts
 import { PLAYER_HOSTS, videoOf } from "./media.ts";
 import { appendToPage, putIntoPage, type PutAnswer } from "./put.ts";
 import { BRING_INPUT, bringStep, OFFER_MAX, offerToPage, type OfferAnswer } from "./offer.ts";
+import { REFS_MIGRATIONS, usedIn } from "./refs.ts";
 
 export * from "./types.ts";
 export { createPage, indexLibrary, indexOne, listHistory, listPages, recordEdit, savePage, taskChanges, type SaveAnswer, type UndoAnswer } from "./domain.ts";
@@ -437,7 +438,7 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & NotesPag
   const module = defineModule({
     id: "note",
     title: "Notes",
-    migrations: [...MIGRATIONS, ...LAYER_MIGRATIONS, ...ORDER_MIGRATIONS, ...TIDY_MIGRATIONS, ...MATERIAL_MIGRATIONS, ...BATCH_MIGRATIONS, ...CONNECT_MIGRATIONS, ...INDEX_MIGRATIONS, ...CREATED_MIGRATIONS, ...MARK_MIGRATIONS, ...CONNECT_INTO_MIGRATIONS, ...STARTERS_MIGRATIONS, ...CARD_MIGRATIONS, ...MATERIALS_MIGRATIONS],
+    migrations: [...MIGRATIONS, ...LAYER_MIGRATIONS, ...ORDER_MIGRATIONS, ...TIDY_MIGRATIONS, ...MATERIAL_MIGRATIONS, ...BATCH_MIGRATIONS, ...CONNECT_MIGRATIONS, ...INDEX_MIGRATIONS, ...CREATED_MIGRATIONS, ...MARK_MIGRATIONS, ...CONNECT_INTO_MIGRATIONS, ...STARTERS_MIGRATIONS, ...CARD_MIGRATIONS, ...MATERIALS_MIGRATIONS, ...REFS_MIGRATIONS],
     views: [{ id: "list", title: "Notes" }],
     ops: [
       defineOp({
@@ -705,6 +706,10 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & NotesPag
         // Applies a proposed change (note_edit), once the user said yes.
         name: "note.edit",
         input: Type.Object({ id: PageId, find: Type.String({ minLength: 1, maxLength: 20_000 }), replace: Type.String({ maxLength: 20_000 }), mark: Type.Optional(Type.String({ minLength: 1, maxLength: 64 })) }),
+        batch: {
+          key: (input) => input.id,
+          run: (world, edits) => applyProposedEdits(world, ready(world).library, edits),
+        },
         run: (world, input) => {
           const { library, id } = ready(world);
           try {
@@ -731,6 +736,13 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & NotesPag
             };
           } catch (error) { return refused(error); }
         },
+      }),
+      defineQuery({
+        // The pages each address is used in: a web address, or a conversation's (zirma://chat/<id>), for the line
+        // 「用在：…」 on the Links and Chats pages (notes-links-chats.md §6). By the address as it was asked.
+        name: "note.used",
+        input: Type.Object({ addresses: Type.Array(Type.String({ minLength: 1, maxLength: 2000 }), { minItems: 1, maxItems: 200 }) }),
+        run: (world, input) => { ready(world); return usedIn(world, input.addresses); },
       }),
       defineQuery({
         name: "note.search",

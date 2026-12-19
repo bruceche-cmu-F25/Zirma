@@ -1,0 +1,10 @@
+/* Where a link or a conversation is used in the notes (UsedIn.tsx): one quiet line in the muted small type the app
+   uses for where a thing is from, names apart by a middle dot as elsewhere, each name a page to open. It wraps
+   rather than running out of its box; a long name is cut with an ellipsis. */
+.used-in { margin: 0; min-width: 0; max-width: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 5px; color: var(--muted); font-size: .75rem; line-height: 1.4; }
+.used-in > svg { flex: none; width: 12px; height: 12px; }
+.used-in-label { flex: none; }
+.used-in-sep { flex: none; }
+.used-in-page { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: 4px; color: var(--copy); }
+@media (hover: hover) { .used-in-page:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 2px; } }
+.used-in-page:focus-visible { outline: 2px solid var(--alf); outline-offset: 1px; }

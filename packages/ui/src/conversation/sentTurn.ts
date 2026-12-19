@@ -3,11 +3,13 @@
  * conversation's page opens anew once the node names it, so its first message is handed to that page by the
  * conversation's id. The app's ask bar hands it on the same way to a conversation a page shows itself (a goal's desk,
  * talk-views.md V1), whose page is open already: that page hears of it. */
-import type { FileInfo } from "@zirma/protocol";
+import type { BroughtLink, FileInfo } from "@zirma/protocol";
 
 export interface SentTurn {
   goal: string;
   files: FileInfo[];
+  /** Saved links brought to it (「从链接里选」). */
+  links?: BroughtLink[];
   /** The run the node made of it, once it has answered; null while the message is on its way. */
   runId: string | null;
 }

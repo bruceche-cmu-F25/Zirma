@@ -7,11 +7,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { ATTENTION, createNotice, enqueueOutbound, listEvents, listOutbound, recordDomainEvent, withCoreContext, type EnginePort } from "@zirma/core";
+import { amendProposal, ATTENTION, getProposal, openProposal, createNotice, enqueueOutbound, listEvents, listOutbound, recordDomainEvent, withCoreContext, type EnginePort } from "@zirma/core";
 import { createPiEngine } from "@zirma/engine-pi";
 import { defineModule } from "@zirma/module-kit";
 import { todoModule, type TodoSnapshot } from "@zirma/module-todo";
-import type { ConversationDetail, CoreEvent, RunDetail, SessionChanges, StateResponse, SubmitRunResponse } from "@zirma/protocol";
+import type { ConversationDetail, CoreEvent, ProposalResponse, RunDetail, SessionChanges, StateResponse, SubmitRunResponse } from "@zirma/protocol";
 import { AUTOMATION_PROFILE, ASSISTANT_PROFILE, createHttpServer, openHome, profiles, type Home } from "../src/index.ts";
 
 /** Adds the todo named in the goal through the run's own tool. */
@@ -282,6 +282,35 @@ test("conversations over HTTP: a run asks, the device answers, the reply streams
   }
 });
 
+test("an acceptance must match the preview, even across two changes in the same millisecond", async () => {
+  const home = openHome({ dataDir: mkdtempSync(join(tmpdir(), "zirma-")), engine, modules: [todoModule] });
+  const { server, base } = await start(home);
+  try {
+    const now = Date.now();
+    const step = (title: string) => ({ op: "todo.add", input: { title }, preview: title });
+    const first = openProposal(home.world, { title: "Add?", summary: "", steps: [step("First"), step("Other")], now });
+    const second = amendProposal(home.world, first.id, 0, step("Second"), undefined, now);
+    const current = amendProposal(home.world, first.id, 0, step("Current"), undefined, now);
+    const accept = (requestId: string, expectedUpdatedAt?: string) =>
+      post(base, `/api/proposals/${first.id}/accept`, { requestId, expectedUpdatedAt, drop: [1] });
+    for (const [n, version] of [first.updatedAt, second.updatedAt, undefined].entries()) {
+      const response = await accept(`old-${n}`, version);
+      assert.equal(response.status, 409);
+      assert.equal((await response.json() as { code: string }).code, "conflict");
+      const pending = getProposal(home.world, first.id);
+      assert.equal(pending.state, "open");
+      assert.equal(pending.steps[1].dropped, undefined);
+    }
+    assert.equal((await (await accept("yes", current.updatedAt)).json() as ProposalResponse).proposal.state, "executed");
+    assert.equal((await (await accept("yes", current.updatedAt)).json() as ProposalResponse).replayed, true);
+    const state = await (await fetch(`${base}/api/state`)).json() as StateResponse;
+    assert.deepEqual((state.modules.todo as TodoSnapshot).todos.map((todo) => todo.title), ["Current"]);
+  } finally {
+    server.close(); server.closeAllConnections();
+    home.close();
+  }
+});
+
 test("proposals over HTTP: a run proposes, the user accepts once, or asks for a change", async () => {
   const proposing: EnginePort = {
     async submit(request) {
@@ -371,7 +400,7 @@ test("automations over HTTP: made by the user, fired once by the clock, unattend
   const seen: Array<{ tools: string[]; instructions: string; allowed: boolean; goal: string }> = [];
   const recording: EnginePort = {
     async submit(request) {
-      seen.push({ tools: request.tools.map((tool) => tool.name), instructions: request.instructions, allowed: (await request.external.allow("Post this?")) !== "deny", goal: request.goal });
+      seen.push({ tools: request.tools.map((tool) => tool.name), instructions: request.instructions, allowed: (await request.external.before({ kind: "tool", tool: "post", server: "social", input: {} })).go, goal: request.goal });
       return { reply: "Two todos are due today." };
     },
   };
@@ -686,13 +715,17 @@ test("a session that edits: changes since its snapshot, one file's diff, and 'do
 
   const editing: EnginePort = {
     async submit(request) {
-      const answer = await request.external.allow("Change a.txt?", { detail: "--- a.txt\n+++ a.txt\n+two", inProject: true });
-      if (answer === "deny") return { reply: "Left it." };
+      // The engine reports each change; the core decides, and keeps the receipt once it is done.
+      const root = request.workspace!.root;
+      const edit = await request.external.before({ kind: "change", how: "edit", path: join(root, "a.txt"), diff: "--- a.txt\n+++ a.txt\n+two" });
+      if (!edit.go) return { reply: "Left it." };
       appendFileSync(join(folder, "a.txt"), "two\n");
-      request.external.changed?.({ path: "a.txt", added: 1, removed: 0, created: false });
+      request.external.after(edit.step, { ok: true, added: 1, removed: 0 });
+      const write = await request.external.before({ kind: "change", how: "write", path: join(root, "new.txt"), diff: "+x\n+y" });
+      if (!write.go) return { reply: "Stopped." };
       writeFileSync(join(folder, "new.txt"), "x\ny\n");
-      request.external.changed?.({ path: "new.txt", added: 2, removed: 0, created: true });
-      return { reply: `Done (${answer}).` };
+      request.external.after(write.step, { ok: true, added: 2, removed: 0 });
+      return { reply: "Done (allow)." };
     },
   };
   const home = openHome({ dataDir: mkdtempSync(join(tmpdir(), "alfred-")), engine: editing, modules: [todoModule] });

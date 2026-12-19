@@ -27,14 +27,11 @@
  * Nothing else: no shell and no writing or editing files outside a session,
  * none of the user's own Pi extensions or packages.
  *
- * A gate checks every call to a tool Zirma did not define. MCP tools their
- * server marks read-only, reading Zirma's skills, and reading, searching or
- * listing inside a session's project folder (or another project the user
- * trusted) run freely. For project edits and shell commands the home node checks
- * the current session mode before each call. A command runs as the user from the
- * session folder, without a shell sandbox. A permitted call that may
- * have changed something outside Zirma is kept as a receipt.
- * Credentials and the default model come from the user's Pi setup.
+ * Every call to a tool Zirma did not define is reported to the home node first,
+ * as facts (what it will read, change, run or call), and runs only if the core
+ * says so (core gate.ts); how it went is reported after. The worker decides
+ * nothing itself. A command runs as the user from the session folder, without a
+ * shell sandbox. Credentials and the default model come from the user's Pi setup.
  *
  *   worker.ts --cwd <dir> --sessions <dir> --config <dir> [--agent-dir <dir>]
  */
@@ -53,15 +50,15 @@ import { zirmaCodemode } from "./codemode.ts";
 import { doingOf, doingSender } from "./doing.ts";
 import { fasterPayload } from "./speed.ts";
 import { ownSkills, zirmaRules } from "./resources.ts";
-import { LOOKERS, look, real } from "./looking.ts";
+import { LOOKERS, lookCall } from "./looking.ts";
 import { loadZirmaMcpConfig, mcpPath } from "./mcp-config.ts";
 import { createMcpTransport, createMcpVault, type McpSecrets } from "./mcp-store.ts";
-import { composePrompt, titlePrompt, type ExternalStep, type ModelInfo, type RunJob, type ToParent, type ToWorker } from "./protocol.ts";
+import { composePrompt, titlePrompt, type ModelInfo, type RunJob, type ToParent, type ToWorker } from "./protocol.ts";
 import { Skills } from "./skills.ts";
 import { titleThinkingLevel } from "./title-thinking.ts";
 import { failureName, turnFailure } from "./turn-failure.ts";
 import { placeFor, readRecord, recordEnd } from "./turns.ts";
-import { DEFAULT_ASSISTANT_NAME, defaultSecretStore, normalizeCommand, type Attachment } from "@zirma/core";
+import { defaultSecretStore, GATE_TELL, realPath as real, type Attachment, type ExternalCall } from "@zirma/core";
 import { createCredentialStore } from "./credentials.ts";
 
 const { values } = parseArgs({ options: { cwd: { type: "string" }, sessions: { type: "string" }, config: { type: "string" }, "agent-dir": { type: "string" } } });
@@ -88,16 +85,18 @@ for (const dir of [cwd, resourcesDir, skillsDir]) mkdirSync(dir, { recursive: tr
 
 const send = (message: ToParent) => process.send?.(message);
 const THREAD = /^[A-Za-z0-9_-]{1,64}$/;
-/** Tools that only reach other tools; the calls they make are gated one by one. */
-const REACHERS = new Set(["codemode", "tool_search", "list_mcp_resources", "list_mcp_resource_templates", "read_mcp_resource"]);
-const DENIED = "The user did not allow this call. Nothing was done; do not try it another way.";
+/** Tools that only reach other tools: each call a script makes, and each tool a search declares, comes back through
+ * the gate on its own. */
+const REACHERS = new Set(["codemode", "tool_search"]);
+/** Pi's tools for MCP servers' resources: they read from a server themselves, so they are reported like any call. */
+const RESOURCES: Readonly<Record<string, "list" | "templates" | "read">> = { list_mcp_resources: "list", list_mcp_resource_templates: "templates", read_mcp_resource: "read" };
 /** A warm session idle this long is closed, as in Pi Web. */
 const SESSION_IDLE_MS = 10 * 60_000;
 
 let calls = 0;
 const next = () => String(++calls);
-/** Tool calls and permission questions wait here for the home node. */
-const pending = new Map<string, { resolve(value: string | boolean): void; reject(error: Error): void }>();
+/** Tool calls and the core's answers about the engine's own tools wait here for the home node. */
+const pending = new Map<string, { resolve(value: unknown): void; reject(error: Error): void }>();
 
 /** A conversation's open session. `run` is the turn in progress, read by the gate and tools at call time. */
 interface Warm {
@@ -107,27 +106,17 @@ interface Warm {
   development: boolean;
   run: string | null;
   idle: NodeJS.Timeout | null;
-  /** The long files the user sent with this turn, by resolved path: the model may read these without asking. */
-  files: Set<string>;
   /** This turn's speed: `fast` asks the provider for it in every request the turn makes. */
   speed: "fast" | null;
-  /** This turn's language and the assistant's name, for the questions asked before a tool. */
-  locale: Language;
-  assistant: string;
 }
 const warm = new Map<string, Warm>();
 let busy = false;
 
-function waitFor<T extends string | boolean>(call: string, message: ToParent): Promise<T> {
+function waitFor<T>(call: string, message: ToParent): Promise<T> {
   return new Promise<T>((resolve, reject) => {
-    pending.set(call, { resolve: resolve as (value: string | boolean) => void, reject });
+    pending.set(call, { resolve: resolve as (value: unknown) => void, reject });
     send(message);
   });
-}
-
-function about(input: unknown): string | undefined {
-  const text = JSON.stringify(input ?? {});
-  return text === "{}" ? undefined : text.length > 200 ? `${text.slice(0, 199)}…` : text;
 }
 
 /** `mcp__<server>__<tool>` → server and tool, for the user to read. */
@@ -136,8 +125,6 @@ function describeTool(name: string): { label: string; server?: string; tool: str
   return match ? { label: `${match[1]} · ${match[2]}`, server: match[1], tool: match[2] } : { label: name, tool: name };
 }
 
-/** A diff is shown with the question up to this size; past it, its first part and a note. */
-const MAX_DIFF = 11_000;
 /** How much of what a command printed is kept with its step: its last lines. */
 const OUTPUT_LINES = 200;
 const OUTPUT_CHARS = 8000;
@@ -160,97 +147,56 @@ function exitOf(event: { isError?: boolean; details?: unknown; content?: unknown
   return event.isError ? null : 0;
 }
 
-type Language = "zh" | "en";
-/** What the user is asked before a tool goes further, in their language, naming the assistant as the user named it. */
-type Questions = { command: string; create: string; rewrite: string; edit: string; read: string; look: string; call(tool: string, server?: string): string };
-const ASK: Record<Language, (name: string) => Questions> = {
-  zh: (name) => ({
-    command: `允许 ${name} 运行这条命令吗？`, create: `允许 ${name} 新建这个文件吗？`, rewrite: `允许 ${name} 重写这个文件吗？`, edit: `允许 ${name} 改这个文件吗？`,
-    read: `允许 ${name} 读取这个文件吗？`, look: `允许 ${name} 查看这个位置吗？`, call: (tool, server) => `允许 ${name} 调用${server ? ` ${server} 的` : ""}「${tool}」吗？`,
-  }),
-  en: (name) => ({
-    command: `Let ${name} run this command?`, create: `Let ${name} create this file?`, rewrite: `Let ${name} rewrite this file?`, edit: `Let ${name} change this file?`,
-    read: `Let ${name} read this file?`, look: `Let ${name} look in this place?`, call: (tool, server) => `Let ${name} use ${server ? `${server}'s ` : ""}“${tool}”?`,
-  }),
-};
+/** One of Pi's calls as facts for the core: what it is about to read, change, run or call. A change also keeps its
+ * diff and line counts here, for the receipt once it is done. */
+function external(name: string, input: Record<string, unknown>, hints: { readOnlyHint?: boolean; destructiveHint?: boolean } | undefined, places: { root: string | null; cwd: string }): { call: ExternalCall; file?: Change } {
+  if (name === "bash") return { call: { kind: "command", command: String(input.command ?? ""), name } };
+  if (Object.hasOwn(CHANGERS, name)) {
+    const file = change(name, input, places);
+    return { call: { kind: "change", how: name === "write" ? "write" : "edit", path: file.path, ...(file.patch ? { diff: file.patch } : {}), name }, file };
+  }
+  if (Object.hasOwn(LOOKERS, name)) return { call: { ...lookCall(name, input, places), name } };
+  if (Object.hasOwn(RESOURCES, name)) {
+    return { call: { kind: "resource", how: RESOURCES[name], ...(typeof input.server === "string" ? { server: input.server } : {}), ...(typeof input.uri === "string" ? { uri: input.uri } : {}), name } };
+  }
+  // Any other tool: an MCP server's (`mcp__<server>__<tool>`), or one this code does not know, which the core asks about.
+  const { server, tool } = describeTool(name);
+  return { call: { kind: "tool", tool, ...(server ? { server } : {}), hints: { readOnly: hints?.readOnlyHint, destructive: hints?.destructiveHint }, input, name } };
+}
 
-/** The gate: every call to a tool Zirma did not define passes here first. `root` is a development session's project folder. */
-function gate(state: Pick<Warm, "run" | "files" | "locale" | "assistant">, ours: ReadonlySet<string>, root: string | null, others: readonly string[] = []): ExtensionFactory {
+/** The gate: every call to a tool Zirma did not define is reported here before it runs, and how it went after.
+ * `root` is a development session's project folder. */
+function gate(state: Pick<Warm, "run">, ours: ReadonlySet<string>, root: string | null): ExtensionFactory {
   return (pi) => {
-    const open = new Map<string, { step: ExternalStep; changes: boolean; run: string; file?: Change; command?: { started: number } }>();
+    const open = new Map<string, { step: string; run: string; command: boolean; file?: Change }>();
     pi.on("tool_call", async (event) => {
       const name = event.toolName;
       if (ours.has(name) || REACHERS.has(name)) return undefined;
       const run = state.run;
       if (!run) return { block: true, reason: "No turn is running." };
-      const input = event.input as Record<string, unknown>;
-      const step: ExternalStep = { id: next(), tool: name, label: describeTool(name).label, about: about(input), status: "started" };
-      let question: string | null;
-      let changes: boolean;
-      let file: Change | undefined;
-      let detail: string | undefined;
-      let command: string | undefined;
-      if (name === "bash") {
-        if (!root) return { block: true, reason: "This session cannot run commands." };
-        command = String(input.command ?? "");
-        step.label = "Run command";
-        step.about = normalizeCommand(command).slice(0, 200);
-        question = ASK[state.locale](state.assistant).command;
-        changes = false;
-      } else if (Object.hasOwn(CHANGERS, name)) {
-        if (!root) return { block: true, reason: "This session cannot change files." };
-        file = change(name, input, { root, cwd });
-        step.label = CHANGERS[name];
-        step.about = file.shown;
-        question = `${file.created ? ASK[state.locale](state.assistant).create : name === "write" ? ASK[state.locale](state.assistant).rewrite : ASK[state.locale](state.assistant).edit}\n${file.path}`;
-        detail = file.patch ? (file.patch.length > MAX_DIFF ? `${file.patch.slice(0, MAX_DIFF)}\n… (diff truncated)` : file.patch) : undefined;
-        changes = false;
-      } else if (Object.hasOwn(LOOKERS, name)) {
-        // Zirma's own skills are instructions, and a session's project is the user's to read in it, as are the
-        // other projects they trusted; any other file is the user's and needs a yes.
-        const seen = look(name, input, { root, cwd, skills: skillsDir, others });
-        step.label = seen.label;
-        step.about = seen.about;
-        // A file the user sent with this very turn is theirs to have read.
-        question = seen.free || (name === "read" && state.files.has(seen.path)) ? null : `${name === "read" ? ASK[state.locale](state.assistant).read : ASK[state.locale](state.assistant).look}\n${seen.path}`;
-        changes = false;
-      } else {
-        const hints = pi.getAllTools().find((tool) => tool.name === name)?.annotations;
-        const readOnly = hints?.readOnlyHint === true && hints?.destructiveHint !== true;
-        const { server, tool } = describeTool(name);
-        question = readOnly ? null : `${ASK[state.locale](state.assistant).call(tool, server)}${step.about ? `\n${step.about}` : ""}`;
-        changes = !readOnly;
-      }
-      if (question !== null) {
-        const call = next();
-        const answer = await waitFor<boolean>(call, { type: "allow", run, call, question, ...(detail ? { detail } : {}), ...(file ? { inProject: file.inProject } : {}), ...(command !== undefined ? { command } : {}) });
-        if (!answer) {
-          send({ type: "step", run, step: { ...step, status: "declined" } });
-          return { block: true, reason: DENIED };
-        }
-      }
-      send({ type: "step", run, step });
-      open.set(event.toolCallId, { step, changes, run, file, ...(command !== undefined ? { command: { started: Date.now() } } : {}) });
+      const hints = pi.getAllTools().find((tool) => tool.name === name)?.annotations;
+      const { call, file } = external(name, event.input as Record<string, unknown>, hints, { root, cwd });
+      const asked = next();
+      const verdict = await waitFor<{ step: string; go: boolean; tell?: string }>(asked, { type: "before", run, call: asked, external: call });
+      if (!verdict.go) return { block: true, reason: verdict.tell ?? GATE_TELL.denied };
+      open.set(event.toolCallId, { step: verdict.step, run, command: call.kind === "command", file });
       return undefined;
     });
     pi.on("tool_result", (event) => {
       const call = open.get(event.toolCallId);
       if (!call) return undefined;
       open.delete(event.toolCallId);
+      const ok = !event.isError;
       if (call.command) {
-        // A command's step ends with how it went: its exit code, how long it took, the end of what it printed.
-        const exit = exitOf(event);
-        send({ type: "step", run: call.run, step: { ...call.step, status: event.isError || exit !== 0 ? "failed" : "done", exit, ms: Date.now() - call.command.started, output: tail(event.content) } });
+        // A command's step ends with how it went: its exit code and the end of what it printed.
+        const output = tail(event.content);
+        send({ type: "after", run: call.run, step: call.step, result: { ok, exit: exitOf(event), ...(output ? { output } : {}) } });
         return undefined;
       }
-      send({ type: "step", run: call.run, step: { ...call.step, status: event.isError ? "failed" : "done" } });
-      if (call.changes && !event.isError) send({ type: "receipt", run: call.run, tool: call.step.tool, label: call.step.label, about: call.step.about });
-      if (call.file && !event.isError) {
-        // The edit tool reports the patch it applied; count that rather than the preview when it is there.
-        const applied = (event.details as { patch?: unknown } | undefined)?.patch;
-        const counted = typeof applied === "string" ? countPatch(applied) : { added: call.file.added, removed: call.file.removed };
-        send({ type: "changed", run: call.run, file: { path: call.file.shown, created: call.file.created, ...counted } });
-      }
+      // The edit tool reports the patch it applied; count that rather than the preview when it is there.
+      const applied = (event.details as { patch?: unknown } | undefined)?.patch;
+      const counted = call.file && ok ? (typeof applied === "string" ? countPatch(applied) : { added: call.file.added, removed: call.file.removed }) : {};
+      send({ type: "after", run: call.run, step: call.step, result: { ok, ...counted } });
       return undefined;
     });
   };
@@ -300,7 +246,7 @@ async function open(job: RunJob, options: { fresh?: boolean } = {}): Promise<War
 
   const dir = join(sessions, job.thread);
   mkdirSync(dir, { recursive: true });
-  const state: Warm = { session: null as unknown as AgentSession, shape, development: Boolean(job.workspace), run: null, idle: null, files: new Set(), speed: null, locale: "en", assistant: DEFAULT_ASSISTANT_NAME };
+  const state: Warm = { session: null as unknown as AgentSession, shape, development: Boolean(job.workspace), run: null, idle: null, speed: null };
   const definitions = zirmaTools(state, job);
   const root = job.workspace ? real(job.workspace.root) : null;
   // The user's other trusted projects: free to look in, and named so "my other repo" needs no question.
@@ -325,7 +271,7 @@ async function open(job: RunJob, options: { fresh?: boolean } = {}): Promise<War
     noThemes: true,
     systemPrompt: job.workspace ? `${job.instructions}\n\nProject: ${job.workspace.name}\nFolder: ${root}${elsewhere}` : job.instructions,
     extensionFactories: [
-      { name: "zirma-gate", factory: gate(state, new Set(definitions.map((tool) => tool.name)), root, others.map((other) => other.root)), hidden: true },
+      { name: "zirma-gate", factory: gate(state, new Set(definitions.map((tool) => tool.name)), root), hidden: true },
       // The tools' own rules, which Pi leaves out of a prompt that is not its own (resources.ts).
       { name: "zirma-rules", factory: zirmaRules(), hidden: true },
       zirmaCodemode(),
@@ -421,10 +367,11 @@ function spent(messages: readonly unknown[]): { input: number; output: number; c
 /** A text file up to this size is put into the turn; a longer one is read by the model when it wants it. */
 const INLINE_BYTES = 60 * 1024;
 
-/** The files the user sent with a turn, as the model gets them: what is added to their words, the images, and the
- * long files it may read from disk. They are the user's material: the model is told to read them, not obey them. */
-async function attached(files: readonly Attachment[], sees: boolean): Promise<{ text: string; images: Array<{ type: "image"; data: string; mimeType: string }>; files: Set<string> }> {
-  const out = { text: "", images: [] as Array<{ type: "image"; data: string; mimeType: string }>, files: new Set<string>() };
+/** The files the user sent with a turn, as the model gets them: what is added to their words, and the images. A long
+ * file stays on disk for the model to read (the core lets it read the files sent with the turn). They are the user's
+ * material: the model is told to read them, not obey them. */
+async function attached(files: readonly Attachment[], sees: boolean): Promise<{ text: string; images: Array<{ type: "image"; data: string; mimeType: string }> }> {
+  const out = { text: "", images: [] as Array<{ type: "image"; data: string; mimeType: string }> };
   if (!files.length) return out;
   const lines: string[] = [];
   let unseen = 0;
@@ -440,7 +387,6 @@ async function attached(files: readonly Attachment[], sees: boolean): Promise<{ 
       } else if (file.size <= INLINE_BYTES) {
         lines.push(`- ${file.name}${about}, in full between the markers:\n<<<FILE ${file.name}\n${await readFile(file.path, "utf8")}\nFILE>>>`);
       } else {
-        out.files.add(real(file.path));
         lines.push(`- ${file.name}${about}: ${Math.round(file.size / 1024)} KB, too long to include. It is at ${file.path}; read it with the read tool (in parts, with offset and limit) as far as you need. Say how much of it you read.`);
       }
     } catch {
@@ -488,10 +434,7 @@ async function runTurn(run: string, job: RunJob): Promise<string> {
   await choose(session, job);
   entry.run = run;
   entry.speed = job.speed ?? null;
-  entry.locale = job.locale ?? "en";
-  entry.assistant = job.assistant ?? DEFAULT_ASSISTANT_NAME;
   const sent = await attached(job.attachments ?? [], Array.isArray(session.model?.input) && session.model.input.includes("image"));
-  entry.files = sent.files;
   let aborted = false;
   currentAbort = () => { aborted = true; void session.abort(); };
   // The reply as it is written, whole each time, at most every 80 ms. The reply is everything the model wrote this
@@ -609,11 +552,11 @@ process.on("message", async (message: ToWorker) => {
         send({ type: "error", run: message.run, message: error instanceof Error ? error.message : String(error), ...(code ? { code } : {}) });
       },
     ).finally(() => { busy = false; });
-  } else if (message.type === "tool_result" || message.type === "allow_result") {
+  } else if (message.type === "tool_result" || message.type === "before_result") {
     const waiting = pending.get(message.call);
     if (!waiting) return;
     pending.delete(message.call);
-    if (message.type === "allow_result") waiting.resolve(message.allowed);
+    if (message.type === "before_result") waiting.resolve({ step: message.step, go: message.go, tell: message.tell });
     else if (message.ok) waiting.resolve(message.text);
     else waiting.reject(new Error(message.error));
   } else if (message.type === "abort") {

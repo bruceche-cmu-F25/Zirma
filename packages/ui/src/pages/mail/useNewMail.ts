@@ -33,7 +33,7 @@ export function useNewMail({ messages, senders, drafts, own, line, view, runs, s
   /** The accounts mail can be sent from. */
   senders: readonly string[];
   drafts: Drafts; own: OwnDrafts; line: PageLine; view: MailView; runs: WritingRuns;
-  sendOwn(draft: OwnDraft): Promise<void>;
+  sendOwn(draft: OwnDraft, input: SendInput): Promise<void>;
 }): NewMailState {
   const { picked } = view;
   const [sending, setSending] = useState<string[]>([]);
@@ -64,12 +64,9 @@ export function useNewMail({ messages, senders, drafts, own, line, view, runs, s
     },
     async send(draft, input) {
       if (sending.includes(draft.key)) return;
-      const requestId = draft.requestId ?? newRequestId();
-      // Keep the receipt key with the draft so retrying after a lost response cannot send it twice.
-      own.put({ key: draft.key, at: draft.at, input: { ...draft.input, account: input.account }, requestId });
       setSending((keys) => [...keys, draft.key]);
       try {
-        await sendOwn({ ...draft, input, requestId });
+        await sendOwn(draft, input);
         view.unpick(`d:${draft.key}`);
       } finally {
         setSending((keys) => keys.filter((key) => key !== draft.key));

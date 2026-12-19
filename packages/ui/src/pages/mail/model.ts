@@ -46,6 +46,7 @@ export type Draft =
   | ({ kind: "own" } & OwnDraft);
 export interface OwnDraft { key: string; input: SendInput; at: string; requestId?: string }
 
+export const replySubject = (message: Pick<MailMessage, "subject">) => /^re:/i.test(message.subject) ? message.subject : `Re: ${message.subject}`;
 export const messageKey = (message: Pick<MailMessage, "account" | "id">) => `${message.account}|${message.id}`;
 export const pickedOf = (message: MailMessage): Picked => ({ id: message.id, title: `${message.from}: ${message.subject}`.slice(0, 200) });
 export const short = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);

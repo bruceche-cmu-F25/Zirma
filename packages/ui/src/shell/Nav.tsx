@@ -1,4 +1,5 @@
-import { ConversationStatus } from "./ConversationStatus.tsx";
+import { ConversationStatus, StatusDot } from "./ConversationStatus.tsx";
+import { mostPressing } from "./conversationState.ts";
 import type { Conversation, StateResponse } from "@zirma/protocol";
 import { useState } from "react";
 import type { Connection } from "../api.ts";
@@ -56,13 +57,10 @@ function writeUnfolded(ids: Set<string>): void {
   storeJson(UNFOLDED_KEY, [...ids]);
 }
 
-/** A folded project still shows the most pressing state among its sessions: a reply unread, a question, or work running. */
+/** A folded project still shows the most pressing state among its sessions; nothing when all are quiet. */
 function FoldedStatus({ sessions }: { sessions: Conversation[] }) {
-  const unread = sessions.find((conversation) => conversation.unreadReplyId);
-  const attention = sessions.reduce((sum, conversation) => sum + conversation.attention, 0);
-  const busy = sessions.reduce((sum, conversation) => sum + conversation.busy, 0);
-  if (!unread && !attention && !busy) return null;
-  return <ConversationStatus conversation={{ unreadReplyId: unread?.unreadReplyId ?? null, attention, busy }} />;
+  const state = mostPressing(sessions);
+  return state === "quiet" ? null : <StatusDot state={state} />;
 }
 
 /** The sidebar: the workspace's pages (conversations are on the Chats page; a phone still lists them here); in Code,
@@ -161,7 +159,7 @@ export function Nav({ state, pages, page, mode, session, onSession, onNewProject
               <button type="button" key={item.key} className="nav-item" data-k={item.k} data-page={item.key} aria-current={page === item.key ? "page" : undefined}
                 onClick={() => onPage(item.key)}>
                 <Icon name={item.icon} /><span className="label">{item.title}</span>
-                {fresh && <span className="nav-fresh mark" data-k="zirma" role="img" aria-label={t("nav.unreadReply")} />}
+                {fresh && <span className="nav-fresh mark" data-k="ok" role="img" aria-label={t("nav.unreadReply")} />}
                 {count ? <span className="count">{count}</span> : null}
               </button>
             );
@@ -174,7 +172,7 @@ export function Nav({ state, pages, page, mode, session, onSession, onNewProject
                   <Icon name="down" />
                   <Icon name="folder" />
                   <span className="nav-project-name">{project.name}</span>
-                  {!isOpen(project.id) && <FoldedStatus sessions={sessionsIn(project.id)} />}
+                  {!isOpen(project.id) && <FoldedStatus sessions={state.conversations.filter((conversation) => conversation.projectId === project.id)} />}
                 </button>
                 <button type="button" className="icon-btn" aria-label={t("nav.newProjectConversation", { name: project.name })}
                   title={t("nav.newProjectConversation", { name: project.name })} onClick={() => { fold(project.id, true); onNewProjectSession(project.id); }}>

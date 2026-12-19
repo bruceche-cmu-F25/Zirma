@@ -15,7 +15,7 @@ const SHOWN = 80;
 export interface PickRow { icon: IconName; title: string; sub: string }
 
 /** What the card says, in the caller's words. */
-export interface PickWords { title: string; find: string; none: string; chosen(n: number): string }
+export interface PickWords { title: string; find: string; none: string; chosen(n: number): string; /** The button that hands them over; 「放进来」 when not said. */ put?: string }
 
 export function PickCard<T extends { id: string }>({ items, row, matches, words, one = false, onPut, onClose }: {
   /** The things, in the order the card lists them. */
@@ -59,7 +59,7 @@ export function PickCard<T extends { id: string }>({ items, row, matches, words,
         </>}
         {!one && <div className="ev-foot">
           <span className="quiet">{chosen.length ? words.chosen(chosen.length) : t("notes.links.hint")}</span>
-          <button type="button" className="nt-btn nt-pri" disabled={!chosen.length} onClick={put}>{t("notes.links.put")}</button>
+          <button type="button" className="nt-btn nt-pri" disabled={!chosen.length} onClick={put}>{words.put ?? t("notes.links.put")}</button>
         </div>}
       </div>
     </Pop>

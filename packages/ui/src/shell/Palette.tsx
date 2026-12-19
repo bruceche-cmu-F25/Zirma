@@ -97,7 +97,7 @@ export function Palette({ find, content, onAsk, onClose }: PaletteProps) {
           <Icon name={item.icon} />
           <span className="pal-label">{item.label}</span>
           {item.detail && <small>{item.detail}</small>}
-          {item.unread && <i className="mark" data-k="zirma" role="img" aria-label={t("nav.unreadReply")} />}
+          {item.unread && <i className="mark" data-k="ok" role="img" aria-label={t("nav.unreadReply")} />}
           {item.kind === "ask" ? <kbd>{at === index ? "↵" : "⌘↵"}</kbd> : item.hint ? <kbd>{at === index ? "↵" : item.hint}</kbd> : at === index ? <kbd>↵</kbd> : null}
         </button>
       </li>

@@ -107,12 +107,21 @@ function checkWhen(when: When): string | null {
   return null;
 }
 
+/** Keep changes to one event in submission order across retries. Other events can still pass it. */
+function pendingFor(world: World, account: string, id: string): Outbound[] {
+  return listOutbound(world, { module: "calendar", states: ["queued", "sending"] }).filter((change) => {
+    const event = change.payload as { account: string; calendarId: string; eventId: string };
+    return event.account === account && `${event.calendarId}:${event.eventId}` === id;
+  });
+}
+
 function queue(world: World, action: "add" | "move" | "respond", payload: AddInput | MoveInput | RespondInput): { queued: string } | { error: string } {
   const problem = "when" in payload ? checkWhen(payload.when) : null;
   if (problem) return { error: problem };
   const say = SAY[userLocale(world)];
   const preview = action === "add" ? say.add(payload as AddInput) : action === "move" ? say.move(payload as MoveInput) : say.respond(payload as RespondInput);
-  const outbound = enqueueOutbound(world, { module: "calendar", action, payload: action === "add" ? { ...payload, eventId: (payload as AddInput).eventId ?? newEventId() } : payload, preview, idempotent: true });
+  const afterId = payload.eventId ? pendingFor(world, payload.account, `${payload.calendarId}:${payload.eventId}`).at(-1)?.id : undefined;
+  const outbound = enqueueOutbound(world, { module: "calendar", action, afterId, payload: action === "add" ? { ...payload, eventId: (payload as AddInput).eventId ?? newEventId() } : payload, preview, idempotent: true });
   return { queued: outbound.id };
 }
 
@@ -199,8 +208,11 @@ export const calendarOps = [
       if (!access?.canWrite || !access.calendars.find((calendar) => calendar.id === row.calendar_id)?.writable) return { error: "no_write" };
       if (row.organizer_self !== 1) return { error: "not_yours" };
       const title = input.title?.trim();
+      const pending = pendingFor(world, row.account, row.id);
+      const rename = pending.findLast((entry) => entry.action === "edit" && (entry.payload as EditInput).changes.title !== undefined);
+      const currentTitle = rename ? (rename.payload as EditInput).changes.title : row.title;
       const changes: EditInput["changes"] = {
-        ...(title && title !== row.title ? { title } : {}), ...(input.when ? { when: input.when as When } : {}),
+        ...(title && title !== currentTitle ? { title } : {}), ...(input.when ? { when: input.when as When } : {}),
         ...(input.location !== undefined ? { location: input.location.trim() } : {}), ...(input.notes !== undefined ? { notes: input.notes.trim() } : {}),
       };
       if (!Object.keys(changes).length) return { error: "nothing" };
@@ -209,7 +221,7 @@ export const calendarOps = [
         account: row.account, calendarId: row.calendar_id, eventId: row.id.slice(row.calendar_id.length + 1), title: row.title, changes,
         notify: row.attendees > 1, attendees: row.attendees,
       };
-      const outbound = enqueueOutbound(world, { module: "calendar", action: "edit", payload, preview: SAY[userLocale(world)].edit(payload), idempotent: true, quiet: true });
+      const outbound = enqueueOutbound(world, { module: "calendar", action: "edit", afterId: pending.at(-1)?.id, payload, preview: SAY[userLocale(world)].edit(payload), idempotent: true, quiet: true });
       if (!changes.title) return { queued: outbound.id };
       colourSeries(world, row.account, [changes.title]);
       return { queued: outbound.id, k: colourOf(world, row.account, row.calendar_id, changes.title) };
@@ -227,7 +239,7 @@ export const calendarOps = [
         const made = outbound.payload as AddInput & { eventId: string };
         return made.account === input.account && `${made.calendarId}:${made.eventId}` === input.id;
       });
-      const afterId = creation?.id;
+      const afterId = pendingFor(world, input.account, input.id).at(-1)?.id ?? creation?.id;
       if (!row) {
         if (!creation) return { error: "gone" };
         const made = creation.payload as AddInput & { eventId: string };

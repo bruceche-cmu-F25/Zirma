@@ -1,12 +1,13 @@
 /** What can be done with a draft (send it, have Zirma change it, keep typing, drop it), and how a reply to a
  * message is begun. Nothing goes out without a press on send: Zirma's draft as it stands is its proposal accepted,
  * anything else is the user's own `mail.send`. */
-import type { MailMessage } from "@zirma/module-mail/types";
+import { newRequestId } from "../../api.ts";
+import type { MailMessage, SendInput } from "@zirma/module-mail/types";
 import { useClient } from "../../client.tsx";
 import { outcomeText } from "../../shell/inbox.ts";
 import type { PageLine, Picked } from "../../shell/about.ts";
 import { t } from "../../i18n/index.ts";
-import { COMPOSE, messageKey, pickedOf, short, type Acts, type Draft, type OwnDraft } from "./model.ts";
+import { COMPOSE, replySubject, messageKey, pickedOf, short, type Acts, type Draft, type OwnDraft } from "./model.ts";
 import type { Drafts } from "./useDrafts.ts";
 import type { MailView } from "./useMailView.ts";
 import type { Notice } from "./useNotice.ts";
@@ -17,11 +18,11 @@ import { Explained, opResult } from "../../failure.ts";
 export interface DraftActs {
   acts: Acts;
   /** Sends a draft of the user's own, and forgets it once it has gone. */
-  sendOwn(draft: OwnDraft): Promise<void>;
+  sendOwn(draft: OwnDraft, input?: SendInput): Promise<void>;
   /** Asks Zirma for a reply to a message; `words` is what it should say, if the user gave any. */
   draftReply(message: MailMessage): (words?: string) => Promise<void>;
-  /** Starts the user's own reply, empty or with the text of one that did not go out. */
-  ownReply(message: MailMessage): (body?: string) => void;
+  /** Starts the user's own reply, empty or from a failed send. */
+  ownReply(message: MailMessage): (retry?: SendInput) => void;
 }
 
 export function useDraftActs({ messages, drafts, own, line, view, runs, notice }: {
@@ -37,8 +38,12 @@ export function useDraftActs({ messages, drafts, own, line, view, runs, notice }
     return message ? pickedOf(message) : { id: COMPOSE, title: t("mail.compose.about") };
   };
 
-  const sendOwn = async (draft: OwnDraft) => {
-    opResult(await api.op("mail.send", draft.input, draft.requestId));
+  const sendOwn = async (draft: OwnDraft, input = draft.input) => {
+    // A lost response can leave a committed send on the node. Keep the id with the unchanged
+    // draft across retries and reloads. Typing a new version clears it (keep and NewMail.onChange).
+    const requestId = draft.requestId ?? newRequestId();
+    if (!draft.requestId) put({ key: draft.key, at: draft.at, input: { ...draft.input, account: input.account }, requestId });
+    opResult(await api.op("mail.send", input, requestId));
     drop(draft.key);
     if (!draft.input.replyTo) notice.say(t("mail.sent.queued"));
   };
@@ -46,9 +51,9 @@ export function useDraftActs({ messages, drafts, own, line, view, runs, notice }
   const acts: Acts = {
     async send(draft, text) {
       const body = text.trim();
-      if (draft.kind === "own") return sendOwn({ key: draft.key, at: draft.at, input: { ...draft.input, body } });
+      if (draft.kind === "own") return sendOwn(draft);
       if (body === draft.input.body.trim()) {
-        const { proposal } = await api.accept(draft.proposal.id);
+        const { proposal } = await api.accept(draft.proposal);
         if (proposal.state !== "executed") throw new Explained(outcomeText(proposal));
         if (!draft.input.replyTo) notice.say(t("mail.sent.queued"));
         return;
@@ -94,11 +99,11 @@ export function useDraftActs({ messages, drafts, own, line, view, runs, notice }
       const names = { who: message.from, subject: short(message.subject, 80) };
       runs.following(messageKey(message))(await line.ask(words ? t("mail.goal.reply", { ...names, text: words }) : t("mail.goal.draft", names), pickedOf(message)));
     },
-    ownReply: (message) => (body = "") => put({
+    ownReply: (message) => (retry) => put({
       key: messageKey(message), at: new Date().toISOString(),
-      input: {
-        account: message.account, to: [message.fromEmail.trim().toLowerCase()], cc: [], body,
-        subject: /^re:/i.test(message.subject) ? message.subject : `Re: ${message.subject}`, replyTo: { id: message.id, threadId: message.threadId },
+      input: retry ?? {
+        account: message.account, to: [message.fromEmail.trim().toLowerCase()], cc: [], body: "",
+        subject: replySubject(message), replyTo: { id: message.id, threadId: message.threadId },
       },
     }),
   };

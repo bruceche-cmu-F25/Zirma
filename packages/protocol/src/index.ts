@@ -156,7 +156,13 @@ export interface ViewContext {
   spoken?: true;
   /** The pages a conversation is about (规整): given with its first message, kept for the rest of it. At most 200. */
   scope?: { title: string; pages: string[] };
+  /** Links saved in Links that the user brought to this message (「从链接里选」 in the input's +,
+   * docs/design/notes-links-chats.md §6): Zirma reads them. This message only. At most 20. */
+  links?: BroughtLink[];
 }
+
+/** A saved link brought to a message: its address, and its title as Links shows it. */
+export interface BroughtLink { url: string; title?: string }
 
 /** GET /api/refs?module=&id=: the conversations about one of a module's things (a note page), the most recent first.
  * `how`: the closest way it is about it, wrote, then asked with it open, then cited (brought it in). */
@@ -183,6 +189,9 @@ export interface Conversation {
   firstGoal?: string | null;
   /** Latest ordinary reply still to be read, shared across the user's devices. */
   unreadReplyId?: string | null;
+  /** Where the newest turn stands (a version set aside left out): the status dot shows `failed` in red. Null before
+   * the first turn; absent from a home node older than this field. */
+  lastState?: RunState | null;
   /** An automation's transcript without a user turn. Readable through its result or history. */
   automationOnly?: boolean;
   /** The project it works in (a development session); null for an everyday conversation. Fixed at creation. */
@@ -526,7 +535,12 @@ export interface Proposal {
   /** It waits only where its module shows it (a note's page), not among what waits for the user (core proposals.ts). */
   quiet?: true;
 }
-export interface ProposalRequest { requestId: string }
+export interface ProposalRequest {
+  requestId: string;
+  /** Accept only. Required after an amendment. The updatedAt of the proposal the user reviewed. */
+  expectedUpdatedAt?: string;
+  drop?: readonly number[];
+}
 /** `context`: the page the change was asked from and what was picked there, as with a run. */
 export interface ReviseRequest { requestId: string; text: string; context?: ViewContext }
 export interface ProposalResponse { proposal: Proposal; replayed: boolean; run?: Run }

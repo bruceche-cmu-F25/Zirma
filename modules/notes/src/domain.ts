@@ -14,6 +14,7 @@ import { addReject, addSkip, keptRow, noteKept, removeReject, removeSkip } from 
 import { addedLines } from "./kept-format.ts";
 import { markAgain, marksOf, pruneMarks, zirmaWrote, type WrittenFrom } from "./marks.ts";
 import { mediaKind, videoOf } from "./media.ts";
+import { refsOf, writeRefs } from "./refs.ts";
 
 export const MIGRATIONS: Migration[] = [{
   id: "note:1",
@@ -129,6 +130,7 @@ export function setLibrary(world: World, root: string): LibraryRow {
     db.prepare("INSERT INTO note_library (one, root, library) VALUES (1, ?, ?) ON CONFLICT(one) DO UPDATE SET root = excluded.root, library = excluded.library, error = NULL, scanned_at = NULL, links_pending = 0").run(path, library);
     db.prepare("DELETE FROM note_pages").run();
     db.prepare("DELETE FROM note_links").run();
+    db.prepare("DELETE FROM note_refs").run();
     db.prepare("DELETE FROM note_text").run();
     db.prepare("DELETE FROM note_order").run();
     recordDomainEvent(world, { kind: "note.library_set", subject: "note:library", payload: { library } });
@@ -147,7 +149,8 @@ export function setLibraryError(world: World, error: string | null): void {
 
 /* ── The index ── */
 
-interface Indexed { icon: string | null; first: string; body: string; links: Array<{ target: string; embed: boolean }>; materials: Material[] }
+/** `refs`: the web addresses and conversations the page uses (refs.ts). */
+interface Indexed { icon: string | null; first: string; body: string; links: Array<{ target: string; embed: boolean }>; materials: Material[]; refs: string[] }
 
 /** The kinds, in the order they are said. */
 const MATERIALS: readonly Material[] = ["pdf", "video", "audio", "image"];
@@ -183,6 +186,7 @@ function readIndexed(text: string): Indexed {
   return {
     icon: page.front?.props.icon || null, first: (words[0] ?? "").replace(/\s+/g, " ").slice(0, 200), body: words.join("\n"), links,
     materials: MATERIALS.filter((kind) => found.has(kind)),
+    refs: refsOf(page.blocks.flatMap(({ block }) => ("content" in block ? block.content : []))),
   };
 }
 
@@ -217,6 +221,7 @@ function writeIndexed(world: World, file: PageFile, text: string | null): boolea
     db.prepare("UPDATE note_pages SET text_rowid = NULL WHERE id = ?").run(file.id);
   }
 
+  writeRefs(world, file.id, found?.refs ?? []);
   const old = db.prepare("SELECT target, embed FROM note_links WHERE page = ? ORDER BY rowid").all(file.id);
   const links = found?.links ?? [];
   if (old.length === links.length && links.every((link, i) => link.target === old[i].target && Number(link.embed) === old[i].embed)) return false;
@@ -232,6 +237,7 @@ function dropIndexed(world: World, id: string): void {
   world.db.prepare("DELETE FROM note_order WHERE id = ?").run(id);
   world.db.prepare("DELETE FROM note_added WHERE id = ?").run(id);
   world.db.prepare("DELETE FROM note_links WHERE page = ?").run(id);
+  world.db.prepare("DELETE FROM note_refs WHERE page = ?").run(id);
   pruneMarks(world, id, null);
   if (row?.text_rowid != null) world.db.prepare("DELETE FROM note_text WHERE rowid = ?").run(row.text_rowid);
 }
@@ -997,18 +1003,55 @@ export function pruneHistory(world: World, days = 30): void {
 
 /* ── For Zirma's tools ── */
 
+type Edit = { id: string; find: string; replace: string; mark?: string };
+
+function replaced(text: string, edit: Edit): string | null {
+  const at = text.indexOf(edit.find);
+  if (!edit.find || at === -1 || text.indexOf(edit.find, at + 1) !== -1) return null;
+  return text.slice(0, at) + edit.replace + text.slice(at + edit.find.length);
+}
+
+/** One proposal, one page. Prepare every replacement against the previous one's result before touching the file.
+ * Keep the separate history entries (one undo per mark) in the proposal transaction. A refused save throws so
+ * none of those entries survive it. */
+export function applyProposedEdits(world: World, library: Library, edits: Edit[]): void {
+  if (!world.inTx()) throw new Error("Proposed edits need the proposal transaction");
+  const page = edits[0].id;
+  if (inZirma(page) || edits.some((edit) => edit.id !== page)) throw new Error("Edit one user page at a time");
+  const read = library.read(page);
+  if (!read) throw new LibraryError("not_found", `No page ${page}`);
+  let text = read.text;
+  for (const edit of edits) {
+    const next = replaced(text, edit);
+    if (next === null) throw new Error("The page changed where this edit was to go");
+    recordEdit(world, page, text, next, "user", "proposal.accepted", edit.mark ? { proposal: edit.mark } : {});
+    text = next;
+  }
+  const saved = library.save(page, read.fp, text);
+  if (!saved.ok) {
+    // Another editor wrote during the swap. Only replace our own version, never a subsequent edit.
+    if (saved.written && saved.current) library.save(page, saved.written, saved.current.text);
+    throw new Error("Not saved: changed");
+  }
+  try {
+    indexOne(world, library, page);
+  } catch (error) {
+    library.save(page, saved.fp, read.text);
+    throw error;
+  }
+}
+
 /** A change of Zirma's to a page's words, applied once the user said yes: one asked for in a conversation (`note_edit`,
  * a proposal, `mark` naming it) or one the notes' tidying suggested (decideSuggestion). The words it named are
  * replaced if they are still in the page exactly once; otherwise it no longer fits and nothing is written. Written as
  * an entry of its own in the page's history (`history`), so it can be taken back by itself
  * (docs/design/notes-suggestions.md S1). */
-export function applyEdit(world: World, library: Library, libraryId: string, input: { id: string; find: string; replace: string; mark?: string },
+export function applyEdit(world: World, library: Library, libraryId: string, input: Edit,
   history: { summary: string; extra: Record<string, unknown> } = { summary: "proposal.accepted", extra: input.mark ? { proposal: input.mark } : {} }): SaveAnswer | { ok: false; reason: "stale" } {
   const read = library.read(input.id);
   if (!read) throw new LibraryError("not_found", `No page ${input.id}`);
-  const at = read.text.indexOf(input.find);
-  if (!input.find || at === -1 || read.text.indexOf(input.find, at + 1) !== -1) return { ok: false, reason: "stale" };
-  const text = read.text.slice(0, at) + input.replace + read.text.slice(at + input.find.length);
+  const text = replaced(read.text, input);
+  if (text === null) return { ok: false, reason: "stale" };
   return savePage(world, library, libraryId, { library: libraryId, id: input.id, base: read.fp, text }, undefined, history);
 }
 

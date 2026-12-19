@@ -445,6 +445,12 @@ dialog.nt-pdf-full::backdrop { background: var(--wash); }
 .nt-forms button { height: 24px; padding: 0 8px; border-radius: 6px; color: var(--muted); font-size: .75rem; white-space: nowrap; }
 @media (hover: hover) { .nt-forms button:hover { color: var(--ink); background: var(--wash); } }
 .nt-forms button[aria-pressed="true"] { background: var(--wash); color: var(--ink); font-weight: 600; }
+/* 「收进链接」 after the ways to show it, set apart by a hairline: another kind of thing to do with the address. */
+.nt-forms .nt-forms-keep { position: relative; margin-inline-start: 7px; }
+.nt-forms .nt-forms-keep::before { content: ""; position: absolute; inset-inline-start: -4px; top: 6px; bottom: 6px; width: 1px; background: var(--line); }
+/* On a narrow page the card's title needs the room: the row keeps only the ways to show it (a phone keeps to the few
+   things used most). */
+@container page (max-width: 560px) { .nt-forms .nt-forms-keep { display: none; } }
 .nt-address > .nt-forms { margin-left: 10px; }
 .nt-video > .nt-forms { position: absolute; top: 8px; right: 8px; padding: 2px; border-radius: 8px; background: var(--raise); box-shadow: 0 0 0 1px var(--line-soft), 0 4px 12px oklch(0 0 0 / .12); }
 @media (pointer: coarse) { .nt-forms button { height: 30px; padding: 0 9px; font-size: .8125rem; } }

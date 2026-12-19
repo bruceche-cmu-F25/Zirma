@@ -1,0 +1,331 @@
+/** The engine's own tools (reading and changing files, commands, MCP tools and resources): the core decides on every
+ * call and keeps its record; an engine only reports what a call is about to touch (docs/design/engine-seam.md §3.1).
+ *
+ * `decideCall` is the rule, a pure function of the call and the run's situation: run it freely, ask the user, or refuse.
+ * `createExternalGate` is what an engine talks to for one run: it resolves the paths, asks when the rule says so
+ * (one question at a time), names the step, and once the call is done keeps the receipts. A step that was let through
+ * and never heard of again is closed as interrupted when the run ends.
+ *
+ * This holds only for adapters that report every call that reads or changes something: each one passes the same
+ * admission tests before it is used (engine-seam.md §3.5), and a capability it cannot report stays off. Keeping a
+ * misbehaving process from touching the machine at all belongs to a sandbox, not here.
+ */
+import { existsSync, realpathSync } from "node:fs";
+import { basename, dirname, join, relative, sep } from "node:path";
+import { newId } from "./ids.ts";
+import type { SessionMode } from "./projects.ts";
+import type { Locale } from "./settings.ts";
+import { commandAllowed, normalizeCommand, simpleCommand } from "./shell.ts";
+
+/** What a tool's server says about it (MCP annotations). Believed only from a server the user connected. */
+export interface ToolHints { readOnly?: boolean; destructive?: boolean }
+
+/** One call to a tool the engine brings itself: facts only. A path is the absolute path the engine is about to touch
+ * (made from its own working folder); the core resolves symlinks itself. */
+export type ExternalCall = (
+  | { kind: "look"; how: "read" | "search" | "find" | "list"; path: string; pattern?: string }
+  | { kind: "change"; how: "write" | "edit"; path: string; diff?: string }
+  | { kind: "command"; command: string }
+  | { kind: "tool"; tool: string; server?: string; hints?: ToolHints; input?: unknown }
+  | { kind: "resource"; how: "list" | "templates" | "read"; server?: string; uri?: string }
+) & {
+  /** The engine's own name for the tool (`read`, `bash`, `mcp__notes__save_note`), kept with the step and a receipt
+   * for the log. It never decides anything. */
+  name?: string;
+};
+
+/** How a call went, as the engine saw it. A command adds its exit code (null when it was killed) and the end of what
+ * it printed; a file change, the lines it added and removed. */
+export interface ExternalResult { ok: boolean; exit?: number | null; output?: string; added?: number; removed?: number }
+
+/** The answer to `before`: go on, or not, with the words the model is told instead (the same for every engine). */
+export type ExternalVerdict = { step: string; go: true } | { step: string; go: false; tell: string };
+
+/** How an engine reports calls to its own tools. Every call that reads or changes anything comes here first; an
+ * engine that cannot report a capability this way does not offer it to the model. */
+export interface ExternalGate {
+  /** Before the call. The core decides, asks the user when it must, and records the step. A failure, a cancelled run
+   * or a lost lease all answer `go: false`. */
+  before(call: ExternalCall): Promise<ExternalVerdict>;
+  /** After it: how it went. Only the first report for a step counts; one for a step the core does not know is ignored. */
+  after(step: string, result: ExternalResult): void;
+}
+
+/** What the model is told when a call does not go on. */
+export const GATE_TELL = {
+  denied: "The user did not allow this call. Nothing was done; do not try it another way.",
+  noChanges: "This session cannot change files.",
+  noCommands: "This session cannot run commands.",
+  ended: "This turn has ended. Nothing was done.",
+} as const;
+
+/** A tool its server marks read-only and not destructive. One rule for running it and for what Settings counts. */
+export function readOnlyByHints(hints: ToolHints | undefined): boolean {
+  return hints?.readOnly === true && hints.destructive !== true;
+}
+
+/** Where a path really points: symlinks resolved, also for a file that does not exist yet. */
+export function realPath(path: string): string {
+  try { return realpathSync(path); } catch { /* not there (yet) */ }
+  try { return join(realpathSync(dirname(path)), basename(path)); } catch { return path; }
+}
+
+/** `path` is inside `dir`, not `dir` itself. Both resolved. */
+export function insideOf(dir: string, path: string): boolean {
+  const rel = relative(dir, path);
+  return !!rel && !rel.startsWith("..") && !rel.startsWith(sep);
+}
+
+/** What `decideCall` needs to know about the run, as it is when the call comes (a session's mode and its allowed
+ * commands can change in the middle of a run). Every folder is resolved. */
+export interface Situation {
+  /** A development session's project folder and what its mode lets the run do there; null outside a session. */
+  project: { root: string; mode: SessionMode; commands: readonly string[] } | null;
+  /** The user's other trusted projects: free to look in, never to change. */
+  others: readonly string[];
+  /** Folders anyone's run may read (Zirma's skills), from the composition root. */
+  readable: readonly string[];
+  /** The files the user sent with this turn: free to read. */
+  files: readonly string[];
+  /** Nobody is there to answer (an automation's run): what would ask is refused. */
+  unattended: boolean;
+}
+
+export type CallDecision =
+  | { verdict: "free" }
+  | { verdict: "ask"; allowSession: boolean; grant?: string }
+  | { verdict: "refuse"; tell: string };
+
+const FREE: CallDecision = { verdict: "free" };
+const refuse = (tell: string): CallDecision => ({ verdict: "refuse", tell });
+
+/** The rule, engine-seam.md §3.1 (and dev-mode.md §4.3): the call's paths must already be resolved. */
+export function decideCall(call: ExternalCall, situation: Situation): CallDecision {
+  const { project } = situation;
+  const ask = (allowSession = false, grant?: string): CallDecision =>
+    situation.unattended ? refuse(GATE_TELL.denied) : { verdict: "ask", allowSession, ...(grant ? { grant } : {}) };
+  switch (call.kind) {
+    case "look": {
+      const path = call.path;
+      if (situation.readable.some((dir) => insideOf(dir, path))) return FREE;
+      if (call.how === "read" && situation.files.includes(path)) return FREE;
+      if (project && (path === project.root || insideOf(project.root, path))) return FREE;
+      if (project && situation.others.some((other) => path === other || insideOf(other, path))) return FREE;
+      return ask();
+    }
+    case "change": {
+      if (!project) return refuse(GATE_TELL.noChanges);
+      if (project.mode === "plan") return refuse(GATE_TELL.denied);
+      const inProject = insideOf(project.root, call.path);
+      if (inProject && project.mode === "edits") return FREE;
+      return ask(inProject);
+    }
+    case "command": {
+      if (!project) return refuse(GATE_TELL.noCommands);
+      if (project.mode === "plan") return refuse(GATE_TELL.denied);
+      if (project.mode === "edits" || commandAllowed(project.commands, call.command)) return FREE;
+      return ask(true, simpleCommand(call.command) ? normalizeCommand(call.command) : undefined);
+    }
+    case "tool":
+      // Only a server the user connected is believed when it says a tool only reads.
+      return call.server !== undefined && readOnlyByHints(call.hints) ? FREE : ask();
+    case "resource":
+      // The adapter reaches only the servers the user connected; reading what they offer is like a read-only tool.
+      return FREE;
+    default:
+      return ask();
+  }
+}
+
+/** What the user is asked; the home node gives the words, in the user's language. */
+export type GateQuestion = { kind: "command" | "create" | "rewrite" | "edit" | "read" | "look" } | { kind: "call"; tool: string; server?: string };
+export type GateWords = (question: GateQuestion, locale: Locale, assistant: string) => string;
+
+/** In English, for a core used without the home node's dictionary (tests, other hosts). */
+export const englishGateWords: GateWords = (question, _locale, name) => {
+  switch (question.kind) {
+    case "command": return `Let ${name} run this command?`;
+    case "create": return `Let ${name} create this file?`;
+    case "rewrite": return `Let ${name} rewrite this file?`;
+    case "edit": return `Let ${name} change this file?`;
+    case "read": return `Let ${name} read this file?`;
+    case "look": return `Let ${name} look in this place?`;
+    case "call": return `Let ${name} use ${question.server ? `${question.server}'s ` : ""}“${question.tool}”?`;
+  }
+};
+
+/** A permission question, as the executor opens it. */
+export interface GateRequest {
+  question: string;
+  detail?: string;
+  detailKind?: "command";
+  /** Offer "allow for the rest of this session". */
+  allowSession: boolean;
+  /** A plain command: offer to allow it, and longer ones that start with it, for the session. */
+  grant?: string;
+}
+
+/** A step as it is recorded. `kind` lets a device tell a command from other steps whatever the engine calls it. */
+export interface GateStep {
+  id: string; tool: string; kind: ExternalCall["kind"]; label: string; about?: string;
+  status: "started" | "done" | "failed" | "declined" | "interrupted";
+  exit?: number | null; ms?: number; output?: string;
+}
+
+/** What a run's gate is given by the executor that owns the run. */
+export interface GateDeps {
+  /** The run's situation now. */
+  situation(): Situation;
+  /** Opens a permission request and waits for the answer; rejects when the run stops. `recheck` is asked again when
+   * the session's mode changes, and settles the open request when it has an answer of its own. */
+  ask(request: GateRequest, recheck: () => "allow" | "deny" | undefined): Promise<string>;
+  /** False once the run stopped here (cancelled, or this executor lost its lease). */
+  live(): boolean;
+  step(step: GateStep): void;
+  /** A file the user let the run change was changed: in the project by its path there, elsewhere in full. */
+  changed(file: { path: string; added: number; removed: number; created: boolean }): void;
+  /** A call that may have changed something outside Zirma succeeded. */
+  receipt(call: { tool: string; label: string; about?: string }): void;
+  words: GateWords;
+  locale: Locale;
+  assistant: string;
+  now?(): number;
+}
+
+/** A diff is shown with the question up to this size; past it, its first part and a note. */
+const MAX_DIFF = 11_000;
+const LOOK_LABELS = { read: "Read file", search: "Search files", find: "Find files", list: "List folder" } as const;
+const CHANGE_LABELS = { write: "Write file", edit: "Edit file" } as const;
+
+const short = (input: unknown): string | undefined => {
+  const text = JSON.stringify(input ?? {});
+  return text === "{}" ? undefined : text.length > 200 ? `${text.slice(0, 199)}…` : text;
+};
+
+/** The call with its paths resolved: a symlink inside the project to a file outside it counts as outside. */
+function resolved(call: ExternalCall): ExternalCall {
+  return call.kind === "look" || call.kind === "change" ? { ...call, path: realPath(call.path) } : call;
+}
+
+/** How a step names the call, and how the user's question does. */
+function shown(call: ExternalCall, root: string | null): { tool: string; label: string; about?: string } {
+  const where = (path: string) => (root && (path === root || insideOf(root, path)) ? relative(root, path) || "." : path);
+  switch (call.kind) {
+    case "look": {
+      const place = where(call.path);
+      return { tool: call.name ?? call.how, label: LOOK_LABELS[call.how], about: call.how === "search" && call.pattern ? `${call.pattern.slice(0, 80)} · ${place}` : place };
+    }
+    case "change": return { tool: call.name ?? call.how, label: CHANGE_LABELS[call.how], about: where(call.path) };
+    case "command": return { tool: call.name ?? "command", label: "Run command", about: normalizeCommand(call.command).slice(0, 200) };
+    case "tool": return { tool: call.name ?? call.tool, label: call.server ? `${call.server} · ${call.tool}` : call.tool, about: short(call.input) };
+    case "resource": {
+      const what = call.uri ?? (call.how === "templates" ? "resource templates" : "resources");
+      return { tool: call.name ?? `resource_${call.how}`, label: call.server ? `${call.server} · ${what}` : what };
+    }
+  }
+}
+
+/** The gate for one run, and the same decision for a command Zirma's own tools start (`process_start`). */
+export function createExternalGate(deps: GateDeps): ExternalGate & {
+  /** Asks about a command a Zirma tool runs; that tool records its own step. */
+  command(question: string, command: string): Promise<"allow" | "deny">;
+  /** At the end of the run: a step let through and never reported on is closed as interrupted. */
+  settle(): void;
+} {
+  const now = deps.now ?? Date.now;
+  const open = new Map<string, { call: ExternalCall; shown: ReturnType<typeof shown>; created: boolean; started: number }>();
+  /** Questions wait here for the one before them: a run has one open request at a time. */
+  let queue: Promise<unknown> = Promise.resolve();
+
+  const ruling = (call: ExternalCall): "allow" | "deny" | undefined => {
+    const decision = decideCall(call, deps.situation());
+    return decision.verdict === "free" ? "allow" : decision.verdict === "refuse" ? "deny" : undefined;
+  };
+
+  /** Runs the rule, and asks when it says so: after the questions before it, and decided again then. */
+  const permit = (call: ExternalCall, request: Omit<GateRequest, "allowSession" | "grant">): Promise<{ go: true } | { go: false; tell: string }> => {
+    const first = decideCall(call, deps.situation());
+    if (first.verdict === "free") return Promise.resolve({ go: true });
+    if (first.verdict === "refuse") return Promise.resolve({ go: false, tell: first.tell });
+    const turn = queue.then(async (): Promise<{ go: true } | { go: false; tell: string }> => {
+      // The mode may have changed while it waited.
+      const again = decideCall(call, deps.situation());
+      if (again.verdict === "free") return { go: true };
+      if (again.verdict === "refuse") return { go: false, tell: again.tell };
+      const answer = await deps.ask({ ...request, allowSession: again.allowSession, ...(again.grant ? { grant: again.grant } : {}) }, () => ruling(call));
+      return answer === "allow" || answer === "allow_session" || answer === "always" ? { go: true } : { go: false, tell: GATE_TELL.denied };
+    });
+    queue = turn.catch(() => undefined);
+    return turn;
+  };
+
+  const question = (call: ExternalCall, created: boolean, about: string | undefined): Omit<GateRequest, "allowSession" | "grant"> => {
+    const say = (kind: GateQuestion) => deps.words(kind, deps.locale, deps.assistant);
+    switch (call.kind) {
+      case "look": return { question: `${say({ kind: call.how === "read" ? "read" : "look" })}\n${call.path}` };
+      case "change": return {
+        question: `${say({ kind: created ? "create" : call.how === "write" ? "rewrite" : "edit" })}\n${call.path}`,
+        ...(call.diff ? { detail: call.diff.length > MAX_DIFF ? `${call.diff.slice(0, MAX_DIFF)}\n… (diff truncated)` : call.diff } : {}),
+      };
+      case "command": return { question: say({ kind: "command" }), detail: call.command, detailKind: "command" };
+      case "tool": return { question: `${say({ kind: "call", tool: call.tool, ...(call.server ? { server: call.server } : {}) })}${about ? `\n${about}` : ""}` };
+      case "resource": return { question: say({ kind: "call", tool: call.uri ?? "resources", ...(call.server ? { server: call.server } : {}) }) };
+    }
+  };
+
+  return {
+    async before(reported) {
+      if (!deps.live()) return { step: "", go: false, tell: GATE_TELL.ended };
+      const call = resolved(reported);
+      const id = newId();
+      const names = shown(call, deps.situation().project?.root ?? null);
+      const created = call.kind === "change" && !existsSync(call.path);
+      let verdict: { go: true } | { go: false; tell: string };
+      try {
+        verdict = await permit(call, question(call, created, names.about));
+      } catch {
+        verdict = { go: false, tell: GATE_TELL.denied };
+      }
+      // Stopped while it waited: nothing is recorded, nothing runs.
+      if (!deps.live()) return { step: id, go: false, tell: GATE_TELL.ended };
+      const step = { id, tool: names.tool, kind: call.kind, label: names.label, ...(names.about ? { about: names.about } : {}) };
+      if (!verdict.go) {
+        deps.step({ ...step, status: "declined" });
+        return { step: id, go: false, tell: verdict.tell };
+      }
+      deps.step({ ...step, status: "started" });
+      open.set(id, { call, shown: names, created, started: now() });
+      return { step: id, go: true };
+    },
+
+    after(id, result) {
+      const entry = open.get(id);
+      // A second report, or one for a step this run never let through: an engine's mistake, not the user's record.
+      if (!entry) return;
+      open.delete(id);
+      const { call, shown: names } = entry;
+      const step = { id, tool: names.tool, kind: call.kind, label: names.label, ...(names.about ? { about: names.about } : {}) };
+      if (call.kind === "command") {
+        const ok = result.ok && (result.exit === undefined || result.exit === 0);
+        deps.step({ ...step, status: ok ? "done" : "failed", exit: result.exit ?? (result.ok ? 0 : null), ms: now() - entry.started, ...(result.output ? { output: result.output } : {}) });
+        return;
+      }
+      deps.step({ ...step, status: result.ok ? "done" : "failed" });
+      if (!result.ok) return;
+      if (call.kind === "change") deps.changed({ path: names.about ?? call.path, added: result.added ?? 0, removed: result.removed ?? 0, created: entry.created });
+      if (call.kind === "tool" && !(call.server !== undefined && readOnlyByHints(call.hints))) deps.receipt({ tool: names.tool, label: names.label, ...(names.about ? { about: names.about } : {}) });
+    },
+
+    async command(text, command) {
+      const verdict = await permit({ kind: "command", command }, { question: text, detail: command, detailKind: "command" }).catch(() => ({ go: false as const, tell: GATE_TELL.denied }));
+      return verdict.go ? "allow" : "deny";
+    },
+
+    settle() {
+      for (const [id, entry] of open) {
+        deps.step({ id, tool: entry.shown.tool, kind: entry.call.kind, label: entry.shown.label, ...(entry.shown.about ? { about: entry.shown.about } : {}), status: "interrupted" });
+      }
+      open.clear();
+    },
+  };
+}
