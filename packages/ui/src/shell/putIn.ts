@@ -14,8 +14,12 @@ export interface PutReply {
 }
 
 export interface PutIn {
-  /** The page it would go into, for the button's title. */
+  /** The page it would go into, by its id, and its title for the button's. */
+  page: string;
   title: string;
+  /** Where the cursor is in that page (its block's fingerprint), if it was put in the words: what Zirma is asked to
+   * put in, in words, goes there too (docs/design/notes-links-chats.md §5). */
+  at(): string | null;
   /** Puts the answer in. Resolves true when it went in (the page says so itself, with undo). */
   put(reply: PutReply): Promise<boolean>;
 }

@@ -47,7 +47,8 @@ import { isEditable } from "../../editable.ts";
 import { useOpAnswer } from "../../shell/useOpAnswer.ts";
 import { HistoryPanel, usePageHistory } from "./History.tsx";
 import { NotesSide, type SideDesk, type TreeDrag } from "./NoteTree.tsx";
-import { besideOf, byTime, dropPlan, linkTarget, pageAbove, pagesAbove, proposalOf, proposedEdits, proposedMoves, proposedPages, putWhy, undoWhy } from "./notesModel.ts";
+import { besideOf, byTime, dropPlan, linkTarget, pageAbove, pagesAbove, proposalOf, proposedEdits, proposedMoves, proposedOffer, proposedPages, putWhy, undoWhy, type OfferThing } from "./notesModel.ts";
+import { OfferCard } from "./OfferCard.tsx";
 import { PageFoot } from "./PageFoot.tsx";
 import { PageMenu, type PageMenuOpen } from "./PageMenu.tsx";
 import { Recent } from "./Recent.tsx";
@@ -422,12 +423,13 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
       return false;
     }
   };
-  const putTitle = detail && !detail.zirma && detail.id === at ? detail.title : null;
+  const putPage = detail && !detail.zirma && detail.id === at ? detail.id : null;
+  const putTitle = putPage ? detail?.title ?? null : null;
   const offerPut = line?.offerPut;
   useEffect(() => {
-    if (!offerPut || !putTitle || !active) return;
-    return offerPut({ title: putTitle, put: (reply) => putNow.current(reply) });
-  }, [offerPut, putTitle, active]);
+    if (!offerPut || !putPage || putTitle === null || !active) return;
+    return offerPut({ page: putPage, title: putTitle, put: (reply) => putNow.current(reply), at: () => editor.current?.cursorBlock() ?? null });
+  }, [offerPut, putPage, putTitle, active]);
 
   // A source mark (notes-agent.md §3.7) opens the conversation the block came from at the reply that wrote it; a
   // write with no conversation the user can open (a job's) opens the history at its entry.
@@ -799,6 +801,50 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
   const proposed = useMemo(() => detail ? proposedEdits(proposals ?? [], detail) : [], [proposals, detail]);
   const edits = useMemo(() => [...(detail?.suggestions ?? []).filter((one) => one.kind === "edit"), ...proposed], [detail, proposed]);
 
+  // What Zirma found for this page (notes-links-chats.md §5): its card comes up over the page, everything ticked.
+  // Closed undecided, it waits in the line at the top of the page; decided, it is gone once the node says so.
+  const found = useMemo(() => (detail && !detail.zirma && detail.id === at ? proposedOffer(proposals ?? [], detail.id) : null), [proposals, detail, at]);
+  const [foundAside, setFoundAside] = useState<{ id: string; decided: boolean } | null>(null);
+  const offerTitle = (thing: OfferThing): string | undefined =>
+    thing.kind === "link" ? savedLinks?.find((link) => link.url === thing.address)?.title
+    : thing.kind === "chat" ? conversations?.find((one) => one.id === thing.address)?.title
+    : snapshot?.pages.find((one) => one.id.toLowerCase() === thing.address.toLowerCase())?.title;
+  /** The yes to what was found, without what was unticked: each line can be taken back, last first. */
+  const putOffer = act(async (id: string, drop: readonly number[]) => {
+    if (!detail) return;
+    const page = detail.id;
+    setFoundAside({ id, decided: true });
+    await editor.current?.flush();
+    try {
+      const { proposal } = await api.accept(id, undefined, drop);
+      if (proposal.state !== "executed") tell.say({ text: t("notes.offer.failed") });
+      else {
+        const marks = proposal.steps.flatMap((step) => { const mark = step.dropped ? null : (step.input as { mark?: unknown } | null)?.mark; return typeof mark === "string" ? [mark] : []; });
+        const applied = marks.length ? await api.query<Record<string, string | null>>("note.applied", { marks }).catch(() => ({} as Record<string, string | null>)) : {};
+        const entries = marks.map((mark) => applied[mark]).filter((entry): entry is string => !!entry);
+        tell.say({ text: t("notes.offer.done", { n: marks.length }), ...(entries.length ? { undo: act(async () => {
+          for (const entry of [...entries].reverse()) await op("note.undo", { entry });
+          await quietly(reload(page), "refresh");
+          history.refresh();
+        }) } : {}) });
+      }
+    } catch (error) {
+      if (failureKind(error) === "refused") tell.say({ text: t("notes.offer.failed") });
+      else tell.failed(error);
+    }
+    await quietly(reload(page), "refresh");
+    history.refresh();
+  });
+  /** 「找相关的」 in the + list: said to Zirma as if typed, the page saved first so the cursor's line is in it. */
+  const findRelated = line && detail && !detail.zirma && detail.id === at
+    ? () => { void (editor.current?.flush() ?? Promise.resolve()).then(() => line.say(t("notes.related.say"))); }
+    : undefined;
+  /** 「都不要」: none of it, and none of it again on this page. */
+  const noOffer = act(async (id: string) => {
+    setFoundAside({ id, decided: true });
+    try { await api.decline(id); } catch (error) { if (failureKind(error) !== "refused") tell.failed(error); }
+  });
+
   /** The user's yes or no to one of the assistant's suggestions. A yes can be taken back from the line at the foot. */
   const decide = act(async (suggestion: Suggestion, accept: boolean) => {
     await editor.current?.flush();
@@ -941,6 +987,7 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
         onUndo={() => void undoPut(putFor)} onClose={() => setPutFor(null)} />
     : toKeep[at] && line ? <TidyLine kind="keep" act={starters[0] ?? t("notes.drop.keep")} onKeep={() => sayAbout(starters[0] ?? t("notes.drop.keep"), toKeep[at]!)}
         onClose={() => setToKeep(({ [at]: _done, ...rest }) => rest)} />
+    : found && foundAside?.id === found.id && !foundAside.decided ? <TidyLine kind="found" n={found.things.length} onLook={() => setFoundAside(null)} onNone={() => void noOffer(found.id)} />
     : madeFor?.page === at ? <TidyLine kind="made" pasted={madeFor.pasted} onUndo={() => void unmake()} onClose={() => setMadeFor(null)} />
     : offers[at] ? <TidyLine kind="offer" pasted={offers[at]} first={!snapshot?.tidied} busy={!!starting} onTidy={() => void tidyNow()} onSkip={() => offer(at, null)} onExplainNew={() => void explainNew()} />
     : null;
@@ -1130,7 +1177,7 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
                 style={startsHere ? { "--nt-hint": JSON.stringify(t("notes.start.hint")) } as CSSProperties : undefined}>
               <NoteEditor key={`${detail.library}:${detail.id}`} detail={detail} readOnly={detail.zirma} handle={editor} onState={setSave} onBlank={(empty) => setBlank(empty ? detail.id : null)}
                 flash={flash?.page === detail.id ? flash.words : asSheet?.flash?.page === detail.id ? asSheet.flash.words : null}
-                pages={linkable} savedLinks={savedLinks} chats={chats}
+                pages={linkable} savedLinks={savedLinks} chats={chats} onFindRelated={findRelated}
                 suggestions={detail.zirma ? undefined : edits}
                 onDecide={(one, accept) => void decide(one, accept)}
                 onEdit={() => { touched.current.add(detail.id); answer.edited(); }}
@@ -1195,6 +1242,8 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
       {batch.list && <BatchCard batch={batch} parentTitle={batch.list.parent ? pages.find((one) => one.id === batch.list!.parent)?.title ?? batch.list.parent : t("notes.import.top")}
         pageTitle={(id) => pages.find((one) => one.id === id)?.title ?? id.split("/").pop()!} />}
       {study.slide && detail && <SlideCard slide={study.slide} page={detail.id} onClose={study.closeSlide} />}
+      {found && foundAside?.id !== found.id && <OfferCard key={found.id} things={found.things} titleOf={offerTitle}
+        onPut={(drop) => void putOffer(found.id, drop)} onNone={() => void noOffer(found.id)} onClose={() => setFoundAside({ id: found.id, decided: false })} />}
       {sheet && (
         <div className="nt-sheet-back" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setSheet(null); }}>
           <div className="nt-sheet" role="dialog" aria-label={sheet.path}>

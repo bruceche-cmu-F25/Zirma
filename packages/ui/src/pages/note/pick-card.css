@@ -17,3 +17,14 @@
 .nt-linkpick-words small { color: var(--muted); font-size: .75rem; }
 .nt-linkpick-tick { flex: none; width: 18px; height: 18px; color: var(--alf); }
 .nt-linkpick-tick svg { width: 18px; height: 18px; }
+/* 「Zirma 找来的」 (OfferCard.tsx): the same rows in groups, every one ticked to begin with, so a ticked row is not
+   tinted; one taken out is quieter, with an empty ring where its tick was. The groups scroll together. */
+.nt-offer-groups { max-height: min(60vh, 480px); overflow-y: auto; overscroll-behavior: contain; margin: 0 -4px; padding: 0 4px; }
+.nt-offer .nt-linkpick-list { max-height: none; overflow: visible; }
+.nt-offer-group { margin: 10px 4px 2px; color: var(--muted); font-size: .75rem; font-weight: 500; }
+.nt-offer-groups section:first-child .nt-offer-group { margin-top: 2px; }
+.nt-offer .nt-linkpick-list li[aria-selected="true"] button { background: none; }
+@media (hover: hover) { .nt-offer .nt-linkpick-list li[aria-selected="true"] button:hover { background: var(--wash); } }
+.nt-offer .nt-linkpick-list li[aria-selected="false"] .nt-linkpick-title { color: var(--muted); }
+.nt-offer .nt-linkpick-list li[aria-selected="false"] .nt-linkpick-tick::before { content: ""; display: block; box-sizing: border-box; width: 14px; height: 14px; margin: 2px; border: 1.5px solid var(--line); border-radius: 50%; }
+.nt-offer .nt-linkpick-words small { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }

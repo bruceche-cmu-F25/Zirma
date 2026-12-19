@@ -5,7 +5,8 @@
  * that run proposes the new version (which supersedes it). A revising run that ends without proposing leaves it as it
  * was, to decide. The user may also change a step
  * by their own hand before deciding (amendProposal: a proposed event dragged to another hour); what the step then
- * previews is what will run. Accepting runs exactly the steps that were previewed, once, in one transaction. If anything they touch has changed since the proposal was made
+ * previews is what will run. Saying yes, they may leave some steps out (a list of found things, each ticked or not): those are
+ * kept, marked as dropped, and never run (refusedSteps reads them back). Accepting runs exactly the steps that were previewed, once, in one transaction. If anything they touch has changed since the proposal was made
  * (read from the event log), it is stale and runs nothing. Only the user decides: the decision is a device command,
  * never a run's.
  */
@@ -28,6 +29,8 @@ export interface ProposalStep {
   preview: string;
   /** The whole of it, when there is more to read than a line (an email's text). */
   detail?: string;
+  /** The user left it out when they said yes: it did not run. */
+  dropped?: true;
 }
 
 export interface Proposal {
@@ -166,6 +169,15 @@ export function sameProposal(world: World, key: string, now: number = Date.now()
   return (row?.state as "open" | "declined" | "executed" | undefined) ?? null;
 }
 
+/** The steps the user said no to, of the proposals whose key starts with `keyPrefix`: every step of one they declined,
+ * and those they left out of one they said yes to. For a module that never offers the same thing again once the user
+ * turned it down (notes-links-chats.md §5); what expired, went stale or was replaced was never a no. Newest first. */
+export function refusedSteps(world: World, keyPrefix: string): ProposalStep[] {
+  const rows = world.db.prepare(`SELECT state, steps FROM core_proposals WHERE key LIKE ? ESCAPE '\\' AND state IN ('declined', 'executed')
+    ORDER BY created_at DESC, rowid DESC`).all(`${keyPrefix.replace(/[\\%_]/g, "\\$&")}%`);
+  return rows.flatMap((row) => (JSON.parse(row.steps as string) as ProposalStep[]).filter((step) => row.state === "declined" || step.dropped));
+}
+
 export function openProposal(world: World, input: {
   title: string; summary: string; steps: ProposalStep[]; subjects?: string[]; conversationId?: string | null; replaces?: boolean; now?: number;
   /** The same change as far as the module that makes it is concerned (sameProposal). */
@@ -229,13 +241,23 @@ export function listOpenProposals(world: World, now: number = Date.now()): Propo
 
 /**
  * The user's yes. Runs every step through `apply` (which throws on failure) in one transaction: all of them, or none.
+ * `drop`: the steps (by index) the user left out; they stay in the proposal, marked, and do not run. At least one step
+ * must be left to run: leaving out all of them is a no (declineProposal). Never a run's to do.
  * An expired or stale proposal changes state and runs nothing; a step that fails rolls the steps back and marks it
  * failed (or stale, when the failure is a conflict with newer data). Returns the proposal as it ends up.
  */
-export function acceptProposal(world: World, id: string, apply: (step: ProposalStep) => void, now: number = Date.now()): Proposal {
+export function acceptProposal(world: World, id: string, apply: (step: ProposalStep) => void, options: { now?: number; drop?: readonly number[] } = {}): Proposal {
+  const now = options.now ?? Date.now();
+  const drop = new Set(options.drop ?? []);
+  if (drop.size && coreContext()?.run) throw new Error("Only the user leaves steps out of a proposal");
   return world.tx((db) => {
-    const proposal = load(db, id);
-    if (proposal.state !== "open") throw new ProposalStateError(proposal.state);
+    const loaded = load(db, id);
+    if (loaded.state !== "open") throw new ProposalStateError(loaded.state);
+    if ([...drop].some((index) => !Number.isInteger(index) || !loaded.steps[index])) throw new Error("No such step in this proposal");
+    if (drop.size >= loaded.steps.length) throw new Error("Leave at least one step to run, or decline the proposal");
+    // What was left out is written down before anything runs: the steps that ran are the rest, as the receipts say.
+    const proposal = drop.size ? { ...loaded, steps: loaded.steps.map((step, index): ProposalStep => (drop.has(index) ? { ...step, dropped: true } : step)) } : loaded;
+    if (drop.size) db.prepare("UPDATE core_proposals SET steps = ? WHERE id = ?").run(JSON.stringify(proposal.steps), id);
     if (Date.parse(proposal.expiresAt) <= now) {
       expire(world, db, proposal, now);
       return load(db, id);
@@ -246,9 +268,9 @@ export function acceptProposal(world: World, id: string, apply: (step: ProposalS
       closeNotices(db, id, now);
       return load(db, id);
     }
-    const decided = event(world, proposal, "proposal.decided", { decision: "accepted" }, now);
+    const decided = event(world, proposal, "proposal.decided", { decision: "accepted", ...(drop.size ? { dropped: [...drop].sort((a, b) => a - b) } : {}) }, now);
     try {
-      withCoreContext({ ...(coreContext() ?? { actor: "user" }), proposalId: id }, () => world.tx(() => { for (const step of proposal.steps) apply(step); }));
+      withCoreContext({ ...(coreContext() ?? { actor: "user" }), proposalId: id }, () => world.tx(() => { for (const step of proposal.steps) if (!step.dropped) apply(step); }));
     } catch (error) {
       const conflict = error instanceof Error && error.name.endsWith("ConflictError");
       const message = error instanceof Error ? error.message : String(error);
@@ -264,7 +286,7 @@ export function acceptProposal(world: World, id: string, apply: (step: ProposalS
       receipts: receipts.map((receipt) => receipt.id),
       deliveryQueued: receipts.some((receipt) => receipt.kind === "outbound.queued"),
     } });
-    event(world, proposal, "proposal.executed", { steps: proposal.steps.length, receipts: receipts.length }, now);
+    event(world, proposal, "proposal.executed", { steps: proposal.steps.length - drop.size, receipts: receipts.length }, now);
     closeNotices(db, id, now);
     return load(db, id);
   });

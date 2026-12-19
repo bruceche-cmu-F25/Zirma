@@ -266,7 +266,9 @@ for (const locale of ["zh", "en"]) {
     await field.fill(w.ask);
     await field.press("Enter");
     const first = await got(1);
-    assert.deepEqual(first.context.open, { id: `${folder}/${w.solution}`, title: w.solution });
+    const { at, ...shown } = first.context.open;
+    assert.deepEqual(shown, { id: `${folder}/${w.solution}`, title: w.solution });
+    assert.equal(typeof at, "string", "with where the cursor is in it (notes-links-chats.md §5)");
     assert.equal(first.context.things, "note");
     assert.ok(first.context.summary.includes(w.plan), `the page beside is named: ${first.context.summary}`);
     // The answer borrows the place beside the page asked under, which stays where it stood (right): the plan gives way

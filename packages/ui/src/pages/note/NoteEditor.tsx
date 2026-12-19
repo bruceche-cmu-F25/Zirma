@@ -116,7 +116,7 @@ export interface EditorHandle {
   /** The asked words replaced by `markdown`, or `markdown` put after their block (`quote`: as quote lines). Written
    * like typing: ⌘Z takes it back, and the page saves. False when the words are no longer marked. */
   putAsked(markdown: string, where: "replace" | "after", quote?: boolean): boolean;
-  /** The fingerprint of the block the cursor is in, when the user has put it somewhere on this page since it was
+  /** The fingerprint of the block the cursor is in (on an empty line, the nearest above with words), when the user has put it somewhere on this page since it was
    * loaded; null otherwise (「放进这一页」 then goes under the part the question named, or at the end). */
   cursorBlock(): string | null;
   /** Scrolls to the heading a link names (`[[#小标题]]`) and flashes it; false when the page has no such heading. */
@@ -344,7 +344,7 @@ const ADDRESS = /^https?:\/\/\S+$/i;
 /** HTML that carries its own formatting (a web page, a chat's rendered reply), pasted as it is. */
 const SEMANTIC_HTML = /<(?:strong|b|em|i|s|del|h[1-6]|ul|ol|li|table|a|code|blockquote|img)[\s>]/i;
 
-export function NoteEditor({ detail, readOnly, mode = "page", arranging = false, onLink, onState, onBlank, handle, exists, tasks, focus, flash, suggestions, onDecide, onError, onEdit, onMerged, onSubpage, onPasted, onAdded, onFiled, onSource, onSquare, onBatch, paste, onAsk, onAskPage, asked, answer, onLetGo, marks, lit, onMark, pages, savedLinks, chats }: {
+export function NoteEditor({ detail, readOnly, mode = "page", arranging = false, onLink, onState, onBlank, handle, exists, tasks, focus, flash, suggestions, onDecide, onError, onEdit, onMerged, onSubpage, onPasted, onAdded, onFiled, onSource, onSquare, onBatch, paste, onAsk, onAskPage, asked, answer, onLetGo, marks, lit, onMark, pages, savedLinks, chats, onFindRelated }: {
   detail: PageDetail;
   readOnly: boolean;
   /** How the page is looked at; its words as they are, unless said. */
@@ -414,6 +414,8 @@ export function NoteEditor({ detail, readOnly, mode = "page", arranging = false,
   savedLinks?: readonly PickLink[];
   /** The user's conversations: how a card put in the page reads and opens one, and those 「对话」 offers. */
   chats?: NoteChats;
+  /** 「找相关的」 in the + list: asks Zirma for what belongs with this page (absent where it cannot be asked). */
+  onFindRelated?(): void;
 }) {
   const notes = useNotesAddresses();
   const host = useRef<HTMLDivElement>(null);
@@ -470,6 +472,7 @@ export function NoteEditor({ detail, readOnly, mode = "page", arranging = false,
     links: () => ({ pages: latest.current.pages ?? [], here: latest.current.here }),
     ...(savedLinks ? { pickLinks: () => setPickingLinks(true) } : {}),
     ...(chats ? { pickChats: () => setPickingChats(true) } : {}),
+    ...(onFindRelated ? { findRelated: onFindRelated } : {}),
   };
   /** Saved links put where the cursor was, each on a line of its own: a web page as its card, a video as its cover
    * (docs/design/links-notes.md §2), after the cursor's line, or in its place when that line is empty. */
@@ -652,8 +655,14 @@ export function NoteEditor({ detail, readOnly, mode = "page", arranging = false,
     cursorBlock() {
       const editor = view.current;
       if (!editor || !placed.current) return null;
+      // On an empty line (the + list opened there), the nearest line above with words in it.
       const { $from } = editor.state.selection;
-      return $from.depth >= 1 ? nodePrint($from.node(1)) : null;
+      if ($from.depth < 1) return null;
+      for (let index = $from.index(0); index >= 0; index--) {
+        const print = nodePrint(editor.state.doc.child(index));
+        if (print) return print;
+      }
+      return null;
     },
     putAsked(markdown, where, quote) {
       const editor = view.current;

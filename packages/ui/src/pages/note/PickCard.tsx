@@ -51,21 +51,9 @@ export function PickCard<T extends { id: string }>({ items, row, matches, words,
           </label>
           {shown.length === 0 ? <p className="quiet">{t("notes.links.nothing")}</p> : (
             <ul className="nt-linkpick-list" role="listbox" aria-multiselectable={!one} aria-label={words.title}>
-              {shown.map((item) => {
-                const { icon, title, sub } = row(item);
-                return (
-                  <li key={item.id} role="option" aria-selected={chosen.includes(item.id)}>
-                    <button type="button" onClick={() => (one ? onPut([item]) : toggle(item.id))}>
-                      <Icon name={icon} />
-                      <span className="nt-linkpick-words">
-                        <span className="nt-linkpick-title">{title}</span>
-                        {sub && <small>{sub}</small>}
-                      </span>
-                      <span className="nt-linkpick-tick" aria-hidden="true">{chosen.includes(item.id) ? <Icon name="check" /> : null}</span>
-                    </button>
-                  </li>
-                );
-              })}
+              {shown.map((item) => (
+                <PickItem key={item.id} row={row(item)} chosen={chosen.includes(item.id)} onPress={() => (one ? onPut([item]) : toggle(item.id))} />
+              ))}
             </ul>
           )}
         </>}
@@ -75,5 +63,21 @@ export function PickCard<T extends { id: string }>({ items, row, matches, words,
         </div>}
       </div>
     </Pop>
+  );
+}
+
+/** One row of a card that picks things (this one, OfferCard.tsx): what the thing is, and whether it is chosen. */
+export function PickItem({ row, chosen, onPress }: { row: PickRow; chosen: boolean; onPress(): void }) {
+  return (
+    <li role="option" aria-selected={chosen}>
+      <button type="button" onClick={onPress}>
+        <Icon name={row.icon} />
+        <span className="nt-linkpick-words">
+          <span className="nt-linkpick-title">{row.title}</span>
+          {row.sub && <small>{row.sub}</small>}
+        </span>
+        <span className="nt-linkpick-tick" aria-hidden="true">{chosen ? <Icon name="check" /> : null}</span>
+      </button>
+    </li>
   );
 }

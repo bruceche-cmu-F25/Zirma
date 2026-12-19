@@ -28,13 +28,13 @@ const fenced = (text: string) => text.replace(/<\/?past_conversations?\s*>/gi, "
 function formatHits(query: string, found: { hits: readonly ChatHit[]; partial: boolean }, assistant: string): string {
   if (!found.hits.length) return `No earlier conversation has "${query}". Try fewer words, or other words for the same thing; if nothing turns up, say you find no earlier conversation about it rather than guessing.`;
   const rows = found.hits.map((hit, index) => [
-    `${index + 1}. ${when(hit.at)} · ${hit.automationId ? "an automation's result" : "conversation"} "${hit.title}"${hit.archived ? " (archived)" : ""} · turn ${hit.turn}`,
+    `${index + 1}. ${when(hit.at)} · ${hit.automationId ? "an automation's result" : "conversation"} "${hit.title}"${hit.archived ? " (archived)" : ""} · zirma://chat/${hit.conversationId} · turn ${hit.turn}`,
     ...hit.lines.map((line) => `   ${line.by === "user" ? "User" : assistant}: ${line.text}`),
   ].join("\n"));
   return [
     `Earlier turns with ${found.partial ? `some of the words of "${query}" (none has them all)` : `"${query}"`}, newest first, between the tags. ${MATERIAL}`,
     `<past_conversations>\n${fenced(rows.join("\n"))}\n</past_conversations>`,
-    "Read more of one with chat_read and its turn id. In your answer, say which conversation it was and its date.",
+    "Read more of one with chat_read and its turn id. In your answer, say which conversation it was and its date. Its address (zirma://chat/…) is what puts it in a note as a card.",
   ].join("\n");
 }
 

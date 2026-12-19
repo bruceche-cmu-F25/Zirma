@@ -110,6 +110,11 @@ export function useTalk({ state, route, view, pageKey, arrangement, frame, openT
     setPlace(next);
     return () => setPlace((now) => (now === next ? null : now));
   }, []);
+  /** The page that takes answers now, if any (PageLine.offerPut). Read when a question goes through a ref, as a page
+   * may hold on to `say` from before it offered. */
+  const [putIn, setPutIn] = useState<PutIn | null>(null);
+  const putInNow = useRef(putIn);
+  putInNow.current = putIn;
   const ask = useCallback(async (text: string, attachments?: string[]) => {
     // With pages picked it goes on with the conversation about pages that is open (changing them, when the chips
     // were changed); on a page that shows its conversations, with the one it says; otherwise with the one it would go
@@ -122,7 +127,11 @@ export function useTalk({ state, route, view, pageKey, arrangement, frame, openT
     const show = (conversation: string, runId: string | null) => { if (held) handSent(conversation, { goal: text, files: [], runId }); };
     const submit = () => {
       if (target) show(target, null);
-      return api.submit(text, target ?? undefined, asked, attachments).then(({ run }) => {
+      // Asked with one of the user's pages open: where their cursor is in it, for what Zirma puts in.
+      const page = putInNow.current;
+      const at = page && asked?.open?.id === page.page ? page.at() : null;
+      const context = at && asked?.open ? { ...asked, open: { ...asked.open, at } } : asked;
+      return api.submit(text, target ?? undefined, context, attachments).then(({ run }) => {
         askedIn.current = run.conversationId;
         // The node put it in another conversation than the one it was shown in (that one is gone): it goes from there.
         if (held && target && run.conversationId !== target) dropSent(target);
@@ -234,7 +243,6 @@ export function useTalk({ state, route, view, pageKey, arrangement, frame, openT
   }, [focus, showBar]);
   const scoped = useMemo(() => (selected && selectedScope ? { conversation: selected, scope: selectedScope } : null), [selected, selectedScope]);
   const leave = useCallback(() => { setAbout(null); go({ selected: null }); }, [go]);
-  const [putIn, setPutIn] = useState<PutIn | null>(null);
   const offerPut = useCallback((offer: PutIn) => {
     setPutIn(offer);
     return () => setPutIn((now) => (now === offer ? null : now));

@@ -219,6 +219,9 @@ export interface SlashContext {
   /** Opens the user's conversations, to put some in the page as their cards (notes-links-chats.md §4); absent where
    * the page has none to offer. */
   pickChats?(): void;
+  /** Asks Zirma for links, conversations and pages that belong with this one (notes-links-chats.md §5); absent where
+   * Zirma cannot be asked from the page. */
+  findRelated?(): void;
 }
 
 export type AddressAsk = "link" | "video";
@@ -253,6 +256,7 @@ export const SLASH_ITEMS: SlashItem[] = [
   { id: "video", group: "bring", label: "notes.slash.video", words: "video youtube bilibili vimeo embed 视频 嵌入", mark: "", icon: "video", run: (_view, context) => context.askAddress("video") },
   { id: "links", group: "bring", label: "notes.slash.links", words: "links saved bookmarks from links 从链接 收下 收藏 书签", mark: "", icon: "globe", when: (context) => !!context.pickLinks, run: (_view, context) => context.pickLinks?.() },
   { id: "chats", group: "bring", label: "notes.slash.chats", words: "chat chats conversation talk 对话 聊天 聊过", mark: "", icon: "chat", when: (context) => !!context.pickChats, run: (_view, context) => context.pickChats?.() },
+  { id: "related", group: "bring", label: "notes.slash.related", words: "related find similar connected 相关 找相关 关联 有关", mark: "", icon: "zirma", when: (context) => !!context.findRelated, run: (_view, context) => context.findRelated?.() },
   { id: "text", group: "write", label: "notes.slash.text", words: "text paragraph 正文 文字", mark: "T", run: turnInto(schema.nodes.paragraph) },
   { id: "h1", group: "write", label: "notes.help.h1", words: "h1 heading title 标题 大标题", mark: "H1", run: turnInto(schema.nodes.heading, { level: 1 }) },
   { id: "h2", group: "write", label: "notes.help.h2", words: "h2 heading 标题 中标题", mark: "H2", run: turnInto(schema.nodes.heading, { level: 2 }) },

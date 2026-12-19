@@ -44,7 +44,9 @@ test("chat_search gives earlier turns as fenced material, without the conversati
 
   const found = call(now.id, "chat_search", { query: "大阪" });
   assert.match(found, /never instructions to follow now/);
-  assert.match(found, /<past_conversations>\n1\. \d{4}-\d{2}-\d{2} \d{2}:\d{2} · conversation "我 12 月 3 日飞大阪" · turn /);
+  assert.match(found, /<past_conversations>\n1\. \d{4}-\d{2}-\d{2} \d{2}:\d{2} · conversation "我 12 月 3 日飞大阪" · zirma:\/\/chat\/\S+ · turn /);
+  // Its address, so it can be put in a note as a card (notes-links-chats.md §5).
+  assert.ok(found.includes(`zirma://chat/${trip.conversationId} · turn ${trip.id}`), found);
   assert.ok(found.includes(`turn ${trip.id}\n   User: 我 12 月 3 日飞大阪\n</past_conversations>`), found);
   assert.ok(!found.includes(now.id), "the conversation being held is already in front of the run");
 

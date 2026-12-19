@@ -1,0 +1,195 @@
+/** Run after npm run build:ui with Chrome installed: node packages/desktop/test/notes-bring-related.e2e.mjs
+ * (ZIRMA_UI_DIR=<dir> to use another build; SHOTS=<dir> to keep screenshots). docs/design/notes-links-chats.md §5
+ * (K4): 「找相关的」 in the + list asks Zirma, with where the cursor is; what it lays out (note_offer, called here by
+ * a stand-in for the model) comes up as the 「Zirma 找来的」 card over the page: links, conversations and pages in
+ * groups, each with why, everything ticked. Closed undecided, it waits in the line at the top of the page. What is kept
+ * goes in after the cursor's line, in the order found, and can be taken back; what was unticked, or turned down with
+ * 「都不要」, is not laid out on that page again. Nothing overlaps, in light and dark, at a phone's width too. */
+import assert from "node:assert/strict";
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+import { updateSettings } from "@zirma/core";
+import { createNotesModule } from "@zirma/module-notes";
+import { chrome, throwawayWorld } from "./browser.mjs";
+
+const WORDS = {
+  en: {
+    page: "Indexes", other: "Postgres", line: "B-trees keep keys in order.", tail: "Hash indexes do not.", filter: "related",
+    say: "Find links, conversations and notes related to this page", title: "Zirma found", groups: ["Links", "Conversations", "Notes"],
+    put: (n) => `Put in · ${n}`, none: "None of these", waiting: "Zirma found 3", look: "Look", done: "Put in 2", undo: "Undo",
+    why: ["The same structure", "You asked about range queries", "It uses B-trees"],
+  },
+  zh: {
+    page: "索引", other: "Postgres", line: "B 树让键保持有序。", tail: "哈希索引不行。", filter: "相关",
+    say: "找找和这一页有关的链接、对话、笔记", title: "Zirma 找来的", groups: ["链接", "对话", "笔记"],
+    put: (n) => `放进来 · ${n}`, none: "都不要", waiting: "Zirma 找来了 3 条", look: "看看", done: "放进来了 2 条", undo: "撤销",
+    why: ["讲的是同一个结构", "你问过范围查询", "它用的就是 B 树"],
+  },
+};
+const LINK = "https://example.com/btree";
+
+/** Visible boxes among `selector` that share room with another (one inside another is not counted). */
+const overlaps = (page, selector) => page.evaluate((selector) => {
+  const boxes = [...document.querySelectorAll(selector)].flatMap((element) => {
+    const box = element.getBoundingClientRect();
+    return box.width && box.height && getComputedStyle(element).opacity !== "0" ? [{ element, box, name: `${element.className} "${element.textContent.slice(0, 24)}"` }] : [];
+  });
+  const hits = [];
+  for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
+    const [a, b] = [boxes[i], boxes[j]];
+    if (a.element.contains(b.element) || b.element.contains(a.element)) continue;
+    if (a.box.right - 1 > b.box.left && b.box.right - 1 > a.box.left && a.box.bottom - 1 > b.box.top && b.box.bottom - 1 > a.box.top) hits.push(`${a.name} × ${b.name}`);
+  }
+  return hits;
+}, selector);
+const inWindow = (box, size) => box.x >= 0 && box.y >= 0 && box.x + box.width <= size.width + 0.5 && box.y + box.height <= size.height + 0.5;
+
+for (const locale of ["en", "zh"]) {
+  test(`Notes (${locale}): Zirma brings related links, conversations and pages to a page, for the user to tick`, async (t) => {
+    const w = WORDS[locale];
+    const browser = await chrome(t);
+    const { dataDir, serve } = throwawayWorld(t, "notes-bring-related");
+    const root = join(dataDir, "Notes");
+    const notes = createNotesModule({ defaultRoot: root });
+    /** What the stand-in for the model was asked with, and what note_offer answered it. */
+    const asked = [];
+    const offered = [];
+    let chat = "";
+    const { home, base, op } = await serve({ modules: [notes], engine: { submit: async (request) => {
+      if (request.goal !== w.say) return { reply: "Noted." };
+      asked.push(request.context);
+      const offer = request.tools.find((tool) => tool.name === "note_offer");
+      const said = String(await offer.execute({ items: [
+        { address: LINK, title: "B-tree visualised", why: w.why[0] },
+        { address: `zirma://chat/${chat}`, why: w.why[1] },
+        { address: `[[${w.other}]]`, why: w.why[2] },
+      ] }, new AbortController().signal));
+      offered.push(said);
+      return { reply: said.startsWith("Laid out") ? "3" : "0" };
+    } } });
+    updateSettings(home.world, { locale, firstRunAt: new Date().toISOString() });
+    await op("note.create", { title: w.other });
+    // An earlier conversation, to be brought as its card.
+    const response = await fetch(`${base}/api/runs`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ requestId: "earlier", goal: "Which index for range queries?" }) });
+    chat = (await response.json()).run.conversationId;
+    await home.idle();
+    home.world.db.prepare("UPDATE core_conversations SET title = 'Range queries', archived_at = ? WHERE id = ?").run(new Date().toISOString(), chat);
+
+    const until = async (check, message) => {
+      const end = Date.now() + 5000;
+      while (Date.now() < end) { if (await check()) return; await new Promise((resolve) => setTimeout(resolve, 40)); }
+      assert.fail(typeof message === "function" ? await message() : message);
+    };
+    const shots = process.env.SHOTS;
+    const shot = async (page, name) => { if (shots) await page.screenshot({ path: join(shots, `notes-bring-related-${locale}-${name}.png`) }); };
+
+    let pass = 0;
+    for (const [scheme, size] of [["light", { width: 1180, height: 820 }], ["dark", { width: 390, height: 780 }], ["light", { width: 320, height: 640 }]]) {
+      // A page of its own each time: what was turned down on one page is that page's.
+      const name = `${w.page} ${++pass}`;
+      await op("note.create", { title: name });
+      const path = join(root, `${name}.md`);
+      const start = `${w.line}\n\n${w.tail}\n`;
+      writeFileSync(path, start);
+      // The + list opens on a new line, which the page keeps as an empty one: blank lines are not counted.
+      const file = () => readFileSync(path, "utf8").replace(/\n{3,}/g, "\n\n");
+      const where = `${scheme} ${size.width}px`;
+      const broke = [];
+      const page = await browser.newPage({ viewport: size, locale: locale === "en" ? "en-US" : "zh-CN", colorScheme: scheme });
+      page.setDefaultTimeout(5000);
+      page.on("pageerror", (error) => broke.push(error.message));
+      await page.goto(`${base}/#p=note.list&item=${encodeURIComponent(name)}`);
+      const doc = page.locator(".nt-doc");
+      await doc.getByText(w.line, { exact: true }).waitFor();
+
+      /** 「找相关的」 from the + list, opened on a new line under the first. */
+      const findRelated = async () => {
+        // Clicked once the page is still (a card that just went may still be moving it), so the click is a caret.
+        await page.evaluate(() => Promise.all(document.getAnimations().map((one) => one.finished)));
+        await doc.getByText(w.line, { exact: true }).click();
+        // At the end of the line itself: on a phone it wraps, and End would stop at the end of what shows.
+        await doc.evaluate((root, words) => {
+          const line = [...root.querySelectorAll("p")].find((one) => one.textContent === words);
+          const range = document.createRange();
+          range.selectNodeContents(line);
+          range.collapse(false);
+          getSelection().removeAllRanges();
+          getSelection().addRange(range);
+        }, w.line);
+        await page.waitForFunction((words) => getSelection().isCollapsed && getSelection().anchorNode?.textContent === words, w.line);
+        await page.keyboard.press("Enter");
+        await page.keyboard.insertText("/");
+        await page.locator(".nt-slash").waitFor();
+        await page.keyboard.type(w.filter);
+        await page.waitForFunction(() => document.querySelectorAll(".nt-slash [role=option]").length === 1);
+        await page.keyboard.press("Enter");
+      };
+      await findRelated();
+      const card = page.locator(".nt-offer");
+      await card.waitFor();
+      // Asked with the page open and the cursor's line: what is brought goes after it.
+      const context = asked.at(-1);
+      assert.equal(context.open?.id, name);
+      assert.equal(typeof context.open?.at, "string", `${where}: the cursor's line goes with the question`);
+      assert.equal(file(), start, `${where}: nothing is written before the user says yes`);
+
+      // The card: three groups, each thing with why, everything ticked.
+      await card.evaluate((one) => Promise.all(one.getAnimations({ subtree: true }).map((each) => each.finished)));
+      assert.equal((await card.locator(".ev-card-head b").textContent()).trim(), w.title);
+      assert.deepEqual(await card.locator(".nt-offer-group").allInnerTexts(), w.groups);
+      assert.deepEqual(await card.locator(".nt-linkpick-title").allInnerTexts(), ["B-tree visualised", "Range queries", w.other]);
+      assert.deepEqual(await card.locator(".nt-linkpick-words small").allInnerTexts(), w.why);
+      assert.deepEqual(await card.locator("li").evaluateAll((all) => all.map((one) => one.getAttribute("aria-selected"))), ["true", "true", "true"]);
+      const putButton = (n) => card.getByRole("button", { name: w.put(n), exact: true });
+      await putButton(3).waitFor();
+      assert.ok(inWindow(await card.boundingBox(), size), `${where}: the card is in the window (${JSON.stringify(await card.boundingBox())})`);
+      assert.deepEqual(await overlaps(page, ".nt-offer .nt-offer-group, .nt-offer .nt-linkpick-title, .nt-offer small, .nt-offer .ev-foot > button"), [], `${where}: the card's words do not overlap`);
+      await shot(page, `${scheme}-${size.width}-card`);
+
+      // Closed undecided: it waits at the top of the page, and comes back from there.
+      await card.locator(".ev-card-head .icon-btn").click();
+      await card.waitFor({ state: "detached" });
+      const waiting = page.locator(".nt-tidy", { hasText: w.waiting });
+      await waiting.waitFor();
+      assert.deepEqual(await overlaps(page, ".nt-tidy-said, .nt-tidy .nt-btn"), [], `${where}: the waiting line's words do not overlap`);
+      await shot(page, `${scheme}-${size.width}-waiting`);
+      await waiting.getByRole("button", { name: w.look, exact: true }).click();
+      await card.waitFor();
+
+      // The conversation unticked: the other two go in after the cursor's line, in the order found.
+      await card.locator("li", { hasText: "Range queries" }).locator("button").click();
+      assert.equal(await card.locator("li", { hasText: "Range queries" }).getAttribute("aria-selected"), "false");
+      await shot(page, `${scheme}-${size.width}-unticked`);
+      await putButton(2).click();
+      await card.waitFor({ state: "detached" });
+      const brought = `${w.line}\n\n${LINK}\n\n[[${w.other}]]\n\n${w.tail}\n`;
+      await until(() => file() === brought, () => `${where}: the file reads ${JSON.stringify(file())}`);
+      const said = page.locator(".tell");
+      await said.getByText(w.done).waitFor();
+      assert.equal(await page.locator(".nt-tidy", { hasText: w.waiting }).count(), 0, `${where}: decided, nothing waits`);
+      await shot(page, `${scheme}-${size.width}-done`);
+      // Taken back, last first.
+      await said.getByRole("button", { name: w.undo }).click();
+      await until(() => file() === start, () => `${where}: taken back, the file reads ${JSON.stringify(file())}`);
+
+      if (size.width === 1180) {
+        // Asked again: the conversation unticked here is not laid out again; turned down as a whole, nothing is.
+        await findRelated();
+        await card.waitFor();
+        assert.deepEqual(await card.locator(".nt-linkpick-title").allInnerTexts(), ["B-tree visualised", w.other]);
+        assert.match(offered.at(-1), /the user turned it down for this page before/);
+        await card.getByRole("button", { name: w.none, exact: true }).click();
+        await card.waitFor({ state: "detached" });
+        await home.idle();
+        await findRelated();
+        await until(() => offered.length && /^Nothing to lay out/.test(offered.at(-1)), () => `the last offer said ${offered.at(-1)}`);
+        await home.idle();
+        assert.equal(await card.count(), 0, "nothing to lay out, no card");
+        assert.equal(file(), start, `and nothing written (the page shows ${JSON.stringify(await doc.innerText())})`);
+      }
+      assert.deepEqual(broke, [], `${where}: no errors`);
+      await page.close();
+    }
+  });
+}

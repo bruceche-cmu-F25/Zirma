@@ -59,7 +59,10 @@ export type TidyLineProps =
   | { kind: "note"; text: string; onClose(): void }
   /** A page just made of a file dropped on the notes' home (notes-interaction.md §4.1): one press has Zirma make notes
    * of it (`act`, the first of the user's ways to start a page); not pressed, the file just stays. */
-  | { kind: "keep"; act: string; onKeep(): void; onClose(): void };
+  | { kind: "keep"; act: string; onKeep(): void; onClose(): void }
+  /** What Zirma found for the page, laid out on its card, which was closed undecided (notes-links-chats.md §5): looked
+   * at again, or turned down. */
+  | { kind: "found"; n: number; onLook(): void; onNone(): void };
 
 export function TidyLine(props: TidyLineProps) {
   const close = (onClose: () => void) => <button type="button" className="nt-ib" onClick={onClose} aria-label={t("common.close")}><Icon name="close" /></button>;
@@ -128,6 +131,10 @@ export function TidyLine(props: TidyLineProps) {
     case "note":
       said = props.text;
       acts = close(props.onClose);
+      break;
+    case "found":
+      said = t("notes.offer.waiting", { n: count(props.n) });
+      acts = <><button type="button" className="nt-btn" onClick={props.onNone}>{t("notes.offer.none")}</button><button type="button" className="nt-btn nt-pri" onClick={props.onLook}>{t("notes.offer.look")}</button></>;
       break;
     case "keep":
       said = t("notes.drop.ask");

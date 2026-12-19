@@ -34,14 +34,17 @@ export interface PutInput {
   /** Markdown. For `append`, what goes in; for `merge`, the whole page as it should read (its properties kept). */
   text: string;
   how: PutHow;
-  /** `append` after this block (its fingerprint): where the cursor was. */
-  after?: string | null;
+  /** `append` after this block (its fingerprint): where the cursor was. Several: after the first of them still on the
+   * page (a line Zirma brought goes after the one brought before it, else where the cursor was). */
+  after?: string | readonly string[] | null;
   /** `append` at the end of the part under this heading (its words). */
   under?: string | null;
   /** `append`, with no cursor: the question asked, to put the answer under the heading it names (§3.4). */
   near?: string | null;
   /** The answer it comes from, when not the turn acting now (the button under an answer). */
   from?: WrittenFrom;
+  /** The proposal step it carries out, so the page can take it back (appliedEntries). */
+  mark?: string;
 }
 
 const SUMMARY = { append: "put", merge: "merged" } as const;
@@ -74,7 +77,7 @@ export function putIntoPage(world: World, library: Library, input: PutInput): Pu
   let entry: string | null = null;
   world.tx(() => {
     indexOne(world, library, input.page);
-    entry = recordEdit(world, input.page, before, after, ASSISTANT_ACTOR, SUMMARY[input.how], { put: input.how }, input.from);
+    entry = recordEdit(world, input.page, before, after, ASSISTANT_ACTOR, SUMMARY[input.how], { put: input.how, ...(input.mark ? { proposal: input.mark } : {}) }, input.from);
   });
   const had = countPrints(before, () => true);
   const added = [...now].reduce((sum, [fp, n]) => sum + Math.max(0, n - (had.get(fp) ?? 0)), 0);
@@ -113,9 +116,9 @@ function insert(text: string, words: string, input: PutInput): string {
   const page = parsePage(text);
   const blocks = page.blocks;
   let at = -1;
-  if (input.after) {
-    const index = blocks.findIndex((one) => blockPrint(one.block) === input.after);
-    if (index !== -1) at = endOfRun(blocks, index);
+  for (const print of [input.after ?? []].flat()) {
+    const index = blocks.findIndex((one) => blockPrint(one.block) === print);
+    if (index !== -1) { at = endOfRun(blocks, index); break; }
   }
   if (at === -1 && input.under) {
     const wanted = input.under.replace(/^#+\s*/, "").trim().toLowerCase();

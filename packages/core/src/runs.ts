@@ -93,8 +93,10 @@ export interface ViewContext {
    * makes that thing right in place instead of adding it (docs/design/one-line.md 2.2). */
   selection?: { id: string; title?: string; text?: string; action?: SelectedAction; to?: "zh" | "en" };
   /** What is open on the page, when it shows one thing among many (a note, by its path): what "this page" means in
-   * the question. Not picked for this turn as a selection is, so the answer comes where answers come. */
-  open?: { id: string; title?: string };
+   * the question. Not picked for this turn as a selection is, so the answer comes where answers come. `at`: where the
+   * user's cursor is in it (a note's block, by its fingerprint), so what Zirma puts in goes there
+   * (docs/design/notes-links-chats.md §5). */
+  open?: { id: string; title?: string; at?: string };
   /** The module whose things the ids here name (`open`, `selection`, the scope's pages), when the page shows another
    * module's things: Goals shows a thing's pages, which are pages of the notes (docs/design/workbench.md §16.8), so a
    * question asked there says `note`. Left out, they are the view's own module's. A thing then has one list of
@@ -135,7 +137,8 @@ export function viewContext(input: unknown): ViewContext | null {
     || (selection.to !== undefined && (selection.action !== "translate" || (selection.to !== "zh" && selection.to !== "en")))
     || (selection.action === "translate" && selection.to === undefined))) throw new Error("Invalid view context");
   const open = value.open as Record<string, unknown> | undefined;
-  if (open !== undefined && (typeof open !== "object" || open === null || typeof open.id !== "string" || !open.id || open.id.length > 1000)) throw new Error("Invalid view context");
+  if (open !== undefined && (typeof open !== "object" || open === null || typeof open.id !== "string" || !open.id || open.id.length > 1000
+    || (open.at !== undefined && (typeof open.at !== "string" || !open.at || open.at.length > 64)))) throw new Error("Invalid view context");
   if (value.things !== undefined && (typeof value.things !== "string" || !THINGS.test(value.things))) throw new Error("Invalid view context");
   if (value.spoken !== undefined && value.spoken !== true) throw new Error("Invalid view context");
   const scope = value.scope as Record<string, unknown> | undefined;
@@ -154,7 +157,7 @@ export function viewContext(input: unknown): ViewContext | null {
       ...(selection.action !== undefined ? { action: selection.action as SelectedAction } : {}),
       ...(selection.to !== undefined ? { to: selection.to as "zh" | "en" } : {}),
     } } : {}),
-    ...(open ? { open: { id: open.id as string, ...(open.title !== undefined ? { title: text(open.title, 200) } : {}) } } : {}),
+    ...(open ? { open: { id: open.id as string, ...(open.title !== undefined ? { title: text(open.title, 200) } : {}), ...(open.at !== undefined ? { at: open.at as string } : {}) } } : {}),
     ...(value.things !== undefined ? { things: value.things as string } : {}),
     ...(value.spoken ? { spoken: true as const } : {}),
     ...(scope ? { scope: { title: (scope.title as string).trim(), pages: [...scope.pages as string[]] } } : {}),
