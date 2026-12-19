@@ -1,13 +1,13 @@
 /** One message, open: its text, what was answered, and the reply being made under it. */
 import { useEffect, useMemo, useState } from "react";
-import type { MailDetail, MailMessage, MailSent } from "@zirma/module-mail/types";
+import type { MailDetail, MailMessage, MailSent, SendInput } from "@zirma/module-mail/types";
 import { useClient } from "../../client.tsx";
 import { Linked, OutLink } from "../../markdown/Linked.tsx";
 import type { PageLine } from "../../shell/about.ts";
 import { intlLocale, t } from "../../i18n/index.ts";
 import { openSettings } from "../../shell/settingsTab.ts";
 import { DraftCard, SentCard, Writing } from "./DraftCard.tsx";
-import { messageKey, short, type Acts, type Draft } from "./model.ts";
+import { messageKey, replySubject, short, type Acts, type Draft } from "./model.ts";
 import { trimMail } from "./trim.ts";
 import { ArchiveButton, FavoriteButton, MailBack, WatchButton, type ArchiveProps, type FavoriteProps, type WatchProps } from "./parts.tsx";
 import { useTell } from "../../shell/Tell.tsx";
@@ -30,8 +30,8 @@ interface ReaderProps {
   onWritten(): void;
   /** Asks Zirma for a reply to this mail; `words` is what it should say, if the user gave any. */
   onDraft(words?: string): Promise<void>;
-  /** Starts the user's own reply, empty or with the text of one that did not go out. */
-  onOwn(body?: string): void;
+  /** Starts the user's own reply, empty or from a failed send. */
+  onOwn(retry?: SendInput): void;
   onBack(): void;
 }
 
@@ -112,8 +112,8 @@ export function Reader({ message, draft, writing, sent, canSend, favorite, archi
           {detail.bodyIncomplete && <p className="quiet small">{t("mail.incomplete")}</p>}
         </>
       )}
-      {sent.map((one) => <SentCard key={one.id} sent={one} onAgain={!draft && canSend ? () => onOwn(one.body) : undefined} />)}
-      {draft ? <DraftCard key={draft.key} draft={draft} acts={acts} changing={line.about === `mail:change:${draft.key}`} written={written} onWritten={onWritten} />
+      {sent.map((one) => <SentCard key={one.id} sent={one} onAgain={!draft && canSend && one.retry ? () => onOwn(one.retry) : undefined} />)}
+      {draft ? <DraftCard key={draft.key} heading={draft.kind === "own" && draft.input.subject !== replySubject(message)} draft={draft} acts={acts} changing={line.about === `mail:change:${draft.key}`} written={written} onWritten={onWritten} />
         : writing ? <Writing to={message.fromEmail} />
         : (
           <div className="mail-reply">
