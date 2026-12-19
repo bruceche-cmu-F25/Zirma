@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   acceptProposal, CORE_MIGRATIONS, declineProposal, expireProposals, getProposal, listEvents, listNotices, listOpenProposals, openProposal, openWorld,
-  ProposalStateError, PROPOSAL_TTL_MS, recordDomainEvent, runCommand, supersedeProposal, withCoreContext, withdrawProposals, type ProposalStep, type World,
+  ProposalStateError, PROPOSAL_TTL_MS, recordDomainEvent, refusedSteps, runCommand, supersedeProposal, withCoreContext, withdrawProposals, type ProposalStep, type World,
   claimNextRun, finishRun, markRevising, submitRun,
   getSettings, SettingsError, updateSettings, userLocale,
 } from "../src/index.ts";
@@ -27,6 +27,40 @@ const propose = (w: World, names: string[]) => withCoreContext({ actor: "alfred"
   title: `Remove ${names.join(", ")}?`, summary: "Nobody plays with them.",
   steps: names.map((name) => ({ op: "toy.remove", input: { name }, preview: `Remove ${name}` })), subjects: names.map((name) => `toy:${name}`),
 }));
+
+test("a yes may leave steps out: they are kept, marked, never run, and read back as refused", () => {
+  const w = world();
+  addToy(w, "ball"); addToy(w, "kite"); addToy(w, "yoyo");
+  const keyed = (names: string[], key: string) => withCoreContext({ actor: "alfred" }, () => openProposal(w, {
+    title: "Remove?", summary: "", key, steps: names.map((name) => ({ op: "toy.remove", input: { name }, preview: `Remove ${name}` })),
+  }));
+  const some = keyed(["ball", "kite", "yoyo"], "toys:shelf:1");
+  // Leaving all of them out is a no, said with decline; an index that is not a step is refused; neither runs anything.
+  assert.throws(() => acceptProposal(w, some.id, removeToy(w), { drop: [0, 1, 2] }), /decline/);
+  assert.throws(() => acceptProposal(w, some.id, removeToy(w), { drop: [3] }), /No such step/);
+  // A run never decides which steps run.
+  assert.throws(() => withCoreContext({ actor: "alfred", run: { id: "r1", conversationId: "c1" } } as never, () => acceptProposal(w, some.id, removeToy(w), { drop: [1] })), /Only the user/);
+  assert.equal(getProposal(w, some.id).state, "open");
+
+  const done = acceptProposal(w, some.id, removeToy(w), { drop: [1] });
+  assert.equal(done.state, "executed");
+  assert.deepEqual(toys(w), ["kite"], "only the ticked steps ran");
+  assert.deepEqual(done.steps.map((step) => !!step.dropped), [false, true, false]);
+  assert.equal(done.outcome?.receipts?.length, 2);
+  const decided = listEvents(w).events.find((event) => event.kind === "proposal.decided");
+  assert.deepEqual(decided?.payload.dropped, [1]);
+
+  // A no to a whole one refuses every step; one that expired or was taken back refused nothing.
+  const declined = keyed(["kite"], "toys:shelf:2");
+  declineProposal(w, declined.id);
+  keyed(["kite"], "toys:shelf:3");
+  withdrawProposals(w, "toys:shelf:3", ["toy.remove"]);
+  keyed(["kite"], "toys:other:1");
+  declineProposal(w, listOpenProposals(w)[0].id);
+  assert.deepEqual(refusedSteps(w, "toys:shelf:").map((step) => step.preview), ["Remove kite", "Remove kite"]);
+  assert.deepEqual(refusedSteps(w, "toys:shelf:1").map((step) => step.preview), ["Remove kite"]);
+  assert.deepEqual(refusedSteps(w, "toys_shelf"), [], "the prefix is taken as it is written");
+});
 
 test("accepting runs exactly the previewed steps, once, and records what they wrote", () => {
   const w = world();
@@ -82,7 +116,7 @@ test("declined, superseded and expired proposals leave the inbox", () => {
   assert.throws(() => declineProposal(w, a.id), ProposalStateError);
   const later = Date.parse(c.createdAt) + PROPOSAL_TTL_MS + 1;
   assert.equal(listOpenProposals(w, later).length, 0);
-  assert.equal(acceptProposal(w, c.id, removeToy(w), later).state, "expired");
+  assert.equal(acceptProposal(w, c.id, removeToy(w), { now: later }).state, "expired");
   assert.deepEqual(toys(w), ["ball"]);
   assert.equal(getProposal(w, b.id).decidedAt !== null, true);
 });

@@ -105,7 +105,9 @@ for (const locale of ["en", "zh"]) {
     await page.keyboard.type(words.ask);
     await page.keyboard.press("Enter");
     const second = await got(2);
-    assert.deepEqual(second.context.open, { id: `${words.top}/${words.under}`, title: words.under });
+    const { at, ...open } = second.context.open;
+    assert.deepEqual(open, { id: `${words.top}/${words.under}`, title: words.under });
+    assert.equal(typeof at, "string", "and where the cursor is in it, for what Zirma puts in (notes-links-chats.md §5)");
     assert.equal(second.context.selection, undefined, "the open page is not a thing picked for this turn");
     assert.ok(second.text?.includes(words.typed), `the page was saved before the question went: ${JSON.stringify(second.text)}`);
     await bar.locator(".ask-card .reply-text", { hasText: words.reply }).waitFor();

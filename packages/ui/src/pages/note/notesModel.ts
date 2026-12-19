@@ -1,7 +1,7 @@
 /** What the notes page reads from its pages, their history and what is proposed for them: which page is above or
  * beside one, which a link names, where a dragged page lands, when a page was last written. Nothing here draws;
  * Notes.tsx and its parts draw what these return. */
-import { ASSISTANT_ACTOR } from "@zirma/protocol";
+import { ASSISTANT_ACTOR, chatOfLine } from "@zirma/protocol";
 import type { Proposal } from "@zirma/protocol";
 import type { HistoryEntry, NotePage, PageDetail, Suggestion } from "@zirma/module-notes/types";
 import { intlLocale, t } from "../../i18n/index.ts";
@@ -150,6 +150,30 @@ export function proposedMoves(proposals: readonly Proposal[], detail: PageDetail
     if (input?.id !== detail.id || input.parent === undefined || input.title) return [];
     return [{ id: `${PROPOSAL}${proposal.id}`, page: detail.id, kind: "move", find: null, replace: null, under: input.parent ?? "", reason: proposal.summary || proposal.title, sources: [], at: proposal.createdAt }];
   });
+}
+
+/** One thing Zirma found for a page (docs/design/notes-links-chats.md §5), as its step in the offer says it: the
+ * line it goes in as, what it is, what it is called and why it belongs. `index` is its step's. */
+export interface OfferThing { index: number; kind: "link" | "chat" | "note"; line: string; address: string; title: string; why: string }
+
+/** The things laid out for this page and waiting for the user (the 「Zirma 找来的」 card): the newest offer still open,
+ * every step of it a line brought to this page (`note.bring`). Null when there is none. */
+export function proposedOffer(proposals: readonly Proposal[], page: string): { id: string; things: OfferThing[] } | null {
+  for (const proposal of [...proposals].reverse()) {
+    if (proposal.state !== "open" || proposal.stale || proposal.revising || !proposal.quiet) continue;
+    const inputs = proposal.steps.map((step) => (step.op === "note.bring" ? step.input as { id?: unknown; text?: unknown } : null));
+    if (!inputs.length || !inputs.every((input) => input?.id === page && typeof input.text === "string")) continue;
+    const things = proposal.steps.flatMap((step, index): OfferThing[] => {
+      const line = String((step.input as { text: string }).text).trim();
+      const chat = chatOfLine(line);
+      const kind = chat ? "chat" : /^https?:\/\//i.test(line) ? "link" : /^\[\[.+\]\]$/.test(line) ? "note" : null;
+      if (!kind) return [];
+      const address = chat ? chat.id : kind === "note" ? line.slice(2, -2).split("|")[0] : line;
+      return [{ index, kind, line, address, title: step.preview || address, why: step.detail ?? "" }];
+    });
+    if (things.length) return { id: proposal.id, things };
+  }
+  return null;
 }
 
 /** Changes to this page proposed in a conversation (`note_edit`, asked about selected words most often), drawn where

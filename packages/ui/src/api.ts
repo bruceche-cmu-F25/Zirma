@@ -209,7 +209,7 @@ export function createClient(transport: Transport = browser) {
       method: "POST", keepalive: true, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ client: deviceId, kind: "window", attending, idleMs }),
     }),
     /** The user's decision on a proposal. A retry with the same request id gets the same answer. */
-    accept: (id: string, requestId = newRequestId()) => post<ProposalResponse>(`/api/proposals/${id}/accept`, { requestId }),
+    accept: (id: string, requestId = newRequestId(), drop?: readonly number[]) => post<ProposalResponse>(`/api/proposals/${id}/accept`, { requestId, ...(drop?.length ? { drop } : {}) }),
     decline: (id: string) => post<ProposalResponse>(`/api/proposals/${id}/decline`, { requestId: newRequestId() }),
     /** `context`: the page it was changed from and what was picked there, as with a question. */
     revise: (id: string, text: string, context?: ViewContext) => post<ProposalResponse>(`/api/proposals/${id}/revise`, { requestId: newRequestId(), text, ...(context ? { context } : {}) }),

@@ -147,7 +147,8 @@ export interface ViewContext {
    * `to`: the language a translation goes to. */
   selection?: { id: string; title?: string; text?: string; action?: "explain" | "translate" | "landed"; to?: "zh" | "en" };
   /** What is open on the page, when it shows one thing among many (a note): what "this page" means in the question. */
-  open?: { id: string; title?: string };
+  /** `at`: where the user's cursor is in it (a note's block, by its fingerprint). */
+  open?: { id: string; title?: string; at?: string };
   /** The module whose things the ids here name, when the page shows another module's things (Goals shows pages of the
    * notes: `note`). Left out, they are the view's own module's. */
   things?: string;
@@ -498,6 +499,8 @@ export interface ProposalStep {
   preview: string;
   /** The whole of it, when there is more than a line to read (an email's text). */
   detail?: string;
+  /** The user left it out when they said yes: it did not run. */
+  dropped?: true;
 }
 /** Changes Zirma prepared that wait for the user's yes. Accepting runs exactly `steps`, once. */
 export interface Proposal {

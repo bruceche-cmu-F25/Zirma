@@ -31,12 +31,12 @@ export { Type, type Static, type TSchema };
  * (packages/server/test/module-types.test.ts holds them to both), so the core can change everything else, its
  * tables and run internals included, without touching a module. */
 export {
-  type World, type Migration, type Locale, type Outbound, type Proposal,
+  type World, type Migration, type Locale, type Outbound, type Proposal, type ProposalStep,
   recordDomainEvent, changedFields, lastChangesOf, withDefaultActor, newId, localDate, localTime, localStamp, pad2, ASSISTANT_ACTOR, type AssistantActor,
   isArea, unknownArea, areaName, describeAreas,
   userLocale, savedLocale, localeOf, localeTag, acceptLanguage,
   enqueueOutbound, listOutbound,
-  getProposal, amendProposal, withdrawProposals, ProposalStateError,
+  getProposal, amendProposal, withdrawProposals, refusedSteps, ProposalStateError,
   saidHere, userSaid, plainSaid, type SaidHere,
   actingRun, runScope, runState, isRunUnfinished, type RunState, conversationWords, SCOPE_PAGES, type Scope, assistantNameOf,
   actingTurn, followRefs, recordRef, type RefHow,
