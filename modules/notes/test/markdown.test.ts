@@ -354,6 +354,29 @@ test("8. a to-do in a note is known by its words and which of the same words it 
   assert.equal(findTask(added, wordsKey("联系客户"), 1), 1);
 });
 
+test("a to-do with no words yet is saved: the page reads it back as an empty to-do, not the words `[ ]`", () => {
+  const text = "harder better faster stronger\n\nJust do it\n\n\n学习list\n";
+  const page = parsePage(text);
+  const empty = (checked: boolean): Block => ({ kind: "item", list: "task", depth: 0, checked, content: [] });
+  // Just made with the to-do button, nothing typed: the whole page could not be saved while it was there.
+  const made = compose(page, [...asEditor(text), empty(false)]);
+  assert.ok(made.ok, "an empty to-do does not stop the page being saved");
+  assert.equal(made.text, `${text}\n- [ ] \n`);
+  assertReadsBack(made.text, [...page.blocks.map((source) => source.block), empty(false)], "an empty to-do");
+  assertReadsBack(writeBlocks([empty(true), empty(false)]), [empty(true), empty(false)], "a ticked empty to-do");
+  // Written by another app without the space after the box, or ticked there: an empty to-do too.
+  assert.deepEqual(readBlocks("- [ ]\n- [x]\n1. [ ]\n"), [empty(false), empty(true), { ...empty(false), number: 1 }]);
+  // Words typed into it later go after its box.
+  const typed = parsePage(made.text);
+  const blocks = asEditor(made.text);
+  blocks[blocks.length - 1] = withWords(blocks[blocks.length - 1], "Rust") as EditBlock;
+  const words = compose(typed, assignSources(typed, blocks));
+  assert.ok(words.ok && words.text.endsWith("学习list\n\n- [ ] Rust\n"), words.ok ? words.text : words.reason);
+  // A list item whose words are a box is still words when written by us: escaped, it is not read as a to-do.
+  const box: Block = { kind: "item", list: "bullet", depth: 0, content: [{ t: "text", text: "[ ]" }] };
+  assertReadsBack(writeBlocks([box]), [box], "a bullet whose words are `[ ]`");
+});
+
 test("empty lines the editor shows are blank lines in the file, and come back as empty lines", () => {
   const text = "A\n\n\n\nB\n\n- one\n\n\n- two\n";
   const page = parsePage(text);
