@@ -101,8 +101,9 @@ function inlineOf(nodes: readonly InlineNode[], body: string, around: Around = {
       case "inlineCode": out.push({ t: "text", text: node.value, marks: [...marks, "code"], ...(href !== undefined ? { href } : {}) }); break;
       case "link":
         // A plain `[words](url)` is words with a link on them; a bare address, `<url>` or a link with a title is
-        // kept as written, so it is not rewritten into another form.
-        if (href === undefined && raw.startsWith("[") && raw.endsWith(")") && !node.title) out.push(...inlineOf(node.children, body, { ...around, href: node.url }));
+        // kept as written, so it is not rewritten into another form. So is a link to one of Zirma's own things (a
+        // conversation, `[its title](zirma://chat/<id>)`): one piece, drawn as its card, never words to edit.
+        if (href === undefined && raw.startsWith("[") && raw.endsWith(")") && !node.title && !/^zirma:/i.test(node.url)) out.push(...inlineOf(node.children, body, { ...around, href: node.url }));
         else out.push({ t: "atom", raw });
         break;
       case "wikiLink": {

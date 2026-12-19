@@ -131,6 +131,15 @@ const cut = (text: string) => (text.length > TURN_CHARS ? `${text.slice(0, TURN_
 /** A part of the conversation a turn is in, oldest first, within a bound: the turn with the two before it and what
  * follows (`around`), or the turns before it (`earlier`), or after it (`later`). Null when the turn is not one that
  * can be recalled (unknown, in a development session, or under a profile that is not conversation). */
+/** A conversation's first turn among those the profiles may read: where reading a whole conversation starts (a chat card
+ * in a note names the conversation, not a turn). Null for none. */
+export function firstTurn(world: World, conversationId: string, profiles: readonly string[]): string | null {
+  if (!profiles.length) return null;
+  const row = world.db.prepare(`SELECT r.id FROM core_runs r WHERE r.conversation_id = ? AND r.profile IN (${places(profiles.length)}) ORDER BY r.created_at, r.rowid LIMIT 1`)
+    .get(conversationId, ...profiles);
+  return (row?.id as string | undefined) ?? null;
+}
+
 export function readChat(world: World, input: { turn: string; profiles: readonly string[]; show?: "around" | "earlier" | "later"; chars?: number }): ChatPart | null {
   if (!input.profiles.length) return null;
   const allowed = `AND r.profile IN (${places(input.profiles.length)})`;

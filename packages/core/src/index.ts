@@ -31,7 +31,7 @@ export {
 } from "./conversations.ts";
 export { actingTurn, conversationsAbout, followRefs, recordRef, refOf, REF_HOWS, type RefHow, type ThingConversation } from "./refs.ts";
 export { setWhole, wholeOf, wholesOf, partsOf, dropParts, PartError, type Part } from "./parts.ts";
-export { searchChats, readChat, conversationWords, recallTerms, RECALL_LIMIT, type ChatHit, type ChatLine, type ChatPart, type ChatTurn } from "./recall.ts";
+export { searchChats, readChat, firstTurn, conversationWords, recallTerms, RECALL_LIMIT, type ChatHit, type ChatLine, type ChatPart, type ChatTurn } from "./recall.ts";
 export { saidHere, userSaid, plainSaid, QUOTE_MIN, type SaidHere } from "./said.ts";
 export {
   listNotices, undeliveredNotices, isOpen, claimNotice, releaseNotice, presentNotice, acknowledgeNotice, createNotice, NoticeStateError, WELCOME_HOLDER,

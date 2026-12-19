@@ -207,8 +207,8 @@ for (const locale of ["en", "zh"]) {
 }
 
 const LIST = {
-  en: { bring: "Bring in", write: "Write", photo: "Photo", camera: "Camera", file: "File", link: "Link", video: "Video", text: "Text", ask: "Paste a video's address, then Enter", askLink: "Paste an address, then Enter", not: "Not a web address", add: "Bring something in", filter: "video" },
-  zh: { bring: "放进来", write: "写", photo: "照片", camera: "拍照", file: "文件", link: "链接", video: "视频", text: "正文", ask: "粘贴视频的网址，回车放进来", askLink: "粘贴网址，回车放进来", not: "这不是一个网址", add: "放东西进来", filter: "视频" },
+  en: { bring: "Bring in", write: "Write", photo: "Photo", camera: "Camera", file: "File", link: "Link", video: "Video", chats: "Conversation", text: "Text", ask: "Paste a video's address, then Enter", askLink: "Paste an address, then Enter", not: "Not a web address", add: "Bring something in", filter: "video" },
+  zh: { bring: "放进来", write: "写", photo: "照片", camera: "拍照", file: "文件", link: "链接", video: "视频", chats: "对话", text: "正文", ask: "粘贴视频的网址，回车放进来", askLink: "粘贴网址，回车放进来", not: "这不是一个网址", add: "放东西进来", filter: "视频" },
 };
 
 for (const locale of ["en", "zh"]) {
@@ -249,10 +249,11 @@ for (const locale of ["en", "zh"]) {
         await tab.keyboard.insertText("/");
       }
       await menu.waitFor();
-      // What is brought in comes first, then what is written; a camera only where there is one.
+      // What is brought in comes first (a conversation too, notes-links-chats.md §4), then what is written; a camera
+      // only where there is one.
       assert.deepEqual(await menu.locator(".nt-slash-head").allInnerTexts(), [w.bring, w.write]);
       const labels = await menu.locator("[role=option] .nt-slash-words > span").allInnerTexts();
-      assert.deepEqual(labels.slice(0, phone ? 6 : 5), phone ? [w.photo, w.camera, w.file, w.link, w.video, w.text] : [w.photo, w.file, w.link, w.video, w.text]);
+      assert.deepEqual(labels.slice(0, phone ? 7 : 6), phone ? [w.photo, w.camera, w.file, w.link, w.video, w.chats, w.text] : [w.photo, w.file, w.link, w.video, w.chats, w.text]);
       const within = await menu.evaluate((node) => {
         const box = node.getBoundingClientRect(), scroll = node.closest(".nt-scroll").getBoundingClientRect();
         return box.left >= scroll.left && box.right <= scroll.right && [...node.querySelectorAll(".nt-slash-words > span")].every((one) => one.scrollWidth <= one.clientWidth);

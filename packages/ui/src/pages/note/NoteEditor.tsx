@@ -36,6 +36,9 @@ import { goTo as goBack, placeOf, type NotePlace } from "./place.ts";
 import { editingRaw, RawView } from "./math.ts";
 import { addressAs, cardsPlugin, stampsPlugin } from "./materials.ts";
 import { LinkPick, type PickLink } from "./LinkPick.tsx";
+import { ChatPick } from "./ChatPick.tsx";
+import { chatLine } from "@zirma/protocol";
+import type { NoteChats, PickChat } from "./chats.ts";
 import { videoOf } from "@zirma/module-notes/media";
 import { KeyboardBar } from "./keyboardBar.tsx";
 import { arrangeIn, benchPlugin, codeView, unfoldBench, widgetKey, type Face, type Faces } from "./widgets/view.ts";
@@ -341,7 +344,7 @@ const ADDRESS = /^https?:\/\/\S+$/i;
 /** HTML that carries its own formatting (a web page, a chat's rendered reply), pasted as it is. */
 const SEMANTIC_HTML = /<(?:strong|b|em|i|s|del|h[1-6]|ul|ol|li|table|a|code|blockquote|img)[\s>]/i;
 
-export function NoteEditor({ detail, readOnly, mode = "page", arranging = false, onLink, onState, onBlank, handle, exists, tasks, focus, flash, suggestions, onDecide, onError, onEdit, onMerged, onSubpage, onPasted, onAdded, onFiled, onSource, onSquare, onBatch, paste, onAsk, onAskPage, asked, answer, onLetGo, marks, lit, onMark, pages, savedLinks }: {
+export function NoteEditor({ detail, readOnly, mode = "page", arranging = false, onLink, onState, onBlank, handle, exists, tasks, focus, flash, suggestions, onDecide, onError, onEdit, onMerged, onSubpage, onPasted, onAdded, onFiled, onSource, onSquare, onBatch, paste, onAsk, onAskPage, asked, answer, onLetGo, marks, lit, onMark, pages, savedLinks, chats }: {
   detail: PageDetail;
   readOnly: boolean;
   /** How the page is looked at; its words as they are, unless said. */
@@ -409,6 +412,8 @@ export function NoteEditor({ detail, readOnly, mode = "page", arranging = false,
   pages?: readonly LinkPage[];
   /** The links saved in Links, for 「从链接里选」 (absent when Links is not there). */
   savedLinks?: readonly PickLink[];
+  /** The user's conversations: how a card put in the page reads and opens one, and those 「对话」 offers. */
+  chats?: NoteChats;
 }) {
   const notes = useNotesAddresses();
   const host = useRef<HTMLDivElement>(null);
@@ -420,6 +425,7 @@ export function NoteEditor({ detail, readOnly, mode = "page", arranging = false,
   const [addressAsk, setAddressAsk] = useState<AddressAsk | null>(null);
   /** 「从链接里选」 is open. */
   const [pickingLinks, setPickingLinks] = useState(false);
+  const [pickingChats, setPickingChats] = useState(false);
   /** The cursor is in the page's words: the bar over a phone's keyboard is theirs (keyboardBar.tsx). */
   const [focused, setFocused] = useState(false);
   const view = useRef<EditorView | null>(null);
@@ -463,14 +469,25 @@ export function NoteEditor({ detail, readOnly, mode = "page", arranging = false,
     askPage: () => latest.current.onAskPage?.(),
     links: () => ({ pages: latest.current.pages ?? [], here: latest.current.here }),
     ...(savedLinks ? { pickLinks: () => setPickingLinks(true) } : {}),
+    ...(chats ? { pickChats: () => setPickingChats(true) } : {}),
   };
   /** Saved links put where the cursor was, each on a line of its own: a web page as its card, a video as its cover
    * (docs/design/links-notes.md §2), after the cursor's line, or in its place when that line is empty. */
   const putLinks = (chosen: readonly PickLink[]) => {
-    const editor = view.current;
     setPickingLinks(false);
-    if (!editor || !chosen.length) return;
-    const lines = chosen.map((link) => schema.nodes.paragraph.create(null, schema.nodes.atom.create({ raw: link.video && videoOf(link.url) ? addressAs(link.url, "embed") : link.url })));
+    putLines(chosen.map((link) => (link.video && videoOf(link.url) ? addressAs(link.url, "embed") : link.url)));
+  };
+  /** Conversations put where the cursor was, each on a line of its own as its card (notes-links-chats.md §4). */
+  const putChats = (chosen: readonly PickChat[]) => {
+    setPickingChats(false);
+    putLines(chosen.map((chat) => chatLine(chat.id, chat.title)));
+  };
+  /** Pieces kept as written (addresses, conversations), each on a line of its own, after the cursor's line, or in its
+   * place when that line is empty; the cursor after them. */
+  const putLines = (raws: readonly string[]) => {
+    const editor = view.current;
+    if (!editor || !raws.length) return;
+    const lines = raws.map((raw) => schema.nodes.paragraph.create(null, schema.nodes.atom.create({ raw })));
     const { $from } = editor.state.selection;
     const inBlock = $from.depth >= 1;
     const empty = inBlock && !$from.parent.content.size && $from.parent.type === schema.nodes.paragraph;
@@ -498,14 +515,17 @@ export function NoteEditor({ detail, readOnly, mode = "page", arranging = false,
   };
   const linkTo = useRef(onLink);
   linkTo.current = onLink;
-  const latest = useRef({ exists, tasks, onError, onEdit, onMerged, onSubpage, suggestions, onDecide, onPasted, onAdded, onFiled, onSource, onSquare, onBatch, onAsk, onAskPage, answer, onLetGo, marks, lit, onMark, onBlank, pages, here: detail.id });
-  latest.current = { exists, tasks, onError, onEdit, onMerged, onSubpage, suggestions, onDecide, onPasted, onAdded, onFiled, onSource, onSquare, onBatch, onAsk, onAskPage, answer, onLetGo, marks, lit, onMark, onBlank, pages, here: detail.id };
+  const latest = useRef({ exists, tasks, onError, onEdit, onMerged, onSubpage, suggestions, onDecide, onPasted, onAdded, onFiled, onSource, onSquare, onBatch, onAsk, onAskPage, answer, onLetGo, marks, lit, onMark, onBlank, pages, chats, here: detail.id });
+  latest.current = { exists, tasks, onError, onEdit, onMerged, onSubpage, suggestions, onDecide, onPasted, onAdded, onFiled, onSource, onSquare, onBatch, onAsk, onAskPage, answer, onLetGo, marks, lit, onMark, onBlank, pages, chats, here: detail.id };
   const hooks = { list: () => latest.current.suggestions ?? [], decide: (one: Suggestion, accept: boolean) => latest.current.onDecide?.(one, accept) };
   const context = (): PageContext => ({
     page: detail.id, library: detail.library, exists: (target) => latest.current.exists(target),
     ...(latest.current.onSquare ? { square: (at: HTMLElement, material: Material) => latest.current.onSquare?.(at, material) } : {}),
     source: (target: string) => latest.current.onSource?.(target),
     card: notes.card,
+    // Without the conversations a card keeps the title the file wrote: never 「不在了」 for want of asking.
+    ...(latest.current.chats ? { chat: (id: string) => latest.current.chats?.read(id) ?? Promise.resolve(null) } : {}),
+    ...(latest.current.chats?.open ? { openChat: (id: string) => latest.current.chats?.open?.(id) } : {}),
   });
   /** Files into the page where they landed; then the page hears what was kept. */
   const putHere = (editor: EditorView, chosen: File[], at: number) => {
@@ -907,6 +927,7 @@ export function NoteEditor({ detail, readOnly, mode = "page", arranging = false,
         slash={slashRef.current.at ? { at: slashRef.current.at, index: slashIndex, setIndex: (n) => { slashRef.current.index = n; setSlashIndex(n); }, close: () => { slashRef.current.at = null; setTick2((n) => n + 1); } } : null}
         context={slashContext} address={addressAsk ? { kind: addressAsk, close: () => setAddressAsk(null) } : null} />}
       {pickingLinks && savedLinks && <LinkPick links={savedLinks} onPut={putLinks} onClose={() => { setPickingLinks(false); view.current?.focus(); }} />}
+      {pickingChats && chats && <ChatPick chats={chats.list} onPut={putChats} onClose={() => { setPickingChats(false); view.current?.focus(); }} />}
       {/* The bar over a phone's keyboard is the page's last row, under the words that scroll (notes.css shows it only
           on a phone with its keyboard up). */}
       {typed && focused && view.current && wrap.current?.closest(".nt-main") && createPortal(

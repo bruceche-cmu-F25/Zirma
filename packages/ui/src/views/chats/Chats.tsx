@@ -11,6 +11,8 @@ import { TalkHead } from "../../conversation/TalkHead.tsx";
 import { ConversationStatus } from "../../shell/ConversationStatus.tsx";
 import { Icon } from "../../shell/icons.tsx";
 import { useArchive, type ArchiveConversation } from "../../shell/useArchive.tsx";
+import { snapshotOf } from "../../modules.ts";
+import { PutChat, putTargets } from "../../pages/note/PutChat.tsx";
 import { t, type Key } from "../../i18n/index.ts";
 import { useTell } from "../../shell/Tell.tsx";
 import { ago } from "../../shell/talkTime.ts";
@@ -45,7 +47,11 @@ function daysAgo(iso: string, now = new Date()): number {
 /** Below this page width the list and the conversation take turns. */
 const NARROW = 720;
 
-export function Chats({ state, side, selected, onSelect, onShowArchive, onArchive, highlighted, pageTitle, automationTitle, onEvent, onView }: ChatProps & { state: StateResponse; side: HTMLElement | null }) {
+export function Chats({ state, side, go, selected, onSelect, onShowArchive, onArchive, highlighted, pageTitle, automationTitle, onEvent, onView }: ChatProps & {
+  state: StateResponse; side: HTMLElement | null;
+  /** Goes to another page: where a conversation put in a note went. */
+  go(page: string, item?: string): void;
+}) {
   const api = useClient();
   const tell = useTell();
   const page = useRef<HTMLElement>(null);
@@ -56,6 +62,8 @@ export function Chats({ state, side, selected, onSelect, onShowArchive, onArchiv
   const [listing, setListing] = useState(true);
   const [menu, setMenu] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
+  /** 「放进笔记」 chosen on this conversation: the pages to put it in are shown (notes-links-chats.md §4). */
+  const [putting, setPutting] = useState<ConversationRow | null>(null);
   const { archive, archiving, archiveError, asking, dialogs } = useArchive(onArchive);
   const conversations = dailyConversations(state).toSorted((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   const open = conversations.find((conversation) => conversation.id === selected);
@@ -107,6 +115,7 @@ export function Chats({ state, side, selected, onSelect, onShowArchive, onArchiv
       {menu === conversation.id && (
         <div className="ch-menu" role="menu" onClick={(event) => event.stopPropagation()}>
           <button type="button" role="menuitem" onClick={() => { setMenu(null); setRenaming(conversation.id); }}>{t("chat.rename")}</button>
+          {snapshotOf(state, "note") && <button type="button" role="menuitem" onClick={() => { setMenu(null); setPutting(conversation); }}>{t("chat.putIn")}</button>}
           <button type="button" role="menuitem" disabled={archiving} onClick={() => { setMenu(null); void archive(conversation); }}>{t("chat.archive")}</button>
         </div>
       )}
@@ -155,6 +164,7 @@ export function Chats({ state, side, selected, onSelect, onShowArchive, onArchiv
         </div>
       )}
       {dialogs}
+      {putting && <PutChat chat={putting} pages={putTargets(snapshotOf(state, "note"))} go={go} onClose={() => setPutting(null)} />}
     </section>
   );
 }

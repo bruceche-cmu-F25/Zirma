@@ -486,3 +486,19 @@ test("a coloured word changed in the editor is saved: the rest of the page is co
   assert.ok(saved.ok);
   assert.equal(saved.text, "# 标题\n\n第一段。\n\n第二段 <span style=\"color:orange\">橙色</span>。==高亮==\n");
 });
+
+test("a link to a conversation (notes-links-chats.md §4) is one piece, kept as written through edits beside it", () => {
+  const card = "[年会去哪 \\[定了\\]](zirma://chat/c_123)";
+  const text = `开头一段。\n\n${card}\n\n说起 [那段](zirma://chat/c_9) 的结论。\n`;
+  const page = parsePage(text);
+  assert.deepEqual(page.blocks[1].block, { kind: "paragraph", content: [{ t: "atom", raw: card }] });
+  const inSentence = page.blocks[2].block;
+  assert.ok(inSentence.kind === "paragraph" && inSentence.content.some((run) => run.t === "atom" && run.raw === "[那段](zirma://chat/c_9)"));
+  const blocks = page.blocks.map((source, i) => ({ ...source.block, from: i }) as EditBlock);
+  blocks[0] = { kind: "paragraph", content: [{ t: "text", text: "改过的开头。" }], from: 0 };
+  const saved = compose(page, blocks);
+  assert.ok(saved.ok);
+  assert.equal(saved.text, `改过的开头。\n\n${card}\n\n说起 [那段](zirma://chat/c_9) 的结论。\n`);
+  // A web link stays words with a link on them.
+  assert.ok(JSON.stringify(readBlocks("[站](https://example.com)")).includes('"href":"https://example.com"'));
+});

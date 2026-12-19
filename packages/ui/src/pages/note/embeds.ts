@@ -13,7 +13,9 @@ import { failureWhy } from "../../failure.ts";
 import { fileTarget } from "./study.ts";
 import { ImageView, type ImageSource } from "./ImageView.ts";
 import { drawMath, inlineMath } from "./math.ts";
-import { addressOf, CardView, FileView, isCard, LinkView, MediaView, VideoView, type CardReader } from "./materials.ts";
+import { chatOfLine } from "@zirma/protocol";
+import { addressOf, CardView, ChatCardView, ChatWordView, FileView, isCard, LinkView, MediaView, VideoView, type CardReader } from "./materials.ts";
+import type { ChatReader } from "./chats.ts";
 import { PdfView } from "./pdfPages.ts";
 import { fileMaterial, squareButton, type AskOn } from "./square.ts";
 
@@ -36,6 +38,10 @@ export interface PageContext {
   source?(target: string): void;
   /** What the home node read of a web address, for its card or a video's cover (materials.ts). */
   card?: CardReader;
+  /** What a conversation put in the page is now (its title, the day it began, what was first asked), for its card. */
+  chat?: ChatReader;
+  /** A conversation's card was clicked: it opens beside the page. Absent where nothing can be opened beside. */
+  openChat?(id: string): void;
 }
 
 export const fileUrl = (name: string, page: string) => `/api/notes/file?name=${encodeURIComponent(name)}&from=${encodeURIComponent(page)}`;
@@ -74,6 +80,11 @@ export function imageSource(node: PmNode, page: string): ImageSource | null {
 export function embedView(node: PmNode, context: PageContext, view: EditorView, getPos: () => number | undefined, decorations: readonly Decoration[] = []): NodeView {
   if (node.type === schema.nodes.atom) {
     const raw = node.attrs.raw as string;
+    const chat = chatOfLine(raw);
+    if (chat) {
+      const side = { read: context.chat, open: context.openChat, square: context.square };
+      return isCard(decorations) ? new ChatCardView(raw, chat.id, chat.title, side) : new ChatWordView(raw, chat.id, chat.title, side);
+    }
     const address = addressOf(raw);
     const drawn = { view, getPos, decorations };
     const video = address?.form === "embed" ? videoOf(address.url) : null;
