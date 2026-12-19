@@ -43,11 +43,13 @@ const KINDS: Array<[RowKind, RegExp]> = [
 const REF_NAMES: Record<string, RefKind> = { mail: "mail", 邮件: "mail", event: "event", 日程: "event", todo: "todo", 待办: "todo" };
 
 /** `[Risk] …words… (mail:ID)`: a leading tag and a trailing id, both optional, in either language.
+ * An id is whatever the tool gave, up to the closing bracket: an event's is `<calendar>:<event>`, and a calendar is
+ * often named by an address (`me@example.com:abc123`).
  * A bracket that is not one of the known tags is the row's own words and stays. */
 export function readRow(source: string): Row {
   let text = source.trim();
   const result: Row = { text, kind: null };
-  const cite = /\s*[(（]\s*(mail|event|todo|邮件|日程|待办)\s*[:：]\s*([\w-]{1,64})\s*[)）]\s*([.。]?)$/i.exec(text);
+  const cite = /\s*[(（]\s*(mail|event|todo|邮件|日程|待办)\s*[:：]\s*([^\s()（）]{1,300})\s*[)）]\s*([.。]?)$/i.exec(text);
   if (cite) {
     result.ref = { kind: REF_NAMES[cite[1]!.toLowerCase()]!, id: cite[2]! };
     text = text.slice(0, cite.index).trimEnd();

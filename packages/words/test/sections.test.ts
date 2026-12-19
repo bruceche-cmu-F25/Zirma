@@ -17,6 +17,13 @@ test("a section is about what most of its rows link to: messages, events or todo
   assert.deepEqual(read.sections[0]!.rows.map((row) => row.ref?.id ?? null), ["e1", "e2", null]);
 });
 
+test("an event's id is its calendar and its own, as the calendar tool gives it, often an address", () => {
+  const read = readSections("## Today\n- Standup (event:me@example.com:abc123).\n- Offsite (日程：team.calendar+x@group.calendar.google.com:9f_2)\n- A note (with words in brackets)");
+  assert.deepEqual(read.sections[0]!.rows.map((row) => [row.text, row.ref?.id ?? null]), [
+    ["Standup.", "me@example.com:abc123"], ["Offsite", "team.calendar+x@group.calendar.google.com:9f_2"], ["A note (with words in brackets)", null],
+  ]);
+});
+
 test("older editions with bold labels and prose still split into sections", () => {
   const read = readSections("**Schedule (PT):** Call 10–11am; offsite 1–4pm.\n\n**Mail / decisions:** An RSVP is optional.");
   assert.deepEqual(read.sections.map((section) => [section.title, section.rows.map((row) => row.text)]), [
