@@ -8,7 +8,7 @@ import { useState } from "react";
 import { t } from "../../i18n/index.ts";
 import type { IconName } from "../../shell/icons.tsx";
 import { Pop } from "../../shell/Pop.tsx";
-import type { OfferThing } from "./notesModel.ts";
+import { offerLeftOut, type OfferThing } from "./notesModel.ts";
 import { PickItem } from "./PickCard.tsx";
 import "./pick-card.css";
 
@@ -18,11 +18,13 @@ const GROUPS: ReadonlyArray<{ kind: OfferThing["kind"]; label: "notes.offer.link
   { kind: "note", label: "notes.offer.notes", icon: "page" },
 ];
 
-export function OfferCard({ things, titleOf, onPut, onNone, onClose }: {
+export function OfferCard({ things, steps, titleOf, onPut, onNone, onClose }: {
   things: readonly OfferThing[];
+  /** How many steps the offer has: one this card cannot show is left out of the yes (`offerLeftOut`). */
+  steps: number;
   /** What the page itself calls a thing (a saved link's title, a conversation's), when it knows better. */
   titleOf?(thing: OfferThing): string | undefined;
-  /** The yes, with the steps of what was unticked. */
+  /** The yes, with the steps it leaves out: what was unticked, and any step not shown. */
   onPut(drop: readonly number[]): void;
   onNone(): void;
   onClose(): void;
@@ -58,7 +60,7 @@ export function OfferCard({ things, titleOf, onPut, onNone, onClose }: {
         <div className="ev-foot">
           <span />
           <button type="button" className="ghost" onClick={onNone}>{t("notes.offer.none")}</button>
-          <button type="button" disabled={!kept} onClick={() => onPut([...off].sort((a, b) => a - b))}>{t("notes.offer.put", { n: kept })}</button>
+          <button type="button" disabled={!kept} onClick={() => onPut(offerLeftOut({ things, steps }, off))}>{t("notes.offer.put", { n: kept })}</button>
         </div>
       </div>
     </Pop>

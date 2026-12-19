@@ -156,9 +156,13 @@ export function proposedMoves(proposals: readonly Proposal[], detail: PageDetail
  * line it goes in as, what it is, what it is called and why it belongs. `index` is its step's. */
 export interface OfferThing { index: number; kind: "link" | "chat" | "note"; line: string; address: string; title: string; why: string }
 
+/** What Zirma found for a page, as its card shows it: the things it can show, of the `steps` the proposal has. */
+export interface Offer { id: string; things: OfferThing[]; steps: number }
+
 /** The things laid out for this page and waiting for the user (the 「Zirma 找来的」 card): the newest offer still open,
- * every step of it a line brought to this page (`note.bring`). Null when there is none. */
-export function proposedOffer(proposals: readonly Proposal[], page: string): { id: string; things: OfferThing[] } | null {
+ * every step of it a line brought to this page (`note.bring`). Null when there is none. A step whose line is none of
+ * the three kinds is not a thing to show; `offerLeftOut` keeps it out of the yes. */
+export function proposedOffer(proposals: readonly Proposal[], page: string): Offer | null {
   for (const proposal of [...proposals].reverse()) {
     if (proposal.state !== "open" || proposal.stale || proposal.revising || !proposal.quiet) continue;
     const inputs = proposal.steps.map((step) => (step.op === "note.bring" ? step.input as { id?: unknown; text?: unknown } : null));
@@ -171,9 +175,17 @@ export function proposedOffer(proposals: readonly Proposal[], page: string): { i
       const address = chat ? chat.id : kind === "note" ? line.slice(2, -2).split("|")[0] : line;
       return [{ index, kind, line, address, title: step.preview || address, why: step.detail ?? "" }];
     });
-    if (things.length) return { id: proposal.id, things };
+    if (things.length) return { id: proposal.id, things, steps: proposal.steps.length };
   }
   return null;
+}
+
+/** The steps a yes to an offer leaves out, given what was unticked on its card: every step that is not a thing shown
+ * and still ticked. So what goes into the page is exactly what was shown ticked: a step the card could not show is
+ * left out with the unticked ones, never written unseen. */
+export function offerLeftOut(offer: { things: readonly OfferThing[]; steps: number }, off: ReadonlySet<number>): number[] {
+  const kept = new Set(offer.things.flatMap((thing) => (off.has(thing.index) ? [] : [thing.index])));
+  return Array.from({ length: offer.steps }, (_, index) => index).filter((index) => !kept.has(index));
 }
 
 /** Changes to this page proposed in a conversation (`note_edit`, asked about selected words most often), drawn where

@@ -12,11 +12,17 @@
  * - No line said again and again (§3.6 #5): a write that puts the same block twice in a row is refused, so the model
  *   writes it again; a later write in the same answer may replace what an earlier one put (those blocks are Zirma's).
  * - Said as it is (§3.6 #6): the answer says what went in, or exactly why nothing did.
+ * - The file and its history go together (`writeChecked`): one save against the version that was read, never over
+ *   another app's write, and put back if the history of it is not kept after all (the write was a step of a proposal
+ *   that then failed).
+ *
+ * A third way in is the lines Zirma found for a page and the user said yes to (offer.ts `bringToPage`): all of one
+ * yes put in place with `withWords`, then one write, one entry.
  *
  * Rewriting a whole page (重新整理) is not done here: it is the page's own tidying (tidy.ts), which holds the new
  * version for the user's yes. */
 import type { World } from "@zirma/module-kit";
-import { ASSISTANT_ACTOR, actingTurn } from "@zirma/module-kit";
+import { ASSISTANT_ACTOR, actingTurn, operatorLog } from "@zirma/module-kit";
 import { indexOne, recordEdit } from "./domain.ts";
 import { inZirma, type Library } from "./library.ts";
 import { blockPrint, parsePage, plainBlock, type SourceBlock } from "./markdown/index.ts";
@@ -60,8 +66,25 @@ export function putIntoPage(world: World, library: Library, input: PutInput): Pu
   const words = clean(input.text);
   if (!words.trim()) return { ok: false, reason: "empty" };
 
-  const before = read.text;
-  const after = input.how === "merge" ? bodyOf(before).front + words : insert(before, words, input);
+  const after = input.how === "merge" ? bodyOf(read.text).front + words : insert(read.text, words, input);
+  return writeChecked(world, library, { page: input.page, read, after, how: input.how, extra: input.mark ? { proposal: input.mark } : {}, from: input.from });
+}
+
+/** A page's text with one more part of Zirma's words after the first of the blocks `after` (fingerprints) still in
+ * it, else at its end: how several parts are put in place in memory before one write (`writeChecked`). Null when
+ * the words are none. */
+export function withWords(text: string, words: string, after: readonly string[]): string | null {
+  const part = clean(words);
+  return part.trim() ? insert(text, part, { after }) : null;
+}
+
+/** One of the user's pages as Zirma would leave it (`after`, made from the version `read`), checked and then written,
+ * the file and its history as one: the user's blocks all still there, nothing said twice in a row, one save against
+ * the version read, one entry (with `extra`: the proposal steps it carries out). `hooks` is for tests. */
+export function writeChecked(world: World, library: Library, input: {
+  page: string; read: { text: string; fp: string }; after: string; how: PutHow; extra?: Record<string, unknown>; from?: WrittenFrom;
+}, hooks?: { beforeSwap?: () => void }): PutAnswer {
+  const before = input.read.text, after = input.after;
   // The user's blocks, by fingerprint: every one must still be there, as often as it was.
   const zirmas = new Set(marksOf(world, input.page).map((mark) => mark.fp));
   const theirs = countPrints(before, (fp) => !zirmas.has(fp));
@@ -72,16 +95,32 @@ export function putIntoPage(world: World, library: Library, input: PutInput): Pu
   if (repeated.length) return { ok: false, reason: "repeated", words: wordsOf(after, repeated) };
   if (after === before) return { ok: true, page: input.page, entry: null, added: 0 };
 
-  const saved = library.save(input.page, read.fp, after);
-  if (!saved.ok && !saved.written) return { ok: false, reason: "changed" };
+  const written = saveOrLeave(library, input.page, input.read.fp, after, hooks);
+  if (written === null) return { ok: false, reason: "changed" };
   let entry: string | null = null;
   world.tx(() => {
+    // The file is written before its history is. If the history is not kept after all (this fails, or a transaction
+    // around it does: the write was a step of a proposal whose later step failed), the file goes back to what was
+    // read, so no change of Zirma's is left on the page that its history does not have.
+    world.onRollback(() => {
+      if (saveOrLeave(library, input.page, written, before) === null) operatorLog(`notes: [[${input.page}]] was changed again before a write that failed could be taken out; it is left as it is`);
+    });
     indexOne(world, library, input.page);
-    entry = recordEdit(world, input.page, before, after, ASSISTANT_ACTOR, SUMMARY[input.how], { put: input.how, ...(input.mark ? { proposal: input.mark } : {}) }, input.from);
+    entry = recordEdit(world, input.page, before, after, ASSISTANT_ACTOR, SUMMARY[input.how], { put: input.how, ...input.extra }, input.from);
   });
   const had = countPrints(before, () => true);
   const added = [...now].reduce((sum, [fp, n]) => sum + Math.max(0, n - (had.get(fp) ?? 0)), 0);
   return { ok: true, page: input.page, entry, added };
+}
+
+/** Saves a page if the file is still the version `base`, and never over another app's write: one made before is left
+ * (null), and one made in the very instant of the swap, which `library.save` sets aside and reports, is put back in
+ * place of ours (null too). The fingerprint of what was written, else. */
+function saveOrLeave(library: Library, page: string, base: string, text: string, hooks?: { beforeSwap?: () => void }): string | null {
+  const saved = library.save(page, base, text, hooks);
+  if (saved.ok) return saved.fp;
+  if (saved.written && saved.current) library.save(page, saved.written, saved.current.text);
+  return null;
 }
 
 /** The user's own line put at the end of a page from outside it: a conversation put in a note from the Chats page
@@ -93,7 +132,7 @@ export function appendToPage(world: World, library: Library, input: { page: stri
   const words = clean(input.text);
   if (!words.trim()) return { ok: false, reason: "empty" };
   const before = read.text;
-  const after = insert(before, words, { page: input.page, text: input.text, how: "append" });
+  const after = insert(before, words, {});
   const saved = library.save(input.page, read.fp, after);
   if (!saved.ok && !saved.written) return { ok: false, reason: "changed" };
   let entry: string | null = null;
@@ -112,7 +151,7 @@ function clean(text: string): string {
 
 /** `words` added to the page: after the block the cursor was in (a list item: after its whole list), at the end of
  * the part under a heading, else at the end. */
-function insert(text: string, words: string, input: PutInput): string {
+function insert(text: string, words: string, input: Pick<PutInput, "after" | "under" | "near">): string {
   const page = parsePage(text);
   const blocks = page.blocks;
   let at = -1;
