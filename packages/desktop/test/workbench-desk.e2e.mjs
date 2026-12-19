@@ -107,6 +107,10 @@ async function open(t, locale, width, height = 820, colorScheme = "light") {
     if (!(await page.locator(".hm").count())) {
       if ((await page.locator(".dk-chip").count()) && !(await page.locator(".notes[data-drawer]").count())) await page.locator(".dk-chip").first().click();
       await page.locator(".gl-place[data-place=home]").click();
+      // Where the side is a drawer, 「主页」 folds it away: it slides shut over the page, and on a runner that draws
+      // frames slowly it is still there when the next step looks, its names lying over the page's words.
+      await page.waitForFunction(() => [...document.querySelectorAll(".notes[data-part=side]:not([data-side]) > .nt-side")]
+        .every((side) => getComputedStyle(side).visibility === "hidden"));
     }
     await page.locator(".hm-block[data-block=notes] li.hm-item").first().waitFor();
   };
