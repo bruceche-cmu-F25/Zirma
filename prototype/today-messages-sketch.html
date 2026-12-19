@@ -1,0 +1,288 @@
+<!doctype html>
+<!--
+  Zirma: on 「今天」, where what Zirma says goes (2026-12-18), a sketch for docs/design/today-and-inbox.md.
+  He asked that things coming up on their own stop covering what he is using, and then: 「我想的事就是从根本上减少这种情况，
+  至少是在today里面可以这些消息queue可以放在现在的右边侧边」. What waits on him is already kept off the card on this page
+  (its row is lit instead). Three kinds still come up as a card over the foot of the page: a reminder, a result, and
+  「欢迎回来」. Press the buttons under the sketch to send one, and compare three ways:
+    现在   as built: Zirma's card comes up out of the figure in the bar, over the page's last rows, and leaves by itself;
+    A      his words: a group 「刚才」 at the top of the right column holds what was said, newest first, each a row of
+           the page's one shape with its way in at the end; a row leaves when it is opened, or when its hour has come;
+    B      no new group: each thing is said where it already lives on the page. A reminder lights the event's own row,
+           its hour reads 「10 分钟后」, and the sentence at the top turns to it; a result opens 「刚办完」 with its row on
+           top, lit; 「欢迎回来」 is the greeting line, and what it counts is lit in place. A dot stays on a lit row
+           until it is opened.
+  In all three a thing that waits on him lands in 「等你」, lit (built already). When the place is not in view (scrolled
+  away, a phone further down the page, another page) the card still says it once, as now.
+  He answered: 「我觉得不在today的话可以弹卡片，在的话就在页面上显示就好了」. Built as B (today-and-inbox.md 3.1d), with
+  nothing coming up over Today at all, and without the dot.
+  A sketch: nothing is stored, no model is called. Names are made up. Chinese only. ?shot hides the bar; #now, #a or
+  #b picks the way; ?send=remind,done,back,wait sends those at once.
+-->
+<html lang="zh-CN" data-scheme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zirma：「今天」上 Zirma 说的话放哪（草图）</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="tokens.css">
+<style>
+:root { --strip: 92px; --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Noto Sans CJK SC", sans-serif; --nav: 224px; }
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: .9375rem/1.6 var(--sans); overflow: hidden; }
+button { font: inherit; color: inherit; cursor: pointer; border: 0; background: none; padding: 0; text-align: inherit; }
+svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+body[data-shot] { --strip: 0px; }
+body[data-shot] .play { display: none; }
+.stage { height: calc(100vh - var(--strip)); display: grid; place-items: stretch center; background: var(--paper); }
+.app { position: relative; width: 100%; height: 100%; display: grid; grid-template-columns: var(--nav) minmax(0, 1fr); grid-template-rows: 52px minmax(0, 1fr); grid-template-areas: "top top" "nav page"; background: var(--bg); container: app / inline-size; overflow: hidden; }
+.stage[data-narrow] .app { width: 390px; grid-template-columns: minmax(0, 1fr); grid-template-areas: "top" "page"; box-shadow: 0 0 0 1px var(--line-soft); }
+.stage[data-narrow] nav { display: none; }
+
+/* The app's own frame. */
+.top { grid-area: top; display: flex; align-items: center; gap: 10px; padding: 0 16px; background: var(--paper); border-bottom: 1px solid var(--line-soft); }
+.top h1 { display: flex; align-items: center; gap: 8px; margin: 0 0 0 calc(var(--nav) + 18px); font-size: 1.0625rem; font-weight: 650; }
+.stage[data-narrow] .top h1 { margin-left: 4px; }
+.top h1 svg { color: var(--alf); }
+.top small { color: var(--muted); font-size: .8125rem; font-weight: 400; }
+.top .gear { margin-left: auto; color: var(--muted); }
+nav { grid-area: nav; padding: 10px 8px; background: var(--paper); border-right: 1px solid var(--line-soft); font-size: .875rem; }
+nav a { display: flex; align-items: center; gap: 9px; padding: 6px 10px; border-radius: 8px; color: var(--copy); }
+nav a[aria-current] { background: var(--wash); color: var(--ink); font-weight: 550; }
+nav a svg { color: var(--k-solid, var(--muted)); }
+nav p { margin: 12px 10px 2px; color: var(--muted); font-size: .75rem; }
+main { grid-area: page; position: relative; min-height: 0; display: flex; flex-direction: column; }
+.scroll { flex: 1; min-height: 0; overflow-y: auto; }
+.foot { flex: none; padding: 6px 16px 14px; }
+.ask { position: relative; max-width: 640px; height: 48px; margin: 0 auto; display: flex; align-items: center; gap: 12px; padding: 0 16px; border-radius: 24px; background: var(--raise); box-shadow: var(--shadow), inset 0 0 0 1px var(--line-soft); color: var(--muted); }
+.ask svg { color: var(--alf); width: 22px; height: 22px; }
+
+/* The page: 今天 as built (today-and-inbox.md 3.1d). */
+.two { max-width: 1040px; margin: 0 auto; padding: 48px 28px 40px; display: grid; grid-template-columns: minmax(0, 1fr) 300px; column-gap: 56px; align-items: start; }
+.hi { margin: 0; color: var(--muted); font-size: .875rem; border-radius: 8px; }
+.next { margin: 4px 0 0; color: var(--muted); font-size: 1.375rem; line-height: 1.45; font-weight: 400; letter-spacing: -.01em; }
+.next b { color: var(--ink); font-weight: 600; }
+.way { margin-top: 12px; min-height: 34px; }
+.solid { height: 34px; display: inline-flex; align-items: center; padding: 0 16px; border-radius: 999px; background: var(--alf-solid); color: var(--on-alf); font-size: .8125rem; font-weight: 500; }
+.ghost { height: 30px; display: inline-flex; align-items: center; padding: 0 12px; border-radius: 999px; color: var(--copy); font-size: .8125rem; box-shadow: inset 0 0 0 1px var(--line); }
+ol { margin: 0; padding: 0; list-style: none; }
+.group { margin-top: 28px; }
+aside .group:first-child { margin-top: 4px; }
+.group > h2 { display: flex; align-items: baseline; gap: 8px; margin: 0 0 4px; font-size: .8125rem; font-weight: 600; color: var(--ink); }
+.group > h2 small { color: var(--muted); font-weight: 400; font-size: .75rem; }
+.group[data-k] > h2 > span { color: var(--k-text); }
+.row { position: relative; display: grid; grid-template-columns: 64px 16px minmax(0, 1fr) auto; align-items: baseline; column-gap: 12px; margin: 0 -10px; padding: 8px 10px; border-radius: 10px; cursor: pointer; }
+.row:hover { background: var(--wash); }
+.when { color: var(--muted); font-size: .8125rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.row[data-tone="soon"] .when, .row[data-tone="late"] .when { color: var(--now); font-weight: 600; }
+.kind { align-self: start; width: 16px; height: 16px; margin-top: 4px; display: grid; place-items: center; color: var(--k-solid, var(--muted)); }
+.kind svg { width: 16px; height: 16px; }
+.ring { width: 16px; height: 16px; border-radius: 50%; box-shadow: inset 0 0 0 1.6px var(--k-solid, var(--muted)); }
+.pulse { width: 8px; height: 8px; border-radius: 50%; background: var(--alf); }
+.what { min-width: 0; font-size: .9375rem; overflow-wrap: anywhere; }
+.what b { font-weight: 500; }
+.what span { color: var(--muted); font-size: .875rem; }
+.what b + span::before { content: "  "; white-space: pre; }
+.go { color: var(--alf); font-size: .8125rem; white-space: nowrap; }
+.go em { font-style: normal; color: var(--muted); }
+.rest { display: flex; flex-wrap: wrap; gap: 4px 18px; padding: 4px 0; color: var(--muted); font-size: .8125rem; }
+.rest b { color: var(--ink); font-weight: 600; }
+.rest span { padding: 3px 8px; margin-left: -8px; border-radius: 8px; }
+.rest span[data-open] { background: var(--wash); color: var(--ink); }
+.one { display: flex; flex-wrap: wrap; gap: 2px 18px; margin: 0; padding: 8px 0; color: var(--copy); font-size: .875rem; }
+.one time { margin-right: 6px; color: var(--muted); font-size: .8125rem; }
+aside .row { grid-template-columns: 16px minmax(0, 1fr); }
+aside .row .when { display: none; }
+aside .what b { display: block; }
+aside .what b + span { display: block; }
+aside .what b + span::before { content: none; }
+aside .row .go { grid-column: 2; justify-self: start; }
+
+/* Lit where it lands, in its own colour, for a moment; in B a dot stays until the row is opened. */
+.row[data-new] { animation: arrive 2.4s cubic-bezier(.2, .7, .3, 1) both; }
+@keyframes arrive { 0%, 40% { background: var(--k-fill, var(--alf-soft)); } }
+.hi[data-new] { animation: arrive-words 3s cubic-bezier(.2, .7, .3, 1) both; }
+.next[data-new] b { animation: arrive-words 3s cubic-bezier(.2, .7, .3, 1) both; }
+@keyframes arrive-words { 0%, 40% { color: var(--alf); } }
+.row[data-dot] .what b::before { content: ""; display: inline-block; width: 6px; height: 6px; margin: 0 7px 2px 0; border-radius: 50%; background: var(--k-solid, var(--alf)); vertical-align: middle; }
+.none { margin: 0; padding: 6px 0; color: var(--muted); font-size: .8125rem; }
+
+/* 现在: Zirma's card, out of the figure in the bar, over the page's last rows. */
+.says { position: absolute; left: 50%; bottom: 74px; width: 290px; margin-left: -350px; padding: 14px 16px 12px; border-radius: 16px; background: var(--raise); box-shadow: var(--shadow), inset 0 0 0 1px var(--line-soft); font-size: .875rem; animation: says-in .28s cubic-bezier(.2, .7, .3, 1) both; transform-origin: 46px calc(100% + 20px); z-index: 5; }
+@keyframes says-in { from { opacity: 0; transform: scale(.6); } }
+.says::after { content: ""; position: absolute; left: 40px; bottom: -6px; width: 12px; height: 12px; background: var(--raise); box-shadow: 1px 1px 0 var(--line-soft); transform: rotate(45deg); }
+.says b { display: flex; align-items: center; gap: 7px; font-weight: 600; padding-right: 20px; }
+.says b::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--alf); flex: none; }
+.says p { margin: 4px 0 10px; color: var(--copy); }
+.says .act { float: right; height: 28px; padding: 0 12px; border-radius: 999px; background: var(--alf-solid); color: var(--on-alf); font-size: .8125rem; font-weight: 500; }
+.says .x { position: absolute; top: 10px; right: 12px; color: var(--muted); font-size: 1rem; line-height: 1; }
+.stage[data-narrow] .says { left: 12px; right: 12px; width: auto; margin-left: 0; bottom: 78px; }
+
+@container app (max-width: 980px) {
+  .two { display: flex; flex-direction: column; max-width: 680px; padding: 20px 18px 32px; }
+  .two > div, .two > aside { display: contents; }
+  .lede { order: 0; } .group[data-g="just"] { order: 1; } .group[data-g="wait"] { order: 2; } .group[data-g="day"] { order: 3; }
+  .group[data-g="todos"] { order: 4; } .group[data-g="zirma"] { order: 5; } .group[data-g="mail"] { order: 6; } .group[data-g="tomorrow"] { order: 7; }
+  aside .group:first-child { margin-top: 28px; }
+  .row, aside .row { grid-template-columns: 52px 16px minmax(0, 1fr); }
+  aside .row .when { display: block; }
+  .row .go, aside .row .go { grid-column: 3; justify-self: start; }
+  .what b + span { display: block; }
+  .what b + span::before { content: none; }
+}
+
+/* The bar under the sketch: the way, what to send, and one line on what just happened. */
+.play { height: var(--strip); padding: 8px 16px; background: var(--raise); border-top: 1px solid var(--line); font-size: .8125rem; }
+.play > div { display: flex; align-items: center; justify-content: center; gap: 6px; }
+.play button { padding: 5px 12px; border-radius: 8px; color: var(--copy); }
+.play button:hover { background: var(--wash); }
+.play button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+.play .send button { box-shadow: inset 0 0 0 1px var(--line); }
+.play i { width: 1px; height: 18px; margin: 0 8px; background: var(--line); }
+.play span { color: var(--muted); }
+.play p { margin: 6px 0 0; text-align: center; color: var(--copy); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+</style>
+</head>
+<body>
+<div class="stage" id="stage">
+<div class="app">
+  <header class="top">
+    <h1><svg viewBox="0 0 20 20"><path d="M3.5 9 10 3.5 16.5 9v7a1 1 0 0 1-1 1H12v-4.500H8V17H4.500a1 1 0 0 1-1-1z"/></svg>今天 <small>12月18日周五</small></h1>
+    <span class="gear"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="2.4"/><path d="M10 2.8v2M10 15.200v2M2.800 10h2M15.200 10h2M4.900 4.900l1.400 1.400M13.700 13.700l1.400 1.400M4.900 15.100l1.400-1.400M13.700 6.300l1.400-1.400"/></svg></span>
+  </header>
+  <nav id="nav"></nav>
+  <main>
+    <div class="scroll" id="page"></div>
+    <div id="card"></div>
+    <div class="foot"><div class="ask"><svg viewBox="0 0 20 20"><path d="M10 2.500 16.500 6v8L10 17.500 3.500 14V6zM3.500 6 10 9.500 16.500 6M10 9.500v8"/></svg><span>问 Zirma</span></div></div>
+  </main>
+</div>
+</div>
+<div class="play" role="group" aria-label="草图">
+  <div>
+    <button data-view="now">现在 · 弹卡片</button>
+    <button data-view="a">A · 右边加「刚才」</button>
+    <button data-view="b">B · 各回各位</button>
+    <i></i>
+    <span class="send" style="display:contents">
+      <span>发一条：</span>
+      <button data-send="remind">提醒</button>
+      <button data-send="done">办完一件</button>
+      <button data-send="back">离开后回来</button>
+      <button data-send="wait">一件等你的</button>
+      <button id="again">重来</button>
+    </span>
+    <i></i>
+    <button id="narrow" aria-pressed="false">手机 390</button>
+    <button id="dark" aria-pressed="false">深色</button>
+  </div>
+  <p id="said"></p>
+</div>
+<script>
+const I = {
+  cal: '<svg viewBox="0 0 20 20"><rect x="3" y="4.500" width="14" height="12.500" rx="2"/><path d="M3 8.500h14M7 2.800v3M13 2.800v3"/></svg>',
+  inbox: '<svg viewBox="0 0 20 20"><path d="M3 11.500 5.200 5a1 1 0 0 1 1-.7h7.600a1 1 0 0 1 1 .7L17 11.500V15a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/><path d="M3 11.500h4l1 2h4l1-2h4"/></svg>',
+  todo: '<svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="7"/><path d="m7 10 2 2 4-4"/></svg>',
+  mail: '<svg viewBox="0 0 20 20"><rect x="3" y="4.500" width="14" height="11" rx="2"/><path d="m3.500 6 6.500 5 6.500-5"/></svg>',
+  note: '<svg viewBox="0 0 20 20"><path d="M4 16V5a1 1 0 0 1 1-1h7l4 4v8a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/></svg>',
+  chat: '<svg viewBox="0 0 20 20"><path d="M4 4.500h12a1 1 0 0 1 1 1V13a1 1 0 0 1-1 1H9l-3.500 3v-3H4a1 1 0 0 1-1-1V5.500a1 1 0 0 1 1-1z"/></svg>',
+  home: '<svg viewBox="0 0 20 20"><path d="M3.500 9 10 3.500 16.500 9v7a1 1 0 0 1-1 1H12v-4.500H8V17H4.500a1 1 0 0 1-1-1z"/></svg>',
+  bell: '<svg viewBox="0 0 20 20"><path d="M5.500 14V9a4.500 4.500 0 0 1 9 0v5l1.500 1.500H4zM8.500 17.500h3"/></svg>',
+  check: '<svg viewBox="0 0 20 20"><path d="m4.500 10.500 3.500 3.500 7.500-8"/></svg>',
+  hello: '<svg viewBox="0 0 20 20"><path d="M10 2.500 16.500 6v8L10 17.500 3.500 14V6zM3.500 6 10 9.500 16.500 6M10 9.500v8"/></svg>',
+};
+document.getElementById("nav").innerHTML = `
+  <a aria-current="page">${I.home}今天</a>
+  <p>事务</p><a data-k="now">${I.cal}日程</a><a data-k="blue">${I.todo}待办</a><a data-k="teal">${I.mail}邮件</a>
+  <p>模块</p><a data-k="yellow">${I.note}笔记</a><a>${I.chat}对话</a>`;
+
+/* What can be sent, as Zirma's card says it today. */
+const SENT = {
+  remind: { k: "now", icon: "bell", title: "10 分钟后：和 Leo 午饭", body: "Gates 4401", act: "看日程", row: "和 Leo 午饭", why: "10 分钟后 · Gates 4401" },
+  done: { k: "green", icon: "check", title: "办完了：比较三家宽带", body: "三家的价格和合约期列在一张表里了。", act: "查看", row: "比较三家宽带", why: "三家的价格和合约期列在一张表里了。" },
+  back: { k: "", icon: "hello", title: "欢迎回来，Bruce。", body: "你离开了 3 小时：办完了 2 件事，有 1 件事等你。", act: "知道了", row: "欢迎回来", why: "你离开了 3 小时：办完了 2 件事，有 1 件事等你。" },
+  wait: { k: "warm", icon: "inbox", title: "Zirma 有个提议等你决定", body: "把「牙医」改到周四？", act: "去看看", row: "把「牙医」改到周四？", why: "和读论文小组撞了。" },
+};
+const TOLD = {
+  now: { remind: "现在：卡片从问答条的形象上弹出来，盖住页面底下三四行，30 秒后自己走。", done: "现在：卡片弹出来，12 秒后自己走；结果折在「2 件刚办完」里，要点开才看到。", back: "现在：卡片弹出来，15 秒后自己走；它说的那几件要自己去找。", wait: "已经做了：等你的事落在「等你」里，亮一下，不弹卡片。" },
+  a: { remind: "A：落在右边「刚才」最上面，行尾是入口；到点了或点开过，这一行自己走。", done: "A：落在「刚才」里；点开看过就走。它同时也在「刚办完」的数字里。", back: "A：是「刚才」里的一行；点一下就走。", wait: "已经做了：等你的事落在「等你」里，亮一下，不进「刚才」（它本来就有地方）。" },
+  b: { remind: "B：日程自己那一行亮一下，钟点变成「10 分钟后」；最上面那句话转过来说它。没有新的格子。", done: "B：「刚办完」自己展开，新办完的在最上面亮着，留一个点，点开才消。", back: "B：问候那一行说「欢迎回来」和离开期间的数；它数到的那几件在原地亮着。", wait: "已经做了：等你的事落在「等你」里，亮一下，不弹卡片。" },
+};
+
+let view = ["now", "a", "b"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "a";
+/** What was sent, in order; `fresh` is the one sent last, lit until the next draw. */
+let sent = [], fresh = null, seen = new Set(), cardOf = null;
+
+const row = ({ when = "", tone, k, kind, what, why = "", go = "", lit, dot, id }) => `<li class="row"${tone ? ` data-tone="${tone}"` : ""}${k ? ` data-k="${k}"` : ""}${lit ? " data-new" : ""}${dot ? " data-dot" : ""}${id ? ` data-id="${id}"` : ""}>
+  <span class="when">${when}</span><span class="kind">${kind === "ring" ? '<i class="ring"></i>' : kind === "pulse" ? '<i class="pulse"></i>' : kind ? I[kind] : ""}</span>
+  <span class="what"><b>${what}</b>${why ? `<span>${why}</span>` : ""}</span>${go ? `<span class="go">${go}</span>` : ""}</li>`;
+const has = (kind) => sent.includes(kind);
+const litNow = (kind) => fresh === kind;
+/** B: a thing said in place keeps its dot until its row is opened. */
+const dotted = (kind) => view === "b" && has(kind) && !seen.has(kind);
+
+function draw() {
+  const b = view === "b";
+  const reminded = b && has("remind"), back = b && has("back"), doneB = b && has("done");
+  const lede = `<div class="lede">
+    <p class="hi"${back && litNow("back") ? " data-new" : ""}>${back ? "欢迎回来，Bruce。你离开了 3 小时：办完了 2 件事，有 1 件事等你。" : "上午好，Bruce。"}</p>
+    <h2 class="next"${reminded && litNow("remind") ? " data-new" : ""}>${reminded ? "<b>10 分钟后是和 Leo 午饭</b>，在 Gates 4401。" : `<b>下一件是 12:00 的和 Leo 午饭</b>，还有 ${has("remind") ? 10 : 40} 分钟。`}</h2>
+    <div class="way">${reminded ? '<button class="ghost">Gates 4401</button>' : ""}</div></div>`;
+  const day = `<section class="group" data-g="day"><h2><span>今天</span><small>现在 ${has("remind") ? "11:50" : "11:20"}</small></h2><ol>
+    ${row({ when: reminded ? "10 分钟后" : "12:00", tone: reminded ? "soon" : "", k: "blue", kind: "cal", what: "和 Leo 午饭", why: "Gates 4401", lit: reminded && litNow("remind"), id: "remind" })}
+    ${row({ when: "14:00", k: "blue", kind: "ring", what: "回 Leo 的合同邮件" })}
+    ${row({ when: "15:00", k: "blue", kind: "cal", what: "牙医" })}
+    ${row({ when: "17:00", k: "violet", kind: "cal", what: "读论文小组", go: "进会议 ↗" })}</ol></section>`;
+  const todos = `<section class="group" data-g="todos"><h2><span>待办</span><small>2 条没定时间 · 1 条逾期</small></h2><ol>
+    ${row({ k: "blue", kind: "ring", what: "交报销", go: "<em>13:00 有空 · </em>放进日历" })}
+    ${row({ k: "blue", kind: "ring", what: "订周末的火车票", go: "<em>13:30 有空 · </em>放进日历" })}
+    ${row({ when: "2 天前", tone: "late", k: "blue", kind: "ring", what: "给房东转房租" })}</ol></section>`;
+  const tomorrow = `<section class="group" data-g="tomorrow"><h2><span>明天</span><small>周六</small></h2><p class="one"><span><time>09:00</time>周会</span><span><time>12:00</time>和 Leo 午饭</span><span>整理读书笔记</span></p></section>`;
+  // What waits: a new one lands here in every way (built already).
+  const waits = [...(has("wait") ? [row({ k: "warm", kind: "inbox", what: SENT.wait.row, why: SENT.wait.why, lit: litNow("wait") })] : []),
+    row({ k: "warm", kind: "inbox", what: "加一件待办：续签证", why: "邮件里提到 1 月 5 日前要交。", lit: back && litNow("back"), dot: back && dotted("back"), id: "back" })];
+  const wait = `<section class="group" data-g="wait" data-k="warm"><h2><span>等你</span><small>${waits.length} 件</small></h2><ol>${waits.join("")}</ol></section>`;
+  // A: what was said, newest first; a row leaves when it is opened.
+  const just = view !== "a" ? "" : `<section class="group" data-g="just"><h2><span>刚才</span><small>${sent.filter((kind) => kind !== "wait" && !seen.has(kind)).length ? "Zirma 说的" : ""}</small></h2>${
+    sent.filter((kind) => kind !== "wait" && !seen.has(kind)).length
+      ? `<ol>${[...sent].reverse().filter((kind) => kind !== "wait" && !seen.has(kind)).map((kind) => row({ k: SENT[kind].k, kind: SENT[kind].icon, what: SENT[kind].row, why: SENT[kind].why, go: kind === "back" ? "" : SENT[kind].act, lit: litNow(kind), id: kind })).join("")}</ol>`
+      : '<p class="none">现在没有。Zirma 说的话会落在这里。</p>'}</section>`;
+  const doneCount = 2 + (has("done") ? 1 : 0);
+  const doneOpen = doneB || (back && !seen.has("back"));
+  const zirma = `<section class="group" data-g="zirma"><h2><span>Zirma</span></h2><div class="rest"><span><b>1</b> 件在办</span><span${doneOpen ? " data-open" : ""}><b>${doneCount}</b> 件刚办完</span></div>${doneOpen ? `<ol>
+    ${has("done") ? row({ k: "green", kind: "check", what: SENT.done.row, why: SENT.done.why, lit: doneB && litNow("done"), dot: dotted("done"), id: "done" }) : ""}
+    ${row({ k: "green", kind: "check", what: "整理发票", why: "按月份分好了。", lit: back && litNow("back"), dot: back && dotted("back"), id: "back" })}
+    ${row({ k: "green", kind: "check", what: "查航班", why: "周五下午有两班直飞。", lit: back && litNow("back"), dot: back && dotted("back"), id: "back" })}</ol>` : ""}</section>`;
+  const mail = `<section class="group" data-g="mail"><h2><span>邮件</span></h2><ol>${row({ k: "teal", kind: "mail", what: "Leo", why: "合同第三版" })}</ol><div class="rest"><span>今天来了 <b>6</b> 封信，<b>4</b> 封没看</span></div></section>`;
+  document.getElementById("page").innerHTML = `<div class="two"><div>${lede}${day}${todos}${tomorrow}</div><aside>${just}${wait}${zirma}${mail}</aside></div>`;
+  // 现在: the card, for anything but a thing that waits.
+  const said = cardOf && SENT[cardOf];
+  document.getElementById("card").innerHTML = view === "now" && said ? `<div class="says"><button class="x" aria-label="关闭">×</button><b>${said.title}</b><p>${said.body}</p><button class="act">${said.act}</button></div>` : "";
+  for (const button of document.querySelectorAll(".play [data-view]")) button.setAttribute("aria-pressed", String(button.dataset.view === view));
+  document.getElementById("said").textContent = fresh ? TOLD[view][fresh] : { now: "现在：点「发一条」里的一种，看卡片盖住哪里。", a: "A：点「发一条」，看它落在右边「刚才」里。点那一行，它就走。", b: "B：点「发一条」，看它在自己的位置上亮起来。没有新的格子。" }[view];
+  fresh = null;
+}
+document.getElementById("page").onclick = (event) => {
+  const id = event.target.closest("[data-id]")?.dataset.id;
+  if (!id || !has(id) || view === "now") return;
+  seen.add(id);
+  draw();
+};
+document.getElementById("card").onclick = () => { cardOf = null; draw(); };
+for (const button of document.querySelectorAll(".play [data-view]")) button.onclick = () => { view = button.dataset.view; history.replaceState(null, "", `#${view}`); cardOf = null; draw(); };
+const send = (kind) => { sent = [...sent.filter((each) => each !== kind), kind]; seen.delete(kind); fresh = kind; cardOf = kind === "wait" ? null : kind; draw(); };
+for (const button of document.querySelectorAll(".play [data-send]")) button.onclick = () => send(button.dataset.send);
+document.getElementById("again").onclick = () => { sent = []; seen = new Set(); fresh = null; cardOf = null; draw(); };
+const stage = document.getElementById("stage");
+const toggle = (id, on) => { const button = document.getElementById(id); button.onclick = () => { const pressed = button.getAttribute("aria-pressed") !== "true"; button.setAttribute("aria-pressed", String(pressed)); on(pressed); }; };
+toggle("narrow", (pressed) => stage.toggleAttribute("data-narrow", pressed));
+toggle("dark", (pressed) => { document.documentElement.dataset.scheme = pressed ? "dark" : "light"; });
+const asked = new URLSearchParams(location.search);
+if (asked.has("shot")) document.body.dataset.shot = "";
+if (asked.has("narrow")) document.getElementById("narrow").click();
+draw();
+for (const kind of (asked.get("send") ?? "").split(",").filter((each) => SENT[each])) send(kind);
+</script>
+</body>
+</html>

@@ -1740,6 +1740,8 @@ export const zh = {
   "today.free.at": "{at} 有空",
   "today.overdue.days": "{n} 天前",
   "today.overdue.long": "99+ 天前",
+  "today.strip.left": "今天还有 {n} 件",
+  "today.strip.free": "到 {until} 还空 {span}",
   "today.overdue.more": "还有 {n} 条逾期",
   "today.open": "打开",
   // Notes (docs/design/notes-two-layers.md)
