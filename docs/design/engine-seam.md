@@ -32,6 +32,7 @@
 **放行里的几处漏洞和重复：**
 
 - **不经过拦截的工具。** `worker.ts:92` 把五个工具当成"只是转交"，整段跳过拦截，连步骤都不记：`codemode`、`tool_search`、`list_mcp_resources`、`list_mcp_resource_templates`、`read_mcp_resource`。前两个确实只转交，里面的每次调用另走拦截；**后三个不是**：Pi 1.10.0 里它们直接向 MCP 服务器列资源、读资源（`resources.js` 的 `server.resourcesPage`、`server.readResource`），没有任何一次调用经过拦截。今天的结果和"标了只读的 MCP 工具直接做"一样，但这是碰巧，不是规矩。
+- **技能文件夹没有先解开链接。** `looking.ts` 把要读的路径解开符号链接再比较，技能文件夹（`worker.ts:75`）却按原样比较。数据文件夹的路径里有符号链接时，两边永远对不上，读技能也会去问用户（自动任务里则被拒绝）。正式版的数据文件夹没有链接，所以平时看不出来；G1a 的测试把它标成已知缺口。
 - **只读判断有两份。** `worker.ts:219` 判断要不要问；`connectors.ts:151` 用同样的条件，给设置页数"多少个工具不用问"。两处各写一遍，以后可能一边改了另一边没改，设置页说的和实际做的就对不上。
 - **命令有两条入口。** 引擎的 `bash` 走 `external.allow`；Zirma 自己的 `process_start`（`profiles.ts:150`，起一个长期运行的进程）走 `RunToolContext.command`（`executor.ts:34`），按同一套会话规矩判断，但是另一段代码。
 - **问着的时候只能有一张卡。** 一次运行同时只能有一个等待中的请求（`runs.ts` 的 `openRequest` 把运行切到 `waiting_permission`，请求存在运行的一列里）。
@@ -81,7 +82,7 @@ export interface ExternalGate {
 - MCP 的只读：一个函数 `readOnlyByHints(hints)`（标了只读、没标破坏性）放在核心并导出。核心的表用它；`engine-pi/src/connectors.ts` 给设置页数"多少个不用问"也改用它，两处不再各写一遍。
 - 提问：问的那句话放进 `packages/words`（中英文各一份，和别的文案一起），由主节点在组装时交给执行器；核心不直接依赖 `words`。Pi 那份字典删掉。
 - 记步骤：步骤的名字和说明由核心按调用的种类给（命令写命令本身，改文件写项目里的相对路径，MCP 工具写"服务器 · 工具"，资源写"服务器 · 资源地址"），步骤里多记一个 `kind`。
-- 记回执：项目里的改动记 `file.changed`，可能改了外面的调用记 `external.called`，和现在一样，只是判断"可能改了外面"挪到核心（MCP 工具不满足 `readOnlyByHints` 就算）。`file.changed` 的 `created`（是不是新建的文件）由核心给：`before()` 收到 `change` 时看这个路径在不在，`after()` 成功时据此写上，不用引擎报。
+- 记回执：用户允许的每一次改文件都记 `file.changed`（项目里的写项目里的路径，项目外的写完整路径，今天就是这样），可能改了外面的调用记 `external.called`，和现在一样，只是判断"可能改了外面"挪到核心（MCP 工具不满足 `readOnlyByHints` 就算）。`file.changed` 的 `created`（是不是新建的文件）由核心给：`before()` 收到 `change` 时看这个路径在不在，`after()` 成功时据此写上，不用引擎报。
 
 **判断的表**（和 `dev-mode.md` §4.3 是同一张，加上日常和自动任务两列）：
 
@@ -218,7 +219,7 @@ export class EngineError extends Error {
 
 | 步 | 做什么 | 完成的标准 |
 |---|---|---|
-| G1a | 先给现有的 Pi 行为补测试，不改实现：第 7 节"适配器准入"那套跑在今天的 Pi 上，加上模式切换、拒绝、取消。今天就做不到的（MCP 资源不经拦截）在测试里标成已知缺口 | 测试记下今天每一格的行为；已知缺口列清楚 |
+| G1a | 先给现有的 Pi 行为补测试，不改实现：第 7 节"适配器准入"那套跑在今天的 Pi 上，加上模式切换、拒绝、取消。今天就做不到的在测试里标成已知缺口：MCP 资源不经拦截；数据文件夹经过符号链接时，读技能要问 | 测试记下今天每一格的行为；已知缺口列清楚 |
 | G1b | 把关搬进核心：`ExternalCall`、`ExternalGate`、`decide`、`readOnlyByHints`、生命周期；Pi 的拦截扩展改成翻译，MCP 资源改成报上来；`process_start` 走同一个判断；问题的措辞进 `words`；步骤带 `kind`，界面按它认命令 | G1a 的测试原样通过（缺口那几条改成通过）；第 7 节核心和生命周期的测试；现有测试迁移后全过；中英文下各批准一次命令、一次改文件，看过 |
 | G2 | 结构化来源：`RunTool` 的 `{ text, sources }`、三个模块交来源、`core_run_sources`、尝试上的日期和时区、`runSources` 读表；删掉读会话文件和解析工具文字的代码 | 第 7 节来源的测试；试验节点上跑一次早报，时间线、待办分组、打开过的邮件和颜色都在；PR 带 `reviewed` 标签 |
 | G3 | 失败带码：`EngineError`，Pi 交回码，`errorCode` 收窄 | 第 7 节失败的测试 |
