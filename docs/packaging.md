@@ -87,7 +87,7 @@ ZIRMA_DATA_DIR=$D ZIRMA_PORT=7487 dist/mac/Zirma.app/Contents/MacOS/Zirma
 ```
 
 - 设了 `ZIRMA_DATA_DIR` 就是开发世界（第 4.1 节）：数据放在 `$D`，launchd 代理的名字带上这个目录的哈希（`zirma.home-node.<8 位>`），不会替换掉真实的代理；也不会去挪 `Application Support` 里的目录，也不会弹出移动提示。
-- **钥匙串分开**：开发世界用钥匙串服务名 `Zirma Dev`，读不到真实的模型和 Google 凭证（2026-11-23 起；之前是共用的，那天的一次测试因此挪动过真实凭证）。想连钥匙串都不碰，再加 `ZIRMA_SECRETS=file`，凭证存进 `$D/secrets.json`。
+- **钥匙串分开**：开发世界用钥匙串服务名 `Zirma Dev`，读不到真实的模型和 Google 凭证（2026-11-23 起；之前是共用的，那天的一次测试因此挪动过真实凭证）。带 `ZIRMA_DATA_DIR` 打开的 Mac 应用连钥匙串都不碰：它给 launchd 代理写上 `ZIRMA_SECRETS=file`，凭证存进 `$D/secrets.json`（2026-12-18 起；之前这个变量传不到节点，一次试用因此读到了 `Zirma Dev` 里的真实模型密钥）。确实要用钥匙串，就设 `ZIRMA_SECRETS=keychain` 或 `ZIRMA_KEYCHAIN_SERVICE`。
 - **测完清理**（`<hash>` 是代理名后面那 8 位）：
 
   ```bash

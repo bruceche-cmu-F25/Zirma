@@ -22,7 +22,7 @@ export interface HomeNodeConfig {
   /** packages/server/src/cli.ts */
   cli: string;
   logFile: string;
-  /** Passed through to the node, e.g. ZIRMA_AWAY_MINUTES. */
+  /** Passed through to the node, e.g. ZIRMA_AWAY_MINUTES, ZIRMA_SECRETS. */
   env: Record<string, string>;
 }
 
@@ -35,6 +35,14 @@ export function homeNodeConfig(options: { runtime: string; cli: string; env: Nod
   if (options.env.ZIRMA_AWAY_MINUTES) env.ZIRMA_AWAY_MINUTES = options.env.ZIRMA_AWAY_MINUTES;
   if (options.env.ZIRMA_KEYCHAIN_SERVICE) env.ZIRMA_KEYCHAIN_SERVICE = options.env.ZIRMA_KEYCHAIN_SERVICE;
   if (options.env.ZIRMA_BUILD) env.ZIRMA_BUILD = options.env.ZIRMA_BUILD;
+  // A trial build of the interface (AGENTS.md), so the node serves it rather than this checkout's dist.
+  if (options.env.ZIRMA_UI_DIR) env.ZIRMA_UI_DIR = options.env.ZIRMA_UI_DIR;
+  // A development world of its own is a trial: its secrets go in its own secrets.json, never a keychain, so it cannot
+  // read the development keychain's real model keys. ZIRMA_SECRETS decides when set; ZIRMA_KEYCHAIN_SERVICE asks for a
+  // keychain on purpose. Production, and the development stage's own world, keep their keychains.
+  const trial = dataDir && env.ZIRMA_ENV === "development" && !options.env.ZIRMA_KEYCHAIN_SERVICE;
+  const secrets = options.env.ZIRMA_SECRETS || (trial ? "file" : undefined);
+  if (secrets) env.ZIRMA_SECRETS = secrets;
   return {
     label,
     legacyLabels: ["isocline.", "alfred."].map((name) => label.replace(/^zirma\./, name)),
