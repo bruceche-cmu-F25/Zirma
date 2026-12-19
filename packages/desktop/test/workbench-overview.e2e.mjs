@@ -412,8 +412,9 @@ test("Adding on the Home (zh): an address written into the cover's links and sav
   await field.press("Enter");
   await until(() => cover().includes("- https://new.example.com/reading\n"), "written into the cover's links");
   assert.ok(listClips(desk.home.world).some((clip) => clip.url.startsWith("https://new.example.com/reading")), "saved in Links");
-  assert.equal(await block("links").locator(".hm-addlink").count(), 0, "the field goes once it is written");
-  assert.equal((await page.locator(".tell").textContent()).includes(w.saved), true);
+  // The file is written before the page has heard back: what it shows is waited for, not taken at once.
+  await until(async () => (await block("links").locator(".hm-addlink").count()) === 0, "the field goes once it is written");
+  await page.locator(".tell", { hasText: w.saved }).waitFor();
   await block("links").locator(".hm-all").click();
   await until(async () => (await block("links").locator(".hm-tile-name").allTextContents()).includes("new.example.com"), "a tile of its own");
   // Taken back: the row goes, and the link in Links, which this press saved.
@@ -434,7 +435,8 @@ test("Adding on the Home (zh): an address written into the cover's links and sav
   await desk.at(`${desk.thing}/p/第五讲 讲义`);
   assert.ok(existsSync(join(desk.dataDir, "Notes", desk.folder, "第五讲 讲义.md")), "a page in the folder");
   await desk.toHome();
-  assert.equal((await desk.notes())[0], "第五讲 讲义");
+  // (The Home may still show the notes as they were a moment before the page was made.)
+  await until(async () => (await desk.notes())[0] === "第五讲 讲义", "the file's page first among the notes");
   assert.equal(await desk.noteItem("第五讲 讲义").locator(".hm-ic[data-own]").count(), 0, "drawn with the file's icon, not a page's");
   // Two files dropped on the Home: two pages, and how many is said.
   await page.locator(".hm").evaluate((home) => {
