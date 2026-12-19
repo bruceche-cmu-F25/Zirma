@@ -1,4 +1,4 @@
-import { useCallback, useContext, useEffect, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { AwayDigest, Notice } from "@zirma/protocol";
 import { deviceId } from "../api.ts";
 import { useClient } from "../client.tsx";
@@ -22,14 +22,22 @@ function noticeItemVisible(item: string): boolean {
   });
 }
 
+/** What a page that says things itself is given in place of Zirma's card (PageProps.told): the notices handed to this
+ * window while that page was in front, and how the page says it has taken one. */
+export interface Told { notices: readonly Notice[]; taken(notice: Notice): void }
+
 /** A notice is shown in one place only, and the home node says where (docs/design/attention.md): this window shows
  * what was handed to it, while the user is looking at it. What happens in the open conversation is already on
  * screen, so seeing it counts as being told; a result or a question elsewhere is said by Zirma (shell/Says.tsx),
- * leading there.
+ * leading there. With a page in front that says these things itself (`onPage`: Today, docs/design/today-and-inbox.md
+ * 3.1d), nothing comes up over it: the notice goes to the page (`told`), which shows it where the thing lives.
  */
-export function useNotices(notices: Notice[], onPresented: (notice: Notice) => void, ready: boolean): { shown: Notice[]; remove(notice: Notice): void; acknowledge(notice: Notice): void } {
+export function useNotices(notices: Notice[], onPresented: (notice: Notice) => void, ready: boolean, onPage = false): { shown: Notice[]; remove(notice: Notice): void; acknowledge(notice: Notice): void; told: Told } {
   const api = useClient();
   const [shown, setShown] = useState<Notice[]>([]);
+  const [given, setGiven] = useState<Notice[]>([]);
+  const pageSays = useRef(onPage);
+  pageSays.current = onPage;
   const handled = useRef(new Set<string>());
   const attending = useContext(WindowAttention);
   useOutlet(attending);
@@ -43,9 +51,11 @@ export function useNotices(notices: Notice[], onPresented: (notice: Notice) => v
       const show = () => {
         if (notice.kind === "run_result" && noticeItemVisible(`result:${notice.payload.runId}`))
           return api.acknowledge(notice.id).then(() => {});
+        const add = (current: Notice[]) => current.some((item) => item.id === notice.id) ? current : [...current, notice];
+        if (pageSays.current) return void setGiven(add); // The page in front says it, in the thing's own place.
         const target = inboxTarget(notice);
         if (target && noticeItemVisible(target)) return; // Its own actions are already in view.
-        setShown((current) => current.some((item) => item.id === notice.id) ? current : [...current, notice]);
+        setShown(add);
       };
       handled.current.add(notice.id);
       if (mine === "again") { void show(); continue; }
@@ -58,13 +68,17 @@ export function useNotices(notices: Notice[], onPresented: (notice: Notice) => v
 
   // Another device may have already handled an item while its card was on screen.
   useEffect(() => {
-    setShown((current) => current.filter((notice) => notices.some((remaining) => remaining.id === notice.id)));
+    const still = (current: Notice[]) => current.filter((notice) => notices.some((remaining) => remaining.id === notice.id));
+    setShown(still);
+    setGiven((current) => { const kept = still(current); return kept.length === current.length ? current : kept; });
   }, [notices]);
 
   const remove = useCallback((notice: Notice) => setShown((current) => current.filter((item) => item.id !== notice.id)), []);
+  const taken = useCallback((notice: Notice) => setGiven((current) => current.filter((item) => item.id !== notice.id)), []);
+  const told = useMemo(() => ({ notices: given, taken }), [given, taken]);
   // A question is closed by answering it.
   const acknowledge = useCallback((notice: Notice) => { if (notice.kind !== "run_request") quietly(api.acknowledge(notice.id), "receipt"); }, []);
-  return { shown, remove, acknowledge };
+  return { shown, remove, acknowledge, told };
 }
 
 /** How long Zirma's card about a notice stays once said (never while the pointer is on it); what waits stays on Today after. */

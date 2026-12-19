@@ -5,7 +5,7 @@ import type { MailMessage, MailSnapshot } from "@zirma/module-mail/types";
 import type { Todo, TodoSnapshot } from "@zirma/module-todo/types";
 import { PROTOCOL_VERSION, type Conversation, type Proposal, type Run, type StateResponse } from "@zirma/protocol";
 import { setLocale } from "@zirma/words/dict";
-import { machineMail, todayFocus, todayLine, todayModel, todaySummary, untilText } from "../src/shell/today.ts";
+import { dayStrip, machineMail, todayFocus, todayLine, todayModel, todaySummary, untilText } from "../src/shell/today.ts";
 
 // Friday 20 November 2026, on whatever clock the test runs on: every instant below is made from local hours.
 const DAY = "2026-11-20";
@@ -302,4 +302,23 @@ test("a todo just ticked off on the page stays on the day for as long as the pag
   const titles = (keep?: ReadonlySet<string>) => todayModel(state({ todos }), at(9), keep).rows.map((row) => row.kind === "todo" && row.todo.title);
   assert.deepEqual(titles(), ["Call home"], "done: off the day");
   assert.deepEqual(titles(new Set(["1"])), ["Hand in homework", "Call home"], "kept: still there, in its place");
+});
+
+test("the day as a strip: what has an hour, where now is, how much is still free", () => {
+  const day = state({
+    events: [event("a", "Standup", 9, 10), event("b", "Review", 10, 11), event("c", "Lunch", 12, 13), event("d", "Overlaps lunch", 12, 14)],
+    todos: [todo("t", "Call the bank", { due: DAY, at: "15:00" }), todo("loose", "No hour", { due: DAY })],
+  });
+  const strip = dayStrip(todayModel(day, at(10, 30)))!;
+  assert.deepEqual([strip.from, strip.to, strip.now], [8 * 60, 22 * 60, 10 * 60 + 30], "08:00 to 22:00 by default");
+  assert.deepEqual(strip.blocks.map((block) => `${block.title} ${block.a}-${block.b}${block.past ? " past" : ""}${block.now ? " now" : ""}`),
+    ["Standup 540-600 past", "Review 600-660 now", "Lunch 720-780", "Overlaps lunch 720-840"]);
+  assert.deepEqual(strip.marks.map((mark) => `${mark.title} ${mark.minute}`), ["Call the bank 900"], "a todo with no hour is not on it");
+  assert.equal(strip.left, 4, "the one going on, two to come, and the todo's hour");
+  assert.equal(strip.free, (22 * 60 - (10 * 60 + 30)) - 30 - 120, "from now to 22:00, less the rest of the review and 12:00 to 14:00 counted once");
+
+  const early = dayStrip(todayModel(state({ events: [event("e", "Run", 6, 7), event("l", "Late call", 22, 23)] }), at(6, 30)))!;
+  assert.deepEqual([early.from, early.to], [6 * 60, 23 * 60], "wider when something lies outside those hours");
+  assert.equal(dayStrip(todayModel(state({ todos: [todo("loose", "No hour", { due: DAY })] }), at(10))), null, "nothing with an hour: no strip");
+  assert.equal(dayStrip(todayModel(state({ events: [event("a", "Standup", 9, 10)] }), at(21))), null, "the evening has turned to tomorrow: no strip");
 });

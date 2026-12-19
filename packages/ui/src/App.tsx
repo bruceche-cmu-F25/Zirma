@@ -135,7 +135,7 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
     const runId = String(notice.payload.runId ?? "");
     if (runId) highlight(runId);
   }, [highlight]);
-  const { shown, remove: unshow, acknowledge } = useNotices(state.notices, onPresented, !firstRun && !greet);
+  const { shown, remove: unshow, acknowledge, told } = useNotices(state.notices, onPresented, !firstRun && !greet, !!current?.says);
   /** What Zirma said about a notice was opened, closed, or left until its time ran out. */
   const onSaid = (notice: Notice, outcome: Outcome) => {
     if (outcome === "timeout") return; // left in 通知, not acknowledged
@@ -295,7 +295,7 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
               )}
               <div className="page-body"><CrashGuard resetKey={`${current.key}:${route.item ?? ""}`}>{current.render({
                 snapshot: state.modules[moduleOf(current)], fresh, areas: state.areas ?? [], state, name, saveName: opening.saveName,
-                focus: route.item, onFocused: pages.onFocused, openConversation: chats.openConversation, line: talk.line, refresh,
+                focus: route.item, onFocused: pages.onFocused, openConversation: chats.openConversation, line: talk.line, refresh, told,
                 // The column stays the page's while the user looks at the pages list: it only slides out of view.
                 go: goTo, item: route.item, onItem: pages.clearItem, side: frame.sideHost, head: frame.headSlots, bar: frame.bar,
                 dev: { session: route.session, newSession: chats.newSession, onSession: chats.openSession, refresh, highlighted: chats.highlighted, onEvent, pageTitle, automationTitle: automationOf },

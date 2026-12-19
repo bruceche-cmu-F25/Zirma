@@ -3,7 +3,9 @@
  * (docs/design/today-and-inbox.md 3.1d): on a wide page what waits on the user stands beside the day, so the day does
  * not move down when something comes in; a narrow page and a phone read the same groups in one column, what waits
  * first; overdue todos are rows under the todos, the latest gone by first, the rest counted. In Chinese and English;
- * no words overlap or leave the page. A real home node on a throwaway world. */
+ * no words overlap or leave the page. And what waits and is on the page is not also said over it
+ * (status-and-speech.md §8): Zirma's card stays away while the thing is in view, a new one is lit where it lands, and
+ * on a page that does not list it the card still says it once. A real home node on a throwaway world. */
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -57,11 +59,14 @@ for (const locale of ["zh", "en"]) {
     };
     const boxOf = (page, group) => page.locator(`.today-group[data-g=${group}]`).boundingBox();
 
-    // Wide: two columns. What waits is to the right of the todos, level with the top of the page, not above them.
+    // Wide (a page column of 820px or more): the first block on its sheet across both columns, then two columns. What
+    // waits is to the right of the todos, starting just under the sheet with them, not above them.
     const wide = await open(1280, 900);
-    const [todos, wait, lede] = [await boxOf(wide, "todos"), await boxOf(wide, "wait"), await wide.locator(".today-lede").boundingBox()];
+    const [todos, wait, head] = [await boxOf(wide, "todos"), await boxOf(wide, "wait"), await wide.locator(".today-head").boundingBox()];
     assert.ok(wait.x >= todos.x + todos.width, `what waits stands beside the day: ${JSON.stringify({ wait, todos })}`);
-    assert.ok(wait.y < todos.y && Math.abs(wait.y - lede.y) < 24, "it starts level with the sentence");
+    assert.ok(head.x <= todos.x && head.x + head.width >= wait.x + wait.width, `the sheet lies across both columns: ${JSON.stringify(head)}`);
+    const first = await wide.locator(".today-main > .today-group").first().boundingBox();
+    assert.ok(wait.y >= head.y + head.height && wait.y - (head.y + head.height) < 32 && Math.abs(wait.y - first.y) < 2, `both columns start just under the sheet, on one line: ${JSON.stringify({ head, wait, first })}`);
     assert.equal(await wide.locator(".today-group[data-g=wait] .today-name > span").textContent(), w.waiting);
     assert.equal(await wide.locator(".today-group[data-g=todos] .today-name > span").textContent(), w.todos);
     // Overdue todos are rows under today's: the latest gone by first, three of them, the fourth counted.
@@ -77,7 +82,7 @@ for (const locale of ["zh", "en"]) {
     await wide.close();
 
     // A window too narrow for two columns, and a phone: one column, what waits first, then the todos.
-    for (const [width, height, phone] of [[820, 800, false], [390, 780, true], [320, 700, true]]) {
+    for (const [width, height, phone] of [[760, 800, false], [390, 780, true], [320, 700, true]]) {
       const page = await open(width, height, phone);
       const [below, above] = [await boxOf(page, "todos"), await boxOf(page, "wait")];
       assert.ok(above.y + above.height <= below.y + 0.5 && Math.abs(above.x - below.x) < 1, `${width}px: one column, what waits first: ${JSON.stringify({ above, below })}`);
@@ -86,5 +91,45 @@ for (const locale of ["zh", "en"]) {
       assert.deepEqual(await untidy(page), [], `${width}px, at the foot`);
       await page.close();
     }
+  });
+}
+
+for (const locale of ["zh", "en"]) {
+  test(`Today (${locale}): what waits and is in view is not also said over the page; a new one is lit where it lands`, async (t) => {
+    const world = throwawayWorld(t, "today-quiet");
+    const { home, base } = await world.serve({ modules: [todoModule] });
+    updateSettings(home.world, { locale, firstRunAt: new Date().toISOString() });
+    const wait = (name) => openProposal(home.world, { title: `Add “${name}”?`, summary: `One todo: ${name}.`, now: Date.now(), steps: [{ op: "todo.add", input: { title: name }, preview: `Add the todo “${name}”` }] }).title;
+    const first = wait("Buy milk");
+    const browser = await chrome(t);
+    const context = { viewport: { width: 1280, height: 900 }, locale: locale === "zh" ? "zh-CN" : "en-US", serviceWorkers: "block" };
+    /** Long enough for Zirma to have come up, had it been going to (its hop, then the card). */
+    const settle = (page) => page.waitForTimeout(1800);
+
+    const today = await browser.newPage(context);
+    today.setDefaultTimeout(8000);
+    await today.goto(`${base}/#p=core.today`);
+    await today.getByText(first, { exact: true }).first().waitFor();
+    await settle(today);
+    assert.equal(await today.locator(".says .speech").count(), 0, "already on the page: not said over it");
+    assert.equal(await today.locator("[data-new]").count(), 0, "what was waiting when the page opened is not new");
+
+    // One comes in while the page is open: it lands on the page, lit, and no card comes up.
+    const second = wait("Call Sam");
+    await today.getByText(second, { exact: true }).first().waitFor();
+    await today.locator(`[data-new][data-notice-item]`).filter({ hasText: second }).waitFor();
+    await settle(today);
+    assert.equal(await today.locator(".says .speech").count(), 0, "a new one in view: not said over the page");
+    assert.ok(await today.getByText(first, { exact: true }).first().isVisible(), "the earlier one is on the page still");
+    if (process.env.SHOTS) await today.screenshot({ path: join(process.env.SHOTS, `today-quiet-${locale}.png`) });
+    await today.close();
+
+    // On a page that does not list what waits, Zirma still says a new one, once.
+    const elsewhere = await browser.newPage(context);
+    elsewhere.setDefaultTimeout(8000);
+    await elsewhere.goto(`${base}/#p=core.automations`);
+    await elsewhere.locator("main.page").waitFor();
+    wait("Book the train");
+    await elsewhere.locator(".says .speech").waitFor();
   });
 }

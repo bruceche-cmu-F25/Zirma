@@ -41,13 +41,14 @@ const PAGES: PageDef[] = [
     // What waits on the user is decided here now (docs/design/status-and-speech.md §6): its count is on this page.
     badge: (_, state) => waitingCount(state),
     badgeWaits: true,
+    says: true,
     summary: (_, state) => todaySummary(state),
     topline: (state) => {
       const [y, m, d] = todayModel(state).date.split("-").map(Number);
       return new Date(y, m - 1, d).toLocaleDateString(intlLocale(), { month: "long", day: "numeric", weekday: "short" });
     },
     headline: (_, state) => todaySummary(state),
-    render: ({ state, name, go, openConversation, line, focus, onFocused }) => <Today state={state} name={name} go={go} onOpenConversation={openConversation} line={line} focus={focus} onFocused={onFocused} />,
+    render: ({ state, name, go, openConversation, line, focus, onFocused, told }) => <Today state={state} name={name} go={go} onOpenConversation={openConversation} line={line} focus={focus} onFocused={onFocused} told={told} />,
   },
   ...calendarPages,
   ...todoPages,

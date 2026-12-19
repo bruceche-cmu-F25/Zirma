@@ -1,6 +1,7 @@
 /** What a page of the workspace is, to the shell: its name and lines, and how it is drawn (`PageDef`), and what it is
  * handed when it is (`PageProps`). A module's interface writes its pages against this (pages/<module>/page.tsx); the
  * shell collects them into one table (pages.tsx). */
+import type { Told } from "../workspace/useNotices.ts";
 import type { ReactNode } from "react";
 import type { Area, StateResponse } from "@zirma/protocol";
 import type { ChatProps } from "../views/chats/Chats.tsx";
@@ -36,6 +37,8 @@ export interface PageProps<S = unknown> extends NamePreference {
   chat: ChatProps;
   /** The bar under the page: where words about a thing picked on this page are written. */
   line: PageLine;
+  /** For a page that `says`: what Zirma would have come up to say while it was in front. */
+  told: Told;
   /** For a page with `side`: where its own side column goes (the sidebar's place; it slides in and out of view there,
    * and stays the page's while the user looks at the pages list), or null when there is no sidebar (a phone, the
    * sidebar folded). Then the page keeps its column inside itself. */
@@ -86,6 +89,9 @@ export interface PageDef<S = unknown> {
   badge?(snapshot: S, state: StateResponse): number | undefined;
   /** The badge counts things waiting on you (amber on the phone's dock); without it, it is only how many there are. */
   badgeWaits?: boolean;
+  /** The page says what Zirma would come up to say, where the thing lives on it (Today): while it is in front no card
+   * comes up over it, and the notices reach it as `PageProps.told` (workspace/useNotices.ts). */
+  says?: boolean;
   /** A small mark beside the name: something new waits to be read there (Chats: a reply not yet read). */
   dot?(snapshot: S, state: StateResponse): boolean;
   /** One plain line under the page title: the facts. It also tells Zirma what you were looking at when you ask.

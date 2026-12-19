@@ -1741,6 +1741,8 @@ export const en: Record<keyof typeof zh, string> = {
   "today.free.at": "{at} is free",
   "today.overdue.days": "{n}d ago",
   "today.overdue.long": "99d+",
+  "today.strip.left": "{n} still to come",
+  "today.strip.free": "{span} free until {until}",
   "today.overdue.more": "{n} more overdue",
   "today.open": "Open",
   // Notes (docs/design/notes-two-layers.md)

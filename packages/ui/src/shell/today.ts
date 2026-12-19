@@ -48,7 +48,8 @@ export interface TodayDone {
   title: string;
   sub: string;
   at: string;
-  /** Where it is read: the item of a result Zirma told (opened in its card), or its conversation. */
+  /** Where it is read: the item of a result Zirma told (opened in its card), else its conversation; a told result
+   * says which conversation it came from too. */
   inbox?: string;
   conversationId?: string;
   session: boolean;
@@ -196,6 +197,7 @@ export function todayModel(state: StateResponse, now: number = Date.now(), keep:
   const results = inboxItems(state).filter((item) => item.kind === "result" && item.notice?.kind !== "outbound");
   const done: TodayDone[] = [
     ...results.map((item): TodayDone => ({ key: item.id, title: item.edition?.name ?? item.title, sub: item.summary, at: item.at, inbox: item.id,
+      ...(item.conversationId ? { conversationId: item.conversationId } : {}),
       session: !!state.conversations.find((conversation) => conversation.id === item.conversationId)?.projectId })),
     ...state.conversations.filter((conversation) => conversation.unreadReplyId && !results.some((item) => item.conversationId === conversation.id))
       .map((conversation): TodayDone => ({ key: `c:${conversation.id}`, title: conversation.title, sub: conversation.lastGoal && conversation.lastGoal !== conversation.title ? conversation.lastGoal : "",
@@ -363,6 +365,49 @@ export function todayLine(model: TodayModel): TodayLine {
     tomorrow: shown,
     moreTomorrow: tomorrow.length - shown.length,
   };
+}
+
+/** Today as a strip of hours (the first block's right half on a wide page, today-and-inbox.md 3.1d): what has an
+ * hour, where now is, and how much is still free. In minutes of the day. */
+export interface DayStrip {
+  /** The hours the strip runs over: 08:00 to 22:00, wider when something or now lies outside them. */
+  from: number;
+  to: number;
+  now: number;
+  /** Events with an hour today. `past`: over. `now`: going on. */
+  blocks: Array<{ key: string; a: number; b: number; k: string | null; title: string; at: string; past: boolean; now: boolean }>;
+  /** Todos due at an hour today. */
+  marks: Array<{ key: string; minute: number; k: string | null; title: string; at: string; past: boolean }>;
+  /** How many of these are still to come, the one going on included. */
+  left: number;
+  /** Minutes from now to the strip's end that no event takes. */
+  free: number;
+}
+
+const STRIP_FROM = 8 * 60, STRIP_TO = 22 * 60, DAY_END = 24 * 60;
+
+/** The strip, or nothing when there is nothing with an hour to draw on it, or the evening has turned to tomorrow. */
+export function dayStrip(model: TodayModel): DayStrip | null {
+  if (model.turned || !model.rows.length) return null;
+  const now = minuteOf(model.now);
+  const blocks = model.rows.flatMap((row) => {
+    if (row.kind !== "event") return [];
+    // An event that runs past midnight is drawn to the end of today.
+    const b = localDate(row.endMs) > model.date ? DAY_END : Math.max(row.minute + 15, minuteOf(row.endMs));
+    return [{ key: `${row.event.account}:${row.event.id}`, a: row.minute, b: Math.min(DAY_END, b), k: row.event.k ?? null, title: row.event.title, at: row.at, past: row.past, now: row.now }];
+  });
+  const marks = model.rows.flatMap((row) => (row.kind === "todo" ? [{ key: row.todo.id, minute: row.minute, k: row.k, title: row.todo.title, at: row.at, past: row.past }] : []));
+  const starts = [now, ...blocks.map((block) => block.a), ...marks.map((mark) => mark.minute)];
+  const ends = [Math.min(DAY_END, now + 60), ...blocks.map((block) => block.b), ...marks.map((mark) => mark.minute + 30)];
+  const from = Math.min(STRIP_FROM, Math.floor(Math.min(...starts) / 60) * 60);
+  const to = Math.min(DAY_END, Math.max(STRIP_TO, Math.ceil(Math.max(...ends) / 60) * 60));
+  // What the events still take of the time from now on, counted once where two overlap.
+  let taken = 0, cursor = now;
+  for (const block of [...blocks].sort((p, q) => p.a - q.a)) {
+    const a = Math.max(block.a, cursor), b = Math.min(block.b, to);
+    if (b > a) { taken += b - a; cursor = b; }
+  }
+  return { from, to, now, blocks, marks, left: model.rows.filter((row) => !row.past).length, free: Math.max(0, to - now - taken) };
 }
 
 /** "1 小时 50 分", "25 分钟": how long until something, in whole minutes. */
