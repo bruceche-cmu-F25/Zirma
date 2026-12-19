@@ -25,6 +25,12 @@
 .pick-chip > button { flex: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; color: var(--muted); }
 @media (hover: hover) { .pick-chip > button:hover { color: var(--ink); background: color-mix(in oklab, var(--alf-soft), var(--ink) 8%); } }
 .pick-chip > button svg { width: 12px; height: 12px; }
+/* Saved links brought to a message (bringLinks.ts): chips as the pages', and, once sent, under the words as its files
+   are, each a link to its page. */
+.sent-links { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; min-width: 0; margin: 6px 0 2px; padding: 0; list-style: none; }
+.sent-links > li { display: flex; min-width: 0; max-width: min(260px, 100%); }
+a.sent-link { max-width: 100%; padding-right: 9px; text-decoration: none; }
+@media (hover: hover) { a.sent-link:hover { background: color-mix(in oklab, var(--alf-soft), var(--ink) 6%); } }
 
 .pages-pick { display: flex; flex-direction: column; min-width: 0; padding: 4px 0 6px; border-bottom: 1px solid var(--line-soft); }
 .pick-search { display: block; width: 100%; height: 30px; padding: 0 10px; border: 0; border-radius: 8px; outline: none; background: var(--wash); color: var(--ink); font: inherit; font-size: .875rem; }

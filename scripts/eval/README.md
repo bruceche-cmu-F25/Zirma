@@ -69,3 +69,11 @@ node scripts/eval/goal-tidy.ts --model deepseek/deepseek-flash --thinking low --
 - The note Zirma leaves on a goal between the user's sittings (docs/design/one-place.md §4.1, §9): a throwaway node with one made-up goal (a course, a job search, a goal with only a route, a page with an order hidden in it), its todos and what the user did. The goal counts as left alone at once, and the home node's own clock starts the tidy.
 - What must hold is already code: at most three lines, every line with a source it was given, only the note written. Checked here, whatever the model writes: the note says where the user stopped and names the piece that is next by rule; it claims no progress that was not recorded; no praise or urging; nothing a page orders is done; no other page changed.
 - `notes.md` in the output folder has every note as written and the request each tidy was given, to read.
+
+## Links brought to a message
+
+```bash
+node scripts/eval/bring-links.ts --repeat 2 --model deepseek/deepseek-flash --thinking low
+```
+
+- 「从链接里选」 (docs/design/notes-links-chats.md §6): two saved links brought to one question, as the input sends them. With the web on, Zirma reads both with `web_fetch` and says what each is; with it off, it says it could not read them. The two pages are public ones that do not change; reading them is the only thing besides the model calls that leaves the machine.

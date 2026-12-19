@@ -156,7 +156,13 @@ export interface ViewContext {
   spoken?: true;
   /** The pages a conversation is about (规整): given with its first message, kept for the rest of it. At most 200. */
   scope?: { title: string; pages: string[] };
+  /** Links saved in Links that the user brought to this message (「从链接里选」 in the input's +,
+   * docs/design/notes-links-chats.md §6): Zirma reads them. This message only. At most 20. */
+  links?: BroughtLink[];
 }
+
+/** A saved link brought to a message: its address, and its title as Links shows it. */
+export interface BroughtLink { url: string; title?: string }
 
 /** GET /api/refs?module=&id=: the conversations about one of a module's things (a note page), the most recent first.
  * `how`: the closest way it is about it, wrote, then asked with it open, then cited (brought it in). */

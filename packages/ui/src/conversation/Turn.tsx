@@ -19,7 +19,7 @@ import { CopyButton } from "../shell/CopyButton.tsx";
 import { usePutIn } from "../shell/putIn.ts";
 import { useTransient } from "../transient.ts";
 import { Icon } from "../shell/icons.tsx";
-import { SentFiles } from "./attach.tsx";
+import { SentFiles, SentLinks } from "./attach.tsx";
 import type { SentTurn } from "./sentTurn.ts";
 import { useProblem } from "../shell/Problem.tsx";
 import { useNow } from "../shell/useNow.ts";
@@ -111,6 +111,7 @@ export const Turn = memo(function Turn({ run, receipts, activity, files, highlig
         : editing !== null ? <MessageEditor initial={editing} busy={busy} onCancel={() => setEditing(null)} onSend={(text) => act(async () => { await api.again(run.id, text); setEditing(null); })} />
         : <MessageBubble text={run.goal} time={exactTime(run.createdAt)} onEdit={versions?.again ? () => setEditing(run.goal) : undefined} />}
       <SentFiles files={files} />
+      <SentLinks links={run.context?.links} />
       {editing === null && added.map((event) => <MessageBubble key={event.id} text={String(event.payload.text)} added />)}
       <div className="reply-row">
         <span className="turn-dot" data-phase={dot} data-latest={latest || undefined} aria-hidden="true" />
@@ -210,6 +211,7 @@ export function SentTurnView({ sent }: { sent: SentTurn }) {
     <li className="turn" data-sent={sent.runId ? "accepted" : "sending"}>
       <MessageBubble text={sent.goal} />
       <SentFiles files={sent.files} />
+      <SentLinks links={sent.links} />
       <div className="reply-row">
         <span className="turn-dot" data-phase="busy" data-latest="true" aria-hidden="true" />
         <div className="reply-col">

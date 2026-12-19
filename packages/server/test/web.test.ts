@@ -176,6 +176,32 @@ test("web_fetch opens what the user gave, a search found or an allowed site has;
   assert.deepEqual(web.today(), { fake: 1 });
 });
 
+test("web_fetch opens a saved link brought to a message without asking, in that message and the ones after it", async (t) => {
+  const { base, server } = await site((_req, res) => { res.writeHead(200, { "Content-Type": "text/html" }).end(ARTICLE); });
+  t.after(() => server.close());
+  const world = openWorld(":memory:", CORE_MIGRATIONS);
+  t.after(() => world.close());
+  const first = submitRun(world, { requestId: "brought", goal: "这篇说了什么", profile: "assistant", context: { view: "core.chat", links: [{ url: `${base}/brought#top`, title: "Pour-over" }] } }).run;
+  claimNextRun(world, "home");
+  const [, fetchTool] = webTools(world, { web: settings(t, []), lookup: local });
+  const signal = new AbortController().signal;
+  const call = (run: string, url: string, context: RunToolContext) =>
+    withCoreContext({ actor: "alfred", run: { id: run, owner: "home" } }, () => fetchTool.execute({ url }, signal, context));
+  const quiet = asking("deny");
+  assert.match(await call(first.id, `${base}/brought`, quiet), /<page>/);
+  finishRun(world, first.id, "home", { status: "completed", reply: "ok" });
+  const later = submitRun(world, { requestId: "later", goal: "再看看", profile: "assistant", conversationId: first.conversationId }).run;
+  claimNextRun(world, "home");
+  assert.match(await call(later.id, `${base}/brought`, quiet), /<page>/);
+  assert.deepEqual(quiet.asked, []);
+  // Another conversation was not given it.
+  const elsewhere = submitRun(world, { requestId: "elsewhere", goal: "hi", profile: "assistant" }).run;
+  claimNextRun(world, "home");
+  const refused = asking("deny");
+  assert.match(await call(elsewhere.id, `${base}/brought`, refused), /did not allow/);
+  assert.equal(refused.asked.length, 1);
+});
+
 test("Settings → Web: services in order, keys kept apart, one that needs a key left out without it; sites cover their subdomains", async (t) => {
   const seen: Array<string | null> = [];
   const web = settings(t, [provider("free", [], { seen }), provider("keyed", [], { needs: "key", seen })]);

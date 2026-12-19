@@ -12,10 +12,12 @@ import { linkMatches, type PickLink } from "./pickLinks.ts";
 
 export type { PickLink };
 
-export function LinkPick({ links, title, onPut, onClose }: {
+export function LinkPick({ links, title, put, onPut, onClose }: {
   links: readonly PickLink[];
   /** What the card is called: 「从链接里选」 into a page, 「从链接导入」 as pages of their own. */
   title?: string;
+  /** What the button that hands them over says: 「放进来」 into a page, 「带上」 for a message. */
+  put?: string;
   /** The chosen links, in the order they were chosen. */
   onPut(chosen: readonly PickLink[]): void;
   onClose(): void;
@@ -24,6 +26,6 @@ export function LinkPick({ links, title, onPut, onClose }: {
   return (
     <PickCard items={latest} matches={linkMatches} onPut={onPut} onClose={onClose}
       row={(link) => ({ icon: link.video ? "video" : "globe", title: link.title, sub: [link.site, link.topic].filter(Boolean).join(" · ") })}
-      words={{ title: title ?? t("notes.links.title"), find: t("notes.links.find"), none: t("notes.links.none"), chosen: (n) => t("notes.links.chosen", { n }) }} />
+      words={{ title: title ?? t("notes.links.title"), find: t("notes.links.find"), none: t("notes.links.none"), chosen: (n) => t("notes.links.chosen", { n }), ...(put ? { put } : {}) }} />
   );
 }

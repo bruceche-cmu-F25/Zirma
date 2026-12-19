@@ -110,8 +110,16 @@ export interface ViewContext {
    * A message given with pages is about those; one given without is about the pages the conversation was last about
    * (`submitRun`), so a turn never falls out of them by being asked from another page. `title` names the conversation. */
   scope?: Scope;
+  /** Links saved in Links that the user brought to this message (「从链接里选」 in the input's +,
+   * docs/design/notes-links-chats.md §6): the model is told to read them. This message only, not carried on as the
+   * scope is: the conversation's history keeps them for the turns after. */
+  links?: BroughtLink[];
 }
 export interface Scope { title: string; pages: string[] }
+/** A saved link brought to a message: its web address, and its title as Links shows it. */
+export interface BroughtLink { url: string; title?: string }
+/** The most links one message brings. */
+export const BROUGHT_LINKS = 20;
 /** The most pages one scope holds. */
 export const SCOPE_PAGES = 200;
 /** What one click on selected words asks for (notes-zirma.md 2.6), or that the message was put down on the page as
@@ -146,6 +154,11 @@ export function viewContext(input: unknown): ViewContext | null {
     || !Array.isArray(scope.pages) || !scope.pages.length || scope.pages.length > SCOPE_PAGES
     || scope.pages.some((page) => typeof page !== "string" || !page || page.length > 1000)
     || new Set(scope.pages).size !== scope.pages.length)) throw new Error("Invalid view context");
+  // Web addresses only, each once: they are handed to the model to read.
+  const links = value.links as Record<string, unknown>[] | undefined;
+  if (links !== undefined && (!Array.isArray(links) || !links.length || links.length > BROUGHT_LINKS
+    || links.some((link) => typeof link !== "object" || link === null || typeof link.url !== "string" || link.url.length > 2000 || !/^https?:\/\/[^\s]+$/i.test(link.url))
+    || new Set(links.map((link) => link.url)).size !== links.length)) throw new Error("Invalid view context");
   return {
     view: value.view,
     ...(value.title !== undefined ? { title: text(value.title, 80) } : {}),
@@ -161,7 +174,15 @@ export function viewContext(input: unknown): ViewContext | null {
     ...(value.things !== undefined ? { things: value.things as string } : {}),
     ...(value.spoken ? { spoken: true as const } : {}),
     ...(scope ? { scope: { title: (scope.title as string).trim(), pages: [...scope.pages as string[]] } } : {}),
+    ...(links ? { links: links.map((link) => ({ url: link.url as string, ...(link.title !== undefined ? { title: text(link.title, 200) } : {}) })) } : {}),
   };
+}
+
+/** The web addresses of the saved links brought to a conversation's messages (`links`): the user gave them as surely
+ * as if they had written them, so the web tools open them without asking (docs/design/notes-links-chats.md §6). */
+export function conversationLinks(world: World, conversationId: string): string[] {
+  const rows = world.db.prepare("SELECT json_extract(context, '$.links') AS links FROM core_runs WHERE conversation_id = ? AND json_extract(context, '$.links') IS NOT NULL").all(conversationId);
+  return rows.flatMap((row) => (JSON.parse(row.links as string) as BroughtLink[]).map((link) => link.url));
 }
 
 /** The scope a run was asked in, if any: what the notes' tools may read for it (notes-study.md 6.5.2). */

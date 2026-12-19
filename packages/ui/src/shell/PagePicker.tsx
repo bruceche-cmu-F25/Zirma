@@ -7,15 +7,20 @@ import { t } from "../i18n/index.ts";
 import { Icon } from "./icons.tsx";
 import { ACCEPT, AttachButton, MAX_ATTACHMENTS, type Attachments } from "../conversation/attach.tsx";
 import { dismissPagesTip, usePagePick, usePagesTip, type PickPage } from "./pagePick.ts";
+import { useBringLinks, type AskInput } from "./bringLinks.ts";
+import { siteOf } from "../site.ts";
 import "./page-pick.css";
 
 /** The most rows a search shows: past this the words should be narrower. */
 const FOUND_MAX = 60;
 
-/** The input's one + (notes-interaction.md §4.4): where some page offers pages to bring in, a small menu of a file or
- * pages (the picker then opens inside the input); elsewhere it is the paperclip it always was. */
-export function AddButton({ attachments, where }: { attachments: Attachments; where: "bar" | "panel" }) {
+/** The input's one + (notes-interaction.md §4.4): a small menu of a file, saved links (notes-links-chats.md §6; chosen
+ * on a card over the page) and, where some page offers pages to bring in, pages (the picker then opens inside the
+ * input). With neither links nor pages it is the paperclip it always was. `onDone`: links were chosen, or not; the
+ * cursor goes back to the words. */
+export function AddButton({ attachments, where, onDone }: { attachments: Attachments; where: AskInput; onDone?(): void }) {
   const pick = usePagePick();
+  const bring = useBringLinks();
   const tip = usePagesTip();
   const [open, setOpen] = useState(false);
   const wrap = useRef<HTMLSpanElement>(null);
@@ -29,13 +34,15 @@ export function AddButton({ attachments, where }: { attachments: Attachments; wh
     document.addEventListener("keydown", key);
     return () => { document.removeEventListener("pointerdown", away); document.removeEventListener("keydown", key); };
   }, [open]);
-  if (!pick?.offer) return <AttachButton attachments={attachments} />;
-  const picking = pick.editing === where;
+  const pages = pick?.offer ? pick : null;
+  if (!pages && !bring) return <AttachButton attachments={attachments} />;
+  const picking = pages?.editing === where;
   const full = attachments.items.length >= MAX_ATTACHMENTS;
+  const label = pages && bring ? t("add.all") : pages ? t("add.button") : t("add.links");
   return (
     <span ref={wrap} className="pick-button-wrap">
-      <button type="button" className="attach-button pick-button" aria-haspopup="menu" aria-expanded={open || picking} aria-label={t("add.button")} title={t("add.button")}
-        onMouseDown={(event) => event.preventDefault()} onClick={() => { dismissPagesTip(); if (picking) pick.edit(null); else setOpen((was) => !was); }}>
+      <button type="button" className="attach-button pick-button" aria-haspopup="menu" aria-expanded={open || picking} aria-label={label} title={label}
+        onMouseDown={(event) => event.preventDefault()} onClick={() => { if (pages) dismissPagesTip(); if (picking) pages.edit(null); else setOpen((was) => !was); }}>
         <Icon name="plus" />
       </button>
       {open && (
@@ -43,21 +50,49 @@ export function AddButton({ attachments, where }: { attachments: Attachments; wh
           <button type="button" role="menuitem" disabled={full} onMouseDown={(event) => event.preventDefault()} onClick={() => { setOpen(false); input.current?.click(); }}>
             <Icon name="clip" /><span>{t("add.file")}</span>
           </button>
-          <button type="button" role="menuitem" onMouseDown={(event) => event.preventDefault()} onClick={() => { setOpen(false); pick.edit(where); }}>
-            <Icon name="pages" /><span>{t("pick.add")}</span>
-          </button>
+          {bring && (
+            <button type="button" role="menuitem" onMouseDown={(event) => event.preventDefault()} onClick={() => { setOpen(false); bring.choose(where, onDone); }}>
+              <Icon name="link" /><span>{t("bring.add")}</span>
+            </button>
+          )}
+          {pages && (
+            <button type="button" role="menuitem" onMouseDown={(event) => event.preventDefault()} onClick={() => { setOpen(false); pages.edit(where); }}>
+              <Icon name="pages" /><span>{t("pick.add")}</span>
+            </button>
+          )}
         </span>
       )}
       <input ref={input} type="file" multiple hidden accept={ACCEPT} tabIndex={-1}
         onChange={(event) => { if (event.target.files) attachments.add(event.target.files); event.target.value = ""; }} />
       {/* Once, the first time: what the + is for now that pages come in by it too (notes-agent.md §3.3b #5). */}
-      {tip && !open && (
+      {pages && tip && !open && (
         <span className="pick-tip" role="note">
           <span>{t("pick.tip")}</span>
           <button type="button" onMouseDown={(event) => event.preventDefault()} onClick={dismissPagesTip} aria-label={t("common.close")}><Icon name="close" /></button>
         </span>
       )}
     </span>
+  );
+}
+
+/** The saved links the next message from this input brings (shell/bringLinks.ts), each with its ×: drawn as the pages
+ * are, with the web's globe. */
+export function BroughtChips({ where }: { where: AskInput }) {
+  const bring = useBringLinks();
+  const links = bring?.brought(where) ?? [];
+  if (!bring || !links.length) return null;
+  return (
+    <ul className="pick-chips" aria-label={t("bring.label")}>
+      {links.map((link) => {
+        const name = link.title || siteOf(link.url) || link.url;
+        return (
+          <li key={link.url} className="pick-chip bring-chip" title={link.url}>
+            <Icon name="globe" /><span>{name}</span>
+            <button type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => bring.remove(link.url)} aria-label={t("bring.remove", { title: name })}><Icon name="close" /></button>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 

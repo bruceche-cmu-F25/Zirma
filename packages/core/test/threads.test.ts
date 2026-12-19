@@ -339,6 +339,21 @@ test("a conversation about some pages keeps them for every turn until a message 
   assert.equal(conversationWords(w, "nope"), null);
 });
 
+test("links brought to a message go with that message only, web addresses each once; malformed ones are refused", () => {
+  const w = world();
+  const links = [{ url: "https://example.com/a", title: "A page" }, { url: "http://example.org/b?x=1" }];
+  const first = submitRun(w, { requestId: "l1", goal: "这两篇说了什么", profile: "tasks", context: { view: "core.chat", links } }).run;
+  assert.deepEqual(first.context, { view: "core.chat", links });
+  // The next message brings none of its own: they are not carried on, as a scope is.
+  const later = submitRun(w, { requestId: "l2", goal: "再说说第二篇", profile: "tasks", conversationId: first.conversationId, context: { view: "core.chat" } }).run;
+  assert.deepEqual(later.context, { view: "core.chat" });
+  for (const bad of [[], "x", [{ url: "ftp://example.com/a" }], [{ url: "javascript:alert(1)" }], [{ url: "https://example.com/a b" }], [{ title: "no address" }],
+    [{ url: "https://example.com/a" }, { url: "https://example.com/a" }], [{ url: "https://example.com/a", title: "x".repeat(201) }],
+    [{ url: `https://example.com/${"a".repeat(2000)}` }], Array.from({ length: 21 }, (_, i) => ({ url: `https://example.com/${i}` }))]) {
+    assert.throws(() => submitRun(w, { requestId: `bad-links-${JSON.stringify(bad).length}`, goal: "x", profile: "tasks", context: { view: "core.chat", links: bad } }), /Invalid view context/);
+  }
+});
+
 test("a first message can carry the model, thinking level and speed its new conversation is made with", async () => {
   const w = world();
   updateSettings(w, { model: "anthropic/claude-sonnet-5-5", thinking: "low" });
