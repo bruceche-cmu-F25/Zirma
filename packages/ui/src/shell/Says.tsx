@@ -13,6 +13,7 @@ import type { FigureState } from "../entity/tesseract.js";
 import { SpeechCard, type Tail } from "../speech/SpeechCard.tsx";
 import { useSpeech, type Outcome, type Said } from "../speech/useSpeech.ts";
 import { Figure } from "./Figure.tsx";
+import { inUse, type Box } from "./inUse.ts";
 
 interface Props<T> {
   items: readonly T[];
@@ -62,16 +63,20 @@ function placeBeside(anchor: DOMRect, card: { width: number; height: number }): 
 const askOver = (): DOMRect | null => document.querySelector<HTMLElement>(".ask-over")?.getBoundingClientRect() ?? null;
 
 /** Below the figure when it is in the top half, above it otherwise; starting near it and kept on screen. Either
- * way it keeps clear of what the ask bar has up (`clear`): Zirma says it past the answer, not across it. */
-function placeCard(anchor: DOMRect, card: { width: number; height: number }, clear: DOMRect | null = null): Placement {
+ * way it keeps clear of what the ask bar has up (`clear`): Zirma says it past the answer, not across it. `back`: the
+ * card lies back from the figure, ending near it, not starting there. */
+function placeCard(anchor: DOMRect, card: { width: number; height: number }, clear: DOMRect | null = null, back = false): Placement {
   const below = anchor.top + anchor.height / 2 < innerHeight / 2;
   const centre = anchor.left + anchor.width / 2;
-  const left = Math.max(12, Math.min(innerWidth - card.width - 12, centre - 30));
+  const left = Math.max(12, Math.min(innerWidth - card.width - 12, back ? centre + 30 - card.width : centre - 30));
   const top = below
     ? Math.min(innerHeight - card.height - 12, Math.max(anchor.bottom, clear?.bottom ?? -Infinity) + 16)
     : Math.max(12, Math.min(anchor.top, clear?.top ?? Infinity) - 16 - card.height);
   return { top, left, tail: below ? "top" : "bottom", tailAt: Math.max(18, Math.min(card.width - 18, centre - left)) };
 }
+/** Lying back, the card only has to be off the pointer: it is the other way that is in the pointer's reach. */
+const CLEAR = 8;
+const boxOf = (placement: Placement, card: { width: number; height: number }): Box => ({ left: placement.left, top: placement.top, right: placement.left + card.width, bottom: placement.top + card.height });
 
 export function Says<T>({ items, id, lines, stayMs, done, remove, onMood }: Props<T>) {
   /** No figure was in sight, so Zirma came up in the corner for this. */
@@ -120,6 +125,9 @@ export function Says<T>({ items, id, lines, stayMs, done, remove, onMood }: Prop
     if (!shown) { setPlacement(null); return; }
     let frame = 0;
     let last = "";
+    /** Which way the card lies from its figure, settled when it first comes out: away from where the user is working
+     * (inUse.ts), and it stays there, so it never hops about under the pointer. */
+    let back: boolean | null = null;
     const measure = () => {
       // The figure to speak from changes as the user moves about: a panel opens or closes, a page takes its place.
       const target = anchor.current = findAnchor();
@@ -133,7 +141,12 @@ export function Says<T>({ items, id, lines, stayMs, done, remove, onMood }: Prop
         setBrief(!!head || !!bar);
         const size = { width: card.current.offsetWidth, height: card.current.offsetHeight };
         const rect = target.getBoundingClientRect();
-        const next = head ? placeBrief(rect, head.getBoundingClientRect(), size) : mine && bar ? placeBeside(rect, size) : placeCard(rect, size, askOver());
+        const free = !head && !(mine && bar);
+        if (free && back === null) {
+          const over = askOver();
+          back = inUse(boxOf(placeCard(rect, size, over), size)) && !inUse(boxOf(placeCard(rect, size, over, true), size), CLEAR);
+        }
+        const next = head ? placeBrief(rect, head.getBoundingClientRect(), size) : mine && bar ? placeBeside(rect, size) : placeCard(rect, size, askOver(), !!back);
         const key = `${next.top}|${next.left}|${next.tail}|${next.tailAt}`;
         if (key !== last) { last = key; setPlacement(next); }
       }
