@@ -9,7 +9,7 @@ import type { PageLine } from "../../shell/about.ts";
 import { Icon, type IconName } from "../../shell/icons.tsx";
 import { when as ago } from "../../shell/Nav.tsx";
 import { todayFocus, todayLine, todayModel, untilText, type LineRow, type TodayFocus, type TodayModel } from "../../shell/today.ts";
-import { intlLocale, t } from "../../i18n/index.ts";
+import { assistantNameFor, intlLocale, t } from "../../i18n/index.ts";
 import { plainText } from "@zirma/words/markdown";
 import "./today.css";
 import { snapshotOf } from "../../modules.ts";
@@ -130,9 +130,8 @@ function Lede({ model, focus, over, name, go, doing, noModel }: {
 
 interface RowProps {
   when?: string;
-  /** How the hour reads: something waits on the user, the hour has gone by, it is going on now, or the hour is
-   * only suggested. */
-  tone?: "wait" | "late" | "now" | "guess";
+  /** How the hour reads: it has gone by (or the day has), or it is going on now. */
+  tone?: "late" | "now";
   /** What kind of thing, said by the icon of the page it lives on, in that thing's colour. */
   icon?: IconName;
   k?: string | null;
@@ -150,8 +149,8 @@ interface RowProps {
   quiet?: boolean;
   /** It is open: what it opens into follows it. */
   open?: boolean;
-  /** One thing done from the row itself. */
-  act?: { label: string; onAct(): void };
+  /** One thing done from the row itself; `note` is said before it, quietly (the hour that is free). */
+  act?: { label: string; note?: string; onAct(): void };
   onOpen(): void;
 }
 
@@ -165,7 +164,7 @@ function Row({ when, tone, icon, k, onTick, ticked, pulse, what, why, out, past,
         ? <button type="button" className="today-kind today-tick" role="checkbox" aria-checked={!!ticked} aria-label={t("today.tick", { title: what })} disabled={ticked} onClick={onTick} />
         : <span className="today-kind">{pulse ? <i className="today-pulse" /> : icon ? <Icon name={icon} /> : null}</span>}
       <button type="button" className="today-what" aria-expanded={open} onClick={onOpen}><span className="today-text"><b>{what}</b>{why && <span>{why}</span>}</span></button>
-      {act && <button type="button" className="today-go today-act" onClick={act.onAct}>{act.label}</button>}
+      {act && <button type="button" className="today-go today-act" onClick={act.onAct}>{act.note && <em>{act.note} · </em>}{act.label}</button>}
       {out && <a className="today-go" href={out.href} target="_blank" rel="noreferrer noopener">{out.label}<span aria-hidden="true"> ↗</span></a>}
     </li>
   );
@@ -195,7 +194,7 @@ function Rows({ rows, doing }: { rows: LineRow[]; doing: Doing }) {
   return <>{rows.map((row) => {
     if (row.kind === "wait") {
       // Decided here: the row opens its card (Detail.tsx) over the page (docs/design/status-and-speech.md §6).
-      return <Row key={row.key} when={t("today.wait")} tone="wait" icon="inbox" k="warm" what={row.item.title} why={row.item.summary} onOpen={() => doing.onOpen(row.item.id)} />;
+      return <Row key={row.key} icon="inbox" k="warm" what={row.item.title} why={row.item.summary} onOpen={() => doing.onOpen(row.item.id)} />;
     }
     if (row.kind === "event") {
       const { event } = row;
@@ -213,12 +212,14 @@ function Rows({ rows, doing }: { rows: LineRow[]; doing: Doing }) {
         const out = row.block.meeting ? { href: row.block.meeting, label: t("today.join") } : place ? { href: place.href, label: place.site } : undefined;
         return <Row key={row.key} when={row.at} k={row.k} what={todo.title} why={place ? "" : row.block.location ?? ""} out={out} {...tick} onOpen={() => go("calendar.week")} />;
       }
+      if (row.overdue) return <Row key={row.key} when={t(row.overdue > 99 ? "today.overdue.long" : "today.overdue.days", { n: row.overdue })} tone="late" k={row.k} what={todo.title} {...tick} onOpen={() => go("todo.list")} />;
       const taken = doing.placed.get(todo.id);
-      if (taken ?? row.guess) {
-        const hour = (taken ?? row.guess)!;
-        const why = taken ? t("today.placed") : row.after ? t("today.guess.after", { title: row.after }) : t("today.guess.free");
-        return <Row key={row.key} when={hour} tone={taken ? undefined : "guess"} k={row.k} what={todo.title} why={why} {...tick}
-          act={!taken && doing.onPlace ? { label: t("today.place"), onAct: () => doing.onPlace!(todo, hour) } : undefined} onOpen={() => go("todo.list")} />;
+      if (taken) return <Row key={row.key} when={taken} k={row.k} what={todo.title} why={t("today.placed")} {...tick} onOpen={() => go("todo.list")} />;
+      if (row.guess) {
+        // A half hour that is free is offered on the row; it is not on the day until it is taken.
+        const hour = row.guess, free = t("today.free.at", { at: hour });
+        const offer = doing.onPlace ? { act: { note: free, label: t("today.place"), onAct: () => doing.onPlace!(todo, hour) } } : { why: free };
+        return <Row key={row.key} k={row.k} what={todo.title} {...offer} {...tick} onOpen={() => go("todo.list")} />;
       }
       return <Row key={row.key} when={row.at} tone={row.late ? "late" : undefined} k={row.k} what={todo.title} why={row.late ? t("today.overdue") : ""} {...tick} onOpen={() => go("todo.list")} />;
     }
@@ -235,8 +236,20 @@ const Counted = ({ text }: { text: string }) => <>{text.split(/(\d+)/).map((part
 
 type Rest = "mail" | "doing" | "done";
 
-/** 今天: the note Zirma writes about everything (docs/design/today-and-inbox.md, 3.1b). One sentence on what is
- * next; the day on one line, every row the same shape; the rest as counts that open in place. Nothing empty is shown. */
+/** One group of the page under its small name: a few words beside the name, and one thing at the line's end. */
+function Group({ g, k, name, sub, end, children }: { g: string; k?: string; name: string; sub?: ReactNode; end?: ReactNode; children: ReactNode }) {
+  return (
+    <section className="today-group" data-g={g} data-k={k}>
+      <h3 className="today-name"><span>{name}</span>{sub && <small>{sub}</small>}{end}</h3>
+      {children}
+    </section>
+  );
+}
+
+/** 今天: the note Zirma writes about everything (docs/design/today-and-inbox.md, 3.1d). One sentence on what is
+ * next; then groups under small names, every row the same shape: today by the hour, todos with no hour, tomorrow in
+ * a line; and, beside them on a wide page, what waits on the user, what Zirma is doing and has done, and the mail.
+ * A narrow page reads the same groups in one column, what waits first. Nothing empty is shown. */
 export function Today({ state, name, go, onOpenConversation, line: bar, focus: asked, onFocused }: TodayProps) {
   const api = useClient();
   const now = useNow(30_000);
@@ -307,89 +320,135 @@ export function Today({ state, name, go, onOpenConversation, line: bar, focus: a
   const clock = localTime(date);
   const [y, m, d] = model.ahead.date.split("-").map(Number);
   const tomorrowDay = new Date(y, m - 1, d).toLocaleDateString(intlLocale(), { weekday: "short" });
-  const atNow = line.past.length + waiting.length + line.moreWaiting + line.ahead.length > 0;
-  const hasLine = atNow || line.within.length > 0 || line.tomorrow.length > 0;
 
   const { mail, doing, done } = model;
   const mailShown = mail.state === "ok" && mail.today > 0;
+  // The letters already on the page are not said again when the count opens.
+  const onPage = new Set(line.mail.flatMap((row) => (row.kind === "mail" ? [`${row.message.account}|${row.message.id}`] : [])));
+  const mailMore = mail.rows.filter((message) => !onPage.has(`${message.account}|${message.id}`));
   const mailLeft = mail.unread - mail.machine - mail.rows.length;
-  const mailOpens = mail.rows.length > 0 || mail.machine > 0;
+  const mailOpens = mailMore.length > 0 || mail.machine > 0 || mailLeft > 0;
   const calendarSetup = focus.kind === "decision" && model.calendar === "none";
-  const hasRest = calendarSetup || mailShown || mail.state === "error" || doing.length > 0 || done.length > 0 || model.late > 0;
+  const hasDay = line.past.length + line.ahead.length > 0 || calendarSetup;
+  const loose = line.todos.filter((row) => row.kind === "todo" && !row.overdue).length;
+  const hasWait = waiting.length + line.moreWaiting > 0;
+  const hasMail = mailShown || mail.state === "error" || line.mail.length > 0;
+  const hasSide = hasWait || doing.length + done.length > 0 || hasMail;
   const count = (key: Rest, text: string) => (
     <button type="button" className="today-count" aria-expanded={rest === key} onClick={() => setRest(rest === key ? null : key)}><Counted text={text} /></button>
   );
+  /** A row of tomorrow said in a few words: its hour, if it has one, and its name. */
+  const brief = (row: LineRow): [string | undefined, string] => (row.kind === "event" ? [row.at, row.event.title] : row.kind === "todo" ? [row.at, row.todo.title] : [undefined, ""]);
 
   return (
     <div className="today">
-      <div className="today-col">
-        {/* The count the sentence gives is the count folded away just under it. */}
-        <Lede model={model} focus={focus} over={line.past.length} name={name} go={go} doing={inPlace} noModel={noModel} />
-        {said && <p className="today-said" data-problem={said.problem || undefined} role="status">{said.text}</p>}
-        {model.advice && (
-          // What today's result in sections said to start with (docs/design/user-defined.md §6.3): one line, the way into it whole.
-          <button type="button" className="today-advice" data-k={model.advice.k} title={t("today.advice.open")}
-            onClick={() => (model.advice!.inbox ? inPlace.onOpen(model.advice!.inbox) : go("core.automations"))}>
-            <Icon name="bulb" />
-            <span><b>{model.advice.name}</b>{plainText(model.advice.text)}</span>
-          </button>
-        )}
+      <div className="today-col" data-two={hasSide || undefined}>
+        <div className="today-main">
+          <Lede model={model} focus={focus} over={line.past.length} name={name} go={go} doing={inPlace} noModel={noModel} />
+          {said && <p className="today-said" data-problem={said.problem || undefined} role="status">{said.text}</p>}
+          {model.advice && (
+            // What today's result in sections said to start with (docs/design/user-defined.md §6.3): one line, the way into it whole.
+            <button type="button" className="today-advice" data-k={model.advice.k} title={t("today.advice.open")}
+              onClick={() => (model.advice!.inbox ? inPlace.onOpen(model.advice!.inbox) : go("core.automations"))}>
+              <Icon name="bulb" />
+              <span><b>{model.advice.name}</b>{plainText(model.advice.text)}</span>
+            </button>
+          )}
 
-        {hasLine && (
-          <ol className="today-line">
-            {line.past.length > 0 && (
-              <li><button type="button" className="today-fold" aria-expanded={pastOpen} onClick={() => setPastOpen(!pastOpen)}><Icon name="down" />{t("today.over", { n: line.past.length })}</button></li>
-            )}
-            {pastOpen && rows(line.past)}
-            {atNow && <li className="today-mark" data-now>{t("today.mark.now", { at: clock })}</li>}
-            {rows(waiting)}
-            {line.moreWaiting > 0 && !allWaiting && <Row quiet what={t("today.wait.more", { n: line.moreWaiting })} onOpen={() => setAllWaiting(true)} />}
-            {rows(restWaiting)}
-            {rows(line.ahead)}
-            {line.within.length > 0 && <li className="today-mark">{t("today.mark.within")}</li>}
-            {rows(line.within)}
-            {line.tomorrow.length > 0 && <li className="today-mark">{t("today.tomorrow")} · {tomorrowDay}</li>}
-            {rows(line.tomorrow)}
-            {line.moreTomorrow > 0 && <Row quiet what={t("today.tomorrow.more", { n: line.moreTomorrow })} onOpen={() => go("calendar.week")} />}
-          </ol>
-        )}
+          {/* Today by the hour: only what has one. What is over folds into the group's name line. */}
+          {hasDay && (
+            <Group g="day" name={t("page.today")} sub={t("today.mark.now", { at: clock })}
+              end={line.past.length > 0 && <button type="button" className="today-fold" aria-expanded={pastOpen} onClick={() => setPastOpen(!pastOpen)}><Icon name="down" />{t("today.over", { n: line.past.length })}</button>}>
+              <ol className="today-line">
+                {pastOpen && rows(line.past)}
+                {rows(line.ahead)}
+                {calendarSetup && <Row quiet what={t("today.connectCalendar")} onOpen={() => go("calendar.week")} />}
+              </ol>
+            </Group>
+          )}
+          {/* Todos with no hour, a free one offered on the row; then the overdue ones. */}
+          {line.todos.length > 0 && (
+            <Group g="todos" name={t("page.todos")} sub={[loose > 0 ? t("today.loose", { n: loose }) : "", model.late > 0 ? t("today.late", { n: model.late }) : ""].filter(Boolean).join(" · ")}>
+              <ol className="today-line">
+                {rows(line.todos)}
+                {line.moreOverdue > 0 && <Row quiet what={t("today.overdue.more", { n: line.moreOverdue })} onOpen={() => go("todo.list")} />}
+              </ol>
+            </Group>
+          )}
+          {line.links.length > 0 && <Group g="links" name={t("page.links")}><ol className="today-line">{rows(line.links)}</ol></Group>}
+          {/* Tomorrow in a line by day; row by row once the evening has turned to it. */}
+          {line.tomorrow.length > 0 && (
+            <Group g="tomorrow" name={t("today.tomorrow")} sub={tomorrowDay}>
+              {model.turned ? (
+                <ol className="today-line">
+                  {rows(line.tomorrow)}
+                  {line.moreTomorrow > 0 && <Row quiet what={t("today.tomorrow.more", { n: line.moreTomorrow })} onOpen={() => go("calendar.week")} />}
+                </ol>
+              ) : (
+                <button type="button" className="today-brief" onClick={() => go("calendar.week")}>
+                  {line.tomorrow.map((row) => { const [hour, what] = brief(row); return <span key={row.key}>{hour && <time>{hour}</time>}{what}</span>; })}
+                  {line.moreTomorrow > 0 && <span className="today-brief-more">{t("today.tomorrow.more", { n: line.moreTomorrow })}</span>}
+                </button>
+              )}
+            </Group>
+          )}
+        </div>
 
-        {hasRest && (
-          <div className="today-rest">
-            {calendarSetup && <button type="button" className="today-count" onClick={() => go("calendar.week")}>{t("today.connectCalendar")}</button>}
-            {mailShown && (mailOpens
-              ? count("mail", mail.unread ? t("today.c.mailUnread", { n: mail.today, unread: mail.unread }) : t("today.c.mail", { n: mail.today }))
-              : <button type="button" className="today-count" onClick={() => go("mail.inbox")}><Counted text={t("today.c.mail", { n: mail.today })} /></button>)}
-            {mail.state === "error" && <button type="button" className="today-count" data-k="now" onClick={() => go("mail.inbox")}><b>{t("today.mail.error")}</b></button>}
-            {doing.length > 0 && count("doing", t("today.c.doing", { n: doing.length }))}
-            {done.length > 0 && count("done", t("today.c.done", { n: done.length }))}
-            {model.late > 0 && <button type="button" className="today-count" data-k="now" onClick={() => go("todo.list")}><Counted text={t("today.late", { n: model.late })} /></button>}
-          </div>
-        )}
-        {rest === "mail" && mailShown && (
-          <ol className="today-more">
-            {mail.rows.map((message) => (
-              <Row key={`${message.account}|${message.id}`} when={ago(message.receivedAt)} icon="mail" k="teal" what={message.from} why={message.subject} onOpen={() => go("mail.inbox", `${message.account}|${message.id}`)} />
-            ))}
-            {mailLeft > 0 && <Row quiet what={t("today.mail.more", { n: mailLeft })} onOpen={() => go("mail.inbox")} />}
-            {mail.machine > 0 && <Row quiet what={t("today.mail.machine", { n: mail.machine })} onOpen={() => go("mail.inbox")} />}
-          </ol>
-        )}
-        {rest === "doing" && doing.length > 0 && (
-          <ol className="today-more">
-            {doing.map(({ run, title, sub, session }) => (
-              <Row key={run.id} pulse what={title} why={[session ? t("today.session") : "", sub].filter(Boolean).join(" · ")} onOpen={() => onOpenConversation(run.conversationId, run.id)} />
-            ))}
-          </ol>
-        )}
-        {rest === "done" && done.length > 0 && (
-          <ol className="today-more">
-            {done.map((item) => (
-              <Row key={item.key} when={ago(item.at)} icon="check" k="green" what={item.title} why={[item.session ? t("today.session") : "", item.sub].filter(Boolean).join(" · ")}
-                onOpen={() => (item.inbox ? inPlace.onOpen(item.inbox) : onOpenConversation(item.conversationId!))} />
-            ))}
-          </ol>
-        )}
+        {/* Beside the day on a wide page, so that something coming in never moves the day down. */}
+        <aside className="today-side">
+          {hasWait && (
+            <Group g="wait" k="warm" name={t("today.wait")} sub={t("today.count", { n: model.waiting.count })}>
+              <ol className="today-line">
+                {rows(waiting)}
+                {line.moreWaiting > 0 && !allWaiting && <Row quiet what={t("today.wait.more", { n: line.moreWaiting })} onOpen={() => setAllWaiting(true)} />}
+                {rows(restWaiting)}
+              </ol>
+            </Group>
+          )}
+          {doing.length + done.length > 0 && (
+            <Group g="zirma" name={assistantNameFor(state.settings)}>
+              <div className="today-rest">
+                {doing.length > 0 && count("doing", t("today.c.doing", { n: doing.length }))}
+                {done.length > 0 && count("done", t("today.c.done", { n: done.length }))}
+              </div>
+              {rest === "doing" && doing.length > 0 && (
+                <ol className="today-more">
+                  {doing.map(({ run, title, sub, session }) => (
+                    <Row key={run.id} pulse what={title} why={[session ? t("today.session") : "", sub].filter(Boolean).join(" · ")} onOpen={() => onOpenConversation(run.conversationId, run.id)} />
+                  ))}
+                </ol>
+              )}
+              {rest === "done" && done.length > 0 && (
+                <ol className="today-more">
+                  {done.map((item) => (
+                    <Row key={item.key} when={ago(item.at)} icon="check" k="green" what={item.title} why={[item.session ? t("today.session") : "", item.sub].filter(Boolean).join(" · ")}
+                      onOpen={() => (item.inbox ? inPlace.onOpen(item.inbox) : onOpenConversation(item.conversationId!))} />
+                  ))}
+                </ol>
+              )}
+            </Group>
+          )}
+          {hasMail && (
+            <Group g="mail" name={t("page.mail")}>
+              {line.mail.length > 0 && <ol className="today-line">{rows(line.mail)}</ol>}
+              <div className="today-rest">
+                {mailShown && (mailOpens
+                  ? count("mail", mail.unread ? t("today.c.mailUnread", { n: mail.today, unread: mail.unread }) : t("today.c.mail", { n: mail.today }))
+                  : <button type="button" className="today-count" onClick={() => go("mail.inbox")}><Counted text={mail.unread ? t("today.c.mailUnread", { n: mail.today, unread: mail.unread }) : t("today.c.mail", { n: mail.today })} /></button>)}
+                {mail.state === "error" && <button type="button" className="today-count" data-k="now" onClick={() => go("mail.inbox")}><b>{t("today.mail.error")}</b></button>}
+              </div>
+              {rest === "mail" && mailShown && mailOpens && (
+                <ol className="today-more">
+                  {mailMore.map((message) => (
+                    <Row key={`${message.account}|${message.id}`} when={ago(message.receivedAt)} icon="mail" k="teal" what={message.from} why={message.subject} onOpen={() => go("mail.inbox", `${message.account}|${message.id}`)} />
+                  ))}
+                  {mailLeft > 0 && <Row quiet what={t("today.mail.more", { n: mailLeft })} onOpen={() => go("mail.inbox")} />}
+                  {mail.machine > 0 && <Row quiet what={t("today.mail.machine", { n: mail.machine })} onOpen={() => go("mail.inbox")} />}
+                </ol>
+              )}
+            </Group>
+          )}
+        </aside>
       </div>
       {opened && (
         <Pop onClose={() => setOpen(null)}>
