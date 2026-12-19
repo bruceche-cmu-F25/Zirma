@@ -6,7 +6,7 @@
  *   stubborn             never answer, and ignore aborts
  *   who                  reply with the thread, whether history came along, the model, and this pid
  *   slow                 wait up to 2 s for the user to steer; reply with what they said
- *   external <tool>      call a tool of its own that changes things: ask, then step and receipt
+ *   external <tool>      call a tool of its own: report it to the core, run it only on a go, then say how it went
  *   anything else        reply "echo: <goal>"
  * It keeps a "warm" set of threads, reports usage, answers models, and on
  * release or shutdown records what it closed (in --log, if given).
@@ -15,7 +15,7 @@ import { appendFileSync } from "node:fs";
 import type { ToParent, ToWorker } from "../../src/protocol.ts";
 
 const send = (message: ToParent) => process.send?.(message);
-const waiting = new Map<string, (value: string | boolean) => void>();
+const waiting = new Map<string, (value: unknown) => void>();
 const warm = new Set<string>();
 const steers = new Map<string, string>();
 const log = process.argv.includes("--log") ? process.argv[process.argv.indexOf("--log") + 1] : null;
@@ -28,8 +28,8 @@ process.on("message", async (message: ToWorker) => {
     waiting.delete(message.call);
     return;
   }
-  if (message.type === "allow_result") {
-    waiting.get(message.call)?.(message.allowed);
+  if (message.type === "before_result") {
+    waiting.get(message.call)?.(message);
     waiting.delete(message.call);
     return;
   }
@@ -74,16 +74,15 @@ process.on("message", async (message: ToWorker) => {
   } else if (goal.startsWith("external ")) {
     const tool = goal.slice("external ".length);
     const call = String(++calls);
-    const allowed = await new Promise<boolean>((resolve) => { waiting.set(call, (value) => resolve(value === true)); send({ type: "allow", run, call, question: `Use ${tool}?` }); });
-    const step = { id: call, tool, label: tool, about: "{}", status: "started" as const };
-    if (!allowed) {
-      send({ type: "step", run, step: { ...step, status: "declined" } });
-      send({ type: "done", run, reply: "external denied" });
+    const verdict = await new Promise<{ step: string; go: boolean; tell?: string }>((resolve) => {
+      waiting.set(call, (value) => resolve(value as { step: string; go: boolean; tell?: string }));
+      send({ type: "before", run, call, external: { kind: "tool", tool, server: "notes", input: {}, name: `mcp__notes__${tool}` } });
+    });
+    if (!verdict.go) {
+      send({ type: "done", run, reply: `external denied: ${verdict.tell}` });
       return;
     }
-    send({ type: "step", run, step });
-    send({ type: "step", run, step: { ...step, status: "done" } });
-    send({ type: "receipt", run, tool, label: tool, about: "{}" });
+    send({ type: "after", run, step: verdict.step, result: { ok: true } });
     send({ type: "done", run, reply: "external allowed" });
   } else if (goal === "slow") {
     for (let i = 0; i < 40 && !steers.has(run); i++) await new Promise((resolve) => setTimeout(resolve, 50));

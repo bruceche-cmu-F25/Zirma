@@ -5,8 +5,8 @@ import { join } from "node:path";
 import { test } from "node:test";
 import {
   addProject, answerRequest, commandAllowed, CORE_MIGRATIONS, createRunDrain, getConversation, getRun, grantCommand, listCommandGrants, listEvents,
-  openWorld, pairDevice, revokeCommand, revokeDevice, setDeviceScope, simpleCommand, startSession, submitRun, trustProject, updateConversation,
-  type EnginePort, type EngineRequest, type RunProfile, type World,
+  findProject, openWorld, pairDevice, revokeCommand, revokeDevice, setDeviceScope, simpleCommand, startSession, submitRun, trustProject, updateConversation,
+  type EnginePort, type EngineRequest, type ExternalCall, type ExternalGate, type RunProfile, type World,
 } from "../src/index.ts";
 
 const world = (): World => openWorld(":memory:", CORE_MIGRATIONS);
@@ -19,6 +19,9 @@ function session(w: World) {
   return startSession(w, { projectId: project.id, title: "Run the tests", mode: "ask" });
 }
 const tick = () => new Promise((resolve) => setTimeout(resolve, 20));
+/** Whether the run lets the engine make `call`, as these tests spell it. */
+const verdict = async (external: ExternalGate, call: ExternalCall) => ((await external.before(call)).go ? "allow" : "deny");
+const shellCall = (text: string): ExternalCall => ({ kind: "command", command: text });
 
 test("only a plain command can be allowed for a session, and a grant covers it with more arguments, nothing else", () => {
   for (const plain of ["npm test", "  git   status ", "node --test packages/core/test/shell.test.ts"]) assert.ok(simpleCommand(plain), plain);
@@ -42,8 +45,8 @@ test("a command asks, shown whole; `always` allows it for the rest of that sessi
   const engine: EnginePort = {
     async submit(request) {
       seen.push(request);
-      answers.push(await request.external.allow("Run this command?", { command: "npm test" }));
-      answers.push(await request.external.allow("Run this command?", { command: "npm test && rm -rf build" }));
+      answers.push(await verdict(request.external, shellCall("npm test")));
+      answers.push(await verdict(request.external, shellCall("npm test && rm -rf build")));
       return { reply: "ran" };
     },
   };
@@ -69,7 +72,7 @@ test("a command asks, shown whole; `always` allows it for the rest of that sessi
   assert.equal(second.grant, undefined);
   answerRequest(w, run.id, { requestId: second.id, answer: "deny" });
   await done;
-  assert.deepEqual(answers, ["always", "deny"]);
+  assert.deepEqual(answers, ["allow", "deny"]);
 
   assert.deepEqual(listCommandGrants(w, s.id).map((grant) => [grant.command, grant.by]), [["npm test", phone.id]]);
   assert.deepEqual(getConversation(w, s.id).commands, ["npm test"]);
@@ -106,9 +109,9 @@ for (const choice of ["approval card", "permission menu"]) {
     const other = startSession(w, { projectId: s.projectId!, title: "Other task" });
     const engine: EnginePort = {
       async submit(request, signal) {
-        const first = await request.external.allow("Run the check?", { command: "cd . && npm run typecheck 2>&1 | tail -20" });
+        const first = await verdict(request.external, shellCall("cd . && npm run typecheck 2>&1 | tail -20"));
         if (first === "deny") return { reply: "declined" };
-        const shell = await request.external.allow("Run the tests?", { command: "npm test | tail -5" });
+        const shell = await verdict(request.external, shellCall("npm test | tail -5"));
         const process = await request.tools[0].execute({}, signal);
         return { reply: [shell, process].join(", ") };
       },
@@ -154,13 +157,15 @@ for (const choice of ["approval card", "permission menu"]) {
 test("session approval leaves outside edits and external tools gated and the run honors later mode changes", async () => {
   const w = world();
   const s = session(w);
+  const root = findProject(w, s.projectId!)!.path;
+  const away = join(mkdtempSync(join(tmpdir(), "alfred-away-")), "y.txt");
   const engine: EnginePort = {
     async submit({ external }) {
-      const outside = await external.allow("Write outside?", { inProject: false });
-      const inside = await external.allow("Write inside?", { inProject: true });
-      const connector = await external.allow("Send a note via the connector?");
-      const shell = await external.allow("Run check?", { command: "npm run check" });
-      const plan = await external.allow("Run again?", { command: "npm run check" });
+      const outside = await verdict(external, { kind: "change", how: "write", path: away, diff: "+y" });
+      const inside = await verdict(external, { kind: "change", how: "write", path: join(root, "x.txt"), diff: "+x" });
+      const connector = await verdict(external, { kind: "tool", tool: "send_note", server: "notes", input: { text: "hi" } });
+      const shell = await verdict(external, shellCall("npm run check"));
+      const plan = await verdict(external, shellCall("npm run check"));
       return { reply: [outside, inside, connector, shell, plan].join(", ") };
     },
   };
@@ -169,7 +174,7 @@ test("session approval leaves outside edits and external tools gated and the run
   const done = drain.kick();
   await tick();
   const outside = getRun(w, run.id).run.request!;
-  assert.equal(outside.question, "Write outside?");
+  assert.match(outside.question, /^Let Zirma create this file\?\n.*y\.txt$/);
   updateConversation(w, s.id, { mode: "edits" });
   assert.equal(getRun(w, run.id).run.request?.id, outside.id);
   assert.deepEqual(outside.options, ["allow", "deny"]);
@@ -177,7 +182,7 @@ test("session approval leaves outside edits and external tools gated and the run
   answerRequest(w, run.id, { requestId: outside.id, answer: "deny" });
   await tick();
   const connector = getRun(w, run.id).run.request!;
-  assert.equal(connector.question, "Send a note via the connector?");
+  assert.equal(connector.question, "Let Zirma use notes's “send_note”?\n{\"text\":\"hi\"}");
   assert.deepEqual(connector.options, ["allow", "deny"]);
   updateConversation(w, s.id, { mode: "ask" });
   answerRequest(w, run.id, { requestId: connector.id, answer: "allow" });
@@ -195,7 +200,7 @@ test("session approval leaves outside edits and external tools gated and the run
 test("an everyday conversation runs no commands", async () => {
   const w = world();
   let answer = "";
-  const engine: EnginePort = { async submit(request) { answer = await request.external.allow("Run?", { command: "ls" }); return { reply: "" }; } };
+  const engine: EnginePort = { async submit(request) { answer = await verdict(request.external, shellCall("ls")); return { reply: "" }; } };
   const drain = createRunDrain(w, engine, { owner: "test-owner", profiles: PROFILES });
   submitRun(w, { requestId: "r1", goal: "ls", profile: "assistant" });
   await drain.kick();

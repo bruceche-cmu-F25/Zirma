@@ -224,6 +224,8 @@ export class EngineError extends Error {
 | G2 | 结构化来源：`RunTool` 的 `{ text, sources }`、三个模块交来源、`core_run_sources`、尝试上的日期和时区、`runSources` 读表；删掉读会话文件和解析工具文字的代码 | 第 7 节来源的测试；试验节点上跑一次早报，时间线、待办分组、打开过的邮件和颜色都在；PR 带 `reviewed` 标签 |
 | G3 | 失败带码：`EngineError`，Pi 交回码，`errorCode` 收窄 | 第 7 节失败的测试 |
 
+进度：G1a 合并（#326）。G1b 已写好（`packages/core/src/gate.ts`）；纯函数在代码里叫 `decideCall`，因为核心已经导出注意力的 `decide`。
+
 顺序是 G1 → G2 → G3（第 10 节第 3 条，已定）。G1a、G1b 可以是同一个 PR 里的两个提交，也可以分开，但 G1a 的测试要先写、先在今天的代码上跑过。G1、G2 各一个 PR；G3 小，可以单独一个 PR，也可以并进 G1 或 G2。G1 最要紧：它是"人在控制"的地基，也是下一个引擎的前提。
 
 ## 9. 不在本文

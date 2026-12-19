@@ -29,7 +29,7 @@ const until = async (done: () => boolean, what: string, ms = 10_000) => {
   }
 };
 
-const noExternal: EngineRequest["external"] = { allow: async () => "deny", step: () => {}, receipt: () => {} };
+const noExternal: EngineRequest["external"] = { before: async () => ({ step: "", go: false, tell: "no" }), after: () => {} };
 function request(goal: string, tools: RunTool[] = [], extra: Partial<EngineRequest> = {}): EngineRequest {
   return { thread: "t1", goal, instructions: "", history: [], tools, today: "2026-11-18", timezone: "UTC", external: noExternal, ...extra };
 }
@@ -84,21 +84,25 @@ test("warm workers are reused, parallel runs get their own, idle ones stop", asy
   await until(() => pool.size() === 0, "idle workers are stopped");
 });
 
-test("the engine's own tools ask through the home node; only a yes runs them, and leaves a receipt", async () => {
+test("the engine's own tools are reported to the home node, which decides; only a go runs them, and how they went comes back", async () => {
   const pool = engine();
-  const asked: string[] = [];
-  const steps: string[] = [];
-  const receipts: string[] = [];
-  const hooks = (answer: boolean): EngineRequest["external"] => ({
-    allow: async (question) => { asked.push(question); return answer ? "allow" : "deny"; },
-    step: (step) => steps.push(`${step.tool}:${step.status}`),
-    receipt: (call) => receipts.push(call.tool),
+  const reported: unknown[] = [];
+  const after: string[] = [];
+  const gate = (go: boolean): EngineRequest["external"] => ({
+    before: async (call) => { reported.push(call); return go ? { step: "s1", go: true } : { step: "s1", go: false, tell: "not now" }; },
+    after: (step, result) => after.push(`${step}:${result.ok}`),
   });
-  assert.equal((await pool.submit(request("external notes_send", [], { external: hooks(false) }), new AbortController().signal)).reply, "external denied");
-  assert.equal((await pool.submit(request("external notes_send", [], { external: hooks(true) }), new AbortController().signal)).reply, "external allowed");
-  assert.deepEqual(asked, ["Use notes_send?", "Use notes_send?"]);
-  assert.deepEqual(steps, ["notes_send:declined", "notes_send:started", "notes_send:done"]);
-  assert.deepEqual(receipts, ["notes_send"]);
+  assert.equal((await pool.submit(request("external notes_send", [], { external: gate(false) }), new AbortController().signal)).reply, "external denied: not now");
+  assert.equal((await pool.submit(request("external notes_send", [], { external: gate(true) }), new AbortController().signal)).reply, "external allowed");
+  const call = { kind: "tool", tool: "notes_send", server: "notes", input: {}, name: "mcp__notes__notes_send" };
+  assert.deepEqual(reported, [call, call]);
+  assert.deepEqual(after, ["s1:true"], "only the call that went on reports back");
+});
+
+test("a home node that cannot decide is a no", async () => {
+  const failing: EngineRequest["external"] = { before: async () => { throw new Error("world closed"); }, after: () => {} };
+  const reply = (await engine().submit(request("external notes_send", [], { external: failing }), new AbortController().signal)).reply;
+  assert.match(reply, /^external denied: The user did not allow this call/);
 });
 
 test("a conversation goes back to the worker that holds its warm session", async () => {
@@ -174,12 +178,12 @@ test("through the core: the model's tool writes under the run's lease; a crash k
   assert.equal(crashed.state, "failed");
   assert.equal(crashed.outcome?.error, "engine_crashed");
 
-  // An external call asks the user through the core's request, and its receipt counts.
+  // An external call: the core decides it asks the user, through the run's request, and its receipt counts.
   const outside = submitRun(w, { requestId: "r3", goal: "external notes_send", profile: "tasks" }).run;
   const finished = drain.kick();
   let waiting = getRun(w, outside.id).run;
   for (let i = 0; i < 200 && waiting.state !== "waiting_permission"; i++) { await new Promise((resolve) => setTimeout(resolve, 10)); waiting = getRun(w, outside.id).run; }
-  assert.equal(waiting.request?.question, "Use notes_send?");
+  assert.equal(waiting.request?.question, "Let Zirma use notes's “notes_send”?");
   answerRequest(w, outside.id, { requestId: waiting.request!.id, answer: "allow" });
   await finished;
   const after = getRun(w, outside.id);

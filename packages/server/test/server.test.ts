@@ -371,7 +371,7 @@ test("automations over HTTP: made by the user, fired once by the clock, unattend
   const seen: Array<{ tools: string[]; instructions: string; allowed: boolean; goal: string }> = [];
   const recording: EnginePort = {
     async submit(request) {
-      seen.push({ tools: request.tools.map((tool) => tool.name), instructions: request.instructions, allowed: (await request.external.allow("Post this?")) !== "deny", goal: request.goal });
+      seen.push({ tools: request.tools.map((tool) => tool.name), instructions: request.instructions, allowed: (await request.external.before({ kind: "tool", tool: "post", server: "social", input: {} })).go, goal: request.goal });
       return { reply: "Two todos are due today." };
     },
   };
@@ -686,13 +686,17 @@ test("a session that edits: changes since its snapshot, one file's diff, and 'do
 
   const editing: EnginePort = {
     async submit(request) {
-      const answer = await request.external.allow("Change a.txt?", { detail: "--- a.txt\n+++ a.txt\n+two", inProject: true });
-      if (answer === "deny") return { reply: "Left it." };
+      // The engine reports each change; the core decides, and keeps the receipt once it is done.
+      const root = request.workspace!.root;
+      const edit = await request.external.before({ kind: "change", how: "edit", path: join(root, "a.txt"), diff: "--- a.txt\n+++ a.txt\n+two" });
+      if (!edit.go) return { reply: "Left it." };
       appendFileSync(join(folder, "a.txt"), "two\n");
-      request.external.changed?.({ path: "a.txt", added: 1, removed: 0, created: false });
+      request.external.after(edit.step, { ok: true, added: 1, removed: 0 });
+      const write = await request.external.before({ kind: "change", how: "write", path: join(root, "new.txt"), diff: "+x\n+y" });
+      if (!write.go) return { reply: "Stopped." };
       writeFileSync(join(folder, "new.txt"), "x\ny\n");
-      request.external.changed?.({ path: "new.txt", added: 2, removed: 0, created: true });
-      return { reply: `Done (${answer}).` };
+      request.external.after(write.step, { ok: true, added: 2, removed: 0 });
+      return { reply: "Done (allow)." };
     },
   };
   const home = openHome({ dataDir: mkdtempSync(join(tmpdir(), "alfred-")), engine: editing, modules: [todoModule] });

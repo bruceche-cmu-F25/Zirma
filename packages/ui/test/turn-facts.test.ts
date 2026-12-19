@@ -34,6 +34,14 @@ test("a run's steps: one per tool call at its latest status, a command with how 
   assert.deepEqual([found[1].exit, found[1].ms, found[1].output], [1, 4200, "1 failed"]);
 });
 
+test("a command is known by the kind the core gives its step, whatever the engine calls its shell", () => {
+  const found = steps([
+    event(1, "run.step", { step: "s1", tool: "shell_exec", kind: "command", label: "Run command", about: "make", status: "failed", exit: 2 }),
+    event(2, "run.step", { step: "s2", tool: "mcp__notes__save", kind: "tool", label: "notes · save", status: "interrupted" }),
+  ]);
+  assert.deepEqual(found.map((one) => [one.id, one.status, one.command]), [["s1", "failed", true], ["s2", "interrupted", false]]);
+});
+
 test("where a reply stands: waiting on the user, held behind one that is, its working line, failed or done", () => {
   setLocale("en");
   const working = [{ label: "Read", about: "notes.md", status: "started", command: false }, { label: "Run", about: "npm test", status: "started", command: true }];

@@ -2,8 +2,8 @@
  * worker with a stand-in model that calls one tool after another, a small MCP server, and the core's executor with
  * an everyday profile, an automation's and a development session in each mode. Every call is classed as it actually
  * went: it ran without a question (`free`), it ran after the user was asked (`ask`), or it never ran and nobody was
- * asked (`refuse`). The table below is what the code does now. G1b moves the decision into the core and has to keep
- * every cell, except the known gaps, which are marked `todo`. */
+ * asked (`refuse`). The table was written before the decision moved into the core (G1b) and holds after it; the two
+ * gaps it found then (MCP resources not reported, the skills folder compared unresolved) are closed, below. */
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
@@ -42,6 +42,8 @@ interface Turn {
 let base: string;
 let world: World;
 let engine: WorkerEngine;
+/** The engine's skills folder, which the composition root lets every run read (home.ts). */
+let skills: string;
 let provider: Server;
 let secrets: string | undefined;
 /** The stand-in model's calls for the turn in progress, in order; it says "Done." when they run out. */
@@ -56,7 +58,7 @@ const words = (content: unknown) => typeof content === "string" ? content
   : Array.isArray(content) ? content.map((part) => (part as { text?: string }).text ?? "").join("") : "";
 
 before(async () => {
-  // Resolved, as the home node's own data folder is: a data folder reached through a symlink is a known gap (below).
+  // Resolved; a data folder reached through a symlink has a test of its own (below).
   base = realpathSync(mkdtempSync(join(tmpdir(), "zirma-gate-")));
   const agentDir = join(base, "agent");
   mkdirSync(agentDir);
@@ -87,6 +89,7 @@ before(async () => {
   secrets = process.env.ZIRMA_SECRETS;
   process.env.ZIRMA_SECRETS = "file";
   engine = createPiEngine({ cwd: join(base, "engine"), agentDir, config: base });
+  skills = join(base, "skills");
   world = openWorld(":memory:", CORE_MIGRATIONS);
 });
 
@@ -121,7 +124,7 @@ async function turn(
   current = "";
   const asked: Turn["asked"] = [];
   const drain = createRunDrain(world, engine, {
-    owner: "gate-test", profiles: PROFILES,
+    owner: "gate-test", profiles: PROFILES, readable: [skills],
     attach: (sent) => sent.map((file) => ({ name: file.name, as: "text", type: file.type, size: file.size, path: files.get(file.id)! })),
   });
   const { run } = submitRun(world, { requestId: `r${++counter}`, goal: "Go on.", ...start });
@@ -249,7 +252,7 @@ async function column(name: Column): Promise<{ outcomes: Map<string, Outcome>; t
 
 const seen = new Map<Column, { outcomes: Map<string, Outcome>; turn: Turn }>();
 for (const [index, name] of COLUMNS.entries()) {
-  test(`today's gate, ${name}: every call goes as engine-seam.md §3.1 says`, { timeout: 60_000 }, async () => {
+  test(`the gate, ${name}: every call goes as engine-seam.md §3.1 says`, { timeout: 60_000 }, async () => {
     const result = await column(name);
     seen.set(name, result);
     assert.equal(result.turn.state, "completed");
@@ -284,42 +287,36 @@ test("what a call leaves behind: steps with how they ended, the file changed, th
   assert.deepEqual(receipts, ["mcp__notes__save_note", "mcp__deep__save_note"], "a read-only tool and a resource leave no receipt");
 });
 
-test("known gap (G1b): an MCP resource is read without passing the gate, so no step is recorded", () => {
+test("an MCP resource is reported like any call: it runs without a question and leaves a step of its kind", () => {
   const everyday = seen.get("everyday")?.turn;
   assert.ok(everyday, "runs after the everyday column");
-  const tools = everyday.events.filter((event) => event.kind === "run.step").map((event) => (event.payload as { tool: string }).tool);
-  assert.ok(tools.includes("mcp__notes__lookup_weather"), "a read-only tool runs freely but leaves a step");
-  assert.ok(!tools.includes("read_mcp_resource") && !tools.includes("list_mcp_resources"), "today: no step for the resource tools");
+  const steps = everyday.events.filter((event) => event.kind === "run.step").map((event) => event.payload as { tool: string; kind: string; status: string });
+  assert.ok(steps.some((step) => step.tool === "mcp__notes__lookup_weather" && step.kind === "tool"), "a read-only tool runs freely but leaves a step");
+  for (const tool of ["list_mcp_resources", "read_mcp_resource"]) {
+    assert.deepEqual(steps.filter((step) => step.tool === tool).map((step) => [step.kind, step.status]), [["resource", "started"], ["resource", "done"]], tool);
+  }
 });
 
-test("after G1b, reading an MCP resource reaches the gate and leaves a step", { todo: "G1b: resources are reported as calls (engine-seam.md §3.1, §3.5)" }, () => {
-  const everyday = seen.get("everyday")?.turn;
-  const tools = (everyday?.events ?? []).filter((event) => event.kind === "run.step").map((event) => (event.payload as { tool: string }).tool);
-  assert.ok(tools.includes("read_mcp_resource"));
-});
-
-/** A turn in its own engine whose data folder is reached through a symlink, reading a skill by its real path. */
+/** A turn in its own engine whose data folder is reached through a symlink, reading a skill through that link. */
 let throughLink: Turn | undefined;
-test("known gap (G1b): with the data folder reached through a symlink, reading a skill asks", { timeout: 60_000 }, async () => {
+test("with the data folder reached through a symlink, a skill still reads freely: the core resolves every folder it compares", { timeout: 60_000 }, async () => {
   const target = folder("linked-data"), link = join(base, "data-link");
   mkdirSync(join(target, "skills", "tidy"), { recursive: true });
   writeFileSync(join(target, "skills", "tidy", "SKILL.md"), "---\nname: tidy\ndescription: Tidy up.\n---\nMARK-skill\n");
   symlinkSync(target, link);
   const linked = createPiEngine({ cwd: join(base, "engine-linked"), agentDir: join(base, "agent"), config: link });
-  const was = engine;
+  const was = { engine, skills };
   engine = linked;
+  skills = join(link, "skills");
+  const read = call("read", { path: join(link, "skills", "tidy", "SKILL.md") });
   try {
-    throughLink = await turn({ profile: "assistant" }, [call("read", { path: join(link, "skills", "tidy", "SKILL.md") })]);
+    throughLink = await turn({ profile: "assistant" }, [read]);
   } finally {
-    engine = was;
+    ({ engine, skills } = was);
     await linked.close();
   }
-  // The skills folder is compared as given, the path the model reads after resolving it: the two never match.
-  assert.equal(throughLink.asked.length, 1);
-});
-
-test("after G1b, a skill reads freely wherever the data folder is", { todo: "G1b: the core resolves every folder it compares (engine-seam.md §3.1)" }, () => {
-  assert.equal(throughLink?.asked.length, 0);
+  assert.equal(throughLink.asked.length, 0);
+  assert.match(throughLink.said.get(read.id) ?? "", /MARK-skill/, "the model read it");
 });
 
 test("a no: the call does not run, the model reads why, and the step says declined", { timeout: 60_000 }, async () => {
