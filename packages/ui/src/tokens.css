@@ -129,6 +129,7 @@
 /* Status hues use the same four roles. */
 [data-k="warm"]   { --k: 70;  --k-sl: .68; --k-sd: .75; }   /* needs you: gold-amber, kept apart from the orange area */
 [data-k="now"]    { --k: 25;  --k-sl: .60; --k-sd: .66; --k-c: .19; }   /* now / danger */
+[data-k="ok"]     { --k: 155; --k-sl: .58; --k-sd: .72; --k-c: .12; }   /* done: the green of --ok, e.g. a reply not read yet */
 
 [data-k] {
   --k-solid: oklch(var(--k-sl, .6) var(--k-c, .15) var(--k, 228));

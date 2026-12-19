@@ -8,6 +8,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { appendEvent, type CoreEvent } from "./events.ts";
 import { iso, newId } from "./ids.ts";
 import { findProject, getProject, ProjectError, SESSION_MODES, type SessionMode } from "./projects.ts";
+import type { RunState } from "./runs.ts";
 import type { World } from "./world.ts";
 
 export interface Conversation {
@@ -29,6 +30,8 @@ export interface Conversation {
   attention: number;
   /** Latest ordinary reply the user has yet to see, shared across devices. */
   unreadReplyId: string | null;
+  /** Where the newest turn stands (a version set aside left out), for the status dot; null before the first. */
+  lastState: RunState | null;
   /** An automation's transcript before the user has spoken in it: kept out of the conversation list and search. */
   automationOnly: boolean;
   /** The newest request in it, for a list preview. */
@@ -103,6 +106,7 @@ const SELECT = `SELECT c.*,
   (SELECT count(*) FROM core_runs r WHERE r.conversation_id = c.id AND r.state IN ('queued', 'running', 'cancelling')) AS busy,
   (SELECT count(*) FROM core_runs r WHERE r.conversation_id = c.id AND r.set_aside = 0 AND r.state IN ('waiting_input', 'waiting_permission', 'interrupted')) AS attention,
   (SELECT r.goal FROM core_runs r WHERE r.conversation_id = c.id AND r.set_aside = 0 ORDER BY r.created_at DESC, r.rowid DESC LIMIT 1) AS last_goal,
+  (SELECT r.state FROM core_runs r WHERE r.conversation_id = c.id AND r.set_aside = 0 ORDER BY r.created_at DESC, r.rowid DESC LIMIT 1) AS last_state,
   (SELECT r.goal FROM core_runs r WHERE r.conversation_id = c.id AND r.automation_id IS NULL ORDER BY r.created_at, r.rowid LIMIT 1) AS first_goal
   FROM core_conversations c`;
 
@@ -114,6 +118,7 @@ function toConversation(row: Record<string, unknown>): Conversation {
     speed: (row.speed as Speed | null) ?? null,
     busy: row.busy as number, attention: row.attention as number,
     unreadReplyId: (row.unread_reply_id as string | null) ?? null,
+    lastState: (row.last_state as RunState | null) ?? null,
     automationOnly: row.automation_only === 1,
     lastGoal: row.last_goal ? String(row.last_goal).slice(0, 120) : null,
     firstGoal: row.first_goal ? String(row.first_goal).slice(0, 120) : null,
