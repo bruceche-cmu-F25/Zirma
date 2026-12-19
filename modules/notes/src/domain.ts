@@ -14,6 +14,7 @@ import { addReject, addSkip, keptRow, noteKept, removeReject, removeSkip } from 
 import { addedLines } from "./kept-format.ts";
 import { markAgain, marksOf, pruneMarks, zirmaWrote, type WrittenFrom } from "./marks.ts";
 import { mediaKind, videoOf } from "./media.ts";
+import { refsOf, writeRefs } from "./refs.ts";
 
 export const MIGRATIONS: Migration[] = [{
   id: "note:1",
@@ -129,6 +130,7 @@ export function setLibrary(world: World, root: string): LibraryRow {
     db.prepare("INSERT INTO note_library (one, root, library) VALUES (1, ?, ?) ON CONFLICT(one) DO UPDATE SET root = excluded.root, library = excluded.library, error = NULL, scanned_at = NULL, links_pending = 0").run(path, library);
     db.prepare("DELETE FROM note_pages").run();
     db.prepare("DELETE FROM note_links").run();
+    db.prepare("DELETE FROM note_refs").run();
     db.prepare("DELETE FROM note_text").run();
     db.prepare("DELETE FROM note_order").run();
     recordDomainEvent(world, { kind: "note.library_set", subject: "note:library", payload: { library } });
@@ -147,7 +149,8 @@ export function setLibraryError(world: World, error: string | null): void {
 
 /* ── The index ── */
 
-interface Indexed { icon: string | null; first: string; body: string; links: Array<{ target: string; embed: boolean }>; materials: Material[] }
+/** `refs`: the web addresses and conversations the page uses (refs.ts). */
+interface Indexed { icon: string | null; first: string; body: string; links: Array<{ target: string; embed: boolean }>; materials: Material[]; refs: string[] }
 
 /** The kinds, in the order they are said. */
 const MATERIALS: readonly Material[] = ["pdf", "video", "audio", "image"];
@@ -183,6 +186,7 @@ function readIndexed(text: string): Indexed {
   return {
     icon: page.front?.props.icon || null, first: (words[0] ?? "").replace(/\s+/g, " ").slice(0, 200), body: words.join("\n"), links,
     materials: MATERIALS.filter((kind) => found.has(kind)),
+    refs: refsOf(page.blocks.flatMap(({ block }) => ("content" in block ? block.content : []))),
   };
 }
 
@@ -217,6 +221,7 @@ function writeIndexed(world: World, file: PageFile, text: string | null): boolea
     db.prepare("UPDATE note_pages SET text_rowid = NULL WHERE id = ?").run(file.id);
   }
 
+  writeRefs(world, file.id, found?.refs ?? []);
   const old = db.prepare("SELECT target, embed FROM note_links WHERE page = ? ORDER BY rowid").all(file.id);
   const links = found?.links ?? [];
   if (old.length === links.length && links.every((link, i) => link.target === old[i].target && Number(link.embed) === old[i].embed)) return false;
@@ -232,6 +237,7 @@ function dropIndexed(world: World, id: string): void {
   world.db.prepare("DELETE FROM note_order WHERE id = ?").run(id);
   world.db.prepare("DELETE FROM note_added WHERE id = ?").run(id);
   world.db.prepare("DELETE FROM note_links WHERE page = ?").run(id);
+  world.db.prepare("DELETE FROM note_refs WHERE page = ?").run(id);
   pruneMarks(world, id, null);
   if (row?.text_rowid != null) world.db.prepare("DELETE FROM note_text WHERE rowid = ?").run(row.text_rowid);
 }

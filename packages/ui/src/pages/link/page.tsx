@@ -15,6 +15,6 @@ export const linkPages = [
       const unread = clips.filter((clip) => clip.state === "unread").length;
       return unread ? t("head.links.unread", { n: unread }) : t("head.links.clear");
     },
-    render: ({ snapshot, fresh, areas, item, onItem, side }) => <Links snapshot={snapshot} fresh={fresh} areas={areas} focus={item} onFocused={onItem} side={side} />,
+    render: ({ snapshot, fresh, areas, item, onItem, side, go }) => <Links snapshot={snapshot} fresh={fresh} areas={areas} focus={item} onFocused={onItem} side={side} onOpenPage={(id) => go("note.list", id)} />,
   }),
 ];

@@ -38,6 +38,7 @@ import { CARD_MIGRATIONS, cardFile, lookUpCard, type ReadCard } from "./cards.ts
 import { PLAYER_HOSTS, videoOf } from "./media.ts";
 import { appendToPage, putIntoPage, type PutAnswer } from "./put.ts";
 import { OFFER_MAX, offerToPage, type OfferAnswer } from "./offer.ts";
+import { REFS_MIGRATIONS, usedIn } from "./refs.ts";
 
 export * from "./types.ts";
 export { createPage, indexLibrary, indexOne, listHistory, listPages, recordEdit, savePage, taskChanges, type SaveAnswer, type UndoAnswer } from "./domain.ts";
@@ -437,7 +438,7 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & NotesPag
   const module = defineModule({
     id: "note",
     title: "Notes",
-    migrations: [...MIGRATIONS, ...LAYER_MIGRATIONS, ...ORDER_MIGRATIONS, ...TIDY_MIGRATIONS, ...MATERIAL_MIGRATIONS, ...BATCH_MIGRATIONS, ...CONNECT_MIGRATIONS, ...INDEX_MIGRATIONS, ...CREATED_MIGRATIONS, ...MARK_MIGRATIONS, ...CONNECT_INTO_MIGRATIONS, ...STARTERS_MIGRATIONS, ...CARD_MIGRATIONS, ...MATERIALS_MIGRATIONS],
+    migrations: [...MIGRATIONS, ...LAYER_MIGRATIONS, ...ORDER_MIGRATIONS, ...TIDY_MIGRATIONS, ...MATERIAL_MIGRATIONS, ...BATCH_MIGRATIONS, ...CONNECT_MIGRATIONS, ...INDEX_MIGRATIONS, ...CREATED_MIGRATIONS, ...MARK_MIGRATIONS, ...CONNECT_INTO_MIGRATIONS, ...STARTERS_MIGRATIONS, ...CARD_MIGRATIONS, ...MATERIALS_MIGRATIONS, ...REFS_MIGRATIONS],
     views: [{ id: "list", title: "Notes" }],
     ops: [
       defineOp({
@@ -736,6 +737,13 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & NotesPag
             };
           } catch (error) { return refused(error); }
         },
+      }),
+      defineQuery({
+        // The pages each address is used in: a web address, or a conversation's (zirma://chat/<id>), for the line
+        // 「用在：…」 on the Links and Chats pages (notes-links-chats.md §6). By the address as it was asked.
+        name: "note.used",
+        input: Type.Object({ addresses: Type.Array(Type.String({ minLength: 1, maxLength: 2000 }), { minItems: 1, maxItems: 200 }) }),
+        run: (world, input) => { ready(world); return usedIn(world, input.addresses); },
       }),
       defineQuery({
         name: "note.search",

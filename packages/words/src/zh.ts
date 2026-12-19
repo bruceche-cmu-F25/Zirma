@@ -1795,6 +1795,8 @@ export const zh = {
   "keep.done": "收进链接了",
   "keep.already": "链接里已经有了",
   "keep.undone": "从链接里拿掉了",
+  "used.in": "用在",
+  "used.open": "打开《{title}》",
   "notes.offer.title": "Zirma 找来的",
   "notes.offer.links": "链接",
   "notes.offer.chats": "对话",
