@@ -6,7 +6,7 @@ import { setBlockType, toggleMark } from "prosemirror-commands";
 import type { Node as PmNode, NodeType } from "prosemirror-model";
 import { NodeSelection, TextSelection, type Command, type EditorState } from "prosemirror-state";
 import type { EditorView, NodeView } from "prosemirror-view";
-import { schema } from "./schema.ts";
+import { COLOR_HUE, schema } from "./schema.ts";
 import { t, type Key } from "../../i18n/index.ts";
 import { MOD } from "../../shell/Nav.tsx";
 import { Icon, type IconName } from "../../shell/icons.tsx";
@@ -15,6 +15,7 @@ import { linkChoices, linkQuery, linkTarget, type LinkPage } from "./linkMenu.ts
 import { PageGlyph } from "./pageIcons.tsx";
 import { addressAs } from "./materials.ts";
 import { videoOf } from "@zirma/module-notes/media";
+import { TEXT_COLORS, type TextColor } from "@zirma/module-notes/markdown";
 
 /* ── Tables ── */
 
@@ -355,6 +356,9 @@ interface Place { left: number; top: number }
 
 /** The `/` menu, the bar over selected words, the table's bar and the block handle, drawn over the editor where they
  * belong. `tick` changes with every change to the editor, so positions are worked out again. */
+/** The height the row of colours needs above the bar: its own and the gap. */
+const PALETTE_ROOM = 44;
+
 export function Overlays({ view, host, tick, slash, context, address }: {
   view: EditorView | null; host: HTMLElement | null; tick: number;
   slash: { at: MenuAt; index: number; setIndex(n: number): void; close(): void } | null;
@@ -368,6 +372,8 @@ export function Overlays({ view, host, tick, slash, context, address }: {
   /** The words a link is being written for (the editor may lose its selection while the field has the keys). */
   const linkRange = useRef<{ from: number; to: number } | null>(null);
   const bar = useRef<HTMLDivElement>(null);
+  /** The words the colours were opened for: they show while those words stay selected. */
+  const [palette, setPalette] = useState<{ from: number; to: number } | null>(null);
   const slashMenu = useRef<HTMLDivElement>(null);
   const slashPos = slash?.at.from;
   const slashIndex = slash?.index;
@@ -429,6 +435,16 @@ export function Overlays({ view, host, tick, slash, context, address }: {
     return () => { host.removeEventListener("mousemove", move); host.removeEventListener("mouseleave", leave); };
   }, [view, host]);
 
+  useEffect(() => {
+    if (!palette) return;
+    // Like every menu (style.md §8): Escape or a press outside the bar shuts it; the words stay selected.
+    const key = (event: KeyboardEvent) => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); setPalette(null); } };
+    const press = (event: PointerEvent) => { if (!bar.current?.contains(event.target as Node)) setPalette(null); };
+    window.addEventListener("keydown", key, true);
+    document.addEventListener("pointerdown", press, true);
+    return () => { window.removeEventListener("keydown", key, true); document.removeEventListener("pointerdown", press, true); };
+  }, [palette]);
+
   if (!view || !host) return null;
   const origin = host.getBoundingClientRect();
   const place = (pos: number, below = true): Place => {
@@ -459,7 +475,21 @@ export function Overlays({ view, host, tick, slash, context, address }: {
   };
   void tick;
 
-  const mark = (name: "strong" | "em" | "strike" | "code") => { toggleMark(schema.marks[name])(view.state, view.dispatch); view.focus(); };
+  const mark = (name: "strong" | "em" | "strike" | "code" | "highlight") => { toggleMark(schema.marks[name])(view.state, view.dispatch); view.focus(); };
+  /** The selected words' one colour; none when they have none or several. */
+  const colors = new Set<TextColor | null>();
+  state.doc.nodesBetween(sel.from, sel.to, (node) => { if (node.isText) colors.add((schema.marks.color.isInSet(node.marks)?.attrs.color as TextColor | undefined) ?? null); });
+  const color = colors.size === 1 ? [...colors][0] : null;
+  const paletteOpen = !!palette && palette.from === sel.from && palette.to === sel.to;
+  /** Colours the selected words; their own colour again takes it off (notes-links-chats.md §3). */
+  const paint = (next: TextColor | null) => {
+    const { from, to } = view.state.selection;
+    let tr = view.state.tr.removeMark(from, to, schema.marks.color);
+    if (next && next !== color) tr = tr.addMark(from, to, schema.marks.color.create({ color: next }));
+    view.dispatch(tr);
+    setPalette(null);
+    view.focus();
+  };
   const active = (name: string) => { const type = schema.marks[name]; let on = false; state.doc.nodesBetween(sel.from, sel.to, (node) => { if (type.isInSet(node.marks)) on = true; }); return on; };
   const applyLink = (href: string) => {
     const { from, to } = linkRange.current ?? view.state.selection;
@@ -496,15 +526,34 @@ export function Overlays({ view, host, tick, slash, context, address }: {
         const start = place(range.from, false), end = place(range.to, false);
         // Kept inside the page's column: it is wider than the words it is over when they sit near the right edge.
         const left = Math.max(0, Math.min(start.left, end.left, origin.width - (bar.current?.offsetWidth ?? 0)));
+        const top = Math.min(start.top, end.top) - 42;
+        // The colours open above the bar; near the top of the column, where the bar has no room above it, under the
+        // selected words instead, so the top bar does not cover them.
+        const visibleTop = host.closest(".nt-scroll")?.getBoundingClientRect().top ?? 0;
+        const below = origin.top + top - PALETTE_ROOM < visibleTop;
+        const under = Math.max(place(range.from).top, place(range.to).top) - top + 6;
         return (
-          <div ref={bar} className="nt-bar" role="toolbar" aria-label={t("notes.bar.title")} style={{ left, top: Math.min(start.top, end.top) - 42 }} onMouseDown={(event) => { if ((event.target as HTMLElement).tagName !== "INPUT") event.preventDefault(); }}>
+          <div ref={bar} className="nt-bar" role="toolbar" aria-label={t("notes.bar.title")} style={{ left, top }} onMouseDown={(event) => { if ((event.target as HTMLElement).tagName !== "INPUT") event.preventDefault(); }}>
             {link === null ? (
               <>
+                {paletteOpen && (
+                  <div className="nt-palette" role="group" aria-label={t("notes.bar.color")} data-below={below || undefined} style={below ? { top: under } : undefined}>
+                    <button type="button" data-color="" aria-pressed={!color} onClick={() => paint(null)} title={t("notes.color.default")} aria-label={t("notes.color.default")} />
+                    {TEXT_COLORS.map((one) => (
+                      <button key={one} type="button" data-color={one} data-k={COLOR_HUE[one]} aria-pressed={color === one} onClick={() => paint(one)} title={t(`notes.color.${one}`)} aria-label={t(`notes.color.${one}`)} />
+                    ))}
+                    <span className="nt-bar-sep" aria-hidden="true" />
+                    <button type="button" className="nt-palette-hl" aria-pressed={active("highlight")} onClick={() => { mark("highlight"); setPalette(null); }} title={`${t("notes.bar.highlight")} (${MOD}⇧H)`}><mark>{t("notes.bar.highlight")}</mark></button>
+                  </div>
+                )}
+                <button type="button" className="nt-bar-color" aria-expanded={paletteOpen} aria-haspopup="true" onClick={() => setPalette(paletteOpen ? null : { from: sel.from, to: sel.to })} title={t("notes.bar.color")} aria-label={t("notes.bar.color")}>
+                  <span className="nt-aa" data-color={color ?? undefined} data-k={color ? COLOR_HUE[color] : undefined}>A</span>
+                </button>
                 <button type="button" aria-pressed={active("strong")} onClick={() => mark("strong")} title={t("notes.help.bold")}><b>B</b></button>
                 <button type="button" aria-pressed={active("em")} onClick={() => mark("em")} title={t("notes.help.italic")}><i>I</i></button>
                 <button type="button" aria-pressed={active("strike")} onClick={() => mark("strike")} title={t("notes.help.strike")}><s>S</s></button>
                 <button type="button" aria-pressed={active("code")} onClick={() => mark("code")} title={t("notes.help.inlineCode")}><code>{"</>"}</code></button>
-                <button type="button" aria-pressed={active("link")} onClick={() => { linkRange.current = { from: sel.from, to: sel.to }; setLink(""); }} title={t("notes.bar.link")}>{t("notes.bar.link")}</button>
+                <button type="button" className="nt-bar-link" aria-pressed={active("link")} onClick={() => { linkRange.current = { from: sel.from, to: sel.to }; setLink(""); }} title={t("notes.bar.link")} aria-label={t("notes.bar.link")}><Icon name="link" /><span>{t("notes.bar.link")}</span></button>
                 <span className="nt-bar-sep" aria-hidden="true" />
                 <button type="button" className="nt-bar-z" data-ask="explain" onClick={() => context.ask("explain")} title={t("notes.bar.explain")} aria-label={t("notes.bar.explain")}><Icon name="explain" /><span>{t("notes.bar.explain")}</span></button>
                 <button type="button" className="nt-bar-z" data-ask="translate" onClick={() => context.ask("translate")} title={t("notes.bar.translate")} aria-label={t("notes.bar.translate")}><Icon name="translate" /><span>{t("notes.bar.translate")}</span></button>

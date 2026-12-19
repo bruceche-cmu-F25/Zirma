@@ -3,8 +3,11 @@
  * nested list, so each item is written back on its own. What the editor cannot draw is a `raw` block, edited as its
  * source; links to pages and pieces kept as written are single inline nodes. Nothing here knows about saving. */
 import { Schema, Slice, type Mark as PmMark, type Node as PmNode } from "prosemirror-model";
-import { normalizeInline, readBlocks, type Block, type EditBlock, type Inline, type Mark } from "@zirma/module-notes/markdown";
+import { isTextColor, normalizeInline, readBlocks, type Block, type EditBlock, type Inline, type Mark, type TextColor } from "@zirma/module-notes/markdown";
 import { ownPicture } from "./ownPicture.ts";
+
+/** Each colour drawn as one of the app's own hues (tokens.css `data-k`, its `--k-text`), so dark mode follows. */
+export const COLOR_HUE: Record<TextColor, string> = { gray: "gray", red: "now", orange: "orange", green: "green", blue: "blue", purple: "violet" };
 
 export const schema = new Schema({
   nodes: {
@@ -76,6 +79,14 @@ export const schema = new Schema({
     },
   },
   marks: {
+    // Our own colours and highlight only (notes-links-chats.md §3): copied within Zirma they stay; words pasted from
+    // elsewhere come without theirs, which are of every kind.
+    color: {
+      attrs: { color: {} },
+      parseDOM: [{ tag: "span.nt-c[data-color]", getAttrs: (dom) => { const color = (dom as HTMLElement).dataset.color ?? ""; return isTextColor(color) ? { color } : false; } }],
+      toDOM: (mark) => ["span", { class: "nt-c", "data-color": mark.attrs.color, "data-k": COLOR_HUE[mark.attrs.color as TextColor] }, 0],
+    },
+    highlight: { parseDOM: [{ tag: "mark.nt-hl" }], toDOM: () => ["mark", { class: "nt-hl" }, 0] },
     strong: { parseDOM: [{ tag: "strong" }, { tag: "b" }], toDOM: () => ["strong", 0] },
     em: { parseDOM: [{ tag: "em" }, { tag: "i" }], toDOM: () => ["em", 0] },
     strike: { parseDOM: [{ tag: "s" }, { tag: "del" }], toDOM: () => ["s", 0] },
@@ -89,7 +100,7 @@ export const schema = new Schema({
   },
 });
 
-const MARK_ORDER: readonly Mark[] = ["strong", "em", "strike", "code"];
+const MARK_ORDER: readonly Mark[] = ["strong", "em", "strike", "code", "highlight"];
 
 function inlineToPm(content: readonly Inline[]): PmNode[] {
   return content.flatMap((run): PmNode[] => {
@@ -97,6 +108,7 @@ function inlineToPm(content: readonly Inline[]): PmNode[] {
     if (run.t === "atom") return [schema.nodes.atom.create({ raw: run.raw })];
     if (!run.text) return [];
     const marks: PmMark[] = (run.marks ?? []).map((name) => schema.marks[name].create());
+    if (run.color) marks.push(schema.marks.color.create({ color: run.color }));
     if (run.href !== undefined) marks.push(schema.marks.link.create({ href: run.href }));
     return [schema.text(run.text, marks)];
   });
@@ -134,7 +146,8 @@ function pmToInline(node: PmNode): Inline[] {
     else if (child.isText) {
       const marks = MARK_ORDER.filter((name) => child.marks.some((mark) => mark.type.name === name));
       const link = child.marks.find((mark) => mark.type === schema.marks.link);
-      out.push({ t: "text", text: child.text!, ...(marks.length ? { marks } : {}), ...(link ? { href: link.attrs.href as string } : {}) });
+      const color = child.marks.find((mark) => mark.type === schema.marks.color)?.attrs.color as TextColor | undefined;
+      out.push({ t: "text", text: child.text!, ...(marks.length ? { marks } : {}), ...(color ? { color } : {}), ...(link ? { href: link.attrs.href as string } : {}) });
     }
   });
   return normalizeInline(out);

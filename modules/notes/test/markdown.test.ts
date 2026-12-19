@@ -3,7 +3,7 @@
  * shows it; what the editor cannot draw is never rewritten. Every sample is a made-up note. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { assignSources, blanksBefore, findTask, taskRef, wordsKey, comparable, compose, fitDepths, parsePage, readBlocks, readableBlock, setProperty, writeBlocks, type Block, type EditBlock, type Inline } from "../src/markdown/index.ts";
+import { assignSources, blanksBefore, blockMarkdown, findTask, sameBlock, taskRef, wordsKey, comparable, compose, fitDepths, parsePage, readBlocks, readableBlock, setProperty, writeBlocks, type Block, type EditBlock, type Inline } from "../src/markdown/index.ts";
 
 test("picture sizes stay in Markdown and out of the displayed words", () => {
   const text = "![[photo.png|240]] ![[chart.png|Chart|180x120]] [[2026|2026]]";
@@ -423,4 +423,66 @@ test("a one-paragraph callout is a block: type, title and words; longer callouts
   const bare = writeBlocks([{ kind: "callout", type: "warning", fold: "", title: "", content: [] }]);
   assert.equal(bare, "> [!warning]\n");
   assertReadsBack(bare, [{ kind: "callout", type: "warning", fold: "", title: "", content: [] }], "a callout with nothing but its type");
+});
+
+test("colours and a highlight (notes-links-chats.md §3): read from `<span style=\"color:…\">` and `==…==`, written back the same", () => {
+  const text = "定义是 <span style=\"color:red\">**这个**词</span>，==要紧的 *一句*== 留着。";
+  const [block] = readBlocks(text);
+  assert.ok(block.kind === "paragraph");
+  assert.deepEqual(block.content, [
+    { t: "text", text: "定义是 " },
+    { t: "text", text: "这个", marks: ["strong"], color: "red" },
+    { t: "text", text: "词", color: "red" },
+    { t: "text", text: "，" },
+    { t: "text", text: "要紧的 ", marks: ["highlight"] },
+    { t: "text", text: "一句", marks: ["em", "highlight"] },
+    { t: "text", text: " 留着。" },
+  ]);
+  // Search and the index see the words alone.
+  assert.equal(readableBlock(block), "定义是 这个词，要紧的 一句 留着。");
+  assert.equal(blockMarkdown(block), text);
+  // A colour is part of the block: words coloured differently are a changed block, written again.
+  assert.ok(!sameBlock(block, { ...block, content: block.content.map((run) => (run.t === "text" && run.color ? { ...run, color: "blue" as const } : run)) }));
+  // Next to CJK punctuation, at a line's start, in a link and in a to-do.
+  for (const one of ["字==。==字", "==开头==的一行", "[<span style=\"color:blue\">蓝的链接</span>](https://example.com)", "- [ ] ==明天== <span style=\"color:purple\">紫</span>"]) {
+    const read = readBlocks(one);
+    assert.equal(blockMarkdown(read[0]), one, one);
+    assert.ok(JSON.stringify(read).includes("highlight") || JSON.stringify(read).includes("color"), one);
+  }
+});
+
+test("only our own two forms are colours: other HTML, other colour names and `a == b` stay as written", () => {
+  for (const kept of ["<span style=\"color:pink\">粉</span>", "<span style=\"color: red\">有空格</span>", "<font color=\"red\">旧写法</font>"]) {
+    const [block] = readBlocks(kept);
+    assert.ok(block.kind === "paragraph" && !JSON.stringify(block).includes("\"color\":"), kept);
+    assert.ok(block.content.some((run) => run.t === "atom"), kept);
+  }
+  for (const words of ["a == b == c", "x==y", "`==code==`"]) assert.ok(!JSON.stringify(readBlocks(words)).includes("highlight"), words);
+  // Equals signs of the words are escaped only where they could open or close a highlight.
+  const written = (content: Inline[]) => blockMarkdown({ kind: "paragraph", content });
+  assert.equal(written([{ t: "text", text: "a == b" }]), "a == b");
+  for (const content of [
+    [{ t: "text", text: "x==y" }],
+    [{ t: "text", text: "a=" }, { t: "text", text: "b", marks: ["highlight"] }],
+    [{ t: "text", text: "=b=", marks: ["highlight"] }],
+    [{ t: "text", text: "===" }],
+    [{ t: "text", text: "a", marks: ["strong", "highlight"], color: "green" }, { t: "text", text: "b", marks: ["strong"], color: "green" }, { t: "text", text: "c", color: "green" }],
+  ] as Inline[][]) {
+    const block: Block = { kind: "paragraph", content };
+    assert.deepEqual(readBlocks(blockMarkdown(block)), [block], JSON.stringify(content));
+  }
+  // Code has no colour: the file could not say it.
+  const code: Block = { kind: "paragraph", content: [{ t: "text", text: "x", marks: ["code"], color: "red" }] };
+  assert.equal(blockMarkdown(code), "`x`");
+});
+
+test("a coloured word changed in the editor is saved: the rest of the page is copied, the block reads back with its colour", () => {
+  const text = "# 标题\n\n第一段。\n\n第二段 <span style=\"color:orange\">橙色</span>。\n";
+  const page = parsePage(text);
+  const blocks = page.blocks.map((source, i) => ({ ...source.block, from: i }) as EditBlock);
+  const second = blocks[2] as Extract<Block, { kind: "paragraph" }> & EditBlock;
+  blocks[2] = { ...second, content: [...second.content, { t: "text", text: "高亮", marks: ["highlight"] }] };
+  const saved = compose(page, blocks);
+  assert.ok(saved.ok);
+  assert.equal(saved.text, "# 标题\n\n第一段。\n\n第二段 <span style=\"color:orange\">橙色</span>。==高亮==\n");
 });

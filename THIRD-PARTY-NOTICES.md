@@ -7,6 +7,7 @@ says what, where, and under which licence. Where code was adapted, the file it l
 
 | In Zirma | From | Licence |
 | --- | --- | --- |
+| `modules/notes/src/markdown/highlight.ts`: reading `==words==` as a highlight (the `=` sequence, its open and close flags, pairing them in `resolveAll`) | [micromark-extension-gfm-strikethrough](https://github.com/micromark/micromark-extension-gfm-strikethrough) 2.1.0, `lib/syntax.js` | MIT, © 2020 Titus Wormer |
 | `packages/engine-pi/src/skills.ts`: switching a skill off and on by editing one frontmatter line (`setSkillDisabled`, `frontmatterBlock`) | [pi-web](https://github.com/agegr/pi-web), `lib/skill-frontmatter.ts` | MIT, © 2026 agegr |
 | `packages/engine-pi/src/title-thinking.ts`: the least thinking level a model allows, for naming a conversation (`titleThinkingLevel`) | [pi-web](https://github.com/agegr/pi-web), `lib/session-title.ts` (`resolveTitleThinkingLevel`) | MIT, © 2026 agegr |
 | `packages/engine-pi/src/usage.ts`: the request and response formats for a subscription's usage windows | [pi-web](https://github.com/agegr/pi-web), `lib/provider-usage.ts`, which follows [@narumitw/pi-usage](https://github.com/narumiruna/pi-extensions) | MIT, © 2026 agegr; MIT, © 2026 narumiruna |

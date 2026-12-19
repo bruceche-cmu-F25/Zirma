@@ -515,10 +515,51 @@ dialog.nt-pdf-full::backdrop { background: var(--wash); }
 .nt-bar .nt-bar-z { display: inline-flex; align-items: center; gap: 5px; opacity: 1; }
 .nt-bar .nt-bar-z svg { width: 15px; height: 15px; flex: none; }
 @container page (max-width: 560px) { .nt-bar .nt-bar-z span { display: none; } .nt-bar .nt-bar-z { padding: 0 7px; } }
+/* Link: its word, or on a phone's width its icon; there, every button a little narrower, so the bar with the colour
+   at its front still fits a 320 px screen. */
+.nt-bar .nt-bar-link { display: inline-flex; align-items: center; }
+.nt-bar .nt-bar-link svg { display: none; width: 15px; height: 15px; flex: none; }
+@container page (max-width: 360px) {
+  .nt-bar button, .nt-bar .nt-bar-color, .nt-bar .nt-bar-z { min-width: 26px; padding: 0 5px; }
+  .nt-bar .nt-bar-link span { display: none; }
+  .nt-bar .nt-bar-link svg { display: block; }
+  .nt-bar-sep { margin: 0 1px; }
+}
 /* The words a question is about, while it is written and answered. */
 .nt-asked { background: var(--alf-soft); box-shadow: 0 1px 0 var(--alf); border-radius: 2px; }
 .nt-bar code { font: inherit; font-family: var(--mono, ui-monospace, Menlo, monospace); background: none; padding: 0; }
 .nt-bar input { width: 220px; height: 28px; padding: 0 8px; border: 0; border-radius: 7px; background: color-mix(in oklch, var(--bg) 14%, transparent); color: var(--bg); font: inherit; font-size: .8125rem; outline: none; }
+
+/* The colours over selected words (notes-links-chats.md §3): a row above the bar. The bar is ink, so a dot is the
+   hue's solid, which stands out on it in both modes; on the page the words take the hue's text colour. */
+.nt-bar .nt-bar-color { min-width: 30px; padding: 0 7px; }
+.nt-aa { display: grid; justify-items: center; line-height: 1; font-weight: 700; }
+.nt-aa::after { content: ""; width: 12px; height: 3px; margin-top: 2px; border-radius: 2px; background: currentColor; }
+.nt-aa[data-color] { color: var(--k-solid); }
+.nt-palette { position: absolute; left: 0; bottom: calc(100% + 6px); display: flex; align-items: center; gap: 2px; width: max-content; max-width: calc(100cqw - 8px); padding: 4px; border-radius: 12px; background: var(--ink); box-shadow: var(--shadow); }
+.nt-bar .nt-palette button { flex: none; display: grid; place-items: center; width: 28px; min-width: 28px; height: 28px; padding: 0; border-radius: 50%; opacity: 1; }
+.nt-bar .nt-palette button::before { content: ""; width: 16px; height: 16px; border-radius: 50%; background: currentColor; }
+.nt-bar .nt-palette button[data-color=""] { color: var(--bg); }
+.nt-bar .nt-palette button[data-color="gray"] { color: oklch(.6 .01 var(--h, 250)); }
+.nt-bar .nt-palette button[data-k]:not([data-color="gray"]) { color: var(--k-solid); }
+.nt-bar .nt-palette button[aria-pressed="true"] { background: none; box-shadow: inset 0 0 0 2px color-mix(in oklch, var(--bg) 55%, transparent); }
+.nt-bar .nt-palette .nt-palette-hl { width: auto; padding: 0 6px; border-radius: 7px; }
+.nt-bar .nt-palette .nt-palette-hl::before { content: none; }
+.nt-bar .nt-palette .nt-palette-hl[aria-pressed="true"] { box-shadow: inset 0 0 0 2px color-mix(in oklch, var(--bg) 55%, transparent); }
+.nt-palette[data-below] { bottom: auto; }
+@container page (max-width: 360px) {
+  .nt-bar .nt-palette button { width: 24px; min-width: 24px; }
+  .nt-bar .nt-palette .nt-palette-hl { width: auto; padding: 0 3px; }
+}
+.nt-palette mark { padding: 1px 5px; border-radius: 4px; background: var(--hl); color: var(--ink); font-size: .8125rem; }
+
+/* Coloured and highlighted words on the page: a name in the file, the app's own hue here. */
+.notes, #nt-print { --hl: oklch(.93 .1 98); }
+[data-scheme="dark"] .notes { --hl: oklch(.45 .08 98); }
+.nt-c { color: var(--k-text); }
+.nt-c[data-color="gray"] { color: var(--muted); }
+.nt-c .nt-link { color: inherit; }
+.nt-hl { padding: 1px 0; border-radius: 3px; background: var(--hl); color: inherit; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 .nt-table-bar { position: absolute; z-index: 20; display: flex; flex-wrap: wrap; max-width: 100%; gap: 4px; transform: translateY(-100%); }
 .nt-table-bar button { height: 24px; padding: 0 8px; border-radius: 6px; background: var(--raise); box-shadow: 0 0 0 1px var(--line); color: var(--copy); font-size: .75rem; }
 @media (hover: hover) { .nt-table-bar button:hover { color: var(--ink); background: var(--wash); } }
@@ -646,6 +687,8 @@ dialog.nt-pdf-full::backdrop { background: var(--wash); }
   /* What only means something on screen: the buttons beside things, the dots of the drag handles. */
   #nt-print button:not(.nt-pn), #nt-print .nt-add, #nt-print .nt-image-resize, #nt-print .ProseMirror-separator, #nt-print .ProseMirror-trailingBreak { display: none !important; }
   #nt-print a { color: var(--alf); }
+  /* Paper is white in both modes: coloured words in the light mode's hues. */
+  #nt-print .nt-c:not([data-color="gray"]) { color: oklch(.45 .13 var(--k)); }
   @page { margin: 18mm 16mm; }
 }
 

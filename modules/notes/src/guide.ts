@@ -27,6 +27,7 @@ export const WRITING_GUIDE: Record<GuidePart, Record<Locale, string>> = {
   - 一个网址：写要点和几句摘录，不搬全文。
 - 标题要短，照我最上层那些页起名的样子。
 - 提到我已有的页，写成 [[双链]]；不链到还不存在的页。
+- 不上颜色、不加高亮：那是我自己的记法，我标过的照原样留着。我说了才上（比如「把定义都标红」），写成 \`<span style="color:red">…</span>\` 或 \`==…==\`，颜色只有 gray、red、orange、green、blue、purple。
 - 语言跟着材料。`,
     en: `Tidying adds structure. It is not a summary.
 
@@ -41,6 +42,7 @@ export const WRITING_GUIDE: Record<GuidePart, Record<Locale, string>> = {
   - A web address: the key points and a few quotes, not the whole text.
 - Short titles, like the names of my top pages.
 - When it mentions a page I already have, link it as [[Name]]; never link to a page that does not exist.
+- No colours, no highlights: they are my own way of marking things, and the ones I made stay as they are. Add them only when I ask ("make the definitions red"), written as \`<span style="color:red">…</span>\` or \`==…==\`; the colours are gray, red, orange, green, blue and purple.
 - Write in the language of the material.`,
   },
   explain: {

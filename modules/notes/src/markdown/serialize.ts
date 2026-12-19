@@ -1,10 +1,25 @@
 /** Writing one block that changed (docs/research/notes-editor.md 3.1). Only changed blocks come here: a block the
- * user did not touch is copied from the file. The forms are fixed (`**`, `*`, `~~`, `` ` ``, `- `), and words are
- * escaped so they read back as the same words, not as markup. */
-import type { Block, Inline, Mark } from "./model.ts";
+ * user did not touch is copied from the file. The forms are fixed (`**`, `*`, `~~`, `==`, `` ` ``,
+ * `<span style="color:red">`, `- `), and words are escaped so they read back as the same words, not as markup. */
+import type { Block, Inline, Mark, TextColor } from "./model.ts";
 
-const DELIMITER: Record<Exclude<Mark, "code">, string> = { strong: "**", em: "*", strike: "~~" };
-const STACKED: readonly Exclude<Mark, "code">[] = ["strong", "em", "strike"];
+/** What opens and closes around words: a mark's delimiter, or a colour. A colour is outermost, then the marks. */
+type Wrap = Exclude<Mark, "code"> | `color:${TextColor}`;
+
+const DELIMITER: Record<Exclude<Mark, "code">, string> = { highlight: "==", strong: "**", em: "*", strike: "~~" };
+const STACKED: readonly Exclude<Mark, "code">[] = ["highlight", "strong", "em", "strike"];
+
+/** Stands for a highlight's `==` while a stretch is written, so an `=` of the words beside it can be escaped. */
+const EQ = "\u0000==\u0000";
+
+const opener = (wrap: Wrap) => (wrap.startsWith("color:") ? `<span style="color:${wrap.slice(6)}">` : wrap === "highlight" ? EQ : DELIMITER[wrap as Exclude<Mark, "code">]);
+const closer = (wrap: Wrap) => (wrap.startsWith("color:") ? "</span>" : wrap === "highlight" ? EQ : DELIMITER[wrap as Exclude<Mark, "code">]);
+
+function wrapsOf(run: Inline | undefined): Wrap[] {
+  if (run?.t !== "text") return [];
+  const marks = run.marks ?? [];
+  return [...(run.color && !marks.includes("code") ? [`color:${run.color}` as const] : []), ...STACKED.filter((mark) => marks.includes(mark))];
+}
 
 /** Words as Markdown that reads back as these words. */
 export function escapeWords(text: string): string {
@@ -12,7 +27,9 @@ export function escapeWords(text: string): string {
     .replace(/[\\`*~$[\]]/g, "\\$&")
     .replace(/<(?=[A-Za-z/!?])/g, "\\<")
     .replace(/&(?=#?\w+;)/g, "\\&")
-    .replace(/%%/g, "%\\%");
+    .replace(/%%/g, "%\\%")
+    // Two equals signs together open or close a highlight, unless white space is on both sides of them (`a == b`).
+    .replace(/(?<!=)==(?!=)/g, (pair, at: number, all: string) => (/\s/.test(all[at - 1] ?? "") && /\s/.test(all[at + 2] ?? "") ? pair : "\\=\\="));
   // `_` only where it could open or close emphasis: inside a word it is a plain character.
   out = out.replace(/_/g, (match, at: number, all: string) => (/[\p{L}\p{N}]/u.test(all[at - 1] ?? "") && /[\p{L}\p{N}]/u.test(all[at + 1] ?? "") ? "_" : "\\_"));
   return out;
@@ -21,7 +38,9 @@ export function escapeWords(text: string): string {
 /** What would start a block if it began a line: a heading, a quote, a list item, a setext underline. */
 function escapeLineStart(line: string): string {
   return line
-    .replace(/^([ \t]*)([#>+\-=])(?=[ \t]|$|[#=-])/, "$1\\$2")
+    .replace(/^([ \t]*)([#>+-])(?=[ \t]|$|[#=-])/, "$1\\$2")
+    // A line of only `=` under words makes them a heading; `==words==` at a line's start is a highlight.
+    .replace(/^([ \t]*)(=+[ \t]*)$/, "$1\\$2")
     .replace(/^([ \t]*\d{1,9})([.)])(?=[ \t]|$)/, "$1\\$2");
 }
 
@@ -36,16 +55,16 @@ function linkTarget(url: string): string {
   return /[\s()<>]/.test(url) ? `<${url.replace(/[<>]/g, (c) => encodeURIComponent(c))}>` : url;
 }
 
-/** One stretch of runs with no link change inside: marks opened and closed around the words, white space kept
- * outside the delimiters so they still open and close. */
+/** One stretch of runs with no link change inside: marks and colours opened and closed around the words, white space
+ * kept outside the delimiters so they still open and close. */
 function marked(runs: readonly Inline[]): string {
   let out = "";
-  const open: Exclude<Mark, "code">[] = [];
-  const close = (keep: readonly Mark[]) => {
-    // Closing a mark closes everything opened after it; those that should stay open are opened again.
-    const at = open.findIndex((mark) => !keep.includes(mark));
+  const open: Wrap[] = [];
+  const close = (keep: readonly Wrap[]) => {
+    // Closing one closes everything opened after it; those that should stay open are opened again.
+    const at = open.findIndex((wrap) => !keep.includes(wrap));
     if (at === -1) return;
-    for (const mark of open.splice(at).reverse()) out += DELIMITER[mark];
+    for (const wrap of open.splice(at).reverse()) out += closer(wrap);
   };
   runs.forEach((run, i) => {
     if (run.t !== "text") {
@@ -54,23 +73,24 @@ function marked(runs: readonly Inline[]): string {
       return;
     }
     const marks = run.marks ?? [];
-    close(marks);
-    const opening = STACKED.filter((mark) => marks.includes(mark) && !open.includes(mark));
-    const next = runs[i + 1];
-    const nextMarks = next?.t === "text" ? next.marks ?? [] : [];
-    const closing = open.length + opening.length > 0 && [...open, ...opening].some((mark) => !nextMarks.includes(mark));
+    const wraps = wrapsOf(run);
+    close(wraps);
+    const opening = wraps.filter((wrap) => !open.includes(wrap));
+    const nextWraps = wrapsOf(runs[i + 1]);
+    const closing = open.length + opening.length > 0 && [...open, ...opening].some((wrap) => !nextWraps.includes(wrap));
     let words = run.text;
     let lead = "", tail = "";
     if (opening.length) { lead = /^\s*/.exec(words)![0]; words = words.slice(lead.length); }
     if (closing) { tail = /\s*$/.exec(words)![0]; words = words.slice(0, words.length - tail.length); }
     out += lead;
-    for (const mark of opening) { out += DELIMITER[mark]; open.push(mark); }
+    for (const wrap of opening) { out += opener(wrap); open.push(wrap); }
     out += marks.includes("code") ? codeSpan(words) : escapeWords(words);
-    if (closing) close(nextMarks);
+    if (closing) close(nextWraps);
     out += tail;
   });
   close([]);
-  return out;
+  // An `=` of the words right beside a highlight's `==` would make it three.
+  return out.replace(/(?<!\\)=(?=\u0000==\u0000)/g, "\\=").replace(/(\u0000==\u0000)=/g, "$1\\=").replaceAll(EQ, "==");
 }
 
 /** Inline runs as Markdown, on one logical line (line breaks inside are kept as they are). */
