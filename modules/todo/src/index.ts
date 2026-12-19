@@ -147,7 +147,11 @@ export const todoModule = defineModule({
         // A to-do from one of the user's notes, put on the list from the note (never twice).
         source: Type.Optional(Type.Object({ kind: Type.Literal("note"), ref: Type.String({ minLength: 1, maxLength: 1200 }), label: Type.String({ maxLength: 300 }) }, { additionalProperties: false })),
       }),
-      run: (world, { source, ...input }) => (source ? addFromNote(world, { title: input.title, source }).todo : addTodo(world, input).todo),
+      // With its revision, as a snapshot gives it: whoever put it down can change it later only if it is still this.
+      run: (world, { source, ...input }) => {
+        const todo = source ? addFromNote(world, { title: input.title, source }).todo : addTodo(world, input).todo;
+        return { ...todo, revision: todoRevision(todo) };
+      },
     }),
     defineOp({
       name: "todo.update",
@@ -308,7 +312,10 @@ export const todoModule = defineModule({
       parameters: Type.Object({ id: Type.String({ description: "The id the message names (todo:<id>, without the prefix)" }) }),
       describe: (world, params) => named(world, { id: params.id.replace(/^todo:/, "") }),
       execute(world, params) {
-        const result = takeBackTodo(world, params.id.replace(/^todo:/, ""));
+        const id = params.id.replace(/^todo:/, "");
+        // Which todo may go without asking is not the model's to say: only the one this run's message was put down as.
+        if (id !== landedTodo(world)) return `"${named(world, { id })}" is not the todo this message was put down as, so it cannot be taken back. Deleting a todo needs the user's yes (todo_delete).`;
+        const result = takeBackTodo(world, id);
         // Taking it back is not what was asked: the words still are.
         return failed(result) ? result.error : `Taken back "${result.title}": it is no longer on the list. Nothing the words ask has been done yet: do it now (something reported done: find its todo with todo_list and finish it with todo_complete; a change: make it; a question: answer).`;
       },
