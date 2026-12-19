@@ -1,6 +1,6 @@
 # 引擎接缝：把关、记录和失败都回到 Zirma 这边
 
-> 状态：v0.3（2026-12-19），**已批准**（2026-12-19，「批准」），没有代码。从第 8 节的 G1a 开始。第 10 节三条都已定（2026-12-19，「都按建议」；第 1 条按实际影响重新列出后，你说「仍然不显示」）。
+> 状态：v0.3（2026-12-19），**已批准**（2026-12-19，「批准」）。G1a、G1b 已合并，G2 已写好，进度见第 8 节。第 10 节三条都已定（2026-12-19，「都按建议」；第 1 条按实际影响重新列出后，你说「仍然不显示」）。
 > v0.3 改了什么（对照代码复核 v0.2 后）：把关的保证收窄到"受信任的适配器"，加了适配器准入测试，Pi 的三个 MCP 资源工具不再算"只是转交"（§3.1、§6）；运行读了什么改为模块交出结构化来源，不存工具返回的原文（§3.2）；MCP 只读放行写明信任前提，设置页和执行共用一个判断（§3.1）；补上一次调用的生命周期（§3.1.1）；`process_start`、`created` 字段、旧测试的迁移、旧早报的真实损失和 G3 的说法改成和代码一致（§1、§4、§7、§8、§10）。
 > 起因：2026-12-18 的架构评审。`ARCHITECTURE.md` §5.2 说"权限检查在领域操作里，不在引擎里，所以换任何引擎，世界都能自己把关"；核对代码发现，这句话只对 Zirma 自己的工具成立。引擎自带的工具（读文件、改文件、跑命令、MCP）放不放行，有一半在 Pi 的子进程里判断；早报的来源要去读 Pi 的会话文件。
 > 依据：代码 `packages/core/src/executor.ts`（`EnginePort`、`EngineRequest`、`ExternalHooks`、`RunToolContext`、`errorCode`）、`packages/core/src/runs.ts`（`openRequest`、等待状态）、`packages/engine-pi/src/{worker,pool,looking,changing,turn-failure,connectors,index}.ts`、`packages/server/src/{run-sources,source-reads,profiles,processes,cli,http}.ts`、`packages/module-kit/src/index.ts`（`sourcesRead`、`ToolRead`、`runTools`）、`modules/{mail,calendar,todo}/src/{index,sources}.ts`、`packages/ui/src/conversation/turnFacts.ts`、`packages/ui/src/markdown/Sections.tsx`；仓库锁定的 Pi 1.10.0（`@earendil-works/pi-coding-agent` 的 `extensions/mcp/resources.js`）；设计 `ARCHITECTURE.md` §5.2、§5.5、§5.6，`dev-mode.md` §4.3（已批准），`dev-sandbox.md`（草案），`engines.md`（草案，在分支 `docs/engines`，没合并）；MCP 规范里工具标注的信任要求。
@@ -224,7 +224,14 @@ export class EngineError extends Error {
 | G2 | 结构化来源：`RunTool` 的 `{ text, sources }`、三个模块交来源、`core_run_sources`、尝试上的日期和时区、`runSources` 读表；删掉读会话文件和解析工具文字的代码 | 第 7 节来源的测试；试验节点上跑一次早报，时间线、待办分组、打开过的邮件和颜色都在；PR 带 `reviewed` 标签 |
 | G3 | 失败带码：`EngineError`，Pi 交回码，`errorCode` 收窄 | 第 7 节失败的测试 |
 
-进度：G1a 合并（#326）。G1b 已写好（`packages/core/src/gate.ts`）；纯函数在代码里叫 `decideCall`，因为核心已经导出注意力的 `decide`。
+进度：G1a 合并（#326）。G1b 合并（#328，`packages/core/src/gate.ts`）；纯函数在代码里叫 `decideCall`，因为核心已经导出注意力的 `decide`。G2 已写好（`packages/core/src/run-sources.ts`），和 §3.2 不一样或多出来的几处：
+- `ToolAnswer` 的形状和上限（`SOURCE_LIMITS`）定义在核心，`module-kit` 转出给模块：存和查的是核心，检查也在核心。形状不对是模块代码的错，这次调用失败，不悄悄丢掉；同一种超过 200 条只留前 200 条。
+- 引擎只拿到文字：执行器把 `{ text, sources }` 拆开，`EngineRequest.tools` 改成只回文字的 `EngineTool`。
+- 尝试的日期和时区写在它的 `run.started` 上（`claimNextRun`，`attemptDay` 读）；执行器把这个日期告诉引擎，所以"今天"和来源记在哪一天是同一个值。
+- 一种的条目是这次尝试所有调用交的合起来，按先后，一件东西一条（后读到的替换先读到的）。只读过一次的情况和以前一样；同一次运行里列了两遍、中间又改过的，现在是两遍的并集。
+- 页面上"没读"和"读不出"不再分 `null` 和不出现：都是没有这一种（页面本来就一样对待）。
+- 跟着修了两处以前解析文字的毛病：日程的标题不再带上地点和日历名（以前文字里括号里的都算进标题）；在等别人的待办（"waiting on"）以前整条丢掉，现在照常算。
+- 验证时发现早报的行认不出带日历名的日程 id（`me@example.com:abc`，`words` 的 `sections.ts` 只认 `[\w-]{1,64}`），所以时间线在真的日历上一直画不出来，和 G2 无关、改之前就这样。一并放宽成括号里的整段（最多 300 字），有测试。
 
 顺序是 G1 → G2 → G3（第 10 节第 3 条，已定）。G1a、G1b 可以是同一个 PR 里的两个提交，也可以分开，但 G1a 的测试要先写、先在今天的代码上跑过。G1、G2 各一个 PR；G3 小，可以单独一个 PR，也可以并进 G1 或 G2。G1 最要紧：它是"人在控制"的地基，也是下一个引擎的前提。
 

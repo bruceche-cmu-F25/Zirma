@@ -12,7 +12,6 @@ import { addDays, readAccount } from "./google.ts";
 import { calendarSources, colourSeries, putEvent, seriesOf } from "./mirror.ts";
 import { calendarOps, calendarQueries, calendarWriteTools, deliverCalendar, pendingChanges } from "./write.ts";
 import type { CalendarEvent, CalendarSnapshot } from "./types.ts";
-import { calendarReads } from "./sources.ts";
 
 export type { CalendarEvent, CalendarPending, CalendarSnapshot, CalendarSource, CalendarWhen } from "./types.ts";
 export { calendarSources } from "./mirror.ts";
@@ -215,6 +214,19 @@ export function describeEvents(world: World, from: string, to: string): string {
   return [...lines, ...(synced ? [`(Read from Google at ${localTime(synced!)}.)`] : []), ...notes].join("\n");
 }
 
+/** One day's events as a run's record of what it read keeps them (the brief's timeline): one going on from the day
+ * before has no start, one going on into the next no end. */
+export function eventsOfDay(world: World, day: string): Array<{ id: string; title: string; allDay: boolean; start: string | null; end: string | null }> {
+  return listEvents(world, day, day).filter((event) => event.startDate <= day && event.endDate >= day).map((event) => {
+    const allDay = event.allDay || !event.start;
+    return {
+      id: event.id, title: event.title.slice(0, 300), allDay,
+      start: !allDay && event.startDate === day ? localTime(event.start!) : null,
+      end: !allDay && event.endDate === day ? localTime(event.end!) : null,
+    };
+  });
+}
+
 const Day = (description: string) => Type.Optional(Type.String({ pattern: "^\\d{4}-\\d{2}-\\d{2}$", description }));
 
 /** The calendar as a device is shown it: the events in the mirror's window, what is waiting to go out, and how each
@@ -255,7 +267,11 @@ export const calendarModule = defineModule({
         let to = params.to ?? addDays(from, 6);
         if (to < from) to = from;
         if (to > addDays(from, 35)) to = addDays(from, 35);
-        return describeEvents(world, from, to);
+        const text = describeEvents(world, from, to);
+        // What it read of today, for the run's record: only when the listing has today and every account was read just now.
+        const today = localDate(), accounts = calendarSources(world);
+        if (today < from || today > to || !accounts.length || accounts.some((account) => account.error)) return text;
+        return { text, sources: { calendar: eventsOfDay(world, today) } };
       },
     }),
     ...calendarWriteTools,
@@ -270,7 +286,6 @@ export const calendarModule = defineModule({
   snapshot: calendarSnapshot,
   // Changes on their way to Google are drawn too, and which accounts are connected.
   snapshotAfter: ["outbound.", "connection."],
-  sourcesRead: calendarReads,
   // Its events, to be told about before they start (a day off is not a meeting: the todo list's words say which).
   reminders: {
     read: (world) => ({
@@ -280,7 +295,7 @@ export const calendarModule = defineModule({
       })),
     }),
   },
-  sourcesToday: (world, read) => ({ calendar: eventsToday(read.calendar as ReadEvent[] | null | undefined, calendarSnapshot(world).events) }),
+  sourcesToday: (world, read) => (read.calendar ? { calendar: eventsToday(read.calendar as ReadEvent[], calendarSnapshot(world).events) } : {}),
   sync: { everyMs: 5 * 60_000, run: syncCalendar },
   deliver: deliverCalendar,
 });

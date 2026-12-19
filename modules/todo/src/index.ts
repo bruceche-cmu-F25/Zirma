@@ -1,9 +1,8 @@
-import { ASSISTANT_ACTOR, areaName, askedWith, describeAreas, lastChangesOf, localDate, userLocale, type World, defineModule, defineOp, defineTool, Type } from "@zirma/module-kit";
+import { ASSISTANT_ACTOR, areaName, askedWith, describeAreas, lastChangesOf, listAreas, localDate, userLocale, type World, defineModule, defineOp, defineTool, Type } from "@zirma/module-kit";
 import {
   acceptTodo, addFromNote, addTodo, sameTodo, todosForProposedEvents, completeTodo, deleteTodo, formatTodo, getTodoSettings, listTodos, MIGRATIONS, moveTodosOutOfArea, resolveTodo, setTodoSettings, suggestTodo, todoRevision,
   takeBackTodo, updateTodo, type Todo, MAX_WAITING_ON,
 } from "./domain.ts";
-import { todoReads } from "./sources.ts";
 import { isDayOff, type TodoSnapshot } from "./types.ts";
 
 export * from "./domain.ts";
@@ -101,12 +100,24 @@ function landedTodo(world: World): string | undefined {
   return picked?.action === "landed" && picked.id.startsWith("todo:") ? picked.id.slice("todo:".length) : undefined;
 }
 
+/** The open todos due by `today` as a run's record of what it read keeps them (the brief's groups): overdue or due
+ * today, with the hour they are due by and their area as it is now. Zirma's own suggestions are not the user's yet. */
+function dueBy(world: World, todos: readonly Todo[], today: string) {
+  const areas = new Map(listAreas(world).map((area) => [area.id, area]));
+  return todos.filter((todo) => !todo.done && !todo.suggested && todo.due && todo.due <= today).map((todo) => {
+    const area = todo.area ? areas.get(todo.area) : undefined;
+    return {
+      id: todo.id, title: todo.title.slice(0, 300), due: todo.due!, overdue: todo.due! < today,
+      ...(todo.at ? { at: todo.at } : {}), ...(area ? { area: { ...area } } : {}),
+    };
+  });
+}
+
 export const todoModule = defineModule({
   id: "todo",
   title: "Todos",
   migrations: MIGRATIONS,
   snapshot,
-  sourcesRead: todoReads,
   // Its todos, to be told about before they are due; and which all-day events are days off, by the user's words.
   reminders: {
     read: (world) => ({
@@ -208,7 +219,8 @@ export const todoModule = defineModule({
         const today = localDate();
         const todos = listTodos(world, { includeDone: params.includeDone });
         const header = `Today is ${today} (user's local date).`;
-        return todos.length ? `${header}\n${todos.map((todo) => formatTodo(todo, today)).join("\n")}` : `${header}\nNo ${params.includeDone ? "" : "open "}todos.`;
+        const text = todos.length ? `${header}\n${todos.map((todo) => formatTodo(todo, today)).join("\n")}` : `${header}\nNo ${params.includeDone ? "" : "open "}todos.`;
+        return { text, sources: { todos: dueBy(world, todos, today) } };
       },
     }),
     defineTool({

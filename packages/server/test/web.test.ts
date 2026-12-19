@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { test } from "node:test";
-import { answerRequest, claimNextRun, CORE_MIGRATIONS, finishRun, getConversation, getRun, openRequest, openWorld, submitRun, withCoreContext, type RunToolContext, type World } from "@zirma/core";
+import { answerRequest, claimNextRun, CORE_MIGRATIONS, finishRun, getConversation, getRun, openRequest, openWorld, splitAnswer, submitRun, withCoreContext, type RunToolContext, type World } from "@zirma/core";
 import { exaQuery, parseExaText } from "../src/web/providers/exa.ts";
 import { parseBocha } from "../src/web/providers/bocha.ts";
 import { SearchError, type ReaderProvider, type SearchProvider, type SearchResult } from "../src/web/providers/index.ts";
@@ -140,8 +140,8 @@ test("web_fetch opens what the user gave, a search found or an allowed site has;
   web.update({ search: ["tired", "fake"] });
   const [search, fetchTool] = webTools(world, { web, lookup: local });
   const signal = new AbortController().signal;
-  const call = (tool: typeof search, params: Record<string, unknown>, context: RunToolContext) =>
-    withCoreContext({ actor: "alfred", run: { id: run, owner: "home" } }, () => tool.execute(params, signal, context));
+  const call = async (tool: typeof search, params: Record<string, unknown>, context: RunToolContext) =>
+    splitAnswer(await withCoreContext({ actor: "alfred", run: { id: run, owner: "home" } }, () => tool.execute(params, signal, context))).text;
 
   assert.equal(search.describe?.({ query: "pour over" }), "pour over · TIRED");
   const said = await call(search, { query: "pour over" }, asking("deny"));
@@ -185,8 +185,8 @@ test("web_fetch opens a saved link brought to a message without asking, in that 
   claimNextRun(world, "home");
   const [, fetchTool] = webTools(world, { web: settings(t, []), lookup: local });
   const signal = new AbortController().signal;
-  const call = (run: string, url: string, context: RunToolContext) =>
-    withCoreContext({ actor: "alfred", run: { id: run, owner: "home" } }, () => fetchTool.execute({ url }, signal, context));
+  const call = async (run: string, url: string, context: RunToolContext) =>
+    splitAnswer(await withCoreContext({ actor: "alfred", run: { id: run, owner: "home" } }, () => fetchTool.execute({ url }, signal, context))).text;
   const quiet = asking("deny");
   assert.match(await call(first.id, `${base}/brought`, quiet), /<page>/);
   finishRun(world, first.id, "home", { status: "completed", reply: "ok" });
@@ -357,7 +357,7 @@ test("web_fetch hands a page Zirma cannot read to the reading service, never one
   const web = settings(t, [], [reader("reader", `Rendered ${"text ".repeat(60)}`, handed)]);
   web.update({ read: ["reader"] });
   const [, fetchTool] = webTools(world, { web, lookup: local });
-  const call = (url: string, context = asking("allow")) => withCoreContext({ actor: "alfred", run: { id: run, owner: "home" } }, () => fetchTool.execute({ url }, new AbortController().signal, context));
+  const call = async (url: string, context = asking("allow")) => splitAnswer(await withCoreContext({ actor: "alfred", run: { id: run, owner: "home" } }, () => fetchTool.execute({ url }, new AbortController().signal, context))).text;
 
   const scripted = await call(`${base}/app`);
   assert.match(scripted, /Read through: READER/);

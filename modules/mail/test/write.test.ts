@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { acceptProposal, CORE_MIGRATIONS, listEvents, listNotices, listOpenProposals, listOutbound, openWorld, updateSettings, type World } from "@zirma/core";
+import { acceptProposal, CORE_MIGRATIONS, listEvents, listNotices, listOpenProposals, listOutbound, openWorld, splitAnswer, updateSettings, type World } from "@zirma/core";
 import { applyStep, assistantTools, deliverQueued, invokeOp, runTools, ServiceError, type GoogleService } from "@zirma/module-kit";
 import { buildRaw, checkAddress, mailModule, syncMail, type MailSnapshot } from "../src/index.ts";
 
@@ -37,7 +37,7 @@ function fakeGmail(options: { capabilities?: string[]; answers?: Array<{ status:
 
 async function propose(w: World, params: Record<string, unknown>): Promise<string> {
   const tool = assistantTools(w, [mailModule]).find((candidate) => candidate.name === "propose")!;
-  return tool.execute({ title: "Reply to Leo?", summary: "", calls: [{ tool: "mail_send", params }] }, signal);
+  return splitAnswer(await tool.execute({ title: "Reply to Leo?", summary: "", calls: [{ tool: "mail_send", params }] }, signal)).text;
 }
 const accept = (w: World) => acceptProposal(w, listOpenProposals(w)[0].id, (step) => { applyStep(w, [mailModule], step); });
 

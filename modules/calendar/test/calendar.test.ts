@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CORE_MIGRATIONS, listEvents as coreEvents, openWorld, type World } from "@zirma/core";
+import { CORE_MIGRATIONS, listEvents as coreEvents, openWorld, splitAnswer, type ToolAnswer, type World } from "@zirma/core";
 import { ServiceError, type GoogleService } from "@zirma/module-kit";
 import { calendarModule, describeEvents, eventsToday, mapEvent, mirrorWindow, syncCalendar, type CalendarSnapshot } from "../src/index.ts";
 
@@ -124,10 +124,38 @@ test("Zirma reads the schedule with calendar_list, a week by default", async () 
   const iso = (hours: number) => new Date(today.getFullYear(), today.getMonth(), today.getDate(), hours).toISOString();
   await syncCalendar(w, { google: fakeGoogle({ "me@example.com": [{ id: "a", summary: "Review", start: { dateTime: iso(10) }, end: { dateTime: iso(11) } }] }) });
   const tool = calendarModule.tools.find((candidate) => candidate.name === "calendar_list")!;
-  // The calendar's tools answer at once: the answer is text.
-  const text = tool.execute(w, {} as never) as string;
+  // The calendar's tools answer at once.
+  const { text, sources } = splitAnswer(tool.execute(w, {} as never) as string | ToolAnswer);
   assert.match(text, /10:00–11:00 Review/);
   assert.equal(text.split("\n").filter((line) => /^\w{3} \d{4}-/.test(line)).length, 7);
+  assert.deepEqual(sources, { calendar: [{ id: "me@example.com:a", title: "Review", allDay: false, start: "10:00", end: "11:00" }] }, "what it read of today is recorded");
+});
+
+test("calendar_list records today's events as it read them: going on from yesterday or into tomorrow, all day; nothing when it could not be read or has no today", async (t) => {
+  // The fixture the brief's sources were read from before they were recorded: 2026-11-20 is the edition's day.
+  t.mock.timers.enable({ apis: ["Date"], now: new Date(2026, 10, 20, 7, 30).getTime() });
+  const w = world();
+  const google = (fail?: ServiceError) => fakeGoogle({
+    "me@example.com": [
+      { id: "past", summary: "Yesterday", start: { dateTime: at(19, 10) }, end: { dateTime: at(19, 11, 30) } },
+      { id: "a", summary: "Continuing", start: { dateTime: at(19, 23) }, end: { dateTime: at(20, 1) } },
+      { id: "b", summary: "Event (fall)", start: { date: "2026-11-20" }, end: { date: "2026-11-21" }, location: "Hall" },
+    ],
+  }, { fail });
+  await syncCalendar(w, { google: google() }, undefined, Date.now());
+  const list = (params: Record<string, string>) => splitAnswer(calendarModule.tools.find((candidate) => candidate.name === "calendar_list")!.execute(w, params as never) as string | ToolAnswer);
+  const read = list({ from: "2026-11-19", to: "2026-11-21" });
+  assert.match(read.text, /all day Event \(fall\) \(Hall; me@example\.com\) \[me@example\.com:b\]/);
+  assert.deepEqual(read.sources, { calendar: [
+    { id: "me@example.com:a", title: "Continuing", allDay: false, start: null, end: "01:00" },
+    { id: "me@example.com:b", title: "Event (fall)", allDay: true, start: null, end: null },
+  ] }, "today's only, each title as it is, without the place and calendar the text adds");
+  assert.equal(list({ from: "2026-11-21", to: "2026-11-22" }).sources, null, "a listing without today reads nothing of it");
+  assert.deepEqual(list({ from: "2026-11-20", to: "2026-11-20" }).sources?.calendar.map((event) => event.id), ["me@example.com:a", "me@example.com:b"]);
+  await syncCalendar(w, { google: google(new ServiceError("unavailable", "Google answered 503")) }, undefined, Date.now());
+  assert.match(list({}).text, /Could not read me@example\.com just now/);
+  assert.equal(list({}).sources, null, "a calendar that could not be read just now is not recorded");
+  w.close();
 });
 
 test("the mirror holds this month and the next, whole, with a week on either side", () => {
@@ -141,6 +169,7 @@ test("events a run read get the colour they have in the calendar today; one that
   assert.deepEqual(eventsToday(read, [{ id: "kept", k: "violet" }, { id: "other", k: "blue" }]), [{ id: "kept", title: "Lecture", k: "violet" }, { id: "gone", title: "Cancelled" }]);
   assert.equal(eventsToday(null, [{ id: "kept", k: "violet" }]), null, "a calendar that could not be read stays unread");
   const w = world();
-  assert.deepEqual(calendarModule.sourcesToday!(w, { calendar: read, mail: null }, ""), { calendar: read }, "an empty calendar colours nothing");
+  assert.deepEqual(calendarModule.sourcesToday!(w, { calendar: read }, ""), { calendar: read }, "an empty calendar colours nothing");
+  assert.deepEqual(calendarModule.sourcesToday!(w, { mail: [] }, ""), {}, "a run that read no calendar gets none");
   w.close();
 });
