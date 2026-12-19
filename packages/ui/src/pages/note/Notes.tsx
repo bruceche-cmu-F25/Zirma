@@ -48,6 +48,7 @@ import { useOpAnswer } from "../../shell/useOpAnswer.ts";
 import { HistoryPanel, usePageHistory } from "./History.tsx";
 import { NotesSide, type SideDesk, type TreeDrag } from "./NoteTree.tsx";
 import { besideOf, byTime, dropPlan, linkTarget, pageAbove, pagesAbove, proposalOf, proposedEdits, proposedMoves, proposedOffer, proposedPages, putWhy, undoWhy, type OfferThing } from "./notesModel.ts";
+import { marksOf, receiptOf, takeBack, type Receipt } from "./receipt.ts";
 import { OfferCard } from "./OfferCard.tsx";
 import { PageFoot } from "./PageFoot.tsx";
 import { PageMenu, type PageMenuOpen } from "./PageMenu.tsx";
@@ -809,7 +810,24 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
     thing.kind === "link" ? savedLinks?.find((link) => link.url === thing.address)?.title
     : thing.kind === "chat" ? conversations?.find((one) => one.id === thing.address)?.title
     : snapshot?.pages.find((one) => one.id.toLowerCase() === thing.address.toLowerCase())?.title;
-  /** The yes to what was found, without what was unticked: each line can be taken back, last first. */
+  /** A yes to a proposal that changed pages went through: what it wrote is said on the bottom line (`said`, from the
+   * receipt), with the way to take it back, last first (receipt.ts). The one path for a suggestion said yes to and
+   * for what Zirma found. Taking it back says what it could not take back, and why: the page changed there since,
+   * or the home node could not be asked (then it can be tried again). Only a yes known to have written nothing
+   * offers no undo. */
+  const sayDone = async (proposal: Proposal, said: (receipt: Receipt) => string, page: string | null) => {
+    const applied = (marks: readonly string[]) => api.query<Record<string, string | null>>("note.applied", { marks });
+    const receipt = await receiptOf(marksOf(proposal), applied);
+    const undo = act(async () => {
+      const back = await takeBack(receipt, { applied, undo: (entry) => op("note.undo", { entry }) });
+      if (page) await quietly(reload(page), "refresh");
+      history.refresh();
+      if (back.error !== undefined) tell.failed(back.error, { retry: () => void undo() });
+      else if (back.kept.length) tell.say({ text: back.undone ? t("notes.undo.some", { n: back.kept.length }) : t(undoWhy(back.kept[0].reason)) });
+    });
+    tell.say({ text: said(receipt), ...(receipt.read && !receipt.entries.length ? {} : { undo }) });
+  };
+  /** The yes to what was found, without what was unticked or not shown: one change to the page, taken back as one. */
   const putOffer = act(async (id: string, drop: readonly number[]) => {
     if (!detail) return;
     const page = detail.id;
@@ -818,16 +836,9 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
     try {
       const { proposal } = await api.accept(id, undefined, drop);
       if (proposal.state !== "executed") tell.say({ text: t("notes.offer.failed") });
-      else {
-        const marks = proposal.steps.flatMap((step) => { const mark = step.dropped ? null : (step.input as { mark?: unknown } | null)?.mark; return typeof mark === "string" ? [mark] : []; });
-        const applied = marks.length ? await api.query<Record<string, string | null>>("note.applied", { marks }).catch(() => ({} as Record<string, string | null>)) : {};
-        const entries = marks.map((mark) => applied[mark]).filter((entry): entry is string => !!entry);
-        tell.say({ text: t("notes.offer.done", { n: marks.length }), ...(entries.length ? { undo: act(async () => {
-          for (const entry of [...entries].reverse()) await op("note.undo", { entry });
-          await quietly(reload(page), "refresh");
-          history.refresh();
-        }) } : {}) });
-      }
+      // How many went in is the receipt's to say: a thing the page came to name while the offer waited is not put in
+      // twice, and when the receipt could not be read no number is said.
+      else await sayDone(proposal, (receipt) => !receipt.read ? t("notes.offer.in") : receipt.applied ? t("notes.offer.done", { n: receipt.applied }) : t("notes.offer.already"), page);
     } catch (error) {
       if (failureKind(error) === "refused") tell.say({ text: t("notes.offer.failed") });
       else tell.failed(error);
@@ -856,13 +867,7 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
         else if (accept) {
           // As a yes to a suggestion: it can be taken back. Each change went into the page's history under the mark it
           // was proposed with (docs/design/notes-suggestions.md S1); taken back last first.
-          const marks = proposal.steps.flatMap((step) => { const mark = (step.input as { mark?: unknown } | null)?.mark; return typeof mark === "string" ? [mark] : []; });
-          const applied = marks.length ? await api.query<Record<string, string | null>>("note.applied", { marks }).catch(() => ({} as Record<string, string | null>)) : {};
-          const entries = marks.map((mark) => applied[mark]).filter((entry): entry is string => !!entry);
-          tell.say({ text: t("notes.sug.done"), ...(entries.length ? { undo: act(async () => {
-            for (const entry of [...entries].reverse()) await op("note.undo", { entry });
-            if (detail) await quietly(reload(detail.id), "refresh");
-          }) } : {}) });
+          await sayDone(proposal, () => t("notes.sug.done"), detail?.id ?? null);
           // A move said yes to: the page is now under the other one, by its own name there; the window goes with it.
           if (suggestion.kind === "move" && detail) {
             const name = detail.id.split("/").pop()!;
@@ -1242,7 +1247,7 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
       {batch.list && <BatchCard batch={batch} parentTitle={batch.list.parent ? pages.find((one) => one.id === batch.list!.parent)?.title ?? batch.list.parent : t("notes.import.top")}
         pageTitle={(id) => pages.find((one) => one.id === id)?.title ?? id.split("/").pop()!} />}
       {study.slide && detail && <SlideCard slide={study.slide} page={detail.id} onClose={study.closeSlide} />}
-      {found && foundAside?.id !== found.id && <OfferCard key={found.id} things={found.things} titleOf={offerTitle}
+      {found && foundAside?.id !== found.id && <OfferCard key={found.id} things={found.things} steps={found.steps} titleOf={offerTitle}
         onPut={(drop) => void putOffer(found.id, drop)} onNone={() => void noOffer(found.id)} onClose={() => setFoundAside({ id: found.id, decided: false })} />}
       {sheet && (
         <div className="nt-sheet-back" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setSheet(null); }}>

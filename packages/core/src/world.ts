@@ -26,6 +26,10 @@ export interface World {
   inTx(): boolean;
   /** Called after each outermost commit. Returns an unsubscribe function. */
   onCommit(listener: () => void): () => void;
+  /** Inside `tx` only: `undo` is called if that transaction, or one around it, is rolled back instead of committed.
+   * For what a transaction changes outside the database (a file written as part of it): it goes back when the rest
+   * does. The last registered is called first, after the rollback; once the outermost commits, none are. */
+  onRollback(undo: () => void): void;
   close(): void;
 }
 
@@ -69,6 +73,14 @@ export function openWorld(path: string, migrations: readonly Migration[]): World
   let depth = 0;
   let savepoints = 0;
   const listeners = new Set<() => void>();
+  /** What to undo outside the database if a transaction does not commit: one list per transaction open now, the
+   * outermost first. A savepoint released hands its list to the transaction around it, which may still roll back. */
+  const undoing: Array<Array<() => void>> = [];
+  const undo = (all: ReadonlyArray<() => void>) => {
+    for (const one of [...all].reverse()) {
+      try { one(); } catch { /* one that fails must not hide why the transaction did, nor stop the others */ }
+    }
+  };
 
   const world: World = {
     path,
@@ -78,19 +90,25 @@ export function openWorld(path: string, migrations: readonly Migration[]): World
         const name = `sp_${++savepoints}`;
         db.exec(`SAVEPOINT ${name}`);
         depth++;
+        const mine: Array<() => void> = [];
+        undoing.push(mine);
         try {
           const result = synchronous(action(db));
           db.exec(`RELEASE ${name}`);
+          undoing[undoing.length - 2].push(...mine);
           return result;
         } catch (error) {
-          db.exec(`ROLLBACK TO ${name}; RELEASE ${name}`);
+          try { db.exec(`ROLLBACK TO ${name}; RELEASE ${name}`); } finally { undo(mine); }
           throw error;
         } finally {
+          undoing.pop();
           depth--;
         }
       }
       db.exec("BEGIN IMMEDIATE");
       depth = 1;
+      const mine: Array<() => void> = [];
+      undoing.push(mine);
       let committed = false;
       try {
         const result = synchronous(action(db));
@@ -102,15 +120,21 @@ export function openWorld(path: string, migrations: readonly Migration[]): World
         throw error;
       } finally {
         depth = 0;
+        undoing.length = 0;
         if (committed) for (const listener of listeners) {
           try { listener(); } catch { /* a listener must not undo a commit */ }
         }
+        else undo(mine);
       }
     },
     inTx: () => depth > 0,
     onCommit(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
+    },
+    onRollback(action) {
+      if (!undoing.length) throw new Error("onRollback is for inside a transaction");
+      undoing[undoing.length - 1].push(action);
     },
     close() {
       listeners.clear();

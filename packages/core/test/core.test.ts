@@ -301,6 +301,42 @@ test("transactions are synchronous, nest as savepoints and signal commits", () =
   assert.equal(listEvents(w).events.length, 1);
 });
 
+test("what a transaction changed outside the database is undone when it, or one around it, rolls back; never once it commits", () => {
+  const w = world();
+  const undone: string[] = [];
+  const outside = (name: string) => w.onRollback(() => undone.push(name));
+  assert.throws(() => outside("nowhere"), /inside a transaction/);
+
+  // Committed: nothing is undone, and nothing is kept for a later transaction to undo.
+  w.tx(() => { outside("kept"); w.tx(() => outside("kept inside")); });
+  assert.throws(() => w.tx(() => { throw new Error("later"); }));
+  assert.deepEqual(undone, []);
+
+  // A savepoint rolled back undoes its own, last first, and the transaction around it goes on and commits.
+  w.tx(() => {
+    outside("around");
+    assert.throws(() => w.tx(() => { outside("first"); outside("second"); throw new Error("inner"); }));
+    assert.deepEqual(undone, ["second", "first"]);
+  });
+  assert.deepEqual(undone, ["second", "first"]);
+
+  // A savepoint released is still undone when the transaction around it fails afterwards; one that throws stops
+  // neither the others nor the error that rolled the transaction back.
+  undone.length = 0;
+  assert.throws(() => w.tx(() => {
+    outside("outer");
+    w.tx(() => { outside("inner"); w.tx(() => outside("innermost")); });
+    w.onRollback(() => { throw new Error("cannot undo"); });
+    addToy(w, "gone");
+    throw new Error("after all");
+  }), /after all/);
+  assert.deepEqual(undone, ["innermost", "inner", "outer"]);
+  assert.deepEqual(toys(w), []);
+  // Each is called once: the next rollback has nothing left over to undo.
+  assert.throws(() => w.tx(() => { throw new Error("again"); }));
+  assert.deepEqual(undone, ["innermost", "inner", "outer"]);
+});
+
 test("a listener hears the kinds of events each commit recorded, each once, and nothing from before it listened", () => {
   const w = world();
   addToy(w, "before");
