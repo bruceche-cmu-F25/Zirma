@@ -153,8 +153,6 @@
 .mail-draft .with-mic { align-items: stretch; }
 .mail-draft textarea { width: 100%; min-height: 5.4em; max-height: 60vh; padding: 8px 10px; border: 0; border-radius: 8px; background: var(--field); box-shadow: inset 0 0 0 1px var(--line-soft); outline: none; resize: vertical; line-height: 1.65; field-sizing: content; }
 .mail-draft textarea:focus { box-shadow: inset 0 0 0 1.5px var(--alf); }
-.mail-draft-also { display: flex; flex-direction: column; gap: 2px; color: var(--copy); font-size: .8125rem; }
-.mail-draft-also li::before { content: "+ "; color: var(--muted); }
 .mail-reply { margin: 18px 0; display: flex; flex-direction: column; gap: 8px; }
 /* Zirma writing. While it works the card is already there with lines being written in it; when the draft lands
    its text is written out in the same box the user then edits, so nothing jumps. */

@@ -31,6 +31,7 @@ import { Request } from "../conversation/Request.tsx";
 import type { FigureState } from "../entity/tesseract.js";
 import { useLiveDoing, useLiveText } from "../live.ts";
 import { t } from "../i18n/index.ts";
+import { needsDetails } from "./ProposalSteps.tsx";
 import { outcomeText } from "./inbox.ts";
 import { ConversationReply } from "../conversation/ConversationReply.tsx";
 import { Markdown } from "../markdown/Markdown.tsx";
@@ -85,8 +86,8 @@ function Decide({ proposal, onLook, onDecided }: { proposal: Proposal; onLook():
     <div className="ask-decide" data-notice-item={`p:${proposal.id}`}>
       <ol>{proposal.steps.map((step, n) => <li key={n}>{step.preview}</li>)}</ol>
       <div className="turn-actions">
-        {!proposal.stale && (
-          <button type="button" disabled={busy} onClick={() => act(() => api.accept(proposal.id).then(({ proposal: done }) => onDecided(outcomeText(done))))}>
+        {!proposal.stale && !proposal.revising && !proposal.steps.some(needsDetails) && (
+          <button type="button" disabled={busy} onClick={() => act(() => api.accept(proposal).then(({ proposal: done }) => onDecided(outcomeText(done))))}>
             {proposal.steps.length > 1 ? t("inbox.acceptN", { n: proposal.steps.length }) : t("inbox.accept")}
           </button>
         )}

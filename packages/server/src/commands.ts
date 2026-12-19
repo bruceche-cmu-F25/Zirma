@@ -138,10 +138,10 @@ const OPS: readonly HarnessOp[] = [
   // The user's decisions on proposals.
   define({
     // `drop`: the steps the user left out (unticked in a list of found things); they do not run.
-    name: "proposal.accept", input: Type.Object({ id: Id, drop: Type.Optional(Type.Array(Type.Integer({ minimum: 0, maximum: 19 }), { maxItems: 19 })) }),
+    name: "proposal.accept", input: Type.Object({ id: Id, expectedUpdatedAt: Type.Optional(Type.String({ maxLength: 40 })), drop: Type.Optional(Type.Array(Type.Integer({ minimum: 0, maximum: 19 }), { maxItems: 19 })) }),
     // The steps are Zirma's changes, made on the user's yes to this proposal (the context keeps which one).
     run: (home, input) => ({
-      proposal: acceptProposal(home.world, input.id, (step) => withCoreContext({ ...coreContext(), actor: ASSISTANT_ACTOR }, () => applyStep(home.world, home.modules, step)), { drop: input.drop }),
+      proposal: acceptProposal(home.world, input.id, (step) => withCoreContext({ ...coreContext(), actor: ASSISTANT_ACTOR }, () => applyStep(home.world, home.modules, step)), { drop: input.drop, expectedUpdatedAt: input.expectedUpdatedAt }),
     }),
   }),
   define({

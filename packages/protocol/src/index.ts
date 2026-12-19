@@ -535,7 +535,12 @@ export interface Proposal {
   /** It waits only where its module shows it (a note's page), not among what waits for the user (core proposals.ts). */
   quiet?: true;
 }
-export interface ProposalRequest { requestId: string }
+export interface ProposalRequest {
+  requestId: string;
+  /** Accept only. Required after an amendment. The updatedAt of the proposal the user reviewed. */
+  expectedUpdatedAt?: string;
+  drop?: readonly number[];
+}
 /** `context`: the page the change was asked from and what was picked there, as with a run. */
 export interface ReviseRequest { requestId: string; text: string; context?: ViewContext }
 export interface ProposalResponse { proposal: Proposal; replayed: boolean; run?: Run }

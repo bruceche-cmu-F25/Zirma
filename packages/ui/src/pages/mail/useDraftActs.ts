@@ -48,7 +48,7 @@ export function useDraftActs({ messages, drafts, own, line, view, runs, notice }
       const body = text.trim();
       if (draft.kind === "own") return sendOwn({ key: draft.key, at: draft.at, input: { ...draft.input, body } });
       if (body === draft.input.body.trim()) {
-        const { proposal } = await api.accept(draft.proposal.id);
+        const { proposal } = await api.accept(draft.proposal);
         if (proposal.state !== "executed") throw new Explained(outcomeText(proposal));
         if (!draft.input.replyTo) notice.say(t("mail.sent.queued"));
         return;

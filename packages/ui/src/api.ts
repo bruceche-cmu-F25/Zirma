@@ -3,7 +3,7 @@
  */
 import type { Area, Preference,
   ArchivedConversation, Automation, AutomationHistory, RunSources, Schedule,
-  Conversation, ConversationDetail, CoreEvent, RefsResponse, DeviceInfo, FileInfo, DeviceKind, DeviceScopeRequest, LiveUpdate, ModelsResponse, Notice, OpResponse, PairingCode, ProposalResponse,
+  Conversation, ConversationDetail, CoreEvent, RefsResponse, DeviceInfo, FileInfo, DeviceKind, DeviceScopeRequest, LiveUpdate, ModelsResponse, Notice, OpResponse, PairingCode, Proposal, ProposalRequest, ProposalResponse,
   NewProjectDefaults, Project, ProjectBranches, StartSessionRequest, SessionBranch, SessionChanges, SessionMode, SessionProcess, SessionProcesses, SessionPublished, SessionPullRequest, PushInfo, PushResult, RemoteResponse, Run, StateResponse, SubmitRunRequest, SubmitRunResponse, ThinkingLevel, UserSettings, SettingsRequest, ViewContext, VoiceStatus, WebLockStatus,
 } from "@zirma/protocol";
 import { desktop } from "./desktop.ts";
@@ -209,7 +209,12 @@ export function createClient(transport: Transport = browser) {
       method: "POST", keepalive: true, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ client: deviceId, kind: "window", attending, idleMs }),
     }),
     /** The user's decision on a proposal. A retry with the same request id gets the same answer. */
-    accept: (id: string, requestId = newRequestId(), drop?: readonly number[]) => post<ProposalResponse>(`/api/proposals/${id}/accept`, { requestId, ...(drop?.length ? { drop } : {}) }),
+    accept: (seen: string | Pick<Proposal, "id" | "updatedAt">, requestId = newRequestId(), drop?: readonly number[]) => {
+      const { id, updatedAt } = typeof seen === "string" ? { id: seen, updatedAt: undefined } : seen;
+      return post<ProposalResponse>(`/api/proposals/${id}/accept`, {
+        requestId, expectedUpdatedAt: updatedAt, ...(drop?.length ? { drop } : {}),
+      } satisfies ProposalRequest);
+    },
     decline: (id: string) => post<ProposalResponse>(`/api/proposals/${id}/decline`, { requestId: newRequestId() }),
     /** `context`: the page it was changed from and what was picked there, as with a question. */
     revise: (id: string, text: string, context?: ViewContext) => post<ProposalResponse>(`/api/proposals/${id}/revise`, { requestId: newRequestId(), text, ...(context ? { context } : {}) }),
