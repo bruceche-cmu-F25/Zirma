@@ -16,6 +16,7 @@ import { drawMath, inlineMath } from "./math.ts";
 import { chatOfLine } from "@zirma/protocol";
 import { addressOf, CardView, ChatCardView, ChatWordView, FileView, isCard, LinkView, MediaView, VideoView, type CardReader } from "./materials.ts";
 import type { ChatReader } from "./chats.ts";
+import type { KeepLink } from "../../shell/keepLink.ts";
 import { PdfView } from "./pdfPages.ts";
 import { fileMaterial, squareButton, type AskOn } from "./square.ts";
 
@@ -42,6 +43,8 @@ export interface PageContext {
   chat?: ChatReader;
   /** A conversation's card was clicked: it opens beside the page. Absent where nothing can be opened beside. */
   openChat?(id: string): void;
+  /** 「收进链接」 for a web address on a line of its own (shell/keepLink.ts). Absent where there are no saved links. */
+  keep?: KeepLink;
 }
 
 export const fileUrl = (name: string, page: string) => `/api/notes/file?name=${encodeURIComponent(name)}&from=${encodeURIComponent(page)}`;
@@ -88,9 +91,9 @@ export function embedView(node: PmNode, context: PageContext, view: EditorView, 
     const address = addressOf(raw);
     const drawn = { view, getPos, decorations };
     const video = address?.form === "embed" ? videoOf(address.url) : null;
-    if (address && video) return new VideoView(raw, video, address.url, context.card, drawn);
-    if (address?.form === "card" && isCard(decorations)) return new CardView(address.url, context.card, drawn, context.square);
-    if (address) return new LinkView(raw, address.url, address.form, drawn);
+    if (address && video) return new VideoView(raw, video, address.url, context.card, drawn, context.keep);
+    if (address?.form === "card" && isCard(decorations)) return new CardView(address.url, context.card, drawn, context.square, context.keep);
+    if (address) return new LinkView(raw, address.url, address.form, drawn, context.keep);
   } else if (node.attrs.embed) {
     const target = node.attrs.target as string, name = linkName(target);
     const kind = mediaKind(name);
