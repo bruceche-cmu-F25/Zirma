@@ -17,6 +17,10 @@
  * list or in the calendar at once, with a way to take it back. Nothing is asked and nothing answers. The row under
  * it still sends the same words to Zirma.
  *
+ * A page may take plain words itself instead (PageLine.placeAsk `take`: the todo page puts a line down as a todo at
+ * once, as typed, and Zirma makes it right after, docs/design/one-line.md 2.2). There nothing is read while typing:
+ * Enter puts the words down and clears the bar for the next line.
+ *
  * The bar is a row of the page, not something floating over it, so nothing on the page is ever under it. Only the
  * card, the suggestions and what was found sit over the page, and only for a while.
  *
@@ -201,9 +205,11 @@ export interface AskBarProps {
   hint?: string;
   /** Put after the field by the page (a web page's eye on a goal's desk). */
   extra?: ReactNode;
+  /** The page puts plain words down itself (AskPlace.take); null from it: the words are Zirma's, as anywhere. */
+  take?(words: string): Promise<void> | null;
 }
 
-export function AskBar({ state, selected, figure, suggestions, dock, find, page, about, onAbout, shown, onAsk, onOpen, onProposal, onEvent, onBack, hint, extra }: AskBarProps) {
+export function AskBar({ state, selected, figure, suggestions, dock, find, page, about, onAbout, shown, onAsk, onOpen, onProposal, onEvent, onBack, hint, extra, take: takeWords }: AskBarProps) {
   const api = useClient();
   const [draft, setDraft] = useState("");
   /** The found thing picked with the arrow keys; null while Enter does its default. */
@@ -340,7 +346,8 @@ export function AskBar({ state, selected, figure, suggestions, dock, find, page,
   const today = localToday();
   // biome-ignore lint/correctness/useExhaustiveDependencies: the calendar's own part of the state, not every change to it
   const target = useMemo(() => calendarTarget(snapshotOf(state, "calendar")), [state.modules.calendar]);
-  const read = useMemo(() => (textOnly ? readLine(draft, today) : []), [draft, textOnly, today]);
+  // Where the page puts the words down itself, nothing is read here first.
+  const read = useMemo(() => (textOnly && !takeWords ? readLine(draft, today) : []), [draft, textOnly, today, takeWords]);
   const [flips, setFlips] = useState<Record<number, Reading["kind"]>>({});
   // A day picked from a reading's own menu stands in for the one it read (null: no day, for a todo).
   const [days, setDays] = useState<Record<number, string | null>>({});
@@ -349,6 +356,9 @@ export function AskBar({ state, selected, figure, suggestions, dock, find, page,
   const reads = useMemo(() => read.map((item, n) => (n in days ? { ...item, day: days[n] } : item)), [read, days]);
   const kindOf = (item: Reading, n: number): Reading["kind"] => (target ? flips[n] ?? item.kind : "todo");
   const [landed, setLanded] = useState<{ text: string; page?: string; puts: Put[] } | null>(null);
+  /** The page has just put the words down: the suggestions stay away until something else is typed, so what the
+   * page says of it (the line at the window's foot, which is over them on a phone) is not written across them. */
+  const [justPut, setJustPut] = useState(false);
   useEffect(() => {
     if (!landed) return;
     let timer = 0;
@@ -418,7 +428,8 @@ export function AskBar({ state, selected, figure, suggestions, dock, find, page,
     });
   };
 
-  const send = (event?: FormEvent, text = draft) => {
+  /** `typed`: the words were written in the field, not picked from the suggestions (those are questions). */
+  const send = (event?: FormEvent, text = draft, typed = true) => {
     event?.preventDefault();
     // Files alone are a message too; words about a picked thing take no files.
     const files = about ? [] : attachments.ids;
@@ -430,6 +441,16 @@ export function AskBar({ state, selected, figure, suggestions, dock, find, page,
     const alone = pick?.offer?.begin[0] ?? t("attach.look");
     const goal = keep ? `${t("ask.paste.keep")}${text.trim() ? `${t("ask.paste.with")}${text.trim()}` : ""}` : text.trim() || (files.length ? alone : "");
     if (!goal || sending || attachments.busy) return;
+    // A page that puts plain words down itself: they land at once, and the field is free for the next line.
+    const put = typed && takeWords && !about && !files.length && !words ? takeWords(goal) : null;
+    if (put) {
+      if (text === draft) setDraft("");
+      setPicked(null);
+      setError(null);
+      setJustPut(true);
+      put.catch((reason: unknown) => { setError(reason); setDraft((now) => now || goal); });
+      return;
+    }
     setSending(true);
     setError(null);
     setDecided(null);
@@ -505,7 +526,7 @@ export function AskBar({ state, selected, figure, suggestions, dock, find, page,
   // Something put in the bar on a page that offers ways to start one: those (notes-agent.md §3.3b #2).
   const chips = about ? about.chips ?? [] : pick?.offer && pick.picked.length && !pick.started ? [...pick.offer.starters]
     : pick?.offer && attachments.items.length > 0 ? [...pick.offer.begin] : suggestions;
-  const offer = focused && !draft.trim() && !sending && !landed && (about ? true : !showCard && where !== "busy") && chips.length > 0;
+  const offer = focused && !draft.trim() && !sending && !landed && !justPut && (about ? true : !showCard && where !== "busy") && chips.length > 0;
   return (
     <div className="ask" ref={root} data-dock={dock || undefined}>
       {((showCard && !about) || offer || error || asking > 0 || landed || pages || (attachments.items.length > 0 && !about)) && (
@@ -520,7 +541,7 @@ export function AskBar({ state, selected, figure, suggestions, dock, find, page,
           {offer && (
             <div className="ask-chips" role="group" aria-label={t("chips.label")}>
               {/* Not taking the cursor out of the field on the way to being clicked. */}
-              {chips.map((text) => <button type="button" key={text} className="suggestion" onMouseDown={(event) => event.preventDefault()} onClick={() => send(undefined, text)}>{text}</button>)}
+              {chips.map((text) => <button type="button" key={text} className="suggestion" onMouseDown={(event) => event.preventDefault()} onClick={() => send(undefined, text, false)}>{text}</button>)}
             </div>
           )}
           {landed && (
@@ -589,7 +610,7 @@ export function AskBar({ state, selected, figure, suggestions, dock, find, page,
           </span>
         )}
         <textarea
-          ref={field} rows={1} value={draft} onChange={(event) => { setDraft(event.target.value); setPicked(null); setError(null); if (picking) pick?.edit(null); }} onKeyDown={onKey} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
+          ref={field} rows={1} value={draft} onChange={(event) => { setDraft(event.target.value); setPicked(null); setError(null); setJustPut(false); if (picking) pick?.edit(null); }} onKeyDown={onKey} onFocus={() => setFocused(true)} onBlur={() => { setFocused(false); setJustPut(false); }}
           placeholder={about ? about.placeholder : hint ?? t(where === "busy" ? "composer.working" : find.notes && !dock ? "ask.placeholder.notes" : "ask.placeholder")} aria-label={about ? about.label : t("ask.label")} maxLength={8000} autoComplete="off" enterKeyHint="send"
           role="combobox" aria-expanded={asking > 0} aria-controls="ask-found" aria-activedescendant={asking > 0 ? `ask-found-${lit}` : undefined}
         />

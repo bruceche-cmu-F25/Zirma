@@ -77,6 +77,21 @@ const ASKS = [
 /** Words that only join a part to the one before it ("顺便帮我…", "and also find…"). */
 const LINKS = /^\s*(?:顺便|顺带|另外|还有|然后|再|也|还|并且|而且|and|also|then|plus)\s*/i;
 
+const clausesOf = (line: string) => line.split(/[，,；;。\n]+/).map((part) => part.trim()).filter(Boolean);
+/** Whether the line is Zirma's to work out: a question, a request, a change to what is there; or a later part of it
+ * asks Zirma for something ("…，顺便帮我想想周末去哪"). */
+function asks(line: string): boolean {
+  if (ASKS.some((ask) => ask.test(line))) return true;
+  return clausesOf(line).slice(1).some((clause) => ASKS[2]!.test(clause.replace(LINKS, "")) || ASKS[3]!.test(clause.replace(LINKS, "")));
+}
+
+/** Whether a line typed where things are put down lands there as it stands, for Zirma to make right after
+ * (docs/design/one-line.md 2.2, 2.5): anything that is not plainly Zirma's to work out. A title holds 500 characters. */
+export function lands(text: string): boolean {
+  const line = text.trim();
+  return !!line && line.length <= 500 && !asks(line);
+}
+
 /** What one clause says about a day and an hour, and what is left of it as a title. */
 export function readClause(text: string, today: string): Omit<Reading, "kind"> {
   let rest = ` ${text.replace(/明早/g, "明天早上").replace(/明晚/g, "明天晚上")} `, day: string | null = null, start: string | null = null, end: string | null = null, by = false;
@@ -187,11 +202,9 @@ function titled(rest: string, lean = true): string {
  * what is already there, or when some part of it names no day and no hour of its own. */
 export function readLine(text: string, today: string): Reading[] {
   const line = text.trim();
-  if (!line || line.length > 300 || ASKS.some((ask) => ask.test(line))) return [];
+  if (!line || line.length > 300 || asks(line)) return [];
   const read: Array<Omit<Reading, "kind">> = [];
-  const clauses = line.split(/[，,；;。\n]+/).map((part) => part.trim()).filter(Boolean);
-  // A later part that asks Zirma for something ("…，顺便帮我想想周末去哪") makes the whole line Zirma's.
-  if (clauses.slice(1).some((clause) => ASKS[2]!.test(clause.replace(LINKS, "")) || ASKS[3]!.test(clause.replace(LINKS, "")))) return [];
+  const clauses = clausesOf(line);
   for (const clause of clauses) {
     const got = readClause(clause, today);
     if ([got.start, got.end].some((time) => time !== null && !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time))) return [];

@@ -88,7 +88,9 @@ export interface ViewContext {
   /** What this request is about, picked on the page: a mail, a todo, words selected in a note. `text` is the words
    * themselves as the page has them now, saved or not (a note's selected source, docs/design/notes-zirma.md 2.4).
    * `action`: what the user asked of the words with one click (explain them, translate them), so the message can stay
-   * one word and how is said to the model; `to`: the language a translation goes to (notes-zirma.md 2.6). */
+   * one word and how is said to the model; `to`: the language a translation goes to (notes-zirma.md 2.6). `landed`:
+   * the message is what the user typed on the page, already put down there word for word as this thing; the turn
+   * makes that thing right in place instead of adding it (docs/design/one-line.md 2.2). */
   selection?: { id: string; title?: string; text?: string; action?: SelectedAction; to?: "zh" | "en" };
   /** What is open on the page, when it shows one thing among many (a note, by its path): what "this page" means in
    * the question. Not picked for this turn as a selection is, so the answer comes where answers come. */
@@ -110,9 +112,10 @@ export interface ViewContext {
 export interface Scope { title: string; pages: string[] }
 /** The most pages one scope holds. */
 export const SCOPE_PAGES = 200;
-/** What one click on selected words asks for (notes-zirma.md 2.6). Asking in words carries none. */
-export type SelectedAction = "explain" | "translate";
-const ACTIONS: readonly unknown[] = ["explain", "translate"];
+/** What one click on selected words asks for (notes-zirma.md 2.6), or that the message was put down on the page as
+ * typed and is to be made right there (`landed`, one-line.md 2.2). Asking in words carries none. */
+export type SelectedAction = "explain" | "translate" | "landed";
+const ACTIONS: readonly unknown[] = ["explain", "translate", "landed"];
 const VIEW = /^[a-z][a-z0-9]*\.[a-z][a-z_]*$/;
 /** A module's name, as refs.ts takes it. */
 const THINGS = /^[a-z][a-z0-9_-]{0,63}$/;
@@ -359,7 +362,12 @@ export function submitRun(world: World, input: SubmitRunInput): { run: Run; repl
       // (notes-study.md 5.2); one with pages changes them from here on (pages picked in the input, notes-agent.md §3.5).
       const scope = context?.scope ? null : conversationScope(db, conversationId);
       if (scope) context = { ...(context ?? { view: "note.list" }), scope };
-    } else conversationId = createConversation(db, { title: titleFrom(context?.scope?.title ?? goal), now, ...tuning });
+    } else {
+      conversationId = createConversation(db, { title: titleFrom(context?.scope?.title ?? goal), now, ...tuning });
+      // Words put down on a page as typed: what comes of them shows on that page, where the thing is. The turn is kept
+      // (what was read and changed can be looked at), but it is not one of the user's chats, as a job's is not.
+      if (asked?.selection?.action === "landed") db.prepare("UPDATE core_conversations SET archived_at = ? WHERE id = ?").run(iso(now), conversationId);
+    }
     const id = newId();
     db.prepare(`INSERT INTO core_runs (id, request_id, request_hash, conversation_id, goal, profile, state, created_at, updated_at, context, automation_id)
       VALUES (?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?)`).run(id, input.requestId, hash, conversationId, goal, input.profile, iso(now), iso(now), context ? JSON.stringify(context) : null, input.automationId ?? null);

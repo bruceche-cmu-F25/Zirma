@@ -218,7 +218,7 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
   const askBar = (dock: boolean) => (
     <AskBar dock={dock || undefined} state={state} selected={selected} figure={figure} suggestions={view?.suggestions ?? []} find={barFind} page={current?.key} about={talk.about} onAbout={talk.setAbout} shown={talk.shown}
       onAsk={talk.ask} onOpen={dock ? () => setSheet("zirma") : showZirma} onProposal={showProposal} onEvent={onEvent}
-      onBack={dock ? () => { setAsking(false); talk.setAbout(null); } : undefined} hint={dock ? undefined : talk.place?.hint} extra={dock ? undefined : talk.place?.extra} />
+      onBack={dock ? () => { setAsking(false); talk.setAbout(null); } : undefined} hint={dock && !talk.place?.take ? undefined : talk.place?.hint} extra={dock ? undefined : talk.place?.extra} take={talk.place?.take} />
   );
   // A page may want the bar in a place of its own (PageLine.placeAsk; the foot of the sheet in use on a goal's desk). It
   // is drawn into one element that moves from place to place, so going from one sheet to another keeps what was being

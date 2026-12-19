@@ -142,9 +142,10 @@ export interface AgainRunRequest { requestId: string; goal?: string }
 export interface ViewContext {
   view: string; title?: string; summary?: string;
   /** What this request is about, picked on the page. `text`: the words themselves, as the page has them now (a note's
-   * selected source, at most 4,000 characters). `action`: what one click asked of the words (explain, translate);
+   * selected source, at most 4,000 characters). `action`: what one click asked of the words (explain, translate), or `landed`: the
+   * message was typed on the page and put down there as it stands, as this thing (one-line.md 2.2);
    * `to`: the language a translation goes to. */
-  selection?: { id: string; title?: string; text?: string; action?: "explain" | "translate"; to?: "zh" | "en" };
+  selection?: { id: string; title?: string; text?: string; action?: "explain" | "translate" | "landed"; to?: "zh" | "en" };
   /** What is open on the page, when it shows one thing among many (a note): what "this page" means in the question. */
   open?: { id: string; title?: string };
   /** The module whose things the ids here name, when the page shows another module's things (Goals shows pages of the

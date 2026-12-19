@@ -1,8 +1,9 @@
 /** Run after npm run build:ui with Chrome installed: node packages/desktop/test/reset-on-change.e2e.mjs
  * (ZIRMA_UI_DIR=<dir> to use another build; SHOTS=<dir> to keep screenshots). State that belongs to one thing is reset
  * when the thing changes, in the same frame (packages/ui/src/changed.ts): the palette's chosen row when the words
- * change, a todo card's title when the todo is renamed elsewhere, the area a new todo goes into when the filter
- * changes (and not when the todo list merely comes in again). The goals and notices pages draw without an error. */
+ * change, a todo card's title when the todo is renamed elsewhere. The goals and notices pages draw without an error.
+ * (The todo page's own add bar, whose area followed the filter, is gone: a todo is typed in the line under the page,
+ * todo-line.e2e.mjs.) */
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -18,7 +19,7 @@ const WORDS = {
 };
 
 for (const locale of ["en", "zh"]) {
-  test(`Reset on change (${locale}): palette row, todo card title, new todo's area; goals and notices draw`, async (t) => {
+  test(`Reset on change (${locale}): palette row, todo card title; goals and notices draw`, async (t) => {
     const words = WORDS[locale];
     const browser = await chrome(t);
     const { dataDir, serve } = throwawayWorld(t, "reset");
@@ -68,15 +69,6 @@ for (const locale of ["en", "zh"]) {
     await page.keyboard.press("Escape");
     await page.locator(".todo-card").waitFor({ state: "detached" });
 
-    // A new todo goes into the area being looked at; the list coming in again does not take it back.
-    await page.locator("button.chip", { hasText: words.area }).click();
-    await page.getByText(words.area, { exact: true }).last().waitFor();
-    const areaShown = async () => page.evaluate((name) => [...document.querySelectorAll("[data-set], .pill")].some((one) => one.textContent?.trim() === name), words.area);
-    assert.ok(await areaShown(), "the add bar takes the filter's area");
-    await op("todo.add", { title: "x", area: areaId });
-    await page.locator("li.todo", { hasText: /^x/ }).first().waitFor();
-    assert.ok(await areaShown(), "still the filter's area after the list came in again");
-    await page.locator("button.chip").first().click();
     await shot("todos");
 
     // Narrow: the same page, nothing on top of anything else (looked at in the screenshots).

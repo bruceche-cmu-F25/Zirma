@@ -200,8 +200,27 @@ function recordTodoEvent(world: World, op: TodoOp, before: Todo | null, after: T
   });
 }
 
-export function addTodo(world: World, input: { title: string } & TodoPatch): { todo: Todo; open: number } {
+/** `said`: the sentence the user typed, when the todo is put down as it stands for Zirma to make right after. */
+export function addTodo(world: World, input: { title: string; said?: string } & TodoPatch): { todo: Todo; open: number } {
   return insertTodo(world, input, "added");
+}
+
+/** Still the sentence the user typed: nobody has made it right yet. */
+export const asTyped = (todo: Todo) => !!todo.said && todo.title === todo.said;
+
+/** How long after it was put down a todo as typed can be taken back without asking. */
+const TAKE_BACK_MS = 10 * 60_000;
+
+/** Takes back a todo that was put down as the user typed it, when the words turn out not to be something to do
+ * (a question, a change to another todo): only one still as typed and put down a moment ago, so this never removes
+ * a todo the user has had or has changed. Anything else is a deletion, and is asked about. */
+export function takeBackTodo(world: World, id: string, now = Date.now()): TodoResult<Todo> {
+  const found = resolveTodo(world, { id });
+  if (!("id" in found)) return found;
+  if (!asTyped(found) || found.done || now - Date.parse(found.createdAt) > TAKE_BACK_MS) {
+    return { error: `"${found.title}" is not a todo just put down as typed, so it cannot be taken back. Deleting a todo needs the user's yes (todo_delete).` };
+  }
+  return deleteTodo(world, { id });
 }
 
 /** A to-do from a note, put on the list by the user (docs/research/notes-editor.md 3.5). The same one (by `ref`)
@@ -267,10 +286,11 @@ export function moveNoteSources(world: World, from: string, to: string): number 
 /** What of a todo Zirma wrote from its source, kept to tell later whether the user has changed it since. */
 const seenOf = (todo: Todo) => ({ title: todo.title, due: todo.due ?? null, startDate: todo.startDate ?? null, at: todo.at ?? null });
 
-function insertTodo(world: World, input: { title: string } & TodoPatch, op: "added" | "suggested", from?: { source: TodoSource; account?: string; after?: string }): { todo: Todo; open: number } {
+function insertTodo(world: World, input: { title: string; said?: string } & TodoPatch, op: "added" | "suggested", from?: { source: TodoSource; account?: string; after?: string }): { todo: Todo; open: number } {
   if (!input.title?.trim()) throw new Error("title is required");
   const todo: Todo = { id: newId(), title: input.title.trim().slice(0, 500), done: false, status: "todo", createdAt: new Date().toISOString() };
   applyPatch(world, todo, input);
+  if (input.said?.trim()) todo.said = input.said.trim().slice(0, 500);
   if (from) todo.source = from.source;
   if (op === "suggested") todo.suggested = true;
   return world.tx((db) => {
@@ -448,9 +468,11 @@ function eventTodo(input: unknown): { title: string; due: string; at?: string; s
 /** The user wants a meeting they mention in the calendar and on the todo list both (decided 2026-11-23). When a run
  * proposes adding an event, its todo is made at once, whatever the user then says to the proposal; except what the
  * calendar would turn into a todo by itself once accepted (the `fromCalendar` setting), which would be there twice.
- * A proposal that corrects an earlier one moves that one's todo, while the user has not changed it. Returns what was
- * done, a line each, for the run. */
-export function todosForProposedEvents(world: World, steps: readonly { op: string; input: unknown }[], replaced: readonly { op: string; input: unknown }[] = []): string[] {
+ * A proposal that corrects an earlier one moves that one's todo, while the user has not changed it. `landed`: the
+ * todo the run's message was put down as (docs/design/one-line.md 2.2): while it is still as typed, the first event
+ * proposed is what those words were about, and that todo becomes the event's. Returns what was done, a line each,
+ * for the run. */
+export function todosForProposedEvents(world: World, steps: readonly { op: string; input: unknown }[], replaced: readonly { op: string; input: unknown }[] = [], landed?: string): string[] {
   const mode = getTodoSettings(world).fromCalendar;
   const wanted = (event: { allDay: boolean }) => mode !== "all" && !(mode === "allday" && event.allDay);
   const adds = (list: readonly { op: string; input: unknown }[]) => list.filter((step) => step.op === "calendar.add").map((step) => eventTodo(step.input)).filter((event) => event !== null);
@@ -466,6 +488,11 @@ export function todosForProposedEvents(world: World, steps: readonly { op: strin
       const result = updateTodo(world, { id: moved.id }, patch);
       if ("id" in result) lines.push(`Its todo moved with it: ${formatTodo(result)}. Do not add another.`);
       continue;
+    }
+    const typed = landed ? open.find((todo) => todo.id === landed && asTyped(todo)) : undefined;
+    if (typed) {
+      const result = updateTodo(world, { id: typed.id }, patch);
+      if ("id" in result) { lines.push(`The todo put down from the user's words is now this event's: ${formatTodo(result)}. Do not add another.`); continue; }
     }
     // One the run (or the user) has already written: the same day, and the same hour or a title that names it.
     const same = open.find((todo) => todo.due === event.due && ((event.at && todo.at === event.at) || todo.title.includes(event.title) || event.title.includes(todo.title)));

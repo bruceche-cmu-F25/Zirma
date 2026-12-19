@@ -4,14 +4,16 @@
  *
  *   node scripts/eval/run.ts --set one-line        # three times each, then the bar
  *
- * Every date follows the machine's clock, so the set holds on any day of the week.
+ * Each is said the way the page says it: one that is not plainly a question or a change has already landed as a todo
+ * for today, word for word, and Zirma is to make that todo right (2.2). Every date follows the machine's clock, so the
+ * set holds on any day of the week.
  *
  * A problem starting "grave:" is the one mistake the bar never allows: the sentence gave a day, and the thing was
  * written on another. A calendar event on a wrong day is only a problem by itself, since it waits for a yes; the
  * todo that comes with it is written at once, and that is what counts as grave. "note:" lines are observations.
  */
 import type { ViewContext } from "@zirma/core";
-import { readLine } from "../../packages/ui/src/shell/read.ts";
+import { lands, readLine } from "../../packages/ui/src/shell/read.ts";
 import { adds, day, done, hour, noAsk, noChanges, plus, says } from "./checks.ts";
 import type { CalendarStep, Result, Scenario, Seed } from "./harness.ts";
 
@@ -210,4 +212,5 @@ export const ONE_LINE: Scenario[] = ([
     check: (r) => [...done(r), ...noAsk(r), ...count(r, 1), ...todo(r, /面试/, [plus(9)], "14:30", /月|号|下午|两点/),
       ...event(r, (c) => [...starts(c, `${plus(9)} 14:30`), ...titled(c, /面试/)]), ...rules(INTERVIEW, plus(9), "14:30")],
   },
-] satisfies Scenario[]).map((scenario) => ({ ...scenario, seed: SEED, context: ON_TODOS }));
+// As the Todos page does it: a line that is not plainly a question or a change lands as a todo first, as typed.
+] satisfies Scenario[]).map((scenario) => ({ ...scenario, seed: SEED, context: ON_TODOS, landed: lands(scenario.say) }));

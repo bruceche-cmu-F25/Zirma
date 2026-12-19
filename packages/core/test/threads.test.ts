@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   addProject, answerRequest, claimNextRun, finishRun, markConversationReplyRead, startSession, trustProject, CORE_MIGRATIONS, createRunDrain, getConversation, getRun, heartbeatRun, listArchivedConversations, listConversations, listEvents, listNotices,
-  listRunReceipts, openWorld, runScope, conversationWords, recordDomainEvent, requestCancel, RunError, submitRun, sweepRuns, updateConversation, updateSettings,
+  listRunReceipts, listRuns, openWorld, runScope, conversationWords, recordDomainEvent, requestCancel, RunError, submitRun, sweepRuns, updateConversation, updateSettings,
   type EnginePort, type RunProfile, type RunTool, type World,
 } from "../src/index.ts";
 
@@ -355,4 +355,18 @@ test("a conversation without its own model uses the user's default model and thi
   await createRunDrain(w, { submit: async (request) => { seen[request.thread] = [request.model, request.thinking]; return { reply: "ok" }; } }, { owner: "home", profiles: profiles(w) }).kick();
   assert.deepEqual(seen[first.conversationId], ["anthropic/claude-sonnet-5-5", "low"]);
   assert.deepEqual(seen[second.conversationId], ["openai/gpt-5.4", "high"], "the conversation's own choice wins");
+});
+
+test("words put down on a page as typed are a turn of their own, kept out of the user's chats from the start", () => {
+  const w = world();
+  const landed = { view: "todo.list", title: "Todos", selection: { id: "todo:abc", title: "取快递", action: "landed" } };
+  const { run } = submitRun(w, { requestId: "landed-1", goal: "取快递", profile: "tasks", context: landed });
+  assert.deepEqual(run.context, landed);
+  assert.ok(getConversation(w, run.conversationId).archivedAt, "its conversation is archived as it is made");
+  // Anything else asked from the same page is a chat like any other.
+  const asked = submitRun(w, { requestId: "asked-1", goal: "今天先做哪件？", profile: "tasks", context: { view: "todo.list", selection: { id: "todo:abc" } } }).run;
+  assert.equal(getConversation(w, asked.conversationId).archivedAt, null);
+  assert.deepEqual(listConversations(w).map((conversation) => conversation.id), [asked.conversationId]);
+  // The run itself is listed with the rest: the page follows it to say the todo is being read.
+  assert.ok(listRuns(w).some((listed) => listed.id === run.id));
 });
