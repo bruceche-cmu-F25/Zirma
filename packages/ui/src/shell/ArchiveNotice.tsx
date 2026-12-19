@@ -1,7 +1,8 @@
 import type { Conversation } from "@zirma/protocol";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { t } from "../i18n/index.ts";
 import { Icon } from "./icons.tsx";
+import { inUse } from "./inUse.ts";
 import { useProblem } from "./Problem.tsx";
 
 interface ArchiveNoticeProps {
@@ -17,6 +18,14 @@ export function ArchiveNotice({ conversation, onUndo, onDismiss }: ArchiveNotice
   const [restoring, setRestoring] = useState(false);
   const [error, setError] = useProblem();
   const paused = hovered || focused || restoring || !!error;
+  const notice = useRef<HTMLDivElement>(null);
+  /** With no sidebar to sit in, it floats in the window's lower corner; when the user is working there (inUse.ts), in
+   * the upper one. */
+  const [top, setTop] = useState(false);
+  useLayoutEffect(() => {
+    const element = notice.current;
+    if (element && getComputedStyle(element).position === "fixed") setTop(inUse(element.getBoundingClientRect()));
+  }, []);
   useEffect(() => {
     if (paused) return;
     const start = performance.now();
@@ -40,7 +49,7 @@ export function ArchiveNotice({ conversation, onUndo, onDismiss }: ArchiveNotice
   }
 
   return (
-    <div className="archive-notice" onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}
+    <div className="archive-notice" ref={notice} data-at={top ? "top" : undefined} onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}
       onFocus={() => setFocused(true)} onBlur={(event) => setFocused(event.currentTarget.contains(event.relatedTarget))}>
       <span className="archive-message" role="status" title={conversation.title}>{t("archive.done", { title: conversation.title })}</span>
       <button type="button" className="archive-undo" aria-disabled={restoring} onClick={undo}>

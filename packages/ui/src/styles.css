@@ -1365,6 +1365,8 @@ html.desktop .dev-browser-bar { -webkit-app-region: no-drag; }
 .sidebar[data-visible] .archive-message { grid-column: 1 / -1; }
 .sidebar[data-visible] .archive-undo { justify-self: start; }
 .sidebar:not([data-visible]) .archive-notice { position: fixed; left: 12px; bottom: 12px; z-index: 34; }
+/* The user is working in that corner (ArchiveNotice.tsx): it goes to the upper one, under the top bar. */
+.sidebar:not([data-visible]) .archive-notice[data-at="top"] { top: calc(var(--top-h, 0px) + 8px + env(safe-area-inset-top, 0px)); bottom: auto; }
 .archive-message { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .archive-undo { padding: 5px 7px; border-radius: 6px; font-weight: 600; }
 .archive-undo:focus-visible { background: var(--wash); }
