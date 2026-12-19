@@ -1,0 +1,31 @@
+/* Zirma's drafts in a long-term thing's main thread (ThreadDrafts.tsx; docs/design/desk.md v0.7 §4.1): under the turn
+   that wrote them, in whichever talk sheet the thread is open (TalkSheet.tsx). A draft is drawn as the notes draw a
+   suggestion (notes.css `.nt-sug-card`): a thin line, Zirma's rule at the left, flat, in the raised colour over the
+   grid; a long one shows its start until opened. An agreed one is a single line. Colours are tokens.css only. */
+
+/* What a turn wrote, close under it, in the turns' own column (styles.css `.turn`). */
+.dk-talk .turn-under { max-width: var(--read-w); width: 100%; margin: -16px auto 0; list-style: none; }
+
+.th-draft { margin: 0 0 10px; padding: 12px 14px 10px 16px; border: 1px solid var(--line-soft); border-left: 3px solid var(--alf); border-radius: 10px; background: var(--raise); }
+.th-draft[data-changing] { border-color: color-mix(in oklab, var(--alf) 45%, var(--line-soft)); border-left-color: var(--alf); }
+.th-draft-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; color: var(--muted); font-size: .75rem; }
+.th-draft-head svg { flex: none; width: 15px; height: 15px; color: var(--copy); }
+.th-draft-head b { color: var(--ink); font-size: .9375rem; font-weight: 650; }
+.th-draft-body { position: relative; max-height: 7.5em; overflow: hidden; color: var(--copy); font-size: .875rem; line-height: 1.5; overflow-wrap: anywhere; }
+.th-draft-body::after { content: ""; position: absolute; inset: auto 0 0; height: 2.4em; background: linear-gradient(transparent, var(--raise)); pointer-events: none; }
+.th-draft[data-open] .th-draft-body { max-height: none; }
+.th-draft[data-open] .th-draft-body::after, .th-draft[data-short] .th-draft-body::after { display: none; }
+.th-draft-body :is(h1, h2, h3, h4) { margin: .7em 0 .2em; color: var(--ink); font-size: .875rem; font-weight: 650; }
+.th-draft-body :is(p, ul, ol) { margin: 0 0 .45em; }
+.th-draft-body :is(ul, ol) { padding-left: 1.3em; }
+.th-draft-body > * > :first-child, .th-draft-body > :first-child { margin-top: 0; }
+.th-draft-note { margin: 8px 0 0; color: var(--muted); font-size: .8125rem; overflow-wrap: anywhere; }
+.th-draft-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
+.th-sp { flex: 1; }
+.th-more { color: var(--alf); font-size: .8125rem; }
+.th-draft[data-short] .th-more { display: none; }
+/* An agreed draft: one line. */
+.th-receipt { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 7px; margin: 0 0 6px; color: var(--muted); font-size: .8125rem; }
+.th-receipt svg { flex: none; width: 15px; height: 15px; color: var(--alf); }
+.th-receipt button { color: var(--alf); }
+@media (hover: hover) { .th-receipt button:hover, .th-more:hover { text-decoration: underline; } }

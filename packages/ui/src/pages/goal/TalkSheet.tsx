@@ -5,8 +5,9 @@
  * (「面试 · 计划」); across from that, 「记进笔记」 (the conversation saved as a page of the folder, as 规整 saves one,
  * note/Connect.tsx) and the way out on the Home. It is on the paper every conversation is on. Its turns are the
  * conversation's own; its words are written in the ask bar at its foot, which is the app's one bar drawn there
- * (PageLine.placeAsk), so it has no composer of its own. */
-import { useMemo, useState, type ReactNode } from "react";
+ * (PageLine.placeAsk), so it has no composer of its own. When it is the thing's main thread, Zirma's drafts of its
+ * big picture and its plan are drawn under the turns that wrote them (ThreadDrafts.tsx). */
+import { useContext, useMemo, useState, type ReactNode } from "react";
 import type { NotePage } from "@zirma/module-notes/types";
 import { t } from "../../i18n/index.ts";
 import { Conversation } from "../../conversation/Conversation.tsx";
@@ -20,6 +21,7 @@ import type { ChatProps } from "../../views/chats/Chats.tsx";
 import { useNotesAddresses } from "../note/addresses.ts";
 import { SaveCard, saveTalk } from "../note/Connect.tsx";
 import { sheetFrame, type SheetPlace } from "./sheetFrame.ts";
+import { ThreadDraftsContext } from "./ThreadDrafts.tsx";
 
 /** What a conversation on the folder is drawn with (the Chats page's own, PageProps.chat). */
 export type DeskTalk = Pick<ChatProps, "highlighted" | "pageTitle" | "automationTitle" | "onEvent" | "onView">;
@@ -58,6 +60,8 @@ export function TalkSheet({ id, title, place, talks, kind, sheet, foot, talk, li
   const tell = useTell();
   const [saving, setSaving] = useState(false);
   const outside = useMemo(() => ({ quote: (text: string) => line?.bring({ text }) }), [line]);
+  const thread = useContext(ThreadDraftsContext);
+  const drafts = thread?.thread === id ? thread : null;
   const save = async (input: { title: string; parent: string | null; ask: string }) => {
     if (!keep) return;
     await saveTalk(notes, tell, { library: keep.library, conversation: id, pages: keep.reads, ...input }, () => {
@@ -76,7 +80,7 @@ export function TalkSheet({ id, title, place, talks, kind, sheet, foot, talk, li
       {head}
       <CrashGuard part="panel" resetKey={id}>
         <Conversation key={id} id={id} highlighted={talk.highlighted} slim suggestions={[]} pageTitle={talk.pageTitle} automationTitle={talk.automationTitle}
-          onEvent={talk.onEvent} onView={talk.onView} onStarted={() => undefined} outside={outside} />
+          onEvent={talk.onEvent} onView={talk.onView} onStarted={() => undefined} outside={outside} under={drafts?.under} said={drafts?.said} />
       </CrashGuard>
       <div className="dk-ask" ref={foot} />
       {saving && keep && (

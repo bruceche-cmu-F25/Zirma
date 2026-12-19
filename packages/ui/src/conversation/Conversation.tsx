@@ -64,9 +64,13 @@ export interface ConversationProps {
   /** A head drawn over the turns (the Chats page, talk-views.md §2.1 1), given the name of the page its first question
    * was asked on, once that question is loaded and was asked on one. */
   head?(from: string | null): ReactNode;
+  /** Under a turn, what its page draws of it (a goal's main thread: the drafts Zirma wrote in that turn, §4.1 4). */
+  under?(runId: string): ReactNode;
+  /** What the user said in a turn, where its message is more than that (a change asked of a draft). */
+  said?(runId: string): string | undefined;
 }
 
-export function Conversation({ id, preferredModel, highlighted, context, suggestions, pageTitle, automationTitle, onEvent, onView, onStarted, slim, tuning, sessionToolbar, outside, head }: ConversationProps) {
+export function Conversation({ id, preferredModel, highlighted, context, suggestions, pageTitle, automationTitle, onEvent, onView, onStarted, slim, tuning, sessionToolbar, outside, head, under, said }: ConversationProps) {
   const api = useClient();
   const [detail, setDetail] = useState<ConversationDetail | null>(null);
   // Picked for a conversation not started yet; its first message carries it.
@@ -374,8 +378,11 @@ export function Conversation({ id, preferredModel, highlighted, context, suggest
             <Turn key={run.id} run={run} unread={detail?.conversation.unreadReplyId === run.id} receipts={detail?.receipts[run.id] ?? NO_EVENTS} activity={detail?.activity[run.id] ?? NO_EVENTS}
               files={detail?.files?.[run.id]} onGrow={follow} highlighted={highlighted.has(run.id)} askedOn={askedOn(run, runs[index - 1])} startedBy={startedBy(run)} latest={index === runs.length - 1 && !sentNow} held={!!waitingOn && waitingOn.id !== run.id}
               versions={index === runs.length - 1 ? lastVersions : undefined}
-              pause={pausedBefore(runs[index - 1]?.createdAt, run.createdAt) ? turnTime(run.createdAt) : undefined} />
-          ))}
+              pause={pausedBefore(runs[index - 1]?.createdAt, run.createdAt) ? turnTime(run.createdAt) : undefined} said={said?.(run.id)} />
+          )).flatMap((turn, index) => {
+            const below = under?.(runs[index]!.id);
+            return below ? [turn, <li key={`${runs[index]!.id}:under`} className="turn-under">{below}</li>] : [turn];
+          })}
           {sentNow && <SentTurnView sent={sentNow} />}
         </ol>
       )}

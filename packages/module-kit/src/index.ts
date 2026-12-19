@@ -38,7 +38,7 @@ export {
   isArea, unknownArea, areaName, describeAreas,
   userLocale, savedLocale, localeOf, localeTag, acceptLanguage,
   enqueueOutbound, listOutbound,
-  getProposal, amendProposal, withdrawProposals, refusedSteps, acceptedSteps, ProposalStateError,
+  getProposal, proposalsOf, amendProposal, withdrawProposals, sameProposal, refusedSteps, acceptedSteps, ProposalStateError,
   saidHere, userSaid, plainSaid, type SaidHere,
   actingRun, runScope, runState, isRunUnfinished, type RunState, conversationWords, SCOPE_PAGES, type Scope, assistantNameOf,
   actingTurn, followRefs, recordRef, type RefHow,
@@ -185,6 +185,11 @@ export interface ZirmaModule {
   /** How a run should use this module's tools. Appended to the run's instructions. A function for words that depend
    * on the user's own data (their areas), read again for each run. */
   guidance?: string | ((world: World) => string);
+  /** Words for a run in one conversation the module knows as its own (a long-term thing's main thread,
+   * docs/design/desk.md §4.1 2): what the assistant is doing in that conversation, added after every module's
+   * guidance. Null for any other conversation, which is most. Asked as each run in a conversation starts; the
+   * assistant stays the one assistant, with the same tools. */
+  talkGuidance?(world: World, conversationId: string): string | null;
   /** Work the module has a model do in the background, each under a profile of its own (`<module>-<job>`): what the
    * run is told it is, and the only tools it gets. Nobody is there (unattended), so only `read` and `local` tools are
    * bound; a job's tools are offered to no other run. Started by the home node when the job says it is due
@@ -616,6 +621,13 @@ export function askUserTool(): RunTool {
 /** A module's guidance as a run reads it now. */
 export function moduleGuidance(world: World, modules: readonly ZirmaModule[]): string {
   return modules.map((module) => (typeof module.guidance === "function" ? module.guidance(world) : module.guidance)).filter(Boolean).join("\n\n");
+}
+
+/** What the modules say about one conversation (`ZirmaModule.talkGuidance`): the words of each that knows it. A module
+ * that fails to say is left out, and why goes to the operator's log: the run goes on without its words. */
+export function moduleTalkGuidance(world: World, modules: readonly ZirmaModule[], conversationId: string, log: (message: string) => void = operatorLog): string {
+  return modules.map((module) => (module.talkGuidance ? orElse(`${module.id}: words for a conversation`, () => module.talkGuidance!(world, conversationId), null, log) : null))
+    .filter(Boolean).join("\n\n");
 }
 
 /** Removes one of the user's areas, and moves what every module had in it to `moveTo` or to no area, at once. */

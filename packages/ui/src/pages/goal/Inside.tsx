@@ -22,9 +22,11 @@
  *
  * Zirma is asked from the one in use: the app's ask bar is at its foot (PageLine.placeAsk), saying what a question
  * there is about, a web page's eye in it. Asked on the Home, the conversation opens at its right and does not go on the
- * Desk. */
+ * Desk. A question on the Home goes on with the thing's main thread (desk.md v0.7 §4, §10.1), the one conversation about
+ * the whole thing, unless another of its conversations is open there or 「对话」's + asked for a new one; Zirma's drafts of
+ * its big picture and its plan show under their turns wherever the thread is open (ThreadDrafts.tsx). */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { siteOf, type GoalSummary } from "@zirma/module-goals/types";
+import { siteOf, type GoalDetail, type GoalSummary } from "@zirma/module-goals/types";
 import type { Conversation } from "@zirma/protocol";
 import type { NotesSnapshot } from "@zirma/module-notes/types";
 import { t } from "../../i18n/index.ts";
@@ -44,9 +46,12 @@ import {
 } from "./onDesk.ts";
 import { nameOf, talkTitle } from "./names.tsx";
 import { TalkSheet, type DeskTalk, type KeepTalk } from "./TalkSheet.tsx";
+import { ThreadDraftsContext, useThreadDrafts, type ThreadPageKind } from "./ThreadDrafts.tsx";
 import { WebEye } from "./WebEye.tsx";
 
 const PAGE = "goal.home";
+const NONE_SETTLED: GoalDetail["settled"] = [];
+const NONE_REVISED: GoalDetail["revised"] = [];
 /** How long a sheet the desk opened with waits for its page to be listed, before it is taken for gone. */
 const UNSURE_MS = 5000;
 /** How long a page made, renamed or moved here a moment ago counts as there while no list has it yet. */
@@ -54,8 +59,13 @@ const KNOWN_MS = 5000;
 /** How long the words a link pointed at stay marked in the page it opened. */
 const FLASH_MS = 4000;
 
-export function Inside({ thing, own, sentence, problem, where, notes, covers, hidden, side, bar, go, head, reads, setReads, talk, conversations, forNotes }: {
+export function Inside({ thing, own, main, reread, sentence, problem, where, notes, covers, hidden, side, bar, go, head, reads, setReads, talk, conversations, forNotes }: {
   thing: GoalSummary;
+  /** Its main thread as the thing was last read (goal.detail): the conversation, the drafts agreed and the changes
+   * asked in it, and its two pages; null until the thing is read. */
+  main: Pick<GoalDetail, "thread" | "settled" | "revised" | "pages"> | null;
+  /** Reads the thing again (a draft came, went, or was agreed). */
+  reread(): void;
   /** The thing's own page (its sentence, why, and what it keeps of itself), which its Home does not list among its
    * notes; null until the thing is read. */
   own: string | null;
@@ -243,7 +253,12 @@ export function Inside({ thing, own, sentence, problem, where, notes, covers, hi
   const placeAsk = line?.placeAsk;
   useEffect(() => placeAsk?.({ slot, hint, extra: eye }), [placeAsk, slot, hint, eye]);
   const holdTalks = line?.holdTalks;
-  const goesOn = over ? overTalk : goesOnAt(desk);
+  // On the Home a question goes on with the one open at its right; with none open, with the main thread, unless 「对话」's +
+  // asked for a new conversation (`fresh`, until the next one opens there).
+  const [fresh, setFresh] = useState(false);
+  useEffect(() => { if (overTalk) setFresh(false); }, [overTalk]);
+  const thread = main?.thread ?? null;
+  const goesOn = over ? overTalk ?? (fresh ? null : thread) : goesOnAt(desk);
   // Only a conversation in sight is held, so its answers come with no card: put away, or the half of the middle not
   // shown (a narrow desk, or the other one 「专注」), its answers come as they would elsewhere.
   const inSight = !over && !!desk.beside && isTalk(desk.beside.page) && ((width >= ONE_UNDER && !desk.alone) || desk.use === "beside");
@@ -256,9 +271,10 @@ export function Inside({ thing, own, sentence, problem, where, notes, covers, hi
     goesOn, holding,
     take: (id) => {
       if (gone.current || now.current.thing !== ofThing) return;
-      if (now.current.over) setOverTalk(id); else apply((was) => asked(was, id));
+      // On the Home it is the main thread from now on (the one asked there last): the thing is read again to know it.
+      if (now.current.over) { setOverTalk(id); reread(); } else apply((was) => asked(was, id));
     },
-  }), [holdTalks, goesOn, holding, apply, ofThing]);
+  }), [holdTalks, goesOn, holding, apply, ofThing, reread]);
   const talkName = useCallback((id: string) => talkTitle(id, conversations, forNotes.runs), [conversations, forNotes.runs]);
   const titleOf = useCallback((one: string) => nameOf(one, titles.get(one), desk.web, talkName), [desk.web, titles, talkName]);
   const library = notes?.library.id;
@@ -364,11 +380,18 @@ export function Inside({ thing, own, sentence, problem, where, notes, covers, hi
 
   const pinnedSets = useMemo(() => ({ notes: new Set(pinnedPages), links: new Set(coverLinks.filter((one) => one.pin).map((one) => one.url)) }), [pinnedPages, coverLinks]);
 
+  /** Zirma's drafts in the main thread, for whichever talk sheet shows it; 「打开」 on an agreed one opens its page as a
+   * page from the Home does. */
+  const pageOf = main?.pages;
+  const openKind = useCallback((kind: ThreadPageKind) => { const page = pageOf?.[kind]; if (page) openBeside(page); }, [pageOf, openBeside]);
+  const drafts = useThreadDrafts({ thread, settled: main?.settled ?? NONE_SETTLED, revised: main?.revised ?? NONE_REVISED, proposals: forNotes.proposals, line, reread, open: openKind });
+
   const home = ({ showPages, status, newPage, dropFiles }: { showPages(): void; status: ReactNode; newPage(): void; dropFiles(files: readonly File[]): void }): ReactNode => {
     // With the side folded away, whose folder this is stands first, and is the way to its pages.
     const lead = !side && <button type="button" className="dk-chip" onClick={showPages} aria-label={t("notes.pages")} title={t("notes.pages")}><Icon name="folder" /><b>{thing.name}</b></button>;
     return (
       <WidgetWorldContext value={world}>
+        <ThreadDraftsContext value={drafts}>
         {over
           ? (
             <div className="hm-pair" data-talk={overTalk ? "" : undefined}>
@@ -376,7 +399,7 @@ export function Inside({ thing, own, sentence, problem, where, notes, covers, hi
                 notes={ownPages} links={homeLinks} talks={homeTalks}
                 pinned={pinnedSets} onPin={pins.pin} onPinOrder={pins.order}
                 onPage={(page) => openBeside(page)} onBeside={inUse(desk) ? (page) => apply((was) => nextTo(was, page), true) : undefined} onLink={openLink} onTalk={openTalk} onNewPage={newPage} onFiles={dropFiles} onAddLink={addLink}
-                onNewTalk={() => { setOverTalk(null); focusLine?.(); }} />
+                onNewTalk={() => { setOverTalk(null); setFresh(true); focusLine?.(); }} />
               {overTalk && (
                 <TalkSheet key={overTalk} id={overTalk} title={talkName(overTalk)} place={{ icon: "folder", text: thing.name }} talks={othersThan(overTalk, setOverTalk)}
                   kind="home" foot={setAskSlot} talk={talk} line={line} keep={keepOf(null)}
@@ -387,6 +410,7 @@ export function Inside({ thing, own, sentence, problem, where, notes, covers, hi
           : <Desk thing={thing} desk={desk} named={named} where={where} notes={notes} covers={covers} hiddenPages={hidden} shared={shared} flash={flash}
             width={width} sized={sized} lead={lead} status={status} titles={titles} titleOf={titleOf} talkName={talkName} talk={talk} line={line} keepOf={keepOf}
             othersThan={othersThan} foot={setAskSlot} apply={apply} moved={moved} go={go} beside={openBeside} holds={holds.current} forNotes={forNotes} room={room} />}
+        </ThreadDraftsContext>
       </WidgetWorldContext>
     );
   };
