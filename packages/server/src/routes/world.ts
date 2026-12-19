@@ -60,7 +60,7 @@ export function state(home: Home, peer: Peer, has = held(new URLSearchParams()))
     devAccess,
     ...(requests.length ? { devAccessRequests: requests } : {}),
     cursor: latestEventSeq(home.world),
-    conversations: listConversations(home.world).map((conversation) => (hidden?.has(conversation.id) ? { ...conversation, lastGoal: null, commands: [], unreadReplyId: null } : conversation)),
+    conversations: listConversations(home.world).map((conversation) => (hidden?.has(conversation.id) ? { ...conversation, lastGoal: null, firstGoal: null, commands: [], unreadReplyId: null } : conversation)),
     runs,
     receipts: listRunReceipts(home.world, runs.map((run) => run.id)),
     // Presented ones too: the device that showed one keeps showing it until acknowledged.

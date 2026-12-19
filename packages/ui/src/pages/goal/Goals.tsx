@@ -384,7 +384,7 @@ function NewCard({ templates, name: given, onTemplates, onClose, onMade }: {
 
 /* ── An open folder ── */
 
-function Folder({ id, where, listed, notes, things, templates, side, bar, go, phone, talk, conversations, ...forNotes }: {
+function Folder({ id, where, listed, notes, things, templates, side, bar, go, phone, talk, conversations, ...given }: {
   id: string; where: ThingPlace;
   /** The thing as the home node lists it; undefined until the list here has it (a moment after it is made or brought
    * back, here or elsewhere), or once it is gone. */
@@ -393,6 +393,8 @@ function Folder({ id, where, listed, notes, things, templates, side, bar, go, ph
   side: HTMLElement | null; bar: PageBar | null; go(page: string, item?: string): void;
   phone: boolean; talk: DeskTalk; conversations?: readonly Conversation[];
 } & NotesProps) {
+  // A page in the folder shows the conversations put in it as their cards (notes-links-chats.md §4).
+  const forNotes = { ...given, conversations };
   const covers = things.covers;
   const api = useClient();
   const op = useOp();

@@ -11,9 +11,12 @@ import { Plugin, PluginKey, TextSelection, type EditorState } from "prosemirror-
 import { Decoration, DecorationSet, type EditorView, type NodeView } from "prosemirror-view";
 import { mediaKind, playerAddress, SITE_NAMES, stampOf, stamps, videoOf, type Video } from "@zirma/module-notes/media";
 import type { NoteCard } from "@zirma/module-notes/types";
+import { chatAddress, chatOfLine } from "@zirma/protocol";
 import { fileSize } from "../../conversation/attach.tsx";
 import { quietly } from "../../failure.ts";
 import { t } from "../../i18n/index.ts";
+import { iconMarkup } from "../../shell/icons.tsx";
+import { chatSub, type ChatReader } from "./chats.ts";
 import { schema } from "./schema.ts";
 import { squareButton, type AskOn } from "./square.ts";
 
@@ -54,6 +57,10 @@ function loneIn(block: PmNode, offset: number): LoneAddress | null {
   return { pos: offset + 1, ...found, forms: videoOf(found.url) ? ["link", "card", "embed"] : ["link", "card"] };
 }
 
+/** Whether a top-level line holds a conversation's link and nothing else: it is drawn as the conversation's card. */
+const loneChat = (block: PmNode) => block.type === schema.nodes.paragraph && block.childCount === 1
+  && block.firstChild!.type === schema.nodes.atom && chatOfLine(block.firstChild!.attrs.raw as string) !== null;
+
 /** The address the cursor's line is, when the line is nothing else: the page then offers its other forms. */
 export function loneAddressAt(state: EditorState): LoneAddress | null {
   const { $from, $to } = state.selection;
@@ -74,7 +81,7 @@ export function cardsPlugin(options: { forms: boolean }): Plugin {
         const marks: Decoration[] = [];
         state.doc.forEach((block, offset) => {
           const lone = loneIn(block, offset);
-          if (lone?.form === "card") marks.push(Decoration.node(lone.pos, lone.pos + 1, {}, { card: true }));
+          if (lone?.form === "card" || loneChat(block)) marks.push(Decoration.node(offset + 1, offset + 2, {}, { card: true }));
         });
         const here = options.forms ? loneAddressAt(state) : null;
         if (here) marks.push(Decoration.node(here.pos, here.pos + 1, {}, { here: true }));
@@ -228,6 +235,84 @@ export class CardView implements NodeView {
   }
   ignoreMutation() { return true; }
   stopEvent(event: Event) { return inForms(event) || (event.target as Element | null)?.closest?.(".nt-zq") != null; }
+}
+
+/* ── A conversation put in a page (docs/design/notes-links-chats.md §4) ── */
+
+/** What a conversation's card or word is handed by the page: how to read what it is now, and how to open it beside. */
+export interface ChatSide { read?: ChatReader; open?(id: string): void; square?: AskOn }
+
+/** A conversation as a card, on a line of its own: Zirma's mark, its title, and under it the day it began and what
+ * was first asked. A click opens it beside the page. Until the home node answers, the title the file wrote; when the
+ * home node has no such conversation (deleted, or another's), that title faded, 「这段对话不在了」, and no click. */
+export class ChatCardView implements NodeView {
+  dom: HTMLElement;
+  constructor(private readonly raw: string, id: string, written: string, side: ChatSide) {
+    this.dom = el("span", "nt-card nt-chat");
+    this.dom.dataset.chat = id;
+    this.dom.setAttribute("role", "link");
+    const icon = el("span", "nt-card-icon nt-chat-mark");
+    icon.innerHTML = iconMarkup("zirma");
+    const title = el("span", "nt-card-title", written);
+    const sub = el("span", "nt-card-sub", "\u00a0");
+    const meta = el("span", "nt-card-meta");
+    meta.append(title, sub);
+    this.dom.append(icon, meta);
+    const square = side.square ? squareButton({ ref: chatAddress(id), name: written }, side.square) : null;
+    if (square) this.dom.append(square);
+    let gone = false;
+    this.dom.addEventListener("click", (event) => {
+      if ((event.target as Element | null)?.closest?.(".nt-zq") || gone) return;
+      event.preventDefault();
+      side.open?.(id);
+    });
+    if (side.read) void quietly(side.read(id).then((head) => {
+      if (!head) {
+        gone = true;
+        this.dom.classList.add("nt-chat-gone");
+        this.dom.setAttribute("aria-disabled", "true");
+        sub.textContent = t("notes.chat.gone");
+        square?.remove();
+        return;
+      }
+      title.textContent = head.title;
+      sub.textContent = chatSub(head);
+      if (square) square.replaceWith(squareButton({ ref: chatAddress(id), name: head.title }, side.square!));
+    }), "best-effort");
+  }
+  /** Still this conversation, and still alone on its line; else drawn again, as the word it then is. */
+  update(node: PmNode, decorations: readonly Decoration[]) {
+    return node.type === schema.nodes.atom && node.attrs.raw === this.raw && isCard(decorations);
+  }
+  ignoreMutation() { return true; }
+  stopEvent(event: Event) { return (event.target as Element | null)?.closest?.(".nt-zq") != null; }
+}
+
+/** A conversation written in a sentence: one word with Zirma's mark before it, its title; a click opens it beside. */
+export class ChatWordView implements NodeView {
+  dom: HTMLElement;
+  constructor(private readonly raw: string, id: string, written: string, side: ChatSide) {
+    this.dom = el("span", "nt-chat-word");
+    this.dom.dataset.chat = id;
+    this.dom.setAttribute("role", "link");
+    const mark = el("span", "nt-chat-mark");
+    mark.innerHTML = iconMarkup("zirma");
+    const title = el("span", "", written);
+    this.dom.append(mark, title);
+    let gone = false;
+    this.dom.addEventListener("click", (event) => { if (gone) return; event.preventDefault(); side.open?.(id); });
+    if (side.read) void quietly(side.read(id).then((head) => {
+      if (head) { title.textContent = head.title; return; }
+      gone = true;
+      this.dom.classList.add("nt-chat-gone");
+      this.dom.setAttribute("aria-disabled", "true");
+      this.dom.title = t("notes.chat.gone");
+    }), "best-effort");
+  }
+  update(node: PmNode, decorations: readonly Decoration[]) {
+    return node.type === schema.nodes.atom && node.attrs.raw === this.raw && !isCard(decorations);
+  }
+  ignoreMutation() { return true; }
 }
 
 /** What a time in the words asks of the player above it. */

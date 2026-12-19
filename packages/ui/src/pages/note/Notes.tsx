@@ -5,7 +5,9 @@
 import { ASSISTANT_ACTOR } from "@zirma/protocol";
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import type { CoreEvent, Proposal, Run } from "@zirma/protocol";
+import { chatOf, type Conversation, type CoreEvent, type Proposal, type Run } from "@zirma/protocol";
+import { ApiError } from "../../api.ts";
+import { chatReader, pickChats, type NoteChats } from "./chats.ts";
 import type { BatchState, HistoryEntry, NoteOp, NotePage, NotesSnapshot, PageDetail, PageMark, Suggestion, TidyStart, TidyState, UndoBatchAnswer } from "@zirma/module-notes/types";
 import { useClient } from "../../client.tsx";
 import { jumpToTalks } from "../../shell/pageTalks.ts";
@@ -146,7 +148,7 @@ export type NotesPart =
     place?: PlaceKeeper;
   };
 
-export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidden, covers, thingOf, things, scope, part, runs, receipts, proposals, line: pageLine, savedLinks }: {
+export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidden, covers, thingOf, things, scope, part, runs, receipts, proposals, line: pageLine, savedLinks, conversations }: {
   snapshot: NotesSnapshot | undefined; item: string | null; go(page: string, item?: string): void; side?: HTMLElement | null;
   /** On a phone, the page's head: the row of buttons goes there (PageProps.head). */
   head?: PageHeadSlots | null;
@@ -174,6 +176,9 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
   todos?: ReadonlyArray<{ source?: { kind: string; ref: string } }>;
   /** The links saved in Links, to put in a page (「从链接里选」); absent when Links is not there. */
   savedLinks?: readonly PickLink[];
+  /** The user's conversations (the workspace's list): those put in a page show as their cards, and 「对话」 in the +
+   * list offers the everyday ones (notes-links-chats.md §4). Absent: no cards read, nothing offered. */
+  conversations?: readonly Conversation[];
   /** The turns asked of the assistant and what each changed: a page one of them made from here is opened. */
   runs?: readonly Run[];
   receipts?: Readonly<Record<string, readonly CoreEvent[]>>;
@@ -595,6 +600,20 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
     await go();
   });
 
+  // A card reads its conversation from the list as it is now, so it follows a rename; one not listed (archived, or
+  // older than the list) is asked of the home node once, and one it does not have is gone.
+  const chatsNow = useRef(conversations ?? []);
+  chatsNow.current = conversations ?? [];
+  const readChat = useMemo(() => chatReader(() => chatsNow.current, async (id) => {
+    try { return (await api.conversation(id, { runs: [] })).conversation; } catch (error) {
+      if (error instanceof ApiError && (error.status === 404 || error.status === 403)) return null;
+      throw error;
+    }
+  }), [api]);
+  const chatList = useMemo(() => pickChats(conversations ?? []), [conversations]);
+  const chats = useMemo<NoteChats | undefined>(() => conversations && {
+    list: chatList, read: readChat, ...(line ? { open: (id: string) => line.open(id) } : {}),
+  }, [conversations, chatList, readChat, line]);
   const batch = useBatch({ library: snapshot?.library.id ?? null, pages, say: (text) => tell.say({ text }), failed: (error) => tell.failed(error) });
   // What a desk offers to bring into a question, and its talks about several pages, are the side's: the tree is there.
   usePickOffer({ line: asSheet ? undefined : line, pages: yours, at, detail, begin: starters });
@@ -615,6 +634,7 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
     setSquareAt(null);
     if (at) { touched.current.add(at); setToKeep(({ [at]: _done, ...rest }) => rest); }
     if (!line) return;
+    if (chatOf(material.ref)) { line.say(t("notes.square.sayChat", { words, title: material.name, address: material.ref })); return; }
     if (!/^https?:\/\//i.test(material.ref)) { line.say(t("notes.square.say", { words, what: material.ref })); return; }
     void notes.keepWeb({ url: material.ref, page: at }).then((kept) => {
       if (kept.ok) line.say(t("notes.square.sayWeb", { words, what: `[[${kept.name}]]`, url: material.ref }));
@@ -1110,7 +1130,7 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
                 style={startsHere ? { "--nt-hint": JSON.stringify(t("notes.start.hint")) } as CSSProperties : undefined}>
               <NoteEditor key={`${detail.library}:${detail.id}`} detail={detail} readOnly={detail.zirma} handle={editor} onState={setSave} onBlank={(empty) => setBlank(empty ? detail.id : null)}
                 flash={flash?.page === detail.id ? flash.words : asSheet?.flash?.page === detail.id ? asSheet.flash.words : null}
-                pages={linkable} savedLinks={savedLinks}
+                pages={linkable} savedLinks={savedLinks} chats={chats}
                 suggestions={detail.zirma ? undefined : edits}
                 onDecide={(one, accept) => void decide(one, accept)}
                 onEdit={() => { touched.current.add(detail.id); answer.edited(); }}
@@ -1171,7 +1191,7 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
       {deletedOpen && <DeletedCard onClose={() => setDeletedOpen(false)} onOpen={(id) => openNew(id)} />}
       {linkPick && savedLinks && <LinkPick links={savedLinks} title={t(linkPick === "pages" ? "notes.links.import" : "notes.links.title")}
         onPut={(chosen) => void (linkPick === "pages" ? importLinks(chosen) : linksHere(chosen))} onClose={() => setLinkPick(null)} />}
-      {squareAt && <SquareMenu at={squareAt.at} material={squareAt.material} starters={starters} onClose={closeSquare} onSay={(words) => sayAbout(words, squareAt.material)} />}
+      {squareAt && <SquareMenu at={squareAt.at} material={squareAt.material} starters={chatOf(squareAt.material.ref) ? [t("notes.chat.conclusion"), t("notes.chat.asNote")] : starters} onClose={closeSquare} onSay={(words) => sayAbout(words, squareAt.material)} />}
       {batch.list && <BatchCard batch={batch} parentTitle={batch.list.parent ? pages.find((one) => one.id === batch.list!.parent)?.title ?? batch.list.parent : t("notes.import.top")}
         pageTitle={(id) => pages.find((one) => one.id === id)?.title ?? id.split("/").pop()!} />}
       {study.slide && detail && <SlideCard slide={study.slide} page={detail.id} onClose={study.closeSlide} />}

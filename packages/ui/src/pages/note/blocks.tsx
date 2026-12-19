@@ -216,6 +216,9 @@ export interface SlashContext {
   /** Opens the links saved in Links, to put some in the page (docs/design/links-notes.md §2); absent when Links is not
    * there to pick from. */
   pickLinks?(): void;
+  /** Opens the user's conversations, to put some in the page as their cards (notes-links-chats.md §4); absent where
+   * the page has none to offer. */
+  pickChats?(): void;
 }
 
 export type AddressAsk = "link" | "video";
@@ -249,6 +252,7 @@ export const SLASH_ITEMS: SlashItem[] = [
   { id: "link", group: "bring", label: "notes.slash.link", words: "link url web address page 链接 网址 网页", mark: "", icon: "link", run: (_view, context) => context.askAddress("link") },
   { id: "video", group: "bring", label: "notes.slash.video", words: "video youtube bilibili vimeo embed 视频 嵌入", mark: "", icon: "video", run: (_view, context) => context.askAddress("video") },
   { id: "links", group: "bring", label: "notes.slash.links", words: "links saved bookmarks from links 从链接 收下 收藏 书签", mark: "", icon: "globe", when: (context) => !!context.pickLinks, run: (_view, context) => context.pickLinks?.() },
+  { id: "chats", group: "bring", label: "notes.slash.chats", words: "chat chats conversation talk 对话 聊天 聊过", mark: "", icon: "chat", when: (context) => !!context.pickChats, run: (_view, context) => context.pickChats?.() },
   { id: "text", group: "write", label: "notes.slash.text", words: "text paragraph 正文 文字", mark: "T", run: turnInto(schema.nodes.paragraph) },
   { id: "h1", group: "write", label: "notes.help.h1", words: "h1 heading title 标题 大标题", mark: "H1", run: turnInto(schema.nodes.heading, { level: 1 }) },
   { id: "h2", group: "write", label: "notes.help.h2", words: "h2 heading 标题 中标题", mark: "H2", run: turnInto(schema.nodes.heading, { level: 2 }) },

@@ -76,7 +76,7 @@ const PAGES: PageDef[] = [
     badgeWaits: true,
     dot: (_, state) => dailyConversations(state).some((conversation) => !!conversation.unreadReplyId),
     summary: (_, state) => t("chat.sum", { n: dailyConversations(state).length }),
-    render: ({ state, chat, side }) => <Chats state={state} side={side} {...chat} />,
+    render: ({ state, chat, side, go }) => <Chats state={state} side={side} go={go} {...chat} />,
   },
   {
     key: "core.dev", get title() { return t("page.dev"); }, icon: "code", k: "violet", group: "dev", bare: true,

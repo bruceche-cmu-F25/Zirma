@@ -81,6 +81,26 @@ export function putIntoPage(world: World, library: Library, input: PutInput): Pu
   return { ok: true, page: input.page, entry, added };
 }
 
+/** The user's own line put at the end of a page from outside it: a conversation put in a note from the Chats page
+ * (docs/design/notes-links-chats.md §4). Not Zirma's words, so no mark: a step of the user's in the page's history. */
+export function appendToPage(world: World, library: Library, input: { page: string; text: string }): PutAnswer {
+  if (inZirma(input.page)) return { ok: false, reason: "zirma" };
+  const read = library.read(input.page);
+  if (!read) return { ok: false, reason: "not_found" };
+  const words = clean(input.text);
+  if (!words.trim()) return { ok: false, reason: "empty" };
+  const before = read.text;
+  const after = insert(before, words, { page: input.page, text: input.text, how: "append" });
+  const saved = library.save(input.page, read.fp, after);
+  if (!saved.ok && !saved.written) return { ok: false, reason: "changed" };
+  let entry: string | null = null;
+  world.tx(() => {
+    indexOne(world, library, input.page);
+    entry = recordEdit(world, input.page, before, after, "user", "chat.put");
+  });
+  return { ok: true, page: input.page, entry, added: 1 };
+}
+
 /** The words as a part of a page: no properties of their own, line breaks as `\n`, ending in one. */
 function clean(text: string): string {
   const body = bodyOf(text.replace(/\r\n?/g, "\n")).body.replace(/^\n+/, "").replace(/\s+$/, "");

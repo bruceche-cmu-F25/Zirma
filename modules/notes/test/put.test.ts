@@ -12,7 +12,7 @@ import { CORE_MIGRATIONS, openWorld, submitRun, withCoreContext, type World } fr
 import { runTools, type ModuleServices } from "@zirma/module-kit";
 import { createNotesModule, listHistory } from "../src/index.ts";
 import { flipHistory, pageDetail } from "../src/domain.ts";
-import { putIntoPage } from "../src/put.ts";
+import { appendToPage, putIntoPage } from "../src/put.ts";
 import { blockPrint, readBlocks } from "../src/markdown/index.ts";
 
 const KAFKA = "# Kafka\n\nMy own line about partitions.\n\n## Consumers\n\n- one group per app\n- offsets per partition\n\n## Brokers\n\nThree of them.\n";
@@ -38,7 +38,8 @@ async function setup(t: TestContext) {
   const op = (input: Record<string, unknown>) => module.ops!.find((one) => one.name === "note.put")!.run(world, input as never);
   const text = (id: string) => library.read(id)!.text;
   const detail = (id: string) => pageDetail(world, library, libraryId, id);
-  return { world, library, running, tool, op, text, detail, as };
+  const append = (input: Record<string, unknown>) => module.ops!.find((one) => one.name === "note.append")!.run(world, input as never) as ReturnType<typeof appendToPage>;
+  return { world, library, running, tool, op, append, text, detail, as };
 }
 
 test("added at the end by default: the user's words stay as they were, the new ones are marked as Zirma's, one step", async (t) => {
@@ -114,4 +115,17 @@ test("with no cursor, an answer goes under the part its question named, else at 
   assert.match(text("Kafka"), /- offsets per partition\n\nA group shares the work\.\n\n## Brokers/);
   assert.ok((op({ id: "Kafka", text: "Unrelated.", near: "Something else entirely", from }) as { ok: boolean }).ok);
   assert.match(text("Kafka"), /Followers copy the leader\.\n\nUnrelated\.\n$/);
+});
+
+test("a conversation put in a note from the Chats page goes at the end as the user's own line, with no mark of Zirma's", async (t) => {
+  const { world, append, text, detail } = await setup(t);
+  const line = "[年会去哪](zirma://chat/c_123)";
+  const answer = append({ id: "Kafka", text: line });
+  assert.ok(answer.ok && answer.added === 1);
+  assert.equal(text("Kafka"), `${KAFKA}\n${line}\n`);
+  assert.deepEqual(detail("Kafka")?.marks ?? [], [], "not marked as Zirma's");
+  const [last] = listHistory(world, "Kafka");
+  assert.equal(last.actor, "user");
+  assert.equal(last.summary, "chat.put");
+  assert.deepEqual(append({ id: "Missing", text: line }), { ok: false, reason: "not_found" });
 });

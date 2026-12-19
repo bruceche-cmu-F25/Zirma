@@ -36,7 +36,7 @@ import { watchLibrary } from "./watch.ts";
 import { MARK_MIGRATIONS } from "./marks.ts";
 import { CARD_MIGRATIONS, cardFile, lookUpCard, type ReadCard } from "./cards.ts";
 import { PLAYER_HOSTS, videoOf } from "./media.ts";
-import { putIntoPage, type PutAnswer } from "./put.ts";
+import { appendToPage, putIntoPage, type PutAnswer } from "./put.ts";
 
 export * from "./types.ts";
 export { createPage, indexLibrary, indexOne, listHistory, listPages, recordEdit, savePage, taskChanges, type SaveAnswer, type UndoAnswer } from "./domain.ts";
@@ -472,6 +472,13 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & NotesPag
           from: Type.Object({ conversation: Type.String({ minLength: 1, maxLength: 64 }), run: Type.Optional(Type.String({ minLength: 1, maxLength: 64 })) }),
         }),
         run: (world, input) => putIntoPage(world, ready(world).library, { page: input.id, text: input.text, how: "append", after: input.after ?? null, near: input.near ?? null, from: input.from }),
+      }),
+      defineOp({
+        // 「放进笔记」 on a conversation in the Chats page (notes-links-chats.md §4): its card's line at the end of the
+        // page chosen, as the user's own (put.ts).
+        name: "note.append",
+        input: Type.Object({ id: PageId, text: Type.String({ minLength: 1, maxLength: 2000 }) }),
+        run: (world, input) => appendToPage(world, ready(world).library, { page: input.id, text: input.text }),
       }),
       defineOp({
         name: "note.delete",

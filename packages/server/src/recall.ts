@@ -6,7 +6,8 @@
  * of the search (it is already in front of the run), and so are development sessions and the modules' background
  * work (core recall.ts).
  */
-import { assistantNameOf, coreContext, localStamp, getRun, getSettings, readChat, searchChats, RECALL_LIMIT, type ChatPart, type ChatHit, type RunTool, type World } from "@zirma/core";
+import { assistantNameOf, coreContext, firstTurn, localStamp, getRun, getSettings, readChat, searchChats, RECALL_LIMIT, type ChatPart, type ChatHit, type RunTool, type World } from "@zirma/core";
+import { chatOf } from "@zirma/protocol";
 
 export interface RecallOptions {
   /** The run profiles whose turns are conversation: the everyday assistant's and the automations'. */
@@ -61,6 +62,14 @@ export function recallTools(world: World, options: RecallOptions): RunTool[] {
     const id = coreContext()?.run?.id;
     return id ? getRun(world, id).run.conversationId : null;
   };
+  /** The turn to read from: the one given, or a conversation's first when its address is given. */
+  const turnOf = (params: Record<string, unknown>): string | null => {
+    const turn = String(params.turn ?? "").trim();
+    if (turn) return turn;
+    const said = String(params.chat ?? "").trim();
+    const conversation = chatOf(said) ?? (/^[A-Za-z0-9_-]{1,64}$/.test(said) ? said : null);
+    return conversation ? firstTurn(world, conversation, options.profiles) : null;
+  };
   return [{
     name: "chat_search",
     label: "Search past chats",
@@ -89,22 +98,26 @@ export function recallTools(world: World, options: RecallOptions): RunTool[] {
     description: [
       "Read a part of an earlier conversation, around a turn chat_search found: that turn with the two before it and what follows, as far as fits.",
       "Use it when the matching line is not enough to answer from. show \"earlier\" or \"later\" reads on from a turn in either direction.",
+      "A conversation the user points at by its address (zirma://chat/<id>, a chat card in a note) is read from its start: give that address as chat instead of a turn.",
     ].join(" "),
     parameters: {
-      type: "object", required: ["turn"], additionalProperties: false,
+      type: "object", additionalProperties: false,
       properties: {
         turn: { type: "string", minLength: 1, maxLength: 64, description: "A turn id, as chat_search or chat_read gave it" },
+        chat: { type: "string", minLength: 1, maxLength: 100, description: "Instead of a turn: a conversation's address, zirma://chat/<id>, to read it from its start" },
         show: { type: "string", enum: [...SHOW], description: "around (default): the turn in its place; earlier: what came before it; later: what came after" },
       },
     },
     describe(params) {
-      const part = readChat(world, { turn: String(params.turn ?? ""), profiles: options.profiles, chars: 1 });
+      const turn = turnOf(params);
+      const part = turn ? readChat(world, { turn, profiles: options.profiles, chars: 1 }) : null;
       return part?.title.slice(0, 80) ?? "";
     },
     execute(params) {
       const show = SHOW.includes(params.show as never) ? params.show as (typeof SHOW)[number] : "around";
-      const part = readChat(world, { turn: String(params.turn ?? "").trim(), profiles: options.profiles, show });
-      if (!part) return "No such turn in the user's earlier conversations. Use a turn id chat_search gave.";
+      const turn = turnOf(params);
+      const part = turn ? readChat(world, { turn, profiles: options.profiles, show }) : null;
+      if (!part) return params.chat ? "No such conversation among the user's, or it has nothing in it to read." : "No such turn in the user's earlier conversations. Use a turn id chat_search gave.";
       if (!part.turns.length) return show === "earlier" ? "Nothing comes before that turn: it starts the conversation." : "Nothing comes after that turn: it ends the conversation.";
       return formatPart(part, assistant());
     },
