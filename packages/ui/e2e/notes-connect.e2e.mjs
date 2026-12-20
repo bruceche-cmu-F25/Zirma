@@ -19,6 +19,8 @@ const WORDS = {
     save: "存成一页", name: "ML · 体系", saveBtn: "存", saved: /^存好了：ML · 体系$/, open: "打开", end: "退出规整", nextAsk: /在下面问一句/, nextSave: /接着在下面问/, chatTitle: "规整：ML" },
 };
 
+/** Waits until what `locator` finds, and everything in it, has stopped moving. */
+const settled = (locator) => locator.evaluate((one) => Promise.all(one.getAnimations({ subtree: true }).map((each) => each.finished)));
 const apart = (a, b) => !a || !b || a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y;
 
 for (const locale of ["en", "zh"]) {
@@ -217,6 +219,9 @@ for (const locale of ["en", "zh"]) {
     await page.setViewportSize({ width: 390, height: 800 });
     await where.click();
     await search.waitFor();
+    // Measured once the menu has scaled in (styles.css choice-in). Here it opens above the picker and grows from its
+    // bottom edge, so read mid-way, the options rise towards where the search was a moment before.
+    await settled(page.locator(".choice-menu"));
     const popup = await page.locator(".choice-menu").boundingBox();
     assert.ok(popup && popup.x >= 0 && popup.x + popup.width <= 390, "the search stays inside the narrow window");
     assert.ok(apart(await search.boundingBox(), await page.locator(".choice-option").first().boundingBox()), "the search and the options do not overlap");
