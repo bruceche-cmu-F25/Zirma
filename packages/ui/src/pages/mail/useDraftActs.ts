@@ -1,7 +1,6 @@
 /** What can be done with a draft (send it, have Zirma change it, keep typing, drop it), and how a reply to a
  * message is begun. Nothing goes out without a press on send: Zirma's draft as it stands is its proposal accepted,
  * anything else is the user's own `mail.send`. */
-import { newRequestId } from "../../api.ts";
 import type { MailMessage, SendInput } from "@zirma/module-mail/types";
 import { useClient } from "../../client.tsx";
 import type { PageLine, Picked } from "../../shell/about.ts";
@@ -13,6 +12,14 @@ import type { Notice } from "./useNotice.ts";
 import type { OwnDrafts } from "./useOwnDrafts.ts";
 import type { WritingRuns } from "./useWritingRuns.ts";
 import { opResult } from "../../failure.ts";
+
+/** Drafts saved before versions had ids can already be open in two tabs. Use their original
+ * key and creation time so both agree, without putting an address in a request id. */
+async function legacySendId({ key, at }: OwnDraft): Promise<string> {
+  const bytes = new TextEncoder().encode(JSON.stringify([key, at]));
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return "legacy." + Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
 
 export interface DraftActs {
   acts: Acts;
@@ -38,12 +45,9 @@ export function useDraftActs({ messages, drafts, own, line, view, runs, notice }
   };
 
   const sendOwn = async (draft: OwnDraft, input = draft.input) => {
-    // A lost response can leave a committed send on the node. Keep the id with the unchanged
-    // draft across retries and reloads. Typing a new version clears it (keep and NewMail.onChange).
-    const requestId = draft.requestId ?? newRequestId();
-    if (!draft.requestId) put({ key: draft.key, at: draft.at, input: { ...draft.input, account: input.account }, requestId });
+    const requestId = draft.requestId ?? await legacySendId(draft);
     opResult(await api.op("mail.send", input, requestId));
-    drop(draft.key);
+    drop(draft);
     if (!draft.input.replyTo) notice.say(t("mail.sent.queued"));
   };
 
@@ -58,14 +62,13 @@ export function useDraftActs({ messages, drafts, own, line, view, runs, notice }
       }
       // The user's own wording: Zirma's version gives way, and theirs goes as their own. It is kept here first, so
       // a send that fails leaves it to try again.
-      const mine: OwnDraft = { key: answers(draft) ?? `new:${Date.now()}`, at: new Date().toISOString(), input: { ...draft.input, body } };
-      put(mine);
+      const mine = put({ key: answers(draft) ?? `new:${Date.now()}`, at: new Date().toISOString(), input: { ...draft.input, body } });
       if (!answers(draft)) view.pick(`d:${mine.key}`);
       await api.decline(draft.proposal.id);
       await sendOwn(mine);
     },
     async discard(draft) {
-      if (draft.kind === "own") drop(draft.key);
+      if (draft.kind === "own") drop(draft);
       else await api.decline(draft.proposal.id);
     },
     change(draft, text) {
@@ -82,7 +85,7 @@ export function useDraftActs({ messages, drafts, own, line, view, runs, notice }
             runs.following(thing)(await line.revise(draft.proposal.id, edited ? `${words}\n${t("mail.change.mine")}\n${body}` : words, about));
           } else {
             runs.following(thing)(await line.ask(t("mail.goal.rework", { to: draft.input.to.join(", "), subject: short(draft.input.subject, 80), text: words, draft: body }), about));
-            drop(draft.key);
+            drop(draft);
           }
           if (thing === COMPOSE) view.pick("d:new");
         },

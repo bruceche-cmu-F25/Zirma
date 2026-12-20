@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { acceptProposal, CORE_MIGRATIONS, listEvents, listNotices, listOpenProposals, listOutbound, openWorld, splitAnswer, updateSettings, type World } from "@zirma/core";
+import { acceptProposal, CORE_MIGRATIONS, listEvents, listNotices, listOpenProposals, listOutbound, openWorld, splitAnswer, tidyWorld, updateSettings, type World } from "@zirma/core";
 import { applyStep, assistantTools, deliverQueued, invokeOp, runTools, ServiceError, type GoogleService } from "@zirma/module-kit";
 import { buildRaw, checkAddress, mailModule, syncMail, type MailSnapshot } from "../src/index.ts";
 
@@ -153,6 +153,20 @@ test("the mail page hears what was sent from here: Zirma's draft once accepted, 
   assert.equal(bodyOf(decode(sent[1].body.raw)), "One more thing: who signs first?");
   assert.deepEqual(page().map((mail) => mail[3]), ["done", "done"]);
   assert.match(String((invokeOp(w, [mailModule], { op: "mail.send", requestId: "own-2", input: { ...own, to: ["Leo <leo@studio.example>"] } }).result as { error?: string }).error), /plain email addresses/);
+});
+
+test("an old send keeps its receipt through upkeep, including the conflict check", () => {
+  const w = world();
+  const input = { account: "me@example.com", to: ["guest@example.com"], cc: [], subject: "Review", body: "Looks good." };
+  const click = { op: "mail.send", requestId: "same-draft", input };
+  const first = invokeOp(w, [mailModule], click);
+  tidyWorld(w, { now: Date.now() + 31 * 86_400_000 });
+  assert.deepEqual(invokeOp(w, [mailModule], click), { result: first.result, replayed: true });
+  assert.throws(() => invokeOp(w, [mailModule], { ...click, input: { ...input, body: "Changed" } }), /different command/);
+  assert.equal(listOutbound(w).length, 1);
+  invokeOp(w, [mailModule], { ...click, requestId: "another-send" });
+  assert.equal(listOutbound(w).length, 2, "another deliberate send may have identical text");
+  w.close();
 });
 
 test("a send-only account can compose new mail without reading an inbox or starting a proposal", async () => {

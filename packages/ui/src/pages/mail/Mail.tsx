@@ -69,7 +69,7 @@ export function Mail({ snapshot, state, line, focus, onFocused, refresh }: {
     <article className="mail-read" aria-label={newMail.letter.input.subject || t("mail.compose.about")}>
       <NewMail key={newMail.letter.key} input={newMail.letter.input} accounts={senders} busy={newMail.sending(newMail.letter.key)} onBack={close}
         onChange={(input) => own.put({ key: newMail.letter!.key, at: newMail.letter!.at, input })}
-        onDiscard={() => { own.drop(newMail.letter!.key); close(); }}
+        onDiscard={() => { own.drop(newMail.letter!); close(); }}
         onSend={(input) => newMail.send(newMail.letter!, input)} />
     </article>
   ) : newMail.open ? (
