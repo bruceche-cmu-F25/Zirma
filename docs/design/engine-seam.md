@@ -57,7 +57,7 @@
 **接口。** `EngineRequest.external` 从现在的四个钩子（`allow`、`step`、`changed`、`receipt`）收成两个：调用前一个、调用后一个。核心在这两个之间完成判断、提问、记步骤、记回执。
 
 ```ts
-/** 引擎自带的工具的一次调用：只有事实。路径是引擎将要碰的绝对路径（按它自己的工作目录拼好）。 */
+/** 引擎自带的工具的一次调用：只有事实。路径是引擎的工具真会打开的绝对路径：按它自己的工作目录、按它自己的工具拼路径的规则拼好（Pi 会展开 `~`、去掉开头的 `@`、认 `file://`）。 */
 export type ExternalCall =
   | { kind: "look"; how: "read" | "search" | "find" | "list"; path: string; pattern?: string }
   | { kind: "change"; how: "write" | "edit"; path: string; diff?: string }
@@ -76,7 +76,7 @@ export interface ExternalGate {
 
 **核心做的：**
 
-- 解开路径：`realpath` 之后再判断在不在项目里、在不在别的可信项目里、在不在技能文件夹里、是不是这一轮附上的文件。符号链接指出去的算外面（`dev-mode.md` §4.3 的规矩，搬到这里）。`looking.ts` 里的 `inside`、`real` 搬进核心。
+- 解开路径：`realpath` 之后再判断在不在项目里、在不在别的可信项目里、在不在技能文件夹里、是不是这一轮附上的文件。符号链接指出去的算外面（`dev-mode.md` §4.3 的规矩，搬到这里）。`looking.ts` 里的 `inside`、`real` 搬进核心。还不存在的路径接在最近一个存在的上级文件夹后面再解（写文件会把缺的文件夹建出来），指向不存在的地方的链接跟到写进去会落下的地方。
 - 判断：按下面这张表。判断是一个纯函数 `decide(call, situation)`，`situation` 是执行器已经有的东西：会话的项目、模式、记住的命令、别的可信项目、附上的文件、是不是自动任务，再加上由组装处交进来的"谁都能读的文件夹"（Zirma 的技能文件夹，`ExecuteOptions` 里给，核心不自己拼路径）。
 - 命令只有一个判断：引擎的 `command` 和 Zirma 的 `process_start` 都走 `decide`。`RunToolContext.command` 留着名字，里面改成调同一个把关（`{ kind: "command" }`），不再是另一段代码。
 - MCP 的只读：一个函数 `readOnlyByHints(hints)`（标了只读、没标破坏性）放在核心并导出。核心的表用它；`engine-pi/src/connectors.ts` 给设置页数"多少个不用问"也改用它，两处不再各写一遍。
@@ -183,6 +183,7 @@ export class EngineError extends Error {
 - 间接的调用：经过转交工具（Pi 的 `codemode`、`tool_search`）发出的每一次，都各自到 `before()`。
 - 认不出的工具：没有翻译规则的，按"以后新加的种类"报上来，不能悄悄执行。
 - 拒绝、取消、丢租约之后，工具确实没有执行。
+- 报上来的路径就是工具真会打开的那个：适配器按引擎自己拼路径的规则拼，有测试拿引擎自己的函数逐条对照（Pi：`engine-pi/test/paths.test.ts`），引擎升级改了规则，测试先失败。
 
 测试放在一处（`packages/core/test/engine-contract.ts` 一类的共用套件），每个适配器用自己的假模型跑它。**只转交的工具**只有在测试证明"里面每次调用都各自到 `before()`"时，才可以不经过 `before()`；Pi 的三个 MCP 资源工具不满足，改成按 `resource` 报上来。**做不到这种保证的能力默认关掉**：适配器不把它交给模型，等补上翻译和测试再开。这一条写进 `EngineRequest` 的注释，是每个适配器的义务。
 
@@ -241,6 +242,8 @@ G3 合并（#332）。和 §3.3 不一样或多出来的：
 - 记下的原因和以前一样：子进程里的 `AbortError`、`TimeoutError` 照旧算 `timeout`。核心自己停下的运行（取消、丢了租约）不走这条路，和以前一样。
 - 测试：`packages/engine-pi/test/failures.test.ts` 用真的 Pi 子进程和一个按各种方式拒绝的假模型服务，跑过核心，看运行记下的码；崩溃用 `pool.test.ts` 的假子进程。把六处保护依次弄坏（池子不建 `EngineError`、池子信任何码、子进程不认限流、核心不看码、核心又按名字认、崩溃不带码），各有测试失败。
 - `ARCHITECTURE.md` §5.5 的接口换成了代码里真的样子（第 11 节第 2 条）。
+
+G1 之后补的：把关判断的路径和 Pi 真打开的不是同一个。`looking.ts`、`changing.ts` 用 Node 的 `resolve` 拼路径，Pi 的工具还会展开 `~`、去掉开头的 `@`、认 `file://`（读文件时还试 macOS 的几种同名写法），所以计划模式里读 `~/.ssh/id_rsa` 被当成项目里的文件放行。另外 `realPath` 遇到还不存在的文件夹就不解了，项目里一个指出去的链接加一个新文件夹就能写到外面。现在适配器照抄 Pi 的规则（`engine-pi/src/paths.ts`，Pi 不导出这几个函数），`paths.test.ts` 逐条对照 Pi 自己的函数；核心的 `realPath` 解到最近一个存在的上级文件夹，也跟随指向不存在处的链接。G1a 的表加了三行（`@`、`file://`、经链接写进新文件夹）：改之前的代码上，前两行在计划、询问、改动三种模式下都不问就读了外面的文件，第三行在改动模式下不问就写到了外面。
 
 ## 9. 不在本文
 

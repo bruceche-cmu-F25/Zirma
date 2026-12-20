@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import {
-  createExternalGate, decideCall, englishGateWords, GATE_TELL, readOnlyByHints,
+  createExternalGate, decideCall, englishGateWords, GATE_TELL, readOnlyByHints, realPath,
   type ExternalCall, type GateDeps, type GateRequest, type GateStep, type SessionMode, type Situation,
 } from "../src/index.ts";
 
@@ -58,6 +58,22 @@ test("changing and commands: only in a session, by its mode; outside the project
   const granted = situation("ask", { project: { root, mode: "ask", commands: ["npm test"] } });
   assert.equal(verdict({ kind: "command", command: "npm test -- --watch" }, granted), "free", "a granted command and longer ones that start with it");
   assert.equal(verdict({ kind: "command", command: "npm test; rm -rf ." }, granted), "ask");
+});
+
+test("a path is judged where a write lands: through a link into folders not made yet, and through a link to nothing", () => {
+  // A write makes the folders it lacks, so `out/new/x.txt` lands in the secrets folder `out` points to.
+  assert.equal(realPath(join(root, "out", "new", "deeper", "x.txt")), join(base, "secrets", "new", "deeper", "x.txt"));
+  assert.equal(realPath(join(root, "src", "new", "x.ts")), join(root, "src", "new", "x.ts"), "new folders in the project stay in it");
+  const dangling = join(root, "dangling");
+  symlinkSync(join(base, "nowhere", "file.txt"), dangling);
+  assert.equal(realPath(dangling), join(base, "nowhere", "file.txt"), "a link to nothing: where writing through it creates the file");
+  const loop = join(root, "loop");
+  symlinkSync(loop, loop);
+  assert.equal(realPath(join(loop, "x")), join(loop, "x"), "a link to itself ends, as the system gives up on it");
+  const edits = situation("edits");
+  assert.equal(verdict({ kind: "change", how: "write", path: realPath(join(root, "out", "new", "x.txt")) }, edits), "ask", "outside the project, asked");
+  assert.equal(verdict({ kind: "change", how: "write", path: realPath(dangling) }, edits), "ask");
+  assert.equal(verdict({ kind: "change", how: "write", path: realPath(join(root, "src", "new", "x.ts")) }, edits), "free");
 });
 
 test("an MCP tool runs freely only when a server marks it read-only and not destructive; resources always do", () => {

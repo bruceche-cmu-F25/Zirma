@@ -10,8 +10,8 @@
  * admission tests before it is used (engine-seam.md §3.5), and a capability it cannot report stays off. Keeping a
  * misbehaving process from touching the machine at all belongs to a sandbox, not here.
  */
-import { existsSync, realpathSync } from "node:fs";
-import { basename, dirname, join, relative, sep } from "node:path";
+import { existsSync, lstatSync, readlinkSync, realpathSync } from "node:fs";
+import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { newId } from "./ids.ts";
 import { commandAllowed, normalizeCommand, simpleCommand } from "./shell.ts";
 import type { Locale, SessionMode } from "@zirma/protocol";
@@ -63,10 +63,26 @@ export function readOnlyByHints(hints: ToolHints | undefined): boolean {
   return hints?.readOnly === true && hints.destructive !== true;
 }
 
-/** Where a path really points: symlinks resolved, also for a file that does not exist yet. */
+/** Where a path really points: symlinks resolved, also for a file that does not exist yet. A write makes the
+ * folders it lacks, so the missing part is put after the nearest folder that exists, resolved; and a link to
+ * nothing is followed to where a write through it would land. */
 export function realPath(path: string): string {
-  try { return realpathSync(path); } catch { /* not there (yet) */ }
-  try { return join(realpathSync(dirname(path)), basename(path)); } catch { return path; }
+  return resolveReal(path, 0);
+}
+
+/** Links followed at most, as the system follows them before it gives up (ELOOP). */
+const MAX_LINKS = 40;
+
+function resolveReal(path: string, links: number): string {
+  try { return realpathSync(path); } catch { /* not there (yet), a link to nothing, or a loop */ }
+  const parent = dirname(path);
+  if (parent === path) return path;
+  const folder = resolveReal(parent, links);
+  const here = join(folder, basename(path));
+  let target: string | null = null;
+  try { if (lstatSync(here).isSymbolicLink()) target = readlinkSync(here); } catch { /* not there at all */ }
+  if (target === null || links >= MAX_LINKS) return here;
+  return resolveReal(resolve(folder, target), links + 1);
 }
 
 /** `path` is inside `dir`, not `dir` itself. Both resolved. */
