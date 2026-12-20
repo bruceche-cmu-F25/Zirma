@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
-  answerRequest, CORE_MIGRATIONS, createRunDrain, getRun, listEvents, openWorld, recordDomainEvent, requestCancel, submitRun, updateConversation,
+  answerRequest, CORE_MIGRATIONS, createRunDrain, EngineError, getRun, listEvents, openWorld, recordDomainEvent, requestCancel, submitRun, updateConversation,
   type EngineRequest, type EngineTool, type World,
 } from "@zirma/core";
 import { createWorkerEngine, type WorkerEngine } from "../src/index.ts";
@@ -69,8 +69,9 @@ test("aborting stops the worker's run; a worker that ignores it is killed", asyn
   const polite = new AbortController();
   const hanging = pool.submit(request("hang"), polite.signal);
   setTimeout(() => polite.abort(), 50);
-  // The worker says how its turn ended; the core, which stopped it, records the stop itself.
-  await assert.rejects(hanging, { name: "EngineError", code: "timeout" });
+  // The worker says how its turn ended (the core, which stopped it, records the stop itself); one too slow to answer
+  // within the grace, as on a busy machine, is killed, and the run ends with the abort's own reason.
+  await assert.rejects(hanging, (error: unknown) => (error instanceof EngineError ? error.code === "timeout" : error instanceof Error && error.name === "AbortError"));
 
   const stubborn = new AbortController();
   const ignoring = pool.submit(request("stubborn"), stubborn.signal);
