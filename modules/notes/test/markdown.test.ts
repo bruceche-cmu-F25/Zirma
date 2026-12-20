@@ -3,7 +3,7 @@
  * shows it; what the editor cannot draw is never rewritten. Every sample is a made-up note. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { assignSources, blanksBefore, blockMarkdown, findTask, sameBlock, taskRef, wordsKey, comparable, compose, fitDepths, opensSafely, parsePage, readBlocks, readableBlock, setProperty, writeBlocks, type Block, type EditBlock, type Inline } from "../src/markdown/index.ts";
+import { assignSources, blanksBefore, blockMarkdown, findTask, normalizeInline, opensSafely, readsBackAs, sameBlock, taskRef, wordsKey, comparable, compose, fitDepths, parsePage, readBlocks, readableBlock, setProperty, writableInline, writeBlocks, type Block, type EditBlock, type Inline, type Mark } from "../src/markdown/index.ts";
 
 test("picture sizes stay in Markdown and out of the displayed words", () => {
   const text = "![[photo.png|240]] ![[chart.png|Chart|180x120]] [[2026|2026]]";
@@ -566,5 +566,101 @@ test("opensSafely reads an address as a browser does", () => {
   assert.ok(opensSafely("https://example.com") && opensSafely("HTTP://example.com") && opensSafely("mailto:a@example.com") && opensSafely("/api/x"));
   for (const url of ["javascript:alert(1)", " javascript:alert(1)", "java\nscript:alert(1)", "java\tscript:alert(1)", "\u0000javascript:x", "data:text/html,x", "file:///etc/passwd", "blob:https://x/1", "zirma://chat/1", "tel:123"]) {
     assert.equal(opensSafely(url), false, JSON.stringify(url));
+  }
+});
+
+const plain = (text: string): Inline => ({ t: "text", text });
+const marked = (text: string, ...marks: Mark[]): Inline => ({ t: "text", text, marks });
+/** Each character of some words (white space left out) with the marks, colour and link on it. */
+const looks = (content: readonly Inline[]) => content.flatMap((run) => (run.t !== "text" ? [...run.raw] : [...run.text].map((char) => `${char} ${[...(run.marks ?? [])].sort().join("+")} ${run.color ?? ""} ${run.href ?? ""}`))).filter((one) => /^\S/.test(one));
+
+test("bold beside quotes and brackets is written inside them (notes-seams.md §3.3): the punctuation loses the mark, the words keep it", () => {
+  for (const [content, written] of [
+    [[plain("这是"), marked("“重点”", "strong"), plain("吗")], "这是“**重点**”吗"],
+    [[plain("他说"), marked("（注意）", "strong"), plain("然后")], "他说（**注意**）然后"],
+    [[plain("这是"), marked("“重点”", "em"), plain("吗")], "这是“*重点*”吗"],
+    [[plain("这是"), marked("“旧的”", "strike"), plain("吗")], "这是“~~旧的~~”吗"],
+    // Where the delimiters open and close as they are, nothing changes.
+    [[plain("数据"), marked("很重要", "strong"), plain("，所以")], "数据**很重要**，所以"],
+    [[plain("he said "), marked("\"this\"", "strong"), plain(" twice")], "he said **\"this\"** twice"],
+    [[plain("这是"), marked("“重点”", "highlight"), plain("吗")], "这是==“重点”==吗"],
+    // Punctuation alone loses the mark.
+    [[plain("甲"), marked("“”", "strong"), plain("乙")], "甲“”乙"],
+  ] as const) {
+    const block: Block = { kind: "paragraph", content: [...content] };
+    assert.equal(blockMarkdown(block), written);
+    const saved = compose(parsePage("一段。\n"), [{ ...block, from: 0 }]);
+    assert.ok(saved.ok, written);
+    assert.deepEqual(looks((readBlocks(saved.text)[0] as { content: Inline[] }).content), looks(writableInline(content)), written);
+  }
+  // The bold words read back bold.
+  assert.deepEqual(readBlocks("这是“**重点**”吗")[0], { kind: "paragraph", content: [plain("这是“"), marked("重点", "strong"), plain("”吗")] });
+});
+
+test("marks on the same words, starting and ending in different places, read back as written: `~~` inside the others, a colour outside", () => {
+  for (const content of [
+    [plain("这是"), marked("删除", "strike"), marked("这个", "strike", "em"), plain("的")],
+    [plain("这是"), marked("删除", "strike", "em"), marked("这个", "strike"), plain("的")],
+    [plain("甲"), marked("乙", "strong"), marked("丙", "strong", "em"), marked("丁", "em"), plain("戊")],
+    [plain("x "), { t: "text", text: "a", marks: ["strong"], color: "red" }, marked("b", "strong"), plain(" y")],
+    [plain("看"), marked(" ", "strong", "code"), marked("这里", "strong")],
+  ] as Inline[][]) {
+    const written = blockMarkdown({ kind: "paragraph", content });
+    assert.deepEqual(looks((readBlocks(written)[0] as { content: Inline[] }).content), looks(normalizeInline(content)), written);
+  }
+  // `!` right before a link is written so the link is not read as a picture.
+  const link: Inline[] = [plain("看!"), { t: "text", text: "这里", href: "https://example.com" }];
+  assert.equal(blockMarkdown({ kind: "paragraph", content: link }), "看\\![这里](https://example.com)");
+  assert.deepEqual(looks((readBlocks("看\\![这里](https://example.com)")[0] as { content: Inline[] }).content), looks(link));
+});
+
+test("the read-back compares marks, colours and links too: words that would come back without them are not saved as shown", () => {
+  const shown: Block[] = [{ kind: "paragraph", content: [plain("这是“"), marked("重点", "strong"), plain("”和"), { t: "text", text: "红字", color: "red" }, plain("和"), { t: "text", text: "这里", href: "https://example.com" }] }];
+  assert.ok(readsBackAs("这是“**重点**”和<span style=\"color:red\">红字</span>和[这里](https://example.com)\n", shown));
+  assert.ok(!readsBackAs("这是“重点”和<span style=\"color:red\">红字</span>和[这里](https://example.com)\n", shown));
+  assert.ok(!readsBackAs("这是“**重点**”和红字和[这里](https://example.com)\n", shown));
+  assert.ok(!readsBackAs("这是“**重点**”和<span style=\"color:red\">红字</span>和这里\n", shown));
+  // Its written form counts too: the editor's bold quotes come back as bold words between plain quotes.
+  assert.ok(readsBackAs("这是“**重点**”吗\n", [{ kind: "paragraph", content: [plain("这是"), marked("“重点”", "strong"), plain("吗")] }]));
+  // A block copied from the file is compared as it is shown, so marks Markdown reads there but would not be written
+  // that way do not stop a save beside it.
+  const page = parsePage("字**~~“x~~**吗\n\n第二段\n");
+  const blocks = asEditor("字**~~“x~~**吗\n\n第二段\n");
+  blocks[1] = { ...blocks[1], content: [plain("第二段改了")] } as EditBlock;
+  assert.deepEqual(compose(page, blocks), { ok: true, text: "字**~~“x~~**吗\n\n第二段改了\n" });
+});
+
+test("random paragraphs with marks, colours, links and code read back with every mark that can be written; only punctuation, code and white space lose one", () => {
+  const next = random(20261219);
+  const pick = <T>(items: readonly T[]): T => items[Math.floor(next() * items.length)];
+  const chars = ["a", "b", "字", "中", "1", " ", "“", "”", "（", "）", "，", "。", "!", "(", ")", "*", "_", "~", "=", "<", "[", "]", "\\", "$", "&", "%", "."];
+  const loses = /^[\p{P}\p{S}\s]$/u;
+  let paragraphs = 0;
+  while (paragraphs < 2000) {
+    const href = next() < 0.2 ? "https://example.com/a" : undefined;
+    const content: Inline[] = [];
+    for (let i = 0, runs = 1 + Math.floor(next() * 4); i < runs; i++) {
+      let text = "";
+      for (let k = 0, length = 1 + Math.floor(next() * 4); k < length; k++) text += pick(chars);
+      const marks: Mark[] = (["strong", "em", "strike", "highlight"] as const).filter(() => next() < 0.4);
+      if (next() < 0.05) marks.push("code");
+      const color = pick([undefined, undefined, "red", "blue"] as const);
+      content.push({ t: "text", text, ...(marks.length ? { marks } : {}), ...(color ? { color } : {}), ...(href && i === 1 ? { href } : {}) });
+    }
+    if (!content.some((run) => run.t === "text" && /\S/.test(run.text))) continue;
+    paragraphs++;
+    const saved = compose(parsePage("一段。\n"), [{ kind: "paragraph", content, from: 0 }]);
+    assert.ok(saved.ok, `refused: ${JSON.stringify(content)}`);
+    const back = readBlocks(saved.text);
+    assert.equal(back.length, 1, saved.text);
+    assert.deepEqual(looks((back[0] as { content: Inline[] }).content), looks(writableInline(content)), `${saved.text}\n${JSON.stringify(content)}`);
+    // The written form leaves out a mark only on punctuation, code and white space.
+    const shown = normalizeInline(content).flatMap((run) => (run.t === "text" ? [...run.text].map((char) => ({ char, run })) : []));
+    const kept = writableInline(content).flatMap((run) => (run.t === "text" ? [...run.text].map((char) => ({ char, run })) : []));
+    shown.forEach(({ char, run }, i) => {
+      const other = kept[i].run as Inline & { t: "text" };
+      const lost = (run as Inline & { t: "text" }).marks?.filter((mark) => !other.marks?.includes(mark)) ?? [];
+      if (lost.length) assert.ok(loses.test(char) || other.marks?.includes("code"), `${char} lost ${lost} in ${JSON.stringify(content)}`);
+    });
   }
 });
