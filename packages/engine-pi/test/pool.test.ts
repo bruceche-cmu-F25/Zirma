@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
   answerRequest, CORE_MIGRATIONS, createRunDrain, getRun, listEvents, openWorld, recordDomainEvent, submitRun, updateConversation,
-  type EngineRequest, type RunTool, type World,
+  type EngineRequest, type EngineTool, type World,
 } from "@zirma/core";
 import { createWorkerEngine, type WorkerEngine } from "../src/index.ts";
 
@@ -30,14 +30,14 @@ const until = async (done: () => boolean, what: string, ms = 10_000) => {
 };
 
 const noExternal: EngineRequest["external"] = { before: async () => ({ step: "", go: false, tell: "no" }), after: () => {} };
-function request(goal: string, tools: RunTool[] = [], extra: Partial<EngineRequest> = {}): EngineRequest {
+function request(goal: string, tools: EngineTool[] = [], extra: Partial<EngineRequest> = {}): EngineRequest {
   return { thread: "t1", goal, instructions: "", history: [], tools, today: "2026-11-18", timezone: "UTC", external: noExternal, ...extra };
 }
 
 test("a tool call travels to the home node and its result goes back to the model; text streams", async () => {
   const seen: unknown[] = [];
   const texts: string[] = [];
-  const echo: RunTool = { name: "echo", label: "Echo", description: "", parameters: { type: "object" }, execute: (params) => { seen.push(params); return `got ${String(params.word)}`; } };
+  const echo: EngineTool = { name: "echo", label: "Echo", description: "", parameters: { type: "object" }, execute: (params) => { seen.push(params); return `got ${String(params.word)}`; } };
   const result = await engine().submit({ ...request('tool echo {"word":"kite"}', [echo]), onText: (text) => texts.push(text) }, new AbortController().signal);
   assert.equal(result.reply, "tool said: got kite");
   assert.deepEqual(seen, [{ word: "kite" }]);
@@ -45,7 +45,7 @@ test("a tool call travels to the home node and its result goes back to the model
 });
 
 test("a tool that fails reports its error to the model instead of crashing the run", async () => {
-  const broken: RunTool = { name: "broken", label: "", description: "", parameters: {}, execute: () => { throw new Error("disk full"); } };
+  const broken: EngineTool = { name: "broken", label: "", description: "", parameters: {}, execute: () => { throw new Error("disk full"); } };
   const result = await engine().submit(request("tool broken {}", [broken]), new AbortController().signal);
   assert.equal(result.reply, "tool said: error: disk full");
 });
@@ -170,7 +170,7 @@ test("closing the engine asks each worker to close its sessions before it exits"
 
 test("through the core: the model's tool writes under the run's lease; a crash keeps what was done and redoes nothing", async () => {
   const w: World = openWorld(":memory:", [...CORE_MIGRATIONS, { id: "toy:1", sql: "CREATE TABLE toys (id TEXT PRIMARY KEY NOT NULL) STRICT;" }]);
-  const add: RunTool = {
+  const add: EngineTool = {
     name: "toy_add", label: "Add toy", description: "", parameters: { type: "object" },
     execute: (params) => { w.tx(() => { w.db.prepare("INSERT INTO toys (id) VALUES (?)").run(String(params.name)); recordDomainEvent(w, { kind: "toy.added", payload: {} }); }); return "added"; },
   };

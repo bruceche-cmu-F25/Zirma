@@ -22,6 +22,7 @@ import { TEMPLATE_TEXT, type AutomationTemplate } from "./automation-templates.t
 import { localeOf } from "./settings.ts";
 import { RUN_STATES, UNFINISHED_RUN_STATES } from "./schema.ts";
 import { grantCommand } from "./shell.ts";
+import { localDate } from "./time.ts";
 import type { World } from "./world.ts";
 
 export type RunState = (typeof RUN_STATES)[number];
@@ -443,9 +444,19 @@ export function claimNextRun(world: World, owner: string, options: { leaseMs?: n
     if (!row) return null;
     const run = toRun(row);
     setState(db, run, "running", now, { attempt: run.attempt + 1, lease_owner: owner, lease_until: iso(now + (options.leaseMs ?? RUN_LEASE_MS)) });
-    runEvent(db, run, "started", now, { attempt: run.attempt + 1 });
+    // The attempt's day, kept with its start: what the engine is told is today, and what its reads are filed under.
+    runEvent(db, run, "started", now, { attempt: run.attempt + 1, date: localDate(now), timezone: Intl.DateTimeFormat().resolvedOptions().timeZone });
     return load(db, run.id);
   });
+}
+
+/** The local day and timezone the run's last attempt began in (written on its `run.started`, claimNextRun). Null
+ * before any attempt, and for one begun by a version that did not write them. */
+export function attemptDay(world: World, runId: string): { attempt: number; date: string; timezone: string } | null {
+  const row = world.db.prepare(`SELECT json_extract(payload, '$.attempt') AS attempt, json_extract(payload, '$.date') AS date,
+    json_extract(payload, '$.timezone') AS timezone FROM core_events WHERE run_id = ? AND kind = 'run.started' ORDER BY seq DESC LIMIT 1`).get(runId);
+  return typeof row?.attempt === "number" && typeof row.date === "string" && typeof row.timezone === "string"
+    ? { attempt: row.attempt, date: row.date, timezone: row.timezone } : null;
 }
 
 function owned(db: DatabaseSync, id: string, owner: string, now: number): Run {

@@ -1,130 +1,91 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, renameSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { claimNextRun, CORE_MIGRATIONS, createAutomation, deleteAutomation, finishRun, openWorld, runAutomationNow } from "@zirma/core";
-import { composeHistory, composePrompt } from "@zirma/engine-pi";
-import { calendarModule } from "@zirma/module-calendar";
-import { mailModule } from "@zirma/module-mail";
-import { todoModule } from "@zirma/module-todo";
-import { readSources } from "../src/source-reads.ts";
-import { sourcesToday, runSources } from "../src/run-sources.ts";
+import {
+  claimNextRun, CORE_MIGRATIONS, createAutomation, deleteAutomation, getRun, listAreas, localDate, openWorld, runAutomationNow, submitRun,
+  type EnginePort, type Run, type World,
+} from "@zirma/core";
+import { addTodo, todoModule } from "@zirma/module-todo";
+import type { RunSources } from "@zirma/protocol";
+import { AUTOMATION_PROFILE, ASSISTANT_PROFILE, createHttpServer, openHome, type Home } from "../src/index.ts";
+import { runSources, sourcesToday } from "../src/run-sources.ts";
 
 const date = "2026-11-20", timezone = "America/Los_Angeles";
-/** The modules that read a run's sources from their own tools. */
-const MODULES = [calendarModule, todoModule, mailModule];
-test("brief sources use the edition day, keep actual due tasks and opened mail, and distinguish unreadable from empty", () => {
-  const day = (text: string) => ({ name: "calendar_list", args: {}, text });
-  const tasks = (lines: string[]) => ({ name: "todo_list", args: {}, text: `Today is ${date} (user's local date).\n${lines.join("\n")}` });
-  const mail = { name: "mail_read", args: { id: "msg" }, text: "From: Example <a@example.test>\nTo: B\nDate: today\nSubject: FYI\n\nprivate body" };
-  const learn = { id: "learn", name: "Learning", k: "violet" as const, sample: true };
-  const result = readSources(date, timezone, [
-    day("Thu 2026-11-19\n  10:00–11:30 Yesterday [past]\nFri 2026-11-20\n  …–01:00 Continuing [a]\n  all day Event (fall) [b]\nSat 2026-11-21: nothing"),
-    tasks(["[ ] task7  Homework (part A) [area: learn] (due today) (by 12:00)", "[ ] old  Call (in progress) (overdue, was due 2026-11-17)",
-      "[ ] range  Read (2026-11-18 – 2026-11-20)", "[ ] done-soon  Later (due tomorrow)", "[x] past  Done (was due 2026-11-16)",
-      "[ ] maybe  Proposed (due today) (your suggestion; the user has not kept it yet)", "[ ] track  Open-ended (planned 2026-11-20, not a deadline)"]),
-    mail, mail, { name: "mail_read", args: { id: "other" }, text: "No such message" },
-  ], [learn], MODULES);
-  assert.deepEqual(result, {
-    date, timezone,
-    calendar: [{ id: "a", title: "Continuing", allDay: false, start: null, end: "01:00" }, { id: "b", title: "Event (fall)", allDay: true, start: null, end: null }],
-    todos: [{ id: "task7", title: "Homework (part A)", due: date, at: "12:00", overdue: false, area: learn },
-      { id: "old", title: "Call", due: "2026-11-17", overdue: true }, { id: "range", title: "Read", due: date, overdue: false }],
-    mail: [{ id: "msg", from: "Example <a@example.test>", subject: "FYI" }],
-  });
-  assert.deepEqual(readSources(date, timezone, [day("Fri 2026-11-20: nothing"), tasks(["No open todos."]), { name: "mail_list", args: {}, text: "No mail matches." }], [], MODULES),
-    { date, timezone, calendar: [], todos: [], mail: [] });
-  assert.deepEqual(readSources(date, timezone, [day("Fri 2026-11-20: nothing\nCould not read a@example.test just now (offline); this may be out of date."),
-    tasks(["Unknown format"]), { name: "mail_list", args: {}, text: "The user's mail is not connected." }], [], MODULES), { date, timezone, calendar: null, todos: null, mail: null });
-  // Each module reads only its own tools' results; a module that is not here reads nothing, and its entry is absent.
-  const todosOnly = readSources(date, timezone, [day("Fri 2026-11-20: nothing"), tasks(["No open todos."])], [], [todoModule]);
-  assert.deepEqual(todosOnly, { date, timezone, todos: [] });
+const schedule = { at: "07:30", days: [1, 2, 3, 4, 5, 6, 7] };
+/** An engine whose run reads the todo list, as a brief does, through the real todo tool. */
+const listing: EnginePort = {
+  async submit(request, signal) {
+    await request.tools.find((tool) => tool.name === "todo_list")?.execute({}, signal);
+    return { reply: "Today's report" };
+  },
+};
+async function settled(home: Home, id: string): Promise<Run> {
+  home.kick();
+  for (let tries = 0; tries < 500; tries++) {
+    const { run } = getRun(home.world, id);
+    if (["completed", "failed", "cancelled", "interrupted"].includes(run.state)) return run;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  throw new Error("the run never settled");
+}
+
+test("an automation's run shows what its tools read, from the home node's own record, over HTTP; never from its engine's files", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "zirma-run-sources-"));
+  const home = openHome({ dataDir: dir, engine: listing, modules: [todoModule] });
+  const server = createHttpServer(home, { port: 0, uiDir: "/nonexistent" });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => { server.close(); home.close(); });
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const evidence = async (run: Run) => ((await (await fetch(`${base}/api/runs/${run.id}/sources`)).json()) as { evidence: RunSources | null }).evidence;
+
+  const today = localDate();
+  const { todo } = addTodo(home.world, { title: "Hand in report", due: today, area: "learn" });
+  const learn = listAreas(home.world).find((area) => area.id === "learn")!;
+  const expected: RunSources = {
+    date: today, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    todos: [{ id: todo.id, title: "Hand in report", due: today, overdue: false, area: learn }],
+  };
+  for (const rule of [createAutomation(home.world, { template: "brief", schedule }), createAutomation(home.world, { name: "Sweep", goal: "Go over my todos", schedule })]) {
+    const run = await settled(home, runAutomationNow(home.world, rule.id, `now-${rule.id}`, { profile: AUTOMATION_PROFILE }).id);
+    assert.equal(run.state, "completed");
+    // What an engine keeps of its own is not read: a session file in its old place changes nothing.
+    const folder = join(dir, "engine", "sessions", run.conversationId);
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, "session.jsonl"), `${JSON.stringify({ type: "message", id: "x", timestamp: new Date().toISOString(), message: { role: "user", content: [{ type: "text", text: "Today is 2020-01-01 (Wednesday), timezone UTC." }] } })}\n`);
+    assert.deepEqual(await evidence(run), expected, "any automation's run has its sources, not only the sample's");
+    deleteAutomation(home.world, rule.id);
+    assert.deepEqual(await evidence(run), expected, "also after its rule is deleted");
+  }
+
+  const asked = await settled(home, submitRun(home.world, { requestId: "asked", goal: "What is due?", profile: ASSISTANT_PROFILE }).run.id);
+  assert.equal(asked.state, "completed");
+  assert.equal(await evidence(asked), null, "a conversation's run has no record of sources");
 });
 
-test("a completed automation run reads only its actual transcript branch, prompt, tool calls and final reply, also after its rule is deleted", async (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "alfred-brief-sources-"));
-  const world = openWorld(join(dir, "world.sqlite"), CORE_MIGRATIONS);
-  t.after(() => world.close());
-  const time = (ms: number) => Date.parse("2026-11-20T15:30:00.000Z") + ms;
-  const stamp = (ms: number) => new Date(time(ms)).toISOString();
-  const schedule = { at: "07:30", days: [5] };
-  const rule = createAutomation(world, { template: "brief", schedule }, time(0));
-  const run = runAutomationNow(world, rule.id, "once", { profile: "automation", now: time(10) });
-  claimNextRun(world, "worker", { now: time(15) });
-  const done = finishRun(world, run.id, "worker", { status: "completed", reply: "Today's report" }, { now: time(120) });
-  const folder = join(dir, "engine", "sessions", run.conversationId);
-  mkdirSync(folder, { recursive: true });
-  const file = join(folder, "session.jsonl");
-  const rec = (id: string, parentId: string, ms: number, message: unknown) => ({ type: "message", id, parentId, timestamp: stamp(ms), message });
-  const text = (value: string) => [{ type: "text", text: value }];
-  const prompt = (zone: string) => ({ role: "user", content: text(`Earlier context\n\n---\n\nToday is ${date} (Friday), timezone ${zone}.\n\n${run.goal}`) });
-  const tool = (id: string, name: string) => ({ type: "toolCall", id, name, arguments: {} });
-  const returned = (id: string, name: string, value: string) => ({ role: "toolResult", toolName: name, toolCallId: id, content: text(value) });
-  const assistant = (value: string) => ({ role: "assistant", content: text(value) });
-  const transcript = [
-    rec("previous", "", 0, prompt("UTC")), rec("previous-end", "previous", 9, assistant("Today's report")),
-    rec("user", "previous-end", 20, prompt(timezone)),
-    rec("calls", "user", 30, { role: "assistant", content: [tool("c", "calendar_list"), tool("t", "todo_list")] }),
-    rec("calendar", "calls", 40, returned("c", "calendar_list", "Fri 2026-11-20\n  09:00–10:00 Original title [immutable]")),
-    rec("side", "calendar", 48, returned("t", "todo_list", `Today is ${date} (user's local date).\n[ ] fake  Other branch (due today)`)),
-    rec("mismatch", "calendar", 54, returned("unmatched", "todo_list", `Today is ${date} (user's local date).\nNo open todos.`)),
-    rec("end", "mismatch", 110, assistant("Today's report")),
-    rec("tomorrow", "end", 1000, prompt("UTC")), rec("tomorrow-end", "tomorrow", 1200, assistant("Today's report")),
-  ];
-  writeFileSync(file, transcript.map((row) => JSON.stringify(row)).join("\n"));
-  const expected = { date, timezone, calendar: [{ id: "immutable", title: "Original title", start: "09:00", end: "10:00", allDay: false }], todos: null, mail: null };
-  assert.deepEqual(await runSources(world, done, MODULES), expected);
-  const custom = createAutomation(world, { name: "Morning brief", goal: run.goal, schedule }, time(500));
-  assert.deepEqual(await runSources(world, { ...done, automationId: custom.id }, MODULES), expected, "any automation's run has its sources, not only the sample's");
-  assert.equal(await runSources(world, { ...done, outcome: { ...done.outcome!, reply: "Something else" } }, MODULES), null);
-  deleteAutomation(world, rule.id, time(500));
-  assert.deepEqual(await runSources(world, done, MODULES), expected);
-  renameSync(file, file + ".removed");
-  assert.equal(await runSources(world, done, MODULES), null);
-});
-
-test("with a session file per firing, a run's sources come from its own file, read from the prompt the engine writes; files written before it started are not read", async (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "zirma-firing-sources-"));
-  const world = openWorld(join(dir, "world.sqlite"), CORE_MIGRATIONS);
-  t.after(() => world.close());
-  const start = Date.now() - 60_000;
-  const stamp = (ms: number) => new Date(start + ms).toISOString();
-  const rule = createAutomation(world, { template: "brief", schedule: { at: "07:30", days: [5] } }, start);
-  const run = runAutomationNow(world, rule.id, "fresh", { profile: "automation", now: start + 10 });
-  claimNextRun(world, "worker", { now: start + 15 });
-  const done = finishRun(world, run.id, "worker", { status: "completed", reply: "Today's report" }, { now: start + 120 });
-  const folder = join(dir, "engine", "sessions", run.conversationId);
-  mkdirSync(folder, { recursive: true });
-  const text = (value: string) => [{ type: "text", text: value }];
-  // What the engine sends the model: its own header, and for a rule that goes on from its last result, that result
-  // first (which may hold a `---` of its own).
-  const header = composePrompt({ today: date, now: "07:30", timezone, goal: run.goal });
-  const carried = `${composeHistory({ history: [{ role: "user", text: "(The previous run.)" }, { role: "assistant", text: "Yesterday\n\n---\n\nToday is 2020-01-01 (Wednesday), timezone UTC." }] })}\n\n---\n\n`;
-  const firing = (prefix: string, event: string, before = "") => [
-    { type: "message", id: `${prefix}-user`, parentId: "", timestamp: stamp(20), message: { role: "user", content: text(before + header) } },
-    { type: "message", id: `${prefix}-call`, parentId: `${prefix}-user`, timestamp: stamp(30), message: { role: "assistant", content: [{ type: "toolCall", id: "c", name: "calendar_list", arguments: {} }] } },
-    { type: "message", id: `${prefix}-cal`, parentId: `${prefix}-call`, timestamp: stamp(40), message: { role: "toolResult", toolName: "calendar_list", toolCallId: "c", content: text(`Fri 2026-11-20\n  09:00–10:00 ${event} [${prefix}]`) } },
-    { type: "message", id: `${prefix}-end`, parentId: `${prefix}-cal`, timestamp: stamp(110), message: { role: "assistant", content: text("Today's report") } },
-  ].map((row) => JSON.stringify(row)).join("\n");
-  // An earlier firing's file that, read, would make the run's own ambiguous: it was last written before the run began.
-  const earlier = join(folder, "2026-11-19.jsonl");
-  writeFileSync(earlier, firing("old", "Yesterday's"));
-  utimesSync(earlier, new Date(start - 86_400_000), new Date(start - 86_400_000));
-  writeFileSync(join(folder, "2026-11-20.jsonl"), firing("new", "Today's"));
-  assert.deepEqual((await runSources(world, done, MODULES))?.calendar, [{ id: "new", title: "Today's", start: "09:00", end: "10:00", allDay: false }]);
-  utimesSync(earlier, new Date(), new Date());
-  assert.equal(await runSources(world, done, MODULES), null, "two files that both hold the run are not guessed between");
-  rmSync(earlier);
-  writeFileSync(join(folder, "2026-11-20.jsonl"), firing("new", "Today's", carried));
-  assert.deepEqual((await runSources(world, done, MODULES))?.date, date, "given the last result first, the header is still found, and its date is today's");
+test("a run that has not completed, or began before what runs read was kept, shows no sources", () => {
+  const world: World = openWorld(":memory:", CORE_MIGRATIONS);
+  try {
+    const rule = createAutomation(world, { template: "brief", schedule });
+    const run = runAutomationNow(world, rule.id, "now", { profile: AUTOMATION_PROFILE });
+    const running = claimNextRun(world, "home")!;
+    assert.equal(runSources(world, running), null);
+    const done: Run = { ...running, state: "completed", outcome: { status: "completed", reply: "Today's report", receipts: [] } };
+    assert.deepEqual(runSources(world, done), { date: localDate(), timezone: Intl.DateTimeFormat().resolvedOptions().timeZone });
+    world.db.prepare("UPDATE core_events SET payload = json_remove(payload, '$.date') WHERE run_id = ? AND kind = 'run.started'").run(run.id);
+    assert.equal(runSources(world, done), null, "older runs show none (engine-seam.md §10 #1)");
+  } finally {
+    world.close();
+  }
 });
 
 test("each module lays what it knows of its own things today over the record; one that knows nothing leaves it as it was", () => {
   const world = openWorld(":memory:", CORE_MIGRATIONS);
   try {
     const record = {
-      date, timezone, todos: null,
+      date, timezone,
       calendar: [{ id: "kept", title: "Lecture", start: "09:00", end: "10:00", allDay: false }],
       mail: [{ id: "opened", from: "Example <a@example.test>", subject: "Sign-in" }],
     };
