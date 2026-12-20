@@ -27,7 +27,7 @@ import { zirmaMeta, MCP_NAME, mcpEntryProblem, readMcpFile, shownCommand, shownU
 import { createMcpTransport, createMcpVault, MCP_CLIENT_NAME, oauthSettings, usesHeaderAuth, type McpVault } from "./mcp-store.ts";
 
 export class McpConnectorError extends Error {
-  override name = "McpConnectorError";
+  override readonly name = "McpConnectorError";
   readonly code: "missing" | "invalid" | "exists" | "busy" | "state" | "unreachable";
   constructor(code: McpConnectorError["code"], message: string) { super(message); this.code = code; }
 }

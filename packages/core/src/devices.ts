@@ -30,7 +30,7 @@ export interface Device {
 }
 
 export class DeviceError extends Error {
-  override name = "DeviceError";
+  override readonly name = "DeviceError";
   readonly code: "missing" | "invalid";
   constructor(code: "missing" | "invalid", message: string) { super(message); this.code = code; }
 }

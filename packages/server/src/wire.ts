@@ -8,7 +8,22 @@
 import { createReadStream, statSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { brotliCompress, constants as zlib, gzip } from "node:zlib";
+import type {
+  AreaError, AutomationError, ConversationError, DeviceError, FileError, NoticeStateError, PreferenceError, ProjectError, ProposalStateError,
+  RunError, SettingsError,
+} from "@zirma/core";
+import type { McpConnectorError, ModelSignInError, SkillError } from "@zirma/engine-pi";
+import type { OpInputError, RouteRefusal, ServiceError, UnknownOpError } from "@zirma/module-kit";
+import type { MailLabelError } from "@zirma/module-mail";
 import type { ErrorResponse } from "@zirma/protocol";
+import type { UploadError } from "./files.ts";
+import type { GoogleError } from "./google.ts";
+import type { VoiceError } from "./model-process.ts";
+import type { ProcessError } from "./processes.ts";
+import type { PushError } from "./push.ts";
+import type { PairingError, RemoteError } from "./remote.ts";
+import type { TerminalError } from "./terminals.ts";
+import type { WorkspaceError } from "./workspace.ts";
 
 /** The most a command's JSON body may be. */
 export const MAX_BODY = 64 * 1024;
@@ -116,13 +131,29 @@ export async function readJson<T = Record<string, unknown>>(req: IncomingMessage
   return parseObject<T>((await readBytes(req, max)).toString("utf8"));
 }
 
-/** How a named refusal is said to a device. `by`: the status for each of its codes, `otherwise` for the rest.
+/** How a named refusal is said to a device. `by`: the status for some of its own codes, `otherwise` for the rest.
  * `code`: how its code is spelled on the wire (a prefix, `""` for as it is); left out, no code is sent. */
-interface Refusal { by?: Record<string, number>; otherwise: number; code?: string }
+interface Refusal<E = unknown> { by?: Partial<Record<CodeOf<E>, number>>; otherwise: number; code?: string }
+type CodeOf<E> = E extends { readonly code?: infer C } ? Extract<C, string> : never;
 
-/** Every refusal the home node's parts throw by name. They are matched by name, not by class: core and the modules
- * know nothing of HTTP, and this file need not import each of them. A name that is not here is a fault (500). */
-const REFUSALS: Record<string, Refusal> = {
+/** The classes of every refusal the home node's parts throw, under the name each throws by. */
+interface Refused {
+  SettingsError: SettingsError; AutomationError: AutomationError; AreaError: AreaError; PreferenceError: PreferenceError;
+  DeviceError: DeviceError; ProjectError: ProjectError; FileError: FileError; RunError: RunError; NoticeStateError: NoticeStateError;
+  ConversationError: ConversationError; UnknownOpError: UnknownOpError; OpInputError: OpInputError; PairingError: PairingError;
+  RemoteError: RemoteError; PushError: PushError; UploadError: UploadError; WorkspaceError: WorkspaceError; ProcessError: ProcessError;
+  TerminalError: TerminalError; VoiceError: VoiceError; MailLabelError: MailLabelError; ServiceError: ServiceError; GoogleError: GoogleError;
+  SkillError: SkillError; ModelSignInError: ModelSignInError; McpConnectorError: McpConnectorError;
+}
+/** One entry per class, under its own `name`. A key that is not exactly its class's name (renamed on one side, or a
+ * `name` that is just a string) drops out of this type, so the entry below no longer compiles. */
+type Refusals = { [K in keyof Refused as Refused[K]["name"] extends K ? (K extends Refused[K]["name"] ? K : never) : never]: Refusal<Refused[K]> };
+
+/** Every refusal the home node's parts throw, matched by name: core and the modules know nothing of HTTP, so they
+ * are not imported here at run time, only their types are. Those keep this table honest: renaming a class, its
+ * `name` or one of its codes fails the typecheck instead of quietly turning a refusal into a 500. A name that is not
+ * here is a fault (500). */
+const REFUSALS: Refusals = {
   // Core.
   SettingsError: { otherwise: 400 },
   AutomationError: { by: { missing: 404 }, otherwise: 400 },
@@ -133,7 +164,7 @@ const REFUSALS: Record<string, Refusal> = {
   FileError: { by: { missing: 404, taken: 409 }, otherwise: 400, code: "file_" },
   // Something is not in the state the command needs, unless the code says the command itself was wrong.
   RunError: { by: { invalid: 400, missing: 404 }, otherwise: 409, code: "" },
-  NoticeStateError: { by: { invalid: 400, missing: 404 }, otherwise: 409, code: "" },
+  NoticeStateError: { by: { missing: 404 }, otherwise: 409, code: "" },
   ConversationError: { by: { invalid: 400, missing: 404 }, otherwise: 409, code: "" },
   // Operations (module-kit).
   UnknownOpError: { otherwise: 404 },
@@ -147,7 +178,7 @@ const REFUSALS: Record<string, Refusal> = {
   ProcessError: { by: { missing: 404, too_many: 409 }, otherwise: 400, code: "process_" },
   TerminalError: { by: { missing: 404, unavailable: 503, too_many: 409 }, otherwise: 400, code: "terminal_" },
   VoiceError: { by: { unavailable: 503, loading: 503, busy: 429 }, otherwise: 502, code: "voice_" },
-  MailLabelError: { by: { missing: 404, permission: 403, reconnect: 409 }, otherwise: 502, code: "mail_" },
+  MailLabelError: { by: { missing: 404, permission: 403 }, otherwise: 502, code: "mail_" },
   ServiceError: { by: { reconnect: 409 }, otherwise: 502, code: "google_" },
   GoogleError: { by: { unknown_account: 404, no_client: 409, busy: 429 }, otherwise: 502, code: "" },
   // The engine's (skills, model sign-in, connectors).
@@ -156,17 +187,21 @@ const REFUSALS: Record<string, Refusal> = {
   McpConnectorError: { by: { missing: 404, exists: 409, state: 409, busy: 409, unreachable: 502 }, otherwise: 400, code: "" },
 };
 
+/** Two refusals said their own way, by the names their classes throw under. */
+const ROUTE_REFUSAL: RouteRefusal["name"] = "RouteRefusal";
+const PROPOSAL_STATE: ProposalStateError["name"] = "ProposalStateError";
+
 /** The status and body an error is answered with. */
 export function statusOf(error: unknown): { status: number; body: ErrorResponse } {
   if (error instanceof HttpError) return { status: error.status, body: { error: error.message, ...(error.code ? { code: error.code } : {}) } };
   const name = error instanceof Error ? error.name : "";
   const message = error instanceof Error ? error.message : "Request failed";
   // What a module's own address refuses with (module-kit `RouteRefusal`): the status and code are its to say.
-  if (name === "RouteRefusal") {
+  if (name === ROUTE_REFUSAL) {
     const { status, code } = error as { status?: unknown; code?: unknown };
     return { status: typeof status === "number" && status >= 400 && status < 600 ? status : 400, body: { error: message, ...(typeof code === "string" ? { code } : {}) } };
   }
-  const refusal = REFUSALS[name];
+  const refusal = (REFUSALS as Partial<Record<string, { by?: Partial<Record<string, number>>; otherwise: number; code?: string }>>)[name];
   if (refusal) {
     const code = (error as { code?: unknown }).code;
     const said = refusal.code !== undefined && code !== undefined ? { code: `${refusal.code}${String(code)}` } : {};
@@ -175,7 +210,7 @@ export function statusOf(error: unknown): { status: number; body: ErrorResponse 
     return { status: refusal.by?.[String(code)] ?? refusal.otherwise, body: { error: message, ...said, ...(typeof count === "number" ? { count } : {}) } };
   }
   // A proposal says the state it is in, and that is its code.
-  if (name === "ProposalStateError") {
+  if (name === PROPOSAL_STATE) {
     const state = (error as { state?: string }).state;
     return { status: state === "missing" ? 404 : 409, body: { error: message, code: state ?? "state" } };
   }

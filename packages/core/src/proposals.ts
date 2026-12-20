@@ -65,7 +65,7 @@ class ProposalConflictError extends Error {
 }
 
 export class ProposalStateError extends Error {
-  override name = "ProposalStateError";
+  override readonly name = "ProposalStateError";
   readonly state: ProposalState | "missing";
   constructor(state: ProposalState | "missing") {
     super(state === "missing" ? "No such proposal" : `This proposal is ${state}, not open`);

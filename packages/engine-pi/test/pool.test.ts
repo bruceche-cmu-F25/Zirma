@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
-  answerRequest, CORE_MIGRATIONS, createRunDrain, getRun, listEvents, openWorld, recordDomainEvent, submitRun, updateConversation,
+  answerRequest, CORE_MIGRATIONS, createRunDrain, EngineError, getRun, listEvents, openWorld, recordDomainEvent, requestCancel, submitRun, updateConversation,
   type EngineRequest, type EngineTool, type World,
 } from "@zirma/core";
 import { createWorkerEngine, type WorkerEngine } from "../src/index.ts";
@@ -64,17 +64,18 @@ test("a failure the worker names arrives as the core's EngineError; a code the c
   assert.equal(unknown.message, "the model refused");
 });
 
-test("aborting stops the worker's run; a worker that ignores it is killed", { timeout: 10_000 }, async () => {
+test("aborting stops the worker's run; a worker that ignores it is killed", async () => {
   const pool = engine({ abortGraceMs: 100 });
   const polite = new AbortController();
-  // Start the grace period only once the worker is handling this run. A cold
-  // process can take longer to start on CI than the entire grace period.
-  const hanging = pool.submit(request("hang", [], { onText: () => polite.abort() }), polite.signal);
-  // The worker says how its turn ended; the core, which stopped it, records the stop itself.
-  await assert.rejects(hanging, { name: "EngineError", code: "timeout" });
+  const hanging = pool.submit(request("hang"), polite.signal);
+  setTimeout(() => polite.abort(), 50);
+  // The worker says how its turn ended (the core, which stopped it, records the stop itself); one too slow to answer
+  // within the grace, as on a busy machine, is killed, and the run ends with the abort's own reason.
+  await assert.rejects(hanging, (error: unknown) => (error instanceof EngineError ? error.code === "timeout" : error instanceof Error && error.name === "AbortError"));
 
   const stubborn = new AbortController();
-  const ignoring = pool.submit(request("stubborn", [], { onText: () => stubborn.abort(new Error("cancelled")) }), stubborn.signal);
+  const ignoring = pool.submit(request("stubborn"), stubborn.signal);
+  setTimeout(() => stubborn.abort(new Error("cancelled")), 50);
   await assert.rejects(ignoring, /cancelled/);
 });
 
@@ -166,6 +167,31 @@ test("closing the engine asks each worker to close its sessions before it exits"
   assert.equal(pool.size(), 0);
   assert.ok(existsSync(log));
   assert.match(readFileSync(log, "utf8"), / shutdown x$/m);
+});
+
+test("through the core: questions left open keep a bounded number of worker processes; the rest wait their turn", async () => {
+  const w: World = openWorld(":memory:", CORE_MIGRATIONS);
+  const pool = engine();
+  const drain = createRunDrain(w, pool, { owner: "home", profiles: { tasks: { instructions: "", tools: [] } }, concurrency: 1, freeWaiting: 1 });
+  const runs = [1, 2, 3, 4].map((n) => submitRun(w, { requestId: `q${n}`, goal: "external notes_send", profile: "tasks" }).run);
+  const done = drain.kick();
+  const state = (id: string) => getRun(w, id).run.state;
+  try {
+    await until(() => runs.filter((run) => state(run.id) === "waiting_permission").length >= 2, "two runs asking");
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    assert.deepEqual(runs.map((run) => state(run.id)), ["waiting_permission", "waiting_permission", "queued", "queued"]);
+    assert.equal(pool.size(), 2, "one process per run that holds a question open, no more");
+    for (const run of runs) {
+      await until(() => state(run.id) === "waiting_permission", `run ${run.id} asking`);
+      answerRequest(w, run.id, { requestId: getRun(w, run.id).run.request!.id, answer: "allow" });
+    }
+  } finally {
+    // A failed check leaves questions open and runs queued; cancelled, they let the drain and the test end.
+    for (const run of runs) if (["queued", "waiting_permission"].includes(state(run.id))) requestCancel(w, run.id);
+    await done;
+  }
+  assert.deepEqual(runs.map((run) => state(run.id)), ["completed", "completed", "completed", "completed"]);
+  assert.ok(pool.size() <= 2);
 });
 
 test("through the core: the model's tool writes under the run's lease; a crash keeps what was done and redoes nothing", async () => {

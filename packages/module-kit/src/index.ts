@@ -131,6 +131,8 @@ export interface ModuleOp<P extends TSchema = TSchema> {
   input: P;
   /** Synchronous: it opens its own world transaction. Returns JSON. */
   run(world: World, input: Static<P>): unknown;
+  /** The same target cannot be selected twice for this operation in one decision. */
+  uniqueBy?(input: Static<P>): string;
   /** For proposals that must write one resource once. All selected steps must share this operation and key. */
   batch?: {
     key(input: Static<P>): string;
@@ -287,7 +289,7 @@ export interface GoogleSession {
 
 /** Why an outside service could not be read: `reconnect` (the user must sign in again in Settings) or `unavailable`. */
 export class ServiceError extends Error {
-  override name = "ServiceError";
+  override readonly name = "ServiceError";
   readonly code: "reconnect" | "unavailable";
   readonly status?: number;
   constructor(code: "reconnect" | "unavailable", message: string, status?: number) {
@@ -380,7 +382,7 @@ export function defineModule(module: ZirmaModule): ZirmaModule {
 }
 
 export class OpInputError extends Error {
-  override name = "OpInputError";
+  override readonly name = "OpInputError";
 }
 
 function checked<P extends TSchema>(schema: P, input: unknown, what: string): Static<P> {
@@ -463,14 +465,14 @@ export const logFailure = (what: string, log: (message: string) => void = operat
 
 /** What a route throws to refuse: the status and words the device gets, and a code its page can tell apart. */
 export class RouteRefusal extends Error {
-  override name = "RouteRefusal";
+  override readonly name = "RouteRefusal";
   readonly status: number;
   readonly code?: string;
   constructor(status: number, message: string, code?: string) { super(message); this.status = status; this.code = code; }
 }
 
 export class UnknownOpError extends Error {
-  override name = "UnknownOpError";
+  override readonly name = "UnknownOpError";
   constructor(name: string) { super(`No such operation: ${name}`); }
 }
 
@@ -556,6 +558,16 @@ function bindTool(world: World, tool: ModuleTool, levels: readonly PermissionLev
 /** Check the whole selection before its first side effect, including proposals saved by an older version. */
 function proposalBatch(modules: readonly ZirmaModule[], steps: readonly ProposalStep[]) {
   const ops = modules.flatMap((module) => module.ops);
+  for (const candidate of ops) {
+    if (!candidate.uniqueBy) continue;
+    const used = new Set<string>();
+    for (const step of steps) {
+      if (step.op !== candidate.name) continue;
+      const key = candidate.uniqueBy(opInput(candidate, step.input));
+      if (used.has(key)) throw new Error(`Propose ${candidate.name} separately, at most once per item.`);
+      used.add(key);
+    }
+  }
   const op = ops.find((candidate) => candidate.batch && steps.some((step) => step.op === candidate.name));
   if (!op?.batch) return null;
   const batch = op.batch;
