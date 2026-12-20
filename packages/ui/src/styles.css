@@ -252,17 +252,17 @@ main.page[data-held] > .page-body { overflow: visible; } /* over `.page[data-bar
    is the page's own colour, beside every page and on the Chats page alike: it belongs to the page it is beside, not
    to a card laid over it. A thin line on its left and the grid are what mark Zirma's place. */
 .zirma { grid-area: alf; min-width: 0; min-height: 0; display: flex; flex-direction: column; border-left: 1px solid var(--line-soft); }
-/* The paper of every conversation with Zirma, the same wherever it is open (talk-views.md §2.0, V1): the panel, a talk
-   on a goal's desk or its overview, the Chats page; not the card over the ask bar. A faint grid, the paper its
-   wireframe figure is drawn on: isometric (triangles of 24px, one side upright), the same view the figure is drawn in.
-   One even sheet, no fades: the lines sit so close to the ground that words read over them. The tile is a mask over a
-   layer painted in the grid colour, so the colour still follows the theme. */
+/* The corners and grid share the same lattice (TalkPaper.tsx). Keep the layer outside the scroller. */
 .talk-paper { position: relative; isolation: isolate; background: var(--bg); --grid: color-mix(in oklab, var(--line-soft) 30%, transparent); }
-.talk-paper::before {
-  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: var(--grid);
-  --iso: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='41.569' height='24'%3E%3Cpath d='M0 0V24M20.785 0V24M41.569 0V24M0 0L41.569 24M0 24L41.569 0' fill='none' stroke='%23000'/%3E%3C/svg%3E");
-  -webkit-mask: var(--iso) 0 0 / 41.569px 24px repeat; mask: var(--iso) 0 0 / 41.569px 24px repeat;
+.talk-pattern {
+  position: absolute; inset: 0; pointer-events: none; z-index: -1;
+  --corner-ink: color-mix(in oklab, var(--muted) 14%, transparent);
 }
+.talk-pattern :is(svg, canvas) { width: 100%; height: 100%; vertical-align: top; color: var(--grid); }
+.talk-pattern svg { stroke: none; stroke-width: 1; }
+.talk-pattern canvas:not([hidden]) + svg { display: none; }
+.talk-pattern path { fill: none; stroke: var(--corner-ink); }
+.talk-pattern[data-grid] path { stroke: var(--grid); }
 /* On a dark ground a thin line reads fainter: the grid takes more of the soft line there. */
 [data-scheme="dark"] .talk-paper { --grid: color-mix(in oklab, var(--line-soft) 45%, transparent); }
 /* Its head (conversation/TalkHead.tsx): the name, a ⌄ to the place's other conversations, where it was opened under it,
