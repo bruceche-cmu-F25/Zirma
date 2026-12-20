@@ -30,7 +30,7 @@ function applySize(): void {
   if (size === "normal") delete root.dataset.text; else root.dataset.text = size;
 }
 applySize();
-// Another window of this device (the Mac app's presence window, a second tab) changed one.
+// Another window or tab of this device changed one.
 addEventListener("storage", (event) => {
   if (event.key !== SIZE_KEY && event.key !== SEND_KEY && event.key !== DOCK_KEY && event.key !== null) return;
   const nextSize = stored(SIZE_KEY), nextSend = stored(SEND_KEY);

@@ -12,8 +12,6 @@ import { ensureTopic, listTopics, updateClip, updatePlace } from "./domain.ts";
 import { findTopic, topicPath, topicTree } from "./tree.ts";
 import type { AutoFileState } from "./types.ts";
 
-/** The run profile of a pass (module `link`, job `file`). */
-export const FILE_PROFILE = "link-file";
 /** Links in one pass, at most. */
 export const PASS_SIZE = 20;
 /** New categories one pass may make. */

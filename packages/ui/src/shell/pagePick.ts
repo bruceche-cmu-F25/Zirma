@@ -91,8 +91,6 @@ export interface PagePick {
 export const PagePickContext = createContext<PagePick | null>(null);
 export const usePagePick = (): PagePick | null => useContext(PagePickContext);
 
-/** The same pages in the same order are the same set. */
-export const samePages = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((id, i) => id === b[i]);
 
 /** What a page dragged from the notes tree carries: its id. The tree reorders by it, and an input takes it as a chip. */
 export const DRAG_PAGE = "application/x-zirma-note";
