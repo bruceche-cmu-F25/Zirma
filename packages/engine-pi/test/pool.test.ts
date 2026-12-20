@@ -64,17 +64,17 @@ test("a failure the worker names arrives as the core's EngineError; a code the c
   assert.equal(unknown.message, "the model refused");
 });
 
-test("aborting stops the worker's run; a worker that ignores it is killed", async () => {
+test("aborting stops the worker's run; a worker that ignores it is killed", { timeout: 10_000 }, async () => {
   const pool = engine({ abortGraceMs: 100 });
   const polite = new AbortController();
-  const hanging = pool.submit(request("hang"), polite.signal);
-  setTimeout(() => polite.abort(), 50);
+  // Start the grace period only once the worker is handling this run. A cold
+  // process can take longer to start on CI than the entire grace period.
+  const hanging = pool.submit(request("hang", [], { onText: () => polite.abort() }), polite.signal);
   // The worker says how its turn ended; the core, which stopped it, records the stop itself.
   await assert.rejects(hanging, { name: "EngineError", code: "timeout" });
 
   const stubborn = new AbortController();
-  const ignoring = pool.submit(request("stubborn"), stubborn.signal);
-  setTimeout(() => stubborn.abort(new Error("cancelled")), 50);
+  const ignoring = pool.submit(request("stubborn", [], { onText: () => stubborn.abort(new Error("cancelled")) }), stubborn.signal);
   await assert.rejects(ignoring, /cancelled/);
 });
 
