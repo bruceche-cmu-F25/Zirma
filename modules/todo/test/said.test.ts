@@ -127,3 +127,13 @@ test("the event proposed for a line put down as typed takes that line's todo, on
   assert.match(String(proposedBy(w, null, [event("和李雷开会", "2026-12-19T15:00", "2026-12-19T16:00")])), /was added/);
   assert.ok(asTyped(listTodos(w).find((todo) => todo.id === other.id)!));
 });
+
+test("a line's todo changed by hand while its words were read keeps the change, and the event adds no other", () => {
+  const w = world();
+  const landed = addTodo(w, { title: WORDS, said: WORDS, due: "2026-12-18" }).todo;
+  // Moved to another day by hand: its words are still as typed.
+  updateTodo(w, { id: landed.id }, { due: "2026-12-21" });
+  assert.ok(asTyped(listTodos(w)[0]));
+  assert.match(String(proposedBy(w, landed.id, [event("吃早茶", "2026-12-19T09:00", "2026-12-19T13:00")])), /changed by the user/);
+  assert.deepEqual(listTodos(w).map((todo) => [todo.id, todo.title, todo.due, todo.at ?? null]), [[landed.id, WORDS, "2026-12-21", null]]);
+});
