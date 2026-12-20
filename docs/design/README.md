@@ -46,6 +46,7 @@
 | [notes-suggestions.md](notes-suggestions.md) | 笔记里 Zirma 想改的东西：两套合成一套 |
 | [notes-pages-api.md](notes-pages-api.md) | 笔记开一扇门 `NotesPages`，别的模块只经它建页、存页，不再抄笔记内部的步骤 |
 | [notes-links-chats.md](notes-links-chats.md) | 笔记、链接、对话打通：文字颜色、对话卡、Zirma 把符合的拿过来让你挑、互相知道用在哪；Zirma 的记号换成斜菱形 |
+| [notes-seams.md](notes-seams.md) | 笔记的接缝，每条规矩只写在一处：地址、写文件、Markdown 写得出读得回（含中文标点旁的加粗）、一次同意、每层排序 |
 
 ## 链接
 
