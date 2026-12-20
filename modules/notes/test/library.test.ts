@@ -4,10 +4,10 @@
  * temporary folder of made-up pages. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, readdirSync, writeFileSync, rmSync, existsSync, mkdirSync, unlinkSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, renameSync, writeFileSync, rmSync, existsSync, mkdirSync, unlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { acceptProposal, CORE_MIGRATIONS, listOpenProposals, openProposal, openWorld, type World } from "@zirma/core";
+import { acceptProposal, getProposal, runCommand, CORE_MIGRATIONS, listOpenProposals, openProposal, openWorld, type World } from "@zirma/core";
 import { parsePage } from "../src/markdown/index.ts";
 import { applyStep, assistantTools, invokeOp, runQuery } from "@zirma/module-kit";
 import { createNotesModule, createPage, indexLibrary, Library, listHistory, listPages, savePage, ZIRMA_DIR, type DeletedPage, type NotesSnapshot, type PageDetail } from "../src/index.ts";
@@ -403,6 +403,98 @@ test("a page moved in another app keeps its history (same words, new path)", () 
   index();
   assert.equal(listHistory(world, "文件夹/页").length, 1);
   assert.equal(fingerprint("v1\n"), library.read("文件夹/页")!.fp);
+});
+
+function moveProposal() {
+  const { world, write, library, index, module } = setup();
+  write("Plan", "Ship Friday.\n");
+  write("Plan/Child", "See [[Plan]].\n");
+  write("Reader", "See [[Plan]].\n");
+  index();
+  const move = (id: string, title: string) => ({ op: "note.move", preview: id, input: { id, title } });
+  const accept = (steps: ReturnType<typeof move>[], drop: number[] = []) => {
+    const proposal = openProposal(world, { title: "Move?", summary: "", steps });
+    return acceptProposal(world, proposal.id, (step) => applyStep(world, [module], step), { drop });
+  };
+  return { world, module, library, write, move, accept };
+}
+
+test("two moves of the same source are refused before writing, even for an old proposal", async (t) => {
+  const { world, module, library, move, accept } = moveProposal();
+  const moved = t.mock.method(Library.prototype, "move");
+  const calls = ["Launch", "Archive"].map((title) => ({ tool: "note_move", params: { page: "Plan", title } }));
+  const propose = assistantTools(world, [module]).find((tool) => tool.name === "propose")!;
+  const answer = await propose.execute({ title: "Move?", summary: "", calls }, new AbortController().signal);
+  assert.match(String(answer), /separately/);
+  assert.deepEqual(listOpenProposals(world), []);
+  const both = [move("Plan", "Launch"), move("Plan", "Archive")];
+  assert.equal(accept(both).state, "failed");
+  assert.equal(moved.mock.callCount(), 0);
+  assert.equal(library.read("Reader")?.text, "See [[Plan]].\n");
+  assert.equal(accept(both, [1]).state, "executed", "only the chosen steps count");
+  assert.equal(library.read("Launch")?.text, "Ship Friday.\n");
+  assert.equal(library.read("Reader")?.text, "See [[Launch]].\n");
+});
+
+test("a later failed move restores the first page, subtree and both kinds of backlinks", () => {
+  const { world, library, move, accept } = moveProposal();
+  const result = accept([move("Plan", "Launch"), move("Reader", "Launch")]);
+  assert.equal(result.state, "failed");
+  assert.equal(library.read("Plan")?.text, "Ship Friday.\n");
+  assert.equal(library.read("Plan/Child")?.text, "See [[Plan]].\n");
+  assert.equal(library.read("Reader")?.text, "See [[Plan]].\n");
+  assert.equal(library.read("Launch"), null);
+  assert.deepEqual(searchPages(world, "Friday").map((hit) => hit.id), ["Plan"]);
+  assert.deepEqual(listHistory(world, "Reader"), []);
+  assert.deepEqual(listHistory(world, "Launch"), []);
+});
+
+test("a late command failure puts a proposed edit back with its index and history", () => {
+  const { world, library, module, edit } = editProposal();
+  const proposal = openProposal(world, { title: "Edit?", summary: "", steps: [edit("Friday", "Monday", "a")] });
+  world.db.exec("CREATE TRIGGER unavailable BEFORE INSERT ON core_commands BEGIN SELECT RAISE(ABORT, 'unavailable'); END");
+  assert.throws(() => runCommand(world, { requestId: "accept", command: "proposal.accept", input: { id: proposal.id } },
+    () => acceptProposal(world, proposal.id, (step) => applyStep(world, [module], step))), /unavailable/);
+  assert.equal(getProposal(world, proposal.id).state, "open");
+  assert.equal(library.read("Plan")?.text, "Ship Friday.\n");
+  assert.deepEqual(listHistory(world, "Plan"), []);
+  assert.deepEqual(searchPages(world, "Monday"), []);
+});
+
+test("rollback never replaces a newer edit or a file recreated at the old path", () => {
+  const { world, library, write, move, accept } = moveProposal();
+  assert.throws(() => world.tx(() => {
+    assert.equal(accept([move("Plan", "Launch")]).state, "executed");
+    write("Reader", "A newer edit.\n");
+    write("Plan", "A different page.\n");
+    throw new Error("late failure");
+  }), /late failure/);
+  assert.equal(library.read("Plan")?.text, "A different page.\n");
+  assert.equal(library.read("Launch")?.text, "Ship Friday.\n");
+  assert.equal(library.read("Reader")?.text, "A newer edit.\n");
+});
+
+test("a replacement folder is not moved back in place of the original on rollback", () => {
+  const { library, world, write, move, accept } = moveProposal();
+  assert.throws(() => world.tx(() => {
+    assert.equal(accept([move("Plan", "Launch")]).state, "executed");
+    renameSync(library.folder("Launch"), library.folder("Aside"));
+    write("Launch/New", "A different folder.\n");
+    throw new Error("late failure");
+  }), /late failure/);
+  assert.equal(library.read("Launch/New")?.text, "A different folder.\n");
+  assert.equal(library.read("Plan/New"), null);
+});
+
+test("a direct edit and a move are also restored when command recording fails", () => {
+  const { world, library, module } = moveProposal();
+  world.db.exec("CREATE TRIGGER unavailable BEFORE INSERT ON core_commands BEGIN SELECT RAISE(ABORT, 'unavailable'); END");
+  const run = (op: string, input: unknown) => invokeOp(world, [module], { op, input, requestId: op });
+  assert.throws(() => run("note.edit", { id: "Plan", find: "Friday", replace: "Monday" }), /unavailable/);
+  assert.throws(() => run("note.move", { id: "Plan", title: "Launch" }), /unavailable/);
+  assert.equal(library.read("Plan")?.text, "Ship Friday.\n");
+  assert.equal(library.read("Launch"), null);
+  assert.equal(library.read("Reader")?.text, "See [[Plan]].\n");
 });
 
 function editProposal() {
