@@ -509,8 +509,8 @@ packages/
   server/      主节点：HTTP + SSE、访问表、设备配对和令牌、Google、推送、语音转写、开发会话（worktree、终端、进程）、托管界面
   engine-pi/   Pi 适配器：子进程池、模型账号、MCP 连接器、技能
   words/       Zirma 说的话，不带 React：中英文字典、通知和欢迎语的文案、Markdown 读成块或纯文本；界面、Mac App、主节点（手机推送）都用它
-  ui/          所有设备共用的界面：壳、各页、形象、设置（React + Vite）
-  desktop/     Mac App：Electron 外壳、launchd 常驻主节点、热键、通知、在场上报、浏览器窗格、Mac 设备能力
+  ui/          所有设备共用的界面：壳、各页、形象、设置（React + Vite）；e2e/ 是它在 headless Chrome 里的浏览器测试
+  desktop/     Mac App：Electron 外壳、launchd 常驻主节点、热键、通知、在场上报、浏览器窗格、Mac 设备能力；test/ 里是开真 Mac App 的测试
 modules/
   todo/ calendar/ mail/ links/ notes/   通用模块（早报是自动任务模板，不是模块）
 prototype/     原型，保留作交互参考

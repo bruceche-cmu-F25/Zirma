@@ -2,7 +2,7 @@
  *
  *   node scripts/e2e-part.ts <part>/<parts> [folder]
  *
- * Takes every `parts`-th file of `folder` (default packages/desktop/test) ending in .e2e.mjs, in name order, and runs
+ * Takes every `parts`-th file of `folder` (default packages/ui/e2e) ending in .e2e.mjs, in name order, and runs
  * them one at a time, each in its own `node --test`: on the runner's three cores two Chromes at once draw too slowly
  * for the tests that watch a movement or wait on a layout.
  *
@@ -14,7 +14,7 @@ import { spawnSync } from "node:child_process";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 
-const [which, folder = "packages/desktop/test"] = process.argv.slice(2);
+const [which, folder = "packages/ui/e2e"] = process.argv.slice(2);
 const match = /^(\d+)\/(\d+)$/.exec(which ?? "");
 const part = Number(match?.[1]);
 const parts = Number(match?.[2]);
@@ -46,7 +46,7 @@ for (const file of files) {
 console.log(`\nPart ${part}/${parts}: ${files.length} files, ${files.length - unsteady.length - failed.length} passed, ${unsteady.length} passed the second time, ${failed.length} failed.`);
 for (const file of unsteady) console.log(`  unsteady: ${file}`);
 for (const file of failed) console.log(`  failed:   ${file}`);
-// What the failing pages looked like (packages/desktop/test/browser.mjs): kept with the run on GitHub.
+// What the failing pages looked like (packages/ui/e2e/browser.mjs): kept with the run on GitHub.
 if ((unsteady.length || failed.length) && process.env.ZIRMA_E2E_FAILURES) {
   console.log(onGitHub ? `  pictures of the failing pages: this run's artifact e2e-failures-${part}` : `  pictures of the failing pages: ${process.env.ZIRMA_E2E_FAILURES}`);
 }

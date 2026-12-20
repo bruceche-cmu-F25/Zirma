@@ -5,7 +5,7 @@
 
 ## 给其他会话和 agent：先读这一段
 
-- **目标模式**是第三种模式「目标」：一件长期的事一个文件夹，里面有主页（Home）、桌面（Desk）、工作台、主线对话和收拾。代码在 `modules/goals`、`packages/ui/src/pages/goal`，另有 7 个 `packages/desktop/test/workbench-*.e2e.mjs`。设计是 [goals.md](goals.md)、[goal-talk.md](goal-talk.md)、[one-place.md](one-place.md)、[workbench.md](workbench.md)、[desk.md](desk.md)，现在以 desk.md 为准。
+- **目标模式**是第三种模式「目标」：一件长期的事一个文件夹，里面有主页（Home）、桌面（Desk）、工作台、主线对话和收拾。代码在 `modules/goals`、`packages/ui/src/pages/goal`，另有 7 个 `packages/ui/e2e/workbench-*.e2e.mjs`。设计是 [goals.md](goals.md)、[goal-talk.md](goal-talk.md)、[one-place.md](one-place.md)、[workbench.md](workbench.md)、[desk.md](desk.md)，现在以 desk.md 为准。
 - **2026-12-19 起它不在 `zirma` 上做。** 新的工作从 `origin/feat/goals` 切 `feat/goals-<主题>`（修 bug 用 `fix/goals-<主题>`，只改文档用 `docs/goals-<主题>`），PR 的目标分支选 `feat/goals`。
 - **不要在 `zirma` 上改或打磨目标模式。** 拆分 PR 合进去以前，主线上还有旧代码，不要碰它。合进去以后，主线上只剩一个只装三条迁移的空壳（第 3 节）。
 - **共用的东西分开改。** 笔记编辑器、壳、问话栏、对话头这些别的页面也在用的东西，要是需要改，那一部分单独开 PR 合进 `zirma`，每周同步时会带进 `feat/goals`。只有目标模式用得到的部分，留在 `feat/goals` 上改。
