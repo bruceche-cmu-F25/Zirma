@@ -8,6 +8,7 @@ import { AddButton, BroughtChips, PageChips, PagePicker } from "../shell/PagePic
 import { useBringLinks } from "../shell/bringLinks.ts";
 import { useHint, usePagePick, withPageDrop } from "../shell/pagePick.ts";
 import { t } from "../i18n/index.ts";
+import { TalkPaper } from "./TalkPaper.tsx";
 import { StopRun, stoppableRun } from "./StopRun.tsx";
 import { pausedBefore, turnTime } from "../shell/talkTime.ts";
 import { SelectionActions, type SelectionExtra } from "./SelectionActions.tsx";
@@ -354,6 +355,7 @@ export function Conversation({ id, preferredModel, highlighted, context, suggest
 
   return (
     <section className="conversation" data-slim={slim || undefined} aria-label={detail?.conversation.title ?? t("conv.new")}>
+      {slim && <TalkPaper busy={!waitingOn && (busyHere || !!sentNow?.runId)} />}
       {head?.(from)}
       {!slim && !head && <ConversationHead title={id ? detail?.conversation.title ?? "…" : t("conv.new")} detail={detail} sessionToolbar={sessionToolbar} />}
       {scope && (
