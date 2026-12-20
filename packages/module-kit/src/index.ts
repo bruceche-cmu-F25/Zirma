@@ -20,7 +20,8 @@ import { Value } from "typebox/value";
 export { Type, type Static, type TSchema };
 
 /** What of the core a module may use: the world and its migrations, recording its own events, the shared areas of
- * life, the user's language, the outbound queue for changes outside Zirma, amending its own proposed steps,
+ * life, the user's language, the outbound queue for changes outside Zirma, amending its own proposed steps, the
+ * steps being carried out with the one running on the user's yes (`acceptedSteps`: steps that go in together),
  * what the user said themself in the conversation a run is working in, which run is calling a tool, where a run it
  * started stands, the conversations its things are in (refs.ts: recording what it wrote, following a rename), which
  * of the user's long-running things something is part of (parts.ts: a todo hung on a goal, by refs, so no module
@@ -37,7 +38,7 @@ export {
   isArea, unknownArea, areaName, describeAreas,
   userLocale, savedLocale, localeOf, localeTag, acceptLanguage,
   enqueueOutbound, listOutbound,
-  getProposal, amendProposal, withdrawProposals, refusedSteps, ProposalStateError,
+  getProposal, amendProposal, withdrawProposals, refusedSteps, acceptedSteps, ProposalStateError,
   saidHere, userSaid, plainSaid, type SaidHere,
   actingRun, runScope, runState, isRunUnfinished, type RunState, conversationWords, SCOPE_PAGES, type Scope, assistantNameOf,
   actingTurn, followRefs, recordRef, type RefHow,

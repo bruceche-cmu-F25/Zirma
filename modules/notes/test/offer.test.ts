@@ -2,17 +2,20 @@
  * of `note.bring` steps for the user to tick; what they keep goes in after their cursor, in the order found, marked as
  * Zirma's and able to be taken back; what they untick, or turn down as a whole, is never laid out on that page again;
  * things already on the page, said twice or not what they claim to be are left out by code; a thing named goes
- * straight in after the cursor with note_put. The library is a temporary folder of made-up pages; no model. */
+ * straight in after the cursor with note_put. The yes is one change: one save of the file and one entry in its
+ * history, or neither, whatever fails and when; each test of it reads the file, the history and the proposal
+ * together. The library is a temporary folder of made-up pages; no model. */
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { acceptProposal, CORE_MIGRATIONS, declineProposal, listOpenProposals, openWorld, submitRun, withCoreContext, type World } from "@zirma/core";
+import { acceptProposal, CORE_MIGRATIONS, declineProposal, getProposal, listOpenProposals, openProposal, openWorld, submitRun, withCoreContext, type ProposalStep, type World } from "@zirma/core";
 import { applyStep, runTools, type ModuleServices } from "@zirma/module-kit";
+import { chatOfLine } from "@zirma/protocol";
 import { createNotesModule } from "../src/index.ts";
-import { appliedEntries, pageDetail } from "../src/domain.ts";
-import { addressOfLine, offerKey } from "../src/offer.ts";
+import { appliedEntries, flipHistory, pageDetail } from "../src/domain.ts";
+import { addressOfLine, bringStep, offerKey, type BringInput } from "../src/offer.ts";
 import { blockPrint, readBlocks } from "../src/markdown/index.ts";
 
 const PAGE = "# Indexes\n\nB-trees keep keys in order.\n\nHash indexes do not.\n";
@@ -41,8 +44,23 @@ async function setup(t: TestContext) {
   const accept = (id: string, drop?: number[]) => withCoreContext({ actor: "user" }, () => acceptProposal(world, id, (step) => { applyStep(world, [module], step); }, { drop }));
   const text = (id: string) => library.read(id)!.text;
   const print = (line: string) => blockPrint(readBlocks(line)[0])!;
-  return { world, library, libraryId, running, tool, accept, text, print, chat: `zirma://chat/${earlier.conversationId}` };
+  /** The page's history, oldest first: what each entry wrote, and the proposal steps it carried out. */
+  const history = (id: string) => world.db.prepare("SELECT id, actor, before, after, extra, undone FROM note_history WHERE page = ? ORDER BY rowid").all(id)
+    .map((row) => ({ id: row.id as string, actor: row.actor as string, before: row.before as string, after: row.after as string, undone: row.undone === 1, marks: (JSON.parse((row.extra as string | null) ?? "{}") as { proposals?: string[] }).proposals ?? [] }));
+  const marksOf = (steps: readonly ProposalStep[]) => steps.map((step) => (step.input as BringInput).mark);
+  /** Two links laid out for [[Indexes]], the cursor on its first line: the offer still waiting. */
+  let asks = 0;
+  const offered = async (addresses: readonly string[] = [A, B]) => {
+    const run = running(`offered-${++asks}`, "Indexes", print("B-trees keep keys in order."));
+    await tool("note_offer", run.id, { items: addresses.map((address) => ({ address, why: "related" })) });
+    return listOpenProposals(world).at(-1)!;
+  };
+  return { world, library, libraryId, module, root, running, tool, accept, text, print, history, marksOf, offered, chat: `zirma://chat/${earlier.conversationId}` };
 }
+
+const A = "https://example.org/a", B = "https://example.org/b";
+/** The page with these lines after its first, where the cursor was. */
+const withLines = (...lines: string[]) => `# Indexes\n\nB-trees keep keys in order.\n\n${lines.map((line) => `${line}\n\n`).join("")}Hash indexes do not.\n`;
 
 test("a broad ask lays things out for the user to tick: the page is not written until they say yes", async (t) => {
   const { world, running, tool, text, print, chat } = await setup(t);
@@ -68,7 +86,7 @@ test("a broad ask lays things out for the user to tick: the page is not written 
 });
 
 test("what is kept goes in after the cursor, in the order found, marked as Zirma's, and can be taken back", async (t) => {
-  const { world, library, libraryId, running, tool, accept, text, print, chat } = await setup(t);
+  const { world, library, libraryId, running, tool, accept, text, print, history, marksOf, chat } = await setup(t);
   const run = running("ask-1", "Indexes", print("B-trees keep keys in order."));
   await tool("note_offer", run.id, { items: [
     { address: "https://example.com/btree", why: "a" },
@@ -79,13 +97,161 @@ test("what is kept goes in after the cursor, in the order found, marked as Zirma
   // The middle one unticked: the third still goes after the first.
   const done = accept(offer.id, [1]);
   assert.equal(done.state, "executed");
+  assert.equal(done.outcome?.receipts?.length, 1, "one change to the page, whatever the number of lines");
   assert.equal(text("Indexes"), "# Indexes\n\nB-trees keep keys in order.\n\nhttps://example.com/btree\n\n[[Postgres]]\n\nHash indexes do not.\n");
   const marks = pageDetail(world, library, libraryId, "Indexes").marks!;
   assert.equal(marks.length, 2, "both lines are marked as Zirma's");
   assert.equal(marks[0].run, run.id, "and say which turn found them");
-  // The page takes it back by the steps' marks, as it does a suggestion said yes to.
-  const entries = appliedEntries(world, done.steps.filter((step) => !step.dropped).map((step) => (step.input as { mark: string }).mark));
-  assert.equal(Object.values(entries).filter(Boolean).length, 2);
+  // One entry in the page's history, under the marks of the two steps that ran; the one left out has none.
+  const [kept1, dropped, kept2] = marksOf(done.steps);
+  const written = history("Indexes");
+  assert.equal(written.length, 1);
+  assert.deepEqual(written[0].marks, [kept1, kept2]);
+  assert.equal(written[0].before, PAGE);
+  // The page takes it back by the steps' marks, as it does a suggestion said yes to: both give that one entry.
+  assert.deepEqual(appliedEntries(world, [kept1, dropped, kept2]), { [kept1]: written[0].id, [dropped]: null, [kept2]: written[0].id });
+  // Taken back, the page is as it was, and nothing on it is marked as Zirma's.
+  assert.deepEqual(flipHistory(world, library, written[0].id), { ok: true });
+  assert.equal(text("Indexes"), PAGE);
+  assert.equal(pageDetail(world, library, libraryId, "Indexes").marks?.length ?? 0, 0);
+  assert.equal(history("Indexes")[0].undone, true);
+});
+
+test("a thing the page came to name while the offer waited is left out of the write, not a failure", async (t) => {
+  const { library, accept, text, history, marksOf, offered } = await setup(t);
+  const offer = await offered();
+  // Before the yes, another writer puts B on the page, where it would have gone.
+  const meanwhile = withLines(B);
+  assert.ok(library.save("Indexes", library.read("Indexes")!.fp, meanwhile).ok);
+  const done = accept(offer.id);
+  assert.equal(done.state, "executed");
+  assert.equal(done.outcome?.error, undefined);
+  assert.equal(text("Indexes"), withLines(A, B), "A goes in after the cursor's line; B is there once");
+  const written = history("Indexes");
+  assert.equal(written.length, 1);
+  assert.deepEqual([written[0].before, written[0].after], [meanwhile, withLines(A, B)]);
+  assert.deepEqual(written[0].marks, [marksOf(done.steps)[0]], "the entry is A's alone: B was not this yes's doing");
+});
+
+test("when every thing is already on the page, the yes writes nothing and is carried out all the same", async (t) => {
+  const { world, library, accept, text, history, marksOf, offered } = await setup(t);
+  const offer = await offered();
+  const meanwhile = `${PAGE}\nSee ${A} and ${B}.\n`;
+  assert.ok(library.save("Indexes", library.read("Indexes")!.fp, meanwhile).ok);
+  const done = accept(offer.id);
+  assert.equal(done.state, "executed");
+  assert.deepEqual(done.outcome?.receipts, [], "nothing was written, and the receipts say so");
+  assert.equal(text("Indexes"), meanwhile);
+  assert.deepEqual(history("Indexes"), []);
+  assert.deepEqual(Object.values(appliedEntries(world, marksOf(done.steps))), [null, null]);
+});
+
+test("a line that cannot go in fails the yes as a whole: the file keeps none of the lines before it", async (t) => {
+  const { world, running, accept, text, print, history } = await setup(t);
+  const run = running("ask-1", "Indexes", print("B-trees keep keys in order."));
+  const from = { conversation: run.conversationId, run: run.id };
+  // The second line says again what the page says next: put after the first, it would stand there twice in a row.
+  const offer = openProposal(world, { title: "Zirma found", summary: "Indexes", notice: false, steps: [
+    { op: "note.bring", input: { id: "Indexes", text: "A line of Zirma's.", after: [print("B-trees keep keys in order.")], from, mark: "m1" } satisfies BringInput, preview: "one" },
+    { op: "note.bring", input: { id: "Indexes", text: "Hash indexes do not.", after: [print("A line of Zirma's."), print("B-trees keep keys in order.")], from, mark: "m2" } satisfies BringInput, preview: "two" },
+  ] });
+  const done = accept(offer.id);
+  assert.equal(done.state, "failed");
+  assert.equal(done.outcome?.error, "Not brought: repeated");
+  assert.equal(text("Indexes"), PAGE, "the first line did not go in either");
+  assert.deepEqual(history("Indexes"), []);
+});
+
+test("another app writes the page in the instant of the save: its version stays, nothing of the offer is written", async (t) => {
+  const { world, library, root, accept, text, history, offered } = await setup(t);
+  const offer = await offered();
+  const theirs = `${PAGE}\nTyped in another app.\n`;
+  const done = withCoreContext({ actor: "user" }, () => acceptProposal(world, offer.id, (step) => {
+    const answer = bringStep(world, library, step.input as BringInput, { beforeSwap: () => writeFileSync(join(root, "Indexes.md"), theirs) });
+    if (!answer.ok) throw new Error(`Not brought: ${answer.reason}`);
+  }));
+  assert.equal(done.state, "failed");
+  assert.equal(done.outcome?.error, "Not brought: changed");
+  assert.equal(text("Indexes"), theirs, "the other app's words are on the page, none of the offer's");
+  assert.deepEqual(history("Indexes"), []);
+  // Asked again, the same things can be laid out and go in: a yes that failed was not a no.
+  const again = await offered();
+  assert.equal(accept(again.id).state, "executed");
+  assert.equal(text("Indexes"), `${withLines(A, B)}\nTyped in another app.\n`);
+  assert.equal(history("Indexes").length, 1);
+});
+
+test("the file is written but its history cannot be kept: the file goes back to what it was", async (t) => {
+  const { world, module, accept, text, history, offered } = await setup(t);
+  const apply = (step: ProposalStep) => { applyStep(world, [module], step); };
+
+  // The history itself refuses the entry.
+  world.db.exec("CREATE TRIGGER history_full BEFORE INSERT ON note_history BEGIN SELECT RAISE(ABORT, 'history is full'); END");
+  const first = await offered();
+  const refused = accept(first.id);
+  assert.equal(refused.state, "failed");
+  assert.match(refused.outcome?.error ?? "", /history is full/);
+  assert.equal(text("Indexes"), PAGE);
+  world.db.exec("DROP TRIGGER history_full");
+  assert.deepEqual(history("Indexes"), []);
+
+  // A later step of the same yes fails, after both lines were written and recorded.
+  const second = await offered();
+  const last = second.steps.at(-1)!.input as BringInput;
+  const failed = withCoreContext({ actor: "user" }, () => acceptProposal(world, second.id, (step) => {
+    apply(step);
+    if ((step.input as BringInput).mark === last.mark) throw new Error("a later step failed");
+  }));
+  assert.equal(failed.state, "failed");
+  assert.equal(text("Indexes"), PAGE);
+  assert.deepEqual(history("Indexes"), []);
+
+  // The whole yes is rolled back from outside, after it was carried out: the proposal waits again, the page is as it was.
+  const third = await offered();
+  assert.throws(() => world.tx(() => {
+    assert.equal(accept(third.id).state, "executed");
+    assert.equal(text("Indexes"), withLines(A, B), "written while the transaction is open");
+    throw new Error("the transaction around the yes failed");
+  }), /around the yes failed/);
+  assert.equal(getProposal(world, third.id).state, "open");
+  assert.equal(text("Indexes"), PAGE);
+  assert.deepEqual(history("Indexes"), []);
+  // And said yes to again, it goes in.
+  assert.equal(accept(third.id).state, "executed");
+  assert.equal(text("Indexes"), withLines(A, B));
+  assert.equal(history("Indexes").length, 1);
+});
+
+test("a file changed again before a failed write could be taken out is never written over", async (t) => {
+  const { world, library, accept, text, history, offered } = await setup(t);
+  const offer = await offered();
+  const newer = `${withLines(A, B)}\nTyped right after.\n`;
+  assert.throws(() => world.tx(() => {
+    accept(offer.id);
+    // Another app saves the page, with the lines just brought in it, before the transaction fails.
+    assert.ok(library.save("Indexes", library.read("Indexes")!.fp, newer).ok);
+    throw new Error("failed after the other app's save");
+  }), /other app/);
+  assert.equal(text("Indexes"), newer, "left as the other app saved it");
+  assert.deepEqual(history("Indexes"), []);
+  assert.equal(getProposal(world, offer.id).state, "open");
+});
+
+test("a conversation's line is written the way its readers read it, whatever its title holds", async (t) => {
+  const { world, running, tool, accept, text, history } = await setup(t);
+  const titles = ["C:\\", "a ] b [ c", "two\nlines \\] here"];
+  const chats = titles.map((goal, index) => submitRun(world, { requestId: `titled-${index}`, goal, profile: "assistant" }).run.conversationId);
+  const run = running("ask-1");
+  await tool("note_offer", run.id, { items: chats.map((id) => ({ address: `zirma://chat/${id}`, why: "related" })) });
+  const [offer] = listOpenProposals(world);
+  const lines = offer.steps.map((step) => (step.input as BringInput).text);
+  assert.deepEqual(lines.map((line) => chatOfLine(line)), [
+    { id: chats[0], title: "C:\\" }, { id: chats[1], title: "a ] b [ c" }, { id: chats[2], title: "two lines \\] here" },
+  ], "every line reads back as its conversation and title");
+  assert.deepEqual(lines.map(addressOfLine), chats.map((id) => `zirma://chat/${id}`));
+  assert.equal(accept(offer.id).state, "executed");
+  assert.equal(text("Indexes"), `${PAGE}\n${lines.join("\n\n")}\n`);
+  assert.equal(history("Indexes").length, 1);
 });
 
 test("with no cursor they go at the end; a page not open, Zirma's own or missing is not brought anything", async (t) => {

@@ -305,6 +305,14 @@ export function acceptProposal(world: World, id: string, apply: (step: ProposalS
   });
 }
 
+/** The steps being carried out now, on the user's yes (inside acceptProposal's `apply`): those they did not leave out,
+ * in their order. Null anywhere else. For an operation whose steps of one proposal go in together (a note's lines, one
+ * write to its file): the step running reads the others here instead of each writing by itself. */
+export function acceptedSteps(world: World): ProposalStep[] | null {
+  const id = coreContext()?.proposalId;
+  return id ? load(world.db, id).steps.filter((step) => !step.dropped) : null;
+}
+
 /** The user's no. */
 export function declineProposal(world: World, id: string, now: number = Date.now()): Proposal {
   return world.tx((db) => {
