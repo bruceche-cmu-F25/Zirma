@@ -1,9 +1,19 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ConversationError, ProjectError, ProposalStateError, RunError } from "@zirma/core";
+import {
+  AreaError, AutomationError, ConversationError, DeviceError, FileError, NoticeStateError, PreferenceError, ProjectError, ProposalStateError, RunError,
+  SettingsError,
+} from "@zirma/core";
 import { McpConnectorError, ModelSignInError, SkillError } from "@zirma/engine-pi";
-import { OpInputError, UnknownOpError } from "@zirma/module-kit";
+import { OpInputError, ServiceError, UnknownOpError } from "@zirma/module-kit";
+import { MailLabelError } from "@zirma/module-mail";
+import { UploadError } from "../src/files.ts";
+import { GoogleError } from "../src/google.ts";
 import { TerminalError, VoiceError } from "../src/index.ts";
+import { ProcessError } from "../src/processes.ts";
+import { PushError } from "../src/push.ts";
+import { PairingError, RemoteError } from "../src/remote.ts";
+import { WorkspaceError } from "../src/workspace.ts";
 import { Fault, HttpError, parseObject, statusOf } from "../src/wire.ts";
 
 test("a refusal is said as a status by its name and code, whichever address it came from", () => {
@@ -31,6 +41,22 @@ test("a refusal is said as a status by its name and code, whichever address it c
   assert.deepEqual(said(new ModelSignInError("state", "Not waiting for that")), [409, "state"]);
   assert.deepEqual(said(new McpConnectorError("exists", "Already there")), [409, "exists"]);
   assert.deepEqual(said(new McpConnectorError("invalid", "A url or a command")), [400, "invalid"]);
+});
+
+test("every refusal the home node's parts throw is said as one, never as a fault", () => {
+  // One of each class in the table, as its own code throws it: the table's keys are checked against the classes'
+  // names by the typecheck, and here against what they really are when thrown.
+  const thrown: Error[] = [
+    new SettingsError("x"), new AutomationError("missing"), new AreaError("missing", "x"), new PreferenceError("missing", "x"),
+    new DeviceError("missing", "x"), new ProjectError("missing"), new FileError("missing", "x"), new RunError("missing"),
+    new NoticeStateError("missing"), new ConversationError("missing"), new UnknownOpError("x"), new OpInputError("x"),
+    new PairingError("invalid", "x"), new RemoteError("x"), new PushError("x"), new UploadError("too_big", "x"),
+    new WorkspaceError("not_git", "x"), new ProcessError("missing", "x"), new TerminalError("missing", "x"), new VoiceError("busy", "x"),
+    new MailLabelError("missing", "x"), new ServiceError("reconnect", "x"), new GoogleError("busy", "x"), new SkillError("not_found", "x"),
+    new ModelSignInError("missing", "x"), new McpConnectorError("missing", "x"),
+  ];
+  assert.equal(new Set(thrown.map((error) => error.name)).size, thrown.length, "one of each");
+  for (const error of thrown) assert.notEqual(statusOf(error).status, 500, error.name);
 });
 
 test("what core says without a name is about what it was given; anything else is a fault, and says nothing", () => {

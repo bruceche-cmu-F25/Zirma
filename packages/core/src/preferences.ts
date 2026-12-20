@@ -36,7 +36,7 @@ CREATE TABLE core_preferences (
 `;
 
 export class PreferenceError extends Error {
-  override name = "PreferenceError";
+  override readonly name = "PreferenceError";
   readonly code: "missing" | "invalid" | "full";
   constructor(code: "missing" | "invalid" | "full", message: string) {
     super(message);

@@ -15,7 +15,7 @@ import { loadSkillsFromDir, parseFrontmatter, stripFrontmatter, type Skill } fro
 import type { FoundSkill, SkillContent, SkillInfo, SkillSearchResult, SkillsResponse, SkillUpdatesResponse } from "@zirma/protocol";
 
 export class SkillError extends Error {
-  override name = "SkillError";
+  override readonly name = "SkillError";
   readonly code: "invalid" | "not_found" | "exists" | "too_large" | "unreachable";
   constructor(code: SkillError["code"], message: string) { super(message); this.code = code; }
 }

@@ -48,7 +48,7 @@ interface Token { refresh: string; access?: string; expires?: number; scopes: st
 interface Flow { status: FlowStatus; server: Server; timer: NodeJS.Timeout }
 
 export class GoogleError extends Error {
-  override name = "GoogleError";
+  override readonly name = "GoogleError";
   readonly code: "no_client" | "unknown_account" | "broken" | "busy" | "google";
   constructor(code: GoogleError["code"], message: string) { super(message); this.code = code; }
 }

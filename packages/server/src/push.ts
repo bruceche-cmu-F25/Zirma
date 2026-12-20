@@ -48,7 +48,7 @@ const PUSH_OUTLET: Outlet = { id: PUSH_CLIENT, kind: "push", attending: false };
 const PUSH_HOSTS = [/(^|\.)push\.apple\.com$/, /^fcm\.googleapis\.com$/, /(^|\.)push\.services\.mozilla\.com$/, /(^|\.)notify\.windows\.com$/];
 
 export class PushError extends Error {
-  override name = "PushError";
+  override readonly name = "PushError";
 }
 
 /** Who sends these, as push services ask (the VAPID subject): `ZIRMA_PUSH_SUBJECT` when the person running the node

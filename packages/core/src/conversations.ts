@@ -54,7 +54,7 @@ export interface Conversation {
 }
 
 export class ConversationError extends Error {
-  override name = "ConversationError";
+  override readonly name = "ConversationError";
   readonly code: "missing" | "invalid" | "archive_busy" | "session_closed";
   readonly count?: number;
   constructor(code: ConversationError["code"], message?: string, count?: number) {

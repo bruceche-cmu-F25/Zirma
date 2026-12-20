@@ -30,7 +30,7 @@ export interface Notice {
 }
 
 export class NoticeStateError extends Error {
-  override name = "NoticeStateError";
+  override readonly name = "NoticeStateError";
   readonly code: "missing" | "state" | "claim";
   constructor(code: "missing" | "state" | "claim") {
     super(code === "missing" ? "No such notice" : code === "claim" ? "Notice is claimed by another device" : "Notice is not in a state that allows this");

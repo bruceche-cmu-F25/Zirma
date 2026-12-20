@@ -26,7 +26,7 @@ const FLOW_TIMEOUT_MS = 15 * 60_000;
 const KEEP_FINISHED_MS = 5 * 60_000;
 
 export class ModelSignInError extends Error {
-  override name = "ModelSignInError";
+  override readonly name = "ModelSignInError";
   readonly code: "unknown_provider" | "unsupported" | "missing" | "busy" | "state";
   constructor(code: ModelSignInError["code"], message: string) { super(message); this.code = code; }
 }

@@ -27,7 +27,7 @@ interface PtyModule { spawn(file: string, args: string[], options: { name: strin
 export type TerminalEvent = { type: "output"; data: string; offset: number } | { type: "exit"; code: number };
 
 export class TerminalError extends Error {
-  override name = "TerminalError";
+  override readonly name = "TerminalError";
   readonly code: "unavailable" | "missing" | "invalid" | "too_many";
   constructor(code: TerminalError["code"], message: string) { super(message); this.code = code; }
 }

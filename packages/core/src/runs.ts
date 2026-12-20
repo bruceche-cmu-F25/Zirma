@@ -202,7 +202,7 @@ function conversationScope(db: DatabaseSync, conversationId: string): Scope | nu
 const MAX_GOAL = 8000;
 
 export class RunError extends Error {
-  override name = "RunError";
+  override readonly name = "RunError";
   readonly code: "missing" | "conflict" | "state" | "lease" | "invalid" | "not_last" | "did_something" | "busy" | "session";
   constructor(code: RunError["code"], message?: string) {
     super(message ?? {

@@ -15,8 +15,9 @@ import { createInterface } from "node:readline";
 
 /** `loading`: the model is still being loaded (the first time, downloaded) and the job could not wait longer. */
 export class VoiceError extends Error {
+  override readonly name = "VoiceError";
   readonly code: "unavailable" | "failed" | "busy" | "loading";
-  constructor(code: VoiceError["code"], message: string) { super(message); this.name = "VoiceError"; this.code = code; }
+  constructor(code: VoiceError["code"], message: string) { super(message); this.code = code; }
 }
 
 /** Where the workers' tools are looked for: PATH, then where uv's own installer, cargo and Homebrew put them. A Mac

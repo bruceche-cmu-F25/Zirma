@@ -289,7 +289,7 @@ export interface GoogleSession {
 
 /** Why an outside service could not be read: `reconnect` (the user must sign in again in Settings) or `unavailable`. */
 export class ServiceError extends Error {
-  override name = "ServiceError";
+  override readonly name = "ServiceError";
   readonly code: "reconnect" | "unavailable";
   readonly status?: number;
   constructor(code: "reconnect" | "unavailable", message: string, status?: number) {
@@ -382,7 +382,7 @@ export function defineModule(module: ZirmaModule): ZirmaModule {
 }
 
 export class OpInputError extends Error {
-  override name = "OpInputError";
+  override readonly name = "OpInputError";
 }
 
 function checked<P extends TSchema>(schema: P, input: unknown, what: string): Static<P> {
@@ -465,14 +465,14 @@ export const logFailure = (what: string, log: (message: string) => void = operat
 
 /** What a route throws to refuse: the status and words the device gets, and a code its page can tell apart. */
 export class RouteRefusal extends Error {
-  override name = "RouteRefusal";
+  override readonly name = "RouteRefusal";
   readonly status: number;
   readonly code?: string;
   constructor(status: number, message: string, code?: string) { super(message); this.status = status; this.code = code; }
 }
 
 export class UnknownOpError extends Error {
-  override name = "UnknownOpError";
+  override readonly name = "UnknownOpError";
   constructor(name: string) { super(`No such operation: ${name}`); }
 }
 

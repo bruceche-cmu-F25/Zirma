@@ -23,7 +23,7 @@ const UNATTACHED_MS = 24 * 3600_000;
 const PDF_TIMEOUT_MS = 30_000;
 
 export class UploadError extends Error {
-  override name = "UploadError";
+  override readonly name = "UploadError";
   readonly code: "empty" | "too_big" | "unsupported";
   constructor(code: UploadError["code"], message: string) { super(message); this.code = code; }
 }
