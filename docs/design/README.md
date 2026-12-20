@@ -6,6 +6,7 @@
 - 这张表是总览。一份文档到底批没批、做到哪，以它开头的「状态」为准；改了状态的 PR 顺手改这里的那一行。
 - 一份文档占一行，这样两条分支各改各的文档时不会在这里冲突。
 - 表里的进度核对到 2026-12-03 的 `zirma`。
+- **目标模式不在主线上做**（2026-12-19 起）：goals.md、goal-talk.md、one-place.md、workbench.md、desk.md 这五份和它的代码，在 `feat/goals` 分支上做完再合回，见 [goals-branch.md](goals-branch.md)。主线上的这五份不再改。
 - 求职不在这个仓库里：它是一个独立的 App，经 MCP 接进 Zirma（[ARCHITECTURE.md](../ARCHITECTURE.md) §5.8）。
 
 ## 批准了，做完了
@@ -51,6 +52,7 @@
 | [one-line.md](one-line.md) | 一页只有一个输入框：待办页去掉自己的添加框，说的话先原样落在页面上，Zirma 再在原地改对；没说哪天是今天；说清楚时间的日程直接写，估的画虚线等你点 | 2026-12-18 批准，有[原型](../../prototype/one-line.html)；L0（评测的尺子）、L1（待办页只剩底下那一行）、L2（说清楚的日程直接进日历）做了，没在 Mac 应用里试过；L3 没开始 |
 | [notes-links-chats.md](notes-links-chats.md) | 笔记、链接、对话打通：文字颜色、对话卡、Zirma 把符合的拿过来让你挑、互相知道用在哪；Zirma 的记号换成斜菱形 | 2026-12-18 v0.2 批准，有[草图](../../prototype/notes-links-chats-sketch.html)；K1 记号已合（#303），K2–K5 没开始 |
 | [engine-seam.md](engine-seam.md) | 引擎接缝：放不放行、运行读了什么、失败原因都回到核心，引擎只报事实，模块交出结构化来源 | 2026-12-19 批准（v0.3）；代码没开始，从 G1a 开始 |
+| [goals-branch.md](goals-branch.md) | 目标模式移出主线：在 `feat/goals` 上做完再合回，主线上只留三条迁移；怎么同步、怎么合回、什么时候合回 | 2026-12-19 批准；进度见文内第 6 节 |
 
 ## 草案，等你看
 
