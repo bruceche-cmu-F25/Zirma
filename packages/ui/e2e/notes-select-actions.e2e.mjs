@@ -21,7 +21,7 @@ const WORDS = {
     lines: ["Bloom for **40 seconds** first, so the gas escapes.", "先闷蒸 40 秒，再分三次注水。", "Stir it gently at the end."],
     tr: { "先闷蒸 40 秒，再分三次注水。": "Bloom for 40 seconds, then pour in three stages.", "Stir it gently": "轻轻搅拌", "Bloom for **40 seconds** first, so the gas escapes.": "先闷蒸 **40 秒**，让气体排出。" },
     buttons: ["Explain", "Translate", "Ask"], explain: "Explain", toLine1: "Translate to English", toLine2: "Translate to Chinese", head1: "English", switchTo: "To English",
-    explanation: "Blooming means wetting the grounds first so trapped gas can escape.", follow: "Follow up", keep: "Add to page", replace: "Replace", below: "Insert below",
+    explanation: "Blooming means wetting the grounds first so trapped gas can escape.", follow: "Follow up", chat: "Open in chat", keep: "Add to page", replace: "Replace", below: "Insert below",
     question: "Why 40 seconds?", answer: "Long enough for most of the gas to leave.", simpler: "Simpler", about: /^1 line of “V60 recipe”$/, stale: "The words changed", undo: "Undo",
   },
   zh: {
@@ -29,7 +29,7 @@ const WORDS = {
     lines: ["水温 92 度，闷蒸 **40 秒**。", "Swirl gently so every ground gets wet.", "最后轻轻搅拌一下。"],
     tr: { "Swirl gently so every ground gets wet.": "轻轻晃一晃，让每一粒粉都湿透。", "轻轻搅拌": "Stir gently", "水温 92 度，闷蒸 **40 秒**。": "Water at 92°C, bloom for **40 seconds**." },
     buttons: ["解释", "翻译", "问"], explain: "解释", toLine1: "翻成中文", toLine2: "翻成英文", head1: "中文", switchTo: "换成中文",
-    explanation: "闷蒸就是先倒一点水让粉泡一会儿，把里面的气体放掉。", follow: "追问", keep: "放进页里", replace: "替换", below: "插在下面",
+    explanation: "闷蒸就是先倒一点水让粉泡一会儿，把里面的气体放掉。", follow: "追问", chat: "在对话里看", keep: "放进页里", replace: "替换", below: "插在下面",
     question: "为什么是 40 秒？", answer: "这么久，大部分气体就放完了。", simpler: "再简单点", about: /^《V60 参数》里的 1 行$/, stale: "原文改过了", undo: "撤销",
   },
 };
@@ -285,6 +285,22 @@ for (const locale of ["en", "zh"]) {
       await card.locator(".nt-answer-x").click();
       await until(async () => (await card.count()) === 0, "closed");
     }
+
+    // 「在对话里看」: the conversation says which page and which words the question was about, in a quiet line over
+    // the message (desk.md v0.8 §15.1).
+    await select(page, words.lines[1]);
+    await z.first().waitFor();
+    await page.locator('.nt-bar [data-ask="explain"]').click();
+    const eighth = await got(8);
+    await card.locator(".nt-answer-text").waitFor();
+    await card.getByRole("button", { name: words.chat }).click();
+    const aboutLine = page.locator(".zirma .turn .asked-about").last();
+    await aboutLine.waitFor();
+    const quoted = await aboutLine.textContent();
+    assert.ok(quoted.startsWith(`${eighth.context.selection.title}${locale === "zh" ? "：" : ": "}`), quoted);
+    assert.ok(quoted.includes(eighth.context.selection.text.replace(/\s+/g, " ").trim()), quoted);
+    await tidy("asked about, in the conversation");
+    await shot(page, "asked-about");
 
     // A phone: the three are icons only, the bar fits, and the answer card fits the screen.
     const phone = await browser.newPage({ viewport: { width: 390, height: 800 }, locale: locale === "en" ? "en-US" : "zh-CN", hasTouch: true });

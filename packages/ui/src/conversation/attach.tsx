@@ -3,7 +3,7 @@
  * image, a PDF or text; past 20 MB) is said so on its chip and never sent.
  */
 import { useMemo, useRef, useState, useSyncExternalStore, type ClipboardEvent, type DragEvent } from "react";
-import type { BroughtLink, FileInfo } from "@zirma/protocol";
+import type { BroughtLink, FileInfo, ViewContext } from "@zirma/protocol";
 import { siteOf } from "../site.ts";
 import { ApiError } from "../api.ts";
 import { useClient } from "../client.tsx";
@@ -165,6 +165,20 @@ export function SentLinks({ links }: { links?: readonly BroughtLink[] }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+/** The words a question was asked about, picked on a page (lines selected in a note): one quiet line over the message
+ * with the page's name and the words, so the turn says which page and which words it was about wherever it is read
+ * (a long-term thing's Desk, Zirma's panel, Chats; desk.md v0.8 §15.1). A pick with no words of its own (a mail, a
+ * to-do) says nothing here. */
+export function AskedAbout({ selection }: { selection?: ViewContext["selection"] }) {
+  const words = selection?.text?.replace(/\s+/g, " ").trim();
+  if (!words) return null;
+  return (
+    <blockquote className="asked-about" title={selection?.text}>
+      {selection?.title && <b>{t("conv.askedAbout", { title: selection.title })}</b>}{words}
+    </blockquote>
   );
 }
 
