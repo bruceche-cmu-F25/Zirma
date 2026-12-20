@@ -56,7 +56,7 @@ export {
   type EnginePort, type EngineRequest, type EngineTool, type ExecuteOptions, type RunDrain, type TurnUsage, type LiveUpdate, type RunProfile, type RunTool, type RunToolContext, type Workspace, type Attachment,
 } from "./executor.ts";
 export {
-  createExternalGate, decideCall, readOnlyByHints, realPath, insideOf, englishGateWords, GATE_TELL,
+  createExternalGate, decideCall, readOnlyByHints, realPath, insideOf, sensitivePath, englishGateWords, GATE_TELL,
   type CallDecision, type ExternalCall, type ExternalGate, type ExternalResult, type ExternalVerdict, type GateDeps, type GateQuestion,
   type GateRequest, type GateStep, type GateWords, type Situation, type ToolHints,
 } from "./gate.ts";
@@ -78,6 +78,10 @@ export {
   addFile, getFile, listRunFiles, dropUnattachedFiles, fileName, FileError, FILE_ID, MAX_FILES_PER_RUN,
 } from "./files.ts";
 export { simpleCommand, commandAllowed, normalizeCommand, listCommandGrants, grantCommand, revokeCommand, type CommandGrant } from "./shell.ts";
+export {
+  listFolderGrants, grantFolder, listToolGrants, grantTool, revokeTool, forgetConnectorTools, toolKey, GrantError,
+  type FolderGrant, type ToolGrant,
+} from "./grants.ts";
 export { defaultSecretStore, fileStore, keychainStore, type SecretStore } from "./secrets.ts";
 export { readJsonFile } from "./json-file.ts";
 export { adoptLegacyEnv, carryingOver, LEGACY_NAMES, legacyKeychainServices } from "./legacy.ts";

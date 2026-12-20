@@ -513,4 +513,19 @@ CREATE TABLE core_run_sources (
 ) STRICT;
 CREATE INDEX core_run_sources_run ON core_run_sources(run_id, attempt, seq);
 `,
+}, {
+  // Fewer questions (docs/design/engine-seam.md §3.1.2): the folders a conversation may read without asking, kept
+  // beside the commands it may run; and the connectors' tools the user always allows, by server and tool, until
+  // taken back in Settings → Connectors. Who said so is kept with each, so a removed device's word goes with it.
+  id: "core:43",
+  sql: `
+ALTER TABLE core_conversations ADD COLUMN folders TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(folders) AND json_type(folders) = 'array');
+CREATE TABLE core_tool_grants (
+  server TEXT NOT NULL CHECK (length(server) BETWEEN 1 AND 64),
+  tool TEXT NOT NULL CHECK (length(tool) BETWEEN 1 AND 200),
+  by TEXT NOT NULL CHECK (length(by) BETWEEN 1 AND 64),
+  at TEXT NOT NULL,
+  PRIMARY KEY (server, tool)
+) STRICT;
+`,
 }];

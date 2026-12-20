@@ -183,7 +183,7 @@ test("session approval leaves outside edits and external tools gated and the run
   await tick();
   const connector = getRun(w, run.id).run.request!;
   assert.equal(connector.question, "Let Zirma use notes's “send_note”?\n{\"text\":\"hi\"}");
-  assert.deepEqual(connector.options, ["allow", "deny"]);
+  assert.deepEqual(connector.options, ["allow", "deny", "always"], "a connector's tool may be allowed always, never by the session's mode");
   updateConversation(w, s.id, { mode: "ask" });
   answerRequest(w, run.id, { requestId: connector.id, answer: "allow" });
   await tick();

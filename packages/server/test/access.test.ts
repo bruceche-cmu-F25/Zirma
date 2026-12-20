@@ -25,6 +25,7 @@ const EXPECTED: Array<[string, string, Access]> = [
   // No route takes POST here: only this machine is told which methods there are.
   ["POST", "/api/connections/models/usage", "local"],
   ["POST", "/api/connections/google/connect", "local"],
+  ["POST", "/api/connections/mcp/notes/ask-again", "local"],
   ["POST", "/api/voice/speak", "device"],
   ["PUT", "/api/voice/services/elevenlabs/key", "local"],
   ["DELETE", "/api/voice/services/boson/key", "local"],

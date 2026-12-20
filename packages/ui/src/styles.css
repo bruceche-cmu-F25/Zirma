@@ -685,6 +685,7 @@ button.ghost { background: none; color: var(--copy); box-shadow: inset 0 0 0 1px
 .inbox-actions button { min-height: 34px; padding: 0 16px; border-radius: 999px; background: var(--alf-solid); color: var(--on-alf); font-size: .8125rem; }
 .inbox-actions button.ghost { background: none; color: var(--copy); box-shadow: inset 0 0 0 1px var(--line); }
 @media (hover: hover) { .inbox-actions button.ghost:hover { color: var(--ink); box-shadow: inset 0 0 0 1px var(--copy); } }
+.turn-pages { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 8px 0 0; font-size: .8125rem; }
 button.link { color: var(--alf); text-decoration: underline; text-decoration-color: color-mix(in oklch, var(--alf) 35%, transparent); text-underline-offset: 3px; }
 
 /* Inside the Mac app: the window buttons sit at the top bar's left; the bar and the tops of the columns drag the window. */
