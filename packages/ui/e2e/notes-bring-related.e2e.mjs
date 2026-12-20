@@ -6,7 +6,8 @@
  * goes in after the cursor's line, in the order found, and can be taken back; what was unticked, or turned down with
  * 「都不要」, is not laid out on that page again. Nothing overlaps, in light and dark, at a phone's width too.
  * The yes is said as it went: a thing the page came to hold while the card was open is not put in twice (all of them:
- * 「页上已经有了」, nothing to take back), and taking a yes back after the page changed there says it could not. */
+ * 「页上已经有了」, nothing to take back), and taking a yes back after the page changed there says it could not. A yes or a
+ * no that cannot reach the home node brings the card back. */
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -22,6 +23,7 @@ const WORDS = {
     put: (n) => `Put in · ${n}`, none: "None of these", waiting: "Zirma found 3", look: "Look", done: "Put in 2", undo: "Undo",
     why: ["The same structure", "You asked about range queries", "It uses B-trees"],
     all: "Put in 3", already: "Already on the page", changed: "The page changed there since; can’t undo this", typed: "Typed in another app.", unread: "Put in",
+    offline: "Not connected",
   },
   zh: {
     page: "索引", other: "Postgres", line: "B 树让键保持有序。", tail: "哈希索引不行。", filter: "相关",
@@ -29,6 +31,7 @@ const WORDS = {
     put: (n) => `放进来 · ${n}`, none: "都不要", waiting: "Zirma 找来了 3 条", look: "看看", done: "放进来了 2 条", undo: "撤销",
     why: ["讲的是同一个结构", "你问过范围查询", "它用的就是 B 树"],
     all: "放进来了 3 条", already: "页上已经有了", changed: "这一页后来又改过，撤不回了", typed: "在别的 App 里写的。", unread: "放进来了",
+    offline: "没连上",
   },
 };
 const LINK = "https://example.com/btree";
@@ -313,6 +316,26 @@ for (const locale of ["en", "zh"]) {
       await page.unroute("**/api/queries/note.applied");
       await said.getByRole("button", { name: w.undo }).click();
       await until(() => three.file() === before, () => `${where}: taken back, the file reads ${JSON.stringify(three.file())}`);
+
+      // The home node cannot be reached when the yes or the no is pressed: the offer is still open, so the card comes
+      // back, and the yes goes in once it can be reached.
+      const four = await offered();
+      const untouched = four.file();
+      for (const [press, path] of [[w.put(3), "accept"], [w.none, "decline"]]) {
+        await page.route(`**/api/proposals/*/${path}`, (route) => route.abort("failed"));
+        await card.getByRole("button", { name: press, exact: true }).click();
+        await card.waitFor({ state: "detached" });
+        await said.getByText(w.offline, { exact: true }).waitFor();
+        await card.waitFor();
+        await page.unroute(`**/api/proposals/*/${path}`);
+        await lineFits(`${path}: home node unreachable`);
+        await shot(page, `${size.width}-${path}-unreachable`);
+        assert.equal(four.file(), untouched, `${where}: ${path}: nothing written`);
+      }
+      await card.getByRole("button", { name: w.put(3), exact: true }).click();
+      await card.waitFor({ state: "detached" });
+      await said.getByText(w.all, { exact: true }).waitFor();
+      assert.equal(history(four.name), 1);
 
       assert.deepEqual(broke, [], `${where}: no errors`);
       await page.close();
