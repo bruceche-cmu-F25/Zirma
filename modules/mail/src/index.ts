@@ -9,6 +9,7 @@ import type { MailCategory, MailDetail, MailMessage, MailSent, MailSnapshot, Mai
 
 export type { MailCategory, MailDetail, MailMessage, MailSent, MailSnapshot, MailSource } from "./types.ts";
 export { deliverStar, type StarInput } from "./favorites.ts";
+export { MailLabelError } from "./labels.ts";
 export { extractBody, mapMessage, parseAddress, type GmailMessage } from "./google.ts";
 export { htmlText, tidyText } from "./text.ts";
 export { buildRaw, checkAddress, deliverMail, type SendInput } from "./write.ts";

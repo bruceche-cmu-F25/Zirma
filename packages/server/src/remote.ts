@@ -30,12 +30,12 @@ export const LEGACY_DEVICE_COOKIES = ["isocline_device", "alfred_device"];
 interface Config { enabled: boolean; port: number }
 
 export class PairingError extends Error {
-  override name = "PairingError";
+  override readonly name = "PairingError";
   readonly code: "invalid" | "expired" | "none";
   constructor(code: "invalid" | "expired" | "none", message: string) { super(message); this.code = code; }
 }
 export class RemoteError extends Error {
-  override name = "RemoteError";
+  override readonly name = "RemoteError";
 }
 
 export interface RemoteOptions {

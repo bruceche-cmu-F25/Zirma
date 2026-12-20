@@ -89,7 +89,7 @@ const VOICE_DEFAULTS: VoiceSettings = { muted: false, voice: null, rate: 1, word
 const RETIRED_VOICE = new Set(["speakFigure"]);
 
 export class SettingsError extends Error {
-  override name = "SettingsError";
+  override readonly name = "SettingsError";
 }
 
 const DEFAULTS: UserSettings = { locale: null, preferredName: null, model: null, thinking: null, firstRunAt: null, pages: null, voice: VOICE_DEFAULTS, assistantName: null, reminders: REMINDER_DEFAULTS };

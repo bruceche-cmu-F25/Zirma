@@ -29,7 +29,7 @@ export interface ProcessInfo {
 }
 
 export class ProcessError extends Error {
-  override name = "ProcessError";
+  override readonly name = "ProcessError";
   readonly code: "missing" | "invalid" | "too_many";
   constructor(code: ProcessError["code"], message: string) { super(message); this.code = code; }
 }

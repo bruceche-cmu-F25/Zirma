@@ -26,7 +26,7 @@ export interface FileInfo {
 }
 
 export class FileError extends Error {
-  override name = "FileError";
+  override readonly name = "FileError";
   readonly code: "missing" | "invalid" | "taken" | "too_many";
   constructor(code: FileError["code"], message: string) { super(message); this.code = code; }
 }

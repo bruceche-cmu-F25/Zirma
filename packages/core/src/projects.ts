@@ -26,7 +26,7 @@ export interface Project {
 }
 
 export class ProjectError extends Error {
-  override name = "ProjectError";
+  override readonly name = "ProjectError";
   /** `exists`: a new project's folder is already there and not empty. `git`: `git init` did not work there. */
   readonly code: ProjectErrorCode;
   constructor(code: ProjectErrorCode, message?: string) {

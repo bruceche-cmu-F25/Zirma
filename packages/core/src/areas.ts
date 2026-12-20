@@ -51,7 +51,7 @@ ${SAMPLE_AREAS.map((area, index) => `INSERT INTO core_areas (id, name, k, positi
 `;
 
 export class AreaError extends Error {
-  override name = "AreaError";
+  override readonly name = "AreaError";
   readonly code: "missing" | "invalid" | "taken";
   constructor(code: "missing" | "invalid" | "taken", message: string) {
     super(message);

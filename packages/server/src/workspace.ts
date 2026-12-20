@@ -137,7 +137,7 @@ function merged(written: ChangedFile[]): ChangedFile[] {
 // ── Worktrees, commits and pull requests (docs/design/dev-mode.md 4.2, 4.5; D5) ──────────────────────────────────
 
 export class WorkspaceError extends Error {
-  override name = "WorkspaceError";
+  override readonly name = "WorkspaceError";
   readonly code: "not_git" | "subproject" | "no_commit" | "dirty" | "large_diff" | "changed" | "nothing" | "failed" | "default_branch" | "branch_missing" | "branch_in_use" | "detached" | "no_remote" | "no_gh";
   /** For `dirty`: how many files are not committed. */
   readonly count?: number;

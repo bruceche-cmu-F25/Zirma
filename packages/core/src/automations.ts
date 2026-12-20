@@ -84,7 +84,7 @@ export interface AutomationView extends Automation {
 }
 
 export class AutomationError extends Error {
-  override name = "AutomationError";
+  override readonly name = "AutomationError";
   readonly code: "missing" | "invalid";
   constructor(code: "missing" | "invalid", message?: string) {
     super(message ?? (code === "missing" ? "No such automation" : "Invalid automation"));

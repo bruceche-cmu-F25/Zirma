@@ -1,7 +1,7 @@
 import type { Delivered, Locale, ModuleServices } from "@zirma/module-kit";
 
 export class MailLabelError extends Error {
-  override name = "MailLabelError";
+  override readonly name = "MailLabelError";
   readonly code: "missing" | "permission";
   constructor(code: MailLabelError["code"], message: string) {
     super(message);
