@@ -7,7 +7,7 @@
  * together. The library is a temporary folder of made-up pages; no model. */
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { acceptProposal, CORE_MIGRATIONS, declineProposal, getProposal, listOpenProposals, openProposal, openWorld, submitRun, withCoreContext, type ProposalStep, type World } from "@zirma/core";
@@ -294,6 +294,24 @@ test("left out by code: already on the page, said twice, the page itself, no suc
   const none = await tool("note_offer", run.id, { items: [{ address: "[[Nowhere]]", why: "x" }] });
   assert.match(none, /^Nothing to lay out\./);
   assert.match(none, /没找到合适的/);
+});
+
+test("a thing is on the page however the page writes it: a page by the page its link names, an address by the key its uses are counted by", async (t) => {
+  const { world, module, root, running, tool } = await setup(t);
+  mkdirSync(join(root, "Travel"));
+  writeFileSync(join(root, "Travel", "Kyoto.md"), "Temples.\n");
+  writeFileSync(join(root, "Indexes.md"), "# Indexes\n\nSee [[Kyoto]] and https://en.wikipedia.org/wiki/B_(tree).\n");
+  await module.sync!.run(world, {} as ModuleServices, new AbortController().signal);
+  const said = await tool("note_offer", running("ask-1").id, { items: [
+    { address: "[[Travel/Kyoto]]", why: "linked by its name alone" },
+    { address: "https://en.wikipedia.org/wiki/B_(tree)", why: "a bracket in its address" },
+    { address: "https://example.org/Docs", why: "one page" },
+    { address: "https://example.org/docs", why: "another: a path keeps its case" },
+  ] });
+  assert.match(said, /^Laid out 2 /);
+  assert.match(said, /\[\[Travel\/Kyoto\]\] \(already on the page\)/);
+  assert.match(said, /B_\(tree\) \(already on the page\)/);
+  assert.doesNotMatch(said, /said twice/);
 });
 
 test("what the user unticked, or turned down as a whole, is never laid out on that page again; a newer offer replaces a waiting one", async (t) => {

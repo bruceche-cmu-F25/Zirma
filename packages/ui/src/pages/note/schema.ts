@@ -270,6 +270,8 @@ const MARKDOWN = [
   /`[^`\n]+`/, // code in a line
   /\[[^\]\n]+\]\([^)\s]+\)/, // a link
   /!?\[\[[^\]\n]+\]\]/, // a link to a page
+  /==[^\s=](?:[^=\n]*[^\s=])?==/, // highlighted words (not `a == b`)
+  /<span style="color:[a-z]+">/, // coloured words, as the editor writes them
 ];
 
 /** Plain text that was written as Markdown (copied from a chat, a README, an editor): pasted, it is read as Markdown,

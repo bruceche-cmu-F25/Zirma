@@ -182,6 +182,38 @@ test("5e. another app writing in the very moment of a save: its version is kept 
   assert.equal(readFileSync(join(library.root, ".trash/.versions", kept[0]), "utf8"), "obsidian wrote this\n", "their words are not lost");
 });
 
+test("another app writing in the very moment an undo or a ticked to-do is saved: theirs is put back, and nothing is recorded as done", async () => {
+  const { write, index, world, library, libraryId, root } = setup();
+  const { setTaskChecked } = await import("../src/domain.ts");
+  const { taskRef } = await import("../src/markdown/index.ts");
+  write("页", "a\n\n- [ ] task\n");
+  index();
+  assert.ok(savePage(world, library, libraryId, { library: libraryId, id: "页", base: library.read("页")!.fp, text: "b\n\n- [ ] task\n" }).ok);
+  const theirs = "OTHER APP\n\n- [ ] task\n";
+  /** The next save of the page meets another app writing `words` in the instant of its swap. */
+  const meetAnother = (words: string) => {
+    const save = library.save.bind(library);
+    library.save = (page, base, text) => {
+      library.save = save;
+      return save(page, base, text, { beforeSwap: () => writeFileSync(join(root, "页.md"), words) });
+    };
+  };
+  const [edit] = listHistory(world, "页");
+  meetAnother(theirs);
+  assert.deepEqual(flipHistory(world, library, edit.id), { ok: false, reason: "changed" });
+  assert.equal(library.read("页")!.text, theirs, "their words are back in place, not set aside");
+  assert.equal(listHistory(world, "页")[0].undone, false, "the change is not marked taken back");
+
+  index();
+  const ref = taskRef(libraryId, "页", parsePage(theirs).blocks.map((source) => source.block), 1)!;
+  const entries = listHistory(world, "页").length;
+  const again = "OTHER APP, again\n\n- [ ] task\n";
+  meetAnother(again);
+  assert.equal(setTaskChecked(world, library, libraryId, ref, true), false);
+  assert.equal(library.read("页")!.text, again);
+  assert.equal(listHistory(world, "页").length, entries, "no tick in the history that is not in the file");
+});
+
 test("an ordinary save leaves nothing behind in .trash/.versions", () => {
   const { write, index, world, library, libraryId } = setup();
   write("页", "v0\n");

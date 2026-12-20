@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readBlocks } from "@zirma/module-notes/markdown";
-import { blocksToDoc, docToBlocks, markdownSlice, schema } from "../src/pages/note/schema.ts";
+import { blocksToDoc, docToBlocks, looksLikeMarkdown, markdownSlice, schema } from "../src/pages/note/schema.ts";
 
 // Coloured and highlighted words in the editor (notes-links-chats.md §3).
 
@@ -22,8 +22,19 @@ test("a colour is drawn in the app's own hue, by name; code takes no colour", ()
 });
 
 test("Markdown pasted with a highlight in it keeps it", () => {
+  // Pasted as plain text, it is read as Markdown at all only when it looks like Markdown (NoteEditor's paste).
+  assert.ok(looksLikeMarkdown("先 ==这句== 后"));
+  assert.ok(!looksLikeMarkdown("a == b, and x = 1"));
   const slice = markdownSlice("先 ==这句== 后");
   const found: string[] = [];
   slice.content.descendants((node) => { if (node.isText && node.marks.some((mark) => mark.type === schema.marks.highlight)) found.push(node.text!); });
   assert.deepEqual(found, ["这句"]);
+});
+
+test("Markdown pasted with a colour in it keeps it", () => {
+  const text = "先 <span style=\"color:red\">红的</span> 后";
+  assert.ok(looksLikeMarkdown(text));
+  const found: string[] = [];
+  markdownSlice(text).content.descendants((node) => { if (node.isText && node.marks.some((mark) => mark.type === schema.marks.color && mark.attrs.color === "red")) found.push(node.text!); });
+  assert.deepEqual(found, ["红的"]);
 });

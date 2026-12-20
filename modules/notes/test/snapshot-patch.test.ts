@@ -36,11 +36,25 @@ test("each kind of change to the directory comes out the same on the device", ()
 
 test("a field NotePage does not have yet still counts as a change", () => {
   const before = directory([page("A"), page("B")]);
-  const later = (tags: string[]) => ({ ...page("B"), tags }) as NotePage;
+  const later = (tags: unknown) => ({ ...page("B"), tags }) as NotePage;
   const withTags = directory([page("A"), later(["one"])]);
-  assert.deepEqual(roundTrip(before, withTags).upsert.map(({ page }) => page.id), ["B"]);
-  assert.deepEqual(roundTrip(withTags, directory([page("A"), later(["one"])])).upsert.map(({ page }) => page.id), ["B"],
-    "an array is never taken as the same, so it is sent again rather than missed");
+  const sent = (changes: ReturnType<typeof roundTrip>) => changes.upsert.map(({ page }) => page.id);
+  assert.deepEqual(sent(roundTrip(before, withTags)), ["B"]);
+  // A list of plain values is the same when its items are, and a change to them is sent.
+  assert.deepEqual(sent(roundTrip(withTags, directory([page("A"), later(["one"])]))), []);
+  assert.deepEqual(sent(roundTrip(withTags, directory([page("A"), later(["one", "two"])]))), ["B"]);
+  // Anything else that is not a plain value is never taken as the same: sent again rather than missed.
+  assert.deepEqual(sent(roundTrip(directory([page("A"), later({ n: 1 })]), directory([page("A"), later({ n: 1 })]))), ["B"]);
+});
+
+test("pages with things put in them are not sent again while they stay as they are", () => {
+  const pages = Array.from({ length: 200 }, (_, i) => page(`P${i}`, { materials: i % 2 ? ["pdf", "image"] : ["video"] }));
+  const before = directory(pages);
+  // Read again from the index, as the home node does: equal lists, not the same ones.
+  const again = (change: (one: NotePage) => NotePage) => directory(wire(pages).map(change));
+  const sent = (changes: ReturnType<typeof roundTrip>) => changes.upsert.map(({ page }) => page.id);
+  assert.deepEqual(sent(roundTrip(before, again((one) => (one.id === "P3" ? { ...one, first: "New." } : one)))), ["P3"]);
+  assert.deepEqual(sent(roundTrip(before, again((one) => (one.id === "P5" ? { ...one, materials: ["pdf"] } : one)))), ["P5"]);
 });
 
 test("random edits, additions, removals and renames all come out the same", () => {

@@ -1,7 +1,7 @@
 /** Writing one block that changed (docs/research/notes-editor.md 3.1). Only changed blocks come here: a block the
  * user did not touch is copied from the file. The forms are fixed (`**`, `*`, `~~`, `==`, `` ` ``,
  * `<span style="color:red">`, `- `), and words are escaped so they read back as the same words, not as markup. */
-import type { Block, Inline, Mark, TextColor } from "./model.ts";
+import { normalizeInline, type Block, type Inline, type Mark, type TextColor } from "./model.ts";
 
 /** What opens and closes around words: a mark's delimiter, or a colour. A colour is outermost, then the marks. */
 type Wrap = Exclude<Mark, "code"> | `color:${TextColor}`;
@@ -89,12 +89,18 @@ function marked(runs: readonly Inline[]): string {
     out += tail;
   });
   close([]);
-  // An `=` of the words right beside a highlight's `==` would make it three.
-  return out.replace(/(?<!\\)=(?=\u0000==\u0000)/g, "\\=").replace(/(\u0000==\u0000)=/g, "$1\\=").replaceAll(EQ, "==");
+  // An `=` of the words right beside a highlight's `==` would make it three. One already escaped has an odd number
+  // of backslashes before it; after an even number (`\\=`), the backslashes are an escaped backslash and the `=` is not.
+  return out
+    .replace(/(\\*)=(?=\u0000==\u0000)/g, (all, slashes: string) => (slashes.length % 2 ? all : `${slashes}\\=`))
+    .replace(/(\u0000==\u0000)=/g, "$1\\=")
+    .replaceAll(EQ, "==");
 }
 
-/** Inline runs as Markdown, on one logical line (line breaks inside are kept as they are). */
-export function inlineMarkdown(content: readonly Inline[]): string {
+/** Inline runs as Markdown, on one logical line (line breaks inside are kept as they are). The runs are put in their
+ * one written form first (`normalizeInline`), so whoever made them, what is written reads back as them. */
+export function inlineMarkdown(runs: readonly Inline[]): string {
+  const content = normalizeInline(runs);
   let out = "";
   let i = 0;
   while (i < content.length) {

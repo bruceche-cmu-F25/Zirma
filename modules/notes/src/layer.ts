@@ -12,6 +12,7 @@ import { composeKept, localDay, readKept, sameKept, splitSources, type KeptSourc
 import {
   addReject, addSkip, dropKept, isRejected, isSkipped, keptRow, keyOf, noteKept, plainWords, rejectsOf, alike,
 } from "./layer-store.ts";
+import { saveOrLeave } from "./file-changes.ts";
 import { Library, LibraryError, safeName, ZIRMA_DIR } from "./library.ts";
 import { PAGE_ICONS, type KeptDetail, type MemoryStates, type Suggestion } from "./types.ts";
 
@@ -200,11 +201,11 @@ function writeKept(
   by: { actor: "user" | AssistantActor; why: string; extra?: Record<string, unknown>; event?: { kind: string; payload: Record<string, unknown> } },
   counts: { lines: number; unsourced: number; removed: number },
 ): KeepAnswer {
-  const saved = library.save(id, read?.fp ?? null, text);
-  if (!saved.ok) return { ok: false, reason: "edited", message: `“${titleOf(id)}” was changed outside Zirma just now; left as it is.` };
+  const fp = saveOrLeave(library, id, read?.fp ?? null, text);
+  if (fp === null) return { ok: false, reason: "edited", message: `“${titleOf(id)}” was changed outside Zirma just now; left as it is.` };
   let entry: string | null = null;
   world.tx(() => {
-    noteKept(world, id, text, saved.fp);
+    noteKept(world, id, text, fp);
     indexOne(world, library, id);
     entry = read
       ? recordEdit(world, id, read.text, text, by.actor, by.why, by.extra)
@@ -267,11 +268,11 @@ export function rejectLine(world: World, library: Library, id: string, index: nu
   const lines = read.text.split("\n");
   lines.splice(line.at, 1);
   const text = lines.join("\n");
-  const saved = library.save(id, read.fp, text);
-  if (!saved.ok) return { ok: false, reason: "changed" };
+  const fp = saveOrLeave(library, id, read.fp, text);
+  if (fp === null) return { ok: false, reason: "changed" };
   let entry: string | null = null;
   world.tx(() => {
-    noteKept(world, id, text, saved.fp);
+    noteKept(world, id, text, fp);
     indexOne(world, library, id);
     const sources = line.sources.filter((source) => source.target).map((source) => source.target!.toLowerCase());
     const reject = addReject(world, id, line.text, sources);
@@ -317,11 +318,11 @@ export function returnPage(world: World, library: Library, id: string): LayerAns
     world.tx(() => indexLibrary(world, library));
     return { ok: true };
   }
-  const saved = library.save(id, null, kept.text);
-  if (!saved.ok) return { ok: false, reason: "changed" };
+  const fp = saveOrLeave(library, id, null, kept.text);
+  if (fp === null) return { ok: false, reason: "changed" };
   let entry: string | null = null;
   world.tx(() => {
-    noteKept(world, id, kept.text, saved.fp);
+    noteKept(world, id, kept.text, fp);
     indexOne(world, library, id);
     entry = recordEdit(world, id, read.text, kept.text, "user", "returned", { aside });
   });
@@ -612,10 +613,10 @@ export function forgetFact(world: World, library: Library, input: { fact: string
   const lines = read.text.split("\n");
   lines.splice(line.at, 1);
   const text = lines.join("\n");
-  const saved = library.save(id, read.fp, text);
-  if (!saved.ok) return `“${titleOf(id)}” was changed just now; left as it is.`;
+  const fp = saveOrLeave(library, id, read.fp, text);
+  if (fp === null) return `“${titleOf(id)}” was changed just now; left as it is.`;
   world.tx(() => {
-    noteKept(world, id, text, saved.fp);
+    noteKept(world, id, text, fp);
     indexOne(world, library, id);
     const sources = line.sources.filter((source) => source.target).map((source) => source.target!.toLowerCase());
     const reject = addReject(world, id, line.text, sources);

@@ -90,8 +90,26 @@ function sameMarks(a: readonly Mark[] = [], b: readonly Mark[] = []): boolean {
 /** Runs in their one written form: neighbours with the same marks, colour and link joined, empty words dropped, marks
  * in one order.
  * The editor joins neighbours the same way, so a block read and shown again compares equal to itself. Code has no
- * colour: the file could not say it. */
+ * colour: the file could not say it. White space alone keeps a mark (but code) or a colour only where the words on
+ * both sides of it have it too: anywhere else its delimiters would open and close around nothing (`a ====b`) and read
+ * back as other words. */
 export function normalizeInline(content: readonly Inline[]): Inline[] {
+  const runs = joined(content);
+  if (!runs.some((run) => isBlank(run) && (run.color || run.marks?.some((mark) => mark !== "code")))) return runs;
+  return joined(runs.map((run, i) => {
+    if (!isBlank(run)) return run;
+    const before = runs[i - 1], after = runs[i + 1];
+    const beside = (has: (other: Inline & { t: "text" }) => boolean) =>
+      before?.t === "text" && after?.t === "text" && before.href === run.href && after.href === run.href && has(before) && has(after);
+    const marks = run.marks?.filter((mark) => mark === "code" || beside((other) => !!other.marks?.includes(mark)));
+    const color = run.color && beside((other) => other.color === run.color) ? run.color : undefined;
+    return { t: "text", text: run.text, ...(marks?.length ? { marks } : {}), ...(color ? { color } : {}), ...(run.href !== undefined ? { href: run.href } : {}) };
+  }));
+}
+
+const isBlank = (run: Inline): run is Inline & { t: "text" } => run.t === "text" && !/\S/.test(run.text);
+
+function joined(content: readonly Inline[]): Inline[] {
   const out: Inline[] = [];
   for (const run of content) {
     if (run.t !== "text") { out.push(run); continue; }

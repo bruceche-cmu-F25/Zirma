@@ -34,7 +34,7 @@ function formatHits(query: string, found: { hits: readonly ChatHit[]; partial: b
   return [
     `Earlier turns with ${found.partial ? `some of the words of "${query}" (none has them all)` : `"${query}"`}, newest first, between the tags. ${MATERIAL}`,
     `<past_conversations>\n${fenced(rows.join("\n"))}\n</past_conversations>`,
-    "Read more of one with chat_read and its turn id. In your answer, say which conversation it was and its date. Its address (zirma://chat/…) is what puts it in a note as a card.",
+    "Read more of one with chat_read and its turn id. In your answer, say which conversation it was and its date. In a note, a line of only [its title](zirma://chat/…) shows it as a card.",
   ].join("\n");
 }
 
