@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
-  answerRequest, CORE_MIGRATIONS, createRunDrain, getRun, listEvents, openWorld, recordDomainEvent, submitRun, updateConversation,
+  answerRequest, CORE_MIGRATIONS, createRunDrain, getRun, listEvents, openWorld, recordDomainEvent, requestCancel, submitRun, updateConversation,
   type EngineRequest, type EngineTool, type World,
 } from "@zirma/core";
 import { createWorkerEngine, type WorkerEngine } from "../src/index.ts";
@@ -166,6 +166,31 @@ test("closing the engine asks each worker to close its sessions before it exits"
   assert.equal(pool.size(), 0);
   assert.ok(existsSync(log));
   assert.match(readFileSync(log, "utf8"), / shutdown x$/m);
+});
+
+test("through the core: questions left open keep a bounded number of worker processes; the rest wait their turn", async () => {
+  const w: World = openWorld(":memory:", CORE_MIGRATIONS);
+  const pool = engine();
+  const drain = createRunDrain(w, pool, { owner: "home", profiles: { tasks: { instructions: "", tools: [] } }, concurrency: 1, freeWaiting: 1 });
+  const runs = [1, 2, 3, 4].map((n) => submitRun(w, { requestId: `q${n}`, goal: "external notes_send", profile: "tasks" }).run);
+  const done = drain.kick();
+  const state = (id: string) => getRun(w, id).run.state;
+  try {
+    await until(() => runs.filter((run) => state(run.id) === "waiting_permission").length >= 2, "two runs asking");
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    assert.deepEqual(runs.map((run) => state(run.id)), ["waiting_permission", "waiting_permission", "queued", "queued"]);
+    assert.equal(pool.size(), 2, "one process per run that holds a question open, no more");
+    for (const run of runs) {
+      await until(() => state(run.id) === "waiting_permission", `run ${run.id} asking`);
+      answerRequest(w, run.id, { requestId: getRun(w, run.id).run.request!.id, answer: "allow" });
+    }
+  } finally {
+    // A failed check leaves questions open and runs queued; cancelled, they let the drain and the test end.
+    for (const run of runs) if (["queued", "waiting_permission"].includes(state(run.id))) requestCancel(w, run.id);
+    await done;
+  }
+  assert.deepEqual(runs.map((run) => state(run.id)), ["completed", "completed", "completed", "completed"]);
+  assert.ok(pool.size() <= 2);
 });
 
 test("through the core: the model's tool writes under the run's lease; a crash keeps what was done and redoes nothing", async () => {

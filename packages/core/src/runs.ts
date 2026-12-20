@@ -543,8 +543,9 @@ export function resumeRun(world: World, id: string, options: { now?: number } = 
 
 // ---- asking the user -----------------------------------------------------
 
-/** Answers reach the waiting executor through this, after they commit. */
-export const runAnswers = new EventEmitter<{ answer: [runId: string, requestId: string, answer: string, by: string | undefined] }>();
+/** A run's questions and their answers, each after it commits. The waiting executor takes the answer; a drain
+ * whose run has just stopped to ask may have a slot to give the next one. */
+export const runAnswers = new EventEmitter<{ asked: [runId: string]; answer: [runId: string, requestId: string, answer: string, by: string | undefined] }>();
 // One listener per waiting run and per drain; there is no leak to warn about.
 runAnswers.setMaxListeners(0);
 
@@ -563,7 +564,7 @@ export function openRequest(world: World, id: string, owner: string, input: { ki
   const options = input.kind === "permission"
     ? ["allow", "deny", ...(input.always ? ["always"] : []), ...(input.allowSession ? ["allow_session"] : [])]
     : [...new Set((input.options ?? []).map((option) => String(option).trim().slice(0, MAX_OPTION)).filter(Boolean))].slice(0, 6);
-  return world.tx((db) => {
+  const asked = world.tx((db) => {
     const run = owned(db, id, owner, now);
     if (run.state !== "running") throw new RunError("state");
     const detail = input.kind === "permission" && input.detail ? input.detail.slice(0, MAX_DETAIL) : undefined;
@@ -581,6 +582,8 @@ export function openRequest(world: World, id: string, owner: string, input: { ki
     });
     return request;
   });
+  runAnswers.emit("asked", id);
+  return asked;
 }
 
 /** The user answered. Accepted only for the question currently asked. `by`: who answered, for an answer that
