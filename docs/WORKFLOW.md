@@ -127,6 +127,8 @@ PR 只有碰到界面的组成部分才跑 `browser`：`packages/ui/`、`package
 
 改了 `migrations.lock.json`（加了迁移）的 PR，`test` 第一步就看有没有 `reviewed` 标签，没有就失败，`check` 也就不过（§2 第 6 步）。贴上或撕掉标签都会让 CI 重跑一次。
 
+目标模式的长期分支 `feat/goals`（[goals-branch.md](design/goals-branch.md)）也一样：合进它的 PR、推到它，都照上面跑。夜里那次只跑 `zirma`。
+
 GitHub 上 `zirma` 应该这样保护：
 - 必须经 PR 合并，必须 CI 通过，管理员也一样。
 - 不要求别人批准（一个人开发时没人能批）。

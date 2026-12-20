@@ -1,5 +1,6 @@
 # Typecheck, tests and browser tests for every pull request into zirma, every push to it, and once a night
-# (docs/WORKFLOW.md §6), side by side: `test`, and `browser` in four parts; `check` gathers them.
+# (docs/WORKFLOW.md §6), side by side; the same for feat/goals, the long-lived branch goal mode is built on until it
+# is merged back (docs/design/goals-branch.md): `test`, and `browser` in four parts; `check` gathers them.
 # A pull request runs `browser` only when it touches what the interface is made of (BROWSER below): the others skip it,
 # and `check` counts the skip as passed. A push to zirma runs `browser` only for what its pull request skipped (one
 # that did not touch the interface): one that touched it has had them already. The nightly run, and one started by hand
@@ -16,10 +17,10 @@ name: CI
 
 on:
   pull_request:
-    branches: [zirma]
+    branches: [zirma, feat/goals]
     types: [opened, synchronize, reopened, labeled, unlabeled]
   push:
-    branches: [zirma]
+    branches: [zirma, feat/goals]
   schedule:
     # Once a day, on zirma (the default branch). 10:00 UTC.
     - cron: "0 10 * * *"
