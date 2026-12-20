@@ -14,7 +14,7 @@ import { keymap } from "prosemirror-keymap";
 import type { Node as PmNode } from "prosemirror-model";
 import { EditorState, Plugin, TextSelection, type Command } from "prosemirror-state";
 import { EditorView, type Decoration, type NodeView } from "prosemirror-view";
-import { assignSources, blanksBefore, compose, isImageName, newWidget, parsePage, writeBlocks, type ParsedPage } from "@zirma/module-notes/markdown";
+import { assignSources, blanksBefore, compose, isImageName, newWidget, opensSafely, parsePage, writeBlocks, type ParsedPage } from "@zirma/module-notes/markdown";
 import type { PageDetail, PageMark, Suggestion } from "@zirma/module-notes/types";
 import { blocksToDoc, docToBlocks, looksLikeMarkdown, markdownSlice, pastedHTML, schema } from "./schema.ts";
 import { Fragment, Slice } from "prosemirror-model";
@@ -734,12 +734,12 @@ export function NoteEditor({ detail, readOnly, mode = "page", arranging = false,
           event.preventDefault();
           return true;
         },
-        // A link in the words opens, in a new tab, as it does on a page you read.
+        // A link in the words opens, in a new tab, as it does on a page you read; one a page may not open, never.
         click(_view, event) {
           const link = (event.target as Element).closest?.("a.nt-link, a.nt-file, a.nt-card") as HTMLAnchorElement | null;
           if (!link) return false;
           event.preventDefault();
-          window.open(link.href, "_blank", "noopener,noreferrer");
+          if (opensSafely(link.href)) window.open(link.href, "_blank", "noopener,noreferrer");
           return true;
         },
       },

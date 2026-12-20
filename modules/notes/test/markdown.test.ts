@@ -3,7 +3,7 @@
  * shows it; what the editor cannot draw is never rewritten. Every sample is a made-up note. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { assignSources, blanksBefore, blockMarkdown, findTask, sameBlock, taskRef, wordsKey, comparable, compose, fitDepths, parsePage, readBlocks, readableBlock, setProperty, writeBlocks, type Block, type EditBlock, type Inline } from "../src/markdown/index.ts";
+import { assignSources, blanksBefore, blockMarkdown, findTask, sameBlock, taskRef, wordsKey, comparable, compose, fitDepths, opensSafely, parsePage, readBlocks, readableBlock, setProperty, writeBlocks, type Block, type EditBlock, type Inline } from "../src/markdown/index.ts";
 
 test("picture sizes stay in Markdown and out of the displayed words", () => {
   const text = "![[photo.png|240]] ![[chart.png|Chart|180x120]] [[2026|2026]]";
@@ -546,4 +546,25 @@ test("a link to a conversation (notes-links-chats.md §4) is one piece, kept as 
   assert.equal(saved.text, `改过的开头。\n\n${card}\n\n说起 [那段](zirma://chat/c_9) 的结论。\n`);
   // A web link stays words with a link on them.
   assert.ok(JSON.stringify(readBlocks("[站](https://example.com)")).includes('"href":"https://example.com"'));
+});
+
+test("a link a page may not open (a script, a document in its address, a file) is kept as written, never a link", () => {
+  const unsafe = ["javascript:alert(1)", "JaVaScRiPt:alert(1)", "data:text/html,<b>x</b>", "vbscript:msgbox(1)", "file:///etc/passwd", "<java\tscript:alert(1)>", "<\u0001javascript:alert(1)>"];
+  for (const url of unsafe) {
+    const text = `see [click](${url}) here`;
+    const [block] = readBlocks(text);
+    assert.ok(!JSON.stringify(block).includes('"href"'), url);
+    assert.ok(block.kind === "paragraph" && block.content.some((run) => run.t === "atom" && run.raw === `[click](${url})`), url);
+    assert.equal(writeBlocks([block]).trim(), text, `${url}: the file stays as it was`);
+  }
+  for (const url of ["https://example.com/a", "http://example.com", "mailto:someone@example.com", "other.md", "#heading"]) {
+    assert.ok(JSON.stringify(readBlocks(`[x](${url})`)).includes(`"href":${JSON.stringify(url)}`), url);
+  }
+});
+
+test("opensSafely reads an address as a browser does", () => {
+  assert.ok(opensSafely("https://example.com") && opensSafely("HTTP://example.com") && opensSafely("mailto:a@example.com") && opensSafely("/api/x"));
+  for (const url of ["javascript:alert(1)", " javascript:alert(1)", "java\nscript:alert(1)", "java\tscript:alert(1)", "\u0000javascript:x", "data:text/html,x", "file:///etc/passwd", "blob:https://x/1", "zirma://chat/1", "tel:123"]) {
+    assert.equal(opensSafely(url), false, JSON.stringify(url));
+  }
 });
