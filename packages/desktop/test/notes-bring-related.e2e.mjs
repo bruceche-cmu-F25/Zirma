@@ -52,8 +52,8 @@ const inWindow = (box, size) => box.x >= 0 && box.y >= 0 && box.x + box.width <=
 /** 「找相关的」 from the + list, opened on a new line under the page's first line (`w.line`). */
 async function askRelated(page, w) {
   const doc = page.locator(".nt-doc");
-  // Clicked once the page is still (a card that just went may still be moving it), so the click is a caret.
-  await page.evaluate(() => Promise.all(document.getAnimations().map((one) => one.finished)));
+  // Playwright waits for this line to be stable and receive clicks. An unrelated animation
+  // elsewhere on the page can be cancelled when its card disappears, rejecting Animation.finished.
   await doc.getByText(w.line, { exact: true }).click();
   // At the end of the line itself: on a phone it wraps, and End would stop at the end of what shows.
   await doc.evaluate((root, words) => {
