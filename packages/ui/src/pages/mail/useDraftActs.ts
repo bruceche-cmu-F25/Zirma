@@ -36,7 +36,7 @@ export function useDraftActs({ messages, drafts, own, line, view, runs, notice }
   view: Pick<MailView, "pick">; runs: Pick<WritingRuns, "following">; notice: Pick<Notice, "say">;
 }): DraftActs {
   const api = useClient();
-  const { put, drop } = own;
+  const { put, edit, drop } = own;
   const { answers } = drafts;
   const thingOf = (draft: Draft) => answers(draft) ?? COMPOSE;
   const pickedFor = (draft: Draft): Picked => {
@@ -91,7 +91,7 @@ export function useDraftActs({ messages, drafts, own, line, view, runs, notice }
         },
       });
     },
-    keep(draft, body) { if (draft.kind === "own") put({ key: draft.key, at: draft.at, input: { ...draft.input, body } }); },
+    keep(draft, body) { if (draft.kind === "own") edit(draft, { ...draft.input, body }); },
   };
 
   return {

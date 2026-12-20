@@ -21,7 +21,9 @@ export function DraftCard({ draft, acts, changing, heading, written, onWritten }
   const stale = draft.kind === "zirma" && !!draft.proposal.stale;
   // A proposal with more steps is accepted as it was shown; its words change through Zirma.
   const editable = others.length === 0 && !stale;
-  const [text, setText] = useState(input.body);
+  const [typed, setText] = useState(input.body);
+  // An own draft is kept at each key press, so its words are the kept ones, which another tab may have changed.
+  const text = draft.kind === "own" ? input.body : typed;
   const [error, setError] = useDecisionProblem();
   const { busy, act: run } = useAction(setError);
   const root = useRef<HTMLElement>(null);

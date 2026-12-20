@@ -6,6 +6,16 @@ import { deliverQueued, invokeOp } from "@zirma/module-kit";
 import { mailModule } from "@zirma/module-mail";
 import { chrome, withoutNode } from "./browser.mjs";
 
+/** Waits until the tab's draft reads `text`. */
+const reads = (tab, text) => tab.waitForFunction((want) => document.querySelector(".mail-draft textarea")?.value === want, text);
+const until = async (done, what, ms = 5000) => {
+  const end = Date.now() + ms;
+  while (!done()) {
+    if (Date.now() > end) throw new Error(`timed out: ${what}`);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+};
+
 const account = "me@example.com";
 const message = {
   id: "m1", threadId: "th1", account, from: "Guest", fromEmail: "guest@example.com", subject: "Review",
@@ -39,15 +49,24 @@ async function inbox(t, locale, width) {
   return { page, world, open };
 }
 
+/** A promise and the function that settles it. */
+function gate() {
+  let open;
+  const shut = new Promise((resolve) => { open = resolve; });
+  return { shut, open };
+}
+
 test("another tab retries the same saved version, and an old response cannot drop a newer edit", async (t) => {
   const { world, page, open } = await inbox(t, "en", 1280);
   const other = await page.context().newPage();
   const ids = [];
+  const answer = gate();
   await page.context().route("**/api/ops/mail.send", async (route) => {
     const data = route.request().postDataJSON();
     const result = invokeOp(world, [mailModule], { op: "mail.send", ...data });
     ids.push(data.requestId);
     if (ids.length <= 3) return route.abort("failed");
+    await answer.shut;
     await route.fulfill({ json: result });
   });
   await open();
@@ -59,10 +78,13 @@ test("another tab retries the same saved version, and an old response cannot dro
   assert.equal(await other.locator(body).inputValue(), "First version.");
   await page.locator(send).first().click();
   await page.locator(".mail-draft [role=alert]").waitFor();
-  await page.locator(body).fill("Second version.");
+  // The other tab sends the same version; while its answer is on the way, the first tab changes the words.
   await other.locator(send).first().click();
-  await other.locator(".mail-draft").waitFor({ state: "hidden" });
-  assert.equal(ids.length, 4);
+  await until(() => ids.length === 4, "the other tab's send");
+  await page.locator(body).fill("Second version.");
+  await reads(other, "Second version.");
+  answer.open();
+  await other.locator(`${send}:not([disabled])`).first().waitFor();
   assert.equal(new Set(ids).size, 1);
   assert.equal(listOutbound(world).length, 1);
   await page.goto("about:blank");
@@ -87,15 +109,100 @@ test("two tabs opening a draft saved before send ids use the same receipt", asyn
   });
   await page.goto("about:blank");
   const other = await page.context().newPage();
-  await page.context().route("**/api/ops/mail.send", (route) => route.fulfill({
-    json: invokeOp(world, [mailModule], { op: "mail.send", ...route.request().postDataJSON() }),
-  }));
+  // Both sends are on their way before either is answered: once one is, the draft is gone from the other tab too.
+  const both = gate();
+  let sends = 0;
+  await page.context().route("**/api/ops/mail.send", async (route) => {
+    const result = invokeOp(world, [mailModule], { op: "mail.send", ...route.request().postDataJSON() });
+    if (++sends === 2) both.open();
+    await both.shut;
+    await route.fulfill({ json: result });
+  });
   await Promise.all([open(), open(other)]);
-  for (const tab of [page, other]) {
-    await tab.locator(".mail-draft .inbox-actions button").first().click();
-    await tab.locator(".mail-draft").waitFor({ state: "hidden" });
-  }
+  for (const tab of [page, other]) await tab.locator(".mail-draft .inbox-actions button").first().click();
+  for (const tab of [page, other]) await tab.locator(".mail-draft").waitFor({ state: "hidden" });
+  assert.equal(sends, 2);
   assert.equal(listOutbound(world).length, 1);
+});
+
+for (const [locale, width] of [["en", 1280], ["zh", 390]]) {
+  test(`a draft changed in one tab shows in the other, and is sent from there as it now reads (${locale}, ${width}px)`, async (t) => {
+    const { world, page, open } = await inbox(t, locale, width);
+    const other = await page.context().newPage();
+    await page.context().route("**/api/ops/mail.send", (route) => route.fulfill({
+      json: invokeOp(world, [mailModule], { op: "mail.send", ...route.request().postDataJSON() }),
+    }));
+    await open();
+    await page.locator(".mail-reply .inbox-actions button").last().click();
+    const body = ".mail-draft textarea";
+    await page.locator(body).fill("First version.");
+    await open(other);
+    await page.locator(body).fill("Second version.");
+    await reads(other, "Second version.");
+    await other.locator(body).press("End");
+    await other.locator(body).pressSequentially(" Thanks.");
+    await reads(page, "Second version. Thanks.");
+    if (process.env.SHOTS) await other.screenshot({ path: `${process.env.SHOTS}/mail-draft-tabs-${locale}-${width}.png` });
+    await other.locator(".mail-draft .inbox-actions button").first().click();
+    for (const tab of [page, other]) await tab.locator(".mail-draft").waitFor({ state: "hidden" });
+    assert.deepEqual(listOutbound(world).map((one) => one.payload.body), ["Second version. Thanks."]);
+  });
+}
+
+test("a tab that missed another tab's change cannot overwrite it; it shows the kept words instead", async (t) => {
+  const { page, open } = await inbox(t, "en", 1280);
+  const deaf = await page.context().newPage();
+  // As if this tab slept through the other's change: it never hears that the drafts changed.
+  await deaf.addInitScript(() => addEventListener("storage", (event) => event.stopImmediatePropagation(), true));
+  const kept = (tab) => tab.evaluate(() => JSON.parse(localStorage.getItem("zirma.mail.drafts")).map((draft) => draft.input.body));
+  await open();
+  await page.locator(".mail-reply .inbox-actions button").last().click();
+  const body = ".mail-draft textarea";
+  await page.locator(body).fill("First version.");
+  await open(deaf);
+  await page.locator(body).fill("Second version.");
+  assert.equal(await deaf.locator(body).inputValue(), "First version.", "the tab did not hear of the change");
+  await deaf.locator(body).press("End");
+  await deaf.locator(body).press("!");
+  assert.deepEqual(await kept(page), ["Second version."]);
+  assert.equal(await deaf.locator(body).inputValue(), "Second version.");
+  await deaf.locator(body).press("End");
+  await deaf.locator(body).press("!");
+  assert.deepEqual(await kept(page), ["Second version.!"]);
+});
+
+test("a new letter is kept as it is typed, field by field, and another tab shows it and can go on", async (t) => {
+  const { page } = await inbox(t, "en", 1280);
+  await page.goto("https://zirma.test/#p=mail.inbox");
+  await page.locator(".mail-new").click();
+  const fields = (tab) => {
+    const editor = tab.locator(".mail-editor");
+    return { to: editor.locator("input[type=email]").first(), subject: editor.locator(".mail-editor-subject"), body: editor.locator(".mail-editor-message") };
+  };
+  const mine = fields(page);
+  await mine.to.pressSequentially("ana@example.com");
+  await mine.subject.pressSequentially("Lunch");
+  await mine.body.pressSequentially("Friday?");
+  const other = await page.context().newPage();
+  await other.goto("https://zirma.test/#p=mail.inbox");
+  await other.locator(".mail-filters button").last().click();
+  await other.locator(".mail-draft-row").click();
+  const theirs = fields(other);
+  assert.deepEqual([await theirs.to.inputValue(), await theirs.subject.inputValue(), await theirs.body.inputValue()], ["ana@example.com", "Lunch", "Friday?"]);
+  await theirs.body.press("End");
+  await theirs.body.pressSequentially(" At noon.");
+  await page.waitForFunction(() => document.querySelector(".mail-editor-message")?.value === "Friday? At noon.");
+  assert.equal(await mine.subject.inputValue(), "Lunch");
+});
+
+test("when the device keeps nothing (storage full or blocked), a draft still lasts while the page is open", async (t) => {
+  const { page, open } = await inbox(t, "en", 1280);
+  await page.addInitScript(() => { Storage.prototype.setItem = () => { throw new DOMException("full", "QuotaExceededError"); }; });
+  await open();
+  await page.locator(".mail-reply .inbox-actions button").last().click();
+  const body = page.locator(".mail-draft textarea");
+  await body.pressSequentially("Still here.");
+  assert.equal(await body.inputValue(), "Still here.");
 });
 
 for (const [locale, width] of [["en", 390], ["zh", 390], ["en", 1280]]) {
