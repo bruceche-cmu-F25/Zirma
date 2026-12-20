@@ -14,9 +14,13 @@ const message = {
 };
 
 async function inbox(t, locale, width) {
+  // Chrome before the world: a test's after hooks run in the order they were added, so Chrome closes first. Once a send
+  // is answered the page asks for the state again, and that request, answered from the world, can still be on its way
+  // when the test ends.
+  const browser = await chrome(t);
   const world = openWorld(":memory:", [...CORE_MIGRATIONS, ...mailModule.migrations]);
   t.after(() => world.close());
-  const context = await (await chrome(t)).newContext({ viewport: { width, height: 800 } });
+  const context = await browser.newContext({ viewport: { width, height: 800 } });
   context.setDefaultTimeout(5000);
   const page = await context.newPage();
   await withoutNode(context, () => ({
