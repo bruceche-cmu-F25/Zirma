@@ -307,6 +307,16 @@ async function drive(world: World, run: Run, engine: EnginePort, options: Execut
       others, readable, files: sent, unattended: profile.unattended === true,
     };
   };
+  /** A receipt of what the engine did, under the run's lease like any change. A report can come after the lease lapsed
+   * (the heartbeat stopped the run while a file was being written): a lapsed executor records nothing, and whoever
+   * takes the run over settles the step (engine-seam.md §3.1.1). */
+  const underLease = (event: { kind: string; subject: string; payload: Record<string, unknown> }) => {
+    try {
+      withCoreContext(context, () => world.tx(() => recordDomainEvent(world, event)));
+    } catch (error) {
+      if (!(error instanceof RunLeaseLostError)) throw error;
+    }
+  };
   const gate = createExternalGate({
     situation,
     ask: (request, recheck) => ask({
@@ -320,18 +330,13 @@ async function drive(world: World, run: Run, engine: EnginePort, options: Execut
       ...(step.exit !== undefined ? { exit: step.exit } : {}), ...(step.ms !== undefined ? { ms: step.ms } : {}),
       ...(step.output ? { output: step.output.slice(-8000) } : {}),
     }),
-    // Under the run's lease, like any change: a lapsed executor records nothing.
-    changed: (file) => {
-      withCoreContext(context, () => world.tx(() => recordDomainEvent(world, {
-        kind: "file.changed", subject: `file:${file.path}`.slice(0, 160),
-        payload: { path: file.path.slice(0, 500), added: file.added, removed: file.removed, created: file.created },
-      })));
-    },
-    receipt: (call) => {
-      withCoreContext(context, () => world.tx(() => recordDomainEvent(world, {
-        kind: "external.called", subject: `tool:${call.tool}`.slice(0, 160), payload: { tool: call.tool, label: call.label, about: call.about?.slice(0, 200) },
-      })));
-    },
+    changed: (file) => underLease({
+      kind: "file.changed", subject: `file:${file.path}`.slice(0, 160),
+      payload: { path: file.path.slice(0, 500), added: file.added, removed: file.removed, created: file.created },
+    }),
+    receipt: (call) => underLease({
+      kind: "external.called", subject: `tool:${call.tool}`.slice(0, 160), payload: { tool: call.tool, label: call.label, about: call.about?.slice(0, 200) },
+    }),
     words: options.gateWords ?? englishGateWords,
     locale: userLocale(world),
     assistant: assistantNameOf(getSettings(world)),
