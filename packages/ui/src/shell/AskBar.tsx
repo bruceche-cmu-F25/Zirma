@@ -239,8 +239,7 @@ export function AskBar({ state, selected, figure, suggestions, dock, find, page,
   // A quiet proposal is shown where its module shows it (a fact to note, on the line under the reply), not as a card.
   const proposal = run ? state.proposals?.find((candidate) => candidate.runId === run.id && !candidate.quiet) : undefined;
 
-
-  // "It waits in your inbox" is said by the buttons while it waits, and is no longer so once decided here.
+  // The receipt "it waits for you on Today" is said by the buttons while it waits, and is no longer so once decided here.
   const settled = !!proposal || decided?.runId === run?.id;
   const receipts = run ? (state.receipts[run.id] ?? []).filter((event) => event.kind !== "proposal.opened" || !settled) : [];
 
