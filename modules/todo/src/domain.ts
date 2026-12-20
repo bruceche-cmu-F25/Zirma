@@ -478,7 +478,8 @@ function eventTodo(input: unknown): { title: string; due: string; at?: string; s
  * calendar would turn into a todo by itself once accepted (the `fromCalendar` setting), which would be there twice.
  * A proposal that corrects an earlier one moves that one's todo, while the user has not changed it. `landed`: the
  * todo the run's message was put down as (docs/design/one-line.md 2.2): while it is still as typed, the first event
- * proposed is what those words were about, and that todo becomes the event's. Returns what was done, a line each,
+ * proposed is what those words were about, and that todo becomes the event's. One the user changed meanwhile (even
+ * only its day, hour or area) stays as they made it, and no other is added (4.3). Returns what was done, a line each,
  * for the run. */
 export function todosForProposedEvents(world: World, steps: readonly { op: string; input: unknown }[], replaced: readonly { op: string; input: unknown }[] = [], landed?: string): string[] {
   const mode = getTodoSettings(world).fromCalendar;
@@ -498,6 +499,10 @@ export function todosForProposedEvents(world: World, steps: readonly { op: strin
       continue;
     }
     const typed = landed ? open.find((todo) => todo.id === landed && asTyped(todo)) : undefined;
+    if (typed && !untouched(world, typed)) {
+      lines.push(`The todo put down from the user's words was changed by the user while you read them, so it stays as they made it: ${formatTodo(typed)}. Do not change it or add another.`);
+      continue;
+    }
     if (typed) {
       const result = updateTodo(world, { id: typed.id }, patch);
       if ("id" in result) { lines.push(`The todo put down from the user's words is now this event's: ${formatTodo(result)}. Do not add another.`); continue; }
