@@ -1,14 +1,13 @@
 /** Run after npm run build:ui with Chrome installed: node packages/desktop/test/reset-on-change.e2e.mjs
  * (ZIRMA_UI_DIR=<dir> to use another build; SHOTS=<dir> to keep screenshots). State that belongs to one thing is reset
  * when the thing changes, in the same frame (packages/ui/src/changed.ts): the palette's chosen row when the words
- * change, a todo card's title when the todo is renamed elsewhere. The goals and notices pages draw without an error.
+ * change, a todo card's title when the todo is renamed elsewhere. Today draws without an error.
  * (The todo page's own add bar, whose area followed the filter, is gone: a todo is typed in the line under the page,
  * todo-line.e2e.mjs.) */
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
 import { updateSettings } from "@zirma/core";
-import { createGoalsModule } from "@zirma/module-goals";
 import { createNotesModule } from "@zirma/module-notes";
 import { todoModule } from "@zirma/module-todo";
 import { chrome, throwawayWorld } from "./browser.mjs";
@@ -19,12 +18,12 @@ const WORDS = {
 };
 
 for (const locale of ["en", "zh"]) {
-  test(`Reset on change (${locale}): palette row, todo card title; goals and notices draw`, async (t) => {
+  test(`Reset on change (${locale}): palette row, todo card title; Today draws`, async (t) => {
     const words = WORDS[locale];
     const browser = await chrome(t);
     const { dataDir, serve } = throwawayWorld(t, "reset");
     const notes = createNotesModule({ defaultRoot: join(dataDir, "Notes") });
-    const { home, base, op } = await serve({ modules: [todoModule, notes, createGoalsModule({ notes })] });
+    const { home, base, op } = await serve({ modules: [todoModule, notes] });
     let n = 0;
     const post = async (path, body) => (await fetch(`${base}${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ requestId: `post-${++n}`, ...body }) })).json();
     updateSettings(home.world, { locale, firstRunAt: new Date().toISOString() });
@@ -33,8 +32,6 @@ for (const locale of ["en", "zh"]) {
     assert.ok(areaId, `the area was made: ${JSON.stringify(area)}`);
     const todo = await op("todo.add", { title: words.todo, area: areaId });
     await op("todo.add", { title: words.other });
-    await op("goal.create", { sentence: "Learn to sail", name: "Learn to sail" });
-    await op("goal.create", { sentence: "Run a half marathon", name: "Run a half marathon" });
     const shots = process.env.SHOTS;
 
     const page = await browser.newPage({ viewport: { width: 1180, height: 790 }, locale: locale === "en" ? "en-US" : "zh-CN" });
@@ -76,15 +73,8 @@ for (const locale of ["en", "zh"]) {
     await page.waitForTimeout(200);
     await shot("todos-420");
 
-    // Goals and notices draw.
+    // Today draws.
     await page.setViewportSize({ width: 1180, height: 790 });
-    await page.goto(base + "/#p=goal.home");
-    await page.getByText("Learn to sail").first().waitFor();
-    await page.getByText("Learn to sail").first().click();
-    await page.waitForTimeout(300);
-    await page.getByText("Run a half marathon").first().click().catch(() => {});
-    await page.waitForTimeout(300);
-    await shot("goals");
     await page.goto(base + "/#p=core.today");
     await page.waitForTimeout(500);
     await shot("today");

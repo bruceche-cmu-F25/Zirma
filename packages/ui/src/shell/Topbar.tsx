@@ -5,8 +5,8 @@ import { Icon, type IconName } from "./icons.tsx";
 import { MOD } from "./Nav.tsx";
 import type { PageDef } from "./pages.tsx";
 
-export type Mode = "daily" | "dev" | "goals";
-const MODE_ICON: Record<Mode, IconName> = { daily: "layers", dev: "code", goals: "scope" };
+export type Mode = "daily" | "dev";
+const MODE_ICON: Record<Mode, IconName> = { daily: "layers", dev: "code" };
 
 export interface TopbarProps {
   pageHistory: ReactElement;

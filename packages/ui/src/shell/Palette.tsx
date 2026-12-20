@@ -51,8 +51,7 @@ export function Palette({ find, content, onAsk, onClose }: PaletteProps) {
     const timer = window.setTimeout(() => {
       api.query<Array<{ id: string; title: string; line: string }>>("note.search", { q, limit: 6 }).then((hits) => {
         if (!live || !Array.isArray(hits)) return;
-        // A goal's workbench is a page of the notes that is not listed among them (modules.ts `coverPages`).
-        setNotes(hits.filter((hit) => !content.covers?.has(hit.id)).map((hit) => ({ kind: "note", id: `note:${hit.id}`, label: hit.title, detail: hit.line || undefined, icon: "write", run: () => content.onOpen("note.list", hit.id) })));
+        setNotes(hits.map((hit) => ({ kind: "note", id: `note:${hit.id}`, label: hit.title, detail: hit.line || undefined, icon: "write", run: () => content.onOpen("note.list", hit.id) })));
       }, () => { if (live) setNotes([]); });
     }, 120);
     return () => { live = false; window.clearTimeout(timer); };

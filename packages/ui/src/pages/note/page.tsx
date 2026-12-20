@@ -1,25 +1,12 @@
 /** Notes in the workspace: how its view is named, summed up in a line, and drawn. */
 import { t } from "../../i18n/index.ts";
-import { snapshotOf, thingOf, thingPages } from "../../modules.ts";
+import { snapshotOf } from "../../modules.ts";
 import { lazyPage } from "../../shell/lazyPage.tsx";
 import { modulePage } from "../../shell/page.ts";
 import type { PickLink } from "./pickLinks.ts";
 
 // The notes page brings its editor (ProseMirror); it loads when notes are first opened.
 const Notes = lazyPage(() => import("./Notes.tsx").then((module) => module.Notes));
-/** The long-term things a page can be put into: the ones being worked on, each by its folder (the goals say which in
- * their snapshot). One list per snapshot. */
-const listedThings = new WeakMap<object, ReadonlyArray<{ id: string; name: string; folder: string }>>();
-function thingsOf(goals: ReturnType<typeof snapshotOf<"goal">>) {
-  if (!goals) return undefined;
-  let list = listedThings.get(goals);
-  if (!list) {
-    list = goals.goals.filter((goal) => goal.state === "active").map((goal) => ({ id: goal.id, name: goal.name, folder: goal.folder }));
-    listedThings.set(goals, list);
-  }
-  return list;
-}
-
 // Its part of Settings (the 笔记 tab), loaded when that tab is first opened.
 const NotesFolder = lazyPage(() => import("./NotesFolder.tsx").then((module) => module.NotesFolder));
 
@@ -45,10 +32,8 @@ export const notePages = [
       const left = (snapshot?.batches ?? []).flatMap((batch) => batch.items ?? []).filter((item) => item.status === "waiting" || item.status === "working" || item.status === "held").length;
       return left || undefined;
     },
-    summary: (snapshot, state) => {
-      // A long-term thing's pages are counted on that thing, not here.
-      const { hidden } = thingPages(state);
-      const pages = snapshot?.pages.filter((page) => page.file && !hidden.has(page.id)) ?? [];
+    summary: (snapshot) => {
+      const pages = snapshot?.pages.filter((page) => page.file) ?? [];
       return pages.length ? t("notes.sum", { n: pages.length }) : t("notes.sum.none");
     },
     // The item may end in `#<a to-do on the page>`.
@@ -57,8 +42,7 @@ export const notePages = [
       const page = id ? snapshot?.pages.find((one) => one.id === id && one.file) : undefined;
       return page && { id: page.id, title: page.title };
     },
-    render: ({ snapshot, item, go, side, head, state, line }) => <Notes snapshot={snapshot} item={item} go={go} side={side} head={head} todos={snapshotOf(state, "todo")?.todos} savedLinks={savedLinks(snapshotOf(state, "link"))} hidden={thingPages(state).hidden} covers={thingPages(state).covers} things={thingsOf(snapshotOf(state, "goal"))}
-      thingOf={(page) => { const thing = thingOf(state, page); return thing && { name: thing.name, open: () => go("goal.home", thing.item) }; }} runs={state.runs} receipts={state.receipts} proposals={state.proposals} line={line} conversations={state.conversations} />,
+    render: ({ snapshot, item, go, side, head, state, line }) => <Notes snapshot={snapshot} item={item} go={go} side={side} head={head} todos={snapshotOf(state, "todo")?.todos} savedLinks={savedLinks(snapshotOf(state, "link"))} runs={state.runs} receipts={state.receipts} proposals={state.proposals} line={line} conversations={state.conversations} />,
     settings: ({ state, local }) => <NotesFolder state={state} local={local} />,
   }),
 ];

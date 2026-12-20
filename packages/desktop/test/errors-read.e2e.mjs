@@ -6,7 +6,6 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
 import { updateSettings } from "@zirma/core";
-import { createGoalsModule } from "@zirma/module-goals";
 import { createNotesModule } from "@zirma/module-notes";
 import { chrome, throwawayWorld } from "./browser.mjs";
 
@@ -18,10 +17,9 @@ for (const locale of ["en", "zh"]) {
     const browser = await chrome(t);
     const { dataDir, serve } = throwawayWorld(t, "read");
     const notes = createNotesModule({ defaultRoot: join(dataDir, "Notes") });
-    const { home, base, op } = await serve({ modules: [notes, createGoalsModule({ notes })] });
+    const { home, base, op } = await serve({ modules: [notes] });
     await op("note.create", { title: "Trip" });
     await op("note.create", { title: "Recipes" });
-    await op("goal.create", { sentence: "Learn to sail", name: "Learn to sail" });
     updateSettings(home.world, { locale, firstRunAt: new Date().toISOString() });
     const shots = process.env.SHOTS;
 
@@ -90,23 +88,6 @@ for (const locale of ["en", "zh"]) {
     assert.ok(box.x >= 0 && box.x + box.width <= 390, "inside the screen");
     await shot("phone");
     await letGo("note.page");
-    await page.setViewportSize({ width: 1180, height: 790 });
-
-    // A goal that could not be read: said on its Home, right under its name (desk.md v0.5 §3); Retry reads it again.
-    await failing("goal.detail", 500);
-    await page.goto(base + "/#p=goal.home");
-    await page.getByText("Learn to sail").first().click();
-    const goal = page.locator(".hm .read-failed");
-    await goal.waitFor();
-    assert.match(await goal.locator("span").innerText(), SAID.read);
-    assert.equal(await page.locator(".hm-head + .read-failed").count(), 1, "under the name");
-    assert.equal(await page.locator(".nt-side .read-failed").count(), 0);
-    // (Once the folder has finished opening: the picture is of the Home, not of the way into it.)
-    await page.waitForFunction(() => !document.documentElement.dataset.folder);
-    await shot("goal");
-    await letGo("goal.detail");
-    await goal.locator("button").click();
-    await goal.waitFor({ state: "detached" });
 
     assert.deepEqual(broke, [], "no error in the page");
   });

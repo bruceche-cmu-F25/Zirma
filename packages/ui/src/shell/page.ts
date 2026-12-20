@@ -73,9 +73,9 @@ export interface PageDef<S = unknown> {
   icon: IconName;
   /** Category colour slot (tokens.css `data-k`). */
   k: string;
-  /** Sidebar group. Today ("today") has its own row at the top of daily navigation. "dev" and "goals" are
-   * workspaces of their own, switched to from the top bar. */
-  group: "today" | "work" | "modules" | "dev" | "goals" | "system";
+  /** Sidebar group. Today ("today") has its own row at the top of daily navigation. "dev" is a workspace of its own,
+   * switched to from the top bar. */
+  group: "today" | "work" | "modules" | "dev" | "system";
   /** The page draws its own top (no title and summary above it), and Zirma's panel steps aside for it. */
   bare?: boolean;
   /** A bare page that is not itself a conversation keeps Zirma where the other pages have it (Notes): the ask bar
