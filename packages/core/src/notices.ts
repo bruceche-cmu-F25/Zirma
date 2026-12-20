@@ -6,28 +6,16 @@
  * `notice.presented`, `notice.acknowledged`), so "where was I told about this?" has an answer.
  */
 import type { DatabaseSync } from "node:sqlite";
-import { noticeClass, type NoticeClass } from "./attention.ts";
+import { noticeClass } from "./attention.ts";
 import { appendEvent } from "./events.ts";
 import { iso, newId } from "./ids.ts";
 import { refreshResultRecaps } from "./result-delivery.ts";
-import { NOTICE_STATES } from "./schema.ts";
 import type { World } from "./world.ts";
+import { type Notice as WireNotice, NOTICE_STATES, type NoticeState } from "@zirma/protocol";
 
-export type NoticeState = (typeof NOTICE_STATES)[number];
-export interface Notice {
-  id: string;
-  eventSeq: number;
-  kind: string;
-  state: NoticeState;
-  createdAt: string;
-  updatedAt: string;
-  claimedBy: string | null;
-  claimUntil: string | null;
-  expiresAt: string | null;
-  payload: Record<string, unknown>;
-  /** What it is to the user (attention.ts). Read from its kind and payload each time, not stored. */
-  class: NoticeClass;
-}
+/** A notice as the core gives it: `class` always set, read from its kind and payload each time (attention.ts), not
+ * stored. */
+export type Notice = Required<WireNotice>;
 
 export class NoticeStateError extends Error {
   override readonly name = "NoticeStateError";

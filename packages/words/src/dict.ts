@@ -5,12 +5,12 @@
  *   {name}           filled from `vars`
  *   {n|one|other}    English plurals: `one` when vars.n is 1, else `other` (which may itself contain {n})
  */
+import { LOCALES, type Locale } from "@zirma/protocol";
 import { en } from "./en.ts";
 import { zh } from "./zh.ts";
 
-export type Locale = "zh" | "en";
+export { LOCALES, type Locale };
 export type Key = keyof typeof zh;
-export const LOCALES: readonly Locale[] = ["zh", "en"];
 /** Each language's tag (dates, numbers, the page's `lang`) and its name, short and whole, in itself. */
 export const LOCALE_INFO: Record<Locale, { tag: string; short: string; name: string }> = {
   zh: { tag: "zh-CN", short: "中文", name: "中文" },

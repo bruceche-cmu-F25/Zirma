@@ -8,22 +8,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import { iso, newId } from "./ids.ts";
 import type { World } from "./world.ts";
-
-/** How a file reaches the model: an image is shown to it, a text file is given as text, a PDF as the text in it. */
-export const FILE_KINDS = ["image", "text", "pdf"] as const;
-export type FileKind = (typeof FILE_KINDS)[number];
-
-export interface FileInfo {
-  id: string;
-  name: string;
-  /** Its media type, as the home node made it out from the bytes. */
-  type: string;
-  kind: FileKind;
-  size: number;
-  /** A PDF: its page count, and whether text could be read out of it (false: a scan, or no reader on this machine). */
-  pages?: number;
-  readable?: boolean;
-}
+import { FILE_KINDS, type FileInfo, type FileKind } from "@zirma/protocol";
 
 export class FileError extends Error {
   override readonly name = "FileError";

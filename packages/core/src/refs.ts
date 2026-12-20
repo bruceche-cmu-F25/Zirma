@@ -7,11 +7,8 @@
 import type { DatabaseSync } from "node:sqlite";
 import { actingRun } from "./context.ts";
 import { iso } from "./ids.ts";
-import type { ViewContext } from "./runs.ts";
 import type { World } from "./world.ts";
-
-export const REF_HOWS = ["asked", "cited", "wrote"] as const;
-export type RefHow = (typeof REF_HOWS)[number];
+import { REF_HOWS, type RefHow, type ThingConversation, type ViewContext } from "@zirma/protocol";
 
 const MODULE = /^[a-z][a-z0-9_-]{0,63}$/;
 const MAX_ID = 1000;
@@ -95,15 +92,6 @@ export function followRefs(world: World, module: string, move: { from: string; t
       keep.run(row.conversation_id as string, moved, row.how as string, row.at as string);
     }
   });
-}
-
-export interface ThingConversation {
-  id: string;
-  title: string;
-  /** The closest way it is about the thing: wrote, then asked, then cited. */
-  how: RefHow;
-  /** When its last message was: the conversation's own time. */
-  updatedAt: string;
 }
 
 const RANK: Record<RefHow, number> = { wrote: 0, asked: 1, cited: 2 };

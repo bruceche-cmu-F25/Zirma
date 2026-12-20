@@ -13,9 +13,8 @@
 import { existsSync, realpathSync } from "node:fs";
 import { basename, dirname, join, relative, sep } from "node:path";
 import { newId } from "./ids.ts";
-import type { SessionMode } from "./projects.ts";
-import type { Locale } from "./settings.ts";
 import { commandAllowed, normalizeCommand, simpleCommand } from "./shell.ts";
+import type { Locale, SessionMode } from "@zirma/protocol";
 
 /** What a tool's server says about it (MCP annotations). Believed only from a server the user connected. */
 export interface ToolHints { readOnly?: boolean; destructive?: boolean }

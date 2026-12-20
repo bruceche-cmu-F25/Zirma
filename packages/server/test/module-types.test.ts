@@ -13,8 +13,7 @@ import { createNotesModule } from "@zirma/module-notes";
 import { NOTE_OPS } from "@zirma/module-notes/types";
 import { todoModule } from "@zirma/module-todo";
 import { TODO_OPS } from "@zirma/module-todo/types";
-import { ASSISTANT_ACTOR as CORE_ASSISTANT, ACTORS } from "@zirma/core";
-import { ASSISTANT_ACTOR as DEVICE_ASSISTANT } from "@zirma/protocol";
+import { ASSISTANT_ACTOR, ACTORS } from "@zirma/protocol";
 
 /** Devices name a module's operations from its `types` (they cannot load the module itself). Those lists must be the
  * module's own: an operation renamed or added on one side only would fail at the click, not at the build. */
@@ -94,9 +93,8 @@ test("a module imports another module only where it is built on it, and says so 
   assert.deepEqual(declared, BUILT_ON);
 });
 
-test("the core and devices name Zirma's actor the same, and it is the stored value", () => {
-  assert.equal(CORE_ASSISTANT, DEVICE_ASSISTANT);
-  // Stored in every world's rows and CHECK constraints since the first migration: never renamed (actor.ts).
-  assert.equal(CORE_ASSISTANT, "alfred");
-  assert.ok((ACTORS as readonly string[]).includes(CORE_ASSISTANT));
+test("Zirma's actor is the stored value", () => {
+  // Stored in every world's rows and CHECK constraints since the first migration: never renamed (docs/design/rename-zirma.md).
+  assert.equal(ASSISTANT_ACTOR, "alfred");
+  assert.ok((ACTORS as readonly string[]).includes(ASSISTANT_ACTOR));
 });

@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
-import type { Automation, Run, StateResponse } from "@zirma/protocol";
+import { AREA_COLOURS, AUTOMATION_KEEPS, AUTOMATION_LAYOUTS, AUTOMATION_NOTIFIES, type Automation, type Run, type StateResponse } from "@zirma/protocol";
 import { type AutomationOptions } from "../../api.ts";
 import { useClient } from "../../client.tsx";
 import { automationTitle, scheduleText, whenText } from "../../shell/automationText.ts";
@@ -25,13 +25,8 @@ function lastText(automation: Automation): string {
   return t("auto.last", { when: whenText(run.at) });
 }
 
-/** The options every automation has, and the colours it can take (core automations.ts). */
-const LAYOUTS = ["text", "sections"] as const;
-const KEEPS = ["all", "latest"] as const;
-const NOTIFIES = ["always", "changes"] as const;
 /** Whether each firing starts from a fresh context or is given the last result (core automations.ts firingContext). */
 const CARRIES = ["fresh", "last"] as const;
-const COLOURS = ["blue", "green", "violet", "orange", "teal", "yellow", "pink", "gray"] as const;
 
 function Choices<T extends string>({ label, value, options, onChange, text }: { label: string; value: T; options: readonly T[]; onChange(value: T): void; text(value: T): string }) {
   return (
@@ -114,14 +109,14 @@ function AutomationForm({ automation, onDone }: { automation?: Automation; onDon
       <details className="auto-more" open={!!automation && (options.layout !== "text" || options.keep !== "all" || options.notify !== "always" || options.continueLast)}>
         <summary><Icon name="down" />{t("auto.more")}</summary>
         <div className="auto-options">
-          <Choices label={t("auto.layout")} value={options.layout} options={LAYOUTS} onChange={option("layout")} text={(value) => t(`auto.layout.${value}`)} />
-          <Choices label={t("auto.keep")} value={options.keep} options={KEEPS} onChange={option("keep")} text={(value) => t(`auto.keep.${value}`)} />
-          <Choices label={t("auto.notify")} value={options.notify} options={NOTIFIES} onChange={option("notify")} text={(value) => t(`auto.notify.${value}`)} />
+          <Choices label={t("auto.layout")} value={options.layout} options={AUTOMATION_LAYOUTS} onChange={option("layout")} text={(value) => t(`auto.layout.${value}`)} />
+          <Choices label={t("auto.keep")} value={options.keep} options={AUTOMATION_KEEPS} onChange={option("keep")} text={(value) => t(`auto.keep.${value}`)} />
+          <Choices label={t("auto.notify")} value={options.notify} options={AUTOMATION_NOTIFIES} onChange={option("notify")} text={(value) => t(`auto.notify.${value}`)} />
           <Choices label={t("auto.carry")} value={options.continueLast ? "last" : "fresh"} options={CARRIES} onChange={(value) => option("continueLast")(value === "last")} text={(value) => t(`auto.carry.${value}`)} />
           <div className="field" role="radiogroup" aria-label={t("auto.colour")}>
             <span>{t("auto.colour")}</span>
             <div className="auto-colours">
-              {COLOURS.map((k) => <button type="button" key={k} data-k={k} className="auto-colour" role="radio" aria-checked={options.k === k} aria-label={t(`areas.k.${k}`)} onClick={() => option("k")(k)} />)}
+              {AREA_COLOURS.map((k) => <button type="button" key={k} data-k={k} className="auto-colour" role="radio" aria-checked={options.k === k} aria-label={t(`areas.k.${k}`)} onClick={() => option("k")(k)} />)}
             </div>
           </div>
         </div>

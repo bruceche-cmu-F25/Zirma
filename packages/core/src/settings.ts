@@ -4,12 +4,13 @@
  */
 import type { DatabaseSync } from "node:sqlite";
 import { recordDomainEvent } from "./events.ts";
-import { THINKING_LEVELS, type ThinkingLevel } from "./conversations.ts";
 import { iso } from "./ids.ts";
 import type { World } from "./world.ts";
-
-export const LOCALES = ["zh", "en"] as const;
-export type Locale = (typeof LOCALES)[number];
+import {
+  EVENT_REMINDER_MINUTES, type Locale, LOCALES, type PageLayout, REMINDER_DEFAULTS, type ReminderSettings,
+  THINKING_LEVELS, type ThinkingLevel, TODO_REMINDER_MINUTES, type UserSettings as WireUserSettings,
+  type VoiceSettings,
+} from "@zirma/protocol";
 
 /** Each language's tag, for dates, numbers and what a web page is asked for. Adding a language starts here (and in
  * the UI's dict.ts); every text the node writes itself is a table keyed by Locale, so the compiler lists the rest. */
@@ -21,49 +22,10 @@ export function acceptLanguage(locale: Locale): string {
   return base === "en" ? `${tag},en;q=0.9` : `${tag},${base};q=0.9,en;q=0.8`;
 }
 
-export interface UserSettings {
-  /** The language Zirma speaks on every device. Null until a device sets it from its system language. */
-  locale: Locale | null;
-  /** How the user wants Zirma to address them. Null until they have chosen a name. */
-  preferredName: string | null;
-  /** The model a conversation uses unless it chose its own (`provider/model`); null: the engine's default. */
-  model: string | null;
-  /** The thinking level a conversation uses unless it chose its own; null: the model's default. */
-  thinking: ThinkingLevel | null;
-  /** When the first-run walkthrough was finished or skipped (ISO time). Null: it is still owed, on whichever device opens next. */
-  firstRunAt: string | null;
-  /** The sidebar's pages as the user arranged them: `order` lists page keys in the order wanted (a page not in it
-   * keeps its place after them), `hidden` the ones taken out of the sidebar. Null: as they come. Which pages can be
-   * hidden is the app's to say (the Today page and Settings cannot); this only keeps the choice. */
-  pages: PageLayout | null;
-  /** Speaking and listening (docs/design/voice.md §3). */
-  voice: VoiceSettings;
-  /** What the assistant is called; null: Zirma. The user's to change; its voice is `voice.voice`. */
-  assistantName: string | null;
-  /** What Zirma reminds the user of on its own, and how early (docs/design/reminders.md §5). */
-  reminders: ReminderSettings;
-}
-/** Each kind of reminder, with its own switch (docs/design/reminders.md §5). */
-export interface ReminderSettings {
-  /** Events with a time, this many minutes before they start. */
-  events: { on: boolean; beforeMin: number };
-  /** Todos with an hour they are due by, this many minutes before it. */
-  todos: { on: boolean; beforeMin: number };
-  /** New mail from these senders (addresses), and, when `important` is on, what Gmail marks important in the main
-   * inbox. Off while both are empty. `since`: when it was last turned on (ISO), set by the node; only mail that came
-   * after it is told, so turning it on never sets off a row of old mail. */
-  mail: { senders: string[]; important: boolean; since: string | null };
-}
-/** The choices the settings offer for how early: the same as @zirma/protocol's, which the devices draw them from. */
-export const EVENT_REMINDER_MINUTES = [5, 10, 15, 30, 60] as const;
-export const TODO_REMINDER_MINUTES = [15, 30, 60, 120, 180] as const;
+/** The settings as the core keeps them: every field set, including those an older home node leaves out. */
+export type UserSettings = Required<WireUserSettings>;
 export const MAX_REMINDER_SENDERS = 100;
 /** What a home node starts with; @zirma/protocol keeps the same, for a device talking to an older node. */
-const REMINDER_DEFAULTS: ReminderSettings = {
-  events: { on: true, beforeMin: 10 },
-  todos: { on: true, beforeMin: 60 },
-  mail: { senders: [], important: false, since: null },
-};
 /** Mail reminders are on while there is something to remind of. */
 export const mailRemindersOn = (mail: ReminderSettings["mail"]): boolean => mail.important || mail.senders.length > 0;
 /** What the assistant is called until the user names it: the product's own name. */
@@ -71,17 +33,6 @@ export const DEFAULT_ASSISTANT_NAME = "Zirma";
 /** The name the assistant goes by: the user's choice, else Zirma. */
 export const assistantNameOf = (settings: Pick<UserSettings, "assistantName">): string =>
   settings.assistantName ?? DEFAULT_ASSISTANT_NAME;
-export interface PageLayout { order: string[]; hidden: string[] }
-export interface VoiceSettings {
-  /** For now: Zirma says nothing out loud anywhere, only shows. Replies to quick talk are read out unless muted. */
-  muted: boolean;
-  /** `system:<name>`, `model:<name>` or `elevenlabs|inworld|boson:<voice id>`; null: the default for the language. */
-  voice: string | null;
-  /** 0.7–1.5; 1 is the voice's own pace. */
-  rate: number;
-  /** Words the user says that a speech model may not know (names, terms): given to it with every recording. */
-  words: string[];
-}
 export const MAX_VOICE_WORDS = 40;
 const VOICE_DEFAULTS: VoiceSettings = { muted: false, voice: null, rate: 1, words: [] };
 /** Voice settings no longer kept, which a world's stored settings or an older device may still carry: passed over.

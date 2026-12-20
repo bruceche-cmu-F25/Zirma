@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CORE_MIGRATIONS, EVENT_REMINDER_MINUTES, getSettings, listNotices, openWorld, TODO_REMINDER_MINUTES, updateSettings, type World } from "@zirma/core";
+import { CORE_MIGRATIONS, getSettings, listNotices, openWorld, updateSettings, type World } from "@zirma/core";
 import * as protocol from "@zirma/protocol";
 import { calendarModule } from "@zirma/module-calendar";
 import { mailModule } from "@zirma/module-mail";
@@ -15,10 +15,8 @@ const pad = (n: number) => String(n).padStart(2, "0");
 const localDate = (time: number) => { const d = new Date(time); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
 const localHour = (time: number) => { const d = new Date(time); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
 
-test("the devices offer the same choices of how early as the home node takes, and start from its defaults", () => {
-  assert.deepEqual(protocol.EVENT_REMINDER_MINUTES, EVENT_REMINDER_MINUTES);
-  assert.deepEqual(protocol.TODO_REMINDER_MINUTES, TODO_REMINDER_MINUTES);
-  assert.deepEqual(protocol.REMINDER_DEFAULTS, getSettings(world()).reminders);
+test("a new world starts from the reminders devices show as the defaults", () => {
+  assert.deepEqual(getSettings(world()).reminders, protocol.REMINDER_DEFAULTS);
 });
 
 test("a todo due within the hour becomes one reminder, from the modules' own snapshots", () => {

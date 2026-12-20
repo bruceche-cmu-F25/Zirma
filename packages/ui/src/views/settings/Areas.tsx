@@ -3,7 +3,7 @@
  * one that has things in it says how many, and where they go: to no area, or to another.
  */
 import { useState, type FormEvent } from "react";
-import type { Area, StateResponse } from "@zirma/protocol";
+import { AREA_COLOURS, type Area, type StateResponse } from "@zirma/protocol";
 import { useClient } from "../../client.tsx";
 import { t } from "../../i18n/index.ts";
 import { Icon } from "../../shell/icons.tsx";
@@ -12,8 +12,6 @@ import { snapshotOf } from "../../modules.ts";
 import { useProblem } from "../../shell/Problem.tsx";
 import { useAction } from "../../shell/useAction.ts";
 
-/** The colour slots an area can take (core AREA_COLOURS), gray last. */
-const COLOURS = ["blue", "green", "violet", "orange", "teal", "yellow", "pink", "gray"] as const;
 
 export function Areas({ state }: { state: StateResponse }) {
   const api = useClient();
@@ -71,7 +69,7 @@ export function Areas({ state }: { state: StateResponse }) {
               </div>
               {painting === area.id && (
                 <div className="area-swatches" role="radiogroup" aria-label={t("areas.colour", { name: area.name })}>
-                  {COLOURS.map((k) => (
+                  {AREA_COLOURS.map((k) => (
                     <button type="button" key={k} data-k={k} className="area-dot" role="radio" aria-checked={area.k === k} aria-label={t(`areas.k.${k}`)} disabled={busy}
                       onClick={() => { setPainting(null); if (k !== area.k) void act(() => api.updateArea(area.id, { k })); }} />
                   ))}

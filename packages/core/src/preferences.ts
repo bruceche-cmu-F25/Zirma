@@ -6,23 +6,14 @@
  *
  * One row a preference, in the user's own words. Each change is an event, so who wrote what, and when, stays known.
  */
-import { ASSISTANT_ACTOR, type AssistantActor } from "./actor.ts";
 import { recordDomainEvent } from "./events.ts";
 import { iso, newId } from "./ids.ts";
 import { getSettings } from "./settings.ts";
 import type { World } from "./world.ts";
+import { ASSISTANT_ACTOR, type Preference } from "@zirma/protocol";
 
 export const MAX_PREFERENCE = 300;
 export const MAX_PREFERENCES = 60;
-
-export interface Preference {
-  id: string;
-  text: string;
-  /** Who wrote it down: the user in Settings, or Zirma from something the user said. */
-  by: "user" | AssistantActor;
-  createdAt: string;
-  updatedAt: string;
-}
 
 export const PREFERENCE_MIGRATION_SQL = `
 CREATE TABLE core_preferences (

@@ -9,7 +9,7 @@
  * second pass, a restart or a second sync stays quiet, and an event moved to another time is told again at the new
  * time.
  */
-import type { ReminderSettings } from "./settings.ts";
+import type { ReminderItem, ReminderSettings } from "@zirma/protocol";
 
 /** An event as reminders need it (from the calendar module's snapshot). */
 export interface ReminderEvent {
@@ -57,20 +57,6 @@ export interface ReminderMail {
   important: boolean;
   category: string;
   inInbox?: boolean;
-}
-
-export interface ReminderItem {
-  source: "event" | "todo" | "mail";
-  id: string;
-  title: string;
-  /** When it happens (an event's start, a todo's hour) or when the mail came. ISO. */
-  at: string;
-  location?: string;
-  meeting?: boolean;
-  from?: string;
-  /** A message's mailbox. */
-  account?: string;
-  area?: string;
 }
 
 /** What one notice says: things of one kind, due in the same minute (or mail read in the same pass). */

@@ -12,18 +12,11 @@ import { basename, dirname, isAbsolute, join } from "node:path";
 import { recordDomainEvent } from "./events.ts";
 import { iso, newId } from "./ids.ts";
 import type { World } from "./world.ts";
+import type { Project as WireProject, SessionMode } from "@zirma/protocol";
 
-export interface Project {
-  id: string;
-  name: string;
-  /** Absolute and resolved (no symlinks), on the home node. */
-  path: string;
-  createdAt: string;
-  /** When the user trusted it; null until then, and no session can start. */
-  trustedAt: string | null;
-  /** Permission mode for the next new session in this project. */
-  defaultMode: SessionMode;
-}
+/** A project as the core keeps it, with its permission mode always set. `gitRoot` is not kept: the home node reads it
+ * from the folder each time it lists the projects. */
+export type Project = Required<Omit<WireProject, "gitRoot">>;
 
 export class ProjectError extends Error {
   override readonly name = "ProjectError";
@@ -38,11 +31,6 @@ export class ProjectError extends Error {
 export type ProjectErrorCode = "missing" | "invalid" | "untrusted" | "exists" | "git";
 
 export const PROJECT_ID = /^[A-Za-z0-9_-]{1,64}$/;
-
-/** In a development session, `plan` blocks edits and shell calls, `ask` prompts, and `edits` allows
- * project file edits and commands launched from the session folder. External file edits still ask. */
-export const SESSION_MODES = ["plan", "ask", "edits"] as const;
-export type SessionMode = (typeof SESSION_MODES)[number];
 
 function toProject(row: Record<string, unknown>): Project {
   return { id: row.id as string, name: row.name as string, path: row.path as string, createdAt: row.created_at as string,

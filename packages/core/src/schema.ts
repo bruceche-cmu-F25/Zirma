@@ -6,18 +6,11 @@ import { AREA_MIGRATION_SQL } from "./areas.ts";
 import { migrateResultDelivery } from "./result-delivery.ts";
 import { dropCharacter } from "./settings.ts";
 import type { Migration } from "./world.ts";
-import { ASSISTANT_ACTOR } from "./actor.ts";
+import { ACTORS, NOTICE_STATES, PROPOSAL_STATES, RUN_STATES, type RunState } from "@zirma/protocol";
 
-export const RUN_STATES = [
-  "queued", "running", "waiting_permission", "waiting_input",
-  "cancelling", "completed", "failed", "cancelled", "interrupted",
-] as const;
 /** States a run can still move on from by itself, or after the user answers: not yet ended. `interrupted` is not one
  * of them (it waits for the user to start it again). Code outside the core asks `isRunUnfinished`, not the table. */
-export const UNFINISHED_RUN_STATES = ["queued", "running", "waiting_permission", "waiting_input", "cancelling"] as const satisfies readonly (typeof RUN_STATES)[number][];
-export const NOTICE_STATES = ["pending", "claimed", "presented", "acknowledged", "expired"] as const;
-export const ACTORS = ["user", ASSISTANT_ACTOR, "system"] as const;
-export const PROPOSAL_STATES = ["open", "executed", "declined", "stale", "failed", "superseded", "expired"] as const;
+export const UNFINISHED_RUN_STATES = ["queued", "running", "waiting_permission", "waiting_input", "cancelling"] as const satisfies readonly RunState[];
 
 const list = (values: readonly string[]) => values.map((value) => `'${value}'`).join(", ");
 const object = (column: string) => `json_valid(${column}) AND json_type(${column}) = 'object'`;

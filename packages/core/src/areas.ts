@@ -8,22 +8,9 @@
  */
 import { recordDomainEvent } from "./events.ts";
 import { iso, newId } from "./ids.ts";
-import { userLocale, type Locale } from "./settings.ts";
+import { userLocale } from "./settings.ts";
 import type { World } from "./world.ts";
-
-/** Colour slots in tokens.css (`data-k`), in the order checked for colour-blind separation; gray last. */
-export const AREA_COLOURS = ["blue", "green", "violet", "orange", "teal", "yellow", "pink", "gray"] as const;
-export type AreaColour = (typeof AREA_COLOURS)[number];
-
-export interface Area {
-  id: string;
-  /** In the user's language for a sample they have not renamed. */
-  name: string;
-  /** Colour slot in tokens.css (`data-k`). */
-  k: AreaColour;
-  /** Written in as a sample and not renamed since: its name follows the language. */
-  sample: boolean;
-}
+import { type Area, AREA_COLOURS, type AreaColour, type Locale } from "@zirma/protocol";
 
 /** The samples' names. Their ids are what things already store. */
 export const SAMPLE_AREAS: ReadonlyArray<{ id: string; name: Record<Locale, string>; k: AreaColour }> = [
