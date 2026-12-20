@@ -4,18 +4,22 @@ import type { Proposal, ProposalResponse } from "@zirma/protocol";
 import { t } from "@zirma/words/dict";
 
 export type ExecutedProposal = Proposal & { state: "executed" };
-export class ProposalNotExecuted extends Error {}
+export class ProposalNotExecuted extends Error {
+  /** Where the proposal stands instead, for a caller that can say more than these words (a draft whose page changed). */
+  readonly state: Exclude<Proposal["state"], "executed">;
+  constructor(message: string, state: ProposalNotExecuted["state"]) { super(message); this.state = state; }
+}
 
 export function requireExecution(response: ProposalResponse): ProposalResponse & { proposal: ExecutedProposal } {
   const { proposal } = response;
   switch (proposal.state) {
     case "executed": return { ...response, proposal: { ...proposal, state: "executed" } };
-    case "stale": throw new ProposalNotExecuted(t("inbox.out.stale"));
-    case "expired": throw new ProposalNotExecuted(t("inbox.out.expired"));
-    case "failed": throw new ProposalNotExecuted(t("inbox.out.failed"));
+    case "stale": throw new ProposalNotExecuted(t("inbox.out.stale"), proposal.state);
+    case "expired": throw new ProposalNotExecuted(t("inbox.out.expired"), proposal.state);
+    case "failed": throw new ProposalNotExecuted(t("inbox.out.failed"), proposal.state);
     case "open":
     case "declined":
-    case "superseded": throw new ProposalNotExecuted(t("fail.failed"));
+    case "superseded": throw new ProposalNotExecuted(t("fail.failed"), proposal.state);
     default: {
       const unexpected: never = proposal.state;
       throw new Error(`Unexpected proposal state: ${unexpected}`);

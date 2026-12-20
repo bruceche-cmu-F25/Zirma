@@ -29,11 +29,15 @@ export function memoryReceipt(event: CoreEvent): MemoryReceipt | null {
  * that was written: one write, one line. */
 const WRITE = new Set(["note.edited", "note.created", "note.kept"]);
 
-/** A run's receipts as they are listed: without the records that a line about a fact already stands for. */
+/** What became of a proposal while the turn ran (an older one withdrawn, one taken over by a new version) is the
+ * proposals' bookkeeping: the turn's line is the one about what it proposed. */
+const BOOKKEEPING = (kind: string) => kind.startsWith("proposal.") && kind !== "proposal.opened";
+
+/** A run's receipts as they are listed: without the records that a line about a fact already stands for, and without
+ * the proposals' bookkeeping. */
 export function listedReceipts(events: readonly CoreEvent[]): CoreEvent[] {
   const pages = new Set(events.map((event) => memoryReceipt(event)?.page).filter(Boolean));
-  if (!pages.size) return events as CoreEvent[];
-  return events.filter((event) => !(WRITE.has(event.kind) && pages.has(String(event.payload.page))));
+  return events.filter((event) => !BOOKKEEPING(event.kind) && !(WRITE.has(event.kind) && pages.has(String(event.payload.page))));
 }
 
 /** One line per receipt, from what was recorded, not from the model's words. */
@@ -55,7 +59,8 @@ export function describeReceipt(event: CoreEvent): string {
     case "link.removed": return t("rcpt.link.removed", { title });
     case "link.topic_added": return t("rcpt.link.topic", { title: String(event.payload.name ?? "") });
     case "todo.imported": return t("rcpt.imported", { n: Number(event.payload.imported) });
-    case "proposal.opened": return t("rcpt.proposed", { title });
+    // A quiet one waits where its module shows it (a draft under its turn, a change in its page), not in the inbox.
+    case "proposal.opened": return t(event.payload.quiet ? "rcpt.proposedHere" : "rcpt.proposed", { title });
     case "note.remembered": case "note.forgotten": case "note.suggested": {
       const memory = memoryReceipt(event);
       if (!memory) return event.kind;

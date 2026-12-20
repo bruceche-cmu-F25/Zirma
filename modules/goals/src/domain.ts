@@ -2,12 +2,12 @@
  * `goal_goals` is an index of them that can be dropped and built again; `goal_steps` is the record of which steps
  * the user said are done, and when (a fact, kept by the step's block id so renaming a step loses nothing). */
 import { readdirSync } from "node:fs";
-import { localDate, newId, orElse, recordDomainEvent, type Migration, type World } from "@zirma/module-kit";
+import { conversationsAbout, localDate, newId, orElse, proposalsOf, recordDomainEvent, type Migration, type World } from "@zirma/module-kit";
 import { type Library, LibraryError, type NotesPages, safeName } from "@zirma/module-notes";
 import { BENCH_NAMES, benchText, newWidget, parsePage, setProperty } from "@zirma/module-notes/markdown";
 import { freeStepId, isDate, readGoal, readOutline, withStepId, writeGoal, type Outline } from "./format.ts";
 import { setTemplates, templateOfBench, templates, TEMPLATES_MIGRATIONS, withTemplate } from "./templates.ts";
-import { GOAL_HUES, GOAL_STATES, readsOf, type GoalDetail, type GoalHue, type GoalPages, type GoalRecent, type GoalShelfLine, type GoalStage, type GoalState, type GoalSummary, type GoalTemplates } from "./types.ts";
+import { GOAL_HUES, GOAL_STATES, readsOf, type GoalDetail, type GoalSettled, type GoalHue, type GoalPages, type GoalRecent, type GoalShelfLine, type GoalStage, type GoalState, type GoalSummary, type GoalTemplates } from "./types.ts";
 
 export const MIGRATIONS: Migration[] = [{
   id: "goal:1",
@@ -106,6 +106,13 @@ export class GoalError extends Error {
   constructor(code: GoalError["code"], message: string) { super(message); this.code = code; }
 }
 
+/** A page changed under what was to be written in it: a proposal doing it is stale, not failed (the core's
+ * `acceptProposal` goes by the name), and a request is told it conflicts. */
+export class GoalConflictError extends GoalError {
+  override name = "GoalConflictError";
+  constructor(message: string) { super("changed", message); }
+}
+
 /** What a goal's page of a kind is called when Zirma makes it, in a language. */
 export const goalPageName = (lang: Lang, kind: Kind): string => NAMES[lang][kind];
 
@@ -122,6 +129,42 @@ export function findPage(library: Library, folder: string, kind: Kind): { id: st
     if (read) return { id, text: read.text, fp: read.fp };
   }
   return null;
+}
+
+/** The two pages a thing's main thread may settle (docs/design/desk.md v0.7 §4.1), each only if the user wants it: the
+ * big picture (what it is, why) and the method (how, in stages; the route's page). */
+export const THREAD_PAGES = ["picture", "route"] as const;
+export type ThreadPage = (typeof THREAD_PAGES)[number];
+/** The step a draft of one of the two pages runs once the user agrees (thread.ts). */
+export const WRITE_OP = "goal.write";
+
+/** A page's own words: what is left without its properties and its title. Empty for a page as a new folder has it. */
+export function pageWords(text: string): string {
+  const page = parsePage(text);
+  const body = page.front ? page.body.slice(page.front.end) : page.body;
+  return body.replace(/^\s*#\s+[^\n]*\n/, "").trim();
+}
+
+/** The thing's main thread (docs/design/desk.md v0.7 §4, §10.1): the one conversation about the whole thing, begun on its
+ * Home and come back to from there. A question on the Home is asked with the thing's cover open (its Home in the
+ * files, core refs.ts), so this is the conversation asked there that was last going on; a new one begun there takes
+ * its place. Null before the first question on the Home, or while the folder has no cover. No file of the user's and no
+ * table records which one it is. */
+export function threadOf(world: World, library: Library, goal: string): string | null {
+  const cover = findPage(library, goalPages(world, goal).folder, "bench");
+  return cover ? conversationsAbout(world, "note", cover.id, { hows: ["asked"], limit: 1 })[0]?.id ?? null : null;
+}
+
+/** What a main thread shows of its drafts besides the ones waiting: the ones the user agreed to, oldest first, and the
+ * turns that asked for a change to one, with the user's words. */
+function draftsIn(world: World, thread: string | null): Pick<GoalDetail, "settled" | "revised"> {
+  const drafts = thread ? proposalsOf(world, thread).filter((proposal) => proposal.steps[0]?.op === WRITE_OP) : [];
+  const settled = drafts.flatMap((proposal): GoalSettled[] => {
+    const page = (proposal.steps[0]?.input as { page?: unknown } | undefined)?.page;
+    if (proposal.state !== "executed" || (page !== "picture" && page !== "route")) return [];
+    return [{ id: proposal.id, page, runId: proposal.runId, at: proposal.decidedAt ?? proposal.updatedAt }];
+  });
+  return { settled, revised: drafts.flatMap((proposal) => (proposal.revisedBy ? [proposal.revisedBy] : [])) };
 }
 
 /** The folders that may be goals: the ones directly under `目标/` and `Goals/`. */
@@ -274,6 +317,7 @@ export function goalDetail(world: World, library: Library, id: string): GoalDeta
   if (!goal) throw new GoalError("not_found", "The goal's file is gone");
   const file = readGoal(goal.text);
   const picture = pages.picture ? library.read(pages.picture) : null, route = pages.route ? library.read(pages.route) : null;
+  const thread = threadOf(world, library, id);
   const pictureOutline = readOutline(picture?.text ?? ""), routeOutline = readOutline(route?.text ?? "");
   const done = doneOf(world, id);
   const keys = stagesOf(routeOutline);
@@ -294,6 +338,9 @@ export function goalDetail(world: World, library: Library, id: string): GoalDeta
       more: pictureOutline.parts.filter((part) => !part.items.length && (part.title || part.text)).map((part) => ({ title: part.title, text: part.text })),
     },
     route: { intro: routeOutline.intro, stages },
+    thread,
+    ...draftsIn(world, thread),
+    written: { picture: !!pageWords(picture?.text ?? ""), route: !!pageWords(route?.text ?? "") },
   };
 }
 

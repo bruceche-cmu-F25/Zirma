@@ -58,8 +58,9 @@ export interface TurnVersions { again: boolean; group: Run[]; canSwitch: boolean
 /** One turn. It follows its own reply as it is written (live.ts), so a word arriving redraws this turn and no other;
  * `onGrow` says the reply got longer, for the list to keep its end in view. */
 
-/** `pause`: the time over the turn, when the talk paused before it (notes-agent.md §3.1b). */
-export const Turn = memo(function Turn({ run, receipts, activity, files, highlighted, askedOn, startedBy, latest, unread, held, versions, pause, onGrow }: { run: Run; unread: boolean; receipts: CoreEvent[]; activity: CoreEvent[]; files?: FileInfo[]; highlighted: boolean; askedOn?: string; startedBy?: string; latest: boolean; held: boolean; versions?: TurnVersions; pause?: string; onGrow(): void }) {
+/** `pause`: the time over the turn, when the talk paused before it (notes-agent.md §3.1b). `said`: what the user said,
+ * when the turn's message is more than that (a change asked of a draft carries the draft with it; pages/goal/ThreadDrafts.tsx). */
+export const Turn = memo(function Turn({ run, receipts, activity, files, highlighted, askedOn, startedBy, latest, unread, held, versions, pause, said, onGrow }: { run: Run; unread: boolean; receipts: CoreEvent[]; activity: CoreEvent[]; files?: FileInfo[]; highlighted: boolean; askedOn?: string; startedBy?: string; latest: boolean; held: boolean; versions?: TurnVersions; pause?: string; said?: string; onGrow(): void }) {
   const api = useClient();
   // The stream ends a moment before the finished reply loads. The words stay up for that moment, so the reply does
   // not empty and fill again.
@@ -110,7 +111,7 @@ export const Turn = memo(function Turn({ run, receipts, activity, files, highlig
       {/* An automation's run: nobody said anything; say which automation started it, and when. */}
       {startedBy ? <p className="asked-on auto-from" title={run.goal}>{startedBy}</p>
         : editing !== null ? <MessageEditor initial={editing} busy={busy} onCancel={() => setEditing(null)} onSend={(text) => act(async () => { await api.again(run.id, text); setEditing(null); })} />
-        : <MessageBubble text={run.goal} time={exactTime(run.createdAt)} onEdit={versions?.again ? () => setEditing(run.goal) : undefined} />}
+        : <MessageBubble text={said ?? run.goal} time={exactTime(run.createdAt)} onEdit={versions?.again && said === undefined ? () => setEditing(run.goal) : undefined} />}
       <SentFiles files={files} />
       <SentLinks links={run.context?.links} />
       {editing === null && added.map((event) => <MessageBubble key={event.id} text={String(event.payload.text)} added />)}

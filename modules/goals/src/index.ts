@@ -10,18 +10,19 @@
  * reads what is on it (desk.ts; workbench.md §16.6, D1).
  *
  * The module holds no goal of its own: every goal, its words, its deadline and its steps are the user's. */
-import { defineModule, defineOp, defineQuery, defineTool, PartError, Type, userLocale, type World, type ZirmaModule } from "@zirma/module-kit";
+import { actingTurn, defineModule, defineOp, defineQuery, defineTool, PartError, Type, userLocale, type World, type ZirmaModule } from "@zirma/module-kit";
 import type { NotesPages } from "@zirma/module-notes";
-import { createGoal, ensurePage, goalDetail, GoalError, indexGoals, LibraryError, listGoals, MIGRATIONS, placeGoals, recentPages, removeGoal, restoreGoal, saveTemplate, setStep, shelfLines, updateGoal, type Lang } from "./domain.ts";
+import { createGoal, ensurePage, goalDetail, GoalConflictError, GoalError, indexGoals, LibraryError, listGoals, MIGRATIONS, placeGoals, recentPages, removeGoal, restoreGoal, saveTemplate, setStep, shelfLines, updateGoal, WRITE_OP, type Lang } from "./domain.ts";
 import { atDesk, deskOf, formatDesk, type DeskWeb, type GoalBrowser, type GoalLinks, type WebLike } from "./desk.ts";
 import { attachPart, detachPart, findGoal, formatHands, handsOf, type GoalTodos } from "./hands.ts";
 import { setTemplates, TEMPLATE_NAME_CHARS, templates, TEMPLATES_MAX } from "./templates.ts";
 import { askTidy, tidyDue, tidyInstructions, tidyTools, type TidyDeps } from "./tidy.ts";
+import { draftPage, threadGoal, threadWords, writePage } from "./thread.ts";
 import { GOAL_HUES, GOAL_STATES, siteOf, type GoalsSnapshot } from "./types.ts";
 
 export * from "./types.ts";
 export * from "./format.ts";
-export { createGoal, goalDetail, indexGoals, listGoals, nameFrom, recentPages, RECENT_MAX, removeGoal, restoreGoal, saveTemplate, setStep, shelfLines, starterBench, updateGoal, GoalError } from "./domain.ts";
+export { createGoal, goalDetail, indexGoals, listGoals, nameFrom, recentPages, RECENT_MAX, removeGoal, restoreGoal, saveTemplate, setStep, shelfLines, starterBench, updateGoal, GoalConflictError, GoalError } from "./domain.ts";
 export { sampleTemplates, setTemplates, templateOfBench, templates, withTemplate, TEMPLATE_NAME_CHARS, TEMPLATES_MAX } from "./templates.ts";
 export { attachPart, detachPart, findGoal, handsOf, type GoalTodos, type TodoLike } from "./hands.ts";
 export { atDesk, deskOf, formatDesk, DESK_PAGES, type DeskPiece, type DeskWeb, type GoalBrowser, type GoalDesk, type GoalLinks, type LinkLike, type WebLike } from "./desk.ts";
@@ -50,6 +51,8 @@ const GoalId = Type.String({ minLength: 1, maxLength: 64 });
 
 /** What a device learns when a rule refuses something. */
 function refused(error: unknown): { error: string; code: string } {
+  // A page changed under a write goes on as itself: a device is told it conflicts, a proposal doing it goes stale.
+  if (error instanceof GoalConflictError) throw error;
   if (error instanceof GoalError || error instanceof LibraryError) return { error: error.message, code: error.code };
   if (error instanceof PartError) return { error: error.message, code: "bad_input" };
   throw error;
@@ -140,6 +143,19 @@ export function createGoalsModule(options: GoalsOptions): ZirmaModule {
         input: Type.Object({ id: GoalId, which: Type.Union([Type.Literal("picture"), Type.Literal("route"), Type.Literal("bench")]) }),
         run: (world, input) => {
           try { return ensurePage(world, options.notes, lang(world), input.id, input.which); } catch (error) { return refused(error); }
+        },
+      }),
+      defineOp({
+        // An agreed draft of the big picture or the method, written into its page: the step of a draft Zirma made in
+        // the thing's main thread (thread.ts, docs/design/desk.md §4.1 4), run once the user says yes. `mark` names
+        // that draft; the page's history keeps the change as one entry, so it can be taken back.
+        name: WRITE_OP,
+        input: Type.Object({
+          id: GoalId, page: Type.Union([Type.Literal("picture"), Type.Literal("route")]), text: Type.String({ minLength: 1, maxLength: 60_000 }),
+          base: Type.Union([Type.String({ maxLength: 200 }), Type.Null()]), mark: Type.Optional(Type.String({ maxLength: 64 })),
+        }),
+        run: (world, input) => {
+          try { return writePage(world, options.notes, lang(world), input); } catch (error) { return refused(error); }
         },
       }),
       defineOp({
@@ -239,6 +255,25 @@ export function createGoalsModule(options: GoalsOptions): ZirmaModule {
     ].join(" "),
     tools: [
       defineTool({
+        // In a thing's main thread (docs/design/desk.md §4.1 4): what Zirma and the user settled, drafted for one of
+        // the two pages. It waits in the conversation for the user's yes; nothing is written before.
+        name: "goal_draft", label: "Draft a goal's page", level: "local",
+        description: "In a goal's main thread: propose a draft of its big picture (page \"picture\": what it is, why, what would count as good) or its method (page \"route\": the stages as level-2 headings, each with its steps as a list), as the whole page in Markdown. The draft waits in this conversation until the user agrees, which writes the page, or asks for a change; a newer draft of the same page takes the place of one still waiting. Never write these pages any other way.",
+        parameters: Type.Object({
+          page: Type.Union([Type.Literal("picture"), Type.Literal("route")], { description: "picture: the big picture; route: the method" }),
+          text: Type.String({ description: "The whole page, in Markdown, without its title" }),
+          why: Type.Optional(Type.String({ description: "One short line for the user: what this draft settles or changes" })),
+          goal: Type.Optional(Type.String({ description: "The goal's id or name; this conversation's goal when left out" })),
+        }),
+        describe: (_world, params) => params.page,
+        execute: (world, params) => said(() => {
+          const here = actingTurn(world);
+          const goal = params.goal ? findGoal(world, params.goal) : here ? threadGoal(world, notes(world).library, here.conversationId) : null;
+          if (!goal) return "This is not a goal's main thread; name the goal.";
+          return draftPage(world, notes(world).library, lang(world), { goal, page: params.page, text: params.text, why: params.why });
+        }),
+      }),
+      defineTool({
         name: "goal_list", label: "List goals", level: "read",
         description: "List the user's goals with their ids, which the other goal tools accept, and each goal in the user's own sentence.",
         parameters: Type.Object({}),
@@ -311,6 +346,9 @@ export function createGoalsModule(options: GoalsOptions): ZirmaModule {
         execute: (world, params) => said(() => (detachPart(world, params.part) ? `Took ${params.part} off its goal.` : `${params.part} is on no goal.`)),
       }),
     ],
+    // A thing's main thread (docs/design/desk.md §4.1 2): what Zirma is doing there, with the thing as its files say it
+    // now. Every other conversation gets nothing from here.
+    talkGuidance: (world, conversationId) => threadWords(world, notes(world).library, lang(world), conversationId),
     jobs: {
       // Keeping each goal's desk ready (docs/design/one-place.md §4.1): the home node asks `due` every half minute.
       tidy: {
