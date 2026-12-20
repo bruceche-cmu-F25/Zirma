@@ -447,8 +447,12 @@ export async function executeNextRun(world: World, engine: EnginePort, options: 
 
 /** One drain per home node. Conversations run side by side, up to
  * `concurrency` engines at once; inside one conversation, runs go in order.
- * A run waiting for the user does not hold an engine slot. The queue lives in
- * the world, so a restart loses nothing.
+ * A few runs waiting for the user (`freeWaiting`) take no slot, so a question
+ * left open does not hold up other work. Past that each one does: its engine
+ * is still held mid-turn (with Pi, a worker process), so without a bound
+ * every unanswered question would keep one more alive. New runs then wait in
+ * the queue until an answer comes. The queue lives in the world, so a restart
+ * loses nothing.
  */
 export interface RunDrain {
   kick(): Promise<void>;
@@ -456,12 +460,18 @@ export interface RunDrain {
   steer(runId: string, text: string): Promise<boolean>;
 }
 
-export function createRunDrain(world: World, engine: EnginePort, options: ExecuteOptions & { concurrency?: number }): RunDrain {
+export function createRunDrain(world: World, engine: EnginePort, options: ExecuteOptions & { concurrency?: number; freeWaiting?: number }): RunDrain {
   const concurrency = options.concurrency ?? 3;
+  const freeWaiting = options.freeWaiting ?? 3;
   const active = new Map<string, Promise<unknown>>();
   const steering = new Map<string, Set<Promise<boolean>>>();
-  const working = () => (world.db.prepare(`SELECT count(*) AS n FROM core_runs WHERE lease_owner = ? AND state IN ('running', 'cancelling')`)
-    .get(options.owner)!.n as number);
+  /** Slots in use: runs at work, and runs waiting for the user past the free ones. */
+  const working = () => {
+    const row = world.db.prepare(`SELECT count(*) FILTER (WHERE state IN ('running', 'cancelling')) AS busy,
+      count(*) FILTER (WHERE state IN ('waiting_input', 'waiting_permission')) AS waiting FROM core_runs WHERE lease_owner = ?`)
+      .get(options.owner)!;
+    return Number(row.busy) + Math.max(0, Number(row.waiting) - freeWaiting);
+  };
 
   const pump = () => {
     if (!world.db.isOpen) return; // the home node is shutting down
@@ -482,8 +492,10 @@ export function createRunDrain(world: World, engine: EnginePort, options: Execut
       active.set(run.id, job);
     }
   };
-  // An answered run is working again and may hold an engine slot; only this
-  // drain's own runs concern it.
+  // A run that stops to ask may free its slot (it is one of the free waits);
+  // an answered run is working again and may hold one. Only this drain's own
+  // runs concern it.
+  runAnswers.on("asked", (runId) => { if (active.has(runId)) setImmediate(pump); });
   runAnswers.on("answer", (runId) => { if (active.has(runId)) setImmediate(pump); });
   return {
     async kick() {

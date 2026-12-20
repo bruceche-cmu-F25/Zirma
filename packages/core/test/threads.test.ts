@@ -165,6 +165,36 @@ test("different conversations run side by side; one conversation runs in order",
   await done;
 });
 
+test("a few runs waiting for the user take no slot; past that they do, so the engines they hold stay bounded", async () => {
+  const w = world();
+  let held = 0, most = 0;
+  const engine: EnginePort = {
+    async submit(request) {
+      held += 1; most = Math.max(most, held);
+      try {
+        const answer = await tool(request, "ask_user").execute({ question: "Which one?", options: ["kite", "ball"] }, new AbortController().signal);
+        return { reply: `Picked ${answer}` };
+      } finally { held -= 1; }
+    },
+  };
+  // Four questions in four conversations, one engine slot, one free wait.
+  const runs = ["a", "b", "c", "d"].map((goal) => submitRun(w, { requestId: goal, goal, profile: "tasks" }).run);
+  const drain = createRunDrain(w, engine, { owner: "home", profiles: profiles(w), concurrency: 1, freeWaiting: 1 });
+  const done = drain.kick();
+  const states = () => runs.map((run) => getRun(w, run.id).run.state);
+  await tick();
+  assert.deepEqual(states(), ["waiting_input", "waiting_input", "queued", "queued"], "the free wait, then the slot; the rest stay queued");
+  assert.equal(held, 2);
+  for (const run of runs) {
+    for (let i = 0; i < 50 && getRun(w, run.id).run.state !== "waiting_input"; i++) await tick();
+    answerRequest(w, run.id, { requestId: getRun(w, run.id).run.request!.id, answer: "kite" });
+    await tick();
+  }
+  await done;
+  assert.deepEqual(states(), ["completed", "completed", "completed", "completed"]);
+  assert.equal(most, 2, "never more engines held than the slot and the free wait");
+});
+
 test("each tool call is a step, with what it was about", async () => {
   const w = world();
   const { run } = submitRun(w, { requestId: "r1", goal: "add a kite", profile: "tasks" });
