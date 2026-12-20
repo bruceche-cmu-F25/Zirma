@@ -14,6 +14,7 @@ import { createNotesModule, indexLibrary, listHistory, tidyStates, type NotesSna
 import { askTidy, isUntitled, onlyAddress, TIDY_PROFILE, tidyStarted, type AskTidy } from "../src/tidy.ts";
 import { guideFor, WRITING_GUIDE } from "../src/guide.ts";
 import { SHOWN_BEFORE } from "../src/guide.ts";
+import { chatOfLine } from "@zirma/protocol";
 
 const PASTED = "周三和林晓对了一下发布\n林晓：文档周五前给\n我：周四把包打好\n结论：下周二发";
 const TIDIED = "## 结论\n\n下周二发。\n\n## 谁说了什么\n\n- 林晓：文档周五前给\n- 我：周四把包打好\n\n## 要做的\n\n- [ ] 周四把包打好\n";
@@ -349,4 +350,12 @@ test("note_add records the address a page was made from", () => {
   assert.equal(file("手冲指南"), "---\nsource: \"https://example.com/pour-over\"\n---\n- 要点一\n");
   add.execute({ title: "一句话", text: "只是一句话", source: "不是网址" }, new AbortController().signal);
   assert.equal(file("一句话"), "只是一句话\n");
+});
+
+test("the writing guide shows a conversation's card in the one form a note draws as a card", () => {
+  for (const guide of Object.values(WRITING_GUIDE.keep)) {
+    const shown = [...guide.matchAll(/`(\[[^`]*\]\(zirma:\/\/chat\/…\))`/g)].map((found) => found[1].replace("…", "c_1"));
+    assert.equal(shown.length, 1, guide);
+    assert.ok(chatOfLine(shown[0]), shown[0]);
+  }
 });

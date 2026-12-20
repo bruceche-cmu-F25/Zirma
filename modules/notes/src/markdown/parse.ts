@@ -75,55 +75,84 @@ function textRuns(value: string, source: string, { marks, href, color }: Around)
 
 type InlineNode = PhrasingContent | WikiLinkNode | HighlightNode;
 
-/** The `</span>` that closes a colour opened at `open`, among the same words; none if another span opens first. */
-function colorEnd(nodes: readonly InlineNode[], open: number, body: string): number {
-  for (let i = open + 1; i < nodes.length; i++) {
-    if (nodes[i].type !== "html") continue;
-    const raw = body.slice(startOf(nodes[i]), endOf(nodes[i]));
-    if (raw === COLOR_CLOSE) return i;
-    if (/^<span\b/i.test(raw)) return -1;
-  }
-  return -1;
+/** A plain `[words](url)` is words with a link on them; a bare address, `<url>` or a link with a title is kept as
+ * written, so it is not rewritten into another form. So is a link to one of Zirma's own things (a conversation,
+ * `[its title](zirma://chat/<id>)`): one piece, drawn as its card, never words to edit. */
+const isWordsLink = (node: InlineNode, raw: string) => node.type === "link" && raw.startsWith("[") && raw.endsWith(")") && !node.title && !/^zirma:/i.test(node.url);
+
+/** The nodes whose words are read as words (and not kept as written), so whose HTML can open or close a colour. */
+function wordsOf(node: InlineNode, body: string): readonly InlineNode[] {
+  if (node.type === "strong" || node.type === "emphasis" || node.type === "delete") return node.children;
+  if (node.type === "highlight") return node.children as PhrasingContent[];
+  if (node.type === "link" && isWordsLink(node, body.slice(startOf(node), endOf(node)))) return node.children;
+  return [];
 }
 
-function inlineOf(nodes: readonly InlineNode[], body: string, around: Around = { marks: [] }): Inline[] {
-  const out: Inline[] = [];
-  const { marks, href } = around;
-  for (let i = 0; i < nodes.length; i++) {
-    const node = nodes[i];
-    const raw = body.slice(startOf(node), endOf(node));
-    switch (node.type) {
-      case "text": out.push(...textRuns(node.value, raw, around)); break;
-      case "strong": out.push(...inlineOf(node.children, body, { ...around, marks: [...marks, "strong"] })); break;
-      case "emphasis": out.push(...inlineOf(node.children, body, { ...around, marks: [...marks, "em"] })); break;
-      case "delete": out.push(...inlineOf(node.children, body, { ...around, marks: [...marks, "strike"] })); break;
-      case "highlight": out.push(...inlineOf(node.children as PhrasingContent[], body, { ...around, marks: [...marks, "highlight"] })); break;
-      case "inlineCode": out.push({ t: "text", text: node.value, marks: [...marks, "code"], ...(href !== undefined ? { href } : {}) }); break;
-      case "link":
-        // A plain `[words](url)` is words with a link on them; a bare address, `<url>` or a link with a title is
-        // kept as written, so it is not rewritten into another form. So is a link to one of Zirma's own things (a
-        // conversation, `[its title](zirma://chat/<id>)`): one piece, drawn as its card, never words to edit.
-        if (href === undefined && raw.startsWith("[") && raw.endsWith(")") && !node.title && !/^zirma:/i.test(node.url)) out.push(...inlineOf(node.children, body, { ...around, href: node.url }));
-        else out.push({ t: "atom", raw });
-        break;
-      case "wikiLink": {
-        const { target, alias } = splitWikiLink(node.value);
-        out.push({ t: "wiki", target, ...(alias !== undefined ? { alias } : {}), ...(node.embed ? { embed: true } : {}), raw });
-        break;
-      }
-      case "html": {
-        // A colour is two pieces of HTML with the words between them; any other HTML is kept as written.
-        const name = COLOR_OPEN.exec(raw)?.[1];
-        const end = name && isTextColor(name) && !around.color ? colorEnd(nodes, i, body) : -1;
-        if (end === -1) { out.push({ t: "atom", raw }); break; }
-        out.push(...inlineOf(nodes.slice(i + 1, end), body, { ...around, color: name as TextColor }));
-        i = end;
-        break;
-      }
-      default: out.push({ t: "atom", raw }); break;
+/** Which HTML pieces of a block's words open a colour (with its name) and which close one (null). An opener pairs with
+ * the first `</span>` after it in the order the words are read, at whatever depth, unless another `<span` comes first:
+ * so a colour that crosses a mark (`<span style="color:red">a **b</span> c**`) is the same colour once the words are
+ * written again with the marks inside it, and reads back the same. Any other HTML is kept as written. */
+function colorPairs(nodes: readonly InlineNode[], body: string): Map<InlineNode, TextColor | null> {
+  const html: Array<{ node: InlineNode; raw: string }> = [];
+  const collect = (list: readonly InlineNode[]) => {
+    for (const node of list) {
+      if (node.type === "html") html.push({ node, raw: body.slice(startOf(node), endOf(node)) });
+      else collect(wordsOf(node, body));
+    }
+  };
+  collect(nodes);
+  const pairs = new Map<InlineNode, TextColor | null>();
+  for (let i = 0; i < html.length; i++) {
+    const name = COLOR_OPEN.exec(html[i].raw)?.[1];
+    if (!name || !isTextColor(name)) continue;
+    for (let j = i + 1; j < html.length; j++) {
+      if (/^<span\b/i.test(html[j].raw)) break;
+      if (html[j].raw !== COLOR_CLOSE) continue;
+      pairs.set(html[i].node, name);
+      pairs.set(html[j].node, null);
+      i = j;
+      break;
     }
   }
-  return normalizeInline(out);
+  return pairs;
+}
+
+/** A block's words as runs. The colour is carried along in the order the words are read (`colorPairs`), not by
+ * nesting, so it can open inside a mark and close outside it. */
+function inlineOf(nodes: readonly InlineNode[], body: string): Inline[] {
+  const pairs = colorPairs(nodes, body);
+  let color: TextColor | undefined;
+  const read = (list: readonly InlineNode[], around: Around): Inline[] => {
+    const out: Inline[] = [];
+    const { marks, href } = around;
+    for (const node of list) {
+      const raw = body.slice(startOf(node), endOf(node));
+      switch (node.type) {
+        case "text": out.push(...textRuns(node.value, raw, { ...around, ...(color ? { color } : {}) })); break;
+        case "strong": out.push(...read(node.children, { ...around, marks: [...marks, "strong"] })); break;
+        case "emphasis": out.push(...read(node.children, { ...around, marks: [...marks, "em"] })); break;
+        case "delete": out.push(...read(node.children, { ...around, marks: [...marks, "strike"] })); break;
+        case "highlight": out.push(...read(node.children as PhrasingContent[], { ...around, marks: [...marks, "highlight"] })); break;
+        case "inlineCode": out.push({ t: "text", text: node.value, marks: [...marks, "code"], ...(href !== undefined ? { href } : {}) }); break;
+        case "link":
+          if (href === undefined && isWordsLink(node, raw)) out.push(...read(node.children, { ...around, href: node.url }));
+          else out.push({ t: "atom", raw });
+          break;
+        case "wikiLink": {
+          const { target, alias } = splitWikiLink(node.value);
+          out.push({ t: "wiki", target, ...(alias !== undefined ? { alias } : {}), ...(node.embed ? { embed: true } : {}), raw });
+          break;
+        }
+        case "html":
+          if (pairs.has(node)) color = pairs.get(node) ?? undefined;
+          else out.push({ t: "atom", raw });
+          break;
+        default: out.push({ t: "atom", raw }); break;
+      }
+    }
+    return out;
+  };
+  return normalizeInline(read(nodes, { marks: [] }));
 }
 
 function lineIndent(body: string, at: number): string {

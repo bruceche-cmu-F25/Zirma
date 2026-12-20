@@ -32,10 +32,16 @@ export function applyNotesPatch(before: NotesSnapshot, changes: NotesSnapshotPat
   return { ...changes.snapshot, pages };
 }
 
-/** Every field, not a list of them: a field added to `NotePage` later is compared without anyone remembering to.
- * A field that is not a plain value (an array, an object) never counts as the same, so the page is sent again. */
+/** Every field, not a list of them: a field added to `NotePage` later is compared without anyone remembering to. A
+ * list of plain values (a page's `materials`) is the same when its items are; any other field that is not a plain
+ * value (an object) never counts as the same, so the page is sent again. */
 function samePage(a: NotePage, b: NotePage): boolean {
   const x = a as unknown as Record<string, unknown>, y = b as unknown as Record<string, unknown>;
   const keys = Object.keys(x);
-  return keys.length === Object.keys(y).length && keys.every((key) => Object.hasOwn(y, key) && x[key] === y[key]);
+  return keys.length === Object.keys(y).length && keys.every((key) => Object.hasOwn(y, key) && sameValue(x[key], y[key]));
+}
+
+function sameValue(x: unknown, y: unknown): boolean {
+  if (x === y) return true;
+  return Array.isArray(x) && Array.isArray(y) && x.length === y.length && x.every((item, i) => item === y[i] && (item === null || typeof item !== "object"));
 }

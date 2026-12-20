@@ -263,24 +263,34 @@ export function resolveTarget(target: string, pages: ReadonlyMap<string, string[
   return here.length === 1 ? here[0] : null;
 }
 
-function resolveLinks(world: World, pages?: readonly string[]): void {
-  const rows = world.db.prepare("SELECT id, title FROM note_pages").all();
+/** Which page a link's target names from the page `from` (`resolveTarget`), among the pages the index holds now: the
+ * page's id as it is written, or null. */
+export type PageResolver = (target: string, from?: string | null) => string | null;
+
+export function pageResolver(world: World): PageResolver {
   const byLower = new Map<string, string>();
   const byName = new Map<string, string[]>();
-  for (const row of rows) {
+  for (const row of world.db.prepare("SELECT id, title FROM note_pages").all()) {
     const id = row.id as string;
     byLower.set(id.toLowerCase(), id);
     const key = (row.title as string).toLowerCase();
     byName.set(key, [...(byName.get(key) ?? []), id.toLowerCase()]);
   }
   const ids = new Set(byLower.keys());
+  return (target, from) => {
+    const found = resolveTarget(target, byName, ids, from);
+    return found ? byLower.get(found) ?? null : null;
+  };
+}
+
+function resolveLinks(world: World, pages?: readonly string[]): void {
+  const resolve = pageResolver(world);
   const update = world.db.prepare("UPDATE note_links SET resolved = ? WHERE rowid = ?");
   const links = pages
     ? pages.flatMap((id) => world.db.prepare("SELECT rowid, page, target, resolved FROM note_links WHERE page = ?").all(id))
     : world.db.prepare("SELECT rowid, page, target, resolved FROM note_links").all();
   for (const link of links) {
-    const found = resolveTarget(link.target as string, byName, ids, link.page as string);
-    const id = found ? byLower.get(found) ?? null : null;
+    const id = resolve(link.target as string, link.page as string);
     if (id !== link.resolved) update.run(id, link.rowid as number);
   }
 }
@@ -880,13 +890,15 @@ export function flipHistory(world: World, library: Library, entryId: string, red
         if (!read) return { ok: false, reason: "gone" };
         const next = redo ? swapBack(read.text, after, before) : swapBack(read.text, before, after);
         if (next === null) return { ok: false, reason: "changed" };
-        const saved = library.save(page, read.fp, next);
-        if (!saved.ok) return { ok: false, reason: "changed" };
-        world.tx(() => {
+        // The file is written with the rest of it, or not at all (file-changes.ts): another app's write in the same
+        // moment is put back and the change is said not to fit, instead of going in unrecorded.
+        const written = world.tx(() => {
+          const fp = saveInTransaction(world, library, page, read, next);
+          if (fp === null) return null;
           indexOne(world, library, page);
           if (redo) markAgain(world, row);
           if (inZirma(page)) {
-            noteKept(world, page, next, saved.fp);
+            noteKept(world, page, next, fp);
             const store = { ...extra } as Record<string, unknown>;
             // A line the user removed and then put back is no longer one they said no to; removed again, it is.
             if (typeof store.words === "string") {
@@ -900,9 +912,10 @@ export function flipHistory(world: World, library: Library, entryId: string, red
             }
             world.db.prepare("UPDATE note_history SET extra = ? WHERE id = ?").run(JSON.stringify(store), entryId);
           }
+          mark();
+          return fp;
         });
-        mark();
-        return { ok: true };
+        return written === null ? { ok: false, reason: "changed" } : { ok: true };
       }
       case "create": {
         if (!redo) {
@@ -1095,13 +1108,13 @@ export function setTaskChecked(world: World, library: Library, libraryId: string
   const at = source.start + box.index;
   const body = parsed.body.slice(0, at) + (checked ? "[x]" : "[ ]") + parsed.body.slice(at + 3);
   const text = (parsed.bom ? "\uFEFF" : "") + body;
-  const saved = library.save(page, read.fp, text);
-  if (!saved.ok) return false;
-  world.tx(() => {
+  // Written with its record, or not at all (file-changes.ts): another app's write in the same moment is put back.
+  return world.tx(() => {
+    if (saveInTransaction(world, library, page, read, text) === null) return false;
     indexOne(world, library, page);
     recordEdit(world, page, read.text, text, "user", checked ? "todo.done" : "todo.reopened");
     recordDomainEvent(world, { kind: "note.saved", subject: `note:${page}`, actor: "user", payload: { page } });
+    return true;
   });
-  return true;
 }
 

@@ -444,10 +444,15 @@ test("colours and a highlight (notes-links-chats.md §3): read from `<span style
   // A colour is part of the block: words coloured differently are a changed block, written again.
   assert.ok(!sameBlock(block, { ...block, content: block.content.map((run) => (run.t === "text" && run.color ? { ...run, color: "blue" as const } : run)) }));
   // Next to CJK punctuation, at a line's start, in a link and in a to-do.
-  for (const one of ["字==。==字", "==开头==的一行", "[<span style=\"color:blue\">蓝的链接</span>](https://example.com)", "- [ ] ==明天== <span style=\"color:purple\">紫</span>"]) {
+  for (const [one, kinds] of [
+    ["字==。==字", ["highlight"]],
+    ["==开头==的一行", ["highlight"]],
+    ["[<span style=\"color:blue\">蓝的链接</span>](https://example.com)", ["color"]],
+    ["- [ ] ==明天== <span style=\"color:purple\">紫</span>", ["highlight", "color"]],
+  ] as const) {
     const read = readBlocks(one);
     assert.equal(blockMarkdown(read[0]), one, one);
-    assert.ok(JSON.stringify(read).includes("highlight") || JSON.stringify(read).includes("color"), one);
+    for (const kind of kinds) assert.ok(JSON.stringify(read).includes(`"${kind}"`), `${one}: ${kind}`);
   }
 });
 
@@ -467,6 +472,8 @@ test("only our own two forms are colours: other HTML, other colour names and `a 
     [{ t: "text", text: "=b=", marks: ["highlight"] }],
     [{ t: "text", text: "===" }],
     [{ t: "text", text: "a", marks: ["strong", "highlight"], color: "green" }, { t: "text", text: "b", marks: ["strong"], color: "green" }, { t: "text", text: "c", color: "green" }],
+    // An escaped backslash right before the closing `==` is not an escaped `=`.
+    [{ t: "text", text: "!\\=", marks: ["highlight"] }, { t: "text", text: "字&" }],
   ] as Inline[][]) {
     const block: Block = { kind: "paragraph", content };
     assert.deepEqual(readBlocks(blockMarkdown(block)), [block], JSON.stringify(content));
@@ -485,6 +492,44 @@ test("a coloured word changed in the editor is saved: the rest of the page is co
   const saved = compose(page, blocks);
   assert.ok(saved.ok);
   assert.equal(saved.text, "# 标题\n\n第一段。\n\n第二段 <span style=\"color:orange\">橙色</span>。==高亮==\n");
+});
+
+test("a mark or a colour on white space alone, where the words beside it lack it, is dropped, and the block still saves", () => {
+  const page = parsePage("一段。\n");
+  for (const content of [
+    [{ t: "text", text: "a" }, { t: "text", text: " ", marks: ["highlight"] }, { t: "text", text: "b" }],
+    [{ t: "text", text: "a" }, { t: "text", text: " ", marks: ["strong"] }, { t: "text", text: "b" }],
+    [{ t: "text", text: "a" }, { t: "text", text: " ", color: "red" }, { t: "text", text: "b" }],
+    [{ t: "text", text: "a", marks: ["highlight"] }, { t: "text", text: "  ", marks: ["highlight"], color: "blue" }],
+  ] as Inline[][]) {
+    const saved = compose(page, [{ kind: "paragraph", content, from: 0 }]);
+    assert.ok(saved.ok, JSON.stringify(content));
+    assert.ok(!/<span|====|\*\*\*\*/.test(saved.text), saved.text);
+  }
+  // Between words that have it, the space keeps it: one highlight over both words.
+  const between: Inline[] = [{ t: "text", text: "a", marks: ["highlight"] }, { t: "text", text: " ", marks: ["highlight", "strong"] }, { t: "text", text: "b", marks: ["highlight"] }];
+  assert.equal(blockMarkdown({ kind: "paragraph", content: between }), "==a b==");
+});
+
+test("a colour that crosses a mark is read as coloured words, so an edit beside it still saves", () => {
+  for (const [text, coloured] of [
+    ["x <span style=\"color:red\">a **b</span> c** y\n", ["a ", "b"]],
+    ["x <span style=\"color:red\">==a</span>== y\n", ["a"]],
+  ] as const) {
+    const page = parsePage(text);
+    const block = page.blocks[0].block;
+    assert.ok(block.kind === "paragraph");
+    assert.deepEqual(block.content.flatMap((run) => (run.t === "text" && run.color === "red" ? [run.text] : [])), coloured, text);
+    assert.ok(!block.content.some((run) => run.t === "atom"), text);
+    const saved = compose(page, [{ ...block, content: [{ t: "text", text: "z " }, ...block.content.slice(1)], from: 0 }]);
+    assert.ok(saved.ok, text);
+  }
+  // A colour with no `</span>` after it, or one closed by none, stays as written.
+  for (const kept of ["<span style=\"color:red\">no end", "no start</span> here"]) {
+    const [block] = readBlocks(kept);
+    assert.ok(block.kind === "paragraph" && block.content.some((run) => run.t === "atom"), kept);
+    assert.equal(blockMarkdown(block), kept);
+  }
 });
 
 test("a link to a conversation (notes-links-chats.md §4) is one piece, kept as written through edits beside it", () => {

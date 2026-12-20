@@ -181,7 +181,9 @@ for (const locale of ["en", "zh"]) {
     await line.locator(".nt-tidy-acts .nt-btn").first().click();
     await sheet.waitFor();
     assert.ok((await sheet.innerText()).includes(words.heading));
-    await page.locator(".nt-sheet .nt-ib").click();
+    // Escape puts it away too, as every card over the page (shell/Pop).
+    await page.keyboard.press("Escape");
+    await sheet.waitFor({ state: "detached" });
     await line.locator(".nt-pri").click();
     await until(async () => (await title.inputValue()) === words.name, "the held result was put in");
     assert.ok(file(words.name).endsWith(words.tidied));

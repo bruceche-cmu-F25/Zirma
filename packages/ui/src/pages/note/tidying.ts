@@ -119,8 +119,8 @@ export function useTidying({ at, tidyAll, close, onRenamed }: {
   tidyAll: readonly TidyState[];
   /** Puts away a tidying's line on the home node. */
   close(id: string): void;
-  /** The open page was given another name by its tidying: the window goes with it. */
-  onRenamed(page: string): void;
+  /** The open page `from` was given another name by its tidying: the window goes with it. */
+  onRenamed(from: string, to: string): void;
 }): Tidying {
   const tidy = at ? tidyAll.findLast((one) => one.page === at) ?? null : null;
   const [followed, setFollowed] = useState<Followed | null>(null);
@@ -141,7 +141,9 @@ export function useTidying({ at, tidyAll, close, onRenamed }: {
 
   const goWith = useEffectEvent(onRenamed);
   const renamedTo = renamed?.page;
-  useEffect(() => { if (renamedTo) goWith(renamedTo); }, [renamedTo]);
+  // Renamed is only ever the open page (`renamedBy`), so `at` is the name it had.
+  const renamedFrom = renamed ? at : null;
+  useEffect(() => { if (renamedFrom && renamedTo) goWith(renamedFrom, renamedTo); }, [renamedFrom, renamedTo]);
 
   // Leaving a page, the line a finished tidying left there goes with it, and so do this window's own lines about it.
   // `ended` is the last commit's: a cleanup runs before the effects of the commit that made it run.

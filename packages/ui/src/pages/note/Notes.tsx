@@ -19,6 +19,7 @@ import { useNotesAddresses } from "./addresses.ts";
 import { askedOfNotes, useMadeFromNotes, useTidying, useWrittenFromNotes } from "./tidying.ts";
 import { t } from "../../i18n/index.ts";
 import { Icon } from "../../shell/icons.tsx";
+import { Pop } from "../../shell/Pop.tsx";
 import { NoteEditor, type EditorHandle, type SaveState } from "./NoteEditor.tsx";
 import { PageGlyph } from "./pageIcons.tsx";
 import { CheatSheet } from "./CheatSheet.tsx";
@@ -225,7 +226,7 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
   // Tidying (docs/design/notes-zirma.md 2.2): the one being done or just done on the open page, and one that was on
   // this page a moment ago and now names another: the page was given its name, and the window follows it there.
   const tidyAll = useMemo(() => snapshot?.tidy ?? [], [snapshot]);
-  const tidying = useTidying({ at, tidyAll, close: act((id: string) => op("note.tidy_close", { id })), onRenamed: (to) => openNew(to) });
+  const tidying = useTidying({ at, tidyAll, close: act((id: string) => op("note.tidy_close", { id })), onRenamed: (from, to) => openMoved(from, to) });
   const { tidy, renamed, starting, setStarting, offers, offer, madeFor, setMadeFor } = tidying;
   const recentPages = useMemo(() => at ? [] : inLists.filter((page) => page.file).sort(byTime), [at, inLists]);
   const gone = !!(at && detail && detail.fp !== null && snapshot && !pages.some((page) => page.id === at) && !isKnown(at) && !renamed);
@@ -454,6 +455,12 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
     known.current.set(id, Date.now());
     go("note.list", id);
   };
+  /** Opens the page `from` became (moved or renamed, by this window, a yes to a proposal or a tidying): what follows a
+   * page follows it first (`followed`). */
+  const openMoved = (from: string, to: string) => {
+    followed(from, to);
+    openNew(to);
+  };
 
   const openPage = async (id: string | null, words?: string | { heading: string }) => {
     await editor.current?.flush();
@@ -670,7 +677,7 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
     // Taken back, the page is what was pasted again, and can be tidied again.
     const was = tidying.pasted(detail.id);
     if (name === "note.tidy_undo" && was) offer(answer.id, was);
-    if (answer.id !== detail.id) openNew(answer.id);
+    if (answer.id !== detail.id) openMoved(detail.id, answer.id);
     else await quietly(reload(detail.id), "refresh");
     history.refresh();
   });
@@ -699,8 +706,7 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
     // A file name cannot hold some characters: say so when the title had any, instead of changing it quietly.
     const became = moved.id.split("/").pop()!;
     if (became !== next) { setTitle(became); tell.say({ text: t("notes.titleCleaned", { title: became }) }); }
-    followed(detail.id, moved.id);
-    openNew(moved.id);
+    openMoved(detail.id, moved.id);
   });
 
   const setIcon = act(async (icon: string | null) => {
@@ -737,8 +743,7 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
     if (answer.ok === false) tell.say({ text: t(undoWhy(answer.reason)) });
     if (entry.kind === "rename" && answer.ok) {
       const to = (entry.undone ? entry.extra.to : entry.extra.from) ?? detail.id;
-      followed(detail.id, to);
-      openNew(to);
+      openMoved(detail.id, to);
       return;
     }
     if (entry.kind === "create" && answer.ok && !entry.undone) { go("note.list"); return; }
@@ -755,8 +760,7 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
     if (!moved.id) { (moved.code === "exists" ? tell.say({ text: t("notes.renameExists") }) : tell.failed(refusal(moved))); return; }
     tell.say({ text: parent ? t("notes.moved", { to: parent.split("/").pop()! }) : t("notes.movedTop") });
     if (parent) setOpen((was) => new Set(was).add(parent));
-    followed(detail.id, moved.id);
-    openNew(moved.id);
+    openMoved(detail.id, moved.id);
   });
 
   /** 「放进这件事」 (workbench.md §3): the page, with the pages under it, goes into a long-term thing's folder, and the
@@ -779,8 +783,7 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
         go("note.list", from);
       }),
     });
-    followed(from, now);
-    openNew(now);
+    openMoved(from, now);
   });
 
   const showMarkdown = act(async () => {
@@ -871,7 +874,7 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
           // A move said yes to: the page is now under the other one, by its own name there; the window goes with it.
           if (suggestion.kind === "move" && detail) {
             const name = detail.id.split("/").pop()!;
-            openNew(suggestion.under ? `${suggestion.under}/${name}` : name);
+            openMoved(detail.id, suggestion.under ? `${suggestion.under}/${name}` : name);
             return;
           }
         }
@@ -886,8 +889,8 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
     if (answer.ok === false) tell.say({ text: t("notes.sug.stale") });
     else if (accept) tell.say({ text: t("notes.sug.done"), ...(answer.entry ? { undo: act(async () => { await op("note.undo", { entry: answer.entry }); if (detail) await quietly(reload(answer.id ?? detail.id), "refresh"); }) } : {}) });
     if (answer.ok && accept && suggestion.kind === "move" && answer.id && answer.id !== detail?.id) {
-      if (detail) followed(detail.id, answer.id);
-      openNew(answer.id);
+      if (detail) openMoved(detail.id, answer.id);
+      else openNew(answer.id);
       return;
     }
     if (detail) await quietly(reload(detail.id), "refresh");
@@ -1250,12 +1253,12 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
       {found && foundAside?.id !== found.id && <OfferCard key={found.id} things={found.things} steps={found.steps} titleOf={offerTitle}
         onPut={(drop) => void putOffer(found.id, drop)} onNone={() => void noOffer(found.id)} onClose={() => setFoundAside({ id: found.id, decided: false })} />}
       {sheet && (
-        <div className="nt-sheet-back" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setSheet(null); }}>
+        <Pop onClose={() => setSheet(null)}>
           <div className="nt-sheet" role="dialog" aria-label={sheet.path}>
             <div className="nt-history-head"><code>{sheet.path}</code><button type="button" className="nt-ib" onClick={() => setSheet(null)} aria-label={t("common.close")}><Icon name="close" /></button></div>
             <pre>{sheet.text}</pre>
           </div>
-        </div>
+        </Pop>
       )}
     </section>
   );

@@ -7,10 +7,10 @@ import type { Library } from "./library.ts";
 type Transaction = Pick<World, "inTx" | "onRollback">;
 type Writer = Pick<Library, "save">;
 
-/** Saves a page if the file is still the version `base`, and never over another app's write: one made before is left
- * (null), and one made in the very instant of the swap, which `library.save` sets aside and reports, is put back in
- * place of ours (null too). The fingerprint of what was written, else. */
-function saveOrLeave(library: Writer, page: string, base: string, text: string, hooks?: { beforeSwap?: () => void }): string | null {
+/** Saves a page if the file is still the version `base` (null: no file yet), and never over another app's write: one
+ * made before is left (null), and one made in the very instant of the swap, which `library.save` sets aside and
+ * reports, is put back in place of ours (null too). The fingerprint of what was written, else. */
+export function saveOrLeave(library: Writer, page: string, base: string | null, text: string, hooks?: { beforeSwap?: () => void }): string | null {
   const saved = library.save(page, base, text, hooks);
   if (saved.ok) return saved.fp;
   if (saved.written && saved.current) library.save(page, saved.written, saved.current.text);

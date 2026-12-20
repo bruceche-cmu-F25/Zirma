@@ -17,16 +17,17 @@
  */
 import { createHash } from "node:crypto";
 import { acceptedSteps, actingTurn, checkedAgainst, conversationWords, newId, proposeChange, refusedSteps, Type, withdrawProposals, type ProposalStep, type Static, type World } from "@zirma/module-kit";
-import { chatAddress, chatLine, chatOfLine } from "@zirma/protocol";
+import { chatAddress, chatLine, chatOf, chatOfLine } from "@zirma/protocol";
+import { pageResolver, type PageResolver } from "./domain.ts";
 import { inZirma, type Library } from "./library.ts";
-import { blockPrint, readBlocks } from "./markdown/index.ts";
+import { blockPrint, linkPage, parsePage, readBlocks } from "./markdown/index.ts";
+import { refKey, refsOf } from "./refs.ts";
 import { writeChecked, withWords, type PutAnswer } from "./put.ts";
 
 /** The most things one offer lays out (a proposal has at most 20 steps). */
 export const OFFER_MAX = 12;
 /** How long an offer waits on its page: it was asked for now, so a day. */
 const OFFER_TTL_MS = 24 * 60 * 60 * 1000;
-const CHAT = /^zirma:\/\/chat\/([A-Za-z0-9_-]{1,64})$/i;
 const WEB = /^https?:\/\/\S+$/i;
 
 export type OfferKind = "link" | "chat" | "note";
@@ -88,17 +89,19 @@ export function offerToPage(world: World, library: Library, input: { page: strin
 
   // What the page already names, and what the user turned down here before: neither is laid out again.
   const key = offerKey(input.page);
-  const here = new Set(read.text.split(/\r?\n/).flatMap((line) => namesIn(line)));
+  const resolve = pageResolver(world);
+  const here = namesOn(read.text, resolve, input.page);
   const refused = new Set(refusedSteps(world, key).flatMap((step) => {
     const text = (step.input as { text?: unknown } | null)?.text;
-    return typeof text === "string" ? [addressOfLine(text)].filter((one): one is string => !!one).map(norm) : [];
+    const name = typeof text === "string" ? addressOfLine(text) : null;
+    return name ? [keyOf(name, resolve, input.page)] : [];
   }));
 
   const laid: Array<{ kind: OfferKind; title: string; line: string; why: string; name: string }> = [];
   for (const item of input.items) {
     const thing = thingOf(world, library, item);
     if ("left" in thing) { left.push({ address: item.address, reason: thing.left }); continue; }
-    const name = norm(thing.name);
+    const name = keyOf(thing.name, resolve, input.page);
     const reason: Left | null = thing.kind === "note" && thing.page === input.page ? "itself"
       : here.has(name) ? "on_page" : refused.has(name) ? "refused" : laid.some((one) => one.name === name) ? "same"
       : laid.length >= OFFER_MAX ? "too_many" : null;
@@ -148,16 +151,18 @@ export function bringToPage(world: World, library: Library, input: { page: strin
   if (inZirma(input.page)) return { ok: false, reason: "zirma" };
   const read = library.read(input.page);
   if (!read) return { ok: false, reason: "not_found" };
-  const here = new Set(read.text.split(/\r?\n/).flatMap((line) => namesIn(line)));
+  const resolve = pageResolver(world);
+  const here = namesOn(read.text, resolve, input.page);
   let after = read.text;
   const marks: string[] = [];
   for (const line of input.lines) {
-    const name = addressOfLine(line.text);
-    if (name && here.has(norm(name))) continue;
+    const address = addressOfLine(line.text);
+    const name = address ? keyOf(address, resolve, input.page) : null;
+    if (name && here.has(name)) continue;
     const next = withWords(after, line.text, line.after);
     if (next === null) return { ok: false, reason: "empty" };
     after = next;
-    if (name) here.add(norm(name));
+    if (name) here.add(name);
     marks.push(line.mark);
   }
   return writeChecked(world, library, { page: input.page, read, after, how: "append", extra: { proposals: marks }, from: input.lines[0]?.from }, hooks);
@@ -166,15 +171,15 @@ export function bringToPage(world: World, library: Library, input: { page: strin
 /** One thing as it goes in, or why it cannot. */
 function thingOf(world: World, library: Library, item: OfferItem): { kind: OfferKind; title: string; line: string; name: string; page?: string } | { left: Left } {
   const address = item.address.trim();
-  const chat = CHAT.exec(address);
+  const chat = chatOf(address);
   if (chat) {
-    const said = conversationWords(world, chat[1], 1);
+    const said = conversationWords(world, chat, 1);
     if (!said) return { left: "no_chat" };
     // The line is written the one way every reader of it reads it back (protocol `chatLine`, `chatOfLine`): the
     // card that lays it out shows exactly the steps there are, whatever the title holds.
     const title = (said.title || item.title || "").replace(/\s+/g, " ").trim().slice(0, 120);
-    const at = chatAddress(chat[1]);
-    return { kind: "chat", title: title || at, line: chatLine(chat[1], title), name: at };
+    const at = chatAddress(chat);
+    return { kind: "chat", title: title || at, line: chatLine(chat, title), name: at };
   }
   if (WEB.test(address)) return { kind: "link", title: (item.title ?? "").trim().slice(0, 200) || address, line: address, name: address };
   if (/^[a-z][a-z0-9+.-]*:/i.test(address)) return { left: "unknown" };
@@ -184,17 +189,20 @@ function thingOf(world: World, library: Library, item: OfferItem): { kind: Offer
   return { kind: "note", title: page.split("/").pop()!, line: `[[${page}]]`, name: `[[${page}]]`, page };
 }
 
-/** The things a line of a page already names: its web addresses, conversations and `[[pages]]`. */
-function namesIn(line: string): string[] {
-  const out: string[] = [];
-  // A link at the end of a sentence does not take its full stop with it.
-  for (const match of line.matchAll(/https?:\/\/[^\s)>\]]+/gi)) out.push(norm(match[0].replace(/[.,;:!?'"，。；：！？]+$/, "")));
-  for (const match of line.matchAll(/zirma:\/\/chat\/([A-Za-z0-9_-]{1,64})/gi)) out.push(norm(`zirma://chat/${match[1]}`));
-  for (const match of line.matchAll(/\[\[([^\]|#]+)/g)) out.push(norm(`[[${match[1].trim()}]]`));
-  return out;
+/** One key for one thing however it is written: an address by refs.ts `refKey` (the key 「用在」 counts its uses by:
+ * a web address's path keeps its case, its host and a trailing `/` do not matter), a page by the page its `[[link]]`
+ * names from this page (`resolveTarget`), so `[[Kyoto]]` and `[[Travel/Kyoto]]` are one page. */
+function keyOf(name: string, resolve: PageResolver, from: string): string {
+  const page = /^\[\[([^\]]+)\]\]$/.exec(name);
+  if (!page) return refKey(name) ?? name;
+  return `[[${(resolve(page[1], from) ?? linkPage(page[1])).toLowerCase()}]]`;
 }
 
-/** The same thing written two ways is one: case, and a web address's trailing slash, do not matter. */
-function norm(name: string): string {
-  return name.toLowerCase().replace(/\/+$/, "");
+/** The things a page already names, as `keyOf` keys: the addresses its pieces use, read as refs.ts reads them (a bare
+ * address, a link on words, a conversation's card), and the pages it links to. */
+function namesOn(text: string, resolve: PageResolver, from: string): Set<string> {
+  const runs = parsePage(text).blocks.flatMap(({ block }) => ("content" in block ? block.content : []));
+  const names = new Set(refsOf(runs));
+  for (const run of runs) if (run.t === "wiki") names.add(keyOf(`[[${run.target}]]`, resolve, from));
+  return names;
 }

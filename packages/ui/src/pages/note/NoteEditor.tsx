@@ -475,6 +475,10 @@ export function NoteEditor({ detail, readOnly, mode = "page", arranging = false,
     ...(chats ? { pickChats: () => setPickingChats(true) } : {}),
     ...(onFindRelated ? { findRelated: onFindRelated } : {}),
   };
+  // The editor's keys are set up once per page: they read the menu's choices as drawn now, not as they were then
+  // (saved links, conversations or 「找相关」 can arrive after the page opens).
+  const slashNow = useRef(slashContext);
+  slashNow.current = slashContext;
   /** Saved links put where the cursor was, each on a line of its own: a web page as its card, a video as its cover
    * (docs/design/links-notes.md §2), after the cursor's line, or in its place when that line is empty. */
   const putLinks = (chosen: readonly PickLink[]) => {
@@ -805,7 +809,7 @@ export function NoteEditor({ detail, readOnly, mode = "page", arranging = false,
         // Escape lets an answer under asked words go (when no / menu is open to close first).
         if (event.key === "Escape" && !open.at && latest.current.answer && latest.current.onLetGo) { latest.current.onLetGo(); return true; }
         if (!open.at) return false;
-        const items = menuItems(open.at, slashContext);
+        const items = menuItems(open.at, slashNow.current);
         if (!items.length) return false;
         if (event.key === "ArrowDown" || event.key === "ArrowUp") {
           event.preventDefault();
