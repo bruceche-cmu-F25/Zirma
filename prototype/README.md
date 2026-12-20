@@ -2,9 +2,32 @@
 
 `npm run prototype`，然后打开 http://127.0.0.1:4173/<文件名>。每个文件自己就能开，不依赖别的页面。
 
-这里只分清一件长期的事（一个「目标」文件夹）里面的草图哪些还算数。别的原型各自归它们的设计文档管。旧的不删：设计文档链着它们，记着当时怎么选的。
+## 什么时候删
 
-## 现在照的：[desk.md](../docs/design/desk.md)
+- 一份原型跟着它的设计文档走：文档还是草案，或者批准了还在做，原型就留着。
+- 文档做完、或者被取代的那个 PR，顺手把只为它画的原型删掉。
+- 删掉不会丢，它还在 git 历史里。2026-12-19 删掉的那一批（26 份，比如 `notes.html`、`today.html`、`workspace.html`、`isocline.html`）在标签 `archive/2026-12-19` 里。看其中一份：`git show archive/2026-12-19:prototype/<文件名> > /tmp/<文件名>`，再用浏览器打开。设计文档和代码注释里提到、这里已经没有的原型，都按原名在那个标签里。
+- `tokens.css`、`figure.js`、`favicon*` 是指向 App 的链接，所以原型和 App 用的是同一份。
+
+## 现在有的
+
+| 文件 | 设计文档 |
+| --- | --- |
+| [one-line.html](one-line.html) | [one-line.md](../docs/design/one-line.md) |
+| [notes-links-chats-sketch.html](notes-links-chats-sketch.html) | [notes-links-chats.md](../docs/design/notes-links-chats.md) |
+| [today-tidy-sketch.html](today-tidy-sketch.html)、[today-messages-sketch.html](today-messages-sketch.html)、[plan.html](plan.html)（排一下今天） | [today-and-inbox.md](../docs/design/today-and-inbox.md) |
+| [talk-views-sketch.html](talk-views-sketch.html)（图在 `talk-views/`） | [talk-views.md](../docs/design/talk-views.md) |
+| [notes-agent.html](notes-agent.html)、[notes-margin.html](notes-margin.html) | [notes-agent.md](../docs/design/notes-agent.md) |
+| [align.html](align.html) | [align.md](../docs/design/align.md) |
+| [in-control.html](in-control.html) | [in-control.md](../docs/design/in-control.md) |
+| [calendar-todos.html](calendar-todos.html) | [calendar-todos.md](../docs/design/calendar-todos.md) |
+| [tesseract.html](tesseract.html)、[tesseract-moves.html](tesseract-moves.html)（`index.html` 跳到前一个） | 形象，见 [设计文档总览](../docs/design/README.md) 的「形象」 |
+
+## 目标模式
+
+下面这些是目标模式的草图。2026-12-19 起，目标模式在 `feat/goals` 分支上做（[goals-branch.md](../docs/design/goals-branch.md)）：这些草图只在那里改，主线上的留着、不再改。
+
+### 现在照的：[desk.md](../docs/design/desk.md)
 
 | 文件 | 画的是 |
 | --- | --- |
@@ -15,7 +38,7 @@
 | [home-sketch.html](home-sketch.html)、[home-desk-sketch.html](home-desk-sketch.html) | v0.4 之前的主页和桌面，被上面几份收窄 |
 | [open-from-home-sketch.html](open-from-home-sketch.html) | 从主页打开东西时桌面怎么变；还没写进文档 |
 
-## 已被取代，留着备查
+### 已被取代，留着备查
 
 | 文件 | 原来属于 | 被谁取代 |
 | --- | --- | --- |

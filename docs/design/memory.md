@@ -1,6 +1,6 @@
 # 记忆：Zirma 怎么越用越懂你
 
-> 状态：v0.2（2026-11-28），**Bruce 批准了（「批准，做 M1」）**。第 9 节的九条都按建议定了。M1（回忆）做完了（PR #75）；M2 的[原型](../../prototype/memory.html)看过了，里面的三件事也按建议定了（第 8 节）；**M2 做了**（4.3 的「做出来的样子」），还没在真的 App 里用过。
+> 状态：v0.2（2026-11-28），**Bruce 批准了（「批准，做 M1」）**。第 9 节的九条都按建议定了。M1（回忆）做完了（PR #75）；M2 的[原型](https://github.com/bruceche-cmu-F25/Zirma/blob/archive/2026-12-19/prototype/memory.html)看过了，里面的三件事也按建议定了（第 8 节）；**M2 做了**（4.3 的「做出来的样子」），还没在真的 App 里用过。
 > 起因：2026-11-28 Bruce 问"我们的 agent 有记忆系统吗，怎么做到越用越懂我"，然后看了 Hermes、Claude、Codex 的做法。
 > 依据：
 > - `docs/ARCHITECTURE.md`：§1「你说了算」、5.1 的记忆、§12 第 7 条（记忆里的敏感信息、纠正、删除、保留期限，待讨论）；
@@ -327,7 +327,7 @@
 
 ## 8. 原型里看过的
 
-[`prototype/memory.html`](../../prototype/memory.html)（2026-11-28 做了，**Bruce 看过了**），只有三处界面：
+[`prototype/memory.html`](https://github.com/bruceche-cmu-F25/Zirma/blob/archive/2026-12-19/prototype/memory.html)（2026-11-28 做了，**Bruce 看过了**），只有三处界面：
 
 1. 对话里回执中的「记下了：……　撤回」，一条和三条时各什么样；邮件里看到的事；忘掉。
 2. 通知里一条偏好的提议：标题、依据、接受、改一下、不用了。
