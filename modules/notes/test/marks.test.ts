@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { conversationsAbout, CORE_MIGRATIONS, openWorld, submitRun, updateConversation, withCoreContext, type World } from "@zirma/core";
 import { runTools, type ModuleServices } from "@zirma/module-kit";
 import { pagePrints } from "../src/marks.ts";
+import { pageWrites } from "../src/writes.ts";
 import { blockPrint, readBlocks } from "../src/markdown/index.ts";
 import { createNotesModule, indexOne, listHistory, recordEdit, savePage } from "../src/index.ts";
 import { flipHistory, movePage, pageDetail } from "../src/domain.ts";
@@ -35,8 +36,11 @@ async function setup(t: TestContext) {
   /** Zirma's write to a page, as tidying makes one: the file, then the history entry, in the turn `run`. */
   const zirmaEdits = (run: string, id: string, text: string) => as(run, () => {
     const read = library.read(id)!;
-    library.save(id, read.fp, text);
-    return world.tx(() => { indexOne(world, library, id); return recordEdit(world, id, read.text, text, "alfred", "Tidied")!; });
+    return world.tx(() => {
+      pageWrites(world, library).save(id, read.fp, text);
+      indexOne(world, library, id);
+      return recordEdit(world, id, read.text, text, "alfred", "Tidied")!;
+    });
   });
   /** The user's own save of the page. */
   const userSaves = (id: string, text: string) => {

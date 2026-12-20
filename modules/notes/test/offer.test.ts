@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { acceptProposal, CORE_MIGRATIONS, declineProposal, getProposal, listOpenProposals, openProposal, openWorld, submitRun, withCoreContext, type ProposalStep, type World } from "@zirma/core";
 import { applyStep, runTools, type ModuleServices } from "@zirma/module-kit";
 import { chatOfLine } from "@zirma/protocol";
-import { createNotesModule } from "../src/index.ts";
+import { createNotesModule, Library } from "../src/index.ts";
 import { appliedEntries, flipHistory, pageDetail } from "../src/domain.ts";
 import { addressOfLine, bringStep, offerKey, type BringInput } from "../src/offer.ts";
 import { blockPrint, readBlocks } from "../src/markdown/index.ts";
@@ -122,7 +122,7 @@ test("a thing the page came to name while the offer waited is left out of the wr
   const offer = await offered();
   // Before the yes, another writer puts B on the page, where it would have gone.
   const meanwhile = withLines(B);
-  assert.ok(library.save("Indexes", library.read("Indexes")!.fp, meanwhile).ok);
+  writeFileSync(library.file("Indexes"), meanwhile);
   const done = accept(offer.id);
   assert.equal(done.state, "executed");
   assert.equal(done.outcome?.error, undefined);
@@ -137,7 +137,7 @@ test("when every thing is already on the page, the yes writes nothing and is car
   const { world, library, accept, text, history, marksOf, offered } = await setup(t);
   const offer = await offered();
   const meanwhile = `${PAGE}\nSee ${A} and ${B}.\n`;
-  assert.ok(library.save("Indexes", library.read("Indexes")!.fp, meanwhile).ok);
+  writeFileSync(library.file("Indexes"), meanwhile);
   const done = accept(offer.id);
   assert.equal(done.state, "executed");
   assert.deepEqual(done.outcome?.receipts, [], "nothing was written, and the receipts say so");
@@ -166,10 +166,14 @@ test("another app writes the page in the instant of the save: its version stays,
   const { world, library, root, accept, text, history, offered } = await setup(t);
   const offer = await offered();
   const theirs = `${PAGE}\nTyped in another app.\n`;
-  const done = withCoreContext({ actor: "user" }, () => acceptProposal(world, offer.id, (step) => {
-    const answer = bringStep(world, library, step.input as BringInput, { beforeSwap: () => writeFileSync(join(root, "Indexes.md"), theirs) });
-    if (!answer.ok) throw new Error(`Not brought: ${answer.reason}`);
-  }));
+  Library.prototype.beforeSwap = () => writeFileSync(join(root, "Indexes.md"), theirs);
+  let done: ReturnType<typeof acceptProposal>;
+  try {
+    done = withCoreContext({ actor: "user" }, () => acceptProposal(world, offer.id, (step) => {
+      const answer = bringStep(world, library, step.input as BringInput);
+      if (!answer.ok) throw new Error(`Not brought: ${answer.reason}`);
+    }));
+  } finally { delete Library.prototype.beforeSwap; }
   assert.equal(done.state, "failed");
   assert.equal(done.outcome?.error, "Not brought: changed");
   assert.equal(text("Indexes"), theirs, "the other app's words are on the page, none of the offer's");
@@ -229,7 +233,7 @@ test("a file changed again before a failed write could be taken out is never wri
   assert.throws(() => world.tx(() => {
     accept(offer.id);
     // Another app saves the page, with the lines just brought in it, before the transaction fails.
-    assert.ok(library.save("Indexes", library.read("Indexes")!.fp, newer).ok);
+    writeFileSync(library.file("Indexes"), newer);
     throw new Error("failed after the other app's save");
   }), /other app/);
   assert.equal(text("Indexes"), newer, "left as the other app saved it");

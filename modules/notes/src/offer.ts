@@ -131,14 +131,14 @@ export function offerToPage(world: World, library: Library, input: { page: strin
 /** One `note.bring` step, carried out. The lines one yes brings to a page go in together, so the first of them writes
  * them all (those the user left out are not among them) and the rest have nothing left to do: one save of the file,
  * one entry in its history, or nothing at all. A step that is no part of a yes being carried out (a device's own
- * command) goes in by itself. `hooks` is for tests. */
-export function bringStep(world: World, library: Library, input: BringInput, hooks?: { beforeSwap?: () => void }): PutAnswer {
+ * command) goes in by itself. */
+export function bringStep(world: World, library: Library, input: BringInput): PutAnswer {
   const together = (acceptedSteps(world) ?? [])
     .flatMap((step) => (step.op === "note.bring" ? [checkedAgainst(BRING_INPUT, step.input, "input for note.bring")] : []))
     .filter((one) => one.id === input.id);
   const place = together.findIndex((one) => one.mark === input.mark);
   if (place > 0) return { ok: true, page: input.id, entry: null, added: 0 };
-  return bringToPage(world, library, { page: input.id, lines: place === 0 ? together : [input] }, hooks);
+  return bringToPage(world, library, { page: input.id, lines: place === 0 ? together : [input] });
 }
 
 /** Lines brought to a page as ONE change: the page is read once, each line is put in its place in memory (after the
@@ -147,7 +147,7 @@ export function bringStep(world: World, library: Library, input: BringInput, hoo
  * version read. One entry in the page's history, under the mark of every step it wrote (`appliedEntries`), takes it
  * back. A line whose thing is on the page by now (put there since it was laid out, or by a line before it here) is
  * left out and is no failure: with none left, nothing is written. Anything that does not pass writes nothing. */
-export function bringToPage(world: World, library: Library, input: { page: string; lines: readonly BringInput[] }, hooks?: { beforeSwap?: () => void }): PutAnswer {
+export function bringToPage(world: World, library: Library, input: { page: string; lines: readonly BringInput[] }): PutAnswer {
   if (inZirma(input.page)) return { ok: false, reason: "zirma" };
   const read = library.read(input.page);
   if (!read) return { ok: false, reason: "not_found" };
@@ -165,7 +165,7 @@ export function bringToPage(world: World, library: Library, input: { page: strin
     if (name) here.add(name);
     marks.push(line.mark);
   }
-  return writeChecked(world, library, { page: input.page, read, after, how: "append", extra: { proposals: marks }, from: input.lines[0]?.from }, hooks);
+  return writeChecked(world, library, { page: input.page, read, after, how: "append", extra: { proposals: marks }, from: input.lines[0]?.from });
 }
 
 /** One thing as it goes in, or why it cannot. */
