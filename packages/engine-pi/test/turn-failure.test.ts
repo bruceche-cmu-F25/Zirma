@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { failureName, turnFailure } from "../src/turn-failure.ts";
+import { failureCode, turnFailure } from "../src/turn-failure.ts";
 
 const answer = (text: string) => ({ role: "assistant", stopReason: "stop", content: [{ type: "text", text }] });
 const refused = (errorMessage?: string) => ({ role: "assistant", stopReason: "error", content: [], ...(errorMessage !== undefined ? { errorMessage } : {}) });
@@ -20,16 +20,16 @@ test("a turn that answered, even after a tool call failed along the way, went th
   assert.equal(turnFailure([]), null);
 });
 
-test("a failed turn travels under the name the home node turns into its short code", () => {
-  assert.equal(failureName(new Error("429 Too Many Requests")), "RateLimitedError");
-  assert.equal(failureName(new Error("Rate limit exceeded, retry later")), "RateLimitedError");
-  assert.equal(failureName(new Error("529 Overloaded")), "RateLimitedError");
-  assert.equal(failureName(new Error("You exceeded your current quota")), "RateLimitedError");
+test("a failed turn travels to the home node as the core's code", () => {
+  assert.equal(failureCode(new Error("429 Too Many Requests")), "rate_limited");
+  assert.equal(failureCode(new Error("Rate limit exceeded, retry later")), "rate_limited");
+  assert.equal(failureCode(new Error("529 Overloaded")), "rate_limited");
+  assert.equal(failureCode(new Error("You exceeded your current quota")), "rate_limited");
   // A 429 that waiting will not cure: the account may not write fast.
-  assert.equal(failureName(new Error('429 {"type":"error","error":{"type":"rate_limit_error","message":"Usage credits are required for fast mode."}}')), "FastUnavailableError");
-  assert.equal(failureName(new Error("No API key found for deepseek")), "EngineUnavailableError");
-  assert.equal(failureName(Object.assign(new Error("took too long"), { name: "TimeoutError" })), "TimeoutError");
-  assert.equal(failureName(Object.assign(new Error("aborted"), { name: "AbortError" })), "AbortError");
-  assert.equal(failureName(new Error("500 Internal Server Error")), undefined);
-  assert.equal(failureName("not an error"), undefined);
+  assert.equal(failureCode(new Error('429 {"type":"error","error":{"type":"rate_limit_error","message":"Usage credits are required for fast mode."}}')), "fast_unavailable");
+  assert.equal(failureCode(new Error("No API key found for deepseek")), "engine_unavailable");
+  assert.equal(failureCode(Object.assign(new Error("took too long"), { name: "TimeoutError" })), "timeout");
+  assert.equal(failureCode(Object.assign(new Error("aborted"), { name: "AbortError" })), "timeout");
+  assert.equal(failureCode(new Error("500 Internal Server Error")), undefined);
+  assert.equal(failureCode("not an error"), undefined);
 });

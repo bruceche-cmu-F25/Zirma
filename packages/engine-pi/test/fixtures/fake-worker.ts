@@ -2,6 +2,7 @@
  * The goal decides what it does:
  *   tool <name> <json>   call that tool, then reply with its result
  *   crash                exit mid-run
+ *   fail <code>          end the turn failed, sending <code> as the reason (any word, as a worker of another version might)
  *   hang                 never answer, but stop when aborted
  *   stubborn             never answer, and ignore aborts
  *   who                  reply with the thread, whether history came along, the model, and this pid
@@ -35,7 +36,7 @@ process.on("message", async (message: ToWorker) => {
   }
   if (message.type === "abort") {
     if (process.argv.includes("--stubborn-seen")) return;
-    send({ type: "error", run: message.run, message: "aborted", code: "AbortError" });
+    send({ type: "error", run: message.run, message: "aborted", code: "timeout" });
     return;
   }
   if (message.type === "steer") {
@@ -89,6 +90,8 @@ process.on("message", async (message: ToWorker) => {
     send({ type: "done", run, reply: steers.has(run) ? `you added: ${steers.get(run)}` : "nobody added anything" });
   } else if (goal === "crash") {
     process.exit(3);
+  } else if (goal.startsWith("fail ")) {
+    send({ type: "error", run, message: "the model refused", code: goal.slice(5) as never });
   } else if (goal === "hang") {
     // waits for an abort
   } else if (goal === "stubborn") {

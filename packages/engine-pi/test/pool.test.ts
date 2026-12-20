@@ -52,8 +52,16 @@ test("a tool that fails reports its error to the model instead of crashing the r
 
 test("a crashed worker fails only its run; the next run gets a fresh worker", async () => {
   const pool = engine();
-  await assert.rejects(pool.submit(request("crash"), new AbortController().signal), { name: "EngineCrashedError" });
+  await assert.rejects(pool.submit(request("crash"), new AbortController().signal), { name: "EngineError", code: "engine_crashed" });
   assert.equal((await pool.submit(request("hello"), new AbortController().signal)).reply, "echo: hello");
+});
+
+test("a failure the worker names arrives as the core's EngineError; a code the core does not know is a plain failure", async () => {
+  const pool = engine();
+  await assert.rejects(pool.submit(request("fail rate_limited"), signal()), { name: "EngineError", code: "rate_limited", message: "the model refused" });
+  const unknown = await pool.submit(request("fail RateLimitedError"), signal()).then(() => null, (error: unknown) => error);
+  assert.ok(unknown instanceof Error && !("code" in unknown), "an unknown code is not passed on");
+  assert.equal(unknown.message, "the model refused");
 });
 
 test("aborting stops the worker's run; a worker that ignores it is killed", async () => {
@@ -61,7 +69,8 @@ test("aborting stops the worker's run; a worker that ignores it is killed", asyn
   const polite = new AbortController();
   const hanging = pool.submit(request("hang"), polite.signal);
   setTimeout(() => polite.abort(), 50);
-  await assert.rejects(hanging, { name: "AbortError" });
+  // The worker says how its turn ended; the core, which stopped it, records the stop itself.
+  await assert.rejects(hanging, { name: "EngineError", code: "timeout" });
 
   const stubborn = new AbortController();
   const ignoring = pool.submit(request("stubborn"), stubborn.signal);
