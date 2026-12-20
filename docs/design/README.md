@@ -4,11 +4,11 @@
 
 - **新页面先看 [style.md](style.md)**：颜色、层次、文字、布局、交互、动效、形象、文案，已经定下的都在里面。
 - **批没批、做到哪、被谁取代，只看每份文档开头的「状态」。** 这里只按领域列出有哪些文档、各讲什么，不抄状态，免得两处说的不一样。
-- 一份文档做完或被取代的那个 PR，顺手删掉只为它画的原型（[prototype/README.md](../../prototype/README.md)）。
+- 一份文档做完或被取代的那个 PR，顺手删掉只为它画的功能原型；视觉和形象的设计稿（形象、字标、配色、底纹、版式的对比）一直留着（[prototype/README.md](../../prototype/README.md)）。
 - 新文档在它的领域里加一行；一份文档占一行，两条分支各改各的文档时不会在这里冲突。
 - **目标模式不在主线上做**（2026-12-19 起），见下面的[目标模式](#目标模式)。
 - 求职不在这个仓库里：它是一个独立的 App，经 MCP 接进 Zirma（[ARCHITECTURE.md](../ARCHITECTURE.md) §5.8）。
-- 2026-12-19 从主线删掉的早期样稿、做完的动效修复方案（原来的 `docs/plans/`）、交接文档 `docs/SESSION-HANDOFF.md` 和一批原型，都在标签 `archive/2026-12-19` 里：`git show archive/2026-12-19:<路径>`，或者在 GitHub 上打开这个标签。文档里提到的、仓库里已经没有的这些路径，都按原名在那里。
+- 2026-12-19 从主线删掉的做完的动效修复方案（原来的 `docs/plans/`）、交接文档 `docs/SESSION-HANDOFF.md` 和一批功能原型，都在标签 `archive/2026-12-19` 里：`git show archive/2026-12-19:<路径>`，或者在 GitHub 上打开这个标签。文档里提到的、仓库里已经没有的这些路径，都按原名在那里。
 
 ## 整体和外观
 
@@ -112,10 +112,10 @@
 
 形象是一个超立方体线框，没有脸或眼睛。换状态时，同一组线连续地重组成另一种几何体。来由见 [alfred-entity.md](../research/alfred-entity.md) §4.4。
 
-[可交互的十种状态](../../prototype/tesseract.html) · [浏览器截图](tesseract.png)
+[可交互的十种状态](../../prototype/tesseract.html) · [几种动法](../../prototype/tesseract-moves.html) · [浏览器截图](tesseract.png) · [放进工作台原型的样子](../../prototype/workspace.html)
 
 - 代码只有一份：`packages/ui/src/entity/tesseract.js`，导出为 `@zirma/ui/figure`。`prototype/figure.js` 是指向它的链接，所以原型和 App 跑的是同一套动画。
 - 颜色也只有一份：`packages/ui/src/tokens.css`。`prototype/tokens.css` 同样是链接。
 - Mac 桌面上的常驻形象 2026-12-09 去掉了（[status-and-speech.md](status-and-speech.md) 第 3 节）。菜单栏图标是 18pt 单色的「方中方」。
 
-早期的样稿（没定的配色 `style-report.html`；Sky、点阵球、领结，都不是现在的形象）原来在 `archive/design/prototype/`，现在在标签 `archive/2026-12-19` 的同一路径下。研究文档里旧的 `prototype/` 链接，也按原名在那里。
+[早期的样稿](../../archive/design/prototype/)留着：`style-report.html` 是没定的配色；Sky、点阵球、领结都不是现在的形象。研究文档里旧的 `prototype/` 链接，可以在这个文件夹里按原名找到。字标、配色、底纹和版式的对比原型见 [prototype/README.md](../../prototype/README.md) 的「视觉」。

@@ -4,12 +4,26 @@
 
 ## 什么时候删
 
-- 一份原型跟着它的设计文档走：文档还是草案，或者批准了还在做，原型就留着。
-- 文档做完、或者被取代的那个 PR，顺手把只为它画的原型删掉。
-- 删掉不会丢，它还在 git 历史里。2026-12-19 删掉的那一批（26 份，比如 `notes.html`、`today.html`、`workspace.html`、`isocline.html`）在标签 `archive/2026-12-19` 里。看其中一份：`git show archive/2026-12-19:prototype/<文件名> > /tmp/<文件名>`，再用浏览器打开。设计文档和代码注释里提到、这里已经没有的原型，都按原名在那个标签里。
+- **视觉和形象的设计稿一直留着**：形象、字标、配色、底纹、版式的对比，记着样子是怎么定下来的。它们在下面的「视觉」里，还有 `archive/design/prototype/` 里早期的形象样稿。
+- **功能原型跟着它的设计文档走**：文档还是草案，或者批准了还在做，原型就留着；文档做完、或者被取代的那个 PR，顺手把只为它画的原型删掉。
+- 删掉不会丢，它还在 git 历史里。2026-12-19 删掉的那一批功能原型（19 份，比如 `notes.html`、`today.html`、`todos.html`、`inbox.html`）在标签 `archive/2026-12-19` 里。看其中一份：`git show archive/2026-12-19:prototype/<文件名> > /tmp/<文件名>`，再用浏览器打开。设计文档和代码注释里提到、这里已经没有的原型，都按原名在那个标签里。
 - `tokens.css`、`figure.js`、`favicon*` 是指向 App 的链接，所以原型和 App 用的是同一份。
 
-## 现在有的
+## 视觉
+
+| 文件 | 画的是 | 定在哪 |
+| --- | --- | --- |
+| [tesseract.html](tesseract.html)、[tesseract-moves.html](tesseract-moves.html)（`index.html` 跳到前一个） | 超立方体形象的十种状态和动法 | [设计文档总览](../docs/design/README.md) 的「形象」 |
+| [workspace.html](workspace.html) | 工作台整体，顶上能切配色和明暗，形象放进去的样子 | [workspace-architecture.md](../docs/design/workspace-architecture.md)、[visual-style.md](../docs/research/visual-style.md) |
+| [page-colours.html](page-colours.html) | 页面颜色：蓝和 Zirma 的靛蓝分开 | [style.md](../docs/design/style.md) |
+| [backgrounds.html](backgrounds.html) | 面板背景 | [style.md](../docs/design/style.md) |
+| [corner.html](corner.html) | 顶栏右上角 | [style.md](../docs/design/style.md) |
+| [serif.html](serif.html) | 字标用的 Geist Serif 对比 | [style.md](../docs/design/style.md) |
+| [zirma.html](zirma.html)、[isocline.html](isocline.html) | Zirma 和更早的 Isocline 字标 | [rename-zirma.md](../docs/design/rename-zirma.md)、[rename-isocline.md](../docs/design/rename-isocline.md) |
+
+`fonts/` 是这几份用的 Geist Serif（许可证在旁边）。
+
+## 功能原型
 
 | 文件 | 设计文档 |
 | --- | --- |
@@ -21,7 +35,6 @@
 | [align.html](align.html) | [align.md](../docs/design/align.md) |
 | [in-control.html](in-control.html) | [in-control.md](../docs/design/in-control.md) |
 | [calendar-todos.html](calendar-todos.html) | [calendar-todos.md](../docs/design/calendar-todos.md) |
-| [tesseract.html](tesseract.html)、[tesseract-moves.html](tesseract-moves.html)（`index.html` 跳到前一个） | 形象，见 [设计文档总览](../docs/design/README.md) 的「形象」 |
 
 ## 目标模式
 
