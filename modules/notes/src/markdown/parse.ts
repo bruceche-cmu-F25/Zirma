@@ -75,10 +75,23 @@ function textRuns(value: string, source: string, { marks, href, color }: Around)
 
 type InlineNode = PhrasingContent | WikiLinkNode | HighlightNode;
 
+/** The kinds of address a page may open: web pages and mail. Read the way a browser reads an address (spaces and
+ * control characters before it dropped, tabs and line breaks inside it too, letters in any case), so `java\tscript:`
+ * is the script it opens. An address without a kind of its own (`other.md`, `#heading`) is one on Zirma's own site,
+ * as a browser takes it. */
+const OPENABLE = new Set(["http:", "https:", "mailto:"]);
+
+/** Whether a link in a page may be drawn as a link and opened: never a script (`javascript:`), a document made of the
+ * address itself (`data:`) or a file on the machine. One rule for reading a page, drawing it and opening a link. */
+export function opensSafely(url: string): boolean {
+  try { return OPENABLE.has(new URL(url, "https://page.invalid/").protocol); } catch { return false; }
+}
+
 /** A plain `[words](url)` is words with a link on them; a bare address, `<url>` or a link with a title is kept as
  * written, so it is not rewritten into another form. So is a link to one of Zirma's own things (a conversation,
- * `[its title](zirma://chat/<id>)`): one piece, drawn as its card, never words to edit. */
-const isWordsLink = (node: InlineNode, raw: string) => node.type === "link" && raw.startsWith("[") && raw.endsWith(")") && !node.title && !/^zirma:/i.test(node.url);
+ * `[its title](zirma://chat/<id>)`): one piece, drawn as its card, never words to edit; and a link to anything a
+ * page may not open (`opensSafely`), shown as its source and never as a link. */
+const isWordsLink = (node: InlineNode, raw: string) => node.type === "link" && raw.startsWith("[") && raw.endsWith(")") && !node.title && !/^zirma:/i.test(node.url) && opensSafely(node.url);
 
 /** The nodes whose words are read as words (and not kept as written), so whose HTML can open or close a colour. */
 function wordsOf(node: InlineNode, body: string): readonly InlineNode[] {

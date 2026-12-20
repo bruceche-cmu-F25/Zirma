@@ -38,3 +38,16 @@ test("Markdown pasted with a colour in it keeps it", () => {
   markdownSlice(text).content.descendants((node) => { if (node.isText && node.marks.some((mark) => mark.type === schema.marks.color && mark.attrs.color === "red")) found.push(node.text!); });
   assert.deepEqual(found, ["红的"]);
 });
+
+test("a link is drawn as one only to an address a page may open; a script link reads as its source", () => {
+  const safe = schema.marks.link.spec.toDOM!(schema.marks.link.create({ href: "https://example.com" }), true) as [string, Record<string, string>, number];
+  assert.equal(safe[0], "a");
+  assert.equal(safe[1].href, "https://example.com");
+  const unsafe = schema.marks.link.spec.toDOM!(schema.marks.link.create({ href: "javascript:alert(1)" }), true) as unknown[];
+  assert.deepEqual(unsafe, ["span", 0]);
+  const doc = blocksToDoc(readBlocks("see [click](javascript:alert(1)) here"));
+  let linked = false;
+  doc.descendants((node) => { if (node.marks.some((mark) => mark.type === schema.marks.link)) linked = true; });
+  assert.equal(linked, false, "the page's words carry no link");
+  assert.ok(doc.textContent.includes("[click](javascript:alert(1))") || JSON.stringify(doc.toJSON()).includes("javascript:alert(1)"), "the source is still on the page");
+});
