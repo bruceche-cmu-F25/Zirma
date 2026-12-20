@@ -59,7 +59,3 @@ export function inUse(box: Box, near = NEAR): boolean {
   return used(box, { pointer, caret: caretBox(), now: Date.now() }, near);
 }
 
-/** The first of `places` that is not in use; the first of all when every one is. */
-export function freePlace<P extends Box>(places: readonly P[], near = NEAR): P {
-  return places.find((place) => !inUse(place, near)) ?? places[0];
-}

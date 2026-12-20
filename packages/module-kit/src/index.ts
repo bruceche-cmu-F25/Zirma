@@ -653,7 +653,7 @@ export function assistantTools(world: World, modules: readonly ZirmaModule[]): R
         "Prepare changes for the user to approve later, instead of making them now. Use it for what only happens on the user's yes",
         "(anything in their calendar or mail), for deleting, for anything you are unsure they want, or when they asked you to suggest rather than do.",
         "What you may simply do (adding or changing a todo) you do directly, not in a proposal, even when the same request also has something to propose.",
-        "The user sees your title and summary in their inbox, with the exact steps, and can accept, decline or ask for a change;",
+        "The user sees your title and summary on their Today page and in this conversation, with the exact steps, and can accept, decline or ask for a change;",
         "accepting runs exactly these steps, once. Do not also make these changes yourself. After proposing you can finish and say what you proposed.",
         "When the user corrects something you proposed earlier in this conversation (another time, another title), propose the corrected whole with replaces: true; the earlier proposal is withdrawn.",
         `Each call names one of these tools with its parameters, as \`calls\` describes them: ${proposable.map((tool) => tool.name).join(", ")}.`,
@@ -702,7 +702,7 @@ export function assistantTools(world: World, modules: readonly ZirmaModule[]): R
           try { return [module.proposed?.(world, { id: proposal.id, steps, replaced: earlier })].filter((line): line is string => !!line); } catch { return []; }
         });
         // The steps as the user reads them: what they add (an overlap with another event, say) is for the reply too.
-        return `Proposed "${proposal.title}" (${steps.length} step${steps.length > 1 ? "s" : ""}). It waits in the user's inbox for their decision; nothing has changed yet.${replaced}\nSteps: ${steps.map((step) => step.preview).join(" | ")}${done.length ? `\n${done.join("\n")}` : ""}`;
+        return `Proposed "${proposal.title}" (${steps.length} step${steps.length > 1 ? "s" : ""}). It waits on the user's Today page for their decision; nothing has changed yet.${replaced}\nSteps: ${steps.map((step) => step.preview).join(" | ")}${done.length ? `\n${done.join("\n")}` : ""}`;
       },
     });
   }
@@ -711,7 +711,7 @@ export function assistantTools(world: World, modules: readonly ZirmaModule[]): R
   const at = Type.String({ pattern: "^([01]\\d|2[0-3]):[0-5]\\d$", description: "Time of day, HH:MM, 24-hour, the user's local time" });
   const options = {
     layout: Type.Optional(Type.Union([Type.Literal("text"), Type.Literal("sections")], { description: "sections: its results are shown like the morning brief, a lead then one block per heading, rows linked to what they are about; for a digest or review. text otherwise" })),
-    keep: Type.Optional(Type.Union([Type.Literal("all"), Type.Literal("latest")], { description: "latest: only its newest result stays in the inbox; for something that replaces itself, like a daily digest" })),
+    keep: Type.Optional(Type.Union([Type.Literal("all"), Type.Literal("latest")], { description: "latest: only its newest result stays on the Today page; for something that replaces itself, like a daily digest" })),
     notify: Type.Optional(Type.Union([Type.Literal("always"), Type.Literal("changes")], { description: "changes: tell the user only when a run changed or proposed something; for a watcher that is usually quiet" })),
     continueLast: Type.Optional(Type.Boolean({ description: "true: each run is given the last run's result, for one that compares with last time (\"what changed since yesterday\"). Off, each run starts fresh, knowing nothing of earlier ones" })),
   };

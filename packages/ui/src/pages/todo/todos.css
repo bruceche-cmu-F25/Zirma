@@ -101,7 +101,6 @@
 .off-words input:focus { outline: none; box-shadow: inset 0 0 0 1px var(--alf); }
 .todo-pick .pick-now { color: var(--copy); font-size: .75rem; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; white-space: nowrap; }
 @media (hover: hover) { .todo-pick .pick-now:hover { color: var(--ink); text-decoration-color: currentColor; } }
-.todos .add-bar { margin: 0 16px 4px; }
 
 /* List: the days on the left, today beside them. */
 .todo-split { display: grid; grid-template-columns: minmax(0, 1fr) 272px; gap: 28px; align-items: start; padding: 0 12px; }
@@ -279,7 +278,7 @@
 }
 
 @media (max-width: 700px) {
-  .workspace[data-phone] .page:not([data-bare]) :is(.todo-groups, .todo-byday, .todo-board, .inbox-list, .inbox-pane, .automations, .week-grid, .month-grid, .agenda, .mail-list, .mail-read, .lk-scroll, .set-pane, .empty) { padding-bottom: calc(var(--dock-clear) + 16px); }
+  .workspace[data-phone] .page:not([data-bare]) :is(.todo-groups, .todo-byday, .todo-board, .automations, .week-grid, .month-grid, .agenda, .mail-list, .mail-read, .lk-scroll, .set-pane, .empty) { padding-bottom: calc(var(--dock-clear) + 16px); }
 }
 
 /* A note's to-do on the todo card: back to its line in the note. */

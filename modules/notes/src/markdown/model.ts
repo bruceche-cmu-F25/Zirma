@@ -40,7 +40,6 @@ export type Block =
 
 export type Align = "left" | "right" | "center" | null;
 
-export type BlockKind = Block["kind"];
 
 /** The words of some inline runs, with pieces kept as written. */
 export function plainInline(content: readonly Inline[]): string {

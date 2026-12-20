@@ -92,8 +92,6 @@ const aboutWhenLocale = (world: World, library: Library): boolean => {
   if (locale) ensureAbout(world, library, locale);
   return !!locale;
 };
-/** The compile task's profile (module-kit jobProfiles): `<module>-<job>`. */
-export const COMPILE_PROFILE = "note-compile";
 
 const IconName = Type.Union([...PAGE_ICONS.map((name) => Type.Literal(name)), Type.Null()]);
 const PageId = Type.String({ minLength: 1, maxLength: 1000 });

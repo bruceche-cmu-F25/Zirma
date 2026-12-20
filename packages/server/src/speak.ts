@@ -256,11 +256,6 @@ export class Speaker {
       .finally(() => { this.installing = null; });
   }
 
-  /** Start loading the model when the chosen voice is one of its; returns at once. */
-  warm(voice: string | null | undefined): void {
-    if (voice?.startsWith("model:") && this.modelPresent()) this.install();
-  }
-
   /** The voice that will be used: the one asked for if it is here, else the language's default. */
   async pick(voice: string | null | undefined, locale: "zh" | "en"): Promise<string> {
     // A service's voice is used while its key is there; the service says whether the voice exists.
