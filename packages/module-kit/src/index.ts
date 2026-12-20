@@ -131,6 +131,8 @@ export interface ModuleOp<P extends TSchema = TSchema> {
   input: P;
   /** Synchronous: it opens its own world transaction. Returns JSON. */
   run(world: World, input: Static<P>): unknown;
+  /** The same target cannot be selected twice for this operation in one decision. */
+  uniqueBy?(input: Static<P>): string;
   /** For proposals that must write one resource once. All selected steps must share this operation and key. */
   batch?: {
     key(input: Static<P>): string;
@@ -556,6 +558,16 @@ function bindTool(world: World, tool: ModuleTool, levels: readonly PermissionLev
 /** Check the whole selection before its first side effect, including proposals saved by an older version. */
 function proposalBatch(modules: readonly ZirmaModule[], steps: readonly ProposalStep[]) {
   const ops = modules.flatMap((module) => module.ops);
+  for (const candidate of ops) {
+    if (!candidate.uniqueBy) continue;
+    const used = new Set<string>();
+    for (const step of steps) {
+      if (step.op !== candidate.name) continue;
+      const key = candidate.uniqueBy(opInput(candidate, step.input));
+      if (used.has(key)) throw new Error(`Propose ${candidate.name} separately, at most once per item.`);
+      used.add(key);
+    }
+  }
   const op = ops.find((candidate) => candidate.batch && steps.some((step) => step.op === candidate.name));
   if (!op?.batch) return null;
   const batch = op.batch;

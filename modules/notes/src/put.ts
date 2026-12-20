@@ -22,7 +22,8 @@
  * Rewriting a whole page (重新整理) is not done here: it is the page's own tidying (tidy.ts), which holds the new
  * version for the user's yes. */
 import type { World } from "@zirma/module-kit";
-import { ASSISTANT_ACTOR, actingTurn, operatorLog } from "@zirma/module-kit";
+import { ASSISTANT_ACTOR, actingTurn } from "@zirma/module-kit";
+import { saveInTransaction } from "./file-changes.ts";
 import { indexOne, recordEdit } from "./domain.ts";
 import { inZirma, type Library } from "./library.ts";
 import { blockPrint, parsePage, plainBlock, type SourceBlock } from "./markdown/index.ts";
@@ -95,32 +96,15 @@ export function writeChecked(world: World, library: Library, input: {
   if (repeated.length) return { ok: false, reason: "repeated", words: wordsOf(after, repeated) };
   if (after === before) return { ok: true, page: input.page, entry: null, added: 0 };
 
-  const written = saveOrLeave(library, input.page, input.read.fp, after, hooks);
-  if (written === null) return { ok: false, reason: "changed" };
-  let entry: string | null = null;
-  world.tx(() => {
-    // The file is written before its history is. If the history is not kept after all (this fails, or a transaction
-    // around it does: the write was a step of a proposal whose later step failed), the file goes back to what was
-    // read, so no change of Zirma's is left on the page that its history does not have.
-    world.onRollback(() => {
-      if (saveOrLeave(library, input.page, written, before) === null) operatorLog(`notes: [[${input.page}]] was changed again before a write that failed could be taken out; it is left as it is`);
-    });
+  return world.tx(() => {
+    const written = saveInTransaction(world, library, input.page, input.read, after, hooks);
+    if (written === null) return { ok: false, reason: "changed" };
     indexOne(world, library, input.page);
-    entry = recordEdit(world, input.page, before, after, ASSISTANT_ACTOR, SUMMARY[input.how], { put: input.how, ...input.extra }, input.from);
+    const entry = recordEdit(world, input.page, before, after, ASSISTANT_ACTOR, SUMMARY[input.how], { put: input.how, ...input.extra }, input.from);
+    const had = countPrints(before, () => true);
+    const added = [...now].reduce((sum, [fp, n]) => sum + Math.max(0, n - (had.get(fp) ?? 0)), 0);
+    return { ok: true, page: input.page, entry, added };
   });
-  const had = countPrints(before, () => true);
-  const added = [...now].reduce((sum, [fp, n]) => sum + Math.max(0, n - (had.get(fp) ?? 0)), 0);
-  return { ok: true, page: input.page, entry, added };
-}
-
-/** Saves a page if the file is still the version `base`, and never over another app's write: one made before is left
- * (null), and one made in the very instant of the swap, which `library.save` sets aside and reports, is put back in
- * place of ours (null too). The fingerprint of what was written, else. */
-function saveOrLeave(library: Library, page: string, base: string, text: string, hooks?: { beforeSwap?: () => void }): string | null {
-  const saved = library.save(page, base, text, hooks);
-  if (saved.ok) return saved.fp;
-  if (saved.written && saved.current) library.save(page, saved.written, saved.current.text);
-  return null;
 }
 
 /** The user's own line put at the end of a page from outside it: a conversation put in a note from the Chats page

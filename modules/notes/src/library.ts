@@ -282,7 +282,10 @@ export class Library {
     const toFile = this.file(to), toFolder = this.folder(to);
     // The same name in another case is the same page on macOS: renaming to it is allowed.
     const sameIgnoringCase = from.toLowerCase() === to.toLowerCase();
-    if (!sameIgnoringCase && (existsSync(toFile) || existsSync(toFolder))) throw new LibraryError("exists", `A page is already called ${titleOf(to)}`);
+    // Even case-only changes must not overwrite a different entry on a case-sensitive volume.
+    const taken = (source: string, target: string) => existsSync(target) &&
+      (!sameIgnoringCase || !existsSync(source) || realpathSync(source) !== realpathSync(target));
+    if (taken(file, toFile) || taken(folder, toFolder)) throw new LibraryError("exists", `A page is already called ${titleOf(to)}`);
     mkdirSync(dirname(toFile), { recursive: true });
     if (hasFile) renameSync(file, toFile);
     if (hasFolder) {

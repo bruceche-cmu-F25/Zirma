@@ -9,6 +9,7 @@ import { ASSISTANT_ACTOR, type AssistantActor, localDate, newId, recordDomainEve
 import { findTask, isImageName, linkPage, parsePage, readableBlock, setProperty, taskRef, type ParsedPage } from "./markdown/index.ts";
 import { bornOf, fingerprint, idOf, inZirma, Library, LibraryError, parentOf, safeName, ZIRMA_DIR, type PageFile, type SaveResult } from "./library.ts";
 import type { DeletedPage, HistoryEntry, Material, NotePage, PageDetail, SearchHit } from "./types.ts";
+import { moveInTransaction, restoreOnRollback, saveInTransaction } from "./file-changes.ts";
 import { followPage } from "./follow.ts";
 import { addReject, addSkip, keptRow, noteKept, removeReject, removeSkip } from "./layer-store.ts";
 import { addedLines } from "./kept-format.ts";
@@ -633,13 +634,16 @@ export function savePage(world: World, library: Library, libraryId: string, inpu
   if (input.library !== libraryId) return { ok: false, reason: "library" };
   if (inZirma(input.id)) return { ok: false, reason: "zirma" };
   const before = library.read(input.id);
-  const saved: SaveResult = library.save(input.id, input.base, input.text, hooks);
   let entry: string | null = null;
-  world.tx(() => {
+  const saved = world.tx(() => {
+    const saved: SaveResult = library.save(input.id, input.base, input.text, hooks);
+    if (saved.ok && before) restoreOnRollback(world, library, input.id, saved.fp, before.text);
+    else if (!saved.ok && saved.written && saved.current) restoreOnRollback(world, library, input.id, saved.written, saved.current.text);
     indexOne(world, library, input.id);
     // What did go in is history even when another app's version had to be set aside in the same moment. A change said
     // yes to is an entry of its own (named by `history`), so it can be taken back by itself.
     if (saved.ok || saved.written) entry = recordEdit(world, input.id, before?.text ?? "", input.text, history?.actor ?? "user", history?.summary, history?.extra);
+    return saved;
   });
   if (saved.ok) return history ? { ...saved, entry } : saved;
   return { ok: false, reason: "changed", current: saved.current ? { text: saved.current.text, fp: saved.current.fp } : null, ...(saved.kept ? { kept: saved.kept } : {}) };
@@ -734,10 +738,10 @@ function relink(world: World, library: Library, from: string, to: string, pages:
     let body = parsed.body;
     for (const edit of edits.sort((a, b) => b.start - a.start)) body = body.slice(0, edit.start) + edit.text + body.slice(edit.end);
     const text = (parsed.bom ? "\uFEFF" : "") + body;
-    const saved = library.save(page, read.fp, text);
-    if (!saved.ok) { skipped.push(page); continue; }
+    const written = saveInTransaction(world, library, page, read, text);
+    if (written === null) { skipped.push(page); continue; }
     // A page of Zirma's that followed a rename is still as Zirma left it.
-    if (inZirma(page) && keptRow(world, page)?.fp === read.fp) noteKept(world, page, text, saved.fp);
+    if (inZirma(page) && keptRow(world, page)?.fp === read.fp) noteKept(world, page, text, written);
     indexOne(world, library, page);
     recordStep(world, page, "links", { from, to }, { before: read.text, after: text });
     changed.push(page);
@@ -756,16 +760,14 @@ export function movePage(world: World, library: Library, input: { id: string; ti
   if (to === input.id) return { id: to, changed: [], skipped: [] };
   // Which pages link here is read before the move: after it, their links no longer find the page.
   const linking = linkingPages(world, input.id).map((page) => (page === input.id || page.startsWith(`${input.id}/`) ? to + page.slice(input.id.length) : page));
-  library.move(input.id, to);
-  let result = { changed: [] as string[], skipped: [] as string[] };
-  world.tx(() => {
+  return world.tx(() => {
+    moveInTransaction(world, library, input.id, to);
     // The page, and every page under it, keep what is kept by their paths under the new ones.
     followPage(world, { from: input.id, to, under: true });
     indexLibrary(world, library);
     recordStep(world, to, "rename", { from: input.id, to }, {}, input.actor ?? "user");
-    result = relink(world, library, input.id, to, linking);
+    return { id: to, ...relink(world, library, input.id, to, linking) };
   });
-  return { id: to, ...result };
 }
 
 /** Moves a page and its sub-pages to the library's trash. */
@@ -1027,18 +1029,8 @@ export function applyProposedEdits(world: World, library: Library, edits: Edit[]
     recordEdit(world, page, text, next, "user", "proposal.accepted", edit.mark ? { proposal: edit.mark } : {});
     text = next;
   }
-  const saved = library.save(page, read.fp, text);
-  if (!saved.ok) {
-    // Another editor wrote during the swap. Only replace our own version, never a subsequent edit.
-    if (saved.written && saved.current) library.save(page, saved.written, saved.current.text);
-    throw new Error("Not saved: changed");
-  }
-  try {
-    indexOne(world, library, page);
-  } catch (error) {
-    library.save(page, saved.fp, read.text);
-    throw error;
-  }
+  if (saveInTransaction(world, library, page, read, text) === null) throw new Error("Not saved: changed");
+  indexOne(world, library, page);
 }
 
 /** A change of Zirma's to a page's words, applied once the user said yes: one asked for in a conversation (`note_edit`,

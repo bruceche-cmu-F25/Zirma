@@ -459,6 +459,7 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & NotesPag
       defineOp({
         // Renaming and moving are one thing: a page gets a new path. Links that would lose it follow.
         name: "note.move",
+        uniqueBy: (input) => input.id.toLowerCase(),
         input: Type.Object({ id: PageId, title: Type.Optional(Type.String({ minLength: 1, maxLength: 200 })), parent: Type.Optional(Type.Union([PageId, Type.Null()])) }),
         run: (world, input) => {
           try {
