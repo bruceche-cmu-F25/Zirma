@@ -1,8 +1,8 @@
-/** Where the user is working (shell/inUse.ts): what comes up on its own keeps out of the pointer's reach and off the
- * caret's line. */
+/** Where the user is working (shell/inUse.ts): what comes up on its own keeps out of the pointer's reach, off the
+ * caret's line, and off a card the user opened. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { NEAR, TOUCH_MS, used } from "../src/shell/inUse.ts";
+import { CARD_ROOM, NEAR, TOUCH_MS, used } from "../src/shell/inUse.ts";
 
 const box = { left: 400, top: 600, right: 700, bottom: 640 };
 const mouse = (x: number, y: number) => ({ x, y, at: 0, mouse: true });
@@ -29,4 +29,15 @@ test("a place is in use with the caret's line in it", () => {
   assert.equal(used(box, by({ left: 450, top: 610, right: 451, bottom: 630 })), true, "a caret under it");
   assert.equal(used(box, by({ left: 300, top: 630, right: 900, bottom: 670 })), true, "a field it would lie across");
   assert.equal(used(box, by({ left: 300, top: 640, right: 900, bottom: 680 })), false, "a field just under it");
+});
+
+test("a place is in use where a card the user opened lies, and just beside it", () => {
+  const sheet = { left: 8, top: 500, right: 382, bottom: 740 };
+  const by = (cards: (typeof box)[]) => ({ pointer: null, caret: null, cards, now: 0 });
+  const line = (top: number) => ({ left: 40, top, right: 350, bottom: top + 36 });
+  assert.equal(used(line(540), by([])), false, "no card open");
+  assert.equal(used(line(540), by([sheet])), true, "on the sheet's first row");
+  assert.equal(used(line(500 - CARD_ROOM - 36 + 1), by([sheet])), true, "touching the sheet's edge");
+  assert.equal(used(line(500 - CARD_ROOM - 36 - 1), by([sheet])), false, "clear above the sheet");
+  assert.equal(used({ left: 400, top: 540, right: 500, bottom: 576 }, by([sheet])), false, "beside it, out of its reach");
 });

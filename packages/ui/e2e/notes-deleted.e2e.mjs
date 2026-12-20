@@ -1,6 +1,8 @@
 /** 「最近删除」: while the notes' trash has pages, a row under the tree opens a card listing them, the last deleted
  * first; each is put back where it was, with the pages under it, and then opened from its row. A name taken since is
- * said in the card. Nothing in the card overlaps, at a desktop's and a phone's width.
+ * said in the card. Nothing in the card overlaps, at a desktop's and a phone's width, and the bottom line that said
+ * the page was deleted does not lie on the card's words, nor on a phone's drawer of pages where it reaches down to
+ * the line (shell/inUse.ts: an open card or drawer is in use).
  * Run with Chrome installed and ZIRMA_UI_DIR pointing at a Vite build. */
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
@@ -34,22 +36,53 @@ const misplaced = (page) => page.evaluate(() => {
   return [...new Set(out)];
 });
 
+/** The words of the card, and the rows of a drawer of pages. */
+const CARD_WORDS = ".nt-deleted .ev-card-head b, .nt-deleted-name, .nt-deleted-words small, .nt-deleted .ev-foot span";
+const DRAWER_ROWS = ".nt-side:not(.nt-in-app) .nt-node-main, .nt-side:not(.nt-in-app) .nt-side-head b";
+/** Which of the words `pick` finds the bottom line lies on while it shows, and whether it shows. */
+const underLine = (page, pick) => page.evaluate((words) => {
+  const line = document.querySelector(".tell");
+  if (!line || getComputedStyle(line).visibility === "hidden") return { shows: false, covers: [] };
+  const a = line.getBoundingClientRect();
+  const covers = [...document.querySelectorAll(words)].filter((one) => {
+    const b = one.getBoundingClientRect();
+    return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+  }).map((one) => one.textContent);
+  return { shows: true, covers };
+}, pick);
+
+/** A throwaway home node whose notes hold Kafka (with a page under it), a page with a long name, and Cooking. */
+async function library(t, locale) {
+  const browser = await chrome(t);
+  const { dataDir, serve } = throwawayWorld(t, "notes-deleted");
+  const root = join(dataDir, "Notes");
+  const notes = createNotesModule({ defaultRoot: root });
+  const { home, base, op } = await serve({ modules: [notes] });
+  mkdirSync(join(root, "Kafka"), { recursive: true });
+  writeFileSync(join(root, "Kafka.md"), "Partitions.\n");
+  writeFileSync(join(root, "Kafka", "Consumers.md"), "Groups.\n");
+  writeFileSync(join(root, `${LONG}.md`), "Windows.\n");
+  writeFileSync(join(root, "Cooking.md"), "Pasta.\n");
+  indexLibrary(home.world, notes.library(home.world).library);
+  updateSettings(home.world, { locale, firstRunAt: new Date().toISOString() });
+  return { browser, root, base, op };
+}
+
+/** Deletes the open page, Cooking, from its menu, which says where it went; then Kafka and the long one elsewhere. */
+async function deleteThree(page, locale, op) {
+  await page.getByRole("button", { name: locale === "en" ? "More" : "更多", exact: true }).first().click();
+  await page.getByRole("menuitem", { name: locale === "en" ? "Delete" : "删除" }).click();
+  await page.getByText(WORDS[locale].toast).waitFor();
+  await op("note.delete", { id: "Kafka" });
+  await setTimeout(20);
+  await op("note.delete", { id: LONG });
+}
+
 for (const locale of ["en", "zh"]) {
   for (const width of [1180, 390]) {
     test(`Notes (${locale}, ${width}px): recently deleted pages are put back`, async (t) => {
       const words = WORDS[locale];
-      const browser = await chrome(t);
-      const { dataDir, serve } = throwawayWorld(t, "notes-deleted");
-      const root = join(dataDir, "Notes");
-      const notes = createNotesModule({ defaultRoot: root });
-      const { home, base, op } = await serve({ modules: [notes] });
-      mkdirSync(join(root, "Kafka"), { recursive: true });
-      writeFileSync(join(root, "Kafka.md"), "Partitions.\n");
-      writeFileSync(join(root, "Kafka", "Consumers.md"), "Groups.\n");
-      writeFileSync(join(root, `${LONG}.md`), "Windows.\n");
-      writeFileSync(join(root, "Cooking.md"), "Pasta.\n");
-      indexLibrary(home.world, notes.library(home.world).library);
-      updateSettings(home.world, { locale, firstRunAt: new Date().toISOString() });
+      const { browser, root, base, op } = await library(t, locale);
       const shot = async (name) => { if (process.env.SHOTS) await page.waitForTimeout(300).then(() => page.screenshot({ path: join(process.env.SHOTS, `notes-deleted-${locale}-${width}-${name}.png`) })); };
 
       const phone = width < 600;
@@ -68,12 +101,7 @@ for (const locale of ["en", "zh"]) {
       if (phone) { await page.mouse.click(width - 12, 400); await page.locator(".nt-scrim").waitFor({ state: "hidden" }); }
 
       // Deleting the open page says where it went.
-      await page.getByRole("button", { name: locale === "en" ? "More" : "更多", exact: true }).first().click();
-      await page.getByRole("menuitem", { name: locale === "en" ? "Delete" : "删除" }).click();
-      await page.getByText(words.toast).waitFor();
-      await op("note.delete", { id: "Kafka" });
-      await setTimeout(20);
-      await op("note.delete", { id: LONG });
+      await deleteThree(page, locale, op);
 
       await tree();
       await row.getByText("3").waitFor();
@@ -82,6 +110,12 @@ for (const locale of ["en", "zh"]) {
       await card.locator(".nt-deleted-name").first().waitFor();
       assert.deepEqual(await card.locator(".nt-deleted-name").allInnerTexts(), [LONG, "Kafka", "Cooking"], "the last deleted first");
       assert.deepEqual(await misplaced(page), []);
+      // The line is still due, and keeps off the card: beside it on a wide window, out of sight under a phone's sheet.
+      await page.waitForTimeout(250); // the card's entrance (styles.css ev-edit-in)
+      assert.equal(await page.locator(".tell").count(), 1, "the line is still due");
+      const line = await underLine(page, CARD_WORDS);
+      assert.deepEqual(line.covers, [], "the bottom line lies on the card's words");
+      if (!phone) assert.ok(line.shows, "beside the card, the line stays");
       await shot("card");
 
       // Put back with the page under it, then opened from its row.
@@ -101,4 +135,34 @@ for (const locale of ["en", "zh"]) {
       await page.locator(".nt-doc").getByText("Partitions").waitFor();
     });
   }
+}
+
+// A phone with little height: the drawer's rows reach down to where the bottom line is.
+for (const locale of ["en", "zh"]) {
+  test(`Notes (${locale}, a short phone): the bottom line keeps off the drawer of pages and the card opened from it`, async (t) => {
+    const words = WORDS[locale];
+    const { browser, base, op } = await library(t, locale);
+    const page = await browser.newPage({ viewport: { width: 390, height: 460 }, isMobile: true, hasTouch: true, locale: locale === "en" ? "en-US" : "zh-CN" });
+    page.setDefaultTimeout(5000);
+    const shot = async (name) => { if (process.env.SHOTS) await page.waitForTimeout(300).then(() => page.screenshot({ path: join(process.env.SHOTS, `notes-deleted-${locale}-390x460-${name}.png`) })); };
+    await page.goto(`${base}/#p=note.list&item=Cooking`);
+    await page.locator(".nt-doc").getByText("Pasta").waitFor();
+    await deleteThree(page, locale, op);
+
+    // The drawer, opened over the line, is not covered by it: its last row takes a plain tap.
+    await page.getByRole("button", { name: words.pages }).first().click();
+    const row = page.locator(".nt-deleted-row");
+    await row.getByText("3").waitFor();
+    await page.waitForTimeout(300); // the drawer's slide (notes.css .nt-side)
+    assert.equal(await page.locator(".tell").count(), 1, "the line is still due");
+    assert.deepEqual((await underLine(page, DRAWER_ROWS)).covers, [], "the bottom line lies on the drawer's rows");
+    await shot("drawer");
+    await row.click();
+
+    const card = page.getByRole("dialog", { name: words.row });
+    await card.locator(".nt-deleted-name").first().waitFor();
+    await page.waitForTimeout(250); // the card's entrance (styles.css ev-edit-in)
+    assert.deepEqual((await underLine(page, CARD_WORDS)).covers, [], "the bottom line lies on the card's words");
+    await shot("card");
+  });
 }
