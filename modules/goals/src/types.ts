@@ -23,6 +23,9 @@ export interface GoalSummary {
   name: string;
   /** The folder itself, as a path in the notes (`目标/学机器学习`): a page in it belongs to this goal. */
   folder: string;
+  /** The goal's own file in that folder (its sentence, deadline, colour): kept out of the pages its Home lists and its
+   * folder counts, as its cover is. */
+  page: string;
   /** The goal in the user's own words. Zirma never rewrites it. */
   sentence: string;
   /** `YYYY-MM-DD`, the user's; null while they have not set one. */

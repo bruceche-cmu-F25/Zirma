@@ -92,7 +92,7 @@ export function thingOf(state: AppState, page: string): { id: string; name: stri
  * open), or a thing: its overview (its id alone; docs/design/workbench.md §16.17), or its desk, with one of its pages
  * in use (`<id>/p/<the page within its folder>`, which may end in `#<a to-do on it>`), a page of the notes from
  * outside its folder (`<id>/n/<the page>`; §16.4, D2), a web page (`<id>/w/<its address>`), a conversation with
- * Zirma (`<id>/t/<its id>`; §16.17 6), or nothing in its middle (`<id>/d`). An address from before the folders (`<id>/desk`, `/picture`, `/route`) still names the thing: its
+ * Zirma (`<id>/t/<its id>`; §16.17 6), or the desk as it was left (`<id>/d`, written for a desk with nothing in its middle). An address from before the folders (`<id>/desk`, `/picture`, `/route`) still names the thing: its
  * overview, or the page of that kind once the folder is read. What `thingOf` and `deskItem` write, read back. */
 export interface ThingPlace {
   goal: string | null; fresh: boolean; page: string | null; note: string | null; old: "picture" | "route" | null;
@@ -101,7 +101,7 @@ export interface ThingPlace {
   /** A conversation with Zirma in use in the middle (§16.17 6; V2), as the desk names it (`talkThing`). */
   talk?: string;
   /** The thing's desk, where the work is done (§16.17), rather than its overview: the address names a page, a web
-   * page, or the desk itself with nothing in its middle (`<id>/d`). The thing's own id alone is its overview. */
+   * page, or the desk itself as it was left (`<id>/d`). The thing's own id alone is its overview. */
   desk: boolean;
 }
 export function thingPlace(item: string | null): ThingPlace {

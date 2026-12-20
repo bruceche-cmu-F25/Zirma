@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  arrived, asked, back, besideOf, keepPlace, placeOn, placesMoved, browsed, EMPTY, forgot, focused, forward, fromHome, goesOnAt, intoUse, inUse, keepDesk, keptAs, keptBeside, keptInUse, keptTalkAbout, KEPT_MAX, laidOut, movedTo, nextTo,
+  arrived, asked, back, besideOf, keepPlace, placeOn, placesMoved, browsed, EMPTY, forgot, focused, forward, fromHome, goesOnAt, intoUse, inUse, keepDesk, keptAs, keptBeside, keptInUse, keptTalkAbout, KEPT_MAX, movedTo, nextTo,
   putAway, readDesk, remembered, restored, setAside, stillThere, talkOn, toBeside, toMain, swapped, turnTo, using, usingSheet, webAt, type OnDesk,
 } from "../src/pages/goal/onDesk.ts";
 
@@ -209,8 +209,8 @@ test("a sheet put aside: the page beside the main becomes the main; a web page b
   const web = toBeside(toMain(EMPTY, "计划"), WEB);
   assert.deepEqual(shows(setAside(web, web.main!.key)), [null, WEB, "beside"]);
   assert.equal(setAside(web, 999_999), web);
-  assert.deepEqual(shows(laidOut(web)), [null, null, "main"]);
-  assert.deepEqual(shows(arrived(web, null)), [null, null, "main"]);
+  // The address that names nothing (`<id>/d`) empties nothing: reloaded or typed by hand, the desk is as it was left.
+  assert.equal(arrived(web, null), web);
 });
 
 test("‹ › go back through what the middle showed and forward again; a new view forgets what was ahead; changing the one in use is no step", () => {

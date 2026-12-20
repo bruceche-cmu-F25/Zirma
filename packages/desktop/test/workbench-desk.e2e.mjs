@@ -354,6 +354,11 @@ for (const locale of ["zh", "en"]) {
     await page.reload();
     assert.deepEqual((await shows([w.solution, w.plan], "after a reload")).map((one) => one.use), [false, true]);
     assert.deepEqual(await row(), [w.solution, `${w.plan}:use`]);
+    // The desk's own address typed and loaded by hand (`<id>/d`): the desk as it was left; nothing is emptied.
+    await page.goto(`${base}/#p=goal.home&item=${thing}/d`);
+    await page.reload();
+    assert.deepEqual((await shows([w.solution, w.plan], "its own address, loaded again")).map((one) => one.use), [false, true]);
+    assert.deepEqual(await row(), [w.solution, `${w.plan}:use`]);
 
     // Left for the folders and opened from its folder there: on its Home, the side's 「桌面」 leads to the desk as it
     // was left.

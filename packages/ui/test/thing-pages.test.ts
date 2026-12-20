@@ -10,7 +10,7 @@ const page = (id: string, file = true): NotePage => ({
   id, title: id.split("/").pop()!, parent: id.includes("/") ? id.slice(0, id.lastIndexOf("/")) : null, file, zirma: false, icon: null, first: "", mtime: 0, created: 0,
 });
 const goal = (id: string, folder: string): GoalSummary => ({
-  id, name: folder.split("/").pop()!, folder, sentence: "", deadline: null, pace: null, parts: 0, topics: 0, stages: [], state: "active", hue: "blue",
+  id, name: folder.split("/").pop()!, folder, page: `${folder}/目标`, sentence: "", deadline: null, pace: null, parts: 0, topics: 0, stages: [], state: "active", hue: "blue",
 });
 const state = (goals: GoalSummary[], pages: NotePage[]) => ({ modules: { goal: { goals, templates: { list: [], custom: false } }, note: { pages } } });
 const GOALS = [goal("g1", "目标/求职"), goal("g2", "目标/LeetCode")];

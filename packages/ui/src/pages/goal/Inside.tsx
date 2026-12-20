@@ -37,7 +37,7 @@ import type { PageBar } from "../../shell/page.ts";
 import { Notes, notesShared, type NotesPart } from "../note/Notes.tsx";
 import { useWidgetWorld, WidgetWorldContext, type WidgetWorld } from "../note/widgets/world.ts";
 import { bare, Desk, ONE_UNDER, type Change, type ForNotes, type Words } from "./Desk.tsx";
-import { Home, type HomeLink, type HomeTalk } from "./Home.tsx";
+import { Home, homePage, type HomeLink, type HomeTalk } from "./Home.tsx";
 import { keptAddress, sameAddress, useAddLink, useCoverHolds, usePins } from "./homeCover.ts";
 import type { Room } from "./PutBeside.tsx";
 import {
@@ -59,16 +59,13 @@ const KNOWN_MS = 5000;
 /** How long the words a link pointed at stay marked in the page it opened. */
 const FLASH_MS = 4000;
 
-export function Inside({ thing, own, main, reread, sentence, problem, where, notes, covers, hidden, side, bar, go, head, reads, setReads, talk, conversations, forNotes }: {
+export function Inside({ thing, main, reread, sentence, problem, where, notes, covers, hidden, side, bar, go, head, reads, setReads, talk, conversations, forNotes }: {
   thing: GoalSummary;
   /** Its main thread as the thing was last read (goal.detail): the conversation, the drafts agreed and the changes
    * asked in it, and its two pages; null until the thing is read. */
   main: Pick<GoalDetail, "thread" | "settled" | "revised" | "pages"> | null;
   /** Reads the thing again (a draft came, went, or was agreed). */
   reread(): void;
-  /** The thing's own page (its sentence, why, and what it keeps of itself), which its Home does not list among its
-   * notes; null until the thing is read. */
-  own: string | null;
   /** What the thing is for, for its Home: empty while the user has not written it. */
   sentence: string;
   /** That the thing itself could not be read, with the way to try again, for its Home; null while it could. */
@@ -324,12 +321,12 @@ export function Inside({ thing, own, main, reread, sentence, problem, where, not
   /** The pages pinned on the Home, by id, in their order (desk.md v0.7 §3.1); one no longer in the folder is left out. */
   const pinnedPages = useMemo(() => cover.pages.map((target) => `${thing.folder}/${target}`), [cover.pages, thing.folder]);
   const ownPages = useMemo(() => {
-    const mine = (pages ?? []).filter((one) => one.file !== false && !one.zirma && one.id.startsWith(`${thing.folder}/`) && !covers.has(one.id) && one.id !== own);
+    const mine = (pages ?? []).filter((one) => homePage(one, { folder: thing.folder, page: thing.page }, covers));
     const byId = new Map(mine.map((one) => [one.id, one] as const));
     const first = pinnedPages.flatMap((id) => byId.get(id) ?? []);
     const pinned = new Set(first.map((one) => one.id));
     return [...first, ...mine.filter((one) => !pinned.has(one.id)).sort((a, b) => b.mtime - a.mtime)];
-  }, [pages, thing.folder, covers, own, pinnedPages]);
+  }, [pages, thing.folder, thing.page, covers, pinnedPages]);
   const homeLinks = useMemo<HomeLink[]>(() => {
     // The pinned ones first, in their order; then the ones the Desk has had, newest first; then the rest of the cover's.
     const out: HomeLink[] = coverLinks.filter((one) => one.pin);
@@ -417,6 +414,6 @@ export function Inside({ thing, own, main, reread, sentence, problem, where, not
 
   return (
     <Notes snapshot={notes} item={null} go={sideGo} side={side} covers={covers}
-      scope={{ root: thing.folder, name: thing.name, head, under: places, own, home }} part={part} {...forNotes} />
+      scope={{ root: thing.folder, name: thing.name, head, under: places, own: thing.page, home }} part={part} {...forNotes} />
   );
 }

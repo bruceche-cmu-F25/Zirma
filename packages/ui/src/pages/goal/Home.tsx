@@ -40,6 +40,12 @@ export interface HomeTalk { id: string; title: string; at: number }
 /** The two blocks whose things can be pinned. */
 export type PinBlock = "notes" | "links";
 
+/** Whether a page is one of a thing's own on its Home and in the count on its folder (desk.md v0.7 §3.1): a page in
+ * its folder, at any depth, that is not its cover, not its goal's own file, not one of Zirma's and not a folder that
+ * only holds others. The Home's 「笔记」 lists these, and the folder card says how many there are. */
+export const homePage = (page: NotePage, thing: Pick<GoalSummary, "folder" | "page">, covers: ReadonlySet<string>): boolean =>
+  page.file !== false && !page.zirma && page.id.startsWith(`${thing.folder}/`) && !covers.has(page.id) && page.id !== thing.page;
+
 export function Home({ thing, line, problem, out, status, lead, notes, links, talks, pinned, onPin, onPinOrder, onPage, onBeside, onLink, onTalk, onNewPage, onFiles, onAddLink, onNewTalk }: {
   thing: GoalSummary;
   /** What the thing is for: the user's sentence; empty while they have not written one. */

@@ -266,7 +266,7 @@ function summary(world: World, row: Record<string, unknown>): GoalSummary {
   const stages = (JSON.parse(row.stages as string) as Array<{ title: string; steps: Array<{ key: string; title: string }> }>)
     .map((stage): GoalStage => ({ title: stage.title, steps: stage.steps.map((step) => ({ ...step, done: done.has(step.key) })) }));
   return {
-    id: row.id as string, name: row.name as string, folder: row.folder as string, sentence: row.sentence as string, deadline: row.deadline as string | null, pace: row.pace as number | null,
+    id: row.id as string, name: row.name as string, folder: row.folder as string, page: row.goal_page as string, sentence: row.sentence as string, deadline: row.deadline as string | null, pace: row.pace as number | null,
     parts: row.parts as number, topics: row.topics as number, stages,
     state: isState(row.state) ? row.state : "active", hue: isHue(row.hue) ? row.hue : hueOf(row.id as string),
   };
@@ -327,7 +327,7 @@ export function goalDetail(world: World, library: Library, id: string): GoalDeta
   }));
   const board = pictureOutline.parts.filter((part) => part.items.length);
   return {
-    id, name: row.name as string, folder: pages.folder, sentence: file.sentence, why: file.why, reads: file.reads, deadline: file.deadline, pace: file.pace,
+    id, name: row.name as string, folder: pages.folder, page: pages.goal, sentence: file.sentence, why: file.why, reads: file.reads, deadline: file.deadline, pace: file.pace,
     state: isState(file.state) ? file.state : "active", hue: isHue(file.color) ? file.color : hueOf(id),
     parts: board.length, topics: board.reduce((sum, part) => sum + part.items.length, 0),
     stages: stages.map((stage) => ({ title: stage.title, steps: stage.steps.map(({ key, title, done: isDone }) => ({ key, title, done: isDone })) })),
@@ -377,7 +377,8 @@ export function createGoal(world: World, notes: NotesPages, lang: Lang, input: {
   const names = NAMES[lang];
   const folder = library.freeName(names.root, named || nameFrom(sentence));
   const id = `g${newId().replace(/[^A-Za-z0-9]/g, "")}`;
-  const text = `---\nzirma-goal: ${id}\ncreated: ${localDate()}\ncolor: ${freeHue(world)}\n---\n${sentence}\n\n## ${names.why}\n`;
+  // No heading asking why: nothing is asked of a new thing (desk.md v0.7 §3.3, §10.1). It comes once the user writes why.
+  const text = `---\nzirma-goal: ${id}\ncreated: ${localDate()}\ncolor: ${freeHue(world)}\n---\n${sentence}\n`;
   notes.create(world, { parent: folder, title: names.goal, text });
   if (template) {
     // The goal's own file and the cover are made here: a template's page of either name is not a second one.

@@ -287,13 +287,11 @@ function talkBack(desk: OnDesk, thing: string): OnDesk {
   return put(desk, desk.main?.page ?? null, thing, "beside", { talk: { id, about, back, ...(alone ? { alone } : {}) } });
 }
 
-/** Nothing in the middle (the address `<id>/d`). */
-export const laidOut = (desk: OnDesk): OnDesk => (desk.main || desk.beside ? put(desk, null, null, "main") : desk);
-
-/** What the address says is in use (null: nothing in the middle): a thing already there is only brought into use; a
- * page comes as from the side; anything else goes beside, in use. */
+/** What the address says is in use: a thing already there is only brought into use; a page comes as from the side;
+ * anything else goes beside, in use. An address that names nothing (`<id>/d`, what an empty desk is written as) opens the
+ * desk as it was left: typed or reloaded by hand, it empties nothing. */
 export function arrived(desk: OnDesk, thing: string | null): OnDesk {
-  if (thing === null) return laidOut(desk);
+  if (thing === null) return desk;
   const at = halfOf(desk, thing);
   return at ? using(desk, at) : toMain(desk, thing);
 }

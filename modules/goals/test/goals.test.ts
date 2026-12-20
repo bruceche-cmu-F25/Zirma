@@ -71,6 +71,8 @@ test("the goal's file: the sentence, then why; rewriting one leaves the rest as 
   assert.match(next, /tags: \[a\]\n---\n学会线性代数， 到能看懂论文\n\n## 我为什么要它\n\n为了换工作。\n也为了好奇。\n\n## 别的\n我自己记的。\n$/);
   // A file with no heading gets the one named; a deadline that is not a date is none.
   assert.equal(writeGoal("一句话\n", { why: "因为" }, "Why I want it"), "一句话\n\n## Why I want it\n\n因为\n");
+  // …but no empty heading when there is no why: changing the sentence of a file without one adds none.
+  assert.equal(writeGoal("一句话\n", { sentence: "两句话" }, "Why I want it"), "两句话\n");
   assert.equal(readGoal("---\ndeadline: someday\npace: 12\n---\nx\n").deadline, null);
   assert.equal(readGoal("---\ndeadline: someday\npace: 12\n---\nx\n").pace, null);
   // A file written by hand with a title at its top: the sentence is what follows it, and the title stays.
@@ -93,7 +95,7 @@ test("a new goal is a folder of the notes with its three pages and its cover, na
   const made = op("goal.create", { sentence: "学会线性代数，到能看懂机器学习论文里的推导" });
   assert.ok(made.id);
   assert.ok(existsSync(join(root, "目标/学会线性代数/世界观.md")) && existsSync(join(root, "目标/学会线性代数/计划.md")));
-  assert.match(file("目标/学会线性代数/目标"), new RegExp(`^---\\nzirma-goal: ${made.id}\\ncreated: \\d{4}-\\d\\d-\\d\\d\\ncolor: blue\\n---\\n学会线性代数，到能看懂机器学习论文里的推导\\n\\n## 我为什么要它\\n$`));
+  assert.match(file("目标/学会线性代数/目标"), new RegExp(`^---\\nzirma-goal: ${made.id}\\ncreated: \\d{4}-\\d\\d-\\d\\d\\ncolor: blue\\n---\\n学会线性代数，到能看懂机器学习论文里的推导\\n$`), "nothing asked of it: no heading waiting for why");
   assert.deepEqual(goals().map((goal) => [goal.id, goal.name, goal.sentence, goal.deadline, goal.pace, goal.stages]), [[made.id, "学会线性代数", "学会线性代数，到能看懂机器学习论文里的推导", null, null, []]]);
   assert.deepEqual(detail(made.id as string).pages, { folder: "目标/学会线性代数", goal: "目标/学会线性代数/目标", picture: "目标/学会线性代数/世界观", route: "目标/学会线性代数/计划", bench: "目标/学会线性代数/工作台" });
   // Devices are told which folder is the goal's: a page in it is on its bench.
