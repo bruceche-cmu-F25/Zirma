@@ -237,7 +237,12 @@ export const todoModule = defineModule({
         again: Type.Optional(Type.Boolean({ description: "true only when the user wants a second todo like one already on the list" })),
       }),
       describe: (_world, params) => params.title,
-      pin: (world, { again: _again, ...params }) => ({ op: "todo.add", input: params, preview: say(world).add(params.title, params.due) }),
+      pin: (world, { again, ...params }) => {
+        // The same check as adding at once: a proposal accepted adds exactly its steps, so what the list has is caught here.
+        const twin = again ? undefined : sameTodo(world, params);
+        if (twin) return { error: `Not proposed: the list already has ${formatTodo(twin)}. Tell the user it is there (todo_update changes it). Only if they want a second one, propose todo_add again with again: true.` };
+        return { op: "todo.add", input: params, preview: say(world).add(params.title, params.due) };
+      },
       execute(world, { again, ...params }) {
         try {
           // A model that did not look at the list first would add what is there already ("月底前把房租交了").
