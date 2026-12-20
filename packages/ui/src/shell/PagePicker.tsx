@@ -2,7 +2,7 @@
  * button beside the paperclip opens a search and a list inside the input, above the words; a tick puts the page in as
  * a chip at once and the list stays; 好了, Esc or starting to type folds it away, the chips stay. With nothing
  * searched the list offers the likely pages first, then the whole tree. State: shell/pagePick.ts. */
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { t } from "../i18n/index.ts";
 import { Icon } from "./icons.tsx";
 import { ACCEPT, AttachButton, MAX_ATTACHMENTS, type Attachments } from "../conversation/attach.tsx";
@@ -10,6 +10,7 @@ import { dismissPagesTip, usePagePick, usePagesTip, type PickPage } from "./page
 import { useBringLinks, type AskInput } from "./bringLinks.ts";
 import { siteOf } from "../site.ts";
 import "./page-pick.css";
+import { useMenu } from "./useMenu.ts";
 
 /** The most rows a search shows: past this the words should be narrower. */
 const FOUND_MAX = 60;
@@ -22,41 +23,31 @@ export function AddButton({ attachments, where, onDone }: { attachments: Attachm
   const pick = usePagePick();
   const bring = useBringLinks();
   const tip = usePagesTip();
-  const [open, setOpen] = useState(false);
-  const wrap = useRef<HTMLSpanElement>(null);
+  const { open, at, toggle, shut } = useMenu();
   const input = useRef<HTMLInputElement>(null);
-  // A press anywhere else, or Esc, folds the menu away.
-  useEffect(() => {
-    if (!open) return;
-    const away = (event: Event) => { if (!wrap.current?.contains(event.target as Node)) setOpen(false); };
-    const key = (event: globalThis.KeyboardEvent) => { if (event.key === "Escape") setOpen(false); };
-    document.addEventListener("pointerdown", away);
-    document.addEventListener("keydown", key);
-    return () => { document.removeEventListener("pointerdown", away); document.removeEventListener("keydown", key); };
-  }, [open]);
   const pages = pick?.offer ? pick : null;
   if (!pages && !bring) return <AttachButton attachments={attachments} />;
   const picking = pages?.editing === where;
   const full = attachments.items.length >= MAX_ATTACHMENTS;
   const label = pages && bring ? t("add.all") : pages ? t("add.button") : t("add.links");
   return (
-    <span ref={wrap} className="pick-button-wrap">
+    <span ref={at} className="pick-button-wrap">
       <button type="button" className="attach-button pick-button" aria-haspopup="menu" aria-expanded={open || picking} aria-label={label} title={label}
-        onMouseDown={(event) => event.preventDefault()} onClick={() => { if (pages) dismissPagesTip(); if (picking) pages.edit(null); else setOpen((was) => !was); }}>
+        onMouseDown={(event) => event.preventDefault()} onClick={() => { if (pages) dismissPagesTip(); if (picking) pages.edit(null); else toggle(); }}>
         <Icon name="plus" />
       </button>
       {open && (
         <span className="add-menu" role="menu">
-          <button type="button" role="menuitem" disabled={full} onMouseDown={(event) => event.preventDefault()} onClick={() => { setOpen(false); input.current?.click(); }}>
+          <button type="button" role="menuitem" disabled={full} onMouseDown={(event) => event.preventDefault()} onClick={() => { shut(); input.current?.click(); }}>
             <Icon name="clip" /><span>{t("add.file")}</span>
           </button>
           {bring && (
-            <button type="button" role="menuitem" onMouseDown={(event) => event.preventDefault()} onClick={() => { setOpen(false); bring.choose(where, onDone); }}>
+            <button type="button" role="menuitem" onMouseDown={(event) => event.preventDefault()} onClick={() => { shut(); bring.choose(where, onDone); }}>
               <Icon name="link" /><span>{t("bring.add")}</span>
             </button>
           )}
           {pages && (
-            <button type="button" role="menuitem" onMouseDown={(event) => event.preventDefault()} onClick={() => { setOpen(false); pages.edit(where); }}>
+            <button type="button" role="menuitem" onMouseDown={(event) => event.preventDefault()} onClick={() => { shut(); pages.edit(where); }}>
               <Icon name="pages" /><span>{t("pick.add")}</span>
             </button>
           )}
