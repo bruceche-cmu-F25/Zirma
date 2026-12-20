@@ -15,7 +15,7 @@ import { applyStep, runTools, type ModuleServices } from "@zirma/module-kit";
 import { chatOfLine } from "@zirma/protocol";
 import { createNotesModule, Library } from "../src/index.ts";
 import { appliedEntries, flipHistory, pageDetail } from "../src/domain.ts";
-import { addressOfLine, bringStep, offerKey, type BringInput } from "../src/offer.ts";
+import { addressOfLine, offerKey, type BringInput } from "../src/offer.ts";
 import { blockPrint, readBlocks } from "../src/markdown/index.ts";
 
 const PAGE = "# Indexes\n\nB-trees keep keys in order.\n\nHash indexes do not.\n";
@@ -163,17 +163,12 @@ test("a line that cannot go in fails the yes as a whole: the file keeps none of 
 });
 
 test("another app writes the page in the instant of the save: its version stays, nothing of the offer is written", async (t) => {
-  const { world, library, root, accept, text, history, offered } = await setup(t);
+  const { root, accept, text, history, offered } = await setup(t);
   const offer = await offered();
   const theirs = `${PAGE}\nTyped in another app.\n`;
   Library.prototype.beforeSwap = () => writeFileSync(join(root, "Indexes.md"), theirs);
-  let done: ReturnType<typeof acceptProposal>;
-  try {
-    done = withCoreContext({ actor: "user" }, () => acceptProposal(world, offer.id, (step) => {
-      const answer = bringStep(world, library, step.input as BringInput);
-      if (!answer.ok) throw new Error(`Not brought: ${answer.reason}`);
-    }));
-  } finally { delete Library.prototype.beforeSwap; }
+  let done: ReturnType<typeof accept>;
+  try { done = accept(offer.id); } finally { delete Library.prototype.beforeSwap; }
   assert.equal(done.state, "failed");
   assert.equal(done.outcome?.error, "Not brought: changed");
   assert.equal(text("Indexes"), theirs, "the other app's words are on the page, none of the offer's");
@@ -183,6 +178,33 @@ test("another app writes the page in the instant of the save: its version stays,
   assert.equal(accept(again.id).state, "executed");
   assert.equal(text("Indexes"), `${withLines(A, B)}\nTyped in another app.\n`);
   assert.equal(history("Indexes").length, 1);
+});
+
+test("lines brought and changes made in one yes go in together: one write per page and kind, all or nothing", async (t) => {
+  const { world, accept, text, history, marksOf, offered } = await setup(t);
+  const offer = await offered();
+  const edit = (id: string, find: string, replace: string, mark: string): ProposalStep => ({ op: "note.edit", preview: id, input: { id, find, replace, mark } });
+  const writes: string[] = [];
+  const yes = (steps: ProposalStep[]) => {
+    Library.prototype.beforeSwap = (page) => writes.push(page);
+    try { return accept(openProposal(world, { title: "Bring and change", summary: "", steps }).id); } finally { delete Library.prototype.beforeSwap; }
+  };
+  // A change that no longer fits fails the yes: the lines already brought to Indexes go back with it.
+  assert.equal(yes([...offer.steps, edit("Postgres", "Not on the page.", "x", "e0")]).state, "failed");
+  assert.equal(text("Indexes"), PAGE);
+  assert.equal(text("Postgres"), "Uses B-trees.\n");
+  assert.deepEqual(history("Indexes"), []);
+
+  writes.length = 0;
+  const done = yes([...offer.steps, edit("Postgres", "Uses B-trees.", "Uses B-trees and GIN.", "e1"), edit("Indexes", "Hash indexes do not.", "Hash indexes keep no order.", "e2")]);
+  assert.equal(done.state, "executed");
+  assert.deepEqual(writes, ["Indexes", "Postgres", "Indexes"], "the lines in one write, then each page's changes in one");
+  assert.equal(text("Indexes"), withLines(A, B).replace("Hash indexes do not.", "Hash indexes keep no order."));
+  assert.equal(text("Postgres"), "Uses B-trees and GIN.\n");
+  const [brought, changed] = history("Indexes");
+  assert.deepEqual(brought.marks, marksOf(offer.steps), "the lines are one entry, under every step they carried out");
+  assert.equal(changed.after, text("Indexes"));
+  assert.equal(history("Postgres").length, 1);
 });
 
 test("the file is written but its history cannot be kept: the file goes back to what it was", async (t) => {
