@@ -840,21 +840,33 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
     });
     tell.say({ text: said(receipt), ...(receipt.read && !receipt.entries.length ? {} : { undo }) });
   };
+  /** A decision on what was found is out of sight at once. When it did not reach the home node, or the home node
+   * failed, the offer is still open, so it comes back as it was (the card, or the line at the top). A refusal means it
+   * was settled elsewhere or can no longer be done: it stays away. */
+  const decideFound = async (id: string, decision: () => Promise<void>, failed: (error: unknown) => void) => {
+    const was = foundAside?.id === id ? foundAside : null;
+    setFoundAside({ id, decided: true });
+    try {
+      await decision();
+    } catch (error) {
+      if (failureKind(error) !== "refused") setFoundAside((now) => (now?.id === id && now.decided ? was : now));
+      failed(error);
+    }
+  };
   /** The yes to what was found, without what was unticked or not shown: one change to the page, taken back as one. */
   const putOffer = act(async (id: string, drop: readonly number[]) => {
     if (!detail) return;
     const page = detail.id;
-    setFoundAside({ id, decided: true });
-    await editor.current?.flush();
-    try {
+    await decideFound(id, async () => {
+      await editor.current?.flush();
       const { proposal } = await api.accept(id, undefined, drop);
       // How many went in is the receipt's to say: a thing the page came to name while the offer waited is not put in
       // twice, and when the receipt could not be read no number is said.
       await sayDone(proposal, (receipt) => !receipt.read ? t("notes.offer.in") : receipt.applied ? t("notes.offer.done", { n: receipt.applied }) : t("notes.offer.already"), page);
-    } catch (error) {
+    }, (error) => {
       if (error instanceof ApiError && failureKind(error) === "refused") tell.say({ text: t("notes.offer.failed") });
       else tell.failed(error);
-    }
+    });
     await quietly(reload(page), "refresh");
     history.refresh();
   });
@@ -864,8 +876,7 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
     : undefined;
   /** 「都不要」: none of it, and none of it again on this page. */
   const noOffer = act(async (id: string) => {
-    setFoundAside({ id, decided: true });
-    try { await api.decline(id); } catch (error) { if (failureKind(error) !== "refused") tell.failed(error); }
+    await decideFound(id, async () => { await api.decline(id); }, (error) => { if (failureKind(error) !== "refused") tell.failed(error); });
   });
 
   /** The user's yes or no to one of the assistant's suggestions. A yes can be taken back from the line at the foot. */
