@@ -35,16 +35,22 @@ function clockAt(world: Home["world"], now: number): JobClock {
  * If it cannot be started, the job is told (`failed`) and the error thrown on. */
 export function startJob(home: Pick<Home, "world" | "modules" | "kick">, module: string, name: string, due: JobRun, now = Date.now()): string {
   if (!home.modules.find((one) => one.id === module)?.jobs?.[name]) throw new Error(`Module ${module} has no job ${name}`);
+  const { world } = home;
+  let runId: string;
   try {
-    const { run } = submitRun(home.world, { requestId: due.requestId, goal: due.goal, profile: `${module}-${name}`, now });
-    updateConversation(home.world, run.conversationId, { title: due.title, archived: true, now });
-    due.started(run.id);
-    home.kick();
-    return run.id;
+    runId = world.tx(() => {
+      const { run } = submitRun(world, { requestId: due.requestId, goal: due.goal, profile: `${module}-${name}`, now });
+      updateConversation(world, run.conversationId, { title: due.title, archived: true, now });
+      due.started(run.id);
+      return run.id;
+    });
   } catch (error) {
     due.failed?.(error);
     throw error;
   }
+  // The run is now claimable. A wake-up error must not tell the module to forget it.
+  home.kick();
+  return runId;
 }
 
 /** Asks every job whether it is due and starts the ones that are. Returns what it started. Safe to call as often as

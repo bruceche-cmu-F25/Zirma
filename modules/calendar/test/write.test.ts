@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { acceptProposal, CORE_MIGRATIONS, listNotices, listOpenProposals, listOutbound, openWorld, updateSettings, type World } from "@zirma/core";
+import { acceptProposal, CORE_MIGRATIONS, listNotices, listOpenProposals, listOutbound, openWorld, splitAnswer, updateSettings, type World } from "@zirma/core";
 import { applyStep, assistantTools, deliverQueued, invokeOp, runQuery, runTools, ServiceError, type GoogleService } from "@zirma/module-kit";
 import { calendarModule, listEvents, syncCalendar, type CalendarSnapshot } from "../src/index.ts";
 import { sameTitle } from "../src/write.ts";
@@ -51,7 +51,7 @@ function fakeGoogle(options: { capabilities?: string[]; answers?: Array<{ status
 /** Zirma proposes `calls` the way a run does (the propose tool), and the user accepts. */
 async function proposeAndAccept(w: World, calls: Array<{ tool: string; params: Record<string, unknown> }>): Promise<void> {
   const propose = assistantTools(w, [calendarModule]).find((tool) => tool.name === "propose")!;
-  const said = await propose.execute({ title: "Calendar changes?", summary: "", calls }, signal);
+  const said = splitAnswer(await propose.execute({ title: "Calendar changes?", summary: "", calls }, signal)).text;
   assert.match(said, /^Proposed/, said);
   const [proposal] = listOpenProposals(w);
   assert.equal(acceptProposal(w, proposal.id, (step) => { applyStep(w, [calendarModule], step); }).state, "executed");
@@ -386,7 +386,7 @@ test("an event already in the calendar at that minute is not proposed again, unl
   const { google } = fakeGoogle();
   await syncCalendar(w, { google });
   const propose = assistantTools(w, [calendarModule]).find((tool) => tool.name === "propose")!;
-  const ask = (params: Record<string, unknown>) => propose.execute({ title: "Add?", summary: "", calls: [{ tool: "calendar_add", params }] }, signal);
+  const ask = async (params: Record<string, unknown>) => splitAnswer(await propose.execute({ title: "Add?", summary: "", calls: [{ tool: "calendar_add", params }] }, signal)).text;
   const twin = await ask({ title: "Daily standup", start: local(at(1, 9, 30)) });
   assert.match(twin, /already has “Standup”.*again: true/);
   assert.equal(listOpenProposals(w).length, 0);

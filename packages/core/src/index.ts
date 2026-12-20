@@ -21,7 +21,7 @@ export {
 } from "./events.ts";
 export {
   submitRun, claimNextRun, heartbeatRun, finishRun, requestCancel, resumeRun, sweepRuns, interruptOrphanedRuns,
-  getRun, isRunUnfinished, runState, listRuns, conversationRuns, listAutomationRuns, conversationBefore, againRun, useVersion, runAfter, runBranches, againable, versionsOf, RunError, RUN_LEASE_MS, openRequest, answerRequest, runAnswers, PERMISSION_ANSWERS,
+  attemptDay, getRun, isRunUnfinished, runState, listRuns, conversationRuns, listAutomationRuns, conversationBefore, againRun, useVersion, runAfter, runBranches, againable, versionsOf, RunError, RUN_LEASE_MS, openRequest, answerRequest, runAnswers, PERMISSION_ANSWERS,
   type Run, type RunOutcome, type RunRequest, type RunState, type SubmitRunInput, type ViewContext, type Scope, type BroughtLink, BROUGHT_LINKS, conversationLinks, SCOPE_PAGES, runScope, viewContext,
 } from "./runs.ts";
 export {
@@ -45,13 +45,14 @@ export {
 } from "./presence.ts";
 export {
   executeNextRun, createRunDrain,
-  type EngineModel, type EnginePort, type EngineRequest, type ExecuteOptions, type RunDrain, type TurnUsage, type LiveUpdate, type RunDoing, type RunProfile, type RunTool, type RunToolContext, type Workspace, type Attachment,
+  type EngineModel, type EnginePort, type EngineRequest, type EngineTool, type ExecuteOptions, type RunDrain, type TurnUsage, type LiveUpdate, type RunDoing, type RunProfile, type RunTool, type RunToolContext, type Workspace, type Attachment,
 } from "./executor.ts";
 export {
   createExternalGate, decideCall, readOnlyByHints, realPath, insideOf, englishGateWords, GATE_TELL,
   type CallDecision, type ExternalCall, type ExternalGate, type ExternalResult, type ExternalVerdict, type GateDeps, type GateQuestion,
   type GateRequest, type GateStep, type GateWords, type Situation, type ToolHints,
 } from "./gate.ts";
+export { keepRunSources, readRunSources, splitAnswer, SOURCE_LIMITS, type SourceEntry, type ToolAnswer, type ToolSources } from "./run-sources.ts";
 export { localDate, localTime, localStamp, pad2, type Instant } from "./time.ts";
 export {
   openProposal, sameProposal, refusedSteps, getProposal, listOpenProposals, acceptProposal, declineProposal, supersedeProposal, markRevising, amendProposal, expireProposals, withdrawProposals, ProposalStateError, PROPOSAL_TTL_MS,

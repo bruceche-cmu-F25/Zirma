@@ -53,8 +53,9 @@ export function appendEvent(db: DatabaseSync, input: EventInput): CoreEvent {
   return { seq: row!.seq as number, ...event, payload: input.payload };
 }
 
-/** A run whose lease lapsed or was taken over must not change the world. */
-function assertRunStillOwned(db: DatabaseSync, now: number): void {
+/** A run whose lease lapsed or was taken over must not change the world. Throws for one acting now (its core context)
+ * that no longer holds its lease; anything else passes. */
+export function assertRunStillOwned(db: DatabaseSync, now: number): void {
   const run = coreContext()?.run;
   if (!run) return;
   const row = db.prepare("SELECT state, lease_owner, lease_until FROM core_runs WHERE id = ?").get(run.id);

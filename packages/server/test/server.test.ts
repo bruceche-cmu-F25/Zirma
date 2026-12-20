@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { amendProposal, ATTENTION, getProposal, openProposal, createNotice, enqueueOutbound, listEvents, listOutbound, recordDomainEvent, withCoreContext, type EnginePort } from "@zirma/core";
+import { amendProposal, ATTENTION, getProposal, openProposal, createNotice, enqueueOutbound, listEvents, listOutbound, recordDomainEvent, splitAnswer, withCoreContext, type EnginePort } from "@zirma/core";
 import { createPiEngine } from "@zirma/engine-pi";
 import { defineModule } from "@zirma/module-kit";
 import { todoModule, type TodoSnapshot } from "@zirma/module-todo";
@@ -462,8 +462,9 @@ test("Zirma can list, make and change automations when asked; an automation's ow
   const home = openHome({ dataDir: mkdtempSync(join(tmpdir(), "alfred-")), engine, modules: [todoModule] });
   try {
     const all = profiles(home.world, [todoModule]);
-    const tool = (name: string) => all[ASSISTANT_PROFILE].tools.find((candidate) => candidate.name === name)!;
+    const found = (name: string) => all[ASSISTANT_PROFILE].tools.find((candidate) => candidate.name === name)!;
     const signal = new AbortController().signal;
+    const tool = (name: string) => ({ execute: async (params: Record<string, unknown>, abort: AbortSignal) => splitAnswer(await found(name).execute(params, abort)).text });
     const made = await tool("automation_add").execute({ name: "Monday sweep", goal: "Go over my todos", at: "08:30", days: [1] }, signal);
     assert.match(made, /Made the automation "Monday sweep"/);
     const listed = await tool("automation_list").execute({}, signal);

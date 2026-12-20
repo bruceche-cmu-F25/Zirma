@@ -8,7 +8,7 @@
 import {
   ASSISTANT_ACTOR, coreContext, getProposal, getRun, openProposal, runCommand, sameProposal, withCoreContext, type Actor, type Migration, type ProposalStep, type RunTool, type ViewContext, type World,
   automationName, createAutomation, listAutomations, updateAutomation, userLocale, type AutomationView,
-  addArea, deleteAreaRow, describeAreas, listAreas, type Area,
+  addArea, deleteAreaRow, describeAreas, listAreas, type Area, type ToolAnswer,
   addPreference, listPreferences, removePreference, MAX_PREFERENCE,
   claimOutbound, finishOutbound, retryOutbound, type Outbound,
   type ReminderEvent, type ReminderTodo, type ReminderMail,
@@ -26,8 +26,9 @@ export { Type, type Static, type TSchema };
  * of the user's long-running things something is part of (parts.ts: a todo hung on a goal, by refs, so no module
  * needs to know another), the user's automations as their page lists them (to read: which there are, when each
  * next runs), what the log says happened to things by their refs since a point in it (events.ts `eventsAbout`: a
- * goal keeps up with its todos and pages this way) and the conversations a thing is in, and reading a page on the public web without reaching this machine or a private network (core
- * net.ts). Modules import these from here, never from @zirma/core, and never query the core's tables
+ * goal keeps up with its todos and pages this way) and the conversations a thing is in, how a tool says what it read
+ * of the user's things (`ToolAnswer`, core run-sources.ts), and reading a page on the public web without reaching
+ * this machine or a private network (core net.ts). Modules import these from here, never from @zirma/core, and never query the core's tables
  * (packages/server/test/module-types.test.ts holds them to both), so the core can change everything else, its
  * tables and run internals included, without touching a module. */
 export {
@@ -44,6 +45,7 @@ export {
   listAutomations, automationName, type AutomationView,
   eventsAbout, latestEventSeq, conversationsAbout, type CoreEvent, type ThingConversation,
   type Area, type ReminderEvent, type ReminderTodo, type ReminderMail, getSettings, mailRemindersOn,
+  listAreas, SOURCE_LIMITS, type SourceEntry, type ToolAnswer, type ToolSources,
 } from "@zirma/core";
 export { getPublic, readBody, decodeText, isPublicAddress, publicLookup, PageFetchError, type Lookup } from "@zirma/core/net";
 
@@ -82,9 +84,9 @@ export interface JobRun {
   goal: string;
   /** The title of the run's conversation, in the user's language. */
   title: string;
-  /** The run was started: the module notes its id. */
+  /** Record the run id synchronously in the transaction that queues it. Throw to roll back both. */
   started(runId: string): void;
-  /** It could not be started: the module takes back what it set up for it. */
+  /** After rollback, take back any preparation made before the start. */
   failed?(error: unknown): void;
 }
 
@@ -143,8 +145,10 @@ export interface ModuleTool<P extends TSchema = TSchema> {
   description: string;
   level: PermissionLevel;
   parameters: P;
-  /** Its answer; one that has to wait for something outside the world (the Mac app's browser pane) may come later. */
-  execute(world: World, params: Static<P>): string | Promise<string>;
+  /** Its answer; one that has to wait for something outside the world (the Mac app's browser pane) may come later.
+   * A tool that reads the user's things also says what it read, as small records by kind (`ToolAnswer.sources`):
+   * the home node keeps them for an automation's run, and its page draws from them, never from the text. */
+  execute(world: World, params: Static<P>): string | ToolAnswer | Promise<string | ToolAnswer>;
   /** What one call is about, shown as a step ("Hand in report"). */
   describe?(world: World, params: Static<P>): string;
   /** For `irreversible` tools: the question that asks the user to allow this one call. */
@@ -212,19 +216,11 @@ export interface ZirmaModule {
    * kept one may then be a little behind, and development cannot tell that from a kind left out of `snapshotAfter`,
    * so it does not check this module's (the thirty seconds still bound it). */
   snapshotReadsClock?: boolean;
-  /** What a finished run read of the user's things is kept as it was read (the home node's record of the run's
-   * sources, by name: `calendar`, `mail`, …). A module may say where its own are today: an event's colour now, the
-   * key of a message that is still in the mailbox. What it returns is laid over the record; something that has
-   * gone gets nothing. `reply` is what the run said. */
+  /** What a finished run read of the user's things is kept as its tools gave it (`ToolAnswer.sources`, by kind:
+   * `calendar`, `mail`, …; a kind not there was not read). A module may say where its own are today: an event's
+   * colour now, the key of a message that is still in the mailbox. What it returns is laid over the record; something
+   * that has gone gets nothing. `reply` is what the run said. */
   sourcesToday?(world: World, read: Readonly<Record<string, unknown>>, reply: string): Record<string, unknown>;
-  /** What a finished run read of this module's things, for that record. `tools`: which of its tools count as reading
-   * the user's things. `read`: what those calls said, oldest first, made into the record's entries (by name:
-   * `calendar`, `todos`, `mail`, …); an entry left null was not read, or could not be. It reads what the tools said
-   * then, never the module's tables now: the record is of that day. */
-  sourcesRead?: {
-    tools: readonly string[];
-    read(reads: readonly ToolRead[], day: { date: string; areas: readonly Area[] }): Record<string, unknown>;
-  };
   /** What this module gives the reminders (docs/design/reminders.md): its things to be told about, as plain data. */
   reminders?: {
     read(world: World): { events?: ReminderEvent[]; todos?: ReminderTodo[]; mail?: ReminderMail[] };
@@ -391,9 +387,6 @@ function checked<P extends TSchema>(schema: P, input: unknown, what: string): St
   const first = [...Value.Errors(schema, input)][0];
   throw new OpInputError(`Invalid ${what}${first ? `: ${first.instancePath || "input"} ${first.message}` : ""}`);
 }
-
-/** A tool's result in a finished run, as the home node kept it: which tool, what it was asked, what it said. */
-export interface ToolRead { name: string; args: Record<string, unknown>; text: string }
 
 /** A value checked against a schema, as an operation's input is: for a route's JSON body (the home node does it). */
 export const checkedAgainst = checked;
