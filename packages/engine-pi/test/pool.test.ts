@@ -12,7 +12,7 @@ import { createWorkerEngine, type WorkerEngine } from "../src/index.ts";
 
 const worker = fileURLToPath(new URL("./fixtures/fake-worker.ts", import.meta.url));
 const engines: WorkerEngine[] = [];
-const engine = (options: { idleMs?: number; abortGraceMs?: number; args?: string[] } = {}) => {
+const engine = (options: { idleMs?: number; abortGraceMs?: number; args?: string[]; log?: (message: string) => void } = {}) => {
   const created = createWorkerEngine({ worker, ...options });
   engines.push(created);
   return created;
@@ -113,6 +113,15 @@ test("a home node that cannot decide is a no", async () => {
   const failing: EngineRequest["external"] = { before: async () => { throw new Error("world closed"); }, after: () => {} };
   const reply = (await engine().submit(request("external notes_send", [], { external: failing }), new AbortController().signal)).reply;
   assert.match(reply, /^external denied: The user did not allow this call/);
+});
+
+test("a report the home node cannot take is logged and the run goes on; it never brings the home node down", async () => {
+  const logged: string[] = [];
+  const throwing: EngineRequest["external"] = { before: async () => ({ step: "s1", go: true }), after: () => { throw new Error("the run lost its lease"); } };
+  const pool = engine({ log: (message) => logged.push(message) });
+  assert.equal((await pool.submit(request("external notes_send", [], { external: throwing }), new AbortController().signal)).reply, "external allowed");
+  assert.deepEqual(logged, ["could not take the engine's after report: the run lost its lease"]);
+  assert.equal((await pool.submit(request("hello"), new AbortController().signal)).reply, "echo: hello", "the worker serves the next run");
 });
 
 test("a conversation goes back to the worker that holds its warm session", async () => {

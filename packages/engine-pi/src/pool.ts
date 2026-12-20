@@ -214,6 +214,15 @@ export function createWorkerEngine(options: WorkerEngineOptions): WorkerEngine {
           // Buffered IPC can arrive between SIGKILL and exit. Only exit may settle this run now,
           // otherwise a late reply would release the dying worker for the next turn.
           if (worker.child.killed || !("run" in message) || message.run !== run) return;
+          // This runs in the child process's event listener, where a throw would bring down the home node: a report
+          // the core could not take is the operator's to read, and the run goes on.
+          try {
+            take(message);
+          } catch (error) {
+            options.log?.(`could not take the engine's ${message.type} report: ${error instanceof Error ? error.message : String(error)}`);
+          }
+        };
+        const take = (message: Extract<ToParent, { run: string }>) => {
           if (message.type === "text") request.onText?.(message.text);
           else if (message.type === "doing") request.onDoing?.(message.doing);
           else if (message.type === "usage") request.onUsage?.(message.usage);
