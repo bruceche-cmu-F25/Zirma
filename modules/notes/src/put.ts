@@ -23,7 +23,7 @@
  * version for the user's yes. */
 import type { World } from "@zirma/module-kit";
 import { ASSISTANT_ACTOR, actingTurn } from "@zirma/module-kit";
-import { saveInTransaction } from "./file-changes.ts";
+import { pageWrites } from "./writes.ts";
 import { indexOne, recordEdit } from "./domain.ts";
 import { inZirma, type Library } from "./library.ts";
 import { blockPrint, parsePage, plainBlock, type SourceBlock } from "./markdown/index.ts";
@@ -81,10 +81,10 @@ export function withWords(text: string, words: string, after: readonly string[])
 
 /** One of the user's pages as Zirma would leave it (`after`, made from the version `read`), checked and then written,
  * the file and its history as one: the user's blocks all still there, nothing said twice in a row, one save against
- * the version read, one entry (with `extra`: the proposal steps it carries out). `hooks` is for tests. */
+ * the version read, one entry (with `extra`: the proposal steps it carries out). */
 export function writeChecked(world: World, library: Library, input: {
   page: string; read: { text: string; fp: string }; after: string; how: PutHow; extra?: Record<string, unknown>; from?: WrittenFrom;
-}, hooks?: { beforeSwap?: () => void }): PutAnswer {
+}): PutAnswer {
   const before = input.read.text, after = input.after;
   // The user's blocks, by fingerprint: every one must still be there, as often as it was.
   const zirmas = new Set(marksOf(world, input.page).map((mark) => mark.fp));
@@ -97,8 +97,7 @@ export function writeChecked(world: World, library: Library, input: {
   if (after === before) return { ok: true, page: input.page, entry: null, added: 0 };
 
   return world.tx(() => {
-    const written = saveInTransaction(world, library, input.page, input.read, after, hooks);
-    if (written === null) return { ok: false, reason: "changed" };
+    if ("left" in pageWrites(world, library).save(input.page, input.read.fp, after)) return { ok: false, reason: "changed" };
     indexOne(world, library, input.page);
     const entry = recordEdit(world, input.page, before, after, ASSISTANT_ACTOR, SUMMARY[input.how], { put: input.how, ...input.extra }, input.from);
     const had = countPrints(before, () => true);
@@ -117,14 +116,12 @@ export function appendToPage(world: World, library: Library, input: { page: stri
   if (!words.trim()) return { ok: false, reason: "empty" };
   const before = read.text;
   const after = insert(before, words, {});
-  const saved = library.save(input.page, read.fp, after);
-  if (!saved.ok && !saved.written) return { ok: false, reason: "changed" };
-  let entry: string | null = null;
-  world.tx(() => {
+  return world.tx(() => {
+    if ("left" in pageWrites(world, library).save(input.page, read.fp, after)) return { ok: false, reason: "changed" };
     indexOne(world, library, input.page);
-    entry = recordEdit(world, input.page, before, after, "user", "chat.put");
+    const entry = recordEdit(world, input.page, before, after, "user", "chat.put");
+    return { ok: true, page: input.page, entry, added: 1 };
   });
-  return { ok: true, page: input.page, entry, added: 1 };
 }
 
 /** The words as a part of a page: no properties of their own, line breaks as `\n`, ending in one. */
