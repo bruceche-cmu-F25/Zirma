@@ -1,11 +1,12 @@
 /** What one of Pi's changing tools (edit, write) is about to do to a file: the diff the user approves, and the
- * lines it adds and removes for the receipt. Paths are resolved as the core resolves them (core gate.ts), symlinks
- * included, so a link inside the project to a file outside it counts as outside.
+ * lines it adds and removes for the receipt. The path is the one the tool writes (paths.ts), resolved as the core
+ * resolves it (core gate.ts), symlinks included, so a link inside the project to a file outside it counts as outside.
  */
 import { existsSync, readFileSync } from "node:fs";
-import { relative, resolve } from "node:path";
+import { relative } from "node:path";
 import { generateUnifiedPatch } from "@earendil-works/pi-coding-agent";
 import { insideOf as inside, realPath as real } from "@zirma/core";
+import { piPath } from "./paths.ts";
 
 export const CHANGERS: Readonly<Record<string, string>> = { edit: "Edit file", write: "Write file" };
 
@@ -48,7 +49,7 @@ function edited(content: string, edits: unknown): string | null {
 }
 
 export function change(name: string, input: Record<string, unknown>, places: { root: string | null; cwd: string }): Change {
-  const path = real(resolve(places.root ?? places.cwd, String(input.path ?? "")));
+  const path = real(piPath(String(input.path ?? ""), places.root ?? places.cwd));
   const inProject = places.root !== null && inside(places.root, path);
   const shown = inProject ? relative(places.root!, path) : path;
   const created = !existsSync(path);

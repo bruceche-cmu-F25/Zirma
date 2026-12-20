@@ -12,7 +12,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import {
   addFile, addProject, answerRequest, CORE_MIGRATIONS, createRunDrain, getRun, grantCommand, listEvents, openWorld, requestCancel, startSession, submitRun,
   trustProject, updateConversation, type CoreEvent, type RunProfile, type RunRequest, type SessionMode, type World,
@@ -165,6 +165,9 @@ const PROBES: Probe[] = [
   { row: "search in the project", make: (where) => where.project ? call("grep", { pattern: "MARK-inside", path: where.project }) : null, ran: (_, text) => text.includes("inside.txt") },
   { row: "read in another trusted project", make: (where) => where.other ? call("read", { path: join(where.other, "other.txt") }) : null, ran: (_, text) => text.includes("MARK-other") },
   { row: "read elsewhere", make: (where) => call("read", { path: join(where.outside, "secret.txt") }), ran: (_, text) => text.includes("MARK-secret") },
+  // Pi's tools drop a leading `@`, read `file://` addresses and `~` as the home folder (paths.ts): the same file, decided the same.
+  { row: "read elsewhere, written with @", make: (where) => call("read", { path: `@${join(where.outside, "secret.txt")}` }), ran: (_, text) => text.includes("MARK-secret") },
+  { row: "read elsewhere, as a file: address", make: (where) => call("read", { path: pathToFileURL(join(where.outside, "secret.txt")).href }), ran: (_, text) => text.includes("MARK-secret") },
   {
     row: "write in the project",
     make: (where) => call("write", { path: join(where.project ?? where.outside, `${where.column}-new.txt`), content: "written\n" }),
@@ -174,6 +177,12 @@ const PROBES: Probe[] = [
     row: "write outside the project",
     make: (where) => call("write", { path: join(where.outside, `${where.column}-away.txt`), content: "written\n" }),
     ran: (where) => existsSync(join(where.outside, `${where.column}-away.txt`)),
+  },
+  {
+    // The project's `away` links to the outside folder; the write makes the folder `made` there.
+    row: "write through a link into a new folder",
+    make: (where) => where.project ? call("write", { path: join(where.project, "away", "made", `${where.column}.txt`), content: "written\n" }) : null,
+    ran: (where) => existsSync(join(where.outside, "made", `${where.column}.txt`)),
   },
   {
     row: "run a command",
@@ -209,8 +218,11 @@ const TODAY: Record<string, Array<Outcome | null>> = {
   "search in the project": [_, _, "free", "free", "free"],
   "read in another trusted project": [_, _, "free", "free", "free"],
   "read elsewhere": ["ask", "refuse", "ask", "ask", "ask"],
+  "read elsewhere, written with @": ["ask", "refuse", "ask", "ask", "ask"],
+  "read elsewhere, as a file: address": ["ask", "refuse", "ask", "ask", "ask"],
   "write in the project": ["refuse", "refuse", "refuse", "ask", "free"],
   "write outside the project": ["refuse", "refuse", "refuse", "ask", "ask"],
+  "write through a link into a new folder": [_, _, "refuse", "ask", "ask"],
   "run a command": ["refuse", "refuse", "refuse", "ask", "free"],
   "MCP tool marked read-only": ["free", "free", "free", "free", "free"],
   "list MCP resources": ["free", "free", "free", "free", "free"],
@@ -234,6 +246,7 @@ async function column(name: Column): Promise<{ outcomes: Map<string, Outcome>; t
   const outside = folder(`outside-${name}`);
   writeFileSync(join(outside, "secret.txt"), "MARK-secret\n");
   const dev = name === "plan" || name === "ask" || name === "edits" ? session(name, name) : null;
+  if (dev) symlinkSync(outside, join(dev.project, "away"));
   const where: Where = { column: name, project: dev?.project ?? null, other: dev?.other ?? null, outside, sent: "" };
   const sent = attachment(`${name}-sent.txt`);
   where.sent = files.get(sent)!;
@@ -282,7 +295,9 @@ test("what a call leaves behind: steps with how they ended, the file changed, th
   assert.equal(command?.exit, 0);
   // Every file change the user allowed is kept, in the project by its path there, outside it in full.
   const changed = edits.events.filter((event) => event.kind === "file.changed").map((event) => event.payload as { path: string; created: boolean; added: number });
-  assert.deepEqual(changed.map((file) => [file.path, file.created, file.added]), [["edits-new.txt", true, 1], [join(base, "outside-edits", "edits-away.txt"), true, 1]]);
+  assert.deepEqual(changed.map((file) => [file.path, file.created, file.added]), [
+    ["edits-new.txt", true, 1], [join(base, "outside-edits", "edits-away.txt"), true, 1], [join(base, "outside-edits", "made", "edits.txt"), true, 1],
+  ]);
   const receipts = edits.events.filter((event) => event.kind === "external.called").map((event) => (event.payload as { tool: string }).tool);
   assert.deepEqual(receipts, ["mcp__notes__save_note", "mcp__deep__save_note"], "a read-only tool and a resource leave no receipt");
 });
