@@ -120,6 +120,12 @@
 | 6 在 `feat/goals` 上记下 R | 做完：#348，`feat/goals` 在 `f45ead9`（快进到 R 的前一个提交，再 `-s ours` 记下 R）；试合了一次主线后来的 #345、#346，没有冲突，目标代码都在 |
 | 7 发版 | 没做，你定 |
 
+**下次同步要多做的（主线的 #352 把浏览器测试挪到了 `packages/ui/e2e`）：**
+
+- 只有目标模式的浏览器测试，合并时不会跟着挪：7 个 `workbench-*.e2e.mjs`，还有 #325 带来的 `goal-thread.e2e.mjs`（#325 已经合进来的话）。它们还留在 `packages/desktop/test`，要 `git mv` 到 `packages/ui/e2e/`。`./browser.mjs` 那行 import 不用改。不挪的话，`packages/ui/test/e2e-place.test.ts` 会让 `npm test` 失败。
+- `packages/ui/package.json` 和 `package-lock.json` 会冲突：主线拆分时删了 `@zirma/module-goals` 这个依赖，`feat/goals` 上它还在。解决时保留它，同时收下主线的改动，再跑一次 `npm install`，重新生成 lock。
+- 同步做完，就删掉这一段。
+
 ## 7. 没有选的做法
 
 - **只关掉，不删：** 在 `zirma` 上让目标模式不出现，比如只在开发版里出现，或者藏在一个设置后面，代码和测试都留在主线上。改动最小，合回时也不用处理迁移和同步。可是 slop 还在主线上，每个 PR 也还要照顾它的测试。你要的是主线干净，所以不选。拆分做不下去时（比如同步冲突太多），可以退回这个做法。
