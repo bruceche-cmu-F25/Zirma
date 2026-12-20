@@ -12,8 +12,6 @@ import { MAIL_OPS } from "@zirma/module-mail/types";
 import { createNotesModule } from "@zirma/module-notes";
 import { NOTE_OPS } from "@zirma/module-notes/types";
 import { todoModule } from "@zirma/module-todo";
-import { createGoalsModule } from "@zirma/module-goals";
-import { GOAL_OPS } from "@zirma/module-goals/types";
 import { TODO_OPS } from "@zirma/module-todo/types";
 import { ASSISTANT_ACTOR as CORE_ASSISTANT, ACTORS } from "@zirma/core";
 import { ASSISTANT_ACTOR as DEVICE_ASSISTANT } from "@zirma/protocol";
@@ -22,7 +20,7 @@ import { ASSISTANT_ACTOR as DEVICE_ASSISTANT } from "@zirma/protocol";
  * module's own: an operation renamed or added on one side only would fail at the click, not at the build. */
 test("each module's operation list for devices is the module's own", () => {
   const notes = createNotesModule({ defaultRoot: "/nonexistent" });
-  for (const [module, listed] of [[todoModule, TODO_OPS], [calendarModule, CALENDAR_OPS], [mailModule, MAIL_OPS], [linksModule, LINK_OPS], [notes, NOTE_OPS], [createGoalsModule({ notes }), GOAL_OPS]] as const) {
+  for (const [module, listed] of [[todoModule, TODO_OPS], [calendarModule, CALENDAR_OPS], [mailModule, MAIL_OPS], [linksModule, LINK_OPS], [notes, NOTE_OPS]] as const) {
     assert.deepEqual(module.ops.map((op) => op.name).sort(), [...listed].sort(), module.id);
     assert.ok(listed.every((name) => name.startsWith(`${module.id}.`)), module.id);
   }
@@ -70,9 +68,10 @@ test("modules never query the core's tables", () => {
   assert.deepEqual(offenders, []);
 });
 
-/** Which module may build on which (ARCHITECTURE §5.8): goals are folders of notes pages. Every other link between
+/** Which module may build on which (ARCHITECTURE §5.8): none now. Goals are folders of notes pages and build on the
+ * notes, but on `zirma` the goals module is its migrations only (docs/design/goals-branch.md). Every other link between
  * two modules is a bridge the home node wires up (docs/design/module-host.md §3), not an import. */
-const BUILT_ON: Record<string, string[]> = { "module-goals": ["module-notes"] };
+const BUILT_ON: Record<string, string[]> = {};
 
 test("a module imports another module only where it is built on it, and says so in its package.json", () => {
   const modules = fileURLToPath(new URL("../../../modules/", import.meta.url));

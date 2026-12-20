@@ -1,6 +1,6 @@
 /** Which component draws which name (`widget: note`). The notes draw their own (the quick note: Widget.tsx); a page
- * built on the notes adds the ones that are about its module (the goals add a goal's to-dos and its links,
- * pages/goal/page.tsx), so the notes' editor draws them without knowing that module. */
+ * built on the notes adds the ones that are about its module, so the notes' editor draws them without knowing that
+ * module. */
 import type { ComponentType } from "react";
 import type { Widget } from "@zirma/module-notes/markdown";
 import type { Key } from "../../../i18n/index.ts";

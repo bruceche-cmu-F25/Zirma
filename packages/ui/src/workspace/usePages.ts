@@ -1,6 +1,5 @@
 import { useCallback, useRef } from "react";
 import type { StateResponse } from "@zirma/protocol";
-import { thingOf } from "../modules.ts";
 import { availablePages, listedPages, type PageDef } from "../shell/pages.tsx";
 import type { Mode } from "../shell/Topbar.tsx";
 import { useRoute } from "../shell/useRoute.ts";
@@ -48,13 +47,8 @@ export function usePages(state: StateResponse, revealPage: () => void): Pages {
     go({ page: "core.today", item });
     revealPage();
   }, [go, revealPage]);
-  // A page of the notes that is in a long-term thing's folder opens in that thing's own place (docs/design/
-  // workbench.md §3), from wherever it was asked for: a link, ⌘K, a to-do's source, the notes themselves.
-  const latest = useRef(state);
-  latest.current = state;
   const goTo = useCallback((key: string, item?: string) => {
-    const thing = key === "note.list" && item ? thingOf(latest.current, item) : null;
-    go(thing ? { page: "goal.home", item: thing.item } : { page: key, item: item ?? null });
+    go({ page: key, item: item ?? null });
     revealPage();
   }, [go, revealPage]);
   const clearItem = useCallback(() => { go({ item: null }); }, [go]);
@@ -64,12 +58,12 @@ export function usePages(state: StateResponse, revealPage: () => void): Pages {
   }, [go, revealPage]);
 
   // Settings keeps the current workspace. Each workspace remembers its last page.
-  const pageMode: Mode | null = !current || current.group === "system" ? null : current.group === "dev" ? "dev" : current.group === "goals" ? "goals" : "daily";
+  const pageMode: Mode | null = !current || current.group === "system" ? null : current.group === "dev" ? "dev" : "daily";
   const lastMode = useRef<Mode>("daily");
-  const lastPage = useRef<Record<Mode, string>>({ daily: "", dev: "", goals: "" });
+  const lastPage = useRef<Record<Mode, string>>({ daily: "", dev: "" });
   if (pageMode && current) { lastMode.current = pageMode; lastPage.current[pageMode] = current.key; }
   const mode = pageMode ?? lastMode.current;
-  const modes: Mode[] = ["daily", ...(all.some((page) => page.group === "dev") ? ["dev" as const] : []), ...(all.some((page) => page.group === "goals") ? ["goals" as const] : [])];
+  const modes: Mode[] = ["daily", ...(all.some((page) => page.group === "dev") ? ["dev" as const] : [])];
   const switchMode = (next: Mode) => {
     const first = listed.find((page) => (next === "daily" ? page.group === "today" || page.group === "work" || page.group === "modules" : page.group === next));
     const key = lastPage.current[next] || first?.key;

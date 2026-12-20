@@ -38,7 +38,7 @@ import { failureWhy } from "./failure.ts";
 import { useZirma, type Zirma } from "./useZirma.ts";
 import { WindowAttention } from "./conversation/ConversationReply.tsx";
 import { CrashGuard } from "./shell/Crash.tsx";
-import { coverPages, snapshotOf } from "./modules.ts";
+import { snapshotOf } from "./modules.ts";
 import { useKeepVoiceSettings } from "./speech/voice.ts";
 import { Wordmark } from "./brand/Wordmark.tsx";
 import { TalkFieldsContext } from "./workspace/talkFields.ts";
@@ -195,9 +195,7 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
     onPlace: (url) => { window.open(url, "_blank", "noopener,noreferrer"); },
   };
   // Under the Notes page the bar finds its pages first (everywhere else ⌘K finds them).
-  // A goal's workbench is a page of the notes that is not listed among them (modules.ts `coverPages`).
-  const covers = coverPages(state);
-  const notePages = current && moduleOf(current) === "note" ? snapshotOf(state, "note")?.pages.filter((page) => !covers.has(page.id)) : undefined;
+  const notePages = current && moduleOf(current) === "note" ? snapshotOf(state, "note")?.pages : undefined;
   const barFind: FindSources = notePages ? { ...find, notes: { pages: notePages, onOpen: (id) => goTo("note.list", id) } } : find;
 
   // On a phone, a swipe in from the screen's edge goes to the page beside this one in the dock (swipe.ts). Not while
@@ -269,7 +267,7 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
               {!phone && (
                 <div className="side-view side-page" inert={!pageSide || undefined} data-k={current?.k}>
                   {/* A workspace of one page (Goals) has no list behind its column to go back to. */}
-                  {current?.side && current.group !== "goals" && <button type="button" className="side-back" onClick={() => frame.setNavPeek(true)} title={t("nav.back")}><Icon name="back" /><span>{current.title}</span></button>}
+                  {current?.side && <button type="button" className="side-back" onClick={() => frame.setNavPeek(true)} title={t("nav.back")}><Icon name="back" /><span>{current.title}</span></button>}
                   <div className="side-host" ref={frame.setSideHost} />
                 </div>
               )}
@@ -359,7 +357,6 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
             calendar: snapshotOf(state, "calendar"),
             mail: snapshotOf(state, "mail"),
             notes: !!snapshotOf(state, "note"),
-            covers,
             onOpen: goTo,
           }} />
         )}

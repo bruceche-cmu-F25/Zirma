@@ -105,8 +105,6 @@ export function Nav({ state, pages, page, mode, session, onSession, onNewProject
     [t("nav.g.work"), daily ? pages.filter((item) => item.group === "work") : []],
     [t("nav.g.modules"), daily ? pages.filter((item) => item.group === "modules") : []],
     [t("nav.g.dev"), mode === "dev" || mode === "all" ? pages.filter((item) => item.group === "dev") : []],
-    // Goals has no phone layout yet, so the phone's list ("all") leaves it out.
-    [t("nav.g.goals"), mode === "goals" ? pages.filter((item) => item.group === "goals") : []],
     // Settings sits in the top bar; the phone has none, so there it stays here.
     [t("nav.g.system"), mode === "all" ? pages.filter((item) => item.group === "system") : []],
   ];

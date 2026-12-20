@@ -7,17 +7,17 @@ import { parseArgs } from "node:util";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { createPiEngine } from "@zirma/engine-pi";
-import { calendarTodoBridge, listTodos, moveNoteSources, noteTodoBridge, todoModule } from "@zirma/module-todo";
+import { calendarTodoBridge, moveNoteSources, noteTodoBridge, todoModule } from "@zirma/module-todo";
 import { calendarModule, calendarSnapshot } from "@zirma/module-calendar";
 import { mailModule } from "@zirma/module-mail";
-import { fetchCard, linksModule, listClips } from "@zirma/module-links";
+import { fetchCard, linksModule } from "@zirma/module-links";
 import { createNotesModule } from "@zirma/module-notes";
-import { createGoalsModule } from "@zirma/module-goals";
+import { goalsModule } from "@zirma/module-goals";
 import type { ModuleServices } from "@zirma/module-kit";
 import { googleService } from "./google-service.ts";
 import { DEFAULT_PORT, defaultDataDir, defaultUiDir } from "./config.ts";
 import { openHome } from "./home.ts";
-import { Desk, type BrowserPage } from "./desk.ts";
+import { Desk } from "./desk.ts";
 import { createHttpServer, createIngressServer } from "./http.ts";
 import { Transcriber } from "./voice.ts";
 import { Speaker } from "./speak.ts";
@@ -70,14 +70,11 @@ const notesModule = createNotesModule({ defaultRoot: defaultNotesRoot(dataDir), 
     const { title, site, description, icon, image } = await fetchCard(url, { cover, language });
     return { title, site, description, icon, cover: image };
   } });
-// A goal is a folder of the notes (docs/design/goals.md 4.1): the goals module reads and writes through the notes' library.
-// The Mac app's browser pane is reached through the desk channel (desk.ts); a goal's desk shows a web page in it, which
-// the goals read with the user's leave (workbench.md §16.6).
+// The Mac app's browser pane is reached through the desk channel (desk.ts): the development sessions' browser tool
+// reads it (profiles.ts).
 const desk = new Desk();
-const MODULES = [...baseModules, notesModule, createGoalsModule({ notes: notesModule, onMoved: (world, from, to) => { moveNoteSources(world, from, to); }, todos: (world) => listTodos(world, { includeDone: true }),
-  browser: { where: () => desk.ask<BrowserPage>("browser.where"), read: () => desk.ask<BrowserPage>("browser.read") },
-  // A desk's links are links saved in Links (workbench.md §16.4): Zirma reads which of them the user has looked at.
-  links: (world) => listClips(world) })];
+// The goals module is its three migrations only while goal mode is built on feat/goals (docs/design/goals-branch.md).
+const MODULES = [...baseModules, notesModule, goalsModule];
 // What joins them: calendar events become todos by themselves (which ones is the user's choice, on the Todos page),
 // and a note's to-do and its todo are ticked together. Each is handed the module it reads from.
 const BRIDGES = [calendarTodoBridge(calendarSnapshot), noteTodoBridge(notesModule.tasks)];

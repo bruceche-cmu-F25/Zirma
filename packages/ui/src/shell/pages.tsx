@@ -9,7 +9,6 @@ import { automationTitle, whenText } from "./automationText.ts";
 import { Chats, dailyConversations } from "../views/chats/Chats.tsx";
 import { intlLocale, t } from "../i18n/index.ts";
 import { calendarPages } from "../pages/calendar/page.tsx";
-import { goalPages } from "../pages/goal/page.tsx";
 import { linkPages } from "../pages/link/page.tsx";
 import { mailPages } from "../pages/mail/page.tsx";
 import { notePages } from "../pages/note/page.tsx";
@@ -86,7 +85,6 @@ const PAGES: PageDef[] = [
     summary: (_, state) => state.projects?.length ? t("page.dev.summary", { n: state.projects.length }) : t("page.dev.none"),
     render: ({ state, dev }) => <Dev state={state} {...dev} />,
   },
-  ...goalPages,
   {
     key: "core.settings", get title() { return t("page.settings"); }, icon: "gear", k: "gray", group: "system",
     summary: () => t("page.settings.summary"),
@@ -126,8 +124,7 @@ export function dockPages(pages: PageDef[]) {
   const daily = pages.filter((page) => page.group === "today" || page.group === "work").slice(0, 3);
   const chats = pages.find((page) => page.key === "core.chat");
   const fixed = chats ? [...daily, chats] : daily;
-  // The Goals workspace has no phone layout yet (docs/design/goals.md 4.13): it is not offered as a shortcut.
-  return { daily, chats, fixed, options: pages.filter((page) => !fixed.includes(page) && page.group !== "goals") };
+  return { daily, chats, fixed, options: pages.filter((page) => !fixed.includes(page)) };
 }
 
 /** The dock's pages from left to right: the daily ones, this device's shortcut, then Chats beside Zirma. In the
