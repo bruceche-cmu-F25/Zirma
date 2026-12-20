@@ -1,4 +1,4 @@
-/** Why a turn did not go through, in the names the home node knows (core executor.ts `errorCode`).
+/** Why a turn did not go through, as one of the core's codes (`EngineFailure`, docs/design/engine-seam.md §3.3).
  *
  * Pi does not throw when the model's request fails: after its own retries, `session.prompt` resolves and the turn's
  * last message is an assistant message with `stopReason: "error"` and the provider's words in `errorMessage`
@@ -6,6 +6,7 @@
  * an empty reply. Kept apart from worker.ts, which starts listening to its parent as soon as it is loaded, so this
  * can be tested on its own.
  */
+import type { EngineFailure } from "@zirma/core";
 
 /** What Pi says when no model can be used: none signed in, or no key for the one chosen. */
 export const NO_MODEL = /no api key (?:found|for)|no models? (?:are |is )?available|no model selected|model not available/i;
@@ -26,14 +27,14 @@ export function turnFailure(messages: readonly unknown[]): Error | null {
   return new Error(said);
 }
 
-/** The name a failed turn's error travels under to the home node, which turns it into a short code; none for any
- * other failure (engine_failed). */
-export function failureName(error: unknown): string | undefined {
+/** The code a failed turn's error travels under to the home node, which records it on the run; none for any other
+ * failure (engine_failed). */
+export function failureCode(error: unknown): EngineFailure | undefined {
   if (!(error instanceof Error)) return undefined;
-  if (error.name === "AbortError" || error.name === "TimeoutError") return error.name;
+  if (error.name === "AbortError" || error.name === "TimeoutError") return "timeout";
   // Nothing to think with yet (no key, no sign-in): the user is told to connect a model, not that it broke.
-  if (NO_MODEL.test(error.message)) return "EngineUnavailableError";
-  if (FAST_UNAVAILABLE.test(error.message)) return "FastUnavailableError";
-  if (RATE_LIMITED.test(error.message)) return "RateLimitedError";
+  if (NO_MODEL.test(error.message)) return "engine_unavailable";
+  if (FAST_UNAVAILABLE.test(error.message)) return "fast_unavailable";
+  if (RATE_LIMITED.test(error.message)) return "rate_limited";
   return undefined;
 }

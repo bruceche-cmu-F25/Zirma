@@ -13,7 +13,7 @@ import { getConversation, type ThinkingLevel } from "./conversations.ts";
 import { findProject, listProjects, type SessionMode } from "./projects.ts";
 import { sessionPermissions } from "./shell.ts";
 import { createExternalGate, englishGateWords, realPath, type ExternalGate, type GateWords, type Situation } from "./gate.ts";
-import { appendEvent, onEvents, recordDomainEvent } from "./events.ts";
+import { appendEvent, onEvents, recordDomainEvent, RunLeaseLostError } from "./events.ts";
 import { listRunFiles, type FileInfo } from "./files.ts";
 import { newId } from "./ids.ts";
 import { assistantNameOf, getSettings, userLocale, type Locale } from "./settings.ts";
@@ -161,8 +161,25 @@ export interface TurnUsage {
 }
 /** A model an engine can run, for choosing one per conversation. */
 export interface EngineModel { id: string; provider: string; name: string; reasoning: boolean; supportsImages?: boolean; engineDefault?: boolean; contextWindow?: number }
+/** Why an engine's turn failed, when the engine can tell: the code the run records as its error and the interface
+ * explains (words `err.<code>`). Any other failure is recorded as `engine_failed`. */
+export const ENGINE_FAILURES = ["engine_unavailable", "engine_crashed", "rate_limited", "fast_unavailable", "timeout"] as const;
+export type EngineFailure = (typeof ENGINE_FAILURES)[number];
+export const isEngineFailure = (value: unknown): value is EngineFailure => ENGINE_FAILURES.includes(value as EngineFailure);
+
+/** What an engine throws when a turn fails for a reason it can name (docs/design/engine-seam.md §3.3). The run
+ * records `code`; the message is only for the log. */
+export class EngineError extends Error {
+  override name = "EngineError";
+  readonly code: EngineFailure;
+  constructor(code: EngineFailure, message: string) {
+    super(message);
+    this.code = code;
+  }
+}
+
 export interface EnginePort {
-  /** Resolves with the engine's own account of what it did, or rejects. */
+  /** Resolves with the engine's own account of what it did, or rejects: with an `EngineError` when it can say why. */
   submit(request: EngineRequest, signal: AbortSignal): Promise<{ reply: string }>;
   /** Delivers the user's words into the turn running in this conversation. False if none is running. */
   steer?(thread: string, text: string): Promise<boolean>;
@@ -492,12 +509,9 @@ export function createRunDrain(world: World, engine: EnginePort, options: Execut
   };
 }
 
+/** The error a failed run records: the lease was lost, the engine named why, or it did not. */
 function errorCode(error: unknown): string {
-  if (error instanceof Error && error.name === "RunLeaseLostError") return "lease_lost";
-  if (error instanceof Error && (error.name === "AbortError" || error.name === "TimeoutError")) return "timeout";
-  if (error instanceof Error && error.name === "EngineUnavailableError") return "engine_unavailable";
-  if (error instanceof Error && error.name === "EngineCrashedError") return "engine_crashed";
-  if (error instanceof Error && error.name === "RateLimitedError") return "rate_limited";
-  if (error instanceof Error && error.name === "FastUnavailableError") return "fast_unavailable";
+  if (error instanceof RunLeaseLostError) return "lease_lost";
+  if (error instanceof EngineError) return error.code;
   return "engine_failed";
 }

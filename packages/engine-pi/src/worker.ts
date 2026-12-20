@@ -56,7 +56,7 @@ import { createMcpTransport, createMcpVault, type McpSecrets } from "./mcp-store
 import { composePrompt, titlePrompt, type ModelInfo, type RunJob, type ToParent, type ToWorker } from "./protocol.ts";
 import { Skills } from "./skills.ts";
 import { titleThinkingLevel } from "./title-thinking.ts";
-import { failureName, turnFailure } from "./turn-failure.ts";
+import { failureCode, turnFailure } from "./turn-failure.ts";
 import { placeFor, readRecord, recordEnd } from "./turns.ts";
 import { defaultSecretStore, GATE_TELL, realPath as real, type Attachment, type ExternalCall } from "@zirma/core";
 import { createCredentialStore } from "./credentials.ts";
@@ -548,7 +548,7 @@ process.on("message", async (message: ToWorker) => {
     runTurn(message.run, message.job).then(
       (reply) => send({ type: "done", run: message.run, reply }),
       (error: unknown) => {
-        const code = failureName(error);
+        const code = failureCode(error);
         send({ type: "error", run: message.run, message: error instanceof Error ? error.message : String(error), ...(code ? { code } : {}) });
       },
     ).finally(() => { busy = false; });

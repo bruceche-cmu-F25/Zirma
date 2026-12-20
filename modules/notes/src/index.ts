@@ -37,7 +37,7 @@ import { MARK_MIGRATIONS } from "./marks.ts";
 import { CARD_MIGRATIONS, cardFile, lookUpCard, type ReadCard } from "./cards.ts";
 import { PLAYER_HOSTS, videoOf } from "./media.ts";
 import { appendToPage, putIntoPage, type PutAnswer } from "./put.ts";
-import { OFFER_MAX, offerToPage, type OfferAnswer } from "./offer.ts";
+import { BRING_INPUT, bringStep, OFFER_MAX, offerToPage, type OfferAnswer } from "./offer.ts";
 import { REFS_MIGRATIONS, usedIn } from "./refs.ts";
 
 export * from "./types.ts";
@@ -500,17 +500,12 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & NotesPag
       defineOp({
         // One thing Zirma found, ticked on the 「Zirma 找来的」 card and said yes to (notes-links-chats.md §5, offer.ts):
         // its line after the cursor's block, else after the line brought before it, else at the end. Zirma's, marked,
-        // and under the step's mark, so the page can take it back. One that cannot go in fails the yes as a whole.
+        // and under the step's mark, so the page can take it back. The lines of one yes are one write to the page
+        // (`bringStep`): one that cannot go in fails the yes as a whole, and then the file is as it was.
         name: "note.bring",
-        input: Type.Object({
-          id: PageId,
-          text: Type.String({ minLength: 1, maxLength: 2000 }),
-          after: Type.Array(Type.String({ minLength: 1, maxLength: 64 }), { maxItems: 21 }),
-          from: Type.Object({ conversation: Type.String({ minLength: 1, maxLength: 64 }), run: Type.Optional(Type.String({ minLength: 1, maxLength: 64 })) }),
-          mark: Type.String({ minLength: 1, maxLength: 64 }),
-        }),
+        input: BRING_INPUT,
         run: (world, input) => {
-          const answer = putIntoPage(world, ready(world).library, { page: input.id, text: input.text, how: "append", after: input.after, from: input.from, mark: input.mark });
+          const answer = bringStep(world, ready(world).library, input);
           return answer.ok ? answer : { error: `Not brought: ${answer.reason}`, code: answer.reason };
         },
       }),

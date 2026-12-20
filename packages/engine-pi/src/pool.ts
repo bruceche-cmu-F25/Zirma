@@ -10,12 +10,8 @@
  */
 import { fork, type ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { GATE_TELL, type EngineModel, type EnginePort, type RunTool } from "@zirma/core";
+import { EngineError, GATE_TELL, isEngineFailure, type EngineModel, type EnginePort, type RunTool } from "@zirma/core";
 import { composeHistory, type RunJob, type ToParent, type ToWorker } from "./protocol.ts";
-
-export class EngineCrashedError extends Error {
-  override name = "EngineCrashedError";
-}
 
 export interface WorkerEngineOptions {
   /** The worker module to run. */
@@ -222,7 +218,8 @@ export function createWorkerEngine(options: WorkerEngineOptions): WorkerEngine {
           else if (message.type === "doing") request.onDoing?.(message.doing);
           else if (message.type === "usage") request.onUsage?.(message.usage);
           else if (message.type === "done") finish(() => resolve({ reply: message.reply }));
-          else if (message.type === "error") finish(() => reject(Object.assign(new Error(message.message), message.code ? { name: message.code } : {})));
+          // A code the core does not know (a worker from another version) is just a failure.
+          else if (message.type === "error") finish(() => reject(isEngineFailure(message.code) ? new EngineError(message.code, message.message) : new Error(message.message)));
           else if (message.type === "after") request.external.after(message.step, message.result);
           else if (message.type === "before") {
             // The core decides. A failure to decide is a no.
@@ -239,7 +236,7 @@ export function createWorkerEngine(options: WorkerEngineOptions): WorkerEngine {
               .catch((error: unknown) => to({ type: "tool_result", run, call: message.call, ok: false, error: error instanceof Error ? error.message : String(error) }));
           }
         };
-        const onExit = () => finish(() => reject(signal.aborted ? signal.reason ?? new Error("aborted") : new EngineCrashedError("The engine process exited during the run")));
+        const onExit = () => finish(() => reject(signal.aborted ? signal.reason ?? new Error("aborted") : new EngineError("engine_crashed", "The engine process exited during the run")));
         const onAbort = () => {
           to({ type: "abort", run });
           // A worker that does not stop is killed; its run ends as aborted, not crashed.

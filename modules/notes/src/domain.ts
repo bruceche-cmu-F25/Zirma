@@ -1055,13 +1055,15 @@ export function applyEdit(world: World, library: Library, libraryId: string, inp
   return savePage(world, library, libraryId, { library: libraryId, id: input.id, base: read.fp, text }, undefined, history);
 }
 
-/** The history entries changes said yes to went into, by the mark each was proposed with (applyEdit): what the page
- * offers to take back after a yes. Null for one not applied (yet). */
+/** The history entries changes said yes to went into, by the mark each was proposed with: what the page offers to
+ * take back after a yes. An entry names the one step it carried out (`proposal`: applyEdit) or every step it did in
+ * one write (`proposals`: lines brought to a page together, offer.ts), so several marks may give the same entry.
+ * Null for a step that wrote nothing: not applied (yet), or what it would bring was already on the page. */
 export function appliedEntries(world: World, marks: readonly string[]): Record<string, string | null> {
   const out: Record<string, string | null> = {};
-  for (const mark of new Set(marks)) {
-    out[mark] = (world.db.prepare("SELECT id FROM note_history WHERE json_extract(extra, '$.proposal') = ? ORDER BY at DESC, rowid DESC LIMIT 1").get(mark)?.id as string | undefined) ?? null;
-  }
+  const find = world.db.prepare(`SELECT id FROM note_history WHERE json_extract(extra, '$.proposal') = ?
+    OR EXISTS (SELECT 1 FROM json_each(note_history.extra, '$.proposals') WHERE value = ?) ORDER BY at DESC, rowid DESC LIMIT 1`);
+  for (const mark of new Set(marks)) out[mark] = (find.get(mark, mark)?.id as string | undefined) ?? null;
   return out;
 }
 

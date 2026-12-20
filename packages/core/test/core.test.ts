@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import {
-  acknowledgeNotice, answerRequest, claimNextRun, claimNotice, CommandConflictError, conversationRuns, CORE_MIGRATIONS, createNotice, createRunDrain, executeNextRun, finishRun, getRun,
+  acknowledgeNotice, answerRequest, claimNextRun, claimNotice, CommandConflictError, conversationRuns, CORE_MIGRATIONS, createNotice, createRunDrain, ENGINE_FAILURES, EngineError, executeNextRun, finishRun, getRun,
   interruptOrphanedRuns, listEvents, listNotices, listRuns, NoticeStateError, onEvents, openRequest, openWorld, presentNotice, recordDomainEvent,
   isRunUnfinished, requestCancel, resumeRun, runCommand, RunError, RunLeaseLostError, runState, savedLocale, submitRun, updateSettings, userLocale, withCoreContext,
   undeliveredNotices, type EnginePort, type RunProfile, type World,
@@ -79,9 +79,9 @@ test("a reply that claims work without a tool call has no receipts", async () =>
 
 test("a model request the provider refused ends the run failed with a short code, not completed and empty", async () => {
   const w = world();
-  const refused: EnginePort = { submit: async () => { throw Object.assign(new Error("429 Too Many Requests"), { name: "RateLimitedError" }); } };
+  const refused: EnginePort = { submit: async () => { throw new EngineError("rate_limited", "429 Too Many Requests"); } };
   const broken: EnginePort = { submit: async () => { throw new Error("500 Internal Server Error"); } };
-  const slowOnly: EnginePort = { submit: async () => { throw Object.assign(new Error("429 Usage credits are required for fast mode."), { name: "FastUnavailableError" }); } };
+  const slowOnly: EnginePort = { submit: async () => { throw new EngineError("fast_unavailable", "429 Usage credits are required for fast mode."); } };
   const { run: first } = submitRun(w, { requestId: "r1", goal: "add a kite", profile: "tasks" });
   await executeNextRun(w, refused, { owner: "node-a", profiles: profiles(w) });
   const { run: second } = submitRun(w, { requestId: "r2", goal: "add a ball", profile: "tasks" });
@@ -93,6 +93,25 @@ test("a model request the provider refused ends the run failed with a short code
     assert.equal(run.state, "failed");
     assert.equal(run.outcome?.error, code);
     assert.equal(run.outcome?.reply, undefined, "the provider's raw words are never kept on the run");
+  }
+});
+
+test("a run records the code its engine names, and nothing from an error's name or words", async () => {
+  const w = world();
+  const failing = (error: Error): EnginePort => ({ submit: async () => { throw error; } });
+  const cases: Array<[Error, string]> = [
+    ...ENGINE_FAILURES.map((code): [Error, string] => [new EngineError(code, `said ${code}`), code]),
+    // What engines threw before there was a code: a name is just a name now.
+    [Object.assign(new Error("429 Too Many Requests"), { name: "RateLimitedError" }), "engine_failed"],
+    [Object.assign(new Error("took too long"), { name: "TimeoutError" }), "engine_failed"],
+    [new RunLeaseLostError(), "lease_lost"],
+  ];
+  for (const [error, code] of cases) {
+    const { run } = submitRun(w, { requestId: `r-${code}-${error.name}`, goal: "add a kite", profile: "tasks" });
+    await executeNextRun(w, failing(error), { owner: "node-a", profiles: profiles(w) });
+    const ended = getRun(w, run.id).run;
+    assert.equal(ended.state, "failed", error.message);
+    assert.equal(ended.outcome?.error, code, error.message);
   }
 });
 
@@ -299,6 +318,42 @@ test("transactions are synchronous, nest as savepoints and signal commits", () =
   assert.throws(() => w.tx(async () => {}), /synchronous/);
   assert.throws(() => recordDomainEvent(w, { kind: "toy.added", payload: {} }), /inside the domain's own transaction/);
   assert.equal(listEvents(w).events.length, 1);
+});
+
+test("what a transaction changed outside the database is undone when it, or one around it, rolls back; never once it commits", () => {
+  const w = world();
+  const undone: string[] = [];
+  const outside = (name: string) => w.onRollback(() => undone.push(name));
+  assert.throws(() => outside("nowhere"), /inside a transaction/);
+
+  // Committed: nothing is undone, and nothing is kept for a later transaction to undo.
+  w.tx(() => { outside("kept"); w.tx(() => outside("kept inside")); });
+  assert.throws(() => w.tx(() => { throw new Error("later"); }));
+  assert.deepEqual(undone, []);
+
+  // A savepoint rolled back undoes its own, last first, and the transaction around it goes on and commits.
+  w.tx(() => {
+    outside("around");
+    assert.throws(() => w.tx(() => { outside("first"); outside("second"); throw new Error("inner"); }));
+    assert.deepEqual(undone, ["second", "first"]);
+  });
+  assert.deepEqual(undone, ["second", "first"]);
+
+  // A savepoint released is still undone when the transaction around it fails afterwards; one that throws stops
+  // neither the others nor the error that rolled the transaction back.
+  undone.length = 0;
+  assert.throws(() => w.tx(() => {
+    outside("outer");
+    w.tx(() => { outside("inner"); w.tx(() => outside("innermost")); });
+    w.onRollback(() => { throw new Error("cannot undo"); });
+    addToy(w, "gone");
+    throw new Error("after all");
+  }), /after all/);
+  assert.deepEqual(undone, ["innermost", "inner", "outer"]);
+  assert.deepEqual(toys(w), []);
+  // Each is called once: the next rollback has nothing left over to undo.
+  assert.throws(() => w.tx(() => { throw new Error("again"); }));
+  assert.deepEqual(undone, ["innermost", "inner", "outer"]);
 });
 
 test("a listener hears the kinds of events each commit recorded, each once, and nothing from before it listened", () => {

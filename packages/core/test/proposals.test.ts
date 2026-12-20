@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  acceptProposal, CORE_MIGRATIONS, declineProposal, expireProposals, getProposal, listEvents, listNotices, listOpenProposals, openProposal, openWorld,
+  acceptedSteps, acceptProposal, CORE_MIGRATIONS, declineProposal, expireProposals, getProposal, listEvents, listNotices, listOpenProposals, openProposal, openWorld,
   ProposalStateError, PROPOSAL_TTL_MS, recordDomainEvent, refusedSteps, runCommand, supersedeProposal, withCoreContext, withdrawProposals, type ProposalStep, type World,
   claimNextRun, finishRun, markRevising, submitRun,
   getSettings, SettingsError, updateSettings, userLocale,
@@ -105,6 +105,21 @@ test("a step that fails rolls every step back", () => {
   assert.equal(result.state, "failed");
   assert.match(result.outcome?.error ?? "", /no toy ghost/);
   assert.deepEqual(toys(w), ["ball"], "the first step was undone with the second");
+});
+
+test("a step being carried out can read the steps that run with it: those not left out, and only during the yes", () => {
+  const w = world();
+  addToy(w, "ball"); addToy(w, "kite"); addToy(w, "yoyo");
+  const proposal = propose(w, ["ball", "kite", "yoyo"]);
+  assert.equal(acceptedSteps(w), null, "nothing is being carried out");
+  const seen: string[][] = [];
+  const result = acceptProposal(w, proposal.id, (step) => {
+    seen.push(acceptedSteps(w)!.map((one) => (one.input as { name: string }).name));
+    removeToy(w)(step);
+  }, { drop: [1] });
+  assert.equal(result.state, "executed");
+  assert.deepEqual(seen, [["ball", "yoyo"], ["ball", "yoyo"]], "each step that ran saw both, without the one left out");
+  assert.equal(acceptedSteps(w), null);
 });
 
 test("declined, superseded and expired proposals leave the inbox", () => {
