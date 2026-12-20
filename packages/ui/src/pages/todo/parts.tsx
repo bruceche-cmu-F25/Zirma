@@ -162,7 +162,7 @@ export function Slip({ todo, today, onError }: { todo: Item; today: string; onEr
       )}
       <span className="keep-drop">
         {!slip.proposal.stale && (
-          <button type="button" className="keep" disabled={busy} onClick={() => decide(() => api.accept(slip.proposal.id))} aria-label={slip.alone ? t("todo.slip.addIt", { title: todo.title }) : undefined}>
+          <button type="button" className="keep" disabled={busy} onClick={() => decide(() => api.accept(slip.proposal))} aria-label={slip.alone ? t("todo.slip.addIt", { title: todo.title }) : undefined}>
             {steps.length > 1 ? t("todo.slip.addN", { n: steps.length }) : t("todo.slip.add")}
           </button>
         )}

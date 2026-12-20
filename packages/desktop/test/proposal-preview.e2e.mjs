@@ -35,9 +35,10 @@ for (const [locale, width] of [["en", 390], ["zh", 390], ["en", 1280]]) {
       },
     });
     let accepted;
+    let state = "expired";
     await page.route("**/api/proposals/p1/accept", (route) => {
       accepted = route.request().postDataJSON();
-      return route.fulfill({ json: { proposal: { ...proposal, state: "executed" } } });
+      return route.fulfill({ json: { proposal: { ...proposal, state } } });
     });
     // The same old preview can still be waiting in Today after an upgrade.
     await page.goto("https://zirma.test/#p=core.today&item=p:p1");
@@ -56,6 +57,11 @@ for (const [locale, width] of [["en", 390], ["zh", 390], ["en", 1280]]) {
       el.scrollTop = el.scrollHeight;
       return el.scrollTop > 0 && el.scrollTop + el.clientHeight >= el.scrollHeight - 1;
     }), "the final paragraph is reachable");
+    await card.locator(".ev-foot button").last().click();
+    await page.locator(".tell[role=alert]").waitFor();
+    assert.match(await page.locator(".tell[role=alert]").textContent(), locale === "zh" ? /过期/ : /expired/);
+    assert.equal(accepted.expectedUpdatedAt, proposal.updatedAt);
+    state = "executed";
     await card.locator(".ev-foot button").last().click();
     await card.waitFor({ state: "hidden" });
     assert.equal(accepted.expectedUpdatedAt, proposal.updatedAt);

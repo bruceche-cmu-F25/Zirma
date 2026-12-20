@@ -104,9 +104,10 @@ export function useSaidLine(input: SaidInput): Said {
     /** Once a line is read: its plain events go into the calendar, and the foot says where the todo is, with Undo. */
     const finish = async (runId: string, made: Item[], slips: Slip[]) => {
       const written: Slip[] = [];
-      for (const slip of slips.filter(plain)) {
+      const automatic = slips.filter(plain);
+      for (const slip of automatic) {
         // One that does not go in stays on the row as a slip to tap, which says why when tapped.
-        await quietly(api.accept(slip.proposal.id).then(({ proposal }) => { if (proposal.state === "executed") written.push(slip); }), "best-effort");
+        await quietly(api.accept(slip.proposal).then(() => written.push(slip)), "best-effort");
         if (!written.includes(slip)) setRefused((was) => new Set(was).add(slip.proposal.id));
       }
       // The todos as they stand when the line says where they are: Undo removes those, and leaves one changed after.
@@ -119,7 +120,8 @@ export function useSaidLine(input: SaidInput): Said {
           ...written.flatMap((slip) => (slip.made ? [api.op("calendar.delete", slip.made).then(opResult)] : [])),
         ]).then(() => tell.say({ text: t("said.undone") }), (error: unknown) => tell.failed(error));
       };
-      tell.say({ text: toldText(added, now.current.today, written.length > 0), undo });
+      const text = written.length < automatic.length ? t("said.checkCalendar") : toldText(added, now.current.today, written.length > 0);
+      tell.say({ text, undo });
     };
     for (const [runId, put] of mine.current) {
       const run = runs.find((candidate) => candidate.id === runId);

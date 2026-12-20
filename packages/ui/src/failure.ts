@@ -1,5 +1,6 @@
 /** When a request fails (docs/design/errors.md): what kind of failure it met (§3), what is said about it (§4.3), and
  * the one way to let a failure go unsaid (§4.5). Where it is said is the bottom line's (shell/Tell.tsx). */
+import { ProposalNotExecuted } from "./proposalResult.ts";
 import { ApiError } from "./api.ts";
 import { t, type Key } from "./i18n/index.ts";
 
@@ -8,6 +9,7 @@ import { t, type Key } from "./i18n/index.ts";
 export type FailureKind = "offline" | "refused" | "broken";
 
 export function failureKind(error: unknown): FailureKind {
+  if (error instanceof ProposalNotExecuted) return "refused";
   if (!(error instanceof ApiError)) return "broken";
   if (error.status === 0) return "offline";
   return error.status >= 400 && error.status < 500 ? "refused" : "broken";
@@ -42,7 +44,7 @@ const PASSING = new Set(["busy", "conflict"]);
 /** What a failure is said as, and whether trying again could help. The home node's own words are never the line
  * (they are English, and may name a path): they are `detail`, for a tooltip. */
 export function failureText(error: unknown): { kind: FailureKind; text: string; detail?: string; retryable: boolean } {
-  if (error instanceof Explained) return { kind: "refused", text: error.message, retryable: false };
+  if (error instanceof Explained || error instanceof ProposalNotExecuted) return { kind: "refused", text: error.message, retryable: false };
   const kind = failureKind(error);
   const detail = error instanceof Error && error.message ? error.message : undefined;
   if (kind === "offline") return { kind, text: t("fail.offline"), retryable: false };
@@ -58,7 +60,7 @@ export function failureText(error: unknown): { kind: FailureKind; text: string; 
 /** Only the why, for a sentence that already says what did not work ("Couldn't archive “Lunch”. {why}"): not
  * connected, the refusal's reason, or that something went wrong. */
 export function failureWhy(error: unknown): string {
-  if (error instanceof Explained) return error.message;
+  if (error instanceof Explained || error instanceof ProposalNotExecuted) return error.message;
   if (failureKind(error) === "offline") return t("fail.offline");
   const why = error instanceof ApiError ? whyOf(error.code) : undefined;
   return why ? t(why) : t("fail.unknown");

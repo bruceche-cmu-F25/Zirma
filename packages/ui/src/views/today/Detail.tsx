@@ -8,7 +8,8 @@ import { Linked, OutLink } from "../../markdown/Linked.tsx";
 import { RunResult } from "../../conversation/RunResult.tsx";
 import { Request } from "../../conversation/Request.tsx";
 import type { PageLine } from "../../shell/about.ts";
-import { kindColour, kindName, outcomeText, type InboxItem } from "../../shell/inbox.ts";
+import { outcomeText } from "../../proposalResult.ts";
+import { kindColour, kindName, type InboxItem } from "../../shell/inbox.ts";
 import { when } from "../../shell/Nav.tsx";
 import { editionDate } from "../../shell/automationText.ts";
 import { localTime } from "../../time.ts";
@@ -16,7 +17,7 @@ import "./result-reading.css";
 import { intlLocale, t } from "../../i18n/index.ts";
 import { quietly } from "../../failure.ts";
 import { ProposalSteps } from "../../shell/ProposalSteps.tsx";
-import { useProblem } from "../../shell/Problem.tsx";
+import { useDecisionProblem } from "../../shell/Problem.tsx";
 import { useAction } from "../../shell/useAction.ts";
 
 /** Older mail notices can still be matched to their sending account by the outbound record's id. */
@@ -38,7 +39,7 @@ export function Detail({ item, onDone, onOpenConversation, conversationTitle, li
   item: InboxItem; mail?: MailSnapshot; onDone(message?: string): void; onOpenConversation(conversationId: string, runId?: string): void; conversationTitle?: string; line: PageLine;
 }) {
   const api = useClient();
-  const [error, setError] = useProblem();
+  const [error, setError] = useDecisionProblem();
   const { busy, act: perform } = useAction(setError);
   if (useChanged(item.id)) setError(null);
   // Another item, or none: the words in the bar were about the one before.

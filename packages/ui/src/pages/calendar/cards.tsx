@@ -10,13 +10,13 @@ import { calendarRefusal } from "../../shell/calendarRefusal.ts";
 import { Select } from "../../shell/Select.tsx";
 import { addDays, key, clock, minutesIn, dayDiff, draftWhen, eventWhen, sameWhen, whenText, type Shown, type Draft, type Target } from "./model.ts";
 import { ProposalSteps } from "../../shell/ProposalSteps.tsx";
-import { useProblem } from "../../shell/Problem.tsx";
+import { useDecisionProblem, useProblem } from "../../shell/Problem.tsx";
 
 export function EventCard({ event, proposal, onClose, onEdit, onDelete, onSay }: { event: Shown; proposal?: Proposal; onClose(): void; onEdit?: () => void; onDelete?: () => void; onSay?: () => void }) {
   const api = useClient();
   const when = whenText(event);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useProblem();
+  const [error, setError] = useDecisionProblem();
   /** Yes or no to Zirma's proposal, from where it would land. */
   const decide = (yes: boolean) => {
     if (!proposal) return;

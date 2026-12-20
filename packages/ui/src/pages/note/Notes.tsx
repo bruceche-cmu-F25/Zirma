@@ -5,6 +5,7 @@
 import { ASSISTANT_ACTOR } from "@zirma/protocol";
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import type { ExecutedProposal } from "../../proposalResult.ts";
 import { chatOf, type Conversation, type CoreEvent, type Proposal, type Run } from "@zirma/protocol";
 import { ApiError } from "../../api.ts";
 import { chatReader, pickChats, type NoteChats } from "./chats.ts";
@@ -815,7 +816,7 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
    * for what Zirma found. Taking it back says what it could not take back, and why: the page changed there since,
    * or the home node could not be asked (then it can be tried again). Only a yes known to have written nothing
    * offers no undo. */
-  const sayDone = async (proposal: Proposal, said: (receipt: Receipt) => string, page: string | null) => {
+  const sayDone = async (proposal: ExecutedProposal, said: (receipt: Receipt) => string, page: string | null) => {
     const applied = (marks: readonly string[]) => api.query<Record<string, string | null>>("note.applied", { marks });
     const receipt = await receiptOf(marksOf(proposal), applied);
     const undo = act(async () => {
@@ -835,12 +836,11 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
     await editor.current?.flush();
     try {
       const { proposal } = await api.accept(id, undefined, drop);
-      if (proposal.state !== "executed") tell.say({ text: t("notes.offer.failed") });
       // How many went in is the receipt's to say: a thing the page came to name while the offer waited is not put in
       // twice, and when the receipt could not be read no number is said.
-      else await sayDone(proposal, (receipt) => !receipt.read ? t("notes.offer.in") : receipt.applied ? t("notes.offer.done", { n: receipt.applied }) : t("notes.offer.already"), page);
+      await sayDone(proposal, (receipt) => !receipt.read ? t("notes.offer.in") : receipt.applied ? t("notes.offer.done", { n: receipt.applied }) : t("notes.offer.already"), page);
     } catch (error) {
-      if (failureKind(error) === "refused") tell.say({ text: t("notes.offer.failed") });
+      if (error instanceof ApiError && failureKind(error) === "refused") tell.say({ text: t("notes.offer.failed") });
       else tell.failed(error);
     }
     await quietly(reload(page), "refresh");
@@ -862,9 +862,9 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
     const id = proposalOf(suggestion.id);
     if (id) {
       try {
-        const { proposal } = await (accept ? api.accept(id) : api.decline(id));
-        if (accept && proposal.outcome?.error) tell.say({ text: t("notes.sug.stale") });
-        else if (accept) {
+        if (!accept) await api.decline(id);
+        else {
+          const { proposal } = await api.accept(id);
           // As a yes to a suggestion: it can be taken back. Each change went into the page's history under the mark it
           // was proposed with (docs/design/notes-suggestions.md S1); taken back last first.
           await sayDone(proposal, () => t("notes.sug.done"), detail?.id ?? null);
@@ -876,7 +876,7 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
           }
         }
       } catch (error) {
-        if (failureKind(error) === "refused") tell.say({ text: t("notes.sug.stale") });
+        if (error instanceof ApiError && failureKind(error) === "refused") tell.say({ text: t("notes.sug.stale") });
         else tell.failed(error);
       }
       if (detail) await quietly(reload(detail.id), "refresh");

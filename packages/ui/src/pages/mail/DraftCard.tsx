@@ -6,7 +6,7 @@ import { appendDictation } from "../../voice/wav.ts";
 import { t } from "../../i18n/index.ts";
 import { when, type Acts, type Draft } from "./model.ts";
 import { ProposalSteps } from "../../shell/ProposalSteps.tsx";
-import { useProblem } from "../../shell/Problem.tsx";
+import { useDecisionProblem } from "../../shell/Problem.tsx";
 import { useAction } from "../../shell/useAction.ts";
 /** One draft, where it will go: who it is for, its text (changed by hand, if it is the only thing to decide), and
  * send, change, or not. */
@@ -22,7 +22,7 @@ export function DraftCard({ draft, acts, changing, heading, written, onWritten }
   // A proposal with more steps is accepted as it was shown; its words change through Zirma.
   const editable = others.length === 0 && !stale;
   const [text, setText] = useState(input.body);
-  const [error, setError] = useProblem();
+  const [error, setError] = useDecisionProblem();
   const { busy, act: run } = useAction(setError);
   const root = useRef<HTMLElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);

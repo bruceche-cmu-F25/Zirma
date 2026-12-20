@@ -75,3 +75,25 @@ test("a module's own address is sent once, as JSON or a file's bytes, and the st
   assert.equal(sent[3].method, "POST");
   assert.equal(sent[3].body, undefined, "the bytes as they are, not JSON");
 });
+
+test("only an executed proposal reaches a success handler, including when the server answers 200", async () => {
+  const seen = { id: "p1", updatedAt: "2026-01-01T00:00:00Z" };
+  const states = ["stale", "expired", "failed", "superseded", "open", "declined"];
+  const done = { proposal: { ...seen, state: "executed", outcome: { deliveryQueued: true } }, replayed: true };
+  const { transport, sent } = recording([
+    ...states.map((state) => Response.json({ proposal: { ...seen, state, outcome: state === "failed" ? { error: "internal path" } : null } })),
+    Response.json({ error: "Version changed", code: "conflict" }, { status: 409 }),
+    Response.json(done),
+  ]);
+  const client = createClient(transport);
+  for (const state of states) {
+    await assert.rejects(client.accept(seen), (error: Error) => {
+      assert.ok(error.message && !error.message.includes("internal path"), state);
+      return true;
+    });
+  }
+  await assert.rejects(client.accept(seen), { status: 409, code: "conflict" });
+  assert.deepEqual(await client.accept(seen, "retry", [1]), done);
+  assert.deepEqual(sent.at(-1)?.body, { expectedUpdatedAt: seen.updatedAt, requestId: "retry", drop: [1] });
+  assert.equal(sent.length, states.length + 2, "a decision is never retried as a network failure");
+});

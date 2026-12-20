@@ -4,7 +4,6 @@
 import { newRequestId } from "../../api.ts";
 import type { MailMessage, SendInput } from "@zirma/module-mail/types";
 import { useClient } from "../../client.tsx";
-import { outcomeText } from "../../shell/inbox.ts";
 import type { PageLine, Picked } from "../../shell/about.ts";
 import { t } from "../../i18n/index.ts";
 import { COMPOSE, replySubject, messageKey, pickedOf, short, type Acts, type Draft, type OwnDraft } from "./model.ts";
@@ -13,7 +12,7 @@ import type { MailView } from "./useMailView.ts";
 import type { Notice } from "./useNotice.ts";
 import type { OwnDrafts } from "./useOwnDrafts.ts";
 import type { WritingRuns } from "./useWritingRuns.ts";
-import { Explained, opResult } from "../../failure.ts";
+import { opResult } from "../../failure.ts";
 
 export interface DraftActs {
   acts: Acts;
@@ -53,8 +52,7 @@ export function useDraftActs({ messages, drafts, own, line, view, runs, notice }
       const body = text.trim();
       if (draft.kind === "own") return sendOwn(draft);
       if (body === draft.input.body.trim()) {
-        const { proposal } = await api.accept(draft.proposal);
-        if (proposal.state !== "executed") throw new Explained(outcomeText(proposal));
+        await api.accept(draft.proposal);
         if (!draft.input.replyTo) notice.say(t("mail.sent.queued"));
         return;
       }

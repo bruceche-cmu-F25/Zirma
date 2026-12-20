@@ -6,6 +6,7 @@ import type { Area, Preference,
   Conversation, ConversationDetail, CoreEvent, RefsResponse, DeviceInfo, FileInfo, DeviceKind, DeviceScopeRequest, LiveUpdate, ModelsResponse, Notice, OpResponse, PairingCode, Proposal, ProposalRequest, ProposalResponse,
   NewProjectDefaults, Project, ProjectBranches, StartSessionRequest, SessionBranch, SessionChanges, SessionMode, SessionProcess, SessionProcesses, SessionPublished, SessionPullRequest, PushInfo, PushResult, RemoteResponse, Run, StateResponse, SubmitRunRequest, SubmitRunResponse, ThinkingLevel, UserSettings, SettingsRequest, ViewContext, VoiceStatus, WebLockStatus,
 } from "@zirma/protocol";
+import { requireExecution } from "./proposalResult.ts";
 import { desktop } from "./desktop.ts";
 import type { OpName } from "./modules.ts";
 import { t } from "@zirma/words/dict";
@@ -213,7 +214,7 @@ export function createClient(transport: Transport = browser) {
       const { id, updatedAt } = typeof seen === "string" ? { id: seen, updatedAt: undefined } : seen;
       return post<ProposalResponse>(`/api/proposals/${id}/accept`, {
         requestId, expectedUpdatedAt: updatedAt, ...(drop?.length ? { drop } : {}),
-      } satisfies ProposalRequest);
+      } satisfies ProposalRequest).then(requireExecution);
     },
     decline: (id: string) => post<ProposalResponse>(`/api/proposals/${id}/decline`, { requestId: newRequestId() }),
     /** `context`: the page it was changed from and what was picked there, as with a question. */
