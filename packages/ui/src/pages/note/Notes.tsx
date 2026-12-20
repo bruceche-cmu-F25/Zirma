@@ -3,7 +3,7 @@
  * file name), its words written as they look, the pages under it and the pages that mention it. Every page has a
  * history, and a change in it can be taken back. A file changed elsewhere is never written over: the page asks. */
 import { ASSISTANT_ACTOR } from "@zirma/protocol";
-import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { ExecutedProposal } from "../../proposalResult.ts";
 import { chatOf, type Conversation, type CoreEvent, type Proposal, type Run } from "@zirma/protocol";
@@ -20,6 +20,7 @@ import { askedOfNotes, useMadeFromNotes, useTidying, useWrittenFromNotes } from 
 import { t } from "../../i18n/index.ts";
 import { Icon } from "../../shell/icons.tsx";
 import { Pop } from "../../shell/Pop.tsx";
+import { holdCard } from "../../shell/inUse.ts";
 import { NoteEditor, type EditorHandle, type SaveState } from "./NoteEditor.tsx";
 import { PageGlyph } from "./pageIcons.tsx";
 import { CheatSheet } from "./CheatSheet.tsx";
@@ -238,6 +239,14 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
   const [save, setSave] = useState<SaveState>({ kind: "saved" });
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [drawer, setDrawer] = useState(false);
+  const drawerNav = useRef<HTMLElement>(null);
+  // Open, where the tree is folded into a drawer (narrow: it lies over the page), it is a sheet the user opened: what
+  // comes up on its own keeps off it (shell/inUse.ts). Before it is drawn, so the bottom line already under it is out
+  // of sight by then.
+  useLayoutEffect(() => {
+    const nav = drawerNav.current;
+    return drawer && nav && getComputedStyle(nav).position !== "static" ? holdCard(nav) : undefined;
+  }, [drawer]);
   const [menu, setMenu] = useState<PageMenuOpen>(null);
   const [sheet, setSheet] = useState<{ path: string; text: string } | null>(null);
   /** The words to flash in the page being opened (from a source number on one of the assistant's pages). */
@@ -1073,7 +1082,7 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
     <section className="notes" aria-label={asSheet && detail?.id === at ? detail.title : scope ? scope.name : t("page.notes")} data-drawer={drawer || undefined} data-side={side ? "app" : undefined} data-scope={scope ? "" : undefined}
       data-part={part?.role}>
       {!side && !asSheet && (
-        <nav className="nt-side" aria-label={t("notes.pages")}>
+        <nav ref={drawerNav} className="nt-side" aria-label={t("notes.pages")}>
           {!scope && <div className="nt-side-head"><b>{t("page.notes")}</b></div>}
           {sideParts}
         </nav>

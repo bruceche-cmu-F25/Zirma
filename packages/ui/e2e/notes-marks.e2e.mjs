@@ -4,6 +4,7 @@
  * conversation it came from at the reply that wrote it, or the history when no conversation can be opened (a job's
  * write); pointing at that reply lights the blocks it wrote; a block the user changes loses its mark as they type. */
 import assert from "node:assert/strict";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { updateSettings } from "@zirma/core";
@@ -62,14 +63,14 @@ for (const locale of ["en", "zh"]) {
     const { run } = await response.json();
     await home.idle();
     const { library } = notes.library(home.world);
+    // The page's file written as the step would write it; the fixture needs none of the writer's checks.
     const write = (text, from) => {
       const read = library.read(words.page);
-      library.save(words.page, read.fp, text);
+      writeFileSync(library.file(words.page), text);
       return home.world.tx(() => { indexOne(home.world, library, words.page); return recordEdit(home.world, words.page, read.text, text, "alfred", "Added", undefined, from); });
     };
     // The user's own line first, saved by them.
-    const own = library.read(words.page);
-    library.save(words.page, own.fp, `${OWN}\n`);
+    writeFileSync(library.file(words.page), `${OWN}\n`);
     indexOne(home.world, library, words.page);
     write(`${OWN}\n\n${WROTE}\n`, { conversation: run.conversationId, run: run.id });
     // Then a job of Zirma's (nothing the user can open) added a line.

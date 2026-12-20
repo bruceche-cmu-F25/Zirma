@@ -16,6 +16,7 @@ import { parsePage, setProperty } from "./markdown/index.ts";
 import type { Locale } from "./kept-format.ts";
 import { fencedGuide } from "./guide.ts";
 import type { TidyState } from "./types.ts";
+import { pageWrites } from "./writes.ts";
 import { findMaterial, validMaterialCitation, type NoteFile } from "./material.ts";
 import { explainGoal, mergeGoal, missingOwn, ownLines, unsourcedAdditions, unsourcedLines } from "./merge.ts";
 
@@ -242,14 +243,14 @@ function putTidied(world: World, library: Library, permit: Permit, read: { text:
   if (permit.url) text = setProperty(text, "source", permit.url);
   let entry: string | null = null;
   if (text !== read.text) {
-    const saved = library.save(permit.page, read.fp, text);
-    // Not written: the file was no longer that version. (Written while another app wrote too: it did go in, and the
-    // other app's version was set aside by the library, so it is history like any other write.)
-    if (!saved.ok && !saved.written) return { ok: false };
-    world.tx(() => {
+    // Not written: the file was no longer that version, or another app wrote it in the very instant (writes.ts).
+    const written = world.tx(() => {
+      if ("left" in pageWrites(world, library).save(permit.page, read.fp, text)) return false;
       indexOne(world, library, permit.page);
       entry = recordEdit(world, permit.page, read.text, text, ASSISTANT_ACTOR, TIDY_SUMMARY, { tidy: permit.id });
+      return true;
     });
+    if (!written) return { ok: false };
   }
   let page = permit.page, renamed: string | null = null;
   const wanted = !permit.named && title && isUntitled(titleOf(page)) ? safeName(title) : "";

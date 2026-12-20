@@ -44,7 +44,7 @@ export function notesPages(libraryOf: (world: World) => { library: Library; id: 
     save(world, input) {
       const { library, id: libraryId } = libraryOf(world);
       const by = input.by ?? "user";
-      return savePage(world, library, libraryId, { library: libraryId, id: input.id, base: input.base, text: input.text }, undefined,
+      return savePage(world, library, libraryId, { library: libraryId, id: input.id, base: input.base, text: input.text },
         by === ASSISTANT_ACTOR ? { summary: input.why ?? "", actor: by } : undefined);
     },
     move(world, input) {
