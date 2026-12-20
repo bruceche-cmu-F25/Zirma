@@ -1,14 +1,13 @@
 /** A conversation's head and its session settings: the title with what the model has used of its window, the usage
  * bar of a coding session, and the model, thinking, speed and permission mode a session runs with. */
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { fastSpeed, type ConversationDetail, type CoreEvent, type SessionMode, type ThinkingLevel } from "@zirma/protocol";
+import { fastSpeed, SESSION_MODES, type ConversationDetail, type CoreEvent, type SessionMode, type Speed, type ThinkingLevel } from "@zirma/protocol";
 import { intlLocale, t, type Key } from "../i18n/index.ts";
 import { ModelPicker } from "../shell/ModelPicker.tsx";
 import { ChoicePicker } from "../shell/ChoicePicker.tsx";
 import { Icon } from "../shell/icons.tsx";
 import { compact, dollars, num, spent, spentLines, type Spent } from "./turnFacts.ts";
 
-const MODES: SessionMode[] = ["plan", "ask", "edits"];
 const THINKING: Array<[ThinkingLevel | "", Key]> = [["", "think.default"], ["off", "think.off"], ["low", "think.low"], ["medium", "think.medium"], ["high", "think.high"], ["xhigh", "think.xhigh"], ["max", "think.max"]];
 
 export type SessionToolbar = (title: string, usage: ReactNode) => ReactNode;
@@ -91,7 +90,7 @@ function SessionUsage({ sample }: { sample?: CoreEvent["payload"] }) {
   );
 }
 
-type TuningPatch = { model?: string | null; thinking?: ThinkingLevel | null; speed?: "fast" | null; mode?: SessionMode };
+type TuningPatch = { model?: string | null; thinking?: ThinkingLevel | null; speed?: Speed | null; mode?: SessionMode };
 /** What the row under the composer shows: a conversation's own choices, or those picked for one not started yet. */
 export type Tuned = Pick<ConversationDetail["conversation"], "model" | "thinking" | "speed" | "mode" | "projectId">;
 /** Before the first message nothing has been picked: the defaults. */
@@ -108,7 +107,7 @@ export function SessionSettings({ conversation, preferredModel, onChange }: { co
         <ModelPicker model={conversation.model} preferred={preferredModel} onChange={(model) => change({ model })} />
         {conversation.projectId && (
           <ChoicePicker label={t("mode.title")} value={mode} mode={mode} icon={<Icon name="shield" />}
-            options={MODES.map((value) => ({ value, label: t(`mode.${value}` as Key), short: t(`mode.${value}.short` as Key) }))}
+            options={SESSION_MODES.map((value) => ({ value, label: t(`mode.${value}` as Key), short: t(`mode.${value}.short` as Key) }))}
             onChange={(value) => change({ mode: value as SessionMode })} />
         )}
         <TuningToggle tuned={conversation} expanded={expanded} controls={optionsId} onToggle={() => setExpanded((open) => !open)} />

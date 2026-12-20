@@ -12,53 +12,13 @@
  */
 import type { DatabaseSync } from "node:sqlite";
 import { coreContext, withCoreContext, withDefaultActor } from "./context.ts";
-import { latestEventSeq, recordDomainEvent, toEvent, type CoreEvent } from "./events.ts";
+import { latestEventSeq, recordDomainEvent, toEvent } from "./events.ts";
 import { iso, newId } from "./ids.ts";
 import { createNotice } from "./notices.ts";
-import type { PROPOSAL_STATES } from "./schema.ts";
 import type { World } from "./world.ts";
+import type { CoreEvent, Proposal, ProposalState, ProposalStep } from "@zirma/protocol";
 
-export type ProposalState = (typeof PROPOSAL_STATES)[number];
 export const PROPOSAL_TTL_MS = 7 * 24 * 60 * 60 * 1000;
-
-/** One operation a device could run (`todo.delete` with its input), pinned to the exact records it names. */
-export interface ProposalStep {
-  op: string;
-  input: unknown;
-  /** What it does, in the user's words ("删除待办「交周报」"). */
-  preview: string;
-  /** The whole of it, when there is more to read than a line (an email's text). */
-  detail?: string;
-  /** The user left it out when they said yes: it did not run. */
-  dropped?: true;
-}
-
-export interface Proposal {
-  id: string;
-  state: ProposalState;
-  /** The decision, as a short question ("删掉 3 条逾期很久的待办？"). */
-  title: string;
-  /** What will change and why. */
-  summary: string;
-  steps: ProposalStep[];
-  /** What the steps touch (`todo:<id>`); a change to any of them since `openedSeq` makes the proposal stale. */
-  subjects: string[];
-  openedSeq: number;
-  runId: string | null;
-  conversationId: string | null;
-  createdAt: string;
-  updatedAt: string;
-  expiresAt: string;
-  decidedAt: string | null;
-  /** deliveryQueued records whether approving these steps queued an external change. Older outcomes omit it. */
-  outcome: { error?: string; receipts?: string[]; deliveryQueued?: boolean } | null;
-  /** Derived, for open proposals: something it touches has changed since. */
-  stale?: boolean;
-  /** Derived, for open proposals: the user asked for a change and this run is writing the new version. */
-  revising?: { runId: string; request: string };
-  /** It waits only where its module shows it (a note's page), not among what waits for the user; no notice was made. */
-  quiet?: true;
-}
 
 class ProposalConflictError extends Error {
   override name = "ProposalConflictError";

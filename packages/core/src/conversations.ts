@@ -5,53 +5,17 @@
  */
 import { isAbsolute } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import { appendEvent, type CoreEvent } from "./events.ts";
+import { appendEvent } from "./events.ts";
 import { iso, newId } from "./ids.ts";
-import { findProject, getProject, ProjectError, SESSION_MODES, type SessionMode } from "./projects.ts";
-import type { RunState } from "./runs.ts";
+import { findProject, getProject, ProjectError } from "./projects.ts";
 import type { World } from "./world.ts";
+import {
+  type Conversation as WireConversation, type CoreEvent, type RunState, SESSION_MODES, type SessionMode, type Speed,
+  SPEEDS, THINKING_LEVELS, type ThinkingLevel,
+} from "@zirma/protocol";
 
-export interface Conversation {
-  id: string;
-  title: string;
-  createdAt: string;
-  updatedAt: string;
-  archivedAt: string | null;
-  archivePlan: "now" | "finish" | "stop" | null;
-  /** `provider/model` this conversation uses; null for the engine's default. */
-  model: string | null;
-  /** How hard the model thinks; null for the default. */
-  thinking: ThinkingLevel | null;
-  /** `fast`: faster writing where the model's provider offers it, at a higher price; null for standard. */
-  speed: Speed | null;
-  /** Runs queued or in progress. */
-  busy: number;
-  /** Runs that need the user: a question waiting, or interrupted. */
-  attention: number;
-  /** Latest ordinary reply the user has yet to see, shared across devices. */
-  unreadReplyId: string | null;
-  /** Where the newest turn stands (a version set aside left out), for the status dot; null before the first. */
-  lastState: RunState | null;
-  /** An automation's transcript before the user has spoken in it: kept out of the conversation list and search. */
-  automationOnly: boolean;
-  /** The newest request in it, for a list preview. */
-  lastGoal: string | null;
-  /** The first thing the user asked in it, for the card a note draws of it. */
-  firstGoal: string | null;
-  /** The project it works in (a development session); null for an everyday conversation. Fixed at creation. */
-  projectId: string | null;
-  /** A development session's permission mode; null for an everyday conversation. */
-  mode: SessionMode | null;
-  /** The commit a development session's changes are measured against; null when its folder is not a git repository. */
-  base: string | null;
-  /** The commands the user allowed for the rest of a development session (shell.ts). */
-  commands: string[];
-  /** A development session's own git worktree (an absolute path on the home node), when it was started in one; null
-   * when it works in the project's folder itself. */
-  worktree: string | null;
-  /** The branch checked out in that worktree. */
-  branch: string | null;
-}
+/** A conversation as the core keeps it: every field set, including those an older home node leaves out. */
+export type Conversation = Required<WireConversation>;
 
 export class ConversationError extends Error {
   override readonly name = "ConversationError";
@@ -65,10 +29,6 @@ export class ConversationError extends Error {
 }
 
 export const CONVERSATION_ID = /^[A-Za-z0-9_-]{1,64}$/;
-export const THINKING_LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh", "max"] as const;
-export type ThinkingLevel = (typeof THINKING_LEVELS)[number];
-export const SPEEDS = ["fast"] as const;
-export type Speed = (typeof SPEEDS)[number];
 export const CONVERSATION_MODEL = /^[A-Za-z0-9._-]{1,60}\/[A-Za-z0-9._:@\/-]{1,139}$/;
 
 /** A title from what the user first asked: the start of it, on one line. */

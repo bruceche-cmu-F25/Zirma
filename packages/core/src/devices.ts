@@ -7,15 +7,7 @@ import { recordDomainEvent } from "./events.ts";
 import { iso, newId } from "./ids.ts";
 import { dropGrantsBy } from "./shell.ts";
 import type { World } from "./world.ts";
-
-/** What a paired device may do beyond the everyday (docs/design/dev-mode.md 4.7). `dev`: open development sessions,
- * talk in them, read what they did, and allow their changes and commands. No device has it until the user turns it
- * on for that device, on the home node's machine. */
-export const DEVICE_SCOPES = ["dev"] as const;
-export type DeviceScope = (typeof DEVICE_SCOPES)[number];
-
-export const DEVICE_KINDS = ["desktop", "phone", "browser"] as const;
-export type DeviceKind = (typeof DEVICE_KINDS)[number];
+import { DEVICE_KINDS, DEVICE_SCOPES, type DeviceKind, type DeviceScope } from "@zirma/protocol";
 
 export interface Device {
   id: string;

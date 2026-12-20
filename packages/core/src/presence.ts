@@ -23,6 +23,7 @@ import { iso } from "./ids.ts";
 import { noticeClass } from "./attention.ts";
 import { createNotice, handNotice, tellInWelcome, type Notice } from "./notices.ts";
 import type { World } from "./world.ts";
+import type { AwayDigest } from "@zirma/protocol";
 
 export const PRESENCE_KINDS = ["active", "away"] as const;
 export type PresenceKind = (typeof PRESENCE_KINDS)[number];
@@ -41,23 +42,6 @@ const SEEN_EVERY_MS = 20_000;
 export const WELCOME_TTL_MS = 2 * 60 * 60_000;
 const CLAIM_MS = 60_000;
 
-export interface AwayDigest {
-  /** When the user was last here, and how long they were gone. */
-  since: string;
-  awayMs: number;
-  /** Runs that finished while away. */
-  runs: {
-    completed: number; failed: number; interrupted: number; goals: string[];
-    /** Up to three recent everyday results. Older saved welcomes only have goal fragments. */
-    results?: Array<{ runId: string; conversationId: string; at: string; name: string | null }>;
-  };
-  /** World changes Zirma or the system made, by module (`todo`, …). Yours are not news. */
-  changes: Record<string, number>;
-  /** Things that wait on the user right now (a question, a proposal, an interrupted run, a change outside that
-   * failed or may not have happened), whether or not a phone was told, and from before they left too. News is not
-   * counted: the runs above are the news. */
-  waiting: number;
-}
 export interface PresenceResult { returned: boolean; notice: Notice | null }
 
 const CLIENT = /^[A-Za-z0-9._:-]{1,80}$/;

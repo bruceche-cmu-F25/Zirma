@@ -1,9 +1,8 @@
 import type { DatabaseSync } from "node:sqlite";
-import { TEMPLATE_TEXT, type AutomationTemplate } from "./automation-templates.ts";
-import type { AwayDigest } from "./presence.ts";
+import { TEMPLATE_TEXT } from "./automation-templates.ts";
 import { localeOf } from "./settings.ts";
 import { RUN_WORK_SQL } from "./events.ts";
-import { ASSISTANT_ACTOR } from "./actor.ts";
+import { ASSISTANT_ACTOR, type AutomationTemplate, type AwayDigest } from "@zirma/protocol";
 
 /** `goal` is no longer read; it stays because a locked migration (migrateResultDelivery, core:28's apply) passes it. */
 type DeliveryRun = { id: string; goal?: string; automationId: string | null };

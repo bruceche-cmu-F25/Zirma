@@ -6,25 +6,28 @@
  * what Zirma is doing; a tool that needs the user's permission is asked for
  * first, once, for exactly that call.
  */
-import { ASSISTANT_ACTOR } from "./actor.ts";
 import { existsSync } from "node:fs";
 import { withCoreContext } from "./context.ts";
-import { getConversation, type ThinkingLevel } from "./conversations.ts";
-import { findProject, listProjects, type SessionMode } from "./projects.ts";
+import { getConversation } from "./conversations.ts";
+import { findProject, listProjects } from "./projects.ts";
 import { sessionPermissions } from "./shell.ts";
 import { createExternalGate, englishGateWords, realPath, type ExternalGate, type GateWords, type Situation } from "./gate.ts";
 import { appendEvent, onEvents, recordDomainEvent, RunLeaseLostError } from "./events.ts";
-import { listRunFiles, type FileInfo } from "./files.ts";
+import { listRunFiles } from "./files.ts";
 import { newId } from "./ids.ts";
-import { assistantNameOf, getSettings, userLocale, type Locale } from "./settings.ts";
+import { assistantNameOf, getSettings, userLocale } from "./settings.ts";
 import { firingContext } from "./automations.ts";
 import {
   answerRequest, attemptDay, claimNextRun, conversationBefore, finishRun, heartbeatRun, runAfter, runBranches, openRequest, RUN_LEASE_MS, runAnswers, sweepRuns,
-  type Run, type RunRequest, type ViewContext,
+  type Run,
 } from "./runs.ts";
 import { keepRunSources, splitAnswer, type ToolAnswer } from "./run-sources.ts";
 import { localDate, localTime } from "./time.ts";
 import type { World } from "./world.ts";
+import {
+  ASSISTANT_ACTOR, type EngineModel, type FileInfo, type Locale, type RunDoing, type RunRequest, type SessionMode,
+  type ThinkingLevel, type ViewContext,
+} from "@zirma/protocol";
 
 /** What a tool may ask of the run it is part of. */
 export interface RunToolContext {
@@ -159,8 +162,6 @@ export interface TurnUsage {
   cost?: number;
   durationMs?: number;
 }
-/** A model an engine can run, for choosing one per conversation. */
-export interface EngineModel { id: string; provider: string; name: string; reasoning: boolean; supportsImages?: boolean; engineDefault?: boolean; contextWindow?: number }
 /** Why an engine's turn failed, when the engine can tell: the code the run records as its error and the interface
  * explains (words `err.<code>`). Any other failure is recorded as `engine_failed`. */
 export const ENGINE_FAILURES = ["engine_unavailable", "engine_crashed", "rate_limited", "fast_unavailable", "timeout"] as const;
@@ -189,9 +190,6 @@ export interface EnginePort {
    * `model`: the conversation's own (`provider/model`); null for the user's default. */
   title?(input: { goal: string; reply: string; model: string | null }): Promise<string>;
 }
-/** What a run's model is doing while nothing of it shows yet (no words, no step running): waiting for its answer
- * to begin, thinking, or writing out a call to a tool (`label`: the tool's, as its step will say it). */
-export type RunDoing = { kind: "waiting" } | { kind: "thinking" } | { kind: "tool"; label: string };
 /** Not recorded: what a device may show while a run works. The reply so far, or what the model is doing before it. */
 export type LiveUpdate = { runId: string; conversationId: string } & ({ text: string } | { doing: RunDoing });
 export interface ExecuteOptions {

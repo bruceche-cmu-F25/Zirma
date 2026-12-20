@@ -1,5 +1,6 @@
 /** The client protocol, version 1. Every device speaks this and nothing else;
- * the Mac app has no private channel. Types only, so any client can import it.
+ * the Mac app has no private channel. Types, and a few plain values both sides need (lists of states, defaults),
+ * with no dependencies, so any client can import it.
  *
  * Commands are HTTP POSTs with a request id (`requestId` in the body): a retry with the same id returns
  * the original result, and reusing an id for something else is refused (409). A few commands (a session, a
@@ -58,12 +59,18 @@
  */
 export const PROTOCOL_VERSION = 1;
 
+/* The types the home node's core keeps are declared here once: the core imports them (and the value lists below, which
+ * its tables check against) instead of keeping a copy, so a device and the home node cannot drift apart. Where the core
+ * always sets a field an older home node may leave out, the core's own type extends the one here and makes it required. */
+
 /** Zirma itself, as the actor of an event, a page's history or a preference. The stored value is "alfred", the
  * product's first name (docs/design/rename-zirma.md): it is in every world's rows and CHECK constraints, so it stays,
- * and code says ASSISTANT_ACTOR. The core declares the same (packages/core/src/actor.ts); a test keeps them equal. */
+ * and code says ASSISTANT_ACTOR. */
 export const ASSISTANT_ACTOR = "alfred" as const;
 export type AssistantActor = typeof ASSISTANT_ACTOR;
-export type Actor = "user" | AssistantActor | "system";
+/** Who did something: the user, Zirma, or the home node on its own. */
+export const ACTORS = ["user", ASSISTANT_ACTOR, "system"] as const;
+export type Actor = (typeof ACTORS)[number];
 
 export interface CoreEvent {
   seq: number;
@@ -76,9 +83,11 @@ export interface CoreEvent {
   payload: Record<string, unknown>;
 }
 
-export type RunState =
-  | "queued" | "running" | "waiting_permission" | "waiting_input"
-  | "cancelling" | "completed" | "failed" | "cancelled" | "interrupted";
+export const RUN_STATES = [
+  "queued", "running", "waiting_permission", "waiting_input",
+  "cancelling", "completed", "failed", "cancelled", "interrupted",
+] as const;
+export type RunState = (typeof RUN_STATES)[number];
 
 export interface RunOutcome {
   status: "completed" | "failed" | "cancelled";
@@ -86,6 +95,7 @@ export interface RunOutcome {
   reply?: string;
   /** A compact overview may omit the end. Open the run or conversation to read the full text. */
   replyTruncated?: true;
+  /** A short code, never a raw provider error. */
   error?: string;
   /** Ids of the events the run actually wrote. */
   receipts: string[];
@@ -102,8 +112,8 @@ export interface RunRequest {
   options: string[];
   /** For `permission`: exactly what would happen, such as a file's diff. */
   detail?: string;
-  /** What `detail` is, when it is not a diff: a shell command, shown whole. */
-  /** `command`: the detail is a shell command; `site`: it is a web address, and "always" allows its site. */
+  /** What `detail` is, when it is not a diff: `command`, a shell command, shown whole; `site`, a web address, and
+   * "always" allows its site. */
   detailKind?: "command" | "site";
   /** For a command: what answering `always` allows for the rest of the session (that command, also with more arguments). */
   grant?: string;
@@ -126,7 +136,7 @@ export interface Run {
   outcome: RunOutcome | null;
   /** Set while the run waits on the user. */
   request: RunRequest | null;
-  /** The page the user asked from. */
+  /** The page the user asked from: context for the engine, not an instruction. */
   context: ViewContext | null;
   /** The automation that started it on its schedule; null when the user asked. */
   automationId: string | null;
@@ -138,35 +148,57 @@ export interface Run {
 }
 /** POST /api/runs/:id/again: another version of the conversation's last turn. No `goal`: the same message again. */
 export interface AgainRunRequest { requestId: string; goal?: string }
-/** The page a request came from: its view, title, one line of what it shows, and what was selected on it. */
+/** The page a request came from: its view (`todo.list`, `core.today`), its title and one line of what it shows now,
+ * and what was selected on it, if anything. */
 export interface ViewContext {
-  view: string; title?: string; summary?: string;
-  /** What this request is about, picked on the page. `text`: the words themselves, as the page has them now (a note's
-   * selected source, at most 4,000 characters). `action`: what one click asked of the words (explain, translate), or `landed`: the
-   * message was typed on the page and put down there as it stands, as this thing (one-line.md 2.2);
-   * `to`: the language a translation goes to. */
-  selection?: { id: string; title?: string; text?: string; action?: "explain" | "translate" | "landed"; to?: "zh" | "en" };
-  /** What is open on the page, when it shows one thing among many (a note): what "this page" means in the question. */
-  /** `at`: where the user's cursor is in it (a note's block, by its fingerprint). */
+  view: string;
+  title?: string;
+  summary?: string;
+  /** What this request is about, picked on the page: a mail, a todo, words selected in a note. `text` is the words
+   * themselves as the page has them now, saved or not (a note's selected source, docs/design/notes-zirma.md 2.4; at
+   * most 4,000 characters). `action`: what the user asked of the words with one click, so the message can stay one
+   * word; `to`: the language a translation goes to (notes-zirma.md 2.6). */
+  selection?: { id: string; title?: string; text?: string; action?: SelectedAction; to?: "zh" | "en" };
+  /** What is open on the page, when it shows one thing among many (a note, by its path): what "this page" means in
+   * the question. Not picked for this turn as a selection is, so the answer comes where answers come. `at`: where the
+   * user's cursor is in it (a note's block, by its fingerprint), so what Zirma puts in goes there
+   * (docs/design/notes-links-chats.md §5). */
   open?: { id: string; title?: string; at?: string };
-  /** The module whose things the ids here name, when the page shows another module's things (Goals shows pages of the
-   * notes: `note`). Left out, they are the view's own module's. */
+  /** The module whose things the ids here name (`open`, `selection`, the scope's pages), when the page shows another
+   * module's things: Goals shows a thing's pages, which are pages of the notes (docs/design/workbench.md §16.8), so a
+   * question asked there says `note`. Left out, they are the view's own module's. A thing then has one list of
+   * conversations wherever it was open, and its module's rules about "this page" hold there too. */
   things?: string;
-  /** Said out loud (quick talk): a transcript, and the reply is read aloud. `view` is `core.voice` when asked from no page. */
+  /** Said out loud, not typed (quick talk, docs/design/voice.md §1.2): the words are a transcript, and the reply
+   * will be read aloud. `view` is then the page the user was on, or `core.voice` when there was none. */
   spoken?: true;
-  /** The pages a conversation is about (规整): given with its first message, kept for the rest of it. At most 200. */
-  scope?: { title: string; pages: string[] };
+  /** The pages a conversation is about (规整, docs/design/notes-study.md 5; the pages picked in the input,
+   * notes-agent.md §3.5): it answers from them alone, and the notes' tools read nothing else unless the user says so.
+   * A message given with pages is about those; one given without is about the pages the conversation was last about,
+   * so a turn never falls out of them by being asked from another page. */
+  scope?: Scope;
   /** Links saved in Links that the user brought to this message (「从链接里选」 in the input's +,
-   * docs/design/notes-links-chats.md §6): Zirma reads them. This message only. At most 20. */
+   * docs/design/notes-links-chats.md §6): the model is told to read them. This message only, not carried on as the
+   * scope is: the conversation's history keeps them for the turns after. At most 20. */
   links?: BroughtLink[];
 }
+/** What one click on selected words asks for (explain them, translate them; notes-zirma.md 2.6), or that the message
+ * was typed on the page, already put down there word for word as this thing, and the turn is to make it right in place
+ * instead of adding it (`landed`, docs/design/one-line.md 2.2). Asking in words carries none. */
+export type SelectedAction = "explain" | "translate" | "landed";
+/** The pages a conversation is about (at most 200), and `title`, which names the conversation. */
+export interface Scope { title: string; pages: string[] }
 
-/** A saved link brought to a message: its address, and its title as Links shows it. */
+/** A saved link brought to a message: its web address, and its title as Links shows it. */
 export interface BroughtLink { url: string; title?: string }
 
+/** How a conversation is about one of a module's things (docs/design/notes-agent.md §3.10): it was asked with the thing
+ * open, brought the thing in, or wrote it. */
+export const REF_HOWS = ["asked", "cited", "wrote"] as const;
+export type RefHow = (typeof REF_HOWS)[number];
 /** GET /api/refs?module=&id=: the conversations about one of a module's things (a note page), the most recent first.
  * `how`: the closest way it is about it, wrote, then asked with it open, then cited (brought it in). */
-export interface ThingConversation { id: string; title: string; how: "asked" | "cited" | "wrote"; updatedAt: string }
+export interface ThingConversation { id: string; title: string; how: RefHow; updatedAt: string }
 export interface RefsResponse { conversations: ThingConversation[] }
 
 export interface Conversation {
@@ -178,11 +210,13 @@ export interface Conversation {
   archivePlan?: "now" | "finish" | "stop" | null;
   /** `provider/model` chosen for this conversation; null for the engine's default. */
   model: string | null;
+  /** How hard the model thinks; null for the default. */
   thinking: ThinkingLevel | null;
   /** Runs queued or in progress. */
   busy: number;
   /** Runs that need the user: a question waiting, or interrupted. */
   attention: number;
+  /** The newest request in it, for a list preview. */
   lastGoal: string | null;
   /** What the user first asked in it, cut to 120 characters: what a chat card in a note says under its title
    * (docs/design/notes-links-chats.md §4). Absent from a home node older than this field. */
@@ -204,8 +238,9 @@ export interface Conversation {
    * arguments after it. Absent from a home node older than this field. */
   commands?: string[];
   /** `fast`: the model writes faster where its provider offers it (fastSpeed), at a higher price; null is standard. */
-  speed?: "fast" | null;
-  /** A development session's own git worktree (a path on the home node), when it was started in one. */
+  speed?: Speed | null;
+  /** A development session's own git worktree (an absolute path on the home node), when it was started in one; null
+   * when it works in the project's folder itself. */
   worktree?: string | null;
   /** The branch checked out in that worktree. */
   branch?: string | null;
@@ -215,7 +250,8 @@ export type ArchivedConversation = Pick<Conversation, "id" | "title" | "projectI
 
 /** `plan` is read-only. `ask` requests approval for edits and commands, respecting saved command grants.
  * `edits` allows project file edits and shell commands for this conversation. File tools ask before editing outside the project. */
-export type SessionMode = "plan" | "ask" | "edits";
+export const SESSION_MODES = ["plan", "ask", "edits"] as const;
+export type SessionMode = (typeof SESSION_MODES)[number];
 /** What a development session has changed since its snapshot (GET /api/conversations/:id/changes). */
 export interface SessionChanges {
   /** Initially checked in the review. Other changes in a shared checkout can be included explicitly. */
@@ -272,9 +308,10 @@ export interface Project {
   gitRoot?: boolean;
   id: string;
   name: string;
-  /** Absolute, on the home node. */
+  /** Absolute and resolved (no symlinks), on the home node. */
   path: string;
   createdAt: string;
+  /** When the user trusted it; null until then, and no session can start. */
   trustedAt: string | null;
 }
 export interface AddProjectRequest { requestId?: string; path: string; name?: string }
@@ -293,7 +330,7 @@ export interface StartSessionRequest {
   model?: string | null;
   /** How hard it thinks and how fast it writes, picked before the first message; absent for the defaults. */
   thinking?: ThinkingLevel | null;
-  speed?: "fast" | null;
+  speed?: Speed | null;
   /** A fresh branch based on the project folder's HEAD. */
   worktree?: boolean;
   /** An existing local branch. Mutually exclusive with creating a fresh branch. */
@@ -303,13 +340,16 @@ export interface StartSessionRequest {
 /** A development session's terminal: where it is open, and how much it has printed so far. */
 export interface TerminalInfo { cwd: string; exited: boolean; offset: number }
 
+/** How a file reaches the model: an image is shown to it, a text file is given as text, a PDF as the text in it. */
+export const FILE_KINDS = ["image", "text", "pdf"] as const;
+export type FileKind = (typeof FILE_KINDS)[number];
 /** A file the user sent with a message. Its bytes are on the home node (`GET /api/files/:id`). */
 export interface FileInfo {
   id: string;
   name: string;
+  /** Its media type, as the home node made it out from the bytes. */
   type: string;
-  /** How it reaches the model: an image is shown to it, a text file is given as text, a PDF as the text in it. */
-  kind: "image" | "text" | "pdf";
+  kind: FileKind;
   size: number;
   /** A PDF: its pages, and whether text could be read out of it (false: a scan, or the home node has no PDF reader). */
   pages?: number;
@@ -333,11 +373,15 @@ export interface ConversationDetail {
   again?: string | null;
 }
 
-export type ThinkingLevel = "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
+export const THINKING_LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh", "max"] as const;
+export type ThinkingLevel = (typeof THINKING_LEVELS)[number];
+/** `fast`: faster writing where the model's provider offers it (fastSpeed), at a higher price. */
+export const SPEEDS = ["fast"] as const;
+export type Speed = (typeof SPEEDS)[number];
 
 export interface UpdateConversationRequest {
   requestId?: string; title?: string; archived?: boolean; archiveRuns?: "finish" | "stop"; model?: string | null; thinking?: ThinkingLevel | null; mode?: SessionMode;
-  speed?: "fast" | null;
+  speed?: Speed | null;
   /** Takes back a command allowed for the rest of the session: it asks again. */
   forgetCommand?: string;
   /** Archiving a session whose worktree has uncommitted changes: `keep` leaves the folder as it is, `discard` removes
@@ -347,6 +391,7 @@ export interface UpdateConversationRequest {
 
 export interface SteerRequest { text: string }
 
+/** A model an engine can run, for choosing one per conversation. */
 export interface EngineModel { id: string; provider: string; name: string; reasoning: boolean; supportsImages?: boolean; engineDefault?: boolean; contextWindow?: number }
 export interface ModelsResponse { models: EngineModel[] }
 
@@ -357,15 +402,19 @@ export interface LiveUpdate { runId: string; conversationId: string; text?: stri
 
 /** What a run's model is doing while nothing of it shows yet (no words, no step running): waiting for its answer to
  * begin, thinking, or writing out a call to a tool (`label`: the tool's, as its step will say it). Sent alone, as a
- * live update with no text; @zirma/core keeps the same. */
+ * live update with no text. */
 export type RunDoing = { kind: "waiting" } | { kind: "thinking" } | { kind: "tool"; label: string };
 
 export interface RespondRequest { requestId: string; answer: string }
 
-export type NoticeState = "pending" | "claimed" | "presented" | "acknowledged" | "expired";
+export const NOTICE_STATES = ["pending", "claimed", "presented", "acknowledged", "expired"] as const;
+export type NoticeState = (typeof NOTICE_STATES)[number];
 
-/** What a notice is to the user: it waits on them; it is news; or it is the welcome when they come back. */
-export type NoticeClass = "needs_you" | "tells_you" | "greeting";
+/** What a notice is to the user. `needs_you`: it waits on them (a question, a proposal, an interrupted run, a change
+ * outside that failed or may not have happened). `tells_you`: something they will want to know, and nothing to do.
+ * `greeting`: the welcome when they come back. */
+export const NOTICE_CLASSES = ["needs_you", "tells_you", "greeting"] as const;
+export type NoticeClass = (typeof NOTICE_CLASSES)[number];
 
 export interface Notice {
   id: string;
@@ -413,10 +462,11 @@ export interface OutletInfo {
 export interface OutletsResponse { outlets: OutletInfo[] }
 
 /** The languages Zirma speaks. */
-export type Locale = "zh" | "en";
+export const LOCALES = ["zh", "en"] as const;
+export type Locale = (typeof LOCALES)[number];
 /** The user's preferences that are not secrets, shared by every device. */
 export interface UserSettings {
-  /** Null until a device sets it from its system language. */
+  /** The language Zirma speaks on every device. Null until a device sets it from its system language. */
   locale: Locale | null;
   /** How the user wants Zirma to address them. Null until they have chosen a name. */
   preferredName: string | null;
@@ -424,30 +474,38 @@ export interface UserSettings {
   model: string | null;
   /** The thinking level a conversation uses unless it chose its own; null: the model's default. */
   thinking: ThinkingLevel | null;
-  /** When the first-run walkthrough was finished or skipped (ISO time). Null: it is still owed. */
+  /** When the first-run walkthrough was finished or skipped (ISO time). Null: it is still owed, on whichever device
+   * opens next. */
   firstRunAt: string | null;
-  /** The sidebar's pages as the user arranged them (page keys); null: as they come. */
-  pages?: { order: string[]; hidden: string[] } | null;
-  /** Speaking and listening; a patch may name only the fields it changes. */
+  /** The sidebar's pages as the user arranged them; null: as they come. Absent from an older home node. */
+  pages?: PageLayout | null;
+  /** Speaking and listening (docs/design/voice.md §3); a patch may name only the fields it changes. */
   voice: VoiceSettings;
-  /** What the assistant is called; null: Zirma. */
+  /** What the assistant is called; null: Zirma. The user's to change; its voice is `voice.voice`. */
   assistantName: string | null;
-  /** What Zirma reminds the user of, and how early (docs/design/reminders.md §5). Absent from an older home node. */
+  /** What Zirma reminds the user of on its own, and how early (docs/design/reminders.md §5). Absent from an older
+   * home node. */
   reminders?: ReminderSettings;
 }
+/** `order` lists page keys in the order wanted (a page not in it keeps its place after them), `hidden` the ones taken
+ * out of the sidebar. Which pages can be hidden is the app's to say (the Today page and Settings cannot); this only
+ * keeps the choice. */
+export interface PageLayout { order: string[]; hidden: string[] }
+/** Each kind of reminder, with its own switch (docs/design/reminders.md §5). */
 export interface ReminderSettings {
   /** Events with a time: minutes before they start, one of EVENT_REMINDER_MINUTES. */
   events: { on: boolean; beforeMin: number };
   /** Todos with an hour: minutes before it, one of TODO_REMINDER_MINUTES. */
   todos: { on: boolean; beforeMin: number };
-  /** New mail from these addresses, and what Gmail marks important when `important` is on; `since` is the node's. */
+  /** New mail from these senders (addresses), and, when `important` is on, what Gmail marks important in the main
+   * inbox. Off while both are empty. `since`: when it was last turned on (ISO), set by the home node; only mail that
+   * came after it is told, so turning it on never sets off a row of old mail. */
   mail: { senders: string[]; important: boolean; since: string | null };
 }
-/** How early a reminder may come, in minutes: the choices the settings offer, and the only ones the home node takes
- * (core settings.ts keeps the same lists; a test on the home node holds them together). */
+/** How early a reminder may come, in minutes: the choices the settings offer, and the only ones the home node takes. */
 export const EVENT_REMINDER_MINUTES = [5, 10, 15, 30, 60] as const;
 export const TODO_REMINDER_MINUTES = [15, 30, 60, 120, 180] as const;
-/** The reminders a home node starts with, shown while an older one sends none (the same test holds them to core's). */
+/** The reminders a home node starts with; a device shows them while an older home node sends none. */
 export const REMINDER_DEFAULTS: ReminderSettings = { events: { on: true, beforeMin: 10 }, todos: { on: true, beforeMin: 60 }, mail: { senders: [], important: false, since: null } };
 /** A reminder as a notice carries it (kind `reminder`): one or more things about to happen, told together. */
 export interface ReminderItem {
@@ -466,13 +524,15 @@ export interface ReminderItem {
   area?: string;
 }
 export interface VoiceSettings {
-  /** For now, nothing is said out loud anywhere. Replies to quick talk are read out unless muted. */
+  /** For now, nothing is said out loud anywhere, only shown. Replies to quick talk are read out unless muted. */
   muted: boolean;
-  /** `system:<name>` or `model:<name>`; null: the default for the language. */
+  /** `system:<name>`, `model:<name>` or `<speech service>:<voice id>` (SpeechService); null: the default for the
+   * language. */
   voice: string | null;
-  /** 0.7–1.5. */
+  /** 0.7–1.5; 1 is the voice's own pace. */
   rate: number;
-  /** Words given to the speech model with every recording (at most 40). */
+  /** Words the user says that a speech model may not know (names, terms): given to it with every recording (at
+   * most 40). */
   words: string[];
 }
 export interface SettingsRequest {
@@ -500,11 +560,13 @@ export interface VoiceStatus {
   };
 }
 
-export type ProposalState = "open" | "executed" | "declined" | "stale" | "failed" | "superseded" | "expired";
-/** One device operation a proposal will run, pinned to the exact records it names. */
+export const PROPOSAL_STATES = ["open", "executed", "declined", "stale", "failed", "superseded", "expired"] as const;
+export type ProposalState = (typeof PROPOSAL_STATES)[number];
+/** One device operation a proposal will run (`todo.delete` with its input), pinned to the exact records it names. */
 export interface ProposalStep {
   op: string;
   input: unknown;
+  /** What it does, in the user's words ("删除待办「交周报」"). */
   preview: string;
   /** The whole of it, when there is more than a line to read (an email's text). */
   detail?: string;
@@ -515,9 +577,12 @@ export interface ProposalStep {
 export interface Proposal {
   id: string;
   state: ProposalState;
+  /** The decision, as a short question ("删掉 3 条逾期很久的待办？"). */
   title: string;
+  /** What will change and why. */
   summary: string;
   steps: ProposalStep[];
+  /** What the steps touch (`todo:<id>`); a change to any of them since `openedSeq` makes the proposal stale. */
   subjects: string[];
   openedSeq: number;
   runId: string | null;
@@ -532,7 +597,7 @@ export interface Proposal {
   stale?: boolean;
   /** Open ones: the user asked for a change and this run is writing the new version, which will take its place. */
   revising?: { runId: string; request: string };
-  /** It waits only where its module shows it (a note's page), not among what waits for the user (core proposals.ts). */
+  /** It waits only where its module shows it (a note's page), not among what waits for the user; no notice was made. */
   quiet?: true;
 }
 export interface ProposalRequest {
@@ -545,11 +610,28 @@ export interface ProposalRequest {
 export interface ReviseRequest { requestId: string; text: string; context?: ViewContext }
 export interface ProposalResponse { proposal: Proposal; replayed: boolean; run?: Run }
 
-/** A part of life things belong to (work, health…), shared by the modules that sort by it; `k` is its colour slot. */
-/** One of the user's areas (core areas.ts). `name` is in the user's language for a sample they have not renamed. */
-export interface Area { id: string; name: string; k: string; sample: boolean }
-/** Something the user said about how they like things; Zirma reads all of them each run (core preferences.ts). */
-export interface Preference { id: string; text: string; by: "user" | AssistantActor; createdAt: string; updatedAt: string }
+/** Colour slots in tokens.css (`data-k`), in the order checked for colour-blind separation; gray last. */
+export const AREA_COLOURS = ["blue", "green", "violet", "orange", "teal", "yellow", "pink", "gray"] as const;
+export type AreaColour = (typeof AREA_COLOURS)[number];
+/** A part of life things belong to (work, health…), shared by the modules that sort by it. */
+export interface Area {
+  id: string;
+  /** In the user's language for a sample they have not renamed. */
+  name: string;
+  /** Its colour slot. */
+  k: AreaColour;
+  /** Written in as a sample and not renamed since: its name follows the language. */
+  sample: boolean;
+}
+/** Something the user said about how they like things; Zirma reads all of them each run. */
+export interface Preference {
+  id: string;
+  text: string;
+  /** Who wrote it down: the user in Settings, or Zirma from something the user said. */
+  by: "user" | AssistantActor;
+  createdAt: string;
+  updatedAt: string;
+}
 export interface ModuleSnapshotPatch { from: string; changes: unknown }
 
 export interface StateResponse {
@@ -598,7 +680,7 @@ export interface SubmitRunRequest {
    * made with, picked before its first message. Later changes go through POST /api/conversations/:id. */
   model?: string | null;
   thinking?: ThinkingLevel | null;
-  speed?: "fast" | null;
+  speed?: Speed | null;
 }
 export interface SubmitRunResponse { run: Run; replayed: boolean }
 /** Sources consulted during this edition. Null means there is no attributable successful read of that source.
@@ -633,16 +715,20 @@ export interface PresenceResponse { returned: boolean; notice: Notice | null }
 
 /** The payload of a `welcome` notice: what happened while the user was away. */
 export interface AwayDigest {
+  /** When the user was last here, and how long they were gone. */
   since: string;
   awayMs: number;
+  /** Runs that finished while away. */
   runs: {
     completed: number; failed: number; interrupted: number; goals: string[];
     /** Up to three recent everyday results. Older saved welcomes only have goal fragments. */
     results?: Array<{ runId: string; conversationId: string; at: string; name: string | null }>;
   };
+  /** World changes Zirma or the system made, by module (`todo`, …). The user's own are not news. */
   changes: Record<string, number>;
   /** How many things wait on the user right now (questions, proposals, interrupted runs, changes outside that
-   * failed or may not have happened). What only waited to be told is told by this welcome and not said again. */
+   * failed or may not have happened), whether or not a phone was told, and from before they left too. News is not
+   * counted: the runs above are the news. What only waited to be told is told by this welcome and not said again. */
   waiting: number;
 }
 
@@ -709,9 +795,11 @@ export type ConnectFlow =
  * it is busy or waiting, and nothing else: its runs, steps, questions and changes are left out of what it is sent,
  * and talking in one, answering one or starting one is refused with 403 and code `needs_dev`.
  */
-export type DeviceScope = "dev";
+export const DEVICE_SCOPES = ["dev"] as const;
+export type DeviceScope = (typeof DEVICE_SCOPES)[number];
 export interface DeviceScopeRequest { scope: DeviceScope; enabled: boolean; onlyIfRequested?: boolean }
-export type DeviceKind = "desktop" | "phone" | "browser";
+export const DEVICE_KINDS = ["desktop", "phone", "browser"] as const;
+export type DeviceKind = (typeof DEVICE_KINDS)[number];
 export interface DeviceInfo {
   id: string; name: string; kind: DeviceKind; via: string | null; pairedAt: string; lastSeenAt: string | null;
   /** It receives push notifications (a notice nobody took within seconds goes to it). */
@@ -771,34 +859,47 @@ export interface PairRequest { code: string; name: string; kind: DeviceKind }
  *   POST /api/automations/:id/run         { requestId } -> Run (now, outside the schedule)
  *   POST /api/automations/:id/delete      { requestId } -> {} (its runs and conversation stay)
  */
-/** A time of day (HH:MM, the home node's local time) and weekdays, 1 (Monday) to 7 (Sunday). */
+/** A time of day (HH:MM, the home node's local time) and weekdays, 1 (Monday) to 7 (Sunday); every day is all seven. */
 export interface Schedule { at: string; days: number[] }
+/** The automations Zirma ships with as samples. */
+export const AUTOMATION_TEMPLATES = ["brief", "mail_todos"] as const;
+export type AutomationTemplate = (typeof AUTOMATION_TEMPLATES)[number];
+/** How a result is drawn: plain text, or one block per Markdown heading with its rows linked (docs/design/user-defined.md §3.3). */
+export const AUTOMATION_LAYOUTS = ["text", "sections"] as const;
+export type AutomationLayout = (typeof AUTOMATION_LAYOUTS)[number];
+/** Which of its results stay on the Today page: every one, or only the latest that worked. */
+export const AUTOMATION_KEEPS = ["all", "latest"] as const;
+export type AutomationKeep = (typeof AUTOMATION_KEEPS)[number];
+/** When a result is told on the Today page: every time, or only when the run changed or proposed something. */
+export const AUTOMATION_NOTIFIES = ["always", "changes"] as const;
+export type AutomationNotify = (typeof AUTOMATION_NOTIFIES)[number];
 export interface Automation {
   id: string;
-  /** Null for a template (the morning brief), which is named in the user's language. */
+  /** The user's name for it; null for a template (the morning brief), which keeps its own name in the user's language. */
   name: string | null;
-  /** The sample it came from, if any: only for its name and words in the user's language. Nothing else depends on it. */
-  template: "brief" | "mail_todos" | null;
-  /** How its results are drawn: plain text, or one block per heading with linked rows. */
-  layout: "text" | "sections";
-  /** Which results stay in the Inbox: all, or only the latest that worked. */
-  keep: "all" | "latest";
-  /** When a result goes to the Inbox: always, or only when the run changed or proposed something. */
-  notify: "always" | "changes";
-  /** Colour slot (`data-k`). */
-  k: string;
-  /** What Zirma is told each time; null for a template. */
+  /** The sample it was made from, if any: only so its name and words follow the language until the user changes them,
+   * and so a deleted sample is not made again. Nothing else depends on it. */
+  template: AutomationTemplate | null;
+  layout: AutomationLayout;
+  keep: AutomationKeep;
+  notify: AutomationNotify;
+  /** Its colour slot. */
+  k: AreaColour;
+  /** What Zirma is told each time; null for a template, whose words follow the user's language. */
   goal: string | null;
   schedule: Schedule;
   enabled: boolean;
-  /** Each firing is given the last firing's result to go on from; off, every firing starts from a fresh context. */
+  /** Each firing is given the last firing's result to go on from ("what changed since yesterday"); off, every firing
+   * starts from a fresh context. */
   continueLast: boolean;
+  /** Where its runs go; made on the first firing. */
   conversationId: string | null;
+  /** The last slot it fired for or skipped (ISO). */
   lastSlot: string | null;
   lastRunId: string | null;
   createdAt: string;
   updatedAt: string;
-  /** What Zirma is told each time, in the user's language: its own words, or its sample's. */
+  /** What Zirma is told each time, in the user's language: its own words, or its sample's. For editing and copying. */
   instruction: string;
   /** When it fires next; null when it is off. */
   nextAt: string | null;

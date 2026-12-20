@@ -2,20 +2,11 @@
  * it; anything shown or spoken about past work must trace to a row here.
  */
 import type { DatabaseSync } from "node:sqlite";
-import { coreContext, type Actor } from "./context.ts";
+import { coreContext } from "./context.ts";
 import { iso, newId } from "./ids.ts";
 import type { World } from "./world.ts";
+import type { Actor, CoreEvent } from "@zirma/protocol";
 
-export interface CoreEvent {
-  seq: number;
-  id: string;
-  at: string;
-  kind: string;
-  subject: string | null;
-  runId: string | null;
-  actor: Actor | null;
-  payload: Record<string, unknown>;
-}
 export interface EventInput {
   kind: string;
   subject?: string;
