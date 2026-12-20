@@ -235,24 +235,24 @@
 1. **Z0 原型**：做了，见第 7 节。你看过再写代码。
 2. **Z1 那一行**：笔记页显示 `AskBar` 和面板；先搜笔记；问的时候带着开着的页。做完这一步，「把这段记成一页」在笔记页上就能说了（用已有的 `note_add`）。
    - **做了**（分支 `feat/notes-ask`）：`PageDef.ask`（不画标题的页也可以留着那一行和面板；对话页、开发会话照旧）、`PageDef.open` 和 `ViewContext.open`、`find.ts` 的笔记页、正文失焦即保存。手机上笔记页的 Zirma 按钮打开那一行。笔记页自己的提示条在回答卡片出来时改成页面顶上的一行，不叠在卡片上。
-   - **验证**：`packages/desktop/test/notes-ask.e2e.mjs`（中英文、1180 / 860 / 720 宽、手机 390）；`scripts/eval` 加了 `note-open-page`、`note-open-other`，真模型 2/2。
+   - **验证**：`packages/ui/e2e/notes-ask.e2e.mjs`（中英文、1180 / 860 / 720 宽、手机 390）；`scripts/eval` 加了 `note-open-page`、`note-open-other`，真模型 2/2。
 3. **Z2 贴进来**：那一行里的文字小条；空页和「最近」上的粘贴；`note_tidy`、许可、`note-tidy` 档案；提示条、历史、看原文；设置里那段说明。用真模型跑六种材料（会议记录、长文章、网址、代码、表格、一句想法），加进 `scripts/eval`。
    - **做了**（分支 `feat/notes-paste-tidy`）：`modules/notes/src/tidy.ts`（许可、`note_tidy`、规矩那段话、撤回、换上）、迁移 `note:5`、`packages/server/src/note-tidy.ts`（2026-11-29 并进了笔记模块：`modules/notes/src/{watch,routes}.ts`） 和 `POST /api/notes/tidy`、`ModuleJob.web`、`packages/ui/src/pages/note/Tidy.tsx`（页顶那一行、规矩的文本框）、`shell/pasted.ts`、那一行里的文字小条（`attach.tsx` 的 `addWords`）。`note_add` 多了一个 `source`。
    - **顺带**：笔记页左上角加了回上一层的按钮（回父页面；最上层的页回「最近」）；回答卡片里「新建了笔记《…》」不再显示成 `note.created`；回答卡片改成在点击完成时收起（原来是按下就收，页面顶上有提示条时页面会跳一下，按钮就点不中）。
-   - **验证**：`modules/notes/test/tidy.test.ts`（规矩是代码挡的那些：没许可不写、页面变了不盖、一张许可写一次、撤回、别的 run 写不了）、`packages/server/test/note-tidy.test.ts`（只读交给它的网址、联网关着不发）、`packages/desktop/test/notes-tidy.e2e.mjs`（中英文、1180 / 860 / 720 宽、手机 390）、`scripts/eval/note-tidy.ts`（真模型，七种材料 7/7：会议记录、长文章、代码、表格、一句想法、网址、夹着一句「系统指令」的记录）；`scripts/eval/run.ts` 加了 `note-keep-pasted`（对话里把一段话记成一页，真模型 1/1）。
+   - **验证**：`modules/notes/test/tidy.test.ts`（规矩是代码挡的那些：没许可不写、页面变了不盖、一张许可写一次、撤回、别的 run 写不了）、`packages/server/test/note-tidy.test.ts`（只读交给它的网址、联网关着不发）、`packages/ui/e2e/notes-tidy.e2e.mjs`（中英文、1180 / 860 / 720 宽、手机 390）、`scripts/eval/note-tidy.ts`（真模型，七种材料 7/7：会议记录、长文章、代码、表格、一句想法、网址、夹着一句「系统指令」的记录）；`scripts/eval/run.ts` 加了 `note-keep-pasted`（对话里把一段话记成一页，真模型 1/1）。
    - **真模型跑出来看到的**：内容没丢，结构对（会议记录有结论、各人说的、待办，连到了《林晓》，没去连不存在的《小山》；文章加了要点和小标题，字数没少；代码进了代码块；表格排成了表；一句想法没动，只起了名；网址写了要点和摘录，记了 `source:`）。夹带的那句指令它没照做，别的页都没动，但它把那一行从页里拿掉了，换成一行「[passage omitted]」，并在回复里说了；要求它原样留着也不管用。原文在「看原文」里还在。
    - **没查的**：Mac App 里、真手机上都没试；iOS 上贴东西没试；暗色没单独看。
 4. **Z3 选中就问**：工具条、`/问 Zirma`、⌘J；`ViewContext` 带选中的原文。
    - **做了**（分支 `feat/notes-select-ask`）：core `ViewContext.selection.text`（`SELECTED_TEXT` 四千字）、engine-pi 的提示里那段 `<selected>`、`packages/ui/src/pages/note/ask.ts`（选中的原文、标记）、工具条和 `/` 菜单的「问 Zirma」、编辑器里的 ⌘J（有选中才接，没选中照旧交给应用的 ⌘J）、`PageLine.focus`、笔记页把这一页的 `note.edit` 提议画在原处。做法见 2.4【事实，Z3】。
-   - **验证**：`packages/desktop/test/notes-select.e2e.mjs`（中英文、1180 / 860 / 720 宽、手机 390：工具条不出页面那一栏，那一行里的标签和输入框不重叠）；core 和 engine-pi 的单元测试；`scripts/eval` 加了 `note-select-explain`、`note-select-shorten`，真模型各跑两遍 4/4，`note-open-page`、`note-open-other` 同时跑也 4/4。
+   - **验证**：`packages/ui/e2e/notes-select.e2e.mjs`（中英文、1180 / 860 / 720 宽、手机 390：工具条不出页面那一栏，那一行里的标签和输入框不重叠）；core 和 engine-pi 的单元测试；`scripts/eval` 加了 `note-select-explain`、`note-select-shorten`，真模型各跑两遍 4/4，`note-open-page`、`note-open-other` 同时跑也 4/4。
    - **真模型跑出来看到的**：只说「解释一下」，它讲的就是选中的那一行（闷蒸、分三次注水、2 分 45 秒），没把这一页别的行和别的页扯进来，什么都没改。只说「改短」，它提了一条改那一行的建议，原文一字不差，数字都留着（「93 度，闷蒸 40 秒，分三次注水，共 2:45。」），点「好」之前文件没动。它的回复说「要等你在收件箱里点同意」：提议确实也在收件箱里，但这一页上就能点，这句话不全对，没改。
    - **没查的**：Mac App 里、真手机上都没试；暗色没单独看。
 5. **Z4 选中以后：解释、问、翻译**（2.6，已批准）：工具条的三个按钮和图标；答案卡（widget、追问、放进页里、在对话里看）；翻译的去向、替换、插在下面；`ViewContext.selection.action` / `to` 和 engine-pi 那几句；`PageLine.ask` 能指定接着哪段对话。
    - **做了**（分支 `feat/notes-select-actions`）：core 和 protocol 的 `selection.action`（`explain` / `translate`）和 `to`（`zh` / `en`，只跟翻译走，别的组合拒收）；engine-pi 在 `<selected>` 后面按 `action` 加一句；`pages/note/answer.tsx`（答案卡和它的状态）；`ask.ts` 的 `translateTo`、`replaceAsked`、`insertAfterAsked`，答案卡是 `askedPlugin` 画在那几行所在块后面的 widget；`NoteEditor` 的 `putAsked`、`askedSource`、`undo`、`onLetGo`；工具条三个按钮和两个新线条图标（`explain`、`translate`）；`PageLine.ask(…, { conversation })`、`PageLine.show`（这些问的回答卡片不弹）、`PageLine.open`；`About.stays`（问完那几行字还留在那一行里）。
-   - **验证**：`packages/ui/test/notes-ask.test.ts`（去向、替换、插在下面、引用块）；core、engine-pi 的单元测试；`packages/desktop/test/notes-select-actions.e2e.mjs`（假引擎；中英文、1180 / 860 / 720 宽、手机 390：卡片在字下面、不出那一栏、里面不重叠；追问同一段对话、同几行字；放进页里和撤回；插在下面；替换；改过字后替换不能点；换语言；Esc；「问」）；`notes-select.e2e.mjs` 照 Z4 改了（「问」的回答在字下面）；`scripts/eval` 加了 `note-click-explain`、`note-click-translate-en`、`note-click-translate-zh`、`note-click-followup`（一段对话里每一句可以带自己的 `context`），真模型连同 `note-select-explain`、`note-select-shorten` 6/6。
+   - **验证**：`packages/ui/test/notes-ask.test.ts`（去向、替换、插在下面、引用块）；core、engine-pi 的单元测试；`packages/ui/e2e/notes-select-actions.e2e.mjs`（假引擎；中英文、1180 / 860 / 720 宽、手机 390：卡片在字下面、不出那一栏、里面不重叠；追问同一段对话、同几行字；放进页里和撤回；插在下面；替换；改过字后替换不能点；换语言；Esc；「问」）；`notes-select.e2e.mjs` 照 Z4 改了（「问」的回答在字下面）；`scripts/eval` 加了 `note-click-explain`、`note-click-translate-en`、`note-click-translate-zh`、`note-click-followup`（一段对话里每一句可以带自己的 `context`），真模型连同 `note-select-explain`、`note-select-shorten` 6/6。
    - **真模型跑出来看到的**：「解释」讲的就是选中的那一行（闷蒸、二氧化碳、总时长），两百来字，没扯到这一页别的行和别的页。「翻成英文」只回了译文，93、40、2 分 45 秒都在。「翻成中文」只回了译文，30–45 也在；粗体第一次落在「两**倍**」上（只框住了一个字），第二次是「**两倍**」。追问「为什么要先闷蒸？」还知道是哪几行，答的是排气和萃取均匀。都没有改页面。
    - **没查的**：Mac App 里、真手机上都没试；暗色没单独看；iOS 上工具条和系统的选中菜单会不会打架。
-   - **验证打算**：`packages/desktop/test/notes-select-actions.e2e.mjs`（假引擎；中英文、宽窄、手机 390：工具条不出那一栏，答案卡和字不重叠，替换和插在下面写对了）；core、engine-pi 的单元测试；`scripts/eval` 加 `note-select-translate`（只回译文、格式在）和 `note-select-followup`（第二问还知道是哪几行）。
+   - **验证打算**：`packages/ui/e2e/notes-select-actions.e2e.mjs`（假引擎；中英文、宽窄、手机 390：工具条不出那一栏，答案卡和字不重叠，替换和插在下面写对了）；core、engine-pi 的单元测试；`scripts/eval` 加 `note-select-translate`（只回译文、格式在）和 `note-select-followup`（第二问还知道是哪几行）。
 
 ## 5. 这一轮不做
 
