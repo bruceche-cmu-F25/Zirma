@@ -43,6 +43,7 @@ import "../note/notes.css";
 import "./goals.css";
 import { useReorder, type Reorder } from "./reorder.ts";
 import { Cover } from "./Cover.tsx";
+import { homePage } from "./Home.tsx";
 import { Inside } from "./Inside.tsx";
 import type { DeskTalk } from "./TalkSheet.tsx";
 import { ShelfSide } from "./ShelfSide.tsx";
@@ -259,14 +260,11 @@ function Shelf({ goals, templates, notes, covers, lines, onLines, fresh, go, sid
     const goal = goals.find((one) => one.id === id);
     if (goal) go(PAGE, deskItem(goal, page));
   });
-  /** How many pages are in each thing's folder, as its own list of them counts: the workbench is not one. */
+  /** How many pages each thing has, as its Home's 「笔记」 counts them (`homePage`): not its cover, nor its goal's own file. */
   const counts = useMemo(() => {
     const found = new Map<string, number>();
     if (!notes) return found;
-    for (const goal of goals) {
-      const within = `${goal.folder}/`;
-      found.set(goal.id, notes.pages.reduce((n, page) => (page.id.startsWith(within) && !covers.has(page.id) ? n + 1 : n), 0));
-    }
+    for (const goal of goals) found.set(goal.id, notes.pages.reduce((n, page) => (homePage(page, goal, covers) ? n + 1 : n), 0));
     return found;
   }, [goals, notes, covers]);
 
@@ -331,8 +329,9 @@ function NewCard({ templates, name: given, onTemplates, onClose, onMade }: {
   const [name, setName] = useState(given);
   const [picked, setPicked] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  // The one picked, while it is still there; else the first.
-  const chosen = list.find((one) => one.id === picked) ?? list[0] ?? null;
+  // The one picked, while it is still there; else one that starts with no pages, as a new thing starts empty (desk.md
+  // v0.7 §3.3); else the first.
+  const chosen = list.find((one) => one.id === picked) ?? list.find((one) => !one.pages.length) ?? list[0] ?? null;
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     const named = name.trim();
@@ -476,7 +475,7 @@ function Folder({ id, where, listed, notes, things, templates, side, bar, go, ph
       {phone
         ? <Notes snapshot={notes} item={where.page ? `${shown.folder}/${where.page}` : null} go={within} side={side} covers={covers}
           scope={{ root: shown.folder, name: shown.name, head, home: cover }} {...forNotes} />
-        : <Inside thing={shown} own={goal?.pages.goal ?? null} main={goal} reread={reload} sentence={line} problem={readFailed ? <ReadFailed error={readFailed} retry={reload} /> : null} where={where} notes={notes} covers={covers} hidden={things.hidden} side={side} bar={bar} go={go} head={head} forNotes={forNotes} talk={talk} conversations={conversations}
+        : <Inside thing={shown} main={goal} reread={reload} sentence={line} problem={readFailed ? <ReadFailed error={readFailed} retry={reload} /> : null} where={where} notes={notes} covers={covers} hidden={things.hidden} side={side} bar={bar} go={go} head={head} forNotes={forNotes} talk={talk} conversations={conversations}
           reads={goal?.reads ?? null} setReads={setReads} />}
       {card && goal && (
         <GoalCard goal={goal} onClose={() => setCard(false)} onSaved={reload} onFailed={(error) => tell.failed(error)}

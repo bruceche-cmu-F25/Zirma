@@ -153,13 +153,13 @@ for (const locale of ["zh", "en"]) {
       const upper = ".gl-folders:not([data-resting])";
       await page.locator(`${upper} .gl-folder`).first().waitFor();
 
-      // The thing worked on: a folder with its name on its front and under it how many pages it holds (the workbench
-      // is not counted), and no other words on it; its sentence and one line
+      // The thing worked on: a folder with its name on its front and under it how many pages it holds, as many as its
+      // Home lists (not the workbench, nor the goal's own file), and no other words on it; its sentence and one line
       // from the note Zirma keeps are what it says when the pointer rests on it. The one put down is on the lower
       // row. The last place of the upper row is 「新的」. Each has a colour of its own.
       assert.deepEqual(await names(`${upper} .gl-folder-name`), ["LeetCode"]);
       await page.locator(`${upper} .gl-folder-sub`).waitFor();
-      const count = locale === "zh" ? "5 页" : "5 pages";
+      const count = locale === "zh" ? "4 页" : "4 pages";
       assert.deepEqual(await names(`${upper} .gl-folder-sub`), [count]);
       assert.deepEqual(await names(`${upper} .gl-folder`), [`LeetCode${count}`], "its name and that line are all a folder says");
       await page.waitForFunction((said) => document.querySelector(".gl-folder")?.title.includes(said), w.lastToday);
@@ -215,6 +215,8 @@ for (const locale of ["zh", "en"]) {
         const card = page.locator(".gl-card");
         await card.locator("input").first().fill(`${w.fresh} ${index + 1}`);
         assert.deepEqual(await card.locator(".gl-tpl-pick b").allTextContents(), w.templates);
+        // Nothing laid out unasked (desk.md v0.7 §3.3): the template that starts with no pages is the one picked.
+        assert.deepEqual(await card.locator(".gl-tpl-pick[aria-checked=true] b").allTextContents(), [w.templates.at(-1)]);
         await card.locator(".gl-tpl-pick", { hasText: template }).click();
         assert.equal(await card.locator(".gl-tpl-pick", { hasText: template }).getAttribute("aria-checked"), "true");
         if (index === 0) assert.deepEqual(await untidy(page), TIDY);

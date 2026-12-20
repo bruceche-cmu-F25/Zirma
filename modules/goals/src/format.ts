@@ -165,7 +165,8 @@ export function readGoal(text: string): GoalFile {
 }
 
 /** The goal's file with its sentence or its "why" rewritten. Its properties, its title if it has one, the heading's
- * own words and anything the user wrote after the "why" stay as they are. `whyHeading` is used only when the file has no heading yet. */
+ * own words and anything the user wrote after the "why" stay as they are. `whyHeading` is used only when the file has no
+ * heading yet and there is a why to put under it: a file with no why gets no empty heading. */
 export function writeGoal(text: string, patch: { sentence?: string; why?: string }, whyHeading: string): string {
   const { lines, bodyAt, start, heading, next } = goalShape(text);
   const now = readGoal(text);
@@ -174,7 +175,8 @@ export function writeGoal(text: string, patch: { sentence?: string; why?: string
   const bom = text.startsWith("﻿") ? "﻿" : "";
   const eol = text.includes("\r\n") ? "\r\n" : "\n";
   const rest = heading === -1 ? [] : lines.slice(next);
-  const body = [sentence, "", heading === -1 ? `## ${whyHeading}` : lines[heading], "", ...(why ? [...why.split(/\r?\n/), ""] : []), ...rest];
+  const head = heading === -1 ? (why ? [`## ${whyHeading}`, ""] : []) : [lines[heading], ""];
+  const body = [sentence, "", ...head, ...(why ? [...why.split(/\r?\n/), ""] : []), ...rest];
   while (body.length && !body.at(-1)!.trim()) body.pop();
   return bom + [...lines.slice(0, start), ...(start > bodyAt ? [""] : []), ...body, ""].join(eol);
 }
