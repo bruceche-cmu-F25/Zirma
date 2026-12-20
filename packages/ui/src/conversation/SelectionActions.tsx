@@ -4,10 +4,16 @@ import { t } from "../i18n/index.ts";
 import { copyText, useCopyFeedback } from "../shell/CopyButton.tsx";
 import "./selection-actions.css";
 
+/** One more thing the page that shows the conversation does with words picked in a reply (a long-term thing's
+ * 「记进笔记」, desk.md v0.8 §15.3): its label, and what it does with the words and the turn they are in. Not offered
+ * on the user's own words. */
+export interface SelectionExtra { label: string; run(text: string, runId: string): void }
+
 interface SelectionActionsProps {
   list: RefObject<HTMLOListElement | null>;
   onFollowUp(text: string): void;
   onExplain(text: string): void;
+  extra?: SelectionExtra;
 }
 
 interface Excerpt { text: string; range: Range; source: Element }
@@ -23,7 +29,7 @@ function selectedExcerpt(list: HTMLOListElement | null): Excerpt | null {
   return text.trim() ? { text, range: range.cloneRange(), source } : null;
 }
 
-export function SelectionActions({ list, onFollowUp, onExplain }: SelectionActionsProps) {
+export function SelectionActions({ list, onFollowUp, onExplain, extra }: SelectionActionsProps) {
   const [excerpt, setExcerpt] = useState<Excerpt | null>(null);
   const [feedback, setFeedback] = useCopyFeedback();
   const bar = useRef<HTMLDivElement>(null);
@@ -127,6 +133,8 @@ export function SelectionActions({ list, onFollowUp, onExplain }: SelectionActio
 
 
   if (!excerpt) return null;
+  /** The turn whose reply the words were picked in; none for the user's own words. */
+  const replyRun = excerpt.source.matches(".reply-text") ? excerpt.source.closest("li.turn")?.id.replace(/^run-/, "") || null : null;
   const act = (action: (text: string) => void) => {
     setExcerpt(null);
     window.getSelection()?.removeAllRanges();
@@ -144,6 +152,7 @@ export function SelectionActions({ list, onFollowUp, onExplain }: SelectionActio
       <div className="selection-buttons">
         <button type="button" onClick={() => act(onFollowUp)}>{t("conv.followUp")}</button>
         <button type="button" onClick={() => act(onExplain)}>{t("conv.explain")}</button>
+        {extra && replyRun && <button type="button" onClick={() => act((text) => extra.run(text, replyRun))}>{extra.label}</button>}
         <button type="button" onClick={copy}>{t("conv.copySelection")}</button>
       </div>
       <span className="selection-feedback" role="status">{feedback && t(feedback === "copied" ? "conv.copied" : "conv.copyManually")}</span>

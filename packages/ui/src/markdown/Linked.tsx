@@ -1,12 +1,23 @@
-import { Fragment, type ReactNode } from "react";
+import { createContext, Fragment, useContext, type ReactNode } from "react";
 import { linkParts, otherSite, wordedLinkParts } from "@zirma/words/links";
 import "./links.css";
 
+/** Where the page these links are drawn on opens a web address itself (a long-term thing's Desk: beside the page in
+ * use, desk.md v0.8 §15.2). It says whether it took the address; one it does not take, and every link where no page
+ * gives one, opens as a link does. A click with a modifier key is always the browser's. */
+export const OpenWebContext = createContext<((url: string) => boolean) | null>(null);
+
 /** A link that leads outside Zirma, drawn so it reads as one. It opens in a new tab; in the Mac app, in the
- * user's browser. A click on it is not also a click on the row or card it stands in. */
+ * user's browser; on a page that opens web addresses itself (`OpenWebContext`), there. A click on it is not also a
+ * click on the row or card it stands in. */
 export function OutLink({ href, children, className, label, title }: { href: string; children: ReactNode; className?: string; label?: string; title?: string }) {
+  const openWeb = useContext(OpenWebContext);
   return (
-    <a className={className ? `${className} text-link` : "text-link"} aria-label={label} title={title ?? label} href={href} target="_blank" rel="noreferrer noopener" onClick={(event) => event.stopPropagation()}>
+    <a className={className ? `${className} text-link` : "text-link"} aria-label={label} title={title ?? label} href={href} target="_blank" rel="noreferrer noopener"
+      onClick={(event) => {
+        event.stopPropagation();
+        if (openWeb && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey && openWeb(href)) event.preventDefault();
+      }}>
       {children}
     </a>
   );

@@ -144,6 +144,7 @@ export const zh = {
   "conv.selectionActions": "选中文字的操作",
   "conv.copySelection": "复制",
   "conv.followUp": "追问",
+  "conv.askedAbout": "{title}：",
   "conv.explain": "解释",
   "conv.explainPrompt": "请用通俗的话解释这段内容。",
   "conv.quoteTooLong": "加上引用后消息超过了 8000 个字符，请缩短选区。",

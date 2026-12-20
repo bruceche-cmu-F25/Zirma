@@ -145,6 +145,7 @@ export const en: Record<keyof typeof zh, string> = {
   "conv.selectionActions": "Selected text actions",
   "conv.copySelection": "Copy",
   "conv.followUp": "Follow up",
+  "conv.askedAbout": "{title}: ",
   "conv.explain": "Explain",
   "conv.explainPrompt": "Explain this passage in plain language.",
   "conv.quoteTooLong": "The message with this quote exceeds 8,000 characters. Select a shorter passage.",
