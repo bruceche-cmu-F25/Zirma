@@ -8,7 +8,7 @@
 - 新文档在它的领域里加一行；一份文档占一行，两条分支各改各的文档时不会在这里冲突。
 - **目标模式不在主线上做**（2026-12-19 起），见下面的[目标模式](#目标模式)。
 - 求职不在这个仓库里：它是一个独立的 App，经 MCP 接进 Zirma（[ARCHITECTURE.md](../ARCHITECTURE.md) §5.8）。
-- 2026-12-19 从主线删掉的做完的动效修复方案（原来的 `docs/plans/`）、交接文档 `docs/SESSION-HANDOFF.md` 和一批功能原型，都在标签 `archive/2026-12-19` 里：`git show archive/2026-12-19:<路径>`，或者在 GitHub 上打开这个标签。文档里提到的、仓库里已经没有的这些路径，都按原名在那里。
+- 2026-12-19 从主线删掉的早期形象样稿（原来的 `archive/design/`）、做完的动效修复方案（原来的 `docs/plans/`）、交接文档 `docs/SESSION-HANDOFF.md` 和一批功能原型，都在标签 `archive/2026-12-19` 里：`git show archive/2026-12-19:<路径>`，或者在 GitHub 上打开这个标签。文档里提到的、仓库里已经没有的这些路径，都按原名在那里。
 
 ## 整体和外观
 
@@ -118,4 +118,4 @@
 - 颜色也只有一份：`packages/ui/src/tokens.css`。`prototype/tokens.css` 同样是链接。
 - Mac 桌面上的常驻形象 2026-12-09 去掉了（[status-and-speech.md](status-and-speech.md) 第 3 节）。菜单栏图标是 18pt 单色的「方中方」。
 
-[早期的样稿](../../archive/design/prototype/)留着：`style-report.html` 是没定的配色；Sky、点阵球、领结都不是现在的形象。研究文档里旧的 `prototype/` 链接，可以在这个文件夹里按原名找到。字标、配色、底纹和版式的对比原型见 [prototype/README.md](../../prototype/README.md) 的「视觉」。
+早期的样稿（没定的配色 `style-report.html`；Sky、点阵球、领结，都不是现在的形象）原来在 `archive/design/prototype/`，现在在标签 `archive/2026-12-19` 的同一路径下。研究文档里旧的 `prototype/` 链接，也按原名在那里。字标、配色、底纹和版式的对比原型见 [prototype/README.md](../../prototype/README.md) 的「视觉」。
