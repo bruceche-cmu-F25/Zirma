@@ -476,8 +476,7 @@ export const zh = {
   "inbox.done": "办好了。",
   "inbox.out.stale": "这些东西在提议之后改过了，所以没有执行。",
   "inbox.out.expired": "这个提议已经过期，没有执行。",
-  "inbox.out.failed": "没办成：{error}。已经回到原样。",
-  "inbox.out.error": "出错了",
+  "inbox.out.failed": "未能执行这条提议。",
   "inbox.from": "来自对话「{title}」",
   "inbox.steps": "接受后会做这 {n} 件事",
   "inbox.stepsStale": "提议的事（已经过期）",
@@ -1693,6 +1692,7 @@ export const zh = {
   "said.undone": "撤销了",
   "said.put": "「{title}」记在{where}",
   "said.put.n": "记下 {n} 件",
+  "said.checkCalendar": "待办已保存，请核对日历。",
   "said.written": "{put}，也进了日历",
   // A few words about one thing, in the bar (shell/say.ts)
   "say.open": "说一句…",

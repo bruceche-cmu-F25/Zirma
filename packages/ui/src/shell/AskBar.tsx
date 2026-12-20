@@ -32,7 +32,7 @@ import type { FigureState } from "../entity/tesseract.js";
 import { useLiveDoing, useLiveText } from "../live.ts";
 import { t } from "../i18n/index.ts";
 import { needsDetails } from "./ProposalSteps.tsx";
-import { outcomeText } from "./inbox.ts";
+import { outcomeText } from "../proposalResult.ts";
 import { ConversationReply } from "../conversation/ConversationReply.tsx";
 import { Markdown } from "../markdown/Markdown.tsx";
 import { describeReceipt, listedReceipts, memoryReceipt } from "../conversation/receipts.ts";
@@ -56,8 +56,7 @@ import { useTalkField } from "../workspace/talkFields.ts";
 import "./ask.css";
 import { pastedWords } from "./pasted.ts";
 import { useTell } from "./Tell.tsx";
-import { failureText } from "../failure.ts";
-import { useProblem } from "./Problem.tsx";
+import { useDecisionProblem, useProblem } from "./Problem.tsx";
 import { isEditable } from "../editable.ts";
 
 /** Pasted words that do not belong in a one-line field: more than one line of them, or a great many. They go with
@@ -76,11 +75,11 @@ const FOLD_MS = 8000;
 function Decide({ proposal, onLook, onDecided }: { proposal: Proposal; onLook(): void; onDecided(said: string): void }) {
   const api = useClient();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useProblem();
+  const [error, setError] = useDecisionProblem();
   const act = (action: () => Promise<unknown>) => {
     setBusy(true);
     setError(null);
-    action().catch((reason: unknown) => setError(failureText(reason).text)).finally(() => setBusy(false));
+    action().catch(setError).finally(() => setBusy(false));
   };
   return (
     <div className="ask-decide" data-notice-item={`p:${proposal.id}`}>
