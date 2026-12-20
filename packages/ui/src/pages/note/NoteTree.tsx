@@ -12,6 +12,7 @@ import { DRAG_PAGE, DRAG_SHEET } from "../../shell/pagePick.ts";
 import { pagesNamed, pathOf, type Where } from "./notesModel.ts";
 import { orderChoices, orderOf, pagesUnder, setPageOrder, usePageOrders, ZIRMA_TOP, type PageOrder } from "./order.ts";
 import { PageGlyph } from "./pageIcons.tsx";
+import { usePressAway } from "../../shell/useMenu.ts";
 
 /** The tree's drag: which page is held and where it would land. Only the user's pages can be dragged. */
 export interface TreeDrag {
@@ -155,13 +156,8 @@ function TreeMenu({ at, pages, go, onClose }: { at: { x: number; y: number }; pa
     const width = box.current?.offsetWidth ?? 0, height = box.current?.offsetHeight ?? 0;
     setPlace({ x: Math.max(8, Math.min(at.x, window.innerWidth - width - 8)), y: Math.max(8, Math.min(at.y, window.innerHeight - height - 8)) });
     box.current?.querySelector("button")?.focus();
-    const away = (event: Event) => { if (!box.current?.contains(event.target as Node)) onClose(); };
-    const key = (event: KeyboardEvent) => { if (event.key === "Escape") { event.preventDefault(); onClose(); } };
-    document.addEventListener("pointerdown", away, true);
-    document.addEventListener("keydown", key, true);
-    document.addEventListener("scroll", onClose, true);
-    return () => { document.removeEventListener("pointerdown", away, true); document.removeEventListener("keydown", key, true); document.removeEventListener("scroll", onClose, true); };
-  }, [at, onClose]);
+  }, [at]);
+  usePressAway(true, box, onClose, { scroll: true });
   // Over the whole window, not inside the side it was opened from (whose edge has the sidebar's resizer over it).
   return createPortal(
     <div ref={box} className="nt-menu nt-tree-menu" role="menu" style={{ position: "fixed", left: place.x, top: place.y, right: "auto" }}>

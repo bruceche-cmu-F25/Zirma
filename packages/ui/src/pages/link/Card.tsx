@@ -122,9 +122,7 @@ export function Card({ clip, topics, areas, open, fresh, onOpen, onError, onOpen
               <TopicPick topics={topics} areas={areas} value={clip.topicId ?? ""} disabled={busy} label={t("links.topic.of", { title })} onPick={update} />
               <span className="lk-more-wrap">
                 <button type="button" className="lk-icon-btn" aria-label={t("links.more")} title={t("links.more")} aria-expanded={menu} disabled={busy}
-                  // While the menu is open a press here only closes it: the menu's own click-away must not close it first
-                  // for this click to open it again.
-                  onMouseDown={(event) => { if (menu) event.stopPropagation(); }} onClick={() => setMenu(!menu)}><Icon name="more" /></button>
+                  onClick={() => setMenu(!menu)}><Icon name="more" /></button>
                 {menu && <Menu onClose={closeMenu}>
                   {titleDraft === null && <button type="button" role="menuitem" onClick={() => { closeMenu(); editTitle(); }}>{t(untitled ? "links.title.add" : "links.title.edit")}</button>}
                   {!untitled && clip.fetch === "failed" && <button type="button" role="menuitem" onClick={() => { closeMenu(); void run("link.refetch", { id: clip.id }); }}>{t("links.preview.retry")}</button>}

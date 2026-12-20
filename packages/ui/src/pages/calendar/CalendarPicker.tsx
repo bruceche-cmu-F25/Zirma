@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import type { CalendarSource } from "@zirma/module-calendar/types";
 import { t } from "../../i18n/index.ts";
 import { calendarName } from "../../calendarName.ts";
 import { Icon } from "../../shell/icons.tsx";
+import { usePressAway } from "../../shell/useMenu.ts";
 
 /** At most this many colour dots on the button; the card has every calendar. */
 const DOTS = 4;
@@ -13,14 +14,7 @@ const DOTS = 4;
 export function CalendarPicker({ sources, hidden, onToggle }: { sources: CalendarSource[]; hidden: ReadonlySet<string>; onToggle(key: string): void }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const outside = (event: PointerEvent) => { if (!root.current?.contains(event.target as Node)) setOpen(false); };
-    const escape = (event: KeyboardEvent) => { if (event.key === "Escape") setOpen(false); };
-    document.addEventListener("pointerdown", outside);
-    document.addEventListener("keydown", escape);
-    return () => { document.removeEventListener("pointerdown", outside); document.removeEventListener("keydown", escape); };
-  }, [open]);
+  usePressAway(open, root, () => setOpen(false));
   const all = sources.flatMap((source) => source.calendars.map((calendar) => ({ ...calendar, key: `${source.account}|${calendar.id}` })));
   const on = all.filter((calendar) => !hidden.has(calendar.key)).length;
   const mark = (calendar: (typeof all)[number]) => (

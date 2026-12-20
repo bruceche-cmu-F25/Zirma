@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState, type ReactElement } from "react";
+import { useRef, useState, type ReactElement } from "react";
 import { getLocale, LOCALE_INFO, LOCALES, t, type Locale } from "../i18n/index.ts";
 import { origin, setAppearance, useAppearance, type Appearance } from "../scheme.ts";
 import { Icon, type IconName } from "./icons.tsx";
 import { MOD } from "./Nav.tsx";
 import type { PageDef } from "./pages.tsx";
+import { usePressAway } from "./useMenu.ts";
 
 export type Mode = "daily" | "dev";
 const MODE_ICON: Record<Mode, IconName> = { daily: "layers", dev: "code" };
@@ -96,19 +97,7 @@ function SettingsMenu({ system, page, onPage, onLanguage }: Pick<TopbarProps, "s
   const box = useRef<HTMLDivElement>(null);
   const appearance = useAppearance();
   const locale = getLocale();
-  useEffect(() => {
-    if (!open) return;
-    // While light/dark is changing, the page is a picture of itself (a view transition) and a press lands on the
-    // root, not on the menu: that is not a press beside it.
-    const away = (down: PointerEvent) => {
-      if (document.documentElement.dataset.wave) return;
-      if (!box.current?.contains(down.target as Node)) setOpen(false);
-    };
-    const escape = (press: KeyboardEvent) => { if (press.key === "Escape" && !press.isComposing) setOpen(false); };
-    document.addEventListener("pointerdown", away);
-    document.addEventListener("keydown", escape);
-    return () => { document.removeEventListener("pointerdown", away); document.removeEventListener("keydown", escape); };
-  }, [open]);
+  usePressAway(open, box, () => setOpen(false));
   const here = system.some((item) => item.key === page);
   const title = system[0]?.title ?? t("top.allSettings");
   return (

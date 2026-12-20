@@ -16,6 +16,7 @@ import { PageGlyph } from "./pageIcons.tsx";
 import { addressAs } from "./materials.ts";
 import { videoOf } from "@zirma/module-notes/media";
 import { TEXT_COLORS, type TextColor } from "@zirma/module-notes/markdown";
+import { usePressAway } from "../../shell/useMenu.ts";
 
 /* ── Tables ── */
 
@@ -443,15 +444,8 @@ export function Overlays({ view, host, tick, slash, context, address }: {
     return () => { host.removeEventListener("mousemove", move); host.removeEventListener("mouseleave", leave); };
   }, [view, host]);
 
-  useEffect(() => {
-    if (!palette) return;
-    // Like every menu (style.md §8): Escape or a press outside the bar shuts it; the words stay selected.
-    const key = (event: KeyboardEvent) => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); setPalette(null); } };
-    const press = (event: PointerEvent) => { if (!bar.current?.contains(event.target as Node)) setPalette(null); };
-    window.addEventListener("keydown", key, true);
-    document.addEventListener("pointerdown", press, true);
-    return () => { window.removeEventListener("keydown", key, true); document.removeEventListener("pointerdown", press, true); };
-  }, [palette]);
+  // Like every menu (style.md §8): Escape or a press outside the bar shuts it; the words stay selected.
+  usePressAway(palette !== null, bar, () => setPalette(null));
 
   if (!view || !host) return null;
   const origin = host.getBoundingClientRect();

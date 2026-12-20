@@ -13,6 +13,7 @@ import { Select } from "../../shell/Select.tsx";
 import { t } from "../../i18n/index.ts";
 import "../../shell/side-tree.css";
 import { useRun } from "../../shell/useRun.ts";
+import { usePressAway } from "../../shell/useMenu.ts";
 
 export const DRAG_LINK = "application/x-zirma-link";
 const DRAG_TOPIC = "application/x-zirma-topic";
@@ -67,32 +68,32 @@ export function TreeNav({ tree, areas, counts, node, open, searching, inApp, onP
           ? <NameInput initial={typeof label === "string" ? label : ""} onDone={(name) => { setNaming(null); if (name) void run("link.topic", { id: key, name }); }} />
           : <span className="lt-name">{label}</span>}
         <span className="lt-count">{count || ""}</span>
-        {(opts.topic || key.startsWith("area:")) && (
+        {(opts.topic || key.startsWith("area:")) && <span className="lt-more-wrap">
           <button type="button" className="lt-more" aria-label={t("links.tree.more", { name: typeof label === "string" ? label : "" })} aria-expanded={menu === key}
             onClick={(event) => { event.stopPropagation(); setMenu(menu === key ? null : key); }}><Icon name="more" /></button>
-        )}
-        {menu === key && <Menu onClose={() => setMenu(null)}>
-          {(key.startsWith("area:") || topicDepth(tree, key) < MAX_TOPIC_DEPTH) && (
-            <button type="button" role="menuitem" onClick={() => { setMenu(null); if (!open.has(key)) onToggle(key); setNaming({ node: key, mode: "child" }); }}>
-              {t(key.startsWith("area:") ? "links.tree.newTop" : "links.tree.newChild")}</button>
-          )}
-          {opts.topic && <>
-            <button type="button" role="menuitem" onClick={() => { setMenu(null); setNaming({ node: key, mode: "rename" }); }}>{t("links.tree.rename")}</button>
-            {/* Only a category at the top has an area of its own; one under another takes its parent's. */}
-            {areas.length > 0 && !tree.byId.get(key)?.parentId && (
-              <button type="button" role="menuitem" onClick={() => { setMenu(null); setPlacing(key); }}>{t("links.tree.toArea")}</button>
+          {menu === key && <Menu onClose={() => setMenu(null)}>
+            {(key.startsWith("area:") || topicDepth(tree, key) < MAX_TOPIC_DEPTH) && (
+              <button type="button" role="menuitem" onClick={() => { setMenu(null); if (!open.has(key)) onToggle(key); setNaming({ node: key, mode: "child" }); }}>
+                {t(key.startsWith("area:") ? "links.tree.newTop" : "links.tree.newChild")}</button>
             )}
-            <button type="button" role="menuitem" onClick={() => { setMenu(null); setMerging(key); }}>{t("links.tree.merge")}</button>
-            <button type="button" role="menuitem" className="danger" disabled={busy} onClick={() => {
-              setMenu(null);
-              const name = tree.byId.get(key)?.name ?? "";
-              void run("link.topic", { id: key, remove: true }, (result) => {
-                if (node === key) onPick(tree.byId.get(key)?.parentId ?? "all");
-                onSaid(t("links.tree.removed", { name, n: (result as { moved?: number })?.moved ?? 0 }));
-              });
-            }}>{t("links.tree.remove")}</button>
-          </>}
-        </Menu>}
+            {opts.topic && <>
+              <button type="button" role="menuitem" onClick={() => { setMenu(null); setNaming({ node: key, mode: "rename" }); }}>{t("links.tree.rename")}</button>
+              {/* Only a category at the top has an area of its own; one under another takes its parent's. */}
+              {areas.length > 0 && !tree.byId.get(key)?.parentId && (
+                <button type="button" role="menuitem" onClick={() => { setMenu(null); setPlacing(key); }}>{t("links.tree.toArea")}</button>
+              )}
+              <button type="button" role="menuitem" onClick={() => { setMenu(null); setMerging(key); }}>{t("links.tree.merge")}</button>
+              <button type="button" role="menuitem" className="danger" disabled={busy} onClick={() => {
+                setMenu(null);
+                const name = tree.byId.get(key)?.name ?? "";
+                void run("link.topic", { id: key, remove: true }, (result) => {
+                  if (node === key) onPick(tree.byId.get(key)?.parentId ?? "all");
+                  onSaid(t("links.tree.removed", { name, n: (result as { moved?: number })?.moved ?? 0 }));
+                });
+              }}>{t("links.tree.remove")}</button>
+            </>}
+          </Menu>}
+        </span>}
       </div>
     );
   };
@@ -182,16 +183,13 @@ function NewCategory({ areas, onAdd }: { areas: Area[]; onAdd(area: string, name
   </div>;
 }
 
+/** A ···'s menu of actions. It goes in one element with the button that opens it (`.lt-more-wrap`, `.lk-more-wrap`): a
+ * press in there is left to that button, which toggles it; one anywhere else, or Esc, closes it. Its first action has
+ * the cursor once it opens. */
 export function Menu({ children, onClose }: { children: ReactNode; onClose(): void }) {
   const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const away = (event: MouseEvent) => { if (!box.current?.contains(event.target as Node)) onClose(); };
-    const escape = (event: KeyboardEvent) => { if (event.key === "Escape") onClose(); };
-    document.addEventListener("mousedown", away);
-    document.addEventListener("keydown", escape);
-    box.current?.querySelector("button")?.focus();
-    return () => { document.removeEventListener("mousedown", away); document.removeEventListener("keydown", escape); };
-  }, [onClose]);
+  useEffect(() => { box.current?.querySelector("button")?.focus(); }, []);
+  usePressAway(true, (pressed) => !!box.current?.parentElement?.contains(pressed), onClose);
   return <div ref={box} className="lt-menu" role="menu" onClick={(event) => event.stopPropagation()}>{children}</div>;
 }
 
