@@ -22,7 +22,8 @@ export function Ship({ id, title, changes, onChanged }: { id: string; title: str
   const api = useClient();
   const [branch, setBranch] = useState<SessionBranch | null>(null);
   const [pr, setPr] = useState<SessionPullRequest["pr"] | undefined>(undefined);
-  const [card, setCard] = useState<"commit" | "publish" | null>(null);
+  // Freeze the review while the card is open, even if the panel refreshes behind it.
+  const [card, setCard] = useState<"commit" | { branch: string; main: string | null; review: NonNullable<SessionBranch["publish"]>; pr: SessionPullRequest["pr"] } | null>(null);
   const files = changes?.files.length ?? 0;
   const load = useCallback(() => {
     api.branch(id).then((next) => {
@@ -36,12 +37,12 @@ export function Ship({ id, title, changes, onChanged }: { id: string; title: str
 
   if (!changes || changes.gone || !changes.branch) return null;
   const onMain = !!branch && branch.branch === branch.main;
-  const canPublish = !!branch?.branch && !onMain && branch.remote && (branch.ahead > 0 || !branch.upstream);
+  const canPublish = !!branch?.branch && !!branch.publish && !onMain && branch.remote && (branch.ahead > 0 || !branch.upstream);
   return (
     <>
       <div className="dev-ship">
         <button type="button" className="dev-ship-btn" disabled={files === 0} onClick={() => setCard("commit")}><Icon name="check" />{t("ship.commit")}</button>
-        <button type="button" className="dev-ship-btn" disabled={!canPublish} onClick={() => setCard("publish")}
+        <button type="button" className="dev-ship-btn" disabled={!canPublish} onClick={() => { if (branch?.branch && branch.publish) setCard({ branch: branch.branch, main: branch.main, review: branch.publish, pr: pr ?? null }); }}
           title={onMain ? t("ship.onMain", { branch: branch?.branch ?? "" }) : !branch?.remote ? t("git.no_remote") : undefined}>
           <Icon name="branch" />{pr?.state === "OPEN" ? t("ship.push") : t("ship.pr")}
         </button>
@@ -55,8 +56,8 @@ export function Ship({ id, title, changes, onChanged }: { id: string; title: str
         </p>
       )}
       {card === "commit" && <CommitCard id={id} title={title} changes={changes} onClose={() => setCard(null)} onDone={() => { setCard(null); onChanged(); load(); }} />}
-      {card === "publish" && branch?.branch && (
-        <PublishCard id={id} title={title} branch={branch.branch} main={branch.main} pr={pr ?? null} onClose={() => setCard(null)} onDone={(next) => { setCard(null); setPr(next); load(); }} />
+      {card && card !== "commit" && (
+        <PublishCard id={id} title={title} {...card} onChanged={() => { setBranch(null); load(); onChanged(); }} onClose={() => setCard(null)} onDone={(next) => { setCard(null); setPr(next); load(); }} />
       )}
     </>
   );
@@ -121,31 +122,40 @@ function CommitCard({ id, title, changes, onClose, onDone }: { id: string; title
   );
 }
 
-function PublishCard({ id, title, branch, main, pr, onClose, onDone }: {
+function PublishCard({ id, title, branch, main, review, pr, onChanged, onClose, onDone }: {
+  review: NonNullable<SessionBranch["publish"]>; onChanged(): void;
   id: string; title: string; branch: string; main: string | null; pr: SessionPullRequest["pr"]; onClose(): void; onDone(pr: SessionPullRequest["pr"]): void;
 }) {
   const api = useClient();
   const update = pr?.state === "OPEN";
+  const [stale, setStale] = useState(false);
   const [name, setName] = useState(title);
   const [body, setBody] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useProblem();
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (!name.trim() || busy) return;
+    if (!name.trim() || busy || stale) return;
     setBusy(true);
     setError(null);
-    api.publish(id, name.trim(), body).then((done) => {
+    api.publish(id, name.trim(), body, review.token).then((done) => {
       onDone(done.url ? { url: done.url, number: Number(/\/pull\/(\d+)/.exec(done.url)?.[1] ?? pr?.number ?? 0), state: "OPEN" } : pr);
       if (done.url) window.open(done.url, "_blank", "noopener");
-    }, (reason) => { setError(errorOf(reason)); setBusy(false); });
+    }, (reason) => {
+      if (reason instanceof ApiError && reason.code === "git_changed") {
+        setStale(true);
+        setError(t("ship.changed"));
+        onChanged();
+      } else setError(errorOf(reason));
+      setBusy(false);
+    });
   };
   return (
     <Pop onClose={onClose}>
       <form className="ev-edit ship-card" role="dialog" aria-modal="true" aria-label={t("ship.pr")} onSubmit={submit}>
         <div className="ev-card-head"><b>{update ? t("ship.pushTitle", { n: pr!.number }) : t("ship.prTitle")}</b><button type="button" className="icon-btn" onClick={onClose} aria-label={t("common.close")}>×</button></div>
         {/* What leaves the computer, said before it does. */}
-        <p className="ship-out">{update ? t("ship.pushWhat", { branch }) : t("ship.prWhat", { branch, main: main ?? "main" })}</p>
+        <p className="ship-out">{update ? t("ship.pushWhat", { branch }) : t("ship.prWhat", { branch, main: main ?? "main" })} <code title={review.commit}>{review.commit.slice(0, 10)}</code></p>
         {!update && (
           <>
             <input className="ev-field" value={name} onChange={(event) => setName(event.target.value)} maxLength={256} aria-label={t("ship.prName")} placeholder={t("ship.prName")} autoFocus />
@@ -155,7 +165,7 @@ function PublishCard({ id, title, branch, main, pr, onClose, onDone }: {
         <div className="ev-foot">
           <span className={error ? "ev-error" : "quiet"} role={error ? "alert" : undefined}>{error ?? t("ship.outward")}</span>
           <button type="button" className="ghost" onClick={onClose}>{t("common.cancel")}</button>
-          <button type="submit" disabled={!name.trim() || busy}>{busy ? t("ship.sending") : update ? t("ship.push") : t("ship.prSend")}</button>
+          <button type="submit" disabled={!name.trim() || busy || stale}>{busy ? t("ship.sending") : update ? t("ship.push") : t("ship.prSend")}</button>
         </div>
       </form>
     </Pop>

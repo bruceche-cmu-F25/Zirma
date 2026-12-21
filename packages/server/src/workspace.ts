@@ -5,7 +5,8 @@
  * A folder that is not a git repository has no snapshot; its changes are the session's own receipts.
  */
 import { execFile } from "node:child_process";
-import type { ProjectBranches } from "@zirma/protocol";
+import { createHash } from "node:crypto";
+import type { ProjectBranches, SessionBranch } from "@zirma/protocol";
 import { existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, realpathSync } from "node:fs";
 import { dirname, isAbsolute, join, sep } from "node:path";
 
@@ -284,20 +285,13 @@ export async function restoreWorktree(project: string, dir: string, branch: stri
 }
 
 /** Where a session's branch stands towards its remote and pull request, for the changes panel. */
-export interface BranchState {
-  branch: string | null;
-  /** The repository's main branch (origin's HEAD, else main or master); no pull request is opened from it. */
-  main: string | null;
-  /** Commits not pushed yet: ahead of the branch's upstream, or of the main branch when it has none. */
-  ahead: number;
-  upstream: boolean;
-  remote: boolean;
-}
+export type BranchState = SessionBranch;
 
 export async function branchState(root: string): Promise<BranchState> {
   const branchOut = await git(root, ["symbolic-ref", "--quiet", "--short", "HEAD"]);
   const branch = branchOut.ok ? branchOut.out.trim() || null : null;
-  const remote = (await git(root, ["remote", "get-url", "origin"])).ok;
+  const origin = await git(root, ["remote", "get-url", "origin"]);
+  const remote = origin.ok;
   let main: string | null = null;
   const originHead = await git(root, ["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"]);
   if (originHead.ok && originHead.out.trim()) main = originHead.out.trim().replace(/^origin\//, "");
@@ -305,7 +299,20 @@ export async function branchState(root: string): Promise<BranchState> {
   const upstream = branch ? (await git(root, ["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"])).ok : false;
   const against = upstream ? "@{u}" : main && main !== branch ? (remote && (await git(root, ["rev-parse", "--verify", "--quiet", `refs/remotes/origin/${main}`])).ok ? `origin/${main}` : main) : null;
   const count = against ? await git(root, ["rev-list", "--count", `${against}..HEAD`]) : null;
-  return { branch, main, ahead: count?.ok ? Number(count.out.trim()) || 0 : 0, upstream, remote };
+  const state: BranchState = { branch, main, ahead: count?.ok ? Number(count.out.trim()) || 0 : 0, upstream, remote };
+  if (remote && branch && branch !== main) {
+    const [tip, push] = await Promise.all([
+      git(root, ["rev-parse", "--verify", `refs/heads/${branch}^{commit}`]),
+      git(root, ["remote", "get-url", "--push", "--all", "origin"]),
+    ]);
+    // An origin can have a different push URL (or several). Do not expose credentials to the device.
+    const commit = tip.out.trim();
+    if (tip.ok && push.ok && push.out.trim() && /^[a-f0-9]{40,64}$/.test(commit)) {
+      const token = createHash("sha256").update(JSON.stringify([realpathSync(root), branch, main, commit, origin.out, push.out])).digest("hex");
+      state.publish = { commit, token };
+    }
+  }
+  return state;
 }
 
 /** The open pull request for a branch, if gh can say. */
@@ -320,17 +327,24 @@ export async function pullRequest(root: string, branch: string): Promise<{ url: 
 
 /** Pushes the session's branch to origin, then opens a pull request for it unless one is open already.
  * Outward and not undone: the device asks the user each time before it sends this. */
-export async function publish(root: string, input: { title: string; body: string }): Promise<{ branch: string; url: string | null; created: boolean }> {
+export async function publish(root: string, input: { title: string; body: string; token?: string }): Promise<{ branch: string; url: string | null; created: boolean }> {
   const state = await branchState(root);
+  const changed = () => new WorkspaceError("changed", "The publish target or commit changed. Review it again.");
+  if (input.token && input.token !== state.publish?.token) throw changed();
   if (!state.branch) throw new WorkspaceError("detached", "No branch is checked out");
   if (state.branch === state.main) throw new WorkspaceError("default_branch", `${state.branch} is the main branch; a pull request comes from another one`);
   if (!state.remote) throw new WorkspaceError("no_remote", "The repository has no remote called origin");
+  if (!state.publish || !input.token) throw changed();
   const gh = await tool("gh", root, ["auth", "status"], 20_000);
   if (gh.missing) throw new WorkspaceError("no_gh", "The GitHub command line (gh) is not installed");
   if (!gh.ok) throw new WorkspaceError("no_gh", "gh is not signed in to GitHub (run gh auth login)");
-  const pushed = await tool("git", root, ["push", "-u", "origin", `HEAD:refs/heads/${state.branch}`]);
+  // Authentication can take seconds. Revalidate afterwards, then push the reviewed object,
+  // so even a checkout during the push cannot substitute a different commit.
+  if ((await branchState(root)).publish?.token !== input.token) throw changed();
+  const pushed = await tool("git", root, ["push", "origin", `${state.publish.commit}:refs/heads/${state.branch}`]);
   if (!pushed.ok) throw new WorkspaceError("failed", said(pushed.err) || "The push failed");
-  // The upstream, for the panel's count (push -u sets it only when the names match, which they do).
+  // With an object ID as source git push -u cannot infer the local branch.
+  await tool("git", root, ["branch", `--set-upstream-to=origin/${state.branch}`, "--", state.branch]);
   const open = await pullRequest(root, state.branch);
   if (open && open.state === "OPEN") return { branch: state.branch, url: open.url, created: false };
   const made = await tool("gh", root, ["pr", "create", "--head", state.branch, ...(state.main ? ["--base", state.main] : []), "--title", input.title, "--body", input.body], 60_000);

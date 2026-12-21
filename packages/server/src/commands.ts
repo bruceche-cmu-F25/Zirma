@@ -270,11 +270,12 @@ const OPS: readonly HarnessOp[] = [
   }),
   define({
     name: "session.publish",
-    input: Type.Object({ id: Id, title: Type.String({ pattern: "\\S", maxLength: 256 }), body: Type.Optional(Type.String({ maxLength: 20_000 })) }),
+    input: Type.Object({ id: Id, title: Type.String({ pattern: "\\S", maxLength: 256 }), body: Type.Optional(Type.String({ maxLength: 20_000 })),
+      token: Type.Optional(Type.String({ pattern: "^[a-f0-9]{64}$" })) }),
     async prepare(home, input) {
       const root = sessionRoot(home.world, getConversation(home.world, input.id));
       if (!root || !existsSync(root)) throw new WorkspaceError("not_git", "This session has no folder to push from");
-      return publish(root, { title: input.title.trim(), body: input.body ?? "" });
+      return publish(root, { title: input.title.trim(), body: input.body ?? "", token: input.token });
     },
     run: (home, input, { prepared }) => ({ ...prepared, conversation: recordPublished(home.world, input.id, prepared) }),
   }),

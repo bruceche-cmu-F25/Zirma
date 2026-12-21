@@ -274,11 +274,13 @@ export interface SessionBranch {
   upstream: boolean;
   /** Whether there is a remote called origin. */
   remote: boolean;
+  /** The immutable source commit and its review token. Remote URLs stay on the home node. */
+  publish?: { commit: string; token: string };
 }
 export interface SessionPullRequest { pr: { url: string; number: number; state: string } | null }
 /** POST /api/conversations/:id/commit { requestId, message } -> Conversation (git_nothing, git_failed with git's words).
- *  POST /api/conversations/:id/publish { requestId, title, body } -> SessionPublished: pushes the branch to origin
- *  and opens a pull request unless one is open (git_default_branch, git_no_remote, git_no_gh, git_failed). */
+ *  POST /api/conversations/:id/publish { requestId, title, body, token } -> SessionPublished: pushes the branch to origin
+ *  and opens a pull request unless one is open (git_changed, git_default_branch, git_no_remote, git_no_gh, git_failed). */
 export interface SessionPublished { branch: string; url: string | null; created: boolean }
 
 /** A background process in a development session (a dev server). */

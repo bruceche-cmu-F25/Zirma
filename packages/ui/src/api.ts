@@ -184,7 +184,7 @@ export function createClient(transport: Transport = browser) {
     /** Submit the exact selection displayed in the commit card. */
     commit: (id: string, message: string, paths: string[], token: string) => post<Conversation>(`/api/conversations/${id}/commit`, { requestId: newRequestId(), message, paths, token }),
     /** Pushes its branch and opens a pull request (or updates the open one). Outward: the user is asked first. */
-    publish: (id: string, title: string, body: string) => post<SessionPublished>(`/api/conversations/${id}/publish`, { requestId: newRequestId(), title, body }),
+    publish: (id: string, title: string, body: string, token: string) => post<SessionPublished>(`/api/conversations/${id}/publish`, { requestId: newRequestId(), title, body, token }),
     processes: (id: string) => call<SessionProcesses>(`/api/conversations/${id}/processes`),
     startProcess: (id: string, command: string) => post<SessionProcess>(`/api/conversations/${id}/processes`, { command }),
     stopProcess: (id: string, processId: string) => post<Record<string, never>>(`/api/conversations/${id}/processes/${processId}/stop`, {}),
