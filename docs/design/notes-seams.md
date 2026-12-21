@@ -1,6 +1,6 @@
 # 笔记的接缝：每条规矩只写在一处
 
-> 状态：v0.1（2026-12-19），**已批准**（2026-12-19，「As recommended」：第 9 节四条都按建议，其余各节的建议一并照做）。M1（#347）、W1（#359）、P1（#368）、A1 已做，菜单那一步（C1）#354 做了（第 7 节）；O1、M2、C2 没开始。
+> 状态：v0.1（2026-12-19），**已批准**（2026-12-19，「As recommended」：第 9 节四条都按建议，其余各节的建议一并照做）。M1（#347）、W1（#359）、P1（#368）、A1（#379）、O1（#383）、M2 已做，菜单那一步（C1）#354 做了（第 7 节）；C2 没开始。
 > 起因：2026-12-19 的笔记审查。找出的八个 bug 已经在 #337 修了；其中第 3、4、7 条的根源是同一条规矩在几处各写了一份，写到后来互相对不上。这份文档讲怎么把这些规矩收到一处，让同类的 bug 不再出现。复核时又找到两处：链接页、「用在哪」、网页卡片三处各认各的「同一个网址」；句中给带中文引号或括号的词加粗，整页存不下。
 > 依据：代码 `modules/notes/src/{refs,cards,offer,tidy,layer,connect,domain,put,file-changes,library,follow,index}.ts`、`modules/notes/src/markdown/{model,parse,serialize,compose}.ts`、`modules/links/src/url.ts`、`packages/protocol/src/index.ts`（`chatOf` 一族）、`packages/server/src/recall.ts`、`packages/module-kit/src/index.ts`（`ModuleOp.batch`、`uniqueBy`、`applyStep`）、`packages/core/src/proposals.ts`（`acceptedSteps`、`refusedSteps`）、`packages/ui/src/pages/note/{order,Notes,NoteEditor,schema,blocks}.tsx?`、`packages/ui/src/shell/{useMenu,PagePicker}.ts?`、`packages/words/src/markdown.ts`；以 #337 合并后的样子为准。设计 [notes.md](notes.md) 4.4 第 1 条，[notes-links-chats.md](notes-links-chats.md) 第 6 节，[style.md](style.md) §8。
 > 标记：**【事实】** 读代码或跑脚本核实过；**【建议】** 本文的提案；**【已定】** 第 9 节。没有标记的段落是【建议】。
@@ -202,7 +202,7 @@ export function pageWrites(world: World, library: Library): PageWrites;
 
 - 这样你在别处写的、Zirma 写进页里的，都按本意显示。
 - 写的时候仍然按 1、2 写成哪里都读得对的样子。
-- 做法：加 `micromark-extension-cjk-friendly`（MIT，2.0.3），它就做这一件事，接在现有的 `micromark` 读法上。按 [THIRD-PARTY-NOTICES.md](../../THIRD-PARTY-NOTICES.md) 登记。它对 1.3 表里几种写法的效果，我只读了它的说明，没有跑过；M2 先拿那张表试，有一种不对就改成自己写这一条规则。
+- 做法：加 `micromark-extension-cjk-friendly`（MIT，2.0.3），它就做这一件事，接在现有的 `micromark` 读法上。按 [THIRD-PARTY-NOTICES.md](../../THIRD-PARTY-NOTICES.md) 登记。M2 拿 1.3 那张表试过：三行都读成粗体，`**今天：**内容` 也是；斜体跟着一起放宽。删除线不归它管，`~~“重点”~~` 照旧显示成字面的 `~~`，字不丢。
 - 加依赖之前查过：仓库里没有给 `micromark` 用的同类包。`node_modules` 里有一个 `marked-cjk-friendly`，是 Pi 的终端界面带进来的，给另一种读法用，用不上。
 
 **同一份知识只留一份。**

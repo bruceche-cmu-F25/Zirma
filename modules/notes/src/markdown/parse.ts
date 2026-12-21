@@ -1,13 +1,18 @@
 /** Reading a page: the file's text into top-level blocks, each knowing exactly where it was in the text
  * (docs/research/notes-editor.md 3.1). GFM, frontmatter, math and Obsidian links are recognised while reading, so a
  * formula or an alias link is one piece kept as written, never words that a later edit would write back wrong. What
- * the editor cannot draw becomes a `raw` block: shown as its source, written back exactly as shown. */
+ * the editor cannot draw becomes a `raw` block: shown as its source, written back exactly as shown.
+ *
+ * Bold and italic beside CJK punctuation are read as meant: `这是**“重点”**吗` is bold here as in a reply, though
+ * CommonMark would show the stars (notes-seams.md §9 item 3). Only reading is eased; pages are still written so any
+ * reader gets them right (serialize.ts puts the mark inside the punctuation). */
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { frontmatterFromMarkdown } from "mdast-util-frontmatter";
 import { gfmFromMarkdown } from "mdast-util-gfm";
 import { mathFromMarkdown } from "mdast-util-math";
 import { frontmatter } from "micromark-extension-frontmatter";
 import { gfm } from "micromark-extension-gfm";
+import { cjkFriendlyExtension } from "micromark-extension-cjk-friendly";
 import { math } from "micromark-extension-math";
 import type { List, ListItem, Nodes, Paragraph, PhrasingContent, RootContent, Table } from "mdast";
 import { highlightFromMarkdown, highlightSyntax, type HighlightNode } from "./highlight.ts";
@@ -41,7 +46,7 @@ export interface ParsedPage {
 }
 
 const OPTIONS = {
-  extensions: [frontmatter(["yaml"]), gfm(), math(), wikiLinkSyntax, highlightSyntax],
+  extensions: [frontmatter(["yaml"]), gfm(), math(), wikiLinkSyntax, highlightSyntax, cjkFriendlyExtension()],
   mdastExtensions: [frontmatterFromMarkdown(["yaml"]), gfmFromMarkdown(), mathFromMarkdown(), wikiLinkFromMarkdown, highlightFromMarkdown],
 };
 

@@ -240,16 +240,19 @@ export function inlineMarkdown(runs: readonly Inline[]): string {
 
 const MARKER = /^([-+*]|\d{1,9}[.)])([ \t]+)(\[[ xX]\][ \t]+)?/;
 
+/** A to-do's box as written: the one way, for the editor's saves and a tick from the todo list alike. */
+export const taskBox = (checked: boolean | undefined): string => (checked ? "[x]" : "[ ]");
+
 /** The marker of a list item: the one it was written with, when there is one of the same kind. */
 export function itemMarker(block: Extract<Block, { kind: "item" }>, written?: string): string {
   const found = written ? MARKER.exec(written) : null;
   const ordered = found ? /\d/.test(found[1]) : false;
   if (found && (block.list === "ordered") === ordered && (block.list === "task") === !!found[3]) {
-    if (block.list === "task") return `${found[1]}${found[2]}[${block.checked ? "x" : " "}]${found[3]!.slice(3)}`;
+    if (block.list === "task") return `${found[1]}${found[2]}${taskBox(block.checked)}${found[3]!.slice(3)}`;
     return found[0];
   }
   if (block.list === "ordered") return `${block.number ?? 1}. `;
-  if (block.list === "task") return `- [${block.checked ? "x" : " "}] `;
+  if (block.list === "task") return `- ${taskBox(block.checked)} `;
   return "- ";
 }
 
