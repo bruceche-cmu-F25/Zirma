@@ -17,6 +17,10 @@
  * for the next line. Nothing is read here while the words are typed, on any page: the rules that read a day and an
  * hour (shell/read.ts) only check what Zirma read, where something may be written without a tap (one-line.md 2.4).
  *
+ * While it is empty it says what it is for on the page in view: the page's job in Zirma's colour, then the rest
+ * (「**加一件待办**，或说一句…」), and once it has the cursor, three things that can be said there. Tapping one puts it
+ * in the field, to be changed or sent with Enter like anything typed (docs/design/one-line.md 7.4).
+ *
  * The bar is a row of the page, not something floating over it, so nothing on the page is ever under it. Only the
  * card, the suggestions and what was found sit over the page, and only for a while.
  *
@@ -171,7 +175,7 @@ export interface AskBarProps {
   /** The open conversation: what the card is about. */
   selected: string | null;
   figure: FigureState;
-  /** Questions worth asking from the page in view. */
+  /** What can be said from the page in view (PageDef.suggestions): put in the field when tapped. */
   suggestions: string[];
   /** In the phone's dock: the dock's own figure is the one in sight, and the dock has the way back to the tabs. */
   dock?: boolean;
@@ -197,8 +201,9 @@ export interface AskBarProps {
   onProposal(id: string): void;
   onEvent(listener: (event: CoreEvent) => void): () => void;
   onBack?(): void;
-  /** What the empty field says on this page, where the page says what a question there is about (PageLine.placeAsk). */
-  hint?: string;
+  /** What the empty field says on this page: where the page put the bar, what a question there is about
+   * (PageLine.placeAsk); else the page's job, drawn in Zirma's colour, and the rest (PageDef.hint). */
+  hint?: string | { job: string; rest: string };
   /** Put after the field by the page (a web page's eye on a goal's desk). */
   extra?: ReactNode;
   /** The page puts plain words down itself (AskPlace.take); null from it: the words are Zirma's, as anywhere. */
@@ -343,7 +348,10 @@ export function AskBar({ state, selected, figure, suggestions, dock, cursor, kep
   /** The page has just put the words down: the suggestions stay away until something else is typed, so what the
    * page says of it (the line at the window's foot, which is over them on a phone) is not written across them. */
   const [justPut, setJustPut] = useState(false);
-  /** `typed`: the words were written in the field, not picked from the suggestions (those are questions). */
+  /** On a phone the keyboard goes down once words are sent, so what comes of them can be seen landing on the page
+   * (one-line.md 7.5). A computer keeps the cursor for the next line. */
+  const lower = () => { if (dock) { field.current?.blur(); setFocused(false); } };
+  /** `typed`: the words were written in the field, not ways to start picked over it (those are Zirma's). */
   const send = (event?: FormEvent, text = draft, typed = true) => {
     event?.preventDefault();
     // Files alone are a message too; words about a picked thing take no files.
@@ -364,6 +372,7 @@ export function AskBar({ state, selected, figure, suggestions, dock, cursor, kep
       setPicked(null);
       setError(null);
       setJustPut(true);
+      lower();
       put.catch((reason: unknown) => { setError(reason); setDraft((now) => now || goal); });
       return;
     }
@@ -384,6 +393,7 @@ export function AskBar({ state, selected, figure, suggestions, dock, cursor, kep
         .finally(() => setSending(false));
       return;
     }
+    lower();
     onAsk(goal, files, brought.length ? brought : undefined)
       .then(() => { if (text === draft) setDraft(""); attachments.clear(); bring?.sent("bar"); pastedWords.sent(words ?? null); setCard(true); })
       .catch((reason: Error) => setError(reason))
@@ -437,8 +447,27 @@ export function AskBar({ state, selected, figure, suggestions, dock, cursor, kep
   const showCard = card && !!run;
   // Pages just picked and nothing asked about them yet: ways to start.
   // Something put in the bar on a page that offers ways to start one: those (notes-agent.md §3.3b #2).
-  const chips = about ? about.chips ?? [] : pick?.offer && pick.picked.length && !pick.started ? [...pick.offer.starters]
-    : pick?.offer && attachments.items.length > 0 ? [...pick.offer.begin] : suggestions;
+  const offered = about ? about.chips ?? [] : pick?.offer && pick.picked.length && !pick.started ? [...pick.offer.starters]
+    : pick?.offer && attachments.items.length > 0 ? [...pick.offer.begin] : null;
+  const chips = offered ?? suggestions;
+  /** The page's own sayings go into the field, to be changed or sent with Enter; the ways to start something picked
+   * are sent as they are. */
+  const fills = !offered;
+  const fill = (text: string) => {
+    setDraft(text);
+    setPicked(null);
+    setError(null);
+    setJustPut(false);
+    const el = field.current;
+    el?.focus();
+    // The cursor after the words, where a change to the example is made.
+    requestAnimationFrame(() => el?.setSelectionRange(text.length, text.length));
+  };
+  // The empty field says the page's job in Zirma's colour (drawn over it, as a placeholder cannot be in two colours),
+  // unless a thing or a busy turn has something else to say. The placeholder keeps the same words for screen readers.
+  const painted = !about && typeof hint === "object" && where !== "busy" && !draft ? hint : null;
+  const placeholder = about ? about.placeholder : typeof hint === "string" ? hint : where === "busy" ? t("composer.working")
+    : hint ? `${hint.job}${hint.rest}` : t(find.notes && !dock ? "ask.placeholder.notes" : "ask.placeholder");
   const offer = focused && !draft.trim() && !sending && !justPut && (about ? true : !showCard && where !== "busy") && chips.length > 0;
   return (
     <div className="ask" ref={root} data-dock={dock || undefined}>
@@ -454,7 +483,7 @@ export function AskBar({ state, selected, figure, suggestions, dock, cursor, kep
           {offer && (
             <div className="ask-chips" role="group" aria-label={t("chips.label")}>
               {/* Not taking the cursor out of the field on the way to being clicked. */}
-              {chips.map((text) => <button type="button" key={text} className="suggestion" onMouseDown={(event) => event.preventDefault()} onClick={() => send(undefined, text, false)}>{text}</button>)}
+              {chips.map((text) => <button type="button" key={text} className="suggestion" onMouseDown={(event) => event.preventDefault()} onClick={() => (fills ? fill(text) : send(undefined, text, false))}>{text}</button>)}
             </div>
           )}
           {asking > 0 && (
@@ -473,7 +502,7 @@ export function AskBar({ state, selected, figure, suggestions, dock, cursor, kep
           {error && <p className="problem small ask-error" role="alert">{error}</p>}
         </div>
       )}
-      <form className="ask-form" data-tall={tall || undefined} onSubmit={(event) => { event.preventDefault(); go(lit); }} onPaste={about ? undefined : onPaste} onDrop={about ? undefined : dropping.onDrop} onDragOver={about ? undefined : dropping.onDragOver}>
+      <form className="ask-form" data-tall={tall || undefined} data-painted={painted ? "" : undefined} onSubmit={(event) => { event.preventDefault(); go(lit); }} onPaste={about ? undefined : onPaste} onDrop={about ? undefined : dropping.onDrop} onDragOver={about ? undefined : dropping.onDragOver}>
         {!dock && <button type="button" className="ask-figure" onClick={onOpen} aria-label={t("fab.open", { key: `${MOD}.` })} title={t("fab.open", { key: `${MOD}.` })}><Figure state={figure} size={28} anchor /></button>}
         {about && (
           <span className="ask-about">
@@ -481,11 +510,15 @@ export function AskBar({ state, selected, figure, suggestions, dock, cursor, kep
             <button type="button" aria-label={t("ask.about.clear")} title={t("ask.about.clear")} onMouseDown={(event) => event.preventDefault()} onClick={() => onAbout?.(null)}><Icon name="close" /></button>
           </span>
         )}
-        <textarea
-          ref={field} rows={1} value={draft} onChange={(event) => { setDraft(event.target.value); setPicked(null); setError(null); setJustPut(false); if (picking) pick?.edit(null); }} onKeyDown={onKey} onFocus={() => setFocused(true)} onBlur={() => { setFocused(false); setJustPut(false); }}
-          placeholder={about ? about.placeholder : hint ?? t(where === "busy" ? "composer.working" : find.notes && !dock ? "ask.placeholder.notes" : "ask.placeholder")} aria-label={about ? about.label : t("ask.label")} maxLength={8000} autoComplete="off" enterKeyHint="send"
-          role="combobox" aria-expanded={asking > 0} aria-controls="ask-found" aria-activedescendant={asking > 0 ? `ask-found-${lit}` : undefined}
-        />
+        <span className="ask-field">
+          {/* Keyed by the page, so the job comes in again on a phone when another page opens the bar. */}
+          {painted && <span className="ask-hint" aria-hidden="true" key={page}><b>{painted.job}</b>{painted.rest}</span>}
+          <textarea
+            ref={field} rows={1} value={draft} onChange={(event) => { setDraft(event.target.value); setPicked(null); setError(null); setJustPut(false); if (picking) pick?.edit(null); }} onKeyDown={onKey} onFocus={() => setFocused(true)} onBlur={() => { setFocused(false); setJustPut(false); }}
+            placeholder={placeholder} aria-label={about ? about.label : t("ask.label")} maxLength={8000} autoComplete="off" enterKeyHint="send"
+            role="combobox" aria-expanded={asking > 0} aria-controls="ask-found" aria-activedescendant={asking > 0 ? `ask-found-${lit}` : undefined}
+          />
+        </span>
         {/* Where pages can be brought (the notes), the bar keeps to three buttons: + for files and pages, the mic, send;
             ⌘J is in its label. Elsewhere the shortcut is shown. */}
         {!dock && !draft && !focused && !about && !pick?.offer && !extra && <kbd aria-hidden="true">{MOD}J</kbd>}

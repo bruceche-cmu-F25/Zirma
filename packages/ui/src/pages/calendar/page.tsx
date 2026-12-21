@@ -36,7 +36,9 @@ export const calendarPages = [
       if (next) return t("head.cal.next", { at: new Date(next.start!).toTimeString().slice(0, 5), title: next.title, n: counts.left.length - 1 });
       return t(counts.today ? "head.cal.doneToday" : "head.cal.free", { n: counts.tomorrow });
     },
-    suggestions: (snapshot) => calendarCounts(snapshot).sources.length ? ["sug.cal.afternoon", "sug.cal.freeDay", "sug.cal.tomorrow"] : [],
+    // Only with a calendar to write in: before one is connected, the page's own words say to connect one.
+    hint: (snapshot) => calendarCounts(snapshot).sources.length ? ["line.cal.job", "line.cal.rest"] : undefined,
+    suggestions: (snapshot) => calendarCounts(snapshot).sources.length ? ["sug.cal.dinner", "sug.cal.coffee", "sug.cal.freeDay"] : [],
     render: ({ snapshot, line, state }) => <Calendar snapshot={snapshot} line={line} proposals={state.proposals} />,
   }),
 ];

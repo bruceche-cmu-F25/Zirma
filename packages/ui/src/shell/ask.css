@@ -11,10 +11,16 @@
 .ask-form:focus-within { border-color: var(--alf); box-shadow: 0 0 0 3px var(--alf-soft); }
 .ask-figure { flex: none; width: 36px; height: 36px; display: grid; place-items: center; border-radius: 50%; }
 @media (hover: hover) { .ask-figure:hover { background: var(--wash); } }
+.ask-field { position: relative; flex: 1; min-width: 0; display: flex; }
 .ask-form textarea { flex: 1; min-width: 0; height: 34px; max-height: min(34vh, 168px); padding: 6px 4px; border: 0; background: none; outline: none; color: inherit; font: inherit; line-height: 22px; resize: none; overflow-y: auto; scrollbar-width: thin; }
 /* Chrome draws the placeholder's ellipsis only when the textarea has it and the placeholder inherits it. */
 .ask-form textarea { text-overflow: ellipsis; }
 .ask-form textarea::placeholder { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: inherit; }
+/* The empty field's words, drawn over it so the page's job can be in Zirma's colour (one-line.md 7.4); the
+   placeholder under it has the same words, unseen, for screen readers. Same padding and line as the field. */
+.ask-hint { position: absolute; inset: 0; padding: 6px 4px; line-height: 22px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+.ask-hint b { color: var(--alf); font-weight: 600; }
+.ask-form[data-painted] textarea::placeholder { color: transparent; }
 /* Past one line: the pill becomes a rounded box, and what is beside the field stays by its last line. */
 .ask-form[data-tall] { align-items: flex-end; border-radius: 20px; }
 .ask-form[data-tall] > .ask-about { margin-bottom: 4px; }
@@ -77,9 +83,15 @@ ul.ask-did li::before { content: "✓ "; }
 @keyframes ask-in { from { opacity: 0; clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
 .ask[data-dock] .ask-form { min-height: 52px; padding: 4px 8px 4px 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
 .dock[data-kept] .ask[data-dock] { animation: none; }
+/* The page's job comes in as the bubble finishes opening, where the eye lands (one-line.md 7.5). */
+.ask[data-dock] .ask-hint b { display: inline-block; animation: ask-job-in 360ms var(--ease) 340ms backwards; }
+.dock[data-kept] .ask[data-dock] .ask-hint b { animation: none; }
+@keyframes ask-job-in { from { opacity: 0; transform: translateX(-6px); } }
+@media (prefers-reduced-motion: reduce) { .ask[data-dock] .ask-hint b { animation: none; } }
 /* Words that wrap get the bar's whole width, with the buttons on a row under them. */
 .ask[data-dock] .ask-form[data-tall] { flex-wrap: wrap; justify-content: flex-end; row-gap: 2px; padding-top: 6px; }
-.ask[data-dock] .ask-form[data-tall] textarea { order: -1; flex-basis: 100%; padding: 4px 8px; }
+.ask[data-dock] .ask-form[data-tall] .ask-field { order: -1; flex-basis: 100%; }
+.ask[data-dock] .ask-form[data-tall] textarea { padding: 4px 8px; }
 .ask[data-dock] .ask-form[data-tall] > .ask-about { margin-right: auto; }
 .ask[data-dock]::before { display: none; }
 /* The + is near the screen's edge here: its tip lies back over the bar, and is away while wrapped words are under it. */

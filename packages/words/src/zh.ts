@@ -361,7 +361,6 @@ export const zh = {
   "todo.confirmDelete": "确认永久删除「{title}」",
   "todo.due": "截止日",
   // A todo typed in the line under the page: it lands as typed, and is read after (docs/design/one-line.md).
-  "todo.line.hint": "加一件待办，或说一句…",
   "todo.reading": "{assistant} 在读",
   "todo.said": "你说的：{words}",
   "todo.slip.clash": "和{names}撞了",
@@ -906,15 +905,33 @@ export const zh = {
   "talk.from": "从「{page}」开的",
   "conv.askedByVoice": "用语音说的",
   "conv.askedHere": "在对话里问的",
-  "chips.label": "建议问法",
+  "chips.label": "可以这样说",
   "head.todos.late": "{late} 件逾期，{today} 件今天到期",
   "head.todos.lateOnly": "{late} 件逾期",
   "head.todos.today": "{today} 件今天到期",
   "head.todos.open": "{n} 件以后做",
   "head.todos.clear": "待办清空了",
+  // What the line under a page says while it is empty: the page's job, in Zirma's colour, then the rest
+  // (docs/design/one-line.md 7.4). Joined, they are the field's placeholder.
+  "line.today.job": "记一件事",
+  "line.today.rest": "，或问今天…",
+  "line.todos.job": "加一件待办",
+  "line.todos.rest": "，或说一句…",
+  "line.cal.job": "加个日程",
+  "line.cal.rest": "，或问哪天有空…",
+  "line.notes.job": "整理这一页",
+  "line.notes.rest": "，或问笔记…",
+  // A page's three sayings: one to put something in, one to keep it right, one to understand it. Tapped, they are put
+  // in the field to be changed or sent, so the ones that put something in are examples.
+  "sug.today.event": "下午3点和小王开会",
+  "sug.todo.add": "明天交报销单",
   "sug.todos.first": "今天先做哪件？",
-  "sug.todos.late": "逾期的帮我重新排一下",
-  "sug.todos.week": "这周的待办按领域理一下",
+  "sug.todos.brunch": "周六早上要去吃早茶，上午时间到1点留出来",
+  // Begins with 帮我, so the todo page hands it to Zirma instead of putting it down (shell/read.ts `lands`).
+  "sug.todos.late": "帮我把逾期的重新排一下",
+  "sug.notes.tidy": "整理这一页",
+  "sug.notes.points": "理成要点",
+  "sug.notes.about": "这页讲了什么？",
 
   // W5: automations
   "page.automations": "自动任务",
@@ -1507,9 +1524,9 @@ export const zh = {
   "head.cal.free": "今天没有日程，明天 {n} 个",
   "head.cal.connect": "还没连 Google 日历",
   "head.cal.error": "日历暂时读不到",
-  "sug.cal.afternoon": "今天下午有空吗？",
+  "sug.cal.dinner": "周五晚上7点和小王吃饭",
+  "sug.cal.coffee": "明天下午3点和王老师喝咖啡",
   "sug.cal.freeDay": "这周哪天最空？",
-  "sug.cal.tomorrow": "帮我看看明天的安排",
   "mail.sum": "{unread} 封未读 · 两周内 {n} 封",
   "mail.primary": "主要",
   "mail.unread": "未读",
