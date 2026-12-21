@@ -244,7 +244,7 @@ const SENT_DAYS = 14, SENT_MAX = 30;
 /** What the user sent from Zirma lately, oldest first: the mail page shows a reply under the message it answers. */
 export function listSent(world: World, now: number = Date.now()): MailSent[] {
   const since = new Date(now - SENT_DAYS * 86_400_000).toISOString();
-  return listOutbound(world, { module: "mail", action: "send" }).filter((outbound) => outbound.createdAt >= since).slice(-SENT_MAX).map((outbound) => {
+  return listOutbound(world, { module: "mail", action: "send", since, latest: SENT_MAX }).map((outbound) => {
     const input = outbound.payload as SendInput;
     return {
       id: outbound.id, account: input.account, replyTo: input.replyTo?.id ?? null, to: input.to, subject: input.subject, body: input.body.slice(0, 1500),
