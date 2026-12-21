@@ -184,8 +184,7 @@ for (const locale of ["zh", "en"]) {
     await page.goto(`${base}/#p=goal.home&item=${thing}/d`);
     await page.locator(".dk-mid").waitFor();
     // Whose desk it is is said once, at the head of the side; nothing is in the middle, and the middle says how a page
-    // comes to it. The top bar is the app's own: nothing of the desk is drawn there, and with nothing to do with two
-    // nothing of the desk's own over the middle. The page keeps its own colour, not the folder's.
+    // comes to it. The bar holds the desk tabs. The sheets need no extra row above them. The page keeps its own colour, not the folder's.
     assert.equal(await page.locator(".gl-fhead .gl-fname b").textContent(), w.name);
     assert.equal(await page.locator(".gl-objb").count(), 0);
     assert.equal(await page.locator(".dk-spread-none").textContent(), w.none);
@@ -199,7 +198,7 @@ for (const locale of ["zh", "en"]) {
     assert.equal(await under(), own);
     assert.equal(await page.locator("main.page").getAttribute("data-k"), "violet", "the goals' own slot, not the thing's");
     assert.equal(await page.locator(".dk[data-k]").count(), 0);
-    // No tabs, and no count after 「工作台」: nothing to tidy.
+    assert.equal(await page.locator(".gl-tab [aria-current]").count(), 1);
     assert.equal(await page.locator(".dk-tab, .gl-place small").count(), 0);
     assert.deepEqual(await untidy(page), TIDY, "nothing in the middle");
     await shot("bench");
@@ -223,12 +222,13 @@ for (const locale of ["zh", "en"]) {
     assert.equal(await page.locator(".nt-side .dk-side-row").count(), 0);
     assert.deepEqual(await page.locator(".nt-side .nt-node[data-current] .nt-name").allTextContents(), [w.solution]);
     assert.equal(await page.locator(".nt-side .nt-by").count(), 0, "one page out: no sides to say");
-    assert.equal(await page.locator(".dk-room .dk-room-put b").textContent(), w.beside);
+    assert.equal(await page.locator(".dk-sheet .dk-off span").textContent(), w.beside);
     assert.deepEqual(await untidy(page), TIDY, "one page in the middle");
     await shot("one");
 
     // Another found in the side's search takes its place.
     await found(w.plan);
+    await page.locator(".gl-preview [data-half=main]").click();
     await shows([w.plan], "another page from the side's search is the main in its place");
     assert.deepEqual(await row(), [`${w.plan}:use`]);
 
@@ -299,10 +299,16 @@ for (const locale of ["zh", "en"]) {
 
     // A page found in the side takes the place of the one in use; the other stays as it is.
     await found(w.plan);
+    await page.locator(".gl-preview-body").waitFor();
+    await page.keyboard.press("Escape");
+    await shows([w.solution, w.material], "a preview leaves both sides alone");
+    await found(w.plan);
+    await page.locator(".gl-preview [data-half=main]").click();
     await shows([w.plan, w.material], "the plan in the place of the write-up, in use");
     assert.deepEqual(await row(), [`${w.plan}:use`, w.material]);
     await sheets.filter({ has: page.locator(".nt-title", { hasText: w.material }) }).locator(".nt-doc").click();
     await found(w.solution);
+    await page.locator(".gl-preview [data-half=beside]").click();
     await shows([w.plan, w.solution], "the write-up in the place of the material, in use");
     assert.deepEqual(await row(), [w.plan, `${w.solution}:use`]);
     assert.equal(await item(), `${thing}/p/${w.solution}`);
@@ -360,16 +366,12 @@ for (const locale of ["zh", "en"]) {
     assert.deepEqual((await shows([w.solution, w.plan], "its own address, loaded again")).map((one) => one.use), [false, true]);
     assert.deepEqual(await row(), [w.solution, `${w.plan}:use`]);
 
-    // Left for the folders and opened from its folder there: on its Home, the side's 「桌面」 leads to the desk as it
-    // was left.
+    // The folder itself goes straight back to the last desk, including the active side.
     await page.locator(".gl-fback").click();
-    await page.locator(`.gl-folder[data-id="${thing}"]`).waitFor();
     await page.locator(`.gl-folder[data-id="${thing}"]`).click();
-    await page.locator(".hm").waitFor();
-    assert.deepEqual(await last(), [w.solution, w.plan], "「桌面」 names the two, left first");
-    await page.locator(".gl-place[data-place=desk]").click();
     assert.deepEqual((await shows([w.solution, w.plan], "opened from its folder")).map((one) => one.use), [false, true]);
-    assert.equal(await item(), `${thing}/p/${w.plan}`);
+    assert.deepEqual(await last(), [w.solution, w.plan]);
+    assert.equal(await item(), `${thing}/d/first/p/${w.plan}`);
 
     // A page of the notes from outside the folder, by its own address on this desk: it is the main, the page beside
     // stays, it is shown as the notes show it, and a question is about it.
@@ -401,14 +403,15 @@ for (const locale of ["zh", "en"]) {
     const names = () => page.evaluate(() => [...document.querySelectorAll(".dk .dk-switch-one")].map((one) => `${one.querySelector("span").textContent}${one.getAttribute("aria-pressed") === "true" ? ":use" : ""}`));
     await page.goto(`${base}/#p=goal.home&item=${thing}/d`);
     await page.locator(".dk-mid").waitFor();
-    // No side beside the desk: whose desk it is stands over the empty desk (and later first in the left page's head),
+    // With the side folded, Pages stands over the empty desk (and later first in the left page's head),
     // and opens the side as a drawer.
     assert.equal(await page.locator(".sidebar .nt-side").count(), 0);
     const drawer = page.locator(".notes[data-part=side] > .nt-side");
     assert.equal(await drawer.evaluate((nav) => getComputedStyle(nav).visibility), "hidden");
     const desk = await page.locator(".dk").boundingBox();
     assert.ok(desk.width > 860, `the desk has the window's width: ${desk.width}`);
-    assert.equal(await page.locator(".dk-chip b").textContent(), w.name);
+    assert.equal(await page.locator(".gl-goal-home").textContent(), w.name);
+    assert.equal(await page.locator(".dk-chip b").textContent(), locale === "zh" ? "页面" : "Pages");
     assert.deepEqual(await untidy(page), TIDY, "nothing in the middle, side folded");
     await shot("bench");
     await page.locator(".dk-chip").click();
@@ -478,7 +481,7 @@ for (const locale of ["zh", "en"]) {
       sheets: [...document.querySelectorAll(".dk-mid > .dk-sheet")].map((sheet) => sheet.getBoundingClientRect()).sort((a, b) => a.left - b.left).map((box) => Math.round(box.width)),
       now: document.querySelector(".dk-seam")?.getAttribute("aria-valuenow"),
     }));
-    const kept = () => page.evaluate((thing) => localStorage.getItem(`zirma.desk-split.${thing}`), thing);
+    const kept = () => page.evaluate((thing) => localStorage.getItem(`zirma.desk-split.${thing}/first`), thing);
     const even = await widths();
     assert.equal(even.now, "50", "two pages share it evenly");
     assert.ok(Math.abs(even.sheets[0] - even.sheets[1]) <= 1, `even: ${even.sheets}`);
@@ -564,7 +567,7 @@ async function dragOnto(page, from, to) {
   await from.hover();
   await page.mouse.down();
   const box = await to.boundingBox();
-  const x = box.x + box.width / 2, y = box.y + box.height / 3;
+  const x = box.x + box.width * 0.85, y = box.y + box.height / 3;
   await page.mouse.move(x, y, { steps: 6 });
   await page.locator(".dk-drop").first().waitFor();
   await page.mouse.move(x + 4, y + 4, { steps: 2 });
@@ -582,7 +585,7 @@ for (const locale of ["zh", "en"]) {
     const sides = async () => (await page.locator(".nt-side .nt-node:has(.nt-by)").evaluateAll((all) => all.map((one) => `${one.querySelector(".nt-name").textContent}:${one.querySelector(".nt-by").textContent}`))).sort();
 
     // Dragged from the side onto the place beside the lone page: beside it. The side says which side each stands on.
-    await dragOnto(page, inTree(w.plan), page.locator(".dk-room"));
+    await dragOnto(page, inTree(w.plan), page.locator(".dk-mid"));
     await shows([w.solution, w.plan], "dragged beside");
     assert.deepEqual(await sides(), [`${w.plan}:${w.right}`, `${w.solution}:${w.left}`].sort());
     assert.equal(await page.locator(".dk-room").count(), 0, "two out: no place beside");
@@ -603,8 +606,8 @@ for (const locale of ["zh", "en"]) {
     // 「收起」: one page again, and the place beside it. Pressed, the chooser: the thing's notes, the one out said so.
     await page.locator(".dk-tools .dk-off").click();
     await shows([w.material]);
-    await page.locator(".dk-room-put").click();
-    const pick = page.locator(".dk-room .dk-pick");
+    await page.locator(".dk-sheet .dk-off").click();
+    const pick = page.locator(".dk-over .dk-pick");
     await pick.waitFor();
     assert.equal(await pick.locator(".dk-pick-find input").evaluate((field) => field === document.activeElement), true, "the field takes the words");
     assert.equal(await pick.locator(".dk-pick-row", { hasText: w.material }).locator(".dk-pick-on").textContent(), w.on);
@@ -615,7 +618,7 @@ for (const locale of ["zh", "en"]) {
     assert.equal(await pick.count(), 0);
     await shows([w.material]);
     // A name typed and Enter: that page beside.
-    await page.locator(".dk-room-put").click();
+    await page.locator(".dk-sheet .dk-off").click();
     await pick.locator(".dk-pick-find input").fill(w.solution);
     await pick.locator(".dk-pick-find input").press("Enter");
     await shows([w.material, w.solution], "found in the chooser, beside");
@@ -708,3 +711,186 @@ for (const [locale, width] of [["zh", 1180], ["en", 760]]) {
     assert.deepEqual(desk.broke, []);
   });
 }
+
+for (const locale of ["zh", "en"]) {
+  test(`Saved desks (${locale}): edit, switch, reload, close all, restore and archive`, async (t) => {
+    const { page, base, w, thing, found, shows, broke, shot, besideFromHome } = await open(t, locale, 1280);
+    await page.goto(`${base}/#p=goal.home&item=${thing}`);
+    const create = async (name) => {
+      await page.locator(".gl-tabs .gl-create").click();
+      await page.locator(".gl-name input").fill(name);
+      await page.locator(".gl-name input").press("Enter");
+      await page.locator(".gl-tab [aria-current]", { hasText: name }).waitFor();
+    };
+    const first = locale === "zh" ? "写申请" : "Application";
+    const second = locale === "zh" ? "准备视频" : "Video";
+    const tabs = page.locator(".gl-tab > button:first-child");
+    const rows = page.locator(".gl-drow [data-place=desk]");
+    await create(first);
+    await found(w.solution);
+    await shows([w.solution]);
+    await besideFromHome(w.plan);
+    await shows([w.solution, w.plan]);
+    await page.locator(".gl-next input").fill(w.sentence);
+    await create(second);
+    await shows([]);
+    await found(w.material);
+    await shows([w.material]);
+    assert.equal(await page.locator(".gl-next input").inputValue(), "");
+    const editor = page.locator(".dk-sheet [contenteditable=true]").first();
+    await editor.pressSequentially("draft42");
+    await tabs.first().click();
+    await shows([w.solution, w.plan]);
+    assert.equal(await page.locator(".gl-next input").inputValue(), w.sentence);
+    await shot("saved");
+    await page.reload();
+    await shows([w.solution, w.plan]);
+    await rows.last().click();
+    await shows([w.material]);
+    assert.match(await editor.textContent(), /draft42/);
+    assert.deepEqual(await tabs.allTextContents(), [first, second]);
+    await page.locator(".gl-tab .nt-ib").last().click();
+    await shows([w.solution, w.plan]);
+    await page.locator(".gl-tab .nt-ib").click();
+    await page.locator(".hm").waitFor();
+    assert.equal(await tabs.count(), 0);
+    assert.equal(await rows.count(), 2);
+    await rows.last().click();
+    await shows([w.material]);
+    await page.locator(".gl-manage").last().click();
+    await page.locator(".gl-options button").last().click();
+    await page.locator(".gl-archive").click();
+    assert.equal(await rows.count(), 1);
+    await page.locator(".gl-options button").last().click();
+    await shows([w.material]);
+    assert.equal(await rows.count(), 2);
+    assert.deepEqual(broke, []);
+  });
+}
+
+test("Saved desks: copy shared originals, sort tabs separately, rename, search and re-enter from the folder", async (t) => {
+  const { page, base, w, thing, found, shows, broke, shot } = await open(t, "zh", 1280);
+  await page.goto(`${base}/#p=goal.home&item=${thing}/d`);
+  await found(w.solution);
+  await shows([w.solution]);
+  const edit = async (index, action, name) => {
+    await page.locator(".gl-manage").nth(index).click();
+    await page.locator(".gl-options button", { hasText: action }).click();
+    await page.locator(".gl-name input").fill(name);
+    await page.locator(".gl-name input").press("Enter");
+    await page.locator(".gl-tab [aria-current]", { hasText: name }).waitFor();
+  };
+  await edit(0, "重命名", "写申请");
+  await edit(0, "复制布局", "准备视频");
+  await shows([w.solution]);
+  const tabs = page.locator(".gl-tab");
+  const rows = page.locator(".gl-drow:has([data-place=desk])");
+  const editor = page.locator(".dk-sheet [contenteditable=true]").first();
+  await editor.pressSequentially("shared42");
+  await tabs.first().locator("button").first().click();
+  await shows([w.solution]);
+  await page.waitForFunction(() => document.querySelector(".dk-sheet [contenteditable=true]")?.textContent.includes("shared42"));
+  await tabs.last().dragTo(tabs.first());
+  assert.deepEqual(await tabs.allTextContents(), ["准备视频", "写申请"]);
+  assert.deepEqual(await rows.locator(".gl-two > span:first-child").allTextContents(), ["写申请", "准备视频"]);
+  await rows.last().dragTo(rows.first());
+  assert.deepEqual(await rows.locator(".gl-two > span:first-child").allTextContents(), ["准备视频", "写申请"]);
+  await page.keyboard.press("Control+k");
+  await page.locator(".gl-finder input").fill("视频");
+  await page.locator(".gl-finder input").press("Enter");
+  await page.locator(".gl-tab [aria-current]", { hasText: "准备视频" }).waitFor();
+  await found(w.material);
+  await page.locator(".gl-preview [data-half=main]").click();
+  await shows([w.material]);
+  await page.locator(".gl-next input").fill("录一版开场");
+  await page.locator(".gl-fback").click();
+  await page.locator(".gl-memo").waitFor();
+  await page.waitForFunction(() => !document.documentElement.dataset.folder);
+  await shot("resume");
+  assert.equal(await page.locator(".gl-folder-sub").textContent(), w.material);
+  await page.locator(".gl-folder").click();
+  await shows([w.material]);
+  await page.locator(".gl-fback").click();
+  await page.locator(".gl-ways button").last().click();
+  await page.locator(".hm").waitFor();
+  await page.locator(".gl-fname").click();
+  await page.locator(".gl-finder button", { hasText: "写申请" }).click();
+  await shows([w.solution]);
+  assert.deepEqual(broke, []);
+});
+
+test("Saved desks: failed save blocks closing, preview can be cancelled and a side can be brought back after swapping", async t => {
+  const { page, base, thing, w, found, shows, broke, besideFromHome, shot } = await open(t, "zh", 1280);
+  await page.goto(`${base}/#p=goal.home&item=${thing}/d`);
+  await found(w.solution);
+  await shows([w.solution]);
+  const editor = page.locator(".dk-sheet [contenteditable=true]").first();
+  await page.route("**/api/notes/save", route => route.fulfill({ status: 500, contentType: "application/json", body: "{}" }));
+  await editor.pressSequentially("draft73");
+  await page.locator(".gl-tab .nt-ib").click();
+  await page.getByText("笔记还没保存，已保留当前桌面。请重试。").first().waitFor();
+  assert.match(await editor.textContent(), /draft73/);
+  await page.unroute("**/api/notes/save");
+  await besideFromHome(w.plan);
+  await shows([w.solution, w.plan]);
+  await found(w.material);
+  await page.locator(".gl-preview-body", { hasText: w.sentence }).waitFor();
+  await page.waitForFunction(() => document.getAnimations().every(a => a.playState !== "running" || a.effect?.getTiming().iterations === Infinity));
+  await shot("preview");
+  await page.locator(".gl-preview [data-half=beside]").click();
+  await shows([w.solution, w.material]);
+  await page.getByRole("button", { name: w.swap }).click();
+  await page.reload();
+  await shows([w.material, w.solution]);
+  await page.locator(".dk-sheet[data-side=left] .dk-restore").click();
+  await shows([w.plan, w.solution]);
+  await page.locator(".mode-switch button").first().click();
+  await page.locator(".dk").waitFor({ state: "detached" });
+  await page.locator(".mode-switch button").last().click();
+  await shows([w.plan, w.solution]);
+  assert.deepEqual(broke, []);
+});
+
+test("The goal bar keeps desk controls together and the current tab visible as the sidebar folds", async t => {
+  const { page, base, thing, w, broke, shot } = await open(t, "en", 1280);
+  await page.goto(`${base}/#p=goal.home&item=${thing}`);
+  const fold = page.locator(".topbar-lead > .icon-btn");
+  const home = page.locator(".gl-goal-home");
+  await page.locator(".side-foot .nav-item").waitFor();
+  assert.equal(await home.isVisible(), false);
+  const plus = page.locator(".gl-tabs .gl-create");
+  const all = page.locator(".gl-all-desks");
+  for (let i = 1; i <= 8; i++) {
+    await plus.click();
+    await page.locator(".gl-name input").fill(`Interview preparation ${i}`);
+    await page.locator(".gl-name input").press("Enter");
+    await page.locator(".gl-tab [aria-current]", { hasText: `Interview preparation ${i}` }).waitFor();
+    if (i === 1) {
+      const add = await plus.boundingBox();
+      assert.ok((await all.boundingBox()).x - add.x - add.width < 10);
+    }
+  }
+  const visible = () => page.waitForFunction(() => {
+    const strip = document.querySelector(".gl-strip");
+    const tab = strip.querySelector(".gl-tab:has([aria-current])").getBoundingClientRect();
+    const bounds = strip.getBoundingClientRect();
+    return strip.scrollWidth > strip.clientWidth && tab.left >= bounds.left - 1 && tab.right <= bounds.right + 1;
+  });
+  await page.setViewportSize({ width: 880, height: 820 });
+  await visible();
+  await shot("overflow");
+  await fold.click();
+  await home.waitFor();
+  assert.equal(await home.textContent(), w.name);
+  await visible();
+  await home.click();
+  await page.locator(".hm").waitFor();
+  assert.equal(await page.locator(".gl-tab [aria-current]").count(), 0);
+  await all.click();
+  await page.locator(".gl-options button").first().click();
+  await visible();
+  await fold.click();
+  await page.locator(".side-foot .nav-item").waitFor();
+  await visible();
+  assert.deepEqual(broke, []);
+});

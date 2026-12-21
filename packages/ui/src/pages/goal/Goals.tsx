@@ -1,25 +1,10 @@
-/** The place for long-term things (docs/design/workbench.md §3; W2). With nothing named in the address it shows the
- * folders (the design calls this the shelf; the page itself has no name for it): one for each thing, drawn as a folder
- * in its colour, its name and a quiet line on its front; the ones put down or finished on a lower row, faded; last,
- * 「新的」, which starts a folder from a template (§7). A folder is dragged among the others of its row to where the
- * user wants it, and stays there. Beside them the goals' sidebar (§16.14, ShelfSide.tsx), with only what the folders do
- * not show: a search over the things and their pages, the pages lately written in, the templates; a thing opened, the
- * sidebar goes into it.
- *
- * A folder opens on its Home (docs/design/desk.md v0.7 §3; Inside.tsx, Home.tsx): at the left its side, a row for its
- * Home and one for its Desk, then its whole page tree; beside it the thing's name and its notes, links and
- * conversations. Its Desk (Desk.tsx) has the work in the middle, one page or two side by side, as it was left; the top
- * bar stays the app's own. Everything in it is the notes' own page shown inside the one folder (Notes' `scope` and
- * `part`): the same tree, editor and history, nothing of them copied here. A phone has no desk (§16.9): there a folder
- * is its pages and its cover with the components in three places (Cover.tsx), one at a time, as the notes show a page
- * on a phone; 「摆桌子」, 「原文」 and 「存成模板」 are over it.
- *
- * A thing is a folder of the notes and every page in it is the user's. Nothing here asks a model for anything; the
- * bar under the page does (page.tsx `ask`), and a folder's page is handed it as a page of the notes is. */
-import { useCallback, useEffect, useMemo, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
+/** A goal opens on its last live desk. Its Home remains directly accessible. The shelf
+ * and the goal switcher share local desk IDs and the same originals as the editor.
+ * Phones keep their cover and page list (desk.md §14). */
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import { createPortal, flushSync } from "react-dom";
 import type { Conversation, CoreEvent, Proposal, Run } from "@zirma/protocol";
-import { GOAL_HUES, GOAL_STATES, type GoalDetail, type GoalHue, type GoalOp, type GoalRecent, type GoalShelfLine, type GoalsSnapshot, type GoalState, type GoalSummary, type GoalTemplates } from "@zirma/module-goals/types";
+import { GOAL_HUES, GOAL_STATES, type GoalDetail, type GoalHue, type GoalOp, type GoalShelfLine, type GoalsSnapshot, type GoalState, type GoalSummary, type GoalTemplates } from "@zirma/module-goals/types";
 import type { NotePage, NotesSnapshot } from "@zirma/module-notes/types";
 import type { Area } from "@zirma/protocol";
 import { PickerPill } from "../../shell/AddBar.tsx";
@@ -44,8 +29,12 @@ import "./goals.css";
 import { useReorder, type Reorder } from "./reorder.ts";
 import { Cover } from "./Cover.tsx";
 import { homePage } from "./Home.tsx";
-import { Inside } from "./Inside.tsx";
+import { Inside, type FolderActions } from "./Inside.tsx";
 import type { DeskTalk } from "./TalkSheet.tsx";
+import { Preview } from "./Preview.tsx";
+import { activeRow, addDesk, deskScope, loadDesks, newId, saveDesks, type Desks } from "./desks.ts";
+import { EMPTY, halfOf, inUse, intoUse, keepDesk, readDesk, replaceHalf, sidesOf, toBeside, type OnDesk, type Half } from "./onDesk.ts";
+import { nameOf } from "./names.tsx";
 import { ShelfSide } from "./ShelfSide.tsx";
 import { shapeOf, TemplatesCard, useSetTemplates } from "./TemplatesCard.tsx";
 import { localDate } from "../../time.ts";
@@ -107,6 +96,56 @@ export function Goals({ snapshot, notes, things, modules, areas, item, go, side,
    * the folders are whole the moment it is left. */
   const [lines, setLines] = useState<Record<string, GoalShelfLine>>({});
   const world = useMemo<WidgetWorld>(() => ({ pages: notes?.pages ?? [], modules, areas, open: (id) => go("note.list", id) }), [notes?.pages, modules, areas, go]);
+  const actions = useRef<FolderActions | null>(null);
+  const [finding, setFinding] = useState(false);
+  useEffect(() => {
+    if (phone) return;
+    const key = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "k" || event.isComposing) return;
+      if (!finding && document.querySelector(".ev-pop")) return;
+      event.preventDefault();
+      event.stopPropagation();
+      setFinding(value => !value);
+    };
+    document.addEventListener("keydown", key);
+    return () => document.removeEventListener("keydown", key);
+  }, [phone, finding]);
+  const [peek, setPeek] = useState<{ goal: GoalSummary; key: string; book: Desks; layout: OnDesk; page: string } | null>(null);
+  const leaving = (open: () => void) => {
+    if (actions.current) actions.current.leave(open); else open();
+  };
+  const jump = (id: string, desk?: string | null, page?: string) => {
+    setFinding(false);
+    const goal = goals.find(one => one.id === id);
+    if (!goal) return;
+    if (page && where.goal === id && actions.current) { actions.current.preview(page); return; }
+    const book = loadDesks(id);
+    const key = desk === null ? null : desk ?? book.last;
+    const layout = key ? readDesk(deskScope(id, key)) : EMPTY;
+    if (page && key && inUse(layout) && !halfOf(layout, page)) {
+      setPeek({ goal, book, layout, key, page });
+      return;
+    }
+    const open = () => go(PAGE, key ? deskItem(goal, page ?? inUse(layout), key) : page ? deskItem(goal, page) : id);
+    if (!where.goal) moving("open", id, open); else leaving(open);
+  };
+  const material = (id: string, page: string) => jump(id, undefined, page);
+  // Looking up a page in a different folder must not displace either of its sheets.
+  const external = () => {
+    if (!peek || !notes?.pages.some(one => one.id === peek.page)) return null;
+    const { goal, book, layout, key, page } = peek;
+    const titleOf = (id: string) => nameOf(id, notes.pages.find(one => one.id === id), layout.web, () => t("desk.talk"));
+    const place = (to: Half | "add" | "new") => leaving(() => {
+      const target = to === "new" ? newId() : key;
+      const next = to === "new" ? intoUse(EMPTY, page) : to === "add" ? toBeside(layout, page, true) : replaceHalf(layout, to, page);
+      keepDesk(deskScope(goal.id, target), next);
+      if (to === "new") saveDesks(goal.id, addDesk(book, target, titleOf(page)));
+      setPeek(null);
+      go(PAGE, deskItem(goal, page, target));
+    });
+    return <Preview desk={layout} target={page} name={goal.name + " · " + (activeRow(book, key)?.name || t("thing.desk"))}
+      titleOf={titleOf} dismiss={() => setPeek(null)} place={place} />;
+  };
   const listed = where.goal ? goals.find((goal) => goal.id === where.goal) : undefined;
   // An address that names a thing opens its folder even while the list here does not have it: the list catches up a
   // moment after a folder is made or brought back, here or elsewhere. The folder reads the thing itself, and only a
@@ -114,8 +153,13 @@ export function Goals({ snapshot, notes, things, modules, areas, item, go, side,
   return (
     <WidgetWorldContext value={world}>
       {where.goal
-        ? <Folder key={where.goal} id={where.goal} where={where} listed={listed} notes={notes} things={things} templates={snapshot?.templates} side={side} bar={bar} go={go} phone={phone} talk={talk} conversations={conversations} {...forNotes} />
-        : <Shelf goals={goals} templates={snapshot?.templates} notes={notes} covers={things.covers} lines={lines} onLines={setLines} fresh={where.fresh} go={go} side={phone ? null : side} />}
+        ? <Folder actions={actions} find={() => setFinding(true)} key={where.goal} id={where.goal} where={where} listed={listed} notes={notes} things={things} templates={snapshot?.templates} side={side} bar={bar} go={go} phone={phone} talk={talk} conversations={conversations} {...forNotes} />
+        : <Shelf openPage={material} phone={phone} goals={goals} templates={snapshot?.templates} notes={notes} covers={things.covers} lines={lines} onLines={setLines} fresh={where.fresh} go={go} side={phone ? null : side} />}
+      {external()}
+      {finding && !phone && <Pop onClose={() => setFinding(false)}><div className="ev-edit gl-card gl-finder">
+        <ShelfSide goals={goals} pages={notes?.pages ?? []} covers={things.covers} focus onThing={jump} onPage={material}
+          onNew={() => { setFinding(false); leaving(() => go(PAGE, "new")); }} />
+      </div></Pop>}
     </WidgetWorldContext>
   );
 }
@@ -179,7 +223,15 @@ function lastWord(mtime: number): string {
  * No paper shows in it: a sheet lies behind the front, comes up a little under the pointer, and is what grows into
  * the workbench when the folder is opened (`moving`). Its whole name, what it is for and when it was last worked in
  * are said when the pointer rests on it. Pressed and dragged, it moves among the others of its row (`sort`). */
-function FolderCard({ goal, line, pages, nth, sort, onOpen }: { goal: GoalSummary; line: GoalShelfLine | undefined; pages: number | undefined; nth: number; sort: Reorder; onOpen(): void }) {
+function FolderCard({ phone, notes, goal, line, pages, nth, sort, onOpen }: { phone: boolean; notes?: NotesSnapshot; goal: GoalSummary; line: GoalShelfLine | undefined; pages: number | undefined; nth: number; sort: Reorder; onOpen(key?: string | null): void }) {
+  const [choosing, choose] = useState(false);
+  const book = useMemo(() => phone ? null : loadDesks(goal.id), [goal.id, phone]);
+  const last = book && activeRow(book, book.last);
+  const rows = book?.rows.filter(row => !row.archived) ?? [];
+  const materials = (key: string) => {
+    const desk = readDesk(deskScope(goal.id, key));
+    return sidesOf(desk).flatMap(one => one ? [nameOf(one.page, notes?.pages.find(page => page.id === one.page), desk.web, () => t("desk.talk"))] : []).join(" · ");
+  };
   // The name first: on the folder a long one is cut short, and nowhere else on this screen says it whole.
   const said = [
     goal.name,
@@ -191,6 +243,7 @@ function FolderCard({ goal, line, pages, nth, sort, onOpen }: { goal: GoalSummar
     ].filter((part): part is string => !!part).join(" · "),
   ].filter(Boolean).join("\n");
   return (
+    <div className="gl-tile">
     <button type="button" className="gl-folder" data-k={goal.hue} data-state={goal.state} data-id={goal.id} style={{ "--i": nth } as CSSProperties} title={said}
       onPointerDown={(event) => sort.press(event, goal.id)} onClick={() => { if (!sort.dragged()) onOpen(); }}>
       <span className="gl-f-back" aria-hidden="true" />
@@ -201,19 +254,30 @@ function FolderCard({ goal, line, pages, nth, sort, onOpen }: { goal: GoalSummar
         <span className="gl-f-front" aria-hidden="true" />
         <span className="gl-f-label">
           <b className="gl-folder-name">{goal.name}</b>
-          {pages !== undefined && <small className="gl-folder-sub">{t("shelf.pages", { n: pages })}</small>}
+          {last ? <small className="gl-folder-sub">{materials(last.id) || last.name || t("thing.desk")}</small> : pages !== undefined && <small className="gl-folder-sub">{t("shelf.pages", { n: pages })}</small>}
           {goal.state === "done" && <Icon name="check" />}
         </span>
       </span>
     </button>
+    {last && <div className="gl-ways">
+      {rows.length > 1 && <button type="button" title={t("desks.all")} onClick={() => choose(true)}>{rows.length}</button>}
+      <button type="button" title={t("thing.home")} aria-label={t("thing.home")} onClick={() => onOpen(null)}><Icon name="home" /></button>
+    </div>}
+    {last?.next && <div className="gl-memo">{t("desks.next")} · {last.next}</div>}
+    {choosing && <Pop onClose={() => choose(false)}><div className="ev-edit gl-card gl-options">
+      <b>{goal.name}</b>
+      {rows.map(row => <button type="button" key={row.id} onClick={() => { choose(false); onOpen(row.id); }}>{row.name || t("thing.desk")}<small>{materials(row.id)}</small></button>)}
+    </div></Pop>}
+    </div>
   );
 }
 
 /** The folders have been in view since the app was opened: their papers settle in the first time only. */
 let seen = false;
 
-function Shelf({ goals, templates, notes, covers, lines, onLines, fresh, go, side }: {
-  goals: readonly GoalSummary[]; templates: GoalTemplates | undefined; notes: NotesSnapshot | undefined;
+function Shelf({ openPage, phone, goals, templates, notes, covers, lines, onLines, fresh, go, side }: {
+  openPage(id: string, page: string): void;
+  phone: boolean; goals: readonly GoalSummary[]; templates: GoalTemplates | undefined; notes: NotesSnapshot | undefined;
   /** The things' workbenches, which are pages of the notes but are not counted among a folder's pages. */
   covers: ReadonlySet<string>;
   lines: Readonly<Record<string, GoalShelfLine>>; onLines(lines: Record<string, GoalShelfLine>): void;
@@ -243,22 +307,17 @@ function Shelf({ goals, templates, notes, covers, lines, onLines, fresh, go, sid
     for (const page of notes?.pages ?? []) if (page.mtime > last && folders.some((folder) => page.id.startsWith(folder))) last = page.mtime;
     return `${goals.map((goal) => goal.id).join(",")}:${last}`;
   }, [goals, notes?.pages]);
-  /** The pages lately written in, for the sidebar's 「最近」; undefined until read. */
-  const [recent, setRecent] = useState<readonly GoalRecent[] | undefined>(undefined);
   useEffect(() => {
     // Read again when a thing's pages change, which `changed` says.
     void changed;
     let live = true;
     void quietly(api.query<Record<string, GoalShelfLine>>("goal.shelf", {}).then((found) => { if (live) onLines(found); }), "refresh");
-    void quietly(api.query<GoalRecent[]>("goal.recent", {}).then((found) => { if (live) setRecent(found); }), "refresh");
     return () => { live = false; };
   }, [api, changed, onLines]);
-  // A folder opens on its Home, every time (desk.md v0.5 §3); its Desk is as it was left.
-  const open = (id: string) => moving("open", id, () => go(PAGE, id));
-  /** A page of a thing, from the sidebar: its folder opens on its desk, with that page in the middle. */
-  const openPage = (id: string, page: string) => moving("open", id, () => {
-    const goal = goals.find((one) => one.id === id);
-    if (goal) go(PAGE, deskItem(goal, page));
+  const open = (id: string, chosen?: string | null) => moving("open", id, () => {
+    const goal = goals.find(one => one.id === id);
+    const key = phone || chosen === null ? null : chosen ?? loadDesks(id).last;
+    go(PAGE, goal && key ? deskItem(goal, inUse(readDesk(deskScope(id, key))), key) : id);
   });
   /** How many pages each thing has, as its Home's 「笔记」 counts them (`homePage`): not its cover, nor its goal's own file. */
   const counts = useMemo(() => {
@@ -286,7 +345,7 @@ function Shelf({ goals, templates, notes, covers, lines, onLines, fresh, go, sid
           <div className="gl-col gl-wide gl-shelf">
             {!goals.length && <p className="gl-hint">{t("shelf.empty")}</p>}
             <div className="gl-folders" ref={upper.row} data-arriving={arriving ? "" : undefined}>
-              {active.map((goal, nth) => <FolderCard key={goal.id} goal={goal} line={lines[goal.id]} pages={counts.get(goal.id)} nth={nth} sort={upper} onOpen={() => open(goal.id)} />)}
+              {active.map((goal, nth) => <FolderCard phone={phone} notes={notes} key={goal.id} goal={goal} line={lines[goal.id]} pages={counts.get(goal.id)} nth={nth} sort={upper} onOpen={key => open(goal.id, key)} />)}
               <button type="button" className="gl-folder-new" onClick={() => go(PAGE, "new")} title={t("shelf.newThing")}>
                 <i className="gl-fn-tab" aria-hidden="true" /><span className="gl-fn-body"><Icon name="plus" /><span>{t("shelf.new")}</span></span>
               </button>
@@ -295,7 +354,7 @@ function Shelf({ goals, templates, notes, covers, lines, onLines, fresh, go, sid
               <>
                 <h3 className="gl-shelf-h">{t("shelf.resting")}</h3>
                 <div className="gl-folders" data-resting="" ref={lower.row} data-arriving={arriving ? "" : undefined}>
-                  {resting.map((goal, nth) => <FolderCard key={goal.id} goal={goal} line={lines[goal.id]} pages={counts.get(goal.id)} nth={active.length + 1 + nth} sort={lower} onOpen={() => open(goal.id)} />)}
+                  {resting.map((goal, nth) => <FolderCard phone={phone} notes={notes} key={goal.id} goal={goal} line={lines[goal.id]} pages={counts.get(goal.id)} nth={active.length + 1 + nth} sort={lower} onOpen={key => open(goal.id, key)} />)}
                 </div>
               </>
             )}
@@ -305,7 +364,7 @@ function Shelf({ goals, templates, notes, covers, lines, onLines, fresh, go, sid
       {fresh && <NewCard templates={templates} name={named} onTemplates={() => { go(PAGE); setTpls(true); }} onClose={() => go(PAGE)} onMade={open} />}
       {tpls && <TemplatesCard templates={templates} onClose={() => setTpls(false)} />}
       {side && createPortal(
-        <ShelfSide goals={inOrder} pages={notes?.pages ?? []} covers={covers} recent={recent} onThing={open} onPage={openPage}
+        <ShelfSide goals={inOrder} pages={notes?.pages ?? []} covers={covers} onThing={open} onPage={openPage}
           onNew={(name) => { setNamed(name ?? ""); go(PAGE, "new"); }} />,
         side,
       )}
@@ -383,8 +442,8 @@ function NewCard({ templates, name: given, onTemplates, onClose, onMade }: {
 
 /* ── An open folder ── */
 
-function Folder({ id, where, listed, notes, things, templates, side, bar, go, phone, talk, conversations, ...given }: {
-  id: string; where: ThingPlace;
+function Folder({ actions, find, id, where, listed, notes, things, templates, side, bar, go, phone, talk, conversations, ...given }: {
+  actions: { current: FolderActions | null }; find(): void; id: string; where: ThingPlace;
   /** The thing as the home node lists it; undefined until the list here has it (a moment after it is made or brought
    * back, here or elsewhere), or once it is gone. */
   listed: GoalSummary | undefined;
@@ -446,14 +505,19 @@ function Folder({ id, where, listed, notes, things, templates, side, bar, go, ph
   }
   const line = objective(shown);
   // Above the side's search: the way back to the folders, then whose folder it is, its name after a small folder in
-  // its colour (§16.17 「侧栏」); pressed, the name opens the thing's card. The same on the Home and the Desk: what is
+  // its colour (§16.17 「侧栏」); the name opens the goal switcher. The same on the Home and the Desk: what is
   // done to the cover less often is on the Home's own head (Cover.tsx).
+  const all = () => {
+    const back = () => moving("close", id, () => go(PAGE));
+    if (actions.current) actions.current.leave(back); else back();
+  };
   const head: ReactNode = (
     <div className="gl-fhead" data-k={shown.hue}>
       <div className="gl-fhead-row">
-        <button type="button" className="gl-fback" onClick={() => moving("close", id, () => go(PAGE))}><Icon name="back" /><span>{t("shelf.all")}</span></button>
+        <button type="button" className="gl-fback" onClick={all}><Icon name="back" /><span>{t("shelf.all")}</span></button>
+        <button type="button" className="nt-ib gl-settings" onClick={() => setCard(true)} disabled={!goal} aria-label={t("goals.obj.title")} title={t("goals.obj.title")}><Icon name="more" /></button>
       </div>
-      <button type="button" className="gl-fname" onClick={() => setCard(true)} disabled={!goal} title={t("goals.obj.title")}>
+      <button type="button" className="gl-fname" onClick={find} title={t("shelf.find")}>
         <Icon name="folder" /><b>{shown.name}</b>
       </button>
     </div>
@@ -475,7 +539,7 @@ function Folder({ id, where, listed, notes, things, templates, side, bar, go, ph
       {phone
         ? <Notes snapshot={notes} item={where.page ? `${shown.folder}/${where.page}` : null} go={within} side={side} covers={covers}
           scope={{ root: shown.folder, name: shown.name, head, home: cover }} {...forNotes} />
-        : <Inside thing={shown} main={goal} reread={reload} sentence={line} problem={readFailed ? <ReadFailed error={readFailed} retry={reload} /> : null} where={where} notes={notes} covers={covers} hidden={things.hidden} side={side} bar={bar} go={go} head={head} forNotes={forNotes} talk={talk} conversations={conversations}
+        : <Inside actions={actions} thing={shown} main={goal} reread={reload} sentence={line} problem={readFailed ? <ReadFailed error={readFailed} retry={reload} /> : null} where={where} notes={notes} covers={covers} hidden={things.hidden} side={side} bar={bar} go={go} head={head} forNotes={forNotes} talk={talk} conversations={conversations}
           reads={goal?.reads ?? null} setReads={setReads} />}
       {card && goal && (
         <GoalCard goal={goal} onClose={() => setCard(false)} onSaved={reload} onFailed={(error) => tell.failed(error)}

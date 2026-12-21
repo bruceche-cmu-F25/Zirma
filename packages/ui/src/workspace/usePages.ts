@@ -68,12 +68,17 @@ export function usePages(state: StateResponse, revealPage: () => void): Pages {
   const lastMode = useRef<Mode>("daily");
   const lastPage = useRef<Record<Mode, string>>({ daily: "", dev: "", goals: "" });
   if (pageMode && current) { lastMode.current = pageMode; lastPage.current[pageMode] = current.key; }
+  // In Goals, the folder list, Home and each desk share a page key. Keep their
+  // location on a mode switch, including an intentional return to the list.
+  const goalLocation = useRef<string | null>(null);
+  if (pageMode === "goals") goalLocation.current = route.item === "new" ? null : route.item;
   const mode = pageMode ?? lastMode.current;
   const modes: Mode[] = ["daily", ...(all.some((page) => page.group === "dev") ? ["dev" as const] : []), ...(all.some((page) => page.group === "goals") ? ["goals" as const] : [])];
   const switchMode = (next: Mode) => {
     const first = listed.find((page) => (next === "daily" ? page.group === "today" || page.group === "work" || page.group === "modules" : page.group === next));
     const key = lastPage.current[next] || first?.key;
-    if (key) goPage(key);
+    if (key && next === "goals") goTo(key, goalLocation.current ?? undefined);
+    else if (key) goPage(key);
   };
 
   return { route, all, listed, current, mode, modes, switchMode, goPage, goTo, showItem, clearItem, onFocused };

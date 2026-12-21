@@ -228,6 +228,7 @@ for (const locale of ["zh", "en"]) {
     // A link from the Home's 「链接」: on the desk beside the page being written, and in use, since it is what the
     // user went to the desk for (§16.17 3); the pane goes to it.
     await (await desk.link(SITES[0])).click();
+    await page.locator(".gl-preview [data-add]").click();
     await page.locator(".dk-web").waitFor();
     assert.equal(await page.locator(".dk-sheet").count(), 2);
     assert.deepEqual(desk.opened, [], "no tab of the user's browser");
@@ -281,6 +282,8 @@ for (const locale of ["zh", "en"]) {
     await desk.shot("1b-home");
     // Another link: it takes the web page's place, not the page's. The pane is slow to get there.
     await (await desk.link(SITES[1])).click();
+    assert.equal(await page.locator(".gl-preview [data-half=main]").count(), 0);
+    await page.locator(".gl-preview [data-half=beside]").click();
     await desk.until(async () => (await desk.pane()).calls.some(([what, url]) => what === "go" && url === SITES[1]), "the pane goes to the other link");
     assert.equal(await page.locator(".dk-sheet").count(), 2);
     assert.equal(await page.locator(".dk-web").count(), 1);
@@ -309,7 +312,7 @@ for (const locale of ["zh", "en"]) {
     assert.equal(await page.locator(".dk-eye-tip").count(), 0, "the tip does not come back");
 
     // A card over the page (the thing's own, from its name): the pane steps aside, and comes back when it closes.
-    await page.locator(".gl-fname").click();
+    await page.locator(".gl-settings").click();
     await page.locator(".ev-pop").waitFor();
     await desk.until(async () => !(await desk.pane()).shown, "the pane is away while the card is open");
     await page.keyboard.press("Escape");
@@ -351,6 +354,7 @@ for (const [locale, width, colorScheme] of [["zh", 1000, "light"], ["en", 880, "
     const desk = await open(t, locale, width, { colorScheme });
     const { page } = desk;
     await (await desk.link(SITES[0])).click();
+    await page.locator(".gl-preview [data-add]").click();
     await page.locator(".dk-web").waitFor();
     await desk.until(async () => (await page.locator(".dk-web-at input").inputValue()) === SITES[0], "loaded");
     // Pressed on the Home, the web page is to be seen on the desk, and no drawer is open over it.

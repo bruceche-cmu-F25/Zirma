@@ -4,7 +4,7 @@
  * sheet room to be read. Where it was left is kept on this device, one place a desk, until it is set back.
  *
  * The share is the left sheet's part of the room the two have (the middle less the seam). Nothing here draws. */
-import { storedJson, storeJson, store } from "../../stored.ts";
+import { readValue as storedJson, writeValue as storeJson } from "./deskStore.ts";
 
 export type SheetKind = "page" | "web";
 
@@ -53,6 +53,6 @@ export function restoredShare(kept: unknown): number | null {
 export const readShare = (goal: string): number | null => restoredShare(storedJson(KEY(goal)));
 /** Keeps where the seam was left; null sets the desk back to the share its pair is given. */
 export function keepShare(goal: string, share: number | null): void {
-  if (share === null) store(KEY(goal), null);
+  if (share === null) storeJson(KEY(goal), null);
   else storeJson(KEY(goal), Math.round(share * 1000) / 1000);
 }

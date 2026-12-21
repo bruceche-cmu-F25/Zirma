@@ -118,19 +118,14 @@ for (const locale of ["zh", "en"]) {
   test(`The goals' sidebar (${locale}, 1440px): no thing listed twice; 「最近」 opens a page on its thing's desk, the sidebar goes in, 「全部」 comes out`, async (t) => {
     const { page, base, w, broke, ids, side, rows, address, shot } = await open(t, locale, 1440);
     await page.goto(`${base}/#p=goal.home`);
-    await side.locator(".gl-side-row").first().waitFor();
+    await side.locator(".nt-find input").waitFor();
     await page.locator(".gl-folder").first().waitFor();
 
     // Beside the folders, the sidebar, holding only what they do not show: no row is one of the things.
     assert.equal(await page.locator(".sidebar[data-visible]").count(), 1);
-    assert.deepEqual(await side.locator(".nt-label").allTextContents(), [w.recent]);
-    const listed = await rows();
-    for (const [name] of w.things) assert.ok(!listed.some((row) => row.split("|")[0] === name), `${name} is the folder in the middle, not a row: ${listed.join(", ")}`);
-    // 「最近」: the newest first, each with when it was written; the note Zirma keeps is not among them.
-    assert.equal(listed[0].split("|")[0], w.page, listed.join(", "));
-    assert.match(listed[0].split("|")[1], /^\d\d:\d\d$/, "written today: the time");
-    assert.ok(listed.some((row) => row.startsWith(w.table)), listed.join(", "));
-    assert.ok(!listed.some((row) => row.startsWith(`${w.note}|`)), listed.join(", "));
+    assert.deepEqual(await rows(), [], "no recent visits until a goal or desk is opened");
+    await side.locator(".nt-find input").fill(w.page);
+    assert.deepEqual(await rows(), [w.page + "|" + w.things[1][0]]);
     // Each page in its thing's colour, as the thing's folder is.
     assert.equal(await side.locator(".gl-side-row").first().getAttribute("data-k"), await page.locator(`.gl-folder[data-id="${ids[1]}"]`).getAttribute("data-k"));
     // No row for the templates at its foot (the user, 2026-12-16): they are reached from the card for a new thing.
@@ -158,9 +153,10 @@ for (const locale of ["zh", "en"]) {
     await shot("2-inside");
     // 「全部」 comes back out.
     await page.locator(".gl-fback").click();
-    await side.locator(".gl-side-row").first().waitFor();
+    await side.locator(".nt-find input").waitFor();
     await page.waitForFunction(() => !document.documentElement.dataset.folder);
     assert.deepEqual(address(), ["goal.home", null]);
+    assert.equal((await rows())[0].split("|")[1], w.things[1][0], "just reading a page leaves its desk in Recent");
     assert.deepEqual(await page.evaluate(() => window.moved), ["open", "close"]);
     assert.deepEqual(broke, []);
   });
@@ -168,7 +164,7 @@ for (const locale of ["zh", "en"]) {
   test(`The goals' sidebar (${locale}, 1440px): search finds things and their pages or starts a new thing; templates are renamed, deleted and brought back`, async (t) => {
     const { page, base, w, broke, side, rows, shot } = await open(t, locale, 1440);
     await page.goto(`${base}/#p=goal.home`);
-    await side.locator(".gl-side-row").first().waitFor();
+    await side.locator(".nt-find input").waitFor();
     const field = side.locator(".nt-find input");
     assert.equal(await field.getAttribute("placeholder"), w.find);
 
@@ -182,7 +178,7 @@ for (const locale of ["zh", "en"]) {
     await page.locator(".dk-sheet .nt-title").waitFor();
     assert.equal(await page.locator(".dk-sheet .nt-title").inputValue(), w.page);
     await page.locator(".gl-fback").click();
-    await side.locator(".gl-side-row").first().waitFor();
+    await side.locator(".nt-find input").waitFor();
     await page.waitForFunction(() => !document.documentElement.dataset.folder);
     // Escape empties it.
     await field.fill("x");
@@ -234,8 +230,8 @@ for (const locale of ["zh", "en"]) {
     await page.locator(".gl-folder").first().waitFor();
     assert.equal(await page.locator(".sidebar[data-visible]").count(), 0, "a window under 900 starts with the sidebar folded");
     await page.locator(".topbar-lead > .icon-btn").click();
-    await side.locator(".gl-side-row").first().waitFor();
-    assert.equal((await rows())[0].split("|")[0], w.page);
+    await side.locator(".nt-find input").waitFor();
+    assert.deepEqual(await rows(), []);
     assert.deepEqual(await untidy(page), TIDY, "a narrow window with the sidebar");
     await shot("4-narrow");
     assert.deepEqual(broke, []);

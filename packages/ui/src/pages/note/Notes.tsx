@@ -134,7 +134,7 @@ export type NotesPart =
     desk: SideDesk;
     /** The sheets in the middle: saved before a page is moved in the tree, then told where it went. `none`: the
      * middle is empty, so a page Zirma makes from the bar is opened from here. */
-    sheets: { none: boolean; flush(): Promise<void>; moved(from: string, to: string): void };
+    sheets: { none: boolean; flush(): Promise<boolean>; moved(from: string, to: string): void };
   }
   | {
     role: "sheet"; shared: NotesShared;
@@ -146,7 +146,7 @@ export type NotesPart =
     flash?: { page: string; words: string | { heading: string } } | null;
     /** The desk holds each sheet's way to save its words now (before a page is moved in the tree); what comes back
      * lets go of it. */
-    hold(flush: () => Promise<void>): () => void;
+    hold(flush: () => Promise<boolean>): () => void;
     /** The page shown here was renamed or moved from here: the desk follows it, the pages under it and what it
      * remembers of them too (the side's `sheets.moved` for a move in the tree). */
     moved(from: string, to: string): void;
@@ -332,12 +332,12 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
     return () => { live = false; };
   }, [api, at, openTries]);
   const hold = asSheet?.hold;
-  useEffect(() => hold?.(async () => { await editor.current?.flush(); }), [hold]);
   // A blur and the action that follows it may share one save. Only act on the same, saved editor.
-  const saved = async () => {
+  const saved = useCallback(async () => {
     const current = editor.current;
     return !current || (await current.flush() && editor.current?.id === current.id && !editor.current.dirty());
-  };
+  }, []);
+  useEffect(() => hold?.(saved), [hold, saved]);
   // The way to the open page is open in the tree.
   useEffect(() => {
     if (at) setOpen((was) => new Set([...was, ...pagesAbove(at)]));
@@ -971,7 +971,7 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
       const opened = !!at && (at === id || at.startsWith(`${id}/`));
       if (opened && !await saved()) return;
       // On a desk the page may be open in a sheet: its words are saved first, and the sheet follows it.
-      await deskSide?.sheets.flush();
+      if (deskSide && !await deskSide.sheets.flush()) return;
       const moved = await op("note.move", { id, parent: plan.parent });
       if (!moved.id) { (moved.code === "exists" ? tell.say({ text: t("notes.renameExists") }) : tell.failed(refusal(moved))); return; }
       now = moved.id;
