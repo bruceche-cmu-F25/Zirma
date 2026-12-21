@@ -1,9 +1,10 @@
 /** The Mac app's window: the main window with its browser pane; showing and hiding it, and answering the home node's requests only this app can answer (what is in the browser pane). */
-import { BrowserWindow, nativeTheme } from "electron";
+import { BrowserWindow, dialog, nativeTheme } from "electron";
 import { itemUrl, pageUrl } from "@zirma/words/notice";
 import { BrowserPane } from "./browser.ts";
+import { askBeforeLeaving } from "./stay.ts";
 import { installTextMenu } from "./text-menu.ts";
-import { client, logged, openExternal, preload, sameOrigin, screenLocked, state } from "./state.ts";
+import { client, logged, openExternal, preload, sameOrigin, say, screenLocked, state } from "./state.ts";
 
 const webPreferences = () => ({
   preload, sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false,
@@ -29,6 +30,28 @@ function createMain(path = "/"): BrowserWindow {
   window.on("close", (event) => {
     // Closing the window hides it; Zirma keeps running.
     if (!state.quitting) { event.preventDefault(); window.hide(); }
+  });
+  // Notes with an edit not saved yet asks to stay: the user is asked over the window, never left with a quit that
+  // silently does nothing.
+  askBeforeLeaving(window.webContents, {
+    quitting: () => state.quitting,
+    ask: (quitting) => {
+      window.show();
+      window.focus();
+      const choice = dialog.showMessageBoxSync(window, {
+        type: "warning",
+        message: say(quitting ? "mac.unsaved.quitTitle" : "mac.unsaved.leaveTitle"),
+        detail: say(quitting ? "mac.unsaved.quitDetail" : "mac.unsaved.leaveDetail"),
+        buttons: [say(quitting ? "mac.unsaved.quit" : "mac.unsaved.leave"), say("mac.unsaved.stay")],
+        defaultId: 1, cancelId: 1,
+      });
+      return choice === 0;
+    },
+    stayed: () => {
+      // Back to running: closing the window hides it again, and the home node's requests are served again.
+      state.quitting = false;
+      void serveDesk();
+    },
   });
   const attention = () => sayAttention(window);
   for (const change of ["focus", "blur", "show", "hide", "minimize", "restore"] as const) window.on(change as "focus", attention);
@@ -72,8 +95,15 @@ export function toggleMain(): void {
 }
 
 /** The home node asks for what only this app can do (today: what is in the browser pane). The app comes for those
- * requests, one at a time, for as long as it runs. */
-export async function serveDesk(): Promise<void> {
+ * requests, one at a time, for as long as it runs. It stops once the app is quitting; started again after a quit was
+ * called off, it carries on, and while it still runs a second start is the same one. */
+let serving: Promise<void> | null = null;
+export function serveDesk(): Promise<void> {
+  serving ??= comeForRequests().finally(() => { serving = null; });
+  return serving;
+}
+
+async function comeForRequests(): Promise<void> {
   for (;;) {
     if (state.quitting) return;
     try {
