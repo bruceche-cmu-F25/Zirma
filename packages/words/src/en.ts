@@ -1206,6 +1206,11 @@ export const en: Record<keyof typeof zh, string> = {
   "archive.dirtyWhy": "Keep the folder to resume editing when you restore this session. Discarding changes permanently removes uncommitted work. Committed work stays on {branch}.",
   "archive.keep": "Keep changes and archive",
   "archive.discard": "Discard changes and archive",
+  "archive.ignored": "{names}, ignored by Git, {n|is|are} in this folder too and will be deleted with it.",
+  "archive.ignoredMore": "{names} and other files ignored by Git ({n} in all) are in this folder too and will be deleted with it.",
+  "archive.ignoredOnly": "No uncommitted changes in the worktree",
+  "archive.keepFolder": "Keep the folder and archive",
+  "archive.discardFolder": "Delete the folder and archive",
 
   // W6/W7: calendar and mail, read from Google
   "page.calendar": "Calendar",

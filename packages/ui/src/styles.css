@@ -1130,6 +1130,10 @@ html.desktop .dev-drag { display: block; position: absolute; inset: 0 0 auto; he
 @keyframes ev-edit-in { from { opacity: 0; transform: translateY(8px) scale(.98); } }
 @media (prefers-reduced-motion: reduce) { .ev-pop, .ev-edit { animation: none; } }
 .ev-edit .ev-card-head { align-items: center; }
+/* Archiving a session: what Git ignores in its worktree, by name. A long path breaks anywhere rather than widen the card. */
+.archive-ignored { color: var(--muted); overflow-wrap: anywhere; }
+/* Its two long choices go one under the other, to the right, when a narrow window has no room for both on a line. */
+.archive-ask .ev-foot { flex-wrap: wrap; justify-content: flex-end; }
 .ev-title { flex: 1; min-width: 0; padding: 2px 0 5px; border: 0; border-bottom: 1px solid var(--k-line, var(--line)); border-radius: 0; background: none; color: var(--ink); font-size: 1.0625rem; font-weight: 600; outline: none; }
 .ev-title:focus { border-bottom-color: var(--k-solid); }
 .ev-title::placeholder, .ev-field::placeholder { color: var(--muted); font-weight: 400; }

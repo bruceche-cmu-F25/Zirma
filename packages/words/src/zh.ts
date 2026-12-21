@@ -1205,6 +1205,11 @@ export const zh = {
   "archive.dirtyWhy": "保留工作目录，恢复会话时可以继续编辑。丢弃后只能恢复会话和分支 {branch} 上已提交的内容。",
   "archive.keep": "保留改动并归档",
   "archive.discard": "丢弃改动并归档",
+  "archive.ignored": "Git 忽略的 {names} 也在这个文件夹里，丢弃会一起删掉。",
+  "archive.ignoredMore": "Git 忽略的 {names} 等 {n} 项也在这个文件夹里，丢弃会一起删掉。",
+  "archive.ignoredOnly": "worktree 里没有没提交的改动",
+  "archive.keepFolder": "保留文件夹并归档",
+  "archive.discardFolder": "删掉文件夹并归档",
 
   // W6/W7: calendar and mail, read from Google
   "page.calendar": "日程",
