@@ -20,8 +20,7 @@
 /* One for each thing, drawn as a folder in its colour and nothing more: no paper showing, nothing drawn on it. From
    the back: the board, with a blank tab at its left end; a sheet of paper that lies out of sight behind the front;
    and the front, which leans a little toward the reader, so its top edge is the wider and covers the board's sides.
-   On the front, at the foot, the thing's name and one quiet line. Light comes from above: the front is lighter along
-   its top, the board a little darker toward its foot, and the folder leaves a soft shadow in its own colour. Under
+   On the front, at the foot, the thing's name and one quiet line. Under
    the pointer the front leans further and the sheet comes up into sight, which is the way in (below, "Into a
    folder"). They are things of one size set out in rows, not cards that fill the column.
    The shape (blank tab at the left with a rounded step down, the wider front, the name at its foot) follows a
@@ -42,12 +41,9 @@
 }
 [data-scheme="dark"] :is(.gl-folder, .gl-objb[data-k]) { --f-bp: 62%; }
 .gl-folder {
-  --f-lit: color-mix(in oklab, white 14%, var(--f-front)); --f-shine: color-mix(in oklab, white 50%, var(--f-front)); --f-shade: color-mix(in oklab, var(--f-ink) 55%, transparent);
-  --f-deep: color-mix(in oklab, black 5%, var(--f-back));
   position: relative; isolation: isolate; min-width: 0; display: flex; flex-direction: column; padding-top: calc(var(--f-tab) + var(--f-rim)); text-align: left; user-select: none; -webkit-user-select: none;
 }
-[data-scheme="dark"] .gl-folder { --f-lit: color-mix(in oklab, white 7%, var(--f-front)); --f-shine: color-mix(in oklab, white 18%, var(--f-front)); --f-shade: oklch(0 0 0 / .55); --f-deep: color-mix(in oklab, black 22%, var(--f-back)); }
-.gl-f-back { position: absolute; inset: var(--f-tab) var(--f-in) 0; z-index: -2; border-radius: 0 14px 16px 16px; background: linear-gradient(var(--f-back) 30%, var(--f-deep)); }
+.gl-f-back { position: absolute; inset: var(--f-tab) var(--f-in) 0; z-index: -2; border-radius: 0 14px 16px 16px; background: var(--f-back); }
 /* The tab is the board's own: blank, at its left end, the same on every folder. Its top corners are rounded, its left
    edge runs straight on down the board's, and at its right it steps down to the board round a small inside corner. */
 .gl-f-tab { position: absolute; top: 0; left: var(--f-in); z-index: -2; width: 38%; height: calc(var(--f-tab) + 1px); border-radius: var(--f-r) var(--f-r) 0 0; background: var(--f-back); }
@@ -57,7 +53,7 @@
 /* The front and what is written on it. The front leans (a turn about its foot, seen from close by), so its top is
    wider than the board; the words are set over it and do not lean, so they stay sharp. */
 .gl-f-face { position: relative; height: var(--f-face); }
-.gl-f-front { position: absolute; inset: 0; border-radius: 16px; background: linear-gradient(var(--f-lit), var(--f-front) 64%); box-shadow: inset 0 1px 0 var(--f-shine), 0 -1px 2px oklch(0 0 0 / .07), 0 16px 24px -16px var(--f-shade); transform-origin: 50% 100%; transform: perspective(520px) rotateX(-9deg); transition: transform 260ms var(--ease), box-shadow 260ms var(--ease); }
+.gl-f-front { position: absolute; inset: 0; border-radius: 16px; background: var(--f-front); transform-origin: 50% 100%; transform: perspective(520px) rotateX(-9deg); transition: transform 260ms var(--ease); }
 .gl-f-label { position: absolute; left: 16px; right: 16px; bottom: 13px; min-width: 0; display: flex; flex-direction: column; }
 .gl-folder-name { min-width: 0; overflow: hidden; color: color-mix(in oklab, var(--ink) 90%, var(--f-front)); font-size: .9375rem; font-weight: 600; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
 .gl-folder-sub { min-width: 0; overflow: hidden; color: color-mix(in oklab, var(--ink) 56%, var(--f-front)); font-size: .75rem; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
@@ -65,7 +61,7 @@
 .gl-f-label svg { position: absolute; right: 0; bottom: 2px; width: 15px; height: 15px; color: color-mix(in oklab, var(--ink) 55%, var(--f-front)); stroke-width: 2.2; }
 .gl-folder[data-state="done"] .gl-folder-sub { padding-right: 22px; }
 @media (hover: hover) {
-  .gl-folder:hover .gl-f-front { transform: perspective(520px) rotateX(-20deg); box-shadow: inset 0 1px 0 var(--f-shine), 0 -2px 5px oklch(0 0 0 / .09), 0 22px 28px -16px var(--f-shade); }
+  .gl-folder:hover .gl-f-front { transform: perspective(520px) rotateX(-20deg); }
   .gl-folder:hover .gl-f-sheet { transform: translateY(-18px); }
 }
 /* Just shut on its paper (`moving`, on the way back): the front wide open, the paper most of the way out, then both
@@ -105,7 +101,6 @@
 /* Picked up, it is a little larger and over the rest; the others step aside on the one ease; let go, it settles
    into its place (200ms: reorder.ts SETTLE_MS). */
 .gl-folder[data-dragging] { z-index: 5; scale: 1.04; cursor: grabbing; }
-.gl-folder[data-dragging] .gl-f-front { box-shadow: inset 0 1px 0 var(--f-shine), 0 -2px 6px oklch(0 0 0 / .1), 0 22px 30px -14px var(--f-shade); }
 .gl-folder[data-dragging="drop"] { scale: 1; transition: translate 200ms var(--ease), scale 200ms var(--ease); }
 .gl-folders[data-sorting] .gl-folder:not([data-dragging]) { transition: translate 240ms var(--ease); }
 @media (prefers-reduced-motion: reduce) { .gl-folder[data-dragging="drop"], .gl-folders[data-sorting] .gl-folder:not([data-dragging]) { transition: none; } }
@@ -255,3 +250,52 @@ html[data-folder]::view-transition-old(root), html[data-folder]::view-transition
   .gl-folders { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 16px; --f-tab: 18px; --f-r: 9px; --f-rim: 18px; --f-face: 86px; }
   .gl-f-label { left: 14px; right: 14px; bottom: 11px; }
 }
+
+/* A tab is a shortcut. Closing one leaves the full list in the folder's side. */
+.gl-tabs, .gl-strip, .gl-tab, .gl-drow, .gl-next { display: flex; min-width: 0; align-items: center; }
+.gl-tabs { flex: 1; gap: 4px; padding: 0 4px; -webkit-app-region: no-drag; }
+.gl-strip { gap: 3px; overflow-x: auto; scrollbar-width: none; }
+.gl-tab { flex: 0 0 clamp(106px, 13vw, 180px); border-radius: 7px; padding-right: 4px; color: var(--muted); }
+.gl-tab:has([aria-current]), .gl-tab:hover { background: var(--wash); color: var(--ink); }
+.gl-tab > button:first-child { flex: 1; min-width: 0; padding: 7px 10px; text-align: left; color: inherit; font-size: .84375rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.gl-tab > [aria-current] { font-weight: 600; }
+.gl-tabs > :last-child:not(.gl-create) { margin-left: auto; }
+.gl-tab .nt-ib, .gl-manage { opacity: 0; }
+.gl-tab:is(:hover,:focus-within,:has([aria-current])) .nt-ib, .gl-drow:is(:hover,:focus-within) .gl-manage { opacity: 1; }
+.gl-places { max-height: 45%; overflow-y: auto; }
+.gl-places > * { flex: none; }
+.gl-drow { position: relative; }
+.gl-drow .gl-place { flex: 1; min-width: 0; padding-right: 30px; }
+.gl-drow .nt-ib { position: absolute; right: 3px; }
+.gl-section, .gl-archive, .gl-places summary { color: var(--muted); font-size: .78125rem; }
+.gl-places summary { padding: 7px 10px; cursor: pointer; }
+.gl-places details button { display: block; max-width: 100%; padding: 6px 10px 6px 30px; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; font-size: .8125rem; }
+.gl-out > span:only-child { max-width: 100%; }
+.gl-options, .gl-name { width: min(360px, 100%); }
+.gl-options { padding: 10px; gap: 2px; }
+.gl-options > b, .gl-options > button { padding: 8px 12px; text-align: left; border-radius: 7px; overflow-wrap: anywhere; }
+.gl-options > b, .gl-options small { color: var(--muted); font-size: .75rem; }
+.gl-options small { margin-left: 12px; }
+.gl-options > button:hover, .gl-places details button:hover { background: var(--wash); }
+.gl-next { flex: none; padding: 0 18px; gap: 14px; background: var(--bg); color: var(--muted); border-top: 1px solid var(--line-soft); font-size: .8125rem; }
+.gl-next input { min-width: 0; flex: 1; background: transparent; border: 0; padding: 10px 0; font: inherit; color: var(--ink); }
+.gl-warning { font-size: .8125rem; padding: 8px; color: var(--ink); background: var(--wash); }
+
+.gl-tile { position: relative; min-width: 0; }
+.gl-tile .gl-folder { width: 100%; }
+.gl-ways { position: absolute; top: calc(var(--f-tab) + var(--f-rim) + 6px); right: 8px; display: flex; gap: 4px; align-items: center; }
+.gl-ways button { display: grid; place-items: center; height: 26px; min-width: 26px; border-radius: 7px; font-size: .8125rem; color: var(--copy); }
+.gl-ways button:hover { background: var(--wash); }
+.gl-ways svg { width: 15px; height: 15px; }
+.gl-tile:has([data-dragging], [data-moving]) .gl-ways, .gl-folders[data-sorting] .gl-ways { visibility: hidden; }
+.gl-memo { position: absolute; top: 100%; padding: 7px 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; font-size: .78125rem; color: var(--muted); }
+.gl-fname::after { content: "⌄"; color: var(--muted); }
+.gl-fname { grid-template-columns: auto minmax(0, 1fr) auto; }
+.gl-finder { width: min(480px, 100%); height: min(440px, 80vh); padding: 8px; }
+.gl-finder .gl-side { width: 100%; min-height: 0; }
+.gl-preview { width: min(700px, 96vw); }
+.gl-preview-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; overflow-wrap: anywhere; }
+.gl-preview-body { min-height: 72px; max-height: 54vh; overflow: auto; overflow-wrap: anywhere; padding: 6px 0; }
+.gl-choices { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding-top: 12px; border-top: 1px solid var(--line-soft); }
+.gl-choices small { flex: 1 0 100%; color: var(--muted); overflow-wrap: anywhere; }
+.gl-choices .nt-btn { overflow: hidden; max-width: 100%; white-space: nowrap; text-overflow: ellipsis; }

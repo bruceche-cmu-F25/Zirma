@@ -166,7 +166,7 @@ async function open(t, locale, width, { height = 860, colorScheme = "light", tou
     notes: async () => (await block("notes").locator(".hm-row .hm-name").allTextContents()).map((name) => name.trim()),
     /** The side's rows to the thing's two places: their words, whether each is lit, and the names under them (what is
      * out on the Desk, under 「桌面」), joined by `|`. */
-    places: () => page.locator(".gl-place").evaluateAll((all) => all.map((one) => [(one.querySelector(".gl-two > span") ?? one.querySelector(":scope > span")).textContent, one.getAttribute("aria-current") === "page", [...one.querySelectorAll(".gl-out > span")].map((name) => name.textContent).join("|")])),
+    places: () => page.locator(".gl-place[data-place]").evaluateAll((all) => all.map((one) => [(one.querySelector(".gl-two > span") ?? one.querySelector(":scope > span")).textContent, one.getAttribute("aria-current") === "page", [...one.querySelectorAll(".gl-out > span")].map((name) => name.textContent).join("|")])),
     /** Waits until the address is this item of the goals page. */
     async at(item) { await page.waitForFunction((want) => new URLSearchParams(location.hash.slice(1)).get("item") === want, item); },
     /** Back to the Home from the Desk, by the side's row (in its drawer where the side is folded away). */
@@ -195,7 +195,7 @@ for (const locale of ["zh", "en"]) {
     // A plain page: no tabs in the top bar, not in the folder's colour, no picture. Its head: the name, what the thing
     // is for, and no days counted down to its deadline though it has one; nothing to read failed.
     assert.equal(await page.locator(".topbar .dk-name").count(), 0);
-    assert.equal(await page.locator("main.page[data-held]").count(), 0);
+    assert.equal(await page.locator("main.page[data-held]").count(), 1);
     assert.equal(await page.locator(".hm-head h1").textContent(), w.name);
     assert.ok((await page.locator(".hm-head p").textContent()).endsWith(w.sentence));
     assert.equal(await page.locator(".hm img, .hm svg image, .hm .read-failed").count(), 0);
@@ -260,7 +260,7 @@ for (const locale of ["zh", "en"]) {
      * between the Home and the Desk moves none of them (the user, 2026-12-16: 「来回切换视图不对齐」). */
     const frame = (title) => page.evaluate((title) => {
       const at = (el) => { const box = el.getBoundingClientRect(); return [Math.round(box.left), Math.round(box.top)]; };
-      return { side: [...document.querySelectorAll(".gl-fhead button, .gl-place")].map(at), title: at(document.querySelector(title)) };
+      return { side: [...document.querySelectorAll(".gl-fhead button, .gl-place[data-place]")].map(at), title: at(document.querySelector(title)) };
     }, title);
     const onDesk = await frame(".dk-sheet .nt-title");
 
@@ -288,11 +288,13 @@ for (const locale of ["zh", "en"]) {
     await page.locator(".gl-place[data-place=desk]").click();
     await desk.at(`${desk.thing}/p/${w.solution}`);
     await desk.shows([w.solution, w.material], "as it was left");
-    // Another page pressed on the Home takes the place of the one in use.
+    // A preview names both choices before either page is replaced.
     await desk.toHome();
     // (Folded among 「全部」 when it is not among the newest three: opened first.)
     if (!(await desk.noteItem(w.plan).count())) await block("notes").locator(".hm-all").click();
     await desk.noteItem(w.plan).locator(".hm-row").click();
+    assert.equal(await page.locator(".gl-preview [data-half]").count(), 2);
+    await page.locator(".gl-preview [data-half=main]", { hasText: w.solution }).click();
     await page.waitForFunction((want) => [...document.querySelectorAll(".dk-sheet .nt-title")].some((one) => one.value === want), w.plan);
     assert.ok((await desk.middle()).includes(w.plan) && !(await desk.middle()).includes(w.solution), JSON.stringify(await desk.middle()));
     assert.deepEqual(desk.broke, []);
@@ -318,7 +320,7 @@ for (const locale of ["zh", "en"]) {
     await desk.shot("3-narrow");
     // The side, opened as a drawer: the places and the search, then the pages.
     await desk.side();
-    assert.equal(await page.locator(".notes[data-drawer] .nt-side .gl-place").count(), 2);
+    assert.equal(await page.locator(".notes[data-drawer] .nt-side .gl-place[data-place]").count(), 2);
     assert.ok(await page.locator(".notes[data-drawer] .nt-side [role=treeitem]").count() > 0);
     assert.deepEqual(await untidy(page), TIDY, "the side's drawer");
     await page.locator(".gl-place[data-place=desk]").click();
@@ -471,7 +473,7 @@ test("Deleted and brought back (en): a folder deleted from its card leaves the f
   const { page, w } = desk;
   await page.goto(`${desk.base}/#p=goal.home&item=${desk.thing}`);
   await page.locator(".hm-head h1", { hasText: w.name }).waitFor();
-  await page.locator(".gl-fname").click();
+  await page.locator(".gl-settings").click();
   await page.locator(".gl-card .gl-remove").click();
   await page.locator(".gl-card .gl-bad").click();
   await page.locator(".tell", { hasText: w.removed(w.name) }).waitFor();

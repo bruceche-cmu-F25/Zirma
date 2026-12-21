@@ -95,6 +95,8 @@ export function thingOf(state: AppState, page: string): { id: string; name: stri
  * Zirma (`<id>/t/<its id>`; §16.17 6), or the desk as it was left (`<id>/d`, written for a desk with nothing in its middle). An address from before the folders (`<id>/desk`, `/picture`, `/route`) still names the thing: its
  * overview, or the page of that kind once the folder is read. What `thingOf` and `deskItem` write, read back. */
 export interface ThingPlace {
+  /** v0.9 saved desk. Legacy addresses follow the last desk. */
+  deskId?: string;
   goal: string | null; fresh: boolean; page: string | null; note: string | null; old: "picture" | "route" | null;
   /** A web page in use in the middle (workbench.md §16.4 网页; D4), by the address it was taken out at. */
   web?: string;
@@ -108,6 +110,11 @@ export function thingPlace(item: string | null): ThingPlace {
   if (!item || item === "new") return { goal: null, fresh: item === "new", page: null, note: null, old: null, desk: false };
   const cut = item.indexOf("/");
   const goal = cut === -1 ? item : item.slice(0, cut), rest = cut === -1 ? "" : item.slice(cut + 1);
+  const desk = /^d\/([a-zA-Z0-9_-]+)(?:\/([pnwt]\/.+))?$/.exec(rest);
+  if (desk) {
+    const at = thingPlace(goal + "/" + (desk[2] ?? "d"));
+    if (at.desk) return { ...at, deskId: desk[1] };
+  }
   if (rest.startsWith("p/")) return { goal, fresh: false, page: rest.slice(2) || null, note: null, old: null, desk: true };
   if (rest.startsWith("n/")) return { goal, fresh: false, page: null, note: rest.slice(2) || null, old: null, desk: true };
   if (rest.startsWith("w/") && isWeb(rest.slice(2))) return { goal, fresh: false, page: null, note: null, old: null, web: rest.slice(2), desk: true };
@@ -128,7 +135,12 @@ export const talkOf = (thing: string): string | null => (isTalk(thing) ? thing.s
 /** The address of a thing's desk with `page` in use on it (null: nothing in its middle): a page of its own folder by
  * its path within it, any other page by its whole path, a web page by its address, a conversation by its id. The
  * thing's own id is its overview (§16.17), not its desk. */
-export function deskItem(goal: { id: string; folder: string }, page: string | null): string {
+export function deskItem(goal: { id: string; folder: string }, page: string | null, deskId?: string): string {
+  if (deskId) {
+    const prefix = goal.id + "/d/" + deskId;
+    if (!page || page === goal.folder) return prefix;
+    return deskItem({ ...goal, id: prefix }, page);
+  }
   if (!page || page === goal.folder) return `${goal.id}/d`;
   if (isWeb(page)) return `${goal.id}/w/${page}`;
   if (isTalk(page)) return `${goal.id}/t/${talkOf(page)}`;

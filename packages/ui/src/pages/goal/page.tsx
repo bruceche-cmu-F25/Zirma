@@ -6,6 +6,7 @@ import { lazyPage } from "../../shell/lazyPage.tsx";
 import { modulePage } from "../../shell/page.ts";
 import { savedLinks } from "../note/page.tsx";
 import { registerWidget } from "../note/widgets/kinds.ts";
+import { savedScope } from "./desks.ts";
 import { keptBeside, keptInUse, keptTalkAbout } from "./onDesk.ts";
 
 // The Goals mode shares the notes' editor; it loads when the mode is first opened.
@@ -30,7 +31,7 @@ const clip = (line: string, most = 280) => (line.length > most ? `${line.slice(0
 function deskAt(state: AppState, item: string | null) {
   const at = thingAt(state, item);
   if (!at || !thingPlace(item).talk) return { at, about: null };
-  const about = keptTalkAbout(at.goal.id);
+  const about = keptTalkAbout(savedScope(at.goal.id, thingPlace(item).deskId));
   if (!about || isWeb(about) || isTalk(about)) return { at, about };
   const title = snapshotOf(state, "note")?.pages.find((one) => one.id === about)?.title ?? about.slice(about.lastIndexOf("/") + 1);
   return { at: { goal: at.goal, page: { id: about, title } }, about };
@@ -55,7 +56,8 @@ export const goalPages = [
         const line = web ? t("goals.sum.web", { line: named, site: hostOf(web) }) : named;
         // Two things out side by side (D2): the one in use is `open`; the one beside it is named here.
         const used = web ?? at.page?.id;
-        const other = used && keptInUse(at.goal.id) === used ? keptBeside(at.goal.id) : null;
+        const scope = savedScope(at.goal.id, thingPlace(item ?? null).deskId);
+        const other = used && keptInUse(scope) === used ? keptBeside(scope) : null;
         const title = !other ? null : isWeb(other) ? hostOf(other) : snapshotOf(state, "note")?.pages.find((one) => one.id === other)?.title ?? other.slice(other.lastIndexOf("/") + 1);
         return clip(title ? t("goals.sum.beside", { line, title }) : line);
       }

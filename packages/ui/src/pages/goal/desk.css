@@ -160,18 +160,7 @@
 }
 
 /* ── Laying the desk out from the desk (desk.md v0.6 §6, Desk.tsx, PutBeside.tsx) ── */
-/* With one page of the notes out, the place beside it: faint, its words in the middle, a hairline from the page. */
-.dk-room { flex: 0 0 clamp(300px, 34%, 440px); min-width: 0; min-height: 0; display: flex; border-left: 1px solid var(--line-soft); }
-.dk-mid:has(> .dk-room) { gap: 0; }
-.dk-room[data-left] { border-left: 0; border-right: 1px solid var(--line-soft); }
-.dk-room-put { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 24px; color: var(--muted); text-align: center; }
-.dk-room-plus { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 12px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line); }
-.dk-room-plus svg { width: 18px; height: 18px; }
-.dk-room-put b { color: var(--copy); font-size: .9375rem; font-weight: 600; }
-.dk-room-put small { font-size: .75rem; }
-.dk-room-or { margin-top: 2px; font-size: .75rem; text-decoration: underline; text-underline-offset: 3px; }
-@media (hover: hover) { .dk-room-put:hover { background: color-mix(in oklch, var(--wash) 45%, transparent); } .dk-room-put:hover :is(b, .dk-room-or) { color: var(--ink); } }
-/* The chooser: in the place beside, or a card over the page in a narrow desk. */
+/* The chooser covers the lone sheet until a second material is picked. */
 .dk-pick { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--bg); }
 .dk-pick-head { flex: none; display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 10px 0 16px; }
 .dk-pick-head b { flex: 1; min-width: 0; font-size: .875rem; font-weight: 600; }

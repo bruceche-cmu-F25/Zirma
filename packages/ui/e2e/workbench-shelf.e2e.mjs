@@ -289,7 +289,7 @@ for (const locale of ["zh", "en"]) {
         assert.equal(await page.locator(".side-host > .gl-side").count(), 0);
         assert.deepEqual([await page.locator(".gl-fback").textContent(), await page.locator(".gl-fname b").textContent()], [w.all, "LeetCode"]);
         assert.equal(await page.locator(".nt-side .nt-find input").count(), 1);
-        assert.deepEqual(await page.locator(".nt-side .gl-place").evaluateAll((all) => all.map((one) => one.dataset.place)), ["home", "desk"]);
+        assert.deepEqual(await page.locator(".nt-side .gl-place[data-place]").evaluateAll((all) => all.map((one) => one.dataset.place)), ["home", "desk"]);
         assert.equal(await page.locator(".nt-side .dk-side-row").count(), 0);
         // The folder's pages are the Home's notes, the cover not among them; the side lists the same pages.
         assert.deepEqual((await homeNotes()).sort(), [w.picture, w.plan, w.table, w.now].sort());
@@ -312,6 +312,7 @@ for (const locale of ["zh", "en"]) {
         // A page found with the side's search: Enter opens the first page whose name has the words, on the desk.
         await page.locator(".nt-side .nt-find input").fill(w.table);
         await page.locator(".nt-side .nt-find input").press("Enter");
+        await page.locator(".gl-preview [data-half=main]", { hasText: w.plan }).click();
         await page.waitForFunction((want) => document.querySelector(".notes[data-scope] .nt-title")?.value === want, w.table);
         assert.deepEqual(address(), ["goal.home", `${thing}/p/${w.table}`]);
         await page.locator(".gl-place").first().click();
@@ -320,7 +321,7 @@ for (const locale of ["zh", "en"]) {
 
       // Put down, in the thing's card: it is on the lower row, and its file says so. Leaving the folder by the row
       // over its pages is the same movement back, into the folder it came out of.
-      await page.locator(wide ? ".gl-fname" : ".gl-objb").click();
+      await page.locator(wide ? ".gl-settings" : ".gl-objb").click();
       await page.locator(".gl-card .chip", { hasText: w.paused }).click();
       assert.deepEqual(await untidy(page), TIDY);
       await page.locator(".gl-card button[type=submit]").click();
@@ -472,10 +473,10 @@ for (const locale of ["zh", "en"]) {
       assert.equal(await page.locator(".nt-title").inputValue(), w.table);
       assert.deepEqual(address(), ["goal.home", `${thing}/p/${w.table}`]);
       await page.keyboard.press("ControlOrMeta+k");
-      await page.locator(".pal input").fill(w.bench);
+      await page.locator(wide ? ".gl-finder input" : ".pal input").fill(w.bench);
       // (What the notes find comes a moment after the words: the thing's other pages would be there by then.)
       await page.waitForTimeout(400);
-      assert.equal(await page.locator(".pal [role=option][data-kind=note]", { hasText: w.bench }).count(), 0);
+      assert.equal(await page.locator(wide ? ".gl-finder .gl-side-row" : ".pal [role=option][data-kind=note]", { hasText: w.bench }).count(), 0);
       await page.keyboard.press("Escape");
 
       // A link on a page of the notes to a thing's page still leads there.

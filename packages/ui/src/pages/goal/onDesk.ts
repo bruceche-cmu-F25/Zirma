@@ -20,14 +20,14 @@
  * address (modules.ts `deskItem`), so Zirma is told about that one. Kept on this device: it changes many times a day,
  * and is no part of the thing's own pages. */
 import { isTalk, isWeb, talkOf, talkThing } from "../../modules.ts";
-import { storedJson, storeJson } from "../../stored.ts";
+import { readValue as storedJson, writeValue as storeJson } from "./deskStore.ts";
 import type { NotePlace } from "../note/place.ts";
 
 export { isTalk, isWeb, talkOf, talkThing };
 
 /** One of the two in the middle. Its key stays while it is there, whatever it shows: going to another page inside it,
  * or changing sides, redraws nothing. */
-export interface Sheet { key: number; page: string }
+export interface Sheet { key: number; page: string; previous?: readonly string[] }
 /** Which of the two is meant: the main, or the thing beside it. */
 export type Half = "main" | "beside";
 /** What the middle shows, for ‹ ›. */
@@ -183,6 +183,24 @@ export function nextTo(desk: OnDesk, page: string): OnDesk {
  * user went to the desk for; a web page goes beside, in use. */
 export const fromHome = (desk: OnDesk, thing: string): OnDesk => (isPage(thing) ? intoUse(desk, thing) : toBeside(desk, thing, true));
 
+/** Replace one named material. A website has to occupy the browser slot. When it
+ * replaces the main note of two, preserve the other note's sheet and physical side. */
+export function canReplace(desk: OnDesk, half: Half, page: string): boolean {
+  const other = desk[half === "main" ? "beside" : "main"];
+  return !!desk[half] && !halfOf(desk, page) && (isPage(page) || !other || isPage(other.page));
+}
+export function replaceHalf(desk: OnDesk, half: Half, page: string, undo = false): OnDesk {
+  const old = desk[half];
+  if (!old || !canReplace(desk, half, page)) return desk;
+  const history = old.previous ?? [];
+  const previous = undo ? history.slice(0, -1) : [...history, old.page].slice(-PAST_MAX);
+  const next = half === "beside" ? put(desk, desk.main?.page ?? null, page, half)
+    : isPage(page) ? put(desk, page, desk.beside?.page ?? null, half)
+    : put(desk, desk.beside?.page ?? null, page, "beside", { flip: !desk.flip });
+  const changed = halfOf(next, page)!;
+  return { ...next, [changed]: { ...next[changed]!, previous } };
+}
+
 /** The sheet `key` shows another page (the user went on to it inside that sheet, or the page was renamed). When the
  * other one already shows that page, that one is only brought into use. A sheet no longer there: as from the side. */
 export function turnTo(desk: OnDesk, key: number, page: string): OnDesk {
@@ -320,9 +338,9 @@ export function remembered(was: OnDesk, next: OnDesk): OnDesk {
 export function movedTo(desk: OnDesk, from: string, to: string): OnDesk {
   const now = (page: string) => (page === from ? to : page.startsWith(`${from}/`) ? to + page.slice(from.length) : page);
   const views = [...desk.past, ...desk.ahead].flatMap((view) => [view.main, view.beside]);
-  const all = [desk.main?.page, desk.beside?.page, ...Object.keys(desk.near), ...Object.values(desk.near), desk.talk?.about, desk.talk?.back, ...views];
+  const all = [desk.main?.page, desk.beside?.page, ...Object.keys(desk.near), ...Object.values(desk.near), desk.talk?.about, desk.talk?.back, ...views, ...desk.main?.previous ?? [], ...desk.beside?.previous ?? []];
   if (!all.some((page) => page && now(page) !== page)) return desk;
-  const sheetNow = (one: Sheet | null) => (one && { ...one, page: now(one.page) });
+  const sheetNow = (one: Sheet | null) => (one && { ...one, page: now(one.page), ...(one.previous ? { previous: one.previous.map(now) } : {}) });
   const viewNow = (view: View): View => ({ ...view, main: view.main && now(view.main), beside: view.beside && now(view.beside) });
   return settled({
     ...desk, main: sheetNow(desk.main), beside: sheetNow(desk.beside),
@@ -338,7 +356,10 @@ export function movedTo(desk: OnDesk, from: string, to: string): OnDesk {
  * in no list of the notes: they stay. */
 export function stillThere(desk: OnDesk, has: (page: string) => boolean, holds: (sheet: Sheet) => boolean = () => false): OnDesk {
   const there = (page: string) => !isPage(page) || has(page);
-  const keep = (one: Sheet | null) => (!one || there(one.page) || holds(one) ? one : null);
+  const keep = (one: Sheet | null) => {
+    if (!one || (!there(one.page) && !holds(one))) return null;
+    return one.previous?.some(page => !there(page)) ? { ...one, previous: one.previous.filter(there) } : one;
+  };
   const main = keep(desk.main), beside = keep(desk.beside);
   const near = Object.entries(desk.near).filter(([page, by]) => there(page) && there(by));
   // A view that showed a page no longer there is none to go back to.
@@ -393,12 +414,19 @@ export function restored(kept: unknown): OnDesk {
       if (isWeb(thing) && typeof url === "string" && isWeb(url)) been[thing] = { url, title: text(title).slice(0, 300) };
     }
   }
+  const saved = (page: string | null, before: unknown) => {
+    if (!page) return null;
+    const previous = names(before).slice(-PAST_MAX);
+    return previous.length ? { ...sheet(page), previous } : sheet(page);
+  };
   return settled({
-    ...EMPTY, main: main ? sheet(main) : null, beside: beside ? sheet(beside) : null, use, near, alone: k.alone === true || k.wide === true, flip: k.flip === true, links, talks,
+    ...EMPTY, main: saved(main, k.beforeMain), beside: saved(beside, k.beforeBeside), use, near, alone: k.alone === true || k.wide === true, flip: k.flip === true, links, talks,
     ...(Object.keys(been).length ? { web: been } : {}), ...(talk ? { talk } : {}),
   });
 }
 export const keptAs = (desk: OnDesk) => ({
+  ...(desk.main?.previous?.length ? { beforeMain: desk.main.previous } : {}),
+  ...(desk.beside?.previous?.length ? { beforeBeside: desk.beside.previous } : {}),
   main: desk.main?.page ?? null, beside: desk.beside?.page ?? null, use: desk.use, near: desk.near, links: desk.links, talks: desk.talks,
   ...(desk.alone ? { alone: true } : {}), ...(desk.flip ? { flip: true } : {}), ...(desk.web && Object.keys(desk.web).length ? { web: desk.web } : {}), ...(desk.talk ? { talk: desk.talk } : {}),
 });
