@@ -97,3 +97,21 @@ test("a change the user made with their own hands is told only when it did not g
   finishOutbound(w, claimOutbound(w, "calendar")!.id, { state: "failed", error: "Google refused (403)" });
   assert.deepEqual(outboundNotices(w).map((payload) => [payload.state, payload.preview]), [["failed", "Change “Lunch”"]]);
 });
+
+test("the last few since a time: only those are read, in the order the whole list has, ties included", () => {
+  const w = world();
+  const day = 86_400_000, start = Date.UTC(2026, 0, 1);
+  const send = (at: number, n: number) => enqueueOutbound(w, { module: "mail", action: "send", payload: { n }, preview: `Email ${n}`, idempotent: false, now: at });
+  for (let n = 0; n < 40; n++) send(start + n * day, n);
+  // Three made in one instant: the whole list keeps them in the order they were made.
+  for (let n = 40; n < 43; n++) send(start + 40 * day, n);
+  enqueueOutbound(w, { module: "mail", action: "star", payload: {}, preview: "Star it", idempotent: true, now: start + 41 * day });
+  const since = new Date(start + 20 * day).toISOString();
+  const ids = (list: { id: string }[]) => list.map((one) => one.id);
+  const whole = listOutbound(w, { module: "mail", action: "send" }).filter((one) => one.createdAt >= since);
+  assert.deepEqual(ids(listOutbound(w, { module: "mail", action: "send", since })), ids(whole), "since alone: everything from then on");
+  assert.deepEqual(ids(listOutbound(w, { module: "mail", action: "send", since, latest: 5 })), ids(whole.slice(-5)));
+  assert.deepEqual(listOutbound(w, { module: "mail", action: "send", since, latest: 5 }).map((one) => (one.payload as { n: number }).n), [38, 39, 40, 41, 42]);
+  assert.deepEqual(ids(listOutbound(w, { module: "mail", action: "send", since, latest: 100 })), ids(whole), "fewer than asked: all of them");
+  assert.deepEqual(listOutbound(w, { module: "mail", action: "send", latest: 0 }), []);
+});

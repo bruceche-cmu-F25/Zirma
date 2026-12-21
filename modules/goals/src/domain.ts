@@ -198,7 +198,7 @@ interface Indexed {
   state: GoalState | null; hue: GoalHue | null;
 }
 
-function readFolder(library: Library, folder: string, keeps: (id: string) => boolean): Indexed | null {
+function readFolder(world: World, notes: NotesPages, library: Library, folder: string, keeps: (id: string) => boolean): Indexed | null {
   const goal = findPage(library, folder, "goal");
   if (!goal) return null;
   const file = readGoal(goal.text);
@@ -206,7 +206,7 @@ function readFolder(library: Library, folder: string, keeps: (id: string) => boo
   // A folder made by hand, or a copy of another goal's folder: it gets an id of its own, written in its file.
   if (!id || !keeps(id)) {
     id = `g${newId().replace(/[^A-Za-z0-9]/g, "")}`;
-    if (!library.save(goal.id, goal.fp, setProperty(goal.text, "zirma-goal", id)).ok) return null;
+    if (!notes.save(world, { id: goal.id, base: goal.fp, text: setProperty(goal.text, "zirma-goal", id) }).ok) return null;
   }
   const picture = findPage(library, folder, "picture"), route = findPage(library, folder, "route");
   const parts = picture ? readOutline(picture.text).parts.filter((part) => part.items.length) : [];
@@ -223,7 +223,8 @@ function readFolder(library: Library, folder: string, keeps: (id: string) => boo
 const COLUMNS = ["id", "folder", "name", "sentence", "deadline", "pace", "goal_page", "picture_page", "route_page", "parts", "topics", "stages", "created", "state", "hue"] as const;
 
 /** Reads the goals' folders into the index. Says whether anything changed; when it did, devices are told. */
-export function indexGoals(world: World, library: Library): boolean {
+export function indexGoals(world: World, notes: NotesPages): boolean {
+  const { library } = notes.library(world);
   const folders = goalFolders(library);
   // A folder copied in the Finder carries the original's id. The folder the index already knows by that id keeps it
   // (and so its record of steps); with none known, the first does. The other gets an id of its own.
@@ -235,7 +236,7 @@ export function indexGoals(world: World, library: Library): boolean {
   }
   const found = new Map<string, Indexed>();
   for (const folder of folders) {
-    const one = orElse<Indexed | null>(`goals: read the folder ${folder}`, () => readFolder(library, folder, (id) => keeper.get(id) === folder), null);
+    const one = orElse<Indexed | null>(`goals: read the folder ${folder}`, () => readFolder(world, notes, library, folder, (id) => keeper.get(id) === folder), null);
     if (one) found.set(one.id, one);
   }
   return world.tx((db) => {
@@ -394,7 +395,7 @@ export function createGoal(world: World, notes: NotesPages, lang: Lang, input: {
     notes.create(world, { parent: folder, title: names.bench, text: benchPage(lang) });
   }
   world.tx(() => recordDomainEvent(world, { kind: "goal.created", subject: `goal:${id}`, payload: { id, ...(template ? { template: template.id } : {}) } }));
-  indexGoals(world, library);
+  indexGoals(world, notes);
   return { id };
 }
 
@@ -432,7 +433,7 @@ export function updateGoal(world: World, notes: NotesPages, lang: Lang, id: stri
     }
   }
   world.tx(() => recordDomainEvent(world, { kind: "goal.updated", subject: `goal:${id}`, payload: { id, fields: Object.keys(patch) } }));
-  indexGoals(world, library);
+  indexGoals(world, notes);
   return { ok: true };
 }
 
@@ -445,7 +446,7 @@ export function ensurePage(world: World, notes: NotesPages, lang: Lang, id: stri
   const found = findPage(library, folder, which);
   if (found) return { page: found.id };
   const made = notes.create(world, { parent: folder, title: NAMES[lang][which], ...(which === "bench" ? { text: benchPage(lang) } : {}) });
-  indexGoals(world, library);
+  indexGoals(world, notes);
   return { page: made.id };
 }
 
@@ -473,7 +474,7 @@ export function setStep(world: World, notes: NotesPages, id: string, key: string
     else db.prepare("DELETE FROM goal_steps WHERE goal = ? AND step = ?").run(id, step);
     recordDomainEvent(world, { kind: done ? "goal.step_done" : "goal.step_reopened", subject: `goal:${id}`, payload: { id, step } });
   });
-  indexGoals(world, library);
+  indexGoals(world, notes);
   return { key: step, done };
 }
 
@@ -526,14 +527,14 @@ export function removeGoal(world: World, notes: NotesPages, id: string): { entry
   const folder = rowOf(world, id).folder as string;
   const { entry } = notes.trash(world, folder);
   world.tx(() => recordDomainEvent(world, { kind: "goal.removed", subject: `goal:${id}`, payload: { id } }));
-  indexGoals(world, notes.library(world).library);
+  indexGoals(world, notes);
   return { entry };
 }
 
 /** Puts a removed goal's folder back. */
 export function restoreGoal(world: World, notes: NotesPages, entry: string): { ok: boolean } {
   const answer = notes.restore(world, entry);
-  indexGoals(world, notes.library(world).library);
+  indexGoals(world, notes);
   return answer;
 }
 

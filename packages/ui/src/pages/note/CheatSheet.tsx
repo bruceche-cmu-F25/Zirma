@@ -1,11 +1,11 @@
 /** How to write in a page, on one small card: the Markdown the editor turns into blocks as you type, the keys, and
  * what pasting does. Opened from a quiet "?" in the page's corner (and from ⋯ on a phone, where the corner is the
  * dock's). The written forms are the same in every language; only what they do is translated. */
-import { useEffect, useRef } from "react";
+import { useRef } from "react";
 import { t, type Key } from "../../i18n/index.ts";
 import { Icon } from "../../shell/icons.tsx";
-
-const MOD = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl+";
+import { MOD } from "../../shell/platform.ts";
+import { usePressAway } from "../../shell/useMenu.ts";
 
 /** What you type, and what it makes; examples in the user's language. */
 function rows(): Array<{ group: Key; rows: Array<[string, Key]> }> {
@@ -32,13 +32,7 @@ function rows(): Array<{ group: Key; rows: Array<[string, Key]> }> {
 
 export function CheatSheet({ onClose }: { onClose(): void }) {
   const card = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const away = (event: MouseEvent) => { if (card.current && !card.current.contains(event.target as Node) && !(event.target as Element).closest?.(".nt-help-btn")) onClose(); };
-    const escape = (event: KeyboardEvent) => { if (event.key === "Escape" && !event.isComposing) onClose(); };
-    document.addEventListener("mousedown", away);
-    document.addEventListener("keydown", escape);
-    return () => { document.removeEventListener("mousedown", away); document.removeEventListener("keydown", escape); };
-  }, [onClose]);
+  usePressAway(true, card, onClose);
   return (
     <div className="nt-help" ref={card} role="dialog" aria-label={t("notes.help.title")}>
       <div className="nt-help-head"><b>{t("notes.help.title")}</b><button type="button" className="nt-ib" onClick={onClose} aria-label={t("common.close")}><Icon name="close" /></button></div>

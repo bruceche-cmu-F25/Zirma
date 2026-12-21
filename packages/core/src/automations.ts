@@ -20,68 +20,27 @@ import { createConversation } from "./conversations.ts";
 import { recordDomainEvent } from "./events.ts";
 import { iso, newId } from "./ids.ts";
 import { localStamp } from "./time.ts";
-import { releaseHeldRun, requestCancel, submitRun, type Run, type RunState } from "./runs.ts";
+import { releaseHeldRun, requestCancel, submitRun, type Run } from "./runs.ts";
 import { heldForRetry, RETRY_AFTER_MS, scheduledAttempt, slotRequestId } from "./automation-retries.ts";
-import { userLocale, type Locale } from "./settings.ts";
-import { AUTOMATION_TEMPLATES, SECTIONS_GUIDE, TEMPLATE_OPTIONS, TEMPLATE_SCHEDULE, TEMPLATE_TEXT, type AutomationTemplate } from "./automation-templates.ts";
-import { AREA_COLOURS, type AreaColour } from "./areas.ts";
+import { userLocale } from "./settings.ts";
+import { SECTIONS_GUIDE, TEMPLATE_OPTIONS, TEMPLATE_SCHEDULE, TEMPLATE_TEXT } from "./automation-templates.ts";
 import type { World } from "./world.ts";
+import {
+  AREA_COLOURS, type AreaColour, type Automation as WireAutomation, AUTOMATION_KEEPS, AUTOMATION_LAYOUTS,
+  AUTOMATION_NOTIFIES, AUTOMATION_TEMPLATES, type AutomationKeep, type AutomationLayout, type AutomationNotify,
+  type AutomationTemplate, type Locale, type RunState, type Schedule,
+} from "@zirma/protocol";
 
-/** Every day is all seven; weekdays are 1 (Monday) to 7 (Sunday). */
-export interface Schedule { at: string; days: number[] }
-export { AUTOMATION_TEMPLATES, type AutomationTemplate };
 /** A slot more than this late (the home node was off) is skipped, not run. */
 export const CATCH_UP_MS = 12 * 60 * 60 * 1000;
 /** Fired this much after its slot, a run says it is late. */
 const LATE_MS = 5 * 60 * 1000;
 
-/** How a result is drawn: plain text, or one block per Markdown heading with its rows linked (docs/design/user-defined.md §3.3). */
-export const AUTOMATION_LAYOUTS = ["text", "sections"] as const;
-/** Which of its results stay in the Inbox: every one, or only the latest that worked. */
-export const AUTOMATION_KEEPS = ["all", "latest"] as const;
-/** When a result goes to the Inbox: every time, or only when the run changed or proposed something. */
-export const AUTOMATION_NOTIFIES = ["always", "changes"] as const;
-export type AutomationLayout = (typeof AUTOMATION_LAYOUTS)[number];
-export type AutomationKeep = (typeof AUTOMATION_KEEPS)[number];
-export type AutomationNotify = (typeof AUTOMATION_NOTIFIES)[number];
+/** An automation as it is stored: the protocol's, without what is worked out each time it is listed. */
+export type Automation = Omit<AutomationView, "instruction" | "nextAt" | "lastRun">;
 
-export interface Automation {
-  id: string;
-  /** The user's name for it; null for a template that keeps its own name in the user's language. */
-  name: string | null;
-  /** The sample it was made from, if any: only so its name and words follow the language until the user changes them,
-   * and so a deleted sample is not made again. Nothing else depends on it. */
-  template: AutomationTemplate | null;
-  layout: AutomationLayout;
-  keep: AutomationKeep;
-  notify: AutomationNotify;
-  /** Colour slot in tokens.css (`data-k`). */
-  k: AreaColour;
-  /** What Zirma is told each time; null for a template, whose words follow the user's language. */
-  goal: string | null;
-  schedule: Schedule;
-  enabled: boolean;
-  /** Each firing is given the last firing's result to go on from ("what changed since yesterday"). Off, a firing
-   * knows nothing of the ones before it. */
-  continueLast: boolean;
-  /** Where its runs go; made on the first firing. */
-  conversationId: string | null;
-  /** The last slot it fired for or skipped (ISO). */
-  lastSlot: string | null;
-  lastRunId: string | null;
-  createdAt: string;
-  updatedAt: string;
-}
-
-/** An automation as a page shows it: when it next fires and how its last run went. */
-export interface AutomationView extends Automation {
-  /** What Zirma is told each time, in the user's language: its own words, or its sample's. For editing and copying. */
-  instruction: string;
-  nextAt: string | null;
-  /** `error`: why it failed, as the run's code. `tries`: which try of its slot this was, when not the first.
-   * `retryAt`: when it is tried again, while another try is coming. */
-  lastRun: { id: string; state: RunState; at: string; reply: string | null; error?: string; tries?: number; retryAt?: string } | null;
-}
+/** An automation as it is listed, with its words, next firing and last run worked out. */
+export type AutomationView = WireAutomation;
 
 export class AutomationError extends Error {
   override readonly name = "AutomationError";

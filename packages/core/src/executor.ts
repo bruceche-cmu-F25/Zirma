@@ -6,30 +6,36 @@
  * what Zirma is doing; a tool that needs the user's permission is asked for
  * first, once, for exactly that call.
  */
-import { ASSISTANT_ACTOR } from "./actor.ts";
 import { existsSync } from "node:fs";
+import { homedir } from "node:os";
+import { isAbsolute } from "node:path";
 import { withCoreContext } from "./context.ts";
-import { getConversation, type ThinkingLevel } from "./conversations.ts";
-import { findProject, listProjects, type SessionMode } from "./projects.ts";
+import { getConversation } from "./conversations.ts";
+import { findProject, listProjects } from "./projects.ts";
 import { sessionPermissions } from "./shell.ts";
-import { createExternalGate, englishGateWords, realPath, type ExternalGate, type GateWords, type Situation } from "./gate.ts";
+import { createExternalGate, englishGateWords, insideOf, realPath, type ExternalGate, type GateWords, type Situation } from "./gate.ts";
 import { appendEvent, onEvents, recordDomainEvent, RunLeaseLostError } from "./events.ts";
-import { listRunFiles, type FileInfo } from "./files.ts";
+import { filesChangedIn, listFolderGrants, listToolGrants, toolKey } from "./grants.ts";
+import { listRunFiles } from "./files.ts";
 import { newId } from "./ids.ts";
-import { assistantNameOf, getSettings, userLocale, type Locale } from "./settings.ts";
+import { assistantNameOf, getSettings, userLocale } from "./settings.ts";
 import { firingContext } from "./automations.ts";
 import {
-  answerRequest, attemptDay, claimNextRun, conversationBefore, finishRun, heartbeatRun, runAfter, runBranches, openRequest, RUN_LEASE_MS, runAnswers, sweepRuns,
-  type Run, type RunRequest, type ViewContext,
+  answerRequest, attemptDay, claimNextRun, conversationBefore, finishRun, heartbeatRun, runAfter, runBranches, openRequest, RUN_LEASE_MS, runAnswers, RunError, sweepRuns,
+  type Run,
 } from "./runs.ts";
 import { keepRunSources, splitAnswer, type ToolAnswer } from "./run-sources.ts";
 import { localDate, localTime } from "./time.ts";
 import type { World } from "./world.ts";
+import {
+  ASSISTANT_ACTOR, type EngineModel, type FileInfo, type Locale, type RunDoing, type RunRequest, type SessionMode,
+  type ThinkingLevel, type ViewContext,
+} from "@zirma/protocol";
 
 /** What a tool may ask of the run it is part of. */
 export interface RunToolContext {
   /** Stops the run until the user answers; resolves with the answer. */
-  ask(request: { kind?: RunRequest["kind"]; question: string; options?: string[]; detail?: string; detailKind?: "command" | "site"; grant?: string; always?: boolean }): Promise<string>;
+  ask(request: { kind?: RunRequest["kind"]; question: string; options?: string[]; detail?: string; detailKind?: RunRequest["detailKind"]; grant?: string; always?: boolean }): Promise<string>;
   /** Records a moment in the run that is not a change to the world (e.g. `view`). */
   note(kind: string, payload: Record<string, unknown>): void;
   /** Checks a background command using the same live session policy as the engine's shell. */
@@ -162,8 +168,6 @@ export interface TurnUsage {
   cost?: number;
   durationMs?: number;
 }
-/** A model an engine can run, for choosing one per conversation. */
-export interface EngineModel { id: string; provider: string; name: string; reasoning: boolean; supportsImages?: boolean; engineDefault?: boolean; contextWindow?: number }
 /** Why an engine's turn failed, when the engine can tell: the code the run records as its error and the interface
  * explains (words `err.<code>`). Any other failure is recorded as `engine_failed`. */
 export const ENGINE_FAILURES = ["engine_unavailable", "engine_crashed", "rate_limited", "fast_unavailable", "timeout"] as const;
@@ -192,9 +196,6 @@ export interface EnginePort {
    * `model`: the conversation's own (`provider/model`); null for the user's default. */
   title?(input: { goal: string; reply: string; model: string | null }): Promise<string>;
 }
-/** What a run's model is doing while nothing of it shows yet (no words, no step running): waiting for its answer
- * to begin, thinking, or writing out a call to a tool (`label`: the tool's, as its step will say it). */
-export type RunDoing = { kind: "waiting" } | { kind: "thinking" } | { kind: "tool"; label: string };
 /** Not recorded: what a device may show while a run works. The reply so far, or what the model is doing before it. */
 export type LiveUpdate = { runId: string; conversationId: string } & ({ text: string } | { doing: RunDoing });
 export interface ExecuteOptions {
@@ -211,6 +212,11 @@ export interface ExecuteOptions {
   onFinished?: (run: Run) => void;
   /** Folders any run may read without asking (Zirma's skills). The composition root knows where they are. */
   readable?: readonly string[];
+  /** The system's temporary folders, read without asking (engine-seam.md §3.1.2); none when left out. Never the
+   * root or the home folder. */
+  scratch?: readonly string[];
+  /** Zirma's own data directories: always ask before reading (engine-seam.md §3.1.2). */
+  protectedDirs?: readonly string[];
   /** What the user is asked before one of the engine's own tools goes on, in their language. English without it. */
   gateWords?: GateWords;
 }
@@ -252,8 +258,9 @@ async function drive(world: World, run: Run, engine: EnginePort, options: Execut
   const heartbeat = setInterval(() => {
     try {
       if (heartbeatRun(world, run.id, options.owner, { leaseMs }).cancelRequested) controller.abort(new Stop("cancel"));
-    } catch {
-      controller.abort(new Stop("lease"));
+    } catch (error) {
+      if (error instanceof RunError && error.code === "lease") controller.abort(new Stop("lease"));
+      else controller.abort(error);
     }
   }, options.heartbeatMs ?? Math.floor(leaseMs / 3));
   // A heartbeat alone never keeps the process alive.
@@ -305,12 +312,31 @@ async function drive(world: World, run: Run, engine: EnginePort, options: Execut
   const files = options.attach ? listRunFiles(world, [run.id])[run.id] ?? [] : [];
   const attachments = files.length ? options.attach!(files) : [];
   const sent = attachments.flatMap((file) => (file.path ? [realPath(file.path)] : []));
+  // What may be read back without asking (engine-seam.md §3.1.2): the temporary folders, and the files this
+  // conversation changed outside its project (more join as this run changes them).
+  const home = realPath(homedir());
+  const scratch = [...new Set((options.scratch ?? []).map(realPath))].filter((dir) => dir !== "/" && dir !== home && !insideOf(dir, home));
+  const protectedDirs = [...new Set((options.protectedDirs ?? []).map(realPath))];
+  const written = new Set(filesChangedIn(world, conversation.id));
   const situation = (): Situation => {
     const { mode, grants } = sessionPermissions(world, conversation.id);
     return {
       project: root ? { root, mode: mode ?? "plan", commands: grants.map((grant) => grant.command) } : null,
       others, readable, files: sent, unattended: profile.unattended === true,
+      home, scratch, protectedDirs, written: [...written],
+      folders: listFolderGrants(world, conversation.id).map((grant) => grant.folder),
+      tools: listToolGrants(world).map((grant) => toolKey(grant.server, grant.tool)),
     };
+  };
+  /** A receipt of what the engine did, under the run's lease like any change. A report can come after the lease lapsed
+   * (the heartbeat stopped the run while a file was being written): a lapsed executor records nothing, and whoever
+   * takes the run over settles the step (engine-seam.md §3.1.1). */
+  const underLease = (event: { kind: string; subject: string; payload: Record<string, unknown> }) => {
+    try {
+      withCoreContext(context, () => world.tx(() => recordDomainEvent(world, event)));
+    } catch (error) {
+      if (!(error instanceof RunLeaseLostError)) throw error;
+    }
   };
   const gate = createExternalGate({
     situation,
@@ -325,21 +351,23 @@ async function drive(world: World, run: Run, engine: EnginePort, options: Execut
       ...(step.exit !== undefined ? { exit: step.exit } : {}), ...(step.ms !== undefined ? { ms: step.ms } : {}),
       ...(step.output ? { output: step.output.slice(-8000) } : {}),
     }),
-    // Under the run's lease, like any change: a lapsed executor records nothing.
     changed: (file) => {
-      withCoreContext(context, () => world.tx(() => recordDomainEvent(world, {
+      if (isAbsolute(file.path)) written.add(file.path);
+      underLease({
         kind: "file.changed", subject: `file:${file.path}`.slice(0, 160),
         payload: { path: file.path.slice(0, 500), added: file.added, removed: file.removed, created: file.created },
-      })));
+      });
     },
-    receipt: (call) => {
-      withCoreContext(context, () => world.tx(() => recordDomainEvent(world, {
-        kind: "external.called", subject: `tool:${call.tool}`.slice(0, 160), payload: { tool: call.tool, label: call.label, about: call.about?.slice(0, 200) },
-      })));
-    },
+    receipt: (call) => underLease({
+      kind: "external.called", subject: `tool:${call.tool}`.slice(0, 160), payload: { tool: call.tool, label: call.label, about: call.about?.slice(0, 200) },
+    }),
     words: options.gateWords ?? englishGateWords,
     locale: userLocale(world),
     assistant: assistantNameOf(getSettings(world)),
+    onError: (error) => {
+      if (controller.signal.aborted) return;
+      options.onEngineError?.(run, error);
+    },
   });
   // A background command (process_start) is decided like the engine's own commands.
   if (workspace) toolContext.command = (question, command) => gate.command(question, command);
@@ -433,7 +461,10 @@ async function drive(world: World, run: Run, engine: EnginePort, options: Execut
       gate.settle();
       await finishSteering?.();
       return finishRun(world, run.id, options.owner, stop === "cancel" ? { status: "cancelled" } : { status: "failed", error: errorCode(error) });
-    } catch {
+    } catch (finishError) {
+      if (!(finishError instanceof RunLeaseLostError) && !(finishError instanceof RunError && finishError.code === "lease")) {
+        options.onEngineError?.(run, finishError);
+      }
       return { ...run, state: "interrupted" };
     }
   } finally {

@@ -36,7 +36,7 @@ function setup(locale: "zh" | "en" = "zh") {
     else assert.ok(savePage(world, library, libraryId, { library: libraryId, id: page, base: read.fp, text }).ok);
   };
   const kinds = (cover: string) => parsePage(cover).blocks.map((source) => widgetOf(source.block)?.kind ?? null);
-  return { root, world, notes, module, library, op, snapshot, detail, shelf, file, pagesIn, drop, write, kinds, index: () => indexGoals(world, library) };
+  return { root, world, notes, module, library, op, snapshot, detail, shelf, file, pagesIn, drop, write, kinds, index: () => indexGoals(world, notes) };
 }
 
 test("the three to start from are a sample in the user's language, each a bench and a few pages", () => {

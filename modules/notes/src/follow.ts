@@ -72,6 +72,17 @@ const added: Follow = (world, move) => {
   columns("note_added", "id")(world, move);
 };
 
+/** The order each device chose for the pages under a page (level-orders.ts) goes with it, and the orders under its
+ * pages with theirs; an order left at the new path by a page that was there before is dropped first, as for the order
+ * above. */
+const levelOrders: Follow = (world, move) => {
+  const { from, to, under } = move;
+  const kept = world.db.prepare(`SELECT 1 FROM note_orders WHERE level = ?${under ? " OR level LIKE ? ESCAPE '\\'" : ""} LIMIT 1`).get(from, ...(under ? [`${escaped(from)}/%`] : []));
+  if (!kept) return;
+  world.db.prepare(`DELETE FROM note_orders WHERE level = ?${under ? " OR level LIKE ? ESCAPE '\\'" : ""}`).run(to, ...(under ? [`${escaped(to)}/%`] : []));
+  columns("note_orders", "level")(world, move);
+};
+
 /** The marks of the blocks Zirma wrote (marks.ts) go with the page, keyed by its path and a block's fingerprint; marks
  * left at the new path by a page that was there before are dropped first, as for the order above. */
 const marks: Follow = (world, move) => {
@@ -89,6 +100,7 @@ export const NOTE_TABLES: Readonly<Record<string, Follow | string>> = {
   note_history: columns("note_history", "page"),
   note_order: order,
   note_added: added,
+  note_orders: levelOrders,
   note_marks: marks,
   note_tidy: columns("note_tidy", "page"),
   // A reject's `sources` are the link names written in its words, not paths.

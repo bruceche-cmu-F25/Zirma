@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { acceptProposal, CORE_MIGRATIONS, listEvents, listNotices, listOpenProposals, listOutbound, openWorld, splitAnswer, tidyWorld, updateSettings, type World } from "@zirma/core";
+import { acceptProposal, CORE_MIGRATIONS, declineProposal, enqueueOutbound, listEvents, listNotices, listOpenProposals, listOutbound, openWorld, splitAnswer, tidyWorld, updateSettings, type World } from "@zirma/core";
 import { applyStep, assistantTools, deliverQueued, invokeOp, runTools, ServiceError, type GoogleService } from "@zirma/module-kit";
-import { buildRaw, checkAddress, mailModule, syncMail, type MailSnapshot } from "../src/index.ts";
+import { buildRaw, checkAddress, listSent, mailModule, syncMail, type MailSnapshot } from "../src/index.ts";
 
 const world = (): World => openWorld(":memory:", [...CORE_MIGRATIONS, ...mailModule.migrations]);
 const signal = new AbortController().signal;
@@ -65,8 +65,31 @@ test("nothing is sent without the user's yes: no run can call mail_send, it can 
   const [proposal] = listOpenProposals(w);
   assert.deepEqual([proposal.steps[0].preview, proposal.steps[0].detail], [
     "Reply to leo@studio.example: Re: 合同第二版",
-    "To: leo@studio.example\nSubject: Re: 合同第二版\n\nFriday works.",
+    "From: me@example.com\nTo: leo@studio.example\nSubject: Re: 合同第二版\n\nFriday works.",
   ]);
+});
+
+test("with two accounts that can send, a new email goes from the one named, a reply from the one it came to, and the detail says which", async () => {
+  const w = world();
+  await syncMail(w, { google: fakeGmail().google });
+  w.db.prepare("INSERT INTO mail_sources (account, can_read, can_send) VALUES ('lab@school.example', 0, 1), ('quiet@example.com', 1, 0)").run();
+  const step = () => { const [proposal] = listOpenProposals(w); const { input, detail } = proposal.steps[0]; declineProposal(w, proposal.id); return [(input as { account: string }).account, detail?.split("\n")[0]]; };
+
+  await propose(w, { to: ["ana@example.com"], subject: "Lab", body: "See you Monday.", from: "Lab@School.example" });
+  assert.deepEqual(step(), ["lab@school.example", "From: lab@school.example"]);
+  await propose(w, { to: ["ana@example.com"], subject: "Hi", body: "Hi Ana" });
+  assert.deepEqual(step(), ["lab@school.example", "From: lab@school.example"], "none named: the first that can send, as the Mail page's own new email");
+  await propose(w, { reply_to: "m1", body: "Friday works." });
+  assert.deepEqual(step(), ["me@example.com", "From: me@example.com"]);
+
+  assert.match(await propose(w, { reply_to: "m1", body: "Friday works.", from: "lab@school.example" }), /reply goes from the account the message came to, me@example\.com/);
+  assert.match(await propose(w, { to: ["ana@example.com"], subject: "Hi", body: "Hi", from: "someone@else.example" }), /can send from: lab@school\.example, me@example\.com/);
+  assert.match(await propose(w, { to: ["ana@example.com"], subject: "Hi", body: "Hi", from: "quiet@example.com" }), /has not let Zirma send/);
+  assert.equal(listOpenProposals(w).length, 0, "nothing proposed from an account it cannot send from");
+
+  updateSettings(w, { locale: "zh" });
+  await propose(w, { to: ["ana@example.com"], subject: "周一", body: "周一见。", from: "me@example.com" });
+  assert.deepEqual(step(), ["me@example.com", "发件人：me@example.com"]);
 });
 
 test("the proposal detail includes the whole body up to the send limit", async () => {
@@ -153,6 +176,21 @@ test("the mail page hears what was sent from here: Zirma's draft once accepted, 
   assert.equal(bodyOf(decode(sent[1].body.raw)), "One more thing: who signs first?");
   assert.deepEqual(page().map((mail) => mail[3]), ["done", "done"]);
   assert.match(String((invokeOp(w, [mailModule], { op: "mail.send", requestId: "own-2", input: { ...own, to: ["Leo <leo@studio.example>"] } }).result as { error?: string }).error), /plain email addresses/);
+});
+
+test("the mail page's sent mail: the last 30 of the last 14 days, oldest first", () => {
+  const w = world();
+  const hour = 3_600_000, now = Date.UTC(2026, 5, 30, 12);
+  const send = (n: number, at: number) => enqueueOutbound(w, {
+    module: "mail", action: "send", idempotent: false, now: at, preview: `Email ${n}`,
+    payload: { account: "me@example.com", to: ["leo@studio.example"], cc: [], subject: `No. ${n}`, body: "Hi." },
+  });
+  for (let n = 0; n < 5; n++) send(n, now - 20 * 24 * hour + n * hour);
+  for (let n = 5; n < 45; n++) send(n, now - 45 * hour + n * hour);
+  const sent = listSent(w, now);
+  assert.equal(sent.length, 30);
+  assert.deepEqual([sent[0].subject, sent.at(-1)!.subject], ["No. 15", "No. 44"], "the newest 30, oldest first");
+  w.close();
 });
 
 test("an old send keeps its receipt through upkeep, including the conflict check", () => {

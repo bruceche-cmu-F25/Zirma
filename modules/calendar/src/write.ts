@@ -125,6 +125,12 @@ function queue(world: World, action: "add" | "move" | "respond", payload: AddInp
   return { queued: outbound.id };
 }
 
+/** The writable calendar entry for this account and id, only when the account itself lets Zirma write. */
+function writableCalendar(world: World, account: string, calendarId: string) {
+  const access = source(world, account);
+  return access?.canWrite ? access.calendars.find((candidate) => candidate.id === calendarId && candidate.writable) : undefined;
+}
+
 export const calendarOps = [
   defineOp({
     name: "calendar.add",
@@ -181,8 +187,7 @@ export const calendarOps = [
     input: Type.Object({ ...Ids, title: Type.String({ minLength: 1, maxLength: 300 }), when: WhenSchema,
       location: Type.Optional(Type.String({ maxLength: 300 })), notes: Type.Optional(Type.String({ maxLength: 4000 })) }),
     run(world, input): { queued: string; id: string; k?: string } | { error: DirectRefusal } {
-      const access = source(world, input.account);
-      const calendar = access?.canWrite ? access.calendars.find((candidate) => candidate.id === input.calendarId && candidate.writable) : undefined;
+      const calendar = writableCalendar(world, input.account, input.calendarId);
       if (!calendar) return { error: "no_write" };
       const title = input.title.trim();
       if (!title) return { error: "nothing" };
@@ -204,8 +209,7 @@ export const calendarOps = [
     run(world, input): { queued: string; k?: string } | { error: DirectRefusal } {
       const row = world.db.prepare("SELECT * FROM calendar_events WHERE account = ? AND id = ?").get(input.account, input.id) as Row | undefined;
       if (!row) return { error: "gone" };
-      const access = source(world, row.account);
-      if (!access?.canWrite || !access.calendars.find((calendar) => calendar.id === row.calendar_id)?.writable) return { error: "no_write" };
+      if (!writableCalendar(world, row.account, row.calendar_id)) return { error: "no_write" };
       if (row.organizer_self !== 1) return { error: "not_yours" };
       const title = input.title?.trim();
       const pending = pendingFor(world, row.account, row.id);
@@ -246,8 +250,7 @@ export const calendarOps = [
         const payload: DeleteInput = { account: made.account, calendarId: made.calendarId, eventId: made.eventId, title: made.title, at: format(made.when, locale), notify: false, attendees: 0 };
         return { queued: enqueueOutbound(world, { module: "calendar", action: "delete", payload, preview: SAY[locale].delete(payload), idempotent: true, quiet: true, afterId }).id };
       }
-      const access = source(world, row.account);
-      if (!access?.canWrite || !access.calendars.find((calendar) => calendar.id === row.calendar_id)?.writable) return { error: "no_write" };
+      if (!writableCalendar(world, row.account, row.calendar_id)) return { error: "no_write" };
       if (row.organizer_self !== 1) return { error: "not_yours" };
       const payload: DeleteInput = {
         account: row.account, calendarId: row.calendar_id, eventId: row.id.slice(row.calendar_id.length + 1), title: row.title, at: whenWas(row, locale),
@@ -448,8 +451,7 @@ export const calendarWriteTools = [
     pin(world, params) {
       const row = eventRow(world, params.event);
       if (!row) return { error: `No event ${params.event} in the calendar mirror. Use calendar_list for ids.` };
-      const access = source(world, row.account);
-      if (!access?.canWrite || !access.calendars.find((calendar) => calendar.id === row.calendar_id)?.writable) return { error: NO_WRITE };
+      if (!writableCalendar(world, row.account, row.calendar_id)) return { error: NO_WRITE };
       if (row.organizer_self !== 1) return { error: "The user does not organize this event, so it cannot be moved for everyone. Propose an answer (calendar_respond), or suggest they ask the organizer." };
       const when = whenFrom(params);
       if ("error" in when) return when;
@@ -474,7 +476,7 @@ export const calendarWriteTools = [
       const row = eventRow(world, params.event);
       if (!row) return { error: `No event ${params.event} in the calendar mirror. Use calendar_list for ids.` };
       if (!row.response || row.organizer_self === 1) return { error: "This is not an invitation the user can answer." };
-      if (!source(world, row.account)?.canWrite) return { error: NO_WRITE };
+      if (!writableCalendar(world, row.account, row.calendar_id)) return { error: NO_WRITE };
       const locale = userLocale(world);
       const at = whenWas(row, locale);
       const input: RespondInput = { account: row.account, calendarId: row.calendar_id, eventId: row.id.slice(row.calendar_id.length + 1), title: row.title, response: params.response, at };

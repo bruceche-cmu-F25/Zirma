@@ -11,24 +11,23 @@
  * - Each thing is what it says: a web address, a conversation of the user's (zirma://chat/<id>), a page that exists.
  * - Nothing already on the page, nothing said twice, nothing the user turned down here before.
  *
- * The yes is one change to the page (`bringStep`, `bringToPage`): every line kept goes in with one save of the file
- * and one entry in its history, or none does. A thing the page came to name while the offer waited is left out,
+ * The yes is one change to the page (`note.bring` goes in `together`, `bringToPage`): every line kept goes in with
+ * one save of the file and one entry in its history, or none does. A thing the page came to name while the offer waited is left out,
  * as it would have been when laid out.
  */
 import { createHash } from "node:crypto";
-import { acceptedSteps, actingTurn, checkedAgainst, conversationWords, newId, proposeChange, refusedSteps, Type, withdrawProposals, type ProposalStep, type Static, type World } from "@zirma/module-kit";
-import { chatAddress, chatLine, chatOf, chatOfLine } from "@zirma/protocol";
-import { pageResolver, type PageResolver } from "./domain.ts";
+import { actingTurn, conversationWords, newId, proposeChange, refusedSteps, Type, withdrawProposals, type ProposalStep, type Static, type World } from "@zirma/module-kit";
+import { addressKey, chatAddress, chatLine, chatOf, chatOfLine, webAddress } from "@zirma/protocol";
+import { pageIn, pageResolver, type PageResolver } from "./domain.ts";
 import { inZirma, type Library } from "./library.ts";
-import { blockPrint, linkPage, parsePage, readBlocks } from "./markdown/index.ts";
-import { refKey, refsOf } from "./refs.ts";
+import { blockPrint, linkPage, pageRef, parsePage, readBlocks } from "./markdown/index.ts";
+import { refsOf } from "./refs.ts";
 import { writeChecked, withWords, type PutAnswer } from "./put.ts";
 
 /** The most things one offer lays out (a proposal has at most 20 steps). */
 export const OFFER_MAX = 12;
 /** How long an offer waits on its page: it was asked for now, so a day. */
 const OFFER_TTL_MS = 24 * 60 * 60 * 1000;
-const WEB = /^https?:\/\/\S+$/i;
 
 export type OfferKind = "link" | "chat" | "note";
 
@@ -69,12 +68,15 @@ export function offerKey(page: string): string {
 /** The thing a line of an offer names, as the line reads in the page, or null for a line of anything else. */
 export function addressOfLine(line: string): string | null {
   const text = line.trim();
-  if (WEB.test(text)) return text;
+  if (isWeb(text)) return text;
   const chat = chatOfLine(text);
   if (chat) return chatAddress(chat.id);
-  const page = /^\[\[([^\]|#]+)(?:[#|][^\]]*)?\]\]$/.exec(text);
-  return page ? `[[${page[1].trim()}]]` : null;
+  const page = text.startsWith("[[") ? pageRef(text) : null;
+  return page ? `[[${page.path}]]` : null;
 }
+
+/** A web address that can stand on a line of its own: one, as written, with nothing else on the line. */
+const isWeb = (text: string) => !/\s/.test(text) && webAddress(text) !== null;
 
 /** Lays out what was found for this page, or says why nothing was. */
 export function offerToPage(world: World, library: Library, input: { page: string; items: readonly OfferItem[]; title: string; summary: string }): OfferAnswer {
@@ -128,26 +130,13 @@ export function offerToPage(world: World, library: Library, input: { page: strin
   return { ok: true, id: made.id, laid: laid.map(({ kind, title }) => ({ kind, title })), left };
 }
 
-/** One `note.bring` step, carried out. The lines one yes brings to a page go in together, so the first of them writes
- * them all (those the user left out are not among them) and the rest have nothing left to do: one save of the file,
- * one entry in its history, or nothing at all. A step that is no part of a yes being carried out (a device's own
- * command) goes in by itself. `hooks` is for tests. */
-export function bringStep(world: World, library: Library, input: BringInput, hooks?: { beforeSwap?: () => void }): PutAnswer {
-  const together = (acceptedSteps(world) ?? [])
-    .flatMap((step) => (step.op === "note.bring" ? [checkedAgainst(BRING_INPUT, step.input, "input for note.bring")] : []))
-    .filter((one) => one.id === input.id);
-  const place = together.findIndex((one) => one.mark === input.mark);
-  if (place > 0) return { ok: true, page: input.id, entry: null, added: 0 };
-  return bringToPage(world, library, { page: input.id, lines: place === 0 ? together : [input] }, hooks);
-}
-
 /** Lines brought to a page as ONE change: the page is read once, each line is put in its place in memory (after the
  * one brought before it, else the cursor's block, else the end), the whole is checked as any write of Zirma's is
  * (put.ts `writeChecked`: the user's blocks kept, nothing twice in a row), and the file is saved once, against the
  * version read. One entry in the page's history, under the mark of every step it wrote (`appliedEntries`), takes it
  * back. A line whose thing is on the page by now (put there since it was laid out, or by a line before it here) is
  * left out and is no failure: with none left, nothing is written. Anything that does not pass writes nothing. */
-export function bringToPage(world: World, library: Library, input: { page: string; lines: readonly BringInput[] }, hooks?: { beforeSwap?: () => void }): PutAnswer {
+export function bringToPage(world: World, library: Library, input: { page: string; lines: readonly BringInput[] }): PutAnswer {
   if (inZirma(input.page)) return { ok: false, reason: "zirma" };
   const read = library.read(input.page);
   if (!read) return { ok: false, reason: "not_found" };
@@ -165,7 +154,7 @@ export function bringToPage(world: World, library: Library, input: { page: strin
     if (name) here.add(name);
     marks.push(line.mark);
   }
-  return writeChecked(world, library, { page: input.page, read, after, how: "append", extra: { proposals: marks }, from: input.lines[0]?.from }, hooks);
+  return writeChecked(world, library, { page: input.page, read, after, how: "append", extra: { proposals: marks }, from: input.lines[0]?.from });
 }
 
 /** One thing as it goes in, or why it cannot. */
@@ -181,20 +170,19 @@ function thingOf(world: World, library: Library, item: OfferItem): { kind: Offer
     const at = chatAddress(chat);
     return { kind: "chat", title: title || at, line: chatLine(chat, title), name: at };
   }
-  if (WEB.test(address)) return { kind: "link", title: (item.title ?? "").trim().slice(0, 200) || address, line: address, name: address };
+  if (isWeb(address)) return { kind: "link", title: (item.title ?? "").trim().slice(0, 200) || address, line: address, name: address };
   if (/^[a-z][a-z0-9+.-]*:/i.test(address)) return { left: "unknown" };
-  const wiki = /^\[\[([^\]|#]+)(?:[#|][^\]]*)?\]\]$/.exec(address);
-  const page = (wiki ? wiki[1] : address).trim().replace(/\.md$/i, "").replace(/^\/+/, "");
+  const page = pageIn(world, address);
   if (!page || !library.read(page)) return { left: "no_page" };
   return { kind: "note", title: page.split("/").pop()!, line: `[[${page}]]`, name: `[[${page}]]`, page };
 }
 
-/** One key for one thing however it is written: an address by refs.ts `refKey` (the key 「用在」 counts its uses by:
- * a web address's path keeps its case, its host and a trailing `/` do not matter), a page by the page its `[[link]]`
- * names from this page (`resolveTarget`), so `[[Kyoto]]` and `[[Travel/Kyoto]]` are one page. */
+/** One key for one thing however it is written: an address by its one form (protocol `addressKey`, the key 「用在」
+ * counts its uses by), a page by the page its `[[link]]` names from this page (`resolveTarget`), so `[[Kyoto]]` and
+ * `[[Travel/Kyoto]]` are one page. */
 function keyOf(name: string, resolve: PageResolver, from: string): string {
   const page = /^\[\[([^\]]+)\]\]$/.exec(name);
-  if (!page) return refKey(name) ?? name;
+  if (!page) return addressKey(name) ?? name;
   return `[[${(resolve(page[1], from) ?? linkPage(page[1])).toLowerCase()}]]`;
 }
 

@@ -15,6 +15,8 @@
 /* The user is working at the foot of the page (Tell.tsx, inUse.ts): the line is said under the page's top edge. */
 .page:not(:has(.ask-over)) > .tell-anchor[data-at="top"] .tell { top: calc(-1 * var(--tell-rise)); bottom: auto; animation-name: tell-in-top; }
 .page:has(.ask-over) .tell { animation-name: tell-in-top; }
+/* A card the user opened lies over it (Tell.tsx): out of sight until the card goes. */
+.tell[data-under] { visibility: hidden; }
 @keyframes tell-in { from { opacity: 0; transform: translate(-50%, 4px); } }
 @keyframes tell-in-top { from { opacity: 0; transform: translate(-50%, -4px); } }
 @media (prefers-reduced-motion: reduce) { .tell { animation: none; } }

@@ -17,7 +17,13 @@ export interface Arrangement {
   setSheet(next: Sheet | ((current: Sheet) => Sheet)): void;
   /** A phone: the dock's tabs have given way to the ask bar. */
   asking: boolean;
+  /** Brings the ask bar up to be written in, the cursor in it, or gives its place back to the tabs. */
   setAsking(asking: boolean): void;
+  /** A phone: the ask bar came up to be written in. False when it came up beside a page just opened. */
+  cursor: boolean;
+  /** A phone: a page was opened from the dock, the sidebar's sheet or a swipe, and the tabs give way to the ask bar.
+   * The cursor stays out of it, so no keyboard comes up over the page. */
+  settle(): void;
   /** Takes away whatever covers the page. */
   revealPage(): void;
   /** Bring Zirma's panel up: beside the page on a desktop, as a sheet on a phone. */
@@ -33,9 +39,14 @@ export function useArrangement(): Arrangement {
   const phone = useMedia(PHONE);
   const viewport = useViewportWidth();
   const [sheet, setSheet] = useState<Sheet>(null);
-  const [asking, setAsking] = useState(false);
+  const [asking, setBar] = useState(false);
+  const [cursor, setCursor] = useState(false);
   const panel = layout.zirma;
+  // The whole conversation was opened from the bar: closed, it leaves the bar as beside any page, with no keyboard.
+  if (sheet === "zirma" && cursor) setCursor(false);
 
+  const setAsking = useCallback((next: boolean) => { setBar(next); setCursor(next); }, []);
+  const settle = useCallback(() => { if (phone) { setBar(true); setCursor(false); } }, [phone]);
   const revealPage = useCallback(() => setSheet(null), []);
   const showZirma = useCallback(() => {
     if (phone) setSheet("zirma");
@@ -52,9 +63,9 @@ export function useArrangement(): Arrangement {
   const showBar = useCallback(() => {
     if (phone) { setSheet(null); setAsking(true); }
     else if (panel !== "closed") setLayout({ zirma: "closed" });
-  }, [phone, panel, setLayout]);
+  }, [phone, panel, setLayout, setAsking]);
 
-  return { phone, viewport, layout, setLayout, sheet, setSheet, asking, setAsking, revealPage, showZirma, toggleZirma, closeZirma, showBar };
+  return { phone, viewport, layout, setLayout, sheet, setSheet, asking, setAsking, cursor, settle, revealPage, showZirma, toggleZirma, closeZirma, showBar };
 }
 
 /** What is drawn for the page on screen, given the arrangement. */

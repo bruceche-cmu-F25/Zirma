@@ -6,10 +6,10 @@ import { statSync } from "node:fs";
 import { isAbsolute, resolve } from "node:path";
 import { setImmediate as yieldToRequests } from "node:timers/promises";
 import { ASSISTANT_ACTOR, type AssistantActor, localDate, newId, recordDomainEvent, type Migration, type World } from "@zirma/module-kit";
-import { findTask, isImageName, linkPage, parsePage, readableBlock, setProperty, taskRef, type ParsedPage } from "./markdown/index.ts";
-import { bornOf, fingerprint, idOf, inZirma, Library, LibraryError, parentOf, safeName, ZIRMA_DIR, type PageFile, type SaveResult } from "./library.ts";
+import { findTask, isImageName, linkPage, pageRef, parsePage, readableBlock, setProperty, taskBox, taskRef, type ParsedPage } from "./markdown/index.ts";
+import { bornOf, fingerprint, idOf, inZirma, Library, LibraryError, parentOf, safeName, ZIRMA_DIR, type PageFile } from "./library.ts";
 import type { DeletedPage, HistoryEntry, Material, NotePage, PageDetail, SearchHit } from "./types.ts";
-import { moveInTransaction, restoreOnRollback, saveInTransaction } from "./file-changes.ts";
+import { pageWrites } from "./writes.ts";
 import { followPage } from "./follow.ts";
 import { addReject, addSkip, keptRow, noteKept, removeReject, removeSkip } from "./layer-store.ts";
 import { addedLines } from "./kept-format.ts";
@@ -237,6 +237,8 @@ function dropIndexed(world: World, id: string): void {
   // Its place among the pages beside it goes too: a new page by the same name later starts after them, by name.
   world.db.prepare("DELETE FROM note_order WHERE id = ?").run(id);
   world.db.prepare("DELETE FROM note_added WHERE id = ?").run(id);
+  // The order chosen for the pages under it, on every device (level-orders.ts).
+  world.db.prepare("DELETE FROM note_orders WHERE level = ?").run(id);
   world.db.prepare("DELETE FROM note_links WHERE page = ?").run(id);
   world.db.prepare("DELETE FROM note_refs WHERE page = ?").run(id);
   pruneMarks(world, id, null);
@@ -246,7 +248,7 @@ function dropIndexed(world: World, id: string): void {
 /** Which page a link's target names (Obsidian's rules, without guessing): a path names that page; a bare name names
  * the one page with that name, and nothing when two pages share it. Case does not matter. */
 export function resolveTarget(target: string, pages: ReadonlyMap<string, string[]>, ids: ReadonlySet<string>, from?: string | null): string | null {
-  const name = linkPage(target).replace(/\.md$/i, "").replace(/^\/+/, "");
+  const name = pageRef(target)?.path;
   if (!name) return null;
   const lower = name.toLowerCase();
   if (name.includes("/")) {
@@ -267,20 +269,60 @@ export function resolveTarget(target: string, pages: ReadonlyMap<string, string[
  * page's id as it is written, or null. */
 export type PageResolver = (target: string, from?: string | null) => string | null;
 
+/** A page as a name can name it: its id (its path) and its name. */
+export interface NamedPage { id: string; title: string }
+
 export function pageResolver(world: World): PageResolver {
+  return resolverOf(indexedPages(world));
+}
+
+function indexedPages(world: World): NamedPage[] {
+  return world.db.prepare("SELECT id, title FROM note_pages").all().map((row) => ({ id: row.id as string, title: row.title as string }));
+}
+
+function resolverOf(pages: readonly NamedPage[]): PageResolver {
   const byLower = new Map<string, string>();
   const byName = new Map<string, string[]>();
-  for (const row of world.db.prepare("SELECT id, title FROM note_pages").all()) {
-    const id = row.id as string;
-    byLower.set(id.toLowerCase(), id);
-    const key = (row.title as string).toLowerCase();
-    byName.set(key, [...(byName.get(key) ?? []), id.toLowerCase()]);
+  for (const page of pages) {
+    byLower.set(page.id.toLowerCase(), page.id);
+    const key = page.title.toLowerCase();
+    byName.set(key, [...(byName.get(key) ?? []), page.id.toLowerCase()]);
   }
   const ids = new Set(byLower.keys());
   return (target, from) => {
     const found = resolveTarget(target, byName, ids, from);
     return found ? byLower.get(found) ?? null : null;
   };
+}
+
+/** The page a name names, as a tool or the model gives it (docs/design/notes-seams.md §3.1): the name taken apart
+ * (`pageRef`: `[[path#heading|alias]]`, `![[path]]`, `path.md`, `/path`), then the page with that path, case aside, or
+ * the page it was renamed or moved to since, else the one page a link by that name names (`resolveTarget`). Among
+ * `pages` when given (the user's own, say), else among all. Null when there is none, or the name does not say which. */
+export function pageIn(world: World, name: string, pages?: readonly NamedPage[]): string | null {
+  const ref = pageRef(name);
+  if (!ref) return null;
+  const among = pages ?? indexedPages(world);
+  const lower = ref.path.toLowerCase();
+  const exact = among.find((page) => page.id.toLowerCase() === lower);
+  if (exact) return exact.id;
+  const moved = currentPage(world, ref.path);
+  if (moved && among.some((page) => page.id === moved)) return moved;
+  return resolverOf(among)(ref.path);
+}
+
+/** Where a page is now, when it was renamed or moved since (it, or a page it is under): followed through the notes'
+ * history, renames taken back left out. The id itself while it is still a page; null when it is gone. */
+export function currentPage(world: World, id: string): string | null {
+  if (getPage(world, id)) return id;
+  let now = id;
+  const renames = world.db.prepare("SELECT extra FROM note_history WHERE kind = 'rename' AND undone = 0 ORDER BY at, rowid").all();
+  for (const row of renames) {
+    const { from, to } = JSON.parse(row.extra as string) as { from: string; to: string };
+    if (now === from) now = to;
+    else if (now.startsWith(`${from}/`)) now = `${to}${now.slice(from.length)}`;
+  }
+  return now !== id && getPage(world, now) ? now : null;
 }
 
 function resolveLinks(world: World, pages?: readonly string[]): void {
@@ -629,7 +671,7 @@ export type SaveAnswer =
   /** `entry`: the page's history entry the save went into, when it was asked to stand alone (a change said yes to). */
   | { ok: true; fp: string; entry?: string | null }
   | { ok: false; reason: "library" }
-  | { ok: false; reason: "changed"; current: { text: string; fp: string } | null; kept?: string }
+  | { ok: false; reason: "changed"; current: { text: string; fp: string } | null }
   | { ok: false; reason: "zirma" };
 
 /** Zirma's layer is written by Zirma's own task, never by a save from the editor (notes-two-layers.md 4.4: the
@@ -637,26 +679,23 @@ export type SaveAnswer =
 
 /**
  * A save from the editor (research 3.4): refused when it was made in another library, refused when the file is not
- * the version it was made from (the answer carries the file as it is now), else written, read into the index, and
- * kept in the page's history.
+ * the version it was made from or another app wrote it in the very instant (the answer carries the file as it is
+ * now, which the editor merges with its own and saves again), else written, read into the index, and kept in the
+ * page's history, all as one.
  */
-export function savePage(world: World, library: Library, libraryId: string, input: { library: string; id: string; base: string | null; text: string }, hooks?: { beforeSwap?: () => void }, history?: { summary: string; extra?: Record<string, unknown>; actor?: "user" | AssistantActor }): SaveAnswer {
+export function savePage(world: World, library: Library, libraryId: string, input: { library: string; id: string; base: string | null; text: string }, history?: { summary: string; extra?: Record<string, unknown>; actor?: "user" | AssistantActor }): SaveAnswer {
   if (input.library !== libraryId) return { ok: false, reason: "library" };
   if (inZirma(input.id)) return { ok: false, reason: "zirma" };
   const before = library.read(input.id);
-  let entry: string | null = null;
-  const saved = world.tx(() => {
-    const saved: SaveResult = library.save(input.id, input.base, input.text, hooks);
-    if (saved.ok && before) restoreOnRollback(world, library, input.id, saved.fp, before.text);
-    else if (!saved.ok && saved.written && saved.current) restoreOnRollback(world, library, input.id, saved.written, saved.current.text);
+  return world.tx(() => {
+    const saved = pageWrites(world, library).save(input.id, input.base, input.text);
+    // Written or not, the index reads the file as it is now.
     indexOne(world, library, input.id);
-    // What did go in is history even when another app's version had to be set aside in the same moment. A change said
-    // yes to is an entry of its own (named by `history`), so it can be taken back by itself.
-    if (saved.ok || saved.written) entry = recordEdit(world, input.id, before?.text ?? "", input.text, history?.actor ?? "user", history?.summary, history?.extra);
-    return saved;
+    if ("left" in saved) return { ok: false, reason: "changed", current: saved.left };
+    // A change said yes to is an entry of its own (named by `history`), so it can be taken back by itself.
+    const entry = recordEdit(world, input.id, before?.text ?? "", input.text, history?.actor ?? "user", history?.summary, history?.extra);
+    return history ? { ok: true, fp: saved.written, entry } : { ok: true, fp: saved.written };
   });
-  if (saved.ok) return history ? { ...saved, entry } : saved;
-  return { ok: false, reason: "changed", current: saved.current ? { text: saved.current.text, fp: saved.current.fp } : null, ...(saved.kept ? { kept: saved.kept } : {}) };
 }
 
 /** Whether a page's words are none at all: nothing but its properties and white space. */
@@ -700,8 +739,8 @@ export function createPage(world: World, library: Library, input: { parent?: str
   const id = library.freeName(input.parent ?? null, input.title);
   // `body`: words a new page starts with, under the usual properties (a link kept as a note, links-notes.md §3).
   const text = input.text ?? `---\ncreated: ${localDate()}\n---\n${input.body ?? ""}`;
-  library.create(id, text);
   world.tx(() => {
+    pageWrites(world, library).create(id, text);
     indexOne(world, library, id);
     recordStep(world, id, "create", { id, ...(input.why ? { why: input.why } : {}) }, { after: text }, input.actor ?? "user", input.from);
   });
@@ -748,8 +787,9 @@ function relink(world: World, library: Library, from: string, to: string, pages:
     let body = parsed.body;
     for (const edit of edits.sort((a, b) => b.start - a.start)) body = body.slice(0, edit.start) + edit.text + body.slice(edit.end);
     const text = (parsed.bom ? "\uFEFF" : "") + body;
-    const written = saveInTransaction(world, library, page, read, text);
-    if (written === null) { skipped.push(page); continue; }
+    const saved = pageWrites(world, library).save(page, read.fp, text);
+    if ("left" in saved) { skipped.push(page); continue; }
+    const written = saved.written;
     // A page of Zirma's that followed a rename is still as Zirma left it.
     if (inZirma(page) && keptRow(world, page)?.fp === read.fp) noteKept(world, page, text, written);
     indexOne(world, library, page);
@@ -771,7 +811,7 @@ export function movePage(world: World, library: Library, input: { id: string; ti
   // Which pages link here is read before the move: after it, their links no longer find the page.
   const linking = linkingPages(world, input.id).map((page) => (page === input.id || page.startsWith(`${input.id}/`) ? to + page.slice(input.id.length) : page));
   return world.tx(() => {
-    moveInTransaction(world, library, input.id, to);
+    pageWrites(world, library).move(input.id, to);
     // The page, and every page under it, keep what is kept by their paths under the new ones.
     followPage(world, { from: input.id, to, under: true });
     indexLibrary(world, library);
@@ -782,14 +822,14 @@ export function movePage(world: World, library: Library, input: { id: string; ti
 
 /** Moves a page and its sub-pages to the library's trash. */
 export function trashPage(world: World, library: Library, id: string, options?: { pageOnly?: boolean }): { place: string } {
-  const place = library.trash(id, options);
-  world.tx(() => {
+  return world.tx(() => {
+    const place = pageWrites(world, library).trash(id, options);
     indexLibrary(world, library);
     // A page of Zirma's the user deleted: Zirma does not keep that subject again (notes-two-layers.md 4.4).
     if (inZirma(id)) addSkip(world, id.split("/").pop()!, "deleted");
     recordStep(world, id, "delete", { place, ...(inZirma(id) ? { skip: id.split("/").pop()! } : {}) });
+    return { place };
   });
-  return { place };
 }
 
 /** A page made here a moment ago and left as it was made (no words, no other change, no pages under it) is not
@@ -802,8 +842,8 @@ export function discardPage(world: World, library: Library, id: string): { ok: t
   if (!read) return { ok: false, reason: "gone" };
   const made = rows.length === 1 && rows[0].kind === "create" && rows[0].undone === 0 ? rows[0] : null;
   if (!made || made.after !== read.text || library.list().some((page) => page.parent === id)) return { ok: false, reason: "changed" };
-  library.removeUntouched(id);
   world.tx(() => {
+    pageWrites(world, library).remove(id);
     world.db.prepare("DELETE FROM note_history WHERE page = ?").run(id);
     indexLibrary(world, library);
     recordDomainEvent(world, { kind: "note.discarded", subject: `note:${id}`, payload: { page: id } });
@@ -890,11 +930,12 @@ export function flipHistory(world: World, library: Library, entryId: string, red
         if (!read) return { ok: false, reason: "gone" };
         const next = redo ? swapBack(read.text, after, before) : swapBack(read.text, before, after);
         if (next === null) return { ok: false, reason: "changed" };
-        // The file is written with the rest of it, or not at all (file-changes.ts): another app's write in the same
-        // moment is put back and the change is said not to fit, instead of going in unrecorded.
+        // The file is written with the rest of it, or not at all (writes.ts): another app's write in the same moment
+        // stays and the change is said not to fit, instead of going in unrecorded.
         const written = world.tx(() => {
-          const fp = saveInTransaction(world, library, page, read, next);
-          if (fp === null) return null;
+          const saved = pageWrites(world, library).save(page, read.fp, next);
+          if ("left" in saved) return null;
+          const fp = saved.written;
           indexOne(world, library, page);
           if (redo) markAgain(world, row);
           if (inZirma(page)) {
@@ -922,44 +963,43 @@ export function flipHistory(world: World, library: Library, entryId: string, red
           const read = library.read(page);
           if (!read) return { ok: false, reason: "gone" };
           if (after !== null && read.text !== after) return { ok: false, reason: "changed" };
-          const place = library.trash(page);
           world.tx(() => {
+            const place = pageWrites(world, library).trash(page);
             world.db.prepare("UPDATE note_history SET extra = ? WHERE id = ?").run(JSON.stringify({ ...extra, place }), entryId);
             indexLibrary(world, library);
             if (inZirma(page)) addSkip(world, page.split("/").pop()!, "deleted");
+            mark();
           });
         } else {
           if (!extra.place) return { ok: false, reason: "gone" };
-          library.restore(page, extra.place);
           world.tx(() => {
+            pageWrites(world, library).restore(page, extra.place);
             indexLibrary(world, library);
             if (inZirma(page)) removeSkip(world, page.split("/").pop()!);
+            mark();
           });
         }
-        mark();
         return { ok: true };
       }
       case "delete": {
-        if (!redo) library.restore(page, extra.place);
-        else {
-          const place = library.trash(page);
-          world.tx(() => world.db.prepare("UPDATE note_history SET extra = ? WHERE id = ?").run(JSON.stringify({ ...extra, place }), entryId));
-        }
         world.tx(() => {
+          const writes = pageWrites(world, library);
+          if (!redo) writes.restore(page, extra.place);
+          else world.db.prepare("UPDATE note_history SET extra = ? WHERE id = ?").run(JSON.stringify({ ...extra, place: writes.trash(page) }), entryId);
           indexLibrary(world, library);
           if (extra.skip) { if (redo) addSkip(world, extra.skip, "deleted"); else removeSkip(world, extra.skip); }
+          mark();
         });
-        mark();
         return { ok: true };
       }
       case "rename": {
         const [now, back] = redo ? [extra.from, extra.to] : [extra.to, extra.from];
-        library.move(now, back);
         world.tx(() => {
+          pageWrites(world, library).move(now, back);
           followPage(world, { from: now, to: back, under: true });
           indexLibrary(world, library);
+          mark();
         });
-        mark();
         return { ok: true };
       }
       case "adopt": {
@@ -971,15 +1011,16 @@ export function flipHistory(world: World, library: Library, entryId: string, red
         if (!read) return { ok: false, reason: "gone" };
         if (read.text !== now) return { ok: false, reason: "changed" };
         if (library.read(there)) return { ok: false, reason: "exists" };
-        library.create(there, back);
-        library.removeUntouched(here);
         world.tx(() => {
+          const writes = pageWrites(world, library);
+          writes.create(there, back);
+          writes.remove(here);
           followPage(world, { from: here, to: there, under: false });
           if (redo) addSkip(world, extra.from.split("/").pop()!, "adopted");
-          else { noteKept(world, there, back, library.read(there)!.fp); removeSkip(world, extra.from.split("/").pop()!); }
+          else { noteKept(world, there, back, fingerprint(back)); removeSkip(world, extra.from.split("/").pop()!); }
           indexLibrary(world, library);
+          mark();
         });
-        mark();
         return { ok: true };
       }
     }
@@ -1026,13 +1067,15 @@ function replaced(text: string, edit: Edit): string | null {
   return text.slice(0, at) + edit.replace + text.slice(at + edit.find.length);
 }
 
-/** One proposal, one page. Prepare every replacement against the previous one's result before touching the file.
- * Keep the separate history entries (one undo per mark) in the proposal transaction. A refused save throws so
- * none of those entries survive it. */
+/** The changes one yes makes to one page (`note.edit` groups them by page), as one write of it: each replacement is
+ * made on the one before's result before the file is touched, and each keeps its own history entry (one undo per
+ * mark), all in the proposal's transaction. A refused save throws, so none of those entries survive it, nor the
+ * other pages the yes changed. */
 export function applyProposedEdits(world: World, library: Library, edits: Edit[]): void {
   if (!world.inTx()) throw new Error("Proposed edits need the proposal transaction");
   const page = edits[0].id;
-  if (inZirma(page) || edits.some((edit) => edit.id !== page)) throw new Error("Edit one user page at a time");
+  if (edits.some((edit) => edit.id !== page)) throw new Error("Changes to one page at a time");
+  if (inZirma(page)) throw new Error("Zirma's own pages are not changed by a proposal");
   const read = library.read(page);
   if (!read) throw new LibraryError("not_found", `No page ${page}`);
   let text = read.text;
@@ -1042,7 +1085,7 @@ export function applyProposedEdits(world: World, library: Library, edits: Edit[]
     recordEdit(world, page, text, next, "user", "proposal.accepted", edit.mark ? { proposal: edit.mark } : {});
     text = next;
   }
-  if (saveInTransaction(world, library, page, read, text) === null) throw new Error("Not saved: changed");
+  if ("left" in pageWrites(world, library).save(page, read.fp, text)) throw new Error("Not saved: changed");
   indexOne(world, library, page);
 }
 
@@ -1057,7 +1100,7 @@ export function applyEdit(world: World, library: Library, libraryId: string, inp
   if (!read) throw new LibraryError("not_found", `No page ${input.id}`);
   const text = replaced(read.text, input);
   if (text === null) return { ok: false, reason: "stale" };
-  return savePage(world, library, libraryId, { library: libraryId, id: input.id, base: read.fp, text }, undefined, history);
+  return savePage(world, library, libraryId, { library: libraryId, id: input.id, base: read.fp, text }, history);
 }
 
 /** The history entries changes said yes to went into, by the mark each was proposed with: what the page offers to
@@ -1106,11 +1149,11 @@ export function setTaskChecked(world: World, library: Library, libraryId: string
   const box = /\[[ xX]\]/.exec(source.marker ?? "");
   if (!box) return false;
   const at = source.start + box.index;
-  const body = parsed.body.slice(0, at) + (checked ? "[x]" : "[ ]") + parsed.body.slice(at + 3);
+  const body = parsed.body.slice(0, at) + taskBox(checked) + parsed.body.slice(at + 3);
   const text = (parsed.bom ? "\uFEFF" : "") + body;
-  // Written with its record, or not at all (file-changes.ts): another app's write in the same moment is put back.
+  // Written with its record, or not at all (writes.ts): another app's write in the same moment stays.
   return world.tx(() => {
-    if (saveInTransaction(world, library, page, read, text) === null) return false;
+    if ("left" in pageWrites(world, library).save(page, read.fp, text)) return false;
     indexOne(world, library, page);
     recordEdit(world, page, read.text, text, "user", checked ? "todo.done" : "todo.reopened");
     recordDomainEvent(world, { kind: "note.saved", subject: `note:${page}`, actor: "user", payload: { page } });

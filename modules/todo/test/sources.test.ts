@@ -298,3 +298,68 @@ test("a calendar the user keeps off the list gives no todos; its untouched ones 
   assert.equal(listEvents(w).events.filter((e) => e.kind === "todo.sources_set").length, 2, "each change tells the mirror");
   assert.throws(() => setTodoSettings(w, { skipCalendars: ["no-bar"] }));
 });
+
+const meeting = (title: string, hour: number) => {
+  const start = new Date(2026, 10, 26, hour);
+  return { op: "calendar.add", input: { title, when: { start: start.toISOString(), end: new Date(+start + 3600000).toISOString() } } };
+};
+
+test("a correction only moves the second meeting's todo, even after reordering and inserting steps", () => {
+  const w = world();
+  const initial = [meeting("Review", 9), meeting("Standup", 11)];
+  todosForProposedEvents(w, initial);
+  const [first, second] = listTodos(w);
+  const current = () => listTodos(w).map(({ id, title, at }) => [id, title, at]);
+  const later = [initial[0], meeting("Standup", 14)];
+  todosForProposedEvents(w, later, initial);
+  assert.deepEqual(current(), [[first.id, "Review", "09:00"], [second.id, "Standup", "14:00"]]);
+  const reordered = [meeting("New", 8), meeting("Standup", 15), meeting("Review", 10)];
+  todosForProposedEvents(w, reordered, later);
+  const third = listTodos(w)[2];
+  assert.deepEqual(current(), [[first.id, "Review", "10:00"], [second.id, "Standup", "15:00"], [third.id, "New", "08:00"]]);
+  todosForProposedEvents(w, [meeting("New", 16)], reordered);
+  assert.deepEqual(current(), [[first.id, "Review", "10:00"], [second.id, "Standup", "15:00"], [third.id, "New", "16:00"]]);
+});
+
+test("a revised meeting leaves a manually edited todo and an unrelated identical one alone", () => {
+  const w = world();
+  const initial = [meeting("Review", 9), meeting("Standup", 11)];
+  todosForProposedEvents(w, initial, [], undefined, "original");
+  const [, second] = listTodos(w);
+  updateTodo(w, { id: second.id }, { at: "12:00" });
+  addTodo(w, { title: "Standup", due: second.due, at: "11:00" });
+  const before = listTodos(w);
+  const old = initial.map((step, index) => ({ ...step, origin: { id: "original", index } }));
+  todosForProposedEvents(w, [meeting("Standup", 14), initial[0]], old, undefined, "revision");
+  assert.deepEqual(listTodos(w), before);
+});
+
+test("a repeated title reserves the unchanged meeting before moving its sibling", () => {
+  const w = world();
+  const initial = [meeting("Review", 9), meeting("Standup", 11)];
+  todosForProposedEvents(w, initial);
+  const [first, second] = listTodos(w);
+  const sameTitle = [meeting("Review", 9), meeting("Review", 11)];
+  todosForProposedEvents(w, sameTitle, initial);
+  todosForProposedEvents(w, [meeting("Review", 14), sameTitle[0]], sameTitle);
+  assert.deepEqual(listTodos(w).map(({ id, at }) => [id, at]), [[first.id, "09:00"], [second.id, "14:00"]]);
+});
+
+test("a correction that keeps a meeting and adds one more of the same name gives the new one its own todo", () => {
+  const w = world();
+  const monday = meeting("组会", 9);
+  const wednesday = { ...monday, input: { ...monday.input, when: { start: new Date(2026, 10, 28, 9).toISOString(), end: new Date(2026, 10, 28, 10).toISOString() } } };
+  todosForProposedEvents(w, [monday], [], undefined, "first");
+  const [kept] = listTodos(w);
+  const lines = todosForProposedEvents(w, [monday, wednesday], [{ ...monday, origin: { id: "first", index: 0 } }], undefined, "second");
+  assert.deepEqual(listTodos(w).map(({ id, title, due, at }) => [id === kept.id, title, due, at]), [[true, "组会", kept.due, "09:00"], [false, "组会", "2026-11-28", "09:00"]]);
+  assert.doesNotMatch(lines.join("\n"), /ambiguous/);
+  // Still a doubt when an earlier meeting of that name is left over: neither new one takes it, nor is added.
+  const tuesday = { ...monday, input: { ...monday.input, when: { start: new Date(2026, 10, 27, 9).toISOString(), end: new Date(2026, 10, 27, 10).toISOString() } } };
+  const thursday = { ...monday, input: { ...monday.input, when: { start: new Date(2026, 10, 29, 9).toISOString(), end: new Date(2026, 10, 29, 10).toISOString() } } };
+  const w2 = world();
+  todosForProposedEvents(w2, [monday, tuesday], [], undefined, "a");
+  const before = listTodos(w2);
+  todosForProposedEvents(w2, [monday, wednesday, thursday], [monday, tuesday].map((step, index) => ({ ...step, origin: { id: "a", index } })), undefined, "b");
+  assert.deepEqual(listTodos(w2), before);
+});

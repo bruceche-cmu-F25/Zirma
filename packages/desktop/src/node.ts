@@ -13,7 +13,7 @@ import { installApp, lastCommit, UPDATE_LOG, updateText } from "./update-app.ts"
 /** Development only: asks, then installs the last commit into /Applications/Zirma.app, and says how it went. */
 export async function updateInstalledApp(): Promise<void> {
   const root = here("../../..");
-  let last: { commit: string; subject: string };
+  let last: { id: string; commit: string; subject: string };
   try { last = lastCommit(root); } catch (error) {
     dialog.showMessageBoxSync({ type: "error", message: updateText(state.locale, "failed", { reason: error instanceof Error ? error.message : String(error) }) });
     return;
@@ -25,7 +25,7 @@ export async function updateInstalledApp(): Promise<void> {
   if (choice !== 0) return;
   state.updating = true;
   updateTray();
-  const failure = await installApp(root);
+  const failure = await installApp(root, last.id);
   state.updating = false;
   updateTray();
   const note = new Notification({

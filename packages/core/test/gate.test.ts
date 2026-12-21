@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import {
-  createExternalGate, decideCall, englishGateWords, GATE_TELL, readOnlyByHints,
+  createExternalGate, decideCall, englishGateWords, GATE_TELL, readOnlyByHints, realPath, sensitivePath,
   type ExternalCall, type GateDeps, type GateRequest, type GateStep, type SessionMode, type Situation,
 } from "../src/index.ts";
 
@@ -20,8 +20,11 @@ writeFileSync(join(root, "src", "app.ts"), "x\n");
 writeFileSync(join(base, "secrets", "key.txt"), "x");
 symlinkSync(join(base, "secrets"), join(root, "out"));
 
+const home = join(base, "home");
+mkdirSync(join(home, ".ssh"), { recursive: true });
 const situation = (mode: SessionMode | null, extra: Partial<Situation> = {}): Situation => ({
-  project: mode ? { root, mode, commands: [] } : null, others: [other], readable: [skills], files: [], unattended: false, ...extra,
+  project: mode ? { root, mode, commands: [] } : null, others: [other], readable: [skills], files: [], unattended: false,
+  home, scratch: [], written: [], folders: [], tools: [], ...extra,
 });
 const look = (path: string, how: "read" | "search" | "find" | "list" = "read"): ExternalCall => ({ kind: "look", how, path });
 const verdict = (call: ExternalCall, s: Situation) => decideCall(call, s).verdict;
@@ -60,6 +63,22 @@ test("changing and commands: only in a session, by its mode; outside the project
   assert.equal(verdict({ kind: "command", command: "npm test; rm -rf ." }, granted), "ask");
 });
 
+test("a path is judged where a write lands: through a link into folders not made yet, and through a link to nothing", () => {
+  // A write makes the folders it lacks, so `out/new/x.txt` lands in the secrets folder `out` points to.
+  assert.equal(realPath(join(root, "out", "new", "deeper", "x.txt")), join(base, "secrets", "new", "deeper", "x.txt"));
+  assert.equal(realPath(join(root, "src", "new", "x.ts")), join(root, "src", "new", "x.ts"), "new folders in the project stay in it");
+  const dangling = join(root, "dangling");
+  symlinkSync(join(base, "nowhere", "file.txt"), dangling);
+  assert.equal(realPath(dangling), join(base, "nowhere", "file.txt"), "a link to nothing: where writing through it creates the file");
+  const loop = join(root, "loop");
+  symlinkSync(loop, loop);
+  assert.equal(realPath(join(loop, "x")), join(loop, "x"), "a link to itself ends, as the system gives up on it");
+  const edits = situation("edits");
+  assert.equal(verdict({ kind: "change", how: "write", path: realPath(join(root, "out", "new", "x.txt")) }, edits), "ask", "outside the project, asked");
+  assert.equal(verdict({ kind: "change", how: "write", path: realPath(dangling) }, edits), "ask");
+  assert.equal(verdict({ kind: "change", how: "write", path: realPath(join(root, "src", "new", "x.ts")) }, edits), "free");
+});
+
 test("an MCP tool runs freely only when a server marks it read-only and not destructive; resources always do", () => {
   const s = situation(null);
   assert.equal(verdict({ kind: "tool", tool: "lookup", server: "notes", hints: { readOnly: true } }, s), "free");
@@ -67,13 +86,71 @@ test("an MCP tool runs freely only when a server marks it read-only and not dest
   assert.equal(verdict({ kind: "tool", tool: "lookup", hints: { readOnly: true } }, s), "ask", "a tool from no server the user connected is not believed");
   assert.equal(verdict({ kind: "tool", tool: "save", server: "notes" }, s), "ask");
   assert.equal(verdict({ kind: "resource", how: "read", server: "notes", uri: "note://today" }, situation(null, { unattended: true })), "free");
+  assert.equal(verdict({ kind: "resource", how: "read", uri: "note://today" }, situation(null)), "ask", "reading a resource from no server the user connected asks");
+  assert.equal(verdict({ kind: "resource", how: "list" }, situation(null)), "free", "listing spans only the servers the adapter connected");
   assert.equal(readOnlyByHints({ readOnly: true }), true);
   assert.equal(readOnlyByHints({ readOnly: true, destructive: true }), false);
   assert.equal(readOnlyByHints(undefined), false);
 });
 
+test("reading asks less (§3.1.2): temporary folders, files this conversation changed and folders it was allowed read freely", () => {
+  const scratch = join(base, "scratch"), allowed = join(base, "docs");
+  const shot = join(scratch, "zshot", "phone.png");
+  const everyday = situation(null, { scratch: [scratch] });
+  assert.equal(verdict(look(shot), everyday), "free", "a screenshot a command just wrote");
+  assert.equal(verdict(look(join(scratch, "zshot"), "list"), everyday), "free");
+  assert.equal(verdict(look(shot), situation(null, { scratch: [scratch], unattended: true })), "free", "an automation reads them too");
+  const away = join(base, "away.txt");
+  assert.equal(verdict(look(away), situation(null, { written: [away] })), "free", "a file this conversation changed, read back");
+  assert.equal(verdict(look(base, "list"), situation(null, { written: [away] })), "ask", "its folder is not listed for it");
+  const granted = situation(null, { folders: [allowed] });
+  assert.equal(verdict(look(join(allowed, "plan.md")), granted), "free");
+  assert.equal(verdict(look(join(allowed, "a", "b.md")), granted), "free", "and below it");
+  assert.equal(verdict(look(allowed, "list"), granted), "free", "and the folder itself");
+  assert.equal(verdict(look(`${allowed}-old/plan.md`), granted), "ask", "a sibling with the same prefix is outside");
+  assert.equal(verdict(look(join(allowed, "plan.md")), situation(null, { folders: [allowed], unattended: true })), "free", "an allowed folder stays allowed");
+});
+
+test("「这次对话都允许」 offers a file's own folder, or the folder looked in; never the root, the home folder or above it", () => {
+  const s = situation(null);
+  assert.deepEqual(decideCall(look(join(base, "docs", "plan.md")), s), { verdict: "ask", allowSession: false, grant: join(base, "docs") });
+  assert.deepEqual(decideCall(look(join(base, "docs"), "search"), s), { verdict: "ask", allowSession: false, grant: join(base, "docs") });
+  assert.deepEqual(decideCall(look(join(home, "notes.txt")), s), { verdict: "ask", allowSession: false }, "a file right in the home folder");
+  assert.deepEqual(decideCall(look(home, "list"), s), { verdict: "ask", allowSession: false });
+  assert.deepEqual(decideCall(look(base, "find"), s), { verdict: "ask", allowSession: false }, "above the home folder");
+  assert.deepEqual(decideCall(look("/", "list"), s), { verdict: "ask", allowSession: false }, "the root");
+});
+
+test("sensitive places always ask, whatever else is allowed, and offer no folder; skills, sent files and the project come first", () => {
+  const scratch = join(base, "scratch");
+  const key = join(home, ".ssh", "id_ed25519");
+  const loose = situation(null, { scratch: [scratch, join(home, ".ssh")], folders: [join(home, ".ssh"), join(base, "docs")], written: [key] });
+  assert.deepEqual(decideCall(look(key), loose), { verdict: "ask", allowSession: false }, "a key, though its folder was allowed");
+  assert.deepEqual(decideCall(look(join(scratch, ".env")), loose), { verdict: "ask", allowSession: false }, "an environment file in a temporary folder");
+  assert.deepEqual(decideCall(look(join(base, "docs", "server.pem")), loose), { verdict: "ask", allowSession: false });
+  assert.deepEqual(decideCall(look(join(home, "Library", "Application Support", "Zirma", "world.sqlite")), loose), { verdict: "ask", allowSession: false }, "Zirma's own data");
+  const linuxData = join(base, "xdg", "zirma");
+  assert.deepEqual(decideCall(look(join(linuxData, "world.sqlite")), situation(null, { folders: [linuxData], protectedDirs: [linuxData] })), { verdict: "ask", allowSession: false }, "protectedDirs always ask");
+  assert.equal(verdict(look(join(home, ".sshx", "notes.txt")), situation(null, { folders: [join(home, ".sshx")] })), "free", "a folder that only starts like one");
+  assert.equal(verdict(look(join(base, "secrets", ".env")), situation(null, { files: [join(base, "secrets", ".env")] })), "free", "a file the user sent");
+  assert.equal(verdict(look(join(root, ".env")), situation("ask")), "free", "the session's own project");
+  assert.deepEqual(decideCall(look(key), situation(null, { unattended: true })), { verdict: "refuse", tell: GATE_TELL.denied });
+  assert.equal(sensitivePath(join(base, "docs", ".env.local"), home), true);
+  assert.equal(sensitivePath(join(base, "docs", "id_ed25519.pub"), home), false, "a public key");
+});
+
+test("「以后都允许」: a connector's tool offers its name as the grant, and once allowed runs freely, also unattended", () => {
+  const save: ExternalCall = { kind: "tool", tool: "save_note", server: "notes" };
+  assert.deepEqual(decideCall(save, situation(null)), { verdict: "ask", allowSession: false, grant: "notes/save_note" });
+  assert.deepEqual(decideCall({ kind: "tool", tool: "save_note" }, situation(null)), { verdict: "ask", allowSession: false }, "no server the user connected, nothing to keep");
+  assert.equal(verdict(save, situation(null, { tools: ["notes/save_note"] })), "free");
+  assert.equal(verdict(save, situation(null, { tools: ["notes/save_note"], unattended: true })), "free", "the user said always");
+  assert.equal(verdict({ kind: "tool", tool: "delete_note", server: "notes" }, situation(null, { tools: ["notes/save_note"] })), "ask", "only that tool");
+  assert.equal(verdict({ kind: "tool", tool: "save_note", server: "other" }, situation(null, { tools: ["notes/save_note"] })), "ask", "only on that server");
+});
+
 /** A run's gate with stand-ins: what it asked, recorded and kept. `answers` are given in turn, or held open. */
-function harness(mode: SessionMode | null = "ask", options: { answers?: string[]; unattended?: boolean } = {}) {
+function harness(mode: SessionMode | null = "ask", options: { answers?: string[]; unattended?: boolean; onError?: (error: unknown) => void } = {}) {
   const asked: GateRequest[] = [];
   const steps: GateStep[] = [];
   const changed: Array<{ path: string; added: number; removed: number; created: boolean }> = [];
@@ -99,6 +176,7 @@ function harness(mode: SessionMode | null = "ask", options: { answers?: string[]
     receipt: (call) => receipts.push(call.tool),
     words: englishGateWords, locale: "en", assistant: "Zirma",
     now: () => 1000,
+    ...(options.onError ? { onError: options.onError } : {}),
   };
   return { gate: createExternalGate(deps), asked, steps, changed, receipts, waiting, state };
 }
@@ -201,11 +279,14 @@ test("a run that stops: nothing runs and nothing is recorded, whether it stopped
   assert.equal(verdict.go === false && verdict.tell, GATE_TELL.ended);
   assert.deepEqual(cancelled.steps, [], "no step: the user saw a question, not a call");
   // An answer that fails without the run stopping is a no.
-  const failing = harness("ask");
+  const reported: unknown[] = [];
+  const failing = harness("ask", { onError: (error) => reported.push(error) });
+  const boom = new Error("world closed");
   const failed = failing.gate.before({ kind: "command", command: "ls -la" });
   await settle();
-  failing.waiting[0].reject(new Error("world closed"));
+  failing.waiting[0].reject(boom);
   assert.deepEqual(await failed, { step: failing.steps[0].id, go: false, tell: GATE_TELL.denied });
+  assert.deepEqual(reported, [boom], "unexpected gate errors are reported while still failing closed");
 });
 
 test("after: only the first report for a step counts, one for an unknown step is ignored, and a step never reported is interrupted", async () => {

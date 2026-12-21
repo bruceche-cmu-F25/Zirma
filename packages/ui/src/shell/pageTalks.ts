@@ -17,7 +17,6 @@ export interface PageTalks {
   fresh(): void;
 }
 
-export const NO_TALKS: PageTalks = { list: [], current: null, last: null, open: () => {}, fresh: () => {} };
 
 /** Where the page lists them: its foot. */
 export const TALKS_ID = "page-talks";

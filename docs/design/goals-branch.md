@@ -5,7 +5,7 @@
 
 ## 给其他会话和 agent：先读这一段
 
-- **目标模式**是第三种模式「目标」：一件长期的事一个文件夹，里面有主页（Home）、桌面（Desk）、工作台、主线对话和收拾。代码在 `modules/goals`、`packages/ui/src/pages/goal`，另有 7 个 `packages/desktop/test/workbench-*.e2e.mjs`。设计是 [goals.md](goals.md)、[goal-talk.md](goal-talk.md)、[one-place.md](one-place.md)、[workbench.md](workbench.md)、[desk.md](desk.md)，现在以 desk.md 为准。
+- **目标模式**是第三种模式「目标」：一件长期的事一个文件夹，里面有主页（Home）、桌面（Desk）、工作台、主线对话和收拾。代码在 `modules/goals`、`packages/ui/src/pages/goal`，另有 7 个 `packages/ui/e2e/workbench-*.e2e.mjs`。设计是 [goals.md](goals.md)、[goal-talk.md](goal-talk.md)、[one-place.md](one-place.md)、[workbench.md](workbench.md)、[desk.md](desk.md)，现在以 desk.md 为准。
 - **2026-12-19 起它不在 `zirma` 上做。** 新的工作从 `origin/feat/goals` 切 `feat/goals-<主题>`（修 bug 用 `fix/goals-<主题>`，只改文档用 `docs/goals-<主题>`），PR 的目标分支选 `feat/goals`。
 - **不要在 `zirma` 上改或打磨目标模式。** 拆分 PR 合进去以前，主线上还有旧代码，不要碰它。合进去以后，主线上只剩一个只装三条迁移的空壳（第 3 节）。
 - **共用的东西分开改。** 笔记编辑器、壳、问话栏、对话头这些别的页面也在用的东西，要是需要改，那一部分单独开 PR 合进 `zirma`，每周同步时会带进 `feat/goals`。只有目标模式用得到的部分，留在 `feat/goals` 上改。
@@ -91,7 +91,7 @@
 ### 4.1 合并怎么做
 
 - **`feat/goals` 上做功能：** 照常一件事一条分支，用 squash PR 合进 `feat/goals`。
-- **每周把 `zirma` 合进来一次：** 在 `feat/goals` 的工作目录里 `git merge origin/zirma`，跑过测试后推到 `chore/goals-sync-<日期>`，开一个合进 `feat/goals` 的 PR 让 CI 跑。CI 绿了，就快进推上去：`git push origin chore/goals-sync-<日期>:feat/goals`，再关掉那个 PR。这里不用 squash，因为 squash 会丢掉合并关系，下次同步又要解同样的冲突。仓库只允许 squash，所以这一步直接推，不用 PR 上的合并按钮。
+- **每周把 `zirma` 合进来一次：** 在 `feat/goals` 的工作目录里 `git merge origin/zirma`，跑过测试后推到 `chore/goals-sync-<日期>`，开一个合进 `feat/goals` 的 PR 让 CI 跑。CI 绿了，就快进推上去：`git push origin chore/goals-sync-<日期>:feat/goals`，GitHub 会自己把那个 PR 标成已合并。**一定要等 CI 绿了再推：** 保护规则拦不住没跑完 CI 的直接推送（2026-12-19 第 6 步时试过，要求过 `check`，推送照样过了），这一条只能靠照着做。这里不用 squash，因为 squash 会丢掉合并关系，下次同步又要解同样的冲突。仓库只允许 squash，所以这一步直接推，不用 PR 上的合并按钮。
 - **拆分那一次要特别处理。** 如果直接把 `zirma` 合进来，R 里的删除也会一起进来，`feat/goals` 上的目标模式就没了。所以分两步，最后的推送照上一条那样走：
   ```bash
   git merge <R>^                   # R 之前的提交照常合进来
@@ -114,11 +114,17 @@
 | --- | --- |
 | 1 文档和指引 | 做完（#338） |
 | 2 CI 也跑 `feat/goals` | 做完（#339） |
-| 3 切出 `feat/goals` | 做完：2026-12-19 从 `784d0c3` 切出；保护是要过 `check`、禁止强推和删除、不要求经 PR，管理员也一样 |
+| 3 切出 `feat/goals` | 做完：2026-12-19 从 `784d0c3` 切出；保护是要过 `check`、禁止强推和删除、不要求经 PR，管理员也一样。试的结果：直接推时 `check` 那条不起作用（见 4.1 每周同步） |
 | 4 #325 改目标分支，关掉 #285 | 做完：#325 合进 `feat/goals`（等它的会话变基）；#285 关了，被 #325 取代 |
-| 5 拆分 PR | #341 开着，你看过再合；它只有代码，方案的改动在另一个文档 PR 里 |
-| 6 在 `feat/goals` 上记下 R | 没做 |
-| 7 发版 | 没做 |
+| 5 拆分 PR | 做完：#341，R 是 `9793c83` |
+| 6 在 `feat/goals` 上记下 R | 做完：#348，`feat/goals` 在 `f45ead9`（快进到 R 的前一个提交，再 `-s ours` 记下 R）；试合了一次主线后来的 #345、#346，没有冲突，目标代码都在 |
+| 7 发版 | 没做，你定 |
+
+**下次同步要多做的（主线的 #352 把浏览器测试挪到了 `packages/ui/e2e`）：**
+
+- 只有目标模式的浏览器测试，合并时不会跟着挪：7 个 `workbench-*.e2e.mjs`，还有 #325 带来的 `goal-thread.e2e.mjs`（#325 已经合进来的话）。它们还留在 `packages/desktop/test`，要 `git mv` 到 `packages/ui/e2e/`。`./browser.mjs` 那行 import 不用改。不挪的话，`packages/ui/test/e2e-place.test.ts` 会让 `npm test` 失败。
+- `packages/ui/package.json` 和 `package-lock.json` 会冲突：主线拆分时删了 `@zirma/module-goals` 这个依赖，`feat/goals` 上它还在。解决时保留它，同时收下主线的改动，再跑一次 `npm install`，重新生成 lock。
+- 同步做完，就删掉这一段。
 
 ## 7. 没有选的做法
 

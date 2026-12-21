@@ -69,14 +69,6 @@ export const VOICE_ROUTES = [
       return { status: 200, headers: { "Content-Type": "audio/wav", "Content-Length": wav.length, "Cache-Control": "no-store" }, bytes: wav };
     },
   }),
-  // Get the chosen voice ready before it is needed (the local model takes seconds to load).
-  route<Record<string, unknown>>({
-    method: "POST", path: "/api/voice/speak/warm", access: "device", body: { json: ANY_OBJECT },
-    handle(context) {
-      speakerOf(context).warm(getSettings(context.home.world).voice.voice);
-      return json(200, {});
-    },
-  }),
   // Download and load the local voice model, on the user's word.
   route<Record<string, unknown>>({
     method: "POST", path: "/api/voice/model", access: "device", body: { json: ANY_OBJECT },

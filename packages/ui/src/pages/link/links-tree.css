@@ -23,6 +23,8 @@
 .lt-twist:disabled { visibility: hidden; }
 .lt-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--k-solid); }
 .lt-count { flex: none; min-width: 1.5em; color: var(--muted); font-size: .75rem; font-weight: 400; text-align: right; font-variant-numeric: tabular-nums; }
+/* The ··· and its menu together (LinksTree.tsx Menu), laid out as if the wrap were not there. */
+.lt-more-wrap { display: contents; }
 .lt-more { flex: none; width: 22px; height: 22px; display: none; place-items: center; border-radius: 6px; color: var(--muted); }
 .lt-more svg { width: 15px; height: 15px; }
 @media (hover: hover) { .lt-more:hover { background: var(--line-soft); color: var(--ink); } }

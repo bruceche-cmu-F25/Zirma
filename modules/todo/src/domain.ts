@@ -473,42 +473,132 @@ function eventTodo(input: unknown): { title: string; due: string; at?: string; s
   return Number.isNaN(start.getTime()) || !at ? null : { title, due: localDate(start), at, allDay: false };
 }
 
+type EventStep = { op: string; input: unknown; origin?: { id: string; index: number } };
+type Meeting = NonNullable<ReturnType<typeof eventTodo>> & { ref?: string };
+
+function meetings(steps: readonly EventStep[], id?: string): Meeting[] {
+  return steps.flatMap((step, index) => {
+    const event = step.op === "calendar.add" ? eventTodo(step.input) : null;
+    if (!event) return [];
+    const origin = step.origin ?? (id ? { id, index } : undefined);
+    return [{ ...event, ...(origin ? { ref: `proposal:${origin.id}:${origin.index}` } : {}) }];
+  });
+}
+
+const sameTime = (a: Meeting, b: Meeting) => a.due === b.due && a.at === b.at && a.startDate === b.startDate;
+
+/** Match the whole batch before making any edits. Reserve unchanged meetings first, then accept
+ * a correction only when the remaining title or time identifies a single pair in both directions.
+ * `unpaired`: the earlier meetings nothing new took over, the only ones a new meeting can be confused with. */
+function corrections(before: Meeting[], after: Meeting[]) {
+  const pairs = new Map<Meeting, Meeting>();
+  const remaining = new Set(before);
+  const pair = (matches: (a: Meeting, b: Meeting) => boolean) => {
+    const pending = after.filter((next) => !pairs.has(next));
+    for (const next of pending) {
+      const candidates = [...remaining].filter((old) => matches(old, next));
+      if (candidates.length !== 1) continue;
+      const [old] = candidates;
+      if (pending.some((other) => other !== next && matches(old, other))) continue;
+      pairs.set(next, old);
+      remaining.delete(old);
+    }
+  };
+  pair((a, b) => a.title === b.title && sameTime(a, b));
+  pair((a, b) => a.title === b.title);
+  pair(sameTime);
+  return { pairs, unpaired: remaining };
+}
+
 /** The user wants a meeting they mention in the calendar and on the todo list both (decided 2026-11-23). When a run
  * proposes adding an event, its todo is made at once, whatever the user then says to the proposal; except what the
  * calendar would turn into a todo by itself once accepted (the `fromCalendar` setting), which would be there twice.
  * A proposal that corrects an earlier one moves that one's todo, while the user has not changed it. `landed`: the
  * todo the run's message was put down as (docs/design/one-line.md 2.2): while it is still as typed, the first event
- * proposed is what those words were about, and that todo becomes the event's. Returns what was done, a line each,
+ * proposed is what those words were about, and that todo becomes the event's. One the user changed meanwhile (even
+ * only its day, hour or area) stays as they made it, and no other is added (4.3). Returns what was done, a line each,
  * for the run. */
-export function todosForProposedEvents(world: World, steps: readonly { op: string; input: unknown }[], replaced: readonly { op: string; input: unknown }[] = [], landed?: string): string[] {
+export function todosForProposedEvents(world: World, steps: readonly EventStep[], replaced: readonly EventStep[] = [], landed?: string, proposalId?: string): string[] {
   const mode = getTodoSettings(world).fromCalendar;
-  const wanted = (event: { allDay: boolean }) => mode !== "all" && !(mode === "allday" && event.allDay);
-  const adds = (list: readonly { op: string; input: unknown }[]) => list.filter((step) => step.op === "calendar.add").map((step) => eventTodo(step.input)).filter((event) => event !== null);
-  const earlier = adds(replaced);
-  const lines: string[] = [];
-  for (const event of adds(steps)) {
-    if (!wanted(event)) continue;
-    const open = readAll(world).filter(isOpen);
-    const exactly = (todo: Todo, as: typeof event) => todo.title === as.title && (todo.due ?? null) === as.due && (todo.at ?? null) === (as.at ?? null);
-    const patch = { title: event.title, due: event.due, at: event.at ?? "", startDate: event.startDate ?? "" };
-    const moved = earlier.map((before) => open.find((todo) => exactly(todo, before))).find((todo) => todo !== undefined);
-    if (moved) {
-      const result = updateTodo(world, { id: moved.id }, patch);
-      if ("id" in result) lines.push(`Its todo moved with it: ${formatTodo(result)}. Do not add another.`);
-      continue;
+  const wanted = (event: Meeting) => mode !== "all" && !(mode === "allday" && event.allDay);
+  const earlier = meetings(replaced).filter(wanted);
+  const events = meetings(steps, proposalId).filter(wanted);
+  if (!events.length) return [];
+  const { pairs, unpaired } = corrections(earlier, events);
+  return world.tx((db) => {
+    const lines: string[] = [];
+    const original = readAll(world).filter(isOpen);
+    const used = new Set<string>();
+    // A proposal owns only the todo it actually wrote, at that revision. Never take over a
+    // similar task the user already had. No new calendar source is exposed on the todo.
+    const remember = (event: Meeting, todo: Todo) => {
+      used.add(todo.id);
+      if (event.ref) db.prepare(`INSERT OR REPLACE INTO todo_sources (ref, todo_id, state, seen, updated_at)
+        VALUES (?, ?, 'linked', ?, ?)`).run(event.ref, todo.id, JSON.stringify(todoRevision(todo)), new Date().toISOString());
+    };
+    const previous = (old: Meeting) => {
+      if (old.ref) {
+        const link = db.prepare("SELECT todo_id, seen FROM todo_sources WHERE ref = ? AND state = 'linked'").get(old.ref);
+        const todo = original.find((item) => item.id === link?.todo_id);
+        return todo && link?.seen === JSON.stringify(todoRevision(todo)) ? todo : undefined;
+      }
+      // Steps without a proposal identity must match exactly and unambiguously.
+      const found = original.filter((todo) => todo.title === old.title && todo.due === old.due && todo.at === old.at && todo.startDate === old.startDate);
+      return found.length === 1 ? found[0] : undefined;
+    };
+    for (const event of events) {
+      const patch = { title: event.title, due: event.due, at: event.at ?? "", startDate: event.startDate ?? "" };
+      const old = pairs.get(event);
+      if (old) {
+        const todo = previous(old);
+        if (!todo || used.has(todo.id)) {
+          lines.push("The earlier todo was changed or could not be identified. Leave it alone and do not add another.");
+          continue;
+        }
+        if (old.title === event.title && sameTime(old, event)) {
+          remember(event, todo);
+          lines.push(`The todo list already has it: ${formatTodo(todo)}.`);
+          continue;
+        }
+        const result = updateTodo(world, { id: todo.id, revision: todoRevision(todo) }, patch);
+        if ("id" in result) {
+          remember(event, result);
+          lines.push(`Its todo moved with it: ${formatTodo(result)}. Do not add another.`);
+        }
+        continue;
+      }
+      // A meeting already paired is spoken for: one more of the same name (the weekly one, now on Wednesday too) is new.
+      if ([...unpaired].some((old) => old.title === event.title || sameTime(old, event))) {
+        lines.push("The meeting correction is ambiguous. Leave the earlier todos alone.");
+        continue;
+      }
+      const typed = landed && event === events[0] ? original.find((todo) => todo.id === landed && asTyped(todo)) : undefined;
+      if (typed && !untouched(world, typed)) {
+        lines.push(`The todo put down from the user's words was changed by the user while you read them, so it stays as they made it: ${formatTodo(typed)}. Do not change it or add another.`);
+        continue;
+      }
+      if (typed) {
+        const result = updateTodo(world, { id: typed.id }, patch);
+        if ("id" in result) {
+          remember(event, result);
+          lines.push(`The todo put down from the user's words is now this event's: ${formatTodo(result)}. Do not add another.`);
+          continue;
+        }
+      }
+      // Two steps in this same batch can have similar titles. Only an exact duplicate can
+      // reuse a sibling's todo. For work that predated the proposal keep the usual loose check.
+      const same = readAll(world).filter(isOpen).find((todo) => {
+        if (todo.due !== event.due) return false;
+        if (used.has(todo.id)) return todo.title === event.title && todo.at === event.at && todo.startDate === event.startDate;
+        return (event.at && todo.at === event.at) || todo.title.includes(event.title) || event.title.includes(todo.title);
+      });
+      if (same) { lines.push(`The todo list already has it: ${formatTodo(same)}.`); continue; }
+      const { todo } = insertTodo(world, patch.startDate ? { title: event.title, due: event.due, startDate: event.startDate } : { title: event.title, due: event.due, ...(event.at ? { at: event.at } : {}) }, "added");
+      remember(event, todo);
+      lines.push(`A todo for it was added to the list: ${formatTodo(todo)}. Do not add another.`);
     }
-    const typed = landed ? open.find((todo) => todo.id === landed && asTyped(todo)) : undefined;
-    if (typed) {
-      const result = updateTodo(world, { id: typed.id }, patch);
-      if ("id" in result) { lines.push(`The todo put down from the user's words is now this event's: ${formatTodo(result)}. Do not add another.`); continue; }
-    }
-    // One the run (or the user) has already written: the same day, and the same hour or a title that names it.
-    const same = open.find((todo) => todo.due === event.due && ((event.at && todo.at === event.at) || todo.title.includes(event.title) || event.title.includes(todo.title)));
-    if (same) { lines.push(`The todo list already has it: ${formatTodo(same)}.`); continue; }
-    const { todo } = insertTodo(world, patch.startDate ? { title: event.title, due: event.due, startDate: event.startDate } : { title: event.title, due: event.due, ...(event.at ? { at: event.at } : {}) }, "added");
-    lines.push(`A todo for it was added to the list: ${formatTodo(todo)}. Do not add another.`);
-  }
-  return lines;
+    return lines;
+  });
 }
 
 /** A calendar event as the mirror needs it (the calendar module's events fit). */

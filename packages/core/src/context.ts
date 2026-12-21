@@ -1,9 +1,7 @@
 /** Who is acting, carried across awaits to the synchronous domain write. */
 import { AsyncLocalStorage } from "node:async_hooks";
-import type { ProposalStep } from "./proposals.ts";
-import type { ACTORS } from "./schema.ts";
+import type { Actor, ProposalStep } from "@zirma/protocol";
 
-export type Actor = (typeof ACTORS)[number];
 export interface CoreContext {
   actor: Actor;
   /** Set only by the run executor. Domain writes under it are fenced by the run's lease. */

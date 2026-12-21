@@ -2,8 +2,11 @@
  * line 「用在：《Kafka》《分布式系统》」 under a link on the Links page and at the head of a conversation. Part of the
  * index: every time a page is read, the addresses in it are read with it, by the rule that draws them (a bare address,
  * `<address>`, a link on words, a conversation's `[its title](zirma://chat/<id>)`); a picture put in by its address is
- * not a use of it. The Links page and the Chats page ask `note.used` and know nothing of what a page says. */
+ * not a use of it. An address is counted by its one form (protocol `addressKey`, docs/design/notes-seams.md §3.1), the
+ * form the Links page keeps it in: a video's short address and its page, a link with share-tracking on it, are one.
+ * The Links page and the Chats page ask `note.used` and know nothing of what a page says. */
 import type { Migration, World } from "@zirma/module-kit";
+import { addressKey } from "@zirma/protocol";
 import type { Inline } from "./markdown/index.ts";
 
 /** The pages read again after this, so every page's addresses are in the table: with no fingerprint and a size no
@@ -19,25 +22,15 @@ CREATE INDEX note_refs_page ON note_refs(page);
 CREATE INDEX note_refs_address ON note_refs(address);
 UPDATE note_pages SET fp = NULL, size = -1 WHERE file = 1;
 `,
+}, {
+  // Addresses counted by their one form (notes-seams A1), not the form this table began with: every page is read
+  // again, the same way, and puts its addresses down in the new form.
+  id: "note:22",
+  sql: "UPDATE note_pages SET fp = NULL, size = -1 WHERE file = 1;",
 }];
 
-const CHAT = /^zirma:\/\/chat\/([A-Za-z0-9_-]{1,64})$/i;
 const BARE = /^<?(https?:\/\/[^\s<>]+)>?$/i;
 const LINKED = /^\[(?:\\.|[^\\\]])*\]\(\s*<?([^\s<>)]+)>?(?:\s+"(?:\\.|[^"\\])*")?\s*\)$/;
-
-/** One form for an address, so two ways of writing it are one: a conversation's as it is (its id keeps its case); a
- * web address with no fragment, its host in lower case and no `/` at the end of its path. Null for anything else. */
-export function refKey(address: string): string | null {
-  const text = address.trim();
-  const chat = CHAT.exec(text);
-  if (chat) return `zirma://chat/${chat[1]}`;
-  if (!/^https?:\/\/./i.test(text) || text.length > 2000) return null;
-  let url: URL;
-  try { url = new URL(text); } catch { return null; }
-  url.hash = "";
-  if (url.pathname.length > 1) url.pathname = url.pathname.replace(/\/+$/, "");
-  return url.pathname === "/" && !url.search ? url.href.replace(/\/$/, "") : url.href;
-}
 
 /** The addresses a page's pieces use, each once, in the order they come. */
 export function refsOf(runs: Iterable<Inline>): string[] {
@@ -46,7 +39,7 @@ export function refsOf(runs: Iterable<Inline>): string[] {
     let address: string | null = null;
     if (run.t === "atom" && !run.raw.startsWith("!")) address = BARE.exec(run.raw.trim())?.[1] ?? LINKED.exec(run.raw.trim())?.[1] ?? null;
     else if (run.t === "text" && run.href) address = run.href;
-    const key = address === null ? null : refKey(address);
+    const key = address === null ? null : addressKey(address);
     if (key) found.add(key);
   }
   return [...found];
@@ -67,7 +60,7 @@ export interface UsedPage { id: string; title: string }
 /** The pages each address is used in, the user's own before Zirma's, by name; by the address as it was asked. An
  * address used nowhere, or that is not one, has none. */
 export function usedIn(world: World, addresses: readonly string[]): Record<string, UsedPage[]> {
-  const keys = new Map(addresses.map((address) => [address, refKey(address)]));
+  const keys = new Map(addresses.map((address) => [address, addressKey(address)]));
   const wanted = [...new Set([...keys.values()].filter((key): key is string => !!key))];
   const byKey = new Map<string, UsedPage[]>();
   if (wanted.length) {

@@ -46,7 +46,7 @@ export function notesPages(libraryOf: (world: World) => { library: Library; id: 
       const { library, id: libraryId } = libraryOf(world);
       const by = input.by ?? "user";
       const extra = input.mark ? { extra: { proposal: input.mark } } : {};
-      return savePage(world, library, libraryId, { library: libraryId, id: input.id, base: input.base, text: input.text }, undefined,
+      return savePage(world, library, libraryId, { library: libraryId, id: input.id, base: input.base, text: input.text },
         by === ASSISTANT_ACTOR ? { summary: input.why ?? "", actor: by, ...extra } : input.mark ? { summary: "proposal.accepted", ...extra } : undefined);
     },
     move(world, input) {

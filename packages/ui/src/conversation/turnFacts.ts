@@ -61,6 +61,17 @@ export interface Step {
 }
 
 /** Steps of a run, one line per tool call, at its latest status. */
+/** The pages a run put a link to (`show_view`), each once, in the order it did. */
+export function shownViews(activity: CoreEvent[]): Array<{ key: string; module: string; view: string }> {
+  const seen = new Map<string, { key: string; module: string; view: string }>();
+  for (const event of activity) {
+    if (event.kind !== "run.view") continue;
+    const module = String(event.payload.module ?? ""), view = String(event.payload.view ?? "");
+    if (module && view) seen.set(`${module}.${view}`, { key: `${module}.${view}`, module, view });
+  }
+  return [...seen.values()];
+}
+
 export function steps(activity: CoreEvent[]): Step[] {
   const byStep = new Map<string, Step>();
   for (const event of activity) {

@@ -503,14 +503,14 @@ Robin 现在把 harness（会话、任务、通知、界面框架）和 Bruce �
 
 ```text
 packages/
-  protocol/    客户端协议的类型（只有类型，任何客户端都能引用）
+  protocol/    客户端协议：类型，加上两边都要用的几张值表（状态、语言、颜色……）；不依赖任何包，任何客户端都能引用
   core/        世界、任务、注意力、提议、对外队列、自动任务、设备、项目（从 Robin 的 alfred-core 搬来）；引擎接口在这里
   module-kit/  模块契约：操作、查询、工具、视图、同步、投递；模块能用的核心接口也只从这里出
   server/      主节点：HTTP + SSE、访问表、设备配对和令牌、Google、推送、语音转写、开发会话（worktree、终端、进程）、托管界面
   engine-pi/   Pi 适配器：子进程池、模型账号、MCP 连接器、技能
   words/       Zirma 说的话，不带 React：中英文字典、通知和欢迎语的文案、Markdown 读成块或纯文本；界面、Mac App、主节点（手机推送）都用它
-  ui/          所有设备共用的界面：壳、各页、形象、设置（React + Vite）
-  desktop/     Mac App：Electron 外壳、launchd 常驻主节点、热键、通知、在场上报、浏览器窗格、Mac 设备能力
+  ui/          所有设备共用的界面：壳、各页、形象、设置（React + Vite）；e2e/ 是它在 headless Chrome 里的浏览器测试
+  desktop/     Mac App：Electron 外壳、launchd 常驻主节点、热键、通知、在场上报、浏览器窗格、Mac 设备能力；test/ 里是开真 Mac App 的测试
 modules/
   todo/ calendar/ mail/ links/ notes/   通用模块（早报是自动任务模板，不是模块）
 prototype/     原型，保留作交互参考
@@ -543,7 +543,7 @@ i18n/            useLocale 钩子；字典本身在 packages/words
 
 新文件放进它所属的文件夹；根目录不再加页面或组件。页面（`pages/`、`views/`）可以用共用的东西，共用的东西不伸进某一页：两处都要的就从那一页里搬出来。例外只有拼页面的地方（根目录、`shell/pages.tsx`、`shell/page.ts`）和测试里列出的几处复用（`packages/ui/test/folders.test.ts`）。
 
-依赖只朝一个方向（2026-11-29）：`server` 不引用 `ui`。界面、Mac App 和主节点都要说的话（字典、通知文案、Markdown 转纯文本）放在 `packages/words`，它只依赖 `protocol`。
+依赖只朝一个方向（2026-11-29）：`server` 不引用 `ui`。设备也看得到的类型和值表只在 `protocol` 里写一份，`core` 引用它们，不再自己抄一份（2026-12-19）；较老的主节点可能不给的字段，`core` 用 `Required<…>` 写成必填，测试 `packages/core/test/protocol-types.test.ts` 守着这条。界面、Mac App 和主节点都要说的话（字典、通知文案、Markdown 转纯文本）放在 `packages/words`，它只依赖 `protocol`。
 
 【已实现】（2026-11-23）打包：`npm run package:mac` 打出 `Zirma.app`，`npm run install:mac -- <tag>` 从一个版本 tag 装进 `/Applications`，生产只从 tag 装。见 `docs/packaging.md` 和 `docs/WORKFLOW.md` 第 5 节。
 

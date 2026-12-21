@@ -7,7 +7,7 @@ import { Figure } from "./Figure.tsx";
 import { Icon } from "./icons.tsx";
 import { waitingCount } from "./inbox.ts";
 import { t, getAssistant } from "../i18n/index.ts";
-import { MOD } from "./Nav.tsx";
+import { MOD } from "./platform.ts";
 import type { PageView } from "./pages.tsx";
 import type { PageTalks } from "./pageTalks.ts";
 import { ago } from "./talkTime.ts";

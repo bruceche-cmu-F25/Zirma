@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import {
-  acknowledgeNotice, answerRequest, claimNextRun, claimNotice, CommandConflictError, conversationRuns, CORE_MIGRATIONS, createNotice, createRunDrain, ENGINE_FAILURES, EngineError, executeNextRun, finishRun, getRun,
+  acknowledgeNotice, addProject, answerRequest, claimNextRun, claimNotice, CommandConflictError, conversationRuns, CORE_MIGRATIONS, createNotice, createRunDrain, ENGINE_FAILURES, EngineError, executeNextRun, finishRun, getRun,
   interruptOrphanedRuns, listEvents, listNotices, listRuns, NoticeStateError, onEvents, openRequest, openWorld, presentNotice, recordDomainEvent,
-  isRunUnfinished, requestCancel, resumeRun, runCommand, RunError, RunLeaseLostError, runState, savedLocale, submitRun, updateSettings, userLocale, withCoreContext,
+  isRunUnfinished, requestCancel, resumeRun, runCommand, RunError, RunLeaseLostError, runState, savedLocale, startSession, submitRun, trustProject, updateSettings, userLocale, withCoreContext,
   undeliveredNotices, type EnginePort, type RunProfile, type World,
 } from "../src/index.ts";
 
@@ -130,6 +130,29 @@ test("a write under a lapsed lease is refused and rolled back", async () => {
   assert.deepEqual(toys(w), []);
   assert.equal(run?.state, "interrupted");
   assert.throws(() => withCoreContext({ actor: "alfred", run: { id: run!.id, owner: "node-a" } }, () => addToy(w, "x")), RunLeaseLostError);
+});
+
+test("a file change reported after the lease lapsed records nothing and throws nothing", async (t) => {
+  const w = world();
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "zirma-late-after-")));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const projectId = trustProject(w, addProject(w, { path: dir, name: "Shop" }).id).id;
+  const conversationId = startSession(w, { projectId, title: "late", mode: "edits" }).id;
+  let reported: unknown = "not reported";
+  const engine: EnginePort = {
+    async submit(request) {
+      const allowed = await request.external.before({ kind: "change", how: "write", path: join(dir, "x.txt") });
+      assert.ok(allowed.go, "edits mode writes in the project");
+      // The heartbeat stops the run while the file is being written; the report comes after.
+      w.db.prepare("UPDATE core_runs SET lease_until = ?").run(new Date(Date.now() - 1).toISOString());
+      try { request.external.after(allowed.step, { ok: true, added: 1, removed: 0 }); reported = null; } catch (error) { reported = error; }
+      return { reply: "done" };
+    },
+  };
+  submitRun(w, { requestId: "r1", goal: "write a file", profile: "dev", conversationId });
+  const run = await executeNextRun(w, engine, { owner: "node-a", profiles: { dev: { instructions: "", tools: [], workspace: true, modes: { plan: "", ask: "", edits: "" } } } });
+  assert.equal(reported, null, "after() does not throw");
+  assert.equal(listEvents(w, { runId: run!.id, limit: 500 }).events.filter((event) => event.kind === "file.changed").length, 0, "no receipt under a lapsed lease");
 });
 
 test("a restart interrupts the dead executor's run; it is never re-run until resumed", async () => {

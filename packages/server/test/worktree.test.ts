@@ -2,7 +2,7 @@
  * request, and background processes. */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -379,4 +379,60 @@ test("a new project is made from the picker: a folder with a git repository, whe
     server.close();
     home.close();
   }
+});
+
+test("publishing requires the branch, commit and remote the user reviewed, including after gh authentication", async (t) => {
+  const { folder, sh } = repo();
+  const root = mkdtempSync(join(tmpdir(), "publish-test-"));
+  const remote = join(root, "origin"), other = join(root, "other");
+  for (const dest of [remote, other]) sh("init", "--bare", "-q", dest);
+  sh("remote", "add", "origin", remote);
+  sh("switch", "-qc", "topic-A");
+  sh("branch", "topic-B");
+  // Local bare repositories only. No GitHub credentials or network.
+  const path = process.env.PATH;
+  const gh = join(root, "gh");
+  writeFileSync(gh, '#!/bin/sh\nif [ "$1" = auth ]; then\n  if [ -f switch ]; then git switch -q topic-B; fi\n  exit 0\nfi\necho \'{"url":"https://example.invalid/pull/1","number":1,"state":"OPEN"}\'\n', { mode: 0o755 });
+  process.env.PATH = root + ":" + path;
+  t.after(() => { process.env.PATH = path; });
+  const home = openHome({ dataDir: join(root, "world"), modules: [], engine: { submit: async () => ({ reply: "ok" }) } });
+  const { server, base } = await start(home);
+  t.after(() => { server.close(); home.close(); rmSync(root, { recursive: true, force: true }); rmSync(folder, { recursive: true, force: true }); });
+  const project = await (await post(base, "/api/projects", { path: folder })).json() as Project;
+  await post(base, "/api/projects/" + project.id + "/trust", {});
+  const session = await (await post(base, "/api/conversations", { requestId: "start", projectId: project.id, title: "Publish" })).json() as Conversation;
+  const url = "/api/conversations/" + session.id;
+  const preview = () => get<SessionBranch>(base, url + "/branch");
+  let attempt = 0;
+  const send = (token?: string) => post(base, url + "/publish", { requestId: "publish-" + ++attempt, title: "Review", token });
+  const refused = async (token?: string) => {
+    const response = await send(token);
+    assert.equal(response.status, 409);
+    assert.equal((await response.json() as { code: string }).code, "git_changed");
+    for (const dest of [remote, other]) assert.equal(sh("--git-dir", dest, "for-each-ref"), "");
+  };
+  const first = await preview();
+  assert.equal(first.branch, "topic-A");
+  sh("switch", "-q", "topic-B");
+  await refused(first.publish?.token);
+  sh("switch", "-q", "main");
+  await refused(first.publish?.token);
+  sh("switch", "-q", "topic-A");
+  await refused();
+  sh("commit", "--allow-empty", "-qm", "later");
+  await refused(first.publish?.token);
+  const current = await preview();
+  assert.equal(current.publish?.commit, sh("rev-parse", "HEAD").trim());
+  assert.ok(!JSON.stringify(current).includes(remote));
+  sh("remote", "set-url", "--push", "origin", other);
+  await refused(current.publish?.token);
+  sh("remote", "set-url", "--push", "origin", remote);
+  writeFileSync(join(folder, "switch"), "");
+  await refused(current.publish?.token);
+  unlinkSync(join(folder, "switch"));
+  const fresh = await preview();
+  assert.equal(fresh.branch, "topic-B");
+  assert.equal((await send(fresh.publish?.token)).status, 200);
+  assert.equal(sh("--git-dir", remote, "rev-parse", "refs/heads/topic-B").trim(), fresh.publish?.commit);
+  assert.equal(sh("rev-parse", "--abbrev-ref", "@{u}").trim(), "origin/topic-B");
 });

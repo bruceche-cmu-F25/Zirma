@@ -8,9 +8,10 @@ import { AddButton, BroughtChips, PageChips, PagePicker } from "../shell/PagePic
 import { useBringLinks } from "../shell/bringLinks.ts";
 import { useHint, usePagePick, withPageDrop } from "../shell/pagePick.ts";
 import { t } from "../i18n/index.ts";
+import { TalkPaper } from "./TalkPaper.tsx";
 import { StopRun, stoppableRun } from "./StopRun.tsx";
 import { pausedBefore, turnTime } from "../shell/talkTime.ts";
-import { SelectionActions } from "./SelectionActions.tsx";
+import { SelectionActions, type SelectionExtra } from "./SelectionActions.tsx";
 import { SkillInput } from "./SkillInput.tsx";
 import { Icon } from "../shell/icons.tsx";
 import { MicButton } from "../voice/MicButton.tsx";
@@ -19,10 +20,9 @@ import { AttachChips, useComposer } from "./attach.tsx";
 import { useTalkField } from "../workspace/talkFields.ts";
 import { sends } from "../prefs.ts";
 import { dropSent, handSent, handedSent, landed, onSent, type SentTurn } from "./sentTurn.ts";
-import { quietly } from "../failure.ts";
 import { useProblem } from "../shell/Problem.tsx";
 import { BUSY } from "./turnFacts.ts";
-import { SentTurnView, Turn, type TurnVersions } from "./Turn.tsx";
+import { SentTurnView, Turn, type TurnLinks, type TurnVersions } from "./Turn.tsx";
 import { ConversationHead, SessionSettings, UNTUNED, type SessionToolbar, type Tuned } from "./SessionBar.tsx";
 
 /** The same empty list each time, so a turn with nothing recorded is not redrawn for a new one. */
@@ -47,7 +47,7 @@ export interface ConversationProps {
   /** An automation's name by its id, for runs it started; nothing once it is deleted. */
   automationTitle(id: string): string | undefined;
   onEvent(listener: (event: CoreEvent) => void): () => void;
-  /** A run in this conversation opened a module view. */
+  /** Opens a module's page: the user clicked a link to it (one a run put under its reply, or the scope line). */
   onView(module: string, view: string): void;
   onStarted(conversationId: string): void;
   /** In Zirma's panel beside a daily page: the words and what was done, and nothing about the model. No title and
@@ -61,6 +61,9 @@ export interface ConversationProps {
    * docs/design/workbench.md §16.17 6, 7): no composer of its own and nothing offered to ask, and words picked in a
    * reply to follow up on go to the bar, quoted. */
   outside?: { quote(text: string): void };
+  /** One more thing the page does with words picked in a reply, beside 追问 and 解释 (a long-term thing's 「记进笔记」,
+   * desk.md v0.8 §15.3). */
+  pickAction?: SelectionExtra;
   /** A head drawn over the turns (the Chats page, talk-views.md §2.1 1), given the name of the page its first question
    * was asked on, once that question is loaded and was asked on one. */
   head?(from: string | null): ReactNode;
@@ -70,7 +73,7 @@ export interface ConversationProps {
   said?(runId: string): string | undefined;
 }
 
-export function Conversation({ id, preferredModel, highlighted, context, suggestions, pageTitle, automationTitle, onEvent, onView, onStarted, slim, tuning, sessionToolbar, outside, head, under, said }: ConversationProps) {
+export function Conversation({ id, preferredModel, highlighted, context, suggestions, pageTitle, automationTitle, onEvent, onView, onStarted, slim, tuning, sessionToolbar, outside, pickAction, head, under, said }: ConversationProps) {
   const api = useClient();
   const [detail, setDetail] = useState<ConversationDetail | null>(null);
   // Picked for a conversation not started yet; its first message carries it.
@@ -99,6 +102,11 @@ export function Conversation({ id, preferredModel, highlighted, context, suggest
   // reloading for it emptied the list on every streamed word.
   const view = useRef(onView);
   view.current = onView;
+  const titles = useRef(pageTitle);
+  titles.current = pageTitle;
+  // The links a turn offers to the pages its run pointed at (show_view). Zirma never switches the page itself: the
+  // user is in the middle of something there. Stable, so a turn is not drawn again for it.
+  const links = useMemo<TurnLinks>(() => ({ open: (module, page) => view.current(module, page), title: (key) => titles.current(key) }), []);
 
   useEffect(() => {
     setDetail(null);
@@ -136,10 +144,6 @@ export function Conversation({ id, preferredModel, highlighted, context, suggest
     const off = onEvent((event) => {
       // Anything about this conversation or any run may concern it; reloading is cheap and local.
       if (event.subject !== `conversation:${id}` && !event.runId) return;
-      if (event.kind === "run.view" && event.runId) {
-        // Only views opened now, by a run here: not ones replayed from history.
-        void quietly(api.run(event.runId).then(({ run }) => { if (run.conversationId === id) view.current(String(event.payload.module), String(event.payload.view)); }), "best-effort");
-      }
       if (event.runId) changed.add(event.runId);
       refresh = true;
       if (timer === undefined) timer = window.setTimeout(() => { timer = undefined; void load(); }, 100);
@@ -196,7 +200,6 @@ export function Conversation({ id, preferredModel, highlighted, context, suggest
     const el = list.current;
     if (!el) return;
     atEnd.current = true;
-    setAway(false);
     setAway(false);
     el.scrollTo({ top: el.scrollHeight, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   };
@@ -355,6 +358,7 @@ export function Conversation({ id, preferredModel, highlighted, context, suggest
 
   return (
     <section className="conversation" data-slim={slim || undefined} aria-label={detail?.conversation.title ?? t("conv.new")}>
+      {slim && <TalkPaper busy={!waitingOn && (busyHere || !!sentNow?.runId)} />}
       {head?.(from)}
       {!slim && !head && <ConversationHead title={id ? detail?.conversation.title ?? "…" : t("conv.new")} detail={detail} sessionToolbar={sessionToolbar} />}
       {scope && (
@@ -377,7 +381,7 @@ export function Conversation({ id, preferredModel, highlighted, context, suggest
           {runs.map((run, index) => (
             <Turn key={run.id} run={run} unread={detail?.conversation.unreadReplyId === run.id} receipts={detail?.receipts[run.id] ?? NO_EVENTS} activity={detail?.activity[run.id] ?? NO_EVENTS}
               files={detail?.files?.[run.id]} onGrow={follow} highlighted={highlighted.has(run.id)} askedOn={askedOn(run, runs[index - 1])} startedBy={startedBy(run)} latest={index === runs.length - 1 && !sentNow} held={!!waitingOn && waitingOn.id !== run.id}
-              versions={index === runs.length - 1 ? lastVersions : undefined}
+              versions={index === runs.length - 1 ? lastVersions : undefined} links={links}
               pause={pausedBefore(runs[index - 1]?.createdAt, run.createdAt) ? turnTime(run.createdAt) : undefined} said={said?.(run.id)} />
           )).flatMap((turn, index) => {
             const below = under?.(runs[index]!.id);
@@ -386,7 +390,7 @@ export function Conversation({ id, preferredModel, highlighted, context, suggest
           {sentNow && <SentTurnView sent={sentNow} />}
         </ol>
       )}
-      {id && runs.length > 0 && <SelectionActions list={list} onFollowUp={followUp} onExplain={explain} />}
+      {id && runs.length > 0 && <SelectionActions list={list} onFollowUp={followUp} onExplain={explain} extra={pickAction} />}
       {away && id && runs.length > 0 && (
         <div className="to-latest-wrap">
           <button type="button" className="to-latest" onClick={toLatest} aria-label={t("conv.toLatest")} title={t("conv.toLatest")}>

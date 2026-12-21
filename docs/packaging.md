@@ -69,11 +69,11 @@ npm run package:mac -- --no-dmg
 npm run install:mac
 ```
 
-它把当前分支的最后一次提交取到一个临时目录（不管工作区里有什么没提交的），在那里 `npm ci`、跑类型检查和全部测试，通过了才打包；然后退出 /Applications 里的 Zirma、换成新的、再打开。App 里记着提交号，换了版本，主节点的代理跟着变，App 打开时会让主节点用新代码重启，数据不动。要装别的提交：`npm run install:mac -- <提交或分支>`。见 [scripts/install-mac.ts](../scripts/install-mac.ts)。
+它把当前分支的最后一次提交取到一个临时目录（不管工作区里有什么没提交的），在那里 `npm ci`、跑类型检查和全部测试，通过了才打包；然后先把新 App 复制到 /Applications 里旧 App 的旁边（`Zirma.app.installing`），在那里查过签名和提交号，才退出旧的、两次改名换上新的、再打开。换不上或打不开，就把旧的放回去；新的打开了，旧的才进废纸篓。装到一半被打断（关机、关掉终端），下一次安装会先把被挪开的旧 App 放回原处。App 里记着提交号，换了版本，主节点的代理跟着变，App 打开时会让主节点用新代码重启，数据不动。要装别的提交：`npm run install:mac -- <提交或分支>`。见 [scripts/install-mac.ts](../scripts/install-mac.ts)。
 
-日常就是：在开发版里改（`npm run desktop`）→ 满意了提交 → `npm run install:mac`，或者在开发版菜单栏图标的菜单里点「更新 App 版…」（同一件事，只在从源码跑的开发版里有；输出记在 `~/Library/Logs/Zirma/install-mac.log`）。
+日常就是：在开发版里改（`npm run desktop`）→ 满意了提交 → `npm run install:mac`，或者在开发版菜单栏图标的菜单里点「更新 App 版…」（同一件事，装的是对话框里写的那个提交，点了之后再提交的不会进去；只在从源码跑的开发版里有；输出记在 `~/Library/Logs/Zirma/install-mac.log`）。
 
-**让开发版有真实的数据**：`npm run dev:copy-world` 把生产的世界复制一份给开发（生产只读、可以照常运行；开发原来的世界留作 `Zirma Dev.previous`）。手机推送、远程访问、Google 账号不复制，等着发出去的改动在副本里标成失败、不会发出。见 [scripts/copy-world-to-dev.ts](../scripts/copy-world-to-dev.ts)。
+**让开发版有真实的数据**：`npm run dev:copy-world` 把生产的世界复制一份给开发（生产只读、可以照常运行；开发原来的世界留作 `Zirma Dev.previous`）。手机推送、远程访问、Google 账号不复制，等着发出去的改动在副本里标成失败、不会发出。生产指着的笔记文件夹（装好的 App 是 `~/Documents/notes`）也复制一份，放进开发版自己的 `notes`，副本指着它，所以开发版不会改到真的笔记。见 [scripts/copy-world-to-dev.ts](../scripts/copy-world-to-dev.ts)。
 
 **从「源码版当正式版」换过来**（2026-11-23 之前的做法）：旧的 `zirma.home-node` 代理指向仓库里的 `cli.ts`。先退出源码版的 Zirma（两个都用 `Zirma/Desktop`，同时只能开一个），再 `npm run install:mac`：新 App 把这个代理改成指向它自己，并重启主节点；真实数据目录不动。在这之前如果旧代理自己重启了，它会以开发身份打开一个空的开发世界（真实数据仍在原处，没有丢）。
 

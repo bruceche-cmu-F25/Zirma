@@ -7,7 +7,7 @@ import { ConversationStatus } from "../../shell/ConversationStatus.tsx";
  * page to ask from. Behind both moves a field of characters (shell/AsciiField.tsx): this is where code is written.
  */
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactElement } from "react";
-import type { Conversation as ConversationRow, CoreEvent, Project, SessionChanges, SessionMode, StateResponse, ThinkingLevel } from "@zirma/protocol";
+import { SESSION_MODES, type Conversation as ConversationRow, type Project, type SessionChanges, type SessionMode, type StateResponse, type ThinkingLevel } from "@zirma/protocol";
 import { ApiError } from "../../api.ts";
 import { useClient } from "../../client.tsx";
 import { sessionsOf } from "./sessions.ts";
@@ -29,7 +29,8 @@ import { AttachButton, AttachChips, useComposer } from "../../conversation/attac
 import { sends } from "../../prefs.ts";
 import { Terminal } from "./Terminal.tsx";
 import { BrowserPane } from "./BrowserPane.tsx";
-import { when } from "../../shell/Nav.tsx";
+import { when } from "../../shell/when.ts";
+import type { DevProps } from "../../shell/page.ts";
 import { ProcessLogs, Processes, Ship, useProcesses } from "./DevWork.tsx";
 import { ProjectPicker } from "./ProjectPicker.tsx";
 import { RequestDevAccess } from "./RequestDevAccess.tsx";
@@ -41,20 +42,7 @@ import { stored, store } from "../../stored.ts";
 
 const CODING_FIGURE_SIZE = 48;
 
-export interface DevProps {
-  state: StateResponse;
-  /** The open session, or null for the new-session screen. */
-  session: string | null;
-  /** A fresh composer opened with the + beside a project in the sidebar. */
-  newSession: { projectId: string; key: number } | null;
-  onSession(id: string | null): void;
-  refresh(): void;
-  highlighted: ReadonlySet<string>;
-  onEvent(listener: (event: CoreEvent) => void): () => void;
-  pageTitle(view: string): string | undefined;
-  automationTitle(id: string): string | undefined;
-}
-
+export type { DevProps };
 export { sessionsOf };
 
 export function Dev(props: DevProps) {
@@ -91,7 +79,6 @@ function CodingAccessSetup({ pending, refresh }: { pending: boolean; refresh(): 
 
 const noView = () => {};
 
-const MODES: SessionMode[] = ["plan", "ask", "edits"];
 const PANEL_KEY = "zirma.devPanel";
 
 function Session({ id, conversation, state, onSession, highlighted, onEvent, pageTitle, automationTitle }: DevProps & { id: string; conversation?: ConversationRow }) {
@@ -198,7 +185,7 @@ function Session({ id, conversation, state, onSession, highlighted, onEvent, pag
           <section>
             <h3>{t("mode.title")}</h3>
             <div className="dev-modes" role="radiogroup" aria-label={t("mode.title")}>
-              {MODES.map((candidate) => (
+              {SESSION_MODES.map((candidate) => (
                 <button type="button" key={candidate} role="radio" aria-checked={mode === candidate} data-mode={candidate}
                   onClick={() => { if (candidate !== mode) { const pick = (): void => void api.updateConversation(id, { mode: candidate }).catch((error: unknown) => tell.failed(error, { retry: pick })); pick(); } }}>
                   <b>{t(`mode.${candidate}` as Key)}</b><span>{t(`mode.${candidate}.hint` as Key)}</span>
@@ -328,7 +315,7 @@ function NewSession({ state, onSession, setup, initialProjectId }: { state: Stat
           <div className="composer-bar">
             <ModelPicker model={model} preferred={state.settings?.model} onChange={setModel} disabled={busy} />
             <ChoicePicker label={t("mode.title")} title={t(`mode.${mode}.hint` as Key)} value={mode} mode={mode} icon={<Icon name="shield" />}
-              options={MODES.map((value) => ({ value, label: t(`mode.${value}` as Key), short: t(`mode.${value}.short` as Key) }))}
+              options={SESSION_MODES.map((value) => ({ value, label: t(`mode.${value}` as Key), short: t(`mode.${value}.short` as Key) }))}
               onChange={(value) => setChosenMode(value as SessionMode)} />
             <TuningToggle tuned={{ model, ...tuning }} expanded={tuningOpen} controls={tuningId} onToggle={() => setTuningOpen((open) => !open)} />
             <div className="composer-send-actions">

@@ -396,19 +396,19 @@ source: https://example.com/paper   （网页才有）
   - 「你的行」：不是以一个指向文件的链接结尾的行。比的时候去掉列表符号、待办框、`#`、`>` 和行里嵌着的文件（`![[…]]` 可能贴在你那一行的末尾，整理会把它挪到第一行）。
   - 给模型的话里加了一条：材料的行一律写成列表项，不用表格（表格的行不以链接结尾，会被当成你的）。
   - p.N 小标签自己接点击：手机上点一下，编辑器自己的点击判断收不到。
-  - 测试：`merge.test.ts`、`packages/ui/test/notes-study.test.ts`、`packages/desktop/test/notes-study.e2e.mjs`（中英文、1180 / 720、手机 390）。真模型：`scripts/eval/note-study.ts` 的 `few`、`many`、`injected`，3/3；你的行一个没动，「??」下面接了答案，γ 那行接了「对不上」，夹带的指令没照做。
+  - 测试：`merge.test.ts`、`packages/ui/test/notes-study.test.ts`、`packages/ui/e2e/notes-study.e2e.mjs`（中英文、1180 / 720、手机 390）。真模型：`scripts/eval/note-study.ts` 的 `few`、`many`、`injected`，3/3；你的行一个没动，「??」下面接了答案，γ 那行接了「对不上」，夹带的指令没照做。
 - **S3**（`batch.ts`，迁移 `note:8`；界面 `Batch.tsx`）：
   - 新页的名字用文件名猜的（「L03-线性回归.pdf」→「第 3 讲 线性回归」），清单里能改；**模型不再起一次名**（4.2 写的「照内容再起一次」没做，名字由你定，少一件看不见的改动）。
   - 一份一个 run，一次一份；上一份的 run 一结束就起下一份：module-kit 的 `ModuleHost` 多了 `startJob`，模块能自己马上起一个 job，不用等半分钟一次的钟（钟仍然在，兜底）。
   - 只在页面里拖或贴两份以上、或一个文件夹时出清单；拖到左边那一行上还不行。
   - 停了以后接着做的那一份是一个新 run（request id 带着许可的 id）；整批撤回：新页进废纸篓，并进你已有那一页的撤回，文件留着；没勾的和取消的文件进 `.trash/`。
   - 顺带：没拖过顺序的页按名字排时，数字按数字比（「第 8 讲」在「第 15 讲」前面），树和复习都是。
-  - 测试：`packages/server/test/note-batch.test.ts`、`packages/desktop/test/notes-batch.e2e.mjs`。真模型：`note-study.ts` 的 `fresh`（只有课件的新页），2/2。
+  - 测试：`packages/server/test/note-batch.test.ts`、`packages/ui/e2e/notes-batch.e2e.mjs`。真模型：`note-study.ts` 的 `fresh`（只有课件的新页），2/2。
 - **S4**（`review.ts`，迁移 `note:9`；界面 `Review.tsx`、`KeptView`）：
   - 每一讲的 run 交一份结构化的草稿（要点、没懂的及答案、对不上的，各带文件和页码），只能读这一讲自己的文件；合起来的 run 只读草稿、只交讲和讲之间的联系。**复习页由代码拼**，走 `keepPage`：每一行的出处是那一讲的页，文件的页码写在行里（p.N）。所以出处不用改 `note_keep`。
   - 只有一讲时不跑合起来那一步。
   - 这一轮没做：底下那一行里说「帮我复习」（`note_review` 工具）；复习页里每一讲默认收起。
-  - 测试：`packages/server/test/note-review.test.ts`、`packages/desktop/test/notes-review.e2e.mjs`。真模型：`scripts/eval/note-review.ts`（三讲的假课），3/3：讲的顺序对、每行有出处、L1 那问在「有答案的」、EM 那问在「还没解开的」、γ 在「对不上的」。
+  - 测试：`packages/server/test/note-review.test.ts`、`packages/ui/e2e/notes-review.e2e.mjs`。真模型：`scripts/eval/note-review.ts`（三讲的假课），3/3：讲的顺序对、每行有出处、L1 那问在「有答案的」、EM 那问在「还没解开的」、γ 在「对不上的」。
 - **都没查的**：Mac App 里、真手机上都没试；暗色没单独看；真课件（扫描件以外的）没试；一个放了很多 PDF 的库第一次读完要多久没量。
 
 【建议，v0.5】推之前在同几条分支上改，S1、S2 不变：
@@ -443,7 +443,7 @@ source: https://example.com/paper   （网页才有）
     - 「再存一次」换掉上次那一页没做，每次存都是新的一页。
     - 手机上从页的「⋯」进。
   - 顺带：没拖过顺序的页按名字排时，数字按数字比。
-  - 测试：`packages/core/test/threads.test.ts`、`packages/engine-pi/test/prompt.test.ts`、`modules/notes/test/connect.test.ts`、`packages/desktop/test/notes-connect.e2e.mjs`（中英文）。
+  - 测试：`packages/core/test/threads.test.ts`、`packages/engine-pi/test/prompt.test.ts`、`modules/notes/test/connect.test.ts`、`packages/ui/e2e/notes-connect.e2e.mjs`（中英文）。
   - 真模型（`scripts/eval/note-connect.ts`，一门三讲的假课加一页范围外的菜谱）：5/5。
     - 范围里有的：答了，带 p.N 和 `[[页]]`。
     - 范围里没有的：直说没讲，问要不要到别的笔记里找。

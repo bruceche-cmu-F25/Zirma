@@ -11,121 +11,33 @@ import { EventEmitter } from "node:events";
 import type { DatabaseSync } from "node:sqlite";
 import { withCoreContext } from "./context.ts";
 import { recordAskedRefs } from "./refs.ts";
-import { CONVERSATION_ID, ConversationError, checkTuning, createConversation, requireOpenSession, recordUnreadReply, titleFrom, touchConversation, updateConversation, type Speed, type ThinkingLevel } from "./conversations.ts";
-import { appendEvent, isRunWork, readRunEvents, type CoreEvent } from "./events.ts";
+import { CONVERSATION_ID, ConversationError, checkTuning, createConversation, requireOpenSession, recordUnreadReply, titleFrom, touchConversation, updateConversation } from "./conversations.ts";
+import { appendEvent, isRunWork, readRunEvents } from "./events.ts";
 import { attachFiles } from "./files.ts";
 import { iso, newId } from "./ids.ts";
 import { createNotice } from "./notices.ts";
 import { resultDestination, retireFailedEditions, retirePreviousEditions } from "./result-delivery.ts";
 import { FAILED_STREAK, failedStreak, heldForRetry, scheduledAttempt } from "./automation-retries.ts";
-import { TEMPLATE_TEXT, type AutomationTemplate } from "./automation-templates.ts";
+import { TEMPLATE_TEXT } from "./automation-templates.ts";
 import { localeOf } from "./settings.ts";
-import { RUN_STATES, UNFINISHED_RUN_STATES } from "./schema.ts";
+import { UNFINISHED_RUN_STATES } from "./schema.ts";
+import { grantFolder, grantTool } from "./grants.ts";
 import { grantCommand } from "./shell.ts";
 import { localDate } from "./time.ts";
 import type { World } from "./world.ts";
+import type {
+  AutomationTemplate, BroughtLink, CoreEvent, Run as WireRun, RunOutcome, RunRequest, RunState, Scope, SelectedAction, Speed, ThinkingLevel, ViewContext,
+} from "@zirma/protocol";
 
-export type RunState = (typeof RUN_STATES)[number];
 export const RUN_LEASE_MS = 60_000;
 
-export interface RunOutcome {
-  status: "completed" | "failed" | "cancelled";
-  /** The engine's own account. An interpretation, not proof of what happened. */
-  reply?: string;
-  /** The overview carries a preview; the run and conversation detail carry the complete reply. */
-  replyTruncated?: true;
-  /** A short code, never a raw provider error. */
-  error?: string;
-  /** Ids of the domain events recorded under this run: what it actually did. */
-  receipts: string[];
-}
-/** What a waiting run asks the user. */
-export interface RunRequest {
-  id: string;
-  /** `permission`: may it do this one action (answers `allow` / `deny`). `input`: a choice or a short answer. */
-  kind: "input" | "permission";
-  question: string;
-  /** Suggested answers. A permission request can also offer a command grant or session-wide approval. */
-  options: string[];
-  /** For `permission`: exactly what would happen (a diff, a command), shown with the question. */
-  detail?: string;
-  /** What `detail` is, when it is not a diff: a shell command. */
-  detailKind?: "command" | "site";
-  /** For a command: what `always` would allow for the rest of the session. */
-  grant?: string;
-  createdAt: string;
-}
-export interface Run {
-  id: string;
-  requestId: string;
-  conversationId: string;
-  goal: string;
-  profile: string;
-  state: RunState;
-  createdAt: string;
-  updatedAt: string;
-  attempt: number;
-  leaseOwner: string | null;
-  leaseUntil: string | null;
-  cancelRequested: boolean;
-  outcome: RunOutcome | null;
-  request: RunRequest | null;
-  /** What the user was looking at when they asked (a page of the workspace). Context for the engine, not an instruction. */
-  context: ViewContext | null;
-  /** The automation that started this run on its schedule; null when the user asked. */
-  automationId: string | null;
-  /** Another version of an earlier turn: that turn's first run. Null for a turn's first version. */
-  versionOf: string | null;
-  /** A version the conversation does not go on from (another version of this turn is in use). */
-  setAside: boolean;
-}
+/** A run as the core keeps it: every field set, including those an older home node leaves out. */
+export type Run = Required<WireRun>;
 
-/** The page a request came from: its view (`todo.list`, `core.today`), its title and one line of what it shows now,
- * and what was selected on it, if anything. */
-export interface ViewContext {
-  view: string;
-  title?: string;
-  summary?: string;
-  /** What this request is about, picked on the page: a mail, a todo, words selected in a note. `text` is the words
-   * themselves as the page has them now, saved or not (a note's selected source, docs/design/notes-zirma.md 2.4).
-   * `action`: what the user asked of the words with one click (explain them, translate them), so the message can stay
-   * one word and how is said to the model; `to`: the language a translation goes to (notes-zirma.md 2.6). `landed`:
-   * the message is what the user typed on the page, already put down there word for word as this thing; the turn
-   * makes that thing right in place instead of adding it (docs/design/one-line.md 2.2). */
-  selection?: { id: string; title?: string; text?: string; action?: SelectedAction; to?: "zh" | "en" };
-  /** What is open on the page, when it shows one thing among many (a note, by its path): what "this page" means in
-   * the question. Not picked for this turn as a selection is, so the answer comes where answers come. `at`: where the
-   * user's cursor is in it (a note's block, by its fingerprint), so what Zirma puts in goes there
-   * (docs/design/notes-links-chats.md §5). */
-  open?: { id: string; title?: string; at?: string };
-  /** The module whose things the ids here name (`open`, `selection`, the scope's pages), when the page shows another
-   * module's things: Goals shows a thing's pages, which are pages of the notes (docs/design/workbench.md §16.8), so a
-   * question asked there says `note`. Left out, they are the view's own module's. A thing then has one list of
-   * conversations wherever it was open, and its module's rules about "this page" hold there too (refs.ts). */
-  things?: string;
-  /** Said out loud, not typed (quick talk, docs/design/voice.md §1.2): the words are a transcript, and the reply
-   * will be read aloud. `view` is then the page the user was on, or `core.voice` when there was none. */
-  spoken?: true;
-  /** The pages a conversation is about (规整, docs/design/notes-study.md 5; the pages picked in the input,
-   * notes-agent.md §3.5): it answers from them alone, and the notes' tools read nothing else unless the user says so.
-   * A message given with pages is about those; one given without is about the pages the conversation was last about
-   * (`submitRun`), so a turn never falls out of them by being asked from another page. `title` names the conversation. */
-  scope?: Scope;
-  /** Links saved in Links that the user brought to this message (「从链接里选」 in the input's +,
-   * docs/design/notes-links-chats.md §6): the model is told to read them. This message only, not carried on as the
-   * scope is: the conversation's history keeps them for the turns after. */
-  links?: BroughtLink[];
-}
-export interface Scope { title: string; pages: string[] }
-/** A saved link brought to a message: its web address, and its title as Links shows it. */
-export interface BroughtLink { url: string; title?: string }
 /** The most links one message brings. */
 export const BROUGHT_LINKS = 20;
 /** The most pages one scope holds. */
 export const SCOPE_PAGES = 200;
-/** What one click on selected words asks for (notes-zirma.md 2.6), or that the message was put down on the page as
- * typed and is to be made right there (`landed`, one-line.md 2.2). Asking in words carries none. */
-export type SelectedAction = "explain" | "translate" | "landed";
 const ACTIONS: readonly unknown[] = ["explain", "translate", "landed"];
 const VIEW = /^[a-z][a-z0-9]*\.[a-z][a-z_]*$/;
 /** A module's name, as refs.ts takes it. */
@@ -552,17 +464,23 @@ runAnswers.setMaxListeners(0);
 const MAX_QUESTION = 1000;
 const MAX_OPTION = 120;
 const MAX_ANSWER = 8000;
-/** `always` grants a plain command prefix. `allow_session` switches the development session's mode. */
+/** `always` keeps what the request's `grant` names, by its `detailKind`: a command prefix for the session, a folder
+ * for the conversation, a connector's tool for good, a site (kept by the web tool that asked). `allow_session`
+ * switches the development session's mode. */
 export const PERMISSION_ANSWERS = ["allow", "deny", "always", "allow_session"] as const;
 const MAX_DETAIL = 12_000;
+/** What "always" may keep. A longer grant is not offered at all: cut short, a command prefix or a folder would allow
+ * more than was asked about. */
+const MAX_GRANT = 1000;
 
 /** The executor stops the run to ask. Only the lease holder of a running run may. */
-export function openRequest(world: World, id: string, owner: string, input: { kind: RunRequest["kind"]; question: string; options?: string[]; detail?: string; detailKind?: "command" | "site"; grant?: string; always?: boolean; allowSession?: boolean; now?: number }): RunRequest {
+export function openRequest(world: World, id: string, owner: string, input: { kind: RunRequest["kind"]; question: string; options?: string[]; detail?: string; detailKind?: RunRequest["detailKind"]; grant?: string; always?: boolean; allowSession?: boolean; now?: number }): RunRequest {
   const now = input.now ?? Date.now();
   const question = input.question.trim().slice(0, MAX_QUESTION);
   if (!question) throw new Error("A request needs a question");
+  const grant = input.kind === "permission" && input.always && input.grant && input.grant.length <= MAX_GRANT ? input.grant : undefined;
   const options = input.kind === "permission"
-    ? ["allow", "deny", ...(input.always ? ["always"] : []), ...(input.allowSession ? ["allow_session"] : [])]
+    ? ["allow", "deny", ...(grant ? ["always"] : []), ...(input.allowSession ? ["allow_session"] : [])]
     : [...new Set((input.options ?? []).map((option) => String(option).trim().slice(0, MAX_OPTION)).filter(Boolean))].slice(0, 6);
   const asked = world.tx((db) => {
     const run = owned(db, id, owner, now);
@@ -570,7 +488,9 @@ export function openRequest(world: World, id: string, owner: string, input: { ki
     const detail = input.kind === "permission" && input.detail ? input.detail.slice(0, MAX_DETAIL) : undefined;
     const request: RunRequest = {
       id: newId(), kind: input.kind, question, options, ...(detail ? { detail } : {}),
-      ...(detail && input.detailKind ? { detailKind: input.detailKind } : {}), ...(input.always && input.grant ? { grant: input.grant.slice(0, 300) } : {}),
+      // Kept with or without a detail: it says what "always" keeps.
+      ...(input.kind === "permission" && input.detailKind ? { detailKind: input.detailKind } : {}),
+      ...(grant ? { grant } : {}),
       createdAt: iso(now),
     };
     setState(db, run, input.kind === "permission" ? "waiting_permission" : "waiting_input", now, { request: JSON.stringify(request) });
@@ -599,15 +519,18 @@ export function answerRequest(world: World, id: string, input: { requestId: stri
     if (!answer) throw new RunError("state", "An answer is needed");
     if (run.request.kind === "permission" && (answer === "allow_session" || answer === "always")) {
       const { detailKind, grant } = run.request;
+      const by = input.by ?? "home";
       withCoreContext({ actor: "user" }, () => {
-        if (answer === "always" && detailKind === "command") {
-          if (!grant) throw new RunError("state", "This command has no prefix grant");
-          grantCommand(world, run.conversationId, grant, input.by ?? "home", now);
-        } else if (detailKind === "site") {
-          // The tool that asked keeps the site (docs/design/web.md §5); nothing about the conversation changes.
-        } else {
-          // Older in-project edit prompts used "always" for the mode switch.
+        if (answer === "allow_session") {
           updateConversation(world, run.conversationId, { mode: "edits", now });
+        } else {
+          // `always` keeps only what `detailKind` names; never fall through to switching the session's mode.
+          if (detailKind === "site") return; // The web tool that asked keeps the site (docs/design/web.md §5).
+          if (!grant) throw new RunError("state", "This question has nothing to allow always");
+          if (detailKind === "command") grantCommand(world, run.conversationId, grant, by, now);
+          else if (detailKind === "folder") grantFolder(world, run.conversationId, grant, by, now);
+          else if (detailKind === "tool") grantTool(world, grant, by, now);
+          else throw new RunError("state", "This question has nothing to allow always");
         }
       });
     }

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { CORE_MIGRATIONS, listEvents, openWorld, withCoreContext, type World } from "@zirma/core";
 import { invokeOp, runTools } from "@zirma/module-kit";
+import { webAddress } from "@zirma/protocol";
 import {
   classify, createLinksModule, findUrl, getIcon, iconsToFetch, linksModule, listClips, listPlaces, listTopics, nameFromUrl, normalizeUrl, PageFetchError, pendingClips,
   pinPlace, recordPage, removeLink, saveClip, updateClip, type LinksSnapshot, type PageFetcher,
@@ -19,6 +20,8 @@ test("an address is kept in one form: no share tracking, no fragment, one way to
   // A parameter that is not known tracking is kept: some sites need theirs to open the page at all.
   assert.equal(normalizeUrl("https://www.xiaohongshu.com/explore/65a1?xsec_token=AB&share_source=copy"), "https://www.xiaohongshu.com/explore/65a1?xsec_token=AB");
   for (const bad of ["javascript:alert(1)", "file:///etc/passwd", "localhost", "http://user:pw@example.com", "not an address"]) assert.throws(() => normalizeUrl(bad), /address/, bad);
+  // The form kept is the one the notes count a link's uses by (protocol `webAddress`, notes-seams.md §3.1).
+  for (const way of ["https://youtu.be/dQw4w9WgXcQ?si=abc", "https://Example.com/Docs/?utm_source=x#top", "https://example.com/a/", "https://EXAMPLE.com/"]) assert.equal(normalizeUrl(way), webAddress(way), way);
 
   assert.deepEqual(findUrl("【手冲参数】 https://b23.tv/abc123，复制打开"), { url: "https://b23.tv/abc123", rest: "【手冲参数】，复制打开" });
   assert.deepEqual(findUrl("github.com/sqlite/sqlite"), { url: "https://github.com/sqlite/sqlite", rest: "" });

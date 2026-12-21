@@ -10,5 +10,8 @@
     "./legacy": "./src/legacy.ts",
     "./stage": "./src/stage.ts",
     "./net": "./src/net.ts"
+  },
+  "dependencies": {
+    "@zirma/protocol": "*"
   }
 }

@@ -42,11 +42,13 @@ test("A card is read once, kept by address, and its icon is one of the module's 
   assert.equal(cardFile(world, "../etc/passwd"), null);
 });
 
-test("A video's card keeps its cover", async () => {
+test("A video's card keeps its cover, one card for its short address and its page", async () => {
   const { world, calls, read, options } = setup();
-  const card = await lookUpCard(world, "https://youtu.be/cQP8WApzIQQ", read, { ...options, cover: true });
-  assert.deepEqual(calls, [{ url: "https://youtu.be/cQP8WApzIQQ", cover: true }]);
+  const card = await lookUpCard(world, "https://youtu.be/cQP8WApzIQQ?si=shared", read, { ...options, cover: true });
+  assert.deepEqual(calls, [{ url: "https://www.youtube.com/watch?v=cQP8WApzIQQ", cover: true }]);
   assert.deepEqual(cardFile(world, card!.cover!), { type: "image/webp", bytes: PNG });
+  assert.deepEqual(await lookUpCard(world, "https://www.youtube.com/watch?v=cQP8WApzIQQ", read, { ...options, cover: true }), card);
+  assert.equal(calls.length, 1, "read once");
 });
 
 test("Two askers at once read the page once", async () => {

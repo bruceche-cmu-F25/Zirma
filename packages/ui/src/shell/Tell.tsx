@@ -2,13 +2,14 @@
  * to Pour-over"), or a request of yours that did not work ("Not connected", "Didn't work: it's gone"), with Retry when
  * trying again could help and does no harm. One at a time, the newest in place of the last; it goes after 6 s (8 s for
  * a failure), not while the pointer is on it. It never comes up where the user is working (inUse.ts): with the pointer
- * or the caret at the foot of the page it is said at the top instead; and a press on its words takes it away.
+ * or the caret at the foot of the page, or a card the user opened lying there, it is said at the top instead; and a
+ * press on its words takes it away. A card opened over it later covers it: it is out of sight until the card goes.
  *
  * `useTell()` is how a page or a hook says one; `<TellLine />` is where it shows, just above the bar under the page. */
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { failureText } from "../failure.ts";
 import { t } from "../i18n/index.ts";
-import { inUse } from "./inUse.ts";
+import { cardMark, inUse, onCards, underCard } from "./inUse.ts";
 import "./tell.css";
 
 /** Something said: a few words, and what can be done about it from the line. */
@@ -77,9 +78,12 @@ export function TellLine() {
   const line = useRef<HTMLDivElement>(null);
   /** The line that went to the top, and how far up. */
   const [raised, setRaised] = useState<{ at: number; rise: number } | null>(null);
+  /** The cards open when the line came: it is about what was done in them, so they do not cover it. */
+  const cards = useRef(0);
   const at = told?.at;
   // Before it is first drawn: where it would lie at the foot, and whether the user is working there.
   useLayoutEffect(() => {
+    cards.current = cardMark();
     const box = line.current?.getBoundingClientRect();
     const foot = anchor.current?.getBoundingClientRect();
     const body = anchor.current?.parentElement?.querySelector(":scope > .page-body")?.getBoundingClientRect();
@@ -89,6 +93,27 @@ export function TellLine() {
     if (inUse(box) && !inUse({ left: box.left, right: box.right, top, bottom: top + box.height })) setRaised({ at, rise: foot.top - top });
   }, [at]);
   const rise = told && raised?.at === told.at ? raised.rise : null;
+  const hold = context?.hold;
+  // Once it has its place, a card the user opens over it later (or that grows over it, as its list arrives) covers it:
+  // it keeps out of sight while the card is there, and shows again in the same place when the card goes, if it is
+  // still due. It does not move (style.md §8). A card already open when it came does not cover it: with no room
+  // beside that card, it is said over it, as before. Set on the element itself, not through state: a card's change of
+  // size is heard just before the window is drawn, and a state change then would show the line over the card for a
+  // frame.
+  useLayoutEffect(() => {
+    if (at === undefined) return;
+    const heed = () => {
+      const element = line.current;
+      if (!element) return;
+      const under = underCard(element.getBoundingClientRect(), cards.current);
+      if (under === element.hasAttribute("data-under")) return;
+      element.toggleAttribute("data-under", under);
+      // Out of sight, it is not being read: its time runs.
+      if (under) hold?.(false);
+    };
+    heed();
+    return onCards(heed);
+  }, [at, rise, hold]);
   /** The line goes first, then what its button does (which may say something new). */
   const press = (act: () => void) => { context?.clear(); act(); };
   return (

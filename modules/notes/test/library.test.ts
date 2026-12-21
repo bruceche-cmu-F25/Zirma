@@ -28,6 +28,13 @@ function setup() {
   return { root, module, world, library, libraryId: id, write, index, op, query };
 }
 
+/** `act`, with `during` called in the instant each save swaps a page's new text in (writes.ts): where another app's
+ * write is the one race left. */
+function atSwap<T>(during: (page: string) => void, act: () => T): T {
+  Library.prototype.beforeSwap = during;
+  try { return act(); } finally { delete Library.prototype.beforeSwap; }
+}
+
 test("a new library is the folder, Zirma's layer in it, and a .gitignore for About you", () => {
   const { root } = setup();
   assert.ok(existsSync(join(root, ZIRMA_DIR)));
@@ -167,19 +174,20 @@ test("5d. after the library changed, a late save meant for the old one is refuse
   assert.equal(readFileSync(join(other, "页.md"), "utf8"), "same\n");
 });
 
-test("5e. another app writing in the very moment of a save: its version is kept aside, and the save is reported", () => {
+test("5e. another app writing in the very moment of a save: its version stays, and the save is said not written", () => {
   const { write, index, world, library, libraryId } = setup();
   write("页", "v0\n");
   index();
   const base = library.read("页")!.fp;
-  const answer = savePage(world, library, libraryId, { library: libraryId, id: "页", base, text: "mine\n" }, {
-    beforeSwap: () => writeFileSync(join(library.root, "页.md"), "obsidian wrote this\n"),
-  });
+  const answer = atSwap(() => writeFileSync(join(library.root, "页.md"), "obsidian wrote this\n"),
+    () => savePage(world, library, libraryId, { library: libraryId, id: "页", base, text: "mine\n" }));
   assert.ok(!answer.ok && answer.reason === "changed");
-  assert.equal(answer.ok === false && answer.reason === "changed" && answer.current?.text, "obsidian wrote this\n");
-  const kept = readdirSync(join(library.root, ".trash/.versions"));
-  assert.equal(kept.length, 1);
-  assert.equal(readFileSync(join(library.root, ".trash/.versions", kept[0]), "utf8"), "obsidian wrote this\n", "their words are not lost");
+  assert.equal(answer.current?.text, "obsidian wrote this\n", "the editor is given theirs, to merge with its own");
+  assert.equal(readFileSync(join(library.root, "页.md"), "utf8"), "obsidian wrote this\n", "their words stay in the file");
+  assert.deepEqual(listHistory(world, "页"), [], "nothing is recorded that is not in the file");
+  assert.deepEqual(searchPages(world, "obsidian").map((hit) => hit.id), ["页"], "the index reads the file as it is");
+  const versions = join(library.root, ".trash/.versions");
+  assert.ok(!existsSync(versions) || readdirSync(versions).length === 0, "nothing is left aside");
 });
 
 test("another app writing in the very moment an undo or a ticked to-do is saved: theirs is put back, and nothing is recorded as done", async () => {
@@ -190,17 +198,10 @@ test("another app writing in the very moment an undo or a ticked to-do is saved:
   index();
   assert.ok(savePage(world, library, libraryId, { library: libraryId, id: "页", base: library.read("页")!.fp, text: "b\n\n- [ ] task\n" }).ok);
   const theirs = "OTHER APP\n\n- [ ] task\n";
-  /** The next save of the page meets another app writing `words` in the instant of its swap. */
-  const meetAnother = (words: string) => {
-    const save = library.save.bind(library);
-    library.save = (page, base, text) => {
-      library.save = save;
-      return save(page, base, text, { beforeSwap: () => writeFileSync(join(root, "页.md"), words) });
-    };
-  };
+  /** `act`, whose save of the page meets another app writing `words` in the instant of its swap. */
+  const meetAnother = <T>(words: string, act: () => T) => atSwap(() => writeFileSync(join(root, "页.md"), words), act);
   const [edit] = listHistory(world, "页");
-  meetAnother(theirs);
-  assert.deepEqual(flipHistory(world, library, edit.id), { ok: false, reason: "changed" });
+  assert.deepEqual(meetAnother(theirs, () => flipHistory(world, library, edit.id)), { ok: false, reason: "changed" });
   assert.equal(library.read("页")!.text, theirs, "their words are back in place, not set aside");
   assert.equal(listHistory(world, "页")[0].undone, false, "the change is not marked taken back");
 
@@ -208,8 +209,7 @@ test("another app writing in the very moment an undo or a ticked to-do is saved:
   const ref = taskRef(libraryId, "页", parsePage(theirs).blocks.map((source) => source.block), 1)!;
   const entries = listHistory(world, "页").length;
   const again = "OTHER APP, again\n\n- [ ] task\n";
-  meetAnother(again);
-  assert.equal(setTaskChecked(world, library, libraryId, ref, true), false);
+  assert.equal(meetAnother(again, () => setTaskChecked(world, library, libraryId, ref, true)), false);
   assert.equal(library.read("页")!.text, again);
   assert.equal(listHistory(world, "页").length, entries, "no tick in the history that is not in the file");
 });
@@ -243,14 +243,9 @@ test("9. a rename takes the links along; a page being changed elsewhere is skipp
   write("乙", "也提到 ![[旧名]]。\n");
   write("丙", "还有 [[旧名]]。\n");
   index();
-  // 丙 changes on disk after the index read it: the rename must not write over it.
-  const realSave = Library.prototype.save;
-  Library.prototype.save = function (this: Library, id, base, text, hooks) {
-    if (id === "丙") writeFileSync(join(library.root, "丙.md"), "别处刚改：[[旧名]]\n");
-    return realSave.call(this, id, base, text, hooks);
-  };
-  let result: Record<string, unknown>;
-  try { result = op("note.move", { id: "旧名", title: "新名" }); } finally { Library.prototype.save = realSave; }
+  // Another app writes 丙 in the very instant the rename writes its link: the rename must not write over it.
+  const result = atSwap((page) => { if (page === "丙") writeFileSync(join(library.root, "丙.md"), "别处刚改：[[旧名]]\n"); },
+    () => op("note.move", { id: "旧名", title: "新名" }));
   assert.equal(result.id, "新名");
   assert.deepEqual((result.changed as string[]).sort(), ["乙", "甲"]);
   assert.deepEqual(result.skipped, ["丙"]);
@@ -451,17 +446,18 @@ function moveProposal() {
   return { world, module, library, write, move, accept };
 }
 
-test("two moves of the same source are refused before writing, even for an old proposal", async (t) => {
+test("two moves of the same source are refused before writing, even for an old proposal", async () => {
   const { world, module, library, move, accept } = moveProposal();
-  const moved = t.mock.method(Library.prototype, "move");
   const calls = ["Launch", "Archive"].map((title) => ({ tool: "note_move", params: { page: "Plan", title } }));
   const propose = assistantTools(world, [module]).find((tool) => tool.name === "propose")!;
   const answer = await propose.execute({ title: "Move?", summary: "", calls }, new AbortController().signal);
   assert.match(String(answer), /separately/);
   assert.deepEqual(listOpenProposals(world), []);
   const both = [move("Plan", "Launch"), move("Plan", "Archive")];
-  assert.equal(accept(both).state, "failed");
-  assert.equal(moved.mock.callCount(), 0);
+  // A move that went in would write its backlinks (Reader, Plan/Child): no save at all means no move was tried.
+  let saves = 0;
+  assert.equal(atSwap(() => saves++, () => accept(both).state), "failed");
+  assert.equal(saves, 0);
   assert.equal(library.read("Reader")?.text, "See [[Plan]].\n");
   assert.equal(accept(both, [1]).state, "executed", "only the chosen steps count");
   assert.equal(library.read("Launch")?.text, "Ship Friday.\n");
@@ -530,7 +526,7 @@ test("a direct edit and a move are also restored when command recording fails", 
 });
 
 function editProposal() {
-  const { world, write, library, index, module, query, op } = setup();
+  const { world, write, library, index, module, query, op, root } = setup();
   write("Plan", "Ship Friday.\n");
   write("Other", "Ship Thursday.\n");
   index();
@@ -541,7 +537,7 @@ function editProposal() {
     const proposal = openProposal(world, { title: "Change the plan?", summary: "", steps });
     return acceptProposal(world, proposal.id, (step) => applyStep(world, [module], step), { drop });
   };
-  return { world, library, edit, accept, query, op, module };
+  return { world, library, edit, accept, query, op, module, root };
 }
 
 test("overlapping replacements fail before the first write, leaving the file, search and history together", () => {
@@ -554,12 +550,12 @@ test("overlapping replacements fail before the first write, leaving the file, se
   assert.deepEqual(searchPages(world, "Monday"), []);
 });
 
-test("the selected replacements write once and keep each edit's own undo entry", (t) => {
+test("the selected replacements write once and keep each edit's own undo entry", () => {
   const { world, library, edit, accept, query, op } = editProposal();
-  const save = t.mock.method(Library.prototype, "save");
-  const result = accept([edit("Friday", "Monday", "a"), edit("Ship Friday", "Cancel", "b"), edit("Ship", "Release", "c")], [1]);
+  let saves = 0;
+  const result = atSwap(() => saves++, () => accept([edit("Friday", "Monday", "a"), edit("Ship Friday", "Cancel", "b"), edit("Ship", "Release", "c")], [1]));
   assert.equal(result.state, "executed");
-  assert.equal(save.mock.callCount(), 1);
+  assert.equal(saves, 1);
   assert.equal(library.read("Plan")!.text, "Release Monday.\n");
   assert.deepEqual(searchPages(world, "Monday").map((hit) => hit.id), ["Plan"]);
   const [last, first] = listHistory(world, "Plan");
@@ -570,20 +566,47 @@ test("the selected replacements write once and keep each edit's own undo entry",
   assert.equal(library.read("Plan")!.text, "Ship Friday.\n");
 });
 
-test("a proposal spanning two files cannot leave one of them half applied", () => {
-  const { library, edit, accept } = editProposal();
-  assert.equal(accept([edit("Friday", "Monday", "a"), edit("Thursday", "Tuesday", "b", "Other")]).state, "failed");
-  assert.equal(library.read("Plan")!.text, "Ship Friday.\n");
-  assert.equal(library.read("Other")!.text, "Ship Thursday.\n");
+test("a yes that changes two pages writes each once, and keeps an entry for each change", () => {
+  const { world, library, edit, accept, query } = editProposal();
+  const writes: string[] = [];
+  const result = atSwap((page) => writes.push(page), () => accept([edit("Friday", "Monday", "a"), edit("Thursday", "Tuesday", "b", "Other"), edit("Ship", "Release", "c")]));
+  assert.equal(result.state, "executed");
+  assert.deepEqual(writes, ["Plan", "Other"], "one write per page, in the order the pages first come up");
+  assert.equal(library.read("Plan")!.text, "Release Monday.\n");
+  assert.equal(library.read("Other")!.text, "Ship Tuesday.\n");
+  const [plan2, plan1] = listHistory(world, "Plan");
+  const [other] = listHistory(world, "Other");
+  assert.deepEqual(query("note.applied", { marks: ["a", "b", "c"] }), { a: plan1.id, b: other.id, c: plan2.id }, "each change can be taken back by itself");
+  assert.deepEqual(searchPages(world, "Tuesday").map((hit) => hit.id), ["Other"]);
 });
 
-test("propose asks for separate decisions before opening an unsafe batch", async () => {
+test("when the second page cannot take its change, the first page's file, history and index go back", () => {
+  const { world, library, root, edit, accept } = editProposal();
+  const check = () => {
+    assert.equal(library.read("Plan")!.text, "Ship Friday.\n");
+    assert.deepEqual(listHistory(world, "Plan"), []);
+    assert.deepEqual(searchPages(world, "Monday"), []);
+  };
+  // The words it was to change are gone: refused before anything of that page is written.
+  assert.equal(accept([edit("Friday", "Monday", "a"), edit("Never there", "x", "b", "Other")]).state, "failed");
+  check();
+  // Another app writes the second page in the very instant: the first page was written already, and goes back.
+  const theirs = "Typed in another app.\n";
+  const result = atSwap((page) => { if (page === "Other") writeFileSync(join(root, "Other.md"), theirs); },
+    () => accept([edit("Friday", "Monday", "a"), edit("Thursday", "Tuesday", "b", "Other")]));
+  assert.equal(result.state, "failed");
+  check();
+  assert.equal(library.read("Other")!.text, theirs);
+  assert.deepEqual(listHistory(world, "Other"), []);
+});
+
+test("Zirma can propose changes to several pages as one proposal", async () => {
   const { world, module } = editProposal();
   const propose = assistantTools(world, [module]).find((tool) => tool.name === "propose")!;
   const calls = ["Plan", "Other"].map((page) => ({ tool: "note_edit", params: { page, find: "Ship", replace: "Send" } }));
   const answer = await propose.execute({ title: "Change both?", summary: "", calls }, new AbortController().signal);
-  assert.match(String(answer), /separately/);
-  assert.deepEqual(listOpenProposals(world), []);
+  assert.match(String(answer), /^Proposed "Change both\?" \(2 steps\)/);
+  assert.deepEqual(listOpenProposals(world)[0].steps.map((step) => (step.input as { id: string }).id), ["Plan", "Other"]);
 });
 
 for (const table of ["note_history", "note_pages"]) {

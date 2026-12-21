@@ -5,7 +5,8 @@
  * A folder that is not a git repository has no snapshot; its changes are the session's own receipts.
  */
 import { execFile } from "node:child_process";
-import type { ProjectBranches } from "@zirma/protocol";
+import { createHash } from "node:crypto";
+import type { ProjectBranches, SessionBranch } from "@zirma/protocol";
 import { existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, realpathSync } from "node:fs";
 import { dirname, isAbsolute, join, sep } from "node:path";
 
@@ -141,7 +142,11 @@ export class WorkspaceError extends Error {
   readonly code: "not_git" | "subproject" | "no_commit" | "dirty" | "large_diff" | "changed" | "nothing" | "failed" | "default_branch" | "branch_missing" | "branch_in_use" | "detached" | "no_remote" | "no_gh";
   /** For `dirty`: how many files are not committed. */
   readonly count?: number;
-  constructor(code: WorkspaceError["code"], message: string, count?: number) { super(message); this.code = code; this.count = count; }
+  /** For `dirty`: what Git ignores there, which goes with the folder too (a folder ignored as a whole is one name). */
+  readonly ignored?: readonly string[];
+  constructor(code: WorkspaceError["code"], message: string, count?: number, ignored?: readonly string[]) {
+    super(message); this.code = code; this.count = count; this.ignored = ignored;
+  }
 }
 
 /** Where git and gh are looked for besides the home node's PATH, which the system may have started bare. */
@@ -258,20 +263,35 @@ export async function releaseNewBranch(project: string, branch: string, createdF
   if (tip.ok && tip.out.trim() === createdFrom) await tool("git", project, ["branch", "-d", "--", branch]);
 }
 
-/** How many files in a folder are not committed (changed, new or deleted). */
-export async function uncommitted(root: string): Promise<number> {
-  const status = await git(root, ["status", "--porcelain"]);
-  return status.ok ? status.out.split("\n").filter(Boolean).length : 0;
+/** What a folder holds that its branch does not, and that goes when the folder is removed: `changed`, how many files
+ * are not committed (changed, new or deleted), and `ignored`, what Git ignores, by name. `git worktree remove` takes
+ * ignored files with it even from a "clean" worktree, and some are the only copy (a local draft, an .env), so both
+ * count. A folder ignored as a whole (node_modules/) is one name, not its thousands of files, so the user can read
+ * what it is. A failed or incomplete scan never lets the folder go. */
+async function leftovers(root: string): Promise<{ changed: number; ignored: string[] }> {
+  const status = await tool("git", root, ["status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all", "--ignored=matching", "--ignore-submodules=none"], 10_000);
+  if (!status.ok || status.err) throw new WorkspaceError("failed", "Could not inspect all files in the worktree");
+  const entries = status.out.split("\0").filter(Boolean);
+  const ignored = entries.filter((entry) => entry.startsWith("!! ")).map((entry) => entry.slice(3));
+  return { changed: entries.length - ignored.length, ignored };
+}
+
+/** How many ignored names a refusal carries: enough to recognise them, never a whole tree. */
+const MAX_IGNORED_NAMES = 50;
+
+/** Refuses (`dirty`) while a folder holds anything its branch does not (`leftovers`). */
+export async function refuseLeftovers(root: string): Promise<void> {
+  const { changed, ignored } = await leftovers(root);
+  if (!changed && !ignored.length) return;
+  const said = [changed ? `${changed} file(s) in the worktree are not committed` : "", ignored.length ? `Git ignores ${ignored.length} item(s) there` : ""];
+  throw new WorkspaceError("dirty", said.filter(Boolean).join("; "), changed, ignored.length ? ignored.slice(0, MAX_IGNORED_NAMES) : undefined);
 }
 
 /** Removes a session's worktree. Its branch stays (its commits are the user's). `force`: also when it has
  * uncommitted changes, which are then lost. */
 export async function removeWorktree(project: string, dir: string, force: boolean): Promise<void> {
   if (!existsSync(dir)) { await git(project, ["worktree", "prune"]); return; }
-  if (!force) {
-    const count = await uncommitted(dir);
-    if (count > 0) throw new WorkspaceError("dirty", `${count} file(s) in the worktree are not committed`, count);
-  }
+  if (!force) await refuseLeftovers(dir);
   const removed = await tool("git", project, ["worktree", "remove", ...(force ? ["--force"] : []), dir]);
   if (!removed.ok) throw new WorkspaceError("failed", said(removed.err) || "The worktree could not be removed");
 }
@@ -284,20 +304,13 @@ export async function restoreWorktree(project: string, dir: string, branch: stri
 }
 
 /** Where a session's branch stands towards its remote and pull request, for the changes panel. */
-export interface BranchState {
-  branch: string | null;
-  /** The repository's main branch (origin's HEAD, else main or master); no pull request is opened from it. */
-  main: string | null;
-  /** Commits not pushed yet: ahead of the branch's upstream, or of the main branch when it has none. */
-  ahead: number;
-  upstream: boolean;
-  remote: boolean;
-}
+export type BranchState = SessionBranch;
 
 export async function branchState(root: string): Promise<BranchState> {
   const branchOut = await git(root, ["symbolic-ref", "--quiet", "--short", "HEAD"]);
   const branch = branchOut.ok ? branchOut.out.trim() || null : null;
-  const remote = (await git(root, ["remote", "get-url", "origin"])).ok;
+  const origin = await git(root, ["remote", "get-url", "origin"]);
+  const remote = origin.ok;
   let main: string | null = null;
   const originHead = await git(root, ["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"]);
   if (originHead.ok && originHead.out.trim()) main = originHead.out.trim().replace(/^origin\//, "");
@@ -305,7 +318,20 @@ export async function branchState(root: string): Promise<BranchState> {
   const upstream = branch ? (await git(root, ["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"])).ok : false;
   const against = upstream ? "@{u}" : main && main !== branch ? (remote && (await git(root, ["rev-parse", "--verify", "--quiet", `refs/remotes/origin/${main}`])).ok ? `origin/${main}` : main) : null;
   const count = against ? await git(root, ["rev-list", "--count", `${against}..HEAD`]) : null;
-  return { branch, main, ahead: count?.ok ? Number(count.out.trim()) || 0 : 0, upstream, remote };
+  const state: BranchState = { branch, main, ahead: count?.ok ? Number(count.out.trim()) || 0 : 0, upstream, remote };
+  if (remote && branch && branch !== main) {
+    const [tip, push] = await Promise.all([
+      git(root, ["rev-parse", "--verify", `refs/heads/${branch}^{commit}`]),
+      git(root, ["remote", "get-url", "--push", "--all", "origin"]),
+    ]);
+    // An origin can have a different push URL (or several). Do not expose credentials to the device.
+    const commit = tip.out.trim();
+    if (tip.ok && push.ok && push.out.trim() && /^[a-f0-9]{40,64}$/.test(commit)) {
+      const token = createHash("sha256").update(JSON.stringify([realpathSync(root), branch, main, commit, origin.out, push.out])).digest("hex");
+      state.publish = { commit, token };
+    }
+  }
+  return state;
 }
 
 /** The open pull request for a branch, if gh can say. */
@@ -320,17 +346,24 @@ export async function pullRequest(root: string, branch: string): Promise<{ url: 
 
 /** Pushes the session's branch to origin, then opens a pull request for it unless one is open already.
  * Outward and not undone: the device asks the user each time before it sends this. */
-export async function publish(root: string, input: { title: string; body: string }): Promise<{ branch: string; url: string | null; created: boolean }> {
+export async function publish(root: string, input: { title: string; body: string; token?: string }): Promise<{ branch: string; url: string | null; created: boolean }> {
   const state = await branchState(root);
+  const changed = () => new WorkspaceError("changed", "The publish target or commit changed. Review it again.");
+  if (input.token && input.token !== state.publish?.token) throw changed();
   if (!state.branch) throw new WorkspaceError("detached", "No branch is checked out");
   if (state.branch === state.main) throw new WorkspaceError("default_branch", `${state.branch} is the main branch; a pull request comes from another one`);
   if (!state.remote) throw new WorkspaceError("no_remote", "The repository has no remote called origin");
+  if (!state.publish || !input.token) throw changed();
   const gh = await tool("gh", root, ["auth", "status"], 20_000);
   if (gh.missing) throw new WorkspaceError("no_gh", "The GitHub command line (gh) is not installed");
   if (!gh.ok) throw new WorkspaceError("no_gh", "gh is not signed in to GitHub (run gh auth login)");
-  const pushed = await tool("git", root, ["push", "-u", "origin", `HEAD:refs/heads/${state.branch}`]);
+  // Authentication can take seconds. Revalidate afterwards, then push the reviewed object,
+  // so even a checkout during the push cannot substitute a different commit.
+  if ((await branchState(root)).publish?.token !== input.token) throw changed();
+  const pushed = await tool("git", root, ["push", "origin", `${state.publish.commit}:refs/heads/${state.branch}`]);
   if (!pushed.ok) throw new WorkspaceError("failed", said(pushed.err) || "The push failed");
-  // The upstream, for the panel's count (push -u sets it only when the names match, which they do).
+  // With an object ID as source git push -u cannot infer the local branch.
+  await tool("git", root, ["branch", `--set-upstream-to=origin/${state.branch}`, "--", state.branch]);
   const open = await pullRequest(root, state.branch);
   if (open && open.state === "OPEN") return { branch: state.branch, url: open.url, created: false };
   const made = await tool("gh", root, ["pr", "create", "--head", state.branch, ...(state.main ? ["--base", state.main] : []), "--title", input.title, "--body", input.body], 60_000);

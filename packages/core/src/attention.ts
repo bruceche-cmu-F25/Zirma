@@ -8,13 +8,7 @@
  * attention.ts) puts each notice to this table and hands it to the outlet the table names, and an outlet shows only
  * what it was handed. The welcome is the one exception: it goes to the device that saw the user come back.
  */
-
-/** What a notice is to the user. */
-export const NOTICE_CLASSES = ["needs_you", "tells_you", "greeting"] as const;
-/** `needs_you`: it waits on the user (a question, a proposal, an interrupted run, a change outside that failed or
- * may not have happened). `tells_you`: something they will want to know, and nothing to do. `greeting`: the welcome
- * when they come back. */
-export type NoticeClass = (typeof NOTICE_CLASSES)[number];
+import type { NoticeClass } from "@zirma/protocol";
 
 /** The class of a notice, from its kind and what it carries. This is the one list of which notices matter how: a
  * notice kind added later gets its place here. Until it has one it tells, and is not pushed. */

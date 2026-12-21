@@ -123,7 +123,7 @@ export function nextBatchRun(world: World, library: Library, libraryId: string, 
     const working = batch.items.find((item) => item.status === "working");
     if (working) {
       settle(world, working);
-      if (working.status === "working") { write(world, batch); return null; }
+      if (working.status === "working") return null;
     }
     for (;;) {
       const item = batch.items.find((one) => one.status === "waiting");

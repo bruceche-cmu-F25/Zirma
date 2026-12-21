@@ -12,7 +12,7 @@ import { LinkDeleteDialog, onDeleteKey } from "./LinkDeleteDialog.tsx";
 import { OutLink } from "../../markdown/Linked.tsx";
 import { Icon } from "../../shell/icons.tsx";
 import { copyText, useCopyFeedback } from "../../shell/CopyButton.tsx";
-import { when } from "../../shell/Nav.tsx";
+import { when } from "../../shell/when.ts";
 import { useRun } from "../../shell/useRun.ts";
 import { platformName, WHY, STATES, GLYPH, cardTitle } from "./model.tsx";
 import { TopicPick } from "./TopicPick.tsx";
@@ -41,8 +41,10 @@ export function Card({ clip, topics, areas, open, fresh, onOpen, onError, onOpen
   const untitled = clip.titleSource === "url";
   const title = cardTitle(clip);
   const looking = untitled && clip.fetch === "pending";
-  // A Xiaohongshu note's cover is its own first picture, which stands upright.
-  const tall = clip.platform === "xiaohongshu" && !!clip.cover && clip.cover !== failedCover;
+  // A cover is the picture the page publishes for sharing, which lies wide, as a video's does; a Xiaohongshu note's is
+  // its own first picture, which stands upright.
+  const pictured = !!clip.cover && clip.cover !== failedCover;
+  const cover = !pictured ? undefined : clip.platform === "xiaohongshu" ? "tall" : "wide";
   // Where it is: the platform when it is a known one, then who or which site, then when it was saved.
   const platform = platformName(clip.platform);
   const site = platform && (clip.site === classify(clip.url).host || clip.site.toLowerCase() === clip.platform) ? undefined : clip.site;
@@ -57,11 +59,11 @@ export function Card({ clip, topics, areas, open, fresh, onOpen, onError, onOpen
     void run("link.update", { id: clip.id, patch: { title: titleDraft.trim() } }, finishTitle);
   };
   return (
-    <li className="lk-card" data-video={clip.type === "video" || undefined} data-cover={tall ? "tall" : undefined} data-open={open || undefined} data-fresh={fresh || undefined} data-k={area?.k ?? "gray"}>
+    <li className="lk-card" data-video={clip.type === "video" || undefined} data-cover={cover} data-open={open || undefined} data-fresh={fresh || undefined} data-k={area?.k ?? "gray"}>
       <button type="button" className="lk-main" ref={mainButton} onClick={() => { setTitleDraft(null); onOpen(); }} aria-expanded={open} aria-keyshortcuts="Delete Backspace"
         onKeyDown={(event) => onDeleteKey(event, () => !busy && setConfirming(true))}>
         <span className="lk-cover">
-          {clip.cover && clip.cover !== failedCover
+          {pictured
             ? <img src={coverUrl} alt="" loading="lazy" decoding="async" onError={() => setFailedCover(clip.cover)} />
             : <svg viewBox="0 0 20 20" aria-hidden="true">{GLYPH[clip.type]}</svg>}
           {clip.durationSeconds && <span className="lk-runtime">{playbackTime(clip.durationSeconds)}</span>}
@@ -122,9 +124,7 @@ export function Card({ clip, topics, areas, open, fresh, onOpen, onError, onOpen
               <TopicPick topics={topics} areas={areas} value={clip.topicId ?? ""} disabled={busy} label={t("links.topic.of", { title })} onPick={update} />
               <span className="lk-more-wrap">
                 <button type="button" className="lk-icon-btn" aria-label={t("links.more")} title={t("links.more")} aria-expanded={menu} disabled={busy}
-                  // While the menu is open a press here only closes it: the menu's own click-away must not close it first
-                  // for this click to open it again.
-                  onMouseDown={(event) => { if (menu) event.stopPropagation(); }} onClick={() => setMenu(!menu)}><Icon name="more" /></button>
+                  onClick={() => setMenu(!menu)}><Icon name="more" /></button>
                 {menu && <Menu onClose={closeMenu}>
                   {titleDraft === null && <button type="button" role="menuitem" onClick={() => { closeMenu(); editTitle(); }}>{t(untitled ? "links.title.add" : "links.title.edit")}</button>}
                   {!untitled && clip.fetch === "failed" && <button type="button" role="menuitem" onClick={() => { closeMenu(); void run("link.refetch", { id: clip.id }); }}>{t("links.preview.retry")}</button>}

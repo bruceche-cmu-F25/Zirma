@@ -26,7 +26,7 @@ function setup(locale: "zh" | "en" = "zh") {
   const detail = (id: string) => runQuery([module], world, "goal.detail", { id }) as GoalDetail;
   const file = (path: string) => readFileSync(join(root, `${path}.md`), "utf8");
   const write = (path: string, text: string) => { mkdirSync(join(root, path, ".."), { recursive: true }); writeFileSync(join(root, `${path}.md`), text); };
-  return { root, world, library, op, goals, detail, file, write, moved, index: () => indexGoals(world, library) };
+  return { root, world, library, op, goals, detail, file, write, moved, index: () => indexGoals(world, notes) };
 }
 
 test("an outline is read by its headings, whatever they say; a fence's headings are words", () => {

@@ -2,15 +2,16 @@
  * new-chat row, the conversations by when they last moved (Today, Previous 7 days, Older) and Archived; the page is the
  * open conversation, laid out as Zirma's panel is. Without the app sidebar (folded, or a phone) the list sits in the
  * page; on a narrow page it is a list you tap into. */
-import { chatAddress, type Conversation as ConversationRow, type CoreEvent, type StateResponse } from "@zirma/protocol";
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { chatAddress, type Conversation as ConversationRow, type StateResponse } from "@zirma/protocol";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useClient } from "../../client.tsx";
 import { Conversation } from "../../conversation/Conversation.tsx";
 import { TalkHead } from "../../conversation/TalkHead.tsx";
 import { ConversationStatus } from "../../shell/ConversationStatus.tsx";
 import { Icon } from "../../shell/icons.tsx";
-import { useArchive, type ArchiveConversation } from "../../shell/useArchive.tsx";
+import { useArchive } from "../../shell/useArchive.tsx";
+import type { ChatProps } from "../../shell/page.ts";
 import { snapshotOf } from "../../modules.ts";
 import { PutChat, putTargets } from "../../pages/note/PutChat.tsx";
 import { UsedIn, useUsedIn } from "../../shell/UsedIn.tsx";
@@ -19,20 +20,9 @@ import { useTell } from "../../shell/Tell.tsx";
 import { ago } from "../../shell/talkTime.ts";
 import "../../shell/side-tree.css";
 import "./chats.css";
+import { usePressAway } from "../../shell/useMenu.ts";
 
-export interface ChatProps {
-  /** The open conversation (the route's `selected`), or null for a new one. */
-  selected: string | null;
-  /** Opens one here, or a new one (null). */
-  onSelect(id: string | null): void;
-  onShowArchive(): void;
-  onArchive: ArchiveConversation;
-  highlighted: ReadonlySet<string>;
-  pageTitle(view: string): string | undefined;
-  automationTitle(id: string): string | undefined;
-  onEvent(listener: (event: CoreEvent) => void): () => void;
-  onView(module: string, view: string): void;
-}
+export type { ChatProps };
 
 /** Everyday conversations: not a development session, not one only an automation uses. The sidebar's list, too. */
 export const dailyConversations = (state: StateResponse) =>
@@ -80,14 +70,8 @@ export function Chats({ state, side, go, selected, onSelect, onShowArchive, onAr
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
-  useEffect(() => {
-    if (!menu) return;
-    const away = (event: MouseEvent) => { if (!(event.target as Element).closest?.(".ch-menu, .ch-more")) setMenu(null); };
-    const escape = (event: KeyboardEvent) => { if (event.key === "Escape") setMenu(null); };
-    document.addEventListener("mousedown", away);
-    document.addEventListener("keydown", escape);
-    return () => { document.removeEventListener("mousedown", away); document.removeEventListener("keydown", escape); };
-  }, [menu]);
+  // A press on another row's ··· moves the menu there.
+  usePressAway(menu !== null, (pressed) => !!pressed.closest(".ch-menu, .ch-more"), () => setMenu(null));
 
   const pick = (id: string | null) => { setMenu(null); setListing(false); onSelect(id); };
   const rename = (conversation: ConversationRow, title: string) => {

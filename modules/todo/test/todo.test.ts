@@ -157,6 +157,24 @@ test("a run adding what the list already has is told so, unless it says the user
   assert.equal(listTodos(w).filter((todo) => todo.title === "交房租").length, 2);
 });
 
+test("proposing what the list already has is refused as adding it at once is, so accepting never adds it twice", async () => {
+  const w = world();
+  addTodo(w, { title: "交房租", due: "2026-11-30" });
+  const propose = assistantTools(w, [todoModule]).find((tool) => tool.name === "propose")!;
+  const ask = async (params: Record<string, unknown>) =>
+    splitAnswer(await propose.execute({ title: "Add?", summary: "", calls: [{ tool: "todo_add", params }] }, new AbortController().signal)).text;
+  assert.match(await ask({ title: "交房租。", due: "2026-11-30" }), /^Call 1: Not proposed: the list already has .*交房租.*again: true/);
+  assert.equal(listOpenProposals(w).length, 0);
+  // Another task is proposed; so is a second one like it, when the run says the user wants it.
+  assert.match(await ask({ title: "买牛奶" }), /^Proposed/);
+  assert.match(await ask({ title: "交房租", due: "2026-11-30", again: true }), /^Proposed/);
+  const proposals = listOpenProposals(w);
+  assert.equal(proposals.length, 2);
+  assert.ok(proposals.every((proposal) => proposal.steps.every((step) => !("again" in (step.input as object)))), "again is the run's word, not the todo's");
+  for (const proposal of proposals) acceptProposal(w, proposal.id, (step) => applyStep(w, [todoModule], step));
+  assert.equal(listTodos(w).filter((todo) => todo.title === "交房租").length, 2);
+});
+
 test("todo_list records the open todos due by today as it read them: overdue, today, a span's last day; not tomorrow's, done ones or Zirma's own suggestions", async (t) => {
   // The fixture the brief's sources were read from before they were recorded (2026-11-20 is the edition's day), and
   // a todo waiting on someone, which reading the list's words used to drop.

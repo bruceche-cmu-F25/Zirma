@@ -9,8 +9,12 @@
  * remove them in Settings. */
 import { recordDomainEvent, type World } from "@zirma/module-kit";
 import type { Locale } from "./kept-format.ts";
+import { TEXT_COLORS } from "./markdown/model.ts";
 
 export type GuidePart = "keep" | "explain";
+
+/** The colours a page can have (model.ts), as each guide names them. */
+const COLOURS = { zh: TEXT_COLORS.join("、"), en: `${TEXT_COLORS.slice(0, -1).join(", ")} and ${TEXT_COLORS.at(-1)}` };
 
 export const WRITING_GUIDE: Record<GuidePart, Record<Locale, string>> = {
   keep: {
@@ -28,7 +32,7 @@ export const WRITING_GUIDE: Record<GuidePart, Record<Locale, string>> = {
 - 标题要短，照我最上层那些页起名的样子。
 - 提到我已有的页，写成 [[双链]]；不链到还不存在的页。
 - 一行只有一个网址，这一行就是一张卡；一段对话写成一行 \`[对话的标题](zirma://chat/…)\`，也是一张卡（只写地址不是）。
-- 不上颜色、不加高亮：那是我自己的记法，我标过的照原样留着。我说了才上（比如「把定义都标红」），写成 \`<span style="color:red">…</span>\` 或 \`==…==\`，颜色只有 gray、red、orange、green、blue、purple。
+- 不上颜色、不加高亮：那是我自己的记法，我标过的照原样留着。我说了才上（比如「把定义都标红」），写成 \`<span style="color:red">…</span>\` 或 \`==…==\`，颜色只有 ${COLOURS.zh}。
 - 语言跟着材料。`,
     en: `Tidying adds structure. It is not a summary.
 
@@ -44,7 +48,7 @@ export const WRITING_GUIDE: Record<GuidePart, Record<Locale, string>> = {
 - Short titles, like the names of my top pages.
 - When it mentions a page I already have, link it as [[Name]]; never link to a page that does not exist.
 - A web address alone on a line is shown as its card; so is a conversation written alone on a line as \`[its title](zirma://chat/…)\` (its bare address is not).
-- No colours, no highlights: they are my own way of marking things, and the ones I made stay as they are. Add them only when I ask ("make the definitions red"), written as \`<span style="color:red">…</span>\` or \`==…==\`; the colours are gray, red, orange, green, blue and purple.
+- No colours, no highlights: they are my own way of marking things, and the ones I made stay as they are. Add them only when I ask ("make the definitions red"), written as \`<span style="color:red">…</span>\` or \`==…==\`; the colours are ${COLOURS.en}.
 - Write in the language of the material.`,
   },
   explain: {

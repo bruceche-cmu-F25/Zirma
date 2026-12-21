@@ -10,12 +10,12 @@
  * admission tests before it is used (engine-seam.md §3.5), and a capability it cannot report stays off. Keeping a
  * misbehaving process from touching the machine at all belongs to a sandbox, not here.
  */
-import { existsSync, realpathSync } from "node:fs";
-import { basename, dirname, join, relative, sep } from "node:path";
+import { existsSync, lstatSync, readlinkSync, realpathSync } from "node:fs";
+import { basename, dirname, join, relative, resolve, sep } from "node:path";
+import { toolKey } from "./grants.ts";
 import { newId } from "./ids.ts";
-import type { SessionMode } from "./projects.ts";
-import type { Locale } from "./settings.ts";
 import { commandAllowed, normalizeCommand, simpleCommand } from "./shell.ts";
+import type { Locale, SessionMode } from "@zirma/protocol";
 
 /** What a tool's server says about it (MCP annotations). Believed only from a server the user connected. */
 export interface ToolHints { readOnly?: boolean; destructive?: boolean }
@@ -64,10 +64,26 @@ export function readOnlyByHints(hints: ToolHints | undefined): boolean {
   return hints?.readOnly === true && hints.destructive !== true;
 }
 
-/** Where a path really points: symlinks resolved, also for a file that does not exist yet. */
+/** Where a path really points: symlinks resolved, also for a file that does not exist yet. A write makes the
+ * folders it lacks, so the missing part is put after the nearest folder that exists, resolved; and a link to
+ * nothing is followed to where a write through it would land. */
 export function realPath(path: string): string {
-  try { return realpathSync(path); } catch { /* not there (yet) */ }
-  try { return join(realpathSync(dirname(path)), basename(path)); } catch { return path; }
+  return resolveReal(path, 0);
+}
+
+/** Links followed at most, as the system follows them before it gives up (ELOOP). */
+const MAX_LINKS = 40;
+
+function resolveReal(path: string, links: number): string {
+  try { return realpathSync(path); } catch { /* not there (yet), a link to nothing, or a loop */ }
+  const parent = dirname(path);
+  if (parent === path) return path;
+  const folder = resolveReal(parent, links);
+  const here = join(folder, basename(path));
+  let target: string | null = null;
+  try { if (lstatSync(here).isSymbolicLink()) target = readlinkSync(here); } catch { /* not there at all */ }
+  if (target === null || links >= MAX_LINKS) return here;
+  return resolveReal(resolve(folder, target), links + 1);
 }
 
 /** `path` is inside `dir`, not `dir` itself. Both resolved. */
@@ -89,6 +105,48 @@ export interface Situation {
   files: readonly string[];
   /** Nobody is there to answer (an automation's run): what would ask is refused. */
   unattended: boolean;
+  /** The user's home folder: where the sensitive places are, and the widest a folder grant may not reach. */
+  home: string;
+  /** The system's temporary folders: free to read (engine-seam.md §3.1.2). */
+  scratch: readonly string[];
+  /** Files outside the project this conversation's runs changed, with the user's yes: free to read back. */
+  written: readonly string[];
+  /** Folders the user let this conversation read (「这次对话都允许」, grants.ts). */
+  folders: readonly string[];
+  /** The connectors' tools the user always allows, as `server/tool` (grants.ts `toolKey`). */
+  tools: readonly string[];
+  /** Zirma's own data directories (resolved): always ask, even on Linux, custom `ZIRMA_DATA_DIR`, or legacy names. */
+  protectedDirs?: readonly string[];
+}
+
+/** Places whose files always ask, however much else is allowed (engine-seam.md §3.1.2): keys, keychains, cookies,
+ * mail, messages, browsers' profiles and Zirma's own data, under the home folder. */
+const SENSITIVE_PLACES = [
+  ".ssh", ".gnupg", ".aws", ".kube", ".docker", ".config/gcloud",
+  "Library/Keychains", "Library/Cookies", "Library/Mail", "Library/Messages", "Library/Safari", "Library/Containers/com.apple.Safari",
+  "Library/Application Support/Google/Chrome", "Library/Application Support/Firefox", "Library/Application Support/Arc",
+  "Library/Application Support/BraveSoftware", "Library/Application Support/Microsoft Edge",
+  "Library/Application Support/Zirma", "Library/Application Support/Zirma Dev",
+] as const;
+/** Files that hold secrets wherever they are: environment files, private keys, credential files. */
+const SENSITIVE_FILE = /^(?:\.env(?:\..+)?|\.netrc|\.npmrc|\.pypirc|id_(?:rsa|dsa|ecdsa|ed25519)|.+\.(?:pem|key|p12|pfx))$/i;
+
+/** A place whose files always ask: no temporary folder, receipt or folder grant lets them through. */
+export function sensitivePath(path: string, home: string, protectedDirs: readonly string[] = []): boolean {
+  if (SENSITIVE_FILE.test(basename(path))) return true;
+  if (protectedDirs.some((dir) => path === dir || insideOf(dir, path))) return true;
+  return SENSITIVE_PLACES.some((place) => {
+    const dir = join(home, place);
+    return path === dir || insideOf(dir, path);
+  });
+}
+
+/** The folder 「这次对话都允许」 would let a conversation read for this look: a file's own folder, or the folder
+ * listed or searched. None when that is the root, the home folder or above it: too wide to allow in one click. */
+function folderGrantFor(call: { how: "read" | "search" | "find" | "list"; path: string }, home: string): string | undefined {
+  const folder = call.how === "read" ? dirname(call.path) : call.path;
+  if (dirname(folder) === folder || folder === home || insideOf(folder, home)) return undefined;
+  return folder;
 }
 
 export type CallDecision =
@@ -99,7 +157,9 @@ export type CallDecision =
 const FREE: CallDecision = { verdict: "free" };
 const refuse = (tell: string): CallDecision => ({ verdict: "refuse", tell });
 
-/** The rule, engine-seam.md §3.1 (and dev-mode.md §4.3): the call's paths must already be resolved. */
+/** The rule, engine-seam.md §3.1 and §3.1.2 (and dev-mode.md §4.3): the call's paths must already be resolved. A
+ * `grant` on an ask is what answering "always" keeps: a command prefix for the session, a folder for the
+ * conversation, or a connector's tool for good. */
 export function decideCall(call: ExternalCall, situation: Situation): CallDecision {
   const { project } = situation;
   const ask = (allowSession = false, grant?: string): CallDecision =>
@@ -111,7 +171,11 @@ export function decideCall(call: ExternalCall, situation: Situation): CallDecisi
       if (call.how === "read" && situation.files.includes(path)) return FREE;
       if (project && (path === project.root || insideOf(project.root, path))) return FREE;
       if (project && situation.others.some((other) => path === other || insideOf(other, path))) return FREE;
-      return ask();
+      if (sensitivePath(path, situation.home, situation.protectedDirs)) return ask();
+      if (situation.scratch.some((dir) => insideOf(dir, path))) return FREE;
+      if (call.how === "read" && situation.written.includes(path)) return FREE;
+      if (situation.folders.some((dir) => path === dir || insideOf(dir, path))) return FREE;
+      return ask(false, folderGrantFor(call, situation.home));
     }
     case "change": {
       if (!project) return refuse(GATE_TELL.noChanges);
@@ -126,11 +190,15 @@ export function decideCall(call: ExternalCall, situation: Situation): CallDecisi
       if (project.mode === "edits" || commandAllowed(project.commands, call.command)) return FREE;
       return ask(true, simpleCommand(call.command) ? normalizeCommand(call.command) : undefined);
     }
-    case "tool":
-      // Only a server the user connected is believed when it says a tool only reads.
-      return call.server !== undefined && readOnlyByHints(call.hints) ? FREE : ask();
+    case "tool": {
+      // Only a server the user connected is believed when it says a tool only reads, or offered "always".
+      if (call.server === undefined) return ask();
+      const key = toolKey(call.server, call.tool);
+      return readOnlyByHints(call.hints) || situation.tools.includes(key) ? FREE : ask(false, key);
+    }
     case "resource":
-      // The adapter reaches only the servers the user connected; reading what they offer is like a read-only tool.
+      // Reading a resource names the server the user connected; listing spans only the servers the adapter connected.
+      if (call.how === "read" && call.server === undefined) return ask();
       return FREE;
     default:
       return ask();
@@ -158,10 +226,12 @@ export const englishGateWords: GateWords = (question, _locale, name) => {
 export interface GateRequest {
   question: string;
   detail?: string;
-  detailKind?: "command";
+  /** What the question is about, and so what answering "always" keeps (runs.ts `answerRequest`). */
+  detailKind?: "command" | "folder" | "tool";
   /** Offer "allow for the rest of this session". */
   allowSession: boolean;
-  /** A plain command: offer to allow it, and longer ones that start with it, for the session. */
+  /** Offer "always": a plain command (it, and longer ones that start with it, for the session); a folder (this
+   * conversation reads it without asking); a connector's tool as `server/tool` (never asks again). */
   grant?: string;
 }
 
@@ -190,6 +260,8 @@ export interface GateDeps {
   locale: Locale;
   assistant: string;
   now?(): number;
+  /** Called when deciding or asking throws unexpectedly; the call still fails closed as denied. */
+  onError?(error: unknown): void;
 }
 
 /** A diff is shown with the question up to this size; past it, its first part and a note. */
@@ -262,13 +334,13 @@ export function createExternalGate(deps: GateDeps): ExternalGate & {
   const question = (call: ExternalCall, created: boolean, about: string | undefined): Omit<GateRequest, "allowSession" | "grant"> => {
     const say = (kind: GateQuestion) => deps.words(kind, deps.locale, deps.assistant);
     switch (call.kind) {
-      case "look": return { question: `${say({ kind: call.how === "read" ? "read" : "look" })}\n${call.path}` };
+      case "look": return { question: `${say({ kind: call.how === "read" ? "read" : "look" })}\n${call.path}`, detailKind: "folder" };
       case "change": return {
         question: `${say({ kind: created ? "create" : call.how === "write" ? "rewrite" : "edit" })}\n${call.path}`,
         ...(call.diff ? { detail: call.diff.length > MAX_DIFF ? `${call.diff.slice(0, MAX_DIFF)}\n… (diff truncated)` : call.diff } : {}),
       };
       case "command": return { question: say({ kind: "command" }), detail: call.command, detailKind: "command" };
-      case "tool": return { question: `${say({ kind: "call", tool: call.tool, ...(call.server ? { server: call.server } : {}) })}${about ? `\n${about}` : ""}` };
+      case "tool": return { question: `${say({ kind: "call", tool: call.tool, ...(call.server ? { server: call.server } : {}) })}${about ? `\n${about}` : ""}`, detailKind: "tool" };
       case "resource": return { question: say({ kind: "call", tool: call.uri ?? "resources", ...(call.server ? { server: call.server } : {}) }) };
     }
   };
@@ -283,7 +355,8 @@ export function createExternalGate(deps: GateDeps): ExternalGate & {
       let verdict: { go: true } | { go: false; tell: string };
       try {
         verdict = await permit(call, question(call, created, names.about));
-      } catch {
+      } catch (error) {
+        deps.onError?.(error);
         verdict = { go: false, tell: GATE_TELL.denied };
       }
       // Stopped while it waited: nothing is recorded, nothing runs.
@@ -317,7 +390,10 @@ export function createExternalGate(deps: GateDeps): ExternalGate & {
     },
 
     async command(text, command) {
-      const verdict = await permit({ kind: "command", command }, { question: text, detail: command, detailKind: "command" }).catch(() => ({ go: false as const, tell: GATE_TELL.denied }));
+      const verdict = await permit({ kind: "command", command }, { question: text, detail: command, detailKind: "command" }).catch((error) => {
+        deps.onError?.(error);
+        return { go: false as const, tell: GATE_TELL.denied };
+      });
       return verdict.go ? "allow" : "deny";
     },
 

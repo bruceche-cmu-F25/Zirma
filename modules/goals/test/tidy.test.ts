@@ -69,7 +69,7 @@ function setup(locale: "zh" | "en" = "en") {
     op("goal.attach", { id: on, part: `todo:${id}` });
     return id;
   };
-  return { root, world, module, library, op, goal, detail, file, write, states, due, start, call, todo, tools, reads: () => reads };
+  return { root, world, module, notes, library, op, goal, detail, file, write, states, due, start, call, todo, tools, reads: () => reads };
 }
 
 test("with nothing recorded since the last tidy, no run is started", () => {
@@ -310,12 +310,12 @@ test("a fault while one goal is looked at is thrown to the home node, and that g
 });
 
 test("a folder made when the plan was called the route is read the same, and shown by the title it has", () => {
-  const { root, world, library, op, goal, detail, write, due, start, call, file } = setup();
+  const { root, world, notes, op, goal, detail, write, due, start, call, file } = setup();
   const ml = goal("Train a small model on my own");
   const folder = detail(ml).pages.folder;
   rmSync(join(root, `${folder}/Plan.md`));
   write(`${folder}/Route`, "## Basics\n### Chapter 1\n### Chapter 2\n");
-  indexGoals(world, library);
+  indexGoals(world, notes);
   assert.equal(detail(ml).pages.route, `${folder}/Route`);
   op("goal.step", { id: ml, step: "#1", done: true });
 
@@ -332,7 +332,7 @@ test("a folder made when the plan was called the route is read the same, and sho
   const dir = zh.detail(id).pages.folder;
   rmSync(join(zh.root, `${dir}/计划.md`));
   zh.write(`${dir}/路线`, "## 基础\n### 第 1 章\n");
-  indexGoals(zh.world, zh.library);
+  indexGoals(zh.world, zh.notes);
   assert.equal(zh.detail(id).pages.route, `${dir}/路线`);
 });
 

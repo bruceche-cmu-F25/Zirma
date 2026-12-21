@@ -1,10 +1,11 @@
 /** Putting a page back together (docs/research/notes-editor.md 3.1): blocks the user did not change are copied
  * from the file byte for byte, changed and new ones are written, and the gaps between them are the file's own where
  * nothing around them changed. Then the result is read again: if the blocks read back are not the editor's blocks
- * (kind, words, order), the neighbours are written again too; if that still fails, nothing is saved. */
+ * (kind, words, marks, colours, links, order), the neighbours are written again too; if that still fails, nothing is
+ * saved. */
 import { readBlocks, parsePage, type ParsedPage } from "./parse.ts";
-import { sameBlock, signature, type Block } from "./model.ts";
-import { blockMarkdown, contentWidth, itemMarker } from "./serialize.ts";
+import { normalizeInline, sameBlock, signature, type Block, type Inline } from "./model.ts";
+import { blockMarkdown, contentWidth, itemMarker, writableInline } from "./serialize.ts";
 
 /** A block in the editor: `from` is the index of the block it was read from, if it was read from the file. */
 /** A block in the editor: `from` is the index of the block it was read from, if it was read from the file;
@@ -36,9 +37,42 @@ export function comparable(block: Block): string {
   return sig.replace(/\s+/g, " ").replace(/^([^|]*\|) /, "$1").trim();
 }
 
-function sameReadBack(text: string, blocks: readonly Block[]): boolean {
+/** The words of a block that carry marks, colours and links. */
+function inlinesOf(block: Block): readonly (readonly Inline[])[] {
+  switch (block.kind) {
+    case "paragraph": case "quote": case "heading": case "item": case "callout": return [block.content];
+    case "table": return block.rows.flat();
+    default: return [];
+  }
+}
+
+/** How some words are marked, coloured and linked, character by character (white space left out: what words are the
+ * same is `comparable`'s to say). Pieces kept as written count as words with nothing on them, as in `plainBlock`, so a
+ * link written as words that reads back inside one kept as written (`https://a.b/c字`) is not counted here. */
+function formatting(content: readonly Inline[]): string {
+  return content.flatMap((run) => {
+    const chars = [...(run.t === "text" ? run.text : run.raw)].filter((char) => /\S/.test(char));
+    if (run.t !== "text") return chars;
+    const on = [...(run.marks ?? [])].sort().join("+") + (run.color ? ` ${run.color}` : "") + (run.href !== undefined ? ` ${run.href}` : "");
+    return on ? chars.map((char) => `${char}\u0000${on}`) : chars;
+  }).join("\u0001");
+}
+
+/** A block read back has the marks, colours and links the editor shows, or those of their written form
+ * (`writableInline`), which leaves out only what Markdown cannot write there. A block copied from the file reads back
+ * as shown; one written reads back as its written form. */
+function sameFormatting(read: Block, shown: Block): boolean {
+  const back = inlinesOf(read).map(formatting).join("\n");
+  const contents = inlinesOf(shown);
+  return back === contents.map((content) => formatting(normalizeInline(content))).join("\n")
+    || back === contents.map((content) => formatting(writableInline(content))).join("\n");
+}
+
+/** Whether a page's text reads back as these blocks: their kinds and words (`comparable`), and the marks, colours
+ * and links on the words, as shown or in their written form. What `compose` checks before it lets a save through. */
+export function readsBackAs(text: string, blocks: readonly Block[]): boolean {
   const read = readBlocks(text);
-  return read.length === blocks.length && read.every((block, i) => comparable(block) === comparable(blocks[i]));
+  return read.length === blocks.length && read.every((block, i) => comparable(block) === comparable(blocks[i]) && sameFormatting(block, blocks[i]));
 }
 
 function build(page: ParsedPage, blocks: readonly EditBlock[], rewrite: ReadonlySet<number>): string {
@@ -127,14 +161,14 @@ export function compose(page: ParsedPage, given: readonly EditBlock[]): Composed
     && blocks.length === page.blocks.length;
   if (unchanged) return { ok: true, text: (page.bom ? "﻿" : "") + page.body };
   let text = build(page, blocks, changed);
-  if (sameReadBack(text, plain)) return { ok: true, text };
+  if (readsBackAs(text, plain)) return { ok: true, text };
   // Write the neighbours of every changed block again too.
   blocks.forEach((block, i) => {
     const kept = block.from !== undefined && page.blocks[block.from] && sameBlock(block, page.blocks[block.from].block);
     if (!kept) { changed.add(i - 1); changed.add(i + 1); }
   });
   text = build(page, blocks, changed);
-  if (sameReadBack(text, plain)) return { ok: true, text };
+  if (readsBackAs(text, plain)) return { ok: true, text };
   return { ok: false, reason: "The page would not read back as it is shown" };
 }
 

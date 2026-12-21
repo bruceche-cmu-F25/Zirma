@@ -13,9 +13,9 @@ import { join } from "node:path";
 import { acceptProposal, CORE_MIGRATIONS, declineProposal, getProposal, listOpenProposals, openProposal, openWorld, submitRun, withCoreContext, type ProposalStep, type World } from "@zirma/core";
 import { applyStep, runTools, type ModuleServices } from "@zirma/module-kit";
 import { chatOfLine } from "@zirma/protocol";
-import { createNotesModule } from "../src/index.ts";
+import { createNotesModule, Library } from "../src/index.ts";
 import { appliedEntries, flipHistory, pageDetail } from "../src/domain.ts";
-import { addressOfLine, bringStep, offerKey, type BringInput } from "../src/offer.ts";
+import { addressOfLine, offerKey, type BringInput } from "../src/offer.ts";
 import { blockPrint, readBlocks } from "../src/markdown/index.ts";
 
 const PAGE = "# Indexes\n\nB-trees keep keys in order.\n\nHash indexes do not.\n";
@@ -122,7 +122,7 @@ test("a thing the page came to name while the offer waited is left out of the wr
   const offer = await offered();
   // Before the yes, another writer puts B on the page, where it would have gone.
   const meanwhile = withLines(B);
-  assert.ok(library.save("Indexes", library.read("Indexes")!.fp, meanwhile).ok);
+  writeFileSync(library.file("Indexes"), meanwhile);
   const done = accept(offer.id);
   assert.equal(done.state, "executed");
   assert.equal(done.outcome?.error, undefined);
@@ -137,7 +137,7 @@ test("when every thing is already on the page, the yes writes nothing and is car
   const { world, library, accept, text, history, marksOf, offered } = await setup(t);
   const offer = await offered();
   const meanwhile = `${PAGE}\nSee ${A} and ${B}.\n`;
-  assert.ok(library.save("Indexes", library.read("Indexes")!.fp, meanwhile).ok);
+  writeFileSync(library.file("Indexes"), meanwhile);
   const done = accept(offer.id);
   assert.equal(done.state, "executed");
   assert.deepEqual(done.outcome?.receipts, [], "nothing was written, and the receipts say so");
@@ -163,13 +163,12 @@ test("a line that cannot go in fails the yes as a whole: the file keeps none of 
 });
 
 test("another app writes the page in the instant of the save: its version stays, nothing of the offer is written", async (t) => {
-  const { world, library, root, accept, text, history, offered } = await setup(t);
+  const { root, accept, text, history, offered } = await setup(t);
   const offer = await offered();
   const theirs = `${PAGE}\nTyped in another app.\n`;
-  const done = withCoreContext({ actor: "user" }, () => acceptProposal(world, offer.id, (step) => {
-    const answer = bringStep(world, library, step.input as BringInput, { beforeSwap: () => writeFileSync(join(root, "Indexes.md"), theirs) });
-    if (!answer.ok) throw new Error(`Not brought: ${answer.reason}`);
-  }));
+  Library.prototype.beforeSwap = () => writeFileSync(join(root, "Indexes.md"), theirs);
+  let done: ReturnType<typeof accept>;
+  try { done = accept(offer.id); } finally { delete Library.prototype.beforeSwap; }
   assert.equal(done.state, "failed");
   assert.equal(done.outcome?.error, "Not brought: changed");
   assert.equal(text("Indexes"), theirs, "the other app's words are on the page, none of the offer's");
@@ -179,6 +178,33 @@ test("another app writes the page in the instant of the save: its version stays,
   assert.equal(accept(again.id).state, "executed");
   assert.equal(text("Indexes"), `${withLines(A, B)}\nTyped in another app.\n`);
   assert.equal(history("Indexes").length, 1);
+});
+
+test("lines brought and changes made in one yes go in together: one write per page and kind, all or nothing", async (t) => {
+  const { world, accept, text, history, marksOf, offered } = await setup(t);
+  const offer = await offered();
+  const edit = (id: string, find: string, replace: string, mark: string): ProposalStep => ({ op: "note.edit", preview: id, input: { id, find, replace, mark } });
+  const writes: string[] = [];
+  const yes = (steps: ProposalStep[]) => {
+    Library.prototype.beforeSwap = (page) => writes.push(page);
+    try { return accept(openProposal(world, { title: "Bring and change", summary: "", steps }).id); } finally { delete Library.prototype.beforeSwap; }
+  };
+  // A change that no longer fits fails the yes: the lines already brought to Indexes go back with it.
+  assert.equal(yes([...offer.steps, edit("Postgres", "Not on the page.", "x", "e0")]).state, "failed");
+  assert.equal(text("Indexes"), PAGE);
+  assert.equal(text("Postgres"), "Uses B-trees.\n");
+  assert.deepEqual(history("Indexes"), []);
+
+  writes.length = 0;
+  const done = yes([...offer.steps, edit("Postgres", "Uses B-trees.", "Uses B-trees and GIN.", "e1"), edit("Indexes", "Hash indexes do not.", "Hash indexes keep no order.", "e2")]);
+  assert.equal(done.state, "executed");
+  assert.deepEqual(writes, ["Indexes", "Postgres", "Indexes"], "the lines in one write, then each page's changes in one");
+  assert.equal(text("Indexes"), withLines(A, B).replace("Hash indexes do not.", "Hash indexes keep no order."));
+  assert.equal(text("Postgres"), "Uses B-trees and GIN.\n");
+  const [brought, changed] = history("Indexes");
+  assert.deepEqual(brought.marks, marksOf(offer.steps), "the lines are one entry, under every step they carried out");
+  assert.equal(changed.after, text("Indexes"));
+  assert.equal(history("Postgres").length, 1);
 });
 
 test("the file is written but its history cannot be kept: the file goes back to what it was", async (t) => {
@@ -229,7 +255,7 @@ test("a file changed again before a failed write could be taken out is never wri
   assert.throws(() => world.tx(() => {
     accept(offer.id);
     // Another app saves the page, with the lines just brought in it, before the transaction fails.
-    assert.ok(library.save("Indexes", library.read("Indexes")!.fp, newer).ok);
+    writeFileSync(library.file("Indexes"), newer);
     throw new Error("failed after the other app's save");
   }), /other app/);
   assert.equal(text("Indexes"), newer, "left as the other app saved it");
@@ -265,6 +291,7 @@ test("with no cursor they go at the end; a page not open, Zirma's own or missing
   const free = running("ask-2", null);
   assert.match(await tool("note_offer", free.id, { items: [{ address: "https://example.com/c", why: "c" }] }), /No page is open/);
   assert.match(await tool("note_offer", free.id, { page: "Nowhere", items: [{ address: "https://example.com/c", why: "c" }] }), /there is no page \[\[Nowhere\]\]/);
+  assert.match(await tool("note_offer", free.id, { page: "[[Nowhere#Plan]]", items: [{ address: "https://example.com/c", why: "c" }] }), /there is no page \[\[Nowhere\]\]\./);
 });
 
 test("left out by code: already on the page, said twice, the page itself, no such page or conversation, not an address", async (t) => {
@@ -273,7 +300,7 @@ test("left out by code: already on the page, said twice, the page itself, no suc
   // A link the page already has.
   await tool("note_put", run.id, { text: "See https://example.com/have." });
   const said = await tool("note_offer", run.id, { items: [
-    { address: "https://EXAMPLE.com/have/", why: "on the page already" },
+    { address: "https://EXAMPLE.com/have?utm_source=feed#top", why: "on the page already" },
     { address: chat, why: "first" },
     { address: chat, why: "twice" },
     { address: "[[Indexes]]", why: "itself" },
@@ -282,7 +309,7 @@ test("left out by code: already on the page, said twice, the page itself, no suc
     { address: "mailto:someone@example.com", why: "not a thing" },
   ] });
   assert.match(said, /^Laid out 1 /);
-  assert.match(said, /https:\/\/EXAMPLE\.com\/have\/ \(already on the page\)/);
+  assert.match(said, /https:\/\/EXAMPLE\.com\/have\?utm_source=feed#top \(already on the page\)/);
   assert.match(said, /\(said twice\)/);
   assert.match(said, /\[\[Indexes\]\] \(the page itself\)/);
   assert.match(said, /\[\[Nowhere\]\] \(no such page\)/);
@@ -300,15 +327,19 @@ test("a thing is on the page however the page writes it: a page by the page its 
   const { world, module, root, running, tool } = await setup(t);
   mkdirSync(join(root, "Travel"));
   writeFileSync(join(root, "Travel", "Kyoto.md"), "Temples.\n");
-  writeFileSync(join(root, "Indexes.md"), "# Indexes\n\nSee [[Kyoto]] and https://en.wikipedia.org/wiki/B_(tree).\n");
+  writeFileSync(join(root, "Indexes.md"), "# Indexes\n\nSee [[Kyoto]] and https://en.wikipedia.org/wiki/B_(tree).\n\nhttps://youtu.be/dQw4w9WgXcQ?si=shared\n");
   await module.sync!.run(world, {} as ModuleServices, new AbortController().signal);
   const said = await tool("note_offer", running("ask-1").id, { items: [
     { address: "[[Travel/Kyoto]]", why: "linked by its name alone" },
     { address: "https://en.wikipedia.org/wiki/B_(tree)", why: "a bracket in its address" },
     { address: "https://example.org/Docs", why: "one page" },
     { address: "https://example.org/docs", why: "another: a path keeps its case" },
+    { address: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", why: "the video the page has by its short address" },
+    { address: "Kyoto", why: "a page by its name alone" },
   ] });
   assert.match(said, /^Laid out 2 /);
+  assert.match(said, /watch\?v=dQw4w9WgXcQ \(already on the page\)/);
+  assert.match(said, /Kyoto \(already on the page\)/);
   assert.match(said, /\[\[Travel\/Kyoto\]\] \(already on the page\)/);
   assert.match(said, /B_\(tree\) \(already on the page\)/);
   assert.doesNotMatch(said, /said twice/);

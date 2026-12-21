@@ -365,7 +365,7 @@ export function createGoalsModule(options: GoalsOptions): ZirmaModule {
       // read in after another app changed it (a goal's pages are pages of the notes); and now and then besides.
       everyMs: 5 * 60_000,
       onEvents: ["note.saved", "note.edited", "note.indexed", "note.created", "note.renamed", "note.deleted", "note.undone", "note.redone"],
-      run: async (world) => { indexGoals(world, notes(world).library); },
+      run: async (world) => { indexGoals(world, options.notes); },
     },
   });
 }

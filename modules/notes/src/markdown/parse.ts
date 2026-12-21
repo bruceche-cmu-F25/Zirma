@@ -1,13 +1,18 @@
 /** Reading a page: the file's text into top-level blocks, each knowing exactly where it was in the text
  * (docs/research/notes-editor.md 3.1). GFM, frontmatter, math and Obsidian links are recognised while reading, so a
  * formula or an alias link is one piece kept as written, never words that a later edit would write back wrong. What
- * the editor cannot draw becomes a `raw` block: shown as its source, written back exactly as shown. */
+ * the editor cannot draw becomes a `raw` block: shown as its source, written back exactly as shown.
+ *
+ * Bold and italic beside CJK punctuation are read as meant: `这是**“重点”**吗` is bold here as in a reply, though
+ * CommonMark would show the stars (notes-seams.md §9 item 3). Only reading is eased; pages are still written so any
+ * reader gets them right (serialize.ts puts the mark inside the punctuation). */
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { frontmatterFromMarkdown } from "mdast-util-frontmatter";
 import { gfmFromMarkdown } from "mdast-util-gfm";
 import { mathFromMarkdown } from "mdast-util-math";
 import { frontmatter } from "micromark-extension-frontmatter";
 import { gfm } from "micromark-extension-gfm";
+import { cjkFriendlyExtension } from "micromark-extension-cjk-friendly";
 import { math } from "micromark-extension-math";
 import type { List, ListItem, Nodes, Paragraph, PhrasingContent, RootContent, Table } from "mdast";
 import { highlightFromMarkdown, highlightSyntax, type HighlightNode } from "./highlight.ts";
@@ -41,7 +46,7 @@ export interface ParsedPage {
 }
 
 const OPTIONS = {
-  extensions: [frontmatter(["yaml"]), gfm(), math(), wikiLinkSyntax, highlightSyntax],
+  extensions: [frontmatter(["yaml"]), gfm(), math(), wikiLinkSyntax, highlightSyntax, cjkFriendlyExtension()],
   mdastExtensions: [frontmatterFromMarkdown(["yaml"]), gfmFromMarkdown(), mathFromMarkdown(), wikiLinkFromMarkdown, highlightFromMarkdown],
 };
 
@@ -75,10 +80,23 @@ function textRuns(value: string, source: string, { marks, href, color }: Around)
 
 type InlineNode = PhrasingContent | WikiLinkNode | HighlightNode;
 
+/** The kinds of address a page may open: web pages and mail. Read the way a browser reads an address (spaces and
+ * control characters before it dropped, tabs and line breaks inside it too, letters in any case), so `java\tscript:`
+ * is the script it opens. An address without a kind of its own (`other.md`, `#heading`) is one on Zirma's own site,
+ * as a browser takes it. */
+const OPENABLE = new Set(["http:", "https:", "mailto:"]);
+
+/** Whether a link in a page may be drawn as a link and opened: never a script (`javascript:`), a document made of the
+ * address itself (`data:`) or a file on the machine. One rule for reading a page, drawing it and opening a link. */
+export function opensSafely(url: string): boolean {
+  try { return OPENABLE.has(new URL(url, "https://page.invalid/").protocol); } catch { return false; }
+}
+
 /** A plain `[words](url)` is words with a link on them; a bare address, `<url>` or a link with a title is kept as
  * written, so it is not rewritten into another form. So is a link to one of Zirma's own things (a conversation,
- * `[its title](zirma://chat/<id>)`): one piece, drawn as its card, never words to edit. */
-const isWordsLink = (node: InlineNode, raw: string) => node.type === "link" && raw.startsWith("[") && raw.endsWith(")") && !node.title && !/^zirma:/i.test(node.url);
+ * `[its title](zirma://chat/<id>)`): one piece, drawn as its card, never words to edit; and a link to anything a
+ * page may not open (`opensSafely`), shown as its source and never as a link. */
+const isWordsLink = (node: InlineNode, raw: string) => node.type === "link" && raw.startsWith("[") && raw.endsWith(")") && !node.title && !/^zirma:/i.test(node.url) && opensSafely(node.url);
 
 /** The nodes whose words are read as words (and not kept as written), so whose HTML can open or close a colour. */
 function wordsOf(node: InlineNode, body: string): readonly InlineNode[] {

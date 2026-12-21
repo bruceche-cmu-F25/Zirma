@@ -3,8 +3,8 @@
  * approval unless the user switches the whole session to `edits`. */
 import { appendEvent } from "./events.ts";
 import { ConversationError } from "./conversations.ts";
-import type { SessionMode } from "./projects.ts";
 import type { World } from "./world.ts";
+import type { SessionMode } from "@zirma/protocol";
 
 /** What a shell reads as more than one command, or as somewhere else to read from or write to. */
 const SHELL_SYNTAX = /[;&|<>`\n\r]|\$\(|\$\{/;

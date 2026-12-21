@@ -17,6 +17,18 @@ export const PERMISSION_ANSWER: Record<string, Key> = {
   allow: "run.allowed", deny: "run.denied", always: "run.always", allow_session: "run.allowSession",
 };
 
+/** The "always" button of a permission: what it keeps, and for how long. */
+function alwaysWords(request: RunRequest, siteName: string): { label: string; title: string } {
+  const grant = request.grant ?? "";
+  switch (request.detailKind) {
+    case "command": return { label: t("req.alwaysCommand"), title: t("req.alwaysCommandTitle", { command: grant }) };
+    case "site": return { label: t("req.alwaysSite"), title: t("req.alwaysSiteTitle", { site: siteName }) };
+    case "folder": return { label: t("req.alwaysFolder"), title: t("req.alwaysFolderTitle", { folder: grant }) };
+    case "tool": return { label: t("req.alwaysTool"), title: t("req.alwaysToolTitle", { tool: grant.replace("/", " · ") }) };
+    default: return { label: t("req.always"), title: t("req.alwaysTitle") };
+  }
+}
+
 export function Request({ run, request, showQuestion = true, onAnswered }: {
   run: Run; request: RunRequest; showQuestion?: boolean; onAnswered?(): void;
 }) {
@@ -34,6 +46,8 @@ export function Request({ run, request, showQuestion = true, onAnswered }: {
   const command = request.detailKind === "command";
   const site = request.detailKind === "site";
   const siteName = site && request.detail ? siteOf(request.detail) ?? "" : "";
+  // What "always" keeps, in words: by what the question is about (runs.ts answerRequest).
+  const always = alwaysWords(request, siteName);
   return (
     <div className="request" data-notice-item={`r:${run.id}`} data-kind={request.kind} role="group" aria-label={t(permission ? "req.permission" : "req.input")}>
       {showQuestion && <p className="request-question"><Linked text={request.question} /></p>}
@@ -43,7 +57,7 @@ export function Request({ run, request, showQuestion = true, onAnswered }: {
           <>
             <button type="button" disabled={busy} onClick={() => answer("allow")}>{t("common.allow")}</button>
             {request.options.includes("always") && (
-              <button type="button" className="ghost" disabled={busy} onClick={() => answer("always")} title={command ? t("req.alwaysCommandTitle", { command: request.grant ?? "" }) : site ? t("req.alwaysSiteTitle", { site: siteName }) : t("req.alwaysTitle")}>{t(command ? "req.alwaysCommand" : site ? "req.alwaysSite" : "req.always")}</button>
+              <button type="button" className="ghost" disabled={busy} onClick={() => answer("always")} title={always.title}>{always.label}</button>
             )}
             {request.options.includes("allow_session") && (
               <button type="button" className="ghost" disabled={busy} onClick={() => answer("allow_session")} title={t("mode.edits.hint")}>{t("mode.edits")}</button>

@@ -40,7 +40,11 @@ export class ApiError extends Error {
   readonly code?: string;
   /** How many, when the refusal is about a number of things (files a worktree has not committed). */
   readonly count?: number;
-  constructor(status: number, message: string, code?: string, count?: number) { super(message); this.status = status; this.code = code; this.count = count; }
+  /** `git_dirty`: what Git ignores in the worktree, by name, which goes with the folder too. */
+  readonly ignored?: readonly string[];
+  constructor(status: number, message: string, code?: string, count?: number, ignored?: readonly string[]) {
+    super(message); this.status = status; this.code = code; this.count = count; this.ignored = ignored;
+  }
 }
 
 /** This device is not paired with the home node (it came in through Tailscale without a device token). */
@@ -50,9 +54,10 @@ export const isUnpaired = (error: unknown) => error instanceof ApiError && error
 async function answer<T>(response: Response): Promise<T> {
   const body = await response.json().catch(() => ({}));
   if (!response.ok) {
-    const { error, code, count } = body as { error?: string; code?: string; count?: number };
+    const { error, code, count, ignored } = body as { error?: string; code?: string; count?: number; ignored?: unknown };
     if (response.status === 423 && code === "web_locked") window.dispatchEvent(new Event("zirma:web-locked"));
-    throw new ApiError(response.status, error ?? t("api.failed", { status: response.status }), code, typeof count === "number" ? count : undefined);
+    const names = Array.isArray(ignored) ? ignored.filter((name): name is string => typeof name === "string") : undefined;
+    throw new ApiError(response.status, error ?? t("api.failed", { status: response.status }), code, typeof count === "number" ? count : undefined, names);
   }
   return body as T;
 }
@@ -184,7 +189,7 @@ export function createClient(transport: Transport = browser) {
     /** Submit the exact selection displayed in the commit card. */
     commit: (id: string, message: string, paths: string[], token: string) => post<Conversation>(`/api/conversations/${id}/commit`, { requestId: newRequestId(), message, paths, token }),
     /** Pushes its branch and opens a pull request (or updates the open one). Outward: the user is asked first. */
-    publish: (id: string, title: string, body: string) => post<SessionPublished>(`/api/conversations/${id}/publish`, { requestId: newRequestId(), title, body }),
+    publish: (id: string, title: string, body: string, token: string) => post<SessionPublished>(`/api/conversations/${id}/publish`, { requestId: newRequestId(), title, body, token }),
     processes: (id: string) => call<SessionProcesses>(`/api/conversations/${id}/processes`),
     startProcess: (id: string, command: string) => post<SessionProcess>(`/api/conversations/${id}/processes`, { command }),
     stopProcess: (id: string, processId: string) => post<Record<string, never>>(`/api/conversations/${id}/processes/${processId}/stop`, {}),
@@ -273,7 +278,6 @@ export function createClient(transport: Transport = browser) {
       if (!response.ok) return answer<never>(response);
       return response.blob();
     },
-    speakWarm: () => post<Record<string, never>>("/api/voice/speak/warm", {}),
     /** A speech service's key, kept on the home node once the service has taken it (only from that machine). */
     voiceServiceKey: (service: string, key: string) => call<VoiceStatus["speak"]>(`/api/voice/services/${service}/key`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key }) }),
     voiceServiceForget: (service: string) => call<VoiceStatus["speak"]>(`/api/voice/services/${service}/key`, { method: "DELETE" }),

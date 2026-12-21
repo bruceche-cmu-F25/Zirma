@@ -4,9 +4,10 @@
  */
 import { EventEmitter } from "node:events";
 import { closeSync, mkdirSync, openSync, readFileSync, unlinkSync, writeSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-  CORE_MIGRATIONS, createRunDrain, defaultSecretStore, expireProposals, interruptOutbound, ensureTemplates, fireDueAutomations, interruptOrphanedRuns, openWorld, tidyWorld,
+  CORE_MIGRATIONS, createRunDrain, dataDirNamed, defaultSecretStore, expireProposals, interruptOutbound, LEGACY_NAMES, ensureTemplates, fireDueAutomations, interruptOrphanedRuns, openWorld, stageDataDir, tidyWorld,
   type AttentionPolicy, type SecretStore, type EngineModel, type EnginePort, type LiveUpdate, type PresenceOptions, type Run, type World,
 } from "@zirma/core";
 import { moduleMigrations, type ZirmaModule, type ModuleServices } from "@zirma/module-kit";
@@ -184,6 +185,10 @@ export function openHome(options: HomeOptions): Home {
     onFinished: createTitler(world, options.engine, options.log),
     // Zirma's skills (<data>/skills/, where the engine finds them too) are instructions: any run may read them.
     readable: [join(options.dataDir, "skills")],
+    // What a run's commands leave in the temporary folders (screenshots, builds) is read back without asking.
+    scratch: [tmpdir(), "/tmp"],
+    // Zirma's own data directories always ask, even on Linux, custom ZIRMA_DATA_DIR or earlier product names.
+    protectedDirs: [options.dataDir, stageDataDir("production"), stageDataDir("development"), ...LEGACY_NAMES.map((name) => dataDirNamed(name))],
     gateWords,
   });
   let current: Promise<void> = Promise.resolve();

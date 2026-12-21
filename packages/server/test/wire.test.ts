@@ -21,6 +21,8 @@ test("a refusal is said as a status by its name and code, whichever address it c
   // About the request itself.
   assert.deepEqual(statusOf(new HttpError(403, "Only here", "local_only")), { status: 403, body: { error: "Only here", code: "local_only" } });
   assert.deepEqual(statusOf(new HttpError(415, "Send JSON")), { status: 415, body: { error: "Send JSON" } });
+  // A worktree that holds more than its branch: how many files are not committed, and what Git ignores there, by name.
+  assert.deepEqual(statusOf(new WorkspaceError("dirty", "x", 0, ["node_modules/", ".env"])), { status: 409, body: { error: "x", code: "git_dirty", count: 0, ignored: ["node_modules/", ".env"] } });
   // Core's: missing is 404, a wrong state 409, a wrong command 400.
   assert.deepEqual(said(new ConversationError("missing")), [404, "missing"]);
   assert.deepEqual(said(new ConversationError("invalid")), [400, "invalid"]);

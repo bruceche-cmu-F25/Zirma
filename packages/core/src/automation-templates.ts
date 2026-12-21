@@ -1,9 +1,6 @@
 /** The automations Zirma ships with, in each language. Apart from automations.ts so that runs.ts can name an
  * automation's run without importing the aggregate (which imports runs). */
-import type { Locale } from "./settings.ts";
-
-export const AUTOMATION_TEMPLATES = ["brief", "mail_todos"] as const;
-export type AutomationTemplate = (typeof AUTOMATION_TEMPLATES)[number];
+import type { AreaColour, AutomationKeep, AutomationLayout, AutomationNotify, AutomationTemplate, Locale } from "@zirma/protocol";
 
 export const TEMPLATE_TEXT: Record<AutomationTemplate, Record<Locale, { name: string; goal: string }>> = {
   brief: {
@@ -39,7 +36,7 @@ export const SECTIONS_GUIDE: Record<Locale, string> = {
 
 /** How each shipped automation starts out: options any automation has (automations.ts), set as suits it. The user
  * can change them like any other automation's. Nothing behaves differently because of which sample a row came from. */
-export const TEMPLATE_OPTIONS: Record<AutomationTemplate, { layout?: "text" | "sections"; keep?: "all" | "latest"; notify?: "always" | "changes"; k?: string }> = {
+export const TEMPLATE_OPTIONS: Record<AutomationTemplate, { layout?: AutomationLayout; keep?: AutomationKeep; notify?: AutomationNotify; k?: AreaColour }> = {
   brief: { layout: "sections", keep: "latest", k: "orange" },
   mail_todos: { notify: "changes", k: "blue" },
 };

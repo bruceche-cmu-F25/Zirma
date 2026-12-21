@@ -10,12 +10,14 @@
  *
  * How to shape a page is the notes' writing guide (guide.ts). */
 import { ASSISTANT_ACTOR, isRunUnfinished, newId, recordDomainEvent, runState, type Migration, type World } from "@zirma/module-kit";
+import { webAddress } from "@zirma/protocol";
 import { flipHistory, indexOne, movePage, recordEdit } from "./domain.ts";
 import { inZirma, parentOf, safeName, type Library } from "./library.ts";
 import { parsePage, setProperty } from "./markdown/index.ts";
 import type { Locale } from "./kept-format.ts";
 import { fencedGuide } from "./guide.ts";
 import type { TidyState } from "./types.ts";
+import { pageWrites } from "./writes.ts";
 import { findMaterial, validMaterialCitation, type NoteFile } from "./material.ts";
 import { explainGoal, mergeGoal, missingOwn, ownLines, unsourcedAdditions, unsourcedLines } from "./merge.ts";
 
@@ -121,13 +123,13 @@ export function bodyOf(text: string): { front: string; body: string } {
   return { front: mark + page.body.slice(0, page.front.end) + (eol || page.eol), body: rest.slice(eol.length) };
 }
 
-/** The one web address a page holds and nothing else (a pasted link): as words, in angle brackets, or as a Markdown
- * link. Null for anything more. This decides what a tidy run may open, so it is code's to say, not the model's. */
+/** The one web address a page holds and nothing else (a pasted link), in its one form (protocol `webAddress`): as
+ * words, in angle brackets, or as a Markdown link, brackets in the address included. Null for anything more. This
+ * decides what a tidy run may open, so it is code's to say, not the model's. */
 export function onlyAddress(text: string): string | null {
   const said = bodyOf(text).body.trim();
-  const found = /^<?(https?:\/\/[^\s<>]+)>?$/i.exec(said) ?? /^\[[^\]\n]*\]\((https?:\/\/[^\s()]+)\)$/i.exec(said);
-  if (!found) return null;
-  try { return new URL(found[1]).href; } catch { return null; }
+  const found = /^<?(https?:\/\/[^\s<>]+)>?$/i.exec(said) ?? /^\[[^\]\n]*\]\((\S+)\)$/.exec(said);
+  return found ? webAddress(found[1]) : null;
 }
 
 /** A name a new page was given without the user choosing it ("Untitled", "无标题 2"). The words are the app's own,
@@ -242,14 +244,14 @@ function putTidied(world: World, library: Library, permit: Permit, read: { text:
   if (permit.url) text = setProperty(text, "source", permit.url);
   let entry: string | null = null;
   if (text !== read.text) {
-    const saved = library.save(permit.page, read.fp, text);
-    // Not written: the file was no longer that version. (Written while another app wrote too: it did go in, and the
-    // other app's version was set aside by the library, so it is history like any other write.)
-    if (!saved.ok && !saved.written) return { ok: false };
-    world.tx(() => {
+    // Not written: the file was no longer that version, or another app wrote it in the very instant (writes.ts).
+    const written = world.tx(() => {
+      if ("left" in pageWrites(world, library).save(permit.page, read.fp, text)) return false;
       indexOne(world, library, permit.page);
       entry = recordEdit(world, permit.page, read.text, text, ASSISTANT_ACTOR, TIDY_SUMMARY, { tidy: permit.id });
+      return true;
     });
+    if (!written) return { ok: false };
   }
   let page = permit.page, renamed: string | null = null;
   const wanted = !permit.named && title && isUntitled(titleOf(page)) ? safeName(title) : "";

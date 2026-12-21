@@ -68,7 +68,7 @@ a { color: inherit; text-decoration-color: var(--line); text-underline-offset: 3
 /* Zirma's panel comes out from the side when it opens on the page in view, and goes back the same way, a little
    quicker (workspace/usePanelMotion.ts, which holds the same times). On a desktop its column grows and the page gives
    way at the same pace, while what is in the panel keeps its full width: it slides in from the window's edge instead
-   of being squeezed. On a phone the sheet slides in from the right. The two columns are registered as lengths, so
+   of being squeezed. The two columns are registered as lengths, so
    they can be transitioned; a drag of the divider is never one. */
 @property --alf-col { syntax: "<length>"; inherits: true; initial-value: 0px; }
 @property --nav-col { syntax: "<length>"; inherits: true; initial-value: 0px; }
@@ -76,17 +76,30 @@ a { color: inherit; text-decoration-color: var(--line); text-underline-offset: 3
 .workspace[data-moving="out"] { transition: --alf-col 300ms var(--ease), --nav-col 300ms var(--ease); }
 .workspace:not([data-phone])[data-moving] > .zirma { overflow: clip; }
 .workspace:not([data-phone])[data-moving] > .zirma > * { min-width: calc(var(--alf-px) - 1px); }
-.workspace[data-phone][data-moving="in"] > .zirma { animation: zirma-in 400ms var(--ease) both; }
-.workspace[data-phone][data-moving="out"] > .zirma { animation: zirma-out 300ms var(--ease) both; }
-@keyframes zirma-in { from { transform: translateX(100%); } }
-@keyframes zirma-out { to { transform: translateX(100%); } }
+/* A phone: from the dock's bubble to the whole screen, and back into it. What the sheet shows is cut to a shape that
+   grows (nothing in it is laid out again), over an edge of the same shape for the shadow; what is in it fades, but for
+   Zirma, who goes from the bubble to the head. The distances are measured (workspace/useSheetFromDock.ts).
+   Going back is the same run backwards, which turns the easing round too: --ease turned round comes out as --ease. */
+.workspace[data-phone] { --zirma-move: 400ms var(--ease) both; --bubble: inset(var(--from-top, 0) var(--from-right, 0) var(--from-bottom, 0) var(--from-left, 0) round 26px); }
+.workspace[data-phone][data-moving="out"] { --zirma-move: 300ms cubic-bezier(.68, 0, .77, 0) reverse both; }
+.workspace[data-phone][data-moving] > .zirma { animation: zirma-in var(--zirma-move); }
+.workspace[data-phone][data-moving] > .zirma-edge { position: fixed; z-index: 29; background: var(--raise); box-shadow: 0 8px 24px oklch(0 0 0 / .14), 0 0 0 1px var(--line-soft); pointer-events: none; animation: zirma-edge-in var(--zirma-move); }
+.workspace[data-phone][data-moving] > .zirma > .talk-head > .figure-anchor { animation: zirma-figure-in var(--zirma-move); }
+.workspace[data-phone][data-moving] > .zirma > :not(.talk-head), .workspace[data-phone][data-moving] > .zirma > .talk-head > :not(.figure-anchor) { animation: zirma-inside-in var(--zirma-move); }
+@keyframes zirma-in { from { clip-path: var(--bubble); background-color: var(--raise); } to { clip-path: inset(0 round 0); } }
+@keyframes zirma-edge-in {
+  from { top: var(--from-top, 0); right: var(--from-right, 0); bottom: calc(100% - var(--vvh, 100%) + var(--from-bottom, 0px)); left: var(--from-left, 0); border-radius: 26px; }
+  to { top: 0; right: 0; bottom: calc(100% - var(--vvh, 100%)); left: 0; border-radius: 0; }
+}
+@keyframes zirma-figure-in { from { transform: translate(var(--figure-x, 0), var(--figure-y, 0)) scale(1.43); } }
+@keyframes zirma-inside-in { from { opacity: 0; } }
 @keyframes sheet-in { from { transform: translateX(-100%); } }
 @keyframes sheet-out { to { transform: translateX(-100%); } }
 @keyframes scrim-in { from { opacity: 0; } }
 @keyframes scrim-out { to { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
   .workspace[data-moving] { transition: none; }
-  .workspace[data-moving] > .zirma { animation: none; }
+  .workspace[data-moving] > :is(.zirma, .zirma-edge) { animation: none; }
 }
 body.resizing { cursor: col-resize; user-select: none; }
 
@@ -162,8 +175,6 @@ main.page[data-held] > .page-body { overflow: visible; } /* over `.page[data-bar
 @media (hover: hover) { .icon-btn:hover { background: var(--wash); color: var(--ink); } }
 .mark { flex: none; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--k-solid, var(--muted)); }
 .mark.dim { opacity: .4; }
-.badge { min-width: 18px; height: 18px; padding: 0 5px; display: inline-grid; place-items: center; border-radius: 9px; font: .6875rem var(--mono); }
-.badge.attention { background: var(--warm); color: var(--raise); }
 
 /* Sidebar: pages, then conversations. Folds away entirely (the top bar has the button). */
 .sidebar[data-visible] { grid-area: nav; display: flex; flex-direction: column; min-width: 0; min-height: 0; position: relative; z-index: 5; background: var(--paper); border-right: 1px solid var(--line-soft); }
@@ -212,7 +223,7 @@ main.page[data-held] > .page-body { overflow: visible; } /* over `.page[data-bar
 .conv .time { flex: none; color: var(--muted); font: .6875rem var(--mono); }
 .archive { position: absolute; right: 4px; width: 26px; height: 26px; display: grid; place-items: center; border-radius: 6px; color: var(--muted); opacity: 0; background: var(--paper); }
 .conv-list li:hover .archive, .archive:focus-visible { opacity: 1; }
-.conv-list li:hover .time, .conv-list li:hover .badge { visibility: hidden; }
+.conv-list li:hover .time { visibility: hidden; }
 .nav-foot { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 6px 2px 0 0; }
 .connection { display: flex; align-items: center; gap: 7px; padding: 0 9px; color: var(--muted); font-size: .75rem; }
 .view-btns { flex: none; display: flex; align-items: center; gap: 2px; }
@@ -254,17 +265,17 @@ main.page[data-held] > .page-body { overflow: visible; } /* over `.page[data-bar
    is the page's own colour, beside every page and on the Chats page alike: it belongs to the page it is beside, not
    to a card laid over it. A thin line on its left and the grid are what mark Zirma's place. */
 .zirma { grid-area: alf; min-width: 0; min-height: 0; display: flex; flex-direction: column; border-left: 1px solid var(--line-soft); }
-/* The paper of every conversation with Zirma, the same wherever it is open (talk-views.md §2.0, V1): the panel, a talk
-   on a goal's desk or its overview, the Chats page; not the card over the ask bar. A faint grid, the paper its
-   wireframe figure is drawn on: isometric (triangles of 24px, one side upright), the same view the figure is drawn in.
-   One even sheet, no fades: the lines sit so close to the ground that words read over them. The tile is a mask over a
-   layer painted in the grid colour, so the colour still follows the theme. */
+/* The corners and grid share the same lattice (TalkPaper.tsx). Keep the layer outside the scroller. */
 .talk-paper { position: relative; isolation: isolate; background: var(--bg); --grid: color-mix(in oklab, var(--line-soft) 30%, transparent); }
-.talk-paper::before {
-  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: var(--grid);
-  --iso: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='41.569' height='24'%3E%3Cpath d='M0 0V24M20.785 0V24M41.569 0V24M0 0L41.569 24M0 24L41.569 0' fill='none' stroke='%23000'/%3E%3C/svg%3E");
-  -webkit-mask: var(--iso) 0 0 / 41.569px 24px repeat; mask: var(--iso) 0 0 / 41.569px 24px repeat;
+.talk-pattern {
+  position: absolute; inset: 0; pointer-events: none; z-index: -1;
+  --corner-ink: color-mix(in oklab, var(--muted) 14%, transparent);
 }
+.talk-pattern :is(svg, canvas) { width: 100%; height: 100%; vertical-align: top; color: var(--grid); }
+.talk-pattern svg { stroke: none; stroke-width: 1; }
+.talk-pattern canvas:not([hidden]) + svg { display: none; }
+.talk-pattern path { fill: none; stroke: var(--corner-ink); }
+.talk-pattern[data-grid] path { stroke: var(--grid); }
 /* On a dark ground a thin line reads fainter: the grid takes more of the soft line there. */
 [data-scheme="dark"] .talk-paper { --grid: color-mix(in oklab, var(--line-soft) 45%, transparent); }
 /* Its head (conversation/TalkHead.tsx): the name, a ⌄ to the place's other conversations, where it was opened under it,
@@ -515,13 +526,15 @@ button.ghost { background: none; color: var(--copy); box-shadow: inset 0 0 0 1px
 
 .empty { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 8px; padding: 24px; text-align: center; }
 .empty-title { font: 1.375rem/1.3 var(--serif); }
-.empty .figure-tour { margin-bottom: 12px; flex: none; }
 
 /* Questions worth asking from the page in view, one tap to send. */
 .suggestions { display: flex; flex-wrap: wrap; gap: 6px; max-width: var(--read-w); width: calc(100% - 32px); margin: 0 auto; }
 .suggestion { flex: none; max-width: 100%; height: 28px; padding: 0 11px; border-radius: 999px; color: var(--copy); font-size: .8125rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; box-shadow: inset 0 0 0 1px var(--line); }
 @media (hover: hover) { .suggestion:hover { color: var(--ink); background: var(--wash); } }
 .asked-on { align-self: center; color: var(--muted); font-size: .75rem; }
+/* The words a question was asked about, over the message it asked: quiet, two lines at most (attach.tsx AskedAbout). */
+.asked-about { align-self: flex-end; max-width: 85%; margin: 0 0 4px; padding-inline-start: 8px; border-inline-start: 2px solid var(--line); color: var(--muted); font-size: .8125rem; line-height: 1.45; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.asked-about b { margin-inline-end: 2px; color: var(--copy); font-weight: 500; }
 /* A conversation about some pages of the notes (规整): one line above its turns. */
 .conv-scope { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 8px 16px 0; padding: 8px 12px; border-radius: 10px; background: var(--wash); color: var(--ink); font-size: .8125rem; }
 .conv-scope > span { flex: 1 1 12em; min-width: 0; overflow-wrap: anywhere; }
@@ -673,8 +686,7 @@ button.ghost { background: none; color: var(--copy); box-shadow: inset 0 0 0 1px
 }
 @media (hover: none) { .remove { opacity: .7; } }
 
-/* Inbox (通知): a list of what needs you on the left, the chosen item on the right. */
-.split { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); margin: 0 -24px; }
+/* A waiting item opened from Today (views/today/Detail.tsx). */
 .inbox-detail { width: min(100%, 47rem); margin-inline: auto; display: flex; flex-direction: column; gap: 18px; overflow-wrap: anywhere; }
 .inbox-detail-head { display: grid; gap: 5px; padding-bottom: 14px; border-bottom: 1px solid var(--line-soft); }
 .inbox-kind { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--muted); font-size: .8125rem; font-variant-numeric: tabular-nums; }
@@ -689,6 +701,7 @@ button.ghost { background: none; color: var(--copy); box-shadow: inset 0 0 0 1px
 .inbox-actions button { min-height: 34px; padding: 0 16px; border-radius: 999px; background: var(--alf-solid); color: var(--on-alf); font-size: .8125rem; }
 .inbox-actions button.ghost { background: none; color: var(--copy); box-shadow: inset 0 0 0 1px var(--line); }
 @media (hover: hover) { .inbox-actions button.ghost:hover { color: var(--ink); box-shadow: inset 0 0 0 1px var(--copy); } }
+.turn-pages { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 8px 0 0; font-size: .8125rem; }
 button.link { color: var(--alf); text-decoration: underline; text-decoration-color: color-mix(in oklch, var(--alf) 35%, transparent); text-underline-offset: 3px; }
 
 /* Inside the Mac app: the window buttons sit at the top bar's left; the bar and the tops of the columns drag the window. */
@@ -709,7 +722,6 @@ html.desktop .topbar button, html.desktop .page-head button, html.desktop .zirma
   .page[data-bare] .session-settings { margin-bottom: 4px; }
   /* With the keyboard up there is no dock and no home bar under the page: nothing to clear. */
   html[data-keyboard] .workspace { --dock-clear: 0px; }
-  .split { margin: 0 -6px; }
   .chips { flex-wrap: nowrap; overflow-x: auto; }
   .chip { flex: none; }
   /* A sheet over the whole screen, but only as tall as what the keyboard leaves (--vvh, viewport.ts): fixed to
@@ -726,19 +738,35 @@ html.desktop .topbar button, html.desktop .page-head button, html.desktop .zirma
   .scrim[data-leaving] { animation: scrim-out 220ms var(--ease) both; pointer-events: none; }
   /* The dock is two bubbles floating over the page, no band behind them: at the left one pill with three lines
      for the sidebar's sheet (it comes in from that side) and the daily pages in their colours, icons alone; at
-     the right Zirma, in a circle of its own with room around it. The page in view has a quiet pill behind its
+     the right Zirma, in a circle of its own with room around it. With the ask bar up the two swap widths (Dock.tsx). The page in view has a quiet pill behind its
      icon, as its row has in the sidebar; the page's head says its name. Between the bubbles the page is in reach. */
-  .dock { position: fixed; left: 0; right: 0; bottom: 0; z-index: 25; padding: 0 14px calc(10px + env(safe-area-inset-bottom, 0px)); display: flex; align-items: center; justify-content: space-between; gap: 12px; pointer-events: none; }
+  .dock { --dock-pad: 14px; --dock-gap: 12px; position: fixed; left: 0; right: 0; bottom: 0; z-index: 25; padding: 0 var(--dock-pad) calc(10px + env(safe-area-inset-bottom, 0px)); display: flex; align-items: center; justify-content: space-between; gap: var(--dock-gap); pointer-events: none; }
   .dock > * { pointer-events: auto; }
   /* While typing the keyboard has the bottom; the dock would cover the field. */
   html[data-keyboard] .dock:not([data-asking]) { display: none; }
-  .dock-tabs, .dock-zirma { background: var(--raise); box-shadow: 0 1px 2px oklch(0 0 0 / .06), 0 8px 24px oklch(0 0 0 / .14), inset 0 0 0 1px var(--line-soft); }
+  .dock-tabs, .dock-line, .dock-zirma { background: var(--raise); box-shadow: 0 1px 2px oklch(0 0 0 / .06), 0 8px 24px oklch(0 0 0 / .14), inset 0 0 0 1px var(--line-soft); }
   .dock-tabs { flex: 0 1 auto; min-width: 0; height: 52px; padding: 0 5px; display: flex; align-items: center; gap: 2px; border-radius: 26px; }
   /* Up to six buttons (menu, three daily pages, the shortcut, Chats): they share the room beside Zirma, 48px at most. */
   .dock-tabs button { position: relative; flex: 0 1 48px; min-width: 0; width: 48px; height: 44px; display: grid; place-items: center; border-radius: 22px; color: var(--muted); }
   .dock-tabs button[aria-current="page"] { background: var(--wash); }
   .dock-tabs button > svg { width: 24px; height: 24px; }
   .dock-tabs button[data-k] > svg { color: var(--k-solid); }
+  /* Both widths are said outright, not left to their contents, so they can move from one to the other. A button is as
+     wide as the pill at its full width gives it, whatever the pill's width is just now. */
+  .dock { --tab: min(48px, (100vw - 2 * var(--dock-pad) - 58px - var(--dock-gap) - 10px - (var(--tabs) - 1) * 2px) / var(--tabs)); }
+  .dock > .dock-tabs { flex: none; width: calc(var(--tabs) * var(--tab) + (var(--tabs) - 1) * 2px + 10px); overflow: hidden; transition: width 400ms var(--ease), padding 400ms var(--ease); }
+  .dock > .dock-tabs button { flex: none; width: var(--tab); transition: opacity 200ms var(--ease) 80ms, width 400ms var(--ease); }
+  .dock-line { flex: none; width: 58px; min-height: 58px; display: flex; align-items: center; border-radius: 29px; transition: width 400ms var(--ease), min-height 400ms var(--ease), box-shadow 150ms; }
+  .dock-line .dock-zirma { background: none; box-shadow: none; transition: width 400ms var(--ease), height 400ms var(--ease); }
+  .dock[data-asking] { align-items: flex-end; }
+  .dock[data-asking] > .dock-tabs { width: 52px; padding: 0 2px; }
+  .dock[data-asking] > .dock-tabs button:first-child { width: 48px; }
+  .dock[data-asking] > .dock-tabs button:not(:first-child) { opacity: 0; transition-delay: 0ms; }
+  .dock[data-asking] .dock-line { width: calc(100% - 52px - var(--dock-gap)); min-height: 52px; }
+  .dock[data-asking] .dock-zirma { width: 52px; height: 52px; }
+  .dock[data-asking] .dock-line:has(.ask-form[data-tall]) { align-items: flex-end; border-radius: 22px; }
+  .dock .dock-line:has(textarea:focus) { box-shadow: inset 0 0 0 1px var(--alf), 0 0 0 3px var(--alf-soft), 0 8px 24px oklch(0 0 0 / .14); }
+  @media (prefers-reduced-motion: reduce) { .dock > .dock-tabs, .dock > .dock-tabs button, .dock-line, .dock-line .dock-zirma { transition: none; } }
   .dock .count { position: absolute; top: 2px; left: calc(50% + 7px); min-width: 16px; height: 16px; padding: 0 4px; display: grid; place-items: center; border-radius: 8px; background: var(--muted); color: var(--raise); font-size: .625rem; }
   /* Amber only for what waits on you (PageDef.badgeWaits: Today, Chats, Dev, the menu); other counts are just how many. */
   .dock .count[data-waits] { background: var(--warm); }
@@ -746,13 +774,14 @@ html.desktop .topbar button, html.desktop .page-head button, html.desktop .zirma
   .dock-zirma .figure[data-speaking] { transform-origin: center; --up: 0; --nod-distance: 0px; }
   /* Held to talk: no callout or selection on a long press; a ring that swells with the voice; a line above saying it listens. */
   .dock-zirma { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; touch-action: manipulation; }
-  .dock-zirma[data-listening] { box-shadow: 0 0 0 calc(3px + var(--level, 0) * 8px) var(--alf-soft), 0 8px 24px oklch(0 0 0 / .14), inset 0 0 0 1.5px var(--alf); transition: box-shadow 80ms linear; }
+  .dock-zirma[data-listening], .dock-line:has(> [data-listening]) { box-shadow: 0 0 0 calc(3px + var(--level, 0) * 8px) var(--alf-soft), 0 8px 24px oklch(0 0 0 / .14), inset 0 0 0 1.5px var(--alf); transition: box-shadow 80ms linear; }
   .dock-listening { position: absolute; right: 14px; bottom: calc(100% + 10px); padding: 6px 12px; border-radius: 999px; background: var(--raise); color: var(--copy); font-size: .8125rem; white-space: nowrap; box-shadow: 0 6px 18px oklch(0 0 0 / .14), inset 0 0 0 1px var(--line-soft); }
+  .dock[data-asking] .dock-listening { right: auto; left: calc(var(--dock-pad) + 52px + var(--dock-gap)); }
   .pal kbd { display: none; }
 }
 /* On a 320px phone, a little less room around the bubbles leaves more for the pill's buttons. */
 @media (max-width: 355px) {
-  .dock:not([data-asking]) { padding-inline: 8px; gap: 8px; }
+  .dock { --dock-pad: 8px; --dock-gap: 8px; }
 }
 
 @keyframes breathe { 0%, 100% { opacity: .35; transform: scale(.8); } 50% { opacity: 1; transform: scale(1); } }
@@ -1131,6 +1160,10 @@ html.desktop .dev-drag { display: block; position: absolute; inset: 0 0 auto; he
 @keyframes ev-edit-in { from { opacity: 0; transform: translateY(8px) scale(.98); } }
 @media (prefers-reduced-motion: reduce) { .ev-pop, .ev-edit { animation: none; } }
 .ev-edit .ev-card-head { align-items: center; }
+/* Archiving a session: what Git ignores in its worktree, by name. A long path breaks anywhere rather than widen the card. */
+.archive-ignored { color: var(--muted); overflow-wrap: anywhere; }
+/* Its two long choices go one under the other, to the right, when a narrow window has no room for both on a line. */
+.archive-ask .ev-foot { flex-wrap: wrap; justify-content: flex-end; }
 .ev-title { flex: 1; min-width: 0; padding: 2px 0 5px; border: 0; border-bottom: 1px solid var(--k-line, var(--line)); border-radius: 0; background: none; color: var(--ink); font-size: 1.0625rem; font-weight: 600; outline: none; }
 .ev-title:focus { border-bottom-color: var(--k-solid); }
 .ev-title::placeholder, .ev-field::placeholder { color: var(--muted); font-weight: 400; }
@@ -1300,7 +1333,11 @@ html.desktop .dev-browser-bar { -webkit-app-region: no-drag; }
 .ship-files input { flex: none; width: auto; }
 .ship-card .ship-patch { max-height: 27vh; min-height: 50px; margin: 0; }
 .ship-card .ev-card-head b { color: var(--ink); font-size: 1rem; font-weight: 600; }
-.ship-out { margin: 0; color: var(--ink); }
+.ship-out { margin: 0; color: var(--ink); overflow-wrap: anywhere; }
+@media (max-width: 520px) {
+  .ship-card .ev-foot:has(.ev-error) { flex-wrap: wrap; justify-content: flex-end; }
+  .ship-card .ev-foot .ev-error { flex: 1 0 100%; }
+}
 .ship-files { max-height: 160px; overflow-y: auto; display: flex; flex-direction: column; gap: 1px; padding: 6px 10px; border-radius: 9px; background: var(--paper); box-shadow: inset 0 0 0 1px var(--line-soft); font: .75rem var(--mono); }
 .ship-files li { display: flex; gap: 6px; min-width: 0; }
 .ship-files .p { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--copy); }

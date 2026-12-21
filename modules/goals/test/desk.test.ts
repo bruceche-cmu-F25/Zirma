@@ -39,7 +39,7 @@ function setup(locale: "zh" | "en" = "en", links?: GoalLinks, browser?: GoalBrow
     const run = submitRun(world, { requestId: `ask-${++n}`, goal: "what is on my desk?", profile: "assistant", ...(context ? { context } : {}) }).run;
     return withCoreContext({ actor: "alfred", run: { id: run.id, owner: "test" } }, async () => String(await found.execute(params, new AbortController().signal)));
   };
-  return { world, library, todos, op, goal, detail, write, tool };
+  return { world, notes, library, todos, op, goal, detail, write, tool };
 }
 
 test("a desk is read as it stands: the components in order with what each holds, and the folder's pages", async () => {
@@ -135,14 +135,14 @@ test("asked from a goal's desk, the goal needs no name, and the page open there 
 });
 
 test("a folder with no cover, an empty cover, and many pages are each said plainly", async () => {
-  const { library, goal, detail, write, tool } = setup();
+  const { world, notes, goal, detail, write, tool } = setup();
   const id = goal("Learn to bake bread", "Bread");
   const folder = detail(id).folder, bench = detail(id).pages.bench!;
   write(bench, "");
   assert.match(await tool("goal_desk", { goal: id }), new RegExp(`The workbench \\[page:${bench}\\] has nothing on it\\.\\nNo other pages in the folder\\.`));
   for (let n = 1; n <= 63; n++) write(`${folder}/Loaf ${String(n).padStart(2, "0")}`, "");
   assert.match(await tool("goal_desk", { goal: id }), /Pages in the folder \(63\): Loaf 01 \[page:Goals\/Bread\/Loaf 01\]; .*Loaf 60 \[page:Goals\/Bread\/Loaf 60\]; and 3 more\n/);
-  library.trash(bench);
+  notes.trash(world, bench);
   assert.match(await tool("goal_desk", { goal: id }), /\nThe folder has no workbench page yet\.\n/);
 });
 

@@ -7,12 +7,12 @@
  * took is not kept again, and a page changed outside Zirma is left alone until the user says what to do. */
 import { ASSISTANT_ACTOR, type AssistantActor, newId, plainSaid, proposeChange, recordDomainEvent, userLocale, userSaid, withdrawProposals, type SaidHere, type World } from "@zirma/module-kit";
 import { setProperty } from "./markdown/index.ts";
-import { applyEdit, indexLibrary, indexOne, movePage, recordEdit, recordStep, trashPage } from "./domain.ts";
+import { applyEdit, indexLibrary, indexOne, movePage, pageIn, recordEdit, recordStep, trashPage, type NamedPage } from "./domain.ts";
 import { composeKept, localDay, readKept, sameKept, splitSources, type KeptSource, type Locale } from "./kept-format.ts";
 import {
   addReject, addSkip, dropKept, isRejected, isSkipped, keptRow, keyOf, noteKept, plainWords, rejectsOf, alike,
 } from "./layer-store.ts";
-import { saveOrLeave } from "./file-changes.ts";
+import { pageWrites } from "./writes.ts";
 import { Library, LibraryError, safeName, ZIRMA_DIR } from "./library.ts";
 import { PAGE_ICONS, type KeptDetail, type MemoryStates, type Suggestion } from "./types.ts";
 
@@ -35,24 +35,8 @@ export function aboutOf(library: Library, locale: Locale): string {
 
 /* ── The user's pages, by the names a link or the model gives them ── */
 
-interface Named { id: string; title: string }
-
-function userPages(world: World): Named[] {
+function userPages(world: World): NamedPage[] {
   return world.db.prepare("SELECT id, title FROM note_pages WHERE zirma = 0 AND file = 1").all().map((row) => ({ id: row.id as string, title: row.title as string }));
-}
-
-/** One of the user's pages by a name: its path, or a name only one of their pages has. Null when there is none, or
- * when the name is not enough to tell which. */
-export function findUserPage(pages: readonly Named[], name: string): string | null {
-  const said = name.trim().replace(/^\[\[|\]\]$/g, "").split("|")[0].split(/[#^]/)[0].replace(/\.md$/i, "").replace(/^\/+/, "").trim();
-  if (!said) return null;
-  const lower = said.toLowerCase();
-  const exact = pages.find((page) => page.id.toLowerCase() === lower);
-  if (exact) return exact.id;
-  const named = pages.filter((page) => page.title.toLowerCase() === lower);
-  if (named.length === 1) return named[0].id;
-  const ending = pages.filter((page) => page.id.toLowerCase().endsWith(`/${lower}`));
-  return ending.length === 1 ? ending[0].id : null;
 }
 
 /** How a link names a page: its name when no other page in the library has it, else its path. */
@@ -164,7 +148,7 @@ function writePage(world: World, library: Library, input: KeepInput, locale: Loc
     for (const line of section.lines) {
       const split = splitSources(oneLine(line.text));
       const names = [...line.sources, ...split.sources.filter((source) => source.target).map((source) => source.target!)];
-      const ids = [...new Set(names.map((name) => findUserPage(pages, name)).filter((found): found is string => !!found))];
+      const ids = [...new Set(names.map((name) => pageIn(world, name, pages)).filter((found): found is string => !!found))];
       if (!split.text) continue;
       if (!ids.length) { unsourced++; continue; }
       if (isRejected(rejects, split.text, sourceKeys(world, ids))) { removed++; continue; }
@@ -201,18 +185,17 @@ function writeKept(
   by: { actor: "user" | AssistantActor; why: string; extra?: Record<string, unknown>; event?: { kind: string; payload: Record<string, unknown> } },
   counts: { lines: number; unsourced: number; removed: number },
 ): KeepAnswer {
-  const fp = saveOrLeave(library, id, read?.fp ?? null, text);
-  if (fp === null) return { ok: false, reason: "edited", message: `“${titleOf(id)}” was changed outside Zirma just now; left as it is.` };
-  let entry: string | null = null;
-  world.tx(() => {
-    noteKept(world, id, text, fp);
+  return world.tx(() => {
+    const saved = pageWrites(world, library).save(id, read?.fp ?? null, text);
+    if ("left" in saved) return { ok: false, reason: "edited", message: `“${titleOf(id)}” was changed outside Zirma just now; left as it is.` };
+    noteKept(world, id, text, saved.written);
     indexOne(world, library, id);
-    entry = read
+    const entry = read
       ? recordEdit(world, id, read.text, text, by.actor, by.why, by.extra)
       : recordStep(world, id, "create", { id, why: by.why, ...by.extra }, { after: text }, by.actor);
     recordDomainEvent(world, { kind: by.event?.kind ?? "note.kept", subject: `note:${id}`, actor: by.actor, payload: { page: id, entry, created: !read, ...by.event?.payload } });
+    return { ok: true, id, created: !read, unchanged: false, entry, ...counts };
   });
-  return { ok: true, id, created: !read, unchanged: false, entry, ...counts };
 }
 
 /** Zirma's pages whose sources are gone (a page of the user's deleted or renamed past finding): the links that no
@@ -233,7 +216,7 @@ export function pruneSources(world: World, library: Library, locale: Locale): st
       lines: section.lines.flatMap((line) => {
         const sources = line.sources.filter((source) => {
           if (!source.target) return true;
-          if (findUserPage(pages, source.target)) return true;
+          if (pageIn(world, source.target, pages)) return true;
           gone.add(source.label);
           return false;
         });
@@ -268,17 +251,15 @@ export function rejectLine(world: World, library: Library, id: string, index: nu
   const lines = read.text.split("\n");
   lines.splice(line.at, 1);
   const text = lines.join("\n");
-  const fp = saveOrLeave(library, id, read.fp, text);
-  if (fp === null) return { ok: false, reason: "changed" };
-  let entry: string | null = null;
-  world.tx(() => {
-    noteKept(world, id, text, fp);
+  return world.tx(() => {
+    const saved = pageWrites(world, library).save(id, read.fp, text);
+    if ("left" in saved) return { ok: false, reason: "changed" };
+    noteKept(world, id, text, saved.written);
     indexOne(world, library, id);
     const sources = line.sources.filter((source) => source.target).map((source) => source.target!.toLowerCase());
     const reject = addReject(world, id, line.text, sources);
-    entry = recordEdit(world, id, read.text, text, "user", "line.removed", { reject, words: line.text, sources });
+    return { ok: true, entry: recordEdit(world, id, read.text, text, "user", "line.removed", { reject, words: line.text, sources }) };
   });
-  return { ok: true, entry };
 }
 
 /** "Make it mine": the page moves to the top of the user's pages, without Zirma's properties; its sources stay at the
@@ -291,10 +272,11 @@ export function adoptPage(world: World, library: Library, id: string): LayerAnsw
   for (const key of ["zirma", "updated", "from"]) text = setProperty(text, key, null);
   text = text.replace(/^---\r?\n---\r?\n\r?\n?/, "");
   const to = library.freeName(null, titleOf(id));
-  library.create(to, text);
-  library.removeUntouched(id);
   let entry: string | null = null;
   world.tx(() => {
+    const writes = pageWrites(world, library);
+    writes.create(to, text);
+    writes.remove(id);
     world.db.prepare("UPDATE note_history SET page = ? WHERE page = ?").run(to, id);
     world.db.prepare("UPDATE note_suggestions SET state = 'stale', decided_at = ? WHERE page = ? AND state = 'open'").run(new Date().toISOString(), id);
     addSkip(world, titleOf(id), "adopted");
@@ -305,28 +287,38 @@ export function adoptPage(world: World, library: Library, id: string): LayerAnsw
   return { ok: true, id: to, entry };
 }
 
+/** Rolls back a transaction in which a write was refused: nothing else went wrong. */
+class ReturnRefused extends Error {}
+
 /** A page of Zirma's changed outside Zirma, given back: the changed file is kept aside (`.trash/.versions/`) and the
  * page is again what Zirma last wrote. */
 export function returnPage(world: World, library: Library, id: string): LayerAnswer {
+  try { return returnNow(world, library, id); } catch (error) {
+    if (error instanceof ReturnRefused) return { ok: false, reason: "changed" };
+    throw error;
+  }
+}
+
+function returnNow(world: World, library: Library, id: string): LayerAnswer {
   if (!zirmaPage(id)) return { ok: false, reason: "not_zirma" };
   const read = library.read(id);
   if (!read) return { ok: false, reason: "gone" };
   const kept = keptRow(world, id);
   if (kept?.fp === read.fp) return { ok: true, id };
-  const aside = library.setAside(id);
-  if (!kept) {
-    world.tx(() => indexLibrary(world, library));
-    return { ok: true };
-  }
-  const fp = saveOrLeave(library, id, null, kept.text);
-  if (fp === null) return { ok: false, reason: "changed" };
-  let entry: string | null = null;
-  world.tx(() => {
-    noteKept(world, id, kept.text, fp);
+  return world.tx(() => {
+    const writes = pageWrites(world, library);
+    const aside = writes.setAside(id);
+    if (!kept) {
+      indexLibrary(world, library);
+      return { ok: true };
+    }
+    const saved = writes.save(id, null, kept.text);
+    // Something took the page's place in the very instant: the transaction goes back, the file it set aside with it.
+    if ("left" in saved) throw new ReturnRefused();
+    noteKept(world, id, kept.text, saved.written);
     indexOne(world, library, id);
-    entry = recordEdit(world, id, read.text, kept.text, "user", "returned", { aside });
+    return { ok: true, id, entry: recordEdit(world, id, read.text, kept.text, "user", "returned", { aside }) };
   });
-  return { ok: true, id, entry };
 }
 
 export function keptDetail(world: World, id: string, text: string, fp: string | null): KeptDetail {
@@ -334,7 +326,7 @@ export function keptDetail(world: World, id: string, text: string, fp: string | 
   const pages = userPages(world);
   const sources: KeptDetail["sources"] = [];
   const number = (source: KeptSource) => {
-    const found = source.target ? findUserPage(pages, source.target) : null;
+    const found = source.target ? pageIn(world, source.target, pages) : null;
     const key = found ?? source.label;
     let at = sources.findIndex((one) => (one.page ?? one.label) === key);
     if (at === -1) { sources.push({ page: found, label: found ? titleOf(found) : source.label }); at = sources.length - 1; }
@@ -392,8 +384,8 @@ export function mergeAbout(world: World, library: Library, locale: Locale): bool
         const why = locale === "zh" ? `并进了《${titleOf(from)}》里的 ${lines.length - page.lines.length} 条` : `Brought in ${lines.length - page.lines.length} from “${titleOf(from)}”`;
         if (!writeKept(world, library, into, read, text, { actor: ASSISTANT_ACTOR, why, extra: { merged: from } }, { lines: 0, unsourced: 0, removed: 0 }).ok) return merged;
       }
-      const place = library.trash(from);
       world.tx(() => {
+        const place = pageWrites(world, library).trash(from);
         dropKept(world, from);
         indexLibrary(world, library);
         recordStep(world, from, "delete", { place, merged: into }, { before: other.text }, ASSISTANT_ACTOR);
@@ -438,7 +430,7 @@ function insertSuggestion(world: World, input: Omit<Suggestion, "id" | "at"> & {
  * the model reads back. */
 export function suggestEdit(world: World, library: Library, input: { page: string; find: string; replace: string; reason: string; sources: readonly string[] }): string {
   const pages = userPages(world);
-  const id = findUserPage(pages, input.page);
+  const id = pageIn(world, input.page, pages);
   if (!id) return zirmaPage(input.page) ? "Suggestions are for the user's pages; rewrite your own with note_keep." : `The user has no page “${input.page}”.`;
   const read = library.read(id);
   if (!read) return `The user has no page “${input.page}”.`;
@@ -448,7 +440,7 @@ export function suggestEdit(world: World, library: Library, input: { page: strin
   if (input.find === input.replace) return "That changes nothing.";
   const reason = oneLine(input.reason);
   if (!reason) return "Say in one line why, for the user.";
-  const sources = [...new Set(input.sources.map((name) => findUserPage(pages, name)).filter((found): found is string => !!found))];
+  const sources = [...new Set(input.sources.map((name) => pageIn(world, name, pages)).filter((found): found is string => !!found))];
   const key = keyOf("edit", id, plainWords(input.find), plainWords(input.replace));
   const zh = userLocale(world) === "zh";
   const per = sources.length ? (zh ? `（依据${sources.map((one) => `《${titleOf(one)}》`).join("、")}）` : ` (per ${sources.map((one) => `“${titleOf(one)}”`).join(", ")})`) : "";
@@ -478,9 +470,9 @@ function proposed(world: World, key: string, proposal: { title: string; summary:
 /** Moving one of the user's pages under another (or to the top), suggested. */
 export function suggestMove(world: World, input: { page: string; under: string; reason: string }): string {
   const pages = userPages(world);
-  const id = findUserPage(pages, input.page);
+  const id = pageIn(world, input.page, pages);
   if (!id) return `The user has no page “${input.page}”.`;
-  const under = input.under.trim() ? findUserPage(pages, input.under) : "";
+  const under = input.under.trim() ? pageIn(world, input.under, pages) : "";
   if (under === null) return `The user has no page “${input.under}”.`;
   const parent = id.includes("/") ? id.slice(0, id.lastIndexOf("/")) : "";
   if (under === parent) return "The page is already there.";
@@ -613,16 +605,18 @@ export function forgetFact(world: World, library: Library, input: { fact: string
   const lines = read.text.split("\n");
   lines.splice(line.at, 1);
   const text = lines.join("\n");
-  const fp = saveOrLeave(library, id, read.fp, text);
-  if (fp === null) return `“${titleOf(id)}” was changed just now; left as it is.`;
-  world.tx(() => {
-    noteKept(world, id, text, fp);
+  const forgot = world.tx(() => {
+    const saved = pageWrites(world, library).save(id, read.fp, text);
+    if ("left" in saved) return false;
+    noteKept(world, id, text, saved.written);
     indexOne(world, library, id);
     const sources = line.sources.filter((source) => source.target).map((source) => source.target!.toLowerCase());
     const reject = addReject(world, id, line.text, sources);
     const entry = recordEdit(world, id, read.text, text, ASSISTANT_ACTOR, locale === "zh" ? "你说忘掉这一条" : "You said to forget this", { reject, words: line.text, sources, forgot: { run: said.runId, conversation: said.conversationId } });
     recordDomainEvent(world, { kind: "note.forgotten", subject: `note:${id}`, actor: ASSISTANT_ACTOR, payload: { page: id, entry, fact: line.text } });
+    return true;
   });
+  if (!forgot) return `“${titleOf(id)}” was changed just now; left as it is.`;
   return `Forgotten: “${line.text}”, taken off the notes' page about the user (a fact, not a preference). The user sees a line under your reply and can put it back there.`;
 }
 

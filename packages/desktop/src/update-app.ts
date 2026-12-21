@@ -37,21 +37,22 @@ export function updateText(locale: Locale, key: keyof (typeof TEXT)["en"], vars:
   return Object.entries(vars).reduce((text, [name, value]) => text.replaceAll(`{${name}}`, value), TEXT[locale][key]);
 }
 
-/** The commit that would be installed. */
-export function lastCommit(root: string): { commit: string; subject: string } {
-  const [commit = "", subject = ""] = execFileSync("git", ["log", "-1", "--format=%h%x00%s"], { cwd: root, encoding: "utf8" }).trim().split("\0");
-  return { commit, subject };
+/** The commit that would be installed: `commit` short, as the dialog says it, and `id` whole, as it is installed. */
+export function lastCommit(root: string): { id: string; commit: string; subject: string } {
+  const [id = "", commit = "", subject = ""] = execFileSync("git", ["log", "-1", "--format=%H%x00%h%x00%s"], { cwd: root, encoding: "utf8" }).trim().split("\0");
+  return { id, commit, subject };
 }
 
-/** Runs the install; resolves with the last line it printed when it failed, or null when it worked. */
-export function installApp(root: string): Promise<string | null> {
+/** Runs the install of `id`, the commit the user said yes to (a commit made since, while the dialog was open, does
+ * not go in); resolves with the last line it printed when it failed, or null when it worked. */
+export function installApp(root: string, id: string): Promise<string | null> {
   mkdirSync(dirname(UPDATE_LOG), { recursive: true });
   const log = createWriteStream(UPDATE_LOG);
   const env = { ...process.env };
   delete env.ELECTRON_RUN_AS_NODE;
   return new Promise((resolve) => {
     let last = "";
-    const child = spawn("npm", ["run", "install:mac"], { cwd: root, env, stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn("npm", ["run", "install:mac", "--", id], { cwd: root, env, stdio: ["ignore", "pipe", "pipe"] });
     const keep = (chunk: Buffer) => {
       log.write(chunk);
       const lines = chunk.toString().split("\n").map((line) => line.trim()).filter(Boolean);

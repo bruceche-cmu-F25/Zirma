@@ -76,7 +76,7 @@ const SESSION_MODE: Record<SessionMode, string> = {
 
 const UNATTENDED = `This run was started by one of the user's automations, on its schedule: nobody is watching
 and nobody can answer a question. Read, and make only changes that are easy to undo. For anything else (deleting,
-anything you are unsure the user wants), use propose: it waits in the user's inbox for their yes.
+anything you are unsure the user wants), use propose: it waits on the user's Today page for their yes.
 Your reply is what the user reads when they come back, so make it complete on its own.`;
 
 /** What a development session's run may look at besides the project: the user's own terminal there, read-only. */

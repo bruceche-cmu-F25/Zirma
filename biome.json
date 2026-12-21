@@ -4,6 +4,7 @@
 		"includes": [
 			"packages/*/src/**/*.{ts,tsx,js,mjs}",
 			"packages/*/test/**/*.{ts,tsx,js,mjs}",
+			"packages/*/e2e/**/*.{ts,tsx,js,mjs}",
 			"modules/*/src/**/*.{ts,tsx,js,mjs}",
 			"modules/*/test/**/*.{ts,tsx,js,mjs}",
 			"scripts/**/*.{ts,tsx,js,mjs}"

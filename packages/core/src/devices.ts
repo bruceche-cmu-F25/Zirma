@@ -5,17 +5,10 @@
 import { createHash } from "node:crypto";
 import { recordDomainEvent } from "./events.ts";
 import { iso, newId } from "./ids.ts";
+import { dropAllowancesBy } from "./grants.ts";
 import { dropGrantsBy } from "./shell.ts";
 import type { World } from "./world.ts";
-
-/** What a paired device may do beyond the everyday (docs/design/dev-mode.md 4.7). `dev`: open development sessions,
- * talk in them, read what they did, and allow their changes and commands. No device has it until the user turns it
- * on for that device, on the home node's machine. */
-export const DEVICE_SCOPES = ["dev"] as const;
-export type DeviceScope = (typeof DEVICE_SCOPES)[number];
-
-export const DEVICE_KINDS = ["desktop", "phone", "browser"] as const;
-export type DeviceKind = (typeof DEVICE_KINDS)[number];
+import { DEVICE_KINDS, DEVICE_SCOPES, type DeviceKind, type DeviceScope } from "@zirma/protocol";
 
 export interface Device {
   id: string;
@@ -90,8 +83,9 @@ export function revokeDevice(world: World, id: string, now: number = Date.now())
     if (!row.revoked_at) {
       db.prepare("UPDATE core_devices SET revoked_at = ? WHERE id = ?").run(iso(now), id);
       recordDomainEvent(world, { kind: "device.revoked", subject: `device:${id}`, payload: { name: row.name as string }, actor: "user", now });
-      // What it allowed for a session ends with it.
+      // What it allowed ends with it: commands for a session, folders for a conversation, connectors' tools.
       dropGrantsBy(world, id, now);
+      dropAllowancesBy(world, id, now);
     }
     return toDevice(row);
   });

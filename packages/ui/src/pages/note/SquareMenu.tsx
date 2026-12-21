@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { t } from "../../i18n/index.ts";
 import type { Material } from "./square.ts";
+import { usePressAway } from "../../shell/useMenu.ts";
 
 /** The menu's widest, and how far it keeps from the window's edges. */
 const WIDTH = 248, EDGE = 8;
@@ -35,15 +36,8 @@ export function SquareMenu({ at, material, starters, onSay, onClose }: {
     at.setAttribute("aria-expanded", "true");
     return () => at.setAttribute("aria-expanded", "false");
   }, [at]);
-  // A press anywhere else, Esc, or the page scrolling away from it closes it.
-  useEffect(() => {
-    const away = (event: Event) => { if (!box.current?.contains(event.target as Node) && !at.contains(event.target as Node)) onClose(); };
-    const key = (event: KeyboardEvent) => { if (event.key === "Escape") { event.preventDefault(); onClose(); } };
-    document.addEventListener("pointerdown", away, true);
-    document.addEventListener("keydown", key, true);
-    document.addEventListener("scroll", onClose, true);
-    return () => { document.removeEventListener("pointerdown", away, true); document.removeEventListener("keydown", key, true); document.removeEventListener("scroll", onClose, true); };
-  }, [at, onClose]);
+  // A press anywhere else (the square itself toggles it), Esc, or the page scrolling away from it closes it.
+  usePressAway(true, (pressed) => !!box.current?.contains(pressed) || at.contains(pressed), onClose, { scroll: true });
   const say = (words: string) => { const said = words.trim(); if (said) onSay(said); };
   // Over the whole window, above whatever the page's column holds.
   return createPortal(

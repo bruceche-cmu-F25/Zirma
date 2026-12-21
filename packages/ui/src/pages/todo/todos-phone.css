@@ -12,13 +12,6 @@
   .todo-sources > .chip { width: 32px; padding: 0; justify-content: center; }
   .todo-sources-pop { width: min(300px, calc(100vw - 20px)); }
 
-  /* Adding: one line, the words and the button. The day, the hour and the area show under them once the line is
-     in use (focused, written in, something set, or a picker open), and stay while anything is set. */
-  .todos .add-bar { margin: 0 10px 6px; min-height: 46px; padding: 4px 4px 4px 14px; border-radius: 14px; flex-wrap: wrap; row-gap: 2px; }
-  .todos .add-text { flex: 1 1 0; height: 38px; }
-  .todos .add-pills { order: 2; flex: 1 0 100%; flex-wrap: wrap; gap: 2px; margin-left: -8px; padding-bottom: 2px; }
-  .todos .add-bar:not(:focus-within, :has(.add-text:not(:placeholder-shown), .add-pill[data-set], [aria-expanded="true"])) .add-pills { display: none; }
-  .todos .add-go { width: 38px; height: 38px; }
 
   /* The two weeks' strip: this week, small. */
   .todos .todo-strip { gap: 2px; padding: 0; }

@@ -6,18 +6,11 @@ import { AREA_MIGRATION_SQL } from "./areas.ts";
 import { migrateResultDelivery } from "./result-delivery.ts";
 import { dropCharacter } from "./settings.ts";
 import type { Migration } from "./world.ts";
-import { ASSISTANT_ACTOR } from "./actor.ts";
+import { ACTORS, NOTICE_STATES, PROPOSAL_STATES, RUN_STATES, type RunState } from "@zirma/protocol";
 
-export const RUN_STATES = [
-  "queued", "running", "waiting_permission", "waiting_input",
-  "cancelling", "completed", "failed", "cancelled", "interrupted",
-] as const;
 /** States a run can still move on from by itself, or after the user answers: not yet ended. `interrupted` is not one
  * of them (it waits for the user to start it again). Code outside the core asks `isRunUnfinished`, not the table. */
-export const UNFINISHED_RUN_STATES = ["queued", "running", "waiting_permission", "waiting_input", "cancelling"] as const satisfies readonly (typeof RUN_STATES)[number][];
-export const NOTICE_STATES = ["pending", "claimed", "presented", "acknowledged", "expired"] as const;
-export const ACTORS = ["user", ASSISTANT_ACTOR, "system"] as const;
-export const PROPOSAL_STATES = ["open", "executed", "declined", "stale", "failed", "superseded", "expired"] as const;
+export const UNFINISHED_RUN_STATES = ["queued", "running", "waiting_permission", "waiting_input", "cancelling"] as const satisfies readonly RunState[];
 
 const list = (values: readonly string[]) => values.map((value) => `'${value}'`).join(", ");
 const object = (column: string) => `json_valid(${column}) AND json_type(${column}) = 'object'`;
@@ -519,5 +512,20 @@ CREATE TABLE core_run_sources (
   entries TEXT NOT NULL CHECK (json_valid(entries) AND json_type(entries) = 'array')
 ) STRICT;
 CREATE INDEX core_run_sources_run ON core_run_sources(run_id, attempt, seq);
+`,
+}, {
+  // Fewer questions (docs/design/engine-seam.md §3.1.2): the folders a conversation may read without asking, kept
+  // beside the commands it may run; and the connectors' tools the user always allows, by server and tool, until
+  // taken back in Settings → Connectors. Who said so is kept with each, so a removed device's word goes with it.
+  id: "core:43",
+  sql: `
+ALTER TABLE core_conversations ADD COLUMN folders TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(folders) AND json_type(folders) = 'array');
+CREATE TABLE core_tool_grants (
+  server TEXT NOT NULL CHECK (length(server) BETWEEN 1 AND 64),
+  tool TEXT NOT NULL CHECK (length(tool) BETWEEN 1 AND 200),
+  by TEXT NOT NULL CHECK (length(by) BETWEEN 1 AND 64),
+  at TEXT NOT NULL,
+  PRIMARY KEY (server, tool)
+) STRICT;
 `,
 }];

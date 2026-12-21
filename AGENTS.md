@@ -18,14 +18,14 @@ Rules for anyone changing this repository, person or coding agent. Read them bef
 - Changes you did not make: other sessions may be editing this checkout. Don't revert, stash or tidy them.
 
 ## Goal mode is built on `feat/goals`, not on `zirma`
-- Goal mode, the third mode, gives each long-term thing a folder with a Home, a Desk, a workbench, a main thread and tidying. Its code is `modules/goals`, `packages/ui/src/pages/goal` and `packages/desktop/test/workbench-*.e2e.mjs`. Since 2026-12-19 it is finished on the long-lived branch `feat/goals` and merged back into `zirma` as a whole. The plan, how the branches are merged, and how far the split has got are in `docs/design/goals-branch.md`.
+- Goal mode, the third mode, gives each long-term thing a folder with a Home, a Desk, a workbench, a main thread and tidying. Its code is `modules/goals`, `packages/ui/src/pages/goal` and `packages/ui/e2e/workbench-*.e2e.mjs`. Since 2026-12-19 it is finished on the long-lived branch `feat/goals` and merged back into `zirma` as a whole. The plan, how the branches are merged, and how far the split has got are in `docs/design/goals-branch.md`.
 - Don't change or polish goal mode on `zirma`. Cut `feat/goals-<topic>` (or `fix/goals-…`, `docs/goals-…`) from `origin/feat/goals` and open its pull request into `feat/goals`. Until the split is done (goals-branch.md §6), `zirma` still holds the old code: leave it alone.
 - A change to something other pages share too, such as the notes editor, the shell, the ask bar or the conversation head, goes to `zirma` in a pull request of its own. It reaches `feat/goals` with the weekly sync.
 - To try goal mode, run `npm run trial` in a `feat/goals` worktree. The development node follows `zirma`, so it has no goal mode once the split is done.
 
 ## Verify
 - `npm test`, `npm run typecheck` and `npm run lint` pass before you say it works.
-- Interface changes: look yourself, in a browser (headless Chrome through `playwright-core`, as in `packages/desktop/test/*.e2e.mjs`), in Chinese and English, at a narrow width. No text may overlap. Say what you could not check.
+- Interface changes: look yourself, in a browser (headless Chrome through `playwright-core`, as in `packages/ui/e2e/*.e2e.mjs`), in Chinese and English, at a narrow width. No text may overlap. Say what you could not check.
 - Architecture and every large feature need an approved design doc in `docs/design/` before code.
 
 ## Commit and push

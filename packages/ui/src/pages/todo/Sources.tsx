@@ -3,7 +3,7 @@
  * picks out of mail (an automation, switched on and off here and run on its schedule); with the words a day off on
  * the calendar is named by, folded to one line until opened. A change that did not work is said in the panel, which
  * covers the page's own line on a phone. */
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import type { Automation } from "@zirma/protocol";
 import type { CalendarSource } from "@zirma/module-calendar/types";
 import { calendarKey, type CalendarMode } from "@zirma/module-todo/types";
@@ -15,6 +15,7 @@ import { Select } from "../../shell/Select.tsx";
 import { useAction } from "../../shell/useAction.ts";
 import { Icon } from "../../shell/icons.tsx";
 import { calendarName } from "../../calendarName.ts";
+import { usePressAway } from "../../shell/useMenu.ts";
 
 const MODES: CalendarMode[] = ["off", "allday", "all"];
 
@@ -31,14 +32,8 @@ export function Sources({ mode, words, skip, calendars, picking }: { mode: Calen
   const act = (action: () => Promise<unknown>, then?: () => void) => void run(async () => { await action(); then?.(); });
   const sources = (change: { fromCalendar: CalendarMode } | { offWords: string[] } | { skipCalendars: string[] }, then?: () => void) =>
     act(() => api.op("todo.sources", change).then(opResult), then);
-  useEffect(() => {
-    if (!open) return;
-    const away = (event: MouseEvent) => { if (!(event.target as Element).closest?.(".todo-sources, .choice-menu")) setOpen(false); };
-    const escape = (press: KeyboardEvent) => { if (press.key === "Escape") setOpen(false); };
-    document.addEventListener("mousedown", away);
-    document.addEventListener("keydown", escape);
-    return () => { document.removeEventListener("mousedown", away); document.removeEventListener("keydown", escape); };
-  }, [open]);
+  // A choice's own list (a Select's) is drawn over the window, outside the panel, and is part of it.
+  usePressAway(open, (pressed) => !!pressed.closest(".todo-sources, .choice-menu"), () => setOpen(false));
   return (
     <div className="todo-sources">
       <button type="button" className="chip" aria-expanded={open} onClick={() => { setOpen(!open); setProblem(null); }} title={t("todo.sources")} aria-label={t("todo.sources")}>

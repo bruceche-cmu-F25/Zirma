@@ -81,7 +81,7 @@ function useCover(bench: string | null, mtime: number | undefined): CoverPage {
 
   const flip = act(async (entry: HistoryEntry) => {
     if (!bench) return;
-    await editor.current?.flush();
+    if (editor.current && !await editor.current.flush()) return;
     const answer = await noteOp("note.undo", { entry: entry.id, redo: entry.undone });
     if (answer.ok === false) tell.say({ text: t(undoWhy(answer.reason)) });
     const found = await api.query<PageDetail>("note.page", { id: bench });
@@ -191,11 +191,11 @@ export function Cover({ goal, top, templates, mtime, linked, onPage, onMade }: {
       </div>
       <SaveLines save={cover.save} onTheirs={cover.theirs} />
       <NoteEditor key={`${page.library}:${page.id}`} detail={page} readOnly={false} mode={source ? "page" : "bench"} arranging={arranging} handle={editor} onState={cover.setSave}
-        onLink={(target) => { const to = linked(target); if (to) void editor.current?.flush().then(() => onPage(to.id)); }}
+        onLink={(target) => { const to = linked(target); if (to) void editor.current?.flush().then(saved => { if (saved) onPage(to.id); }); }}
         exists={(target) => !!linked(target)} onError={(message) => tell.say({ text: message })} />
       {/* The page as it is written is one press away (「原文」); a tidying's original is not something a cover has. */}
       {history.open && <HistoryPanel history={history} onMarkdown={() => { history.close(); setSource(true); }} onOriginal={() => undefined} onFlip={(entry) => void cover.flip(entry)} />}
-      {keeping && <TemplateCard goal={goal} templates={templates} before={() => editor.current?.flush() ?? Promise.resolve()} onClose={() => setKeeping(false)} />}
+      {keeping && <TemplateCard goal={goal} templates={templates} before={() => editor.current?.flush() ?? Promise.resolve(true)} onClose={() => setKeeping(false)} />}
     </div>
   );
 }
@@ -205,7 +205,7 @@ export function Cover({ goal, top, templates, mtime, linked, onPage, onMade }: {
 function TemplateCard({ goal, templates, before, onClose }: {
   goal: GoalDetail; templates: GoalTemplates | undefined;
   /** What is not saved of the bench yet is, first: the home node reads the page as it is kept. */
-  before(): Promise<void>;
+  before(): Promise<boolean>;
   onClose(): void;
 }) {
   const op = useOp();
@@ -219,7 +219,7 @@ function TemplateCard({ goal, templates, before, onClose }: {
     if (!named || busy) return;
     setBusy(true);
     try {
-      await before();
+      if (!await before()) { tell.say({ text: t("notes.failed") }); return; }
       const answer = await op("goal.template_save", { id: goal.id, name: named });
       if (answer.error) { tell.failed(refusal(answer)); return; }
       tell.say({ text: t("bench.saveAs.done", { name: named }) });

@@ -2,13 +2,13 @@
  * `Name.md`, and a page with pages under it also has a folder `Name/`; a folder another app made without its `.md`
  * is a page too, with nothing written in it. Dot files and dot folders (`.obsidian/`, `.trash/`) are not pages.
  *
- * Everything here is synchronous on purpose: on the home node nothing else runs between "compare the fingerprint"
- * and "put the new file in place", so two saves of one file from Zirma cannot interleave (research 3.4 rule 3).
- * Another app writing in that moment is the one race left, and the displaced file is kept for it (rule 5). */
+ * Here pages are only read. Their files change in `writes.ts` alone, inside a world transaction
+ * (docs/design/notes-seams.md §3.2); the files here that are not pages (a pasted picture, a dropped PDF) are kept and
+ * trashed here. Everything is synchronous on purpose: on the home node nothing else runs between "compare the
+ * fingerprint" and "put the new file in place", so two saves of one file from Zirma cannot interleave (research 3.4
+ * rule 3). */
 import { createHash, randomBytes } from "node:crypto";
-import {
-  existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, unlinkSync, writeFileSync,
-} from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import { localDate, localTime, pad2 } from "@zirma/module-kit";
 
@@ -89,6 +89,9 @@ export const parentOf = (id: string): string | null => (id.includes("/") ? id.sl
 
 export class Library {
   readonly root: string;
+  /** Tests only: called in the instant a save swaps a page's new text in (writes.ts), where another app's write is
+   * the one race left. Set on `Library.prototype`, it reaches every library a step opens. */
+  declare beforeSwap?: (page: string) => void;
   constructor(root: string) {
     this.root = root;
   }
@@ -207,51 +210,6 @@ export class Library {
     }
   }
 
-  /**
-   * Saves a page's text if the file is still the version the text was made from (`base`; null for a page that is
-   * not on disk yet). A different file on disk is never written over: the answer carries what is there instead.
-   * The new text goes to a temporary file first and is renamed into place, so nobody reads half a page; the file it
-   * replaces is moved aside first and compared once more, so another app's write in that instant is kept
-   * (`.trash/.versions/`) and reported, not lost. `beforeSwap` is for tests: it runs in that instant.
-   */
-  save(id: string, base: string | null, text: string, hooks: { beforeSwap?: () => void } = {}): SaveResult {
-    const path = this.file(id);
-    const current = this.read(id);
-    if ((base === null && current) || (base !== null && current?.fp !== base)) return { ok: false, current };
-    mkdirSync(dirname(path), { recursive: true });
-    const temporary = join(dirname(path), `.${randomBytes(6).toString("hex")}.zirma-saving`);
-    writeFileSync(temporary, text);
-    hooks.beforeSwap?.();
-    let displaced: string | null = null;
-    if (existsSync(path)) {
-      displaced = this.versionPath(id);
-      mkdirSync(dirname(displaced), { recursive: true });
-      renameSync(path, displaced);
-    }
-    renameSync(temporary, path);
-    const fp = fingerprint(text);
-    if (displaced) {
-      const was = readFileSync(displaced, "utf8");
-      if (fingerprint(was) === base) unlinkSync(displaced);
-      else return { ok: false, current: { text: was, fp: fingerprint(was), mtime: Date.now() }, written: fp, kept: relative(this.root, displaced) };
-    }
-    return { ok: true, fp };
-  }
-
-  /** Moves a page's file aside into `.trash/.versions/`, where it is kept but is not a page. Returns where, inside
-   * the library. */
-  setAside(id: string): string {
-    const to = this.versionPath(id);
-    mkdirSync(dirname(to), { recursive: true });
-    renameSync(this.file(id), to);
-    return relative(this.root, to);
-  }
-
-  private versionPath(id: string): string {
-    const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-    return join(this.root, VERSIONS_DIR, `${id.replace(/\//g, " ∕ ")} ${stamp} ${randomBytes(3).toString("hex")}.md`);
-  }
-
   /** A name for a new page under `parent` that no page there has yet: the title, else "title 2", "title 3"… */
   freeName(parent: string | null, title: string): string {
     const base = safeName(title);
@@ -263,80 +221,10 @@ export class Library {
     }
   }
 
-  /** Writes a new page. Refuses a name that is taken. */
-  create(id: string, text: string): string {
-    if (existsSync(this.file(id)) || existsSync(this.folder(id))) throw new LibraryError("exists", `A page is already called ${titleOf(id)}`);
-    const saved = this.save(id, null, text);
-    if (!saved.ok) throw new LibraryError("exists", `A page is already called ${titleOf(id)}`);
-    return id;
-  }
-
-  /** Moves a page (its file and its folder of sub-pages) to a new id: a rename, a move, or both. If the second of
-   * the two moves fails, the first is undone, so a page is never left half moved. */
-  move(from: string, to: string): void {
-    if (from === to) return;
-    if (to.startsWith(`${from}/`)) throw new LibraryError("bad_name", "A page cannot go inside itself");
-    const file = this.file(from), folder = this.folder(from);
-    const hasFile = existsSync(file), hasFolder = existsSync(folder) && lstatSync(folder).isDirectory();
-    if (!hasFile && !hasFolder) throw new LibraryError("not_found", `No page ${from}`);
-    const toFile = this.file(to), toFolder = this.folder(to);
-    // The same name in another case is the same page on macOS: renaming to it is allowed.
-    const sameIgnoringCase = from.toLowerCase() === to.toLowerCase();
-    // Even case-only changes must not overwrite a different entry on a case-sensitive volume.
-    const taken = (source: string, target: string) => existsSync(target) &&
-      (!sameIgnoringCase || !existsSync(source) || realpathSync(source) !== realpathSync(target));
-    if (taken(file, toFile) || taken(folder, toFolder)) throw new LibraryError("exists", `A page is already called ${titleOf(to)}`);
-    mkdirSync(dirname(toFile), { recursive: true });
-    if (hasFile) renameSync(file, toFile);
-    if (hasFolder) {
-      try { renameSync(folder, toFolder); } catch (error) {
-        if (hasFile) renameSync(toFile, file);
-        throw error;
-      }
-    }
-  }
-
-  /** Removes a page's file that has nothing in it worth keeping (discardPage decides), and its folder if empty. */
-  removeUntouched(id: string): void {
-    rmSync(this.file(id), { force: true });
-    try { if (!readdirSync(this.folder(id)).length) rmSync(this.folder(id), { recursive: true }); } catch { /* no folder */ }
-  }
-
-  /** Moves a page and its sub-pages into `.trash/<when>/`. Returns where, for putting it back. */
-  trash(id: string, options: { pageOnly?: boolean } = {}): string {
-    const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-    const place = join(TRASH_DIR, `${stamp} ${randomBytes(3).toString("hex")}`);
-    const into = join(this.root, place);
-    const file = this.file(id), folder = this.folder(id);
-    const hasFile = existsSync(file), hasFolder = existsSync(folder);
-    if (!hasFile && (!hasFolder || options.pageOnly)) throw new LibraryError("not_found", `No page ${id}`);
-    // Page-only undo leaves descendants in place. Removing an empty folder also keeps the normal restore path usable.
-    if (options.pageOnly && hasFolder) rmdirSync(folder);
-    mkdirSync(into, { recursive: true });
-    const name = titleOf(id);
-    if (hasFile) renameSync(file, join(into, `${name}.md`));
-    if (hasFolder && !options.pageOnly) renameSync(folder, join(into, name));
-    return place;
-  }
-
   /** Whether a place in the trash (as `trash` answered it) still holds what was put there: the user may have emptied
    * the trash by hand. */
   inTrash(place: string): boolean {
     return place.startsWith(TRASH_DIR) && !place.includes("..") && existsSync(join(this.root, place));
-  }
-
-  /** Puts a trashed page back where it was. Refuses if a page took its name since. */
-  restore(id: string, place: string): void {
-    const from = join(this.root, place);
-    if (!place.startsWith(TRASH_DIR) || place.includes("..")) throw new LibraryError("outside", "Not in the trash");
-    const name = titleOf(id);
-    const file = join(from, `${name}.md`), folder = join(from, name);
-    if (!existsSync(file) && !existsSync(folder)) throw new LibraryError("not_found", "It is no longer in the trash");
-    if (existsSync(this.file(id)) || existsSync(this.folder(id))) throw new LibraryError("exists", `A page is already called ${name}`);
-    mkdirSync(dirname(this.file(id)), { recursive: true });
-    if (existsSync(file)) renameSync(file, this.file(id));
-    if (existsSync(folder)) renameSync(folder, this.folder(id));
-    rmSync(from, { recursive: true, force: true });
   }
 
   /** Where new attachments go for a page (notes.md 4.4 #7): Obsidian's own setting when the library has one
@@ -420,10 +308,3 @@ export class Library {
     }
   }
 }
-
-export type SaveResult =
-  | { ok: true; fp: string }
-  /** Not saved: the file is not the version the text was made from. `current` is what is on disk now (null: the page
-   * is gone). When another app wrote in the very moment of the save, the new text did go in (`written`) and theirs
-   * was kept aside at `kept`: putting theirs back is one more save. */
-  | { ok: false; current: { text: string; fp: string; mtime: number } | null; written?: string; kept?: string };

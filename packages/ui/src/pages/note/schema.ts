@@ -3,7 +3,7 @@
  * nested list, so each item is written back on its own. What the editor cannot draw is a `raw` block, edited as its
  * source; links to pages and pieces kept as written are single inline nodes. Nothing here knows about saving. */
 import { Schema, Slice, type Mark as PmMark, type Node as PmNode } from "prosemirror-model";
-import { isTextColor, normalizeInline, readBlocks, type Block, type EditBlock, type Inline, type Mark, type TextColor } from "@zirma/module-notes/markdown";
+import { isTextColor, MARKS, normalizeInline, opensSafely, readBlocks, type Block, type EditBlock, type Inline, type TextColor } from "@zirma/module-notes/markdown";
 import { ownPicture } from "./ownPicture.ts";
 
 /** Each colour drawn as one of the app's own hues (tokens.css `data-k`, its `--k-text`), so dark mode follows. */
@@ -95,12 +95,12 @@ export const schema = new Schema({
       attrs: { href: {} }, inclusive: false,
       // Only addresses that open a page or a mail: a pasted `javascript:` link is kept as its words.
       parseDOM: [{ tag: "a[href]", getAttrs: (dom) => { const href = (dom as HTMLElement).getAttribute("href") ?? ""; return /^(https?:|mailto:)/i.test(href) ? { href } : false; } }],
-      toDOM: (mark) => ["a", { href: mark.attrs.href, class: "nt-link", rel: "noopener noreferrer", target: "_blank" }, 0],
+      // Only an address a page may open is drawn as a link (opensSafely, the rule reading a page uses); any other
+      // is plain words, however the mark came to be.
+      toDOM: (mark) => opensSafely(mark.attrs.href as string) ? ["a", { href: mark.attrs.href, class: "nt-link", rel: "noopener noreferrer", target: "_blank" }, 0] : ["span", 0],
     },
   },
 });
-
-const MARK_ORDER: readonly Mark[] = ["strong", "em", "strike", "code", "highlight"];
 
 function inlineToPm(content: readonly Inline[]): PmNode[] {
   return content.flatMap((run): PmNode[] => {
@@ -144,7 +144,7 @@ function pmToInline(node: PmNode): Inline[] {
       out.push({ t: "wiki", target, ...(alias !== null ? { alias } : {}), ...(embed ? { embed: true } : {}), raw: raw || `${embed ? "!" : ""}[[${target}${alias !== null ? `|${alias}` : ""}]]` });
     } else if (child.type === schema.nodes.atom) out.push({ t: "atom", raw: child.attrs.raw as string });
     else if (child.isText) {
-      const marks = MARK_ORDER.filter((name) => child.marks.some((mark) => mark.type.name === name));
+      const marks = MARKS.filter((name) => child.marks.some((mark) => mark.type.name === name));
       const link = child.marks.find((mark) => mark.type === schema.marks.link);
       const color = child.marks.find((mark) => mark.type === schema.marks.color)?.attrs.color as TextColor | undefined;
       out.push({ t: "text", text: child.text!, ...(marks.length ? { marks } : {}), ...(color ? { color } : {}), ...(link ? { href: link.attrs.href as string } : {}) });

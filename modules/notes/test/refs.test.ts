@@ -11,7 +11,7 @@ import type { ModuleServices } from "@zirma/module-kit";
 import { createNotesModule } from "../src/index.ts";
 import { movePage, pageDetail, savePage, trashPage } from "../src/domain.ts";
 import { parsePage } from "../src/markdown/index.ts";
-import { refKey, refsOf, usedIn } from "../src/refs.ts";
+import { refsOf, usedIn } from "../src/refs.ts";
 
 const runs = (text: string) => parsePage(text).blocks.flatMap(({ block }) => ("content" in block ? block.content : []));
 
@@ -27,14 +27,6 @@ test("a page's addresses: bare, in <>, on words, a conversation's card; each onc
   ].join("\n"))), ["https://example.com/btree", "https://example.com/hash", "https://example.com/guide", "zirma://chat/N-epZ1vdzu6Q"]);
 });
 
-test("one form for two ways of writing an address; a conversation keeps its id's case", () => {
-  assert.equal(refKey("https://EXAMPLE.com/"), "https://example.com");
-  assert.equal(refKey("https://example.com/a/?q=1#x"), "https://example.com/a?q=1");
-  assert.equal(refKey(" zirma://chat/AbC_1 "), "zirma://chat/AbC_1");
-  assert.equal(refKey("[[Postgres]]"), null);
-  assert.equal(refKey("ftp://example.com/file"), null);
-});
-
 async function setup(t: TestContext) {
   const root = mkdtempSync(join(tmpdir(), "zirma-refs-test-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -43,7 +35,7 @@ async function setup(t: TestContext) {
   t.after(() => world.close());
   const { library, id: libraryId } = module.library(world);
   writeFileSync(join(root, "Kafka.md"), "Logs.\n\nhttps://example.com/log\n\n[Range queries](zirma://chat/c1)\n");
-  writeFileSync(join(root, "Distributed systems.md"), "Read [this](https://example.com/log/) first.\n");
+  writeFileSync(join(root, "Distributed systems.md"), "Read [this](https://Example.com/log?utm_source=feed#intro) first.\n");
   writeFileSync(join(root, "Cooking.md"), "Nothing here.\n");
   const sync = () => module.sync!.run(world, {} as ModuleServices, new AbortController().signal);
   await sync();
