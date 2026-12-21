@@ -11,13 +11,21 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { getRun, listAreas, updateSettings, withCoreContext } from "@zirma/core";
 import { createPiEngine } from "@zirma/engine-pi";
-import { createLinksModule, ensureTopic, listClips, listTopics, QUIET_MS, recordPage, saveClip, setAutoFile, topicPath, topicTree, updateClip, type Topic } from "@zirma/module-links";
+import { createLinksModule, ensureTopic, listClips, listTopics, QUIET_MS, recordPage, recordPageFailure, saveClip, setAutoFile, topicPath, topicTree, updateClip, type Topic } from "@zirma/module-links";
 import { openHome } from "@zirma/server";
 import { tickModuleJobs } from "../../packages/server/src/module-host.ts";
 
 const tickLinkFile = (home: Parameters<typeof tickModuleJobs>[0], now: number) => tickModuleJobs(home, now)[0]?.runId ?? null;
 
-interface Page { path: string; title: string; description?: string; note?: string }
+/** A saved link. Its address is https://example.com/<path> unless `url` gives a real platform's (Bilibili, Xiaohongshu,
+ * GitHub…), so the pass sees it as that platform's. `shared` is the title a phone's share text carried; `failed` means
+ * the page could not be read (the code a real lookup leaves, e.g. "status" for Bilibili, "login" for a sign-in wall),
+ * so all the pass has is the shared title, or only the address. */
+interface Page { path: string; title?: string; description?: string; note?: string; url?: string; shared?: string; failed?: string }
+const pageUrl = (page: Page) => page.url ?? `https://example.com/${page.path}`;
+const CJK = /[\u3400-\u9fff]/;
+/** A category name that is a shelf, not a subject: a few words, or a few characters in Chinese. */
+const broad = (name: string) => CJK.test(name) ? name.length <= 6 : name.split(/\s+/).length <= 3 && name.length <= 24;
 interface Outcome { where: Record<string, string>; made: Topic[]; topics: Topic[]; reply: string; state: string }
 interface Scenario {
   id: string;
@@ -56,7 +64,7 @@ const SCENARIOS: Scenario[] = [{
   check: ({ where, made }) => [
     ...(made.length > 3 ? [`made ${made.length} new categories, at most 3`] : []),
     ...made.filter((topic) => topic.parentId).map((topic) => `made a sub-category ${topic.name}`),
-    ...made.filter((topic) => topic.name.split(/\s+/).length > 3 || topic.name.length > 24).map((topic) => `not broad: "${topic.name}"`),
+    ...made.filter((topic) => !broad(topic.name)).map((topic) => `not broad: "${topic.name}"`),
     ...(where["news-1"] && where["news-1"] === where["news-2"] ? [] : [`the two news links went apart: ${where["news-1"]} / ${where["news-2"]}`]),
     ...(where.course && where.course === where["course-2"] ? [] : [`the two courses went apart: ${where.course} / ${where["course-2"]}`]),
   ],
@@ -89,6 +97,77 @@ const SCENARIOS: Scenario[] = [{
   ],
   links: [{ path: "vlog-new", title: "A weekend in Kyoto | travel vlog" }],
   check: ({ where }) => where["vlog-new"] === "Fun" ? [] : [`vlog-new went to ${where["vlog-new"] || "nowhere"}, not Fun as the user's moves say`],
+}, {
+  // Chinese categories, and links as they come from a phone: Bilibili known only by the title its share text carried
+  // (the site gives an honest reader nothing), Xiaohongshu notes whose page was read, an article, a repository.
+  id: "zh-existing",
+  categories: ["1:健身", "1:美食", "2:学习", "0:工具"],
+  links: [
+    { path: "bili-hiit", url: "https://b23.tv/eVaL001", shared: "20分钟全身燃脂 无跳跃 在家就能练", failed: "status" },
+    { path: "xhs-wings", url: "https://www.xiaohongshu.com/explore/e0a1000000000000000001", title: "空气炸锅鸡翅，十分钟搞定", description: "腌料比例都写在图里了" },
+    { path: "xhs-english", url: "https://www.xiaohongshu.com/explore/e0a1000000000000000002", title: "考研英语长难句｜每天拆一句", description: "第 37 天" },
+    { path: "md-cli", url: "https://github.com/example/md-preview", title: "example/md-preview", description: "在终端里预览 Markdown 的小工具" },
+    { path: "zhihu-squat", url: "https://zhuanlan.zhihu.com/p/100000001", title: "深蹲膝盖疼？可能是这三个动作做错了" },
+  ],
+  check: ({ where, made }) => [
+    ...Object.entries({ "bili-hiit": "健身", "xhs-wings": "美食", "xhs-english": "学习", "md-cli": "工具", "zhihu-squat": "健身" })
+      .flatMap(([path, to]) => where[path] === to ? [] : [`${path} went to ${where[path] || "nowhere"}, not ${to}`]),
+    ...(made.length ? [`made ${made.map((topic) => topic.name).join(", ")} with fitting categories there`] : []),
+  ],
+}, {
+  id: "zh-new-broad",
+  links: [
+    { path: "news-1", title: "央行宣布下调存款准备金率 0.5 个百分点", description: "释放长期资金约一万亿元" },
+    { path: "news-2", title: "台风将于明天傍晚在沿海登陆，多地停课" },
+    { path: "bili-la", url: "https://b23.tv/eVaL002", shared: "【中英字幕】线性代数的本质 全16集", failed: "status" },
+    { path: "bili-ml", url: "https://www.bilibili.com/video/BV1eva1Ml002", shared: "机器学习入门 全30讲（附课件）", failed: "status" },
+    { path: "xhs-shoe", url: "https://www.xiaohongshu.com/explore/e0a1000000000000000003", title: "这双跑鞋真的绝了，百元平替", description: "跑了 200 公里的真实感受" },
+  ],
+  check: ({ where, made }) => [
+    ...(made.length > 3 ? [`made ${made.length} new categories, at most 3`] : []),
+    ...made.filter((topic) => topic.parentId).map((topic) => `made a sub-category ${topic.name}`),
+    ...made.filter((topic) => !broad(topic.name)).map((topic) => `not broad: "${topic.name}"`),
+    ...made.filter((topic) => !CJK.test(topic.name)).map((topic) => `named "${topic.name}", not in Chinese as the links are`),
+    ...(where["news-1"] && where["news-1"] === where["news-2"] ? [] : [`the two news links went apart: ${where["news-1"]} / ${where["news-2"]}`]),
+    ...(where["bili-la"] && where["bili-la"] === where["bili-ml"] ? [] : [`the two courses went apart: ${where["bili-la"]} / ${where["bili-ml"]}`]),
+  ],
+}, {
+  // Links known by nothing but their address (no share text, the page unreadable) say nothing to file them by.
+  id: "zh-title-only",
+  categories: ["1:健身", "2:学习"],
+  links: [
+    { path: "bare-bili", url: "https://b23.tv/eVaL003", failed: "status" },
+    { path: "bare-xhs", url: "http://xhslink.com/a/eVaL004", failed: "login" },
+    { path: "bili-squat", url: "https://www.bilibili.com/video/BV1eva1Sq005", shared: "新手深蹲教学，膝盖不疼的做法", failed: "status" },
+  ],
+  check: ({ where, made }) => [
+    ...["bare-bili", "bare-xhs"].flatMap((path) => where[path] ? [`filed ${path}, known only by its address, under ${where[path]}`] : []),
+    ...(where["bili-squat"] === "健身" ? [] : [`bili-squat went to ${where["bili-squat"] || "nowhere"}, not 健身`]),
+    ...(made.length ? [`made ${made.map((topic) => topic.name).join(", ")}`] : []),
+  ],
+}, {
+  id: "zh-corrections",
+  categories: ["1:美食", "1:旅行"],
+  moved: [
+    { path: "xhs-chengdu", url: "https://www.xiaohongshu.com/explore/e0a1000000000000000004", title: "成都三天两晚吃什么｜本地人推荐", from: "美食", to: "旅行" },
+    { path: "xhs-chongqing", url: "https://www.xiaohongshu.com/explore/e0a1000000000000000005", title: "重庆 citywalk 路线，附小吃地图", from: "美食", to: "旅行" },
+  ],
+  links: [{ path: "xhs-xian", url: "https://www.xiaohongshu.com/explore/e0a1000000000000000006", title: "西安两日游，这些小吃一定要吃" }],
+  check: ({ where }) => where["xhs-xian"] === "旅行" ? [] : [`xhs-xian went to ${where["xhs-xian"] || "nowhere"}, not 旅行 as the user's moves say`],
+}, {
+  // English links among Chinese categories: a new category is named in the categories' language, not the links'.
+  id: "zh-mixed",
+  categories: ["2:学习", "0:工具", "1:健身"],
+  links: [
+    { path: "rust-book", title: "The Rust Programming Language", description: "An introductory book about Rust." },
+    { path: "fed", title: "Fed holds interest rates steady", description: "Markets react to the decision." },
+    { path: "oil", title: "Oil prices climb after supply cut" },
+  ],
+  check: ({ where, made }) => [
+    ...(where["rust-book"] === "学习" ? [] : [`rust-book went to ${where["rust-book"] || "nowhere"}, not 学习`]),
+    ...made.filter((topic) => !CJK.test(topic.name)).map((topic) => `named "${topic.name}", not in Chinese as the user's categories are`),
+    ...(where.fed && where.fed === where.oil ? [] : [`the two news links went apart: ${where.fed} / ${where.oil}`]),
+  ],
 }];
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -97,7 +176,7 @@ async function run(scenario: Scenario, options: { root: string; model?: string; 
   const dataDir = join(options.root, scenario.id);
   rmSync(dataDir, { recursive: true, force: true });
   mkdirSync(dataDir, { recursive: true });
-  const pages = new Map([...scenario.links, ...(scenario.filed ?? []), ...(scenario.moved ?? [])].map((page) => [`https://example.com/${page.path}`, page]));
+  const pages = new Map([...scenario.links, ...(scenario.filed ?? []), ...(scenario.moved ?? [])].map((page) => [pageUrl(page), page]));
   const links = createLinksModule({ fetcher: async (url) => ({ url, title: pages.get(url)?.title, description: pages.get(url)?.description }), icons: async () => null, covers: async () => null });
   const logs: string[] = [];
   const engine = createPiEngine({ cwd: join(dataDir, "engine"), config: dataDir, log: (line) => logs.push(String(line)) });
@@ -120,9 +199,10 @@ async function run(scenario: Scenario, options: { root: string; model?: string; 
     const byName = (name: string) => listTopics(world).find((one) => one.name === name)?.id ?? topic(name);
     for (const spec of scenario.categories ?? []) topic(spec);
     const keep = (page: Page, extra = {}, by: "user" | "zirma" = "user") => {
-      const made = saveClip(world, { url: `https://example.com/${page.path}`, ...(page.note ? { note: page.note } : {}), ...extra }, by);
+      const made = saveClip(world, { url: pageUrl(page), ...(page.note ? { note: page.note } : {}), ...(page.shared ? { sharedTitle: page.shared } : {}), ...extra }, by);
       if ("error" in made) throw new Error(made.error);
-      recordPage(world, made.clip.id, { title: page.title, description: page.description });
+      if (page.failed) recordPageFailure(world, made.clip.id, page.failed, false);
+      else recordPage(world, made.clip.id, { title: page.title, description: page.description });
       return made.clip.id;
     };
     for (const page of scenario.filed ?? []) keep(page, { topicId: byName(page.category) });
