@@ -11,7 +11,7 @@ import { test } from "node:test";
 import { updateSettings } from "@zirma/core";
 import { createLinksModule, listClips, saveClip } from "@zirma/module-links";
 import { createNotesModule } from "@zirma/module-notes";
-import { chrome, throwawayWorld } from "./browser.mjs";
+import { chrome, settled, throwawayWorld } from "./browser.mjs";
 
 const KEEP = "https://example.com/keep-this";
 const ROOMY = "https://example.com/a/rather/long/address/that/has/to/be/cut/short/in/a/narrow/card";
@@ -81,7 +81,7 @@ for (const locale of ["en", "zh"]) {
         return card;
       };
       const roomy = await onLine(ROOMY);
-      await page.evaluate(() => Promise.all(document.getAnimations().map((one) => one.finished)));
+      await settled(page);
       await shot("note");
       // On a narrow page the title needs the room: the row keeps only the ways to show the address.
       assert.deepEqual(await roomy.locator(".nt-forms button:visible").allInnerTexts(), phone ? [w.link, w.card] : [w.link, w.card, w.keep]);

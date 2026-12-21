@@ -5,7 +5,7 @@ import { test } from "node:test";
 import sharp from "sharp";
 import { updateSettings } from "@zirma/core";
 import { createLinksModule, saveClip } from "@zirma/module-links";
-import { chrome, throwawayWorld } from "./browser.mjs";
+import { chrome, settled, throwawayWorld } from "./browser.mjs";
 
 const url = "https://www.example.com/apply";
 // The picture a page publishes for sharing, as large as a saved cover is kept (fetch.ts shrinkCover): far wider than
@@ -42,7 +42,7 @@ for (const locale of ["en", "zh"]) {
       await img.waitFor();
       await page.waitForFunction(() => document.querySelector(".lk-popcard .lk-cover img")?.complete);
       // Measured once the card has finished coming in.
-      await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)));
+      await settled(page);
       assert.equal(await card.getAttribute("data-cover"), "wide");
 
       const [cover, shown, box, title, more] = await Promise.all([card.locator(".lk-cover"), img, card, card.locator(".lk-text"), card.locator(".lk-more")].map((part) => part.boundingBox()));
