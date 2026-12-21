@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { updateSettings } from "@zirma/core";
 import { createNotesModule } from "@zirma/module-notes";
-import { chrome, throwawayWorld } from "./browser.mjs";
+import { chrome, throwawayWorld, settled } from "./browser.mjs";
 
 const WORDS = {
   en: {
@@ -238,6 +238,7 @@ for (const locale of ["en", "zh"]) {
     const dock = phone.locator(".ask[data-dock]");
     await dock.locator(".ask-about > span").waitFor();
     assert.match(await dock.locator(".ask-about > span").innerText(), words.one);
+    await settled(phone.locator(".dock"));
     const row = await dock.locator(".ask-form").boundingBox();
     assert.ok(row.x >= 0 && row.x + row.width <= 390, "the bar fits the phone");
     assert.ok(apart(await dock.locator(".ask-about").boundingBox(), await dock.locator(".ask-form [role=combobox]").boundingBox()), "the label and the field on a phone");

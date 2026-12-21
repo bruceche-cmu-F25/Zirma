@@ -2,12 +2,12 @@
  * (UI_DIST=<folder> tests a build made elsewhere). Zirma's panel comes out from the side and goes back the same way
  * (docs/design/style.md §9): on a desktop its column grows while what is in it keeps its full width, so it slides in
  * from the window's edge, and while it goes back nothing in it can be used; a page without the panel simply has none,
- * nothing moves; on a phone the sheet slides in from the right; with reduced motion it is there or not. A first frame
+ * nothing moves; on a phone the sheet grows out of the dock's bubble and goes back into it; with reduced motion it is there or not. A first frame
  * that is slow to come (a busy machine) starts the movement late, and so does a start that Chrome puts off after the
  * movement has begun; either way it still runs to its end (workspace/usePanelMotion.ts). */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { chrome } from "./browser.mjs";
+import { chrome, settled } from "./browser.mjs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 async function serveBuild(page) {
@@ -177,25 +177,63 @@ for (const [what, slow] of slowStarts) test(`${what} still lets Zirma's panel co
   assert.deepEqual(errors, []);
 });
 
-test("on a phone Zirma's sheet slides in from the right and back", async (t) => {
+/** Every frame for `ms`: the shape the phone's sheet is cut to (its insets from the sheet's sides), the box of the edge
+ * under it, the middle of the head's figure, and whether the sheet and the dock can be used. */
+const shapes = (page, ms, press) => page.evaluate(async ({ ms, press }) => {
+  const rows = [];
+  const middle = (box) => [box.left + box.width / 2, box.top + box.height / 2];
+  document.querySelector(press).click();
+  for (const start = performance.now(); performance.now() - start < ms;) {
+    await new Promise(requestAnimationFrame);
+    const sheet = document.querySelector(".workspace > .zirma");
+    if (!sheet || !document.querySelector(".workspace").dataset.moving) continue;
+    const cut = (getComputedStyle(sheet).clipPath.match(/inset\(([^)]*?)(?: round|\))/)?.[1] ?? "").split(" ").map(parseFloat);
+    const [top, right = top, bottom = top, left = right] = cut;
+    const box = sheet.getBoundingClientRect(), edge = document.querySelector(".zirma-edge").getBoundingClientRect();
+    rows.push({ shape: [top, box.width - right, box.height - bottom, left], edge: [edge.top, edge.right, edge.bottom, edge.left],
+      figure: middle(sheet.querySelector(".talk-head > .figure-anchor").getBoundingClientRect()), inert: sheet.inert, dockInert: document.querySelector(".dock")?.inert ?? null });
+  }
+  return rows;
+}, { ms, press });
+
+for (const from of ["the ask bar", "Zirma's circle"]) test(`on a phone Zirma's sheet grows out of ${from} and goes back into it, Zirma with it`, async (t) => {
   const browser = await chrome(t);
   const { page, errors } = await open(browser, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: "no-preference" });
-  await page.locator(".dock-zirma").click();
-  await page.locator(".ask-form").waitFor();
-  const opening = await frames(page, 700, true);
-  await page.locator(".dock-zirma").click();
-  const shown = (await opening()).filter((row) => row.x !== null);
+  const bar = from === "the ask bar";
+  if (bar) { await page.locator(".dock-zirma").click(); await page.locator(".ask-form textarea").fill("half a line"); }
+  // A conversation page keeps the tabs, so there the sheet comes out of the circle.
+  else { await page.locator('.dock [data-page="core.chat"]').click(); await page.locator('main.page[data-page="core.chat"]').waitFor(); }
+  await settled(page.locator(".dock"));
+  const at = () => page.evaluate(() => {
+    const line = document.querySelector(".dock-line").getBoundingClientRect(), zirma = document.querySelector(".dock-zirma").getBoundingClientRect();
+    return { bubble: [line.top, line.right, line.bottom, line.left], figure: [zirma.left + zirma.width / 2, zirma.top + zirma.height / 2] };
+  });
+  const near = (a, b, by) => a.every((value, i) => Math.abs(value - b[i]) <= by);
+  const size = ({ shape: [top, right, bottom, left] }) => (right - left) * (bottom - top);
+  const home = await at();
+  const opening = await shapes(page, 700, ".dock-zirma");
   await still(page);
-  assert.ok(shown.length >= 3 && shown[0].x > 100, `the sheet starts at the side (x ${shown[0]?.x})`);
-  assert.ok(Math.abs(shown.at(-1).x) <= 0.5, "and ends in place");
-  assert.ok(steady(shown.map((row) => row.x), -1), "it moves one way only");
+  assert.ok(opening.length >= 3, `the movement is seen (${opening.length} frames)`);
+  assert.ok(steady(opening.map(size), 1), "it grows, one way only");
+  assert.ok(opening.every((row) => near(row.shape, row.edge, 1)), "its edge goes with it");
+  assert.ok(opening.every((row) => row.dockInert), "the dock under it can't be used");
+  // The first frame seen may be a little on its way: it is still far nearer the bubble than the whole screen.
+  assert.ok(size(opening[0]) < 390 * 844 * 0.5, `it starts at the bubble: ${JSON.stringify([home, opening[0]])}`);
+  assert.ok(near(opening.at(-1).shape, [0, 390, 844, 0], 3), `and ends over the whole screen: ${JSON.stringify(opening.at(-1))}`);
+  assert.ok(opening.every(({ figure: [x, y], shape: [top, right, bottom, left] }) => x > left && x < right && y > top && y < bottom), "Zirma is inside it all the way");
+  assert.equal(await page.locator(".dock").count(), 0);
 
-  const closing = await frames(page, 600, true);
-  await closeButton(page).click();
-  const leaving = (await closing()).filter((row) => row.closed && row.x !== null);
+  const closing = await shapes(page, 600, ".workspace > .zirma .talk-head-tools button:last-child");
   await gone(page);
-  assert.ok(leaving.length >= 3 && leaving.every((row) => row.inert), `the sheet is seen going back and can't be used (${leaving.length} frames)`);
-  assert.ok(steady(leaving.map((row) => row.x), 1), "it goes back one way only");
+  assert.ok(closing.length >= 3 && closing.every((row) => row.inert), `it is seen going back and can't be used (${closing.length} frames)`);
+  assert.ok(steady(closing.map(size), -1), "it goes back one way only");
+  assert.ok(near(closing.at(-1).shape, home.bubble, 12), `into the bubble it came from: ${JSON.stringify([home, closing.at(-1)])}`);
+  assert.ok(near(closing.at(-1).figure, home.figure, 12), "and Zirma to its place there");
+  if (bar) {
+    assert.equal(await page.locator(".ask-form textarea").inputValue(), "half a line");
+    assert.equal(await page.locator(".ask-form textarea").evaluate((one) => one === document.activeElement), false, "no keyboard comes up as it closes");
+  }
+  assert.deepEqual(await at(), home);
   assert.deepEqual(errors, []);
 });
 
