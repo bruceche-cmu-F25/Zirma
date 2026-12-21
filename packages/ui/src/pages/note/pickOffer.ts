@@ -7,13 +7,13 @@ import { t } from "../../i18n/index.ts";
 import type { PageLine } from "../../shell/about.ts";
 import type { PageOffer, PickPage } from "../../shell/pagePick.ts";
 import { scopeTitle } from "./Connect.tsx";
-import { orderBy, orderOf, usePageOrders } from "./order.ts";
+import { orderBy, orderOf, type PageOrders } from "./order.ts";
 
 /** How many pages the list suggests. */
 const SUGGEST = 5;
 const LINK = /\[\[([^\]|#\n]+)/g;
 
-export function usePickOffer({ line, pages, at, detail, begin }: {
+export function usePickOffer({ line, pages, at, detail, begin, orders }: {
   line: PageLine | undefined;
   /** The user's ways to start a page (the notes' snapshot, modules/notes starters.ts). */
   begin: readonly string[];
@@ -21,8 +21,9 @@ export function usePickOffer({ line, pages, at, detail, begin }: {
   pages: readonly NotePage[];
   at: string | null;
   detail: PageDetail | null;
+  /** This device's order for each level (order.ts): the pages are offered in the tree's order. */
+  orders: PageOrders;
 }): void {
-  const orders = usePageOrders();
   const text = detail?.id === at ? detail?.text ?? "" : "";
   const mentions = detail?.id === at ? detail?.mentions : undefined;
   // The page list is made again on every render of the notes page: the offer changes only when what it says does.

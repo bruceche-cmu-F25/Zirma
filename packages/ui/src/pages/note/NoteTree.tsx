@@ -10,7 +10,7 @@ import { Icon } from "../../shell/icons.tsx";
 import { Select } from "../../shell/Select.tsx";
 import { DRAG_PAGE, DRAG_SHEET } from "../../shell/pagePick.ts";
 import { pagesNamed, pathOf, type Where } from "./notesModel.ts";
-import { orderChoices, orderOf, pagesUnder, setPageOrder, usePageOrders, ZIRMA_TOP, type PageOrder } from "./order.ts";
+import { orderChoices, orderOf, pagesUnder, usePageOrders, useSetPageOrder, ZIRMA_TOP, type PageOrder } from "./order.ts";
 import { PageGlyph } from "./pageIcons.tsx";
 import { usePressAway } from "../../shell/useMenu.ts";
 
@@ -255,7 +255,8 @@ export function NotesSide({ pages, yours, kept, at, open, marked, fresh, deleted
  * under a page have theirs on that page (Notes' row of sub-pages, and its ··· menu). */
 function TopOrder({ pages, top }: { pages: readonly NotePage[]; top: string | null }): ReactNode {
   const order = orderOf(usePageOrders(), top);
+  const setOrder = useSetPageOrder();
   if (pages.filter((page) => page.parent === top).length < 2) return null;
-  return <Select label={t("notes.order.label")} value={order} options={orderChoices()} onChange={(value) => setPageOrder(top, value as PageOrder)}
+  return <Select label={t("notes.order.label")} value={order} options={orderChoices()} onChange={(value) => setOrder(top, value as PageOrder)}
     className="nt-order nt-top-order" icon={<Icon name="list" />} title={t("notes.order.label")} />;
 }

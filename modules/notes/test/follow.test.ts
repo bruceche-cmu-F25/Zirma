@@ -28,6 +28,7 @@ function keep(world: World, pages: readonly string[]) {
   pages.forEach((page, i) => {
     world.db.prepare("INSERT INTO note_history (id, page, at, actor, kind) VALUES (?, ?, ?, 'user', 'edit')").run(`h${i}`, page, AT);
     world.db.prepare("INSERT INTO note_order (id, rank) VALUES (?, ?)").run(page, i);
+    world.db.prepare("INSERT INTO note_orders (device, level, sort) VALUES (?, ?, 'name')").run(`d${i}`, page);
     world.db.prepare("INSERT INTO note_tidy (id, page, fp, named, state, at) VALUES (?, ?, 'fp', 0, 'held', ?)").run(`t${i}`, page, AT);
     world.db.prepare("INSERT INTO note_rejects (page, words, at) VALUES (?, 'words', ?)").run(page, AT);
     world.db.prepare("INSERT INTO note_suggestions (id, page, kind, under, reason, sources, key, at) VALUES (?, ?, 'move', ?, 'why', ?, ?, ?)")
@@ -49,6 +50,7 @@ function where(world: World, i: number) {
   return {
     history: one("SELECT page FROM note_history WHERE id = ?", `h${i}`)!.page,
     order: (one("SELECT id FROM note_order WHERE rank = ?", i)?.id ?? null),
+    levels: one("SELECT level FROM note_orders WHERE device = ?", `d${i}`)!.level,
     tidy: one("SELECT page FROM note_tidy WHERE id = ?", `t${i}`)!.page,
     reject: one("SELECT page FROM note_rejects WHERE rowid = ?", i + 1)!.page,
     suggestion: [suggestion.page, suggestion.under, (JSON.parse(suggestion.sources as string) as Array<{ page: string | null }>).map((source) => source.page)],
@@ -59,7 +61,7 @@ function where(world: World, i: number) {
 
 /** Every row about `page` at `page`; `below`: where the pages under it are (they stay when only the page moved). */
 const everywhere = (page: string, order: string | null = page, below = page) => ({
-  history: page, order, tidy: page, reject: page,
+  history: page, order, levels: page, tidy: page, reject: page,
   suggestion: [page, page, [page, null]],
   batch: [page, page, `${below}/a`],
   connect: [page, `${below}/saved`, [page, OTHER]],
