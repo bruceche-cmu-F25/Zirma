@@ -1,9 +1,7 @@
 /** Addresses: tidying one, finding one in a line of text, and telling what kind of thing it points at.
  * Pure (no Node), so a device can use the same rules to say what a pasted address will become. */
+import { webAddress } from "@zirma/protocol";
 import type { LinkType } from "./types.ts";
-
-/** Query parameters that only say where a link was shared from. Anything else is kept: some sites need theirs. */
-const TRACKING = /^(utm_[a-z_]+|fbclid|gclid|dclid|msclkid|igshid|mc_cid|mc_eid|spm|spm_id_from|vd_source|share_source|share_medium|share_plat|share_session_id|share_tag|share_from|from_source|feature|si|ref_src|ref_url|app_platform|app_version|apptime|author_share|share_from_user_hidden|share_id|shareredid|xhsshare|xsec_source)$/i;
 
 export class LinkUrlError extends Error {
   override name = "LinkUrlError";
@@ -66,29 +64,18 @@ export function parseShareText(url: string, rest: string): { title?: string; not
   return { title, ...(note ? { note } : {}) };
 }
 
-/** An address as it is kept: http or https only, host in lower case, no fragment, no share-tracking parameters, and
- * one form per YouTube video. Two ways of writing one page are then one link. Throws LinkUrlError. */
+/** An address as it is kept: its one form (protocol `webAddress`, the form the notes count its uses by), after saying
+ * why one cannot be kept. A host typed by hand ("github.com/owner/repo") is taken for https. Throws LinkUrlError. */
 export function normalizeUrl(input: string): string {
   const text = input.trim();
+  const full = /^[a-z][a-z0-9+.-]*:/i.test(text) ? text : `https://${text}`;
   let url: URL;
-  try { url = new URL(/^[a-z][a-z0-9+.-]*:/i.test(text) ? text : `https://${text}`); } catch { throw new LinkUrlError("That is not a web address"); }
+  try { url = new URL(full); } catch { throw new LinkUrlError("That is not a web address"); }
   if (url.protocol !== "http:" && url.protocol !== "https:") throw new LinkUrlError("Only http and https addresses can be saved");
   if (!url.hostname.includes(".") || url.username || url.password) throw new LinkUrlError("That is not a public web address");
-  if (text.length > 2000) throw new LinkUrlError("That address is too long");
-  url.hostname = url.hostname.toLowerCase();
-  url.hash = "";
-  for (const key of [...url.searchParams.keys()]) if (TRACKING.test(key)) url.searchParams.delete(key);
-  const host = url.hostname.replace(/^(www|m)\./, "");
-  // One form per YouTube video, keeping where to start.
-  const video = host === "youtu.be" ? url.pathname.slice(1).split("/")[0]
-    : host === "youtube.com" || host === "music.youtube.com" ? (url.pathname === "/watch" ? url.searchParams.get("v") : /^\/(shorts|live|embed)\/([\w-]{11})/.exec(url.pathname)?.[2]) : null;
-  if (video && /^[\w-]{11}$/.test(video)) {
-    const at = url.searchParams.get("t");
-    return `https://www.youtube.com/watch?v=${video}${at ? `&t=${encodeURIComponent(at)}` : ""}`;
-  }
-  let href = url.href;
-  if (url.pathname === "/" && !url.search) href = href.replace(/\/$/, "");
-  return href;
+  const kept = webAddress(full);
+  if (!kept) throw new LinkUrlError("That address is too long");
+  return kept;
 }
 
 interface Rule { platform: string; type: LinkType; host: RegExp; path?: RegExp }

@@ -7,7 +7,7 @@
  * took is not kept again, and a page changed outside Zirma is left alone until the user says what to do. */
 import { ASSISTANT_ACTOR, type AssistantActor, newId, plainSaid, proposeChange, recordDomainEvent, userLocale, userSaid, withdrawProposals, type SaidHere, type World } from "@zirma/module-kit";
 import { setProperty } from "./markdown/index.ts";
-import { applyEdit, indexLibrary, indexOne, movePage, recordEdit, recordStep, trashPage } from "./domain.ts";
+import { applyEdit, indexLibrary, indexOne, movePage, pageIn, recordEdit, recordStep, trashPage, type NamedPage } from "./domain.ts";
 import { composeKept, localDay, readKept, sameKept, splitSources, type KeptSource, type Locale } from "./kept-format.ts";
 import {
   addReject, addSkip, dropKept, isRejected, isSkipped, keptRow, keyOf, noteKept, plainWords, rejectsOf, alike,
@@ -35,24 +35,8 @@ export function aboutOf(library: Library, locale: Locale): string {
 
 /* ── The user's pages, by the names a link or the model gives them ── */
 
-interface Named { id: string; title: string }
-
-function userPages(world: World): Named[] {
+function userPages(world: World): NamedPage[] {
   return world.db.prepare("SELECT id, title FROM note_pages WHERE zirma = 0 AND file = 1").all().map((row) => ({ id: row.id as string, title: row.title as string }));
-}
-
-/** One of the user's pages by a name: its path, or a name only one of their pages has. Null when there is none, or
- * when the name is not enough to tell which. */
-export function findUserPage(pages: readonly Named[], name: string): string | null {
-  const said = name.trim().replace(/^\[\[|\]\]$/g, "").split("|")[0].split(/[#^]/)[0].replace(/\.md$/i, "").replace(/^\/+/, "").trim();
-  if (!said) return null;
-  const lower = said.toLowerCase();
-  const exact = pages.find((page) => page.id.toLowerCase() === lower);
-  if (exact) return exact.id;
-  const named = pages.filter((page) => page.title.toLowerCase() === lower);
-  if (named.length === 1) return named[0].id;
-  const ending = pages.filter((page) => page.id.toLowerCase().endsWith(`/${lower}`));
-  return ending.length === 1 ? ending[0].id : null;
 }
 
 /** How a link names a page: its name when no other page in the library has it, else its path. */
@@ -164,7 +148,7 @@ function writePage(world: World, library: Library, input: KeepInput, locale: Loc
     for (const line of section.lines) {
       const split = splitSources(oneLine(line.text));
       const names = [...line.sources, ...split.sources.filter((source) => source.target).map((source) => source.target!)];
-      const ids = [...new Set(names.map((name) => findUserPage(pages, name)).filter((found): found is string => !!found))];
+      const ids = [...new Set(names.map((name) => pageIn(world, name, pages)).filter((found): found is string => !!found))];
       if (!split.text) continue;
       if (!ids.length) { unsourced++; continue; }
       if (isRejected(rejects, split.text, sourceKeys(world, ids))) { removed++; continue; }
@@ -232,7 +216,7 @@ export function pruneSources(world: World, library: Library, locale: Locale): st
       lines: section.lines.flatMap((line) => {
         const sources = line.sources.filter((source) => {
           if (!source.target) return true;
-          if (findUserPage(pages, source.target)) return true;
+          if (pageIn(world, source.target, pages)) return true;
           gone.add(source.label);
           return false;
         });
@@ -342,7 +326,7 @@ export function keptDetail(world: World, id: string, text: string, fp: string | 
   const pages = userPages(world);
   const sources: KeptDetail["sources"] = [];
   const number = (source: KeptSource) => {
-    const found = source.target ? findUserPage(pages, source.target) : null;
+    const found = source.target ? pageIn(world, source.target, pages) : null;
     const key = found ?? source.label;
     let at = sources.findIndex((one) => (one.page ?? one.label) === key);
     if (at === -1) { sources.push({ page: found, label: found ? titleOf(found) : source.label }); at = sources.length - 1; }
@@ -446,7 +430,7 @@ function insertSuggestion(world: World, input: Omit<Suggestion, "id" | "at"> & {
  * the model reads back. */
 export function suggestEdit(world: World, library: Library, input: { page: string; find: string; replace: string; reason: string; sources: readonly string[] }): string {
   const pages = userPages(world);
-  const id = findUserPage(pages, input.page);
+  const id = pageIn(world, input.page, pages);
   if (!id) return zirmaPage(input.page) ? "Suggestions are for the user's pages; rewrite your own with note_keep." : `The user has no page “${input.page}”.`;
   const read = library.read(id);
   if (!read) return `The user has no page “${input.page}”.`;
@@ -456,7 +440,7 @@ export function suggestEdit(world: World, library: Library, input: { page: strin
   if (input.find === input.replace) return "That changes nothing.";
   const reason = oneLine(input.reason);
   if (!reason) return "Say in one line why, for the user.";
-  const sources = [...new Set(input.sources.map((name) => findUserPage(pages, name)).filter((found): found is string => !!found))];
+  const sources = [...new Set(input.sources.map((name) => pageIn(world, name, pages)).filter((found): found is string => !!found))];
   const key = keyOf("edit", id, plainWords(input.find), plainWords(input.replace));
   const zh = userLocale(world) === "zh";
   const per = sources.length ? (zh ? `（依据${sources.map((one) => `《${titleOf(one)}》`).join("、")}）` : ` (per ${sources.map((one) => `“${titleOf(one)}”`).join(", ")})`) : "";
@@ -486,9 +470,9 @@ function proposed(world: World, key: string, proposal: { title: string; summary:
 /** Moving one of the user's pages under another (or to the top), suggested. */
 export function suggestMove(world: World, input: { page: string; under: string; reason: string }): string {
   const pages = userPages(world);
-  const id = findUserPage(pages, input.page);
+  const id = pageIn(world, input.page, pages);
   if (!id) return `The user has no page “${input.page}”.`;
-  const under = input.under.trim() ? findUserPage(pages, input.under) : "";
+  const under = input.under.trim() ? pageIn(world, input.under, pages) : "";
   if (under === null) return `The user has no page “${input.under}”.`;
   const parent = id.includes("/") ? id.slice(0, id.lastIndexOf("/")) : "";
   if (under === parent) return "The page is already there.";

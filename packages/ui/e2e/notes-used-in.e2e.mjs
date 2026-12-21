@@ -60,7 +60,7 @@ for (const locale of ["en", "zh"]) {
 
     // Two pages use the link, written two ways; one of them holds the conversation too. A third uses neither.
     writeFileSync(join(root, `${w.kafka}.md`), `Logs.\n\n${URL_}\n\n[Log order](zirma://chat/${chat})\n`);
-    writeFileSync(join(root, `${w.systems}.md`), `Read [this](${URL_}/) first.\n`);
+    writeFileSync(join(root, `${w.systems}.md`), "Read [this](https://WWW.example.com/log?utm_source=feed#intro) first.\n");
     writeFileSync(join(root, `${w.trips}.md`), "Packing list.\n");
     await notes.sync.run(home.world, {}, new AbortController().signal);
 
