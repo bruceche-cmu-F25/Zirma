@@ -260,8 +260,11 @@ export async function releaseNewBranch(project: string, branch: string, createdF
 
 /** How many files in a folder are not committed (changed, new or deleted). */
 export async function uncommitted(root: string): Promise<number> {
-  const status = await git(root, ["status", "--porcelain"]);
-  return status.ok ? status.out.split("\n").filter(Boolean).length : 0;
+  // Git will happily remove ignored files with a "clean" worktree. Count them too, including
+  // those in ignored directories. A failed or incomplete scan must never authorize removal.
+  const status = await tool("git", root, ["status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all", "--ignored", "--ignore-submodules=none"], 10_000);
+  if (!status.ok || status.err) throw new WorkspaceError("failed", "Could not inspect all files in the worktree");
+  return status.out.split("\0").filter(Boolean).length;
 }
 
 /** Removes a session's worktree. Its branch stays (its commits are the user's). `force`: also when it has
