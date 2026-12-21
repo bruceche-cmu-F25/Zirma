@@ -85,7 +85,7 @@ export {
 export { defaultSecretStore, fileStore, keychainStore, type SecretStore } from "./secrets.ts";
 export { readJsonFile } from "./json-file.ts";
 export { adoptLegacyEnv, carryingOver, LEGACY_NAMES, legacyKeychainServices } from "./legacy.ts";
-export { currentStage, stageDataDir, dataDirFor, portFor, keychainServiceFor, agentLabelFor, checkStage, type Stage } from "./stage.ts";
+export { currentStage, dataDirNamed, stageDataDir, dataDirFor, portFor, keychainServiceFor, agentLabelFor, checkStage, type Stage } from "./stage.ts";
 export { tidyWorld, OUTPUT_DAYS, COMMAND_DAYS, type Upkeep } from "./upkeep.ts";
 export {
   enqueueOutbound, claimOutbound, finishOutbound, retryOutbound, interruptOutbound, getOutbound, listOutbound, OUTBOUND_STATES, OUTBOUND_MAX_ATTEMPTS,

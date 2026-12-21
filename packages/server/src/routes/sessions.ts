@@ -144,7 +144,7 @@ export const SESSION_ROUTES = [
     handle({ home, params, body }) {
       const found = sessionOf(home, params.id);
       const root = sessionRoot(home.world, found);
-      if (!root) throw new HttpError(400, "command is required");
+      if (!root) throw folderGone();
       requireOpenSession(home.world.db, found.id);
       return json(201, home.processes.start(found.id, { command: body.command, cwd: root, name: typeof body.name === "string" ? body.name : undefined, by: "user" }));
     },

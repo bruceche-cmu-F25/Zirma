@@ -86,6 +86,8 @@ test("an MCP tool runs freely only when a server marks it read-only and not dest
   assert.equal(verdict({ kind: "tool", tool: "lookup", hints: { readOnly: true } }, s), "ask", "a tool from no server the user connected is not believed");
   assert.equal(verdict({ kind: "tool", tool: "save", server: "notes" }, s), "ask");
   assert.equal(verdict({ kind: "resource", how: "read", server: "notes", uri: "note://today" }, situation(null, { unattended: true })), "free");
+  assert.equal(verdict({ kind: "resource", how: "read", uri: "note://today" }, situation(null)), "ask", "reading a resource from no server the user connected asks");
+  assert.equal(verdict({ kind: "resource", how: "list" }, situation(null)), "free", "listing spans only the servers the adapter connected");
   assert.equal(readOnlyByHints({ readOnly: true }), true);
   assert.equal(readOnlyByHints({ readOnly: true, destructive: true }), false);
   assert.equal(readOnlyByHints(undefined), false);
@@ -127,6 +129,8 @@ test("sensitive places always ask, whatever else is allowed, and offer no folder
   assert.deepEqual(decideCall(look(join(scratch, ".env")), loose), { verdict: "ask", allowSession: false }, "an environment file in a temporary folder");
   assert.deepEqual(decideCall(look(join(base, "docs", "server.pem")), loose), { verdict: "ask", allowSession: false });
   assert.deepEqual(decideCall(look(join(home, "Library", "Application Support", "Zirma", "world.sqlite")), loose), { verdict: "ask", allowSession: false }, "Zirma's own data");
+  const linuxData = join(base, "xdg", "zirma");
+  assert.deepEqual(decideCall(look(join(linuxData, "world.sqlite")), situation(null, { folders: [linuxData], protectedDirs: [linuxData] })), { verdict: "ask", allowSession: false }, "protectedDirs always ask");
   assert.equal(verdict(look(join(home, ".sshx", "notes.txt")), situation(null, { folders: [join(home, ".sshx")] })), "free", "a folder that only starts like one");
   assert.equal(verdict(look(join(base, "secrets", ".env")), situation(null, { files: [join(base, "secrets", ".env")] })), "free", "a file the user sent");
   assert.equal(verdict(look(join(root, ".env")), situation("ask")), "free", "the session's own project");
@@ -146,7 +150,7 @@ test("「以后都允许」: a connector's tool offers its name as the grant, an
 });
 
 /** A run's gate with stand-ins: what it asked, recorded and kept. `answers` are given in turn, or held open. */
-function harness(mode: SessionMode | null = "ask", options: { answers?: string[]; unattended?: boolean } = {}) {
+function harness(mode: SessionMode | null = "ask", options: { answers?: string[]; unattended?: boolean; onError?: (error: unknown) => void } = {}) {
   const asked: GateRequest[] = [];
   const steps: GateStep[] = [];
   const changed: Array<{ path: string; added: number; removed: number; created: boolean }> = [];
@@ -172,6 +176,7 @@ function harness(mode: SessionMode | null = "ask", options: { answers?: string[]
     receipt: (call) => receipts.push(call.tool),
     words: englishGateWords, locale: "en", assistant: "Zirma",
     now: () => 1000,
+    ...(options.onError ? { onError: options.onError } : {}),
   };
   return { gate: createExternalGate(deps), asked, steps, changed, receipts, waiting, state };
 }
@@ -274,11 +279,14 @@ test("a run that stops: nothing runs and nothing is recorded, whether it stopped
   assert.equal(verdict.go === false && verdict.tell, GATE_TELL.ended);
   assert.deepEqual(cancelled.steps, [], "no step: the user saw a question, not a call");
   // An answer that fails without the run stopping is a no.
-  const failing = harness("ask");
+  const reported: unknown[] = [];
+  const failing = harness("ask", { onError: (error) => reported.push(error) });
+  const boom = new Error("world closed");
   const failed = failing.gate.before({ kind: "command", command: "ls -la" });
   await settle();
-  failing.waiting[0].reject(new Error("world closed"));
+  failing.waiting[0].reject(boom);
   assert.deepEqual(await failed, { step: failing.steps[0].id, go: false, tell: GATE_TELL.denied });
+  assert.deepEqual(reported, [boom], "unexpected gate errors are reported while still failing closed");
 });
 
 test("after: only the first report for a step counts, one for an unknown step is ignored, and a step never reported is interrupted", async () => {
