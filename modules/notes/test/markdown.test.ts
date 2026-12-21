@@ -630,6 +630,27 @@ test("the read-back compares marks, colours and links too: words that would come
   assert.deepEqual(compose(page, blocks), { ok: true, text: "字**~~“x~~**吗\n\n第二段改了\n" });
 });
 
+test("bold and italic beside CJK punctuation read as meant, as in a reply; left alone they stay as written (notes-seams.md §9 item 3)", () => {
+  const read = (text: string) => (readBlocks(text)[0] as { content: Inline[] }).content;
+  // The three rows of notes-seams.md §1.3, written by another app or by Zirma.
+  assert.deepEqual(read("这是**“重点”**吗"), [plain("这是"), marked("“重点”", "strong"), plain("吗")]);
+  assert.deepEqual(read("他说**（注意）**然后"), [plain("他说"), marked("（注意）", "strong"), plain("然后")]);
+  assert.deepEqual(read("数据**很重要**，所以"), [plain("数据"), marked("很重要", "strong"), plain("，所以")]);
+  assert.deepEqual(read("**今天：**内容"), [marked("今天：", "strong"), plain("内容")]);
+  assert.deepEqual(read("这是*“重点”*吗"), [plain("这是"), marked("“重点”", "em"), plain("吗")]);
+  // Strikethrough keeps the strict rule: its tildes stay words, nothing is lost.
+  assert.deepEqual(read("这是~~“重点”~~吗"), [plain("这是~~“重点”~~吗")]);
+  // A block left alone keeps how it was written while the one beside it is saved.
+  const text = "这是**“重点”**吗\n\n第二段\n";
+  const other = asEditor(text);
+  other[1] = { ...other[1], content: [plain("第二段改了")] } as EditBlock;
+  assert.deepEqual(compose(parsePage(text), other), { ok: true, text: "这是**“重点”**吗\n\n第二段改了\n" });
+  // Changed, it is written the way every reader gets right: the mark inside the quotes.
+  const own = asEditor(text);
+  own[0] = { ...own[0], content: [plain("这是"), marked("“重点”", "strong"), plain("呢")] } as EditBlock;
+  assert.deepEqual(compose(parsePage(text), own), { ok: true, text: "这是“**重点**”呢\n\n第二段\n" });
+});
+
 test("random paragraphs with marks, colours, links and code read back with every mark that can be written; only punctuation, code and white space lose one", () => {
   const next = random(20261219);
   const pick = <T>(items: readonly T[]): T => items[Math.floor(next() * items.length)];

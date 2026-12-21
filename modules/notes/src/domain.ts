@@ -6,7 +6,7 @@ import { statSync } from "node:fs";
 import { isAbsolute, resolve } from "node:path";
 import { setImmediate as yieldToRequests } from "node:timers/promises";
 import { ASSISTANT_ACTOR, type AssistantActor, localDate, newId, recordDomainEvent, type Migration, type World } from "@zirma/module-kit";
-import { findTask, isImageName, linkPage, pageRef, parsePage, readableBlock, setProperty, taskRef, type ParsedPage } from "./markdown/index.ts";
+import { findTask, isImageName, linkPage, pageRef, parsePage, readableBlock, setProperty, taskBox, taskRef, type ParsedPage } from "./markdown/index.ts";
 import { bornOf, fingerprint, idOf, inZirma, Library, LibraryError, parentOf, safeName, ZIRMA_DIR, type PageFile } from "./library.ts";
 import type { DeletedPage, HistoryEntry, Material, NotePage, PageDetail, SearchHit } from "./types.ts";
 import { pageWrites } from "./writes.ts";
@@ -1149,7 +1149,7 @@ export function setTaskChecked(world: World, library: Library, libraryId: string
   const box = /\[[ xX]\]/.exec(source.marker ?? "");
   if (!box) return false;
   const at = source.start + box.index;
-  const body = parsed.body.slice(0, at) + (checked ? "[x]" : "[ ]") + parsed.body.slice(at + 3);
+  const body = parsed.body.slice(0, at) + taskBox(checked) + parsed.body.slice(at + 3);
   const text = (parsed.bom ? "\uFEFF" : "") + body;
   // Written with its record, or not at all (writes.ts): another app's write in the same moment stays.
   return world.tx(() => {
