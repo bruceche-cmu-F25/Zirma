@@ -23,7 +23,7 @@ import { SentFiles, AskedAbout, SentLinks } from "./attach.tsx";
 import type { SentTurn } from "./sentTurn.ts";
 import { useProblem } from "../shell/Problem.tsx";
 import { useNow } from "../shell/useNow.ts";
-import { BUSY, compact, dollars, num, phase, spent, spentLines, steps, took, type Step } from "./turnFacts.ts";
+import { BUSY, compact, dollars, num, phase, shownViews, spent, spentLines, steps, took, type Step } from "./turnFacts.ts";
 import { PERMISSION_ANSWER, Request } from "./Request.tsx";
 import { useAction } from "../shell/useAction.ts";
 
@@ -54,12 +54,14 @@ const STEP_MARK: Record<string, string> = { started: "…", done: "✓", failed:
 /** The last turn's versions (docs/design/chat-regenerate.md): whether it can be regenerated or edited now, and its
  * versions oldest first when there is more than one, with whether switching is open (nothing is running). */
 export interface TurnVersions { again: boolean; group: Run[]; canSwitch: boolean }
+/** Opens a page a run put a link to, and names it in the current language. */
+export interface TurnLinks { open(module: string, view: string): void; title(key: string): string | undefined }
 
 /** One turn. It follows its own reply as it is written (live.ts), so a word arriving redraws this turn and no other;
  * `onGrow` says the reply got longer, for the list to keep its end in view. */
 
 /** `pause`: the time over the turn, when the talk paused before it (notes-agent.md §3.1b). */
-export const Turn = memo(function Turn({ run, receipts, activity, files, highlighted, askedOn, startedBy, latest, unread, held, versions, pause, onGrow }: { run: Run; unread: boolean; receipts: CoreEvent[]; activity: CoreEvent[]; files?: FileInfo[]; highlighted: boolean; askedOn?: string; startedBy?: string; latest: boolean; held: boolean; versions?: TurnVersions; pause?: string; onGrow(): void }) {
+export const Turn = memo(function Turn({ run, receipts, activity, files, highlighted, askedOn, startedBy, latest, unread, held, versions, pause, links, onGrow }: { run: Run; unread: boolean; receipts: CoreEvent[]; activity: CoreEvent[]; files?: FileInfo[]; highlighted: boolean; askedOn?: string; startedBy?: string; latest: boolean; held: boolean; versions?: TurnVersions; pause?: string; links?: TurnLinks; onGrow(): void }) {
   const api = useClient();
   // The stream ends a moment before the finished reply loads. The words stay up for that moment, so the reply does
   // not empty and fill again.
@@ -73,6 +75,7 @@ export const Turn = memo(function Turn({ run, receipts, activity, files, highlig
   const [editing, setEditing] = useState<string | null>(null);
   const outcome = run.outcome;
   const runSteps = steps(activity);
+  const pages = links ? shownViews(activity) : [];
   const answers = activity.filter((event) => event.kind === "run.answered");
   const added = activity.filter((event) => event.kind === "run.steered");
   // Words added while it worked belong to that version: regenerating offers them in the edit box instead of
@@ -134,6 +137,15 @@ export const Turn = memo(function Turn({ run, receipts, activity, files, highlig
             )}
             {live && !outcome && <Markdown className="reply-text live" text={live} />}
             {outcome?.reply && <ConversationReply text={outcome.reply} conversationId={run.conversationId} runId={run.id} unread={unread} />}
+            {links && pages.length > 0 && (
+              <p className="turn-pages">
+                {pages.map((page) => (
+                  <button type="button" className="link" key={page.key} onClick={() => links.open(page.module, page.view)}>
+                    {t("conv.openPage", { page: links.title(page.key) ?? page.key })}
+                  </button>
+                ))}
+              </p>
+            )}
             <RunFailure run={run} />
             {run.state === "cancelled" && <p className="quiet">{t("run.cancelled")}</p>}
             {run.state === "interrupted" && <p className="problem">{t("run.interrupted")}</p>}

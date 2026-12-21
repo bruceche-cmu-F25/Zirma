@@ -5,6 +5,7 @@
 import { createHash } from "node:crypto";
 import { recordDomainEvent } from "./events.ts";
 import { iso, newId } from "./ids.ts";
+import { dropAllowancesBy } from "./grants.ts";
 import { dropGrantsBy } from "./shell.ts";
 import type { World } from "./world.ts";
 import { DEVICE_KINDS, DEVICE_SCOPES, type DeviceKind, type DeviceScope } from "@zirma/protocol";
@@ -82,8 +83,9 @@ export function revokeDevice(world: World, id: string, now: number = Date.now())
     if (!row.revoked_at) {
       db.prepare("UPDATE core_devices SET revoked_at = ? WHERE id = ?").run(iso(now), id);
       recordDomainEvent(world, { kind: "device.revoked", subject: `device:${id}`, payload: { name: row.name as string }, actor: "user", now });
-      // What it allowed for a session ends with it.
+      // What it allowed ends with it: commands for a session, folders for a conversation, connectors' tools.
       dropGrantsBy(world, id, now);
+      dropAllowancesBy(world, id, now);
     }
     return toDevice(row);
   });

@@ -108,14 +108,17 @@ export interface RunRequest {
   kind: "input" | "permission";
   question: string;
   /** For permissions, `allow` and `deny` apply once. `allow_session` selects the session's `edits` mode.
-   * A command offering `always` can save the narrower command grant below. */
+   * `always` keeps the grant below, by `detailKind`. */
   options: string[];
   /** For `permission`: exactly what would happen, such as a file's diff. */
   detail?: string;
-  /** What `detail` is, when it is not a diff: `command`, a shell command, shown whole; `site`, a web address, and
-   * "always" allows its site. */
-  detailKind?: "command" | "site";
-  /** For a command: what answering `always` allows for the rest of the session (that command, also with more arguments). */
+  /** What the question is about, when it is not a diff: `command`, a shell command, shown whole in `detail`; `site`, a
+   * web address in `detail`, and "always" allows its site; `folder`, a file or folder to read (its path is in the
+   * question), and "always" lets this conversation read the folder in `grant`; `tool`, a connector's tool, and
+   * "always" allows `grant` (`server/tool`) for good, until taken back in Settings → Connectors. */
+  detailKind?: "command" | "site" | "folder" | "tool";
+  /** What answering `always` allows: a command for the rest of the session (also with more arguments), a folder for
+   * this conversation, a connector's tool as `server/tool`, a site. */
   grant?: string;
   createdAt: string;
 }
@@ -1036,6 +1039,8 @@ export interface McpConnector {
   /** Its tools, and how many of them its server marks read-only (those run without asking). */
   tools?: number;
   readOnly?: number;
+  /** The tools the user answered 「以后都允许」 for: they run without asking until taken back here. */
+  allowed?: string[];
 }
 export interface McpCatalogItem {
   id: string;

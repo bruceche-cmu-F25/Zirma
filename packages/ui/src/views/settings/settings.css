@@ -128,6 +128,11 @@ html[data-web-covered] dialog[open] { display: none !important; }
 /* A connector's row has a state, up to three buttons and a switch at its end: in a narrow column they go under its
    name instead of squeezing it. */
 .mcp-row .set-note { overflow-wrap: anywhere; }
+/* The tools the user always allows, under the connector's line, each to take back (engine-seam.md §3.1.2). */
+.set-rows-item:has(> .mcp-allowed) > .set-row { border-bottom: 0; padding-bottom: 6px; }
+.mcp-allowed { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 0 2px 12px 46px; border-bottom: 1px solid var(--line-soft); }
+.mcp-allowed-label { flex: none; color: var(--muted); font-size: .75rem; }
+.mcp-allowed .web-sites { margin: 0; min-width: 0; }
 /* Adding: a registry server that needs a token or a value says which, and asks for them under its line. */
 .mcp-result { list-style: none; }
 .mcp-needs { flex: none; max-width: 32%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: .75rem; }

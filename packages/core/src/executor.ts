@@ -7,12 +7,15 @@
  * first, once, for exactly that call.
  */
 import { existsSync } from "node:fs";
+import { homedir } from "node:os";
+import { isAbsolute } from "node:path";
 import { withCoreContext } from "./context.ts";
 import { getConversation } from "./conversations.ts";
 import { findProject, listProjects } from "./projects.ts";
 import { sessionPermissions } from "./shell.ts";
-import { createExternalGate, englishGateWords, realPath, type ExternalGate, type GateWords, type Situation } from "./gate.ts";
+import { createExternalGate, englishGateWords, insideOf, realPath, type ExternalGate, type GateWords, type Situation } from "./gate.ts";
 import { appendEvent, onEvents, recordDomainEvent, RunLeaseLostError } from "./events.ts";
+import { filesChangedIn, listFolderGrants, listToolGrants, toolKey } from "./grants.ts";
 import { listRunFiles } from "./files.ts";
 import { newId } from "./ids.ts";
 import { assistantNameOf, getSettings, userLocale } from "./settings.ts";
@@ -32,7 +35,7 @@ import {
 /** What a tool may ask of the run it is part of. */
 export interface RunToolContext {
   /** Stops the run until the user answers; resolves with the answer. */
-  ask(request: { kind?: RunRequest["kind"]; question: string; options?: string[]; detail?: string; detailKind?: "command" | "site"; grant?: string; always?: boolean }): Promise<string>;
+  ask(request: { kind?: RunRequest["kind"]; question: string; options?: string[]; detail?: string; detailKind?: RunRequest["detailKind"]; grant?: string; always?: boolean }): Promise<string>;
   /** Records a moment in the run that is not a change to the world (e.g. `view`). */
   note(kind: string, payload: Record<string, unknown>): void;
   /** Checks a background command using the same live session policy as the engine's shell. */
@@ -206,6 +209,9 @@ export interface ExecuteOptions {
   onFinished?: (run: Run) => void;
   /** Folders any run may read without asking (Zirma's skills). The composition root knows where they are. */
   readable?: readonly string[];
+  /** The system's temporary folders, read without asking (engine-seam.md §3.1.2); none when left out. Never the
+   * root or the home folder. */
+  scratch?: readonly string[];
   /** What the user is asked before one of the engine's own tools goes on, in their language. English without it. */
   gateWords?: GateWords;
 }
@@ -300,11 +306,19 @@ async function drive(world: World, run: Run, engine: EnginePort, options: Execut
   const files = options.attach ? listRunFiles(world, [run.id])[run.id] ?? [] : [];
   const attachments = files.length ? options.attach!(files) : [];
   const sent = attachments.flatMap((file) => (file.path ? [realPath(file.path)] : []));
+  // What may be read back without asking (engine-seam.md §3.1.2): the temporary folders, and the files this
+  // conversation changed outside its project (more join as this run changes them).
+  const home = realPath(homedir());
+  const scratch = [...new Set((options.scratch ?? []).map(realPath))].filter((dir) => dir !== "/" && dir !== home && !insideOf(dir, home));
+  const written = new Set(filesChangedIn(world, conversation.id));
   const situation = (): Situation => {
     const { mode, grants } = sessionPermissions(world, conversation.id);
     return {
       project: root ? { root, mode: mode ?? "plan", commands: grants.map((grant) => grant.command) } : null,
       others, readable, files: sent, unattended: profile.unattended === true,
+      home, scratch, written: [...written],
+      folders: listFolderGrants(world, conversation.id).map((grant) => grant.folder),
+      tools: listToolGrants(world).map((grant) => toolKey(grant.server, grant.tool)),
     };
   };
   /** A receipt of what the engine did, under the run's lease like any change. A report can come after the lease lapsed
@@ -330,10 +344,13 @@ async function drive(world: World, run: Run, engine: EnginePort, options: Execut
       ...(step.exit !== undefined ? { exit: step.exit } : {}), ...(step.ms !== undefined ? { ms: step.ms } : {}),
       ...(step.output ? { output: step.output.slice(-8000) } : {}),
     }),
-    changed: (file) => underLease({
-      kind: "file.changed", subject: `file:${file.path}`.slice(0, 160),
-      payload: { path: file.path.slice(0, 500), added: file.added, removed: file.removed, created: file.created },
-    }),
+    changed: (file) => {
+      if (isAbsolute(file.path)) written.add(file.path);
+      underLease({
+        kind: "file.changed", subject: `file:${file.path}`.slice(0, 160),
+        payload: { path: file.path.slice(0, 500), added: file.added, removed: file.removed, created: file.created },
+      });
+    },
     receipt: (call) => underLease({
       kind: "external.called", subject: `tool:${call.tool}`.slice(0, 160), payload: { tool: call.tool, label: call.label, about: call.about?.slice(0, 200) },
     }),

@@ -1,7 +1,8 @@
 /** Settings → Connectors: the MCP servers Zirma's runs can use (docs/design/settings-and-connections.md §3.3).
  *
  * On top, the user's own: each with what it is, whether it is reached, how many tools it has, and how many of those
- * run without asking (the ones its server marks read-only; every other call still asks first). Below, one box adds
+ * run without asking (the ones its server marks read-only, and the ones the user answered 「以后都允许」 for, listed
+ * under it to take back one by one; every other call still asks first). Below, one box adds
  * more, the way Settings › Skills does: what is typed narrows the catalog and the servers other agents on this Mac
  * already have (they are copied in), and searching asks the MCP Registry. One click adds a service and, where it
  * takes a sign-in, opens it in the system browser; one that needs a token or a value asks for it first. Last, a form
@@ -137,8 +138,9 @@ export function Connectors() {
   const note = (server: McpConnector) => {
     if (server.state === "error" && server.error) return server.error;
     if (server.tools === undefined) return server.where;
-    const asks = server.tools - (server.readOnly ?? 0);
-    return `${t("mcp.tools", { n: server.tools })}${server.tools ? ` · ${t(asks ? "mcp.asks" : "mcp.asksNone", { n: asks })}` : ""}`;
+    const allowed = server.allowed?.length ?? 0;
+    const asks = Math.max(0, server.tools - (server.readOnly ?? 0) - allowed);
+    return `${t("mcp.tools", { n: server.tools })}${server.tools ? ` · ${t(asks ? "mcp.asks" : allowed ? "mcp.asksNoneAllowed" : "mcp.asksNone", { n: asks })}` : ""}`;
   };
 
   const servers = data?.servers ?? [];
@@ -178,6 +180,20 @@ export function Connectors() {
                     onClick={() => void run(server.name, () => api.request(at(server.name, server.enabled ? "disable" : "enable"), {}))} />
                 </span>
               </div>
+              {server.allowed && server.allowed.length > 0 && (
+                <div className="mcp-allowed">
+                  <span className="mcp-allowed-label">{t("mcp.allowed")}</span>
+                  <ul className="web-sites">
+                    {server.allowed.map((tool) => (
+                      <li key={tool} className="chip">
+                        <span title={tool}>{tool}</span>
+                        <button type="button" className="web-site-remove" aria-label={t("mcp.allowed.remove", { tool })} title={t("mcp.allowed.remove", { tool })} disabled={!!busy}
+                          onClick={() => void run(server.name, () => api.request(at(server.name, "ask-again"), { tool }))}>×</button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
               {flow?.server === server.name && (
                 <div className="set-flow">
                   <div className="set-flow-head small"><span className="pulse" />{t("mcp.waiting", { name: server.title })}</div>

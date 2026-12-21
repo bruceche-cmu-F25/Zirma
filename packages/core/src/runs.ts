@@ -21,6 +21,7 @@ import { FAILED_STREAK, failedStreak, heldForRetry, scheduledAttempt } from "./a
 import { TEMPLATE_TEXT } from "./automation-templates.ts";
 import { localeOf } from "./settings.ts";
 import { UNFINISHED_RUN_STATES } from "./schema.ts";
+import { grantFolder, grantTool } from "./grants.ts";
 import { grantCommand } from "./shell.ts";
 import { localDate } from "./time.ts";
 import type { World } from "./world.ts";
@@ -463,17 +464,23 @@ runAnswers.setMaxListeners(0);
 const MAX_QUESTION = 1000;
 const MAX_OPTION = 120;
 const MAX_ANSWER = 8000;
-/** `always` grants a plain command prefix. `allow_session` switches the development session's mode. */
+/** `always` keeps what the request's `grant` names, by its `detailKind`: a command prefix for the session, a folder
+ * for the conversation, a connector's tool for good, a site (kept by the web tool that asked). `allow_session`
+ * switches the development session's mode. */
 export const PERMISSION_ANSWERS = ["allow", "deny", "always", "allow_session"] as const;
 const MAX_DETAIL = 12_000;
+/** What "always" may keep. A longer grant is not offered at all: cut short, a command prefix or a folder would allow
+ * more than was asked about. */
+const MAX_GRANT = 1000;
 
 /** The executor stops the run to ask. Only the lease holder of a running run may. */
-export function openRequest(world: World, id: string, owner: string, input: { kind: RunRequest["kind"]; question: string; options?: string[]; detail?: string; detailKind?: "command" | "site"; grant?: string; always?: boolean; allowSession?: boolean; now?: number }): RunRequest {
+export function openRequest(world: World, id: string, owner: string, input: { kind: RunRequest["kind"]; question: string; options?: string[]; detail?: string; detailKind?: RunRequest["detailKind"]; grant?: string; always?: boolean; allowSession?: boolean; now?: number }): RunRequest {
   const now = input.now ?? Date.now();
   const question = input.question.trim().slice(0, MAX_QUESTION);
   if (!question) throw new Error("A request needs a question");
+  const grant = input.kind === "permission" && input.always && input.grant && input.grant.length <= MAX_GRANT ? input.grant : undefined;
   const options = input.kind === "permission"
-    ? ["allow", "deny", ...(input.always ? ["always"] : []), ...(input.allowSession ? ["allow_session"] : [])]
+    ? ["allow", "deny", ...(grant ? ["always"] : []), ...(input.allowSession ? ["allow_session"] : [])]
     : [...new Set((input.options ?? []).map((option) => String(option).trim().slice(0, MAX_OPTION)).filter(Boolean))].slice(0, 6);
   const asked = world.tx((db) => {
     const run = owned(db, id, owner, now);
@@ -481,7 +488,9 @@ export function openRequest(world: World, id: string, owner: string, input: { ki
     const detail = input.kind === "permission" && input.detail ? input.detail.slice(0, MAX_DETAIL) : undefined;
     const request: RunRequest = {
       id: newId(), kind: input.kind, question, options, ...(detail ? { detail } : {}),
-      ...(detail && input.detailKind ? { detailKind: input.detailKind } : {}), ...(input.always && input.grant ? { grant: input.grant.slice(0, 300) } : {}),
+      // Kept with or without a detail: it says what "always" keeps.
+      ...(input.kind === "permission" && input.detailKind ? { detailKind: input.detailKind } : {}),
+      ...(grant ? { grant } : {}),
       createdAt: iso(now),
     };
     setState(db, run, input.kind === "permission" ? "waiting_permission" : "waiting_input", now, { request: JSON.stringify(request) });
@@ -510,14 +519,17 @@ export function answerRequest(world: World, id: string, input: { requestId: stri
     if (!answer) throw new RunError("state", "An answer is needed");
     if (run.request.kind === "permission" && (answer === "allow_session" || answer === "always")) {
       const { detailKind, grant } = run.request;
+      const by = input.by ?? "home";
       withCoreContext({ actor: "user" }, () => {
-        if (answer === "always" && detailKind === "command") {
-          if (!grant) throw new RunError("state", "This command has no prefix grant");
-          grantCommand(world, run.conversationId, grant, input.by ?? "home", now);
+        if (answer === "always" && detailKind && detailKind !== "site") {
+          if (!grant) throw new RunError("state", "This question has nothing to allow always");
+          if (detailKind === "command") grantCommand(world, run.conversationId, grant, by, now);
+          else if (detailKind === "folder") grantFolder(world, run.conversationId, grant, by, now);
+          else grantTool(world, grant, by, now);
         } else if (detailKind === "site") {
           // The tool that asked keeps the site (docs/design/web.md §5); nothing about the conversation changes.
         } else {
-          // Older in-project edit prompts used "always" for the mode switch.
+          // `allow_session`; and older in-project edit prompts, which used "always" for the mode switch.
           updateConversation(world, run.conversationId, { mode: "edits", now });
         }
       });

@@ -4,6 +4,7 @@
  */
 import { EventEmitter } from "node:events";
 import { closeSync, mkdirSync, openSync, readFileSync, unlinkSync, writeSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   CORE_MIGRATIONS, createRunDrain, defaultSecretStore, expireProposals, interruptOutbound, ensureTemplates, fireDueAutomations, interruptOrphanedRuns, openWorld, tidyWorld,
@@ -184,6 +185,8 @@ export function openHome(options: HomeOptions): Home {
     onFinished: createTitler(world, options.engine, options.log),
     // Zirma's skills (<data>/skills/, where the engine finds them too) are instructions: any run may read them.
     readable: [join(options.dataDir, "skills")],
+    // What a run's commands leave in the temporary folders (screenshots, builds) is read back without asking.
+    scratch: [tmpdir(), "/tmp"],
     gateWords,
   });
   let current: Promise<void> = Promise.resolve();

@@ -830,7 +830,8 @@ export function assistantTools(world: World, modules: readonly ZirmaModule[]): R
     tools.push({
       name: "show_view",
       label: "Show",
-      description: `Open a view beside the conversation on the user's screen, when the answer is easier to see than to read. Views: ${views.map((view) => `${view.key} (${view.title})`).join(", ")}.`,
+      // A link under the reply, never a switch of the page the user is on (docs/design/engine-seam.md §3.1.2, last point).
+      description: `Put a link to one of the user's pages under your reply, when the answer is easier to see there than to read. It does not switch the page they are on; they open it if they want. Views: ${views.map((view) => `${view.key} (${view.title})`).join(", ")}.`,
       parameters: Type.Object({
         view: Type.Union(views.map((view) => Type.Literal(view.key))),
       }) as unknown as Record<string, unknown>,
@@ -839,7 +840,7 @@ export function assistantTools(world: World, modules: readonly ZirmaModule[]): R
         const view = views.find((candidate) => candidate.key === params.view);
         if (!view) return `Unknown view. Use one of: ${views.map((candidate) => candidate.key).join(", ")}`;
         context?.note("view", { module: view.module, view: view.view });
-        return `Shown ${view.title} to the user.`;
+        return `Put a link to ${view.title} under your reply.`;
       },
     });
   }

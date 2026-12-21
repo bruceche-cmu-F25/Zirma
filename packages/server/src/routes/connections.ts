@@ -1,7 +1,8 @@
 /** `/api/connections/*`: connected accounts, model sign-in and connectors (see @zirma/protocol). Only this machine,
  * except how much of its subscriptions is used, which a paired device may read. Nothing here returns a secret.
  * Errors are thrown; the listener says a GoogleError, ModelSignInError or McpConnectorError as its status (wire.ts). */
-import type { NewMcpConnector, ConnectionsResponse, McpSearchResponse } from "@zirma/protocol";
+import { forgetConnectorTools, listToolGrants, revokeTool } from "@zirma/core";
+import type { NewMcpConnector, ConnectionsResponse, McpConnectorsResponse, McpSearchResponse } from "@zirma/protocol";
 import { Type } from "@zirma/module-kit";
 import { isGoogleCapability } from "../google.ts";
 import { Fault, HttpError } from "../wire.ts";
@@ -109,7 +110,27 @@ export const CONNECTION_ROUTES = [
   }),
 
   // Connectors (MCP servers): the list and the catalog, adding and removing, signing in.
-  route({ method: "GET", path: "/api/connections/mcp", access: "local", handle: async (context) => json(200, await mcp(context).describe()) }),
+  route({
+    method: "GET", path: "/api/connections/mcp", access: "local",
+    async handle(context) {
+      const listed = await mcp(context).describe();
+      // What the user allows always is the core's (docs/design/engine-seam.md §3.1.2); each connector shows its own.
+      const grants = listToolGrants(context.home.world);
+      const servers = listed.servers.map((server) => {
+        const allowed = grants.filter((grant) => grant.server === server.name).map((grant) => grant.tool);
+        return allowed.length ? { ...server, allowed } : server;
+      });
+      return json(200, { ...listed, servers } satisfies McpConnectorsResponse);
+    },
+  }),
+  route<{ tool: string }>({
+    // Takes 「以后都允许」 back for one tool: it asks again.
+    method: "POST", path: "/api/connections/mcp/:name/ask-again", access: "local", body: { json: Type.Object({ tool: Type.String({ minLength: 1, maxLength: 200 }) }) },
+    handle: (context) => {
+      revokeTool(context.home.world, context.params.name, context.body.tool);
+      return json(200, {});
+    },
+  }),
   route<{ query: string }>({
     method: "POST", path: "/api/connections/mcp/search", access: "local", body: { json: Type.Object({ query: Type.String({ pattern: "\\S" }) }) },
     handle: async (context) => json(200, { results: await mcp(context).search(context.body.query) } satisfies McpSearchResponse),
@@ -140,7 +161,12 @@ export const CONNECTION_ROUTES = [
       if (action === "login") return json(200, await servers.login(name));
       if (action === "logout") return json(200, await servers.logout(name));
       if (action === "check") return json(200, await servers.check(name));
-      if (action === "remove") { await servers.remove(name); return json(200, {}); }
+      if (action === "remove") {
+        await servers.remove(name);
+        // A new connector under the same name starts by asking.
+        forgetConnectorTools(context.home.world, name);
+        return json(200, {});
+      }
       return json(200, await servers.setEnabled(name, action === "enable"));
     },
   })),
