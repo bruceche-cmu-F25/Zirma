@@ -10,6 +10,7 @@ import { onUnsaved, unsaved } from "./deskStore.ts";
 
 interface Props {
   goal: string;
+  goalName: string;
   bar: PageBar | null;
   book: Desks;
   current: string | null;
@@ -20,7 +21,7 @@ interface Props {
 type Dialog = { kind: "new" | "all" } | { kind: "menu" | "rename" | "copy"; row: SavedDesk };
 const label = (row: SavedDesk) => row.name || t("thing.desk");
 
-export function useDeskNav({ goal, bar, book, current, names, startEmpty, update }: Props) {
+export function useDeskNav({ goal, goalName, bar, book, current, names, startEmpty, update }: Props) {
   const [dialog, show] = useState<Dialog | null>(null);
   const [name, setName] = useState("");
   const warning = useSyncExternalStore(onUnsaved, unsaved);
@@ -35,7 +36,15 @@ export function useDeskNav({ goal, bar, book, current, names, startEmpty, update
     return () => bar.hold(false);
   }, [bar]);
   useEffect(() => {
-    strip.current?.querySelector("[aria-current]")?.scrollIntoView({ inline: "nearest", block: "nearest" });
+    const list = strip.current;
+    const tab = list?.querySelector(".gl-tab:has([aria-current])");
+    if (!list || !tab) return;
+    // Keep the whole tab, including its close button, in view when the rail changes width.
+    const reveal = () => tab.scrollIntoView({ inline: "nearest", block: "nearest" });
+    reveal();
+    const observer = new ResizeObserver(reveal);
+    observer.observe(list);
+    return () => observer.disconnect();
   }, [current, book.tabs, bar]);
 
   const drag = useRef<{ list: "rows" | "tabs"; id: string } | null>(null);
@@ -64,8 +73,12 @@ export function useDeskNav({ goal, bar, book, current, names, startEmpty, update
     update(next, id === current ? (next.tabs.length ? next.last : null) : undefined);
   };
   const tabs = (
-    <div className="gl-tabs" ref={strip}>
-      <div className="gl-strip">
+    <div className="gl-tabs">
+      <button type="button" className="gl-goal-home" title={`${goalName} · ${t("thing.home")}`}
+        onClick={() => { if (current) update(book, null); }}>
+        <Icon name="home" /><span>{goalName}</span>
+      </button>
+      <div className="gl-strip" ref={strip}>
         {book.tabs.map(id => {
           const row = activeRow(book, id)!;
           return (
@@ -77,7 +90,7 @@ export function useDeskNav({ goal, bar, book, current, names, startEmpty, update
         })}
       </div>
       {plus}
-      {!!book.rows.length && <button type="button" className="nt-ib" onClick={() => show({ kind: "all" })} aria-label={t("desks.all")} title={t("desks.all")}><Icon name="down" /></button>}
+      {!!book.rows.length && <button type="button" className="nt-ib gl-all-desks" onClick={() => show({ kind: "all" })} aria-label={t("desks.all")} title={t("desks.all")}><Icon name="down" /></button>}
     </div>
   );
   const expanded = !book.folded.includes("desks");

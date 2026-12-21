@@ -1,6 +1,6 @@
 /** What is in the middle of a thing's Desk (docs/design/desk.md v0.3 §6, §14; first drawn as workbench.md §16.19,
  * 一主一旁): one page, or two side by side, one of them in use: a page of the notes, a web page or a conversation with
- * Zirma. There are no tabs and nothing to tidy: what the desk shows is all that is out.
+ * Zirma. A tab names a desk, never an individual sheet.
  *
  * A thing here is a page of the notes, by its id; a web page, by the address it was taken out at (where it has been
  * browsed to since is kept in `web`, so the address stays the same while one browses); or a conversation, `talk:` and
@@ -9,7 +9,7 @@
  * stands at the left is the main, unless the two were swapped (`flip`).
  *
  * Where a thing goes:
- * 1. A page picked in the folder's side takes the place of the one in use; the other stays (`intoUse`). A page the
+ * 1. After preview, a page can replace one side without moving the other (`intoUse`). A page the
  *    address names from elsewhere is the main, with what stood beside it last time (`toMain`).
  * 2. A link in a page, a link or a conversation from the side: beside, in place of what was there.
  * 3. A question borrows the place beside; 「收起」 gives back what stood there, and 「专注」 if it was on (`asked`).

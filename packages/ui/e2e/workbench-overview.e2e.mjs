@@ -307,8 +307,9 @@ for (const locale of ["zh", "en"]) {
     await block("notes").locator(".hm-row").first().waitFor();
     await block("links").locator(".hm-tile").first().waitFor();
 
-    // Under 900px the side starts folded: the folder's name stands over the Home's, the way to its side.
-    assert.equal(await page.locator(".hm-strip .dk-chip b").textContent(), w.name);
+    // Under 900px the side starts folded: the bar names the goal and Pages opens the drawer.
+    assert.equal(await page.locator(".gl-goal-home").textContent(), w.name);
+    assert.equal(await page.locator(".dk-chip b").textContent(), locale === "zh" ? "页面" : "Pages");
     assert.deepEqual(await desk.blocks(), [["notes", w.blocks[0]], ["links", w.blocks[1]]]);
     // One column: each block under the one before, as wide as the others.
     const laid = await page.locator(".hm-block").evaluateAll((all) => all.map((one) => one.getBoundingClientRect().toJSON()));

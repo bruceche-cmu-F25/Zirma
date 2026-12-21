@@ -384,7 +384,7 @@ function Workspace({ id, book, save, actions, thing, main, reread, sentence, pro
     go(PAGE, deskItem(thing, inUse(target), key === "first" && next.rows.length === 1 ? undefined : key));
   });
   const nav = useDeskNav({
-    goal: thing.id, bar, book, current: over ? null : id,
+    goal: thing.id, goalName: thing.name, bar, book, current: over ? null : id,
     startEmpty: () => go(PAGE, deskItem(thing, null)),
     names: key => {
       const layout = key === id ? desk : others.get(key)!;
@@ -437,8 +437,8 @@ function Workspace({ id, book, save, actions, thing, main, reread, sentence, pro
   const drafts = useThreadDrafts({ thread, settled: main?.settled ?? NONE_SETTLED, revised: main?.revised ?? NONE_REVISED, proposals: forNotes.proposals, line, reread, open: openKind });
 
   const home = ({ showPages, status, newPage, dropFiles }: { showPages(): void; status: ReactNode; newPage(): void; dropFiles(files: readonly File[]): void }): ReactNode => {
-    // With the side folded away, whose folder this is stands first, and is the way to its pages.
-    const lead = !side && <button type="button" className="dk-chip" onClick={showPages} aria-label={t("notes.pages")} title={t("notes.pages")}><Icon name="folder" /><b>{thing.name}</b></button>;
+    // The bar already names the folder. This button opens the pages drawer.
+    const lead = !side && <button type="button" className="dk-chip" onClick={showPages} aria-label={t("notes.pages")} title={t("notes.pages")}><Icon name="folder" /><b>{bar ? t("notes.pages") : thing.name}</b></button>;
     return (
       <WidgetWorldContext value={world}>
         <ThreadDraftsContext value={drafts}>

@@ -253,13 +253,18 @@ html[data-folder]::view-transition-old(root), html[data-folder]::view-transition
 
 /* A tab is a shortcut. Closing one leaves the full list in the folder's side. */
 .gl-tabs, .gl-strip, .gl-tab, .gl-drow, .gl-next { display: flex; min-width: 0; align-items: center; }
-.gl-tabs { flex: 1; gap: 4px; padding: 0 4px; -webkit-app-region: no-drag; }
-.gl-strip { gap: 3px; overflow-x: auto; scrollbar-width: none; }
-.gl-tab { flex: 0 0 clamp(106px, 13vw, 180px); border-radius: 7px; padding-right: 4px; color: var(--muted); }
+.gl-tabs { flex: 1; gap: 4px; padding: 0 4px; }
+.gl-goal-home { display: none; }
+.workspace[data-nav="hidden"] .gl-goal-home { display: flex; align-items: center; gap: 6px; padding: 7px 8px; border-radius: 7px; max-width: min(26%, 170px); min-width: 0; color: var(--muted); font-size: .8125rem; }
+.gl-goal-home:hover { background: var(--wash); color: var(--ink); }
+.gl-goal-home svg { flex: none; width: 15px; height: 15px; }
+.gl-goal-home span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.gl-strip { gap: 3px; overflow-x: auto; scrollbar-width: none; -webkit-app-region: no-drag; }
+.gl-tab { width: 172px; min-width: 120px; border-radius: 7px; padding-right: 4px; color: var(--muted); }
 .gl-tab:has([aria-current]), .gl-tab:hover { background: var(--wash); color: var(--ink); }
-.gl-tab > button:first-child { flex: 1; min-width: 0; padding: 7px 10px; text-align: left; color: inherit; font-size: .84375rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.gl-tab > button:first-child { flex: 1; min-width: 0; padding: 7px 0 7px 10px; text-align: left; color: inherit; font-size: .84375rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .gl-tab > [aria-current] { font-weight: 600; }
-.gl-tabs > :last-child:not(.gl-create) { margin-left: auto; }
+.gl-tabs > .nt-ib { flex: none; }
 .gl-tab .nt-ib, .gl-manage { opacity: 0; }
 .gl-tab:is(:hover,:focus-within,:has([aria-current])) .nt-ib, .gl-drow:is(:hover,:focus-within) .gl-manage { opacity: 1; }
 .gl-places { max-height: 45%; overflow-y: auto; }
