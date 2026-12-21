@@ -1,7 +1,7 @@
 /** After building the UI, run `node packages/ui/e2e/project-conversation.e2e.mjs` with Chrome installed. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { chrome, withoutNode } from "./browser.mjs";
+import { chrome, settled, withoutNode } from "./browser.mjs";
 
 async function workspace(page, locale = "en") {
   const date = "2026-01-01T10:00:00Z";
@@ -115,7 +115,7 @@ for (const locale of ["en", "zh"]) {
     assert.match(await card.textContent(), /topic-c/);
     assert.ok(await send.isEnabled());
     assert.ok(await card.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
-    await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)));
+    await settled(page);
     if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + "/publish-" + locale + ".png", animations: "disabled" });
     await send.click();
     await card.waitFor({ state: "detached" });

@@ -5,7 +5,7 @@
  * in Chinese and English, nothing in the question overlaps. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { chrome, withoutNode } from "./browser.mjs";
+import { chrome, settled, withoutNode } from "./browser.mjs";
 
 const iso = (minutes) => new Date(Date.now() - minutes * 60_000).toISOString();
 const session = {
@@ -48,7 +48,7 @@ for (const locale of ["en", "zh"]) {
       await page.getByRole("menuitem", { name: zh ? "归档" : "Archive" }).click();
       await question.waitFor();
       // Measured and pictured once it has finished coming in.
-      await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)));
+      await settled(page);
     };
     /** No two of the question's lines or buttons overlap, and none runs past the card. */
     const clear = async () => {
