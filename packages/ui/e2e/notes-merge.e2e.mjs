@@ -75,6 +75,17 @@ for (const [locale, width] of [["en", 1180], ["zh", 390]]) {
     await page.locator(".nt-banner span").filter({ hasText: SAID.changed }).waitFor();
     assert.equal(file("Clash"), "One.\n\nTwo, changed elsewhere.\n\nThree.\n");
     await page.unroute("**/api/notes/save");
+    // Navigation must wait on a conflict, but keeping a copy must still work.
+    await page.locator(".nt-back").click();
+    assert.equal(await page.locator(".nt-title").inputValue(), "Clash");
+    await page.locator(".nt-banner .nt-pri").click();
+    await page.waitForFunction(() => {
+      const title = document.querySelector(".nt-title")?.value;
+      return title && title !== "Clash";
+    });
+    const copy = await page.locator(".nt-title").inputValue();
+    assert.match(file(copy), /Two\. Mine/);
+    assert.equal(file("Clash"), "One.\n\nTwo, changed elsewhere.\n\nThree.\n");
     assert.deepEqual(broke, []);
   });
 }

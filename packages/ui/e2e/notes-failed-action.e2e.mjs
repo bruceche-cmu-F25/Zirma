@@ -83,3 +83,64 @@ for (const locale of ["en", "zh"]) {
     }
   });
 }
+
+test("Notes keeps the current editor when a save fails during navigation, then lets Retry save before leaving", async (t) => {
+  const browser = await chrome(t);
+  const { dataDir, serve } = throwawayWorld(t, "notes-leave");
+  const { home, base, op } = await serve({ modules: [createNotesModule({ defaultRoot: join(dataDir, "Notes") })] });
+  await op("note.create", { title: "Apple", body: "Original\n" });
+  await op("note.create", { title: "Berry", parent: "Apple", body: "Child\n" });
+  updateSettings(home.world, { locale: "en", firstRunAt: new Date().toISOString() });
+  const page = await browser.newPage({ viewport: { width: 390, height: 790 } });
+  page.setDefaultTimeout(7000);
+  await page.goto(base + "/#p=note.list&item=Apple");
+  const doc = page.locator(".nt-doc"), child = page.locator(".nt-kid", { hasText: "Berry" });
+  const banner = page.locator(".nt-banner[role=alert]");
+  await page.route("**/api/notes/save", (route) => route.fulfill({ status: 500, contentType: "application/json", body: "{}" }));
+  await doc.click();
+  await page.keyboard.press("Meta+ArrowDown");
+  await page.keyboard.type(" my draft");
+  await banner.waitFor();
+  const retried = page.waitForResponse("**/api/notes/save");
+  await child.click();
+  await retried;
+  await page.waitForFunction(() => !document.querySelector(".nt-title") || document.querySelector(".nt-banner[role=alert]"));
+  assert.equal(await page.locator(".nt-title").inputValue(), "Apple");
+  assert.match(await doc.textContent(), /my draft/);
+  await page.unroute("**/api/notes/save");
+  await banner.getByRole("button").click();
+  await banner.waitFor({ state: "detached" });
+  await child.click();
+  await doc.getByText("Child").waitFor();
+  assert.match(readFileSync(join(dataDir, "Notes", "Apple.md"), "utf8"), /my draft/);
+});
+
+test("Notes recovers unsaved words after history navigation and saves them on the original page", async (t) => {
+  const browser = await chrome(t);
+  const { dataDir, serve } = throwawayWorld(t, "notes-history");
+  const { home, base, op } = await serve({ modules: [createNotesModule({ defaultRoot: join(dataDir, "Notes") })] });
+  for (const title of ["Apple", "Berry"]) await op("note.create", { title, body: title + " original\n" });
+  updateSettings(home.world, { locale: "zh", firstRunAt: new Date().toISOString() });
+  const page = await browser.newPage({ viewport: { width: 1180, height: 790 } });
+  page.setDefaultTimeout(7000);
+  await page.goto(base + "/#p=note.list&item=Berry");
+  const doc = page.locator(".nt-doc");
+  await doc.getByText("Berry original").waitFor();
+  // Following a deep link adds a browser history entry even for two notes in the same view.
+  await page.evaluate(() => { location.hash = "p=note.list&item=Apple"; });
+  await doc.getByText("Apple original").waitFor();
+  await page.route("**/api/notes/save", (route) => route.fulfill({ status: 500, contentType: "application/json", body: "{}" }));
+  await doc.click();
+  await page.keyboard.press("Meta+ArrowDown");
+  await page.keyboard.type(" edit");
+  await page.locator(".nt-banner[role=alert]").waitFor();
+  await page.goBack();
+  await doc.getByText("Berry original").waitFor();
+  await page.unroute("**/api/notes/save");
+  const retry = page.waitForResponse("**/api/notes/save");
+  await page.locator(".nt-side .nt-node-main", { hasText: "Apple" }).first().click();
+  await doc.getByText("Apple original edit").waitFor();
+  assert.equal((await retry).status(), 200);
+  assert.match(readFileSync(join(dataDir, "Notes", "Apple.md"), "utf8"), /Apple original edit/);
+  assert.doesNotMatch(readFileSync(join(dataDir, "Notes", "Berry.md"), "utf8"), /edit/);
+});
