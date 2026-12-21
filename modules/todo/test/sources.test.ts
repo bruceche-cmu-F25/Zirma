@@ -298,3 +298,49 @@ test("a calendar the user keeps off the list gives no todos; its untouched ones 
   assert.equal(listEvents(w).events.filter((e) => e.kind === "todo.sources_set").length, 2, "each change tells the mirror");
   assert.throws(() => setTodoSettings(w, { skipCalendars: ["no-bar"] }));
 });
+
+const meeting = (title: string, hour: number) => {
+  const start = new Date(2026, 10, 26, hour);
+  return { op: "calendar.add", input: { title, when: { start: start.toISOString(), end: new Date(+start + 3600000).toISOString() } } };
+};
+
+test("a correction only moves the second meeting's todo, even after reordering and inserting steps", () => {
+  const w = world();
+  const initial = [meeting("Review", 9), meeting("Standup", 11)];
+  todosForProposedEvents(w, initial);
+  const [first, second] = listTodos(w);
+  const current = () => listTodos(w).map(({ id, title, at }) => [id, title, at]);
+  const later = [initial[0], meeting("Standup", 14)];
+  todosForProposedEvents(w, later, initial);
+  assert.deepEqual(current(), [[first.id, "Review", "09:00"], [second.id, "Standup", "14:00"]]);
+  const reordered = [meeting("New", 8), meeting("Standup", 15), meeting("Review", 10)];
+  todosForProposedEvents(w, reordered, later);
+  const third = listTodos(w)[2];
+  assert.deepEqual(current(), [[first.id, "Review", "10:00"], [second.id, "Standup", "15:00"], [third.id, "New", "08:00"]]);
+  todosForProposedEvents(w, [meeting("New", 16)], reordered);
+  assert.deepEqual(current(), [[first.id, "Review", "10:00"], [second.id, "Standup", "15:00"], [third.id, "New", "16:00"]]);
+});
+
+test("a revised meeting leaves a manually edited todo and an unrelated identical one alone", () => {
+  const w = world();
+  const initial = [meeting("Review", 9), meeting("Standup", 11)];
+  todosForProposedEvents(w, initial, [], undefined, "original");
+  const [, second] = listTodos(w);
+  updateTodo(w, { id: second.id }, { at: "12:00" });
+  addTodo(w, { title: "Standup", due: second.due, at: "11:00" });
+  const before = listTodos(w);
+  const old = initial.map((step, index) => ({ ...step, origin: { id: "original", index } }));
+  todosForProposedEvents(w, [meeting("Standup", 14), initial[0]], old, undefined, "revision");
+  assert.deepEqual(listTodos(w), before);
+});
+
+test("a repeated title reserves the unchanged meeting before moving its sibling", () => {
+  const w = world();
+  const initial = [meeting("Review", 9), meeting("Standup", 11)];
+  todosForProposedEvents(w, initial);
+  const [first, second] = listTodos(w);
+  const sameTitle = [meeting("Review", 9), meeting("Review", 11)];
+  todosForProposedEvents(w, sameTitle, initial);
+  todosForProposedEvents(w, [meeting("Review", 14), sameTitle[0]], sameTitle);
+  assert.deepEqual(listTodos(w).map(({ id, at }) => [id, at]), [[first.id, "09:00"], [second.id, "14:00"]]);
+});

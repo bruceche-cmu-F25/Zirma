@@ -199,7 +199,7 @@ export interface ZirmaModule {
   /** A run has just proposed these steps (any module's), replacing the steps of `replaced` if it corrects earlier
    * proposals. A module may act on them at once (a proposed meeting goes on the todo list) and say what it did in
    * a line the run reads. */
-  proposed?(world: World, proposal: { id: string; steps: readonly ProposalStep[]; replaced: readonly ProposalStep[] }): string | void;
+  proposed?(world: World, proposal: { id: string; steps: readonly ProposalStep[]; replaced: readonly (ProposalStep & { origin: { id: string; index: number } })[] }): string | void;
   /** Addresses the module answers itself (see `ModuleRoute`). */
   routes?: readonly ModuleRoute[];
   /** The other sites this module's pages may frame, as `https://host` each (a video's player in a note). The home
@@ -697,7 +697,8 @@ export function assistantTools(world: World, modules: readonly ZirmaModule[]): R
         const proposal = openProposal(world, { title: String(params.title ?? ""), summary: String(params.summary ?? ""), steps, subjects, conversationId, replaces: params.replaces === true });
         const replaced = proposal.replaced?.length ? ` It replaces ${proposal.replaced.length} earlier proposal${proposal.replaced.length > 1 ? "s" : ""}, now withdrawn.` : "";
         // What modules did about it at once (a proposed meeting on the todo list). One that fails leaves the proposal be.
-        const earlier = (proposal.replaced ?? []).flatMap((id) => getProposal(world, id).steps);
+        // Keep each old step's identity even when several proposals are replaced together.
+        const earlier = (proposal.replaced ?? []).flatMap((id) => getProposal(world, id).steps.map((step, index) => ({ ...step, origin: { id, index } })));
         const done = modules.flatMap((module) => {
           try { return [module.proposed?.(world, { id: proposal.id, steps, replaced: earlier })].filter((line): line is string => !!line); } catch { return []; }
         });
