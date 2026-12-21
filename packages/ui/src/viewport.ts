@@ -12,10 +12,11 @@ const PHONE_NOTES = ".workspace[data-phone] .notes";
  *  - `--vvh`: the height of the visible part. The workspace is that tall, and the page's own scroller brings a field
  *    into view.
  *  - `--kb`: how much of the screen's foot the keyboard covers. What is fixed to the foot sits that much higher.
- *  - `--vv-top`: the offset of the visible part from the layout viewport's top while the keyboard is up.
+ *  - `--vv-top`: the offset of the visible part from the layout viewport's top while the keyboard is up for a field
+ *    in Notes (notes.css fixes the workspace there).
  *  - `data-keyboard`: set while the keyboard is up.
- *  The field with focus is scrolled into view once the keyboard has settled. In Notes, follow the browser's pan
- *  and reveal the caret inside the note's scroller. */
+ *  The field with focus is scrolled into view once the keyboard has settled. Typing in Notes, follow the browser's
+ *  pan and reveal the caret inside the note's scroller. */
 export function followVisualViewport() {
   const viewport = window.visualViewport;
   if (!viewport) return;
@@ -34,11 +35,15 @@ export function followVisualViewport() {
     // Pinched in, the visible part is small too, but that is not the keyboard, and the page is the user's to pan.
     const zoomed = Math.abs(viewport.scale - 1) > .05;
     const keyboard = !zoomed && tallest.height - viewport.height > 120 && editing();
+    // The pan is followed only while the field typed in is the note's own. A field over the note, in Zirma's sheet
+    // say, is brought back to the top as on any other page: fixed to the top of the screen, the sheet would lose its
+    // head above the screen, and the note would show under its composer.
+    const followPan = keyboard && inNotes();
     root.style.setProperty("--vvh", `${height}px`);
     root.style.setProperty("--kb", `${keyboard ? covered : 0}px`);
-    root.style.setProperty("--vv-top", `${keyboard ? viewport.offsetTop : 0}px`);
+    root.style.setProperty("--vv-top", `${followPan ? viewport.offsetTop : 0}px`);
     if (keyboard) root.dataset.keyboard = ""; else delete root.dataset.keyboard;
-    if (!zoomed && (window.scrollY !== 0 || viewport.offsetTop !== 0) && !(keyboard && root.querySelector(PHONE_NOTES))) window.scrollTo(0, 0);
+    if (!zoomed && (window.scrollY !== 0 || viewport.offsetTop !== 0) && !followPan) window.scrollTo(0, 0);
     if (keyboard) reveal();
   };
   // The keyboard slides in over a few hundred milliseconds; the field is brought into view when it has stopped.
@@ -75,6 +80,7 @@ export function revealInScroll(scroll: HTMLElement, target: Pick<DOMRect, "top" 
 
 const isField = (element: Element) => element.matches("textarea, input:not([type=checkbox], [type=radio], [type=button], [type=submit], [type=range], [type=color], [type=file]), select, [contenteditable]:not([contenteditable=false])");
 const editing = () => { const field = document.activeElement; return !!field && isField(field); };
+const inNotes = () => !!document.activeElement?.closest(PHONE_NOTES);
 
 /** iOS zooms the page in on a field whose text is under 16px, and leaves it zoomed: the page no longer fits and the
  *  field can end up off to the side. `maximum-scale=1` stops only that zoom there (since iOS 10 people can still pinch
