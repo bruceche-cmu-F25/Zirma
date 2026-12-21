@@ -10,18 +10,22 @@
  * 3. package-mac.ts builds the app there (it stamps the commit).
  * 4. Production's world is backed up to <data>/backups/ (the last ten are kept), so going back to an older tag can
  *    take the data back too: an older build may not read what a newer one migrated (docs/WORKFLOW.md §5).
- * 5. The Zirma.app in /Applications is quit and replaced, and the new one is opened. Its home node agent now names
- *    another build, so the app reloads it and the node runs the new code on the same world (docs/packaging.md §4.1).
- *    An app from before the rename (Isocline.app) is quit too and moved to the Trash; the new app retires its home
- *    node and moves its world to the new folder when it opens (docs/design/rename-zirma.md §3.2).
+ * 5. The new app is copied in beside the installed one and checked there (its signature, and that it is the commit
+ *    asked for). Only then is the installed Zirma.app quit and switched for it, and the new one opened; if that fails,
+ *    the one that was installed goes back (packages/desktop/src/replace-app.ts), and the old build goes to the Trash
+ *    only once the new one is open. Its home node agent now names another build, so the app reloads it and the node
+ *    runs the new code on the same world (docs/packaging.md §4.1). An app from before the rename (Isocline.app) is quit
+ *    too and moved to the Trash; the new app retires its home node and moves its world to the new folder when it
+ *    opens (docs/design/rename-zirma.md §3.2).
  */
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { backup, DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { dataDirNamed, stageDataDir } from "../packages/core/src/stage.ts";
+import { type AppSteps, stageApp, switchApp } from "../packages/desktop/src/replace-app.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const target = "/Applications/Zirma.app";
@@ -40,6 +44,21 @@ if (process.platform !== "darwin") throw new Error("Zirma.app is installed on a 
 const commit = read("git", ["rev-parse", "--short", `${ref}^{commit}`]);
 const build = mkdtempSync(join(tmpdir(), "zirma-build-"));
 
+/** The real commands for replace-app.ts. */
+const appSteps: AppSteps = {
+  copy: (from, to) => run("/usr/bin/ditto", [from, to]),
+  check(app) {
+    run("/usr/bin/codesign", ["--verify", "--deep", "--strict", app]);
+    const stamped = stampOf(app);
+    // Both short forms of one commit from one repository, but one may have been made longer to stay unique.
+    if (!stamped || !(stamped.startsWith(commit) || commit.startsWith(stamped))) throw new Error(`The build says it is ${stamped || "no commit"}, not ${commit}; nothing was replaced.`);
+  },
+  quit,
+  open: (app) => run("/usr/bin/open", [app]),
+  trash: toTrash,
+  say: step,
+};
+
 try {
   step(`Checking out ${commit} (${read("git", ["log", "-1", "--format=%s", commit])})`);
   run("git", ["worktree", "add", "--detach", build, commit]);
@@ -56,29 +75,35 @@ try {
   step("Building Zirma.app");
   run("npm", ["run", "package:mac", "--", "--no-dmg"], build);
   const built = join(build, "dist", "mac", "Zirma.app");
+  // Beside the installed app, checked there; the installed one is untouched until it is switched below. This first
+  // puts right anything an earlier install cut off half way left behind.
+  const staged = stageApp(built, target, appSteps);
 
   const current = [target, OLD_TARGET].find((app) => existsSync(app));
   const installed = current ? JSON.parse(readFileSync(join(current, "Contents", "Resources", "app", "package.json"), "utf8")).commit as string | undefined : undefined;
   const saved = await backupWorld(installed ?? "none");
   if (saved) step(`Backed up the world (as ${installed ?? "no build"} left it) to ${saved}`);
 
-  if (existsSync(target)) {
-    quit(target);
-    rmSync(target, { recursive: true, force: true });
-  }
   if (existsSync(OLD_TARGET)) {
     quit(OLD_TARGET);
-    const trash = join(homedir(), ".Trash", `Isocline ${new Date().toISOString().replace(/[:.]/g, "-")}.app`);
     step(`Moving ${OLD_TARGET} to the Trash`);
-    renameSync(OLD_TARGET, trash);
+    toTrash(OLD_TARGET);
   }
-  step(`Installing ${target}`);
-  run("/usr/bin/ditto", [built, target]);
-  run("/usr/bin/open", [target]);
-  const stamped = JSON.parse(readFileSync(join(target, "Contents", "Resources", "app", "package.json"), "utf8")).commit;
-  console.log(`\nZirma ${stamped} is installed. Its home node log: ~/Library/Logs/Zirma/zirma.home-node.log`);
+  switchApp(staged, target, appSteps);
+  console.log(`\nZirma ${stampOf(target)} is installed. Its home node log: ~/Library/Logs/Zirma/zirma.home-node.log`);
 } finally {
   try { run("git", ["worktree", "remove", "--force", build]); } catch { rmSync(build, { recursive: true, force: true }); }
+}
+
+/** The commit a built app was made from (package-mac.ts stamps it). */
+function stampOf(app: string): string {
+  return String(JSON.parse(readFileSync(join(app, "Contents", "Resources", "app", "package.json"), "utf8")).commit ?? "");
+}
+
+/** Into the user's Trash under a name that says when, where it can still be taken back by hand. */
+function toTrash(path: string): void {
+  const name = basename(path).replace(/\..*$/, "");
+  renameSync(path, join(homedir(), ".Trash", `${name} ${new Date().toISOString().replace(/[:.]/g, "-")}.app`));
 }
 
 /** Quits an installed app and waits for it: politely, then by signal, since a dialog left open keeps it from
