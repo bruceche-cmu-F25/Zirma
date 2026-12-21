@@ -143,7 +143,7 @@ export const todoModule = defineModule({
     "Words put down as typed: a message may say it was already put down word for word as a todo, and give that todo's id. The todo is there, due today, its title the whole sentence; use the id as given, without listing todos to find it. Make it right in one todo_update: newTitle is only the thing to do, a few words, with no day, no hour, nothing in brackets and no \"要\", \"得\", \"记得\"; due is the day the words name (none named: leave it today; said to be for some time later: an empty due); at its hour; and its area. When the words name several things to do, this todo keeps the first alone and each other thing gets its own todo_add (or its own event). When the thing belongs in the calendar, propose the event and leave this todo's title and day as they are: it becomes the event's todo by itself, titled as the event. Give it only its area, in the same step as proposing (todo_update with area alone). When the words are not something to do (a question, a change to another todo, something reported done), call todo_take_back with that id before anything else.",
   ].join("\n"),
   areaRemoved: (world, id, moveTo) => { moveTodosOutOfArea(world, id, moveTo); },
-  proposed: (world, proposal) => todosForProposedEvents(world, proposal.steps, proposal.replaced, landedTodo(world)).join("\n") || undefined,
+  proposed: (world, proposal) => todosForProposedEvents(world, proposal.steps, proposal.replaced, landedTodo(world), proposal.id).join("\n") || undefined,
 
   ops: [
     defineOp({

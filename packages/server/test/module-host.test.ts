@@ -5,10 +5,10 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { claimNextRun, getConversation, getRun, listConversations, recordDomainEvent, withCoreContext, type EnginePort } from "@zirma/core";
-import { defineBridge, defineModule, type JobClock, type ZirmaModule } from "@zirma/module-kit";
+import { CORE_MIGRATIONS, finishRun, openWorld, submitRun, claimNextRun, getConversation, getRun, listConversations, recordDomainEvent, withCoreContext, type EnginePort } from "@zirma/core";
+import { assistantTools, moduleMigrations, defineBridge, defineModule, type JobClock, type ZirmaModule } from "@zirma/module-kit";
 import { createNotesModule, indexLibrary, taskChanges } from "@zirma/module-notes";
-import { addFromNote, calendarTodoBridge, completeTodo, listTodos, noteTodoBridge, todoModule, type CalendarView } from "@zirma/module-todo";
+import { addFromNote, calendarTodoBridge, completeTodo, listTodos, noteTodoBridge, todoModule, updateTodo, type CalendarView } from "@zirma/module-todo";
 import { openHome } from "../src/index.ts";
 import { hostModules, startJob, tickModuleJobs } from "../src/module-host.ts";
 
@@ -221,4 +221,35 @@ test("calendar events become todos through the bridge, from whatever calendar it
     stop();
     second.home.close();
   }
+});
+
+test("corrected calendar proposals keep each todo's identity across turns, reordering and user edits", async (t) => {
+  const { calendarModule } = await import("@zirma/module-calendar");
+  const modules = [todoModule, calendarModule];
+  const w = openWorld(":memory:", [...CORE_MIGRATIONS, ...moduleMigrations(modules)]);
+  t.after(() => w.close());
+  w.db.prepare("INSERT INTO calendar_sources (account,can_write,calendars) VALUES (?,1,?)")
+    .run("user@example.invalid", JSON.stringify([{ name: "Personal", id: "cal", writable: true }]));
+  const tool = assistantTools(w, modules).find((one) => one.name === "propose")!;
+  const add = (title: string, hour: string) => ({ tool: "calendar_add", params: { title, start: "2027-02-10T" + hour + ":00" } });
+  let conversationId: string | undefined;
+  const propose = async (requestId: string, calls: ReturnType<typeof add>[]) => {
+    const { run } = submitRun(w, { requestId, profile: "assistant", goal: "Plan", conversationId });
+    claimNextRun(w, "test");
+    const reply = await withCoreContext({ actor: "alfred", run: { id: run.id, owner: "test" } }, () =>
+      tool.execute({ title: "Plan", summary: "", replaces: !!conversationId, calls }, new AbortController().signal));
+    assert.ok(typeof reply === "string");
+    assert.match(reply, /^Proposed/);
+    finishRun(w, run.id, "test", { status: "completed", reply });
+    conversationId = run.conversationId;
+  };
+  await propose("plan-first", [add("Review", "09"), add("Review 2", "11")]);
+  assert.equal(listTodos(w).length, 2);
+  const [a, b] = listTodos(w);
+  await propose("plan-second", [add("Review", "09"), add("Review 2", "14")]);
+  const times = () => listTodos(w).map(({ id, at }) => [id, at]);
+  assert.deepEqual(times(), [[a.id, "09:00"], [b.id, "14:00"]]);
+  updateTodo(w, { id: a.id }, { waitingOn: "More details" });
+  await propose("plan-third", [add("Review 2", "15"), add("Review", "10")]);
+  assert.deepEqual(times(), [[a.id, "09:00"], [b.id, "15:00"]]);
 });
