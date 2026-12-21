@@ -85,7 +85,8 @@ test("connecting a Google account: consent URL, callback, token in the secret st
   const stored = JSON.parse((await t.secrets.get("google:you@gmail.com"))!);
   assert.equal(stored.refresh, "refresh-1");
   assert.equal(statSync(join(t.dataDir, "secrets.json")).mode & 0o777, 0o600);
-  // The account list has no secrets in it.
+  // The account list has no secrets in it and is readable only by the user.
+  assert.equal(statSync(join(t.dataDir, "connections.json")).mode & 0o777, 0o600);
   assert.doesNotMatch(readFileSync(join(t.dataDir, "connections.json"), "utf8"), /refresh|access/);
   assert.deepEqual(google.status().accounts.map((account) => [account.email, account.capabilities]), [["you@gmail.com", ["calRead"]]]);
 });
@@ -117,6 +118,12 @@ test("cancelling at Google, and cancelling from Zirma, end the sign-in without c
   await callback(denied.url, { error: "access_denied", state: new URL(denied.url).searchParams.get("state")! });
   assert.equal(google.flow(denied.id)?.status, "cancelled");
 
+  const xss = await google.start({ capabilities: ["calRead"] });
+  const xssPage = await callback(xss.url, { error: "<script>alert(1)</script>", state: new URL(xss.url).searchParams.get("state")! });
+  const html = await xssPage.text();
+  assert.doesNotMatch(html, /<script>alert\(1\)<\/script>/);
+  assert.match(html, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
+
   const abandoned = await google.start({ capabilities: ["calRead"] });
   assert.equal(google.cancel(abandoned.id)?.status, "cancelled");
   await assert.rejects(callback(abandoned.url, { code: "c", state: "s" }));
@@ -133,6 +140,12 @@ test("access tokens refresh when expired; a refused refresh marks the account br
   const stored = JSON.parse((await t.secrets.get("google:you@gmail.com"))!);
   await t.secrets.set("google:you@gmail.com", JSON.stringify({ ...stored, expires: Date.now() - 1 }));
   assert.equal(await google.accessToken("you@gmail.com"), "access-2");
+  // Concurrent callers seeing an expired token share a single refresh POST.
+  await t.secrets.set("google:you@gmail.com", JSON.stringify({ ...stored, expires: Date.now() - 1 }));
+  const refreshesBefore = t.calls.filter((call) => call.body?.get("grant_type") === "refresh_token").length;
+  const both = await Promise.all([google.accessToken("you@gmail.com"), google.accessToken("you@gmail.com")]);
+  assert.deepEqual(both, ["access-2", "access-2"]);
+  assert.equal(t.calls.filter((call) => call.body?.get("grant_type") === "refresh_token").length, refreshesBefore + 1);
   assert.deepEqual(await google.check("you@gmail.com"), { calendar: 3 });
   assert.equal(t.calls.at(-1)!.auth, "Bearer access-2");
 

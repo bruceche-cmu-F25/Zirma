@@ -521,16 +521,16 @@ export function answerRequest(world: World, id: string, input: { requestId: stri
       const { detailKind, grant } = run.request;
       const by = input.by ?? "home";
       withCoreContext({ actor: "user" }, () => {
-        if (answer === "always" && detailKind && detailKind !== "site") {
+        if (answer === "allow_session") {
+          updateConversation(world, run.conversationId, { mode: "edits", now });
+        } else {
+          // `always` keeps only what `detailKind` names; never fall through to switching the session's mode.
+          if (detailKind === "site") return; // The web tool that asked keeps the site (docs/design/web.md §5).
           if (!grant) throw new RunError("state", "This question has nothing to allow always");
           if (detailKind === "command") grantCommand(world, run.conversationId, grant, by, now);
           else if (detailKind === "folder") grantFolder(world, run.conversationId, grant, by, now);
-          else grantTool(world, grant, by, now);
-        } else if (detailKind === "site") {
-          // The tool that asked keeps the site (docs/design/web.md §5); nothing about the conversation changes.
-        } else {
-          // `allow_session`; and older in-project edit prompts, which used "always" for the mode switch.
-          updateConversation(world, run.conversationId, { mode: "edits", now });
+          else if (detailKind === "tool") grantTool(world, grant, by, now);
+          else throw new RunError("state", "This question has nothing to allow always");
         }
       });
     }

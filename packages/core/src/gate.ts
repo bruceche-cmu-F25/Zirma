@@ -115,6 +115,8 @@ export interface Situation {
   folders: readonly string[];
   /** The connectors' tools the user always allows, as `server/tool` (grants.ts `toolKey`). */
   tools: readonly string[];
+  /** Zirma's own data directories (resolved): always ask, even on Linux, custom `ZIRMA_DATA_DIR`, or legacy names. */
+  protectedDirs?: readonly string[];
 }
 
 /** Places whose files always ask, however much else is allowed (engine-seam.md §3.1.2): keys, keychains, cookies,
@@ -130,8 +132,9 @@ const SENSITIVE_PLACES = [
 const SENSITIVE_FILE = /^(?:\.env(?:\..+)?|\.netrc|\.npmrc|\.pypirc|id_(?:rsa|dsa|ecdsa|ed25519)|.+\.(?:pem|key|p12|pfx))$/i;
 
 /** A place whose files always ask: no temporary folder, receipt or folder grant lets them through. */
-export function sensitivePath(path: string, home: string): boolean {
+export function sensitivePath(path: string, home: string, protectedDirs: readonly string[] = []): boolean {
   if (SENSITIVE_FILE.test(basename(path))) return true;
+  if (protectedDirs.some((dir) => path === dir || insideOf(dir, path))) return true;
   return SENSITIVE_PLACES.some((place) => {
     const dir = join(home, place);
     return path === dir || insideOf(dir, path);
@@ -168,7 +171,7 @@ export function decideCall(call: ExternalCall, situation: Situation): CallDecisi
       if (call.how === "read" && situation.files.includes(path)) return FREE;
       if (project && (path === project.root || insideOf(project.root, path))) return FREE;
       if (project && situation.others.some((other) => path === other || insideOf(other, path))) return FREE;
-      if (sensitivePath(path, situation.home)) return ask();
+      if (sensitivePath(path, situation.home, situation.protectedDirs)) return ask();
       if (situation.scratch.some((dir) => insideOf(dir, path))) return FREE;
       if (call.how === "read" && situation.written.includes(path)) return FREE;
       if (situation.folders.some((dir) => path === dir || insideOf(dir, path))) return FREE;
@@ -194,7 +197,8 @@ export function decideCall(call: ExternalCall, situation: Situation): CallDecisi
       return readOnlyByHints(call.hints) || situation.tools.includes(key) ? FREE : ask(false, key);
     }
     case "resource":
-      // The adapter reaches only the servers the user connected; reading what they offer is like a read-only tool.
+      // Reading a resource names the server the user connected; listing spans only the servers the adapter connected.
+      if (call.how === "read" && call.server === undefined) return ask();
       return FREE;
     default:
       return ask();
@@ -256,6 +260,8 @@ export interface GateDeps {
   locale: Locale;
   assistant: string;
   now?(): number;
+  /** Called when deciding or asking throws unexpectedly; the call still fails closed as denied. */
+  onError?(error: unknown): void;
 }
 
 /** A diff is shown with the question up to this size; past it, its first part and a note. */
@@ -349,7 +355,8 @@ export function createExternalGate(deps: GateDeps): ExternalGate & {
       let verdict: { go: true } | { go: false; tell: string };
       try {
         verdict = await permit(call, question(call, created, names.about));
-      } catch {
+      } catch (error) {
+        deps.onError?.(error);
         verdict = { go: false, tell: GATE_TELL.denied };
       }
       // Stopped while it waited: nothing is recorded, nothing runs.
@@ -383,7 +390,10 @@ export function createExternalGate(deps: GateDeps): ExternalGate & {
     },
 
     async command(text, command) {
-      const verdict = await permit({ kind: "command", command }, { question: text, detail: command, detailKind: "command" }).catch(() => ({ go: false as const, tell: GATE_TELL.denied }));
+      const verdict = await permit({ kind: "command", command }, { question: text, detail: command, detailKind: "command" }).catch((error) => {
+        deps.onError?.(error);
+        return { go: false as const, tell: GATE_TELL.denied };
+      });
       return verdict.go ? "allow" : "deny";
     },
 

@@ -21,7 +21,7 @@ import { newId } from "./ids.ts";
 import { assistantNameOf, getSettings, userLocale } from "./settings.ts";
 import { firingContext } from "./automations.ts";
 import {
-  answerRequest, attemptDay, claimNextRun, conversationBefore, finishRun, heartbeatRun, runAfter, runBranches, openRequest, RUN_LEASE_MS, runAnswers, sweepRuns,
+  answerRequest, attemptDay, claimNextRun, conversationBefore, finishRun, heartbeatRun, runAfter, runBranches, openRequest, RUN_LEASE_MS, runAnswers, RunError, sweepRuns,
   type Run,
 } from "./runs.ts";
 import { keepRunSources, splitAnswer, type ToolAnswer } from "./run-sources.ts";
@@ -212,6 +212,8 @@ export interface ExecuteOptions {
   /** The system's temporary folders, read without asking (engine-seam.md §3.1.2); none when left out. Never the
    * root or the home folder. */
   scratch?: readonly string[];
+  /** Zirma's own data directories: always ask before reading (engine-seam.md §3.1.2). */
+  protectedDirs?: readonly string[];
   /** What the user is asked before one of the engine's own tools goes on, in their language. English without it. */
   gateWords?: GateWords;
 }
@@ -253,8 +255,9 @@ async function drive(world: World, run: Run, engine: EnginePort, options: Execut
   const heartbeat = setInterval(() => {
     try {
       if (heartbeatRun(world, run.id, options.owner, { leaseMs }).cancelRequested) controller.abort(new Stop("cancel"));
-    } catch {
-      controller.abort(new Stop("lease"));
+    } catch (error) {
+      if (error instanceof RunError && error.code === "lease") controller.abort(new Stop("lease"));
+      else controller.abort(error);
     }
   }, options.heartbeatMs ?? Math.floor(leaseMs / 3));
   // A heartbeat alone never keeps the process alive.
@@ -310,13 +313,14 @@ async function drive(world: World, run: Run, engine: EnginePort, options: Execut
   // conversation changed outside its project (more join as this run changes them).
   const home = realPath(homedir());
   const scratch = [...new Set((options.scratch ?? []).map(realPath))].filter((dir) => dir !== "/" && dir !== home && !insideOf(dir, home));
+  const protectedDirs = [...new Set((options.protectedDirs ?? []).map(realPath))];
   const written = new Set(filesChangedIn(world, conversation.id));
   const situation = (): Situation => {
     const { mode, grants } = sessionPermissions(world, conversation.id);
     return {
       project: root ? { root, mode: mode ?? "plan", commands: grants.map((grant) => grant.command) } : null,
       others, readable, files: sent, unattended: profile.unattended === true,
-      home, scratch, written: [...written],
+      home, scratch, protectedDirs, written: [...written],
       folders: listFolderGrants(world, conversation.id).map((grant) => grant.folder),
       tools: listToolGrants(world).map((grant) => toolKey(grant.server, grant.tool)),
     };
@@ -357,6 +361,10 @@ async function drive(world: World, run: Run, engine: EnginePort, options: Execut
     words: options.gateWords ?? englishGateWords,
     locale: userLocale(world),
     assistant: assistantNameOf(getSettings(world)),
+    onError: (error) => {
+      if (controller.signal.aborted) return;
+      options.onEngineError?.(run, error);
+    },
   });
   // A background command (process_start) is decided like the engine's own commands.
   if (workspace) toolContext.command = (question, command) => gate.command(question, command);
@@ -450,7 +458,10 @@ async function drive(world: World, run: Run, engine: EnginePort, options: Execut
       gate.settle();
       await finishSteering?.();
       return finishRun(world, run.id, options.owner, stop === "cancel" ? { status: "cancelled" } : { status: "failed", error: errorCode(error) });
-    } catch {
+    } catch (finishError) {
+      if (!(finishError instanceof RunLeaseLostError) && !(finishError instanceof RunError && finishError.code === "lease")) {
+        options.onEngineError?.(run, finishError);
+      }
       return { ...run, state: "interrupted" };
     }
   } finally {
