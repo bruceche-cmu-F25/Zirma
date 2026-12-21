@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -116,4 +117,46 @@ test("HTTP clients see an explicit archive choice and can finish the original ta
     server.close();
     home.close();
   }
+});
+
+test("ordinary archive protects ignored files and checks again after stopping the session", async (t) => {
+  const root = mkdtempSync(join(tmpdir(), "archive-ignored-"));
+  const home = setup(join(root, "world"));
+  t.after(() => { home.close(); rmSync(root, { recursive: true, force: true }); });
+  const folder = join(root, "project"), tree = join(root, "tree");
+  const git = (...args: string[]) => execFileSync("git", args, { cwd: root, stdio: "pipe" });
+  git("init", "-q", "-b", "main", folder);
+  writeFileSync(join(folder, ".gitignore"), "private/\n*.draft\n");
+  git("-C", folder, "add", ".gitignore");
+  git("-C", folder, "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-qm", "start");
+  git("-C", folder, "worktree", "add", "-qb", "task", tree);
+  const project = addProject(home.world, { path: folder });
+  trustProject(home.world, project.id);
+  const s = startSession(home.world, { projectId: project.id, title: "Edit", worktree: { path: tree, branch: "task" } });
+  const draft = join(tree, "only\ncopy.draft");
+  writeFileSync(draft, "private");
+  await assert.rejects(home.archives.request(s.id), { code: "dirty", count: 1 });
+  assert.equal(readFileSync(draft, "utf8"), "private");
+  assert.equal(getConversation(home.world, s.id).archivePlan, null);
+  unlinkSync(draft);
+  const late = join(tree, "private", "last.txt");
+  t.mock.method(home.processes, "stopSession", async () => {
+    mkdirSync(join(tree, "private"), { recursive: true });
+    writeFileSync(late, "last edit");
+  });
+  await assert.rejects(home.archives.request(s.id), { code: "dirty", count: 1 });
+  await home.archives.request(s.id, undefined, "keep");
+  assert.equal(readFileSync(late, "utf8"), "last edit");
+  assert.ok(getConversation(home.world, s.id).archivedAt);
+});
+
+test("a failed inspection never counts as a clean worktree", async (t) => {
+  const home = setup();
+  try {
+    const s = session(home);
+    const stop = t.mock.method(home.processes, "stopSession", async () => {});
+    await assert.rejects(home.archives.request(s.id), { code: "failed" });
+    assert.equal(stop.mock.callCount(), 0);
+    assert.equal(getConversation(home.world, s.id).archivePlan, null);
+  } finally { home.close(); }
 });
