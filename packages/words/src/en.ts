@@ -1158,6 +1158,7 @@ export const en: Record<keyof typeof zh, string> = {
   "ship.prTitle": "Push and open a PR",
   "ship.pushTitle": "Push to PR #{n}",
   "ship.changed": "The branch, commit or remote changed. Close this window and review the new target.",
+  "ship.renewed": "The branch just changed. This shows it as it is now: check it again.",
   "ship.prWhat": "Pushes branch {branch} to origin and opens a pull request into {main} on GitHub.",
   "ship.pushWhat": "Pushes the new commits on {branch} to origin; the PR updates with them.",
   "ship.prName": "PR title",

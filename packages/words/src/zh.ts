@@ -1157,6 +1157,7 @@ export const zh = {
   "ship.prTitle": "推送并开 PR",
   "ship.pushTitle": "推送到 PR #{n}",
   "ship.changed": "分支、提交或远端地址已变化。请关闭此窗口，重新核对发布目标。",
+  "ship.renewed": "分支刚有变化，上面已换成最新的，请再核对一次。",
   "ship.prWhat": "把分支 {branch} 推到 origin，并在 GitHub 上开一个合并到 {main} 的 PR。",
   "ship.pushWhat": "把分支 {branch} 的新提交推到 origin，PR 跟着更新。",
   "ship.prName": "PR 标题",
