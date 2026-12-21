@@ -54,7 +54,8 @@ export function autoFileState(world: World, now: Date = new Date()): AutoFileSta
 }
 
 /** Turns filing on its own on or off. Off, nothing waits any more: a link saved while it was on and not yet filed
- * stays where it is, and turning it on again does not reach back for it. */
+ * stays where it is, and turning it on again does not put it back in the queue. (The page's switch also goes through
+ * what is in Unfiled when it is turned on: `turnAutoFile` in filing.ts.) */
 export function setAutoFile(world: World, enabled: boolean): AutoFileState {
   return world.tx((db) => {
     if (autoFileOn(world) !== enabled) {

@@ -9,8 +9,7 @@ import {
   importLinks, mergeTopic, undoImport, updatePlace,
 } from "./domain.ts";
 import { IMPORT_CHUNK } from "./bookmarks.ts";
-import { setAutoFile } from "./autofile.ts";
-import { autoFileSnapshot, fileOne, FILE_INSTRUCTIONS, filePassRun, markPassSeen, startSweep, undoFilePass } from "./filing.ts";
+import { autoFileSnapshot, fileOne, FILE_INSTRUCTIONS, filePassRun, markPassSeen, startSweep, turnAutoFile, undoFilePass } from "./filing.ts";
 import { findTopic, topicPath, topicTree, under } from "./tree.ts";
 import { getCover, largeCovers, pendingCovers, recordCover, replaceCover } from "./covers.ts";
 import { fetchCover, fetchIcon, shrinkCover, fetchPage, PageFetchError, type IconFetcher, type PageFetcher, type PageInfo } from "./fetch.ts";
@@ -235,7 +234,7 @@ export function createLinksModule(options: { fetcher?: PageFetcher; icons?: Icon
       }),
       defineOp({ name: "link.import_undo", input: Type.Object({ importId: Type.String({ maxLength: 64 }) }), run: (world, input) => undoImport(world, input.importId) }),
       // The Auto-file button on the Links page (links-autofile.md §2).
-      defineOp({ name: "link.autofile", input: Type.Object({ enabled: Type.Boolean() }), run: (world, input) => { setAutoFile(world, input.enabled); return autoFileSnapshot(world); } }),
+      defineOp({ name: "link.autofile", input: Type.Object({ enabled: Type.Boolean() }), run: (world, input) => turnAutoFile(world, input.enabled) }),
       defineOp({ name: "link.autofile_undo", input: Type.Object({ id: Type.String({ maxLength: 64 }) }), run: (world, input) => undoFilePass(world, input.id) }),
       defineOp({ name: "link.autofile_seen", input: Type.Object({ id: Type.String({ maxLength: 64 }) }), run: (world, input) => markPassSeen(world, input.id) }),
       // The Unfiled button (links-autofile.md §2): go through every link nobody filed, whether or not the switch is on.

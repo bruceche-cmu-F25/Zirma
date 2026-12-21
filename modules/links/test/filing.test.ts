@@ -193,6 +193,40 @@ test("the Unfiled button goes through every link nobody filed, in passes, switch
   assert.deepEqual(op(w, "link.autofile_sweep", {}), ok(op(w, "link.autofile_sweep", {}) as object), "pressed again: another sweep, same answer");
 });
 
+test("turning the switch on goes through what already waits in Unfiled; turning it off stops that once the pass under way ends", () => {
+  const w = world();
+  const old = [saved(w, "o1"), saved(w, "o2")];
+  const kept = saved(w, "kept");
+  const reading = ok(saveClip(w, { url: "https://example.com/r", topic: "Reading", area: "learn" })).clip.topicId!;
+  op(w, "link.update", { id: kept, patch: { topicId: reading } });
+  op(w, "link.update", { id: kept, patch: { topicId: "" } });
+  const sweeps = () => listEvents(w).events.filter((event) => event.kind === "link.autofile_sweep").length;
+
+  const on = op(w, "link.autofile", { enabled: true }) as LinksSnapshot["autoFile"];
+  assert.equal(on?.enabled, true);
+  assert.equal(on?.sweeping, true, "what came before is gone through, as the Unfiled button would");
+  const due = filePassDue(w, Date.now());
+  assert.equal(due?.kind, "sweep", "right away, not after the quiet minute");
+  assert.ok(due && old.every((id) => due.itemIds.includes(id)) && !due.itemIds.includes(kept), "not the one left in Unfiled on purpose");
+  op(w, "link.autofile", { enabled: true });
+  assert.equal(sweeps(), 1, "pressed to what it already is: no second sweep");
+
+  const pass = beginFilePass(w, due!, Date.now());
+  const off = op(w, "link.autofile", { enabled: false }) as LinksSnapshot["autoFile"];
+  assert.equal(off?.sweeping, false);
+  assert.match(fileOne(w, { id: old[0], category: "Reading" }), /^Filed under Reading\.$/, "the pass under way finishes");
+  finishFilePass(w, pass);
+  assert.equal(filePassDue(w, Date.now()), null, "and no other starts");
+  assert.equal(snapshot(w).unsorted, 4, "the rest stays in Unfiled: the three default sites and o2");
+
+  // With nothing nobody filed, turning it on starts no sweep.
+  const empty = world();
+  const sites = ok(saveClip(empty, { url: "https://example.com/s", topic: "Sites", area: "work" })).clip.topicId!;
+  for (const place of (linksModule.snapshot!(empty) as LinksSnapshot).places) op(empty, "link.place", { id: place.id, topicId: sites });
+  assert.equal(snapshot(empty).unsorted, 0);
+  assert.equal((op(empty, "link.autofile", { enabled: true }) as LinksSnapshot["autoFile"])?.sweeping, false);
+});
+
 test("a pass whose run failed lets nothing go: its links wait, the page says when it tries again, and it slows down after three", () => {
   const w = world();
   setAutoFile(w, true);

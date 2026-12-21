@@ -7,7 +7,7 @@
  * it on the page and can undo it as a whole.
  */
 import { describeAreas, isArea, localDate, newId, recordDomainEvent, userLocale, type JobClock, type JobRun, type Locale, type World } from "@zirma/module-kit";
-import { AUTO_FILE_PER_DAY, autoFileOn, autoFileState, listFixes, waitingToFile } from "./autofile.ts";
+import { AUTO_FILE_PER_DAY, autoFileOn, autoFileState, listFixes, setAutoFile, waitingToFile } from "./autofile.ts";
 import { ensureTopic, listTopics, updateClip, updatePlace } from "./domain.ts";
 import { findTopic, topicPath, topicTree } from "./tree.ts";
 import type { AutoFileState } from "./types.ts";
@@ -184,6 +184,20 @@ export function startSweep(world: World, now: number = Date.now()): AutoFileStat
     if (!sweep) {
       db.prepare("UPDATE link_autofile SET sweep = ? WHERE one = 1").run(new Date(now).toISOString());
       recordDomainEvent(world, { kind: "link.autofile_sweep", subject: "link:autofile", payload: { count: unsortedCount(world) } });
+    }
+    return autoFileSnapshot(world, now);
+  });
+}
+
+/** The switch on the page (links-autofile.md §2, and its 【改 2026-12-20】). Turned on, what already waits in Unfiled with
+ * nobody having filed it is gone through as well, as the Unfiled button would (a sweep). Turned off, that stops too: a
+ * pass under way finishes, no other starts. Pressing it to what it already is changes nothing. */
+export function turnAutoFile(world: World, enabled: boolean, now: number = Date.now()): AutoFileState {
+  return world.tx((db) => {
+    if (autoFileOn(world) !== enabled) {
+      setAutoFile(world, enabled);
+      if (enabled && unsortedCount(world)) startSweep(world, now);
+      if (!enabled) db.prepare("UPDATE link_autofile SET sweep = NULL WHERE one = 1").run();
     }
     return autoFileSnapshot(world, now);
   });

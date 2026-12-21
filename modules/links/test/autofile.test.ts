@@ -44,7 +44,7 @@ test("links already filed when the update comes are the user's, and nothing wait
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
-test("filing on its own is off until the user turns it on from the page, and turning it on does not reach back", () => {
+test("filing on its own is off until the user turns it on from the page, and turning it on does not queue what came before", () => {
   const w = world();
   const early = ok(saveClip(w, { url: "https://example.com/early" })).clip;
   recordPage(w, early.id, { title: "Early" });
@@ -54,7 +54,7 @@ test("filing on its own is off until the user turns it on from the page, and tur
   assert.deepEqual((({ enabled, today, perDay }) => ({ enabled, today, perDay }))(op(w, "link.autofile", { enabled: true }) as { enabled: boolean; today: number; perDay: number }),
     { enabled: true, today: 0, perDay: AUTO_FILE_PER_DAY });
   assert.equal((linksModule.snapshot!(w) as LinksSnapshot).autoFile?.enabled, true);
-  assert.deepEqual(waiting(w), [], "what was saved before it was on stays where it is");
+  assert.deepEqual(waiting(w), [], "what was saved before it was on does not join the queue (the switch's sweep goes through it: filing.test.ts)");
 
   const late = ok(saveClip(w, { url: "https://example.com/late" })).clip;
   assert.deepEqual(waiting(w), [], "a saved thing waits for its page first, to have a title to go by");

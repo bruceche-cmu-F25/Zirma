@@ -14,15 +14,19 @@ const ASKED_KEY = "zirma.links.autofileAsked";
 const asked = () => stored(ASKED_KEY) === "1";
 const remember = () => store(ASKED_KEY, "1");
 
-/** Turning filing on its own on or off. Off, the first press says what it does and what it sends before turning it
- * on; later presses turn it on at once. On, a press shows today's count and the way to turn it off. The head's
- * button and, on a phone, the ⋯ menu both press it. */
+/** Turning filing on its own on or off. Off, the first press says what it does (with what is already in Not filed,
+ * which it goes through first) and what it sends before turning it on; later presses turn it on at once. On, a press
+ * shows today's count and the way to turn it off. The head's button and, on a phone, the ⋯ menu both press it. */
 export function useAutoFile(state: AutoFileState | undefined, onError: (problem: unknown) => void, onSaid: (text: string) => void) {
   const { busy, run } = useRun<LinkOp>(onError);
   const [card, setCard] = useState(false);
-  const turn = (enabled: boolean) => void run("link.autofile", { enabled }, () => {
+  const turn = (enabled: boolean) => void run("link.autofile", { enabled }, (result) => {
     setCard(false);
-    if (enabled) { remember(); onSaid(t("links.auto.turnedOn")); }
+    if (!enabled) return;
+    remember();
+    // Turned on, it goes through what is already in Not filed first (links-autofile.md §2 【改 2026-12-20】).
+    const after = result as AutoFileState | undefined;
+    onSaid(after?.sweeping && after.unsorted ? t("links.auto.turnedOnOld", { n: after.unsorted }) : t("links.auto.turnedOn"));
   });
   const press = () => { if (state && !state.enabled && asked()) turn(true); else setCard(true); };
   const view = card && state ? (
@@ -31,7 +35,7 @@ export function useAutoFile(state: AutoFileState | undefined, onError: (problem:
         <h3>{t("links.auto.title")}</h3>
         {state.enabled
           ? <p>{t("links.auto.isOn", { n: state.today, max: state.perDay })}</p>
-          : <><p>{t("links.auto.about")}</p><p className="quiet">{t("links.auto.sends")}</p></>}
+          : <><p>{state.unsorted ? t("links.auto.aboutOld", { n: state.unsorted }) : t("links.auto.about")}</p><p className="quiet">{t("links.auto.sends")}</p></>}
         <div className="lr-foot">
           <span />
           {state.enabled
