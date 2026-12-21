@@ -94,12 +94,15 @@ export type SaveState =
 export type EditorMode = "page" | "bench";
 
 export interface EditorHandle {
-  /** Saves now (before leaving the page, changing its icon). Resolves when nothing is waiting. */
-  flush(): Promise<void>;
+  readonly id: string;
+  /** Saves now (before leaving the page, changing its icon). False if the latest edit is still unsaved. */
+  flush(): Promise<boolean>;
   /** Takes the file's version and shows it (after "changed elsewhere": use theirs). */
   load(text: string, fp: string | null): void;
   /** The page as Markdown, for "save as a new page" when this one cannot be saved. */
   markdown(): string;
+  /** The user kept these words as a separate page. Only later edits need recovery. */
+  copied(): void;
   /** The page as it read right after words were pasted into it while it was empty (Markdown), or null: what tidying
    * them may reshape. A line not in it is one the user wrote since. */
   pastedAs(): string | null;
@@ -345,6 +348,10 @@ const ADDRESS = /^https?:\/\/\S+$/i;
 /** HTML that carries its own formatting (a web page, a chat's rendered reply), pasted as it is. */
 const SEMANTIC_HTML = /<(?:strong|b|em|i|s|del|h[1-6]|ul|ol|li|table|a|code|blockquote|img)[\s>]/i;
 
+// Back/forward and switching modules can unmount an editor without going through openPage.
+// Keep only pending edits in this window, with their original base, never in persistent browser storage.
+const pendingEdits = new Map<string, { doc: PmNode; text: string; fp: string | null }>();
+
 export function NoteEditor({ detail, readOnly, mode = "page", arranging = false, onLink, onState, onBlank, handle, exists, tasks, focus, flash, suggestions, onDecide, onError, onEdit, onMerged, onSubpage, onPasted, onAdded, onFiled, onSource, onSquare, onBatch, paste, onAsk, onAskPage, asked, answer, onLetGo, marks, lit, onMark, pages, savedLinks, chats, onFindRelated }: {
   detail: PageDetail;
   readOnly: boolean;
@@ -440,6 +447,7 @@ export function NoteEditor({ detail, readOnly, mode = "page", arranging = false,
   });
   /** The words as they stood when the page was last looked at another way (`mode`): what is not saved yet stays. */
   const keptDoc = useRef<PmNode | null>(null);
+  const copied = useRef<PmNode | null>(null);
   /** A cover is used, not typed in; what its components change is still saved. */
   const typed = !readOnly && mode !== "bench";
   /** The user put the cursor in the words (since the page was loaded): it marks where 「放进这一页」 goes. */
@@ -510,7 +518,7 @@ export function NoteEditor({ detail, readOnly, mode = "page", arranging = false,
     parsed: parsePage(detail.text), text: detail.text, fp: detail.fp, busy: false, again: false, stuck: false,
   });
   const timer = useRef<number | undefined>(undefined);
-  const settled = useRef<Array<() => void>>([]);
+  const settled = useRef<Array<(saved: boolean) => void>>([]);
   const [, setTick] = useState(0);
   const report = useRef(onState);
   report.current = onState;
@@ -566,16 +574,26 @@ export function NoteEditor({ detail, readOnly, mode = "page", arranging = false,
     return true;
   };
 
-  const flush = async (): Promise<void> => {
+  const dirty = () => {
+    const editor = view.current;
+    if (!editor || readOnly) return false;
+    const current = page.current;
+    const composed = compose(current.parsed, assignSources(current.parsed, docToBlocks(editor.state.doc)));
+    return !composed.ok || composed.text !== current.text;
+  };
+
+  const flush = async (): Promise<boolean> => {
     window.clearTimeout(timer.current);
     const current = page.current;
     const editor = view.current;
-    if (!editor || readOnly || current.stuck) return;
+    if (readOnly) return true;
+    if (!editor || current.stuck) return false;
     if (current.busy) { current.again = true; return new Promise((resolve) => settled.current.push(resolve)); }
-    const blocks = docToBlocks(editor.state.doc);
+    const sent = editor.state.doc;
+    const blocks = docToBlocks(sent);
     const composed = compose(current.parsed, assignSources(current.parsed, blocks));
-    if (!composed.ok) { report.current({ kind: "unsaved" }); return; }
-    if (composed.text === current.text) { report.current({ kind: "saved" }); return; }
+    if (!composed.ok) { report.current({ kind: "unsaved" }); return false; }
+    if (composed.text === current.text) { report.current({ kind: "saved" }); return true; }
     current.busy = true;
     report.current({ kind: "saving" });
     let answer: Awaited<ReturnType<typeof notes.save>> | { failed: unknown };
@@ -585,12 +603,20 @@ export function NoteEditor({ detail, readOnly, mode = "page", arranging = false,
       answer = { failed: error };
     }
     current.busy = false;
+    if (view.current !== editor || page.current !== current) {
+      // An unmounted editor must not report a late failure or merge into the next page.
+      const saved = "ok" in answer && answer.ok && editor.state.doc === sent;
+      for (const resolve of settled.current.splice(0)) resolve(saved);
+      return saved;
+    }
     if ("failed" in answer) report.current({ kind: "failed", error: answer.failed });
     else if (answer.ok) {
       current.fp = answer.fp;
       current.text = composed.text;
       current.parsed = parsePage(composed.text);
-      report.current({ kind: "saved" });
+      // Typing during a slow save may still be inside the debounce interval when navigation resumes.
+      if (editor.state.doc !== sent) current.again = true;
+      else report.current({ kind: "saved" });
     } else if (answer.reason === "changed" && answer.current && bringIn(editor, current, answer.current)) {
       // What changed elsewhere is in the editor now, beside the user's words, and the page stands on that version:
       // saved again at once, on top of it.
@@ -601,11 +627,14 @@ export function NoteEditor({ detail, readOnly, mode = "page", arranging = false,
       current.stuck = true;
       report.current(answer.reason === "changed" ? { kind: "changed", current: answer.current } : { kind: answer.reason === "library" ? "library" : "unsaved" });
     }
-    if (current.again && !current.stuck) { current.again = false; await flush(); }
-    for (const resolve of settled.current.splice(0)) resolve();
+    let saved = "ok" in answer && answer.ok;
+    if (current.again && !current.stuck) { current.again = false; saved = await flush(); }
+    for (const resolve of settled.current.splice(0)) resolve(saved);
+    return saved;
   };
 
   useImperativeHandle(handle, () => ({
+    id: detail.id,
     flush,
     load(text, fp) {
       placed.current = false;
@@ -619,14 +648,10 @@ export function NoteEditor({ detail, readOnly, mode = "page", arranging = false,
     markdown() {
       return view.current ? writeBlocks(docToBlocks(view.current.state.doc)) : page.current.text;
     },
+    copied() { copied.current = view.current?.state.doc ?? null; },
     pastedAs: () => pastedAs.current,
     fp: () => page.current.fp,
-    dirty() {
-      const editor = view.current;
-      if (!editor || readOnly) return false;
-      const composed = compose(page.current.parsed, assignSources(page.current.parsed, docToBlocks(editor.state.doc)));
-      return !composed.ok || composed.text !== page.current.text;
-    },
+    dirty,
     askedSource() {
       const editor = view.current;
       const range = editor ? askedKey.getState(editor.state) : null;
@@ -694,6 +719,13 @@ export function NoteEditor({ detail, readOnly, mode = "page", arranging = false,
   // biome-ignore lint/correctness/useExhaustiveDependencies: made again only for another page, library, mode or read-only state: remaking it at every render would lose the cursor and the undo history
   useEffect(() => {
     const editable = typed;
+    const key = JSON.stringify([detail.library, detail.id]);
+    const pending = !readOnly && pendingEdits.get(key);
+    if (pending) {
+      pendingEdits.delete(key);
+      keptDoc.current = pending.doc;
+      page.current = { text: pending.text, fp: pending.fp, parsed: parsePage(pending.text), busy: false, again: false, stuck: false };
+    }
     const editor = new EditorView(host.current!, {
       // Looked at another way: the same words, with what was not saved yet.
       state: keptDoc.current ? EditorState.create({ doc: keptDoc.current, plugins: pluginsFor() }) : stateFor(page.current.parsed),
@@ -848,6 +880,7 @@ export function NoteEditor({ detail, readOnly, mode = "page", arranging = false,
       },
     });
     view.current = editor;
+    if (pending) void flush();
     tellBlank(editor.state.doc);
     if (mode !== "bench") editor.dispatch(editor.state.tr.setMeta(marksKey, { marks: marksByPrint(latest.current.marks), lit: latest.current.lit ?? null }).setMeta("addToHistory", false));
     if (editable) editor.dispatch(editor.state.tr.setMeta(tasksKey, latest.current.tasks?.listed ?? new Set()).setMeta("addToHistory", false));
@@ -871,11 +904,26 @@ export function NoteEditor({ detail, readOnly, mode = "page", arranging = false,
       pastedAs.current = writeBlocks(docToBlocks(editor.state.doc));
       void flush();
     }
+    const warn = (event: BeforeUnloadEvent) => {
+      if (page.current.busy || dirty()) {
+        event.preventDefault();
+        event.returnValue = true;
+      }
+    };
+    window.addEventListener("beforeunload", warn);
     const leave = () => void flush();
     window.addEventListener("pagehide", leave);
     return () => {
+      window.removeEventListener("beforeunload", warn);
       window.removeEventListener("pagehide", leave);
-      void flush();
+      const current = page.current;
+      if (copied.current !== editor.state.doc && (current.busy || dirty())) {
+        const edit = { doc: editor.state.doc, text: current.text, fp: current.fp };
+        pendingEdits.set(key, edit);
+        void flush().then((saved) => {
+          if (saved && pendingEdits.get(key) === edit) pendingEdits.delete(key);
+        });
+      }
       keptDoc.current = editor.state.doc;
       editor.destroy();
       view.current = null;

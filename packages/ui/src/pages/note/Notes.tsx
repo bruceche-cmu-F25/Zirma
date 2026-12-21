@@ -329,7 +329,12 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
     return () => { live = false; };
   }, [api, at, openTries]);
   const hold = asSheet?.hold;
-  useEffect(() => hold?.(() => editor.current?.flush() ?? Promise.resolve()), [hold]);
+  useEffect(() => hold?.(async () => { await editor.current?.flush(); }), [hold]);
+  // A blur and the action that follows it may share one save. Only act on the same, saved editor.
+  const saved = async () => {
+    const current = editor.current;
+    return !current || (await current.flush() && editor.current?.id === current.id && !editor.current.dirty());
+  };
   // The way to the open page is open in the tree.
   useEffect(() => {
     if (at) setOpen((was) => new Set([...was, ...pagesAbove(at)]));
@@ -376,7 +381,7 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
     // On a desk one part opens it: the sheet in use, or the side while the middle is empty.
     if (asSheet ? !asSheet.active : deskSide ? !deskSide.sheets.none : false) return;
     setMadeFor({ page: id, pasted: pastedWords.waiting() });
-    if (document.activeElement?.closest(".nt-doc")) tell.say({ text: t("notes.tidy.madeToast", { title: id.split("/").pop()! }), look: () => void openPage(id) });
+    if (editor.current?.dirty() || document.activeElement?.closest(".nt-doc")) tell.say({ text: t("notes.tidy.madeToast", { title: id.split("/").pop()! }), look: () => void openPage(id) });
     else openNew(id);
   });
 
@@ -385,7 +390,7 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
     if (!at || mtime === undefined || !detail || mtime <= loadedAt.current) return;
     loadedAt.current = mtime;
     void quietly(api.query<PageDetail>("note.page", { id: at }).then((found) => {
-      if (found.fp === editor.current?.fp() || editor.current?.dirty()) return;
+      if (editor.current?.id !== at || found.fp === editor.current.fp() || editor.current.dirty()) return;
       editor.current?.load(found.text, found.fp);
       setDetail(found);
     }), "refresh");
@@ -409,7 +414,7 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
   // 「起草了这一页」 when it had no words before.
   useWrittenFromNotes(runs, receipts, (written) => setPutFor({ page: written.page, entry: written.entry, drafted: written.drafted }));
   const undoPut = act(async (put: { page: string; entry: string }) => {
-    await editor.current?.flush();
+    if (!await saved()) return;
     const back = await op("note.undo", { entry: put.entry });
     if (back.ok === false) tell.say({ text: t(undoWhy(back.reason)) });
     setPutFor(null);
@@ -420,7 +425,7 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
     if (!detail || detail.zirma) return false;
     const id = detail.id;
     try {
-      await editor.current?.flush();
+      if (!await saved()) return false;
       const after = editor.current?.cursorBlock() ?? null;
       const answer = await op("note.put", { id, text: reply.text, after, near: reply.question, from: { conversation: reply.conversation, run: reply.run } });
       if (answer.ok === false) { tell.say({ text: t(putWhy(answer.reason)) }); return false; }
@@ -472,7 +477,7 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
   };
 
   const openPage = async (id: string | null, words?: string | { heading: string }) => {
-    await editor.current?.flush();
+    if (!await saved()) return;
     setFlash(id && words ? { page: id, words } : null);
     setDrawer(false);
     history.close();
@@ -481,6 +486,7 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
 
   const reload = async (id: string) => {
     const found = await api.query<PageDetail>("note.page", { id });
+    if (editor.current && (editor.current.id !== id || editor.current.dirty())) return;
     editor.current?.load(found.text, found.fp);
     setDetail(found);
     loadedAt.current = found.mtime;
@@ -488,15 +494,18 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
 
   const madeHere = made;
   const newPage = act(async (under: string | null, text?: string, name?: string) => {
-    await editor.current?.flush();
+    // Save As is the way out of a conflict. It must work even when saving the original cannot.
+    if (text === undefined && !await saved()) return;
     // Inside a thing's folder, a page made "at the top" is made in the folder.
     const parent = under ?? root;
     const made = await op("note.create", { parent, title: name ?? t("notes.untitled") });
     if (!made.id) { tell.failed(refusal(made)); return; }
-    if (!text) madeHere.current.add(made.id);
-    if (text) {
+    if (text === undefined) madeHere.current.add(made.id);
+    else {
       const found = await api.query<PageDetail>("note.page", { id: made.id });
-      await notes.save({ library: found.library, id: made.id, base: found.fp, text });
+      const copy = await notes.save({ library: found.library, id: made.id, base: found.fp, text });
+      if (!copy.ok || editor.current?.id !== at || editor.current.markdown() !== text) return;
+      editor.current.copied();
     }
     if (parent) setOpen((was) => new Set(was).add(parent));
     openNew(made.id);
@@ -576,7 +585,7 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
     if (!detail || starting) return;
     const id = detail.id;
     const offered = with_ ?? offers[id];
-    await editor.current?.flush();
+    if (!await saved()) return;
     // Words pasted into the empty page go with the page as the paste left it: what the user wrote beside them since is
     // theirs, kept word for word (the home node decides, tidy.ts askTidy).
     const pastedAs = !offered?.file && offered?.added === undefined ? editor.current?.pastedAs() ?? null : null;
@@ -680,7 +689,7 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
   /** Takes a tidying back, or puts in one that was held: the page may have another name afterwards. */
   const settleTidy = act(async (name: "note.tidy_undo" | "note.tidy_apply", state: TidyState) => {
     if (!detail) return;
-    await editor.current?.flush();
+    if (!await saved()) return;
     const answer = await op(name, { id: state.id });
     if (answer.ok === false || !answer.id) { tell.say({ text: t(undoWhy(answer.reason)) }); return; }
     // Taken back, the page is what was pasted again, and can be tidied again.
@@ -694,6 +703,7 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
   /** Takes back the page the assistant made from what was said in the bar; pasted words go back to the bar. */
   const unmake = act(async () => {
     if (!detail) return;
+    if (!await saved()) return;
     const id = detail.id;
     const entries = await api.query<HistoryEntry[]>("note.history", { id });
     const entry = entries.find((one) => one.kind === "create" && one.actor === ASSISTANT_ACTOR && !one.undone);
@@ -708,7 +718,7 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
     if (!detail || !page || page.zirma) return;
     const next = title.trim();
     if (!next || next === detail.title) { setTitle(detail.title); return; }
-    await editor.current?.flush();
+    if (!await saved()) { setTitle(detail.title); return; }
     // A rename that did not get through leaves the title as it is.
     const moved = await op("note.move", { id: detail.id, title: next }).catch((error: unknown) => { setTitle(detail.title); throw error; });
     if (!moved.id) { setTitle(detail.title); (moved.code === "exists" ? tell.say({ text: t("notes.renameExists") }) : tell.failed(refusal(moved))); return; }
@@ -721,7 +731,7 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
   const setIcon = act(async (icon: string | null) => {
     if (!detail) return;
     setMenu(null);
-    await editor.current?.flush();
+    if (!await saved()) return;
     await op("note.icon", { id: detail.id, icon });
     await quietly(reload(detail.id), "refresh");
   });
@@ -729,7 +739,7 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
   const remove = act(async () => {
     if (!detail) return;
     setMenu(null);
-    await editor.current?.flush();
+    if (!await saved()) return;
     const id = detail.id, name = detail.title;
     const done = await op("note.delete", { id });
     if (done.error) { tell.failed(refusal(done)); return; }
@@ -747,7 +757,7 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
 
   const flip = act(async (entry: HistoryEntry) => {
     if (!detail) return;
-    await editor.current?.flush();
+    if (!await saved()) return;
     const answer = await op("note.undo", { entry: entry.id, redo: entry.undone });
     if (answer.ok === false) tell.say({ text: t(undoWhy(answer.reason)) });
     if (entry.kind === "rename" && answer.ok) {
@@ -764,7 +774,7 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
   const move = act(async (parent: string | null) => {
     if (!detail) return;
     setMenu(null);
-    await editor.current?.flush();
+    if (!await saved()) return;
     const moved = await op("note.move", { id: detail.id, parent });
     if (!moved.id) { (moved.code === "exists" ? tell.say({ text: t("notes.renameExists") }) : tell.failed(refusal(moved))); return; }
     tell.say({ text: parent ? t("notes.moved", { to: parent.split("/").pop()! }) : t("notes.movedTop") });
@@ -777,7 +787,7 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
   const intoThing = act(async (to: { name: string; folder: string }) => {
     if (!detail) return;
     setMenu(null);
-    await editor.current?.flush();
+    if (!await saved()) return;
     const from = detail.id;
     const moved = await op("note.move", { id: from, parent: to.folder });
     if (!moved.id) { (moved.code === "exists" ? tell.say({ text: t("notes.renameExists") }) : tell.failed(refusal(moved))); return; }
@@ -798,7 +808,7 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
   const showMarkdown = act(async () => {
     if (!detail) return;
     setMenu(null);
-    await editor.current?.flush();
+    if (!await saved()) return;
     const found = await api.query<PageDetail>("note.page", { id: detail.id });
     setSheet({ path: `${snapshot?.library.root ?? ""}/${detail.id}.md`, text: found.text });
   });
@@ -857,8 +867,8 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
   const putOffer = act(async (id: string, drop: readonly number[]) => {
     if (!detail) return;
     const page = detail.id;
+    if (!await saved()) return;
     await decideFound(id, async () => {
-      await editor.current?.flush();
       const { proposal } = await api.accept(id, undefined, drop);
       // How many went in is the receipt's to say: a thing the page came to name while the offer waited is not put in
       // twice, and when the receipt could not be read no number is said.
@@ -872,7 +882,7 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
   });
   /** 「找相关的」 in the + list: said to Zirma as if typed, the page saved first so the cursor's line is in it. */
   const findRelated = line && detail && !detail.zirma && detail.id === at
-    ? () => { void (editor.current?.flush() ?? Promise.resolve()).then(() => line.say(t("notes.related.say"))); }
+    ? () => { void saved().then((ok) => { if (ok) line.say(t("notes.related.say")); }); }
     : undefined;
   /** 「都不要」: none of it, and none of it again on this page. */
   const noOffer = act(async (id: string) => {
@@ -881,7 +891,7 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
 
   /** The user's yes or no to one of the assistant's suggestions. A yes can be taken back from the line at the foot. */
   const decide = act(async (suggestion: Suggestion, accept: boolean) => {
-    await editor.current?.flush();
+    if (!await saved()) return;
     const id = proposalOf(suggestion.id);
     if (id) {
       try {
@@ -957,7 +967,7 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
     let now = id;
     if (plan.move) {
       const opened = !!at && (at === id || at.startsWith(`${id}/`));
-      if (opened) await editor.current?.flush();
+      if (opened && !await saved()) return;
       // On a desk the page may be open in a sheet: its words are saved first, and the sheet follows it.
       await deskSide?.sheets.flush();
       const moved = await op("note.move", { id, parent: plan.parent });
@@ -1163,8 +1173,8 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
                 </div>
                 {detail.zirma && !detail.kept && <p className="nt-meta"><Icon name="zirma" />{t("notes.readonly")}</p>}
                 {thing && (covers?.has(detail.id)
-                  ? <p className="nt-meta nt-desk-of"><Icon name="gauge" /><span>{t("notes.desk.of", { name: thing.name })}</span><button type="button" className="link" onClick={() => void editor.current?.flush().then(thing.open)}>{t("notes.desk.go")}</button></p>
-                  : <p className="nt-meta nt-desk-of"><Icon name="folder" /><span>{t("notes.thing.of", { name: thing.name })}</span><button type="button" className="link" onClick={() => void editor.current?.flush().then(thing.open)}>{t("notes.thing.go")}</button></p>)}
+                  ? <p className="nt-meta nt-desk-of"><Icon name="gauge" /><span>{t("notes.desk.of", { name: thing.name })}</span><button type="button" className="link" onClick={() => void saved().then((ok) => { if (ok) thing.open(); })}>{t("notes.desk.go")}</button></p>
+                  : <p className="nt-meta nt-desk-of"><Icon name="folder" /><span>{t("notes.thing.of", { name: thing.name })}</span><button type="button" className="link" onClick={() => void saved().then((ok) => { if (ok) thing.open(); })}>{t("notes.thing.go")}</button></p>)}
                 {kids.length > 0 && <div className="nt-kids" role="group" aria-label={t("notes.subpages")}>{kids.map((one) => (
                   <button type="button" key={one.id} className="nt-kid" onClick={() => void openPage(one.id)}><PageGlyph name={one.icon} size={15} /><span>{one.title}</span></button>
                 ))}{ordering && <Select label={t("notes.order.kids")} value={ordering.value} options={ordering.options} onChange={ordering.set}
