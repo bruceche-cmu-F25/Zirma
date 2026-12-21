@@ -144,3 +144,67 @@ test("Notes recovers unsaved words after history navigation and saves them on th
   assert.match(readFileSync(join(dataDir, "Notes", "Apple.md"), "utf8"), /Apple original edit/);
   assert.doesNotMatch(readFileSync(join(dataDir, "Notes", "Berry.md"), "utf8"), /edit/);
 });
+
+for (const [locale, width] of [["en", 390], ["zh", 390]]) {
+  test(`Notes (${locale}, ${width}px): words not saved when Notes closes are said, and saved later: ${locale === "en" ? "from wherever the user is, a reload asking first" : "by the page, opened from the line"}`, async (t) => {
+    const browser = await chrome(t);
+    const { dataDir, serve } = throwawayWorld(t, "notes-held");
+    const { home, base, op } = await serve({ modules: [createNotesModule({ defaultRoot: join(dataDir, "Notes") })] });
+    await op("note.create", { title: "Apple", body: "Apple original\n" });
+    updateSettings(home.world, { locale, firstRunAt: new Date().toISOString() });
+    const page = await browser.newPage({ viewport: { width, height: 790 }, locale: locale === "en" ? "en-US" : "zh-CN" });
+    page.setDefaultTimeout(8000);
+    const broke = [];
+    page.on("pageerror", (error) => broke.push(error.message));
+    const asked = [];
+    page.on("dialog", (dialog) => { asked.push(dialog.type()); void dialog.dismiss(); });
+    await page.goto(base + "/#p=note.list&item=Apple");
+    const doc = page.locator(".nt-doc");
+    await doc.getByText("Apple original").waitFor();
+    await page.route("**/api/notes/save", (route) => route.abort());
+    await doc.click();
+    await page.keyboard.press("Meta+ArrowDown");
+    await page.keyboard.type(" kept");
+    await page.locator(".nt-banner[role=alert]").waitFor({ timeout: 15000 });
+
+    // Another module: the page closes with its words not saved, and the bottom line says so, with the page to open.
+    await page.evaluate(() => { location.hash = "p=core.today"; });
+    const line = page.locator(".tell");
+    await line.filter({ hasText: locale === "en" ? "Not saved, will retry: Apple" : "还没存上，稍后自动存：Apple" }).waitFor({ timeout: 15000 });
+    const said = await line.boundingBox();
+    assert.ok(said && said.x >= 0 && said.x + said.width <= width + 1, "the line fits the window");
+    assert.ok(await line.evaluate((el) => [...el.children].every((child, i, all) => !all.slice(i + 1).some((other) => {
+      const a = child.getBoundingClientRect(), b = other.getBoundingClientRect();
+      return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+    }))), "nothing on the line overlaps");
+    if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, `notes-held-${locale}-${width}.png`) });
+
+    if (locale === "en") {
+      // A reload asks first while the words are only in this window.
+      await page.evaluate(() => { location.reload(); });
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      assert.deepEqual(asked, ["beforeunload"]);
+      // Connected again: saved from here, without opening the page, and said.
+      await page.unroute("**/api/notes/save");
+      await line.filter({ hasText: "Saved: Apple" }).waitFor({ timeout: 15000 });
+      assert.match(readFileSync(join(dataDir, "Notes", "Apple.md"), "utf8"), /Apple original kept/);
+      await page.reload();
+      assert.deepEqual(asked, ["beforeunload"], "nothing held: the reload did not ask");
+    } else {
+      // Look opens the page with the words in it, and it saves them itself once it can.
+      await line.getByRole("button").click();
+      await doc.getByText("Apple original kept").waitFor();
+      await page.unroute("**/api/notes/save");
+      const banner = page.locator(".nt-banner[role=alert]");
+      if (await banner.count()) await banner.getByRole("button").click();
+      await page.waitForFunction(() => !document.querySelector(".nt-banner[role=alert]"));
+      await expectFile(() => readFileSync(join(dataDir, "Notes", "Apple.md"), "utf8"), /Apple original kept/);
+    }
+    assert.deepEqual(broke, []);
+  });
+}
+
+async function expectFile(read, pattern) {
+  for (let i = 0; i < 50 && !pattern.test(read()); i++) await new Promise((resolve) => setTimeout(resolve, 100));
+  assert.match(read(), pattern);
+}
