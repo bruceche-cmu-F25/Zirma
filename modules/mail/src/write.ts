@@ -42,12 +42,12 @@ const SAY: Record<Locale, { preview(input: SendInput): string; detail(input: Sen
   zh: {
     noPermission: "没有发信的权限：在设置里打开「Gmail：替你发」",
     preview: (input: SendInput) => `${input.replyTo ? "回复" : "发邮件给"} ${input.to.join("、")}：${input.subject}`,
-    detail: (input: SendInput) => [`收件人：${input.to.join(", ")}`, ...(input.cc.length ? [`抄送：${input.cc.join(", ")}`] : []), `主题：${input.subject}`, "", input.body].join("\n"),
+    detail: (input: SendInput) => [`发件人：${input.account}`, `收件人：${input.to.join(", ")}`, ...(input.cc.length ? [`抄送：${input.cc.join(", ")}`] : []), `主题：${input.subject}`, "", input.body].join("\n"),
   },
   en: {
     noPermission: "No permission to send: turn on “Gmail: send for you” in Settings",
     preview: (input: SendInput) => `${input.replyTo ? "Reply to" : "Email"} ${input.to.join(", ")}: ${input.subject}`,
-    detail: (input: SendInput) => [`To: ${input.to.join(", ")}`, ...(input.cc.length ? [`Cc: ${input.cc.join(", ")}`] : []), `Subject: ${input.subject}`, "", input.body].join("\n"),
+    detail: (input: SendInput) => [`From: ${input.account}`, `To: ${input.to.join(", ")}`, ...(input.cc.length ? [`Cc: ${input.cc.join(", ")}`] : []), `Subject: ${input.subject}`, "", input.body].join("\n"),
   },
 };
 
@@ -82,6 +82,23 @@ export const mailOps = [
 
 const NO_SEND = "The user has not let Zirma send from this account. Tell them they can turn on “Gmail: send for you” in Settings; meanwhile you can show the draft in the conversation.";
 
+/** The account an email goes from, or what is wrong (docs/design/mail-accounts.md §4.2). A reply goes from the
+ * account the message came to: its thread is that account's. A new one goes from the account the run names, or else
+ * from the first that can send, the one the Mail page's own new email starts from (a default the user picks is not
+ * built yet). The proposal says who it is from, and so does the text a revision starts from. */
+function sendingAccount(world: World, from: string | undefined, original: { account: string } | null): { account: string } | { error: string } {
+  const accounts = world.db.prepare("SELECT account FROM mail_sources WHERE can_send = 1 ORDER BY account").all().map((row) => row.account as string);
+  const named = from?.trim() ? checkAddress(from) ?? from.trim() : null;
+  if (original) {
+    if (named && named !== original.account) return { error: `A reply goes from the account the message came to, ${original.account}: leave out from.` };
+    return accounts.includes(original.account) ? { account: original.account } : { error: NO_SEND };
+  }
+  if (!named) return accounts.length ? { account: accounts[0] } : { error: NO_SEND };
+  if (accounts.includes(named)) return { account: named };
+  const known = world.db.prepare("SELECT 1 FROM mail_sources WHERE account = ?").get(named);
+  return { error: known || !accounts.length ? NO_SEND : `${named} is not an account Zirma can send from. It can send from: ${accounts.join(", ")}.` };
+}
+
 export const mailWriteTools = [
   defineTool({
     name: "mail_send",
@@ -90,10 +107,12 @@ export const mailWriteTools = [
       "Send an email from the user's Gmail, or reply to one in its thread (reply_to: its id from mail_list).",
       "Only through `propose`: the user reads the whole email and it goes out only when they accept.",
       "Write it in the user's voice and language; a reply goes to the sender with “Re:” unless you say otherwise.",
+      "A reply goes from the account the message came to; a new email from `from` when the user names one of their addresses, else from their first.",
     ].join(" "),
     level: "external",
     parameters: Type.Object({
       reply_to: Type.Optional(Type.String({ maxLength: 64, description: "The id of the message this answers" })),
+      from: Type.Optional(Type.String({ maxLength: 320, description: "For a new email: which of the user's addresses it goes from" })),
       to: Type.Optional(Type.Array(Type.String({ maxLength: 254 }), { maxItems: 20, description: "Addresses; for a reply, the sender if left out" })),
       cc: Type.Optional(Type.Array(Type.String({ maxLength: 254 }), { maxItems: 20 })),
       subject: Type.Optional(Type.String({ maxLength: 500, description: "For a reply, “Re: …” if left out" })),
@@ -104,9 +123,9 @@ export const mailWriteTools = [
     pin(world, params) {
       const original = params.reply_to ? getMail(world, params.reply_to) : null;
       if (params.reply_to && !original) return { error: `No message ${params.reply_to} in the inbox mirror. Use mail_list.` };
-      const accounts = world.db.prepare("SELECT account FROM mail_sources WHERE can_send = 1 ORDER BY account").all().map((row) => row.account as string);
-      const account = original ? original.account : accounts[0];
-      if (!account || !accounts.includes(account)) return { error: NO_SEND };
+      const sending = sendingAccount(world, params.from, original);
+      if ("error" in sending) return sending;
+      const { account } = sending;
       const to = (params.to?.length ? params.to : original ? [original.fromEmail] : []).map((address) => checkAddress(address) ?? address);
       const cc = (params.cc ?? []).map((address) => checkAddress(address) ?? address);
       const subject = params.subject?.trim() || (original ? (/^re:/i.test(original.subject) ? original.subject : `Re: ${original.subject}`) : "");
