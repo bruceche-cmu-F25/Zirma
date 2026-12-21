@@ -17,7 +17,8 @@
 | [workspace.html](workspace.html) | 工作台整体，顶上能切配色和明暗，形象放进去的样子 | [workspace-architecture.md](../docs/design/workspace-architecture.md)、[visual-style.md](../docs/research/visual-style.md) |
 | [page-colours.html](page-colours.html) | 页面颜色：蓝和 Zirma 的靛蓝分开 | [style.md](../docs/design/style.md) |
 | [backgrounds.html](backgrounds.html) | 面板背景 | [style.md](../docs/design/style.md) |
-| [corner.html](corner.html) | 顶栏右上角 | [style.md](../docs/design/style.md) |
+| [corner-tools-sketch.html](corner-tools-sketch.html) | 设置在侧栏底部，右上角的「⋯」和旁边一栏；「之后」那一档（笔记、浏览器放在旁边）还没做 | [style.md](../docs/design/style.md) |
+| [corner.html](corner.html) | 顶栏右上角，以前的那一个齿轮 | [style.md](../docs/design/style.md) |
 | [serif.html](serif.html) | 字标用的 Geist Serif 对比 | [style.md](../docs/design/style.md) |
 | [zirma.html](zirma.html)、[isocline.html](isocline.html) | Zirma 和更早的 Isocline 字标 | [rename-zirma.md](../docs/design/rename-zirma.md)、[rename-isocline.md](../docs/design/rename-isocline.md) |
 
