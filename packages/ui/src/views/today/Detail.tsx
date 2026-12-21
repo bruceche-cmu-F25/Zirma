@@ -29,7 +29,7 @@ function reviewLink(payload: Record<string, unknown>, mail?: MailSnapshot) {
   if (typeof account !== "string" || !/^[^\s@/]+@[^\s@/]+$/.test(account)) return null;
   const id = encodeURIComponent(account);
   return email
-    ? { href: `https://mail.google.com/mail/u/${id}/#sent`, label: t("inbox.openSent") }
+    ? { href: `https://mail.google.com/mail/?authuser=${id}#sent`, label: t("inbox.openSent") }
     : { href: `https://calendar.google.com/calendar/?authuser=${id}`, label: t("inbox.openCalendar") };
 }
 
