@@ -41,6 +41,16 @@ async function keepFailure(t, browser) {
   writeFileSync(join(failures, `${stem}.txt`), `${lines.join("\n")}\n`);
 }
 
+/** Waits for the animations running now to end: those of the whole page, or of what a locator finds and everything in
+ * it. One cancelled on the way counts as ended, though its `finished` rejects: the Code page's field of characters
+ * fades between two canvases every 250 ms, and a fade turned round before its end is cancelled. For the same reason
+ * animations that start meanwhile are not waited for (that field never stops), nor is one that never ends. */
+export function settled(target) {
+  return target.evaluate((root) => Promise.allSettled((root ?? document).getAnimations({ subtree: true })
+    .filter((one) => one.effect?.getComputedTiming().endTime !== Infinity)
+    .map((one) => one.finished)).then(() => undefined));
+}
+
 /** A throwaway world for a real home node. `dataDir` is its folder, for modules that keep files in it; `serve` opens
  * the node on it and serves the interface on a free port. When the test ends, what was passed to `onEnd` runs first
  * (to let go of a stand-in model still holding a run), then the server and the node close and the folder goes. */

@@ -14,7 +14,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { updateSettings } from "@zirma/core";
 import { createNotesModule } from "@zirma/module-notes";
-import { chrome, throwawayWorld } from "./browser.mjs";
+import { chrome, settled, throwawayWorld } from "./browser.mjs";
 
 const WORDS = {
   en: {
@@ -145,7 +145,7 @@ for (const locale of ["en", "zh"]) {
       assert.equal(file(), start, `${where}: nothing is written before the user says yes`);
 
       // The card: three groups, each thing with why, everything ticked.
-      await card.evaluate((one) => Promise.all(one.getAnimations({ subtree: true }).map((each) => each.finished)));
+      await settled(card);
       assert.equal((await card.locator(".ev-card-head b").textContent()).trim(), w.title);
       assert.deepEqual(await card.locator(".nt-offer-group").allInnerTexts(), w.groups);
       assert.deepEqual(await card.locator(".nt-linkpick-title").allInnerTexts(), ["B-tree visualised", "Range queries", w.other]);
@@ -261,13 +261,13 @@ for (const locale of ["en", "zh"]) {
         await doc.getByText(w.line, { exact: true }).waitFor();
         await askRelated(page, w);
         await card.waitFor();
-        await card.evaluate((one) => Promise.all(one.getAnimations({ subtree: true }).map((each) => each.finished)));
+        await settled(card);
         // Every step of the offer is a thing on the card: the yes is to what is seen.
         assert.deepEqual(await card.locator(".nt-linkpick-title").allInnerTexts(), ["B-tree visualised", "C:\\", w.other], `${where}: the card shows all three`);
         return { name, path, file: () => readFileSync(path, "utf8").replace(/\n{3,}/g, "\n\n") };
       };
       const lineFits = async (what) => {
-        await said.evaluate((one) => Promise.all(one.getAnimations({ subtree: true }).map((each) => each.finished)));
+        await settled(said);
         assert.deepEqual(await overlaps(page, ".tell > span, .tell > button"), [], `${where}: ${what}: the line's words do not overlap`);
         assert.ok(inWindow(await said.boundingBox(), size), `${where}: ${what}: the line is in the window (${JSON.stringify(await said.boundingBox())})`);
       };
