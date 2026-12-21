@@ -15,6 +15,7 @@
  * pages itself, so reading them only has to understand its own format, plus whatever a person may have added. */
 import { localStamp } from "@zirma/module-kit";
 import { plainWords } from "./layer-store.ts";
+import { pageRef } from "./markdown/index.ts";
 
 export interface KeptSource {
   /** A link's page name as written (`V60 参数`, or a path); null for a source named in words. */
@@ -40,7 +41,6 @@ export interface KeptPage {
 }
 
 const FRONT = /^﻿?---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/;
-const WIKI = /^\[\[([^\]|#^]+)(?:[#^][^\]|]*)?(?:\|([^\]]*))?\]\]$/;
 const WORDS = /^(来自|from\b)/i;
 const TAIL = /\s*[（(]([^（）()]+)[）)]\s*$/;
 
@@ -51,8 +51,8 @@ export function splitSources(line: string): { text: string; sources: KeptSource[
   const parts = found[1].split(/\s*[、,，;；]\s*/).map((part) => part.trim()).filter(Boolean);
   const sources: KeptSource[] = [];
   for (const part of parts) {
-    const wiki = WIKI.exec(part);
-    if (wiki) sources.push({ target: wiki[1].trim(), label: (wiki[2] ?? wiki[1]).trim() });
+    const page = part.startsWith("[[") ? pageRef(part) : null;
+    if (page) sources.push({ target: page.path, label: page.alias ?? page.path });
     else if (WORDS.test(part)) sources.push({ target: null, label: part });
     else return { text: line.trim(), sources: [] };
   }

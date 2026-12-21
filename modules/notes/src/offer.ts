@@ -17,18 +17,17 @@
  */
 import { createHash } from "node:crypto";
 import { actingTurn, conversationWords, newId, proposeChange, refusedSteps, Type, withdrawProposals, type ProposalStep, type Static, type World } from "@zirma/module-kit";
-import { chatAddress, chatLine, chatOf, chatOfLine } from "@zirma/protocol";
-import { pageResolver, type PageResolver } from "./domain.ts";
+import { addressKey, chatAddress, chatLine, chatOf, chatOfLine, webAddress } from "@zirma/protocol";
+import { pageIn, pageResolver, type PageResolver } from "./domain.ts";
 import { inZirma, type Library } from "./library.ts";
-import { blockPrint, linkPage, parsePage, readBlocks } from "./markdown/index.ts";
-import { refKey, refsOf } from "./refs.ts";
+import { blockPrint, linkPage, pageRef, parsePage, readBlocks } from "./markdown/index.ts";
+import { refsOf } from "./refs.ts";
 import { writeChecked, withWords, type PutAnswer } from "./put.ts";
 
 /** The most things one offer lays out (a proposal has at most 20 steps). */
 export const OFFER_MAX = 12;
 /** How long an offer waits on its page: it was asked for now, so a day. */
 const OFFER_TTL_MS = 24 * 60 * 60 * 1000;
-const WEB = /^https?:\/\/\S+$/i;
 
 export type OfferKind = "link" | "chat" | "note";
 
@@ -69,12 +68,15 @@ export function offerKey(page: string): string {
 /** The thing a line of an offer names, as the line reads in the page, or null for a line of anything else. */
 export function addressOfLine(line: string): string | null {
   const text = line.trim();
-  if (WEB.test(text)) return text;
+  if (isWeb(text)) return text;
   const chat = chatOfLine(text);
   if (chat) return chatAddress(chat.id);
-  const page = /^\[\[([^\]|#]+)(?:[#|][^\]]*)?\]\]$/.exec(text);
-  return page ? `[[${page[1].trim()}]]` : null;
+  const page = text.startsWith("[[") ? pageRef(text) : null;
+  return page ? `[[${page.path}]]` : null;
 }
+
+/** A web address that can stand on a line of its own: one, as written, with nothing else on the line. */
+const isWeb = (text: string) => !/\s/.test(text) && webAddress(text) !== null;
 
 /** Lays out what was found for this page, or says why nothing was. */
 export function offerToPage(world: World, library: Library, input: { page: string; items: readonly OfferItem[]; title: string; summary: string }): OfferAnswer {
@@ -168,20 +170,19 @@ function thingOf(world: World, library: Library, item: OfferItem): { kind: Offer
     const at = chatAddress(chat);
     return { kind: "chat", title: title || at, line: chatLine(chat, title), name: at };
   }
-  if (WEB.test(address)) return { kind: "link", title: (item.title ?? "").trim().slice(0, 200) || address, line: address, name: address };
+  if (isWeb(address)) return { kind: "link", title: (item.title ?? "").trim().slice(0, 200) || address, line: address, name: address };
   if (/^[a-z][a-z0-9+.-]*:/i.test(address)) return { left: "unknown" };
-  const wiki = /^\[\[([^\]|#]+)(?:[#|][^\]]*)?\]\]$/.exec(address);
-  const page = (wiki ? wiki[1] : address).trim().replace(/\.md$/i, "").replace(/^\/+/, "");
+  const page = pageIn(world, address);
   if (!page || !library.read(page)) return { left: "no_page" };
   return { kind: "note", title: page.split("/").pop()!, line: `[[${page}]]`, name: `[[${page}]]`, page };
 }
 
-/** One key for one thing however it is written: an address by refs.ts `refKey` (the key 「用在」 counts its uses by:
- * a web address's path keeps its case, its host and a trailing `/` do not matter), a page by the page its `[[link]]`
- * names from this page (`resolveTarget`), so `[[Kyoto]]` and `[[Travel/Kyoto]]` are one page. */
+/** One key for one thing however it is written: an address by its one form (protocol `addressKey`, the key 「用在」
+ * counts its uses by), a page by the page its `[[link]]` names from this page (`resolveTarget`), so `[[Kyoto]]` and
+ * `[[Travel/Kyoto]]` are one page. */
 function keyOf(name: string, resolve: PageResolver, from: string): string {
   const page = /^\[\[([^\]]+)\]\]$/.exec(name);
-  if (!page) return refKey(name) ?? name;
+  if (!page) return addressKey(name) ?? name;
   return `[[${(resolve(page[1], from) ?? linkPage(page[1])).toLowerCase()}]]`;
 }
 

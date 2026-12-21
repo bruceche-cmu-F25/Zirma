@@ -11,6 +11,7 @@
 import type { Migration, World } from "@zirma/module-kit";
 import { bestLine, searchText, type TextTable } from "./domain.ts";
 import type { Library } from "./library.ts";
+import { pageRef } from "./markdown/index.ts";
 import { parseCsv, profile, rowsText, rowsWanted, sampleRows } from "./csv.ts";
 
 export const MATERIAL_MIGRATIONS: Migration[] = [{
@@ -225,7 +226,7 @@ function forget(world: World, libraryId: string, path: string): void {
 
 /** A file kept in the notes by its path in the library, or by its name alone when only one file has that name. */
 export function findMaterial(world: World, libraryId: string, ref: string): NoteFile | null {
-  const said = ref.trim().replace(/^!?\[\[|\]\]$/g, "").replace(/[#|].*$/, "").replace(/^\/+/, "").trim();
+  const said = pageRef(ref)?.path;
   if (!said) return null;
   const rows = world.db.prepare("SELECT path, kind, state, pages, cols FROM note_files WHERE library = ?").all(libraryId);
   const lower = said.toLowerCase();

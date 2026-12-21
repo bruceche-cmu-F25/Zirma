@@ -10,6 +10,7 @@
  *
  * How to shape a page is the notes' writing guide (guide.ts). */
 import { ASSISTANT_ACTOR, isRunUnfinished, newId, recordDomainEvent, runState, type Migration, type World } from "@zirma/module-kit";
+import { webAddress } from "@zirma/protocol";
 import { flipHistory, indexOne, movePage, recordEdit } from "./domain.ts";
 import { inZirma, parentOf, safeName, type Library } from "./library.ts";
 import { parsePage, setProperty } from "./markdown/index.ts";
@@ -122,13 +123,13 @@ export function bodyOf(text: string): { front: string; body: string } {
   return { front: mark + page.body.slice(0, page.front.end) + (eol || page.eol), body: rest.slice(eol.length) };
 }
 
-/** The one web address a page holds and nothing else (a pasted link): as words, in angle brackets, or as a Markdown
- * link. Null for anything more. This decides what a tidy run may open, so it is code's to say, not the model's. */
+/** The one web address a page holds and nothing else (a pasted link), in its one form (protocol `webAddress`): as
+ * words, in angle brackets, or as a Markdown link, brackets in the address included. Null for anything more. This
+ * decides what a tidy run may open, so it is code's to say, not the model's. */
 export function onlyAddress(text: string): string | null {
   const said = bodyOf(text).body.trim();
-  const found = /^<?(https?:\/\/[^\s<>]+)>?$/i.exec(said) ?? /^\[[^\]\n]*\]\((https?:\/\/[^\s()]+)\)$/i.exec(said);
-  if (!found) return null;
-  try { return new URL(found[1]).href; } catch { return null; }
+  const found = /^<?(https?:\/\/[^\s<>]+)>?$/i.exec(said) ?? /^\[[^\]\n]*\]\((\S+)\)$/.exec(said);
+  return found ? webAddress(found[1]) : null;
 }
 
 /** A name a new page was given without the user choosing it ("Untitled", "无标题 2"). The words are the app's own,
