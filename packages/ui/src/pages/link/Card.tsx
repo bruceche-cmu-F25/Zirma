@@ -12,7 +12,7 @@ import { LinkDeleteDialog, onDeleteKey } from "./LinkDeleteDialog.tsx";
 import { OutLink } from "../../markdown/Linked.tsx";
 import { Icon } from "../../shell/icons.tsx";
 import { copyText, useCopyFeedback } from "../../shell/CopyButton.tsx";
-import { when } from "../../shell/Nav.tsx";
+import { when } from "../../shell/when.ts";
 import { useRun } from "../../shell/useRun.ts";
 import { platformName, WHY, STATES, GLYPH, cardTitle } from "./model.tsx";
 import { TopicPick } from "./TopicPick.tsx";

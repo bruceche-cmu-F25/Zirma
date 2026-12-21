@@ -7,7 +7,7 @@ import { useClient } from "../../client.tsx";
 import { quietly } from "../../failure.ts";
 import { t } from "../../i18n/index.ts";
 import { Icon } from "../../shell/icons.tsx";
-import { when } from "../../shell/Nav.tsx";
+import { when } from "../../shell/when.ts";
 import { ReadFailed } from "../../shell/ReadFailed.tsx";
 import { historyLine } from "./notesModel.ts";
 

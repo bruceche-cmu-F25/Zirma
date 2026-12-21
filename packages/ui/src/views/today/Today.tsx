@@ -7,7 +7,7 @@ import { inboxItems } from "../../shell/inbox.ts";
 import { Pop } from "../../shell/Pop.tsx";
 import type { PageLine } from "../../shell/about.ts";
 import { Icon, type IconName } from "../../shell/icons.tsx";
-import { when as ago } from "../../shell/Nav.tsx";
+import { when as ago } from "../../shell/when.ts";
 import { dayStrip, todayFocus, todayLine, todayModel, untilText, type DayStrip, type LineRow, type TodayFocus, type TodayModel } from "../../shell/today.ts";
 import { assistantNameFor, intlLocale, t } from "../../i18n/index.ts";
 import { plainText } from "@zirma/words/markdown";

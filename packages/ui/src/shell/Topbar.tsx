@@ -2,7 +2,7 @@ import { useRef, useState, type ReactElement } from "react";
 import { getLocale, LOCALE_INFO, LOCALES, t, type Locale } from "../i18n/index.ts";
 import { origin, setAppearance, useAppearance, type Appearance } from "../scheme.ts";
 import { Icon, type IconName } from "./icons.tsx";
-import { MOD } from "./Nav.tsx";
+import { MOD } from "./platform.ts";
 import type { PageDef } from "./pages.tsx";
 import { usePressAway } from "./useMenu.ts";
 

@@ -51,7 +51,7 @@ import { newestRun, standing } from "./ask.ts";
 import { defaultPick, findItems, type FindSources } from "./find.ts";
 import { Figure } from "./Figure.tsx";
 import { Icon } from "./icons.tsx";
-import { MOD } from "./Nav.tsx";
+import { MOD } from "./platform.ts";
 import { useTalkField } from "../workspace/talkFields.ts";
 import "./ask.css";
 import { pastedWords } from "./pasted.ts";
