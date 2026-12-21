@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { updateSettings } from "@zirma/core";
 import { createNotesModule } from "@zirma/module-notes";
-import { chrome, throwawayWorld } from "./browser.mjs";
+import { chrome, throwawayWorld, settled } from "./browser.mjs";
 
 const WORDS = {
   en: { top: "Pour-over", under: "V60 recipe", long: "Pour-over notes from the long weekend at the roastery with far too many details", placeholder: /^Find a page, or ask /, typed: "Bloom for 40 seconds.", ask: "Summarise this page", other: "what did I write about grinders", reply: "Three lines about the bloom." },
@@ -158,7 +158,7 @@ for (const locale of ["en", "zh"]) {
     await page.locator('main.page[data-page="core.chat"]').waitFor();
     assert.equal(await page.locator("main.page > .ask").count(), 0);
 
-    // A phone: Zirma's button brings the bar up in the dock's place, as on the other pages.
+    // A phone: Zirma's button opens into the bar, as on the other pages.
     const phone = await browser.newPage({ viewport: { width: 390, height: 800 }, locale: locale === "en" ? "en-US" : "zh-CN", hasTouch: true });
     phone.setDefaultTimeout(5000);
     await phone.goto(base + `/#p=note.list`);
@@ -171,6 +171,7 @@ for (const locale of ["en", "zh"]) {
     assert.equal(await phone.locator(".workspace").getAttribute("data-sheet"), null, "the bar, not the panel's sheet");
     await dockField.fill(words.ask);
     await shot(phone, "phone");
+    await settled(phone.locator(".dock"));
     const box = await phone.locator(".ask[data-dock] .ask-form").boundingBox();
     assert.ok(box.x >= 0 && box.x + box.width <= 390, "the bar fits the phone");
     await dockField.press("Enter");

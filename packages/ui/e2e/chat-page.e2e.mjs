@@ -147,6 +147,8 @@ for (const locale of ["en", "zh"]) {
     assert.equal(await chatsTab.locator(".count").textContent(), "2");
     await page.locator('.dock-tabs [data-page="core.today"]').click();
     await page.waitForFunction(() => !location.hash.includes("core.chat"));
+    // The page opened has the ask bar in the tabs' place; the three lines bring them back.
+    await page.locator(".dock-tabs > button:not([data-page])").click();
     await chatsTab.click();
     await page.locator(".chats[data-narrow] > .ch-list").waitFor();
     await page.locator(".dock-tabs > button:not([data-page])").click();

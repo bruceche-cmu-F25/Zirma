@@ -2,7 +2,7 @@
  * (ZIRMA_UI_DIR=<folder> tests a build made elsewhere, leaving the running app's own dist alone). */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { chrome, withoutNode } from "./browser.mjs";
+import { chrome, withoutNode, settled } from "./browser.mjs";
 
 async function serveBuild(page) {
   const state = {
@@ -97,7 +97,13 @@ test("the phone's fourth Dock shortcut can be changed or removed in General sett
   // The first three daily pages; with the Inbox page gone (status-and-speech.md §6) Todos is one of them.
   const primary = ["core.today", "calendar.week", "todo.list"];
   const pinned = (shortcut) => [...primary, ...(shortcut ? [shortcut] : []), "core.chat"];
+  // With a page just opened the three lines first bring the pages back, then are the menu.
+  const showPages = async () => {
+    const lines = dock.getByRole("button", { name: "Show the pages", exact: true });
+    if (await lines.count()) await lines.click();
+  };
   const openSettings = async () => {
+    await showPages();
     await dock.getByRole("button", { name: "Menu", exact: true }).click();
     await page.getByRole("button", { name: "Settings", exact: true }).click();
   };
@@ -110,6 +116,7 @@ test("the phone's fourth Dock shortcut can be changed or removed in General sett
   assert.deepEqual(await pinnedPages(), pinned("note.list"));
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 844 });
+    await settled(dock);
     assert.ok(await dock.evaluate((nav) => {
       const pill = nav.querySelector(".dock-tabs").getBoundingClientRect();
       const zirma = nav.querySelector(".dock-zirma").getBoundingClientRect();
@@ -127,6 +134,7 @@ test("the phone's fourth Dock shortcut can be changed or removed in General sett
   await setting.press("Escape");
   await pick("Links");
   const links = dock.getByRole("button", { name: "Links", exact: true });
+  await showPages();
   await links.click();
   await page.getByRole("heading", { name: "Links", exact: true, level: 1 }).waitFor();
   assert.equal(await links.getAttribute("aria-current"), "page");
@@ -150,6 +158,69 @@ test("the phone's fourth Dock shortcut can be changed or removed in General sett
   await setting.waitFor();
   assert.deepEqual(await pinnedPages(), ["core.today", "todo.list", "note.list", "core.chat"]);
 });
+
+for (const locale of ["en", "zh"]) for (const width of [320, 390]) {
+  test(`opening a page swaps the dock's two widths (${locale}, ${width}px): three lines at the left, Zirma's line at the right`, async (t) => {
+    const browser = await chrome(t);
+    const page = await browser.newPage({ viewport: { width, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: "no-preference" });
+    const state = await serveBuild(page);
+    state.settings = { ...state.settings, locale };
+    state.views = { todo: [{ id: "list", title: "Todos" }], note: [{ id: "list", title: "Notes" }] };
+    state.modules = { todo: { today: "2026-11-21", todos: [] } };
+    await page.goto("https://alfred.test/");
+    const dock = page.locator(".dock"), lines = dock.locator(".dock-tabs > button").first(), field = dock.locator(".ask-form [role=combobox]");
+    const todos = dock.locator('[data-page="todo.list"]'), chats = dock.locator('[data-page="core.chat"]');
+    const boxes = async () => {
+      await settled(dock);
+      return dock.evaluate((nav) => {
+        const [pill, line, zirma] = [".dock-tabs", ".dock-line", ".dock-zirma"].map((one) => nav.querySelector(one).getBoundingClientRect());
+        return { pill: pill.width, line: line.width, gap: line.left - pill.right, left: pill.left, right: innerWidth - line.right, zirmaAt: zirma.left - line.left };
+      });
+    };
+    await todos.waitFor();
+    const before = await boxes();
+    assert.equal(before.line, 58);
+    assert.equal(await field.count(), 0);
+
+    // Every frame of the swap: the bubbles keep their gap, and each goes one way only.
+    const frames = await todos.evaluate(async (button) => {
+      const seen = [], nav = button.closest(".dock");
+      button.click();
+      for (const from = performance.now(); performance.now() - from < 600;) {
+        await new Promise(requestAnimationFrame);
+        const pill = nav.querySelector(".dock-tabs").getBoundingClientRect(), line = nav.querySelector(".dock-line").getBoundingClientRect();
+        seen.push([pill.width, line.width, line.left - pill.right]);
+      }
+      return seen;
+    });
+    assert.ok(frames.every(([, , gap]) => gap >= 7), "the bubbles never meet");
+    assert.ok(frames.every(([pill, line], n) => !n || (pill <= frames[n - 1][0] + 0.5 && line >= frames[n - 1][1] - 0.5)), "one draws in as the other opens");
+
+    const after = await boxes();
+    assert.equal(after.pill, 52);
+    assert.ok(after.line > before.pill - 10 && after.zirmaAt === 0 && after.left === before.left && after.right === before.right, JSON.stringify([before, after]));
+    // No keyboard over the page just opened, and room to type.
+    assert.equal(await field.evaluate((one) => one === document.activeElement), false);
+    assert.ok((await field.boundingBox()).width >= 80);
+
+    // The three lines bring the pages back, and are the menu again; what was being written is kept.
+    await field.fill("half a line");
+    await lines.tap();
+    assert.deepEqual(await boxes(), before);
+    assert.equal(await field.count(), 0);
+    await dock.locator('[data-page="core.today"]').tap();
+    assert.equal(await field.inputValue(), "half a line");
+
+    // Chats has an input of its own: the tabs stay.
+    await lines.tap();
+    await chats.tap();
+    await page.locator('main.page[data-page="core.chat"]').waitFor();
+    assert.equal(await field.count(), 0);
+    assert.deepEqual(await boxes(), before);
+    await lines.tap();
+    await page.locator('.workspace[data-sheet="nav"]').waitFor();
+  });
+}
 
 test("the wireframe animates around the centre of the phone's Zirma button", async (t) => {
   const browser = await chrome(t);

@@ -78,6 +78,7 @@ export const zh = {
   "top.menu": "外观和语言",
   "top.allSettings": "全部设置",
   "nav.menu": "菜单",
+  "nav.tabs": "展开页面",
   "nav.newConversation": "新对话",
   "nav.newProjectConversation": "在「{name}」中新建对话",
   "nav.noConversations": "还没有对话。",
@@ -1695,7 +1696,6 @@ export const zh = {
   "ask.paste.keep": "把贴进来的这段记成一页笔记",
   "ask.paste.with": "：",
   "ask.open": "展开对话",
-  "ask.back": "回到标签",
   "ask.about.clear": "不说这个了",
   // A line the todo page put down, once Zirma has read it (pages/todo/said.ts)
   "said.undone": "撤销了",

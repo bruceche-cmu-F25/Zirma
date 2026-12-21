@@ -70,21 +70,28 @@ ul.ask-did li::before { content: "✓ "; }
 /* A narrow page: the key hint goes first. */
 @container page (max-width: 420px) { .ask-form kbd { display: none; } }
 
-/* A phone: the bar takes the place of the dock's pill, a bubble as that was, beside the dock's own figure; the card
-   and the suggestions sit above the dock, the card's tail pointing down at that figure. */
-.ask[data-dock] { flex: 1; min-width: 0; width: auto; margin: 0; position: static; }
-.ask[data-dock] .ask-form { min-height: 52px; padding: 4px 8px 4px 6px; border-color: transparent; box-shadow: 0 1px 2px oklch(0 0 0 / .06), 0 8px 24px oklch(0 0 0 / .14), inset 0 0 0 1px var(--line-soft); }
+/* A phone: the bar is inside the bubble Zirma's circle opens into (styles.css `.dock-line`), after the dock's own
+   figure; the card and the suggestions sit above the dock, the card's tail pointing down at that figure. Its width is
+   the one it ends with from the start, so it is uncovered as the bubble opens (the same time and easing) and its words are not laid out again. */
+.ask[data-dock] { flex: none; width: calc(100vw - 2 * var(--dock-pad) - 52px - var(--dock-gap) - 52px); margin: 0; position: static; animation: ask-in 400ms var(--ease) backwards; }
+@keyframes ask-in { from { opacity: 0; clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+.ask[data-dock] .ask-form { min-height: 52px; padding: 4px 8px 4px 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+.dock[data-kept] .ask[data-dock] { animation: none; }
 /* Words that wrap get the bar's whole width, with the buttons on a row under them. */
-.ask[data-dock] .ask-form[data-tall] { flex-wrap: wrap; row-gap: 2px; padding-top: 6px; }
+.ask[data-dock] .ask-form[data-tall] { flex-wrap: wrap; justify-content: flex-end; row-gap: 2px; padding-top: 6px; }
 .ask[data-dock] .ask-form[data-tall] textarea { order: -1; flex-basis: 100%; padding: 4px 8px; }
-.ask[data-dock] .ask-form[data-tall] > :first-child { margin-right: auto; }
-.ask[data-dock] .ask-form:focus-within { border-color: var(--alf); box-shadow: 0 0 0 3px var(--alf-soft), 0 8px 24px oklch(0 0 0 / .14); }
+.ask[data-dock] .ask-form[data-tall] > .ask-about { margin-right: auto; }
 .ask[data-dock]::before { display: none; }
+/* The + is near the screen's edge here: its tip lies back over the bar, and is away while wrapped words are under it. */
+.ask[data-dock] .pick-tip { left: auto; right: -44px; transform: none; }
+.ask[data-dock] .pick-tip::after { left: auto; right: 56px; }
+.ask[data-dock] .ask-form[data-tall] .pick-tip { display: none; }
 /* A phone's bar is narrow: what the words are about leaves room to type them. */
 .ask[data-dock] .ask-about { max-width: 34%; }
 .ask[data-dock] .ask-over { position: fixed; left: 12px; right: 12px; bottom: calc(var(--dock-h) + 4px + env(safe-area-inset-bottom, 0px)); }
-.ask[data-dock] .ask-card { transform-origin: calc(100% - 31px) calc(100% + 24px); }
-.ask[data-dock] .ask-card::after { left: auto; right: 25px; }
+/* The middle of the figure, from the card's left side: the pill, the gap, and half the figure's 52px. */
+.ask[data-dock] .ask-card { --figure: calc(var(--dock-pad) + 52px + var(--dock-gap) + 26px - 12px); transform-origin: var(--figure) calc(100% + 24px); }
+.ask[data-dock] .ask-card::after { left: calc(var(--figure) - 7px); }
 
 /* A question in the card: the card is its box already. */
 .ask-card .request { padding: 0; border: 0; border-radius: 0; background: none; }

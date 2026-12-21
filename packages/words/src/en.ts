@@ -79,6 +79,7 @@ export const en: Record<keyof typeof zh, string> = {
   "top.menu": "Appearance and language",
   "top.allSettings": "All settings",
   "nav.menu": "Menu",
+  "nav.tabs": "Show the pages",
   "nav.newConversation": "New conversation",
   "nav.newProjectConversation": "New conversation in {name}",
   "nav.noConversations": "No conversations yet.",
@@ -1696,7 +1697,6 @@ export const en: Record<keyof typeof zh, string> = {
   "ask.paste.keep": "Keep what I pasted as a page in my notes",
   "ask.paste.with": ": ",
   "ask.open": "Open the conversation",
-  "ask.back": "Back to the tabs",
   "ask.about.clear": "Never mind this",
   // A line the todo page put down, once Zirma has read it (pages/todo/said.ts)
   "said.undone": "Undone",

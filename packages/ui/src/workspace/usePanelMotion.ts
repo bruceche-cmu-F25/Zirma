@@ -29,7 +29,7 @@ export const reducedMotion = (): boolean => typeof window.matchMedia === "functi
  * It ends when that transition does: `onTransitionEnd` goes on the workspace. Counted from the press instead, it ended
  * early whenever the first frame was slow to come (a busy machine), since the transition only starts with that frame:
  * the panel lost its full width for the last of its way in, or was taken away before it reached the side. On a phone
- * the sheet's own slide starts in the same frame and takes the same time. A timer well past the time is kept for a
+ * the sheet's own movement (useSheetFromDock.ts) starts in the same frame and takes the same time. A timer well past the time is kept for a
  * transition that never comes to an end, such as one in a window that is not drawn.
  *
  * A `transitionend` is not always the end. A transition counts as begun from the frame it is made in, and on a slow
