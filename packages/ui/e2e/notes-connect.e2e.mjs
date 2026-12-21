@@ -10,7 +10,7 @@ import { test } from "node:test";
 import { updateSettings } from "@zirma/core";
 import { connectStates, createNotesModule, indexLibrary } from "@zirma/module-notes";
 import { hostModules } from "../../server/src/module-host.ts";
-import { chrome, throwawayWorld } from "./browser.mjs";
+import { chrome, settled, throwawayWorld } from "./browser.mjs";
 
 const WORDS = {
   en: { chosen: /^2 pages chosen$/, cancel: "Cancel", go: "Connect", withKids: "Look at these pages with Zirma", together: "Look at it with Zirma", togetherThree: "Look at these 3 pages with Zirma", label: /^Connect: ML · 4 pages$/, labelTwo: /^Connect: ML · 2 pages$/, retry: "Try again", overview: "Give me the overview",
@@ -19,8 +19,6 @@ const WORDS = {
     save: "存成一页", name: "ML · 体系", saveBtn: "存", saved: /^存好了：ML · 体系$/, open: "打开", end: "退出规整", nextAsk: /在下面问一句/, nextSave: /接着在下面问/, chatTitle: "规整：ML" },
 };
 
-/** Waits until what `locator` finds, and everything in it, has stopped moving. */
-const settled = (locator) => locator.evaluate((one) => Promise.all(one.getAnimations({ subtree: true }).map((each) => each.finished)));
 const apart = (a, b) => !a || !b || a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y;
 
 for (const locale of ["en", "zh"]) {

@@ -11,7 +11,7 @@ import { test } from "node:test";
 import { updateSettings } from "@zirma/core";
 import { createLinksModule, recordPage, saveClip } from "@zirma/module-links";
 import { createNotesModule } from "@zirma/module-notes";
-import { chrome, throwawayWorld } from "./browser.mjs";
+import { chrome, settled, throwawayWorld } from "./browser.mjs";
 
 const URL_ = "https://www.example.com/log";
 const WORDS = {
@@ -60,7 +60,7 @@ for (const locale of ["en", "zh"]) {
 
     // Two pages use the link, written two ways; one of them holds the conversation too. A third uses neither.
     writeFileSync(join(root, `${w.kafka}.md`), `Logs.\n\n${URL_}\n\n[Log order](zirma://chat/${chat})\n`);
-    writeFileSync(join(root, `${w.systems}.md`), `Read [this](${URL_}/) first.\n`);
+    writeFileSync(join(root, `${w.systems}.md`), "Read [this](https://WWW.example.com/log?utm_source=feed#intro) first.\n");
     writeFileSync(join(root, `${w.trips}.md`), "Packing list.\n");
     await notes.sync.run(home.world, {}, new AbortController().signal);
 
@@ -84,7 +84,7 @@ for (const locale of ["en", "zh"]) {
       assert.deepEqual(await used.locator(".used-in-page").allTextContents(), [w.systems, w.kafka].toSorted(byName));
       assert.ok(inside(await used.boundingBox(), await card.boundingBox()), "inside the card");
       assert.deepEqual(await overlaps(page, ".lk-popcard :is(.lk-desc, .used-in, .lk-acts, .lk-title, .lk-where), .used-in :is(svg, .used-in-label, .used-in-sep, .used-in-page)"), []);
-      await page.evaluate(() => Promise.all(document.getAnimations().map((one) => one.finished)));
+      await settled(page);
       await shot("link");
 
       // A name opens that page, and the card goes.

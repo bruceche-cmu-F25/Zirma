@@ -212,3 +212,21 @@ test("the queue says how each file stands; a failed one is tried again on its ow
     assert.match(readFileSync(join(root, "机器学习", "第 1 讲 绪论.md"), "utf8"), /第一个要点/);
   } finally { close(); }
 });
+
+test("polling nextBatchRun while an item is still working does not rewrite note_batch.at", async () => {
+  let held = true;
+  let release: (() => void) | null = null;
+  const model = standIn({ hold: () => held ? new Promise((resolve) => { held = false; release = resolve; }) : Promise.resolve() });
+  const { home, library, libraryId, press, settle, close } = setup(model.engine);
+  try {
+    const id = await press();
+    await settle(() => model.goals.length === 1, { idle: false });
+    const before = home.world.db.prepare("SELECT at FROM note_batch WHERE id = ?").get(id)!.at;
+    await new Promise((resolve) => setTimeout(resolve, 15));
+    assert.equal(nextBatchRun(home.world, library, libraryId, "zh"), null);
+    const after = home.world.db.prepare("SELECT at FROM note_batch WHERE id = ?").get(id)!.at;
+    assert.equal(after, before);
+    release!();
+    await settle(() => batchStates(home.world)[0]?.state === "done");
+  } finally { (release as (() => void) | null)?.(); close(); }
+});

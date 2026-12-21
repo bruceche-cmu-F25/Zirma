@@ -81,10 +81,11 @@ function emailOf(idToken: unknown): string | null {
   }
 }
 
+const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[ch]!));
 const page = (title: string, text: string) => `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width">
-<title>${title}</title><style>body{font:16px/1.6 -apple-system,"PingFang SC",sans-serif;display:grid;place-items:center;height:100vh;margin:0;background:#f6f3ee;color:#222}
+<title>${escapeHtml(title)}</title><style>body{font:16px/1.6 -apple-system,"PingFang SC",sans-serif;display:grid;place-items:center;height:100vh;margin:0;background:#f6f3ee;color:#222}
 @media(prefers-color-scheme:dark){body{background:#1b1a19;color:#eee}}main{max-width:420px;padding:24px;text-align:center}h1{font-size:20px;margin:0 0 8px}</style>
-<main><h1>${title}</h1><p>${text}</p></main>`;
+<main><h1>${escapeHtml(title)}</h1><p>${escapeHtml(text)}</p></main>`;
 
 export interface GoogleConnectionsOptions {
   dataDir: string;
@@ -101,6 +102,7 @@ export class GoogleConnections {
   private readonly options: GoogleConnectionsOptions;
   private readonly fetch: typeof fetch;
   private readonly flows = new Map<string, Flow>();
+  private readonly refreshing = new Map<string, Promise<string>>();
   private readonly indexPath: string;
 
   constructor(options: GoogleConnectionsOptions) {
@@ -120,7 +122,7 @@ export class GoogleConnections {
 
   private saveAccounts(accounts: GoogleAccount[]): void {
     const temp = `${this.indexPath}.tmp`;
-    writeFileSync(temp, JSON.stringify({ google: accounts }, null, 2));
+    writeFileSync(temp, JSON.stringify({ google: accounts }, null, 2), { mode: 0o600 });
     renameSync(temp, this.indexPath);
   }
 
@@ -306,26 +308,35 @@ export class GoogleConnections {
     try { return JSON.parse(raw) as Token; } catch { return undefined; }
   }
 
-  /** A current access token for an account, refreshed when it is about to expire. For modules that call Google. */
+  /** A current access token for an account, refreshed when it is about to expire. Concurrent callers share one
+   * refresh request. For modules that call Google. */
   async accessToken(email: string): Promise<string> {
     const client = this.client();
     if (!client) throw new GoogleError("no_client", "Zirma has no Google client");
     const token = await this.readToken(email);
     if (!token) throw new GoogleError("unknown_account", `Not connected: ${email}`);
     if (token.access && token.expires && token.expires - 60_000 > Date.now()) return token.access;
-    const response = await this.fetch(TOKEN_URL, {
-      method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      signal: AbortSignal.timeout(20_000),
-      body: new URLSearchParams({ client_id: client.id, client_secret: client.secret, refresh_token: token.refresh, grant_type: "refresh_token" }),
+    const inFlight = this.refreshing.get(email);
+    if (inFlight) return inFlight;
+    const refresh = (async () => {
+      const response = await this.fetch(TOKEN_URL, {
+        method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        signal: AbortSignal.timeout(20_000),
+        body: new URLSearchParams({ client_id: client.id, client_secret: client.secret, refresh_token: token.refresh, grant_type: "refresh_token" }),
+      });
+      const body = (await response.json().catch(() => ({}))) as Record<string, unknown>;
+      if (!response.ok || typeof body.access_token !== "string") {
+        if (body.error === "invalid_grant") this.markBroken(email);
+        throw new GoogleError(body.error === "invalid_grant" ? "broken" : "google", `Refreshing the Google token failed: ${String(body.error ?? response.status)}`);
+      }
+      const next: Token = { ...token, access: body.access_token, expires: Date.now() + Number(body.expires_in ?? 0) * 1000 };
+      await this.options.secrets.set(`google:${email}`, JSON.stringify(next));
+      return next.access!;
+    })().finally(() => {
+      this.refreshing.delete(email);
     });
-    const body = (await response.json().catch(() => ({}))) as Record<string, unknown>;
-    if (!response.ok || typeof body.access_token !== "string") {
-      if (body.error === "invalid_grant") this.markBroken(email);
-      throw new GoogleError(body.error === "invalid_grant" ? "broken" : "google", `Refreshing the Google token failed: ${String(body.error ?? response.status)}`);
-    }
-    const next: Token = { ...token, access: body.access_token, expires: Date.now() + Number(body.expires_in ?? 0) * 1000 };
-    await this.options.secrets.set(`google:${email}`, JSON.stringify(next));
-    return next.access!;
+    this.refreshing.set(email, refresh);
+    return refresh;
   }
 
   private markBroken(email: string): void {

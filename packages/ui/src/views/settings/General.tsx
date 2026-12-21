@@ -10,9 +10,11 @@ import { origin, setAppearance, useAppearance, type Appearance } from "../../sch
 import { PHONE, useMedia } from "../../shell/layout.ts";
 import { Select } from "../../shell/Select.tsx";
 import { SHOW_FIRST_RUN } from "../../firstRunEvent.ts";
+import { MOD } from "../../shell/platform.ts";
+import type { NamePreference } from "../../shell/page.ts";
 import { useProblem } from "../../shell/Problem.tsx";
 
-export interface NamePreference { name: string | null; saveName(name: string): Promise<void> }
+export type { NamePreference };
 export interface GeneralProps extends NamePreference {
   dockOptions: ReadonlyArray<{ key: string; title: string }>;
 }
@@ -21,8 +23,6 @@ export { SHOW_FIRST_RUN };
 /** Each language named in itself. */
 const LANGUAGES = LOCALES.map((id) => ({ id, label: LOCALE_INFO[id].name, lang: LOCALE_INFO[id].tag }));
 const APPEARANCES: Appearance[] = ["system", "light", "dark"];
-/** ⌘ on a Mac or an iPhone, Ctrl elsewhere. */
-const MOD = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl+";
 
 const CHOICE_STEPS: Readonly<Record<string, number>> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
 

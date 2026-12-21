@@ -11,7 +11,7 @@ import { test } from "node:test";
 import { updateSettings } from "@zirma/core";
 import { createLinksModule, saveClip, updateClip } from "@zirma/module-links";
 import { createNotesModule } from "@zirma/module-notes";
-import { chrome, throwawayWorld } from "./browser.mjs";
+import { chrome, settled, throwawayWorld } from "./browser.mjs";
 
 const LINKS = [
   { url: "https://example.com/kafka-internals", title: "How Kafka keeps its log" },
@@ -41,7 +41,6 @@ const overlaps = (page, selector) => page.evaluate((selector) => {
   return [...hits, ...out.map(({ name }) => `${name} out of the window`)];
 }, selector);
 const CHIPS = ".pick-chip > *, .attach-chip";
-const still = (page) => page.evaluate(() => Promise.all(document.getAnimations().map((one) => one.finished)));
 
 for (const locale of ["en", "zh"]) {
   test(`Ask (${locale}): 「从链接里选」 in the input's + brings saved links to the message, for Zirma to read`, async (t) => {
@@ -73,7 +72,7 @@ for (const locale of ["en", "zh"]) {
       const context = await browser.newContext({ viewport: { width, height: 820 }, isMobile: phone, hasTouch: phone, locale: locale === "en" ? "en-US" : "zh-CN", colorScheme: scheme });
       const page = await context.newPage();
       page.setDefaultTimeout(6000);
-      const shot = async (name) => { if (shots) { await still(page); await page.screenshot({ path: join(shots, `ask-bring-links-${locale}-${width}-${name}.png`) }); } };
+      const shot = async (name) => { if (shots) { await settled(page); await page.screenshot({ path: join(shots, `ask-bring-links-${locale}-${width}-${name}.png`) }); } };
       const card = page.locator(".nt-linkpick");
       const choose = async (input, titles) => {
         await input.getByRole("button", { name: w.plus, exact: true }).click();

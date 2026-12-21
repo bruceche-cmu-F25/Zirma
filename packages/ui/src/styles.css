@@ -68,7 +68,7 @@ a { color: inherit; text-decoration-color: var(--line); text-underline-offset: 3
 /* Zirma's panel comes out from the side when it opens on the page in view, and goes back the same way, a little
    quicker (workspace/usePanelMotion.ts, which holds the same times). On a desktop its column grows and the page gives
    way at the same pace, while what is in the panel keeps its full width: it slides in from the window's edge instead
-   of being squeezed. On a phone the sheet slides in from the right. The two columns are registered as lengths, so
+   of being squeezed. The two columns are registered as lengths, so
    they can be transitioned; a drag of the divider is never one. */
 @property --alf-col { syntax: "<length>"; inherits: true; initial-value: 0px; }
 @property --nav-col { syntax: "<length>"; inherits: true; initial-value: 0px; }
@@ -76,17 +76,30 @@ a { color: inherit; text-decoration-color: var(--line); text-underline-offset: 3
 .workspace[data-moving="out"] { transition: --alf-col 300ms var(--ease), --nav-col 300ms var(--ease); }
 .workspace:not([data-phone])[data-moving] > .zirma { overflow: clip; }
 .workspace:not([data-phone])[data-moving] > .zirma > * { min-width: calc(var(--alf-px) - 1px); }
-.workspace[data-phone][data-moving="in"] > .zirma { animation: zirma-in 400ms var(--ease) both; }
-.workspace[data-phone][data-moving="out"] > .zirma { animation: zirma-out 300ms var(--ease) both; }
-@keyframes zirma-in { from { transform: translateX(100%); } }
-@keyframes zirma-out { to { transform: translateX(100%); } }
+/* A phone: from the dock's bubble to the whole screen, and back into it. What the sheet shows is cut to a shape that
+   grows (nothing in it is laid out again), over an edge of the same shape for the shadow; what is in it fades, but for
+   Zirma, who goes from the bubble to the head. The distances are measured (workspace/useSheetFromDock.ts).
+   Going back is the same run backwards, which turns the easing round too: --ease turned round comes out as --ease. */
+.workspace[data-phone] { --zirma-move: 400ms var(--ease) both; --bubble: inset(var(--from-top, 0) var(--from-right, 0) var(--from-bottom, 0) var(--from-left, 0) round 26px); }
+.workspace[data-phone][data-moving="out"] { --zirma-move: 300ms cubic-bezier(.68, 0, .77, 0) reverse both; }
+.workspace[data-phone][data-moving] > .zirma { animation: zirma-in var(--zirma-move); }
+.workspace[data-phone][data-moving] > .zirma-edge { position: fixed; z-index: 29; background: var(--raise); box-shadow: 0 8px 24px oklch(0 0 0 / .14), 0 0 0 1px var(--line-soft); pointer-events: none; animation: zirma-edge-in var(--zirma-move); }
+.workspace[data-phone][data-moving] > .zirma > .talk-head > .figure-anchor { animation: zirma-figure-in var(--zirma-move); }
+.workspace[data-phone][data-moving] > .zirma > :not(.talk-head), .workspace[data-phone][data-moving] > .zirma > .talk-head > :not(.figure-anchor) { animation: zirma-inside-in var(--zirma-move); }
+@keyframes zirma-in { from { clip-path: var(--bubble); background-color: var(--raise); } to { clip-path: inset(0 round 0); } }
+@keyframes zirma-edge-in {
+  from { top: var(--from-top, 0); right: var(--from-right, 0); bottom: calc(100% - var(--vvh, 100%) + var(--from-bottom, 0px)); left: var(--from-left, 0); border-radius: 26px; }
+  to { top: 0; right: 0; bottom: calc(100% - var(--vvh, 100%)); left: 0; border-radius: 0; }
+}
+@keyframes zirma-figure-in { from { transform: translate(var(--figure-x, 0), var(--figure-y, 0)) scale(1.43); } }
+@keyframes zirma-inside-in { from { opacity: 0; } }
 @keyframes sheet-in { from { transform: translateX(-100%); } }
 @keyframes sheet-out { to { transform: translateX(-100%); } }
 @keyframes scrim-in { from { opacity: 0; } }
 @keyframes scrim-out { to { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
   .workspace[data-moving] { transition: none; }
-  .workspace[data-moving] > .zirma { animation: none; }
+  .workspace[data-moving] > :is(.zirma, .zirma-edge) { animation: none; }
 }
 body.resizing { cursor: col-resize; user-select: none; }
 
@@ -128,9 +141,11 @@ main.page[data-held] > .page-body { overflow: visible; } /* over `.page[data-bar
 .page[data-held] .ask-form:not(:focus-within) { border-color: var(--line); box-shadow: var(--sheet-lift); }
 /* No room for the facts beside the name: the name alone. */
 @container topmain (max-width: 440px) { .topbar-sub { display: none; } }
-/* The gear at the right end: Settings, with light/dark and the language in its menu. On Settings it is only darker. */
+/* The ··· at the right end, and what it holds; then the button for Zirma's panel. */
 .top-menu { position: relative; flex: none; display: flex; }
-.top-menu > .icon-btn[aria-current="page"] { color: var(--ink); }
+.top-menu > .icon-btn svg { stroke-width: 2.2; }
+.topbar-main > .icon-btn[aria-pressed="true"] { color: var(--ink); }
+.topbar-main > .icon-btn:disabled { opacity: .45; background: none; color: var(--muted); }
 .top-menu > .icon-btn[aria-expanded="true"] { background: var(--wash); color: var(--ink); }
 .top-menu-card { position: absolute; top: calc(100% + 8px); right: -4px; z-index: 40; width: max-content; min-width: 236px; padding: 6px; border-radius: 12px;
   background: var(--raise); box-shadow: 0 0 0 1px var(--line-soft), var(--shadow); transform-origin: top right; animation: top-menu-in .16s var(--ease); }
@@ -211,6 +226,10 @@ main.page[data-held] > .page-body { overflow: visible; } /* over `.page[data-bar
 .archive { position: absolute; right: 4px; width: 26px; height: 26px; display: grid; place-items: center; border-radius: 6px; color: var(--muted); opacity: 0; background: var(--paper); }
 .conv-list li:hover .archive, .archive:focus-visible { opacity: 1; }
 .conv-list li:hover .time { visibility: hidden; }
+/* Settings, under whichever list the sidebar shows; no line over it. */
+.side-foot { flex: none; padding: 6px 8px 8px; }
+.side-foot .connection { min-width: 0; margin: 0 0 0 auto; padding: 0; }
+.side-foot .connection b { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .nav-foot { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 6px 2px 0 0; }
 .connection { display: flex; align-items: center; gap: 7px; padding: 0 9px; color: var(--muted); font-size: .75rem; }
 .view-btns { flex: none; display: flex; align-items: center; gap: 2px; }
@@ -573,7 +592,7 @@ button.ghost { background: none; color: var(--copy); box-shadow: inset 0 0 0 1px
   color: var(--copy); background: var(--raise); box-shadow: var(--shadow);
   transform-origin: top left; animation: choice-in 150ms var(--ease);
 }
-/* It comes out of the side its trigger is on (Select.tsx sets data-side), as the gear's menu does. */
+/* It comes out of the side its trigger is on (Select.tsx sets data-side), as the top bar's ··· does. */
 .choice-menu[data-side="above"] { transform-origin: bottom left; }
 @keyframes choice-in { from { opacity: 0; transform: scale(.97); } }
 @media (prefers-reduced-motion: reduce) { .choice-menu { animation: none; } }
@@ -725,19 +744,35 @@ html.desktop .topbar button, html.desktop .page-head button, html.desktop .zirma
   .scrim[data-leaving] { animation: scrim-out 220ms var(--ease) both; pointer-events: none; }
   /* The dock is two bubbles floating over the page, no band behind them: at the left one pill with three lines
      for the sidebar's sheet (it comes in from that side) and the daily pages in their colours, icons alone; at
-     the right Zirma, in a circle of its own with room around it. The page in view has a quiet pill behind its
+     the right Zirma, in a circle of its own with room around it. With the ask bar up the two swap widths (Dock.tsx). The page in view has a quiet pill behind its
      icon, as its row has in the sidebar; the page's head says its name. Between the bubbles the page is in reach. */
-  .dock { position: fixed; left: 0; right: 0; bottom: 0; z-index: 25; padding: 0 14px calc(10px + env(safe-area-inset-bottom, 0px)); display: flex; align-items: center; justify-content: space-between; gap: 12px; pointer-events: none; }
+  .dock { --dock-pad: 14px; --dock-gap: 12px; position: fixed; left: 0; right: 0; bottom: 0; z-index: 25; padding: 0 var(--dock-pad) calc(10px + env(safe-area-inset-bottom, 0px)); display: flex; align-items: center; justify-content: space-between; gap: var(--dock-gap); pointer-events: none; }
   .dock > * { pointer-events: auto; }
   /* While typing the keyboard has the bottom; the dock would cover the field. */
   html[data-keyboard] .dock:not([data-asking]) { display: none; }
-  .dock-tabs, .dock-zirma { background: var(--raise); box-shadow: 0 1px 2px oklch(0 0 0 / .06), 0 8px 24px oklch(0 0 0 / .14), inset 0 0 0 1px var(--line-soft); }
+  .dock-tabs, .dock-line, .dock-zirma { background: var(--raise); box-shadow: 0 1px 2px oklch(0 0 0 / .06), 0 8px 24px oklch(0 0 0 / .14), inset 0 0 0 1px var(--line-soft); }
   .dock-tabs { flex: 0 1 auto; min-width: 0; height: 52px; padding: 0 5px; display: flex; align-items: center; gap: 2px; border-radius: 26px; }
   /* Up to six buttons (menu, three daily pages, the shortcut, Chats): they share the room beside Zirma, 48px at most. */
   .dock-tabs button { position: relative; flex: 0 1 48px; min-width: 0; width: 48px; height: 44px; display: grid; place-items: center; border-radius: 22px; color: var(--muted); }
   .dock-tabs button[aria-current="page"] { background: var(--wash); }
   .dock-tabs button > svg { width: 24px; height: 24px; }
   .dock-tabs button[data-k] > svg { color: var(--k-solid); }
+  /* Both widths are said outright, not left to their contents, so they can move from one to the other. A button is as
+     wide as the pill at its full width gives it, whatever the pill's width is just now. */
+  .dock { --tab: min(48px, (100vw - 2 * var(--dock-pad) - 58px - var(--dock-gap) - 10px - (var(--tabs) - 1) * 2px) / var(--tabs)); }
+  .dock > .dock-tabs { flex: none; width: calc(var(--tabs) * var(--tab) + (var(--tabs) - 1) * 2px + 10px); overflow: hidden; transition: width 400ms var(--ease), padding 400ms var(--ease); }
+  .dock > .dock-tabs button { flex: none; width: var(--tab); transition: opacity 200ms var(--ease) 80ms, width 400ms var(--ease); }
+  .dock-line { flex: none; width: 58px; min-height: 58px; display: flex; align-items: center; border-radius: 29px; transition: width 400ms var(--ease), min-height 400ms var(--ease), box-shadow 150ms; }
+  .dock-line .dock-zirma { background: none; box-shadow: none; transition: width 400ms var(--ease), height 400ms var(--ease); }
+  .dock[data-asking] { align-items: flex-end; }
+  .dock[data-asking] > .dock-tabs { width: 52px; padding: 0 2px; }
+  .dock[data-asking] > .dock-tabs button:first-child { width: 48px; }
+  .dock[data-asking] > .dock-tabs button:not(:first-child) { opacity: 0; transition-delay: 0ms; }
+  .dock[data-asking] .dock-line { width: calc(100% - 52px - var(--dock-gap)); min-height: 52px; }
+  .dock[data-asking] .dock-zirma { width: 52px; height: 52px; }
+  .dock[data-asking] .dock-line:has(.ask-form[data-tall]) { align-items: flex-end; border-radius: 22px; }
+  .dock .dock-line:has(textarea:focus) { box-shadow: inset 0 0 0 1px var(--alf), 0 0 0 3px var(--alf-soft), 0 8px 24px oklch(0 0 0 / .14); }
+  @media (prefers-reduced-motion: reduce) { .dock > .dock-tabs, .dock > .dock-tabs button, .dock-line, .dock-line .dock-zirma { transition: none; } }
   .dock .count { position: absolute; top: 2px; left: calc(50% + 7px); min-width: 16px; height: 16px; padding: 0 4px; display: grid; place-items: center; border-radius: 8px; background: var(--muted); color: var(--raise); font-size: .625rem; }
   /* Amber only for what waits on you (PageDef.badgeWaits: Today, Chats, Dev, the menu); other counts are just how many. */
   .dock .count[data-waits] { background: var(--warm); }
@@ -745,13 +780,14 @@ html.desktop .topbar button, html.desktop .page-head button, html.desktop .zirma
   .dock-zirma .figure[data-speaking] { transform-origin: center; --up: 0; --nod-distance: 0px; }
   /* Held to talk: no callout or selection on a long press; a ring that swells with the voice; a line above saying it listens. */
   .dock-zirma { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; touch-action: manipulation; }
-  .dock-zirma[data-listening] { box-shadow: 0 0 0 calc(3px + var(--level, 0) * 8px) var(--alf-soft), 0 8px 24px oklch(0 0 0 / .14), inset 0 0 0 1.5px var(--alf); transition: box-shadow 80ms linear; }
+  .dock-zirma[data-listening], .dock-line:has(> [data-listening]) { box-shadow: 0 0 0 calc(3px + var(--level, 0) * 8px) var(--alf-soft), 0 8px 24px oklch(0 0 0 / .14), inset 0 0 0 1.5px var(--alf); transition: box-shadow 80ms linear; }
   .dock-listening { position: absolute; right: 14px; bottom: calc(100% + 10px); padding: 6px 12px; border-radius: 999px; background: var(--raise); color: var(--copy); font-size: .8125rem; white-space: nowrap; box-shadow: 0 6px 18px oklch(0 0 0 / .14), inset 0 0 0 1px var(--line-soft); }
+  .dock[data-asking] .dock-listening { right: auto; left: calc(var(--dock-pad) + 52px + var(--dock-gap)); }
   .pal kbd { display: none; }
 }
 /* On a 320px phone, a little less room around the bubbles leaves more for the pill's buttons. */
 @media (max-width: 355px) {
-  .dock:not([data-asking]) { padding-inline: 8px; gap: 8px; }
+  .dock { --dock-pad: 8px; --dock-gap: 8px; }
 }
 
 @keyframes breathe { 0%, 100% { opacity: .35; transform: scale(.8); } 50% { opacity: 1; transform: scale(1); } }
@@ -1146,6 +1182,10 @@ html.desktop .dev-drag { display: block; position: absolute; inset: 0 0 auto; he
 .ev-field { width: 100%; }
 textarea.ev-field { height: auto; min-height: 56px; max-height: 180px; padding: 8px 10px; line-height: 1.45; resize: none; field-sizing: content; }
 textarea.ev-field:disabled { opacity: .5; }
+/* A note or a link kept from any page (QuickNote.tsx, QuickLink.tsx). */
+.quick-keep > b { color: var(--ink); font-size: .9375rem; font-weight: 600; }
+.quick-keep textarea.ev-field { min-height: 132px; max-height: min(50vh, 360px); font-size: .875rem; }
+.quick-keep .ev-foot button:disabled { opacity: .5; }
 .ev-foot { display: flex; align-items: center; gap: 8px; margin-top: 2px; }
 .ev-foot > span { flex: 1; min-width: 0; font-size: .75rem; }
 .ev-foot .ev-error { color: var(--now); }

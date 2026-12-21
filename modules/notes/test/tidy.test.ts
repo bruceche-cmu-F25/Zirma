@@ -241,6 +241,8 @@ test("a page that is only a web address: the run is told the address, and the pa
   assert.equal(onlyAddress("https://example.com/a?x=1\n"), "https://example.com/a?x=1");
   assert.equal(onlyAddress(`${FRONT}<https://example.com/a>\n`), "https://example.com/a");
   assert.equal(onlyAddress("[一篇文章](https://example.com/a)\n"), "https://example.com/a");
+  assert.equal(onlyAddress("[B 树](https://en.wikipedia.org/wiki/B_(tree))\n"), "https://en.wikipedia.org/wiki/B_(tree)", "a bracket in the address");
+  assert.equal(onlyAddress("https://youtu.be/dQw4w9WgXcQ?si=shared\n"), "https://www.youtube.com/watch?v=dQw4w9WgXcQ", "in its one form");
   assert.equal(onlyAddress("看看这个 https://example.com/a\n"), null);
   assert.equal(onlyAddress("https://example.com/a\nhttps://example.com/b\n"), null);
   write("无标题", `${FRONT}https://example.com/pour-over\n`);

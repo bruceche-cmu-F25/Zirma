@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { NotePage } from "@zirma/module-notes/types";
-import { keptOrders, levelAbove, movedOrders, orderOf, pagesUnder, withOrder, ZIRMA_TOP, type PageOrders } from "../src/pages/note/order.ts";
+import { EVERY_LEVEL, keptOrders, keptRows, levelAbove, orderOf, ordersOf, pagesUnder, withOrder, ZIRMA_TOP, type PageOrders } from "../src/pages/note/order.ts";
 
 const page = (id: string, extra: Partial<NotePage> = {}): NotePage => ({
   id, title: id.split("/").pop()!, parent: id.includes("/") ? id.slice(0, id.lastIndexOf("/")) : null, zirma: false,
@@ -27,10 +27,24 @@ test("the order chosen for one device before levels had their own becomes the or
   assert.deepEqual(keptOrders("{not json", "added"), { all: "added", levels: {} });
 });
 
-test("a page renamed or moved takes the orders under it along", () => {
-  const orders: PageOrders = { all: "place", levels: { course: "added", "course/week 1": "name", courses: "modified" } };
-  assert.deepEqual(movedOrders(orders, "course", "study/course").levels, { "study/course": "added", "study/course/week 1": "name", courses: "modified" });
-  assert.equal(movedOrders(orders, "reading", "books"), orders, "nothing under it: the same orders");
+test("a device reads its own rows from the notes: the order of every level, and each level's own", () => {
+  const rows = [
+    { device: "mac-1", level: EVERY_LEVEL, order: "name" as const },
+    { device: "mac-1", level: "", order: "added" as const },
+    { device: "mac-1", level: "course", order: "modified" as const },
+    { device: "phone-1", level: "course", order: "place" as const },
+  ];
+  assert.deepEqual(ordersOf(rows, "mac-1"), { all: "name", levels: { "": "added", course: "modified" } });
+  assert.deepEqual(ordersOf(rows, "phone-1"), { all: "place", levels: { course: "place" } });
+  assert.deepEqual(ordersOf(undefined, "mac-1"), NONE, "no notes yet: every level in the user's own order");
+  assert.equal(orderOf(withOrder(ordersOf(rows, "mac-1"), EVERY_LEVEL, "added"), "reading"), "added");
+});
+
+test("what a browser kept before goes into the notes as rows: the order of every level first", () => {
+  assert.deepEqual(keptRows({ all: "modified", levels: { "": "name", course: "added" } }), [
+    { level: EVERY_LEVEL, order: "modified" }, { level: "", order: "name" }, { level: "course", order: "added" },
+  ]);
+  assert.deepEqual(keptRows(NONE), [], "nothing chosen: nothing to keep");
 });
 
 test("Zirma's pages at the top are a level apart from the user's", () => {

@@ -6,7 +6,7 @@
 import type { PageDetail, Suggestion } from "@zirma/module-notes/types";
 import { t } from "../../i18n/index.ts";
 import { Icon } from "../../shell/icons.tsx";
-import { when } from "../../shell/Nav.tsx";
+import { when } from "../../shell/when.ts";
 import { PageGlyph } from "./pageIcons.tsx";
 
 /** A line's words as they read: links by their name, emphasis without its marks. */

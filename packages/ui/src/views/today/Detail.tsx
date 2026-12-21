@@ -10,7 +10,7 @@ import { Request } from "../../conversation/Request.tsx";
 import type { PageLine } from "../../shell/about.ts";
 import { outcomeText } from "../../proposalResult.ts";
 import { kindColour, kindName, type InboxItem } from "../../shell/inbox.ts";
-import { when } from "../../shell/Nav.tsx";
+import { when } from "../../shell/when.ts";
 import { editionDate } from "../../shell/automationText.ts";
 import { localTime } from "../../time.ts";
 import "./result-reading.css";

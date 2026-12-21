@@ -435,3 +435,15 @@ test("renaming back to the mirror title while the first edit is pending is still
   assert.deepEqual(listOutbound(w).map((entry) => entry.state), ["failed", "done"]);
   w.close();
 });
+
+test("calendar_respond refuses an invitation on a read-only calendar even when the account can write", async () => {
+  const w = world();
+  const { google } = fakeGoogle();
+  await syncCalendar(w, { google });
+  w.db.prepare(`INSERT INTO calendar_events (account, id, calendar_id, calendar, title, all_day, start_date, end_date, start_at, end_at, organizer_self, attendees, response)
+    VALUES ('me@example.com', 'team:readonly-invite', 'team', 'Team', 'Shared review', 0, '2026-12-22', '2026-12-22', ?, ?, 0, 2, 'needsAction')`).run(at(1, 16).getTime(), at(1, 17).getTime());
+  const respond = calendarModule.tools.find((tool) => tool.name === "calendar_respond")!;
+  const answer = respond.pin!(w, { event: "team:readonly-invite", response: "accepted" } as never) as { error?: string };
+  assert.match(answer.error ?? "", /has not let Zirma change this calendar/);
+  w.close();
+});

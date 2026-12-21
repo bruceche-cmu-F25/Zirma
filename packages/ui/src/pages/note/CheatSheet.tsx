@@ -4,9 +4,8 @@
 import { useRef } from "react";
 import { t, type Key } from "../../i18n/index.ts";
 import { Icon } from "../../shell/icons.tsx";
+import { MOD } from "../../shell/platform.ts";
 import { usePressAway } from "../../shell/useMenu.ts";
-
-const MOD = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl+";
 
 /** What you type, and what it makes; examples in the user's language. */
 function rows(): Array<{ group: Key; rows: Array<[string, Key]> }> {

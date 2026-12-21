@@ -13,7 +13,7 @@ import { setTimeout } from "node:timers/promises";
 import { test } from "node:test";
 import { updateSettings } from "@zirma/core";
 import { createNotesModule, indexLibrary } from "@zirma/module-notes";
-import { chrome, throwawayWorld } from "./browser.mjs";
+import { chrome, throwawayWorld, settled } from "./browser.mjs";
 
 const WORDS = {
   en: { bar: "Tools while writing", todo: "To-do", add: "Bring in a photo or a file", hide: "Hide the keyboard", ask: "Ask Zirma" },
@@ -153,15 +153,16 @@ for (const [locale, width] of [["en", 320], ["zh", 390]]) {
     await page.keyboard.press("Backspace");
 
     // Zirma: with no words picked, the cursor goes to Zirma's line; the bubbles are the words', so they go, and the
-    // dock's own Zirma is where this one was.
+    // dock's own are in their place, Zirma at the head of its line (shell/Dock.tsx).
     await bar.waitFor();
     const before = await zirma.boundingBox();
     await zirma.tap();
     await page.waitForFunction(() => document.activeElement?.getAttribute("role") === "combobox" && !document.activeElement.closest(".nt-doc"));
     assert.equal(await bar.count(), 0);
-    const after = await page.locator(".dock .dock-zirma").boundingBox();
-    // (On the narrowest phones the dock itself draws in by 6px when its pill becomes the ask bar.)
-    assert.ok(Math.abs(after.x - before.x) <= 6 && Math.abs(after.y - before.y) <= 2, `Zirma stays where it was: ${JSON.stringify([before, after])}`);
+    await settled(page.locator(".dock"));
+    const line = await page.locator(".dock .dock-line").boundingBox(), after = await page.locator(".dock .dock-zirma").boundingBox();
+    assert.ok(Math.abs(line.x + line.width - before.x - before.width) <= 1 && Math.abs(line.y + line.height - before.y - before.height) <= 2, `the line opens where Zirma was: ${JSON.stringify([before, line])}`);
+    assert.ok(Math.abs(after.x - line.x) <= 1, `Zirma is at its head: ${JSON.stringify([line, after])}`);
 
     // The keyboard put away: the cursor leaves the words (a phone's keyboard goes down with it), and the bubbles with it.
     await doc.getByText("First line.").tap();

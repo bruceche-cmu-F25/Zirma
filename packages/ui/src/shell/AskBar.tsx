@@ -2,7 +2,7 @@
  * figure in it. The page's own controls are at its top; Zirma is at its foot, as it is on a phone and in the panel.
  * What it answers comes out of the bar as a card about the newest turn only, and what it changed shows on the page
  * itself. A conversation that grows is opened in the panel from the card. On a phone the bar takes the place of the
- * dock's tabs, and the dock's figure stays where it is.
+ * dock's tabs, beside the dock's own figure (shell/Dock.tsx).
  *
  * Words that name a page, a command or a conversation list those above the bar, and Enter goes to the page or
  * command they name; anything else Enter says to Zirma. Searching everything (todos, events, mail too) is ⌘K's
@@ -24,7 +24,7 @@
  * desk it is the foot of the sheet in use, workbench.md §16.17 5); it is the same bar, drawn there. A page that shows
  * its conversations itself (PageLine.holdTalks) takes the answer there, and the card stays down for it.
  */
-import { useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import type { CoreEvent, Proposal, Run, StateResponse } from "@zirma/protocol";
 import { useClient } from "../client.tsx";
 import { Request } from "../conversation/Request.tsx";
@@ -51,7 +51,7 @@ import { newestRun, standing } from "./ask.ts";
 import { defaultPick, findItems, type FindSources } from "./find.ts";
 import { Figure } from "./Figure.tsx";
 import { Icon } from "./icons.tsx";
-import { MOD } from "./Nav.tsx";
+import { MOD } from "./platform.ts";
 import { useTalkField } from "../workspace/talkFields.ts";
 import "./ask.css";
 import { pastedWords } from "./pasted.ts";
@@ -173,8 +173,12 @@ export interface AskBarProps {
   figure: FigureState;
   /** Questions worth asking from the page in view. */
   suggestions: string[];
-  /** In the phone's dock: the dock's own figure is the one in sight, and there is a way back to the tabs. */
+  /** In the phone's dock: the dock's own figure is the one in sight, and the dock has the way back to the tabs. */
   dock?: boolean;
+  /** In the dock: the bar came up to be written in, so the cursor goes straight in. */
+  cursor?: boolean;
+  /** In the dock: where the words not sent yet are kept while the tabs are in the bar's place. */
+  kept?: RefObject<string>;
   /** What the words can go to instead of being said: pages, commands, conversations. */
   find: FindSources;
   /** The page in view (`mail.inbox`): a turn asked about a thing on it shows there, not in the card. */
@@ -201,8 +205,9 @@ export interface AskBarProps {
   take?(words: string): Promise<void> | null;
 }
 
-export function AskBar({ state, selected, figure, suggestions, dock, find, page, about, onAbout, shown, onAsk, onOpen, onProposal, onEvent, onBack, hint, extra, take: takeWords }: AskBarProps) {
-  const [draft, setDraft] = useState("");
+export function AskBar({ state, selected, figure, suggestions, dock, cursor, kept, find, page, about, onAbout, shown, onAsk, onOpen, onProposal, onEvent, onBack, hint, extra, take: takeWords }: AskBarProps) {
+  const [draft, setDraft] = useState(() => kept?.current ?? "");
+  useEffect(() => { if (kept) kept.current = draft; }, [kept, draft]);
   /** The found thing picked with the arrow keys; null while Enter does its default. */
   const [picked, setPicked] = useState<number | null>(null);
   const [sending, setSending] = useState(false);
@@ -247,7 +252,8 @@ export function AskBar({ state, selected, figure, suggestions, dock, find, page,
   const words = useLiveText(run?.id, where === "busy");
 
   // The card comes up when the open conversation's newest turn moves: asked, waiting for you, done. One that was
-  // already over when the bar appeared has been seen; one waiting for you has not been answered.
+  // already over when the bar appeared has been seen; one waiting for you has not been answered. Nor does it come up
+  // over a page just opened on a phone, where the bar is there without being asked for.
   const moved = run ? `${run.id}:${where}` : "";
   // A turn about a thing on the page in view is followed there: its draft is written where the thing is. The card
   // is for what the page cannot show: a question back, an answer in words, a failure.
@@ -256,7 +262,7 @@ export function AskBar({ state, selected, figure, suggestions, dock, find, page,
   const first = useRef(true);
   // biome-ignore lint/correctness/useExhaustiveDependencies: only when the card moves; the first time it is set from where the run is
   useEffect(() => {
-    if (first.current) { first.current = false; if (where === "waiting") setCard(true); return; }
+    if (first.current) { first.current = false; if (where === "waiting" && (!dock || cursor)) setCard(true); return; }
     if (moved) setCard(!inPlace);
   }, [moved]);
   // The page came to show the turn itself (a question on a goal's desk puts its conversation out there): the card
@@ -314,8 +320,9 @@ export function AskBar({ state, selected, figure, suggestions, dock, find, page,
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
-  // On a phone the bar appears because Zirma was tapped: the cursor goes straight in.
-  useEffect(() => { if (dock) field.current?.focus(); }, [dock]);
+  // On a phone, when the bar appears because Zirma was tapped, the cursor goes straight in.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only as the bar comes up
+  useEffect(() => { if (dock && cursor) field.current?.focus(); }, [dock]);
 
   const attachments = useAttachments();
   // Pages brought into the next question (notes-agent.md §3.5): picked over the bar, shown there as chips.
@@ -467,9 +474,7 @@ export function AskBar({ state, selected, figure, suggestions, dock, find, page,
         </div>
       )}
       <form className="ask-form" data-tall={tall || undefined} onSubmit={(event) => { event.preventDefault(); go(lit); }} onPaste={about ? undefined : onPaste} onDrop={about ? undefined : dropping.onDrop} onDragOver={about ? undefined : dropping.onDragOver}>
-        {dock
-          ? <button type="button" className="icon-btn" onClick={onBack} aria-label={t("ask.back")} title={t("ask.back")}><Icon name="down" /></button>
-          : <button type="button" className="ask-figure" onClick={onOpen} aria-label={t("fab.open", { key: `${MOD}.` })} title={t("fab.open", { key: `${MOD}.` })}><Figure state={figure} size={28} anchor /></button>}
+        {!dock && <button type="button" className="ask-figure" onClick={onOpen} aria-label={t("fab.open", { key: `${MOD}.` })} title={t("fab.open", { key: `${MOD}.` })}><Figure state={figure} size={28} anchor /></button>}
         {about && (
           <span className="ask-about">
             <span>{about.label}</span>
@@ -488,7 +493,8 @@ export function AskBar({ state, selected, figure, suggestions, dock, find, page,
         {!about && <AddButton attachments={attachments} where="bar" onDone={() => field.current?.focus()} />}
         <MicButton onText={(text) => { setDraft((now) => appendDictation(now, text)); field.current?.focus(); }} />
         {stopTarget && <StopRun key={stopTarget.id} run={stopTarget} onError={setError} />}
-        {(!stopTarget || hasMessage) && <button type="submit" className="send" disabled={(!draft.trim() && !(attachments.ids.length && !about)) || sending || attachments.busy} aria-label={t("composer.send")}
+        {/* A phone's bar is narrow: the send button comes once there is something to send. */}
+        {(hasMessage || (!stopTarget && !dock)) && <button type="submit" className="send" disabled={(!draft.trim() && !(attachments.ids.length && !about)) || sending || attachments.busy} aria-label={t("composer.send")}
           // The cursor stays in the field, so the button does what Enter would: the row that is lit.
           onMouseDown={(event) => event.preventDefault()}>
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11M11 5l5 5-5 5" /></svg>

@@ -12,6 +12,8 @@ import { FirstRun } from "./shell/FirstRun.tsx";
 import { TellLine, useTell } from "./shell/Tell.tsx";
 import { KeepLinkContext } from "./shell/keepLink.ts";
 import { useKeepLinks } from "./pages/link/keep.ts";
+import { QuickLink } from "./pages/link/QuickLink.tsx";
+import { QuickNote } from "./pages/note/QuickNote.tsx";
 import { BringLinksContext } from "./shell/bringLinks.ts";
 import { useBringLinksPort } from "./pages/note/bringLinks.tsx";
 import { AskBar } from "./shell/AskBar.tsx";
@@ -24,7 +26,8 @@ import { Icon } from "./shell/icons.tsx";
 import { ArchivedConversations } from "./views/chats/ArchivedConversations.tsx";
 import { DevAccessApproval } from "./views/dev/DevAccessApproval.tsx";
 import { ArchiveNotice } from "./shell/ArchiveNotice.tsx";
-import { MOD, Nav } from "./shell/Nav.tsx";
+import { Nav, SettingsRow } from "./shell/Nav.tsx";
+import { MOD } from "./shell/platform.ts";
 import { Topbar } from "./shell/Topbar.tsx";
 import { dockOrder, moduleOf, pageView } from "./shell/pages.tsx";
 import { pageBeside, useEdgeSwipe } from "./swipe.ts";
@@ -51,10 +54,12 @@ import { noticeSaid, noticeStayMs, useNotices } from "./workspace/useNotices.ts"
 import { useOpening } from "./workspace/useOpening.ts";
 import { usePages } from "./workspace/usePages.ts";
 import { usePanelMotion } from "./workspace/usePanelMotion.ts";
+import { useSheetFromDock } from "./workspace/useSheetFromDock.ts";
 import { useSheetLeaving } from "./workspace/useSheetLeaving.ts";
 import { useShortcuts } from "./workspace/useShortcuts.ts";
 import { useTalk } from "./workspace/useTalk.ts";
 import { quietly } from "./failure.ts";
+import { useHeldEdits } from "./pages/note/useHeldEdits.ts";
 
 if (desktop) document.documentElement.classList.add("desktop");
 desktop?.onFullScreen?.((full) => document.documentElement.classList.toggle("full-screen", full));
@@ -109,13 +114,16 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
   const tell = useTell();
   const { connection, fresh, onEvent, refresh } = zirma;
   const arrangement = useArrangement();
-  const { phone, sheet, setSheet, asking, setAsking, showZirma } = arrangement;
+  const { phone, sheet, setSheet, asking, setAsking, cursor, settle, showZirma } = arrangement;
   const pages = usePages(state, arrangement.revealPage);
   const { route, current, goPage, goTo, showItem } = pages;
   const selected = route.selected;
   const frame = useFrame(arrangement, current);
   const { bare, solo, panelMode, navMode, navVisible, pageSide, toggleNav } = frame;
   const panelMotion = usePanelMotion(panelMode, current?.key);
+  const workspace = useSheetFromDock(phone, panelMotion.moving);
+  /** On a phone, Zirma's sheet is growing out of the dock: the dock is still under it. */
+  const covering = sheet === "zirma" && panelMotion.moving === "in";
   // On a phone the sidebar is a sheet that slides in and back out: while it goes it is still drawn.
   const navLeaving = useSheetLeaving(phone && sheet === "nav");
   const navDrawn = navVisible || navLeaving;
@@ -129,7 +137,12 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
   const { figure, setSpeaking } = useFigure(state, selected, talk.quick.state);
   const [palette, setPalette] = useState(false);
   const [showArchive, setShowArchive] = useState(false);
+  /** The card something is kept on from any page (the top bar's ···, ⌘K), and a note's words put away unsaved. */
+  const [keeping, setKeeping] = useState<"note" | "link" | null>(null);
+  const noteDraft = useRef("");
 
+  // Words of a notes page not saved when it closed are saved later, from wherever the user is: the bottom line says so.
+  useHeldEdits(tell, (id) => goTo("note.list", id));
   // A fact taken back, put back or answered, here or on another device: the lines about it under replies follow.
   useEffect(() => onEvent((event) => { if (event.kind.startsWith("note.")) refreshMemory(api); }), [onEvent]);
   // The Mac app: a notification was clicked, or the hotkey brought the window up.
@@ -178,9 +191,16 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
   const automationOf = (id: string) => { const found = state.automations?.find((automation) => automation.id === id); return found ? automationTitle(found) : undefined; };
   const accessRequest = state.devAccessRequests?.[0];
 
+  const notesHere = snapshotOf(state, "note"), linksHere = snapshotOf(state, "link");
+  /** What the top bar's ··· and ⌘K can start from any page. */
+  const newThings: FindCommand[] = [
+    { id: "new", label: t("cmd.new"), icon: "plus", run: () => chats.openInChats(null) },
+    ...(notesHere && !notesHere.library.error ? [{ id: "note", label: t("quick.note"), icon: "write" as const, run: () => setKeeping("note") }] : []),
+    ...(linksHere ? [{ id: "link", label: t("quick.link"), icon: "link" as const, run: () => setKeeping("link") }] : []),
+  ];
   /** What searching can run besides going to a page or a conversation: in the ask bar, and in ⌘K's palette. */
   const commands: FindCommand[] = [
-    { id: "new", label: t("cmd.new"), icon: "plus", run: () => chats.openInChats(null) },
+    ...newThings,
     { id: "zirma", label: t(panelMode === "closed" ? "cmd.openZirma" : "cmd.closeZirma"), icon: "panel", hint: `${MOD}.`, run: arrangement.toggleZirma },
     ...(phone ? [] : [{ id: "nav", label: t(navMode === "full" ? "cmd.foldNav" : "cmd.unfoldNav"), icon: "rail" as const, hint: `${MOD}\\`, run: toggleNav }]),
     { id: "language", label: t("cmd.language"), icon: "chat", run: () => switchLanguage() },
@@ -203,8 +223,11 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
   const dockShortcut = useDockShortcut();
   const dockKeys = dockOrder(pages.listed, dockShortcut).map((page) => page.key);
   const sidebarKeys = pages.listed.map((page) => page.key);
-  const edge = useEdgeSwipe(phone && !sheet && !asking && !palette && !showArchive && !firstRun && !greet,
-    (side) => current ? pageBeside(dockKeys, sidebarKeys, current.key, side) : null, goPage);
+  // Opening a page this way, or from the dock or the sheet, turns the dock's tabs into the ask bar (Dock.tsx).
+  const openPage = (key: string) => { goPage(key); settle(); };
+  const edge = useEdgeSwipe(phone && !sheet && !palette && !showArchive && !firstRun && !greet,
+    // Nor while the ask bar is written in, or has something up over the page.
+    (side) => current && !document.querySelector(".ask:focus-within, .ask-over") ? pageBeside(dockKeys, sidebarKeys, current.key, side) : null, openPage);
   const edgeTo = edge && pages.all.find((page) => page.key === edge.to);
 
   // A page's own steps (a goal's desk: what its middle showed before) come before the pages before it (PageBar.steps).
@@ -217,10 +240,14 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
         aria-label={t("nav.nextPage")} title={t("nav.nextPage")}><Icon name="forward" /></button>
     </div>
   );
+  /** Back from the ask bar to the dock's tabs. */
+  const showTabs = () => { setAsking(false); talk.setAbout(null); };
+  // Going to another page on a phone is by way of the tabs, which take the ask bar away: its words are kept here.
+  const askDraft = useRef("");
   const askBar = (dock: boolean) => (
-    <AskBar dock={dock || undefined} state={state} selected={selected} figure={figure} suggestions={view?.suggestions ?? []} find={barFind} page={current?.key} about={talk.about} onAbout={talk.setAbout} shown={talk.shown}
+    <AskBar dock={dock || undefined} cursor={cursor} kept={dock ? askDraft : undefined} state={state} selected={selected} figure={figure} suggestions={view?.suggestions ?? []} find={barFind} page={current?.key} about={talk.about} onAbout={talk.setAbout} shown={talk.shown}
       onAsk={talk.ask} onOpen={dock ? () => setSheet("zirma") : showZirma} onProposal={showProposal} onEvent={onEvent}
-      onBack={dock ? () => { setAsking(false); talk.setAbout(null); } : undefined} hint={dock && !talk.place?.take ? undefined : talk.place?.hint} extra={dock ? undefined : talk.place?.extra} take={talk.place?.take} />
+      onBack={dock ? showTabs : undefined} hint={dock && !talk.place?.take ? undefined : talk.place?.hint} extra={dock ? undefined : talk.place?.extra} take={talk.place?.take} />
   );
   // A page may want the bar in a place of its own (PageLine.placeAsk; the foot of the sheet in use on a goal's desk). It
   // is drawn into one element that moves from place to place, so going from one sheet to another keeps what was being
@@ -248,21 +275,22 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
     <BringLinksContext.Provider value={bringLinks.port}>
     <TalkFieldsContext.Provider value={talk.fields}>
     <PagePickContext.Provider value={talk.pick}>
-      <div className="workspace" inert={firstRun || greet || undefined} data-nav={phone ? undefined : navMode} data-zirma={panelMode} data-moving={panelMotion.moving ?? undefined} data-phone={phone || undefined}
+      <div className="workspace" ref={workspace} inert={firstRun || greet || undefined} data-nav={phone ? undefined : navMode} data-zirma={panelMode} data-moving={panelMotion.moving ?? undefined} data-phone={phone || undefined}
         data-sheet={sheet ?? undefined} style={{ "--nav-px": `${frame.size.nav}px`, "--alf-px": `${frame.size.alf}px` } as CSSProperties}
         onTransitionEnd={panelMotion.onTransitionEnd}>
         {greet && <Welcome name={name!} onDone={opening.endGreeting} />}
         {firstRun && <FirstRun state={state} name={name} saveName={opening.saveName} place={{ phone, show: opening.showStop }} onDone={opening.endFirstRun} />}
-        {!phone && <Topbar pageHistory={pageHistory} navOpen={navMode === "full"} onNav={toggleNav} mode={pages.mode} modes={pages.modes} onMode={pages.modes.length > 1 ? pages.switchMode : undefined} onLanguage={switchLanguage}
+        {!phone && <Topbar pageHistory={pageHistory} navOpen={navMode === "full"} onNav={toggleNav} mode={pages.mode} modes={pages.modes} onMode={pages.modes.length > 1 ? pages.switchMode : undefined}
           heading={current ? { title: current.title, icon: current.icon, k: current.k, summary: bare ? undefined : current.topline?.(state) ?? current.summary?.(state.modules[moduleOf(current)], state, route.item) } : undefined}
-          system={pages.all.filter((page) => page.group === "system")} page={current?.key ?? ""} onPage={goPage} own={frame.setBarHost} held={frame.held} />}
+          more={{ onSearch: togglePalette, fresh: newThings, onSettings: navMode === "full" ? undefined : () => goPage("core.settings") }}
+          zirma={{ open: panelMode === "open", toggle: solo ? undefined : arrangement.toggleZirma }} own={frame.setBarHost} held={frame.held} />}
         <div className="sidebar" data-visible={navDrawn || undefined} data-leaving={navLeaving || undefined} inert={navLeaving || undefined}>
           {navDrawn && (
             <div className="side-views" data-swap={pageSide || undefined}>
               <div className="side-view side-nav" inert={pageSide || undefined}>
                 <CrashGuard part="side" resetKey={current?.key ?? ""}><Nav state={state} pages={pages.listed} page={current?.key ?? ""} mode={phone ? "all" : pages.mode} session={bare ? route.session : null}
                   onSession={chats.openSession} onNewProjectSession={(projectId) => chats.openSession(null, projectId)} connection={connection} onArchive={chats.archive} onShowArchive={() => setShowArchive(true)}
-                  onPage={(key) => { if (key === current?.key) frame.setNavPeek(false); goPage(key); }} onClose={phone ? () => setSheet(null) : undefined} onLanguage={switchLanguage} /></CrashGuard>
+                  onPage={(key) => { if (key === current?.key) frame.setNavPeek(false); openPage(key); }} onClose={phone ? () => setSheet(null) : undefined} onLanguage={switchLanguage} /></CrashGuard>
               </div>
               {!phone && (
                 <div className="side-view side-page" inert={!pageSide || undefined} data-k={current?.k}>
@@ -279,6 +307,7 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
               await chats.restore(conversation);
               if (reopen?.() && phone) setSheet((open) => open === "nav" ? (conversation.projectId ? null : "zirma") : open);
             }} />}
+          {!phone && navDrawn && <SettingsRow page={current?.key ?? ""} connection={connection} onPage={goPage} />}
         </div>
         {phone && navDrawn && <div className="scrim" data-leaving={navLeaving || undefined} onClick={() => setSheet(null)} />}
         {showArchive && <ArchivedConversations projects={state.projects ?? []} onClose={() => setShowArchive(false)}
@@ -319,6 +348,8 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
           )}
         </main>
 
+        {/* What the phone's sheet is seen by while it grows out of the dock and goes back: its edge and shadow. */}
+        {phone && panelMotion.moving && <div className="zirma-edge" aria-hidden="true" />}
         {panelMotion.drawn && (
           <PutInContext.Provider value={talk.putIn}>
             <ZirmaPanel selected={selected} title={state.conversations.find((one) => one.id === selected)?.title} figure={figure} phone={phone} leaving={panelMode === "closed"}
@@ -340,8 +371,8 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
           </>
         )}
 
-        {phone && sheet !== "zirma" && (
-          <Dock state={state} pages={pages.listed} page={current?.key ?? ""} figure={figure} onPage={goPage} talk={talk.quick}
+        {phone && (sheet !== "zirma" || covering) && (
+          <Dock covered={covering} state={state} pages={pages.listed} page={current?.key ?? ""} figure={figure} onPage={openPage} onTabs={showTabs} talk={talk.quick}
             onZirma={() => (asking || solo ? setSheet("zirma") : setAsking(true))} onMenu={() => setSheet("nav")}
             ask={asking && !solo ? askBar(true) : undefined} />
         )}
@@ -364,6 +395,8 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
         {!firstRun && <Says<Notice> items={shown} id={(notice) => notice.id} lines={(notice) => noticeSaid(notice, name)} stayMs={noticeStayMs}
           remove={unshow} onMood={setSpeaking} done={onSaid} />}
         {bringLinks.card}
+        {keeping === "note" && <QuickNote draft={noteDraft} onOpen={(id) => goTo("note.list", id)} onClose={() => setKeeping(null)} />}
+        {keeping === "link" && <QuickLink autoFile={!!linksHere?.autoFile?.enabled} onClose={() => setKeeping(null)} />}
       </div>
     </PagePickContext.Provider>
     </TalkFieldsContext.Provider>

@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { updateSettings } from "@zirma/core";
 import { createNotesModule } from "@zirma/module-notes";
-import { chrome, throwawayWorld } from "./browser.mjs";
+import { chrome, settled, throwawayWorld } from "./browser.mjs";
 
 const WORDS = {
   en: {
@@ -154,7 +154,7 @@ for (const locale of ["en", "zh"]) {
       assert.equal((await pick.locator(".ev-card-head b").textContent()).trim(), w.pick);
       assert.deepEqual(await pick.locator(".nt-linkpick-title").allInnerTexts(), ["Budget", "Offsite"], `${where}: the latest first`);
       // On a phone it comes up from the foot of the screen: measured once it is up.
-      await pick.evaluate((card) => Promise.all(card.getAnimations().map((one) => one.finished)));
+      await settled(pick);
       const pickBox = await pick.boundingBox();
       assert.ok(inWindow(pickBox, size), `${where}: the card is in the window (${JSON.stringify(pickBox)})`);
       assert.deepEqual(await overlaps(page, ".nt-linkpick .nt-linkpick-title, .nt-linkpick small, .nt-linkpick .ev-foot > *"), [], `${where}: the picker's words do not overlap`);
@@ -181,7 +181,7 @@ for (const locale of ["en", "zh"]) {
     await choose.waitFor();
     assert.equal((await choose.locator(".ev-card-head b").textContent()).trim(), w.which);
     assert.equal(await choose.locator(".ev-foot").count(), 0, "one page: a press puts it there");
-    await choose.evaluate((card) => Promise.all(card.getAnimations().map((one) => one.finished)));
+    await settled(choose);
     // The card brings its own look: the rows are laid out as in Notes, though the Chats page loads no notes styles.
     assert.equal(await choose.locator(".nt-linkpick-list button").first().evaluate((one) => getComputedStyle(one).display), "flex");
     await shot(page, "chats-choose");

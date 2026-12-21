@@ -1,7 +1,7 @@
 /** After building the UI, run `node packages/ui/e2e/project-conversation.e2e.mjs` with Chrome installed. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { chrome, withoutNode } from "./browser.mjs";
+import { chrome, settled, withoutNode } from "./browser.mjs";
 
 async function workspace(page, locale = "en") {
   const date = "2026-01-01T10:00:00Z";
@@ -73,40 +73,52 @@ for (const phone of [false, true]) {
 }
 
 for (const locale of ["en", "zh"]) {
-  test("publish sends the displayed commit's confirmation and requires a fresh review after a change (" + locale + ")", async (t) => {
+  test("publish reads the branch when it opens, sends the displayed commit's confirmation, and shows the new commit after a change (" + locale + ")", async (t) => {
     const browser = await chrome(t);
     const page = await browser.newPage({ viewport: { width: 390, height: 844 }, locale: locale === "en" ? "en-US" : "zh-CN" });
     page.setDefaultTimeout(6000);
     await workspace(page, locale);
     let current = "a";
     const sent = [];
+    let reads = 0;
     await page.route("**/old/changes", (route) => route.fulfill({ json: { files: [], base: null, branch: "topic-" + current } }));
-    await page.route("**/old/branch", (route) => route.fulfill({ json: {
+    await page.route("**/old/branch", (route) => { reads += 1; return route.fulfill({ json: {
       branch: "topic-" + current, main: "main", ahead: 1, upstream: false, remote: true,
       publish: { token: current.repeat(64), commit: current.repeat(40) },
-    } }));
+    } }); });
     await page.route("**/old/publish", (route) => {
-      sent.push(route.request().postDataJSON().token);
-      current = "b";
-      return route.fulfill({ status: 409, json: { code: "git_changed", error: "Changed" } });
+      const { token } = route.request().postDataJSON();
+      sent.push(token);
+      if (token === "b".repeat(64)) { current = "c"; return route.fulfill({ status: 409, json: { code: "git_changed", error: "Changed" } }); }
+      return route.fulfill({ json: { branch: "topic-" + current, url: null, created: false } });
     });
     await page.goto("https://zirma.test/#p=core.dev&s=old");
     await page.locator(".dev-panel-toggle").click();
     const publish = page.locator(".dev-ship-btn").last();
+    await page.waitForFunction(() => !document.querySelectorAll(".dev-ship-btn")[1]?.disabled);
+    // Zirma committed after the panel read the branch: the card shows that commit, not the panel's.
+    current = "b";
+    const before = reads;
     await publish.click();
     const card = page.locator(".ship-card");
     const send = card.locator("button[type=submit]");
-    await send.click();
-    await card.getByRole("alert").waitFor();
-    assert.deepEqual(sent, ["a".repeat(64)]);
-    assert.ok(await send.isDisabled());
-    assert.match(await card.textContent(), /topic-a/);
-    assert.match(await card.textContent(), /aaaaaaaa/);
-    assert.ok(await card.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
-    if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + "/publish-" + locale + ".png", animations: "disabled" });
-    await card.locator(".ghost").click();
-    await publish.click();
+    await card.waitFor();
+    assert.ok(reads > before, "read again when the card opened");
     assert.match(await card.textContent(), /topic-b/);
     assert.match(await card.textContent(), /bbbbbbbb/);
+
+    // It changed again under the open card: nothing went out, and the card now shows the newer commit to be checked.
+    await send.click();
+    await card.getByRole("alert").waitFor();
+    await page.waitForFunction(() => /cccccccc/.test(document.querySelector(".ship-card")?.textContent ?? ""));
+    assert.deepEqual(sent, ["b".repeat(64)]);
+    assert.match(await card.textContent(), /topic-c/);
+    assert.ok(await send.isEnabled());
+    assert.ok(await card.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+    await settled(page);
+    if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + "/publish-" + locale + ".png", animations: "disabled" });
+    await send.click();
+    await card.waitFor({ state: "detached" });
+    assert.deepEqual(sent, ["b".repeat(64), "c".repeat(64)], "the second send carries the commit it showed");
   });
 }

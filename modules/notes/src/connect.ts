@@ -11,7 +11,7 @@
  *   write goes through `putIntoPage` (put.ts), added at the page's end, the user's words untouched.
  */
 import { ASSISTANT_ACTOR, conversationWords, isRunUnfinished, newId, recordDomainEvent, runScope, runState, SCOPE_PAGES, type Migration, type World } from "@zirma/module-kit";
-import { createPage, getPage } from "./domain.ts";
+import { createPage, currentPage, getPage, pageIn } from "./domain.ts";
 import { ZIRMA_DIR, type Library } from "./library.ts";
 import { findMaterial, validMaterialCitation } from "./material.ts";
 import { putIntoPage } from "./put.ts";
@@ -76,20 +76,6 @@ function filesIn(world: World, libraryId: string, pages: readonly string[]): Set
   return files;
 }
 
-/** Where a page is now, when it was renamed or moved since (it, or a page it is under): followed through the notes'
- * history, renames taken back left out. The id itself while it is still a page; null when it is gone. */
-export function currentPage(world: World, id: string): string | null {
-  if (getPage(world, id)) return id;
-  let now = id;
-  const renames = world.db.prepare("SELECT extra FROM note_history WHERE kind = 'rename' AND undone = 0 ORDER BY at, rowid").all();
-  for (const row of renames) {
-    const { from, to } = JSON.parse(row.extra as string) as { from: string; to: string };
-    if (now === from) now = to;
-    else if (now.startsWith(`${from}/`)) now = `${to}${now.slice(from.length)}`;
-  }
-  return now !== id && getPage(world, now) ? now : null;
-}
-
 /** The pages a run may read, or null for a run with no scope (it reads all the notes). A conversation's scope is
  * the one it was started with; a save's is the one its permit was made with. Zirma's own pages are never in it. */
 export function scopeFor(world: World, libraryId: string, run: string | null): ReadScope | null {
@@ -101,14 +87,9 @@ export function scopeFor(world: World, libraryId: string, run: string | null): R
   return { title: asked.title, pages: new Set(pages), files: filesIn(world, libraryId, pages) };
 }
 
-/** Resolve the reference to the page that will actually be read, before checking its scope. */
+/** The page a name will actually read (`pageIn`), when it is among the conversation's pages; else null. */
 export function scopedPage(world: World, scope: ReadScope, ref: string): string | null {
-  const name = ref.replace(/^!?\[\[|\]\]$/g, "").replace(/[#|].*$/, "").replace(/^\/+/, "").trim();
-  const exact = currentPage(world, name);
-  if (exact) return scope.pages.has(exact) ? exact : null;
-  if (!name || name.includes("/")) return null;
-  const matches = world.db.prepare("SELECT id FROM note_pages WHERE file = 1 AND lower(title) = lower(?) LIMIT 2").all(name);
-  const id = matches.length === 1 ? matches[0].id as string : null;
+  const id = pageIn(world, ref);
   return id && scope.pages.has(id) ? id : null;
 }
 

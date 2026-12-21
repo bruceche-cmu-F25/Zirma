@@ -8,7 +8,7 @@ import { NodeSelection, TextSelection, type Command, type EditorState } from "pr
 import type { EditorView, NodeView } from "prosemirror-view";
 import { COLOR_HUE, schema } from "./schema.ts";
 import { t, type Key } from "../../i18n/index.ts";
-import { MOD } from "../../shell/Nav.tsx";
+import { MOD } from "../../shell/platform.ts";
 import { Icon, type IconName } from "../../shell/icons.tsx";
 import type { AskKind } from "./ask.ts";
 import { linkChoices, linkQuery, linkTarget, type LinkPage } from "./linkMenu.ts";

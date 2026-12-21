@@ -3,14 +3,42 @@
  * shell collects them into one table (pages.tsx). */
 import type { Told } from "../workspace/useNotices.ts";
 import type { ReactNode } from "react";
-import type { Area, StateResponse } from "@zirma/protocol";
-import type { ChatProps } from "../views/chats/Chats.tsx";
-import type { DevProps } from "../views/dev/Dev.tsx";
-import type { NamePreference } from "../views/settings/General.tsx";
+import type { Area, CoreEvent, StateResponse } from "@zirma/protocol";
+import type { ArchiveConversation } from "./useArchive.tsx";
 import type { Key } from "../i18n/index.ts";
 import type { ModuleId, ModuleSnapshots } from "../modules.ts";
 import type { PageLine } from "./about.ts";
 import type { IconName } from "./icons.tsx";
+
+export interface NamePreference { name: string | null; saveName(name: string): Promise<void> }
+
+export interface ChatProps {
+  /** The open conversation (the route's `selected`), or null for a new one. */
+  selected: string | null;
+  /** Opens one here, or a new one (null). */
+  onSelect(id: string | null): void;
+  onShowArchive(): void;
+  onArchive: ArchiveConversation;
+  highlighted: ReadonlySet<string>;
+  pageTitle(view: string): string | undefined;
+  automationTitle(id: string): string | undefined;
+  onEvent(listener: (event: CoreEvent) => void): () => void;
+  onView(module: string, view: string): void;
+}
+
+export interface DevProps {
+  state: StateResponse;
+  /** The open session, or null for the new-session screen. */
+  session: string | null;
+  /** A fresh composer opened with the + beside a project in the sidebar. */
+  newSession: { projectId: string; key: number } | null;
+  onSession(id: string | null): void;
+  refresh(): void;
+  highlighted: ReadonlySet<string>;
+  onEvent(listener: (event: CoreEvent) => void): () => void;
+  pageTitle(view: string): string | undefined;
+  automationTitle(id: string): string | undefined;
+}
 
 export interface PageProps<S = unknown> extends NamePreference {
   /** A module page's own snapshot (see `modulePage`); nothing a core page reads. */

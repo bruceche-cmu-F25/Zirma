@@ -47,6 +47,7 @@ import { BenchTray, WidgetFace } from "./widgets/Widget.tsx";
 import { folderOf } from "./widgets/where.ts";
 import { WidgetPageContext, type WidgetPage } from "./widgets/world.ts";
 import { changedRuns, mergeBlocks } from "./merge.ts";
+import { heldEdits, type HeldEdit } from "./heldEdits.ts";
 
 /** A change brought into the editor from the file (its changes made elsewhere, merge.ts): not the user's typing, so
  * not in their ⌘Z and not a reason to save. */
@@ -348,10 +349,6 @@ const ADDRESS = /^https?:\/\/\S+$/i;
 /** HTML that carries its own formatting (a web page, a chat's rendered reply), pasted as it is. */
 const SEMANTIC_HTML = /<(?:strong|b|em|i|s|del|h[1-6]|ul|ol|li|table|a|code|blockquote|img)[\s>]/i;
 
-// Back/forward and switching modules can unmount an editor without going through openPage.
-// Keep only pending edits in this window, with their original base, never in persistent browser storage.
-const pendingEdits = new Map<string, { doc: PmNode; text: string; fp: string | null }>();
-
 export function NoteEditor({ detail, readOnly, mode = "page", arranging = false, onLink, onState, onBlank, handle, exists, tasks, focus, flash, suggestions, onDecide, onError, onEdit, onMerged, onSubpage, onPasted, onAdded, onFiled, onSource, onSquare, onBatch, paste, onAsk, onAskPage, asked, answer, onLetGo, marks, lit, onMark, pages, savedLinks, chats, onFindRelated }: {
   detail: PageDetail;
   readOnly: boolean;
@@ -604,7 +601,9 @@ export function NoteEditor({ detail, readOnly, mode = "page", arranging = false,
     }
     current.busy = false;
     if (view.current !== editor || page.current !== current) {
-      // An unmounted editor must not report a late failure or merge into the next page.
+      // An unmounted editor must not report a late failure or merge into the next page. What it wrote is still noted:
+      // words of it held after it closed stand on that version (heldEdits.ts).
+      if ("ok" in answer && answer.ok) { current.fp = answer.fp; current.text = composed.text; current.parsed = parsePage(composed.text); }
       const saved = "ok" in answer && answer.ok && editor.state.doc === sent;
       for (const resolve of settled.current.splice(0)) resolve(saved);
       return saved;
@@ -720,11 +719,11 @@ export function NoteEditor({ detail, readOnly, mode = "page", arranging = false,
   useEffect(() => {
     const editable = typed;
     const key = JSON.stringify([detail.library, detail.id]);
-    const pending = !readOnly && pendingEdits.get(key);
-    if (pending) {
-      pendingEdits.delete(key);
-      keptDoc.current = pending.doc;
-      page.current = { text: pending.text, fp: pending.fp, parsed: parsePage(pending.text), busy: false, again: false, stuck: false };
+    // Words not saved when this page last closed (back or forward, another module): they are put back, and saved.
+    const taken = readOnly ? null : heldEdits.take(key);
+    if (taken) {
+      keptDoc.current = taken.edit.doc;
+      page.current = { text: taken.edit.text, fp: taken.edit.fp, parsed: parsePage(taken.edit.text), busy: false, again: false, stuck: false };
     }
     const editor = new EditorView(host.current!, {
       // Looked at another way: the same words, with what was not saved yet.
@@ -880,7 +879,19 @@ export function NoteEditor({ detail, readOnly, mode = "page", arranging = false,
       },
     });
     view.current = editor;
-    if (pending) void flush();
+    if (taken) {
+      const standing = page.current;
+      void taken.landed.then((written) => {
+        // A save from heldEdits wrote them while the page opened: the page stands on that version, so its own save is
+        // not refused as changed elsewhere.
+        if (written && page.current === standing && standing.fp === taken.edit.fp && !standing.busy) {
+          standing.text = written.text;
+          standing.fp = written.fp;
+          standing.parsed = parsePage(written.text);
+        }
+        if (view.current === editor) void flush();
+      });
+    }
     tellBlank(editor.state.doc);
     if (mode !== "bench") editor.dispatch(editor.state.tr.setMeta(marksKey, { marks: marksByPrint(latest.current.marks), lit: latest.current.lit ?? null }).setMeta("addToHistory", false));
     if (editable) editor.dispatch(editor.state.tr.setMeta(tasksKey, latest.current.tasks?.listed ?? new Set()).setMeta("addToHistory", false));
@@ -918,10 +929,14 @@ export function NoteEditor({ detail, readOnly, mode = "page", arranging = false,
       window.removeEventListener("pagehide", leave);
       const current = page.current;
       if (copied.current !== editor.state.doc && (current.busy || dirty())) {
-        const edit = { doc: editor.state.doc, text: current.text, fp: current.fp };
-        pendingEdits.set(key, edit);
+        // Held in this window, and saved from there if this last save does not get through (heldEdits.ts).
+        const edit: HeldEdit = { key, library: detail.library, id: detail.id, title: detail.title, doc: editor.state.doc, text: current.text, fp: current.fp };
+        const { save } = notes;
+        heldEdits.hold(edit);
         void flush().then((saved) => {
-          if (saved && pendingEdits.get(key) === edit) pendingEdits.delete(key);
+          if (saved) { heldEdits.settle(edit, { saved: true }); return; }
+          const composed = compose(current.parsed, assignSources(current.parsed, docToBlocks(edit.doc)));
+          heldEdits.settle(edit, { saved: false, text: current.text, fp: current.fp, write: composed.ok ? composed.text : null, stuck: current.stuck, save });
         });
       }
       keptDoc.current = editor.state.doc;

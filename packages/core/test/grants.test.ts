@@ -7,8 +7,8 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import {
-  addProject, answerRequest, CORE_MIGRATIONS, createRunDrain, forgetConnectorTools, getRun, listEvents, listFolderGrants, listToolGrants, openWorld,
-  pairDevice, revokeDevice, revokeTool, startSession, submitRun, trustProject,
+  addProject, answerRequest, claimNextRun, CORE_MIGRATIONS, createRunDrain, forgetConnectorTools, getConversation, getRun, listEvents, listFolderGrants, listToolGrants, openRequest, openWorld,
+  pairDevice, revokeDevice, revokeTool, RunError, startSession, submitRun, trustProject,
   type EnginePort, type ExternalCall, type ExternalGate, type RunProfile, type World,
 } from "../src/index.ts";
 
@@ -158,4 +158,17 @@ test("temporary folders and the files this conversation changed are read without
   answerRequest(w, second.id, { requestId: key.id, answer: "deny" });
   await done;
   assert.deepEqual(results[1], ["allow", "deny"]);
+});
+
+test("answering always without a detailKind refuses instead of switching the session to edits", () => {
+  const w = world();
+  const folder = realpathSync(mkdtempSync(join(tmpdir(), "zirma-always-")));
+  const project = addProject(w, { path: folder });
+  trustProject(w, project.id);
+  const session = startSession(w, { projectId: project.id, title: "Test", mode: "ask" });
+  const submitted = submitRun(w, { requestId: "r-always-missing-kind", goal: "Edit", profile: "developer", conversationId: session.id }).run;
+  claimNextRun(w, "home");
+  const asked = openRequest(w, submitted.id, "home", { kind: "permission", question: "Allow?", always: true, grant: "something" });
+  assert.throws(() => answerRequest(w, submitted.id, { requestId: asked.id, answer: "always" }), RunError);
+  assert.equal(getConversation(w, session.id).mode, "ask");
 });

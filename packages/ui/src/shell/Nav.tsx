@@ -3,28 +3,17 @@ import { mostPressing } from "./conversationState.ts";
 import type { Conversation, StateResponse } from "@zirma/protocol";
 import { useState } from "react";
 import type { Connection } from "../api.ts";
-import { getLocale, intlLocale, localeTag, nextLocale, t } from "../i18n/index.ts";
+import { getLocale, localeTag, nextLocale, t } from "../i18n/index.ts";
 import { origin, setAppearance, useScheme } from "../scheme.ts";
 import { Icon } from "./icons.tsx";
 import { useArchive } from "./useArchive.tsx";
 import { moduleOf, type PageDef } from "./pages.tsx";
 import type { Mode } from "./Topbar.tsx";
 import { storedNames, storeJson } from "../stored.ts";
-import { localTime } from "../time.ts";
+import { MOD } from "./platform.ts";
+import { when } from "./when.ts";
 
 const CONNECTION = { connecting: "nav.connecting", live: "nav.live", reconnecting: "nav.reconnecting" } as const;
-const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
-export const MOD = isMac ? "⌘" : "Ctrl+";
-
-/** "08:20" today, "yesterday", or the date ("11月16日" / "Nov 16"). */
-export function when(iso: string): string {
-  const at = new Date(iso), now = new Date();
-  const day = (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
-  const days = Math.round((day(now) - day(at)) / 86_400_000);
-  if (days === 0) return localTime(at);
-  if (days === 1) return t("nav.yesterday");
-  return at.toLocaleDateString(intlLocale(), { month: "short", day: "numeric" });
-}
 
 export interface NavProps {
   state: StateResponse;
@@ -63,9 +52,27 @@ function FoldedStatus({ sessions }: { sessions: Conversation[] }) {
   return state === "quiet" ? null : <StatusDot state={state} />;
 }
 
+function ConnectionLine({ connection }: { connection: Connection }) {
+  return <p className="connection" data-state={connection} title={t(CONNECTION[connection])}><span aria-hidden="true" /><b>{t(CONNECTION[connection])}</b></p>;
+}
+
+/** Settings, at the foot of the sidebar on a desktop, under the pages list and a page's own side column alike. The
+ * home node is said here only while it is out of reach: being connected needs no words. */
+export function SettingsRow({ page, connection, onPage }: Pick<NavProps, "page" | "connection" | "onPage">) {
+  return (
+    <div className="side-foot">
+      <button type="button" className="nav-item" data-k="gray" data-page="core.settings" aria-current={page === "core.settings" ? "page" : undefined}
+        title={`${t("page.settings")} (${MOD},)`} onClick={() => onPage("core.settings")}>
+        <Icon name="gear" /><span className="label">{t("page.settings")}</span>
+        {connection === "reconnecting" && <ConnectionLine connection={connection} />}
+      </button>
+    </div>
+  );
+}
+
 /** The sidebar: the workspace's pages (conversations are on the Chats page; a phone still lists them here); in Code,
  * the projects' sessions. */
-/** Light or dark, and 中文 / English: in the top bar, or at the foot of the phone's sidebar. */
+/** Light or dark, and 中文 / English, at the foot of the phone's sidebar. */
 export function ViewButtons({ onLanguage }: { onLanguage(): void }) {
   const scheme = useScheme();
   const other = scheme === "dark" ? "light" : "dark";
@@ -105,7 +112,7 @@ export function Nav({ state, pages, page, mode, session, onSession, onNewProject
     [t("nav.g.work"), daily ? pages.filter((item) => item.group === "work") : []],
     [t("nav.g.modules"), daily ? pages.filter((item) => item.group === "modules") : []],
     [t("nav.g.dev"), mode === "dev" || mode === "all" ? pages.filter((item) => item.group === "dev") : []],
-    // Settings sits in the top bar; the phone has none, so there it stays here.
+    // Settings has a row of its own under every sidebar (SettingsRow); a phone's sheet lists it here.
     [t("nav.g.system"), mode === "all" ? pages.filter((item) => item.group === "system") : []],
   ];
   const projects = (state.projects ?? []).filter((project) => project.trustedAt);
@@ -201,11 +208,13 @@ export function Nav({ state, pages, page, mode, session, onSession, onNewProject
 
 
       {archiveError && !asking && <p className="problem" role="alert">{archiveError}</p>}
-      <div className="nav-foot">
-        <p className="connection" data-state={connection} title={t(CONNECTION[connection])}><span aria-hidden="true" /><b>{t(CONNECTION[connection])}</b></p>
-        {/* On a phone, which has no top bar, the theme and language buttons live here. */}
-        {onClose && <ViewButtons onLanguage={onLanguage} />}
-      </div>
+      {/* On a phone, which has no top bar, the theme and language buttons live here. */}
+      {onClose && (
+        <div className="nav-foot">
+          <ConnectionLine connection={connection} />
+          <ViewButtons onLanguage={onLanguage} />
+        </div>
+      )}
       {dialogs}
     </nav>
   );
