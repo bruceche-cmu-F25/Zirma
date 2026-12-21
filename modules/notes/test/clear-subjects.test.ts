@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CORE_MIGRATIONS, listOpenProposals, openWorld, type World } from "@zirma/core";
 import { aboutId, createNotesModule, indexLibrary, openSuggestions, ZIRMA_DIR } from "../src/index.ts";
-import { flipHistory } from "../src/domain.ts";
+import { flipHistory } from "../src/history.ts";
 import { keepPage, suggestEdit, suggestMove, suggestRemember } from "../src/layer.ts";
 
 const UPGRADE = "note:20";

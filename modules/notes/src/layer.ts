@@ -7,7 +7,9 @@
  * took is not kept again, and a page changed outside Zirma is left alone until the user says what to do. */
 import { ASSISTANT_ACTOR, type AssistantActor, newId, plainSaid, proposeChange, recordDomainEvent, userLocale, userSaid, withdrawProposals, type SaidHere, type World } from "@zirma/module-kit";
 import { setProperty } from "./markdown/index.ts";
-import { applyEdit, indexLibrary, indexOne, movePage, pageIn, recordEdit, recordStep, trashPage, type NamedPage } from "./domain.ts";
+import { applyEdit, movePage, trashPage } from "./domain.ts";
+import { indexLibrary, indexOne, pageIn, type NamedPage } from "./page-index.ts";
+import { recordEdit, recordStep } from "./history.ts";
 import { composeKept, localDay, readKept, sameKept, splitSources, type KeptSource, type Locale } from "./kept-format.ts";
 import {
   addReject, addSkip, dropKept, isRejected, isSkipped, keptRow, keyOf, noteKept, plainWords, rejectsOf, alike,

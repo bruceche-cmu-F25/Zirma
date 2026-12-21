@@ -11,7 +11,7 @@ import { CORE_MIGRATIONS, listOpenProposals, openWorld, type World } from "@zirm
 import { assistantTools, type ModuleServices } from "@zirma/module-kit";
 import { addressKey, webAddress } from "@zirma/protocol";
 import { cardAddress } from "../src/cards.ts";
-import { pageIn } from "../src/domain.ts";
+import { pageIn } from "../src/page-index.ts";
 import { createNotesModule } from "../src/index.ts";
 import { pageRef } from "../src/markdown/index.ts";
 import { usedIn } from "../src/refs.ts";

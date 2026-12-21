@@ -12,7 +12,8 @@ import { acceptProposal, CORE_MIGRATIONS, declineProposal, listOpenProposals, op
 import { applyStep, invokeOp, jobProfiles, runQuery, runTools } from "@zirma/module-kit";
 import { ABOUT_MAX, aboutForRun, aboutId, createNotesModule, indexLibrary, listHistory, openSuggestions, readKept, setCompile, ZIRMA_DIR, type NotesSnapshot, type PageDetail } from "../src/index.ts";
 import { askCompile, compileDue, compileStarted, compileState } from "../src/compile.ts";
-import { flipHistory, trashPage } from "../src/domain.ts";
+import { trashPage } from "../src/domain.ts";
+import { flipHistory } from "../src/history.ts";
 import { keepPage, pruneSources, rejectLine, adoptPage, returnPage, suggestEdit, suggestMove, suggestRemember } from "../src/layer.ts";
 
 function setup() {
