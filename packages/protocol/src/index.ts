@@ -738,7 +738,11 @@ export interface AwayDigest {
 }
 
 /** `count`: how many, when the refusal is about a number of things (files a worktree has not committed). */
-export interface ErrorResponse { error: string; code?: string; count?: number }
+export interface ErrorResponse {
+  error: string; code?: string; count?: number;
+  /** `git_dirty`: what Git ignores in the worktree, which goes with it too (a folder ignored as a whole is one name). */
+  ignored?: string[];
+}
 
 /** Connected accounts (docs/design/settings-and-connections.md). No secret ever appears here.
  *

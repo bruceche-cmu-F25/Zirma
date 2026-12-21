@@ -205,9 +205,10 @@ export function statusOf(error: unknown): { status: number; body: ErrorResponse 
   if (refusal) {
     const code = (error as { code?: unknown }).code;
     const said = refusal.code !== undefined && code !== undefined ? { code: `${refusal.code}${String(code)}` } : {};
-    // How many, when the refusal is about a number of things (files not committed).
-    const count = (error as { count?: unknown }).count;
-    return { status: refusal.by?.[String(code)] ?? refusal.otherwise, body: { error: message, ...said, ...(typeof count === "number" ? { count } : {}) } };
+    // How many, when the refusal is about a number of things (files not committed), and what Git ignores there.
+    const { count, ignored } = error as { count?: unknown; ignored?: unknown };
+    const names = Array.isArray(ignored) && ignored.every((name) => typeof name === "string") ? { ignored: ignored as string[] } : {};
+    return { status: refusal.by?.[String(code)] ?? refusal.otherwise, body: { error: message, ...said, ...(typeof count === "number" ? { count } : {}), ...names } };
   }
   // A proposal says the state it is in, and that is its code.
   if (name === PROPOSAL_STATE) {

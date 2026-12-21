@@ -142,7 +142,11 @@ export class WorkspaceError extends Error {
   readonly code: "not_git" | "subproject" | "no_commit" | "dirty" | "large_diff" | "changed" | "nothing" | "failed" | "default_branch" | "branch_missing" | "branch_in_use" | "detached" | "no_remote" | "no_gh";
   /** For `dirty`: how many files are not committed. */
   readonly count?: number;
-  constructor(code: WorkspaceError["code"], message: string, count?: number) { super(message); this.code = code; this.count = count; }
+  /** For `dirty`: what Git ignores there, which goes with the folder too (a folder ignored as a whole is one name). */
+  readonly ignored?: readonly string[];
+  constructor(code: WorkspaceError["code"], message: string, count?: number, ignored?: readonly string[]) {
+    super(message); this.code = code; this.count = count; this.ignored = ignored;
+  }
 }
 
 /** Where git and gh are looked for besides the home node's PATH, which the system may have started bare. */
@@ -259,23 +263,35 @@ export async function releaseNewBranch(project: string, branch: string, createdF
   if (tip.ok && tip.out.trim() === createdFrom) await tool("git", project, ["branch", "-d", "--", branch]);
 }
 
-/** How many files in a folder are not committed (changed, new or deleted). */
-export async function uncommitted(root: string): Promise<number> {
-  // Git will happily remove ignored files with a "clean" worktree. Count them too, including
-  // those in ignored directories. A failed or incomplete scan must never authorize removal.
-  const status = await tool("git", root, ["status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all", "--ignored", "--ignore-submodules=none"], 10_000);
+/** What a folder holds that its branch does not, and that goes when the folder is removed: `changed`, how many files
+ * are not committed (changed, new or deleted), and `ignored`, what Git ignores, by name. `git worktree remove` takes
+ * ignored files with it even from a "clean" worktree, and some are the only copy (a local draft, an .env), so both
+ * count. A folder ignored as a whole (node_modules/) is one name, not its thousands of files, so the user can read
+ * what it is. A failed or incomplete scan never lets the folder go. */
+async function leftovers(root: string): Promise<{ changed: number; ignored: string[] }> {
+  const status = await tool("git", root, ["status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all", "--ignored=matching", "--ignore-submodules=none"], 10_000);
   if (!status.ok || status.err) throw new WorkspaceError("failed", "Could not inspect all files in the worktree");
-  return status.out.split("\0").filter(Boolean).length;
+  const entries = status.out.split("\0").filter(Boolean);
+  const ignored = entries.filter((entry) => entry.startsWith("!! ")).map((entry) => entry.slice(3));
+  return { changed: entries.length - ignored.length, ignored };
+}
+
+/** How many ignored names a refusal carries: enough to recognise them, never a whole tree. */
+const MAX_IGNORED_NAMES = 50;
+
+/** Refuses (`dirty`) while a folder holds anything its branch does not (`leftovers`). */
+export async function refuseLeftovers(root: string): Promise<void> {
+  const { changed, ignored } = await leftovers(root);
+  if (!changed && !ignored.length) return;
+  const said = [changed ? `${changed} file(s) in the worktree are not committed` : "", ignored.length ? `Git ignores ${ignored.length} item(s) there` : ""];
+  throw new WorkspaceError("dirty", said.filter(Boolean).join("; "), changed, ignored.length ? ignored.slice(0, MAX_IGNORED_NAMES) : undefined);
 }
 
 /** Removes a session's worktree. Its branch stays (its commits are the user's). `force`: also when it has
  * uncommitted changes, which are then lost. */
 export async function removeWorktree(project: string, dir: string, force: boolean): Promise<void> {
   if (!existsSync(dir)) { await git(project, ["worktree", "prune"]); return; }
-  if (!force) {
-    const count = await uncommitted(dir);
-    if (count > 0) throw new WorkspaceError("dirty", `${count} file(s) in the worktree are not committed`, count);
-  }
+  if (!force) await refuseLeftovers(dir);
   const removed = await tool("git", project, ["worktree", "remove", ...(force ? ["--force"] : []), dir]);
   if (!removed.ok) throw new WorkspaceError("failed", said(removed.err) || "The worktree could not be removed");
 }
