@@ -11,7 +11,7 @@ import { homedir } from "node:os";
 import { join, relative, sep } from "node:path";
 import { ASSISTANT_ACTOR, acceptLanguage, actingRun, newId, orElse, actingTurn, assistantNameOf, getSettings, defineModule, defineOp, defineQuery, defineTool, isRunUnfinished, saidHere, savedLocale, Type, userLocale, type World, type ZirmaModule } from "@zirma/module-kit";
 import {
-  applyEdit, appliedEntries, applyProposedEdits, createPage, CREATED_MIGRATIONS, deletedPages, discardPage, flipHistory, getPage, INDEX_MIGRATIONS, libraryRow, listHistory, listPages, MATERIALS_MIGRATIONS, MIGRATIONS, movePage, ORDER_MIGRATIONS, orderPages, pageDetail, pruneHistory, searchPages,
+  applyEdit, appliedEntries, applyProposedEdits, createPage, CREATED_MIGRATIONS, deletedPages, discardPage, flipHistory, INDEX_MIGRATIONS, libraryRow, listHistory, listPages, MATERIALS_MIGRATIONS, MIGRATIONS, movePage, ORDER_MIGRATIONS, orderPages, pageDetail, pageIn, pruneHistory, searchPages,
   setIcon, setLibrary, setLibraryError, setTaskChecked, syncLibrary, taskChanges, trashPage, tryIndexFiles,
 } from "./domain.ts";
 import { Library, LibraryError } from "./library.ts";
@@ -25,11 +25,11 @@ import {
 import { askCompile, compileInstructions, compilePassRun, compileState, setCompile } from "./compile.ts";
 import { applyHeld, closeTidy, everTidied, permitMaterial, pruneTidy, TIDY_MIGRATIONS, tidyHeld, tidyInstructions, tidyOriginal, tidyStates, tidyWrite, undoTidy } from "./tidy.ts";
 import { fencedGuide, forgetOldRules, oldRules } from "./guide.ts";
-import { setProperty } from "./markdown/index.ts";
+import { pageRef, setProperty } from "./markdown/index.ts";
 import { FILE_KINDS, findMaterial, keepWebPage, MATERIAL_MIGRATIONS, materialPage, READ_MAX_CHARS, tableRow, type ReadWeb, pagesUsing, readMaterial, readMaterialNow, readMaterials, searchMaterials, type ReadPdf } from "./material.ts";
 import { BATCH_MIGRATIONS, batchStates, closeBatch, nextBatchRun, resumeBatch, retryItem, stopBatch, undoBatch } from "./batch.ts";
 import { setStarters, starters, STARTERS_MAX, STARTER_CHARS, STARTERS_MIGRATIONS } from "./starters.ts";
-import { closeConnect, currentPage, connectInstructions, connectStates, connectWrite, CONNECT_INTO_MIGRATIONS, CONNECT_MIGRATIONS, conversationRead, scopedPage, scopeFor, settleConnects } from "./connect.ts";
+import { closeConnect, connectInstructions, connectStates, connectWrite, CONNECT_INTO_MIGRATIONS, CONNECT_MIGRATIONS, conversationRead, scopedPage, scopeFor, settleConnects } from "./connect.ts";
 import { notesRoutes } from "./routes.ts";
 import { notesPages, type NotesPages } from "./pages-api.ts";
 import { watchLibrary } from "./watch.ts";
@@ -286,7 +286,7 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & NotesPag
       const wantsFile = /\.(pdf|txt|csv)$/i.test(named.replace(/[#|].*$/, "").trim());
       const scope = files && !params.outside ? scopeFor(world, id, actingRun()) : null;
       const file = files && wantsFile ? findMaterial(world, id, named) : null;
-      const page = wantsFile ? null : scope ? scopedPage(world, scope, named) : currentPage(world, named) ?? named;
+      const page = wantsFile ? null : scope ? scopedPage(world, scope, named) : pageIn(world, named) ?? named;
       if (scope && !page && (!file || !scope.files.has(file.path))) return `${params.page} is not among the pages this conversation is about, or the files in them. Answer from those; use paths from note_list to disambiguate. Read outside them (outside: true) only if the user says yes.`;
       const read = page ? library.read(page) : null;
       if (read) {
@@ -880,7 +880,7 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & NotesPag
         }),
         describe: (_world, params) => params.page ?? "",
         execute: (world, params) => {
-          const page = params.page?.replace(/^\[\[|\]\]$/g, "").trim() || currentOpen(world);
+          const page = params.page?.trim() ? pageIn(world, params.page) ?? pageRef(params.page)?.path ?? params.page.trim() : currentOpen(world);
           if (!page) return "No page is open: say which page to put it in.";
           // Into the page open there, with no heading named: after the line the user's cursor is on, as the button
           // under an answer puts it (notes-links-chats.md §5).
@@ -907,7 +907,7 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & NotesPag
         }),
         describe: (_world, params) => `${params.page ?? ""} · ${params.items.length}`,
         execute: (world, params) => {
-          const page = params.page?.replace(/^\[\[|\]\]$/g, "").trim() || currentOpen(world);
+          const page = params.page?.trim() ? pageIn(world, params.page) ?? pageRef(params.page)?.path ?? params.page.trim() : currentOpen(world);
           if (!page) return "No page is open: say which page to bring things to.";
           const title = say(world).offered;
           return offerSaid(offerToPage(world, ready(world).library, { page, items: params.items, title, summary: page }), page);
@@ -925,9 +925,9 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & NotesPag
         execute: () => "Changing a note is proposed to the user, never done directly.",
         pin: (world, params) => {
           const { library } = ready(world);
-          const id = params.page.replace(/^\[\[|\]\]$/g, "");
-          const read = library.read(id);
-          if (!read) return { error: say(world).notFound(params.page) };
+          const id = pageIn(world, params.page);
+          const read = id ? library.read(id) : null;
+          if (!id || !read) return { error: say(world).notFound(params.page) };
           const at = read.text.indexOf(params.find);
           if (at === -1) return { error: "Those words are not in the page; read it again and copy them exactly." };
           if (read.text.indexOf(params.find, at + 1) !== -1) return { error: "Those words appear more than once; include more of the sentence so they are unique." };
@@ -946,10 +946,10 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & NotesPag
         describe: (_world, params) => params.page,
         execute: () => "Moving a note is proposed to the user, never done directly.",
         pin: (world, params) => {
-          const id = params.page.replace(/^\[\[|\]\]$/g, "");
-          if (!getPage(world, id)) return { error: say(world).notFound(params.page) };
-          const parent = params.under === undefined ? undefined : params.under.trim() ? params.under.replace(/^\[\[|\]\]$/g, "") : null;
-          if (parent && !getPage(world, parent)) return { error: say(world).notFound(parent) };
+          const id = pageIn(world, params.page);
+          if (!id) return { error: say(world).notFound(params.page) };
+          const parent = params.under === undefined ? undefined : params.under.trim() ? pageIn(world, params.under) : null;
+          if (parent === null && params.under?.trim()) return { error: say(world).notFound(params.under) };
           return { op: "note.move", input: { id, ...(params.title ? { title: params.title } : {}), ...(parent !== undefined ? { parent } : {}) }, subjects: [`note:${id}`], preview: `${id} → ${parent ?? "/"}${params.title ? ` (${params.title})` : ""}` };
         },
       }),

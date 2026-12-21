@@ -41,8 +41,10 @@ export function Card({ clip, topics, areas, open, fresh, onOpen, onError, onOpen
   const untitled = clip.titleSource === "url";
   const title = cardTitle(clip);
   const looking = untitled && clip.fetch === "pending";
-  // A Xiaohongshu note's cover is its own first picture, which stands upright.
-  const tall = clip.platform === "xiaohongshu" && !!clip.cover && clip.cover !== failedCover;
+  // A cover is the picture the page publishes for sharing, which lies wide, as a video's does; a Xiaohongshu note's is
+  // its own first picture, which stands upright.
+  const pictured = !!clip.cover && clip.cover !== failedCover;
+  const cover = !pictured ? undefined : clip.platform === "xiaohongshu" ? "tall" : "wide";
   // Where it is: the platform when it is a known one, then who or which site, then when it was saved.
   const platform = platformName(clip.platform);
   const site = platform && (clip.site === classify(clip.url).host || clip.site.toLowerCase() === clip.platform) ? undefined : clip.site;
@@ -57,11 +59,11 @@ export function Card({ clip, topics, areas, open, fresh, onOpen, onError, onOpen
     void run("link.update", { id: clip.id, patch: { title: titleDraft.trim() } }, finishTitle);
   };
   return (
-    <li className="lk-card" data-video={clip.type === "video" || undefined} data-cover={tall ? "tall" : undefined} data-open={open || undefined} data-fresh={fresh || undefined} data-k={area?.k ?? "gray"}>
+    <li className="lk-card" data-video={clip.type === "video" || undefined} data-cover={cover} data-open={open || undefined} data-fresh={fresh || undefined} data-k={area?.k ?? "gray"}>
       <button type="button" className="lk-main" ref={mainButton} onClick={() => { setTitleDraft(null); onOpen(); }} aria-expanded={open} aria-keyshortcuts="Delete Backspace"
         onKeyDown={(event) => onDeleteKey(event, () => !busy && setConfirming(true))}>
         <span className="lk-cover">
-          {clip.cover && clip.cover !== failedCover
+          {pictured
             ? <img src={coverUrl} alt="" loading="lazy" decoding="async" onError={() => setFailedCover(clip.cover)} />
             : <svg viewBox="0 0 20 20" aria-hidden="true">{GLYPH[clip.type]}</svg>}
           {clip.durationSeconds && <span className="lk-runtime">{playbackTime(clip.durationSeconds)}</span>}

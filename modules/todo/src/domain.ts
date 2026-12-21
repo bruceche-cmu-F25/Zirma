@@ -488,7 +488,8 @@ function meetings(steps: readonly EventStep[], id?: string): Meeting[] {
 const sameTime = (a: Meeting, b: Meeting) => a.due === b.due && a.at === b.at && a.startDate === b.startDate;
 
 /** Match the whole batch before making any edits. Reserve unchanged meetings first, then accept
- * a correction only when the remaining title or time identifies a single pair in both directions. */
+ * a correction only when the remaining title or time identifies a single pair in both directions.
+ * `unpaired`: the earlier meetings nothing new took over, the only ones a new meeting can be confused with. */
 function corrections(before: Meeting[], after: Meeting[]) {
   const pairs = new Map<Meeting, Meeting>();
   const remaining = new Set(before);
@@ -506,7 +507,7 @@ function corrections(before: Meeting[], after: Meeting[]) {
   pair((a, b) => a.title === b.title && sameTime(a, b));
   pair((a, b) => a.title === b.title);
   pair(sameTime);
-  return pairs;
+  return { pairs, unpaired: remaining };
 }
 
 /** The user wants a meeting they mention in the calendar and on the todo list both (decided 2026-11-23). When a run
@@ -523,7 +524,7 @@ export function todosForProposedEvents(world: World, steps: readonly EventStep[]
   const earlier = meetings(replaced).filter(wanted);
   const events = meetings(steps, proposalId).filter(wanted);
   if (!events.length) return [];
-  const pairs = corrections(earlier, events);
+  const { pairs, unpaired } = corrections(earlier, events);
   return world.tx((db) => {
     const lines: string[] = [];
     const original = readAll(world).filter(isOpen);
@@ -566,7 +567,8 @@ export function todosForProposedEvents(world: World, steps: readonly EventStep[]
         }
         continue;
       }
-      if (earlier.some((old) => old.title === event.title || sameTime(old, event))) {
+      // A meeting already paired is spoken for: one more of the same name (the weekly one, now on Wednesday too) is new.
+      if ([...unpaired].some((old) => old.title === event.title || sameTime(old, event))) {
         lines.push("The meeting correction is ambiguous. Leave the earlier todos alone.");
         continue;
       }

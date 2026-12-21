@@ -7,3 +7,4 @@ export * from "./front.ts";
 export * from "./widget.ts";
 export * from "./jot.ts";
 export { linkPage, splitWikiLink } from "./wikilink.ts";
+export { pageRef, type PageRef } from "./address.ts";

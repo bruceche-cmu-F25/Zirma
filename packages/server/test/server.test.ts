@@ -862,7 +862,7 @@ test("calendar and mail changes over HTTP: proposed by a run, delivered right af
     await home.idle();
     assert.equal(sent.length, 0, "proposed only");
     const [proposal] = ((await (await fetch(`${base}/api/state`)).json()) as StateResponse).proposals;
-    assert.equal(proposal.steps[1].detail, "To: ana@example.com\nSubject: Plan\n\nI'll have it tomorrow.");
+    assert.equal(proposal.steps[1].detail, "From: me@example.com\nTo: ana@example.com\nSubject: Plan\n\nI'll have it tomorrow.");
 
     assert.equal((await post(base, `/api/proposals/${proposal.id}/accept`, { requestId: "w-accept" })).status, 200);
     for (let i = 0; i < 50 && sent.length < 2; i++) await new Promise((resolve) => setTimeout(resolve, 20));

@@ -40,7 +40,11 @@ export class ApiError extends Error {
   readonly code?: string;
   /** How many, when the refusal is about a number of things (files a worktree has not committed). */
   readonly count?: number;
-  constructor(status: number, message: string, code?: string, count?: number) { super(message); this.status = status; this.code = code; this.count = count; }
+  /** `git_dirty`: what Git ignores in the worktree, by name, which goes with the folder too. */
+  readonly ignored?: readonly string[];
+  constructor(status: number, message: string, code?: string, count?: number, ignored?: readonly string[]) {
+    super(message); this.status = status; this.code = code; this.count = count; this.ignored = ignored;
+  }
 }
 
 /** This device is not paired with the home node (it came in through Tailscale without a device token). */
@@ -50,9 +54,10 @@ export const isUnpaired = (error: unknown) => error instanceof ApiError && error
 async function answer<T>(response: Response): Promise<T> {
   const body = await response.json().catch(() => ({}));
   if (!response.ok) {
-    const { error, code, count } = body as { error?: string; code?: string; count?: number };
+    const { error, code, count, ignored } = body as { error?: string; code?: string; count?: number; ignored?: unknown };
     if (response.status === 423 && code === "web_locked") window.dispatchEvent(new Event("zirma:web-locked"));
-    throw new ApiError(response.status, error ?? t("api.failed", { status: response.status }), code, typeof count === "number" ? count : undefined);
+    const names = Array.isArray(ignored) ? ignored.filter((name): name is string => typeof name === "string") : undefined;
+    throw new ApiError(response.status, error ?? t("api.failed", { status: response.status }), code, typeof count === "number" ? count : undefined, names);
   }
   return body as T;
 }

@@ -6,7 +6,7 @@ import { statSync } from "node:fs";
 import { isAbsolute, resolve } from "node:path";
 import { setImmediate as yieldToRequests } from "node:timers/promises";
 import { ASSISTANT_ACTOR, type AssistantActor, localDate, newId, recordDomainEvent, type Migration, type World } from "@zirma/module-kit";
-import { findTask, isImageName, linkPage, parsePage, readableBlock, setProperty, taskRef, type ParsedPage } from "./markdown/index.ts";
+import { findTask, isImageName, linkPage, pageRef, parsePage, readableBlock, setProperty, taskRef, type ParsedPage } from "./markdown/index.ts";
 import { bornOf, fingerprint, idOf, inZirma, Library, LibraryError, parentOf, safeName, ZIRMA_DIR, type PageFile } from "./library.ts";
 import type { DeletedPage, HistoryEntry, Material, NotePage, PageDetail, SearchHit } from "./types.ts";
 import { pageWrites } from "./writes.ts";
@@ -248,7 +248,7 @@ function dropIndexed(world: World, id: string): void {
 /** Which page a link's target names (Obsidian's rules, without guessing): a path names that page; a bare name names
  * the one page with that name, and nothing when two pages share it. Case does not matter. */
 export function resolveTarget(target: string, pages: ReadonlyMap<string, string[]>, ids: ReadonlySet<string>, from?: string | null): string | null {
-  const name = linkPage(target).replace(/\.md$/i, "").replace(/^\/+/, "");
+  const name = pageRef(target)?.path;
   if (!name) return null;
   const lower = name.toLowerCase();
   if (name.includes("/")) {
@@ -269,20 +269,60 @@ export function resolveTarget(target: string, pages: ReadonlyMap<string, string[
  * page's id as it is written, or null. */
 export type PageResolver = (target: string, from?: string | null) => string | null;
 
+/** A page as a name can name it: its id (its path) and its name. */
+export interface NamedPage { id: string; title: string }
+
 export function pageResolver(world: World): PageResolver {
+  return resolverOf(indexedPages(world));
+}
+
+function indexedPages(world: World): NamedPage[] {
+  return world.db.prepare("SELECT id, title FROM note_pages").all().map((row) => ({ id: row.id as string, title: row.title as string }));
+}
+
+function resolverOf(pages: readonly NamedPage[]): PageResolver {
   const byLower = new Map<string, string>();
   const byName = new Map<string, string[]>();
-  for (const row of world.db.prepare("SELECT id, title FROM note_pages").all()) {
-    const id = row.id as string;
-    byLower.set(id.toLowerCase(), id);
-    const key = (row.title as string).toLowerCase();
-    byName.set(key, [...(byName.get(key) ?? []), id.toLowerCase()]);
+  for (const page of pages) {
+    byLower.set(page.id.toLowerCase(), page.id);
+    const key = page.title.toLowerCase();
+    byName.set(key, [...(byName.get(key) ?? []), page.id.toLowerCase()]);
   }
   const ids = new Set(byLower.keys());
   return (target, from) => {
     const found = resolveTarget(target, byName, ids, from);
     return found ? byLower.get(found) ?? null : null;
   };
+}
+
+/** The page a name names, as a tool or the model gives it (docs/design/notes-seams.md §3.1): the name taken apart
+ * (`pageRef`: `[[path#heading|alias]]`, `![[path]]`, `path.md`, `/path`), then the page with that path, case aside, or
+ * the page it was renamed or moved to since, else the one page a link by that name names (`resolveTarget`). Among
+ * `pages` when given (the user's own, say), else among all. Null when there is none, or the name does not say which. */
+export function pageIn(world: World, name: string, pages?: readonly NamedPage[]): string | null {
+  const ref = pageRef(name);
+  if (!ref) return null;
+  const among = pages ?? indexedPages(world);
+  const lower = ref.path.toLowerCase();
+  const exact = among.find((page) => page.id.toLowerCase() === lower);
+  if (exact) return exact.id;
+  const moved = currentPage(world, ref.path);
+  if (moved && among.some((page) => page.id === moved)) return moved;
+  return resolverOf(among)(ref.path);
+}
+
+/** Where a page is now, when it was renamed or moved since (it, or a page it is under): followed through the notes'
+ * history, renames taken back left out. The id itself while it is still a page; null when it is gone. */
+export function currentPage(world: World, id: string): string | null {
+  if (getPage(world, id)) return id;
+  let now = id;
+  const renames = world.db.prepare("SELECT extra FROM note_history WHERE kind = 'rename' AND undone = 0 ORDER BY at, rowid").all();
+  for (const row of renames) {
+    const { from, to } = JSON.parse(row.extra as string) as { from: string; to: string };
+    if (now === from) now = to;
+    else if (now.startsWith(`${from}/`)) now = `${to}${now.slice(from.length)}`;
+  }
+  return now !== id && getPage(world, now) ? now : null;
 }
 
 function resolveLinks(world: World, pages?: readonly string[]): void {

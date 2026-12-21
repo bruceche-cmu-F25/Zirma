@@ -16,6 +16,7 @@
  * is changing that page: `arrangeBench` says what the page's blocks become. A component taken off that holds rows of
  * its own (links) stays in the page with `hidden: yes`, so put back it has everything in it. Nothing here draws. */
 import type { Block } from "./model.ts";
+import { pageRef } from "./address.ts";
 import { parsePage } from "./parse.ts";
 
 export const WIDGET_LANG = "zirma";
@@ -273,9 +274,10 @@ export function doorTo(said: string): DoorTo | null {
   const where = said.trim().replace(/^<(.+)>$/, "$1");
   if (!where) return null;
   if (WEB.test(where)) return { kind: "web", url: where };
-  const wiki = /^\[\[([^[\]|#^]+)(?:[#^|][^[\]]*)?\]\]$/.exec(where);
-  if (wiki) return { kind: "page", target: wiki[1].trim() };
-  if (/\.md$/i.test(where)) return { kind: "page", target: where.replace(/\.md$/i, "").trim() };
+  if (where.startsWith("[[") || /\.md$/i.test(where)) {
+    const page = pageRef(where);
+    return page ? { kind: "page", target: page.path } : null;
+  }
   if (BARE_HOST.test(where) && !/\s/.test(where)) return { kind: "web", url: `https://${where}` };
   if (/^[a-z][a-z0-9+.-]*:/i.test(where)) return null;
   return { kind: "page", target: where };

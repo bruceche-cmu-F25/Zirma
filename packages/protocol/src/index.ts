@@ -738,7 +738,11 @@ export interface AwayDigest {
 }
 
 /** `count`: how many, when the refusal is about a number of things (files a worktree has not committed). */
-export interface ErrorResponse { error: string; code?: string; count?: number }
+export interface ErrorResponse {
+  error: string; code?: string; count?: number;
+  /** `git_dirty`: what Git ignores in the worktree, which goes with it too (a folder ignored as a whole is one name). */
+  ignored?: string[];
+}
 
 /** Connected accounts (docs/design/settings-and-connections.md). No secret ever appears here.
  *
@@ -1192,32 +1196,8 @@ export interface WebResponse {
 export interface WebTestResponse { results: Array<{ title: string; url: string; snippet: string; published?: string }>; ms: number; page?: { title: string | null; chars: number } }
 export interface SkillUpdatesResponse { /** Ids of the skills with a newer version. */ updates: string[]; /** Ids that could not be asked about. */ failed: string[] }
 
-/** How a note points at a conversation (docs/design/notes-links-chats.md §2 and §4): its address, and on a line of its
- * own `[its title](zirma://chat/<id>)`, a link any Markdown reader shows by its title. Written here once; the notes,
- * the Chats page and Zirma's tools read it from here. */
-export const CHAT_ADDRESS = "zirma://chat/";
-const CHAT_URL = /^zirma:\/\/chat\/([A-Za-z0-9_-]{1,64})$/;
-const CHAT_LINE = /^\[((?:\\.|[^\\\]])*)\]\((zirma:\/\/chat\/[A-Za-z0-9_-]{1,64})\)$/;
-
-export const chatAddress = (id: string) => `${CHAT_ADDRESS}${id}`;
-
-/** The conversation an address names; null for any other address. */
-export function chatOf(url: string): string | null {
-  return CHAT_URL.exec(url.trim())?.[1] ?? null;
-}
-
-/** A conversation as a note writes it: its title (on one line, brackets escaped) linked to its address. */
-export function chatLine(id: string, title: string): string {
-  const words = title.replace(/\s+/g, " ").trim().replace(/[\\[\]]/g, "\\$&") || id;
-  return `[${words}](${chatAddress(id)})`;
-}
-
-/** The conversation a note's link names, and the title the note wrote for it; null for anything else. */
-export function chatOfLine(raw: string): { id: string; title: string } | null {
-  const found = CHAT_LINE.exec(raw.trim());
-  if (!found) return null;
-  return { id: chatOf(found[2])!, title: found[1].replace(/\\(.)/g, "$1") };
-}
+/** Addresses (docs/design/notes-seams.md §3.1): when two ways of writing a web address or a conversation's are one. */
+export * from "./address.ts";
 
 /** Whether a model can write faster for a higher price, and how its provider is asked: Anthropic's fast mode
  * (`speed: "fast"`, on the models that take it without a beta), OpenAI's priority processing (`service_tier`).

@@ -8,6 +8,7 @@
  */
 import { createHash } from "node:crypto";
 import type { Migration, World } from "@zirma/module-kit";
+import { webAddress } from "@zirma/protocol";
 import type { NoteCard } from "./types.ts";
 
 export const CARD_MIGRATIONS: Migration[] = [{
@@ -40,21 +41,18 @@ export type ReadCard = (url: string, options: { cover: boolean; language: string
 
 /** A page that could not be read is asked for again after this long, not at every opening of a page that links it. */
 export const CARD_RETRY_MS = 60 * 60_000;
-const MAX_URL = 2000;
 /** What is kept of each: a title of a line, a description of two. */
 const TITLE_CHARS = 300, SITE_CHARS = 80, DESCRIPTION_CHARS = 300;
 /** A site's icon is small; a cover arrives already shrunk by the reader. Anything larger is not kept. */
 const MAX_ICON_BYTES = 300 * 1024, MAX_COVER_BYTES = 512 * 1024;
 
-/** The address as cards are kept by: without its fragment (the same page), as a URL writes it; null for what is not
- * an http or https address. */
+/** The address as cards are kept by: its one form (protocol `webAddress`), so one page written two ways is read once.
+ * Null for what is not a web address, and for one with a name or password in it, which is never asked for. */
 export function cardAddress(input: string): string | null {
-  if (input.length > MAX_URL) return null;
-  let url: URL;
-  try { url = new URL(input.trim()); } catch { return null; }
-  if ((url.protocol !== "https:" && url.protocol !== "http:") || url.username || url.password) return null;
-  url.hash = "";
-  return url.href;
+  const url = webAddress(input);
+  if (!url) return null;
+  const { username, password } = new URL(url);
+  return username || password ? null : url;
 }
 
 const keyOf = (url: string) => createHash("sha256").update(url).digest("hex").slice(0, 32);
