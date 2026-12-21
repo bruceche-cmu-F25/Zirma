@@ -5,7 +5,7 @@
  * settings, used by any conversation that has not chosen its own.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { EngineModel, ModelAccountsResponse, ModelAuthMethod, ModelProvider, ModelSignIn, StateResponse, ThinkingLevel } from "@zirma/protocol";
+import type { EngineModel, ModelAccountsResponse, ModelAuthMethod, ModelProvider, ModelSignIn, ThinkingLevel } from "@zirma/protocol";
 import { useClient } from "../../client.tsx";
 import { Logo, providerMark } from "../../brand/Logo.tsx";
 import { t } from "../../i18n/index.ts";
@@ -51,7 +51,7 @@ export function ModelSettings({ setup, onConfigured }: { setup?: boolean; onConf
   }, [loadUsage]);
   useEffect(() => {
     load();
-    api.request<StateResponse>("/api/state?modules=0").then((state) => setPreferred({ model: state.settings.model ?? null, thinking: state.settings.thinking ?? null }), () => {});
+    api.state(null).then((state) => setPreferred({ model: state.settings.model ?? null, thinking: state.settings.thinking ?? null }), () => {});
   }, [load]);
 
   // Follow a sign-in while it runs; open the provider's page the first time it appears (the Mac app sends it to the

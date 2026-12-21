@@ -197,7 +197,6 @@ export function Conversation({ id, preferredModel, highlighted, context, suggest
     if (!el) return;
     atEnd.current = true;
     setAway(false);
-    setAway(false);
     el.scrollTo({ top: el.scrollHeight, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   };
   useLayoutEffect(() => {

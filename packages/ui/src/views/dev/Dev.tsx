@@ -7,7 +7,7 @@ import { ConversationStatus } from "../../shell/ConversationStatus.tsx";
  * page to ask from. Behind both moves a field of characters (shell/AsciiField.tsx): this is where code is written.
  */
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactElement } from "react";
-import { SESSION_MODES, type Conversation as ConversationRow, type CoreEvent, type Project, type SessionChanges, type SessionMode, type StateResponse, type ThinkingLevel } from "@zirma/protocol";
+import { SESSION_MODES, type Conversation as ConversationRow, type Project, type SessionChanges, type SessionMode, type StateResponse, type ThinkingLevel } from "@zirma/protocol";
 import { ApiError } from "../../api.ts";
 import { useClient } from "../../client.tsx";
 import { sessionsOf } from "./sessions.ts";
@@ -29,7 +29,8 @@ import { AttachButton, AttachChips, useComposer } from "../../conversation/attac
 import { sends } from "../../prefs.ts";
 import { Terminal } from "./Terminal.tsx";
 import { BrowserPane } from "./BrowserPane.tsx";
-import { when } from "../../shell/Nav.tsx";
+import { when } from "../../shell/when.ts";
+import type { DevProps } from "../../shell/page.ts";
 import { ProcessLogs, Processes, Ship, useProcesses } from "./DevWork.tsx";
 import { ProjectPicker } from "./ProjectPicker.tsx";
 import { RequestDevAccess } from "./RequestDevAccess.tsx";
@@ -41,20 +42,7 @@ import { stored, store } from "../../stored.ts";
 
 const CODING_FIGURE_SIZE = 48;
 
-export interface DevProps {
-  state: StateResponse;
-  /** The open session, or null for the new-session screen. */
-  session: string | null;
-  /** A fresh composer opened with the + beside a project in the sidebar. */
-  newSession: { projectId: string; key: number } | null;
-  onSession(id: string | null): void;
-  refresh(): void;
-  highlighted: ReadonlySet<string>;
-  onEvent(listener: (event: CoreEvent) => void): () => void;
-  pageTitle(view: string): string | undefined;
-  automationTitle(id: string): string | undefined;
-}
-
+export type { DevProps };
 export { sessionsOf };
 
 export function Dev(props: DevProps) {

@@ -3,28 +3,16 @@ import { mostPressing } from "./conversationState.ts";
 import type { Conversation, StateResponse } from "@zirma/protocol";
 import { useState } from "react";
 import type { Connection } from "../api.ts";
-import { getLocale, intlLocale, localeTag, nextLocale, t } from "../i18n/index.ts";
+import { getLocale, localeTag, nextLocale, t } from "../i18n/index.ts";
 import { origin, setAppearance, useScheme } from "../scheme.ts";
 import { Icon } from "./icons.tsx";
 import { useArchive } from "./useArchive.tsx";
 import { moduleOf, type PageDef } from "./pages.tsx";
 import type { Mode } from "./Topbar.tsx";
 import { storedNames, storeJson } from "../stored.ts";
-import { localTime } from "../time.ts";
+import { when } from "./when.ts";
 
 const CONNECTION = { connecting: "nav.connecting", live: "nav.live", reconnecting: "nav.reconnecting" } as const;
-const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
-export const MOD = isMac ? "⌘" : "Ctrl+";
-
-/** "08:20" today, "yesterday", or the date ("11月16日" / "Nov 16"). */
-export function when(iso: string): string {
-  const at = new Date(iso), now = new Date();
-  const day = (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
-  const days = Math.round((day(now) - day(at)) / 86_400_000);
-  if (days === 0) return localTime(at);
-  if (days === 1) return t("nav.yesterday");
-  return at.toLocaleDateString(intlLocale(), { month: "short", day: "numeric" });
-}
 
 export interface NavProps {
   state: StateResponse;
