@@ -1,7 +1,7 @@
 /** Run after npm run build:ui with Chrome installed: node packages/ui/e2e/menus-close.e2e.mjs
  * (ZIRMA_UI_DIR=<folder> tests a build made elsewhere; SHOTS=<folder> keeps screenshots). style.md §8: a small menu a
  * button opens closes on a press anywhere outside it, on Escape, or on its own button pressed again; and Escape then
- * closes only the menu, not what it sits on (shell/useMenu.ts). Checked on the gear, a chat's ···, a links category's
+ * closes only the menu, not what it sits on (shell/useMenu.ts). Checked on the top bar's ···, a chat's ···, a links category's
  * ··· and a link card's ···, in English and Chinese, wide and on a phone. */
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -37,7 +37,7 @@ const conversation = (id, title, days) => ({
 for (const locale of ["en", "zh"]) {
   const zh = locale === "zh";
 
-  test(`Menus (${locale}): the gear and a chat's ··· close outside, on Escape and on their button`, async (t) => {
+  test(`Menus (${locale}): the top bar's ··· and a chat's ··· close outside, on Escape and on their button`, async (t) => {
     const browser = await chrome(t);
     const conversations = [conversation("c1", zh ? "搬家清单" : "Moving checklist", 0), conversation("c2", zh ? "跑步计划" : "Running plan", 1)];
     const state = {
@@ -51,8 +51,8 @@ for (const locale of ["en", "zh"]) {
       await withoutNode(page, state);
       await page.goto("https://zirma.test/#p=core.chat");
       await page.locator(".ch-row").first().waitFor();
-      // A phone has no gear in its top bar (the dock's menu has settings).
-      if (width > 600) await closesEveryWay(page, page.locator(".top-menu > button"), page.locator(".top-menu-card"), "the gear's menu");
+      // A phone has no top bar.
+      if (width > 600) await closesEveryWay(page, page.locator(".top-menu > button"), page.locator(".top-menu-card"), "the top bar's ···");
 
       // A chat's ···: a press on another row's ··· moves the menu there; one menu at a time. (The lower row first: an
       // open menu hangs over the rows below it.)

@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { updateSettings } from "@zirma/core";
 import { todoModule } from "@zirma/module-todo";
-import { chrome, throwawayWorld } from "./browser.mjs";
+import { chrome, switchLanguageByKeys, throwawayWorld } from "./browser.mjs";
 
 /** The interface switches language as you press, so the line can be in either. */
 const SAID = {
@@ -42,7 +42,7 @@ for (const locale of ["en", "zh"]) {
         : route.continue());
     };
     const letGo = () => page.unroute("**/api/settings");
-    /** Switches the language: from the gear's menu at the top, or (a phone) from the foot of the sidebar. */
+    /** Switches the language: by ⌘K's command, or (a phone) from the foot of the sidebar. */
     const switchLanguage = async (phone = false) => {
       if (phone) {
         await page.locator(".dock-tabs > button").first().click();
@@ -52,9 +52,7 @@ for (const locale of ["en", "zh"]) {
         if (await scrim.count()) { const size = await scrim.boundingBox(); if (size) await page.mouse.click(size.x + size.width - 8, size.y + size.height / 2); }
         return;
       }
-      if (!(await page.locator("button[role=radio][lang]").first().isVisible())) await page.locator("button[aria-haspopup=menu]").click();
-      await page.locator("button[role=radio][lang][aria-checked=false]").click();
-      await page.keyboard.press("Escape");
+      await switchLanguageByKeys(page);
     };
     const line = page.locator(".tell");
     const lineText = () => line.locator("span").innerText();

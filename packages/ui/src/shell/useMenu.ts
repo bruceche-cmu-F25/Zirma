@@ -1,4 +1,4 @@
-/** A small menu a button opens (a goal's cover ···, the overview's 「N 段对话」, a note's ···, the gear, a row's ···): shut
+/** A small menu a button opens (a goal's cover ···, the overview's 「N 段对话」, a note's ···, the top bar's ···, a row's ···): shut
  * by a press anywhere outside it and its button, or by Escape (style.md §8). Every such menu and card closes through
  * here; `shell/Select.tsx` keeps its own, as a list box that Escape gives the cursor back from. */
 import { useEffect, useRef, useState, type RefObject } from "react";
