@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { acceptProposal, CORE_MIGRATIONS, listEvents, listNotices, listOpenProposals, listOutbound, openWorld, splitAnswer, tidyWorld, updateSettings, type World } from "@zirma/core";
+import { acceptProposal, CORE_MIGRATIONS, enqueueOutbound, listEvents, listNotices, listOpenProposals, listOutbound, openWorld, splitAnswer, tidyWorld, updateSettings, type World } from "@zirma/core";
 import { applyStep, assistantTools, deliverQueued, invokeOp, runTools, ServiceError, type GoogleService } from "@zirma/module-kit";
-import { buildRaw, checkAddress, mailModule, syncMail, type MailSnapshot } from "../src/index.ts";
+import { buildRaw, checkAddress, listSent, mailModule, syncMail, type MailSnapshot } from "../src/index.ts";
 
 const world = (): World => openWorld(":memory:", [...CORE_MIGRATIONS, ...mailModule.migrations]);
 const signal = new AbortController().signal;
@@ -153,6 +153,21 @@ test("the mail page hears what was sent from here: Zirma's draft once accepted, 
   assert.equal(bodyOf(decode(sent[1].body.raw)), "One more thing: who signs first?");
   assert.deepEqual(page().map((mail) => mail[3]), ["done", "done"]);
   assert.match(String((invokeOp(w, [mailModule], { op: "mail.send", requestId: "own-2", input: { ...own, to: ["Leo <leo@studio.example>"] } }).result as { error?: string }).error), /plain email addresses/);
+});
+
+test("the mail page's sent mail: the last 30 of the last 14 days, oldest first", () => {
+  const w = world();
+  const hour = 3_600_000, now = Date.UTC(2026, 5, 30, 12);
+  const send = (n: number, at: number) => enqueueOutbound(w, {
+    module: "mail", action: "send", idempotent: false, now: at, preview: `Email ${n}`,
+    payload: { account: "me@example.com", to: ["leo@studio.example"], cc: [], subject: `No. ${n}`, body: "Hi." },
+  });
+  for (let n = 0; n < 5; n++) send(n, now - 20 * 24 * hour + n * hour);
+  for (let n = 5; n < 45; n++) send(n, now - 45 * hour + n * hour);
+  const sent = listSent(w, now);
+  assert.equal(sent.length, 30);
+  assert.deepEqual([sent[0].subject, sent.at(-1)!.subject], ["No. 15", "No. 44"], "the newest 30, oldest first");
+  w.close();
 });
 
 test("an old send keeps its receipt through upkeep, including the conflict check", () => {

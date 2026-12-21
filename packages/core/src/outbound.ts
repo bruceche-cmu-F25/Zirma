@@ -66,11 +66,22 @@ export function getOutbound(world: World, id: string): Outbound {
   return load(world.db, id);
 }
 
-/** Oldest first. `module` and `action` narrow it to one kind of change (`calendar`, `add`). */
-export function listOutbound(world: World, options: { module?: string; action?: string; states?: OutboundState[] } = {}): Outbound[] {
-  const states = options.states ?? [...OUTBOUND_STATES];
-  return world.db.prepare(`SELECT * FROM core_outbound WHERE (?1 IS NULL OR module = ?1) AND (?2 IS NULL OR action = ?2) AND state IN (SELECT value FROM json_each(?3)) ORDER BY created_at, rowid`)
-    .all(options.module ?? null, options.action ?? null, JSON.stringify(states)).map(toOutbound);
+/** Oldest first. `module` and `action` narrow it to one kind of change (`calendar`, `add`); `since` to what was made at
+ * or after that time (an ISO time, as `createdAt`); `latest` to the newest that many of those, still oldest first. A
+ * page that shows the last few reads only those, however long the history grows. */
+export function listOutbound(world: World, options: { module?: string; action?: string; states?: OutboundState[]; since?: string; latest?: number } = {}): Outbound[] {
+  // Only the conditions asked for are written, so SQLite can read them off core_outbound_queue (module, state,
+  // created_at) instead of going through every change ever made.
+  const conditions = ["state IN (SELECT value FROM json_each(?))"];
+  const args: (string | number)[] = [JSON.stringify(options.states ?? OUTBOUND_STATES)];
+  if (options.module !== undefined) { conditions.push("module = ?"); args.push(options.module); }
+  if (options.action !== undefined) { conditions.push("action = ?"); args.push(options.action); }
+  if (options.since !== undefined) { conditions.push("created_at >= ?"); args.push(options.since); }
+  const where = conditions.join(" AND ");
+  if (options.latest === undefined) return world.db.prepare(`SELECT * FROM core_outbound WHERE ${where} ORDER BY created_at, rowid`).all(...args).map(toOutbound);
+  // Newest first to take the last few; the same order as above, read backwards, so two made in one instant keep theirs.
+  return world.db.prepare(`SELECT * FROM core_outbound WHERE ${where} ORDER BY created_at DESC, rowid DESC LIMIT ?`)
+    .all(...args, Math.max(0, Math.floor(options.latest))).map(toOutbound).reverse();
 }
 
 /** Records a change to deliver. Inside the caller's transaction (an op, a proposal's step), so it commits with the
