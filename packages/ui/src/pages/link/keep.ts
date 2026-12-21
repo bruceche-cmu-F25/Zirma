@@ -12,6 +12,15 @@ import { useTell } from "../../shell/Tell.tsx";
 
 const keptForm = (url: string) => { try { return normalizeUrl(url); } catch { return null; } };
 
+/** Says that a link was kept (`done`), with a way to take it back; or that it was there already. */
+export function sayKept(api: ReturnType<typeof useClient>, tell: ReturnType<typeof useTell>, { clip, existing }: { clip: Clip; existing: boolean }, done: string): void {
+  if (existing) { tell.say({ text: t("keep.already") }); return; }
+  tell.say({
+    text: done,
+    undo: () => void api.op("link.remove", { id: clip.id }).then((answer) => { opResult(answer); tell.say({ text: t("keep.undone") }); }, (error: unknown) => tell.failed(error)),
+  });
+}
+
 export function useKeepLinks(links: LinksSnapshot | undefined): KeepLink | null {
   const api = useClient();
   const tell = useTell();
@@ -20,12 +29,7 @@ export function useKeepLinks(links: LinksSnapshot | undefined): KeepLink | null 
     const saved = new Set(links.clips.map((clip) => clip.url));
     const save = (url: string) => {
       void api.op("link.save", { url }).then((response) => {
-        const { clip, existing } = opResult(response) as { clip: Clip; existing: boolean };
-        if (existing) { tell.say({ text: t("keep.already") }); return; }
-        tell.say({
-          text: t("keep.done"),
-          undo: () => void api.op("link.remove", { id: clip.id }).then((answer) => { opResult(answer); tell.say({ text: t("keep.undone") }); }, (error: unknown) => tell.failed(error)),
-        });
+        sayKept(api, tell, opResult(response) as { clip: Clip; existing: boolean }, t("keep.done"));
       }, (error: unknown) => tell.failed(error, { retry: () => save(url) }));
     };
     return { saved: (url) => { const form = keptForm(url); return form !== null && saved.has(form); }, save };

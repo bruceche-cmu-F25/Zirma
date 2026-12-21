@@ -10,6 +10,7 @@ import { useArchive } from "./useArchive.tsx";
 import { moduleOf, type PageDef } from "./pages.tsx";
 import type { Mode } from "./Topbar.tsx";
 import { storedNames, storeJson } from "../stored.ts";
+import { MOD } from "./platform.ts";
 import { when } from "./when.ts";
 
 const CONNECTION = { connecting: "nav.connecting", live: "nav.live", reconnecting: "nav.reconnecting" } as const;
@@ -51,9 +52,27 @@ function FoldedStatus({ sessions }: { sessions: Conversation[] }) {
   return state === "quiet" ? null : <StatusDot state={state} />;
 }
 
+function ConnectionLine({ connection }: { connection: Connection }) {
+  return <p className="connection" data-state={connection} title={t(CONNECTION[connection])}><span aria-hidden="true" /><b>{t(CONNECTION[connection])}</b></p>;
+}
+
+/** Settings, at the foot of the sidebar on a desktop, under the pages list and a page's own side column alike. The
+ * home node is said here only while it is out of reach: being connected needs no words. */
+export function SettingsRow({ page, connection, onPage }: Pick<NavProps, "page" | "connection" | "onPage">) {
+  return (
+    <div className="side-foot">
+      <button type="button" className="nav-item" data-k="gray" data-page="core.settings" aria-current={page === "core.settings" ? "page" : undefined}
+        title={`${t("page.settings")} (${MOD},)`} onClick={() => onPage("core.settings")}>
+        <Icon name="gear" /><span className="label">{t("page.settings")}</span>
+        {connection === "reconnecting" && <ConnectionLine connection={connection} />}
+      </button>
+    </div>
+  );
+}
+
 /** The sidebar: the workspace's pages (conversations are on the Chats page; a phone still lists them here); in Code,
  * the projects' sessions. */
-/** Light or dark, and 中文 / English: in the top bar, or at the foot of the phone's sidebar. */
+/** Light or dark, and 中文 / English, at the foot of the phone's sidebar. */
 export function ViewButtons({ onLanguage }: { onLanguage(): void }) {
   const scheme = useScheme();
   const other = scheme === "dark" ? "light" : "dark";
@@ -93,7 +112,7 @@ export function Nav({ state, pages, page, mode, session, onSession, onNewProject
     [t("nav.g.work"), daily ? pages.filter((item) => item.group === "work") : []],
     [t("nav.g.modules"), daily ? pages.filter((item) => item.group === "modules") : []],
     [t("nav.g.dev"), mode === "dev" || mode === "all" ? pages.filter((item) => item.group === "dev") : []],
-    // Settings sits in the top bar; the phone has none, so there it stays here.
+    // Settings has a row of its own under every sidebar (SettingsRow); a phone's sheet lists it here.
     [t("nav.g.system"), mode === "all" ? pages.filter((item) => item.group === "system") : []],
   ];
   const projects = (state.projects ?? []).filter((project) => project.trustedAt);
@@ -189,11 +208,13 @@ export function Nav({ state, pages, page, mode, session, onSession, onNewProject
 
 
       {archiveError && !asking && <p className="problem" role="alert">{archiveError}</p>}
-      <div className="nav-foot">
-        <p className="connection" data-state={connection} title={t(CONNECTION[connection])}><span aria-hidden="true" /><b>{t(CONNECTION[connection])}</b></p>
-        {/* On a phone, which has no top bar, the theme and language buttons live here. */}
-        {onClose && <ViewButtons onLanguage={onLanguage} />}
-      </div>
+      {/* On a phone, which has no top bar, the theme and language buttons live here. */}
+      {onClose && (
+        <div className="nav-foot">
+          <ConnectionLine connection={connection} />
+          <ViewButtons onLanguage={onLanguage} />
+        </div>
+      )}
       {dialogs}
     </nav>
   );

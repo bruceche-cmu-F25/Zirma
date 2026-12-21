@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { openProposal, updateSettings } from "@zirma/core";
 import { todoModule } from "@zirma/module-todo";
-import { chrome, throwawayWorld } from "./browser.mjs";
+import { chrome, switchLanguageByKeys, throwawayWorld } from "./browser.mjs";
 
 const shots = process.env.SHOTS;
 /** A box with the point in it. */
@@ -40,11 +40,7 @@ for (const [locale, width, height, phone] of [["zh", 1280, 800, false], ["en", 9
         await page.locator(".sidebar .lang").dispatchEvent("click");
         await page.locator(".scrim").dispatchEvent("click");
         await page.locator(".scrim").waitFor({ state: "detached" });
-      } else {
-        if (!(await page.locator("button[role=radio][lang]").first().isVisible())) await page.locator("button[aria-haspopup=menu]").dispatchEvent("click");
-        await page.locator("button[role=radio][lang][aria-checked=false]").dispatchEvent("click");
-        await page.keyboard.press("Escape");
-      }
+      } else await switchLanguageByKeys(page);
       await line.waitFor();
       await page.waitForTimeout(250); // its entrance (tell.css tell-in)
       return line.boundingBox();
