@@ -344,3 +344,22 @@ test("a repeated title reserves the unchanged meeting before moving its sibling"
   todosForProposedEvents(w, [meeting("Review", 14), sameTitle[0]], sameTitle);
   assert.deepEqual(listTodos(w).map(({ id, at }) => [id, at]), [[first.id, "09:00"], [second.id, "14:00"]]);
 });
+
+test("a correction that keeps a meeting and adds one more of the same name gives the new one its own todo", () => {
+  const w = world();
+  const monday = meeting("组会", 9);
+  const wednesday = { ...monday, input: { ...monday.input, when: { start: new Date(2026, 10, 28, 9).toISOString(), end: new Date(2026, 10, 28, 10).toISOString() } } };
+  todosForProposedEvents(w, [monday], [], undefined, "first");
+  const [kept] = listTodos(w);
+  const lines = todosForProposedEvents(w, [monday, wednesday], [{ ...monday, origin: { id: "first", index: 0 } }], undefined, "second");
+  assert.deepEqual(listTodos(w).map(({ id, title, due, at }) => [id === kept.id, title, due, at]), [[true, "组会", kept.due, "09:00"], [false, "组会", "2026-11-28", "09:00"]]);
+  assert.doesNotMatch(lines.join("\n"), /ambiguous/);
+  // Still a doubt when an earlier meeting of that name is left over: neither new one takes it, nor is added.
+  const tuesday = { ...monday, input: { ...monday.input, when: { start: new Date(2026, 10, 27, 9).toISOString(), end: new Date(2026, 10, 27, 10).toISOString() } } };
+  const thursday = { ...monday, input: { ...monday.input, when: { start: new Date(2026, 10, 29, 9).toISOString(), end: new Date(2026, 10, 29, 10).toISOString() } } };
+  const w2 = world();
+  todosForProposedEvents(w2, [monday, tuesday], [], undefined, "a");
+  const before = listTodos(w2);
+  todosForProposedEvents(w2, [monday, wednesday, thursday], [monday, tuesday].map((step, index) => ({ ...step, origin: { id: "a", index } })), undefined, "b");
+  assert.deepEqual(listTodos(w2), before);
+});
