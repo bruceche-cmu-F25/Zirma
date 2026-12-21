@@ -58,7 +58,9 @@ input.lk-pick.lk-new { width: 150px; color: var(--ink); outline: none; box-shado
 @starting-style { .lk-card[data-fresh] { opacity: 0; } }
 @media (prefers-reduced-motion: no-preference) { @starting-style { .lk-card[data-fresh] { translate: 0 -4px; } } }
 .lk-main { display: flex; gap: 12px; width: 100%; padding: 12px; border-radius: 14px; text-align: left; }
-.lk-cover { flex: none; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 10px; background: var(--k-fill, var(--wash)); color: var(--k-text, var(--copy)); }
+.lk-cover { position: relative; flex: none; width: 44px; height: 44px; display: grid; place-items: center; overflow: hidden; border-radius: 10px; background: var(--k-fill, var(--wash)); color: var(--k-text, var(--copy)); }
+/* A picture fills its cover's box, whatever size the site published it at. */
+.lk-cover img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; }
 .lk-cover svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .lk-text { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 3px; }
 .lk-title { color: var(--ink); font-size: .9375rem; line-height: 1.45; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
@@ -129,15 +131,13 @@ input.lk-pick.lk-new { width: 150px; color: var(--ink); outline: none; box-shado
   .lk-title-form :is(input, button), .lk-acts .lk-btn, .lk-acts a.lk-btn.text-link, .lk-hint .lk-btn { min-height: 44px; }
   .lk-acts .lk-pick { height: 44px; }
 }
-/* A single video sits alongside its title. */
-.lk-card[data-video] .lk-cover { position: relative; width: clamp(76px, 30%, 150px); height: auto; aspect-ratio: 16 / 9; align-self: flex-start; overflow: hidden; border-radius: 8px; }
+/* A video, and a page's picture, lie wide alongside the title. */
+.lk-card:is([data-video], [data-cover="wide"]) .lk-cover { width: clamp(76px, 30%, 150px); height: auto; aspect-ratio: 16 / 9; align-self: flex-start; border-radius: 8px; }
 .lk-runtime { position: absolute; right: 5px; bottom: 5px; padding: 1px 4px; border-radius: 4px; color: #fff; background: rgb(0 0 0 / 75%); font-size: .6875rem; font-variant-numeric: tabular-nums; }
-.lk-card[data-video] .lk-cover img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; }
 .lk-card[data-video]:not([data-open]) .lk-title { -webkit-line-clamp: 2; }
-.lk-card[data-video] .lk-more { padding-left: 12px; }
+.lk-card:is([data-video], [data-cover]) .lk-more { padding-left: 12px; }
 /* A Xiaohongshu note's cover stands upright: 3:4 beside its title, as the app's own feed draws it. */
-.lk-card[data-cover="tall"] .lk-cover { position: relative; width: clamp(60px, 20%, 104px); height: auto; aspect-ratio: 3 / 4; align-self: flex-start; overflow: hidden; border-radius: 8px; }
-.lk-card[data-cover="tall"] .lk-cover img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; }
+.lk-card[data-cover="tall"] .lk-cover { width: clamp(60px, 20%, 104px); height: auto; aspect-ratio: 3 / 4; align-self: flex-start; border-radius: 8px; }
 
 @container page (max-width: 600px) {
   .links { padding: 0 16px; }
