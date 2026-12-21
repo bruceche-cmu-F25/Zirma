@@ -47,7 +47,18 @@ export interface NotesSnapshot {
   deleted?: number;
   /** The ways to start a page the user keeps (starters.ts): offered on an empty page and above the input. */
   starters?: string[];
+  /** How each device orders each level of pages (level-orders.ts): a device reads its own rows. */
+  orders?: LevelOrder[];
 }
+
+/** How the pages beside each other can be ordered: where the user dragged them, by name, first added first, last
+ * written in first. */
+export const PAGE_ORDERS = ["place", "name", "added", "modified"] as const;
+export type PageOrder = (typeof PAGE_ORDERS)[number];
+
+/** One device's order for one level: `""` the user's pages at the top, `zirma_notes` Zirma's at the top, a page's id
+ * the pages under it, `*` every level not given its own. */
+export interface LevelOrder { device: string; level: string; order: PageOrder }
 
 /** Changed pages carry their position in the new list, so the device can keep its exact sort order. */
 export interface NotesSnapshotPatch {
@@ -221,7 +232,7 @@ export const isBenchName = (title: string): boolean => BENCH_TITLES.has(title.tr
 /** The operations a device may ask of the notes module (POST /api/ops/<name>). Saving a page's text is not one of
  * them: it is POST /api/notes/save. */
 export const NOTE_OPS = [
-  "note.create", "note.move", "note.order", "note.delete", "note.discard", "note.icon", "note.undo", "note.library", "note.edit",
+  "note.create", "note.move", "note.order", "note.sort", "note.delete", "note.discard", "note.icon", "note.undo", "note.library", "note.edit",
   "note.reject", "note.adopt", "note.return", "note.suggestion", "note.compile",
   "note.tidy_close", "note.tidy_apply", "note.tidy_undo", "note.rules",
   "note.batch_stop", "note.batch_go", "note.batch_undo", "note.batch_close", "note.batch_retry", "note.files_trash",

@@ -237,6 +237,8 @@ function dropIndexed(world: World, id: string): void {
   // Its place among the pages beside it goes too: a new page by the same name later starts after them, by name.
   world.db.prepare("DELETE FROM note_order WHERE id = ?").run(id);
   world.db.prepare("DELETE FROM note_added WHERE id = ?").run(id);
+  // The order chosen for the pages under it, on every device (level-orders.ts).
+  world.db.prepare("DELETE FROM note_orders WHERE level = ?").run(id);
   world.db.prepare("DELETE FROM note_links WHERE page = ?").run(id);
   world.db.prepare("DELETE FROM note_refs WHERE page = ?").run(id);
   pruneMarks(world, id, null);

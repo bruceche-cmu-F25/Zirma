@@ -37,7 +37,8 @@ import { StartPage } from "./StartPage.tsx";
 import { fileMaterial, type Material } from "./square.ts";
 import { SquareMenu } from "./SquareMenu.tsx";
 import { usePrintNote } from "./print.ts";
-import { levelAbove, movePageOrders, orderChoices, orderOf, pagesUnder, setPageOrder, usePageOrders, type PageOrder } from "./order.ts";
+import { levelAbove, orderChoices, orderOf, PageOrdersContext, pagesUnder, type PageOrder } from "./order.ts";
+import { useLevelOrders } from "./useLevelOrders.ts";
 import { Select } from "../../shell/Select.tsx";
 import { pastedWords } from "../../shell/pasted.ts";
 import type { PageLine } from "../../shell/about.ts";
@@ -265,7 +266,9 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
   const [title, setTitle] = useState("");
   const [help, setHelp] = useState(false);
   const [textWidth, setTextWidth] = useTextWidth();
-  const orders = usePageOrders();
+  // This device's order for each level of pages, kept in the notes (order.ts): handed down to the tree below.
+  const ordersHere = useLevelOrders(snapshot?.orders, (row) => op("note.sort", row), (error) => tell.failed(error));
+  const { orders } = ordersHere;
   const textColumn = useRef<HTMLDivElement>(null);
   const editor = useRef<EditorHandle>(null);
   const scroller = useRef<HTMLDivElement>(null);
@@ -456,11 +459,10 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
     history.seek(mark.entry);
   };
 
-  /** A page renamed or moved from here: the order of the pages under it goes with it (order.ts), and on a desk, what
-   * is out follows it (onDesk.ts `movedTo`), whether this is its side or a sheet in its middle. */
+  /** A page renamed or moved from here: on a desk, what is out follows it (onDesk.ts `movedTo`), whether this is its
+   * side or a sheet in its middle. The order of the pages under it follows in the notes (follow.ts). */
   const followed = (from: string, to: string) => {
     if (from === to) return;
-    movePageOrders(from, to);
     deskSide?.sheets.moved(from, to);
     asSheet?.moved(from, to);
   };
@@ -645,7 +647,7 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
   }, [conversations, chatList, readChat, line]);
   const batch = useBatch({ library: snapshot?.library.id ?? null, pages, say: (text) => tell.say({ text }), failed: (error) => tell.failed(error) });
   // What a desk offers to bring into a question, and its talks about several pages, are the side's: the tree is there.
-  usePickOffer({ line: asSheet ? undefined : line, pages: yours, at, detail, begin: starters });
+  usePickOffer({ line: asSheet ? undefined : line, pages: yours, at, detail, begin: starters, orders });
   const connect = useConnect({ pages: yours, line: asSheet ? undefined : line, library: snapshot?.library.id, notes, connects: snapshot?.connects ?? [], at, onOpen: (id) => void openPage(id) });
   /** 「最近删除」 is open: the pages in the trash, to put back. */
   const [deletedOpen, setDeletedOpen] = useState(false);
@@ -981,7 +983,7 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
     if (plan.into) { const into = plan.into; setOpen((was) => new Set(was).add(into)); return; }
     const ids = plan.order(now);
     // Put before or after another: the user's own order for the pages there, so the tree shows them in that order.
-    setPageOrder(plan.parent, "place");
+    ordersHere.set(plan.parent, "place");
     setPlaced({ parent: plan.parent, ids });
     const answer = await op("note.order", { parent: plan.parent, ids });
     if (answer.error) { setPlaced(null); tell.failed(refusal(answer)); }
@@ -1060,7 +1062,7 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
   // The pages under this one, in their own order, chosen beside them and in the ··· menu.
   const kidsOrder = orderOf(orders, page?.id ?? null);
   const kids = page ? pagesUnder(inLists, page.id, kidsOrder) : [];
-  const ordering = kids.length > 1 && page ? { value: kidsOrder, options: orderChoices(), set: (value: string) => setPageOrder(page.id, value as PageOrder) } : undefined;
+  const ordering = kids.length > 1 && page ? { value: kidsOrder, options: orderChoices(), set: (value: string) => ordersHere.set(page.id, value as PageOrder) } : undefined;
   // The previous and next page beside this one, at its foot, so a series reads one page after another.
   const { previous, next } = page ? besideOf(inLists, page, orderOf(orders, levelAbove(page))) : { previous: null, next: null };
   // The conversations about this page (notes-agent.md §3.1): at its foot, and a way down to them from the top.
@@ -1099,7 +1101,7 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
   // talks: they stand on a line of their own above the title, when there are any.
   const pathLine = head && (crumbs.length > 0 || jump) ? <div className="nt-path">{crumbsRow}{jump}</div> : null;
 
-  return (
+  const notesHere = (
     <section className="notes" aria-label={asSheet && detail?.id === at ? detail.title : scope ? scope.name : t("page.notes")} data-drawer={drawer || undefined} data-side={side ? "app" : undefined} data-scope={scope ? "" : undefined}
       data-part={part?.role}>
       {!side && !asSheet && (
@@ -1292,4 +1294,5 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
       )}
     </section>
   );
+  return <PageOrdersContext.Provider value={ordersHere}>{notesHere}</PageOrdersContext.Provider>;
 }

@@ -63,7 +63,12 @@ for (const locale of ["en", "zh"]) {
     const words = locale === "en"
       ? { order: "Order", kids: "Sub-page order", name: "By name", added: "By date added", modified: "Last edited first", place: "Your order", next: "Next", previous: "Previous" }
       : { order: "排序", kids: "子页面排序", name: "按名称", added: "按添加时间", modified: "最近修改的在前", place: "我排的顺序", next: "下一篇", previous: "上一篇" };
-    const kids = () => page.locator(".nt-kid span").allTextContents();
+    const kids = (on = page) => on.locator(".nt-kid span").allTextContents();
+    // Each device's orders, as the notes keep them (notes-seams.md §3.5): the level, then the order.
+    const devices = () => home.world.db.prepare("SELECT DISTINCT device FROM note_orders ORDER BY device").all().map((row) => row.device);
+    const rowsOf = (device) => home.world.db.prepare("SELECT level, sort FROM note_orders WHERE device = ? ORDER BY level").all(device).map((row) => [row.level, row.sort]);
+    const until = async (check) => { for (const end = Date.now() + 3000; !check() && Date.now() < end;) await setTimeout(50); };
+    const kept = (on) => on.evaluate(() => [localStorage.getItem("zirma.notes.orders"), localStorage.getItem("zirma.notes.order")]);
 
     // Order: by name (numbers and case as a person reads them), by date added, then last edited first; the tree follows too.
     await page.getByRole("combobox", { name: words.kids }).click();
@@ -80,7 +85,7 @@ for (const locale of ["en", "zh"]) {
     // The pages at the top have their own order, chosen on the tree's heading at its right end; the pages under
     // Course keep theirs.
     // The user's pages at the top: the tree's rows from its heading to the next (Zirma's, with 「关于你」).
-    const top = () => page.locator(".nt-side .nt-side-scroll").evaluate((tree) => {
+    const top = (on = page) => on.locator(".nt-side .nt-side-scroll").evaluate((tree) => {
       const rows = [...tree.children];
       const from = rows.findIndex((row) => row.matches(".nt-label")) + 1;
       const to = rows.findIndex((row, i) => i >= from && row.matches(".nt-label"));
@@ -100,7 +105,11 @@ for (const locale of ["en", "zh"]) {
       assert.ok(choice.x + choice.width <= side.x + side.width + 0.5, "inside the side");
     };
     await apart();
-    // Kept on this device: a reload keeps both.
+    // Kept in the notes for this device, not in the browser: a reload keeps both.
+    await until(() => devices().length === 1 && rowsOf(devices()[0]).length === 2);
+    const mine = devices()[0];
+    assert.deepEqual(rowsOf(mine), [["", "added"], [course, "modified"]]);
+    assert.deepEqual(await kept(page), [null, null], "nothing in the browser");
     await page.reload();
     await page.locator(".nt-kids").waitFor();
     assert.deepEqual(await top(), ["Course", "Reading", "Archive"]);
@@ -158,6 +167,35 @@ for (const locale of ["en", "zh"]) {
     assert.equal((await chooser.textContent()).trim(), words.modified);
     await apart();
     if (shots) await page.screenshot({ path: join(shots, `notes-order-top-${locale}-narrow.png`) });
+
+    // Another browser that kept its orders itself, before the notes kept them: they are moved into the notes once,
+    // for that browser alone, then forgotten there.
+    const other = await browser.newPage({ viewport: { width: 1280, height: 860 }, locale });
+    other.setDefaultTimeout(5000);
+    await other.goto(base + `/#p=note.list`);
+    await other.evaluate((course) => {
+      localStorage.setItem("zirma.notes.orders", JSON.stringify({ all: "place", levels: { "": "added", [course]: "name" } }));
+      localStorage.setItem("zirma.notes.order", "modified");
+    }, course);
+    await other.reload();
+    await other.locator(".nt-side .nt-node-main", { hasText: "Course" }).first().click();
+    await other.locator(".nt-kids").waitFor();
+    assert.deepEqual(await top(other), ["Course", "Reading", "Archive"], "what it kept is shown at once");
+    assert.deepEqual(await kids(other), ["a lecture", "B lecture", "C lecture"]);
+    await until(() => devices().length === 2);
+    const theirs = devices().find((device) => device !== mine);
+    await until(() => rowsOf(theirs).length === 2);
+    assert.deepEqual(rowsOf(theirs), [["", "added"], [course, "name"]]);
+    assert.deepEqual(rowsOf(mine), [["", "modified"], [course, "modified"]], "this window's orders are its own");
+    await other.waitForFunction(() => localStorage.getItem("zirma.notes.orders") === null && localStorage.getItem("zirma.notes.order") === null);
+    // Only once: an order chosen after the move stays through a reload.
+    await other.getByRole("combobox", { name: words.kids }).click();
+    await other.getByRole("option", { name: words.added }).click();
+    await until(() => rowsOf(theirs).some(([level, order]) => level === course && order === "added"));
+    await other.reload();
+    await other.locator(".nt-kids").waitFor();
+    assert.deepEqual(await kids(other), ["B lecture", "a lecture", "C lecture"]);
+    assert.deepEqual(rowsOf(theirs), [["", "added"], [course, "added"]]);
   });
 }
 

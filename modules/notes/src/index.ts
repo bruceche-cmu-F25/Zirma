@@ -15,7 +15,7 @@ import {
   setIcon, setLibrary, setLibraryError, setTaskChecked, syncLibrary, taskChanges, trashPage, tryIndexFiles,
 } from "./domain.ts";
 import { Library, LibraryError } from "./library.ts";
-import { PAGE_ICONS, type NotesSnapshot } from "./types.ts";
+import { PAGE_ICONS, PAGE_ORDERS, type NotesSnapshot } from "./types.ts";
 import { diffNotes } from "./snapshot-patch.ts";
 import { LAYER_MIGRATIONS } from "./layer-store.ts";
 import {
@@ -39,6 +39,7 @@ import { PLAYER_HOSTS, videoOf } from "./media.ts";
 import { appendToPage, putIntoPage, type PutAnswer } from "./put.ts";
 import { BRING_INPUT, bringToPage, OFFER_MAX, offerToPage, type OfferAnswer } from "./offer.ts";
 import { REFS_MIGRATIONS, usedIn } from "./refs.ts";
+import { LEVEL_ORDER_MIGRATIONS, levelOrders, setLevelOrder } from "./level-orders.ts";
 
 export * from "./types.ts";
 export { createPage, indexLibrary, indexOne, listHistory, listPages, recordEdit, savePage, taskChanges, type SaveAnswer, type UndoAnswer } from "./domain.ts";
@@ -223,6 +224,7 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & NotesPag
       tidied: everTidied(world),
       deleted: deletedPages(world, library).length,
       starters: starters(world, userLocale(world)).list,
+      orders: levelOrders(world),
     };
   };
 
@@ -441,7 +443,7 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & NotesPag
   const module = defineModule({
     id: "note",
     title: "Notes",
-    migrations: [...MIGRATIONS, ...LAYER_MIGRATIONS, ...ORDER_MIGRATIONS, ...TIDY_MIGRATIONS, ...MATERIAL_MIGRATIONS, ...BATCH_MIGRATIONS, ...CONNECT_MIGRATIONS, ...INDEX_MIGRATIONS, ...CREATED_MIGRATIONS, ...MARK_MIGRATIONS, ...CONNECT_INTO_MIGRATIONS, ...STARTERS_MIGRATIONS, ...CARD_MIGRATIONS, ...MATERIALS_MIGRATIONS, ...REFS_MIGRATIONS],
+    migrations: [...MIGRATIONS, ...LAYER_MIGRATIONS, ...ORDER_MIGRATIONS, ...TIDY_MIGRATIONS, ...MATERIAL_MIGRATIONS, ...BATCH_MIGRATIONS, ...CONNECT_MIGRATIONS, ...INDEX_MIGRATIONS, ...CREATED_MIGRATIONS, ...MARK_MIGRATIONS, ...CONNECT_INTO_MIGRATIONS, ...STARTERS_MIGRATIONS, ...CARD_MIGRATIONS, ...MATERIALS_MIGRATIONS, ...REFS_MIGRATIONS, ...LEVEL_ORDER_MIGRATIONS],
     views: [{ id: "list", title: "Notes" }],
     ops: [
       defineOp({
@@ -478,6 +480,19 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & NotesPag
         input: Type.Object({ parent: Type.Union([PageId, Type.Null()]), ids: Type.Array(PageId, { maxItems: 2000 }) }),
         run: (world, input) => {
           try { ready(world); return orderPages(world, input); } catch (error) { return refused(error); }
+        },
+      }),
+      defineOp({
+        // How the pages of one level are ordered on one device (notes-seams.md §3.5): the top (""), Zirma's pages at
+        // the top, the pages under a page (its id), or every level ("*"). Only the order: no file changes.
+        name: "note.sort",
+        input: Type.Object({
+          device: Type.String({ pattern: "^[A-Za-z0-9._:-]{1,40}$" }),
+          level: Type.String({ maxLength: 1000 }),
+          order: Type.Union(PAGE_ORDERS.map((order) => Type.Literal(order))),
+        }),
+        run: (world, input) => {
+          try { ready(world); return setLevelOrder(world, input); } catch (error) { return refused(error); }
         },
       }),
       defineOp({
