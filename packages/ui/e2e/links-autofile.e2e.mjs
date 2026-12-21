@@ -1,13 +1,14 @@
 /** Run after npm run build:ui with Chrome installed: node packages/ui/e2e/links-autofile.e2e.mjs
  * (ZIRMA_UI_DIR=<dir> to use another build; SHOTS=<dir> to keep screenshots). links-autofile.md §2, §4: the Auto-file
- * button asks once before it turns on, the line says what the last pass filed and can undo it, what Zirma filed and
+ * button asks once before it turns on, and turning it on goes through what is already in Not filed (off stops that,
+ * §2 【改 2026-12-20】); the line says what the last pass filed and can undo it, what Zirma filed and
  * made is marked, an opened link it filed can be put back, and Not filed offers to go through the rest. In both
  * languages, wide and at a phone's width, with no text on top of other text. */
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
 import { listAreas, updateSettings } from "@zirma/core";
-import { beginFilePass, createLinksModule, ensureTopic, fileOne, finishFilePass, recordPage, saveClip, setAutoFile } from "@zirma/module-links";
+import { autoFileSnapshot, beginFilePass, createLinksModule, ensureTopic, fileOne, finishFilePass, recordPage, saveClip, setAutoFile } from "@zirma/module-links";
 import { chrome, throwawayWorld } from "./browser.mjs";
 
 /** Pairs of visible boxes that overlap, among the elements the selector finds. */
@@ -48,8 +49,10 @@ test("Links: Auto-file, its line, its marks and Not filed's offer, in zh and en,
 
   const shots = process.env.SHOTS;
   const words = {
-    en: { button: "Auto-file", on: "Turn on", filed: "filed 2, new categories: 1", filedTo: "filed it under Reading", putBack: "Wrong, put it back", offer: "nobody has filed yet", go: "file them", cancel: "Cancel", notFiled: "Not filed" },
-    zh: { button: "自动分类", on: "打开", filed: "归了 2 条，新建 1 个分类", filedTo: "归到了 Reading", putBack: "不对，放回没分类", offer: "条还没人归过", go: "归一下", cancel: "取消", notFiled: "没分类" },
+    en: { button: "Auto-file", on: "Turn on", filed: "filed 2, new categories: 1", filedTo: "filed it under Reading", putBack: "Wrong, put it back", offer: "nobody has filed yet", go: "file them", cancel: "Cancel", notFiled: "Not filed",
+      old: /starting with the \d+ already in Not filed/, onOld: /filing the \d+ in Not filed first/ },
+    zh: { button: "自动分类", on: "打开", filed: "归了 2 条，新建 1 个分类", filedTo: "归到了 Reading", putBack: "不对，放回没分类", offer: "条还没人归过", go: "归一下", cancel: "取消", notFiled: "没分类",
+      old: /没分类里现有的 \d+ 条也一起归/, onOld: /先归没分类的 \d+ 条/ },
   };
 
   for (const locale of ["en", "zh"]) {
@@ -81,7 +84,8 @@ test("Links: Auto-file, its line, its marks and Not filed's offer, in zh and en,
       assert.deepEqual(await clipped(page, ".la-button, .lk-crumbs"), []);
       await shot("line");
 
-      // First press: the card says what it does and what it sends; turning it on fills the button.
+      // First press: the card says what it does, with what is already in Not filed, and what it sends; turning it on
+      // fills the button, says it is going through those first, and starts on them.
       const press = async () => {
         if (!phone) return button.click();
         await page.locator(".lk-more-wrap .lk-icon-btn").click();
@@ -90,11 +94,17 @@ test("Links: Auto-file, its line, its marks and Not filed's offer, in zh and en,
       await press();
       const card = page.locator(".la-card");
       await card.waitFor();
+      assert.match(await card.locator("p").first().innerText(), say.old);
       assert.deepEqual(await overlaps(page, ".la-card h3, .la-card p, .la-card .lk-btn"), []);
       await shot("card");
       await card.locator(".lk-btn.solid", { hasText: say.on }).click();
       await card.waitFor({ state: "detached" });
       await page.locator('.la-button[aria-pressed="true"]').waitFor({ state: "attached" });
+      const tell = page.locator(".tell", { hasText: say.onOld });
+      await tell.waitFor();
+      assert.equal(autoFileSnapshot(w).sweeping, true, "turned on: what is in Not filed is gone through");
+      assert.deepEqual(await overlaps(page, ".tell, .tell *"), []);
+      await shot("told");
       if (phone) {
         await page.locator(".lk-more-wrap .lk-icon-btn").click();
         await shot("menu");
@@ -105,6 +115,7 @@ test("Links: Auto-file, its line, its marks and Not filed's offer, in zh and en,
       await press();
       await page.locator(".la-card .lk-btn:not(.solid)").click();
       await page.locator('.la-button[aria-pressed="false"]').waitFor({ state: "attached" });
+      assert.equal(autoFileSnapshot(w).sweeping, false, "turned off: that stops too");
 
       // An opened link Zirma filed says where, and can be put back.
       await page.locator(".lr-row", { hasText: "Designing data-intensive" }).locator(".lr-open").click();
