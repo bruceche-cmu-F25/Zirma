@@ -3,13 +3,13 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { chrome, withoutNode } from "./browser.mjs";
 
-async function workspace(page) {
+async function workspace(page, locale = "en") {
   const date = "2026-01-01T10:00:00Z";
   const projects = ["First", "Empty"].map((name) => ({ id: name.toLowerCase(), name, createdAt: date, trustedAt: date, path: `/sample/${name}` }));
   const original = { id: "old", title: "Previous work", projectId: projects[0].id, mode: "ask", model: null, thinking: null,
     base: null, archivedAt: null, createdAt: date, updatedAt: date, busy: 0, attention: 0, lastGoal: null };
   const state = { protocol: 1, cursor: 0, modules: {}, views: {}, areas: [], receipts: {}, conversations: [original], projects,
-    settings: { locale: "en", firstRunAt: date }, devAccess: "allowed", proposals: [], automations: [], runs: [], notices: [] };
+    settings: { locale, firstRunAt: date }, devAccess: "allowed", proposals: [], automations: [], runs: [], notices: [] };
   const created = [], runs = [];
   await withoutNode(page, state);
   await page.route("**/api/**", async (route) => {
@@ -69,5 +69,44 @@ for (const phone of [false, true]) {
     await page.locator(".dev-session").getByRole("heading", { name: "Review the selected project" }).waitFor();
     assert.deepEqual(created.map(({projectId}) => projectId), ["empty"]);
     assert.deepEqual(runs.map(({conversationId, goal}) => [conversationId, goal]), [["new", "Review the selected project"]]);
+  });
+}
+
+for (const locale of ["en", "zh"]) {
+  test("publish sends the displayed commit's confirmation and requires a fresh review after a change (" + locale + ")", async (t) => {
+    const browser = await chrome(t);
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, locale: locale === "en" ? "en-US" : "zh-CN" });
+    page.setDefaultTimeout(6000);
+    await workspace(page, locale);
+    let current = "a";
+    const sent = [];
+    await page.route("**/old/changes", (route) => route.fulfill({ json: { files: [], base: null, branch: "topic-" + current } }));
+    await page.route("**/old/branch", (route) => route.fulfill({ json: {
+      branch: "topic-" + current, main: "main", ahead: 1, upstream: false, remote: true,
+      publish: { token: current.repeat(64), commit: current.repeat(40) },
+    } }));
+    await page.route("**/old/publish", (route) => {
+      sent.push(route.request().postDataJSON().token);
+      current = "b";
+      return route.fulfill({ status: 409, json: { code: "git_changed", error: "Changed" } });
+    });
+    await page.goto("https://zirma.test/#p=core.dev&s=old");
+    await page.locator(".dev-panel-toggle").click();
+    const publish = page.locator(".dev-ship-btn").last();
+    await publish.click();
+    const card = page.locator(".ship-card");
+    const send = card.locator("button[type=submit]");
+    await send.click();
+    await card.getByRole("alert").waitFor();
+    assert.deepEqual(sent, ["a".repeat(64)]);
+    assert.ok(await send.isDisabled());
+    assert.match(await card.textContent(), /topic-a/);
+    assert.match(await card.textContent(), /aaaaaaaa/);
+    assert.ok(await card.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+    if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + "/publish-" + locale + ".png", animations: "disabled" });
+    await card.locator(".ghost").click();
+    await publish.click();
+    assert.match(await card.textContent(), /topic-b/);
+    assert.match(await card.textContent(), /bbbbbbbb/);
   });
 }
